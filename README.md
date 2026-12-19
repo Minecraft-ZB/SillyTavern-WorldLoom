@@ -4,9 +4,9 @@
 
 # 世界织机（WorldLoom）
 
-**SillyTavern 扩展 · 1.104.0**
+**SillyTavern 扩展 · 2.0.0**
 
-![Version](https://img.shields.io/static/v1?label=Version&message=1.104.0&color=4f46e5&style=flat-square)
+![Version](https://img.shields.io/static/v1?label=Version&message=2.0.0&color=4f46e5&style=flat-square)
 ![Platform](https://img.shields.io/static/v1?label=Platform&message=Windows%20SillyTavern%20%C2%B7%20Luker&color=0ea5e9&style=flat-square)
 ![Mode](https://img.shields.io/static/v1?label=Mode&message=%E7%BA%AF%E5%89%8D%E7%AB%AF%E5%8D%B3%E8%A3%85%E5%8D%B3%E7%94%A8%20%C2%B7%20%E5%8F%AF%E9%80%89%20PG%20%E5%A2%9E%E5%BC%BA&color=10b981&style=flat-square)
 ![Zero-Cost Local](https://img.shields.io/static/v1?label=Zero-Cost%20Local&message=GraphRAG%20%26%20%E6%97%B6%E9%97%B4%E7%BA%BF&color=f59e0b&style=flat-square)
@@ -32,7 +32,7 @@
 
 ### 安全与体验底线
 
-- **不破坏原角色卡**：默认保留原世界书与原卡状态栏/变量逻辑，所有战役数据随当前聊天存档保存，删楼、右滑重生成与新建分支全部确定性回放。
+- **不破坏原角色卡、旧长聊零成本秒接手**：默认保留原世界书与原卡状态栏/变量逻辑，所有战役数据随当前聊天存档保存，删楼、右滑重生成与新建分支全部确定性回放；接手已有数百楼旧长聊时默认提供「仅从最新楼层起跑（0 历史回填调用） / 仅回填最近 N 楼 / 完整回填」三档选择，并自动识别原卡时钟与防静默回填护盾。
 - **零静默扣费**：浏览时间线、势力格局、关系网、粗读筛选与基线差分均为纯本地 0 费用操作；所有批量解析与 AI 核对都会先弹出范围与上限确认页。
 - **全题材通用、盲玩友好**：不绑定任何特定作品或世界观；未开启「显示剧透」时，未来事件、暗线真相与私密马甲在界面与提示词出口双重密封。
 
@@ -119,7 +119,7 @@ https://github.com/Minecraft-ZB/SillyTavern-WorldLoom
 
 - **4 条部署路径全覆盖**：支持 **Docker Luker（默认零配置 Unix Socket）**、**Windows 原版 SillyTavern + 本机原生 PostgreSQL（主力推荐）**、**Linux 本机原生 PostgreSQL** 与 **自备云 PostgreSQL（Neon / Supabase / 自建远程 PG + TLS）**；
 - **配套构建与启动前只读自检**：安装或遇到服务端规则更新时，在仓库根目录执行 `node scripts/build.mjs --server <仓库外绝对目录>`（务必保留目标目录原有 `scope.json` 与前端 `dist/checkpoint.local.json`），并用 `node scripts/check-server-db.mjs` 在启动酒馆前完成 100% 只读的连通性与权限核验；
-- **原版 SillyTavern 边界与防降级保护**：原版 ST 可完整运行 `/capabilities`、`/verify`、`/search`、`/atlas`、`/sync` 全部 5 项核心接口；仅 Luker 专属服务端能力的关页后台任务 `/jobs` 会返回 `501 host_unsupported` 并友好引导改用网页端世界解析中心；角色卡资料库保存自带 `409 atlas_downgrade` 防降级覆盖保护，避免局部缓存静默覆盖完整资料包。
+- **原版 SillyTavern 边界、多账号物理隔离与防降级保护**：原版 ST 可完整运行 `/capabilities`、`/verify`、`/search`、`/atlas`、`/sync` 全部 5 项核心接口；仅 Luker 专属服务端能力的关页后台任务 `/jobs` 会返回 `501 host_unsupported` 并友好引导改用网页端世界解析中心；`scope.json` 支持可选多账号白名单 `owners: [...]`（每个登录账号在 7 张 `ce.*` 表内按独立命名空间物理隔离、绝不串台）；角色卡资料库保存自带 `409 atlas_downgrade` 防降级覆盖保护，避免局部缓存静默覆盖完整资料包。
 
 ### 7 张 `ce.*` 数据表与防误删红线
 
@@ -155,7 +155,7 @@ npm run build
 | [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) | 跨平台服务端插件与 PostgreSQL 部署、环境变量、升级与排障全指南 |
 | [docs/USER_GUIDE_ZH.md](docs/USER_GUIDE_ZH.md) | 中文玩家使用手册（设置面板、GM 代理边界、剧情分类与日常玩法） |
 | [docs/v2/TRIAL.md](docs/v2/TRIAL.md) | 世界解析中心、世界线工作台、提示词管理中心、变量桥接与监控详解 |
-| [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志（当前版本 `1.104.0`） |
+| [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志（当前版本 `2.0.0`） |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | 原版 SillyTavern 与 Luker 兼容边界及全套自动化验证记录 |
 | [NEXT.md](NEXT.md) | 工程里程碑总览与下一阶段交接说明 |
 | [UPSTREAM.md](UPSTREAM.md) | 上游原版引擎基础架构与英文说明 |

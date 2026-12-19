@@ -17,7 +17,8 @@ import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type CanonEngine, type EngineSettings, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
-import { ctx, NS, gen } from './st';
+import { ctx, NS, gen, isGenuineSystem } from './st';
+import { detectBindClock, resolveBindClockDefaults, type DetectedBindClock } from './bind-clock';
 import { HoraeAdapter } from './horae';
 import type { StSettings } from './settings';
 import type { WriterLock } from '../browser/lock';
@@ -84,6 +85,202 @@ let resumeStudio: (()=>void) | undefined;
 let packPreview: { label: string; pack: LoadedPack; origin: { y: number; m: number; d: number } | null; text?: string } | null = null;
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+interface ParsedRgb {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+function parseCssChannel(token: string): number | null {
+  const raw = token.trim();
+  if (!raw) return null;
+  if (raw.endsWith('%')) {
+    const pct = Number(raw.slice(0, -1));
+    if (!Number.isFinite(pct)) return null;
+    return Math.max(0, Math.min(255, (pct / 100) * 255));
+  }
+  const val = Number(raw);
+  if (!Number.isFinite(val)) return null;
+  return Math.max(0, Math.min(255, val));
+}
+
+function parseCssAlpha(token: string): number | null {
+  const raw = token.trim();
+  if (!raw) return null;
+  if (raw.endsWith('%')) {
+    const pct = Number(raw.slice(0, -1));
+    if (!Number.isFinite(pct)) return null;
+    return Math.max(0, Math.min(1, pct / 100));
+  }
+  const val = Number(raw);
+  if (!Number.isFinite(val)) return null;
+  return Math.max(0, Math.min(1, val));
+}
+
+function parseCssColor(raw?: string): ParsedRgb | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  if (s.startsWith('#')) {
+    const hex = s.slice(1);
+    if (/^[0-9a-f]{3}$/.test(hex) || /^[0-9a-f]{4}$/.test(hex)) {
+      const r = parseInt(hex[0] + hex[0], 16);
+      const g = parseInt(hex[1] + hex[1], 16);
+      const b = parseInt(hex[2] + hex[2], 16);
+      const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+      return { r, g, b, a };
+    }
+    if (/^[0-9a-f]{6}$/.test(hex) || /^[0-9a-f]{8}$/.test(hex)) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+      return { r, g, b, a };
+    }
+    return null;
+  }
+  const fn = s.match(/^rgba?\(\s*([^)]+)\s*\)$/);
+  if (!fn) return null;
+  const inner = fn[1].trim();
+  let rgbPart = inner;
+  let alphaStr: string | undefined;
+  if (inner.includes('/')) {
+    const slash = inner.split('/');
+    if (slash.length !== 2) return null;
+    rgbPart = slash[0].trim();
+    alphaStr = slash[1].trim();
+  }
+  const parts = rgbPart.includes(',')
+    ? rgbPart.split(',').map((p) => p.trim()).filter(Boolean)
+    : rgbPart.split(/\s+/).filter(Boolean);
+  if (alphaStr === undefined && parts.length === 4) {
+    alphaStr = parts.pop();
+  }
+  if (parts.length !== 3) return null;
+  const r = parseCssChannel(parts[0]);
+  const g = parseCssChannel(parts[1]);
+  const b = parseCssChannel(parts[2]);
+  const a = alphaStr === undefined ? 1 : parseCssAlpha(alphaStr);
+  if (r === null || g === null || b === null || a === null) return null;
+  return { r, g, b, a };
+}
+
+function colorLuminance(c: ParsedRgb): number {
+  return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+}
+
+export function detectHostTheme(opts: { bgColor?: string; textColor?: string; prefersLight?: boolean }): 'light' | 'dark' {
+  const bg = parseCssColor(opts.bgColor);
+  if (bg && bg.a >= 0.45) {
+    const lum = colorLuminance(bg);
+    if (lum > 155) return 'light';
+    if (lum < 115) return 'dark';
+  }
+  const txt = parseCssColor(opts.textColor);
+  if (txt && txt.a > 0) {
+    const lum = colorLuminance(txt);
+    if (lum < 105) return 'light';
+    if (lum > 155) return 'dark';
+  }
+  return opts.prefersLight ? 'light' : 'dark';
+}
+
+function readCssVar(
+  rootStyle: CSSStyleDeclaration | null,
+  bodyStyle: CSSStyleDeclaration | null,
+  name: string,
+): string {
+  const fromRoot = rootStyle?.getPropertyValue?.(name)?.trim() || '';
+  if (fromRoot) return fromRoot;
+  return bodyStyle?.getPropertyValue?.(name)?.trim() || '';
+}
+
+let unsubHostTheme: (() => void) | undefined;
+
+export function syncHostTheme(): 'light' | 'dark' {
+  if (typeof document === 'undefined') return 'dark';
+  const root = document.documentElement;
+  if (!root) return 'dark';
+  const explicit = (root.getAttribute?.('data-theme') ?? root.dataset?.theme ?? '').trim().toLowerCase();
+  let resolved: 'light' | 'dark';
+  if (explicit === 'light' || explicit === 'dark') {
+    resolved = explicit;
+  } else {
+    let rootStyle: CSSStyleDeclaration | null = null;
+    let bodyStyle: CSSStyleDeclaration | null = null;
+    try {
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        rootStyle = window.getComputedStyle(root);
+        if (document.body) bodyStyle = window.getComputedStyle(document.body);
+      }
+    } catch {
+      rootStyle = null;
+      bodyStyle = null;
+    }
+    const bgCandidates = [
+      readCssVar(rootStyle, bodyStyle, '--SmartThemeBlurTintColor'),
+      readCssVar(rootStyle, bodyStyle, '--SmartThemeChatTintColor'),
+      bodyStyle?.backgroundColor || bodyStyle?.getPropertyValue?.('background-color') || '',
+    ];
+    let bgColor: string | undefined;
+    for (const cand of bgCandidates) {
+      const parsed = parseCssColor(cand);
+      if (parsed && parsed.a >= 0.45) {
+        bgColor = cand;
+        break;
+      }
+    }
+    if (!bgColor) bgColor = bgCandidates.find((c) => Boolean(c && c.trim()));
+    const textCandidates = [
+      readCssVar(rootStyle, bodyStyle, '--SmartThemeBodyColor'),
+      bodyStyle?.color || bodyStyle?.getPropertyValue?.('color') || '',
+    ];
+    let textColor: string | undefined;
+    for (const cand of textCandidates) {
+      const parsed = parseCssColor(cand);
+      if (parsed && parsed.a > 0) {
+        textColor = cand;
+        break;
+      }
+    }
+    let prefersLight = false;
+    try {
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        prefersLight = Boolean(window.matchMedia('(prefers-color-scheme: light)')?.matches);
+      }
+    } catch {
+      prefersLight = false;
+    }
+    resolved = detectHostTheme({ bgColor, textColor, prefersLight });
+  }
+  if (root.dataset) root.dataset.ceTheme = resolved;
+  else root.setAttribute?.('data-ce-theme', resolved);
+  return resolved;
+}
+
+function installHostThemeSync(): void {
+  unsubHostTheme?.();
+  unsubHostTheme = undefined;
+  syncHostTheme();
+  try {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-color-scheme: light)');
+    if (!mql) return;
+    const onChange = () => { syncHostTheme(); };
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', onChange);
+      unsubHostTheme = () => { mql.removeEventListener('change', onChange); };
+    } else if (typeof mql.addListener === 'function') {
+      mql.addListener(onChange);
+      unsubHostTheme = () => { mql.removeListener?.(onChange); };
+    }
+  } catch {
+    /* ignore matchMedia subscription failures in stub environments */
+  }
+}
 
 const PACING_META: Record<NarrativePacing, { zh: string; en: string; descZh: string; descEn: string }> = {
   slow: {
@@ -218,6 +415,7 @@ function pacingOptionsHtml(selected: NarrativePacing, isEn: boolean): string {
 
 let confirmSeq = 0;
 export function confirmDialog(message: string, title = '请确认'): Promise<boolean> {
+  syncHostTheme();
   const fallback = () => Promise.resolve(typeof globalThis.confirm === 'function' ? globalThis.confirm(message) : false);
   if (typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return fallback();
   const dialog = document.createElement('dialog') as HTMLDialogElement;
@@ -277,6 +475,7 @@ export function confirmDialog(message: string, title = '请确认'): Promise<boo
 export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getSettings, lock: typeof getLock) {
   E = engine; H = host; getSettings = settings; getLock = lock;
   ensureFeedbackStyle();
+  installHostThemeSync();
   host.promptPolicy=()=>activePrompts(host,settings());
   host.cardDate=floor=>{const c=ctx();return mappedClock(c,settings().cardBridges?.[mappingKey(c)],floor);};
   host.cardBridge=entries=>{
@@ -471,11 +670,13 @@ function mountTopButton() {
 }
 
 export function openGraph(opts?: Parameters<GraphPanel['openAt']>[0]) {
+  syncHostTheme();
   if (opts) graphPanel?.openAt(opts);
   else graphPanel?.toggle(true);
 }
 
 function studio(draft?:Draft){
+  syncHostTheme();
   openWorldStudio(H,E,{refresh:refreshUi,configured:()=>!!getSettings().taskProfileId,start:openBindWizard,preview(pack,back){
     packPreview={label:pack.pack.title,pack,origin:parseOriginLabel(pack.pack.calendar.origin_label)};
     resumeStudio=back;
@@ -484,6 +685,7 @@ function studio(draft?:Draft){
 }
 
 function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
+  syncHostTheme();
   void openAtlas(
     H,
     E,
@@ -503,6 +705,7 @@ function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
 }
 
 function openCheckupPanel(){
+  syncHostTheme();
   void openCheckup(H,E,{
     settings:getSettings,
     saveSettings:()=>ctx().saveSettingsDebounced?.(),
@@ -515,9 +718,11 @@ function openCheckupPanel(){
   }).catch(e=>reportError('checkup',e));
 }
 function openLorePanel(){
+  syncHostTheme();
   void openLoreManager(H,E,{onChanged:refreshUi}).catch(e=>reportError('lore-manager',e));
 }
 function openVectorPanel(){
+  syncHostTheme();
   void openVectorRecallDialog({
     host:H,
     engine:E,
@@ -539,6 +744,7 @@ function refreshTaskPresetRow(){
   if(summaryEl)summaryEl.textContent=tp.text;
 }
 function openTaskPresetPanel(){
+  syncHostTheme();
   openTaskPresetDialog({
     read:()=>normalizeTaskPrePrompt(getSettings().taskPrePrompt),
     write:(next:TaskPrePromptSettings)=>{
@@ -644,8 +850,24 @@ function renderHubContent(dialog: HTMLDialogElement){
     ${act('recall',isEn?'Semantic Vector Recall':'语义向量召回','vector-recall',vecCfg.enabled?(isEn?'Enabled · presets, backfill & cache':`已开启 · ${vecCfg.model||'向量召回与缓存'}`):(isEn?'Optional · SiliconFlow / Ollama semantic recall':'可选 · 硅基流动 / Ollama 语义召回'))}
     ${monitor?act('overview','展开本局速览','overview','查看时间、在场人物与随身背包')
       +act('power',overview?.enabled?'关闭悬浮速览窗':'开启悬浮速览窗','overview-switch',overview?.enabled?'当前已常驻显示在屏幕侧边':'打开常驻侧边悬浮速览'):''}`;
+  const isPendingBackfill = !!camp && !E.isBusy() && (E.status.errorKind === 'pending_backfill' || camp.recoveryState.errorKind === 'pending_backfill');
+  const pendingCount = E.status.pendingBackfillCount;
+  const pendingBackfillBanner = isPendingBackfill
+    ? `<section class="ch-backfill-guard" role="region" aria-label="${isEn ? 'Pending historical backfill' : '历史回填已暂停'}">
+        <div class="ch-backfill-head">
+          <strong>${isEn ? 'Auto-backfill paused' : '历史回填已暂停（防误消耗）'}</strong>
+          ${typeof pendingCount === 'number' && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn ? `${pendingCount} pending` : `${pendingCount} 条待解析`}</span>` : ''}
+        </div>
+        <p class="ch-backfill-msg">${esc(camp?.recoveryState?.reason || E.status.message || '')}</p>
+        <div class="ch-backfill-actions">
+          <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn ? 'Start from latest (0 calls)' : '从最新起跑（0 调用）'}</button>
+          <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn ? 'Backfill last 20 only' : '仅补最近 20 楼'}</button>
+          <button type="button" class="ch-backfill-btn is-caution" data-act="retry">${isEn ? 'Continue full backfill' : '继续补全旧楼层'}</button>
+        </div>
+      </section>`
+    : '';
   dialog.innerHTML=`<header><b>世界织机</b><span>${camp?.enabled?'已启用 · 本局':'未启用'}</span><button type="button" data-act="close" aria-label="关闭">${symbol('close')}</button></header>
-    ${profileHint}${pacingBar}${pulseHint}${topicHint}
+    ${pendingBackfillBanner}${profileHint}${pacingBar}${pulseHint}${topicHint}
     ${camp?.enabled
       ? `<div class="ch-main">${playButtons}</div><h4>世界书与资料准备</h4><div>${setupButtons}</div><h4>偏好与悬浮工具</h4><div>${prefsButtons}</div>`
       : `<div class="ch-main">${setupButtons}</div>${camp?`<h4>当前本局</h4><div>${playButtons}</div>`:''}<h4>偏好与悬浮工具</h4><div>${prefsButtons}</div>`}`;
@@ -653,6 +875,7 @@ function renderHubContent(dialog: HTMLDialogElement){
   if(toggle){toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(!!overview?.enabled));}
 }
 function showHub(){
+  syncHostTheme();
   const folded=document.getElementById('ce-atlas-resume');
   if(folded){folded.click();return;}
   const dialog=document.querySelector<HTMLDialogElement>('#ce-hub')!;
@@ -661,6 +884,7 @@ function showHub(){
   dialog.showModal();
 }
 function mountStatus() {
+  syncHostTheme();
   if (document.getElementById('canon-engine-status')) return;
   const el = document.createElement('div');
   el.id = 'canon-engine-status';
@@ -672,7 +896,13 @@ function mountStatus() {
   hub.id='ce-hub';hub.className='canon-status';hub.setAttribute('aria-label','世界织机');
   document.body.append(hub);
   el.addEventListener('click', handle);
-  hub.addEventListener('click', handle);
+  hub.addEventListener('click', (ev) => {
+    if (ev.target === hub) {
+      if (hub.open) hub.close();
+      return;
+    }
+    handle(ev);
+  });
   function handle(ev:MouseEvent){
     const pacingBtn = (ev.target as HTMLElement).closest('[data-pacing]') as HTMLButtonElement | null;
     if (pacingBtn && hub.contains(pacingBtn)) {
@@ -730,6 +960,8 @@ function mountStatus() {
     if (act === 'inspect') toggleInspector(true);
     if (act === 'cancel') E.cancel();
     if (act === 'retry') void E.retry().catch(e => reportError('retry', e)).finally(refreshUi);
+    if (act === 'adopt-latest') void E.adoptTakeoverScope('latest').catch(e => reportError('adopt-latest', e)).finally(refreshUi);
+    if (act === 'adopt-recent') void E.adoptTakeoverScope('recent', 20).catch(e => reportError('adopt-recent', e)).finally(refreshUi);
     if (act === 'diagnostic') {
       const rs = E.campaign()?.recoveryState;
       const st = E.status;
@@ -884,11 +1116,13 @@ function renderStatus() {
   if (!camp) {
     overview?.update(undefined);
     el.style.display=guideKey(H)?'':'none';el.dataset.phase='disabled';
+    delete el.dataset.errorKind;
     el.innerHTML=launch+'<small class="ce-welcome">世界书解析 · 本局未启用</small>';
     return;
   }
   el.style.display = '';
   const st = E.status;
+  const isEn = getLang() === 'en';
   const phase = camp.enabled ? (H.isGroup() ? 'disabled' : st.phase) : 'disabled';
   const busy = E.isBusy() || !!st.canCancel || st.phase === 'reconciling';
   const lockOk = getLock()?.isOwner() ?? true;
@@ -896,6 +1130,7 @@ function renderStatus() {
   // The previous turn's failure stays in recoveryState until a turn succeeds; while a new operation runs,
   // show its progress, not the old error (live finding: "生成中" next to the last turn's Gateway Timeout).
   const err = phase === 'error' || (!busy && (camp.recoveryState.status === 'error' || camp.recoveryState.status === 'unsaved'));
+  const pendingBackfill = !busy && (st.errorKind === 'pending_backfill' || camp.recoveryState.errorKind === 'pending_backfill');
   let msg = '';
   if (!lockOk) msg = t('notWriter');
   else if (conflict) msg = t('conflictMarker') + (camp.recoveryState.reason ? ` (${camp.recoveryState.reason.slice(0, 160)})` : '');
@@ -929,6 +1164,8 @@ function renderStatus() {
     ? `<span class="canon-timing" title="${esc([...tm.steps.map((s) => `${t('step_' + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` ×${s.count}` : ''}${s.retries ? ` (${t('resent')} ${s.retries})` : ''}`), ...(E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ['', `${t('repairWhy').replace('{n}', String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : []), ...(tm.rejects?.length ? ['', `${t('resentWhy')}:`, ...tm.rejects] : []), ...(tm.fixes?.length ? ['', `${t('fixedWhy')}:`, ...tm.fixes] : [])].join('\n'))}"><span class="canon-timing-title">${getLang()==='en'?'By first start · repeated steps combined':'按首次开始排序 · 同一步骤合并显示'}</span>${tm.steps.map((s,i)=>`<span class="canon-time-row"><small>${String(i+1).padStart(2,'0')}</small><span>${esc(t('step_'+s.step))}${s.count>1?' ×'+s.count:''}${s.retries?' · '+esc(t('resent'))+' '+s.retries:''}</span><b>${dur(s.ms)}</b></span>`).join('')}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor?`<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol('monitor')}<span>${monitor.needsAttention?'查看运行监控（有异常）':'查看运行监控详情'}</span></button></div>`:''}</span>`
     : '';
   el.dataset.phase = conflict ? 'conflict' : phase;
+  if (pendingBackfill) el.dataset.errorKind = 'pending_backfill';
+  else delete el.dataset.errorKind;
   overview?.update(monitor);
   const act=(key:Parameters<typeof symbol>[0],label:string,extra='',action:string=key)=>
     `<button type="button" class="canon-btn" data-act="${action}" ${extra}>${symbol(key)}<span>${esc(label)}</span></button>`;
@@ -949,8 +1186,15 @@ function renderStatus() {
     }
   }
   const actions=`${busy && st.canCancel!==false?act('close',t('cancel'),'','cancel'):''}
-    ${!busy&&(err||conflict)?`<button class="canon-btn" data-act="retry">${t('retry')}</button>
-      <button class="canon-btn" data-act="diagnostic" title="${esc(t('diagnostic'))}">${t('reportOpen')}</button>`:''}
+    ${!busy && pendingBackfill
+      ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? '' : ' disabled'}>${isEn ? 'Start from latest (0 calls)' : '从最新起跑（0 调用）'}</button>
+        <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? '' : ' disabled'}>${isEn ? 'Backfill last 20 only' : '仅补最近 20 楼'}</button>
+        <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? '' : ' disabled'}>${isEn ? 'Continue full backfill' : '继续补全旧楼层'}</button>
+        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc(t('diagnostic'))}">${t('reportOpen')}</button>`
+      : !busy && (err || conflict)
+        ? `<button type="button" class="canon-btn" data-act="retry">${t('retry')}</button>
+          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc(t('diagnostic'))}">${t('reportOpen')}</button>`
+        : ''}
     ${monitor?`<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention?'inline-flex':'none'}">复制诊断</button>`:''}`;
   const focus=el.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.act:undefined;
   el.innerHTML = `${launch}<div class="canon-line">
@@ -1412,21 +1656,145 @@ async function onFileChosen(fi: HTMLInputElement) {
 }
 
 // ---------------------------------------------------------------------------------------------
-function modal(html: string): HTMLElement {
+function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLElement {
+  syncHostTheme();
   const el = document.createElement('div');
   el.className = 'canon-modal-backdrop';
-  el.innerHTML = `<div class="canon-modal">${html}</div>`;
+  el.innerHTML = `<div class="canon-modal" role="dialog" aria-modal="true">${html}</div>`;
+  const prior = (typeof document !== 'undefined' ? document.activeElement : null) as { focus?: () => void } | null;
+  let cleaned = false;
+  let dismissed = false;
+  const origRemove = el.remove.bind(el);
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.removeEventListener('keydown', onKey);
+  };
+  const close = () => {
+    cleanup();
+    origRemove();
+    prior?.focus?.();
+  };
+  const requestDismiss = () => {
+    if (dismissed) return;
+    if (opts?.onDismiss?.() === false) return;
+    dismissed = true;
+    close();
+  };
+  const onKey = (ev: KeyboardEvent) => {
+    if (!el.isConnected) { cleanup(); return; }
+    if (ev.key !== 'Escape') return;
+    if (document.querySelector('dialog[open]')) return;
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
+    requestDismiss();
+  };
+  el.remove = () => {
+    if (!dismissed) {
+      dismissed = true;
+      opts?.onDismiss?.();
+    }
+    cleanup();
+    origRemove();
+  };
+  el.addEventListener('keydown', onKey);
+  el.addEventListener('click', (ev) => {
+    if (ev.target === el || (ev.target as HTMLElement).closest?.('[data-close]')) {
+      requestDismiss();
+    }
+  });
+  document.addEventListener('keydown', onKey);
   document.body.appendChild(el);
-  el.addEventListener('click', (ev) => { if ((ev.target as HTMLElement).closest('[data-close]')) el.remove(); });
   return el;
 }
 
-function openBindWizard(text: string) {
+export type TakeoverScope = 'latest' | 'recent' | 'full';
+export const LEGACY_TAKEOVER_THRESHOLD = 20;
+
+export function estimateLegacyBackfillCalls(floors: number): { min: number; typical: number } {
+  const n = Number.isFinite(floors) ? Math.floor(floors) : 0;
+  if (n <= 0) return { min: 0, typical: 0 };
+  return {
+    min: Math.max(1, Math.round(n * 1.5)),
+    typical: Math.max(2, Math.round(n * 1.8) + 4),
+  };
+}
+
+export function shouldShowTakeoverScope(existingMessages: number): boolean {
+  return Number.isFinite(existingMessages) && existingMessages > LEGACY_TAKEOVER_THRESHOLD;
+}
+
+function closeTopLayerSetupDialogs() {
+  if (typeof document === 'undefined') return;
+  const closeDialog = (el: HTMLDialogElement) => {
+    try {
+      if (typeof el.close === 'function') el.close();
+      else {
+        el.open = false;
+        el.removeAttribute?.('open');
+      }
+    } catch { /* ignore */ }
+  };
+  const studioEl = document.getElementById('ce-studio') as HTMLDialogElement | null;
+  if (studioEl?.open) {
+    closeDialog(studioEl);
+    studioEl.remove?.();
+  }
+  const atlasEl = document.getElementById('ce-atlas') as HTMLDialogElement | null;
+  if (atlasEl?.open) {
+    const running = !!atlasEl.classList?.contains('at-live');
+    const closeBtn = atlasEl.querySelector?.<HTMLButtonElement>('[data-do="close"]');
+    if (closeBtn && !closeBtn.disabled) {
+      try { closeBtn.click(); } catch { /* ignore */ }
+    }
+    if (atlasEl.open) closeDialog(atlasEl);
+    if (!running && atlasEl.isConnected) atlasEl.remove?.();
+  }
+  const hubEl = document.getElementById('ce-hub') as HTMLDialogElement | null;
+  if (hubEl?.open) {
+    closeDialog(hubEl);
+  }
+}
+
+export function openBindWizard(text: string) {
   guide?.cancel();
+  closeTopLayerSetupDialogs();
   const intendedChat=H.chatId(),intendedCard=guideKey(H);
   const p = E.previewPack(text);
   const chatLen = chatSize();
   const existing = chatLen > 1;
+  const showTakeover = shouldShowTakeoverScope(chatLen);
+  const isEn = getLang() === 'en';
+  const maxRecent = Math.max(1, chatLen - 1);
+  const defaultRecent = Math.min(20, maxRecent);
+  const fullEst = estimateLegacyBackfillCalls(chatLen);
+  const formatCallRange = (floors: number): string => {
+    const est = estimateLegacyBackfillCalls(floors);
+    return isEn ? `~${est.min}–${est.typical} model calls` : `约 ${est.min}–${est.typical} 次模型调用`;
+  };
+  const clampRecent = (raw: unknown): number => {
+    const str = String(raw ?? '').trim();
+    if (!str) return defaultRecent;
+    const num = Number(str);
+    if (!Number.isFinite(num)) return defaultRecent;
+    return Math.max(1, Math.min(maxRecent, Math.floor(num)));
+  };
+  const renderTakeoverNotice = (scope: TakeoverScope, recentN: number): string => {
+    if (scope === 'latest') {
+      return isEn
+        ? `${intendedChat} · ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).`
+        : `${intendedChat} · 共 ${chatLen} 条消息。当前选择「仅从最新楼层起跑」：确认绑定时 0 历史回填模型调用，秒级就绪（不会重置 Persona、物品或 Horae 状态）。`;
+    }
+    if (scope === 'recent') {
+      const skipped = Math.max(0, chatLen - recentN);
+      return isEn
+        ? `${intendedChat} · ${chatLen} messages. Selected "Backfill recent ${recentN} floors": skipping ${skipped} earlier messages, analyzing last ${recentN} messages (${formatCallRange(recentN)}).`
+        : `${intendedChat} · 共 ${chatLen} 条消息。当前选择「仅回填最近 ${recentN} 楼」：跳过更早 ${skipped} 楼，只分析最近 ${recentN} 条消息（${formatCallRange(recentN)}；如有玩家人设也会一并读取）。`;
+    }
+    return isEn
+      ? `${intendedChat} · ${chatLen} messages. High-call warning: "Full backfill from floor 1" will analyze all ${chatLen} messages (${formatCallRange(chatLen)}, slower). Click "Cancel & Stop" or press Esc anytime to abort.`
+      : `${intendedChat} · 共 ${chatLen} 条消息。高调用警示：当前选择「完整从第 1 楼回填」，将逐条分析全部 ${chatLen} 条旧消息（${formatCallRange(chatLen)}，耗时较长；如有玩家人设也会先读取）。绑定进行中可随时点「取消并停止」或按 Esc 立刻中止。`;
+  };
   const horae = H.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
     modal(`<h3>${t('wizardTitle')}</h3><div class="canon-note err">${t('validation')}: ${t('failed')}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc(e.path)}</code> ${esc(e.message)}</li>`).join('')}</ul><button class="menu_button" data-close>${t('close')}</button>`);
@@ -1436,31 +1804,281 @@ function openBindWizard(text: string) {
   // Default: the pack's day-0 date (from its calendar label) and day 0 08:00 when covered.
   const origin0 = parseOriginLabel(S.originLabel);
   const covStart = parseCoverageStart(S.coverage);
+  const packCoverage = parseCoverageRange(S.coverage);
   const defTick = covStart <= 480 ? 480 : covStart;
-  const startDefault = formatTick(defTick, origin0).replace(/ \(D-?\d+\)$/, '');
-  const originDefault = origin0 ? `${origin0.y}-${String(origin0.m).padStart(2, '0')}-${String(origin0.d).padStart(2, '0')}` : '';
+  const baseStartDefault = formatTick(defTick, origin0).replace(/ \(D-?\d+\)$/, '');
+  const baseOriginDefault = origin0 ? `${origin0.y}-${String(origin0.m).padStart(2, '0')}-${String(origin0.d).padStart(2, '0')}` : '';
+  const packEventsCount = typeof S.events === 'number' ? S.events : (typeof S.hardCount === 'number' ? S.hardCount : 0);
+  const readChatMessagesForClock = (): { text: string; role?: string }[] => {
+    try {
+      const c = ctx();
+      const rawChat = Array.isArray(c?.chat) ? c.chat : [];
+      const skipGreeting = !!c?.extensionSettings?.[NS]?.ignoreFirstMessage;
+      const out: { text: string; role?: string }[] = [];
+      for (let i = 0; i < rawChat.length; i++) {
+        const m = rawChat[i];
+        if (!m || isGenuineSystem(m)) continue;
+        if (skipGreeting && i === 0 && !m.is_user) continue;
+        out.push({ text: typeof m.mes === 'string' ? m.mes : '', role: m.is_user ? 'user' : 'gm' });
+      }
+      if (out.length > 0) return out;
+    } catch { /* fall back to host transcript */ }
+    try {
+      const tx = H.readTranscript?.();
+      if (Array.isArray(tx) && tx.length > 0) {
+        return tx.filter((e) => e && e.role !== 'system').map((e) => ({ text: String(e.text ?? ''), role: e.role }));
+      }
+    } catch { /* ignore */ }
+    return [];
+  };
+  const existingMessages = existing ? readChatMessagesForClock() : [];
+  let existingCardDate: string | undefined;
+  if (existing) {
+    try { existingCardDate = H.cardDate?.(); } catch { existingCardDate = undefined; }
+  }
+  let selectedScope: TakeoverScope = 'latest';
+  const computeBindClock = (scope: TakeoverScope, recentN: number) => {
+    const detected = existing
+      ? detectBindClock({
+        messages: existingMessages,
+        cardDate: existingCardDate,
+        horaeDate: horae?.date,
+        horaeTime: horae?.time,
+        scope,
+        recentCount: recentN,
+      })
+      : null;
+    const resolved = resolveBindClockDefaults({
+      packOrigin: origin0,
+      packEventsCount,
+      packHardCount: S.hardCount,
+      packCoverage,
+      defaultStartLabel: baseStartDefault,
+      defaultOriginLabel: baseOriginDefault,
+      detected,
+    });
+    return { detected, resolved };
+  };
+  const renderBindClockHint = (
+    resolved: ReturnType<typeof resolveBindClockDefaults>,
+    detected: DetectedBindClock | null,
+  ): string => {
+    if (!resolved.autoDetected || !detected) return '';
+    if (isEn) {
+      return resolved.realignedOrigin
+        ? `Auto-detected from current chat/status bar: ${resolved.startLabel} (Day 0 aligned to ${resolved.originLabel}; editable)`
+        : `Auto-detected from current chat/status bar: ${resolved.startLabel} (editable)`;
+    }
+    return resolved.realignedOrigin
+      ? `已从当前聊天/状态栏识别到时间：${resolved.startLabel}（已同步对齐第 0 天基准日，可按需手动修改）`
+      : `已从当前聊天/状态栏识别到时间：${resolved.startLabel}（可按需手动修改）`;
+  };
+  const initialClock = computeBindClock(showTakeover ? selectedScope : 'full', defaultRecent);
+  let lastClock = initialClock;
+  const startDefault = initialClock.resolved.startLabel;
+  const originDefault = initialClock.resolved.originLabel;
+  const initialClockHint = renderBindClockHint(initialClock.resolved, initialClock.detected);
   const evOptions = E.previewEvents(text).map((e) => `<option value="${e.lo - 1}">${esc(e.title)} (${esc(formatTick(e.lo, origin0))})</option>`).join('');
   const wpBase = baseCardKey();
   const initialReg = wpBase ? getCardProfileRegistry(wpBase, getSettings().worldProfiles) : { version: 1 as const, profiles: [] };
   const initialActiveWpId = wpBase ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
   const initialWpLabel = wpBase ? formatProfileLabel(wpBase, initialActiveWpId, getSettings().worldProfiles) : null;
   const showInitialWp = !!wpBase && (initialReg.profiles.length > 0 || initialActiveWpId !== DEFAULT_WORLD_PROFILE_ID);
+  let bindingInFlight = false;
+  let userCancelled = false;
+  const cancelInFlightBinding = () => {
+    if (!bindingInFlight || userCancelled) return;
+    userCancelled = true;
+    bindingInFlight = false;
+    try { E.cancel(); } catch { /* ignore */ }
+    refreshUi();
+  };
+  const takeoverBoxHtml = showTakeover ? `<fieldset class="ce-takeover-box">
+      <legend class="ce-takeover-legend">${isEn ? `Legacy Long-Chat Takeover Scope (${chatLen} messages)` : `旧长聊接手范围（当前共 ${chatLen} 楼）`}</legend>
+      <div class="ce-takeover-opt is-selected" data-takeover-card="latest">
+        <label class="ce-takeover-head">
+          <input type="radio" name="ce-takeover-scope" value="latest" checked>
+          <span class="ce-takeover-title">${isEn ? 'Start from latest floor only' : '仅从当前最新楼层起跑'}</span>
+          <span class="ce-takeover-badge ce-takeover-rec">${isEn ? 'Recommended · 0 backfill calls' : '推荐 · 0 历史回填调用'}</span>
+        </label>
+        <div class="ce-takeover-desc">${isEn
+          ? `Mark existing ${chatLen} floors as pre-takeover baseline (0 model calls) and start tracking, auditing, and evolving from the next turn; deleting, swiping, and branching continue working normally.`
+          : `把现有 ${chatLen} 楼记为接管前历史基线（不消耗模型），从下一轮发言起正常记录、审核与演化；后续删楼、翻页与建分支均正常可用。`}</div>
+      </div>
+      <div class="ce-takeover-opt" data-takeover-card="recent">
+        <label class="ce-takeover-head">
+          <input type="radio" name="ce-takeover-scope" value="recent">
+          <span class="ce-takeover-title">${isEn ? 'Backfill recent messages only' : '仅回填最近一段对话'}</span>
+        </label>
+        <div class="ce-takeover-recent-ctrl" data-takeover-recent-ctrl>
+          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="10" aria-pressed="false">${isEn ? 'Last 10' : '最近 10 楼'}</button>
+          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="20" aria-pressed="false">${isEn ? 'Last 20' : '最近 20 楼'}</button>
+          <span class="ce-takeover-num-wrap">
+            <span>${isEn ? 'Custom' : '自定义'}</span>
+            <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn ? 'Recent floors to backfill' : '回填最近楼层数'}">
+            <span>${isEn ? 'floors' : '楼'}</span>
+          </span>
+          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc(formatCallRange(defaultRecent))}</span>
+        </div>
+        <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn
+          ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.`
+          : `跳过更早楼层，只提取最近 <b data-takeover-recent-n>${defaultRecent}</b> 楼建立近期记忆上下文。`}</div>
+      </div>
+      <div class="ce-takeover-opt" data-takeover-card="full">
+        <label class="ce-takeover-head">
+          <input type="radio" name="ce-takeover-scope" value="full">
+          <span class="ce-takeover-title">${isEn ? 'Full backfill from floor 1 (legacy mode)' : '完整从第 1 楼回填（原有模式）'}</span>
+          <span class="ce-takeover-badge ce-takeover-warn">${isEn
+            ? `High-call warning · ~${fullEst.min}–${fullEst.typical} model calls, slower`
+            : `高调用警示 · 约 ${fullEst.min}–${fullEst.typical} 次模型调用，耗时较长`}</span>
+        </label>
+        <div class="ce-takeover-desc">${isEn
+          ? 'Read the full history from floor 1; click "Cancel & Stop" or press Esc anytime while binding to abort immediately.'
+          : '从第 1 楼逐条读取完整旧史；绑定进行中可随时点「取消并停止」或按 Esc 立刻中止。'}</div>
+      </div>
+    </fieldset>` : '';
+  const initialNoticeClass = showTakeover ? 'canon-note canon-bind-notice is-safe' : 'canon-note warn canon-bind-notice';
+  const initialNoticeText = showTakeover
+    ? renderTakeoverNotice('latest', defaultRecent)
+    : `${intendedChat} · ${chatLen} 条消息。确认后会写入本局。${existing ? '如有玩家人设，将先让模型读取人设，再分析旧消息，可能产生多次模型费用。' : ''}开局时间按第一段剧情填写。`;
   const el = modal(`<h3>${t('wizardTitle')}</h3>
     <div><b>${esc(S.title)}</b> v${esc(S.version)} <small>(${esc(S.packId)}, ${esc(S.hash.slice(0, 12))})</small></div>
     <div>${t('validation')}: <b>${t('ok')}</b> · ${t('coverage')}: ${esc(S.coverage)} · ${t('hardCount')}: ${S.hardCount}</div>
     <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? '' : ' hidden'}>${showInitialWp && initialWpLabel ? `当前世界观档案：<b>${esc(initialWpLabel.name)}</b>` : ''}</div>
     ${p.warnings.length ? `<details><summary>${t('warnings')} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc(w.path)} ${esc(w.message)}</li>`).join('')}</ul></details>` : ''}
     ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t('horaeDetected')}: ${esc(horae.date || '')} ${esc(horae.time || '')} ${esc(horae.location || '')}</div>` : ''}
-    ${existing ? `<div class="canon-note">${t('existingChat')}</div>` : ''}
-    <div class="canon-note warn">${esc(intendedChat)} · ${chatLen} 条消息。确认后会写入本局。${existing?'如有玩家人设，将先让模型读取人设，再分析旧消息，可能产生多次模型费用。':''}开局时间按第一段剧情填写。</div>
+    ${existing && !showTakeover ? `<div class="canon-note">${t('existingChat')}</div>` : ''}
+    ${takeoverBoxHtml}
+    <div class="${initialNoticeClass}" data-bind-notice>${esc(initialNoticeText)}</div>
     <div class="canon-note warn canon-multiworld-hint" hidden></div>
     <label>${t('startTime')} <input class="text_pole canon-start" value="${esc(startDefault)}" placeholder="${esc(t('startPlaceholder'))}"></label>
+    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? '' : ' hidden'}>${esc(initialClockHint)}</div>
     <label>${t('startBefore')} <select class="canon-start-ev"><option value="">—</option>${evOptions}</select></label>
     <label>${t('originDate')} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc(originDefault)}"></label>
     ${S.originLabel ? `<div class="canon-note">${t('packOrigin')}: ${esc(S.originLabel)}</div>` : ''}
-    <div class="canon-row"><button class="menu_button canon-confirm">${t('confirmBind')}</button><button class="menu_button" data-close>${t('close')}</button></div>
-    <div class="canon-wizard-status"></div>`);
+    <div class="canon-row"><button type="button" class="menu_button canon-confirm">${t('confirmBind')}</button><button type="button" class="menu_button canon-bind-close" data-close>${t('close')}</button></div>
+    <div class="canon-wizard-status"></div>`, {
+    onDismiss: cancelInFlightBinding,
+  });
   el.id='ce-binding';
+  const takeoverBox = el.querySelector<HTMLElement>('.ce-takeover-box');
+  const noticeEl = el.querySelector<HTMLElement>('[data-bind-notice]');
+  const recentCtrl = el.querySelector<HTMLElement>('[data-takeover-recent-ctrl]');
+  const recentInput = el.querySelector<HTMLInputElement>('[data-takeover-recent]');
+  const recentEstEl = el.querySelector<HTMLElement>('[data-takeover-recent-est]');
+  const recentNumEl = el.querySelector<HTMLElement>('[data-takeover-recent-n]');
+  const startInput = el.querySelector<HTMLInputElement>('.canon-start');
+  const originInput = el.querySelector<HTMLInputElement>('.canon-origin');
+  const clockHintEl = el.querySelector<HTMLElement>('.canon-bind-clock-hint');
+  let userEditedStart = false;
+  let userEditedOrigin = false;
+  startInput?.addEventListener('input', () => { userEditedStart = true; });
+  originInput?.addEventListener('input', () => { userEditedOrigin = true; });
+  const syncBindClock = () => {
+    if (!existing || bindingInFlight) return;
+    const scopeNow: TakeoverScope = showTakeover ? selectedScope : 'full';
+    const recentN = clampRecent(recentInput?.value);
+    const { detected, resolved } = computeBindClock(scopeNow, recentN);
+    lastClock = { detected, resolved };
+    if (!userEditedStart && startInput) startInput.value = resolved.startLabel;
+    if (!userEditedOrigin && originInput) originInput.value = resolved.originLabel;
+    if (clockHintEl) {
+      if (resolved.autoDetected) {
+        clockHintEl.textContent = renderBindClockHint(resolved, detected);
+        clockHintEl.hidden = false;
+      } else {
+        clockHintEl.textContent = '';
+        clockHintEl.hidden = true;
+      }
+    }
+  };
+  const setDisabledAttr = (ctrl: { disabled: boolean; setAttribute(k: string, v: string): void; removeAttribute(k: string): void }, flag: boolean) => {
+    ctrl.disabled = flag;
+    if (flag) ctrl.setAttribute('disabled', '');
+    else ctrl.removeAttribute('disabled');
+  };
+  const syncTakeoverUi = () => {
+    if (!showTakeover || !takeoverBox) return;
+    const recentN = clampRecent(recentInput?.value);
+    const isRecent = selectedScope === 'recent';
+    for (const card of takeoverBox.querySelectorAll<HTMLElement>('[data-takeover-card]')) {
+      card.classList.toggle('is-selected', card.dataset.takeoverCard === selectedScope);
+    }
+    for (const radio of takeoverBox.querySelectorAll<HTMLInputElement>('input[name="ce-takeover-scope"]')) {
+      radio.checked = radio.value === selectedScope;
+      setDisabledAttr(radio, bindingInFlight);
+    }
+    recentCtrl?.classList.toggle('is-active', isRecent);
+    if (recentInput) setDisabledAttr(recentInput, !isRecent || bindingInFlight);
+    for (const btn of takeoverBox.querySelectorAll<HTMLButtonElement>('[data-takeover-preset]')) {
+      const pVal = clampRecent(btn.dataset.takeoverPreset);
+      const isPresetActive = isRecent && pVal === recentN;
+      btn.classList.toggle('is-active', isPresetActive);
+      btn.setAttribute('aria-pressed', isPresetActive ? 'true' : 'false');
+      setDisabledAttr(btn, bindingInFlight);
+    }
+    if (recentEstEl) recentEstEl.textContent = formatCallRange(recentN);
+    if (recentNumEl) recentNumEl.textContent = String(recentN);
+    if (noticeEl) {
+      noticeEl.className = selectedScope === 'latest'
+        ? 'canon-note canon-bind-notice is-safe'
+        : selectedScope === 'recent'
+          ? 'canon-note warn canon-bind-notice'
+          : 'canon-note err canon-bind-notice';
+      noticeEl.textContent = renderTakeoverNotice(selectedScope, recentN);
+    }
+  };
+  if (showTakeover && takeoverBox) {
+    for (const radio of takeoverBox.querySelectorAll<HTMLInputElement>('input[name="ce-takeover-scope"]')) {
+      radio.addEventListener('change', (ev) => {
+        if (bindingInFlight) return;
+        const val = (ev.target as HTMLInputElement).value as TakeoverScope;
+        if (val === 'latest' || val === 'recent' || val === 'full') {
+          selectedScope = val;
+          syncTakeoverUi();
+          syncBindClock();
+        }
+      });
+    }
+    takeoverBox.addEventListener('click', (ev) => {
+      if (bindingInFlight) return;
+      const target = ev.target as HTMLElement | null;
+      const presetBtn = target?.closest?.('[data-takeover-preset]') as HTMLButtonElement | null;
+      if (presetBtn) {
+        ev.preventDefault?.();
+        const clamped = clampRecent(presetBtn.dataset.takeoverPreset);
+        selectedScope = 'recent';
+        if (recentInput) recentInput.value = String(clamped);
+        syncTakeoverUi();
+        syncBindClock();
+        return;
+      }
+      const card = target?.closest?.('[data-takeover-card]') as HTMLElement | null;
+      const cardScope = card?.dataset?.takeoverCard as TakeoverScope | undefined;
+      if (cardScope === 'latest' || cardScope === 'recent' || cardScope === 'full') {
+        if (selectedScope !== cardScope) {
+          selectedScope = cardScope;
+          syncTakeoverUi();
+          syncBindClock();
+        }
+      }
+    });
+    recentInput?.addEventListener('input', () => {
+      if (bindingInFlight) return;
+      selectedScope = 'recent';
+      syncTakeoverUi();
+      syncBindClock();
+    });
+    recentInput?.addEventListener('change', () => {
+      if (bindingInFlight) return;
+      const clamped = clampRecent(recentInput.value);
+      recentInput.value = String(clamped);
+      selectedScope = 'recent';
+      syncTakeoverUi();
+      syncBindClock();
+    });
+    syncTakeoverUi();
+  }
   const bindProfileEl = el.querySelector<HTMLElement>('.canon-bind-profile');
   const syncBindProfile = () => {
     if (!bindProfileEl || !el.isConnected) return;
@@ -1507,23 +2125,36 @@ function openBindWizard(text: string) {
   el.querySelector('.canon-start-ev')!.addEventListener('change', (ev) => {
     const v = (ev.target as HTMLSelectElement).value;
     if (!v) return;
+    userEditedStart = true;
     const om = (el.querySelector('.canon-origin') as HTMLInputElement).value.trim().match(/^(\d{1,6})-(\d{1,2})-(\d{1,2})$/);
     const og = om ? { y: Number(om[1]), m: Number(om[2]), d: Number(om[3]) } : null;
     (el.querySelector('.canon-start') as HTMLInputElement).value = formatTick(Number(v), og).replace(/ \(D-?\d+\)$/, '');
   });
   el.querySelector('.canon-confirm')!.addEventListener('click', async () => {
+    if (bindingInFlight) return;
     if(!el.isConnected||H.chatId()!==intendedChat||guideKey(H)!==intendedCard||H.getCampaign()){
       el.remove();toast('warning','当前聊天或绑定已变化，请重新打开启用向导。');return;
     }
     const o = (el.querySelector('.canon-origin') as HTMLInputElement).value.trim().match(/^(\d{1,6})-(\d{1,2})-(\d{1,2})$/);
     const startRaw = (el.querySelector('.canon-start') as HTMLInputElement).value;
-    if (origin0 && o && (Number(o[1]) !== origin0.y || Number(o[2]) !== origin0.m || Number(o[3]) !== origin0.d) && !await confirmDialog(t('originMismatch'), '确认基准日期')) return;
+    const autoAlignedSandbox = S.hardCount === 0 && lastClock.resolved.realignedOrigin && !userEditedOrigin;
+    if (!autoAlignedSandbox && S.events > 0 && origin0 && o && (Number(o[1]) !== origin0.y || Number(o[2]) !== origin0.m || Number(o[3]) !== origin0.d) && !await confirmDialog(t('originMismatch'), '确认基准日期')) return;
     const startTick = parseTickLabel(startRaw) ?? parseDateLabel(startRaw, o ? { y: Number(o[1]), m: Number(o[2]), d: Number(o[3]) } : null);
     const status = el.querySelector('.canon-wizard-status') as HTMLElement;
     if (startTick === null) { status.innerHTML = `<div class="canon-note err">${t('startTime')}?</div>`; return; }
+    const confirmBtn = el.querySelector<HTMLButtonElement>('.canon-confirm');
+    const closeBtn = el.querySelector<HTMLButtonElement>('[data-close]');
+    const stopLabel = getLang() === 'en' ? 'Cancel & Stop' : '取消并停止';
+    const clampedRecent = showTakeover && selectedScope === 'recent' ? clampRecent(recentInput?.value) : undefined;
     try {
-      el.querySelector<HTMLButtonElement>('.canon-confirm')!.disabled=true;
-      status.textContent = t('rebuilding');
+      bindingInFlight = true;
+      userCancelled = false;
+      syncTakeoverUi();
+      if (confirmBtn) confirmBtn.disabled = true;
+      if (closeBtn) closeBtn.textContent = stopLabel;
+      status.textContent = showTakeover && selectedScope === 'latest'
+        ? (isEn ? 'Recording baseline (0 backfill calls)…' : '正在写入基线并完成绑定（0 历史回填调用）…')
+        : t('rebuilding');
       const resolvedProfileId = activeWorldProfileId();
       let worldBaseline: WorldbookBaseline | undefined;
       try {
@@ -1536,7 +2167,7 @@ function openBindWizard(text: string) {
       } catch {
         worldBaseline = undefined;
       }
-      if (!worldBaseline) {
+      if (!worldBaseline && !userCancelled && el.isConnected) {
         try {
           const loaded = cachedMounted ?? (await loadMountedLoreEntries());
           if (loaded.books.length > 0 || loaded.items.length > 0) {
@@ -1559,24 +2190,48 @@ function openBindWizard(text: string) {
           worldBaseline = undefined;
         }
       }
-      if(!el.isConnected||H.chatId()!==intendedChat||guideKey(H)!==intendedCard||H.getCampaign()){
-        el.remove();toast('warning','当前聊天或绑定已变化，请重新打开启用向导。');return;
+      if (userCancelled) {
+        bindingInFlight = false;
+        return;
       }
+      if(!el.isConnected||H.chatId()!==intendedChat||guideKey(H)!==intendedCard||H.getCampaign()){
+        bindingInFlight = false;
+        if (el.isConnected) el.remove();
+        toast('warning','当前聊天或绑定已变化，请重新打开启用向导。');return;
+      }
+      const takeoverOpts: { takeoverScope?: TakeoverScope; takeoverRecentCount?: number } = showTakeover
+        ? (selectedScope === 'recent'
+          ? { takeoverScope: 'recent', takeoverRecentCount: clampedRecent }
+          : { takeoverScope: selectedScope })
+        : {};
       const res = await E.bind(text, {
         startTick,
         originDate: o ? { y: Number(o[1]), m: Number(o[2]), d: Number(o[3]) } : null,
         mode: existing ? 'existing' : 'new',
         ...(resolvedProfileId !== DEFAULT_WORLD_PROFILE_ID ? { worldProfileId: resolvedProfileId } : {}),
         ...(worldBaseline ? { worldBaseline } : {}),
+        ...takeoverOpts,
       });
-      if(H.chatId()!==intendedChat||guideKey(H)!==intendedCard)return;
+      if (userCancelled || !el.isConnected || H.chatId()!==intendedChat || guideKey(H)!==intendedCard) {
+        bindingInFlight = false;
+        return;
+      }
       getLock()?.setCampaign(E.campaign()!.sessionId);
       await E.reconcile('binding');
-      if(H.chatId()!==intendedChat||guideKey(H)!==intendedCard)return;
+      bindingInFlight = false;
+      if (userCancelled || !el.isConnected || H.chatId()!==intendedChat || guideKey(H)!==intendedCard) return;
       const insp = E.inspector(false);
       const camp = E.campaign()!;
+      const takeoverSummaryLine = showTakeover
+        ? (selectedScope === 'latest'
+          ? `<div>${isEn ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `接管范围：仅从当前最新楼层起跑（已跳过前 ${chatLen} 楼历史基线，0 回填调用）`}</div>`
+          : selectedScope === 'recent'
+            ? `<div>${isEn ? `Takeover scope: Last ${clampedRecent} floors` : `接管范围：仅回填最近 ${clampedRecent} 楼`}</div>`
+            : `<div>${isEn ? 'Takeover scope: Full backfill from floor 1' : '接管范围：完整从第 1 楼回填'}</div>`)
+        : '';
       el.querySelector('.canon-modal')!.innerHTML = `<h3>${t('bindingSummary')}</h3>
         <div>${t('startTime')}: ${esc(camp.binding.startLabel)} · ${esc(E.packInfo()?.packId || '')}@${esc(camp.packVersion)}</div>
+        ${takeoverSummaryLine}
         <div>${t('examined')}: ${camp.manifest.length} / ${res.examined}</div>
         <div>${t('deviations')}: ${insp?.deviations.length ? insp.deviations.map((d) => esc(`${d.title}: ${d.disposition}`)).join('; ') : '—'}</div>
         <div>${t('unresolved')}: ${[...res.unresolved, camp.recoveryState.status !== 'ok' ? camp.recoveryState.reason : ''].filter(Boolean).map(esc).join('; ') || '—'}</div>
@@ -1585,17 +2240,31 @@ function openBindWizard(text: string) {
       el.querySelector('.canon-follow')!.addEventListener('click',()=>{el.remove();guide?.open(4);});
       el.querySelector('.canon-undo')!.addEventListener('click', async () => { H.setCampaign(null); await H.save(); el.remove(); refreshUi(); });
     } catch (e) {
-      const confirm=el.querySelector<HTMLButtonElement>('.canon-confirm');
-      if(confirm&&!H.getCampaign())confirm.disabled=false;
+      bindingInFlight = false;
+      if (userCancelled || !el.isConnected) return;
+      syncTakeoverUi();
+      if (confirmBtn && !H.getCampaign()) confirmBtn.disabled = false;
+      if (closeBtn) closeBtn.textContent = t('close');
       status.innerHTML = `<div class="canon-note err">${esc((e as Error).message)}</div>`;
+    } finally {
+      bindingInFlight = false;
+      refreshUi();
     }
-    refreshUi();
   });
 }
 
 function parseCoverageStart(cov: string): number {
   const m = cov.split('–')[0].trim();
   return parseTickLabel(m) ?? 0;
+}
+
+function parseCoverageRange(cov: string): { start: number; end: number } | null {
+  const parts = String(cov || '').split('–');
+  if (parts.length !== 2) return null;
+  const start = parseTickLabel(parts[0].trim());
+  const end = parseTickLabel(parts[1].trim());
+  if (start === null || end === null || !Number.isFinite(start) || !Number.isFinite(end) || start > end) return null;
+  return { start, end };
 }
 
 type PackUpdateMeta = { profileId?: string; baseline?: WorldbookBaseline };
@@ -1748,6 +2417,7 @@ async function mergeProfilesWithBaseFocus(baseCard: string, localReg: CardWorldP
 
 /** Standalone zero-native-dialog World Profile manager for multi-world / MOD character cards. */
 export async function openWorldProfilesDialog(opts?: { onChanged?: () => void }): Promise<void> {
+  syncHostTheme();
   if (document.getElementById('ce-world-profiles')) return;
   ensureFeedbackStyle();
   const baseCard = baseCardKey();
@@ -2235,7 +2905,10 @@ export async function openWorldProfilesDialog(opts?: { onChanged?: () => void })
 }
 
 // ---------------------------------------------------------------------------------------------
-export function toggleInspector(open: boolean) { inspector?.toggle(open); }
+export function toggleInspector(open: boolean) {
+  if (open) syncHostTheme();
+  inspector?.toggle(open);
+}
 function renderInspector() { inspector?.render(); }
 
 // ---------------------------------------------------------------------------------------------
@@ -2375,12 +3048,44 @@ async function copyText(text: string): Promise<boolean> {
 // tried by the engine, and is approved or refused whole.
 let copilotSig = '';
 let copilotShown = '';
+let closeCopilotFn: (() => void) | null = null;
 function copilotOpen(): boolean { return !!document.getElementById('canon-copilot'); }
-function showCopilot() {
+export function showCopilot() {
+  syncHostTheme();
   if (!copilotOpen()) {
     const box = document.createElement('div');
     box.id = 'canon-copilot';
     box.className = 'canon-report';
+    const prior = (typeof document !== 'undefined' ? document.activeElement : null) as { focus?: () => void } | null;
+    let cleaned = false;
+    const origRemove = box.remove.bind(box);
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      document.removeEventListener('keydown', onKey);
+      if (closeCopilotFn === closeBox) closeCopilotFn = null;
+    };
+    const closeBox = () => {
+      if (cleaned) return;
+      cleanup();
+      origRemove();
+      prior?.focus?.();
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (!box.isConnected) { cleanup(); return; }
+      if (ev.key !== 'Escape') return;
+      if (document.querySelector('dialog[open]')) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      closeBox();
+    };
+    box.remove = () => {
+      cleanup();
+      origRemove();
+    };
+    closeCopilotFn = closeBox;
+    box.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
     box.addEventListener('click', (ev) => { void onCopilotClick(ev, box); });
     document.body.appendChild(box);
     copilotSig = '';
@@ -2419,15 +3124,21 @@ function renderCopilot() {
     } else if (!st) parts.push(`<div class="canon-cp-sec canon-hint">${t('cpNotStuck')}</div>`);
   }
   if (fixes.length) parts.push(`<div class="canon-cp-sec"><b>${t('cpDone')}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc(f.statement || f.changes.join('; '))}<span class="canon-hint"> ${esc(f.changes.join('; '))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc(f.id)}" ${v.phase === 'working' || v.phase === 'pending' || E.isBusy() ? 'disabled' : ''}>${t('cpUndo')}</button></div>`).join('')}</div>`);
-  box.innerHTML = `<div class="canon-report-card canon-cp"><div class="canon-report-head"><b>${t('cpTitle')}</b><span><button class="menu_button canon-btn" data-c="close">${t('close')}</button></span></div><div class="canon-cp-body">${parts.join('')}</div></div>`;
+  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t('cpTitle')}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc(t('ciClose'))}" title="${esc(t('ciClose'))}">${symbol('close')}</button></span></div><div class="canon-cp-body">${parts.join('')}</div></div>`;
   const ta = box.querySelector('.canon-wish') as HTMLTextAreaElement | null;
   if (ta) ta.value = wish;
   const rp = box.querySelector('.canon-cp-reply') as HTMLElement | null;
   if (rp && v.proposal?.reply) rp.textContent = v.proposal.reply;
 }
 async function onCopilotClick(ev: Event, box: HTMLElement) {
-  const b = (ev.target as HTMLElement).closest('[data-c]') as HTMLElement | null;
-  if (ev.target === box || b?.dataset.c === 'close') { box.remove(); return; }
+  const target = ev.target as HTMLElement;
+  const closeAct = target.closest?.('[data-act="close"]') as HTMLElement | null;
+  const b = target.closest?.('[data-c]') as HTMLElement | null;
+  if (ev.target === box || b?.dataset.c === 'close' || closeAct) {
+    if (closeCopilotFn) closeCopilotFn();
+    else box.remove();
+    return;
+  }
   if (!b) return;
   const act = b.dataset.c;
   try {
@@ -2468,16 +3179,17 @@ function conflictReport(rs: { messageIndex?: number; reason?: string; quote?: st
  *  mode the last turn's report with its drafts (in memory only). */
 export function showFailureReport(text: string | undefined, diagnostic = false) {
   if (!text) return;
+  syncHostTheme();
   ensureFeedbackStyle();
   document.getElementById('canon-report')?.remove();
   const box = document.createElement('div');
   box.id = 'canon-report';
   box.className = 'canon-report';
   const canRetry = !!(E && !E.isBusy() && E.campaign()?.enabled);
-  box.innerHTML = `<div class="canon-report-card" role="dialog" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? 'diagnostic' : 'details')}</b>
-    <span><button class="menu_button canon-btn" data-r="copy">${t(diagnostic ? 'reportCopy' : 'copy')}</button>
-      ${diagnostic ? `<button class="menu_button canon-btn" data-r="download">${t('reportDownload')}</button>` : ''}
-      <button class="menu_button canon-btn" data-r="close">${t('close')}</button></span></div>
+  box.innerHTML = `<div class="canon-report-card" role="dialog" aria-modal="true" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? 'diagnostic' : 'details')}</b>
+    <span><button type="button" class="menu_button canon-btn" data-r="copy">${t(diagnostic ? 'reportCopy' : 'copy')}</button>
+      ${diagnostic ? `<button type="button" class="menu_button canon-btn" data-r="download">${t('reportDownload')}</button>` : ''}
+      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc(t('ciClose'))}" title="${esc(t('ciClose'))}">${symbol('close')}</button></span></div>
     ${diagnostic ? `<div class="canon-report-note">${t('reportPrivacy')}</div>` : ''}
     <div class="canon-report-feedback" role="status"></div>
     <div class="canon-report-summary"></div>
@@ -2489,11 +3201,38 @@ export function showFailureReport(text: string | undefined, diagnostic = false) 
   (box.querySelector('.canon-report-text') as HTMLElement).textContent = text;
   const feedback = box.querySelector('.canon-report-feedback')!;
   const prior = document.activeElement as HTMLElement | null;
-  const close = () => { box.remove(); prior?.focus?.(); };
-  box.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } });
+  let cleaned = false;
+  const origRemove = box.remove.bind(box);
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.removeEventListener('keydown', onKey);
+  };
+  const close = () => {
+    if (cleaned) return;
+    cleanup();
+    origRemove();
+    prior?.focus?.();
+  };
+  const onKey = (ev: KeyboardEvent) => {
+    if (!box.isConnected) { cleanup(); return; }
+    if (ev.key !== 'Escape') return;
+    if (document.querySelector('dialog[open]')) return;
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
+    close();
+  };
+  box.remove = () => {
+    cleanup();
+    origRemove();
+  };
+  box.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey);
   box.addEventListener('click', async (ev) => {
-    const r = (ev.target as HTMLElement).closest('[data-r]') as HTMLElement | null;
-    if (ev.target === box || r?.dataset.r === 'close') close();
+    const target = ev.target as HTMLElement;
+    const r = target.closest?.('[data-r]') as HTMLElement | null;
+    const closeAct = target.closest?.('[data-act="close"]') as HTMLElement | null;
+    if (ev.target === box || r?.dataset.r === 'close' || closeAct) close();
     else if (r?.dataset.r === 'retry') {
       close();
       void E.retry().catch(e => reportError('retry', e)).finally(refreshUi);

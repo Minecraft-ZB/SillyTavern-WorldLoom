@@ -71,7 +71,7 @@ function section(source:string,start:string,end:string,value:string){
 const concise={
   extract_user:section(PROMPTS.extract_user,'engagement:', 'ooc_parts,',inputRules),
   evaluate:section(section(section(PROMPTS.evaluate.replace('You receive the COMPLETE candidate','You receive the narrative review copy').replace('for every discovered reference (fetched freshly by the controller)','when available (some older events may be condensed)'),'1. For EVERY','2. Extract',reviewRules),
-    '3. scene_end:', '   canon_events_now',clockRules),'   relations:', '   present:',relationRules).replace('engine labels/JSON in prose','internal engine labels/JSON leaking into prose (exclude separate preset-required display fields)'),
+    '3. scene_end:', '   canon_events_now',clockRules),'   relations:', '   present:',relationRules),
   discover:PROMPTS.discover+'\nLocate claims in the narrative. A recalled event, option, inventory display or proposed action alone is not a new transaction. Separate possession from ownership and storage.',
   mind:PROMPTS.mind+'\nUse only what each person knows or can observe. A narrator recall, private account or another person’s memory grants no knowledge. Respect the active card’s portrayal.',
 };

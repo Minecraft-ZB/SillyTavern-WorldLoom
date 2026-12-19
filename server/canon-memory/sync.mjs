@@ -7,6 +7,22 @@ export function ownerOf(req){
   const u=req?.user?.handle;
   return typeof u==='string'&&u.trim()?u.trim():'';
 }
+const controlChars=/[\x00-\x1f]/;
+export function allowedOwnersOf(config){
+  const set=new Set();
+  if(!config||typeof config!=='object')return set;
+  const add=v=>{
+    if(typeof v!=='string'||controlChars.test(v))return;
+    const t=v.trim();
+    if(t)set.add(t);
+  };
+  add(config.owner);
+  if(Array.isArray(config.owners))for(const v of config.owners)add(v);
+  return set;
+}
+export function isAllowedOwner(config,owner){
+  return typeof owner==='string'&&owner.trim().length>0&&owner===owner.trim()&&allowedOwnersOf(config).has(owner);
+}
 
 // Author-only data, deliberately separate from both the searchable game index
 // and the confirmed world library. No client can choose the account.
@@ -302,7 +318,7 @@ export function registerSync(router,db,config,jobs=false){
   router.post('/sync',async(req,res)=>{
     res.set('Cache-Control','no-store');
     const owner=ownerOf(req);
-    if(!owner||owner!==config.owner||!req.user?.directories?.chats)return res.sendStatus(403);
+    if(!owner||!isAllowedOwner(config,owner)||!req.user?.directories?.chats)return res.sendStatus(403);
     try{
       await ensureSync(db);
       res.json({...await syncOperation(db,owner,req.body),jobs});

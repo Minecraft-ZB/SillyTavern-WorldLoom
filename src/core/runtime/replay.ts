@@ -98,6 +98,8 @@ export interface ReplayInput {
   store: Record<string, unknown>;
   /** Records the player added by hand, applied after their anchor message (or at the end). */
   manual?: ManualRecord[];
+  /** Stable messageIds of pre-takeover baseline messages skipped during replay. */
+  skipMessageIds?: ReadonlySet<string> | readonly string[];
 }
 
 export function interpretationEntities(i: Interpretation): Set<string> {
@@ -137,10 +139,27 @@ export function sameBasis(a: Interpretation, b: Interpretation): boolean {
   return a.basisStateHash === b.basisStateHash && stableStringify(a.basisScope || null) === stableStringify(b.basisScope || null);
 }
 
+function buildPriorById(entries: SourceEntry[], uptoIndex: number): Map<string, SourceEntry> {
+  const byId = new Map<string, SourceEntry>();
+  const limit = uptoIndex < 0 ? Math.max(0, entries.length + uptoIndex) : Math.min(entries.length, uptoIndex);
+  for (let k = 0; k < limit; k++) {
+    const e = entries[k];
+    byId.set(e.messageId, e);
+  }
+  return byId;
+}
+
 /** Source-dependency check (provenance + agency authorization); never skipped, even on the fast path. */
-export function validateDependencies(interp: Interpretation, entries: SourceEntry[], uptoIndex: number): string[] {
+export function validateDependencies(
+  interp: Interpretation,
+  entries: SourceEntry[],
+  uptoIndex: number,
+  priorById?: ReadonlyMap<string, SourceEntry>,
+): string[] {
   const reasons: string[] = [];
-  const byId = new Map(entries.slice(0, uptoIndex).map((e) => [e.messageId, e]));
+  const hasAuthAction = interp.playerActions.some((a) => Boolean(a.authorizedBy));
+  if (!interp.dependsOn.length && !hasAuthAction) return reasons;
+  const byId = priorById ?? buildPriorById(entries, uptoIndex);
   for (const d of interp.dependsOn) {
     const e = byId.get(d.messageId);
     if (!e) reasons.push(`depends on message ${d.messageId}, which is no longer in the selected transcript`);
@@ -155,20 +174,15 @@ export function validateDependencies(interp: Interpretation, entries: SourceEntr
 }
 
 /** Deterministic validity check of a stored interpretation against the replayed prefix. */
-export function validateAgainstPrefix(interp: Interpretation, state: WorldState, pack: LoadedPack, entries: SourceEntry[], uptoIndex: number): string[] {
-  const reasons: string[] = [];
-  const prior = entries.slice(0, uptoIndex);
-  const byId = new Map(prior.map((e) => [e.messageId, e]));
-  for (const d of interp.dependsOn) {
-    const e = byId.get(d.messageId);
-    if (!e) reasons.push(`depends on message ${d.messageId}, which is no longer in the selected transcript`);
-    else if (e.contentHash !== d.contentHash) reasons.push(`depends on message ${d.messageId}, whose content changed`);
-  }
-  for (const a of interp.playerActions) {
-    if (!a.authorizedBy) continue;
-    const e = byId.get(a.authorizedBy.messageId);
-    if (!e || !quoteInText(a.authorizedBy.quote, e.text)) reasons.push(`player action "${a.quote}" is no longer authorized by the user's text`);
-  }
+export function validateAgainstPrefix(
+  interp: Interpretation,
+  state: WorldState,
+  pack: LoadedPack,
+  entries: SourceEntry[],
+  uptoIndex: number,
+  priorById?: ReadonlyMap<string, SourceEntry>,
+): string[] {
+  const reasons = validateDependencies(interp, entries, uptoIndex, priorById);
   const now = state.clock.lo;
   for (const c of interp.stateClaims) {
     const f = factAt(state, c.entity_id, c.predicate, { tick: Number.MAX_SAFE_INTEGER });
@@ -197,6 +211,9 @@ export function draftToRecord(d: RecordDraft, seq: number, branchId: string, com
 
 export function replay(input: ReplayInput): ReplayResult {
   const { pack, branchId, bootstrap, entries, store } = input;
+  const skippedIds: ReadonlySet<string> | null = input.skipMessageIds
+    ? (input.skipMessageIds instanceof Set ? input.skipMessageIds : new Set(input.skipMessageIds))
+    : null;
   const state = emptyState(pack);
   let seq = 0;
   const ledger: LedgerRecord[] = [];
@@ -218,18 +235,25 @@ export function replay(input: ReplayInput): ReplayResult {
   const prefixHashes = fingerprintPrefix(entries);
   const stateHashes: string[] = [];
   const applied: ReplayResult['applied'] = [];
+  const seenById = new Map<string, SourceEntry>();
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     const sh = stateHash(state);
     stateHashes.push(sh);
-    if (e.role === 'system') continue;
+    if (e.role === 'system' || (skippedIds && skippedIds.has(e.messageId))) {
+      if (e.role !== 'system') {
+        applyManual((m) => m.afterMessageId === e.messageId && (!m.afterVariantId || m.afterVariantId === e.variantId));
+      }
+      seenById.set(e.messageId, e);
+      continue;
+    }
     const key = baseKey(e);
     const cands = interpretationsFor(store, key);
     if (!cands.length) {
       return finish({ index: i, entry: e, status: 'missing', reasons: ['no interpretation for this message variant'], candidates: [] });
     }
     // Fast path: an interpretation validated against exactly this prefix state and this history of its entities.
-    let chosen = cands.find((c) => c.basisStateHash === sh && scopeHolds(state, c) && !validateDependencies(c, entries, i).length);
+    let chosen = cands.find((c) => c.basisStateHash === sh && scopeHolds(state, c) && !validateDependencies(c, entries, i, seenById).length);
     if (chosen && chosen.conflict) {
       return finish({ index: i, entry: e, status: 'conflict', reasons: [(chosen as unknown as { conflict: { reason: string } }).conflict.reason], candidates: cands });
     }
@@ -237,7 +261,7 @@ export function replay(input: ReplayInput): ReplayResult {
       const reasons: string[] = [];
       for (const c of cands) {
         if ((c as Interpretation & { conflict?: unknown }).conflict) continue;
-        const r = validateAgainstPrefix(c, state, pack, entries, i);
+        const r = validateAgainstPrefix(c, state, pack, entries, i, seenById);
         if (!scopeHolds(state, c)) r.push('references entities whose history changed earlier in the transcript');
         if (!r.length) { chosen = c; break; }
         reasons.push(...r);
@@ -256,6 +280,7 @@ export function replay(input: ReplayInput): ReplayResult {
     for (const x of interpretationEntities(chosen)) state.told.set(x, quickHash((state.told.get(x) || '') + '\n' + e.contentHash));
     applied.push({ index: i, key, interp: chosen });
     applyManual((m) => m.afterMessageId === e.messageId && (!m.afterVariantId || m.afterVariantId === e.variantId));
+    seenById.set(e.messageId, e);
   }
   applyManual((m) => !m.afterVariantId && m.afterMessageId !== null && !present.has(m.afterMessageId));
   return finish(null);

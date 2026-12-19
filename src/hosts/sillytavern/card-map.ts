@@ -119,32 +119,73 @@ export function frame(c:any,entries?:Pick<SourceEntry,'index'>[]){
 }
 type Frame=ReturnType<typeof frame>;
 
+const CLOCK_PATHS:readonly (readonly string[])[]=[
+  ['世界','当前时间'],['世界','时间'],['当前时间'],
+  ['world','current_time'],['world','time'],['current_time'],['currentTime'],
+];
+const SPLIT_CLOCK_PAIRS:readonly [readonly string[],readonly string[]][]=[
+  [['世界','日期'],['世界','时间']],
+  [['世界','当前日期'],['世界','当前时间']],
+  [['世界','当前日期'],['世界','时间']],
+  [['世界信息','日期'],['世界信息','时间']],
+  [['世界信息','年历'],['世界信息','时间']],
+  [['日期'],['时间']],
+  [['当前日期'],['当前时间']],
+  [['world','date'],['world','time']],
+  [['world','current_date'],['world','current_time']],
+  [['world','current_date'],['world','time']],
+  [['date'],['time']],
+  [['current_date'],['current_time']],
+  [['currentDate'],['currentTime']],
+];
+
+function unwrapClockValue(root:any,path:readonly string[]){
+  let v=path.reduce<any>((o,k)=>get(o,k),root);
+  if(Array.isArray(v))v=get(v,'0');
+  return v;
+}
+
+function parseClockStamp(raw:string):string|undefined{
+  const norm=raw.trim().normalize('NFKC');
+  const m=norm.match(/^[^\d<>]{0,12}(\d{1,6})\s*[-/.年]\s*(\d\d?)\s*[-/.月]\s*(\d\d?)日?(?:\s*(?:\((?:(?:[周週]|星期)?[一二三四五六日天]|[月火水木金土日](?:曜日)?|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?\.?)\)|(?:[周週]|星期)[一二三四五六日天]|[月火水木金土日]曜日|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?\.?\b))?(?:[\s,T]+|(?<=\))\s*)(\d\d?):(\d\d)(?::\d\d)?(?:\s*(?:[-–—―~～〜至到]|から)\s*(\d\d?):(\d\d)(?::\d\d)?)?$/i);
+  if(!m)return;
+  const [y,mo,d,h1,mi1]=m.slice(1,6).map(Number);
+  let dt=new Date(0);dt.setUTCFullYear(y,mo-1,d);
+  if(mo<1||mo>12||!d||dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d||h1>23||mi1>59)return;
+  let h=h1,miStr=m[5];
+  if(m[6]!==undefined&&m[7]!==undefined){
+    const h2=Number(m[6]),mi2=Number(m[7]);
+    if(h2>23||mi2>59)return;
+    if(h2*60+mi2<h1*60+mi1)dt=new Date(dt.getTime()+86400000);
+    h=h2;miStr=m[7];
+  }
+  return dt.getUTCFullYear()+'-'+(dt.getUTCMonth()+1)+'-'+dt.getUTCDate()+' '+h+':'+miStr;
+}
+
 /** Match a single explicit calendar date, never a timer or a quest deadline. */
 export function mappedClock(c:any,p?:Profile,floor?:number){
   if(p?.clock==='off')return;
   const sample=frame(c,floor==null?undefined:[{index:floor}]);
   if(!sample.ready||floor!=null&&sample.floor!==floor)return;
-  let paths=[['世界','当前时间'],['世界','时间'],['当前时间'],['world','current_time'],['world','time'],['current_time'],['currentTime']];
+  let paths:readonly (readonly string[])[]=CLOCK_PATHS;
   if(p?.clock)try{paths=[pathOf(p.clock)];}catch{return;}
   const stamps=new Set<string>();
   for(const path of paths){
-    let v=path.reduce<any>((o,k)=>get(o,k),sample.mvu);
-    if(Array.isArray(v))v=get(v,'0');
+    const v=unwrapClockValue(sample.mvu,path);
     if(typeof v!=='string'||v.length>96)continue;
-    const norm=v.trim().normalize('NFKC');
-    const m=norm.match(/^[^\d<>]{0,12}(\d{1,6})\s*[-/.年]\s*(\d\d?)\s*[-/.月]\s*(\d\d?)日?(?:\s*(?:\((?:(?:[周週]|星期)?[一二三四五六日天]|[月火水木金土日](?:曜日)?|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?\.?)\)|(?:[周週]|星期)[一二三四五六日天]|[月火水木金土日]曜日|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?\.?\b))?(?:[\s,T]+|(?<=\))\s*)(\d\d?):(\d\d)(?::\d\d)?(?:\s*(?:[-–—―~～〜至到]|から)\s*(\d\d?):(\d\d)(?::\d\d)?)?$/i);
-    if(!m)continue;
-    const [y,mo,d,h1,mi1]=m.slice(1,6).map(Number);
-    let dt=new Date(0);dt.setUTCFullYear(y,mo-1,d);
-    if(mo<1||mo>12||!d||dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d||h1>23||mi1>59)continue;
-    let h=h1,miStr=m[5];
-    if(m[6]!==undefined&&m[7]!==undefined){
-      const h2=Number(m[6]),mi2=Number(m[7]);
-      if(h2>23||mi2>59)continue;
-      if(h2*60+mi2<h1*60+mi1)dt=new Date(dt.getTime()+86400000);
-      h=h2;miStr=m[7];
+    const stamp=parseClockStamp(v);
+    if(stamp)stamps.add(stamp);
+  }
+  if(!p?.clock&&!stamps.size){
+    for(const [datePath,timePath] of SPLIT_CLOCK_PAIRS){
+      const d=unwrapClockValue(sample.mvu,datePath);
+      const t=unwrapClockValue(sample.mvu,timePath);
+      if(typeof d!=='string'||typeof t!=='string'||d.length>96||t.length>48)continue;
+      const ds=d.trim(),ts=t.trim();
+      if(!ds||!ts)continue;
+      const stamp=parseClockStamp(`${ds} ${ts}`);
+      if(stamp)stamps.add(stamp);
     }
-    stamps.add(dt.getUTCFullYear()+'-'+(dt.getUTCMonth()+1)+'-'+dt.getUTCDate()+' '+h+':'+miStr);
   }
   return stamps.size===1?[...stamps][0]:undefined;
 }

@@ -1189,4 +1189,183 @@ describe('M16 Module B · Route 2 Starting-Assets Proposal Builder & selectInitV
     expect(unboundCapProp.candidates.find((c) => c.kind === 'item')?.blockedByBridge).toBe(false);
     expect(unboundCapProp.bridgeNotice).toContain('资金与借贷');
   });
+
+  it('flattens nested and top-level weapon/armor maps cleanly while preserving single-weapon slot semantics', () => {
+    const sniffForPlayer = (uid: string, payload: Record<string, unknown>) =>
+      sniffInitVarAssets(
+        [
+          {
+            book: '主书',
+            uid,
+            title: '[InitVar] 武器与装备容器',
+            content: JSON.stringify(payload),
+          },
+        ],
+        {
+          actor: { id: 'p1', name: '林晚', kind: 'person', player: true },
+          player: 'p1',
+          state: emptyAssets(),
+        },
+      );
+
+    // a) Nested map inside inventory container: 背包 -> 武器 / 道具
+    const nestedMapProp = sniffForPlayer('w1', {
+      主角: {
+        背包: {
+          武器: { 铁剑: 1, 短弓: 2 },
+          道具: { 药草: 10 },
+        },
+      },
+    });
+    expect(nestedMapProp.candidates.some((c) => c.op.name === '武器')).toBe(false);
+    expect(
+      nestedMapProp.candidates.map((c) => ({
+        kind: c.kind,
+        name: c.op.name,
+        count: c.op.count,
+        slot: c.op.slot,
+      })),
+    ).toEqual([
+      { kind: 'gear', name: '铁剑', count: 1, slot: undefined },
+      { kind: 'gear', name: '短弓', count: 2, slot: undefined },
+      { kind: 'item', name: '药草', count: 10, slot: undefined },
+    ]);
+
+    // b) Nested weapon sub-objects inside inventory container: 背包 -> 武器 -> { 铁剑: { 描述: '精钢' } }
+    const nestedSubObjProp = sniffForPlayer('w2', {
+      主角: {
+        背包: {
+          武器: {
+            铁剑: { 描述: '精钢' },
+          },
+        },
+      },
+    });
+    expect(nestedSubObjProp.candidates.some((c) => c.op.name === '武器')).toBe(false);
+    expect(nestedSubObjProp.candidates).toHaveLength(1);
+    expect(nestedSubObjProp.candidates[0]).toMatchObject({
+      kind: 'gear',
+      op: {
+        op: 'register',
+        name: '铁剑',
+        count: 1,
+        condition: '精钢',
+      },
+    });
+    expect(nestedSubObjProp.candidates[0].op.slot).toBeUndefined();
+
+    // b2) Single weapon/armor record directly inside 背包 preserves gear kind and inferred slot
+    const nestedSingleGearProp = sniffForPlayer('w2b', {
+      主角: {
+        背包: {
+          武器: { 名称: '铁剑', 描述: '单手剑' },
+          护甲: { 名称: '锁子甲', 描述: '轻便' },
+        },
+      },
+    });
+    expect(nestedSingleGearProp.candidates.map((c) => ({
+      kind: c.kind,
+      name: c.op.name,
+      condition: c.op.condition,
+      slot: c.op.slot,
+    }))).toEqual([
+      { kind: 'gear', name: '铁剑', condition: '单手剑', slot: '武器' },
+      { kind: 'gear', name: '锁子甲', condition: '轻便', slot: '护甲' },
+    ]);
+
+    // c) Top-level single weapon object preserves slot '武器'
+    const singleWeaponProp = sniffForPlayer('w3', {
+      主角: {
+        武器: { 名称: '精钢剑', 品相: '崭新' },
+      },
+    });
+    expect(singleWeaponProp.candidates).toHaveLength(1);
+    expect(singleWeaponProp.candidates[0]).toMatchObject({
+      kind: 'gear',
+      op: {
+        op: 'register',
+        name: '精钢剑',
+        count: 1,
+        condition: '崭新',
+        slot: '武器',
+      },
+    });
+
+    // d) Top-level weapon map and weapon array unpack actual weapon names cleanly
+    const topMapProp = sniffForPlayer('w4a', {
+      主角: {
+        武器: { 铁剑: 1 },
+      },
+    });
+    expect(topMapProp.candidates.some((c) => c.op.name === '武器')).toBe(false);
+    expect(topMapProp.candidates).toHaveLength(1);
+    expect(topMapProp.candidates[0]).toMatchObject({
+      kind: 'gear',
+      op: { op: 'register', name: '铁剑', count: 1 },
+    });
+
+    const topArrProp = sniffForPlayer('w4b', {
+      主角: {
+        武器: ['铁剑', '匕首'],
+      },
+    });
+    expect(topArrProp.candidates.some((c) => c.op.name === '武器')).toBe(false);
+    expect(
+      topArrProp.candidates.map((c) => ({
+        kind: c.kind,
+        name: c.op.name,
+        count: c.op.count,
+      })),
+    ).toEqual([
+      { kind: 'gear', name: '铁剑', count: 1 },
+      { kind: 'gear', name: '匕首', count: 1 },
+    ]);
+
+    // e) English equivalent inventory.weapons map emits gear item cleanly
+    const englishProp = sniffForPlayer('w5', {
+      inventory: {
+        weapons: {
+          iron_sword: 1,
+        },
+      },
+    });
+    expect(englishProp.candidates.some((c) => c.op.name === 'weapons')).toBe(false);
+    expect(englishProp.candidates).toHaveLength(1);
+    expect(englishProp.candidates[0]).toMatchObject({
+      kind: 'gear',
+      op: { op: 'register', name: 'iron_sword', count: 1 },
+    });
+
+    // f) Nested weapon array inside 背包 unpacks as gear, MVU tuple on 武器 still unwraps cleanly, and empty 武器 emits nothing
+    const nestedArrProp = sniffForPlayer('w6a', {
+      主角: {
+        背包: {
+          武器: ['铁剑', '匕首'],
+        },
+      },
+    });
+    expect(nestedArrProp.candidates.map((c) => [c.kind, c.op.name])).toEqual([
+      ['gear', '铁剑'],
+      ['gear', '匕首'],
+    ]);
+
+    const mvuTupleWeaponProp = sniffForPlayer('w6b', {
+      主角: {
+        武器: ['铁剑', '初始武器，每轮更新'],
+      },
+    });
+    expect(mvuTupleWeaponProp.candidates).toHaveLength(1);
+    expect(mvuTupleWeaponProp.candidates[0]).toMatchObject({
+      kind: 'gear',
+      op: { op: 'register', name: '铁剑', count: 1, slot: '武器' },
+    });
+
+    const emptyWeaponProp = sniffForPlayer('w6c', {
+      主角: {
+        背包: { 武器: {} },
+        护甲: {},
+      },
+    });
+    expect(emptyWeaponProp.candidates).toEqual([]);
+  });
 });

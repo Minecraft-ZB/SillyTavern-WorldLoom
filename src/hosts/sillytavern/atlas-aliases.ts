@@ -1053,16 +1053,38 @@ export function preferCanonicalDirection<T extends { name: string; descLen?: num
   return a.name.localeCompare(b.name, 'zh') <= 0 ? { to: a, from: b } : { to: b, from: a };
 }
 
-function bodySentencesMentioning(body: string | undefined, alias: string): string[] {
-  if (!body || !alias) return [];
-  const lower = alias.toLowerCase();
-  const norm = normalizeName(alias);
-  const hits: string[] = [];
+interface SplitSentenceCacheEntry {
+  text: string;
+  lower: string;
+  norm?: string;
+}
+
+function splitBodySentences(body: string | undefined): SplitSentenceCacheEntry[] {
+  if (!body) return [];
+  const out: SplitSentenceCacheEntry[] = [];
   for (const raw of body.split(/[\r\n。！？!?；;]+/)) {
     const s = raw.trim();
     if (!s) continue;
-    if (s.toLowerCase().includes(lower) || (norm.length >= 2 && normalizeName(s).includes(norm))) {
-      hits.push(s);
+    out.push({ text: s, lower: s.toLowerCase() });
+  }
+  return out;
+}
+
+function bodySentencesMentioning(
+  bodyOrSplit: string | SplitSentenceCacheEntry[] | undefined,
+  alias: string,
+  aliasNorm?: string,
+): string[] {
+  if (!bodyOrSplit || !alias) return [];
+  const entries = typeof bodyOrSplit === 'string' ? splitBodySentences(bodyOrSplit) : bodyOrSplit;
+  if (!entries.length) return [];
+  const lower = alias.toLowerCase();
+  const norm = aliasNorm ?? normalizeName(alias);
+  const hits: string[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (entry.lower.includes(lower) || (norm.length >= 2 && (entry.norm ??= normalizeName(entry.text)).includes(norm))) {
+      hits.push(entry.text);
     }
   }
   return hits;
@@ -1103,11 +1125,31 @@ export function computeSourceAutoAliases(
   opts?: { sourceIdentityLinkPairs?: Iterable<string> },
 ): SourceAutoAliasResult {
   const base = normalizeAliasConfig(config);
+  const normCache = new Map<string, string>();
+  const normOf = (s: string): string => {
+    let v = normCache.get(s);
+    if (v === undefined) {
+      v = normalizeName(s);
+      normCache.set(s, v);
+    }
+    return v;
+  };
+  const baseMergeMap = new Map<string, string>();
+  for (const m of base.merges) {
+    baseMergeMap.set(`${m.kind}|${normOf(m.from)}`, m.to);
+  }
+  const resolveCanon = (kind: AliasEntityKind, raw: string): string => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed || !baseMergeMap.size) return trimmed;
+    const nk = normOf(trimmed);
+    if (!nk) return trimmed;
+    return baseMergeMap.get(`${kind}|${nk}`) ?? trimmed;
+  };
   const entityExtraAliases = new Map<string, string[]>();
   const skippedConflicts: SourceAutoAliasConflict[] = [];
   const unmergedPersonPairs = new Map<string, { from: string; to: string; reason: string; quote?: string }>();
 
-  const manualMergeFrom = new Set(base.merges.map((m) => `${m.kind}|${normalizeName(m.from)}`));
+  const manualMergeFrom = new Set(base.merges.map((m) => `${m.kind}|${normOf(m.from)}`));
   const dismissedKeys = new Set(base.dismissed.map((d) => pairNormKey(d.kind, d.a, d.b)));
   const identityLinkPairs = new Set<string>(
     (base.identityLinks || []).map((l) => personPairKey(l.a, l.b)),
@@ -1130,16 +1172,16 @@ export function computeSourceAutoAliases(
       if (r.reality === 'in_world_fiction' || r.reality === 'dream_vision') continue;
       const itemLinks = (r as { identityLinks?: { target?: string }[] }).identityLinks;
       if (!Array.isArray(itemLinks) || !itemLinks.length) continue;
-      const ownerCanon = resolveCanonicalName(base, 'person', r.name).trim();
-      const ownerNorm = normalizeName(ownerCanon);
+      const ownerCanon = resolveCanon('person', r.name);
+      const ownerNorm = normOf(ownerCanon);
       if (!ownerCanon || !ownerNorm) continue;
       for (const il of itemLinks) {
         const targetRaw = String(il?.target || '').trim();
         if (!targetRaw) continue;
-        const targetCanon = resolveCanonicalName(base, 'person', targetRaw).trim();
-        const targetNorm = normalizeName(targetCanon);
+        const targetCanon = resolveCanon('person', targetRaw);
+        const targetNorm = normOf(targetCanon);
         if (!targetCanon || !targetNorm || targetNorm === ownerNorm) continue;
-        const pk = personPairKey(ownerCanon, targetCanon);
+        const pk = ownerNorm < targetNorm ? `person|${ownerNorm}|${targetNorm}` : `person|${targetNorm}|${ownerNorm}`;
         if (!rejectedLinkPairs.has(pk)) identityLinkPairs.add(pk);
       }
     }
@@ -1157,8 +1199,8 @@ export function computeSourceAutoAliases(
     place: new Map(),
   };
   const touchPresent = (kind: AliasEntityKind, rawName: string, weight: number, descLen = 0) => {
-    const canon = resolveCanonicalName(base, kind, rawName).trim();
-    const norm = normalizeName(canon);
+    const canon = resolveCanon(kind, rawName);
+    const norm = normOf(canon);
     if (!canon || !norm) return;
     const map = presentByKind[kind];
     const cur = map.get(norm);
@@ -1185,6 +1227,7 @@ export function computeSourceAutoAliases(
     if (u.gate) continue;
     const b = cache[u.hash];
     if (!b || b.omitted || b.deleted) continue;
+    let unitSplitSentences: SplitSentenceCacheEntry[] | undefined;
     for (const r of b.items) {
       if (r.exclude) continue;
       if (r.reality === 'in_world_fiction' || r.reality === 'dream_vision') continue;
@@ -1192,14 +1235,14 @@ export function computeSourceAutoAliases(
       if (r.kind === 'person' || r.kind === 'org' || r.kind === 'place') {
         const ak: AliasEntityKind = r.kind === 'org' ? 'organization' : r.kind;
         touchPresent(ak, r.name, 2, (r.text || '').trim().length);
-        const ownerName = resolveCanonicalName(base, ak, r.name).trim();
-        const ownerNorm = normalizeName(ownerName);
+        const ownerName = resolveCanon(ak, r.name);
+        const ownerNorm = normOf(ownerName);
         if (!ownerName || !ownerNorm || !Array.isArray(r.aliases) || !r.aliases.length) continue;
 
         for (const rawAlias of r.aliases) {
           if (typeof rawAlias !== 'string') continue;
           const alias = rawAlias.replace(/\s+/g, ' ').trim();
-          const aliasNorm = normalizeName(alias);
+          const aliasNorm = normOf(alias);
           if (!alias || !aliasNorm || aliasNorm === ownerNorm) continue;
 
           if (
@@ -1214,7 +1257,8 @@ export function computeSourceAutoAliases(
             continue;
           }
 
-          const bodyHits = bodySentencesMentioning(u.body, alias);
+          if (unitSplitSentences === undefined) unitSplitSentences = splitBodySentences(u.body);
+          const bodyHits = bodySentencesMentioning(unitSplitSentences, alias, aliasNorm);
           const secretByItem = isAliasSecretGuised(alias, [r.text, r.quote]);
           const secretByBody = bodyHits.some((s) => hasSecretGuiseCue(s));
           const key = `${ak}|${aliasNorm}`;
@@ -1230,17 +1274,19 @@ export function computeSourceAutoAliases(
             skippedConflicts.push({ kind: ak, alias, owners: [ownerName], reason: 'linked_mind' });
             continue;
           }
-          if (ak === 'person' && identityLinkPairs.has(personPairKey(ownerName, alias))) {
+          const ownerAliasPairKey =
+            ownerNorm < aliasNorm ? `person|${ownerNorm}|${aliasNorm}` : `person|${aliasNorm}|${ownerNorm}`;
+          if (ak === 'person' && identityLinkPairs.has(ownerAliasPairKey)) {
             skippedConflicts.push({ kind: ak, alias, owners: [ownerName], reason: 'identity_link' });
             continue;
           }
 
           // If user/AI already manually merged `alias -> ownerName`, keep as extra alias without creating a duplicate auto rule.
-          const resolvedAlias = resolveCanonicalName(base, ak, alias);
-          if (normalizeName(resolvedAlias) === ownerNorm) {
+          const resolvedAlias = resolveCanon(ak, alias);
+          if (normOf(resolvedAlias) === ownerNorm) {
             const ek = `${ak}|${ownerNorm}`;
             const list = entityExtraAliases.get(ek) || [];
-            if (!list.some((x) => normalizeName(x) === aliasNorm)) {
+            if (!list.some((x) => normOf(x) === aliasNorm)) {
               list.push(alias);
               entityExtraAliases.set(ek, list);
             }
@@ -1265,11 +1311,13 @@ export function computeSourceAutoAliases(
         const [p0, p1] = r.people;
         touchPresent('person', p0, 1);
         touchPresent('person', p1, 1);
-        directPersonPairs.add(pairNormKey('person', p0, p1));
-        const c0 = resolveCanonicalName(base, 'person', p0);
-        const c1 = resolveCanonicalName(base, 'person', p1);
-        if (normalizeName(c0) !== normalizeName(c1)) {
-          directPersonPairs.add(pairNormKey('person', c0, c1));
+        const np0 = normOf(p0), np1 = normOf(p1);
+        directPersonPairs.add(np0 < np1 ? `person|${np0}|${np1}` : `person|${np1}|${np0}`);
+        const c0 = resolveCanon('person', p0);
+        const c1 = resolveCanon('person', p1);
+        const nc0 = normOf(c0), nc1 = normOf(c1);
+        if (nc0 !== nc1) {
+          directPersonPairs.add(nc0 < nc1 ? `person|${nc0}|${nc1}` : `person|${nc1}|${nc0}`);
         }
       } else if (r.kind === 'history') {
         for (const who of r.people || []) touchPresent('person', who, 1);
@@ -1540,10 +1588,205 @@ function escapeRegExp(s: string): string {
 }
 
 const DIRECT_ALIAS_CUE = '(?:原名|本名|真名|全名|全称|代号|简称|又称|亦称|别名|外号|绰号|昵称|人称|俗称|化名|实名|real\\s+name|true\\s+name|full\\s+name|codename|code\\s+name|alias|a\\.k\\.a\\.|aka|known\\s+as|nicknamed)';
+const SENTENCE_SPLIT_RE = /[\r\n。！？!?；;]+/;
+const DIRECT_ALIAS_CUE_RE = new RegExp(DIRECT_ALIAS_CUE, 'i');
+const DIRECT_ALIAS_CUE_G_RE = new RegExp(DIRECT_ALIAS_CUE, 'ig');
+const PAREN_AT_RE = /[（(]\s*([^）)]{1,40})\s*[）)]/gy;
+const SIMPLE_CASE_RE = /^[\x00-\x7f\u3000-\u9fff\uff00-\uffef]*$/;
+const CJK_CHAR_RE = /[㐀-鿿]/;
 const NAME_CHAR_RE = /[A-Za-z0-9\u4e00-\u9fff·・]/;
 const AFFILIATION_PREFIX_RE = /(?:加入|隶属|属于|出身于?|来自|位于|进入|离开|前往|效力于|任职于|就读于|归属|脱离|投奔|担任|身为|成为|前往|来到|的)\s*$/u;
 const OTHER_SUBJECT_PREFIX_RE = /(?:父亲|母亲|爸爸|妈妈|哥哥|姐姐|弟弟|妹妹|儿子|女儿|丈夫|妻子|配偶|兄长|长兄|胞妹|胞弟|义兄|义妹|养父|养母|祖父|祖母|外祖父|外祖母|师父|师傅|徒弟|搭档|同伴|同僚|挚友|好友|上司|下属|首领|敌人|宿敌|对手|其父|其母|其兄|其姐|其弟|其妹|之父|之母|之子|之女)\s*$/u;
 const CLAUSE_LEAD_RE = /(?:^|[\r\n。！？!?；;：:（(「『“"'\-•·\s]|(?:原名|本名|真名|全名|全称|代号|简称|又称|亦称|别名|外号|绰号|昵称|人称|俗称|化名|实名)[是为:：\s「『“"']{0,4})$/i;
+
+function foldCaseForRegex(s: string): string {
+  // Exact match for ECMAScript non-Unicode RegExp `/i` Canonicalize() with guaranteed equal length.
+  if (SIMPLE_CASE_RE.test(s)) return s.toUpperCase();
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const u = ch.toUpperCase();
+    out += u.length === 1 && !(s.charCodeAt(i) >= 0x80 && u.charCodeAt(0) < 0x80) ? u : ch;
+  }
+  return out;
+}
+
+interface PreSplitSentence {
+  text: string;
+  folded: string;
+  /** End positions of non-whitespace text immediately preceding a valid `[（(]\s*[^）)]{1,40}\s*[）)]`. */
+  parenPrevEnds: number[];
+  /** All `[start, end]` spans of `DIRECT_ALIAS_CUE` in `text`. */
+  cueSpans: [number, number][];
+}
+
+interface PreSplitDoc {
+  raw: string;
+  /** Sentences having at least one valid paren or alias cue (in original document order). */
+  relevantSentences: PreSplitSentence[];
+  /** Joined relevant sentences for fast substring pre-checks. */
+  relevantJoined: string;
+  /** Sentences having at least one alias cue (in original document order). */
+  cueSentences: PreSplitSentence[];
+  /** Joined cue sentences for fast subject-bio pre-checks. */
+  cueJoined: string;
+}
+
+function buildPreSplitDoc(raw: string): PreSplitDoc {
+  const relevantSentences: PreSplitSentence[] = [];
+  const cueSentences: PreSplitSentence[] = [];
+  if (!raw) {
+    return { raw: '', relevantSentences, relevantJoined: '', cueSentences, cueJoined: '' };
+  }
+  const docHasOpenParen = raw.includes('(') || raw.includes('（');
+  const docHasParen = docHasOpenParen && (raw.includes(')') || raw.includes('）'));
+  const docHasCue = DIRECT_ALIAS_CUE_RE.test(raw);
+  if (!docHasParen && !docHasCue) {
+    return { raw, relevantSentences, relevantJoined: '', cueSentences, cueJoined: '' };
+  }
+
+  const parts = raw.split(SENTENCE_SPLIT_RE);
+  for (let k = 0; k < parts.length; k++) {
+    const s = parts[k].trim();
+    if (!s) continue;
+
+    const parenPrevEnds: number[] = [];
+    if (docHasParen && (s.includes('(') || s.includes('（')) && (s.includes(')') || s.includes('）'))) {
+      for (let idx = 0; idx < s.length; idx++) {
+        const ch = s.charCodeAt(idx);
+        if (ch === 40 || ch === 0xff08) {
+          PAREN_AT_RE.lastIndex = idx;
+          if (PAREN_AT_RE.exec(s) !== null) {
+            let prevEnd = idx;
+            while (prevEnd > 0 && /\s/.test(s[prevEnd - 1])) prevEnd--;
+            parenPrevEnds.push(prevEnd);
+          }
+        }
+      }
+    }
+
+    const cueSpans: [number, number][] = [];
+    if (docHasCue && DIRECT_ALIAS_CUE_RE.test(s)) {
+      DIRECT_ALIAS_CUE_G_RE.lastIndex = 0;
+      let cm: RegExpExecArray | null;
+      while ((cm = DIRECT_ALIAS_CUE_G_RE.exec(s)) !== null) {
+        cueSpans.push([cm.index, cm.index + cm[0].length]);
+        DIRECT_ALIAS_CUE_G_RE.lastIndex = cm.index + 1;
+      }
+    }
+
+    if (parenPrevEnds.length || cueSpans.length) {
+      const entry: PreSplitSentence = {
+        text: s,
+        folded: foldCaseForRegex(s),
+        parenPrevEnds,
+        cueSpans,
+      };
+      relevantSentences.push(entry);
+      if (cueSpans.length) cueSentences.push(entry);
+    }
+  }
+  return {
+    raw,
+    relevantSentences,
+    relevantJoined: relevantSentences.length ? relevantSentences.map((x) => x.text).join('\n') : '',
+    cueSentences,
+    cueJoined: cueSentences.length ? cueSentences.map((x) => x.text).join('\n') : '',
+  };
+}
+
+interface PreparedProfile {
+  prof: PersonProfile;
+  name: string;
+  nameFolded: string;
+  norm: string;
+  normHasCjk: boolean;
+  stripped: string;
+  hasTitle: boolean;
+  normStripped: string;
+  normStrippedHasCjk: boolean;
+  unitHashArr: string[];
+  descJoined: string;
+  descMentionsSelf: boolean;
+  escapedName?: string;
+  parenRe?: RegExp;
+  exactInnerCueRe?: RegExp;
+  subjectCueRe?: RegExp;
+  descDocs?: PreSplitDoc[];
+  hasDescCue?: boolean;
+  hasDescRelevant?: boolean;
+}
+
+function getEscapedName(p: PreparedProfile): string {
+  return (p.escapedName ??= escapeRegExp(p.name));
+}
+
+function getParenRe(p: PreparedProfile): RegExp {
+  return (p.parenRe ??= new RegExp(`(${getEscapedName(p)})\\s*[（(]\\s*([^）)]{1,40})\\s*[）)]`, 'ig'));
+}
+
+function getExactInnerCueRe(p: PreparedProfile): RegExp {
+  return (p.exactInnerCueRe ??= new RegExp(`^(?:(?:${DIRECT_ALIAS_CUE}|即|也就是)[是为:：\\s「『“"']{0,4})?${getEscapedName(p)}$`, 'i'));
+}
+
+function getSubjectCueRe(p: PreparedProfile): RegExp {
+  return (p.subjectCueRe ??= new RegExp(`(?:^|[，,；;。\\s])(${DIRECT_ALIAS_CUE})[是为:：\\s「『“"']{0,4}(${getEscapedName(p)})`, 'ig'));
+}
+
+function getDescDocs(p: PreparedProfile): PreSplitDoc[] {
+  if (!p.descDocs) {
+    const docs = p.prof.descriptions.map((d) => buildPreSplitDoc(d));
+    p.descDocs = docs;
+    p.hasDescCue = docs.some((d) => d.cueSentences.length > 0);
+    p.hasDescRelevant = docs.some((d) => d.relevantSentences.length > 0);
+  }
+  return p.descDocs;
+}
+
+function canMatchStrictParen(sent: PreSplitSentence, a: PreparedProfile): boolean {
+  const ends = sent.parenPrevEnds;
+  if (!ends.length) return false;
+  const aFold = a.nameFolded;
+  const aLen = aFold.length;
+  const folded = sent.folded;
+  for (let k = 0; k < ends.length; k++) {
+    const end = ends[k];
+    if (end >= aLen && folded.startsWith(aFold, end - aLen)) return true;
+  }
+  return false;
+}
+
+function canMatchStrictBridge(sent: PreSplitSentence, a: PreparedProfile, b: PreparedProfile): boolean {
+  const spans = sent.cueSpans;
+  if (!spans.length) return false;
+  const folded = sent.folded;
+  const aFold = a.nameFolded;
+  const bFold = b.nameFolded;
+  const aLen = aFold.length;
+  for (let k = 0; k < spans.length; k++) {
+    const cStart = spans[k][0];
+    const cEnd = spans[k][1];
+    const searchFrom = cStart - 4 - aLen;
+    const aIdx = folded.indexOf(aFold, searchFrom > 0 ? searchFrom : 0);
+    if (aIdx === -1 || aIdx + aLen > cStart) continue;
+    const bIdx = folded.indexOf(bFold, cEnd);
+    if (bIdx !== -1 && bIdx <= cEnd + 6) return true;
+  }
+  return false;
+}
+
+function canMatchSubjectCue(sent: PreSplitSentence, alias: PreparedProfile): boolean {
+  const spans = sent.cueSpans;
+  if (!spans.length) return false;
+  const folded = sent.folded;
+  const aliasFold = alias.nameFolded;
+  for (let k = 0; k < spans.length; k++) {
+    const cEnd = spans[k][1];
+    const idx = folded.indexOf(aliasFold, cEnd);
+    if (idx !== -1 && idx <= cEnd + 4) return true;
+  }
+  return false;
+}
 
 function isNameBoundary(str: string, start: number, end: number): boolean {
   const prev = start > 0 ? str[start - 1] : '';
@@ -1561,15 +1804,19 @@ function isSlashMultiList(sent: string, name: string): boolean {
   return listPart.includes(name) && /[/／]/.test(listPart);
 }
 
-function findSubjectBioAliasQuote(subjectName: string, subjectDescs: string[], aliasName: string): string | undefined {
-  const escAlias = escapeRegExp(aliasName);
-  const cueRe = new RegExp(`(?:^|[，,；;。\\s])(${DIRECT_ALIAS_CUE})[是为:：\\s「『“"']{0,4}(${escAlias})`, 'ig');
-  for (const desc of subjectDescs) {
-    if (!desc || !desc.includes(aliasName)) continue;
-    const sentences = desc.split(/[\r\n。！？!?；;]+/);
-    for (const rawSent of sentences) {
-      const s = rawSent.trim();
-      if (!s || !s.includes(aliasName) || isSlashMultiList(s, aliasName)) continue;
+function findSubjectBioAliasQuotePrepared(subject: PreparedProfile, alias: PreparedProfile): string | undefined {
+  if (!subject.descJoined.includes(alias.name)) return undefined;
+  const docs = getDescDocs(subject);
+  if (!subject.hasDescCue) return undefined;
+  const aliasName = alias.name;
+  for (let d = 0; d < docs.length; d++) {
+    const doc = docs[d];
+    if (!doc.cueSentences.length || !doc.cueJoined.includes(aliasName)) continue;
+    for (let k = 0; k < doc.cueSentences.length; k++) {
+      const sent = doc.cueSentences[k];
+      const s = sent.text;
+      if (!s.includes(aliasName) || !canMatchSubjectCue(sent, alias) || isSlashMultiList(s, aliasName)) continue;
+      const cueRe = getSubjectCueRe(alias);
       cueRe.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = cueRe.exec(s)) !== null) {
@@ -1583,15 +1830,14 @@ function findSubjectBioAliasQuote(subjectName: string, subjectDescs: string[], a
         if (/^\s*[/／]\s*[^，,。！？!?；;\s]+/.test(after) && /^(?:原名|本名|真名|全名|全称)$/i.test(m[1])) continue;
         const beforeCue = s.slice(0, m.index).trim();
         if (OTHER_SUBJECT_PREFIX_RE.test(beforeCue)) continue;
-        return `${subjectName}：${s}`.slice(0, 120);
+        return `${subject.name}：${s}`.slice(0, 120);
       }
     }
   }
   return undefined;
 }
 
-function matchStrictBridge(sent: string, aName: string, bName: string): boolean {
-  const escA = escapeRegExp(aName), escB = escapeRegExp(bName);
+function matchStrictBridge(sent: string, aName: string, bName: string, escA = escapeRegExp(aName), escB = escapeRegExp(bName)): boolean {
   const re = new RegExp(`(${escA})([\\s,，、的（(]{0,4})(${DIRECT_ALIAS_CUE})[是为:：\\s「『“"'（(]{0,6}(${escB})`, 'ig');
   let m: RegExpExecArray | null;
   while ((m = re.exec(sent)) !== null) {
@@ -1622,10 +1868,14 @@ function matchStrictBridge(sent: string, aName: string, bName: string): boolean 
   return false;
 }
 
-function matchStrictParen(sent: string, aName: string, bName: string): boolean {
-  const escA = escapeRegExp(aName), escB = escapeRegExp(bName);
-  const parenRe = new RegExp(`(${escA})\\s*[（(]\\s*([^）)]{1,40})\\s*[）)]`, 'ig');
-  const exactInnerCueRe = new RegExp(`^(?:(?:${DIRECT_ALIAS_CUE}|即|也就是)[是为:：\\s「『“"']{0,4})?${escB}$`, 'i');
+function matchStrictParenPrepared(
+  sent: string,
+  a: PreparedProfile,
+  b: PreparedProfile,
+  normOf: (s: string) => string,
+): boolean {
+  const parenRe = getParenRe(a);
+  parenRe.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = parenRe.exec(sent)) !== null) {
     const aStart = m.index;
@@ -1635,36 +1885,46 @@ function matchStrictParen(sent: string, aName: string, bName: string): boolean {
     if (prevA && NAME_CHAR_RE.test(prevA) && !prevIsCue) continue;
     const inner = m[2].trim().replace(/^[「『“"'《]+|[」』”"'》]+$/g, '').trim();
     if (!inner || PAREN_KINSHIP_RE.test(inner)) continue;
-    if (normalizeName(inner) === normalizeName(bName) || exactInnerCueRe.test(inner)) {
+    if (normOf(inner) === b.norm || getExactInnerCueRe(b).test(inner)) {
       return true;
     }
   }
   return false;
 }
 
-function findExplicitAliasQuote(texts: string[], aName: string, bName: string): string | undefined {
-  for (const raw of texts) {
-    if (!raw || !raw.includes(aName) || !raw.includes(bName)) continue;
-    const sentences = raw.split(/[\r\n。！？!?；;]+/);
-    for (const sent of sentences) {
-      const s = sent.trim();
-      if (!s || !s.includes(aName) || !s.includes(bName)) continue;
-      if (matchStrictParen(s, aName, bName) || matchStrictParen(s, bName, aName)) {
-        return s.slice(0, 120);
-      }
-      if (matchStrictBridge(s, aName, bName) || matchStrictBridge(s, bName, aName)) {
-        return s.slice(0, 120);
-      }
+function findExplicitAliasQuoteInDoc(
+  doc: PreSplitDoc,
+  a: PreparedProfile,
+  b: PreparedProfile,
+  normOf: (s: string) => string,
+): string | undefined {
+  const rel = doc.relevantSentences;
+  if (!rel.length) return undefined;
+  const aName = a.name, bName = b.name;
+  if (!doc.relevantJoined.includes(aName) || !doc.relevantJoined.includes(bName)) return undefined;
+  for (let k = 0; k < rel.length; k++) {
+    const sent = rel[k];
+    const s = sent.text;
+    if (!s.includes(aName) || !s.includes(bName)) continue;
+    if (
+      (canMatchStrictParen(sent, a) && matchStrictParenPrepared(s, a, b, normOf)) ||
+      (canMatchStrictParen(sent, b) && matchStrictParenPrepared(s, b, a, normOf))
+    ) {
+      return s.slice(0, 120);
+    }
+    if (
+      (canMatchStrictBridge(sent, a, b) && matchStrictBridge(s, aName, bName, getEscapedName(a), getEscapedName(b))) ||
+      (canMatchStrictBridge(sent, b, a) && matchStrictBridge(s, bName, aName, getEscapedName(b), getEscapedName(a)))
+    ) {
+      return s.slice(0, 120);
     }
   }
   return undefined;
 }
 
-function isNameContained(shorter: string, longer: string): boolean {
-  const ns = normalizeName(shorter), nl = normalizeName(longer);
-  if (!ns || !nl || ns === nl || ns.length >= nl.length) return false;
-  const hasCjk = /[㐀-鿿]/.test(ns);
-  if (hasCjk) {
+function isNormContained(ns: string, nsHasCjk: boolean, nl: string): boolean {
+  if (!ns || !nl || ns.length >= nl.length) return false;
+  if (nsHasCjk) {
     if (ns.length === 1) return nl.startsWith(ns) || nl.endsWith(ns);
     return nl.includes(ns);
   }
@@ -1701,11 +1961,30 @@ export function findDuplicatePersonCandidates(
   const profiles = new Map<string, PersonProfile>();
   const nonPersonNames = new Set<string>();
 
-  const canonPerson = (raw: string) => resolveCanonicalName(normalizedEff, 'person', raw);
+  const normCache = new Map<string, string>();
+  const normOf = (s: string): string => {
+    let v = normCache.get(s);
+    if (v === undefined) {
+      v = normalizeName(s);
+      normCache.set(s, v);
+    }
+    return v;
+  };
+  const effPersonMergeMap = new Map<string, string>();
+  for (const m of normalizedEff.merges) {
+    if (m.kind === 'person') effPersonMergeMap.set(normOf(m.from), m.to);
+  }
+  const canonPerson = (raw: string): string => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed || !effPersonMergeMap.size) return trimmed;
+    const nk = normOf(trimmed);
+    if (!nk) return trimmed;
+    return effPersonMergeMap.get(nk) ?? trimmed;
+  };
 
   const ensureProfile = (rawName: string): PersonProfile | null => {
-    const name = canonPerson(rawName).trim();
-    const norm = normalizeName(name);
+    const name = canonPerson(rawName);
+    const norm = normOf(name);
     if (!name || !norm) return null;
     let p = profiles.get(norm);
     if (!p) {
@@ -1733,7 +2012,7 @@ export function findDuplicatePersonCandidates(
     for (const r of b.items) {
       if (r.exclude) continue;
       if (r.kind === 'org' || r.kind === 'place') {
-        const nk = normalizeName(r.name);
+        const nk = normOf(r.name);
         if (nk) nonPersonNames.add(nk);
       } else if (r.kind === 'person') {
         const p = ensureProfile(r.name);
@@ -1792,7 +2071,7 @@ export function findDuplicatePersonCandidates(
       const b = profiles.get(bNorm);
       if (!b || a.norm >= b.norm) continue;
       const allBonds = [...new Set([...bonds, ...(b.directBonds.get(a.norm) || [])])].filter(Boolean);
-      directRelations[pairNormKey('person', a.name, b.name)] = allBonds.join('；') || '直接关系';
+      directRelations[`person|${a.norm}|${b.norm}`] = allBonds.join('；') || '直接关系';
     }
   }
   const persons: PersonSummary[] = allProfiles
@@ -1818,79 +2097,152 @@ export function findDuplicatePersonCandidates(
   const identityLinkSet = new Set(
     (normalizedEff.identityLinks || []).map((l) => personPairKey(l.a, l.b)),
   );
+  const hasPairLookup =
+    dismissedSet.size > 0 || identityLinkSet.size > 0 || sourceAuto.unmergedPersonPairs.size > 0;
   const tokenCache = new Map<string, Set<string>>();
   const tokensOf = (p: PersonProfile) => {
     let set = tokenCache.get(p.norm);
     if (!set) { set = distinctiveTokens(p.descriptions); tokenCache.set(p.norm, set); }
     return set;
   };
-  const strippedByNorm = new Map<string, { stripped: string; normStripped: string }>();
-  for (const p of allProfiles) {
+
+  // Pre-filter unsafe aliases & precompute normalized/title/unit metadata ONCE per person (O(P) instead of O(P^2)).
+  const safeProfiles: PreparedProfile[] = [];
+  for (let i = 0; i < allProfiles.length; i++) {
+    const p = allProfiles[i];
+    if (isUnsafePackAlias(p.name)) continue;
     const stripped = stripTitle(p.name);
-    strippedByNorm.set(p.norm, { stripped, normStripped: normalizeName(stripped) });
+    const hasTitle = stripped !== p.name;
+    const normHasCjk = CJK_CHAR_RE.test(p.norm);
+    const normStripped = hasTitle ? normOf(stripped) : p.norm;
+    const normStrippedHasCjk = hasTitle ? CJK_CHAR_RE.test(normStripped) : normHasCjk;
+    safeProfiles.push({
+      prof: p,
+      name: p.name,
+      nameFolded: foldCaseForRegex(p.name),
+      norm: p.norm,
+      normHasCjk,
+      stripped,
+      hasTitle,
+      normStripped,
+      normStrippedHasCjk,
+      unitHashArr: [...p.unitHashes],
+      descJoined: p.descJoined,
+      descMentionsSelf: p.descJoined.length > 0 && p.descJoined.includes(p.name),
+    });
   }
 
-  const candidates: AliasCandidate[] = [];
-  for (let i = 0; i < allProfiles.length; i++) {
-    const a = allProfiles[i];
-    if (isUnsafePackAlias(a.name)) continue;
-    const sA = strippedByNorm.get(a.norm)!;
-    for (let j = i + 1; j < allProfiles.length; j++) {
-      const b = allProfiles[j];
-      if (isUnsafePackAlias(b.name)) continue;
-      const pairKey = pairNormKey('person', a.name, b.name);
-      if (dismissedSet.has(pairKey) || identityLinkSet.has(pairKey)) continue;
-      const sourceConflict = sourceAuto.unmergedPersonPairs.get(pairKey);
+  // Lazily pre-split each unit's text into sentences ONCE per unit (not per candidate pair).
+  const unitDocCache = new Map<string, PreSplitDoc | null>();
+  const getUnitDoc = (hash: string): PreSplitDoc | null => {
+    let doc = unitDocCache.get(hash);
+    if (doc === undefined) {
+      const body = unitByHash.get(hash)?.body;
+      doc = body ? buildPreSplitDoc(body) : null;
+      unitDocCache.set(hash, doc);
+    }
+    return doc;
+  };
 
-      const sB = strippedByNorm.get(b.norm)!;
-      const titleVariant = Boolean(sA.normStripped && sA.normStripped === sB.normStripped && a.norm !== b.norm);
-      const contained = !titleVariant && (
-        isNameContained(a.name, b.name) ||
-        isNameContained(b.name, a.name) ||
-        ((sA.stripped !== a.name || sB.stripped !== b.name) && (isNameContained(sA.stripped, sB.stripped) || isNameContained(sB.stripped, sA.stripped)))
-      );
+  const candidates: AliasCandidate[] = [];
+  for (let i = 0; i < safeProfiles.length; i++) {
+    const pa = safeProfiles[i];
+    const a = pa.prof;
+    const aUnitArr = pa.unitHashArr;
+    const aUnitLen = aUnitArr.length;
+    const aDesc = pa.descJoined;
+    const aHasDesc = aDesc.length > 0;
+
+    for (let j = i + 1; j < safeProfiles.length; j++) {
+      const pb = safeProfiles[j];
+      const b = pb.prof;
+      let sourceConflict: { from: string; to: string; reason: string; quote?: string } | undefined;
+      if (hasPairLookup) {
+        const pairKey = pa.norm < pb.norm ? `person|${pa.norm}|${pb.norm}` : `person|${pb.norm}|${pa.norm}`;
+        if (dismissedSet.has(pairKey) || identityLinkSet.has(pairKey)) continue;
+        sourceConflict = sourceAuto.unmergedPersonPairs.get(pairKey);
+      }
+
+      const titleVariant = Boolean(pa.normStripped && pa.normStripped === pb.normStripped && pa.norm !== pb.norm);
+      let contained = false;
+      if (!titleVariant) {
+        if (pa.norm.length < pb.norm.length) {
+          contained = isNormContained(pa.norm, pa.normHasCjk, pb.norm);
+        } else if (pb.norm.length < pa.norm.length) {
+          contained = isNormContained(pb.norm, pb.normHasCjk, pa.norm);
+        }
+        if (!contained && (pa.hasTitle || pb.hasTitle)) {
+          if (pa.normStripped.length < pb.normStripped.length) {
+            contained = isNormContained(pa.normStripped, pa.normStrippedHasCjk, pb.normStripped);
+          } else if (pb.normStripped.length < pa.normStripped.length) {
+            contained = isNormContained(pb.normStripped, pb.normStrippedHasCjk, pa.normStripped);
+          }
+        }
+      }
 
       // Cheap pre-checks before any regex compilation:
       // Only inspect text quotes when one bio mentions the other's name, or they share a unit/entry or name link.
       let sharedUnitHit = false;
-      const smallU = a.unitHashes.size <= b.unitHashes.size ? a.unitHashes : b.unitHashes;
-      const bigU = smallU === a.unitHashes ? b.unitHashes : a.unitHashes;
-      for (const h of smallU) {
-        if (bigU.has(h)) { sharedUnitHit = true; break; }
+      const bUnitArr = pb.unitHashArr;
+      const bUnitLen = bUnitArr.length;
+      const smallArr = aUnitLen <= bUnitLen ? aUnitArr : bUnitArr;
+      const bigSet = smallArr === aUnitArr ? b.unitHashes : a.unitHashes;
+      if (smallArr.length === 1) {
+        sharedUnitHit = bigSet.has(smallArr[0]);
+      } else {
+        for (let k = 0; k < smallArr.length; k++) {
+          if (bigSet.has(smallArr[k])) { sharedUnitHit = true; break; }
+        }
       }
-      const descMentions = a.descJoined.includes(b.name) || b.descJoined.includes(a.name);
+      const aDescHasB = aHasDesc && aDesc.includes(pb.name);
+      const bDescHasA = pb.descJoined.length > 0 && pb.descJoined.includes(pa.name);
+      const descMentions = aDescHasB || bDescHasA;
 
       if (!titleVariant && !contained && !sharedUnitHit && !descMentions && !sourceConflict) continue;
 
       let evidenceQuote: string | undefined;
       if (descMentions) {
         evidenceQuote =
-          findSubjectBioAliasQuote(a.name, a.descriptions, b.name) ||
-          findSubjectBioAliasQuote(b.name, b.descriptions, a.name);
+          (aDescHasB ? findSubjectBioAliasQuotePrepared(pa, pb) : undefined) ||
+          (bDescHasA ? findSubjectBioAliasQuotePrepared(pb, pa) : undefined);
       }
       if (!evidenceQuote && (descMentions || sharedUnitHit || titleVariant || contained)) {
-        const candidateTexts: string[] = [];
-        if (a.descJoined.includes(a.name) && a.descJoined.includes(b.name)) candidateTexts.push(...a.descriptions);
-        if (b.descJoined.includes(a.name) && b.descJoined.includes(b.name)) candidateTexts.push(...b.descriptions);
-        if (sharedUnitHit) {
-          for (const h of smallU) {
-            if (!bigU.has(h)) continue;
-            const body = unitByHash.get(h)?.body;
-            if (body && body.includes(a.name) && body.includes(b.name)) candidateTexts.push(body);
-          }
-        } else if (titleVariant || contained) {
-          for (const h of a.unitHashes) {
-            const body = unitByHash.get(h)?.body;
-            if (body && body.includes(a.name) && body.includes(b.name)) candidateTexts.push(body);
-          }
-          for (const h of b.unitHashes) {
-            if (a.unitHashes.has(h)) continue;
-            const body = unitByHash.get(h)?.body;
-            if (body && body.includes(a.name) && body.includes(b.name)) candidateTexts.push(body);
+        if (pa.descMentionsSelf && aDescHasB) {
+          const docs = getDescDocs(pa);
+          if (pa.hasDescRelevant) {
+            for (let k = 0; k < docs.length && !evidenceQuote; k++) {
+              evidenceQuote = findExplicitAliasQuoteInDoc(docs[k], pa, pb, normOf);
+            }
           }
         }
-        if (candidateTexts.length) {
-          evidenceQuote = findExplicitAliasQuote(candidateTexts, a.name, b.name);
+        if (!evidenceQuote && pb.descMentionsSelf && bDescHasA) {
+          const docs = getDescDocs(pb);
+          if (pb.hasDescRelevant) {
+            for (let k = 0; k < docs.length && !evidenceQuote; k++) {
+              evidenceQuote = findExplicitAliasQuoteInDoc(docs[k], pa, pb, normOf);
+            }
+          }
+        }
+        if (!evidenceQuote) {
+          if (sharedUnitHit) {
+            for (let k = 0; k < smallArr.length && !evidenceQuote; k++) {
+              const h = smallArr[k];
+              if (!bigSet.has(h)) continue;
+              const doc = getUnitDoc(h);
+              if (doc) evidenceQuote = findExplicitAliasQuoteInDoc(doc, pa, pb, normOf);
+            }
+          } else if (titleVariant || contained) {
+            for (let k = 0; k < aUnitLen && !evidenceQuote; k++) {
+              const doc = getUnitDoc(aUnitArr[k]);
+              if (doc) evidenceQuote = findExplicitAliasQuoteInDoc(doc, pa, pb, normOf);
+            }
+            for (let k = 0; k < bUnitLen && !evidenceQuote; k++) {
+              const h = bUnitArr[k];
+              if (a.unitHashes.has(h)) continue;
+              const doc = getUnitDoc(h);
+              if (doc) evidenceQuote = findExplicitAliasQuoteInDoc(doc, pa, pb, normOf);
+            }
+          }
         }
       }
 

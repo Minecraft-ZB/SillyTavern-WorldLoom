@@ -2,7 +2,7 @@ import { panelTags } from './affinity';
 
 type Format={scene?:string;status?:string;exclude?:string};
 export const validAlias=(s:string)=>/^[\p{L}_][\p{L}\d_-]{0,39}$/u.test(s)
-  && !/^(?:story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|affinity|selection|options|think|thinking|acg_think|analysis|reasoning|script|style|updatevariable|statusplaceholderimpl|jsonpatch)$/i.test(s);
+  && !/^(?:story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|affinity|selection|options|think|thinking|acg_think|analysis|reasoning|script|style|updatevariable|statusplaceholderimpl|jsonpatch|update_analysis|json_patch)$/i.test(s);
 export function formatAliases(format:Format={},aliases=''){
   const names=panelTags(aliases);
   const safe=(s='')=>validAlias(s)&&!names.includes(s.toLowerCase())?s.toLowerCase():'';
@@ -62,13 +62,115 @@ export function narrativeIdentity(text:string){
   const out=text.replace(pattern,(whole,inner:string)=>/<(?!\/?(?:nl|characters|size)(?=[\s/>]))[\/\p{L}_!]/iu.test(inner)?whole:'');
   return /<\/?bbi_image\b/i.test(out)||!out.trim()?text:out;
 }
+const FOOTER_BLOCK_TAG='selection|options|action|branches|details';
+function stripTrailingPlaceholders(text:string):string{
+  if(!/<StatusPlaceHolderImpl\b/i.test(text))return text;
+  const hits:Array<{start:number;end:number}>=[];
+  for(const m of text.matchAll(/<StatusPlaceHolderImpl\s*\/?>/gi))
+    hits.push({start:m.index!,end:m.index!+m[0].length});
+  let boundary=text.length;
+  const toStrip:Array<{start:number;end:number}>=[];
+  for(let i=hits.length-1;i>=0;i--){
+    const gap=text.slice(hits[i].end,boundary);
+    if(!/^(?:\s|<!--[\s\S]*?-->)*$/.test(gap))break;
+    toStrip.push(hits[i]);
+    boundary=hits[i].start;
+  }
+  if(!toStrip.length)return text;
+  let out=text;
+  for(const h of toStrip)out=out.slice(0,h.start)+out.slice(h.end);
+  const trimmed=out.trimEnd();
+  return trimmed?trimmed:text;
+}
+function parseTrailingFooter(suffix:string,outer:string):string|null{
+  const wsRe=/\s+/y;
+  const placeholderRe=/<StatusPlaceHolderImpl\s*\/?>/iy;
+  const openFooterRe=new RegExp(`<(${FOOTER_BLOCK_TAG})(?:\\s[^<>]*)?>`,'iy');
+  const closeFooterRe=new RegExp(`<\\/(${FOOTER_BLOCK_TAG})\\s*>`,'iy');
+  const anyFooterTagRe=new RegExp(`<\\/?(?:${FOOTER_BLOCK_TAG})(?=[\\s/>]|$)`,'iy');
+  const forbiddenRe=new RegExp(`<\\/?(?:story_scene|UpdateVariable|JSONPatch|json_patch|${outer})(?=[\\s/>])`,'iy');
+  let pos=0,out='';
+  while(pos<suffix.length){
+    wsRe.lastIndex=pos;
+    const ws=wsRe.exec(suffix);
+    if(ws){out+=ws[0];pos=wsRe.lastIndex;continue;}
+    if(suffix.startsWith('<!--',pos)){
+      const end=suffix.indexOf('-->',pos+4);
+      if(end<0)return null;
+      out+=suffix.slice(pos,end+3);
+      pos=end+3;
+      continue;
+    }
+    placeholderRe.lastIndex=pos;
+    if(placeholderRe.exec(suffix)){pos=placeholderRe.lastIndex;continue;}
+    openFooterRe.lastIndex=pos;
+    const open=openFooterRe.exec(suffix);
+    if(!open)return null;
+    const blockStart=pos;
+    const stack=[open[1].toLowerCase()];
+    pos=openFooterRe.lastIndex;
+    while(stack.length){
+      const next=suffix.indexOf('<',pos);
+      if(next<0)return null;
+      pos=next;
+      if(suffix.startsWith('<!--',pos)){
+        const end=suffix.indexOf('-->',pos+4);
+        if(end<0)return null;
+        pos=end+3;
+        continue;
+      }
+      forbiddenRe.lastIndex=pos;
+      if(forbiddenRe.exec(suffix))return null;
+      closeFooterRe.lastIndex=pos;
+      const close=closeFooterRe.exec(suffix);
+      if(close){
+        if(stack.pop()!==close[1].toLowerCase())return null;
+        pos=closeFooterRe.lastIndex;
+        continue;
+      }
+      openFooterRe.lastIndex=pos;
+      const nested=openFooterRe.exec(suffix);
+      if(nested){
+        stack.push(nested[1].toLowerCase());
+        pos=openFooterRe.lastIndex;
+        continue;
+      }
+      anyFooterTagRe.lastIndex=pos;
+      if(anyFooterTagRe.exec(suffix))return null;
+      pos++;
+    }
+    out+=suffix.slice(blockStart,pos);
+  }
+  return out;
+}
 function withoutVariableFooter(text:string){
-  const body=text.replace(/<StatusPlaceHolderImpl\s*\/>\s*$/i,'');
-  const tail=body.match(/<UpdateVariable\s*>((?:(?!<\/?(?:UpdateVariable|story_scene)\b)[\s\S])*)<\/UpdateVariable\s*>(?=\s*(?:<selection(?:\s[^<>]*)?>[\s\S]*?<\/selection\s*>\s*)?$)/i);
-  if(!tail)return body.trim()?body:text;
-  if(!/<JSONPatch\s*>[\s\S]*?<\/JSONPatch\s*>/i.test(tail[1]))return text;
-  const rest=body.slice(0,tail.index);
-  return rest.trim()&&!/<\/?UpdateVariable\b/i.test(rest)?(rest+body.slice(tail.index!+tail[0].length)).trimEnd():text;
+  const body=stripTrailingPlaceholders(text);
+  const strip=(outer:string,inner:RegExp)=>{
+    const openRe=new RegExp(`<${outer}\\s*>`,'gi');
+    const opens=[...body.matchAll(openRe)];
+    if(!opens.length)return null;
+    if(opens.length>1)return text;
+    const open=opens[0];
+    const openStart=open.index!,openEnd=openStart+open[0].length;
+    const closeRe=new RegExp(`<\\/${outer}\\s*>`,'gi');
+    closeRe.lastIndex=openEnd;
+    const close=closeRe.exec(body);
+    if(!close)return text;
+    const innerText=body.slice(openEnd,close.index);
+    if(/<\/?story_scene(?=[\s/>])/i.test(innerText)||!inner.test(innerText))return text;
+    const rest=body.slice(0,openStart);
+    const outerRe=new RegExp(`<\\/?${outer}(?=[\\s/>])`,'i');
+    if(!rest.trim()||outerRe.test(rest))return text;
+    const after=parseTrailingFooter(body.slice(close.index+close[0].length),outer);
+    if(after===null)return text;
+    if(!after.trim())return rest.trimEnd();
+    return (/\r?\n$/.test(rest)?rest.replace(/(?:\r?\n){2,}$/,'\n\n')+after.replace(/^(?:\r?\n)+/,''):rest+after).trimEnd();
+  };
+  const classic=strip('UpdateVariable',/<JSONPatch\s*>[\s\S]*?<\/JSONPatch\s*>/i);
+  if(classic!==null)return classic;
+  const lower=strip('update',/<json_patch\s*>[\s\S]*?<\/json_patch\s*>/i);
+  if(lower!==null)return lower;
+  return body.trim()?body:text;
 }
 
 /** Some presets deliver a scene alongside instructions, UI fields and illustration prompts.
@@ -79,12 +181,12 @@ export function storyForReview(raw: string, aliases = '',format:Format={}): stri
   const {tags:customExclude}=parseExcludeTags(format.exclude,aliases,scene,status);
   const original=raw;
   raw=withoutVariableFooter(raw);
-  if(/<\/?UpdateVariable\b/i.test(raw))return original;
+  if(/<\/?(?:UpdateVariable|json_patch)\b/i.test(raw))return original;
   if (!/<story_scene[\s>]/i.test(raw) && (!scene || !raw.toLowerCase().includes('<'+scene))) {
     return customExclude.length ? stripBalancedCustom(raw,customExclude) : raw;
   }
   const extra=[scene,status,...customExclude].filter(Boolean).map(s=>'|'+escapeRegex(s)).join('');
-  const tags = new RegExp(String.raw`<(\/?)(story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|think|thinking|acg_think|${panelTags(aliases).map(escapeRegex).join('|')}|selection|options${extra})(?:\s[^<>]*)?>`,'gi');
+  const tags = new RegExp(String.raw`<(\/?)(story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|think|thinking|acg_think|${panelTags(aliases).map(escapeRegex).join('|')}|selection|options|action|branches${extra})(?:\s[^<>]*)?>`,'gi');
   const parts: string[] = [];
   const stack: string[] = [];
   let cursor = 0;
@@ -140,6 +242,7 @@ export function storyForRetainedReview(raw: string, aliases = '', format: Format
   let text = withoutVariableFooter(raw);
   // 1. Remove paired/unpaired HTML comments (e.g. <!-- begin_of_Subtext_think -->, <!-- 累计:0/500 -->, <!-- Prism:... -->).
   text = text.replace(/<!--[\s\S]*?-->/g, '');
+  text = withoutVariableFooter(text);
   // 2. If the preset prefilled `<thinking>`/`<think>` so only the closing tag appears before the story, drop the leading thought.
   for (const tag of ['thinking', 'think', 'acg_think', 'cot']) {
     const reBlock = new RegExp(`<${tag}(?:\\s[^<>]*)?>[\\s\\S]*?<\\/${tag}\\s*>`, 'gi');
@@ -155,7 +258,7 @@ export function storyForRetainedReview(raw: string, aliases = '', format: Format
   // 3. Remove balanced hidden preset blocks (including `<branches>` and folded `<details>` option blocks).
   const hidden = [
     'combat_driver', 'story_driver', 'memory_log', 'wlog', 'status',
-    'branches', 'selection', 'options', 'bbi_image',
+    'branches', 'selection', 'options', 'action', 'bbi_image',
     'anti_protagonist_halo_protocol', 'butterfly_effect_protocol', 'h-guide',
     ...panelTags(aliases),
     ...(status ? [status] : []),

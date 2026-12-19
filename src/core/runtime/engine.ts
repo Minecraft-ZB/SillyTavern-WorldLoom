@@ -52,7 +52,7 @@ import { dangerSources, grudgesForReview, grudgesNow, hostileDue, hostileSection
 import { DEFAULT_COMBAT, combatBeforeReply, combatReview, combatView, fightFromMessage, fightNow, fightNowInput, identifyInFight, judgeFight, panelRecord, rulingForReview, rulingRecord, statesSection, type CombatChange, type CombatViewData, type FightOut, type Ruling } from '../combat';
 import { assessImpact, diagnoseForced, impactCandidates, planScope, preconditionSignature, refreshPlan, runPlanning } from './planner';
 import type { ManualRecord, PackRef } from './types';
-import type { Banner, Binding, CampaignData, OriginalOrder, CoverageManifest, Fences, IntegrationCache, Interpretation, Opportunity, OpType, PlanRevision, PlayerProfile, ProfileRevision, RecordDraft, SourceEntry } from './types';
+import type { Banner, Binding, CampaignData, OriginalOrder, CoverageManifest, Fences, IntegrationCache, Interpretation, Opportunity, OpType, PlanRevision, PlayerProfile, ProfileRevision, RecordDraft, RecoveryErrorKind, SourceEntry, TakeoverScope } from './types';
 import { answeredBy, contactDecision, playLinks, playedProfile, playerOrgs, nameIn, isIn, companionEvents, companionDue, companionSection, dueRequired, liveSuggestions, requiredSection, withRequired, foreknowKey, groupNames, recognitionGroups, presentGroups, recognitionSection, aboutUnderWay, underWayEvents, quietDay, jobLapsed, opportunityBy, buildProfile, applyPersonaAbilities, personaSettingMenu, type PersonaAbilitiesOut, candidateInput, checkOpportunities, decisionsSection, engagementRecord, engagementView, integrationCandidates, isBinding, resolveTopicKey, scopeKey, integrationKey, personaHash, memberships, playerContext, samePersona, playerContextHash, presenceSection, profileAt, seedRecord, selectOpportunity, unanswered, worldReactionSection, type BindingReason, type IntegrateOut, type ProfileOut, type TopicBlockView, type TopicStatus } from './integration';
 import { sharedDecisionRules } from './integration';
 import { DEFAULT_PLAYER_VOICE, playerVoice, voiceAllows, voiceInput, voiceTurnNote, type PlayerVoice } from './voice';
@@ -326,14 +326,18 @@ const CORE_PREDICATES: readonly PackPredicate[] = [
   { id: 'leader', description: 'Entity currently leading this organization or group.', value_type: 'entity_ref' },
 ];
 
+/** Maximum un-interpreted non-system messages allowed to auto-reconcile passively on chat load without explicit user confirmation. */
+export const AUTO_RECONCILE_MODEL_LIMIT = 5;
+
 export type OpPhase = 'idle' | 'reconciling' | 'planning' | 'generating' | 'validating' | 'committing' | 'awaiting' | 'error' | 'conflict' | 'disabled';
 
 export interface StatusInfo {
   phase: OpPhase;
   message: string;
-  errorKind?: string;
+  errorKind?: RecoveryErrorKind;
   canRetry: boolean;
   canCancel: boolean;
+  pendingBackfillCount?: number;
 }
 
 
@@ -804,7 +808,7 @@ export class CanonEngine {
   }
 
   /** Create the chat's binding: pinned snapshot + bootstrap seed. Existing chats are interpreted afterwards by reconcile(). */
-  async bind(packText: string, opts: { startTick: number; originDate?: { y: number; m: number; d: number } | null; startLabel?: string; mode: 'new' | 'existing'; worldProfileId?: string; worldBaseline?: WorldbookBaseline }): Promise<{ unresolved: string[]; pending: string[]; examined: number }> {
+  async bind(packText: string, opts: { startTick: number; originDate?: { y: number; m: number; d: number } | null; startLabel?: string; mode: 'new' | 'existing'; worldProfileId?: string; worldBaseline?: WorldbookBaseline; takeoverScope?: TakeoverScope; takeoverRecentCount?: number }): Promise<{ unresolved: string[]; pending: string[]; examined: number }> {
     const chat=this.host.chatId(),integrity=this.host.integrity(),epoch=this.epoch,original=this.campaign();
     const verify=()=>{
       if(this.epoch!==epoch||this.host.chatId()!==chat||this.host.integrity()!==integrity||this.campaign()!==original)
@@ -812,7 +816,7 @@ export class CanonEngine {
     };
     return this.change(() => {verify();return this.bindNow(packText, opts,verify);});
   }
-  private async bindNow(packText: string, opts: { startTick: number; originDate?: { y: number; m: number; d: number } | null; startLabel?: string; mode: 'new' | 'existing'; worldProfileId?: string; worldBaseline?: WorldbookBaseline },verify:()=>void): Promise<{ unresolved: string[]; pending: string[]; examined: number }> {
+  private async bindNow(packText: string, opts: { startTick: number; originDate?: { y: number; m: number; d: number } | null; startLabel?: string; mode: 'new' | 'existing'; worldProfileId?: string; worldBaseline?: WorldbookBaseline; takeoverScope?: TakeoverScope; takeoverRecentCount?: number },verify:()=>void): Promise<{ unresolved: string[]; pending: string[]; examined: number }> {
     if (!this.host.chatId()) throw new EngineError('incompatible_adapter', 'No chat is open. Open a character chat first, then enable 世界织机 for it.');
     if (this.host.isGroup()) throw new EngineError('incompatible_adapter', 'Group chats are not supported yet (no validated designated-GM adapter). 世界织机 was not activated.');
     const r = validatePackText(packText);
@@ -824,6 +828,38 @@ export class CanonEngine {
     const prev = this.campaign();
     const cleanProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
     const cleanBaseline = opts.worldBaseline !== undefined ? sanitizeWorldbookBaseline(opts.worldBaseline) : undefined;
+    let takeoverFields: Pick<Binding, 'takeoverScope' | 'takeoverSkipCount' | 'takeoverBaselineIds'> = {};
+    if (opts.mode === 'existing' && opts.takeoverScope) {
+      if (opts.takeoverScope === 'latest') {
+        const skipIds = entries.map((e) => e.messageId);
+        takeoverFields = {
+          takeoverScope: 'latest',
+          takeoverSkipCount: skipIds.length,
+          takeoverBaselineIds: skipIds,
+        };
+      } else if (opts.takeoverScope === 'recent') {
+        const nonSystemIndices: number[] = [];
+        for (let i = 0; i < entries.length; i++) {
+          if (entries[i].role !== 'system') nonSystemIndices.push(i);
+        }
+        if (nonSystemIndices.length > 0) {
+          const rawRecent = typeof opts.takeoverRecentCount === 'number' && Number.isFinite(opts.takeoverRecentCount)
+            ? opts.takeoverRecentCount
+            : 20;
+          const k = Math.max(1, Math.min(nonSystemIndices.length, Math.floor(rawRecent)));
+          const cutIndex = nonSystemIndices[nonSystemIndices.length - k];
+          if (cutIndex > 0 && nonSystemIndices.length > k) {
+            takeoverFields = {
+              takeoverScope: 'recent',
+              takeoverSkipCount: cutIndex,
+              takeoverBaselineIds: entries.slice(0, cutIndex).map((e) => e.messageId),
+            };
+          }
+        }
+      } else if (opts.takeoverScope === 'full') {
+        takeoverFields = { takeoverScope: 'full' };
+      }
+    }
     const data: CampaignData = {
       storageVersion: STORAGE_VERSION,
       engineVersion: ENGINE_RELEASE,
@@ -839,6 +875,7 @@ export class CanonEngine {
       binding: {
         startTick: opts.startTick, originDate: opts.originDate || null, startLabel: opts.startLabel || formatTick(opts.startTick),
         confirmedAt: this.host.now(), examinedMessages: entries.length, unresolved: boot.unresolved.map((u) => `${u.eventId}: ${u.explanation.join('; ')}`), mode: opts.mode,
+        ...takeoverFields,
       },
       bootstrapRecords: boot.records,
       revision: 1,
@@ -903,6 +940,48 @@ export class CanonEngine {
       c.configRevisions.push({ at: this.host.now(), summary: enabled ? 'enabled' : 'disabled for this chat' });
       await this.host.save();
       this.setStatus(enabled ? 'idle' : 'disabled');
+    });
+  }
+
+  /** Adopt a legacy takeover scope ('latest' = 0 LLM calls, 'recent' = backfill last N non-system messages) on an already-bound chat. */
+  async adoptTakeoverScope(scope: 'latest' | 'recent', recentCount = 20): Promise<ReplayResult | null> {
+    return this.change(async () => {
+      const c = this.campaign();
+      if (!c) return null;
+      if (this.host.isWriter && !this.host.isWriter()) {
+        throw new EngineError('incompatible_adapter', 'Another tab is the active writer for this campaign; this tab is read-only.');
+      }
+      const entries = this.host.readTranscript();
+      const nonSys = entries.filter((e) => e.role !== 'system');
+      let keep = 0;
+      if (scope === 'latest') {
+        const baselineIds = nonSys.map((e) => e.messageId);
+        c.binding.takeoverScope = 'latest';
+        c.binding.takeoverBaselineIds = baselineIds;
+        c.binding.takeoverSkipCount = baselineIds.length;
+      } else {
+        keep = nonSys.length > 0
+          ? Math.max(1, Math.min(nonSys.length, Math.round(recentCount || 20)))
+          : 0;
+        const baselineIds = nonSys.slice(0, Math.max(0, nonSys.length - keep)).map((e) => e.messageId);
+        c.binding.takeoverScope = 'recent';
+        c.binding.takeoverBaselineIds = baselineIds;
+        c.binding.takeoverSkipCount = baselineIds.length;
+      }
+      c.binding.examinedMessages = Math.max(c.binding.examinedMessages || 0, entries.length);
+      c.recoveryState = { status: 'ok' };
+      c.configRevisions.push({
+        at: this.host.now(),
+        summary: scope === 'latest'
+          ? `adopted latest takeover scope (skipped ${c.binding.takeoverSkipCount ?? 0} messages)`
+          : `adopted recent takeover scope (last ${keep}, skipped ${c.binding.takeoverSkipCount ?? 0} messages)`,
+      });
+      const res = await this.reconcileInner('takeover_adopt', { allowModel: scope !== 'latest' });
+      if (this.campaign() === c && (!this.host.isWriter || this.host.isWriter()) && !res) {
+        await this.host.save();
+      }
+      this.emit();
+      return res;
     });
   }
 
@@ -1063,13 +1142,18 @@ export class CanonEngine {
     const changedFrom = earliestChange(c.manifest, entries);
     const prevPhase = this.status.phase;
     if (!this.opActive) this.setStatus('reconciling', reason);
+    if (reason === 'retry' && c.recoveryState.status !== 'unsaved') {
+      c.recoveryState = { status: 'ok' };
+    }
     let r: ReplayResult;
     let guard = 0;
+    let pendingBackfillCount = 0;
     try {
+      const skipSet = c.binding.takeoverBaselineIds?.length ? new Set(c.binding.takeoverBaselineIds) : null;
       // On the first explicit import only, move the normal first-turn profile step before history extraction.
       if (reason === 'binding' && allowModel && c.binding.mode === 'existing' && c.integration &&
           !c.playerProfiles?.length && !c.ledgerRecords.length && !Object.keys(c.interpretations).length &&
-          entries.some(e => e.role !== 'system')) {
+          entries.some((e) => e.role !== 'system' && !(skipSet && skipSet.has(e.messageId)))) {
         await this.ensureProfile(opts.signal, 'binding');
         if (this.host.chatId() !== chatAtStart || this.campaign() !== c)
           throw new EngineError('stale_response', '建立玩家档案时已切换聊天。');
@@ -1077,12 +1161,31 @@ export class CanonEngine {
         this.setStatus('reconciling', reason);
       }
       for (;;) {
-        r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations });
+        r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: skipSet ?? undefined });
         if (!r.issue || r.issue.status === 'conflict') break;
         if (!allowModel) break;
         if (++guard > entries.length * 2 + 4) throw new EngineError('conflicting_transcript', 'reconciliation did not converge');
         const issue = r.issue;
-        this.progressBase = `Examining message ${issue.index + 1}/${entries.length} (${issue.entry.role === 'user' ? 'player' : 'GM'})`;
+        if (reason === 'chat_loaded' || (reason === 'operation' && c.recoveryState.errorKind === 'pending_backfill')) {
+          let remaining = 0;
+          for (let i = issue.index; i < entries.length; i++) {
+            const e = entries[i];
+            if (e.role !== 'system' && !(skipSet && skipSet.has(e.messageId))) remaining++;
+          }
+          if (remaining > AUTO_RECONCILE_MODEL_LIMIT) {
+            pendingBackfillCount = remaining;
+            break;
+          }
+        }
+        const skippedBefore = skipSet ? entries.slice(0, issue.index).filter((e) => skipSet.has(e.messageId)).length : 0;
+        const skippedTotal = skipSet ? entries.filter((e) => skipSet.has(e.messageId)).length : 0;
+        if (skippedTotal > 0) {
+          const activePos = issue.index - skippedBefore + 1;
+          const activeTotal = Math.max(activePos, entries.length - skippedTotal);
+          this.progressBase = `Examining message ${activePos}/${activeTotal} (#${issue.index + 1}/${entries.length}, ${issue.entry.role === 'user' ? 'player' : 'GM'})`;
+        } else {
+          this.progressBase = `Examining message ${issue.index + 1}/${entries.length} (${issue.entry.role === 'user' ? 'player' : 'GM'})`;
+        }
         this.setStatus('reconciling', this.progressBase);
         this.examiningInput = !!this.opActive && issue.index === entries.length - 1 && issue.entry.role === 'user';
         // Pre-binding messages on an existing chat were already written and accepted by the player before
@@ -1090,7 +1193,8 @@ export class CanonEngine {
         // interpretation) so a long import does not stall on every historical preset quirk; later edits still
         // get full conflict checking because the messageId already has an earlier interpretation.
         const importAccept = issue.status === 'missing'
-          && c.binding.mode === 'existing'
+          && (c.binding.mode === 'existing' || reason === 'takeover_adopt')
+          && c.binding.takeoverScope !== 'latest'
           && issue.index < (c.binding.examinedMessages || 0)
           && !Object.keys(c.interpretations).some((k) => k.startsWith(`${issue.entry.messageId}:`));
         const interp = issue.status === 'missing'
@@ -1131,6 +1235,26 @@ export class CanonEngine {
       // The chat changed while models were working: never adopt or save state for another chat.
       throw new EngineError('stale_response', 'chat changed during reconciliation');
     }
+    if (pendingBackfillCount > 0 && r!.issue) {
+      const issue = r!.issue;
+      const result = r!;
+      const pauseReason = `检测到 ${pendingBackfillCount} 条历史消息尚未解析，已暂停自动回填以防意外消耗。请点「从最新起跑（0 调用）」、仅补最近 20 楼，或手动继续补全。`;
+      c.recoveryState = {
+        status: 'error',
+        errorKind: 'pending_backfill',
+        reason: pauseReason,
+        at: this.host.now(),
+      };
+      this.current = { replay: result, index: this.readIndex(pack, result.state) };
+      c.ledgerRecords = result.ledger;
+      c.manifest = entries.slice(0, issue.index).map((e) => ({ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, role: e.role }));
+      c.transcriptFingerprint = result.prefixHashes[issue.index - 1] || 'root';
+      this.setStatus('error', pauseReason, { errorKind: 'pending_backfill', canRetry: true, pendingBackfillCount });
+      if (reason === 'operation') {
+        throw new EngineError('pending_backfill' as EngineError['kind'], pauseReason, pendingBackfillCount);
+      }
+      return result;
+    }
     const issue = r!.issue;
     const result = r!;
     this.current = { replay: result, index: this.readIndex(pack, result.state) };
@@ -1163,8 +1287,8 @@ export class CanonEngine {
       } else recordFailure('conflicting_transcript', new Error(c.recoveryState.reason), 'reconcile');
       this.setStatus('conflict', `Message #${issue.index} conflicts with the edited history: ${c.recoveryState.reason}`, { canRetry: true });
     } else {
-      // A rebuild resolves editorial conflicts; operational errors persist until Retry or a successful turn.
-      if (c.recoveryState.status === 'conflict') c.recoveryState = { status: 'ok' };
+      // A rebuild resolves editorial conflicts and completed pending backfills; operational errors persist until Retry or a successful turn.
+      if (c.recoveryState.status === 'conflict' || c.recoveryState.errorKind === 'pending_backfill') c.recoveryState = { status: 'ok' };
       // Older builds saved a successful retry before clearing the preceding draft
       // error. Require an exact, newer engine commit for that one pending reply.
       const failure=c.recoveryState, diag=failure.diagnostic;
@@ -2384,11 +2508,19 @@ export class CanonEngine {
       const settled=log.watch('settle');
       await this.host.settle?.();
       settled('ok');
-      // New chats: the player's profile is read from the Persona before the first turn (its seed enters history).
-      log.stage = 'profile';
-      await this.ensureProfile(abort.signal, operationId);
+      // Do not run Persona profile LLM calls while blocked on pending_backfill; let reconcile('operation') enforce the guard with 0 calls.
+      const wasPendingBackfill = c0.recoveryState.errorKind === 'pending_backfill';
+      if (!wasPendingBackfill) {
+        // New chats: the player's profile is read from the Persona before the first turn (its seed enters history).
+        log.stage = 'profile';
+        await this.ensureProfile(abort.signal, operationId);
+      }
       log.stage = 'reconcile';
       await this.reconcile('operation', { signal: abort.signal, excludeLastAssistant: excludeLast });
+      if (wasPendingBackfill) {
+        log.stage = 'profile';
+        await this.ensureProfile(abort.signal, operationId);
+      }
       const c = this.campaign()!;
       if (c.recoveryState.status === 'conflict') throw new EngineError('conflicting_transcript', `Retained message #${c.recoveryState.messageIndex} is incompatible with the edited history. Edit that message or regenerate from it in a new branch.`);
       if (!this.current) throw new EngineError('incompatible_adapter', 'engine state unavailable');
@@ -2432,7 +2564,7 @@ export class CanonEngine {
         let carriedIndex: WorldIndex | null = null;
         if (continuing) {
           const prefixEntries = entries.slice(0, -1);
-          const rr = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries: prefixEntries, store: c.interpretations });
+          const rr = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries: prefixEntries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
           if (rr.issue) throw new EngineError('conflicting_transcript', 'cannot rebuild the prefix of the continued reply');
           index = this.readIndex(pack, rr.state);
           continuedInterp = this.current!.replay.applied.find((a) => a.index === entries.length - 1)?.interp || null;
@@ -3319,6 +3451,12 @@ export class CanonEngine {
         if (kind === 'cancelled' || kind === 'stale_response') {
           this.setStatus('idle', kind === 'stale_response' ? 'Discarded a stale result after the transcript changed.' : 'Cancelled.');
           if (kind === 'stale_response') this.notice('info', 'The transcript changed while the reply was being prepared; the stale result was discarded.');
+        } else if ((kind as string) === 'pending_backfill') {
+          const c = this.campaign();
+          const pendingBackfillCount = typeof err.details === 'number' ? err.details : this.status.pendingBackfillCount;
+          if (c) c.recoveryState = { status: 'error', errorKind: 'pending_backfill', reason: redactDiagnostic(err.message), at: this.host.now() };
+          this.setStatus('error', err.message, { errorKind: 'pending_backfill', canRetry: true, ...(pendingBackfillCount !== undefined ? { pendingBackfillCount } : {}) });
+          if (!turn) this.notice('error', `${labelForError(kind)}: ${err.message}`);
         } else {
           // what failed is kept with the game (Retry runs the same operation again, also after a reload)
           const c = this.campaign();
@@ -3431,7 +3569,7 @@ export class CanonEngine {
     // Deterministic rebuild with the new interpretation (no model calls).
     const entries = this.host.readTranscript();
     const pack = this.pack();
-    const r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations });
+    const r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log('warn', 'post-commit replay issue: ' + r.issue.reasons.join('; '));
     this.current = { replay: r, index: this.readIndex(pack, r.state) };
     if (!r.issue) { this.pruneFocus(c, pack, r.state); this.prunePreferred(c, pack, r.state); }
@@ -3552,8 +3690,9 @@ export class CanonEngine {
       await this.reconcile('retry').catch(() => undefined);
       return;
     }
+    const isPendingBackfill = c.recoveryState.errorKind === 'pending_backfill' || this.status.errorKind === 'pending_backfill';
     const last = this.host.readTranscript().slice(-1)[0];
-    if (failed && failed !== 'rebuild') {
+    if (!isPendingBackfill && failed && failed !== 'rebuild') {
       // the same operation on the conversation as it is now: a reply to the player's message when that is last;
       // otherwise the last reply continued, or written anew
       if (!last || last.role !== 'gm') { await this.runOperation('normal'); return; }
@@ -6627,7 +6766,7 @@ export class CanonEngine {
     put(stuckKey, interpretationsFor(store, stuckKey).filter((i) => !i.conflict));
     let r: ReplayResult;
     for (let guard = 0; ; guard++) {
-      r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual, entries, store });
+      r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual, entries, store, skipMessageIds: c.binding.takeoverBaselineIds });
       if (!r.issue) break;
       if (r.issue.status === 'conflict' || guard > entries.length + 4) return { ok: false, refused: [`message #${r.issue.index}: ${r.issue.reasons[0] || 'cannot follow the corrected history'}`] };
       const accept = (p.accept && r.issue.index === st.index) || r.issue.candidates.some((x) => x.accepted);
@@ -6797,6 +6936,7 @@ export function labelForError(kind: string): string {
     invalid_pack: 'Invalid pack', pack_missing: 'Pack missing', pack_outdated: 'Pack in an older format', unresolved_start_time: 'Unresolved starting time', conflicting_transcript: 'Conflicting retained transcript', provider_failure: 'Provider failure',
     invalid_model_json: 'Invalid model JSON', narrative_validation_failure: 'Narrative validation failure', stale_response: 'Stale response', incompatible_adapter: 'Incompatible adapter',
     stale_memory: 'Stale memory', persistence_failure: 'Persistence failure', capacity: 'Context capacity', cancelled: 'Cancelled', configuration_conflict: 'Configuration conflict', busy: 'Busy', invalid_input: 'Message sent back',
+    pending_backfill: '历史回填已暂停',
   };
   return m[kind] || kind;
 }

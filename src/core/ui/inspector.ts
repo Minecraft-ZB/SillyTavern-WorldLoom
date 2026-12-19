@@ -33,6 +33,7 @@ interface Page {
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const CLOSE_ICON = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 const chip = (s: string, tone = '') => `<span class="ci-chip${tone ? ` ci-${tone}` : ''}">${esc(s)}</span>`;
 const btn = (label: string, attrs: string, tone = '') => `<button type="button" class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ''}" ${attrs}>${esc(label)}</button>`;
 const sec = (id: string, label: string, inner: string, extra = '', tipHtml = '', headCls = '') => `<section class="ci-sec" data-sec="${id}"><h4 class="ci-sec-h${headCls ? ` ${headCls}` : ''}"><span>${esc(label)}</span>${tipHtml}<span class="ci-sp"></span>${extra}</h4>${inner}</section>`;
@@ -544,7 +545,7 @@ export function createInspector(d: InspectorDeps) {
     const head = `<div class="ci-headbar"><div class="ci-heading"><b>${esc(t('inspect'))}</b>${v ? `<span class="ci-clock">⏱ ${esc(v.time)}</span>` : ''}</div>
       ${v ? `<button class="menu_button ci-btn ci-nsfw${E().nsfwMode() ? ' ci-nsfw-on' : ''}" data-act="nsfw" title="${esc(t('nsfwTip'))}">${esc(t(E().nsfwMode() ? 'nsfwOn' : 'nsfwOff'))}</button>` : ''}
       <label class="ci-spoil" title="${esc(t('spoilers'))}"><input type="checkbox" data-act="spoilers" ${spoilers ? 'checked' : ''}><span>${esc(t('ciSpoilers'))}</span></label>
-      <button class="menu_button ci-x" data-act="close" title="${esc(t('ciClose'))}">✕</button></div>`;
+      <button class="menu_button ci-x" data-act="close" title="${esc(t('ciClose'))}" aria-label="${esc(t('ciClose'))}">${CLOSE_ICON}</button></div>`;
     const tools = `<div class="ci-tools"><div class="ci-search"><input class="text_pole ci-filter" type="search" placeholder="${esc(t('ciFilter'))}" value="${esc(filters.get(tab) || '')}"><span class="ci-count"></span></div>${pg.secs.length > 1 ? `<div class="ci-jumps">${pg.secs.map((x) => `<button class="ci-jump" data-jump="${x.id}">${esc(x.label)}</button>`).join('')}</div>` : ''}</div>`;
     const main = `<div class="ci-page">${pg.html}<div class="ci-empty ci-nomatch" hidden>${esc(t('ciNoMatch'))}</div></div>`;
     const html = `${head}<div class="ci-grid"><nav class="ci-nav">${n.html}</nav><div class="ci-main">${tools}<div class="ci-scroll">${main}</div></div></div>`;

@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {ensureSchema} from './db-config.mjs';
-import {ensureSync,syncOperation,ownerOf} from './sync.mjs';
+import {ensureSync,syncOperation,ownerOf,isAllowedOwner} from './sync.mjs';
 import {need,hex,normalizePlan,unitsOf,validateRemaining,remaining} from './job-plan.mjs';
 import {modelRequest,modelReply} from './job-models.mjs';
 import {accountPools,coalesce} from './job-queue.mjs';
@@ -37,6 +37,7 @@ const pauseText='已暂停派发，已返回的结果已保留';
 const lostText='服务器上次中断，未自动重发。请先核对回执。';
 const clean=e=>redactDiagnostic(String(e||'')).slice(0,320);
 const lock=(db,owner,space,inside)=>syncOperation(db,owner,{space,action:'worker'},inside);
+const runKey=(owner,space)=>`${owner}\0${space}`;
 const lease=`expires=clock_timestamp()+interval '90 seconds'`;
 async function saveState(c,args,s,drop=false){
   s.updated=Date.now();
@@ -164,7 +165,7 @@ function checkBudget(s){
   if(!(s.calls<s.limit&&(!s.budget||!s.unknown&&s.spent<s.budget)))throw new BudgetLimit();
 }
 async function recoverExpired(c,args,h,s,running,bootId){
-  if(!s||terminal(s)||s.phase==='paused'||running.has(args[1]))return false;
+  if(!s||terminal(s)||s.phase==='paused'||running.has(runKey(args[0],args[1])))return false;
   const staleBoot=Boolean(bootId)&&s.bootId!==bootId;
   if(h.seconds&&!staleBoot)return false;
   // After a crash, fence the old worker even if it wakes up later.
@@ -182,7 +183,11 @@ export function registerJobs(router,db,config,models){
   const bootId=randomUUID();
   let ddlReady,sweeping,closing=false,recovered=false;
   const running=new Map();
-  const pools=accountPools(config);
+  const ownerPools=new Map();
+  const poolsFor=owner=>{
+    if(!ownerPools.has(owner))ownerPools.set(owner,accountPools(config));
+    return ownerPools.get(owner);
+  };
   async function sweep(){
     if(closing)return false;
     try{
@@ -192,7 +197,7 @@ export function registerJobs(router,db,config,models){
         WHERE j.state->>'phase' IN ('running','pausing','cancelling')
           AND (coalesce(h.expires<=clock_timestamp(),true) OR coalesce(j.state->>'bootId','')<>$1)`,[bootId]);
       for(const {owner,space} of rows){
-        if(closing||running.has(space))continue;
+        if(closing||running.has(runKey(owner,space)))continue;
         await lock(db,owner,space,async({c,args,h})=>{
           const row=await readJob(c,args);
           await recoverExpired(c,args,h,row?.state,running,bootId);
@@ -203,7 +208,7 @@ export function registerJobs(router,db,config,models){
         WHERE h.holder LIKE 'job:%'
           AND (j.owner IS NULL OR coalesce(j.state->>'phase','') NOT IN ('running','pausing','cancelling','paused'))`);
       for(const {owner,space} of ghosts){
-        if(closing||running.has(space))continue;
+        if(closing||running.has(runKey(owner,space)))continue;
         await lock(db,owner,space,async()=>{}).catch(()=>{ok=false;});
       }
       return ok&&!closing;
@@ -239,7 +244,7 @@ export function registerJobs(router,db,config,models){
         const s=row?.state;
         if(action==='start'&&s?.id===id){out.job=summary(s);early=true;return;}
         if(action==='resume')need(s?.id===id&&s.epoch===epoch&&!terminal(s),'stale');
-        need(!running.has(space),'busy');
+        need(!running.has(runKey(owner,space)),'busy');
         if(submitted){
           need(!h.busy&&(!s||terminal(s)),'busy');
           need(body.rev===h.rev,'stale');
@@ -280,7 +285,7 @@ export function registerJobs(router,db,config,models){
         }
         out.job=summary(s);return;
       }
-      need(!running.has(space),'busy');
+      need(!running.has(runKey(owner,space)),'busy');
       if(submitted){
         need(!h.busy&&(!s||terminal(s)),'busy');
         need(body.rev===h.rev,'stale');
@@ -344,20 +349,21 @@ export function registerJobs(router,db,config,models){
       out.rev=(await c.query(`UPDATE ce.sync_head SET holder=$3,`+lease+`,pending=$5,progress=$4,rev=rev+1
         WHERE owner=$1 AND space=$2 RETURNING rev::text`,[...args,token,progress(s),h.pending])).rows[0].rev;
       out.job=summary(s);
-      launch={owner,space,token,rev:out.rev,s,plan,cache,senders,book,answers,carry,pools,replacing};
+      launch={owner,space,token,rev:out.rev,s,plan,cache,senders,book,answers,carry,pools:poolsFor(owner),replacing};
     });
+    const key=runKey(owner,space);
     if(launch){
       const ctrl=new AbortController();
       const entry={ctrl};
-      running.set(space,entry);
-      entry.done=work(db,launch,ctrl).catch(()=>{}).finally(()=>running.delete(space));
-    }else if(action==='pause'||action==='cancel')running.get(space)?.ctrl.pause?.();
+      running.set(key,entry);
+      entry.done=work(db,launch,ctrl).catch(()=>{}).finally(()=>{if(running.get(key)===entry)running.delete(key);});
+    }else if(action==='pause'||action==='cancel')running.get(key)?.ctrl.pause?.();
     return result;
   }
   router.post('/jobs',async(req,res)=>{
     res.set('Cache-Control','no-store');
     const user=req.user,owner=ownerOf(req);
-    if(!owner||owner!==config.owner||!user?.directories?.chats)return res.sendStatus(403);
+    if(!owner||!isAllowedOwner(config,owner)||!user?.directories?.chats)return res.sendStatus(403);
     try{
       // Do not retain the Express request, session, socket or browser credentials.
       res.json(await command({profile:{handle:owner},directories:user.directories},req.body||{}));

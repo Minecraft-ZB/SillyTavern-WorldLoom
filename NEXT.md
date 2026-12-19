@@ -1,15 +1,15 @@
 # 世界织机 2.0 交接
 
-**2026-12-19　·　世界织机 1.104.0（已发布 `main` / 前后端联合更新：`__CANON_ASSET_RULES__` 维持 `2c717487fea9a54f...` 比特不变，`__CANON_SERVER_RULES__` 纳入 `server/canon-memory/db-config.mjs` 升级至 20 文件新哈希 `eda9702a800e1a05...`；本机 Luker 前端与 `--server` 已同步并单容器重启，PostgreSQL 持续运行零删库）落地 M23「后端 `canon-memory` 跨平台 PostgreSQL 支持（Windows/Linux 原生 PG + 自备云 PG + 100% 兼容 Docker Luker）」与「GitHub `README.md` 颜值重修 + `docs/SERVER_SETUP.md` + 5 张零隐私合成展示图」：① 新建 `server/canon-memory/{db-config.mjs, package.json, init-native.sql}` 与 `scripts/check-server-db.mjs`：严格优先级 `CANON_MEMORY_DATABASE_URL` > `CANON_MEMORY_PG_*` > `scope.json` 非敏感 `db`（绝不劫持 `DATABASE_URL`/`PG*`）> 原 Docker Unix Socket 默认值，支持云 PG TLS `sslmode` 与 `redactDbError()` 零凭据泄露，WeakMap 竞态安全 `ensureSchema(pool)` 先查 `pg_namespace` 再按需建 `ce` 覆盖全 4 处建表入口（兼容空库与 Docker 最小权限角色），本地只读自检 CLI 0 写库、0 打印敏感信息；② 更新 `server/canon-memory/{index, sync, jobs, job-models}.mjs`、`scripts/build.mjs` 与 `src/hosts/sillytavern/checkpoint.ts`：补齐 Windows 盘符/NTFS 路径安全校验与 `ownerOf(req)`（兼容 `default-user` 与多用户），原版 ST 下 5 核心路由全通、`/jobs` 干净降级 `501 host_unsupported`，`/capabilities` 零额外查询返回脱敏 `dbMode: 'unix'|'tcp'|'tcp+ssl'` 并在 `#ce-recall` 轻度展示（单复选框 `=== 1` 不变）；③ 重修 `README.md`（167 行大白话门面 + Windows ST/Luker 主力声明 + 5 张 `docs/images/*.png` 零隐私 `1440×900` 暗/亮实拍）并新建 430 行 4 路径 `docs/SERVER_SETUP.md`；已通过 227 组 / 2,083 项单测、5 套核心离线 E2E、前后端 `--server` 双哈希一致与本机 Luker 重启只读冒烟验收（个人 Chrome 零打扰）。**
+**2026-12-20　·　世界织机 `2.0.0` 第一阶段正式收官大满贯版（已发布 `main` / 前后端规则哈希对齐：`__CANON_ASSET_RULES__` = `2c717487fea9a54f...`，20 文件 `__CANON_SERVER_RULES__` = `8dda7ffd6b992978...`；239 组 / 2,236 项单测 100% 全绿，22 个界面多端暗/亮拉网精修，8 类跨题材真实主力大卡 8/8 全功能实机闭环通过，主账号 PostgreSQL 7 张 `ce.*` 表零变动）**：在 `1.104.0`（M0–M23 七大核心体系成型）基础上完成发版前 3 轮全量总验收与收官补强：① **22 界面亮/暗/窄屏统一与性能提速**：全站语义令牌化与统一关闭钮、`#ce-binding` 取消/`Esc` 立即中止在途回填防误烧钱、`#ce-studio -> #ce-binding` 顶层弹窗防遮挡、大卡渲染与 `[InitVar]` 解析限速提速；② **旧长聊 0 费用秒接手与防静默回填护盾**：新增 `takeoverScope`（`latest` 0 回填起跑 / `recent` / `full`）与已绑定超长旧档 `pending_backfill` 防静默回填保护（一键 `adopt-latest` 秒恢复）；③ **服务端多账号 `owners` 物理隔离**：`scope.json` 支持可选多账号白名单 `owners: [...]`（100% 兼容单 `owner`），按当前登录账号独立派生 PG 命名空间隔离全部 7 张 `ce.*` 表；④ **8 卡实机总验收 8 项通用闭环修复**：MVU 状态页脚剥离（`story.ts`）、既有聊天时钟自动识别与奇幻/0-HARD 沙盒包越界第 0 天自适应对齐（`bind-clock.ts` / `ui.ts`）、拆分 MVU 日期/时刻 13 组双字段识别（`card-map.ts`）、后缀分隔符分组（`atlas-groups.ts`）、活世界剧透红底门路标签实体名反查（`graph.ts`）及 `[InitVar]` 嵌套武器/防具字典展开（`atlas-initvar.ts`）。
 
-## 下一对话接班速览（截至 `v1.104.0` 收官）
+## 下一对话接班速览（截至 `v2.0.0` 第一阶段正式收官）
 
 - **当前基线与原则**：
-  - 仓库与公开订阅分支 `main`、开发分支 `codex/canon-2-phase1` 与标签 `v1.104.0` 全部对齐；本机 Luker 扩展目录与服务端插件 `canon-memory` 均已更新至 `1.104.0` 且双规则哈希完全一致（`__CANON_ASSET_RULES__ = 2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`，20 文件 `__CANON_SERVER_RULES__ = eda9702a800e1a056ad56ed32cdc45b327de93f5dbf5c86d08c7c577e156c003`）。
-  - **已确立的开发总原则**：项目尚处开发期、暂无外部正式用户，今后设计**优先追求 RP 效果最强与架构最干净直观**，不再为了迁就旧存档/旧数据结构而折损效果或写拧巴绕路——如有结构变动只需如实说明是否需要开新档、自动重建索引或重打 `--server` 服务端插件。
-  - **本机环境与操作红线**：前端目录同步时务必保留本机 `dist/checkpoint.local.json`，服务端插件 `--server` 重打时务必保留 `scope.json`，PostgreSQL 7 张 `ce.*` 表含不可重建的 `world_atlas`/`sync_part` 付费缓存，严禁删库；未经授权不发起真实计费模型调用、不 `git push`。
-  - **部署验收约定**：发版部署后不再弹窗强刷用户个人 Chrome；改用本地只读接口/无头冒烟与产物 SHA-256 核验，用户本机酒馆页面由用户游玩时手动刷新。
-- **1.89.0 → 1.104.0 已收官的核心能力里程碑**：
+  - 仓库与公开订阅分支 `main`、开发分支 `codex/canon-2-phase1` 与附注标签 `v2.0.0` 全部对齐；本机 Luker 两套扩展目录与服务端插件 `canon-memory` 均已对齐至 `2.0.0` 且双规则哈希 100% 一致（`__CANON_ASSET_RULES__ = 2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`，20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）。
+  - **已确立的开发总原则**：始终坚持全题材通用（严禁针对任何单一作品或角色卡硬编码），优先追求 RP 效果最强与架构最干净直观；如有服务端规则或数据库结构变动需明确说明是否需要重打 `--server` 或自动重建索引。
+  - **本机环境与操作红线**：前端目录同步时务必保留本机 `dist/checkpoint.local.json`，服务端插件 `--server` 重打时务必保留 `scope.json`，PostgreSQL 7 张 `ce.*` 表含不可重建的 `world_atlas`/`sync_part` 付费缓存，严禁删库或 `docker compose down -v`；未经授权不发起真实计费模型调用、不 `git push`。
+  - **部署验收约定**：发版部署后不弹窗强刷用户个人 Chrome；改用本地只读接口/无头冒烟与产物 SHA-256 核验，用户本机酒馆页面由用户游玩时手动刷新。
+- **第一阶段（`1.89.0 → 2.0.0`）全部收官里程碑**：
   - `1.89.0–1.90.0`：M0–M3 稳定基线、多世界书扫描、预设与自定义忽略标签兼容（`storyForReview` + `exclude`）、全界面联动打磨。
   - `1.91.0`：前端全异常反馈 UI 成品化重构、世界书每局静默屏蔽批量管理（`#ce-lore-manager`）、一键体检自修复（`#ce-checkup`）、AI 工作台接管世界书/顺位/SQL、服务端防丢已付费回执与 `world_atlas` 防降级保护。
   - `1.92.0`：世界线两线对照 2D 顺位因果流 + 0 费用本地推测；人物关系网 300+ 全景聚簇 + 已出场原作基础虚线叠加 + 关系演变历程；世界书立体文字关系提取（阶段二，零数字好感，三分流防剧透）。
@@ -17,20 +17,23 @@
   - `1.94.0`：信息来源渠道区分与唤醒知情边界（M14）。
   - `1.95.0`：多身份表里隔离与神念分身连线（M15）。
   - `1.96.0`：`[InitVar]` 初始变量 0 费用白名单提炼与复杂资产流转补完（M16）。
-  - `1.97.0`：长局防焦躁与导演控场套件（M17，备忘 F，纯前端更新）。
-  - `1.98.0`：双轨活世界引擎（M18，备忘 E，纯前端更新）。
-  - `1.99.0`：日历对照双侧均衡 + Focus+Context 局部手风琴展开 + 风闻 8 项体验精修（纯前端更新）。
-  - `1.100.0`：多世界观档案槽位 + 动态世界书基线差分热增量同步 + 防串台恢复 + EJS 静态引用与通用分组（M19，纯前端更新）。
-  - `1.101.0`：硅基流动（付费优先）等 OpenAI 兼容向量异步混合召回（M20，纯前端更新）。
-  - `1.102.0`：离线 0 费用 GraphRAG 势力社区聚簇 & 宏观格局卡（M21，纯前端更新）。
-  - `1.103.0`：全协议工具调用解包（OpenAI / 原生 Gemini / 原生 Claude）+ 后台任务自定义前置预设 + PG 记忆协作解除 DeepSeek 硬绑定（M22，纯前端更新）。
-  - `1.104.0`：后端 `canon-memory` 跨平台 PostgreSQL 支持（Windows/Linux 原生 PG + 云 PG + 兼容 Docker Luker）+ GitHub `README.md` 颜值重修、`docs/SERVER_SETUP.md` 与 5 张合成展示图（M23，前后端联合更新，详见下方；保留 `v2.0.0` 给第一阶段收官大满贯版）。
-- **待观察与后续推进方向**：
-  - 实机手机真机触控验证；
-  - 在原生 Windows PostgreSQL 或云 PG（Neon / Supabase）环境下实测 `check-server-db.mjs` 与原版 SillyTavern 5 接口全链路；
-  - 可在下一新对话继续推进剩余专项并冲刺第一阶段收官大满贯版 `v2.0.0`。
+  - `1.97.0`：长局防焦躁与导演控场套件（M17，备忘 F）。
+  - `1.98.0`：双轨活世界引擎（M18，备忘 E）。
+  - `1.99.0`：日历对照双侧均衡 + Focus+Context 局部手风琴展开 + 风闻 8 项体验精修。
+  - `1.100.0`：多世界观档案槽位 + 动态世界书基线差分热增量同步 + 防串台恢复 + EJS 静态引用与通用分组（M19）。
+  - `1.101.0`：硅基流动（付费优先）等 OpenAI 兼容向量异步混合召回（M20）。
+  - `1.102.0`：离线 0 费用 GraphRAG 势力社区聚簇 & 宏观格局卡（M21）。
+  - `1.103.0`：全协议工具调用解包（OpenAI / 原生 Gemini / 原生 Claude）+ 后台任务自定义前置预设 + PG 记忆协作解除 DeepSeek 硬绑定（M22）。
+  - `1.104.0`：后端 `canon-memory` 跨平台 PostgreSQL 支持（Windows/Linux 原生 PG + 云 PG + 兼容 Docker Luker）+ GitHub `README.md` 门面重修、`docs/SERVER_SETUP.md` 与 5 张合成展示图（M23）。
+  - **`2.0.0`（第一阶段大满贯收官）**：22 界面亮/暗/多端视觉统一与提速、旧长聊 `latest`/`recent`/`full` 0 回填起跑与 `pending_backfill` 护盾、服务端多账号 `owners` 物理隔离，以及 8 类真实大卡实机全功能闭环修复的 8 项通用改进（详见 `CHANGELOG.md`）。
+- **第二阶段前瞻与待观察方向**：
+  - 物理手机真机触控体验验证与窄屏手势微调；
+  - Windows 原生 PostgreSQL / 云 PG（Neon / Supabase）真实环境 `check-server-db.mjs` + 原版 SillyTavern 5 接口实测；
+  - 第二阶段演进候选：超大名录（1,000+ 人）AI 重名整理并发批处理提速、群体聊天/多角色卡宿主适配器评估、以及更丰富的世界线导出与可视化叙事回放。
 
 ## 从这里继续
+
+**2.0.0（第一阶段正式收官大满贯版 · 已发布 `main` 与标签 `v2.0.0` · 双规则哈希对齐 `__CANON_ASSET_RULES__ = 2c717487fea9a54f...` / 20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978...`）**　在 `1.104.0` 基础上经过 3 轮无死角总验收（22 个前端界面拉网交互审计 + 8 张不同规模与题材真实角色卡实机全功能真模型闭环）沉淀收官：① 全站 22 界面亮/暗/`1440`/`390`/`320` 视觉统一与性能提速（含 `#ce-binding` 取消/`Esc` 计费中止、`#ce-studio -> #ce-binding` 顶层防遮挡、`[InitVar]` 解析防卡顿）；② 旧长聊三档接手范围（默认 `latest` 0 回填调用）与已绑定超长档 `pending_backfill` 防静默大回填护盾（一键 `adopt-latest`）；③ 服务端 `canon-memory` 支持 `scope.json` 多账号白名单 `owners: [...]` 按登录账号独立命名空间物理隔离全部 7 张 `ce.*` 表；④ 实机总验收 8 项通用闭环修复（MVU 状态页脚剥离、`bind-clock.ts` 时钟自动识别与相对天/0-HARD 沙盒包越界第 0 天对齐、`card-map.ts` 13 组拆分 MVU `(日期, 时间)` 识别、`atlas-groups.ts` 后缀分隔符分组、`graph.ts` 活世界剧透门路实体名反查、`atlas-initvar.ts` 嵌套与顶层武器/防具字典展开）。全量验证 `check:boundary`、`typecheck`、`npm run build`、**239/239** 单元测试（**2,236** 项）、8/8 真实大卡端到端闭环（含 1,035 条大书提取与失败重试、1,477 人 AI 重名、M19 档案/EJS/动态差分热同步、M20 硅基流动实通、M21 663 实体 `82.1 ms` 20 社区聚簇与 8 色网图聚焦、M22 原生 Gemini 解包、28.56 MB 存档读写与删楼回滚）与全仓隐私/防硬编码扫描全部 0 异常通过。
 
 **1.104.0（已发布 `main` / 前后端联合更新，`__CANON_SERVER_RULES__` 20 文件新哈希 `eda9702a...`，`__CANON_ASSET_RULES__` 比特不变）**　在 `1.103.0` 基础上落地 M23 跨平台 PG 后端升级与 GitHub 门面文档重修：① **多模式安全连接解析与幂等 `ce` 初始化（`server/canon-memory/{db-config.mjs, package.json, init-native.sql}` / `index.mjs` / `sync.mjs` / `jobs.mjs`）**：严格按 `CANON_MEMORY_DATABASE_URL` > `CANON_MEMORY_PG_*` > `scope.json` 非敏感 `db` > Docker Unix Socket `/run/canon-memory` 优先级解析（绝不劫持通用 `DATABASE_URL`/`PG*`），支持云 PG `sslmode`（`disable`/`require`/`verify-ca`/`verify-full`/`no-verify`）与 `CANON_MEMORY_PG_SSL_REJECT_UNAUTHORIZED`，`redactDbError()` 零凭据泄漏；`ensureSchema(pool)` 以 WeakMap 竞态安全缓存先只读查 `pg_namespace` 再按需 `CREATE SCHEMA IF NOT EXISTS ce`（吞并发 `23505`/`42P06`、失败清缓存），覆盖 `/search`、`/atlas`、`/sync`、`/jobs` 全 4 处建表入口并 100% 兼容 Docker 最小权限角色 `ce_index`。② **Windows 原版 SillyTavern 兼容、只读自检 CLI 与前端 `dbMode`（`index.mjs` / `job-models.mjs` / `scripts/build.mjs` / `scripts/check-server-db.mjs` / `checkpoint.ts`）**：`normalizeForCompare`/`isWithinRoot`/`sameCanonicalPath` 修复 Windows 盘符大小写与 NTFS 路径校验误拒 `403` 且严拦越界/逃逸软链；`ownerOf(req)` 兼容单用户 `default-user` 与多用户；非 Luker 原版 ST 完整运行 5 项核心路由，`/jobs` 干净返回 `501 host_unsupported`；`/capabilities` 零额外查询输出脱敏 `dbMode: 'unix'|'tcp'|'tcp+ssl'` 并在 `#ce-recall` 轻度展示（保持单复选框）；新增 100% 只读自检脚本 `scripts/check-server-db.mjs`（0 写库、0 打印密码/URL/主机名）；`build.mjs` 将 `db-config.mjs` 纳入 20 文件 `__CANON_SERVER_RULES__`（`eda9702a800e1a05...`）。③ **GitHub `README.md` 重修、`docs/SERVER_SETUP.md` 与 5 张合成展示图**：`README.md` 瘦身为 167 行大白话门面（突出 Windows 原版 ST 与 Luker 主力支持、7 大核心能力、5 张 `docs/images/*.png` 零隐私 `1440×900` 暗/亮实拍、3 分钟纯前端上手、7 表红线）；新建 430 行 `docs/SERVER_SETUP.md` 覆盖 4 条部署路径与排障速查。全量验证 `check:boundary`、`typecheck`、`npm run build`、**227/227** 单元测试（**2,083** 项）、5 套核心离线 E2E、本机 Luker 前端 + `--server` 联合实装与单容器重启后启动日志及只读 `/capabilities` / 7 张 `ce.*` 表完好核验全部通过（PG 容器全程未停、个人 Chrome 零打扰）。
 

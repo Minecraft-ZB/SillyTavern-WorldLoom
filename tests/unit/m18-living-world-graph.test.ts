@@ -8,11 +8,18 @@ import type {
   LivingWorldPulseView,
 } from '../../src/core/runtime/living-world';
 import {
+  currentGraph,
   GraphPanel,
+  packGraph,
   type GraphData,
   type LivingWorldController,
+  type MembersView,
+  type NatureView,
+  type RelationsView,
   type WorldlinePanel,
 } from '../../src/core/ui/graph';
+import { validatePackText } from '../../src/core/domain/pack';
+import { reduce } from '../../src/core/domain/reducer';
 import { getLang, setLang, t } from '../../src/core/ui/i18n';
 import { ROOT } from './helpers';
 
@@ -660,12 +667,30 @@ function makeHarness(opts: {
   origin?: { y: number; m: number; d: number } | null;
   evolveImpl?: () => Promise<{ ok: boolean; reason?: string; addedOps?: number }>;
   passLeakedBlindFields?: boolean;
+  entityNames?: Record<string, string>;
+  packEntityNames?: Record<string, string>;
+  nodeRefs?: GraphData['nodes'][number]['refs'];
+  members?: MembersView | null;
+  nature?: NatureView | null;
+  relations?: RelationsView | null;
 } = {}) {
   installMiniDom();
   const baseG = makeGraphData();
   const nowTick = opts.nowTick ?? baseG.nowTick ?? 600;
   const origin = opts.origin !== undefined ? opts.origin : (baseG.origin ?? null);
-  const g: GraphData = { ...baseG, nowTick, origin };
+  const nodes = opts.nodeRefs
+    ? baseG.nodes.map((n, i) => (i === 0 ? { ...n, refs: opts.nodeRefs } : n))
+    : baseG.nodes;
+  const g: GraphData = {
+    ...baseG,
+    nodes,
+    nowTick,
+    origin,
+    ...(opts.entityNames ? { entityNames: opts.entityNames } : {}),
+  };
+  const packG: GraphData = opts.packEntityNames
+    ? { ...g, entityNames: opts.packEntityNames }
+    : g;
   const rich = makeRichPulses();
   const ags = makeRichAgendas();
 
@@ -802,7 +827,7 @@ function makeHarness(opts: {
 
   const panel = new GraphPanel(
     () => ({
-      pack: g,
+      pack: packG,
       current: g,
       spoilers: spoilersState,
       ...(opts.preview ? { preview: opts.preview } : {}),
@@ -810,9 +835,9 @@ function makeHarness(opts: {
     (v) => { spoilersState = v; },
     async () => {},
     () => [],
-    () => null,
-    () => null,
-    () => ({ rows: [], hidden: 0 }),
+    () => opts.members ?? null,
+    () => opts.nature ?? null,
+    () => opts.relations ?? { rows: [], hidden: 0 },
   );
   panel.livingWorld = controller;
 
@@ -1612,5 +1637,223 @@ describe('M18 LW8 Polish — Expiry Tag, Discord Spoiler Mask, Dismiss & Duplica
     expect(fallbackCard.querySelector('.cg-pulse-title')!.textContent).toBe('备选主题兜底标题');
     const fallbackTags = fallbackCard.querySelectorAll('.cg-pulse-tag').map((el) => el.textContent);
     expect(fallbackTags).not.toContain('备选主题兜底标题');
+  });
+});
+
+// ===========================================================================
+// 6. Round-3 Bugfix #3: Unmet Circle Gate Human Labels & Zero SHA Hash Leaks
+// ===========================================================================
+describe('M18 Spoiler Unmet-Gate Badge — Human Entity Name Resolution & Hash Sanitization', () => {
+  it('resolves orgIds, contactIds, and placeIds from graph data/members/nature/relations/refs/agendas into deduplicated human names with zero SHA hash leakage', () => {
+    const rich = makeRichPulses();
+    const ags = makeRichAgendas();
+
+    const ORG_CLOCK = 'organization_993db8a1b2c3d4e5f6071829deadbeef';
+    const ORG_HARBOR = 'organization_11223344556677889900aabbccddeeff';
+    const PERSON_LIN = 'person_aabbccddeeff00112233445566778899';
+    const PERSON_ZHOU = 'person_ddeeff00112233445566778899aabbcc';
+    const PLACE_OLD_PORT = 'place_6c6f347890abcdef1234567890abcdef';
+    const PLACE_VAULT = 'place_99887766554433221100ffeeddccbbaa';
+
+    const pulseMain: LivingWorldPulseView = {
+      ...rich.publicPulse,
+      id: 'p_hash_resolved',
+      circleScoped: {
+        medium: '内部密函',
+        headline: '学会与议会暗中接洽',
+        summary: '只有核心成员才可见到的会谈细节。',
+        access: {
+          orgIds: [ORG_CLOCK, ORG_HARBOR, ORG_CLOCK], // duplicate org ID must deduplicate
+          contactIds: [PERSON_LIN, PERSON_ZHOU],
+          placeIds: [PLACE_OLD_PORT, PLACE_VAULT],
+          roleKeywords: ['掌柜'],
+        },
+      },
+    };
+
+    const h = makeHarness({
+      spoilers: true,
+      pulses: [pulseMain],
+      archivedPulses: [],
+      agendas: [{ ...ags.publicAcq, locationId: PLACE_VAULT, locationName: '地下账房' }],
+      // Supply each name via a distinct GraphPanel source to verify full resolution coverage
+      members: {
+        now: [{ id: ORG_CLOCK, name: '钟塔学会', leader: null, members: [], status: null }],
+        changes: [],
+        hidden: 0,
+      },
+      packEntityNames: {
+        [ORG_HARBOR]: '海港议会',
+      },
+      nature: {
+        people: [{ id: PERSON_LIN, name: '林掌柜', versions: [] }],
+        hidden: 0,
+      },
+      relations: {
+        rows: [{
+          ids: [PERSON_ZHOU, 'npc_other'],
+          a: '周船长',
+          b: '港口引水员',
+          bond: '同行',
+          state: 'now',
+          when: null,
+        }],
+        hidden: 0,
+      },
+      nodeRefs: [
+        { id: PLACE_OLD_PORT, name: '老港', type: 'Place', kind: 'At' },
+      ],
+    });
+    h.panel.openAt({ mode: 'current', panel: 'pulses' });
+
+    const badge = h.root.querySelector('[data-pulse-id="p_hash_resolved"] .cg-pulse-badge-locked')!;
+    expect(badge).not.toBeNull();
+    expect(badge.textContent).toBe('未满足门路：钟塔学会 / 海港议会 · 林掌柜 / 周船长 · 老港 / 地下账房 · 掌柜');
+
+    // Deduplicated: 钟塔学会 appears exactly once
+    expect(badge.textContent.split('钟塔学会').length - 1).toBe(1);
+
+    // Zero raw SHA hash entity IDs anywhere in rendered visible text
+    const fullText = h.root.textContent;
+    expect(fullText).not.toMatch(/(?:person|organization|place|object|world)_[0-9a-f]{12,}/i);
+    expect(badge.textContent).not.toContain('organization_993db8');
+    expect(badge.textContent).not.toContain('place_6c6f34');
+  });
+
+  it('humanizes unresolved internal hash IDs cleanly in ZH and EN without leaking hex hashes while preserving readable non-hash fallbacks', () => {
+    const rich = makeRichPulses();
+    const ags = makeRichAgendas();
+
+    const KNOWN_ORG = 'organization_993db8a1b2c3d4e5f6071829';
+    const UNKNOWN_ORG_1 = 'organization_deadbeef0011223344556677';
+    const UNKNOWN_ORG_2 = 'organization_cafebabe8899aabbccddeeff';
+    const UNKNOWN_PERSON = 'person_fedcba987654321001234567';
+    const UNKNOWN_PLACE = 'place_1234567890abcdef12345678';
+    const UNKNOWN_AGENDA_PERSON = 'person_00112233445566778899aabb';
+
+    const allUnknownHashPulse: LivingWorldPulseView = {
+      ...rich.silentPulse,
+      id: 'p_unknown_hashes',
+      circleScoped: {
+        medium: '暗号',
+        headline: '隐秘接头',
+        summary: '需要门路方可探知。',
+        access: {
+          orgIds: [UNKNOWN_ORG_1, UNKNOWN_ORG_2], // 2 unknown org hashes -> collapse to single category label
+          contactIds: [UNKNOWN_PERSON],
+          placeIds: [UNKNOWN_PLACE],
+        },
+      },
+    };
+
+    const mixedAndSlugPulse: LivingWorldPulseView = {
+      ...rich.publicPulse,
+      id: 'p_mixed_hashes',
+      circleScoped: {
+        medium: '密信',
+        headline: '混合门路线索',
+        summary: '含已解析与未解析组织。',
+        access: {
+          orgIds: [KNOWN_ORG, UNKNOWN_ORG_1, 'guild_north'],
+        },
+      },
+    };
+
+    const leakedCirclePulse: LivingWorldPulseView = {
+      ...rich.circlePulse,
+      id: 'p_circle_hash_access',
+      accessLabel: `通过所属组织「${KNOWN_ORG}」`,
+    };
+
+    const h = makeHarness({
+      spoilers: true,
+      pulses: [allUnknownHashPulse, mixedAndSlugPulse, leakedCirclePulse],
+      archivedPulses: [],
+      agendas: [{
+        ...ags.publicAcq,
+        clusterKey: UNKNOWN_AGENDA_PERSON,
+        entityId: UNKNOWN_AGENDA_PERSON,
+        entityName: UNKNOWN_AGENDA_PERSON,
+      }],
+      entityNames: {
+        [KNOWN_ORG]: '钟塔学会',
+      },
+    });
+    h.panel.openAt({ mode: 'current', panel: 'pulses' });
+
+    // ZH: unresolved hashes map to localized category labels and deduplicate cleanly
+    const zhUnknownBadge = h.root.querySelector('[data-pulse-id="p_unknown_hashes"] .cg-pulse-badge-locked')!.textContent;
+    expect(zhUnknownBadge).toBe('未满足门路：相关组织 · 相关人物 · 相关地点');
+
+    const zhMixedBadge = h.root.querySelector('[data-pulse-id="p_mixed_hashes"] .cg-pulse-badge-locked')!.textContent;
+    expect(zhMixedBadge).toBe('未满足门路：钟塔学会 / 相关组织 / guild_north');
+
+    // Accessed circle pulse accessLabel & agenda entityName also sanitize any leaked hash IDs
+    expect(h.root.querySelector('[data-pulse-id="p_circle_hash_access"] .cg-pulse-access')!.textContent)
+      .toBe('门路来源：通过所属组织「钟塔学会」');
+    expect(h.root.querySelector(`[data-entity-id="${UNKNOWN_AGENDA_PERSON}"] .cg-agenda-name`)!.textContent)
+      .toBe('相关人物');
+    expect(h.root.textContent).not.toMatch(/(?:person|organization|place|object|world)_[0-9a-f]{12,}/i);
+
+    // EN: localized category fallbacks switch cleanly
+    setLang('en');
+    h.panel.refresh();
+    const enUnknownBadge = h.root.querySelector('[data-pulse-id="p_unknown_hashes"] .cg-pulse-badge-locked')!.textContent;
+    expect(enUnknownBadge).toBe('Unmet access: Related faction · Related contact · Related place');
+
+    const enMixedBadge = h.root.querySelector('[data-pulse-id="p_mixed_hashes"] .cg-pulse-badge-locked')!.textContent;
+    expect(enMixedBadge).toBe('Unmet access: 钟塔学会 / Related faction / guild_north');
+    expect(h.root.querySelector(`[data-entity-id="${UNKNOWN_AGENDA_PERSON}"] .cg-agenda-name`)!.textContent)
+      .toBe('Related contact');
+    expect(h.root.textContent).not.toMatch(/(?:person|organization|place|object|world)_[0-9a-f]{12,}/i);
+  });
+
+  it('populates GraphData.entityNames in packGraph & spoiler currentGraph (including runtime entities) while omitting it in blind currentGraph', () => {
+    const ORG_ID = 'organization_993db8a1b2c3d4e5f6071829';
+    const PLACE_ID = 'place_6c6f347890abcdef12345678';
+    const RT_ORG_ID = 'organization_aa11bb22cc33dd44ee55ff66';
+
+    const demoRaw = JSON.parse(readFileSync(join(ROOT, 'examples', 'demo', 'demo.canon.json'), 'utf8'));
+    demoRaw.entities = [
+      ...demoRaw.entities,
+      { id: ORG_ID, name: '钟塔学会', aliases: [], kind: 'organization', static_description: '观星与授时组织。', source_refs: ['example-source'] },
+      { id: PLACE_ID, name: '老港', aliases: [], kind: 'place', static_description: '旧港区码头。', source_refs: ['example-source'] },
+    ];
+    const parsed = validatePackText(JSON.stringify(demoRaw));
+    expect(parsed.ok).toBe(true);
+    const L = parsed.loaded!;
+
+    const state = reduce(L, [{
+      recordId: 'rec_rt',
+      sequence: 1,
+      commitId: 'c1',
+      branchId: 'b1',
+      kind: 'world_event',
+      storyTime: { lo: 600, hi: 600, precision: 'minute' },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      summary: 'runtime org discovered',
+      evidenceKind: 'direct',
+      visibility: { mode: 'secret', knower_ids: ['npc_hidden'] },
+      runtimeEntities: [
+        { id: RT_ORG_ID, name: '海港议会', aliases: [], kind: 'organization', description: '运行时新增势力。' },
+      ],
+    }]);
+
+    // packGraph carries pack entities (including entities not tied to any event)
+    const pg = packGraph(L, { y: 2026, m: 4, d: 1 });
+    expect(pg.entityNames?.[ORG_ID]).toBe('钟塔学会');
+    expect(pg.entityNames?.[PLACE_ID]).toBe('老港');
+
+    // Blind currentGraph strictly omits entityNames (zero spoiler leak)
+    const cgBlind = currentGraph(L, state, { y: 2026, m: 4, d: 1 }, false);
+    expect(cgBlind.entityNames).toBeUndefined();
+
+    // Spoiler currentGraph includes BOTH pack entities and runtime entities
+    const cgSpoiler = currentGraph(L, state, { y: 2026, m: 4, d: 1 }, true);
+    expect(cgSpoiler.entityNames?.[ORG_ID]).toBe('钟塔学会');
+    expect(cgSpoiler.entityNames?.[PLACE_ID]).toBe('老港');
+    expect(cgSpoiler.entityNames?.[RT_ORG_ID]).toBe('海港议会');
   });
 });

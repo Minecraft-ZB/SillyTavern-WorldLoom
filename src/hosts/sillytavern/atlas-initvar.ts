@@ -128,10 +128,20 @@ const INITVAR_BODY_RE = /<\s*initvar(?=[\s/>])|\[InitVar\]/i;
 const CREDENTIAL_KEY_RE =
   /^(__proto__|prototype|constructor)$|password|api[_ -]?key|token|cookie|credential|secret[_ -]?id|authorization|私钥|密码|密钥|凭据|令牌|session[_ -]?id|access[_ -]?key|private[_ -]?key/i;
 
+const DOLLAR_META_KEY_RE =
+  /^\$(?:meta|schema|ref|defs|id|comment|vocabulary|dynamicref|dynamicanchor|anchor|recursiveref|recursiveanchor|template|extensible|strictset|stricttemplate|required)$/i;
+
 const SCHEMA_META_KEY_RE =
   /^(?:template|extensible|strictSet|strictTemplate|required|additionalProperties|validator|zod|schema|updateRule|updateRules|update_rule|update_rules|mvu_rule|mvu_rules|rule_?prompt|rules_?prompt|output_?format|outputFormat|prompt|system_?prompt|systemPrompt|instruction|instructions|更新规则|变量规则|输出格式|输出规则|提示词|系统提示|系统指令|变量更新|更新说明|格式规范|约束规则)$/i;
 
 const PRIVATE_PREFIX_RE = /^(?:_|私有|隐藏|私密|private|hidden)/i;
+
+function isDollarMetaKey(key: string): boolean {
+  if (!key.startsWith('$')) return false;
+  const bare = key.slice(1);
+  if (!bare) return true;
+  return DOLLAR_META_KEY_RE.test(key) || SCHEMA_META_KEY_RE.test(bare) || PRIVATE_PREFIX_RE.test(bare) || PROTO_KEYS.has(bare);
+}
 
 const HTML_OR_XML_TAG_RE = /<\s*\/?\s*[a-z!][\w:-]*(?:\s[^<>]*)?>/i;
 const ASSET_UNSAFE_RE = /[\u0000-\u001f]|\{\{|<\/?[a-z]/i;
@@ -145,7 +155,7 @@ const DIRECTIVE_PROSE_RE =
   /每次回复|每轮(?:回复|结束|更新)?|更新规则|输出格式|严禁输出|禁止输出|必须输出|请务必|UpdateVariable|JSONPatch|\bstat_data\b|\bgetMvuData\b|\bsetMvuData\b|\[InitVar\]|\[CANON_ENGINE_TASK:|always\s+output|must\s+include|every\s+turn/i;
 
 const LIST_COLLECTION_KEY_RE =
-  /^(?:背包|物品栏?|道具栏?|行囊|随身物品|库存|装备栏?|当前装备|已装备|技能|特质|标签|成员|同伴|队友|关系|任务|目标|规则|债务|借贷|流水|inventory|items?|bag|backpack|equipment|equipped|gear|skills?|traits?|tags?|members?|companions?|allies|enemies|quests?|goals?|rules?|debts?|loans?|transactions?|list|array)$/i;
+  /^(?:背包|物品栏?|道具栏?|行囊|随身物品|库存|装备栏?|当前装备|已装备|武器栏?|护甲栏?|防具栏?|技能|特质|标签|成员|同伴|队友|关系|任务|目标|规则|债务|借贷|流水|inventory|items?|bag|backpack|equipment|equipped|gear|weapons?|armors?|skills?|traits?|tags?|members?|companions?|allies|enemies|quests?|goals?|rules?|debts?|loans?|transactions?|list|array)$/i;
 
 const TUPLE_COMMENT_HINT_RE =
   /更新|修改|规则|不可|范围|说明|备注|注释|初始|默认|格式|记录|描述|当前|状态|触发|条件|递增|递减|每次|回合|每轮|限制|上限|下限|只读|comment|note|desc|update|rule|range|format|default|readonly|private|annotation|hint|tip|do not|never/i;
@@ -1325,7 +1335,7 @@ function tryParseFlat(text: string, budget: ParseBudget): { data?: Record<string
 // ---------------------------------------------------------------------------
 
 function unwrapStatDataContainer(data: Record<string, unknown>): Record<string, unknown> {
-  const keys = Object.keys(data).filter((k) => !k.startsWith('$'));
+  const keys = Object.keys(data).filter((k) => !isDollarMetaKey(k));
   if (keys.length === 1 && /^(?:stat_data|variables|init_?var)$/i.test(keys[0])) {
     const inner = Object.getOwnPropertyDescriptor(data, keys[0])?.value;
     if (isPlainRecord(inner)) return unwrapStatDataContainer(inner);
@@ -1461,7 +1471,7 @@ export function parseInitVarData(raw: string): InitVarParseResult {
 
 function isSanitizedKeyAllowed(key: string): boolean {
   if (!key || key.length > INITVAR_LIMITS.maxKeyLength) return false;
-  if (key.startsWith('$')) return false;
+  if (isDollarMetaKey(key)) return false;
   if (PROTO_KEYS.has(key)) return false;
   if (PRIVATE_PREFIX_RE.test(key)) return false;
   if (SCHEMA_META_KEY_RE.test(key)) return false;
@@ -1798,6 +1808,9 @@ export function extractInitVarLore(title: string, content: string): InitVarLoreR
 const PLAYER_CONTAINER_RE =
   /^(?:玩家|玩家信息|玩家状态|主角|主角信息|主角状态|player|player_?info|player_?status|protagonist|user|hero|mc)$/i;
 
+const GENERIC_CHAR_CONTAINER_RE =
+  /^(?:人物|人物信息|人物状态|角色|角色信息|角色状态|character|character_?info|character_?status|char)$/i;
+
 const NPC_GROUP_RE =
   /^(?:角色|人物|npc|npcs|characters?|companions?|party|同伴|队友|配角|重要人物)$/i;
 
@@ -1808,7 +1821,7 @@ const GEAR_FIELDS_RE =
   /^(?:当前装备|装备栏?|已装备|穿戴|装备|equipment|equipped|gear|loadout)$/i;
 
 const WEAPON_FIELDS_RE =
-  /^(?:常用武器|当前武器|主武器|副武器|武器|护甲|防具|weapon|main_?weapon|armor)$/i;
+  /^(?:常用武器|当前武器|主武器|副武器|武器栏?|护甲栏?|防具栏?|weapons?|main_?weapon|armors?)$/i;
 
 const EXPLICIT_WALLET_RE =
   /^(?:钱包|账户|钱袋|持有货币|currencies|wallet|accounts?|purse)$/i;
@@ -1824,6 +1837,8 @@ const DEBT_FIELDS_RE =
 
 const CONTAINER_TYPE_RE = /^(?:容器|背包|箱|袋|储物|行囊|container|bag|chest|pouch)$/i;
 const PROPERTY_TYPE_RE = /^(?:不动产|房产|地产|领地|房屋|店铺|庄园|property|estate|house|shop)$/i;
+const SINGLE_ITEM_ATTR_RE =
+  /^(?:名称|名字|物品名|道具名|数量|数目|件数|类别|类型|描述|说明|name|title|label|quantity|qty|count|type|category|kind|description|desc)$/i;
 
 function sanitizeAssetText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string' && typeof raw !== 'number') return '';
@@ -1937,6 +1952,20 @@ function resolveActorScope(
         (k) => k.trim().toLowerCase() === normActor && isPlainRecord(ownVal(root, k)),
       );
       if (exactTop.length === 1) return ownVal(root, exactTop[0]) as Record<string, unknown>;
+    }
+    // Generic single-protagonist container (`人物`/`角色`/`character`/`char`) ONLY when it
+    // directly contains recognized asset/bag/wallet/currency/item sub-fields (never multi-NPC maps).
+    const genericCharContainers = topKeys.filter((k) => {
+      if (!GENERIC_CHAR_CONTAINER_RE.test(k)) return false;
+      const val = ownVal(root, k);
+      return isPlainRecord(val) && hasDirectAssetFields(val);
+    });
+    if (genericCharContainers.length === 1) {
+      return ownVal(root, genericCharContainers[0]) as Record<string, unknown>;
+    }
+    if (genericCharContainers.length > 1) {
+      warnings.push(`检测到多个玩家容器（${genericCharContainers.join('、')}），为避免串账已跳过该条目`);
+      return null;
     }
     // Fall back to unambiguous root-level asset fields (never recursing into NPC groups)
     if (hasDirectAssetFields(root)) return root;
@@ -2153,7 +2182,13 @@ export function sniffInitVarAssets(
         return;
       }
       if (isPlainRecord(val)) {
-        const bal = findProp(val, /^(?:余额|数额|金额|金额总计|balance|amount|value)$/i);
+        const directBal = findProp(val, /^(?:余额|数额|金额|金额总计|balance|amount|value)$/i);
+        const bal =
+          directBal !== undefined
+            ? directBal
+            : CURRENCY_KEY_RE.test(key)
+              ? findProp(val, /^(?:数量|数目|quantity|qty|count)$/i)
+              : undefined;
         const cur = sanitizeAssetText(findProp(val, /^(?:币种|单位|currency|unit)$/i), 100);
         const explicitName = sanitizeAssetText(findProp(val, /^(?:名称|名字|账户名|name|title|label)$/i), 100);
         if (bal !== undefined) {
@@ -2176,6 +2211,16 @@ export function sniffInitVarAssets(
       }
     };
 
+    const isCurrencyPurseValue = (val: unknown): boolean => {
+      if (typeof val === 'number') return formatStrictMoney(val, true) !== null;
+      if (typeof val === 'string') return formatStrictMoney(val, true) !== null;
+      if (isPlainRecord(val)) {
+        const b = findProp(val, /^(?:余额|数额|金额|金额总计|数量|数目|balance|amount|value|quantity|qty|count)$/i);
+        return b !== undefined && formatStrictMoney(b, true) !== null;
+      }
+      return false;
+    };
+
     for (const k of explicitWallets) {
       inspectWalletValue(k, ownVal(scope, k), true);
     }
@@ -2188,6 +2233,37 @@ export function sniffInitVarAssets(
       for (const k of genericMoneyKeys) {
         inspectWalletValue(k, ownVal(scope, k), false);
       }
+    }
+
+    // Also detect wallets / currency fields nested inside inventory containers (e.g. `人物.背包.通用币: 10`),
+    // claiming those keys so Section 2 does not duplicate them as ordinary items.
+    const nestedWalletKeys = new Map<Record<string, unknown>, Set<string>>();
+    for (const bagKey of scopeKeys) {
+      if (!ITEM_FIELDS_RE.test(bagKey)) continue;
+      const bagVal = ownVal(scope, bagKey);
+      if (!isPlainRecord(bagVal)) continue;
+      const claimed = new Set<string>();
+      for (const subK of Object.keys(bagVal)) {
+        const subV = ownVal(bagVal, subK);
+        if (EXPLICIT_WALLET_RE.test(subK)) {
+          inspectWalletValue(subK, subV, true);
+          claimed.add(subK);
+        } else if (CURRENCY_KEY_RE.test(subK) && isCurrencyPurseValue(subV)) {
+          if (!capturedCurrenciesInEntry.has(subK.toLowerCase())) {
+            inspectWalletValue(subK, subV, false);
+          }
+          claimed.add(subK);
+        } else if (GENERIC_MONEY_SCALAR_RE.test(subK)) {
+          if (isPlainRecord(subV) || Array.isArray(subV)) {
+            inspectWalletValue(subK, subV, true);
+            claimed.add(subK);
+          } else if (typeof subV === 'string' && formatStrictMoney(subV, true)?.currency) {
+            inspectWalletValue(subK, subV, false);
+            claimed.add(subK);
+          }
+        }
+      }
+      if (claimed.size) nestedWalletKeys.set(bagVal, claimed);
     }
 
     // --- 2. Sniff Items & Gear (`register`) ---
@@ -2276,7 +2352,7 @@ export function sniffInitVarAssets(
       return { name: s.trim(), count: 1 };
     };
 
-    const inspectInventory = (container: unknown, isGear: boolean) => {
+    const inspectInventory = (container: unknown, isGear: boolean, depth = 0) => {
       if (container === null || container === undefined || typeof container === 'boolean') return;
       if (typeof container === 'string') {
         const { name, count } = parseInlineItemString(container);
@@ -2295,6 +2371,9 @@ export function sniffInitVarAssets(
           if (isGear && label) {
             const { name, count } = parseInlineItemString(val);
             addItem(name, count, '', '', '随身', label, true);
+          } else if (label && WEAPON_FIELDS_RE.test(label) && depth === 0) {
+            const slotName = /护甲|防具|armor/i.test(label) ? '护甲' : '武器';
+            addItem(val, 1, '', '', '随身', slotName, true);
           } else if (label) {
             // Map like `{ 海图: '前往北岛的航线' }`
             addItem(label, 1, '', val, '随身', '', false);
@@ -2308,7 +2387,35 @@ export function sniffInitVarAssets(
           if (label) addItem(label, 1, '', '', '随身', '', isGear);
           return;
         }
+        if (Array.isArray(val) && depth < 1) {
+          inspectInventory(
+            val,
+            isGear || (!!label && (GEAR_FIELDS_RE.test(label) || WEAPON_FIELDS_RE.test(label))),
+            depth + 1,
+          );
+          return;
+        }
         if (isPlainRecord(val)) {
+          if (depth < 1 && label) {
+            const hasNestedContainerVals = Object.values(val).some((v) => isPlainRecord(v) || Array.isArray(v));
+            const hasSingleItemAttrs = findProp(val, SINGLE_ITEM_ATTR_RE) !== undefined;
+            if (ITEM_FIELDS_RE.test(label) && (hasNestedContainerVals || !hasSingleItemAttrs)) {
+              inspectInventory(val, false, depth + 1);
+              return;
+            }
+            if (GEAR_FIELDS_RE.test(label) && (hasNestedContainerVals || !hasSingleItemAttrs)) {
+              inspectInventory(val, true, depth + 1);
+              return;
+            }
+            if (WEAPON_FIELDS_RE.test(label) && (hasNestedContainerVals || !hasSingleItemAttrs)) {
+              inspectInventory(val, true, depth + 1);
+              return;
+            }
+            if (!hasSingleItemAttrs && hasNestedContainerVals) {
+              inspectInventory(val, isGear, depth + 1);
+              return;
+            }
+          }
           const rawCount = findProp(val, /^(?:数量|数目|件数|quantity|qty|count)$/i);
           if (rawCount === 0 || rawCount === '0') return;
           const explicitName = sanitizeAssetText(
@@ -2324,14 +2431,18 @@ export function sniffInitVarAssets(
           );
           const locStr = sanitizeAssetText(findProp(val, /^(?:位置|存放|地点|location)$/i), 100);
           const explicitSlot = sanitizeAssetText(findProp(val, /^(?:部位|装备位|槽位|slot)$/i), 100);
-          const slot = explicitSlot || (isGear && label && label !== name ? label : '');
+          const isWeaponLabel = !!label && WEAPON_FIELDS_RE.test(label);
+          const gearItem = isGear || isWeaponLabel;
+          const inferredSlot = isWeaponLabel ? (/护甲|防具|armor/i.test(label) ? '护甲' : '武器') : label;
+          const slot = explicitSlot || (gearItem && label && label !== name ? inferredSlot : '');
           const cond = [typeStr && !CONTAINER_TYPE_RE.test(typeStr) && !PROPERTY_TYPE_RE.test(typeStr) ? typeStr : '', descStr]
             .filter(Boolean)
             .join(' · ');
-          addItem(name, rawCount ?? 1, typeStr, cond, locStr, slot, isGear);
+          addItem(name, rawCount ?? 1, typeStr, cond, locStr, slot, gearItem);
         }
       };
 
+      const skipKeys = isPlainRecord(container) ? nestedWalletKeys.get(container) : undefined;
       if (Array.isArray(container)) {
         container.forEach((el, i) => handleEntry(String(i), el));
       } else if (isPlainRecord(container)) {
@@ -2340,6 +2451,7 @@ export function sniffInitVarAssets(
           handleEntry('0', container);
         } else {
           for (const k of Object.keys(container)) {
+            if (skipKeys?.has(k)) continue;
             handleEntry(k, ownVal(container, k));
           }
         }
@@ -2351,11 +2463,19 @@ export function sniffInitVarAssets(
       else if (GEAR_FIELDS_RE.test(k)) inspectInventory(ownVal(scope, k), true);
       else if (WEAPON_FIELDS_RE.test(k)) {
         const w = ownVal(scope, k);
+        const slotName = /护甲|防具|armor/i.test(k) ? '护甲' : '武器';
         if (typeof w === 'string' && !PLACEHOLDER_VALUE_RE.test(w)) {
-          const slotName = /护甲|防具|armor/i.test(k) ? '护甲' : '武器';
           addItem(w, 1, '', '', '随身', slotName, true);
+        } else if (Array.isArray(w)) {
+          inspectInventory(w, true);
         } else if (isPlainRecord(w)) {
-          inspectInventory({ [(/护甲|防具|armor/i.test(k) ? '护甲' : '武器')]: w }, true);
+          const hasNested = Object.values(w).some((v) => isPlainRecord(v) || Array.isArray(v));
+          const hasSingle = findProp(w, SINGLE_ITEM_ATTR_RE) !== undefined;
+          if (hasNested || !hasSingle) {
+            inspectInventory(w, true);
+          } else {
+            inspectInventory({ [slotName]: w }, true);
+          }
         }
       }
     }

@@ -502,10 +502,11 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
         if(!checked.summary||!checked.ok)throw Error('引擎校验未通过。');
         await saveToLibrary(text,checked.summary);
         const notice=await remember(text);
+        dirty=false;
         actions.refresh();
         if(!live())return;
         const canBind=!!host.chatId()&&!host.getCampaign()&&!host.isGroup()&&actions.configured();
-        const options:Choice[]=canBind?[['进入启用向导',()=>replace(()=>{close();actions.start(text);})]]:[];
+        const options:Choice[]=canBind?[['进入启用向导',()=>{close();actions.start(text);}]]:[];
         ask('已存入历史包库',canBind?'可在当前聊天进入启用向导，或稍后从扩展设置选择此包。':'已有对话保持原样。请在单人新聊天中配置分析连接，然后在历史包库选择「用此包启用」。',...options);
         status('已存入历史包库 · 本局未改动'+notice);
       }]);

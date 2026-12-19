@@ -40,8 +40,10 @@ export function convert(c:CampaignData, rows:OldMessage[], packText:string):Worl
   ensure(pack,'BAD_PACK');
   const entries=rows.map(selected);
   preflight(c,pack.hash,entries.map(({role,messageId,variantId,contentHash})=>({role,messageId,variantId,contentHash})));
-  const run=replay({pack,branchId:c.branchId,bootstrap:c.bootstrapRecords,manual:c.manualRecords,entries,store:c.interpretations});
-  ensure(!run.issue && run.fingerprint===c.transcriptFingerprint && run.applied.length===entries.length,'REPLAY_CONFLICT');
+  const skipSet=c.binding.takeoverBaselineIds?.length?new Set(c.binding.takeoverBaselineIds):null;
+  const run=replay({pack,branchId:c.branchId,bootstrap:c.bootstrapRecords,manual:c.manualRecords,entries,store:c.interpretations,skipMessageIds:skipSet??undefined});
+  const expectedApplied=skipSet?entries.filter(e=>e.role!=='system'&&!skipSet.has(e.messageId)).length:entries.length;
+  ensure(!run.issue && run.fingerprint===c.transcriptFingerprint && run.applied.length===expectedApplied,'REPLAY_CONFLICT');
   ensure(digest(run.ledger)===digest(c.ledgerRecords),'LEDGER_MISMATCH');
   const source=new Map(entries.map(e=>[e.messageId,e]));
   const boot=new Set(c.bootstrapRecords.map(r=>r.recordId));

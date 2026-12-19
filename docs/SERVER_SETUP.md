@@ -43,14 +43,23 @@ npm run build
 > 2. **保留两份本机私有配置文件**：
 >    - 服务端 `<酒馆目录>/plugins/canon-memory/scope.json`：声明允许访问的酒馆账户与模式，**严禁在其中写入明文数据库密码**；
 >    - 前端 `<酒馆前端扩展目录>/dist/checkpoint.local.json`：通知前端扩展启用服务端连接，已列入 `.gitignore`，正常 Git 更新不会删除它，但重装扩展目录时需自行保留或补建。
-> 3. **账户通用模式最小配置（1.78.0+ 推荐）**：
->    - 服务端 `scope.json`（把 `default-user` 换成你实际的酒馆账户文件夹名）：
+> 3. **账户通用模式最小配置（1.78.0+ 推荐，2.0.0 起支持多账号隔离）**：
+>    - 服务端 `scope.json`（单用户把 `default-user` 换成你实际的酒馆账户文件夹名）：
 >      ```json
 >      {
 >        "owner": "default-user",
 >        "universal": true
 >      }
 >      ```
+>    - **多账号独立隔离（可选，`2.0.0+`）**：同一套酒馆实例若开启了多个登录账号（例如主力游玩号与测试/制卡号共存），可在 `scope.json` 追加可选数组 `"owners"`（100% 兼容原有 `"owner"` 字段）：
+>      ```json
+>      {
+>        "owner": "main-account",
+>        "owners": ["main-account", "test-account"],
+>        "universal": true
+>      }
+>      ```
+>      服务端会按当前登录请求账号独立鉴权并派生专属命名空间 `hash(['owner', owner])`，确保不同账号在全部 7 张 `ce.*` 表中 100% 物理隔离、绝不互相读写或覆盖；每个需接入 PG 的账号都在各自前端扩展目录放一份 `dist/checkpoint.local.json` 即可。
 >    - 前端 `dist/checkpoint.local.json`：
 >      ```json
 >      {
@@ -421,7 +430,7 @@ node scripts/check-server-db.mjs --scope "<ST根目录>/plugins/canon-memory/sco
 | `ECONNREFUSED` / `connect ENOENT`（连接被拒或套接字不存在） | PostgreSQL 服务未启动、端口不是 `5432`，或未设环境变量导致回退到了 Docker 默认 `/run/canon-memory` | 检查 PG 服务是否运行（Windows 服务列表 / `systemctl status postgresql`）；确认在启动酒馆的**同一环境**里设置了 `CANON_MEMORY_DATABASE_URL` 或 `CANON_MEMORY_PG_HOST`；跑一次 `check-server-db.mjs` 看 `source` 是否命中预期 |
 | SSL / TLS 证书报错（`self-signed certificate`、`unable to verify` 等） | 远程/云库使用自签证书，或 `sslmode` 与服务端要求不匹配 | 正规云库（Neon / Supabase）优先用 `?sslmode=verify-full`；自建远程 PG 用自签证书时改用 `?sslmode=require` 并显式设 `CANON_MEMORY_PG_SSL_REJECT_UNAUTHORIZED=false`（或把自签 CA 注入 `NODE_EXTRA_CA_CERTS`） |
 | PostgreSQL `42501`（`permission denied for schema ce` 或无法建 schema） | 登录角色既没有既有 `ce` 的 `USAGE`/`CREATE` 权限，也没有当前数据库的 `CREATE` 权限 | 以 `postgres` 管理员身份执行 `server/canon-memory/init-native.sql` 建好 `ce` 并把归属设为 `ce_index`（或手动 `GRANT USAGE, CREATE ON SCHEMA ce TO <角色>`），再跑 `check-server-db.mjs` 复核 |
-| HTTP `403`（`owner` 不匹配或文件路径被拒） | `scope.json` 的 `owner` 与当前登录酒馆账户名不一致，或聊天文件经由指向聊天根目录之外的符号链接访问 | 核对酒馆 `data/` 下的账户文件夹名（原版单用户通常为 `default-user`）与 `scope.json` 中 `"owner"` 完全一致；确保开启了 `"universal": true` 或定向绑定仍有效；检查 Windows 路径无跨盘符号链接 |
+| HTTP `403`（`owner` 不匹配或文件路径被拒） | `scope.json` 的 `owner` / `owners` 白名单未包含当前登录酒馆账户名，或聊天文件经由指向聊天根目录之外的符号链接访问 | 核对酒馆 `data/` 下的账户文件夹名（原版单用户通常为 `default-user`）已列入 `scope.json` 的 `"owner"` 或 `"owners"` 数组；确保开启了 `"universal": true` 或定向绑定仍有效；检查 Windows 路径无跨盘符号链接 |
 | HTTP `501 host_unsupported` | 在**原版 SillyTavern** 中勾选了 Luker 专属的「交给酒馆服务器运行」（`/jobs`） | 正常兼容保护：取消勾选「交给酒馆服务器运行」，改用网页端「世界解析中心」运行即可（无需修改 API Key，其余 5 个 PG 接口照常生效） |
 | HTTP `409` 或前端提示 `serverRules` / `assetRules` 版本不一致 | 前端已升级但服务端插件仍是旧版构建产物 | 在仓库执行 `npm run build` 与 `node scripts/build.mjs --server <插件目录>`（保留 `scope.json`），同步更新两端并重启酒馆、强制刷新浏览器。**切勿删库！** |
 | `Cannot find package 'pg'` | 原生 SillyTavern 插件目录未安装 `pg` 依赖，或 Docker 镜像内缺少 `pg` | 将 `server/canon-memory/package.json` 复制到 `<酒馆目录>/plugins/canon-memory/` 并在该目录运行 `npm install --omit=dev` 后重启酒馆 |

@@ -9,6 +9,7 @@ import { kindColor, mountCombatGraph } from './combat-graph';
 import { t } from './i18n';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const CLOSE_ICON = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 const chip = (s: string, tone = '') => `<span class="ci-chip${tone ? ` ci-${tone}` : ''}">${esc(s)}</span>`;
 const btn = (label: string, attrs: string, tone = '') => `<button class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ''}" ${attrs}>${esc(label)}</button>`;
 const fold = (key: string, label: string, inner: string, cls = '') => `<details class="ci-fold${cls ? ` ${cls}` : ''}" data-key="${esc(key)}"><summary>${esc(label)}</summary><div class="ci-fold-in">${inner}</div></details>`;
@@ -109,7 +110,7 @@ export function settingHtml(v: CombatView | null, tip: (k: string) => string): {
     : empty(t('cbNoGraph'));
   // the graph in a large window over the page (the panel keeps its size), one step further out
   const big = S.focus
-    ? `<div class="ci-big-head">${dot(S.focus.kind)}<b class="ci-title">${esc(S.focus.name)}</b><span class="ci-muted">${esc(t('cbBigSteps'))}</span><span class="ci-sp"></span><button class="menu_button ci-x" data-act="cb-big-close" title="${esc(t('ciClose'))}">✕</button></div>${wide.canvas}${wide.cap}`
+    ? `<div class="ci-big-head">${dot(S.focus.kind)}<b class="ci-title">${esc(S.focus.name)}</b><span class="ci-muted">${esc(t('cbBigSteps'))}</span><span class="ci-sp"></span><button class="menu_button ci-x" data-act="cb-big-close" title="${esc(t('ciClose'))}" aria-label="${esc(t('ciClose'))}">${CLOSE_ICON}</button></div>${wide.canvas}${wide.cap}`
     : undefined;
   const finder = S.found
     ? `<div class="ci-muted">${esc(t('cbFound').replace('{n}', String(S.found.length)))}</div><div class="ci-chips">${S.found.map(nodeChip).join('')}</div>${S.more ? `<div class="ci-muted">${esc(t('cbMore').replace('{n}', String(S.more)))}</div>` : ''}`

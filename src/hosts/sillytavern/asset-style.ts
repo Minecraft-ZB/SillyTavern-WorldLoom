@@ -51,7 +51,7 @@ export const assetStyle=`
 #ce-workshop .as-empty b{font-size:18px;color:var(--ink)}
 #ce-workshop .as-empty p{margin:6px 0 16px}
 #ce-workshop .as-empty-actions{justify-content:center}
-#ce-workshop .as-warn{padding:10px;margin:8px 0;color:#ffddae;background:#3b3027;border-radius:8px}
+#ce-workshop .as-warn{padding:10px;margin:8px 0;color:var(--ce-caution);background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel));border:1px solid color-mix(in srgb,var(--ce-caution) 42%,var(--ce-line));border-radius:8px}
 #ce-workshop .as-form-hint{padding:8px 10px;margin:0 0 12px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:12.5px;color:var(--ce-muted);overflow-wrap:anywhere}
 #ce-workshop .as-label-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #ce-workshop .as-char-count{font-size:11.5px;color:var(--soft);font-variant-numeric:tabular-nums}
@@ -59,15 +59,15 @@ export const assetStyle=`
 #ce-workshop .as-mode-toggle.as-mode-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 #ce-workshop .as-mode-toggle button{padding:7px 4px;font-size:12.5px;min-height:38px;background:var(--ce-control);color:var(--ce-muted);border-color:var(--line);line-height:1.25}
 #ce-workshop .as-mode-toggle button[aria-pressed=true]{color:var(--green);background:var(--ce-selected);border-color:var(--ce-border);font-weight:700}
-#ce-workshop .as-holds{margin:8px 0 12px;padding:10px 12px;border:1px solid #956836;border-radius:12px;background:var(--ce-panel)}
-#ce-workshop .as-layout .as-holds>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0;color:#ffddae;font-weight:650;font-size:13.5px;cursor:pointer}
+#ce-workshop .as-holds{margin:8px 0 12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line));border-radius:12px;background:var(--ce-panel)}
+#ce-workshop .as-layout .as-holds>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0;color:var(--ce-caution);font-weight:650;font-size:13.5px;cursor:pointer}
 #ce-workshop .as-holds-head-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--soft);font-weight:500}
 #ce-workshop .as-holds-jump{min-height:30px;padding:3px 9px;font-size:12px;color:var(--ce-accent);background:var(--ce-selected);border-color:var(--ce-border)}
 #ce-workshop .as-hold-list{margin-top:8px;display:flex;flex-direction:column;gap:8px}
 #ce-workshop .as-hold-card{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 #ce-workshop .as-hold-card .row{gap:6px;margin-top:6px}
 #ce-workshop .as-hold-card .row:first-child{margin-top:0}
-#ce-workshop .as-hold-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;color:#ffddae;background:#3b3027;border:1px solid #956836;white-space:nowrap}
+#ce-workshop .as-hold-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;color:var(--ce-caution);background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel));border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line));white-space:nowrap}
 #ce-workshop .as-hold-card .as-hold-settle{background:var(--ce-selected);color:var(--green);border-color:var(--ce-border);font-weight:600}
 #ce-workshop .as-hold-card .as-caution{background:transparent;color:var(--ce-caution)}
 #ce-workshop .as-hold-cancel-inline{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);flex-wrap:wrap}
@@ -78,9 +78,9 @@ export const assetStyle=`
 #ce-workshop .as-initvar-head h3{margin:0;font-size:15px;color:var(--ink)}
 #ce-workshop .as-initvar-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:12px;color:var(--soft)}
 #ce-workshop .as-badge-actor{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;font-size:11.5px;color:var(--green);background:var(--ce-selected);border:1px solid var(--ce-border)}
-#ce-workshop .as-initvar-bridge{padding:10px 12px;border-radius:9px;background:#3b3027;border:1px solid #956836;color:#ffddae;font-size:12.5px}
+#ce-workshop .as-initvar-bridge{padding:10px 12px;border-radius:9px;background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel));border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line));color:var(--ce-caution);font-size:12.5px}
 #ce-workshop .as-initvar-bridge b{display:block;margin-bottom:3px;font-size:13px}
-#ce-workshop .as-initvar-bridge p{margin:0;color:#ffe7c4}
+#ce-workshop .as-initvar-bridge p{margin:0;color:var(--ce-ink)}
 #ce-workshop .as-initvar-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)}
 #ce-workshop .as-initvar-count{font-size:13px;font-weight:650;color:var(--green);font-variant-numeric:tabular-nums}
 #ce-workshop .as-initvar-group{display:flex;flex-direction:column;gap:6px}
@@ -92,7 +92,7 @@ export const assetStyle=`
 #ce-workshop .as-initvar-item-main{min-width:0;display:flex;flex-direction:column;gap:2px}
 #ce-workshop .as-initvar-item-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #ce-workshop .as-initvar-item-head b{font-size:14px;color:var(--ink)}
-#ce-workshop .as-pill-lock{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;color:#ffddae;background:#3b3027;border:1px solid #956836}
+#ce-workshop .as-pill-lock{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--ce-caution);background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel));border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line))}
 #ce-workshop .as-pill-dup{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--soft);background:var(--ce-raised);border:1px solid var(--line)}
 #ce-workshop .as-pill-auto{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--ce-accent);background:var(--ce-selected);border:1px solid var(--ce-border)}
 #ce-workshop .as-initvar-foot{display:flex;flex-direction:column;gap:4px;padding-top:4px;border-top:1px solid var(--line)}

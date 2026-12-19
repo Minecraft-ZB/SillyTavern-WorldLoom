@@ -47,14 +47,16 @@ function ensureBridgeExtraStyle(){
   const st=document.createElement('style');
   st.id='ce-bridge-extra-style';
   st.textContent=`
-#ce-bridge .cb-reset-layer{position:absolute;inset:0;z-index:12;background:#08090fcc;backdrop-filter:blur(4px);display:grid;place-items:center;padding:12px}
+#ce-bridge .cb-reset-layer{position:absolute;inset:0;z-index:12;background:color-mix(in srgb,var(--ce-bg) 78%,transparent);backdrop-filter:blur(4px);display:grid;place-items:center;padding:12px}
 #ce-bridge .cb-reset-layer[hidden]{display:none!important}
-#ce-bridge .cb-reset-layer article{width:min(460px,100%);max-height:calc(90dvh - 28px);overflow:auto;background:var(--ce-panel);border:1px solid #8a4a3a;border-radius:14px;padding:18px;box-shadow:0 20px 60px #0009;display:grid;gap:12px}
+#ce-bridge .cb-reset-layer article{width:min(460px,100%);max-height:calc(90dvh - 28px);overflow:auto;background:var(--ce-panel);border:1px solid color-mix(in srgb,var(--ce-bad) 52%,var(--ce-line));border-radius:14px;padding:18px;box-shadow:0 20px 60px color-mix(in srgb,var(--ce-bg) 72%,transparent);display:grid;gap:12px}
 #ce-bridge .cb-reset-layer h3{margin:0;font-size:17px;color:var(--ce-bad)}
 #ce-bridge .cb-reset-layer p{margin:0;color:var(--ce-muted);font-size:13.5px;line-height:1.6}
-#ce-bridge button.cb-danger{background:var(--ce-error);color:var(--ce-bad);border-color:#9e4b5a;font-weight:700}
-#ce-bridge button.cb-danger:hover:not(:disabled){background:#572b38;border-color:var(--ce-bad)}
-#ce-bridge .cb-world-profile{display:block;color:var(--ce-accent);font-size:12px;margin-top:2px}`;
+#ce-bridge button.cb-danger{background:var(--ce-error);color:var(--ce-bad);border-color:color-mix(in srgb,var(--ce-bad) 56%,var(--ce-line));font-weight:700}
+#ce-bridge button.cb-danger:hover:not(:disabled){background:color-mix(in srgb,var(--ce-bad) 22%,var(--ce-error));border-color:var(--ce-bad);color:var(--ce-bad)}
+#ce-bridge .cb-world-profile{display:block;color:var(--ce-accent);font-size:12px;margin-top:2px}
+#ce-bridge .ce-empty-state[role="status"]{flex:none;height:auto;max-height:none;overflow:visible;color:var(--ce-ink);font-size:14px}
+#ce-bridge #cb-list .ce-empty-btn{grid-template-columns:none;text-align:center}`;
   document.head.appendChild(st);
 }
 

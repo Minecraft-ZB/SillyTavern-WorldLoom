@@ -35661,9 +35661,20 @@ function scopeHolds(state3, i) {
 function sameBasis(a, b) {
   return a.basisStateHash === b.basisStateHash && stableStringify(a.basisScope || null) === stableStringify(b.basisScope || null);
 }
-function validateDependencies(interp, entries, uptoIndex) {
+function buildPriorById(entries, uptoIndex) {
+  const byId = /* @__PURE__ */ new Map();
+  const limit2 = uptoIndex < 0 ? Math.max(0, entries.length + uptoIndex) : Math.min(entries.length, uptoIndex);
+  for (let k = 0; k < limit2; k++) {
+    const e = entries[k];
+    byId.set(e.messageId, e);
+  }
+  return byId;
+}
+function validateDependencies(interp, entries, uptoIndex, priorById) {
   const reasons = [];
-  const byId = new Map(entries.slice(0, uptoIndex).map((e) => [e.messageId, e]));
+  const hasAuthAction = interp.playerActions.some((a) => Boolean(a.authorizedBy));
+  if (!interp.dependsOn.length && !hasAuthAction) return reasons;
+  const byId = priorById ?? buildPriorById(entries, uptoIndex);
   for (const d of interp.dependsOn) {
     const e = byId.get(d.messageId);
     if (!e) reasons.push(`depends on message ${d.messageId}, which is no longer in the selected transcript`);
@@ -35676,20 +35687,8 @@ function validateDependencies(interp, entries, uptoIndex) {
   }
   return reasons;
 }
-function validateAgainstPrefix(interp, state3, pack2, entries, uptoIndex) {
-  const reasons = [];
-  const prior = entries.slice(0, uptoIndex);
-  const byId = new Map(prior.map((e) => [e.messageId, e]));
-  for (const d of interp.dependsOn) {
-    const e = byId.get(d.messageId);
-    if (!e) reasons.push(`depends on message ${d.messageId}, which is no longer in the selected transcript`);
-    else if (e.contentHash !== d.contentHash) reasons.push(`depends on message ${d.messageId}, whose content changed`);
-  }
-  for (const a of interp.playerActions) {
-    if (!a.authorizedBy) continue;
-    const e = byId.get(a.authorizedBy.messageId);
-    if (!e || !quoteInText(a.authorizedBy.quote, e.text)) reasons.push(`player action "${a.quote}" is no longer authorized by the user's text`);
-  }
+function validateAgainstPrefix(interp, state3, pack2, entries, uptoIndex, priorById) {
+  const reasons = validateDependencies(interp, entries, uptoIndex, priorById);
   const now = state3.clock.lo;
   for (const c of interp.stateClaims) {
     const f = factAt(state3, c.entity_id, c.predicate, { tick: Number.MAX_SAFE_INTEGER });
@@ -35719,6 +35718,7 @@ function draftToRecord(d, seq, branchId, commitId) {
 }
 function replay(input2) {
   const { pack: pack2, branchId, bootstrap, entries, store } = input2;
+  const skippedIds = input2.skipMessageIds ? input2.skipMessageIds instanceof Set ? input2.skipMessageIds : new Set(input2.skipMessageIds) : null;
   const state3 = emptyState(pack2);
   let seq = 0;
   const ledger = [];
@@ -35740,17 +35740,24 @@ function replay(input2) {
   const prefixHashes = fingerprintPrefix(entries);
   const stateHashes = [];
   const applied = [];
+  const seenById = /* @__PURE__ */ new Map();
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     const sh = stateHash(state3);
     stateHashes.push(sh);
-    if (e.role === "system") continue;
+    if (e.role === "system" || skippedIds && skippedIds.has(e.messageId)) {
+      if (e.role !== "system") {
+        applyManual((m) => m.afterMessageId === e.messageId && (!m.afterVariantId || m.afterVariantId === e.variantId));
+      }
+      seenById.set(e.messageId, e);
+      continue;
+    }
     const key2 = baseKey(e);
     const cands = interpretationsFor(store, key2);
     if (!cands.length) {
       return finish({ index: i, entry: e, status: "missing", reasons: ["no interpretation for this message variant"], candidates: [] });
     }
-    let chosen = cands.find((c) => c.basisStateHash === sh && scopeHolds(state3, c) && !validateDependencies(c, entries, i).length);
+    let chosen = cands.find((c) => c.basisStateHash === sh && scopeHolds(state3, c) && !validateDependencies(c, entries, i, seenById).length);
     if (chosen && chosen.conflict) {
       return finish({ index: i, entry: e, status: "conflict", reasons: [chosen.conflict.reason], candidates: cands });
     }
@@ -35758,7 +35765,7 @@ function replay(input2) {
       const reasons = [];
       for (const c of cands) {
         if (c.conflict) continue;
-        const r = validateAgainstPrefix(c, state3, pack2, entries, i);
+        const r = validateAgainstPrefix(c, state3, pack2, entries, i, seenById);
         if (!scopeHolds(state3, c)) r.push("references entities whose history changed earlier in the transcript");
         if (!r.length) {
           chosen = c;
@@ -35778,6 +35785,7 @@ function replay(input2) {
     for (const x of interpretationEntities(chosen)) state3.told.set(x, quickHash((state3.told.get(x) || "") + "\n" + e.contentHash));
     applied.push({ index: i, key: key2, interp: chosen });
     applyManual((m) => m.afterMessageId === e.messageId && (!m.afterVariantId || m.afterVariantId === e.variantId));
+    seenById.set(e.messageId, e);
   }
   applyManual((m) => !m.afterVariantId && m.afterMessageId !== null && !present.has(m.afterMessageId));
   return finish(null);
@@ -39446,7 +39454,7 @@ function projectPlayerIdentity(index, c) {
 
 // src/core/runtime/types.ts
 var STORAGE_VERSION = 1;
-var ENGINE_RELEASE = "1.104.0";
+var ENGINE_RELEASE = "2.0.0";
 
 // src/core/runtime/lore.ts
 var norm = (s) => s.normalize("NFKC").trim().toLowerCase();
@@ -43057,7 +43065,7 @@ function networkHtml(net, options2, people, communityOverlay) {
     </aside>
     <div class="cn-stage">
       <svg class="cg-svg cn-svg" xmlns="http://www.w3.org/2000/svg" data-w="${width}" data-h="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMinYMin meet">
-        <defs><marker id="cn-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="#718092"/></marker></defs>
+        <defs><marker id="cn-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="var(--cn-sub, #718092)"/></marker></defs>
         ${edges.map((e, i) => isIdentityEdgeKey(e.key) ? `<path class="cn-wire-aura cn-${esc(e.key)}${edgeDim[i] ? " cn-dim" : ""}" data-edge-aura="${i}" d="${path(e)}" aria-hidden="true"/>` : "").join("")}
         ${edges.map((e, i) => {
     const idl = e.pair?.identityLink;
@@ -45500,6 +45508,17 @@ function aggregateOverviewLinks(edges, where, selectedId) {
   }
   return groups3;
 }
+function renderOverviewLinksSvg(edges, where, selectedId) {
+  const groups3 = aggregateOverviewLinks(edges, where, selectedId);
+  let html = '<defs><marker id="wo-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 6 3 0 6Z" fill="context-stroke"/></marker></defs>';
+  for (const { a, b, active: active3, count: count2, enacted } of groups3.values()) {
+    const height = Math.min(60, Math.abs(a.x - b.x) * 0.1 + 20);
+    const dir = Math.sign(b.y - a.y) || -1;
+    const path2 = a.line === b.line ? `M${a.x} ${a.y - 5} Q${(a.x + b.x) / 2} ${a.y - height * 1.6} ${b.x} ${b.y - 7}` : `M${a.x} ${a.y + dir * 6} C${a.x} ${(a.y + b.y) / 2} ${b.x} ${(a.y + b.y) / 2} ${b.x} ${b.y - dir * 7}`;
+    html += `<path d="${path2}" marker-end="url(#wo-arrow)" stroke-width="${active3 ? 2.6 : Math.min(2, 1 + Math.log(count2) * 0.25)}" opacity="${active3 ? 0.98 : selectedId ? 0.06 : a.line === b.line ? 0.48 : 0.2}" stroke="${enacted ? "var(--ce-good, #7ae7c7)" : active3 ? "var(--ce-caution, #ffce85)" : "var(--ce-accent, #9f9bda)"}" fill="none"/>`;
+  }
+  return html;
+}
 function drawLinks(panes2, tracks2, data, show3, selected) {
   const svg = panes2.querySelector(".wo-links");
   if (!svg) return;
@@ -45519,15 +45538,7 @@ function drawLinks(panes2, tracks2, data, show3, selected) {
       for (const id2 of s.ids) where.set(id2, p);
     }
   }
-  const groups3 = aggregateOverviewLinks(data.edges, where, selected?.id);
-  let html = '<defs><marker id="wo-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 6 3 0 6Z" fill="context-stroke"/></marker></defs>';
-  for (const { a, b, active: active3, count: count2, enacted } of groups3.values()) {
-    const height = Math.min(60, Math.abs(a.x - b.x) * 0.1 + 20);
-    const dir = Math.sign(b.y - a.y) || -1;
-    const path2 = a.line === b.line ? `M${a.x} ${a.y - 5} Q${(a.x + b.x) / 2} ${a.y - height * 1.6} ${b.x} ${b.y - 7}` : `M${a.x} ${a.y + dir * 6} C${a.x} ${(a.y + b.y) / 2} ${b.x} ${(a.y + b.y) / 2} ${b.x} ${b.y - dir * 7}`;
-    html += `<path d="${path2}" marker-end="url(#wo-arrow)" stroke-width="${active3 ? 2.6 : Math.min(2, 1 + Math.log(count2) * 0.25)}" opacity="${active3 ? 0.98 : selected ? 0.06 : a.line === b.line ? 0.48 : 0.2}" stroke="${enacted ? "#7ae7c7" : active3 ? "#ffce85" : "#9f9bda"}" fill="none"/>`;
-  }
-  svg.innerHTML = html;
+  svg.innerHTML = renderOverviewLinksSvg(data.edges, where, selected?.id);
 }
 
 // src/core/ui/alignment-impact.ts
@@ -46157,6 +46168,23 @@ function mountAligned(canvas, data, evidence3, initial, editor, refresh, clearSe
 
 // src/core/ui/graph.ts
 var ORIGIN_KEYS = /* @__PURE__ */ new Set(["player", "gm", "canon", "offscreen", "bootstrap", "intervention"]);
+var CLOSE_ICON = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+var INTERNAL_HASH_ENTITY_ID_RE = /^(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}$/i;
+var INTERNAL_HASH_ENTITY_ID_EMBEDDED_RE = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/i;
+var INTERNAL_HASH_ENTITY_ID_EMBEDDED_G = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/gi;
+function fallbackEntityCategoryLabel(category) {
+  const isEn = getLang() === "en";
+  if (category === "org") return isEn ? "Related faction" : "\u76F8\u5173\u7EC4\u7EC7";
+  if (category === "contact") return isEn ? "Related contact" : "\u76F8\u5173\u4EBA\u7269";
+  if (category === "place") return isEn ? "Related place" : "\u76F8\u5173\u5730\u70B9";
+  return isEn ? "Related entity" : "\u76F8\u5173\u5BF9\u8C61";
+}
+function inferHashIdCategory(rawId) {
+  if (/^organization_/i.test(rawId)) return "org";
+  if (/^(?:person_|rt\.player\.)/i.test(rawId)) return "contact";
+  if (/^place_/i.test(rawId)) return "place";
+  return "entity";
+}
 var originLabel2 = (o) => ORIGIN_KEYS.has(o) ? t(`g_origin_${o}`) : o;
 function epistemicBadgesFor(occs) {
   const badges2 = [];
@@ -46216,13 +46244,22 @@ function sceneRefs(L, s, occurrences, spoilers = false) {
     [occurrences.flatMap((x) => x.affected), "Affected"]
   ]);
 }
-function packGraph(L, origin) {
+function indexTimeEntries(timeIndex2) {
+  const byId = /* @__PURE__ */ new Map();
+  for (const entry2 of timeIndex2) {
+    if (!byId.has(entry2.id)) byId.set(entry2.id, entry2);
+  }
+  return byId;
+}
+function buildPackGraph(L, origin, timeIndexById, includeEntityNames = true) {
   const nodes = [];
   const frameList = [...L.frames.frames.values()].map((f, idx) => ({ id: f.id, name: f.name, idx }));
+  const frameIdxById = new Map(frameList.map((f) => [f.id, f.idx]));
+  const isZh = /^zh/i.test(L.pack.language);
   for (const ev of L.pack.events) {
-    const ti = L.timeIndex.find((x) => x.id === ev.id);
+    const ti = timeIndexById.get(ev.id);
     const fr = L.frames.frames.get(L.frames.eventFrame.get(ev.id) || "");
-    const frame2 = fr ? { id: fr.id, name: fr.name, local: localTime(fr, ti ? ti.lo : 0), idx: frameList.findIndex((x) => x.id === fr.id), linked: fr.clock.kind === "linked" } : void 0;
+    const frame2 = fr ? { id: fr.id, name: fr.name, local: localTime(fr, ti ? ti.lo : 0), idx: frameIdxById.get(fr.id) ?? -1, linked: fr.clock.kind === "linked" } : void 0;
     nodes.push({
       frame: frame2,
       refs: references(L, void 0, [[ev.location_ids, "At"], [ev.entity_ids, "Involves"]]),
@@ -46234,7 +46271,7 @@ function packGraph(L, origin) {
       when: ti ? (ti.lo === ti.hi ? formatTick(ti.lo, origin) : `${formatTick(ti.lo, origin)} \u2013 ${formatTick(ti.hi, origin)}`) + ` \xB7 ${ev.when.label}` : ev.when.label,
       short: ti ? shortRange(ti.lo, ti.hi, origin) : ev.when.label,
       // a structured summary one section per line (the details panel keeps line breaks)
-      summary: ev.sections ? summaryLines(ev.sections, /^zh/i.test(L.pack.language)).join("\n") : ev.summary,
+      summary: ev.sections ? summaryLines(ev.sections, isZh).join("\n") : ev.summary,
       required: ev.required_description,
       arc: ev.arc_id,
       detail: [
@@ -46246,17 +46283,39 @@ function packGraph(L, origin) {
   }
   const same = /* @__PURE__ */ new Map();
   for (const n of nodes) {
-    const ti = L.timeIndex.find((x) => x.id === n.id);
+    const ti = timeIndexById.get(n.id);
     if (!ti || ti.exact) continue;
     n.short = `${n.short}${t("g_someTime")}`;
     const k = `${ti.lo}|${ti.hi}`;
-    same.set(k, [...same.get(k) || [], n]);
+    const bucket = same.get(k);
+    if (bucket) bucket.push(n);
+    else same.set(k, [n]);
   }
   for (const ns of same.values()) if (ns.length > 1) ns.forEach((n, i) => {
     n.short = `${n.short} \xB7 ${tf("g_nth", { n: i + 1, of: ns.length })}`;
   });
   const edges = L.pack.edges.map((e) => ({ from: e.from, to: e.to, kind: e.relation, note: e.note }));
-  return { nodes, edges, nowTick: null, arcs: L.pack.arcs.map((a) => ({ id: a.id, title: a.title })), origin, ...frameList.length ? { frames: { list: frameList } } : {} };
+  let entityNames;
+  if (includeEntityNames && L.entities.size) {
+    const names5 = {};
+    for (const [id2, ent] of L.entities) {
+      const nm = typeof ent?.name === "string" ? ent.name.trim() : "";
+      if (id2 && nm) names5[id2] = nm;
+    }
+    if (Object.keys(names5).length) entityNames = names5;
+  }
+  return {
+    nodes,
+    edges,
+    nowTick: null,
+    arcs: L.pack.arcs.map((a) => ({ id: a.id, title: a.title })),
+    origin,
+    ...frameList.length ? { frames: { list: frameList } } : {},
+    ...entityNames ? { entityNames } : {}
+  };
+}
+function packGraph(L, origin) {
+  return buildPackGraph(L, origin, indexTimeEntries(L.timeIndex));
 }
 function buildGraphViewer(L, s, viewer) {
   const idx = viewer?.index;
@@ -46297,11 +46356,26 @@ function buildGraphViewer(L, s, viewer) {
 }
 function currentGraph(L, s, origin, spoilers, digest4 = [], viewer) {
   const now = s.clock.lo;
-  const g = packGraph(L, origin);
+  const timeIndexById = indexTimeEntries(L.timeIndex);
+  const g = buildPackGraph(L, origin, timeIndexById, spoilers);
   const { visOk, occVisible, mindCluster } = buildGraphViewer(L, s, viewer);
   const visibleOccs = /* @__PURE__ */ new Map();
+  const afterByEvent = /* @__PURE__ */ new Map();
+  const inProgressByEvent = /* @__PURE__ */ new Map();
   for (const [id2, o] of s.occurrences) {
-    if (spoilers || occVisible(o)) visibleOccs.set(id2, o);
+    if (spoilers || occVisible(o)) {
+      visibleOccs.set(id2, o);
+      if (o.afterOf !== void 0) {
+        const list2 = afterByEvent.get(o.afterOf);
+        if (list2) list2.push(o);
+        else afterByEvent.set(o.afterOf, [o]);
+      }
+      if (o.inProgressOf !== void 0) {
+        const list2 = inProgressByEvent.get(o.inProgressOf);
+        if (list2) list2.push(o);
+        else inProgressByEvent.set(o.inProgressOf, [o]);
+      }
+    }
   }
   const redactNode = (n) => {
     n.masked = true;
@@ -46318,7 +46392,7 @@ function currentGraph(L, s, origin, spoilers, digest4 = [], viewer) {
   };
   for (const n of g.nodes) {
     const d = s.dispositions.get(n.id);
-    const ti = L.timeIndex.find((x) => x.id === n.id);
+    const ti = timeIndexById.get(n.id);
     const packEv = L.events.get(n.id);
     if (d) n.status = d.disposition;
     else if (!ti) n.status = "unscheduled";
@@ -46350,15 +46424,19 @@ function currentGraph(L, s, origin, spoilers, digest4 = [], viewer) {
         n.concluded = true;
         n.forced = true;
       }
-      const merged = new Set(occ?.linkedFrom || []);
-      const after = [...visibleOccs.values()].filter((o) => o.afterOf === n.id && !merged.has(o.occurrenceId)).sort((a, b) => a.time.lo - b.time.lo);
+      const afterRaw = afterByEvent.get(n.id);
+      const after = afterRaw ? (() => {
+        const merged = new Set(occ?.linkedFrom || []);
+        return afterRaw.filter((o) => !merged.has(o.occurrenceId)).sort((a, b) => a.time.lo - b.time.lo);
+      })() : [];
       if (after.length) n.afterStory = after.length;
       const epBadges = occ ? epistemicBadgesFor([occ]) : [];
       if (epBadges.length) n.epistemicBadges = epBadges;
       const epLines = occ ? epistemicDetailLines(L, s, [occ], spoilers, mindCluster) : [];
       n.detail = [t("g_status") + statusLabel(n.status), ...occ ? [t("g_account") + occ.account, t("g_source") + originLabel2(occ.origin)] : [], ...epLines, ...actual, ...after.map((o) => tf("g_after", { t: formatTick(o.time.lo, origin) }) + o.account), ...n.detail || []];
     } else {
-      const beats = [...visibleOccs.values()].filter((o) => o.inProgressOf === n.id).sort((a, b) => a.time.lo - b.time.lo);
+      const beatsRaw = inProgressByEvent.get(n.id);
+      const beats = beatsRaw ? [...beatsRaw].sort((a, b) => a.time.lo - b.time.lo) : [];
       if (beats.length) {
         n.inProgress = true;
         n.refs = sceneRefs(L, s, beats, spoilers);
@@ -46375,7 +46453,9 @@ function currentGraph(L, s, origin, spoilers, digest4 = [], viewer) {
   for (const o of visibleOccs.values()) {
     if (o.packEventId || digestOf.has(o.occurrenceId)) continue;
     const root = sceneRoot(visibleOccs, o.occurrenceId);
-    chains.set(root, [...chains.get(root) || [], o]);
+    const list2 = chains.get(root);
+    if (list2) list2.push(o);
+    else chains.set(root, [o]);
   }
   const outcomeText = (o) => o.outcome.map((d) => d.op === "unset" ? `${name2(L, d.entity_id, s)}.${d.predicate} ${t("g_unknownValue")}` : deltaText(d, (id2) => name2(L, id2, s)));
   const segments2 = [];
@@ -46434,6 +46514,13 @@ ${members.map((m) => `\xB7 ${formatTick(m.time.lo, origin).split(" ")[1]} ${m.ti
     const hidden2 = new Set(g.nodes.filter((n) => n.masked && n.lane !== "HARD").map((n) => n.id));
     g.nodes = g.nodes.filter((n) => !hidden2.has(n.id));
     g.edges = g.edges.filter((e) => !hidden2.has(e.from) && !hidden2.has(e.to));
+  } else if (s.runtimeEntities.size) {
+    const names5 = g.entityNames ? { ...g.entityNames } : {};
+    for (const [id2, ent] of s.runtimeEntities) {
+      const nm = typeof ent?.name === "string" ? ent.name.trim() : "";
+      if (id2 && nm) names5[id2] = nm;
+    }
+    if (Object.keys(names5).length) g.entityNames = names5;
   }
   g.nowTick = now;
   return g;
@@ -47707,7 +47794,7 @@ var GraphPanel = class {
       <div class="cg-head">
         <div class="cg-brand"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6v12m0-5c0-5 12 0 12-7"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="4" r="2"/></svg>
         <b>${t("wlTitle")}</b>${time ? `<time>${esc4(time)}</time>` : ""}</div>
-        ${tools2}${tool2("close", "\u2715", `aria-label="${esc4(t("ciClose"))}"`)}
+        ${tools2}${tool2("close", CLOSE_ICON, `aria-label="${esc4(t("ciClose"))}"`)}
       </div>
       <div class="cg-source">
       ${d.preview ? `<span class="cg-preview">${t("libViewing")} \xB7 ${esc4(d.preview)}</span>${tool2("preview-exit", t("libViewExit"))}` : `<div class="cg-tabs">
@@ -48405,13 +48492,115 @@ var GraphPanel = class {
     if (reason === "nsfw_silenced") return t("lwNsfwSilence");
     return tf("lwEvolveFailed", { r: reason });
   }
-  unmetAccessLabel(circle) {
+  collectLivingWorldEntityNames(view, spoilers) {
+    const map = /* @__PURE__ */ new Map();
+    const put = (id2, label4) => {
+      const k = typeof id2 === "string" ? id2.trim() : "";
+      const v = typeof label4 === "string" ? label4.trim() : "";
+      if (!k || !v || v === k || INTERNAL_HASH_ENTITY_ID_RE.test(v)) return;
+      if (!map.has(k)) map.set(k, v);
+    };
+    const addGraph = (g) => {
+      if (!g) return;
+      if (g.entityNames) {
+        for (const [id2, label4] of Object.entries(g.entityNames)) put(id2, label4);
+      }
+      for (const n of g.nodes) {
+        for (const ref of n.refs || []) put(ref.id, ref.name);
+      }
+    };
+    addGraph(this.data.current);
+    if (spoilers) addGraph(this.data.pack);
+    try {
+      const members = this.getMembers(spoilers);
+      for (const org of members?.now || []) put(org.id, org.name);
+    } catch {
+    }
+    try {
+      const nature = this.getNature(spoilers);
+      for (const person2 of nature?.people || []) put(person2.id, person2.name);
+    } catch {
+    }
+    try {
+      const rels = this.getRelations(spoilers, "story", spoilers);
+      for (const r of rels?.rows || []) {
+        if (r.ids?.[0]) put(r.ids[0], r.a);
+        if (r.ids?.[1]) put(r.ids[1], r.b);
+      }
+    } catch {
+    }
+    if (spoilers) {
+      try {
+        const canonRels = this.getRelations(true, "canon", false);
+        for (const r of canonRels?.rows || []) {
+          if (r.ids?.[0]) put(r.ids[0], r.a);
+          if (r.ids?.[1]) put(r.ids[1], r.b);
+        }
+      } catch {
+      }
+    }
+    if (this.cachedOverview) {
+      for (const c of this.cachedOverview.communities) {
+        for (const o of c.primaryOrgs || []) {
+          put(o.orgId, o.name);
+          if (o.leaderId) put(o.leaderId, o.leaderName);
+        }
+        for (const h of c.coreHubs || []) put(h.entityId, h.name);
+        for (const b of c.bridges || []) {
+          put(b.personA, b.personAName);
+          put(b.personB, b.personBName);
+        }
+      }
+      for (const u of this.cachedOverview.unclustered?.preview || []) put(u.entityId, u.name);
+    }
+    for (const a of view?.agendas || []) {
+      put(a.entityId, a.entityName);
+      put(a.locationId, a.locationName);
+    }
+    return map;
+  }
+  resolveLivingWorldEntityLabel(rawId, category, entityNames) {
+    const id2 = String(rawId || "").trim();
+    if (!id2) return "";
+    const resolved = entityNames.get(id2);
+    if (resolved) return resolved;
+    if (INTERNAL_HASH_ENTITY_ID_RE.test(id2)) return fallbackEntityCategoryLabel(category);
+    return id2;
+  }
+  unmetAccessLabel(circle, entityNames) {
     const a = circle.access;
+    const names5 = entityNames ?? this.collectLivingWorldEntityNames(null, true);
+    const seen = /* @__PURE__ */ new Set();
+    const resolveGroup = (ids, category) => {
+      if (!ids?.length) return "";
+      const out = [];
+      for (const raw2 of ids) {
+        const label4 = this.resolveLivingWorldEntityLabel(raw2, category, names5);
+        if (!label4 || seen.has(label4)) continue;
+        seen.add(label4);
+        out.push(label4);
+      }
+      return out.join(" / ");
+    };
     const parts2 = [];
-    if (a.orgIds?.length) parts2.push(a.orgIds.join(" / "));
-    if (a.contactIds?.length) parts2.push(a.contactIds.join(" / "));
-    if (a.placeIds?.length) parts2.push(a.placeIds.join(" / "));
-    if (a.roleKeywords?.length) parts2.push(a.roleKeywords.join(" / "));
+    const orgPart = resolveGroup(a.orgIds, "org");
+    if (orgPart) parts2.push(orgPart);
+    const contactPart = resolveGroup(a.contactIds, "contact");
+    if (contactPart) parts2.push(contactPart);
+    const placePart = resolveGroup(a.placeIds, "place");
+    if (placePart) parts2.push(placePart);
+    if (a.roleKeywords?.length) {
+      const roles = [];
+      for (const raw2 of a.roleKeywords) {
+        const kw = String(raw2 || "").trim();
+        if (!kw) continue;
+        const label4 = INTERNAL_HASH_ENTITY_ID_RE.test(kw) ? names5.get(kw) || fallbackEntityCategoryLabel(inferHashIdCategory(kw)) : kw;
+        if (!label4 || seen.has(label4)) continue;
+        seen.add(label4);
+        roles.push(label4);
+      }
+      if (roles.length) parts2.push(roles.join(" / "));
+    }
     return parts2.length ? tf("lwBadgeLockedDetail", { need: parts2.join(" \xB7 ") }) : t("lwBadgeLocked");
   }
   toggleSpoilerMask(maskKey, restoreFocus = false) {
@@ -48504,6 +48693,21 @@ var GraphPanel = class {
       ([key2, lbl]) => `<button type="button" class="cg-pulses-filter${this.pulseFilter === key2 ? " is-on" : ""}" data-pulse-filter="${key2}" aria-pressed="${this.pulseFilter === key2}">${esc4(t(lbl))}</button>`
     ).join("")}
     </div>`;
+    let entityNamesCache = null;
+    const getEntityNames = () => {
+      if (!entityNamesCache) entityNamesCache = this.collectLivingWorldEntityNames(view, spoilers);
+      return entityNamesCache;
+    };
+    const sanitizeLabelHashes = (text2) => {
+      if (!INTERNAL_HASH_ENTITY_ID_EMBEDDED_RE.test(text2)) return text2;
+      const names5 = getEntityNames();
+      return text2.replace(INTERNAL_HASH_ENTITY_ID_EMBEDDED_G, (m) => names5.get(m) || fallbackEntityCategoryLabel(inferHashIdCategory(m)));
+    };
+    const resolveAgendaName = (a) => {
+      const raw2 = (a.entityName || "").trim();
+      if (raw2 && raw2 !== a.entityId && !INTERNAL_HASH_ENTITY_ID_RE.test(raw2)) return raw2;
+      return this.resolveLivingWorldEntityLabel(raw2 || a.entityId, "contact", getEntityNames()) || raw2 || a.entityId;
+    };
     const q = this.filter.q.trim().toLowerCase();
     const matchPulseQuery = (p) => {
       if (!q) return true;
@@ -48511,11 +48715,16 @@ var GraphPanel = class {
         p.headline,
         p.summary,
         p.medium,
-        p.visibilityTier === "circle" ? p.accessLabel : null,
+        p.visibilityTier === "circle" ? p.accessLabel ? sanitizeLabelHashes(p.accessLabel) : null : null,
         p.visibilityTier === "public" ? p.publicBasis : null
       ];
       if (spoilers || p.discoveredByPlayer) fields2.push(p.secretTruth);
-      if (spoilers) fields2.push(p.topicLabel);
+      if (spoilers) {
+        fields2.push(p.topicLabel);
+        if (p.circleScoped && p.visibilityTier !== "circle") {
+          fields2.push(this.unmetAccessLabel(p.circleScoped, getEntityNames()));
+        }
+      }
       return fields2.some((s) => typeof s === "string" && s.toLowerCase().includes(q));
     };
     const matchPulseFilter = (p) => {
@@ -48527,7 +48736,7 @@ var GraphPanel = class {
     };
     const matchAgendaQuery = (a) => {
       if (!q) return true;
-      const fields2 = [a.entityName, a.publicSummary];
+      const fields2 = [resolveAgendaName(a), a.publicSummary];
       if (spoilers) fields2.push(a.goal, a.progress, a.nextMove, a.expectedBeat, a.privatePlan, a.locationName);
       return fields2.some((s) => typeof s === "string" && s.toLowerCase().includes(q));
     };
@@ -48574,9 +48783,9 @@ var GraphPanel = class {
           <time class="cg-pulse-time">${esc4(timeText2)}</time>
           ${unread ? '<span class="cg-pulse-unread-dot" aria-hidden="true"></span>' : ""}
           ${isSilentSpoiler ? `<span class="cg-pulse-badge-silent">${esc4(t("lwBadgeSilent"))}</span>` : ""}
-          ${hasUnmetCircle ? `<span class="cg-pulse-badge-locked">${esc4(this.unmetAccessLabel(p.circleScoped))}</span>` : ""}
+          ${hasUnmetCircle ? `<span class="cg-pulse-badge-locked">${esc4(this.unmetAccessLabel(p.circleScoped, getEntityNames()))}</span>` : ""}
         </div>
-        ${p.visibilityTier === "circle" ? `<div class="cg-pulse-access">${esc4(t("lwAccessPrefix"))}${esc4(p.accessLabel || t("lwFilter_circle"))}</div>` : ""}
+        ${p.visibilityTier === "circle" ? `<div class="cg-pulse-access">${esc4(t("lwAccessPrefix"))}${esc4(sanitizeLabelHashes(p.accessLabel || t("lwFilter_circle")))}</div>` : ""}
         <h4 class="cg-pulse-title">${esc4((p.headline || "").trim() || (spoilers ? p.topicLabel : ""))}</h4>
         <p class="cg-pulse-body">${esc4(p.summary)}</p>
         ${tagEls.length ? `<div class="cg-pulse-tags">${tagEls.join("")}</div>` : ""}
@@ -48591,10 +48800,11 @@ var GraphPanel = class {
     };
     const renderAgendaCard = (a) => {
       const pub = (a.publicSummary || "").trim();
+      const agendaName = resolveAgendaName(a);
       if (!spoilers) {
         return `<article class="cg-agenda-card" data-cluster-key="${esc4(a.clusterKey)}" data-entity-id="${esc4(a.entityId)}">
           <div class="cg-agenda-head">
-            <strong class="cg-agenda-name">${esc4(a.entityName)}</strong>
+            <strong class="cg-agenda-name">${esc4(agendaName)}</strong>
           </div>
           <p class="cg-agenda-public">${esc4(pub)}</p>
         </article>`;
@@ -48610,7 +48820,7 @@ var GraphPanel = class {
       const privHtml = priv ? `<div class="cg-agenda-private"><span class="cg-agenda-label">${esc4(t("lwAgendaPrivatePlan"))}</span>${this.renderSpoilerMask("agenda:" + a.clusterKey, priv, "lwSpoilerRevealPlan")}</div>` : "";
       return `<article class="cg-agenda-card" data-cluster-key="${esc4(a.clusterKey)}" data-entity-id="${esc4(a.entityId)}" data-agenda-source="${esc4(a.source)}">
         <div class="cg-agenda-head">
-          <strong class="cg-agenda-name">${esc4(a.entityName)}</strong>
+          <strong class="cg-agenda-name">${esc4(agendaName)}</strong>
           ${a.source === "catchup" ? `<span class="cg-agenda-badge-catchup">${esc4(t("lwBadgeCatchup"))}</span>` : ""}
         </div>
         ${pub ? `<p class="cg-agenda-public">${esc4(pub)}</p>` : ""}
@@ -48719,7 +48929,7 @@ var GraphPanel = class {
       if (!net) this.scheduleRedraw();
     };
     const center2 = (id2) => {
-      const node = id2 && this.GL?.L.placed.find((n) => n.id === id2);
+      const node = id2 ? this.GL?.pos.get(id2) : void 0;
       const x = node ? node.x : this.GL?.L.nowX ?? 0;
       this.vb = { x: W2 < cw ? (W2 - cw) / 2 : Math.max(0, Math.min(W2 - cw, x - cw * 0.46)), y: node ? Math.max(0, node.y - ch * 0.4) : 0, w: cw, h: ch };
       apply2();
@@ -55872,7 +56082,7 @@ TASK: Final review of a candidate GM reply (or of a retained transcript message 
 ${EVAL_COMBAT}
 ${EVAL_HOSTILITY}
    identity_links: identity-link reveals or newly established links in this reply (or player_action_scope) \u2014 ONLY with direct narrative or player evidence, NEVER from unverified rumors, forum speculation or an NPC's unconfirmed bluff. action: "reveal" (an existing link in IDENTITY LINKS & SECRECY becomes known to new person(s) or becomes public) or "create" (a genuinely new same_body alter-ego/disguise identity or linked_mind shared-mind body established by narration or player input); people: [id1, id2] (two distinct person ids or new_entities refs); link_mode: "same_body" | "linked_mind" (or null on reveal); secrecy: "secret" | "restricted" | "public" | null; knowers: external person ids who learn the link (exclude the linked identities themselves; [] if public or secret); note: optional short note or null; quote: verbatim evidence. [] when none.
-6. violations: ONLY problems that require rewriting the reply \u2014 player-character acts the player did not write whose category is in player_voice.player_only (the controller checks player_actions; what player_voice.gm_may_write allows is wanted, never a violation; an act carrying out what the player wrote \u2014 with its means, incantation or exact words \u2014 is never a violation), contradictions, recollections whose claim check is unsupported (a notable past; small compatible backstory is never a violation), leaking secret knowledge to characters who cannot know it, a non-knower acting on, confronting or exposing an unrevealed identity link from IDENTITY LINKS & SECRECY without learning it in play (code "identity_leak", blocking), two same_body identities depicted physically present together at the same moment without an explicit guise-switch/unmasking or illusion/impostor framing (code "same_body_conflict", blocking), narration that reveals, quotes or paraphrases player_ooc_instructions or shows the player character weighing or planning them ("she thought: if he comes, I will...") \u2014 code "ooc_leak", engine labels/JSON in prose, skipping a due obligation, time moving backwards. Not violations: a reply that follows fight_ruling where it differs from the player's message (the ruling decided it: its player_words_that_do_not_happen do not happen, whatever the message says), story time moving forward within the scene, director_pacing-appropriate progression (under director_pacing "episodic" or "chapter", consequence-free routine inertia and anchored montage transitions that respect HARD/grudge deadlines and leave substantive decisions, notable items, secrets, abilities, combat and intervention to the player), NPCs present or acting on their own, plausible new scene details, the natural completion of an action the player authorized, a plan step whose window the player's time skip passed narrated as having happened off-screen (record it as an occurrence at its own time, with a step_enactment). Style/address nitpicks (wrong_address, character_caricature) are non-blocking polish notes (use blocking=false), while genuine recognition breaches (strangers knowing secret or unearned player fame, or a listed recognition_groups member plainly ignoring known public standing) remain worth reporting (blocking=true). Set blocking=true for a problem that must be fixed; if you consider something minor or acceptable, leave it out (or set blocking=false).
+6. violations: ONLY problems that require rewriting the reply \u2014 player-character acts the player did not write whose category is in player_voice.player_only (the controller checks player_actions; what player_voice.gm_may_write allows is wanted, never a violation; an act carrying out what the player wrote \u2014 with its means, incantation or exact words \u2014 is never a violation), contradictions, recollections whose claim check is unsupported (a notable past; small compatible backstory is never a violation), leaking secret knowledge to characters who cannot know it, a non-knower acting on, confronting or exposing an unrevealed identity link from IDENTITY LINKS & SECRECY without learning it in play (code "identity_leak", blocking), two same_body identities depicted physically present together at the same moment without an explicit guise-switch/unmasking or illusion/impostor framing (code "same_body_conflict", blocking), narration that reveals, quotes or paraphrases player_ooc_instructions or shows the player character weighing or planning them ("she thought: if he comes, I will...") \u2014 code "ooc_leak", Canon Engine internal labels/JSON leaking into prose (e.g. "[CANON ENGINE", "ACTUAL HISTORY", "CANON SCHEDULE", "MIND PLAN", or raw internal analysis JSON; NEVER flag a character card's or preset's own XML display, status, scene, choice or draft wrapper tags or HTML comments as an engine label leak), skipping a due obligation, time moving backwards. Not violations: a reply that follows fight_ruling where it differs from the player's message (the ruling decided it: its player_words_that_do_not_happen do not happen, whatever the message says), story time moving forward within the scene, director_pacing-appropriate progression (under director_pacing "episodic" or "chapter", consequence-free routine inertia and anchored montage transitions that respect HARD/grudge deadlines and leave substantive decisions, notable items, secrets, abilities, combat and intervention to the player), NPCs present or acting on their own, plausible new scene details, the natural completion of an action the player authorized, a plan step whose window the player's time skip passed narrated as having happened off-screen (record it as an occurrence at its own time, with a step_enactment). Style/address nitpicks (wrong_address, character_caricature) are non-blocking polish notes (use blocking=false), while genuine recognition breaches (strangers knowing secret or unearned player fame, or a listed recognition_groups member plainly ignoring known public standing) remain worth reporting (blocking=true). Set blocking=true for a problem that must be fixed; if you consider something minor or acceptable, leave it out (or set blocking=false).
 decision: retain (compatible as written), repair (must be revised), conflict (mode=retained only: the message cannot follow the new prefix and no separate credible cause is described in it). mode=retained and the message is not story text at all (out-of-character instructions, a setup or system note, rules or a menu \u2014 often the card's opening message telling the GM how to start): decision retain with no occurrences, transitions, state_claims or violations; it establishes nothing.
 SHAPE: {"decision":"retain","scene_end":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0},"precision":"minute"},"flashback":false,"time_evidence":[{"quote":"","kind":"now","at":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0}},"minutes":null}],"claim_checks":[{"claim_id":"c1","verdict":"consistent","record_ids":[],"note":""}],"transitions":[{"op":"set","entity_id":"","predicate":"","value":true,"until":"lasting","quote":"","occurrence_ref":null}],"occurrences":[{"ref":"o1","title":"","account":"","actors":[],"affected":[],"locations":[],"time":null,"causes":[],"quote":"","pack_event_id":null,"disposition":null,"ref_phrases":[],"continues":null,"backstory":false,"visibility":"public","knowers":[],"channel":"in_person","channel_note":null,"anonymous":false,"unverified":false,"origin":"gm"}],"state_claims":[{"entity_id":"","predicate":"","value":true,"quote":""}],"player_actions":[{"quote":"","authorized_by_quote":null,"category":"dialogue"}],"step_enactments":[{"step_id":"s1","occurrence_ref":"o1","quote":""}],"new_entities":[{"ref":"n1","name":"","kind":"person","description":"","quote":"","same_as":null}],"violations":[{"code":"","quote":"","detail":"","blocking":true}],"hard_checks":[{"event_id":"","status":"not_due","occurrence_ref":null,"quote":null}],"scene_entities":[],"summary":"","contacts":[{"quote":"","actors":[],"kind":"invitation","scope_kind":"event","scope_ref":"","scope_label":"","opportunity_id":null}],"relations":[{"people":["",""],"bond":"","views":[{"who":"","sees":""}],"address":[{"by":"","to":"","term":"","use":"usually","when":"","quote":""}],"together":"","ended":false,"quote":""}],"present":[],"player_knowers":[{"who":"","existing_id":null,"level":"identity","about":"","quote":""}],"statuses":[{"who":"","text":"","count":null,"until":"lasting","removed":false,"quote":""}],"fight":null,"ruling_conflicts":[{"quote":"","why":""}],"grudges":[{"who":"","target":null,"why":"","quote":"","comes":null}],"grudges_ended":[{"who":"","quote":""}],"player_places":[],"attackers":[],"identity_links":[{"action":"reveal","people":["",""],"link_mode":null,"secrecy":null,"knowers":[],"note":null,"quote":""}]}`,
   adjudicate: `${COMMON}
@@ -56204,7 +56414,7 @@ var concise = {
     "3. scene_end:",
     "   canon_events_now",
     clockRules
-  ), "   relations:", "   present:", relationRules).replace("engine labels/JSON in prose", "internal engine labels/JSON leaking into prose (exclude separate preset-required display fields)"),
+  ), "   relations:", "   present:", relationRules),
   discover: PROMPTS.discover + "\nLocate claims in the narrative. A recalled event, option, inventory display or proposed action alone is not a new transaction. Separate possession from ownership and storage.",
   mind: PROMPTS.mind + "\nUse only what each person knows or can observe. A narrator recall, private account or another person\u2019s memory grants no knowledge. Respect the active card\u2019s portrayal."
 };
@@ -67780,6 +67990,7 @@ var CORE_PREDICATES = [
   { id: "members", description: "Entities currently belonging to this organization or group.", value_type: "entity_set" },
   { id: "leader", description: "Entity currently leading this organization or group.", value_type: "entity_ref" }
 ];
+var AUTO_RECONCILE_MODEL_LIMIT = 5;
 var MAX_TIME_JUMP_MINUTES = 7 * 1440;
 var MAX_MANIFESTS = 40;
 function splitRejects(all) {
@@ -68294,6 +68505,36 @@ var CanonEngine = class _CanonEngine {
     const prev = this.campaign();
     const cleanProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
     const cleanBaseline = opts.worldBaseline !== void 0 ? sanitizeWorldbookBaseline(opts.worldBaseline) : void 0;
+    let takeoverFields = {};
+    if (opts.mode === "existing" && opts.takeoverScope) {
+      if (opts.takeoverScope === "latest") {
+        const skipIds = entries.map((e) => e.messageId);
+        takeoverFields = {
+          takeoverScope: "latest",
+          takeoverSkipCount: skipIds.length,
+          takeoverBaselineIds: skipIds
+        };
+      } else if (opts.takeoverScope === "recent") {
+        const nonSystemIndices = [];
+        for (let i = 0; i < entries.length; i++) {
+          if (entries[i].role !== "system") nonSystemIndices.push(i);
+        }
+        if (nonSystemIndices.length > 0) {
+          const rawRecent = typeof opts.takeoverRecentCount === "number" && Number.isFinite(opts.takeoverRecentCount) ? opts.takeoverRecentCount : 20;
+          const k = Math.max(1, Math.min(nonSystemIndices.length, Math.floor(rawRecent)));
+          const cutIndex = nonSystemIndices[nonSystemIndices.length - k];
+          if (cutIndex > 0 && nonSystemIndices.length > k) {
+            takeoverFields = {
+              takeoverScope: "recent",
+              takeoverSkipCount: cutIndex,
+              takeoverBaselineIds: entries.slice(0, cutIndex).map((e) => e.messageId)
+            };
+          }
+        }
+      } else if (opts.takeoverScope === "full") {
+        takeoverFields = { takeoverScope: "full" };
+      }
+    }
     const data = {
       storageVersion: STORAGE_VERSION,
       engineVersion: ENGINE_RELEASE,
@@ -68313,7 +68554,8 @@ var CanonEngine = class _CanonEngine {
         confirmedAt: this.host.now(),
         examinedMessages: entries.length,
         unresolved: boot.unresolved.map((u) => `${u.eventId}: ${u.explanation.join("; ")}`),
-        mode: opts.mode
+        mode: opts.mode,
+        ...takeoverFields
       },
       bootstrapRecords: boot.records,
       revision: 1,
@@ -68375,6 +68617,43 @@ var CanonEngine = class _CanonEngine {
       c.configRevisions.push({ at: this.host.now(), summary: enabled2 ? "enabled" : "disabled for this chat" });
       await this.host.save();
       this.setStatus(enabled2 ? "idle" : "disabled");
+    });
+  }
+  /** Adopt a legacy takeover scope ('latest' = 0 LLM calls, 'recent' = backfill last N non-system messages) on an already-bound chat. */
+  async adoptTakeoverScope(scope2, recentCount = 20) {
+    return this.change(async () => {
+      const c = this.campaign();
+      if (!c) return null;
+      if (this.host.isWriter && !this.host.isWriter()) {
+        throw new EngineError("incompatible_adapter", "Another tab is the active writer for this campaign; this tab is read-only.");
+      }
+      const entries = this.host.readTranscript();
+      const nonSys = entries.filter((e) => e.role !== "system");
+      let keep = 0;
+      if (scope2 === "latest") {
+        const baselineIds = nonSys.map((e) => e.messageId);
+        c.binding.takeoverScope = "latest";
+        c.binding.takeoverBaselineIds = baselineIds;
+        c.binding.takeoverSkipCount = baselineIds.length;
+      } else {
+        keep = nonSys.length > 0 ? Math.max(1, Math.min(nonSys.length, Math.round(recentCount || 20))) : 0;
+        const baselineIds = nonSys.slice(0, Math.max(0, nonSys.length - keep)).map((e) => e.messageId);
+        c.binding.takeoverScope = "recent";
+        c.binding.takeoverBaselineIds = baselineIds;
+        c.binding.takeoverSkipCount = baselineIds.length;
+      }
+      c.binding.examinedMessages = Math.max(c.binding.examinedMessages || 0, entries.length);
+      c.recoveryState = { status: "ok" };
+      c.configRevisions.push({
+        at: this.host.now(),
+        summary: scope2 === "latest" ? `adopted latest takeover scope (skipped ${c.binding.takeoverSkipCount ?? 0} messages)` : `adopted recent takeover scope (last ${keep}, skipped ${c.binding.takeoverSkipCount ?? 0} messages)`
+      });
+      const res = await this.reconcileInner("takeover_adopt", { allowModel: scope2 !== "latest" });
+      if (this.campaign() === c && (!this.host.isWriter || this.host.isWriter()) && !res) {
+        await this.host.save();
+      }
+      this.emit();
+      return res;
     });
   }
   // ---------------------------------------------------------------------------------------------
@@ -68555,10 +68834,15 @@ var CanonEngine = class _CanonEngine {
     const changedFrom = earliestChange(c.manifest, entries);
     const prevPhase = this.status.phase;
     if (!this.opActive) this.setStatus("reconciling", reason);
+    if (reason === "retry" && c.recoveryState.status !== "unsaved") {
+      c.recoveryState = { status: "ok" };
+    }
     let r;
     let guard2 = 0;
+    let pendingBackfillCount = 0;
     try {
-      if (reason === "binding" && allowModel && c.binding.mode === "existing" && c.integration && !c.playerProfiles?.length && !c.ledgerRecords.length && !Object.keys(c.interpretations).length && entries.some((e) => e.role !== "system")) {
+      const skipSet = c.binding.takeoverBaselineIds?.length ? new Set(c.binding.takeoverBaselineIds) : null;
+      if (reason === "binding" && allowModel && c.binding.mode === "existing" && c.integration && !c.playerProfiles?.length && !c.ledgerRecords.length && !Object.keys(c.interpretations).length && entries.some((e) => e.role !== "system" && !(skipSet && skipSet.has(e.messageId)))) {
         await this.ensureProfile(opts.signal, "binding");
         if (this.host.chatId() !== chatAtStart || this.campaign() !== c)
           throw new EngineError("stale_response", "\u5EFA\u7ACB\u73A9\u5BB6\u6863\u6848\u65F6\u5DF2\u5207\u6362\u804A\u5929\u3002");
@@ -68566,15 +68850,34 @@ var CanonEngine = class _CanonEngine {
         this.setStatus("reconciling", reason);
       }
       for (; ; ) {
-        r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations });
+        r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: skipSet ?? void 0 });
         if (!r.issue || r.issue.status === "conflict") break;
         if (!allowModel) break;
         if (++guard2 > entries.length * 2 + 4) throw new EngineError("conflicting_transcript", "reconciliation did not converge");
         const issue3 = r.issue;
-        this.progressBase = `Examining message ${issue3.index + 1}/${entries.length} (${issue3.entry.role === "user" ? "player" : "GM"})`;
+        if (reason === "chat_loaded" || reason === "operation" && c.recoveryState.errorKind === "pending_backfill") {
+          let remaining = 0;
+          for (let i = issue3.index; i < entries.length; i++) {
+            const e = entries[i];
+            if (e.role !== "system" && !(skipSet && skipSet.has(e.messageId))) remaining++;
+          }
+          if (remaining > AUTO_RECONCILE_MODEL_LIMIT) {
+            pendingBackfillCount = remaining;
+            break;
+          }
+        }
+        const skippedBefore = skipSet ? entries.slice(0, issue3.index).filter((e) => skipSet.has(e.messageId)).length : 0;
+        const skippedTotal = skipSet ? entries.filter((e) => skipSet.has(e.messageId)).length : 0;
+        if (skippedTotal > 0) {
+          const activePos = issue3.index - skippedBefore + 1;
+          const activeTotal = Math.max(activePos, entries.length - skippedTotal);
+          this.progressBase = `Examining message ${activePos}/${activeTotal} (#${issue3.index + 1}/${entries.length}, ${issue3.entry.role === "user" ? "player" : "GM"})`;
+        } else {
+          this.progressBase = `Examining message ${issue3.index + 1}/${entries.length} (${issue3.entry.role === "user" ? "player" : "GM"})`;
+        }
         this.setStatus("reconciling", this.progressBase);
         this.examiningInput = !!this.opActive && issue3.index === entries.length - 1 && issue3.entry.role === "user";
-        const importAccept = issue3.status === "missing" && c.binding.mode === "existing" && issue3.index < (c.binding.examinedMessages || 0) && !Object.keys(c.interpretations).some((k) => k.startsWith(`${issue3.entry.messageId}:`));
+        const importAccept = issue3.status === "missing" && (c.binding.mode === "existing" || reason === "takeover_adopt") && c.binding.takeoverScope !== "latest" && issue3.index < (c.binding.examinedMessages || 0) && !Object.keys(c.interpretations).some((k) => k.startsWith(`${issue3.entry.messageId}:`));
         const interp = issue3.status === "missing" ? await this.interpretMessage(issue3.entry, issue3.index, entries, r, opts.signal, null, importAccept) : await this.interpretMessage(issue3.entry, issue3.index, entries, r, opts.signal, issue3.reasons, issue3.candidates.some((x) => x.accepted));
         if (this.host.chatId() !== chatAtStart || this.campaign() !== c) throw new EngineError("stale_response", "chat changed during reconciliation");
         const list2 = interpretationsFor(c.interpretations, interp.key).filter((x) => !sameBasis(x, interp));
@@ -68620,6 +68923,26 @@ var CanonEngine = class _CanonEngine {
     if (this.host.chatId() !== chatAtStart || this.campaign() !== c) {
       throw new EngineError("stale_response", "chat changed during reconciliation");
     }
+    if (pendingBackfillCount > 0 && r.issue) {
+      const issue3 = r.issue;
+      const result2 = r;
+      const pauseReason = `\u68C0\u6D4B\u5230 ${pendingBackfillCount} \u6761\u5386\u53F2\u6D88\u606F\u5C1A\u672A\u89E3\u6790\uFF0C\u5DF2\u6682\u505C\u81EA\u52A8\u56DE\u586B\u4EE5\u9632\u610F\u5916\u6D88\u8017\u3002\u8BF7\u70B9\u300C\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09\u300D\u3001\u4EC5\u8865\u6700\u8FD1 20 \u697C\uFF0C\u6216\u624B\u52A8\u7EE7\u7EED\u8865\u5168\u3002`;
+      c.recoveryState = {
+        status: "error",
+        errorKind: "pending_backfill",
+        reason: pauseReason,
+        at: this.host.now()
+      };
+      this.current = { replay: result2, index: this.readIndex(pack2, result2.state) };
+      c.ledgerRecords = result2.ledger;
+      c.manifest = entries.slice(0, issue3.index).map((e) => ({ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, role: e.role }));
+      c.transcriptFingerprint = result2.prefixHashes[issue3.index - 1] || "root";
+      this.setStatus("error", pauseReason, { errorKind: "pending_backfill", canRetry: true, pendingBackfillCount });
+      if (reason === "operation") {
+        throw new EngineError("pending_backfill", pauseReason, pendingBackfillCount);
+      }
+      return result2;
+    }
     const issue2 = r.issue;
     const result = r;
     this.current = { replay: result, index: this.readIndex(pack2, result.state) };
@@ -68656,7 +68979,7 @@ var CanonEngine = class _CanonEngine {
       } else recordFailure("conflicting_transcript", new Error(c.recoveryState.reason), "reconcile");
       this.setStatus("conflict", `Message #${issue2.index} conflicts with the edited history: ${c.recoveryState.reason}`, { canRetry: true });
     } else {
-      if (c.recoveryState.status === "conflict") c.recoveryState = { status: "ok" };
+      if (c.recoveryState.status === "conflict" || c.recoveryState.errorKind === "pending_backfill") c.recoveryState = { status: "ok" };
       const failure = c.recoveryState, diag = failure.diagnostic;
       const last2 = entries.at(-1);
       if (!readOnly && !this.opActive && !c.pendingTransaction && !fingerprintChanged && changedFrom < 0 && failure.status === "error" && failure.op === "normal" && failure.errorKind === "capacity" && diag?.op === "normal" && diag.step === "draft" && diag.kind === "capacity" && c.revision === diag.revision + 1 && entries.length === diag.messages + 1 && last2?.role === "gm" && entries.at(-2)?.role === "user" && c.acceptedHead && interpretationsFor(c.interpretations, baseKey(last2)).some((x) => x.origin === "engine_commit" && x.commitId === c.acceptedHead && x.contentHash === last2.contentHash && x.createdAt > diag.at)) {
@@ -69971,10 +70294,17 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       const settled = log.watch("settle");
       await this.host.settle?.();
       settled("ok");
-      log.stage = "profile";
-      await this.ensureProfile(abort.signal, operationId);
+      const wasPendingBackfill = c0.recoveryState.errorKind === "pending_backfill";
+      if (!wasPendingBackfill) {
+        log.stage = "profile";
+        await this.ensureProfile(abort.signal, operationId);
+      }
       log.stage = "reconcile";
       await this.reconcile("operation", { signal: abort.signal, excludeLastAssistant: excludeLast });
+      if (wasPendingBackfill) {
+        log.stage = "profile";
+        await this.ensureProfile(abort.signal, operationId);
+      }
       const c = this.campaign();
       if (c.recoveryState.status === "conflict") throw new EngineError("conflicting_transcript", `Retained message #${c.recoveryState.messageIndex} is incompatible with the edited history. Edit that message or regenerate from it in a new branch.`);
       if (!this.current) throw new EngineError("incompatible_adapter", "engine state unavailable");
@@ -70011,7 +70341,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         let carriedIndex = null;
         if (continuing) {
           const prefixEntries = entries.slice(0, -1);
-          const rr = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries: prefixEntries, store: c.interpretations });
+          const rr = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries: prefixEntries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
           if (rr.issue) throw new EngineError("conflicting_transcript", "cannot rebuild the prefix of the continued reply");
           index = this.readIndex(pack2, rr.state);
           continuedInterp = this.current.replay.applied.find((a) => a.index === entries.length - 1)?.interp || null;
@@ -70948,6 +71278,12 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
         if (kind === "cancelled" || kind === "stale_response") {
           this.setStatus("idle", kind === "stale_response" ? "Discarded a stale result after the transcript changed." : "Cancelled.");
           if (kind === "stale_response") this.notice("info", "The transcript changed while the reply was being prepared; the stale result was discarded.");
+        } else if (kind === "pending_backfill") {
+          const c = this.campaign();
+          const pendingBackfillCount = typeof err.details === "number" ? err.details : this.status.pendingBackfillCount;
+          if (c) c.recoveryState = { status: "error", errorKind: "pending_backfill", reason: redactDiagnostic(err.message), at: this.host.now() };
+          this.setStatus("error", err.message, { errorKind: "pending_backfill", canRetry: true, ...pendingBackfillCount !== void 0 ? { pendingBackfillCount } : {} });
+          if (!turn) this.notice("error", `${labelForError(kind)}: ${err.message}`);
         } else {
           const c = this.campaign();
           if (c && kind !== "conflicting_transcript") {
@@ -71068,7 +71404,7 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
     const updated = monitor?.watch("world_update");
     const entries = this.host.readTranscript();
     const pack2 = this.pack();
-    const r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations });
+    const r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log("warn", "post-commit replay issue: " + r.issue.reasons.join("; "));
     this.current = { replay: r, index: this.readIndex(pack2, r.state) };
     if (!r.issue) {
@@ -71189,8 +71525,9 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
       await this.reconcile("retry").catch(() => void 0);
       return;
     }
+    const isPendingBackfill = c.recoveryState.errorKind === "pending_backfill" || this.status.errorKind === "pending_backfill";
     const last2 = this.host.readTranscript().slice(-1)[0];
-    if (failed && failed !== "rebuild") {
+    if (!isPendingBackfill && failed && failed !== "rebuild") {
       if (!last2 || last2.role !== "gm") {
         await this.runOperation("normal");
         return;
@@ -74272,7 +74609,7 @@ ${lines2.join("\n")}`;
     put(stuckKey, interpretationsFor(store, stuckKey).filter((i) => !i.conflict));
     let r;
     for (let guard2 = 0; ; guard2++) {
-      r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: manual3, entries, store });
+      r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: manual3, entries, store, skipMessageIds: c.binding.takeoverBaselineIds });
       if (!r.issue) break;
       if (r.issue.status === "conflict" || guard2 > entries.length + 4) return { ok: false, refused: [`message #${r.issue.index}: ${r.issue.reasons[0] || "cannot follow the corrected history"}`] };
       const accept = p.accept && r.issue.index === st.index || r.issue.candidates.some((x) => x.accepted);
@@ -74422,7 +74759,8 @@ function labelForError(kind) {
     cancelled: "Cancelled",
     configuration_conflict: "Configuration conflict",
     busy: "Busy",
-    invalid_input: "Message sent back"
+    invalid_input: "Message sent back",
+    pending_backfill: "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C"
   };
   return m[kind] || kind;
 }
@@ -74855,6 +75193,7 @@ function mountCombatGraph(canvas, data, opts) {
 
 // src/core/ui/combat-panel.ts
 var esc6 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var CLOSE_ICON2 = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 var chip2 = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc6(s)}</span>`;
 var btn3 = (label4, attrs, tone = "") => `<button class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc6(label4)}</button>`;
 var fold2 = (key2, label4, inner, cls = "") => `<details class="ci-fold${cls ? ` ${cls}` : ""}" data-key="${esc6(key2)}"><summary>${esc6(label4)}</summary><div class="ci-fold-in">${inner}</div></details>`;
@@ -74924,7 +75263,7 @@ function settingHtml(v, tip2) {
   };
   const small = drawn(S.graph), wide = drawn(S.wide);
   const graph = S.focus ? `<div class="ci-cbgraph-wrap"><div class="ci-cbgraph-frame">${small.canvas}<button class="ci-cbgraph-big" data-act="cb-big" title="${esc6(t("cbBig"))}" aria-label="${esc6(t("cbBig"))}">\u2922</button></div>${small.cap}</div>${card3(S.focus)}` : empty(t("cbNoGraph"));
-  const big = S.focus ? `<div class="ci-big-head">${dot(S.focus.kind)}<b class="ci-title">${esc6(S.focus.name)}</b><span class="ci-muted">${esc6(t("cbBigSteps"))}</span><span class="ci-sp"></span><button class="menu_button ci-x" data-act="cb-big-close" title="${esc6(t("ciClose"))}">\u2715</button></div>${wide.canvas}${wide.cap}` : void 0;
+  const big = S.focus ? `<div class="ci-big-head">${dot(S.focus.kind)}<b class="ci-title">${esc6(S.focus.name)}</b><span class="ci-muted">${esc6(t("cbBigSteps"))}</span><span class="ci-sp"></span><button class="menu_button ci-x" data-act="cb-big-close" title="${esc6(t("ciClose"))}" aria-label="${esc6(t("ciClose"))}">${CLOSE_ICON2}</button></div>${wide.canvas}${wide.cap}` : void 0;
   const finder = S.found ? `<div class="ci-muted">${esc6(t("cbFound").replace("{n}", String(S.found.length)))}</div><div class="ci-chips">${S.found.map(nodeChip).join("")}</div>${S.more ? `<div class="ci-muted">${esc6(t("cbMore").replace("{n}", String(S.more)))}</div>` : ""}` : (S.starts.length ? `<div class="ci-chips"><span class="ci-muted">${esc6(t("cbStarts"))}</span>${S.starts.map(nodeChip).join("")}</div>` : "") + S.byKind.map((k) => fold2(`cbk-${k.kind}`, `${t("cbKind_" + k.kind)} \xB7 ${k.items.length}`, `<div class="ci-chips">${k.items.map((i) => nodeChip({ ...i, kind: k.kind })).join("")}</div>`)).join("") + `<div class="ci-muted">${esc6(t("cbSearchHint").replace("{all}", String(S.total)))}</div>`;
   const setting = fold2("cb-basis", t("cbBasisFold"), `<div class="ci-muted">${esc6(v.basis)}</div>`) + graph + `<div class="ci-cbfind">${finder}</div>` + (S.hidden ? `<div class="ci-muted">${esc6(t("cbHidden").replace("{n}", String(S.hidden)))}</div>` : "");
   const html = sec("cb-setting", t("cbSetting"), setting, tip2("cbSettingTip"), "ci-keep");
@@ -74976,6 +75315,7 @@ function namesChange(b) {
 
 // src/core/ui/inspector.ts
 var esc8 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var CLOSE_ICON3 = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 var chip4 = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc8(s)}</span>`;
 var btn5 = (label4, attrs, tone = "") => `<button type="button" class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc8(label4)}</button>`;
 var sec2 = (id2, label4, inner, extra = "", tipHtml = "", headCls = "") => `<section class="ci-sec" data-sec="${id2}"><h4 class="ci-sec-h${headCls ? ` ${headCls}` : ""}"><span>${esc8(label4)}</span>${tipHtml}<span class="ci-sp"></span>${extra}</h4>${inner}</section>`;
@@ -75470,7 +75810,7 @@ function createInspector(d) {
     const head = `<div class="ci-headbar"><div class="ci-heading"><b>${esc8(t("inspect"))}</b>${v ? `<span class="ci-clock">\u23F1 ${esc8(v.time)}</span>` : ""}</div>
       ${v ? `<button class="menu_button ci-btn ci-nsfw${E2().nsfwMode() ? " ci-nsfw-on" : ""}" data-act="nsfw" title="${esc8(t("nsfwTip"))}">${esc8(t(E2().nsfwMode() ? "nsfwOn" : "nsfwOff"))}</button>` : ""}
       <label class="ci-spoil" title="${esc8(t("spoilers"))}"><input type="checkbox" data-act="spoilers" ${spoilers ? "checked" : ""}><span>${esc8(t("ciSpoilers"))}</span></label>
-      <button class="menu_button ci-x" data-act="close" title="${esc8(t("ciClose"))}">\u2715</button></div>`;
+      <button class="menu_button ci-x" data-act="close" title="${esc8(t("ciClose"))}" aria-label="${esc8(t("ciClose"))}">${CLOSE_ICON3}</button></div>`;
     const tools2 = `<div class="ci-tools"><div class="ci-search"><input class="text_pole ci-filter" type="search" placeholder="${esc8(t("ciFilter"))}" value="${esc8(filters.get(tab) || "")}"><span class="ci-count"></span></div>${pg.secs.length > 1 ? `<div class="ci-jumps">${pg.secs.map((x) => `<button class="ci-jump" data-jump="${x.id}">${esc8(x.label)}</button>`).join("")}</div>` : ""}</div>`;
     const main = `<div class="ci-page">${pg.html}<div class="ci-empty ci-nomatch" hidden>${esc8(t("ciNoMatch"))}</div></div>`;
     const html = `${head}<div class="ci-grid"><nav class="ci-nav">${n.html}</nav><div class="ci-main">${tools2}<div class="ci-scroll">${main}</div></div></div>`;
@@ -76503,7 +76843,7 @@ function parseAffinity(text2, aliases = "") {
 }
 
 // src/hosts/sillytavern/story.ts
-var validAlias = (s) => /^[\p{L}_][\p{L}\d_-]{0,39}$/u.test(s) && !/^(?:story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|affinity|selection|options|think|thinking|acg_think|analysis|reasoning|script|style|updatevariable|statusplaceholderimpl|jsonpatch)$/i.test(s);
+var validAlias = (s) => /^[\p{L}_][\p{L}\d_-]{0,39}$/u.test(s) && !/^(?:story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|affinity|selection|options|think|thinking|acg_think|analysis|reasoning|script|style|updatevariable|statusplaceholderimpl|jsonpatch|update_analysis|json_patch)$/i.test(s);
 function formatAliases(format2 = {}, aliases = "") {
   const names5 = panelTags(aliases);
   const safe4 = (s = "") => validAlias(s) && !names5.includes(s.toLowerCase()) ? s.toLowerCase() : "";
@@ -76562,25 +76902,134 @@ function narrativeIdentity(text2) {
   const out = text2.replace(pattern, (whole, inner) => /<(?!\/?(?:nl|characters|size)(?=[\s/>]))[\/\p{L}_!]/iu.test(inner) ? whole : "");
   return /<\/?bbi_image\b/i.test(out) || !out.trim() ? text2 : out;
 }
+var FOOTER_BLOCK_TAG = "selection|options|action|branches|details";
+function stripTrailingPlaceholders(text2) {
+  if (!/<StatusPlaceHolderImpl\b/i.test(text2)) return text2;
+  const hits = [];
+  for (const m of text2.matchAll(/<StatusPlaceHolderImpl\s*\/?>/gi))
+    hits.push({ start: m.index, end: m.index + m[0].length });
+  let boundary = text2.length;
+  const toStrip = [];
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const gap = text2.slice(hits[i].end, boundary);
+    if (!/^(?:\s|<!--[\s\S]*?-->)*$/.test(gap)) break;
+    toStrip.push(hits[i]);
+    boundary = hits[i].start;
+  }
+  if (!toStrip.length) return text2;
+  let out = text2;
+  for (const h of toStrip) out = out.slice(0, h.start) + out.slice(h.end);
+  const trimmed = out.trimEnd();
+  return trimmed ? trimmed : text2;
+}
+function parseTrailingFooter(suffix, outer) {
+  const wsRe = /\s+/y;
+  const placeholderRe = /<StatusPlaceHolderImpl\s*\/?>/iy;
+  const openFooterRe = new RegExp(`<(${FOOTER_BLOCK_TAG})(?:\\s[^<>]*)?>`, "iy");
+  const closeFooterRe = new RegExp(`<\\/(${FOOTER_BLOCK_TAG})\\s*>`, "iy");
+  const anyFooterTagRe = new RegExp(`<\\/?(?:${FOOTER_BLOCK_TAG})(?=[\\s/>]|$)`, "iy");
+  const forbiddenRe = new RegExp(`<\\/?(?:story_scene|UpdateVariable|JSONPatch|json_patch|${outer})(?=[\\s/>])`, "iy");
+  let pos = 0, out = "";
+  while (pos < suffix.length) {
+    wsRe.lastIndex = pos;
+    const ws = wsRe.exec(suffix);
+    if (ws) {
+      out += ws[0];
+      pos = wsRe.lastIndex;
+      continue;
+    }
+    if (suffix.startsWith("<!--", pos)) {
+      const end = suffix.indexOf("-->", pos + 4);
+      if (end < 0) return null;
+      out += suffix.slice(pos, end + 3);
+      pos = end + 3;
+      continue;
+    }
+    placeholderRe.lastIndex = pos;
+    if (placeholderRe.exec(suffix)) {
+      pos = placeholderRe.lastIndex;
+      continue;
+    }
+    openFooterRe.lastIndex = pos;
+    const open = openFooterRe.exec(suffix);
+    if (!open) return null;
+    const blockStart = pos;
+    const stack = [open[1].toLowerCase()];
+    pos = openFooterRe.lastIndex;
+    while (stack.length) {
+      const next = suffix.indexOf("<", pos);
+      if (next < 0) return null;
+      pos = next;
+      if (suffix.startsWith("<!--", pos)) {
+        const end = suffix.indexOf("-->", pos + 4);
+        if (end < 0) return null;
+        pos = end + 3;
+        continue;
+      }
+      forbiddenRe.lastIndex = pos;
+      if (forbiddenRe.exec(suffix)) return null;
+      closeFooterRe.lastIndex = pos;
+      const close = closeFooterRe.exec(suffix);
+      if (close) {
+        if (stack.pop() !== close[1].toLowerCase()) return null;
+        pos = closeFooterRe.lastIndex;
+        continue;
+      }
+      openFooterRe.lastIndex = pos;
+      const nested = openFooterRe.exec(suffix);
+      if (nested) {
+        stack.push(nested[1].toLowerCase());
+        pos = openFooterRe.lastIndex;
+        continue;
+      }
+      anyFooterTagRe.lastIndex = pos;
+      if (anyFooterTagRe.exec(suffix)) return null;
+      pos++;
+    }
+    out += suffix.slice(blockStart, pos);
+  }
+  return out;
+}
 function withoutVariableFooter(text2) {
-  const body2 = text2.replace(/<StatusPlaceHolderImpl\s*\/>\s*$/i, "");
-  const tail = body2.match(/<UpdateVariable\s*>((?:(?!<\/?(?:UpdateVariable|story_scene)\b)[\s\S])*)<\/UpdateVariable\s*>(?=\s*(?:<selection(?:\s[^<>]*)?>[\s\S]*?<\/selection\s*>\s*)?$)/i);
-  if (!tail) return body2.trim() ? body2 : text2;
-  if (!/<JSONPatch\s*>[\s\S]*?<\/JSONPatch\s*>/i.test(tail[1])) return text2;
-  const rest = body2.slice(0, tail.index);
-  return rest.trim() && !/<\/?UpdateVariable\b/i.test(rest) ? (rest + body2.slice(tail.index + tail[0].length)).trimEnd() : text2;
+  const body2 = stripTrailingPlaceholders(text2);
+  const strip = (outer, inner) => {
+    const openRe = new RegExp(`<${outer}\\s*>`, "gi");
+    const opens = [...body2.matchAll(openRe)];
+    if (!opens.length) return null;
+    if (opens.length > 1) return text2;
+    const open = opens[0];
+    const openStart = open.index, openEnd = openStart + open[0].length;
+    const closeRe = new RegExp(`<\\/${outer}\\s*>`, "gi");
+    closeRe.lastIndex = openEnd;
+    const close = closeRe.exec(body2);
+    if (!close) return text2;
+    const innerText = body2.slice(openEnd, close.index);
+    if (/<\/?story_scene(?=[\s/>])/i.test(innerText) || !inner.test(innerText)) return text2;
+    const rest = body2.slice(0, openStart);
+    const outerRe = new RegExp(`<\\/?${outer}(?=[\\s/>])`, "i");
+    if (!rest.trim() || outerRe.test(rest)) return text2;
+    const after = parseTrailingFooter(body2.slice(close.index + close[0].length), outer);
+    if (after === null) return text2;
+    if (!after.trim()) return rest.trimEnd();
+    return (/\r?\n$/.test(rest) ? rest.replace(/(?:\r?\n){2,}$/, "\n\n") + after.replace(/^(?:\r?\n)+/, "") : rest + after).trimEnd();
+  };
+  const classic = strip("UpdateVariable", /<JSONPatch\s*>[\s\S]*?<\/JSONPatch\s*>/i);
+  if (classic !== null) return classic;
+  const lower = strip("update", /<json_patch\s*>[\s\S]*?<\/json_patch\s*>/i);
+  if (lower !== null) return lower;
+  return body2.trim() ? body2 : text2;
 }
 function storyForReview(raw2, aliases = "", format2 = {}) {
   const { scene, status: status2 } = formatAliases(format2, aliases);
   const { tags: customExclude } = parseExcludeTags(format2.exclude, aliases, scene, status2);
   const original = raw2;
   raw2 = withoutVariableFooter(raw2);
-  if (/<\/?UpdateVariable\b/i.test(raw2)) return original;
+  if (/<\/?(?:UpdateVariable|json_patch)\b/i.test(raw2)) return original;
   if (!/<story_scene[\s>]/i.test(raw2) && (!scene || !raw2.toLowerCase().includes("<" + scene))) {
     return customExclude.length ? stripBalancedCustom(raw2, customExclude) : raw2;
   }
   const extra = [scene, status2, ...customExclude].filter(Boolean).map((s) => "|" + escapeRegex(s)).join("");
-  const tags = new RegExp(String.raw`<(\/?)(story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|think|thinking|acg_think|${panelTags(aliases).map(escapeRegex).join("|")}|selection|options${extra})(?:\s[^<>]*)?>`, "gi");
+  const tags = new RegExp(String.raw`<(\/?)(story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|think|thinking|acg_think|${panelTags(aliases).map(escapeRegex).join("|")}|selection|options|action|branches${extra})(?:\s[^<>]*)?>`, "gi");
   const parts2 = [];
   const stack = [];
   let cursor = 0;
@@ -76626,6 +77075,7 @@ function storyForRetainedReview(raw2, aliases = "", format2 = {}) {
   const { tags: customExclude } = parseExcludeTags(format2.exclude, aliases, scene, status2);
   let text2 = withoutVariableFooter(raw2);
   text2 = text2.replace(/<!--[\s\S]*?-->/g, "");
+  text2 = withoutVariableFooter(text2);
   for (const tag3 of ["thinking", "think", "acg_think", "cot"]) {
     const reBlock = new RegExp(`<${tag3}(?:\\s[^<>]*)?>[\\s\\S]*?<\\/${tag3}\\s*>`, "gi");
     text2 = text2.replace(reBlock, "");
@@ -76646,6 +77096,7 @@ function storyForRetainedReview(raw2, aliases = "", format2 = {}) {
     "branches",
     "selection",
     "options",
+    "action",
     "bbi_image",
     "anti_protagonist_halo_protocol",
     "butterfly_effect_protocol",
@@ -83792,12 +84243,14 @@ function symbol(name4) {
 var style = `
 #ce-monitor {--bg:var(--ce-bg);--card:var(--ce-card);--ink:var(--ce-ink);--muted:var(--ce-muted);--line:var(--ce-line);--mint:var(--ce-good);--blue:var(--ce-accent);--red:var(--ce-bad);--gold:var(--ce-caution);
 background:var(--bg);color:var(--ink);
-font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:dark;text-shadow:none;}
+font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(--ce-scheme, dark);text-shadow:none;}
 #ce-monitor[open]{display:flex;flex-direction:column}
-#ce-monitor::backdrop{background:#0208139c;backdrop-filter:blur(3px)}
+#ce-monitor::backdrop{background:color-mix(in srgb,var(--ce-bg) 74%,transparent);backdrop-filter:blur(3px)}
 #ce-monitor *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere;text-shadow:none}
 #ce-monitor button{display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--ink);background:var(--ce-raised);border:1px solid var(--ce-border);padding:7px 12px;border-radius:9px;margin:0;cursor:pointer;line-height:1.4;min-height:40px;white-space:normal;font:inherit;box-shadow:none}
-#ce-monitor button:hover{filter:brightness(1.18)}
+#ce-monitor button:hover:not(:disabled){border-color:var(--ce-accent);background:var(--ce-selected)}
+#ce-monitor button.primary:hover:not(:disabled){background:var(--ce-accent);border-color:var(--ce-accent);color:var(--ce-on);opacity:.92}
+#ce-monitor button.jump:hover:not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent);border-color:currentColor}
 #ce-monitor button:focus-visible,#ce-monitor summary:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
 #ce-monitor button:disabled{opacity:.5;cursor:default}
 #ce-monitor header,#ce-monitor footer,#ce-monitor .bar{display:flex;align-items:center;gap:10px;flex-shrink:0}
@@ -83823,12 +84276,12 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:dark;
 #ce-monitor .num{font:12px ui-monospace,monospace;background:var(--ce-raised);border-radius:7px;text-align:center;padding:6px 2px;color:var(--tone)}
 #ce-monitor .step[open] .num{box-shadow:inset 0 0 0 1px var(--tone)}
 #ce-monitor .time{text-align:right;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-#ce-monitor .state{font-size:12px;text-align:center;border-radius:6px;padding:3px;color:var(--tone);background:#ffffff08}
+#ce-monitor .state{font-size:12px;text-align:center;border-radius:6px;padding:3px;color:var(--tone);background:color-mix(in srgb,var(--tone,var(--mint)) 12%,var(--ce-panel))}
 #ce-monitor .state::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:2px}
 #ce-monitor .sub{padding:4px 10px 13px 49px;color:var(--ce-muted);white-space:pre-wrap;font-size:13px}
 #ce-monitor .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 10px;white-space:pre-wrap}
-#ce-monitor .problem{background:#32272e;border-color:#763f48;color:#ffccc7}
-#ce-monitor .warn{background:#322e25;border-color:#625338;color:var(--gold)}
+#ce-monitor .problem{background:color-mix(in srgb,var(--ce-error) 86%,var(--ce-card));border-color:color-mix(in srgb,var(--ce-bad) 48%,var(--ce-line));color:color-mix(in srgb,var(--ce-bad) 88%,var(--ce-ink))}
+#ce-monitor .warn{background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-card));border-color:color-mix(in srgb,var(--ce-caution) 46%,var(--ce-line));color:var(--gold)}
 #ce-monitor .jump{font-size:13px;background:transparent;color:inherit;border-color:currentColor;margin-top:7px}
 #ce-monitor .ok{color:var(--mint)}
 #ce-monitor .spread{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
@@ -83837,7 +84290,8 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:dark;
 #ce-monitor footer{padding:11px 20px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
 #ce-monitor footer .feedback{flex:1 1 190px;line-height:1.4}
 #ce-monitor .primary{background:var(--ce-accent);border-color:var(--ce-accent);color:var(--ce-on);font-weight:700}
-#ce-monitor .close{width:42px;height:42px;font-size:21px;padding:0}
+#ce-monitor .close{width:40px;height:40px;min-width:40px;min-height:40px;font-size:21px;padding:0;border-radius:10px;background:transparent;border:1px solid var(--ce-line);color:var(--ce-ink)}
+#ce-monitor button.close:hover:not(:disabled){background:var(--ce-raised);border-color:var(--ce-accent);color:var(--ce-ink)}
 #ce-monitor .preview{display:block;width:100%;height:40dvh;white-space:pre-wrap;font:13px/1.65 ui-monospace,monospace;text-align:left;padding:11px;background:var(--ce-control);border:1px solid var(--line);color:var(--ink);user-select:text}
 #ce-monitor [hidden]{display:none!important}
 #ce-monitor .group-title{display:flex;align-items:center;gap:8px;padding:10px 2px 7px;color:var(--ce-muted);font-size:12px;letter-spacing:.04em;font-weight:650}
@@ -83866,7 +84320,7 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:dark;
 #ce-monitor .step{padding-inline:3px}
 #ce-monitor .tool,#ce-monitor .kinds{padding:6px 10px}
 #ce-monitor .tool select{font-size:16px;min-height:44px}
-#ce-monitor .close{width:44px}
+#ce-monitor .close{width:44px;height:44px;min-width:44px;min-height:44px}
 #ce-monitor .title+.small{display:none}
 #ce-monitor .summary{grid-template-columns:25px 1fr 57px 61px;gap:5px;padding:8px 1px;min-height:49px;font-size:13px}
 #ce-monitor .state::before{display:none}
@@ -84342,7 +84796,7 @@ function formatDbModeLabel(mode) {
   return "";
 }
 function serverRulesMismatch() {
-  const local = true ? "eda9702a800e1a056ad56ed32cdc45b327de93f5dbf5c86d08c7c577e156c003" : "";
+  const local = true ? "8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721" : "";
   const remote2 = memoryServerRules();
   return Boolean(local && remote2 && local !== remote2);
 }
@@ -85729,11 +86183,58 @@ function frame(c, entries) {
     panel: panel2
   };
 }
+var CLOCK_PATHS = [
+  ["\u4E16\u754C", "\u5F53\u524D\u65F6\u95F4"],
+  ["\u4E16\u754C", "\u65F6\u95F4"],
+  ["\u5F53\u524D\u65F6\u95F4"],
+  ["world", "current_time"],
+  ["world", "time"],
+  ["current_time"],
+  ["currentTime"]
+];
+var SPLIT_CLOCK_PAIRS = [
+  [["\u4E16\u754C", "\u65E5\u671F"], ["\u4E16\u754C", "\u65F6\u95F4"]],
+  [["\u4E16\u754C", "\u5F53\u524D\u65E5\u671F"], ["\u4E16\u754C", "\u5F53\u524D\u65F6\u95F4"]],
+  [["\u4E16\u754C", "\u5F53\u524D\u65E5\u671F"], ["\u4E16\u754C", "\u65F6\u95F4"]],
+  [["\u4E16\u754C\u4FE1\u606F", "\u65E5\u671F"], ["\u4E16\u754C\u4FE1\u606F", "\u65F6\u95F4"]],
+  [["\u4E16\u754C\u4FE1\u606F", "\u5E74\u5386"], ["\u4E16\u754C\u4FE1\u606F", "\u65F6\u95F4"]],
+  [["\u65E5\u671F"], ["\u65F6\u95F4"]],
+  [["\u5F53\u524D\u65E5\u671F"], ["\u5F53\u524D\u65F6\u95F4"]],
+  [["world", "date"], ["world", "time"]],
+  [["world", "current_date"], ["world", "current_time"]],
+  [["world", "current_date"], ["world", "time"]],
+  [["date"], ["time"]],
+  [["current_date"], ["current_time"]],
+  [["currentDate"], ["currentTime"]]
+];
+function unwrapClockValue(root, path2) {
+  let v = path2.reduce((o, k) => get(o, k), root);
+  if (Array.isArray(v)) v = get(v, "0");
+  return v;
+}
+function parseClockStamp(raw2) {
+  const norm3 = raw2.trim().normalize("NFKC");
+  const m = norm3.match(/^[^\d<>]{0,12}(\d{1,6})\s*[-/.年]\s*(\d\d?)\s*[-/.月]\s*(\d\d?)日?(?:\s*(?:\((?:(?:[周週]|星期)?[一二三四五六日天]|[月火水木金土日](?:曜日)?|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?\.?)\)|(?:[周週]|星期)[一二三四五六日天]|[月火水木金土日]曜日|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?\.?\b))?(?:[\s,T]+|(?<=\))\s*)(\d\d?):(\d\d)(?::\d\d)?(?:\s*(?:[-–—―~～〜至到]|から)\s*(\d\d?):(\d\d)(?::\d\d)?)?$/i);
+  if (!m) return;
+  const [y, mo, d, h1, mi1] = m.slice(1, 6).map(Number);
+  let dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(y, mo - 1, d);
+  if (mo < 1 || mo > 12 || !d || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d || h1 > 23 || mi1 > 59) return;
+  let h = h1, miStr = m[5];
+  if (m[6] !== void 0 && m[7] !== void 0) {
+    const h2 = Number(m[6]), mi2 = Number(m[7]);
+    if (h2 > 23 || mi2 > 59) return;
+    if (h2 * 60 + mi2 < h1 * 60 + mi1) dt = new Date(dt.getTime() + 864e5);
+    h = h2;
+    miStr = m[7];
+  }
+  return dt.getUTCFullYear() + "-" + (dt.getUTCMonth() + 1) + "-" + dt.getUTCDate() + " " + h + ":" + miStr;
+}
 function mappedClock(c, p, floor) {
   if (p?.clock === "off") return;
   const sample = frame(c, floor == null ? void 0 : [{ index: floor }]);
   if (!sample.ready || floor != null && sample.floor !== floor) return;
-  let paths = [["\u4E16\u754C", "\u5F53\u524D\u65F6\u95F4"], ["\u4E16\u754C", "\u65F6\u95F4"], ["\u5F53\u524D\u65F6\u95F4"], ["world", "current_time"], ["world", "time"], ["current_time"], ["currentTime"]];
+  let paths = CLOCK_PATHS;
   if (p?.clock) try {
     paths = [pathOf(p.clock)];
   } catch {
@@ -85741,25 +86242,21 @@ function mappedClock(c, p, floor) {
   }
   const stamps = /* @__PURE__ */ new Set();
   for (const path2 of paths) {
-    let v = path2.reduce((o, k) => get(o, k), sample.mvu);
-    if (Array.isArray(v)) v = get(v, "0");
+    const v = unwrapClockValue(sample.mvu, path2);
     if (typeof v !== "string" || v.length > 96) continue;
-    const norm3 = v.trim().normalize("NFKC");
-    const m = norm3.match(/^[^\d<>]{0,12}(\d{1,6})\s*[-/.年]\s*(\d\d?)\s*[-/.月]\s*(\d\d?)日?(?:\s*(?:\((?:(?:[周週]|星期)?[一二三四五六日天]|[月火水木金土日](?:曜日)?|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?\.?)\)|(?:[周週]|星期)[一二三四五六日天]|[月火水木金土日]曜日|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?\.?\b))?(?:[\s,T]+|(?<=\))\s*)(\d\d?):(\d\d)(?::\d\d)?(?:\s*(?:[-–—―~～〜至到]|から)\s*(\d\d?):(\d\d)(?::\d\d)?)?$/i);
-    if (!m) continue;
-    const [y, mo, d, h1, mi1] = m.slice(1, 6).map(Number);
-    let dt = /* @__PURE__ */ new Date(0);
-    dt.setUTCFullYear(y, mo - 1, d);
-    if (mo < 1 || mo > 12 || !d || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d || h1 > 23 || mi1 > 59) continue;
-    let h = h1, miStr = m[5];
-    if (m[6] !== void 0 && m[7] !== void 0) {
-      const h2 = Number(m[6]), mi2 = Number(m[7]);
-      if (h2 > 23 || mi2 > 59) continue;
-      if (h2 * 60 + mi2 < h1 * 60 + mi1) dt = new Date(dt.getTime() + 864e5);
-      h = h2;
-      miStr = m[7];
+    const stamp5 = parseClockStamp(v);
+    if (stamp5) stamps.add(stamp5);
+  }
+  if (!p?.clock && !stamps.size) {
+    for (const [datePath, timePath] of SPLIT_CLOCK_PAIRS) {
+      const d = unwrapClockValue(sample.mvu, datePath);
+      const t2 = unwrapClockValue(sample.mvu, timePath);
+      if (typeof d !== "string" || typeof t2 !== "string" || d.length > 96 || t2.length > 48) continue;
+      const ds = d.trim(), ts = t2.trim();
+      if (!ds || !ts) continue;
+      const stamp5 = parseClockStamp(`${ds} ${ts}`);
+      if (stamp5) stamps.add(stamp5);
     }
-    stamps.add(dt.getUTCFullYear() + "-" + (dt.getUTCMonth() + 1) + "-" + dt.getUTCDate() + " " + h + ":" + miStr);
   }
   return stamps.size === 1 ? [...stamps][0] : void 0;
 }
@@ -85883,15 +86380,22 @@ var TITLE_CREDENTIAL_TRAP_RE = /__proto__|prototype|constructor|password|api[_ -
 var INITVAR_TITLE_RE = /(?:\[InitVar\]|\binitvar\b|mvu[_ -]?init|变量初始化)/i;
 var INITVAR_BODY_RE = /<\s*initvar(?=[\s/>])|\[InitVar\]/i;
 var CREDENTIAL_KEY_RE = /^(__proto__|prototype|constructor)$|password|api[_ -]?key|token|cookie|credential|secret[_ -]?id|authorization|私钥|密码|密钥|凭据|令牌|session[_ -]?id|access[_ -]?key|private[_ -]?key/i;
+var DOLLAR_META_KEY_RE = /^\$(?:meta|schema|ref|defs|id|comment|vocabulary|dynamicref|dynamicanchor|anchor|recursiveref|recursiveanchor|template|extensible|strictset|stricttemplate|required)$/i;
 var SCHEMA_META_KEY_RE = /^(?:template|extensible|strictSet|strictTemplate|required|additionalProperties|validator|zod|schema|updateRule|updateRules|update_rule|update_rules|mvu_rule|mvu_rules|rule_?prompt|rules_?prompt|output_?format|outputFormat|prompt|system_?prompt|systemPrompt|instruction|instructions|更新规则|变量规则|输出格式|输出规则|提示词|系统提示|系统指令|变量更新|更新说明|格式规范|约束规则)$/i;
 var PRIVATE_PREFIX_RE = /^(?:_|私有|隐藏|私密|private|hidden)/i;
+function isDollarMetaKey(key2) {
+  if (!key2.startsWith("$")) return false;
+  const bare = key2.slice(1);
+  if (!bare) return true;
+  return DOLLAR_META_KEY_RE.test(key2) || SCHEMA_META_KEY_RE.test(bare) || PRIVATE_PREFIX_RE.test(bare) || PROTO_KEYS.has(bare);
+}
 var HTML_OR_XML_TAG_RE = /<\s*\/?\s*[a-z!][\w:-]*(?:\s[^<>]*)?>/i;
 var ASSET_UNSAFE_RE = /[\u0000-\u001f]|\{\{|<\/?[a-z]/i;
 var URL_SCHEME_RE = /(?:https?|file|javascript|vbscript):\/\//i;
 var RAW_BASE64_BLOB_RE = /^[A-Za-z0-9+/]{80,}={0,2}$/;
 var PROMPT_INJECTION_RE = /ignore\s+(?:all|any|previous|above|prior)\s+(?:instructions?|rules?|prompts?)|disregard\s+(?:all|previous)|system\s*prompt|you\s+are\s+now|jailbreak|developer\s+mode|忽略.{0,12}(?:以上|之前|所有|全部)?(?:指令|规则|提示|限制|设定)|无视.{0,12}(?:指令|规则|限制)|系统提示|越狱|覆盖.{0,8}指令|必须按照.{0,12}输出|每次回复.{0,12}(?:必须|务必|请).{0,16}(?:输出|附带|包裹)/iu;
 var DIRECTIVE_PROSE_RE = /每次回复|每轮(?:回复|结束|更新)?|更新规则|输出格式|严禁输出|禁止输出|必须输出|请务必|UpdateVariable|JSONPatch|\bstat_data\b|\bgetMvuData\b|\bsetMvuData\b|\[InitVar\]|\[CANON_ENGINE_TASK:|always\s+output|must\s+include|every\s+turn/i;
-var LIST_COLLECTION_KEY_RE = /^(?:背包|物品栏?|道具栏?|行囊|随身物品|库存|装备栏?|当前装备|已装备|技能|特质|标签|成员|同伴|队友|关系|任务|目标|规则|债务|借贷|流水|inventory|items?|bag|backpack|equipment|equipped|gear|skills?|traits?|tags?|members?|companions?|allies|enemies|quests?|goals?|rules?|debts?|loans?|transactions?|list|array)$/i;
+var LIST_COLLECTION_KEY_RE = /^(?:背包|物品栏?|道具栏?|行囊|随身物品|库存|装备栏?|当前装备|已装备|武器栏?|护甲栏?|防具栏?|技能|特质|标签|成员|同伴|队友|关系|任务|目标|规则|债务|借贷|流水|inventory|items?|bag|backpack|equipment|equipped|gear|weapons?|armors?|skills?|traits?|tags?|members?|companions?|allies|enemies|quests?|goals?|rules?|debts?|loans?|transactions?|list|array)$/i;
 var TUPLE_COMMENT_HINT_RE = /更新|修改|规则|不可|范围|说明|备注|注释|初始|默认|格式|记录|描述|当前|状态|触发|条件|递增|递减|每次|回合|每轮|限制|上限|下限|只读|comment|note|desc|update|rule|range|format|default|readonly|private|annotation|hint|tip|do not|never/i;
 var MONEY_STR_RE = /^(0|[1-9]\d{0,12})(\.\d{1,2})?$/;
 var DANGEROUS_BLOCK_RE = /<\s*(script|style|iframe|UpdateVariable|JSONPatch|StatusPlaceHolder|StatusBar|status_current_variable|variableupdate)(?=[\s/>])[^>]*?(?:\/\s*>|>[\s\S]*?<\s*\/\s*\1\s*>)/gi;
@@ -86904,7 +87408,7 @@ function tryParseFlat(text2, budget) {
   return matched > 0 ? { data: root } : null;
 }
 function unwrapStatDataContainer(data) {
-  const keys4 = Object.keys(data).filter((k) => !k.startsWith("$"));
+  const keys4 = Object.keys(data).filter((k) => !isDollarMetaKey(k));
   if (keys4.length === 1 && /^(?:stat_data|variables|init_?var)$/i.test(keys4[0])) {
     const inner = Object.getOwnPropertyDescriptor(data, keys4[0])?.value;
     if (isPlainRecord2(inner)) return unwrapStatDataContainer(inner);
@@ -87021,7 +87525,7 @@ function parseInitVarData(raw2) {
 }
 function isSanitizedKeyAllowed(key2) {
   if (!key2 || key2.length > INITVAR_LIMITS.maxKeyLength) return false;
-  if (key2.startsWith("$")) return false;
+  if (isDollarMetaKey(key2)) return false;
   if (PROTO_KEYS.has(key2)) return false;
   if (PRIVATE_PREFIX_RE.test(key2)) return false;
   if (SCHEMA_META_KEY_RE.test(key2)) return false;
@@ -87298,16 +87802,18 @@ function extractInitVarLore(title3, content) {
   };
 }
 var PLAYER_CONTAINER_RE = /^(?:玩家|玩家信息|玩家状态|主角|主角信息|主角状态|player|player_?info|player_?status|protagonist|user|hero|mc)$/i;
+var GENERIC_CHAR_CONTAINER_RE = /^(?:人物|人物信息|人物状态|角色|角色信息|角色状态|character|character_?info|character_?status|char)$/i;
 var NPC_GROUP_RE = /^(?:角色|人物|npc|npcs|characters?|companions?|party|同伴|队友|配角|重要人物)$/i;
 var ITEM_FIELDS_RE = /^(?:背包|物品栏?|道具栏?|行囊|随身物品|库存|行李|物品|道具|inventory|items?|bag|backpack|belongings)$/i;
 var GEAR_FIELDS_RE = /^(?:当前装备|装备栏?|已装备|穿戴|装备|equipment|equipped|gear|loadout)$/i;
-var WEAPON_FIELDS_RE = /^(?:常用武器|当前武器|主武器|副武器|武器|护甲|防具|weapon|main_?weapon|armor)$/i;
+var WEAPON_FIELDS_RE = /^(?:常用武器|当前武器|主武器|副武器|武器栏?|护甲栏?|防具栏?|weapons?|main_?weapon|armors?)$/i;
 var EXPLICIT_WALLET_RE = /^(?:钱包|账户|钱袋|持有货币|currencies|wallet|accounts?|purse)$/i;
 var GENERIC_MONEY_SCALAR_RE = /^(?:资金|现金|金钱|金钱余额|余额|存款|货币|money|balance|cash|funds|currency)$/i;
 var CURRENCY_KEY_RE = /^(?:\p{Script=Han}{1,8}币|元宝|银两|铜钱|铜板|金镑|美元|欧元|日元|人民币|信用点|积分|灵石|魔石|仙玉|源石|贝利|摩拉|credits?|gold|silver|copper|dollars?|euros?|yen|coins?|gems?|crystals?|gp|sp|cp)$/iu;
 var DEBT_FIELDS_RE = /^(?:借贷|债务|欠款|借款|负债|外债|债项|debts?|loans?|obligations?)$/i;
 var CONTAINER_TYPE_RE = /^(?:容器|背包|箱|袋|储物|行囊|container|bag|chest|pouch)$/i;
 var PROPERTY_TYPE_RE = /^(?:不动产|房产|地产|领地|房屋|店铺|庄园|property|estate|house|shop)$/i;
+var SINGLE_ITEM_ATTR_RE = /^(?:名称|名字|物品名|道具名|数量|数目|件数|类别|类型|描述|说明|name|title|label|quantity|qty|count|type|category|kind|description|desc)$/i;
 function sanitizeAssetText(raw2, maxLen) {
   if (typeof raw2 !== "string" && typeof raw2 !== "number") return "";
   let s = String(raw2).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\{\{[^}]*\}\}/g, "").replace(/[{}]{2,}/g, "").replace(/<\/?[a-z][^>]*>/gi, "").replace(/<(?=\/?[a-z])/gi, "").replace(/\s+/g, " ").trim();
@@ -87392,6 +87898,18 @@ function resolveActorScope(root, actorName, isPlayer, warnings) {
         (k) => k.trim().toLowerCase() === normActor && isPlainRecord2(ownVal(root, k))
       );
       if (exactTop.length === 1) return ownVal(root, exactTop[0]);
+    }
+    const genericCharContainers = topKeys.filter((k) => {
+      if (!GENERIC_CHAR_CONTAINER_RE.test(k)) return false;
+      const val = ownVal(root, k);
+      return isPlainRecord2(val) && hasDirectAssetFields(val);
+    });
+    if (genericCharContainers.length === 1) {
+      return ownVal(root, genericCharContainers[0]);
+    }
+    if (genericCharContainers.length > 1) {
+      warnings.push(`\u68C0\u6D4B\u5230\u591A\u4E2A\u73A9\u5BB6\u5BB9\u5668\uFF08${genericCharContainers.join("\u3001")}\uFF09\uFF0C\u4E3A\u907F\u514D\u4E32\u8D26\u5DF2\u8DF3\u8FC7\u8BE5\u6761\u76EE`);
+      return null;
     }
     if (hasDirectAssetFields(root)) return root;
     return null;
@@ -87571,7 +88089,8 @@ function sniffInitVarAssets(entries, opts) {
         return;
       }
       if (isPlainRecord2(val)) {
-        const bal = findProp(val, /^(?:余额|数额|金额|金额总计|balance|amount|value)$/i);
+        const directBal = findProp(val, /^(?:余额|数额|金额|金额总计|balance|amount|value)$/i);
+        const bal = directBal !== void 0 ? directBal : CURRENCY_KEY_RE.test(key2) ? findProp(val, /^(?:数量|数目|quantity|qty|count)$/i) : void 0;
         const cur = sanitizeAssetText(findProp(val, /^(?:币种|单位|currency|unit)$/i), 100);
         const explicitName = sanitizeAssetText(findProp(val, /^(?:名称|名字|账户名|name|title|label)$/i), 100);
         if (bal !== void 0) {
@@ -87588,6 +88107,15 @@ function sniffInitVarAssets(entries, opts) {
         val.forEach((el, idx) => inspectWalletValue(String(idx), el, true));
       }
     };
+    const isCurrencyPurseValue = (val) => {
+      if (typeof val === "number") return formatStrictMoney(val, true) !== null;
+      if (typeof val === "string") return formatStrictMoney(val, true) !== null;
+      if (isPlainRecord2(val)) {
+        const b = findProp(val, /^(?:余额|数额|金额|金额总计|数量|数目|balance|amount|value|quantity|qty|count)$/i);
+        return b !== void 0 && formatStrictMoney(b, true) !== null;
+      }
+      return false;
+    };
     for (const k of explicitWallets) {
       inspectWalletValue(k, ownVal(scope2, k), true);
     }
@@ -87599,6 +88127,34 @@ function sniffInitVarAssets(entries, opts) {
       for (const k of genericMoneyKeys) {
         inspectWalletValue(k, ownVal(scope2, k), false);
       }
+    }
+    const nestedWalletKeys = /* @__PURE__ */ new Map();
+    for (const bagKey of scopeKeys2) {
+      if (!ITEM_FIELDS_RE.test(bagKey)) continue;
+      const bagVal = ownVal(scope2, bagKey);
+      if (!isPlainRecord2(bagVal)) continue;
+      const claimed = /* @__PURE__ */ new Set();
+      for (const subK of Object.keys(bagVal)) {
+        const subV = ownVal(bagVal, subK);
+        if (EXPLICIT_WALLET_RE.test(subK)) {
+          inspectWalletValue(subK, subV, true);
+          claimed.add(subK);
+        } else if (CURRENCY_KEY_RE.test(subK) && isCurrencyPurseValue(subV)) {
+          if (!capturedCurrenciesInEntry.has(subK.toLowerCase())) {
+            inspectWalletValue(subK, subV, false);
+          }
+          claimed.add(subK);
+        } else if (GENERIC_MONEY_SCALAR_RE.test(subK)) {
+          if (isPlainRecord2(subV) || Array.isArray(subV)) {
+            inspectWalletValue(subK, subV, true);
+            claimed.add(subK);
+          } else if (typeof subV === "string" && formatStrictMoney(subV, true)?.currency) {
+            inspectWalletValue(subK, subV, false);
+            claimed.add(subK);
+          }
+        }
+      }
+      if (claimed.size) nestedWalletKeys.set(bagVal, claimed);
     }
     const addItem = (rawName, rawCount, rawKind, rawCondition, rawLocation, rawSlot, isGear) => {
       const name4 = sanitizeAssetText(rawName, 100);
@@ -87667,7 +88223,7 @@ function sniffInitVarAssets(entries, opts) {
       if (m) return { name: m[1].trim(), count: Number(m[2]) };
       return { name: s.trim(), count: 1 };
     };
-    const inspectInventory = (container, isGear) => {
+    const inspectInventory = (container, isGear, depth = 0) => {
       if (container === null || container === void 0 || typeof container === "boolean") return;
       if (typeof container === "string") {
         const { name: name4, count: count2 } = parseInlineItemString(container);
@@ -87686,6 +88242,9 @@ function sniffInitVarAssets(entries, opts) {
           if (isGear && label4) {
             const { name: name4, count: count2 } = parseInlineItemString(val);
             addItem(name4, count2, "", "", "\u968F\u8EAB", label4, true);
+          } else if (label4 && WEAPON_FIELDS_RE.test(label4) && depth === 0) {
+            const slotName = /护甲|防具|armor/i.test(label4) ? "\u62A4\u7532" : "\u6B66\u5668";
+            addItem(val, 1, "", "", "\u968F\u8EAB", slotName, true);
           } else if (label4) {
             addItem(label4, 1, "", val, "\u968F\u8EAB", "", false);
           } else {
@@ -87698,7 +88257,35 @@ function sniffInitVarAssets(entries, opts) {
           if (label4) addItem(label4, 1, "", "", "\u968F\u8EAB", "", isGear);
           return;
         }
+        if (Array.isArray(val) && depth < 1) {
+          inspectInventory(
+            val,
+            isGear || !!label4 && (GEAR_FIELDS_RE.test(label4) || WEAPON_FIELDS_RE.test(label4)),
+            depth + 1
+          );
+          return;
+        }
         if (isPlainRecord2(val)) {
+          if (depth < 1 && label4) {
+            const hasNestedContainerVals = Object.values(val).some((v) => isPlainRecord2(v) || Array.isArray(v));
+            const hasSingleItemAttrs = findProp(val, SINGLE_ITEM_ATTR_RE) !== void 0;
+            if (ITEM_FIELDS_RE.test(label4) && (hasNestedContainerVals || !hasSingleItemAttrs)) {
+              inspectInventory(val, false, depth + 1);
+              return;
+            }
+            if (GEAR_FIELDS_RE.test(label4) && (hasNestedContainerVals || !hasSingleItemAttrs)) {
+              inspectInventory(val, true, depth + 1);
+              return;
+            }
+            if (WEAPON_FIELDS_RE.test(label4) && (hasNestedContainerVals || !hasSingleItemAttrs)) {
+              inspectInventory(val, true, depth + 1);
+              return;
+            }
+            if (!hasSingleItemAttrs && hasNestedContainerVals) {
+              inspectInventory(val, isGear, depth + 1);
+              return;
+            }
+          }
           const rawCount = findProp(val, /^(?:数量|数目|件数|quantity|qty|count)$/i);
           if (rawCount === 0 || rawCount === "0") return;
           const explicitName = sanitizeAssetText(
@@ -87714,11 +88301,15 @@ function sniffInitVarAssets(entries, opts) {
           );
           const locStr = sanitizeAssetText(findProp(val, /^(?:位置|存放|地点|location)$/i), 100);
           const explicitSlot = sanitizeAssetText(findProp(val, /^(?:部位|装备位|槽位|slot)$/i), 100);
-          const slot = explicitSlot || (isGear && label4 && label4 !== name4 ? label4 : "");
+          const isWeaponLabel = !!label4 && WEAPON_FIELDS_RE.test(label4);
+          const gearItem = isGear || isWeaponLabel;
+          const inferredSlot = isWeaponLabel ? /护甲|防具|armor/i.test(label4) ? "\u62A4\u7532" : "\u6B66\u5668" : label4;
+          const slot = explicitSlot || (gearItem && label4 && label4 !== name4 ? inferredSlot : "");
           const cond = [typeStr && !CONTAINER_TYPE_RE.test(typeStr) && !PROPERTY_TYPE_RE.test(typeStr) ? typeStr : "", descStr].filter(Boolean).join(" \xB7 ");
-          addItem(name4, rawCount ?? 1, typeStr, cond, locStr, slot, isGear);
+          addItem(name4, rawCount ?? 1, typeStr, cond, locStr, slot, gearItem);
         }
       };
+      const skipKeys = isPlainRecord2(container) ? nestedWalletKeys.get(container) : void 0;
       if (Array.isArray(container)) {
         container.forEach((el, i) => handleEntry(String(i), el));
       } else if (isPlainRecord2(container)) {
@@ -87727,6 +88318,7 @@ function sniffInitVarAssets(entries, opts) {
           handleEntry("0", container);
         } else {
           for (const k of Object.keys(container)) {
+            if (skipKeys?.has(k)) continue;
             handleEntry(k, ownVal(container, k));
           }
         }
@@ -87737,11 +88329,19 @@ function sniffInitVarAssets(entries, opts) {
       else if (GEAR_FIELDS_RE.test(k)) inspectInventory(ownVal(scope2, k), true);
       else if (WEAPON_FIELDS_RE.test(k)) {
         const w = ownVal(scope2, k);
+        const slotName = /护甲|防具|armor/i.test(k) ? "\u62A4\u7532" : "\u6B66\u5668";
         if (typeof w === "string" && !PLACEHOLDER_VALUE_RE.test(w)) {
-          const slotName = /护甲|防具|armor/i.test(k) ? "\u62A4\u7532" : "\u6B66\u5668";
           addItem(w, 1, "", "", "\u968F\u8EAB", slotName, true);
+        } else if (Array.isArray(w)) {
+          inspectInventory(w, true);
         } else if (isPlainRecord2(w)) {
-          inspectInventory({ [/护甲|防具|armor/i.test(k) ? "\u62A4\u7532" : "\u6B66\u5668"]: w }, true);
+          const hasNested = Object.values(w).some((v) => isPlainRecord2(v) || Array.isArray(v));
+          const hasSingle = findProp(w, SINGLE_ITEM_ATTR_RE) !== void 0;
+          if (hasNested || !hasSingle) {
+            inspectInventory(w, true);
+          } else {
+            inspectInventory({ [slotName]: w }, true);
+          }
         }
       }
     }
@@ -91602,7 +92202,7 @@ var FEEDBACK_CSS = `
   overflow-wrap: anywhere;
   word-break: break-word;
   font-family: var(--ce-font, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
-  color: var(--ce-ink, #f4f5fa);
+  color: var(--ce-ink);
   text-shadow: none;
 }
 #ce-atlas #at-why:has(.ce-err-card) {
@@ -91626,9 +92226,13 @@ var FEEDBACK_CSS = `
   padding: 13px 14px;
   margin: 8px 0;
   border-radius: 12px;
-  border: 1px solid rgba(255, 170, 169, 0.42);
-  border-left: 3px solid var(--ce-bad, #ffaaa9);
-  background: linear-gradient(180deg, rgba(64, 36, 46, 0.94), rgba(42, 23, 32, 0.96));
+  border: 1px solid color-mix(in srgb, var(--ce-bad) 42%, var(--ce-line));
+  border-left: 3px solid var(--ce-bad);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ce-error) 88%, var(--ce-card)),
+    color-mix(in srgb, var(--ce-error) 96%, var(--ce-panel))
+  );
   font-size: 13.5px;
   line-height: 1.55;
   text-align: left;
@@ -91640,9 +92244,13 @@ var FEEDBACK_CSS = `
 }
 .ce-err-card[data-err-kind="rate_limit"],
 .ce-err-card[data-err-kind="timeout"] {
-  border-color: rgba(255, 209, 125, 0.42);
-  border-left-color: var(--ce-caution, #ffd17d);
-  background: linear-gradient(180deg, rgba(62, 46, 26, 0.92), rgba(42, 31, 18, 0.95));
+  border-color: color-mix(in srgb, var(--ce-caution) 45%, var(--ce-line));
+  border-left-color: var(--ce-caution);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ce-caution) 16%, var(--ce-card)),
+    color-mix(in srgb, var(--ce-caution) 10%, var(--ce-panel))
+  );
 }
 .ce-err-head {
   display: flex;
@@ -91658,38 +92266,38 @@ var FEEDBACK_CSS = `
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  background: rgba(255, 170, 169, 0.18);
-  color: var(--ce-bad, #ffaaa9);
-  border: 1px solid rgba(255, 170, 169, 0.35);
+  background: color-mix(in srgb, var(--ce-bad) 18%, transparent);
+  color: var(--ce-bad);
+  border: 1px solid color-mix(in srgb, var(--ce-bad) 38%, transparent);
   white-space: nowrap;
 }
 .ce-err-card[data-err-kind="rate_limit"] .ce-err-badge,
 .ce-err-card[data-err-kind="timeout"] .ce-err-badge {
-  background: rgba(255, 209, 125, 0.16);
-  color: var(--ce-caution, #ffd17d);
-  border-color: rgba(255, 209, 125, 0.35);
+  background: color-mix(in srgb, var(--ce-caution) 16%, transparent);
+  color: var(--ce-caution);
+  border-color: color-mix(in srgb, var(--ce-caution) 38%, transparent);
 }
 .ce-err-title {
   font-size: 14.5px;
   font-weight: 700;
-  color: var(--ce-ink, #f4f5fa);
+  color: var(--ce-ink);
   line-height: 1.4;
 }
 .ce-err-reason {
   margin: 0;
-  color: #f3dce0;
+  color: color-mix(in srgb, var(--ce-ink) 92%, var(--ce-bad));
 }
 .ce-err-card[data-err-kind="rate_limit"] .ce-err-reason,
 .ce-err-card[data-err-kind="timeout"] .ce-err-reason {
-  color: #f7e9cf;
+  color: color-mix(in srgb, var(--ce-ink) 92%, var(--ce-caution));
 }
 .ce-err-suggestion {
   margin: 0;
   padding: 7px 10px;
   border-radius: 8px;
-  background: rgba(16, 17, 22, 0.48);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #dce0f2;
+  background: color-mix(in srgb, var(--ce-control) 78%, var(--ce-bg));
+  border: 1px solid color-mix(in srgb, var(--ce-line) 75%, transparent);
+  color: var(--ce-ink);
   font-size: 12.5px;
   line-height: 1.55;
 }
@@ -91717,9 +92325,9 @@ var FEEDBACK_CSS = `
   padding: 6px 12px !important;
   margin: 0;
   border-radius: 8px;
-  border: 1px solid var(--ce-border, #484c60) !important;
-  background: var(--ce-raised, #282b39) !important;
-  color: var(--ce-ink, #f4f5fa) !important;
+  border: 1px solid var(--ce-border) !important;
+  background: var(--ce-raised) !important;
+  color: var(--ce-ink) !important;
   font: 600 13px/1.35 var(--ce-font, system-ui, sans-serif) !important;
   white-space: normal !important;
   overflow-wrap: anywhere;
@@ -91730,33 +92338,43 @@ var FEEDBACK_CSS = `
 .ce-err-btn:hover:not(:disabled),
 .ce-empty-btn:hover:not(:disabled),
 .ce-partial-btn:hover:not(:disabled) {
-  border-color: var(--ce-accent, #b8b5ff) !important;
-  filter: brightness(1.12);
+  border-color: var(--ce-accent) !important;
+  background: var(--ce-selected) !important;
+  color: var(--ce-accent) !important;
 }
 .ce-err-btn.ce-btn-primary,
 .ce-empty-btn.ce-btn-primary,
 .ce-partial-btn.ce-btn-primary {
-  background: var(--ce-accent, #b8b5ff) !important;
-  border-color: var(--ce-accent, #b8b5ff) !important;
-  color: var(--ce-on, #201b46) !important;
+  background: var(--ce-accent) !important;
+  border-color: var(--ce-accent) !important;
+  color: var(--ce-on) !important;
   font-weight: 700 !important;
 }
-.ce-partial-bar.is-warn .ce-partial-btn.ce-btn-primary {
-  background: var(--ce-caution, #ffd17d) !important;
-  border-color: var(--ce-caution, #ffd17d) !important;
-  color: #261b08 !important;
+.ce-err-btn.ce-btn-primary:hover:not(:disabled),
+.ce-empty-btn.ce-btn-primary:hover:not(:disabled),
+.ce-partial-btn.ce-btn-primary:hover:not(:disabled) {
+  background: var(--ce-accent) !important;
+  border-color: var(--ce-accent) !important;
+  color: var(--ce-on) !important;
+  opacity: 0.92;
+}
+.ce-partial-bar.is-warn .ce-partial-btn.ce-btn-primary,
+.ce-partial-bar.is-warn .ce-partial-btn.ce-btn-primary:hover:not(:disabled) {
+  background: var(--ce-caution) !important;
+  border-color: var(--ce-caution) !important;
+  color: var(--ce-on) !important;
 }
 .ce-err-raw {
   margin: 2px 0 0 !important;
   padding: 0 !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid var(--ce-line) !important;
   border-radius: 8px !important;
-  background: rgba(16, 17, 22, 0.52) !important;
+  background: color-mix(in srgb, var(--ce-control) 82%, var(--ce-panel)) !important;
 }
 .ce-err-raw > summary {
   padding: 7px 10px !important;
   cursor: pointer;
-  color: var(--ce-muted, #b0b5c9) !important;
+  color: var(--ce-muted) !important;
   font-size: 12px;
   font-weight: 600;
   list-style: disclosure-closed inside;
@@ -91764,16 +92382,16 @@ var FEEDBACK_CSS = `
 }
 .ce-err-raw[open] > summary {
   list-style: disclosure-open inside;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--ce-ink, #f4f5fa) !important;
+  border-bottom: 1px solid var(--ce-line);
+  color: var(--ce-ink) !important;
 }
 .ce-err-raw > pre {
   margin: 0 !important;
   padding: 9px 10px !important;
   border: 0 !important;
   border-radius: 0 0 8px 8px !important;
-  background: var(--ce-control, #13151d) !important;
-  color: #c8cde0 !important;
+  background: var(--ce-control) !important;
+  color: var(--ce-ink) !important;
   font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
   white-space: pre-wrap !important;
   overflow-wrap: anywhere !important;
@@ -91790,22 +92408,28 @@ var FEEDBACK_CSS = `
   justify-content: center;
   text-align: center;
   gap: 8px;
-  padding: 24px 16px;
+  flex: none;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 20px 16px;
   margin: 10px 0;
   border-radius: 12px;
-  border: 1px dashed var(--ce-border, #484c60);
-  background: rgba(29, 32, 43, 0.72);
+  border: 1px dashed var(--ce-border);
+  background: color-mix(in srgb, var(--ce-card) 86%, var(--ce-panel));
 }
 .ce-empty-icon {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 40px;
   height: 40px;
   border-radius: 999px;
-  background: rgba(184, 181, 255, 0.14);
-  border: 1px solid rgba(184, 181, 255, 0.28);
-  color: var(--ce-accent, #b8b5ff);
+  background: color-mix(in srgb, var(--ce-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 30%, transparent);
+  color: var(--ce-accent);
 }
 .ce-empty-icon .ce-symbol {
   width: 20px;
@@ -91815,14 +92439,14 @@ var FEEDBACK_CSS = `
   margin: 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--ce-ink, #f4f5fa);
+  color: var(--ce-ink);
 }
 .ce-empty-desc {
   margin: 0;
   max-width: 44ch;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--ce-muted, #b0b5c9);
+  color: var(--ce-muted);
 }
 .ce-empty-actions {
   justify-content: center;
@@ -91838,22 +92462,34 @@ var FEEDBACK_CSS = `
   padding: 12px 14px;
   margin: 8px 0 14px;
   border-radius: 12px;
-  border: 1px solid var(--ce-line, #353947);
-  background: var(--ce-card, #1d202b);
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
 }
 .ce-partial-bar.is-ok {
-  border-color: rgba(118, 224, 187, 0.42);
-  background: linear-gradient(180deg, rgba(25, 53, 47, 0.85), rgba(20, 41, 38, 0.9));
+  border-color: color-mix(in srgb, var(--ce-good) 45%, var(--ce-line));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ce-ok) 88%, var(--ce-card)),
+    color-mix(in srgb, var(--ce-ok) 96%, var(--ce-panel))
+  );
 }
 .ce-partial-bar.is-warn {
-  border-color: rgba(255, 170, 169, 0.55);
-  border-left: 3px solid var(--ce-bad, #ffaaa9);
-  background: linear-gradient(180deg, rgba(64, 36, 46, 0.92), rgba(45, 25, 34, 0.95));
+  border-color: color-mix(in srgb, var(--ce-bad) 52%, var(--ce-line));
+  border-left: 3px solid var(--ce-bad);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ce-error) 88%, var(--ce-card)),
+    color-mix(in srgb, var(--ce-error) 96%, var(--ce-panel))
+  );
 }
 .ce-partial-bar.is-running {
-  border-color: rgba(184, 181, 255, 0.48);
-  border-left: 3px solid var(--ce-accent, #b8b5ff);
-  background: linear-gradient(180deg, rgba(40, 43, 57, 0.94), rgba(29, 32, 43, 0.96));
+  border-color: color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  border-left: 3px solid var(--ce-accent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ce-selected) 52%, var(--ce-card)),
+    color-mix(in srgb, var(--ce-raised) 65%, var(--ce-card))
+  );
 }
 .ce-partial-main {
   display: grid;
@@ -91869,7 +92505,7 @@ var FEEDBACK_CSS = `
 .ce-partial-label {
   font-size: 14px;
   font-weight: 700;
-  color: var(--ce-ink, #f4f5fa);
+  color: var(--ce-ink);
 }
 .ce-partial-status {
   display: inline-flex;
@@ -91878,16 +92514,16 @@ var FEEDBACK_CSS = `
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 700;
-  background: rgba(184, 181, 255, 0.16);
-  color: var(--ce-accent, #b8b5ff);
+  background: color-mix(in srgb, var(--ce-accent) 16%, transparent);
+  color: var(--ce-accent);
 }
 .ce-partial-bar.is-ok .ce-partial-status {
-  background: rgba(118, 224, 187, 0.18);
-  color: var(--ce-good, #76e0bb);
+  background: color-mix(in srgb, var(--ce-good) 18%, transparent);
+  color: var(--ce-good);
 }
 .ce-partial-bar.is-warn .ce-partial-status {
-  background: rgba(255, 170, 169, 0.22);
-  color: var(--ce-bad, #ffaaa9);
+  background: color-mix(in srgb, var(--ce-bad) 20%, transparent);
+  color: var(--ce-bad);
 }
 .ce-partial-stats {
   display: flex;
@@ -91895,26 +92531,26 @@ var FEEDBACK_CSS = `
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: var(--ce-muted, #b0b5c9);
+  color: var(--ce-muted);
   font-variant-numeric: tabular-nums;
 }
 .ce-partial-ok {
-  color: var(--ce-good, #76e0bb);
+  color: var(--ce-good);
   font-weight: 700;
 }
 .ce-partial-fail {
-  color: var(--ce-bad, #ffaaa9);
+  color: var(--ce-bad);
   font-weight: 700;
 }
 .ce-partial-total {
-  color: var(--ce-ink, #f4f5fa);
+  color: var(--ce-ink);
   font-weight: 600;
 }
 
 .ce-field-invalid {
-  border-color: var(--ce-bad, #ffaaa9) !important;
-  box-shadow: 0 0 0 2px rgba(255, 170, 169, 0.24) !important;
-  background-color: rgba(64, 36, 46, 0.38) !important;
+  border-color: var(--ce-bad) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-bad) 24%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ce-error) 44%, var(--ce-control)) !important;
 }
 .ce-field-err {
   display: block;
@@ -91927,9 +92563,9 @@ var FEEDBACK_CSS = `
   margin: 4px 0 2px;
   padding: 5px 9px;
   border-radius: 7px;
-  border-left: 3px solid var(--ce-bad, #ffaaa9);
-  background: rgba(64, 36, 46, 0.78);
-  color: #ffd4d3;
+  border-left: 3px solid var(--ce-bad);
+  background: color-mix(in srgb, var(--ce-error) 84%, var(--ce-card));
+  color: color-mix(in srgb, var(--ce-bad) 88%, var(--ce-ink));
   font: 500 12.5px/1.45 var(--ce-font, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif);
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -91943,7 +92579,7 @@ var FEEDBACK_CSS = `
     padding: 10px 11px;
   }
   .ce-empty-state {
-    padding: 18px 12px;
+    padding: 16px 12px;
   }
   .ce-err-actions,
   .ce-empty-actions,
@@ -92584,33 +93220,39 @@ function ensureLoreManagerStyle() {
 #ce-lore-manager .ce-lm-feedback:empty,#ce-lore-manager .ce-lm-danger-err:empty{display:none}
 #ce-lore-manager .ce-lm-feedback{padding:10px 18px 0}
 #ce-lore-manager .ce-lm-danger-err{margin-top:8px}
+#ce-lore-manager .ce-lm-presets button{min-height:40px}
 #ce-lore-manager .ce-lm-filters select{max-width:100%}
 #ce-lore-manager .ce-lm-loading{display:flex;flex-direction:column;gap:10px;padding:8px 0}
 #ce-lore-manager .ce-lm-loading-note{color:var(--ce-muted);font-size:13px;padding:4px 2px}
 #ce-lore-manager .ce-lm-skel{height:68px;border-radius:11px;border:1px solid var(--ce-line);background:linear-gradient(90deg,var(--ce-card) 25%,var(--ce-raised) 50%,var(--ce-card) 75%);background-size:200% 100%;animation:ce-lm-shimmer 1.4s ease infinite}
 @keyframes ce-lm-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
-#ce-lore-manager .ce-lm-confirm-layer{position:absolute;inset:0;z-index:20;background:#070b14dc;backdrop-filter:blur(4px);display:grid;place-items:center;padding:14px}
+#ce-lore-manager .ce-lm-confirm-layer{position:absolute;inset:0;z-index:20;background:color-mix(in srgb,var(--ce-bg) 82%,transparent);backdrop-filter:blur(4px);display:grid;place-items:center;padding:14px}
 #ce-lore-manager .ce-lm-confirm-layer[hidden]{display:none!important}
-#ce-lore-manager .ce-lm-confirm-card{width:min(540px,100%);max-height:calc(100% - 16px);overflow:auto;display:flex;flex-direction:column;gap:12px;background:var(--ce-panel);border:1px solid #8a4a3a;border-radius:14px;padding:18px;box-shadow:0 20px 60px #0009}
+#ce-lore-manager .ce-lm-confirm-card{width:min(540px,100%);max-height:calc(100% - 16px);overflow:auto;display:flex;flex-direction:column;gap:12px;background:var(--ce-panel);border:1px solid color-mix(in srgb,var(--ce-bad) 52%,var(--ce-line));border-radius:14px;padding:18px;box-shadow:0 20px 60px color-mix(in srgb,var(--ce-bg) 72%,transparent)}
 #ce-lore-manager .ce-lm-confirm-card h3{margin:0;font-size:17px;color:var(--ce-bad)}
 #ce-lore-manager .ce-lm-confirm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 #ce-lore-manager .ce-lm-confirm-stat{background:var(--ce-card);border:1px solid var(--ce-line);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--ce-muted)}
 #ce-lore-manager .ce-lm-confirm-stat b{display:block;font-size:16px;color:var(--ce-ink);margin-top:2px;font-variant-numeric:tabular-nums}
 #ce-lore-manager .ce-lm-confirm-books{padding:9px 12px;background:var(--ce-control);border:1px solid var(--ce-line);border-radius:9px;font-size:13px;color:var(--ce-ink);max-height:130px;overflow:auto;white-space:pre-wrap}
-#ce-lore-manager .ce-lm-confirm-warn{padding:10px 12px;border-radius:9px;background:#36221b;border:1px solid #7a4533;color:#ffd9be;font-size:13px;line-height:1.55}
+#ce-lore-manager .ce-lm-confirm-warn{padding:10px 12px;border-radius:9px;background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-card));border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line));color:color-mix(in srgb,var(--ce-caution) 85%,var(--ce-ink));font-size:13px;line-height:1.55}
 #ce-lore-manager .ce-lm-confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:4px}
-#ce-lore-manager button.ce-lm-danger-confirm{background:var(--ce-error);color:var(--ce-bad);border-color:#9e4b5a;font-weight:700}
-#ce-lore-manager button.ce-lm-danger-confirm:hover:not(:disabled){background:#572b38;border-color:var(--ce-bad)}
+#ce-lore-manager button.ce-lm-danger-confirm{background:var(--ce-error);color:var(--ce-bad);border-color:color-mix(in srgb,var(--ce-bad) 56%,var(--ce-line));font-weight:700}
+#ce-lore-manager button.ce-lm-danger-confirm:hover:not(:disabled){background:color-mix(in srgb,var(--ce-bad) 22%,var(--ce-error));border-color:var(--ce-bad);color:var(--ce-bad)}
+@media(pointer:coarse){
+  #ce-lore-manager .ce-lm-presets button{min-height:44px}
+}
+@media(max-width:720px),(max-height:640px){
+  #ce-lore-manager .ce-lm-body{display:block;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
+  #ce-lore-manager .ce-lm-list{flex:none;overflow:visible;min-height:240px}
+}
 @media(max-width:720px){
   #ce-lore-manager header,#ce-lore-manager .ce-lm-banner,#ce-lore-manager .ce-lm-summary,#ce-lore-manager .ce-lm-presets,#ce-lore-manager .ce-lm-filters,#ce-lore-manager .ce-lm-list,#ce-lore-manager .ce-lm-pager,#ce-lore-manager .ce-lm-danger,#ce-lore-manager footer,#ce-lore-manager .ce-lm-feedback{padding-inline:12px}
   #ce-lore-manager header{padding-block:8px}
   #ce-lore-manager .ce-lm-banner,#ce-lore-manager .ce-lm-summary{padding-block:6px;font-size:12px;gap:3px 10px}
-  #ce-lore-manager .ce-lm-body{display:block;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
-  #ce-lore-manager .ce-lm-list{flex:none;overflow:visible;min-height:280px}
   #ce-lore-manager .ce-lm-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-block:8px}
-  #ce-lore-manager .ce-lm-presets button{font-size:12px;min-height:36px;padding:5px 8px}
+  #ce-lore-manager .ce-lm-presets button{font-size:12.5px;min-height:44px;padding:6px 8px}
   #ce-lore-manager .ce-lm-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-block:8px}
-  #ce-lore-manager .ce-lm-filters select,#ce-lore-manager .ce-lm-filters input{width:100%;min-height:36px;padding:6px 8px;font-size:13px}
+  #ce-lore-manager .ce-lm-filters select,#ce-lore-manager .ce-lm-filters input{width:100%;min-height:44px;padding:6px 8px;font-size:16px}
   #ce-lore-manager footer{padding-block:8px;gap:6px}
   #ce-lore-manager .ce-lm-confirm-actions button{flex:1 1 140px}
 }`;
@@ -94939,18 +95581,18 @@ function ensureCheckupStyle() {
   st.id = "ce-ck-extra-style";
   st.textContent = `
 #ce-checkup .ce-ck-full{grid-column:1/-1}
-#ce-checkup .ce-ck-profile-pill{display:inline-flex;align-items:center;max-width:100%;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.4;background:color-mix(in srgb,var(--ce-accent) 16%,var(--ce-card));color:var(--ce-accent);border:1px solid color-mix(in srgb,var(--ce-accent) 42%,var(--ce-line))}
-#ce-checkup .ce-ck-card.ce-ck-swap{border-color:color-mix(in srgb,var(--ce-bad) 58%,var(--ce-caution));border-left:4px solid var(--ce-bad);background:color-mix(in srgb,var(--ce-error) 55%,var(--ce-card))}
-#ce-checkup .ce-ck-swap .ce-ck-badge{background:color-mix(in srgb,var(--ce-bad) 20%,var(--ce-card));color:var(--ce-bad)}
-#ce-checkup .ce-ck-inline-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
-#ce-checkup .ce-ck-inline-actions button{flex:0 1 auto;max-width:100%;white-space:normal;text-align:center}
-#ce-checkup .ce-ck-confirm{margin-top:6px;padding:12px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ce-bad) 52%,var(--ce-line));background:color-mix(in srgb,var(--ce-panel) 88%,var(--ce-error));display:flex;flex-direction:column;gap:8px}
+#ce-checkup .ce-ck-profile-pill{display:inline-flex;align-items:center;max-width:100%;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:650;line-height:1.4;background:color-mix(in srgb,var(--ce-accent) 16%,var(--ce-card));color:var(--ce-accent);border:1px solid color-mix(in srgb,var(--ce-accent) 44%,var(--ce-line));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ce-checkup .ce-ck-card.ce-ck-swap{border-color:color-mix(in srgb,var(--ce-bad) 58%,var(--ce-caution));border-left:4px solid var(--ce-bad);background:color-mix(in srgb,var(--ce-error) 52%,var(--ce-card))}
+#ce-checkup .ce-ck-swap .ce-ck-badge{background:color-mix(in srgb,var(--ce-bad) 20%,var(--ce-card));color:var(--ce-bad);border:1px solid color-mix(in srgb,var(--ce-bad) 46%,var(--ce-line))}
+#ce-checkup .ce-ck-inline-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;min-width:0}
+#ce-checkup .ce-ck-inline-actions button{flex:0 1 auto;max-width:100%;white-space:normal;text-align:center;overflow-wrap:anywhere}
+#ce-checkup .ce-ck-confirm{margin-top:6px;padding:12px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ce-bad) 52%,var(--ce-line));background:color-mix(in srgb,var(--ce-panel) 88%,var(--ce-error));display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%}
 #ce-checkup .ce-ck-confirm-title{margin:0;font-size:14px;font-weight:700;color:var(--ce-ink)}
 #ce-checkup .ce-ck-confirm-counts{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:12.5px;color:var(--ce-ink);font-variant-numeric:tabular-nums}
 #ce-checkup .ce-ck-confirm-counts span{padding:2px 8px;border-radius:7px;background:color-mix(in srgb,var(--ce-raised) 82%,var(--ce-panel));border:1px solid var(--ce-line)}
 #ce-checkup .ce-ck-confirm-note{margin:0;font-size:12.5px;line-height:1.5;color:var(--ce-muted)}
-#ce-checkup .ce-ck-baseline-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--ce-card) 86%,var(--ce-panel));border:1px dashed var(--ce-border);color:var(--ce-muted);font-size:12.5px}
-#ce-checkup .ce-ck-baseline-bar button{min-height:34px;padding:6px 12px;font-size:12.5px;flex:0 0 auto}
+#ce-checkup .ce-ck-baseline-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--ce-card) 86%,var(--ce-panel));border:1px dashed var(--ce-border);color:var(--ce-muted);font-size:12.5px;min-width:0;max-width:100%}
+#ce-checkup .ce-ck-baseline-bar button{min-height:34px;padding:6px 12px;font-size:12.5px;flex:0 0 auto;max-width:100%;white-space:normal}
 #ce-checkup .ce-ck-all-ok{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ce-good) 55%,transparent);border-left:4px solid var(--ce-good);background:color-mix(in srgb,var(--ce-ok) 88%,var(--ce-card))}
 #ce-checkup .ce-ck-all-ok-badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--ce-good) 20%,var(--ce-card));color:var(--ce-good);border:1px solid color-mix(in srgb,var(--ce-good) 45%,transparent);white-space:nowrap}
 #ce-checkup .ce-ck-all-ok strong{display:block;font-size:15.5px;color:var(--ce-good)}
@@ -94962,8 +95604,8 @@ function ensureCheckupStyle() {
   #ce-checkup header,#ce-checkup .ce-ck-banner,#ce-checkup .ce-ck-list,#ce-checkup footer{padding-inline:12px}
   #ce-checkup .ce-ck-actions{width:100%}
   #ce-checkup .ce-ck-actions button{flex:1 1 auto}
-  #ce-checkup .ce-ck-inline-actions button{flex:1 1 100%;min-height:40px}
-  #ce-checkup .ce-ck-baseline-bar button{width:100%;min-height:40px}
+  #ce-checkup .ce-ck-inline-actions button{flex:1 1 100%;min-height:44px}
+  #ce-checkup .ce-ck-baseline-bar button{width:100%;min-height:44px}
 }`;
   document.head.appendChild(st);
 }
@@ -98854,14 +99496,16 @@ function ensureBridgeExtraStyle() {
   const st = document.createElement("style");
   st.id = "ce-bridge-extra-style";
   st.textContent = `
-#ce-bridge .cb-reset-layer{position:absolute;inset:0;z-index:12;background:#08090fcc;backdrop-filter:blur(4px);display:grid;place-items:center;padding:12px}
+#ce-bridge .cb-reset-layer{position:absolute;inset:0;z-index:12;background:color-mix(in srgb,var(--ce-bg) 78%,transparent);backdrop-filter:blur(4px);display:grid;place-items:center;padding:12px}
 #ce-bridge .cb-reset-layer[hidden]{display:none!important}
-#ce-bridge .cb-reset-layer article{width:min(460px,100%);max-height:calc(90dvh - 28px);overflow:auto;background:var(--ce-panel);border:1px solid #8a4a3a;border-radius:14px;padding:18px;box-shadow:0 20px 60px #0009;display:grid;gap:12px}
+#ce-bridge .cb-reset-layer article{width:min(460px,100%);max-height:calc(90dvh - 28px);overflow:auto;background:var(--ce-panel);border:1px solid color-mix(in srgb,var(--ce-bad) 52%,var(--ce-line));border-radius:14px;padding:18px;box-shadow:0 20px 60px color-mix(in srgb,var(--ce-bg) 72%,transparent);display:grid;gap:12px}
 #ce-bridge .cb-reset-layer h3{margin:0;font-size:17px;color:var(--ce-bad)}
 #ce-bridge .cb-reset-layer p{margin:0;color:var(--ce-muted);font-size:13.5px;line-height:1.6}
-#ce-bridge button.cb-danger{background:var(--ce-error);color:var(--ce-bad);border-color:#9e4b5a;font-weight:700}
-#ce-bridge button.cb-danger:hover:not(:disabled){background:#572b38;border-color:var(--ce-bad)}
-#ce-bridge .cb-world-profile{display:block;color:var(--ce-accent);font-size:12px;margin-top:2px}`;
+#ce-bridge button.cb-danger{background:var(--ce-error);color:var(--ce-bad);border-color:color-mix(in srgb,var(--ce-bad) 56%,var(--ce-line));font-weight:700}
+#ce-bridge button.cb-danger:hover:not(:disabled){background:color-mix(in srgb,var(--ce-bad) 22%,var(--ce-error));border-color:var(--ce-bad);color:var(--ce-bad)}
+#ce-bridge .cb-world-profile{display:block;color:var(--ce-accent);font-size:12px;margin-top:2px}
+#ce-bridge .ce-empty-state[role="status"]{flex:none;height:auto;max-height:none;overflow:visible;color:var(--ce-ink);font-size:14px}
+#ce-bridge #cb-list .ce-empty-btn{grid-template-columns:none;text-align:center}`;
   document.head.appendChild(st);
 }
 var esc17 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -99703,6 +100347,412 @@ function createGuide(host2, engine2, a) {
     shown.add(key2);
   }
   return { schedule, cancel, open, stop: () => clearTimeout(timer) };
+}
+
+// src/hosts/sillytavern/bind-clock.ts
+var DEFAULT_HOUR = 8;
+var DEFAULT_MINUTE = 0;
+var LATEST_SCAN_LIMIT = 12;
+var FORWARD_SCAN_LIMIT = 8;
+var DEFAULT_RECENT_COUNT = 20;
+var DAY_MS = 864e5;
+var pad22 = (n) => String(n).padStart(2, "0");
+function validateDate(y, m, d) {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
+  if (y < 1 || y > 999999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(y, m - 1, d);
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return dt;
+}
+function advanceUtcDay(dt) {
+  const next = new Date(dt.getTime() + DAY_MS);
+  const y = next.getUTCFullYear();
+  if (!Number.isInteger(y) || y < 1 || y > 999999) return null;
+  return next;
+}
+function formatDetected(dt, hour, minute2, hasClock, source) {
+  const y = dt.getUTCFullYear();
+  const m = dt.getUTCMonth() + 1;
+  const d = dt.getUTCDate();
+  const originLabel3 = `${y}-${pad22(m)}-${pad22(d)}`;
+  const startLabel = `${originLabel3} ${pad22(hour)}:${pad22(minute2)}`;
+  return {
+    date: { y, m, d },
+    hour,
+    minute: minute2,
+    hasClock,
+    source,
+    startLabel,
+    originLabel: originLabel3
+  };
+}
+var DATE_FREE_RE = /(?:(?<!\d)(\d{1,6})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*(?:日|号(?![楼室线号路]))|(?<![\dA-Za-z_.])(\d{3,6})([-/.])(\d{1,2})\5(\d{1,2})(?!(?:\d|\.\d)))/g;
+var DATE_STRUCT_RE = /(?:(?<!\d)(\d{1,6})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*(?:日|号(?![楼室线号路]))|(?<![\dA-Za-z_.])(\d{1,6})([-/.])(\d{1,2})\5(\d{1,2})(?!(?:\d|\.\d)))/g;
+var WEEKDAY_INNER = "(?:(?:[\u5468\u9031]|\u661F\u671F|\u793C\u62DC|\u79AE\u62DC)?[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u65E5\u5929]|[\u6708\u706B\u6C34\u6728\u91D1\u571F\u65E5](?:\u66DC\u65E5?)?|(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\\.?)";
+var WEEKDAY_BARE = "(?:(?:[\u5468\u9031]|\u661F\u671F|\u793C\u62DC|\u79AE\u62DC)[\u4E00\u4E8C\u4E09\u56DB\u4E94\u516D\u65E5\u5929]|[\u6708\u706B\u6C34\u6728\u91D1\u571F\u65E5]\u66DC\u65E5?|(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\\.?(?![A-Za-z]))";
+var WEEKDAY_PREFIX_RE = new RegExp(
+  `^\\s*[,\uFF0C\xB7\u2022|\uFF5C]?\\s*(?:(\\(${WEEKDAY_INNER}\\)|\\[${WEEKDAY_INNER}\\]|\u3010${WEEKDAY_INNER}\u3011)|(${WEEKDAY_BARE}))`,
+  "i"
+);
+var PERIOD_SRC = "(\u51CC\u6668|\u9ECE\u660E|\u62C2\u6653|\u6E05\u6668|\u65E9\u6668|\u65E9\u4E0A|\u4E0A\u5348|\u4E2D\u5348|\u6B63\u5348|\u4E0B\u5348|\u5348\u540E|\u508D\u665A|\u9EC4\u660F|\u665A\u4E0A|\u591C\u91CC|\u591C\u95F4|\u591C\u665A|\u6DF1\u591C)";
+var CLOCK_BODY_SRC = "(\\d{1,2}):(\\d{2})(?::\\d{2})?(?:\\s*(AM|PM))?(?!\\d)(?:\\s*(?:[-\u2013\u2014\u2015~\u301C\u81F3\u5230]|\u304B\u3089)\\s*(\\d{1,2}):(\\d{2})(?::\\d{2})?(?:\\s*(AM|PM))?(?!\\d))?";
+var CLOCK_AFTER_DELIM_RE = new RegExp(`^\\s*(?:[,\uFF0C\xB7\u2022|\uFF5CT]\\s*)?(?:${PERIOD_SRC}\\s*)?${CLOCK_BODY_SRC}`, "i");
+var CLOCK_AFTER_NUM_RE = new RegExp(`^[\\s,\uFF0C\xB7\u2022|\uFF5CT]+(?:${PERIOD_SRC}\\s*)?${CLOCK_BODY_SRC}`, "i");
+var STANDALONE_CLOCK_RE = new RegExp(`(?:^|[^\\d:])(?:${PERIOD_SRC}\\s*)?${CLOCK_BODY_SRC}`, "gi");
+var BACKSTORY_BEFORE_RE = /(?:(?:出生于|生于|诞生于|诞于|出生日期|生日|卒于|逝世于|去世于|毕业于|成立于|创立于|创建于|始建于|建于|建造于|设立于|建立于|落成于|竣工于|出版于|发行于|发售于)[^\d。！？!?\r\n；;，,|｜]{0,12}|\b(?:born\s+(?:on|in)|birth\s*date|date\s+of\s+birth|dob|died\s+(?:on|in)|graduated\s+(?:on|in)|founded\s+(?:on|in)|established\s+(?:on|in)|built\s+(?:on|in)|created\s+(?:on|in)|published\s+(?:on|in)|released\s+(?:on|in))[^\d.!?\r\n;,|｜]{0,12})$/i;
+var BACKSTORY_AFTER_RE = /^\s*(?:出生|诞生|毕业|成立|创立|创建|建成|始建|落成|去世|逝世)/;
+var NON_STORY_BLOCK_RE = /<(script|style|think|thinking|reasoning)(?:\s[^<>]*)?>[\s\S]*?<\/\1\s*>/gi;
+var EXPLICIT_TIME_TAG_RE = /<(scene_time|locator|time_format|current_time|datetime|clock|time|date)(?:\s[^<>]*)?>([\s\S]{1,512}?)<\/\1\s*>/gi;
+var LABEL_HEAD_RE = /(?<![\p{L}\p{N}_])(?:(?:(?:当前|故事|场景|游戏|现在)?(?:时间|日期|时刻)|(?:(?:current|scene|story|in-game)\s+)?(?:date\s*(?:\/|&|and)\s*time|datetime|time|date))(?:\s*[\]】*_`"'’”]{1,2})?\s*[:：=]|(?:【|\[)(?:(?:当前|故事|场景|游戏|现在)?(?:时间|日期|时刻)|(?:(?:current|scene|story|in-game)\s+)?(?:datetime|time|date))(?:】|\])\s*[:：=]?)/giu;
+var NON_CURRENT_LABEL_QUALIFIER_RE = /(?:出生|诞生|毕业|成立|创立|创建|建校|建立|去世|逝世|出版|发行|发售|截止|到期|\b(?:birth|born|death|died|graduat\w*|found\w*|establish\w*|creat\w*|publish\w*|releas\w*|due|deadline|expir\w*|regist\w*))\s*$/i;
+function adjustHour(rawHour, ampm, period) {
+  if (!Number.isInteger(rawHour)) return null;
+  if (ampm) {
+    if (rawHour < 1 || rawHour > 12) return null;
+    const upper = ampm.toUpperCase();
+    if (upper === "AM") return rawHour === 12 ? 0 : rawHour;
+    return rawHour === 12 ? 12 : rawHour + 12;
+  }
+  if (rawHour < 0 || rawHour > 23) return null;
+  if (period) {
+    if (rawHour >= 1 && rawHour <= 11 && /^(?:下午|午后|傍晚|黄昏|晚上|夜里|夜间|夜晚|深夜)$/.test(period)) {
+      return rawHour + 12;
+    }
+    if (rawHour === 12 && /^(?:凌晨|深夜)$/.test(period)) {
+      return 0;
+    }
+  }
+  return rawHour;
+}
+function parseClockGroups(period, h1Str, mi1Str, ap1, h2Str, mi2Str, ap2) {
+  const mi1 = Number(mi1Str);
+  const h1 = adjustHour(Number(h1Str), ap1, period);
+  if (h1 === null || !Number.isInteger(mi1) || mi1 < 0 || mi1 > 59) return null;
+  if (h2Str !== void 0 && mi2Str !== void 0) {
+    const mi2 = Number(mi2Str);
+    const effectivePeriod = ap2 ? void 0 : period;
+    const h2 = adjustHour(Number(h2Str), ap2, effectivePeriod);
+    if (h2 === null || !Number.isInteger(mi2) || mi2 < 0 || mi2 > 59) return null;
+    const rolloverDay = h2 * 60 + mi2 < h1 * 60 + mi1;
+    return { hour: h2, minute: mi2, rolloverDay };
+  }
+  return { hour: h1, minute: mi1, rolloverDay: false };
+}
+function isBackstoryContext(text2, startIdx, endIdx) {
+  const rawBefore = text2.slice(Math.max(0, startIdx - 40), startIdx);
+  const lastBreak = Math.max(
+    rawBefore.lastIndexOf("\n"),
+    rawBefore.lastIndexOf("\r"),
+    rawBefore.lastIndexOf("\u3002"),
+    rawBefore.lastIndexOf("\uFF01"),
+    rawBefore.lastIndexOf("\uFF1F"),
+    rawBefore.lastIndexOf("!"),
+    rawBefore.lastIndexOf("?"),
+    rawBefore.lastIndexOf("\uFF1B"),
+    rawBefore.lastIndexOf(";"),
+    rawBefore.lastIndexOf("\uFF0C"),
+    rawBefore.lastIndexOf(","),
+    rawBefore.lastIndexOf("|"),
+    rawBefore.lastIndexOf("\uFF5C")
+  );
+  const clauseBefore = lastBreak >= 0 ? rawBefore.slice(lastBreak + 1) : rawBefore;
+  if (BACKSTORY_BEFORE_RE.test(clauseBefore)) return true;
+  const after = text2.slice(endIdx, endIdx + 16);
+  if (BACKSTORY_AFTER_RE.test(after)) return true;
+  return false;
+}
+function extractDatesFromText(normText, opts) {
+  const out = [];
+  const re = new RegExp((opts.structured ? DATE_STRUCT_RE : DATE_FREE_RE).source, "g");
+  let m;
+  while ((m = re.exec(normText)) !== null) {
+    const isCjk = m[1] !== void 0;
+    const y = Number(isCjk ? m[1] : m[4]);
+    const mo = Number(isCjk ? m[2] : m[6]);
+    const d = Number(isCjk ? m[3] : m[7]);
+    const baseDt = validateDate(y, mo, d);
+    if (!baseDt) continue;
+    const matchStart = m.index;
+    const matchEnd = matchStart + m[0].length;
+    if (opts.skipBackstory && isBackstoryContext(normText, matchStart, matchEnd)) continue;
+    let pos = matchEnd;
+    let hadDelimiter = isCjk;
+    const suffix = normText.slice(pos, pos + 72);
+    const wd = WEEKDAY_PREFIX_RE.exec(suffix);
+    let afterWd = suffix;
+    if (wd) {
+      pos += wd[0].length;
+      afterWd = suffix.slice(wd[0].length);
+      if (wd[1] || wd[2] && !/[A-Za-z.]$/.test(wd[2])) hadDelimiter = true;
+    }
+    const clockRe = hadDelimiter ? CLOCK_AFTER_DELIM_RE : CLOCK_AFTER_NUM_RE;
+    const cm = clockRe.exec(afterWd);
+    if (cm) {
+      const parsed = parseClockGroups(cm[1], cm[2], cm[3], cm[4], cm[5], cm[6], cm[7]);
+      if (!parsed) continue;
+      const finalDt = parsed.rolloverDay ? advanceUtcDay(baseDt) : baseDt;
+      if (!finalDt) continue;
+      out.push({ dt: finalDt, hour: parsed.hour, minute: parsed.minute, hasClock: true });
+    } else {
+      out.push({ dt: baseDt, hour: DEFAULT_HOUR, minute: DEFAULT_MINUTE, hasClock: false });
+    }
+  }
+  return out;
+}
+function extractStandaloneClock(normText, prefer) {
+  const re = new RegExp(STANDALONE_CLOCK_RE.source, "gi");
+  const found = [];
+  let m;
+  while ((m = re.exec(normText)) !== null) {
+    const parsed = parseClockGroups(m[1], m[2], m[3], m[4], m[5], m[6], m[7]);
+    if (parsed) found.push(parsed);
+  }
+  if (!found.length) return null;
+  return prefer === "last" ? found[found.length - 1] : found[0];
+}
+function pickCandidate(candidates3, prefer) {
+  if (!candidates3.length) return null;
+  const clocked = candidates3.filter((c) => c.hasClock);
+  const pool = clocked.length ? clocked : candidates3;
+  return prefer === "last" ? pool[pool.length - 1] : pool[0];
+}
+function applyClockToCandidate(cand, clock) {
+  const dt = clock.rolloverDay ? advanceUtcDay(cand.dt) : cand.dt;
+  if (!dt) return null;
+  return { dt, hour: clock.hour, minute: clock.minute, hasClock: true };
+}
+function parseCardDate(raw2) {
+  if (typeof raw2 !== "string") return null;
+  const norm3 = raw2.trim().normalize("NFKC");
+  if (!norm3 || norm3.length > 120) return null;
+  const candidates3 = extractDatesFromText(norm3, { skipBackstory: false, structured: true });
+  const picked = pickCandidate(candidates3, "last");
+  if (!picked) return null;
+  return formatDetected(picked.dt, picked.hour, picked.minute, picked.hasClock, "card");
+}
+function parseHoraeDateTime(horaeDate, horaeTime) {
+  if (typeof horaeDate !== "string") return null;
+  const dateNorm = horaeDate.trim().normalize("NFKC");
+  if (!dateNorm || dateNorm.length > 160) return null;
+  const timeNorm = typeof horaeTime === "string" ? horaeTime.trim().normalize("NFKC") : "";
+  if (timeNorm && timeNorm.length <= 80) {
+    const combined = extractDatesFromText(`${dateNorm} ${timeNorm}`, { skipBackstory: false, structured: true });
+    const pickedCombined = pickCandidate(combined, "last");
+    if (pickedCombined && pickedCombined.hasClock) {
+      return formatDetected(pickedCombined.dt, pickedCombined.hour, pickedCombined.minute, true, "horae");
+    }
+  }
+  const dateOnly = extractDatesFromText(dateNorm, { skipBackstory: false, structured: true });
+  const picked = pickCandidate(dateOnly, "last");
+  if (!picked) return null;
+  if (!picked.hasClock && timeNorm && timeNorm.length <= 80) {
+    const clk = extractStandaloneClock(timeNorm, "last");
+    if (clk) {
+      const merged = applyClockToCandidate(picked, clk);
+      if (merged) {
+        return formatDetected(merged.dt, merged.hour, merged.minute, true, "horae");
+      }
+    }
+  }
+  return formatDetected(picked.dt, picked.hour, picked.minute, picked.hasClock, "horae");
+}
+function extractFromMessage(rawText, prefer) {
+  if (typeof rawText !== "string" || !rawText.trim()) return null;
+  const cleaned = rawText.replace(NON_STORY_BLOCK_RE, " ").normalize("NFKC");
+  const tagDates = [];
+  const tagClocks = [];
+  const tagRe = new RegExp(EXPLICIT_TIME_TAG_RE.source, "gi");
+  let tm;
+  while ((tm = tagRe.exec(cleaned)) !== null) {
+    const inner = tm[2].trim();
+    if (!inner) continue;
+    const found = extractDatesFromText(inner, { skipBackstory: true, structured: false });
+    if (found.length) {
+      tagDates.push(...found);
+    } else {
+      const clk = extractStandaloneClock(inner, prefer);
+      if (clk) tagClocks.push(clk);
+    }
+  }
+  if (tagDates.length) {
+    let picked2 = pickCandidate(tagDates, prefer);
+    if (!picked2.hasClock && tagClocks.length) {
+      const clk = prefer === "last" ? tagClocks[tagClocks.length - 1] : tagClocks[0];
+      picked2 = applyClockToCandidate(picked2, clk) ?? picked2;
+    }
+    return formatDetected(picked2.dt, picked2.hour, picked2.minute, picked2.hasClock, "chat");
+  }
+  const labelDates = [];
+  const labelClocks = [];
+  const lines2 = cleaned.split(/\r?\n/);
+  for (let lineIdx = 0; lineIdx < lines2.length; lineIdx++) {
+    const line2 = lines2[lineIdx];
+    if (!line2 || line2.length > 4e3) continue;
+    const heads = [];
+    const headRe = new RegExp(LABEL_HEAD_RE.source, "giu");
+    let hm2;
+    while ((hm2 = headRe.exec(line2)) !== null) {
+      const before = line2.slice(Math.max(0, hm2.index - 24), hm2.index);
+      const segStart = Math.max(
+        before.lastIndexOf("|"),
+        before.lastIndexOf("\uFF5C"),
+        before.lastIndexOf(";"),
+        before.lastIndexOf("\uFF1B"),
+        before.lastIndexOf(","),
+        before.lastIndexOf("\uFF0C")
+      );
+      const localBefore = segStart >= 0 ? before.slice(segStart + 1) : before;
+      if (NON_CURRENT_LABEL_QUALIFIER_RE.test(localBefore)) continue;
+      heads.push({ start: hm2.index, end: hm2.index + hm2[0].length });
+    }
+    for (let i = 0; i < heads.length; i++) {
+      const nextStart = i + 1 < heads.length ? heads[i + 1].start : line2.length;
+      const rawSeg = line2.slice(heads[i].end, Math.min(nextStart, heads[i].end + 140));
+      const cut = rawSeg.search(/[|｜;；]/);
+      const seg = (cut >= 0 ? rawSeg.slice(0, cut) : rawSeg).trim();
+      if (!seg) continue;
+      const found = extractDatesFromText(seg, { skipBackstory: true, structured: false });
+      if (found.length) {
+        for (const cand of found) labelDates.push({ lineIdx, cand });
+      } else {
+        const clk = extractStandaloneClock(seg, prefer);
+        if (clk) labelClocks.push({ lineIdx, clock: clk });
+      }
+    }
+  }
+  if (labelDates.length) {
+    const clocked = labelDates.filter((x) => x.cand.hasClock);
+    const chosenEntry = clocked.length ? prefer === "last" ? clocked[clocked.length - 1] : clocked[0] : prefer === "last" ? labelDates[labelDates.length - 1] : labelDates[0];
+    let picked2 = chosenEntry.cand;
+    if (!picked2.hasClock && labelClocks.length) {
+      const nearby = labelClocks.filter((c) => Math.abs(c.lineIdx - chosenEntry.lineIdx) <= 3);
+      if (nearby.length) {
+        nearby.sort((a, b) => Math.abs(a.lineIdx - chosenEntry.lineIdx) - Math.abs(b.lineIdx - chosenEntry.lineIdx));
+        picked2 = applyClockToCandidate(picked2, nearby[0].clock) ?? picked2;
+      }
+    }
+    return formatDetected(picked2.dt, picked2.hour, picked2.minute, picked2.hasClock, "chat");
+  }
+  const general = extractDatesFromText(cleaned, { skipBackstory: true, structured: false });
+  const picked = pickCandidate(general, prefer);
+  if (!picked) return null;
+  return formatDetected(picked.dt, picked.hour, picked.minute, picked.hasClock, "chat");
+}
+function detectLatestSources(input2) {
+  const fromCard = parseCardDate(input2.cardDate);
+  if (fromCard) return fromCard;
+  const fromHorae = parseHoraeDateTime(input2.horaeDate, input2.horaeTime);
+  if (fromHorae) return fromHorae;
+  const messages3 = Array.isArray(input2.messages) ? input2.messages : [];
+  const start2 = Math.max(0, messages3.length - LATEST_SCAN_LIMIT);
+  for (let i = messages3.length - 1; i >= start2; i--) {
+    const m = messages3[i];
+    if (!m || m.role === "system" || typeof m.text !== "string") continue;
+    const hit2 = extractFromMessage(m.text, "last");
+    if (hit2) return hit2;
+  }
+  return null;
+}
+function detectBindClock(input2) {
+  const messages3 = Array.isArray(input2.messages) ? input2.messages : [];
+  if (input2.scope === "latest") {
+    return detectLatestSources(input2);
+  }
+  if (input2.scope === "recent") {
+    const rawRecent = typeof input2.recentCount === "number" && Number.isFinite(input2.recentCount) && input2.recentCount > 0 ? Math.floor(input2.recentCount) : DEFAULT_RECENT_COUNT;
+    const windowStart = Math.max(0, messages3.length - rawRecent);
+    const windowEnd = Math.min(messages3.length, windowStart + FORWARD_SCAN_LIMIT);
+    for (let i = windowStart; i < windowEnd; i++) {
+      const m = messages3[i];
+      if (!m || m.role === "system" || typeof m.text !== "string") continue;
+      const hit2 = extractFromMessage(m.text, "first");
+      if (hit2) return hit2;
+    }
+    return detectLatestSources(input2);
+  }
+  const openingEnd = Math.min(messages3.length, FORWARD_SCAN_LIMIT);
+  for (let i = 0; i < openingEnd; i++) {
+    const m = messages3[i];
+    if (!m || m.role === "system" || typeof m.text !== "string") continue;
+    const hit2 = extractFromMessage(m.text, "first");
+    if (hit2) return hit2;
+  }
+  return detectLatestSources(input2);
+}
+function utcMs(d) {
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(d.y, d.m - 1, d.d);
+  return dt.getTime();
+}
+function resolveBindClockDefaults(input2) {
+  const {
+    packOrigin,
+    packEventsCount,
+    packHardCount,
+    packCoverage,
+    defaultStartLabel,
+    defaultOriginLabel,
+    detected
+  } = input2;
+  if (!detected) {
+    return {
+      startLabel: defaultStartLabel,
+      originLabel: defaultOriginLabel,
+      autoDetected: false,
+      realignedOrigin: false
+    };
+  }
+  if (packEventsCount === 0 || !packOrigin) {
+    return {
+      startLabel: detected.startLabel,
+      originLabel: detected.originLabel,
+      autoDetected: true,
+      realignedOrigin: true
+    };
+  }
+  if (packEventsCount > 0 && packOrigin) {
+    if (packCoverage && Number.isFinite(packCoverage.start) && Number.isFinite(packCoverage.end)) {
+      const dayDiff = Math.round((utcMs(detected.date) - utcMs(packOrigin)) / DAY_MS);
+      const tickAgainstOrigin = dayDiff * 1440 + detected.hour * 60 + detected.minute;
+      if (tickAgainstOrigin >= packCoverage.start && tickAgainstOrigin <= packCoverage.end) {
+        return {
+          startLabel: detected.startLabel,
+          originLabel: defaultOriginLabel,
+          autoDetected: true,
+          realignedOrigin: false
+        };
+      }
+      const effectiveHard = typeof packHardCount === "number" ? packHardCount : packEventsCount;
+      const realignedTick = detected.hour * 60 + detected.minute;
+      if (effectiveHard === 0 && realignedTick >= packCoverage.start && realignedTick <= packCoverage.end) {
+        return {
+          startLabel: detected.startLabel,
+          originLabel: detected.originLabel,
+          autoDetected: true,
+          realignedOrigin: true
+        };
+      }
+      return {
+        startLabel: defaultStartLabel,
+        originLabel: defaultOriginLabel,
+        autoDetected: false,
+        realignedOrigin: false
+      };
+    }
+    return {
+      startLabel: detected.startLabel,
+      originLabel: defaultOriginLabel,
+      autoDetected: true,
+      realignedOrigin: false
+    };
+  }
+  return {
+    startLabel: defaultStartLabel,
+    originLabel: defaultOriginLabel,
+    autoDetected: false,
+    realignedOrigin: false
+  };
 }
 
 // src/hosts/sillytavern/notify.ts
@@ -100652,7 +101702,7 @@ function openTaskPresetDialog(host2) {
   dialog.setAttribute("aria-label", "\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE");
   dialog.innerHTML = `<header class="tp-header">
     <strong>${symbol("prompts")} <span>\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE</span></strong>
-    <button type="button" class="tp-close" data-tp="close" aria-label="\u5173\u95ED" title="\u5173\u95ED">\xD7</button>
+    <button type="button" class="tp-close" data-tp="close" aria-label="\u5173\u95ED" title="\u5173\u95ED">${symbol("close")}</button>
   </header>
   <main class="tp-main">
     <section class="tp-card tp-master-card">
@@ -101571,26 +102621,30 @@ var AnalysisNeeded = class extends Error {
 // src/hosts/sillytavern/workshop-style.ts
 var workshopStyle = `
 #ce-workshop{--ink:var(--ce-ink);--soft:var(--ce-muted);--line:var(--ce-line);--green:var(--ce-accent);--card:var(--ce-card);--base:var(--ce-bg);
-  color-scheme:dark;color:var(--ink);background:var(--base);text-align:left;font:14px/1.6 var(--ce-font);text-shadow:none;overflow:hidden}
+  color-scheme:var(--ce-scheme, dark);color:var(--ink);background:var(--base);text-align:left;font:14px/1.6 var(--ce-font);text-shadow:none;overflow:hidden}
 #ce-workshop[open]{display:flex;flex-direction:column}
-#ce-workshop::backdrop{background:#070c14bd;backdrop-filter:blur(4px)}
+#ce-workshop::backdrop{background:color-mix(in srgb,var(--ce-bg) 74%,transparent);backdrop-filter:blur(4px)}
 #ce-workshop *{box-sizing:border-box;min-width:0;text-shadow:none;overflow-wrap:anywhere}
 #ce-workshop :is(button,select,input,textarea){margin:0;padding:9px 12px;border:1px solid var(--ce-line);background:var(--ce-raised);color:var(--ink);border-radius:9px;box-shadow:none;font:inherit;line-height:1.5;min-height:40px;cursor:pointer;white-space:normal}
 #ce-workshop select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
 #ce-workshop .top button{display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:42px}
-#ce-workshop .top button:is([data-act=close],[data-act=refresh]){background:transparent;padding:6px}
+#ce-workshop .top button:is([data-act=close],[data-act=refresh]){width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border-radius:10px;background:transparent;border:1px solid var(--ce-line);color:var(--ink)}
 #ce-workshop .top-nav,#ce-workshop .top-sys{display:flex;align-items:center;gap:8px;flex:none}
-#ce-workshop [data-danger=yes]{background:var(--ce-error);color:var(--ce-bad)}
+#ce-workshop [data-danger=yes]{background:var(--ce-error);color:var(--ce-bad);border-color:color-mix(in srgb,var(--ce-bad) 48%,var(--ce-line))}
 #ce-workshop .brand span{white-space:nowrap}
 #ce-workshop .list .item b{font-variant-numeric:tabular-nums}
-#ce-workshop button:hover:not(:disabled){filter:brightness(1.18)}
+#ce-workshop button:hover:not(:disabled){background:var(--ce-selected);border-color:var(--ce-accent)}
+#ce-workshop .top button:is([data-act=close],[data-act=refresh]):hover:not(:disabled){background:var(--ce-raised);border-color:var(--ce-accent);color:var(--ink)}
+#ce-workshop [data-danger=yes]:hover:not(:disabled){background:color-mix(in srgb,var(--ce-bad) 22%,var(--ce-error));border-color:var(--ce-bad);color:var(--ce-bad)}
 #ce-workshop :focus-visible{outline:2px solid var(--green);outline-offset:-2px}
 #ce-workshop button:disabled{opacity:.45;cursor:default}
 #ce-workshop :is(input,textarea){cursor:text;display:block;width:100%;background:var(--ce-control);user-select:text}
 #ce-workshop textarea{resize:vertical;white-space:pre-wrap;max-height:43dvh;min-height:84px;height:105px}
-#ce-workshop textarea[readonly]{color:#c7d7e5;background:transparent;border:0;padding:3px;min-height:33px}
+#ce-workshop textarea[readonly]{color:color-mix(in srgb,var(--ce-ink) 82%,var(--ce-muted));background:transparent;border:0;padding:3px;min-height:33px}
 #ce-workshop button.go{color:var(--ce-on);background:var(--green);border-color:var(--green);font-weight:700}
-#ce-workshop button.warm{background:#493725;border-color:#956836;color:#ffdaa3}
+#ce-workshop button.go:hover:not(:disabled){color:var(--ce-on);background:var(--green);border-color:var(--green);opacity:.92}
+#ce-workshop button.warm{background:color-mix(in srgb,var(--ce-caution) 16%,var(--ce-panel));border-color:color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line));color:var(--ce-caution)}
+#ce-workshop button.warm:hover:not(:disabled){background:color-mix(in srgb,var(--ce-caution) 24%,var(--ce-panel));border-color:var(--ce-caution);color:var(--ce-caution)}
 #ce-workshop .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #ce-workshop .spread{justify-content:space-between}
 #ce-workshop .quiet{color:var(--soft);font-size:12px}
@@ -101600,11 +102654,12 @@ var workshopStyle = `
 #ce-workshop .brand svg{color:var(--green);width:26px;height:26px}
 #ce-workshop .brand small{border-left:1px solid var(--ce-line);padding-left:12px;font-weight:400}
 #ce-workshop .hint{padding:8px 20px;color:var(--soft);background:var(--ce-card);border-bottom:1px solid var(--line);max-height:16dvh;overflow:auto}
-#ce-workshop .hint[data-error=yes]{color:#ffc4be;background:#402935}
-#ce-workshop .hint[data-saved=yes]{color:#a1f4d1;background:#153931;font-weight:650}
-#ce-workshop .sync-warning{background:#412f1d;color:#ffe3b0;display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:10px;padding:6px 12px}
+#ce-workshop .hint[data-error=yes]{color:var(--ce-bad);background:var(--ce-error)}
+#ce-workshop .hint[data-saved=yes]{color:var(--ce-good);background:var(--ce-ok);font-weight:650}
+#ce-workshop .sync-warning{background:color-mix(in srgb,var(--ce-caution) 16%,var(--ce-panel));border-bottom:1px solid color-mix(in srgb,var(--ce-caution) 42%,var(--ce-line));color:color-mix(in srgb,var(--ce-caution) 85%,var(--ce-ink));display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:10px;padding:6px 12px}
 #ce-workshop .sync-warning span{overflow:auto;max-height:13dvh}
-#ce-workshop .sync-warning button{flex:none;color:#302309;background:#ffcf72;font-weight:700}
+#ce-workshop .sync-warning button{flex:none;color:var(--ce-on);background:var(--ce-caution);border-color:var(--ce-caution);font-weight:700}
+#ce-workshop .sync-warning button:hover:not(:disabled){color:var(--ce-on);background:var(--ce-caution);border-color:var(--ce-caution);opacity:.92}
 #ce-workshop .hint b{color:var(--green)}
 #ce-workshop .grid{display:grid;grid-template-columns:minmax(260px,27fr) minmax(310px,40fr) minmax(300px,33fr);flex:1;min-height:0}
 #ce-workshop .pane{display:flex;flex-direction:column;min-height:0;overflow:hidden}
@@ -101618,7 +102673,7 @@ var workshopStyle = `
 #ce-workshop .sessions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:3px 14px 11px;background:var(--ce-panel);border-bottom:1px solid var(--line)}
 #ce-workshop .sessions select{width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:38px;line-height:1.25}
 #ce-workshop .sessions :is(select,button){font-size:13px;padding:6px 9px;min-height:38px}
-#ce-workshop [data-history-error]{color:#ffd0c9;padding:6px 12px;background:#402935}
+#ce-workshop [data-history-error]{color:var(--ce-bad);padding:6px 12px;background:var(--ce-error)}
 #ce-workshop .chattext{overflow-wrap:anywhere}
 @media(min-width:640px) and (max-height:540px){
  #ce-workshop .grid .pane:nth-child(2)[data-on=yes]{display:grid;grid-template-columns:1fr 40%;grid-template-rows:auto auto minmax(0,1fr)}
@@ -101640,26 +102695,27 @@ var workshopStyle = `
 #ce-workshop .user{margin-left:10%;background:var(--ce-selected);border-color:var(--ce-border)}
 #ce-workshop .dock{border-top:1px solid var(--line);padding:12px 16px;background:var(--ce-panel);max-height:54%;overflow:auto}
 #ce-workshop .dock[data-actions]:has(.approval){padding:0;flex:none;max-height:none;border:0;overflow:visible}
-#ce-workshop .approval{--action:var(--ce-good);--tint:var(--ce-ok);flex:none;background:var(--tint);padding:13px 16px 16px;border-top:2px solid var(--action);box-shadow:0 -5px 18px #08121d40}
-#ce-workshop .approval:is([data-step=confirm],[data-step=paid]){--action:var(--ce-caution);--tint:#352c21}
+#ce-workshop .approval{--action:var(--ce-good);--tint:var(--ce-ok);flex:none;background:var(--tint);padding:13px 16px 16px;border-top:2px solid var(--action);box-shadow:0 -5px 18px color-mix(in srgb,var(--ce-bg) 42%,transparent)}
+#ce-workshop .approval:is([data-step=confirm],[data-step=paid]){--action:var(--ce-caution);--tint:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel))}
 #ce-workshop .approval-title{display:flex;align-items:center;gap:9px;color:var(--action);font-size:16px}
-#ce-workshop .approval-title b{display:inline-block;border-radius:6px;font-size:13px;line-height:23px;background:var(--action);color:#14212d;padding:0 8px}
+#ce-workshop .approval-title b{display:inline-block;border-radius:6px;font-size:13px;line-height:23px;background:var(--action);color:var(--ce-on);padding:0 8px}
 #ce-workshop .approval-note{font-size:13px;color:var(--ink);margin:3px 0 10px}
 #ce-workshop .receipt-row{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-top:1px solid var(--line);user-select:text}
 #ce-workshop .receipt-row b{flex:none;width:24px;line-height:24px;text-align:center;border-radius:7px;color:var(--green);background:var(--ce-selected);font-size:12px}
 #ce-workshop .approval-choices{display:flex;align-items:stretch;gap:10px}
-#ce-workshop .approval-choices button{min-height:50px;background:transparent;border-color:#ffffff47;color:var(--ink)}
-#ce-workshop .approval-choices button:last-child{flex:1;font-size:17px;font-weight:750;background:var(--action);border-color:var(--action);color:#14212d;padding:8px 4px}
-#ce-workshop .approval-choices button:focus-visible{outline:3px solid #4087e8}
-#ce-workshop .tabs button[data-pending=yes]{color:#ffda93;background:#382f26;font-weight:bold;box-shadow:inset 0 -3px #ffd074;padding-inline:2px}
+#ce-workshop .approval-choices button{min-height:50px;background:transparent;border-color:color-mix(in srgb,var(--ce-ink) 28%,var(--ce-line));color:var(--ink)}
+#ce-workshop .approval-choices button:last-child{flex:1;font-size:17px;font-weight:750;background:var(--action);border-color:var(--action);color:var(--ce-on);padding:8px 4px}
+#ce-workshop .approval-choices button:last-child:hover:not(:disabled){background:var(--action);border-color:var(--action);color:var(--ce-on);opacity:.92}
+#ce-workshop .approval-choices button:focus-visible{outline:3px solid var(--ce-accent)}
+#ce-workshop .tabs button[data-pending=yes]{color:var(--ce-caution);background:color-mix(in srgb,var(--ce-caution) 15%,var(--ce-panel));font-weight:bold;box-shadow:inset 0 -3px var(--ce-caution);padding-inline:2px}
 #ce-workshop .dock .row+.row,#ce-workshop .dock textarea+.row{margin-top:9px}
-#ce-workshop .diff{white-space:pre-wrap;user-select:text;border-radius:7px;padding:9px 10px;background:#392b33;color:#ffc8bb;margin:7px 0;max-height:26dvh;overflow:auto}
-#ce-workshop .diff.add{background:#173935;color:#abf1d7}
+#ce-workshop .diff{white-space:pre-wrap;user-select:text;border-radius:7px;padding:9px 10px;background:color-mix(in srgb,var(--ce-error) 88%,var(--ce-card));color:color-mix(in srgb,var(--ce-bad) 88%,var(--ce-ink));margin:7px 0;max-height:26dvh;overflow:auto}
+#ce-workshop .diff.add{background:color-mix(in srgb,var(--ce-ok) 88%,var(--ce-card));color:color-mix(in srgb,var(--ce-good) 88%,var(--ce-ink))}
 #ce-workshop .editfield{margin-bottom:14px}
 #ce-workshop .editfield .row{margin-bottom:5px}
 #ce-workshop .tabs{display:none}
 #ce-workshop .choice{margin-top:10px;display:block;text-align:left;width:100%;color:var(--ce-accent)}
-#ce-workshop .modelbar.is-focused select{border-color:var(--green);box-shadow:0 0 0 2px rgba(184,181,255,.35)}
+#ce-workshop .modelbar.is-focused select{border-color:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--ce-accent) 35%,transparent)}
 #ce-workshop .ce-err-card,#ce-workshop .ce-empty-state{margin:0 0 12px;max-width:100%}
 #ce-workshop .ce-err-card button,#ce-workshop .ce-empty-state button{min-height:38px}
 #ce-workshop [hidden]{display:none!important}
@@ -101678,6 +102734,7 @@ var workshopStyle = `
  #ce-workshop .brand{font-size:15px;gap:6px}
  #ce-workshop .brand small,#ce-workshop .brand svg{display:none}
  #ce-workshop .top button{padding:6px 8px;font-size:13px;min-height:44px;min-width:42px}
+ #ce-workshop .top button:is([data-act=close],[data-act=refresh]){width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
  #ce-workshop .top-nav,#ce-workshop .top-sys{gap:5px}
  #ce-workshop .sessions :is(select,button),#ce-workshop .modelbar select{min-height:44px}
  #ce-workshop .sessions select,#ce-workshop .modelbar select{font-size:15px;height:44px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -101703,9 +102760,13 @@ var workshopStyle = `
  #ce-workshop .top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:7px 10px}
  #ce-workshop .brand{grid-column:1;grid-row:1;margin-right:0}
  #ce-workshop .top-sys{grid-column:2;grid-row:1;gap:4px}
- #ce-workshop .top-sys button{min-height:40px;min-width:40px;padding:5px}
+ #ce-workshop .top .top-sys button{width:44px;height:44px;min-height:44px;min-width:44px;padding:0}
  #ce-workshop .top-nav{grid-column:1/-1;grid-row:2;flex-wrap:wrap;gap:5px}
  #ce-workshop .top-nav button{flex:1 1 auto;min-height:36px;min-width:0;padding:5px 7px;font-size:12.5px;white-space:nowrap}
+}
+@media(max-width:480px){
+ #ce-workshop .top-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ #ce-workshop .top .top-nav button{width:100%;min-height:38px;min-width:0;padding:5px 4px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 @media(max-height:540px){#ce-workshop .top,#ce-workshop .pad,#ce-workshop .dock,#ce-workshop .modelbar,#ce-workshop .sessions{padding-block:4px}#ce-workshop .dock textarea{min-height:45px;height:52px}#ce-workshop .dock{max-height:62%}#ce-workshop .dock .row{margin-top:2px!important}#ce-workshop .modelbar select,#ce-workshop .sessions select{min-height:33px;height:33px}#ce-workshop .pane:nth-child(2){overflow:auto}#ce-workshop [data-thread]{min-height:125px}#ce-workshop .dock{flex-shrink:0}}
 `;
@@ -101764,7 +102825,7 @@ var assetStyle = `
 #ce-workshop .as-empty b{font-size:18px;color:var(--ink)}
 #ce-workshop .as-empty p{margin:6px 0 16px}
 #ce-workshop .as-empty-actions{justify-content:center}
-#ce-workshop .as-warn{padding:10px;margin:8px 0;color:#ffddae;background:#3b3027;border-radius:8px}
+#ce-workshop .as-warn{padding:10px;margin:8px 0;color:var(--ce-caution);background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel));border:1px solid color-mix(in srgb,var(--ce-caution) 42%,var(--ce-line));border-radius:8px}
 #ce-workshop .as-form-hint{padding:8px 10px;margin:0 0 12px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:12.5px;color:var(--ce-muted);overflow-wrap:anywhere}
 #ce-workshop .as-label-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #ce-workshop .as-char-count{font-size:11.5px;color:var(--soft);font-variant-numeric:tabular-nums}
@@ -101772,15 +102833,15 @@ var assetStyle = `
 #ce-workshop .as-mode-toggle.as-mode-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 #ce-workshop .as-mode-toggle button{padding:7px 4px;font-size:12.5px;min-height:38px;background:var(--ce-control);color:var(--ce-muted);border-color:var(--line);line-height:1.25}
 #ce-workshop .as-mode-toggle button[aria-pressed=true]{color:var(--green);background:var(--ce-selected);border-color:var(--ce-border);font-weight:700}
-#ce-workshop .as-holds{margin:8px 0 12px;padding:10px 12px;border:1px solid #956836;border-radius:12px;background:var(--ce-panel)}
-#ce-workshop .as-layout .as-holds>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0;color:#ffddae;font-weight:650;font-size:13.5px;cursor:pointer}
+#ce-workshop .as-holds{margin:8px 0 12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line));border-radius:12px;background:var(--ce-panel)}
+#ce-workshop .as-layout .as-holds>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0;color:var(--ce-caution);font-weight:650;font-size:13.5px;cursor:pointer}
 #ce-workshop .as-holds-head-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--soft);font-weight:500}
 #ce-workshop .as-holds-jump{min-height:30px;padding:3px 9px;font-size:12px;color:var(--ce-accent);background:var(--ce-selected);border-color:var(--ce-border)}
 #ce-workshop .as-hold-list{margin-top:8px;display:flex;flex-direction:column;gap:8px}
 #ce-workshop .as-hold-card{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 #ce-workshop .as-hold-card .row{gap:6px;margin-top:6px}
 #ce-workshop .as-hold-card .row:first-child{margin-top:0}
-#ce-workshop .as-hold-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;color:#ffddae;background:#3b3027;border:1px solid #956836;white-space:nowrap}
+#ce-workshop .as-hold-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;color:var(--ce-caution);background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel));border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line));white-space:nowrap}
 #ce-workshop .as-hold-card .as-hold-settle{background:var(--ce-selected);color:var(--green);border-color:var(--ce-border);font-weight:600}
 #ce-workshop .as-hold-card .as-caution{background:transparent;color:var(--ce-caution)}
 #ce-workshop .as-hold-cancel-inline{display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);flex-wrap:wrap}
@@ -101791,9 +102852,9 @@ var assetStyle = `
 #ce-workshop .as-initvar-head h3{margin:0;font-size:15px;color:var(--ink)}
 #ce-workshop .as-initvar-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:12px;color:var(--soft)}
 #ce-workshop .as-badge-actor{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;font-size:11.5px;color:var(--green);background:var(--ce-selected);border:1px solid var(--ce-border)}
-#ce-workshop .as-initvar-bridge{padding:10px 12px;border-radius:9px;background:#3b3027;border:1px solid #956836;color:#ffddae;font-size:12.5px}
+#ce-workshop .as-initvar-bridge{padding:10px 12px;border-radius:9px;background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel));border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line));color:var(--ce-caution);font-size:12.5px}
 #ce-workshop .as-initvar-bridge b{display:block;margin-bottom:3px;font-size:13px}
-#ce-workshop .as-initvar-bridge p{margin:0;color:#ffe7c4}
+#ce-workshop .as-initvar-bridge p{margin:0;color:var(--ce-ink)}
 #ce-workshop .as-initvar-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)}
 #ce-workshop .as-initvar-count{font-size:13px;font-weight:650;color:var(--green);font-variant-numeric:tabular-nums}
 #ce-workshop .as-initvar-group{display:flex;flex-direction:column;gap:6px}
@@ -101805,7 +102866,7 @@ var assetStyle = `
 #ce-workshop .as-initvar-item-main{min-width:0;display:flex;flex-direction:column;gap:2px}
 #ce-workshop .as-initvar-item-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #ce-workshop .as-initvar-item-head b{font-size:14px;color:var(--ink)}
-#ce-workshop .as-pill-lock{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;color:#ffddae;background:#3b3027;border:1px solid #956836}
+#ce-workshop .as-pill-lock{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--ce-caution);background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-panel));border:1px solid color-mix(in srgb,var(--ce-caution) 48%,var(--ce-line))}
 #ce-workshop .as-pill-dup{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--soft);background:var(--ce-raised);border:1px solid var(--line)}
 #ce-workshop .as-pill-auto{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;color:var(--ce-accent);background:var(--ce-selected);border:1px solid var(--ce-border)}
 #ce-workshop .as-initvar-foot{display:flex;flex-direction:column;gap:4px;padding-top:4px;border-top:1px solid var(--line)}
@@ -103879,16 +104940,27 @@ function preferCanonicalDirection(a, b, titleVariant = false) {
   }
   return a.name.localeCompare(b.name, "zh") <= 0 ? { to: a, from: b } : { to: b, from: a };
 }
-function bodySentencesMentioning(body2, alias) {
-  if (!body2 || !alias) return [];
-  const lower = alias.toLowerCase();
-  const norm3 = normalizeName(alias);
-  const hits = [];
+function splitBodySentences(body2) {
+  if (!body2) return [];
+  const out = [];
   for (const raw2 of body2.split(/[\r\n。！？!?；;]+/)) {
     const s = raw2.trim();
     if (!s) continue;
-    if (s.toLowerCase().includes(lower) || norm3.length >= 2 && normalizeName(s).includes(norm3)) {
-      hits.push(s);
+    out.push({ text: s, lower: s.toLowerCase() });
+  }
+  return out;
+}
+function bodySentencesMentioning(bodyOrSplit, alias, aliasNorm) {
+  if (!bodyOrSplit || !alias) return [];
+  const entries = typeof bodyOrSplit === "string" ? splitBodySentences(bodyOrSplit) : bodyOrSplit;
+  if (!entries.length) return [];
+  const lower = alias.toLowerCase();
+  const norm3 = aliasNorm ?? normalizeName(alias);
+  const hits = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry2 = entries[i];
+    if (entry2.lower.includes(lower) || norm3.length >= 2 && (entry2.norm ??= normalizeName(entry2.text)).includes(norm3)) {
+      hits.push(entry2.text);
     }
   }
   return hits;
@@ -103913,10 +104985,30 @@ function isAliasLinkedMind2(alias, texts) {
 }
 function computeSourceAutoAliases(units, cache, config, opts) {
   const base2 = normalizeAliasConfig(config);
+  const normCache = /* @__PURE__ */ new Map();
+  const normOf = (s) => {
+    let v = normCache.get(s);
+    if (v === void 0) {
+      v = normalizeName(s);
+      normCache.set(s, v);
+    }
+    return v;
+  };
+  const baseMergeMap = /* @__PURE__ */ new Map();
+  for (const m of base2.merges) {
+    baseMergeMap.set(`${m.kind}|${normOf(m.from)}`, m.to);
+  }
+  const resolveCanon = (kind, raw2) => {
+    const trimmed = String(raw2 || "").trim();
+    if (!trimmed || !baseMergeMap.size) return trimmed;
+    const nk = normOf(trimmed);
+    if (!nk) return trimmed;
+    return baseMergeMap.get(`${kind}|${nk}`) ?? trimmed;
+  };
   const entityExtraAliases = /* @__PURE__ */ new Map();
   const skippedConflicts = [];
   const unmergedPersonPairs = /* @__PURE__ */ new Map();
-  const manualMergeFrom = new Set(base2.merges.map((m) => `${m.kind}|${normalizeName(m.from)}`));
+  const manualMergeFrom = new Set(base2.merges.map((m) => `${m.kind}|${normOf(m.from)}`));
   const dismissedKeys = new Set(base2.dismissed.map((d) => pairNormKey(d.kind, d.a, d.b)));
   const identityLinkPairs = new Set(
     (base2.identityLinks || []).map((l) => personPairKey(l.a, l.b))
@@ -103938,16 +105030,16 @@ function computeSourceAutoAliases(units, cache, config, opts) {
       if (r.reality === "in_world_fiction" || r.reality === "dream_vision") continue;
       const itemLinks = r.identityLinks;
       if (!Array.isArray(itemLinks) || !itemLinks.length) continue;
-      const ownerCanon = resolveCanonicalName(base2, "person", r.name).trim();
-      const ownerNorm = normalizeName(ownerCanon);
+      const ownerCanon = resolveCanon("person", r.name);
+      const ownerNorm = normOf(ownerCanon);
       if (!ownerCanon || !ownerNorm) continue;
       for (const il of itemLinks) {
         const targetRaw = String(il?.target || "").trim();
         if (!targetRaw) continue;
-        const targetCanon = resolveCanonicalName(base2, "person", targetRaw).trim();
-        const targetNorm = normalizeName(targetCanon);
+        const targetCanon = resolveCanon("person", targetRaw);
+        const targetNorm = normOf(targetCanon);
         if (!targetCanon || !targetNorm || targetNorm === ownerNorm) continue;
-        const pk = personPairKey(ownerCanon, targetCanon);
+        const pk = ownerNorm < targetNorm ? `person|${ownerNorm}|${targetNorm}` : `person|${targetNorm}|${ownerNorm}`;
         if (!rejectedLinkPairs.has(pk)) identityLinkPairs.add(pk);
       }
     }
@@ -103958,8 +105050,8 @@ function computeSourceAutoAliases(units, cache, config, opts) {
     place: /* @__PURE__ */ new Map()
   };
   const touchPresent = (kind, rawName, weight, descLen = 0) => {
-    const canon = resolveCanonicalName(base2, kind, rawName).trim();
-    const norm3 = normalizeName(canon);
+    const canon = resolveCanon(kind, rawName);
+    const norm3 = normOf(canon);
     if (!canon || !norm3) return;
     const map = presentByKind[kind];
     const cur = map.get(norm3);
@@ -103977,25 +105069,27 @@ function computeSourceAutoAliases(units, cache, config, opts) {
     if (u.gate) continue;
     const b = cache[u.hash];
     if (!b || b.omitted || b.deleted) continue;
+    let unitSplitSentences;
     for (const r of b.items) {
       if (r.exclude) continue;
       if (r.reality === "in_world_fiction" || r.reality === "dream_vision") continue;
       if (r.kind === "person" || r.kind === "org" || r.kind === "place") {
         const ak = r.kind === "org" ? "organization" : r.kind;
         touchPresent(ak, r.name, 2, (r.text || "").trim().length);
-        const ownerName = resolveCanonicalName(base2, ak, r.name).trim();
-        const ownerNorm = normalizeName(ownerName);
+        const ownerName = resolveCanon(ak, r.name);
+        const ownerNorm = normOf(ownerName);
         if (!ownerName || !ownerNorm || !Array.isArray(r.aliases) || !r.aliases.length) continue;
         for (const rawAlias of r.aliases) {
           if (typeof rawAlias !== "string") continue;
           const alias = rawAlias.replace(/\s+/g, " ").trim();
-          const aliasNorm = normalizeName(alias);
+          const aliasNorm = normOf(alias);
           if (!alias || !aliasNorm || aliasNorm === ownerNorm) continue;
           if (alias.length > 40 || UNSAFE_ALIAS_TEXT_RE.test(rawAlias) || CREDENTIAL_TEXT_RE.test(alias) || isUnsafePackAlias(alias) || PLACEHOLDER_SOURCE_ALIAS_RE.test(alias) || BARE_ROLE_SOURCE_ALIAS_RE.test(alias)) {
             skippedConflicts.push({ kind: ak, alias, owners: [ownerName], reason: "unsafe_alias" });
             continue;
           }
-          const bodyHits = bodySentencesMentioning(u.body, alias);
+          if (unitSplitSentences === void 0) unitSplitSentences = splitBodySentences(u.body);
+          const bodyHits = bodySentencesMentioning(unitSplitSentences, alias, aliasNorm);
           const secretByItem = isAliasSecretGuised(alias, [r.text, r.quote]);
           const secretByBody = bodyHits.some((s) => hasSecretGuiseCue(s));
           const key2 = `${ak}|${aliasNorm}`;
@@ -104011,15 +105105,16 @@ function computeSourceAutoAliases(units, cache, config, opts) {
             skippedConflicts.push({ kind: ak, alias, owners: [ownerName], reason: "linked_mind" });
             continue;
           }
-          if (ak === "person" && identityLinkPairs.has(personPairKey(ownerName, alias))) {
+          const ownerAliasPairKey = ownerNorm < aliasNorm ? `person|${ownerNorm}|${aliasNorm}` : `person|${aliasNorm}|${ownerNorm}`;
+          if (ak === "person" && identityLinkPairs.has(ownerAliasPairKey)) {
             skippedConflicts.push({ kind: ak, alias, owners: [ownerName], reason: "identity_link" });
             continue;
           }
-          const resolvedAlias = resolveCanonicalName(base2, ak, alias);
-          if (normalizeName(resolvedAlias) === ownerNorm) {
+          const resolvedAlias = resolveCanon(ak, alias);
+          if (normOf(resolvedAlias) === ownerNorm) {
             const ek = `${ak}|${ownerNorm}`;
             const list2 = entityExtraAliases.get(ek) || [];
-            if (!list2.some((x) => normalizeName(x) === aliasNorm)) {
+            if (!list2.some((x) => normOf(x) === aliasNorm)) {
               list2.push(alias);
               entityExtraAliases.set(ek, list2);
             }
@@ -104042,11 +105137,13 @@ function computeSourceAutoAliases(units, cache, config, opts) {
         const [p0, p1] = r.people;
         touchPresent("person", p0, 1);
         touchPresent("person", p1, 1);
-        directPersonPairs.add(pairNormKey("person", p0, p1));
-        const c0 = resolveCanonicalName(base2, "person", p0);
-        const c1 = resolveCanonicalName(base2, "person", p1);
-        if (normalizeName(c0) !== normalizeName(c1)) {
-          directPersonPairs.add(pairNormKey("person", c0, c1));
+        const np0 = normOf(p0), np1 = normOf(p1);
+        directPersonPairs.add(np0 < np1 ? `person|${np0}|${np1}` : `person|${np1}|${np0}`);
+        const c0 = resolveCanon("person", p0);
+        const c1 = resolveCanon("person", p1);
+        const nc0 = normOf(c0), nc1 = normOf(c1);
+        if (nc0 !== nc1) {
+          directPersonPairs.add(nc0 < nc1 ? `person|${nc0}|${nc1}` : `person|${nc1}|${nc0}`);
         }
       } else if (r.kind === "history") {
         for (const who of r.people || []) touchPresent("person", who, 1);
@@ -104344,25 +105441,166 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 var DIRECT_ALIAS_CUE = "(?:\u539F\u540D|\u672C\u540D|\u771F\u540D|\u5168\u540D|\u5168\u79F0|\u4EE3\u53F7|\u7B80\u79F0|\u53C8\u79F0|\u4EA6\u79F0|\u522B\u540D|\u5916\u53F7|\u7EF0\u53F7|\u6635\u79F0|\u4EBA\u79F0|\u4FD7\u79F0|\u5316\u540D|\u5B9E\u540D|real\\s+name|true\\s+name|full\\s+name|codename|code\\s+name|alias|a\\.k\\.a\\.|aka|known\\s+as|nicknamed)";
+var SENTENCE_SPLIT_RE = /[\r\n。！？!?；;]+/;
+var DIRECT_ALIAS_CUE_RE = new RegExp(DIRECT_ALIAS_CUE, "i");
+var DIRECT_ALIAS_CUE_G_RE = new RegExp(DIRECT_ALIAS_CUE, "ig");
+var PAREN_AT_RE = /[（(]\s*([^）)]{1,40})\s*[）)]/gy;
+var SIMPLE_CASE_RE = /^[\x00-\x7f\u3000-\u9fff\uff00-\uffef]*$/;
+var CJK_CHAR_RE = /[㐀-鿿]/;
 var NAME_CHAR_RE = /[A-Za-z0-9\u4e00-\u9fff·・]/;
 var AFFILIATION_PREFIX_RE = /(?:加入|隶属|属于|出身于?|来自|位于|进入|离开|前往|效力于|任职于|就读于|归属|脱离|投奔|担任|身为|成为|前往|来到|的)\s*$/u;
 var OTHER_SUBJECT_PREFIX_RE = /(?:父亲|母亲|爸爸|妈妈|哥哥|姐姐|弟弟|妹妹|儿子|女儿|丈夫|妻子|配偶|兄长|长兄|胞妹|胞弟|义兄|义妹|养父|养母|祖父|祖母|外祖父|外祖母|师父|师傅|徒弟|搭档|同伴|同僚|挚友|好友|上司|下属|首领|敌人|宿敌|对手|其父|其母|其兄|其姐|其弟|其妹|之父|之母|之子|之女)\s*$/u;
 var CLAUSE_LEAD_RE = /(?:^|[\r\n。！？!?；;：:（(「『“"'\-•·\s]|(?:原名|本名|真名|全名|全称|代号|简称|又称|亦称|别名|外号|绰号|昵称|人称|俗称|化名|实名)[是为:：\s「『“"']{0,4})$/i;
+function foldCaseForRegex(s) {
+  if (SIMPLE_CASE_RE.test(s)) return s.toUpperCase();
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const u = ch.toUpperCase();
+    out += u.length === 1 && !(s.charCodeAt(i) >= 128 && u.charCodeAt(0) < 128) ? u : ch;
+  }
+  return out;
+}
+function buildPreSplitDoc(raw2) {
+  const relevantSentences = [];
+  const cueSentences = [];
+  if (!raw2) {
+    return { raw: "", relevantSentences, relevantJoined: "", cueSentences, cueJoined: "" };
+  }
+  const docHasOpenParen = raw2.includes("(") || raw2.includes("\uFF08");
+  const docHasParen = docHasOpenParen && (raw2.includes(")") || raw2.includes("\uFF09"));
+  const docHasCue = DIRECT_ALIAS_CUE_RE.test(raw2);
+  if (!docHasParen && !docHasCue) {
+    return { raw: raw2, relevantSentences, relevantJoined: "", cueSentences, cueJoined: "" };
+  }
+  const parts2 = raw2.split(SENTENCE_SPLIT_RE);
+  for (let k = 0; k < parts2.length; k++) {
+    const s = parts2[k].trim();
+    if (!s) continue;
+    const parenPrevEnds = [];
+    if (docHasParen && (s.includes("(") || s.includes("\uFF08")) && (s.includes(")") || s.includes("\uFF09"))) {
+      for (let idx = 0; idx < s.length; idx++) {
+        const ch = s.charCodeAt(idx);
+        if (ch === 40 || ch === 65288) {
+          PAREN_AT_RE.lastIndex = idx;
+          if (PAREN_AT_RE.exec(s) !== null) {
+            let prevEnd = idx;
+            while (prevEnd > 0 && /\s/.test(s[prevEnd - 1])) prevEnd--;
+            parenPrevEnds.push(prevEnd);
+          }
+        }
+      }
+    }
+    const cueSpans = [];
+    if (docHasCue && DIRECT_ALIAS_CUE_RE.test(s)) {
+      DIRECT_ALIAS_CUE_G_RE.lastIndex = 0;
+      let cm;
+      while ((cm = DIRECT_ALIAS_CUE_G_RE.exec(s)) !== null) {
+        cueSpans.push([cm.index, cm.index + cm[0].length]);
+        DIRECT_ALIAS_CUE_G_RE.lastIndex = cm.index + 1;
+      }
+    }
+    if (parenPrevEnds.length || cueSpans.length) {
+      const entry2 = {
+        text: s,
+        folded: foldCaseForRegex(s),
+        parenPrevEnds,
+        cueSpans
+      };
+      relevantSentences.push(entry2);
+      if (cueSpans.length) cueSentences.push(entry2);
+    }
+  }
+  return {
+    raw: raw2,
+    relevantSentences,
+    relevantJoined: relevantSentences.length ? relevantSentences.map((x) => x.text).join("\n") : "",
+    cueSentences,
+    cueJoined: cueSentences.length ? cueSentences.map((x) => x.text).join("\n") : ""
+  };
+}
+function getEscapedName(p) {
+  return p.escapedName ??= escapeRegExp(p.name);
+}
+function getParenRe(p) {
+  return p.parenRe ??= new RegExp(`(${getEscapedName(p)})\\s*[\uFF08(]\\s*([^\uFF09)]{1,40})\\s*[\uFF09)]`, "ig");
+}
+function getExactInnerCueRe(p) {
+  return p.exactInnerCueRe ??= new RegExp(`^(?:(?:${DIRECT_ALIAS_CUE}|\u5373|\u4E5F\u5C31\u662F)[\u662F\u4E3A:\uFF1A\\s\u300C\u300E\u201C"']{0,4})?${getEscapedName(p)}$`, "i");
+}
+function getSubjectCueRe(p) {
+  return p.subjectCueRe ??= new RegExp(`(?:^|[\uFF0C,\uFF1B;\u3002\\s])(${DIRECT_ALIAS_CUE})[\u662F\u4E3A:\uFF1A\\s\u300C\u300E\u201C"']{0,4}(${getEscapedName(p)})`, "ig");
+}
+function getDescDocs(p) {
+  if (!p.descDocs) {
+    const docs = p.prof.descriptions.map((d) => buildPreSplitDoc(d));
+    p.descDocs = docs;
+    p.hasDescCue = docs.some((d) => d.cueSentences.length > 0);
+    p.hasDescRelevant = docs.some((d) => d.relevantSentences.length > 0);
+  }
+  return p.descDocs;
+}
+function canMatchStrictParen(sent, a) {
+  const ends2 = sent.parenPrevEnds;
+  if (!ends2.length) return false;
+  const aFold = a.nameFolded;
+  const aLen = aFold.length;
+  const folded = sent.folded;
+  for (let k = 0; k < ends2.length; k++) {
+    const end = ends2[k];
+    if (end >= aLen && folded.startsWith(aFold, end - aLen)) return true;
+  }
+  return false;
+}
+function canMatchStrictBridge(sent, a, b) {
+  const spans = sent.cueSpans;
+  if (!spans.length) return false;
+  const folded = sent.folded;
+  const aFold = a.nameFolded;
+  const bFold = b.nameFolded;
+  const aLen = aFold.length;
+  for (let k = 0; k < spans.length; k++) {
+    const cStart = spans[k][0];
+    const cEnd = spans[k][1];
+    const searchFrom = cStart - 4 - aLen;
+    const aIdx = folded.indexOf(aFold, searchFrom > 0 ? searchFrom : 0);
+    if (aIdx === -1 || aIdx + aLen > cStart) continue;
+    const bIdx = folded.indexOf(bFold, cEnd);
+    if (bIdx !== -1 && bIdx <= cEnd + 6) return true;
+  }
+  return false;
+}
+function canMatchSubjectCue(sent, alias) {
+  const spans = sent.cueSpans;
+  if (!spans.length) return false;
+  const folded = sent.folded;
+  const aliasFold = alias.nameFolded;
+  for (let k = 0; k < spans.length; k++) {
+    const cEnd = spans[k][1];
+    const idx = folded.indexOf(aliasFold, cEnd);
+    if (idx !== -1 && idx <= cEnd + 4) return true;
+  }
+  return false;
+}
 function isSlashMultiList(sent, name4) {
   const slashRun = sent.match(/(?:原名|本名|真名|全名|全称)[是为:：\s]{0,4}([^，,。！？!?；;]+)/i);
   if (!slashRun) return false;
   const listPart = slashRun[1];
   return listPart.includes(name4) && /[/／]/.test(listPart);
 }
-function findSubjectBioAliasQuote(subjectName, subjectDescs, aliasName) {
-  const escAlias = escapeRegExp(aliasName);
-  const cueRe = new RegExp(`(?:^|[\uFF0C,\uFF1B;\u3002\\s])(${DIRECT_ALIAS_CUE})[\u662F\u4E3A:\uFF1A\\s\u300C\u300E\u201C"']{0,4}(${escAlias})`, "ig");
-  for (const desc2 of subjectDescs) {
-    if (!desc2 || !desc2.includes(aliasName)) continue;
-    const sentences2 = desc2.split(/[\r\n。！？!?；;]+/);
-    for (const rawSent of sentences2) {
-      const s = rawSent.trim();
-      if (!s || !s.includes(aliasName) || isSlashMultiList(s, aliasName)) continue;
+function findSubjectBioAliasQuotePrepared(subject, alias) {
+  if (!subject.descJoined.includes(alias.name)) return void 0;
+  const docs = getDescDocs(subject);
+  if (!subject.hasDescCue) return void 0;
+  const aliasName = alias.name;
+  for (let d = 0; d < docs.length; d++) {
+    const doc = docs[d];
+    if (!doc.cueSentences.length || !doc.cueJoined.includes(aliasName)) continue;
+    for (let k = 0; k < doc.cueSentences.length; k++) {
+      const sent = doc.cueSentences[k];
+      const s = sent.text;
+      if (!s.includes(aliasName) || !canMatchSubjectCue(sent, alias) || isSlashMultiList(s, aliasName)) continue;
+      const cueRe = getSubjectCueRe(alias);
       cueRe.lastIndex = 0;
       let m;
       while ((m = cueRe.exec(s)) !== null) {
@@ -104373,14 +105611,13 @@ function findSubjectBioAliasQuote(subjectName, subjectDescs, aliasName) {
         if (/^\s*[/／]\s*[^，,。！？!?；;\s]+/.test(after) && /^(?:原名|本名|真名|全名|全称)$/i.test(m[1])) continue;
         const beforeCue = s.slice(0, m.index).trim();
         if (OTHER_SUBJECT_PREFIX_RE.test(beforeCue)) continue;
-        return `${subjectName}\uFF1A${s}`.slice(0, 120);
+        return `${subject.name}\uFF1A${s}`.slice(0, 120);
       }
     }
   }
   return void 0;
 }
-function matchStrictBridge(sent, aName, bName) {
-  const escA = escapeRegExp(aName), escB = escapeRegExp(bName);
+function matchStrictBridge(sent, aName, bName, escA = escapeRegExp(aName), escB = escapeRegExp(bName)) {
   const re = new RegExp(`(${escA})([\\s,\uFF0C\u3001\u7684\uFF08(]{0,4})(${DIRECT_ALIAS_CUE})[\u662F\u4E3A:\uFF1A\\s\u300C\u300E\u201C"'\uFF08(]{0,6}(${escB})`, "ig");
   let m;
   while ((m = re.exec(sent)) !== null) {
@@ -104404,10 +105641,9 @@ function matchStrictBridge(sent, aName, bName) {
   }
   return false;
 }
-function matchStrictParen(sent, aName, bName) {
-  const escA = escapeRegExp(aName), escB = escapeRegExp(bName);
-  const parenRe = new RegExp(`(${escA})\\s*[\uFF08(]\\s*([^\uFF09)]{1,40})\\s*[\uFF09)]`, "ig");
-  const exactInnerCueRe = new RegExp(`^(?:(?:${DIRECT_ALIAS_CUE}|\u5373|\u4E5F\u5C31\u662F)[\u662F\u4E3A:\uFF1A\\s\u300C\u300E\u201C"']{0,4})?${escB}$`, "i");
+function matchStrictParenPrepared(sent, a, b, normOf) {
+  const parenRe = getParenRe(a);
+  parenRe.lastIndex = 0;
   let m;
   while ((m = parenRe.exec(sent)) !== null) {
     const aStart = m.index;
@@ -104417,34 +105653,33 @@ function matchStrictParen(sent, aName, bName) {
     if (prevA && NAME_CHAR_RE.test(prevA) && !prevIsCue) continue;
     const inner = m[2].trim().replace(/^[「『“"'《]+|[」』”"'》]+$/g, "").trim();
     if (!inner || PAREN_KINSHIP_RE.test(inner)) continue;
-    if (normalizeName(inner) === normalizeName(bName) || exactInnerCueRe.test(inner)) {
+    if (normOf(inner) === b.norm || getExactInnerCueRe(b).test(inner)) {
       return true;
     }
   }
   return false;
 }
-function findExplicitAliasQuote(texts, aName, bName) {
-  for (const raw2 of texts) {
-    if (!raw2 || !raw2.includes(aName) || !raw2.includes(bName)) continue;
-    const sentences2 = raw2.split(/[\r\n。！？!?；;]+/);
-    for (const sent of sentences2) {
-      const s = sent.trim();
-      if (!s || !s.includes(aName) || !s.includes(bName)) continue;
-      if (matchStrictParen(s, aName, bName) || matchStrictParen(s, bName, aName)) {
-        return s.slice(0, 120);
-      }
-      if (matchStrictBridge(s, aName, bName) || matchStrictBridge(s, bName, aName)) {
-        return s.slice(0, 120);
-      }
+function findExplicitAliasQuoteInDoc(doc, a, b, normOf) {
+  const rel = doc.relevantSentences;
+  if (!rel.length) return void 0;
+  const aName = a.name, bName = b.name;
+  if (!doc.relevantJoined.includes(aName) || !doc.relevantJoined.includes(bName)) return void 0;
+  for (let k = 0; k < rel.length; k++) {
+    const sent = rel[k];
+    const s = sent.text;
+    if (!s.includes(aName) || !s.includes(bName)) continue;
+    if (canMatchStrictParen(sent, a) && matchStrictParenPrepared(s, a, b, normOf) || canMatchStrictParen(sent, b) && matchStrictParenPrepared(s, b, a, normOf)) {
+      return s.slice(0, 120);
+    }
+    if (canMatchStrictBridge(sent, a, b) && matchStrictBridge(s, aName, bName, getEscapedName(a), getEscapedName(b)) || canMatchStrictBridge(sent, b, a) && matchStrictBridge(s, bName, aName, getEscapedName(b), getEscapedName(a))) {
+      return s.slice(0, 120);
     }
   }
   return void 0;
 }
-function isNameContained(shorter, longer) {
-  const ns = normalizeName(shorter), nl = normalizeName(longer);
-  if (!ns || !nl || ns === nl || ns.length >= nl.length) return false;
-  const hasCjk = /[㐀-鿿]/.test(ns);
-  if (hasCjk) {
+function isNormContained(ns, nsHasCjk, nl) {
+  if (!ns || !nl || ns.length >= nl.length) return false;
+  if (nsHasCjk) {
     if (ns.length === 1) return nl.startsWith(ns) || nl.endsWith(ns);
     return nl.includes(ns);
   }
@@ -104458,10 +105693,29 @@ function findDuplicatePersonCandidates(units, cache, config) {
   const unitByHash = new Map(units.map((u) => [u.hash, u]));
   const profiles = /* @__PURE__ */ new Map();
   const nonPersonNames = /* @__PURE__ */ new Set();
-  const canonPerson = (raw2) => resolveCanonicalName(normalizedEff, "person", raw2);
+  const normCache = /* @__PURE__ */ new Map();
+  const normOf = (s) => {
+    let v = normCache.get(s);
+    if (v === void 0) {
+      v = normalizeName(s);
+      normCache.set(s, v);
+    }
+    return v;
+  };
+  const effPersonMergeMap = /* @__PURE__ */ new Map();
+  for (const m of normalizedEff.merges) {
+    if (m.kind === "person") effPersonMergeMap.set(normOf(m.from), m.to);
+  }
+  const canonPerson = (raw2) => {
+    const trimmed = String(raw2 || "").trim();
+    if (!trimmed || !effPersonMergeMap.size) return trimmed;
+    const nk = normOf(trimmed);
+    if (!nk) return trimmed;
+    return effPersonMergeMap.get(nk) ?? trimmed;
+  };
   const ensureProfile = (rawName) => {
-    const name4 = canonPerson(rawName).trim();
-    const norm3 = normalizeName(name4);
+    const name4 = canonPerson(rawName);
+    const norm3 = normOf(name4);
     if (!name4 || !norm3) return null;
     let p = profiles.get(norm3);
     if (!p) {
@@ -104488,7 +105742,7 @@ function findDuplicatePersonCandidates(units, cache, config) {
     for (const r of b.items) {
       if (r.exclude) continue;
       if (r.kind === "org" || r.kind === "place") {
-        const nk = normalizeName(r.name);
+        const nk = normOf(r.name);
         if (nk) nonPersonNames.add(nk);
       } else if (r.kind === "person") {
         const p = ensureProfile(r.name);
@@ -104550,7 +105804,7 @@ function findDuplicatePersonCandidates(units, cache, config) {
       const b = profiles.get(bNorm);
       if (!b || a.norm >= b.norm) continue;
       const allBonds = [.../* @__PURE__ */ new Set([...bonds, ...b.directBonds.get(a.norm) || []])].filter(Boolean);
-      directRelations[pairNormKey("person", a.name, b.name)] = allBonds.join("\uFF1B") || "\u76F4\u63A5\u5173\u7CFB";
+      directRelations[`person|${a.norm}|${b.norm}`] = allBonds.join("\uFF1B") || "\u76F4\u63A5\u5173\u7CFB";
     }
   }
   const persons = allProfiles.map((p) => {
@@ -104569,6 +105823,7 @@ function findDuplicatePersonCandidates(units, cache, config) {
   const identityLinkSet = new Set(
     (normalizedEff.identityLinks || []).map((l) => personPairKey(l.a, l.b))
   );
+  const hasPairLookup = dismissedSet.size > 0 || identityLinkSet.size > 0 || sourceAuto.unmergedPersonPairs.size > 0;
   const tokenCache = /* @__PURE__ */ new Map();
   const tokensOf = (p) => {
     let set = tokenCache.get(p.norm);
@@ -104578,63 +105833,133 @@ function findDuplicatePersonCandidates(units, cache, config) {
     }
     return set;
   };
-  const strippedByNorm = /* @__PURE__ */ new Map();
-  for (const p of allProfiles) {
-    const stripped = stripTitle(p.name);
-    strippedByNorm.set(p.norm, { stripped, normStripped: normalizeName(stripped) });
-  }
-  const candidates3 = [];
+  const safeProfiles = [];
   for (let i = 0; i < allProfiles.length; i++) {
-    const a = allProfiles[i];
-    if (isUnsafePackAlias(a.name)) continue;
-    const sA = strippedByNorm.get(a.norm);
-    for (let j = i + 1; j < allProfiles.length; j++) {
-      const b = allProfiles[j];
-      if (isUnsafePackAlias(b.name)) continue;
-      const pairKey2 = pairNormKey("person", a.name, b.name);
-      if (dismissedSet.has(pairKey2) || identityLinkSet.has(pairKey2)) continue;
-      const sourceConflict = sourceAuto.unmergedPersonPairs.get(pairKey2);
-      const sB = strippedByNorm.get(b.norm);
-      const titleVariant = Boolean(sA.normStripped && sA.normStripped === sB.normStripped && a.norm !== b.norm);
-      const contained = !titleVariant && (isNameContained(a.name, b.name) || isNameContained(b.name, a.name) || (sA.stripped !== a.name || sB.stripped !== b.name) && (isNameContained(sA.stripped, sB.stripped) || isNameContained(sB.stripped, sA.stripped)));
-      let sharedUnitHit = false;
-      const smallU = a.unitHashes.size <= b.unitHashes.size ? a.unitHashes : b.unitHashes;
-      const bigU = smallU === a.unitHashes ? b.unitHashes : a.unitHashes;
-      for (const h of smallU) {
-        if (bigU.has(h)) {
-          sharedUnitHit = true;
-          break;
+    const p = allProfiles[i];
+    if (isUnsafePackAlias(p.name)) continue;
+    const stripped = stripTitle(p.name);
+    const hasTitle = stripped !== p.name;
+    const normHasCjk = CJK_CHAR_RE.test(p.norm);
+    const normStripped = hasTitle ? normOf(stripped) : p.norm;
+    const normStrippedHasCjk = hasTitle ? CJK_CHAR_RE.test(normStripped) : normHasCjk;
+    safeProfiles.push({
+      prof: p,
+      name: p.name,
+      nameFolded: foldCaseForRegex(p.name),
+      norm: p.norm,
+      normHasCjk,
+      stripped,
+      hasTitle,
+      normStripped,
+      normStrippedHasCjk,
+      unitHashArr: [...p.unitHashes],
+      descJoined: p.descJoined,
+      descMentionsSelf: p.descJoined.length > 0 && p.descJoined.includes(p.name)
+    });
+  }
+  const unitDocCache = /* @__PURE__ */ new Map();
+  const getUnitDoc = (hash) => {
+    let doc = unitDocCache.get(hash);
+    if (doc === void 0) {
+      const body2 = unitByHash.get(hash)?.body;
+      doc = body2 ? buildPreSplitDoc(body2) : null;
+      unitDocCache.set(hash, doc);
+    }
+    return doc;
+  };
+  const candidates3 = [];
+  for (let i = 0; i < safeProfiles.length; i++) {
+    const pa = safeProfiles[i];
+    const a = pa.prof;
+    const aUnitArr = pa.unitHashArr;
+    const aUnitLen = aUnitArr.length;
+    const aDesc = pa.descJoined;
+    const aHasDesc = aDesc.length > 0;
+    for (let j = i + 1; j < safeProfiles.length; j++) {
+      const pb = safeProfiles[j];
+      const b = pb.prof;
+      let sourceConflict;
+      if (hasPairLookup) {
+        const pairKey2 = pa.norm < pb.norm ? `person|${pa.norm}|${pb.norm}` : `person|${pb.norm}|${pa.norm}`;
+        if (dismissedSet.has(pairKey2) || identityLinkSet.has(pairKey2)) continue;
+        sourceConflict = sourceAuto.unmergedPersonPairs.get(pairKey2);
+      }
+      const titleVariant = Boolean(pa.normStripped && pa.normStripped === pb.normStripped && pa.norm !== pb.norm);
+      let contained = false;
+      if (!titleVariant) {
+        if (pa.norm.length < pb.norm.length) {
+          contained = isNormContained(pa.norm, pa.normHasCjk, pb.norm);
+        } else if (pb.norm.length < pa.norm.length) {
+          contained = isNormContained(pb.norm, pb.normHasCjk, pa.norm);
+        }
+        if (!contained && (pa.hasTitle || pb.hasTitle)) {
+          if (pa.normStripped.length < pb.normStripped.length) {
+            contained = isNormContained(pa.normStripped, pa.normStrippedHasCjk, pb.normStripped);
+          } else if (pb.normStripped.length < pa.normStripped.length) {
+            contained = isNormContained(pb.normStripped, pb.normStrippedHasCjk, pa.normStripped);
+          }
         }
       }
-      const descMentions = a.descJoined.includes(b.name) || b.descJoined.includes(a.name);
+      let sharedUnitHit = false;
+      const bUnitArr = pb.unitHashArr;
+      const bUnitLen = bUnitArr.length;
+      const smallArr = aUnitLen <= bUnitLen ? aUnitArr : bUnitArr;
+      const bigSet = smallArr === aUnitArr ? b.unitHashes : a.unitHashes;
+      if (smallArr.length === 1) {
+        sharedUnitHit = bigSet.has(smallArr[0]);
+      } else {
+        for (let k = 0; k < smallArr.length; k++) {
+          if (bigSet.has(smallArr[k])) {
+            sharedUnitHit = true;
+            break;
+          }
+        }
+      }
+      const aDescHasB = aHasDesc && aDesc.includes(pb.name);
+      const bDescHasA = pb.descJoined.length > 0 && pb.descJoined.includes(pa.name);
+      const descMentions = aDescHasB || bDescHasA;
       if (!titleVariant && !contained && !sharedUnitHit && !descMentions && !sourceConflict) continue;
       let evidenceQuote;
       if (descMentions) {
-        evidenceQuote = findSubjectBioAliasQuote(a.name, a.descriptions, b.name) || findSubjectBioAliasQuote(b.name, b.descriptions, a.name);
+        evidenceQuote = (aDescHasB ? findSubjectBioAliasQuotePrepared(pa, pb) : void 0) || (bDescHasA ? findSubjectBioAliasQuotePrepared(pb, pa) : void 0);
       }
       if (!evidenceQuote && (descMentions || sharedUnitHit || titleVariant || contained)) {
-        const candidateTexts = [];
-        if (a.descJoined.includes(a.name) && a.descJoined.includes(b.name)) candidateTexts.push(...a.descriptions);
-        if (b.descJoined.includes(a.name) && b.descJoined.includes(b.name)) candidateTexts.push(...b.descriptions);
-        if (sharedUnitHit) {
-          for (const h of smallU) {
-            if (!bigU.has(h)) continue;
-            const body2 = unitByHash.get(h)?.body;
-            if (body2 && body2.includes(a.name) && body2.includes(b.name)) candidateTexts.push(body2);
-          }
-        } else if (titleVariant || contained) {
-          for (const h of a.unitHashes) {
-            const body2 = unitByHash.get(h)?.body;
-            if (body2 && body2.includes(a.name) && body2.includes(b.name)) candidateTexts.push(body2);
-          }
-          for (const h of b.unitHashes) {
-            if (a.unitHashes.has(h)) continue;
-            const body2 = unitByHash.get(h)?.body;
-            if (body2 && body2.includes(a.name) && body2.includes(b.name)) candidateTexts.push(body2);
+        if (pa.descMentionsSelf && aDescHasB) {
+          const docs = getDescDocs(pa);
+          if (pa.hasDescRelevant) {
+            for (let k = 0; k < docs.length && !evidenceQuote; k++) {
+              evidenceQuote = findExplicitAliasQuoteInDoc(docs[k], pa, pb, normOf);
+            }
           }
         }
-        if (candidateTexts.length) {
-          evidenceQuote = findExplicitAliasQuote(candidateTexts, a.name, b.name);
+        if (!evidenceQuote && pb.descMentionsSelf && bDescHasA) {
+          const docs = getDescDocs(pb);
+          if (pb.hasDescRelevant) {
+            for (let k = 0; k < docs.length && !evidenceQuote; k++) {
+              evidenceQuote = findExplicitAliasQuoteInDoc(docs[k], pa, pb, normOf);
+            }
+          }
+        }
+        if (!evidenceQuote) {
+          if (sharedUnitHit) {
+            for (let k = 0; k < smallArr.length && !evidenceQuote; k++) {
+              const h = smallArr[k];
+              if (!bigSet.has(h)) continue;
+              const doc = getUnitDoc(h);
+              if (doc) evidenceQuote = findExplicitAliasQuoteInDoc(doc, pa, pb, normOf);
+            }
+          } else if (titleVariant || contained) {
+            for (let k = 0; k < aUnitLen && !evidenceQuote; k++) {
+              const doc = getUnitDoc(aUnitArr[k]);
+              if (doc) evidenceQuote = findExplicitAliasQuoteInDoc(doc, pa, pb, normOf);
+            }
+            for (let k = 0; k < bUnitLen && !evidenceQuote; k++) {
+              const h = bUnitArr[k];
+              if (a.unitHashes.has(h)) continue;
+              const doc = getUnitDoc(h);
+              if (doc) evidenceQuote = findExplicitAliasQuoteInDoc(doc, pa, pb, normOf);
+            }
+          }
         }
       }
       const hasExplicit = Boolean(evidenceQuote);
@@ -109353,6 +110678,20 @@ function extractTrailingBracket(normTitle2) {
   if (!isValidGroupLabel(raw2, false)) return null;
   return raw2;
 }
+function extractSeparatorSuffix(normTitle2) {
+  const re = new RegExp(HIERARCHY_SEP_RE.source, "g");
+  let lastMatch = null;
+  let m;
+  while ((m = re.exec(normTitle2)) !== null) {
+    lastMatch = m;
+  }
+  if (!lastMatch || lastMatch.index <= 0) return null;
+  const prefix3 = normTitle2.slice(0, lastMatch.index).trim();
+  const suffix = normTitle2.slice(lastMatch.index + lastMatch[0].length).trim();
+  if (!prefix3 || !suffix) return null;
+  if (!isValidGroupLabel(suffix, true)) return null;
+  return suffix;
+}
 function extractStep4Candidates(normTitle2) {
   if (!normTitle2) return [];
   if (LATIN_START_RE.test(normTitle2)) {
@@ -109487,6 +110826,7 @@ function groupWorldbookEntries(entries, opts) {
   runDirectStep("bracket_lead", extractLeadingBracket, 2);
   runDirectStep("separator", extractSeparatorPrefix, 2);
   runDirectStep("bracket_trail", extractTrailingBracket, 2);
+  runDirectStep("separator_suffix", extractSeparatorSuffix, 2);
   const rawPrefixBuckets = /* @__PURE__ */ new Map();
   for (let i = 0; i < totalEntries; i++) {
     if (assigned[i]) continue;
@@ -112411,7 +113751,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const pages = Math.max(1, Math.ceil(records.length / 40));
       dPage = Math.max(0, Math.min(dPage, pages - 1));
       const slice = records.slice(dPage * 40, dPage * 40 + 40);
-      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid rgba(255,255,255,.08)"><b>' + esc23(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc23(dropLabels[d.code] || d.code) + "] " + esc23(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
+      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc23(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc23(dropLabels[d.code] || d.code) + "] " + esc23(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
       pageLabel.textContent = dPage + 1 + " / " + pages + " \u9875 \xB7 " + records.length + " \u6761";
       prevBtn.disabled = dPage <= 0;
       nextBtn.disabled = dPage + 1 >= pages;
@@ -114500,13 +115840,14 @@ function openWorldStudio(host2, engine2, actions, initial) {
         if (!checked.summary || !checked.ok) throw Error("\u5F15\u64CE\u6821\u9A8C\u672A\u901A\u8FC7\u3002");
         await saveToLibrary(text2, checked.summary);
         const notice = await remember3(text2);
+        dirty = false;
         actions.refresh();
         if (!live()) return;
         const canBind = !!host2.chatId() && !host2.getCampaign() && !host2.isGroup() && actions.configured();
-        const options2 = canBind ? [["\u8FDB\u5165\u542F\u7528\u5411\u5BFC", () => replace(() => {
+        const options2 = canBind ? [["\u8FDB\u5165\u542F\u7528\u5411\u5BFC", () => {
           close();
           actions.start(text2);
-        })]] : [];
+        }]] : [];
         ask("\u5DF2\u5B58\u5165\u5386\u53F2\u5305\u5E93", canBind ? "\u53EF\u5728\u5F53\u524D\u804A\u5929\u8FDB\u5165\u542F\u7528\u5411\u5BFC\uFF0C\u6216\u7A0D\u540E\u4ECE\u6269\u5C55\u8BBE\u7F6E\u9009\u62E9\u6B64\u5305\u3002" : "\u5DF2\u6709\u5BF9\u8BDD\u4FDD\u6301\u539F\u6837\u3002\u8BF7\u5728\u5355\u4EBA\u65B0\u804A\u5929\u4E2D\u914D\u7F6E\u5206\u6790\u8FDE\u63A5\uFF0C\u7136\u540E\u5728\u5386\u53F2\u5305\u5E93\u9009\u62E9\u300C\u7528\u6B64\u5305\u542F\u7528\u300D\u3002", ...options2);
         status2("\u5DF2\u5B58\u5165\u5386\u53F2\u5305\u5E93 \xB7 \u672C\u5C40\u672A\u6539\u52A8" + notice);
       }]
@@ -114776,6 +116117,185 @@ var unsubVectorTelemetry2;
 var resumeStudio;
 var packPreview = null;
 var esc25 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function parseCssChannel(token) {
+  const raw2 = token.trim();
+  if (!raw2) return null;
+  if (raw2.endsWith("%")) {
+    const pct = Number(raw2.slice(0, -1));
+    if (!Number.isFinite(pct)) return null;
+    return Math.max(0, Math.min(255, pct / 100 * 255));
+  }
+  const val = Number(raw2);
+  if (!Number.isFinite(val)) return null;
+  return Math.max(0, Math.min(255, val));
+}
+function parseCssAlpha(token) {
+  const raw2 = token.trim();
+  if (!raw2) return null;
+  if (raw2.endsWith("%")) {
+    const pct = Number(raw2.slice(0, -1));
+    if (!Number.isFinite(pct)) return null;
+    return Math.max(0, Math.min(1, pct / 100));
+  }
+  const val = Number(raw2);
+  if (!Number.isFinite(val)) return null;
+  return Math.max(0, Math.min(1, val));
+}
+function parseCssColor(raw2) {
+  if (typeof raw2 !== "string") return null;
+  const s = raw2.trim().toLowerCase();
+  if (!s) return null;
+  if (s === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+  if (s.startsWith("#")) {
+    const hex = s.slice(1);
+    if (/^[0-9a-f]{3}$/.test(hex) || /^[0-9a-f]{4}$/.test(hex)) {
+      const r2 = parseInt(hex[0] + hex[0], 16);
+      const g2 = parseInt(hex[1] + hex[1], 16);
+      const b2 = parseInt(hex[2] + hex[2], 16);
+      const a2 = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+      return { r: r2, g: g2, b: b2, a: a2 };
+    }
+    if (/^[0-9a-f]{6}$/.test(hex) || /^[0-9a-f]{8}$/.test(hex)) {
+      const r2 = parseInt(hex.slice(0, 2), 16);
+      const g2 = parseInt(hex.slice(2, 4), 16);
+      const b2 = parseInt(hex.slice(4, 6), 16);
+      const a2 = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+      return { r: r2, g: g2, b: b2, a: a2 };
+    }
+    return null;
+  }
+  const fn = s.match(/^rgba?\(\s*([^)]+)\s*\)$/);
+  if (!fn) return null;
+  const inner = fn[1].trim();
+  let rgbPart = inner;
+  let alphaStr;
+  if (inner.includes("/")) {
+    const slash = inner.split("/");
+    if (slash.length !== 2) return null;
+    rgbPart = slash[0].trim();
+    alphaStr = slash[1].trim();
+  }
+  const parts2 = rgbPart.includes(",") ? rgbPart.split(",").map((p) => p.trim()).filter(Boolean) : rgbPart.split(/\s+/).filter(Boolean);
+  if (alphaStr === void 0 && parts2.length === 4) {
+    alphaStr = parts2.pop();
+  }
+  if (parts2.length !== 3) return null;
+  const r = parseCssChannel(parts2[0]);
+  const g = parseCssChannel(parts2[1]);
+  const b = parseCssChannel(parts2[2]);
+  const a = alphaStr === void 0 ? 1 : parseCssAlpha(alphaStr);
+  if (r === null || g === null || b === null || a === null) return null;
+  return { r, g, b, a };
+}
+function colorLuminance(c) {
+  return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+}
+function detectHostTheme(opts) {
+  const bg = parseCssColor(opts.bgColor);
+  if (bg && bg.a >= 0.45) {
+    const lum = colorLuminance(bg);
+    if (lum > 155) return "light";
+    if (lum < 115) return "dark";
+  }
+  const txt = parseCssColor(opts.textColor);
+  if (txt && txt.a > 0) {
+    const lum = colorLuminance(txt);
+    if (lum < 105) return "light";
+    if (lum > 155) return "dark";
+  }
+  return opts.prefersLight ? "light" : "dark";
+}
+function readCssVar(rootStyle, bodyStyle, name4) {
+  const fromRoot = rootStyle?.getPropertyValue?.(name4)?.trim() || "";
+  if (fromRoot) return fromRoot;
+  return bodyStyle?.getPropertyValue?.(name4)?.trim() || "";
+}
+var unsubHostTheme;
+function syncHostTheme() {
+  if (typeof document === "undefined") return "dark";
+  const root = document.documentElement;
+  if (!root) return "dark";
+  const explicit = (root.getAttribute?.("data-theme") ?? root.dataset?.theme ?? "").trim().toLowerCase();
+  let resolved;
+  if (explicit === "light" || explicit === "dark") {
+    resolved = explicit;
+  } else {
+    let rootStyle = null;
+    let bodyStyle = null;
+    try {
+      if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+        rootStyle = window.getComputedStyle(root);
+        if (document.body) bodyStyle = window.getComputedStyle(document.body);
+      }
+    } catch {
+      rootStyle = null;
+      bodyStyle = null;
+    }
+    const bgCandidates = [
+      readCssVar(rootStyle, bodyStyle, "--SmartThemeBlurTintColor"),
+      readCssVar(rootStyle, bodyStyle, "--SmartThemeChatTintColor"),
+      bodyStyle?.backgroundColor || bodyStyle?.getPropertyValue?.("background-color") || ""
+    ];
+    let bgColor;
+    for (const cand of bgCandidates) {
+      const parsed = parseCssColor(cand);
+      if (parsed && parsed.a >= 0.45) {
+        bgColor = cand;
+        break;
+      }
+    }
+    if (!bgColor) bgColor = bgCandidates.find((c) => Boolean(c && c.trim()));
+    const textCandidates = [
+      readCssVar(rootStyle, bodyStyle, "--SmartThemeBodyColor"),
+      bodyStyle?.color || bodyStyle?.getPropertyValue?.("color") || ""
+    ];
+    let textColor;
+    for (const cand of textCandidates) {
+      const parsed = parseCssColor(cand);
+      if (parsed && parsed.a > 0) {
+        textColor = cand;
+        break;
+      }
+    }
+    let prefersLight = false;
+    try {
+      if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+        prefersLight = Boolean(window.matchMedia("(prefers-color-scheme: light)")?.matches);
+      }
+    } catch {
+      prefersLight = false;
+    }
+    resolved = detectHostTheme({ bgColor, textColor, prefersLight });
+  }
+  if (root.dataset) root.dataset.ceTheme = resolved;
+  else root.setAttribute?.("data-ce-theme", resolved);
+  return resolved;
+}
+function installHostThemeSync() {
+  unsubHostTheme?.();
+  unsubHostTheme = void 0;
+  syncHostTheme();
+  try {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia("(prefers-color-scheme: light)");
+    if (!mql) return;
+    const onChange = () => {
+      syncHostTheme();
+    };
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      unsubHostTheme = () => {
+        mql.removeEventListener("change", onChange);
+      };
+    } else if (typeof mql.addListener === "function") {
+      mql.addListener(onChange);
+      unsubHostTheme = () => {
+        mql.removeListener?.(onChange);
+      };
+    }
+  } catch {
+  }
+}
 var PACING_META = {
   slow: {
     zh: "\u7EC6\u817B\u6162\u955C",
@@ -114895,6 +116415,7 @@ function pacingOptionsHtml(selected, isEn) {
 }
 var confirmSeq = 0;
 function confirmDialog(message, title3 = "\u8BF7\u786E\u8BA4") {
+  syncHostTheme();
   const fallback2 = () => Promise.resolve(typeof globalThis.confirm === "function" ? globalThis.confirm(message) : false);
   if (typeof document === "undefined" || typeof document.createElement !== "function" || !document.body) return fallback2();
   const dialog = document.createElement("dialog");
@@ -114959,6 +116480,7 @@ function mountUi(engine2, host2, settings, lock2) {
   getSettings = settings;
   getLock = lock2;
   ensureFeedbackStyle();
+  installHostThemeSync();
   host2.promptPolicy = () => activePrompts(host2, settings());
   host2.cardDate = (floor) => {
     const c = ctx();
@@ -115232,10 +116754,12 @@ function mountTopButton() {
   };
 }
 function openGraph(opts) {
+  syncHostTheme();
   if (opts) graphPanel?.openAt(opts);
   else graphPanel?.toggle(true);
 }
 function studio(draft) {
+  syncHostTheme();
   openWorldStudio(H2, E, { refresh: refreshUi, configured: () => !!getSettings().taskProfileId, start: openBindWizard, preview(pack2, back) {
     packPreview = { label: pack2.pack.title, pack: pack2, origin: parseOriginLabel(pack2.pack.calendar.origin_label) };
     resumeStudio = back;
@@ -115243,6 +116767,7 @@ function studio(draft) {
   } }, draft);
 }
 function openAtlasPanel(openOpts) {
+  syncHostTheme();
   void openAtlas(
     H2,
     E,
@@ -115261,6 +116786,7 @@ function openAtlasPanel(openOpts) {
   ).catch((e) => reportError("atlas", e));
 }
 function openCheckupPanel() {
+  syncHostTheme();
   void openCheckup(H2, E, {
     settings: getSettings,
     saveSettings: () => ctx().saveSettingsDebounced?.(),
@@ -115273,9 +116799,11 @@ function openCheckupPanel() {
   }).catch((e) => reportError("checkup", e));
 }
 function openLorePanel() {
+  syncHostTheme();
   void openLoreManager(H2, E, { onChanged: refreshUi }).catch((e) => reportError("lore-manager", e));
 }
 function openVectorPanel() {
+  syncHostTheme();
   void openVectorRecallDialog({
     host: H2,
     engine: E,
@@ -115297,6 +116825,7 @@ function refreshTaskPresetRow() {
   if (summaryEl) summaryEl.textContent = tp.text;
 }
 function openTaskPresetPanel() {
+  syncHostTheme();
   openTaskPresetDialog({
     read: () => normalizeTaskPrePrompt(getSettings().taskPrePrompt),
     write: (next) => {
@@ -115384,8 +116913,22 @@ function renderHubContent(dialog) {
     ${act("graph", "\u914D\u7F6E\u53D8\u91CF\u6865\u63A5", "bridge", "\u8BFB\u53D6\u539F\u5361\u72B6\u6001\u680F\u4E0E MVU \u53D8\u91CF")}
     ${act("recall", isEn ? "Semantic Vector Recall" : "\u8BED\u4E49\u5411\u91CF\u53EC\u56DE", "vector-recall", vecCfg.enabled ? isEn ? "Enabled \xB7 presets, backfill & cache" : `\u5DF2\u5F00\u542F \xB7 ${vecCfg.model || "\u5411\u91CF\u53EC\u56DE\u4E0E\u7F13\u5B58"}` : isEn ? "Optional \xB7 SiliconFlow / Ollama semantic recall" : "\u53EF\u9009 \xB7 \u7845\u57FA\u6D41\u52A8 / Ollama \u8BED\u4E49\u53EC\u56DE")}
     ${monitor ? act("overview", "\u5C55\u5F00\u672C\u5C40\u901F\u89C8", "overview", "\u67E5\u770B\u65F6\u95F4\u3001\u5728\u573A\u4EBA\u7269\u4E0E\u968F\u8EAB\u80CC\u5305") + act("power", overview?.enabled ? "\u5173\u95ED\u60AC\u6D6E\u901F\u89C8\u7A97" : "\u5F00\u542F\u60AC\u6D6E\u901F\u89C8\u7A97", "overview-switch", overview?.enabled ? "\u5F53\u524D\u5DF2\u5E38\u9A7B\u663E\u793A\u5728\u5C4F\u5E55\u4FA7\u8FB9" : "\u6253\u5F00\u5E38\u9A7B\u4FA7\u8FB9\u60AC\u6D6E\u901F\u89C8") : ""}`;
+  const isPendingBackfill = !!camp && !E.isBusy() && (E.status.errorKind === "pending_backfill" || camp.recoveryState.errorKind === "pending_backfill");
+  const pendingCount = E.status.pendingBackfillCount;
+  const pendingBackfillBanner = isPendingBackfill ? `<section class="ch-backfill-guard" role="region" aria-label="${isEn ? "Pending historical backfill" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C"}">
+        <div class="ch-backfill-head">
+          <strong>${isEn ? "Auto-backfill paused" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C\uFF08\u9632\u8BEF\u6D88\u8017\uFF09"}</strong>
+          ${typeof pendingCount === "number" && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn ? `${pendingCount} pending` : `${pendingCount} \u6761\u5F85\u89E3\u6790`}</span>` : ""}
+        </div>
+        <p class="ch-backfill-msg">${esc25(camp?.recoveryState?.reason || E.status.message || "")}</p>
+        <div class="ch-backfill-actions">
+          <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
+          <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
+          <button type="button" class="ch-backfill-btn is-caution" data-act="retry">${isEn ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
+        </div>
+      </section>` : "";
   dialog.innerHTML = `<header><b>\u4E16\u754C\u7EC7\u673A</b><span>${camp?.enabled ? "\u5DF2\u542F\u7528 \xB7 \u672C\u5C40" : "\u672A\u542F\u7528"}</span><button type="button" data-act="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
-    ${profileHint}${pacingBar}${pulseHint}${topicHint}
+    ${pendingBackfillBanner}${profileHint}${pacingBar}${pulseHint}${topicHint}
     ${camp?.enabled ? `<div class="ch-main">${playButtons}</div><h4>\u4E16\u754C\u4E66\u4E0E\u8D44\u6599\u51C6\u5907</h4><div>${setupButtons}</div><h4>\u504F\u597D\u4E0E\u60AC\u6D6E\u5DE5\u5177</h4><div>${prefsButtons}</div>` : `<div class="ch-main">${setupButtons}</div>${camp ? `<h4>\u5F53\u524D\u672C\u5C40</h4><div>${playButtons}</div>` : ""}<h4>\u504F\u597D\u4E0E\u60AC\u6D6E\u5DE5\u5177</h4><div>${prefsButtons}</div>`}`;
   const toggle = dialog.querySelector("[data-act=overview-switch]");
   if (toggle) {
@@ -115394,6 +116937,7 @@ function renderHubContent(dialog) {
   }
 }
 function showHub() {
+  syncHostTheme();
   const folded = document.getElementById("ce-atlas-resume");
   if (folded) {
     folded.click();
@@ -115405,6 +116949,7 @@ function showHub() {
   dialog.showModal();
 }
 function mountStatus() {
+  syncHostTheme();
   if (document.getElementById("canon-engine-status")) return;
   const el = document.createElement("div");
   el.id = "canon-engine-status";
@@ -115418,7 +116963,13 @@ function mountStatus() {
   hub.setAttribute("aria-label", "\u4E16\u754C\u7EC7\u673A");
   document.body.append(hub);
   el.addEventListener("click", handle);
-  hub.addEventListener("click", handle);
+  hub.addEventListener("click", (ev) => {
+    if (ev.target === hub) {
+      if (hub.open) hub.close();
+      return;
+    }
+    handle(ev);
+  });
   function handle(ev) {
     const pacingBtn = ev.target.closest("[data-pacing]");
     if (pacingBtn && hub.contains(pacingBtn)) {
@@ -115498,6 +117049,8 @@ function mountStatus() {
     if (act === "inspect") toggleInspector(true);
     if (act === "cancel") E.cancel();
     if (act === "retry") void E.retry().catch((e) => reportError("retry", e)).finally(refreshUi);
+    if (act === "adopt-latest") void E.adoptTakeoverScope("latest").catch((e) => reportError("adopt-latest", e)).finally(refreshUi);
+    if (act === "adopt-recent") void E.adoptTakeoverScope("recent", 20).catch((e) => reportError("adopt-recent", e)).finally(refreshUi);
     if (act === "diagnostic") {
       const rs = E.campaign()?.recoveryState;
       const st = E.status;
@@ -115657,16 +117210,19 @@ function renderStatus() {
     overview?.update(void 0);
     el.style.display = guideKey(H2) ? "" : "none";
     el.dataset.phase = "disabled";
+    delete el.dataset.errorKind;
     el.innerHTML = launch + '<small class="ce-welcome">\u4E16\u754C\u4E66\u89E3\u6790 \xB7 \u672C\u5C40\u672A\u542F\u7528</small>';
     return;
   }
   el.style.display = "";
   const st = E.status;
+  const isEn = getLang() === "en";
   const phase = camp.enabled ? H2.isGroup() ? "disabled" : st.phase : "disabled";
   const busy = E.isBusy() || !!st.canCancel || st.phase === "reconciling";
   const lockOk = getLock()?.isOwner() ?? true;
   const conflict = !busy && camp.recoveryState.status === "conflict";
   const err = phase === "error" || !busy && (camp.recoveryState.status === "error" || camp.recoveryState.status === "unsaved");
+  const pendingBackfill = !busy && (st.errorKind === "pending_backfill" || camp.recoveryState.errorKind === "pending_backfill");
   let msg = "";
   if (!lockOk) msg = t("notWriter");
   else if (conflict) msg = t("conflictMarker") + (camp.recoveryState.reason ? ` (${camp.recoveryState.reason.slice(0, 160)})` : "");
@@ -115694,6 +117250,8 @@ function renderStatus() {
   if (monitor) monitor.onOpenPrompts = () => openPrompts(H2, E, getSettings);
   const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc25([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc25(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc25(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
   el.dataset.phase = conflict ? "conflict" : phase;
+  if (pendingBackfill) el.dataset.errorKind = "pending_backfill";
+  else delete el.dataset.errorKind;
   overview?.update(monitor);
   const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc25(label4)}</span></button>`;
   let quickPills = "";
@@ -115712,8 +117270,11 @@ function renderStatus() {
     }
   }
   const actions = `${busy && st.canCancel !== false ? act("close", t("cancel"), "", "cancel") : ""}
-    ${!busy && (err || conflict) ? `<button class="canon-btn" data-act="retry">${t("retry")}</button>
-      <button class="canon-btn" data-act="diagnostic" title="${esc25(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
+    ${!busy && pendingBackfill ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? "" : " disabled"}>${isEn ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
+        <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? "" : " disabled"}>${isEn ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
+        <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? "" : " disabled"}>${isEn ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
+        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc25(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
+          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc25(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
     ${monitor ? `<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention ? "inline-flex" : "none"}">\u590D\u5236\u8BCA\u65AD</button>` : ""}`;
   const focus2 = el.contains(document.activeElement) ? document.activeElement.dataset.act : void 0;
   el.innerHTML = `${launch}<div class="canon-line">
@@ -116195,22 +117756,140 @@ async function onFileChosen(fi) {
     refreshUi();
   }
 }
-function modal(html) {
+function modal(html, opts) {
+  syncHostTheme();
   const el = document.createElement("div");
   el.className = "canon-modal-backdrop";
-  el.innerHTML = `<div class="canon-modal">${html}</div>`;
-  document.body.appendChild(el);
+  el.innerHTML = `<div class="canon-modal" role="dialog" aria-modal="true">${html}</div>`;
+  const prior = typeof document !== "undefined" ? document.activeElement : null;
+  let cleaned = false;
+  let dismissed = false;
+  const origRemove = el.remove.bind(el);
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.removeEventListener("keydown", onKey);
+  };
+  const close = () => {
+    cleanup();
+    origRemove();
+    prior?.focus?.();
+  };
+  const requestDismiss = () => {
+    if (dismissed) return;
+    if (opts?.onDismiss?.() === false) return;
+    dismissed = true;
+    close();
+  };
+  const onKey = (ev) => {
+    if (!el.isConnected) {
+      cleanup();
+      return;
+    }
+    if (ev.key !== "Escape") return;
+    if (document.querySelector("dialog[open]")) return;
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
+    requestDismiss();
+  };
+  el.remove = () => {
+    if (!dismissed) {
+      dismissed = true;
+      opts?.onDismiss?.();
+    }
+    cleanup();
+    origRemove();
+  };
+  el.addEventListener("keydown", onKey);
   el.addEventListener("click", (ev) => {
-    if (ev.target.closest("[data-close]")) el.remove();
+    if (ev.target === el || ev.target.closest?.("[data-close]")) {
+      requestDismiss();
+    }
   });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(el);
   return el;
+}
+var LEGACY_TAKEOVER_THRESHOLD = 20;
+function estimateLegacyBackfillCalls(floors) {
+  const n = Number.isFinite(floors) ? Math.floor(floors) : 0;
+  if (n <= 0) return { min: 0, typical: 0 };
+  return {
+    min: Math.max(1, Math.round(n * 1.5)),
+    typical: Math.max(2, Math.round(n * 1.8) + 4)
+  };
+}
+function shouldShowTakeoverScope(existingMessages) {
+  return Number.isFinite(existingMessages) && existingMessages > LEGACY_TAKEOVER_THRESHOLD;
+}
+function closeTopLayerSetupDialogs() {
+  if (typeof document === "undefined") return;
+  const closeDialog = (el) => {
+    try {
+      if (typeof el.close === "function") el.close();
+      else {
+        el.open = false;
+        el.removeAttribute?.("open");
+      }
+    } catch {
+    }
+  };
+  const studioEl = document.getElementById("ce-studio");
+  if (studioEl?.open) {
+    closeDialog(studioEl);
+    studioEl.remove?.();
+  }
+  const atlasEl = document.getElementById("ce-atlas");
+  if (atlasEl?.open) {
+    const running2 = !!atlasEl.classList?.contains("at-live");
+    const closeBtn = atlasEl.querySelector?.('[data-do="close"]');
+    if (closeBtn && !closeBtn.disabled) {
+      try {
+        closeBtn.click();
+      } catch {
+      }
+    }
+    if (atlasEl.open) closeDialog(atlasEl);
+    if (!running2 && atlasEl.isConnected) atlasEl.remove?.();
+  }
+  const hubEl = document.getElementById("ce-hub");
+  if (hubEl?.open) {
+    closeDialog(hubEl);
+  }
 }
 function openBindWizard(text2) {
   guide?.cancel();
+  closeTopLayerSetupDialogs();
   const intendedChat = H2.chatId(), intendedCard = guideKey(H2);
   const p = E.previewPack(text2);
   const chatLen = chatSize();
   const existing = chatLen > 1;
+  const showTakeover = shouldShowTakeoverScope(chatLen);
+  const isEn = getLang() === "en";
+  const maxRecent = Math.max(1, chatLen - 1);
+  const defaultRecent = Math.min(20, maxRecent);
+  const fullEst = estimateLegacyBackfillCalls(chatLen);
+  const formatCallRange = (floors) => {
+    const est = estimateLegacyBackfillCalls(floors);
+    return isEn ? `~${est.min}\u2013${est.typical} model calls` : `\u7EA6 ${est.min}\u2013${est.typical} \u6B21\u6A21\u578B\u8C03\u7528`;
+  };
+  const clampRecent = (raw2) => {
+    const str3 = String(raw2 ?? "").trim();
+    if (!str3) return defaultRecent;
+    const num3 = Number(str3);
+    if (!Number.isFinite(num3)) return defaultRecent;
+    return Math.max(1, Math.min(maxRecent, Math.floor(num3)));
+  };
+  const renderTakeoverNotice = (scope2, recentN) => {
+    if (scope2 === "latest") {
+      return isEn ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u4ECE\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\u300D\uFF1A\u786E\u8BA4\u7ED1\u5B9A\u65F6 0 \u5386\u53F2\u56DE\u586B\u6A21\u578B\u8C03\u7528\uFF0C\u79D2\u7EA7\u5C31\u7EEA\uFF08\u4E0D\u4F1A\u91CD\u7F6E Persona\u3001\u7269\u54C1\u6216 Horae \u72B6\u6001\uFF09\u3002`;
+    }
+    if (scope2 === "recent") {
+      const skipped = Math.max(0, chatLen - recentN);
+      return isEn ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Backfill recent ${recentN} floors": skipping ${skipped} earlier messages, analyzing last ${recentN} messages (${formatCallRange(recentN)}).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u56DE\u586B\u6700\u8FD1 ${recentN} \u697C\u300D\uFF1A\u8DF3\u8FC7\u66F4\u65E9 ${skipped} \u697C\uFF0C\u53EA\u5206\u6790\u6700\u8FD1 ${recentN} \u6761\u6D88\u606F\uFF08${formatCallRange(recentN)}\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u4E00\u5E76\u8BFB\u53D6\uFF09\u3002`;
+    }
+    return isEn ? `${intendedChat} \xB7 ${chatLen} messages. High-call warning: "Full backfill from floor 1" will analyze all ${chatLen} messages (${formatCallRange(chatLen)}, slower). Click "Cancel & Stop" or press Esc anytime to abort.` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u9AD8\u8C03\u7528\u8B66\u793A\uFF1A\u5F53\u524D\u9009\u62E9\u300C\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\u300D\uFF0C\u5C06\u9010\u6761\u5206\u6790\u5168\u90E8 ${chatLen} \u6761\u65E7\u6D88\u606F\uFF08${formatCallRange(chatLen)}\uFF0C\u8017\u65F6\u8F83\u957F\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u5148\u8BFB\u53D6\uFF09\u3002\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002`;
+  };
   const horae = H2.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
     modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc25(e.path)}</code> ${esc25(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
@@ -116219,31 +117898,271 @@ function openBindWizard(text2) {
   const S = p.summary;
   const origin0 = parseOriginLabel(S.originLabel);
   const covStart = parseCoverageStart(S.coverage);
+  const packCoverage = parseCoverageRange(S.coverage);
   const defTick = covStart <= 480 ? 480 : covStart;
-  const startDefault = formatTick(defTick, origin0).replace(/ \(D-?\d+\)$/, "");
-  const originDefault = origin0 ? `${origin0.y}-${String(origin0.m).padStart(2, "0")}-${String(origin0.d).padStart(2, "0")}` : "";
+  const baseStartDefault = formatTick(defTick, origin0).replace(/ \(D-?\d+\)$/, "");
+  const baseOriginDefault = origin0 ? `${origin0.y}-${String(origin0.m).padStart(2, "0")}-${String(origin0.d).padStart(2, "0")}` : "";
+  const packEventsCount = typeof S.events === "number" ? S.events : typeof S.hardCount === "number" ? S.hardCount : 0;
+  const readChatMessagesForClock = () => {
+    try {
+      const c = ctx();
+      const rawChat = Array.isArray(c?.chat) ? c.chat : [];
+      const skipGreeting = !!c?.extensionSettings?.[NS]?.ignoreFirstMessage;
+      const out = [];
+      for (let i = 0; i < rawChat.length; i++) {
+        const m = rawChat[i];
+        if (!m || isGenuineSystem(m)) continue;
+        if (skipGreeting && i === 0 && !m.is_user) continue;
+        out.push({ text: typeof m.mes === "string" ? m.mes : "", role: m.is_user ? "user" : "gm" });
+      }
+      if (out.length > 0) return out;
+    } catch {
+    }
+    try {
+      const tx = H2.readTranscript?.();
+      if (Array.isArray(tx) && tx.length > 0) {
+        return tx.filter((e) => e && e.role !== "system").map((e) => ({ text: String(e.text ?? ""), role: e.role }));
+      }
+    } catch {
+    }
+    return [];
+  };
+  const existingMessages = existing ? readChatMessagesForClock() : [];
+  let existingCardDate;
+  if (existing) {
+    try {
+      existingCardDate = H2.cardDate?.();
+    } catch {
+      existingCardDate = void 0;
+    }
+  }
+  let selectedScope = "latest";
+  const computeBindClock = (scope2, recentN) => {
+    const detected = existing ? detectBindClock({
+      messages: existingMessages,
+      cardDate: existingCardDate,
+      horaeDate: horae?.date,
+      horaeTime: horae?.time,
+      scope: scope2,
+      recentCount: recentN
+    }) : null;
+    const resolved = resolveBindClockDefaults({
+      packOrigin: origin0,
+      packEventsCount,
+      packHardCount: S.hardCount,
+      packCoverage,
+      defaultStartLabel: baseStartDefault,
+      defaultOriginLabel: baseOriginDefault,
+      detected
+    });
+    return { detected, resolved };
+  };
+  const renderBindClockHint = (resolved, detected) => {
+    if (!resolved.autoDetected || !detected) return "";
+    if (isEn) {
+      return resolved.realignedOrigin ? `Auto-detected from current chat/status bar: ${resolved.startLabel} (Day 0 aligned to ${resolved.originLabel}; editable)` : `Auto-detected from current chat/status bar: ${resolved.startLabel} (editable)`;
+    }
+    return resolved.realignedOrigin ? `\u5DF2\u4ECE\u5F53\u524D\u804A\u5929/\u72B6\u6001\u680F\u8BC6\u522B\u5230\u65F6\u95F4\uFF1A${resolved.startLabel}\uFF08\u5DF2\u540C\u6B65\u5BF9\u9F50\u7B2C 0 \u5929\u57FA\u51C6\u65E5\uFF0C\u53EF\u6309\u9700\u624B\u52A8\u4FEE\u6539\uFF09` : `\u5DF2\u4ECE\u5F53\u524D\u804A\u5929/\u72B6\u6001\u680F\u8BC6\u522B\u5230\u65F6\u95F4\uFF1A${resolved.startLabel}\uFF08\u53EF\u6309\u9700\u624B\u52A8\u4FEE\u6539\uFF09`;
+  };
+  const initialClock = computeBindClock(showTakeover ? selectedScope : "full", defaultRecent);
+  let lastClock = initialClock;
+  const startDefault = initialClock.resolved.startLabel;
+  const originDefault = initialClock.resolved.originLabel;
+  const initialClockHint = renderBindClockHint(initialClock.resolved, initialClock.detected);
   const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc25(e.title)} (${esc25(formatTick(e.lo, origin0))})</option>`).join("");
   const wpBase = baseCardKey();
   const initialReg = wpBase ? getCardProfileRegistry(wpBase, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const initialActiveWpId = wpBase ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
   const initialWpLabel = wpBase ? formatProfileLabel(wpBase, initialActiveWpId, getSettings().worldProfiles) : null;
   const showInitialWp = !!wpBase && (initialReg.profiles.length > 0 || initialActiveWpId !== DEFAULT_WORLD_PROFILE_ID);
+  let bindingInFlight = false;
+  let userCancelled = false;
+  const cancelInFlightBinding = () => {
+    if (!bindingInFlight || userCancelled) return;
+    userCancelled = true;
+    bindingInFlight = false;
+    try {
+      E.cancel();
+    } catch {
+    }
+    refreshUi();
+  };
+  const takeoverBoxHtml = showTakeover ? `<fieldset class="ce-takeover-box">
+      <legend class="ce-takeover-legend">${isEn ? `Legacy Long-Chat Takeover Scope (${chatLen} messages)` : `\u65E7\u957F\u804A\u63A5\u624B\u8303\u56F4\uFF08\u5F53\u524D\u5171 ${chatLen} \u697C\uFF09`}</legend>
+      <div class="ce-takeover-opt is-selected" data-takeover-card="latest">
+        <label class="ce-takeover-head">
+          <input type="radio" name="ce-takeover-scope" value="latest" checked>
+          <span class="ce-takeover-title">${isEn ? "Start from latest floor only" : "\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1"}</span>
+          <span class="ce-takeover-badge ce-takeover-rec">${isEn ? "Recommended \xB7 0 backfill calls" : "\u63A8\u8350 \xB7 0 \u5386\u53F2\u56DE\u586B\u8C03\u7528"}</span>
+        </label>
+        <div class="ce-takeover-desc">${isEn ? `Mark existing ${chatLen} floors as pre-takeover baseline (0 model calls) and start tracking, auditing, and evolving from the next turn; deleting, swiping, and branching continue working normally.` : `\u628A\u73B0\u6709 ${chatLen} \u697C\u8BB0\u4E3A\u63A5\u7BA1\u524D\u5386\u53F2\u57FA\u7EBF\uFF08\u4E0D\u6D88\u8017\u6A21\u578B\uFF09\uFF0C\u4ECE\u4E0B\u4E00\u8F6E\u53D1\u8A00\u8D77\u6B63\u5E38\u8BB0\u5F55\u3001\u5BA1\u6838\u4E0E\u6F14\u5316\uFF1B\u540E\u7EED\u5220\u697C\u3001\u7FFB\u9875\u4E0E\u5EFA\u5206\u652F\u5747\u6B63\u5E38\u53EF\u7528\u3002`}</div>
+      </div>
+      <div class="ce-takeover-opt" data-takeover-card="recent">
+        <label class="ce-takeover-head">
+          <input type="radio" name="ce-takeover-scope" value="recent">
+          <span class="ce-takeover-title">${isEn ? "Backfill recent messages only" : "\u4EC5\u56DE\u586B\u6700\u8FD1\u4E00\u6BB5\u5BF9\u8BDD"}</span>
+        </label>
+        <div class="ce-takeover-recent-ctrl" data-takeover-recent-ctrl>
+          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="10" aria-pressed="false">${isEn ? "Last 10" : "\u6700\u8FD1 10 \u697C"}</button>
+          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="20" aria-pressed="false">${isEn ? "Last 20" : "\u6700\u8FD1 20 \u697C"}</button>
+          <span class="ce-takeover-num-wrap">
+            <span>${isEn ? "Custom" : "\u81EA\u5B9A\u4E49"}</span>
+            <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn ? "Recent floors to backfill" : "\u56DE\u586B\u6700\u8FD1\u697C\u5C42\u6570"}">
+            <span>${isEn ? "floors" : "\u697C"}</span>
+          </span>
+          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc25(formatCallRange(defaultRecent))}</span>
+        </div>
+        <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.` : `\u8DF3\u8FC7\u66F4\u65E9\u697C\u5C42\uFF0C\u53EA\u63D0\u53D6\u6700\u8FD1 <b data-takeover-recent-n>${defaultRecent}</b> \u697C\u5EFA\u7ACB\u8FD1\u671F\u8BB0\u5FC6\u4E0A\u4E0B\u6587\u3002`}</div>
+      </div>
+      <div class="ce-takeover-opt" data-takeover-card="full">
+        <label class="ce-takeover-head">
+          <input type="radio" name="ce-takeover-scope" value="full">
+          <span class="ce-takeover-title">${isEn ? "Full backfill from floor 1 (legacy mode)" : "\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\uFF08\u539F\u6709\u6A21\u5F0F\uFF09"}</span>
+          <span class="ce-takeover-badge ce-takeover-warn">${isEn ? `High-call warning \xB7 ~${fullEst.min}\u2013${fullEst.typical} model calls, slower` : `\u9AD8\u8C03\u7528\u8B66\u793A \xB7 \u7EA6 ${fullEst.min}\u2013${fullEst.typical} \u6B21\u6A21\u578B\u8C03\u7528\uFF0C\u8017\u65F6\u8F83\u957F`}</span>
+        </label>
+        <div class="ce-takeover-desc">${isEn ? 'Read the full history from floor 1; click "Cancel & Stop" or press Esc anytime while binding to abort immediately.' : "\u4ECE\u7B2C 1 \u697C\u9010\u6761\u8BFB\u53D6\u5B8C\u6574\u65E7\u53F2\uFF1B\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002"}</div>
+      </div>
+    </fieldset>` : "";
+  const initialNoticeClass = showTakeover ? "canon-note canon-bind-notice is-safe" : "canon-note warn canon-bind-notice";
+  const initialNoticeText = showTakeover ? renderTakeoverNotice("latest", defaultRecent) : `${intendedChat} \xB7 ${chatLen} \u6761\u6D88\u606F\u3002\u786E\u8BA4\u540E\u4F1A\u5199\u5165\u672C\u5C40\u3002${existing ? "\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\uFF0C\u5C06\u5148\u8BA9\u6A21\u578B\u8BFB\u53D6\u4EBA\u8BBE\uFF0C\u518D\u5206\u6790\u65E7\u6D88\u606F\uFF0C\u53EF\u80FD\u4EA7\u751F\u591A\u6B21\u6A21\u578B\u8D39\u7528\u3002" : ""}\u5F00\u5C40\u65F6\u95F4\u6309\u7B2C\u4E00\u6BB5\u5267\u60C5\u586B\u5199\u3002`;
   const el = modal(`<h3>${t("wizardTitle")}</h3>
     <div><b>${esc25(S.title)}</b> v${esc25(S.version)} <small>(${esc25(S.packId)}, ${esc25(S.hash.slice(0, 12))})</small></div>
     <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc25(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
     <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc25(initialWpLabel.name)}</b>` : ""}</div>
     ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc25(w.path)} ${esc25(w.message)}</li>`).join("")}</ul></details>` : ""}
     ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc25(horae.date || "")} ${esc25(horae.time || "")} ${esc25(horae.location || "")}</div>` : ""}
-    ${existing ? `<div class="canon-note">${t("existingChat")}</div>` : ""}
-    <div class="canon-note warn">${esc25(intendedChat)} \xB7 ${chatLen} \u6761\u6D88\u606F\u3002\u786E\u8BA4\u540E\u4F1A\u5199\u5165\u672C\u5C40\u3002${existing ? "\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\uFF0C\u5C06\u5148\u8BA9\u6A21\u578B\u8BFB\u53D6\u4EBA\u8BBE\uFF0C\u518D\u5206\u6790\u65E7\u6D88\u606F\uFF0C\u53EF\u80FD\u4EA7\u751F\u591A\u6B21\u6A21\u578B\u8D39\u7528\u3002" : ""}\u5F00\u5C40\u65F6\u95F4\u6309\u7B2C\u4E00\u6BB5\u5267\u60C5\u586B\u5199\u3002</div>
+    ${existing && !showTakeover ? `<div class="canon-note">${t("existingChat")}</div>` : ""}
+    ${takeoverBoxHtml}
+    <div class="${initialNoticeClass}" data-bind-notice>${esc25(initialNoticeText)}</div>
     <div class="canon-note warn canon-multiworld-hint" hidden></div>
     <label>${t("startTime")} <input class="text_pole canon-start" value="${esc25(startDefault)}" placeholder="${esc25(t("startPlaceholder"))}"></label>
+    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc25(initialClockHint)}</div>
     <label>${t("startBefore")} <select class="canon-start-ev"><option value="">\u2014</option>${evOptions}</select></label>
     <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc25(originDefault)}"></label>
     ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc25(S.originLabel)}</div>` : ""}
-    <div class="canon-row"><button class="menu_button canon-confirm">${t("confirmBind")}</button><button class="menu_button" data-close>${t("close")}</button></div>
-    <div class="canon-wizard-status"></div>`);
+    <div class="canon-row"><button type="button" class="menu_button canon-confirm">${t("confirmBind")}</button><button type="button" class="menu_button canon-bind-close" data-close>${t("close")}</button></div>
+    <div class="canon-wizard-status"></div>`, {
+    onDismiss: cancelInFlightBinding
+  });
   el.id = "ce-binding";
+  const takeoverBox = el.querySelector(".ce-takeover-box");
+  const noticeEl = el.querySelector("[data-bind-notice]");
+  const recentCtrl = el.querySelector("[data-takeover-recent-ctrl]");
+  const recentInput = el.querySelector("[data-takeover-recent]");
+  const recentEstEl = el.querySelector("[data-takeover-recent-est]");
+  const recentNumEl = el.querySelector("[data-takeover-recent-n]");
+  const startInput = el.querySelector(".canon-start");
+  const originInput = el.querySelector(".canon-origin");
+  const clockHintEl = el.querySelector(".canon-bind-clock-hint");
+  let userEditedStart = false;
+  let userEditedOrigin = false;
+  startInput?.addEventListener("input", () => {
+    userEditedStart = true;
+  });
+  originInput?.addEventListener("input", () => {
+    userEditedOrigin = true;
+  });
+  const syncBindClock = () => {
+    if (!existing || bindingInFlight) return;
+    const scopeNow = showTakeover ? selectedScope : "full";
+    const recentN = clampRecent(recentInput?.value);
+    const { detected, resolved } = computeBindClock(scopeNow, recentN);
+    lastClock = { detected, resolved };
+    if (!userEditedStart && startInput) startInput.value = resolved.startLabel;
+    if (!userEditedOrigin && originInput) originInput.value = resolved.originLabel;
+    if (clockHintEl) {
+      if (resolved.autoDetected) {
+        clockHintEl.textContent = renderBindClockHint(resolved, detected);
+        clockHintEl.hidden = false;
+      } else {
+        clockHintEl.textContent = "";
+        clockHintEl.hidden = true;
+      }
+    }
+  };
+  const setDisabledAttr = (ctrl, flag) => {
+    ctrl.disabled = flag;
+    if (flag) ctrl.setAttribute("disabled", "");
+    else ctrl.removeAttribute("disabled");
+  };
+  const syncTakeoverUi = () => {
+    if (!showTakeover || !takeoverBox) return;
+    const recentN = clampRecent(recentInput?.value);
+    const isRecent = selectedScope === "recent";
+    for (const card3 of takeoverBox.querySelectorAll("[data-takeover-card]")) {
+      card3.classList.toggle("is-selected", card3.dataset.takeoverCard === selectedScope);
+    }
+    for (const radio of takeoverBox.querySelectorAll('input[name="ce-takeover-scope"]')) {
+      radio.checked = radio.value === selectedScope;
+      setDisabledAttr(radio, bindingInFlight);
+    }
+    recentCtrl?.classList.toggle("is-active", isRecent);
+    if (recentInput) setDisabledAttr(recentInput, !isRecent || bindingInFlight);
+    for (const btn7 of takeoverBox.querySelectorAll("[data-takeover-preset]")) {
+      const pVal = clampRecent(btn7.dataset.takeoverPreset);
+      const isPresetActive = isRecent && pVal === recentN;
+      btn7.classList.toggle("is-active", isPresetActive);
+      btn7.setAttribute("aria-pressed", isPresetActive ? "true" : "false");
+      setDisabledAttr(btn7, bindingInFlight);
+    }
+    if (recentEstEl) recentEstEl.textContent = formatCallRange(recentN);
+    if (recentNumEl) recentNumEl.textContent = String(recentN);
+    if (noticeEl) {
+      noticeEl.className = selectedScope === "latest" ? "canon-note canon-bind-notice is-safe" : selectedScope === "recent" ? "canon-note warn canon-bind-notice" : "canon-note err canon-bind-notice";
+      noticeEl.textContent = renderTakeoverNotice(selectedScope, recentN);
+    }
+  };
+  if (showTakeover && takeoverBox) {
+    for (const radio of takeoverBox.querySelectorAll('input[name="ce-takeover-scope"]')) {
+      radio.addEventListener("change", (ev) => {
+        if (bindingInFlight) return;
+        const val = ev.target.value;
+        if (val === "latest" || val === "recent" || val === "full") {
+          selectedScope = val;
+          syncTakeoverUi();
+          syncBindClock();
+        }
+      });
+    }
+    takeoverBox.addEventListener("click", (ev) => {
+      if (bindingInFlight) return;
+      const target = ev.target;
+      const presetBtn = target?.closest?.("[data-takeover-preset]");
+      if (presetBtn) {
+        ev.preventDefault?.();
+        const clamped = clampRecent(presetBtn.dataset.takeoverPreset);
+        selectedScope = "recent";
+        if (recentInput) recentInput.value = String(clamped);
+        syncTakeoverUi();
+        syncBindClock();
+        return;
+      }
+      const card3 = target?.closest?.("[data-takeover-card]");
+      const cardScope = card3?.dataset?.takeoverCard;
+      if (cardScope === "latest" || cardScope === "recent" || cardScope === "full") {
+        if (selectedScope !== cardScope) {
+          selectedScope = cardScope;
+          syncTakeoverUi();
+          syncBindClock();
+        }
+      }
+    });
+    recentInput?.addEventListener("input", () => {
+      if (bindingInFlight) return;
+      selectedScope = "recent";
+      syncTakeoverUi();
+      syncBindClock();
+    });
+    recentInput?.addEventListener("change", () => {
+      if (bindingInFlight) return;
+      const clamped = clampRecent(recentInput.value);
+      recentInput.value = String(clamped);
+      selectedScope = "recent";
+      syncTakeoverUi();
+      syncBindClock();
+    });
+    syncTakeoverUi();
+  }
   const bindProfileEl = el.querySelector(".canon-bind-profile");
   const syncBindProfile = () => {
     if (!bindProfileEl || !el.isConnected) return;
@@ -116292,11 +118211,13 @@ function openBindWizard(text2) {
   el.querySelector(".canon-start-ev").addEventListener("change", (ev) => {
     const v = ev.target.value;
     if (!v) return;
+    userEditedStart = true;
     const om = el.querySelector(".canon-origin").value.trim().match(/^(\d{1,6})-(\d{1,2})-(\d{1,2})$/);
     const og = om ? { y: Number(om[1]), m: Number(om[2]), d: Number(om[3]) } : null;
     el.querySelector(".canon-start").value = formatTick(Number(v), og).replace(/ \(D-?\d+\)$/, "");
   });
   el.querySelector(".canon-confirm").addEventListener("click", async () => {
+    if (bindingInFlight) return;
     if (!el.isConnected || H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard || H2.getCampaign()) {
       el.remove();
       toast("warning", "\u5F53\u524D\u804A\u5929\u6216\u7ED1\u5B9A\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u542F\u7528\u5411\u5BFC\u3002");
@@ -116304,16 +118225,25 @@ function openBindWizard(text2) {
     }
     const o = el.querySelector(".canon-origin").value.trim().match(/^(\d{1,6})-(\d{1,2})-(\d{1,2})$/);
     const startRaw = el.querySelector(".canon-start").value;
-    if (origin0 && o && (Number(o[1]) !== origin0.y || Number(o[2]) !== origin0.m || Number(o[3]) !== origin0.d) && !await confirmDialog(t("originMismatch"), "\u786E\u8BA4\u57FA\u51C6\u65E5\u671F")) return;
+    const autoAlignedSandbox = S.hardCount === 0 && lastClock.resolved.realignedOrigin && !userEditedOrigin;
+    if (!autoAlignedSandbox && S.events > 0 && origin0 && o && (Number(o[1]) !== origin0.y || Number(o[2]) !== origin0.m || Number(o[3]) !== origin0.d) && !await confirmDialog(t("originMismatch"), "\u786E\u8BA4\u57FA\u51C6\u65E5\u671F")) return;
     const startTick = parseTickLabel(startRaw) ?? parseDateLabel(startRaw, o ? { y: Number(o[1]), m: Number(o[2]), d: Number(o[3]) } : null);
     const status2 = el.querySelector(".canon-wizard-status");
     if (startTick === null) {
       status2.innerHTML = `<div class="canon-note err">${t("startTime")}?</div>`;
       return;
     }
+    const confirmBtn = el.querySelector(".canon-confirm");
+    const closeBtn = el.querySelector("[data-close]");
+    const stopLabel = getLang() === "en" ? "Cancel & Stop" : "\u53D6\u6D88\u5E76\u505C\u6B62";
+    const clampedRecent = showTakeover && selectedScope === "recent" ? clampRecent(recentInput?.value) : void 0;
     try {
-      el.querySelector(".canon-confirm").disabled = true;
-      status2.textContent = t("rebuilding");
+      bindingInFlight = true;
+      userCancelled = false;
+      syncTakeoverUi();
+      if (confirmBtn) confirmBtn.disabled = true;
+      if (closeBtn) closeBtn.textContent = stopLabel;
+      status2.textContent = showTakeover && selectedScope === "latest" ? isEn ? "Recording baseline (0 backfill calls)\u2026" : "\u6B63\u5728\u5199\u5165\u57FA\u7EBF\u5E76\u5B8C\u6210\u7ED1\u5B9A\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u2026" : t("rebuilding");
       const resolvedProfileId = activeWorldProfileId();
       let worldBaseline;
       try {
@@ -116326,7 +118256,7 @@ function openBindWizard(text2) {
       } catch {
         worldBaseline = void 0;
       }
-      if (!worldBaseline) {
+      if (!worldBaseline && !userCancelled && el.isConnected) {
         try {
           const loaded = cachedMounted ?? await loadMountedLoreEntries();
           if (loaded.books.length > 0 || loaded.items.length > 0) {
@@ -116349,26 +118279,39 @@ function openBindWizard(text2) {
           worldBaseline = void 0;
         }
       }
+      if (userCancelled) {
+        bindingInFlight = false;
+        return;
+      }
       if (!el.isConnected || H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard || H2.getCampaign()) {
-        el.remove();
+        bindingInFlight = false;
+        if (el.isConnected) el.remove();
         toast("warning", "\u5F53\u524D\u804A\u5929\u6216\u7ED1\u5B9A\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u542F\u7528\u5411\u5BFC\u3002");
         return;
       }
+      const takeoverOpts = showTakeover ? selectedScope === "recent" ? { takeoverScope: "recent", takeoverRecentCount: clampedRecent } : { takeoverScope: selectedScope } : {};
       const res = await E.bind(text2, {
         startTick,
         originDate: o ? { y: Number(o[1]), m: Number(o[2]), d: Number(o[3]) } : null,
         mode: existing ? "existing" : "new",
         ...resolvedProfileId !== DEFAULT_WORLD_PROFILE_ID ? { worldProfileId: resolvedProfileId } : {},
-        ...worldBaseline ? { worldBaseline } : {}
+        ...worldBaseline ? { worldBaseline } : {},
+        ...takeoverOpts
       });
-      if (H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard) return;
+      if (userCancelled || !el.isConnected || H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard) {
+        bindingInFlight = false;
+        return;
+      }
       getLock()?.setCampaign(E.campaign().sessionId);
       await E.reconcile("binding");
-      if (H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard) return;
+      bindingInFlight = false;
+      if (userCancelled || !el.isConnected || H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard) return;
       const insp = E.inspector(false);
       const camp = E.campaign();
+      const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
       el.querySelector(".canon-modal").innerHTML = `<h3>${t("bindingSummary")}</h3>
         <div>${t("startTime")}: ${esc25(camp.binding.startLabel)} \xB7 ${esc25(E.packInfo()?.packId || "")}@${esc25(camp.packVersion)}</div>
+        ${takeoverSummaryLine}
         <div>${t("examined")}: ${camp.manifest.length} / ${res.examined}</div>
         <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc25(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
         <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc25).join("; ") || "\u2014"}</div>
@@ -116387,16 +118330,29 @@ function openBindWizard(text2) {
         refreshUi();
       });
     } catch (e) {
-      const confirm = el.querySelector(".canon-confirm");
-      if (confirm && !H2.getCampaign()) confirm.disabled = false;
+      bindingInFlight = false;
+      if (userCancelled || !el.isConnected) return;
+      syncTakeoverUi();
+      if (confirmBtn && !H2.getCampaign()) confirmBtn.disabled = false;
+      if (closeBtn) closeBtn.textContent = t("close");
       status2.innerHTML = `<div class="canon-note err">${esc25(e.message)}</div>`;
+    } finally {
+      bindingInFlight = false;
+      refreshUi();
     }
-    refreshUi();
   });
 }
 function parseCoverageStart(cov) {
   const m = cov.split("\u2013")[0].trim();
   return parseTickLabel(m) ?? 0;
+}
+function parseCoverageRange(cov) {
+  const parts2 = String(cov || "").split("\u2013");
+  if (parts2.length !== 2) return null;
+  const start2 = parseTickLabel(parts2[0].trim());
+  const end = parseTickLabel(parts2[1].trim());
+  if (start2 === null || end === null || !Number.isFinite(start2) || !Number.isFinite(end) || start2 > end) return null;
+  return { start: start2, end };
 }
 function toEnginePackUpdateOpts(meta) {
   if (!meta) return void 0;
@@ -116543,6 +118499,7 @@ async function mergeProfilesWithBaseFocus(baseCard, localReg) {
   }
 }
 async function openWorldProfilesDialog(opts) {
+  syncHostTheme();
   if (document.getElementById("ce-world-profiles")) return;
   ensureFeedbackStyle();
   const baseCard = baseCardKey();
@@ -116984,6 +118941,7 @@ async function openWorldProfilesDialog(opts) {
   }
 }
 function toggleInspector(open) {
+  if (open) syncHostTheme();
   inspector?.toggle(open);
 }
 function renderInspector() {
@@ -117129,14 +119087,49 @@ async function copyText(text2) {
 }
 var copilotSig = "";
 var copilotShown = "";
+var closeCopilotFn = null;
 function copilotOpen() {
   return !!document.getElementById("canon-copilot");
 }
 function showCopilot() {
+  syncHostTheme();
   if (!copilotOpen()) {
     const box = document.createElement("div");
     box.id = "canon-copilot";
     box.className = "canon-report";
+    const prior = typeof document !== "undefined" ? document.activeElement : null;
+    let cleaned = false;
+    const origRemove = box.remove.bind(box);
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      document.removeEventListener("keydown", onKey);
+      if (closeCopilotFn === closeBox) closeCopilotFn = null;
+    };
+    const closeBox = () => {
+      if (cleaned) return;
+      cleanup();
+      origRemove();
+      prior?.focus?.();
+    };
+    const onKey = (ev) => {
+      if (!box.isConnected) {
+        cleanup();
+        return;
+      }
+      if (ev.key !== "Escape") return;
+      if (document.querySelector("dialog[open]")) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      closeBox();
+    };
+    box.remove = () => {
+      cleanup();
+      origRemove();
+    };
+    closeCopilotFn = closeBox;
+    box.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
     box.addEventListener("click", (ev) => {
       void onCopilotClick(ev, box);
     });
@@ -117177,16 +119170,19 @@ function renderCopilot() {
     } else if (!st) parts2.push(`<div class="canon-cp-sec canon-hint">${t("cpNotStuck")}</div>`);
   }
   if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc25(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc25(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc25(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
-  box.innerHTML = `<div class="canon-report-card canon-cp"><div class="canon-report-head"><b>${t("cpTitle")}</b><span><button class="menu_button canon-btn" data-c="close">${t("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
+  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc25(t("ciClose"))}" title="${esc25(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
   const ta = box.querySelector(".canon-wish");
   if (ta) ta.value = wish;
   const rp = box.querySelector(".canon-cp-reply");
   if (rp && v.proposal?.reply) rp.textContent = v.proposal.reply;
 }
 async function onCopilotClick(ev, box) {
-  const b = ev.target.closest("[data-c]");
-  if (ev.target === box || b?.dataset.c === "close") {
-    box.remove();
+  const target = ev.target;
+  const closeAct = target.closest?.('[data-act="close"]');
+  const b = target.closest?.("[data-c]");
+  if (ev.target === box || b?.dataset.c === "close" || closeAct) {
+    if (closeCopilotFn) closeCopilotFn();
+    else box.remove();
     return;
   }
   if (!b) return;
@@ -117231,16 +119227,17 @@ function conflictReport(rs) {
 }
 function showFailureReport(text2, diagnostic = false) {
   if (!text2) return;
+  syncHostTheme();
   ensureFeedbackStyle();
   document.getElementById("canon-report")?.remove();
   const box = document.createElement("div");
   box.id = "canon-report";
   box.className = "canon-report";
   const canRetry = !!(E && !E.isBusy() && E.campaign()?.enabled);
-  box.innerHTML = `<div class="canon-report-card" role="dialog" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? "diagnostic" : "details")}</b>
-    <span><button class="menu_button canon-btn" data-r="copy">${t(diagnostic ? "reportCopy" : "copy")}</button>
-      ${diagnostic ? `<button class="menu_button canon-btn" data-r="download">${t("reportDownload")}</button>` : ""}
-      <button class="menu_button canon-btn" data-r="close">${t("close")}</button></span></div>
+  box.innerHTML = `<div class="canon-report-card" role="dialog" aria-modal="true" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? "diagnostic" : "details")}</b>
+    <span><button type="button" class="menu_button canon-btn" data-r="copy">${t(diagnostic ? "reportCopy" : "copy")}</button>
+      ${diagnostic ? `<button type="button" class="menu_button canon-btn" data-r="download">${t("reportDownload")}</button>` : ""}
+      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc25(t("ciClose"))}" title="${esc25(t("ciClose"))}">${symbol("close")}</button></span></div>
     ${diagnostic ? `<div class="canon-report-note">${t("reportPrivacy")}</div>` : ""}
     <div class="canon-report-feedback" role="status"></div>
     <div class="canon-report-summary"></div>
@@ -117252,19 +119249,41 @@ function showFailureReport(text2, diagnostic = false) {
   box.querySelector(".canon-report-text").textContent = text2;
   const feedback = box.querySelector(".canon-report-feedback");
   const prior = document.activeElement;
+  let cleaned = false;
+  const origRemove = box.remove.bind(box);
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.removeEventListener("keydown", onKey);
+  };
   const close = () => {
-    box.remove();
+    if (cleaned) return;
+    cleanup();
+    origRemove();
     prior?.focus?.();
   };
-  box.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") {
-      ev.stopPropagation();
-      close();
+  const onKey = (ev) => {
+    if (!box.isConnected) {
+      cleanup();
+      return;
     }
-  });
+    if (ev.key !== "Escape") return;
+    if (document.querySelector("dialog[open]")) return;
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
+    close();
+  };
+  box.remove = () => {
+    cleanup();
+    origRemove();
+  };
+  box.addEventListener("keydown", onKey);
+  document.addEventListener("keydown", onKey);
   box.addEventListener("click", async (ev) => {
-    const r = ev.target.closest("[data-r]");
-    if (ev.target === box || r?.dataset.r === "close") close();
+    const target = ev.target;
+    const r = target.closest?.("[data-r]");
+    const closeAct = target.closest?.('[data-act="close"]');
+    if (ev.target === box || r?.dataset.r === "close" || closeAct) close();
     else if (r?.dataset.r === "retry") {
       close();
       void E.retry().catch((e) => reportError("retry", e)).finally(refreshUi);

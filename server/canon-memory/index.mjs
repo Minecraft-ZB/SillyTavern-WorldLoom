@@ -1,6 +1,6 @@
 import {registerJobs} from './jobs.mjs';
 import {lukerModels} from './job-models.mjs';
-import {registerSync,ownerOf} from './sync.mjs';
+import {registerSync,ownerOf,allowedOwnersOf,isAllowedOwner} from './sync.mjs';
 import {resolveDbConfig,ensureSchema,redactDbError} from './db-config.mjs';
 import { createHash } from 'node:crypto';
 import { open, readFile, realpath } from 'node:fs/promises';
@@ -10,7 +10,7 @@ import { searchRows } from '../../src/v2/search-index.ts';
 import { assetRows } from '../../src/core/runtime/assets.ts';
 import { validatePackText } from '../../src/core/domain/pack.ts';
 
-export { ownerOf };
+export { ownerOf, allowedOwnersOf, isAllowedOwner };
 export function normalizeForCompare(p,platform=process.platform){
   if(typeof p!=='string'||!p||p.includes('\0'))return '';
   const mod=platform==='win32'?win32:posix;
@@ -74,14 +74,15 @@ export function target(config,request){
   if(!config.universal&&!config.family&&(scope!==config.scope||file!==config.file||character!==config.character))throw Error('scope');
   return {scope,file,character};
 }
-export function verifyFamily(config,t,c){
+export function verifyFamily(config,t,c,reqOwner=config.owner){
   const chat=basename(t.file,'.jsonl');
   if(!c?.enabled||!c.sessionId||!c.branchId||!c.packHash||c.pendingTransaction||
     c.chatId?.replace(/\.jsonl$/i,'')!==chat||!Array.isArray(c.ledgerRecords))throw Error('stale');
   const digest=hash([chat,c.sessionId,c.branchId,c.packHash]);
   // Only a server-approved account can opt into general indexing. Recompute
   // the entire key from the on-disk header, never from submitted ledger data.
-  if(config.universal===true&&config.owner&&t.scope===hash(['chat-v2',hash(['owner',config.owner]),t.character,digest]))return;
+  if(config.universal===true&&isAllowedOwner(config,reqOwner)&&t.scope===hash(['chat-v2',hash(['owner',reqOwner]),t.character,digest]))return;
+  if(reqOwner!==config.owner&&!(typeof config.owner==='string'&&isAllowedOwner(config,reqOwner)&&reqOwner===config.owner.trim()))throw Error('scope');
   const scope=t.character===config.character?digest:hash([t.character,digest]);
   if(scope!==t.scope)throw Error('scope');
   if(!config.scope)throw Error('scope');
@@ -94,7 +95,7 @@ export function verifyRead(ids){
   if(!Array.isArray(ids)||ids.length>6||new Set(ids).size!==ids.length||
     ids.some(id=>typeof id!=='string'||id.length<1||id.length>200||/[\x00-\x1f]/.test(id)))throw Error('invalid read');
 }
-export async function search(pool, config, directory, terms,request=config,readIds=[]) {
+export async function search(pool, config, directory, terms,request=config,readIds=[],reqOwner=config.owner) {
   verifyRead(readIds);
   const t=target(config,request),scope=t.scope;
   const root=await realpath(directory);
@@ -108,7 +109,7 @@ export async function search(pool, config, directory, terms,request=config,readI
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[scope]);
     const first=await readFirstLine(file);
     const c=JSON.parse(first.replace(/^\uFEFF/,'')).chat_metadata?.canonEngine;
-    verifyFamily(config,t,c);
+    verifyFamily(config,t,c,reqOwner);
     const rows=searchRows(c.ledgerRecords);
     const proof=hash(rows);
     const read=async()=>hash((await client.query('SELECT id,seq,source,body,keys FROM ce.checkpoint_event WHERE scope=$1 ORDER BY id COLLATE "C"',[scope])).rows);
@@ -180,7 +181,7 @@ export function registerAtlas(router,db,config){
   router.post('/atlas',async(req,res)=>{
     res.set('Cache-Control','no-store');
     const owner=ownerOf(req);
-    if(!owner||owner!==config.owner||!req.user?.directories?.chats)return res.sendStatus(403);
+    if(!owner||!isAllowedOwner(config,owner)||!req.user?.directories?.chats)return res.sendStatus(403);
     const {action,card,text,force}=req.body||{};
     if(typeof card!=='string'||!/^[a-f0-9]{64}$/.test(card)||!['save','read'].includes(action)||
       Object.keys(req.body).some(k=>!['action','card','text','force'].includes(k))||
@@ -238,7 +239,8 @@ export function registerVerify(router,config){
   router.post('/verify',async(req,res)=>{
     res.set('Cache-Control','no-store');
     const owner=ownerOf(req);
-    if(!owner||owner!==config.owner||!req.user?.directories?.chats||!req.body)return res.sendStatus(403);
+    if(!owner||!isAllowedOwner(config,owner)||!req.user?.directories?.chats||!req.body)return res.sendStatus(403);
+    if(config.universal!==true&&(typeof config.owner!=='string'||owner!==config.owner.trim()))return res.sendStatus(403);
     const {character,file}=req.body;
     if(typeof character!=='string'||typeof file!=='string')return res.sendStatus(400);
     let chat;
@@ -275,14 +277,14 @@ export function registerVerify(router,config){
 }
 export async function init(router) {
   const config=JSON.parse(await readFile(new URL('./scope.json',import.meta.url),'utf8'));
-  if(typeof config.owner!=='string'||!config.owner.trim())throw Error('Missing account');
+  if(allowedOwnersOf(config).size===0)throw Error('Missing account');
   pool=makePool(config);
   const dbMode=pool._canonDbMode||'unix';
   router.post('/capabilities',(req,res)=>{
     res.set('Cache-Control','no-store');
     const owner=ownerOf(req);
-    if(!req.user?.directories?.chats||!owner||owner!==config.owner)return res.sendStatus(403);
-    return res.json({version:2,namespace:config.universal===true?hash(['owner',config.owner]):null,verify:true,serverRules,dbMode});
+    if(!req.user?.directories?.chats||!owner||!isAllowedOwner(config,owner))return res.sendStatus(403);
+    return res.json({version:2,namespace:config.universal===true?hash(['owner',owner]):null,verify:true,serverRules,dbMode});
   });
   registerVerify(router,config);
   registerAtlas(router,pool,config);
@@ -292,7 +294,7 @@ export async function init(router) {
   router.post('/search',async(req,res)=>{
     res.set('Cache-Control','no-store');
     const owner=ownerOf(req);
-    if(!req.user?.directories?.chats || !owner || owner!==config.owner || !req.body)
+    if(!req.user?.directories?.chats || !owner || !isAllowedOwner(config,owner) || !req.body)
       return res.sendStatus(403);
     let chat;
     try{chat=target(config,req.body);}catch{return res.sendStatus(403);}
@@ -304,7 +306,7 @@ export async function init(router) {
     try{
       searchReady??=(async()=>{await ensureSchema(pool);await pool.query(ddl);})().catch(e=>{searchReady=undefined;throw e;});
       await searchReady;
-      const result=await search(pool,config,req.user.directories.chats,terms,chat,readIds);
+      const result=await search(pool,config,req.user.directories.chats,terms,chat,readIds,owner);
       return res.json(result);
     }catch(e){
       if(e.message==='scope'||e.code==='ENOENT'||e.code==='ENOTDIR')return res.sendStatus(403);

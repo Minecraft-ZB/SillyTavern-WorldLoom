@@ -1,12 +1,14 @@
 export const style=`
 #ce-monitor {--bg:var(--ce-bg);--card:var(--ce-card);--ink:var(--ce-ink);--muted:var(--ce-muted);--line:var(--ce-line);--mint:var(--ce-good);--blue:var(--ce-accent);--red:var(--ce-bad);--gold:var(--ce-caution);
 background:var(--bg);color:var(--ink);
-font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:dark;text-shadow:none;}
+font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(--ce-scheme, dark);text-shadow:none;}
 #ce-monitor[open]{display:flex;flex-direction:column}
-#ce-monitor::backdrop{background:#0208139c;backdrop-filter:blur(3px)}
+#ce-monitor::backdrop{background:color-mix(in srgb,var(--ce-bg) 74%,transparent);backdrop-filter:blur(3px)}
 #ce-monitor *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere;text-shadow:none}
 #ce-monitor button{display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--ink);background:var(--ce-raised);border:1px solid var(--ce-border);padding:7px 12px;border-radius:9px;margin:0;cursor:pointer;line-height:1.4;min-height:40px;white-space:normal;font:inherit;box-shadow:none}
-#ce-monitor button:hover{filter:brightness(1.18)}
+#ce-monitor button:hover:not(:disabled){border-color:var(--ce-accent);background:var(--ce-selected)}
+#ce-monitor button.primary:hover:not(:disabled){background:var(--ce-accent);border-color:var(--ce-accent);color:var(--ce-on);opacity:.92}
+#ce-monitor button.jump:hover:not(:disabled){background:color-mix(in srgb,currentColor 14%,transparent);border-color:currentColor}
 #ce-monitor button:focus-visible,#ce-monitor summary:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
 #ce-monitor button:disabled{opacity:.5;cursor:default}
 #ce-monitor header,#ce-monitor footer,#ce-monitor .bar{display:flex;align-items:center;gap:10px;flex-shrink:0}
@@ -32,12 +34,12 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:dark;
 #ce-monitor .num{font:12px ui-monospace,monospace;background:var(--ce-raised);border-radius:7px;text-align:center;padding:6px 2px;color:var(--tone)}
 #ce-monitor .step[open] .num{box-shadow:inset 0 0 0 1px var(--tone)}
 #ce-monitor .time{text-align:right;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-#ce-monitor .state{font-size:12px;text-align:center;border-radius:6px;padding:3px;color:var(--tone);background:#ffffff08}
+#ce-monitor .state{font-size:12px;text-align:center;border-radius:6px;padding:3px;color:var(--tone);background:color-mix(in srgb,var(--tone,var(--mint)) 12%,var(--ce-panel))}
 #ce-monitor .state::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:2px}
 #ce-monitor .sub{padding:4px 10px 13px 49px;color:var(--ce-muted);white-space:pre-wrap;font-size:13px}
 #ce-monitor .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 10px;white-space:pre-wrap}
-#ce-monitor .problem{background:#32272e;border-color:#763f48;color:#ffccc7}
-#ce-monitor .warn{background:#322e25;border-color:#625338;color:var(--gold)}
+#ce-monitor .problem{background:color-mix(in srgb,var(--ce-error) 86%,var(--ce-card));border-color:color-mix(in srgb,var(--ce-bad) 48%,var(--ce-line));color:color-mix(in srgb,var(--ce-bad) 88%,var(--ce-ink))}
+#ce-monitor .warn{background:color-mix(in srgb,var(--ce-caution) 14%,var(--ce-card));border-color:color-mix(in srgb,var(--ce-caution) 46%,var(--ce-line));color:var(--gold)}
 #ce-monitor .jump{font-size:13px;background:transparent;color:inherit;border-color:currentColor;margin-top:7px}
 #ce-monitor .ok{color:var(--mint)}
 #ce-monitor .spread{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
@@ -46,7 +48,8 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:dark;
 #ce-monitor footer{padding:11px 20px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
 #ce-monitor footer .feedback{flex:1 1 190px;line-height:1.4}
 #ce-monitor .primary{background:var(--ce-accent);border-color:var(--ce-accent);color:var(--ce-on);font-weight:700}
-#ce-monitor .close{width:42px;height:42px;font-size:21px;padding:0}
+#ce-monitor .close{width:40px;height:40px;min-width:40px;min-height:40px;font-size:21px;padding:0;border-radius:10px;background:transparent;border:1px solid var(--ce-line);color:var(--ce-ink)}
+#ce-monitor button.close:hover:not(:disabled){background:var(--ce-raised);border-color:var(--ce-accent);color:var(--ce-ink)}
 #ce-monitor .preview{display:block;width:100%;height:40dvh;white-space:pre-wrap;font:13px/1.65 ui-monospace,monospace;text-align:left;padding:11px;background:var(--ce-control);border:1px solid var(--line);color:var(--ink);user-select:text}
 #ce-monitor [hidden]{display:none!important}
 #ce-monitor .group-title{display:flex;align-items:center;gap:8px;padding:10px 2px 7px;color:var(--ce-muted);font-size:12px;letter-spacing:.04em;font-weight:650}
@@ -75,7 +78,7 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:dark;
 #ce-monitor .step{padding-inline:3px}
 #ce-monitor .tool,#ce-monitor .kinds{padding:6px 10px}
 #ce-monitor .tool select{font-size:16px;min-height:44px}
-#ce-monitor .close{width:44px}
+#ce-monitor .close{width:44px;height:44px;min-width:44px;min-height:44px}
 #ce-monitor .title+.small{display:none}
 #ce-monitor .summary{grid-template-columns:25px 1fr 57px 61px;gap:5px;padding:8px 1px;min-height:49px;font-size:13px}
 #ce-monitor .state::before{display:none}

@@ -2726,7 +2726,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       dPage=Math.max(0,Math.min(dPage,pages-1));
       const slice=records.slice(dPage*40,dPage*40+40);
       dropBox.innerHTML=slice.length
-        ?slice.map(d=>'<div style="padding:3px 0;border-bottom:1px solid rgba(255,255,255,.08)"><b>'+esc(d.title||(d.uid?'#'+d.uid:'未命名条目'))+'</b> <small>['+esc(dropLabels[d.code]||d.code)+'] '+esc(d.detail)+'</small></div>').join('')
+        ?slice.map(d=>'<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>'+esc(d.title||(d.uid?'#'+d.uid:'未命名条目'))+'</b> <small>['+esc(dropLabels[d.code]||d.code)+'] '+esc(d.detail)+'</small></div>').join('')
         :'<small>当前筛选下无跳过/暂存记录。</small>';
       pageLabel.textContent=(dPage+1)+' / '+pages+' 页 · '+records.length+' 条';
       prevBtn.disabled=dPage<=0;

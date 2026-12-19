@@ -4,7 +4,7 @@ import type { CanonPack, FactDelta, FactValue, Id, LedgerRecord, NatureVersion, 
 export const STORAGE_VERSION = 1;
 /** Release version: shown to users, and written into campaigns and backups as the version that made them (kept equal
  *  to package.json/manifest.json by a unit test). */
-export const ENGINE_RELEASE = '1.104.0';
+export const ENGINE_RELEASE = '2.0.0';
 
 export type RecordDraft = Omit<LedgerRecord, 'sequence' | 'branchId' | 'commitId'>;
 
@@ -159,13 +159,15 @@ export interface CoverageManifest {
   attempt: number;
 }
 
+export type RecoveryErrorKind = import('../domain/util').EngineErrorKind | 'pending_backfill' | (string & {});
+
 export interface RecoveryState {
   status: 'ok' | 'conflict' | 'error' | 'unsaved' | 'stale_memory';
   messageId?: string;
   messageIndex?: number;
   reason?: string;
   quote?: string;
-  errorKind?: string;
+  errorKind?: RecoveryErrorKind;
   at?: number;
   /** Full plain-text report of the failed turn (every attempt's problems, resent calls, timing). */
   details?: string;
@@ -186,6 +188,8 @@ export interface PendingTransaction {
   interpretation: Interpretation;
 }
 
+export type TakeoverScope = 'latest' | 'recent' | 'full';
+
 export interface Binding {
   startTick: number;
   originDate: { y: number; m: number; d: number } | null;
@@ -194,6 +198,12 @@ export interface Binding {
   examinedMessages: number;
   unresolved: string[];
   mode: 'new' | 'existing';
+  /** Legacy chat takeover scope chosen at bind time (omitted / 'full' = legacy full backfill). */
+  takeoverScope?: TakeoverScope;
+  /** Number of leading messages skipped as pre-takeover baseline at bind time. */
+  takeoverSkipCount?: number;
+  /** Stable messageIds of pre-takeover baseline messages skipped by deterministic replay(). */
+  takeoverBaselineIds?: string[];
 }
 
 /** A reviewed, optional schedule for an existing save. Never an occurrence or hard anchor. */

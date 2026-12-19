@@ -353,6 +353,24 @@ export function aggregateOverviewLinks<S extends {x:number;y:number;line:number}
   return groups;
 }
 
+export function renderOverviewLinksSvg<S extends {x:number;y:number;line:number}>(
+  edges:readonly {from:string;to:string;kind:string}[],
+  where:ReadonlyMap<string,S>,
+  selectedId?:string,
+){
+  const groups=aggregateOverviewLinks(edges,where,selectedId);
+  let html='<defs><marker id="wo-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 6 3 0 6Z" fill="context-stroke"/></marker></defs>';
+  for(const {a,b,active,count,enacted} of groups.values()){
+    const height=Math.min(60,Math.abs(a.x-b.x)*.1+20);
+    const dir=Math.sign(b.y-a.y)||-1;
+    const path=a.line===b.line?
+      `M${a.x} ${a.y-5} Q${(a.x+b.x)/2} ${a.y-height*1.6} ${b.x} ${b.y-7}`:
+      `M${a.x} ${a.y+dir*6} C${a.x} ${(a.y+b.y)/2} ${b.x} ${(a.y+b.y)/2} ${b.x} ${b.y-dir*7}`;
+    html+=`<path d="${path}" marker-end="url(#wo-arrow)" stroke-width="${active?2.6:Math.min(2,1+Math.log(count)*.25)}" opacity="${active?.98:selectedId?.06:a.line===b.line?.48:.2}" stroke="${enacted?'var(--ce-good, #7ae7c7)':active?'var(--ce-caution, #ffce85)':'var(--ce-accent, #9f9bda)'}" fill="none"/>`;
+  }
+  return html;
+}
+
 /** Aggregate links at the current scale. Hidden or off-screen endpoints never
  * acquire a substitute. Full links stay navigable in each event's detail. */
 function drawLinks(panes:HTMLElement,tracks:LaneViewer[],data:OverviewData,show:boolean,selected?:OverviewNode){
@@ -372,15 +390,5 @@ function drawLinks(panes:HTMLElement,tracks:LaneViewer[],data:OverviewData,show:
       for(const id of s.ids)where.set(id,p);
     }
   }
-  const groups=aggregateOverviewLinks(data.edges,where,selected?.id);
-  let html='<defs><marker id="wo-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 6 3 0 6Z" fill="context-stroke"/></marker></defs>';
-  for(const {a,b,active,count,enacted} of groups.values()){
-    const height=Math.min(60,Math.abs(a.x-b.x)*.1+20);
-    const dir=Math.sign(b.y-a.y)||-1;
-    const path=a.line===b.line?
-      `M${a.x} ${a.y-5} Q${(a.x+b.x)/2} ${a.y-height*1.6} ${b.x} ${b.y-7}`:
-      `M${a.x} ${a.y+dir*6} C${a.x} ${(a.y+b.y)/2} ${b.x} ${(a.y+b.y)/2} ${b.x} ${b.y-dir*7}`;
-    html+=`<path d="${path}" marker-end="url(#wo-arrow)" stroke-width="${active?2.6:Math.min(2,1+Math.log(count)*.25)}" opacity="${active?.98:selected?.06:a.line===b.line?.48:.2}" stroke="${enacted?'#7ae7c7':active?'#ffce85':'#9f9bda'}" fill="none"/>`;
-  }
-  svg.innerHTML=html;
+  svg.innerHTML=renderOverviewLinksSvg(data.edges,where,selected?.id);
 }

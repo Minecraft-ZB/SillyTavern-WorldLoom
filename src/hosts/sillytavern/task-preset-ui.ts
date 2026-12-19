@@ -137,7 +137,7 @@ export function openTaskPresetDialog(host: TaskPresetDialogHost): void {
   dialog.setAttribute('aria-label', '后台分析前置预设');
   dialog.innerHTML = `<header class="tp-header">
     <strong>${symbol('prompts')} <span>后台分析前置预设</span></strong>
-    <button type="button" class="tp-close" data-tp="close" aria-label="关闭" title="关闭">×</button>
+    <button type="button" class="tp-close" data-tp="close" aria-label="关闭" title="关闭">${symbol('close')}</button>
   </header>
   <main class="tp-main">
     <section class="tp-card tp-master-card">

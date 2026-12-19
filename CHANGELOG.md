@@ -1,5 +1,43 @@
 # Changelog
 
+## 2.0.0 — 2026-12-20
+
+> **WorldLoom `2.0.0` 第一阶段正式收官大满贯版**：汇聚 M17–M23 七大核心里程碑，并叠加面向 22 个前端界面与 8 类跨题材超大型真实角色卡（短局、数百楼旧长聊、千条级巨型世界书、无主线纯沙盒、多世界观可选分支与复杂 MVU 状态栏卡）全链路实机闭环后的系统性视觉统一、性能优化、安全防误刷与通用缺陷清零。
+>
+> - **升级与规则哈希说明**：
+>   - `__CANON_ASSET_RULES__` 保持 `2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`；
+>   - 20 文件 `__CANON_SERVER_RULES__` 随服务端多账号 `owners` 隔离升级至 `8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`；
+>   - 纯前端 / 原版 SillyTavern 用户直接更新扩展并刷新浏览器即可；启用可选 `canon-memory` 服务端插件的用户（从 `<= 1.104.0` 升级）需执行 `node scripts/build.mjs --server <仓库外绝对目录>`（保留原有 `scope.json` 与 `dist/checkpoint.local.json`）并重启酒馆，**无需删库、无需重建表、无需重开存档**。
+
+- **一、第一阶段核心里程碑总览（M17 – M23 完整成型）**：
+  - **M17 · 长局防焦躁与导演控场套件**：话题级防牛皮糖 `BINDING` 屏蔽与 0 费用本地解除、中日繁简引号保真与时段/跨午夜时钟校准、3 档叙事节奏（默认 `episodic`）与 0 费用防元剧透「推进到下一件有事发生」自动停靠、31 处返修减噪与聚光灯上限；
+  - **M18 + 体验精修 · 双轨活世界引擎**：轨道 1 世界脉搏三层可达性硬隔离（`public_open` 防全知三重锁、`circle_scoped` 组织内部便笺防越权、`secret_truth` 盲玩物理密封）+ 轨道 2 熟人近况与休眠懒补全 + 确定性错落时间戳、有效期保护、Discord 式防剧透遮罩与分支安全回放；
+  - **日历对照双侧均衡 + Focus+Context 局部手风琴展开**：「双线联合 / 原作均衡 / 本局均衡」3 档横轴切换、压缩侧时段聚合卡消除大片空白与竖向摩天大楼、局部展开与可搜索聚合明细；
+  - **M19 · 多世界观档案槽位与动态世界书热增量同步**：单卡多世界观/MOD 独立 64-hex 档案槽位隔离（默认档零迁移）、世界书基线快照与 0 费用差分热同步、幽灵清退、多存档 `>= 45%` 防串台先备份后写回、0-`eval` 静态 EJS 引用扫描与通用标题分组；
+  - **M20 · 纯前端异步语义向量混合召回**：浏览器直连硅基流动（`Qwen/Qwen3-Embedding-8B` 等 6 项预设）/ 本地 Ollama / OpenAI 兼容 `/v1/embeddings`，本机独立 `localStorage` 密钥与 `pk-` 全链路脱敏、独立 IndexedDB 对称 `Int8` 量化防 `NaN` 缓存、先过 5 道防剧透白名单再做独立轻量 / PG+RRF 双模式召回；
+  - **M21 · 离线 0 费用 GraphRAG 势力社区聚簇与宏观格局卡**：确定性两阶段签权社区发现（死敌硬隔离为跨圈冲突桥、超大组织防团炸、8 重防剧透与 M15 表里身份密封）、世界线「势力格局」卡片与 8 色关系网双向聚焦、6 门控 `<= 320` 字宏观简报注入；
+  - **M22 · 全协议工具调用解包 + 后台前置预设 + PG 记忆协作任意连接**：OpenAI / 原生 Gemini / 原生 Claude 流式与非流式统一解包及后台 JSON 双路径兜底、24 类后台任务独立前置预设与安全 ST `.json` 导入、PG 记忆协作彻底解除 DeepSeek 硬绑定并如实回报任意连接 Token 与计费；
+  - **M23 · 跨平台 PostgreSQL 后端与多账号物理隔离**：摆脱 Docker Unix Socket 限制，全面支持 Windows/Linux 原生 PostgreSQL、自备云 PG（TLS `sslmode`）与 Docker Luker 四路径零改动兼容，配套 100% 只读自检 CLI `scripts/check-server-db.mjs` 与新版门面及部署手册。
+
+- **二、22 个前端界面视觉统一、交互防呆与性能提速（[style.css](style.css)、[asset-style.ts](src/hosts/sillytavern/asset-style.ts)、[monitor-style.ts](src/hosts/sillytavern/monitor-style.ts)、[workshop-style.ts](src/hosts/sillytavern/workshop-style.ts)、[ui-feedback.ts](src/hosts/sillytavern/ui-feedback.ts)、[task-preset-ui.ts](src/hosts/sillytavern/task-preset-ui.ts)、[world-studio.ts](src/hosts/sillytavern/world-studio.ts)、[atlas-ui.ts](src/hosts/sillytavern/atlas-ui.ts)、[graph.ts](src/core/ui/graph.ts)、[network.ts](src/core/ui/network.ts)、[overview.ts](src/core/ui/overview.ts)、[inspector.ts](src/core/ui/inspector.ts)、[combat-panel.ts](src/core/ui/combat-panel.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)）**：
+  - 全面审计并统一全站 22 个弹窗/面板在深色、浅色与 `1440×900` / `390×844` / `320×568` 窄屏下的玻璃拟态、语义色令牌、禁用态输入框对比度与右上角统一关闭按钮；消除全部硬编码十六进制色值，保证移动端 0 水平溢出；
+  - 加固绑定向导 `#ce-binding` 计费安全：绑定进行中点击「取消并停止」、右上角关闭或按 `Esc` 立即触发 `engine.cancel()` 中止在途回填，绝不后台静默继续扣费；
+  - 修复 `#ce-studio` 打开 `#ce-binding` 时的顶层 `<dialog>` 遮挡陷阱（进入绑定向导前干净关闭上层工作台弹窗，不误弹丢弃草稿警告）；
+  - 提速大型角色卡渲染与解析：优化世界线、关系网（数百人节点 8 色聚簇冷渲染 `< 100 ms`）、总览与世界解析中心重绘路径，为 `[InitVar]` 解析器加装超大条目有界行数/体积护栏。
+
+- **三、旧长聊 0 费用秒接手、防静默回填护盾与服务端多账号物理隔离（[types.ts](src/core/runtime/types.ts)、[replay.ts](src/core/runtime/replay.ts)、[engine.ts](src/core/runtime/engine.ts)、[bind-clock.ts](src/hosts/sillytavern/bind-clock.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)、[checkup-ui.ts](src/hosts/sillytavern/checkup-ui.ts)、[server/canon-memory/index.mjs](server/canon-memory/index.mjs)、[server/canon-memory/sync.mjs](server/canon-memory/sync.mjs)、[server/canon-memory/jobs.mjs](server/canon-memory/jobs.mjs)）**：
+  - **旧长聊接手范围三档可选（`latest` / `recent` / `full`）**：首次接手已有 `> 20` 楼的旧聊天时，绑定向导默认推荐「仅从当前最新楼层起跑（0 历史回填模型调用，秒级就绪）」，同时提供「仅回填最近 N 楼（带预估调用提示）」与「完整从第 1 楼回填（含高调用警示与随时中止）」；删楼、右滑翻页与新建分支回放 100% 确定性不越界；
+  - **`pending_backfill` 防静默大回填护盾**：已绑定旧引擎的数百楼存档若存在大量未回填历史楼层，切回或继续游玩时绝不静默刷屏调用模型，而是进入显式受控待决态并提供一键 `adopt-latest`（采纳最新楼层为基线、0 费用秒恢复）；
+  - **服务端多账号 `owners` 白名单物理隔离**：`scope.json` 在 100% 向下兼容单字段 `"owner"` 的同时新增可选 `"owners": [...]` 数组；`/capabilities`、`/verify`、`/search`、`/atlas`、`/jobs`、`/sync` 均严格按当前登录账号 `owner` 独立鉴权并计算独立 `namespace = hash(['owner', owner])`，确保同机多账号在全部 7 张 `ce.*` 表中 100% 物理隔离、绝不串台。
+
+- **四、全题材多卡实机总验收闭环修复的 8 项通用改进**：
+  - **MVU 状态栏/脚本页脚防误审（[story.ts](src/hosts/sillytavern/story.ts)、[prompt-policy.ts](src/core/runtime/prompt-policy.ts)、[prompts.ts](src/core/runtime/prompts.ts)）**：`storyForReview` 自动剥离常见 MVU 更新指令与非正文状态页脚（保留正文叙事完整送审），避免审稿器把状态栏代码块误判为剧情漏洞；
+  - **既有聊天开局时钟自动识别与奇幻纪年对齐（新建 [bind-clock.ts](src/hosts/sillytavern/bind-clock.ts)，更新 [ui.ts](src/hosts/sillytavern/ui.ts)）**：接手既有聊天时自动从原卡时钟、Horae 或近期正文提取当前日期时刻（支持公历与 1–6 位奇幻纪年）；相对天资料包（无固定公历基准日）与 **0 HARD 锚点沙盒包在聊天日期超出偶发基准日覆盖范围时** 自动将第 0 天对齐至聊天当前日期并免弹误导性 `originMismatch`，彻底消除绑定点击死锁（含 HARD 锚点的固定时间线包越界时安全回退默认起点）；
+  - **拆分 MVU 日期/时刻双字段识别（[card-map.ts](src/hosts/sillytavern/card-map.ts)）**：`mappedClock()` 在单字段无命中时增补 13 组常见中/英相邻 `(日期, 时间)` 双字段配对（如 `/世界/日期` + `/世界/时间`、`/world/date` + `/world/time`），复用同一套严格 UTC 日历与时钟校验并排除纯时段词；
+  - **后缀分隔符标题分组（[atlas-groups.ts](src/hosts/sillytavern/atlas-groups.ts)）**：补充 `separator_suffix` 通用分组策略（如 `地名 - 分区` / `Title - Realm`），完善尾缀命名的多世界观大型世界书精准筛选；
+  - **活世界剧透态红底门路标签实体名反查（[graph.ts](src/core/ui/graph.ts)）**：修复剧透模式下未满足门路标签露出内部实体哈希 ID 的问题，统一解析为可读组织/地点/人物名称（盲玩态继续严禁传入剧透实体表）；
+  - **`[InitVar]` 嵌套武器/防具字典展开（[atlas-initvar.ts](src/hosts/sillytavern/atlas-initvar.ts)）**：修复背包内嵌套 `武器: { 物品名: 数量 }` 与顶层武器字典/双元素数组被误扁平为泛化键名的问题，同时保留单件武器对象装备槽位。
+
 ## 1.104.0 — 2026-12-19
 
 - **跨平台 PostgreSQL 后端升级（M23 · 摆脱 Docker Unix Socket 限制，支持 Windows/Linux 原生 PG 与自备云 PG，100% 向下兼容 Docker Luker）+ GitHub 门面文档全面焕新（前后端联合更新：`__CANON_ASSET_RULES__` 保持比特级不变，`__CANON_SERVER_RULES__` 纳入 `db-config.mjs` 升级至 20 文件新哈希 `eda9702a800e1a05...`；启用 `canon-memory` 服务端插件的用户需同步执行 `node scripts/build.mjs --server <仓库外绝对目录>` 并重启酒馆，无需删库或开新档）**：

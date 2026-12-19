@@ -14,7 +14,13 @@ export interface GroupableEntry {
   unitId?: string;
 }
 
-export type GroupSource = 'bracket_lead' | 'separator' | 'bracket_trail' | 'prefix' | 'other';
+export type GroupSource =
+  | 'bracket_lead'
+  | 'separator'
+  | 'bracket_trail'
+  | 'separator_suffix'
+  | 'prefix'
+  | 'other';
 
 export interface WorldbookTitleGroup {
   key: string; // stable group key ('__other__' for leftovers)
@@ -122,6 +128,21 @@ function extractTrailingBracket(normTitle: string): string | null {
   const raw = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? '').trim();
   if (!isValidGroupLabel(raw, false)) return null;
   return raw;
+}
+
+function extractSeparatorSuffix(normTitle: string): string | null {
+  const re = new RegExp(HIERARCHY_SEP_RE.source, 'g');
+  let lastMatch: RegExpExecArray | null = null;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(normTitle)) !== null) {
+    lastMatch = m;
+  }
+  if (!lastMatch || lastMatch.index <= 0) return null;
+  const prefix = normTitle.slice(0, lastMatch.index).trim();
+  const suffix = normTitle.slice(lastMatch.index + lastMatch[0].length).trim();
+  if (!prefix || !suffix) return null;
+  if (!isValidGroupLabel(suffix, true)) return null;
+  return suffix;
 }
 
 interface PrefixCandidate {
@@ -243,10 +264,11 @@ function buildTitleGroup(
 }
 
 /**
- * Group worldbook entries using the deterministic 5-step ladder:
+ * Group worldbook entries using the deterministic multi-step ladder:
  * 1. Leading brackets (`count >= 2`)
- * 2. Path / hierarchy separators (`count >= 2`)
+ * 2. Path / hierarchy separators — leading prefix (`count >= 2`)
  * 3. Trailing brackets (`count >= 2`)
+ * 3b. Path / hierarchy separators — trailing suffix (`count >= 2`)
  * 4. Common prefix clustering for Latin/ASCII (1-2 tokens) & CJK/Kana (2..8 chars) (`count >= 3`)
  * 5. Leftover singletons folded into `'__other__'` (omitted if 0 leftovers)
  */
@@ -272,7 +294,7 @@ export function groupWorldbookEntries(
   const meaningfulGroups: InternalGroup[] = [];
 
   const runDirectStep = (
-    source: 'bracket_lead' | 'separator' | 'bracket_trail',
+    source: 'bracket_lead' | 'separator' | 'bracket_trail' | 'separator_suffix',
     extractor: (normTitle: string) => string | null,
     minCount: number,
   ) => {
@@ -312,6 +334,9 @@ export function groupWorldbookEntries(
 
   // Step 3 — Trailing brackets (promote if count >= 2)
   runDirectStep('bracket_trail', extractTrailingBracket, 2);
+
+  // Step 3b — Trailing hierarchy separator suffixes (promote if count >= 2)
+  runDirectStep('separator_suffix', extractSeparatorSuffix, 2);
 
   // Step 4 — Common prefix clustering on unassigned entries (promote if count >= 3)
   interface PrefixBucket {

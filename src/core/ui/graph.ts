@@ -119,9 +119,29 @@ export interface GraphData {
   nodes: GNode[]; edges: GEdge[]; nowTick: number | null; arcs: { id: string; title: string }[]; origin?: { y: number; m: number; d: number } | null;
   /** Time frames (packs that have them): the frames for the legend, and the scene's frame now (current view). */
   frames?: { list: { id: string; name: string; idx: number }[]; now?: { id: string; name: string; local: string | null; main: boolean } | null };
+  /** Optional entity ID -> display name index (populated by packGraph and spoiler-enabled currentGraph). */
+  entityNames?: Record<string, string>;
 }
 
 const ORIGIN_KEYS = new Set(['player', 'gm', 'canon', 'offscreen', 'bootstrap', 'intervention']);
+const CLOSE_ICON = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const INTERNAL_HASH_ENTITY_ID_RE = /^(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}$/i;
+const INTERNAL_HASH_ENTITY_ID_EMBEDDED_RE = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/i;
+const INTERNAL_HASH_ENTITY_ID_EMBEDDED_G = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/gi;
+type AccessEntityCategory = 'org' | 'contact' | 'place' | 'entity';
+function fallbackEntityCategoryLabel(category: AccessEntityCategory): string {
+  const isEn = getLang() === 'en';
+  if (category === 'org') return isEn ? 'Related faction' : '相关组织';
+  if (category === 'contact') return isEn ? 'Related contact' : '相关人物';
+  if (category === 'place') return isEn ? 'Related place' : '相关地点';
+  return isEn ? 'Related entity' : '相关对象';
+}
+function inferHashIdCategory(rawId: string): AccessEntityCategory {
+  if (/^organization_/i.test(rawId)) return 'org';
+  if (/^(?:person_|rt\.player\.)/i.test(rawId)) return 'contact';
+  if (/^place_/i.test(rawId)) return 'place';
+  return 'entity';
+}
 const originLabel = (o: string) => (ORIGIN_KEYS.has(o) ? t(`g_origin_${o}`) : o);
 type EpistemicOcc = Pick<Occurrence, 'actors' | 'channel' | 'channelNote' | 'anonymous' | 'unverified' | 'visibility'>;
 function epistemicBadgesFor(occs: EpistemicOcc[]): string[] {
@@ -193,14 +213,29 @@ function sceneRefs(L: LoadedPack, s: WorldState, occurrences: {actors: string[];
   ]);
 }
 
-/** Canonical graph straight from the pack (Graph A). */
-export function packGraph(L: LoadedPack, origin: { y: number; m: number; d: number } | null): GraphData {
+type TimeIndexEntry = LoadedPack['timeIndex'][number];
+function indexTimeEntries(timeIndex: LoadedPack['timeIndex']): Map<string, TimeIndexEntry> {
+  const byId = new Map<string, TimeIndexEntry>();
+  for (const entry of timeIndex) {
+    if (!byId.has(entry.id)) byId.set(entry.id, entry);
+  }
+  return byId;
+}
+
+function buildPackGraph(
+  L: LoadedPack,
+  origin: { y: number; m: number; d: number } | null,
+  timeIndexById: ReadonlyMap<string, TimeIndexEntry>,
+  includeEntityNames = true,
+): GraphData {
   const nodes: GNode[] = [];
   const frameList = [...L.frames.frames.values()].map((f, idx) => ({ id: f.id, name: f.name, idx }));
+  const frameIdxById = new Map(frameList.map((f) => [f.id, f.idx]));
+  const isZh = /^zh/i.test(L.pack.language);
   for (const ev of L.pack.events) {
-    const ti = L.timeIndex.find((x) => x.id === ev.id);
+    const ti = timeIndexById.get(ev.id);
     const fr = L.frames.frames.get(L.frames.eventFrame.get(ev.id) || '');
-    const frame = fr ? { id: fr.id, name: fr.name, local: localTime(fr, ti ? ti.lo : 0), idx: frameList.findIndex((x) => x.id === fr.id), linked: fr.clock.kind === 'linked' } : undefined;
+    const frame = fr ? { id: fr.id, name: fr.name, local: localTime(fr, ti ? ti.lo : 0), idx: frameIdxById.get(fr.id) ?? -1, linked: fr.clock.kind === 'linked' } : undefined;
     nodes.push({
       frame,
       refs: references(L,undefined,[[ev.location_ids,'At'],[ev.entity_ids,'Involves']]),
@@ -208,7 +243,7 @@ export function packGraph(L: LoadedPack, origin: { y: number; m: number; d: numb
       when: ti ? (ti.lo === ti.hi ? formatTick(ti.lo, origin) : `${formatTick(ti.lo, origin)} – ${formatTick(ti.hi, origin)}`) + ` · ${ev.when.label}` : ev.when.label,
       short: ti ? shortRange(ti.lo, ti.hi, origin) : ev.when.label,
       // a structured summary one section per line (the details panel keeps line breaks)
-      summary: ev.sections ? summaryLines(ev.sections, /^zh/i.test(L.pack.language)).join('\n') : ev.summary, required: ev.required_description, arc: ev.arc_id,
+      summary: ev.sections ? summaryLines(ev.sections, isZh).join('\n') : ev.summary, required: ev.required_description, arc: ev.arc_id,
       detail: [
         ...(frame ? [tf('g_frame', { name: frame.name, local: frame.local, until: ti && ti.hi > ti.lo ? tf('g_frameUntil', { t: localTime(fr!, ti.hi) }) : '' })] : []),
         ...(ev.outcomes.length ? [t('g_canonOutcome') + ev.outcomes.map((o) => `${name(L, o.entity_id)}.${o.predicate}=${JSON.stringify(o.value)}`).join(t('g_semi'))] : []),
@@ -220,15 +255,39 @@ export function packGraph(L: LoadedPack, origin: { y: number; m: number; d: numb
   // with their place in the original order (live: five 大霸星祭 beats all "12:00–17:59" read as at the same time)
   const same = new Map<string, GNode[]>();
   for (const n of nodes) {
-    const ti = L.timeIndex.find((x) => x.id === n.id);
+    const ti = timeIndexById.get(n.id);
     if (!ti || ti.exact) continue;
     n.short = `${n.short}${t('g_someTime')}`;
     const k = `${ti.lo}|${ti.hi}`;
-    same.set(k, [...(same.get(k) || []), n]);
+    const bucket = same.get(k);
+    if (bucket) bucket.push(n);
+    else same.set(k, [n]);
   }
   for (const ns of same.values()) if (ns.length > 1) ns.forEach((n, i) => { n.short = `${n.short} · ${tf('g_nth', { n: i + 1, of: ns.length })}`; });
   const edges: GEdge[] = L.pack.edges.map((e) => ({ from: e.from, to: e.to, kind: e.relation, note: e.note }));
-  return { nodes, edges, nowTick: null, arcs: L.pack.arcs.map((a) => ({ id: a.id, title: a.title })), origin, ...(frameList.length ? { frames: { list: frameList } } : {}) };
+  let entityNames: Record<string, string> | undefined;
+  if (includeEntityNames && L.entities.size) {
+    const names: Record<string, string> = {};
+    for (const [id, ent] of L.entities) {
+      const nm = typeof ent?.name === 'string' ? ent.name.trim() : '';
+      if (id && nm) names[id] = nm;
+    }
+    if (Object.keys(names).length) entityNames = names;
+  }
+  return {
+    nodes,
+    edges,
+    nowTick: null,
+    arcs: L.pack.arcs.map((a) => ({ id: a.id, title: a.title })),
+    origin,
+    ...(frameList.length ? { frames: { list: frameList } } : {}),
+    ...(entityNames ? { entityNames } : {}),
+  };
+}
+
+/** Canonical graph straight from the pack (Graph A). */
+export function packGraph(L: LoadedPack, origin: { y: number; m: number; d: number } | null): GraphData {
+  return buildPackGraph(L, origin, indexTimeEntries(L.timeIndex));
 }
 
 export interface CurrentGraphViewer {
@@ -286,11 +345,26 @@ export function currentGraph(
   viewer?: CurrentGraphViewer,
 ): GraphData {
   const now = s.clock.lo;
-  const g = packGraph(L, origin);
+  const timeIndexById = indexTimeEntries(L.timeIndex);
+  const g = buildPackGraph(L, origin, timeIndexById, spoilers);
   const { visOk, occVisible, mindCluster } = buildGraphViewer(L, s, viewer);
   const visibleOccs = new Map<string, OccurrenceEntry>();
+  const afterByEvent = new Map<string, OccurrenceEntry[]>();
+  const inProgressByEvent = new Map<string, OccurrenceEntry[]>();
   for (const [id, o] of s.occurrences) {
-    if (spoilers || occVisible(o)) visibleOccs.set(id, o);
+    if (spoilers || occVisible(o)) {
+      visibleOccs.set(id, o);
+      if (o.afterOf !== undefined) {
+        const list = afterByEvent.get(o.afterOf);
+        if (list) list.push(o);
+        else afterByEvent.set(o.afterOf, [o]);
+      }
+      if (o.inProgressOf !== undefined) {
+        const list = inProgressByEvent.get(o.inProgressOf);
+        if (list) list.push(o);
+        else inProgressByEvent.set(o.inProgressOf, [o]);
+      }
+    }
   }
   const redactNode = (n: GNode) => {
     n.masked = true;
@@ -307,7 +381,7 @@ export function currentGraph(
   };
   for (const n of g.nodes) {
     const d = s.dispositions.get(n.id);
-    const ti = L.timeIndex.find((x) => x.id === n.id);
+    const ti = timeIndexById.get(n.id);
     const packEv = L.events.get(n.id);
     if (d) n.status = d.disposition;
     else if (!ti) n.status = 'unscheduled';
@@ -334,8 +408,13 @@ export function currentGraph(
       if (occ?.linkedFrom?.length) n.linked = true;
       if (/^concluded by the player/.test(d.reason || '')) { n.concluded = true; n.forced = true; }
       // after story: what the story showed of it after it closed, not yet merged into the result (重新分析 merges it)
-      const merged = new Set(occ?.linkedFrom || []);
-      const after = [...visibleOccs.values()].filter((o) => o.afterOf === n.id && !merged.has(o.occurrenceId)).sort((a, b) => a.time.lo - b.time.lo);
+      const afterRaw = afterByEvent.get(n.id);
+      const after = afterRaw
+        ? (() => {
+            const merged = new Set(occ?.linkedFrom || []);
+            return afterRaw.filter((o) => !merged.has(o.occurrenceId)).sort((a, b) => a.time.lo - b.time.lo);
+          })()
+        : [];
       if (after.length) n.afterStory = after.length;
       const epBadges = occ ? epistemicBadgesFor([occ]) : [];
       if (epBadges.length) n.epistemicBadges = epBadges;
@@ -343,7 +422,8 @@ export function currentGraph(
       n.detail = [t('g_status') + statusLabel(n.status), ...(occ ? [t('g_account') + occ.account, t('g_source') + originLabel(occ.origin)] : []), ...epLines, ...actual, ...after.map((o) => tf('g_after', { t: formatTick(o.time.lo, origin) }) + o.account), ...(n.detail || [])];
     } else {
       // shown under way in play, result not settled yet: judged when it ends
-      const beats = [...visibleOccs.values()].filter((o) => o.inProgressOf === n.id).sort((a, b) => a.time.lo - b.time.lo);
+      const beatsRaw = inProgressByEvent.get(n.id);
+      const beats = beatsRaw ? [...beatsRaw].sort((a, b) => a.time.lo - b.time.lo) : [];
       if (beats.length) { n.inProgress = true; n.refs = sceneRefs(L,s,beats,spoilers); }
       n.detail = [t('g_status') + (beats.length ? t('g_underWay') : statusLabel(n.status)), ...beats.map((o) => t('g_soFar') + o.account), ...(n.detail || [])];
     }
@@ -360,7 +440,9 @@ export function currentGraph(
   for (const o of visibleOccs.values()) {
     if (o.packEventId || digestOf.has(o.occurrenceId)) continue;
     const root = sceneRoot(visibleOccs, o.occurrenceId);
-    chains.set(root, [...(chains.get(root) || []), o]);
+    const list = chains.get(root);
+    if (list) list.push(o);
+    else chains.set(root, [o]);
   }
   const outcomeText = (o: { outcome: FactDelta[] }) => o.outcome.map((d) => (d.op === 'unset' ? `${name(L, d.entity_id, s)}.${d.predicate} ${t('g_unknownValue')}` : deltaText(d, (id) => name(L, id, s))));
   const segments: [string, OccurrenceEntry[], (typeof digest)[number]?][] = [];
@@ -411,6 +493,13 @@ export function currentGraph(
     const hidden = new Set(g.nodes.filter((n) => n.masked && n.lane !== 'HARD').map((n) => n.id));
     g.nodes = g.nodes.filter((n) => !hidden.has(n.id));
     g.edges = g.edges.filter((e) => !hidden.has(e.from) && !hidden.has(e.to));
+  } else if (s.runtimeEntities.size) {
+    const names: Record<string, string> = g.entityNames ? { ...g.entityNames } : {};
+    for (const [id, ent] of s.runtimeEntities) {
+      const nm = typeof ent?.name === 'string' ? ent.name.trim() : '';
+      if (id && nm) names[id] = nm;
+    }
+    if (Object.keys(names).length) g.entityNames = names;
   }
   g.nowTick = now;
   return g;
@@ -1912,7 +2001,7 @@ export class GraphPanel {
       <div class="cg-head">
         <div class="cg-brand"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6v12m0-5c0-5 12 0 12-7"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="4" r="2"/></svg>
         <b>${t('wlTitle')}</b>${time ? `<time>${esc(time)}</time>` : ''}</div>
-        ${tools}${tool('close', '✕', `aria-label="${esc(t('ciClose'))}"`)}
+        ${tools}${tool('close', CLOSE_ICON, `aria-label="${esc(t('ciClose'))}"`)}
       </div>
       <div class="cg-source">
       ${d.preview ? `<span class="cg-preview">${t('libViewing')} · ${esc(d.preview)}</span>${tool('preview-exit',t('libViewExit'))}` :
@@ -2684,13 +2773,120 @@ export class GraphPanel {
     return tf('lwEvolveFailed', { r: reason });
   }
 
-  private unmetAccessLabel(circle: PulseCircleLayer): string {
+  private collectLivingWorldEntityNames(view: EngineLivingWorldView | null, spoilers: boolean): Map<string, string> {
+    const map = new Map<string, string>();
+    const put = (id?: string | null, label?: string | null) => {
+      const k = typeof id === 'string' ? id.trim() : '';
+      const v = typeof label === 'string' ? label.trim() : '';
+      if (!k || !v || v === k || INTERNAL_HASH_ENTITY_ID_RE.test(v)) return;
+      if (!map.has(k)) map.set(k, v);
+    };
+    const addGraph = (g?: GraphData | null) => {
+      if (!g) return;
+      if (g.entityNames) {
+        for (const [id, label] of Object.entries(g.entityNames)) put(id, label);
+      }
+      for (const n of g.nodes) {
+        for (const ref of n.refs || []) put(ref.id, ref.name);
+      }
+    };
+    addGraph(this.data.current);
+    if (spoilers) addGraph(this.data.pack);
+
+    try {
+      const members = this.getMembers(spoilers);
+      for (const org of members?.now || []) put(org.id, org.name);
+    } catch { /* ignore */ }
+    try {
+      const nature = this.getNature(spoilers);
+      for (const person of nature?.people || []) put(person.id, person.name);
+    } catch { /* ignore */ }
+    try {
+      const rels = this.getRelations(spoilers, 'story', spoilers);
+      for (const r of rels?.rows || []) {
+        if (r.ids?.[0]) put(r.ids[0], r.a);
+        if (r.ids?.[1]) put(r.ids[1], r.b);
+      }
+    } catch { /* ignore */ }
+    if (spoilers) {
+      try {
+        const canonRels = this.getRelations(true, 'canon', false);
+        for (const r of canonRels?.rows || []) {
+          if (r.ids?.[0]) put(r.ids[0], r.a);
+          if (r.ids?.[1]) put(r.ids[1], r.b);
+        }
+      } catch { /* ignore */ }
+    }
+    if (this.cachedOverview) {
+      for (const c of this.cachedOverview.communities) {
+        for (const o of c.primaryOrgs || []) {
+          put(o.orgId, o.name);
+          if (o.leaderId) put(o.leaderId, o.leaderName);
+        }
+        for (const h of c.coreHubs || []) put(h.entityId, h.name);
+        for (const b of c.bridges || []) {
+          put(b.personA, b.personAName);
+          put(b.personB, b.personBName);
+        }
+      }
+      for (const u of this.cachedOverview.unclustered?.preview || []) put(u.entityId, u.name);
+    }
+    for (const a of view?.agendas || []) {
+      put(a.entityId, a.entityName);
+      put(a.locationId, a.locationName);
+    }
+    return map;
+  }
+
+  private resolveLivingWorldEntityLabel(
+    rawId: string,
+    category: AccessEntityCategory,
+    entityNames: ReadonlyMap<string, string>,
+  ): string {
+    const id = String(rawId || '').trim();
+    if (!id) return '';
+    const resolved = entityNames.get(id);
+    if (resolved) return resolved;
+    if (INTERNAL_HASH_ENTITY_ID_RE.test(id)) return fallbackEntityCategoryLabel(category);
+    return id;
+  }
+
+  private unmetAccessLabel(circle: PulseCircleLayer, entityNames?: ReadonlyMap<string, string>): string {
     const a = circle.access;
+    const names = entityNames ?? this.collectLivingWorldEntityNames(null, true);
+    const seen = new Set<string>();
+    const resolveGroup = (ids: readonly string[] | undefined, category: AccessEntityCategory): string => {
+      if (!ids?.length) return '';
+      const out: string[] = [];
+      for (const raw of ids) {
+        const label = this.resolveLivingWorldEntityLabel(raw, category, names);
+        if (!label || seen.has(label)) continue;
+        seen.add(label);
+        out.push(label);
+      }
+      return out.join(' / ');
+    };
     const parts: string[] = [];
-    if (a.orgIds?.length) parts.push(a.orgIds.join(' / '));
-    if (a.contactIds?.length) parts.push(a.contactIds.join(' / '));
-    if (a.placeIds?.length) parts.push(a.placeIds.join(' / '));
-    if (a.roleKeywords?.length) parts.push(a.roleKeywords.join(' / '));
+    const orgPart = resolveGroup(a.orgIds, 'org');
+    if (orgPart) parts.push(orgPart);
+    const contactPart = resolveGroup(a.contactIds, 'contact');
+    if (contactPart) parts.push(contactPart);
+    const placePart = resolveGroup(a.placeIds, 'place');
+    if (placePart) parts.push(placePart);
+    if (a.roleKeywords?.length) {
+      const roles: string[] = [];
+      for (const raw of a.roleKeywords) {
+        const kw = String(raw || '').trim();
+        if (!kw) continue;
+        const label = INTERNAL_HASH_ENTITY_ID_RE.test(kw)
+          ? (names.get(kw) || fallbackEntityCategoryLabel(inferHashIdCategory(kw)))
+          : kw;
+        if (!label || seen.has(label)) continue;
+        seen.add(label);
+        roles.push(label);
+      }
+      if (roles.length) parts.push(roles.join(' / '));
+    }
     return parts.length ? tf('lwBadgeLockedDetail', { need: parts.join(' · ') }) : t('lwBadgeLocked');
   }
 
@@ -2798,6 +2994,22 @@ export class GraphPanel {
       ).join('')}
     </div>`;
 
+    let entityNamesCache: Map<string, string> | null = null;
+    const getEntityNames = (): Map<string, string> => {
+      if (!entityNamesCache) entityNamesCache = this.collectLivingWorldEntityNames(view, spoilers);
+      return entityNamesCache;
+    };
+    const sanitizeLabelHashes = (text: string): string => {
+      if (!INTERNAL_HASH_ENTITY_ID_EMBEDDED_RE.test(text)) return text;
+      const names = getEntityNames();
+      return text.replace(INTERNAL_HASH_ENTITY_ID_EMBEDDED_G, (m) => names.get(m) || fallbackEntityCategoryLabel(inferHashIdCategory(m)));
+    };
+    const resolveAgendaName = (a: LivingWorldAgendaView): string => {
+      const raw = (a.entityName || '').trim();
+      if (raw && raw !== a.entityId && !INTERNAL_HASH_ENTITY_ID_RE.test(raw)) return raw;
+      return this.resolveLivingWorldEntityLabel(raw || a.entityId, 'contact', getEntityNames()) || raw || a.entityId;
+    };
+
     const q = this.filter.q.trim().toLowerCase();
     const matchPulseQuery = (p: LivingWorldPulseView): boolean => {
       if (!q) return true;
@@ -2805,11 +3017,16 @@ export class GraphPanel {
         p.headline,
         p.summary,
         p.medium,
-        p.visibilityTier === 'circle' ? p.accessLabel : null,
+        p.visibilityTier === 'circle' ? (p.accessLabel ? sanitizeLabelHashes(p.accessLabel) : null) : null,
         p.visibilityTier === 'public' ? p.publicBasis : null,
       ];
       if (spoilers || p.discoveredByPlayer) fields.push(p.secretTruth);
-      if (spoilers) fields.push(p.topicLabel);
+      if (spoilers) {
+        fields.push(p.topicLabel);
+        if (p.circleScoped && p.visibilityTier !== 'circle') {
+          fields.push(this.unmetAccessLabel(p.circleScoped, getEntityNames()));
+        }
+      }
       return fields.some((s) => typeof s === 'string' && s.toLowerCase().includes(q));
     };
     const matchPulseFilter = (p: LivingWorldPulseView): boolean => {
@@ -2821,7 +3038,7 @@ export class GraphPanel {
     };
     const matchAgendaQuery = (a: LivingWorldAgendaView): boolean => {
       if (!q) return true;
-      const fields: (string | null | undefined)[] = [a.entityName, a.publicSummary];
+      const fields: (string | null | undefined)[] = [resolveAgendaName(a), a.publicSummary];
       if (spoilers) fields.push(a.goal, a.progress, a.nextMove, a.expectedBeat, a.privatePlan, a.locationName);
       return fields.some((s) => typeof s === 'string' && s.toLowerCase().includes(q));
     };
@@ -2876,9 +3093,9 @@ export class GraphPanel {
           <time class="cg-pulse-time">${esc(timeText)}</time>
           ${unread ? '<span class="cg-pulse-unread-dot" aria-hidden="true"></span>' : ''}
           ${isSilentSpoiler ? `<span class="cg-pulse-badge-silent">${esc(t('lwBadgeSilent'))}</span>` : ''}
-          ${hasUnmetCircle ? `<span class="cg-pulse-badge-locked">${esc(this.unmetAccessLabel(p.circleScoped!))}</span>` : ''}
+          ${hasUnmetCircle ? `<span class="cg-pulse-badge-locked">${esc(this.unmetAccessLabel(p.circleScoped!, getEntityNames()))}</span>` : ''}
         </div>
-        ${p.visibilityTier === 'circle' ? `<div class="cg-pulse-access">${esc(t('lwAccessPrefix'))}${esc(p.accessLabel || t('lwFilter_circle'))}</div>` : ''}
+        ${p.visibilityTier === 'circle' ? `<div class="cg-pulse-access">${esc(t('lwAccessPrefix'))}${esc(sanitizeLabelHashes(p.accessLabel || t('lwFilter_circle')))}</div>` : ''}
         <h4 class="cg-pulse-title">${esc((p.headline || '').trim() || (spoilers ? p.topicLabel : ''))}</h4>
         <p class="cg-pulse-body">${esc(p.summary)}</p>
         ${tagEls.length ? `<div class="cg-pulse-tags">${tagEls.join('')}</div>` : ''}
@@ -2894,10 +3111,11 @@ export class GraphPanel {
 
     const renderAgendaCard = (a: LivingWorldAgendaView): string => {
       const pub = (a.publicSummary || '').trim();
+      const agendaName = resolveAgendaName(a);
       if (!spoilers) {
         return `<article class="cg-agenda-card" data-cluster-key="${esc(a.clusterKey)}" data-entity-id="${esc(a.entityId)}">
           <div class="cg-agenda-head">
-            <strong class="cg-agenda-name">${esc(a.entityName)}</strong>
+            <strong class="cg-agenda-name">${esc(agendaName)}</strong>
           </div>
           <p class="cg-agenda-public">${esc(pub)}</p>
         </article>`;
@@ -2918,7 +3136,7 @@ export class GraphPanel {
         : '';
       return `<article class="cg-agenda-card" data-cluster-key="${esc(a.clusterKey)}" data-entity-id="${esc(a.entityId)}" data-agenda-source="${esc(a.source)}">
         <div class="cg-agenda-head">
-          <strong class="cg-agenda-name">${esc(a.entityName)}</strong>
+          <strong class="cg-agenda-name">${esc(agendaName)}</strong>
           ${a.source === 'catchup' ? `<span class="cg-agenda-badge-catchup">${esc(t('lwBadgeCatchup'))}</span>` : ''}
         </div>
         ${pub ? `<p class="cg-agenda-public">${esc(pub)}</p>` : ''}
@@ -3045,7 +3263,7 @@ export class GraphPanel {
       if (!net) this.scheduleRedraw();
     };
     const center = (id?: string) => {
-      const node = id && this.GL?.L.placed.find(n => n.id === id);
+      const node = id ? this.GL?.pos.get(id) : undefined;
       const x = node ? node.x : this.GL?.L.nowX ?? 0;
       this.vb = { x: W<cw?(W-cw)/2:Math.max(0,Math.min(W-cw,x-cw*.46)), y: node ? Math.max(0,node.y - ch * .4) : 0, w: cw, h: ch };
       apply();

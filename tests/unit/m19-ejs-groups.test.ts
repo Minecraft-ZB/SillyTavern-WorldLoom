@@ -556,4 +556,144 @@ describe('M19 Part B · Universal Zero-Hardcoding 5-Step Title Grouper (atlas-gr
     expect(byLabel.get('星港东区')?.source).toBe('prefix');
     expect(byLabel.get('星港东区')?.total).toBe(3);
   });
+
+  it('groups trailing separator suffixes across ZH/EN/JA while preserving Step 1-3 precedence', () => {
+    const entries: GroupableEntry[] = [
+      // ZH spaced-dash suffix (including nested separator where LAST separator wins)
+      { key: 'zh1', title: '港湾 - 世界甲', enabled: true, unitId: 'u1' },
+      { key: 'zh2', title: '灯塔 - 世界甲', enabled: true, unitId: 'u2' },
+      { key: 'zh3', title: '东区 / 船坞 - 世界甲', enabled: false, ejsReferenced: true, unitId: 'u3' },
+      // EN spaced-dash suffix (case-insensitive merge preserving first casing)
+      { key: 'en1', title: 'Market - Realm B', enabled: true },
+      { key: 'en2', title: 'Guild - realm b', enabled: false },
+      // ZH pipe suffix
+      { key: 'p1', title: '旧城 | 分支丙', enabled: true },
+      { key: 'p2', title: '新港 | 分支丙', enabled: true },
+      // JA full-width colon suffix (Kanji + Kana)
+      { key: 'ja1', title: 'ギルド：領域丁', enabled: true },
+      { key: 'ja2', title: '宿屋：領域丁', enabled: true },
+      // Precedence: Step 2 (separator prefix) must win when prefixes repeat (count >= 2),
+      // even if their suffixes match other suffix groups
+      { key: 'pre1', title: '区域 - 世界甲', enabled: true },
+      { key: 'pre2', title: '区域 - 分支丙', enabled: true },
+      // Precedence: Step 1 (bracket_lead) wins over separator_suffix
+      { key: 'bl1', title: '【核心】站点一 - 世界甲', enabled: true },
+      { key: 'bl2', title: '【核心】站点二 - 世界甲', enabled: true },
+      // Precedence: Step 3 (bracket_trail) wins over separator_suffix
+      { key: 'bt1', title: '港口 - 支线戊（隐藏）', enabled: true },
+      { key: 'bt2', title: '码头 - 支线戊（隐藏）', enabled: true },
+    ];
+
+    const origTitles = entries.map((e) => e.title);
+    const summary = groupWorldbookEntries(entries);
+    expect(entries.map((e) => e.title)).toEqual(origTitles);
+
+    expect(summary.shouldShowBar).toBe(true);
+    expect(summary.meaningfulGroupCount).toBe(7);
+    expect(summary.groups.some((g) => g.key === '__other__')).toBe(false);
+
+    const byLabel = new Map(summary.groups.map((g) => [g.label, g]));
+    expect(byLabel.get('世界甲')).toMatchObject({
+      key: 'separator_suffix:世界甲',
+      source: 'separator_suffix',
+      total: 3,
+      enabled: 2,
+      disabled: 1,
+      ejsReferenced: 1,
+      entryKeys: ['zh1', 'zh2', 'zh3'],
+      unitIds: ['u1', 'u2', 'u3'],
+    });
+    expect(byLabel.get('Realm B')).toMatchObject({
+      key: 'separator_suffix:realm b',
+      source: 'separator_suffix',
+      total: 2,
+      enabled: 1,
+      disabled: 1,
+      entryKeys: ['en1', 'en2'],
+    });
+    expect(byLabel.get('分支丙')).toMatchObject({
+      key: 'separator_suffix:分支丙',
+      source: 'separator_suffix',
+      total: 2,
+      entryKeys: ['p1', 'p2'],
+    });
+    expect(byLabel.get('領域丁')).toMatchObject({
+      key: 'separator_suffix:領域丁',
+      source: 'separator_suffix',
+      total: 2,
+      entryKeys: ['ja1', 'ja2'],
+    });
+
+    // Step 1-3 precedence verified
+    expect(byLabel.get('区域')).toMatchObject({
+      source: 'separator',
+      total: 2,
+      entryKeys: ['pre1', 'pre2'],
+    });
+    expect(byLabel.get('核心')).toMatchObject({
+      source: 'bracket_lead',
+      total: 2,
+      entryKeys: ['bl1', 'bl2'],
+    });
+    expect(byLabel.get('隐藏')).toMatchObject({
+      source: 'bracket_trail',
+      total: 2,
+      entryKeys: ['bt1', 'bt2'],
+    });
+
+    expect(summary.entryToGroup.size).toBe(entries.length);
+    for (const g of summary.groups) {
+      for (const ek of g.entryKeys) {
+        expect(summary.entryToGroup.get(ek)).toBe(g.key);
+      }
+    }
+  });
+
+  it('never falsely groups singletons, bare chapter/day suffixes, pure numbers/versions, or unspaced Sci-Fi / 08:30 as separator_suffix', () => {
+    const entries: GroupableEntry[] = [
+      // Singletons
+      { key: 'u1', title: 'A - Unique1', enabled: true },
+      { key: 'u2', title: 'B - Unique2', enabled: true },
+      // Bare chapter / day / part suffixes (even when repeated >= 2)
+      { key: 'ch1', title: '序章 - 第1章', enabled: true },
+      { key: 'ch2', title: '终幕 - 第1章', enabled: true },
+      { key: 'ch3', title: 'Intro - Chapter 2', enabled: true },
+      { key: 'ch4', title: 'Outro - Chapter 2', enabled: true },
+      { key: 'ch5', title: 'Dawn - Day 3', enabled: true },
+      { key: 'ch6', title: 'Dusk - Day 3', enabled: true },
+      { key: 'ch7', title: 'North | Part 4', enabled: true },
+      { key: 'ch8', title: 'South | Part 4', enabled: true },
+      // Pure numbers / versions
+      { key: 'v1', title: '条目 - v2.0', enabled: true },
+      { key: 'v2', title: '规则 - v2.0', enabled: true },
+      { key: 'v3', title: '年表 - 2025', enabled: true },
+      { key: 'v4', title: '纪要 - 2025', enabled: true },
+      // Too short (< 2 chars), too long (> 24 chars), or no letters
+      { key: 'len1', title: '地点 - X', enabled: true },
+      { key: 'len2', title: '道具 - X', enabled: true },
+      { key: 'len3', title: '过长甲 - ThisSuffixLabelIsWayTooLongForGroup', enabled: true },
+      { key: 'len4', title: '过长乙 - ThisSuffixLabelIsWayTooLongForGroup', enabled: true },
+      { key: 'nl1', title: '早班 - 08:30', enabled: true },
+      { key: 'nl2', title: '晚班 - 08:30', enabled: true },
+      // Unspaced Sci-Fi / 08:30 must never split
+      { key: 'sf1', title: 'Alpha-Sci-Fi', enabled: true },
+      { key: 'sf2', title: 'Beta-Sci-Fi', enabled: true },
+      { key: 'tm1', title: 'Note 08:30', enabled: true },
+      { key: 'tm2', title: 'Memo 08:30', enabled: true },
+      // Empty prefix or empty suffix around separator
+      { key: 'ep1', title: '/ 仅后缀', enabled: true },
+      { key: 'ep2', title: '\\ 仅后缀', enabled: true },
+      { key: 'es1', title: '东岸 /', enabled: true },
+      { key: 'es2', title: '西岸 /', enabled: true },
+    ];
+
+    const summary = groupWorldbookEntries(entries);
+    expect(summary.meaningfulGroupCount).toBe(0);
+    expect(summary.shouldShowBar).toBe(false);
+    expect(summary.groups).toHaveLength(1);
+    expect(summary.groups[0].key).toBe('__other__');
+    expect(summary.groups[0].source).toBe('other');
+    expect(summary.groups[0].total).toBe(entries.length);
+    expect(summary.groups.some((g) => g.source === 'separator_suffix')).toBe(false);
+  });
 });

@@ -346,4 +346,82 @@ describe('Module 1/2B plumbing: stateHash backward compatibility & mappedClock J
     expect(mappedClock(ctxFor('第52年5月24日 11:45'))).toBe('52-5-24 11:45');
     expect(mappedClock(ctxFor('2020-10-01 18:05 - 25:00'))).toBeUndefined();
   });
+
+  it('mappedClock recognizes split MVU date+time sibling pairs with identical validation and precedence', () => {
+    const ctxMvu = (stat_data: Record<string, unknown>) => ({
+      chat: [{ mes: 'ok', variables: [{ stat_data }] }],
+    });
+
+    // Chinese split: /世界/日期 + /世界/时间
+    expect(mappedClock(ctxMvu({ 世界: { 日期: '1001年11月20日', 时间: '15:00' } }))).toBe('1001-11-20 15:00');
+    // Fantasy calendar prefix split: /世界信息/年历 + /世界信息/时间
+    expect(mappedClock(ctxMvu({ 世界信息: { 年历: '地海历807年3月1日', 时间: '16:35' } }))).toBe('807-3-1 16:35');
+    // English split: /world/date + /world/time
+    expect(mappedClock(ctxMvu({ world: { date: '2026-05-08', time: '09:30' } }))).toBe('2026-5-8 9:30');
+    // Additional standard pairs + 1-element array unwrapping
+    expect(mappedClock(ctxMvu({ 世界: { 当前日期: ['1001年11月20日'], 当前时间: ['15:00'] } }))).toBe('1001-11-20 15:00');
+    expect(mappedClock(ctxMvu({ 世界: { 当前日期: '1001年11月20日', 时间: '15:00' } }))).toBe('1001-11-20 15:00');
+    expect(mappedClock(ctxMvu({ 世界信息: { 日期: '2026-05-08', 时间: '09:30' } }))).toBe('2026-5-8 9:30');
+    expect(mappedClock(ctxMvu({ 日期: '2026-05-08', 时间: '09:30' }))).toBe('2026-5-8 9:30');
+    expect(mappedClock(ctxMvu({ 当前日期: '2026-05-08', 当前时间: '09:30' }))).toBe('2026-5-8 9:30');
+    expect(mappedClock(ctxMvu({ currentDate: '2026-05-08', currentTime: '09:30' }))).toBe('2026-5-8 9:30');
+
+    // Clock range & midnight rollover in split time field
+    expect(mappedClock(ctxMvu({ world: { date: '2026-05-08 (Fri)', time: '18:05 - 18:22' } }))).toBe('2026-5-8 18:22');
+    expect(mappedClock(ctxMvu({ 世界: { 日期: '2020-09-30', 时间: '23:50 - 00:15' } }))).toBe('2020-10-1 0:15');
+
+    // Non-clock period, invalid date/hour, empty/oversized fields rejected
+    expect(mappedClock(ctxMvu({ 世界: { 日期: '1001年11月20日', 时间: '下午' } }))).toBeUndefined();
+    expect(mappedClock(ctxMvu({ world: { date: '2026-02-30', time: '09:30' } }))).toBeUndefined();
+    expect(mappedClock(ctxMvu({ world: { date: '2026-05-08', time: '25:00' } }))).toBeUndefined();
+    expect(mappedClock(ctxMvu({ 世界信息: { 日期: '   ', 时间: '2026-05-08 09:30' } }))).toBeUndefined();
+    expect(mappedClock(ctxMvu({ world: { date: '2026-05-08', time: '09:30' + ' '.repeat(45) } }))).toBeUndefined();
+    expect(mappedClock(ctxMvu({ world: { date: '2026-05-08' + ' '.repeat(90), time: '09:30' } }))).toBeUndefined();
+
+    // Conflicting split pairs return undefined (never guess on ambiguity)
+    expect(
+      mappedClock(
+        ctxMvu({
+          世界: { 日期: '1001年11月20日', 时间: '15:00' },
+          world: { date: '2026-05-08', time: '09:30' },
+        }),
+      ),
+    ).toBeUndefined();
+
+    // Identical stamps across duplicate sibling pairs still deduplicate cleanly
+    expect(
+      mappedClock(
+        ctxMvu({
+          世界: { 日期: '2026年5月8日', 时间: '09:30' },
+          world: { date: '2026-05-08', time: '9:30' },
+        }),
+      ),
+    ).toBe('2026-5-8 9:30');
+
+    // p.clock='off' still disables split clock recognition
+    expect(
+      mappedClock(
+        ctxMvu({ 世界: { 日期: '1001年11月20日', 时间: '15:00' } }),
+        { clock: 'off', enabled: false, money: false, items: false, fields: [] },
+      ),
+    ).toBeUndefined();
+
+    // Explicit p.clock does not silently fall back to unrelated split pairs
+    expect(
+      mappedClock(
+        ctxMvu({ world: { date: '2026-05-08', time: '09:30' } }),
+        { clock: '/world/time', enabled: false, money: false, items: false, fields: [] },
+      ),
+    ).toBeUndefined();
+
+    // Single combined field still takes precedence when valid
+    expect(
+      mappedClock(
+        ctxMvu({
+          世界: { 当前时间: '2026-05-08 09:30', 日期: '1001年11月20日', 时间: '15:00' },
+          世界信息: { 年历: '地海历807年3月1日', 时间: '16:35' },
+        }),
+      ),
+    ).toBe('2026-5-8 9:30');
+  });
 });

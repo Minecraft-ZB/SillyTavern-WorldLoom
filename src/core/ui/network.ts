@@ -772,7 +772,7 @@ export function networkHtml(net:Network, options:Options, people:boolean, commun
     </aside>
     <div class="cn-stage">
       <svg class="cg-svg cn-svg" xmlns="http://www.w3.org/2000/svg" data-w="${width}" data-h="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMinYMin meet">
-        <defs><marker id="cn-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="#718092"/></marker></defs>
+        <defs><marker id="cn-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="var(--cn-sub, #718092)"/></marker></defs>
         ${edges.map((e,i)=>isIdentityEdgeKey(e.key)?`<path class="cn-wire-aura cn-${esc(e.key)}${edgeDim[i]?' cn-dim':''}" data-edge-aura="${i}" d="${path(e)}" aria-hidden="true"/>`:'').join('')}
         ${edges.map((e,i)=>{
           const idl=e.pair?.identityLink;
