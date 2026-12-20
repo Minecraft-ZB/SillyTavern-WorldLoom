@@ -1,11 +1,15 @@
 # 世界织机 2.0 交接
 
-**2026-12-20　·　世界织机 `2.0.0` 第一阶段正式收官大满贯版（已发布 `main` / 前后端规则哈希对齐：`__CANON_ASSET_RULES__` = `2c717487fea9a54f...`，20 文件 `__CANON_SERVER_RULES__` = `8dda7ffd6b992978...`；239 组 / 2,236 项单测 100% 全绿，22 个界面多端暗/亮拉网精修，8 类跨题材真实主力大卡 8/8 全功能实机闭环通过，主账号 PostgreSQL 7 张 `ce.*` 表零变动）**：在 `1.104.0`（M0–M23 七大核心体系成型）基础上完成发版前 3 轮全量总验收与收官补强：① **22 界面亮/暗/窄屏统一与性能提速**：全站语义令牌化与统一关闭钮、`#ce-binding` 取消/`Esc` 立即中止在途回填防误烧钱、`#ce-studio -> #ce-binding` 顶层弹窗防遮挡、大卡渲染与 `[InitVar]` 解析限速提速；② **旧长聊 0 费用秒接手与防静默回填护盾**：新增 `takeoverScope`（`latest` 0 回填起跑 / `recent` / `full`）与已绑定超长旧档 `pending_backfill` 防静默回填保护（一键 `adopt-latest` 秒恢复）；③ **服务端多账号 `owners` 物理隔离**：`scope.json` 支持可选多账号白名单 `owners: [...]`（100% 兼容单 `owner`），按当前登录账号独立派生 PG 命名空间隔离全部 7 张 `ce.*` 表；④ **8 卡实机总验收 8 项通用闭环修复**：MVU 状态页脚剥离（`story.ts`）、既有聊天时钟自动识别与奇幻/0-HARD 沙盒包越界第 0 天自适应对齐（`bind-clock.ts` / `ui.ts`）、拆分 MVU 日期/时刻 13 组双字段识别（`card-map.ts`）、后缀分隔符分组（`atlas-groups.ts`）、活世界剧透红底门路标签实体名反查（`graph.ts`）及 `[InitVar]` 嵌套武器/防具字典展开（`atlas-initvar.ts`）。
+**2026-12-20　·　世界织机 `2.0.1`（100% 纯前端 UX 精修 + 四篇制中文图文手册 & 五标签页 Google Docs 正式上线；已发布 `main` / 前后端规则哈希与 `2.0.0` 比特级一致：`__CANON_ASSET_RULES__` = `2c717487fea9a54f...`，20 文件 `__CANON_SERVER_RULES__` = `8dda7ffd6b992978...`；242 组 / 2,273 项单测 100% 全绿，免 `--server`、免重启容器）**：在 `2.0.0` 第一阶段收官基线上完成：① **四篇制零基础中文图文手册 + 21 张高清红框实拍与原理流程图 + 原生五标签页 Google Docs 上线**（`docs/{USER_GUIDE_ZH,ADVANCED_SETUP_ZH,HOW_IT_WORKS_ZH,TROUBLESHOOTING_ZH}.md` + `docs/images/guide/*.png`），并经严格隔离纯小白盲测复验 14/14 A 类归零；② **20 项 100% 纯前端 UX 与性能精修**（盲测 `B-01`–`B-11`：中性档案占位符、`#ce-guide` 第 4 步旧长聊防遮挡、资产左栏免费/付费分区、向量弹窗安心底栏与完成钮、`pending_backfill` 琥珀色 `已暂停保护`、首次必选 `分析用连接` 置顶、粗读免费/计费徽标、中文弹窗术语大白话化、无 PG 本地粗读零误报错、空态一键叠加原作关系与 `#ce-hub` 常驻档案入口、检查面板左栏层级；实机 `U-01`–`U-09`：两线对照保留当前页签、7 页签防重复点击跳走、关系网默认跟随暗/亮宿主主题、4–5 位大数单行不折、因果图关系网 `显示全部 (N)` + `⚠` + `1,665` 节点 `177.6 ms` 流畅渲染 + `仅看本局经历` + 行内跳页、`本局` 全 7 页签显示剧透框、0 楼新档自动识时钟、DeepSeek `STABLE_FIRST` 18 键前缀重排、`StatusInfo.backfill` 与 `#ce-monitor` 实时中文回填进度条横幅）。
 
-## 下一对话接班速览（截至 `v2.0.0` 第一阶段正式收官）
+## 下一对话接班速览（截至 `v2.0.1`）
 
 - **当前基线与原则**：
-  - 仓库与公开订阅分支 `main`、开发分支 `codex/canon-2-phase1` 与附注标签 `v2.0.0` 全部对齐；本机 Luker 两套扩展目录与服务端插件 `canon-memory` 均已对齐至 `2.0.0` 且双规则哈希 100% 一致（`__CANON_ASSET_RULES__ = 2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`，20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）。
+  - 仓库与公开订阅分支 `main`、开发分支 `codex/canon-2-phase1` 与附注标签 `v2.0.1` 全部对齐；本机 Luker 两套扩展目录与服务端插件 `canon-memory` 均已对齐至 `2.0.1`（纯前端更新，免 `--server`、免重启）且双规则哈希与 `2.0.0` 100% 一致（`__CANON_ASSET_RULES__ = 2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`，20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）。
+  - **公开 Google Docs 五标签页图文手册（供后续大版本原位自动同步）**：
+    - 公开文档 ID：`1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs`
+    - 公开阅读链接：`https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0`
+    - 5 个原生 Tab ID 映射：`t.0`（总览/导读）、`t.epq6yk5qn51k`（篇一）、`t.5r09srl0bw0g`（篇二）、`t.64gquq1vsa7p`（篇三）、`t.yvlwfehza51u`（篇四）。
   - **已确立的开发总原则**：始终坚持全题材通用（严禁针对任何单一作品或角色卡硬编码），优先追求 RP 效果最强与架构最干净直观；如有服务端规则或数据库结构变动需明确说明是否需要重打 `--server` 或自动重建索引。
   - **本机环境与操作红线**：前端目录同步时务必保留本机 `dist/checkpoint.local.json`，服务端插件 `--server` 重打时务必保留 `scope.json`，PostgreSQL 7 张 `ce.*` 表含不可重建的 `world_atlas`/`sync_part` 付费缓存，严禁删库或 `docker compose down -v`；未经授权不发起真实计费模型调用、不 `git push`。
   - **部署验收约定**：发版部署后不弹窗强刷用户个人 Chrome；改用本地只读接口/无头冒烟与产物 SHA-256 核验，用户本机酒馆页面由用户游玩时手动刷新。
@@ -26,12 +30,15 @@
   - `1.103.0`：全协议工具调用解包（OpenAI / 原生 Gemini / 原生 Claude）+ 后台任务自定义前置预设 + PG 记忆协作解除 DeepSeek 硬绑定（M22）。
   - `1.104.0`：后端 `canon-memory` 跨平台 PostgreSQL 支持（Windows/Linux 原生 PG + 云 PG + 兼容 Docker Luker）+ GitHub `README.md` 门面重修、`docs/SERVER_SETUP.md` 与 5 张合成展示图（M23）。
   - **`2.0.0`（第一阶段大满贯收官）**：22 界面亮/暗/多端视觉统一与提速、旧长聊 `latest`/`recent`/`full` 0 回填起跑与 `pending_backfill` 护盾、服务端多账号 `owners` 物理隔离，以及 8 类真实大卡实机全功能闭环修复的 8 项通用改进（详见 `CHANGELOG.md`）。
+  - **`2.0.1`（纯前端 20 项 UX 精修 + 图文手册与五标签页 Google Docs 上线）**：落地盲测 `B-01`–`B-11` 与实机 `U-01`–`U-09` 共 20 项纯前端体验与性能精修（双规则哈希与 `2.0.0` 比特级一致），发布四篇中文大白话手册 + 21 张红框实拍与原理图 + 原生五标签页 Google Docs 极速读图版。
 - **第二阶段前瞻与待观察方向**：
   - 物理手机真机触控体验验证与窄屏手势微调；
   - Windows 原生 PostgreSQL / 云 PG（Neon / Supabase）真实环境 `check-server-db.mjs` + 原版 SillyTavern 5 接口实测；
   - 第二阶段演进候选：超大名录（1,000+ 人）AI 重名整理并发批处理提速、群体聊天/多角色卡宿主适配器评估、以及更丰富的世界线导出与可视化叙事回放。
 
 ## 从这里继续
+
+**2.0.1（100% 纯前端 UX 精修 + 图文手册与五标签页 Google Docs 上线 · 已发布 `main` 与标签 `v2.0.1` · 双规则哈希与 `2.0.0` 比特一致，免 `--server`、免重启）**　在 `2.0.0` 基础上一次性落地盲测 `B-01`–`B-11` 与实机 `U-01`–`U-09` 共 20 项纯前端精修（零触碰 20 个服务端真源与 `assets.ts`），并上线四篇制中文大白话手册（`docs/{USER_GUIDE_ZH,ADVANCED_SETUP_ZH,HOW_IT_WORKS_ZH,TROUBLESHOOTING_ZH}.md`）、21 张高清红框实拍与原理图（`docs/images/guide/`）以及原生五标签页 Google Docs 极速读图版（文档 ID `1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs`，Tab IDs `t.0` / `t.epq6yk5qn51k` / `t.5r09srl0bw0g` / `t.64gquq1vsa7p` / `t.yvlwfehza51u`）。全量验证 `check:boundary`、`typecheck`、`npm run build`、**242/242** 单元测试（**2,273** 项）、3 套核心离线 E2E（`comparison-balance`、`m21-community-graphrag`、`m22-protocol-preset-recall`）、20 项多端暗/亮 Playwright 审图（含 1,665 节点 `显示全部` `177.6 ms`）与零隐私终扫全部 0 异常通过，并完成双账号纯前端无痛同步。
 
 **2.0.0（第一阶段正式收官大满贯版 · 已发布 `main` 与标签 `v2.0.0` · 双规则哈希对齐 `__CANON_ASSET_RULES__ = 2c717487fea9a54f...` / 20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978...`）**　在 `1.104.0` 基础上经过 3 轮无死角总验收（22 个前端界面拉网交互审计 + 8 张不同规模与题材真实角色卡实机全功能真模型闭环）沉淀收官：① 全站 22 界面亮/暗/`1440`/`390`/`320` 视觉统一与性能提速（含 `#ce-binding` 取消/`Esc` 计费中止、`#ce-studio -> #ce-binding` 顶层防遮挡、`[InitVar]` 解析防卡顿）；② 旧长聊三档接手范围（默认 `latest` 0 回填调用）与已绑定超长档 `pending_backfill` 防静默大回填护盾（一键 `adopt-latest`）；③ 服务端 `canon-memory` 支持 `scope.json` 多账号白名单 `owners: [...]` 按登录账号独立命名空间物理隔离全部 7 张 `ce.*` 表；④ 实机总验收 8 项通用闭环修复（MVU 状态页脚剥离、`bind-clock.ts` 时钟自动识别与相对天/0-HARD 沙盒包越界第 0 天对齐、`card-map.ts` 13 组拆分 MVU `(日期, 时间)` 识别、`atlas-groups.ts` 后缀分隔符分组、`graph.ts` 活世界剧透门路实体名反查、`atlas-initvar.ts` 嵌套与顶层武器/防具字典展开）。全量验证 `check:boundary`、`typecheck`、`npm run build`、**239/239** 单元测试（**2,236** 项）、8/8 真实大卡端到端闭环（含 1,035 条大书提取与失败重试、1,477 人 AI 重名、M19 档案/EJS/动态差分热同步、M20 硅基流动实通、M21 663 实体 `82.1 ms` 20 社区聚簇与 8 色网图聚焦、M22 原生 Gemini 解包、28.56 MB 存档读写与删楼回滚）与全仓隐私/防硬编码扫描全部 0 异常通过。
 

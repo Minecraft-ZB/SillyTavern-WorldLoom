@@ -4,10 +4,15 @@
 import type { RelationshipMap, RelationshipScope } from '../runtime/relationship-map';
 import type { BondTendency, CommunityBridge, CommunityBrief, FactionOverview } from '../runtime/community-graph';
 import {
+  LARGE_SHOW_ALL_WARN_THRESHOLD,
   communityPairKey,
+  detectCanvasLightTheme,
+  emptyRelationsNetworkHtml,
+  filterPlayedEventsGraph,
   identityLinkKnowersText,
   identityLinkPillsHtml,
   makeNetwork,
+  networkPageSize,
   relationEvidence,
   relationTimelineHtml,
   layoutNetwork,
@@ -1173,6 +1178,12 @@ export class GraphPanel {
     });
     this.el.addEventListener('keydown', ev=>{
       if (ev.isComposing) return;
+      const pageJump = (ev.target as Element).closest<HTMLInputElement>('.cn-page-jump');
+      if (pageJump && ev.key === 'Enter') {
+        ev.preventDefault();
+        this.commitNetworkPageJump(pageJump);
+        return;
+      }
       const target = (ev.target as Element).closest<SVGElement>('.cn-node');
       if (target && (ev.key==='Enter'||ev.key===' ')) { ev.preventDefault(); this.openVertex(Number(target.dataset.vertex)); return; }
       const cluster = (ev.target as Element).closest<SVGElement>('.cg-cluster-card');
@@ -1185,6 +1196,12 @@ export class GraphPanel {
       if (mask && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar')) {
         ev.preventDefault();
         if (mask.dataset.maskKey) this.toggleSpoilerMask(mask.dataset.maskKey, true);
+      }
+    });
+    this.el.addEventListener('focusout', (ev) => {
+      const tg = ev.target as HTMLElement | null;
+      if (tg?.classList?.contains('cn-page-jump')) {
+        this.commitNetworkPageJump(tg as HTMLInputElement);
       }
     });
     this.el.addEventListener('compositionend', ev => this.onInput(ev));
@@ -1281,6 +1298,7 @@ export class GraphPanel {
       this.storyObserver = undefined;
       if (this.redrawTimer) clearTimeout(this.redrawTimer);
       if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null; }
+      if (this.hugeResizeTimer) { clearTimeout(this.hugeResizeTimer); this.hugeResizeTimer = null; }
       this.storyCollapsed = null;
       this.onPreviewEnd?.();
       this.returnFocus?.focus({ preventScroll: true });
@@ -1302,6 +1320,7 @@ export class GraphPanel {
       this.relations = undefined;
       this.sharedOnly = false;
       this.includeCanonBase = false;
+      this.playedOnly = false;
       this.factionsView = false;
       this.factionsFilter = 'all';
       this.focusedCommunityId = '';
@@ -1331,6 +1350,9 @@ export class GraphPanel {
   }
 
   private netSettings = netDefaults();
+  private lightOverride: boolean | null = null;
+  private playedOnly = false;
+  private hugeResizeTimer: ReturnType<typeof setTimeout> | null = null;
   private network?: Network;
   private selectedVertex = -1;
   private focusedVertex = false;
@@ -1343,9 +1365,19 @@ export class GraphPanel {
   private overviewLoaded = false;
   private activeCommunityOverlay?: NetworkCommunityOverlay;
   private saveView?: (settings:Record<string,boolean>)=>void;
+  isLightCanvas(): boolean {
+    if (this.lightOverride !== null) return this.lightOverride;
+    return detectCanvasLightTheme(this.el);
+  }
   configureView(settings:Record<string,unknown>|undefined,save:(settings:Record<string,boolean>)=>void){
     this.saveView=save;
-    if(typeof settings?.light==='boolean')this.netSettings.light=settings.light;
+    if(typeof settings?.light==='boolean'){
+      this.lightOverride=settings.light;
+      this.netSettings.light=settings.light;
+    } else {
+      this.lightOverride=null;
+      this.netSettings.light=this.isLightCanvas();
+    }
     if(typeof settings?.labels==='boolean')this.netSettings.labels=settings.labels;
     if(typeof settings?.temporal==='boolean')this.temporal=settings.temporal;
     if(typeof settings?.table==='boolean')this.table=settings.table;
@@ -1407,16 +1439,86 @@ export class GraphPanel {
     };
   }
   private resetNetwork() {
-    const { light, labels, showAll, colorByCommunity } = this.netSettings;
-    this.netSettings = { ...netDefaults(), light, labels, showAll, colorByCommunity, fold:this.narrow() || this.el.classList.contains('cg-focus-mode') };
+    const { labels, showAll, colorByCommunity } = this.netSettings;
+    this.netSettings = { ...netDefaults(), light: this.isLightCanvas(), labels, showAll, colorByCommunity, fold:this.narrow() || this.el.classList.contains('cg-focus-mode') };
     this.network = undefined;
     this.activeCommunityOverlay = undefined;
     this.selectedVertex = -1;
     this.focusedVertex = false;
   }
 
+  private mapNetworkEvents(view: GraphData | null): GraphData | null {
+    if (!view) return null;
+    if (this.mode === 'current' && this.panel === 'map' && this.web && this.playedOnly) {
+      return filterPlayedEventsGraph(view);
+    }
+    return view;
+  }
+
+  private mapCandidateCount(): number {
+    const g = this.data[this.mode];
+    if (!g) return 0;
+    const base = filteredGraph(g, this.filter, true);
+    const scoped = this.mapNetworkEvents(base);
+    return scoped?.nodes.length ?? 0;
+  }
+
+  private hasCanonBaseRelations(spoilers: boolean): boolean {
+    if (!this.data.pack) return false;
+    try {
+      const canon = this.getRelations(false, 'canon', false);
+      if ((canon?.rows.length ?? 0) > 0) return true;
+    } catch { /* ignore */ }
+    try {
+      const withOverlay = this.getRelations(spoilers, 'story', true);
+      if ((withOverlay?.rows.length ?? 0) > 0) return true;
+    } catch { /* ignore */ }
+    return false;
+  }
+
+  private syncNetworkModeBar(totalCount: number, pageSize: number) {
+    const seg = this.el.querySelector<HTMLElement>('.cn-mode-seg');
+    if (!seg) return;
+    const allBtn = seg.querySelector<HTMLElement>('[data-act="net-show-all"]');
+    if (allBtn) allBtn.textContent = t('netShowAllCount').replace('{n}', String(totalCount));
+    const pagedBtn = seg.querySelector<HTMLElement>('[data-act="net-paged"]');
+    if (pagedBtn) pagedBtn.textContent = t('netPagedCount').replace('{n}', String(pageSize));
+    const warnEl = seg.querySelector<HTMLElement>('.cn-all-warn');
+    if (totalCount > LARGE_SHOW_ALL_WARN_THRESHOLD) {
+      const tip = t('netShowAllWarn');
+      if (warnEl) {
+        warnEl.setAttribute('title', tip);
+        warnEl.setAttribute('aria-label', tip);
+      } else if (allBtn) {
+        allBtn.insertAdjacentHTML('afterend', `<span class="cn-all-warn" title="${esc(tip)}" aria-label="${esc(tip)}">⚠</span>`);
+      }
+    } else if (warnEl) {
+      warnEl.remove();
+    }
+  }
+
+  private commitNetworkPageJump(input: HTMLInputElement) {
+    const net = this.network;
+    if (!net || net.pages <= 1) return;
+    const raw = Number.parseInt(String(input.value ?? '').trim(), 10);
+    if (!Number.isFinite(raw)) {
+      input.value = String(net.page + 1);
+      return;
+    }
+    const clamped = Math.max(1, Math.min(net.pages, raw));
+    const targetPage = clamped - 1;
+    input.value = String(clamped);
+    if (targetPage === this.netSettings.page) return;
+    this.netSettings.page = targetPage;
+    this.selected = null;
+    this.selectedVertex = -1;
+    this.focusedVertex = false;
+    this.draw();
+  }
+
   private drawNetwork(canvas: HTMLElement, events: GraphData | null, rows: RelationsView['rows']) {
     const settings = this.netSettings;
+    settings.light = this.isLightCanvas();
     this.el.querySelector('[data-act="layers"]')?.setAttribute('aria-expanded',String(!settings.fold));
     const w = Math.max(300,canvas.clientWidth - (settings.fold || this.narrow() ? 0 : 216));
     const h = Math.max(180,canvas.clientHeight - 58);
@@ -1427,13 +1529,14 @@ export class GraphPanel {
       : undefined;
     this.activeCommunityOverlay = overlay;
     canvas.innerHTML = networkHtml(g, settings, this.panel === 'relations', overlay);
+    const pageJump = canvas.querySelector<HTMLInputElement>('.cn-page-jump');
+    if (pageJump) {
+      pageJump.addEventListener('blur', () => this.commitNetworkPageJump(pageJump));
+    }
     this.bindCanvas();
+    const totalCount = this.panel === 'relations' ? rows.length : (events?.nodes.length ?? 0);
+    this.syncNetworkModeBar(totalCount, networkPageSize(w));
     if (this.panel === 'relations') {
-      const allBtn = this.el.querySelector<HTMLElement>('[data-act="net-show-all"]');
-      if (allBtn) allBtn.textContent = t('netShowAllCount').replace('{n}', String(rows.length));
-      const pagedBtn = this.el.querySelector<HTMLElement>('[data-act="net-paged"]');
-      const pageSize = w <= 760 ? 8 : w < 1250 ? 16 : 24;
-      if (pagedBtn) pagedBtn.textContent = t('netPagedCount').replace('{n}', String(pageSize));
       const q = this.filter.q.trim().toLowerCase();
       if (q && g.nodes.length) {
         let hit = g.nodes.findIndex((n) => n.title.toLowerCase() === q);
@@ -1673,19 +1776,28 @@ export class GraphPanel {
         <button data-act="fit">${t('graphFit')}</button><button data-act="net-focus">${t(focus ? 'netExit':'netFocus')}</button>
       </div>`;
     }
-    let relModeSeg = '';
-    if (this.panel === 'relations' && this.web && this.loaded) {
-      const { rows } = this.filteredRelationRows(this.loaded.spoilers);
-      if (rows.length) {
+    let modeSeg = '';
+    if ((this.panel === 'relations' || this.panel === 'map') && this.web && this.loaded) {
+      const totalCount = this.panel === 'relations'
+        ? this.filteredRelationRows(this.loaded.spoilers).rows.length
+        : this.mapCandidateCount();
+      if (totalCount > 0) {
         const panelW = this.el.clientWidth || (typeof innerWidth === 'number' ? innerWidth : 1200);
         const stageW = Math.max(300, panelW - (this.netSettings.fold || this.narrow() ? 0 : 216));
-        const pageSize = stageW <= 760 ? 8 : stageW < 1250 ? 16 : 24;
-        relModeSeg = `<div class="cn-mode-seg" role="group" aria-label="${esc(t('netGraph'))}">`
+        const pageSize = networkPageSize(stageW);
+        const warnHtml = totalCount > LARGE_SHOW_ALL_WARN_THRESHOLD
+          ? `<span class="cn-all-warn" title="${esc(t('netShowAllWarn'))}" aria-label="${esc(t('netShowAllWarn'))}">⚠</span>`
+          : '';
+        modeSeg = `<div class="cn-mode-seg" role="group" aria-label="${esc(t('netGraph'))}">`
           + `<button type="button" data-act="net-paged" aria-pressed="${!this.netSettings.showAll}">${esc(t('netPagedCount').replace('{n}', String(pageSize)))}</button>`
-          + `<button type="button" data-act="net-show-all" aria-pressed="${this.netSettings.showAll}">${esc(t('netShowAllCount').replace('{n}', String(rows.length)))}</button>`
+          + `<button type="button" data-act="net-show-all" aria-pressed="${this.netSettings.showAll}">${esc(t('netShowAllCount').replace('{n}', String(totalCount)))}</button>`
+          + warnHtml
           + `</div>`;
       }
     }
+    const playedOnlyToggle = this.panel === 'map' && this.web && !this.comparing && this.mode === 'current'
+      ? `<label class="cn-played-only" title="${esc(t('netPlayedOnlyTip'))}"><input type="checkbox" class="cn-played-only-input" ${this.playedOnly ? 'checked' : ''}><span>${esc(t('netPlayedOnly'))}</span></label>`
+      : '';
     let commColorBtn = '';
     if (this.panel === 'relations' && this.web && this.loaded && this.getCommunities) {
       const overview = this.communityOverview(this.loaded.spoilers);
@@ -1706,7 +1818,8 @@ export class GraphPanel {
       <button data-act="classic" aria-pressed="${!this.web}">${t(this.panel==='map'?'netTime':'netTable')}</button></div>`;
     return `<div class="cn-bar">
       ${viewsHtml}
-      ${relModeSeg}
+      ${modeSeg}
+      ${playedOnlyToggle}
       ${commColorBtn}
       ${aliasJump}
       ${this.web ? `<button data-act="layers" aria-expanded="${!this.netSettings.fold}">${t('netOptions')}</button>`:''}
@@ -2010,7 +2123,7 @@ export class GraphPanel {
           <button data-mode="pack" aria-pressed="${!current}" ${d.pack ? '' : 'disabled'}>${t('wlPack')}</button>
           ${d.current&&d.pack?tool('compare','两线对照（含剧透）','title="上方原作，下方本局。可切换剧情总览、按日列表和日期图，含剧透" aria-pressed="'+this.comparing+'"'):''}
         </div>
-        ${!this.comparing && d.current && (this.panel==='relations' ? !current : current || !this.events) ? `<label class="cg-lanechk" title="${esc(t('spoilers'))}"><input type="checkbox" class="cg-spoil" ${d.spoilers ? 'checked' : ''}>${t('ciSpoilers')}</label>` : ''}`}
+        ${!this.comparing && d.current && (current || !this.events) ? `<label class="cg-lanechk" title="${esc(t('spoilers'))}"><input type="checkbox" class="cg-spoil" ${d.spoilers ? 'checked' : ''}>${t('ciSpoilers')}</label>` : ''}`}
       </div>
       <nav class="cg-pages">${tabs.map(([id, key]) => {
         const label = this.comparing && id === 'list' ? '按日列表' : t(key);
@@ -2047,6 +2160,7 @@ export class GraphPanel {
 
   private draw(previous?: number, preloadedLw?: EngineLivingWorldView | null) {
     this.overview?.dispose();this.overview=undefined;
+    if (this.hugeResizeTimer) { clearTimeout(this.hugeResizeTimer); this.hugeResizeTimer = null; }
     installWorldlineSplits(this.el);
     const d = this.loaded!;
     const g = this.data[this.mode];
@@ -2250,7 +2364,11 @@ export class GraphPanel {
       else if (!data) canvas.innerHTML = `<div class="cg-empty">${t('graphNoData')}</div>`;
       else if (q) canvas.innerHTML = `<div class="cg-empty">${t('ciNoMatch')}</div>`;
       else if (this.mode === 'pack') canvas.innerHTML = this.packRelationsEmptyHtml();
-      else canvas.innerHTML = `<div class="cg-empty">${t(this.mode === 'current' && !this.sharedOnly ? 'relNoStory' : 'relationsNone')}</div>`;
+      else canvas.innerHTML = emptyRelationsNetworkHtml({
+        canEnableCanonBase: this.mode === 'current' && !this.sharedOnly && !this.includeCanonBase && this.hasCanonBaseRelations(d.spoilers),
+        overlayEnabled: this.includeCanonBase,
+        sharedOnly: this.sharedOnly,
+      });
     } else if (this.panel === 'relations') canvas.innerHTML = this.relationsHtml(d.spoilers);
     else if (this.panel === 'pulses') {
       canvas.innerHTML = this.pulsesHtml(d.spoilers, preloadedLw);
@@ -2278,8 +2396,19 @@ export class GraphPanel {
     else if (!view || !view.nodes.length) {
       canvas.innerHTML = `<div class="cg-empty">${this.mode==='pack'&&g&&!g.nodes.length?g.order?'原作剧情见上方顺位，当前没有单独按日期排列的事件。':'原作事件为空。请在世界解析中心打开「原作时间线」，核对后加入本局。':t(view ? 'wlEmpty' : 'graphNoData')}
         ${view && (this.activeFilters || this.filter.q) ? `<button data-act="reset">${t('wlReset')}</button>` : ''}</div>`;
+      if (this.web && this.panel === 'map') {
+        const w = Math.max(300, canvas.clientWidth - (this.netSettings.fold || this.narrow() ? 0 : 216));
+        this.syncNetworkModeBar(0, networkPageSize(w));
+      }
     } else if (this.web) {
-      this.drawNetwork(canvas,view,[]);
+      const mapView = this.mapNetworkEvents(view);
+      if (!mapView || !mapView.nodes.length) {
+        const w = Math.max(300, canvas.clientWidth - (this.netSettings.fold || this.narrow() ? 0 : 216));
+        this.syncNetworkModeBar(0, networkPageSize(w));
+        canvas.innerHTML = `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card"><p>${esc(t('netPlayedOnlyEmpty'))}</p><div class="cg-empty-actions"><button type="button" class="cn-clear-played-only" data-act="clear-played-only">${esc(t('netPlayedOnlyShowAll'))}</button></div></div></div>`;
+      } else {
+        this.drawNetwork(canvas, mapView, []);
+      }
     } else {
       if (this.panel === 'list') {
         this.list = orderedEvents(view);
@@ -2465,7 +2594,11 @@ export class GraphPanel {
     if (!v.rows.length) {
       return this.mode === 'pack'
         ? this.packRelationsEmptyHtml()
-        : `<div class="cg-empty">${t(this.relationScope==='story'?'relNoStory':'relationsNone')}</div>`;
+        : emptyRelationsNetworkHtml({
+            canEnableCanonBase: this.mode === 'current' && !this.sharedOnly && !this.includeCanonBase && this.hasCanonBaseRelations(spoilers),
+            overlayEnabled: this.includeCanonBase,
+            sharedOnly: this.sharedOnly,
+          });
     }
     const q = this.filter.q.trim().toLowerCase();
     const rows = v.rows.filter((r) => !q || r.a.toLowerCase().includes(q) || r.b.toLowerCase().includes(q));
@@ -3284,7 +3417,7 @@ export class GraphPanel {
       else if (op === 'sync-focus') { if (this.orderFlowTop) this.scheduleRedraw(true, this.selected); }
       else zoom(op === 'in' ? .72 : 1/.72);
     };
-    if (net) {
+    if (net && !net.hugeGraph) {
       let hoveredVertex = -1;
       const restoreHover = () => {
         if (hoveredVertex < 0) return;
@@ -3361,11 +3494,20 @@ export class GraphPanel {
       cw = svg.clientWidth; ch = svg.clientHeight;
       this.vb.w = cw * k; this.vb.h = ch * k;
       if (net) {
-        layoutNetwork(net,this.netSettings.anchor,cw,ch,svg);
-        W=net.width; H=net.height;
-        if (this.focusedVertex && this.selectedVertex >= 0) this.centerVertex(this.selectedVertex);
-        else if (this.activeCommunityOverlay?.focused) this.centerCommunity(this.activeCommunityOverlay.focused.memberIds);
-        else this.mapControl?.('fit');
+        const relayout = () => {
+          if (this.network !== net || !this.isOpen()) return;
+          layoutNetwork(net,this.netSettings.anchor,cw,ch,svg);
+          W=net.width; H=net.height;
+          if (this.focusedVertex && this.selectedVertex >= 0) this.centerVertex(this.selectedVertex);
+          else if (this.activeCommunityOverlay?.focused) this.centerCommunity(this.activeCommunityOverlay.focused.memberIds);
+          else this.mapControl?.('fit');
+        };
+        if (net.hugeGraph) {
+          if (this.hugeResizeTimer) clearTimeout(this.hugeResizeTimer);
+          this.hugeResizeTimer = setTimeout(() => { this.hugeResizeTimer = null; relayout(); }, 150);
+        } else {
+          relayout();
+        }
       } else apply();
     });
     this.resize.observe(svg);
@@ -3444,6 +3586,20 @@ export class GraphPanel {
       return;
     }
     if (ev.type !== 'change') return;
+    if (tg.classList.contains('cn-page-jump')) {
+      this.commitNetworkPageJump(tg);
+      return;
+    }
+    if (tg.classList.contains('cn-played-only-input')) {
+      this.playedOnly = tg.checked;
+      this.netSettings.page = 0;
+      this.selected = null;
+      this.selectedVertex = -1;
+      this.focusedVertex = false;
+      this.resetView();
+      this.renderPanel();
+      return;
+    }
     if (tg.dataset.compareGuess !== undefined) {
       this.includeGuesses = tg.checked;
       if (this.compareView === 'auto') this.compareView = this.resolvedCompareView;
@@ -3472,10 +3628,17 @@ export class GraphPanel {
     }
     const layer=tg.dataset.layer;
     if (layer) {
-      if (layer==='light' || layer==='labels') {
-        if(this.netSettings[layer]!==tg.checked)this.saveView?.({[layer]:tg.checked});
-        this.netSettings[layer]=tg.checked;
-        this.el.querySelector<HTMLElement>('.cn-work')!.dataset[layer]=String(tg.checked);
+      if (layer==='light') {
+        this.lightOverride = tg.checked;
+        this.netSettings.light = tg.checked;
+        this.saveView?.({ light: tg.checked });
+        const work = this.el.querySelector<HTMLElement>('.cn-work');
+        if (work) work.dataset.light = String(tg.checked);
+      } else if (layer==='labels') {
+        if(this.netSettings.labels!==tg.checked)this.saveView?.({labels:tg.checked});
+        this.netSettings.labels=tg.checked;
+        const work = this.el.querySelector<HTMLElement>('.cn-work');
+        if (work) work.dataset.labels=String(tg.checked);
       } else if (layer === 'communityColor') {
         this.netSettings.colorByCommunity = tg.checked;
         const barBtn = this.el.querySelector<HTMLElement>('[data-act="toggle-community-color"]');
@@ -3814,7 +3977,7 @@ export class GraphPanel {
       }
       return;
     }
-    if (act === 'faction-enable-canon-base') {
+    if (act === 'faction-enable-canon-base' || act === 'enable-canon-base') {
       this.includeCanonBase = true;
       this.relations = undefined;
       this.focusedCommunityId = '';
@@ -3822,6 +3985,14 @@ export class GraphPanel {
       this.overviewLoaded = false;
       this.resetView();
       this.renderPanel();
+      return;
+    }
+    if (act === 'clear-played-only') {
+      if (this.playedOnly) {
+        this.playedOnly = false;
+        this.resetView();
+        this.renderPanel();
+      }
       return;
     }
     if (act === 'faction-open-person') {
@@ -3896,11 +4067,17 @@ export class GraphPanel {
       return;
     }
     if(act==='compare'){
-      this.aligned=true;this.comparing=true;this.compareView='auto';this.includeGuesses=false;this.mode='current';this.panel='overview';this.factionsView=false;this.focusedCommunityId='';this.filter=defaultFilter();
+      const nextPanel: 'overview' | 'list' | 'map' =
+        this.panel === 'overview' || this.panel === 'list' || this.panel === 'map'
+          ? this.panel
+          : (this.lastEvents || 'overview');
+      this.aligned=true;this.comparing=true;this.compareView='auto';this.includeGuesses=false;this.mode='current';this.panel=nextPanel;this.lastEvents=nextPanel;this.factionsView=false;this.focusedCommunityId='';this.filter=defaultFilter();
       this.resetView();this.renderPanel();return;
     }
     if(this.comparing && (act==='list'||act==='map'||act==='overview')){
+      if (this.panel === act) return;
       this.panel=act;
+      this.lastEvents=act;
       this.resetView();this.renderPanel();return;
     }
     if(this.comparing&&(b?.dataset.mode||['members','nature','relations','pulses'].includes(act||''))){
@@ -3925,10 +4102,10 @@ export class GraphPanel {
     if (act === 'back') { this.closeDetail(); return; }
     if (act === 'preview-exit') { this.onPreviewEnd?.(); this.refresh(); return; }
     if (act === 'overview'||act === 'list' || act === 'map' || act === 'pulses' || act === 'members' || act === 'nature' || act === 'relations') {
+      if (this.panel === act) return;
       const wasEvents = this.events;
-      if ((this.events || act==='relations' || act==='pulses') && this.panel === act) return;
       if (act === 'pulses' && this.data.current) this.mode = 'current';
-      this.panel = act === this.panel ? this.lastEvents : act;
+      this.panel = act;
       if (this.panel !== 'relations') this.factionsView = false;
       this.focusedCommunityId = '';
       if (this.panel==='overview'||this.panel==='list'||this.panel==='map') this.lastEvents = this.panel;

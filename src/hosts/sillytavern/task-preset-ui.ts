@@ -151,7 +151,7 @@ export function openTaskPresetDialog(host: TaskPresetDialogHost): void {
     <section class="tp-card tp-scope-card">
       <div class="tp-card-head">
         <h3>生效范围</h3>
-        <span class="tp-safety-badge">仅后台分析 · 不改正文 · JSON 协议与 SHAPE 约束始终置底优先</span>
+        <span class="tp-safety-badge">仅后台分析 · 不改正文 · JSON 协议与字段格式约束始终置底优先</span>
       </div>
       <div class="tp-scope-options" role="radiogroup" aria-label="生效范围">
         <label class="tp-scope-opt">
@@ -163,7 +163,7 @@ export function openTaskPresetDialog(host: TaskPresetDialogHost): void {
           <span>按任务分组选择</span>
         </label>
       </div>
-      <div class="tp-groups"${scope === 'selected' ? '' : ' hidden'}>${groupsHtml}</div>
+      <div class="tp-groups"${scope === 'selected' ? '' : ' hidden'}><small class="tp-group-legend">以下按中文功能分组（括号内为后台任务代号，仅作日志对照）。</small>${groupsHtml}</div>
     </section>
 
     <section class="tp-card tp-import-card">
@@ -172,7 +172,7 @@ export function openTaskPresetDialog(host: TaskPresetDialogHost): void {
         <button type="button" class="tp-btn" data-tp="import-json">导入酒馆预设（.json）</button>
         <span id="tp-source-badge" class="tp-source-badge"${sourceName ? '' : ' hidden'}>${sourceName ? esc(`来源：${sourceName}`) : ''}</span>
       </div>
-      <small class="tp-helper">纯本地读取，自动忽略 extensions / 脚本 / 密钥与内置占位符，勾选确认后再填入下方。</small>
+      <small class="tp-helper">纯本地读取，自动忽略扩展配置（extensions）/ 脚本 / 密钥与内置占位符，勾选确认后再填入下方。</small>
       <div id="tp-import-preview" class="tp-import-preview" hidden>
         <div class="tp-import-preview-head">
           <div id="tp-import-summary" class="tp-import-summary"></div>

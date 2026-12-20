@@ -1404,8 +1404,8 @@ describe('R2 Bind Clock: openBindWizard DOM integration & originMismatch guard',
     expect(bind.mock.calls[0][1].startTick).toBe(995);
   });
 
-  it('does NOT auto-detect or call H.cardDate on new chats (chatLen === 1) and supports English hint copy', () => {
-    // 1. New chat (1 message) stays untouched
+  it('auto-detects via H.cardDate on floor-0 new chats (chatLen >= 1), skips empty chats (chatLen === 0), and supports English hint copy', () => {
+    // 1. Floor-0 new chat (1 message) auto-detects per U-07
     const newChat = [{ is_user: false, mes: '<scene_time>2017-04-12 18:05</scene_time>开场。' }];
     const { body: body1 } = installMiniDom(newChat);
     const h1 = makeHarness({ events: 0, originLabel: 'Day 0 = 1965-05-20' });
@@ -1415,10 +1415,25 @@ describe('R2 Bind Clock: openBindWizard DOM integration & originMismatch guard',
 
     openBindWizard('{}');
     const m1 = body1.querySelector('#ce-binding')!;
-    expect(cardDateSpy).not.toHaveBeenCalled();
-    expect(m1.querySelector('.canon-start')!.value).toBe('1965-05-20 08:00');
-    expect(m1.querySelector('.canon-origin')!.value).toBe('1965-05-20');
-    expect(m1.querySelector('.canon-bind-clock-hint')!.hidden).toBe(true);
+    expect(cardDateSpy).toHaveBeenCalledTimes(1);
+    expect(m1.querySelector('.canon-start')!.value).toBe('2017-04-12 18:05');
+    expect(m1.querySelector('.canon-origin')!.value).toBe('2017-04-12');
+    expect(m1.querySelector('.canon-bind-clock-hint')!.hidden).toBe(false);
+    expect(m1.querySelector('.canon-bind-clock-hint')!.textContent).toContain('2017-04-12 18:05');
+
+    // 1b. Empty chat (0 messages) stays untouched and does NOT call H.cardDate
+    const { body: bodyEmpty } = installMiniDom([]);
+    const hEmpty = makeHarness({ events: 0, originLabel: 'Day 0 = 1965-05-20' });
+    mountUi(hEmpty.engine, hEmpty.host, () => hEmpty.settings, () => null);
+    const emptyCardDateSpy = vi.fn(() => '2017-4-12 18:05');
+    hEmpty.host.cardDate = emptyCardDateSpy;
+
+    openBindWizard('{}');
+    const mEmpty = bodyEmpty.querySelector('#ce-binding')!;
+    expect(emptyCardDateSpy).not.toHaveBeenCalled();
+    expect(mEmpty.querySelector('.canon-start')!.value).toBe('1965-05-20 08:00');
+    expect(mEmpty.querySelector('.canon-origin')!.value).toBe('1965-05-20');
+    expect(mEmpty.querySelector('.canon-bind-clock-hint')!.hidden).toBe(true);
 
     // 2. Existing chat in English renders English hint
     setLang('en');

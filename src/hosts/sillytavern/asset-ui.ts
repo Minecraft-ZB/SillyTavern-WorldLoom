@@ -1182,14 +1182,18 @@ export function renderAssets(
     const initVarBtn = hasInitVar
       ? btn('initvar', initVarOpen ? '返回资产列表' : '从 [InitVar] 导入初始资产（0 费用）')
       : '';
-    rootEl('.as-tools').innerHTML =
-      '<b>AI 整理</b>' +
-      initVarBtn +
+    const freeGroupHtml = hasInitVar
+      ? '<div class="as-side-group as-side-free"><b class="as-side-title">本地导入（0 费用）</b>' + initVarBtn + '</div>'
+      : '';
+    const aiGroupHtml =
+      '<div class="as-side-group as-side-ai"><b class="as-side-title">AI 辅助整理（按次计费 · 发送前确认）</b>' +
       (established ? '' : initBtn) +
       btn('ask:turn', '整理本轮变化') +
       btn('ask:audit', '全面核对资产') +
       (established ? initBtn : '') +
-      (undo ? btn('undo', '撤销上一批') : '');
+      (undo ? btn('undo', '撤销上一批') : '') +
+      '</div>';
+    rootEl('.as-tools').innerHTML = freeGroupHtml + aiGroupHtml;
 
     const holdsHtml = initVarOpen ? '' : holdsSectionHtml();
     const emptyActions =

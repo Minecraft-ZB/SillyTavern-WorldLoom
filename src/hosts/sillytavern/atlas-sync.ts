@@ -179,6 +179,9 @@ export class AtlasSync{
     },5000);
   }
   destroy(){clearInterval(this.watch);}
+  canRemoteSync(){
+    return !this.warning&&!this.card.blocked&&!!this.card.manifest;
+  }
   blocked(hash:string,scout=false){
     return this.frozen.has(hash)||!!this.card.manifest?.pending.some(k=>k.endsWith(':'+hash)&&k.startsWith('scout:')===scout);
   }

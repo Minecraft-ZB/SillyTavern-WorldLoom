@@ -626,8 +626,8 @@ try {
       }, 400);
     }, { idx: userIdx });
     let seen = '';
-    for (let i = 0; i < 40 && !/Examining message \d+\/\d+ \(.+\) · /.test(seen); i++) { await sleep(250); seen = await page.$eval('#canon-engine-status', (e) => e.innerText).catch(() => ''); }
-    check(results, 'T01 a slow reconcile shows which message and which step it is on', /Examining message \d+\/\d+ \((player|GM)\) · (reading the player message|finding references|checking consistency)/.test(seen), seen.replace(/\s+/g, ' ').slice(0, 200));
+    for (let i = 0; i < 40 && !/(?:Examining message \d+\/\d+ \(.+\)|正在补读旧存档：第 \d+ \/ \d+ [楼条]（.+）) · /.test(seen); i++) { await sleep(250); seen = await page.$eval('#canon-engine-status', (e) => e.innerText).catch(() => ''); }
+    check(results, 'T01 a slow reconcile shows which message and which step it is on', /(?:Examining message \d+\/\d+ \((player|GM)\) · (reading the player message|finding references|checking consistency)|正在补读旧存档：第 \d+ \/ \d+ [楼条]（.*(玩家消息|AI 回复)） · (解析玩家消息|检索引用与线索|核对一致性))/.test(seen), seen.replace(/\s+/g, ' ').slice(0, 200));
     const hasCancel = await page.$('#canon-engine-status [data-act="cancel"]');
     if (hasCancel) await hasCancel.click();
     await waitIdle(page, 30000).catch(() => {});

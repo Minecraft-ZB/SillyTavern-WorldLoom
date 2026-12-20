@@ -683,19 +683,30 @@ function renderActions(actions: FeedbackAction[] | undefined, containerClass: st
   return buttons ? `<div class="${containerClass}">${buttons}</div>` : '';
 }
 
+export function formatErrorHeadline(titlePrefix: string | undefined, title: string): string {
+  const cleanTitle = title.trim();
+  const cleanPrefix = (titlePrefix || '').trim().replace(/[·•:\-—\s]+$/, '').trim();
+  if (!cleanPrefix) return cleanTitle;
+  if (!cleanTitle) return cleanPrefix;
+  if (cleanPrefix === cleanTitle || cleanTitle.startsWith(cleanPrefix) || cleanPrefix.endsWith(cleanTitle)) {
+    return cleanTitle;
+  }
+  return `${cleanPrefix} · ${cleanTitle}`;
+}
+
 export function renderErrorCard(
   err: unknown,
   opts?: { titlePrefix?: string; actions?: FeedbackAction[]; compact?: boolean },
 ): string {
   ensureFeedbackStyle();
   const info = classifyError(err);
-  const prefix = opts?.titlePrefix?.trim() ? `${opts.titlePrefix.trim()} · ` : '';
+  const headline = formatErrorHeadline(opts?.titlePrefix, info.title);
   const actionsHtml = renderActions(opts?.actions, 'ce-err-actions', 'ce-err-btn');
   const rawContent = info.raw || '无附加原始报错信息。';
   return `<div class="ce-err-card${opts?.compact ? ' ce-err-compact' : ''}" data-err-kind="${esc(info.kind)}" role="alert">
   <div class="ce-err-head">
     <span class="ce-err-badge">${esc(KIND_BADGE[info.kind])}</span>
-    <strong class="ce-err-title">${esc(prefix + info.title)}</strong>
+    <strong class="ce-err-title">${esc(headline)}</strong>
   </div>
   <p class="ce-err-reason">${esc(info.reason)}</p>
   <p class="ce-err-suggestion">处理建议：${esc(info.suggestion)}</p>

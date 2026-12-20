@@ -292,6 +292,7 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
         <small>默认关闭。开启后在回合后异步增量缓存新记忆，帮主笔与记忆协作捞起零重合词的远古伏笔；超时或出错自动退回常规召回，绝不阻塞聊天。</small>
       </span>
     </label>
+    <div id="vr-off-hint" class="vr-off-hint"${draft.enabled ? ' hidden' : ''}>勾选上方开关即可展开服务商与密钥配置（仅勾选不会联网，也不会产生任何费用）</div>
     <div id="vr-config-body" class="vr-body"${draft.enabled ? '' : ' hidden'}>
       <section class="vr-card">
         <h3>服务商与模型配置</h3>
@@ -358,9 +359,14 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
         <div id="vr-telemetry" class="vr-telemetry" role="status" aria-live="polite"></div>
       </section>
     </div>
-  </main>`;
+  </main>
+  <footer class="vr-footer">
+    <span class="vr-footer-note">修改即时自动保存 · 密钥仅存当前浏览器</span>
+    <button type="button" class="vr-primary vr-done" data-act="vr-done">完成</button>
+  </footer>`;
 
   const enabledInput = dialog.querySelector<HTMLInputElement>('#vr-enabled')!;
+  const offHint = dialog.querySelector<HTMLElement>('#vr-off-hint')!;
   const configBody = dialog.querySelector<HTMLElement>('#vr-config-body')!;
   const presetSelect = dialog.querySelector<HTMLSelectElement>('#vr-preset')!;
   const presetNote = dialog.querySelector<HTMLElement>('#vr-preset-note')!;
@@ -645,6 +651,7 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   enabledInput.addEventListener('change', () => {
     const nextEnabled = Boolean(enabledInput.checked);
     draft.enabled = nextEnabled;
+    setHidden(offHint, nextEnabled);
     setHidden(configBody, !nextEnabled);
     if (!nextEnabled) {
       abortProbe();
@@ -725,6 +732,11 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
       return;
     }
     const target = ev.target as HTMLElement | null;
+    const doneBtn = target?.closest<HTMLButtonElement>('[data-act="vr-done"]');
+    if (doneBtn && !doneBtn.disabled) {
+      closeDialog(false);
+      return;
+    }
     const btn = target?.closest<HTMLButtonElement>('[data-vr]');
     if (!btn || btn.disabled) return;
     const act = btn.dataset.vr;

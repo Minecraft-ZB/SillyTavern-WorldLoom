@@ -1,5 +1,68 @@
-import { ENGINE_RELEASE, diagnosticReport, redactDiagnostic, type MonitorStart, type MonitorFinish, type MonitorResult, type MonitorSink } from '../../core';
-import { t } from '../../core';
+import { ENGINE_RELEASE, diagnosticReport, redactDiagnostic, currentBackfillProgress, getLang, t, type BackfillProgress, type MonitorStart, type MonitorFinish, type MonitorResult, type MonitorSink } from '../../core';
+
+export type { BackfillProgress };
+export interface BackfillBannerView {
+  backfill: BackfillProgress;
+  percent: number;
+  headline: string;
+  meta: string;
+  ariaLabel: string;
+}
+export interface MonitorViewModel {
+  entry?: Entry;
+  backfill?: BackfillProgress;
+  backfillBanner: BackfillBannerView | null;
+}
+
+/** Live backfill progress from the running engine when reconciling; undefined otherwise. */
+export function liveBackfillProgress(): BackfillProgress | undefined {
+  const core = currentBackfillProgress();
+  if (core) return core;
+  const globalEngine = (globalThis as { CanonEngine?: { engine?: { status?: { phase?: string; backfill?: BackfillProgress } } } }).CanonEngine?.engine;
+  if (globalEngine?.status?.phase === 'reconciling' && globalEngine.status.backfill) {
+    return { ...globalEngine.status.backfill };
+  }
+  return undefined;
+}
+
+export function buildBackfillBanner(progress?: BackfillProgress | null, lang: 'zh' | 'en' = getLang()): BackfillBannerView | null {
+  if (!progress) return null;
+  const percent = Math.min(100, Math.max(0, Math.round(progress.percent)));
+  const checkpointEvery = Math.max(1, Math.round(progress.checkpointEvery || 10));
+  const hasSkipped = progress.floor != null && progress.totalFloors != null;
+  if (lang === 'en') {
+    const roleText = progress.role === 'user' ? 'Player' : 'GM';
+    const headline = `Backfilling legacy save: ${progress.current} / ${progress.total} (${percent}%) · Auto-saves every ${checkpointEvery}`;
+    const meta = [hasSkipped ? `Floor #${progress.floor} / ${progress.totalFloors}` : '', roleText, progress.task || ''].filter(Boolean).join(' · ');
+    return {
+      backfill: { ...progress, percent, checkpointEvery },
+      percent,
+      headline,
+      meta,
+      ariaLabel: `Backfilling legacy save: ${progress.current} / ${progress.total} (${percent}%)`,
+    };
+  }
+  const roleText = progress.role === 'user' ? '玩家消息' : 'AI 回复';
+  const unit = hasSkipped ? '条' : '楼';
+  const headline = `正在补读旧存档：第 ${progress.current} / ${progress.total} ${unit}（${percent}%）· 每 ${checkpointEvery} 楼自动存盘`;
+  const meta = [hasSkipped ? `原第 #${progress.floor} / ${progress.totalFloors} 楼` : '', roleText, progress.task || ''].filter(Boolean).join(' · ');
+  return {
+    backfill: { ...progress, percent, checkpointEvery },
+    percent,
+    headline,
+    meta,
+    ariaLabel: `正在补读旧存档：第 ${progress.current} / ${progress.total} ${unit}（${percent}%）`,
+  };
+}
+
+export function buildMonitorViewModel(entry?: Entry, backfill?: BackfillProgress | null, lang: 'zh' | 'en' = getLang()): MonitorViewModel {
+  const active = backfill === undefined ? liveBackfillProgress() : (backfill ?? undefined);
+  return {
+    entry,
+    ...(active ? { backfill: { ...active } } : {}),
+    backfillBanner: buildBackfillBanner(active, lang),
+  };
+}
 
 export type State=MonitorResult|'pending';
 export interface Step {key:string; at:number; ms?:number; attempt?:number; budget?:number; state:State; detail?:string}

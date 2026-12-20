@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.0.1 — 2026-12-20
+
+> **100% 纯前端体验精修 + 四篇制中文保姆级图文手册 & Google Docs 五标签页在线版上线**：
+> - `__CANON_ASSET_RULES__`（`2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`）与 20 文件 `__CANON_SERVER_RULES__`（`8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）与 `2.0.0` **100% 比特级一致**；
+> - **免重打 `--server`、免重启酒馆容器、免删库、免改存档**，直接更新扩展并刷新页面即可享用。
+
+- **一、零基础纯小白盲测揪出的 11 项新手友好度精修（`B-01` – `B-11`）**：
+  - **占位符与术语大白话化（[ui.ts](src/hosts/sillytavern/ui.ts)、[i18n.ts](src/core/ui/i18n.ts)、[task-preset-ui.ts](src/hosts/sillytavern/task-preset-ui.ts)、[atlas-ui.ts](src/hosts/sillytavern/atlas-ui.ts)）**：清除世界观档案名称占位符中残余的特定作品地名，改为中性示例；将中文弹窗内 `SHAPE 约束`、`HARD 锚点数`、`Persona`、`Horae`、`Copilot`、`getwi` 等裸英文开发词统一升级为大白话或中英对照（英文界面与全部 DOM 钩子不变）；
+  - **新手向导与首次必选引导（[guide.ts](src/hosts/sillytavern/guide.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)、[style.css](style.css)）**：更新 `#ce-guide` 第 4 步旧长聊提示为符合 v2.0 默认 0 回填起跑的绿色安心说明并重构可滚动内容区，根治 `1440`/`768`/`390`/`320` 视口下 3 枚主按钮被底栏遮挡的问题；在扩展设置「模型与回复」中将唯一首次必选的 `分析用连接` 置顶并附带 `首次必选` 徽标；
+  - **免费 / 付费边界清晰可视化（[asset-ui.ts](src/hosts/sillytavern/asset-ui.ts)、[asset-style.ts](src/hosts/sillytavern/asset-style.ts)、[atlas-ui.ts](src/hosts/sillytavern/atlas-ui.ts)、[atlas-controls.ts](src/hosts/sillytavern/atlas-controls.ts)）**：本局资产左栏拆分为绿色 `本地导入（0 费用）` 与紫调 `AI 辅助整理（按次计费 · 发送前确认）`；世界解析中心为 `粗读世界书` 增加绿标 `本机 0 费用`、为 `AI 粗读未定资料` 增加琥珀标 `模型计费`，并为 `仅选人物与组织` 补齐作用域提示；
+  - **状态安心感与层级区分（[vector-recall-ui.ts](src/hosts/sillytavern/vector-recall-ui.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)、[inspector.ts](src/core/ui/inspector.ts)、[style.css](style.css)）**：`#ce-vector-recall` 未勾选时显示柔和引导提示，底部补充「修改即时自动保存 · 密钥仅存当前浏览器」与 `完成` 关闭钮；`pending_backfill` 保护暂停灯改为温和琥珀色 `已暂停保护`（区别于红色真报错）；检查面板左栏不可点分组标题（`.ci-nav-group`）与可点页签（`.ci-nav-item`）视觉层级清晰拉开；`#ce-hub` 底部工具区常驻轻量 `世界观档案` 入口；
+  - **无 PG 环境下 0 费用粗读零误报错（[atlas-sync.ts](src/hosts/sillytavern/atlas-sync.ts)、[atlas-ui.ts](src/hosts/sillytavern/atlas-ui.ts)、[ui-feedback.ts](src/hosts/sillytavern/ui-feedback.ts)）**：新增 `AtlasSync.canRemoteSync()` 守卫使未连接/离线 PG 时的本地 0 费用粗读静默落盘不弹异常条，并去重错误标题拼接（消除 `操作未能完成 · 操作未能完成`）。
+
+- **二、实机排查 9 项高频交互、性能与缓存精修（`U-01` – `U-09`）**：
+  - **世界线导航与剧透框统一（[graph.ts](src/core/ui/graph.ts)、[network.ts](src/core/ui/network.ts)）**：切入/切出 `两线对照（含剧透）` 原位保留当前页签（`overview`/`list`/`map`）不再踢回总览；7 个主标签页重复点击均保持稳定空操作；`本局` 模式全部 7 个页签统一显示右上角 `剧透` 勾选框；新局关系网空态新增一键 `开启叠加原作基础关系` 按钮；
+  - **关系网暗底自适应、大数不折行与因果图全量视图（[network.ts](src/core/ui/network.ts)、[graph.ts](src/core/ui/graph.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)、[style.css](style.css)）**：画布默认跟随宿主暗/亮主题（手动切「浅色画布」后记住覆盖）；`.cn-count` 使用等宽不折行排版消除 `1665`/`12345` 劈行；「因果图 → 关系网」开放 `显示全部 (N)`（`N > 200` 显示黄色 `⚠` 警示并自适应降低迭代步数，实测 `1,665` 节点 ~178 ms 流畅出图）、`仅看本局经历` 快捷开关与行内页码直跳输入框（`1..N`）；
+  - **0 楼新档自动识时钟、KV 缓存前缀重排与监控实时回填进度条（[ui.ts](src/hosts/sillytavern/ui.ts)、[model.ts](src/core/runtime/model.ts)、[engine.ts](src/core/runtime/engine.ts)、[monitor-model.ts](src/hosts/sillytavern/monitor-model.ts)、[monitor-ui.ts](src/hosts/sillytavern/monitor-ui.ts)、[monitor-style.ts](src/hosts/sillytavern/monitor-style.ts)）**：第 0 楼开场白新档绑定亦自动扫描开场白与状态栏起始时钟；重排 `model.ts` `STABLE_FIRST` 将 18 项整局稳定字段严格置于 8 项常变字段之前以提升 DeepSeek KV 缓存命中率；`StatusInfo.backfill` 与 `#ce-monitor` 顶部新增实时中文旧档回填进度条横幅（`正在补读旧存档：第 X / Y 楼（Z%）· 每 10 楼自动存盘`）。
+
+- **三、四篇制零基础中文图文手册、21 张红框实拍与五标签页 Google Docs 上线**：
+  - 全量重写 [docs/USER_GUIDE_ZH.md](docs/USER_GUIDE_ZH.md)（篇一：零基础从安装到 5 分钟配好开玩），新建 [docs/ADVANCED_SETUP_ZH.md](docs/ADVANCED_SETUP_ZH.md)（篇二：进阶神器 1 分钟配好）、[docs/HOW_IT_WORKS_ZH.md](docs/HOW_IT_WORKS_ZH.md)（篇三：每个功能背后的运作模式与图解）、[docs/TROUBLESHOOTING_ZH.md](docs/TROUBLESHOOTING_ZH.md)（篇四：新手高频卡壳与 1 分钟排障速查），配套 18 张带红框圆圈标号的零隐私实拍图与 3 张 2× 静态 PNG 原理流程图（`docs/images/guide/`）；
+  - 经严格隔离纯小白盲测走查（14 项 A 类文档/截图问题全部复测归零），并在 [README.md](README.md) 顶部与底部同步上线原生五标签页 Google Docs 极速读图版入口，旧文档 [docs/v2/TRIAL.md](docs/v2/TRIAL.md) 与 [docs/WORLDLINE_UI.md](docs/WORLDLINE_UI.md) 顶部补充引导条且保持外链兼容。
+
 ## 2.0.0 — 2026-12-20
 
 > **WorldLoom `2.0.0` 第一阶段正式收官大满贯版**：汇聚 M17–M23 七大核心里程碑，并叠加面向 22 个前端界面与 8 类跨题材超大型真实角色卡（短局、数百楼旧长聊、千条级巨型世界书、无主线纯沙盒、多世界观可选分支与复杂 MVU 状态栏卡）全链路实机闭环后的系统性视觉统一、性能优化、安全防误刷与通用缺陷清零。

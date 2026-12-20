@@ -523,7 +523,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     ${set.books.map((b,i)=>`<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected?'checked':''}><span>${esc(b.name)}<small>${esc(b.role)}</small></span></label>`).join('')||noBooksHtml}
     <label class="at-tick"><input type="checkbox" id="at-include-disabled"><span>扫描时临时包含已停用条目<small>只读原书内容，不改原世界书开关</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-extract-initvar"><span>从 [InitVar] 提炼静态设定（仅读纯文本）<small>只提取人物/世界描述，自动跳过数值、代码与脚本；独立标识，不影响常规世界书缓存</small></span></label>
-    <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>扫描时包含脚本引用的停用条目<small>静态识别 getwi 等引用，不执行脚本、不影响常规条目缓存哈希</small></span></label>
+    <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>扫描时包含脚本引用的停用条目<small>静态识别世界书动态读取（如 getwi）等引用，不执行脚本、不影响常规条目缓存哈希</small></span></label>
     <button data-do="scan">扫描所选世界书</button><div id="at-stats" class="ws-audit"></div>
     <details id="at-isolated" hidden><summary></summary>
       <small>只在本机显示。不会执行原卡脚本，也不会把这里暂存的片段发给模型或写入资料包。请对照原书检查条件。</small>
@@ -538,7 +538,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     <div id="at-chat-books-hint" class="ws-audit" hidden></div>
     <div class="at-subblock">
       <span class="at-sub-label">阅读范围</span>
-      <div class="ws-pair"><button data-do="full">全书精读</button><button data-do="rough">粗读世界书</button></div>
+      <div class="ws-pair"><button data-do="full">全书精读</button><button data-do="rough">粗读世界书 <span class="at-badge-free">本机 0 费用</span></button></div>
     </div>
     <div id="at-range" hidden>
       <small>本机按原文时间整理简线，跨期片段命中任一日期就整段精读。下方可另选 AI 粗读。</small>
@@ -557,11 +557,11 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       <div id="at-map" class="ws-audit"></div>
       <div class="ws-pair"><button data-do="outside">查看简略时间线</button><button data-do="unknown">查看未定时间</button></div>
       <div id="at-scout" class="ws-audit">
-        <strong>AI 粗读未定资料 · 可选</strong>
+        <strong>AI 粗读未定资料 · 可选 <span class="at-badge-paid">模型计费</span></strong>
         <small>只查尚未进入精读的无日期资料，结合书内剧情短摘推测关联。建议仅供核对，采纳后才加入精读。</small>
         ${limits(true)}
         ${selectModel('粗读模型','scout-model')}
-        <button data-do="scout">开始 AI 粗读</button>
+        <button data-do="scout">开始 AI 粗读 <span class="at-badge-paid">模型计费</span></button>
         <div class="ws-pair"><button data-do="suggest">查看精读建议</button><button data-do="doubt">查看存疑资料</button></div>
         <button data-do="core">核对未入选的关键资料</button>
         <button data-do="adopt" class="ws-primary">采纳精读建议</button>
@@ -634,7 +634,8 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   <option value="read">全部粗读结果</option><option value="pending">待粗读</option><option value="all">整本资料</option>
   <option value="valid">可批量通过</option><option value="invalid">引文或必填项不符</option><option value="removed">已删除</option><option value="failed">失败</option><option value="gated">有解锁条件</option><option value="issue">需要核对</option><option value="todo">尚未确认</option><option value="done">已确认</option>${choices()}</select></div>
   <small id="at-result"></small>
-  <div id="at-batch"><div class="at-batch-row"><button data-do="selectAll">全选筛选结果</button><button data-do="reverse">反选</button><button data-do="selectNone">清空选择</button><button type="button" data-do="selectPeopleOrg" data-hint="仅筛选人物、关系和组织相关条目并全选可批量操作片段，便于老卡按需补抽立体关系，无需重跑整本书。">仅选人物与组织</button><span id="at-picked" role="status"></span></div>
+  <div id="at-batch"><div class="at-batch-row"><button data-do="selectAll">全选筛选结果</button><button data-do="reverse">反选</button><button data-do="selectNone">清空选择</button><button type="button" data-do="selectPeopleOrg" title="解析前仅筛选中栏列表（控制付费精读范围请用左栏分组/时段）；老卡补抽关系请在解析后使用" data-hint="解析前仅筛选中栏列表（控制付费精读范围请用左栏分组/时段）；老卡补抽关系请在解析后使用。">仅选人物与组织</button><span id="at-picked" role="status"></span></div>
+  <small class="at-batch-scope-hint">仅选人物与组织：解析前仅筛选中栏列表（控制付费精读范围请用左栏分组/时段）；老卡补抽关系请在解析后使用</small>
   <div class="at-batch-row" id="at-batch-actions" hidden>
   <button data-do="acceptMany" class="ws-primary">批量通过所选</button><button data-do="writeMany">批量写入数据库</button>
   <button data-do="restoreMany" hidden>恢复所选片段</button><button data-do="deleteMany" class="ws-danger">批量删除所选</button></div></div>
@@ -661,17 +662,38 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   const tick=(k:string)=>find<HTMLInputElement>('#at-'+k);
   const remember=async()=>{
     if(supplement)return;
-    const saved=await updateCardPeriodState(owner,set.card,{focus,size:prefs?.size},{
-      beforeEdit:()=>sync?sync.beforeEdit([]):Promise.resolve(),
-      syncSave:state=>sync?sync.save({focus:state}):Promise.resolve(),
-    });
+    const canRemote=!!sync&&sync.canRemoteSync();
+    let saved:CardPeriodState;
+    if(canRemote){
+      try{
+        saved=await updateCardPeriodState(owner,set.card,{focus,size:prefs?.size},{
+          beforeEdit:()=>sync!.beforeEdit([]),
+          syncSave:state=>sync!.save({focus:state}),
+        });
+      }catch{
+        // Graceful fallback when PG/sync is offline, 404/403, or busy during 0-cost local focus toggle.
+        saved=await updateCardPeriodState(owner,set.card,{focus,size:prefs?.size});
+      }
+    }else{
+      saved=await updateCardPeriodState(owner,set.card,{focus,size:prefs?.size});
+    }
     if(saved.aliases)aliases=normalizeAliasConfig(saved.aliases);
   };
   const saveAliases=async(nextAliases:AliasMergeConfig)=>{
-    const saved=await updateCardPeriodState(owner,set.card,{aliases:nextAliases},{
-      beforeEdit:()=>sync?sync.beforeEdit([]):Promise.resolve(),
-      syncSave:state=>sync?sync.save({focus:state}):Promise.resolve(),
-    });
+    const canRemote=!!sync&&sync.canRemoteSync();
+    let saved:CardPeriodState;
+    if(canRemote){
+      try{
+        saved=await updateCardPeriodState(owner,set.card,{aliases:nextAliases},{
+          beforeEdit:()=>sync!.beforeEdit([]),
+          syncSave:state=>sync!.save({focus:state}),
+        });
+      }catch{
+        saved=await updateCardPeriodState(owner,set.card,{aliases:nextAliases});
+      }
+    }else{
+      saved=await updateCardPeriodState(owner,set.card,{aliases:nextAliases});
+    }
     aliases=normalizeAliasConfig(saved.aliases);
     updateAliasButton();
   };
@@ -1242,6 +1264,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   async function applyFocus(filter=''){
     picked.clear();showRange();selected=units[0];page=0;tick('find').value='';find<HTMLSelectElement>('#at-filter').value=filter;
     draw();list.scrollTop=0;
+    clearErrorBanner();
     status(focus.enabled?'已按范围重新排队 · 选择更多时段可接着补全。':'全书精读 · 复用已完成的片段。');
     await remember();
   }

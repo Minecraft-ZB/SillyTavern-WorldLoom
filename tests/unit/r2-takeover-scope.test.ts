@@ -9,6 +9,7 @@ import { ROOT } from './helpers';
 import { validatePackText } from '../../src/core/domain/pack';
 import { sha256 } from '../../src/core/domain/util';
 import { baseKey, replay } from '../../src/core/runtime/replay';
+import { getLang, setLang, type BackfillProgress } from '../../src/core';
 import type { Interpretation, ManualRecord, SourceEntry } from '../../src/core/runtime/types';
 import { convert } from '../../src/v2/import-v1';
 
@@ -176,9 +177,13 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     const x = makeEngine();
     seedExistingChat(x, 45);
     const statuses: string[] = [];
+    const backfills: BackfillProgress[] = [];
     x.engine.onChange(() => {
       const s = x.engine.status;
-      if (s.phase === 'reconciling' && s.message.startsWith('Examining message')) statuses.push(s.message);
+      if (s.phase === 'reconciling' && s.backfill) {
+        statuses.push(s.message);
+        backfills.push(s.backfill);
+      }
     });
     // Force a historical reviewer conflict on floor 40 (inside the recent 10-floor window) to verify importAccept = true
     x.model.on('evaluate', (i) => String(i.candidate).includes('[H40]'), {
@@ -218,9 +223,31 @@ describe('R2 takeover scope: latest / recent / full binding & reconciliation', (
     // Verify importAccept preserved waiver on floor 40
     const h40Applied = r!.applied.find((a) => a.index === 40)!;
     expect(h40Applied.interp.accepted?.waived.length).toBeGreaterThan(0);
-    // Verify progress formatting reports unskipped position 1/10 .. 10/10
-    expect(statuses.some((m) => m.includes('1/10') && m.includes('#36/45'))).toBe(true);
-    expect(statuses.some((m) => m.includes('10/10') && m.includes('#45/45'))).toBe(true);
+    // Verify progress formatting reports unskipped position 1/10 .. 10/10 (default zh + structured backfill)
+    expect(statuses.some((m) => m.startsWith('正在补读旧存档：第 1 / 10 条') && m.includes('#36 / 45'))).toBe(true);
+    expect(statuses.some((m) => m.startsWith('正在补读旧存档：第 10 / 10 条') && m.includes('#45 / 45'))).toBe(true);
+    expect(backfills.some((b) => b.current === 1 && b.total === 10 && b.floor === 36 && b.totalFloors === 45 && b.percent === 10 && b.checkpointEvery === 10)).toBe(true);
+    expect(backfills.some((b) => b.current === 10 && b.total === 10 && b.floor === 45 && b.totalFloors === 45 && b.percent === 100 && b.checkpointEvery === 10)).toBe(true);
+    expect(x.engine.status.backfill).toBeUndefined();
+
+    // Verify English ('en') parity preserves 'Examining message 1/10 (#36/45, ...)' format
+    const prevLang = getLang();
+    try {
+      setLang('en');
+      const enX = makeEngine();
+      seedExistingChat(enX, 45);
+      const enStatuses: string[] = [];
+      enX.engine.onChange(() => {
+        const s = enX.engine.status;
+        if (s.phase === 'reconciling' && s.message.startsWith('Examining message')) enStatuses.push(s.message);
+      });
+      await enX.engine.bind(demo, { startTick: START, mode: 'existing', takeoverScope: 'recent', takeoverRecentCount: 10 });
+      await enX.engine.reconcile('binding');
+      expect(enStatuses.some((m) => m.includes('1/10') && m.includes('#36/45'))).toBe(true);
+      expect(enStatuses.some((m) => m.includes('10/10') && m.includes('#45/45'))).toBe(true);
+    } finally {
+      setLang(prevLang);
+    }
   });
 
   it('recent (20 floors) on 45-floor existing chat: skips first 25 floors (0 calls), backfills ONLY last 20 floors', async () => {

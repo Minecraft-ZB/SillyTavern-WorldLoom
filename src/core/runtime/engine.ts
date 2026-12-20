@@ -8,6 +8,7 @@ import { readAlignmentMarks, writeAlignmentMark, type AlignmentChange } from './
 import { prepareReview, type ReviewConnection } from './alignment-run';
 import { alignmentReminder } from './alignment-impacts';
 import type { OverviewData } from '../ui/overview-model';
+import { getLang, type Lang } from '../ui/i18n';
 import { applyPrompt, analysisPrompt, narrativePrompt } from './prompt-policy';
 // Canon Engine controller: binding, reconciliation, one foreground operation (stage -> validate ->
 // commit), journal recovery, backup. Host-independent (see host.ts).
@@ -271,7 +272,127 @@ export function candidateId(index: WorldIndex, x: string): Id | null {
   return index.whoOne(x.replace(/[-_.]+/g, ' ').trim());
 }
 
+const BACKFILL_CHECKPOINT_EVERY = 10;
+
 const TASK_LABEL: Record<string, string> = { extract_user: 'reading the player message', discover: 'finding references', evaluate: 'checking consistency', plan: 'planning', adjudicate: 'offscreen events', impact: 'impact check', profile: 'reading the Persona', integrate: 'how the world reacts to the player', foreknow: 'what the people with you have planned', leap: 'planning the time leap', world_check: 'checking the lorebook against this game', mind: 'what the people here think and plan', relate: 'how the relations change', combat: 'judging the fight', combat_fill: 'what the fighters are', combat_who: 'who the fighters are', persona_abilities: 'reading what your character can do', world_changes: 'reading this game world changes', world_confirm: 'a second look at a rewrite of this game world', living_world: '活世界演化' };
+
+const TASK_LABEL_ZH: Record<string, string> = {
+  extract_user: '解析玩家消息',
+  discover: '检索引用与线索',
+  evaluate: '核对一致性',
+  plan: '规划本轮剧情',
+  adjudicate: '裁定幕后事件',
+  impact: '评估事件影响',
+  profile: '读取玩家人设',
+  integrate: '分析世界对玩家的反应',
+  foreknow: '判断同行者计划',
+  leap: '规划时间跳跃',
+  world_check: '核对世界书与本局设定',
+  mind: '推演角色盘算',
+  relate: '结算人物关系变化',
+  combat: '裁定战斗结果',
+  combat_fill: '补充参战角色能力',
+  combat_who: '识别参战双方',
+  persona_abilities: '读取主角能力设定',
+  world_changes: '读取本局世界变动',
+  world_confirm: '复核本局世界改写',
+  living_world: '活世界演化',
+  digest: '整理事件摘要',
+  affiliations: '核对阵营归属',
+  ends: '核对持续状态期限',
+  copilot: '协作助手分析',
+};
+
+export function taskStatusLabel(task: string, lang: Lang = getLang()): string {
+  return lang === 'zh' ? (TASK_LABEL_ZH[task] || TASK_LABEL[task] || task) : (TASK_LABEL[task] || task);
+}
+
+export interface BackfillProgress {
+  current: number;         // 1-based active message position
+  total: number;           // total active messages to examine
+  percent: number;         // 0..100 integer
+  role: 'user' | 'assistant';
+  floor?: number;          // raw 1-based floor index when skipped messages exist
+  totalFloors?: number;    // raw transcript length when skipped messages exist
+  checkpointEvery: number; // 10 (matches auto-save interval)
+  task?: string;           // localized current sub-task label
+}
+
+export function computeBackfillProgress(params: {
+  issueIndex: number;
+  entriesLength: number;
+  role: 'user' | 'assistant';
+  skippedBefore?: number;
+  skippedTotal?: number;
+  task?: string;
+}): BackfillProgress {
+  const skippedBefore = Math.max(0, params.skippedBefore ?? 0);
+  const skippedTotal = Math.max(0, params.skippedTotal ?? 0);
+  const hasSkipped = skippedTotal > 0;
+  const current = Math.max(1, hasSkipped ? params.issueIndex - skippedBefore + 1 : params.issueIndex + 1);
+  const total = Math.max(current, hasSkipped ? params.entriesLength - skippedTotal : params.entriesLength);
+  const percent = Math.min(100, Math.max(0, Math.round((current / Math.max(1, total)) * 100)));
+  return {
+    current,
+    total,
+    percent,
+    role: params.role,
+    ...(hasSkipped ? { floor: params.issueIndex + 1, totalFloors: params.entriesLength } : {}),
+    checkpointEvery: BACKFILL_CHECKPOINT_EVERY,
+    ...(params.task ? { task: params.task } : {}),
+  };
+}
+
+export function formatBackfillProgressBase(progress: BackfillProgress, lang: Lang = getLang()): string {
+  if (lang === 'zh') {
+    const roleLabel = progress.role === 'user' ? '玩家消息' : 'AI 回复';
+    if (progress.floor != null && progress.totalFloors != null) {
+      return `正在补读旧存档：第 ${progress.current} / ${progress.total} 条（原第 #${progress.floor} / ${progress.totalFloors} 楼 · ${roleLabel}）`;
+    }
+    return `正在补读旧存档：第 ${progress.current} / ${progress.total} 楼（${roleLabel}）`;
+  }
+  const roleLabel = progress.role === 'user' ? 'player' : 'GM';
+  if (progress.floor != null && progress.totalFloors != null) {
+    return `Examining message ${progress.current}/${progress.total} (#${progress.floor}/${progress.totalFloors}, ${roleLabel})`;
+  }
+  return `Examining message ${progress.current}/${progress.total} (${roleLabel})`;
+}
+
+function sameBackfillProgress(a: BackfillProgress | undefined, b: BackfillProgress | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.current === b.current &&
+    a.total === b.total &&
+    a.percent === b.percent &&
+    a.role === b.role &&
+    a.floor === b.floor &&
+    a.totalFloors === b.totalFloors &&
+    a.checkpointEvery === b.checkpointEvery &&
+    a.task === b.task
+  );
+}
+
+let liveBackfillProgress: BackfillProgress | undefined;
+const backfillProgressListeners = new Set<(progress: BackfillProgress | undefined) => void>();
+
+export function currentBackfillProgress(): BackfillProgress | undefined {
+  return liveBackfillProgress ? { ...liveBackfillProgress } : undefined;
+}
+
+export function subscribeBackfillProgress(fn: (progress: BackfillProgress | undefined) => void): () => void {
+  backfillProgressListeners.add(fn);
+  return () => { backfillProgressListeners.delete(fn); };
+}
+
+function publishLiveBackfill(next: BackfillProgress | undefined): void {
+  const snapshot = next ? { ...next } : undefined;
+  if (sameBackfillProgress(liveBackfillProgress, snapshot)) return;
+  liveBackfillProgress = snapshot;
+  for (const fn of backfillProgressListeners) {
+    try { fn(snapshot ? { ...snapshot } : undefined); } catch { /* monitor errors must never break engine */ }
+  }
+}
 
 /** Length and provider stats of the published reply, shown after the turn timings. */
 export interface ReplyStats { chars: number; finish?: string; outputTokens?: number; reasoningTokens?: number; maxTokens?: number }
@@ -338,6 +459,7 @@ export interface StatusInfo {
   canRetry: boolean;
   canCancel: boolean;
   pendingBackfillCount?: number;
+  backfill?: BackfillProgress;
 }
 
 
@@ -502,6 +624,8 @@ export class CanonEngine {
     return d;
   }
   private progressBase = '';
+  private progressBackfill: BackfillProgress | undefined;
+  private shadow = false;
   /** True while the reconcile step is reading the player's current input (part of the turn, not catch-up). */
   private examiningInput = false;
   /** Per-step durations of the running operation, and the summary of the last finished one. */
@@ -540,9 +664,23 @@ export class CanonEngine {
 
   onChange(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   private emit() { for (const f of this.listeners) try { f(); } catch { /* ignore UI errors */ } }
+  private syncLiveBackfill(backfill: BackfillProgress | undefined) {
+    if (!this.shadow) publishLiveBackfill(backfill);
+  }
   private setStatus(phase: OpPhase, message = '', extra: Partial<StatusInfo> = {}) {
     const working = !['idle', 'error', 'conflict', 'disabled'].includes(phase);
-    this.status = { phase, message, canRetry: false, canCancel: working && (!!this.opActive || !!this.reconcileAbort), ...extra };
+    const backfill = phase === 'reconciling' && extra.backfill ? { ...extra.backfill } : undefined;
+    const next: StatusInfo = {
+      phase,
+      message,
+      canRetry: false,
+      canCancel: working && (!!this.opActive || !!this.reconcileAbort),
+      ...extra,
+    };
+    if (backfill) next.backfill = backfill;
+    else delete next.backfill;
+    this.status = next;
+    this.syncLiveBackfill(backfill);
     this.emit();
   }
   noticeSeq = 0;
@@ -580,6 +718,7 @@ export class CanonEngine {
       sceneTracker:null,persona:()=>({name:'',description:''}),model:model??{runTask:refuse,generateDraft:refuse},
     };
     const sim=new CanonEngine(shadow,{...this.settings,...data.workshopSettings});
+    sim.shadow=true;
     sim.packCache={hash:data.packHash,loaded:this.basePack()};
     await sim.reconcile('workshop',{allowModel:!!model,signal});
     signal.throwIfAborted();
@@ -1127,8 +1266,15 @@ export class CanonEngine {
     taskDefaults.observer = (task, attempt) => {
       const phase = this.status.phase;
       if (!['reconciling', 'planning', 'validating'].includes(phase)) return;
+      const lang = getLang();
+      const label = taskStatusLabel(task, lang);
+      const retrySuffix = attempt > 1 ? (lang === 'zh' ? `（第 ${attempt - 1} 次重试）` : ` (retry ${attempt - 1})`) : '';
+      const taskText = `${label}${retrySuffix}`;
       const base = (phase === 'reconciling' && this.progressBase) || this.status.message.split(' · ')[0];
-      this.setStatus(phase, `${base} · ${TASK_LABEL[task] || task}${attempt > 1 ? ` (retry ${attempt - 1})` : ''}`);
+      const backfill = phase === 'reconciling' && this.progressBackfill
+        ? { ...this.progressBackfill, task: taskText }
+        : undefined;
+      this.setStatus(phase, `${base} · ${taskText}`, backfill ? { backfill } : {});
     };
     WorldIndex.displayOrigin = c.binding.originDate || null;
     const chatAtStart = this.host.chatId();
@@ -1179,14 +1325,16 @@ export class CanonEngine {
         }
         const skippedBefore = skipSet ? entries.slice(0, issue.index).filter((e) => skipSet.has(e.messageId)).length : 0;
         const skippedTotal = skipSet ? entries.filter((e) => skipSet.has(e.messageId)).length : 0;
-        if (skippedTotal > 0) {
-          const activePos = issue.index - skippedBefore + 1;
-          const activeTotal = Math.max(activePos, entries.length - skippedTotal);
-          this.progressBase = `Examining message ${activePos}/${activeTotal} (#${issue.index + 1}/${entries.length}, ${issue.entry.role === 'user' ? 'player' : 'GM'})`;
-        } else {
-          this.progressBase = `Examining message ${issue.index + 1}/${entries.length} (${issue.entry.role === 'user' ? 'player' : 'GM'})`;
-        }
-        this.setStatus('reconciling', this.progressBase);
+        const backfill = computeBackfillProgress({
+          issueIndex: issue.index,
+          entriesLength: entries.length,
+          role: issue.entry.role === 'user' ? 'user' : 'assistant',
+          skippedBefore,
+          skippedTotal,
+        });
+        this.progressBackfill = backfill;
+        this.progressBase = formatBackfillProgressBase(backfill, getLang());
+        this.setStatus('reconciling', this.progressBase, { backfill });
         this.examiningInput = !!this.opActive && issue.index === entries.length - 1 && issue.entry.role === 'user';
         // Pre-binding messages on an existing chat were already written and accepted by the player before
         // WorldLoom was enabled. Accept them as-is on their first backfill (waivers stay recorded on the
@@ -1206,16 +1354,26 @@ export class CanonEngine {
         list.push(interp);
         c.interpretations[interp.key] = list.slice(-6);
         // Checkpoint long backfills every 10 interpreted messages so a refresh or cancel never discards paid work.
-        if (guard % 10 === 0) { try { await this.host.save(); } catch { /* retried at end */ } }
+        if (guard % BACKFILL_CHECKPOINT_EVERY === 0) { try { await this.host.save(); } catch { /* retried at end */ } }
         // Fences: abort if the source moved meanwhile.
         const now = this.transcriptFor(opts);
         if (earliestChange(entries.map((e) => ({ ...e })), now) !== -1) { entries = now; }
       }
       this.progressBase = '';
+      this.progressBackfill = undefined;
       this.examiningInput = false;
+      if (this.status.backfill) {
+        delete this.status.backfill;
+        this.syncLiveBackfill(undefined);
+      }
     } catch (e) {
       this.progressBase = '';
+      this.progressBackfill = undefined;
       this.examiningInput = false;
+      if (this.status.backfill) {
+        delete this.status.backfill;
+        this.syncLiveBackfill(undefined);
+      }
       if (this.host.chatId() !== chatAtStart || this.campaign() !== c) throw new EngineError('stale_response', 'chat changed during reconciliation');
       const err = e as EngineError;
       // stopped by the player, or overtaken by a change of the conversation: nothing failed (what is still to be

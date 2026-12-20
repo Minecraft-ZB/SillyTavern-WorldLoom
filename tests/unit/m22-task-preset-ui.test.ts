@@ -624,7 +624,7 @@ describe('M22 task-preset-ui.ts runtime DOM behavior', () => {
     expect(dlg.open).toBe(true);
     expect(dlg.textContent).toContain('后台分析前置预设');
     expect(dlg.querySelector('.tp-safety-badge')?.textContent).toContain(
-      '仅后台分析 · 不改正文 · JSON 协议与 SHAPE 约束始终置底优先',
+      '仅后台分析 · 不改正文 · JSON 协议与字段格式约束始终置底优先',
     );
 
     const enabledInput = dlg.querySelector<MiniEl>('#tp-enabled')!;

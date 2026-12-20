@@ -16,6 +16,12 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 #ce-monitor .title{font-weight:720;font-size:19px;letter-spacing:.3px;display:flex;align-items:center;gap:9px}
 #ce-monitor .title svg{width:23px;height:23px;color:var(--ce-accent);flex:none}
 #ce-monitor .small{color:var(--muted);font-size:12px}
+#ce-monitor .cm-backfill-slot{flex-shrink:0;margin:0 20px 12px}
+#ce-monitor .cm-backfill-banner{display:flex;flex-direction:column;gap:8px;padding:12px 15px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ce-accent) 44%,var(--ce-line));background:color-mix(in srgb,var(--ce-selected) 42%,var(--ce-card));color:var(--ink)}
+#ce-monitor .cm-backfill-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:700;color:var(--ce-accent);font-variant-numeric:tabular-nums}
+#ce-monitor .cm-backfill-bar{width:100%;height:8px;border-radius:999px;background:color-mix(in srgb,var(--ce-line) 72%,var(--ce-bg));overflow:hidden}
+#ce-monitor .cm-backfill-fill{height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--ce-accent),var(--ce-good));transition:width .24s ease;min-width:0}
+#ce-monitor .cm-backfill-meta{font-size:12px;line-height:1.45;color:var(--muted);font-variant-numeric:tabular-nums}
 #ce-monitor .bar{margin:0 20px 15px;padding:14px 16px;background:var(--card);box-shadow:inset 3px 0 var(--tone,var(--ce-accent));border:1px solid var(--line);border-radius:12px;justify-content:space-between}
 #ce-monitor .headline{font-size:16px;font-weight:650}
 #ce-monitor .bigtime{font:650 22px/1.2 system-ui;font-variant-numeric:tabular-nums;flex:none}
@@ -70,6 +76,10 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 @media(max-width:650px),(max-height:520px){
 #ce-monitor header{padding:10px 12px 7px}
 #ce-monitor .title{font-size:17px}
+#ce-monitor .cm-backfill-slot{margin:0 12px 8px}
+#ce-monitor .cm-backfill-banner{padding:9px 11px;gap:6px}
+#ce-monitor .cm-backfill-head{font-size:13px}
+#ce-monitor .cm-backfill-meta{font-size:11.5px}
 #ce-monitor .bar{margin:0 12px 8px;padding:9px 10px}
 #ce-monitor .headline{font-size:14px}
 #ce-monitor .bigtime{font-size:15px}

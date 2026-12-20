@@ -1,7 +1,112 @@
-import type { GraphData, RelationsView } from './graph';
+import type { GNode, GraphData, RelationsView } from './graph';
 import { t } from './i18n';
 import { neutralBond, type IdentityLinkMeta, type RelationHistoryStep } from '../runtime/relationship-map';
 import { orderedEvents } from './worldline';
+
+export const LARGE_SHOW_ALL_WARN_THRESHOLD = 200;
+
+export function networkPageSize(w: number): number {
+  return w <= 760 ? 8 : w < 1250 ? 16 : 24;
+}
+
+export function layoutRoundsForCount(nodeCount: number): { rounds: number; pullRounds: number } {
+  if (nodeCount > 1200) return { rounds: 4, pullRounds: 1 };
+  if (nodeCount > 600) return { rounds: 6, pullRounds: 3 };
+  if (nodeCount > 260) return { rounds: 12, pullRounds: 8 };
+  return { rounds: 24, pullRounds: 16 };
+}
+
+export function isPlayedEventNode(n: GNode): boolean {
+  if (n.masked) return false;
+  return n.lane === 'RUNTIME' || n.status === 'runtime' || n.status === 'occurred' || n.status === 'diverged' || !!n.inProgress;
+}
+
+export function filterPlayedEventsGraph(g: GraphData): GraphData {
+  const nodes = g.nodes.filter(isPlayedEventNode);
+  const ids = new Set(nodes.map((n) => n.id));
+  return { ...g, nodes, edges: g.edges.filter((e) => ids.has(e.from) && ids.has(e.to)) };
+}
+
+function parseRgbColor(raw: string | null | undefined): { r: number; g: number; b: number; a: number } | null {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (!s || s === 'transparent') return null;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
+  if (hex) {
+    const h = hex[1];
+    if (h.length === 3 || h.length === 4) {
+      return {
+        r: parseInt(h[0] + h[0], 16),
+        g: parseInt(h[1] + h[1], 16),
+        b: parseInt(h[2] + h[2], 16),
+        a: h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1,
+      };
+    }
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+    };
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(s);
+  if (rgb) {
+    let a = 1;
+    if (rgb[4] !== undefined) {
+      a = rgb[4].endsWith('%') ? Number(rgb[4].slice(0, -1)) / 100 : Number(rgb[4]);
+    }
+    const r = Number(rgb[1]), g = Number(rgb[2]), b = Number(rgb[3]);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b) && Number.isFinite(a)) {
+      return { r, g, b, a };
+    }
+  }
+  return null;
+}
+
+/** Detect whether the host UI currently renders a light theme. Defaults to dark (false) when dark or unknown. */
+export function detectCanvasLightTheme(root?: Element | null): boolean {
+  const readThemeAttr = (el: Element | null | undefined): 'light' | 'dark' | null => {
+    if (!el) return null;
+    const ce = (el as HTMLElement).dataset?.ceTheme ?? el.getAttribute?.('data-ce-theme');
+    if (ce === 'light' || ce === 'dark') return ce;
+    const th = (el as HTMLElement).dataset?.theme ?? el.getAttribute?.('data-theme');
+    if (th === 'light' || th === 'dark') return th;
+    return null;
+  };
+  if (root) {
+    try {
+      const ceHost = typeof root.closest === 'function' ? root.closest('[data-ce-theme]') : null;
+      const ceVal = readThemeAttr(ceHost ?? root);
+      if (ceVal) return ceVal === 'light';
+      const thHost = typeof root.closest === 'function' ? root.closest('[data-theme]') : null;
+      const thVal = readThemeAttr(thHost);
+      if (thVal) return thVal === 'light';
+    } catch { /* ignore stub DOM errors */ }
+  }
+  const doc = typeof document !== 'undefined' ? document : null;
+  const docTheme = readThemeAttr(doc?.documentElement);
+  if (docTheme) return docTheme === 'light';
+  const bodyTheme = readThemeAttr(doc?.body);
+  if (bodyTheme) return bodyTheme === 'light';
+
+  const getStyle = typeof getComputedStyle === 'function'
+    ? getComputedStyle
+    : (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' ? window.getComputedStyle : null);
+  if (getStyle) {
+    for (const target of [root, doc?.body, doc?.documentElement]) {
+      if (!target) continue;
+      try {
+        const st = getStyle(target);
+        const bg = st?.backgroundColor || st?.getPropertyValue?.('background-color') || '';
+        const parsed = parseRgbColor(bg);
+        if (parsed && parsed.a >= 0.45) {
+          const lum = (0.2126 * parsed.r + 0.7152 * parsed.g + 0.0722 * parsed.b) / 255;
+          return lum >= 0.55;
+        }
+      } catch { /* ignore stub getComputedStyle errors */ }
+    }
+  }
+  return false;
+}
 
 export interface Reference {
   id: string;
@@ -28,7 +133,7 @@ const isIdentityEdgeKey = (k:string) => k==='SameBody' || k==='LinkedMind';
 export interface Network {
   nodes: Vertex[]; edges: Link[]; kinds: Map<string,number>; types: Map<string,number>;
   width: number; height: number; compact: boolean; page: number; pages: number; total: number; size: number;
-  showAll: boolean; largeGraph: boolean;
+  showAll: boolean; largeGraph: boolean; hugeGraph: boolean;
 }
 export interface NetworkCommunityOverlay {
   /** Map from canonical entityId (without 'entity:' prefix) -> palette slot 0..7 */
@@ -54,7 +159,7 @@ export function vertexEntityId(v: { id: string }): string | null {
   return v.id.startsWith('entity:') ? v.id.slice(7) : null;
 }
 export const netDefaults = () => ({
-  page: 0, anchor: '', hidden: new Set<string>(), labels:true, light:true, fold:false, showAll:false, colorByCommunity:false,
+  page: 0, anchor: '', hidden: new Set<string>(), labels:true, light:false, fold:false, showAll:false, colorByCommunity:false,
 });
 type Options = ReturnType<typeof netDefaults>;
 const esc = (v:string) => v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -68,8 +173,8 @@ const eventID = (id:string) => 'event:'+id;
 
 export function makeNetwork(g:GraphData | null, pairs:Pair[], options:Options, w:number, h:number): Network {
   const narrow = w <= 760;
-  const pageSize = narrow ? 8 : w < 1250 ? 16 : 24;
-  const showAll = !g && !!options.showAll;
+  const pageSize = networkPageSize(w);
+  const showAll = !!options.showAll;
   const pool = new Map<string,Vertex>(), types = new Map<string,number>(), kinds = new Map<string,number>();
   const links: Link[] = [];
   const add = (id:string,title:string,kind:Kind,event?:string) => {
@@ -169,7 +274,8 @@ export function makeNetwork(g:GraphData | null, pairs:Pair[], options:Options, w
   const size = showAll ? total : pageSize;
   const pages = showAll ? 1 : Math.max(1,Math.ceil(total/pageSize));
   const largeGraph = nodes.length > 40 || (showAll && total > pageSize);
-  const result: Network = {nodes,edges,types,kinds,width:0,height:0,compact:narrow,page:showAll?0:options.page,pages,total,size,showAll,largeGraph};
+  const hugeGraph = (showAll && total > LARGE_SHOW_ALL_WARN_THRESHOLD) || nodes.length > 300;
+  const result: Network = {nodes,edges,types,kinds,width:0,height:0,compact:narrow,page:showAll?0:options.page,pages,total,size,showAll,largeGraph,hugeGraph};
   layoutNetwork(result,options.anchor,w,h);
   return result;
 }
@@ -278,56 +384,95 @@ function arrangeClustered(net:Network, anchor:string) {
       const TARGET_MIN=12, TARGET_MAX=18, MERGE_CAP=22;
       const unassigned=new Set<number>(comp.members);
       const sorted=[...comp.members].sort(nodePri);
-      const freeDeg=(u:number)=>{ let c=0; for(const nb of adj[u]) if(unassigned.has(nb)) c++; return c; };
+      const hugeComp=comp.members.length>320;
+      const freeDegArr=new Int32Array(n);
+      for(const u of comp.members) freeDegArr[u]=adj[u].length;
+      const claim=(u:number)=>{
+        unassigned.delete(u);
+        for(const nb of adj[u]) if(unassigned.has(nb)) freeDegArr[nb]--;
+      };
+      let hubCursor=0;
 
       while(unassigned.size>0){
         let hub=-1;
-        // Anchor/player takes first hub if still unassigned; otherwise choose highest active local hub
-        for(const u of sorted){
-          if(!unassigned.has(u)) continue;
-          if((anchor && nodes[u].id===anchor) || nodes[u].player){ hub=u; break; }
-        }
-        if(hub<0){
-          let bestFree=-1;
+        if(hugeComp){
+          while(hubCursor<sorted.length && !unassigned.has(sorted[hubCursor])) hubCursor++;
+          if(hubCursor<sorted.length) hub=sorted[hubCursor];
+        } else {
+          // Anchor/player takes first hub if still unassigned; otherwise choose highest active local hub
           for(const u of sorted){
             if(!unassigned.has(u)) continue;
-            const fd=freeDeg(u);
-            if(fd>bestFree){ bestFree=fd; hub=u; }
+            if((anchor && nodes[u].id===anchor) || nodes[u].player){ hub=u; break; }
+          }
+          if(hub<0){
+            let bestFree=-1;
+            for(const u of sorted){
+              if(!unassigned.has(u)) continue;
+              const fd=freeDegArr[u];
+              if(fd>bestFree){ bestFree=fd; hub=u; }
+            }
           }
         }
+        if(hub<0) break;
         const cluster=[hub];
-        unassigned.delete(hub);
+        claim(hub);
         const inCluster=new Set<number>([hub]);
         const linksToCluster=(u:number)=>{ let c=0; for(const nb of adj[u]) if(inCluster.has(nb)) c++; return c; };
 
         // 1-hop neighbors: attach satellites / tightly coupled neighbors first so rival hubs form own clusters
         const hop1=adj[hub].filter(nb=>unassigned.has(nb)).sort((a,b)=>
           linksToCluster(b)-linksToCluster(a)
-          || freeDeg(a)-freeDeg(b)
+          || freeDegArr[a]-freeDegArr[b]
           || nodes[a].degree-nodes[b].degree
           || nodes[a].id.localeCompare(nodes[b].id));
         for(const nb of hop1){
           if(cluster.length>=TARGET_MAX) break;
           cluster.push(nb);
-          unassigned.delete(nb);
+          claim(nb);
           inCluster.add(nb);
         }
 
         // 2-hop fill if cluster is still under target minimum
         if(cluster.length<TARGET_MIN && unassigned.size>0){
           const frontier=new Set<number>();
-          for(const u of cluster) for(const nb of adj[u]) if(unassigned.has(nb)) frontier.add(nb);
+          const frontierCap=hugeComp ? 64 : Infinity;
+          for(const u of cluster){
+            for(const nb of adj[u]){
+              if(unassigned.has(nb)){
+                frontier.add(nb);
+                if(frontier.size>=frontierCap) break;
+              }
+            }
+            if(frontier.size>=frontierCap) break;
+          }
           while(cluster.length<TARGET_MAX && frontier.size>0){
-            const cand=[...frontier].sort((a,b)=>
-              linksToCluster(b)-linksToCluster(a)
-              || freeDeg(a)-freeDeg(b)
-              || nodes[a].id.localeCompare(nodes[b].id))[0];
+            let cand=-1, bestLinks=-1, bestFree=Infinity;
+            for(const u of frontier){
+              if(!unassigned.has(u)) continue;
+              const lc=linksToCluster(u);
+              const fd=freeDegArr[u];
+              if(
+                cand<0
+                || lc>bestLinks
+                || (lc===bestLinks && fd<bestFree)
+                || (lc===bestLinks && fd===bestFree && nodes[u].id<nodes[cand].id)
+              ){
+                cand=u; bestLinks=lc; bestFree=fd;
+              }
+            }
+            if(cand<0) break;
             frontier.delete(cand);
-            if(!unassigned.has(cand)) continue;
             cluster.push(cand);
-            unassigned.delete(cand);
+            claim(cand);
             inCluster.add(cand);
-            for(const nb of adj[cand]) if(unassigned.has(nb)) frontier.add(nb);
+            if(frontier.size<frontierCap){
+              for(const nb of adj[cand]){
+                if(unassigned.has(nb)){
+                  frontier.add(nb);
+                  if(frontier.size>=frontierCap) break;
+                }
+              }
+            }
           }
         }
         raw.push(cluster);
@@ -339,37 +484,103 @@ function arrangeClustered(net:Network, anchor:string) {
         const tiny:number[][]=[];
         for(const c of raw) (c.length<4 ? tiny : kept).push(c);
         if(!kept.length) kept.push(tiny.shift()!);
+        const ownerCluster=new Int32Array(n).fill(-1);
+        kept.forEach((target,ti)=>{ for(const u of target) ownerCluster[u]=ti; });
         for(const frag of tiny){
-          let bestIdx=0, bestScore=-1;
-          kept.forEach((target,ti)=>{
-            const set=new Set(target);
-            let links=0;
-            for(const u of frag) for(const nb of adj[u]) if(set.has(nb)) links++;
-            const room=target.length<MERGE_CAP ? 100 : 0;
-            const sc=links*1000+room-target.length;
-            if(sc>bestScore){ bestScore=sc; bestIdx=ti; }
-          });
+          const counts=new Map<number,number>();
+          for(const u of frag){
+            for(const nb of adj[u]){
+              const ti=ownerCluster[nb];
+              if(ti>=0) counts.set(ti,(counts.get(ti)||0)+1);
+            }
+          }
+          let bestIdx=0, bestScore=-Infinity;
+          if(counts.size>0){
+            for(const [ti,links] of counts){
+              const tLen=kept[ti].length;
+              const sc=links*1000+(tLen<MERGE_CAP?100:0)-tLen;
+              if(sc>bestScore || (sc===bestScore && ti<bestIdx)){ bestScore=sc; bestIdx=ti; }
+            }
+          } else {
+            for(let ti=0; ti<kept.length; ti++){
+              const tLen=kept[ti].length;
+              const sc=(tLen<MERGE_CAP?100:0)-tLen;
+              if(sc>bestScore){ bestScore=sc; bestIdx=ti; }
+            }
+          }
           kept[bestIdx].push(...frag);
+          for(const u of frag) ownerCluster[u]=bestIdx;
         }
         raw.length=0;
         raw.push(...kept);
       }
 
       // Order clusters in the component by cross-cluster connectivity starting from primary cluster
-      const ordered:number[][]=[raw.shift()!];
-      const placedSet=new Set<number>(ordered[0]);
-      while(raw.length){
-        let bestI=0, bestLinks=-1;
-        raw.forEach((c,ri)=>{
-          let links=0;
-          for(const u of c) for(const nb of adj[u]) if(placedSet.has(nb)) links++;
-          if(links>bestLinks || (links===bestLinks && c.length>raw[bestI].length)){ bestLinks=links; bestI=ri; }
-        });
-        const next=raw.splice(bestI,1)[0];
-        ordered.push(next);
-        for(const u of next) placedSet.add(u);
+      if(raw.length>1){
+        if(raw.length<=64){
+          const ordered:number[][]=[raw.shift()!];
+          const placedSet=new Set<number>(ordered[0]);
+          while(raw.length){
+            let bestI=0, bestLinks=-1;
+            raw.forEach((c,ri)=>{
+              let links=0;
+              for(const u of c) for(const nb of adj[u]) if(placedSet.has(nb)) links++;
+              if(links>bestLinks || (links===bestLinks && c.length>raw[bestI].length)){ bestLinks=links; bestI=ri; }
+            });
+            const next=raw.splice(bestI,1)[0];
+            ordered.push(next);
+            for(const u of next) placedSet.add(u);
+          }
+          raw.push(...ordered);
+        } else {
+          const rawOwner=new Int32Array(n).fill(-1);
+          raw.forEach((c,ri)=>{ for(const u of c) rawOwner[u]=ri; });
+          const cAdj:Map<number,number>[]=Array.from({length:raw.length},()=>new Map<number,number>());
+          for(let ri=0; ri<raw.length; ri++){
+            for(const u of raw[ri]){
+              for(const nb of adj[u]){
+                const oi=rawOwner[nb];
+                if(oi>=0 && oi!==ri) cAdj[ri].set(oi,(cAdj[ri].get(oi)||0)+1);
+              }
+            }
+          }
+          const done=new Uint8Array(raw.length);
+          const placedLinkScore=new Int32Array(raw.length);
+          const frontierCl=new Set<number>();
+          const ordered:number[][]=[];
+          const pickCluster=(ri:number)=>{
+            done[ri]=1;
+            frontierCl.delete(ri);
+            ordered.push(raw[ri]);
+            for(const [oi,w] of cAdj[ri]){
+              if(!done[oi]){
+                placedLinkScore[oi]+=w;
+                frontierCl.add(oi);
+              }
+            }
+          };
+          pickCluster(0);
+          let fallbackPtr=1;
+          while(ordered.length<raw.length){
+            let bestI=-1, bestLinks=-1;
+            if(frontierCl.size){
+              for(const oi of frontierCl){
+                const sc=placedLinkScore[oi];
+                if(bestI<0 || sc>bestLinks || (sc===bestLinks && raw[oi].length>raw[bestI].length)){
+                  bestI=oi; bestLinks=sc;
+                }
+              }
+            } else {
+              while(fallbackPtr<raw.length && done[fallbackPtr]) fallbackPtr++;
+              bestI=fallbackPtr;
+            }
+            if(bestI<0 || bestI>=raw.length) break;
+            pickCluster(bestI);
+          }
+          raw.length=0;
+          raw.push(...ordered);
+        }
       }
-      raw.push(...ordered);
     }
 
     // Step 3: Intra-cluster concentric ring layout (hub centered, connected neighbors adjacent on ring)
@@ -447,43 +658,83 @@ function arrangeClustered(net:Network, anchor:string) {
     }
   }
 
-  // Step 4: Component-aware spiral packing
+  // Step 4: Component-aware spiral packing with spatial hash grid for O(1) collision checks
   const placed:{ cx:number; cy:number; r:number; compIdx:number; cid:number }[]=[];
+  const pCell=360;
+  const invPCell=1/pCell;
+  const placedGrid=new Map<number,number[]>();
+  const placedByComp=new Map<number,number[]>();
+  const manyClusters=allClusters.length>80;
+  const angleStep=manyClusters ? 0.44 : 0.34;
+  const radialStep=manyClusters ? 30 : 18;
+  const maxSteps=manyClusters ? 3200 : 6000;
+  let globalExtent=0;
+  const addToPlacedGrid=(pi:number, cx:number, cy:number, r:number)=>{
+    const x0=Math.floor((cx-r)*invPCell), x1=Math.floor((cx+r)*invPCell);
+    const y0=Math.floor((cy-r)*invPCell), y1=Math.floor((cy+r)*invPCell);
+    for(let gx=x0; gx<=x1; gx++){
+      for(let gy=y0; gy<=y1; gy++){
+        const gk=(gx+32768)*65536+(gy+32768);
+        let b=placedGrid.get(gk);
+        if(!b){ b=[]; placedGrid.set(gk,b); }
+        b.push(pi);
+      }
+    }
+  };
+  const fitsAt=(tx:number, ty:number, clRadius:number, compIdx:number):boolean=>{
+    const reach=clRadius+112;
+    const x0=Math.floor((tx-reach)*invPCell), x1=Math.floor((tx+reach)*invPCell);
+    const y0=Math.floor((ty-reach)*invPCell), y1=Math.floor((ty+reach)*invPCell);
+    for(let gx=x0; gx<=x1; gx++){
+      for(let gy=y0; gy<=y1; gy++){
+        const bucket=placedGrid.get((gx+32768)*65536+(gy+32768));
+        if(!bucket) continue;
+        for(const pi of bucket){
+          const p=placed[pi];
+          const pad=p.compIdx===compIdx ? 34 : 112;
+          const minD=clRadius+p.r+pad;
+          const dx=tx-p.cx, dy=ty-p.cy;
+          if(dx*dx+dy*dy<minD*minD) return false;
+        }
+      }
+    }
+    return true;
+  };
   for(const cl of allClusters){
     let cx=0, cy=0;
     if(placed.length){
-      const sameComp=placed.filter(p=>p.compIdx===cl.compIdx);
+      const sameIdx=placedByComp.get(cl.compIdx);
       let ox=0, oy=0;
-      if(sameComp.length){
+      if(sameIdx && sameIdx.length){
         let wSum=0;
-        for(const p of sameComp){
+        for(const pi of sameIdx){
+          const p=placed[pi];
           const w=(clusterLinks.get(cKey(cl.cid,p.cid))||0)+0.25;
           ox+=p.cx*w; oy+=p.cy*w; wSum+=w;
         }
         ox/=wSum; oy/=wSum;
       }
       let found=false;
-      for(let step=0; step<6000; step++){
-        const angle=step*0.34;
-        const dist=step===0 ? 0 : 18*angle;
+      for(let step=0; step<maxSteps; step++){
+        const angle=step*angleStep;
+        const dist=step===0 ? 0 : radialStep*angle;
         const tx=ox+Math.cos(angle)*dist;
         const ty=oy+Math.sin(angle)*dist;
-        let ok=true;
-        for(const p of placed){
-          const pad=p.compIdx===cl.compIdx ? 34 : 112;
-          const minD=cl.radius+p.r+pad;
-          const dx=tx-p.cx, dy=ty-p.cy;
-          if(dx*dx+dy*dy<minD*minD){ ok=false; break; }
-        }
-        if(ok){ cx=tx; cy=ty; found=true; break; }
+        if(fitsAt(tx,ty,cl.radius,cl.compIdx)){ cx=tx; cy=ty; found=true; break; }
       }
       if(!found){
-        const maxExtent=Math.max(...placed.map(p=>Math.hypot(p.cx,p.cy)+p.r));
-        cx=maxExtent+cl.radius+120;
+        cx=globalExtent+cl.radius+120;
         cy=0;
       }
     }
+    const pi=placed.length;
     placed.push({ cx, cy, r:cl.radius, compIdx:cl.compIdx, cid:cl.cid });
+    addToPlacedGrid(pi,cx,cy,cl.radius);
+    let list=placedByComp.get(cl.compIdx);
+    if(!list){ list=[]; placedByComp.set(cl.compIdx,list); }
+    list.push(pi);
+    const ext=Math.hypot(cx,cy)+cl.radius;
+    if(ext>globalExtent) globalExtent=ext;
     for(const u of cl.members){
       const pt=cl.local.get(u)!;
       nodes[u].x=cx+pt.x;
@@ -492,15 +743,16 @@ function arrangeClustered(net:Network, anchor:string) {
   }
 
   // Step 5: Fixed-cell spatial hash grid (3x3 scan, O(V)) for overlap resolution & light edge attraction
+  // Automatically scales down iteration counts for huge showAll graphs (N > 200) to stay silky-smooth.
   const cellSize=Math.max(spacing,152);
   const invCell=1/cellSize;
   const idealEdge=spacing*1.18;
   const grid=new Map<number,number[]>();
-  const ROUNDS=24;
+  const { rounds: ROUNDS, pullRounds: PULL_ROUNDS }=layoutRoundsForCount(n);
 
   for(let iter=0; iter<ROUNDS; iter++){
     const alpha=Math.max(0.08,1-iter/(ROUNDS+2));
-    if(iter<16){
+    if(iter<PULL_ROUNDS){
       const maxPull=6*alpha;
       for(const e of edges){
         const dx=e.b.x-e.a.x, dy=e.b.y-e.a.y;
@@ -757,11 +1009,18 @@ export function networkHtml(net:Network, options:Options, people:boolean, commun
     ? range
     : (people && total>0
       ? tr('netShowingAll','当前显示 {shown} / 共 {n} 条').replace('{shown}',String(edges.length)).replace('{n}',String(total))
-      : '');
+      : !people && net.showAll && total>0
+        ? tr('netShowingAllEvents','当前显示全部 {shown} / 共 {n} 件事件').replace('{shown}',String(nodes.filter(n=>n.kind==='Event').length)).replace('{n}',String(total))
+        : '');
   const focusedPill = focused
     ? `\n      <div class="cn-comm-pill" data-slot="${normSlot(focused.colorIndex)}" data-community-id="${esc(focused.id)}"><i class="cn-comm-pill-dot" aria-hidden="true"></i><span class="cn-comm-pill-text">${esc(tr('graph.factionsFocusedPill', '已聚焦：{name}').replace('{name}', () => focused.name))}</span><button type="button" class="cn-comm-pill-clear" data-act="clear-community-focus" title="${esc(tr('graph.factionsClearFocus', '清除聚焦'))}" aria-label="${esc(tr('graph.factionsClearFocus', '清除聚焦'))}">×</button></div>`
     : '';
-  return `<div class="cn-work" data-fold="${options.fold}" data-light="${options.light}" data-labels="${options.labels}" data-large="${net.largeGraph}" data-show-all="${net.showAll}">
+  const pageJumpInput = `<input type="number" class="cn-page-jump" min="1" max="${pages}" value="${page+1}" data-pages="${pages}" aria-label="${esc(tr('netPageJump','跳转到指定分组'))}" title="${esc(tr('netPageJumpTip','输入组号后按 Enter 或失焦即可跳转'))}" inputmode="numeric">`;
+  const pageTpl = esc(t('netPage'));
+  const pageStatusHtml = pageTpl.includes('{p}')
+    ? pageTpl.replace('{p}', pageJumpInput).replace('{n}', String(pages))
+    : `${pageJumpInput} / ${pages}`;
+  return `<div class="cn-work" data-fold="${options.fold}" data-light="${options.light}" data-labels="${options.labels}" data-large="${net.largeGraph}" data-huge="${net.hugeGraph}" data-show-all="${net.showAll}">
     <aside class="cn-sidebar">
       <div class="cn-count">${stats.map(([n,k])=>`<div><b>${n}</b>${t(String(k))}</div>`).join('')}</div>
       ${summaryRange?`<div class="cn-range">${esc(summaryRange)}</div>`:''}
@@ -785,11 +1044,34 @@ export function networkHtml(net:Network, options:Options, people:boolean, commun
       ${!nodes.length?`<div class="cn-empty"><button data-act="all-layers">${t('netAll')}</button></div>`:''}
       ${pages>1?`<div class="cn-pagination" title="${esc(range)}">
         ${buttons('net-prev','wlPrevious','‹',page<=0)}
-        <span>${t('netPage').replace('{p}',String(page+1)).replace('{n}',String(pages))}</span>
+        <span class="cn-page-status">${pageStatusHtml}</span>
         ${buttons('net-next','wlNext','›',page+1>=pages)}
       </div>`:''}
       <div class="cn-zoom">${buttons('in','wlIn','＋')}${buttons('out','wlOut','−')}${buttons('fit','graphFit','⛶')}</div>
     </div></div>`;
+}
+
+/** Empty-state card for story Relations Network / Table with optional 1-click canon base overlay button. */
+export function emptyRelationsNetworkHtml(opts: {
+  canEnableCanonBase: boolean;
+  overlayEnabled: boolean;
+  sharedOnly: boolean;
+}): string {
+  if (opts.canEnableCanonBase) {
+    return `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card">`
+      + `<h4>${esc(tr('netEmptyStoryTitle', '本局尚无人物关系记录'))}</h4>`
+      + `<p>${esc(t('relNoStory'))}</p>`
+      + `<div class="cg-empty-actions">`
+      + `<button type="button" class="cn-enable-canon-base" data-act="enable-canon-base">${esc(tr('graph.factionsEmptyEnableBase', '开启叠加原作基础关系'))}</button>`
+      + `</div></div></div>`;
+  }
+  if (!opts.sharedOnly && opts.overlayEnabled) {
+    return `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card">`
+      + `<h4>${esc(tr('netEmptyStoryTitle', '本局尚无人物关系记录'))}</h4>`
+      + `<p>${esc(tr('netEmptyStoryOverlay', '已开启叠加原作基础关系；随着本局角色陆续出场，已出场角色间的原作开局关系会自动呈现。'))}</p>`
+      + `</div></div>`;
+  }
+  return `<div class="cg-empty">${t(!opts.sharedOnly ? 'relNoStory' : 'relationsNone')}</div>`;
 }
 
 /** Shared by the graph and table. A score is never used to infer the bond. */

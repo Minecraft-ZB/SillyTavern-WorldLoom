@@ -1143,12 +1143,14 @@ try {
       emptyVisible: !!document.querySelector('.cg-fac-empty'),
       ctaVisible: !!document.querySelector('[data-act="faction-enable-canon-base"]'),
       spoilCount: document.querySelectorAll('.cg-spoil').length,
+      spoilChecked: Boolean(document.querySelector('input.cg-spoil')?.checked),
       cardCount: document.querySelectorAll('.cg-fac-card').length,
       text: document.querySelector('.cg-factions-wrap')?.textContent || '',
     }));
     assert.equal(s1Before.emptyVisible, true, 'S1: .cg-fac-empty must render');
     assert.equal(s1Before.ctaVisible, true, 'S1: 1-click enable canon base CTA must render');
-    assert.equal(s1Before.spoilCount, 0, 'S1: .cg-spoil must not exist in current mode');
+    assert.equal(s1Before.spoilCount, 1, 'S1: .cg-spoil must be visible in current mode (U-06)');
+    assert.equal(s1Before.spoilChecked, false, 'S1: .cg-spoil must default unchecked (blind) in current mode');
     assert.equal(s1Before.cardCount, 0, 'S1: 0 faction cards before enabling canon base');
     assert.ok(!s1Before.text.includes('未登场幕后客'), 'S1: unappeared NPC must not leak before overlay');
 
@@ -1406,9 +1408,11 @@ try {
     await page.click('[data-act="factions"]');
     const currentBlindDom = await page.evaluate(() => ({
       spoilCount: document.querySelectorAll('.cg-spoil').length,
+      spoilChecked: Boolean(document.querySelector('input.cg-spoil')?.checked),
       text: document.querySelector('.cg-factions-wrap')?.textContent || '',
     }));
-    assert.equal(currentBlindDom.spoilCount, 0, 'S4: mode=current must have 0 .cg-spoil controls');
+    assert.equal(currentBlindDom.spoilCount, 1, 'S4: mode=current must expose .cg-spoil toggle (U-06)');
+    assert.equal(currentBlindDom.spoilChecked, false, 'S4: mode=current .cg-spoil must start unchecked (blind)');
     for (const secret of [
       'SECRET_IDENTITY_LINK_TOKEN',
       'SECRET_OCCURRENCE_TOKEN',

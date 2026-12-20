@@ -1,6 +1,6 @@
 import {panelStore} from './panel-preferences';
-import { type MonitorStart } from '../../core';
-import { Recording, progressRows, historyKind, generationStage, type ProgressOrder, type Entry, type Step, label, states, report, duration, firstIssue, issue, reasonHelp, humanizeDetail, isTagOrThinkingIssue, describeCall, stopped, outcome, opName, amount, money, caption } from './monitor-model';
+import { subscribeBackfillProgress, type BackfillProgress, type MonitorStart } from '../../core';
+import { Recording, progressRows, historyKind, generationStage, buildBackfillBanner, buildMonitorViewModel, liveBackfillProgress, type BackfillBannerView, type MonitorViewModel, type ProgressOrder, type Entry, type Step, label, states, report, duration, firstIssue, issue, reasonHelp, humanizeDetail, isTagOrThinkingIssue, describeCall, stopped, outcome, opName, amount, money, caption } from './monitor-model';
 import {symbol} from './symbol';
 import { style } from './monitor-style';
 
@@ -62,9 +62,11 @@ export class MonitorCenter {
   private frame?:number;
   private lastKey='';
   private epoch=0;
+  private manualBackfill?:BackfillProgress;
+  private unsubBackfill?:()=>void;
   current?:Recording;
   onOpenPrompts?:()=>void;
-  constructor(scope:string,private status:()=>string){
+  constructor(scope:string,private status:()=>string,private getBackfill?:()=>BackfillProgress|undefined){
     const order=this.prefs.read()?.order;
     if(order==='start'||order==='duration')this.order=order;
     this.storage='canon-monitor.v2.'+scope;
@@ -75,6 +77,24 @@ export class MonitorCenter {
         e.steps.every(s=>s&&typeof s.key==='string'&&Object.hasOwn(states,s.state)&&[s.at,s.attempt,s.budget].every(x=>x==null||Number.isFinite(x)))&&
         e.calls.every(c=>c&&typeof c.key==='string'&&Number.isFinite(c.at)&&(c.usd==null||Number.isFinite(c.usd)))).slice(0,20);
     }catch{this.storageFailed=true;}
+    this.unsubBackfill=subscribeBackfillProgress(()=>{
+      if(!this.getBackfill&&this.manualBackfill===undefined)this.refresh();
+    });
+  }
+  get backfill():BackfillProgress|undefined{
+    if(this.getBackfill)return this.getBackfill();
+    if(this.manualBackfill!==undefined)return this.manualBackfill;
+    return liveBackfillProgress();
+  }
+  setBackfill(progress:BackfillProgress|undefined){
+    this.manualBackfill=progress?{...progress}:undefined;
+    this.refresh();
+  }
+  backfillBanner():BackfillBannerView|null{
+    return buildBackfillBanner(this.backfill);
+  }
+  viewModel():MonitorViewModel{
+    return buildMonitorViewModel(this.entry,this.backfill);
   }
   private save(){
     try{localStorage.setItem(this.storage,JSON.stringify(this.entries.filter(e=>e.ended).slice(0,20)));this.storageFailed=false;}
@@ -105,6 +125,8 @@ export class MonitorCenter {
     return label(current.key)+(current.attempt&&current.attempt>1?' · 第'+current.attempt+'次':'')+(lanes.length>1?' · '+lanes.length+' 项进行中':'');
   }
   buttonLabel(){
+    const bf=this.backfill;
+    if(bf)return `运行监控 · 补读 ${bf.current}/${bf.total}（${bf.percent}%）`;
     const e=this.latest;
     if(e&&!e.ended)return '运行监控 · '+(label(pending(e).at(-1)?.key||'')||'运行中');
     return this.needsAttention?'运行监控 · 有异常':'运行监控';
@@ -127,6 +149,9 @@ export class MonitorCenter {
     return ()=>this.observers.delete(fn);
   }
   disconnect(){
+    this.unsubBackfill?.();
+    this.unsubBackfill=undefined;
+    this.manualBackfill=undefined;
     for(const fn of this.observers)fn(true);
     this.observers.clear();
     this.epoch++;
@@ -139,7 +164,7 @@ export class MonitorCenter {
     const b=document.querySelector<HTMLElement>('#ce-hub [data-act="monitor"]');
     if(b){
       b.title=this.buttonLabel();
-      b.dataset.state=!this.latest?.ended&&this.latest?'running':this.needsAttention?'issue':'idle';
+      b.dataset.state=(this.backfill||(!this.latest?.ended&&this.latest))?'running':this.needsAttention?'issue':'idle';
     }
     const track=document.querySelector<HTMLElement>('#canon-engine-status .canon-track');
     const stages=this.stages();
@@ -148,7 +173,11 @@ export class MonitorCenter {
     if(stage)stage.textContent=this.liveLabel();
     const copy=document.querySelector<HTMLElement>('#canon-engine-status [data-act="monitor-copy"]');
     if(copy)copy.style.display=this.needsAttention?'inline-flex':'none';
-    if(this.dialog && this.frame===undefined)this.frame=requestAnimationFrame(()=>{this.frame=undefined;this.render();});
+    if(this.dialog && this.frame===undefined){
+      let ran=false;
+      const id=requestAnimationFrame(()=>{ran=true;this.frame=undefined;this.render();});
+      if(!ran)this.frame=id;
+    }
   }
   private get entry(){return this.entries.find(e=>e.id===this.selected)||this.latest;}
   private close(){
@@ -178,6 +207,7 @@ export class MonitorCenter {
       <header><div><div class="title">${symbol('monitor')}运行监控中心</div>
         <div class="small">当前检查点 · 本机记录</div></div>
         <button class="close" data-do="close" aria-label="关闭监控">${symbol("close")}</button></header>
+      <div class="cm-backfill-slot" hidden></div>
       <div class="bar" role="status"></div>
       <nav aria-label="监控视图">${headings.map((name,i)=>'<button data-tab="'+i+'">'+name+'</button>').join('')}</nav>
       <div class="tool">
@@ -231,9 +261,28 @@ export class MonitorCenter {
       if(row){row.open=true;row.scrollIntoView({block:'center'});row.querySelector('summary')?.focus({preventScroll:true});}
     }
   }
+  private renderBackfill(d:HTMLDialogElement){
+    const slot=d.querySelector<HTMLElement>('.cm-backfill-slot');
+    if(!slot)return;
+    const view=this.backfillBanner();
+    if(!view){
+      slot.hidden=true;
+      slot.innerHTML='';
+      return;
+    }
+    slot.hidden=false;
+    slot.innerHTML=`<section class="cm-backfill-banner" aria-live="polite">
+      <div class="cm-backfill-head"><span>${esc(view.headline)}</span></div>
+      <div class="cm-backfill-bar" role="progressbar" aria-label="${esc(view.ariaLabel)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${view.percent}">
+        <div class="cm-backfill-fill" style="width:${view.percent}%"></div>
+      </div>
+      <div class="cm-backfill-meta">${esc(view.meta)}</div>
+    </section>`;
+  }
   private render(){
     const d=this.dialog;
     if(!d)return;
+    this.renderBackfill(d);
     const e=this.entry;
     const body=d.querySelector<HTMLElement>('.body')!;
     const key=[this.tab===3&&!this.preview?'history':e?.id,this.tab,this.problemsOnly,this.preview,this.historyFilter].join('_');

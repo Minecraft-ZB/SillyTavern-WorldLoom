@@ -258,6 +258,11 @@ export function syncHostTheme(): 'light' | 'dark' {
   }
   if (root.dataset) root.dataset.ceTheme = resolved;
   else root.setAttribute?.('data-ce-theme', resolved);
+  const gp = document.getElementById?.('canon-graph-panel');
+  if (gp) {
+    if (gp.dataset) gp.dataset.ceTheme = resolved;
+    else gp.setAttribute?.('data-ce-theme', resolved);
+  }
   return resolved;
 }
 
@@ -578,7 +583,7 @@ function mountTopButton() {
     resumeStudio = undefined;
     if (back) queueMicrotask(() => { if (graphPanel?.isOpen()) graphPanel.toggle(false); back(); });
   };
-  graphPanel.onToggle = (open) => { if(!open)renderInspector(); };
+  graphPanel.onToggle = (open) => { if (open) syncHostTheme(); else renderInspector(); };
   graphPanel.onJumpFloor = (floor) => {
     graphPanel?.toggle(false);
     const target = document.querySelector<HTMLElement>(`#chat .mes[mesid="${floor}"]`);
@@ -666,7 +671,7 @@ function mountTopButton() {
       return null;
     }
   };
-
+  syncHostTheme();
 }
 
 export function openGraph(opts?: Parameters<GraphPanel['openAt']>[0]) {
@@ -847,6 +852,7 @@ function renderHubContent(dialog: HTMLDialogElement){
   const vecCfg=normalizeVectorSettings(getSettings().vectorRecall);
   const prefsButtons=`${act('prompts','管理提示词与标签','prompts','叙事方案与预设正文/状态标签')}
     ${act('graph','配置变量桥接','bridge','读取原卡状态栏与 MVU 变量')}
+    ${baseCard?act('graph',isEn?'World Profiles':'世界观档案','world-profiles',wpLabel?(isEn?`Current: ${wpLabel.name} · create or switch`:`当前：${wpLabel.name} · 新建或切换`):(isEn?'Create or switch parallel worlds':'新建或切换平行世界档案'),'class="ch-world-profiles-btn"'):''}
     ${act('recall',isEn?'Semantic Vector Recall':'语义向量召回','vector-recall',vecCfg.enabled?(isEn?'Enabled · presets, backfill & cache':`已开启 · ${vecCfg.model||'向量召回与缓存'}`):(isEn?'Optional · SiliconFlow / Ollama semantic recall':'可选 · 硅基流动 / Ollama 语义召回'))}
     ${monitor?act('overview','展开本局速览','overview','查看时间、在场人物与随身背包')
       +act('power',overview?.enabled?'关闭悬浮速览窗':'开启悬浮速览窗','overview-switch',overview?.enabled?'当前已常驻显示在屏幕侧边':'打开常驻侧边悬浮速览'):''}`;
@@ -947,6 +953,7 @@ function mountStatus() {
     if (act === 'checkup') openCheckupPanel();
     if (act === 'lore-manager') openLorePanel();
     if (act === 'bridge') openCardBridge(H,E,getSettings,refreshUi);
+    if (act === 'world-profiles') { void openWorldProfilesDialog().catch((err) => reportError('world-profiles', err)); return; }
     if (act === 'vector-recall') openVectorPanel();
     if (act === 'pulses') { openGraph({ mode: 'current', panel: 'pulses' }); return; }
     if (act === 'graph') openGraph();
@@ -1163,7 +1170,7 @@ function renderStatus() {
   const timing = !busy && !conflict && tm && tm.steps.length
     ? `<span class="canon-timing" title="${esc([...tm.steps.map((s) => `${t('step_' + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` ×${s.count}` : ''}${s.retries ? ` (${t('resent')} ${s.retries})` : ''}`), ...(E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ['', `${t('repairWhy').replace('{n}', String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : []), ...(tm.rejects?.length ? ['', `${t('resentWhy')}:`, ...tm.rejects] : []), ...(tm.fixes?.length ? ['', `${t('fixedWhy')}:`, ...tm.fixes] : [])].join('\n'))}"><span class="canon-timing-title">${getLang()==='en'?'By first start · repeated steps combined':'按首次开始排序 · 同一步骤合并显示'}</span>${tm.steps.map((s,i)=>`<span class="canon-time-row"><small>${String(i+1).padStart(2,'0')}</small><span>${esc(t('step_'+s.step))}${s.count>1?' ×'+s.count:''}${s.retries?' · '+esc(t('resent'))+' '+s.retries:''}</span><b>${dur(s.ms)}</b></span>`).join('')}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor?`<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol('monitor')}<span>${monitor.needsAttention?'查看运行监控（有异常）':'查看运行监控详情'}</span></button></div>`:''}</span>`
     : '';
-  el.dataset.phase = conflict ? 'conflict' : phase;
+  el.dataset.phase = conflict ? 'conflict' : pendingBackfill ? 'paused-guard' : phase;
   if (pendingBackfill) el.dataset.errorKind = 'pending_backfill';
   else delete el.dataset.errorKind;
   overview?.update(monitor);
@@ -1197,8 +1204,17 @@ function renderStatus() {
         : ''}
     ${monitor?`<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention?'inline-flex':'none'}">复制诊断</button>`:''}`;
   const focus=el.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.act:undefined;
+  const rawPausedGuard = t('phase_paused_guard');
+  const pausedGuardLabel = rawPausedGuard !== 'phase_paused_guard'
+    ? rawPausedGuard
+    : (isEn ? 'Paused (guard)' : '已暂停保护');
+  const phaseLabel = conflict
+    ? t('phase_conflict')
+    : pendingBackfill
+      ? pausedGuardLabel
+      : t('phase_' + phase);
   el.innerHTML = `${launch}<div class="canon-line">
-    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc(t('phase_' + (conflict ? 'conflict' : phase)))}</span></span>
+    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc(phaseLabel)}</span></span>
     ${quickPills}
     <span class="canon-msg" role="status" title="${esc(msg)}"><span data-stage>${esc(monitor?.liveLabel()||'')}</span><span>${esc(msg)}</span></span>
     ${!camp.enabled?'<small class="ce-welcome"></small>':''}
@@ -1320,7 +1336,7 @@ function renderSettings() {
     : '语义向量辅助召回（可选）：<b>已关闭</b>'}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">配置</button></div>`;
   const tp = taskPresetSummary(s.taskPrePrompt);
   const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? ' is-on' : ''}"><span class="canon-lbl canon-preset-label">后台分析前置预设（可选）：<b data-tp-summary>${esc(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">配置</button></div>`;
-  out.push(sectionCard('secModel', '', '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">提示词管理中心</button></div>' + vecRow + presetRow + profileField(s.taskProfileId || '') +
+  out.push(sectionCard('secModel', '', profileField(s.taskProfileId || '') + '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">提示词管理中心</button></div>' + vecRow + presetRow +
     field(
       settingsEn ? 'Default narrative pacing (new chats)' : '新局默认叙事节奏',
       '',
@@ -1437,7 +1453,8 @@ function profileField(current: string): string {
     : current === CHAT_PROFILE ? `<div class="canon-hint warn">${t('taskProfileSameWarn')}</div>` : `<div class="canon-hint">${t('taskProfileShort')}</div>`;
   const extra = String((getSettings() as any).taskExtraBody || '');
   const profileUsed = current && current !== CHAT_PROFILE;
-  return `<div class="canon-field canon-profile${current ? '' : ' canon-required'}"><div class="canon-lbl">${t('taskProfile')} ${tip('taskProfileTip')}</div>
+  const reqBadge = !current ? ` <span class="canon-req-badge">${getLang() === 'en' ? 'Required' : '首次必选'}</span>` : '';
+  return `<div class="canon-field canon-profile${current ? '' : ' canon-required'}"><div class="canon-lbl">${t('taskProfile')}${reqBadge} ${tip('taskProfileTip')}</div>
     <select class="text_pole" data-set="taskProfileId">${opts}</select>${hint}</div>
     ${profileUsed ? field(t('taskExtraBody'), 'taskExtraBodyTip', `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc(extra)}</textarea>`, t('taskExtraBodyShort')) : ''}
     ${current ? backupField(profiles, current) : ''}`;
@@ -1783,7 +1800,7 @@ export function openBindWizard(text: string) {
     if (scope === 'latest') {
       return isEn
         ? `${intendedChat} · ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).`
-        : `${intendedChat} · 共 ${chatLen} 条消息。当前选择「仅从最新楼层起跑」：确认绑定时 0 历史回填模型调用，秒级就绪（不会重置 Persona、物品或 Horae 状态）。`;
+        : `${intendedChat} · 共 ${chatLen} 条消息。当前选择「仅从最新楼层起跑」：确认绑定时 0 历史回填模型调用，秒级就绪（不会重置玩家人设（Persona）、物品或时间追踪（Horae）状态）。`;
     }
     if (scope === 'recent') {
       const skipped = Math.max(0, chatLen - recentN);
@@ -1831,17 +1848,18 @@ export function openBindWizard(text: string) {
     } catch { /* ignore */ }
     return [];
   };
-  const existingMessages = existing ? readChatMessagesForClock() : [];
-  let existingCardDate: string | undefined;
-  if (existing) {
-    try { existingCardDate = H.cardDate?.(); } catch { existingCardDate = undefined; }
+  const hasMessages = chatLen >= 1;
+  const clockMessages = hasMessages ? readChatMessagesForClock() : [];
+  let clockCardDate: string | undefined;
+  if (hasMessages) {
+    try { clockCardDate = H.cardDate?.(); } catch { clockCardDate = undefined; }
   }
   let selectedScope: TakeoverScope = 'latest';
   const computeBindClock = (scope: TakeoverScope, recentN: number) => {
-    const detected = existing
+    const detected = hasMessages
       ? detectBindClock({
-        messages: existingMessages,
-        cardDate: existingCardDate,
+        messages: clockMessages,
+        cardDate: clockCardDate,
         horaeDate: horae?.date,
         horaeTime: horae?.time,
         scope,
@@ -1975,7 +1993,7 @@ export function openBindWizard(text: string) {
   startInput?.addEventListener('input', () => { userEditedStart = true; });
   originInput?.addEventListener('input', () => { userEditedOrigin = true; });
   const syncBindClock = () => {
-    if (!existing || bindingInFlight) return;
+    if (!hasMessages || bindingInFlight) return;
     const scopeNow: TakeoverScope = showTakeover ? selectedScope : 'full';
     const recentN = clampRecent(recentInput?.value);
     const { detected, resolved } = computeBindClock(scopeNow, recentN);
@@ -2327,7 +2345,7 @@ function openUpdateWizard(text: string, meta?: PackUpdateMeta) {
     <div class="canon-note">未变楼层 0 费用命中缓存；仅当改版推翻了已发生楼层引用的事实时可能触发局部定向复核。</div>
     ${entityLine}${relationLine}
     <div>changed: ${esc(d.changed.join(', ') || '—')}</div><div>deleted: ${esc(d.deleted.join(', ') || '—')}</div><div>added: ${esc(d.added.join(', ') || '—')}</div>
-    <div><b>HARD contract changes:</b> ${esc(d.hardChanged.join(', ') || '—')}</div>
+    <div><b>${getLang() === 'en' ? 'HARD contract changes:' : '必达主线节点（HARD）变更：'}</b> ${esc(d.hardChanged.join(', ') || '—')}</div>
     <div class="canon-row"><button class="menu_button canon-exp">${t('exportBackup')}</button><button class="menu_button canon-apply" disabled>${t('applyUpdate')}</button><button class="menu_button" data-close>${t('close')}</button></div>`);
   el.querySelector('.canon-exp')!.addEventListener('click', () => {
     download(`canon-backup-before-update-${Date.now()}.json`, E.exportBackup());
@@ -2601,7 +2619,7 @@ export async function openWorldProfilesDialog(opts?: { onChanged?: () => void })
         <div class="wp-create-fields">
           <label class="wp-field">
             <span>档案名称</span>
-            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc(createDraftName)}" placeholder="例如：冬木篇 / 异世界 MOD" autocomplete="off">
+            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc(createDraftName)}" placeholder="例如：主线篇 / 架空分支 MOD" autocomplete="off">
           </label>
           <label class="wp-field">
             <span>备注（可选）</span>

@@ -471,7 +471,7 @@ export function createInspector(d: InspectorDeps) {
       const options = g.items.map(([id,label,b]) => `<option value="${id}" ${id === tab ? 'selected' : ''}>${esc(label)}${b ? ' · ' + b.replace(/<[^>]+>/g, '') : ''}</option>`).join('');
       return g.label ? `<optgroup label="${esc(g.label)}">${options}</optgroup>` : options;
     }).join('')}</select>`;
-    return { ids, html: chooser + groups.map((g) => `<div class="ci-nav-g">${g.label ? `<div class="ci-nav-l">${esc(g.label)}</div>` : ''}${g.items.map(([id, label, b]) => `<button class="ci-nav-i${id === tab ? ' ci-on' : ''}" data-tab="${id}"><span>${esc(label)}</span>${b}</button>`).join('')}</div>`).join('') };
+    return { ids, html: chooser + groups.map((g) => `<div class="ci-nav-g">${g.label ? `<div class="ci-nav-l ci-nav-group" role="presentation" aria-hidden="true">${esc(g.label)}</div>` : ''}${g.items.map(([id, label, b]) => `<button type="button" class="ci-nav-i ci-nav-item${id === tab ? ' ci-on' : ''}" data-tab="${id}"><span>${esc(label)}</span>${b}</button>`).join('')}</div>`).join('') };
   }
 
   function page(v: NonNullable<View>, spoilers: boolean): Page {

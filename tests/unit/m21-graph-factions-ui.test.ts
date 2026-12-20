@@ -1206,12 +1206,16 @@ describe('M21 GraphPanel #7: M15 blind vs spoiler parity & XSS escaping', () => 
       });
     };
 
-    // mode='current': NO .cg-spoil checkbox, passes spoilers=false
+    // mode='current': .cg-spoil checkbox present & unchecked by default (U-06), passes spoilers=false
     panel.openAt({ mode: 'current', panel: 'relations' });
     const root = panel.el as unknown as MiniEl;
-    expect(root.querySelector('.cg-spoil')).toBeNull();
+    const curSpoilWeb = root.querySelector<MiniEl>('.cg-spoil')!;
+    expect(curSpoilWeb).not.toBeNull();
+    expect(curSpoilWeb.checked).toBe(false);
     root.querySelector('[data-act="factions"]')!.click();
-    expect(root.querySelector('.cg-spoil')).toBeNull();
+    const curSpoilFac = root.querySelector<MiniEl>('.cg-spoil')!;
+    expect(curSpoilFac).not.toBeNull();
+    expect(curSpoilFac.checked).toBe(false);
     expect(commCalls.at(-1)).toEqual({ spoilers: false, scope: 'story' });
 
     // Zero raw <script> or <img> injected anywhere inside .cg-factions-wrap

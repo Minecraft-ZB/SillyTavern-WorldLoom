@@ -29,7 +29,7 @@ export function shouldShowGuideMultiWorldHint(opts:{
 }
 const escape=(s:unknown)=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const button=(act:string,text:string,primary=false)=>`<button type="button" data-guide="${act}" class="${primary?'cg-primary':''}">${text}</button>`;
-const note=(text:string,warn=false)=>`<aside class="${warn?'cg-cost':''}">${text}</aside>`;
+const note=(text:string,warn=false,safe=false)=>`<aside class="${warn?'cg-cost':safe?'cg-note-safe':''}">${text}</aside>`;
 const steps=(...lines:string[])=>'<ol>'+lines.map(x=>'<li>'+x+'</li>').join('')+'</ol>';
 const titles=['保护进度','选择模型','整理资料','启用引擎','状态与背包','试聊与排错'];
 
@@ -100,10 +100,10 @@ export function createGuide(host:StHost,engine:CanonEngine,a:Actions){
     d.innerHTML=`<header><b>${symbol('workshop')} 世界织机入门</b><span>${state}</span>
       <button data-guide="close" aria-label="关闭教程">${symbol('close')}</button></header>
       <div class="cg-body"><nav aria-label="教程步骤"></nav>
-      <main><div class="cg-card"><b>${escape(card.name||card.avatar)}</b><span>${old?'已有聊天':'新聊天'} · ${count} 条消息</span></div>
-      <section></section></main></div>
+      <main class="cg-step-scroll"><div class="cg-card"><b>${escape(card.name||card.avatar)}</b><span>${old?'已有聊天':'新聊天'} · ${count} 条消息</span></div>
+      <section class="cg-step-content"></section></main></div>
       <div class="cg-info" role="status" hidden></div>
-      <footer><div class="cg-bar"></div><div class="cg-controls"></div></footer>`;
+      <footer class="cg-footer"><div class="cg-bar"></div><div class="cg-controls"></div></footer>`;
     const el=<T extends HTMLElement=HTMLElement>(q:string)=>d.querySelector<T>(q)!;
     const tell=(text='')=>{const box=el('.cg-info');box.hidden=!text;box.textContent=text;};
     const save=(changes:Partial<StSettings>)=>{
@@ -136,7 +136,7 @@ export function createGuide(host:StHost,engine:CanonEngine,a:Actions){
         body=`<p>世界织机能整理人物、事件和时间线，帮模型记住前面发生的事。${paused?'这局已经有资料，不用重做。':'可以先看完教程，再决定要不要开启。'}</p>`+
           (old?steps('点聊天框旁的 <b>☰ → 保存检查点</b>，给这份副本起个容易认出的名字。','在「管理聊天文件」中打开副本，核对聊天名和最后一条消息。已经在副本里就跳过这步。'):
             steps('先确认顶部显示的是你要玩的角色卡。还没聊过也可以继续。','保留角色卡自带的世界书、状态栏和脚本。世界书就是卡作者写的设定集。'))+
-          note('打开教程不会改剧情、开启引擎或花费模型额度。'+(old?'正式绑定会逐条检查旧消息，聊天越长，等待和费用可能越多。':'后面需要发送资料给模型的步骤会提醒你。'),old)+
+          note('打开教程不会改剧情、开启引擎或花费模型额度。'+(old?'后续在第 4 步预览绑定时，系统会默认选中「仅从当前最新楼层起跑（0 历史回填调用）」，不会自动重跑旧楼，也可按需改为仅补最近一段或完整回填。':'后面需要发送资料给模型的步骤会提醒你。'),false,old)+
           `<p class="cg-sub">稍后可从「${address} → 新手教程」回来。${!camp?'大世界卡可先看第 3 步，挑一小段试读。':''}</p>`;
       }else if(step===1){
         heading='谁来帮你整理剧情？';
@@ -165,7 +165,7 @@ export function createGuide(host:StHost,engine:CanonEngine,a:Actions){
           heading='把历史包用到这段聊天';
           body=multiWorldAside+
             steps('选对应作品的历史包。列表里可能还有其他角色卡的资料，请核对名称和版本。','预览时检查开局时间。选<b>这段聊天开始时</b>的故事时间，不是今天的现实日期。第 0 天通常不用改。','准备好后点「确认绑定」。看完结果再选「保留绑定」。只保存草稿或存入资料库不会开启引擎。')+
-            note((old?'本局有 '+count+' 条消息。确认绑定会检查已有剧情，可能发送大量内容给模型。':'确认绑定会在本聊天保存进度，并可能调用模型。')+'「只用聊天建档」可跳过历史包，之后再补原作线。点预览不会绑定。',true)+
+            note((old?`本局已有 ${count} 条旧消息：点下方按钮预览后，绑定窗会默认选中「仅从当前最新楼层起跑（0 历史回填调用）」，不会自动重跑旧楼，也可按需改为仅补最近一段或完整回填。`:'确认绑定会在本聊天保存进度，首轮新聊天不会自动回填旧楼。')+'「只用聊天建档」可跳过历史包，之后再补原作线。点预览不会绑定。',false,true)+
             (packs.length?`<label>历史包库<select id="cg-pack"><option value="">请选择本卡的历史包</option>${packs.map(p=>`<option value="${escape(p.hash)}">${escape(p.title)} · v${escape(p.version)}</option>`).join('')}</select></label>`:'<p>历史包库里还没有作品。可回第 3 步制作，或选本地的 .canon.json 文件。</p>')+
             `<div class="cg-actions">${packs.length?button('pack','预览所选历史包'):''}${button('file','选本地历史包')}${button('sandbox','只用聊天建档')}<input type="file" accept=".json,application/json" hidden></div>`+
             (!settings.taskProfileId?'<p>请先在第 2 步保存分析连接。</p>':'');

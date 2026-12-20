@@ -36002,6 +36002,7 @@ var D = {
   phase_error: { zh: "\u51FA\u9519", en: "Error" },
   phase_conflict: { zh: "\u9700\u8981\u5904\u7406\u51B2\u7A81", en: "Conflict needs attention" },
   phase_disabled: { zh: "\u5DF2\u505C\u7528", en: "Disabled" },
+  phase_paused_guard: { zh: "\u5DF2\u6682\u505C\u4FDD\u62A4", en: "Paused (guard)" },
   busy: { zh: "\u4E16\u754C\u7EC7\u673A\u6B63\u5728\u5904\u7406\u4E0A\u4E00\u6761\u56DE\u590D\uFF0C\u8BF7\u7A0D\u5019\u6216\u5148\u53D6\u6D88\u3002", en: "\u4E16\u754C\u7EC7\u673A is still working on a reply. Wait or cancel first." },
   notWriter: { zh: "\u53E6\u4E00\u4E2A\u6D4F\u89C8\u5668\u6807\u7B7E\u9875\u6B63\u5728\u5199\u5165\u8FD9\u4E2A\u6218\u5F79\uFF1B\u672C\u9875\u6682\u4E0D\u751F\u6210\u3002\u8BF7\u5173\u95ED\u5176\u4ED6\u6807\u7B7E\u9875\u3002", en: "Another tab is the active writer for this campaign; generation is blocked here." },
   blockedLoud: { zh: "\u5DF2\u963B\u6B62\u4E00\u4E2A\u4F1A\u76F4\u63A5\u5199\u5165\u804A\u5929\u7684\u540E\u53F0\u751F\u6210\uFF08\u672A\u7ECF\u8FC7\u4E16\u754C\u7EC7\u673A\u68C0\u67E5\uFF09\u3002", en: "Blocked a background generation that would post directly to chat without validation." },
@@ -36011,14 +36012,14 @@ var D = {
   ok: { zh: "\u901A\u8FC7", en: "Passed" },
   failed: { zh: "\u672A\u901A\u8FC7", en: "Failed" },
   coverage: { zh: "\u8986\u76D6\u65F6\u95F4", en: "Coverage" },
-  hardCount: { zh: "HARD \u951A\u70B9\u6570", en: "Hard anchors" },
+  hardCount: { zh: "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09", en: "Hard anchors" },
   warnings: { zh: "\u9700\u4F5C\u8005\u590D\u67E5\u7684\u63D0\u793A", en: "Author review warnings" },
   startTime: { zh: "\u5F00\u5C40\u65F6\u95F4\uFF08D\u5929\u6570 \u65F6:\u5206\uFF0C\u6216\u586B\u5199\u7B2C0\u5929\u65E5\u671F\u540E\u7528 \u5E74-\u6708-\u65E5 \u65F6:\u5206\uFF09", en: "Starting time (D<day> HH:MM, or YYYY-MM-DD HH:MM when the day-0 date is set)" },
   startBefore: { zh: "\u6216\uFF1A\u4ECE\u67D0\u4E8B\u4EF6\u4E4B\u524D\u5F00\u59CB", en: "Or: start just before event" },
   originDate: { zh: "\u7B2C 0 \u5929\u7684\u65E5\u5386\u65E5\u671F\uFF08\u7531\u5386\u53F2\u5305\u51B3\u5B9A\uFF0C\u7528\u4E8E\u6362\u7B97\u4E0A\u9762\u7684\u65E5\u671F\uFF1B\u4E00\u822C\u4E0D\u8981\u6539\uFF09", en: "Calendar date of day 0 (from the pack; used to convert the date above \u2014 normally leave it)" },
   originMismatch: { zh: "\u7B2C0\u5929\u65E5\u671F\u4E0E\u5386\u53F2\u5305\u8BF4\u660E\u7684\u4E0D\u4E00\u81F4\u3002\u5F00\u5C40\u65F6\u95F4\u4F1A\u6309\u4F60\u586B\u7684\u7B2C0\u5929\u6362\u7B97\uFF0C\u53EF\u80FD\u843D\u5728\u5B8C\u5168\u4E0D\u540C\u7684\u65E5\u5B50\u3002\u786E\u5B9A\u8981\u8FD9\u6837\u505A\u5417\uFF1F", en: "The day-0 date differs from the pack. The start date will be converted with your value and may land on a completely different day. Continue?" },
-  horaeDetected: { zh: "Horae \u5F53\u524D\u8BB0\u5F55\u7684\u5267\u60C5\u65F6\u95F4", en: "Story time recorded by Horae" },
-  existingChat: { zh: "\u8FD9\u662F\u5DF2\u6709\u5BF9\u8BDD\uFF1A\u7ED1\u5B9A\u540E\u4F1A\u9010\u6761\u68C0\u67E5\u5DF2\u6709\u6D88\u606F\uFF08\u4E0D\u4F1A\u91CD\u7F6E Persona\u3001\u7269\u54C1\u6216 Horae \u72B6\u6001\uFF09\u3002", en: "Existing chat: messages will be examined once after binding (Persona, items and Horae state are not reset)." },
+  horaeDetected: { zh: "\u65F6\u95F4\u8FFD\u8E2A\u6269\u5C55\uFF08Horae\uFF09\u8BB0\u5F55\u7684\u5267\u60C5\u65F6\u95F4", en: "Story time recorded by Horae" },
+  existingChat: { zh: "\u8FD9\u662F\u5DF2\u6709\u5BF9\u8BDD\uFF1A\u7ED1\u5B9A\u540E\u4F1A\u6309\u6240\u9009\u8303\u56F4\u5904\u7406\u65E7\u6D88\u606F\uFF08\u4E0D\u4F1A\u91CD\u7F6E\u73A9\u5BB6\u4EBA\u8BBE\u3001\u7269\u54C1\u6216\u65F6\u95F4\u8FFD\u8E2A\u72B6\u6001\uFF09\u3002", en: "Existing chat: messages will be examined once after binding (Persona, items and Horae state are not reset)." },
   confirmBind: { zh: "\u786E\u8BA4\u7ED1\u5B9A", en: "Confirm binding" },
   close: { zh: "\u5173\u95ED", en: "Close" },
   bindingSummary: { zh: "\u7ED1\u5B9A\u6458\u8981", en: "Binding summary" },
@@ -36081,11 +36082,21 @@ var D = {
   idKnowersSelf: { zh: "\u4EC5\u5F53\u4E8B\u4EBA\u77E5\u6653", en: "Known only to themselves" },
   idSource_pack: { zh: "\u539F\u4F5C", en: "Canon" },
   idSource_play: { zh: "\u672C\u5C40", en: "In play" },
-  idSource_persona: { zh: "Persona", en: "Persona" },
+  idSource_persona: { zh: "\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09", en: "Persona" },
   idSource_ui: { zh: "\u624B\u52A8", en: "Manual" },
   netShowAll: { zh: "\u663E\u793A\u5168\u90E8", en: "Show all" },
   netShowAllCount: { zh: "\u663E\u793A\u5168\u90E8 (\u5171 {n} \u6761)", en: "Show all ({n})" },
+  netShowAllWarn: { zh: "\u8282\u70B9\u8F83\u591A\uFF0C\u5C55\u5F00\u5168\u90E8\u53EF\u80FD\u7565\u6709\u5361\u987F", en: "Many nodes \u2014 showing all may feel slower" },
   netShowingAll: { zh: "\u5F53\u524D\u663E\u793A {shown} / \u5171 {n} \u6761", en: "Showing {shown} / {n}" },
+  netShowingAllEvents: { zh: "\u5F53\u524D\u663E\u793A\u5168\u90E8 {shown} / \u5171 {n} \u4EF6\u4E8B\u4EF6", en: "Showing all {shown} / {n} events" },
+  netPlayedOnly: { zh: "\u4EC5\u770B\u672C\u5C40\u7ECF\u5386", en: "Played only" },
+  netPlayedOnlyTip: { zh: "\u4EC5\u663E\u793A\u672C\u5C40\u5DF2\u53D1\u751F\u6216\u8FDB\u884C\u4E2D\u7684\u4E8B\u4EF6\uFF08\u5F00\u542F\u5267\u900F\u65F6\u542B\u672C\u5C40\u540C\u671F\u7684\u79D8\u5BC6\u4E0E\u98CE\u95FB\u4E8B\u4EF6\uFF09\uFF0C\u8FC7\u6EE4\u6389\u672A\u6E38\u73A9\u7684\u672A\u6765\u539F\u4F5C\u4E8B\u4EF6\u3002", en: "Show only events that happened or are in progress in this story (including contemporary secret/pulse events when Spoilers is on), filtering out unplayed future pack events." },
+  netPlayedOnlyEmpty: { zh: "\u672C\u5C40\u5C1A\u672A\u8BB0\u5F55\u5DF2\u53D1\u751F\u6216\u8FDB\u884C\u4E2D\u7684\u4E8B\u4EF6\u3002", en: "No played or in-progress events recorded in this story yet." },
+  netPlayedOnlyShowAll: { zh: "\u67E5\u770B\u5168\u90E8\u4E8B\u4EF6", en: "Show all events" },
+  netPageJump: { zh: "\u8DF3\u8F6C\u5230\u6307\u5B9A\u5206\u7EC4", en: "Jump to group" },
+  netPageJumpTip: { zh: "\u8F93\u5165\u7EC4\u53F7\u540E\u6309 Enter \u6216\u5931\u7126\u5373\u53EF\u8DF3\u8F6C", en: "Enter a group number and press Enter or blur to jump" },
+  netEmptyStoryTitle: { zh: "\u672C\u5C40\u5C1A\u65E0\u4EBA\u7269\u5173\u7CFB\u8BB0\u5F55", en: "No story relationships yet" },
+  netEmptyStoryOverlay: { zh: "\u5DF2\u5F00\u542F\u53E0\u52A0\u539F\u4F5C\u57FA\u7840\u5173\u7CFB\uFF1B\u968F\u7740\u672C\u5C40\u89D2\u8272\u9646\u7EED\u51FA\u573A\uFF0C\u5DF2\u51FA\u573A\u89D2\u8272\u95F4\u7684\u539F\u4F5C\u5F00\u5C40\u5173\u7CFB\u4F1A\u81EA\u52A8\u5448\u73B0\u3002", en: "Canon base overlay is enabled; opening canon ties between characters will appear here as they enter this story." },
   netPaged: { zh: "\u5206\u9875", en: "Paged" },
   netPagedCount: { zh: "\u5206\u9875 ({n})", en: "Paged ({n})" },
   netCanonBase: { zh: "\u53E0\u52A0\u5DF2\u51FA\u573A\u89D2\u8272\u7684\u539F\u4F5C\u57FA\u7840\u5173\u7CFB", en: "Overlay canon base ties for appeared people" },
@@ -36215,7 +36226,7 @@ var D = {
   natureHidden: { zh: "\u53E6\u6709 {n} \u4E2A\u5C1A\u672A\u5230\u6765\u7684\u5E38\u6001\u7248\u672C\uFF08\u5267\u900F\uFF0C\u52FE\u9009\u201C\u5267\u900F\u201D\u663E\u793A\uFF09\u3002", en: "{n} versions still to come hidden (spoilers; tick Spoilers to show)." },
   natureVersions: { zh: "{n} \u4E2A\u7248\u672C", en: "{n} versions" },
   natureStart: { zh: "\u5267\u672C\u5F00\u59CB\u65F6", en: "At the story start" },
-  naturePlayer: { zh: "\uFF08\u4F60\u7684\u89D2\u8272\uFF0C\u8BFB\u81EA Persona\uFF09", en: "(your character, from the Persona)" },
+  naturePlayer: { zh: "\uFF08\u4F60\u7684\u89D2\u8272\uFF0C\u8BFB\u81EA\u73A9\u5BB6\u4EBA\u8BBE Persona\uFF09", en: "(your character, from the Persona)" },
   relations: { zh: "\u89D2\u8272\u5173\u7CFB", en: "Relations" },
   combat: { zh: "\u6218\u6597", en: "Fights" },
   combatTip: { zh: "\u6218\u6597\u5206\u6790\uFF1A\u73B0\u5728\u662F\u5426\u5728\u6218\u6597\u3001\u8C01\u5728\u6218\u6597\uFF08\u4E16\u754C\u7EC7\u673A\u5224\u65AD\u9519\u4E86\u53EF\u4EE5\u624B\u52A8\u5F00\u59CB\u6216\u7ED3\u675F\uFF09\uFF0C\u6700\u8FD1\u51E0\u8F6E\u7684\u5224\u5B9A\uFF08\u6BCF\u4E00\u4E0B\u4EA4\u950B\u548C\u4F9D\u636E\uFF09\uFF0C\u6BCF\u4E2A\u4EBA\u7684\u72B6\u6001\uFF08\u4F24\u52BF\u3001\u643A\u5E26\u7684\u4E1C\u897F\u7B49\uFF0C\u53EF\u4EE5\u6DFB\u52A0\u3001\u53D6\u6D88\uFF09\u3001\u5BF9\u6297\u503E\u5411\uFF08\u53EF\u4EE5\u4FEE\u6539\uFF09\u548C\u5728\u8BBE\u5B9A\u91CC\u6302\u7740\u7684\u8282\u70B9\uFF08\u70B9\u8282\u70B9\u540D\u4F1A\u6253\u5F00\u300C\u8BBE\u5B9A\u300D\u9875\uFF09\u3002\n\u9ED8\u8BA4\u53EA\u5217\u51FA\u6218\u6597\u4E2D\u7684\u4EBA\u3001\u4F60\u3001\u6709\u72B6\u6001\u7684\u4EBA\u548C\u672C\u5C40\u6709\u6539\u52A8\u7684\u4EBA\uFF1B\u5728\u4E0A\u9762\u7684\u641C\u7D22\u6846\u8F93\u5165\u540D\u5B57\u53EF\u4EE5\u627E\u5230\u5267\u672C\u91CC\u7684\u4EFB\u4F55\u4EBA\u3002", en: "Combat analysis: whether a fight is under way and who is in it (start or end it by hand when \u4E16\u754C\u7EC7\u673A got it wrong), the last rulings (each exchange and what it rests on), everyone's states (injuries, what they carry \u2014 add or take away), \u5BF9\u6297\u503E\u5411 (editable) and what they are linked to in the setting (a node's name opens the Setting page).\nListed: those fighting, you, anyone with states or changed in this game; type a name in the search box above to find anyone in the pack." },
@@ -36267,7 +36278,7 @@ var D = {
   style_stop: { zh: "\u6536\u624B", en: "Stops" },
   combatLinks: { zh: "\u8BBE\u5B9A\u91CC\u6302\u7740\u7684", en: "Linked in the setting" },
   combatSrc_ui: { zh: "\u4F60\u6539\u7684", en: "set by you" },
-  combatSrc_persona: { zh: "Persona", en: "Persona" },
+  combatSrc_persona: { zh: "\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09", en: "Persona" },
   combatSrc_play: { zh: "\u6E38\u620F\u4E2D", en: "from play" },
   combatSrc_pack: { zh: "\u5267\u672C", en: "pack" },
   combatSrc_fill: { zh: "\u8865\u586B", en: "filled in" },
@@ -36355,9 +36366,9 @@ var D = {
   relTogether: { zh: "\u76F8\u5904\uFF1A", en: "Together: " },
   relSource_play: { zh: "\u6E38\u620F\u4E2D\u6539\u53D8", en: "changed in play" },
   relSource_ui: { zh: "\u4F60\u5728\u9762\u677F\u91CC\u6539\u7684", en: "set by you in the panel" },
-  relSource_persona: { zh: "\u8BFB\u81EA Persona", en: "from the Persona" },
+  relSource_persona: { zh: "\u8BFB\u81EA\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09", en: "from the Persona" },
   relSource_event: { zh: "\u56E0\u5267\u60C5\u4E8B\u4EF6\u6539\u53D8", en: "changed by a story event" },
-  naturePersona: { zh: "\u8BFB\u81EA Persona\uFF08\u6539\u4E86 Persona \u540E\u70B9\u300C\u66F4\u65B0\u672C\u5C40\u8EAB\u4EFD\u300D\u91CD\u8BFB\uFF09", en: "From the Persona (after changing it, use \u201CUpdate this game's identity\u201D to read it again)" },
+  naturePersona: { zh: "\u8BFB\u81EA\u73A9\u5BB6\u4EBA\u8BBE\uFF08\u6539\u4E86\u4EBA\u8BBE\u540E\u70B9\u300C\u66F4\u65B0\u672C\u5C40\u8EAB\u4EFD\u300D\u91CD\u8BFB\uFF09", en: "From the Persona (after changing it, use \u201CUpdate this game's identity\u201D to read it again)" },
   natureFrom: { zh: "\u4ECE\u300C{e}\u300D\u8D77", en: 'From "{e}"' },
   natureUntil: { zh: "\uFF0C\u5230\u300C{e}\u300D\u4E3A\u6B62", en: ', until "{e}"' },
   natureState_now: { zh: "\u5F53\u524D\u751F\u6548", en: "In force" },
@@ -36456,7 +36467,7 @@ var D = {
   notifyBodyOk: { zh: "{name} \xB7 \u56DE\u590D {n}\u5B57 \xB7 \u7528\u65F6 {t}", en: "{name} \xB7 {n} chars \xB7 took {t}" },
   notifyMarkOk: { zh: "\u2713 \u56DE\u590D\u5B8C\u6210", en: "\u2713 Reply ready" },
   notifyMarkFail: { zh: "\u2717 \u56DE\u5408\u5931\u8D25", en: "\u2717 Turn failed" },
-  followHoraeTime: { zh: "\u6545\u4E8B\u65F6\u95F4\u8DDF\u968F Horae", en: "Follow Horae story time" },
+  followHoraeTime: { zh: "\u6545\u4E8B\u65F6\u95F4\u8DDF\u968F\u65F6\u95F4\u8FFD\u8E2A\uFF08Horae\uFF09", en: "Follow Horae story time" },
   followHoraeTimeTip: { zh: "\u88C5\u4E86 Horae \u65F6\uFF1A\u6BCF\u4E2A\u65B0\u56DE\u5408\u4ECE Horae \u8BB0\u5F55\u7684\u65F6\u95F4\u5F00\u59CB\uFF08\u5B83\u6BCF\u56DE\u5408\u90FD\u4F1A\u63A8\u7B97\u65F6\u95F4\uFF09\u3002\n\u672C\u56DE\u5408\u672C\u8EAB\u7ECF\u8FC7\u7684\u65F6\u95F4\u4ECD\u7531\u4E16\u754C\u7EC7\u673A\u4F30\u7B97\u3002\u6CA1\u6709 Horae \u6216 Horae \u5C1A\u672A\u66F4\u65B0\u65F6\u81EA\u52A8\u4E0D\u7528\u3002", en: "With Horae installed: each new turn starts at the story time Horae recorded (it estimates time every turn).\nThe time the turn itself takes is still estimated by \u4E16\u754C\u7EC7\u673A. Not used without Horae or while Horae is not up to date." },
   replyLengthPlaceholder: { zh: "\u4F8B\u5982\uFF1A\u6B63\u6587\u7EA6800~1200\u5B57", en: "e.g. about 600-900 words" },
   lastTurn: { zh: "\u4E0A\u4E00\u56DE\u5408", en: "Last turn" },
@@ -36521,7 +36532,7 @@ var D = {
   thinking: { zh: "\u5176\u4E2D\u601D\u8003", en: "thinking" },
   limit: { zh: "\u4E0A\u9650", en: "limit" },
   step_extract_user: { zh: "\u8BFB\u53D6\u73A9\u5BB6\u8F93\u5165", en: "read input" },
-  step_profile: { zh: "\u8BFB\u53D6 Persona", en: "read Persona" },
+  step_profile: { zh: "\u8BFB\u53D6\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09", en: "read Persona" },
   step_world_changes: { zh: "\u8BFB\u53D6\u672C\u5C40\u8BBE\u5B9A", en: "read this game\u2019s world changes" },
   step_integrate: { zh: "\u4E16\u754C\u53CD\u5E94", en: "world reaction" },
   step_leap: { zh: "\u89C4\u5212\u65F6\u95F4\u8DF3\u8DC3", en: "plan time leap" },
@@ -36539,7 +36550,7 @@ var D = {
   leapDesc: { zh: "\u8FD9\u6BB5\u65F6\u95F4\u91CC\u4F60\u7684\u89D2\u8272\u505A\u4EC0\u4E48", en: "What your character does in this time" },
   leapDescPh: { zh: "\u548C\u666E\u901A\u56DE\u590D\u4E00\u6837\u5199\u7ED9 GM\uFF0C\u4F8B\u5982\uFF1A\u671F\u95F4\u6211\u53BB\u4E0A\u5927\u5B66\uFF0C\u4EA4\u4E86\u4E2A\u670B\u53CB\u2026\u2026", en: "Write it like an ordinary reply to the GM, e.g. I go to university and make a friend\u2026" },
   leapInsert: { zh: "\u586B\u5165\u56DE\u590D\u6846", en: "Put in the reply box" },
-  leapHint: { zh: "\u4F1A\u5728\u56DE\u590D\u6846\u91CC\u5199\u5165 {{time_leap:\u65F6\u95F4}} \u548C\u4F60\u7684\u63CF\u8FF0\uFF0C\u68C0\u67E5\u540E\u7167\u5E38\u53D1\u9001\u3002\u624B\u52A8\u8F93\u5165\u8FD9\u6BB5\u6307\u4EE4\u4E5F\u4E00\u6837\u6709\u6548\u3002\u8DE8\u8FC7\u7684\u539F\u4F5C\u5185\u5BB9\u5F88\u591A\u65F6\uFF0C\u4F1A\u6309\u5386\u53F2\u5305\u7684\u7BC7\u7AE0\u5EFA\u8BAE\u5206\u51E0\u7AE0\uFF0C\u6BCF\u7AE0\u4E00\u6761\u56DE\u590D\u3002\u8DF3\u8DC3\u671F\u95F4 GM \u53EF\u4EE5\u66FF\u4F60\u7684\u89D2\u8272\u8BF4\u8BDD\u3001\u505A\u51B3\u5B9A\uFF1B\u843D\u5730\u540E\u7684\u573A\u666F\u6062\u590D\u4F60\u5E73\u65F6\u7684\u8BBE\u7F6E\u3002HARD \u4E8B\u4EF6\u4E00\u5B9A\u4F1A\u53D1\u751F\uFF0C\u63CF\u8FF0\u4E0E\u4E4B\u51B2\u7A81\u65F6\u8FD9\u6761\u6D88\u606F\u4F1A\u88AB\u6253\u56DE\u3002", en: "Writes {{time_leap:time}} and your description into the reply box; check it and send as usual. Typing the directive yourself works the same. A leap across a lot of story is offered in chapters along the arcs of the pack, one reply each. During the leap the GM may speak and decide for your character; the landing scene follows your usual settings. HARD events always happen: a description that rules one out is sent back." },
+  leapHint: { zh: "\u4F1A\u5728\u56DE\u590D\u6846\u91CC\u5199\u5165 {{time_leap:\u65F6\u95F4}} \u548C\u4F60\u7684\u63CF\u8FF0\uFF0C\u68C0\u67E5\u540E\u7167\u5E38\u53D1\u9001\u3002\u624B\u52A8\u8F93\u5165\u8FD9\u6BB5\u6307\u4EE4\u4E5F\u4E00\u6837\u6709\u6548\u3002\u8DE8\u8FC7\u7684\u539F\u4F5C\u5185\u5BB9\u5F88\u591A\u65F6\uFF0C\u4F1A\u6309\u5386\u53F2\u5305\u7684\u7BC7\u7AE0\u5EFA\u8BAE\u5206\u51E0\u7AE0\uFF0C\u6BCF\u7AE0\u4E00\u6761\u56DE\u590D\u3002\u8DF3\u8DC3\u671F\u95F4 GM \u53EF\u4EE5\u66FF\u4F60\u7684\u89D2\u8272\u8BF4\u8BDD\u3001\u505A\u51B3\u5B9A\uFF1B\u843D\u5730\u540E\u7684\u573A\u666F\u6062\u590D\u4F60\u5E73\u65F6\u7684\u8BBE\u7F6E\u3002\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD \u4E8B\u4EF6\uFF09\u4E00\u5B9A\u4F1A\u53D1\u751F\uFF0C\u63CF\u8FF0\u4E0E\u4E4B\u51B2\u7A81\u65F6\u8FD9\u6761\u6D88\u606F\u4F1A\u88AB\u6253\u56DE\u3002", en: "Writes {{time_leap:time}} and your description into the reply box; check it and send as usual. Typing the directive yourself works the same. A leap across a lot of story is offered in chapters along the arcs of the pack, one reply each. During the leap the GM may speak and decide for your character; the landing scene follows your usual settings. HARD events always happen: a description that rules one out is sent back." },
   leapBad: { zh: "\u8BFB\u4E0D\u51FA\u8FD9\u4E2A\u65F6\u95F4\u3002\u683C\u5F0F\u540C\u5F00\u59CB\u65F6\u95F4\uFF1AD1500 08:00 \u6216 2004-10-10 08:00", en: "Cannot read this time. Same format as the start time: D1500 08:00 or 2004-10-10 08:00" },
   leapBack: { zh: "\u53EA\u80FD\u5F80\u540E\u8DF3\uFF08\u73B0\u5728\u662F {now}\uFF09", en: "A leap only goes forward (now: {now})" },
   years: { zh: "\u5E74", en: "years" },
@@ -36559,7 +36570,7 @@ var D = {
   step_evaluate: { zh: "\u6838\u5BF9\u4E00\u81F4\u6027", en: "review" },
   step_adjudicate: { zh: "\u5E55\u540E\u4E8B\u4EF6", en: "offscreen" },
   step_impact: { zh: "\u5F71\u54CD\u8BC4\u4F30", en: "impact" },
-  step_horae: { zh: "\u7B49\u5F85 Horae", en: "wait for Horae" },
+  step_horae: { zh: "\u7B49\u5F85\u65F6\u95F4\u8FFD\u8E2A\uFF08Horae\uFF09", en: "wait for Horae" },
   step_reconcile: { zh: "\u6574\u7406\u5DF2\u6709\u6D88\u606F", en: "reconcile" },
   step_living_world: { zh: "\u6D3B\u4E16\u754C\u6F14\u5316", en: "Living World" },
   spoilers: { zh: "\u663E\u793A\u5267\u900F\uFF08\u672A\u6765\u951A\u70B9\u4E0E\u8BA1\u5212\uFF09", en: "Show spoilers (future anchors and plans)" },
@@ -36614,7 +36625,8 @@ var D = {
   niOff: { zh: "\u6B64\u5BF9\u8BDD\u5728 1.4.0 \u4E4B\u524D\u7ED1\u5B9A\uFF0C\u672A\u542F\u7528\u53D9\u4E8B\u878D\u5165\uFF08\u4E16\u754C\u4E3B\u52A8\u53CD\u5E94\uFF09\u3002", en: "This chat was bound before 1.4.0; narrative integration is not part of it." },
   niSource: { zh: "\u8BFB\u53D6\u81EA Persona \u63CF\u8FF0\uFF08{n} \u5B57\uFF0C\u7B2C {rev} \u7248\uFF09\uFF0C\u5305\u62EC Persona Library \u5DF2\u542F\u7528\u7684\u989D\u5916\u5206\u7C7B\u3002", en: "Read from the Persona description ({n} characters, revision {rev}), including enabled Persona Library sections." },
   niSourceCore: { zh: "\u8BFB\u53D6\u81EA Persona Library \u7684\u4E3B\u63CF\u8FF0\uFF08{n} \u5B57\uFF0C\u7B2C {rev} \u7248\uFF09\uFF0C\u989D\u5916\u5206\u7C7B\u5DF2\u5FFD\u7565\u3002", en: "Read from the Persona Library core text ({n} characters, revision {rev}); Additional Sections ignored." },
-  secPersona: { zh: "Persona", en: "Persona" },
+  secPersona: { zh: "\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09", en: "Persona" },
+  secCopilot: { zh: "AI \u8BB8\u613F\u526F\u9A7E\uFF08Copilot\uFF09", en: "Copilot" },
   ignorePersonaSections: { zh: "\u4E16\u754C\u7EC7\u673A\u5FFD\u7565 Persona Library \u7684\u989D\u5916\u5206\u7C7B", en: "\u4E16\u754C\u7EC7\u673A ignores Persona Library sections" },
   niJobsToggle: { zh: "\u5C0F\u4EFB\u52A1\uFF08\u7A7A\u95F2\u65E5\u7531\u4E16\u754C\u6D3E\u7ED9\u4F60\u7684\u5C0F\u4EFB\u52A1\uFF09", en: "Small jobs (offered by the world on free days)" },
   hoTitle: { zh: "\u8C01\u8981\u627E\u4F60\u9EBB\u70E6", en: "Who is coming for you" },
@@ -36826,7 +36838,7 @@ Affects later reads only: in a started chat, use "Update this game's identity" o
   cpBtn: { zh: "\u8BB8\u613F", en: "Copilot" },
   cpPendingBtn: { zh: "\u8BB8\u613F\uFF1A\u5F85\u6279\u51C6", en: "Copilot: approve?" },
   cpTip: { zh: "\u6E38\u620F\u5361\u4F4F\u65F6\uFF0C\u8BA9 copilot \u6309\u4F60\u7684\u613F\u671B\u66F4\u6B63\u8D26\u76EE\u3002\u5B83\u7684\u63D0\u8BAE\u5148\u7531\u5F15\u64CE\u8BD5\u8DD1\uFF0C\u901A\u8FC7\u4E86\u624D\u7ED9\u4F60\u770B\u3002", en: "When the game is stuck, the copilot corrects the records as you wish. The engine tries its proposal first; you only see one that works." },
-  cpTitle: { zh: "Copilot\uFF08\u8BB8\u613F\uFF09", en: "Copilot" },
+  cpTitle: { zh: "AI \u8BB8\u613F\u526F\u9A7E\uFF08Copilot\uFF09", en: "Copilot" },
   cpCardTip: { zh: "\u5BF9\u8BDD\u5361\u4F4F\u3001\u73A9\u4E0D\u4E0B\u53BB\u65F6\uFF08\u56DE\u590D\u6BCF\u4E00\u7A3F\u90FD\u88AB\u6253\u56DE\uFF0C\u6216\u5F15\u64CE\u505C\u5728\u67D0\u6761\u6D88\u606F\u4E0A\uFF09\uFF0C\u5728\u72B6\u6001\u680F\u70B9\u300C\u8BB8\u613F\u300D\uFF0C\u7528\u81EA\u5DF1\u7684\u8BDD\u8BF4\u60F3\u600E\u6837\u3002Copilot \u63D0\u51FA\u66F4\u6B63\uFF0C\u5F15\u64CE\u5148\u5E26\u7740\u5B83\u8BD5\u8DD1\uFF1B\u8DD1\u901A\u4E86\u624D\u4EA4\u7ED9\u4F60\u6279\u51C6\uFF0C\u4E00\u4EFD\u66F4\u6B63\u53EA\u80FD\u6574\u4EFD\u6279\u51C6\u6216\u62D2\u7EDD\u3002", en: "When the conversation is stuck (every draft sent back, or the engine stopped at a message), press Copilot in the status bar and say what you want. The copilot proposes a correction and the engine tries it first; only one that works is put before you, to approve or refuse whole." },
   cpProfile: { zh: "Copilot \u7528\u7684\u6A21\u578B", en: "Model for the copilot" },
   cpProfileTip: { zh: "Copilot \u7528\u54EA\u4E2A\u8FDE\u63A5\u914D\u7F6E\u3002\u9ED8\u8BA4\u548C\u5206\u6790\u7528\u540C\u4E00\u4E2A\uFF1B\u60F3\u8BA9\u5B83\u66F4\u53EF\u9760\uFF0C\u53EF\u4EE5\u9009\u4E00\u4E2A\u66F4\u5F3A\u7684\u6A21\u578B\u3002\u5B83\u7528\u90A3\u4E2A\u914D\u7F6E\u81EA\u5DF1\u7684\u9884\u8BBE\u53C2\u6570\u3002", en: "Which connection profile the copilot uses. By default the analysis connection; pick a stronger model to make it more reliable. It uses that profile's own preset." },
@@ -37032,7 +37044,7 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   g_st_unresolved: { zh: "\u65F6\u95F4\u5DF2\u8FC7\uFF0C\u4E0B\u6B21\u65F6\u95F4\u63A8\u8FDB\u65F6\u7ED3\u7B97", en: "Window past; settled when time next moves on" },
   g_st_unscheduled: { zh: "\u65F6\u95F4\u4E0D\u660E\uFF08\u80CC\u666F\uFF09", en: "Time unknown (background)" },
   g_st_runtime: { zh: "\u672C\u5C40\u4E8B\u4EF6", en: "Story event" },
-  g_lane_HARD: { zh: "HARD \u5FC5\u7136", en: "HARD \u2014 must happen" },
+  g_lane_HARD: { zh: "\u5FC5\u8FBE\u4E3B\u7EBF\uFF08HARD\uFF09", en: "HARD \u2014 must happen" },
   g_lane_SOFT: { zh: "SOFT \u91CD\u8981", en: "SOFT \u2014 default course" },
   g_lane_FREE: { zh: "FREE \u80CC\u666F", en: "FREE \u2014 background" },
   g_lane_RUNTIME: { zh: "\u672C\u5C40\u4E8B\u4EF6", en: "Story events" },
@@ -39454,7 +39466,7 @@ function projectPlayerIdentity(index, c) {
 
 // src/core/runtime/types.ts
 var STORAGE_VERSION = 1;
-var ENGINE_RELEASE = "2.0.0";
+var ENGINE_RELEASE = "2.0.1";
 
 // src/core/runtime/lore.ts
 var norm = (s) => s.normalize("NFKC").trim().toLowerCase();
@@ -42349,6 +42361,102 @@ function recordPanelRelations(idx, interp, player, panel2) {
 }
 
 // src/core/ui/network.ts
+var LARGE_SHOW_ALL_WARN_THRESHOLD = 200;
+function networkPageSize(w) {
+  return w <= 760 ? 8 : w < 1250 ? 16 : 24;
+}
+function layoutRoundsForCount(nodeCount) {
+  if (nodeCount > 1200) return { rounds: 4, pullRounds: 1 };
+  if (nodeCount > 600) return { rounds: 6, pullRounds: 3 };
+  if (nodeCount > 260) return { rounds: 12, pullRounds: 8 };
+  return { rounds: 24, pullRounds: 16 };
+}
+function isPlayedEventNode(n) {
+  if (n.masked) return false;
+  return n.lane === "RUNTIME" || n.status === "runtime" || n.status === "occurred" || n.status === "diverged" || !!n.inProgress;
+}
+function filterPlayedEventsGraph(g) {
+  const nodes = g.nodes.filter(isPlayedEventNode);
+  const ids = new Set(nodes.map((n) => n.id));
+  return { ...g, nodes, edges: g.edges.filter((e) => ids.has(e.from) && ids.has(e.to)) };
+}
+function parseRgbColor(raw2) {
+  const s = typeof raw2 === "string" ? raw2.trim().toLowerCase() : "";
+  if (!s || s === "transparent") return null;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
+  if (hex) {
+    const h = hex[1];
+    if (h.length === 3 || h.length === 4) {
+      return {
+        r: parseInt(h[0] + h[0], 16),
+        g: parseInt(h[1] + h[1], 16),
+        b: parseInt(h[2] + h[2], 16),
+        a: h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1
+      };
+    }
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1
+    };
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(s);
+  if (rgb) {
+    let a = 1;
+    if (rgb[4] !== void 0) {
+      a = rgb[4].endsWith("%") ? Number(rgb[4].slice(0, -1)) / 100 : Number(rgb[4]);
+    }
+    const r = Number(rgb[1]), g = Number(rgb[2]), b = Number(rgb[3]);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b) && Number.isFinite(a)) {
+      return { r, g, b, a };
+    }
+  }
+  return null;
+}
+function detectCanvasLightTheme(root) {
+  const readThemeAttr = (el) => {
+    if (!el) return null;
+    const ce = el.dataset?.ceTheme ?? el.getAttribute?.("data-ce-theme");
+    if (ce === "light" || ce === "dark") return ce;
+    const th = el.dataset?.theme ?? el.getAttribute?.("data-theme");
+    if (th === "light" || th === "dark") return th;
+    return null;
+  };
+  if (root) {
+    try {
+      const ceHost = typeof root.closest === "function" ? root.closest("[data-ce-theme]") : null;
+      const ceVal = readThemeAttr(ceHost ?? root);
+      if (ceVal) return ceVal === "light";
+      const thHost = typeof root.closest === "function" ? root.closest("[data-theme]") : null;
+      const thVal = readThemeAttr(thHost);
+      if (thVal) return thVal === "light";
+    } catch {
+    }
+  }
+  const doc = typeof document !== "undefined" ? document : null;
+  const docTheme = readThemeAttr(doc?.documentElement);
+  if (docTheme) return docTheme === "light";
+  const bodyTheme = readThemeAttr(doc?.body);
+  if (bodyTheme) return bodyTheme === "light";
+  const getStyle = typeof getComputedStyle === "function" ? getComputedStyle : typeof window !== "undefined" && typeof window.getComputedStyle === "function" ? window.getComputedStyle : null;
+  if (getStyle) {
+    for (const target of [root, doc?.body, doc?.documentElement]) {
+      if (!target) continue;
+      try {
+        const st = getStyle(target);
+        const bg = st?.backgroundColor || st?.getPropertyValue?.("background-color") || "";
+        const parsed = parseRgbColor(bg);
+        if (parsed && parsed.a >= 0.45) {
+          const lum = (0.2126 * parsed.r + 0.7152 * parsed.g + 0.0722 * parsed.b) / 255;
+          return lum >= 0.55;
+        }
+      } catch {
+      }
+    }
+  }
+  return false;
+}
 var isIdentityEdgeKey = (k) => k === "SameBody" || k === "LinkedMind";
 function communityPairKey(a, b) {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -42361,7 +42469,7 @@ var netDefaults = () => ({
   anchor: "",
   hidden: /* @__PURE__ */ new Set(),
   labels: true,
-  light: true,
+  light: false,
   fold: false,
   showAll: false,
   colorByCommunity: false
@@ -42379,8 +42487,8 @@ var arcID = (id2) => "arc:" + id2;
 var eventID = (id2) => "event:" + id2;
 function makeNetwork(g, pairs, options2, w, h) {
   const narrow = w <= 760;
-  const pageSize3 = narrow ? 8 : w < 1250 ? 16 : 24;
-  const showAll = !g && !!options2.showAll;
+  const pageSize3 = networkPageSize(w);
+  const showAll = !!options2.showAll;
   const pool = /* @__PURE__ */ new Map(), types2 = /* @__PURE__ */ new Map(), kinds2 = /* @__PURE__ */ new Map();
   const links = [];
   const add2 = (id2, title3, kind, event) => {
@@ -42474,7 +42582,8 @@ function makeNetwork(g, pairs, options2, w, h) {
   const size2 = showAll ? total : pageSize3;
   const pages = showAll ? 1 : Math.max(1, Math.ceil(total / pageSize3));
   const largeGraph = nodes.length > 40 || showAll && total > pageSize3;
-  const result = { nodes, edges, types: types2, kinds: kinds2, width: 0, height: 0, compact: narrow, page: showAll ? 0 : options2.page, pages, total, size: size2, showAll, largeGraph };
+  const hugeGraph = showAll && total > LARGE_SHOW_ALL_WARN_THRESHOLD || nodes.length > 300;
+  const result = { nodes, edges, types: types2, kinds: kinds2, width: 0, height: 0, compact: narrow, page: showAll ? 0 : options2.page, pages, total, size: size2, showAll, largeGraph, hugeGraph };
   layoutNetwork(result, options2.anchor, w, h);
   return result;
 }
@@ -42561,57 +42670,92 @@ function arrangeClustered(net, anchor) {
       const TARGET_MIN = 12, TARGET_MAX = 18, MERGE_CAP = 22;
       const unassigned = new Set(comp.members);
       const sorted = [...comp.members].sort(nodePri);
-      const freeDeg = (u) => {
-        let c = 0;
-        for (const nb of adj[u]) if (unassigned.has(nb)) c++;
-        return c;
+      const hugeComp = comp.members.length > 320;
+      const freeDegArr = new Int32Array(n);
+      for (const u of comp.members) freeDegArr[u] = adj[u].length;
+      const claim = (u) => {
+        unassigned.delete(u);
+        for (const nb of adj[u]) if (unassigned.has(nb)) freeDegArr[nb]--;
       };
+      let hubCursor = 0;
       while (unassigned.size > 0) {
         let hub = -1;
-        for (const u of sorted) {
-          if (!unassigned.has(u)) continue;
-          if (anchor && nodes[u].id === anchor || nodes[u].player) {
-            hub = u;
-            break;
-          }
-        }
-        if (hub < 0) {
-          let bestFree = -1;
+        if (hugeComp) {
+          while (hubCursor < sorted.length && !unassigned.has(sorted[hubCursor])) hubCursor++;
+          if (hubCursor < sorted.length) hub = sorted[hubCursor];
+        } else {
           for (const u of sorted) {
             if (!unassigned.has(u)) continue;
-            const fd = freeDeg(u);
-            if (fd > bestFree) {
-              bestFree = fd;
+            if (anchor && nodes[u].id === anchor || nodes[u].player) {
               hub = u;
+              break;
+            }
+          }
+          if (hub < 0) {
+            let bestFree = -1;
+            for (const u of sorted) {
+              if (!unassigned.has(u)) continue;
+              const fd = freeDegArr[u];
+              if (fd > bestFree) {
+                bestFree = fd;
+                hub = u;
+              }
             }
           }
         }
+        if (hub < 0) break;
         const cluster = [hub];
-        unassigned.delete(hub);
+        claim(hub);
         const inCluster = /* @__PURE__ */ new Set([hub]);
         const linksToCluster = (u) => {
           let c = 0;
           for (const nb of adj[u]) if (inCluster.has(nb)) c++;
           return c;
         };
-        const hop1 = adj[hub].filter((nb) => unassigned.has(nb)).sort((a, b) => linksToCluster(b) - linksToCluster(a) || freeDeg(a) - freeDeg(b) || nodes[a].degree - nodes[b].degree || nodes[a].id.localeCompare(nodes[b].id));
+        const hop1 = adj[hub].filter((nb) => unassigned.has(nb)).sort((a, b) => linksToCluster(b) - linksToCluster(a) || freeDegArr[a] - freeDegArr[b] || nodes[a].degree - nodes[b].degree || nodes[a].id.localeCompare(nodes[b].id));
         for (const nb of hop1) {
           if (cluster.length >= TARGET_MAX) break;
           cluster.push(nb);
-          unassigned.delete(nb);
+          claim(nb);
           inCluster.add(nb);
         }
         if (cluster.length < TARGET_MIN && unassigned.size > 0) {
           const frontier = /* @__PURE__ */ new Set();
-          for (const u of cluster) for (const nb of adj[u]) if (unassigned.has(nb)) frontier.add(nb);
+          const frontierCap = hugeComp ? 64 : Infinity;
+          for (const u of cluster) {
+            for (const nb of adj[u]) {
+              if (unassigned.has(nb)) {
+                frontier.add(nb);
+                if (frontier.size >= frontierCap) break;
+              }
+            }
+            if (frontier.size >= frontierCap) break;
+          }
           while (cluster.length < TARGET_MAX && frontier.size > 0) {
-            const cand = [...frontier].sort((a, b) => linksToCluster(b) - linksToCluster(a) || freeDeg(a) - freeDeg(b) || nodes[a].id.localeCompare(nodes[b].id))[0];
+            let cand = -1, bestLinks = -1, bestFree = Infinity;
+            for (const u of frontier) {
+              if (!unassigned.has(u)) continue;
+              const lc = linksToCluster(u);
+              const fd = freeDegArr[u];
+              if (cand < 0 || lc > bestLinks || lc === bestLinks && fd < bestFree || lc === bestLinks && fd === bestFree && nodes[u].id < nodes[cand].id) {
+                cand = u;
+                bestLinks = lc;
+                bestFree = fd;
+              }
+            }
+            if (cand < 0) break;
             frontier.delete(cand);
-            if (!unassigned.has(cand)) continue;
             cluster.push(cand);
-            unassigned.delete(cand);
+            claim(cand);
             inCluster.add(cand);
-            for (const nb of adj[cand]) if (unassigned.has(nb)) frontier.add(nb);
+            if (frontier.size < frontierCap) {
+              for (const nb of adj[cand]) {
+                if (unassigned.has(nb)) {
+                  frontier.add(nb);
+                  if (frontier.size >= frontierCap) break;
+                }
+              }
+            }
           }
         }
         raw2.push(cluster);
@@ -42621,41 +42765,115 @@ function arrangeClustered(net, anchor) {
         const tiny = [];
         for (const c of raw2) (c.length < 4 ? tiny : kept).push(c);
         if (!kept.length) kept.push(tiny.shift());
+        const ownerCluster = new Int32Array(n).fill(-1);
+        kept.forEach((target, ti) => {
+          for (const u of target) ownerCluster[u] = ti;
+        });
         for (const frag of tiny) {
-          let bestIdx = 0, bestScore = -1;
-          kept.forEach((target, ti) => {
-            const set = new Set(target);
-            let links = 0;
-            for (const u of frag) for (const nb of adj[u]) if (set.has(nb)) links++;
-            const room = target.length < MERGE_CAP ? 100 : 0;
-            const sc = links * 1e3 + room - target.length;
-            if (sc > bestScore) {
-              bestScore = sc;
-              bestIdx = ti;
+          const counts = /* @__PURE__ */ new Map();
+          for (const u of frag) {
+            for (const nb of adj[u]) {
+              const ti = ownerCluster[nb];
+              if (ti >= 0) counts.set(ti, (counts.get(ti) || 0) + 1);
             }
-          });
+          }
+          let bestIdx = 0, bestScore = -Infinity;
+          if (counts.size > 0) {
+            for (const [ti, links] of counts) {
+              const tLen = kept[ti].length;
+              const sc = links * 1e3 + (tLen < MERGE_CAP ? 100 : 0) - tLen;
+              if (sc > bestScore || sc === bestScore && ti < bestIdx) {
+                bestScore = sc;
+                bestIdx = ti;
+              }
+            }
+          } else {
+            for (let ti = 0; ti < kept.length; ti++) {
+              const tLen = kept[ti].length;
+              const sc = (tLen < MERGE_CAP ? 100 : 0) - tLen;
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestIdx = ti;
+              }
+            }
+          }
           kept[bestIdx].push(...frag);
+          for (const u of frag) ownerCluster[u] = bestIdx;
         }
         raw2.length = 0;
         raw2.push(...kept);
       }
-      const ordered = [raw2.shift()];
-      const placedSet = new Set(ordered[0]);
-      while (raw2.length) {
-        let bestI = 0, bestLinks = -1;
-        raw2.forEach((c, ri) => {
-          let links = 0;
-          for (const u of c) for (const nb of adj[u]) if (placedSet.has(nb)) links++;
-          if (links > bestLinks || links === bestLinks && c.length > raw2[bestI].length) {
-            bestLinks = links;
-            bestI = ri;
+      if (raw2.length > 1) {
+        if (raw2.length <= 64) {
+          const ordered = [raw2.shift()];
+          const placedSet = new Set(ordered[0]);
+          while (raw2.length) {
+            let bestI = 0, bestLinks = -1;
+            raw2.forEach((c, ri) => {
+              let links = 0;
+              for (const u of c) for (const nb of adj[u]) if (placedSet.has(nb)) links++;
+              if (links > bestLinks || links === bestLinks && c.length > raw2[bestI].length) {
+                bestLinks = links;
+                bestI = ri;
+              }
+            });
+            const next = raw2.splice(bestI, 1)[0];
+            ordered.push(next);
+            for (const u of next) placedSet.add(u);
           }
-        });
-        const next = raw2.splice(bestI, 1)[0];
-        ordered.push(next);
-        for (const u of next) placedSet.add(u);
+          raw2.push(...ordered);
+        } else {
+          const rawOwner = new Int32Array(n).fill(-1);
+          raw2.forEach((c, ri) => {
+            for (const u of c) rawOwner[u] = ri;
+          });
+          const cAdj = Array.from({ length: raw2.length }, () => /* @__PURE__ */ new Map());
+          for (let ri = 0; ri < raw2.length; ri++) {
+            for (const u of raw2[ri]) {
+              for (const nb of adj[u]) {
+                const oi = rawOwner[nb];
+                if (oi >= 0 && oi !== ri) cAdj[ri].set(oi, (cAdj[ri].get(oi) || 0) + 1);
+              }
+            }
+          }
+          const done = new Uint8Array(raw2.length);
+          const placedLinkScore = new Int32Array(raw2.length);
+          const frontierCl = /* @__PURE__ */ new Set();
+          const ordered = [];
+          const pickCluster = (ri) => {
+            done[ri] = 1;
+            frontierCl.delete(ri);
+            ordered.push(raw2[ri]);
+            for (const [oi, w] of cAdj[ri]) {
+              if (!done[oi]) {
+                placedLinkScore[oi] += w;
+                frontierCl.add(oi);
+              }
+            }
+          };
+          pickCluster(0);
+          let fallbackPtr = 1;
+          while (ordered.length < raw2.length) {
+            let bestI = -1, bestLinks = -1;
+            if (frontierCl.size) {
+              for (const oi of frontierCl) {
+                const sc = placedLinkScore[oi];
+                if (bestI < 0 || sc > bestLinks || sc === bestLinks && raw2[oi].length > raw2[bestI].length) {
+                  bestI = oi;
+                  bestLinks = sc;
+                }
+              }
+            } else {
+              while (fallbackPtr < raw2.length && done[fallbackPtr]) fallbackPtr++;
+              bestI = fallbackPtr;
+            }
+            if (bestI < 0 || bestI >= raw2.length) break;
+            pickCluster(bestI);
+          }
+          raw2.length = 0;
+          raw2.push(...ordered);
+        }
       }
-      raw2.push(...ordered);
     }
     for (const members of raw2) {
       const cid = allClusters.length;
@@ -42729,14 +42947,58 @@ function arrangeClustered(net, anchor) {
     }
   }
   const placed2 = [];
+  const pCell = 360;
+  const invPCell = 1 / pCell;
+  const placedGrid = /* @__PURE__ */ new Map();
+  const placedByComp = /* @__PURE__ */ new Map();
+  const manyClusters = allClusters.length > 80;
+  const angleStep = manyClusters ? 0.44 : 0.34;
+  const radialStep = manyClusters ? 30 : 18;
+  const maxSteps = manyClusters ? 3200 : 6e3;
+  let globalExtent = 0;
+  const addToPlacedGrid = (pi, cx, cy, r) => {
+    const x0 = Math.floor((cx - r) * invPCell), x1 = Math.floor((cx + r) * invPCell);
+    const y0 = Math.floor((cy - r) * invPCell), y1 = Math.floor((cy + r) * invPCell);
+    for (let gx = x0; gx <= x1; gx++) {
+      for (let gy = y0; gy <= y1; gy++) {
+        const gk = (gx + 32768) * 65536 + (gy + 32768);
+        let b = placedGrid.get(gk);
+        if (!b) {
+          b = [];
+          placedGrid.set(gk, b);
+        }
+        b.push(pi);
+      }
+    }
+  };
+  const fitsAt = (tx, ty, clRadius, compIdx) => {
+    const reach = clRadius + 112;
+    const x0 = Math.floor((tx - reach) * invPCell), x1 = Math.floor((tx + reach) * invPCell);
+    const y0 = Math.floor((ty - reach) * invPCell), y1 = Math.floor((ty + reach) * invPCell);
+    for (let gx = x0; gx <= x1; gx++) {
+      for (let gy = y0; gy <= y1; gy++) {
+        const bucket = placedGrid.get((gx + 32768) * 65536 + (gy + 32768));
+        if (!bucket) continue;
+        for (const pi of bucket) {
+          const p = placed2[pi];
+          const pad4 = p.compIdx === compIdx ? 34 : 112;
+          const minD = clRadius + p.r + pad4;
+          const dx = tx - p.cx, dy = ty - p.cy;
+          if (dx * dx + dy * dy < minD * minD) return false;
+        }
+      }
+    }
+    return true;
+  };
   for (const cl of allClusters) {
     let cx = 0, cy = 0;
     if (placed2.length) {
-      const sameComp = placed2.filter((p) => p.compIdx === cl.compIdx);
+      const sameIdx = placedByComp.get(cl.compIdx);
       let ox = 0, oy = 0;
-      if (sameComp.length) {
+      if (sameIdx && sameIdx.length) {
         let wSum = 0;
-        for (const p of sameComp) {
+        for (const pi2 of sameIdx) {
+          const p = placed2[pi2];
           const w = (clusterLinks.get(cKey(cl.cid, p.cid)) || 0) + 0.25;
           ox += p.cx * w;
           oy += p.cy * w;
@@ -42746,22 +43008,12 @@ function arrangeClustered(net, anchor) {
         oy /= wSum;
       }
       let found = false;
-      for (let step2 = 0; step2 < 6e3; step2++) {
-        const angle = step2 * 0.34;
-        const dist = step2 === 0 ? 0 : 18 * angle;
+      for (let step2 = 0; step2 < maxSteps; step2++) {
+        const angle = step2 * angleStep;
+        const dist = step2 === 0 ? 0 : radialStep * angle;
         const tx = ox + Math.cos(angle) * dist;
         const ty = oy + Math.sin(angle) * dist;
-        let ok = true;
-        for (const p of placed2) {
-          const pad4 = p.compIdx === cl.compIdx ? 34 : 112;
-          const minD = cl.radius + p.r + pad4;
-          const dx = tx - p.cx, dy = ty - p.cy;
-          if (dx * dx + dy * dy < minD * minD) {
-            ok = false;
-            break;
-          }
-        }
-        if (ok) {
+        if (fitsAt(tx, ty, cl.radius, cl.compIdx)) {
           cx = tx;
           cy = ty;
           found = true;
@@ -42769,12 +43021,21 @@ function arrangeClustered(net, anchor) {
         }
       }
       if (!found) {
-        const maxExtent = Math.max(...placed2.map((p) => Math.hypot(p.cx, p.cy) + p.r));
-        cx = maxExtent + cl.radius + 120;
+        cx = globalExtent + cl.radius + 120;
         cy = 0;
       }
     }
+    const pi = placed2.length;
     placed2.push({ cx, cy, r: cl.radius, compIdx: cl.compIdx, cid: cl.cid });
+    addToPlacedGrid(pi, cx, cy, cl.radius);
+    let list2 = placedByComp.get(cl.compIdx);
+    if (!list2) {
+      list2 = [];
+      placedByComp.set(cl.compIdx, list2);
+    }
+    list2.push(pi);
+    const ext = Math.hypot(cx, cy) + cl.radius;
+    if (ext > globalExtent) globalExtent = ext;
     for (const u of cl.members) {
       const pt = cl.local.get(u);
       nodes[u].x = cx + pt.x;
@@ -42785,10 +43046,10 @@ function arrangeClustered(net, anchor) {
   const invCell = 1 / cellSize;
   const idealEdge = spacing * 1.18;
   const grid = /* @__PURE__ */ new Map();
-  const ROUNDS2 = 24;
+  const { rounds: ROUNDS2, pullRounds: PULL_ROUNDS } = layoutRoundsForCount(n);
   for (let iter = 0; iter < ROUNDS2; iter++) {
     const alpha = Math.max(0.08, 1 - iter / (ROUNDS2 + 2));
-    if (iter < 16) {
+    if (iter < PULL_ROUNDS) {
       const maxPull = 6 * alpha;
       for (const e of edges) {
         const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
@@ -43051,10 +43312,13 @@ function networkHtml(net, options2, people, communityOverlay) {
       <text y="${v.radius + 18}" text-anchor="middle">${esc(title3)}</text>${caption2}</g>`;
   }).join("");
   const range = pages > 1 ? t("netWindow").replace("{first}", String(page * size2 + 1)).replace("{last}", String(Math.min(total, (page + 1) * size2))).replace("{n}", String(total)) : total > 0 ? `${edges.length} / ${total}` : "";
-  const summaryRange = pages > 1 ? range : people && total > 0 ? tr("netShowingAll", "\u5F53\u524D\u663E\u793A {shown} / \u5171 {n} \u6761").replace("{shown}", String(edges.length)).replace("{n}", String(total)) : "";
+  const summaryRange = pages > 1 ? range : people && total > 0 ? tr("netShowingAll", "\u5F53\u524D\u663E\u793A {shown} / \u5171 {n} \u6761").replace("{shown}", String(edges.length)).replace("{n}", String(total)) : !people && net.showAll && total > 0 ? tr("netShowingAllEvents", "\u5F53\u524D\u663E\u793A\u5168\u90E8 {shown} / \u5171 {n} \u4EF6\u4E8B\u4EF6").replace("{shown}", String(nodes.filter((n) => n.kind === "Event").length)).replace("{n}", String(total)) : "";
   const focusedPill = focused ? `
       <div class="cn-comm-pill" data-slot="${normSlot(focused.colorIndex)}" data-community-id="${esc(focused.id)}"><i class="cn-comm-pill-dot" aria-hidden="true"></i><span class="cn-comm-pill-text">${esc(tr("graph.factionsFocusedPill", "\u5DF2\u805A\u7126\uFF1A{name}").replace("{name}", () => focused.name))}</span><button type="button" class="cn-comm-pill-clear" data-act="clear-community-focus" title="${esc(tr("graph.factionsClearFocus", "\u6E05\u9664\u805A\u7126"))}" aria-label="${esc(tr("graph.factionsClearFocus", "\u6E05\u9664\u805A\u7126"))}">\xD7</button></div>` : "";
-  return `<div class="cn-work" data-fold="${options2.fold}" data-light="${options2.light}" data-labels="${options2.labels}" data-large="${net.largeGraph}" data-show-all="${net.showAll}">
+  const pageJumpInput = `<input type="number" class="cn-page-jump" min="1" max="${pages}" value="${page + 1}" data-pages="${pages}" aria-label="${esc(tr("netPageJump", "\u8DF3\u8F6C\u5230\u6307\u5B9A\u5206\u7EC4"))}" title="${esc(tr("netPageJumpTip", "\u8F93\u5165\u7EC4\u53F7\u540E\u6309 Enter \u6216\u5931\u7126\u5373\u53EF\u8DF3\u8F6C"))}" inputmode="numeric">`;
+  const pageTpl = esc(t("netPage"));
+  const pageStatusHtml = pageTpl.includes("{p}") ? pageTpl.replace("{p}", pageJumpInput).replace("{n}", String(pages)) : `${pageJumpInput} / ${pages}`;
+  return `<div class="cn-work" data-fold="${options2.fold}" data-light="${options2.light}" data-labels="${options2.labels}" data-large="${net.largeGraph}" data-huge="${net.hugeGraph}" data-show-all="${net.showAll}">
     <aside class="cn-sidebar">
       <div class="cn-count">${stats.map(([n, k]) => `<div><b>${n}</b>${t(String(k))}</div>`).join("")}</div>
       ${summaryRange ? `<div class="cn-range">${esc(summaryRange)}</div>` : ""}
@@ -43078,11 +43342,20 @@ function networkHtml(net, options2, people, communityOverlay) {
       ${!nodes.length ? `<div class="cn-empty"><button data-act="all-layers">${t("netAll")}</button></div>` : ""}
       ${pages > 1 ? `<div class="cn-pagination" title="${esc(range)}">
         ${buttons("net-prev", "wlPrevious", "\u2039", page <= 0)}
-        <span>${t("netPage").replace("{p}", String(page + 1)).replace("{n}", String(pages))}</span>
+        <span class="cn-page-status">${pageStatusHtml}</span>
         ${buttons("net-next", "wlNext", "\u203A", page + 1 >= pages)}
       </div>` : ""}
       <div class="cn-zoom">${buttons("in", "wlIn", "\uFF0B")}${buttons("out", "wlOut", "\u2212")}${buttons("fit", "graphFit", "\u26F6")}</div>
     </div></div>`;
+}
+function emptyRelationsNetworkHtml(opts) {
+  if (opts.canEnableCanonBase) {
+    return `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card"><h4>${esc(tr("netEmptyStoryTitle", "\u672C\u5C40\u5C1A\u65E0\u4EBA\u7269\u5173\u7CFB\u8BB0\u5F55"))}</h4><p>${esc(t("relNoStory"))}</p><div class="cg-empty-actions"><button type="button" class="cn-enable-canon-base" data-act="enable-canon-base">${esc(tr("graph.factionsEmptyEnableBase", "\u5F00\u542F\u53E0\u52A0\u539F\u4F5C\u57FA\u7840\u5173\u7CFB"))}</button></div></div></div>`;
+  }
+  if (!opts.sharedOnly && opts.overlayEnabled) {
+    return `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card"><h4>${esc(tr("netEmptyStoryTitle", "\u672C\u5C40\u5C1A\u65E0\u4EBA\u7269\u5173\u7CFB\u8BB0\u5F55"))}</h4><p>${esc(tr("netEmptyStoryOverlay", "\u5DF2\u5F00\u542F\u53E0\u52A0\u539F\u4F5C\u57FA\u7840\u5173\u7CFB\uFF1B\u968F\u7740\u672C\u5C40\u89D2\u8272\u9646\u7EED\u51FA\u573A\uFF0C\u5DF2\u51FA\u573A\u89D2\u8272\u95F4\u7684\u539F\u4F5C\u5F00\u5C40\u5173\u7CFB\u4F1A\u81EA\u52A8\u5448\u73B0\u3002"))}</p></div></div>`;
+  }
+  return `<div class="cg-empty">${t(!opts.sharedOnly ? "relNoStory" : "relationsNone")}</div>`;
 }
 function relationEvidence(r) {
   const p = r.panel, shared2 = r.shared;
@@ -47035,6 +47308,12 @@ var GraphPanel = class {
     });
     this.el.addEventListener("keydown", (ev) => {
       if (ev.isComposing) return;
+      const pageJump = ev.target.closest(".cn-page-jump");
+      if (pageJump && ev.key === "Enter") {
+        ev.preventDefault();
+        this.commitNetworkPageJump(pageJump);
+        return;
+      }
       const target = ev.target.closest(".cn-node");
       if (target && (ev.key === "Enter" || ev.key === " ")) {
         ev.preventDefault();
@@ -47051,6 +47330,12 @@ var GraphPanel = class {
       if (mask && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) {
         ev.preventDefault();
         if (mask.dataset.maskKey) this.toggleSpoilerMask(mask.dataset.maskKey, true);
+      }
+    });
+    this.el.addEventListener("focusout", (ev) => {
+      const tg = ev.target;
+      if (tg?.classList?.contains("cn-page-jump")) {
+        this.commitNetworkPageJump(tg);
       }
     });
     this.el.addEventListener("compositionend", (ev) => this.onInput(ev));
@@ -47158,6 +47443,10 @@ var GraphPanel = class {
         clearTimeout(this.searchTimer);
         this.searchTimer = null;
       }
+      if (this.hugeResizeTimer) {
+        clearTimeout(this.hugeResizeTimer);
+        this.hugeResizeTimer = null;
+      }
       this.storyCollapsed = null;
       this.onPreviewEnd?.();
       this.returnFocus?.focus({ preventScroll: true });
@@ -47180,6 +47469,7 @@ var GraphPanel = class {
       this.relations = void 0;
       this.sharedOnly = false;
       this.includeCanonBase = false;
+      this.playedOnly = false;
       this.factionsView = false;
       this.factionsFilter = "all";
       this.focusedCommunityId = "";
@@ -47208,6 +47498,9 @@ var GraphPanel = class {
     }
   }
   netSettings = netDefaults();
+  lightOverride = null;
+  playedOnly = false;
+  hugeResizeTimer = null;
   network;
   selectedVertex = -1;
   focusedVertex = false;
@@ -47220,9 +47513,19 @@ var GraphPanel = class {
   overviewLoaded = false;
   activeCommunityOverlay;
   saveView;
+  isLightCanvas() {
+    if (this.lightOverride !== null) return this.lightOverride;
+    return detectCanvasLightTheme(this.el);
+  }
   configureView(settings, save) {
     this.saveView = save;
-    if (typeof settings?.light === "boolean") this.netSettings.light = settings.light;
+    if (typeof settings?.light === "boolean") {
+      this.lightOverride = settings.light;
+      this.netSettings.light = settings.light;
+    } else {
+      this.lightOverride = null;
+      this.netSettings.light = this.isLightCanvas();
+    }
     if (typeof settings?.labels === "boolean") this.netSettings.labels = settings.labels;
     if (typeof settings?.temporal === "boolean") this.temporal = settings.temporal;
     if (typeof settings?.table === "boolean") this.table = settings.table;
@@ -47290,15 +47593,82 @@ var GraphPanel = class {
     };
   }
   resetNetwork() {
-    const { light, labels: labels5, showAll, colorByCommunity } = this.netSettings;
-    this.netSettings = { ...netDefaults(), light, labels: labels5, showAll, colorByCommunity, fold: this.narrow() || this.el.classList.contains("cg-focus-mode") };
+    const { labels: labels5, showAll, colorByCommunity } = this.netSettings;
+    this.netSettings = { ...netDefaults(), light: this.isLightCanvas(), labels: labels5, showAll, colorByCommunity, fold: this.narrow() || this.el.classList.contains("cg-focus-mode") };
     this.network = void 0;
     this.activeCommunityOverlay = void 0;
     this.selectedVertex = -1;
     this.focusedVertex = false;
   }
+  mapNetworkEvents(view) {
+    if (!view) return null;
+    if (this.mode === "current" && this.panel === "map" && this.web && this.playedOnly) {
+      return filterPlayedEventsGraph(view);
+    }
+    return view;
+  }
+  mapCandidateCount() {
+    const g = this.data[this.mode];
+    if (!g) return 0;
+    const base2 = filteredGraph(g, this.filter, true);
+    const scoped = this.mapNetworkEvents(base2);
+    return scoped?.nodes.length ?? 0;
+  }
+  hasCanonBaseRelations(spoilers) {
+    if (!this.data.pack) return false;
+    try {
+      const canon = this.getRelations(false, "canon", false);
+      if ((canon?.rows.length ?? 0) > 0) return true;
+    } catch {
+    }
+    try {
+      const withOverlay = this.getRelations(spoilers, "story", true);
+      if ((withOverlay?.rows.length ?? 0) > 0) return true;
+    } catch {
+    }
+    return false;
+  }
+  syncNetworkModeBar(totalCount, pageSize3) {
+    const seg = this.el.querySelector(".cn-mode-seg");
+    if (!seg) return;
+    const allBtn = seg.querySelector('[data-act="net-show-all"]');
+    if (allBtn) allBtn.textContent = t("netShowAllCount").replace("{n}", String(totalCount));
+    const pagedBtn = seg.querySelector('[data-act="net-paged"]');
+    if (pagedBtn) pagedBtn.textContent = t("netPagedCount").replace("{n}", String(pageSize3));
+    const warnEl = seg.querySelector(".cn-all-warn");
+    if (totalCount > LARGE_SHOW_ALL_WARN_THRESHOLD) {
+      const tip2 = t("netShowAllWarn");
+      if (warnEl) {
+        warnEl.setAttribute("title", tip2);
+        warnEl.setAttribute("aria-label", tip2);
+      } else if (allBtn) {
+        allBtn.insertAdjacentHTML("afterend", `<span class="cn-all-warn" title="${esc4(tip2)}" aria-label="${esc4(tip2)}">\u26A0</span>`);
+      }
+    } else if (warnEl) {
+      warnEl.remove();
+    }
+  }
+  commitNetworkPageJump(input2) {
+    const net = this.network;
+    if (!net || net.pages <= 1) return;
+    const raw2 = Number.parseInt(String(input2.value ?? "").trim(), 10);
+    if (!Number.isFinite(raw2)) {
+      input2.value = String(net.page + 1);
+      return;
+    }
+    const clamped = Math.max(1, Math.min(net.pages, raw2));
+    const targetPage = clamped - 1;
+    input2.value = String(clamped);
+    if (targetPage === this.netSettings.page) return;
+    this.netSettings.page = targetPage;
+    this.selected = null;
+    this.selectedVertex = -1;
+    this.focusedVertex = false;
+    this.draw();
+  }
   drawNetwork(canvas, events, rows) {
     const settings = this.netSettings;
+    settings.light = this.isLightCanvas();
     this.el.querySelector('[data-act="layers"]')?.setAttribute("aria-expanded", String(!settings.fold));
     const w = Math.max(300, canvas.clientWidth - (settings.fold || this.narrow() ? 0 : 216));
     const h = Math.max(180, canvas.clientHeight - 58);
@@ -47307,13 +47677,14 @@ var GraphPanel = class {
     const overlay = this.panel === "relations" && this.loaded && this.getCommunities ? this.buildCommunityOverlay(this.communityOverview(this.loaded.spoilers)) : void 0;
     this.activeCommunityOverlay = overlay;
     canvas.innerHTML = networkHtml(g, settings, this.panel === "relations", overlay);
+    const pageJump = canvas.querySelector(".cn-page-jump");
+    if (pageJump) {
+      pageJump.addEventListener("blur", () => this.commitNetworkPageJump(pageJump));
+    }
     this.bindCanvas();
+    const totalCount = this.panel === "relations" ? rows.length : events?.nodes.length ?? 0;
+    this.syncNetworkModeBar(totalCount, networkPageSize(w));
     if (this.panel === "relations") {
-      const allBtn = this.el.querySelector('[data-act="net-show-all"]');
-      if (allBtn) allBtn.textContent = t("netShowAllCount").replace("{n}", String(rows.length));
-      const pagedBtn = this.el.querySelector('[data-act="net-paged"]');
-      const pageSize3 = w <= 760 ? 8 : w < 1250 ? 16 : 24;
-      if (pagedBtn) pagedBtn.textContent = t("netPagedCount").replace("{n}", String(pageSize3));
       const q = this.filter.q.trim().toLowerCase();
       if (q && g.nodes.length) {
         let hit2 = g.nodes.findIndex((n) => n.title.toLowerCase() === q);
@@ -47525,16 +47896,18 @@ var GraphPanel = class {
         <button data-act="fit">${t("graphFit")}</button><button data-act="net-focus">${t(focus2 ? "netExit" : "netFocus")}</button>
       </div>`;
     }
-    let relModeSeg = "";
-    if (this.panel === "relations" && this.web && this.loaded) {
-      const { rows } = this.filteredRelationRows(this.loaded.spoilers);
-      if (rows.length) {
+    let modeSeg = "";
+    if ((this.panel === "relations" || this.panel === "map") && this.web && this.loaded) {
+      const totalCount = this.panel === "relations" ? this.filteredRelationRows(this.loaded.spoilers).rows.length : this.mapCandidateCount();
+      if (totalCount > 0) {
         const panelW = this.el.clientWidth || (typeof innerWidth === "number" ? innerWidth : 1200);
         const stageW = Math.max(300, panelW - (this.netSettings.fold || this.narrow() ? 0 : 216));
-        const pageSize3 = stageW <= 760 ? 8 : stageW < 1250 ? 16 : 24;
-        relModeSeg = `<div class="cn-mode-seg" role="group" aria-label="${esc4(t("netGraph"))}"><button type="button" data-act="net-paged" aria-pressed="${!this.netSettings.showAll}">${esc4(t("netPagedCount").replace("{n}", String(pageSize3)))}</button><button type="button" data-act="net-show-all" aria-pressed="${this.netSettings.showAll}">${esc4(t("netShowAllCount").replace("{n}", String(rows.length)))}</button></div>`;
+        const pageSize3 = networkPageSize(stageW);
+        const warnHtml = totalCount > LARGE_SHOW_ALL_WARN_THRESHOLD ? `<span class="cn-all-warn" title="${esc4(t("netShowAllWarn"))}" aria-label="${esc4(t("netShowAllWarn"))}">\u26A0</span>` : "";
+        modeSeg = `<div class="cn-mode-seg" role="group" aria-label="${esc4(t("netGraph"))}"><button type="button" data-act="net-paged" aria-pressed="${!this.netSettings.showAll}">${esc4(t("netPagedCount").replace("{n}", String(pageSize3)))}</button><button type="button" data-act="net-show-all" aria-pressed="${this.netSettings.showAll}">${esc4(t("netShowAllCount").replace("{n}", String(totalCount)))}</button>` + warnHtml + `</div>`;
       }
     }
+    const playedOnlyToggle = this.panel === "map" && this.web && !this.comparing && this.mode === "current" ? `<label class="cn-played-only" title="${esc4(t("netPlayedOnlyTip"))}"><input type="checkbox" class="cn-played-only-input" ${this.playedOnly ? "checked" : ""}><span>${esc4(t("netPlayedOnly"))}</span></label>` : "";
     let commColorBtn = "";
     if (this.panel === "relations" && this.web && this.loaded && this.getCommunities) {
       const overview2 = this.communityOverview(this.loaded.spoilers);
@@ -47551,7 +47924,8 @@ var GraphPanel = class {
       <button data-act="classic" aria-pressed="${!this.web}">${t(this.panel === "map" ? "netTime" : "netTable")}</button></div>`;
     return `<div class="cn-bar">
       ${viewsHtml}
-      ${relModeSeg}
+      ${modeSeg}
+      ${playedOnlyToggle}
       ${commColorBtn}
       ${aliasJump}
       ${this.web ? `<button data-act="layers" aria-expanded="${!this.netSettings.fold}">${t("netOptions")}</button>` : ""}
@@ -47802,7 +48176,7 @@ var GraphPanel = class {
           <button data-mode="pack" aria-pressed="${!current}" ${d.pack ? "" : "disabled"}>${t("wlPack")}</button>
           ${d.current && d.pack ? tool2("compare", "\u4E24\u7EBF\u5BF9\u7167\uFF08\u542B\u5267\u900F\uFF09", 'title="\u4E0A\u65B9\u539F\u4F5C\uFF0C\u4E0B\u65B9\u672C\u5C40\u3002\u53EF\u5207\u6362\u5267\u60C5\u603B\u89C8\u3001\u6309\u65E5\u5217\u8868\u548C\u65E5\u671F\u56FE\uFF0C\u542B\u5267\u900F" aria-pressed="' + this.comparing + '"') : ""}
         </div>
-        ${!this.comparing && d.current && (this.panel === "relations" ? !current : current || !this.events) ? `<label class="cg-lanechk" title="${esc4(t("spoilers"))}"><input type="checkbox" class="cg-spoil" ${d.spoilers ? "checked" : ""}>${t("ciSpoilers")}</label>` : ""}`}
+        ${!this.comparing && d.current && (current || !this.events) ? `<label class="cg-lanechk" title="${esc4(t("spoilers"))}"><input type="checkbox" class="cg-spoil" ${d.spoilers ? "checked" : ""}>${t("ciSpoilers")}</label>` : ""}`}
       </div>
       <nav class="cg-pages">${tabs2.map(([id2, key2]) => {
       const label4 = this.comparing && id2 === "list" ? "\u6309\u65E5\u5217\u8868" : t(key2);
@@ -47835,6 +48209,10 @@ var GraphPanel = class {
   draw(previous, preloadedLw) {
     this.overview?.dispose();
     this.overview = void 0;
+    if (this.hugeResizeTimer) {
+      clearTimeout(this.hugeResizeTimer);
+      this.hugeResizeTimer = null;
+    }
     installWorldlineSplits(this.el);
     const d = this.loaded;
     const g = this.data[this.mode];
@@ -48050,7 +48428,11 @@ var GraphPanel = class {
       else if (!data) canvas.innerHTML = `<div class="cg-empty">${t("graphNoData")}</div>`;
       else if (q) canvas.innerHTML = `<div class="cg-empty">${t("ciNoMatch")}</div>`;
       else if (this.mode === "pack") canvas.innerHTML = this.packRelationsEmptyHtml();
-      else canvas.innerHTML = `<div class="cg-empty">${t(this.mode === "current" && !this.sharedOnly ? "relNoStory" : "relationsNone")}</div>`;
+      else canvas.innerHTML = emptyRelationsNetworkHtml({
+        canEnableCanonBase: this.mode === "current" && !this.sharedOnly && !this.includeCanonBase && this.hasCanonBaseRelations(d.spoilers),
+        overlayEnabled: this.includeCanonBase,
+        sharedOnly: this.sharedOnly
+      });
     } else if (this.panel === "relations") canvas.innerHTML = this.relationsHtml(d.spoilers);
     else if (this.panel === "pulses") {
       canvas.innerHTML = this.pulsesHtml(d.spoilers, preloadedLw);
@@ -48076,8 +48458,19 @@ var GraphPanel = class {
     } else if (!view || !view.nodes.length) {
       canvas.innerHTML = `<div class="cg-empty">${this.mode === "pack" && g && !g.nodes.length ? g.order ? "\u539F\u4F5C\u5267\u60C5\u89C1\u4E0A\u65B9\u987A\u4F4D\uFF0C\u5F53\u524D\u6CA1\u6709\u5355\u72EC\u6309\u65E5\u671F\u6392\u5217\u7684\u4E8B\u4EF6\u3002" : "\u539F\u4F5C\u4E8B\u4EF6\u4E3A\u7A7A\u3002\u8BF7\u5728\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u6253\u5F00\u300C\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u52A0\u5165\u672C\u5C40\u3002" : t(view ? "wlEmpty" : "graphNoData")}
         ${view && (this.activeFilters || this.filter.q) ? `<button data-act="reset">${t("wlReset")}</button>` : ""}</div>`;
+      if (this.web && this.panel === "map") {
+        const w = Math.max(300, canvas.clientWidth - (this.netSettings.fold || this.narrow() ? 0 : 216));
+        this.syncNetworkModeBar(0, networkPageSize(w));
+      }
     } else if (this.web) {
-      this.drawNetwork(canvas, view, []);
+      const mapView = this.mapNetworkEvents(view);
+      if (!mapView || !mapView.nodes.length) {
+        const w = Math.max(300, canvas.clientWidth - (this.netSettings.fold || this.narrow() ? 0 : 216));
+        this.syncNetworkModeBar(0, networkPageSize(w));
+        canvas.innerHTML = `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card"><p>${esc4(t("netPlayedOnlyEmpty"))}</p><div class="cg-empty-actions"><button type="button" class="cn-clear-played-only" data-act="clear-played-only">${esc4(t("netPlayedOnlyShowAll"))}</button></div></div></div>`;
+      } else {
+        this.drawNetwork(canvas, mapView, []);
+      }
     } else {
       if (this.panel === "list") {
         this.list = orderedEvents(view);
@@ -48249,7 +48642,11 @@ var GraphPanel = class {
     const v = this.relationRows(spoilers);
     if (!v) return `<div class="cg-empty">${t("graphNoData")}</div>`;
     if (!v.rows.length) {
-      return this.mode === "pack" ? this.packRelationsEmptyHtml() : `<div class="cg-empty">${t(this.relationScope === "story" ? "relNoStory" : "relationsNone")}</div>`;
+      return this.mode === "pack" ? this.packRelationsEmptyHtml() : emptyRelationsNetworkHtml({
+        canEnableCanonBase: this.mode === "current" && !this.sharedOnly && !this.includeCanonBase && this.hasCanonBaseRelations(spoilers),
+        overlayEnabled: this.includeCanonBase,
+        sharedOnly: this.sharedOnly
+      });
     }
     const q = this.filter.q.trim().toLowerCase();
     const rows = v.rows.filter((r) => !q || r.a.toLowerCase().includes(q) || r.b.toLowerCase().includes(q));
@@ -48953,7 +49350,7 @@ var GraphPanel = class {
         if (this.orderFlowTop) this.scheduleRedraw(true, this.selected);
       } else zoom(op === "in" ? 0.72 : 1 / 0.72);
     };
-    if (net) {
+    if (net && !net.hugeGraph) {
       let hoveredVertex = -1;
       const restoreHover = () => {
         if (hoveredVertex < 0) return;
@@ -49031,12 +49428,24 @@ var GraphPanel = class {
       this.vb.w = cw * k;
       this.vb.h = ch * k;
       if (net) {
-        layoutNetwork(net, this.netSettings.anchor, cw, ch, svg);
-        W2 = net.width;
-        H3 = net.height;
-        if (this.focusedVertex && this.selectedVertex >= 0) this.centerVertex(this.selectedVertex);
-        else if (this.activeCommunityOverlay?.focused) this.centerCommunity(this.activeCommunityOverlay.focused.memberIds);
-        else this.mapControl?.("fit");
+        const relayout = () => {
+          if (this.network !== net || !this.isOpen()) return;
+          layoutNetwork(net, this.netSettings.anchor, cw, ch, svg);
+          W2 = net.width;
+          H3 = net.height;
+          if (this.focusedVertex && this.selectedVertex >= 0) this.centerVertex(this.selectedVertex);
+          else if (this.activeCommunityOverlay?.focused) this.centerCommunity(this.activeCommunityOverlay.focused.memberIds);
+          else this.mapControl?.("fit");
+        };
+        if (net.hugeGraph) {
+          if (this.hugeResizeTimer) clearTimeout(this.hugeResizeTimer);
+          this.hugeResizeTimer = setTimeout(() => {
+            this.hugeResizeTimer = null;
+            relayout();
+          }, 150);
+        } else {
+          relayout();
+        }
       } else apply2();
     });
     this.resize.observe(svg);
@@ -49132,6 +49541,20 @@ var GraphPanel = class {
       return;
     }
     if (ev.type !== "change") return;
+    if (tg.classList.contains("cn-page-jump")) {
+      this.commitNetworkPageJump(tg);
+      return;
+    }
+    if (tg.classList.contains("cn-played-only-input")) {
+      this.playedOnly = tg.checked;
+      this.netSettings.page = 0;
+      this.selected = null;
+      this.selectedVertex = -1;
+      this.focusedVertex = false;
+      this.resetView();
+      this.renderPanel();
+      return;
+    }
     if (tg.dataset.compareGuess !== void 0) {
       this.includeGuesses = tg.checked;
       if (this.compareView === "auto") this.compareView = this.resolvedCompareView;
@@ -49160,10 +49583,17 @@ var GraphPanel = class {
     }
     const layer = tg.dataset.layer;
     if (layer) {
-      if (layer === "light" || layer === "labels") {
-        if (this.netSettings[layer] !== tg.checked) this.saveView?.({ [layer]: tg.checked });
-        this.netSettings[layer] = tg.checked;
-        this.el.querySelector(".cn-work").dataset[layer] = String(tg.checked);
+      if (layer === "light") {
+        this.lightOverride = tg.checked;
+        this.netSettings.light = tg.checked;
+        this.saveView?.({ light: tg.checked });
+        const work = this.el.querySelector(".cn-work");
+        if (work) work.dataset.light = String(tg.checked);
+      } else if (layer === "labels") {
+        if (this.netSettings.labels !== tg.checked) this.saveView?.({ labels: tg.checked });
+        this.netSettings.labels = tg.checked;
+        const work = this.el.querySelector(".cn-work");
+        if (work) work.dataset.labels = String(tg.checked);
       } else if (layer === "communityColor") {
         this.netSettings.colorByCommunity = tg.checked;
         const barBtn = this.el.querySelector('[data-act="toggle-community-color"]');
@@ -49538,7 +49968,7 @@ var GraphPanel = class {
       }
       return;
     }
-    if (act === "faction-enable-canon-base") {
+    if (act === "faction-enable-canon-base" || act === "enable-canon-base") {
       this.includeCanonBase = true;
       this.relations = void 0;
       this.focusedCommunityId = "";
@@ -49546,6 +49976,14 @@ var GraphPanel = class {
       this.overviewLoaded = false;
       this.resetView();
       this.renderPanel();
+      return;
+    }
+    if (act === "clear-played-only") {
+      if (this.playedOnly) {
+        this.playedOnly = false;
+        this.resetView();
+        this.renderPanel();
+      }
       return;
     }
     if (act === "faction-open-person") {
@@ -49623,12 +50061,14 @@ var GraphPanel = class {
       return;
     }
     if (act === "compare") {
+      const nextPanel = this.panel === "overview" || this.panel === "list" || this.panel === "map" ? this.panel : this.lastEvents || "overview";
       this.aligned = true;
       this.comparing = true;
       this.compareView = "auto";
       this.includeGuesses = false;
       this.mode = "current";
-      this.panel = "overview";
+      this.panel = nextPanel;
+      this.lastEvents = nextPanel;
       this.factionsView = false;
       this.focusedCommunityId = "";
       this.filter = defaultFilter();
@@ -49637,7 +50077,9 @@ var GraphPanel = class {
       return;
     }
     if (this.comparing && (act === "list" || act === "map" || act === "overview")) {
+      if (this.panel === act) return;
       this.panel = act;
+      this.lastEvents = act;
       this.resetView();
       this.renderPanel();
       return;
@@ -49674,10 +50116,10 @@ var GraphPanel = class {
       return;
     }
     if (act === "overview" || act === "list" || act === "map" || act === "pulses" || act === "members" || act === "nature" || act === "relations") {
+      if (this.panel === act) return;
       const wasEvents = this.events;
-      if ((this.events || act === "relations" || act === "pulses") && this.panel === act) return;
       if (act === "pulses" && this.data.current) this.mode = "current";
-      this.panel = act === this.panel ? this.lastEvents : act;
+      this.panel = act;
       if (this.panel !== "relations") this.factionsView = false;
       this.focusedCommunityId = "";
       if (this.panel === "overview" || this.panel === "list" || this.panel === "map") this.lastEvents = this.panel;
@@ -58090,7 +58532,7 @@ function abortableSleep(ms, signal) {
     signal?.addEventListener("abort", done, { once: true });
   });
 }
-var STABLE_FIRST = [
+var STABLE_PREFIX = [
   "persona",
   "world",
   "setting",
@@ -58100,17 +58542,9 @@ var STABLE_FIRST = [
   "hard_register",
   "protected_hard_detailed",
   "predicates",
-  "plan",
-  "plan_steps",
-  "due_hard",
-  "candidate_events",
-  "recognition_groups",
   "player_voice",
   "player_entity",
   "player_character",
-  "changes",
-  "retrieved_context",
-  "context",
   "actual_world",
   "entities",
   "player",
@@ -58118,6 +58552,17 @@ var STABLE_FIRST = [
   "blocked_topics",
   "identity_secrecy_guard"
 ];
+var TURN_VOLATILE = [
+  "plan",
+  "plan_steps",
+  "due_hard",
+  "candidate_events",
+  "recognition_groups",
+  "changes",
+  "retrieved_context",
+  "context"
+];
+var STABLE_FIRST = [...STABLE_PREFIX, ...TURN_VOLATILE];
 var CHANGING_LAST = [
   "registry",
   "occurrences",
@@ -58126,6 +58571,7 @@ var CHANGING_LAST = [
   "engagement",
   "recent_situation",
   "recent_scene",
+  "scene",
   "recent_contacts",
   "offered_contact",
   "canon_events_now",
@@ -58150,10 +58596,12 @@ var CHANGING_LAST = [
   "items",
   "pairs",
   "last_reply",
+  "reply",
   "player_action_scope",
   "player_ooc_instructions",
   "player_input",
   "player_message",
+  "user_message",
   "message",
   "text",
   "candidate",
@@ -67945,7 +68393,95 @@ function candidateId(index, x) {
   if (index.entityExists(x) || index.pack.events.has(x) || index.state.occurrences.has(x)) return x;
   return index.whoOne(x.replace(/[-_.]+/g, " ").trim());
 }
+var BACKFILL_CHECKPOINT_EVERY = 10;
 var TASK_LABEL = { extract_user: "reading the player message", discover: "finding references", evaluate: "checking consistency", plan: "planning", adjudicate: "offscreen events", impact: "impact check", profile: "reading the Persona", integrate: "how the world reacts to the player", foreknow: "what the people with you have planned", leap: "planning the time leap", world_check: "checking the lorebook against this game", mind: "what the people here think and plan", relate: "how the relations change", combat: "judging the fight", combat_fill: "what the fighters are", combat_who: "who the fighters are", persona_abilities: "reading what your character can do", world_changes: "reading this game world changes", world_confirm: "a second look at a rewrite of this game world", living_world: "\u6D3B\u4E16\u754C\u6F14\u5316" };
+var TASK_LABEL_ZH = {
+  extract_user: "\u89E3\u6790\u73A9\u5BB6\u6D88\u606F",
+  discover: "\u68C0\u7D22\u5F15\u7528\u4E0E\u7EBF\u7D22",
+  evaluate: "\u6838\u5BF9\u4E00\u81F4\u6027",
+  plan: "\u89C4\u5212\u672C\u8F6E\u5267\u60C5",
+  adjudicate: "\u88C1\u5B9A\u5E55\u540E\u4E8B\u4EF6",
+  impact: "\u8BC4\u4F30\u4E8B\u4EF6\u5F71\u54CD",
+  profile: "\u8BFB\u53D6\u73A9\u5BB6\u4EBA\u8BBE",
+  integrate: "\u5206\u6790\u4E16\u754C\u5BF9\u73A9\u5BB6\u7684\u53CD\u5E94",
+  foreknow: "\u5224\u65AD\u540C\u884C\u8005\u8BA1\u5212",
+  leap: "\u89C4\u5212\u65F6\u95F4\u8DF3\u8DC3",
+  world_check: "\u6838\u5BF9\u4E16\u754C\u4E66\u4E0E\u672C\u5C40\u8BBE\u5B9A",
+  mind: "\u63A8\u6F14\u89D2\u8272\u76D8\u7B97",
+  relate: "\u7ED3\u7B97\u4EBA\u7269\u5173\u7CFB\u53D8\u5316",
+  combat: "\u88C1\u5B9A\u6218\u6597\u7ED3\u679C",
+  combat_fill: "\u8865\u5145\u53C2\u6218\u89D2\u8272\u80FD\u529B",
+  combat_who: "\u8BC6\u522B\u53C2\u6218\u53CC\u65B9",
+  persona_abilities: "\u8BFB\u53D6\u4E3B\u89D2\u80FD\u529B\u8BBE\u5B9A",
+  world_changes: "\u8BFB\u53D6\u672C\u5C40\u4E16\u754C\u53D8\u52A8",
+  world_confirm: "\u590D\u6838\u672C\u5C40\u4E16\u754C\u6539\u5199",
+  living_world: "\u6D3B\u4E16\u754C\u6F14\u5316",
+  digest: "\u6574\u7406\u4E8B\u4EF6\u6458\u8981",
+  affiliations: "\u6838\u5BF9\u9635\u8425\u5F52\u5C5E",
+  ends: "\u6838\u5BF9\u6301\u7EED\u72B6\u6001\u671F\u9650",
+  copilot: "\u534F\u4F5C\u52A9\u624B\u5206\u6790"
+};
+function taskStatusLabel(task, lang2 = getLang()) {
+  return lang2 === "zh" ? TASK_LABEL_ZH[task] || TASK_LABEL[task] || task : TASK_LABEL[task] || task;
+}
+function computeBackfillProgress(params) {
+  const skippedBefore = Math.max(0, params.skippedBefore ?? 0);
+  const skippedTotal = Math.max(0, params.skippedTotal ?? 0);
+  const hasSkipped = skippedTotal > 0;
+  const current = Math.max(1, hasSkipped ? params.issueIndex - skippedBefore + 1 : params.issueIndex + 1);
+  const total = Math.max(current, hasSkipped ? params.entriesLength - skippedTotal : params.entriesLength);
+  const percent = Math.min(100, Math.max(0, Math.round(current / Math.max(1, total) * 100)));
+  return {
+    current,
+    total,
+    percent,
+    role: params.role,
+    ...hasSkipped ? { floor: params.issueIndex + 1, totalFloors: params.entriesLength } : {},
+    checkpointEvery: BACKFILL_CHECKPOINT_EVERY,
+    ...params.task ? { task: params.task } : {}
+  };
+}
+function formatBackfillProgressBase(progress, lang2 = getLang()) {
+  if (lang2 === "zh") {
+    const roleLabel2 = progress.role === "user" ? "\u73A9\u5BB6\u6D88\u606F" : "AI \u56DE\u590D";
+    if (progress.floor != null && progress.totalFloors != null) {
+      return `\u6B63\u5728\u8865\u8BFB\u65E7\u5B58\u6863\uFF1A\u7B2C ${progress.current} / ${progress.total} \u6761\uFF08\u539F\u7B2C #${progress.floor} / ${progress.totalFloors} \u697C \xB7 ${roleLabel2}\uFF09`;
+    }
+    return `\u6B63\u5728\u8865\u8BFB\u65E7\u5B58\u6863\uFF1A\u7B2C ${progress.current} / ${progress.total} \u697C\uFF08${roleLabel2}\uFF09`;
+  }
+  const roleLabel = progress.role === "user" ? "player" : "GM";
+  if (progress.floor != null && progress.totalFloors != null) {
+    return `Examining message ${progress.current}/${progress.total} (#${progress.floor}/${progress.totalFloors}, ${roleLabel})`;
+  }
+  return `Examining message ${progress.current}/${progress.total} (${roleLabel})`;
+}
+function sameBackfillProgress(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.current === b.current && a.total === b.total && a.percent === b.percent && a.role === b.role && a.floor === b.floor && a.totalFloors === b.totalFloors && a.checkpointEvery === b.checkpointEvery && a.task === b.task;
+}
+var liveBackfillProgress;
+var backfillProgressListeners = /* @__PURE__ */ new Set();
+function currentBackfillProgress() {
+  return liveBackfillProgress ? { ...liveBackfillProgress } : void 0;
+}
+function subscribeBackfillProgress(fn) {
+  backfillProgressListeners.add(fn);
+  return () => {
+    backfillProgressListeners.delete(fn);
+  };
+}
+function publishLiveBackfill(next) {
+  const snapshot3 = next ? { ...next } : void 0;
+  if (sameBackfillProgress(liveBackfillProgress, snapshot3)) return;
+  liveBackfillProgress = snapshot3;
+  for (const fn of backfillProgressListeners) {
+    try {
+      fn(snapshot3 ? { ...snapshot3 } : void 0);
+    } catch {
+    }
+  }
+}
 var formatUsd = (v) => `$${v < 0.1 ? v.toFixed(4) : v < 10 ? v.toFixed(3) : v.toFixed(2)}`;
 var replyChars = (text2) => String(text2 || "").replace(/\s+/g, "").length;
 var LOCAL_LORE_MUTE_REASON = "\u672C\u5C40\u4E16\u754C\u4E66\u6279\u91CF\u5C4F\u853D";
@@ -68128,6 +68664,8 @@ var CanonEngine = class _CanonEngine {
     return d;
   }
   progressBase = "";
+  progressBackfill;
+  shadow = false;
   /** True while the reconcile step is reading the player's current input (part of the turn, not catch-up). */
   examiningInput = false;
   /** Per-step durations of the running operation, and the summary of the last finished one. */
@@ -68176,9 +68714,23 @@ var CanonEngine = class _CanonEngine {
     } catch {
     }
   }
+  syncLiveBackfill(backfill) {
+    if (!this.shadow) publishLiveBackfill(backfill);
+  }
   setStatus(phase, message = "", extra = {}) {
     const working = !["idle", "error", "conflict", "disabled"].includes(phase);
-    this.status = { phase, message, canRetry: false, canCancel: working && (!!this.opActive || !!this.reconcileAbort), ...extra };
+    const backfill = phase === "reconciling" && extra.backfill ? { ...extra.backfill } : void 0;
+    const next = {
+      phase,
+      message,
+      canRetry: false,
+      canCancel: working && (!!this.opActive || !!this.reconcileAbort),
+      ...extra
+    };
+    if (backfill) next.backfill = backfill;
+    else delete next.backfill;
+    this.status = next;
+    this.syncLiveBackfill(backfill);
     this.emit();
   }
   noticeSeq = 0;
@@ -68233,6 +68785,7 @@ var CanonEngine = class _CanonEngine {
       model: model ?? { runTask: refuse, generateDraft: refuse }
     };
     const sim = new _CanonEngine(shadow, { ...this.settings, ...data.workshopSettings });
+    sim.shadow = true;
     sim.packCache = { hash: data.packHash, loaded: this.basePack() };
     await sim.reconcile("workshop", { allowModel: !!model, signal });
     signal.throwIfAborted();
@@ -68814,8 +69367,13 @@ var CanonEngine = class _CanonEngine {
     taskDefaults.observer = (task, attempt) => {
       const phase = this.status.phase;
       if (!["reconciling", "planning", "validating"].includes(phase)) return;
+      const lang2 = getLang();
+      const label4 = taskStatusLabel(task, lang2);
+      const retrySuffix = attempt > 1 ? lang2 === "zh" ? `\uFF08\u7B2C ${attempt - 1} \u6B21\u91CD\u8BD5\uFF09` : ` (retry ${attempt - 1})` : "";
+      const taskText = `${label4}${retrySuffix}`;
       const base2 = phase === "reconciling" && this.progressBase || this.status.message.split(" \xB7 ")[0];
-      this.setStatus(phase, `${base2} \xB7 ${TASK_LABEL[task] || task}${attempt > 1 ? ` (retry ${attempt - 1})` : ""}`);
+      const backfill = phase === "reconciling" && this.progressBackfill ? { ...this.progressBackfill, task: taskText } : void 0;
+      this.setStatus(phase, `${base2} \xB7 ${taskText}`, backfill ? { backfill } : {});
     };
     WorldIndex.displayOrigin = c.binding.originDate || null;
     const chatAtStart = this.host.chatId();
@@ -68868,14 +69426,16 @@ var CanonEngine = class _CanonEngine {
         }
         const skippedBefore = skipSet ? entries.slice(0, issue3.index).filter((e) => skipSet.has(e.messageId)).length : 0;
         const skippedTotal = skipSet ? entries.filter((e) => skipSet.has(e.messageId)).length : 0;
-        if (skippedTotal > 0) {
-          const activePos = issue3.index - skippedBefore + 1;
-          const activeTotal = Math.max(activePos, entries.length - skippedTotal);
-          this.progressBase = `Examining message ${activePos}/${activeTotal} (#${issue3.index + 1}/${entries.length}, ${issue3.entry.role === "user" ? "player" : "GM"})`;
-        } else {
-          this.progressBase = `Examining message ${issue3.index + 1}/${entries.length} (${issue3.entry.role === "user" ? "player" : "GM"})`;
-        }
-        this.setStatus("reconciling", this.progressBase);
+        const backfill = computeBackfillProgress({
+          issueIndex: issue3.index,
+          entriesLength: entries.length,
+          role: issue3.entry.role === "user" ? "user" : "assistant",
+          skippedBefore,
+          skippedTotal
+        });
+        this.progressBackfill = backfill;
+        this.progressBase = formatBackfillProgressBase(backfill, getLang());
+        this.setStatus("reconciling", this.progressBase, { backfill });
         this.examiningInput = !!this.opActive && issue3.index === entries.length - 1 && issue3.entry.role === "user";
         const importAccept = issue3.status === "missing" && (c.binding.mode === "existing" || reason === "takeover_adopt") && c.binding.takeoverScope !== "latest" && issue3.index < (c.binding.examinedMessages || 0) && !Object.keys(c.interpretations).some((k) => k.startsWith(`${issue3.entry.messageId}:`));
         const interp = issue3.status === "missing" ? await this.interpretMessage(issue3.entry, issue3.index, entries, r, opts.signal, null, importAccept) : await this.interpretMessage(issue3.entry, issue3.index, entries, r, opts.signal, issue3.reasons, issue3.candidates.some((x) => x.accepted));
@@ -68883,7 +69443,7 @@ var CanonEngine = class _CanonEngine {
         const list2 = interpretationsFor(c.interpretations, interp.key).filter((x) => !sameBasis(x, interp));
         list2.push(interp);
         c.interpretations[interp.key] = list2.slice(-6);
-        if (guard2 % 10 === 0) {
+        if (guard2 % BACKFILL_CHECKPOINT_EVERY === 0) {
           try {
             await this.host.save();
           } catch {
@@ -68895,10 +69455,20 @@ var CanonEngine = class _CanonEngine {
         }
       }
       this.progressBase = "";
+      this.progressBackfill = void 0;
       this.examiningInput = false;
+      if (this.status.backfill) {
+        delete this.status.backfill;
+        this.syncLiveBackfill(void 0);
+      }
     } catch (e) {
       this.progressBase = "";
+      this.progressBackfill = void 0;
       this.examiningInput = false;
+      if (this.status.backfill) {
+        delete this.status.backfill;
+        this.syncLiveBackfill(void 0);
+      }
       if (this.host.chatId() !== chatAtStart || this.campaign() !== c) throw new EngineError("stale_response", "chat changed during reconciliation");
       const err = e;
       if (err.kind === "cancelled" || err.kind === "stale_response") {
@@ -75711,7 +76281,7 @@ function createInspector(d) {
       const options2 = g.items.map(([id2, label4, b]) => `<option value="${id2}" ${id2 === tab ? "selected" : ""}>${esc8(label4)}${b ? " \xB7 " + b.replace(/<[^>]+>/g, "") : ""}</option>`).join("");
       return g.label ? `<optgroup label="${esc8(g.label)}">${options2}</optgroup>` : options2;
     }).join("")}</select>`;
-    return { ids, html: chooser + groups3.map((g) => `<div class="ci-nav-g">${g.label ? `<div class="ci-nav-l">${esc8(g.label)}</div>` : ""}${g.items.map(([id2, label4, b]) => `<button class="ci-nav-i${id2 === tab ? " ci-on" : ""}" data-tab="${id2}"><span>${esc8(label4)}</span>${b}</button>`).join("")}</div>`).join("") };
+    return { ids, html: chooser + groups3.map((g) => `<div class="ci-nav-g">${g.label ? `<div class="ci-nav-l ci-nav-group" role="presentation" aria-hidden="true">${esc8(g.label)}</div>` : ""}${g.items.map(([id2, label4, b]) => `<button type="button" class="ci-nav-i ci-nav-item${id2 === tab ? " ci-on" : ""}" data-tab="${id2}"><span>${esc8(label4)}</span>${b}</button>`).join("")}</div>`).join("") };
   }
   function page(v, spoilers) {
     const ni = v.integration;
@@ -76369,6 +76939,52 @@ var AtlasRun = class {
 };
 
 // src/hosts/sillytavern/monitor-model.ts
+function liveBackfillProgress2() {
+  const core = currentBackfillProgress();
+  if (core) return core;
+  const globalEngine = globalThis.CanonEngine?.engine;
+  if (globalEngine?.status?.phase === "reconciling" && globalEngine.status.backfill) {
+    return { ...globalEngine.status.backfill };
+  }
+  return void 0;
+}
+function buildBackfillBanner(progress, lang2 = getLang()) {
+  if (!progress) return null;
+  const percent = Math.min(100, Math.max(0, Math.round(progress.percent)));
+  const checkpointEvery = Math.max(1, Math.round(progress.checkpointEvery || 10));
+  const hasSkipped = progress.floor != null && progress.totalFloors != null;
+  if (lang2 === "en") {
+    const roleText2 = progress.role === "user" ? "Player" : "GM";
+    const headline2 = `Backfilling legacy save: ${progress.current} / ${progress.total} (${percent}%) \xB7 Auto-saves every ${checkpointEvery}`;
+    const meta2 = [hasSkipped ? `Floor #${progress.floor} / ${progress.totalFloors}` : "", roleText2, progress.task || ""].filter(Boolean).join(" \xB7 ");
+    return {
+      backfill: { ...progress, percent, checkpointEvery },
+      percent,
+      headline: headline2,
+      meta: meta2,
+      ariaLabel: `Backfilling legacy save: ${progress.current} / ${progress.total} (${percent}%)`
+    };
+  }
+  const roleText = progress.role === "user" ? "\u73A9\u5BB6\u6D88\u606F" : "AI \u56DE\u590D";
+  const unit2 = hasSkipped ? "\u6761" : "\u697C";
+  const headline = `\u6B63\u5728\u8865\u8BFB\u65E7\u5B58\u6863\uFF1A\u7B2C ${progress.current} / ${progress.total} ${unit2}\uFF08${percent}%\uFF09\xB7 \u6BCF ${checkpointEvery} \u697C\u81EA\u52A8\u5B58\u76D8`;
+  const meta = [hasSkipped ? `\u539F\u7B2C #${progress.floor} / ${progress.totalFloors} \u697C` : "", roleText, progress.task || ""].filter(Boolean).join(" \xB7 ");
+  return {
+    backfill: { ...progress, percent, checkpointEvery },
+    percent,
+    headline,
+    meta,
+    ariaLabel: `\u6B63\u5728\u8865\u8BFB\u65E7\u5B58\u6863\uFF1A\u7B2C ${progress.current} / ${progress.total} ${unit2}\uFF08${percent}%\uFF09`
+  };
+}
+function buildMonitorViewModel(entry2, backfill, lang2 = getLang()) {
+  const active3 = backfill === void 0 ? liveBackfillProgress2() : backfill ?? void 0;
+  return {
+    entry: entry2,
+    ...active3 ? { backfill: { ...active3 } } : {},
+    backfillBanner: buildBackfillBanner(active3, lang2)
+  };
+}
 var captions = /* @__PURE__ */ new WeakMap();
 var caption = (step2) => captions.get(step2);
 var labels2 = {
@@ -81032,6 +81648,9 @@ var AtlasSync = class {
   destroy() {
     clearInterval(this.watch);
   }
+  canRemoteSync() {
+    return !this.warning && !this.card.blocked && !!this.card.manifest;
+  }
   blocked(hash, scout2 = false) {
     return this.frozen.has(hash) || !!this.card.manifest?.pending.some((k) => k.endsWith(":" + hash) && k.startsWith("scout:") === scout2);
   }
@@ -84258,6 +84877,12 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 #ce-monitor .title{font-weight:720;font-size:19px;letter-spacing:.3px;display:flex;align-items:center;gap:9px}
 #ce-monitor .title svg{width:23px;height:23px;color:var(--ce-accent);flex:none}
 #ce-monitor .small{color:var(--muted);font-size:12px}
+#ce-monitor .cm-backfill-slot{flex-shrink:0;margin:0 20px 12px}
+#ce-monitor .cm-backfill-banner{display:flex;flex-direction:column;gap:8px;padding:12px 15px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ce-accent) 44%,var(--ce-line));background:color-mix(in srgb,var(--ce-selected) 42%,var(--ce-card));color:var(--ink)}
+#ce-monitor .cm-backfill-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:700;color:var(--ce-accent);font-variant-numeric:tabular-nums}
+#ce-monitor .cm-backfill-bar{width:100%;height:8px;border-radius:999px;background:color-mix(in srgb,var(--ce-line) 72%,var(--ce-bg));overflow:hidden}
+#ce-monitor .cm-backfill-fill{height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--ce-accent),var(--ce-good));transition:width .24s ease;min-width:0}
+#ce-monitor .cm-backfill-meta{font-size:12px;line-height:1.45;color:var(--muted);font-variant-numeric:tabular-nums}
 #ce-monitor .bar{margin:0 20px 15px;padding:14px 16px;background:var(--card);box-shadow:inset 3px 0 var(--tone,var(--ce-accent));border:1px solid var(--line);border-radius:12px;justify-content:space-between}
 #ce-monitor .headline{font-size:16px;font-weight:650}
 #ce-monitor .bigtime{font:650 22px/1.2 system-ui;font-variant-numeric:tabular-nums;flex:none}
@@ -84312,6 +84937,10 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 @media(max-width:650px),(max-height:520px){
 #ce-monitor header{padding:10px 12px 7px}
 #ce-monitor .title{font-size:17px}
+#ce-monitor .cm-backfill-slot{margin:0 12px 8px}
+#ce-monitor .cm-backfill-banner{padding:9px 11px;gap:6px}
+#ce-monitor .cm-backfill-head{font-size:13px}
+#ce-monitor .cm-backfill-meta{font-size:11.5px}
 #ce-monitor .bar{margin:0 12px 8px;padding:9px 10px}
 #ce-monitor .headline{font-size:14px}
 #ce-monitor .bigtime{font-size:15px}
@@ -84409,8 +85038,9 @@ function download(e) {
   setTimeout(() => URL.revokeObjectURL(url), 2e3);
 }
 var MonitorCenter = class {
-  constructor(scope2, status2) {
+  constructor(scope2, status2, getBackfill) {
     this.status = status2;
+    this.getBackfill = getBackfill;
     const order = this.prefs.read()?.order;
     if (order === "start" || order === "duration") this.order = order;
     this.storage = "canon-monitor.v2." + scope2;
@@ -84420,8 +85050,12 @@ var MonitorCenter = class {
     } catch {
       this.storageFailed = true;
     }
+    this.unsubBackfill = subscribeBackfillProgress(() => {
+      if (!this.getBackfill && this.manualBackfill === void 0) this.refresh();
+    });
   }
   status;
+  getBackfill;
   entries = [];
   storage;
   storageFailed = false;
@@ -84437,8 +85071,25 @@ var MonitorCenter = class {
   frame;
   lastKey = "";
   epoch = 0;
+  manualBackfill;
+  unsubBackfill;
   current;
   onOpenPrompts;
+  get backfill() {
+    if (this.getBackfill) return this.getBackfill();
+    if (this.manualBackfill !== void 0) return this.manualBackfill;
+    return liveBackfillProgress2();
+  }
+  setBackfill(progress) {
+    this.manualBackfill = progress ? { ...progress } : void 0;
+    this.refresh();
+  }
+  backfillBanner() {
+    return buildBackfillBanner(this.backfill);
+  }
+  viewModel() {
+    return buildMonitorViewModel(this.entry, this.backfill);
+  }
   save() {
     try {
       localStorage.setItem(this.storage, JSON.stringify(this.entries.filter((e) => e.ended).slice(0, 20)));
@@ -84472,6 +85123,8 @@ var MonitorCenter = class {
     return label3(current.key) + (current.attempt && current.attempt > 1 ? " \xB7 \u7B2C" + current.attempt + "\u6B21" : "") + (lanes3.length > 1 ? " \xB7 " + lanes3.length + " \u9879\u8FDB\u884C\u4E2D" : "");
   }
   buttonLabel() {
+    const bf = this.backfill;
+    if (bf) return `\u8FD0\u884C\u76D1\u63A7 \xB7 \u8865\u8BFB ${bf.current}/${bf.total}\uFF08${bf.percent}%\uFF09`;
     const e = this.latest;
     if (e && !e.ended) return "\u8FD0\u884C\u76D1\u63A7 \xB7 " + (label3(pending(e).at(-1)?.key || "") || "\u8FD0\u884C\u4E2D");
     return this.needsAttention ? "\u8FD0\u884C\u76D1\u63A7 \xB7 \u6709\u5F02\u5E38" : "\u8FD0\u884C\u76D1\u63A7";
@@ -84494,6 +85147,9 @@ var MonitorCenter = class {
     return () => this.observers.delete(fn);
   }
   disconnect() {
+    this.unsubBackfill?.();
+    this.unsubBackfill = void 0;
+    this.manualBackfill = void 0;
     for (const fn of this.observers) fn(true);
     this.observers.clear();
     this.epoch++;
@@ -84506,7 +85162,7 @@ var MonitorCenter = class {
     const b = document.querySelector('#ce-hub [data-act="monitor"]');
     if (b) {
       b.title = this.buttonLabel();
-      b.dataset.state = !this.latest?.ended && this.latest ? "running" : this.needsAttention ? "issue" : "idle";
+      b.dataset.state = this.backfill || !this.latest?.ended && this.latest ? "running" : this.needsAttention ? "issue" : "idle";
     }
     const track = document.querySelector("#canon-engine-status .canon-track");
     const stages3 = this.stages();
@@ -84515,10 +85171,15 @@ var MonitorCenter = class {
     if (stage) stage.textContent = this.liveLabel();
     const copy = document.querySelector('#canon-engine-status [data-act="monitor-copy"]');
     if (copy) copy.style.display = this.needsAttention ? "inline-flex" : "none";
-    if (this.dialog && this.frame === void 0) this.frame = requestAnimationFrame(() => {
-      this.frame = void 0;
-      this.render();
-    });
+    if (this.dialog && this.frame === void 0) {
+      let ran = false;
+      const id2 = requestAnimationFrame(() => {
+        ran = true;
+        this.frame = void 0;
+        this.render();
+      });
+      if (!ran) this.frame = id2;
+    }
   }
   get entry() {
     return this.entries.find((e) => e.id === this.selected) || this.latest;
@@ -84569,6 +85230,7 @@ var MonitorCenter = class {
       <header><div><div class="title">${symbol("monitor")}\u8FD0\u884C\u76D1\u63A7\u4E2D\u5FC3</div>
         <div class="small">\u5F53\u524D\u68C0\u67E5\u70B9 \xB7 \u672C\u673A\u8BB0\u5F55</div></div>
         <button class="close" data-do="close" aria-label="\u5173\u95ED\u76D1\u63A7">${symbol("close")}</button></header>
+      <div class="cm-backfill-slot" hidden></div>
       <div class="bar" role="status"></div>
       <nav aria-label="\u76D1\u63A7\u89C6\u56FE">${headings.map((name4, i) => '<button data-tab="' + i + '">' + name4 + "</button>").join("")}</nav>
       <div class="tool">
@@ -84675,9 +85337,28 @@ var MonitorCenter = class {
       }
     }
   }
+  renderBackfill(d) {
+    const slot = d.querySelector(".cm-backfill-slot");
+    if (!slot) return;
+    const view = this.backfillBanner();
+    if (!view) {
+      slot.hidden = true;
+      slot.innerHTML = "";
+      return;
+    }
+    slot.hidden = false;
+    slot.innerHTML = `<section class="cm-backfill-banner" aria-live="polite">
+      <div class="cm-backfill-head"><span>${esc9(view.headline)}</span></div>
+      <div class="cm-backfill-bar" role="progressbar" aria-label="${esc9(view.ariaLabel)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${view.percent}">
+        <div class="cm-backfill-fill" style="width:${view.percent}%"></div>
+      </div>
+      <div class="cm-backfill-meta">${esc9(view.meta)}</div>
+    </section>`;
+  }
   render() {
     const d = this.dialog;
     if (!d) return;
+    this.renderBackfill(d);
     const e = this.entry;
     const body2 = d.querySelector(".body");
     const key2 = [this.tab === 3 && !this.preview ? "history" : e?.id, this.tab, this.problemsOnly, this.preview, this.historyFilter].join("_");
@@ -92793,16 +93474,26 @@ function renderActions(actions, containerClass, btnClass) {
   }).join("");
   return buttons ? `<div class="${containerClass}">${buttons}</div>` : "";
 }
+function formatErrorHeadline(titlePrefix, title3) {
+  const cleanTitle = title3.trim();
+  const cleanPrefix = (titlePrefix || "").trim().replace(/[·•:\-—\s]+$/, "").trim();
+  if (!cleanPrefix) return cleanTitle;
+  if (!cleanTitle) return cleanPrefix;
+  if (cleanPrefix === cleanTitle || cleanTitle.startsWith(cleanPrefix) || cleanPrefix.endsWith(cleanTitle)) {
+    return cleanTitle;
+  }
+  return `${cleanPrefix} \xB7 ${cleanTitle}`;
+}
 function renderErrorCard(err, opts) {
   ensureFeedbackStyle();
   const info = classifyError(err);
-  const prefix3 = opts?.titlePrefix?.trim() ? `${opts.titlePrefix.trim()} \xB7 ` : "";
+  const headline = formatErrorHeadline(opts?.titlePrefix, info.title);
   const actionsHtml = renderActions(opts?.actions, "ce-err-actions", "ce-err-btn");
   const rawContent = info.raw || "\u65E0\u9644\u52A0\u539F\u59CB\u62A5\u9519\u4FE1\u606F\u3002";
   return `<div class="ce-err-card${opts?.compact ? " ce-err-compact" : ""}" data-err-kind="${esc10(info.kind)}" role="alert">
   <div class="ce-err-head">
     <span class="ce-err-badge">${esc10(KIND_BADGE[info.kind])}</span>
-    <strong class="ce-err-title">${esc10(prefix3 + info.title)}</strong>
+    <strong class="ce-err-title">${esc10(headline)}</strong>
   </div>
   <p class="ce-err-reason">${esc10(info.reason)}</p>
   <p class="ce-err-suggestion">\u5904\u7406\u5EFA\u8BAE\uFF1A${esc10(info.suggestion)}</p>
@@ -100098,7 +100789,7 @@ function shouldShowGuideMultiWorldHint(opts) {
 }
 var escape2 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var button = (act, text2, primary = false) => `<button type="button" data-guide="${act}" class="${primary ? "cg-primary" : ""}">${text2}</button>`;
-var note = (text2, warn = false) => `<aside class="${warn ? "cg-cost" : ""}">${text2}</aside>`;
+var note = (text2, warn = false, safe4 = false) => `<aside class="${warn ? "cg-cost" : safe4 ? "cg-note-safe" : ""}">${text2}</aside>`;
 var steps = (...lines2) => "<ol>" + lines2.map((x) => "<li>" + x + "</li>").join("") + "</ol>";
 var titles3 = ["\u4FDD\u62A4\u8FDB\u5EA6", "\u9009\u62E9\u6A21\u578B", "\u6574\u7406\u8D44\u6599", "\u542F\u7528\u5F15\u64CE", "\u72B6\u6001\u4E0E\u80CC\u5305", "\u8BD5\u804A\u4E0E\u6392\u9519"];
 function chatSize() {
@@ -100165,10 +100856,10 @@ function createGuide(host2, engine2, a) {
     d.innerHTML = `<header><b>${symbol("workshop")} \u4E16\u754C\u7EC7\u673A\u5165\u95E8</b><span>${state3}</span>
       <button data-guide="close" aria-label="\u5173\u95ED\u6559\u7A0B">${symbol("close")}</button></header>
       <div class="cg-body"><nav aria-label="\u6559\u7A0B\u6B65\u9AA4"></nav>
-      <main><div class="cg-card"><b>${escape2(card3.name || card3.avatar)}</b><span>${old ? "\u5DF2\u6709\u804A\u5929" : "\u65B0\u804A\u5929"} \xB7 ${count2} \u6761\u6D88\u606F</span></div>
-      <section></section></main></div>
+      <main class="cg-step-scroll"><div class="cg-card"><b>${escape2(card3.name || card3.avatar)}</b><span>${old ? "\u5DF2\u6709\u804A\u5929" : "\u65B0\u804A\u5929"} \xB7 ${count2} \u6761\u6D88\u606F</span></div>
+      <section class="cg-step-content"></section></main></div>
       <div class="cg-info" role="status" hidden></div>
-      <footer><div class="cg-bar"></div><div class="cg-controls"></div></footer>`;
+      <footer class="cg-footer"><div class="cg-bar"></div><div class="cg-controls"></div></footer>`;
     const el = (q) => d.querySelector(q);
     const tell = (text2 = "") => {
       const box = el(".cg-info");
@@ -100204,7 +100895,7 @@ function createGuide(host2, engine2, a) {
       }) ? `<aside data-guide-note="multi-world">${GUIDE_MULTI_WORLD_NOTE}</aside>` : "";
       if (step2 === 0) {
         heading2 = paused ? "\u8FD9\u91CC\u6709\u8FDB\u5EA6\uFF0C\u5F15\u64CE\u5DF2\u6682\u505C" : camp ? "\u67E5\u770B\u8FD9\u5C40\u7684\u4F7F\u7528\u65B9\u6CD5" : old ? "\u60F3\u8BA9\u4E16\u754C\u7EC7\u673A\u63A5\u7740\u8BB0\u8FD9\u6BB5\u6545\u4E8B\u5417\uFF1F" : "\u7528\u4E16\u754C\u7EC7\u673A\u8BB0\u5F55\u8FD9\u6BB5\u6545\u4E8B";
-        body2 = `<p>\u4E16\u754C\u7EC7\u673A\u80FD\u6574\u7406\u4EBA\u7269\u3001\u4E8B\u4EF6\u548C\u65F6\u95F4\u7EBF\uFF0C\u5E2E\u6A21\u578B\u8BB0\u4F4F\u524D\u9762\u53D1\u751F\u7684\u4E8B\u3002${paused ? "\u8FD9\u5C40\u5DF2\u7ECF\u6709\u8D44\u6599\uFF0C\u4E0D\u7528\u91CD\u505A\u3002" : "\u53EF\u4EE5\u5148\u770B\u5B8C\u6559\u7A0B\uFF0C\u518D\u51B3\u5B9A\u8981\u4E0D\u8981\u5F00\u542F\u3002"}</p>` + (old ? steps("\u70B9\u804A\u5929\u6846\u65C1\u7684 <b>\u2630 \u2192 \u4FDD\u5B58\u68C0\u67E5\u70B9</b>\uFF0C\u7ED9\u8FD9\u4EFD\u526F\u672C\u8D77\u4E2A\u5BB9\u6613\u8BA4\u51FA\u7684\u540D\u5B57\u3002", "\u5728\u300C\u7BA1\u7406\u804A\u5929\u6587\u4EF6\u300D\u4E2D\u6253\u5F00\u526F\u672C\uFF0C\u6838\u5BF9\u804A\u5929\u540D\u548C\u6700\u540E\u4E00\u6761\u6D88\u606F\u3002\u5DF2\u7ECF\u5728\u526F\u672C\u91CC\u5C31\u8DF3\u8FC7\u8FD9\u6B65\u3002") : steps("\u5148\u786E\u8BA4\u9876\u90E8\u663E\u793A\u7684\u662F\u4F60\u8981\u73A9\u7684\u89D2\u8272\u5361\u3002\u8FD8\u6CA1\u804A\u8FC7\u4E5F\u53EF\u4EE5\u7EE7\u7EED\u3002", "\u4FDD\u7559\u89D2\u8272\u5361\u81EA\u5E26\u7684\u4E16\u754C\u4E66\u3001\u72B6\u6001\u680F\u548C\u811A\u672C\u3002\u4E16\u754C\u4E66\u5C31\u662F\u5361\u4F5C\u8005\u5199\u7684\u8BBE\u5B9A\u96C6\u3002")) + note("\u6253\u5F00\u6559\u7A0B\u4E0D\u4F1A\u6539\u5267\u60C5\u3001\u5F00\u542F\u5F15\u64CE\u6216\u82B1\u8D39\u6A21\u578B\u989D\u5EA6\u3002" + (old ? "\u6B63\u5F0F\u7ED1\u5B9A\u4F1A\u9010\u6761\u68C0\u67E5\u65E7\u6D88\u606F\uFF0C\u804A\u5929\u8D8A\u957F\uFF0C\u7B49\u5F85\u548C\u8D39\u7528\u53EF\u80FD\u8D8A\u591A\u3002" : "\u540E\u9762\u9700\u8981\u53D1\u9001\u8D44\u6599\u7ED9\u6A21\u578B\u7684\u6B65\u9AA4\u4F1A\u63D0\u9192\u4F60\u3002"), old) + `<p class="cg-sub">\u7A0D\u540E\u53EF\u4ECE\u300C${address} \u2192 \u65B0\u624B\u6559\u7A0B\u300D\u56DE\u6765\u3002${!camp ? "\u5927\u4E16\u754C\u5361\u53EF\u5148\u770B\u7B2C 3 \u6B65\uFF0C\u6311\u4E00\u5C0F\u6BB5\u8BD5\u8BFB\u3002" : ""}</p>`;
+        body2 = `<p>\u4E16\u754C\u7EC7\u673A\u80FD\u6574\u7406\u4EBA\u7269\u3001\u4E8B\u4EF6\u548C\u65F6\u95F4\u7EBF\uFF0C\u5E2E\u6A21\u578B\u8BB0\u4F4F\u524D\u9762\u53D1\u751F\u7684\u4E8B\u3002${paused ? "\u8FD9\u5C40\u5DF2\u7ECF\u6709\u8D44\u6599\uFF0C\u4E0D\u7528\u91CD\u505A\u3002" : "\u53EF\u4EE5\u5148\u770B\u5B8C\u6559\u7A0B\uFF0C\u518D\u51B3\u5B9A\u8981\u4E0D\u8981\u5F00\u542F\u3002"}</p>` + (old ? steps("\u70B9\u804A\u5929\u6846\u65C1\u7684 <b>\u2630 \u2192 \u4FDD\u5B58\u68C0\u67E5\u70B9</b>\uFF0C\u7ED9\u8FD9\u4EFD\u526F\u672C\u8D77\u4E2A\u5BB9\u6613\u8BA4\u51FA\u7684\u540D\u5B57\u3002", "\u5728\u300C\u7BA1\u7406\u804A\u5929\u6587\u4EF6\u300D\u4E2D\u6253\u5F00\u526F\u672C\uFF0C\u6838\u5BF9\u804A\u5929\u540D\u548C\u6700\u540E\u4E00\u6761\u6D88\u606F\u3002\u5DF2\u7ECF\u5728\u526F\u672C\u91CC\u5C31\u8DF3\u8FC7\u8FD9\u6B65\u3002") : steps("\u5148\u786E\u8BA4\u9876\u90E8\u663E\u793A\u7684\u662F\u4F60\u8981\u73A9\u7684\u89D2\u8272\u5361\u3002\u8FD8\u6CA1\u804A\u8FC7\u4E5F\u53EF\u4EE5\u7EE7\u7EED\u3002", "\u4FDD\u7559\u89D2\u8272\u5361\u81EA\u5E26\u7684\u4E16\u754C\u4E66\u3001\u72B6\u6001\u680F\u548C\u811A\u672C\u3002\u4E16\u754C\u4E66\u5C31\u662F\u5361\u4F5C\u8005\u5199\u7684\u8BBE\u5B9A\u96C6\u3002")) + note("\u6253\u5F00\u6559\u7A0B\u4E0D\u4F1A\u6539\u5267\u60C5\u3001\u5F00\u542F\u5F15\u64CE\u6216\u82B1\u8D39\u6A21\u578B\u989D\u5EA6\u3002" + (old ? "\u540E\u7EED\u5728\u7B2C 4 \u6B65\u9884\u89C8\u7ED1\u5B9A\u65F6\uFF0C\u7CFB\u7EDF\u4F1A\u9ED8\u8BA4\u9009\u4E2D\u300C\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u300D\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8DD1\u65E7\u697C\uFF0C\u4E5F\u53EF\u6309\u9700\u6539\u4E3A\u4EC5\u8865\u6700\u8FD1\u4E00\u6BB5\u6216\u5B8C\u6574\u56DE\u586B\u3002" : "\u540E\u9762\u9700\u8981\u53D1\u9001\u8D44\u6599\u7ED9\u6A21\u578B\u7684\u6B65\u9AA4\u4F1A\u63D0\u9192\u4F60\u3002"), false, old) + `<p class="cg-sub">\u7A0D\u540E\u53EF\u4ECE\u300C${address} \u2192 \u65B0\u624B\u6559\u7A0B\u300D\u56DE\u6765\u3002${!camp ? "\u5927\u4E16\u754C\u5361\u53EF\u5148\u770B\u7B2C 3 \u6B65\uFF0C\u6311\u4E00\u5C0F\u6BB5\u8BD5\u8BFB\u3002" : ""}</p>`;
       } else if (step2 === 1) {
         heading2 = "\u8C01\u6765\u5E2E\u4F60\u6574\u7406\u5267\u60C5\uFF1F";
         body2 = `<p>\u5199\u6545\u4E8B\u4ECD\u7528\u9152\u9986\u5F53\u524D\u7684\u6A21\u578B\u3002\u4E0B\u9762\u8FD9\u4E2A\u6A21\u578B\u8D1F\u8D23\u68C0\u67E5\u5267\u60C5\u3001\u6574\u7406\u8BB0\u5FC6\u3002\u8FD9\u91CC\u53EA\u9009\u8FDE\u63A5\uFF0C\u4E0D\u9700\u8981\u586B\u5199\u5BC6\u94A5\u3002</p>
@@ -100222,7 +100913,7 @@ function createGuide(host2, engine2, a) {
         } else {
           const packs = listLibrary();
           heading2 = "\u628A\u5386\u53F2\u5305\u7528\u5230\u8FD9\u6BB5\u804A\u5929";
-          body2 = multiWorldAside + steps("\u9009\u5BF9\u5E94\u4F5C\u54C1\u7684\u5386\u53F2\u5305\u3002\u5217\u8868\u91CC\u53EF\u80FD\u8FD8\u6709\u5176\u4ED6\u89D2\u8272\u5361\u7684\u8D44\u6599\uFF0C\u8BF7\u6838\u5BF9\u540D\u79F0\u548C\u7248\u672C\u3002", "\u9884\u89C8\u65F6\u68C0\u67E5\u5F00\u5C40\u65F6\u95F4\u3002\u9009<b>\u8FD9\u6BB5\u804A\u5929\u5F00\u59CB\u65F6</b>\u7684\u6545\u4E8B\u65F6\u95F4\uFF0C\u4E0D\u662F\u4ECA\u5929\u7684\u73B0\u5B9E\u65E5\u671F\u3002\u7B2C 0 \u5929\u901A\u5E38\u4E0D\u7528\u6539\u3002", "\u51C6\u5907\u597D\u540E\u70B9\u300C\u786E\u8BA4\u7ED1\u5B9A\u300D\u3002\u770B\u5B8C\u7ED3\u679C\u518D\u9009\u300C\u4FDD\u7559\u7ED1\u5B9A\u300D\u3002\u53EA\u4FDD\u5B58\u8349\u7A3F\u6216\u5B58\u5165\u8D44\u6599\u5E93\u4E0D\u4F1A\u5F00\u542F\u5F15\u64CE\u3002") + note((old ? "\u672C\u5C40\u6709 " + count2 + " \u6761\u6D88\u606F\u3002\u786E\u8BA4\u7ED1\u5B9A\u4F1A\u68C0\u67E5\u5DF2\u6709\u5267\u60C5\uFF0C\u53EF\u80FD\u53D1\u9001\u5927\u91CF\u5185\u5BB9\u7ED9\u6A21\u578B\u3002" : "\u786E\u8BA4\u7ED1\u5B9A\u4F1A\u5728\u672C\u804A\u5929\u4FDD\u5B58\u8FDB\u5EA6\uFF0C\u5E76\u53EF\u80FD\u8C03\u7528\u6A21\u578B\u3002") + "\u300C\u53EA\u7528\u804A\u5929\u5EFA\u6863\u300D\u53EF\u8DF3\u8FC7\u5386\u53F2\u5305\uFF0C\u4E4B\u540E\u518D\u8865\u539F\u4F5C\u7EBF\u3002\u70B9\u9884\u89C8\u4E0D\u4F1A\u7ED1\u5B9A\u3002", true) + (packs.length ? `<label>\u5386\u53F2\u5305\u5E93<select id="cg-pack"><option value="">\u8BF7\u9009\u62E9\u672C\u5361\u7684\u5386\u53F2\u5305</option>${packs.map((p) => `<option value="${escape2(p.hash)}">${escape2(p.title)} \xB7 v${escape2(p.version)}</option>`).join("")}</select></label>` : "<p>\u5386\u53F2\u5305\u5E93\u91CC\u8FD8\u6CA1\u6709\u4F5C\u54C1\u3002\u53EF\u56DE\u7B2C 3 \u6B65\u5236\u4F5C\uFF0C\u6216\u9009\u672C\u5730\u7684 .canon.json \u6587\u4EF6\u3002</p>") + `<div class="cg-actions">${packs.length ? button("pack", "\u9884\u89C8\u6240\u9009\u5386\u53F2\u5305") : ""}${button("file", "\u9009\u672C\u5730\u5386\u53F2\u5305")}${button("sandbox", "\u53EA\u7528\u804A\u5929\u5EFA\u6863")}<input type="file" accept=".json,application/json" hidden></div>` + (!settings.taskProfileId ? "<p>\u8BF7\u5148\u5728\u7B2C 2 \u6B65\u4FDD\u5B58\u5206\u6790\u8FDE\u63A5\u3002</p>" : "");
+          body2 = multiWorldAside + steps("\u9009\u5BF9\u5E94\u4F5C\u54C1\u7684\u5386\u53F2\u5305\u3002\u5217\u8868\u91CC\u53EF\u80FD\u8FD8\u6709\u5176\u4ED6\u89D2\u8272\u5361\u7684\u8D44\u6599\uFF0C\u8BF7\u6838\u5BF9\u540D\u79F0\u548C\u7248\u672C\u3002", "\u9884\u89C8\u65F6\u68C0\u67E5\u5F00\u5C40\u65F6\u95F4\u3002\u9009<b>\u8FD9\u6BB5\u804A\u5929\u5F00\u59CB\u65F6</b>\u7684\u6545\u4E8B\u65F6\u95F4\uFF0C\u4E0D\u662F\u4ECA\u5929\u7684\u73B0\u5B9E\u65E5\u671F\u3002\u7B2C 0 \u5929\u901A\u5E38\u4E0D\u7528\u6539\u3002", "\u51C6\u5907\u597D\u540E\u70B9\u300C\u786E\u8BA4\u7ED1\u5B9A\u300D\u3002\u770B\u5B8C\u7ED3\u679C\u518D\u9009\u300C\u4FDD\u7559\u7ED1\u5B9A\u300D\u3002\u53EA\u4FDD\u5B58\u8349\u7A3F\u6216\u5B58\u5165\u8D44\u6599\u5E93\u4E0D\u4F1A\u5F00\u542F\u5F15\u64CE\u3002") + note((old ? `\u672C\u5C40\u5DF2\u6709 ${count2} \u6761\u65E7\u6D88\u606F\uFF1A\u70B9\u4E0B\u65B9\u6309\u94AE\u9884\u89C8\u540E\uFF0C\u7ED1\u5B9A\u7A97\u4F1A\u9ED8\u8BA4\u9009\u4E2D\u300C\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u300D\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8DD1\u65E7\u697C\uFF0C\u4E5F\u53EF\u6309\u9700\u6539\u4E3A\u4EC5\u8865\u6700\u8FD1\u4E00\u6BB5\u6216\u5B8C\u6574\u56DE\u586B\u3002` : "\u786E\u8BA4\u7ED1\u5B9A\u4F1A\u5728\u672C\u804A\u5929\u4FDD\u5B58\u8FDB\u5EA6\uFF0C\u9996\u8F6E\u65B0\u804A\u5929\u4E0D\u4F1A\u81EA\u52A8\u56DE\u586B\u65E7\u697C\u3002") + "\u300C\u53EA\u7528\u804A\u5929\u5EFA\u6863\u300D\u53EF\u8DF3\u8FC7\u5386\u53F2\u5305\uFF0C\u4E4B\u540E\u518D\u8865\u539F\u4F5C\u7EBF\u3002\u70B9\u9884\u89C8\u4E0D\u4F1A\u7ED1\u5B9A\u3002", false, true) + (packs.length ? `<label>\u5386\u53F2\u5305\u5E93<select id="cg-pack"><option value="">\u8BF7\u9009\u62E9\u672C\u5361\u7684\u5386\u53F2\u5305</option>${packs.map((p) => `<option value="${escape2(p.hash)}">${escape2(p.title)} \xB7 v${escape2(p.version)}</option>`).join("")}</select></label>` : "<p>\u5386\u53F2\u5305\u5E93\u91CC\u8FD8\u6CA1\u6709\u4F5C\u54C1\u3002\u53EF\u56DE\u7B2C 3 \u6B65\u5236\u4F5C\uFF0C\u6216\u9009\u672C\u5730\u7684 .canon.json \u6587\u4EF6\u3002</p>") + `<div class="cg-actions">${packs.length ? button("pack", "\u9884\u89C8\u6240\u9009\u5386\u53F2\u5305") : ""}${button("file", "\u9009\u672C\u5730\u5386\u53F2\u5305")}${button("sandbox", "\u53EA\u7528\u804A\u5929\u5EFA\u6863")}<input type="file" accept=".json,application/json" hidden></div>` + (!settings.taskProfileId ? "<p>\u8BF7\u5148\u5728\u7B2C 2 \u6B65\u4FDD\u5B58\u5206\u6790\u8FDE\u63A5\u3002</p>" : "");
         }
       } else if (step2 === 4) {
         heading2 = "\u94B1\u5305\u548C\u80CC\u5305\u53EA\u8BB0\u4E00\u4EFD";
@@ -101041,6 +101732,7 @@ async function openVectorRecallDialog(deps) {
         <small>\u9ED8\u8BA4\u5173\u95ED\u3002\u5F00\u542F\u540E\u5728\u56DE\u5408\u540E\u5F02\u6B65\u589E\u91CF\u7F13\u5B58\u65B0\u8BB0\u5FC6\uFF0C\u5E2E\u4E3B\u7B14\u4E0E\u8BB0\u5FC6\u534F\u4F5C\u635E\u8D77\u96F6\u91CD\u5408\u8BCD\u7684\u8FDC\u53E4\u4F0F\u7B14\uFF1B\u8D85\u65F6\u6216\u51FA\u9519\u81EA\u52A8\u9000\u56DE\u5E38\u89C4\u53EC\u56DE\uFF0C\u7EDD\u4E0D\u963B\u585E\u804A\u5929\u3002</small>
       </span>
     </label>
+    <div id="vr-off-hint" class="vr-off-hint"${draft.enabled ? " hidden" : ""}>\u52FE\u9009\u4E0A\u65B9\u5F00\u5173\u5373\u53EF\u5C55\u5F00\u670D\u52A1\u5546\u4E0E\u5BC6\u94A5\u914D\u7F6E\uFF08\u4EC5\u52FE\u9009\u4E0D\u4F1A\u8054\u7F51\uFF0C\u4E5F\u4E0D\u4F1A\u4EA7\u751F\u4EFB\u4F55\u8D39\u7528\uFF09</div>
     <div id="vr-config-body" class="vr-body"${draft.enabled ? "" : " hidden"}>
       <section class="vr-card">
         <h3>\u670D\u52A1\u5546\u4E0E\u6A21\u578B\u914D\u7F6E</h3>
@@ -101107,8 +101799,13 @@ async function openVectorRecallDialog(deps) {
         <div id="vr-telemetry" class="vr-telemetry" role="status" aria-live="polite"></div>
       </section>
     </div>
-  </main>`;
+  </main>
+  <footer class="vr-footer">
+    <span class="vr-footer-note">\u4FEE\u6539\u5373\u65F6\u81EA\u52A8\u4FDD\u5B58 \xB7 \u5BC6\u94A5\u4EC5\u5B58\u5F53\u524D\u6D4F\u89C8\u5668</span>
+    <button type="button" class="vr-primary vr-done" data-act="vr-done">\u5B8C\u6210</button>
+  </footer>`;
   const enabledInput = dialog.querySelector("#vr-enabled");
+  const offHint = dialog.querySelector("#vr-off-hint");
   const configBody = dialog.querySelector("#vr-config-body");
   const presetSelect = dialog.querySelector("#vr-preset");
   const presetNote = dialog.querySelector("#vr-preset-note");
@@ -101357,6 +102054,7 @@ async function openVectorRecallDialog(deps) {
   enabledInput.addEventListener("change", () => {
     const nextEnabled = Boolean(enabledInput.checked);
     draft.enabled = nextEnabled;
+    setHidden(offHint, nextEnabled);
     setHidden(configBody, !nextEnabled);
     if (!nextEnabled) {
       abortProbe();
@@ -101426,6 +102124,11 @@ async function openVectorRecallDialog(deps) {
       return;
     }
     const target = ev.target;
+    const doneBtn = target?.closest('[data-act="vr-done"]');
+    if (doneBtn && !doneBtn.disabled) {
+      closeDialog(false);
+      return;
+    }
     const btn7 = target?.closest("[data-vr]");
     if (!btn7 || btn7.disabled) return;
     const act = btn7.dataset.vr;
@@ -101716,7 +102419,7 @@ function openTaskPresetDialog(host2) {
     <section class="tp-card tp-scope-card">
       <div class="tp-card-head">
         <h3>\u751F\u6548\u8303\u56F4</h3>
-        <span class="tp-safety-badge">\u4EC5\u540E\u53F0\u5206\u6790 \xB7 \u4E0D\u6539\u6B63\u6587 \xB7 JSON \u534F\u8BAE\u4E0E SHAPE \u7EA6\u675F\u59CB\u7EC8\u7F6E\u5E95\u4F18\u5148</span>
+        <span class="tp-safety-badge">\u4EC5\u540E\u53F0\u5206\u6790 \xB7 \u4E0D\u6539\u6B63\u6587 \xB7 JSON \u534F\u8BAE\u4E0E\u5B57\u6BB5\u683C\u5F0F\u7EA6\u675F\u59CB\u7EC8\u7F6E\u5E95\u4F18\u5148</span>
       </div>
       <div class="tp-scope-options" role="radiogroup" aria-label="\u751F\u6548\u8303\u56F4">
         <label class="tp-scope-opt">
@@ -101728,7 +102431,7 @@ function openTaskPresetDialog(host2) {
           <span>\u6309\u4EFB\u52A1\u5206\u7EC4\u9009\u62E9</span>
         </label>
       </div>
-      <div class="tp-groups"${scope2 === "selected" ? "" : " hidden"}>${groupsHtml}</div>
+      <div class="tp-groups"${scope2 === "selected" ? "" : " hidden"}><small class="tp-group-legend">\u4EE5\u4E0B\u6309\u4E2D\u6587\u529F\u80FD\u5206\u7EC4\uFF08\u62EC\u53F7\u5185\u4E3A\u540E\u53F0\u4EFB\u52A1\u4EE3\u53F7\uFF0C\u4EC5\u4F5C\u65E5\u5FD7\u5BF9\u7167\uFF09\u3002</small>${groupsHtml}</div>
     </section>
 
     <section class="tp-card tp-import-card">
@@ -101737,7 +102440,7 @@ function openTaskPresetDialog(host2) {
         <button type="button" class="tp-btn" data-tp="import-json">\u5BFC\u5165\u9152\u9986\u9884\u8BBE\uFF08.json\uFF09</button>
         <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc19(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
       </div>
-      <small class="tp-helper">\u7EAF\u672C\u5730\u8BFB\u53D6\uFF0C\u81EA\u52A8\u5FFD\u7565 extensions / \u811A\u672C / \u5BC6\u94A5\u4E0E\u5185\u7F6E\u5360\u4F4D\u7B26\uFF0C\u52FE\u9009\u786E\u8BA4\u540E\u518D\u586B\u5165\u4E0B\u65B9\u3002</small>
+      <small class="tp-helper">\u7EAF\u672C\u5730\u8BFB\u53D6\uFF0C\u81EA\u52A8\u5FFD\u7565\u6269\u5C55\u914D\u7F6E\uFF08extensions\uFF09/ \u811A\u672C / \u5BC6\u94A5\u4E0E\u5185\u7F6E\u5360\u4F4D\u7B26\uFF0C\u52FE\u9009\u786E\u8BA4\u540E\u518D\u586B\u5165\u4E0B\u65B9\u3002</small>
       <div id="tp-import-preview" class="tp-import-preview" hidden>
         <div class="tp-import-preview-head">
           <div id="tp-import-summary" class="tp-import-summary"></div>
@@ -102794,10 +103497,17 @@ var assetStyle = `
 #ce-workshop .as-layout label{display:block;color:var(--ce-muted);font-size:13px;margin-bottom:12px}
 #ce-workshop .as-layout summary{color:var(--green);cursor:pointer;margin:8px 0}
 #ce-workshop .as-layout small{display:block;font-size:12px;margin:10px 0;color:var(--soft);text-align:center}
-#ce-workshop .as-tools{display:flex;flex-wrap:wrap;gap:6px;margin:13px 0}
-#ce-workshop .as-tools button{flex:1 0 100%}
+#ce-workshop .as-tools{display:flex;flex-direction:column;gap:10px;margin:13px 0}
+#ce-workshop .as-tools button{width:100%;flex:none}
 #ce-workshop .as-tools b{width:100%;font-size:12px;color:var(--soft);margin:6px 0}
-#ce-workshop .as-tools [data-asset=initvar]{background:var(--ce-selected);color:var(--green);border-color:var(--ce-border);font-weight:600}
+#ce-workshop .as-side-group{display:flex;flex-direction:column;gap:6px;width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+#ce-workshop .as-side-free{border-color:color-mix(in srgb,var(--ce-good) 42%,var(--ce-line));background:color-mix(in srgb,var(--ce-ok) 48%,var(--ce-card))}
+#ce-workshop .as-side-ai{border-color:color-mix(in srgb,var(--ce-accent) 34%,var(--ce-line));background:color-mix(in srgb,var(--ce-selected) 24%,var(--ce-card))}
+#ce-workshop .as-side-title{display:flex;align-items:center;gap:6px;width:100%;margin:0 0 2px;font-size:11.5px;font-weight:700;letter-spacing:.02em;line-height:1.4;color:var(--ce-muted)}
+#ce-workshop .as-side-free .as-side-title{color:var(--ce-good)}
+#ce-workshop .as-side-ai .as-side-title{color:var(--ce-accent)}
+#ce-workshop .as-tools [data-asset=initvar]{background:var(--ce-ok);color:var(--ce-good);border-color:color-mix(in srgb,var(--ce-good) 46%,var(--ce-line));font-weight:650}
+#ce-workshop .as-tools [data-asset=initvar]:hover:not(:disabled){background:color-mix(in srgb,var(--ce-good) 20%,var(--ce-card));border-color:var(--ce-good)}
 #ce-workshop .as-tools [data-asset=undo]{margin-top:7px;background:transparent;border-style:dashed;color:var(--ce-caution)}
 #ce-workshop [data-asset^="ask:"]:first-of-type{background:var(--ce-selected);color:var(--ce-accent);border-color:var(--ce-border)}
 #ce-workshop .as-layout :is(form,section,aside,.as-scroll){scrollbar-width:thin;scrollbar-color:var(--ce-border) transparent}
@@ -102890,9 +103600,12 @@ var assetStyle = `
  #ce-workshop .as-layout aside :is(p,.title){display:none}
  #ce-workshop .as-kinds{grid-column:span 2;grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
  #ce-workshop .as-kinds button{min-height:44px;font-size:12px;padding:3px 0}
- #ce-workshop .as-tools{margin:0;grid-column:span 2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
- #ce-workshop .as-tools b{display:none}
- #ce-workshop .as-tools button{padding:6px 2px;font-size:13px}
+ #ce-workshop .as-tools{margin:0;grid-column:span 2;display:flex;flex-direction:column;gap:8px}
+ #ce-workshop .as-side-group{padding:8px;gap:6px}
+ #ce-workshop .as-side-ai{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ #ce-workshop .as-tools b:not(.as-side-title){display:none}
+ #ce-workshop .as-side-title{display:block;grid-column:1/-1;margin:0;font-size:11.5px}
+ #ce-workshop .as-tools button{padding:6px 4px;font-size:12.5px;min-height:44px}
  #ce-workshop .as-tools [data-asset=initvar]{grid-column:1/-1;min-height:44px;padding:6px 8px}
  #ce-workshop .as-tools [data-asset=undo]{grid-column:1/-1;margin-top:0}
  #ce-workshop .as-layout label{font-size:14px}
@@ -102918,6 +103631,7 @@ var assetStyle = `
  #ce-workshop .as-layout .as-hold-cancel-inline{flex-direction:column;align-items:stretch}
  #ce-workshop .as-layout .as-hold-cancel-inline input,#ce-workshop .as-layout .as-hold-cancel-inline button{width:100%;flex:none}
  #ce-workshop .as-mode-toggle button{font-size:11.5px;padding:6px 2px}
+ #ce-workshop .as-side-ai{grid-template-columns:repeat(2,minmax(0,1fr))}
  #ce-workshop .as-initvar-panel{padding:9px}
  #ce-workshop .as-holds{padding:8px 9px}
 }
@@ -103870,7 +104584,9 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const established = counts.some((n) => n > 0);
     const initBtn = btn6("ask:init", "\u521D\u59CB\u5316\u8D44\u4EA7");
     const initVarBtn = hasInitVar ? btn6("initvar", initVarOpen ? "\u8FD4\u56DE\u8D44\u4EA7\u5217\u8868" : "\u4ECE [InitVar] \u5BFC\u5165\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\uFF09") : "";
-    rootEl(".as-tools").innerHTML = "<b>AI \u6574\u7406</b>" + initVarBtn + (established ? "" : initBtn) + btn6("ask:turn", "\u6574\u7406\u672C\u8F6E\u53D8\u5316") + btn6("ask:audit", "\u5168\u9762\u6838\u5BF9\u8D44\u4EA7") + (established ? initBtn : "") + (undo ? btn6("undo", "\u64A4\u9500\u4E0A\u4E00\u6279") : "");
+    const freeGroupHtml = hasInitVar ? '<div class="as-side-group as-side-free"><b class="as-side-title">\u672C\u5730\u5BFC\u5165\uFF080 \u8D39\u7528\uFF09</b>' + initVarBtn + "</div>" : "";
+    const aiGroupHtml = '<div class="as-side-group as-side-ai"><b class="as-side-title">AI \u8F85\u52A9\u6574\u7406\uFF08\u6309\u6B21\u8BA1\u8D39 \xB7 \u53D1\u9001\u524D\u786E\u8BA4\uFF09</b>' + (established ? "" : initBtn) + btn6("ask:turn", "\u6574\u7406\u672C\u8F6E\u53D8\u5316") + btn6("ask:audit", "\u5168\u9762\u6838\u5BF9\u8D44\u4EA7") + (established ? initBtn : "") + (undo ? btn6("undo", "\u64A4\u9500\u4E0A\u4E00\u6279") : "") + "</div>";
+    rootEl(".as-tools").innerHTML = freeGroupHtml + aiGroupHtml;
     const holdsHtml = initVarOpen ? "" : holdsSectionHtml();
     const emptyActions = btn6("ask:init", "\u4ECE\u5F53\u524D\u72B6\u6001\u5EFA\u6863") + (hasInitVar ? " " + btn6("initvar", "\u4ECE [InitVar] \u5BFC\u5165\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\uFF09", "pill") : "");
     const scrollBody = initVarOpen && proposal ? warnings() + initVarPanelHtml(proposal) : warnings() + holdsHtml + (rowsHtml || `<div class="as-empty"><b>${empty3}</b><p>${desc2}</p><div class="row as-empty-actions">${emptyActions}</div></div>`);
@@ -109098,12 +109814,13 @@ var hints = {
   save: "\u628A\u6838\u5BF9\u8FC7\u7684\u8D44\u6599\u5B58\u8FDB\u672C\u5361\u7684\u6570\u636E\u5E93\u3002\u6240\u6709\u9009\u4E2D\u6BB5\u90FD\u8981\u5148\u786E\u8BA4\u6216\u6392\u9664\u3002\u4E0D\u4F1A\u628A\u6574\u672C\u539F\u6587\u4E0A\u4F20\u3002",
   draft: "\u5C06\u5DF2\u786E\u8BA4\u7684\u8D44\u6599\u9001\u5230\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0\u7EE7\u7EED\u7F16\u8F91\u3002\u9700\u8981\u5B8C\u6210\u6240\u6709\u9009\u4E2D\u7247\u6BB5\uFF0C\u4E0D\u4F1A\u76F4\u63A5\u5F00\u542F\u5F15\u64CE\u3002",
   full: "\u628A\u4E66\u4E2D\u53EF\u7528\u6BB5\u843D\u90FD\u9009\u4E3A\u7CBE\u8BFB\u8303\u56F4\u3002\u6BCF\u6B21\u5904\u7406\u591A\u5C11\u7EC4\u7531\u4E0B\u65B9\u53E6\u8BBE\u3002\u70B9\u8FD9\u4E2A\u6309\u94AE\u4E0D\u4F1A\u53D1\u8BF7\u6C42\u3002",
-  rough: "\u5148\u5728\u672C\u673A\u6309\u65E5\u671F\u7ED9\u6574\u672C\u4E66\u5206\u6BB5\uFF0C\u4E0D\u6536\u8D39\u3002\u4E4B\u540E\u53EF\u6311\u81EA\u5DF1\u8981\u73A9\u7684\u65F6\u95F4\u6BB5\u3002",
+  rough: "\u672C\u673A 0 \u8D39\u7528\u6309\u65E5\u671F\u7ED9\u6574\u672C\u4E66\u5206\u6BB5\uFF0C\u4E0D\u8C03\u7528\u6A21\u578B\u4E5F\u4E0D\u6536\u8D39\u3002\u4E4B\u540E\u53EF\u6311\u81EA\u5DF1\u8981\u73A9\u7684\u65F6\u95F4\u6BB5\u3002",
   period: "\u628A\u9009\u4E2D\u65F6\u95F4\u7684\u539F\u6587\u52A0\u5165\u7CBE\u8BFB\u961F\u5217\u3002\u53EF\u4EE5\u7EE7\u7EED\u52A0\u5165\u5176\u4ED6\u65F6\u95F4\u6BB5\u3002",
   custom: "\u6309\u4F60\u586B\u5199\u7684\u5F00\u59CB\u548C\u7ED3\u675F\u65F6\u95F4\u589E\u52A0\u8303\u56F4\uFF0C\u7559\u7A7A\u7ED3\u675F\u65F6\u95F4\u53EA\u9009\u8D77\u70B9\u3002",
   outside: "\u770B\u770B\u8303\u56F4\u5916\u4F1A\u4FDD\u7559\u54EA\u4E9B\u7B80\u7565\u5267\u60C5\uFF0C\u4E4B\u540E\u8FD8\u80FD\u8865\u5168\u3002",
   unknown: "\u67E5\u770B\u7F3A\u5C11\u65F6\u95F4\u7684\u8D44\u6599\uFF0C\u91CD\u8981\u7684\u8BBE\u5B9A\u53EF\u624B\u52A8\u52A0\u5165\u7CBE\u8BFB\u3002",
-  scout: "\u628A\u5F85\u67E5\u539F\u6587\u548C\u76F8\u5173\u77ED\u6458\u4EA4\u7ED9\u6A21\u578B\u731C\u6D4B\u65F6\u95F4\u3002\u786E\u8BA4\u624D\u53D1\u9001\uFF0C\u53EF\u80FD\u6536\u8D39\u3002",
+  scout: "\u5C06\u5F85\u67E5\u539F\u6587\u548C\u76F8\u5173\u77ED\u6458\u53D1\u7ED9\u6A21\u578B\u731C\u6D4B\u65F6\u95F4\uFF08\u6A21\u578B\u8BA1\u8D39\uFF0C\u53D1\u9001\u524D\u786E\u8BA4\uFF09\u3002",
+  selectPeopleOrg: "\u89E3\u6790\u524D\u4EC5\u7B5B\u9009\u4E2D\u680F\u5217\u8868\uFF08\u63A7\u5236\u4ED8\u8D39\u7CBE\u8BFB\u8303\u56F4\u8BF7\u7528\u5DE6\u680F\u5206\u7EC4/\u65F6\u6BB5\uFF09\uFF1B\u8001\u5361\u8865\u62BD\u5173\u7CFB\u8BF7\u5728\u89E3\u6790\u540E\u4F7F\u7528\u3002",
   suggest: "\u67E5\u770B\u5EFA\u8BAE\u4E00\u8D77\u7CBE\u8BFB\u7684\u7EBF\u7D22\uFF0C\u91C7\u7EB3\u524D\u4E0D\u6539\u53D8\u7CBE\u8BFB\u8303\u56F4\u3002",
   doubt: "\u68C0\u67E5\u65F6\u95F4\u4E0D\u786E\u5B9A\u3001\u8BC1\u636E\u8F83\u5F31\u6216\u8C03\u7528\u5931\u8D25\u7684\u8D44\u6599\u3002",
   core: "\u4E13\u95E8\u6838\u5BF9\u6CA1\u6709\u8FDB\u5165\u7CBE\u8BFB\u7684\u4EBA\u7269\u548C\u91CD\u8981\u8BBE\u5B9A\u3002",
@@ -111330,7 +112047,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc23(b.name)}<small>${esc23(b.role)}</small></span></label>`).join("") || noBooksHtml}
     <label class="at-tick"><input type="checkbox" id="at-include-disabled"><span>\u626B\u63CF\u65F6\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE<small>\u53EA\u8BFB\u539F\u4E66\u5185\u5BB9\uFF0C\u4E0D\u6539\u539F\u4E16\u754C\u4E66\u5F00\u5173</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-extract-initvar"><span>\u4ECE [InitVar] \u63D0\u70BC\u9759\u6001\u8BBE\u5B9A\uFF08\u4EC5\u8BFB\u7EAF\u6587\u672C\uFF09<small>\u53EA\u63D0\u53D6\u4EBA\u7269/\u4E16\u754C\u63CF\u8FF0\uFF0C\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u72EC\u7ACB\u6807\u8BC6\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7F13\u5B58</small></span></label>
-    <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>\u626B\u63CF\u65F6\u5305\u542B\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE<small>\u9759\u6001\u8BC6\u522B getwi \u7B49\u5F15\u7528\uFF0C\u4E0D\u6267\u884C\u811A\u672C\u3001\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7F13\u5B58\u54C8\u5E0C</small></span></label>
+    <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>\u626B\u63CF\u65F6\u5305\u542B\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE<small>\u9759\u6001\u8BC6\u522B\u4E16\u754C\u4E66\u52A8\u6001\u8BFB\u53D6\uFF08\u5982 getwi\uFF09\u7B49\u5F15\u7528\uFF0C\u4E0D\u6267\u884C\u811A\u672C\u3001\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7F13\u5B58\u54C8\u5E0C</small></span></label>
     <button data-do="scan">\u626B\u63CF\u6240\u9009\u4E16\u754C\u4E66</button><div id="at-stats" class="ws-audit"></div>
     <details id="at-isolated" hidden><summary></summary>
       <small>\u53EA\u5728\u672C\u673A\u663E\u793A\u3002\u4E0D\u4F1A\u6267\u884C\u539F\u5361\u811A\u672C\uFF0C\u4E5F\u4E0D\u4F1A\u628A\u8FD9\u91CC\u6682\u5B58\u7684\u7247\u6BB5\u53D1\u7ED9\u6A21\u578B\u6216\u5199\u5165\u8D44\u6599\u5305\u3002\u8BF7\u5BF9\u7167\u539F\u4E66\u68C0\u67E5\u6761\u4EF6\u3002</small>
@@ -111345,7 +112062,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     <div id="at-chat-books-hint" class="ws-audit" hidden></div>
     <div class="at-subblock">
       <span class="at-sub-label">\u9605\u8BFB\u8303\u56F4</span>
-      <div class="ws-pair"><button data-do="full">\u5168\u4E66\u7CBE\u8BFB</button><button data-do="rough">\u7C97\u8BFB\u4E16\u754C\u4E66</button></div>
+      <div class="ws-pair"><button data-do="full">\u5168\u4E66\u7CBE\u8BFB</button><button data-do="rough">\u7C97\u8BFB\u4E16\u754C\u4E66 <span class="at-badge-free">\u672C\u673A 0 \u8D39\u7528</span></button></div>
     </div>
     <div id="at-range" hidden>
       <small>\u672C\u673A\u6309\u539F\u6587\u65F6\u95F4\u6574\u7406\u7B80\u7EBF\uFF0C\u8DE8\u671F\u7247\u6BB5\u547D\u4E2D\u4EFB\u4E00\u65E5\u671F\u5C31\u6574\u6BB5\u7CBE\u8BFB\u3002\u4E0B\u65B9\u53EF\u53E6\u9009 AI \u7C97\u8BFB\u3002</small>
@@ -111364,11 +112081,11 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       <div id="at-map" class="ws-audit"></div>
       <div class="ws-pair"><button data-do="outside">\u67E5\u770B\u7B80\u7565\u65F6\u95F4\u7EBF</button><button data-do="unknown">\u67E5\u770B\u672A\u5B9A\u65F6\u95F4</button></div>
       <div id="at-scout" class="ws-audit">
-        <strong>AI \u7C97\u8BFB\u672A\u5B9A\u8D44\u6599 \xB7 \u53EF\u9009</strong>
+        <strong>AI \u7C97\u8BFB\u672A\u5B9A\u8D44\u6599 \xB7 \u53EF\u9009 <span class="at-badge-paid">\u6A21\u578B\u8BA1\u8D39</span></strong>
         <small>\u53EA\u67E5\u5C1A\u672A\u8FDB\u5165\u7CBE\u8BFB\u7684\u65E0\u65E5\u671F\u8D44\u6599\uFF0C\u7ED3\u5408\u4E66\u5185\u5267\u60C5\u77ED\u6458\u63A8\u6D4B\u5173\u8054\u3002\u5EFA\u8BAE\u4EC5\u4F9B\u6838\u5BF9\uFF0C\u91C7\u7EB3\u540E\u624D\u52A0\u5165\u7CBE\u8BFB\u3002</small>
         ${limits(true)}
         ${selectModel("\u7C97\u8BFB\u6A21\u578B", "scout-model")}
-        <button data-do="scout">\u5F00\u59CB AI \u7C97\u8BFB</button>
+        <button data-do="scout">\u5F00\u59CB AI \u7C97\u8BFB <span class="at-badge-paid">\u6A21\u578B\u8BA1\u8D39</span></button>
         <div class="ws-pair"><button data-do="suggest">\u67E5\u770B\u7CBE\u8BFB\u5EFA\u8BAE</button><button data-do="doubt">\u67E5\u770B\u5B58\u7591\u8D44\u6599</button></div>
         <button data-do="core">\u6838\u5BF9\u672A\u5165\u9009\u7684\u5173\u952E\u8D44\u6599</button>
         <button data-do="adopt" class="ws-primary">\u91C7\u7EB3\u7CBE\u8BFB\u5EFA\u8BAE</button>
@@ -111441,7 +112158,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   <option value="read">\u5168\u90E8\u7C97\u8BFB\u7ED3\u679C</option><option value="pending">\u5F85\u7C97\u8BFB</option><option value="all">\u6574\u672C\u8D44\u6599</option>
   <option value="valid">\u53EF\u6279\u91CF\u901A\u8FC7</option><option value="invalid">\u5F15\u6587\u6216\u5FC5\u586B\u9879\u4E0D\u7B26</option><option value="removed">\u5DF2\u5220\u9664</option><option value="failed">\u5931\u8D25</option><option value="gated">\u6709\u89E3\u9501\u6761\u4EF6</option><option value="issue">\u9700\u8981\u6838\u5BF9</option><option value="todo">\u5C1A\u672A\u786E\u8BA4</option><option value="done">\u5DF2\u786E\u8BA4</option>${choices2()}</select></div>
   <small id="at-result"></small>
-  <div id="at-batch"><div class="at-batch-row"><button data-do="selectAll">\u5168\u9009\u7B5B\u9009\u7ED3\u679C</button><button data-do="reverse">\u53CD\u9009</button><button data-do="selectNone">\u6E05\u7A7A\u9009\u62E9</button><button type="button" data-do="selectPeopleOrg" data-hint="\u4EC5\u7B5B\u9009\u4EBA\u7269\u3001\u5173\u7CFB\u548C\u7EC4\u7EC7\u76F8\u5173\u6761\u76EE\u5E76\u5168\u9009\u53EF\u6279\u91CF\u64CD\u4F5C\u7247\u6BB5\uFF0C\u4FBF\u4E8E\u8001\u5361\u6309\u9700\u8865\u62BD\u7ACB\u4F53\u5173\u7CFB\uFF0C\u65E0\u9700\u91CD\u8DD1\u6574\u672C\u4E66\u3002">\u4EC5\u9009\u4EBA\u7269\u4E0E\u7EC4\u7EC7</button><span id="at-picked" role="status"></span></div>
+  <div id="at-batch"><div class="at-batch-row"><button data-do="selectAll">\u5168\u9009\u7B5B\u9009\u7ED3\u679C</button><button data-do="reverse">\u53CD\u9009</button><button data-do="selectNone">\u6E05\u7A7A\u9009\u62E9</button><button type="button" data-do="selectPeopleOrg" title="\u89E3\u6790\u524D\u4EC5\u7B5B\u9009\u4E2D\u680F\u5217\u8868\uFF08\u63A7\u5236\u4ED8\u8D39\u7CBE\u8BFB\u8303\u56F4\u8BF7\u7528\u5DE6\u680F\u5206\u7EC4/\u65F6\u6BB5\uFF09\uFF1B\u8001\u5361\u8865\u62BD\u5173\u7CFB\u8BF7\u5728\u89E3\u6790\u540E\u4F7F\u7528" data-hint="\u89E3\u6790\u524D\u4EC5\u7B5B\u9009\u4E2D\u680F\u5217\u8868\uFF08\u63A7\u5236\u4ED8\u8D39\u7CBE\u8BFB\u8303\u56F4\u8BF7\u7528\u5DE6\u680F\u5206\u7EC4/\u65F6\u6BB5\uFF09\uFF1B\u8001\u5361\u8865\u62BD\u5173\u7CFB\u8BF7\u5728\u89E3\u6790\u540E\u4F7F\u7528\u3002">\u4EC5\u9009\u4EBA\u7269\u4E0E\u7EC4\u7EC7</button><span id="at-picked" role="status"></span></div>
+  <small class="at-batch-scope-hint">\u4EC5\u9009\u4EBA\u7269\u4E0E\u7EC4\u7EC7\uFF1A\u89E3\u6790\u524D\u4EC5\u7B5B\u9009\u4E2D\u680F\u5217\u8868\uFF08\u63A7\u5236\u4ED8\u8D39\u7CBE\u8BFB\u8303\u56F4\u8BF7\u7528\u5DE6\u680F\u5206\u7EC4/\u65F6\u6BB5\uFF09\uFF1B\u8001\u5361\u8865\u62BD\u5173\u7CFB\u8BF7\u5728\u89E3\u6790\u540E\u4F7F\u7528</small>
   <div class="at-batch-row" id="at-batch-actions" hidden>
   <button data-do="acceptMany" class="ws-primary">\u6279\u91CF\u901A\u8FC7\u6240\u9009</button><button data-do="writeMany">\u6279\u91CF\u5199\u5165\u6570\u636E\u5E93</button>
   <button data-do="restoreMany" hidden>\u6062\u590D\u6240\u9009\u7247\u6BB5</button><button data-do="deleteMany" class="ws-danger">\u6279\u91CF\u5220\u9664\u6240\u9009</button></div></div>
@@ -111468,17 +112186,37 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   const tick2 = (k) => find("#at-" + k);
   const remember3 = async () => {
     if (supplement) return;
-    const saved = await updateCardPeriodState(owner, set.card, { focus: focus2, size: prefs?.size }, {
-      beforeEdit: () => sync ? sync.beforeEdit([]) : Promise.resolve(),
-      syncSave: (state3) => sync ? sync.save({ focus: state3 }) : Promise.resolve()
-    });
+    const canRemote = !!sync && sync.canRemoteSync();
+    let saved;
+    if (canRemote) {
+      try {
+        saved = await updateCardPeriodState(owner, set.card, { focus: focus2, size: prefs?.size }, {
+          beforeEdit: () => sync.beforeEdit([]),
+          syncSave: (state3) => sync.save({ focus: state3 })
+        });
+      } catch {
+        saved = await updateCardPeriodState(owner, set.card, { focus: focus2, size: prefs?.size });
+      }
+    } else {
+      saved = await updateCardPeriodState(owner, set.card, { focus: focus2, size: prefs?.size });
+    }
     if (saved.aliases) aliases = normalizeAliasConfig(saved.aliases);
   };
   const saveAliases = async (nextAliases) => {
-    const saved = await updateCardPeriodState(owner, set.card, { aliases: nextAliases }, {
-      beforeEdit: () => sync ? sync.beforeEdit([]) : Promise.resolve(),
-      syncSave: (state3) => sync ? sync.save({ focus: state3 }) : Promise.resolve()
-    });
+    const canRemote = !!sync && sync.canRemoteSync();
+    let saved;
+    if (canRemote) {
+      try {
+        saved = await updateCardPeriodState(owner, set.card, { aliases: nextAliases }, {
+          beforeEdit: () => sync.beforeEdit([]),
+          syncSave: (state3) => sync.save({ focus: state3 })
+        });
+      } catch {
+        saved = await updateCardPeriodState(owner, set.card, { aliases: nextAliases });
+      }
+    } else {
+      saved = await updateCardPeriodState(owner, set.card, { aliases: nextAliases });
+    }
     aliases = normalizeAliasConfig(saved.aliases);
     updateAliasButton();
   };
@@ -112103,6 +112841,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     find("#at-filter").value = filter;
     draw();
     list2.scrollTop = 0;
+    clearErrorBanner();
     status2(focus2.enabled ? "\u5DF2\u6309\u8303\u56F4\u91CD\u65B0\u6392\u961F \xB7 \u9009\u62E9\u66F4\u591A\u65F6\u6BB5\u53EF\u63A5\u7740\u8865\u5168\u3002" : "\u5168\u4E66\u7CBE\u8BFB \xB7 \u590D\u7528\u5DF2\u5B8C\u6210\u7684\u7247\u6BB5\u3002");
     await remember3();
   }
@@ -116269,6 +117008,11 @@ function syncHostTheme() {
   }
   if (root.dataset) root.dataset.ceTheme = resolved;
   else root.setAttribute?.("data-ce-theme", resolved);
+  const gp = document.getElementById?.("canon-graph-panel");
+  if (gp) {
+    if (gp.dataset) gp.dataset.ceTheme = resolved;
+    else gp.setAttribute?.("data-ce-theme", resolved);
+  }
   return resolved;
 }
 function installHostThemeSync() {
@@ -116657,7 +117401,8 @@ function mountTopButton() {
     });
   };
   graphPanel.onToggle = (open) => {
-    if (!open) renderInspector();
+    if (open) syncHostTheme();
+    else renderInspector();
   };
   graphPanel.onJumpFloor = (floor) => {
     graphPanel?.toggle(false);
@@ -116752,6 +117497,7 @@ function mountTopButton() {
       return null;
     }
   };
+  syncHostTheme();
 }
 function openGraph(opts) {
   syncHostTheme();
@@ -116911,6 +117657,7 @@ function renderHubContent(dialog) {
   const vecCfg = normalizeVectorSettings(getSettings().vectorRecall);
   const prefsButtons = `${act("prompts", "\u7BA1\u7406\u63D0\u793A\u8BCD\u4E0E\u6807\u7B7E", "prompts", "\u53D9\u4E8B\u65B9\u6848\u4E0E\u9884\u8BBE\u6B63\u6587/\u72B6\u6001\u6807\u7B7E")}
     ${act("graph", "\u914D\u7F6E\u53D8\u91CF\u6865\u63A5", "bridge", "\u8BFB\u53D6\u539F\u5361\u72B6\u6001\u680F\u4E0E MVU \u53D8\u91CF")}
+    ${baseCard ? act("graph", isEn ? "World Profiles" : "\u4E16\u754C\u89C2\u6863\u6848", "world-profiles", wpLabel ? isEn ? `Current: ${wpLabel.name} \xB7 create or switch` : `\u5F53\u524D\uFF1A${wpLabel.name} \xB7 \u65B0\u5EFA\u6216\u5207\u6362` : isEn ? "Create or switch parallel worlds" : "\u65B0\u5EFA\u6216\u5207\u6362\u5E73\u884C\u4E16\u754C\u6863\u6848", 'class="ch-world-profiles-btn"') : ""}
     ${act("recall", isEn ? "Semantic Vector Recall" : "\u8BED\u4E49\u5411\u91CF\u53EC\u56DE", "vector-recall", vecCfg.enabled ? isEn ? "Enabled \xB7 presets, backfill & cache" : `\u5DF2\u5F00\u542F \xB7 ${vecCfg.model || "\u5411\u91CF\u53EC\u56DE\u4E0E\u7F13\u5B58"}` : isEn ? "Optional \xB7 SiliconFlow / Ollama semantic recall" : "\u53EF\u9009 \xB7 \u7845\u57FA\u6D41\u52A8 / Ollama \u8BED\u4E49\u53EC\u56DE")}
     ${monitor ? act("overview", "\u5C55\u5F00\u672C\u5C40\u901F\u89C8", "overview", "\u67E5\u770B\u65F6\u95F4\u3001\u5728\u573A\u4EBA\u7269\u4E0E\u968F\u8EAB\u80CC\u5305") + act("power", overview?.enabled ? "\u5173\u95ED\u60AC\u6D6E\u901F\u89C8\u7A97" : "\u5F00\u542F\u60AC\u6D6E\u901F\u89C8\u7A97", "overview-switch", overview?.enabled ? "\u5F53\u524D\u5DF2\u5E38\u9A7B\u663E\u793A\u5728\u5C4F\u5E55\u4FA7\u8FB9" : "\u6253\u5F00\u5E38\u9A7B\u4FA7\u8FB9\u60AC\u6D6E\u901F\u89C8") : ""}`;
   const isPendingBackfill = !!camp && !E.isBusy() && (E.status.errorKind === "pending_backfill" || camp.recoveryState.errorKind === "pending_backfill");
@@ -117027,6 +117774,10 @@ function mountStatus() {
     if (act === "checkup") openCheckupPanel();
     if (act === "lore-manager") openLorePanel();
     if (act === "bridge") openCardBridge(H2, E, getSettings, refreshUi);
+    if (act === "world-profiles") {
+      void openWorldProfilesDialog().catch((err) => reportError("world-profiles", err));
+      return;
+    }
     if (act === "vector-recall") openVectorPanel();
     if (act === "pulses") {
       openGraph({ mode: "current", panel: "pulses" });
@@ -117249,7 +118000,7 @@ function renderStatus() {
   const monitor = monitorCenter(H2);
   if (monitor) monitor.onOpenPrompts = () => openPrompts(H2, E, getSettings);
   const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc25([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc25(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc25(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
-  el.dataset.phase = conflict ? "conflict" : phase;
+  el.dataset.phase = conflict ? "conflict" : pendingBackfill ? "paused-guard" : phase;
   if (pendingBackfill) el.dataset.errorKind = "pending_backfill";
   else delete el.dataset.errorKind;
   overview?.update(monitor);
@@ -117277,8 +118028,11 @@ function renderStatus() {
           <button type="button" class="canon-btn" data-act="diagnostic" title="${esc25(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
     ${monitor ? `<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention ? "inline-flex" : "none"}">\u590D\u5236\u8BCA\u65AD</button>` : ""}`;
   const focus2 = el.contains(document.activeElement) ? document.activeElement.dataset.act : void 0;
+  const rawPausedGuard = t("phase_paused_guard");
+  const pausedGuardLabel = rawPausedGuard !== "phase_paused_guard" ? rawPausedGuard : isEn ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4";
+  const phaseLabel = conflict ? t("phase_conflict") : pendingBackfill ? pausedGuardLabel : t("phase_" + phase);
   el.innerHTML = `${launch}<div class="canon-line">
-    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc25(t("phase_" + (conflict ? "conflict" : phase)))}</span></span>
+    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc25(phaseLabel)}</span></span>
     ${quickPills}
     <span class="canon-msg" role="status" title="${esc25(msg)}"><span data-stage>${esc25(monitor?.liveLabel() || "")}</span><span>${esc25(msg)}</span></span>
     ${!camp.enabled ? '<small class="ce-welcome"></small>' : ""}
@@ -117394,7 +118148,7 @@ function renderSettings() {
   const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc25(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
   const tp = taskPresetSummary(s.taskPrePrompt);
   const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc25(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
-  out.push(sectionCard("secModel", "", '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3</button></div>' + vecRow + presetRow + profileField(s.taskProfileId || "") + field2(
+  out.push(sectionCard("secModel", "", profileField(s.taskProfileId || "") + '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3</button></div>' + vecRow + presetRow + field2(
     settingsEn ? "Default narrative pacing (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F",
     "",
     `<select class="text_pole" data-set="narrativePacing" aria-label="${settingsEn ? "Default narrative pacing" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(defPacing, settingsEn)}</select>`,
@@ -117486,7 +118240,8 @@ function profileField(current) {
   const hint = !current ? `<div class="canon-hint warn">${profiles.length ? t("taskProfileMissing") : t("taskProfileNone")}</div>` : current === CHAT_PROFILE ? `<div class="canon-hint warn">${t("taskProfileSameWarn")}</div>` : `<div class="canon-hint">${t("taskProfileShort")}</div>`;
   const extra = String(getSettings().taskExtraBody || "");
   const profileUsed = current && current !== CHAT_PROFILE;
-  return `<div class="canon-field canon-profile${current ? "" : " canon-required"}"><div class="canon-lbl">${t("taskProfile")} ${tip("taskProfileTip")}</div>
+  const reqBadge = !current ? ` <span class="canon-req-badge">${getLang() === "en" ? "Required" : "\u9996\u6B21\u5FC5\u9009"}</span>` : "";
+  return `<div class="canon-field canon-profile${current ? "" : " canon-required"}"><div class="canon-lbl">${t("taskProfile")}${reqBadge} ${tip("taskProfileTip")}</div>
     <select class="text_pole" data-set="taskProfileId">${opts}</select>${hint}</div>
     ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc25(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
     ${current ? backupField(profiles, current) : ""}`;
@@ -117882,7 +118637,7 @@ function openBindWizard(text2) {
   };
   const renderTakeoverNotice = (scope2, recentN) => {
     if (scope2 === "latest") {
-      return isEn ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u4ECE\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\u300D\uFF1A\u786E\u8BA4\u7ED1\u5B9A\u65F6 0 \u5386\u53F2\u56DE\u586B\u6A21\u578B\u8C03\u7528\uFF0C\u79D2\u7EA7\u5C31\u7EEA\uFF08\u4E0D\u4F1A\u91CD\u7F6E Persona\u3001\u7269\u54C1\u6216 Horae \u72B6\u6001\uFF09\u3002`;
+      return isEn ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u4ECE\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\u300D\uFF1A\u786E\u8BA4\u7ED1\u5B9A\u65F6 0 \u5386\u53F2\u56DE\u586B\u6A21\u578B\u8C03\u7528\uFF0C\u79D2\u7EA7\u5C31\u7EEA\uFF08\u4E0D\u4F1A\u91CD\u7F6E\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09\u3001\u7269\u54C1\u6216\u65F6\u95F4\u8FFD\u8E2A\uFF08Horae\uFF09\u72B6\u6001\uFF09\u3002`;
     }
     if (scope2 === "recent") {
       const skipped = Math.max(0, chatLen - recentN);
@@ -117927,20 +118682,21 @@ function openBindWizard(text2) {
     }
     return [];
   };
-  const existingMessages = existing ? readChatMessagesForClock() : [];
-  let existingCardDate;
-  if (existing) {
+  const hasMessages = chatLen >= 1;
+  const clockMessages = hasMessages ? readChatMessagesForClock() : [];
+  let clockCardDate;
+  if (hasMessages) {
     try {
-      existingCardDate = H2.cardDate?.();
+      clockCardDate = H2.cardDate?.();
     } catch {
-      existingCardDate = void 0;
+      clockCardDate = void 0;
     }
   }
   let selectedScope = "latest";
   const computeBindClock = (scope2, recentN) => {
-    const detected = existing ? detectBindClock({
-      messages: existingMessages,
-      cardDate: existingCardDate,
+    const detected = hasMessages ? detectBindClock({
+      messages: clockMessages,
+      cardDate: clockCardDate,
       horaeDate: horae?.date,
       horaeTime: horae?.time,
       scope: scope2,
@@ -118063,7 +118819,7 @@ function openBindWizard(text2) {
     userEditedOrigin = true;
   });
   const syncBindClock = () => {
-    if (!existing || bindingInFlight) return;
+    if (!hasMessages || bindingInFlight) return;
     const scopeNow = showTakeover ? selectedScope : "full";
     const recentN = clampRecent(recentInput?.value);
     const { detected, resolved } = computeBindClock(scopeNow, recentN);
@@ -118410,7 +119166,7 @@ function openUpdateWizard(text2, meta) {
     <div class="canon-note">\u672A\u53D8\u697C\u5C42 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF1B\u4EC5\u5F53\u6539\u7248\u63A8\u7FFB\u4E86\u5DF2\u53D1\u751F\u697C\u5C42\u5F15\u7528\u7684\u4E8B\u5B9E\u65F6\u53EF\u80FD\u89E6\u53D1\u5C40\u90E8\u5B9A\u5411\u590D\u6838\u3002</div>
     ${entityLine}${relationLine}
     <div>changed: ${esc25(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc25(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc25(d.added.join(", ") || "\u2014")}</div>
-    <div><b>HARD contract changes:</b> ${esc25(d.hardChanged.join(", ") || "\u2014")}</div>
+    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc25(d.hardChanged.join(", ") || "\u2014")}</div>
     <div class="canon-row"><button class="menu_button canon-exp">${t("exportBackup")}</button><button class="menu_button canon-apply" disabled>${t("applyUpdate")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   el.querySelector(".canon-exp").addEventListener("click", () => {
     download2(`canon-backup-before-update-${Date.now()}.json`, E.exportBackup());
@@ -118654,7 +119410,7 @@ async function openWorldProfilesDialog(opts) {
         <div class="wp-create-fields">
           <label class="wp-field">
             <span>\u6863\u6848\u540D\u79F0</span>
-            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc25(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u51AC\u6728\u7BC7 / \u5F02\u4E16\u754C MOD" autocomplete="off">
+            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc25(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
           </label>
           <label class="wp-field">
             <span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span>

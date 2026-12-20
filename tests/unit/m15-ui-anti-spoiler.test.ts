@@ -977,11 +977,13 @@ describe('M15 UI Anti-Spoiler #2: visible identity links coexist with cover bond
       },
     );
 
-    // 1) mode='current' ("本局"): stays 100% blind (spoilers=false) with no .cg-spoil checkbox
+    // 1) mode='current' ("本局"): starts 100% blind (spoilers=false) with .cg-spoil checkbox present & unchecked (U-06)
     panel.openAt({ mode: 'current', panel: 'relations' });
     const root = panel.el as unknown as MiniEl;
     expect(calls.at(-1)).toEqual({ spoilers: false, scope: 'story' });
-    expect(root.querySelector('.cg-spoil')).toBeNull();
+    const curSpoilChk = root.querySelector('.cg-spoil')!;
+    expect(curSpoilChk).not.toBeNull();
+    expect(curSpoilChk.checked).toBe(false);
     expect(root.querySelectorAll('.cn-wire.cn-SameBody')).toHaveLength(0);
 
     // 2) mode='pack' ("原作"): starts blind (spoilers=false) with .cg-spoil checkbox present
