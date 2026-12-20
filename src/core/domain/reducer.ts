@@ -1,6 +1,6 @@
 // Pure history replay: baseline + ordered validated ledger records -> world state.
 // Occurrences are kept separate from fluent state; a later reversal never erases an occurrence.
-import type { Condition, ContactInfo, EngagementInfo, RelationChange, TieInfo, FactDelta, FactValue, Id, LedgerRecord, Occurrence, RuntimeEntity, StoryTime, Tri } from './types';
+import type { AnchorOverrideMode, CausalErosionChange, Condition, ContactInfo, EngagementInfo, RelationChange, TieInfo, FactDelta, FactValue, Id, LedgerRecord, Occurrence, RuntimeEntity, StoryTime, Tri } from './types';
 import { applyCombat, emptyCombatState, type CombatState } from '../combat/state';
 import { applyHostility, emptyHostilityState, type HostilityState } from '../hostility/state';
 import { UNKNOWN } from './types';
@@ -50,6 +50,20 @@ export interface ContactEntry extends ContactInfo { recordId: string; seq: numbe
 export interface TieEntry extends TieInfo { recordId: string; seq: number; tick: number }
 export interface RelationEntry extends RelationChange { recordId: string; seq: number; tick: number }
 
+export interface CausalErosionEntry {
+  eventId: Id;
+  override?: Exclude<AnchorOverrideMode, 'auto'>;
+  overrideReason?: string;
+  overrideSeq?: number;
+  semantic?: {
+    status: 'weakened' | 'severed' | 'restored';
+    citedOccurrenceIds: string[];
+    reason: string;
+    seq: number;
+    source: 'impact' | 'backfill';
+  };
+}
+
 export interface WorldState {
   packHash: string;
   facts: Map<string, Transition[]>;
@@ -68,6 +82,8 @@ export interface WorldState {
   relations: RelationEntry[];
   /** Multi-identity links (same_body / linked_mind) created, revealed, or updated in play/persona/ui (record order). */
   identityLinks: IdentityLinkEntry[];
+  /** Per-anchor manual overrides and semantic causal erosion states for original HARD anchors. */
+  causalErosions: Map<Id, CausalErosionEntry>;
   /** 战斗: this game's combat changes (combat/state.ts). */
   combat: CombatState;
   /** 主动敌对: grudges against the player and dangers that came to them (hostility/state.ts). */
@@ -105,6 +121,7 @@ export function emptyState(pack: LoadedPack): WorldState {
     ties: [],
     relations: [],
     identityLinks: [],
+    causalErosions: new Map(),
     combat: emptyCombatState(),
     hostility: emptyHostilityState(),
     runtimeEntities: new Map(),
@@ -155,6 +172,7 @@ export function applyRecord(state: WorldState, rec: LedgerRecord): void {
   if (rec.tie) state.ties.push({ ...rec.tie, recordId: rec.recordId, seq: rec.sequence, tick });
   for (const r of rec.relations || []) state.relations.push({ ...r, recordId: rec.recordId, seq: rec.sequence, tick });
   for (const l of rec.identityLinks || []) state.identityLinks.push({ ...l, recordId: rec.recordId, seq: rec.sequence, tick });
+  for (const ce of rec.causalErosions || []) applyCausalErosionChange(state.causalErosions, ce, rec.sequence);
   applyCombat(state.combat, rec, tick);
   applyHostility(state.hostility, rec, tick);
   // a later Persona read describes the player (and the Persona's own people, groups, places) anew: it wins
@@ -171,6 +189,42 @@ export function applyRecord(state: WorldState, rec: LedgerRecord): void {
   if ((rec.kind === 'time_advance' || rec.kind === 'initial_bootstrap') && rec.storyTime.lo >= state.clock.lo) {
     state.clock = { ...rec.storyTime };
   }
+}
+
+function applyCausalErosionChange(map: Map<Id, CausalErosionEntry>, ce: CausalErosionChange, seq: number): void {
+  if (!ce?.eventId) return;
+  const prev = map.get(ce.eventId);
+  const next: CausalErosionEntry = prev
+    ? {
+        ...prev,
+        ...(prev.semantic ? { semantic: { ...prev.semantic, citedOccurrenceIds: [...prev.semantic.citedOccurrenceIds] } } : {}),
+      }
+    : { eventId: ce.eventId };
+  if (ce.mode === 'override') {
+    if (!ce.override || ce.override === 'auto') {
+      delete next.override;
+      delete next.overrideReason;
+      delete next.overrideSeq;
+    } else {
+      next.override = ce.override;
+      next.overrideReason = ce.reason;
+      next.overrideSeq = seq;
+    }
+  } else if (ce.mode === 'semantic') {
+    if (!ce.status || ce.status === 'intact') {
+      delete next.semantic;
+    } else {
+      next.semantic = {
+        status: ce.status,
+        citedOccurrenceIds: [...new Set((ce.citedOccurrenceIds || []).filter(Boolean))],
+        reason: ce.reason,
+        seq,
+        source: ce.source === 'backfill' ? 'backfill' : 'impact',
+      };
+    }
+  }
+  if (!next.override && !next.semantic) map.delete(ce.eventId);
+  else map.set(ce.eventId, next);
 }
 
 function applyDelta(state: WorldState, d: FactDelta, rec: LedgerRecord, tick: number) {

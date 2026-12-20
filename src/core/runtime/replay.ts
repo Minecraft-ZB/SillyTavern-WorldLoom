@@ -73,6 +73,17 @@ export function stateHash(s: WorldState): string {
         l.source,
       ]),
     } : {}),
+    // causal erosion: only hashed when overrides or semantic erosions exist (zero drift on existing saves)
+    ...(s.causalErosions?.size ? {
+      ce: [...s.causalErosions.values()]
+        .sort((a, b) => (a.eventId < b.eventId ? -1 : a.eventId > b.eventId ? 1 : 0))
+        .map((e) => [
+          e.eventId,
+          e.override ?? '',
+          e.overrideReason ?? '',
+          e.semantic ? [e.semantic.status, [...e.semantic.citedOccurrenceIds].sort(), e.semantic.reason, e.semantic.source] : null,
+        ]),
+    } : {}),
   });
 }
 
@@ -231,6 +242,10 @@ export function replay(input: ReplayInput): ReplayResult {
       ledger.push(rec);
     }
   };
+  const matchesManualAnchor = (m: ManualRecord, e: SourceEntry): boolean =>
+    m.afterMessageId === e.messageId
+    && (m.afterVariantId === undefined || m.afterVariantId === e.variantId)
+    && (m.afterContentHash === undefined || m.afterContentHash === e.contentHash);
   applyManual((m) => m.afterMessageId === null);
   const prefixHashes = fingerprintPrefix(entries);
   const stateHashes: string[] = [];
@@ -242,7 +257,7 @@ export function replay(input: ReplayInput): ReplayResult {
     stateHashes.push(sh);
     if (e.role === 'system' || (skippedIds && skippedIds.has(e.messageId))) {
       if (e.role !== 'system') {
-        applyManual((m) => m.afterMessageId === e.messageId && (!m.afterVariantId || m.afterVariantId === e.variantId));
+        applyManual((m) => matchesManualAnchor(m, e));
       }
       seenById.set(e.messageId, e);
       continue;
@@ -279,10 +294,10 @@ export function replay(input: ReplayInput): ReplayResult {
     if (chosen.role === 'gm' && !chosen.basisScope) chosen.basisScope = scopeOf(state, chosen);
     for (const x of interpretationEntities(chosen)) state.told.set(x, quickHash((state.told.get(x) || '') + '\n' + e.contentHash));
     applied.push({ index: i, key, interp: chosen });
-    applyManual((m) => m.afterMessageId === e.messageId && (!m.afterVariantId || m.afterVariantId === e.variantId));
+    applyManual((m) => matchesManualAnchor(m, e));
     seenById.set(e.messageId, e);
   }
-  applyManual((m) => !m.afterVariantId && m.afterMessageId !== null && !present.has(m.afterMessageId));
+  applyManual((m) => m.afterVariantId === undefined && m.afterContentHash === undefined && m.afterMessageId !== null && !present.has(m.afterMessageId));
   return finish(null);
 
   function finish(issue: ReplayIssue | null): ReplayResult {

@@ -2,7 +2,8 @@
 // The directive is part of the message, so edits, swipes, deletes and regenerations follow it like any other turn.
 // The leap planner decides only what the player's description changes; every other canon event of the span is
 // settled by the ordinary offscreen adjudication (original route when its preconditions hold).
-import type { Id, Occurrence, StoryTime } from '../domain/types';
+import type { HardAnchorPolicy, Id, Occurrence, StoryTime } from '../domain/types';
+import { effectiveClassification } from '../domain/causal-erosion';
 import type { LoadedPack } from '../domain/pack';
 import { withOutcomes } from '../domain/delta';
 import { evalCondition, triLabel, type WorldState } from '../domain/reducer';
@@ -79,8 +80,8 @@ export const LEAP_CHAPTER_MIN_ARCS = 2;
 
 export interface LeapChapter { to: number; after: string | null }
 
-export function leapChapters(pack: LoadedPack, state: WorldState, from: number, to: number): LeapChapter[] {
-  const list = leapEvents(pack, state, from, to);
+export function leapChapters(pack: LoadedPack, state: WorldState, from: number, to: number, policy: HardAnchorPolicy = 'causal'): LeapChapter[] {
+  const list = leapEvents(pack, state, from, to, policy);
   const arcOf = (id: Id) => pack.events.get(id)!.arc_id;
   const arcIds = uniq(list.map((x) => arcOf(x.id)).filter(Boolean) as Id[]);
   const byArcs = arcIds.length >= LEAP_CHAPTER_MIN_ARCS * 2;
@@ -118,9 +119,9 @@ export function leapChapters(pack: LoadedPack, state: WorldState, from: number, 
 
 /** The directive for the next reply of a leap to `final` from `from`: its first chapter (with the whole leap's end when
  *  there are more), as the player would type it. */
-export function leapDirective(pack: LoadedPack, state: WorldState, from: number, final: number, origin: { y: number; m: number; d: number } | null): string {
+export function leapDirective(pack: LoadedPack, state: WorldState, from: number, final: number, origin: { y: number; m: number; d: number } | null, policy: HardAnchorPolicy = 'causal'): string {
   const label = (t: number) => formatTick(t, origin).replace(/ \(D-?\d+\)$/, '');
-  const ch = leapChapters(pack, state, from, final);
+  const ch = leapChapters(pack, state, from, final, policy);
   return ch.length > 1 ? `{{time_leap:${label(ch[0].to)} → ${label(final)}}}` : `{{time_leap:${label(final)}}}`;
 }
 
@@ -139,12 +140,12 @@ export interface LeapEvent { id: Id; lo: number; hi: number; cls: string }
 
 /** The canon events the leap crosses: unsettled, window opening by the target (those still open at the target stay
  *  pending: the landing scene may be inside them). */
-export function leapEvents(pack: LoadedPack, state: WorldState, from: number, to: number): LeapEvent[] {
+export function leapEvents(pack: LoadedPack, state: WorldState, from: number, to: number, policy: HardAnchorPolicy = 'causal'): LeapEvent[] {
   const out: LeapEvent[] = [];
   for (const t of pack.timeIndex) {
     if (t.lo > to) break;
     if (state.dispositions.has(t.id) || t.hi < from) continue;
-    out.push({ id: t.id, lo: t.lo, hi: t.hi, cls: pack.events.get(t.id)!.classification });
+    out.push({ id: t.id, lo: t.lo, hi: t.hi, cls: effectiveClassification(pack, state, t.id, policy, from) });
   }
   return out;
 }
@@ -171,10 +172,10 @@ export function leapEventInput(index: WorldIndex, list: LeapEvent[], origin: { y
     const s = causeOf(ev) || ev.summary;
     const people = ev.entity_ids.filter((id) => index.entityKind(id) === 'person').slice(0, 6).map((id) => index.entityName(id));
     return {
-      id: ev.id, title: ev.title, class: ev.classification, when: when(x),
+      id: ev.id, title: ev.title, class: x.cls, when: when(x),
       ...(people.length ? { people } : {}),
       original: s.length > room ? s.slice(0, room - 1) + '…' : s,
-      ...(ev.classification === 'HARD' ? { required: ev.required_description } : {}),
+      ...(x.cls === 'HARD' ? { required: ev.required_description } : {}),
       ...(myOrgs(x).length ? { player_org: myOrgs(x).map((o) => index.entityName(o)).join(', ') } : {}),
     };
   });
@@ -232,15 +233,17 @@ export function checkLeapPlan(out: LeapPlanOut, pack: LoadedPack, list: LeapEven
   const impossible: CheckedLeapPlan['impossible'] = [];
   for (const i of out.impossible || []) {
     const ev = pack.events.get(i.event_id);
-    if (!ev || !crossed.has(ev.id)) { dropped.push(`impossible: unknown or not crossed ${i.event_id}`); continue; }
-    if (ev.classification !== 'HARD') { dropped.push(`impossible: ${ev.title} is ${ev.classification}, not HARD (it may simply not happen)`); continue; }
+    const le = crossed.get(i.event_id);
+    if (!ev || !le) { dropped.push(`impossible: unknown or not crossed ${i.event_id}`); continue; }
+    if (le.cls !== 'HARD') { dropped.push(`impossible: ${ev.title} is ${le.cls}, not HARD (it may simply not happen)`); continue; }
     impossible.push({ id: ev.id, title: ev.title, why: String(i.why || '').slice(0, 400) });
   }
   for (const e of out.events || []) {
     const ev = pack.events.get(e.event_id);
-    if (!ev || !crossed.has(ev.id)) { dropped.push(`event: unknown or not crossed ${e.event_id}`); continue; }
+    const le = crossed.get(e.event_id);
+    if (!ev || !le) { dropped.push(`event: unknown or not crossed ${e.event_id}`); continue; }
     if (decisions.has(ev.id)) continue;
-    if (ev.classification === 'HARD' && e.decision !== 'occurred') {
+    if (le.cls === 'HARD' && e.decision !== 'occurred') {
       if (!impossible.some((x) => x.id === ev.id)) impossible.push({ id: ev.id, title: ev.title, why: String(e.account || e.player_part || '').slice(0, 400) });
       continue;
     }
@@ -253,13 +256,13 @@ export function checkLeapPlan(out: LeapPlanOut, pack: LoadedPack, list: LeapEven
 
 /** The record for an event the leap plan decided: the original route's effects when it occurred (and the HARD
  *  event's required outcome), the plan's account with the player's part, the player among its actors. */
-export function leapRecord(pack: LoadedPack, state: WorldState, ev: LeapEvent, d: LeapDecision, playerId: Id | null): RecordDraft {
+export function leapRecord(pack: LoadedPack, state: WorldState, ev: LeapEvent, d: LeapDecision, playerId: Id | null, policy: HardAnchorPolicy = 'causal'): RecordDraft {
   const event = pack.events.get(ev.id)!;
   const when: StoryTime = occurrenceWindow({ event, lo: ev.lo, hi: ev.hi }, -Infinity, ev.hi);
-  const base = adjudicateDefault(pack, state, { event, lo: ev.lo, hi: ev.hi }, when);
+  const base = adjudicateDefault(pack, state, { event, lo: ev.lo, hi: ev.hi }, when, 'offscreen', policy);
   const occurred = d.decision !== 'omitted';
   const deltas = d.decision === 'occurred' ? effectsToDeltas(event.canonical_effects) : [];
-  if (event.classification === 'HARD') withOutcomes(deltas, event.outcomes);
+  if (ev.cls === 'HARD') withOutcomes(deltas, event.outcomes);
   const occId = newId('occ');
   const occ: Occurrence | undefined = occurred ? {
     occurrenceId: occId, title: event.title, account: d.part ? (/^zh/i.test(pack.pack.language) ? `${d.account}（玩家角色：${d.part}）` : `${d.account} (The player character: ${d.part})`) : d.account,
@@ -312,8 +315,9 @@ export function leapSection(a: {
 export function leapNotes(index: WorldIndex, plan: CheckedLeapPlan, list: LeapEvent[], records: RecordDraft[], origin: { y: number; m: number; d: number } | null): string[] {
   const pack = index.pack;
   const decided = [...plan.decisions].map(([id, d]) => `${formatTick(list.find((x) => x.id === id)!.lo, origin)} ${pack.events.get(id)!.title}: ${d.decision} (time leap) — ${(d.part || d.account).slice(0, 200)}`);
+  const clsById = new Map(list.map((x) => [x.id, x.cls]));
   const other = records.filter((r) => r.packEventId && !plan.decisions.has(r.packEventId));
-  const shown = other.filter((r) => plan.mention.includes(r.packEventId!) || pack.events.get(r.packEventId!)?.classification === 'HARD' || r.disposition !== 'occurred')
+  const shown = other.filter((r) => plan.mention.includes(r.packEventId!) || (clsById.get(r.packEventId!) ?? pack.events.get(r.packEventId!)?.classification) === 'HARD' || r.disposition !== 'occurred')
     .map((r) => `${formatTick(r.storyTime.lo, origin)} ${pack.events.get(r.packEventId!)!.title}: ${r.disposition}${r.disposition !== 'occurred' ? ` — ${(r.dispositionReason || '').slice(0, 160)}` : ''}`);
   const rest = other.length - shown.length;
   return [...decided, ...shown.slice(0, 40), ...(rest > 0 ? [`${rest} other canon events of the leap occurred offscreen along their original routes`] : [])];
@@ -363,6 +367,7 @@ export interface SuggestNextDockInput {
   sideLineStates?: ReadonlyMap<string, SideLineState>;
   /** Player-visible scheduled public beats from Living World (M18): emitted as readable `world_beat` even when `!spoilers`. */
   livingWorldBeats?: readonly LivingWorldDockBeat[];
+  policy?: HardAnchorPolicy;
 }
 
 const BLIND_BEAT_LABEL = '下一处剧情活跃时段';
@@ -415,6 +420,7 @@ function nextDaySegments(now: number, count = 4): DockOption[] {
 export function suggestNextDock(input: SuggestNextDockInput): NextDockResult {
   const { index: idx, now } = input;
   const spoilers = !!input.spoilers;
+  const policy: HardAnchorPolicy = input.policy ?? 'causal';
   const pack = idx.pack;
   const state = idx.state;
   const minTick = now + MIN_DOCK_GAP_MIN;
@@ -524,11 +530,12 @@ export function suggestNextDock(input: SuggestNextDockInput): NextDockResult {
       if (!relevant) continue;
     }
 
+    const effCls = spoilers ? effectiveClassification(pack, state, ev.id, policy, now) : ev.classification;
     candidates.push({
       tick: target,
       kind: 'world_beat',
-      label: spoilers ? `${ev.title} [${ev.classification}]` : BLIND_BEAT_LABEL,
-      reason: spoilers ? `原作事件「${ev.title}」（${ev.classification}）` : BLIND_BEAT_REASON,
+      label: spoilers ? `${ev.title} [${effCls}]` : BLIND_BEAT_LABEL,
+      reason: spoilers ? `原作事件「${ev.title}」（${effCls}）` : BLIND_BEAT_REASON,
       deltaMin: target - now,
       _subRank: spoilers ? 2 : 3,
     });

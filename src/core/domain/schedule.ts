@@ -1,14 +1,14 @@
 // Due-event ordering, crossed-interval collection and deterministic default adjudication.
 import { SUMMARY_LABELS, summarySection } from './summary';
 export { SUMMARY_LABELS, summarySection };
-import type { Effect, FactDelta, Id, LedgerRecord, Occurrence, PackEvent, StoryTime } from './types';
+import type { Condition, Effect, FactDelta, HardAnchorPolicy, Id, LedgerRecord, Occurrence, PackEvent, StoryTime } from './types';
 import type { LoadedPack } from './pack';
 import type { WorldState } from './reducer';
 import { applyRecord, evalCondition, factAt, reduce, triLabel } from './reducer';
+import { effectiveClassification, effectivePendingHard } from './causal-erosion';
 import { formatTick } from './time';
 import { newId } from './util';
 import { effectToDelta, withOutcomes } from './delta';
-import type { Condition } from './types';
 
 export interface Candidate { event: PackEvent; lo: number; hi: number }
 
@@ -35,13 +35,15 @@ export function isDue(window: { hi: number }, tick: number): boolean {
 }
 
 /** HARD events whose latest bound is reached by `toInclusive` and which have not occurred. */
-export function hardDeadlinesReached(pack: LoadedPack, state: WorldState, toInclusive: number): Candidate[] {
-  return crossedCandidates(pack, state, -Infinity, toInclusive).filter((c) => c.event.classification === 'HARD' && isDue(c, toInclusive));
+export function hardDeadlinesReached(pack: LoadedPack, state: WorldState, toInclusive: number, policy: HardAnchorPolicy = 'causal'): Candidate[] {
+  return crossedCandidates(pack, state, -Infinity, toInclusive).filter(
+    (c) => effectiveClassification(pack, state, c.event.id, policy, toInclusive) === 'HARD' && isDue(c, toInclusive),
+  );
 }
 
 /** The pending HARD events near `at`: one of the next two, or one whose window opens within two days. Their outcomes
  *  only they establish (the reply check refuses them otherwise; a fight is told so beforehand). */
-export function nearHard(pending: Candidate[], at: number): Candidate[] {
+export function nearHard(pending: Candidate[], at: number, _policy?: HardAnchorPolicy): Candidate[] {
   return pending.filter((c, i) => i < 2 || c.lo <= at + 2 * 1440);
 }
 
@@ -53,10 +55,8 @@ export function eventsOfNow(pack: LoadedPack, state: WorldState, tick = state.cl
 }
 
 /** Pending HARD obligations ordered by deadline (compact register). */
-export function pendingHard(pack: LoadedPack, state: WorldState): Candidate[] {
-  return pack.timeIndex
-    .filter((t) => pack.events.get(t.id)!.classification === 'HARD' && state.dispositions.get(t.id)?.disposition !== 'occurred')
-    .map((t) => ({ event: pack.events.get(t.id)!, lo: t.lo, hi: t.hi }));
+export function pendingHard(pack: LoadedPack, state: WorldState, policy: HardAnchorPolicy = 'causal', nowTick?: number): Candidate[] {
+  return effectivePendingHard(pack, state, policy, nowTick);
 }
 
 export function effectsToDeltas(effects: Effect[]): FactDelta[] {
@@ -104,7 +104,7 @@ export function occurrenceWindow(c: Candidate, fromExclusive: number, toInclusiv
  * the original route applies; FALSE for FREE/SOFT records an omission with its reason; HARD or
  * UNKNOWN requires model adjudication (HARD can never be omitted).
  */
-export function adjudicateDefault(pack: LoadedPack, state: WorldState, c: Candidate, when: StoryTime, origin: Occurrence['origin'] = 'offscreen'): AdjudicationProposal {
+export function adjudicateDefault(pack: LoadedPack, state: WorldState, c: Candidate, when: StoryTime, origin: Occurrence['origin'] = 'offscreen', policy: HardAnchorPolicy = 'causal'): AdjudicationProposal {
   const ev = c.event;
   const v = evalCondition(ev.canonical_preconditions, state, pack, { tick: when.lo });
   const precondition = triLabel(v);
@@ -149,7 +149,13 @@ export function adjudicateDefault(pack: LoadedPack, state: WorldState, c: Candid
       },
     };
   }
-  if (v === false && ev.classification !== 'HARD') {
+  const eff = effectiveClassification(pack, state, ev.id, policy, when.lo);
+  // Deterministic omission when preconditions are FALSE:
+  // - native FREE / SOFT keep original deterministic omission;
+  // - severed/sandbox HARD->FREE omits deterministically at 0 cost;
+  // - weakened HARD->SOFT returns needs_model so the adjudicator can freely weigh alternate routes vs omission.
+  if (v === false && (eff === 'FREE' || (eff === 'SOFT' && ev.classification !== 'HARD'))) {
+    const clsLabel = eff === ev.classification ? ev.classification : `${ev.classification}→${eff}`;
     return {
       eventId: ev.id,
       mode: 'deterministic',
@@ -163,7 +169,7 @@ export function adjudicateDefault(pack: LoadedPack, state: WorldState, c: Candid
         factsSetOrUnset: [],
         eventOccurrenceIds: [],
         visibility: ev.visibility,
-        summary: `${ev.title}: did not occur in this branch (${ev.classification})`,
+        summary: `${ev.title}: did not occur in this branch (${clsLabel})`,
         evidenceKind: 'adjudication',
         packEventId: ev.id,
         disposition: 'omitted',
@@ -267,12 +273,12 @@ export function situationOf(summary: string): string {
 
 /** Events the player marked 关注 that can still start: not settled, preconditions not FALSE, window not over,
  *  and opening within `lead` minutes. */
-export function focusedLive(pack: LoadedPack, state: WorldState, ids: Id[], nowTick: number, lead = 24 * 60): { event: PackEvent; lo: number; hi: number }[] {
+export function focusedLive(pack: LoadedPack, state: WorldState, ids: Id[], nowTick: number, lead = 24 * 60, policy: HardAnchorPolicy = 'causal'): { event: PackEvent; lo: number; hi: number }[] {
   const out: { event: PackEvent; lo: number; hi: number }[] = [];
   for (const t of pack.timeIndex) {
     if (!ids.includes(t.id) || state.dispositions.has(t.id) || t.hi < nowTick || t.lo > nowTick + lead) continue;
     const ev = pack.events.get(t.id)!;
-    if (ev.classification === 'HARD') continue;
+    if (effectiveClassification(pack, state, ev.id, policy, nowTick) === 'HARD') continue;
     if (triLabel(evalCondition(ev.canonical_preconditions, state, pack, { tick: Math.max(nowTick, t.lo) })) === 'FALSE') continue;
     out.push({ event: ev, lo: t.lo, hi: t.hi });
   }
@@ -280,13 +286,13 @@ export function focusedLive(pack: LoadedPack, state: WorldState, ids: Id[], nowT
 }
 
 /** Non-HARD original events whose window opens within (now, now+horizon], not settled and still possible. */
-export function upcomingRoute(pack: LoadedPack, state: WorldState, nowTick: number, horizon: number, limit = 6): { event: PackEvent; lo: number; hi: number }[] {
+export function upcomingRoute(pack: LoadedPack, state: WorldState, nowTick: number, horizon: number, limit = 6, policy: HardAnchorPolicy = 'causal'): { event: PackEvent; lo: number; hi: number }[] {
   const out: { event: PackEvent; lo: number; hi: number }[] = [];
   for (const t of pack.timeIndex) {
     if (t.lo > nowTick + horizon) break;
     if (t.lo <= nowTick || state.dispositions.has(t.id)) continue;
     const ev = pack.events.get(t.id)!;
-    if (ev.classification === 'HARD') continue;
+    if (effectiveClassification(pack, state, ev.id, policy, nowTick) === 'HARD') continue;
     if (triLabel(evalCondition(ev.canonical_preconditions, state, pack, { tick: t.lo })) === 'FALSE') continue;
     out.push({ event: ev, lo: t.lo, hi: t.hi });
     if (out.length >= limit) break;
@@ -318,7 +324,7 @@ export function buildBootstrap(pack: LoadedPack, startTick: number): { records: 
     const ev = pack.events.get(t.id)!;
     if (isDue(t, startTick)) {
       const when: StoryTime = { lo: t.lo, hi: t.hi, precision: t.lo === t.hi ? 'minute' : 'range' };
-      const p = adjudicateDefault(pack, scratch, { event: ev, lo: t.lo, hi: t.hi }, when, 'bootstrap');
+      const p = adjudicateDefault(pack, scratch, { event: ev, lo: t.lo, hi: t.hi }, when, 'bootstrap', 'strict');
       let rec = p.record;
       if (!rec && ev.classification === 'HARD') {
         // HARD canon before the start point is part of the authored baseline history.

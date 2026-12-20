@@ -141,5 +141,66 @@ try{
     assert.deepEqual(errors,[]);
     await page.close();console.log('overview ok',width,height);
   }
+  // v2.1.0 symmetric edgePad check in single-scene staggered virtual scroll mode across 4 viewports
+  for(const [width,height] of [[1440,900],[768,900],[390,844],[320,568]]){
+    const page=await browser.newPage({viewport:{width,height},isMobile:width<=768,hasTouch:true,reducedMotion:'reduce'});
+    page.setDefaultTimeout(3000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:Microsoft YaHei,sans-serif}</style>'}));
+    await page.goto('http://loom.invalid/');
+    await page.addStyleTag({path:resolve('style.css')});
+    await page.addScriptTag({content:script});
+    // Switch to pack overview & solo the 514-scene 'order' lane so stagger (clientHeight >= 184) is active across all 4 viewports
+    await page.locator('[data-mode=pack]').click();
+    const order=page.locator('[data-track-id=order]');
+    await order.locator('[data-wo=solo]').click();
+    const track=order.locator('.wo-rail-track');
+    // Jump to start (scrollPx = 0) in staggered single-scene virtual scroll mode
+    await track.focus();
+    await track.press('Home');
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const startGeom=await order.evaluate(el=>{
+      const space=el.querySelector('.wo-space');
+      const path=el.querySelector('.wo-path');
+      const first=el.querySelector('.wo-beat[data-index="0"]');
+      if(!space||!path||!first)return {ok:false,cls:space?.className||''};
+      const pr=path.getBoundingClientRect(),fr=first.getBoundingClientRect();
+      return {
+        ok:true,
+        stagger:space.classList.contains('wo-stagger'),
+        virtual:path.classList.contains('wo-virtual'),
+        pathLeft:pr.left,pathRight:pr.right,pathHeight:pr.height,
+        firstLeft:fr.left,firstRight:fr.right,firstWidth:fr.width,
+        leftGap:fr.left-pr.left,
+      };
+    });
+    assert.equal(startGeom.ok,true,'first card mounted '+width);
+    assert.equal(startGeom.stagger,true,'stagger active '+width+' (pathH='+startGeom.pathHeight+')');
+    assert.equal(startGeom.virtual,true,'virtual scroll active '+width);
+    assert.ok(startGeom.leftGap>=15,'firstCard.left >= pathRect.left + 15 at '+width+'x'+height+' (got '+startGeom.leftGap.toFixed(2)+'px)');
+    // Jump to end (scrollPx = maxScrollPx) in staggered single-scene virtual scroll mode
+    await track.focus();
+    await track.press('End');
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const endGeom=await order.evaluate(el=>{
+      const path=el.querySelector('.wo-path');
+      const last=el.querySelector('.wo-beat[data-index="513"]');
+      if(!path||!last)return {ok:false};
+      const pr=path.getBoundingClientRect(),lr=last.getBoundingClientRect();
+      return {
+        ok:true,
+        pathLeft:pr.left,pathRight:pr.right,
+        lastLeft:lr.left,lastRight:lr.right,lastWidth:lr.width,
+        rightGap:pr.right-lr.right,
+      };
+    });
+    assert.equal(endGeom.ok,true,'last card mounted '+width);
+    assert.ok(endGeom.rightGap>=15,'lastCard.right <= pathRect.right - 15 at '+width+'x'+height+' (got '+endGeom.rightGap.toFixed(2)+'px)');
+    assert.ok(Math.abs(startGeom.leftGap-endGeom.rightGap)<=2,'symmetric edge margins at '+width+'x'+height+' (L='+startGeom.leftGap.toFixed(2)+', R='+endGeom.rightGap.toFixed(2)+')');
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log('overview edgepad ok',width+'x'+height,'L='+startGeom.leftGap.toFixed(1)+'px','R='+endGeom.rightGap.toFixed(1)+'px');
+  }
 }finally{await browser.close()}
 

@@ -284,7 +284,27 @@ export type RecordKind =
   | 'combat'
   | 'hostility'
   | 'naming'
-  | 'identity_link';
+  | 'identity_link'
+  | 'causal_erosion';
+
+/** Campaign-wide policy for original HARD anchors ('causal' default | 'strict' | 'sandbox'). */
+export type HardAnchorPolicy = 'causal' | 'strict' | 'sandbox';
+/** Effective causal erosion tier for an original HARD anchor. */
+export type ErosionTier = 'intact' | 'weakened' | 'severed';
+/** Per-anchor manual override mode ('auto' clears any manual override). */
+export type AnchorOverrideMode = 'auto' | 'lock_hard' | 'soft' | 'free';
+/** Semantic (Layer 2) causal erosion judgment status. */
+export type SemanticErosionStatus = 'intact' | 'weakened' | 'severed' | 'restored';
+
+export interface CausalErosionChange {
+  eventId: Id;
+  mode: 'override' | 'semantic';
+  override?: AnchorOverrideMode;
+  status?: SemanticErosionStatus;
+  citedOccurrenceIds?: string[];
+  reason: string;
+  source: 'ui' | 'impact' | 'backfill';
+}
 
 /** What a player decision or a contact is about. event/arc: pack ids; faction: an organization entity id;
  *  contact: a world_contact record id; storyline: a free label (out-of-character "stop this line"). */
@@ -479,6 +499,8 @@ export interface LedgerRecord {
   names?: NameBinding[];
   /** Multi-identity links (same_body / linked_mind) created, revealed, or updated in play/persona/ui. */
   identityLinks?: IdentityLinkChange[];
+  /** Causal erosion overrides and validated semantic judgments for original HARD anchors. */
+  causalErosions?: CausalErosionChange[];
 }
 
 /** 称呼: whom some words of the story mean — a description (「金发混混」, "the woman with the hook") or another name —

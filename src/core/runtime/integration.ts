@@ -4,8 +4,9 @@
 // - Engagement policy: the player's decisions (declined, deferred, joined, ...) and the contacts that reached them,
 //   both replayable records; one filter for every way the world may pull the player in.
 // - Candidate retrieval and the checked, disposable suggestions of the integrate task (never history).
-import type { ContactInfo, EngagementInfo, FactDelta, Id, PackEvent, RelationChange, RelationView, RuntimeEntity, ScopeKind } from '../domain/types';
+import type { ContactInfo, EngagementInfo, FactDelta, HardAnchorPolicy, Id, PackEvent, RelationChange, RelationView, RuntimeEntity, ScopeKind } from '../domain/types';
 import { PERCEIVE_KINDS } from '../domain/types';
+import { effectiveClassification } from '../domain/causal-erosion';
 import type { LoadedPack } from '../domain/pack';
 import type { ContactEntry, EngagementEntry, RelationEntry, TieEntry, WorldState } from '../domain/reducer';
 import { pairKey } from '../domain/pack';
@@ -1402,13 +1403,13 @@ export function integrationCandidates(index: WorldIndex, profile: PlayerProfile,
   return out.filter((c) => kept.has(c)).sort((a, b) => (a.status === 'under_way' ? -1 : 0) - (b.status === 'under_way' ? -1 : 0) || a.lo - b.lo);
 }
 
-export function candidateInput(index: WorldIndex, c: Candidate, tick: number, blocked: EngagementEntry | null, profile: PlayerProfile | null = null) {
+export function candidateInput(index: WorldIndex, c: Candidate, tick: number, blocked: EngagementEntry | null, profile: PlayerProfile | null = null, policy: HardAnchorPolicy = 'causal') {
   const ev = c.event;
   const orgs = (id: Id) => { const o = index.entityKind(id) === 'person' ? orgsOf(index, id, Math.max(tick, c.lo)) : []; return o.length ? `, of ${o.map((x) => index.entityName(x)).join(', ')}` : ''; };
   const people = (ev.cast?.length ? ev.cast.map((m) => `${index.entityName(m.entity_id)} [${m.entity_id}${orgs(m.entity_id)}] from ${formatTick(toTick(m.at))} (${m.role})`) : ev.entity_ids.filter((x) => ['person', 'organization'].includes(index.entityKind(x))).map((x) => `${index.entityName(x)} [${x}${orgs(x)}]`));
   const arc = ev.arc_id ? index.pack.pack.arcs.find((a) => a.id === ev.arc_id) : undefined;
   return {
-    id: ev.id, title: ev.title, classification: ev.classification, window: `${formatTick(c.lo)} – ${formatTick(c.hi)}`, status: c.status,
+    id: ev.id, title: ev.title, classification: effectiveClassification(index.pack, index.state, ev.id, policy, Math.max(tick, c.lo)), window: `${formatTick(c.lo)} – ${formatTick(c.hi)}`, status: c.status,
     original: ev.summary.length > 500 ? ev.summary.slice(0, 497) + '…' : ev.summary,
     people, places: ev.location_ids.map((x) => index.entityName(x)),
     arc: arc ? { id: arc.id, title: arc.title } : null,
@@ -1939,7 +1940,7 @@ export function companionEvents(index: WorldIndex, sceneIds: Id[], playerId: Id 
 
 export const foreknowKey = (c: CompanionEvent) => `${c.event.id}|${c.personId}`;
 
-export function companionSection(index: WorldIndex, list: CompanionEvent[], known: Record<string, { knows: boolean; how: string }>, tick: number, origin: { y: number; m: number; d: number } | null, causeOf: (ev: PackEvent) => string): string {
+export function companionSection(index: WorldIndex, list: CompanionEvent[], known: Record<string, { knows: boolean; how: string }>, tick: number, origin: { y: number; m: number; d: number } | null, causeOf: (ev: PackEvent) => string, policy: HardAnchorPolicy = 'causal'): string {
   if (!list.length) return '';
   const lines = list.map((c) => {
     const who = index.entityName(c.personId);
@@ -1947,8 +1948,9 @@ export function companionSection(index: WorldIndex, list: CompanionEvent[], know
     const loose = companionDue(c).loose;
     const when = loose ? `some time ${c.lo > tick ? `between ${formatTick(c.lo, origin)} and` : 'from now until'} ${formatTick(c.hi, origin)} (its exact time is not known)`
       : c.lo > tick ? `starts ${formatTick(c.lo, origin)} (in ${Math.max(1, Math.round((c.lo - tick) / 60 * 10) / 10)} h)` : `can start now (until ${formatTick(c.hi, origin)})`;
-    const head = `- ${who} — 「${c.event.title}」 [${c.event.id}] (${c.event.classification}) ${when}: ${causeOf(c.event)}`;
-    const hard = c.event.classification === 'HARD' ? ' It must happen (HARD).' : '';
+    const effCls = effectiveClassification(index.pack, index.state, c.event.id, policy, tick);
+    const head = `- ${who} — 「${c.event.title}」 [${c.event.id}] (${effCls}) ${when}: ${causeOf(c.event)}`;
+    const hard = effCls === 'HARD' ? ' It must happen (HARD).' : '';
     if (c.declined) return `${head}\n  The player declined to take part in it: ${who} leaves at a natural moment before it, or it happens to ${who} after they part; do not pull the player in.${hard}`;
     if (k?.knows) return `${head}\n  ${who} knows this in advance (${k.how || 'planned'}): before it starts, ${who} brings it up in character — has to go, or asks the player to come along. Whether the player goes is the player's choice; if the player keeps ${who} with them, that is their choice too.${hard}`;
     if (k && !k.knows && loose) return `${head}

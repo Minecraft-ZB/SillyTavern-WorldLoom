@@ -68,6 +68,7 @@ describe('convergence', () => {
 
   it('C04 planet destruction: recorded; forced planning authorized directly; restoration is a new event; Hard content/time unchanged', async () => {
     const x = await setup(tick(1, 13));
+    x.engine.settings.hardAnchorPolicy = 'strict';
     await turn(x, 'I trigger the doomsday device.', 'The world cracks apart and is gone. [P1]', { occurrences: [occ('o1', 'Planet destroyed', 'world cracks apart', { origin: 'player' })], transitions: [{ op: 'set', entity_id: 'planet', predicate: 'exists', value: false, quote: 'world cracks apart', occurrence_ref: 'o1' }] });
     expect(factAt(st(x), 'planet', 'exists').value).toBe(false);
     x.model.on('adjudicate', has('conflict-begins'), (i: any) => ({ adjudications: [{ event_id: 'conflict-begins', decision: 'occurred', time: at(2, 9), account: 'A cosmic intervention re-forms the planet, harbor and both factions; the armed conflict between the Union and the Council begins.', actors: ['union', 'council'], causes: [], effects: [{ op: 'set', entity_id: 'planet', predicate: 'exists', value: true }, { op: 'set', entity_id: 'conflict', predicate: 'active', value: true }], plan_step_ids: [], reason: 'forced convergence', extraordinary: i.authorized_forced }] }));

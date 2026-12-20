@@ -12,7 +12,7 @@ import type { LoadedPack } from '../domain/pack';
 import { coerceClaimValue, valuesEqual } from '../domain/pack';
 import { factAt } from '../domain/reducer';
 import { pendingHard } from '../domain/schedule';
-import type { FactDelta, FactValue, Id, Occurrence } from '../domain/types';
+import type { FactDelta, FactValue, HardAnchorPolicy, Id, Occurrence } from '../domain/types';
 import { newId, uniq } from '../domain/util';
 import type { WorldIndex } from '../domain/world-query';
 import type { RecordDraft } from '../runtime/types';
@@ -61,7 +61,7 @@ const show = (index: WorldIndex, pack: LoadedPack, pred: Id, v: FactValue | unde
 
 /** Is the proposal about real things? Returns the changes it makes (none for a proposal with an error: a proposal is
  *  taken whole or not at all). */
-export function checkProposal(index: WorldIndex, out: CopilotOut): { deltas: FactDelta[]; lines: CorrectionLine[]; errors: string[] } {
+export function checkProposal(index: WorldIndex, out: CopilotOut, policy: HardAnchorPolicy = 'causal'): { deltas: FactDelta[]; lines: CorrectionLine[]; errors: string[] } {
   const pack = index.pack;
   const errors: string[] = [];
   const deltas: FactDelta[] = [];
@@ -74,7 +74,7 @@ export function checkProposal(index: WorldIndex, out: CopilotOut): { deltas: Fac
     return hit.length === 1 ? hit[0] : null;
   };
   // what a HARD event that has not happened results in comes with that event, never by a correction
-  const hard = pendingHard(pack, index.state);
+  const hard = pendingHard(pack, index.state, policy);
   const hardOf = (eid: Id, pred: Id, value: FactValue) => hard.find((h) => h.event.outcomes.some((o) => !o.op && o.entity_id === eid && o.predicate === pred && valuesEqual(o.value, value)))?.event;
   const seen = new Set<string>();
   for (const c of out.corrections || []) {

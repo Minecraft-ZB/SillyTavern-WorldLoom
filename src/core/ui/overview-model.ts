@@ -5,6 +5,7 @@ import type { OriginalEvent, OriginalOrder } from '../runtime/types';
 import type { ReplayResult } from '../runtime/replay';
 import { comparisonData } from './comparison';
 import type { GEdge, GNode, GraphData } from './graph';
+import { t } from './i18n';
 import { dayLabel, orderedEvents } from './worldline';
 
 export interface OverviewNode {
@@ -19,6 +20,8 @@ export interface OverviewNode {
   now?: boolean;
   originalId?: string;
   storyKind?: StoryKind;
+  erosionTier?: 'soft' | 'free' | 'locked' | 'sandbox';
+  erosionSummary?: string;
 }
 export interface OverviewLane { id: string; side: 'pack' | 'current'; title: string; nodes: OverviewNode[] }
 export type OverviewEdgeRelation = 'precedes' | 'requires' | 'causes' | 'depends_on' | 'motivates' | 'may_affect';
@@ -151,9 +154,27 @@ export function packOverview(pack: GraphData, rows = new Map<string, OriginalEve
   for (const row of fixed) group.add('fixed', referenceNode(row, pack.origin));
   const arcs = new Map(pack.arcs.map(a => [a.id, a.title]));
   for (const n of orderedEvents(pack).nodes) {
+    let erosionTier: OverviewNode['erosionTier'];
+    let erosionSummary: string | undefined;
+    const er = !n.masked ? n.erosion : undefined;
+    if (er) {
+      if (er.override === 'lock_hard') erosionTier = 'locked';
+      else if (er.policyDowngraded && er.effective === 'FREE') erosionTier = 'sandbox';
+      else if (er.effective === 'SOFT') erosionTier = 'soft';
+      else if (er.effective === 'FREE') erosionTier = 'free';
+      if (erosionTier) {
+        const tierKey = erosionTier === 'locked' ? 'erosion_tierLocked'
+          : erosionTier === 'sandbox' ? 'erosion_tierSandbox'
+          : erosionTier === 'soft' ? 'erosion_tierSoft'
+          : 'erosion_tierFree';
+        const reason = er.reasons[0] ? ` · ${er.reasons[0]}` : '';
+        erosionSummary = `${t(tierKey)}${reason}`;
+      }
+    }
     group.add(n.lane, {
       id: 'pack:' + n.id, title: n.title, summary: n.summary, caption: n.short || n.when,
       chapter: (n.arc && arcs.get(n.arc)) || dayLabel(n.tick, pack.origin),
+      ...(erosionTier ? { erosionTier, erosionSummary } : {}),
     });
   }
   for (const e of pack.edges) edges.push({ ...e, from: 'pack:' + e.from, to: 'pack:' + e.to });

@@ -43,7 +43,8 @@ import { sceneRoot, segmentSceneChain, uniq } from '../domain/util';
 import { defaultFilter, filteredGraph, orderedEvents, dayLabel, eventTime, views, allLanes as LANES, type View } from './worldline';
 import { getLang, t } from './i18n';
 import { deltaText } from '../domain/delta';
-import type { FactDelta, Id, Occurrence } from '../domain/types';
+import type { AnchorOverrideMode, ErosionTier, FactDelta, HardAnchorPolicy, Id, Occurrence } from '../domain/types';
+import { promoteTopLayer, demoteTopLayer } from './top-layer';
 import { comparisonData, filterComparison, mountComparison, type SparseGuideMeta } from './comparison';
 import {
   buildBalancedComparison,
@@ -68,6 +69,17 @@ import { mountAligned, type AlignmentEditor } from './alignment-view';
 import { installWorldlineSplits } from './worldline-split';
 
 export type GStatus = 'occurred' | 'diverged' | 'omitted' | 'pending' | 'future' | 'unresolved' | 'unscheduled' | 'runtime';
+export interface GNodeErosion {
+  original: 'HARD' | 'SOFT' | 'FREE';
+  effective: 'HARD' | 'SOFT' | 'FREE';
+  tier: ErosionTier;
+  override: AnchorOverrideMode;
+  reasons: string[];
+  citedOccurrenceIds: string[];
+  policy: HardAnchorPolicy;
+  policyDowngraded?: boolean;
+  eroded: boolean;
+}
 export interface GNode {
   id: string;
   title: string;
@@ -120,6 +132,8 @@ export interface GNode {
   orderChapter?: string;
   /** Compact non-default epistemic/channel/visibility badges (omitted for ordinary face-to-face public events). */
   epistemicBadges?: string[];
+  /** Spoiler-gated causal erosion state for unsettled original HARD anchors (never populated in blind play). */
+  erosion?: GNodeErosion;
 }
 export interface GEdge { from: string; to: string; kind: string; note?: string; longSpan?: boolean }
 export interface GraphData {
@@ -733,8 +747,31 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 
 /** The part of the graph to draw: a window in layout coordinates, and whether text is drawn (zoomed far out it is
  *  not: thousands of labels too small to read only make panning slow). */
+type ErosionDisplayTier = 'intact' | 'weakened' | 'severed' | 'locked' | 'sandbox';
+function erosionDisplayTier(er: GNodeErosion): ErosionDisplayTier {
+  if (er.override === 'lock_hard') return 'locked';
+  if (er.policyDowngraded && er.effective === 'FREE') return 'sandbox';
+  if (er.effective === 'SOFT') return 'weakened';
+  if (er.effective === 'FREE') return 'severed';
+  return 'intact';
+}
+function erosionTierLabel(tier: ErosionDisplayTier): string {
+  if (tier === 'locked') return t('erosion_tierLocked');
+  if (tier === 'sandbox') return t('erosion_tierSandbox');
+  if (tier === 'weakened') return t('erosion_tierSoft');
+  if (tier === 'severed') return t('erosion_tierFree');
+  return t('erosion_tierIntact');
+}
+function erosionNodeClass(er: GNodeErosion): string {
+  if (er.override === 'lock_hard') return ' cg-eroded-locked';
+  if (er.policyDowngraded && er.effective === 'FREE') return ' cg-eroded-sandbox';
+  if (er.effective === 'SOFT') return ' cg-eroded-soft';
+  if (er.effective === 'FREE') return ' cg-eroded-free';
+  return '';
+}
+
 export interface GraphView { x0: number; x1: number; y0: number; y1: number; detail: boolean; vw?: number; focusId?: string | null; expandBand?: ExpandBand | null }
-export interface GraphLayout { g: GraphData; mode: 'pack' | 'current'; L: ReturnType<typeof layout>; pos: Map<string, Placed>; guides?: GEdge[]; clusters?: Map<string, ClusterCardMeta>; expandBand?: ExpandBand | null }
+export interface GraphLayout { g: GraphData; mode: 'pack' | 'current'; L: ReturnType<typeof layout>; pos: Map<string, Placed>; guides?: GEdge[]; clusters?: Map<string, ClusterCardMeta>; expandBand?: ExpandBand | null; showErosion?: boolean }
 
 /** Positions of every box (computed once per data change; drawing a window of it is cheap). */
 export function graphLayout(
@@ -742,6 +779,7 @@ export function graphLayout(
   mode: 'pack' | 'current',
   shared?: ReturnType<typeof comparisonAxis>,
   clusters?: Map<string, ClusterCardMeta>,
+  showErosion?: boolean,
 ): GraphLayout {
   // an event in another time frame shows its local time in the box (the axis keeps the main clock)
   const timeText = (n: GNode) => (n.frame ? (n.frame.linked ? `${n.frame.name} ${n.frame.local.split(' ')[0]}` : n.frame.name) : n.short || n.when.split(' · ')[0]);
@@ -751,7 +789,7 @@ export function graphLayout(
   };
   const g2 = { ...g, nodes: g.nodes.map((n) => ({ ...n, sub: subOf(n) })) };
   const L = layout(g2, shared, clusters);
-  return { g, mode, L, pos: new Map(L.placed.map((p) => [p.id, p])), ...(clusters ? { clusters } : {}) };
+  return { g, mode, L, pos: new Map(L.placed.map((p) => [p.id, p])), ...(clusters ? { clusters } : {}), ...(showErosion !== undefined ? { showErosion } : {}) };
 }
 
 /** The SVG's contents for a window of the layout (everything when no window is given). A very large pack (FGO: 3,747
@@ -816,10 +854,12 @@ export function graphContent(GL: GraphLayout, view?: GraphView | null, split = f
     const marker=original&&label==='AI 推定前因'?'inferred':e.kind;
     return `<path d="${d}" class="cg-edge cg-edge-${esc(e.kind)}${marker!==e.kind?' cg-edge-inferred':''}${e.longSpan?' cg-edge-long':''}" data-from="${esc(e.from)}" data-to="${esc(e.to)}" marker-end="url(#cg-arrow-${split ? mode+'-' : ''}${esc(marker)})"><title>${esc(label)}${e.note ? ' · ' + esc(e.note) : ''}</title></path>`;
   }).join('');
+  const allowErosion = GL.showErosion !== undefined ? GL.showErosion : true;
   const clsOf = (n: Placed) => (mode === 'pack' ? `cg-c-${n.lane}` : `cg-c-${n.lane} cg-s-${n.status}`)
     + (n.paired?.length?' cg-paired':'')
     + (n.projection?' cg-projected cg-projected-'+n.projection.kind:'')
-    + (n.orderPhase?' cg-of-phase-'+n.orderPhase:'');
+    + (n.orderPhase?' cg-of-phase-'+n.orderPhase:'')
+    + (allowErosion && n.erosion && !n.masked ? erosionNodeClass(n.erosion) : '');
   // zoomed far out: one path per kind of box instead of one element per box. In SillyTavern every element added to
   // the page is seen by other observers; 12,000 of them blocked the page for seconds (the same SVG alone painted in a
   // frame). A click there zooms in on the box under the pointer.
@@ -994,8 +1034,8 @@ export function comparisonLayout(
     edges: [...plan.pack.edges, ...plan.current.edges],
   };
   const tracks: [GraphLayout, GraphLayout] = [
-    graphLayout(plan.pack, 'pack', plan.axis, plan.clusters),
-    graphLayout(plan.current, 'current', plan.axis, plan.clusters),
+    graphLayout(plan.pack, 'pack', plan.axis, plan.clusters, true),
+    graphLayout(plan.current, 'current', plan.axis, plan.clusters, true),
   ];
   tracks[0].expandBand = plan.axis.expandBand ?? null;
   tracks[1].expandBand = plan.axis.expandBand ?? null;
@@ -1101,7 +1141,7 @@ export class GraphPanel {
   private sig = '';
   private selected: string | null = null;
   /** `preview` names a library pack shown without a chat binding (only its canon reference view). */
-  private getData: (spoilers: boolean) => { pack: GraphData | null; current: GraphData | null; spoilers: boolean; digested?: boolean; preview?: string };
+  private getData: (spoilers: boolean) => { pack: GraphData | null; current: GraphData | null; spoilers: boolean; digested?: boolean; preview?: string; hardAnchorPolicy?: HardAnchorPolicy; hasUnsettledHard?: boolean };
   /** Called when the panel closes or the user leaves a library pack preview. */
   onPreviewEnd: (() => void) | null = null;
   /** Optional host-injected header addon (e.g. unified workspace switcher); keeps core zero-coupled from host modules. */
@@ -1233,6 +1273,8 @@ export class GraphPanel {
   onJumpFloor?: (floor: number) => void;
   onOpenAtlas?: (opts?: { view?: 'aliases' }) => void;
   onOpenCheckup?: () => void;
+  onSetAnchorOverride?: (eventId: string, mode: AnchorOverrideMode) => void | Promise<void>;
+  onCausalBackfill?: () => void | Promise<void>;
   livingWorld?: LivingWorldController;
   getCommunities?: (spoilers: boolean, scope: RelationshipScope, includeCanonBase?: boolean) => FactionOverview | null;
   openAt(opts: { mode?: 'current' | 'pack'; panel?: WorldlinePanel; query?: string; comparing?: boolean } = {}) {
@@ -1298,13 +1340,19 @@ export class GraphPanel {
   private lastEvents: 'overview' | 'list' | 'map' = 'overview';
   private get events() { return this.panel === 'list' || this.panel === 'map'||this.panel==='overview'; }
   private get activeFilters() {
-    return Number(!!this.filter.arc) + Number(this.filter.lanes.size !== LANES.length) + Number(this.filter.view !== 'all');
+    return Number(!!this.filter.arc) + Number(this.filter.lanes.size !== LANES.length) + Number(this.filter.view !== 'all') + Number(!!this.loaded?.spoilers && !!this.filter.erodedOnly);
   }
 
   toggle(open?: boolean) {
     const o = open ?? !this.isOpen();
     if (o && !this.isOpen()) this.returnFocus = document.activeElement as HTMLElement | null;
-    this.el.style.display = o ? '' : 'none';
+    if (o) {
+      this.el.style.display = '';
+      promoteTopLayer(this.el, { reappendFallback: true });
+    } else {
+      demoteTopLayer(this.el);
+      this.el.style.display = 'none';
+    }
     this.onToggle?.(o);
     if (o) {
       this.refresh();
@@ -1444,6 +1492,7 @@ export class GraphPanel {
     if (this.hugeResizeTimer) { clearTimeout(this.hugeResizeTimer); this.hugeResizeTimer = null; }
     this.overview?.dispose();
     this.overview = undefined;
+    demoteTopLayer(this.el);
     this.el.remove();
   }
 
@@ -1549,7 +1598,7 @@ export class GraphPanel {
   private mapCandidateCount(): number {
     const g = this.data[this.mode];
     if (!g) return 0;
-    const base = filteredGraph(g, this.filter, true);
+    const base = filteredGraph(g, this.filter, true, !!this.loaded?.spoilers);
     const scoped = this.mapNetworkEvents(base);
     return scoped?.nodes.length ?? 0;
   }
@@ -2166,7 +2215,10 @@ export class GraphPanel {
       this.filter = defaultFilter();
       this.resetView();
     }
-    if (!d.spoilers && this.revealedSpoilers.size) this.revealedSpoilers.clear();
+    if (!d.spoilers) {
+      if (this.revealedSpoilers.size) this.revealedSpoilers.clear();
+      if (this.filter.erodedOnly) this.filter.erodedOnly = false;
+    }
     this.loaded = d;
     this.data = { pack: d.pack, current: d.current };
     this.preview = !!d.preview;
@@ -2218,9 +2270,13 @@ export class GraphPanel {
     const tool = (act: string, label: string, extra = '') => `<button type="button" data-act="${act}" ${extra}>${label}</button>`;
     const time = g && g.nowTick !== null ? formatTick(g.nowTick, g.origin).split(' ').slice(0, 2).join(' ') : '';
     const choices = ['wlAll','wlStory','wlDiverged','wlPending','wlFollowing'];
+    const backfillBtn = d.spoilers && !!this.onCausalBackfill
+      ? tool('causal-backfill', esc(t('erosion_backfillBtn')), 'class="cg-causal-backfill"')
+      : '';
     const tools = !this.comparing && this.acts() && d.current && this.events
       ? `<details class="cg-popup cg-tools"><summary>${t('wlTools')}</summary><div class="cg-options">
         ${d.current.frames?.now ? this.frameSelect(d.current) : ''}
+        ${backfillBtn}
         ${tool('digest', t('digest'), 'class="cg-digest"')}<small>${esc(t('digestTip'))}</small>
         ${d.digested ? tool('undigest', t('undigest')) : ''}</div></details>` : '';
     const previous = this.keepView
@@ -2267,6 +2323,7 @@ export class GraphPanel {
               ? `<div class="cg-lanes">${available.map((l) => `<label class="cg-lanechk"><input type="checkbox" data-lane="${l}" ${this.filter.lanes.has(l) ? 'checked' : ''}>${laneLabel(l)}</label>`).join('')}</div>`
               : '';
           })()}
+          ${d.spoilers ? `<label class="cg-lanechk cg-eroded-only"><input type="checkbox" class="cg-eroded-only-chk" ${this.filter.erodedOnly ? 'checked' : ''}>${esc(t('erosion_filterEroded'))}</label>` : ''}
           ${tool('reset', t('wlReset'))}</div></details>
           ${g.nowTick !== null ? tool('now',t('wlNow')) : ''}` : ''}
       </div>
@@ -2298,7 +2355,7 @@ export class GraphPanel {
     this.network = undefined;
     this.activeCommunityOverlay = undefined;
     this.list = null;
-    this.filtered = this.panel!=='overview'&&this.events && g ? filteredGraph(g, this.filter, this.panel === 'map') : null;
+    this.filtered = this.panel!=='overview'&&this.events && g ? filteredGraph(g, this.filter, this.panel === 'map', !!d.spoilers) : null;
     const view = this.filtered;
     const canvas = this.el.querySelector<HTMLElement>('.cg-canvas')!;
     const detail = this.el.querySelector<HTMLElement>('.cg-detail')!;
@@ -2569,6 +2626,7 @@ export class GraphPanel {
     let day = '';
     const marker = g.nowTick === null ? '' : `<div class="cg-marker">${esc(nowLabel(g))} · ${esc(formatTick(g.nowTick,g.origin).split(' ').slice(0,2).join(' '))}</div>`;
     if (nowIndex < 0 && !this.start) html += marker;
+    const canShowErosion = !!(this.loaded?.spoilers || this.mode === 'pack' || this.comparing);
     for (let i = this.start; i < Math.min(this.end, nodes.length); i++) {
       const n = nodes[i];
       const date = dayLabel(n.tick, g.origin);
@@ -2577,8 +2635,15 @@ export class GraphPanel {
       const title = n.masked ? t('wlHidden') : n.title;
       const excerpt = n.account || (n.status === 'diverged' || n.status === 'omitted' ? '' : n.summary);
       const epHtml = !n.masked && n.epistemicBadges?.length ? n.epistemicBadges.map((b) => `<span class="cg-ep-tag">${esc(b)}</span>`).join('') : '';
+      let erosionBadgeHtml = '';
+      if (canShowErosion && n.erosion && !n.masked) {
+        const dTier = erosionDisplayTier(n.erosion);
+        if (dTier !== 'intact') {
+          erosionBadgeHtml = `<span class="cg-erosion-badge" data-tier="${dTier}">${esc(erosionTierLabel(dTier))}</span>`;
+        }
+      }
       html += `<button class="cg-event" data-index="${i}" data-state="${n.status || n.lane}" aria-pressed="${n.id === this.selected}">
-        <span class="cg-meta"><time>${esc(eventTime(n,g.origin))}</time><span>${esc(status)}</span>${epHtml}</span>
+        <span class="cg-meta"><time>${esc(eventTime(n,g.origin))}</time><span>${esc(status)}</span>${erosionBadgeHtml}${epHtml}</span>
         <strong>${esc(title)}</strong>${n.frame ? `<small>${esc(n.frame.name)} · ${esc(n.frame.local)}</small>` : ''}
         ${!n.masked && excerpt && excerpt !== title ? `<span class="cg-excerpt">${esc(clip(excerpt,130))}</span>` : ''}</button>`;
       if (i === nowIndex) html += marker;
@@ -3470,7 +3535,8 @@ export class GraphPanel {
 
   /** The view box for a new graph (near "now" in the current view, else at the beginning), and the SVG drawn for it. */
   private firstSvg(g: GraphData, prebuilt?: GraphLayout): string {
-    this.GL = prebuilt || graphLayout(g, this.mode);
+    const showErosion = !!(this.loaded?.spoilers || this.mode === 'pack' || this.comparing);
+    this.GL = prebuilt || graphLayout(g, this.mode, undefined, undefined, showErosion);
     const canvas = this.el.querySelector('.cg-canvas') as HTMLElement | null;
     const cw = canvas?.clientWidth || Math.max(600, (this.el.clientWidth || 1300) - 340), ch = canvas?.clientHeight || Math.max(400, (this.el.clientHeight || 800) - 120);
     const nowX = this.GL.L.nowX;
@@ -3943,9 +4009,18 @@ export class GraphPanel {
       if (sum) sum.textContent = t('wlFilter') + (this.activeFilters ? ' · ' + this.activeFilters : '');
       return;
     }
+    if (tg.classList.contains('cg-eroded-only-chk')) {
+      this.filter.erodedOnly = !!this.loaded?.spoilers && tg.checked;
+      this.resetView();
+      this.draw();
+      const sum = this.el.querySelector('.cg-filters summary');
+      if (sum) sum.textContent = t('wlFilter') + (this.activeFilters ? ' · ' + this.activeFilters : '');
+      return;
+    }
     if (tg.classList.contains('cg-spoil')) {
       if (!tg.checked) {
         this.revealedSpoilers.clear();
+        this.filter.erodedOnly = false;
         if (this.pulseFilter === 'underground' || this.pulseFilter === 'agendas') {
           this.pulseFilter = 'all';
         }
@@ -4110,6 +4185,52 @@ export class GraphPanel {
     if (act === 'jump-floor') {
       const fl = Number(b?.dataset.floor);
       if (Number.isFinite(fl)) this.onJumpFloor?.(fl);
+      return;
+    }
+    const citeBtn = tg.closest<HTMLElement>('.cg-erosion-cite[data-cite-occ]');
+    if (citeBtn) {
+      const occId = citeBtn.dataset.citeOcc || '';
+      if (occId) {
+        const target =
+          this.filtered?.nodes.find((x) => x.id === occId || x.id === `play:${occId}` || !!x.members?.includes(occId))
+          ?? this.data.current?.nodes.find((x) => x.id === occId || !!x.members?.includes(occId));
+        if (target) {
+          if (this.filtered?.nodes.some((x) => x.id === target.id)) {
+            const idx = this.list?.nodes.findIndex((x) => x.id === target.id) ?? -1;
+            if (idx >= 0) this.fillStream(idx);
+            this.select(target.id, true);
+            this.mapControl?.('selected');
+          } else if (this.data.current) {
+            this.comparing = false;
+            this.mode = 'current';
+            this.filter = defaultFilter();
+            this.selected = target.id;
+            this.renderPanel();
+          }
+        }
+      }
+      return;
+    }
+    const ovBtn = tg.closest<HTMLButtonElement>('.cg-erosion-btn[data-override]');
+    if (ovBtn && !ovBtn.disabled) {
+      const mode = ovBtn.dataset.override as AnchorOverrideMode | undefined;
+      const eventId = ovBtn.dataset.eventId || '';
+      if (eventId && mode && (mode === 'auto' || mode === 'lock_hard' || mode === 'soft' || mode === 'free') && this.onSetAnchorOverride) {
+        ovBtn.disabled = true;
+        void Promise.resolve(this.onSetAnchorOverride(eventId, mode)).finally(() => {
+          this.keepView = true;
+          this.refresh();
+        });
+      }
+      return;
+    }
+    if (act === 'causal-backfill') {
+      if (this.loaded?.spoilers && this.onCausalBackfill) {
+        void Promise.resolve(this.onCausalBackfill()).finally(() => {
+          this.keepView = true;
+          this.refresh();
+        });
+      }
       return;
     }
     if (act === 'open-atlas') { this.onOpenAtlas?.(); return; }
@@ -4547,6 +4668,42 @@ export class GraphPanel {
     this.el.querySelectorAll(`.cg-edge[data-from="${safe}"], .cg-edge[data-to="${safe}"]`).forEach((x) => x.classList.add('cg-hl'));
   }
 
+  private erosionCardHtml(n: GNode): string {
+    const canShow = !!(this.loaded?.spoilers || this.mode === 'pack' || this.comparing);
+    if (!canShow || !n.erosion || n.masked) return '';
+    const er = n.erosion;
+    const dTier = erosionDisplayTier(er);
+    const badgeLabel = erosionTierLabel(dTier);
+    const rawEventId = this.comparing ? n.id.replace(/^(?:pack|play):/, '') : n.id;
+    const reasonsHtml = er.reasons.length
+      ? `<div class="cg-erosion-reasons"><span class="cg-erosion-sub">${esc(t('erosion_reasonsLabel'))}</span><ul>${er.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>`
+      : '';
+    const citesHtml = er.citedOccurrenceIds.length
+      ? `<div class="cg-erosion-cites"><span class="cg-erosion-sub">${esc(t('erosion_citesLabel'))}</span><div class="cg-erosion-cite-list">${er.citedOccurrenceIds.map((occId) => {
+          const target = this.filtered?.nodes.find((x) => x.id === occId || x.id === `play:${occId}` || !!x.members?.includes(occId))
+            ?? this.data.current?.nodes.find((x) => x.id === occId || !!x.members?.includes(occId));
+          const label = target && !target.masked ? target.title : occId;
+          return `<button type="button" class="cg-erosion-cite" data-cite-occ="${esc(occId)}">${esc(label)} ›</button>`;
+        }).join('')}</div></div>`
+      : '';
+    const overrides: Array<[AnchorOverrideMode, string]> = [
+      ['auto', 'erosion_ovAuto'],
+      ['lock_hard', 'erosion_ovLock'],
+      ['soft', 'erosion_ovSoft'],
+      ['free', 'erosion_ovFree'],
+    ];
+    const actionsHtml = !this.preview
+      ? `<div class="cg-erosion-override"><span class="cg-erosion-sub">${esc(t('erosion_overrideLabel'))}</span><div class="cg-erosion-actions" role="group" aria-label="${esc(t('erosion_overrideLabel'))}">${overrides.map(([mode, lblKey]) => {
+          const active = er.override === mode;
+          return `<button type="button" class="cg-erosion-btn${active ? ' is-active' : ''}" data-override="${mode}" data-event-id="${esc(rawEventId)}" aria-pressed="${active}">${esc(t(lblKey))}</button>`;
+        }).join('')}</div></div>`
+      : '';
+    return `<section class="cg-erosion-card" data-tier="${dTier}">`
+      + `<div class="cg-erosion-head"><b>${esc(t('erosion_cardTitle'))}</b><span class="cg-erosion-badge" data-tier="${dTier}">${esc(badgeLabel)}</span></div>`
+      + reasonsHtml + citesHtml + actionsHtml
+      + `</section>`;
+  }
+
   private select(id: string, interactive = false) {
     const g = this.filtered;
     const n = g?.nodes.find((x) => x.id === id);
@@ -4589,6 +4746,7 @@ export class GraphPanel {
       <div class="cg-when">${esc(n.masked ? n.short : n.when)}${n.floor !== undefined ? ` · <span class="cg-floor-tag">第 #${n.floor} 层</span>` : ''}</div>
       ${n.floor !== undefined && this.onJumpFloor ? `<button type="button" class="menu_button cg-jump-floor" data-act="jump-floor" data-floor="${n.floor}">定位聊天楼层 #${n.floor} ›</button>` : ''}
       ${pairDetails(g,n)}
+      ${this.erosionCardHtml(n)}
       ${n.required ? `<div class="cg-req"><b>${t('g_required')}</b>${esc(n.required)}</div>` : ''}
       ${n.account && !n.masked ? `<section class="cg-account"><b>${t('wlActual')}</b><p>${esc(n.account)}</p></section>` : ''}
       ${this.acts() && n.lane !== 'RUNTIME' && !n.masked ? `<section class="cg-original"><b>${t('wlOriginal')}</b><p>${esc(n.summary)}</p></section>` : `<p style="white-space:pre-line">${esc(n.summary)}</p>`}

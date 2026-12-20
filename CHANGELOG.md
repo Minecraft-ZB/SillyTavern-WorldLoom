@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.1.0 — 2026-12-20
+
+> **100% 纯前端核心玩法与视觉体验里程碑：因果松动蝴蝶效应（`HARD → SOFT → FREE`）+ 总览首尾对称留白 + 原生 Top Layer 顶层防穿模 + 桌面宽屏顶栏快切栏 CSS Grid 4 联修复**：
+> - `__CANON_ASSET_RULES__`（`2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`）与 20 文件 `__CANON_SERVER_RULES__`（`8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）与 `2.0.0`–`2.0.3` **100% 比特级一致**；
+> - **免重打 `--server`、免重启酒馆容器、免删库、免改旧存档**（未发生松动/覆写的旧存档 `stateHash` 保持 0 漂移），直接更新扩展并刷新页面即可享用。
+
+- **一、核心玩法升级 · 因果松动（Causal Erosion / 蝴蝶效应逐级降权）（新建 [causal-erosion.ts](src/core/domain/causal-erosion.ts)，更新 [types.ts](src/core/domain/types.ts)、[reducer.ts](src/core/domain/reducer.ts)、[schedule.ts](src/core/domain/schedule.ts)、[world-query.ts](src/core/domain/world-query.ts)、[replay.ts](src/core/runtime/replay.ts)、[story-edges.ts](src/core/runtime/story-edges.ts)、[impact.schema.json](schemas/runtime/impact.schema.json)、[prompts.ts](src/core/runtime/prompts.ts)、[normalize.ts](src/core/runtime/normalize.ts)、[planner.ts](src/core/runtime/planner.ts)、[adjudicator.ts](src/core/runtime/adjudicator.ts)、[gate.ts](src/core/runtime/gate.ts)、[context.ts](src/core/runtime/context.ts)、[leap.ts](src/core/runtime/leap.ts)、[integration.ts](src/core/runtime/integration.ts)、[living-world.ts](src/core/runtime/living-world.ts)、[judge.ts](src/core/combat/judge.ts)、[copilot/index.ts](src/core/copilot/index.ts)、[engine.ts](src/core/runtime/engine.ts)、[graph.ts](src/core/ui/graph.ts)、[timeline.ts](src/core/ui/timeline.ts)、[worldline.ts](src/core/ui/worldline.ts)、[overview-model.ts](src/core/ui/overview-model.ts)、[overview.ts](src/core/ui/overview.ts)、[inspector.ts](src/core/ui/inspector.ts)、[i18n.ts](src/core/ui/i18n.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)、[style.css](style.css)）**：
+  - **三档主线收束策略全仓统一**：在 `#ce-hub`（静态文案、0 动态计数）与扩展设置提供 **`因果松动`（默认）**、**`严格必达`**（100% 保持原版强收束）与 **`自由沙盒`**（未单条锁定的未结算 `HARD` 统一降为 `FREE` 自由演进）；
+  - **双层防误触 & 防漏触引擎**：
+    - 第一层（0 费用确定性重算）：以窗口终界 `Math.max(nowTick, c.hi)` 过滤短效昏迷与半程恢复失能；绝不把未来可变流态（如当前位置）误判松动；保护前置显式要求已死/不存在的自反事件；按核心实体 vs 配角分级（配角封顶 `+1` 不触发）并接入 M15 `bodyClusterOf` 同身马甲联动；清晰区分一级松动（`HARD → SOFT`，裁决模型自由权衡替代路线或省略，无空气墙）与二级瓦解（`HARD → FREE` / `sandbox`，0 费用确定性省略）；
+    - 第二层（0 新增调用顺风车 + 反幻觉硬校验）：复用既有 `assessImpact` 可选输出 `anchor_erosions`，同步补齐 `impactCandidates` 别名文本补盲与无类型 `occurrence` 触发缺口；前端硬校验全部 `cited_occurrence_ids` 必须为真实且非 `unverified`/非 `bootstrap` 历史事件，并支持新进展后 `restored` 逆转恢复（无法覆盖终态死亡/摧毁）；
+  - **全链路 7 子系统同步 + 盲玩与正文 GM 绝对零剧透**：规划、裁决、门禁（含补齐绕过 `pendingHardMap` 的检查点）、上下文、时间跳、互动建议、活世界、战斗裁决与副驾全部消费统一有效级别；正文 GM 上下文仅按当前有效级别自然呈现、绝不注入「原为 HARD 已松动」元注记；盲玩态（`!spoilers`）全界面、状态栏、总控、检查面板、召回与通知均零松动泄露；
+  - **三级暗/亮视觉阶梯 + 0 费用覆写 + 旧长聊有界补算 + 确定性回滚**：开启剧透或对照视图后，世界线节点、详情抽屉 `.cg-erosion-card`（含引用事件跳转芯片与 4 键 0 费用覆写 `自动判定 / 锁定必达 / 降为软倾向 / 降为自由`）与检查面板同步展示三级松动状态；「工具 ▾ → 按本局历史补算因果」先 0 费用预览规则命中与批次数（上限 5 批），由原生确认弹窗选择「仅规则重算（0 费用）」「确认调用模型补算」或「取消」，0 静默扣费；扩展 `ManualRecord.afterContentHash` 与锚点强校验，确保删楼、重随、编辑、切分支 100% 确定性回滚。
+
+- **二、视觉修护 1 · 总览时间线左右首尾对称留白（[overview-window.ts](src/core/ui/overview-window.ts)、[overview-lane.ts](src/core/ui/overview-lane.ts)）**：
+  - 抽出 `computeCardWidth()` 与 `computeVirtualEdgePad()` 并在 `computeVirtualMetrics()` 引入对称 `edgePad`（如宽屏错列 `66px`、窄屏错列 `54px`），贯通虚拟滚动定位、首进 `view.lo === 0` 守卫、SVG 弧线锚点 `segments()`、`--here` 竖线、`zoom`/`resize` 守恒及分组态 `pin()` 边留白，彻底根治 `1440 / 768 / 390 / 320` 四视口拖至首尾端时半张卡片被裁切的问题（实测左右端留白均为 `16.5px`）。
+
+- **三、视觉修护 2 · 原生 Top Layer 顶层防穿模（新建 [top-layer.ts](src/core/ui/top-layer.ts)，更新 [index.ts](src/core/index.ts)、[graph.ts](src/core/ui/graph.ts)、[inspector.ts](src/core/ui/inspector.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)、[style.css](style.css)）**：
+  - 封装无依赖共享工具 `promoteTopLayer` / `demoteTopLayer`：支持原生 `popover="manual"` + `showPopover()/hidePopover()`（带 LIFO 栈顶重推），无 Popover API 环境自动优雅降级为 `z-index: 2147483640..2147483647` 阶梯 + 尾插；完整接入 `#canon-graph-panel`、`#canon-inspector`、`.ci-big-backdrop`、`.canon-report`、`.canon-modal-backdrop` 与 `.canon-tip`，彻底杜绝 `z-index: 2147483647` 角色卡外置浮标穿模盖住世界线与弹窗，并确保提示框与原生 `<dialog>`/`<select>` 正常叠放交互。
+
+- **四、视觉修护 3 · 桌面宽屏及横屏顶栏快切栏 CSS Grid 4 联修复（[style.css](style.css)、[worldline.mjs](tests/e2e/worldline.mjs)）**：
+  - 修复 `v2.0.3` 在桌面宽屏（`>= 1031px`）挂载宿主顶栏快切栏 `.cg-ws-slot:not([hidden])` 后，单一 4 行 Grid 规则导致 `.cg-diagram` 图表页（因果图-按时间 / 两线对照-因果图 / 原作关系网）`.cn-bar` 被拉成半屏空白与画布压扁、以及 `.cg-focus-mode` / `.wo-focus` 专注模式被高权重覆盖导致全黑塌陷的 4 联回归；
+  - 补齐普通页（4 行）、图表页 `.cg-diagram`（5 行）、`.cg-source:empty` 减行（3/4 行）、`.cg-focus-mode`（2 行）、`.wo-focus`（1 行）与 `600..1030px × <= 520px` 横屏短窗的全分支规则，并为 `.cg-diagram .cn-bar` 增加 `position: relative; z-index: 2; flex-shrink: 0;` 防遮挡双保险。
+
+- **五、中文手册增量同步（[docs/USER_GUIDE_ZH.md](docs/USER_GUIDE_ZH.md)、[docs/HOW_IT_WORKS_ZH.md](docs/HOW_IT_WORKS_ZH.md)）**：
+  - 保持纯 Markdown（0 裸 HTML、不改动既有 31 张截图路径），在篇一补充总控菜单三档「主线收束」说明，在篇三补充「因果松动（`HARD → SOFT → FREE`）」工作原理、盲玩零剧透原则、节点 0 费用覆写与旧长聊预览补算说明。
+
 ## 2.0.3 — 2026-12-20
 
 > **100% 纯前端体验精进里程碑：全窗口顶栏工作台快切栏 + 总览丝滑像素卷轴与防水印层级 + 魔棒入口/未启用隐身 + NSFW 免打扰明面化 + 31 张真实酒馆一步一图倒金字塔手册**：

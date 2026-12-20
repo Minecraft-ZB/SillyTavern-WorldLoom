@@ -1,7 +1,8 @@
 // Deterministic gate over evaluator output: evidence, references, time, Hard invariants,
 // player agency, plan transitions, state contradictions, containment and coverage.
 // The evaluator's own verdicts never bypass these checks.
-import type { ContactInfo, FactDelta, FactValue, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, NameBinding, Occurrence, OccurrenceChannel, RuntimeEntity, ScopeKind, SourceRef, StoryTime, Until } from '../domain/types';
+import type { ContactInfo, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, NameBinding, Occurrence, OccurrenceChannel, RuntimeEntity, ScopeKind, SourceRef, StoryTime, Until } from '../domain/types';
+import { effectiveClassification } from '../domain/causal-erosion';
 import { bodyClusterOf, identityLinkPairKey, mindClusterOf, resolveIdentityLinks, sameBodyPeers, type ResolvedIdentityLink } from '../domain/identity-links';
 import { NAMED_KINDS, bindingFrom, describes } from '../domain/names';
 import type { LoadedPack } from '../domain/pack';
@@ -154,6 +155,7 @@ export interface GateInput {
   /** The player takes this text as it stands (copilot / 按原样接受): nothing sends it back. Where it takes a recorded
    *  fact to be otherwise, its version is recorded; everything else held against it is returned in `waived`. */
   accept?: boolean;
+  policy?: HardAnchorPolicy;
 }
 
 export interface GateResult {
@@ -364,7 +366,10 @@ export function runGate(g: GateInput): GateResult {
   if (!sceneEnd) sceneEnd = { lo: g.clockTick, hi: g.clockTick, precision: 'approx' };
 
   // ---- HARD invariants ------------------------------------------------------------------------
-  const pendingHardMap = new Map(pendingHard(pack, index.state).map((c) => [c.event.id, c]));
+  const policy: HardAnchorPolicy = g.policy ?? 'causal';
+  const hardTick = Math.max(sceneEnd.lo, g.clockTick);
+  const isEffectiveHard = (eventId: Id) => effectiveClassification(pack, index.state, eventId, policy, hardTick) === 'HARD';
+  const pendingHardMap = new Map(pendingHard(pack, index.state, policy, hardTick).map((c) => [c.event.id, c]));
   const hardOutcomeKeys = new Map<string, Id[]>();
   for (const [id, c] of pendingHardMap) for (const o of c.event.outcomes) { const k = `${o.entity_id}|${o.predicate}`; hardOutcomeKeys.set(k, [...(hardOutcomeKeys.get(k) || []), id]); }
   /** A change pre-empts a pending HARD event only when it establishes that event's exact required value
@@ -549,12 +554,12 @@ export function runGate(g: GateInput): GateResult {
             if (sceneEnd.hi < st.lo) sceneEnd = { lo: Math.max(sceneEnd.lo, st.lo), hi: st.lo, precision: sceneEnd.precision };
             else if (sceneEnd.lo < st.lo) sceneEnd = { ...sceneEnd, lo: st.lo };
           } else if (time.hi < st.lo || time.lo > st.hi) {
-            if (pe.classification === 'HARD') violations.push(`HARD "${pe.title}" is depicted at ${formatTick(time.lo)}, outside its authored bounds ${formatTick(st.lo)}–${formatTick(st.hi)}.`);
+            if (isEffectiveHard(pe.id)) violations.push(`HARD "${pe.title}" is depicted at ${formatTick(time.lo)}, outside its authored bounds ${formatTick(st.lo)}–${formatTick(st.hi)}.`);
             time = { lo: Math.max(st.lo, Math.min(time.lo, st.hi)), hi: Math.min(st.hi, Math.max(time.hi, st.lo)), precision: 'range' };
           }
           occ.time = { lo: Math.max(time.lo, st.lo), hi: Math.min(time.hi, st.hi), precision: time.precision };
         }
-        if (pe.classification === 'HARD') {
+        if (isEffectiveHard(pe.id)) {
           let missing = pe.outcomes.filter((req) => !deltas.some((d) => deltaMeets(d, req)));
           // a change of the same fact that is not the required one (for who joins or leaves: one the other way)
           // (a free text set in other words is no other value: live, 「肩膀与侧腹被金属钉贯穿」 for 「肩部与身体多处被螺丝钉、
@@ -616,7 +621,7 @@ export function runGate(g: GateInput): GateResult {
     if (hid) violations.push(`Fact ${d.entity_id}.${d.predicate} is a required outcome of pending HARD "${pack.events.get(hid)!.title}"; it can only be established by depicting that event occurring at its authored time.`);
   }
   for (const r of occRecords) {
-    if (r.packEventId && pack.events.get(r.packEventId)?.classification === 'HARD') continue;
+    if (r.packEventId && isEffectiveHard(r.packEventId)) continue;
     for (const d of r.factsSetOrUnset) {
       const hid = preempted(d, r.storyTime.hi);
       if (hid) violations.push(`"${r.summary}" sets ${d.entity_id}.${d.predicate}, a required outcome of pending HARD "${pack.events.get(hid)!.title}", without that event occurring.`);
@@ -643,6 +648,7 @@ export function runGate(g: GateInput): GateResult {
   const notDue = [...pendingHardMap.values()].filter((c) => !depicted.has(c.event.id) && !hardFulfilled.includes(c.event.id) && !g.stagedHard.has(c.event.id) && c.hi > Math.max(sceneEnd.lo, g.clockTick) && !(!flashback && c.hi <= sceneEnd.hi));
   for (const h of ev.hard_checks) {
     if (h.status !== 'contradicted') continue;
+    if (pack.events.has(h.event_id) && !isEffectiveHard(h.event_id)) continue;
     // Not yet due: confinement, distance or obstacles do not contradict it (the world can still bring it
     // about, and the deadline rule forces it). A typed fact that rules out the outcome is caught above.
     const nd = notDue.find((c) => c.event.id === h.event_id);

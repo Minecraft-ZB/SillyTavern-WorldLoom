@@ -45,6 +45,7 @@ export interface VirtualMetrics {
   totalWidth: number;
   maxScrollPx: number;
   scrollPx: number;
+  edgePad: number;
   firstVisible: number;
   lastVisible: number;
   mountLo: number;
@@ -55,11 +56,25 @@ export interface VirtualMetrics {
   thumbLeftPct: number;
 }
 
+export type VirtualScrollMetrics = VirtualMetrics;
+
 /** Fixed, responsive card stride (card width + gap) for single-scene scrolling. */
 export function computeCardStride(width: number, stagger: boolean): number {
   if (!Number.isFinite(width) || width <= 0) return stagger ? 148 : 220;
   const base = stagger ? (width < 470 ? 116 : 148) : (width < 470 ? 168 : 220);
   return Math.min(base, Math.max(96, Math.floor(width / 2)));
+}
+
+/** Single source of truth for virtual card width from stride & stagger mode. */
+export function computeCardWidth(cardStride: number, stagger: boolean): number {
+  return stagger
+    ? Math.min(260, Math.round(cardStride * 1.75) - 12)
+    : Math.max(120, cardStride - 16);
+}
+
+/** Symmetric left/right virtual track padding (px) preventing first/last card clipping. */
+export function computeVirtualEdgePad(cardWidth: number, cardStride: number): number {
+  return Math.max(12, Math.ceil(cardWidth / 2 - cardStride / 2) + 16);
 }
 
 /** Pure continuous pixel-window metrics for virtual horizontal timeline scrolling. */
@@ -69,12 +84,22 @@ export function computeVirtualMetrics(
   cardStride: number,
   scrollPx: number,
   buffer = VIRTUAL_BUFFER,
+  edgePad = 0,
 ): VirtualMetrics {
-  if (count <= 0 || width <= 0 || cardStride <= 0) {
+  const pad = Number.isFinite(edgePad) ? Math.max(0, edgePad) : 0;
+  if (
+    !Number.isFinite(count) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(cardStride) ||
+    count <= 0 ||
+    width <= 0 ||
+    cardStride <= 0
+  ) {
     return {
       totalWidth: 0,
       maxScrollPx: 0,
       scrollPx: 0,
+      edgePad: pad,
       firstVisible: 0,
       lastVisible: -1,
       mountLo: 0,
@@ -85,15 +110,17 @@ export function computeVirtualMetrics(
       thumbLeftPct: 0,
     };
   }
-  const totalWidth = count * cardStride;
+  const totalWidth = count * cardStride + pad * 2;
   const maxScrollPx = Math.max(0, totalWidth - width);
   const clamped = Math.max(0, Math.min(maxScrollPx, Number.isFinite(scrollPx) ? scrollPx : 0));
-  const firstVisible = Math.max(0, Math.min(count - 1, Math.floor((clamped + 1e-6) / cardStride)));
-  const lastVisible = Math.max(firstVisible, Math.min(count - 1, Math.ceil((clamped + width - 1e-6) / cardStride) - 1));
-  const safeBuf = Math.max(0, Math.floor(buffer));
+  const rawFirst = Math.floor((clamped - pad + 1e-6) / cardStride);
+  const rawLast = Math.ceil((clamped + width - pad - 1e-6) / cardStride) - 1;
+  const firstVisible = Math.max(0, Math.min(count - 1, rawFirst));
+  const lastVisible = Math.max(firstVisible, Math.min(count - 1, rawLast));
+  const safeBuf = Math.max(0, Math.floor(Number.isFinite(buffer) ? buffer : 0));
   const mountLo = Math.max(0, firstVisible - safeBuf);
   const mountHi = Math.min(count, lastVisible + 1 + safeBuf);
-  const visibleRatio = Math.min(1, width / totalWidth);
+  const visibleRatio = totalWidth > 0 ? Math.min(1, width / totalWidth) : 1;
   const scrollRatio = maxScrollPx > 0 ? clamped / maxScrollPx : 0;
   const thumbWidthPct = Math.min(100, Math.max(4, visibleRatio * 100));
   const thumbLeftPct = scrollRatio * (100 - thumbWidthPct);
@@ -101,6 +128,7 @@ export function computeVirtualMetrics(
     totalWidth,
     maxScrollPx,
     scrollPx: clamped,
+    edgePad: pad,
     firstVisible,
     lastVisible,
     mountLo,

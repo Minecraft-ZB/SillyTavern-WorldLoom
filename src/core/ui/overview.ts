@@ -1,6 +1,7 @@
 import { type OverviewData, type OverviewLane, type OverviewNode } from './overview-model';
 import { safe, keySpot, timelineLane } from './overview-lane';
 import { bindWorldlineSplit, resetWorldlineSplits } from './worldline-split';
+import { t } from './i18n';
 import type { OverviewEdit, OverviewEditPreview } from '../runtime/overview-edit';
 
 export type OverviewEditor={
@@ -157,9 +158,17 @@ export function mountOverview(canvas:HTMLElement,data:OverviewData,initial:strin
     const actions=base&&n.originalId?(editable(n)?
       (n.rank?action('before','移到…之前')+action('after','移到…之后'):'')+action('cause','指定前因')+
       (base.rows.find(r=>r.id===n.originalId)?.causeId?action('clear','解除前因'):''):'此幕已锁定，保留当前进度。'):'';
+    const erosionHtml = n.erosionTier
+      ? `<div class="wo-side-erosion" data-tier="${safe(n.erosionTier)}">${safe(n.erosionSummary || t(
+          n.erosionTier === 'locked' ? 'erosion_tierLocked'
+            : n.erosionTier === 'sandbox' ? 'erosion_tierSandbox'
+            : n.erosionTier === 'soft' ? 'erosion_tierSoft'
+            : 'erosion_tierFree'
+        ))}</div>`
+      : '';
     showSide(`<div><b>${safe(lane.title)}</b>${action('back','收起')}</div>
       <small>${safe(n.caption)}${n.phase?' · '+phaseTitle[n.phase]:n.now?' · 当前':''}</small>
-      <h3>${safe(n.title)}</h3>${actions?'<section>'+actions+'</section>':''}
+      <h3>${safe(n.title)}</h3>${erosionHtml}${actions?'<section>'+actions+'</section>':''}
       <p>${safe(n.summary||'暂无更多说明。')}</p>${n.source?'<small>'+safe(n.source)+'</small>':''}
       ${links.length?'<h4>关联事件 · '+links.length+'</h4>'+links.join(''):''}`);
     tracks.forEach(t=>t.draw());

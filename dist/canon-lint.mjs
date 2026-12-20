@@ -22621,7 +22621,7 @@ function validate95(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate95.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema140 = { "type": "object", "properties": { "changed": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 } }, "required": ["entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "affected_anchors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected_steps": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scope": { "enum": ["local", "global", "unknown"] }, "severity": { "enum": ["none", "minor", "major"] }, "replan": { "type": "boolean" }, "explanation": { "type": "string" } }, "required": ["changed", "affected_anchors", "affected_steps", "scope", "severity", "replan", "explanation"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:impact", "title": "Canon Engine task output: impact" };
+var schema140 = { "type": "object", "properties": { "changed": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 } }, "required": ["entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "affected_anchors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected_steps": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scope": { "enum": ["local", "global", "unknown"] }, "severity": { "enum": ["none", "minor", "major"] }, "replan": { "type": "boolean" }, "explanation": { "type": "string" }, "anchor_erosions": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["intact", "weakened", "severed", "restored"] }, "cited_occurrence_ids": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 20 }, "reason": { "type": "string", "maxLength": 500 } }, "required": ["event_id", "status", "cited_occurrence_ids", "reason"], "additionalProperties": false }, "maxItems": 40 } }, "required": ["changed", "affected_anchors", "affected_steps", "scope", "severity", "replan", "explanation"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:impact", "title": "Canon Engine task output: impact" };
 function validate96(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
@@ -22698,7 +22698,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!(key0 === "changed" || key0 === "affected_anchors" || key0 === "affected_steps" || key0 === "scope" || key0 === "severity" || key0 === "replan" || key0 === "explanation")) {
+      if (!(key0 === "changed" || key0 === "affected_anchors" || key0 === "affected_steps" || key0 === "scope" || key0 === "severity" || key0 === "replan" || key0 === "explanation" || key0 === "anchor_erosions")) {
         const err7 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err7];
@@ -22949,12 +22949,214 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         errors++;
       }
     }
+    if (data.anchor_erosions !== void 0) {
+      let data12 = data.anchor_erosions;
+      if (Array.isArray(data12)) {
+        if (data12.length > 40) {
+          const err30 = { instancePath: instancePath + "/anchor_erosions", schemaPath: "#/properties/anchor_erosions/maxItems", keyword: "maxItems", params: { limit: 40 }, message: "must NOT have more than 40 items" };
+          if (vErrors === null) {
+            vErrors = [err30];
+          } else {
+            vErrors.push(err30);
+          }
+          errors++;
+        }
+        const len3 = data12.length;
+        for (let i3 = 0; i3 < len3; i3++) {
+          let data13 = data12[i3];
+          if (data13 && typeof data13 == "object" && !Array.isArray(data13)) {
+            if (data13.event_id === void 0) {
+              const err31 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/required", keyword: "required", params: { missingProperty: "event_id" }, message: "must have required property 'event_id'" };
+              if (vErrors === null) {
+                vErrors = [err31];
+              } else {
+                vErrors.push(err31);
+              }
+              errors++;
+            }
+            if (data13.status === void 0) {
+              const err32 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/required", keyword: "required", params: { missingProperty: "status" }, message: "must have required property 'status'" };
+              if (vErrors === null) {
+                vErrors = [err32];
+              } else {
+                vErrors.push(err32);
+              }
+              errors++;
+            }
+            if (data13.cited_occurrence_ids === void 0) {
+              const err33 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/required", keyword: "required", params: { missingProperty: "cited_occurrence_ids" }, message: "must have required property 'cited_occurrence_ids'" };
+              if (vErrors === null) {
+                vErrors = [err33];
+              } else {
+                vErrors.push(err33);
+              }
+              errors++;
+            }
+            if (data13.reason === void 0) {
+              const err34 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/required", keyword: "required", params: { missingProperty: "reason" }, message: "must have required property 'reason'" };
+              if (vErrors === null) {
+                vErrors = [err34];
+              } else {
+                vErrors.push(err34);
+              }
+              errors++;
+            }
+            for (const key2 in data13) {
+              if (!(key2 === "event_id" || key2 === "status" || key2 === "cited_occurrence_ids" || key2 === "reason")) {
+                const err35 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                  vErrors = [err35];
+                } else {
+                  vErrors.push(err35);
+                }
+                errors++;
+              }
+            }
+            if (data13.event_id !== void 0) {
+              let data14 = data13.event_id;
+              if (typeof data14 === "string") {
+                if (func2(data14) > 200) {
+                  const err36 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/event_id", schemaPath: "#/properties/anchor_erosions/items/properties/event_id/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err36];
+                  } else {
+                    vErrors.push(err36);
+                  }
+                  errors++;
+                }
+                if (func2(data14) < 1) {
+                  const err37 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/event_id", schemaPath: "#/properties/anchor_erosions/items/properties/event_id/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err37];
+                  } else {
+                    vErrors.push(err37);
+                  }
+                  errors++;
+                }
+              } else {
+                const err38 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/event_id", schemaPath: "#/properties/anchor_erosions/items/properties/event_id/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err38];
+                } else {
+                  vErrors.push(err38);
+                }
+                errors++;
+              }
+            }
+            if (data13.status !== void 0) {
+              let data15 = data13.status;
+              if (!(data15 === "intact" || data15 === "weakened" || data15 === "severed" || data15 === "restored")) {
+                const err39 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/status", schemaPath: "#/properties/anchor_erosions/items/properties/status/enum", keyword: "enum", params: { allowedValues: schema140.properties.anchor_erosions.items.properties.status.enum }, message: "must be equal to one of the allowed values" };
+                if (vErrors === null) {
+                  vErrors = [err39];
+                } else {
+                  vErrors.push(err39);
+                }
+                errors++;
+              }
+            }
+            if (data13.cited_occurrence_ids !== void 0) {
+              let data16 = data13.cited_occurrence_ids;
+              if (Array.isArray(data16)) {
+                if (data16.length > 20) {
+                  const err40 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids", schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/maxItems", keyword: "maxItems", params: { limit: 20 }, message: "must NOT have more than 20 items" };
+                  if (vErrors === null) {
+                    vErrors = [err40];
+                  } else {
+                    vErrors.push(err40);
+                  }
+                  errors++;
+                }
+                const len4 = data16.length;
+                for (let i4 = 0; i4 < len4; i4++) {
+                  let data17 = data16[i4];
+                  if (typeof data17 === "string") {
+                    if (func2(data17) > 200) {
+                      const err41 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids/" + i4, schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/items/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err41];
+                      } else {
+                        vErrors.push(err41);
+                      }
+                      errors++;
+                    }
+                    if (func2(data17) < 1) {
+                      const err42 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids/" + i4, schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/items/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err42];
+                      } else {
+                        vErrors.push(err42);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err43 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids/" + i4, schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/items/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err43];
+                    } else {
+                      vErrors.push(err43);
+                    }
+                    errors++;
+                  }
+                }
+              } else {
+                const err44 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids", schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                  vErrors = [err44];
+                } else {
+                  vErrors.push(err44);
+                }
+                errors++;
+              }
+            }
+            if (data13.reason !== void 0) {
+              let data18 = data13.reason;
+              if (typeof data18 === "string") {
+                if (func2(data18) > 500) {
+                  const err45 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/reason", schemaPath: "#/properties/anchor_erosions/items/properties/reason/maxLength", keyword: "maxLength", params: { limit: 500 }, message: "must NOT have more than 500 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err45];
+                  } else {
+                    vErrors.push(err45);
+                  }
+                  errors++;
+                }
+              } else {
+                const err46 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/reason", schemaPath: "#/properties/anchor_erosions/items/properties/reason/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err46];
+                } else {
+                  vErrors.push(err46);
+                }
+                errors++;
+              }
+            }
+          } else {
+            const err47 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            if (vErrors === null) {
+              vErrors = [err47];
+            } else {
+              vErrors.push(err47);
+            }
+            errors++;
+          }
+        }
+      } else {
+        const err48 = { instancePath: instancePath + "/anchor_erosions", schemaPath: "#/properties/anchor_erosions/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        if (vErrors === null) {
+          vErrors = [err48];
+        } else {
+          vErrors.push(err48);
+        }
+        errors++;
+      }
+    }
   } else {
-    const err30 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err49 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err30];
+      vErrors = [err49];
     } else {
-      vErrors.push(err30);
+      vErrors.push(err49);
     }
     errors++;
   }

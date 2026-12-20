@@ -1,10 +1,11 @@
 // Actual-history retrieval (causal OR mentioned) and independent entity/scene state queries.
 // Lookups never traverse the Hard graph and never depend on anchor relevance.
-import type { AddressChange, FactValue, Id, Occurrence, OccurrenceChannel, RelationChange, RelationStage, RelationView, StoryTime } from './types';
+import type { AddressChange, FactValue, HardAnchorPolicy, Id, Occurrence, OccurrenceChannel, RelationChange, RelationStage, RelationView, StoryTime } from './types';
 import type { LoadedPack } from './pack';
 import { normalizeName, pairKey } from './pack';
 import type { Checkpoint, OccurrenceEntry, WorldState } from './reducer';
 import { factAt, factKey, factHistory } from './reducer';
+import { evaluateCausalErosion, type CausalErosionReport } from './causal-erosion';
 import { formatStoryTime, formatTick, occurrenceTime } from './time';
 import { deltaText } from './delta';
 import { mergeAddress } from './address';
@@ -102,6 +103,8 @@ export interface CanonStatusView {
   packEventId: Id;
   title: string;
   classification: string;
+  originalClassification?: 'HARD' | 'SOFT' | 'FREE';
+  erosion?: CausalErosionReport;
   status: 'occurred' | 'diverged' | 'omitted' | 'pending' | 'future' | 'unresolved' | 'unscheduled';
   note: string;
 }
@@ -585,7 +588,7 @@ export class WorldIndex {
     return [...this.state.occurrences.values()].filter((o) => o.afterOf === eventId && !merged.has(o.occurrenceId)).sort((a, b) => a.time.lo - b.time.lo);
   }
 
-  canonStatus(eventId: Id, nowTick: number): CanonStatusView | null {
+  canonStatus(eventId: Id, nowTick: number, policy: HardAnchorPolicy = 'causal'): CanonStatusView | null {
     const ev = this.pack.events.get(eventId);
     if (!ev) return null;
     const d = this.state.dispositions.get(eventId);
@@ -611,7 +614,19 @@ export class WorldIndex {
       status = 'unresolved';
       note = 'window passed without a recorded disposition; it is closed from actual play at the next story-time advance';
     }
-    return { packEventId: eventId, title: ev.title, classification: ev.classification, status, note };
+    const erosion = ev.classification === 'HARD'
+      ? evaluateCausalErosion(this.pack, this.state, eventId, policy, nowTick)
+      : undefined;
+    const classification = erosion ? erosion.effective : ev.classification;
+    return {
+      packEventId: eventId,
+      title: ev.title,
+      classification,
+      originalClassification: ev.classification,
+      ...(erosion ? { erosion } : {}),
+      status,
+      note,
+    };
   }
 
   entityState(entityId: Id, cp?: Checkpoint, depth = 0): EntityStateView {

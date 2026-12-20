@@ -1,10 +1,10 @@
 // Runtime persistent types. Documented in docs/RUNTIME_SCHEMAS.md.
-import type { CanonPack, FactDelta, FactValue, Id, LedgerRecord, NatureVersion, RelationView, StoryTime } from '../domain/types';
+import type { CanonPack, FactDelta, FactValue, HardAnchorPolicy, Id, LedgerRecord, NatureVersion, RelationView, StoryTime } from '../domain/types';
 
 export const STORAGE_VERSION = 1;
 /** Release version: shown to users, and written into campaigns and backups as the version that made them (kept equal
  *  to package.json/manifest.json by a unit test). */
-export const ENGINE_RELEASE = '2.0.3';
+export const ENGINE_RELEASE = '2.1.0';
 
 export type RecordDraft = Omit<LedgerRecord, 'sequence' | 'branchId' | 'commitId'>;
 
@@ -321,6 +321,8 @@ export interface CampaignData {
   /** 避免: matters the world does not bring to the player (no contact about them is offered, required ones neither;
    *  history goes on: harm with an actual cause still reaches them). The opposite of 优先. */
   avoidedScopes?: string[];
+  /** Hard anchor policy ('causal' default | 'strict' | 'sandbox'). */
+  hardAnchorPolicy?: HardAnchorPolicy;
   /** NSFW 模式 (nsfw/index.ts): turned on by the player in the inspector; while on, the world does not reach out. */
   nsfwMode?: boolean;
   /** 叙事节奏 (pacing.ts): per-campaign pacing tier ('slow' | 'episodic' | 'chapter'; omitted defaults to 'episodic'). */
@@ -462,7 +464,7 @@ export interface DigestGroup { id: string; title: string; summary: string; membe
 export interface PackRef { packId: string; version: string; title: string; file: string }
 
 /** provisional: a copilot proposal being tried in a turn (its id); never kept unless the player approves it. */
-export interface ManualRecord { afterMessageId: string | null; afterVariantId?: string; record: RecordDraft; at: number; provisional?: string }
+export interface ManualRecord { afterMessageId: string | null; afterVariantId?: string; afterContentHash?: string; record: RecordDraft; at: number; provisional?: string }
 
 export interface Fences {
   cardStamp?: string;

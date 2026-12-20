@@ -10,7 +10,7 @@ import { normalizeName, type LoadedPack } from '../domain/pack';
 import { factAt, type WorldState } from '../domain/reducer';
 import { pendingHard } from '../domain/schedule';
 import { DAY, toTick } from '../domain/time';
-import type { Id } from '../domain/types';
+import type { HardAnchorPolicy, Id } from '../domain/types';
 import { hashObject, sha256, shortHash, uniq } from '../domain/util';
 import type { WorldIndex } from '../domain/world-query';
 import { canonicalEntityId } from './canonical-entities';
@@ -375,6 +375,7 @@ export interface FilterLivingWorldOpts {
   startTick?: number;
   lastTick?: number | null;
   followedIds?: readonly string[] | ReadonlySet<string>;
+  hardAnchorPolicy?: HardAnchorPolicy;
 }
 
 export interface FilterLivingWorldResult {
@@ -1344,8 +1345,8 @@ function buildTopicBlocker(
   };
 }
 
-function buildHardGuard(pack: LoadedPack, state: WorldState) {
-  const unsettled = pendingHard(pack, state);
+function buildHardGuard(pack: LoadedPack, state: WorldState, policy: HardAnchorPolicy = 'causal') {
+  const unsettled = pendingHard(pack, state, policy);
   const probes = unsettled.map(({ event }) => {
     const idNorm = normalizeName(event.id);
     const titleNorm = normalizeName(event.title);
@@ -1398,7 +1399,7 @@ export function filterLivingWorldOutput(
   const followedSet = opts.followedIds ? new Set(opts.followedIds) : new Set<string>();
 
   const isTopicBlocked = buildTopicBlocker(state, pack, targetTick, opts.sideLines, opts.avoidedScopes);
-  const hitsHardAnchor = buildHardGuard(pack, state);
+  const hitsHardAnchor = buildHardGuard(pack, state, opts.hardAnchorPolicy ?? 'causal');
 
   const existingById = new Map<string, WorldPulse>();
   for (const p of existingReduced?.pulses || []) existingById.set(p.id, p);

@@ -1,19 +1,18 @@
 // Pure, deterministic causal and dependency edge helpers for original-line scenes.
 import type { Condition } from '../domain/types';
+import { CONTROLLED_UNAVAILABLE_RE, TERMINAL_UNAVAILABLE_RE } from '../domain/causal-erosion';
 import type { OriginalEvent, OriginalOrder, StoryEdge, StoryEdgeRelation } from './types';
 import type { Gate } from './unlock';
 
 export const ORDER_RELATIONS: ReadonlySet<StoryEdgeRelation> = new Set(['precedes', 'requires', 'causes']);
 export const BLOCKING_RELATIONS: ReadonlySet<StoryEdgeRelation> = new Set(['requires', 'depends_on']);
 
-const UNAVAILABLE_RE = /(?:死亡|已死|身亡|牺牲|失踪|下落不明|失联|失能|重伤昏迷|昏迷|\b(?:dead|deceased|killed|missing|mia|incapacitated|comatose|unconscious)\b)/i;
-
 /** Return a human-readable unavailability label if a status value indicates a character cannot act. */
 export function unavailableStatusReason(status: unknown): string | undefined {
   if (typeof status !== 'string') return undefined;
   const s = status.normalize('NFKC').trim();
   if (!s) return undefined;
-  return UNAVAILABLE_RE.test(s) ? s.slice(0, 40) : undefined;
+  return (TERMINAL_UNAVAILABLE_RE.test(s) || CONTROLLED_UNAVAILABLE_RE.test(s)) ? s.slice(0, 40) : undefined;
 }
 
 /** Merge explicit originalEdges with legacy row.causeId links not already covered (mapped to 'precedes' so loose legacy edges never deadlock old saves). */

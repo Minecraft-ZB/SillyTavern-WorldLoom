@@ -9,6 +9,7 @@ import { addressText } from './graph';
 import { hostilityChange, hostilityHtml } from './hostility-panel';
 import { combatChange, combatHtml, settingHtml } from './combat-panel';
 import { namesChange, namesHtml } from './names-panel';
+import { promoteTopLayer, demoteTopLayer } from './top-layer';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export interface InspectorDeps {
@@ -93,12 +94,14 @@ export function createInspector(d: InspectorDeps) {
 
   function toggle(open: boolean, initialTab?: string) {
     if (open && initialTab) tab = initialTab;
+    const wasMounted = !!el;
     const s = d.settings();
     s.inspectorOpen = open;
     const c = camp();
     if (c) c.uiPreferences.inspectorOpen = open;
     d.saveSettings();
     render(true);
+    if (open && wasMounted && el) promoteTopLayer(el, { reappendFallback: true });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -442,7 +445,32 @@ export function createInspector(d: InspectorDeps) {
 
   function anchors(v: NonNullable<View>, spoilers: boolean): Page {
     const tone = (s: string) => (s === 'occurred' ? 'ok' : s === 'pending' ? 'muted' : s === 'due' ? 'accent' : 'warn');
-    return { html: v.anchors.map((a) => item(`an-${a.id}`, `<span class="ci-title">${esc(spoilers ? a.title : '•••')}</span>${chip(a.status, tone(a.status))}<span class="ci-meta">${esc(a.when)}</span>`, esc(a.required))).join('') || empty(), secs: [] };
+    if (!spoilers) {
+      return { html: v.anchors.map((a) => item(`an-${a.id}`, `<span class="ci-title">${esc('•••')}</span>${chip(a.status, tone(a.status))}<span class="ci-meta">${esc(a.when)}</span>`, esc(a.required))).join('') || empty(), secs: [] };
+    }
+    const anchorTier = (a: (typeof v.anchors)[number]): { tier: string; label: string } | null => {
+      if (!('erosionTier' in a) || !a.erosionTier) return null;
+      if (a.override === 'lock_hard') return { tier: 'locked', label: t('erosion_tierLocked') };
+      if (a.policyDowngraded && a.effectiveClassification === 'FREE') return { tier: 'sandbox', label: t('erosion_tierSandbox') };
+      if (a.effectiveClassification === 'SOFT' || a.erosionTier === 'weakened') return { tier: 'weakened', label: t('erosion_tierSoft') };
+      if (a.effectiveClassification === 'FREE' || a.erosionTier === 'severed') return { tier: 'severed', label: t('erosion_tierFree') };
+      return { tier: 'intact', label: t('erosion_tierIntact') };
+    };
+    return {
+      html: v.anchors.map((a) => {
+        const er = a.status === 'pending' || a.status === 'due' ? anchorTier(a) : null;
+        const badge = er ? `<span class="ci-anchor-erosion" data-tier="${er.tier}">${esc(er.label)}</span>` : '';
+        const reasons = er && 'erosionReasons' in a && Array.isArray(a.erosionReasons) && a.erosionReasons.length
+          ? `<div class="ci-anchor-erosion-reason">${esc(a.erosionReasons.join('；'))}</div>`
+          : '';
+        return item(
+          `an-${a.id}`,
+          `<span class="ci-title">${esc(a.title)}</span>${chip(a.status, tone(a.status))}${badge}<span class="ci-meta">${esc(a.when)}</span>`,
+          `${esc(a.required)}${reasons}`,
+        );
+      }).join('') || empty(),
+      secs: [],
+    };
   }
 
   function debug(v: NonNullable<View>): Page {
@@ -549,7 +577,7 @@ export function createInspector(d: InspectorDeps) {
     const c = camp();
     const s = d.settings();
     const open = !!(c?.uiPreferences.inspectorOpen ?? s.inspectorOpen) && !!c;
-    if (!open) { el?.remove(); el = null; lastHtml = ''; showBig(null); return; }
+    if (!open) { if (el) { demoteTopLayer(el); el.remove(); } el = null; lastHtml = ''; showBig(null); return; }
     // never rebuild under the user's hands: an edit in progress keeps the page until it loses focus
     if (el && editing() && !force) { pending = true; return; }
     pending = false;
@@ -606,7 +634,7 @@ export function createInspector(d: InspectorDeps) {
   function showBig(pg: Page | null) {
     if (!pg?.big || !pg.mount) {
       cbBig = false;
-      if (bigEl) { bigEl.remove(); bigEl = null; document.removeEventListener('keydown', bigKey, true); }
+      if (bigEl) { demoteTopLayer(bigEl); bigEl.remove(); bigEl = null; document.removeEventListener('keydown', bigKey, true); }
       return;
     }
     if (!bigEl) {
@@ -620,6 +648,7 @@ export function createInspector(d: InspectorDeps) {
       });
       document.addEventListener('keydown', bigKey, true);
       document.body.appendChild(bigEl);
+      promoteTopLayer(bigEl, { reappendFallback: true });
     }
     const box = bigEl.querySelector<HTMLElement>('.ci-big')!;
     box.innerHTML = pg.big;
@@ -641,6 +670,7 @@ export function createInspector(d: InspectorDeps) {
     el.id = 'canon-inspector';
     el.className = 'canon-inspector';
     document.body.appendChild(el);
+    promoteTopLayer(el, { reappendFallback: true });
     el.addEventListener('toggle', (ev) => {
       const det = ev.target as HTMLDetailsElement;
       if (!det.dataset?.key) return;

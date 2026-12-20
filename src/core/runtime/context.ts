@@ -1,7 +1,8 @@
 import {activeKeys} from './unlock';
 // Controller-owned retrieval (causal OR mentioned, plus scene/entity constraints) and the
 // bounded GM context packet. The model receives record CONTENT, never bare ids.
-import type { Id, MindProfile, NatureVersion, PackEvent, PerceiveKind, RelationView } from '../domain/types';
+import type { HardAnchorPolicy, Id, MindProfile, NatureVersion, PackEvent, PerceiveKind, RelationView } from '../domain/types';
+import { effectiveClassification } from '../domain/causal-erosion';
 import type { LoadedPack } from '../domain/pack';
 import { pairKey } from '../domain/pack';
 import { addressLine } from '../domain/address';
@@ -272,6 +273,7 @@ export interface PacketInput {
   /** The reviewer's copy: it gets the player's input, due HARD events and canon events now as separate inputs,
    *  so those sections and the GM-only background (canon routes, where others stand) are left out. */
   review?: boolean;
+  policy?: HardAnchorPolicy;
 }
 
 export interface Packet {
@@ -332,7 +334,7 @@ function stateLine(s: EntityStateView, compact: boolean, listed: Set<string>): s
 
 /** Canonical events shown under way in play whose result is not settled (as long as offscreen catch-up leaves
  *  them to the story: up to a day past their window). */
-function underWayEvents(index: WorldIndex, tick: number): { id: Id; title: string; summary: string; lo: number; hi: number; beats: string[]; cls: string }[] {
+function underWayEvents(index: WorldIndex, tick: number, policy: HardAnchorPolicy = 'causal'): { id: Id; title: string; summary: string; lo: number; hi: number; beats: string[]; cls: string }[] {
   const ids = new Set([...index.state.occurrences.values()].map((o) => o.inProgressOf).filter(Boolean) as Id[]);
   const out: ReturnType<typeof underWayEvents> = [];
   for (const id of ids) {
@@ -340,7 +342,7 @@ function underWayEvents(index: WorldIndex, tick: number): { id: Id; title: strin
     const t = index.pack.timeIndex.find((x) => x.id === id);
     const beats = index.inProgressBeats(id);
     if (!ev || !t || !beats.length || tick > t.hi + 1440) continue;
-    out.push({ id, title: ev.title, summary: ev.summary, lo: t.lo, hi: t.hi, beats: beats.map((o) => clip(o.account)), cls: ev.classification });
+    out.push({ id, title: ev.title, summary: ev.summary, lo: t.lo, hi: t.hi, beats: beats.map((o) => clip(o.account)), cls: effectiveClassification(index.pack, index.state, id, policy, tick) });
   }
   return out.slice(0, 4);
 }
@@ -839,6 +841,7 @@ function livingWorldReviewSection(bg: LivingWorldReviewBg | null | undefined): s
 
 export function buildPacket(inp: PacketInput, compact = false): Packet {
   const { pack, index, retrieval, checkpointTick } = inp;
+  const policy: HardAnchorPolicy = inp.policy ?? 'causal';
   const cpLabel = formatTick(checkpointTick, inp.origin);
   const required: string[] = [];
   const optional: string[] = [];
@@ -895,24 +898,24 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   if (inp.states) required.push(inp.states);
   if (inp.companions && !inp.review) required.push(inp.companions);
   // Explicit canon statuses for referenced canonical events (non-occurrence distinctions)
-  const canon = [...retrieval.canonEvents].map((id) => index.canonStatus(id, checkpointTick)).filter(Boolean) as CanonStatusView[];
+  const canon = [...retrieval.canonEvents].map((id) => index.canonStatus(id, checkpointTick, policy)).filter(Boolean) as CanonStatusView[];
   if (canon.length) required.push('REFERENCED CANON EVENTS — status in THIS branch (pending/future/omitted are NOT accomplished):\n' + canon.map(canonLine).join('\n'));
   // Canon events starting shortly: the reply's own end time is only decided after it is written, so the GM
   // is told what begins if its story time gets there (not a reason to steer toward them).
   // A time jump the player asked for ("睡到明天早上") reaches further: everything starting before its target.
   const jump = Math.max(0, (inp.timeJumpTo ?? checkpointTick) - checkpointTick);
-  const starting = upcomingRoute(pack, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), jump > START_SOON_MINUTES ? 10 : 6);
+  const starting = upcomingRoute(pack, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), jump > START_SOON_MINUTES ? 10 : 6, policy);
   if (starting.length && !inp.review) {
     const head = jump > START_SOON_MINUTES
       ? `CANON EVENTS ABOUT TO START — the player's message jumps story time to ${formatTick(inp.timeJumpTo!, inp.origin)}; these start before then (NOT happened yet). Each begins at its time during the jump — the world does not wait: reflect the ones the player character would witness, be woken or interrupted by, or plausibly hear about; the others happen out of sight and you do not mention them. Keep the jump the player asked for: do not cut it short or stretch it to reach or avoid an event; how far their original routes bind depends on their class (rule below)`
       : `CANON EVENTS ABOUT TO START (within ${START_SOON_MINUTES / 60} hours of story time; NOT happened yet). If the story time of your reply reaches an event's start, it begins then — the world does not wait: show its start where the player character is present or would plausibly notice; otherwise it begins out of sight and you do not mention it. Do not speed up or slow down time to reach or avoid it; how far its original route binds depends on its class (rule below)`;
-    required.push(`${head}:\n` + starting.map((u) => `- ${u.event.title} [${u.event.id}] (${u.event.classification}) ${startsText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)}${exactOf(pack, u.event.id) ? ` (in ${minutesAway(u.lo - checkpointTick)})` : ''}: ${causeOf(u.event)}${castLine(u.event, index, checkpointTick, inp.origin)}`).join('\n'));
+    required.push(`${head}:\n` + starting.map((u) => `- ${u.event.title} [${u.event.id}] (${effectiveClassification(pack, index.state, u.event.id, policy, checkpointTick)}) ${startsText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)}${exactOf(pack, u.event.id) ? ` (in ${minutesAway(u.lo - checkpointTick)})` : ''}: ${causeOf(u.event)}${castLine(u.event, index, checkpointTick, inp.origin)}`).join('\n'));
   }
   // Canon events the story has started but not finished: always shown, whether or not the latest messages name them.
-  const underWay = underWayEvents(index, checkpointTick);
+  const underWay = underWayEvents(index, checkpointTick, policy);
   if (underWay.length) required.push('CANON EVENTS UNDER WAY in this branch (started in the story, result NOT settled yet; continue from where they stand; how far the original route binds depends on the class — rule below):\n' + underWay.map((u) => `- ${u.title} [${u.id}] (${u.cls}; window ${formatTick(u.lo, inp.origin)} – ${formatTick(u.hi, inp.origin)}${eventFrameTag(pack, u.id, checkpointTick)}): so far — ${u.beats.join(' → ')}. ${routeLabel(u.cls)}:${routeText(index.pack.events.get(u.id), u.summary, presentAt(index, u.id, checkpointTick), /^zh/i.test(index.pack.pack.language))}${whyLine(index.pack.events.get(u.id), index)}${castLine(index.pack.events.get(u.id), index, checkpointTick, inp.origin)}`).join('\n'));
   // Hard obligations
-  const hard = pendingHard(pack, index.state);
+  const hard = pendingHard(pack, index.state, policy, checkpointTick);
   const horizonEnd = checkpointTick + inp.horizon;
   const dueSoon = hard.filter((h) => h.lo <= horizonEnd);
   const later = hard.filter((h) => h.lo > horizonEnd);
@@ -965,18 +968,18 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   const canonRef = dueSoon.slice(0, 3).map((h) => `- ${h.event.title}: original route — ${h.event.summary}`);
   if (canonRef.length) optional.push('CANON REFERENCE (original routes; reference only, NOT facts):\n' + canonRef.join('\n'));
   const openEvents = pack.timeIndex
-    .filter((t) => t.lo <= checkpointTick && t.hi > checkpointTick && !index.state.dispositions.has(t.id) && pack.events.get(t.id)?.classification !== 'HARD' && !underWay.some((u) => u.id === t.id)
+    .filter((t) => t.lo <= checkpointTick && t.hi > checkpointTick && !index.state.dispositions.has(t.id) && effectiveClassification(pack, index.state, t.id, policy, checkpointTick) !== 'HARD' && !underWay.some((u) => u.id === t.id)
       // an event whose original preconditions already failed will not happen; do not suggest it
       && triLabel(evalCondition(pack.events.get(t.id)!.canonical_preconditions, index.state, pack, { tick: checkpointTick })) !== 'FALSE')
     .slice(0, 4);
-  const open = openEvents.map((t) => { const e = pack.events.get(t.id)!; return `- ${e.title} (${e.classification}; ${formatTick(t.lo, inp.origin)} – ${formatTick(t.hi, inp.origin)}${afterNote(pack, index.state, e.id)}${eventFrameTag(pack, e.id, checkpointTick)}): ${e.summary.length > 160 ? e.summary.slice(0, 157) + '…' : e.summary}${whyLine(e, index)}${castLine(e, index, checkpointTick, inp.origin)}`; });
-  const soon = upcomingRoute(pack, index.state, checkpointTick, 24 * 60).filter((u) => !starting.some((x) => x.event.id === u.event.id)).map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
+  const open = openEvents.map((t) => { const e = pack.events.get(t.id)!; const cls = effectiveClassification(pack, index.state, e.id, policy, checkpointTick); return `- ${e.title} (${cls}; ${formatTick(t.lo, inp.origin)} – ${formatTick(t.hi, inp.origin)}${afterNote(pack, index.state, e.id)}${eventFrameTag(pack, e.id, checkpointTick)}): ${e.summary.length > 160 ? e.summary.slice(0, 157) + '…' : e.summary}${whyLine(e, index)}${castLine(e, index, checkpointTick, inp.origin)}`; });
+  const soon = upcomingRoute(pack, index.state, checkpointTick, 24 * 60, 6, policy).filter((u) => !starting.some((x) => x.event.id === u.event.id)).map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
   if (soon.length) optional.push('WHERE OTHER CHARACTERS STAND (background only; from the original story of the next 24 hours; what these characters currently know, want and are doing — NOT what must happen). Use it only so that characters act on their own knowledge and motives: nobody notices, learns or pursues something earlier than this implies. Do not steer toward these events or foreshadow them (a WORLD REACTION given above is the one way the world may reach the player, and the COMPANIONS section says how the people with the player handle theirs); the player may change them, and actual play wins over this:\n' + soon.join('\n'));
   // An event in its window with a cast says who is there right now: never dropped for budget.
   const openCast = openEvents.some((t) => pack.events.get(t.id)!.cast?.length);
   if (open.length) (openCast && !inp.review ? required : optional).push('CANON EVENTS WITHIN THEIR WINDOW (not happened yet in this branch; if the story does not reach them they are settled offscreen when the window ends; NOT facts; how far the original route binds depends on the class — rule below):\n' + open.join('\n'));
   // The class rule, stated once, whenever a SOFT or FREE event is shown above.
-  if (!inp.review && (underWay.length || starting.some((u) => u.event.classification !== 'HARD') || open.length)) required.push(CLASS_RULE);
+  if (!inp.review && (underWay.length || starting.some((u) => effectiveClassification(pack, index.state, u.event.id, policy, checkpointTick) !== 'HARD') || open.length)) required.push(CLASS_RULE);
   // The cast rule is stated once, whenever an event shown above (starting, under way, HARD, in its window) has a cast.
   const castShown = openCast || starting.some((u) => u.event.cast?.length) || underWay.some((u) => pack.events.get(u.id)?.cast?.length) || dueSoon.some((h) => h.event.cast?.length);
   if (castShown && !inp.review) {

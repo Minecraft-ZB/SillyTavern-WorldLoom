@@ -4,11 +4,27 @@ import {fixedDate} from '../runtime/original-order';
 import {playerIdentitySource} from '../runtime/player-identity';
 import {storyLabels} from '../runtime/story-class';
 import {formatTick} from '../domain/time';
+import type { CausalErosionReport } from '../domain/causal-erosion';
 import type { WorldState } from '../domain/reducer';
+import type { HardAnchorPolicy } from '../domain/types';
 import type { CanonEngine } from '../runtime/engine';
 import type { CampaignData } from '../runtime/types';
-import { currentGraph, packGraph, type GraphData } from './graph';
+import { currentGraph, packGraph, type GNodeErosion, type GraphData } from './graph';
 import { enactedEdges, packOverview } from './overview-model';
+
+function toNodeErosion(rep: CausalErosionReport): GNodeErosion {
+  return {
+    original: rep.original,
+    effective: rep.effective,
+    tier: rep.tier,
+    override: rep.override,
+    reasons: [...rep.reasons],
+    citedOccurrenceIds: [...(rep.semantic?.citedOccurrenceIds ?? [])],
+    policy: rep.policy,
+    ...(rep.policyDowngraded ? { policyDowngraded: true } : {}),
+    eroded: rep.effective !== rep.original,
+  };
+}
 
 /** A card's clock describes the reply, not a remembered scene. Keep this
  * overlay on the display graph and preserve the ledger's chronological order. */
@@ -70,13 +86,25 @@ function historicalClocks(cur:GraphData,engine:CanonEngine,camp:CampaignData,sta
   }
 }
 
-export function timelineData(engine: CanonEngine): { pack: GraphData | null; current: GraphData | null; spoilers: boolean; digested?: boolean } {
+export function timelineData(engine: CanonEngine): { pack: GraphData | null; current: GraphData | null; spoilers: boolean; digested?: boolean; hardAnchorPolicy?: HardAnchorPolicy; hasUnsettledHard?: boolean } {
   const src = (() => { try { return engine.graphSource(); } catch { return null; } })();
   const camp = engine.campaign();
   const spoilers = !!camp?.uiPreferences.spoilers;
-  if (!src) return { pack: null, current: null, spoilers };
+  const hardAnchorPolicy: HardAnchorPolicy = typeof engine.hardAnchorPolicy === 'function' ? engine.hardAnchorPolicy() : 'causal';
+  if (!src) return { pack: null, current: null, spoilers, hardAnchorPolicy };
   const now = src.state ? (engine.storyNow() ?? src.state.clock.lo) : null;
   const pg = packGraph(src.pack, src.origin); pg.nowTick = now;
+  const erosionMap = spoilers && src.state && typeof engine.erosionView === 'function' ? engine.erosionView(true) : null;
+  let hasUnsettledHard = false;
+  if (spoilers && erosionMap && src.state) {
+    for (const n of pg.nodes) {
+      if (n.lane !== 'HARD' || src.state.dispositions.has(n.id)) continue;
+      const rep = erosionMap.get(n.id);
+      if (!rep) continue;
+      n.erosion = toNodeErosion(rep);
+      hasUnsettledHard = true;
+    }
+  }
   const original=new Map(camp?.originalLine?.map(r=>[r.id,r]));
   if(camp?.originalOrder){
     const {ids,startId}=camp.originalOrder, progress=engine.originalProgress();
@@ -133,8 +161,17 @@ export function timelineData(engine: CanonEngine): { pack: GraphData | null; cur
   }
   const frameNow = (() => { try { return engine.sceneFrameNow(); } catch { return null; } })();
   if (cur?.frames && frameNow) cur.frames.now = frameNow;
+  if (cur && spoilers && erosionMap && src.state) {
+    for (const n of cur.nodes) {
+      if (n.masked || n.lane !== 'HARD' || src.state.dispositions.has(n.id)) continue;
+      const rep = erosionMap.get(n.id);
+      if (!rep) continue;
+      n.erosion = toNodeErosion(rep);
+      hasUnsettledHard = true;
+    }
+  }
   if (cur) { const f = engine.focusEvents(); for (const n of cur.nodes) if (f.has(n.id) && (n.status === 'future' || n.status === 'pending')) { n.focused = true; n.title = '★ ' + n.title; } }
   if (cur) for (const n of cur.nodes) if (n.members && engine.occurrenceSources(n.members).length) n.reanalyzable = true;
   if (cur) for (const n of cur.nodes) if ((n.status === 'occurred' || n.status === 'diverged' || n.status === 'omitted') && (n.afterStory || engine.reanalyzableSource(n.id))) n.reanalyzable = true;
-  return { pack: pg, current: cur, spoilers, digested: !!camp?.eventDigest };
+  return { pack: pg, current: cur, spoilers, digested: !!camp?.eventDigest, hardAnchorPolicy, ...(spoilers ? { hasUnsettledHard } : {}) };
 }

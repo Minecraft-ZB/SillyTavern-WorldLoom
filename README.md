@@ -4,9 +4,9 @@
 
 # 世界织机（WorldLoom）
 
-**SillyTavern 扩展 · 2.0.3**
+**SillyTavern 扩展 · 2.1.0**
 
-![Version](https://img.shields.io/static/v1?label=Version&message=2.0.3&color=4f46e5&style=flat-square)
+![Version](https://img.shields.io/static/v1?label=Version&message=2.1.0&color=4f46e5&style=flat-square)
 ![Platform](https://img.shields.io/static/v1?label=Platform&message=Windows%20SillyTavern%20%C2%B7%20Luker&color=0ea5e9&style=flat-square)
 ![Mode](https://img.shields.io/static/v1?label=Mode&message=%E7%BA%AF%E5%89%8D%E7%AB%AF%E5%8D%B3%E8%A3%85%E5%8D%B3%E7%94%A8%20%C2%B7%20%E5%8F%AF%E9%80%89%20PostgreSQL%20%E5%A2%9E%E5%BC%BA&color=10b981&style=flat-square)
 ![Zero-Cost Local](https://img.shields.io/static/v1?label=Zero-Cost%20Local&message=GraphRAG%20%26%20%E6%97%B6%E9%97%B4%E7%BA%BF&color=f59e0b&style=flat-square)
@@ -30,7 +30,7 @@
 
 | 能力模块 | 它帮你解决什么问题（大白话） |
 | --- | --- |
-| **1. 因果时间线与双侧均衡对照** | 同时支持按**日历年表**与按**章节顺位**推进原作线；日历对照提供「双线联合 / 原作均衡 / 本局均衡」三档横轴与 **Focus+Context 局部手风琴展开**，再密集的本局经历或远期年表也不会撑出大片空白，查看与对比全程 0 模型调用。 |
+| **1. 因果松动蝴蝶效应与双侧均衡时间线** | 支持「因果松动（默认）/ 严格必达 / 自由沙盒」三档主线策略，前因被改写时必达主线逐级降权（`HARD → SOFT → FREE`）拒绝空气墙，同时盲玩零剧透、支持节点 0 费用覆写与旧长聊补算；日历对照提供「双线联合 / 原作均衡 / 本局均衡」与 **Focus+Context 局部手风琴展开**，章节顺位与总览对称留白卷轴全程 0 模型调用。 |
 | **2. 离线 0 费用 GraphRAG 势力格局与 60 FPS 大图画布** | 纯本地确定性签权社区聚簇（数百人关系网毫秒级出图，死敌硬隔离为跨圈冲突桥）；关系页一键切换「关系网 / 势力格局 / 列表」，支持 8 色社区着色与双向网图聚焦；大图（`> 240` 节点或 `> 450` 连线）自动切换 **60 FPS HTML5 `<canvas>` 2D 高性能引擎**，千级事件/近万连线丝滑缩放拖拽；跨势力或冲突场景按条件自动注入 `<= 320` 字宏观简报，日常闲聊 0 噪音。 |
 | **3. 双轨活世界引擎** | **轨道 1（世界脉搏）** 用代码强隔离「大众媒介 / 圈层风声 / 幕后真相」三层信息，彻底防全知；**轨道 2（熟人近况）** 让不在场熟人暗中推进日常，休眠角色平时 0 费用、重逢时按需懒追平；搭配 3 档导演叙事节奏与 0 费用「推进到下一件有事发生」停靠，世界真正自己活起来。 |
 | **4. 双轨长期记忆召回** | **纯前端异步语义向量**：浏览器直连硅基流动（如 `Qwen/Qwen3-Embedding-8B`）、本地 Ollama 或任意 OpenAI 兼容接口，先过 5 道防剧透白名单再做本地量化检索，密钥仅存当前浏览器。<br>**可选 PostgreSQL（PG）记忆协作**：彻底解除 DeepSeek 硬绑定，可用酒馆任意 Connection Manager 连接配置双路并行检索并如实汇报 Token 与费用。 |
@@ -169,7 +169,7 @@ npm run build
 | [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) | 跨平台服务端插件与 PostgreSQL 部署、环境变量、升级与排障全指南 |
 | [docs/v2/TRIAL.md](docs/v2/TRIAL.md) | 历史阶段功能参考（v2.0+ 新手请优先阅读上方新指南） |
 | [docs/WORLDLINE_UI.md](docs/WORLDLINE_UI.md) | 早期世界线界面说明归档（v2.0+ 新手请优先阅读上方新指南） |
-| [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志（当前版本 `2.0.3`） |
+| [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志（当前版本 `2.1.0`） |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | 原版 SillyTavern 与 Luker 兼容边界及全套自动化验证记录 |
 | [NEXT.md](NEXT.md) | 工程里程碑总览与下一阶段交接说明 |
 | [UPSTREAM.md](UPSTREAM.md) | 上游原版引擎基础架构与英文说明 |

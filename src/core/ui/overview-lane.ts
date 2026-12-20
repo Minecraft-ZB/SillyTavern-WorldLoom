@@ -3,6 +3,8 @@ import {
   VIRTUAL_BUFFER,
   boundedSpan,
   computeCardStride,
+  computeCardWidth,
+  computeVirtualEdgePad,
   computeVirtualMetrics,
   groupSpans,
   spanSize,
@@ -30,6 +32,7 @@ export interface LaneScrollState {
   maxScrollPx: number;
   totalWidth: number;
   cardStride: number;
+  edgePad: number;
   firstVisible: number;
   lastVisible: number;
   mountedCount: number;
@@ -80,7 +83,8 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
   let maxScrollPx = 0;
   let totalWidth = 0;
   let cardStride = 220;
-  let cardWidth = 204;
+  let cardWidth = computeCardWidth(cardStride, false);
+  let edgePad = computeVirtualEdgePad(cardWidth, cardStride);
   let firstVisible = 0;
   let lastVisible = Math.max(-1, count - 1);
   let lastWidth = 0;
@@ -108,10 +112,22 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
 
   const mid = (s: Span) => Math.floor((s.lo + s.hi - 1) / 2);
   const center = () => (within(view, active) ? active : within(view, here) ? here : mid(view));
-  const step = () => 100 / (ranges.length + (stagger ? 0.8 : 0));
-  const pin = (i: number) => (i + (stagger ? 0.9 : 0.5)) * step();
+  const padPct = () => {
+    const w = area.clientWidth || lastWidth;
+    return w > 0 ? Math.min(20, (10 / w) * 100) : 0;
+  };
+  const step = () => (100 - 2 * padPct()) / Math.max(1, ranges.length + (stagger ? 0.8 : 0));
+  const pin = (i: number) => padPct() + (i + (stagger ? 0.9 : 0.5)) * step();
   const attr = (cmd: string) => el.querySelector<HTMLButtonElement>('[data-line="' + cmd + '"]');
   const clampScroll = (px: number) => Math.max(0, Math.min(maxScrollPx, Number.isFinite(px) ? px : 0));
+
+  function syncLayoutMetrics(width: number) {
+    stagger = strip.clientHeight >= 184;
+    cardStride = computeCardStride(width, stagger);
+    cardWidth = computeCardWidth(cardStride, stagger);
+    edgePad = computeVirtualEdgePad(cardWidth, cardStride);
+    slots = Math.max(2, Math.floor(width / cardStride));
+  }
 
   function cancelAnim() {
     if (animRaf) {
@@ -163,7 +179,11 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
       railThumb.style.width = widthStr;
     }
     if (here >= 0 && count > 0) {
-      const hereStr = (((here + 0.5) * 100) / count).toFixed(4) + '%';
+      const herePct =
+        virtualMode && totalWidth > 0
+          ? ((edgePad + (here + 0.5) * cardStride) / totalWidth) * 100
+          : ((here + 0.5) * 100) / count;
+      const hereStr = Math.max(0, Math.min(100, herePct)).toFixed(4) + '%';
       rail.style.setProperty('--here', hereStr);
       if (railTrack !== rail) railTrack.style.setProperty('--here', hereStr);
     }
@@ -198,7 +218,7 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
   }
 
   function positionVirtualCard(btn: HTMLButtonElement, index: number) {
-    const centerX = (index + 0.5) * cardStride - scrollPx;
+    const centerX = edgePad + (index + 0.5) * cardStride - scrollPx;
     const xStr = centerX.toFixed(2) + 'px';
     btn.style.left = '0px';
     btn.style.setProperty('--x', xStr);
@@ -217,10 +237,11 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
     lastWidth = width;
     active = ns.findIndex(n => n.id === actions.active());
 
-    const m = computeVirtualMetrics(count, width, cardStride, scrollPx, VIRTUAL_BUFFER);
+    const m = computeVirtualMetrics(count, width, cardStride, scrollPx, VIRTUAL_BUFFER, edgePad);
     totalWidth = m.totalWidth;
     maxScrollPx = m.maxScrollPx;
     scrollPx = m.scrollPx;
+    edgePad = m.edgePad;
     firstVisible = m.firstVisible;
     lastVisible = m.lastVisible;
     view = { lo: firstVisible, hi: lastVisible + 1 };
@@ -228,6 +249,7 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
     strip.classList.add('wo-virtual');
     strip.style.setProperty('--total-w', totalWidth + 'px');
     strip.style.setProperty('--scroll-px', scrollPx.toFixed(2) + 'px');
+    strip.style.setProperty('--edge-pad', edgePad + 'px');
 
     // 1. Remove cards that left the buffered window
     for (const [idx, node] of mountedCards) {
@@ -288,7 +310,7 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
     }
     const width = area.clientWidth || lastWidth;
     if (width > 0) {
-      totalWidth = count * cardStride;
+      totalWidth = count * cardStride + edgePad * 2;
       maxScrollPx = Math.max(0, totalWidth - width);
     }
     scrollPx = clampScroll(initialPx);
@@ -405,27 +427,25 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
     if (!width || !count) return;
     const prevWidth = lastWidth || width;
     const prevStride = cardStride;
-    stagger = strip.clientHeight >= 184;
-    cardStride = computeCardStride(width, stagger);
-    cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
-    slots = Math.max(2, Math.floor(width / cardStride));
+    const prevEdgePad = edgePad;
+    syncLayoutMetrics(width);
     area.classList.toggle('wo-stagger', stagger);
     active = ns.findIndex(n => n.id === actions.active());
 
     const shouldVirtual = count > slots && (virtualMode || spanSize(view) <= slots);
     if (shouldVirtual) {
-      totalWidth = count * cardStride;
+      totalWidth = count * cardStride + edgePad * 2;
       maxScrollPx = Math.max(0, totalWidth - width);
       if (virtualMode) {
-        if (prevStride !== cardStride && prevStride > 0) {
-          const centerIndex = (scrollPx + prevWidth / 2) / prevStride;
-          scrollPx = clampScroll(centerIndex * cardStride - width / 2);
+        if ((prevStride !== cardStride || prevEdgePad !== edgePad || prevWidth !== width) && prevStride > 0) {
+          const anchorIdx = (scrollPx + prevWidth / 2 - prevEdgePad) / prevStride;
+          scrollPx = clampScroll(anchorIdx * cardStride + edgePad - width / 2);
         } else {
           scrollPx = clampScroll(scrollPx);
         }
         renderVirtualFrame();
       } else {
-        enterVirtualMode(view.lo * cardStride);
+        enterVirtualMode(view.lo === 0 ? 0 : edgePad + view.lo * cardStride);
       }
       return;
     }
@@ -494,12 +514,10 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
     view = next;
     const width = area.clientWidth || lastWidth;
     if (width > 0) {
-      stagger = strip.clientHeight >= 184;
-      cardStride = computeCardStride(width, stagger);
-      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
-      slots = Math.max(2, Math.floor(width / cardStride));
+      syncLayoutMetrics(width);
+      area.classList.toggle('wo-stagger', stagger);
       if (count > slots && spanSize(next) <= slots) {
-        enterVirtualMode(next.lo * cardStride);
+        enterVirtualMode(next.lo === 0 ? 0 : edgePad + next.lo * cardStride);
         return;
       }
     }
@@ -511,14 +529,12 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
     if (i < 0 || i >= count) return;
     const width = area.clientWidth || lastWidth;
     if (width > 0) {
-      stagger = strip.clientHeight >= 184;
-      cardStride = computeCardStride(width, stagger);
-      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
-      slots = Math.max(2, Math.floor(width / cardStride));
+      syncLayoutMetrics(width);
+      area.classList.toggle('wo-stagger', stagger);
       if (count > slots) {
-        totalWidth = count * cardStride;
+        totalWidth = count * cardStride + edgePad * 2;
         maxScrollPx = Math.max(0, totalWidth - width);
-        const targetPx = clampScroll((i + 0.5) * cardStride - width / 2);
+        const targetPx = clampScroll(edgePad + (i + 0.5) * cardStride - width / 2);
         if (virtualMode && opts?.animate !== false) {
           animateScrollTo(targetPx);
         } else {
@@ -541,13 +557,23 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
   }
 
   function zoom(scale: number, pivot?: number) {
-    const k = pivot ?? (center() + 0.5 - view.lo) / Math.max(1, spanSize(view));
+    const width = area.clientWidth || lastWidth;
+    const k =
+      pivot ??
+      (virtualMode && width > 0
+        ? (edgePad + (center() + 0.5) * cardStride - scrollPx) / width
+        : (center() + 0.5 - view.lo) / Math.max(1, spanSize(view)));
     if (virtualMode) {
       if (scale <= 1) return; // Already at single-scene scale
-      const width = area.clientWidth || lastWidth;
       const clampedK = Math.max(0, Math.min(1, k));
-      const anchorCard = width > 0 ? (scrollPx + clampedK * width) / cardStride : view.lo + clampedK * spanSize(view);
-      const nextWidth = Math.max(slots, Math.round(spanSize(view) * scale));
+      const anchorPx = clampedK * width;
+      const prevEdgePad = edgePad;
+      const prevCardStride = cardStride;
+      const anchorCard =
+        width > 0 && prevCardStride > 0
+          ? (scrollPx + anchorPx - prevEdgePad) / prevCardStride
+          : view.lo + clampedK * spanSize(view);
+      const nextWidth = Math.max(slots, Math.round(slots * scale));
       if (nextWidth <= slots) return;
       exitVirtualMode();
       range(boundedSpan(count, anchorCard - clampedK * nextWidth, nextWidth));
@@ -555,13 +581,22 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
     }
     const next = zoomSpan(count, view, slots, scale, k);
     if (count > slots && spanSize(next) <= slots) {
-      const width = area.clientWidth || lastWidth;
       if (width > 0) {
+        syncLayoutMetrics(width);
+        area.classList.toggle('wo-stagger', stagger);
         const clampedK = Math.max(0, Math.min(1, k));
+        const anchorPx = clampedK * width;
         const anchorCard = view.lo + clampedK * spanSize(view);
-        totalWidth = count * cardStride;
+        totalWidth = count * cardStride + edgePad * 2;
         maxScrollPx = Math.max(0, totalWidth - width);
-        enterVirtualMode(clampScroll(anchorCard * cardStride - clampedK * width));
+        const rawPx = edgePad + anchorCard * cardStride - anchorPx;
+        const initialPx =
+          next.lo === 0 && clampedK === 0
+            ? 0
+            : next.hi === count && clampedK === 1
+              ? maxScrollPx
+              : clampScroll(rawPx);
+        enterVirtualMode(initialPx);
         return;
       }
     }
@@ -671,17 +706,22 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
     if (!count) return;
     const width = area.clientWidth || lastWidth;
     if (virtualMode) {
+      if (width > 0) {
+        const m = computeVirtualMetrics(count, width, cardStride, scrollPx, VIRTUAL_BUFFER, edgePad);
+        totalWidth = m.totalWidth;
+        maxScrollPx = m.maxScrollPx;
+      }
       const targetPx = ratio * maxScrollPx;
       if (animate) animateScrollTo(targetPx);
       else setScrollPx(targetPx);
       return;
     }
     if (spanSize(view) === count && count > slots && width > 0) {
-      stagger = strip.clientHeight >= 184;
-      cardStride = computeCardStride(width, stagger);
-      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
-      totalWidth = count * cardStride;
-      maxScrollPx = Math.max(0, totalWidth - width);
+      syncLayoutMetrics(width);
+      area.classList.toggle('wo-stagger', stagger);
+      const m = computeVirtualMetrics(count, width, cardStride, 0, VIRTUAL_BUFFER, edgePad);
+      totalWidth = m.totalWidth;
+      maxScrollPx = m.maxScrollPx;
       enterVirtualMode(ratio * maxScrollPx);
       return;
     }
@@ -926,6 +966,7 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
       maxScrollPx,
       totalWidth,
       cardStride,
+      edgePad,
       firstVisible,
       lastVisible,
       mountedCount: mountedCards.size,
@@ -937,7 +978,7 @@ export function timelineLane(el: HTMLElement, lane: OverviewLane, actions: LaneA
       if (virtualMode) {
         const out: Segment[] = [];
         for (let i = firstVisible; i <= lastVisible && i < count; i++) {
-          const x = (i + 0.5) * cardStride - scrollPx;
+          const x = edgePad + (i + 0.5) * cardStride - scrollPx;
           if (x < -cardStride || x > width + cardStride) continue;
           out.push({ index: i, node: ns[i], x, ids: [ns[i].id] });
         }

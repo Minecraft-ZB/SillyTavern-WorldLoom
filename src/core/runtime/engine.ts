@@ -18,7 +18,8 @@ import { ledgerContext } from './card-bridge';
 import { loreFor, type LoreBackground, type LoreEntry } from './lore';
 import type { Persona } from './host';
 import { latestPanel, recordPanelRelations, relationshipMap, type RelationshipScope } from './relationship-map';
-import type { AddressForm, Condition, FactDelta, FactValue, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, LedgerRecord, MindProfile, NameBinding, NatureVersion, Occurrence, PackPredicate, StoryTime, Until } from '../domain/types';
+import type { AddressForm, AnchorOverrideMode, CausalErosionChange, Condition, ErosionTier, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, LedgerRecord, MindProfile, NameBinding, NatureVersion, Occurrence, PackPredicate, StoryTime, Until } from '../domain/types';
+import { effectiveClassification, evaluateAllHardErosions, evaluateCausalErosion, validateSemanticErosions, type CausalErosionReport } from '../domain/causal-erosion';
 import { NAMED_KINDS, bindingFrom, describes } from '../domain/names';
 import { loadPinnedPack, validatePack, validatePackText, type LoadedPack, type LintIssue } from '../domain/pack';
 import { normalizeName, valuesEqual } from '../domain/pack';
@@ -51,7 +52,7 @@ import { settleRelations } from './relate';
 import { NSFW_SECTION } from '../nsfw';
 import { dangerSources, grudgesForReview, grudgesNow, hostileDue, hostileSection, hostilityPanelRecord, hostilityView, type DangerLevel, type HostileDue, type HostilityChange, type HostilityViewData } from '../hostility';
 import { DEFAULT_COMBAT, combatBeforeReply, combatReview, combatView, fightFromMessage, fightNow, fightNowInput, identifyInFight, judgeFight, panelRecord, rulingForReview, rulingRecord, statesSection, type CombatChange, type CombatViewData, type FightOut, type Ruling } from '../combat';
-import { assessImpact, diagnoseForced, impactCandidates, planScope, preconditionSignature, refreshPlan, runPlanning } from './planner';
+import { assessImpact, diagnoseForced, eventBlindSpotText, impactCandidates, planScope, preconditionSignature, refreshPlan, runPlanning, safeMatchNames } from './planner';
 import type { ManualRecord, PackRef } from './types';
 import type { Banner, Binding, CampaignData, OriginalOrder, CoverageManifest, Fences, IntegrationCache, Interpretation, Opportunity, OpType, PlanRevision, PlayerProfile, ProfileRevision, RecordDraft, RecoveryErrorKind, SourceEntry, TakeoverScope } from './types';
 import { answeredBy, contactDecision, playLinks, playedProfile, playerOrgs, nameIn, isIn, companionEvents, companionDue, companionSection, dueRequired, liveSuggestions, requiredSection, withRequired, foreknowKey, groupNames, recognitionGroups, presentGroups, recognitionSection, aboutUnderWay, underWayEvents, quietDay, jobLapsed, opportunityBy, buildProfile, applyPersonaAbilities, personaSettingMenu, type PersonaAbilitiesOut, candidateInput, checkOpportunities, decisionsSection, engagementRecord, engagementView, integrationCandidates, isBinding, resolveTopicKey, scopeKey, integrationKey, personaHash, memberships, playerContext, samePersona, playerContextHash, presenceSection, profileAt, seedRecord, selectOpportunity, unanswered, worldReactionSection, type BindingReason, type IntegrateOut, type ProfileOut, type TopicBlockView, type TopicStatus } from './integration';
@@ -231,6 +232,43 @@ export interface EngineSettings {
   livingWorldMode: LivingWorldMode;
   /** M21: inject compact <=320-char blind-safe macro faction brief into GM context on cross-faction/conflict scenes (default true). */
   factionBriefContext?: boolean;
+  /** Default policy for original HARD anchors ('causal' default | 'strict' | 'sandbox'). */
+  hardAnchorPolicy?: HardAnchorPolicy;
+}
+
+export interface CausalBackfillBatch {
+  eventIds: Id[];
+  occurrenceIds: string[];
+  estimatedInputTokens: number;
+}
+
+export interface CausalBackfillPreview {
+  policy: HardAnchorPolicy;
+  deterministicHits: Array<{
+    eventId: Id;
+    title: string;
+    effective: 'HARD' | 'SOFT' | 'FREE';
+    tier: ErosionTier;
+    reasons: string[];
+  }>;
+  candidateHardCount: number;
+  matchedOccurrenceCount: number;
+  batchCount: number;
+  estimatedInputTokens: number;
+  batches: CausalBackfillBatch[];
+}
+
+export interface CausalBackfillResult {
+  deterministicCount: number;
+  semanticApplied: number;
+  semanticRejected: number;
+  batchesRun: number;
+  changedEventIds: Id[];
+}
+
+const HARD_ANCHOR_POLICIES: ReadonlySet<string> = new Set<HardAnchorPolicy>(['causal', 'strict', 'sandbox']);
+function normalizeHardAnchorPolicy(v: unknown): HardAnchorPolicy {
+  return typeof v === 'string' && HARD_ANCHOR_POLICIES.has(v) ? (v as HardAnchorPolicy) : 'causal';
 }
 
 /** Enriched Living World view returned by `CanonEngine.livingWorldView()`. */
@@ -434,6 +472,7 @@ export const DEFAULT_SETTINGS: Required<EngineSettings> = {
   narrativePacing: DEFAULT_NARRATIVE_PACING,
   livingWorldMode: DEFAULT_LIVING_WORLD_MODE,
   factionBriefContext: true,
+  hardAnchorPolicy: 'causal',
 };
 
 /** Standard state predicates overlaid in memory for eventless/original-line packs without altering packHash. */
@@ -1522,7 +1561,7 @@ export class CanonEngine {
     for (const o of [...index.state.occurrences.values()].sort((a, b) => b.seq - a.seq).slice(0, 15)) [...o.actors, ...o.affected, ...o.locations].forEach((x) => ids.add(x));
     for (const s of this.activePlan()?.steps || []) if (s.status !== 'invalidated') [...s.actors, ...(s.targets || [])].forEach((x) => ids.add(x));
     const tick = index.state.clock.lo;
-    for (const h of pendingHard(pack, index.state)) if (h.lo <= tick + this.settings.horizonMinutes) h.event.outcomes.forEach((o) => ids.add(o.entity_id));
+    for (const h of pendingHard(pack, index.state, this.hardAnchorPolicy(), tick)) if (h.lo <= tick + this.settings.horizonMinutes) h.event.outcomes.forEach((o) => ids.add(o.entity_id));
     // One line per entry ("id | name | aliases | kind"): half the size of objects.
     const ent = (e: { id: string; name: string; aliases?: string[]; kind: string }) => `${e.id} | ${e.name} | ${(e.aliases || []).join(', ')} | ${e.kind}${opts.notes ? ` | ${index.entityNote(e.id)}` : ''}`;
     const all = [...pack.entities.values(), ...index.state.runtimeEntities.values()];
@@ -1638,7 +1677,7 @@ export class CanonEngine {
     const declines: string[] = [];
     let timeJumpTo: number | undefined;
     const st: StoryTime = { lo: tick, hi: tick, precision: 'minute' };
-    const due = pendingHard(pack, index.state).filter((h) => isDue(h, tick));
+    const due = pendingHard(pack, index.state, this.hardAnchorPolicy(), tick).filter((h) => isDue(h, tick));
     for (const s of out.statements) {
       if (!quoteInText(s.quote, entry.text)) { warnings.push(`statement ignored (quote not found): ${s.summary}`); continue; }
       // an OOC direction ("if C, then D") is not something the player character does or says, and never an intent
@@ -1776,6 +1815,7 @@ export class CanonEngine {
         pack, state: this.overlay(rIndex.state, interp.records), fromExclusive: r.state.clock.lo, toInclusive: interp.sceneEnd.lo,
         exclude: new Set(interp.records.map((x) => x.packEventId).filter(Boolean) as string[]), port: this.host.model, plan, forcedAllowed: true,
         signal, operationId: 'reconcile', facts: review.facts, log: (l) => this.debugLog('task', l), companions: prevPresent.filter((id) => gate.present.includes(id)),
+        policy: this.hardAnchorPolicy(),
       });
       mergeClosingBeats(interp.records, adj.records, r.state);
       for (const ar of adj.records) ar.triggerCommitId = interp.commitId;
@@ -1927,6 +1967,7 @@ export class CanonEngine {
       places, present: uniq([...(prevGmInterp?.present || []), ...(userInterp?.sceneEntities || []).filter((id) => index.entityKind(id) === 'person')]),
       settings: { maxDepth: this.settings.combatMaxDepth ?? DEFAULT_COMBAT.maxDepth, fullDepth: this.settings.combatFullDepth ?? DEFAULT_COMBAT.fullDepth, budgetChars: this.settings.combatBudgetChars ?? DEFAULT_COMBAT.budgetChars },
       signal, operationId, log: (l) => this.debugLog('task', l),
+      policy: this.hardAnchorPolicy(),
     });
   }
 
@@ -2036,7 +2077,8 @@ export class CanonEngine {
     const pack = index.pack;
     const clock = index.state.clock.lo;
     const origin = this.campaign()?.binding.originDate || null;
-    const list = leapEvents(pack, index.state, clock, leapTo);
+    const policy = this.hardAnchorPolicy();
+    const list = leapEvents(pack, index.state, clock, leapTo, policy);
     const prof = this.campaign()?.integration ? this.profileFor(userEntry) : null;
     let plan: CheckedLeapPlan = { decisions: new Map(), mention: [], impossible: [], landing: '', life: [], dropped: [] };
     if (list.length) {
@@ -2068,10 +2110,10 @@ export class CanonEngine {
     }
     const byId = new Map(list.map((x) => [x.id, x]));
     const playerId = prof?.profile.playerId ?? null;
-    const decided = new Map([...plan.decisions].map(([id, d]) => [id, (s: WorldState) => leapRecord(pack, s, byId.get(id)!, d, playerId)] as const));
+    const decided = new Map([...plan.decisions].map(([id, d]) => [id, (s: WorldState) => leapRecord(pack, s, byId.get(id)!, d, playerId, policy)] as const));
     const adj = await adjudicateInterval({
       pack, state: index.state, fromExclusive: clock, toInclusive: leapTo, exclude: new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: true,
-      signal, operationId, facts: this.recentSituation(index), log: (l) => this.debugLog('task', l), leap: { decided },
+      signal, operationId, facts: this.recentSituation(index), log: (l) => this.debugLog('task', l), leap: { decided }, policy,
     });
     const leapIndex = this.readIndex(pack, this.overlay(index.state, adj.records));
     const settled = adj.records.filter((r) => r.packEventId && !plan.decisions.has(r.packEventId)).length;
@@ -2087,7 +2129,7 @@ export class CanonEngine {
     const st = this.current?.replay.state;
     if (!st || !this.current) return null;
     const from = this.storyNow() ?? st.clock.lo;
-    return final > from ? { from, chapters: leapChapters(this.current.index.pack, st, from, final) } : null;
+    return final > from ? { from, chapters: leapChapters(this.current.index.pack, st, from, final, this.hardAnchorPolicy()) } : null;
   }
 
   /** 下一章: the leap the player's latest message is a chapter of, when its reply is in and the leap is not over. */
@@ -2162,6 +2204,7 @@ export class CanonEngine {
       sideLines: c.sideLines,
       sideLineStates: sStates,
       livingWorldBeats,
+      policy: this.hardAnchorPolicy(),
     });
   }
 
@@ -2303,8 +2346,9 @@ export class CanonEngine {
       states: statesSection(index, uniq([...(prof ? [prof.profile.playerId] : []), ...a.sceneSeeds, ...retrieval.entities.keys()]), (id) => this.fighterName(index, prof?.profile ?? null, id), tick) || undefined,
       livingWorldBackground: a.livingWorldBackground ?? undefined,
       macroFactionReviewBrief: a.macroFactionReviewBrief || undefined,
+      policy: this.hardAnchorPolicy(),
     });
-    const due = pendingHard(pack, index.state).filter((h) => h.lo <= tick + this.settings.horizonMinutes);
+    const due = pendingHard(pack, index.state, this.hardAnchorPolicy(), tick).filter((h) => h.lo <= tick + this.settings.horizonMinutes);
     const groups = prof ? recognitionGroups(index, prof.profile) : [];
     const orderSteps = a.orderSteps?.length ? a.orderSteps : a.orderStep ? [a.orderStep] : [];
     const sideSteps = a.sideSteps || [];
@@ -2409,6 +2453,7 @@ export class CanonEngine {
       playerId: prof?.profile.playerId || null, personaName: prof?.profile.personaName, offered: a.offered || null, required: a.required || [], chanceCompanions: a.chance || [], chanceBlocking: (a.attempt ?? 0) === 0, leap: !!a.leapTo,
       combat: combatReview(pack, { leap: !!a.leapTo, draft: a.mode === 'draft', ruling: a.ruling ?? null, failed: !!a.combatFailed }),
       hostility: { due: a.mode === 'draft' ? a.hostile ?? null : null, playerId: prof?.profile.playerId || null }, names, accept: !!a.accept,
+      policy: this.hardAnchorPolicy(),
     });
     gate.warnings.push(...told.warnings);
     gate.timeBound = settled.bound;
@@ -2518,7 +2563,7 @@ export class CanonEngine {
       if (t.lo > at + 720) { if (jumpTo !== null) continue; break; }
       if (t.hi < tick || index.state.dispositions.has(t.id)) continue;
       const ev = pack.events.get(t.id)!;
-      if (ev.classification === 'HARD') continue;
+      if (effectiveClassification(pack, index.state, ev.id, this.hardAnchorPolicy(), tick) === 'HARD') continue;
       const beats = index.inProgressBeats(ev.id);
       out.push({ id: ev.id, title: ev.title, window: `${formatTick(t.lo)} – ${formatTick(t.hi)}`, original: whatHappens(ev, pack.pack.language), ...(beats.length ? { in_progress: beats.map((o) => `${o.title}: ${o.account}`.slice(0, 200)) } : {}) });
       if (out.length >= 10) break;
@@ -2897,6 +2942,7 @@ export class CanonEngine {
                 startTick: c.binding.startTick,
                 lastTick: baseLwReduced.lastTick,
                 followedIds: c.livingWorld?.prefs?.followedIds,
+                hardAnchorPolicy: this.hardAnchorPolicy(),
               });
               stagedLivingBatches.push({
                 id: newId('lwb'),
@@ -3008,6 +3054,7 @@ export class CanonEngine {
                 startTick: c.binding.startTick,
                 lastTick: midLwReduced.lastTick,
                 followedIds: c.livingWorld?.prefs?.followedIds,
+                hardAnchorPolicy: this.hardAnchorPolicy(),
               });
               for (const { target, cacheKey } of uncachedTargets) {
                 const targetOps = filtered.ops.filter(
@@ -3157,7 +3204,7 @@ export class CanonEngine {
             Array.isArray(userInterp?.sceneGroups) ? userInterp!.sceneEntities : uniq([...sceneSeeds, ...horaeSceneIds]),
             (userInterp?.sceneGroups ?? prevGmInterp?.sceneGroups) || [])) || undefined : undefined,
           decisions: decisionsSection(decisionLines) || undefined, decisionLines,
-          companions: companionSection(index, companions, c.foreknowledge || {}, ctxClock, c.binding.originDate, causeOf) || undefined,
+          companions: companionSection(index, companions, c.foreknowledge || {}, ctxClock, c.binding.originDate, causeOf, this.hardAnchorPolicy()) || undefined,
           reaction: offered ? worldReactionSection(index, offered, c.binding.originDate) : undefined,
           requiredContacts: requiredSection(index, required, c.binding.originDate) || undefined,
           privateScene: privateScene ? NSFW_SECTION : undefined,
@@ -3168,6 +3215,7 @@ export class CanonEngine {
           worldRumors: turnWorldRumors,
           acquaintanceAgendas: turnAcquaintanceAgendas,
           macroFactionBrief: undefined as string | undefined,
+          policy: this.hardAnchorPolicy(),
         };
         // 战斗分析 (combat/turn.ts): a fight under way is judged before the reply and the GM writes the ruling
         const turnCombat = await combatBeforeReply(rIndex, !leapTo && !continuing, async () => {
@@ -3415,6 +3463,7 @@ export class CanonEngine {
               exclude: new Set(review.gate.records.map((r) => r.packEventId).filter(Boolean) as string[]),
               port: this.host.model, plan, forcedAllowed: planInfo.forced || this.settings.forcedPlannerAttempt, signal: abort.signal, operationId, facts: review.facts,
               log: (l) => this.debugLog('task', l), companions: (prevGmInterp?.present || []).filter((id) => review.gate.present.includes(id)),
+              policy: this.hardAnchorPolicy(),
             });
             adjTo = end.lo;
             this.checkFences(fences, excludeLast);
@@ -3435,6 +3484,7 @@ export class CanonEngine {
               evaluation: review.evaluation, retrieval: review.retrieval, claims: review.claims, plan, clockTick: clock, stagedHard, mode: 'draft', forced: planInfo.forced, voice: playerVoice(this.settings.playerVoice), pacing: this.pacing(), bindingDecisions: this.bindingDecisionCount(stagedIndex.state, pack, stagedIndex.state.clock.lo), hasOoc: this.ooc(userEntry?.text).ooc.length > 0, playerId: prof?.profile.playerId || null, personaName: prof?.profile.personaName, offered, required, chanceCompanions: chance, chanceBlocking: attempt === 0, leap: !!leapTo,
               combat: combatReview(pack, { leap: !!leapTo, draft: true, ruling, failed: combatFailed }),
               hostility: { due: hostile, playerId: prof?.profile.playerId || null }, names: review.names, accept: !!turn?.accept,
+              policy: this.hardAnchorPolicy(),
             });
             if (review.timeWarnings?.length) review.gate.warnings.push(...review.timeWarnings);
             review.gate.timeBound = stagedTimeBound;
@@ -3466,13 +3516,13 @@ export class CanonEngine {
             this.rejects.push(`repair: kept after a fix: the records the rejected draft added did not fit the context budget; repaired with the draft's context`);
           }
           const replyEnd = Math.max(review.gate.sceneEnd?.hi ?? clock, clock);
-          const hardReqs = hardStuck ? pendingHard(pack, rIndex.state)
+          const hardReqs = hardStuck ? pendingHard(pack, rIndex.state, this.hardAnchorPolicy(), replyEnd)
             .filter((h) => h.lo <= replyEnd || violations.some((v) => v.includes(h.event.title)))
             .map((h) => `${h.event.title} (${formatTick(h.lo)}${h.hi !== h.lo ? `–${formatTick(h.hi)}` : ''}): ${h.event.required_description}`) : [];
           let route: string[] = [];
           if (hardStuck) {
             // Plan a concrete in-world route for the broken HARD event(s) from the actual situation, then repair along it.
-            const anchors = pendingHard(pack, rIndex.state).filter((h) => h.lo <= replyEnd || violations.some((v) => v.includes(h.event.title))).map((h) => h.event.id);
+            const anchors = pendingHard(pack, rIndex.state, this.hardAnchorPolicy(), replyEnd).filter((h) => h.lo <= replyEnd || violations.some((v) => v.includes(h.event.title))).map((h) => h.event.id);
             const c = this.campaign()!;
             (c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors = uniq([...((c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors || []), ...anchors]);
             this.setStatus('planning', 'Planning a route for the HARD event…');
@@ -4554,7 +4604,7 @@ export class CanonEngine {
       player_input: this.ooc(userEntry?.text).story,
       recent_scene: this.recentSituation(index),
       player: playerContext(index, profile, tick, { historyWith: withIds }),
-      candidate_events: candidates.map((x) => candidateInput(index, x, tick, eng.blockedBy({ eventId: x.event.id }, tick), profile)),
+      candidate_events: candidates.map((x) => candidateInput(index, x, tick, eng.blockedBy({ eventId: x.event.id }, tick), profile, this.hardAnchorPolicy())),
       engagement: eng.lines(tick),
       recent_contacts: index.state.contacts.slice(-8).map((k) => ({ id: k.recordId, time: formatTick(k.tick), kind: k.contactKind, about: k.scopeLabel, scope: `${k.scopeKind}:${k.scopeRef}`, by: k.actors.map((a) => index.entityName(a)), quote: k.quote, ...(jobLapsed(index.state, k, tick) ? { lapsed: true } : {}) })),
       focus: focus.filter((f) => index.pack.events.has(f)).map((f) => ({ id: f, title: index.pack.events.get(f)!.title })),
@@ -4582,14 +4632,19 @@ export class CanonEngine {
     const pack = this.pack();
     const state = index.state;
     const clock = state.clock.lo;
+    const policy = this.hardAnchorPolicy();
     let plan = this.activePlan();
-    const pend = pendingHard(pack, state);
-    if (!pend.length) return { plan: null, forced: false };
+    const pend = pendingHard(pack, state, policy, clock);
+    if (!pend.length) {
+      if (plan && (plan.status === 'active' || plan.status === 'stale')) plan.status = 'superseded';
+      c.activePlanId = null;
+      return { plan: null, forced: false };
+    }
     let needs = !plan || plan.status !== 'active';
     if (plan && plan.status === 'stale') {
       // Revalidate: assumptions must still hold; otherwise replan.
       const broken = plan.assumptions.some((a) => a.fact && (() => { const f = factAt(state, a.fact!.entity_id, a.fact!.predicate, { tick: clock }); return f.known && !valuesEqual(f.value!, a.fact!.value); })());
-      const protectedGone = plan.protectedAnchorIds.some((id) => state.dispositions.get(id)?.disposition === 'occurred');
+      const protectedGone = plan.protectedAnchorIds.some((id) => state.dispositions.get(id)?.disposition === 'occurred' || effectiveClassification(pack, state, id, policy, clock) !== 'HARD');
       needs = broken || protectedGone || plan.steps.some((s) => s.status === 'enacted' && !state.enactedSteps.has(s.step_id));
       if (!needs) { plan.status = 'active'; plan.sourcePrefixHash = this.current?.replay.fingerprint || plan.sourcePrefixHash; }
     }
@@ -4598,7 +4653,7 @@ export class CanonEngine {
       c.planRevisions = c.planRevisions.map((x) => (x.planId === p2.planId ? p2 : x));
       plan = p2;
       if (invalidated.length) needs = true; // C08: a due step became impossible -> replan
-      const detailedDone = plan.protectedAnchorIds.filter((id) => state.dispositions.get(id)?.disposition === 'occurred');
+      const detailedDone = plan.protectedAnchorIds.filter((id) => state.dispositions.get(id)?.disposition === 'occurred' || effectiveClassification(pack, state, id, policy, clock) !== 'HARD');
       if (detailedDone.length) needs = true; // roll the horizon forward
     }
     if (plan && !needs) {
@@ -4606,7 +4661,7 @@ export class CanonEngine {
       // changed truth value, or a diagnosed large-scale change requires forced convergence.
       const sig = preconditionSignature(pack, state, plan.protectedAnchorIds, clock);
       if (plan.preconditionSignature && sig !== plan.preconditionSignature) needs = true;
-      if (plan.mode !== 'FORCED_CONVERGENCE' && diagnoseForced(pack, state, planScope(pack, state), clock)) needs = true;
+      if (plan.mode !== 'FORCED_CONVERGENCE' && diagnoseForced(pack, state, planScope(pack, state, [], policy), clock)) needs = true;
     }
     // P0: the planner knows the player as the player is now (profile, decisions, lasting state), not just a name.
     // A plan made for an older player context is replanned, even when the HARD situation did not change.
@@ -4625,8 +4680,9 @@ export class CanonEngine {
       situation: opts.situation ?? this.recentSituation(index),
       // With narrative integration, 关注 contacts come from the integrate task (one policy for every way in); the
       // HARD planner only plans world obligations.
-      interests: c.integration ? [] : focusedLive(pack, state, c.focusEvents || [], clock).filter((f) => !engagementView(state, pack, { sideLines: c.sideLines }).blockedBy({ eventId: f.event.id }, clock)).map((f) => ({ id: f.event.id, title: f.event.title, window: `${formatTick(f.lo)} – ${formatTick(f.hi)}`, original_route: f.event.summary })),
+      interests: c.integration ? [] : focusedLive(pack, state, c.focusEvents || [], clock, 24 * 60, policy).filter((f) => !engagementView(state, pack, { sideLines: c.sideLines }).blockedBy({ eventId: f.event.id }, clock)).map((f) => ({ id: f.event.id, title: f.event.title, window: `${formatTick(f.lo)} – ${formatTick(f.hi)}`, original_route: f.event.summary })),
       impactForced: !!(c as CampaignData & { _impactForced?: boolean })._impactForced,
+      policy,
     });
     // While HARD events are ahead, a turn never goes on without a plan for them: no valid plan (or no valid JSON,
     // thrown by the call itself) fails the turn, and Retry plans again.
@@ -4646,37 +4702,127 @@ export class CanonEngine {
     const c = this.campaign();
     if (!c || !this.current) return;
     const pack = this.pack();
+    const idx = this.current.index;
+    const state = this.current.replay.state;
+    const policy = this.hardAnchorPolicy();
     const changedKeys = new Set<string>();
     const changedEntities = new Set<string>();
     for (const r of interp.records) for (const d of r.factsSetOrUnset) { changedKeys.add(`${d.entity_id}|${d.predicate}`); changedEntities.add(d.entity_id); }
     for (const r of interp.records) if (r.disposition && r.disposition !== 'occurred' && r.packEventId) pack.events.get(r.packEventId)?.outcomes.forEach((o) => changedKeys.add(`${o.entity_id}|${o.predicate}`));
+    const verifiedOffPlanOccs: Occurrence[] = [];
+    for (const r of interp.records) {
+      if (r.enactedStepIds && r.enactedStepIds.length) continue;
+      for (const o of r.occurrences || []) {
+        if (o.unverified === true || o.undated === true || o.origin === 'bootstrap') continue;
+        verifiedOffPlanOccs.push(o);
+        for (const eid of [...o.actors, ...o.affected, ...o.locations]) changedEntities.add(eid);
+        const textScan = `${o.title || ''} ${o.account || ''}`.trim();
+        if (textScan) {
+          for (const m of idx.scanEntities(textScan)) changedEntities.add(m.id);
+        }
+      }
+    }
     const plan = this.activePlan();
-    // Changes made by enacting the plan's own steps, with no canon deviation, are the plan working
-    // (e.g. the planned poisoning sets the victim's condition): nothing to assess.
+    // Changes made by enacting the plan's own steps, with no canon deviation and no verified off-plan occurrence, are the plan working: nothing to assess.
     const deviating = interp.records.some((r) => r.disposition && r.disposition !== 'occurred');
     const offPlan = interp.records.filter((r) => !(r.enactedStepIds && r.enactedStepIds.length) && r.factsSetOrUnset.length);
-    if (!deviating && !offPlan.length) return;
-    const cand = impactCandidates(pack, plan, changedKeys, changedEntities);
+    if (!deviating && !offPlan.length && !verifiedOffPlanOccs.length) return;
+    const cand = impactCandidates(pack, plan, changedKeys, changedEntities, idx, state);
     if (!cand.relevant) return;
-    const state = this.current.replay.state;
     const enacted = new Set(interp.records.flatMap((r) => r.enactedStepIds || []));
+    const hardRegister = pack.hardEvents
+      .filter((id) => !state.dispositions.has(id))
+      .map((id) => {
+        const ev = pack.events.get(id)!;
+        const rep = evaluateCausalErosion(pack, state, id, policy, state.clock.lo);
+        return {
+          id,
+          title: ev.title,
+          required: ev.required_description,
+          deadline: ev.when.latest,
+          effective_classification: rep.effective,
+          erosion_status: rep.semantic?.status ?? (rep.tier === 'intact' ? 'intact' : rep.tier),
+          ...(rep.reasons.length ? { erosion_reasons: rep.reasons.slice(0, 4) } : {}),
+        };
+      });
     const out = await this.withTimeout(assessImpact(this.host.model, {
       accepted_changes: interp.records.flatMap((r) => r.factsSetOrUnset.map((d) => ({ entity_id: d.entity_id, predicate: d.predicate, op: d.op, value: d.op === 'unset' ? null : d.value, by_plan_step: (r.enactedStepIds || [])[0] || null, event: r.summary }))),
+      accepted_occurrences: verifiedOffPlanOccs.map((o) => ({
+        occurrence_id: o.occurrenceId,
+        title: o.title,
+        account: o.account.slice(0, 400),
+        actors: o.actors,
+        affected: o.affected,
+        locations: o.locations,
+        outcome: o.outcome,
+      })),
       enacted_plan_steps: plan ? plan.steps.filter((x) => enacted.has(x.step_id)).map((x) => ({ step_id: x.step_id, action: x.action, serves_anchor: x.serves_anchor })) : [],
       deviations: interp.records.filter((r) => r.disposition && r.disposition !== 'occurred').map((r) => ({ event: r.packEventId, disposition: r.disposition, reason: r.dispositionReason })),
       plan: plan ? { assumptions: plan.assumptions, steps: plan.steps.map((s) => ({ step_id: s.step_id, action: s.action, serves_anchor: s.serves_anchor })) } : null,
       candidate_anchors: cand.anchors,
-      hard_register: pendingHard(pack, state).map((h) => ({ id: h.event.id, required: h.event.required_description, deadline: h.event.when.latest })),
+      hard_register: hardRegister,
     }, signal, operationId, (l) => this.debugLog('task', l)), this.settings.taskTimeoutMs * 4, signal);
-    const validAnchors = out.affected_anchors.filter((a) => pack.events.get(a)?.classification === 'HARD');
+    // Layer 2 piggyback semantic causal erosion: validate strictly and attach directly to this GM Interpretation.records
+    // so deleting, swiping, or editing the reply rolls back the erosion 100% atomically. Never emit notices/toasts.
+    if (Array.isArray(out.anchor_erosions) && out.anchor_erosions.length > 0) {
+      const checked = validateSemanticErosions(pack, state, out.anchor_erosions, 'impact');
+      if (checked.rejected.length) {
+        this.debugLog('task', { kind: 'causal_erosion_rejected', source: 'impact', rejected: checked.rejected });
+      }
+      if (checked.accepted.length) {
+        const erosionRec: RecordDraft = {
+          recordId: newId('rec'),
+          kind: 'causal_erosion',
+          storyTime: { ...state.clock },
+          sourceRefs: [],
+          factsSetOrUnset: [],
+          eventOccurrenceIds: [],
+          visibility: { mode: 'secret', knower_ids: [] },
+          summary: `Causal erosion (impact): ${checked.accepted.map((a) => `${a.eventId}=${a.status}`).join(', ')}`.slice(0, 300),
+          evidenceKind: 'adjudication',
+          triggerCommitId: interp.commitId,
+          causalErosions: checked.accepted,
+        };
+        const list = interpretationsFor(c.interpretations, interp.key);
+        const mine = list.find((x) => x.commitId === interp.commitId);
+        if (mine) mine.records.push(erosionRec);
+        else interp.records.push(erosionRec);
+        const refreshed = replay({
+          pack,
+          branchId: c.branchId,
+          bootstrap: c.bootstrapRecords,
+          entries: this.host.readTranscript(),
+          store: c.interpretations,
+          manual: c.manualRecords,
+          skipMessageIds: c.binding.takeoverBaselineIds,
+        });
+        if (!refreshed.issue) {
+          this.current.replay = refreshed;
+          this.current.index = this.readIndex(pack, refreshed.state);
+          c.ledgerRecords = refreshed.ledger;
+        }
+        if (plan) plan.status = 'stale';
+        delete c.integrationCache;
+      }
+    }
+    const postState = this.current.replay.state;
+    const validAnchors = out.affected_anchors.filter(
+      (a) => pack.events.has(a) && effectiveClassification(pack, postState, a, policy, postState.clock.lo) === 'HARD',
+    );
+    const effectiveCandAnchors = cand.anchors.filter(
+      (a) => pack.events.has(a) && effectiveClassification(pack, postState, a, policy, postState.clock.lo) === 'HARD',
+    );
     if (out.replan || out.scope !== 'local') {
       if (plan) plan.status = 'stale';
-      (c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors = uniq([...validAnchors, ...(out.scope !== 'local' ? cand.anchors : [])]);
-      if (out.scope === 'global' && out.severity === 'major') (c as CampaignData & { _impactForced?: boolean })._impactForced = true;
+      const nextAffected = uniq([...validAnchors, ...(out.scope !== 'local' ? effectiveCandAnchors : [])]);
+      if (nextAffected.length) (c as CampaignData & { _affectedAnchors?: Id[] })._affectedAnchors = nextAffected;
+      if (out.scope === 'global' && out.severity === 'major' && (validAnchors.length > 0 || pendingHard(pack, postState, policy, postState.clock.lo).length > 0)) {
+        (c as CampaignData & { _impactForced?: boolean })._impactForced = true;
+      }
     }
-    // Controller verification of a major banner: real anchors referenced AND a material replan/forced correction.
+    // Controller verification of a major banner: real effective-HARD anchors referenced AND a material replan/forced correction.
     if (out.severity === 'major' && validAnchors.length && (out.replan || (c as CampaignData & { _impactForced?: boolean })._impactForced)) {
-      const routeBroken = validAnchors.some((a) => state.dispositions.get(a)?.disposition !== 'occurred');
+      const routeBroken = validAnchors.some((a) => postState.dispositions.get(a)?.disposition !== 'occurred');
       if (routeBroken) {
         const banner: Banner = { severity: 'major', text: this.tr('严重历史偏离：本次变化显著影响了既定历史的实现路径，世界收束机制正在调整后续事件。', 'Major deviation: this change significantly affects how established history can come about; the world is adjusting the events ahead.'), commitId: interp.commitId, reason: out.explanation.slice(0, 300) };
         const list = interpretationsFor(c.interpretations, interp.key);
@@ -4940,7 +5086,7 @@ export class CanonEngine {
     this.setStatus('validating', 'Concluding the event from the story…');
     let res: Awaited<ReturnType<typeof concludeFromPlay>>;
     try {
-      res = await concludeFromPlay({ pack, state, fromExclusive: state.clock.lo, toInclusive: when.hi, exclude: new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: false, operationId: 'conclude', facts, log: (l) => this.debugLog('task', l) }, eventId, when);
+      res = await concludeFromPlay({ pack, state, fromExclusive: state.clock.lo, toInclusive: when.hi, exclude: new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: false, operationId: 'conclude', facts, log: (l) => this.debugLog('task', l), policy: this.hardAnchorPolicy() }, eventId, when);
     } finally { if (!this.opActive) this.setStatus('idle'); }
     if (!res) throw new EngineError('provider_failure', this.tr('分析模型没能给这个事件定结果；请再试一次，或使用「关联本局事件」/「强制完成」。', 'The analysis model could not conclude this event; try again, or use Link story events / Force complete.'));
     if ('stillUnderWay' in res) return 'ongoing';
@@ -5072,7 +5218,7 @@ export class CanonEngine {
     this.setStatus('validating', 'Re-analysing the event with its after story…');
     let res: Awaited<ReturnType<typeof rejudgeWithAfterStory>>;
     try {
-      res = await rejudgeWithAfterStory({ pack, state, fromExclusive: state.clock.lo, toInclusive: state.clock.lo, exclude: new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: false, operationId: 'reanalyze_after_story', facts, log: (l) => this.debugLog('task', l) }, eventId);
+      res = await rejudgeWithAfterStory({ pack, state, fromExclusive: state.clock.lo, toInclusive: state.clock.lo, exclude: new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: false, operationId: 'reanalyze_after_story', facts, log: (l) => this.debugLog('task', l), policy: this.hardAnchorPolicy() }, eventId);
     } finally { if (!this.opActive) this.setStatus('idle'); }
     if (!res) throw new EngineError('provider_failure', 'The analysis model could not re-judge this event; try again.');
     const rec = await this.withRelations(res.record, 'reanalyze_after_story');
@@ -5356,7 +5502,7 @@ export class CanonEngine {
     const origin = c.binding.originDate || null;
     // a later refusal outweighs an older 关注 (the player's latest decision wins)
     const eng = engagementView(index.state, index.pack, { sideLines: c.sideLines });
-    return focusedLive(index.pack, index.state, c.focusEvents, clock).filter((f) => !eng.blockedBy({ eventId: f.event.id }, clock)).map((f) => `- ${f.event.title} (${formatTick(f.lo, origin)} – ${formatTick(f.hi, origin)}${f.lo <= clock ? ', under way now' : ''}): ${f.event.summary.length > 260 ? f.event.summary.slice(0, 257) + '…' : f.event.summary}`);
+    return focusedLive(index.pack, index.state, c.focusEvents, clock, 24 * 60, this.hardAnchorPolicy()).filter((f) => !eng.blockedBy({ eventId: f.event.id }, clock)).map((f) => `- ${f.event.title} (${formatTick(f.lo, origin)} – ${formatTick(f.hi, origin)}${f.lo <= clock ? ', under way now' : ''}): ${f.event.summary.length > 260 ? f.event.summary.slice(0, 257) + '…' : f.event.summary}`);
   }
 
   /** Events the player forced to complete. */
@@ -5489,7 +5635,7 @@ export class CanonEngine {
         .slice(0, 6)
         .map((e) => `${e.name}: ${e.static_description.slice(0, 80)}`),
     ].filter(Boolean));
-    const hardRegister = pendingHard(pack, index.state).map((h) => ({
+    const hardRegister = pendingHard(pack, index.state, this.hardAnchorPolicy(), targetTick).map((h) => ({
       id: h.event.id,
       title: h.event.title,
       window: `${formatTick(h.lo, origin)} - ${formatTick(h.hi, origin)}`,
@@ -5925,6 +6071,7 @@ export class CanonEngine {
           startTick: c.binding.startTick,
           lastTick: existingReduced.lastTick,
           followedIds: c.livingWorld?.prefs?.followedIds,
+          hardAnchorPolicy: this.hardAnchorPolicy(),
         });
         const anchorId = this.manualAnchorMessageId();
         const manifestEntry = anchorId ? c.manifest.find((m) => m.messageId === anchorId) : undefined;
@@ -6217,13 +6364,14 @@ export class CanonEngine {
     });
   }
 
-  inspector(spoilers: boolean) {
+  inspector(spoilers = false) {
     const c = this.campaign();
     if (!c || !this.current) return null;
     const pack = this.pack();
     const s = this.current.replay.state;
     const idx = this.current.index;
     const origin = c.binding.originDate;
+    const policy = this.hardAnchorPolicy();
     const facts = [...s.facts.keys()].map((k) => {
       const [e, p] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
       const f = factAt(s, e, p);
@@ -6254,7 +6402,24 @@ export class CanonEngine {
       anchors: pack.hardEvents.map((id) => {
         const e = pack.events.get(id)!;
         const d = s.dispositions.get(id);
-        return { id, title: e.title, when: spoilers ? e.when.label : '—', status: d ? d.disposition : (pack.timeIndex.find((t) => t.id === id)!.lo > s.clock.lo ? 'pending' : 'due'), required: spoilers ? e.required_description : '(hidden — enable spoilers)' };
+        const status = d ? d.disposition : (pack.timeIndex.find((t) => t.id === id)!.lo > s.clock.lo ? 'pending' : 'due');
+        if (!spoilers) {
+          return { id, title: e.title, when: '—', status, required: '(hidden — enable spoilers)' };
+        }
+        const rep = evaluateCausalErosion(pack, s, id, policy, s.clock.lo);
+        return {
+          id,
+          title: e.title,
+          when: e.when.label,
+          status,
+          required: e.required_description,
+          effectiveClassification: rep.effective,
+          erosionTier: rep.tier,
+          erosionReasons: rep.reasons,
+          override: rep.override,
+          citedOccurrenceIds: rep.semantic?.citedOccurrenceIds ?? [],
+          policyDowngraded: !!rep.policyDowngraded,
+        };
       }),
       plan: spoilers ? this.activePlan() : (this.activePlan() ? { mode: this.activePlan()!.mode, steps: this.activePlan()!.steps.length } : null),
       lastTrace: this.settings.debug ? this.lastTrace : null,
@@ -6424,16 +6589,442 @@ export class CanonEngine {
 
   /** Anchor for UI manual engagement records: latest applied message still in the transcript (or null when none applied). */
   private manualAnchorMessageId(): string | null {
+    return this.manualAnchorRef().messageId;
+  }
+
+  /** Full deterministic anchor (messageId + variantId + contentHash) for manual records requiring exact delete/swipe/edit/branch rollback. */
+  private manualAnchorRef(): { messageId: string | null; variantId?: string; contentHash?: string } {
     const msgs = this.host.readTranscript().filter((e) => e.role !== 'system');
     if (this.current) {
-      const ids = new Set(msgs.map((e) => e.messageId));
+      const byId = new Map(msgs.map((e) => [e.messageId, e]));
       for (let i = this.current.replay.applied.length - 1; i >= 0; i--) {
         const id = this.current.replay.applied[i].interp.messageId;
-        if (ids.has(id)) return id;
+        const entry = byId.get(id);
+        if (entry) {
+          return {
+            messageId: entry.messageId,
+            variantId: entry.variantId,
+            contentHash: entry.contentHash,
+          };
+        }
       }
-      return null;
+      return { messageId: null };
     }
-    return msgs.length ? msgs[msgs.length - 1].messageId : null;
+    const last = msgs.length ? msgs[msgs.length - 1] : null;
+    return last
+      ? { messageId: last.messageId, variantId: last.variantId, contentHash: last.contentHash }
+      : { messageId: null };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Causal Erosion (v2.1.0): 3-tier HARD anchor policy, spoiler-gated view, overrides & bounded backfill
+
+  /** Active HARD anchor policy for this campaign ('causal' default | 'strict' | 'sandbox'). */
+  hardAnchorPolicy(): HardAnchorPolicy {
+    return normalizeHardAnchorPolicy(this.campaign()?.hardAnchorPolicy ?? this.settings.hardAnchorPolicy ?? 'causal');
+  }
+
+  /** Switch this campaign's HARD anchor policy (0 LLM calls, invalidates stale plan, no notices). */
+  async setHardAnchorPolicy(policy: HardAnchorPolicy): Promise<void> {
+    const c = this.campaign();
+    if (!c) return;
+    const next = normalizeHardAnchorPolicy(policy);
+    c.hardAnchorPolicy = next;
+    const plan = this.activePlan();
+    if (plan && (plan.status === 'active' || plan.status === 'stale')) {
+      plan.status = 'stale';
+    }
+    if (this.current && !pendingHard(this.pack(), this.current.replay.state, next).length) {
+      if (plan) plan.status = 'superseded';
+      c.activePlanId = null;
+    }
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: `Hard anchor policy set to ${next}` });
+    await this.host.save();
+    this.emit();
+  }
+
+  /** Read-only erosion report map for all original HARD events. Strictly empty when `!spoilers` (zero spoiler leak). */
+  erosionView(spoilers = false): Map<Id, CausalErosionReport> {
+    if (!spoilers) return new Map();
+    const c = this.campaign();
+    if (!c || !this.current) return new Map();
+    const nowTick = this.storyNow() ?? this.current.replay.state.clock.lo;
+    return evaluateAllHardErosions(this.pack(), this.current.replay.state, this.hardAnchorPolicy(), nowTick);
+  }
+
+  /** Per-anchor manual override ('auto' | 'lock_hard' | 'soft' | 'free'), anchored to the latest floor+variant+hash for 100% rollback. */
+  async setAnchorOverride(eventId: Id, mode: AnchorOverrideMode, reason?: string): Promise<boolean> {
+    if (this.opActive) return false;
+    const c = this.campaign();
+    if (!c || !this.current) return false;
+    const pack = this.pack();
+    const ev = pack.events.get(eventId);
+    if (!ev || ev.classification !== 'HARD') return false;
+    const validModes: ReadonlySet<string> = new Set<AnchorOverrideMode>(['auto', 'lock_hard', 'soft', 'free']);
+    if (!validModes.has(mode)) return false;
+    const anchor = this.manualAnchorRef();
+    const tick = this.current.replay.state.clock.lo;
+    const cleanReason = String(reason ?? '').trim().slice(0, 300);
+    const rec: RecordDraft = {
+      recordId: newId('rec'),
+      kind: 'causal_erosion',
+      storyTime: { lo: tick, hi: tick, precision: 'minute' },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: 'secret', knower_ids: [] },
+      summary: `Anchor override (${mode}) on ${ev.title}${cleanReason ? `: ${cleanReason}` : ''}`.slice(0, 300),
+      evidenceKind: 'direct',
+      causalErosions: [{
+        eventId,
+        mode: 'override',
+        override: mode,
+        reason: cleanReason,
+        source: 'ui',
+      }],
+    };
+    const manualEntry: ManualRecord = {
+      afterMessageId: anchor.messageId,
+      ...(anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {}),
+      record: rec,
+      at: this.host.now(),
+    };
+    c.manualRecords = [...(c.manualRecords || []), manualEntry];
+    const plan = this.activePlan();
+    if (plan && plan.status === 'active') plan.status = 'stale';
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: `Anchor override ${eventId} -> ${mode}` });
+    await this.host.save();
+    await this.reconcile('causal_override', { allowModel: false });
+    return true;
+  }
+
+  /** 0-cost deterministic preview of causal erosion backfill for legacy saves (max 8 occs/HARD, 12 HARD/batch, 5 batches max). */
+  previewCausalBackfill(): CausalBackfillPreview {
+    const policy = this.hardAnchorPolicy();
+    const c = this.campaign();
+    if (!c || !this.current) {
+      return { policy, deterministicHits: [], candidateHardCount: 0, matchedOccurrenceCount: 0, batchCount: 0, estimatedInputTokens: 0, batches: [] };
+    }
+    const pack = this.pack();
+    const idx = this.current.index;
+    const state = this.current.replay.state;
+    const nowTick = this.storyNow() ?? state.clock.lo;
+
+    const deterministicHits: CausalBackfillPreview['deterministicHits'] = [];
+    const remainingHardIds: Id[] = [];
+
+    for (const id of pack.hardEvents) {
+      if (state.dispositions.has(id)) continue;
+      const ev = pack.events.get(id)!;
+      const rep = evaluateCausalErosion(pack, state, id, policy, nowTick);
+      if (policy === 'sandbox') {
+        if (rep.policyDowngraded || rep.score >= 2) {
+          deterministicHits.push({ eventId: id, title: ev.title, effective: rep.effective, tier: rep.tier, reasons: rep.reasons });
+        }
+        continue;
+      }
+      if (policy === 'strict') continue;
+      // policy === 'causal'
+      if (rep.override === 'auto' && rep.score >= 2) {
+        deterministicHits.push({ eventId: id, title: ev.title, effective: rep.effective, tier: rep.tier, reasons: rep.reasons });
+      }
+      if (rep.override === 'lock_hard' || rep.override === 'free' || rep.score >= 4) continue;
+      remainingHardIds.push(id);
+    }
+
+    if (!remainingHardIds.length) {
+      return { policy, deterministicHits, candidateHardCount: 0, matchedOccurrenceCount: 0, batchCount: 0, estimatedInputTokens: 0, batches: [] };
+    }
+
+    const eligibleOccs = [...state.occurrences.values()].filter(
+      (o) => o.origin !== 'bootstrap' && o.unverified !== true && o.undated !== true,
+    );
+    if (!eligibleOccs.length) {
+      return { policy, deterministicHits, candidateHardCount: 0, matchedOccurrenceCount: 0, batchCount: 0, estimatedInputTokens: 0, batches: [] };
+    }
+
+    // Precompute occurrence entity clusters, safe names, fact keys, and normalized text.
+    const occInfo = eligibleOccs.map((o) => {
+      const ents = new Set<Id>();
+      for (const e of [...o.actors, ...o.affected, ...o.locations]) {
+        for (const peer of idx.bodyClusterOf(e)) ents.add(peer);
+      }
+      const names = new Set<string>();
+      for (const e of ents) {
+        for (const n of safeMatchNames(pack, e, idx)) names.add(n);
+      }
+      const factKeys = new Set<string>();
+      for (const d of o.outcome || []) factKeys.add(`${d.entity_id}|${d.predicate}`);
+      const normText = normalizeName(`${o.title || ''} ${o.account || ''}`);
+      return { occ: o, ents, names, factKeys, normText };
+    });
+
+    const MAX_OCCS_PER_HARD = 8;
+    const MAX_HARD_PER_BATCH = 12;
+    const MAX_BATCHES = 5;
+
+    const matchedHards: Array<{ eventId: Id; occurrenceIds: string[] }> = [];
+    for (const id of remainingHardIds) {
+      const ev = pack.events.get(id)!;
+      const evEnts = new Set<Id>();
+      const addEnt = (eid: Id) => {
+        for (const peer of idx.bodyClusterOf(eid)) evEnts.add(peer);
+      };
+      for (const e of ev.entity_ids) addEnt(e);
+      for (const l of ev.location_ids) addEnt(l);
+      for (const cm of ev.cast || []) addEnt(cm.entity_id);
+      for (const o of ev.outcomes || []) addEnt(o.entity_id);
+      const evFactKeys = new Set<string>();
+      const evUpstreamIds = new Set<Id>();
+      const walkCond = (cond: Condition | undefined) => {
+        if (!cond) return;
+        if ('all' in cond) cond.all.forEach(walkCond);
+        else if ('any' in cond) cond.any.forEach(walkCond);
+        else if ('not' in cond) walkCond(cond.not);
+        else if ('fact' in cond) {
+          addEnt(cond.fact.entity_id);
+          evFactKeys.add(`${cond.fact.entity_id}|${cond.fact.predicate}`);
+        } else if ('occurred' in cond) {
+          evUpstreamIds.add(cond.occurred);
+          const up = pack.events.get(cond.occurred);
+          if (up) for (const o of up.outcomes || []) evFactKeys.add(`${o.entity_id}|${o.predicate}`);
+        }
+      };
+      walkCond(ev.canonical_preconditions);
+      for (const o of ev.outcomes || []) evFactKeys.add(`${o.entity_id}|${o.predicate}`);
+      for (const ed of pack.edgesTo.get(id) || []) {
+        if (ed.relation === 'precedes' || ed.relation === 'related') continue;
+        evUpstreamIds.add(ed.from);
+        const up = pack.events.get(ed.from);
+        if (up) for (const o of up.outcomes || []) evFactKeys.add(`${o.entity_id}|${o.predicate}`);
+      }
+      const evNames = new Set<string>();
+      for (const e of evEnts) {
+        for (const n of safeMatchNames(pack, e, idx)) evNames.add(n);
+      }
+      const evNormText = eventBlindSpotText(ev);
+
+      const scored: Array<{ occId: string; score: number; seq: number }> = [];
+      for (const info of occInfo) {
+        let score = 0;
+        let entHits = 0;
+        for (const e of info.ents) {
+          if (evEnts.has(e)) {
+            entHits++;
+            if (entHits >= 3) break;
+          }
+        }
+        score += entHits * 3;
+
+        let fkHits = 0;
+        for (const fk of info.factKeys) {
+          if (evFactKeys.has(fk)) {
+            fkHits++;
+            if (fkHits >= 2) break;
+          }
+        }
+        score += fkHits * 4;
+
+        if (info.occ.packEventId && evUpstreamIds.has(info.occ.packEventId)) {
+          const disp = state.dispositions.get(info.occ.packEventId)?.disposition;
+          if (disp && disp !== 'occurred') score += 5;
+          else score += 2;
+        }
+
+        if (score === 0) {
+          let aliasHit = false;
+          if (evNormText) {
+            for (const n of info.names) {
+              if (evNormText.includes(n)) { aliasHit = true; break; }
+            }
+          }
+          if (!aliasHit && info.normText) {
+            for (const n of evNames) {
+              if (info.normText.includes(n)) { aliasHit = true; break; }
+            }
+          }
+          if (aliasHit) score += 2;
+        }
+
+        if (score > 0) scored.push({ occId: info.occ.occurrenceId, score, seq: info.occ.seq });
+      }
+      if (!scored.length) continue;
+      scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
+      matchedHards.push({
+        eventId: id,
+        occurrenceIds: scored.slice(0, MAX_OCCS_PER_HARD).map((x) => x.occId),
+      });
+    }
+
+    const batches: CausalBackfillBatch[] = [];
+    for (let i = 0; i < matchedHards.length && batches.length < MAX_BATCHES; i += MAX_HARD_PER_BATCH) {
+      const slice = matchedHards.slice(i, i + MAX_HARD_PER_BATCH);
+      const eventIds = slice.map((x) => x.eventId);
+      const occurrenceIds = uniq(slice.flatMap((x) => x.occurrenceIds));
+      let payloadChars = PROMPTS.impact.length;
+      for (const eid of eventIds) {
+        const ev = pack.events.get(eid)!;
+        payloadChars += (ev.title.length + (ev.required_description || '').length + 120);
+      }
+      for (const oid of occurrenceIds) {
+        const o = state.occurrences.get(oid);
+        if (o) payloadChars += (o.title.length + Math.min(400, o.account.length) + 120);
+      }
+      batches.push({
+        eventIds,
+        occurrenceIds,
+        estimatedInputTokens: Math.max(1, Math.ceil(payloadChars / 3)),
+      });
+    }
+
+    const candidateHardCount = batches.reduce((acc, b) => acc + b.eventIds.length, 0);
+    const matchedOccurrenceCount = uniq(batches.flatMap((b) => b.occurrenceIds)).length;
+    const estimatedInputTokens = batches.reduce((acc, b) => acc + b.estimatedInputTokens, 0);
+    return {
+      policy,
+      deterministicHits,
+      candidateHardCount,
+      matchedOccurrenceCount,
+      batchCount: batches.length,
+      estimatedInputTokens,
+      batches,
+    };
+  }
+
+  /** Execute causal erosion backfill (rulesOnly or batchCount===0 uses 0 model calls; otherwise bounded <= 5 impact batches). Never emits notices. */
+  async runCausalBackfill(opts?: { rulesOnly?: boolean }): Promise<CausalBackfillResult> {
+    const preview = this.previewCausalBackfill();
+    const deterministicIds = preview.deterministicHits.map((h) => h.eventId);
+    const deterministicCount = deterministicIds.length;
+    if (opts?.rulesOnly === true || preview.batchCount === 0) {
+      return {
+        deterministicCount,
+        semanticApplied: 0,
+        semanticRejected: 0,
+        batchesRun: 0,
+        changedEventIds: deterministicIds,
+      };
+    }
+    if (this.opActive) throw new EngineError('busy', this.tr('世界织机正在工作，稍后再试。', '世界织机 is working; try again when it is done.'));
+    const c = this.campaign();
+    if (!c || !this.current) {
+      return { deterministicCount, semanticApplied: 0, semanticRejected: 0, batchesRun: 0, changedEventIds: deterministicIds };
+    }
+    const pack = this.pack();
+    const state = this.current.replay.state;
+    const policy = this.hardAnchorPolicy();
+    const nowTick = this.storyNow() ?? state.clock.lo;
+
+    const acceptedByEvent = new Map<Id, CausalErosionChange>();
+    let semanticRejected = 0;
+    let batchesRun = 0;
+
+    for (const batch of preview.batches) {
+      const batchSet = new Set(batch.eventIds);
+      const batchOccs = batch.occurrenceIds
+        .map((oid) => state.occurrences.get(oid))
+        .filter((o): o is NonNullable<typeof o> => !!o);
+      const hardRegister = batch.eventIds.map((id) => {
+        const ev = pack.events.get(id)!;
+        const rep = evaluateCausalErosion(pack, state, id, policy, nowTick);
+        return {
+          id,
+          title: ev.title,
+          required: ev.required_description,
+          deadline: ev.when.latest,
+          effective_classification: rep.effective,
+          erosion_status: rep.semantic?.status ?? (rep.tier === 'intact' ? 'intact' : rep.tier),
+          ...(rep.reasons.length ? { erosion_reasons: rep.reasons.slice(0, 4) } : {}),
+        };
+      });
+      const input = {
+        accepted_changes: batchOccs.flatMap((o) =>
+          (o.outcome || []).map((d) => ({
+            entity_id: d.entity_id,
+            predicate: d.predicate,
+            op: d.op,
+            value: d.op === 'unset' ? null : d.value,
+            by_plan_step: null,
+            event: o.title,
+          })),
+        ),
+        accepted_occurrences: batchOccs.map((o) => ({
+          occurrence_id: o.occurrenceId,
+          title: o.title,
+          account: o.account.slice(0, 400),
+          actors: o.actors,
+          affected: o.affected,
+          locations: o.locations,
+          outcome: o.outcome,
+        })),
+        enacted_plan_steps: [],
+        deviations: [...state.dispositions]
+          .filter(([, d]) => d.disposition !== 'occurred')
+          .map(([event, d]) => ({ event, disposition: d.disposition, reason: d.reason })),
+        plan: null,
+        candidate_anchors: batch.eventIds,
+        hard_register: hardRegister,
+      };
+      const out = await this.withTimeout(
+        assessImpact(this.host.model, input, undefined, 'causal_backfill', (l) => this.debugLog('task', l)),
+        this.settings.taskTimeoutMs * 4,
+      );
+      batchesRun++;
+      if (Array.isArray(out.anchor_erosions) && out.anchor_erosions.length > 0) {
+        const checked = validateSemanticErosions(pack, state, out.anchor_erosions, 'backfill');
+        semanticRejected += checked.rejected.length;
+        if (checked.rejected.length) {
+          this.debugLog('task', { kind: 'causal_erosion_rejected', source: 'backfill', rejected: checked.rejected });
+        }
+        for (const item of checked.accepted) {
+          if (!batchSet.has(item.eventId)) {
+            semanticRejected++;
+            continue;
+          }
+          acceptedByEvent.set(item.eventId, item);
+        }
+      }
+    }
+
+    const appliedList = [...acceptedByEvent.values()];
+    if (appliedList.length > 0) {
+      const anchor = this.manualAnchorRef();
+      const rec: RecordDraft = {
+        recordId: newId('rec'),
+        kind: 'causal_erosion',
+        storyTime: { lo: state.clock.lo, hi: state.clock.lo, precision: 'minute' },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: 'secret', knower_ids: [] },
+        summary: `Causal backfill (${appliedList.length} anchor(s)): ${appliedList.map((a) => `${a.eventId}=${a.status}`).join(', ')}`.slice(0, 300),
+        evidenceKind: 'adjudication',
+        causalErosions: appliedList,
+      };
+      const manualEntry: ManualRecord = {
+        afterMessageId: anchor.messageId,
+        ...(anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {}),
+        record: rec,
+        at: this.host.now(),
+      };
+      c.manualRecords = [...(c.manualRecords || []), manualEntry];
+      const plan = this.activePlan();
+      if (plan && plan.status === 'active') plan.status = 'stale';
+      delete c.integrationCache;
+      c.configRevisions.push({ at: this.host.now(), summary: `Causal backfill applied (${appliedList.length} anchor(s))` });
+      await this.host.save();
+      await this.reconcile('causal_backfill', { allowModel: false });
+    }
+
+    return {
+      deterministicCount,
+      semanticApplied: appliedList.length,
+      semanticRejected,
+      batchesRun,
+      changedEventIds: uniq([...deterministicIds, ...appliedList.map((a) => a.eventId)]),
+    };
   }
 
   /** 强烈拒绝 / 取消强烈: makes the player's current refusal of a scope binding for the reviewer, or a wish again. Kept
@@ -6840,7 +7431,7 @@ export class CanonEngine {
           out = await callStructured<CopilotOut>(this.host.model, 'copilot', copilotSystem(guide), this.copilotInput(wish, st, attempts), { signal: abort.signal, operationId: 'copilot', maxTokens: 4096, log: (l) => this.debugLog('task', l) });
           diagnosis = out.diagnosis || diagnosis;
         }
-        const chk = checkProposal(this.current!.index, out);
+        const chk = checkProposal(this.current!.index, out, this.hardAnchorPolicy());
         if (chk.errors.length) { attempts.push({ proposal: out, refused: chk.errors }); continue; }
         triedAccept ||= out.accept_as_is;
         this.setCopilot({ phase: 'working', message: lastResort ? this.tr('按原样接受：引擎试跑中…', 'Taking it as it stands: the engine is trying it…') : this.tr(`第 ${round} 次提议：引擎试跑中…`, `Proposal ${round}: the engine is trying it…`) });
@@ -6872,7 +7463,7 @@ export class CanonEngine {
     if (this.host.isWriter && !this.host.isWriter()) throw new EngineError('busy', 'Another tab is the active writer for this campaign.');
     const index = this.current.index;
     const out: CopilotOut = { diagnosis: '', statement: '', accept_as_is: false, corrections: lines.map((l) => ({ entity: l.entityId, predicate: l.predicate, value: l.text === null ? null : handValue(index, l.entityId, l.predicate, l.text) })) };
-    const chk = checkProposal(index, out);
+    const chk = checkProposal(index, out, this.hardAnchorPolicy());
     if (chk.errors.length) throw new EngineError('invalid_input', chk.errors.join('; '));
     out.statement = chk.lines.map((l) => `${l.name} · ${l.predicate}: ${l.from} → ${l.to}`).join('; ');
     const wish = this.tr('（手动修改）', '(edited by hand)');

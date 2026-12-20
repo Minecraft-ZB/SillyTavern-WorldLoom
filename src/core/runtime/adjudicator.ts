@@ -1,7 +1,8 @@
 // Interval adjudication for story-time advances: every crossed finite-time canonical event is
 // adjudicated against actual state in chronological order (deterministic default, model when the
 // actual state requires it). Results stay staged until the triggering reply is accepted.
-import type { FactDelta, FactValue, Id, Occurrence, StoryTime } from '../domain/types';
+import type { FactDelta, FactValue, HardAnchorPolicy, Id, Occurrence, StoryTime } from '../domain/types';
+import { effectiveClassification, evaluateCausalErosion } from '../domain/causal-erosion';
 import type { LoadedPack } from '../domain/pack';
 import { coerceClaimValue, valuesEqual } from '../domain/pack';
 import { WorldIndex } from '../domain/world-query';
@@ -44,8 +45,10 @@ export async function adjudicateInterval(args: {
   /** The people with the player character for the whole reply that crosses this interval (with them at its start and
    *  at its end): they were not anywhere else in it, whatever the reply recorded as beats. */
   companions?: Id[];
+  policy?: HardAnchorPolicy;
 }): Promise<AdjudicationResult> {
   const { pack } = args;
+  const policy: HardAnchorPolicy = args.policy ?? 'causal';
   const scratch = cloneState(pack, args.state);
   let seq = scratch.lastSeq;
   const records: RecordDraft[] = [];
@@ -65,11 +68,12 @@ export async function adjudicateInterval(args: {
   for (const c of cands) {
     const decided = args.leap?.decided.get(c.event.id);
     if (decided) {
+      const decidedEff = effectiveClassification(pack, scratch, c.event.id, policy, c.lo);
       const r = decided(scratch);
       records.push(r);
       basis.push({ eventId: c.event.id, precondition: 'unknown', mode: 'model' });
       applyRecord(scratch, { ...r, sequence: ++seq, branchId: 'stage', commitId: 'stage' });
-      if (c.event.classification === 'HARD' && r.occurrences?.[0]) stagedHard.set(c.event.id, r.occurrences[0]);
+      if (decidedEff === 'HARD' && r.occurrences?.[0]) stagedHard.set(c.event.id, r.occurrences[0]);
       notes.push(`${formatTick(r.storyTime.lo)} ${c.event.title}: ${r.disposition} (time leap)`);
       continue;
     }
@@ -90,7 +94,9 @@ export async function adjudicateInterval(args: {
       }
       // no valid judgement: the ordinary handling of a closed window below
     }
-    const p = adjudicateDefault(pack, scratch, c, when);
+    const p = adjudicateDefault(pack, scratch, c, when, 'offscreen', policy);
+    const erosion = evaluateCausalErosion(pack, scratch, c.event.id, policy, when.lo);
+    const eff = erosion.effective;
     // live: the player kept 美琴 with them the whole afternoon, and 美琴与食蜂同车前往会场 (14:00) was settled as in the
     // original story — the reply recorded no beat of the afternoon, so nothing ruled it out. Who was with the player
     // at the start and at the end of the reply was with them in between: an event that needs one of them in that time
@@ -104,7 +110,7 @@ export async function adjudicateInterval(args: {
         if (!companionBodyOwner.has(bid)) companionBodyOwner.set(bid, cid);
       }
     }
-    const kept = inReply && c.event.classification !== 'HARD' && !args.leap ? c.event.entity_ids.filter((id) => companionBodyOwner.has(id)) : [];
+    const kept = inReply && eff !== 'HARD' && !args.leap ? c.event.entity_ids.filter((id) => companionBodyOwner.has(id)) : [];
     const keptNote = kept.length ? [`${kept.map((id) => {
       const via = companionBodyOwner.get(id);
       return via && via !== id ? `${scratchIndex.entityName(id)} (sharing the same physical body as ${scratchIndex.entityName(via)})` : scratchIndex.entityName(id);
@@ -112,14 +118,14 @@ export async function adjudicateInterval(args: {
     // The original route assumes the original situation. When actual play has recently involved this
     // event's characters, what they know or do may no longer fit it: let the model judge from actual play
     // (falling back to the original route if it cannot).
-    const play = (p.mode === 'deterministic' && p.record?.disposition === 'occurred' || kept.length) && c.event.classification !== 'HARD' && args.port && !args.leap ? [...keptNote, ...recentPlay(pack, scratch, c)] : [];
+    const play = (p.mode === 'deterministic' && p.record?.disposition === 'occurred' || kept.length) && eff !== 'HARD' && args.port && !args.leap ? [...keptNote, ...recentPlay(pack, scratch, c)] : [];
     if (play.length) {
       let judged = await modelAdjudicate(args, scratch, c, when, p.precondition, p.explanation, false, play);
       // live: 索绮特接受首个任务 was dropped because 佐天 "was at the track with 御坂" — she had been with them the
       // night before, and nothing in play put her anywhere at 09:00. The preconditions hold, so the event happens
       // offscreen unless an actual record rules it out: a participant shown busy during its window, or a lasting
       // change to one of its people (dead, injured, captured, moved), or one of its people with the player all along.
-      if (judged?.record?.disposition === 'omitted' && !kept.length && !rulesOut(pack, scratch, c, judged.cited || [])) {
+      if (judged?.record?.disposition === 'omitted' && !kept.length && erosion.tier === 'intact' && !rulesOut(pack, scratch, c, judged.cited || [])) {
         notes.push(`${c.event.title}: omission not backed by an actual record (${judged.record.dispositionReason || 'no reason'}) — original route kept`);
         judged = null;
       }
@@ -136,21 +142,21 @@ export async function adjudicateInterval(args: {
       records.push(p.record);
       basis.push({ eventId: c.event.id, precondition: p.precondition, mode: 'deterministic' });
       applyRecord(scratch, { ...p.record, sequence: ++seq, branchId: 'stage', commitId: 'stage' });
-      if (c.event.classification === 'HARD' && p.record.occurrences?.[0]) stagedHard.set(c.event.id, p.record.occurrences[0]);
+      if (eff === 'HARD' && p.record.occurrences?.[0]) stagedHard.set(c.event.id, p.record.occurrences[0]);
       notes.push(`${formatTick(when.lo)} ${c.event.title}: ${p.record.disposition}${p.record.disposition !== 'occurred' ? ' — ' + p.record.dispositionReason : ''}`);
       continue;
     }
     if (!args.port) throw new EngineError('provider_failure', `Event "${c.event.title}" needs model adjudication but no model is available`);
     // what actual play did with this event's characters matters as much when its preconditions are unknown
-    const playU = c.event.classification !== 'HARD' && !args.leap ? recentPlay(pack, scratch, c) : [];
+    const playU = eff !== 'HARD' && !args.leap ? recentPlay(pack, scratch, c) : [];
     const rec = await modelAdjudicate(args, scratch, c, when, p.precondition, p.explanation, false, playU);
     let result = rec;
-    if (!result && c.event.classification === 'HARD' && args.forcedAllowed) {
+    if (!result && eff === 'HARD' && args.forcedAllowed) {
       forcedUsed = true;
       result = await modelAdjudicate(args, scratch, c, when, p.precondition, p.explanation, true);
     }
     if (!result) {
-      if (c.event.classification === 'HARD') throw new EngineError('narrative_validation_failure', `Could not produce a valid adjudication for HARD "${c.event.title}" at ${formatTick(c.hi)}. The deadline cannot be skipped; retry or adjust the scene.`);
+      if (eff === 'HARD') throw new EngineError('narrative_validation_failure', `Could not produce a valid adjudication for HARD "${c.event.title}" at ${formatTick(c.hi)}. The deadline cannot be skipped; retry or adjust the scene.`);
       // No valid answer decides nothing: "the model did not answer" is not "the event did not happen". The turn
       // fails and can be retried; the event stays open.
       throw new EngineError('invalid_model_json', `The model gave no valid adjudication for "${c.event.title}" (${formatTick(c.lo)}); whether it happens is not decided without one. Use Retry.`);
@@ -159,7 +165,7 @@ export async function adjudicateInterval(args: {
     records.push(result.record);
     basis.push({ eventId: c.event.id, precondition: p.precondition, mode: 'model' });
     applyRecord(scratch, { ...result.record, sequence: ++seq, branchId: 'stage', commitId: 'stage' });
-    if (c.event.classification === 'HARD' && result.record.occurrences?.[0]) stagedHard.set(c.event.id, result.record.occurrences[0]);
+    if (eff === 'HARD' && result.record.occurrences?.[0]) stagedHard.set(c.event.id, result.record.occurrences[0]);
     notes.push(`${formatTick(result.record.storyTime.lo)} ${c.event.title}: ${result.record.disposition} — ${result.record.occurrences?.[0]?.account?.slice(0, 160) || result.record.dispositionReason}`);
   }
   return { records, basis, stagedHard, notes, forcedUsed };
@@ -204,7 +210,7 @@ const AFTER_STORY = 'Re-judge this event\'s result from everything the story has
 async function judgeUnderWay(args: Parameters<typeof adjudicateInterval>[0], scratch: WorldState, c: Candidate, note: string, when?: StoryTime): Promise<{ record: RecordDraft } | { stillUnderWay: true } | null> {
   const beats = [...scratch.occurrences.values()].filter((o) => o.inProgressOf === c.event.id).sort((a, b) => a.time.lo - b.time.lo);
   const w: StoryTime = when || { lo: Math.min(beats[0]?.time.lo ?? c.lo, c.hi), hi: Math.max(c.hi, ...beats.map((b) => b.time.hi)), precision: 'range' };
-  const p = adjudicateDefault(args.pack, scratch, c, w);
+  const p = adjudicateDefault(args.pack, scratch, c, w, 'offscreen', args.policy ?? 'causal');
   const play = [...new Set([...beats.map((o) => `${formatTick(o.time.lo)} ${o.title}: ${o.account}`), ...recentPlay(args.pack, scratch, c)])].slice(-16);
   const r = await modelAdjudicate({ ...args, toInclusive: w.hi }, scratch, c, w, p.precondition, [note, ...p.explanation], false, play);
   if (!r) return null;
@@ -227,7 +233,7 @@ export async function rejudgeWithAfterStory(args: Parameters<typeof adjudicateIn
     .flatMap((id) => { const o = scratch.occurrences.get(id); return o ? [o] : []; }).sort((a, b) => a.time.lo - b.time.lo);
   const c: Candidate = { event: ev, lo: t.lo, hi: t.hi };
   const w: StoryTime = { lo: Math.min(parts[0]?.time.lo ?? t.lo, t.hi), hi: Math.max(t.hi, ...parts.map((o) => o.time.hi)), precision: 'range' };
-  const p = adjudicateDefault(args.pack, scratch, c, w);
+  const p = adjudicateDefault(args.pack, scratch, c, w, 'offscreen', args.policy ?? 'causal');
   const play = [...new Set([...(prev ? [`${formatTick(prev.time.lo)} result so far (${d.disposition}): ${prev.account}`] : []), ...parts.map((o) => `${formatTick(o.time.lo)}${o.afterOf ? ' [after story]' : ''} ${o.title}: ${o.account}`)])].slice(-20);
   const r = await modelAdjudicate({ ...args, toInclusive: w.hi }, scratch, c, w, p.precondition, [AFTER_STORY, ...p.explanation], false, play);
   if (!r || r.postponed) return null;
@@ -261,9 +267,16 @@ async function modelAdjudicate(
   args: Parameters<typeof adjudicateInterval>[0], scratch: WorldState, c: Candidate, when: StoryTime, pre: string, explanation: string[], forced: boolean, play: string[] = [],
 ): Promise<{ record: RecordDraft; postponed?: boolean; cited?: string[] } | null> {
   const { pack } = args;
+  const policy: HardAnchorPolicy = args.policy ?? 'causal';
   const ev = c.event;
+  const erosion = evaluateCausalErosion(pack, scratch, ev.id, policy, when.lo);
+  const eff = erosion.effective;
   const input = {
-    candidate: { id: ev.id, title: ev.title, classification: ev.classification, required_description: ev.required_description, original_summary: ev.summary, window: { lo: ev.when.earliest, hi: ev.when.latest }, adjudication_window: { lo: formatTick(when.lo), hi: formatTick(when.hi) }, original_outcomes: ev.outcomes, original_effects: ev.canonical_effects, entities: ev.entity_ids },
+    candidate: {
+      id: ev.id, title: ev.title, classification: eff,
+      ...(ev.classification === 'HARD' && erosion.tier !== 'intact' ? { original_classification: 'HARD' as const, erosion_reason: erosion.reasons.join('; ') } : {}),
+      required_description: ev.required_description, original_summary: ev.summary, window: { lo: ev.when.earliest, hi: ev.when.latest }, adjudication_window: { lo: formatTick(when.lo), hi: formatTick(when.hi) }, original_outcomes: ev.outcomes, original_effects: ev.canonical_effects, entities: ev.entity_ids,
+    },
     original_preconditions_now: pre,
     ...(play.length ? { recent_actual_play_with_these_characters: play } : {}),
     // prerequisite events that happened differently in this playthrough: judge from what actually happened
@@ -286,9 +299,9 @@ async function modelAdjudicate(
   if (!a) return null;
   // a non-HARD event the model would put off, in a window that cannot be put off (not SOFT, or closing now): by the
   // model's own judgement it does not happen in its window
-  if (a.decision === 'postponed' && ev.classification !== 'HARD' && (ev.classification !== 'SOFT' || c.hi <= args.toInclusive)) a.decision = 'omitted';
+  if (a.decision === 'postponed' && eff !== 'HARD' && (eff !== 'SOFT' || c.hi <= args.toInclusive)) a.decision = 'omitted';
   // an event that does not happen has a reason, not an account
-  if (!a.account?.trim() && !(a.decision === 'omitted' && ev.classification !== 'HARD' && a.reason?.trim())) return null;
+  if (!a.account?.trim() && !(a.decision === 'omitted' && eff !== 'HARD' && a.reason?.trim())) return null;
   const effects: FactDelta[] = [];
   const asked = new Map<FactDelta, unknown>();
   // One bad effect no longer voids the whole judgement (live finding: "nana" for a character created in play,
@@ -345,13 +358,13 @@ async function modelAdjudicate(
     }
     for (const x of items) { const i = effects.indexOf(x.d); if (i >= 0) effects[i] = withUntil(x.d, x.u); }
   }
-  if (ev.classification === 'HARD') {
+  if (eff === 'HARD') {
     if (a.decision !== 'occurred') return null;
     for (const o of ev.outcomes) if (!effects.some((d) => deltaMeets(d, o))) return null;
     if (a.extraordinary && !forced) return null;
   }
   if (a.decision === 'postponed') {
-    if (ev.classification !== 'SOFT' || c.hi <= args.toInclusive) return null;
+    if (eff !== 'SOFT' || c.hi <= args.toInclusive) return null;
     return { record: null as never, postponed: true };
   }
   const occId = newId('occ');

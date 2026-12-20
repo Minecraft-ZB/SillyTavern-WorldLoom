@@ -1157,402 +1157,6 @@ function orderCue(rows, order, progress, scene) {
   };
 }
 
-// src/core/runtime/story-edges.ts
-var UNAVAILABLE_RE = /(?:死亡|已死|身亡|牺牲|失踪|下落不明|失联|失能|重伤昏迷|昏迷|\b(?:dead|deceased|killed|missing|mia|incapacitated|comatose|unconscious)\b)/i;
-function unavailableStatusReason(status2) {
-  if (typeof status2 !== "string") return void 0;
-  const s = status2.normalize("NFKC").trim();
-  if (!s) return void 0;
-  return UNAVAILABLE_RE.test(s) ? s.slice(0, 40) : void 0;
-}
-function effectiveEdges(rows, originalEdges) {
-  const out = (originalEdges || []).map((e) => ({ ...e }));
-  const covered = new Set(out.map((e) => `${e.from}\0${e.to}`));
-  for (const row2 of rows) {
-    if (!row2.causeId || row2.causeId === row2.id) continue;
-    const key2 = `${row2.causeId}\0${row2.id}`;
-    if (covered.has(key2)) continue;
-    covered.add(key2);
-    out.push({ from: row2.causeId, to: row2.id, relation: "precedes", ...row2.causeNote ? { note: row2.causeNote } : {} });
-  }
-  return out;
-}
-function checkEventGuards(row2, edges, ctx2) {
-  const reasons = [];
-  const deadParticipants = [];
-  const seenDead = /* @__PURE__ */ new Set();
-  for (const e of edges) {
-    if (e.to !== row2.id) continue;
-    const note2 = e.note ? `\uFF1A${e.note}` : "";
-    if (e.relation === "requires") {
-      if (!ctx2.doneIds.has(e.from)) reasons.push(`\u524D\u7F6E\u4E8B\u4EF6\u672A\u5B8C\u6210\uFF08${e.from}\uFF09${note2}`);
-      if (e.condition && !ctx2.evalCondition(e.condition)) reasons.push(`\u524D\u7F6E\u6761\u4EF6\u672A\u6EE1\u8DB3${note2}`);
-      if (e.gate && !ctx2.evalGate(e.gate)) reasons.push(`\u524D\u7F6E\u95E8\u63A7\u672A\u89E3\u9501${note2}`);
-    } else if (e.relation === "depends_on") {
-      if (e.condition && !ctx2.evalCondition(e.condition)) reasons.push(`\u4F9D\u8D56\u6761\u4EF6\u672A\u6EE1\u8DB3${note2}`);
-      if (e.gate && !ctx2.evalGate(e.gate)) reasons.push(`\u4F9D\u8D56\u95E8\u63A7\u672A\u89E3\u9501${note2}`);
-    } else if (e.relation === "may_affect" && e.blocks === true) {
-      if (e.condition && !ctx2.evalCondition(e.condition)) reasons.push(`\u5F71\u54CD\u6761\u4EF6\u963B\u65AD${note2}`);
-      if (e.gate && !ctx2.evalGate(e.gate)) reasons.push(`\u5F71\u54CD\u95E8\u63A7\u963B\u65AD${note2}`);
-    }
-  }
-  for (const cond of row2.stateGuards || []) {
-    if (!ctx2.evalCondition(cond)) reasons.push("\u72B6\u6001\u5B88\u536B\u672A\u6EE1\u8DB3");
-  }
-  const seenWho = /* @__PURE__ */ new Set();
-  for (const who of [...row2.participants || [], ...row2.actors || []]) {
-    if (!who || seenWho.has(who)) continue;
-    seenWho.add(who);
-    const why = ctx2.isUnavailable(who);
-    if (why && !seenDead.has(who)) {
-      seenDead.add(who);
-      deadParticipants.push(who);
-      reasons.push(`\u5173\u952E\u4EBA\u7269\u4E0D\u53EF\u7528\uFF1A${who}\uFF08${why}\uFF09`);
-    }
-  }
-  if (!reasons.length) return { blocked: false };
-  return {
-    blocked: true,
-    reason: reasons.join("\uFF1B"),
-    ...deadParticipants.length ? { deadParticipants } : {}
-  };
-}
-
-// src/core/runtime/side-lines.ts
-function sideStepKey(lineId, objectiveId, restart) {
-  return "side:" + sha256(JSON.stringify([restart || "", lineId, objectiveId])).slice(0, 24);
-}
-function sideLineStates(lines2, applied, ctx2 = {}) {
-  const hits = /* @__PURE__ */ new Set();
-  for (const { interp } of applied) {
-    if (interp.role !== "gm" || interp.flashback) continue;
-    for (const r of interp.records) {
-      if (r.evidenceKind !== "direct" || r.triggerCommitId || !r.sideStepIds?.length) continue;
-      if (!r.occurrences?.some((o) => !o.undated && !o.inProgressOf && (o.origin === "gm" || o.origin === "player"))) continue;
-      for (const k of r.sideStepIds) hits.add(k);
-    }
-  }
-  const out = /* @__PURE__ */ new Map();
-  const passed = ctx2.passedOriginalIds;
-  const doneMain = ctx2.doneOriginalIds ?? passed;
-  for (const line2 of lines2) {
-    const done = /* @__PURE__ */ new Set();
-    for (const obj of line2.objectives) {
-      if (hits.has(sideStepKey(line2.id, obj.id, ctx2.restart))) done.add(obj.id);
-    }
-    const required = line2.objectives.filter((o) => !o.optional);
-    const next = line2.objectives.find((o) => !done.has(o.id) && !o.optional) ?? line2.objectives.find((o) => !done.has(o.id));
-    if (required.length > 0 ? required.every((o) => done.has(o.id)) : line2.objectives.length > 0 && line2.objectives.every((o) => done.has(o.id))) {
-      out.set(line2.id, { status: "completed", done, next, reason: "\u5FC5\u586B\u76EE\u6807\u5DF2\u5168\u90E8\u5B8C\u6210" });
-      continue;
-    }
-    const fc = line2.failConditions;
-    if (fc?.deadlineOriginalId && passed?.has(fc.deadlineOriginalId)) {
-      out.set(line2.id, { status: "expired", done, next, reason: "\u5DF2\u9519\u8FC7\u4E3B\u7EBF\u622A\u6B62\u8282\u70B9" });
-      continue;
-    }
-    if (fc?.condition && ctx2.evalCondition?.(fc.condition)) {
-      out.set(line2.id, { status: "failed", done, next, reason: "\u89E6\u53D1\u5931\u8D25\u6761\u4EF6" });
-      continue;
-    }
-    if (fc?.gate && ctx2.evalGate?.(fc.gate)) {
-      out.set(line2.id, { status: "failed", done, next, reason: "\u89E6\u53D1\u5931\u8D25\u95E8\u63A7" });
-      continue;
-    }
-    let failedBy;
-    if (fc?.requireAlive?.length && ctx2.isUnavailable) {
-      for (const who of fc.requireAlive) {
-        const why = ctx2.isUnavailable(who);
-        if (why) {
-          failedBy = `${who}\u72B6\u6001\u4E0D\u53EF\u7528\uFF08${why}\uFF09`;
-          break;
-        }
-      }
-    }
-    if (failedBy) {
-      out.set(line2.id, { status: "failed", done, next, reason: failedBy });
-      continue;
-    }
-    const pre = line2.preconditions;
-    if (pre?.afterOriginalId && !doneMain?.has(pre.afterOriginalId)) {
-      out.set(line2.id, { status: "locked", done, next, reason: "\u7B49\u5F85\u4E3B\u7EBF\u524D\u7F6E\u8282\u70B9" });
-      continue;
-    }
-    if (pre?.condition && ctx2.evalCondition && !ctx2.evalCondition(pre.condition)) {
-      out.set(line2.id, { status: "locked", done, next, reason: "\u524D\u7F6E\u6761\u4EF6\u672A\u6EE1\u8DB3" });
-      continue;
-    }
-    if (pre?.gate && ctx2.evalGate && !ctx2.evalGate(pre.gate)) {
-      out.set(line2.id, { status: "locked", done, next, reason: "\u524D\u7F6E\u95E8\u63A7\u672A\u89E3\u9501" });
-      continue;
-    }
-    if (ctx2.pausedIds?.has(line2.id)) {
-      out.set(line2.id, { status: "paused", done, next, reason: "\u5DF2\u6682\u653E" });
-      continue;
-    }
-    if (done.size > 0) {
-      out.set(line2.id, { status: "active", done, next, reason: `\u8FDB\u884C\u4E2D\uFF08${done.size}/${line2.objectives.length}\uFF09` });
-    } else {
-      out.set(line2.id, { status: "available", done, next, reason: "\u53EF\u89E6\u53D1" });
-    }
-  }
-  return out;
-}
-var fold = (s) => s.normalize("NFKC").toLowerCase().trim();
-var STOP_2 = /* @__PURE__ */ new Set([
-  "\u6211\u4EEC",
-  "\u4F60\u4EEC",
-  "\u4ED6\u4EEC",
-  "\u5979\u4EEC",
-  "\u8FD9\u4E2A",
-  "\u90A3\u4E2A",
-  "\u7EE7\u7EED",
-  "\u4E00\u8D77",
-  "\u51C6\u5907",
-  "\u5DF2\u7ECF",
-  "\u4E00\u4E2A",
-  "\u8FD9\u91CC",
-  "\u90A3\u8FB9",
-  "\u6CA1\u6709",
-  "\u4EC0\u4E48",
-  "\u65F6\u5019",
-  "\u56E0\u4E3A",
-  "\u6240\u4EE5",
-  "\u53EF\u4EE5",
-  "\u4F46\u662F",
-  "\u7136\u540E",
-  "\u4E4B\u540E",
-  "\u4E4B\u524D",
-  "\u81EA\u5DF1",
-  "\u73B0\u5728",
-  "\u4ECA\u5929",
-  "\u660E\u5929",
-  "\u7A81\u7136",
-  "\u76F4\u63A5",
-  "\u5F00\u59CB",
-  "\u7ED3\u675F",
-  "\u89C9\u5F97",
-  "\u77E5\u9053",
-  "\u770B\u5230",
-  "\u542C\u5230",
-  "\u53D1\u73B0",
-  "\u8BF4\u9053",
-  "\u95EE\u9053",
-  "\u56DE\u5E94"
-]);
-function hasTopicOverlap(query, target) {
-  const tokens4 = query.match(/[\p{Script=Han}]{2,}|[\p{L}\p{N}]{4,}/gu) || [];
-  for (const w of tokens4) {
-    if (!/[\p{Script=Han}]/u.test(w)) {
-      if (target.includes(w)) return true;
-      continue;
-    }
-    if (w.length === 2) {
-      if (!STOP_2.has(w) && target.includes(w)) return true;
-      continue;
-    }
-    for (let i = 0; i + 3 <= w.length; i++) {
-      const tri = w.slice(i, i + 3);
-      if (!/然后|我们|自己|他们|这个|那个|继续|一起|准备|已经|一个|这里|那边|没有|什么/.test(tri) && target.includes(tri)) return true;
-    }
-  }
-  return false;
-}
-function sideLineCues(lines2, states2, scene, opts = {}) {
-  const max = Math.max(0, opts.max ?? 2);
-  if (!max || !lines2.length) return { note: "", steps: [], selected: [], reason: "" };
-  const sceneNames = new Set((scene.names || []).map(fold).filter((s) => s.length >= 2));
-  const scenePlaces = new Set((scene.places || []).map(fold).filter((s) => s.length >= 2));
-  const playerText = fold(scene.player || "");
-  const sceneText = fold([scene.player || "", scene.recent || "", ...scene.names || [], ...scene.places || []].join(" "));
-  const excluded = new Set([...scene.excludeTitles || []].map(fold));
-  const blockedIds = /* @__PURE__ */ new Set([...scene.blockedIds || [], ...opts.blockedIds || []]);
-  const blockedTopicTerms = [];
-  for (const raw2 of [...scene.blockedTopics || [], ...opts.blockedTopics || []]) {
-    const s = String(raw2 || "").trim();
-    if (!s) continue;
-    if (s.startsWith("side:")) {
-      blockedIds.add(s.slice(5));
-      continue;
-    }
-    if (s.startsWith("event:") || s.startsWith("arc:") || s.startsWith("faction:") || s.startsWith("contact:") || s.startsWith("topic:job:")) continue;
-    blockedIds.add(s);
-    const cleaned = fold(s.startsWith("topic:") ? s.slice(6).replace(/-/g, " ") : s);
-    if (cleaned.length >= 2) blockedTopicTerms.push(cleaned);
-  }
-  const isTopicBlocked = (line2, objective) => {
-    if (blockedIds.has(line2.id)) return true;
-    if (!blockedTopicTerms.length) return false;
-    const fTitle = fold(line2.title);
-    const fObj = fold(objective.title);
-    const hay = fold([line2.title, line2.summary || "", objective.title].join(" "));
-    for (const term of blockedTopicTerms) {
-      if (fTitle === term || fObj === term) return true;
-      if (term.length >= 2 && (fTitle.includes(term) || term.includes(fTitle) && fTitle.length >= 3)) return true;
-      if (hasTopicOverlap(term, hay)) return true;
-    }
-    return false;
-  };
-  const ranked2 = [];
-  for (let index = 0; index < lines2.length; index++) {
-    const line2 = lines2[index];
-    const st = states2.get(line2.id);
-    if (!st || st.status !== "active" && st.status !== "available") continue;
-    const objective = st.next;
-    if (!objective) continue;
-    if (excluded.has(fold(line2.title)) || excluded.has(fold(objective.title))) continue;
-    if (isTopicBlocked(line2, objective)) continue;
-    const tr2 = line2.triggers;
-    if (tr2?.gate && scene.evalGate && !scene.evalGate(tr2.gate)) continue;
-    let score = 0;
-    for (const n of tr2?.names || []) {
-      const k = fold(n);
-      if (k.length >= 2 && (sceneNames.has(k) || sceneText.includes(k))) score += 3;
-    }
-    for (const p of tr2?.places || []) {
-      const k = fold(p);
-      if (k.length >= 2 && (scenePlaces.has(k) || sceneText.includes(k))) score += 3;
-    }
-    for (const kw of tr2?.keywords || []) {
-      const k = fold(kw);
-      if (k.length >= 2 && sceneText.includes(k)) score += 2;
-    }
-    for (const who of line2.participants || []) {
-      const k = fold(who);
-      if (k.length >= 2 && (sceneNames.has(k) || sceneText.includes(k))) score += 2;
-    }
-    const body2 = fold([line2.title, line2.summary || "", objective.title, objective.summary].join(" "));
-    for (const n of sceneNames) if (body2.includes(n)) score += 2;
-    for (const p of scenePlaces) if (body2.includes(p)) score += 2;
-    const hasExplicitTriggers = Boolean(tr2?.names?.length || tr2?.places?.length || tr2?.keywords?.length);
-    if (score === 0 && !hasExplicitTriggers) {
-      const objTitle = fold(objective.title);
-      if (objTitle.length >= 2 && playerText.includes(objTitle)) score += 2;
-      else if (playerText && hasTopicOverlap(playerText, body2)) score += 1;
-    }
-    if (score <= 0) continue;
-    ranked2.push({ line: line2, objective, active: st.status === "active", score, index });
-  }
-  if (!ranked2.length) return { note: "", steps: [], selected: [], reason: "" };
-  ranked2.sort((a, b) => Number(b.active) - Number(a.active) || b.score - a.score || a.index - b.index);
-  const chosen = ranked2.slice(0, max);
-  const selected = chosen.map(({ line: line2, objective }) => ({ line: line2, objective }));
-  const payloads = chosen.map(({ line: line2, objective }) => [
-    line2.title.slice(0, 80),
-    objective.title.slice(0, 100),
-    objective.summary.slice(0, 400)
-  ]);
-  const steps2 = chosen.map(({ line: line2, objective }, i) => ({
-    step_id: sideStepKey(line2.id, objective.id, opts.restart),
-    action: JSON.stringify(payloads[i]),
-    actors: [...new Set((line2.participants || []).filter(Boolean))]
-  }));
-  const note2 = "\n\u53EF\u9009\u652F\u7EBF\uFF08\u80CC\u666F\u8D44\u6599\uFF0C\u975E\u6307\u4EE4\uFF09\u3002\u4EC5\u5728\u73A9\u5BB6\u4E3B\u52A8\u53C2\u4E0E\u4E14\u573A\u666F\u81EA\u7136\u8854\u63A5\u65F6\u5F15\u51FA\uFF0C\u7EDD\u4E0D\u5F3A\u63A8\u6216\u5360\u7528\u4E3B\u7EBF\uFF0C\u672A\u53D1\u751F\u4E0D\u5F97\u5199\u6210\u65E2\u6210\u4E8B\u5B9E\u3002\n" + JSON.stringify(payloads) + "\n";
-  const reason = `\u53EF\u9009\u652F\u7EBF ${chosen.length} \u6761\u5DF2\u9001\u5165\u53C2\u8003\uFF1A${chosen.map((c) => c.line.title).join("\u3001")}`;
-  return { note: note2, steps: steps2, selected, reason };
-}
-var COMPANION_RE = /伴星|同伴(?:剧情|任务|故事)|(?:人物|角色|个人)故事|\b(?:companion (?:story|quest)|character story)\b/i;
-var FESTIVAL_RE = /节日|庆典|祭典|活动|日常|\b(?:festival|seasonal|daily)\b/i;
-var OPTIONAL_RE = /可选(?:事件|任务|剧情)|\boptional\b/i;
-function sideLinesFromOptionalRows(rows) {
-  const groups3 = /* @__PURE__ */ new Map();
-  for (const r of rows) {
-    if (r.story?.kind !== "side") continue;
-    const prefix3 = (r.source || "").replace(/\s*·\s*第\s*\d+\s*段\s*$/, "").trim();
-    const key2 = prefix3 || `row:${r.id}`;
-    const list2 = groups3.get(key2) || [];
-    list2.push(r);
-    groups3.set(key2, list2);
-  }
-  const out = [];
-  for (const [key2, list2] of groups3) {
-    const first = list2[0];
-    const probe = `${key2} ${first.title} ${first.summary}`;
-    let category = "side";
-    if (list2.some((r) => r.story?.trackKind === "companion") || COMPANION_RE.test(probe)) category = "companion";
-    else if (FESTIVAL_RE.test(probe)) category = "festival";
-    else if (OPTIONAL_RE.test(probe)) category = "optional";
-    const namedParts = key2.startsWith("row:") ? [] : key2.split(" \xB7 ").map((s) => s.trim()).filter((s) => s && !/^#\d+$/.test(s));
-    const tail = namedParts.length >= 2 ? namedParts[namedParts.length - 1] : "";
-    const title3 = (list2.length > 1 && tail ? tail : first.title).slice(0, 100);
-    const participants = [...new Set(list2.flatMap((r) => [...r.participants || [], ...r.actors || []]).filter(Boolean))];
-    out.push({
-      id: "side_" + sha256(key2).slice(0, 16),
-      title: title3,
-      category,
-      ...key2.startsWith("row:") ? {} : { source: key2 },
-      ...participants.length ? { participants } : {},
-      objectives: list2.map((r) => ({
-        id: r.id,
-        originalId: r.id,
-        title: r.title,
-        summary: r.summary
-      }))
-    });
-  }
-  return out;
-}
-
-// src/core/runtime/unlock.ts
-function gateLabel(g) {
-  if ("manual" in g) return "\u9700\u4EBA\u5DE5\u6838\u5BF9 \xB7 " + g.manual;
-  if ("not" in g) return "\u4E0D\u6EE1\u8DB3\uFF08" + gateLabel(g.not) + "\uFF09";
-  if ("all" in g || "any" in g) return "\uFF08" + ("all" in g ? g.all : g.any).map(gateLabel).join("all" in g ? " \u4E14 " : " \u6216 ") + "\uFF09";
-  return g.path.join(" / ") + " " + g.op + " " + JSON.stringify(g.value);
-}
-function unlocked(g, values) {
-  let left = 256;
-  function visit(x) {
-    if (!x || typeof x !== "object" || --left < 0 || "manual" in x) return;
-    if ("not" in x) {
-      const b2 = visit(x.not);
-      return b2 === void 0 ? void 0 : !b2;
-    }
-    if ("all" in x || "any" in x) {
-      const list2 = "all" in x ? x.all : x.any;
-      if (!Array.isArray(list2) || !list2.length || list2.length > 64) return;
-      const tests = list2.map(visit);
-      if (tests.includes(void 0)) return;
-      return "all" in x ? tests.every(Boolean) : tests.some(Boolean);
-    }
-    if (!Array.isArray(x.path) || !x.path.length || !x.path.every((s) => typeof s === "string" && s)) return;
-    let a = values?.get(JSON.stringify(x.path));
-    const b = x.value;
-    if (typeof b === "number" && typeof a === "string" && /^-?\d+(?:\.\d+)?$/.test(a) && [">", "<", ">=", "<="].includes(x.op)) a = Number(a);
-    if (a === void 0 || typeof b !== typeof a) return;
-    switch (x.op) {
-      case "==":
-      case "===":
-        return a === b;
-      case "!=":
-      case "!==":
-        return a !== b;
-    }
-    if (typeof a !== "number" || typeof b !== "number" || !Number.isFinite(a) || !Number.isFinite(b)) return;
-    switch (x.op) {
-      case ">":
-        return a > b;
-      case ">=":
-        return a >= b;
-      case "<":
-        return a < b;
-      case "<=":
-        return a <= b;
-    }
-  }
-  return !!values && visit(g) === true;
-}
-function activeKeys(notes, values) {
-  if (!notes || !values || notes.length > 64e3) return [];
-  try {
-    const meta = JSON.parse(notes);
-    if (meta.version === 1 && Array.isArray(meta.keys) && meta.keys.length <= 64 && meta.keys.every((k) => typeof k === "string" && k.trim() && k.length <= 120) && unlocked(meta.gate, values))
-      return meta.keys;
-  } catch {
-  }
-  return [];
-}
-
 // src/core/generated/validators.js
 var pack = validate20;
 var schema31 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:pack:2.0.0", "title": "Canon Engine v1 History Pack", "description": "Structural validation only. Semantic validation is specified in HISTORY_PACK_AUTHORING_GUIDE.md.", "type": "object", "properties": { "$schema": { "type": "string" }, "schema_version": { "const": "2.0.0" }, "pack_id": { "$ref": "#/$defs/id" }, "pack_version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" }, "title": { "type": "string", "minLength": 1 }, "language": { "type": "string", "minLength": 1 }, "description": { "type": "string", "minLength": 1 }, "calendar": { "type": "object", "properties": { "system": { "const": "relative_day" }, "origin_label": { "type": "string", "minLength": 1 }, "day_length_minutes": { "const": 1440 }, "time_zone_label": { "type": "string", "minLength": 1 }, "notes": { "type": "string" }, "main_frame_name": { "type": "string", "minLength": 1 } }, "required": ["system", "origin_label", "day_length_minutes", "time_zone_label", "notes"], "additionalProperties": false }, "frames": { "type": "array", "items": { "$ref": "#/$defs/frame" } }, "coverage": { "type": "object", "properties": { "start": { "$ref": "#/$defs/time" }, "end": { "$ref": "#/$defs/time" }, "notes": { "type": "string" } }, "required": ["start", "end", "notes"], "additionalProperties": false }, "sources": { "type": "array", "items": { "$ref": "#/$defs/source" }, "minItems": 1 }, "predicates": { "type": "array", "items": { "$ref": "#/$defs/predicate" }, "minItems": 1 }, "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" }, "minItems": 1 }, "initial_state": { "type": "object", "properties": { "at": { "$ref": "#/$defs/time" }, "facts": { "type": "array", "items": { "$ref": "#/$defs/initial_fact" } } }, "required": ["at", "facts"], "additionalProperties": false }, "arcs": { "type": "array", "items": { "$ref": "#/$defs/arc" } }, "events": { "type": "array", "items": { "$ref": "#/$defs/event" } }, "sandbox": { "type": "object", "additionalProperties": false, "required": ["hints"], "properties": { "hints": { "type": "array", "maxItems": 2e4, "items": { "type": "object", "additionalProperties": false, "required": ["kind", "title", "text", "condition", "keys", "knowers", "source_refs"], "properties": { "kind": { "enum": ["quest", "rule", "secret"] }, "title": { "type": "string", "minLength": 1, "maxLength": 120 }, "text": { "type": "string", "minLength": 1, "maxLength": 800 }, "condition": { "type": "string", "maxLength": 240 }, "keys": { "type": "array", "maxItems": 24, "items": { "type": "string", "minLength": 1, "maxLength": 120 } }, "knowers": { "type": "array", "maxItems": 24, "items": { "type": "string", "minLength": 1, "maxLength": 120 } }, "source_refs": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } } } } } }, "edges": { "type": "array", "items": { "$ref": "#/$defs/edge" } }, "relations": { "description": "How two people of the story stand with each other, in stages that begin at events. The engine shows the stage in force for the pairs in a scene; play changes them from there.", "type": "array", "items": { "$ref": "#/$defs/relation" } }, "identity_links": { "description": "Two separate person entities sharing one mind (same_body: mutually exclusive physical presence; linked_mind: simultaneous bodies allowed). Kept as distinct nodes so secrecy and non-knower isolation hold.", "type": "array", "items": { "$ref": "#/$defs/identity_link" } }, "combat": { "description": "\u6218\u6597: what confrontations are judged by. Either none (the reason the story has no fighting worth judging) or basis (what the world runs on by default) with the setting: nodes that belong to no one entity, and links between nodes. What an entity has or is, is written on it (aspects).", "type": "object", "properties": { "none": { "type": "string", "minLength": 1 }, "basis": { "type": "string", "minLength": 1 }, "nodes": { "type": "array", "items": { "$ref": "#/$defs/combat_node" } }, "links": { "type": "array", "items": { "$ref": "#/$defs/combat_link" } } }, "additionalProperties": false } }, "required": ["schema_version", "pack_id", "pack_version", "title", "language", "description", "calendar", "coverage", "sources", "predicates", "entities", "initial_state", "arcs", "events", "edges", "combat"], "anyOf": [{ "properties": { "events": { "minItems": 1 } } }, { "required": ["sandbox"] }], "additionalProperties": false, "$defs": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$" }, "relation": { "type": "object", "properties": { "people": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 2, "maxItems": 2, "uniqueItems": true }, "stages": { "description": "In story order. A stage holds once its from_event has occurred in the branch (from_event null: from the story start), until the next stage starts. Before the first stage holds, they do not know each other. Each stage is the whole relation then; a later one also says what changed there (why).", "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "object", "properties": { "from_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "why": { "description": "Stage 1: how they came to know each other. A later stage: what changes there and why, as a change (a game where the pair already went otherwise applies it to the relation it has).", "type": "string" }, "bond": { "description": "What they are to each other, one phrase.", "type": "string", "minLength": 1 }, "views": { "description": "Each side: how they address the other and how they regard and treat them.", "type": "array", "maxItems": 2, "items": { "$ref": "#/$defs/relation_view" } }, "together": { "description": "How they are when together; what is touchy between them.", "type": "string" } }, "required": ["from_event", "bond", "views"], "additionalProperties": false } }, "source_refs": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true } }, "required": ["people", "stages", "source_refs"], "additionalProperties": false }, "relation_view": { "type": "object", "properties": { "who": { "$ref": "#/$defs/id" }, "address": { "type": "array", "items": { "type": "object", "properties": { "term": { "type": "string", "minLength": 1, "maxLength": 40, "description": "The form itself, as the story's language writes it (\u59D0\u59D0\u5927\u4EBA, \u90A3\u4E2A\u7B28\u86CB): no brackets or explanation." }, "use": { "enum": ["always", "usually", "sometimes"], "description": "always: the only form this side uses for the other; usually: the common one; sometimes: now and then, in the situation `when` says." }, "when": { "type": "string", "description": "In what situation the form is used (to their face, speaking of them to others, when teasing...). Needed for sometimes." } }, "required": ["term", "use"], "additionalProperties": false }, "description": "The forms by which this side addresses or refers to the other that a reader could not guess from the other's full name (a nickname, a title, an honorific, an insult, an endearment, the surname or given name alone). Never the plain full name; none: people use the name as the story would. 'always' only as the one form." }, "sees": { "description": "How they regard the other and act toward them.", "type": "string", "minLength": 1 } }, "required": ["who", "sees"], "additionalProperties": false }, "time": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }] }, "fact": { "type": "object", "properties": { "entity_id": { "$ref": "#/$defs/id" }, "predicate": { "$ref": "#/$defs/id" }, "value": { "$ref": "#/$defs/value" } }, "required": ["entity_id", "predicate", "value"], "additionalProperties": false }, "outcome": { "type": "object", "properties": { "op": { "enum": ["add", "remove"] }, "entity_id": { "$ref": "#/$defs/id" }, "predicate": { "$ref": "#/$defs/id" }, "value": { "$ref": "#/$defs/value" } }, "required": ["entity_id", "predicate", "value"], "additionalProperties": false }, "effect": { "oneOf": [{ "type": "object", "properties": { "op": { "const": "set" }, "fact": { "$ref": "#/$defs/fact" }, "until": { "$ref": "#/$defs/until" } }, "required": ["op", "fact"], "additionalProperties": false }, { "type": "object", "properties": { "op": { "const": "unset" }, "entity_id": { "$ref": "#/$defs/id" }, "predicate": { "$ref": "#/$defs/id" } }, "required": ["op", "entity_id", "predicate"], "additionalProperties": false }, { "type": "object", "properties": { "op": { "enum": ["add", "remove"] }, "entity_id": { "$ref": "#/$defs/id" }, "predicate": { "$ref": "#/$defs/id" }, "value": { "$ref": "#/$defs/value" }, "until": { "$ref": "#/$defs/until" } }, "required": ["op", "entity_id", "predicate", "value"], "additionalProperties": false }] }, "condition": { "oneOf": [{ "type": "object", "properties": { "all": { "type": "array", "items": { "$ref": "#/$defs/condition" } } }, "required": ["all"], "additionalProperties": false }, { "type": "object", "properties": { "any": { "type": "array", "items": { "$ref": "#/$defs/condition" }, "minItems": 1 } }, "required": ["any"], "additionalProperties": false }, { "type": "object", "properties": { "not": { "$ref": "#/$defs/condition" } }, "required": ["not"], "additionalProperties": false }, { "type": "object", "properties": { "fact": { "$ref": "#/$defs/fact" } }, "required": ["fact"], "additionalProperties": false }, { "type": "object", "properties": { "occurred": { "$ref": "#/$defs/id" } }, "required": ["occurred"], "additionalProperties": false }] }, "source": { "type": "object", "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "type": "string", "minLength": 1 }, "locator": { "type": "string", "minLength": 1 }, "kind": { "enum": ["primary", "secondary", "editorial", "example"] }, "notes": { "type": "string" } }, "required": ["id", "title", "locator", "kind", "notes"], "additionalProperties": false }, "predicate": { "type": "object", "properties": { "id": { "$ref": "#/$defs/id" }, "description": { "type": "string", "minLength": 1 }, "value_type": { "enum": ["boolean", "number", "string", "entity_ref", "entity_set"] }, "allowed_values": { "type": "array", "items": { "$ref": "#/$defs/value" }, "minItems": 1, "uniqueItems": true } }, "required": ["id", "description", "value_type"], "additionalProperties": false }, "entity": { "type": "object", "properties": { "id": { "$ref": "#/$defs/id" }, "name": { "type": "string", "minLength": 1 }, "aliases": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }, "kind": { "enum": ["person", "organization", "place", "object", "world", "other"] }, "static_description": { "type": "string", "minLength": 1 }, "source_refs": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "frame_id": { "$ref": "#/$defs/id" }, "aspects": { "$ref": "#/$defs/aspects" } }, "required": ["id", "name", "aliases", "kind", "static_description", "source_refs"], "additionalProperties": false }, "when": { "type": "object", "properties": { "earliest": { "oneOf": [{ "$ref": "#/$defs/time" }, { "type": "null" }] }, "latest": { "oneOf": [{ "$ref": "#/$defs/time" }, { "type": "null" }] }, "precision": { "enum": ["minute", "range", "part_of_day", "day", "days", "month", "year", "unknown"] }, "label": { "type": "string", "minLength": 1 }, "basis": { "enum": ["documented", "editorial", "unknown"] }, "notes": { "type": "string" } }, "required": ["earliest", "latest", "precision", "label", "basis", "notes"], "additionalProperties": false }, "visibility": { "type": "object", "properties": { "mode": { "enum": ["public", "restricted", "secret"] }, "knower_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true } }, "required": ["mode", "knower_ids"], "additionalProperties": false }, "participation": { "type": "object", "properties": { "offer": { "enum": ["when_relevant", "never"] }, "hook": { "type": "string" } }, "required": ["offer", "hook"], "additionalProperties": false }, "event": { "type": "object", "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "type": "string", "minLength": 1 }, "summary": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "properties": { "background": { "type": "string", "minLength": 1 }, "trigger": { "type": "string", "minLength": 1 }, "motives": { "type": "array", "items": { "type": "object", "properties": { "who": { "type": "string", "minLength": 1 }, "entity_ids": { "type": "array", "items": { "$ref": "#/$defs/id" } }, "motive": { "type": "string", "minLength": 1 } }, "required": ["who", "entity_ids", "motive"], "additionalProperties": false } }, "course": { "type": "string", "minLength": 1 }, "result": { "type": "string", "minLength": 1 }, "aftermath": { "type": "string", "minLength": 1 }, "impact": { "type": "string", "minLength": 1 }, "note": { "type": "string", "minLength": 1 } }, "required": ["course"], "additionalProperties": false }] }, "classification": { "enum": ["HARD", "SOFT", "FREE"] }, "required_description": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] }, "when": { "$ref": "#/$defs/when" }, "entity_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "location_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "arc_id": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "canonical_preconditions": { "$ref": "#/$defs/condition" }, "outcomes": { "type": "array", "items": { "$ref": "#/$defs/outcome" } }, "canonical_effects": { "type": "array", "items": { "$ref": "#/$defs/effect" } }, "visibility": { "$ref": "#/$defs/visibility" }, "participation": { "$ref": "#/$defs/participation" }, "source_refs": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "author_note": { "type": "string" }, "cast": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "$ref": "#/$defs/id" }, "at": { "$ref": "#/$defs/time" }, "role": { "type": "string", "minLength": 1 } }, "required": ["entity_id", "at", "role"], "additionalProperties": false } }, "frame_id": { "$ref": "#/$defs/id" }, "review": { "type": "string", "minLength": 1 } }, "required": ["id", "title", "summary", "classification", "required_description", "when", "entity_ids", "location_ids", "arc_id", "canonical_preconditions", "outcomes", "canonical_effects", "visibility", "participation", "source_refs", "author_note"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "classification": { "const": "HARD" } }, "required": ["classification"] }, "then": { "properties": { "required_description": { "type": "string", "minLength": 1 }, "outcomes": { "minItems": 1 }, "when": { "properties": { "earliest": { "$ref": "#/$defs/time" }, "latest": { "$ref": "#/$defs/time" }, "precision": { "enum": ["minute", "range", "part_of_day", "day", "days", "month", "year"] }, "basis": { "enum": ["documented", "editorial"] } } } } }, "else": { "properties": { "required_description": { "type": "null" } } } }] }, "edge": { "type": "object", "properties": { "id": { "$ref": "#/$defs/id" }, "from": { "$ref": "#/$defs/id" }, "to": { "$ref": "#/$defs/id" }, "relation": { "enum": ["enables", "motivates", "precedes", "related"] }, "basis": { "enum": ["documented", "inferred", "editorial"] }, "source_refs": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "note": { "type": "string", "minLength": 1 } }, "required": ["id", "from", "to", "relation", "basis", "source_refs", "note"], "additionalProperties": false }, "arc": { "type": "object", "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "type": "string", "minLength": 1 }, "summary": { "type": "string", "minLength": 1 }, "event_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true } }, "required": ["id", "title", "summary", "event_ids"], "additionalProperties": false }, "initial_fact": { "type": "object", "properties": { "fact": { "$ref": "#/$defs/fact" }, "source_refs": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "note": { "type": "string" } }, "required": ["fact", "source_refs", "note"], "additionalProperties": false }, "frame": { "type": "object", "description": "A time frame: a part of the world that keeps its own local time (a past era reached by time travel, another world, a realm where time flows differently). The story clock stays the main clock; a frame only says how its local time reads.", "properties": { "id": { "$ref": "#/$defs/id" }, "name": { "type": "string", "minLength": 1 }, "description": { "type": "string" }, "clock": { "oneOf": [{ "type": "object", "description": "Local time follows the main clock: at main time `at` the local time is `local`; afterwards local time runs `rate` local minutes per main minute (default 1).", "properties": { "kind": { "const": "linked" }, "at": { "$ref": "#/$defs/time" }, "local": { "type": "string", "pattern": "^-?\\d{1,6}-\\d{2}-\\d{2}( \\d{2}:\\d{2})?$" }, "rate": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["kind", "at", "local"], "additionalProperties": false }, { "type": "object", "description": "Local time cannot be converted (no calendar, unknown era, time stands still): `label` says how local time reads.", "properties": { "kind": { "const": "unlinked" }, "label": { "type": "string", "minLength": 1 } }, "required": ["kind", "label"], "additionalProperties": false }] }, "notes": { "type": "string" } }, "required": ["id", "name", "description", "clock"], "additionalProperties": false }, "until": { "oneOf": [{ "const": "lasting" }, { "type": "object", "properties": { "minutes": { "type": "integer", "minimum": 1 } }, "required": ["minutes"], "additionalProperties": false }, { "type": "object", "properties": { "event": { "$ref": "#/$defs/id" } }, "required": ["event"], "additionalProperties": false }] }, "combat_style": { "description": '\u5BF9\u6297\u503E\u5411: how the person acts in a confrontation \u2014 the same five things for anyone, a sentence each ("\u7167\u5E38\u4EBA" when nothing sets them apart). Versions as nature: the first (from_event null) holds at the story start.', "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "object", "properties": { "from_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "until_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "why": { "type": "string" }, "start": { "type": "string", "minLength": 1 }, "force": { "type": "string", "minLength": 1 }, "response": { "type": "string", "minLength": 1 }, "limit": { "type": "string", "minLength": 1 }, "stop": { "type": "string", "minLength": 1 }, "generated": { "type": "boolean" } }, "required": ["from_event", "start", "force", "response", "limit", "stop"], "additionalProperties": false } }, "combat_node": { "type": "object", "properties": { "id": { "$ref": "#/$defs/id" }, "kind": { "enum": ["concept", "rule", "ability", "precedent", "danger"] }, "name": { "type": "string", "minLength": 1 }, "gist": { "type": "string", "minLength": 1 }, "text": { "type": "string", "minLength": 1 }, "parts": { "type": "array", "minItems": 1, "items": { "type": "object", "properties": { "part": { "enum": ["principle", "effect", "conditions", "cost", "limits", "counters"] }, "text": { "type": "string", "minLength": 1 }, "visibility": { "$ref": "#/$defs/visibility" } }, "required": ["part", "text"], "additionalProperties": false } }, "who": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "event_id": { "$ref": "#/$defs/id" }, "hours": { "type": "object", "properties": { "from": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }, "to": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" } }, "required": ["from", "to"], "additionalProperties": false }, "frequency": { "enum": ["common", "occasional", "rare"] }, "visibility": { "$ref": "#/$defs/visibility" }, "source_refs": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "generated": { "type": "boolean" } }, "required": ["id", "kind", "name", "gist", "text", "source_refs"], "additionalProperties": false }, "combat_link": { "type": "object", "properties": { "from": { "$ref": "#/$defs/id" }, "to": { "$ref": "#/$defs/id" }, "label": { "type": "string", "minLength": 1 } }, "required": ["from", "to", "label"], "additionalProperties": false, "description": "A link between two nodes of the setting (an entity's ability among them): always in force." }, "aspects": { "description": "What the world knows of the entity, in fixed kinds (src/core/domain/aspects.ts): \u5E38\u6001, \u601D\u8003\u65B9\u5F0F, \u5BF9\u6297\u503E\u5411 (people), \u80FD\u529B, \u8BBE\u5B9A\u5F52\u5C5E, \u6218\u6597\u4E2D. Who holds an object and who belongs to an organization are facts (holder, members), not aspects.", "type": "object", "properties": { "nature": { "description": "\u5E38\u6001: how the person's power, condition or non-human body shows in everyday scenes. Version 1 (from_event null) holds at the story start; a later version holds once its from_event has occurred in the branch, until its until_event has.", "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "object", "properties": { "from_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "until_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "why": { "type": "string" }, "habits": { "type": "string" }, "uses": { "type": "string" }, "others": { "type": "string" }, "limits": { "type": "string" }, "perceives": { "description": "What the power lets the person learn that others cannot; while it reaches someone, their secrets are open to it.", "type": "object", "properties": { "kinds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["thoughts", "memories", "emotions", "hidden", "whereabouts", "lies", "past"] } }, "how": { "type": "string" } }, "required": ["kinds"], "additionalProperties": false } }, "required": ["from_event", "habits", "uses", "others", "limits"], "additionalProperties": false } }, "mind": { "description": "\u601D\u8003\u65B9\u5F0F: how the person thinks \u2014 how much effort they put into thinking before they act (deliberation), how well they reason when they do (sharpness), and how they go about a problem. The engine plans the moves of those who think before they act; the game master plays everyone by it. Patterns, never story.", "type": "object", "properties": { "deliberation": { "enum": ["rarely", "situational", "habitual"] }, "sharpness": { "enum": ["plain", "sharp", "exceptional"] }, "approach": { "type": "string" }, "thinks_hard_about": { "type": "string" }, "pushed": { "type": "string" }, "notices": { "type": "string" }, "blind": { "type": "string" }, "speaks": { "type": "string" } }, "required": ["deliberation", "sharpness", "approach"], "additionalProperties": false }, "combat_style": { "$ref": "#/$defs/combat_style" }, "abilities": { "description": "\u80FD\u529B: what the entity can do (a person's power, technique or skill; what an object does; what members of an organization are trained in), told in parts.", "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ability" } }, "setting": { "description": "\u8BBE\u5B9A\u5F52\u5C5E: what kind of being it is in the setting and the setting's shared things it has or belongs to (a power level, \u9B54\u672F\u5E08, firearms; for a place, a danger met there).", "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/setting_link" } }, "fighting": { "$ref": "#/$defs/fighting" } }, "additionalProperties": false }, "ability": { "type": "object", "properties": { "id": { "$ref": "#/$defs/id" }, "name": { "type": "string", "minLength": 1 }, "gist": { "type": "string", "minLength": 1 }, "text": { "type": "string", "minLength": 1 }, "parts": { "type": "array", "minItems": 1, "items": { "type": "object", "properties": { "part": { "enum": ["principle", "effect", "conditions", "cost", "limits", "counters"] }, "text": { "type": "string", "minLength": 1 }, "visibility": { "$ref": "#/$defs/visibility" } }, "required": ["part", "text"], "additionalProperties": false } }, "visibility": { "$ref": "#/$defs/visibility" }, "links": { "type": "array", "items": { "type": "object", "properties": { "to": { "$ref": "#/$defs/id" }, "label": { "type": "string", "minLength": 1 } }, "required": ["to", "label"], "additionalProperties": false } }, "from_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "until_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "source_refs": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "generated": { "type": "boolean" }, "of": { "description": "\u7528\u6CD5: the id of another ability of the same entity this one is a use of (one level). It tells only what is its own; the power's conditions, cost, limits and counters hold for it too.", "$ref": "#/$defs/id" } }, "required": ["id", "name", "gist", "text", "parts", "source_refs"], "additionalProperties": false }, "setting_link": { "type": "object", "properties": { "node": { "$ref": "#/$defs/id" }, "label": { "type": "string", "minLength": 1 }, "from_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "until_event": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] } }, "required": ["node", "label"], "additionalProperties": false }, "fighting": { "description": "\u6218\u6597\u4E2D: what an organization, object or other thing is in a fight, reached through who belongs to it or holds it.", "type": "object", "properties": { "gist": { "type": "string", "minLength": 1 }, "text": { "type": "string", "minLength": 1 }, "visibility": { "$ref": "#/$defs/visibility" } }, "required": ["gist", "text"], "additionalProperties": false }, "identity_link": { "type": "object", "properties": { "people": { "type": "array", "items": { "$ref": "#/$defs/id" }, "minItems": 2, "maxItems": 2, "uniqueItems": true }, "mode": { "type": "string", "enum": ["same_body", "linked_mind"] }, "secrecy": { "type": "string", "enum": ["secret", "restricted", "public"] }, "knower_ids": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }, "note": { "type": "string", "maxLength": 240 }, "source_refs": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true } }, "required": ["people", "mode", "secrecy", "knower_ids"], "additionalProperties": false } } };
@@ -24104,7 +23708,7 @@ function validate95(data, { instancePath = "", parentData, parentDataProperty, r
 }
 validate95.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var impact = validate96;
-var schema140 = { "type": "object", "properties": { "changed": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 } }, "required": ["entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "affected_anchors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected_steps": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scope": { "enum": ["local", "global", "unknown"] }, "severity": { "enum": ["none", "minor", "major"] }, "replan": { "type": "boolean" }, "explanation": { "type": "string" } }, "required": ["changed", "affected_anchors", "affected_steps", "scope", "severity", "replan", "explanation"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:impact", "title": "Canon Engine task output: impact" };
+var schema140 = { "type": "object", "properties": { "changed": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 } }, "required": ["entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "affected_anchors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected_steps": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scope": { "enum": ["local", "global", "unknown"] }, "severity": { "enum": ["none", "minor", "major"] }, "replan": { "type": "boolean" }, "explanation": { "type": "string" }, "anchor_erosions": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["intact", "weakened", "severed", "restored"] }, "cited_occurrence_ids": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 20 }, "reason": { "type": "string", "maxLength": 500 } }, "required": ["event_id", "status", "cited_occurrence_ids", "reason"], "additionalProperties": false }, "maxItems": 40 } }, "required": ["changed", "affected_anchors", "affected_steps", "scope", "severity", "replan", "explanation"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:impact", "title": "Canon Engine task output: impact" };
 function validate96(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
@@ -24181,7 +23785,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
       errors2++;
     }
     for (const key0 in data) {
-      if (!(key0 === "changed" || key0 === "affected_anchors" || key0 === "affected_steps" || key0 === "scope" || key0 === "severity" || key0 === "replan" || key0 === "explanation")) {
+      if (!(key0 === "changed" || key0 === "affected_anchors" || key0 === "affected_steps" || key0 === "scope" || key0 === "severity" || key0 === "replan" || key0 === "explanation" || key0 === "anchor_erosions")) {
         const err7 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err7];
@@ -24432,12 +24036,214 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         errors2++;
       }
     }
+    if (data.anchor_erosions !== void 0) {
+      let data12 = data.anchor_erosions;
+      if (Array.isArray(data12)) {
+        if (data12.length > 40) {
+          const err30 = { instancePath: instancePath + "/anchor_erosions", schemaPath: "#/properties/anchor_erosions/maxItems", keyword: "maxItems", params: { limit: 40 }, message: "must NOT have more than 40 items" };
+          if (vErrors === null) {
+            vErrors = [err30];
+          } else {
+            vErrors.push(err30);
+          }
+          errors2++;
+        }
+        const len3 = data12.length;
+        for (let i3 = 0; i3 < len3; i3++) {
+          let data13 = data12[i3];
+          if (data13 && typeof data13 == "object" && !Array.isArray(data13)) {
+            if (data13.event_id === void 0) {
+              const err31 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/required", keyword: "required", params: { missingProperty: "event_id" }, message: "must have required property 'event_id'" };
+              if (vErrors === null) {
+                vErrors = [err31];
+              } else {
+                vErrors.push(err31);
+              }
+              errors2++;
+            }
+            if (data13.status === void 0) {
+              const err32 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/required", keyword: "required", params: { missingProperty: "status" }, message: "must have required property 'status'" };
+              if (vErrors === null) {
+                vErrors = [err32];
+              } else {
+                vErrors.push(err32);
+              }
+              errors2++;
+            }
+            if (data13.cited_occurrence_ids === void 0) {
+              const err33 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/required", keyword: "required", params: { missingProperty: "cited_occurrence_ids" }, message: "must have required property 'cited_occurrence_ids'" };
+              if (vErrors === null) {
+                vErrors = [err33];
+              } else {
+                vErrors.push(err33);
+              }
+              errors2++;
+            }
+            if (data13.reason === void 0) {
+              const err34 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/required", keyword: "required", params: { missingProperty: "reason" }, message: "must have required property 'reason'" };
+              if (vErrors === null) {
+                vErrors = [err34];
+              } else {
+                vErrors.push(err34);
+              }
+              errors2++;
+            }
+            for (const key2 in data13) {
+              if (!(key2 === "event_id" || key2 === "status" || key2 === "cited_occurrence_ids" || key2 === "reason")) {
+                const err35 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                  vErrors = [err35];
+                } else {
+                  vErrors.push(err35);
+                }
+                errors2++;
+              }
+            }
+            if (data13.event_id !== void 0) {
+              let data14 = data13.event_id;
+              if (typeof data14 === "string") {
+                if (func2(data14) > 200) {
+                  const err36 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/event_id", schemaPath: "#/properties/anchor_erosions/items/properties/event_id/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err36];
+                  } else {
+                    vErrors.push(err36);
+                  }
+                  errors2++;
+                }
+                if (func2(data14) < 1) {
+                  const err37 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/event_id", schemaPath: "#/properties/anchor_erosions/items/properties/event_id/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err37];
+                  } else {
+                    vErrors.push(err37);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err38 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/event_id", schemaPath: "#/properties/anchor_erosions/items/properties/event_id/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err38];
+                } else {
+                  vErrors.push(err38);
+                }
+                errors2++;
+              }
+            }
+            if (data13.status !== void 0) {
+              let data15 = data13.status;
+              if (!(data15 === "intact" || data15 === "weakened" || data15 === "severed" || data15 === "restored")) {
+                const err39 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/status", schemaPath: "#/properties/anchor_erosions/items/properties/status/enum", keyword: "enum", params: { allowedValues: schema140.properties.anchor_erosions.items.properties.status.enum }, message: "must be equal to one of the allowed values" };
+                if (vErrors === null) {
+                  vErrors = [err39];
+                } else {
+                  vErrors.push(err39);
+                }
+                errors2++;
+              }
+            }
+            if (data13.cited_occurrence_ids !== void 0) {
+              let data16 = data13.cited_occurrence_ids;
+              if (Array.isArray(data16)) {
+                if (data16.length > 20) {
+                  const err40 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids", schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/maxItems", keyword: "maxItems", params: { limit: 20 }, message: "must NOT have more than 20 items" };
+                  if (vErrors === null) {
+                    vErrors = [err40];
+                  } else {
+                    vErrors.push(err40);
+                  }
+                  errors2++;
+                }
+                const len4 = data16.length;
+                for (let i4 = 0; i4 < len4; i4++) {
+                  let data17 = data16[i4];
+                  if (typeof data17 === "string") {
+                    if (func2(data17) > 200) {
+                      const err41 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids/" + i4, schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/items/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err41];
+                      } else {
+                        vErrors.push(err41);
+                      }
+                      errors2++;
+                    }
+                    if (func2(data17) < 1) {
+                      const err42 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids/" + i4, schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/items/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err42];
+                      } else {
+                        vErrors.push(err42);
+                      }
+                      errors2++;
+                    }
+                  } else {
+                    const err43 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids/" + i4, schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/items/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err43];
+                    } else {
+                      vErrors.push(err43);
+                    }
+                    errors2++;
+                  }
+                }
+              } else {
+                const err44 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/cited_occurrence_ids", schemaPath: "#/properties/anchor_erosions/items/properties/cited_occurrence_ids/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                  vErrors = [err44];
+                } else {
+                  vErrors.push(err44);
+                }
+                errors2++;
+              }
+            }
+            if (data13.reason !== void 0) {
+              let data18 = data13.reason;
+              if (typeof data18 === "string") {
+                if (func2(data18) > 500) {
+                  const err45 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/reason", schemaPath: "#/properties/anchor_erosions/items/properties/reason/maxLength", keyword: "maxLength", params: { limit: 500 }, message: "must NOT have more than 500 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err45];
+                  } else {
+                    vErrors.push(err45);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err46 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/reason", schemaPath: "#/properties/anchor_erosions/items/properties/reason/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err46];
+                } else {
+                  vErrors.push(err46);
+                }
+                errors2++;
+              }
+            }
+          } else {
+            const err47 = { instancePath: instancePath + "/anchor_erosions/" + i3, schemaPath: "#/properties/anchor_erosions/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            if (vErrors === null) {
+              vErrors = [err47];
+            } else {
+              vErrors.push(err47);
+            }
+            errors2++;
+          }
+        }
+      } else {
+        const err48 = { instancePath: instancePath + "/anchor_erosions", schemaPath: "#/properties/anchor_erosions/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        if (vErrors === null) {
+          vErrors = [err48];
+        } else {
+          vErrors.push(err48);
+        }
+        errors2++;
+      }
+    }
   } else {
-    const err30 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err49 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err30];
+      vErrors = [err49];
     } else {
-      vErrors.push(err30);
+      vErrors.push(err49);
     }
     errors2++;
   }
@@ -34460,14 +34266,14 @@ function crossedCandidates(pack2, state3, fromExclusive, toInclusive) {
 function isDue(window2, tick2) {
   return window2.hi <= tick2;
 }
-function nearHard(pending2, at) {
+function nearHard(pending2, at, _policy) {
   return pending2.filter((c, i) => i < 2 || c.lo <= at + 2 * 1440);
 }
 function eventsOfNow(pack2, state3, tick2 = state3.clock.lo) {
   return pack2.timeIndex.filter((t2) => t2.lo <= tick2 + 180 && t2.hi >= tick2 - 60 && state3.dispositions.get(t2.id)?.disposition !== "occurred").sort((a, b) => Math.abs(a.lo - tick2) - Math.abs(b.lo - tick2)).slice(0, 12).map((t2) => t2.id);
 }
-function pendingHard(pack2, state3) {
-  return pack2.timeIndex.filter((t2) => pack2.events.get(t2.id).classification === "HARD" && state3.dispositions.get(t2.id)?.disposition !== "occurred").map((t2) => ({ event: pack2.events.get(t2.id), lo: t2.lo, hi: t2.hi }));
+function pendingHard(pack2, state3, policy = "causal", nowTick) {
+  return effectivePendingHard(pack2, state3, policy, nowTick);
 }
 function effectsToDeltas(effects) {
   return effects.map(effectToDelta);
@@ -34496,7 +34302,7 @@ function occurrenceWindow(c, fromExclusive, toInclusive) {
   const hi = Math.min(c.hi, toInclusive);
   return { lo: Math.min(lo, hi), hi, precision: lo === hi ? "minute" : "range" };
 }
-function adjudicateDefault(pack2, state3, c, when2, origin = "offscreen") {
+function adjudicateDefault(pack2, state3, c, when2, origin = "offscreen", policy = "causal") {
   const ev = c.event;
   const v = evalCondition(ev.canonical_preconditions, state3, pack2, { tick: when2.lo });
   const precondition = triLabel(v);
@@ -34541,7 +34347,9 @@ function adjudicateDefault(pack2, state3, c, when2, origin = "offscreen") {
       }
     };
   }
-  if (v === false && ev.classification !== "HARD") {
+  const eff = effectiveClassification(pack2, state3, ev.id, policy, when2.lo);
+  if (v === false && (eff === "FREE" || eff === "SOFT" && ev.classification !== "HARD")) {
+    const clsLabel = eff === ev.classification ? ev.classification : `${ev.classification}\u2192${eff}`;
     return {
       eventId: ev.id,
       mode: "deterministic",
@@ -34555,7 +34363,7 @@ function adjudicateDefault(pack2, state3, c, when2, origin = "offscreen") {
         factsSetOrUnset: [],
         eventOccurrenceIds: [],
         visibility: ev.visibility,
-        summary: `${ev.title}: did not occur in this branch (${ev.classification})`,
+        summary: `${ev.title}: did not occur in this branch (${clsLabel})`,
         evidenceKind: "adjudication",
         packEventId: ev.id,
         disposition: "omitted",
@@ -34660,24 +34468,24 @@ function situationOf(summary) {
   if (s.length > 180) s = s.slice(0, 177) + "\u2026";
   return s;
 }
-function focusedLive(pack2, state3, ids, nowTick, lead = 24 * 60) {
+function focusedLive(pack2, state3, ids, nowTick, lead = 24 * 60, policy = "causal") {
   const out = [];
   for (const t2 of pack2.timeIndex) {
     if (!ids.includes(t2.id) || state3.dispositions.has(t2.id) || t2.hi < nowTick || t2.lo > nowTick + lead) continue;
     const ev = pack2.events.get(t2.id);
-    if (ev.classification === "HARD") continue;
+    if (effectiveClassification(pack2, state3, ev.id, policy, nowTick) === "HARD") continue;
     if (triLabel(evalCondition(ev.canonical_preconditions, state3, pack2, { tick: Math.max(nowTick, t2.lo) })) === "FALSE") continue;
     out.push({ event: ev, lo: t2.lo, hi: t2.hi });
   }
   return out;
 }
-function upcomingRoute(pack2, state3, nowTick, horizon, limit2 = 6) {
+function upcomingRoute(pack2, state3, nowTick, horizon, limit2 = 6, policy = "causal") {
   const out = [];
   for (const t2 of pack2.timeIndex) {
     if (t2.lo > nowTick + horizon) break;
     if (t2.lo <= nowTick || state3.dispositions.has(t2.id)) continue;
     const ev = pack2.events.get(t2.id);
-    if (ev.classification === "HARD") continue;
+    if (effectiveClassification(pack2, state3, ev.id, policy, nowTick) === "HARD") continue;
     if (triLabel(evalCondition(ev.canonical_preconditions, state3, pack2, { tick: t2.lo })) === "FALSE") continue;
     out.push({ event: ev, lo: t2.lo, hi: t2.hi });
     if (out.length >= limit2) break;
@@ -34706,7 +34514,7 @@ function buildBootstrap(pack2, startTick) {
     const ev = pack2.events.get(t2.id);
     if (isDue(t2, startTick)) {
       const when2 = { lo: t2.lo, hi: t2.hi, precision: t2.lo === t2.hi ? "minute" : "range" };
-      const p = adjudicateDefault(pack2, scratch, { event: ev, lo: t2.lo, hi: t2.hi }, when2, "bootstrap");
+      const p = adjudicateDefault(pack2, scratch, { event: ev, lo: t2.lo, hi: t2.hi }, when2, "bootstrap", "strict");
       let rec = p.record;
       if (!rec && ev.classification === "HARD") {
         const occId = newId("occ");
@@ -35396,6 +35204,7 @@ function emptyState(pack2) {
     ties: [],
     relations: [],
     identityLinks: [],
+    causalErosions: /* @__PURE__ */ new Map(),
     combat: emptyCombatState(),
     hostility: emptyHostilityState(),
     runtimeEntities: /* @__PURE__ */ new Map(),
@@ -35444,6 +35253,7 @@ function applyRecord(state3, rec) {
   if (rec.tie) state3.ties.push({ ...rec.tie, recordId: rec.recordId, seq: rec.sequence, tick: tick2 });
   for (const r of rec.relations || []) state3.relations.push({ ...r, recordId: rec.recordId, seq: rec.sequence, tick: tick2 });
   for (const l of rec.identityLinks || []) state3.identityLinks.push({ ...l, recordId: rec.recordId, seq: rec.sequence, tick: tick2 });
+  for (const ce of rec.causalErosions || []) applyCausalErosionChange(state3.causalErosions, ce, rec.sequence);
   applyCombat(state3.combat, rec, tick2);
   applyHostility(state3.hostility, rec, tick2);
   for (const re of rec.runtimeEntities || []) if (!state3.runtimeEntities.has(re.id) || rec.kind === "persona_seed") state3.runtimeEntities.set(re.id, { ...re, recordId: rec.recordId });
@@ -35457,6 +35267,39 @@ function applyRecord(state3, rec) {
   if ((rec.kind === "time_advance" || rec.kind === "initial_bootstrap") && rec.storyTime.lo >= state3.clock.lo) {
     state3.clock = { ...rec.storyTime };
   }
+}
+function applyCausalErosionChange(map, ce, seq) {
+  if (!ce?.eventId) return;
+  const prev = map.get(ce.eventId);
+  const next = prev ? {
+    ...prev,
+    ...prev.semantic ? { semantic: { ...prev.semantic, citedOccurrenceIds: [...prev.semantic.citedOccurrenceIds] } } : {}
+  } : { eventId: ce.eventId };
+  if (ce.mode === "override") {
+    if (!ce.override || ce.override === "auto") {
+      delete next.override;
+      delete next.overrideReason;
+      delete next.overrideSeq;
+    } else {
+      next.override = ce.override;
+      next.overrideReason = ce.reason;
+      next.overrideSeq = seq;
+    }
+  } else if (ce.mode === "semantic") {
+    if (!ce.status || ce.status === "intact") {
+      delete next.semantic;
+    } else {
+      next.semantic = {
+        status: ce.status,
+        citedOccurrenceIds: [...new Set((ce.citedOccurrenceIds || []).filter(Boolean))],
+        reason: ce.reason,
+        seq,
+        source: ce.source === "backfill" ? "backfill" : "impact"
+      };
+    }
+  }
+  if (!next.override && !next.semantic) map.delete(ce.eventId);
+  else map.set(ce.eventId, next);
 }
 function applyDelta(state3, d, rec, tick2) {
   const k = factKey(d.entity_id, d.predicate);
@@ -35580,6 +35423,1122 @@ function triLabel(v) {
   return v === UNKNOWN ? "UNKNOWN" : v ? "TRUE" : "FALSE";
 }
 
+// src/core/domain/causal-erosion.ts
+var TERMINAL_UNAVAILABLE_RE = /(?:死亡|已死|身亡|阵亡|牺牲|处决|抹杀|魂飞魄散|形神俱灭|毁灭|摧毁|炸毁|烧毁|坍塌|覆灭|瓦解|解散|彻底损毁|报废|\b(?:dead|deceased|killed|executed|destroyed|demolished|annihilated|dissolved|obliterated)\b)/i;
+var CONTROLLED_UNAVAILABLE_RE = /(?:失踪|下落不明|失联|失能|瘫痪|重伤昏迷|昏迷|植物人|被捕|逮捕|入狱|监禁|收押|羁押|拘留|关押|囚禁|软禁|俘虏|被俘|绑架|劫持|封印|镇压|流放|放逐|逐出|\b(?:missing|mia|incapacitated|comatose|unconscious|arrested|imprisoned|jailed|incarcerated|detained|captive|captured|kidnapped|abducted|sealed|banished|exiled)\b)/i;
+var BYSTANDER_ROLE_RE = /(?:路人|旁观|围观|群众|背景|龙套|看客|目击者|\b(?:bystander|passerby|onlooker|extra|crowd|spectator|witness|background)\b)/i;
+var TIER_RANK = {
+  intact: 0,
+  weakened: 1,
+  severed: 2
+};
+function maxTier(a, b) {
+  return TIER_RANK[a] >= TIER_RANK[b] ? a : b;
+}
+function tierToClassification(tier) {
+  if (tier === "severed") return "FREE";
+  if (tier === "weakened") return "SOFT";
+  return "HARD";
+}
+function scoreToTier(score) {
+  if (score >= 4) return "severed";
+  if (score >= 2) return "weakened";
+  return "intact";
+}
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function entityKind(pack2, state3, id2) {
+  return pack2.entities.get(id2)?.kind ?? state3.runtimeEntities?.get(id2)?.kind ?? "other";
+}
+function entityDisplayName(pack2, state3, id2) {
+  return pack2.entities.get(id2)?.name ?? state3.runtimeEntities?.get(id2)?.name ?? id2;
+}
+function entityAllNames(pack2, state3, id2) {
+  const pe = pack2.entities.get(id2);
+  if (pe) return [pe.name, ...pe.aliases, pe.id];
+  const re = state3.runtimeEntities?.get(id2);
+  if (re) return [re.name, ...re.aliases, re.id];
+  return [id2];
+}
+function textMentionsEntity(rawText, normText, names5) {
+  for (const name4 of names5) {
+    const trimmed = String(name4 || "").trim();
+    if (!trimmed) continue;
+    const norm3 = normalizeName(trimmed);
+    if (!norm3) continue;
+    if (norm3.length >= 2) {
+      if (normText.includes(norm3)) return true;
+    } else if (/^[a-z0-9]$/i.test(norm3)) {
+      if (new RegExp(`\\b${escapeRegExp(trimmed)}\\b`, "i").test(rawText)) return true;
+    }
+  }
+  return false;
+}
+function analyzePreconditions(cond) {
+  const positiveFactSubjects = /* @__PURE__ */ new Set();
+  const expectsTerminal = /* @__PURE__ */ new Set();
+  const expectsControlled = /* @__PURE__ */ new Set();
+  const conjunctiveOccurred = /* @__PURE__ */ new Set();
+  const disjunctiveOccurredGroups = [];
+  if (!cond) {
+    return { positiveFactSubjects, expectsTerminal, expectsControlled, conjunctiveOccurred, disjunctiveOccurredGroups };
+  }
+  const walk2 = (c, negated, conjunctive) => {
+    if ("all" in c) {
+      for (const child of c.all) walk2(child, negated, conjunctive);
+      return;
+    }
+    if ("any" in c) {
+      if (!negated && conjunctive && c.any.length === 1) {
+        walk2(c.any[0], false, true);
+        return;
+      }
+      if (!negated && conjunctive && c.any.length > 1 && c.any.every((x) => "occurred" in x)) {
+        disjunctiveOccurredGroups.push(c.any.map((x) => x.occurred));
+      }
+      for (const child of c.any) walk2(child, negated, false);
+      return;
+    }
+    if ("not" in c) {
+      walk2(c.not, !negated, false);
+      return;
+    }
+    if ("fact" in c) {
+      const { entity_id: eid, predicate, value } = c.fact;
+      if (!negated) {
+        if ((predicate === "alive" || predicate === "exists") && value === false) {
+          expectsTerminal.add(eid);
+        } else if ((predicate === "status" || predicate === "condition") && typeof value === "string") {
+          const norm3 = value.normalize("NFKC").trim();
+          if (TERMINAL_UNAVAILABLE_RE.test(norm3)) expectsTerminal.add(eid);
+          else if (CONTROLLED_UNAVAILABLE_RE.test(norm3)) expectsControlled.add(eid);
+          else positiveFactSubjects.add(eid);
+        } else {
+          positiveFactSubjects.add(eid);
+        }
+      } else {
+        if ((predicate === "alive" || predicate === "exists") && value === true) {
+          expectsTerminal.add(eid);
+        }
+      }
+      return;
+    }
+    if ("occurred" in c) {
+      if (!negated && conjunctive) {
+        conjunctiveOccurred.add(c.occurred);
+      }
+    }
+  };
+  walk2(cond, false, true);
+  return { positiveFactSubjects, expectsTerminal, expectsControlled, conjunctiveOccurred, disjunctiveOccurredGroups };
+}
+function checkClusterAvailability(state3, members, checkTick, expectsTerminal, expectsControlled) {
+  let controlledHit = null;
+  const clusterExpectsTerminal = members.some((m) => expectsTerminal.has(m));
+  const clusterExpectsControlled = members.some((m) => expectsControlled.has(m));
+  for (const m of members) {
+    if (!clusterExpectsTerminal) {
+      const alive = factAt(state3, m, "alive", { tick: checkTick });
+      if (alive.known && alive.value === false) {
+        return { kind: "terminal", detail: "alive=false", viaMember: m };
+      }
+      const exists = factAt(state3, m, "exists", { tick: checkTick });
+      if (exists.known && exists.value === false) {
+        return { kind: "terminal", detail: "exists=false", viaMember: m };
+      }
+    }
+    for (const pred of ["status", "condition"]) {
+      const f = factAt(state3, m, pred, { tick: checkTick });
+      if (!f.known || typeof f.value !== "string") continue;
+      const val = f.value.normalize("NFKC").trim();
+      if (!val) continue;
+      if (!clusterExpectsTerminal && TERMINAL_UNAVAILABLE_RE.test(val)) {
+        return { kind: "terminal", detail: `${pred}=${val}`, viaMember: m };
+      }
+      if (!clusterExpectsControlled && !controlledHit && CONTROLLED_UNAVAILABLE_RE.test(val)) {
+        controlledHit = { kind: "controlled", detail: `${pred}=${val}`, viaMember: m };
+      }
+    }
+    if (state3.combat?.statuses?.length) {
+      for (const st of statusesOf(state3, m, checkTick)) {
+        if (st.until && st.until !== "lasting" && "event" in st.until) {
+          const evEnd = state3.eventEnds?.get(st.until.event);
+          if (evEnd !== void 0 && checkTick >= evEnd) continue;
+        }
+        const txt = (st.text || "").normalize("NFKC").trim();
+        if (!txt) continue;
+        if (!clusterExpectsTerminal && TERMINAL_UNAVAILABLE_RE.test(txt)) {
+          return { kind: "terminal", detail: `status:${txt}`, viaMember: m };
+        }
+        if (!clusterExpectsControlled && !controlledHit && CONTROLLED_UNAVAILABLE_RE.test(txt)) {
+          controlledHit = { kind: "controlled", detail: `status:${txt}`, viaMember: m };
+        }
+      }
+    }
+  }
+  return controlledHit ?? { kind: "available" };
+}
+function evaluateLayer1(pack2, state3, ev, checkTick) {
+  let score = 0;
+  let terminal = false;
+  const reasons = [];
+  const links = resolveIdentityLinks(pack2.identityLinks?.values(), state3.identityLinks || []);
+  const pre = analyzePreconditions(ev.canonical_preconditions);
+  const expectsTerminal = /* @__PURE__ */ new Set();
+  for (const id2 of pre.expectsTerminal) {
+    for (const m of bodyClusterOf(links, id2)) expectsTerminal.add(m);
+  }
+  const expectsControlled = /* @__PURE__ */ new Set();
+  for (const id2 of pre.expectsControlled) {
+    for (const m of bodyClusterOf(links, id2)) expectsControlled.add(m);
+  }
+  const omittedOccurred = [];
+  for (const u of pre.conjunctiveOccurred) {
+    if (state3.dispositions.get(u)?.disposition === "omitted") {
+      omittedOccurred.push(u);
+    }
+  }
+  for (const grp of pre.disjunctiveOccurredGroups) {
+    if (grp.every((u) => state3.dispositions.get(u)?.disposition === "omitted")) {
+      for (const u of grp) {
+        if (!omittedOccurred.includes(u)) omittedOccurred.push(u);
+      }
+    }
+  }
+  if (omittedOccurred.length > 0) {
+    score += 4;
+    terminal = true;
+    const labels5 = omittedOccurred.map((u) => pack2.events.get(u)?.title ?? u).join("\u3001");
+    reasons.push(`\u5FC5\u9700\u524D\u7F6E\u4E8B\u4EF6\u5DF2\u88AB\u8DF3\u8FC7\uFF08omitted\uFF09\uFF1A${labels5} (+4)`);
+  }
+  const coreSeeds = /* @__PURE__ */ new Set();
+  for (const eid of pre.positiveFactSubjects) {
+    if (!expectsTerminal.has(eid)) coreSeeds.add(eid);
+  }
+  for (const o of ev.outcomes || []) {
+    if (!expectsTerminal.has(o.entity_id)) coreSeeds.add(o.entity_id);
+  }
+  for (const cm of ev.cast || []) {
+    if (!BYSTANDER_ROLE_RE.test(cm.role || "") && !expectsTerminal.has(cm.entity_id)) {
+      coreSeeds.add(cm.entity_id);
+    }
+  }
+  for (const m of ev.sections?.motives || []) {
+    for (const eid of m.entity_ids || []) {
+      if (!expectsTerminal.has(eid)) coreSeeds.add(eid);
+    }
+  }
+  if (ev.location_ids.length === 1 && !expectsTerminal.has(ev.location_ids[0])) {
+    coreSeeds.add(ev.location_ids[0]);
+  }
+  const keyTextParts = [];
+  if (ev.required_description) keyTextParts.push(ev.required_description);
+  if (ev.sections?.trigger) keyTextParts.push(ev.sections.trigger);
+  for (const m of ev.sections?.motives || []) {
+    if (m.who) keyTextParts.push(m.who);
+    if (m.motive) keyTextParts.push(m.motive);
+  }
+  const keyText = keyTextParts.join("\n").trim();
+  if (keyText) {
+    const normKeyText = normalizeName(keyText);
+    const mentionCandidates = /* @__PURE__ */ new Set([
+      ...ev.entity_ids,
+      ...ev.location_ids,
+      ...(ev.cast || []).map((c) => c.entity_id)
+    ]);
+    for (const eid of mentionCandidates) {
+      if (coreSeeds.has(eid) || expectsTerminal.has(eid)) continue;
+      const names5 = entityAllNames(pack2, state3, eid);
+      if (textMentionsEntity(keyText, normKeyText, names5)) {
+        coreSeeds.add(eid);
+      }
+    }
+  }
+  const coreClusters = /* @__PURE__ */ new Map();
+  for (const eid of coreSeeds) {
+    const members = bodyClusterOf(links, eid);
+    const key2 = members.join("|");
+    if (!coreClusters.has(key2)) {
+      const isPerson = members.some((m) => entityKind(pack2, state3, m) === "person");
+      coreClusters.set(key2, { key: key2, primary: eid, members, isPerson });
+    }
+  }
+  const supportingClusters = /* @__PURE__ */ new Map();
+  const allEventParticipants = /* @__PURE__ */ new Set([
+    ...ev.entity_ids,
+    ...(ev.cast || []).map((c) => c.entity_id)
+  ]);
+  for (const eid of allEventParticipants) {
+    const members = bodyClusterOf(links, eid);
+    const key2 = members.join("|");
+    if (coreClusters.has(key2) || supportingClusters.has(key2)) continue;
+    const isPerson = members.some((m) => entityKind(pack2, state3, m) === "person");
+    supportingClusters.set(key2, { key: key2, primary: eid, members, isPerson });
+  }
+  const terminalCores = [];
+  const controlledCores = [];
+  let corePersonClusterCount = 0;
+  let controlledCorePersonCount = 0;
+  for (const cg of coreClusters.values()) {
+    const clusterProtectedTerminal = cg.members.some((m) => expectsTerminal.has(m));
+    if (cg.isPerson && !clusterProtectedTerminal) corePersonClusterCount++;
+    const avail = checkClusterAvailability(state3, cg.members, checkTick, expectsTerminal, expectsControlled);
+    if (avail.kind === "terminal") {
+      const label4 = formatClusterHit(pack2, state3, cg.primary, avail.viaMember, avail.detail);
+      terminalCores.push(label4);
+    } else if (avail.kind === "controlled") {
+      const label4 = formatClusterHit(pack2, state3, cg.primary, avail.viaMember, avail.detail);
+      controlledCores.push(label4);
+      if (cg.isPerson && !clusterProtectedTerminal) controlledCorePersonCount++;
+    }
+  }
+  if (terminalCores.length > 0) {
+    score += 4;
+    terminal = true;
+    reasons.push(`\u6838\u5FC3\u5B9E\u4F53\u7EC8\u6001\u4E0D\u53EF\u7528\uFF1A${terminalCores.join("\u3001")} (+4)`);
+  }
+  if (controlledCores.length > 0) {
+    const allCorePersonsControlled = corePersonClusterCount >= 2 && controlledCorePersonCount === corePersonClusterCount;
+    if (allCorePersonsControlled) {
+      score += 4;
+      reasons.push(`\u6240\u6709\u6838\u5FC3\u89D2\u8272\u5747\u53D7\u63A7/\u5931\u80FD\u81F3\u7A97\u53E3\u7EC8\u754C\uFF1A${controlledCores.join("\u3001")} (+4)`);
+    } else {
+      score += 2;
+      reasons.push(`\u6838\u5FC3\u5B9E\u4F53\u957F\u671F\u53D7\u63A7/\u5931\u80FD\u81F3\u7A97\u53E3\u7EC8\u754C\uFF1A${controlledCores.join("\u3001")} (+2)`);
+    }
+  }
+  const unavailableSupporting = [];
+  for (const sg of supportingClusters.values()) {
+    const avail = checkClusterAvailability(state3, sg.members, checkTick, expectsTerminal, expectsControlled);
+    if (avail.kind === "terminal" || avail.kind === "controlled") {
+      unavailableSupporting.push(formatClusterHit(pack2, state3, sg.primary, avail.viaMember, avail.detail));
+    }
+  }
+  if (unavailableSupporting.length > 0) {
+    score += 1;
+    reasons.push(`\u914D\u89D2\u4E0D\u53EF\u7528\uFF08\u5C01\u9876+1\uFF09\uFF1A${unavailableSupporting.join("\u3001")} (+1)`);
+  }
+  const incoming = pack2.edgesTo.get(ev.id) || [];
+  const directUpstream = /* @__PURE__ */ new Set();
+  const directEnablesFrom = /* @__PURE__ */ new Set();
+  const motivatesDiverged = [];
+  for (const edge of incoming) {
+    if (edge.relation === "precedes" || edge.relation === "related") continue;
+    directUpstream.add(edge.from);
+    const disp = state3.dispositions.get(edge.from)?.disposition;
+    if (edge.relation === "enables") {
+      directEnablesFrom.add(edge.from);
+      if (disp === "omitted") {
+        score += 3;
+        const title3 = pack2.events.get(edge.from)?.title ?? edge.from;
+        reasons.push(`\u76F4\u8FDE\u4E0A\u6E38 enables \u4E8B\u4EF6\u5DF2\u8DF3\u8FC7\uFF08omitted\uFF09\uFF1A${title3} (+3)`);
+      } else if (disp === "diverged") {
+        score += 2;
+        const title3 = pack2.events.get(edge.from)?.title ?? edge.from;
+        reasons.push(`\u76F4\u8FDE\u4E0A\u6E38 enables \u4E8B\u4EF6\u5DF2\u504F\u79BB\uFF08diverged\uFF09\uFF1A${title3} (+2)`);
+      }
+    } else if (edge.relation === "motivates") {
+      if (disp === "omitted") {
+        score += 2;
+        const title3 = pack2.events.get(edge.from)?.title ?? edge.from;
+        reasons.push(`\u76F4\u8FDE\u4E0A\u6E38 motivates \u4E8B\u4EF6\u5DF2\u8DF3\u8FC7\uFF08omitted\uFF09\uFF1A${title3} (+2)`);
+      } else if (disp === "diverged") {
+        motivatesDiverged.push(edge.from);
+      }
+    }
+  }
+  if (motivatesDiverged.length > 0) {
+    score += 1;
+    const labels5 = [...new Set(motivatesDiverged)].map((id2) => pack2.events.get(id2)?.title ?? id2).join("\u3001");
+    reasons.push(`\u76F4\u8FDE\u4E0A\u6E38 motivates \u4E8B\u4EF6\u5DF2\u504F\u79BB\uFF08\u5C01\u9876+1\uFF09\uFF1A${labels5} (+1)`);
+  }
+  const twoHopOmitted = /* @__PURE__ */ new Set();
+  for (const u of directEnablesFrom) {
+    for (const e2 of pack2.edgesTo.get(u) || []) {
+      if (e2.relation !== "enables") continue;
+      if (e2.from === ev.id || directUpstream.has(e2.from)) continue;
+      if (state3.dispositions.get(e2.from)?.disposition === "omitted") {
+        twoHopOmitted.add(e2.from);
+      }
+    }
+  }
+  if (twoHopOmitted.size > 0) {
+    score += 1;
+    const labels5 = [...twoHopOmitted].map((id2) => pack2.events.get(id2)?.title ?? id2).join("\u3001");
+    reasons.push(`\u4E8C\u8DF3\u4E0A\u6E38 enables \u4E8B\u4EF6\u5DF2\u8DF3\u8FC7\uFF08\u5C01\u9876+1\uFF09\uFF1A${labels5} (+1)`);
+  }
+  return {
+    score,
+    tier: scoreToTier(score),
+    terminal,
+    reasons
+  };
+}
+function formatClusterHit(pack2, state3, primary, viaMember, detail) {
+  const pName = entityDisplayName(pack2, state3, primary);
+  const via = viaMember && viaMember !== primary ? `\uFF08\u540C\u8EAB\u9A6C\u7532 ${entityDisplayName(pack2, state3, viaMember)}\uFF09` : "";
+  return `${pName}${via}${detail ? `[${detail}]` : ""}`;
+}
+function cloneSemantic(sem) {
+  if (!sem) return void 0;
+  return {
+    status: sem.status,
+    citedOccurrenceIds: [...sem.citedOccurrenceIds],
+    reason: sem.reason,
+    seq: sem.seq,
+    source: sem.source
+  };
+}
+function evaluateCausalErosion(pack2, state3, eventId, policy = "causal", nowTick) {
+  const ev = pack2.events.get(eventId);
+  if (!ev) {
+    return {
+      eventId,
+      original: "FREE",
+      effective: "FREE",
+      tier: "intact",
+      score: 0,
+      policy,
+      override: "auto",
+      layer1Terminal: false,
+      layer1Reasons: [],
+      reasons: []
+    };
+  }
+  const entry2 = state3.causalErosions?.get(eventId);
+  const override = entry2?.override ?? "auto";
+  const semantic = cloneSemantic(entry2?.semantic);
+  if (ev.classification !== "HARD") {
+    return {
+      eventId,
+      original: ev.classification,
+      effective: ev.classification,
+      tier: "intact",
+      score: 0,
+      policy,
+      override: "auto",
+      layer1Terminal: false,
+      layer1Reasons: [],
+      reasons: []
+    };
+  }
+  if (state3.dispositions.has(eventId)) {
+    return {
+      eventId,
+      original: "HARD",
+      effective: "HARD",
+      tier: "intact",
+      score: 0,
+      policy,
+      override,
+      layer1Terminal: false,
+      layer1Reasons: [],
+      ...semantic ? { semantic } : {},
+      reasons: []
+    };
+  }
+  if (policy === "strict") {
+    return {
+      eventId,
+      original: "HARD",
+      effective: "HARD",
+      tier: "intact",
+      score: 0,
+      policy,
+      override,
+      layer1Terminal: false,
+      layer1Reasons: [],
+      ...semantic ? { semantic } : {},
+      reasons: []
+    };
+  }
+  const timeEntry = pack2.timeIndex.find((t2) => t2.id === eventId);
+  const baseNow = nowTick ?? state3.clock?.lo ?? 0;
+  const checkTick = timeEntry ? Math.max(baseNow, timeEntry.hi) : baseNow;
+  if (policy === "sandbox") {
+    if (override === "lock_hard") {
+      const reason = entry2?.overrideReason ? `\u5355\u6761\u9501\u5B9A\u4E3A\u786C\u951A\u70B9\uFF1A${entry2.overrideReason}` : "\u5355\u6761\u8986\u5199\uFF1A\u9501\u5B9A\u4E3A\u786C\u951A\u70B9\uFF08lock_hard\uFF09";
+      return {
+        eventId,
+        original: "HARD",
+        effective: "HARD",
+        tier: "intact",
+        score: 0,
+        policy,
+        policyDowngraded: false,
+        override,
+        layer1Terminal: false,
+        layer1Reasons: [],
+        ...semantic ? { semantic } : {},
+        reasons: [reason]
+      };
+    }
+    if (override === "soft") {
+      const reason = entry2?.overrideReason ? `\u5355\u6761\u8986\u5199\u4E3A\u8F6F\u5EFA\u8BAE\uFF1A${entry2.overrideReason}` : "\u5355\u6761\u8986\u5199\uFF1A\u964D\u4E3A\u8F6F\u5EFA\u8BAE\uFF08soft\uFF09";
+      return {
+        eventId,
+        original: "HARD",
+        effective: "SOFT",
+        tier: "weakened",
+        score: 0,
+        policy,
+        policyDowngraded: false,
+        override,
+        layer1Terminal: false,
+        layer1Reasons: [],
+        ...semantic ? { semantic } : {},
+        reasons: [reason]
+      };
+    }
+    if (override === "free") {
+      const reason = entry2?.overrideReason ? `\u5355\u6761\u8986\u5199\u4E3A\u81EA\u7531\u63A2\u7D22\uFF1A${entry2.overrideReason}` : "\u5355\u6761\u8986\u5199\uFF1A\u8BBE\u4E3A\u81EA\u7531\u63A2\u7D22\uFF08free\uFF09";
+      return {
+        eventId,
+        original: "HARD",
+        effective: "FREE",
+        tier: "severed",
+        score: 0,
+        policy,
+        policyDowngraded: false,
+        override,
+        layer1Terminal: false,
+        layer1Reasons: [],
+        ...semantic ? { semantic } : {},
+        reasons: [reason]
+      };
+    }
+    const l12 = evaluateLayer1(pack2, state3, ev, checkTick);
+    const reasons2 = ["\u81EA\u7531\u6C99\u76D2\u7B56\u7565\uFF08sandbox\uFF09\uFF1A\u672A\u9501\u5B9A\u786C\u951A\u70B9\u7EDF\u4E00\u964D\u4E3A\u81EA\u7531\u63A2\u7D22\uFF08FREE\uFF09", ...l12.reasons];
+    return {
+      eventId,
+      original: "HARD",
+      effective: "FREE",
+      tier: "severed",
+      score: l12.score,
+      policy,
+      policyDowngraded: true,
+      override,
+      layer1Terminal: l12.terminal,
+      layer1Reasons: l12.reasons,
+      ...semantic ? { semantic } : {},
+      reasons: reasons2
+    };
+  }
+  const l1 = evaluateLayer1(pack2, state3, ev, checkTick);
+  const layer2Tier = semantic?.status === "severed" ? "severed" : semantic?.status === "weakened" ? "weakened" : "intact";
+  const reasons = [...l1.reasons];
+  if (semantic) {
+    if (semantic.status === "weakened" || semantic.status === "severed") {
+      reasons.push(`\u8BED\u4E49\u56E0\u679C\u8BC4\u4F30(${semantic.status})\uFF1A${semantic.reason}`);
+    } else if (semantic.status === "restored" && l1.terminal) {
+      reasons.push(`\u8BED\u4E49\u6062\u590D\uFF08restored\uFF09\u65E0\u6CD5\u63A8\u7FFB\u7EC8\u6001\u786C\u6761\u4EF6\u7834\u635F`);
+    }
+  }
+  if (override === "lock_hard") {
+    reasons.push(
+      entry2?.overrideReason ? `\u624B\u52A8\u8986\u5199(lock_hard)\uFF1A${entry2.overrideReason}` : "\u624B\u52A8\u8986\u5199\uFF1A\u9501\u5B9A\u4E3A\u786C\u951A\u70B9\uFF08lock_hard\uFF09"
+    );
+    return {
+      eventId,
+      original: "HARD",
+      effective: "HARD",
+      tier: "intact",
+      score: l1.score,
+      policy,
+      override,
+      layer1Terminal: l1.terminal,
+      layer1Reasons: l1.reasons,
+      ...semantic ? { semantic } : {},
+      reasons
+    };
+  }
+  if (override === "soft") {
+    reasons.push(
+      entry2?.overrideReason ? `\u624B\u52A8\u8986\u5199(soft)\uFF1A${entry2.overrideReason}` : "\u624B\u52A8\u8986\u5199\uFF1A\u964D\u4E3A\u8F6F\u5EFA\u8BAE\uFF08soft\uFF09"
+    );
+    return {
+      eventId,
+      original: "HARD",
+      effective: "SOFT",
+      tier: "weakened",
+      score: l1.score,
+      policy,
+      override,
+      layer1Terminal: l1.terminal,
+      layer1Reasons: l1.reasons,
+      ...semantic ? { semantic } : {},
+      reasons
+    };
+  }
+  if (override === "free") {
+    reasons.push(
+      entry2?.overrideReason ? `\u624B\u52A8\u8986\u5199(free)\uFF1A${entry2.overrideReason}` : "\u624B\u52A8\u8986\u5199\uFF1A\u8BBE\u4E3A\u81EA\u7531\u63A2\u7D22\uFF08free\uFF09"
+    );
+    return {
+      eventId,
+      original: "HARD",
+      effective: "FREE",
+      tier: "severed",
+      score: l1.score,
+      policy,
+      override,
+      layer1Terminal: l1.terminal,
+      layer1Reasons: l1.reasons,
+      ...semantic ? { semantic } : {},
+      reasons
+    };
+  }
+  const combinedTier = maxTier(l1.tier, layer2Tier);
+  return {
+    eventId,
+    original: "HARD",
+    effective: tierToClassification(combinedTier),
+    tier: combinedTier,
+    score: l1.score,
+    policy,
+    override,
+    layer1Terminal: l1.terminal,
+    layer1Reasons: l1.reasons,
+    ...semantic ? { semantic } : {},
+    reasons
+  };
+}
+function effectiveClassification(pack2, state3, eventId, policy = "causal", nowTick) {
+  return evaluateCausalErosion(pack2, state3, eventId, policy, nowTick).effective;
+}
+function effectivePendingHard(pack2, state3, policy = "causal", nowTick) {
+  const out = [];
+  for (const t2 of pack2.timeIndex) {
+    if (state3.dispositions.has(t2.id)) continue;
+    const ev = pack2.events.get(t2.id);
+    if (!ev || ev.classification !== "HARD") continue;
+    if (effectiveClassification(pack2, state3, t2.id, policy, nowTick) === "HARD") {
+      out.push({ event: ev, lo: t2.lo, hi: t2.hi });
+    }
+  }
+  return out;
+}
+function evaluateAllHardErosions(pack2, state3, policy = "causal", nowTick) {
+  const out = /* @__PURE__ */ new Map();
+  for (const ev of pack2.events.values()) {
+    if (ev.classification !== "HARD") continue;
+    out.set(ev.id, evaluateCausalErosion(pack2, state3, ev.id, policy, nowTick));
+  }
+  return out;
+}
+var VALID_SEMANTIC_STATUSES = /* @__PURE__ */ new Set([
+  "intact",
+  "weakened",
+  "severed",
+  "restored"
+]);
+function validateSemanticErosions(pack2, state3, rawItems, source = "impact") {
+  const accepted = [];
+  const rejected = [];
+  if (!Array.isArray(rawItems)) return { accepted, rejected };
+  const seenEventIds = /* @__PURE__ */ new Set();
+  for (const raw2 of rawItems) {
+    const eventId = String(raw2?.event_id ?? raw2?.eventId ?? "").trim();
+    if (!eventId) {
+      rejected.push({ eventId: "", reason: "missing event_id" });
+      continue;
+    }
+    if (seenEventIds.has(eventId)) {
+      rejected.push({ eventId, reason: "duplicate event_id in batch" });
+      continue;
+    }
+    seenEventIds.add(eventId);
+    const ev = pack2.events.get(eventId);
+    if (!ev) {
+      rejected.push({ eventId, reason: `unknown event_id "${eventId}"` });
+      continue;
+    }
+    if (ev.classification !== "HARD") {
+      rejected.push({ eventId, reason: `event "${eventId}" is ${ev.classification}, not an original HARD anchor` });
+      continue;
+    }
+    if (state3.dispositions.has(eventId)) {
+      rejected.push({ eventId, reason: `event "${eventId}" is already settled` });
+      continue;
+    }
+    const rawStatus = typeof raw2?.status === "string" ? raw2.status.trim() : "";
+    if (!VALID_SEMANTIC_STATUSES.has(rawStatus)) {
+      rejected.push({ eventId, reason: `invalid semantic erosion status "${rawStatus}"` });
+      continue;
+    }
+    const status2 = rawStatus;
+    const reason = typeof raw2?.reason === "string" ? raw2.reason.trim() : "";
+    if (status2 === "intact") {
+      accepted.push({
+        eventId,
+        mode: "semantic",
+        status: "intact",
+        citedOccurrenceIds: [],
+        reason,
+        source
+      });
+      continue;
+    }
+    const rawCited = raw2?.cited_occurrence_ids ?? raw2?.citedOccurrenceIds;
+    if (!Array.isArray(rawCited) || rawCited.length === 0) {
+      rejected.push({ eventId, reason: `status "${status2}" requires non-empty cited_occurrence_ids` });
+      continue;
+    }
+    const citedIds = [...new Set(rawCited.map((x) => typeof x === "string" ? x.trim() : "").filter(Boolean))];
+    if (citedIds.length === 0) {
+      rejected.push({ eventId, reason: `status "${status2}" requires valid non-empty cited_occurrence_ids` });
+      continue;
+    }
+    let citationError = null;
+    for (const occId of citedIds) {
+      const occ = state3.occurrences.get(occId);
+      if (!occ) {
+        citationError = `cited occurrence "${occId}" does not exist in state.occurrences`;
+        break;
+      }
+      if (occ.unverified === true) {
+        citationError = `cited occurrence "${occId}" is unverified (rumor/hearsay)`;
+        break;
+      }
+      if (occ.undated === true) {
+        citationError = `cited occurrence "${occId}" is undated backstory`;
+        break;
+      }
+      if (occ.origin === "bootstrap") {
+        citationError = `cited occurrence "${occId}" is bootstrap baseline history`;
+        break;
+      }
+    }
+    if (citationError) {
+      rejected.push({ eventId, reason: citationError });
+      continue;
+    }
+    if (status2 === "restored") {
+      const priorSemantic = state3.causalErosions?.get(eventId)?.semantic;
+      if (!priorSemantic || priorSemantic.status !== "weakened" && priorSemantic.status !== "severed") {
+        rejected.push({
+          eventId,
+          reason: 'status "restored" requires prior semantic erosion status "weakened" or "severed"'
+        });
+        continue;
+      }
+      const hasNewerEvidence = citedIds.some((occId) => (state3.occurrences.get(occId)?.seq ?? -1) > priorSemantic.seq);
+      if (!hasNewerEvidence) {
+        rejected.push({
+          eventId,
+          reason: `status "restored" requires at least one cited occurrence with seq > ${priorSemantic.seq}`
+        });
+        continue;
+      }
+    }
+    accepted.push({
+      eventId,
+      mode: "semantic",
+      status: status2,
+      citedOccurrenceIds: citedIds,
+      reason,
+      source
+    });
+  }
+  return { accepted, rejected };
+}
+
+// src/core/runtime/story-edges.ts
+function unavailableStatusReason(status2) {
+  if (typeof status2 !== "string") return void 0;
+  const s = status2.normalize("NFKC").trim();
+  if (!s) return void 0;
+  return TERMINAL_UNAVAILABLE_RE.test(s) || CONTROLLED_UNAVAILABLE_RE.test(s) ? s.slice(0, 40) : void 0;
+}
+function effectiveEdges(rows, originalEdges) {
+  const out = (originalEdges || []).map((e) => ({ ...e }));
+  const covered = new Set(out.map((e) => `${e.from}\0${e.to}`));
+  for (const row2 of rows) {
+    if (!row2.causeId || row2.causeId === row2.id) continue;
+    const key2 = `${row2.causeId}\0${row2.id}`;
+    if (covered.has(key2)) continue;
+    covered.add(key2);
+    out.push({ from: row2.causeId, to: row2.id, relation: "precedes", ...row2.causeNote ? { note: row2.causeNote } : {} });
+  }
+  return out;
+}
+function checkEventGuards(row2, edges, ctx2) {
+  const reasons = [];
+  const deadParticipants = [];
+  const seenDead = /* @__PURE__ */ new Set();
+  for (const e of edges) {
+    if (e.to !== row2.id) continue;
+    const note2 = e.note ? `\uFF1A${e.note}` : "";
+    if (e.relation === "requires") {
+      if (!ctx2.doneIds.has(e.from)) reasons.push(`\u524D\u7F6E\u4E8B\u4EF6\u672A\u5B8C\u6210\uFF08${e.from}\uFF09${note2}`);
+      if (e.condition && !ctx2.evalCondition(e.condition)) reasons.push(`\u524D\u7F6E\u6761\u4EF6\u672A\u6EE1\u8DB3${note2}`);
+      if (e.gate && !ctx2.evalGate(e.gate)) reasons.push(`\u524D\u7F6E\u95E8\u63A7\u672A\u89E3\u9501${note2}`);
+    } else if (e.relation === "depends_on") {
+      if (e.condition && !ctx2.evalCondition(e.condition)) reasons.push(`\u4F9D\u8D56\u6761\u4EF6\u672A\u6EE1\u8DB3${note2}`);
+      if (e.gate && !ctx2.evalGate(e.gate)) reasons.push(`\u4F9D\u8D56\u95E8\u63A7\u672A\u89E3\u9501${note2}`);
+    } else if (e.relation === "may_affect" && e.blocks === true) {
+      if (e.condition && !ctx2.evalCondition(e.condition)) reasons.push(`\u5F71\u54CD\u6761\u4EF6\u963B\u65AD${note2}`);
+      if (e.gate && !ctx2.evalGate(e.gate)) reasons.push(`\u5F71\u54CD\u95E8\u63A7\u963B\u65AD${note2}`);
+    }
+  }
+  for (const cond of row2.stateGuards || []) {
+    if (!ctx2.evalCondition(cond)) reasons.push("\u72B6\u6001\u5B88\u536B\u672A\u6EE1\u8DB3");
+  }
+  const seenWho = /* @__PURE__ */ new Set();
+  for (const who of [...row2.participants || [], ...row2.actors || []]) {
+    if (!who || seenWho.has(who)) continue;
+    seenWho.add(who);
+    const why = ctx2.isUnavailable(who);
+    if (why && !seenDead.has(who)) {
+      seenDead.add(who);
+      deadParticipants.push(who);
+      reasons.push(`\u5173\u952E\u4EBA\u7269\u4E0D\u53EF\u7528\uFF1A${who}\uFF08${why}\uFF09`);
+    }
+  }
+  if (!reasons.length) return { blocked: false };
+  return {
+    blocked: true,
+    reason: reasons.join("\uFF1B"),
+    ...deadParticipants.length ? { deadParticipants } : {}
+  };
+}
+
+// src/core/runtime/side-lines.ts
+function sideStepKey(lineId, objectiveId, restart) {
+  return "side:" + sha256(JSON.stringify([restart || "", lineId, objectiveId])).slice(0, 24);
+}
+function sideLineStates(lines2, applied, ctx2 = {}) {
+  const hits = /* @__PURE__ */ new Set();
+  for (const { interp } of applied) {
+    if (interp.role !== "gm" || interp.flashback) continue;
+    for (const r of interp.records) {
+      if (r.evidenceKind !== "direct" || r.triggerCommitId || !r.sideStepIds?.length) continue;
+      if (!r.occurrences?.some((o) => !o.undated && !o.inProgressOf && (o.origin === "gm" || o.origin === "player"))) continue;
+      for (const k of r.sideStepIds) hits.add(k);
+    }
+  }
+  const out = /* @__PURE__ */ new Map();
+  const passed = ctx2.passedOriginalIds;
+  const doneMain = ctx2.doneOriginalIds ?? passed;
+  for (const line2 of lines2) {
+    const done = /* @__PURE__ */ new Set();
+    for (const obj of line2.objectives) {
+      if (hits.has(sideStepKey(line2.id, obj.id, ctx2.restart))) done.add(obj.id);
+    }
+    const required = line2.objectives.filter((o) => !o.optional);
+    const next = line2.objectives.find((o) => !done.has(o.id) && !o.optional) ?? line2.objectives.find((o) => !done.has(o.id));
+    if (required.length > 0 ? required.every((o) => done.has(o.id)) : line2.objectives.length > 0 && line2.objectives.every((o) => done.has(o.id))) {
+      out.set(line2.id, { status: "completed", done, next, reason: "\u5FC5\u586B\u76EE\u6807\u5DF2\u5168\u90E8\u5B8C\u6210" });
+      continue;
+    }
+    const fc = line2.failConditions;
+    if (fc?.deadlineOriginalId && passed?.has(fc.deadlineOriginalId)) {
+      out.set(line2.id, { status: "expired", done, next, reason: "\u5DF2\u9519\u8FC7\u4E3B\u7EBF\u622A\u6B62\u8282\u70B9" });
+      continue;
+    }
+    if (fc?.condition && ctx2.evalCondition?.(fc.condition)) {
+      out.set(line2.id, { status: "failed", done, next, reason: "\u89E6\u53D1\u5931\u8D25\u6761\u4EF6" });
+      continue;
+    }
+    if (fc?.gate && ctx2.evalGate?.(fc.gate)) {
+      out.set(line2.id, { status: "failed", done, next, reason: "\u89E6\u53D1\u5931\u8D25\u95E8\u63A7" });
+      continue;
+    }
+    let failedBy;
+    if (fc?.requireAlive?.length && ctx2.isUnavailable) {
+      for (const who of fc.requireAlive) {
+        const why = ctx2.isUnavailable(who);
+        if (why) {
+          failedBy = `${who}\u72B6\u6001\u4E0D\u53EF\u7528\uFF08${why}\uFF09`;
+          break;
+        }
+      }
+    }
+    if (failedBy) {
+      out.set(line2.id, { status: "failed", done, next, reason: failedBy });
+      continue;
+    }
+    const pre = line2.preconditions;
+    if (pre?.afterOriginalId && !doneMain?.has(pre.afterOriginalId)) {
+      out.set(line2.id, { status: "locked", done, next, reason: "\u7B49\u5F85\u4E3B\u7EBF\u524D\u7F6E\u8282\u70B9" });
+      continue;
+    }
+    if (pre?.condition && ctx2.evalCondition && !ctx2.evalCondition(pre.condition)) {
+      out.set(line2.id, { status: "locked", done, next, reason: "\u524D\u7F6E\u6761\u4EF6\u672A\u6EE1\u8DB3" });
+      continue;
+    }
+    if (pre?.gate && ctx2.evalGate && !ctx2.evalGate(pre.gate)) {
+      out.set(line2.id, { status: "locked", done, next, reason: "\u524D\u7F6E\u95E8\u63A7\u672A\u89E3\u9501" });
+      continue;
+    }
+    if (ctx2.pausedIds?.has(line2.id)) {
+      out.set(line2.id, { status: "paused", done, next, reason: "\u5DF2\u6682\u653E" });
+      continue;
+    }
+    if (done.size > 0) {
+      out.set(line2.id, { status: "active", done, next, reason: `\u8FDB\u884C\u4E2D\uFF08${done.size}/${line2.objectives.length}\uFF09` });
+    } else {
+      out.set(line2.id, { status: "available", done, next, reason: "\u53EF\u89E6\u53D1" });
+    }
+  }
+  return out;
+}
+var fold = (s) => s.normalize("NFKC").toLowerCase().trim();
+var STOP_2 = /* @__PURE__ */ new Set([
+  "\u6211\u4EEC",
+  "\u4F60\u4EEC",
+  "\u4ED6\u4EEC",
+  "\u5979\u4EEC",
+  "\u8FD9\u4E2A",
+  "\u90A3\u4E2A",
+  "\u7EE7\u7EED",
+  "\u4E00\u8D77",
+  "\u51C6\u5907",
+  "\u5DF2\u7ECF",
+  "\u4E00\u4E2A",
+  "\u8FD9\u91CC",
+  "\u90A3\u8FB9",
+  "\u6CA1\u6709",
+  "\u4EC0\u4E48",
+  "\u65F6\u5019",
+  "\u56E0\u4E3A",
+  "\u6240\u4EE5",
+  "\u53EF\u4EE5",
+  "\u4F46\u662F",
+  "\u7136\u540E",
+  "\u4E4B\u540E",
+  "\u4E4B\u524D",
+  "\u81EA\u5DF1",
+  "\u73B0\u5728",
+  "\u4ECA\u5929",
+  "\u660E\u5929",
+  "\u7A81\u7136",
+  "\u76F4\u63A5",
+  "\u5F00\u59CB",
+  "\u7ED3\u675F",
+  "\u89C9\u5F97",
+  "\u77E5\u9053",
+  "\u770B\u5230",
+  "\u542C\u5230",
+  "\u53D1\u73B0",
+  "\u8BF4\u9053",
+  "\u95EE\u9053",
+  "\u56DE\u5E94"
+]);
+function hasTopicOverlap(query, target) {
+  const tokens4 = query.match(/[\p{Script=Han}]{2,}|[\p{L}\p{N}]{4,}/gu) || [];
+  for (const w of tokens4) {
+    if (!/[\p{Script=Han}]/u.test(w)) {
+      if (target.includes(w)) return true;
+      continue;
+    }
+    if (w.length === 2) {
+      if (!STOP_2.has(w) && target.includes(w)) return true;
+      continue;
+    }
+    for (let i = 0; i + 3 <= w.length; i++) {
+      const tri = w.slice(i, i + 3);
+      if (!/然后|我们|自己|他们|这个|那个|继续|一起|准备|已经|一个|这里|那边|没有|什么/.test(tri) && target.includes(tri)) return true;
+    }
+  }
+  return false;
+}
+function sideLineCues(lines2, states2, scene, opts = {}) {
+  const max = Math.max(0, opts.max ?? 2);
+  if (!max || !lines2.length) return { note: "", steps: [], selected: [], reason: "" };
+  const sceneNames = new Set((scene.names || []).map(fold).filter((s) => s.length >= 2));
+  const scenePlaces = new Set((scene.places || []).map(fold).filter((s) => s.length >= 2));
+  const playerText = fold(scene.player || "");
+  const sceneText = fold([scene.player || "", scene.recent || "", ...scene.names || [], ...scene.places || []].join(" "));
+  const excluded = new Set([...scene.excludeTitles || []].map(fold));
+  const blockedIds = /* @__PURE__ */ new Set([...scene.blockedIds || [], ...opts.blockedIds || []]);
+  const blockedTopicTerms = [];
+  for (const raw2 of [...scene.blockedTopics || [], ...opts.blockedTopics || []]) {
+    const s = String(raw2 || "").trim();
+    if (!s) continue;
+    if (s.startsWith("side:")) {
+      blockedIds.add(s.slice(5));
+      continue;
+    }
+    if (s.startsWith("event:") || s.startsWith("arc:") || s.startsWith("faction:") || s.startsWith("contact:") || s.startsWith("topic:job:")) continue;
+    blockedIds.add(s);
+    const cleaned = fold(s.startsWith("topic:") ? s.slice(6).replace(/-/g, " ") : s);
+    if (cleaned.length >= 2) blockedTopicTerms.push(cleaned);
+  }
+  const isTopicBlocked = (line2, objective) => {
+    if (blockedIds.has(line2.id)) return true;
+    if (!blockedTopicTerms.length) return false;
+    const fTitle = fold(line2.title);
+    const fObj = fold(objective.title);
+    const hay = fold([line2.title, line2.summary || "", objective.title].join(" "));
+    for (const term of blockedTopicTerms) {
+      if (fTitle === term || fObj === term) return true;
+      if (term.length >= 2 && (fTitle.includes(term) || term.includes(fTitle) && fTitle.length >= 3)) return true;
+      if (hasTopicOverlap(term, hay)) return true;
+    }
+    return false;
+  };
+  const ranked2 = [];
+  for (let index = 0; index < lines2.length; index++) {
+    const line2 = lines2[index];
+    const st = states2.get(line2.id);
+    if (!st || st.status !== "active" && st.status !== "available") continue;
+    const objective = st.next;
+    if (!objective) continue;
+    if (excluded.has(fold(line2.title)) || excluded.has(fold(objective.title))) continue;
+    if (isTopicBlocked(line2, objective)) continue;
+    const tr2 = line2.triggers;
+    if (tr2?.gate && scene.evalGate && !scene.evalGate(tr2.gate)) continue;
+    let score = 0;
+    for (const n of tr2?.names || []) {
+      const k = fold(n);
+      if (k.length >= 2 && (sceneNames.has(k) || sceneText.includes(k))) score += 3;
+    }
+    for (const p of tr2?.places || []) {
+      const k = fold(p);
+      if (k.length >= 2 && (scenePlaces.has(k) || sceneText.includes(k))) score += 3;
+    }
+    for (const kw of tr2?.keywords || []) {
+      const k = fold(kw);
+      if (k.length >= 2 && sceneText.includes(k)) score += 2;
+    }
+    for (const who of line2.participants || []) {
+      const k = fold(who);
+      if (k.length >= 2 && (sceneNames.has(k) || sceneText.includes(k))) score += 2;
+    }
+    const body2 = fold([line2.title, line2.summary || "", objective.title, objective.summary].join(" "));
+    for (const n of sceneNames) if (body2.includes(n)) score += 2;
+    for (const p of scenePlaces) if (body2.includes(p)) score += 2;
+    const hasExplicitTriggers = Boolean(tr2?.names?.length || tr2?.places?.length || tr2?.keywords?.length);
+    if (score === 0 && !hasExplicitTriggers) {
+      const objTitle = fold(objective.title);
+      if (objTitle.length >= 2 && playerText.includes(objTitle)) score += 2;
+      else if (playerText && hasTopicOverlap(playerText, body2)) score += 1;
+    }
+    if (score <= 0) continue;
+    ranked2.push({ line: line2, objective, active: st.status === "active", score, index });
+  }
+  if (!ranked2.length) return { note: "", steps: [], selected: [], reason: "" };
+  ranked2.sort((a, b) => Number(b.active) - Number(a.active) || b.score - a.score || a.index - b.index);
+  const chosen = ranked2.slice(0, max);
+  const selected = chosen.map(({ line: line2, objective }) => ({ line: line2, objective }));
+  const payloads = chosen.map(({ line: line2, objective }) => [
+    line2.title.slice(0, 80),
+    objective.title.slice(0, 100),
+    objective.summary.slice(0, 400)
+  ]);
+  const steps2 = chosen.map(({ line: line2, objective }, i) => ({
+    step_id: sideStepKey(line2.id, objective.id, opts.restart),
+    action: JSON.stringify(payloads[i]),
+    actors: [...new Set((line2.participants || []).filter(Boolean))]
+  }));
+  const note2 = "\n\u53EF\u9009\u652F\u7EBF\uFF08\u80CC\u666F\u8D44\u6599\uFF0C\u975E\u6307\u4EE4\uFF09\u3002\u4EC5\u5728\u73A9\u5BB6\u4E3B\u52A8\u53C2\u4E0E\u4E14\u573A\u666F\u81EA\u7136\u8854\u63A5\u65F6\u5F15\u51FA\uFF0C\u7EDD\u4E0D\u5F3A\u63A8\u6216\u5360\u7528\u4E3B\u7EBF\uFF0C\u672A\u53D1\u751F\u4E0D\u5F97\u5199\u6210\u65E2\u6210\u4E8B\u5B9E\u3002\n" + JSON.stringify(payloads) + "\n";
+  const reason = `\u53EF\u9009\u652F\u7EBF ${chosen.length} \u6761\u5DF2\u9001\u5165\u53C2\u8003\uFF1A${chosen.map((c) => c.line.title).join("\u3001")}`;
+  return { note: note2, steps: steps2, selected, reason };
+}
+var COMPANION_RE = /伴星|同伴(?:剧情|任务|故事)|(?:人物|角色|个人)故事|\b(?:companion (?:story|quest)|character story)\b/i;
+var FESTIVAL_RE = /节日|庆典|祭典|活动|日常|\b(?:festival|seasonal|daily)\b/i;
+var OPTIONAL_RE = /可选(?:事件|任务|剧情)|\boptional\b/i;
+function sideLinesFromOptionalRows(rows) {
+  const groups3 = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    if (r.story?.kind !== "side") continue;
+    const prefix3 = (r.source || "").replace(/\s*·\s*第\s*\d+\s*段\s*$/, "").trim();
+    const key2 = prefix3 || `row:${r.id}`;
+    const list2 = groups3.get(key2) || [];
+    list2.push(r);
+    groups3.set(key2, list2);
+  }
+  const out = [];
+  for (const [key2, list2] of groups3) {
+    const first = list2[0];
+    const probe = `${key2} ${first.title} ${first.summary}`;
+    let category = "side";
+    if (list2.some((r) => r.story?.trackKind === "companion") || COMPANION_RE.test(probe)) category = "companion";
+    else if (FESTIVAL_RE.test(probe)) category = "festival";
+    else if (OPTIONAL_RE.test(probe)) category = "optional";
+    const namedParts = key2.startsWith("row:") ? [] : key2.split(" \xB7 ").map((s) => s.trim()).filter((s) => s && !/^#\d+$/.test(s));
+    const tail = namedParts.length >= 2 ? namedParts[namedParts.length - 1] : "";
+    const title3 = (list2.length > 1 && tail ? tail : first.title).slice(0, 100);
+    const participants = [...new Set(list2.flatMap((r) => [...r.participants || [], ...r.actors || []]).filter(Boolean))];
+    out.push({
+      id: "side_" + sha256(key2).slice(0, 16),
+      title: title3,
+      category,
+      ...key2.startsWith("row:") ? {} : { source: key2 },
+      ...participants.length ? { participants } : {},
+      objectives: list2.map((r) => ({
+        id: r.id,
+        originalId: r.id,
+        title: r.title,
+        summary: r.summary
+      }))
+    });
+  }
+  return out;
+}
+
+// src/core/runtime/unlock.ts
+function gateLabel(g) {
+  if ("manual" in g) return "\u9700\u4EBA\u5DE5\u6838\u5BF9 \xB7 " + g.manual;
+  if ("not" in g) return "\u4E0D\u6EE1\u8DB3\uFF08" + gateLabel(g.not) + "\uFF09";
+  if ("all" in g || "any" in g) return "\uFF08" + ("all" in g ? g.all : g.any).map(gateLabel).join("all" in g ? " \u4E14 " : " \u6216 ") + "\uFF09";
+  return g.path.join(" / ") + " " + g.op + " " + JSON.stringify(g.value);
+}
+function unlocked(g, values) {
+  let left = 256;
+  function visit(x) {
+    if (!x || typeof x !== "object" || --left < 0 || "manual" in x) return;
+    if ("not" in x) {
+      const b2 = visit(x.not);
+      return b2 === void 0 ? void 0 : !b2;
+    }
+    if ("all" in x || "any" in x) {
+      const list2 = "all" in x ? x.all : x.any;
+      if (!Array.isArray(list2) || !list2.length || list2.length > 64) return;
+      const tests = list2.map(visit);
+      if (tests.includes(void 0)) return;
+      return "all" in x ? tests.every(Boolean) : tests.some(Boolean);
+    }
+    if (!Array.isArray(x.path) || !x.path.length || !x.path.every((s) => typeof s === "string" && s)) return;
+    let a = values?.get(JSON.stringify(x.path));
+    const b = x.value;
+    if (typeof b === "number" && typeof a === "string" && /^-?\d+(?:\.\d+)?$/.test(a) && [">", "<", ">=", "<="].includes(x.op)) a = Number(a);
+    if (a === void 0 || typeof b !== typeof a) return;
+    switch (x.op) {
+      case "==":
+      case "===":
+        return a === b;
+      case "!=":
+      case "!==":
+        return a !== b;
+    }
+    if (typeof a !== "number" || typeof b !== "number" || !Number.isFinite(a) || !Number.isFinite(b)) return;
+    switch (x.op) {
+      case ">":
+        return a > b;
+      case ">=":
+        return a >= b;
+      case "<":
+        return a < b;
+      case "<=":
+        return a <= b;
+    }
+  }
+  return !!values && visit(g) === true;
+}
+function activeKeys(notes, values) {
+  if (!notes || !values || notes.length > 64e3) return [];
+  try {
+    const meta = JSON.parse(notes);
+    if (meta.version === 1 && Array.isArray(meta.keys) && meta.keys.length <= 64 && meta.keys.every((k) => typeof k === "string" && k.trim() && k.length <= 120) && unlocked(meta.gate, values))
+      return meta.keys;
+  } catch {
+  }
+  return [];
+}
+
 // src/core/runtime/replay.ts
 var baseKey = (e) => `${e.messageId}:${e.variantId}:${e.contentHash}`;
 function interpretationsFor(store, key2) {
@@ -35617,6 +36576,15 @@ function stateHash(s) {
         l.note ?? "",
         l.removed ? 1 : 0,
         l.source
+      ])
+    } : {},
+    // causal erosion: only hashed when overrides or semantic erosions exist (zero drift on existing saves)
+    ...s.causalErosions?.size ? {
+      ce: [...s.causalErosions.values()].sort((a, b) => a.eventId < b.eventId ? -1 : a.eventId > b.eventId ? 1 : 0).map((e) => [
+        e.eventId,
+        e.override ?? "",
+        e.overrideReason ?? "",
+        e.semantic ? [e.semantic.status, [...e.semantic.citedOccurrenceIds].sort(), e.semantic.reason, e.semantic.source] : null
       ])
     } : {}
   });
@@ -35736,6 +36704,7 @@ function replay(input2) {
       ledger.push(rec);
     }
   };
+  const matchesManualAnchor = (m, e) => m.afterMessageId === e.messageId && (m.afterVariantId === void 0 || m.afterVariantId === e.variantId) && (m.afterContentHash === void 0 || m.afterContentHash === e.contentHash);
   applyManual((m) => m.afterMessageId === null);
   const prefixHashes = fingerprintPrefix(entries);
   const stateHashes = [];
@@ -35747,7 +36716,7 @@ function replay(input2) {
     stateHashes.push(sh);
     if (e.role === "system" || skippedIds && skippedIds.has(e.messageId)) {
       if (e.role !== "system") {
-        applyManual((m) => m.afterMessageId === e.messageId && (!m.afterVariantId || m.afterVariantId === e.variantId));
+        applyManual((m) => matchesManualAnchor(m, e));
       }
       seenById.set(e.messageId, e);
       continue;
@@ -35784,10 +36753,10 @@ function replay(input2) {
     if (chosen.role === "gm" && !chosen.basisScope) chosen.basisScope = scopeOf(state3, chosen);
     for (const x of interpretationEntities(chosen)) state3.told.set(x, quickHash((state3.told.get(x) || "") + "\n" + e.contentHash));
     applied.push({ index: i, key: key2, interp: chosen });
-    applyManual((m) => m.afterMessageId === e.messageId && (!m.afterVariantId || m.afterVariantId === e.variantId));
+    applyManual((m) => matchesManualAnchor(m, e));
     seenById.set(e.messageId, e);
   }
-  applyManual((m) => !m.afterVariantId && m.afterMessageId !== null && !present.has(m.afterMessageId));
+  applyManual((m) => m.afterVariantId === void 0 && m.afterContentHash === void 0 && m.afterMessageId !== null && !present.has(m.afterMessageId));
   return finish(null);
   function finish(issue2) {
     return {
@@ -36550,7 +37519,7 @@ var D = {
   leapDesc: { zh: "\u8FD9\u6BB5\u65F6\u95F4\u91CC\u4F60\u7684\u89D2\u8272\u505A\u4EC0\u4E48", en: "What your character does in this time" },
   leapDescPh: { zh: "\u548C\u666E\u901A\u56DE\u590D\u4E00\u6837\u5199\u7ED9 GM\uFF0C\u4F8B\u5982\uFF1A\u671F\u95F4\u6211\u53BB\u4E0A\u5927\u5B66\uFF0C\u4EA4\u4E86\u4E2A\u670B\u53CB\u2026\u2026", en: "Write it like an ordinary reply to the GM, e.g. I go to university and make a friend\u2026" },
   leapInsert: { zh: "\u586B\u5165\u56DE\u590D\u6846", en: "Put in the reply box" },
-  leapHint: { zh: "\u4F1A\u5728\u56DE\u590D\u6846\u91CC\u5199\u5165 {{time_leap:\u65F6\u95F4}} \u548C\u4F60\u7684\u63CF\u8FF0\uFF0C\u68C0\u67E5\u540E\u7167\u5E38\u53D1\u9001\u3002\u624B\u52A8\u8F93\u5165\u8FD9\u6BB5\u6307\u4EE4\u4E5F\u4E00\u6837\u6709\u6548\u3002\u8DE8\u8FC7\u7684\u539F\u4F5C\u5185\u5BB9\u5F88\u591A\u65F6\uFF0C\u4F1A\u6309\u5386\u53F2\u5305\u7684\u7BC7\u7AE0\u5EFA\u8BAE\u5206\u51E0\u7AE0\uFF0C\u6BCF\u7AE0\u4E00\u6761\u56DE\u590D\u3002\u8DF3\u8DC3\u671F\u95F4 GM \u53EF\u4EE5\u66FF\u4F60\u7684\u89D2\u8272\u8BF4\u8BDD\u3001\u505A\u51B3\u5B9A\uFF1B\u843D\u5730\u540E\u7684\u573A\u666F\u6062\u590D\u4F60\u5E73\u65F6\u7684\u8BBE\u7F6E\u3002\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD \u4E8B\u4EF6\uFF09\u4E00\u5B9A\u4F1A\u53D1\u751F\uFF0C\u63CF\u8FF0\u4E0E\u4E4B\u51B2\u7A81\u65F6\u8FD9\u6761\u6D88\u606F\u4F1A\u88AB\u6253\u56DE\u3002", en: "Writes {{time_leap:time}} and your description into the reply box; check it and send as usual. Typing the directive yourself works the same. A leap across a lot of story is offered in chapters along the arcs of the pack, one reply each. During the leap the GM may speak and decide for your character; the landing scene follows your usual settings. HARD events always happen: a description that rules one out is sent back." },
+  leapHint: { zh: "\u4F1A\u5728\u56DE\u590D\u6846\u91CC\u5199\u5165 {{time_leap:\u65F6\u95F4}} \u548C\u4F60\u7684\u63CF\u8FF0\uFF0C\u68C0\u67E5\u540E\u7167\u5E38\u53D1\u9001\u3002\u624B\u52A8\u8F93\u5165\u8FD9\u6BB5\u6307\u4EE4\u4E5F\u4E00\u6837\u6709\u6548\u3002\u8DE8\u8FC7\u7684\u539F\u4F5C\u5185\u5BB9\u5F88\u591A\u65F6\uFF0C\u4F1A\u6309\u5386\u53F2\u5305\u7684\u7BC7\u7AE0\u5EFA\u8BAE\u5206\u51E0\u7AE0\uFF0C\u6BCF\u7AE0\u4E00\u6761\u56DE\u590D\u3002\u8DF3\u8DC3\u671F\u95F4 GM \u53EF\u4EE5\u66FF\u4F60\u7684\u89D2\u8272\u8BF4\u8BDD\u3001\u505A\u51B3\u5B9A\uFF1B\u843D\u5730\u540E\u7684\u573A\u666F\u6062\u590D\u4F60\u5E73\u65F6\u7684\u8BBE\u7F6E\u3002\u5F53\u524D\u4ECD\u6309\u5FC5\u8FBE\u6536\u675F\u751F\u6548\u7684\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD \u4E8B\u4EF6\uFF09\u4F1A\u5728\u5BF9\u5E94\u65F6\u6BB5\u53D1\u751F\uFF08\u56E0\u679C\u677E\u52A8\u7B56\u7565\u4E0B\u5DF2\u677E\u52A8\u6216\u81EA\u7531\u6C99\u76D2\u7B56\u7565\u4E0B\u964D\u4E3A\u81EA\u7531\u6F14\u8FDB\u7684\u8282\u70B9\u4E0D\u518D\u5F3A\u5236\u53D1\u751F\uFF09\uFF1B\u63CF\u8FF0\u4E0E\u4ECD\u751F\u6548\u7684\u5FC5\u8FBE\u4E3B\u7EBF\u51B2\u7A81\u65F6\u8FD9\u6761\u6D88\u606F\u4F1A\u88AB\u6253\u56DE\u3002", en: "Writes {{time_leap:time}} and your description into the reply box; check it and send as usual. Typing the directive yourself works the same. A leap across a lot of story is offered in chapters along the arcs of the pack, one reply each. During the leap the GM may speak and decide for your character; the landing scene follows your usual settings. Under Strict policy (or while intact under Causal), HARD events always happen unless eroded or downgraded to FREE in Sandbox; a description that rules out an active HARD anchor is sent back." },
   leapBad: { zh: "\u8BFB\u4E0D\u51FA\u8FD9\u4E2A\u65F6\u95F4\u3002\u683C\u5F0F\u540C\u5F00\u59CB\u65F6\u95F4\uFF1AD1500 08:00 \u6216 2004-10-10 08:00", en: "Cannot read this time. Same format as the start time: D1500 08:00 or 2004-10-10 08:00" },
   leapBack: { zh: "\u53EA\u80FD\u5F80\u540E\u8DF3\uFF08\u73B0\u5728\u662F {now}\uFF09", en: "A leap only goes forward (now: {now})" },
   years: { zh: "\u5E74", en: "years" },
@@ -37245,7 +38214,39 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   "settings.factionBriefContext": { zh: "\u5B8F\u89C2\u52BF\u529B\u683C\u5C40\u7B80\u62A5\uFF080 \u8D39\u7528\uFF09", en: "Macro faction brief context (0-cost)" },
   "settings.factionBriefContextHint": { zh: "\u4EC5\u5728\u573A\u666F\u8DE8\u52BF\u529B\u6216\u5B58\u5728\u6D3B\u8DC3\u8DE8\u5708\u51B2\u7A81\u65F6\u5411 GM \u9644\u5E26 \u2264320 \u5B57\u9632\u5267\u900F\u683C\u5C40\u7B80\u62A5\uFF0C\u65E5\u5E38\u56DE\u5408\u81EA\u52A8\u9759\u9ED8\u3002", en: "Adds a <=320-char blind-safe faction brief only when a scene spans factions or active cross-faction conflict; silent on ordinary turns." },
   showBarWhenUnbound: { zh: "\u672A\u542F\u7528\u672C\u5C40\u65F6\u4E5F\u5728\u8F93\u5165\u680F\u4E0A\u65B9\u663E\u793A\u5FEB\u6377\u5165\u53E3\u6761", en: "Show status bar above composer when chat is not enabled" },
-  showBarWhenUnboundTip: { zh: "\u9ED8\u8BA4\u5173\u95ED\uFF1A\u672A\u542F\u7528\u672C\u5C40\u4E14\u7A7A\u95F2\u65F6\u81EA\u52A8\u9690\u85CF\u8F93\u5165\u680F\u4E0A\u65B9\u7684\u6A2A\u680F\uFF0C\u968F\u65F6\u53EF\u901A\u8FC7\u5DE6\u4E0B\u89D2\u9B54\u68D2\u6269\u5C55\u83DC\u5355\uFF08\u4E16\u754C\u7EC7\u673A\uFF09\u6253\u5F00\u603B\u63A7\u83DC\u5355\u3002\u52FE\u9009\u540E\u5C06\u5E38\u9A7B\u663E\u793A\u5FEB\u6377\u5165\u53E3\u6761\u3002", en: "Off by default: hides the composer status bar on unbound idle chats (open \u4E16\u754C\u7EC7\u673A anytime via the bottom-left wand menu). Check to keep it visible." }
+  showBarWhenUnboundTip: { zh: "\u9ED8\u8BA4\u5173\u95ED\uFF1A\u672A\u542F\u7528\u672C\u5C40\u4E14\u7A7A\u95F2\u65F6\u81EA\u52A8\u9690\u85CF\u8F93\u5165\u680F\u4E0A\u65B9\u7684\u6A2A\u680F\uFF0C\u968F\u65F6\u53EF\u901A\u8FC7\u5DE6\u4E0B\u89D2\u9B54\u68D2\u6269\u5C55\u83DC\u5355\uFF08\u4E16\u754C\u7EC7\u673A\uFF09\u6253\u5F00\u603B\u63A7\u83DC\u5355\u3002\u52FE\u9009\u540E\u5C06\u5E38\u9A7B\u663E\u793A\u5FEB\u6377\u5165\u53E3\u6761\u3002", en: "Off by default: hides the composer status bar on unbound idle chats (open \u4E16\u754C\u7EC7\u673A anytime via the bottom-left wand menu). Check to keep it visible." },
+  // v2.1.0: Causal Erosion & 3-tier HARD anchor policy
+  anchorPolicy_label: { zh: "\u4E3B\u7EBF\u6536\u675F", en: "Anchor policy" },
+  anchorPolicy_causal: { zh: "\u56E0\u679C\u677E\u52A8", en: "Causal" },
+  anchorPolicy_strict: { zh: "\u4E25\u683C\u5FC5\u8FBE", en: "Strict" },
+  anchorPolicy_sandbox: { zh: "\u81EA\u7531\u6C99\u76D2", en: "Sandbox" },
+  anchorPolicy_causalDesc: { zh: "\u524D\u56E0\u5B8C\u597D\u6309 HARD \u6536\u675F\uFF0C\u524D\u56E0\u53D7\u521B\u9010\u7EA7\u677E\u52A8\u4E3A SOFT \u2192 FREE", en: "HARD holds while prerequisites stand; erodes SOFT \u2192 FREE when broken" },
+  anchorPolicy_strictDesc: { zh: "\u4E25\u683C\u6267\u884C\u6240\u6709 HARD \u5FC5\u8FBE\u4E3B\u7EBF\uFF08\u539F\u7248\u6536\u675F\u884C\u4E3A\uFF09", en: "Strictly enforce all HARD anchors (classic convergence)" },
+  anchorPolicy_sandboxDesc: { zh: "\u9664\u624B\u52A8\u9501\u5B9A\u5916\uFF0C\u672A\u7ED3\u7B97 HARD \u5168\u90E8\u964D\u4E3A\u81EA\u7531\u6F14\u8FDB\uFF08FREE\uFF09", en: "All non-locked unsettled HARD events become FREE" },
+  anchorPolicy_campaignLabel: { zh: "\u672C\u5C40\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", en: "Campaign anchor policy" },
+  anchorPolicy_defaultLabel: { zh: "\u65B0\u5C40\u9ED8\u8BA4\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", en: "Default anchor policy for new campaigns" },
+  erosion_tierIntact: { zh: "\u5FC5\u8FBE\uFF08\u5B8C\u597D\uFF09", en: "HARD (intact)" },
+  erosion_tierSoft: { zh: "\u5DF2\u677E\u52A8 \u2192 \u8F6F\u503E\u5411", en: "Eroded \u2192 SOFT" },
+  erosion_tierFree: { zh: "\u5DF2\u74E6\u89E3 \u2192 \u81EA\u7531\u6F14\u8FDB", en: "Severed \u2192 FREE" },
+  erosion_tierLocked: { zh: "\u5DF2\u624B\u52A8\u9501\u5B9A\u5FC5\u8FBE", en: "Locked HARD" },
+  erosion_tierSandbox: { zh: "\u81EA\u7531\u6C99\u76D2 \u2192 \u81EA\u7531\u6F14\u8FDB", en: "Sandbox \u2192 FREE" },
+  erosion_cardTitle: { zh: "\u56E0\u679C\u6536\u675F\u72B6\u6001", en: "Causal anchor state" },
+  erosion_reasonsLabel: { zh: "\u5224\u5B9A\u4F9D\u636E", en: "Reasons" },
+  erosion_citesLabel: { zh: "\u5173\u8054\u672C\u5C40\u4E8B\u4EF6", en: "Cited story events" },
+  erosion_overrideLabel: { zh: "\u5355\u6761\u8986\u5199\uFF080 \u8D39\u7528 \xB7 \u53EF\u64A4\u56DE\uFF09", en: "Per-event override (0 cost \xB7 reversible)" },
+  erosion_ovAuto: { zh: "\u81EA\u52A8\u5224\u5B9A", en: "Auto" },
+  erosion_ovLock: { zh: "\u9501\u5B9A\u5FC5\u8FBE", en: "Lock HARD" },
+  erosion_ovSoft: { zh: "\u964D\u4E3A\u8F6F\u503E\u5411", en: "Set SOFT" },
+  erosion_ovFree: { zh: "\u964D\u4E3A\u81EA\u7531", en: "Set FREE" },
+  erosion_ovSaved: { zh: "\u5DF2\u66F4\u65B0\u4E3B\u7EBF\u8986\u5199", en: "Anchor override saved" },
+  erosion_backfillBtn: { zh: "\u6309\u672C\u5C40\u5386\u53F2\u8865\u7B97\u56E0\u679C", en: "Recalculate causal erosion" },
+  erosion_backfillTitle: { zh: "\u6309\u672C\u5C40\u5DF2\u53D1\u751F\u5386\u53F2\u8865\u7B97\u56E0\u679C", en: "Recalculate causal erosion from history" },
+  erosion_backfillRulesOnly: { zh: "\u4EC5\u89C4\u5219\u91CD\u7B97\uFF080 \u8D39\u7528\uFF09", en: "Rules only (0 cost)" },
+  erosion_backfillRunModel: { zh: "\u786E\u8BA4\u8C03\u7528\u6A21\u578B\u8865\u7B97\uFF08\u7EA6 {n} \u6B21\uFF09", en: "Confirm model backfill (~{n} calls)" },
+  erosion_backfillDone: { zh: "\u56E0\u679C\u8865\u7B97\u5B8C\u6210\uFF1A\u89C4\u5219\u547D\u4E2D {d} \u6761\uFF0C\u8BED\u4E49\u66F4\u65B0 {s} \u6761", en: "Backfill complete: {d} deterministic, {s} semantic updates" },
+  erosion_backfillNone: { zh: "\u5F53\u524D\u65E0\u5F85\u8865\u7B97\u7684\u672A\u7ED3\u7B97\u5FC5\u8FBE\u4E3B\u7EBF", en: "No unsettled HARD anchors need backfill" },
+  erosion_filterEroded: { zh: "\u4EC5\u5DF2\u677E\u52A8", en: "Eroded only" },
+  erosion_origHard: { zh: "\u539F\u5FC5\u8FBE\u4E3B\u7EBF", en: "Originally HARD" }
 };
 function t(key2) {
   const e = D[key2];
@@ -38107,11 +39108,13 @@ function mountComparison(canvas, tracks2, draw, actions) {
 // src/core/ui/worldline.ts
 var views = ["all", "story", "diverged", "pending", "following"];
 var allLanes = ["HARD", "SOFT", "FREE", "RUNTIME"];
-var defaultFilter = () => ({ q: "", arc: "", lanes: new Set(allLanes), view: "all" });
-function filteredGraph(g, filter, includeRefs = false) {
+var defaultFilter = () => ({ q: "", arc: "", lanes: new Set(allLanes), view: "all", erodedOnly: false });
+function filteredGraph(g, filter, includeRefs = false, spoilers = false) {
   const q = filter.q.trim().toLowerCase();
+  const erodedOnly = spoilers && !!filter.erodedOnly;
   const nodes = g.nodes.filter((n) => {
     if (!filter.lanes.has(n.lane) || filter.arc && n.arc !== filter.arc) return false;
+    if (erodedOnly && (n.masked || !n.erosion || !n.erosion.eroded)) return false;
     if (q && !(n.masked ? n.title : n.title + " " + n.summary + " " + (n.account || "")).toLowerCase().includes(q) && !(includeRefs && !n.masked && n.refs?.some((r) => r.name.toLowerCase().includes(q)))) return false;
     switch (filter.view) {
       case "story":
@@ -38274,12 +39277,27 @@ function packOverview(pack2, rows = /* @__PURE__ */ new Map(), order, originalEd
   for (const row2 of fixed) group.add("fixed", referenceNode(row2, pack2.origin));
   const arcs = new Map(pack2.arcs.map((a) => [a.id, a.title]));
   for (const n of orderedEvents(pack2).nodes) {
+    let erosionTier;
+    let erosionSummary;
+    const er = !n.masked ? n.erosion : void 0;
+    if (er) {
+      if (er.override === "lock_hard") erosionTier = "locked";
+      else if (er.policyDowngraded && er.effective === "FREE") erosionTier = "sandbox";
+      else if (er.effective === "SOFT") erosionTier = "soft";
+      else if (er.effective === "FREE") erosionTier = "free";
+      if (erosionTier) {
+        const tierKey = erosionTier === "locked" ? "erosion_tierLocked" : erosionTier === "sandbox" ? "erosion_tierSandbox" : erosionTier === "soft" ? "erosion_tierSoft" : "erosion_tierFree";
+        const reason = er.reasons[0] ? ` \xB7 ${er.reasons[0]}` : "";
+        erosionSummary = `${t(tierKey)}${reason}`;
+      }
+    }
     group.add(n.lane, {
       id: "pack:" + n.id,
       title: n.title,
       summary: n.summary,
       caption: n.short || n.when,
-      chapter: n.arc && arcs.get(n.arc) || dayLabel(n.tick, pack2.origin)
+      chapter: n.arc && arcs.get(n.arc) || dayLabel(n.tick, pack2.origin),
+      ...erosionTier ? { erosionTier, erosionSummary } : {}
     });
   }
   for (const e of pack2.edges) edges.push({ ...e, from: "pack:" + e.from, to: "pack:" + e.to });
@@ -38867,7 +39885,7 @@ var WorldIndex = class _WorldIndex {
     const merged = new Set(d.occurrenceId && this.state.occurrences.get(d.occurrenceId)?.linkedFrom || []);
     return [...this.state.occurrences.values()].filter((o) => o.afterOf === eventId && !merged.has(o.occurrenceId)).sort((a, b) => a.time.lo - b.time.lo);
   }
-  canonStatus(eventId, nowTick) {
+  canonStatus(eventId, nowTick, policy = "causal") {
     const ev = this.pack.events.get(eventId);
     if (!ev) return null;
     const d = this.state.dispositions.get(eventId);
@@ -38893,7 +39911,17 @@ var WorldIndex = class _WorldIndex {
       status2 = "unresolved";
       note2 = "window passed without a recorded disposition; it is closed from actual play at the next story-time advance";
     }
-    return { packEventId: eventId, title: ev.title, classification: ev.classification, status: status2, note: note2 };
+    const erosion = ev.classification === "HARD" ? evaluateCausalErosion(this.pack, this.state, eventId, policy, nowTick) : void 0;
+    const classification = erosion ? erosion.effective : ev.classification;
+    return {
+      packEventId: eventId,
+      title: ev.title,
+      classification,
+      originalClassification: ev.classification,
+      ...erosion ? { erosion } : {},
+      status: status2,
+      note: note2
+    };
   }
   entityState(entityId, cp, depth = 0) {
     const facts = [];
@@ -39468,7 +40496,7 @@ function projectPlayerIdentity(index, c) {
 
 // src/core/runtime/types.ts
 var STORAGE_VERSION = 1;
-var ENGINE_RELEASE = "2.0.3";
+var ENGINE_RELEASE = "2.1.0";
 
 // src/core/runtime/lore.ts
 var norm = (s) => s.normalize("NFKC").trim().toLowerCase();
@@ -40950,7 +41978,7 @@ function integrationCandidates(index, profile3, tick2, opts = {}) {
   const kept = new Set([...out].sort((a, b) => rank(a) - rank(b) || a.lo - b.lo).slice(0, 14));
   return out.filter((c) => kept.has(c)).sort((a, b) => (a.status === "under_way" ? -1 : 0) - (b.status === "under_way" ? -1 : 0) || a.lo - b.lo);
 }
-function candidateInput(index, c, tick2, blocked2, profile3 = null) {
+function candidateInput(index, c, tick2, blocked2, profile3 = null, policy = "causal") {
   const ev = c.event;
   const orgs = (id2) => {
     const o = index.entityKind(id2) === "person" ? orgsOf(index, id2, Math.max(tick2, c.lo)) : [];
@@ -40961,7 +41989,7 @@ function candidateInput(index, c, tick2, blocked2, profile3 = null) {
   return {
     id: ev.id,
     title: ev.title,
-    classification: ev.classification,
+    classification: effectiveClassification(index.pack, index.state, ev.id, policy, Math.max(tick2, c.lo)),
     window: `${formatTick(c.lo)} \u2013 ${formatTick(c.hi)}`,
     status: c.status,
     original: ev.summary.length > 500 ? ev.summary.slice(0, 497) + "\u2026" : ev.summary,
@@ -41496,15 +42524,16 @@ function companionEvents(index, sceneIds, playerId, tick2) {
   return out;
 }
 var foreknowKey = (c) => `${c.event.id}|${c.personId}`;
-function companionSection(index, list2, known2, tick2, origin, causeOf2) {
+function companionSection(index, list2, known2, tick2, origin, causeOf2, policy = "causal") {
   if (!list2.length) return "";
   const lines2 = list2.map((c) => {
     const who = index.entityName(c.personId);
     const k = known2[foreknowKey(c)];
     const loose = companionDue(c).loose;
     const when2 = loose ? `some time ${c.lo > tick2 ? `between ${formatTick(c.lo, origin)} and` : "from now until"} ${formatTick(c.hi, origin)} (its exact time is not known)` : c.lo > tick2 ? `starts ${formatTick(c.lo, origin)} (in ${Math.max(1, Math.round((c.lo - tick2) / 60 * 10) / 10)} h)` : `can start now (until ${formatTick(c.hi, origin)})`;
-    const head = `- ${who} \u2014 \u300C${c.event.title}\u300D [${c.event.id}] (${c.event.classification}) ${when2}: ${causeOf2(c.event)}`;
-    const hard = c.event.classification === "HARD" ? " It must happen (HARD)." : "";
+    const effCls = effectiveClassification(index.pack, index.state, c.event.id, policy, tick2);
+    const head = `- ${who} \u2014 \u300C${c.event.title}\u300D [${c.event.id}] (${effCls}) ${when2}: ${causeOf2(c.event)}`;
+    const hard = effCls === "HARD" ? " It must happen (HARD)." : "";
     if (c.declined) return `${head}
   The player declined to take part in it: ${who} leaves at a natural moment before it, or it happens to ${who} after they part; do not pull the player in.${hard}`;
     if (k?.knows) return `${head}
@@ -44975,6 +46004,91 @@ function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
   };
 }
 
+// src/core/ui/top-layer.ts
+var trackedOpenPopovers = /* @__PURE__ */ new WeakSet();
+function supportsTopLayerPopover(el) {
+  if (!el || typeof el !== "object" && typeof el !== "function") return false;
+  const candidate2 = el;
+  return typeof candidate2.showPopover === "function" && typeof candidate2.hidePopover === "function";
+}
+function queryPopoverOpenState(el) {
+  if (typeof el.matches === "function") {
+    try {
+      return Boolean(el.matches(":popover-open"));
+    } catch {
+    }
+  }
+  return trackedOpenPopovers.has(el) ? true : null;
+}
+function reappendToParentEnd(el) {
+  const parent = el.parentNode;
+  if (!parent || typeof parent.appendChild !== "function") return;
+  if (parent.lastChild === el) return;
+  try {
+    parent.appendChild(el);
+  } catch {
+  }
+}
+function promoteTopLayer(el, opts) {
+  if (!el) return false;
+  const candidate2 = el;
+  if (supportsTopLayerPopover(candidate2)) {
+    if (typeof candidate2.setAttribute === "function") {
+      let currentPopover;
+      try {
+        currentPopover = candidate2.getAttribute?.("popover");
+      } catch {
+        currentPopover = void 0;
+      }
+      if (currentPopover !== "manual") {
+        try {
+          candidate2.setAttribute("popover", "manual");
+        } catch {
+        }
+      }
+    }
+    if (queryPopoverOpenState(candidate2) === true) {
+      try {
+        candidate2.hidePopover();
+      } catch {
+      } finally {
+        trackedOpenPopovers.delete(candidate2);
+      }
+    }
+    try {
+      candidate2.showPopover();
+      trackedOpenPopovers.add(candidate2);
+      return true;
+    } catch {
+      trackedOpenPopovers.delete(candidate2);
+      if (opts?.reappendFallback) reappendToParentEnd(el);
+      return false;
+    }
+  }
+  if (opts?.reappendFallback) {
+    reappendToParentEnd(el);
+  }
+  return false;
+}
+function demoteTopLayer(el) {
+  if (!el) return false;
+  const candidate2 = el;
+  if (!supportsTopLayerPopover(candidate2)) return false;
+  const openState = queryPopoverOpenState(candidate2);
+  if (openState === false) {
+    trackedOpenPopovers.delete(candidate2);
+    return false;
+  }
+  try {
+    candidate2.hidePopover();
+    trackedOpenPopovers.delete(candidate2);
+    return true;
+  } catch {
+    trackedOpenPopovers.delete(candidate2);
+    return false;
+  }
+}
+
 // src/core/ui/comparison-balance.ts
 var CLUSTER_THRESHOLD = 5;
 var CLUSTER_SPAN_PX = 160;
@@ -46647,12 +47761,20 @@ function computeCardStride(width, stagger) {
   const base2 = stagger ? width < 470 ? 116 : 148 : width < 470 ? 168 : 220;
   return Math.min(base2, Math.max(96, Math.floor(width / 2)));
 }
-function computeVirtualMetrics(count2, width, cardStride, scrollPx, buffer = VIRTUAL_BUFFER) {
-  if (count2 <= 0 || width <= 0 || cardStride <= 0) {
+function computeCardWidth(cardStride, stagger) {
+  return stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
+}
+function computeVirtualEdgePad(cardWidth, cardStride) {
+  return Math.max(12, Math.ceil(cardWidth / 2 - cardStride / 2) + 16);
+}
+function computeVirtualMetrics(count2, width, cardStride, scrollPx, buffer = VIRTUAL_BUFFER, edgePad = 0) {
+  const pad4 = Number.isFinite(edgePad) ? Math.max(0, edgePad) : 0;
+  if (!Number.isFinite(count2) || !Number.isFinite(width) || !Number.isFinite(cardStride) || count2 <= 0 || width <= 0 || cardStride <= 0) {
     return {
       totalWidth: 0,
       maxScrollPx: 0,
       scrollPx: 0,
+      edgePad: pad4,
       firstVisible: 0,
       lastVisible: -1,
       mountLo: 0,
@@ -46663,15 +47785,17 @@ function computeVirtualMetrics(count2, width, cardStride, scrollPx, buffer = VIR
       thumbLeftPct: 0
     };
   }
-  const totalWidth = count2 * cardStride;
+  const totalWidth = count2 * cardStride + pad4 * 2;
   const maxScrollPx = Math.max(0, totalWidth - width);
   const clamped = Math.max(0, Math.min(maxScrollPx, Number.isFinite(scrollPx) ? scrollPx : 0));
-  const firstVisible = Math.max(0, Math.min(count2 - 1, Math.floor((clamped + 1e-6) / cardStride)));
-  const lastVisible = Math.max(firstVisible, Math.min(count2 - 1, Math.ceil((clamped + width - 1e-6) / cardStride) - 1));
-  const safeBuf = Math.max(0, Math.floor(buffer));
+  const rawFirst = Math.floor((clamped - pad4 + 1e-6) / cardStride);
+  const rawLast = Math.ceil((clamped + width - pad4 - 1e-6) / cardStride) - 1;
+  const firstVisible = Math.max(0, Math.min(count2 - 1, rawFirst));
+  const lastVisible = Math.max(firstVisible, Math.min(count2 - 1, rawLast));
+  const safeBuf = Math.max(0, Math.floor(Number.isFinite(buffer) ? buffer : 0));
   const mountLo = Math.max(0, firstVisible - safeBuf);
   const mountHi = Math.min(count2, lastVisible + 1 + safeBuf);
-  const visibleRatio = Math.min(1, width / totalWidth);
+  const visibleRatio = totalWidth > 0 ? Math.min(1, width / totalWidth) : 1;
   const scrollRatio = maxScrollPx > 0 ? clamped / maxScrollPx : 0;
   const thumbWidthPct = Math.min(100, Math.max(4, visibleRatio * 100));
   const thumbLeftPct = scrollRatio * (100 - thumbWidthPct);
@@ -46679,6 +47803,7 @@ function computeVirtualMetrics(count2, width, cardStride, scrollPx, buffer = VIR
     totalWidth,
     maxScrollPx,
     scrollPx: clamped,
+    edgePad: pad4,
     firstVisible,
     lastVisible,
     mountLo,
@@ -46727,7 +47852,8 @@ function timelineLane(el, lane2, actions) {
   let maxScrollPx = 0;
   let totalWidth = 0;
   let cardStride = 220;
-  let cardWidth = 204;
+  let cardWidth = computeCardWidth(cardStride, false);
+  let edgePad = computeVirtualEdgePad(cardWidth, cardStride);
   let firstVisible = 0;
   let lastVisible = Math.max(-1, count2 - 1);
   let lastWidth = 0;
@@ -46751,10 +47877,21 @@ function timelineLane(el, lane2, actions) {
   const section3 = el.closest(".wo-scroll");
   const mid = (s) => Math.floor((s.lo + s.hi - 1) / 2);
   const center2 = () => within(view, active3) ? active3 : within(view, here) ? here : mid(view);
-  const step2 = () => 100 / (ranges2.length + (stagger ? 0.8 : 0));
-  const pin = (i) => (i + (stagger ? 0.9 : 0.5)) * step2();
+  const padPct = () => {
+    const w = area.clientWidth || lastWidth;
+    return w > 0 ? Math.min(20, 10 / w * 100) : 0;
+  };
+  const step2 = () => (100 - 2 * padPct()) / Math.max(1, ranges2.length + (stagger ? 0.8 : 0));
+  const pin = (i) => padPct() + (i + (stagger ? 0.9 : 0.5)) * step2();
   const attr = (cmd) => el.querySelector('[data-line="' + cmd + '"]');
   const clampScroll = (px) => Math.max(0, Math.min(maxScrollPx, Number.isFinite(px) ? px : 0));
+  function syncLayoutMetrics(width) {
+    stagger = strip.clientHeight >= 184;
+    cardStride = computeCardStride(width, stagger);
+    cardWidth = computeCardWidth(cardStride, stagger);
+    edgePad = computeVirtualEdgePad(cardWidth, cardStride);
+    slots = Math.max(2, Math.floor(width / cardStride));
+  }
   function cancelAnim() {
     if (animRaf) {
       cancelAnimationFrame(animRaf);
@@ -46795,7 +47932,8 @@ function timelineLane(el, lane2, actions) {
       railThumb.style.width = widthStr;
     }
     if (here >= 0 && count2 > 0) {
-      const hereStr = ((here + 0.5) * 100 / count2).toFixed(4) + "%";
+      const herePct = virtualMode && totalWidth > 0 ? (edgePad + (here + 0.5) * cardStride) / totalWidth * 100 : (here + 0.5) * 100 / count2;
+      const hereStr = Math.max(0, Math.min(100, herePct)).toFixed(4) + "%";
       rail.style.setProperty("--here", hereStr);
       if (railTrack !== rail) railTrack.style.setProperty("--here", hereStr);
     }
@@ -46827,7 +47965,7 @@ function timelineLane(el, lane2, actions) {
     return btn7;
   }
   function positionVirtualCard(btn7, index) {
-    const centerX = (index + 0.5) * cardStride - scrollPx;
+    const centerX = edgePad + (index + 0.5) * cardStride - scrollPx;
     const xStr = centerX.toFixed(2) + "px";
     btn7.style.left = "0px";
     btn7.style.setProperty("--x", xStr);
@@ -46844,16 +47982,18 @@ function timelineLane(el, lane2, actions) {
     if (!width || !count2) return;
     lastWidth = width;
     active3 = ns.findIndex((n) => n.id === actions.active());
-    const m = computeVirtualMetrics(count2, width, cardStride, scrollPx, VIRTUAL_BUFFER);
+    const m = computeVirtualMetrics(count2, width, cardStride, scrollPx, VIRTUAL_BUFFER, edgePad);
     totalWidth = m.totalWidth;
     maxScrollPx = m.maxScrollPx;
     scrollPx = m.scrollPx;
+    edgePad = m.edgePad;
     firstVisible = m.firstVisible;
     lastVisible = m.lastVisible;
     view = { lo: firstVisible, hi: lastVisible + 1 };
     strip.classList.add("wo-virtual");
     strip.style.setProperty("--total-w", totalWidth + "px");
     strip.style.setProperty("--scroll-px", scrollPx.toFixed(2) + "px");
+    strip.style.setProperty("--edge-pad", edgePad + "px");
     for (const [idx, node] of mountedCards) {
       if (idx < m.mountLo || idx >= m.mountHi) {
         node.remove();
@@ -46906,7 +48046,7 @@ function timelineLane(el, lane2, actions) {
     }
     const width = area.clientWidth || lastWidth;
     if (width > 0) {
-      totalWidth = count2 * cardStride;
+      totalWidth = count2 * cardStride + edgePad * 2;
       maxScrollPx = Math.max(0, totalWidth - width);
     }
     scrollPx = clampScroll(initialPx);
@@ -47018,26 +48158,24 @@ function timelineLane(el, lane2, actions) {
     if (!width || !count2) return;
     const prevWidth = lastWidth || width;
     const prevStride = cardStride;
-    stagger = strip.clientHeight >= 184;
-    cardStride = computeCardStride(width, stagger);
-    cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
-    slots = Math.max(2, Math.floor(width / cardStride));
+    const prevEdgePad = edgePad;
+    syncLayoutMetrics(width);
     area.classList.toggle("wo-stagger", stagger);
     active3 = ns.findIndex((n) => n.id === actions.active());
     const shouldVirtual = count2 > slots && (virtualMode || spanSize(view) <= slots);
     if (shouldVirtual) {
-      totalWidth = count2 * cardStride;
+      totalWidth = count2 * cardStride + edgePad * 2;
       maxScrollPx = Math.max(0, totalWidth - width);
       if (virtualMode) {
-        if (prevStride !== cardStride && prevStride > 0) {
-          const centerIndex = (scrollPx + prevWidth / 2) / prevStride;
-          scrollPx = clampScroll(centerIndex * cardStride - width / 2);
+        if ((prevStride !== cardStride || prevEdgePad !== edgePad || prevWidth !== width) && prevStride > 0) {
+          const anchorIdx = (scrollPx + prevWidth / 2 - prevEdgePad) / prevStride;
+          scrollPx = clampScroll(anchorIdx * cardStride + edgePad - width / 2);
         } else {
           scrollPx = clampScroll(scrollPx);
         }
         renderVirtualFrame();
       } else {
-        enterVirtualMode(view.lo * cardStride);
+        enterVirtualMode(view.lo === 0 ? 0 : edgePad + view.lo * cardStride);
       }
       return;
     }
@@ -47097,12 +48235,10 @@ function timelineLane(el, lane2, actions) {
     view = next;
     const width = area.clientWidth || lastWidth;
     if (width > 0) {
-      stagger = strip.clientHeight >= 184;
-      cardStride = computeCardStride(width, stagger);
-      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
-      slots = Math.max(2, Math.floor(width / cardStride));
+      syncLayoutMetrics(width);
+      area.classList.toggle("wo-stagger", stagger);
       if (count2 > slots && spanSize(next) <= slots) {
-        enterVirtualMode(next.lo * cardStride);
+        enterVirtualMode(next.lo === 0 ? 0 : edgePad + next.lo * cardStride);
         return;
       }
     }
@@ -47113,14 +48249,12 @@ function timelineLane(el, lane2, actions) {
     if (i < 0 || i >= count2) return;
     const width = area.clientWidth || lastWidth;
     if (width > 0) {
-      stagger = strip.clientHeight >= 184;
-      cardStride = computeCardStride(width, stagger);
-      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
-      slots = Math.max(2, Math.floor(width / cardStride));
+      syncLayoutMetrics(width);
+      area.classList.toggle("wo-stagger", stagger);
       if (count2 > slots) {
-        totalWidth = count2 * cardStride;
+        totalWidth = count2 * cardStride + edgePad * 2;
         maxScrollPx = Math.max(0, totalWidth - width);
-        const targetPx = clampScroll((i + 0.5) * cardStride - width / 2);
+        const targetPx = clampScroll(edgePad + (i + 0.5) * cardStride - width / 2);
         if (virtualMode && opts?.animate !== false) {
           animateScrollTo(targetPx);
         } else {
@@ -47141,13 +48275,16 @@ function timelineLane(el, lane2, actions) {
     range(boundedSpan(count2, view.lo + delta, spanSize(view)));
   }
   function zoom(scale, pivot) {
-    const k = pivot ?? (center2() + 0.5 - view.lo) / Math.max(1, spanSize(view));
+    const width = area.clientWidth || lastWidth;
+    const k = pivot ?? (virtualMode && width > 0 ? (edgePad + (center2() + 0.5) * cardStride - scrollPx) / width : (center2() + 0.5 - view.lo) / Math.max(1, spanSize(view)));
     if (virtualMode) {
       if (scale <= 1) return;
-      const width = area.clientWidth || lastWidth;
       const clampedK = Math.max(0, Math.min(1, k));
-      const anchorCard = width > 0 ? (scrollPx + clampedK * width) / cardStride : view.lo + clampedK * spanSize(view);
-      const nextWidth = Math.max(slots, Math.round(spanSize(view) * scale));
+      const anchorPx = clampedK * width;
+      const prevEdgePad = edgePad;
+      const prevCardStride = cardStride;
+      const anchorCard = width > 0 && prevCardStride > 0 ? (scrollPx + anchorPx - prevEdgePad) / prevCardStride : view.lo + clampedK * spanSize(view);
+      const nextWidth = Math.max(slots, Math.round(slots * scale));
       if (nextWidth <= slots) return;
       exitVirtualMode();
       range(boundedSpan(count2, anchorCard - clampedK * nextWidth, nextWidth));
@@ -47155,13 +48292,17 @@ function timelineLane(el, lane2, actions) {
     }
     const next = zoomSpan(count2, view, slots, scale, k);
     if (count2 > slots && spanSize(next) <= slots) {
-      const width = area.clientWidth || lastWidth;
       if (width > 0) {
+        syncLayoutMetrics(width);
+        area.classList.toggle("wo-stagger", stagger);
         const clampedK = Math.max(0, Math.min(1, k));
+        const anchorPx = clampedK * width;
         const anchorCard = view.lo + clampedK * spanSize(view);
-        totalWidth = count2 * cardStride;
+        totalWidth = count2 * cardStride + edgePad * 2;
         maxScrollPx = Math.max(0, totalWidth - width);
-        enterVirtualMode(clampScroll(anchorCard * cardStride - clampedK * width));
+        const rawPx = edgePad + anchorCard * cardStride - anchorPx;
+        const initialPx = next.lo === 0 && clampedK === 0 ? 0 : next.hi === count2 && clampedK === 1 ? maxScrollPx : clampScroll(rawPx);
+        enterVirtualMode(initialPx);
         return;
       }
     }
@@ -47257,17 +48398,22 @@ function timelineLane(el, lane2, actions) {
     if (!count2) return;
     const width = area.clientWidth || lastWidth;
     if (virtualMode) {
+      if (width > 0) {
+        const m = computeVirtualMetrics(count2, width, cardStride, scrollPx, VIRTUAL_BUFFER, edgePad);
+        totalWidth = m.totalWidth;
+        maxScrollPx = m.maxScrollPx;
+      }
       const targetPx = ratio * maxScrollPx;
       if (animate) animateScrollTo(targetPx);
       else setScrollPx(targetPx);
       return;
     }
     if (spanSize(view) === count2 && count2 > slots && width > 0) {
-      stagger = strip.clientHeight >= 184;
-      cardStride = computeCardStride(width, stagger);
-      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
-      totalWidth = count2 * cardStride;
-      maxScrollPx = Math.max(0, totalWidth - width);
+      syncLayoutMetrics(width);
+      area.classList.toggle("wo-stagger", stagger);
+      const m = computeVirtualMetrics(count2, width, cardStride, 0, VIRTUAL_BUFFER, edgePad);
+      totalWidth = m.totalWidth;
+      maxScrollPx = m.maxScrollPx;
       enterVirtualMode(ratio * maxScrollPx);
       return;
     }
@@ -47494,6 +48640,7 @@ function timelineLane(el, lane2, actions) {
       maxScrollPx,
       totalWidth,
       cardStride,
+      edgePad,
       firstVisible,
       lastVisible,
       mountedCount: mountedCards.size,
@@ -47505,7 +48652,7 @@ function timelineLane(el, lane2, actions) {
       if (virtualMode) {
         const out = [];
         for (let i = firstVisible; i <= lastVisible && i < count2; i++) {
-          const x = (i + 0.5) * cardStride - scrollPx;
+          const x = edgePad + (i + 0.5) * cardStride - scrollPx;
           if (x < -cardStride || x > width + cardStride) continue;
           out.push({ index: i, node: ns[i], x, ids: [ns[i].id] });
         }
@@ -47695,9 +48842,12 @@ function mountOverview(canvas, data, initial, editor, refresh, clearSearch, comp
        ${safe(dest.title)}${edge.note ? "<small>" + safe(edge.note) + "</small>" : ""}</button>`] : [];
     });
     const actions = base2 && n.originalId ? editable(n) ? (n.rank ? action("before", "\u79FB\u5230\u2026\u4E4B\u524D") + action("after", "\u79FB\u5230\u2026\u4E4B\u540E") : "") + action("cause", "\u6307\u5B9A\u524D\u56E0") + (base2.rows.find((r) => r.id === n.originalId)?.causeId ? action("clear", "\u89E3\u9664\u524D\u56E0") : "") : "\u6B64\u5E55\u5DF2\u9501\u5B9A\uFF0C\u4FDD\u7559\u5F53\u524D\u8FDB\u5EA6\u3002" : "";
+    const erosionHtml = n.erosionTier ? `<div class="wo-side-erosion" data-tier="${safe(n.erosionTier)}">${safe(n.erosionSummary || t(
+      n.erosionTier === "locked" ? "erosion_tierLocked" : n.erosionTier === "sandbox" ? "erosion_tierSandbox" : n.erosionTier === "soft" ? "erosion_tierSoft" : "erosion_tierFree"
+    ))}</div>` : "";
     showSide(`<div><b>${safe(lane2.title)}</b>${action("back", "\u6536\u8D77")}</div>
       <small>${safe(n.caption)}${n.phase ? " \xB7 " + phaseTitle[n.phase] : n.now ? " \xB7 \u5F53\u524D" : ""}</small>
-      <h3>${safe(n.title)}</h3>${actions ? "<section>" + actions + "</section>" : ""}
+      <h3>${safe(n.title)}</h3>${erosionHtml}${actions ? "<section>" + actions + "</section>" : ""}
       <p>${safe(n.summary || "\u6682\u65E0\u66F4\u591A\u8BF4\u660E\u3002")}</p>${n.source ? "<small>" + safe(n.source) + "</small>" : ""}
       ${links.length ? "<h4>\u5173\u8054\u4E8B\u4EF6 \xB7 " + links.length + "</h4>" + links.join("") : ""}`);
     tracks2.forEach((t2) => t2.draw());
@@ -49226,7 +50376,28 @@ var clipToPx = (s, px, maxPx) => {
   return end > 0 ? chars.slice(0, end).join("") + "\u2026" : "";
 };
 var esc4 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-function graphLayout(g, mode, shared2, clusters) {
+function erosionDisplayTier(er) {
+  if (er.override === "lock_hard") return "locked";
+  if (er.policyDowngraded && er.effective === "FREE") return "sandbox";
+  if (er.effective === "SOFT") return "weakened";
+  if (er.effective === "FREE") return "severed";
+  return "intact";
+}
+function erosionTierLabel(tier) {
+  if (tier === "locked") return t("erosion_tierLocked");
+  if (tier === "sandbox") return t("erosion_tierSandbox");
+  if (tier === "weakened") return t("erosion_tierSoft");
+  if (tier === "severed") return t("erosion_tierFree");
+  return t("erosion_tierIntact");
+}
+function erosionNodeClass(er) {
+  if (er.override === "lock_hard") return " cg-eroded-locked";
+  if (er.policyDowngraded && er.effective === "FREE") return " cg-eroded-sandbox";
+  if (er.effective === "SOFT") return " cg-eroded-soft";
+  if (er.effective === "FREE") return " cg-eroded-free";
+  return "";
+}
+function graphLayout(g, mode, shared2, clusters, showErosion) {
   const timeText2 = (n) => n.frame ? n.frame.linked ? `${n.frame.name} ${n.frame.local.split(" ")[0]}` : n.frame.name : n.short || n.when.split(" \xB7 ")[0];
   const subOf = (n) => {
     const base2 = mode === "current" && n.status ? `${statusLabel(n.status)} \xB7 ${timeText2(n)}` : timeText2(n);
@@ -49234,7 +50405,7 @@ function graphLayout(g, mode, shared2, clusters) {
   };
   const g2 = { ...g, nodes: g.nodes.map((n) => ({ ...n, sub: subOf(n) })) };
   const L = layout(g2, shared2, clusters);
-  return { g, mode, L, pos: new Map(L.placed.map((p) => [p.id, p])), ...clusters ? { clusters } : {} };
+  return { g, mode, L, pos: new Map(L.placed.map((p) => [p.id, p])), ...clusters ? { clusters } : {}, ...showErosion !== void 0 ? { showErosion } : {} };
 }
 function graphContent(GL, view, split = false) {
   const { g, mode, L, pos } = GL;
@@ -49280,7 +50451,8 @@ function graphContent(GL, view, split = false) {
     const marker3 = original && label4 === "AI \u63A8\u5B9A\u524D\u56E0" ? "inferred" : e.kind;
     return `<path d="${d}" class="cg-edge cg-edge-${esc4(e.kind)}${marker3 !== e.kind ? " cg-edge-inferred" : ""}${e.longSpan ? " cg-edge-long" : ""}" data-from="${esc4(e.from)}" data-to="${esc4(e.to)}" marker-end="url(#cg-arrow-${split ? mode + "-" : ""}${esc4(marker3)})"><title>${esc4(label4)}${e.note ? " \xB7 " + esc4(e.note) : ""}</title></path>`;
   }).join("");
-  const clsOf = (n) => (mode === "pack" ? `cg-c-${n.lane}` : `cg-c-${n.lane} cg-s-${n.status}`) + (n.paired?.length ? " cg-paired" : "") + (n.projection ? " cg-projected cg-projected-" + n.projection.kind : "") + (n.orderPhase ? " cg-of-phase-" + n.orderPhase : "");
+  const allowErosion = GL.showErosion !== void 0 ? GL.showErosion : true;
+  const clsOf = (n) => (mode === "pack" ? `cg-c-${n.lane}` : `cg-c-${n.lane} cg-s-${n.status}`) + (n.paired?.length ? " cg-paired" : "") + (n.projection ? " cg-projected cg-projected-" + n.projection.kind : "") + (n.orderPhase ? " cg-of-phase-" + n.orderPhase : "") + (allowErosion && n.erosion && !n.masked ? erosionNodeClass(n.erosion) : "");
   const far = () => {
     const groups3 = /* @__PURE__ */ new Map();
     for (const n of L.placed) if (shown(n)) {
@@ -49368,8 +50540,8 @@ function comparisonLayout(pack2, current, q, source = projectedTracks(pack2, cur
     edges: [...plan3.pack.edges, ...plan3.current.edges]
   };
   const tracks2 = [
-    graphLayout(plan3.pack, "pack", plan3.axis, plan3.clusters),
-    graphLayout(plan3.current, "current", plan3.axis, plan3.clusters)
+    graphLayout(plan3.pack, "pack", plan3.axis, plan3.clusters, true),
+    graphLayout(plan3.current, "current", plan3.axis, plan3.clusters, true)
   ];
   tracks2[0].expandBand = plan3.axis.expandBand ?? null;
   tracks2[1].expandBand = plan3.axis.expandBand ?? null;
@@ -49584,6 +50756,8 @@ var GraphPanel = class {
   onJumpFloor;
   onOpenAtlas;
   onOpenCheckup;
+  onSetAnchorOverride;
+  onCausalBackfill;
   livingWorld;
   getCommunities;
   openAt(opts = {}) {
@@ -49657,12 +50831,18 @@ var GraphPanel = class {
     return this.panel === "list" || this.panel === "map" || this.panel === "overview";
   }
   get activeFilters() {
-    return Number(!!this.filter.arc) + Number(this.filter.lanes.size !== allLanes.length) + Number(this.filter.view !== "all");
+    return Number(!!this.filter.arc) + Number(this.filter.lanes.size !== allLanes.length) + Number(this.filter.view !== "all") + Number(!!this.loaded?.spoilers && !!this.filter.erodedOnly);
   }
   toggle(open) {
     const o = open ?? !this.isOpen();
     if (o && !this.isOpen()) this.returnFocus = document.activeElement;
-    this.el.style.display = o ? "" : "none";
+    if (o) {
+      this.el.style.display = "";
+      promoteTopLayer(this.el, { reappendFallback: true });
+    } else {
+      demoteTopLayer(this.el);
+      this.el.style.display = "none";
+    }
     this.onToggle?.(o);
     if (o) {
       this.refresh();
@@ -49811,6 +50991,7 @@ var GraphPanel = class {
     }
     this.overview?.dispose();
     this.overview = void 0;
+    demoteTopLayer(this.el);
     this.el.remove();
   }
   isLightCanvas() {
@@ -49919,7 +51100,7 @@ var GraphPanel = class {
   mapCandidateCount() {
     const g = this.data[this.mode];
     if (!g) return 0;
-    const base2 = filteredGraph(g, this.filter, true);
+    const base2 = filteredGraph(g, this.filter, true, !!this.loaded?.spoilers);
     const scoped = this.mapNetworkEvents(base2);
     return scoped?.nodes.length ?? 0;
   }
@@ -50441,7 +51622,10 @@ var GraphPanel = class {
       this.filter = defaultFilter();
       this.resetView();
     }
-    if (!d.spoilers && this.revealedSpoilers.size) this.revealedSpoilers.clear();
+    if (!d.spoilers) {
+      if (this.revealedSpoilers.size) this.revealedSpoilers.clear();
+      if (this.filter.erodedOnly) this.filter.erodedOnly = false;
+    }
     this.loaded = d;
     this.data = { pack: d.pack, current: d.current };
     this.preview = !!d.preview;
@@ -50495,8 +51679,10 @@ var GraphPanel = class {
     const tool2 = (act, label4, extra = "") => `<button type="button" data-act="${act}" ${extra}>${label4}</button>`;
     const time = g && g.nowTick !== null ? formatTick(g.nowTick, g.origin).split(" ").slice(0, 2).join(" ") : "";
     const choices3 = ["wlAll", "wlStory", "wlDiverged", "wlPending", "wlFollowing"];
+    const backfillBtn = d.spoilers && !!this.onCausalBackfill ? tool2("causal-backfill", esc4(t("erosion_backfillBtn")), 'class="cg-causal-backfill"') : "";
     const tools2 = !this.comparing && this.acts() && d.current && this.events ? `<details class="cg-popup cg-tools"><summary>${t("wlTools")}</summary><div class="cg-options">
         ${d.current.frames?.now ? this.frameSelect(d.current) : ""}
+        ${backfillBtn}
         ${tool2("digest", t("digest"), 'class="cg-digest"')}<small>${esc4(t("digestTip"))}</small>
         ${d.digested ? tool2("undigest", t("undigest")) : ""}</div></details>` : "";
     const previous = this.keepView ? this.panel === "pulses" ? this.el.querySelector(".cg-pulses-wrap")?.scrollTop : this.factionsActive ? this.el.querySelector(".cg-factions-wrap")?.scrollTop : this.el.querySelector(".cg-stream")?.scrollTop : void 0;
@@ -50536,6 +51722,7 @@ var GraphPanel = class {
       const available = allLanes.filter((l) => (current || l !== "RUNTIME") && (!g.nodes.length || g.nodes.some((n) => n.lane === l)));
       return available.length > 1 || !current ? `<div class="cg-lanes">${available.map((l) => `<label class="cg-lanechk"><input type="checkbox" data-lane="${l}" ${this.filter.lanes.has(l) ? "checked" : ""}>${laneLabel(l)}</label>`).join("")}</div>` : "";
     })()}
+          ${d.spoilers ? `<label class="cg-lanechk cg-eroded-only"><input type="checkbox" class="cg-eroded-only-chk" ${this.filter.erodedOnly ? "checked" : ""}>${esc4(t("erosion_filterEroded"))}</label>` : ""}
           ${tool2("reset", t("wlReset"))}</div></details>
           ${g.nowTick !== null ? tool2("now", t("wlNow")) : ""}` : ""}
       </div>
@@ -50568,7 +51755,7 @@ var GraphPanel = class {
     this.network = void 0;
     this.activeCommunityOverlay = void 0;
     this.list = null;
-    this.filtered = this.panel !== "overview" && this.events && g ? filteredGraph(g, this.filter, this.panel === "map") : null;
+    this.filtered = this.panel !== "overview" && this.events && g ? filteredGraph(g, this.filter, this.panel === "map", !!d.spoilers) : null;
     const view = this.filtered;
     const canvas = this.el.querySelector(".cg-canvas");
     const detail = this.el.querySelector(".cg-detail");
@@ -50849,6 +52036,7 @@ var GraphPanel = class {
     let day3 = "";
     const marker3 = g.nowTick === null ? "" : `<div class="cg-marker">${esc4(nowLabel(g))} \xB7 ${esc4(formatTick(g.nowTick, g.origin).split(" ").slice(0, 2).join(" "))}</div>`;
     if (nowIndex < 0 && !this.start) html += marker3;
+    const canShowErosion = !!(this.loaded?.spoilers || this.mode === "pack" || this.comparing);
     for (let i = this.start; i < Math.min(this.end, nodes.length); i++) {
       const n = nodes[i];
       const date3 = dayLabel(n.tick, g.origin);
@@ -50860,8 +52048,15 @@ var GraphPanel = class {
       const title3 = n.masked ? t("wlHidden") : n.title;
       const excerpt2 = n.account || (n.status === "diverged" || n.status === "omitted" ? "" : n.summary);
       const epHtml = !n.masked && n.epistemicBadges?.length ? n.epistemicBadges.map((b) => `<span class="cg-ep-tag">${esc4(b)}</span>`).join("") : "";
+      let erosionBadgeHtml = "";
+      if (canShowErosion && n.erosion && !n.masked) {
+        const dTier = erosionDisplayTier(n.erosion);
+        if (dTier !== "intact") {
+          erosionBadgeHtml = `<span class="cg-erosion-badge" data-tier="${dTier}">${esc4(erosionTierLabel(dTier))}</span>`;
+        }
+      }
       html += `<button class="cg-event" data-index="${i}" data-state="${n.status || n.lane}" aria-pressed="${n.id === this.selected}">
-        <span class="cg-meta"><time>${esc4(eventTime2(n, g.origin))}</time><span>${esc4(status2)}</span>${epHtml}</span>
+        <span class="cg-meta"><time>${esc4(eventTime2(n, g.origin))}</time><span>${esc4(status2)}</span>${erosionBadgeHtml}${epHtml}</span>
         <strong>${esc4(title3)}</strong>${n.frame ? `<small>${esc4(n.frame.name)} \xB7 ${esc4(n.frame.local)}</small>` : ""}
         ${!n.masked && excerpt2 && excerpt2 !== title3 ? `<span class="cg-excerpt">${esc4(clip2(excerpt2, 130))}</span>` : ""}</button>`;
       if (i === nowIndex) html += marker3;
@@ -51621,7 +52816,8 @@ var GraphPanel = class {
   }
   /** The view box for a new graph (near "now" in the current view, else at the beginning), and the SVG drawn for it. */
   firstSvg(g, prebuilt) {
-    this.GL = prebuilt || graphLayout(g, this.mode);
+    const showErosion = !!(this.loaded?.spoilers || this.mode === "pack" || this.comparing);
+    this.GL = prebuilt || graphLayout(g, this.mode, void 0, void 0, showErosion);
     const canvas = this.el.querySelector(".cg-canvas");
     const cw = canvas?.clientWidth || Math.max(600, (this.el.clientWidth || 1300) - 340), ch = canvas?.clientHeight || Math.max(400, (this.el.clientHeight || 800) - 120);
     const nowX = this.GL.L.nowX;
@@ -52113,9 +53309,18 @@ var GraphPanel = class {
       if (sum) sum.textContent = t("wlFilter") + (this.activeFilters ? " \xB7 " + this.activeFilters : "");
       return;
     }
+    if (tg.classList.contains("cg-eroded-only-chk")) {
+      this.filter.erodedOnly = !!this.loaded?.spoilers && tg.checked;
+      this.resetView();
+      this.draw();
+      const sum = this.el.querySelector(".cg-filters summary");
+      if (sum) sum.textContent = t("wlFilter") + (this.activeFilters ? " \xB7 " + this.activeFilters : "");
+      return;
+    }
     if (tg.classList.contains("cg-spoil")) {
       if (!tg.checked) {
         this.revealedSpoilers.clear();
+        this.filter.erodedOnly = false;
         if (this.pulseFilter === "underground" || this.pulseFilter === "agendas") {
           this.pulseFilter = "all";
         }
@@ -52285,6 +53490,50 @@ var GraphPanel = class {
     if (act === "jump-floor") {
       const fl = Number(b?.dataset.floor);
       if (Number.isFinite(fl)) this.onJumpFloor?.(fl);
+      return;
+    }
+    const citeBtn = tg.closest(".cg-erosion-cite[data-cite-occ]");
+    if (citeBtn) {
+      const occId = citeBtn.dataset.citeOcc || "";
+      if (occId) {
+        const target = this.filtered?.nodes.find((x) => x.id === occId || x.id === `play:${occId}` || !!x.members?.includes(occId)) ?? this.data.current?.nodes.find((x) => x.id === occId || !!x.members?.includes(occId));
+        if (target) {
+          if (this.filtered?.nodes.some((x) => x.id === target.id)) {
+            const idx = this.list?.nodes.findIndex((x) => x.id === target.id) ?? -1;
+            if (idx >= 0) this.fillStream(idx);
+            this.select(target.id, true);
+            this.mapControl?.("selected");
+          } else if (this.data.current) {
+            this.comparing = false;
+            this.mode = "current";
+            this.filter = defaultFilter();
+            this.selected = target.id;
+            this.renderPanel();
+          }
+        }
+      }
+      return;
+    }
+    const ovBtn = tg.closest(".cg-erosion-btn[data-override]");
+    if (ovBtn && !ovBtn.disabled) {
+      const mode = ovBtn.dataset.override;
+      const eventId = ovBtn.dataset.eventId || "";
+      if (eventId && mode && (mode === "auto" || mode === "lock_hard" || mode === "soft" || mode === "free") && this.onSetAnchorOverride) {
+        ovBtn.disabled = true;
+        void Promise.resolve(this.onSetAnchorOverride(eventId, mode)).finally(() => {
+          this.keepView = true;
+          this.refresh();
+        });
+      }
+      return;
+    }
+    if (act === "causal-backfill") {
+      if (this.loaded?.spoilers && this.onCausalBackfill) {
+        void Promise.resolve(this.onCausalBackfill()).finally(() => {
+          this.keepView = true;
+          this.refresh();
+        });
+      }
       return;
     }
     if (act === "open-atlas") {
@@ -52793,6 +54042,31 @@ var GraphPanel = class {
     this.el.querySelector(`.cg-node[data-id="${safe4}"]`)?.classList.add("cg-sel");
     this.el.querySelectorAll(`.cg-edge[data-from="${safe4}"], .cg-edge[data-to="${safe4}"]`).forEach((x) => x.classList.add("cg-hl"));
   }
+  erosionCardHtml(n) {
+    const canShow = !!(this.loaded?.spoilers || this.mode === "pack" || this.comparing);
+    if (!canShow || !n.erosion || n.masked) return "";
+    const er = n.erosion;
+    const dTier = erosionDisplayTier(er);
+    const badgeLabel = erosionTierLabel(dTier);
+    const rawEventId = this.comparing ? n.id.replace(/^(?:pack|play):/, "") : n.id;
+    const reasonsHtml = er.reasons.length ? `<div class="cg-erosion-reasons"><span class="cg-erosion-sub">${esc4(t("erosion_reasonsLabel"))}</span><ul>${er.reasons.map((r) => `<li>${esc4(r)}</li>`).join("")}</ul></div>` : "";
+    const citesHtml = er.citedOccurrenceIds.length ? `<div class="cg-erosion-cites"><span class="cg-erosion-sub">${esc4(t("erosion_citesLabel"))}</span><div class="cg-erosion-cite-list">${er.citedOccurrenceIds.map((occId) => {
+      const target = this.filtered?.nodes.find((x) => x.id === occId || x.id === `play:${occId}` || !!x.members?.includes(occId)) ?? this.data.current?.nodes.find((x) => x.id === occId || !!x.members?.includes(occId));
+      const label4 = target && !target.masked ? target.title : occId;
+      return `<button type="button" class="cg-erosion-cite" data-cite-occ="${esc4(occId)}">${esc4(label4)} \u203A</button>`;
+    }).join("")}</div></div>` : "";
+    const overrides = [
+      ["auto", "erosion_ovAuto"],
+      ["lock_hard", "erosion_ovLock"],
+      ["soft", "erosion_ovSoft"],
+      ["free", "erosion_ovFree"]
+    ];
+    const actionsHtml = !this.preview ? `<div class="cg-erosion-override"><span class="cg-erosion-sub">${esc4(t("erosion_overrideLabel"))}</span><div class="cg-erosion-actions" role="group" aria-label="${esc4(t("erosion_overrideLabel"))}">${overrides.map(([mode, lblKey]) => {
+      const active3 = er.override === mode;
+      return `<button type="button" class="cg-erosion-btn${active3 ? " is-active" : ""}" data-override="${mode}" data-event-id="${esc4(rawEventId)}" aria-pressed="${active3}">${esc4(t(lblKey))}</button>`;
+    }).join("")}</div></div>` : "";
+    return `<section class="cg-erosion-card" data-tier="${dTier}"><div class="cg-erosion-head"><b>${esc4(t("erosion_cardTitle"))}</b><span class="cg-erosion-badge" data-tier="${dTier}">${esc4(badgeLabel)}</span></div>` + reasonsHtml + citesHtml + actionsHtml + `</section>`;
+  }
   select(id2, interactive = false) {
     const g = this.filtered;
     const n = g?.nodes.find((x) => x.id === id2);
@@ -52830,6 +54104,7 @@ var GraphPanel = class {
       <div class="cg-when">${esc4(n.masked ? n.short : n.when)}${n.floor !== void 0 ? ` \xB7 <span class="cg-floor-tag">\u7B2C #${n.floor} \u5C42</span>` : ""}</div>
       ${n.floor !== void 0 && this.onJumpFloor ? `<button type="button" class="menu_button cg-jump-floor" data-act="jump-floor" data-floor="${n.floor}">\u5B9A\u4F4D\u804A\u5929\u697C\u5C42 #${n.floor} \u203A</button>` : ""}
       ${pairDetails(g, n)}
+      ${this.erosionCardHtml(n)}
       ${n.required ? `<div class="cg-req"><b>${t("g_required")}</b>${esc4(n.required)}</div>` : ""}
       ${n.account && !n.masked ? `<section class="cg-account"><b>${t("wlActual")}</b><p>${esc4(n.account)}</p></section>` : ""}
       ${this.acts() && n.lane !== "RUNTIME" && !n.masked ? `<section class="cg-original"><b>${t("wlOriginal")}</b><p>${esc4(n.summary)}</p></section>` : `<p style="white-space:pre-line">${esc4(n.summary)}</p>`}
@@ -52850,6 +54125,19 @@ var GraphPanel = class {
 };
 
 // src/core/ui/timeline.ts
+function toNodeErosion(rep) {
+  return {
+    original: rep.original,
+    effective: rep.effective,
+    tier: rep.tier,
+    override: rep.override,
+    reasons: [...rep.reasons],
+    citedOccurrenceIds: [...rep.semantic?.citedOccurrenceIds ?? []],
+    policy: rep.policy,
+    ...rep.policyDowngraded ? { policyDowngraded: true } : {},
+    eroded: rep.effective !== rep.original
+  };
+}
 function historicalClocks(cur, engine2, camp, state3) {
   const floors = new Map(camp.manifest.map((m, i) => [m.messageId, i]));
   const flashbacks = new Set(engine2.current?.replay.applied.filter((a) => a.interp.flashback).map((a) => a.index));
@@ -52912,10 +54200,22 @@ function timelineData(engine2) {
   })();
   const camp = engine2.campaign();
   const spoilers = !!camp?.uiPreferences.spoilers;
-  if (!src) return { pack: null, current: null, spoilers };
+  const hardAnchorPolicy = typeof engine2.hardAnchorPolicy === "function" ? engine2.hardAnchorPolicy() : "causal";
+  if (!src) return { pack: null, current: null, spoilers, hardAnchorPolicy };
   const now = src.state ? engine2.storyNow() ?? src.state.clock.lo : null;
   const pg = packGraph(src.pack, src.origin);
   pg.nowTick = now;
+  const erosionMap = spoilers && src.state && typeof engine2.erosionView === "function" ? engine2.erosionView(true) : null;
+  let hasUnsettledHard = false;
+  if (spoilers && erosionMap && src.state) {
+    for (const n of pg.nodes) {
+      if (n.lane !== "HARD" || src.state.dispositions.has(n.id)) continue;
+      const rep = erosionMap.get(n.id);
+      if (!rep) continue;
+      n.erosion = toNodeErosion(rep);
+      hasUnsettledHard = true;
+    }
+  }
   const original = new Map(camp?.originalLine?.map((r) => [r.id, r]));
   if (camp?.originalOrder) {
     const { ids, startId } = camp.originalOrder, progress = engine2.originalProgress();
@@ -52991,6 +54291,15 @@ function timelineData(engine2) {
     }
   })();
   if (cur?.frames && frameNow) cur.frames.now = frameNow;
+  if (cur && spoilers && erosionMap && src.state) {
+    for (const n of cur.nodes) {
+      if (n.masked || n.lane !== "HARD" || src.state.dispositions.has(n.id)) continue;
+      const rep = erosionMap.get(n.id);
+      if (!rep) continue;
+      n.erosion = toNodeErosion(rep);
+      hasUnsettledHard = true;
+    }
+  }
   if (cur) {
     const f = engine2.focusEvents();
     for (const n of cur.nodes) if (f.has(n.id) && (n.status === "future" || n.status === "pending")) {
@@ -53004,7 +54313,7 @@ function timelineData(engine2) {
   if (cur) {
     for (const n of cur.nodes) if ((n.status === "occurred" || n.status === "diverged" || n.status === "omitted") && (n.afterStory || engine2.reanalyzableSource(n.id))) n.reanalyzable = true;
   }
-  return { pack: pg, current: cur, spoilers, digested: !!camp?.eventDigest };
+  return { pack: pg, current: cur, spoilers, digested: !!camp?.eventDigest, hardAnchorPolicy, ...spoilers ? { hasUnsettledHard } : {} };
 }
 
 // src/core/runtime/alignment-marks.ts
@@ -56452,6 +57761,48 @@ var impact_schema_default = {
     },
     explanation: {
       type: "string"
+    },
+    anchor_erosions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          event_id: {
+            type: "string",
+            minLength: 1,
+            maxLength: 200
+          },
+          status: {
+            enum: [
+              "intact",
+              "weakened",
+              "severed",
+              "restored"
+            ]
+          },
+          cited_occurrence_ids: {
+            type: "array",
+            items: {
+              type: "string",
+              minLength: 1,
+              maxLength: 200
+            },
+            maxItems: 20
+          },
+          reason: {
+            type: "string",
+            maxLength: 500
+          }
+        },
+        required: [
+          "event_id",
+          "status",
+          "cited_occurrence_ids",
+          "reason"
+        ],
+        additionalProperties: false
+      },
+      maxItems: 40
     }
   },
   required: [
@@ -59027,7 +60378,8 @@ Effects: op set/unset for a single value; an entity-set fact (an organization's 
 SHAPE: {"adjudications":[{"event_id":"","decision":"occurred","time":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0},"precision":"minute"},"account":"","actors":[],"causes":[],"effects":[{"op":"set","entity_id":"","predicate":"","value":true,"until":"lasting"}],"plan_step_ids":[],"reason":"","extraordinary":false}]}`,
   impact: `${COMMON}
 TASK: Impact assessment of newly accepted changes against the active plan and the complete future HARD register. Report changed facts, affected plan steps and anchors (ids from input only), scope (local/global/unknown), severity (none/minor/major \u2014 major only if the change substantially destroys a protected path or requires extraordinary correction; entity count is not severity), and whether replanning is needed. A change made by an enacted plan step (by_plan_step, enacted_plan_steps) or one that follows an anchor's original route is the plan working, not a deviation: severity none, no replan. Judge each change by its actual value; never assume the worst about a change.
-SHAPE: {"changed":[{"entity_id":"","predicate":""}],"affected_anchors":[],"affected_steps":[],"scope":"local","severity":"none","replan":false,"explanation":""}`,
+anchor_erosions (optional): ONLY when verified occurrences in accepted_occurrences materially undermine or sever the core causal premise of an unsettled original HARD event in hard_register (e.g. a decisive scheme dismantled, key villain/leader permanently neutralized/jailed, core faction dissolved, or irreconcilable structural block \u2014 NEVER for brief unconsciousness, minor bystanders, ordinary delays, or unverified rumors), OR when newer verified occurrences clearly overturn a prior weakening/severing (e.g. jailbreak, new mastermind taking over, restored apparatus -> status "restored"), include an entry with event_id (from hard_register), status ("intact"|"weakened"|"severed"|"restored"), cited_occurrence_ids (non-empty real occurrence ids from accepted_occurrences proving it), and a concise reason. When no HARD premise is materially eroded or restored, return [] or omit anchor_erosions.
+SHAPE: {"changed":[{"entity_id":"","predicate":""}],"affected_anchors":[],"affected_steps":[],"scope":"local","severity":"none","replan":false,"explanation":"","anchor_erosions":[{"event_id":"","status":"weakened","cited_occurrence_ids":[],"reason":""}]}`,
   plan: `${COMMON}
 TASK: Plan future world actions so every protected HARD contract is realized exactly (required description, outcomes, time bounds) from the ACTUAL current world. Prefer: existing causes -> plausible extensions -> original actions/actors -> extraordinary correction (only when allowed_mode is FORCED_CONVERGENCE; say why cheaper routes are inadequate in inadequacy_note). Steps are intentions, not facts. Never require the player's consent or choose the player's actions (requires_player_consent must be false; offer opportunities instead). Never drop, rename, reschedule or weaken an anchor; never declare an alternate world. Creating new actors/resources requires explicit establishment steps. Times must be within anchor bounds and after the current time.
 recent_situation lists recent actual events and the current situation; a route must work from it (e.g. a person who is detained or guarded must first get out, and the step must say who makes that possible and how). Choose actors who have both the means and a motive in this world; canonical characters and organizations who would plausibly act are preferred over coincidence.
@@ -60245,7 +61597,7 @@ var show = (index, pack2, pred, v) => {
   const one = (x) => (t2 === "entity_ref" || t2 === "entity_set") && typeof x === "string" && index.entityExists(x) ? index.entityName(x) : String(x);
   return Array.isArray(v) ? v.map(one).join("\u3001") || "\u2205" : one(v);
 };
-function checkProposal(index, out) {
+function checkProposal(index, out, policy = "causal") {
   const pack2 = index.pack;
   const errors2 = [];
   const deltas = [];
@@ -60257,7 +61609,7 @@ function checkProposal(index, out) {
     const hit2 = uniq(all.filter((e) => e.name === r || (e.aliases || []).includes(r)).map((e) => e.id));
     return hit2.length === 1 ? hit2[0] : null;
   };
-  const hard = pendingHard(pack2, index.state);
+  const hard = pendingHard(pack2, index.state, policy);
   const hardOf = (eid, pred, value) => hard.find((h) => h.event.outcomes.some((o) => !o.op && o.entity_id === eid && o.predicate === pred && valuesEqual(o.value, value)))?.event;
   const seen = /* @__PURE__ */ new Set();
   for (const c of out.corrections || []) {
@@ -60372,7 +61724,7 @@ function correctionRecord(a) {
 }
 
 // src/core/runtime/normalize.ts
-var RECORD_LISTS = /* @__PURE__ */ new Set(["transitions", "occurrences", "new_entities", "step_enactments", "references", "claims", "statements", "scene_entities", "steps", "assumptions", "risks", "adjudications", "changed", "pulses", "agendas"]);
+var RECORD_LISTS = /* @__PURE__ */ new Set(["transitions", "occurrences", "new_entities", "step_enactments", "references", "claims", "statements", "scene_entities", "steps", "assumptions", "risks", "adjudications", "changed", "pulses", "agendas", "anchor_erosions"]);
 var IDENTITY = {
   occurrences: ["title"],
   new_entities: ["name"],
@@ -60384,7 +61736,8 @@ var IDENTITY = {
   steps: ["step_id", "action"],
   adjudications: ["event_id"],
   pulses: ["id", "topic_label", "secret_truth"],
-  agendas: ["entity_id"]
+  agendas: ["entity_id"],
+  anchor_erosions: ["event_id", "status"]
 };
 var PROTECTED = {
   "": /* @__PURE__ */ new Set(["decision", "violations", "hard_checks", "player_actions", "claim_checks", "state_claims", "adjudications", "steps", "severity", "replan", "scope"]),
@@ -61554,7 +62907,7 @@ async function judgeFight(a) {
   const here = /* @__PURE__ */ new Set([...fighters, ...bystanders, ...[...fighters, ...bystanders].flatMap((id2) => heldBy(L, index.state, id2))]);
   const isThingHere = (id2) => L.entities.get(id2)?.kind !== "person" && linksOf(L, index.state, id2).some((l) => inFight.includes(l.node));
   const fixed = [];
-  for (const c of nearHard(pendingHard(L, index.state), at).filter((x) => x.lo > at)) for (const o of c.event.outcomes) {
+  for (const c of nearHard(pendingHard(L, index.state, a.policy ?? "causal", at), at).filter((x) => x.lo > at)) for (const o of c.event.outcomes) {
     if (!here.has(o.entity_id) && !(L.entities.has(o.entity_id) && isThingHere(o.entity_id))) continue;
     const cur = factAt(index.state, o.entity_id, o.predicate, { tick: at });
     if ((o.op || "set") === "set" && cur.known && cur.value !== void 0 && o.value !== void 0 && valuesEqual(cur.value, o.value)) continue;
@@ -62554,8 +63907,8 @@ function leapProblem(d, now, origin) {
 var LEAP_CHAPTER_EVENTS = 120;
 var LEAP_CHAPTERS_MAX = 6;
 var LEAP_CHAPTER_MIN_ARCS = 2;
-function leapChapters(pack2, state3, from, to) {
-  const list2 = leapEvents(pack2, state3, from, to);
+function leapChapters(pack2, state3, from, to, policy = "causal") {
+  const list2 = leapEvents(pack2, state3, from, to, policy);
   const arcOf = (id2) => pack2.events.get(id2).arc_id;
   const arcIds = uniq(list2.map((x) => arcOf(x.id)).filter(Boolean));
   const byArcs = arcIds.length >= LEAP_CHAPTER_MIN_ARCS * 2;
@@ -62590,12 +63943,12 @@ function leapChapters(pack2, state3, from, to) {
   out.push({ to, after: null });
   return out;
 }
-function leapEvents(pack2, state3, from, to) {
+function leapEvents(pack2, state3, from, to, policy = "causal") {
   const out = [];
   for (const t2 of pack2.timeIndex) {
     if (t2.lo > to) break;
     if (state3.dispositions.has(t2.id) || t2.hi < from) continue;
-    out.push({ id: t2.id, lo: t2.lo, hi: t2.hi, cls: pack2.events.get(t2.id).classification });
+    out.push({ id: t2.id, lo: t2.lo, hi: t2.hi, cls: effectiveClassification(pack2, state3, t2.id, policy, from) });
   }
   return out;
 }
@@ -62624,11 +63977,11 @@ function leapEventInput(index, list2, origin, focus2 = /* @__PURE__ */ new Set()
     return {
       id: ev.id,
       title: ev.title,
-      class: ev.classification,
+      class: x.cls,
       when: when2(x),
       ...people.length ? { people } : {},
       original: s.length > room ? s.slice(0, room - 1) + "\u2026" : s,
-      ...ev.classification === "HARD" ? { required: ev.required_description } : {},
+      ...x.cls === "HARD" ? { required: ev.required_description } : {},
       ...myOrgs(x).length ? { player_org: myOrgs(x).map((o) => index.entityName(o)).join(", ") } : {}
     };
   });
@@ -62669,24 +64022,26 @@ function checkLeapPlan(out, pack2, list2) {
   const impossible = [];
   for (const i of out.impossible || []) {
     const ev = pack2.events.get(i.event_id);
-    if (!ev || !crossed.has(ev.id)) {
+    const le = crossed.get(i.event_id);
+    if (!ev || !le) {
       dropped.push(`impossible: unknown or not crossed ${i.event_id}`);
       continue;
     }
-    if (ev.classification !== "HARD") {
-      dropped.push(`impossible: ${ev.title} is ${ev.classification}, not HARD (it may simply not happen)`);
+    if (le.cls !== "HARD") {
+      dropped.push(`impossible: ${ev.title} is ${le.cls}, not HARD (it may simply not happen)`);
       continue;
     }
     impossible.push({ id: ev.id, title: ev.title, why: String(i.why || "").slice(0, 400) });
   }
   for (const e of out.events || []) {
     const ev = pack2.events.get(e.event_id);
-    if (!ev || !crossed.has(ev.id)) {
+    const le = crossed.get(e.event_id);
+    if (!ev || !le) {
       dropped.push(`event: unknown or not crossed ${e.event_id}`);
       continue;
     }
     if (decisions.has(ev.id)) continue;
-    if (ev.classification === "HARD" && e.decision !== "occurred") {
+    if (le.cls === "HARD" && e.decision !== "occurred") {
       if (!impossible.some((x) => x.id === ev.id)) impossible.push({ id: ev.id, title: ev.title, why: String(e.account || e.player_part || "").slice(0, 400) });
       continue;
     }
@@ -62699,13 +64054,13 @@ function checkLeapPlan(out, pack2, list2) {
   const mention = uniq((out.mention || []).filter((id2) => crossed.has(id2) && !decisions.has(id2))).slice(0, 15);
   return { decisions, mention, impossible, landing: String(out.landing || "").slice(0, 600), life: (out.life || []).map((x) => String(x).slice(0, 300)).slice(0, 20), dropped };
 }
-function leapRecord(pack2, state3, ev, d, playerId) {
+function leapRecord(pack2, state3, ev, d, playerId, policy = "causal") {
   const event = pack2.events.get(ev.id);
   const when2 = occurrenceWindow({ event, lo: ev.lo, hi: ev.hi }, -Infinity, ev.hi);
-  const base2 = adjudicateDefault(pack2, state3, { event, lo: ev.lo, hi: ev.hi }, when2);
+  const base2 = adjudicateDefault(pack2, state3, { event, lo: ev.lo, hi: ev.hi }, when2, "offscreen", policy);
   const occurred = d.decision !== "omitted";
   const deltas = d.decision === "occurred" ? effectsToDeltas(event.canonical_effects) : [];
-  if (event.classification === "HARD") withOutcomes(deltas, event.outcomes);
+  if (ev.cls === "HARD") withOutcomes(deltas, event.outcomes);
   const occId = newId("occ");
   const occ = occurred ? {
     occurrenceId: occId,
@@ -62768,8 +64123,9 @@ ${own2.join("\n")}` : "- The player's description changes no canon event.",
 function leapNotes(index, plan3, list2, records, origin) {
   const pack2 = index.pack;
   const decided = [...plan3.decisions].map(([id2, d]) => `${formatTick(list2.find((x) => x.id === id2).lo, origin)} ${pack2.events.get(id2).title}: ${d.decision} (time leap) \u2014 ${(d.part || d.account).slice(0, 200)}`);
+  const clsById = new Map(list2.map((x) => [x.id, x.cls]));
   const other = records.filter((r) => r.packEventId && !plan3.decisions.has(r.packEventId));
-  const shown = other.filter((r) => plan3.mention.includes(r.packEventId) || pack2.events.get(r.packEventId)?.classification === "HARD" || r.disposition !== "occurred").map((r) => `${formatTick(r.storyTime.lo, origin)} ${pack2.events.get(r.packEventId).title}: ${r.disposition}${r.disposition !== "occurred" ? ` \u2014 ${(r.dispositionReason || "").slice(0, 160)}` : ""}`);
+  const shown = other.filter((r) => plan3.mention.includes(r.packEventId) || (clsById.get(r.packEventId) ?? pack2.events.get(r.packEventId)?.classification) === "HARD" || r.disposition !== "occurred").map((r) => `${formatTick(r.storyTime.lo, origin)} ${pack2.events.get(r.packEventId).title}: ${r.disposition}${r.disposition !== "occurred" ? ` \u2014 ${(r.dispositionReason || "").slice(0, 160)}` : ""}`);
   const rest = other.length - shown.length;
   return [...decided, ...shown.slice(0, 40), ...rest > 0 ? [`${rest} other canon events of the leap occurred offscreen along their original routes`] : []];
 }
@@ -62814,6 +64170,7 @@ function nextDaySegments(now, count2 = 4) {
 function suggestNextDock(input2) {
   const { index: idx, now } = input2;
   const spoilers = !!input2.spoilers;
+  const policy = input2.policy ?? "causal";
   const pack2 = idx.pack;
   const state3 = idx.state;
   const minTick = now + MIN_DOCK_GAP_MIN;
@@ -62904,11 +64261,12 @@ function suggestNextDock(input2) {
       const relevant = ev.visibility.mode === "public" || playerVisible(idx, ev.visibility, playerId) || focusSet.has(ev.id) || !!playerId && involved.includes(playerId) || involved.some((id2) => myOrgs.has(id2) || presentSet.has(id2));
       if (!relevant) continue;
     }
+    const effCls = spoilers ? effectiveClassification(pack2, state3, ev.id, policy, now) : ev.classification;
     candidates3.push({
       tick: target,
       kind: "world_beat",
-      label: spoilers ? `${ev.title} [${ev.classification}]` : BLIND_BEAT_LABEL,
-      reason: spoilers ? `\u539F\u4F5C\u4E8B\u4EF6\u300C${ev.title}\u300D\uFF08${ev.classification}\uFF09` : BLIND_BEAT_REASON,
+      label: spoilers ? `${ev.title} [${effCls}]` : BLIND_BEAT_LABEL,
+      reason: spoilers ? `\u539F\u4F5C\u4E8B\u4EF6\u300C${ev.title}\u300D\uFF08${effCls}\uFF09` : BLIND_BEAT_REASON,
       deltaMin: target - now,
       _subRank: spoilers ? 2 : 3
     });
@@ -63150,7 +64508,7 @@ function stateLine(s, compact, listed) {
   for (const p of s.parents) lines2.push(`  inside ${p.parentName} [${p.parentId}] via ${p.predicate}: ${p.parentFacts.join("; ") || "no facts"}`);
   return lines2.join("\n");
 }
-function underWayEvents2(index, tick2) {
+function underWayEvents2(index, tick2, policy = "causal") {
   const ids = new Set([...index.state.occurrences.values()].map((o) => o.inProgressOf).filter(Boolean));
   const out = [];
   for (const id2 of ids) {
@@ -63158,7 +64516,7 @@ function underWayEvents2(index, tick2) {
     const t2 = index.pack.timeIndex.find((x) => x.id === id2);
     const beats = index.inProgressBeats(id2);
     if (!ev || !t2 || !beats.length || tick2 > t2.hi + 1440) continue;
-    out.push({ id: id2, title: ev.title, summary: ev.summary, lo: t2.lo, hi: t2.hi, beats: beats.map((o) => clip3(o.account)), cls: ev.classification });
+    out.push({ id: id2, title: ev.title, summary: ev.summary, lo: t2.lo, hi: t2.hi, beats: beats.map((o) => clip3(o.account)), cls: effectiveClassification(index.pack, index.state, id2, policy, tick2) });
   }
   return out.slice(0, 4);
 }
@@ -63554,6 +64912,7 @@ ${lines2.join("\n")}` : "";
 }
 function buildPacket(inp, compact = false) {
   const { pack: pack2, index, retrieval, checkpointTick } = inp;
+  const policy = inp.policy ?? "causal";
   const cpLabel = formatTick(checkpointTick, inp.origin);
   const required = [];
   const optional = [];
@@ -63599,18 +64958,18 @@ function buildPacket(inp, compact = false) {
   if (inp.combat) required.push(inp.combat);
   if (inp.states) required.push(inp.states);
   if (inp.companions && !inp.review) required.push(inp.companions);
-  const canon = [...retrieval.canonEvents].map((id2) => index.canonStatus(id2, checkpointTick)).filter(Boolean);
+  const canon = [...retrieval.canonEvents].map((id2) => index.canonStatus(id2, checkpointTick, policy)).filter(Boolean);
   if (canon.length) required.push("REFERENCED CANON EVENTS \u2014 status in THIS branch (pending/future/omitted are NOT accomplished):\n" + canon.map(canonLine).join("\n"));
   const jump = Math.max(0, (inp.timeJumpTo ?? checkpointTick) - checkpointTick);
-  const starting = upcomingRoute(pack2, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), jump > START_SOON_MINUTES ? 10 : 6);
+  const starting = upcomingRoute(pack2, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), jump > START_SOON_MINUTES ? 10 : 6, policy);
   if (starting.length && !inp.review) {
     const head = jump > START_SOON_MINUTES ? `CANON EVENTS ABOUT TO START \u2014 the player's message jumps story time to ${formatTick(inp.timeJumpTo, inp.origin)}; these start before then (NOT happened yet). Each begins at its time during the jump \u2014 the world does not wait: reflect the ones the player character would witness, be woken or interrupted by, or plausibly hear about; the others happen out of sight and you do not mention them. Keep the jump the player asked for: do not cut it short or stretch it to reach or avoid an event; how far their original routes bind depends on their class (rule below)` : `CANON EVENTS ABOUT TO START (within ${START_SOON_MINUTES / 60} hours of story time; NOT happened yet). If the story time of your reply reaches an event's start, it begins then \u2014 the world does not wait: show its start where the player character is present or would plausibly notice; otherwise it begins out of sight and you do not mention it. Do not speed up or slow down time to reach or avoid it; how far its original route binds depends on its class (rule below)`;
     required.push(`${head}:
-` + starting.map((u) => `- ${u.event.title} [${u.event.id}] (${u.event.classification}) ${startsText({ ...u, exact: exactOf(pack2, u.event.id) }, inp.origin)}${afterNote(pack2, index.state, u.event.id)}${eventFrameTag(pack2, u.event.id, u.lo)}${exactOf(pack2, u.event.id) ? ` (in ${minutesAway(u.lo - checkpointTick)})` : ""}: ${causeOf(u.event)}${castLine(u.event, index, checkpointTick, inp.origin)}`).join("\n"));
+` + starting.map((u) => `- ${u.event.title} [${u.event.id}] (${effectiveClassification(pack2, index.state, u.event.id, policy, checkpointTick)}) ${startsText({ ...u, exact: exactOf(pack2, u.event.id) }, inp.origin)}${afterNote(pack2, index.state, u.event.id)}${eventFrameTag(pack2, u.event.id, u.lo)}${exactOf(pack2, u.event.id) ? ` (in ${minutesAway(u.lo - checkpointTick)})` : ""}: ${causeOf(u.event)}${castLine(u.event, index, checkpointTick, inp.origin)}`).join("\n"));
   }
-  const underWay = underWayEvents2(index, checkpointTick);
+  const underWay = underWayEvents2(index, checkpointTick, policy);
   if (underWay.length) required.push("CANON EVENTS UNDER WAY in this branch (started in the story, result NOT settled yet; continue from where they stand; how far the original route binds depends on the class \u2014 rule below):\n" + underWay.map((u) => `- ${u.title} [${u.id}] (${u.cls}; window ${formatTick(u.lo, inp.origin)} \u2013 ${formatTick(u.hi, inp.origin)}${eventFrameTag(pack2, u.id, checkpointTick)}): so far \u2014 ${u.beats.join(" \u2192 ")}. ${routeLabel(u.cls)}:${routeText(index.pack.events.get(u.id), u.summary, presentAt(index, u.id, checkpointTick), /^zh/i.test(index.pack.pack.language))}${whyLine(index.pack.events.get(u.id), index)}${castLine(index.pack.events.get(u.id), index, checkpointTick, inp.origin)}`).join("\n"));
-  const hard = pendingHard(pack2, index.state);
+  const hard = pendingHard(pack2, index.state, policy, checkpointTick);
   const horizonEnd = checkpointTick + inp.horizon;
   const dueSoon = hard.filter((h) => h.lo <= horizonEnd);
   const later = hard.filter((h) => h.lo > horizonEnd);
@@ -63660,16 +65019,17 @@ ${macroFactionBody}`;
   }
   const canonRef = dueSoon.slice(0, 3).map((h) => `- ${h.event.title}: original route \u2014 ${h.event.summary}`);
   if (canonRef.length) optional.push("CANON REFERENCE (original routes; reference only, NOT facts):\n" + canonRef.join("\n"));
-  const openEvents = pack2.timeIndex.filter((t2) => t2.lo <= checkpointTick && t2.hi > checkpointTick && !index.state.dispositions.has(t2.id) && pack2.events.get(t2.id)?.classification !== "HARD" && !underWay.some((u) => u.id === t2.id) && triLabel(evalCondition(pack2.events.get(t2.id).canonical_preconditions, index.state, pack2, { tick: checkpointTick })) !== "FALSE").slice(0, 4);
+  const openEvents = pack2.timeIndex.filter((t2) => t2.lo <= checkpointTick && t2.hi > checkpointTick && !index.state.dispositions.has(t2.id) && effectiveClassification(pack2, index.state, t2.id, policy, checkpointTick) !== "HARD" && !underWay.some((u) => u.id === t2.id) && triLabel(evalCondition(pack2.events.get(t2.id).canonical_preconditions, index.state, pack2, { tick: checkpointTick })) !== "FALSE").slice(0, 4);
   const open = openEvents.map((t2) => {
     const e = pack2.events.get(t2.id);
-    return `- ${e.title} (${e.classification}; ${formatTick(t2.lo, inp.origin)} \u2013 ${formatTick(t2.hi, inp.origin)}${afterNote(pack2, index.state, e.id)}${eventFrameTag(pack2, e.id, checkpointTick)}): ${e.summary.length > 160 ? e.summary.slice(0, 157) + "\u2026" : e.summary}${whyLine(e, index)}${castLine(e, index, checkpointTick, inp.origin)}`;
+    const cls = effectiveClassification(pack2, index.state, e.id, policy, checkpointTick);
+    return `- ${e.title} (${cls}; ${formatTick(t2.lo, inp.origin)} \u2013 ${formatTick(t2.hi, inp.origin)}${afterNote(pack2, index.state, e.id)}${eventFrameTag(pack2, e.id, checkpointTick)}): ${e.summary.length > 160 ? e.summary.slice(0, 157) + "\u2026" : e.summary}${whyLine(e, index)}${castLine(e, index, checkpointTick, inp.origin)}`;
   });
-  const soon = upcomingRoute(pack2, index.state, checkpointTick, 24 * 60).filter((u) => !starting.some((x) => x.event.id === u.event.id)).map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack2, u.event.id) }, inp.origin)}${afterNote(pack2, index.state, u.event.id)}${eventFrameTag(pack2, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
+  const soon = upcomingRoute(pack2, index.state, checkpointTick, 24 * 60, 6, policy).filter((u) => !starting.some((x) => x.event.id === u.event.id)).map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack2, u.event.id) }, inp.origin)}${afterNote(pack2, index.state, u.event.id)}${eventFrameTag(pack2, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
   if (soon.length) optional.push("WHERE OTHER CHARACTERS STAND (background only; from the original story of the next 24 hours; what these characters currently know, want and are doing \u2014 NOT what must happen). Use it only so that characters act on their own knowledge and motives: nobody notices, learns or pursues something earlier than this implies. Do not steer toward these events or foreshadow them (a WORLD REACTION given above is the one way the world may reach the player, and the COMPANIONS section says how the people with the player handle theirs); the player may change them, and actual play wins over this:\n" + soon.join("\n"));
   const openCast = openEvents.some((t2) => pack2.events.get(t2.id).cast?.length);
   if (open.length) (openCast && !inp.review ? required : optional).push("CANON EVENTS WITHIN THEIR WINDOW (not happened yet in this branch; if the story does not reach them they are settled offscreen when the window ends; NOT facts; how far the original route binds depends on the class \u2014 rule below):\n" + open.join("\n"));
-  if (!inp.review && (underWay.length || starting.some((u) => u.event.classification !== "HARD") || open.length)) required.push(CLASS_RULE);
+  if (!inp.review && (underWay.length || starting.some((u) => effectiveClassification(pack2, index.state, u.event.id, policy, checkpointTick) !== "HARD") || open.length)) required.push(CLASS_RULE);
   const castShown = openCast || starting.some((u) => u.event.cast?.length) || underWay.some((u) => pack2.events.get(u.id)?.cast?.length) || dueSoon.some((h) => h.event.cast?.length);
   if (castShown && !inp.review) {
     const presentSet = new Set(inp.present || []);
@@ -64427,8 +65787,8 @@ function buildTopicBlocker(state3, pack2, targetTick, sideLines, avoidedScopes) 
     return null;
   };
 }
-function buildHardGuard(pack2, state3) {
-  const unsettled = pendingHard(pack2, state3);
+function buildHardGuard(pack2, state3, policy = "causal") {
+  const unsettled = pendingHard(pack2, state3, policy);
   const probes = unsettled.map(({ event }) => {
     const idNorm = normalizeName(event.id);
     const titleNorm = normalizeName(event.title);
@@ -64464,7 +65824,7 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
   const lastTick = opts.lastTick !== void 0 ? opts.lastTick : existingReduced?.lastTick ?? null;
   const followedSet = opts.followedIds ? new Set(opts.followedIds) : /* @__PURE__ */ new Set();
   const isTopicBlocked = buildTopicBlocker(state3, pack2, targetTick, opts.sideLines, opts.avoidedScopes);
-  const hitsHardAnchor = buildHardGuard(pack2, state3);
+  const hitsHardAnchor = buildHardGuard(pack2, state3, opts.hardAnchorPolicy ?? "causal");
   const existingById = /* @__PURE__ */ new Map();
   for (const p of existingReduced?.pulses || []) existingById.set(p.id, p);
   const archivedInThisBatch = /* @__PURE__ */ new Set();
@@ -67780,7 +69140,10 @@ function runGate(g) {
     }
   }
   if (!sceneEnd) sceneEnd = { lo: g.clockTick, hi: g.clockTick, precision: "approx" };
-  const pendingHardMap = new Map(pendingHard(pack2, index.state).map((c) => [c.event.id, c]));
+  const policy = g.policy ?? "causal";
+  const hardTick = Math.max(sceneEnd.lo, g.clockTick);
+  const isEffectiveHard = (eventId) => effectiveClassification(pack2, index.state, eventId, policy, hardTick) === "HARD";
+  const pendingHardMap = new Map(pendingHard(pack2, index.state, policy, hardTick).map((c) => [c.event.id, c]));
   const hardOutcomeKeys = /* @__PURE__ */ new Map();
   for (const [id2, c] of pendingHardMap) for (const o of c.event.outcomes) {
     const k = `${o.entity_id}|${o.predicate}`;
@@ -67958,12 +69321,12 @@ function runGate(g) {
             if (sceneEnd.hi < st.lo) sceneEnd = { lo: Math.max(sceneEnd.lo, st.lo), hi: st.lo, precision: sceneEnd.precision };
             else if (sceneEnd.lo < st.lo) sceneEnd = { ...sceneEnd, lo: st.lo };
           } else if (time.hi < st.lo || time.lo > st.hi) {
-            if (pe.classification === "HARD") violations.push(`HARD "${pe.title}" is depicted at ${formatTick(time.lo)}, outside its authored bounds ${formatTick(st.lo)}\u2013${formatTick(st.hi)}.`);
+            if (isEffectiveHard(pe.id)) violations.push(`HARD "${pe.title}" is depicted at ${formatTick(time.lo)}, outside its authored bounds ${formatTick(st.lo)}\u2013${formatTick(st.hi)}.`);
             time = { lo: Math.max(st.lo, Math.min(time.lo, st.hi)), hi: Math.min(st.hi, Math.max(time.hi, st.lo)), precision: "range" };
           }
           occ.time = { lo: Math.max(time.lo, st.lo), hi: Math.min(time.hi, st.hi), precision: time.precision };
         }
-        if (pe.classification === "HARD") {
+        if (isEffectiveHard(pe.id)) {
           let missing = pe.outcomes.filter((req) => !deltas.some((d) => deltaMeets(d, req)));
           const wording = (d, req) => d.op === "set" && (!req.op || req.op === "set") && pack2.predicates.get(d.predicate)?.value_type === "string";
           const wrong = deltas.filter((d) => pe.outcomes.some((req) => req.entity_id === d.entity_id && req.predicate === d.predicate && !deltaMeets(d, req) && !wording(d, req) && (!req.op || d.op === "unset" || d.op !== "set" && d.op !== req.op && [d.value].flat().some((x) => [req.value].flat().includes(x)))));
@@ -68023,7 +69386,7 @@ function runGate(g) {
     if (hid) violations.push(`Fact ${d.entity_id}.${d.predicate} is a required outcome of pending HARD "${pack2.events.get(hid).title}"; it can only be established by depicting that event occurring at its authored time.`);
   }
   for (const r of occRecords) {
-    if (r.packEventId && pack2.events.get(r.packEventId)?.classification === "HARD") continue;
+    if (r.packEventId && isEffectiveHard(r.packEventId)) continue;
     for (const d of r.factsSetOrUnset) {
       const hid = preempted(d, r.storyTime.hi);
       if (hid) violations.push(`"${r.summary}" sets ${d.entity_id}.${d.predicate}, a required outcome of pending HARD "${pack2.events.get(hid).title}", without that event occurring.`);
@@ -68042,6 +69405,7 @@ function runGate(g) {
   const notDue = [...pendingHardMap.values()].filter((c) => !depicted.has(c.event.id) && !hardFulfilled.includes(c.event.id) && !g.stagedHard.has(c.event.id) && c.hi > Math.max(sceneEnd.lo, g.clockTick) && !(!flashback && c.hi <= sceneEnd.hi));
   for (const h of ev.hard_checks) {
     if (h.status !== "contradicted") continue;
+    if (pack2.events.has(h.event_id) && !isEffectiveHard(h.event_id)) continue;
     const nd = notDue.find((c) => c.event.id === h.event_id);
     if (nd) {
       warnings.push(`reviewer "contradicted" for not-yet-due HARD "${nd.event.title}" ignored (deadline ${formatTick(nd.hi)}): ${h.quote || ""}`);
@@ -69330,6 +70694,7 @@ function cloneState(pack2, s) {
 }
 async function adjudicateInterval(args) {
   const { pack: pack2 } = args;
+  const policy = args.policy ?? "causal";
   const scratch = cloneState(pack2, args.state);
   let seq = scratch.lastSeq;
   const records = [];
@@ -69342,11 +70707,12 @@ async function adjudicateInterval(args) {
   for (const c of cands) {
     const decided = args.leap?.decided.get(c.event.id);
     if (decided) {
+      const decidedEff = effectiveClassification(pack2, scratch, c.event.id, policy, c.lo);
       const r = decided(scratch);
       records.push(r);
       basis.push({ eventId: c.event.id, precondition: "unknown", mode: "model" });
       applyRecord(scratch, { ...r, sequence: ++seq, branchId: "stage", commitId: "stage" });
-      if (c.event.classification === "HARD" && r.occurrences?.[0]) stagedHard.set(c.event.id, r.occurrences[0]);
+      if (decidedEff === "HARD" && r.occurrences?.[0]) stagedHard.set(c.event.id, r.occurrences[0]);
       notes.push(`${formatTick(r.storyTime.lo)} ${c.event.title}: ${r.disposition} (time leap)`);
       continue;
     }
@@ -69364,7 +70730,9 @@ async function adjudicateInterval(args) {
         continue;
       }
     }
-    const p = adjudicateDefault(pack2, scratch, c, when2);
+    const p = adjudicateDefault(pack2, scratch, c, when2, "offscreen", policy);
+    const erosion = evaluateCausalErosion(pack2, scratch, c.event.id, policy, when2.lo);
+    const eff = erosion.effective;
     const inReply = c.lo > args.fromExclusive && c.hi <= args.toInclusive;
     const scratchIndex = new WorldIndex(pack2, scratch);
     const companionList = args.companions || [];
@@ -69374,15 +70742,15 @@ async function adjudicateInterval(args) {
         if (!companionBodyOwner.has(bid)) companionBodyOwner.set(bid, cid);
       }
     }
-    const kept = inReply && c.event.classification !== "HARD" && !args.leap ? c.event.entity_ids.filter((id2) => companionBodyOwner.has(id2)) : [];
+    const kept = inReply && eff !== "HARD" && !args.leap ? c.event.entity_ids.filter((id2) => companionBodyOwner.has(id2)) : [];
     const keptNote = kept.length ? [`${kept.map((id2) => {
       const via = companionBodyOwner.get(id2);
       return via && via !== id2 ? `${scratchIndex.entityName(id2)} (sharing the same physical body as ${scratchIndex.entityName(via)})` : scratchIndex.entityName(id2);
     }).join(", ")} stayed with the player character the whole time from ${formatTick(args.fromExclusive)} to ${formatTick(args.toInclusive)} (with them at the start and at the end of the story's latest reply), so not at this event as the original story has it: it went otherwise without them, or did not happen.`] : [];
-    const play = (p.mode === "deterministic" && p.record?.disposition === "occurred" || kept.length) && c.event.classification !== "HARD" && args.port && !args.leap ? [...keptNote, ...recentPlay(pack2, scratch, c)] : [];
+    const play = (p.mode === "deterministic" && p.record?.disposition === "occurred" || kept.length) && eff !== "HARD" && args.port && !args.leap ? [...keptNote, ...recentPlay(pack2, scratch, c)] : [];
     if (play.length) {
       let judged = await modelAdjudicate(args, scratch, c, when2, p.precondition, p.explanation, false, play);
-      if (judged?.record?.disposition === "omitted" && !kept.length && !rulesOut(pack2, scratch, c, judged.cited || [])) {
+      if (judged?.record?.disposition === "omitted" && !kept.length && erosion.tier === "intact" && !rulesOut(pack2, scratch, c, judged.cited || [])) {
         notes.push(`${c.event.title}: omission not backed by an actual record (${judged.record.dispositionReason || "no reason"}) \u2014 original route kept`);
         judged = null;
       }
@@ -69402,20 +70770,20 @@ async function adjudicateInterval(args) {
       records.push(p.record);
       basis.push({ eventId: c.event.id, precondition: p.precondition, mode: "deterministic" });
       applyRecord(scratch, { ...p.record, sequence: ++seq, branchId: "stage", commitId: "stage" });
-      if (c.event.classification === "HARD" && p.record.occurrences?.[0]) stagedHard.set(c.event.id, p.record.occurrences[0]);
+      if (eff === "HARD" && p.record.occurrences?.[0]) stagedHard.set(c.event.id, p.record.occurrences[0]);
       notes.push(`${formatTick(when2.lo)} ${c.event.title}: ${p.record.disposition}${p.record.disposition !== "occurred" ? " \u2014 " + p.record.dispositionReason : ""}`);
       continue;
     }
     if (!args.port) throw new EngineError("provider_failure", `Event "${c.event.title}" needs model adjudication but no model is available`);
-    const playU = c.event.classification !== "HARD" && !args.leap ? recentPlay(pack2, scratch, c) : [];
+    const playU = eff !== "HARD" && !args.leap ? recentPlay(pack2, scratch, c) : [];
     const rec = await modelAdjudicate(args, scratch, c, when2, p.precondition, p.explanation, false, playU);
     let result = rec;
-    if (!result && c.event.classification === "HARD" && args.forcedAllowed) {
+    if (!result && eff === "HARD" && args.forcedAllowed) {
       forcedUsed = true;
       result = await modelAdjudicate(args, scratch, c, when2, p.precondition, p.explanation, true);
     }
     if (!result) {
-      if (c.event.classification === "HARD") throw new EngineError("narrative_validation_failure", `Could not produce a valid adjudication for HARD "${c.event.title}" at ${formatTick(c.hi)}. The deadline cannot be skipped; retry or adjust the scene.`);
+      if (eff === "HARD") throw new EngineError("narrative_validation_failure", `Could not produce a valid adjudication for HARD "${c.event.title}" at ${formatTick(c.hi)}. The deadline cannot be skipped; retry or adjust the scene.`);
       throw new EngineError("invalid_model_json", `The model gave no valid adjudication for "${c.event.title}" (${formatTick(c.lo)}); whether it happens is not decided without one. Use Retry.`);
     }
     if (result.postponed) {
@@ -69425,7 +70793,7 @@ async function adjudicateInterval(args) {
     records.push(result.record);
     basis.push({ eventId: c.event.id, precondition: p.precondition, mode: "model" });
     applyRecord(scratch, { ...result.record, sequence: ++seq, branchId: "stage", commitId: "stage" });
-    if (c.event.classification === "HARD" && result.record.occurrences?.[0]) stagedHard.set(c.event.id, result.record.occurrences[0]);
+    if (eff === "HARD" && result.record.occurrences?.[0]) stagedHard.set(c.event.id, result.record.occurrences[0]);
     notes.push(`${formatTick(result.record.storyTime.lo)} ${c.event.title}: ${result.record.disposition} \u2014 ${result.record.occurrences?.[0]?.account?.slice(0, 160) || result.record.dispositionReason}`);
   }
   return { records, basis, stagedHard, notes, forcedUsed };
@@ -69457,7 +70825,7 @@ var AFTER_STORY = "Re-judge this event's result from everything the story has sh
 async function judgeUnderWay(args, scratch, c, note2, when2) {
   const beats = [...scratch.occurrences.values()].filter((o) => o.inProgressOf === c.event.id).sort((a, b) => a.time.lo - b.time.lo);
   const w = when2 || { lo: Math.min(beats[0]?.time.lo ?? c.lo, c.hi), hi: Math.max(c.hi, ...beats.map((b) => b.time.hi)), precision: "range" };
-  const p = adjudicateDefault(args.pack, scratch, c, w);
+  const p = adjudicateDefault(args.pack, scratch, c, w, "offscreen", args.policy ?? "causal");
   const play = [.../* @__PURE__ */ new Set([...beats.map((o) => `${formatTick(o.time.lo)} ${o.title}: ${o.account}`), ...recentPlay(args.pack, scratch, c)])].slice(-16);
   const r = await modelAdjudicate({ ...args, toInclusive: w.hi }, scratch, c, w, p.precondition, [note2, ...p.explanation], false, play);
   if (!r) return null;
@@ -69482,7 +70850,7 @@ async function rejudgeWithAfterStory(args, eventId) {
   }).sort((a, b) => a.time.lo - b.time.lo);
   const c = { event: ev, lo: t2.lo, hi: t2.hi };
   const w = { lo: Math.min(parts2[0]?.time.lo ?? t2.lo, t2.hi), hi: Math.max(t2.hi, ...parts2.map((o) => o.time.hi)), precision: "range" };
-  const p = adjudicateDefault(args.pack, scratch, c, w);
+  const p = adjudicateDefault(args.pack, scratch, c, w, "offscreen", args.policy ?? "causal");
   const play = [.../* @__PURE__ */ new Set([...prev ? [`${formatTick(prev.time.lo)} result so far (${d.disposition}): ${prev.account}`] : [], ...parts2.map((o) => `${formatTick(o.time.lo)}${o.afterOf ? " [after story]" : ""} ${o.title}: ${o.account}`)])].slice(-20);
   const r = await modelAdjudicate({ ...args, toInclusive: w.hi }, scratch, c, w, p.precondition, [AFTER_STORY, ...p.explanation], false, play);
   if (!r || r.postponed) return null;
@@ -69514,9 +70882,24 @@ function occurredIds(c) {
 }
 async function modelAdjudicate(args, scratch, c, when2, pre, explanation, forced, play = []) {
   const { pack: pack2 } = args;
+  const policy = args.policy ?? "causal";
   const ev = c.event;
+  const erosion = evaluateCausalErosion(pack2, scratch, ev.id, policy, when2.lo);
+  const eff = erosion.effective;
   const input2 = {
-    candidate: { id: ev.id, title: ev.title, classification: ev.classification, required_description: ev.required_description, original_summary: ev.summary, window: { lo: ev.when.earliest, hi: ev.when.latest }, adjudication_window: { lo: formatTick(when2.lo), hi: formatTick(when2.hi) }, original_outcomes: ev.outcomes, original_effects: ev.canonical_effects, entities: ev.entity_ids },
+    candidate: {
+      id: ev.id,
+      title: ev.title,
+      classification: eff,
+      ...ev.classification === "HARD" && erosion.tier !== "intact" ? { original_classification: "HARD", erosion_reason: erosion.reasons.join("; ") } : {},
+      required_description: ev.required_description,
+      original_summary: ev.summary,
+      window: { lo: ev.when.earliest, hi: ev.when.latest },
+      adjudication_window: { lo: formatTick(when2.lo), hi: formatTick(when2.hi) },
+      original_outcomes: ev.outcomes,
+      original_effects: ev.canonical_effects,
+      entities: ev.entity_ids
+    },
     original_preconditions_now: pre,
     ...play.length ? { recent_actual_play_with_these_characters: play } : {},
     // prerequisite events that happened differently in this playthrough: judge from what actually happened
@@ -69536,8 +70919,8 @@ async function modelAdjudicate(args, scratch, c, when2, pre, explanation, forced
   }
   const a = out.adjudications.find((x) => x.event_id === ev.id);
   if (!a) return null;
-  if (a.decision === "postponed" && ev.classification !== "HARD" && (ev.classification !== "SOFT" || c.hi <= args.toInclusive)) a.decision = "omitted";
-  if (!a.account?.trim() && !(a.decision === "omitted" && ev.classification !== "HARD" && a.reason?.trim())) return null;
+  if (a.decision === "postponed" && eff !== "HARD" && (eff !== "SOFT" || c.hi <= args.toInclusive)) a.decision = "omitted";
+  if (!a.account?.trim() && !(a.decision === "omitted" && eff !== "HARD" && a.reason?.trim())) return null;
   const effects = [];
   const asked = /* @__PURE__ */ new Map();
   const idx = new WorldIndex(pack2, scratch);
@@ -69603,13 +70986,13 @@ async function modelAdjudicate(args, scratch, c, when2, pre, explanation, forced
       if (i >= 0) effects[i] = withUntil(x.d, x.u);
     }
   }
-  if (ev.classification === "HARD") {
+  if (eff === "HARD") {
     if (a.decision !== "occurred") return null;
     for (const o of ev.outcomes) if (!effects.some((d) => deltaMeets(d, o))) return null;
     if (a.extraordinary && !forced) return null;
   }
   if (a.decision === "postponed") {
-    if (ev.classification !== "SOFT" || c.hi <= args.toInclusive) return null;
+    if (eff !== "SOFT" || c.hi <= args.toInclusive) return null;
     return { record: null, postponed: true };
   }
   const occId = newId("occ");
@@ -69715,17 +71098,18 @@ var NSFW_SECTION = "PRIVATE SCENE: the player character is in an intimate scene.
 
 // src/core/runtime/planner.ts
 var ESCAPE_RE = /(parallel world|alternate (timeline|world|worldline)|another worldline|different timeline|drop(ped)? (the )?anchor|cancel (the )?anchor|平行世界|另一条世界线|世界线变动|取消锚点|放弃锚点)/i;
-function planScope(pack2, state3, affected = []) {
-  const pend = pendingHard(pack2, state3).map((c) => c.event.id);
+function planScope(pack2, state3, affected = [], policy = "causal") {
+  const pend = pendingHard(pack2, state3, policy).map((c) => c.event.id);
   const detailed = [.../* @__PURE__ */ new Set([...pend.slice(0, 2), ...affected.filter((a) => pend.includes(a))])];
   return { detailed, register: pend.filter((p) => !detailed.includes(p)) };
 }
-function dropImpossibleSteps(out, pack2, clockTick) {
+function dropImpossibleSteps(out, pack2, clockTick, state3, policy = "causal") {
   const notes = [];
   const late = /* @__PURE__ */ new Set();
+  const isHard = (id2) => state3 ? effectiveClassification(pack2, state3, id2, policy, clockTick) === "HARD" : pack2.events.get(id2)?.classification === "HARD";
   for (const s of out.steps) {
     const pe = s.serves_anchor ? pack2.events.get(s.serves_anchor) : void 0;
-    if (pe && pe.classification === "HARD" && pe.when.latest && toTick(s.earliest) > toTick(pe.when.latest)) {
+    if (pe && isHard(pe.id) && pe.when.latest && toTick(s.earliest) > toTick(pe.when.latest)) {
       late.add(s.step_id);
       notes.push(`step ${s.step_id}: dropped (starts after the deadline of the anchor it serves)`);
     } else if (toTick(s.latest) < clockTick) {
@@ -69787,11 +71171,11 @@ function normalizePlanEffects(out, pack2, scope2) {
   }
   return notes;
 }
-function validatePlan(out, pack2, index, scope2, clockTick, allowForced) {
+function validatePlan(out, pack2, index, scope2, clockTick, allowForced, policy = "causal") {
   const errs = [];
   if (out.mode === "FORCED_CONVERGENCE" && !allowForced) errs.push("forced convergence was not authorized by the controller");
   for (const d of scope2.detailed) if (!out.protected_anchor_ids.includes(d)) errs.push(`plan does not protect HARD anchor ${d}`);
-  for (const a of out.protected_anchor_ids) if (!pack2.events.has(a) || pack2.events.get(a).classification !== "HARD") errs.push(`unknown or non-HARD protected anchor ${a}`);
+  for (const a of out.protected_anchor_ids) if (!pack2.events.has(a) || effectiveClassification(pack2, index.state, a, policy, clockTick) !== "HARD") errs.push(`unknown or non-HARD protected anchor ${a}`);
   if (ESCAPE_RE.test(out.rationale + " " + (out.inadequacy_note || "") + " " + out.steps.map((s) => s.action).join(" "))) errs.push("plan attempts to escape an anchor via an alternate world/cancellation");
   const ids = /* @__PURE__ */ new Set();
   for (const s of out.steps) {
@@ -69804,7 +71188,7 @@ function validatePlan(out, pack2, index, scope2, clockTick, allowForced) {
     if (s.means === "extraordinary" && out.mode !== "FORCED_CONVERGENCE") errs.push(`step ${s.step_id}: extraordinary means outside forced convergence`);
     if (s.serves_anchor) {
       const pe = pack2.events.get(s.serves_anchor);
-      if (!pe || pe.classification !== "HARD") errs.push(`step ${s.step_id}: serves unknown/non-HARD anchor ${s.serves_anchor}`);
+      if (!pe || effectiveClassification(pack2, index.state, pe.id, policy, clockTick) !== "HARD") errs.push(`step ${s.step_id}: serves unknown/non-HARD anchor ${s.serves_anchor}`);
       else if (pe.when.latest && lo > toTick(pe.when.latest)) errs.push(`step ${s.step_id}: starts after anchor ${pe.id}'s authored deadline (no sliding deadline)`);
     }
     for (const e of s.intended_effects) {
@@ -69884,12 +71268,25 @@ function refreshPlan(plan3, state3, clockTick, readyWindow) {
   }
   return { plan: p, invalidated };
 }
+function conditionReferencesEntity(c, eid) {
+  if (!c) return false;
+  if ("all" in c) return c.all.some((x) => conditionReferencesEntity(x, eid));
+  if ("any" in c) return c.any.some((x) => conditionReferencesEntity(x, eid));
+  if ("not" in c) return conditionReferencesEntity(c.not, eid);
+  if ("fact" in c) return c.fact.entity_id === eid;
+  return false;
+}
 function diagnoseForced(pack2, state3, scope2, clockTick) {
   for (const e of pack2.entities.values()) {
     if (e.kind !== "world") continue;
     const f = factAt(state3, e.id, "exists", { tick: clockTick });
     if (f.known && f.value === false) {
-      const affected = scope2.detailed.filter((h) => triLabel(evalCondition(pack2.events.get(h).canonical_preconditions, state3, pack2, { tick: clockTick })) !== "TRUE");
+      const affected = scope2.detailed.filter((h) => {
+        const ev = pack2.events.get(h);
+        if (!ev) return false;
+        if (!conditionReferencesEntity(ev.canonical_preconditions, e.id) && !ev.entity_ids.includes(e.id)) return false;
+        return triLabel(evalCondition(ev.canonical_preconditions, state3, pack2, { tick: clockTick })) !== "TRUE";
+      });
       if (affected.length) return `${e.name} no longer exists; HARD ${affected.join(", ")} cannot be reached by ordinary means`;
     }
   }
@@ -69897,7 +71294,8 @@ function diagnoseForced(pack2, state3, scope2, clockTick) {
 }
 async function runPlanning(args) {
   const { pack: pack2, index, state: state3, clockTick } = args;
-  const scope2 = planScope(pack2, state3, args.affected);
+  const policy = args.policy ?? "causal";
+  const scope2 = planScope(pack2, state3, args.affected, policy);
   if (!scope2.detailed.length) return { plan: null, forced: false, attempts: 0, errors: [], inadequacy: "" };
   const hardInput = (ids) => ids.map((id2) => {
     const e = pack2.events.get(id2);
@@ -69910,10 +71308,10 @@ async function runPlanning(args) {
       original_route: e.summary,
       original_preconditions_now: triLabel(evalCondition(e.canonical_preconditions, state3, pack2, { tick: clockTick })),
       unmet: explainCondition(e.canonical_preconditions, state3, pack2, clockTick),
-      original_upstream: (pack2.edgesTo.get(id2) || []).map((x) => ({ from: x.from, relation: x.relation, status: index.canonStatus(x.from, clockTick)?.status }))
+      original_upstream: (pack2.edgesTo.get(id2) || []).map((x) => ({ from: x.from, relation: x.relation, status: index.canonStatus(x.from, clockTick, policy)?.status }))
     };
   });
-  const route = upcomingRoute(pack2, state3, clockTick, 24 * 60);
+  const route = upcomingRoute(pack2, state3, clockTick, 24 * 60, 6, policy);
   const noted = /* @__PURE__ */ new Set();
   for (const id2 of [...scope2.detailed, ...route.map((u) => u.event.id)]) {
     const e = pack2.events.get(id2);
@@ -69943,9 +71341,9 @@ async function runPlanning(args) {
       player: args.player
     };
     const out = await callStructured(args.port, "plan", PROMPTS.plan, input2, { signal: args.signal, operationId: args.operationId, log: args.log });
-    const fixed = [...dropImpossibleSteps(out, pack2, clockTick), ...normalizePlanEffects(out, pack2, scope2)];
+    const fixed = [...dropImpossibleSteps(out, pack2, clockTick, state3, policy), ...normalizePlanEffects(out, pack2, scope2)];
     if (fixed.length) args.log?.({ kind: "plan_effects_normalized", notes: fixed });
-    const errs = validatePlan(out, pack2, index, scope2, clockTick, mode === "FORCED_CONVERGENCE");
+    const errs = validatePlan(out, pack2, index, scope2, clockTick, mode === "FORCED_CONVERGENCE", policy);
     if (errs.length) {
       errors2.push(...errs);
       return null;
@@ -69966,10 +71364,99 @@ async function runPlanning(args) {
   }
   return { plan: null, forced: false, attempts, errors: errors2, inadequacy: "" };
 }
-function impactCandidates(pack2, plan3, changedKeys, changedEntities) {
+var GENERIC_TITLE_STOP = /* @__PURE__ */ new Set([
+  "\u5148\u751F",
+  "\u5C0F\u59D0",
+  "\u5973\u58EB",
+  "\u5927\u4EBA",
+  "\u6BBF\u4E0B",
+  "\u8001\u5E08",
+  "\u540C\u5B66",
+  "\u5B66\u751F",
+  "\u533B\u751F",
+  "\u5927\u592B",
+  "\u961F\u957F",
+  "\u9996\u9886",
+  "\u8001\u677F",
+  "\u4F1A\u957F",
+  "\u90E8\u957F",
+  "\u5B66\u59D0",
+  "\u5B66\u957F",
+  "\u524D\u8F88",
+  "\u8B66\u5B98",
+  "\u7279\u5DE5",
+  "\u6210\u5458",
+  "\u7EC4\u7EC7",
+  "\u4E3B\u89D2",
+  "\u53CD\u6D3E",
+  "\u8DEF\u4EBA",
+  "mr",
+  "mrs",
+  "ms",
+  "miss",
+  "sir",
+  "madam",
+  "lord",
+  "lady",
+  "doctor",
+  "dr",
+  "teacher",
+  "student",
+  "captain",
+  "leader",
+  "boss",
+  "chief",
+  "officer",
+  "agent",
+  "member",
+  "guard",
+  "soldier",
+  "master"
+]);
+function safeMatchNames(pack2, eid, index) {
+  const rawNames = index ? index.allNames(eid) : (() => {
+    const e = pack2.entities.get(eid);
+    return e ? [e.name, ...e.aliases] : [];
+  })();
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const raw2 of rawNames) {
+    const trimmed = String(raw2 || "").trim();
+    if (!trimmed) continue;
+    const norm3 = normalizeName(trimmed);
+    if (norm3.length < 2) continue;
+    if (isUnsafePackAlias(trimmed) || GENERIC_TITLE_STOP.has(norm3)) continue;
+    if (seen.has(norm3)) continue;
+    seen.add(norm3);
+    out.push(norm3);
+  }
+  return out;
+}
+function eventBlindSpotText(ev) {
+  const parts2 = [ev.title, ev.required_description || "", ev.summary];
+  if (ev.sections?.trigger) parts2.push(ev.sections.trigger);
+  for (const m of ev.sections?.motives || []) {
+    if (m.who) parts2.push(m.who);
+    if (m.motive) parts2.push(m.motive);
+  }
+  return normalizeName(parts2.join(" "));
+}
+function impactCandidates(pack2, plan3, changedKeys, changedEntities, index, state3) {
   const anchors = /* @__PURE__ */ new Set();
-  const touches = (k) => changedKeys.has(k) || changedEntities.has(k.split("|")[0]);
+  const st = state3 ?? index?.state;
+  const expandedEntities = new Set(changedEntities);
+  if (index) {
+    for (const eid of changedEntities) {
+      for (const peer of index.bodyClusterOf(eid)) expandedEntities.add(peer);
+    }
+  }
+  const touches = (k) => changedKeys.has(k) || expandedEntities.has(k.split("|")[0]);
+  const changedNames = /* @__PURE__ */ new Set();
+  for (const eid of expandedEntities) {
+    for (const n of safeMatchNames(pack2, eid, index)) changedNames.add(n);
+  }
   for (const id2 of pack2.hardEvents) {
+    if (st?.dispositions.has(id2)) continue;
     const e = pack2.events.get(id2);
     const keys4 = [];
     const walk2 = (c) => {
@@ -69990,7 +71477,22 @@ function impactCandidates(pack2, plan3, changedKeys, changedEntities) {
       walkUp(ed.from, keys4, 3);
     }
     e.outcomes.forEach((o) => keys4.push(`${o.entity_id}|${o.predicate}`));
-    if (keys4.some(touches) || e.entity_ids.some((x) => changedEntities.has(x))) anchors.add(id2);
+    const directHit = keys4.some(touches) || e.entity_ids.some((x) => expandedEntities.has(x)) || (e.location_ids || []).some((x) => expandedEntities.has(x)) || (e.cast || []).some((cm) => expandedEntities.has(cm.entity_id));
+    if (directHit) {
+      anchors.add(id2);
+      continue;
+    }
+    if (changedNames.size > 0) {
+      const normEv = eventBlindSpotText(e);
+      if (normEv) {
+        for (const nameNorm of changedNames) {
+          if (normEv.includes(nameNorm)) {
+            anchors.add(id2);
+            break;
+          }
+        }
+      }
+    }
   }
   function walkUp(id2, keys4, depth) {
     if (depth <= 0) return;
@@ -70872,6 +72374,10 @@ function selectMindPlanTargets(index, retrieval, named2) {
   }
   return selected.sort((a, b) => Number(b.namedHit) - Number(a.namedHit) || Number(b.mind.deliberation === "habitual") - Number(a.mind.deliberation === "habitual")).slice(0, MIND_PLAN_MAX).map(({ id: id2, mind: mind2, cluster }) => ({ id: id2, mind: mind2, cluster }));
 }
+var HARD_ANCHOR_POLICIES = /* @__PURE__ */ new Set(["causal", "strict", "sandbox"]);
+function normalizeHardAnchorPolicy(v) {
+  return typeof v === "string" && HARD_ANCHOR_POLICIES.has(v) ? v : "causal";
+}
 var outputBudget = (text2) => Math.min(16384, Math.max(4096, 2048 + String(text2 || "").length * 4));
 function peopleOfNow(index, tick2 = index.state.clock.lo) {
   const L = index.pack;
@@ -71009,7 +72515,8 @@ var DEFAULT_SETTINGS = {
   alignmentLookahead: 2,
   narrativePacing: DEFAULT_NARRATIVE_PACING,
   livingWorldMode: DEFAULT_LIVING_WORLD_MODE,
-  factionBriefContext: true
+  factionBriefContext: true,
+  hardAnchorPolicy: "causal"
 };
 var CORE_PREDICATES = [
   { id: "alive", description: "Whether a character is alive.", value_type: "boolean" },
@@ -72106,7 +73613,7 @@ var CanonEngine = class _CanonEngine {
     for (const o of [...index.state.occurrences.values()].sort((a, b) => b.seq - a.seq).slice(0, 15)) [...o.actors, ...o.affected, ...o.locations].forEach((x) => ids.add(x));
     for (const s of this.activePlan()?.steps || []) if (s.status !== "invalidated") [...s.actors, ...s.targets || []].forEach((x) => ids.add(x));
     const tick2 = index.state.clock.lo;
-    for (const h of pendingHard(pack2, index.state)) if (h.lo <= tick2 + this.settings.horizonMinutes) h.event.outcomes.forEach((o) => ids.add(o.entity_id));
+    for (const h of pendingHard(pack2, index.state, this.hardAnchorPolicy(), tick2)) if (h.lo <= tick2 + this.settings.horizonMinutes) h.event.outcomes.forEach((o) => ids.add(o.entity_id));
     const ent = (e) => `${e.id} | ${e.name} | ${(e.aliases || []).join(", ")} | ${e.kind}${opts.notes ? ` | ${index.entityNote(e.id)}` : ""}`;
     const all = [...pack2.entities.values(), ...index.state.runtimeEntities.values()];
     return {
@@ -72234,7 +73741,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const declines = [];
     let timeJumpTo;
     const st = { lo: tick2, hi: tick2, precision: "minute" };
-    const due = pendingHard(pack2, index.state).filter((h) => isDue(h, tick2));
+    const due = pendingHard(pack2, index.state, this.hardAnchorPolicy(), tick2).filter((h) => isDue(h, tick2));
     for (const s of out.statements) {
       if (!quoteInText(s.quote, entry2.text)) {
         warnings.push(`statement ignored (quote not found): ${s.summary}`);
@@ -72399,7 +73906,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         operationId: "reconcile",
         facts: review.facts,
         log: (l) => this.debugLog("task", l),
-        companions: prevPresent.filter((id2) => gate.present.includes(id2))
+        companions: prevPresent.filter((id2) => gate.present.includes(id2)),
+        policy: this.hardAnchorPolicy()
       });
       mergeClosingBeats(interp.records, adj.records, r.state);
       for (const ar of adj.records) ar.triggerCommitId = interp.commitId;
@@ -72555,7 +74063,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       settings: { maxDepth: this.settings.combatMaxDepth ?? DEFAULT_COMBAT.maxDepth, fullDepth: this.settings.combatFullDepth ?? DEFAULT_COMBAT.fullDepth, budgetChars: this.settings.combatBudgetChars ?? DEFAULT_COMBAT.budgetChars },
       signal,
       operationId,
-      log: (l) => this.debugLog("task", l)
+      log: (l) => this.debugLog("task", l),
+      policy: this.hardAnchorPolicy()
     });
   }
   async planMinds(index, retrieval, context2, userEntry, prevGm, playerName, involved, signal, operationId, offscreenAgendas) {
@@ -72659,7 +74168,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const pack2 = index.pack;
     const clock = index.state.clock.lo;
     const origin = this.campaign()?.binding.originDate || null;
-    const list2 = leapEvents(pack2, index.state, clock, leapTo);
+    const policy = this.hardAnchorPolicy();
+    const list2 = leapEvents(pack2, index.state, clock, leapTo, policy);
     const prof = this.campaign()?.integration ? this.profileFor(userEntry) : null;
     let plan3 = { decisions: /* @__PURE__ */ new Map(), mention: [], impossible: [], landing: "", life: [], dropped: [] };
     if (list2.length) {
@@ -72690,7 +74200,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     }
     const byId = new Map(list2.map((x) => [x.id, x]));
     const playerId = prof?.profile.playerId ?? null;
-    const decided = new Map([...plan3.decisions].map(([id2, d]) => [id2, (s) => leapRecord(pack2, s, byId.get(id2), d, playerId)]));
+    const decided = new Map([...plan3.decisions].map(([id2, d]) => [id2, (s) => leapRecord(pack2, s, byId.get(id2), d, playerId, policy)]));
     const adj = await adjudicateInterval({
       pack: pack2,
       state: index.state,
@@ -72704,7 +74214,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       operationId,
       facts: this.recentSituation(index),
       log: (l) => this.debugLog("task", l),
-      leap: { decided }
+      leap: { decided },
+      policy
     });
     const leapIndex = this.readIndex(pack2, this.overlay(index.state, adj.records));
     const settled = adj.records.filter((r) => r.packEventId && !plan3.decisions.has(r.packEventId)).length;
@@ -72722,7 +74233,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const st = this.current?.replay.state;
     if (!st || !this.current) return null;
     const from = this.storyNow() ?? st.clock.lo;
-    return final > from ? { from, chapters: leapChapters(this.current.index.pack, st, from, final) } : null;
+    return final > from ? { from, chapters: leapChapters(this.current.index.pack, st, from, final, this.hardAnchorPolicy()) } : null;
   }
   /** 下一章: the leap the player's latest message is a chapter of, when its reply is in and the leap is not over. */
   pendingLeap() {
@@ -72793,7 +74304,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       skippedOriginalIds,
       sideLines: c.sideLines,
       sideLineStates: sStates,
-      livingWorldBeats
+      livingWorldBeats,
+      policy: this.hardAnchorPolicy()
     });
   }
   /** The recognition groups the reviewer saw at the end of a reply (stored by name for the next turn). */
@@ -72918,9 +74430,10 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       decisions: decisionsSection(decisions) || void 0,
       states: statesSection(index, uniq([...prof ? [prof.profile.playerId] : [], ...a.sceneSeeds, ...retrieval.entities.keys()]), (id2) => this.fighterName(index, prof?.profile ?? null, id2), tick2) || void 0,
       livingWorldBackground: a.livingWorldBackground ?? void 0,
-      macroFactionReviewBrief: a.macroFactionReviewBrief || void 0
+      macroFactionReviewBrief: a.macroFactionReviewBrief || void 0,
+      policy: this.hardAnchorPolicy()
     });
-    const due = pendingHard(pack2, index.state).filter((h) => h.lo <= tick2 + this.settings.horizonMinutes);
+    const due = pendingHard(pack2, index.state, this.hardAnchorPolicy(), tick2).filter((h) => h.lo <= tick2 + this.settings.horizonMinutes);
     const groups3 = prof ? recognitionGroups(index, prof.profile) : [];
     const orderSteps = a.orderSteps?.length ? a.orderSteps : a.orderStep ? [a.orderStep] : [];
     const sideSteps = a.sideSteps || [];
@@ -73061,7 +74574,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       combat: combatReview(pack2, { leap: !!a.leapTo, draft: a.mode === "draft", ruling: a.ruling ?? null, failed: !!a.combatFailed }),
       hostility: { due: a.mode === "draft" ? a.hostile ?? null : null, playerId: prof?.profile.playerId || null },
       names: names5,
-      accept: !!a.accept
+      accept: !!a.accept,
+      policy: this.hardAnchorPolicy()
     });
     gate.warnings.push(...told.warnings);
     gate.timeBound = settled.bound;
@@ -73190,7 +74704,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       }
       if (t2.hi < tick2 || index.state.dispositions.has(t2.id)) continue;
       const ev = pack2.events.get(t2.id);
-      if (ev.classification === "HARD") continue;
+      if (effectiveClassification(pack2, index.state, ev.id, this.hardAnchorPolicy(), tick2) === "HARD") continue;
       const beats = index.inProgressBeats(ev.id);
       out.push({ id: ev.id, title: ev.title, window: `${formatTick(t2.lo)} \u2013 ${formatTick(t2.hi)}`, original: whatHappens(ev, pack2.pack.language), ...beats.length ? { in_progress: beats.map((o) => `${o.title}: ${o.account}`.slice(0, 200)) } : {} });
       if (out.length >= 10) break;
@@ -73561,7 +75075,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
                 mode: "tick",
                 startTick: c.binding.startTick,
                 lastTick: baseLwReduced.lastTick,
-                followedIds: c.livingWorld?.prefs?.followedIds
+                followedIds: c.livingWorld?.prefs?.followedIds,
+                hardAnchorPolicy: this.hardAnchorPolicy()
               });
               stagedLivingBatches.push({
                 id: newId("lwb"),
@@ -73662,7 +75177,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
                 mode: "catchup",
                 startTick: c.binding.startTick,
                 lastTick: midLwReduced.lastTick,
-                followedIds: c.livingWorld?.prefs?.followedIds
+                followedIds: c.livingWorld?.prefs?.followedIds,
+                hardAnchorPolicy: this.hardAnchorPolicy()
               });
               for (const { target, cacheKey } of uncachedTargets) {
                 const targetOps = filtered.ops.filter(
@@ -73827,7 +75343,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           )) || void 0 : void 0,
           decisions: decisionsSection(decisionLines) || void 0,
           decisionLines,
-          companions: companionSection(index, companions, c.foreknowledge || {}, ctxClock, c.binding.originDate, causeOf) || void 0,
+          companions: companionSection(index, companions, c.foreknowledge || {}, ctxClock, c.binding.originDate, causeOf, this.hardAnchorPolicy()) || void 0,
           reaction: offered ? worldReactionSection(index, offered, c.binding.originDate) : void 0,
           requiredContacts: requiredSection(index, required, c.binding.originDate) || void 0,
           privateScene: privateScene ? NSFW_SECTION : void 0,
@@ -73837,7 +75353,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           states: statesSection(rIndex, uniq([...prof ? [prof.profile.playerId] : [], ...prevGmInterp?.present || [], ...sceneSeeds, ...fightNow(rIndex.state).participants]), (id2) => this.fighterName(rIndex, prof?.profile ?? null, id2), cp) || void 0,
           worldRumors: turnWorldRumors,
           acquaintanceAgendas: turnAcquaintanceAgendas,
-          macroFactionBrief: void 0
+          macroFactionBrief: void 0,
+          policy: this.hardAnchorPolicy()
         };
         const turnCombat = await combatBeforeReply(rIndex, !leapTo && !continuing, async () => {
           this.setStatus("planning", "Judging the fight\u2026");
@@ -74099,7 +75616,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               operationId,
               facts: review.facts,
               log: (l) => this.debugLog("task", l),
-              companions: (prevGmInterp?.present || []).filter((id2) => review.gate.present.includes(id2))
+              companions: (prevGmInterp?.present || []).filter((id2) => review.gate.present.includes(id2)),
+              policy: this.hardAnchorPolicy()
             });
             adjTo = end.lo;
             this.checkFences(fences, excludeLast);
@@ -74141,7 +75659,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               combat: combatReview(pack2, { leap: !!leapTo, draft: true, ruling, failed: combatFailed }),
               hostility: { due: hostile, playerId: prof?.profile.playerId || null },
               names: review.names,
-              accept: !!turn?.accept
+              accept: !!turn?.accept,
+              policy: this.hardAnchorPolicy()
             });
             if (review.timeWarnings?.length) review.gate.warnings.push(...review.timeWarnings);
             review.gate.timeBound = stagedTimeBound;
@@ -74179,10 +75698,10 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
             this.rejects.push(`repair: kept after a fix: the records the rejected draft added did not fit the context budget; repaired with the draft's context`);
           }
           const replyEnd = Math.max(review.gate.sceneEnd?.hi ?? clock, clock);
-          const hardReqs = hardStuck ? pendingHard(pack2, rIndex.state).filter((h) => h.lo <= replyEnd || violations.some((v) => v.includes(h.event.title))).map((h) => `${h.event.title} (${formatTick(h.lo)}${h.hi !== h.lo ? `\u2013${formatTick(h.hi)}` : ""}): ${h.event.required_description}`) : [];
+          const hardReqs = hardStuck ? pendingHard(pack2, rIndex.state, this.hardAnchorPolicy(), replyEnd).filter((h) => h.lo <= replyEnd || violations.some((v) => v.includes(h.event.title))).map((h) => `${h.event.title} (${formatTick(h.lo)}${h.hi !== h.lo ? `\u2013${formatTick(h.hi)}` : ""}): ${h.event.required_description}`) : [];
           let route = [];
           if (hardStuck) {
-            const anchors = pendingHard(pack2, rIndex.state).filter((h) => h.lo <= replyEnd || violations.some((v) => v.includes(h.event.title))).map((h) => h.event.id);
+            const anchors = pendingHard(pack2, rIndex.state, this.hardAnchorPolicy(), replyEnd).filter((h) => h.lo <= replyEnd || violations.some((v) => v.includes(h.event.title))).map((h) => h.event.id);
             const c2 = this.campaign();
             c2._affectedAnchors = uniq([...c2._affectedAnchors || [], ...anchors]);
             this.setStatus("planning", "Planning a route for the HARD event\u2026");
@@ -75341,7 +76860,7 @@ ${lines2.join("\n")}`;
       player_input: this.ooc(userEntry?.text).story,
       recent_scene: this.recentSituation(index),
       player: playerContext(index, profile3, tick2, { historyWith: withIds }),
-      candidate_events: candidates3.map((x) => candidateInput(index, x, tick2, eng.blockedBy({ eventId: x.event.id }, tick2), profile3)),
+      candidate_events: candidates3.map((x) => candidateInput(index, x, tick2, eng.blockedBy({ eventId: x.event.id }, tick2), profile3, this.hardAnchorPolicy())),
       engagement: eng.lines(tick2),
       recent_contacts: index.state.contacts.slice(-8).map((k) => ({ id: k.recordId, time: formatTick(k.tick), kind: k.contactKind, about: k.scopeLabel, scope: `${k.scopeKind}:${k.scopeRef}`, by: k.actors.map((a) => index.entityName(a)), quote: k.quote, ...jobLapsed(index.state, k, tick2) ? { lapsed: true } : {} })),
       focus: focus2.filter((f) => index.pack.events.has(f)).map((f) => ({ id: f, title: index.pack.events.get(f).title })),
@@ -75367,16 +76886,21 @@ ${lines2.join("\n")}`;
     const pack2 = this.pack();
     const state3 = index.state;
     const clock = state3.clock.lo;
+    const policy = this.hardAnchorPolicy();
     let plan3 = this.activePlan();
-    const pend = pendingHard(pack2, state3);
-    if (!pend.length) return { plan: null, forced: false };
+    const pend = pendingHard(pack2, state3, policy, clock);
+    if (!pend.length) {
+      if (plan3 && (plan3.status === "active" || plan3.status === "stale")) plan3.status = "superseded";
+      c.activePlanId = null;
+      return { plan: null, forced: false };
+    }
     let needs = !plan3 || plan3.status !== "active";
     if (plan3 && plan3.status === "stale") {
       const broken = plan3.assumptions.some((a) => a.fact && (() => {
         const f = factAt(state3, a.fact.entity_id, a.fact.predicate, { tick: clock });
         return f.known && !valuesEqual(f.value, a.fact.value);
       })());
-      const protectedGone = plan3.protectedAnchorIds.some((id2) => state3.dispositions.get(id2)?.disposition === "occurred");
+      const protectedGone = plan3.protectedAnchorIds.some((id2) => state3.dispositions.get(id2)?.disposition === "occurred" || effectiveClassification(pack2, state3, id2, policy, clock) !== "HARD");
       needs = broken || protectedGone || plan3.steps.some((s) => s.status === "enacted" && !state3.enactedSteps.has(s.step_id));
       if (!needs) {
         plan3.status = "active";
@@ -75388,13 +76912,13 @@ ${lines2.join("\n")}`;
       c.planRevisions = c.planRevisions.map((x) => x.planId === p2.planId ? p2 : x);
       plan3 = p2;
       if (invalidated.length) needs = true;
-      const detailedDone = plan3.protectedAnchorIds.filter((id2) => state3.dispositions.get(id2)?.disposition === "occurred");
+      const detailedDone = plan3.protectedAnchorIds.filter((id2) => state3.dispositions.get(id2)?.disposition === "occurred" || effectiveClassification(pack2, state3, id2, policy, clock) !== "HARD");
       if (detailedDone.length) needs = true;
     }
     if (plan3 && !needs) {
       const sig = preconditionSignature(pack2, state3, plan3.protectedAnchorIds, clock);
       if (plan3.preconditionSignature && sig !== plan3.preconditionSignature) needs = true;
-      if (plan3.mode !== "FORCED_CONVERGENCE" && diagnoseForced(pack2, state3, planScope(pack2, state3), clock)) needs = true;
+      if (plan3.mode !== "FORCED_CONVERGENCE" && diagnoseForced(pack2, state3, planScope(pack2, state3, [], policy), clock)) needs = true;
     }
     const prof = c.integration ? this.profileFor(null) : null;
     const persona = this.persona();
@@ -75424,8 +76948,9 @@ ${lines2.join("\n")}`;
       situation: opts.situation ?? this.recentSituation(index),
       // With narrative integration, 关注 contacts come from the integrate task (one policy for every way in); the
       // HARD planner only plans world obligations.
-      interests: c.integration ? [] : focusedLive(pack2, state3, c.focusEvents || [], clock).filter((f) => !engagementView(state3, pack2, { sideLines: c.sideLines }).blockedBy({ eventId: f.event.id }, clock)).map((f) => ({ id: f.event.id, title: f.event.title, window: `${formatTick(f.lo)} \u2013 ${formatTick(f.hi)}`, original_route: f.event.summary })),
-      impactForced: !!c._impactForced
+      interests: c.integration ? [] : focusedLive(pack2, state3, c.focusEvents || [], clock, 24 * 60, policy).filter((f) => !engagementView(state3, pack2, { sideLines: c.sideLines }).blockedBy({ eventId: f.event.id }, clock)).map((f) => ({ id: f.event.id, title: f.event.title, window: `${formatTick(f.lo)} \u2013 ${formatTick(f.hi)}`, original_route: f.event.summary })),
+      impactForced: !!c._impactForced,
+      policy
     });
     if (!res.plan) throw new EngineError("narrative_validation_failure", `The planner produced no valid plan (${res.errors.slice(-2).join(" | ") || "no output"}). The turn does not go on without one; use Retry.`);
     for (const p of c.planRevisions) if (p.status === "active" || p.status === "stale") p.status = "superseded";
@@ -75442,6 +76967,9 @@ ${lines2.join("\n")}`;
     const c = this.campaign();
     if (!c || !this.current) return;
     const pack2 = this.pack();
+    const idx = this.current.index;
+    const state3 = this.current.replay.state;
+    const policy = this.hardAnchorPolicy();
     const changedKeys = /* @__PURE__ */ new Set();
     const changedEntities = /* @__PURE__ */ new Set();
     for (const r of interp.records) for (const d of r.factsSetOrUnset) {
@@ -75449,30 +76977,114 @@ ${lines2.join("\n")}`;
       changedEntities.add(d.entity_id);
     }
     for (const r of interp.records) if (r.disposition && r.disposition !== "occurred" && r.packEventId) pack2.events.get(r.packEventId)?.outcomes.forEach((o) => changedKeys.add(`${o.entity_id}|${o.predicate}`));
+    const verifiedOffPlanOccs = [];
+    for (const r of interp.records) {
+      if (r.enactedStepIds && r.enactedStepIds.length) continue;
+      for (const o of r.occurrences || []) {
+        if (o.unverified === true || o.undated === true || o.origin === "bootstrap") continue;
+        verifiedOffPlanOccs.push(o);
+        for (const eid of [...o.actors, ...o.affected, ...o.locations]) changedEntities.add(eid);
+        const textScan = `${o.title || ""} ${o.account || ""}`.trim();
+        if (textScan) {
+          for (const m of idx.scanEntities(textScan)) changedEntities.add(m.id);
+        }
+      }
+    }
     const plan3 = this.activePlan();
     const deviating = interp.records.some((r) => r.disposition && r.disposition !== "occurred");
     const offPlan = interp.records.filter((r) => !(r.enactedStepIds && r.enactedStepIds.length) && r.factsSetOrUnset.length);
-    if (!deviating && !offPlan.length) return;
-    const cand = impactCandidates(pack2, plan3, changedKeys, changedEntities);
+    if (!deviating && !offPlan.length && !verifiedOffPlanOccs.length) return;
+    const cand = impactCandidates(pack2, plan3, changedKeys, changedEntities, idx, state3);
     if (!cand.relevant) return;
-    const state3 = this.current.replay.state;
     const enacted = new Set(interp.records.flatMap((r) => r.enactedStepIds || []));
+    const hardRegister = pack2.hardEvents.filter((id2) => !state3.dispositions.has(id2)).map((id2) => {
+      const ev = pack2.events.get(id2);
+      const rep = evaluateCausalErosion(pack2, state3, id2, policy, state3.clock.lo);
+      return {
+        id: id2,
+        title: ev.title,
+        required: ev.required_description,
+        deadline: ev.when.latest,
+        effective_classification: rep.effective,
+        erosion_status: rep.semantic?.status ?? (rep.tier === "intact" ? "intact" : rep.tier),
+        ...rep.reasons.length ? { erosion_reasons: rep.reasons.slice(0, 4) } : {}
+      };
+    });
     const out = await this.withTimeout(assessImpact(this.host.model, {
       accepted_changes: interp.records.flatMap((r) => r.factsSetOrUnset.map((d) => ({ entity_id: d.entity_id, predicate: d.predicate, op: d.op, value: d.op === "unset" ? null : d.value, by_plan_step: (r.enactedStepIds || [])[0] || null, event: r.summary }))),
+      accepted_occurrences: verifiedOffPlanOccs.map((o) => ({
+        occurrence_id: o.occurrenceId,
+        title: o.title,
+        account: o.account.slice(0, 400),
+        actors: o.actors,
+        affected: o.affected,
+        locations: o.locations,
+        outcome: o.outcome
+      })),
       enacted_plan_steps: plan3 ? plan3.steps.filter((x) => enacted.has(x.step_id)).map((x) => ({ step_id: x.step_id, action: x.action, serves_anchor: x.serves_anchor })) : [],
       deviations: interp.records.filter((r) => r.disposition && r.disposition !== "occurred").map((r) => ({ event: r.packEventId, disposition: r.disposition, reason: r.dispositionReason })),
       plan: plan3 ? { assumptions: plan3.assumptions, steps: plan3.steps.map((s) => ({ step_id: s.step_id, action: s.action, serves_anchor: s.serves_anchor })) } : null,
       candidate_anchors: cand.anchors,
-      hard_register: pendingHard(pack2, state3).map((h) => ({ id: h.event.id, required: h.event.required_description, deadline: h.event.when.latest }))
+      hard_register: hardRegister
     }, signal, operationId, (l) => this.debugLog("task", l)), this.settings.taskTimeoutMs * 4, signal);
-    const validAnchors = out.affected_anchors.filter((a) => pack2.events.get(a)?.classification === "HARD");
+    if (Array.isArray(out.anchor_erosions) && out.anchor_erosions.length > 0) {
+      const checked = validateSemanticErosions(pack2, state3, out.anchor_erosions, "impact");
+      if (checked.rejected.length) {
+        this.debugLog("task", { kind: "causal_erosion_rejected", source: "impact", rejected: checked.rejected });
+      }
+      if (checked.accepted.length) {
+        const erosionRec = {
+          recordId: newId("rec"),
+          kind: "causal_erosion",
+          storyTime: { ...state3.clock },
+          sourceRefs: [],
+          factsSetOrUnset: [],
+          eventOccurrenceIds: [],
+          visibility: { mode: "secret", knower_ids: [] },
+          summary: `Causal erosion (impact): ${checked.accepted.map((a) => `${a.eventId}=${a.status}`).join(", ")}`.slice(0, 300),
+          evidenceKind: "adjudication",
+          triggerCommitId: interp.commitId,
+          causalErosions: checked.accepted
+        };
+        const list2 = interpretationsFor(c.interpretations, interp.key);
+        const mine = list2.find((x) => x.commitId === interp.commitId);
+        if (mine) mine.records.push(erosionRec);
+        else interp.records.push(erosionRec);
+        const refreshed = replay({
+          pack: pack2,
+          branchId: c.branchId,
+          bootstrap: c.bootstrapRecords,
+          entries: this.host.readTranscript(),
+          store: c.interpretations,
+          manual: c.manualRecords,
+          skipMessageIds: c.binding.takeoverBaselineIds
+        });
+        if (!refreshed.issue) {
+          this.current.replay = refreshed;
+          this.current.index = this.readIndex(pack2, refreshed.state);
+          c.ledgerRecords = refreshed.ledger;
+        }
+        if (plan3) plan3.status = "stale";
+        delete c.integrationCache;
+      }
+    }
+    const postState = this.current.replay.state;
+    const validAnchors = out.affected_anchors.filter(
+      (a) => pack2.events.has(a) && effectiveClassification(pack2, postState, a, policy, postState.clock.lo) === "HARD"
+    );
+    const effectiveCandAnchors = cand.anchors.filter(
+      (a) => pack2.events.has(a) && effectiveClassification(pack2, postState, a, policy, postState.clock.lo) === "HARD"
+    );
     if (out.replan || out.scope !== "local") {
       if (plan3) plan3.status = "stale";
-      c._affectedAnchors = uniq([...validAnchors, ...out.scope !== "local" ? cand.anchors : []]);
-      if (out.scope === "global" && out.severity === "major") c._impactForced = true;
+      const nextAffected = uniq([...validAnchors, ...out.scope !== "local" ? effectiveCandAnchors : []]);
+      if (nextAffected.length) c._affectedAnchors = nextAffected;
+      if (out.scope === "global" && out.severity === "major" && (validAnchors.length > 0 || pendingHard(pack2, postState, policy, postState.clock.lo).length > 0)) {
+        c._impactForced = true;
+      }
     }
     if (out.severity === "major" && validAnchors.length && (out.replan || c._impactForced)) {
-      const routeBroken = validAnchors.some((a) => state3.dispositions.get(a)?.disposition !== "occurred");
+      const routeBroken = validAnchors.some((a) => postState.dispositions.get(a)?.disposition !== "occurred");
       if (routeBroken) {
         const banner = { severity: "major", text: this.tr("\u4E25\u91CD\u5386\u53F2\u504F\u79BB\uFF1A\u672C\u6B21\u53D8\u5316\u663E\u8457\u5F71\u54CD\u4E86\u65E2\u5B9A\u5386\u53F2\u7684\u5B9E\u73B0\u8DEF\u5F84\uFF0C\u4E16\u754C\u6536\u675F\u673A\u5236\u6B63\u5728\u8C03\u6574\u540E\u7EED\u4E8B\u4EF6\u3002", "Major deviation: this change significantly affects how established history can come about; the world is adjusting the events ahead."), commitId: interp.commitId, reason: out.explanation.slice(0, 300) };
         const list2 = interpretationsFor(c.interpretations, interp.key);
@@ -75750,7 +77362,7 @@ ${lines2.join("\n")}`;
     this.setStatus("validating", "Concluding the event from the story\u2026");
     let res;
     try {
-      res = await concludeFromPlay({ pack: pack2, state: state3, fromExclusive: state3.clock.lo, toInclusive: when2.hi, exclude: /* @__PURE__ */ new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: false, operationId: "conclude", facts, log: (l) => this.debugLog("task", l) }, eventId, when2);
+      res = await concludeFromPlay({ pack: pack2, state: state3, fromExclusive: state3.clock.lo, toInclusive: when2.hi, exclude: /* @__PURE__ */ new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: false, operationId: "conclude", facts, log: (l) => this.debugLog("task", l), policy: this.hardAnchorPolicy() }, eventId, when2);
     } finally {
       if (!this.opActive) this.setStatus("idle");
     }
@@ -75883,7 +77495,7 @@ ${lines2.join("\n")}`;
     this.setStatus("validating", "Re-analysing the event with its after story\u2026");
     let res;
     try {
-      res = await rejudgeWithAfterStory({ pack: pack2, state: state3, fromExclusive: state3.clock.lo, toInclusive: state3.clock.lo, exclude: /* @__PURE__ */ new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: false, operationId: "reanalyze_after_story", facts, log: (l) => this.debugLog("task", l) }, eventId);
+      res = await rejudgeWithAfterStory({ pack: pack2, state: state3, fromExclusive: state3.clock.lo, toInclusive: state3.clock.lo, exclude: /* @__PURE__ */ new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: false, operationId: "reanalyze_after_story", facts, log: (l) => this.debugLog("task", l), policy: this.hardAnchorPolicy() }, eventId);
     } finally {
       if (!this.opActive) this.setStatus("idle");
     }
@@ -76169,7 +77781,7 @@ ${lines2.join("\n")}`;
     if (!c?.focusEvents?.length) return [];
     const origin = c.binding.originDate || null;
     const eng = engagementView(index.state, index.pack, { sideLines: c.sideLines });
-    return focusedLive(index.pack, index.state, c.focusEvents, clock).filter((f) => !eng.blockedBy({ eventId: f.event.id }, clock)).map((f) => `- ${f.event.title} (${formatTick(f.lo, origin)} \u2013 ${formatTick(f.hi, origin)}${f.lo <= clock ? ", under way now" : ""}): ${f.event.summary.length > 260 ? f.event.summary.slice(0, 257) + "\u2026" : f.event.summary}`);
+    return focusedLive(index.pack, index.state, c.focusEvents, clock, 24 * 60, this.hardAnchorPolicy()).filter((f) => !eng.blockedBy({ eventId: f.event.id }, clock)).map((f) => `- ${f.event.title} (${formatTick(f.lo, origin)} \u2013 ${formatTick(f.hi, origin)}${f.lo <= clock ? ", under way now" : ""}): ${f.event.summary.length > 260 ? f.event.summary.slice(0, 257) + "\u2026" : f.event.summary}`);
   }
   /** Events the player forced to complete. */
   forcedEvents() {
@@ -76273,7 +77885,7 @@ ${lines2.join("\n")}`;
       pack2.pack.combat?.basis ? pack2.pack.combat.basis.slice(0, 140) : "",
       ...[...pack2.entities.values()].filter((e) => e.kind === "world" || e.kind === "organization" || e.kind === "place").slice(0, 6).map((e) => `${e.name}: ${e.static_description.slice(0, 80)}`)
     ].filter(Boolean));
-    const hardRegister = pendingHard(pack2, index.state).map((h) => ({
+    const hardRegister = pendingHard(pack2, index.state, this.hardAnchorPolicy(), targetTick).map((h) => ({
       id: h.event.id,
       title: h.event.title,
       window: `${formatTick(h.lo, origin)} - ${formatTick(h.hi, origin)}`
@@ -76667,7 +78279,8 @@ ${lines2.join("\n")}`;
           mode: "tick",
           startTick: c.binding.startTick,
           lastTick: existingReduced.lastTick,
-          followedIds: c.livingWorld?.prefs?.followedIds
+          followedIds: c.livingWorld?.prefs?.followedIds,
+          hardAnchorPolicy: this.hardAnchorPolicy()
         });
         const anchorId = this.manualAnchorMessageId();
         const manifestEntry = anchorId ? c.manifest.find((m) => m.messageId === anchorId) : void 0;
@@ -76932,13 +78545,14 @@ ${lines2.join("\n")}`;
       lang: lang2
     });
   }
-  inspector(spoilers) {
+  inspector(spoilers = false) {
     const c = this.campaign();
     if (!c || !this.current) return null;
     const pack2 = this.pack();
     const s = this.current.replay.state;
     const idx = this.current.index;
     const origin = c.binding.originDate;
+    const policy = this.hardAnchorPolicy();
     const facts = [...s.facts.keys()].map((k) => {
       const [e, p] = [k.slice(0, k.indexOf("|")), k.slice(k.indexOf("|") + 1)];
       const f = factAt(s, e, p);
@@ -76969,7 +78583,24 @@ ${lines2.join("\n")}`;
       anchors: pack2.hardEvents.map((id2) => {
         const e = pack2.events.get(id2);
         const d = s.dispositions.get(id2);
-        return { id: id2, title: e.title, when: spoilers ? e.when.label : "\u2014", status: d ? d.disposition : pack2.timeIndex.find((t2) => t2.id === id2).lo > s.clock.lo ? "pending" : "due", required: spoilers ? e.required_description : "(hidden \u2014 enable spoilers)" };
+        const status2 = d ? d.disposition : pack2.timeIndex.find((t2) => t2.id === id2).lo > s.clock.lo ? "pending" : "due";
+        if (!spoilers) {
+          return { id: id2, title: e.title, when: "\u2014", status: status2, required: "(hidden \u2014 enable spoilers)" };
+        }
+        const rep = evaluateCausalErosion(pack2, s, id2, policy, s.clock.lo);
+        return {
+          id: id2,
+          title: e.title,
+          when: e.when.label,
+          status: status2,
+          required: e.required_description,
+          effectiveClassification: rep.effective,
+          erosionTier: rep.tier,
+          erosionReasons: rep.reasons,
+          override: rep.override,
+          citedOccurrenceIds: rep.semantic?.citedOccurrenceIds ?? [],
+          policyDowngraded: !!rep.policyDowngraded
+        };
       }),
       plan: spoilers ? this.activePlan() : this.activePlan() ? { mode: this.activePlan().mode, steps: this.activePlan().steps.length } : null,
       lastTrace: this.settings.debug ? this.lastTrace : null,
@@ -77150,16 +78781,414 @@ ${lines2.join("\n")}`;
   }
   /** Anchor for UI manual engagement records: latest applied message still in the transcript (or null when none applied). */
   manualAnchorMessageId() {
+    return this.manualAnchorRef().messageId;
+  }
+  /** Full deterministic anchor (messageId + variantId + contentHash) for manual records requiring exact delete/swipe/edit/branch rollback. */
+  manualAnchorRef() {
     const msgs = this.host.readTranscript().filter((e) => e.role !== "system");
     if (this.current) {
-      const ids = new Set(msgs.map((e) => e.messageId));
+      const byId = new Map(msgs.map((e) => [e.messageId, e]));
       for (let i = this.current.replay.applied.length - 1; i >= 0; i--) {
         const id2 = this.current.replay.applied[i].interp.messageId;
-        if (ids.has(id2)) return id2;
+        const entry2 = byId.get(id2);
+        if (entry2) {
+          return {
+            messageId: entry2.messageId,
+            variantId: entry2.variantId,
+            contentHash: entry2.contentHash
+          };
+        }
       }
-      return null;
+      return { messageId: null };
     }
-    return msgs.length ? msgs[msgs.length - 1].messageId : null;
+    const last2 = msgs.length ? msgs[msgs.length - 1] : null;
+    return last2 ? { messageId: last2.messageId, variantId: last2.variantId, contentHash: last2.contentHash } : { messageId: null };
+  }
+  // ---------------------------------------------------------------------------------------------
+  // Causal Erosion (v2.1.0): 3-tier HARD anchor policy, spoiler-gated view, overrides & bounded backfill
+  /** Active HARD anchor policy for this campaign ('causal' default | 'strict' | 'sandbox'). */
+  hardAnchorPolicy() {
+    return normalizeHardAnchorPolicy(this.campaign()?.hardAnchorPolicy ?? this.settings.hardAnchorPolicy ?? "causal");
+  }
+  /** Switch this campaign's HARD anchor policy (0 LLM calls, invalidates stale plan, no notices). */
+  async setHardAnchorPolicy(policy) {
+    const c = this.campaign();
+    if (!c) return;
+    const next = normalizeHardAnchorPolicy(policy);
+    c.hardAnchorPolicy = next;
+    const plan3 = this.activePlan();
+    if (plan3 && (plan3.status === "active" || plan3.status === "stale")) {
+      plan3.status = "stale";
+    }
+    if (this.current && !pendingHard(this.pack(), this.current.replay.state, next).length) {
+      if (plan3) plan3.status = "superseded";
+      c.activePlanId = null;
+    }
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: `Hard anchor policy set to ${next}` });
+    await this.host.save();
+    this.emit();
+  }
+  /** Read-only erosion report map for all original HARD events. Strictly empty when `!spoilers` (zero spoiler leak). */
+  erosionView(spoilers = false) {
+    if (!spoilers) return /* @__PURE__ */ new Map();
+    const c = this.campaign();
+    if (!c || !this.current) return /* @__PURE__ */ new Map();
+    const nowTick = this.storyNow() ?? this.current.replay.state.clock.lo;
+    return evaluateAllHardErosions(this.pack(), this.current.replay.state, this.hardAnchorPolicy(), nowTick);
+  }
+  /** Per-anchor manual override ('auto' | 'lock_hard' | 'soft' | 'free'), anchored to the latest floor+variant+hash for 100% rollback. */
+  async setAnchorOverride(eventId, mode, reason) {
+    if (this.opActive) return false;
+    const c = this.campaign();
+    if (!c || !this.current) return false;
+    const pack2 = this.pack();
+    const ev = pack2.events.get(eventId);
+    if (!ev || ev.classification !== "HARD") return false;
+    const validModes = /* @__PURE__ */ new Set(["auto", "lock_hard", "soft", "free"]);
+    if (!validModes.has(mode)) return false;
+    const anchor = this.manualAnchorRef();
+    const tick2 = this.current.replay.state.clock.lo;
+    const cleanReason = String(reason ?? "").trim().slice(0, 300);
+    const rec = {
+      recordId: newId("rec"),
+      kind: "causal_erosion",
+      storyTime: { lo: tick2, hi: tick2, precision: "minute" },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: "secret", knower_ids: [] },
+      summary: `Anchor override (${mode}) on ${ev.title}${cleanReason ? `: ${cleanReason}` : ""}`.slice(0, 300),
+      evidenceKind: "direct",
+      causalErosions: [{
+        eventId,
+        mode: "override",
+        override: mode,
+        reason: cleanReason,
+        source: "ui"
+      }]
+    };
+    const manualEntry = {
+      afterMessageId: anchor.messageId,
+      ...anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {},
+      record: rec,
+      at: this.host.now()
+    };
+    c.manualRecords = [...c.manualRecords || [], manualEntry];
+    const plan3 = this.activePlan();
+    if (plan3 && plan3.status === "active") plan3.status = "stale";
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: `Anchor override ${eventId} -> ${mode}` });
+    await this.host.save();
+    await this.reconcile("causal_override", { allowModel: false });
+    return true;
+  }
+  /** 0-cost deterministic preview of causal erosion backfill for legacy saves (max 8 occs/HARD, 12 HARD/batch, 5 batches max). */
+  previewCausalBackfill() {
+    const policy = this.hardAnchorPolicy();
+    const c = this.campaign();
+    if (!c || !this.current) {
+      return { policy, deterministicHits: [], candidateHardCount: 0, matchedOccurrenceCount: 0, batchCount: 0, estimatedInputTokens: 0, batches: [] };
+    }
+    const pack2 = this.pack();
+    const idx = this.current.index;
+    const state3 = this.current.replay.state;
+    const nowTick = this.storyNow() ?? state3.clock.lo;
+    const deterministicHits = [];
+    const remainingHardIds = [];
+    for (const id2 of pack2.hardEvents) {
+      if (state3.dispositions.has(id2)) continue;
+      const ev = pack2.events.get(id2);
+      const rep = evaluateCausalErosion(pack2, state3, id2, policy, nowTick);
+      if (policy === "sandbox") {
+        if (rep.policyDowngraded || rep.score >= 2) {
+          deterministicHits.push({ eventId: id2, title: ev.title, effective: rep.effective, tier: rep.tier, reasons: rep.reasons });
+        }
+        continue;
+      }
+      if (policy === "strict") continue;
+      if (rep.override === "auto" && rep.score >= 2) {
+        deterministicHits.push({ eventId: id2, title: ev.title, effective: rep.effective, tier: rep.tier, reasons: rep.reasons });
+      }
+      if (rep.override === "lock_hard" || rep.override === "free" || rep.score >= 4) continue;
+      remainingHardIds.push(id2);
+    }
+    if (!remainingHardIds.length) {
+      return { policy, deterministicHits, candidateHardCount: 0, matchedOccurrenceCount: 0, batchCount: 0, estimatedInputTokens: 0, batches: [] };
+    }
+    const eligibleOccs = [...state3.occurrences.values()].filter(
+      (o) => o.origin !== "bootstrap" && o.unverified !== true && o.undated !== true
+    );
+    if (!eligibleOccs.length) {
+      return { policy, deterministicHits, candidateHardCount: 0, matchedOccurrenceCount: 0, batchCount: 0, estimatedInputTokens: 0, batches: [] };
+    }
+    const occInfo = eligibleOccs.map((o) => {
+      const ents = /* @__PURE__ */ new Set();
+      for (const e of [...o.actors, ...o.affected, ...o.locations]) {
+        for (const peer of idx.bodyClusterOf(e)) ents.add(peer);
+      }
+      const names5 = /* @__PURE__ */ new Set();
+      for (const e of ents) {
+        for (const n of safeMatchNames(pack2, e, idx)) names5.add(n);
+      }
+      const factKeys = /* @__PURE__ */ new Set();
+      for (const d of o.outcome || []) factKeys.add(`${d.entity_id}|${d.predicate}`);
+      const normText = normalizeName(`${o.title || ""} ${o.account || ""}`);
+      return { occ: o, ents, names: names5, factKeys, normText };
+    });
+    const MAX_OCCS_PER_HARD = 8;
+    const MAX_HARD_PER_BATCH = 12;
+    const MAX_BATCHES = 5;
+    const matchedHards = [];
+    for (const id2 of remainingHardIds) {
+      const ev = pack2.events.get(id2);
+      const evEnts = /* @__PURE__ */ new Set();
+      const addEnt = (eid) => {
+        for (const peer of idx.bodyClusterOf(eid)) evEnts.add(peer);
+      };
+      for (const e of ev.entity_ids) addEnt(e);
+      for (const l of ev.location_ids) addEnt(l);
+      for (const cm of ev.cast || []) addEnt(cm.entity_id);
+      for (const o of ev.outcomes || []) addEnt(o.entity_id);
+      const evFactKeys = /* @__PURE__ */ new Set();
+      const evUpstreamIds = /* @__PURE__ */ new Set();
+      const walkCond = (cond) => {
+        if (!cond) return;
+        if ("all" in cond) cond.all.forEach(walkCond);
+        else if ("any" in cond) cond.any.forEach(walkCond);
+        else if ("not" in cond) walkCond(cond.not);
+        else if ("fact" in cond) {
+          addEnt(cond.fact.entity_id);
+          evFactKeys.add(`${cond.fact.entity_id}|${cond.fact.predicate}`);
+        } else if ("occurred" in cond) {
+          evUpstreamIds.add(cond.occurred);
+          const up = pack2.events.get(cond.occurred);
+          if (up) for (const o of up.outcomes || []) evFactKeys.add(`${o.entity_id}|${o.predicate}`);
+        }
+      };
+      walkCond(ev.canonical_preconditions);
+      for (const o of ev.outcomes || []) evFactKeys.add(`${o.entity_id}|${o.predicate}`);
+      for (const ed of pack2.edgesTo.get(id2) || []) {
+        if (ed.relation === "precedes" || ed.relation === "related") continue;
+        evUpstreamIds.add(ed.from);
+        const up = pack2.events.get(ed.from);
+        if (up) for (const o of up.outcomes || []) evFactKeys.add(`${o.entity_id}|${o.predicate}`);
+      }
+      const evNames = /* @__PURE__ */ new Set();
+      for (const e of evEnts) {
+        for (const n of safeMatchNames(pack2, e, idx)) evNames.add(n);
+      }
+      const evNormText = eventBlindSpotText(ev);
+      const scored = [];
+      for (const info of occInfo) {
+        let score = 0;
+        let entHits = 0;
+        for (const e of info.ents) {
+          if (evEnts.has(e)) {
+            entHits++;
+            if (entHits >= 3) break;
+          }
+        }
+        score += entHits * 3;
+        let fkHits = 0;
+        for (const fk of info.factKeys) {
+          if (evFactKeys.has(fk)) {
+            fkHits++;
+            if (fkHits >= 2) break;
+          }
+        }
+        score += fkHits * 4;
+        if (info.occ.packEventId && evUpstreamIds.has(info.occ.packEventId)) {
+          const disp = state3.dispositions.get(info.occ.packEventId)?.disposition;
+          if (disp && disp !== "occurred") score += 5;
+          else score += 2;
+        }
+        if (score === 0) {
+          let aliasHit = false;
+          if (evNormText) {
+            for (const n of info.names) {
+              if (evNormText.includes(n)) {
+                aliasHit = true;
+                break;
+              }
+            }
+          }
+          if (!aliasHit && info.normText) {
+            for (const n of evNames) {
+              if (info.normText.includes(n)) {
+                aliasHit = true;
+                break;
+              }
+            }
+          }
+          if (aliasHit) score += 2;
+        }
+        if (score > 0) scored.push({ occId: info.occ.occurrenceId, score, seq: info.occ.seq });
+      }
+      if (!scored.length) continue;
+      scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
+      matchedHards.push({
+        eventId: id2,
+        occurrenceIds: scored.slice(0, MAX_OCCS_PER_HARD).map((x) => x.occId)
+      });
+    }
+    const batches2 = [];
+    for (let i = 0; i < matchedHards.length && batches2.length < MAX_BATCHES; i += MAX_HARD_PER_BATCH) {
+      const slice = matchedHards.slice(i, i + MAX_HARD_PER_BATCH);
+      const eventIds = slice.map((x) => x.eventId);
+      const occurrenceIds = uniq(slice.flatMap((x) => x.occurrenceIds));
+      let payloadChars = PROMPTS.impact.length;
+      for (const eid of eventIds) {
+        const ev = pack2.events.get(eid);
+        payloadChars += ev.title.length + (ev.required_description || "").length + 120;
+      }
+      for (const oid of occurrenceIds) {
+        const o = state3.occurrences.get(oid);
+        if (o) payloadChars += o.title.length + Math.min(400, o.account.length) + 120;
+      }
+      batches2.push({
+        eventIds,
+        occurrenceIds,
+        estimatedInputTokens: Math.max(1, Math.ceil(payloadChars / 3))
+      });
+    }
+    const candidateHardCount = batches2.reduce((acc, b) => acc + b.eventIds.length, 0);
+    const matchedOccurrenceCount = uniq(batches2.flatMap((b) => b.occurrenceIds)).length;
+    const estimatedInputTokens = batches2.reduce((acc, b) => acc + b.estimatedInputTokens, 0);
+    return {
+      policy,
+      deterministicHits,
+      candidateHardCount,
+      matchedOccurrenceCount,
+      batchCount: batches2.length,
+      estimatedInputTokens,
+      batches: batches2
+    };
+  }
+  /** Execute causal erosion backfill (rulesOnly or batchCount===0 uses 0 model calls; otherwise bounded <= 5 impact batches). Never emits notices. */
+  async runCausalBackfill(opts) {
+    const preview3 = this.previewCausalBackfill();
+    const deterministicIds = preview3.deterministicHits.map((h) => h.eventId);
+    const deterministicCount = deterministicIds.length;
+    if (opts?.rulesOnly === true || preview3.batchCount === 0) {
+      return {
+        deterministicCount,
+        semanticApplied: 0,
+        semanticRejected: 0,
+        batchesRun: 0,
+        changedEventIds: deterministicIds
+      };
+    }
+    if (this.opActive) throw new EngineError("busy", this.tr("\u4E16\u754C\u7EC7\u673A\u6B63\u5728\u5DE5\u4F5C\uFF0C\u7A0D\u540E\u518D\u8BD5\u3002", "\u4E16\u754C\u7EC7\u673A is working; try again when it is done."));
+    const c = this.campaign();
+    if (!c || !this.current) {
+      return { deterministicCount, semanticApplied: 0, semanticRejected: 0, batchesRun: 0, changedEventIds: deterministicIds };
+    }
+    const pack2 = this.pack();
+    const state3 = this.current.replay.state;
+    const policy = this.hardAnchorPolicy();
+    const nowTick = this.storyNow() ?? state3.clock.lo;
+    const acceptedByEvent = /* @__PURE__ */ new Map();
+    let semanticRejected = 0;
+    let batchesRun = 0;
+    for (const batch of preview3.batches) {
+      const batchSet = new Set(batch.eventIds);
+      const batchOccs = batch.occurrenceIds.map((oid) => state3.occurrences.get(oid)).filter((o) => !!o);
+      const hardRegister = batch.eventIds.map((id2) => {
+        const ev = pack2.events.get(id2);
+        const rep = evaluateCausalErosion(pack2, state3, id2, policy, nowTick);
+        return {
+          id: id2,
+          title: ev.title,
+          required: ev.required_description,
+          deadline: ev.when.latest,
+          effective_classification: rep.effective,
+          erosion_status: rep.semantic?.status ?? (rep.tier === "intact" ? "intact" : rep.tier),
+          ...rep.reasons.length ? { erosion_reasons: rep.reasons.slice(0, 4) } : {}
+        };
+      });
+      const input2 = {
+        accepted_changes: batchOccs.flatMap(
+          (o) => (o.outcome || []).map((d) => ({
+            entity_id: d.entity_id,
+            predicate: d.predicate,
+            op: d.op,
+            value: d.op === "unset" ? null : d.value,
+            by_plan_step: null,
+            event: o.title
+          }))
+        ),
+        accepted_occurrences: batchOccs.map((o) => ({
+          occurrence_id: o.occurrenceId,
+          title: o.title,
+          account: o.account.slice(0, 400),
+          actors: o.actors,
+          affected: o.affected,
+          locations: o.locations,
+          outcome: o.outcome
+        })),
+        enacted_plan_steps: [],
+        deviations: [...state3.dispositions].filter(([, d]) => d.disposition !== "occurred").map(([event, d]) => ({ event, disposition: d.disposition, reason: d.reason })),
+        plan: null,
+        candidate_anchors: batch.eventIds,
+        hard_register: hardRegister
+      };
+      const out = await this.withTimeout(
+        assessImpact(this.host.model, input2, void 0, "causal_backfill", (l) => this.debugLog("task", l)),
+        this.settings.taskTimeoutMs * 4
+      );
+      batchesRun++;
+      if (Array.isArray(out.anchor_erosions) && out.anchor_erosions.length > 0) {
+        const checked = validateSemanticErosions(pack2, state3, out.anchor_erosions, "backfill");
+        semanticRejected += checked.rejected.length;
+        if (checked.rejected.length) {
+          this.debugLog("task", { kind: "causal_erosion_rejected", source: "backfill", rejected: checked.rejected });
+        }
+        for (const item3 of checked.accepted) {
+          if (!batchSet.has(item3.eventId)) {
+            semanticRejected++;
+            continue;
+          }
+          acceptedByEvent.set(item3.eventId, item3);
+        }
+      }
+    }
+    const appliedList = [...acceptedByEvent.values()];
+    if (appliedList.length > 0) {
+      const anchor = this.manualAnchorRef();
+      const rec = {
+        recordId: newId("rec"),
+        kind: "causal_erosion",
+        storyTime: { lo: state3.clock.lo, hi: state3.clock.lo, precision: "minute" },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: "secret", knower_ids: [] },
+        summary: `Causal backfill (${appliedList.length} anchor(s)): ${appliedList.map((a) => `${a.eventId}=${a.status}`).join(", ")}`.slice(0, 300),
+        evidenceKind: "adjudication",
+        causalErosions: appliedList
+      };
+      const manualEntry = {
+        afterMessageId: anchor.messageId,
+        ...anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {},
+        record: rec,
+        at: this.host.now()
+      };
+      c.manualRecords = [...c.manualRecords || [], manualEntry];
+      const plan3 = this.activePlan();
+      if (plan3 && plan3.status === "active") plan3.status = "stale";
+      delete c.integrationCache;
+      c.configRevisions.push({ at: this.host.now(), summary: `Causal backfill applied (${appliedList.length} anchor(s))` });
+      await this.host.save();
+      await this.reconcile("causal_backfill", { allowModel: false });
+    }
+    return {
+      deterministicCount,
+      semanticApplied: appliedList.length,
+      semanticRejected,
+      batchesRun,
+      changedEventIds: uniq([...deterministicIds, ...appliedList.map((a) => a.eventId)])
+    };
   }
   /** 强烈拒绝 / 取消强烈: makes the player's current refusal of a scope binding for the reviewer, or a wish again. Kept
    *  as a UI decision after the current last message (the same stance, quote and time limit, with the flag), so it
@@ -77581,7 +79610,7 @@ ${lines2.join("\n")}`;
           out = await callStructured(this.host.model, "copilot", copilotSystem(guide2), this.copilotInput(wish, st, attempts), { signal: abort.signal, operationId: "copilot", maxTokens: 4096, log: (l) => this.debugLog("task", l) });
           diagnosis = out.diagnosis || diagnosis;
         }
-        const chk = checkProposal(this.current.index, out);
+        const chk = checkProposal(this.current.index, out, this.hardAnchorPolicy());
         if (chk.errors.length) {
           attempts.push({ proposal: out, refused: chk.errors });
           continue;
@@ -77618,7 +79647,7 @@ ${lines2.join("\n")}`;
     if (this.host.isWriter && !this.host.isWriter()) throw new EngineError("busy", "Another tab is the active writer for this campaign.");
     const index = this.current.index;
     const out = { diagnosis: "", statement: "", accept_as_is: false, corrections: lines2.map((l) => ({ entity: l.entityId, predicate: l.predicate, value: l.text === null ? null : handValue(index, l.entityId, l.predicate, l.text) })) };
-    const chk = checkProposal(index, out);
+    const chk = checkProposal(index, out, this.hardAnchorPolicy());
     if (chk.errors.length) throw new EngineError("invalid_input", chk.errors.join("; "));
     out.statement = chk.lines.map((l) => `${l.name} \xB7 ${l.predicate}: ${l.from} \u2192 ${l.to}`).join("; ");
     const wish = this.tr("\uFF08\u624B\u52A8\u4FEE\u6539\uFF09", "(edited by hand)");
@@ -78422,12 +80451,14 @@ function createInspector(d) {
   }
   function toggle(open, initialTab) {
     if (open && initialTab) tab = initialTab;
+    const wasMounted = !!el;
     const s = d.settings();
     s.inspectorOpen = open;
     const c = camp();
     if (c) c.uiPreferences.inspectorOpen = open;
     d.saveSettings();
     render(true);
+    if (open && wasMounted && el) promoteTopLayer(el, { reappendFallback: true });
   }
   function overview2(v, ni, spoilers) {
     const w = E2().worldView();
@@ -78750,7 +80781,30 @@ function createInspector(d) {
   }
   function anchors(v, spoilers) {
     const tone = (s) => s === "occurred" ? "ok" : s === "pending" ? "muted" : s === "due" ? "accent" : "warn";
-    return { html: v.anchors.map((a) => item(`an-${a.id}`, `<span class="ci-title">${esc8(spoilers ? a.title : "\u2022\u2022\u2022")}</span>${chip4(a.status, tone(a.status))}<span class="ci-meta">${esc8(a.when)}</span>`, esc8(a.required))).join("") || empty2(), secs: [] };
+    if (!spoilers) {
+      return { html: v.anchors.map((a) => item(`an-${a.id}`, `<span class="ci-title">${esc8("\u2022\u2022\u2022")}</span>${chip4(a.status, tone(a.status))}<span class="ci-meta">${esc8(a.when)}</span>`, esc8(a.required))).join("") || empty2(), secs: [] };
+    }
+    const anchorTier = (a) => {
+      if (!("erosionTier" in a) || !a.erosionTier) return null;
+      if (a.override === "lock_hard") return { tier: "locked", label: t("erosion_tierLocked") };
+      if (a.policyDowngraded && a.effectiveClassification === "FREE") return { tier: "sandbox", label: t("erosion_tierSandbox") };
+      if (a.effectiveClassification === "SOFT" || a.erosionTier === "weakened") return { tier: "weakened", label: t("erosion_tierSoft") };
+      if (a.effectiveClassification === "FREE" || a.erosionTier === "severed") return { tier: "severed", label: t("erosion_tierFree") };
+      return { tier: "intact", label: t("erosion_tierIntact") };
+    };
+    return {
+      html: v.anchors.map((a) => {
+        const er = a.status === "pending" || a.status === "due" ? anchorTier(a) : null;
+        const badge = er ? `<span class="ci-anchor-erosion" data-tier="${er.tier}">${esc8(er.label)}</span>` : "";
+        const reasons = er && "erosionReasons" in a && Array.isArray(a.erosionReasons) && a.erosionReasons.length ? `<div class="ci-anchor-erosion-reason">${esc8(a.erosionReasons.join("\uFF1B"))}</div>` : "";
+        return item(
+          `an-${a.id}`,
+          `<span class="ci-title">${esc8(a.title)}</span>${chip4(a.status, tone(a.status))}${badge}<span class="ci-meta">${esc8(a.when)}</span>`,
+          `${esc8(a.required)}${reasons}`
+        );
+      }).join("") || empty2(),
+      secs: []
+    };
   }
   function debug(v) {
     const c = camp();
@@ -78865,7 +80919,10 @@ function createInspector(d) {
     const s = d.settings();
     const open = !!(c?.uiPreferences.inspectorOpen ?? s.inspectorOpen) && !!c;
     if (!open) {
-      el?.remove();
+      if (el) {
+        demoteTopLayer(el);
+        el.remove();
+      }
       el = null;
       lastHtml = "";
       showBig(null);
@@ -78932,6 +80989,7 @@ function createInspector(d) {
     if (!pg?.big || !pg.mount) {
       cbBig = false;
       if (bigEl) {
+        demoteTopLayer(bigEl);
         bigEl.remove();
         bigEl = null;
         document.removeEventListener("keydown", bigKey, true);
@@ -78948,6 +81006,7 @@ function createInspector(d) {
       });
       document.addEventListener("keydown", bigKey, true);
       document.body.appendChild(bigEl);
+      promoteTopLayer(bigEl, { reappendFallback: true });
     }
     const box = bigEl.querySelector(".ci-big");
     box.innerHTML = pg.big;
@@ -78973,6 +81032,7 @@ function createInspector(d) {
     el.id = "canon-inspector";
     el.className = "canon-inspector";
     document.body.appendChild(el);
+    promoteTopLayer(el, { reappendFallback: true });
     el.addEventListener("toggle", (ev) => {
       const det = ev.target;
       if (!det.dataset?.key) return;
@@ -108921,7 +110981,7 @@ function distinctiveTokens(texts) {
   }
   return out;
 }
-function escapeRegExp(s) {
+function escapeRegExp2(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 var DIRECT_ALIAS_CUE = "(?:\u539F\u540D|\u672C\u540D|\u771F\u540D|\u5168\u540D|\u5168\u79F0|\u4EE3\u53F7|\u7B80\u79F0|\u53C8\u79F0|\u4EA6\u79F0|\u522B\u540D|\u5916\u53F7|\u7EF0\u53F7|\u6635\u79F0|\u4EBA\u79F0|\u4FD7\u79F0|\u5316\u540D|\u5B9E\u540D|real\\s+name|true\\s+name|full\\s+name|codename|code\\s+name|alias|a\\.k\\.a\\.|aka|known\\s+as|nicknamed)";
@@ -109004,7 +111064,7 @@ function buildPreSplitDoc(raw2) {
   };
 }
 function getEscapedName(p) {
-  return p.escapedName ??= escapeRegExp(p.name);
+  return p.escapedName ??= escapeRegExp2(p.name);
 }
 function getParenRe(p) {
   return p.parenRe ??= new RegExp(`(${getEscapedName(p)})\\s*[\uFF08(]\\s*([^\uFF09)]{1,40})\\s*[\uFF09)]`, "ig");
@@ -109101,7 +111161,7 @@ function findSubjectBioAliasQuotePrepared(subject, alias) {
   }
   return void 0;
 }
-function matchStrictBridge(sent, aName, bName, escA = escapeRegExp(aName), escB = escapeRegExp(bName)) {
+function matchStrictBridge(sent, aName, bName, escA = escapeRegExp2(aName), escB = escapeRegExp2(bName)) {
   const re = new RegExp(`(${escA})([\\s,\uFF0C\u3001\u7684\uFF08(]{0,4})(${DIRECT_ALIAS_CUE})[\u662F\u4E3A:\uFF1A\\s\u300C\u300E\u201C"'\uFF08(]{0,6}(${escB})`, "ig");
   let m;
   while ((m = re.exec(sent)) !== null) {
@@ -119937,6 +121997,142 @@ function pacingOptionsHtml(selected, isEn) {
     return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc26(label4)}</option>`;
   }).join("");
 }
+var HARD_ANCHOR_POLICIES2 = ["causal", "strict", "sandbox"];
+function normalizeHardAnchorPolicy2(v) {
+  return v === "strict" || v === "sandbox" ? v : "causal";
+}
+function tOr(key2, zhFallback, enFallback) {
+  const v = t(key2);
+  if (v && v !== key2) return v;
+  return getLang() === "en" ? enFallback : zhFallback;
+}
+function currentHardAnchorPolicy() {
+  return normalizeHardAnchorPolicy2(E?.hardAnchorPolicy?.() ?? getSettings?.()?.hardAnchorPolicy ?? "causal");
+}
+function anchorPolicyLabel(policy) {
+  if (policy === "strict") return tOr("anchorPolicy_strict", "\u4E25\u683C\u5FC5\u8FBE", "Strict");
+  if (policy === "sandbox") return tOr("anchorPolicy_sandbox", "\u81EA\u7531\u6C99\u76D2", "Sandbox");
+  return tOr("anchorPolicy_causal", "\u56E0\u679C\u677E\u52A8", "Causal");
+}
+function anchorPolicyDesc(policy) {
+  if (policy === "strict") {
+    return tOr(
+      "anchorPolicy_strictDesc",
+      "\u4FDD\u6301\u4E25\u683C\u6536\u675F\uFF1A\u6240\u6709\u672A\u7ED3\u7B97\u5FC5\u8FBE\u8282\u70B9\u59CB\u7EC8\u5F3A\u5236\u6536\u675F\u3002",
+      "Strict convergence: all unsettled HARD anchors remain mandatory."
+    );
+  }
+  if (policy === "sandbox") {
+    return tOr(
+      "anchorPolicy_sandboxDesc",
+      "\u6240\u6709\u672A\u5355\u6761\u9501\u5B9A\u7684\u672A\u7ED3\u7B97\u5FC5\u8FBE\u8282\u70B9\u7EDF\u4E00\u964D\u4E3A\u81EA\u7531\u6F14\u8FDB\uFF08FREE\uFF09\uFF0C\u5B8C\u5168\u653E\u5F00\u5206\u652F\u3002",
+      "All unlocked unsettled HARD anchors downgrade to FREE for full sandbox divergence."
+    );
+  }
+  return tOr(
+    "anchorPolicy_causalDesc",
+    "\u6309\u672C\u5C40\u4E8B\u5B9E\u4E0E\u56E0\u679C\u81EA\u52A8\u677E\u52A8\u88AB\u7834\u574F\u7684\u5FC5\u8FBE\u4E3B\u7EBF\uFF0C\u5E76\u652F\u6301\u9010\u6761\u8986\u5199\uFF08\u9ED8\u8BA4\u63A8\u8350\uFF09\u3002",
+    "Automatically relaxes HARD anchors whose causes are broken by play (recommended)."
+  );
+}
+function anchorPolicyOptionsHtml(selected) {
+  const isEn = getLang() === "en";
+  return HARD_ANCHOR_POLICIES2.map((policy) => {
+    const base2 = anchorPolicyLabel(policy);
+    const label4 = policy === "causal" ? `${base2}${isEn ? " (recommended)" : "\uFF08\u63A8\u8350\uFF09"}` : base2;
+    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc26(label4)}</option>`;
+  }).join("");
+}
+var backfillDialogSeq = 0;
+function openCausalBackfillDialog(preview3) {
+  syncHostTheme();
+  if (typeof document === "undefined" || typeof document.createElement !== "function" || !document.body) {
+    return Promise.resolve("cancel");
+  }
+  const dialog = document.createElement("dialog");
+  if (typeof dialog.showModal !== "function") return Promise.resolve("cancel");
+  const isEn = getLang() === "en";
+  const headingId = `ce-erosion-title-${++backfillDialogSeq}`;
+  dialog.className = "ce-confirm-dialog ce-erosion-dialog";
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-labelledby", headingId);
+  const title3 = tOr("erosion_backfillTitle", "\u91CD\u7B97\u5FC5\u8FBE\u4E3B\u7EBF\u677E\u52A8\u72B6\u6001", "Recalculate HARD anchor erosion");
+  const rulesOnlyLabel = tOr("erosion_backfillRulesOnly", "\u4EC5\u89C4\u5219\u91CD\u7B97\uFF080 \u8D39\u7528\uFF09", "Rules only (0 calls)");
+  const runModelLabel = tOr(
+    "erosion_backfillRunModel",
+    "\u89C4\u5219 + \u6A21\u578B\u8865\u7B97\uFF08\u9884\u8BA1 {n} \u6B21\u8C03\u7528\uFF09",
+    "Rules + AI backfill (~{n} calls)"
+  ).replace("{n}", String(preview3.batchCount));
+  const noneLabel = tOr(
+    "erosion_backfillNone",
+    "\u5F53\u524D\u6CA1\u6709\u9700\u8981\u8865\u7B97\u7684\u672A\u7ED3\u7B97\u5FC5\u8FBE\u8282\u70B9\u3002",
+    "No unsettled HARD anchors need recalculation."
+  );
+  const hitsHtml = preview3.deterministicHits.length > 0 ? `<ul class="ce-erosion-hits">${preview3.deterministicHits.map((hit2) => {
+    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc26(hit2.reasons[0])}</small>` : "";
+    return `<li><div class="ce-erosion-hit-row"><b>${esc26(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc26(hit2.tier)}">HARD \u2192 ${esc26(hit2.effective)}</span></div>${reason}</li>`;
+  }).join("")}</ul>` : "";
+  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc26(noneLabel)}</p>` : "";
+  dialog.innerHTML = `<header><h3 id="${headingId}">${esc26(title3)}</h3></header>
+    <div class="ce-confirm-body">
+      <div class="ce-erosion-summary">
+        <div class="ce-erosion-meta">
+          <div><span>${isEn ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc26(anchorPolicyLabel(preview3.policy))}</b></div>
+          <div><span>${isEn ? "Layer-1 rule hits" : "\u7B2C\u4E00\u5C42\u89C4\u5219\u5DF2\u547D\u4E2D"}</span><b>${preview3.deterministicHits.length}</b></div>
+          <div><span>${isEn ? "Pending HARD for AI check" : "\u5F85\u8BED\u4E49\u8865\u7B97\u672A\u7ED3\u7B97 HARD"}</span><b>${preview3.candidateHardCount}</b></div>
+          <div><span>${isEn ? "Matched story occurrences" : "\u5339\u914D\u672C\u5C40\u5386\u53F2\u4E8B\u4EF6"}</span><b>${preview3.matchedOccurrenceCount}</b></div>
+          <div><span>${isEn ? "Estimated batches / input tokens" : "\u9884\u8BA1\u5206\u6279\u8C03\u7528 / \u4F30\u7B97\u8F93\u5165 Token"}</span><b>${preview3.batchCount} ${isEn ? "batches" : "\u6279"} \xB7 ~${preview3.estimatedInputTokens.toLocaleString()} tok</b></div>
+        </div>
+        ${hitsHtml}
+        ${emptyHint}
+      </div>
+    </div>
+    <footer class="ce-erosion-btns">
+      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc26(t("cancel"))}</button>
+      <button type="button" data-backfill="rules">${esc26(rulesOnlyLabel)}</button>
+      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc26(runModelLabel)}</button>
+    </footer>`;
+  const active3 = document.activeElement;
+  const prior = active3 && typeof active3.focus === "function" ? active3 : null;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (choice3) => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open && typeof dialog.close === "function") dialog.close();
+      dialog.remove?.();
+      prior?.focus?.();
+      resolve(choice3);
+    };
+    dialog.addEventListener("click", (ev) => {
+      if (ev.target === dialog) {
+        finish("cancel");
+        return;
+      }
+      const btn7 = ev.target?.closest?.("[data-backfill]");
+      if (!btn7 || btn7.disabled) return;
+      const act = btn7.dataset.backfill;
+      if (act === "rules") finish("rules");
+      else if (act === "model" && preview3.batchCount > 0) finish("model");
+      else finish("cancel");
+    });
+    dialog.addEventListener("cancel", (ev) => {
+      ev.preventDefault();
+      finish("cancel");
+    });
+    dialog.addEventListener("close", () => finish("cancel"));
+    document.body.append(dialog);
+    try {
+      dialog.showModal();
+    } catch {
+      settled = true;
+      dialog.remove?.();
+      resolve("cancel");
+      return;
+    }
+    dialog.querySelector('[data-backfill="cancel"]')?.focus?.();
+  });
+}
 var confirmSeq = 0;
 function confirmDialog(message, title3 = "\u8BF7\u786E\u8BA4") {
   syncHostTheme();
@@ -120017,6 +122213,7 @@ function mountUi(engine2, host2, settings, lock2) {
   host2.guardCardText = (before, after) => guardCardText(settings().cardBridges?.[mappingKey(ctx())], before, after);
   const s = getSettings();
   setLang(s.uiLang === "en" ? "en" : "zh");
+  if (engine2.settings) engine2.settings.hardAnchorPolicy = normalizeHardAnchorPolicy2(s.hardAnchorPolicy);
   guide?.cancel();
   guide = createGuide(host2, engine2, {
     settings,
@@ -120286,6 +122483,38 @@ function mountTopButton() {
       return E.factionOverview?.(scope2, spoilers, includeCanonBase) ?? null;
     } catch {
       return null;
+    }
+  };
+  graphPanel.onSetAnchorOverride = async (eventId, mode) => {
+    try {
+      const ok = await E.setAnchorOverride(eventId, mode);
+      if (ok) {
+        graphPanel?.refresh?.();
+        refreshUi();
+        if (E.campaign()?.uiPreferences?.spoilers) {
+          toast("info", tOr("erosion_ovSaved", "\u5DF2\u4FDD\u5B58\u5FC5\u8FBE\u7EA7\u522B\u8986\u5199", "Anchor override saved"));
+        }
+      }
+    } catch (e) {
+      reportError("anchor-override", e);
+    }
+  };
+  graphPanel.onCausalBackfill = async () => {
+    try {
+      const preview3 = E.previewCausalBackfill();
+      const choice3 = await openCausalBackfillDialog(preview3);
+      if (choice3 === "cancel") return;
+      const res = await E.runCausalBackfill({ rulesOnly: choice3 === "rules" });
+      graphPanel?.refresh?.();
+      refreshUi();
+      const msg = tOr(
+        "erosion_backfillDone",
+        "\u91CD\u7B97\u5B8C\u6210\uFF1A\u89C4\u5219\u547D\u4E2D {d} \u6761\uFF0C\u8BED\u4E49\u66F4\u65B0 {s} \u6761",
+        "Recalculation complete: {d} rule hits, {s} semantic updates"
+      ).replace("{d}", String(res.deterministicCount)).replace("{s}", String(res.semanticApplied));
+      toast("info", msg);
+    } catch (e) {
+      reportError("causal-backfill", e);
     }
   };
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, "graph"));
@@ -120666,6 +122895,17 @@ function renderHubContent(dialog) {
   }).join("")}
         </div>
       </section>` : "";
+  const activeAnchorPolicy = currentHardAnchorPolicy();
+  const anchorPolicyLabelText = tOr("anchorPolicy_label", "\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Anchor policy");
+  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc26(anchorPolicyLabelText)}">
+        <span class="ch-anchor-lbl">${esc26(anchorPolicyLabelText)}</span>
+        <div class="ch-anchor-seg" role="group" aria-label="${esc26(anchorPolicyLabelText)}">
+          ${HARD_ANCHOR_POLICIES2.map((policy) => {
+    const on = activeAnchorPolicy === policy;
+    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc26(anchorPolicyDesc(policy))}">${esc26(anchorPolicyLabel(policy))}</button>`;
+  }).join("")}
+        </div>
+      </section>` : "";
   const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc26(lwModeLabel)} \xB7 ${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn ? `World Pulse \xB7 Living World: ${esc26(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc26(lwModeLabel)}`}</span><span>${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
   const topicHint = blockedTopics > 0 ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn ? `<b>${blockedTopics}</b> blocked topic${blockedTopics > 1 ? "s" : ""}` : `\u5DF2\u5C4F\u853D <b>${blockedTopics}</b> \u4E2A\u8BDD\u9898`}</span><span>${isEn ? "Manage \u203A" : "\u7BA1\u7406 \u203A"}</span></button>` : "";
   const setupButtons = `${act("graph", "\u89E3\u6790\u4E16\u754C\u4E66", "atlas", "\u914D\u7F6E \u2192 \u89E3\u6790 \u2192 \u5BA1\u6838 \u2192 \u5E94\u7528\u5165\u5E93")}
@@ -120698,7 +122938,7 @@ function renderHubContent(dialog) {
         </div>
       </section>` : "";
   dialog.innerHTML = `<header><b>\u4E16\u754C\u7EC7\u673A</b><span>${camp?.enabled ? "\u5DF2\u542F\u7528 \xB7 \u672C\u5C40" : "\u672A\u542F\u7528"}</span><button type="button" data-act="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
-    ${pendingBackfillBanner}${profileHint}${nsfwBar}${pacingBar}${pulseHint}${topicHint}
+    ${pendingBackfillBanner}${profileHint}${nsfwBar}${anchorPolicyBar}${pacingBar}${pulseHint}${topicHint}
     ${camp?.enabled ? `<div class="ch-main">${playButtons}</div><h4>\u4E16\u754C\u4E66\u4E0E\u8D44\u6599\u51C6\u5907</h4><div>${setupButtons}</div><h4>\u504F\u597D\u4E0E\u60AC\u6D6E\u5DE5\u5177</h4><div>${prefsButtons}</div>` : `<div class="ch-main">${setupButtons}</div>${camp ? `<h4>\u5F53\u524D\u672C\u5C40</h4><div>${playButtons}</div>` : ""}<h4>\u504F\u597D\u4E0E\u60AC\u6D6E\u5DE5\u5177</h4><div>${prefsButtons}</div>`}`;
   const toggle = dialog.querySelector("[data-act=overview-switch]");
   if (toggle) {
@@ -120751,6 +122991,20 @@ function mountStatus() {
           refreshUi();
         }).catch((err) => reportError("pacing", err)).finally(() => {
           pacingBtn.disabled = false;
+        });
+      }
+      return;
+    }
+    const policyBtn = ev.target.closest("[data-policy]");
+    if (policyBtn && hub.contains(policyBtn)) {
+      const policy = normalizeHardAnchorPolicy2(policyBtn.dataset.policy);
+      if (E.campaign() && typeof E.setHardAnchorPolicy === "function") {
+        policyBtn.disabled = true;
+        void E.setHardAnchorPolicy(policy).then(() => {
+          if (hub.open) renderHubContent(hub);
+          refreshUi();
+        }).catch((err) => reportError("anchor-policy", err)).finally(() => {
+          policyBtn.disabled = false;
         });
       }
       return;
@@ -121166,6 +123420,14 @@ function renderSettings() {
       `<select class="text_pole" data-campaign-living-world aria-label="${isEn ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(curLwMode, isEn)}</select>`,
       esc26(isEn ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
     ));
+    const curAnchorPolicy = currentHardAnchorPolicy();
+    const campAnchorLabel = tOr("anchorPolicy_campaignLabel", "\u672C\u5C40\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Current chat anchor policy");
+    chat.push(field2(
+      campAnchorLabel,
+      "",
+      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc26(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
+      esc26(anchorPolicyDesc(curAnchorPolicy))
+    ));
     const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc26(t(tipKey))}">${label4}</button>`;
     chat.push(`<div class="canon-btns">
       ${btn7("graph", t("wlTitle"), "graphCurrentNote")}${btn7("inspect", t("inspect"), "inspectTip")}</div>
@@ -121179,6 +123441,8 @@ function renderSettings() {
   category("\u8FDE\u63A5\u4E0E\u751F\u6210", "Connection & generation");
   const defPacing = normalizePacing(s.narrativePacing);
   const defLwMode = normalizeLivingWorldMode(s.livingWorldMode);
+  const defAnchorPolicy = normalizeHardAnchorPolicy2(s.hardAnchorPolicy);
+  const defAnchorLabel = tOr("anchorPolicy_defaultLabel", "\u65B0\u5C40\u9ED8\u8BA4\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Default anchor policy (new chats)");
   const settingsEn = getLang() === "en";
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
   const vecModelLabel = vecCfg.model || getVectorPreset(vecCfg.presetId).label;
@@ -121195,6 +123459,11 @@ function renderSettings() {
     "",
     `<select class="text_pole" data-set="livingWorldMode" aria-label="${settingsEn ? "Default Living World mode" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(defLwMode, settingsEn)}</select>`,
     esc26(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
+  ) + field2(
+    defAnchorLabel,
+    "",
+    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc26(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
+    esc26(anchorPolicyDesc(defAnchorPolicy))
   ) + check2("factionBriefContext", s.factionBriefContext !== false, esc26(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc26(String(s.replyLength || ""))}" placeholder="${esc26(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc26(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc26(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
   out.push(sectionCard("cpTitle", "cpCardTip", copilotFields()));
   category("\u4EBA\u7269\u4E0E\u5267\u60C5", "Characters & story");
@@ -121319,9 +123588,11 @@ function installTips() {
     const top = r.bottom + 6 + h > window.innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
     tipEl.style.left = `${left}px`;
     tipEl.style.top = `${Math.max(8, top)}px`;
+    promoteTopLayer(tipEl, { reappendFallback: true });
   };
   const hide = () => {
     tipFor = null;
+    demoteTopLayer(tipEl);
     tipEl.style.display = "none";
   };
   const icon = (ev) => ev.target?.closest?.(".canon-info");
@@ -121498,6 +123769,22 @@ async function onSettingsChange(ev) {
     refreshUi();
     return;
   }
+  if (tgt.dataset.campaignAnchorPolicy !== void 0) {
+    if (!E.campaign() || typeof E.setHardAnchorPolicy !== "function") return;
+    const next = normalizeHardAnchorPolicy2(tgt.value);
+    tgt.disabled = true;
+    try {
+      await E.setHardAnchorPolicy(next);
+    } catch (err) {
+      reportError("anchor-policy", err);
+    } finally {
+      tgt.disabled = false;
+    }
+    const hub = document.querySelector("#ce-hub");
+    if (hub?.open) renderHubContent(hub);
+    refreshUi();
+    return;
+  }
   const key2 = tgt.dataset.set;
   if (!key2) return;
   const s = getSettings();
@@ -121509,10 +123796,11 @@ async function onSettingsChange(ev) {
     refreshUi();
     return;
   }
-  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
+  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
   if (key2 === "uiLang") setLang(tgt.value === "en" ? "en" : "zh");
   if (key2 === "notifyDone" && tgt.checked) primeNotifications();
   applyLocal(E, H2, s);
+  if (E.settings) E.settings.hardAnchorPolicy = normalizeHardAnchorPolicy2(s.hardAnchorPolicy);
   ctx().saveSettingsDebounced?.();
   if (key2 === "ignoreFirstMessage" && E.campaign()) {
     E.sourceChanged("settings");
@@ -121564,6 +123852,7 @@ function modal(html, opts) {
   };
   const close = () => {
     cleanup();
+    demoteTopLayer(el);
     origRemove();
     prior?.focus?.();
   };
@@ -121590,6 +123879,7 @@ function modal(html, opts) {
       opts?.onDismiss?.();
     }
     cleanup();
+    demoteTopLayer(el);
     origRemove();
   };
   el.addEventListener("keydown", onKey);
@@ -121600,6 +123890,7 @@ function modal(html, opts) {
   });
   document.addEventListener("keydown", onKey);
   document.body.appendChild(el);
+  promoteTopLayer(el, { reappendFallback: true });
   return el;
 }
 var LEGACY_TAKEOVER_THRESHOLD = 20;
@@ -122902,6 +125193,7 @@ function showCopilot() {
     const closeBox = () => {
       if (cleaned) return;
       cleanup();
+      demoteTopLayer(box);
       origRemove();
       prior?.focus?.();
     };
@@ -122918,6 +125210,7 @@ function showCopilot() {
     };
     box.remove = () => {
       cleanup();
+      demoteTopLayer(box);
       origRemove();
     };
     closeCopilotFn = closeBox;
@@ -122927,7 +125220,10 @@ function showCopilot() {
       void onCopilotClick(ev, box);
     });
     document.body.appendChild(box);
+    promoteTopLayer(box, { reappendFallback: true });
     copilotSig = "";
+  } else {
+    promoteTopLayer(document.getElementById("canon-copilot"), { reappendFallback: true });
   }
   renderCopilot();
 }
@@ -123052,6 +125348,7 @@ function showFailureReport(text2, diagnostic = false) {
   const close = () => {
     if (cleaned) return;
     cleanup();
+    demoteTopLayer(box);
     origRemove();
     prior?.focus?.();
   };
@@ -123068,6 +125365,7 @@ function showFailureReport(text2, diagnostic = false) {
   };
   box.remove = () => {
     cleanup();
+    demoteTopLayer(box);
     origRemove();
   };
   box.addEventListener("keydown", onKey);
@@ -123093,6 +125391,7 @@ function showFailureReport(text2, diagnostic = false) {
     }
   });
   document.body.appendChild(box);
+  promoteTopLayer(box, { reappendFallback: true });
   box.querySelector('[data-r="copy"]')?.focus();
 }
 var wasBusy = false;
@@ -123146,7 +125445,14 @@ function refreshUi() {
         return "";
       }
     })();
-    graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}`);
+    const anchorPol = (() => {
+      try {
+        return E.hardAnchorPolicy?.() ?? "";
+      } catch {
+        return "";
+      }
+    })();
+    graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}`);
   }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh2 = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);

@@ -3,7 +3,7 @@
 // own as dist/canon-core.mjs.
 
 // the engine and what a host gives it
-export { CanonEngine, DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, labelForError, formatUsd, currentBackfillProgress, subscribeBackfillProgress, computeBackfillProgress, formatBackfillProgressBase, taskStatusLabel, type BackfillProgress, type StatusInfo, type EngineSettings, type EngineLivingWorldView, type CopilotProposal, type CopilotView } from './runtime/engine';
+export { CanonEngine, DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, labelForError, formatUsd, currentBackfillProgress, subscribeBackfillProgress, computeBackfillProgress, formatBackfillProgressBase, taskStatusLabel, type BackfillProgress, type StatusInfo, type EngineSettings, type EngineLivingWorldView, type CopilotProposal, type CopilotView, type CausalBackfillBatch, type CausalBackfillPreview, type CausalBackfillResult } from './runtime/engine';
 export { COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH } from './copilot';
 export type { HostPort, PanelRelation, Persona, PublishRequest, LorePort, SceneTrackerPort, SceneTrackerStatus } from './runtime/host';
 export { TASK_TAG, isTransient, type ChatMsg, type DraftRequest, type ModelPort, type TaskName, type TokenUsage, type DraftInfo } from './runtime/model';
@@ -91,6 +91,7 @@ export { membershipView, visibleOrgMemberships, natureView, playerVisible, ident
 export { validatePackText, lintPack, normalizeName, GENERIC_ALIASES, type LoadedPack, type LintIssue, type PackValidationResult } from './domain/pack';
 export { packedEntityId, isGenericOrShortAlias, isUnsafePackAlias, SECRET_GUISE_RE, hasSecretGuiseCue, isAliasSecretGuised, LINKED_MIND_RE, hasLinkedMindCue, INDEPENDENT_MIND_RE, hasIndependentMindCue } from './domain/entity-id';
 export { identityLinkPairKey, resolveIdentityLinks, mindClusterOf, bodyClusterOf, sameBodyPeers, sameMindPeers, knowsIdentityLink, projectIdentityLinkChanges, type ResolvedIdentityLink, type IdentityLinkEntry } from './domain/identity-links';
+export { evaluateCausalErosion, effectiveClassification, effectivePendingHard, evaluateAllHardErosions, validateSemanticErosions, TERMINAL_UNAVAILABLE_RE, CONTROLLED_UNAVAILABLE_RE, type CausalErosionReport, type RawSemanticErosionInput } from './domain/causal-erosion';
 export { cleanAddress, mergeAddress, ADDRESS_USES } from './domain/address';
 export { buildBootstrap } from './domain/schedule';
 export { reduce, type WorldState } from './domain/reducer';
@@ -98,7 +99,7 @@ export { WorldIndex } from './domain/world-query';
 export { aspectReader, aspectWritten, ASPECTS, type Ability, type Aspects, type AspectKey, type SettingLink, type Fighting } from './domain/aspects';
 export { formatTick, fromTick, parseTickLabel, parseDateLabel, parseOriginLabel } from './domain/time';
 export { newId, sha256, deepClone, EngineError, epistemicContextLabel, epistemicRecallTag, foldQuoteText, quoteIndexInText, type EpistemicMeta } from './domain/util';
-export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange } from './domain/types';
+export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange, HardAnchorPolicy, ErosionTier, AnchorOverrideMode, SemanticErosionStatus, CausalErosionChange } from './domain/types';
 export type { CanonPack, PackEvent, PackEdge, PackEntity, PackWhen } from './domain/types';
 export type { EventSummary } from './domain/summary';
 
@@ -106,6 +107,7 @@ export type { EventSummary } from './domain/summary';
 export { GraphPanel, packGraph, currentGraph } from './ui/graph';
 export { timelineData } from './ui/timeline';
 export { createInspector } from './ui/inspector';
+export { promoteTopLayer, demoteTopLayer, supportsTopLayerPopover, type TopLayerOptions } from './ui/top-layer';
 export { t, setLang, getLang } from './ui/i18n';
 
 export * from './runtime/prompt-policy';

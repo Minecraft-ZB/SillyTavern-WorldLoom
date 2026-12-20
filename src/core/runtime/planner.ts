@@ -1,7 +1,9 @@
 // Rolling planner, impact assessment and finite forced-convergence control.
-import type { Id } from '../domain/types';
+import type { HardAnchorPolicy, Id } from '../domain/types';
 import type { LoadedPack } from '../domain/pack';
-import { valuesEqual } from '../domain/pack';
+import { normalizeName, valuesEqual } from '../domain/pack';
+import { isUnsafePackAlias } from '../domain/entity-id';
+import { effectiveClassification, type RawSemanticErosionInput } from '../domain/causal-erosion';
 import type { WorldState } from '../domain/reducer';
 import { evalCondition, factAt, triLabel } from '../domain/reducer';
 import { causeOf, pendingHard, explainCondition, upcomingRoute } from '../domain/schedule';
@@ -33,8 +35,8 @@ const ESCAPE_RE = /(parallel world|alternate (timeline|world|worldline)|another 
 export interface PlanScope { detailed: Id[]; register: Id[] }
 
 /** Next two pending HARD anchors plus any explicitly affected anchors; the rest is a compact register. */
-export function planScope(pack: LoadedPack, state: WorldState, affected: Id[] = []): PlanScope {
-  const pend = pendingHard(pack, state).map((c) => c.event.id);
+export function planScope(pack: LoadedPack, state: WorldState, affected: Id[] = [], policy: HardAnchorPolicy = 'causal'): PlanScope {
+  const pend = pendingHard(pack, state, policy).map((c) => c.event.id);
   const detailed = [...new Set([...pend.slice(0, 2), ...affected.filter((a) => pend.includes(a))])];
   return { detailed, register: pend.filter((p) => !detailed.includes(p)) };
 }
@@ -45,12 +47,13 @@ export function planScope(pack: LoadedPack, state: WorldState, affected: Id[] = 
  *  - over before now (live, the planner kept writing steps for canon beats of the hour before the scene, and three
  *    proposals failed on them, and the turn).
  *  Returns notes on what was dropped. */
-export function dropImpossibleSteps(out: PlanOutput, pack: LoadedPack, clockTick: number): string[] {
+export function dropImpossibleSteps(out: PlanOutput, pack: LoadedPack, clockTick: number, state?: WorldState, policy: HardAnchorPolicy = 'causal'): string[] {
   const notes: string[] = [];
   const late = new Set<string>();
+  const isHard = (id: Id) => (state ? effectiveClassification(pack, state, id, policy, clockTick) === 'HARD' : pack.events.get(id)?.classification === 'HARD');
   for (const s of out.steps) {
     const pe = s.serves_anchor ? pack.events.get(s.serves_anchor) : undefined;
-    if (pe && pe.classification === 'HARD' && pe.when.latest && toTick(s.earliest) > toTick(pe.when.latest)) { late.add(s.step_id); notes.push(`step ${s.step_id}: dropped (starts after the deadline of the anchor it serves)`); }
+    if (pe && isHard(pe.id) && pe.when.latest && toTick(s.earliest) > toTick(pe.when.latest)) { late.add(s.step_id); notes.push(`step ${s.step_id}: dropped (starts after the deadline of the anchor it serves)`); }
     else if (toTick(s.latest) < clockTick) { late.add(s.step_id); notes.push(`step ${s.step_id}: dropped (over before now)`); }
   }
   if (!late.size) return [];
@@ -101,11 +104,11 @@ export function normalizePlanEffects(out: PlanOutput, pack: LoadedPack, scope: P
   return notes;
 }
 
-export function validatePlan(out: PlanOutput, pack: LoadedPack, index: WorldIndex, scope: PlanScope, clockTick: number, allowForced: boolean): string[] {
+export function validatePlan(out: PlanOutput, pack: LoadedPack, index: WorldIndex, scope: PlanScope, clockTick: number, allowForced: boolean, policy: HardAnchorPolicy = 'causal'): string[] {
   const errs: string[] = [];
   if (out.mode === 'FORCED_CONVERGENCE' && !allowForced) errs.push('forced convergence was not authorized by the controller');
   for (const d of scope.detailed) if (!out.protected_anchor_ids.includes(d)) errs.push(`plan does not protect HARD anchor ${d}`);
-  for (const a of out.protected_anchor_ids) if (!pack.events.has(a) || pack.events.get(a)!.classification !== 'HARD') errs.push(`unknown or non-HARD protected anchor ${a}`);
+  for (const a of out.protected_anchor_ids) if (!pack.events.has(a) || effectiveClassification(pack, index.state, a, policy, clockTick) !== 'HARD') errs.push(`unknown or non-HARD protected anchor ${a}`);
   if (ESCAPE_RE.test(out.rationale + ' ' + (out.inadequacy_note || '') + ' ' + out.steps.map((s) => s.action).join(' '))) errs.push('plan attempts to escape an anchor via an alternate world/cancellation');
   const ids = new Set<string>();
   for (const s of out.steps) {
@@ -118,7 +121,7 @@ export function validatePlan(out: PlanOutput, pack: LoadedPack, index: WorldInde
     if (s.means === 'extraordinary' && out.mode !== 'FORCED_CONVERGENCE') errs.push(`step ${s.step_id}: extraordinary means outside forced convergence`);
     if (s.serves_anchor) {
       const pe = pack.events.get(s.serves_anchor);
-      if (!pe || pe.classification !== 'HARD') errs.push(`step ${s.step_id}: serves unknown/non-HARD anchor ${s.serves_anchor}`);
+      if (!pe || effectiveClassification(pack, index.state, pe.id, policy, clockTick) !== 'HARD') errs.push(`step ${s.step_id}: serves unknown/non-HARD anchor ${s.serves_anchor}`);
       else if (pe.when.latest && lo > toTick(pe.when.latest)) errs.push(`step ${s.step_id}: starts after anchor ${pe.id}'s authored deadline (no sliding deadline)`);
     }
     for (const e of s.intended_effects) {
@@ -188,13 +191,27 @@ export function refreshPlan(plan: PlanRevision, state: WorldState, clockTick: nu
   return { plan: p, invalidated };
 }
 
+function conditionReferencesEntity(c: import('../domain/types').Condition | undefined, eid: Id): boolean {
+  if (!c) return false;
+  if ('all' in c) return c.all.some((x) => conditionReferencesEntity(x, eid));
+  if ('any' in c) return c.any.some((x) => conditionReferencesEntity(x, eid));
+  if ('not' in c) return conditionReferencesEntity(c.not, eid);
+  if ('fact' in c) return c.fact.entity_id === eid;
+  return false;
+}
+
 /** Explicitly diagnosed large-scale change that makes an ordinary route unavailable. */
 export function diagnoseForced(pack: LoadedPack, state: WorldState, scope: PlanScope, clockTick: number): string | null {
   for (const e of pack.entities.values()) {
     if (e.kind !== 'world') continue;
     const f = factAt(state, e.id, 'exists', { tick: clockTick });
     if (f.known && f.value === false) {
-      const affected = scope.detailed.filter((h) => triLabel(evalCondition(pack.events.get(h)!.canonical_preconditions, state, pack, { tick: clockTick })) !== 'TRUE');
+      const affected = scope.detailed.filter((h) => {
+        const ev = pack.events.get(h);
+        if (!ev) return false;
+        if (!conditionReferencesEntity(ev.canonical_preconditions, e.id) && !ev.entity_ids.includes(e.id)) return false;
+        return triLabel(evalCondition(ev.canonical_preconditions, state, pack, { tick: clockTick })) !== 'TRUE';
+      });
       if (affected.length) return `${e.name} no longer exists; HARD ${affected.join(', ')} cannot be reached by ordinary means`;
     }
   }
@@ -214,9 +231,11 @@ export async function runPlanning(args: {
   situation?: string;
   /** Player-focused (关注) events: the planner may add steps that give the player a chance to be there when they start. */
   interests?: { id: string; title: string; window: string; original_route: string }[];
+  policy?: HardAnchorPolicy;
 }): Promise<PlanningResult> {
   const { pack, index, state, clockTick } = args;
-  const scope = planScope(pack, state, args.affected);
+  const policy: HardAnchorPolicy = args.policy ?? 'causal';
+  const scope = planScope(pack, state, args.affected, policy);
   if (!scope.detailed.length) return { plan: null, forced: false, attempts: 0, errors: [], inadequacy: '' };
   const hardInput = (ids: Id[]) => ids.map((id) => {
     const e = pack.events.get(id)!;
@@ -224,12 +243,12 @@ export async function runPlanning(args: {
       id, required_description: e.required_description, earliest: e.when.earliest, latest: e.when.latest, outcomes: e.outcomes,
       original_route: e.summary, original_preconditions_now: triLabel(evalCondition(e.canonical_preconditions, state, pack, { tick: clockTick })),
       unmet: explainCondition(e.canonical_preconditions, state, pack, clockTick),
-      original_upstream: (pack.edgesTo.get(id) || []).map((x) => ({ from: x.from, relation: x.relation, status: index.canonStatus(x.from, clockTick)?.status })),
+      original_upstream: (pack.edgesTo.get(id) || []).map((x) => ({ from: x.from, relation: x.relation, status: index.canonStatus(x.from, clockTick, policy)?.status })),
     };
   });
   // The entities of the events it plans around (the HARD events in detail and the next day's events) carry their
   // short description; the rest are listed by name (live: with every later HARD event, 134 of 227 had one).
-  const route = upcomingRoute(pack, state, clockTick, 24 * 60);
+  const route = upcomingRoute(pack, state, clockTick, 24 * 60, 6, policy);
   const noted = new Set<Id>();
   for (const id of [...scope.detailed, ...route.map((u) => u.event.id)]) {
     const e = pack.events.get(id);
@@ -259,9 +278,9 @@ export async function runPlanning(args: {
       player: args.player,
     };
     const out = await callStructured<PlanOutput>(args.port, 'plan', PROMPTS.plan, input, { signal: args.signal, operationId: args.operationId, log: args.log });
-    const fixed = [...dropImpossibleSteps(out, pack, clockTick), ...normalizePlanEffects(out, pack, scope)];
+    const fixed = [...dropImpossibleSteps(out, pack, clockTick, state, policy), ...normalizePlanEffects(out, pack, scope)];
     if (fixed.length) args.log?.({ kind: 'plan_effects_normalized', notes: fixed });
-    const errs = validatePlan(out, pack, index, scope, clockTick, mode === 'FORCED_CONVERGENCE');
+    const errs = validatePlan(out, pack, index, scope, clockTick, mode === 'FORCED_CONVERGENCE', policy);
     if (errs.length) { errors.push(...errs); return null; }
     return toPlanRevision(out, args.worldRevision, args.prefixHash, clockTick, args.readyWindow);
   };
@@ -280,13 +299,82 @@ export async function runPlanning(args: {
   return { plan: null, forced: false, attempts, errors, inadequacy: '' };
 }
 
-export interface ImpactOutput { changed: { entity_id: string; predicate: string }[]; affected_anchors: string[]; affected_steps: string[]; scope: 'local' | 'global' | 'unknown'; severity: 'none' | 'minor' | 'major'; replan: boolean; explanation: string }
+export interface ImpactOutput {
+  changed: { entity_id: string; predicate: string }[];
+  affected_anchors: string[];
+  affected_steps: string[];
+  scope: 'local' | 'global' | 'unknown';
+  severity: 'none' | 'minor' | 'major';
+  replan: boolean;
+  explanation: string;
+  anchor_erosions?: RawSemanticErosionInput[];
+}
 
-/** Deterministic prefilter: do the changed keys touch plan assumptions or HARD-chain conditions? */
-export function impactCandidates(pack: LoadedPack, plan: PlanRevision | null, changedKeys: Set<string>, changedEntities: Set<string>): { relevant: boolean; anchors: Id[] } {
+const GENERIC_TITLE_STOP = new Set([
+  '先生', '小姐', '女士', '大人', '殿下', '老师', '同学', '学生', '医生', '大夫', '队长', '首领', '老板', '会长', '部长', '学姐', '学长', '前辈', '警官', '特工', '成员', '组织', '主角', '反派', '路人',
+  'mr', 'mrs', 'ms', 'miss', 'sir', 'madam', 'lord', 'lady', 'doctor', 'dr', 'teacher', 'student', 'captain', 'leader', 'boss', 'chief', 'officer', 'agent', 'member', 'guard', 'soldier', 'master',
+]);
+
+/** Collect safe normalized names/aliases (len >= 2, excluding generic aliases/titles) for alias blind-spot matching. */
+export function safeMatchNames(pack: LoadedPack, eid: Id, index?: WorldIndex): string[] {
+  const rawNames = index
+    ? index.allNames(eid)
+    : (() => {
+        const e = pack.entities.get(eid);
+        return e ? [e.name, ...e.aliases] : [];
+      })();
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of rawNames) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) continue;
+    const norm = normalizeName(trimmed);
+    if (norm.length < 2) continue;
+    if (isUnsafePackAlias(trimmed) || GENERIC_TITLE_STOP.has(norm)) continue;
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(norm);
+  }
+  return out;
+}
+
+/** Normalized text surface of a pack event for 0-cost alias blind-spot matching. */
+export function eventBlindSpotText(ev: import('../domain/types').PackEvent): string {
+  const parts: string[] = [ev.title, ev.required_description || '', ev.summary];
+  if (ev.sections?.trigger) parts.push(ev.sections.trigger);
+  for (const m of ev.sections?.motives || []) {
+    if (m.who) parts.push(m.who);
+    if (m.motive) parts.push(m.motive);
+  }
+  return normalizeName(parts.join(' '));
+}
+
+/** Deterministic prefilter: do the changed keys/entities touch plan assumptions or unsettled original HARD anchors?
+ *  Keeps all unsettled original HARD anchors (supporting semantic `restored` reversal) and adds 0-cost alias text
+ *  blind-spot matching (with `bodyClusterOf` expansion) so legacy packs missing `entity_ids` still trigger reliably. */
+export function impactCandidates(
+  pack: LoadedPack,
+  plan: PlanRevision | null,
+  changedKeys: Set<string>,
+  changedEntities: Set<string>,
+  index?: WorldIndex,
+  state?: WorldState,
+): { relevant: boolean; anchors: Id[] } {
   const anchors = new Set<Id>();
-  const touches = (k: string) => changedKeys.has(k) || changedEntities.has(k.split('|')[0]);
+  const st = state ?? index?.state;
+  const expandedEntities = new Set<string>(changedEntities);
+  if (index) {
+    for (const eid of changedEntities) {
+      for (const peer of index.bodyClusterOf(eid)) expandedEntities.add(peer);
+    }
+  }
+  const touches = (k: string) => changedKeys.has(k) || expandedEntities.has(k.split('|')[0]);
+  const changedNames = new Set<string>();
+  for (const eid of expandedEntities) {
+    for (const n of safeMatchNames(pack, eid, index)) changedNames.add(n);
+  }
   for (const id of pack.hardEvents) {
+    if (st?.dispositions.has(id)) continue;
     const e = pack.events.get(id)!;
     const keys: string[] = [];
     const walk = (c: import('../domain/types').Condition) => {
@@ -297,7 +385,25 @@ export function impactCandidates(pack: LoadedPack, plan: PlanRevision | null, ch
     walk(e.canonical_preconditions);
     for (const ed of pack.edgesTo.get(id) || []) { if (ed.relation === 'precedes' || ed.relation === 'related') continue; const up = pack.events.get(ed.from); up?.outcomes.forEach((o) => keys.push(`${o.entity_id}|${o.predicate}`)); walkUp(ed.from, keys, 3); }
     e.outcomes.forEach((o) => keys.push(`${o.entity_id}|${o.predicate}`));
-    if (keys.some(touches) || e.entity_ids.some((x) => changedEntities.has(x))) anchors.add(id);
+    const directHit = keys.some(touches)
+      || e.entity_ids.some((x) => expandedEntities.has(x))
+      || (e.location_ids || []).some((x) => expandedEntities.has(x))
+      || (e.cast || []).some((cm) => expandedEntities.has(cm.entity_id));
+    if (directHit) {
+      anchors.add(id);
+      continue;
+    }
+    if (changedNames.size > 0) {
+      const normEv = eventBlindSpotText(e);
+      if (normEv) {
+        for (const nameNorm of changedNames) {
+          if (normEv.includes(nameNorm)) {
+            anchors.add(id);
+            break;
+          }
+        }
+      }
+    }
   }
   function walkUp(id: Id, keys: string[], depth: number) {
     if (depth <= 0) return;

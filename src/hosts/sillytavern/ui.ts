@@ -14,7 +14,7 @@ import {createGuide,chatSize,guideKey} from './guide';
 import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 // Small persistent UI: status pill near the composer, settings drawer, binding wizard,
 // on-demand inspector (spoilers behind a toggle), per-variant banners and conflict markers.
-import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type CanonEngine, type EngineSettings, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type WorldbookBaseline, timelineData } from '../../core';
+import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type EngineSettings, type HardAnchorPolicy, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
 import { ctx, NS, gen, isGenuineSystem } from './st';
@@ -423,6 +423,149 @@ function pacingOptionsHtml(selected: NarrativePacing, isEn: boolean): string {
   }).join('');
 }
 
+const HARD_ANCHOR_POLICIES: readonly HardAnchorPolicy[] = ['causal', 'strict', 'sandbox'];
+function normalizeHardAnchorPolicy(v: unknown): HardAnchorPolicy {
+  return v === 'strict' || v === 'sandbox' ? v : 'causal';
+}
+function tOr(key: string, zhFallback: string, enFallback: string): string {
+  const v = t(key);
+  if (v && v !== key) return v;
+  return getLang() === 'en' ? enFallback : zhFallback;
+}
+function currentHardAnchorPolicy(): HardAnchorPolicy {
+  return normalizeHardAnchorPolicy(E?.hardAnchorPolicy?.() ?? getSettings?.()?.hardAnchorPolicy ?? 'causal');
+}
+function anchorPolicyLabel(policy: HardAnchorPolicy): string {
+  if (policy === 'strict') return tOr('anchorPolicy_strict', '严格必达', 'Strict');
+  if (policy === 'sandbox') return tOr('anchorPolicy_sandbox', '自由沙盒', 'Sandbox');
+  return tOr('anchorPolicy_causal', '因果松动', 'Causal');
+}
+function anchorPolicyDesc(policy: HardAnchorPolicy): string {
+  if (policy === 'strict') {
+    return tOr(
+      'anchorPolicy_strictDesc',
+      '保持严格收束：所有未结算必达节点始终强制收束。',
+      'Strict convergence: all unsettled HARD anchors remain mandatory.',
+    );
+  }
+  if (policy === 'sandbox') {
+    return tOr(
+      'anchorPolicy_sandboxDesc',
+      '所有未单条锁定的未结算必达节点统一降为自由演进（FREE），完全放开分支。',
+      'All unlocked unsettled HARD anchors downgrade to FREE for full sandbox divergence.',
+    );
+  }
+  return tOr(
+    'anchorPolicy_causalDesc',
+    '按本局事实与因果自动松动被破坏的必达主线，并支持逐条覆写（默认推荐）。',
+    'Automatically relaxes HARD anchors whose causes are broken by play (recommended).',
+  );
+}
+function anchorPolicyOptionsHtml(selected: HardAnchorPolicy): string {
+  const isEn = getLang() === 'en';
+  return HARD_ANCHOR_POLICIES.map((policy) => {
+    const base = anchorPolicyLabel(policy);
+    const label = policy === 'causal'
+      ? `${base}${isEn ? ' (recommended)' : '（推荐）'}`
+      : base;
+    return `<option value="${policy}" ${selected === policy ? 'selected' : ''}>${esc(label)}</option>`;
+  }).join('');
+}
+
+let backfillDialogSeq = 0;
+export function openCausalBackfillDialog(preview: CausalBackfillPreview): Promise<'rules' | 'model' | 'cancel'> {
+  syncHostTheme();
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) {
+    return Promise.resolve('cancel');
+  }
+  const dialog = document.createElement('dialog') as HTMLDialogElement;
+  if (typeof dialog.showModal !== 'function') return Promise.resolve('cancel');
+  const isEn = getLang() === 'en';
+  const headingId = `ce-erosion-title-${++backfillDialogSeq}`;
+  dialog.className = 'ce-confirm-dialog ce-erosion-dialog';
+  dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', headingId);
+
+  const title = tOr('erosion_backfillTitle', '重算必达主线松动状态', 'Recalculate HARD anchor erosion');
+  const rulesOnlyLabel = tOr('erosion_backfillRulesOnly', '仅规则重算（0 费用）', 'Rules only (0 calls)');
+  const runModelLabel = tOr(
+    'erosion_backfillRunModel',
+    '规则 + 模型补算（预计 {n} 次调用）',
+    'Rules + AI backfill (~{n} calls)',
+  ).replace('{n}', String(preview.batchCount));
+  const noneLabel = tOr(
+    'erosion_backfillNone',
+    '当前没有需要补算的未结算必达节点。',
+    'No unsettled HARD anchors need recalculation.',
+  );
+
+  const hitsHtml = preview.deterministicHits.length > 0
+    ? `<ul class="ce-erosion-hits">${preview.deterministicHits.map((hit) => {
+      const reason = hit.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc(hit.reasons[0])}</small>` : '';
+      return `<li><div class="ce-erosion-hit-row"><b>${esc(hit.title)}</b><span class="ce-erosion-shift" data-tier="${esc(hit.tier)}">HARD → ${esc(hit.effective)}</span></div>${reason}</li>`;
+    }).join('')}</ul>`
+    : '';
+
+  const emptyHint = preview.deterministicHits.length === 0 && preview.batchCount === 0
+    ? `<p class="ce-erosion-empty">${esc(noneLabel)}</p>`
+    : '';
+
+  dialog.innerHTML = `<header><h3 id="${headingId}">${esc(title)}</h3></header>
+    <div class="ce-confirm-body">
+      <div class="ce-erosion-summary">
+        <div class="ce-erosion-meta">
+          <div><span>${isEn ? 'Current policy' : '当前主线策略'}</span><b>${esc(anchorPolicyLabel(preview.policy))}</b></div>
+          <div><span>${isEn ? 'Layer-1 rule hits' : '第一层规则已命中'}</span><b>${preview.deterministicHits.length}</b></div>
+          <div><span>${isEn ? 'Pending HARD for AI check' : '待语义补算未结算 HARD'}</span><b>${preview.candidateHardCount}</b></div>
+          <div><span>${isEn ? 'Matched story occurrences' : '匹配本局历史事件'}</span><b>${preview.matchedOccurrenceCount}</b></div>
+          <div><span>${isEn ? 'Estimated batches / input tokens' : '预计分批调用 / 估算输入 Token'}</span><b>${preview.batchCount} ${isEn ? 'batches' : '批'} · ~${preview.estimatedInputTokens.toLocaleString()} tok</b></div>
+        </div>
+        ${hitsHtml}
+        ${emptyHint}
+      </div>
+    </div>
+    <footer class="ce-erosion-btns">
+      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc(t('cancel'))}</button>
+      <button type="button" data-backfill="rules">${esc(rulesOnlyLabel)}</button>
+      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview.batchCount > 0 ? '' : ' disabled'}>${esc(runModelLabel)}</button>
+    </footer>`;
+
+  const active = document.activeElement as { focus?: () => void } | null;
+  const prior = active && typeof active.focus === 'function' ? active : null;
+  return new Promise<'rules' | 'model' | 'cancel'>((resolve) => {
+    let settled = false;
+    const finish = (choice: 'rules' | 'model' | 'cancel') => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open && typeof dialog.close === 'function') dialog.close();
+      dialog.remove?.();
+      prior?.focus?.();
+      resolve(choice);
+    };
+    dialog.addEventListener('click', (ev) => {
+      if (ev.target === dialog) { finish('cancel'); return; }
+      const btn = (ev.target as HTMLElement | null)?.closest?.('[data-backfill]') as HTMLButtonElement | null;
+      if (!btn || btn.disabled) return;
+      const act = btn.dataset.backfill;
+      if (act === 'rules') finish('rules');
+      else if (act === 'model' && preview.batchCount > 0) finish('model');
+      else finish('cancel');
+    });
+    dialog.addEventListener('cancel', (ev) => { ev.preventDefault(); finish('cancel'); });
+    dialog.addEventListener('close', () => finish('cancel'));
+    document.body.append(dialog);
+    try {
+      dialog.showModal();
+    } catch {
+      settled = true;
+      dialog.remove?.();
+      resolve('cancel');
+      return;
+    }
+    dialog.querySelector<HTMLButtonElement>('[data-backfill="cancel"]')?.focus?.();
+  });
+}
+
 let confirmSeq = 0;
 export function confirmDialog(message: string, title = '请确认'): Promise<boolean> {
   syncHostTheme();
@@ -495,6 +638,7 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
   host.guardCardText=(before,after)=>guardCardText(settings().cardBridges?.[mappingKey(ctx())],before,after);
   const s = getSettings();
   setLang(s.uiLang === 'en' ? 'en' : 'zh');
+  if (engine.settings) engine.settings.hardAnchorPolicy = normalizeHardAnchorPolicy(s.hardAnchorPolicy);
   guide?.cancel();
   guide=createGuide(host,engine,{
     settings,refresh:refreshUi,studio,bind:openBindWizard,
@@ -685,6 +829,40 @@ function mountTopButton() {
       return E.factionOverview?.(scope, spoilers, includeCanonBase) ?? null;
     } catch {
       return null;
+    }
+  };
+  graphPanel.onSetAnchorOverride = async (eventId: string, mode: AnchorOverrideMode) => {
+    try {
+      const ok = await E.setAnchorOverride(eventId, mode);
+      if (ok) {
+        graphPanel?.refresh?.();
+        refreshUi();
+        if (E.campaign()?.uiPreferences?.spoilers) {
+          toast('info', tOr('erosion_ovSaved', '已保存必达级别覆写', 'Anchor override saved'));
+        }
+      }
+    } catch (e) {
+      reportError('anchor-override', e);
+    }
+  };
+  graphPanel.onCausalBackfill = async () => {
+    try {
+      const preview = E.previewCausalBackfill();
+      const choice = await openCausalBackfillDialog(preview);
+      if (choice === 'cancel') return;
+      const res = await E.runCausalBackfill({ rulesOnly: choice === 'rules' });
+      graphPanel?.refresh?.();
+      refreshUi();
+      const msg = tOr(
+        'erosion_backfillDone',
+        '重算完成：规则命中 {d} 条，语义更新 {s} 条',
+        'Recalculation complete: {d} rule hits, {s} semantic updates',
+      )
+        .replace('{d}', String(res.deterministicCount))
+        .replace('{s}', String(res.semanticApplied));
+      toast('info', msg);
+    } catch (e) {
+      reportError('causal-backfill', e);
     }
   };
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, 'graph'));
@@ -1073,6 +1251,19 @@ function renderHubContent(dialog: HTMLDialogElement){
         </div>
       </section>`
     : '';
+  const activeAnchorPolicy = currentHardAnchorPolicy();
+  const anchorPolicyLabelText = tOr('anchorPolicy_label', '主线收束策略', 'Anchor policy');
+  const anchorPolicyBar = camp?.enabled
+    ? `<section class="ch-anchor-policy" aria-label="${esc(anchorPolicyLabelText)}">
+        <span class="ch-anchor-lbl">${esc(anchorPolicyLabelText)}</span>
+        <div class="ch-anchor-seg" role="group" aria-label="${esc(anchorPolicyLabelText)}">
+          ${HARD_ANCHOR_POLICIES.map((policy) => {
+            const on = activeAnchorPolicy === policy;
+            return `<button type="button" class="ch-anchor-btn${on ? ' is-active' : ''}" data-policy="${policy}" aria-pressed="${on}" title="${esc(anchorPolicyDesc(policy))}">${esc(anchorPolicyLabel(policy))}</button>`;
+          }).join('')}
+        </div>
+      </section>`
+    : '';
   const pulseHint=camp?.enabled
     ? (!lwNsfw&&lwUnread>0&&lwMode!=='off'
       ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn?`Pulse · <b>${lwUnread}</b> new`:`风闻 · <b>${lwUnread}</b> 条新动态`}</span><span>${esc(lwModeLabel)} · ${isEn?'View ›':'查看 ›'}</span></button>`
@@ -1120,7 +1311,7 @@ function renderHubContent(dialog: HTMLDialogElement){
       </section>`
     : '';
   dialog.innerHTML=`<header><b>世界织机</b><span>${camp?.enabled?'已启用 · 本局':'未启用'}</span><button type="button" data-act="close" aria-label="关闭">${symbol('close')}</button></header>
-    ${pendingBackfillBanner}${profileHint}${nsfwBar}${pacingBar}${pulseHint}${topicHint}
+    ${pendingBackfillBanner}${profileHint}${nsfwBar}${anchorPolicyBar}${pacingBar}${pulseHint}${topicHint}
     ${camp?.enabled
       ? `<div class="ch-main">${playButtons}</div><h4>世界书与资料准备</h4><div>${setupButtons}</div><h4>偏好与悬浮工具</h4><div>${prefsButtons}</div>`
       : `<div class="ch-main">${setupButtons}</div>${camp?`<h4>当前本局</h4><div>${playButtons}</div>`:''}<h4>偏好与悬浮工具</h4><div>${prefsButtons}</div>`}`;
@@ -1169,6 +1360,21 @@ function mountStatus() {
           })
           .catch((err) => reportError('pacing', err))
           .finally(() => { pacingBtn.disabled = false; });
+      }
+      return;
+    }
+    const policyBtn = (ev.target as HTMLElement).closest('[data-policy]') as HTMLButtonElement | null;
+    if (policyBtn && hub.contains(policyBtn)) {
+      const policy = normalizeHardAnchorPolicy(policyBtn.dataset.policy);
+      if (E.campaign() && typeof E.setHardAnchorPolicy === 'function') {
+        policyBtn.disabled = true;
+        void E.setHardAnchorPolicy(policy)
+          .then(() => {
+            if (hub.open) renderHubContent(hub);
+            refreshUi();
+          })
+          .catch((err) => reportError('anchor-policy', err))
+          .finally(() => { policyBtn.disabled = false; });
       }
       return;
     }
@@ -1577,6 +1783,14 @@ function renderSettings() {
       `<select class="text_pole" data-campaign-living-world aria-label="${isEn ? 'Current chat Living World' : '当前局活世界演化'}">${livingWorldOptionsHtml(curLwMode, isEn)}</select>`,
       esc(isEn ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh),
     ));
+    const curAnchorPolicy = currentHardAnchorPolicy();
+    const campAnchorLabel = tOr('anchorPolicy_campaignLabel', '本局主线收束策略', 'Current chat anchor policy');
+    chat.push(field(
+      campAnchorLabel,
+      '',
+      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
+      esc(anchorPolicyDesc(curAnchorPolicy)),
+    ));
     const btn = (act: string, label: string, tipKey: string, cls = '') => `<button class="menu_button ${cls}" data-act="${act}" title="${esc(t(tipKey))}">${label}</button>`;
     chat.push(`<div class="canon-btns">
       ${btn('graph', t('wlTitle'), 'graphCurrentNote')}${btn('inspect', t('inspect'), 'inspectTip')}</div>
@@ -1592,6 +1806,8 @@ function renderSettings() {
   // ---- model and replies
   const defPacing = normalizePacing(s.narrativePacing);
   const defLwMode = normalizeLivingWorldMode(s.livingWorldMode);
+  const defAnchorPolicy = normalizeHardAnchorPolicy(s.hardAnchorPolicy);
+  const defAnchorLabel = tOr('anchorPolicy_defaultLabel', '新局默认主线收束策略', 'Default anchor policy (new chats)');
   const settingsEn = getLang() === 'en';
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
   const vecModelLabel = vecCfg.model || getVectorPreset(vecCfg.presetId).label;
@@ -1612,6 +1828,12 @@ function renderSettings() {
       '',
       `<select class="text_pole" data-set="livingWorldMode" aria-label="${settingsEn ? 'Default Living World mode' : '新局默认活世界演化'}">${livingWorldOptionsHtml(defLwMode, settingsEn)}</select>`,
       esc(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh),
+    ) +
+    field(
+      defAnchorLabel,
+      '',
+      `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
+      esc(anchorPolicyDesc(defAnchorPolicy)),
     ) +
     check('factionBriefContext', s.factionBriefContext !== false, esc(t('settings.factionBriefContext')), 'settings.factionBriefContextHint') +
     check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindField() : '') +
@@ -1766,8 +1988,9 @@ function installTips() {
     const top = r.bottom + 6 + h > window.innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
     tipEl!.style.left = `${left}px`;
     tipEl!.style.top = `${Math.max(8, top)}px`;
+    promoteTopLayer(tipEl, { reappendFallback: true });
   };
-  const hide = () => { tipFor = null; tipEl!.style.display = 'none'; };
+  const hide = () => { tipFor = null; demoteTopLayer(tipEl); tipEl!.style.display = 'none'; };
   const icon = (ev: Event) => (ev.target as HTMLElement | null)?.closest?.('.canon-info') as HTMLElement | null;
   document.addEventListener('mouseover', (ev) => { const el = icon(ev); if (el) show(el); });
   document.addEventListener('mouseout', (ev) => { if (icon(ev) && tipFor && !tipFor.contains(document.activeElement)) hide(); });
@@ -1887,6 +2110,22 @@ async function onSettingsChange(ev: Event) {
     refreshUi();
     return;
   }
+  if (tgt.dataset.campaignAnchorPolicy !== undefined) {
+    if (!E.campaign() || typeof E.setHardAnchorPolicy !== 'function') return;
+    const next = normalizeHardAnchorPolicy(tgt.value);
+    tgt.disabled = true;
+    try {
+      await E.setHardAnchorPolicy(next);
+    } catch (err) {
+      reportError('anchor-policy', err);
+    } finally {
+      tgt.disabled = false;
+    }
+    const hub = document.querySelector<HTMLDialogElement>('#ce-hub');
+    if (hub?.open) renderHubContent(hub);
+    refreshUi();
+    return;
+  }
   const key = tgt.dataset.set;
   if (!key) return;
   const s = getSettings() as any;
@@ -1902,10 +2141,13 @@ async function onSettingsChange(ev: Event) {
     ? normalizePacing(tgt.value)
     : key === 'livingWorldMode'
       ? normalizeLivingWorldMode(tgt.value)
-      : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
+      : key === 'hardAnchorPolicy'
+        ? normalizeHardAnchorPolicy(tgt.value)
+        : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
   if (key === 'uiLang') setLang(tgt.value === 'en' ? 'en' : 'zh');
   if (key === 'notifyDone' && tgt.checked) primeNotifications(); // the click is the user gesture permission prompts want
   applyLocal(E,H,s);
+  if (E.settings) E.settings.hardAnchorPolicy = normalizeHardAnchorPolicy(s.hardAnchorPolicy);
   ctx().saveSettingsDebounced?.();
   // the first message counts as story again, or no longer: the bound chat is read again
   if (key === 'ignoreFirstMessage' && E.campaign()) { E.sourceChanged('settings'); void E.reconcile('ignore_first_message').catch(() => {}).finally(() => refreshUi()); }
@@ -1953,6 +2195,7 @@ function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLE
   };
   const close = () => {
     cleanup();
+    demoteTopLayer(el);
     origRemove();
     prior?.focus?.();
   };
@@ -1976,6 +2219,7 @@ function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLE
       opts?.onDismiss?.();
     }
     cleanup();
+    demoteTopLayer(el);
     origRemove();
   };
   el.addEventListener('keydown', onKey);
@@ -1986,6 +2230,7 @@ function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLE
   });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(el);
+  promoteTopLayer(el, { reappendFallback: true });
   return el;
 }
 
@@ -3350,6 +3595,7 @@ export function showCopilot() {
     const closeBox = () => {
       if (cleaned) return;
       cleanup();
+      demoteTopLayer(box);
       origRemove();
       prior?.focus?.();
     };
@@ -3363,6 +3609,7 @@ export function showCopilot() {
     };
     box.remove = () => {
       cleanup();
+      demoteTopLayer(box);
       origRemove();
     };
     closeCopilotFn = closeBox;
@@ -3370,7 +3617,10 @@ export function showCopilot() {
     document.addEventListener('keydown', onKey);
     box.addEventListener('click', (ev) => { void onCopilotClick(ev, box); });
     document.body.appendChild(box);
+    promoteTopLayer(box, { reappendFallback: true });
     copilotSig = '';
+  } else {
+    promoteTopLayer(document.getElementById('canon-copilot'), { reappendFallback: true });
   }
   renderCopilot();
 }
@@ -3493,6 +3743,7 @@ export function showFailureReport(text: string | undefined, diagnostic = false) 
   const close = () => {
     if (cleaned) return;
     cleanup();
+    demoteTopLayer(box);
     origRemove();
     prior?.focus?.();
   };
@@ -3506,6 +3757,7 @@ export function showFailureReport(text: string | undefined, diagnostic = false) 
   };
   box.remove = () => {
     cleanup();
+    demoteTopLayer(box);
     origRemove();
   };
   box.addEventListener('keydown', onKey);
@@ -3528,6 +3780,7 @@ export function showFailureReport(text: string | undefined, diagnostic = false) 
     }
   });
   document.body.appendChild(box);
+  promoteTopLayer(box, { reappendFallback: true });
   box.querySelector<HTMLElement>('[data-r="copy"]')?.focus();
 }
 
@@ -3560,7 +3813,7 @@ export function refreshUi() {
   // a proposal that waits for the player is put in front of them
   if (E.copilot.phase === 'pending' && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) { copilotShown = E.copilot.proposal?.id || ''; showCopilot(); }
   renderCopilot();
-  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}`); }
+  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })(); graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}`); }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);
     for (const n of E.notices.slice(-fresh)) {

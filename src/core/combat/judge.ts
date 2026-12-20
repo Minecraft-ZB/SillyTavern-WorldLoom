@@ -7,7 +7,7 @@
 //   player's Persona; the model rules the turn (combat), the code checks it: the player's words stand unless an
 //   objective mechanism (a node the fighters reach without filled-in links, a lorebook entry or the Persona, quoted)
 //   stops them; states and who saw what become records of the reply.
-import type { CombatLinkChange, FactDelta, Id, Outcome, StatusChange, StoryTime, StyleChange, Witnessed } from '../domain/types';
+import type { CombatLinkChange, FactDelta, HardAnchorPolicy, Id, Outcome, StatusChange, StoryTime, StyleChange, Witnessed } from '../domain/types';
 import { deltaMeets } from '../domain/delta';
 import { factAt } from '../domain/reducer';
 import { nearHard, pendingHard } from '../domain/schedule';
@@ -80,6 +80,7 @@ export async function judgeFight(a: {
   /** The people here not (yet) in the fight: they may join it on their own. */
   present?: Id[];
   settings: CombatSettings; signal?: AbortSignal; operationId: string; log?: (l: unknown) => void;
+  policy?: HardAnchorPolicy;
 }): Promise<Ruling | null> {
   const L = a.index.pack;
   if (L.combat.none !== null) return null;
@@ -183,7 +184,7 @@ export async function judgeFight(a: {
   const isThingHere = (id: Id) => L.entities.get(id)?.kind !== 'person' && linksOf(L, index.state, id).some((l) => inFight.includes(l.node));
   const fixed: { ref: string; who: Id; outcome: Outcome; event: Id }[] = [];
   // (an event whose window is open may be this very fight: its outcomes come as it does)
-  for (const c of nearHard(pendingHard(L, index.state), at).filter((x) => x.lo > at)) for (const o of c.event.outcomes) {
+  for (const c of nearHard(pendingHard(L, index.state, a.policy ?? 'causal', at), at).filter((x) => x.lo > at)) for (const o of c.event.outcomes) {
     if (!here.has(o.entity_id) && !(L.entities.has(o.entity_id) && isThingHere(o.entity_id))) continue;
     const cur = factAt(index.state, o.entity_id, o.predicate, { tick: at });
     if ((o.op || 'set') === 'set' && cur.known && cur.value !== undefined && o.value !== undefined && valuesEqual(cur.value, o.value)) continue;

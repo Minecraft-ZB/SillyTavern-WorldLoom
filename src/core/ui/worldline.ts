@@ -5,13 +5,22 @@ import { t } from './i18n';
 export const views = ['all', 'story', 'diverged', 'pending', 'following'] as const;
 export type View = typeof views[number];
 export const allLanes: GNode['lane'][] = ['HARD', 'SOFT', 'FREE', 'RUNTIME'];
-export const defaultFilter = () => ({ q: '', arc: '', lanes: new Set<string>(allLanes), view: 'all' as View });
+export interface WorldlineFilter {
+  q: string;
+  arc: string;
+  lanes: Set<string>;
+  view: View;
+  erodedOnly?: boolean;
+}
+export const defaultFilter = (): WorldlineFilter => ({ q: '', arc: '', lanes: new Set<string>(allLanes), view: 'all' as View, erodedOnly: false });
 
 /** Only use the supplied view. The current game may have redacted or removed future nodes. */
-export function filteredGraph(g: GraphData, filter: ReturnType<typeof defaultFilter>, includeRefs = false): GraphData {
+export function filteredGraph(g: GraphData, filter: WorldlineFilter, includeRefs = false, spoilers = false): GraphData {
   const q = filter.q.trim().toLowerCase();
+  const erodedOnly = spoilers && !!filter.erodedOnly;
   const nodes = g.nodes.filter((n) => {
     if (!filter.lanes.has(n.lane) || (filter.arc && n.arc !== filter.arc)) return false;
+    if (erodedOnly && (n.masked || !n.erosion || !n.erosion.eroded)) return false;
     if (q && !(n.masked ? n.title : n.title + ' ' + n.summary + ' ' + (n.account || '')).toLowerCase().includes(q)
       && !(includeRefs && !n.masked && n.refs?.some(r=>r.name.toLowerCase().includes(q)))) return false;
     switch (filter.view) {
