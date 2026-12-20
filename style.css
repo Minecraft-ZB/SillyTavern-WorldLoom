@@ -11342,3 +11342,942 @@ dialog.ce-confirm-dialog.ce-erosion-dialog footer.ce-erosion-btns button:disable
 .canon-report { z-index: 2147483643; }
 .canon-modal-backdrop { z-index: 2147483644; }
 .canon-tip { z-index: 2147483647; }
+
+/* ============================================================================
+ * M24 Entity Timeline Card (.etc-*) & Worldline 3-Entry Mount Styles
+ * Pure token palette (var(--ce-*) / var(--wl-*) + color-mix); dark & light safe.
+ * ========================================================================== */
+
+.etc-card,
+.etc-card *,
+.cg-org-timeline-slot,
+.cg-person-timeline-slot,
+.cg-detail-timeline {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+:is(.cg-org-timeline-slot, .cg-person-timeline-slot)[hidden] {
+  display: none !important;
+}
+
+/* --- Mount Point A/B/C containers & inline triggers --- */
+.cg-org-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cg-org-scale-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.cg-org-scale-badge,
+.etc-scale-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+}
+
+.cg-org-scale-badge[data-tier="nascent"],
+.etc-scale-badge[data-tier="nascent"] {
+  border-color: color-mix(in srgb, var(--ce-muted) 42%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-muted) 14%, var(--ce-card));
+  color: var(--ce-muted);
+}
+
+.cg-org-scale-badge[data-tier="local"],
+.etc-scale-badge[data-tier="local"] {
+  border-color: color-mix(in srgb, var(--ce-good) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-good) 14%, var(--ce-card));
+  color: var(--ce-good);
+}
+
+.cg-org-scale-badge[data-tier="regional"],
+.etc-scale-badge[data-tier="regional"] {
+  border-color: color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 14%, var(--ce-card));
+  color: var(--ce-accent);
+}
+
+.cg-org-scale-badge[data-tier="continental"],
+.etc-scale-badge[data-tier="continental"] {
+  border-color: color-mix(in srgb, var(--ce-caution) 52%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 15%, var(--ce-card));
+  color: var(--ce-caution);
+}
+
+.cg-org-scale-badge[data-tier="transcendent"],
+.etc-scale-badge[data-tier="transcendent"] {
+  border-color: color-mix(in srgb, var(--ce-id-mind) 52%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-id-mind) 16%, var(--ce-card));
+  color: var(--ce-id-mind);
+}
+
+.cg-org-scale-badge[data-dissolved="true"] {
+  border-color: color-mix(in srgb, var(--ce-bad) 50%, var(--ce-line));
+  background: var(--ce-error);
+  color: var(--ce-bad);
+}
+
+.cg-org-scale-bar {
+  display: inline-block;
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ce-line) 75%, var(--ce-bg));
+  flex: 0 0 auto;
+}
+
+.cg-org-scale-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ce-accent);
+}
+
+.cg-org-scale-fill[data-tier="nascent"] { background: var(--ce-muted); }
+.cg-org-scale-fill[data-tier="local"] { background: var(--ce-good); }
+.cg-org-scale-fill[data-tier="regional"] { background: var(--ce-accent); }
+.cg-org-scale-fill[data-tier="continental"] { background: var(--ce-caution); }
+.cg-org-scale-fill[data-tier="transcendent"] { background: var(--ce-id-mind); }
+
+.canon-graph-panel .cg-timeline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 44%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 12%, var(--ce-card));
+  color: var(--ce-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.canon-graph-panel .cg-timeline-btn:hover,
+.canon-graph-panel .cg-timeline-btn[aria-expanded="true"] {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+}
+
+.canon-graph-panel .cg-nperson-has-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.canon-graph-panel .cg-nperson-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.canon-graph-panel .cg-members tr.cg-org-expand-row > td {
+  padding: 8px 10px 12px;
+  background: color-mix(in srgb, var(--ce-card) 85%, var(--ce-bg));
+}
+
+.cg-org-timeline-slot,
+.cg-person-timeline-slot {
+  width: 100%;
+  max-width: 100%;
+  margin-top: 8px;
+}
+
+.cg-detail-timeline {
+  width: 100%;
+  max-width: 100%;
+  margin: 10px 0 12px;
+}
+
+@container (max-width: 1150px) {
+  .canon-graph-panel .cg-members tr.cg-org-expand-row {
+    padding: 8px 10px;
+    margin: -6px 0 12px;
+    border-top-style: dashed;
+  }
+  .canon-graph-panel .cg-members tr.cg-org-expand-row td {
+    display: block;
+    width: 100%;
+    padding: 0;
+  }
+  .canon-graph-panel .cg-members tr.cg-org-expand-row td::before {
+    display: none;
+  }
+}
+
+/* --- EntityTimelineCard (.etc-card) --- */
+.etc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-panel);
+  color: var(--ce-ink);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.etc-card.is-compact {
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--ce-card);
+  font-size: 12.5px;
+}
+
+.etc-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.etc-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+  flex: 1 1 140px;
+}
+
+.etc-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ce-ink);
+}
+
+.etc-card.is-compact .etc-title {
+  font-size: 13.5px;
+}
+
+.etc-when {
+  font-size: 12px;
+  color: var(--ce-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Buttons --- */
+.canon-graph-panel .etc-btn,
+.etc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 24px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.canon-graph-panel .etc-btn:hover:not(:disabled),
+.etc-btn:hover:not(:disabled) {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+}
+
+.canon-graph-panel .etc-btn:disabled,
+.etc-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.canon-graph-panel .etc-btn-toggle.is-active,
+.etc-btn-toggle.is-active {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+  color: var(--ce-accent);
+}
+
+.etc-change-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--ce-accent) 20%, var(--ce-panel));
+  color: var(--ce-accent);
+}
+
+.canon-graph-panel .etc-btn-primary,
+.etc-btn-primary {
+  background: var(--ce-accent);
+  border-color: var(--ce-accent);
+  color: var(--ce-on);
+  font-weight: 650;
+}
+
+.canon-graph-panel .etc-btn-primary:hover:not(:disabled),
+.etc-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-accent) 88%, var(--ce-ink));
+  border-color: var(--ce-accent);
+  color: var(--ce-on);
+}
+
+.canon-graph-panel .etc-btn-danger,
+.etc-btn-danger {
+  background: var(--ce-error);
+  border-color: color-mix(in srgb, var(--ce-bad) 55%, var(--ce-line));
+  color: var(--ce-bad);
+}
+
+.canon-graph-panel .etc-btn-ghost,
+.etc-btn-ghost {
+  background: transparent;
+  border-color: var(--ce-line);
+  color: var(--ce-muted);
+}
+
+.canon-graph-panel .etc-btn-record,
+.etc-btn-record {
+  border-color: color-mix(in srgb, var(--ce-accent) 44%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 12%, var(--ce-card));
+  color: var(--ce-accent);
+}
+
+.canon-graph-panel .etc-btn-revert,
+.etc-btn-revert {
+  border-color: color-mix(in srgb, var(--ce-caution) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 12%, var(--ce-card));
+  color: var(--ce-caution);
+}
+
+/* --- Time-point Stepper & Pill Rail --- */
+.etc-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.canon-graph-panel .etc-nav,
+.etc-nav {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.canon-graph-panel .etc-nav:hover:not(:disabled),
+.etc-nav:hover:not(:disabled) {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+  color: var(--ce-accent);
+}
+
+.canon-graph-panel .etc-nav:disabled,
+.etc-nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.etc-rail {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 2px 1px 4px;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+
+.canon-graph-panel .etc-pill,
+.etc-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 24px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  color: var(--ce-ink);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.canon-graph-panel .etc-pill[data-phase="past"],
+.etc-pill[data-phase="past"] {
+  color: var(--ce-muted);
+  background: color-mix(in srgb, var(--ce-card) 85%, var(--ce-bg));
+}
+
+.canon-graph-panel .etc-pill[data-phase="now"],
+.etc-pill[data-phase="now"] {
+  border-color: color-mix(in srgb, var(--ce-good) 52%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-good) 12%, var(--ce-card));
+  color: var(--ce-good);
+  font-weight: 650;
+}
+
+.canon-graph-panel .etc-pill[data-phase="future"],
+.etc-pill[data-phase="future"] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ce-caution) 52%, var(--ce-line));
+  color: var(--ce-caution);
+}
+
+.canon-graph-panel .etc-pill.is-active,
+.etc-pill.is-active {
+  border-style: solid;
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+  color: var(--ce-accent);
+  font-weight: 700;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ce-accent) 42%, transparent);
+}
+
+.etc-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.etc-pill-manual {
+  background: color-mix(in srgb, var(--ce-accent) 18%, var(--ce-panel));
+  color: var(--ce-accent);
+}
+
+.etc-pill-future {
+  background: color-mix(in srgb, var(--ce-caution) 18%, var(--ce-panel));
+  color: var(--ce-caution);
+}
+
+.etc-ms-summary {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border-left: 3px solid var(--ce-accent);
+  background: color-mix(in srgb, var(--ce-accent) 8%, var(--ce-card));
+  color: var(--ce-muted);
+  font-size: 12.5px;
+}
+
+/* --- Body, Meta & Sections --- */
+.etc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.etc-empty {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--ce-line);
+  background: var(--ce-bg);
+  color: var(--ce-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.etc-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.etc-meta-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-bg);
+  color: var(--ce-ink);
+  font-size: 12px;
+}
+
+.etc-aliases {
+  color: var(--ce-muted);
+}
+
+.etc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-bg);
+}
+
+.etc-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ce-muted);
+}
+
+.etc-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.etc-tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  color: var(--ce-ink);
+  font-size: 12px;
+}
+
+.etc-redacted {
+  border-style: dashed;
+  color: var(--ce-muted);
+}
+
+.etc-kv-list,
+.etc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.etc-kv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+
+.etc-k {
+  font-weight: 650;
+  color: var(--ce-muted);
+  font-size: 12px;
+}
+
+.etc-v {
+  color: var(--ce-ink);
+  flex: 1 1 160px;
+}
+
+.etc-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+
+.etc-item.is-ended {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+.etc-id-mode {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ce-id-body) 16%, var(--ce-card));
+  color: var(--ce-id-body);
+  border: 1px solid color-mix(in srgb, var(--ce-id-body) 42%, var(--ce-line));
+}
+
+.etc-id-secrecy {
+  font-size: 11px;
+  color: var(--ce-muted);
+}
+
+.etc-occ-when {
+  font-size: 11.5px;
+  color: var(--ce-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.etc-occ-title {
+  color: var(--ce-ink);
+  font-weight: 550;
+}
+
+/* --- Semantic Diff Highlights --- */
+.etc-delta-add {
+  border-color: color-mix(in srgb, var(--ce-good) 50%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-good) 12%, var(--ce-card));
+}
+
+.etc-delta-mod {
+  border-color: color-mix(in srgb, var(--ce-caution) 52%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 12%, var(--ce-card));
+}
+
+.etc-delta-rem {
+  border-color: color-mix(in srgb, var(--ce-bad) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-bad) 11%, var(--ce-card));
+  color: var(--ce-bad);
+}
+
+.etc-delta-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.etc-delta-tag-add {
+  background: var(--ce-ok);
+  color: var(--ce-good);
+}
+
+.etc-delta-tag-mod {
+  background: color-mix(in srgb, var(--ce-caution) 20%, var(--ce-panel));
+  color: var(--ce-caution);
+}
+
+.etc-delta-tag-rem {
+  background: var(--ce-error);
+  color: var(--ce-bad);
+}
+
+/* --- Organization Scale Block & Growth Form --- */
+.etc-scale-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.etc-scale-weight {
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-ink);
+}
+
+.etc-scale-source,
+.etc-scale-peak {
+  font-size: 11.5px;
+  color: var(--ce-muted);
+}
+
+.etc-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.etc-chip-dissolved {
+  background: var(--ce-error);
+  color: var(--ce-bad);
+  border: 1px solid color-mix(in srgb, var(--ce-bad) 48%, var(--ce-line));
+}
+
+.etc-chip-impaired {
+  background: color-mix(in srgb, var(--ce-caution) 16%, var(--ce-panel));
+  color: var(--ce-caution);
+  border: 1px solid color-mix(in srgb, var(--ce-caution) 48%, var(--ce-line));
+}
+
+.etc-scale-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ce-line) 75%, var(--ce-panel));
+}
+
+.etc-scale-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ce-good), var(--ce-accent));
+  transition: width 0.2s ease;
+}
+
+.etc-scale-delta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ce-caution);
+}
+
+.etc-scale-note {
+  font-size: 12.5px;
+  color: var(--ce-ink);
+}
+
+.etc-breakdown {
+  font-size: 12px;
+  color: var(--ce-muted);
+}
+
+.etc-breakdown > summary {
+  cursor: pointer;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ce-accent);
+  font-weight: 600;
+}
+
+.etc-breakdown-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.etc-breakdown-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ce-card);
+}
+
+.etc-breakdown-label {
+  font-weight: 600;
+  color: var(--ce-ink);
+}
+
+.etc-breakdown-score {
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-accent);
+  font-weight: 650;
+}
+
+.etc-breakdown-detail {
+  color: var(--ce-muted);
+  font-size: 11.5px;
+}
+
+.etc-growth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.etc-growth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 42%, var(--ce-line));
+  background: var(--ce-card);
+}
+
+.etc-growth-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.etc-growth-tier,
+.etc-growth-note {
+  font-family: var(--ce-font);
+  font-size: 13px;
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-control);
+  color: var(--ce-ink);
+  max-width: 100%;
+}
+
+.etc-growth-tier {
+  flex: 1 1 130px;
+}
+
+.etc-growth-note {
+  width: 100%;
+}
+
+.etc-growth-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ce-ink);
+  cursor: pointer;
+}
+
+.etc-rollback-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ce-muted);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ce-caution) 10%, var(--ce-panel));
+  border-left: 2px solid var(--ce-caution);
+}
+
+.etc-growth-submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@media (max-width: 600px) {
+  .etc-card {
+    padding: 9px;
+    gap: 8px;
+  }
+  .etc-growth-tier,
+  .etc-growth-note {
+    font-size: 16px;
+    min-height: 38px;
+  }
+  .canon-graph-panel .etc-btn,
+  .etc-btn,
+  .canon-graph-panel .etc-nav,
+  .etc-nav,
+  .canon-graph-panel .etc-pill,
+  .etc-pill {
+    min-height: 32px;
+  }
+}
+
+/* ============================================================================
+ * M24 Large-Roster Render Isolation & Incremental Load More
+ * Pure token palette; zero hex/rgb/color-scheme overrides.
+ * Note: CSS Containment forbids content-visibility:auto on display:table-row in Chromium,
+ * so apply content-visibility:auto only to block/flex cards (.cg-nperson) and to
+ * responsive card-mode table rows (@container max-width: 1150px where tr is display:block).
+ * ========================================================================== */
+
+.canon-graph-panel .cg-nperson {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.canon-graph-panel .cg-nperson[open] {
+  content-visibility: visible;
+}
+
+.canon-graph-panel .cg-members tbody tr:not(.cg-org-expand-row) {
+  contain: style;
+}
+
+@container (max-width: 1150px) {
+  .canon-graph-panel .cg-members:not(.cg-relations) tbody tr:not(.cg-org-expand-row) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
+  }
+}
+
+.canon-graph-panel .cg-roster-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+
+.canon-graph-panel .cg-roster-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.canon-graph-panel .cg-roster-more-btn:hover {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+  color: var(--ce-accent);
+}

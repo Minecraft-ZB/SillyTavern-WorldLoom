@@ -84,6 +84,25 @@ export function stateHash(s: WorldState): string {
           e.semantic ? [e.semantic.status, [...e.semantic.citedOccurrenceIds].sort(), e.semantic.reason, e.semantic.source] : null,
         ]),
     } : {}),
+    // org growth: only hashed when org growth entries exist (zero drift on existing saves)
+    ...(s.orgGrowth?.size ? {
+      og: [...s.orgGrowth.entries()]
+        .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(([orgId, entries]) => [
+          orgId,
+          entries.map((e) => [
+            e.mode,
+            e.tier ?? '',
+            e.weightDelta ?? null,
+            e.note ?? '',
+            e.tick,
+            e.seq,
+            e.recordId,
+            e.source,
+            ...(e.territoryIds?.length ? [[...e.territoryIds].sort()] : []),
+          ]),
+        ]),
+    } : {}),
   });
 }
 
@@ -124,6 +143,10 @@ export function interpretationEntities(i: Interpretation): Set<string> {
       s.add(l.b);
       for (const k of l.addKnowers || []) s.add(k);
       for (const k of l.removeKnowers || []) s.add(k);
+    }
+    for (const og of r.orgGrowth || []) {
+      s.add(og.orgId);
+      for (const t of og.territoryIds || []) s.add(t);
     }
   }
   return s;

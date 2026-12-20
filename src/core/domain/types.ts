@@ -285,7 +285,23 @@ export type RecordKind =
   | 'hostility'
   | 'naming'
   | 'identity_link'
-  | 'causal_erosion';
+  | 'causal_erosion'
+  | 'org_growth';
+
+export type OrgScaleTier = 'nascent' | 'local' | 'regional' | 'continental' | 'transcendent';
+export type OrgGrowthSource = 'ui' | 'living_world' | 'convergence';
+export type OrgGrowthMode = 'set' | 'delta' | 'dissolve' | 'restore' | 'auto';
+
+export interface OrgGrowthChange {
+  orgId: Id;
+  mode: OrgGrowthMode;
+  tier?: OrgScaleTier;
+  weightDelta?: number;
+  territoryIds?: Id[];
+  note?: string;
+  atTick?: number;
+  source: OrgGrowthSource;
+}
 
 /** Campaign-wide policy for original HARD anchors ('causal' default | 'strict' | 'sandbox'). */
 export type HardAnchorPolicy = 'causal' | 'strict' | 'sandbox';
@@ -501,6 +517,8 @@ export interface LedgerRecord {
   identityLinks?: IdentityLinkChange[];
   /** Causal erosion overrides and validated semantic judgments for original HARD anchors. */
   causalErosions?: CausalErosionChange[];
+  /** Organization scale / growth overrides, deltas, dissolutions, restorations, and territory slots. */
+  orgGrowth?: OrgGrowthChange[];
 }
 
 /** 称呼: whom some words of the story mean — a description (「金发混混」, "the woman with the hook") or another name —

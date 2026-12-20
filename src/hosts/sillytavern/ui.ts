@@ -865,6 +865,37 @@ function mountTopButton() {
       reportError('causal-backfill', e);
     }
   };
+  graphPanel.getEntityTimeline = (req) => {
+    try {
+      return E.entityTimeline?.(req) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  graphPanel.onRecordOrgGrowth = async (orgId, payload) => {
+    try {
+      const ok = await E.recordOrgGrowth(orgId, { ...payload, source: 'ui' });
+      if (ok) {
+        graphPanel?.refresh?.();
+        refreshUi();
+        toast('info', t('cg_orgGrowthSaved'));
+      }
+    } catch (e) {
+      reportError('org-growth', e);
+    }
+  };
+  graphPanel.onRevertOrgGrowth = async (orgId, recordId) => {
+    try {
+      const ok = await E.revertOrgGrowth(orgId, recordId);
+      if (ok) {
+        graphPanel?.refresh?.();
+        refreshUi();
+        toast('info', t('cg_orgGrowthReverted'));
+      }
+    } catch (e) {
+      reportError('org-growth-revert', e);
+    }
+  };
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, 'graph'));
   syncHostTheme();
 }

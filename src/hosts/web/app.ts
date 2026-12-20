@@ -181,6 +181,37 @@ graph.getCommunities = (spoilers, scope, includeCanonBase) => {
     return null;
   }
 };
+graph.getEntityTimeline = (req) => {
+  try {
+    return engine.entityTimeline?.(req) ?? null;
+  } catch {
+    return null;
+  }
+};
+graph.onRecordOrgGrowth = async (orgId, payload) => {
+  try {
+    const ok = await engine.recordOrgGrowth(orgId, { ...payload, source: 'ui' });
+    if (ok) {
+      graph.refresh();
+      render();
+      toast('info', coreT('cg_orgGrowthSaved'));
+    }
+  } catch (e) {
+    toast('error', (e as Error).message);
+  }
+};
+graph.onRevertOrgGrowth = async (orgId, recordId) => {
+  try {
+    const ok = await engine.revertOrgGrowth(orgId, recordId);
+    if (ok) {
+      graph.refresh();
+      render();
+      toast('info', coreT('cg_orgGrowthReverted'));
+    }
+  } catch (e) {
+    toast('error', (e as Error).message);
+  }
+};
 
 const inspector = createInspector({
   engine: () => engine,

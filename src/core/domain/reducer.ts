@@ -1,6 +1,6 @@
 // Pure history replay: baseline + ordered validated ledger records -> world state.
 // Occurrences are kept separate from fluent state; a later reversal never erases an occurrence.
-import type { AnchorOverrideMode, CausalErosionChange, Condition, ContactInfo, EngagementInfo, RelationChange, TieInfo, FactDelta, FactValue, Id, LedgerRecord, Occurrence, RuntimeEntity, StoryTime, Tri } from './types';
+import type { AnchorOverrideMode, CausalErosionChange, Condition, ContactInfo, EngagementInfo, OrgGrowthChange, OrgGrowthMode, OrgGrowthSource, OrgScaleTier, RelationChange, TieInfo, FactDelta, FactValue, Id, LedgerRecord, Occurrence, RuntimeEntity, StoryTime, Tri } from './types';
 import { applyCombat, emptyCombatState, type CombatState } from '../combat/state';
 import { applyHostility, emptyHostilityState, type HostilityState } from '../hostility/state';
 import { UNKNOWN } from './types';
@@ -64,6 +64,19 @@ export interface CausalErosionEntry {
   };
 }
 
+export interface OrgGrowthEntry {
+  orgId: Id;
+  mode: OrgGrowthMode;
+  tier?: OrgScaleTier;
+  weightDelta?: number;
+  territoryIds?: Id[];
+  note?: string;
+  tick: number;
+  seq: number;
+  recordId: string;
+  source: OrgGrowthSource;
+}
+
 export interface WorldState {
   packHash: string;
   facts: Map<string, Transition[]>;
@@ -84,6 +97,8 @@ export interface WorldState {
   identityLinks: IdentityLinkEntry[];
   /** Per-anchor manual overrides and semantic causal erosion states for original HARD anchors. */
   causalErosions: Map<Id, CausalErosionEntry>;
+  /** Per-organization growth overrides/deltas/dissolutions ordered by (tick, seq). */
+  orgGrowth: Map<Id, OrgGrowthEntry[]>;
   /** 战斗: this game's combat changes (combat/state.ts). */
   combat: CombatState;
   /** 主动敌对: grudges against the player and dangers that came to them (hostility/state.ts). */
@@ -122,6 +137,7 @@ export function emptyState(pack: LoadedPack): WorldState {
     relations: [],
     identityLinks: [],
     causalErosions: new Map(),
+    orgGrowth: new Map(),
     combat: emptyCombatState(),
     hostility: emptyHostilityState(),
     runtimeEntities: new Map(),
@@ -173,6 +189,7 @@ export function applyRecord(state: WorldState, rec: LedgerRecord): void {
   for (const r of rec.relations || []) state.relations.push({ ...r, recordId: rec.recordId, seq: rec.sequence, tick });
   for (const l of rec.identityLinks || []) state.identityLinks.push({ ...l, recordId: rec.recordId, seq: rec.sequence, tick });
   for (const ce of rec.causalErosions || []) applyCausalErosionChange(state.causalErosions, ce, rec.sequence);
+  for (const og of rec.orgGrowth || []) applyOrgGrowthChange(state.orgGrowth, og, rec, tick);
   applyCombat(state.combat, rec, tick);
   applyHostility(state.hostility, rec, tick);
   // a later Persona read describes the player (and the Persona's own people, groups, places) anew: it wins
@@ -225,6 +242,43 @@ function applyCausalErosionChange(map: Map<Id, CausalErosionEntry>, ce: CausalEr
   }
   if (!next.override && !next.semantic) map.delete(ce.eventId);
   else map.set(ce.eventId, next);
+}
+
+function applyOrgGrowthChange(
+  map: Map<Id, OrgGrowthEntry[]>,
+  og: OrgGrowthChange,
+  rec: LedgerRecord,
+  fallbackTick: number,
+): void {
+  if (!og?.orgId) return;
+  const prev = map.get(og.orgId);
+  if (og.mode === 'auto' && (!prev || !prev.some((e) => e.mode !== 'auto'))) return;
+  const entryTick = typeof og.atTick === 'number' && Number.isFinite(og.atTick) ? og.atTick : fallbackTick;
+  const territories = Array.isArray(og.territoryIds)
+    ? [...new Set(og.territoryIds.map((id) => String(id || '').trim()).filter(Boolean))]
+    : [];
+  const rawNote = typeof og.note === 'string' ? og.note.trim() : '';
+  const note = rawNote ? rawNote.slice(0, 300) : undefined;
+  let weightDelta: number | undefined;
+  if (typeof og.weightDelta === 'number' && Number.isFinite(og.weightDelta)) {
+    if (og.mode === 'set') weightDelta = Math.max(0, Math.min(100, og.weightDelta));
+    else if (og.mode === 'delta') weightDelta = Math.max(-100, Math.min(100, og.weightDelta));
+  }
+  const entry: OrgGrowthEntry = {
+    orgId: og.orgId,
+    mode: og.mode,
+    ...(og.tier ? { tier: og.tier } : {}),
+    ...(weightDelta !== undefined ? { weightDelta } : {}),
+    ...(territories.length ? { territoryIds: territories } : {}),
+    ...(note !== undefined ? { note } : {}),
+    tick: entryTick,
+    seq: rec.sequence,
+    recordId: rec.recordId,
+    source: og.source,
+  };
+  const next = prev ? [...prev, entry] : [entry];
+  next.sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+  map.set(og.orgId, next);
 }
 
 function applyDelta(state: WorldState, d: FactDelta, rec: LedgerRecord, tick: number) {

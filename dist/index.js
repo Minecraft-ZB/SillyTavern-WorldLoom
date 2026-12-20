@@ -34213,14 +34213,14 @@ function indexIdentityLinks(pack2) {
 function indexRelations(pack2) {
   const relations = /* @__PURE__ */ new Map();
   const relationsOf = /* @__PURE__ */ new Map();
-  const relationsAt = /* @__PURE__ */ new Map();
+  const relationsAt2 = /* @__PURE__ */ new Map();
   for (const r of pack2.relations || []) {
     const k = pairKey(r.people[0], r.people[1]);
     relations.set(k, r);
     for (const id2 of r.people) relationsOf.set(id2, [...relationsOf.get(id2) || [], k]);
-    for (const s of r.stages) if (s.from_event) relationsAt.set(s.from_event, [...relationsAt.get(s.from_event) || [], k]);
+    for (const s of r.stages) if (s.from_event) relationsAt2.set(s.from_event, [...relationsAt2.get(s.from_event) || [], k]);
   }
-  return { relations, relationsOf, relationsAt };
+  return { relations, relationsOf, relationsAt: relationsAt2 };
 }
 function eventTime(pack2, id2) {
   return pack2.timeIndex.find((t2) => t2.id === id2) || null;
@@ -35205,6 +35205,7 @@ function emptyState(pack2) {
     relations: [],
     identityLinks: [],
     causalErosions: /* @__PURE__ */ new Map(),
+    orgGrowth: /* @__PURE__ */ new Map(),
     combat: emptyCombatState(),
     hostility: emptyHostilityState(),
     runtimeEntities: /* @__PURE__ */ new Map(),
@@ -35254,6 +35255,7 @@ function applyRecord(state3, rec) {
   for (const r of rec.relations || []) state3.relations.push({ ...r, recordId: rec.recordId, seq: rec.sequence, tick: tick2 });
   for (const l of rec.identityLinks || []) state3.identityLinks.push({ ...l, recordId: rec.recordId, seq: rec.sequence, tick: tick2 });
   for (const ce of rec.causalErosions || []) applyCausalErosionChange(state3.causalErosions, ce, rec.sequence);
+  for (const og of rec.orgGrowth || []) applyOrgGrowthChange(state3.orgGrowth, og, rec, tick2);
   applyCombat(state3.combat, rec, tick2);
   applyHostility(state3.hostility, rec, tick2);
   for (const re of rec.runtimeEntities || []) if (!state3.runtimeEntities.has(re.id) || rec.kind === "persona_seed") state3.runtimeEntities.set(re.id, { ...re, recordId: rec.recordId });
@@ -35300,6 +35302,35 @@ function applyCausalErosionChange(map, ce, seq) {
   }
   if (!next.override && !next.semantic) map.delete(ce.eventId);
   else map.set(ce.eventId, next);
+}
+function applyOrgGrowthChange(map, og, rec, fallbackTick) {
+  if (!og?.orgId) return;
+  const prev = map.get(og.orgId);
+  if (og.mode === "auto" && (!prev || !prev.some((e) => e.mode !== "auto"))) return;
+  const entryTick = typeof og.atTick === "number" && Number.isFinite(og.atTick) ? og.atTick : fallbackTick;
+  const territories = Array.isArray(og.territoryIds) ? [...new Set(og.territoryIds.map((id2) => String(id2 || "").trim()).filter(Boolean))] : [];
+  const rawNote = typeof og.note === "string" ? og.note.trim() : "";
+  const note2 = rawNote ? rawNote.slice(0, 300) : void 0;
+  let weightDelta;
+  if (typeof og.weightDelta === "number" && Number.isFinite(og.weightDelta)) {
+    if (og.mode === "set") weightDelta = Math.max(0, Math.min(100, og.weightDelta));
+    else if (og.mode === "delta") weightDelta = Math.max(-100, Math.min(100, og.weightDelta));
+  }
+  const entry2 = {
+    orgId: og.orgId,
+    mode: og.mode,
+    ...og.tier ? { tier: og.tier } : {},
+    ...weightDelta !== void 0 ? { weightDelta } : {},
+    ...territories.length ? { territoryIds: territories } : {},
+    ...note2 !== void 0 ? { note: note2 } : {},
+    tick: entryTick,
+    seq: rec.sequence,
+    recordId: rec.recordId,
+    source: og.source
+  };
+  const next = prev ? [...prev, entry2] : [entry2];
+  next.sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+  map.set(og.orgId, next);
 }
 function applyDelta(state3, d, rec, tick2) {
   const k = factKey(d.entity_id, d.predicate);
@@ -36388,18 +36419,18 @@ function sideLineCues(lines2, states2, scene, opts = {}) {
     if (!objective) continue;
     if (excluded.has(fold(line2.title)) || excluded.has(fold(objective.title))) continue;
     if (isTopicBlocked(line2, objective)) continue;
-    const tr2 = line2.triggers;
-    if (tr2?.gate && scene.evalGate && !scene.evalGate(tr2.gate)) continue;
+    const tr3 = line2.triggers;
+    if (tr3?.gate && scene.evalGate && !scene.evalGate(tr3.gate)) continue;
     let score = 0;
-    for (const n of tr2?.names || []) {
+    for (const n of tr3?.names || []) {
       const k = fold(n);
       if (k.length >= 2 && (sceneNames.has(k) || sceneText.includes(k))) score += 3;
     }
-    for (const p of tr2?.places || []) {
+    for (const p of tr3?.places || []) {
       const k = fold(p);
       if (k.length >= 2 && (scenePlaces.has(k) || sceneText.includes(k))) score += 3;
     }
-    for (const kw of tr2?.keywords || []) {
+    for (const kw of tr3?.keywords || []) {
       const k = fold(kw);
       if (k.length >= 2 && sceneText.includes(k)) score += 2;
     }
@@ -36410,7 +36441,7 @@ function sideLineCues(lines2, states2, scene, opts = {}) {
     const body2 = fold([line2.title, line2.summary || "", objective.title, objective.summary].join(" "));
     for (const n of sceneNames) if (body2.includes(n)) score += 2;
     for (const p of scenePlaces) if (body2.includes(p)) score += 2;
-    const hasExplicitTriggers = Boolean(tr2?.names?.length || tr2?.places?.length || tr2?.keywords?.length);
+    const hasExplicitTriggers = Boolean(tr3?.names?.length || tr3?.places?.length || tr3?.keywords?.length);
     if (score === 0 && !hasExplicitTriggers) {
       const objTitle = fold(objective.title);
       if (objTitle.length >= 2 && playerText.includes(objTitle)) score += 2;
@@ -36586,6 +36617,23 @@ function stateHash(s) {
         e.overrideReason ?? "",
         e.semantic ? [e.semantic.status, [...e.semantic.citedOccurrenceIds].sort(), e.semantic.reason, e.semantic.source] : null
       ])
+    } : {},
+    // org growth: only hashed when org growth entries exist (zero drift on existing saves)
+    ...s.orgGrowth?.size ? {
+      og: [...s.orgGrowth.entries()].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(([orgId, entries]) => [
+        orgId,
+        entries.map((e) => [
+          e.mode,
+          e.tier ?? "",
+          e.weightDelta ?? null,
+          e.note ?? "",
+          e.tick,
+          e.seq,
+          e.recordId,
+          e.source,
+          ...e.territoryIds?.length ? [[...e.territoryIds].sort()] : []
+        ])
+      ])
     } : {}
   });
 }
@@ -36612,6 +36660,10 @@ function interpretationEntities(i) {
       s.add(l.b);
       for (const k of l.addKnowers || []) s.add(k);
       for (const k of l.removeKnowers || []) s.add(k);
+    }
+    for (const og of r.orgGrowth || []) {
+      s.add(og.orgId);
+      for (const t2 of og.territoryIds || []) s.add(t2);
     }
   }
   return s;
@@ -37130,6 +37182,7 @@ var D = {
   wlDetail: { zh: "\u4E8B\u4EF6\u8BE6\u60C5", en: "Event details" },
   wlMoreBefore: { zh: "\u52A0\u8F7D\u66F4\u65E9\u7684\u4E8B\u4EF6", en: "Show earlier events" },
   wlMoreAfter: { zh: "\u52A0\u8F7D\u540E\u9762\u7684\u4E8B\u4EF6", en: "Show later events" },
+  wlRosterMore: { zh: "\u663E\u793A\u66F4\u591A\uFF08\u5DF2\u663E\u793A {shown}/{total}\uFF0C\u5269\u4F59 {rest} \u9879\uFF09", en: "Show more ({shown}/{total}, {rest} more)" },
   wlEarlier: { zh: "\u524D\u5E8F\u4E8B\u4EF6", en: "Before" },
   wlLater: { zh: "\u540E\u7EED\u4E8B\u4EF6", en: "After" },
   wlTools: { zh: "\u5DE5\u5177", en: "Tools" },
@@ -38246,7 +38299,49 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   erosion_backfillDone: { zh: "\u56E0\u679C\u8865\u7B97\u5B8C\u6210\uFF1A\u89C4\u5219\u547D\u4E2D {d} \u6761\uFF0C\u8BED\u4E49\u66F4\u65B0 {s} \u6761", en: "Backfill complete: {d} deterministic, {s} semantic updates" },
   erosion_backfillNone: { zh: "\u5F53\u524D\u65E0\u5F85\u8865\u7B97\u7684\u672A\u7ED3\u7B97\u5FC5\u8FBE\u4E3B\u7EBF", en: "No unsettled HARD anchors need backfill" },
   erosion_filterEroded: { zh: "\u4EC5\u5DF2\u677E\u52A8", en: "Eroded only" },
-  erosion_origHard: { zh: "\u539F\u5FC5\u8FBE\u4E3B\u7EBF", en: "Originally HARD" }
+  erosion_origHard: { zh: "\u539F\u5FC5\u8FBE\u4E3B\u7EBF", en: "Originally HARD" },
+  // M24: Entity Timeline Card (36 frozen etc_* keys) & GraphPanel mount helpers
+  etc_scaleTier_nascent: { zh: "\u521D\u521B", en: "Nascent" },
+  etc_scaleTier_local: { zh: "\u5730\u65B9", en: "Local" },
+  etc_scaleTier_regional: { zh: "\u533A\u57DF", en: "Regional" },
+  etc_scaleTier_continental: { zh: "\u8DE8\u6D32", en: "Continental" },
+  etc_scaleTier_transcendent: { zh: "\u8D85\u51E1", en: "Transcendent" },
+  etc_prev: { zh: "\u4E0A\u4E00\u65F6\u95F4\u70B9", en: "Previous point" },
+  etc_next: { zh: "\u4E0B\u4E00\u65F6\u95F4\u70B9", en: "Next point" },
+  etc_changesOnly: { zh: "\u4EC5\u770B\u672C\u9636\u6BB5\u53D8\u5316", en: "Changes only" },
+  etc_showFull: { zh: "\u67E5\u770B\u5B8C\u6574\u6863\u6848", en: "Full snapshot" },
+  etc_noChanges: { zh: "\u4E0E\u4E0A\u4E00\u8282\u70B9\u76F8\u6BD4\u65E0\u660E\u663E\u53D8\u52A8", en: "No visible changes since previous milestone" },
+  etc_empty: { zh: "\u6682\u65E0\u8BE5\u65F6\u523B\u7684\u6863\u6848\u8BB0\u5F55", en: "No snapshot recorded for this moment" },
+  etc_deltaAdd: { zh: "+ \u65B0\u589E", en: "+ Added" },
+  etc_deltaMod: { zh: "\u21BB \u53D8\u5316", en: "\u21BB Changed" },
+  etc_deltaRem: { zh: "\u2212 \u79BB\u961F/\u5931\u6548", en: "\u2212 Removed" },
+  etc_manualTag: { zh: "\u624B\u52A8", en: "Manual" },
+  etc_futureTag: { zh: "\u672A\u81F3", en: "Upcoming" },
+  etc_dissolved: { zh: "\u5DF2\u8986\u706D/\u89E3\u6563", en: "Dissolved" },
+  etc_impaired: { zh: "\u53D7\u635F", en: "Impaired" },
+  etc_breakdown: { zh: "\u5F97\u5206\u62C6\u89E3", en: "Score breakdown" },
+  etc_leader: { zh: "\u9996\u9886", en: "Leader" },
+  etc_members: { zh: "\u6210\u5458", en: "Members" },
+  etc_territories: { zh: "\u9886\u5730/\u636E\u70B9", en: "Territories" },
+  etc_nature: { zh: "\u6027\u683C\u4E0E\u7279\u8D28", en: "Nature & traits" },
+  etc_abilities: { zh: "\u80FD\u529B", en: "Abilities" },
+  etc_combat: { zh: "\u6218\u6597\u72B6\u6001", en: "Combat status" },
+  etc_relations: { zh: "\u5173\u7CFB", en: "Relations" },
+  etc_assets: { zh: "\u8D44\u4EA7\u4E0E\u503A\u52A1", en: "Assets & obligations" },
+  etc_facts: { zh: "\u72B6\u6001\u4E0E\u4E8B\u5B9E", en: "Facts & state" },
+  etc_events: { zh: "\u672C\u9636\u6BB5\u4E8B\u4EF6", en: "Events at this point" },
+  etc_recordGrowth: { zh: "\u624B\u52A8\u767B\u8BB0\u7EC4\u7EC7\u53D8\u8FC1", en: "Record growth milestone" },
+  etc_revertGrowth: { zh: "\u64A4\u56DE\u624B\u52A8\u8986\u5199", en: "Revert manual override" },
+  etc_revertConfirm: { zh: "\u786E\u8BA4\u64A4\u56DE\uFF1F", en: "Confirm revert?" },
+  etc_notePlaceholder: { zh: "\u586B\u5199\u89C4\u6A21\u53D8\u8FC1\u8BF4\u660E\uFF08\u6700\u591A 300 \u5B57\uFF09\u2026", en: "Describe the growth change (max 300 chars)\u2026" },
+  etc_rollbackHint: { zh: "\u5220\u697C\u6216\u5207\u5206\u652F\u65F6\u4F1A\u81EA\u52A8\u56DE\u6EDA", en: "Rolls back automatically when deleting floors or switching branches" },
+  etc_save: { zh: "\u4FDD\u5B58\u8BB0\u5F55", en: "Save record" },
+  etc_cancel: { zh: "\u53D6\u6D88", en: "Cancel" },
+  cg_timelineBtn: { zh: "\u65F6\u5E8F\u6863\u6848", en: "Timeline" },
+  cg_timelineHide: { zh: "\u6536\u8D77\u6863\u6848", en: "Hide timeline" },
+  cg_orgScale: { zh: "\u89C4\u6A21", en: "Scale" },
+  cg_orgGrowthSaved: { zh: "\u5DF2\u767B\u8BB0\u7EC4\u7EC7\u6210\u957F\u91CC\u7A0B\u7891", en: "Organization milestone saved" },
+  cg_orgGrowthReverted: { zh: "\u5DF2\u64A4\u56DE\u624B\u52A8\u6210\u957F\u8986\u5199", en: "Manual growth override reverted" }
 };
 function t(key2) {
   const e = D[key2];
@@ -38602,7 +38697,7 @@ function mountComparison(canvas, tracks2, draw, actions) {
     }
     return best;
   };
-  const clamp = (v, max) => Math.max(0, Math.min(v, max));
+  const clamp2 = (v, max) => Math.max(0, Math.min(v, max));
   const estRulerTextW = (s, px) => [...s].reduce((a, c) => a + (/[\u0000-\u00ff]/.test(c) ? px * 0.65 : px * 1.08), 0);
   const drawRuler = () => {
     const rx = rulerRow.x, rk = rulerRow.k;
@@ -38713,8 +38808,8 @@ function mountComparison(canvas, tracks2, draw, actions) {
     const { track, svg, drawn } = row2;
     const w = cw * row2.k, h = svgHeight(svg) * row2.k;
     const rw = rowWidth(row2);
-    row2.x = rw < w ? (rw - w) / 2 : clamp(row2.x, rw - w);
-    row2.top = clamp(row2.top, track.L.height - h);
+    row2.x = rw < w ? (rw - w) / 2 : clamp2(row2.x, rw - w);
+    row2.top = clamp2(row2.top, track.L.height - h);
     const x = row2.x, y = row2.top;
     svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
     const detail = row2.k <= 2.5;
@@ -39984,6 +40079,299 @@ var WorldIndex = class _WorldIndex {
   }
 };
 
+// src/core/domain/org-growth.ts
+var ORG_SCALE_TIERS = [
+  "nascent",
+  "local",
+  "regional",
+  "continental",
+  "transcendent"
+];
+var ORG_TIER_MIDPOINT = {
+  nascent: 10,
+  local: 30,
+  regional: 52,
+  continental: 74,
+  transcendent: 92
+};
+function tierForScaleWeight(weight) {
+  const w = Number.isFinite(weight) ? Math.max(0, Math.min(100, weight)) : 0;
+  if (w >= 85) return "transcendent";
+  if (w >= 65) return "continental";
+  if (w >= 40) return "regional";
+  if (w >= 20) return "local";
+  return "nascent";
+}
+var ORG_DISSOLVED_EXTRA_SRC = "(?:\u89E3\u6563|\u74E6\u89E3|\u8986\u706D|\u706D\u95E8|\u5012\u95ED|\u7834\u4EA7|\u53D6\u7F14|\\b(?:disbanded|defunct|collapsed|bankrupt|outlawed|abolished)\\b)";
+var ORG_DISSOLVED_RE = new RegExp(`(?:${TERMINAL_UNAVAILABLE_RE.source}|${ORG_DISSOLVED_EXTRA_SRC})`, "i");
+var LORE_TIER_PATTERNS = [
+  {
+    weight: 85,
+    re: /(?:跨界|诸天|仙朝|神庭|天庭|圣庭|星际联邦|银河联邦|星际帝国|银河帝国|星海霸主|跨星系|星系联盟|多元宇宙|万界|世界政府|全球联合政府|超维|寰宇|\b(?:interstellar\s+federation|galactic\s+(?:empire|federation|republic|alliance)|multiversal|transdimensional|celestial\s+court|immortal\s+dynasty|world\s+government|cosmic\s+(?:empire|order|coalition))\b)/i
+  },
+  {
+    weight: 65,
+    re: /(?:帝国|王国|皇朝|王朝|公国|跨国财团|跨国集团|巨型财团|超级财团|财阀|财团|教廷|圣教|联邦|共和国|合众国|联盟政府|大陆联盟|议会联邦|霸主势力|顶级豪门|皇室|朝廷|大宗|圣地|古族|\b(?:empire|kingdom|dynasty|papacy|holy\s+see|federation|republic|megacorp(?:oration)?|conglomerate|zaibatsu|sovereign\s+state|continental\s+(?:alliance|league|union))\b)/i
+  },
+  {
+    weight: 40,
+    re: /(?:区域|行省|省域|城邦|(?<!小|微|末流|残破)(?:宗门|门派|学院|军团|兵团|公会|教会)|学府|骑士团|商会联盟|大商会|教派|领主府|世家|集团公司|大型集团|总署|总局|\b(?:regional|province|provincial|city-state|academy|legion|order|guild|(?<!minor\s+)sect|church|syndicate|corporation|noble\s+house|canton)\b)/i
+  },
+  {
+    weight: 20,
+    re: /(?:地方|支部|分部|分舵|分会|事务所|帮派|黑帮|帮会|小宗|散修盟|街道办|街区|镇卫|商行|商会|诊所|武装团|佣兵团|\b(?:local|branch|chapter|office|agency|firm|gang|crew|cartel\s+cell|minor\s+sect|outpost|precinct|district)\b)/i
+  }
+];
+function clamp(lo, hi, value) {
+  if (!Number.isFinite(value)) return lo;
+  return Math.max(lo, Math.min(hi, value));
+}
+function detectLoreAnchor(name4, visibleLoreText) {
+  const combined = `${name4 || ""}
+${visibleLoreText || ""}`.trim();
+  if (!combined) return 0;
+  for (const { weight, re } of LORE_TIER_PATTERNS) {
+    if (re.test(combined)) return weight;
+  }
+  return 0;
+}
+function evaluateOrgGrowth(input2) {
+  const visibleSet = input2.visibleRecordIds ?? null;
+  const activeEntries = (input2.entries || []).filter((e) => {
+    if (e.orgId && input2.orgId && e.orgId !== input2.orgId) return false;
+    if (e.tick > input2.tick) return false;
+    if (input2.seq !== void 0 && e.seq > input2.seq) return false;
+    if (visibleSet && !visibleSet.has(e.recordId)) return false;
+    return true;
+  }).sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+  let anchorWeight = null;
+  let cumulativeDelta = 0;
+  let forcedDissolved = null;
+  let effectiveSource = "auto";
+  let note2;
+  let overrideRecordId;
+  let hasDelta = false;
+  let lastAppliedMode = null;
+  const manualTerritorySet = /* @__PURE__ */ new Set();
+  for (const e of activeEntries) {
+    if (e.mode === "auto") {
+      anchorWeight = null;
+      cumulativeDelta = 0;
+      forcedDissolved = null;
+      effectiveSource = "auto";
+      note2 = void 0;
+      overrideRecordId = void 0;
+      hasDelta = false;
+      lastAppliedMode = null;
+      manualTerritorySet.clear();
+      continue;
+    }
+    if (e.mode === "dissolve") {
+      forcedDissolved = true;
+      effectiveSource = e.source;
+      overrideRecordId = e.recordId;
+      lastAppliedMode = "dissolve";
+      if (e.note) note2 = e.note;
+      continue;
+    }
+    if (e.mode === "restore") {
+      forcedDissolved = false;
+      effectiveSource = e.source;
+      overrideRecordId = e.recordId;
+      lastAppliedMode = "restore";
+      if (e.note) note2 = e.note;
+      if (e.territoryIds?.length) {
+        for (const tid of e.territoryIds) if (tid) manualTerritorySet.add(tid);
+      }
+      continue;
+    }
+    if (e.mode === "set") {
+      const explicitWeight = typeof e.weightDelta === "number" && Number.isFinite(e.weightDelta) ? clamp(0, 100, Math.round(e.weightDelta)) : e.tier ? ORG_TIER_MIDPOINT[e.tier] : void 0;
+      if (explicitWeight !== void 0) {
+        anchorWeight = explicitWeight;
+        cumulativeDelta = 0;
+        hasDelta = false;
+        effectiveSource = e.source;
+        overrideRecordId = e.recordId;
+        lastAppliedMode = "set";
+        if (e.note) note2 = e.note;
+      }
+      if (e.territoryIds?.length) {
+        for (const tid of e.territoryIds) if (tid) manualTerritorySet.add(tid);
+      }
+      continue;
+    }
+    if (e.mode === "delta") {
+      const step2 = typeof e.weightDelta === "number" && Number.isFinite(e.weightDelta) ? clamp(-100, 100, Math.round(e.weightDelta)) : 0;
+      cumulativeDelta += step2;
+      hasDelta = true;
+      effectiveSource = e.source;
+      overrideRecordId = e.recordId;
+      lastAppliedMode = "delta";
+      if (e.note) note2 = e.note;
+      if (e.territoryIds?.length) {
+        for (const tid of e.territoryIds) if (tid) manualTerritorySet.add(tid);
+      }
+    }
+  }
+  const manualTerritoryIds = [...manualTerritorySet];
+  const activeMembers = Math.max(0, Number.isFinite(input2.activeMemberCount) ? input2.activeMemberCount : 0);
+  const membershipScore = Math.min(22, Math.round(6.5 * Math.log(1 + activeMembers))) + (input2.hasActiveLeader ? 4 : 0);
+  const baseTerritorySet = new Set((input2.territoryIds || []).filter(Boolean));
+  const extraManualTerritories = manualTerritoryIds.filter((id2) => !baseTerritorySet.has(id2)).length;
+  const effectiveTerritoryCount = Math.max(0, Number.isFinite(input2.territoryCount) ? input2.territoryCount : 0) + extraManualTerritories;
+  const subOrgCount = Math.max(0, Number.isFinite(input2.subOrgCount ?? 0) ? input2.subOrgCount ?? 0 : 0);
+  const propertyCount = Math.max(
+    0,
+    Number.isFinite(input2.assetSignal?.propertyCount ?? 0) ? input2.assetSignal?.propertyCount ?? 0 : 0
+  );
+  const sites = effectiveTerritoryCount + 1.5 * subOrgCount + propertyCount;
+  const territoryScore = Math.min(24, Math.round(7.2 * Math.log(1 + Math.max(0, sites))));
+  const sig = input2.assetSignal;
+  const netMajor = sig && Number.isFinite(sig.netMajorAmount) ? sig.netMajorAmount : 0;
+  const distinctItems = sig && Number.isFinite(sig.distinctItems) ? Math.max(0, sig.distinctItems) : 0;
+  const accountCount = sig && Number.isFinite(sig.accountCount) ? Math.max(0, sig.accountCount) : 0;
+  const holdingUnits = distinctItems + 2 * propertyCount + accountCount;
+  const cashPts = netMajor > 0 ? Math.min(9, Math.floor(Math.log10(1 + netMajor) * 1.5)) : 0;
+  const holdingPts = holdingUnits > 0 ? Math.min(9, Math.round(2.8 * Math.log(1 + holdingUnits))) : 0;
+  const resourceFactCount = Math.max(
+    0,
+    Number.isFinite(input2.resourceFactCount ?? 0) ? input2.resourceFactCount ?? 0 : 0
+  );
+  const baseAssetPts = cashPts + holdingPts;
+  const assetScore = baseAssetPts > 0 ? Math.min(18, baseAssetPts) : resourceFactCount > 0 ? Math.min(6, resourceFactCount * 2) : 0;
+  const totalEvents = Math.max(0, Number.isFinite(input2.totalEvents) ? input2.totalEvents : 0);
+  const recentEvents = Math.max(0, Number.isFinite(input2.recentEvents) ? input2.recentEvents : 0);
+  const activePulses = Math.max(0, Number.isFinite(input2.activePulses ?? 0) ? input2.activePulses ?? 0 : 0);
+  const activityScore = Math.min(11, Math.round(3.4 * Math.log(1 + totalEvents))) + Math.min(6, Math.round(2.4 * Math.log(1 + recentEvents + activePulses)));
+  const loreAnchor = detectLoreAnchor(input2.name, input2.visibleLoreText);
+  const hollowOrg = Boolean(input2.hadHistoricalMembers) && activeMembers === 0 && !input2.hasActiveLeader;
+  const priorDecay = hollowOrg ? 0.45 : 1;
+  const dynamicScore = membershipScore + territoryScore + assetScore + activityScore;
+  const rawWeight = Math.min(
+    100,
+    Math.max(dynamicScore, Math.round(loreAnchor * priorDecay + dynamicScore * 0.22))
+  );
+  const statusText = typeof input2.status === "string" ? input2.status.trim() : "";
+  const autoDissolved = input2.exists === false || Boolean(statusText) && ORG_DISSOLVED_RE.test(statusText);
+  const autoImpaired = !autoDissolved && Boolean(statusText) && CONTROLLED_UNAVAILABLE_RE.test(statusText);
+  const activeAutoWeight = clamp(0, 100, Math.round(rawWeight * (autoImpaired ? 0.75 : 1)));
+  const autoWeight = autoDissolved ? 0 : activeAutoWeight;
+  const dissolved = forcedDissolved === true ? true : forcedDissolved === false ? false : autoDissolved;
+  const impaired = !dissolved && Boolean(statusText) && CONTROLLED_UNAVAILABLE_RE.test(statusText);
+  const restoredAutoBase = clamp(0, 100, Math.round(rawWeight * (impaired ? 0.75 : 1)));
+  let scaleWeight;
+  if (dissolved) {
+    scaleWeight = 0;
+  } else if (anchorWeight !== null) {
+    const anchorBaseAuto = input2.autoWeightAtAnchor !== void 0 && Number.isFinite(input2.autoWeightAtAnchor) ? Math.round(input2.autoWeightAtAnchor) : restoredAutoBase;
+    const autoDrift = clamp(-20, 20, restoredAutoBase - anchorBaseAuto);
+    scaleWeight = clamp(0, 100, Math.round(anchorWeight + autoDrift + cumulativeDelta));
+  } else if (hasDelta) {
+    scaleWeight = clamp(0, 100, Math.round(restoredAutoBase + cumulativeDelta));
+  } else {
+    scaleWeight = forcedDissolved === false ? restoredAutoBase : autoWeight;
+  }
+  const tier = tierForScaleWeight(scaleWeight);
+  const breakdown = [
+    {
+      key: "membership",
+      label: "\u6210\u5458\u89C4\u6A21",
+      score: membershipScore,
+      detail: `\u6D3B\u8DC3\u6210\u5458 ${activeMembers} \u4EBA${input2.hasActiveLeader ? "\uFF08\u542B\u5728\u4EFB\u9996\u9886\uFF09" : ""}`
+    },
+    {
+      key: "territory",
+      label: "\u636E\u70B9\u7248\u56FE",
+      score: territoryScore,
+      detail: `\u636E\u70B9 ${effectiveTerritoryCount}${subOrgCount > 0 ? `\u3001\u4E0B\u5C5E ${subOrgCount}` : ""}${propertyCount > 0 ? `\u3001\u4E0D\u52A8\u4EA7 ${propertyCount}` : ""}`
+    },
+    {
+      key: "assets",
+      label: "\u8D44\u4EA7\u5E95\u8574",
+      score: assetScore,
+      detail: baseAssetPts > 0 ? `\u8D44\u91D1 ${cashPts} + \u8D44\u4EA7\u6301\u4ED3 ${holdingPts}` : resourceFactCount > 0 ? `\u8D44\u6E90\u4E8B\u5B9E ${resourceFactCount} \u9879` : "\u65E0\u663E\u8457\u8D44\u4EA7\u8BB0\u5F55"
+    },
+    {
+      key: "activity",
+      label: "\u4E8B\u4EF6\u6D3B\u8DC3",
+      score: activityScore,
+      detail: `\u7D2F\u8BA1\u4E8B\u4EF6 ${totalEvents}\u3001\u8FD1\u671F\u6D3B\u8DC3 ${recentEvents + activePulses}`
+    }
+  ];
+  if (loreAnchor > 0) {
+    breakdown.push({
+      key: "prior",
+      label: "\u8BBE\u5B9A\u5148\u9A8C",
+      score: Math.round(loreAnchor * priorDecay),
+      detail: hollowOrg ? `\u6587\u672C\u5148\u9A8C ${loreAnchor} \xD7 \u7A7A\u58F3\u8870\u51CF 0.45` : `\u6587\u672C\u5148\u9A8C ${loreAnchor}`
+    });
+  }
+  if (effectiveSource !== "auto") {
+    const modeDetail = lastAppliedMode === "dissolve" ? "\u624B\u52A8/\u5267\u60C5\u89E3\u6563\u5F52\u96F6" : lastAppliedMode === "restore" ? "\u6062\u590D\u5B58\u7EED\u72B6\u6001" : anchorWeight !== null ? `\u951A\u5B9A\u57FA\u51C6 ${anchorWeight}${cumulativeDelta ? `\uFF0C\u589E\u91CF ${cumulativeDelta > 0 ? `+${cumulativeDelta}` : cumulativeDelta}` : ""}` : `\u7D2F\u8BA1\u589E\u91CF ${cumulativeDelta > 0 ? `+${cumulativeDelta}` : cumulativeDelta}`;
+    breakdown.push({
+      key: "override",
+      label: "\u6210\u957F\u8986\u5199",
+      score: scaleWeight - autoWeight,
+      detail: note2 ? `${modeDetail}\uFF08${note2}\uFF09` : modeDetail
+    });
+  }
+  return {
+    tier,
+    scaleWeight,
+    dissolved,
+    impaired,
+    source: effectiveSource,
+    breakdown,
+    ...note2 !== void 0 ? { note: note2 } : {},
+    ...overrideRecordId !== void 0 ? { overrideRecordId } : {},
+    ...manualTerritoryIds.length ? { territoryIds: manualTerritoryIds } : {}
+  };
+}
+function computeOrgPeak(samples2) {
+  if (!samples2.length) return null;
+  let peakWeight = -1;
+  for (const s of samples2) {
+    const candidate2 = Math.max(
+      Number.isFinite(s.scaleWeight) ? s.scaleWeight : 0,
+      typeof s.peakWeight === "number" && Number.isFinite(s.peakWeight) ? s.peakWeight : 0
+    );
+    if (candidate2 > peakWeight) peakWeight = candidate2;
+  }
+  const clamped = clamp(0, 100, Math.round(peakWeight));
+  return {
+    peakTier: tierForScaleWeight(clamped),
+    peakWeight: clamped
+  };
+}
+function projectOrgGrowthMap(source, mapId) {
+  const out = /* @__PURE__ */ new Map();
+  if (!source || !source.size) return out;
+  for (const [rawOrgId, list2] of source) {
+    for (const entry2 of list2) {
+      const orgId = mapId(entry2.orgId || rawOrgId);
+      const hasTerritories = Boolean(entry2.territoryIds?.length);
+      const mappedTerritories = hasTerritories ? [...new Set(entry2.territoryIds.map(mapId).filter(Boolean))] : void 0;
+      const territoriesChanged = hasTerritories && (mappedTerritories.length !== entry2.territoryIds.length || mappedTerritories.some((id2, idx) => id2 !== entry2.territoryIds[idx]));
+      let projected;
+      if (orgId === entry2.orgId && !territoriesChanged) {
+        projected = entry2;
+      } else {
+        projected = { ...entry2, orgId };
+        if (mappedTerritories?.length) projected.territoryIds = mappedTerritories;
+        else delete projected.territoryIds;
+      }
+      const bucket = out.get(orgId);
+      if (bucket) bucket.push(projected);
+      else out.set(orgId, [projected]);
+    }
+  }
+  for (const bucket of out.values()) {
+    if (bucket.length > 1) bucket.sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+  }
+  return out;
+}
+
 // src/core/runtime/canonical-entities.ts
 function remapFactValue(pack2, predicate, value, mapId) {
   const pred = pack2.predicates.get(predicate);
@@ -40327,6 +40715,7 @@ function projectCanonicalEntities(index, opts = {}) {
   const contacts = state3.contacts.map((c) => c.actors.some((x) => remap.has(x)) ? { ...c, actors: mapIds(c.actors) } : c);
   const ties = state3.ties.map((t2) => t2.who && remap.has(t2.who) ? { ...t2, who: mapId(t2.who) } : t2);
   const identityLinks = projectIdentityLinkChanges(state3.identityLinks || [], mapId);
+  const orgGrowth = projectOrgGrowthMap(state3.orgGrowth, mapId);
   return new CanonicalIndex(base2, remap, {
     ...state3,
     facts,
@@ -40334,6 +40723,7 @@ function projectCanonicalEntities(index, opts = {}) {
     occurrences,
     relations,
     identityLinks,
+    orgGrowth,
     runtimeEntities,
     names: names5,
     contacts,
@@ -42751,7 +43141,7 @@ function identityLinksView(idx, spoilers, player) {
   }
   return out;
 }
-function directory(idx, spoilers, player = idx.playerId) {
+function entityDirectory(idx, spoilers, player = idx.playerId) {
   const s = idx.state, pack2 = idx.pack;
   const sources2 = new Map(pack2.pack.sources.map((r) => [r.id, r]));
   const appearances = /* @__PURE__ */ new Map();
@@ -42805,8 +43195,9 @@ function directory(idx, spoilers, player = idx.playerId) {
       last: seen?.last
     };
   }
-  return { allowed, brief };
+  return { allowed, brief, privateCommits, appearances };
 }
+var directory = entityDirectory;
 function visibleOrgMemberships(idx, tick2, spoilers, player) {
   const s = idx.state, pack2 = idx.pack;
   const effectivePlayer = player ?? idx.playerId;
@@ -46004,6 +46395,930 @@ function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
   };
 }
 
+// src/core/ui/entity-timeline-card.ts
+var SCALE_TIERS = [
+  "nascent",
+  "local",
+  "regional",
+  "continental",
+  "transcendent"
+];
+var SCALE_TIER_FALLBACKS = {
+  nascent: "\u521D\u521B",
+  local: "\u5730\u65B9",
+  regional: "\u533A\u57DF",
+  continental: "\u8DE8\u6D32",
+  transcendent: "\u8D85\u51E1"
+};
+function tr2(key2, fallbackZh) {
+  const translated = t(key2);
+  return translated === key2 ? fallbackZh : translated;
+}
+function esc2(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : ch === '"' ? "&quot;" : "&#39;");
+}
+function clampWeight(weight) {
+  const n = Number(weight);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+function isScaleTier(v) {
+  return SCALE_TIERS.includes(v);
+}
+function orgScaleTierLabel(tier) {
+  return tr2(`etc_scaleTier_${tier}`, SCALE_TIER_FALLBACKS[tier] ?? tier);
+}
+function formatEffectiveStatus(snap) {
+  const parts2 = [];
+  if (snap.alive === false) parts2.push("\u5DF2\u6545");
+  else if (snap.alive === true && !(snap.status ?? "").trim()) parts2.push("\u5B58\u6D3B");
+  const st = (snap.status ?? "").trim();
+  if (st && st !== parts2[0]) parts2.push(st);
+  return parts2.join(" \xB7 ");
+}
+function buildFactMap(facts) {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const f of facts ?? []) {
+    const pred = String(f.predicate ?? "").trim();
+    const val = String(f.value ?? "").trim();
+    if (!pred) continue;
+    const list2 = grouped.get(pred) ?? [];
+    if (!list2.includes(val)) list2.push(val);
+    grouped.set(pred, list2);
+  }
+  const out = /* @__PURE__ */ new Map();
+  for (const [k, vals] of grouped) out.set(k, vals.join(" / "));
+  return out;
+}
+function uniqueStrings(items3) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const item3 of items3 ?? []) {
+    const s = String(item3 ?? "").trim();
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+  }
+  return out;
+}
+function collectAssetLabels(assets) {
+  if (!assets) return [];
+  const list2 = [];
+  if (!assets.accountsRedacted) {
+    for (const a of assets.accounts ?? []) list2.push(a);
+  }
+  for (const it of assets.items ?? []) list2.push(it);
+  for (const ob of assets.obligations ?? []) list2.push(ob);
+  return uniqueStrings(list2);
+}
+function emptyDiff() {
+  return {
+    hasChanges: false,
+    changeCount: 0,
+    factsAdded: [],
+    factsChanged: [],
+    factsRemoved: [],
+    abilitiesAdded: [],
+    abilitiesRemoved: [],
+    combatAdded: [],
+    combatRemoved: [],
+    relationsAdded: [],
+    relationsChanged: [],
+    relationsRemoved: [],
+    membersAdded: [],
+    membersRemoved: [],
+    territoriesAdded: [],
+    territoriesRemoved: [],
+    assetsAdded: [],
+    assetsRemoved: []
+  };
+}
+function computeDiffWithMeta(prev, curr) {
+  const diff = emptyDiff();
+  const meta = {
+    diff,
+    addedFactPreds: /* @__PURE__ */ new Set(),
+    changedFactPreds: /* @__PURE__ */ new Map(),
+    addedAbilities: /* @__PURE__ */ new Set(),
+    addedCombat: /* @__PURE__ */ new Set(),
+    addedRelKeys: /* @__PURE__ */ new Set(),
+    changedRelKeys: /* @__PURE__ */ new Map(),
+    removedRelKeys: /* @__PURE__ */ new Set(),
+    removedRelEntries: [],
+    addedMemberKeys: /* @__PURE__ */ new Set(),
+    addedTerritoryKeys: /* @__PURE__ */ new Set(),
+    addedAssets: /* @__PURE__ */ new Set()
+  };
+  if (!prev || !curr) return meta;
+  let count2 = 0;
+  const prevName = String(prev.name ?? "").trim();
+  const currName = String(curr.name ?? "").trim();
+  if (prevName !== currName) {
+    diff.nameChanged = { before: prevName, after: currName };
+    count2 += 1;
+  }
+  const prevStatus = formatEffectiveStatus(prev);
+  const currStatus = formatEffectiveStatus(curr);
+  if (prevStatus !== currStatus) {
+    diff.statusChanged = { before: prevStatus, after: currStatus };
+    count2 += 1;
+  }
+  const prevLoc = String(prev.locationName ?? "").trim();
+  const currLoc = String(curr.locationName ?? "").trim();
+  if (prevLoc !== currLoc) {
+    diff.locationChanged = { before: prevLoc, after: currLoc };
+    count2 += 1;
+  }
+  const prevFacts = buildFactMap(prev.facts);
+  const currFacts = buildFactMap(curr.facts);
+  for (const [pred, val] of currFacts) {
+    if (!prevFacts.has(pred)) {
+      diff.factsAdded.push(`${pred}: ${val}`);
+      meta.addedFactPreds.add(pred);
+      count2 += 1;
+    } else if (prevFacts.get(pred) !== val) {
+      const before = prevFacts.get(pred);
+      diff.factsChanged.push(`${pred}: ${before} \u2192 ${val}`);
+      meta.changedFactPreds.set(pred, { before, after: val });
+      count2 += 1;
+    }
+  }
+  for (const [pred, val] of prevFacts) {
+    if (!currFacts.has(pred)) {
+      diff.factsRemoved.push(`${pred}: ${val}`);
+      count2 += 1;
+    }
+  }
+  const prevAb = new Set(uniqueStrings(prev.abilities));
+  const currAb = uniqueStrings(curr.abilities);
+  const currAbSet = new Set(currAb);
+  for (const a of currAb) {
+    if (!prevAb.has(a)) {
+      diff.abilitiesAdded.push(a);
+      meta.addedAbilities.add(a);
+      count2 += 1;
+    }
+  }
+  for (const a of prevAb) {
+    if (!currAbSet.has(a)) {
+      diff.abilitiesRemoved.push(a);
+      count2 += 1;
+    }
+  }
+  const prevCombat = new Set(uniqueStrings(prev.combatStatuses));
+  const currCombat = uniqueStrings(curr.combatStatuses);
+  const currCombatSet = new Set(currCombat);
+  for (const c of currCombat) {
+    if (!prevCombat.has(c)) {
+      diff.combatAdded.push(c);
+      meta.addedCombat.add(c);
+      count2 += 1;
+    }
+  }
+  for (const c of prevCombat) {
+    if (!currCombatSet.has(c)) {
+      diff.combatRemoved.push(c);
+      count2 += 1;
+    }
+  }
+  const relKey = (r) => (r.targetId || r.targetName).trim();
+  const relLabel = (r) => `${r.targetName}\uFF08${r.bond}\uFF09`;
+  const prevRels = /* @__PURE__ */ new Map();
+  for (const r of prev.relations ?? []) {
+    const k = relKey(r);
+    if (k) prevRels.set(k, r);
+  }
+  const currRels = /* @__PURE__ */ new Map();
+  for (const r of curr.relations ?? []) {
+    const k = relKey(r);
+    if (k) currRels.set(k, r);
+  }
+  for (const [k, r] of currRels) {
+    const p = prevRels.get(k);
+    if (r.ended) {
+      if (p && !p.ended) {
+        const label4 = relLabel(p);
+        diff.relationsRemoved.push(label4);
+        meta.removedRelKeys.add(k);
+        meta.removedRelEntries.push({ key: k, label: label4 });
+        count2 += 1;
+      }
+      continue;
+    }
+    if (!p || p.ended) {
+      diff.relationsAdded.push(relLabel(r));
+      meta.addedRelKeys.add(k);
+      count2 += 1;
+    } else if (p.bond !== r.bond || p.identityMode !== r.identityMode) {
+      diff.relationsChanged.push(`${r.targetName}: ${p.bond} \u2192 ${r.bond}`);
+      meta.changedRelKeys.set(k, { before: p.bond, after: r.bond });
+      count2 += 1;
+    }
+  }
+  for (const [k, p] of prevRels) {
+    if (p.ended) continue;
+    if (!currRels.has(k)) {
+      const label4 = relLabel(p);
+      diff.relationsRemoved.push(label4);
+      meta.removedRelKeys.add(k);
+      meta.removedRelEntries.push({ key: k, label: label4 });
+      count2 += 1;
+    }
+  }
+  const prevLeader = String(prev.leader?.name ?? "").trim();
+  const currLeader = String(curr.leader?.name ?? "").trim();
+  if (prevLeader !== currLeader) {
+    diff.leaderChanged = { before: prevLeader, after: currLeader };
+    count2 += 1;
+  }
+  const prevMembers = /* @__PURE__ */ new Map();
+  for (const m of prev.members ?? []) {
+    const k = String(m.id || m.name).trim();
+    if (k) prevMembers.set(k, m.name);
+  }
+  const currMembers = /* @__PURE__ */ new Map();
+  for (const m of curr.members ?? []) {
+    const k = String(m.id || m.name).trim();
+    if (k) currMembers.set(k, m.name);
+  }
+  for (const [k, name4] of currMembers) {
+    if (!prevMembers.has(k)) {
+      diff.membersAdded.push(name4);
+      meta.addedMemberKeys.add(k);
+      count2 += 1;
+    }
+  }
+  for (const [k, name4] of prevMembers) {
+    if (!currMembers.has(k)) {
+      diff.membersRemoved.push(name4);
+      count2 += 1;
+    }
+  }
+  const prevTerr = /* @__PURE__ */ new Map();
+  for (const te of prev.territories ?? []) {
+    const k = String(te.id || te.name).trim();
+    if (k) prevTerr.set(k, te.name);
+  }
+  const currTerr = /* @__PURE__ */ new Map();
+  for (const te of curr.territories ?? []) {
+    const k = String(te.id || te.name).trim();
+    if (k) currTerr.set(k, te.name);
+  }
+  for (const [k, name4] of currTerr) {
+    if (!prevTerr.has(k)) {
+      diff.territoriesAdded.push(name4);
+      meta.addedTerritoryKeys.add(k);
+      count2 += 1;
+    }
+  }
+  for (const [k, name4] of prevTerr) {
+    if (!currTerr.has(k)) {
+      diff.territoriesRemoved.push(name4);
+      count2 += 1;
+    }
+  }
+  if (prev.scale && curr.scale) {
+    if (prev.scale.tier !== curr.scale.tier || prev.scale.scaleWeight !== curr.scale.scaleWeight || prev.scale.dissolved !== curr.scale.dissolved) {
+      diff.scaleChanged = {
+        beforeTier: prev.scale.tier,
+        afterTier: curr.scale.tier,
+        beforeWeight: prev.scale.scaleWeight,
+        afterWeight: curr.scale.scaleWeight,
+        beforeDissolved: prev.scale.dissolved,
+        afterDissolved: curr.scale.dissolved
+      };
+      count2 += 1;
+    }
+  }
+  const prevAssets = new Set(collectAssetLabels(prev.assets));
+  const currAssets = collectAssetLabels(curr.assets);
+  const currAssetsSet = new Set(currAssets);
+  for (const a of currAssets) {
+    if (!prevAssets.has(a)) {
+      diff.assetsAdded.push(a);
+      meta.addedAssets.add(a);
+      count2 += 1;
+    }
+  }
+  for (const a of prevAssets) {
+    if (!currAssetsSet.has(a)) {
+      diff.assetsRemoved.push(a);
+      count2 += 1;
+    }
+  }
+  diff.changeCount = count2;
+  diff.hasChanges = count2 > 0;
+  return meta;
+}
+function filterMilestones(props) {
+  const list2 = Array.isArray(props.milestones) ? props.milestones : [];
+  if (props.mode === "current" && !props.spoilers) {
+    return list2.filter((m) => m.phase !== "future");
+  }
+  return [...list2];
+}
+function resolveMilestoneIndex(milestones, tick2, milestoneId) {
+  if (milestones.length === 0) return -1;
+  if (milestoneId) {
+    const byId = milestones.findIndex((m) => m.id === milestoneId);
+    if (byId >= 0) return byId;
+  }
+  if (typeof tick2 === "number" && Number.isFinite(tick2)) {
+    const exactIndices = [];
+    for (let i = 0; i < milestones.length; i++) {
+      if (milestones[i].tick === tick2) exactIndices.push(i);
+    }
+    if (exactIndices.length === 1) return exactIndices[0];
+    if (exactIndices.length > 1) {
+      for (let k = exactIndices.length - 1; k >= 0; k--) {
+        if (milestones[exactIndices[k]].phase === "now") return exactIndices[k];
+      }
+      return exactIndices[exactIndices.length - 1];
+    }
+    let bestIdx = 0;
+    let bestDist = Math.abs(milestones[0].tick - tick2);
+    for (let i = 1; i < milestones.length; i++) {
+      const d = Math.abs(milestones[i].tick - tick2);
+      if (d < bestDist || d === bestDist && milestones[i].tick <= tick2 && milestones[bestIdx].tick > tick2) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+  for (let i = milestones.length - 1; i >= 0; i--) {
+    if (milestones[i].phase === "now") return i;
+  }
+  return milestones.length - 1;
+}
+function deltaBadge(kind) {
+  if (kind === "add") return `<span class="etc-delta-tag etc-delta-tag-add">${esc2(tr2("etc_deltaAdd", "+ \u65B0\u589E"))}</span>`;
+  if (kind === "mod") return `<span class="etc-delta-tag etc-delta-tag-mod">${esc2(tr2("etc_deltaMod", "\u21BB \u53D8\u5316"))}</span>`;
+  return `<span class="etc-delta-tag etc-delta-tag-rem">${esc2(tr2("etc_deltaRem", "\u2212 \u79BB\u961F/\u5931\u6548"))}</span>`;
+}
+function identityModeLabel(mode) {
+  if (mode === "same_body") return tr2("netSameBody", "\u8868\u91CC\u540C\u8EAB");
+  if (mode === "linked_mind") return tr2("netLinkedMind", "\u795E\u5FF5\u540C\u4F53");
+  return "";
+}
+function scaleSourceLabel(source) {
+  if (source === "ui") return tr2("etc_manualTag", "\u624B\u52A8");
+  if (source === "living_world") return "\u4E16\u754C\u6F14\u8FDB";
+  if (source === "convergence") return "\u6536\u675F";
+  return "\u81EA\u52A8\u8BC4\u4F30";
+}
+function mountEntityTimelineCard(container, initialProps) {
+  let props = { ...initialProps };
+  let visible = filterMilestones(props);
+  let activeIndex = resolveMilestoneIndex(visible, props.activeTick, props.activeMilestoneId);
+  let currentTick = activeIndex >= 0 ? visible[activeIndex].tick : typeof props.activeTick === "number" && Number.isFinite(props.activeTick) ? props.activeTick : null;
+  let changesOnly = false;
+  let growthFormOpen = false;
+  let revertConfirmPending = false;
+  let draftTier = "local";
+  let draftDissolved = false;
+  let draftNote = "";
+  let destroyed = false;
+  const getActiveMilestone = () => activeIndex >= 0 && activeIndex < visible.length ? visible[activeIndex] : null;
+  const safeScrollActivePill = () => {
+    const query = container.querySelector;
+    if (typeof query !== "function") return;
+    const pill = query.call(container, ".etc-pill.is-active");
+    if (pill && typeof pill.scrollIntoView === "function") {
+      try {
+        pill.scrollIntoView({ inline: "nearest", block: "nearest" });
+      } catch {
+        try {
+          pill.scrollIntoView();
+        } catch {
+        }
+      }
+    }
+  };
+  const renderScaleSection = (snap, diff, canMutate) => {
+    const scale = snap?.scale ?? null;
+    if (!scale && !canMutate) return "";
+    if (changesOnly && !diff.scaleChanged && !growthFormOpen && !revertConfirmPending) {
+      return "";
+    }
+    const parts2 = [];
+    const scaleChangedCls = diff.scaleChanged ? " etc-delta-mod" : "";
+    if (scale) {
+      const pct = clampWeight(scale.scaleWeight);
+      const peakHtml = scale.peakTier && (scale.peakWeight ?? 0) > scale.scaleWeight ? `<span class="etc-scale-peak">\u5CF0\u503C ${esc2(orgScaleTierLabel(scale.peakTier))} (${clampWeight(scale.peakWeight ?? 0)})</span>` : "";
+      const breakdownHtml = scale.breakdown && scale.breakdown.length > 0 ? `<details class="etc-breakdown"><summary>${esc2(tr2("etc_breakdown", "\u5F97\u5206\u62C6\u89E3"))}</summary><ul class="etc-breakdown-list">` + scale.breakdown.map((b) => `<li class="etc-breakdown-row" data-key="${esc2(b.key)}"><span class="etc-breakdown-label">${esc2(b.label)}</span><span class="etc-breakdown-score">${esc2(b.score)}</span>` + (b.detail ? `<span class="etc-breakdown-detail">${esc2(b.detail)}</span>` : "") + `</li>`).join("") + `</ul></details>` : "";
+      const diffNoteHtml = diff.scaleChanged ? `<div class="etc-scale-delta">${deltaBadge("mod")}<span>${esc2(orgScaleTierLabel(diff.scaleChanged.beforeTier))} (${clampWeight(diff.scaleChanged.beforeWeight)}) \u2192 ${esc2(orgScaleTierLabel(diff.scaleChanged.afterTier))} (${clampWeight(diff.scaleChanged.afterWeight)})</span></div>` : "";
+      parts2.push(
+        `<div class="etc-scale-head"><span class="etc-scale-badge" data-tier="${esc2(scale.tier)}">${esc2(orgScaleTierLabel(scale.tier))}</span><span class="etc-scale-weight">${pct} / 100</span><span class="etc-scale-source" data-source="${esc2(scale.source)}">${esc2(scaleSourceLabel(scale.source))}</span>` + (scale.dissolved ? `<span class="etc-chip etc-chip-dissolved">${esc2(tr2("etc_dissolved", "\u5DF2\u8986\u706D/\u89E3\u6563"))}</span>` : "") + (scale.impaired ? `<span class="etc-chip etc-chip-impaired">${esc2(tr2("etc_impaired", "\u53D7\u635F"))}</span>` : "") + peakHtml + `</div><div class="etc-scale-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="etc-scale-bar-fill" style="width:${pct}%"></div></div>` + diffNoteHtml + (scale.note ? `<div class="etc-scale-note">${esc2(scale.note)}</div>` : "") + breakdownHtml
+      );
+    }
+    if (canMutate) {
+      const canRevert = Boolean(scale?.overrideRecordId || scale?.source === "ui") && typeof props.onRevertOrgGrowth === "function";
+      const revertHtml = !canRevert ? "" : revertConfirmPending ? `<button type="button" class="etc-btn etc-btn-danger etc-btn-revert-confirm" data-etc-act="confirm-revert-growth">${esc2(tr2("etc_revertConfirm", "\u786E\u8BA4\u64A4\u56DE\uFF1F"))}</button><button type="button" class="etc-btn etc-btn-ghost" data-etc-act="cancel-revert-growth">${esc2(tr2("etc_cancel", "\u53D6\u6D88"))}</button>` : `<button type="button" class="etc-btn etc-btn-revert" data-etc-act="revert-growth">${esc2(tr2("etc_revertGrowth", "\u64A4\u56DE\u624B\u52A8\u8986\u5199"))}</button>`;
+      parts2.push(
+        `<div class="etc-growth-actions"><button type="button" class="etc-btn etc-btn-record" data-etc-act="toggle-growth-form" aria-expanded="${growthFormOpen ? "true" : "false"}">${esc2(tr2("etc_recordGrowth", "\u624B\u52A8\u767B\u8BB0\u7EC4\u7EC7\u53D8\u8FC1"))}</button>` + revertHtml + `</div>`
+      );
+      if (growthFormOpen) {
+        const tierOpts = SCALE_TIERS.map((tier) => `<option value="${esc2(tier)}"${draftTier === tier ? " selected" : ""}>${esc2(orgScaleTierLabel(tier))}</option>`).join("") + `<option value="auto"${draftTier === "auto" ? " selected" : ""}>\u81EA\u52A8\u91CD\u7B97</option>`;
+        parts2.push(
+          `<div class="etc-growth-form"><div class="etc-growth-row"><select class="etc-growth-tier" data-etc-field="tier">${tierOpts}</select><label class="etc-growth-check"><input type="checkbox" class="etc-growth-dissolved" data-etc-field="dissolved"${draftDissolved ? " checked" : ""}><span>${esc2(tr2("etc_dissolved", "\u5DF2\u8986\u706D/\u89E3\u6563"))}</span></label></div><input type="text" class="etc-growth-note" data-etc-field="note" maxlength="300" value="${esc2(draftNote)}" placeholder="${esc2(tr2("etc_notePlaceholder", "\u586B\u5199\u89C4\u6A21\u53D8\u8FC1\u8BF4\u660E\uFF08\u6700\u591A 300 \u5B57\uFF09\u2026"))}"><div class="etc-rollback-hint">${esc2(tr2("etc_rollbackHint", "\u5220\u697C\u6216\u5207\u5206\u652F\u65F6\u4F1A\u81EA\u52A8\u56DE\u6EDA"))}</div><div class="etc-growth-submit-row"><button type="button" class="etc-btn etc-btn-primary" data-etc-act="submit-growth">${esc2(tr2("etc_save", "\u4FDD\u5B58\u8BB0\u5F55"))}</button><button type="button" class="etc-btn etc-btn-ghost" data-etc-act="cancel-growth">${esc2(tr2("etc_cancel", "\u53D6\u6D88"))}</button></div></div>`
+        );
+      }
+    }
+    return `<section class="etc-section etc-scale-card${scaleChangedCls}">${parts2.join("")}</section>`;
+  };
+  const renderSnapshotBody = (snap, meta, canMutateOrg) => {
+    const { diff } = meta;
+    if (!snap) {
+      const orgOnly = canMutateOrg ? renderScaleSection(null, diff, true) : "";
+      return `<div class="etc-empty">${esc2(tr2("etc_empty", "\u6682\u65E0\u8BE5\u65F6\u523B\u7684\u6863\u6848\u8BB0\u5F55"))}</div>${orgOnly}`;
+    }
+    const sections2 = [];
+    const metaChips = [];
+    if (diff.nameChanged) {
+      metaChips.push(
+        `<span class="etc-meta-chip etc-delta-mod">${deltaBadge("mod")}<span>${esc2(diff.nameChanged.before)} \u2192 ${esc2(diff.nameChanged.after)}</span></span>`
+      );
+    }
+    const effStatus = formatEffectiveStatus(snap);
+    if (diff.statusChanged) {
+      metaChips.push(
+        `<span class="etc-meta-chip etc-delta-mod">${deltaBadge("mod")}<span>${esc2(diff.statusChanged.before || "\u2014")} \u2192 ${esc2(diff.statusChanged.after || "\u2014")}</span></span>`
+      );
+    } else if (!changesOnly && effStatus) {
+      metaChips.push(`<span class="etc-meta-chip">${esc2(effStatus)}</span>`);
+    }
+    if (diff.locationChanged) {
+      metaChips.push(
+        `<span class="etc-meta-chip etc-delta-mod">${deltaBadge("mod")}<span>${esc2(diff.locationChanged.before || "\u2014")} \u2192 ${esc2(diff.locationChanged.after || "\u2014")}</span></span>`
+      );
+    } else if (!changesOnly && snap.locationName) {
+      metaChips.push(`<span class="etc-meta-chip">${esc2(snap.locationName)}</span>`);
+    }
+    if (!changesOnly && snap.aliases && snap.aliases.length > 0) {
+      metaChips.push(`<span class="etc-meta-chip etc-aliases">${esc2(snap.aliases.join(" / "))}</span>`);
+    }
+    if (metaChips.length > 0) {
+      sections2.push(`<div class="etc-meta-row">${metaChips.join("")}</div>`);
+    }
+    const scaleHtml = renderScaleSection(snap, diff, canMutateOrg);
+    if (scaleHtml) sections2.push(scaleHtml);
+    if (diff.leaderChanged) {
+      sections2.push(
+        `<section class="etc-section etc-section-leader"><div class="etc-section-title">${esc2(tr2("etc_leader", "\u9996\u9886"))}</div><div class="etc-item etc-delta-mod">${deltaBadge("mod")}<span>${esc2(diff.leaderChanged.before || "\u2014")} \u2192 ${esc2(diff.leaderChanged.after || "\u2014")}</span></div></section>`
+      );
+    } else if (!changesOnly && snap.leader?.name) {
+      sections2.push(
+        `<section class="etc-section etc-section-leader"><div class="etc-section-title">${esc2(tr2("etc_leader", "\u9996\u9886"))}</div><div class="etc-item">${esc2(snap.leader.name)}</div></section>`
+      );
+    }
+    {
+      const items3 = [];
+      for (const m of snap.members ?? []) {
+        const key2 = String(m.id || m.name).trim();
+        const isAdded = meta.addedMemberKeys.has(key2);
+        if (changesOnly && !isAdded) continue;
+        items3.push(
+          `<span class="etc-tag${isAdded ? " etc-delta-add" : ""}">${isAdded ? deltaBadge("add") : ""}<span>${esc2(m.name)}</span></span>`
+        );
+      }
+      for (const rem of diff.membersRemoved) {
+        items3.push(`<span class="etc-tag etc-delta-rem">${deltaBadge("rem")}<span>${esc2(rem)}</span></span>`);
+      }
+      if (items3.length > 0) {
+        sections2.push(
+          `<section class="etc-section etc-section-members"><div class="etc-section-title">${esc2(tr2("etc_members", "\u6210\u5458"))}</div><div class="etc-tag-list">${items3.join("")}</div></section>`
+        );
+      }
+    }
+    {
+      const items3 = [];
+      for (const te of snap.territories ?? []) {
+        const key2 = String(te.id || te.name).trim();
+        const isAdded = meta.addedTerritoryKeys.has(key2);
+        if (changesOnly && !isAdded) continue;
+        items3.push(
+          `<span class="etc-tag${isAdded ? " etc-delta-add" : ""}">${isAdded ? deltaBadge("add") : ""}<span>${esc2(te.name)}</span></span>`
+        );
+      }
+      for (const rem of diff.territoriesRemoved) {
+        items3.push(`<span class="etc-tag etc-delta-rem">${deltaBadge("rem")}<span>${esc2(rem)}</span></span>`);
+      }
+      if (items3.length > 0) {
+        sections2.push(
+          `<section class="etc-section etc-section-territories"><div class="etc-section-title">${esc2(tr2("etc_territories", "\u9886\u5730/\u636E\u70B9"))}</div><div class="etc-tag-list">${items3.join("")}</div></section>`
+        );
+      }
+    }
+    if (!changesOnly && snap.nature) {
+      const natureFields = [
+        ["\u4E60\u60EF", snap.nature.habits],
+        ["\u5E38\u7528", snap.nature.uses],
+        ["\u5F85\u4EBA", snap.nature.others],
+        ["\u5E95\u7EBF", snap.nature.limits],
+        ["\u8BA4\u77E5", snap.nature.perceives]
+      ];
+      const rows = natureFields.filter(([, v]) => Boolean(v && v.trim())).map(([k, v]) => `<div class="etc-kv"><span class="etc-k">${esc2(k)}</span><span class="etc-v">${esc2(v)}</span></div>`);
+      if (rows.length > 0) {
+        sections2.push(
+          `<section class="etc-section etc-section-nature"><div class="etc-section-title">${esc2(tr2("etc_nature", "\u6027\u683C\u4E0E\u7279\u8D28"))}</div><div class="etc-kv-list">${rows.join("")}</div></section>`
+        );
+      }
+    }
+    {
+      const items3 = [];
+      for (const ab of uniqueStrings(snap.abilities)) {
+        const isAdded = meta.addedAbilities.has(ab);
+        if (changesOnly && !isAdded) continue;
+        items3.push(
+          `<span class="etc-tag${isAdded ? " etc-delta-add" : ""}">${isAdded ? deltaBadge("add") : ""}<span>${esc2(ab)}</span></span>`
+        );
+      }
+      for (const rem of diff.abilitiesRemoved) {
+        items3.push(`<span class="etc-tag etc-delta-rem">${deltaBadge("rem")}<span>${esc2(rem)}</span></span>`);
+      }
+      if (items3.length > 0) {
+        sections2.push(
+          `<section class="etc-section etc-section-abilities"><div class="etc-section-title">${esc2(tr2("etc_abilities", "\u80FD\u529B"))}</div><div class="etc-tag-list">${items3.join("")}</div></section>`
+        );
+      }
+    }
+    {
+      const items3 = [];
+      for (const st of uniqueStrings(snap.combatStatuses)) {
+        const isAdded = meta.addedCombat.has(st);
+        if (changesOnly && !isAdded) continue;
+        items3.push(
+          `<span class="etc-tag${isAdded ? " etc-delta-add" : ""}">${isAdded ? deltaBadge("add") : ""}<span>${esc2(st)}</span></span>`
+        );
+      }
+      for (const rem of diff.combatRemoved) {
+        items3.push(`<span class="etc-tag etc-delta-rem">${deltaBadge("rem")}<span>${esc2(rem)}</span></span>`);
+      }
+      if (items3.length > 0) {
+        sections2.push(
+          `<section class="etc-section etc-section-combat"><div class="etc-section-title">${esc2(tr2("etc_combat", "\u6218\u6597\u72B6\u6001"))}</div><div class="etc-tag-list">${items3.join("")}</div></section>`
+        );
+      }
+    }
+    {
+      const items3 = [];
+      const renderedRemovedKeys = /* @__PURE__ */ new Set();
+      for (const r of snap.relations ?? []) {
+        const key2 = (r.targetId || r.targetName).trim();
+        const isAdded = meta.addedRelKeys.has(key2);
+        const mod = meta.changedRelKeys.get(key2);
+        const isRemoved = r.ended && meta.removedRelKeys.has(key2);
+        if (isRemoved) renderedRemovedKeys.add(key2);
+        if (changesOnly && !isAdded && !mod && !isRemoved) continue;
+        const modeTag = r.identityMode ? `<span class="etc-id-mode">${esc2(identityModeLabel(r.identityMode))}</span>` : "";
+        if (isRemoved) {
+          items3.push(
+            `<div class="etc-item etc-delta-rem">${deltaBadge("rem")}<span>${esc2(r.targetName)}\uFF08${esc2(r.bond)}\uFF09</span>${modeTag}</div>`
+          );
+        } else if (mod) {
+          items3.push(
+            `<div class="etc-item etc-delta-mod">${deltaBadge("mod")}<span>${esc2(r.targetName)}\uFF1A${esc2(mod.before)} \u2192 ${esc2(mod.after)}</span>${modeTag}</div>`
+          );
+        } else if (isAdded) {
+          items3.push(
+            `<div class="etc-item etc-delta-add">${deltaBadge("add")}<span>${esc2(r.targetName)}\uFF08${esc2(r.bond)}\uFF09</span>${modeTag}</div>`
+          );
+        } else {
+          items3.push(
+            `<div class="etc-item${r.ended ? " is-ended" : ""}"><span>${esc2(r.targetName)}\uFF08${esc2(r.bond)}\uFF09</span>${modeTag}</div>`
+          );
+        }
+      }
+      for (const rem of meta.removedRelEntries) {
+        if (renderedRemovedKeys.has(rem.key)) continue;
+        items3.push(`<div class="etc-item etc-delta-rem">${deltaBadge("rem")}<span>${esc2(rem.label)}</span></div>`);
+      }
+      if (!changesOnly && snap.identityLinks && snap.identityLinks.length > 0) {
+        for (const lk of snap.identityLinks) {
+          items3.push(
+            `<div class="etc-item etc-id-link"><span>${esc2(lk.peerName)}</span><span class="etc-id-mode">${esc2(identityModeLabel(lk.mode))}</span>` + (lk.secrecy ? `<span class="etc-id-secrecy">${esc2(lk.secrecy)}</span>` : "") + `</div>`
+          );
+        }
+      }
+      if (items3.length > 0) {
+        sections2.push(
+          `<section class="etc-section etc-section-relations"><div class="etc-section-title">${esc2(tr2("etc_relations", "\u5173\u7CFB"))}</div><div class="etc-list">${items3.join("")}</div></section>`
+        );
+      }
+    }
+    {
+      const items3 = [];
+      if (snap.assets) {
+        if (!changesOnly && snap.assets.accountsRedacted) {
+          items3.push(`<span class="etc-tag etc-redacted">\u8D26\u6237\u5DF2\u9690\u53BB</span>`);
+        }
+        for (const label4 of collectAssetLabels(snap.assets)) {
+          const isAdded = meta.addedAssets.has(label4);
+          if (changesOnly && !isAdded) continue;
+          items3.push(
+            `<span class="etc-tag${isAdded ? " etc-delta-add" : ""}">${isAdded ? deltaBadge("add") : ""}<span>${esc2(label4)}</span></span>`
+          );
+        }
+      }
+      for (const rem of diff.assetsRemoved) {
+        items3.push(`<span class="etc-tag etc-delta-rem">${deltaBadge("rem")}<span>${esc2(rem)}</span></span>`);
+      }
+      if (items3.length > 0) {
+        sections2.push(
+          `<section class="etc-section etc-section-assets"><div class="etc-section-title">${esc2(tr2("etc_assets", "\u8D44\u4EA7\u4E0E\u503A\u52A1"))}</div><div class="etc-tag-list">${items3.join("")}</div></section>`
+        );
+      }
+    }
+    {
+      const items3 = [];
+      const factMap = buildFactMap(snap.facts);
+      for (const [pred, val] of factMap) {
+        const isAdded = meta.addedFactPreds.has(pred);
+        const mod = meta.changedFactPreds.get(pred);
+        if (changesOnly && !isAdded && !mod) continue;
+        if (mod) {
+          items3.push(
+            `<div class="etc-kv etc-delta-mod">${deltaBadge("mod")}<span class="etc-k">${esc2(pred)}</span><span class="etc-v">${esc2(mod.before)} \u2192 ${esc2(mod.after)}</span></div>`
+          );
+        } else if (isAdded) {
+          items3.push(
+            `<div class="etc-kv etc-delta-add">${deltaBadge("add")}<span class="etc-k">${esc2(pred)}</span><span class="etc-v">${esc2(val)}</span></div>`
+          );
+        } else {
+          items3.push(
+            `<div class="etc-kv"><span class="etc-k">${esc2(pred)}</span><span class="etc-v">${esc2(val)}</span></div>`
+          );
+        }
+      }
+      for (const rem of diff.factsRemoved) {
+        items3.push(`<div class="etc-kv etc-delta-rem">${deltaBadge("rem")}<span class="etc-v">${esc2(rem)}</span></div>`);
+      }
+      if (items3.length > 0) {
+        sections2.push(
+          `<section class="etc-section etc-section-facts"><div class="etc-section-title">${esc2(tr2("etc_facts", "\u72B6\u6001\u4E0E\u4E8B\u5B9E"))}</div><div class="etc-kv-list">${items3.join("")}</div></section>`
+        );
+      }
+    }
+    if (!changesOnly && snap.occurrences && snap.occurrences.length > 0) {
+      const items3 = snap.occurrences.map((o) => `<div class="etc-item etc-occ" data-occ-id="${esc2(o.id)}"><span class="etc-occ-when">${esc2(o.when)}</span><span class="etc-occ-title">${esc2(o.title)}</span></div>`);
+      sections2.push(
+        `<section class="etc-section etc-section-events"><div class="etc-section-title">${esc2(tr2("etc_events", "\u672C\u9636\u6BB5\u4E8B\u4EF6"))}</div><div class="etc-list">${items3.join("")}</div></section>`
+      );
+    }
+    if (changesOnly && !diff.hasChanges) {
+      const noChangesNotice = `<div class="etc-empty etc-no-changes">${esc2(tr2("etc_noChanges", "\u4E0E\u4E0A\u4E00\u8282\u70B9\u76F8\u6BD4\u65E0\u660E\u663E\u53D8\u52A8"))}</div>`;
+      return noChangesNotice + sections2.join("");
+    }
+    if (sections2.length === 0) {
+      return `<div class="etc-empty">${esc2(tr2("etc_empty", "\u6682\u65E0\u8BE5\u65F6\u523B\u7684\u6863\u6848\u8BB0\u5F55"))}</div>`;
+    }
+    return sections2.join("");
+  };
+  const render = () => {
+    if (destroyed) return;
+    const activeMs = getActiveMilestone();
+    const prevMs = activeIndex > 0 ? visible[activeIndex - 1] : null;
+    const currSnap = activeMs ? props.getSnapshot(activeMs.tick, activeMs.id) : currentTick !== null ? props.getSnapshot(currentTick) : null;
+    const prevSnap = prevMs ? props.getSnapshot(prevMs.tick, prevMs.id) : null;
+    const meta = computeDiffWithMeta(prevSnap, currSnap);
+    const { diff } = meta;
+    const canMutateOrg = props.entityKind === "organization" && !props.readonly && props.mode === "current" && typeof props.onRecordOrgGrowth === "function";
+    const displayName = currSnap?.name || props.entityName;
+    const displayWhen = currSnap?.when || activeMs?.when || "";
+    const toggleLabel = changesOnly ? tr2("etc_showFull", "\u67E5\u770B\u5B8C\u6574\u6863\u6848") : tr2("etc_changesOnly", "\u4EC5\u770B\u672C\u9636\u6BB5\u53D8\u5316");
+    const prevDisabled = activeIndex <= 0 ? " disabled" : "";
+    const nextDisabled = activeIndex < 0 || activeIndex >= visible.length - 1 ? " disabled" : "";
+    const pillsHtml = visible.map((m, idx) => {
+      const isActive = idx === activeIndex;
+      const tip2 = m.summary ? `${m.when} \xB7 ${m.summary}` : m.when;
+      return `<button type="button" class="etc-pill${isActive ? " is-active" : ""}" data-etc-act="select" data-milestone-id="${esc2(m.id)}" data-tick="${esc2(m.tick)}" data-index="${idx}" data-phase="${esc2(m.phase)}" aria-pressed="${isActive ? "true" : "false"}" title="${esc2(tip2)}"><span class="etc-pill-label">${esc2(m.label)}</span>` + (m.manual ? `<span class="etc-pill-tag etc-pill-manual">${esc2(tr2("etc_manualTag", "\u624B\u52A8"))}</span>` : "") + (m.phase === "future" ? `<span class="etc-pill-tag etc-pill-future">${esc2(tr2("etc_futureTag", "\u672A\u81F3"))}</span>` : "") + `</button>`;
+    }).join("");
+    const stepperHtml = `<div class="etc-stepper" role="group"><button type="button" class="etc-nav etc-prev" data-etc-act="prev" aria-label="${esc2(tr2("etc_prev", "\u4E0A\u4E00\u65F6\u95F4\u70B9"))}" title="${esc2(tr2("etc_prev", "\u4E0A\u4E00\u65F6\u95F4\u70B9"))}"${prevDisabled}>\u2039</button><div class="etc-rail" role="tablist">${pillsHtml}</div><button type="button" class="etc-nav etc-next" data-etc-act="next" aria-label="${esc2(tr2("etc_next", "\u4E0B\u4E00\u65F6\u95F4\u70B9"))}" title="${esc2(tr2("etc_next", "\u4E0B\u4E00\u65F6\u95F4\u70B9"))}"${nextDisabled}>\u203A</button></div>`;
+    const summaryHtml = activeMs?.summary ? `<div class="etc-ms-summary">${esc2(activeMs.summary)}</div>` : "";
+    const bodyHtml = renderSnapshotBody(currSnap, meta, canMutateOrg);
+    container.innerHTML = `<div class="etc-card${props.compact ? " is-compact" : ""}" data-entity-id="${esc2(props.entityId)}" data-entity-kind="${esc2(props.entityKind)}" data-mode="${esc2(props.mode)}"` + (props.readonly ? ` data-readonly="true"` : "") + `><div class="etc-header"><div class="etc-title-group"><span class="etc-title">${esc2(displayName)}</span>` + (displayWhen ? `<span class="etc-when">${esc2(displayWhen)}</span>` : "") + `</div><button type="button" class="etc-btn etc-btn-toggle${changesOnly ? " is-active" : ""}" data-etc-act="toggle-changes" aria-pressed="${changesOnly ? "true" : "false"}">${esc2(toggleLabel)}` + (diff.hasChanges ? `<span class="etc-change-count">${diff.changeCount}</span>` : "") + `</button></div>` + stepperHtml + summaryHtml + `<div class="etc-body">${bodyHtml}</div></div>`;
+    safeScrollActivePill();
+  };
+  const selectIndex = (nextIdx, notify) => {
+    if (destroyed) return;
+    if (nextIdx < 0 || nextIdx >= visible.length) return;
+    if (nextIdx === activeIndex && notify) return;
+    activeIndex = nextIdx;
+    const ms = visible[activeIndex];
+    currentTick = ms.tick;
+    revertConfirmPending = false;
+    render();
+    if (notify) {
+      props.onTimePointChange?.(props.entityId, ms.tick, ms);
+    }
+  };
+  const readGrowthDraftFromDom = () => {
+    const query = container.querySelector;
+    if (typeof query !== "function") return;
+    const tierEl = query.call(container, ".etc-growth-tier");
+    const dissolvedEl = query.call(container, ".etc-growth-dissolved");
+    const noteEl = query.call(container, ".etc-growth-note");
+    if (tierEl && typeof tierEl.value === "string") {
+      const v = tierEl.value.trim();
+      if (v === "auto" || isScaleTier(v)) draftTier = v;
+    }
+    if (dissolvedEl && typeof dissolvedEl.checked === "boolean") {
+      draftDissolved = dissolvedEl.checked;
+    }
+    if (noteEl && typeof noteEl.value === "string") {
+      draftNote = noteEl.value.slice(0, 300);
+    }
+  };
+  const onClick = (ev) => {
+    if (destroyed) return;
+    const target = ev?.target;
+    const btn7 = target?.closest?.("[data-etc-act]");
+    if (!btn7 || btn7.disabled) return;
+    const act = btn7.dataset?.etcAct ?? btn7.getAttribute?.("data-etc-act") ?? "";
+    if (!act) return;
+    if (act === "prev") {
+      if (activeIndex > 0) selectIndex(activeIndex - 1, true);
+      return;
+    }
+    if (act === "next") {
+      if (activeIndex >= 0 && activeIndex < visible.length - 1) selectIndex(activeIndex + 1, true);
+      return;
+    }
+    if (act === "select") {
+      const idxRaw = btn7.dataset?.index ?? btn7.getAttribute?.("data-index");
+      const idx = idxRaw !== null && idxRaw !== void 0 ? Number(idxRaw) : -1;
+      if (Number.isInteger(idx) && idx >= 0 && idx < visible.length) {
+        selectIndex(idx, true);
+      }
+      return;
+    }
+    if (act === "toggle-changes") {
+      changesOnly = !changesOnly;
+      render();
+      return;
+    }
+    const canMutateOrg = props.entityKind === "organization" && !props.readonly && props.mode === "current" && typeof props.onRecordOrgGrowth === "function";
+    if (!canMutateOrg) return;
+    if (act === "toggle-growth-form") {
+      growthFormOpen = !growthFormOpen;
+      revertConfirmPending = false;
+      if (growthFormOpen) {
+        const activeMs = getActiveMilestone();
+        const snap = activeMs ? props.getSnapshot(activeMs.tick, activeMs.id) : currentTick !== null ? props.getSnapshot(currentTick) : null;
+        draftTier = snap?.scale?.tier ?? "local";
+        draftDissolved = Boolean(snap?.scale?.dissolved);
+        draftNote = (snap?.scale?.note ?? "").slice(0, 300);
+      }
+      render();
+      return;
+    }
+    if (act === "cancel-growth") {
+      growthFormOpen = false;
+      render();
+      return;
+    }
+    if (act === "submit-growth") {
+      readGrowthDraftFromDom();
+      const activeMs = getActiveMilestone();
+      const snap = activeMs ? props.getSnapshot(activeMs.tick, activeMs.id) : currentTick !== null ? props.getSnapshot(currentTick) : null;
+      const atTick = activeMs ? activeMs.tick : snap?.tick ?? currentTick ?? 0;
+      const payload2 = {
+        atTick,
+        tier: draftTier,
+        dissolved: draftDissolved,
+        ...snap?.scale?.territoryIds ? { territoryIds: [...snap.scale.territoryIds] } : {},
+        note: draftNote.trim().slice(0, 300)
+      };
+      growthFormOpen = false;
+      render();
+      void Promise.resolve(props.onRecordOrgGrowth?.(props.entityId, payload2)).catch(() => {
+      });
+      return;
+    }
+    if (act === "revert-growth") {
+      if (typeof props.onRevertOrgGrowth !== "function") return;
+      revertConfirmPending = true;
+      render();
+      return;
+    }
+    if (act === "cancel-revert-growth") {
+      revertConfirmPending = false;
+      render();
+      return;
+    }
+    if (act === "confirm-revert-growth") {
+      if (typeof props.onRevertOrgGrowth !== "function") return;
+      const activeMs = getActiveMilestone();
+      const snap = activeMs ? props.getSnapshot(activeMs.tick, activeMs.id) : currentTick !== null ? props.getSnapshot(currentTick) : null;
+      const recordId = snap?.scale?.overrideRecordId;
+      revertConfirmPending = false;
+      render();
+      void Promise.resolve(props.onRevertOrgGrowth(props.entityId, recordId)).catch(() => {
+      });
+    }
+  };
+  const onKeyDown = (ev) => {
+    if (destroyed) return;
+    const key2 = ev?.key;
+    if (key2 !== "ArrowLeft" && key2 !== "ArrowRight" && key2 !== "Home" && key2 !== "End") return;
+    const target = ev?.target;
+    if (target?.closest?.(".etc-growth-form")) return;
+    if (visible.length === 0) return;
+    if (key2 === "ArrowLeft" && activeIndex > 0) {
+      ev.preventDefault?.();
+      selectIndex(activeIndex - 1, true);
+    } else if (key2 === "ArrowRight" && activeIndex < visible.length - 1) {
+      ev.preventDefault?.();
+      selectIndex(activeIndex + 1, true);
+    } else if (key2 === "Home" && activeIndex !== 0) {
+      ev.preventDefault?.();
+      selectIndex(0, true);
+    } else if (key2 === "End" && activeIndex !== visible.length - 1) {
+      ev.preventDefault?.();
+      selectIndex(visible.length - 1, true);
+    }
+  };
+  const onFormChange = (ev) => {
+    if (destroyed) return;
+    const target = ev?.target;
+    const field3 = target?.dataset?.etcField ?? target?.getAttribute?.("data-etc-field");
+    if (!field3) return;
+    if (field3 === "tier" && typeof target?.value === "string") {
+      const v = target.value.trim();
+      if (v === "auto" || isScaleTier(v)) draftTier = v;
+    } else if (field3 === "dissolved" && typeof target?.checked === "boolean") {
+      draftDissolved = target.checked;
+    } else if (field3 === "note" && typeof target?.value === "string") {
+      draftNote = target.value.slice(0, 300);
+    }
+  };
+  container.addEventListener?.("click", onClick);
+  container.addEventListener?.("keydown", onKeyDown);
+  container.addEventListener?.("change", onFormChange);
+  container.addEventListener?.("input", onFormChange);
+  render();
+  return {
+    setActiveTimePoint(tick2, opts) {
+      if (destroyed) return;
+      const targetIdx = resolveMilestoneIndex(visible, tick2, opts?.milestoneId);
+      if (targetIdx < 0) {
+        activeIndex = -1;
+        currentTick = Number.isFinite(tick2) ? tick2 : null;
+        revertConfirmPending = false;
+        render();
+        return;
+      }
+      activeIndex = targetIdx;
+      const ms = visible[activeIndex];
+      currentTick = ms.tick;
+      revertConfirmPending = false;
+      render();
+      if (!opts?.silent) {
+        props.onTimePointChange?.(props.entityId, ms.tick, ms);
+      }
+    },
+    update(patch) {
+      if (destroyed) return;
+      const prevMsId = getActiveMilestone()?.id;
+      props = { ...props, ...patch };
+      visible = filterMilestones(props);
+      if (patch.activeMilestoneId !== void 0 || patch.activeTick !== void 0) {
+        activeIndex = resolveMilestoneIndex(visible, props.activeTick, props.activeMilestoneId);
+      } else if (prevMsId && visible.some((m) => m.id === prevMsId)) {
+        activeIndex = visible.findIndex((m) => m.id === prevMsId);
+      } else {
+        activeIndex = resolveMilestoneIndex(visible, currentTick ?? props.activeTick, props.activeMilestoneId);
+      }
+      currentTick = activeIndex >= 0 ? visible[activeIndex].tick : typeof props.activeTick === "number" && Number.isFinite(props.activeTick) ? props.activeTick : null;
+      const canMutateOrg = props.entityKind === "organization" && !props.readonly && props.mode === "current" && typeof props.onRecordOrgGrowth === "function";
+      if (!canMutateOrg) {
+        growthFormOpen = false;
+        revertConfirmPending = false;
+      }
+      render();
+    },
+    getState() {
+      const milestone = getActiveMilestone();
+      return {
+        activeIndex,
+        activeTick: milestone ? milestone.tick : currentTick,
+        milestone,
+        changesOnly
+      };
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      container.removeEventListener?.("click", onClick);
+      container.removeEventListener?.("keydown", onKeyDown);
+      container.removeEventListener?.("change", onFormChange);
+      container.removeEventListener?.("input", onFormChange);
+      container.innerHTML = "";
+    }
+  };
+}
+
 // src/core/ui/top-layer.ts
 var trackedOpenPopovers = /* @__PURE__ */ new WeakSet();
 function supportsTopLayerPopover(el) {
@@ -47178,7 +48493,7 @@ var KIND_PRIORITY = {
   match: 2,
   guess: 1
 };
-var esc2 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc3 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var clip = (s, n) => [...s].length > n ? [...s].slice(0, n - 1).join("") + "\u2026" : s;
 var textW = (s, px) => [...s].reduce((a, c) => a + (/[\u0000-\u00ff]/.test(c) ? px * 0.56 : px), 0);
 function clipToWidth(s, maxW, px) {
@@ -47608,18 +48923,18 @@ function orderFlowDetails(_pack, top, nodeId) {
   const next = ordered[idx + 1];
   const rank = cur.orderRank ?? cur.tick;
   const byId = new Map(ordered.map((n) => [n.id, n]));
-  const navBtn = (target, label4) => target ? `<button type="button" data-related="${esc2(target.id)}">${label4}</button>` : `<button type="button" disabled>${label4}</button>`;
+  const navBtn = (target, label4) => target ? `<button type="button" data-related="${esc3(target.id)}">${label4}</button>` : `<button type="button" disabled>${label4}</button>`;
   const links = top.edges.filter((e) => e.from === nodeId || e.to === nodeId).map((e) => {
     const isCause = e.to === nodeId;
     const other = byId.get(isCause ? e.from : e.to);
     if (!other) return "";
-    return `<div><b>${isCause ? "\u524D\u56E0" : "\u540E\u7EED"} \xB7 ${esc2(causeLabel(e.note).replace(/前因$/, ""))}</b><button type="button" data-related="${esc2(other.id)}">${esc2(other.title)} \u203A</button>${e.note ? `<small>${esc2(e.note)}</small>` : ""}</div>`;
+    return `<div><b>${isCause ? "\u524D\u56E0" : "\u540E\u7EED"} \xB7 ${esc3(causeLabel(e.note).replace(/前因$/, ""))}</b><button type="button" data-related="${esc3(other.id)}">${esc3(other.title)} \u203A</button>${e.note ? `<small>${esc3(e.note)}</small>` : ""}</div>`;
   }).filter(Boolean).join("");
-  return `<section class="cg-story-nav"><div>${navBtn(prev, "\u2039 \u4E0A\u4E00\u5E55")}<b>\u7B2C ${esc2(rank)} \u5E55</b>${navBtn(next, "\u4E0B\u4E00\u5E55 \u203A")}</div>${links}</section>`;
+  return `<section class="cg-story-nav"><div>${navBtn(prev, "\u2039 \u4E0A\u4E00\u5E55")}<b>\u7B2C ${esc3(rank)} \u5E55</b>${navBtn(next, "\u4E0B\u4E00\u5E55 \u203A")}</div>${links}</section>`;
 }
 
 // src/core/ui/comparison-story.ts
-var esc3 = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+var esc4 = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 var arrow = (type, label4) => '<span class="cg-story-arrow ' + type + '" title="' + label4 + '" aria-label="' + label4 + '"></span>';
 function mountStory(strip, pack2, top, query, open) {
   const data = pack2.overview || packOverview(pack2);
@@ -47655,7 +48970,7 @@ function mountStory(strip, pack2, top, query, open) {
       const connector = !previous ? "" : edge ? link2(edge, edge.from === s.id) : previous === rank - 1 ? arrow("sequence", "\u987A\u4F4D\u5148\u540E\uFF0C\u4E0D\u4EE3\u8868\u56E0\u679C") : '<span class="cg-story-skip">\u2026</span>';
       const count2 = mapped.get(rank)?.length || 0;
       const label4 = count2 ? "\u5BF9\u5E94 " + count2 + " \u5904" : phase(rank);
-      return connector + '<button type="button" class="cg-story-scene" aria-pressed="false" ' + (rank === next ? 'aria-current="step" ' : "") + 'data-story-target="' + rank + '" title="' + esc3(s.title) + " \xB7 " + (count2 ? "\u5B9A\u4F4D\u4E0A\u4E0B\u5BF9\u5E94" : "\u67E5\u770B\u539F\u4F5C\u6458\u8981\u548C\u524D\u56E0") + '"><small>\u7B2C ' + rank + " \u5E55 \xB7 " + label4 + "</small><span>" + esc3(s.title) + "</span></button>";
+      return connector + '<button type="button" class="cg-story-scene" aria-pressed="false" ' + (rank === next ? 'aria-current="step" ' : "") + 'data-story-target="' + rank + '" title="' + esc4(s.title) + " \xB7 " + (count2 ? "\u5B9A\u4F4D\u4E0A\u4E0B\u5BF9\u5E94" : "\u67E5\u770B\u539F\u4F5C\u6458\u8981\u548C\u524D\u56E0") + '"><small>\u7B2C ' + rank + " \u5E55 \xB7 " + label4 + "</small><span>" + esc4(s.title) + "</span></button>";
     });
     strip.classList.add("cg-story-chart");
     strip.innerHTML = "<header><b>\u539F\u4F5C\u987A\u4F4D \xB7 " + (next <= scenes.length ? "\u4E0B\u4E00\u5E55 " + next + " / " + scenes.length : "\u5DF2\u8D70\u5B8C") + '</b><span class="cg-story-caption">\u70B9\u5E55\u5B9A\u4F4D' + (next <= scenes.length ? " \xB7 \u540E\u7EED " + (scenes.length - order.at) + " \u5E55\u968F\u5267\u60C5\u987A\u5EF6" : "") + "</span>" + legend + '<button type="button" data-act="overview">\u67E5\u770B\u5168\u90E8\u5267\u60C5</button><span class="cg-story-goto"><input type="number" min="1" max="' + scenes.length + '" step="1" inputmode="numeric" aria-label="\u8DF3\u5230\u7B2C\u51E0\u5E55" value="' + (visible.includes(focus3) ? focus3 : visible[0] || "") + '"><button type="button" data-story-jump title="\u6309\u5E55\u53F7\u67E5\u770B\u539F\u4F5C\uFF0C\u4E0D\u4F1A\u63A8\u8FDB\u5267\u60C5">\u8DF3\u8F6C</button></span>' + page("\u524D\u4E00\u7EC4", start2 ? ranks[Math.max(0, start2 - 4)] : void 0) + '<button type="button" data-story-next>' + (next <= scenes.length ? "\u56DE\u5230\u4E0B\u4E00\u5E55" : "\u6700\u540E\u4E00\u5E55") + "</button>" + page("\u540E\u4E00\u7EC4", ranks[start2 + 6]) + '</header><div class="cg-story-steps">' + (cards.join("") || "<small>\u987A\u4F4D\u4E2D\u6CA1\u6709\u5339\u914D\u7684\u5267\u60C5\u3002</small>") + "</div>";
@@ -47706,15 +49021,15 @@ function mountStory(strip, pack2, top, query, open) {
     const links = causes.filter((e) => e.to === s.id || e.from === s.id).map((e) => {
       const before = e.to === s.id;
       const other = all.get(before ? e.from : e.to);
-      const title3 = other.rank ? go(other.rank, "\u7B2C " + other.rank + " \u5E55 \xB7 " + esc3(other.title) + " \u203A") : esc3(other.title);
-      return "<div><b>" + (before ? "\u524D\u56E0" : "\u540E\u7EED") + " \xB7 " + causeLabel(e.note).replace(/前因$/, "") + "</b>" + title3 + (e.note ? "<small>" + esc3(e.note) + "</small>" : "") + "</div>";
+      const title3 = other.rank ? go(other.rank, "\u7B2C " + other.rank + " \u5E55 \xB7 " + esc4(other.title) + " \u203A") : esc4(other.title);
+      return "<div><b>" + (before ? "\u524D\u56E0" : "\u540E\u7EED") + " \xB7 " + causeLabel(e.note).replace(/前因$/, "") + "</b>" + title3 + (e.note ? "<small>" + esc4(e.note) + "</small>" : "") + "</div>";
     });
     return '<section class="cg-story-nav"><div>' + go(rank - 1, "\u2039 \u4E0A\u4E00\u5E55") + "<b>\u7B2C " + rank + " \u5E55</b>" + go(rank + 1, "\u4E0B\u4E00\u5E55 \u203A") + "</div>" + links.join("") + "</section>";
   }
   function preview3(rank) {
     const s = scenes[rank - 1];
     if (!s) return "";
-    return '<div class="cg-detailbar"><button data-act="back">\u2039 ' + t("wlBack") + "</button><b>\u539F\u4F5C\u987A\u4F4D \xB7 " + phase(rank) + "</b></div><h3>\u7B2C " + rank + " \u5E55 \xB7 " + esc3(s.title) + '</h3><div class="cg-when">' + (rank >= next ? "\u7B49\u5F85\u5267\u60C5\u89E6\u53D1\uFF0C\u672A\u6392\u5B9A\u65E5\u671F\u3002\u67E5\u770B\u4E0D\u4F1A\u63A8\u8FDB\u672C\u5C40\u3002" : "\u5F53\u524D\u56FE\u4E2D\u65E0\u660E\u786E\u5BF9\u5E94\uFF0C\u4EC5\u67E5\u770B\u539F\u4F5C\u3002") + '</div><p style="white-space:pre-line">' + esc3(s.summary) + '</p><div class="cg-line">' + esc3(s.source || "") + "</div>" + neighbours(rank);
+    return '<div class="cg-detailbar"><button data-act="back">\u2039 ' + t("wlBack") + "</button><b>\u539F\u4F5C\u987A\u4F4D \xB7 " + phase(rank) + "</b></div><h3>\u7B2C " + rank + " \u5E55 \xB7 " + esc4(s.title) + '</h3><div class="cg-when">' + (rank >= next ? "\u7B49\u5F85\u5267\u60C5\u89E6\u53D1\uFF0C\u672A\u6392\u5B9A\u65E5\u671F\u3002\u67E5\u770B\u4E0D\u4F1A\u63A8\u8FDB\u672C\u5C40\u3002" : "\u5F53\u524D\u56FE\u4E2D\u65E0\u660E\u786E\u5BF9\u5E94\uFF0C\u4EC5\u67E5\u770B\u539F\u4F5C\u3002") + '</div><p style="white-space:pre-line">' + esc4(s.summary) + '</p><div class="cg-line">' + esc4(s.source || "") + "</div>" + neighbours(rank);
   }
   render(q ? ranks[0] : Math.min(next, scenes.length));
   return { focus: focus2, preview: preview3, neighbours, first: (rank) => mapped.get(rank)?.[0], has: (rank) => ranks.includes(rank) };
@@ -49811,6 +51126,7 @@ function mountAligned(canvas, data, evidence3, initial, editor, refresh, clearSe
 
 // src/core/ui/graph.ts
 var ORIGIN_KEYS = /* @__PURE__ */ new Set(["player", "gm", "canon", "offscreen", "bootstrap", "intervention"]);
+var ROSTER_PAGE_SIZE = 80;
 var CLOSE_ICON = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 var INTERNAL_HASH_ENTITY_ID_RE = /^(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}$/i;
 var INTERNAL_HASH_ENTITY_ID_EMBEDDED_RE = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/i;
@@ -50375,7 +51691,7 @@ var clipToPx = (s, px, maxPx) => {
   }
   return end > 0 ? chars.slice(0, end).join("") + "\u2026" : "";
 };
-var esc4 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc5 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function erosionDisplayTier(er) {
   if (er.override === "lock_hard") return "locked";
   if (er.policyDowngraded && er.effective === "FREE") return "sandbox";
@@ -50417,8 +51733,8 @@ function graphContent(GL, view, split = false) {
   const shown = (n) => boxEnd(n) >= v.x0 && n.x <= v.x1 && n.y + (n.h ?? NODE_H) >= v.y0 && n.y <= v.y1;
   const lanes3 = allLanes.filter((l) => L.laneY[l][1] > L.laneY[l][0]).map((l, i) => `<rect x="0" y="${L.laneY[l][0]}" width="${L.width}" height="${L.laneY[l][1] - L.laneY[l][0]}" class="cg-lane cg-lane-${i % 2}"/><text x="${Math.max(8, Math.min(v.x0 + 8, L.width - 120))}" y="${L.laneY[l][0] + 18}" class="cg-lane-label">${laneLabel(l)}</text>`).join("");
   const ticks = isOrderFlow ? !v.detail ? "" : L.ticks.filter((tk) => tk.x >= v.x0 - 160 && tk.x <= v.x1 + 40).map(
-    (tk) => `<line x1="${tk.x}" y1="24" x2="${tk.x}" y2="${L.height}" class="cg-tick${tk.major ? " cg-tick-major" : ""}"/><text x="${tk.x + 3}" y="15" class="cg-of-tick${tk.major ? " cg-of-tick-major" : ""}${tk.label.includes("\u4E0B\u4E00\u5E55") ? " cg-of-tick-next" : ""}">${esc4(tk.label)}</text>`
-  ).join("") : split ? !v.detail ? "" : L.ticks.filter((tk) => tk.x >= v.x0 && tk.x <= v.x1).map((tk) => `<line x1="${tk.x}" y1="0" x2="${tk.x}" y2="${L.height}" class="cg-tick${tk.major ? " cg-tick-major" : ""}"/>`).join("") : L.ticks.filter((tk) => tk.x >= v.x0 - 200 && tk.x <= v.x1).map((tk) => `<line x1="${tk.x}" y1="${AXIS_H - 6}" x2="${tk.x}" y2="${L.height}" class="cg-tick${tk.major ? " cg-tick-major" : ""}"/><text x="${tk.x + 3}" y="${AXIS_H - 12}" class="cg-tick-label${tk.major ? " cg-tick-major" : ""}">${esc4(tk.label)}</text>`).join("") + (L.axisStart > LEFT2 && v.x0 <= L.axisStart ? `<text x="${LEFT2}" y="${AXIS_H - 12}" class="cg-tick-label">${t("g_timeUnknown")}</text><line x1="${L.axisStart - 20}" y1="${AXIS_H - 6}" x2="${L.axisStart - 20}" y2="${L.height}" class="cg-tick cg-tick-major"/>` : "");
+    (tk) => `<line x1="${tk.x}" y1="24" x2="${tk.x}" y2="${L.height}" class="cg-tick${tk.major ? " cg-tick-major" : ""}"/><text x="${tk.x + 3}" y="15" class="cg-of-tick${tk.major ? " cg-of-tick-major" : ""}${tk.label.includes("\u4E0B\u4E00\u5E55") ? " cg-of-tick-next" : ""}">${esc5(tk.label)}</text>`
+  ).join("") : split ? !v.detail ? "" : L.ticks.filter((tk) => tk.x >= v.x0 && tk.x <= v.x1).map((tk) => `<line x1="${tk.x}" y1="0" x2="${tk.x}" y2="${L.height}" class="cg-tick${tk.major ? " cg-tick-major" : ""}"/>`).join("") : L.ticks.filter((tk) => tk.x >= v.x0 - 200 && tk.x <= v.x1).map((tk) => `<line x1="${tk.x}" y1="${AXIS_H - 6}" x2="${tk.x}" y2="${L.height}" class="cg-tick${tk.major ? " cg-tick-major" : ""}"/><text x="${tk.x + 3}" y="${AXIS_H - 12}" class="cg-tick-label${tk.major ? " cg-tick-major" : ""}">${esc5(tk.label)}</text>`).join("") + (L.axisStart > LEFT2 && v.x0 <= L.axisStart ? `<text x="${LEFT2}" y="${AXIS_H - 12}" class="cg-tick-label">${t("g_timeUnknown")}</text><line x1="${L.axisStart - 20}" y1="${AXIS_H - 6}" x2="${L.axisStart - 20}" y2="${L.height}" class="cg-tick cg-tick-major"/>` : "");
   const vw = v.vw ?? (Number.isFinite(v.x0) && Number.isFinite(v.x1) ? (v.x1 - v.x0) / 3 : Infinity);
   const minNodeY = isOrderFlow && L.placed.length ? Math.min(...L.placed.map((p) => p.y)) : 30;
   const maxNodeBottom = isOrderFlow && L.placed.length ? Math.max(...L.placed.map((p) => p.y + (p.h ?? NODE_H))) : L.height - 24;
@@ -50449,7 +51765,7 @@ function graphContent(GL, view, split = false) {
     const original = (split || isOrderFlow) && mode === "pack" && e.kind === "enables";
     const label4 = original ? causeLabel(e.note) : e.kind === "precedes" ? "\u987A\u4F4D\u5148\u540E\uFF0C\u4E0D\u4EE3\u8868\u56E0\u679C" : e.kind;
     const marker3 = original && label4 === "AI \u63A8\u5B9A\u524D\u56E0" ? "inferred" : e.kind;
-    return `<path d="${d}" class="cg-edge cg-edge-${esc4(e.kind)}${marker3 !== e.kind ? " cg-edge-inferred" : ""}${e.longSpan ? " cg-edge-long" : ""}" data-from="${esc4(e.from)}" data-to="${esc4(e.to)}" marker-end="url(#cg-arrow-${split ? mode + "-" : ""}${esc4(marker3)})"><title>${esc4(label4)}${e.note ? " \xB7 " + esc4(e.note) : ""}</title></path>`;
+    return `<path d="${d}" class="cg-edge cg-edge-${esc5(e.kind)}${marker3 !== e.kind ? " cg-edge-inferred" : ""}${e.longSpan ? " cg-edge-long" : ""}" data-from="${esc5(e.from)}" data-to="${esc5(e.to)}" marker-end="url(#cg-arrow-${split ? mode + "-" : ""}${esc5(marker3)})"><title>${esc5(label4)}${e.note ? " \xB7 " + esc5(e.note) : ""}</title></path>`;
   }).join("");
   const allowErosion = GL.showErosion !== void 0 ? GL.showErosion : true;
   const clsOf = (n) => (mode === "pack" ? `cg-c-${n.lane}` : `cg-c-${n.lane} cg-s-${n.status}`) + (n.paired?.length ? " cg-paired" : "") + (n.projection ? " cg-projected cg-projected-" + n.projection.kind : "") + (n.orderPhase ? " cg-of-phase-" + n.orderPhase : "") + (allowErosion && n.erosion && !n.masked ? erosionNodeClass(n.erosion) : "");
@@ -50482,22 +51798,22 @@ function graphContent(GL, view, split = false) {
         const prefix3 = p.paired ? "\u2605 " : "\xB7 ";
         const line2 = clipToPx(`${prefix3}${p.title}`, 11, avail);
         const py = n.y + (idx === 0 ? 41 : 58);
-        return line2 ? `<text class="cg-cluster-preview" x="${n.x + 9}" y="${py}">${esc4(line2)}</text>` : "";
+        return line2 ? `<text class="cg-cluster-preview" x="${n.x + 9}" y="${py}">${esc5(line2)}</text>` : "";
       }).join("");
       const ariaLabel = rangeRaw ? `${badgeText} \xB7 ${rangeRaw}` : badgeText;
       const tipText = `${ariaLabel}${previews2.length ? " \xB7 " + previews2.map((p) => p.title).join(" / ") : ""}`;
       const pairedCls = n.paired?.length ? " cg-paired" : "";
-      return `<g class="cg-node cg-cluster-card${pairedCls}" data-id="${esc4(n.id)}" data-cluster="1" tabindex="0" role="button" aria-label="${esc4(ariaLabel)}"><rect class="cg-cluster-stack" x="${n.x + 4}" y="${n.y - 4}" width="${n.w}" height="${h}" rx="8" /><rect class="cg-cluster-bg" x="${n.x}" y="${n.y}" width="${n.w}" height="${h}" rx="8" /><rect class="cg-cluster-badge-bg" x="${n.x + 8}" y="${n.y + 7}" width="${badgeW}" height="18" rx="5" /><text class="cg-cluster-badge" x="${n.x + 15}" y="${n.y + 19.5}">${esc4(badgeText)}</text>` + (rangeText ? `<text class="cg-cluster-range" x="${n.x + n.w - 8}" y="${n.y + 19.5}" text-anchor="end">${esc4(rangeText)}</text>` : "") + previewHtml + `<text class="cg-cluster-cta" x="${n.x + n.w - 8}" y="${n.y + h - 10}" text-anchor="end">${esc4(ctaText)}</text><title>${esc4(tipText)}</title></g>`;
+      return `<g class="cg-node cg-cluster-card${pairedCls}" data-id="${esc5(n.id)}" data-cluster="1" tabindex="0" role="button" aria-label="${esc5(ariaLabel)}"><rect class="cg-cluster-stack" x="${n.x + 4}" y="${n.y - 4}" width="${n.w}" height="${h}" rx="8" /><rect class="cg-cluster-bg" x="${n.x}" y="${n.y}" width="${n.w}" height="${h}" rx="8" /><rect class="cg-cluster-badge-bg" x="${n.x + 8}" y="${n.y + 7}" width="${badgeW}" height="18" rx="5" /><text class="cg-cluster-badge" x="${n.x + 15}" y="${n.y + 19.5}">${esc5(badgeText)}</text>` + (rangeText ? `<text class="cg-cluster-range" x="${n.x + n.w - 8}" y="${n.y + 19.5}" text-anchor="end">${esc5(rangeText)}</text>` : "") + previewHtml + `<text class="cg-cluster-cta" x="${n.x + n.w - 8}" y="${n.y + h - 10}" text-anchor="end">${esc5(ctaText)}</text><title>${esc5(tipText)}</title></g>`;
     }
     const cls = clsOf(n);
     const tx = n.inside ? 8 : n.w + 6;
     const tc = n.inside ? "" : " cg-out";
-    const head = `<g class="cg-node ${cls}${n.inside ? "" : " cg-narrow"}" data-id="${esc4(n.id)}" transform="translate(${n.x},${n.y})"><rect width="${n.w}" height="${NODE_H}" rx="${Math.min(7, n.w / 2)}"/>` + (n.frame ? `<rect class="cg-frame cg-frame-${n.frame.idx % 8}" width="${n.w}" height="5" rx="2"/>` : "");
-    const tip2 = `<title>${esc4(n.title)} \xB7 ${n.projection ? esc4(n.projection.label) + " \xB7 " : ""}${esc4(n.when)}${n.frame ? ` \xB7 ${esc4(n.frame.name)} ${t("g_local")} ${esc4(n.frame.local)}` : ""}</title></g>`;
+    const head = `<g class="cg-node ${cls}${n.inside ? "" : " cg-narrow"}" data-id="${esc5(n.id)}" transform="translate(${n.x},${n.y})"><rect width="${n.w}" height="${NODE_H}" rx="${Math.min(7, n.w / 2)}"/>` + (n.frame ? `<rect class="cg-frame cg-frame-${n.frame.idx % 8}" width="${n.w}" height="5" rx="2"/>` : "");
+    const tip2 = `<title>${esc5(n.title)} \xB7 ${n.projection ? esc5(n.projection.label) + " \xB7 " : ""}${esc5(n.when)}${n.frame ? ` \xB7 ${esc5(n.frame.name)} ${t("g_local")} ${esc5(n.frame.local)}` : ""}</title></g>`;
     const repeats = n.inside && n.w > 1400 ? Array.from({ length: Math.floor((n.w - 400) / 1e3) }, (_, k) => 8 + (k + 1) * 1e3).filter((x) => n.x + x >= v.x0 - 1e3 && n.x + x <= v.x1) : [];
-    return head + (n.inside ? "" : `<rect class="cg-hit" x="${n.w}" width="${boxTextWidth(n, n.title2, n.sub2) + 12}" height="${NODE_H}"/>`) + `<text x="${tx}" y="18" class="cg-node-title${tc}">${esc4(n.title2)}</text><text x="${tx}" y="36" class="cg-node-sub${tc}">${esc4(n.sub2)}</text>` + repeats.map((x) => `<text x="${x}" y="18" class="cg-node-title">${esc4(n.title2)}</text>`).join("") + tip2;
+    return head + (n.inside ? "" : `<rect class="cg-hit" x="${n.w}" width="${boxTextWidth(n, n.title2, n.sub2) + 12}" height="${NODE_H}"/>`) + `<text x="${tx}" y="18" class="cg-node-title${tc}">${esc5(n.title2)}</text><text x="${tx}" y="36" class="cg-node-sub${tc}">${esc5(n.sub2)}</text>` + repeats.map((x) => `<text x="${x}" y="18" class="cg-node-title">${esc5(n.title2)}</text>`).join("") + tip2;
   }).join("");
-  const now = L.nowX !== null ? isOrderFlow ? `<line x1="${L.nowX}" y1="24" x2="${L.nowX}" y2="${L.height}" class="cg-now"/>` : `<line x1="${L.nowX}" y1="0" x2="${L.nowX}" y2="${L.height}" class="cg-now"/><text x="${L.nowX + 4}" y="12" class="cg-now-label">${esc4(nowLabel(g))}</text>` : "";
+  const now = L.nowX !== null ? isOrderFlow ? `<line x1="${L.nowX}" y1="24" x2="${L.nowX}" y2="${L.height}" class="cg-now"/>` : `<line x1="${L.nowX}" y1="0" x2="${L.nowX}" y2="${L.height}" class="cg-now"/><text x="${L.nowX + 4}" y="12" class="cg-now-label">${esc5(nowLabel(g))}</text>` : "";
   const markers = ["enables", "motivates", "precedes", "related", "cause", "inferred"].map((k) => `<marker id="cg-arrow-${split ? mode + "-" : ""}${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="cg-arrow-${k}"/></marker>`).join("");
   return `${band}<defs>${markers}</defs>${lanes3}${ticks}${edges}${split ? now + nodes : nodes + now}`;
 }
@@ -50515,7 +51831,7 @@ function profileLabel(b) {
 function profileBody(b) {
   if (!b) return "";
   const zh = getLang() === "zh";
-  const field3 = (k, x) => x ? '<div class="cg-nfield"><b>' + k + "</b>" + esc4(x) + "</div>" : "";
+  const field3 = (k, x) => x ? '<div class="cg-nfield"><b>' + k + "</b>" + esc5(x) + "</div>" : "";
   const desc2 = b.description && zh ? b.description.replace(/^The player character\.\s*/i, "").trim() : b.description;
   return field3(zh ? "\u7B80\u6863" : "Profile", desc2) + field3(zh ? "\u6700\u8FD1\u63D0\u53CA" : "Last mention", b.last) + field3(zh ? "\u51FA\u5904" : "Source", b.reference);
 }
@@ -50560,12 +51876,12 @@ function pairDetails(g, n) {
     const other = peers2.get(id2);
     const p = n.projection || other?.projection;
     if (!other || !p) return "";
-    return `<div><button type="button" data-related="${esc4(id2)}"><span>${esc4(p.label)}</span>${esc4(other.title)}<b>\u203A</b></button>
-      <small>${esc4(p.reason)}</small>${p.impact ? "<small>\u5F71\u54CD \xB7 " + esc4(p.impact) + "</small>" : ""}</div>`;
+    return `<div><button type="button" data-related="${esc5(id2)}"><span>${esc5(p.label)}</span>${esc5(other.title)}<b>\u203A</b></button>
+      <small>${esc5(p.reason)}</small>${p.impact ? "<small>\u5F71\u54CD \xB7 " + esc5(p.impact) + "</small>" : ""}</div>`;
   }).join("");
   const more = n.projection ? g.nodes.filter((node) => node.id !== n.id && node.projection?.originalId === n.projection.originalId).map((node) => {
     const play = peers2.get(node.paired[0]);
-    return play ? `<button type="button" data-related="${esc4(node.id)}">${esc4(play.title)} \xB7 ${esc4(play.when)}<b>\u203A</b></button>` : "";
+    return play ? `<button type="button" data-related="${esc5(node.id)}">${esc5(play.title)} \xB7 ${esc5(play.when)}<b>\u203A</b></button>` : "";
   }).join("") : "";
   return `<section class="cg-rel cg-pair-info"><b>${n.projection ? "\u5BF9\u5E94\u672C\u5C40\u7ECF\u5386" : "\u5BF9\u5E94\u539F\u4F5C"} \xB7 \u4EC5\u5BF9\u7167\uFF0C\u4E0D\u8868\u793A\u56E0\u679C</b>
     ${rows}${more ? "<b>\u540C\u4E00\u6761\u539F\u4F5C\u7684\u5176\u4ED6\u5BF9\u5E94</b>" + more : ""}</section>`;
@@ -50578,7 +51894,7 @@ function orderStrip(order, query, focus2 = order.at, project = false) {
   const nav = (label4, pos) => '<button type="button" data-order-pos="' + pos + '" ' + (pos < 0 ? "disabled" : "") + ">" + label4 + "</button>";
   return "<header><b>\u539F\u4F5C\u987A\u4F4D \xB7 " + (order.at < order.scenes.length ? "\u4E0B\u4E00\u5E55 " + (order.at + 1) + " / " + order.scenes.length : "\u5DF2\u8D70\u5B8C") + "</b><small>" + (project ? "\u5DF2\u5BF9\u5E94\u7684\u5E55\u501F\u672C\u5C40\u65F6\u95F4\u5BF9\u9F50\uFF0C\u4E0D\u6539\u53D8\u539F\u4F5C\u8FDB\u5EA6\u3002" : "\u4E0B\u65B9\u53EA\u5217\u6709\u65E5\u671F\u7684\u4E8B\u4EF6\u3002\u70B9\u6807\u9898\u770B\u6458\u8981\u3002") + '</small><button type="button" data-act="overview">\u67E5\u770B\u5168\u90E8\u5267\u60C5</button>' + nav("\u524D\u4E00\u7EC4", from ? ids[Math.max(0, from - 4)] : -1) + nav("\u56DE\u5230\u4E0B\u4E00\u5E55", order.at) + nav("\u540E\u4E00\u7EC4", ids[from + 6] ?? -1) + '</header><div class="cg-story-steps">' + (ids.slice(from, from + 6).map((i) => {
     const r = order.scenes[i], state3 = i < order.start ? "\u8D77\u70B9\u524D" : i < order.at ? "\u5DF2\u63A8\u8FDB" : i === order.at ? "\u4E0B\u4E00\u5E55" : "\u5F85\u63A8\u8FDB";
-    return "<details " + (i === order.at ? 'aria-current="step"' : "") + "><summary><small>\u7B2C " + (i + 1) + " \u5E55 \xB7 " + state3 + "</small>" + esc4(r.title) + "</summary><p>" + esc4(r.summary) + "</p>" + (r.cause ? "<small>\u524D\u56E0\u53C2\u8003 \xB7 " + esc4(r.cause) + "</small>" : "") + "<small>" + esc4(r.source) + "</small></details>";
+    return "<details " + (i === order.at ? 'aria-current="step"' : "") + "><summary><small>\u7B2C " + (i + 1) + " \u5E55 \xB7 " + state3 + "</small>" + esc5(r.title) + "</summary><p>" + esc5(r.summary) + "</p>" + (r.cause ? "<small>\u524D\u56E0\u53C2\u8003 \xB7 " + esc5(r.cause) + "</small>" : "") + "<small>" + esc5(r.source) + "</small></details>";
   }).join("") || "<small>\u987A\u4F4D\u4E2D\u6CA1\u6709\u5339\u914D\u7684\u5267\u60C5\u3002</small>") + "</div>";
 }
 function compareLines(pack2, current, query, limit2 = 60) {
@@ -50592,7 +51908,7 @@ function compareLines(pack2, current, query, limit2 = 60) {
       total++;
     }
   }
-  const row2 = (a, side2, full) => "<section><strong>" + (side2 ? "\u672C\u5C40\u7ECF\u5386" : "\u539F\u4F5C\u53C2\u8003") + " \xB7 " + full + (a.length < full ? "\uFF08\u663E\u793A " + a.length + "\uFF09" : "") + "</strong>" + (a.map((n) => "<details><summary><small>" + esc4(n.when || n.short) + " " + (side2 && n.status === "diverged" ? "\xB7 \u53D1\u751F\u504F\u79BB" : "") + "</small>" + esc4(n.title) + "</summary><p>" + esc4(n.summary) + "</p>" + (side2 ? "" : (n.detail || []).map((v) => "<small>" + esc4(v) + "</small>").join("")) + "</details>").join("") || (full ? "<p>\u672C\u6279\u5DF2\u8FBE\u4E0A\u9650\uFF0C\u8BF7\u70B9\u51FB\u4E0B\u65B9\u300C\u663E\u793A\u66F4\u591A\u300D\u3002</p>" : "<p>\u5F53\u5929\u6CA1\u6709\u5BF9\u5E94\u8BB0\u5F55</p>")) + "</section>";
+  const row2 = (a, side2, full) => "<section><strong>" + (side2 ? "\u672C\u5C40\u7ECF\u5386" : "\u539F\u4F5C\u53C2\u8003") + " \xB7 " + full + (a.length < full ? "\uFF08\u663E\u793A " + a.length + "\uFF09" : "") + "</strong>" + (a.map((n) => "<details><summary><small>" + esc5(n.when || n.short) + " " + (side2 && n.status === "diverged" ? "\xB7 \u53D1\u751F\u504F\u79BB" : "") + "</small>" + esc5(n.title) + "</summary><p>" + esc5(n.summary) + "</p>" + (side2 ? "" : (n.detail || []).map((v) => "<small>" + esc5(v) + "</small>").join("")) + "</details>").join("") || (full ? "<p>\u672C\u6279\u5DF2\u8FBE\u4E0A\u9650\uFF0C\u8BF7\u70B9\u51FB\u4E0B\u65B9\u300C\u663E\u793A\u66F4\u591A\u300D\u3002</p>" : "<p>\u5F53\u5929\u6CA1\u6709\u5BF9\u5E94\u8BB0\u5F55</p>")) + "</section>";
   const now = current.nowTick === null ? null : Math.floor(current.nowTick / 1440);
   const cap3 = Number.isFinite(limit2) ? Math.max(1, Math.floor(limit2)) : Infinity;
   let shown = 0;
@@ -50605,7 +51921,7 @@ function compareLines(pack2, current, query, limit2 = 60) {
     shown += takeA.length;
     const takeB = sb.slice(0, cap3 - shown);
     shown += takeB.length;
-    parts2.push("<article " + (d === now ? "data-today" : "") + "><h3>" + (Number.isFinite(d) ? esc4(formatTick(d * 1440, pack2.origin).split(" ")[0]) : "\u65E5\u671F\u5F85\u5B9A") + (d === now ? " \xB7 \u5F53\u524D\u65E5" : "") + "</h3>" + row2(takeA, 0, sa.length) + row2(takeB, 1, sb.length) + "</article>");
+    parts2.push("<article " + (d === now ? "data-today" : "") + "><h3>" + (Number.isFinite(d) ? esc5(formatTick(d * 1440, pack2.origin).split(" ")[0]) : "\u65E5\u671F\u5F85\u5B9A") + (d === now ? " \xB7 \u5F53\u524D\u65E5" : "") + "</h3>" + row2(takeA, 0, sa.length) + row2(takeB, 1, sb.length) + "</article>");
   }
   const more = shown < total ? '<div class="cg-compare-more-wrap"><button type="button" class="menu_button cg-compare-more" data-act="compare-more">\u663E\u793A\u66F4\u591A\uFF08\u5DF2\u663E\u793A ' + shown + " / " + total + " \u7EC4\uFF09</button></div>" : "";
   return '<div class="cg-comparison"><p>\u6309\u540C\u4E00\u5929\u5E76\u6392\u67E5\u770B\u3002\u65F6\u95F4\u63A5\u8FD1\u4E0D\u4EE3\u8868\u4E24\u4EF6\u4E8B\u76F8\u540C\u3002\u70B9\u6807\u9898\u67E5\u770B\u8BE6\u60C5\u3002</p>' + (pack2.order ? "<p>\u987A\u4F4D\u5267\u60C5\u8BF7\u770B\u4E0A\u65B9\uFF0C\u65E5\u671F\u4E0D\u4F1A\u63A8\u52A8\u5B83\u4EEC\u3002</p>" : !pack2.nodes.length ? "<p>\u672C\u5C40\u672A\u8F7D\u5165\u539F\u4F5C\u4E8B\u4EF6\u3002\u8BF7\u5230\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u6253\u5F00\u300C\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u52A0\u5165\u672C\u5C40\u3002</p>" : "") + parts2.join("") + more + (days.size ? "" : "<p>\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55</p>") + "</div>";
@@ -50665,11 +51981,86 @@ var GraphPanel = class {
     return this.mode === "pack" ? "canon" : this.sharedOnly ? "shared" : "story";
   }
   relations;
-  relationRows(spoilers) {
-    if (this.relations === void 0) {
-      const overlay = this.mode === "current" && !this.sharedOnly ? this.includeCanonBase : false;
-      this.relations = this.getRelations(spoilers, this.relationScope, overlay);
+  relationsKey = "";
+  communitiesKey = "";
+  membersCache;
+  natureCache;
+  livingWorldCache;
+  overviewBuildCache;
+  membersLimit = ROSTER_PAGE_SIZE;
+  natureLimit = ROSTER_PAGE_SIZE;
+  invalidateDataCaches(scope2 = "all") {
+    if (scope2 === "all" || scope2 === "relations") {
+      this.relations = void 0;
+      this.relationsKey = "";
+      this.cachedOverview = null;
+      this.overviewLoaded = false;
+      this.communitiesKey = "";
     }
+    if (scope2 === "all" || scope2 === "members") {
+      this.membersCache?.clear();
+      this.natureCache?.clear();
+    }
+    if (scope2 === "all") {
+      this.livingWorldCache?.clear();
+      this.overviewBuildCache?.clear();
+    }
+    if (scope2 === "all" || scope2 === "compare") {
+      this.projectionTracks = void 0;
+      this.comparePlan = null;
+      this.compareBasePlan = null;
+      this.compareSourceTracks = null;
+      this.alignmentMarksCache = void 0;
+      this.orderFlowBundle = void 0;
+      this.orderFlowTop = void 0;
+    }
+  }
+  membersData(spoilers) {
+    const key2 = `${this.mode ?? "current"}|${spoilers ? "1" : "0"}`;
+    if (this.membersCache?.has(key2)) return this.membersCache.get(key2) ?? null;
+    const val = this.getMembers(spoilers);
+    if (!this.membersCache) this.membersCache = /* @__PURE__ */ new Map();
+    this.membersCache.set(key2, val);
+    return val;
+  }
+  natureData(spoilers) {
+    const key2 = `${this.mode ?? "current"}|${spoilers ? "1" : "0"}`;
+    if (this.natureCache?.has(key2)) return this.natureCache.get(key2) ?? null;
+    const val = this.getNature(spoilers);
+    if (!this.natureCache) this.natureCache = /* @__PURE__ */ new Map();
+    this.natureCache.set(key2, val);
+    return val;
+  }
+  livingWorldData(spoilers) {
+    if (!this.livingWorld) return null;
+    const key2 = `${this.mode ?? "current"}|${spoilers ? "1" : "0"}`;
+    if (this.livingWorldCache?.has(key2)) return this.livingWorldCache.get(key2) ?? null;
+    let val = null;
+    try {
+      val = this.livingWorld.read(spoilers);
+    } catch {
+      val = null;
+    }
+    if (!this.livingWorldCache) this.livingWorldCache = /* @__PURE__ */ new Map();
+    this.livingWorldCache.set(key2, val);
+    return val;
+  }
+  overviewData(d) {
+    const scopeMode = this.comparing ? "compare" : this.mode ?? "current";
+    const key2 = `${scopeMode}|${d.spoilers ? "1" : "0"}`;
+    const hit2 = this.overviewBuildCache?.get(key2);
+    if (hit2) return hit2;
+    const built = buildOverview(d.pack, d.current, scopeMode);
+    if (!this.overviewBuildCache) this.overviewBuildCache = /* @__PURE__ */ new Map();
+    this.overviewBuildCache.set(key2, built);
+    return built;
+  }
+  relationRows(spoilers) {
+    const overlay = this.mode === "current" && !this.sharedOnly ? this.includeCanonBase : false;
+    const key2 = `${this.mode ?? "current"}|${spoilers ? "1" : "0"}|${this.relationScope}|${overlay ? "1" : "0"}`;
+    if (this.relations !== void 0 && this.relationsKey === key2) return this.relations;
+    this.relations = this.getRelations(spoilers, this.relationScope, overlay);
+    this.relationsKey = key2;
     return this.relations;
   }
   filteredRelationRows(spoilers) {
@@ -50760,6 +52151,205 @@ var GraphPanel = class {
   onCausalBackfill;
   livingWorld;
   getCommunities;
+  getEntityTimeline;
+  onRecordOrgGrowth;
+  onRevertOrgGrowth;
+  onEntityTimePointChange;
+  timelineCards = [];
+  timelineSlotMap;
+  expandedOrgIds;
+  expandedPersonIds;
+  disposeTimelineCards() {
+    if (Array.isArray(this.timelineCards)) {
+      for (const card3 of this.timelineCards) {
+        try {
+          card3.destroy();
+        } catch {
+        }
+      }
+      this.timelineCards.length = 0;
+    }
+    this.timelineSlotMap?.clear();
+  }
+  disposeTimelineSlot(slot) {
+    if (!slot) return;
+    const existing = this.timelineSlotMap?.get(slot);
+    if (existing) {
+      try {
+        existing.destroy();
+      } catch {
+      }
+      this.timelineSlotMap?.delete(slot);
+      if (Array.isArray(this.timelineCards)) {
+        const idx = this.timelineCards.indexOf(existing);
+        if (idx >= 0) this.timelineCards.splice(idx, 1);
+      }
+    } else {
+      slot.innerHTML = "";
+    }
+  }
+  mountTimelineInto(slot, entityId, entityKind2, opts) {
+    if (!this.getEntityTimeline || !entityId) return false;
+    this.disposeTimelineSlot(slot);
+    const mode = this.mode ?? "current";
+    const spoilers = Boolean(this.loaded?.spoilers);
+    let data = null;
+    try {
+      data = this.getEntityTimeline({ entityId, entityKind: entityKind2, mode, spoilers });
+    } catch {
+      return false;
+    }
+    if (!data) return false;
+    const readonly = Boolean(this.preview || mode === "pack");
+    const refreshSlotAfterMutation = (focusTick) => {
+      if (!slot.isConnected) return;
+      const ctrl2 = this.timelineSlotMap?.get(slot);
+      if (!ctrl2 || !this.getEntityTimeline) return;
+      const nextMode = this.mode ?? "current";
+      const nextSpoilers = Boolean(this.loaded?.spoilers);
+      let nextData = null;
+      try {
+        nextData = this.getEntityTimeline({ entityId, entityKind: entityKind2, mode: nextMode, spoilers: nextSpoilers });
+      } catch {
+        return;
+      }
+      if (!nextData) return;
+      const targetTick = focusTick ?? ctrl2.getState().activeTick ?? nextData.nowTick ?? void 0;
+      ctrl2.update({
+        entityName: nextData.entityName,
+        milestones: nextData.milestones,
+        getSnapshot: nextData.getSnapshot,
+        activeTick: targetTick,
+        activeMilestoneId: void 0,
+        spoilers: nextSpoilers,
+        mode: nextMode,
+        readonly: Boolean(this.preview || nextMode === "pack")
+      });
+    };
+    const ctrl = mountEntityTimelineCard(slot, {
+      entityId: data.entityId || entityId,
+      entityKind: data.entityKind || entityKind2,
+      entityName: data.entityName,
+      milestones: data.milestones,
+      activeTick: opts?.activeTick ?? data.nowTick ?? void 0,
+      getSnapshot: data.getSnapshot,
+      onTimePointChange: (eid, tick2, milestone) => this.onEntityTimePointChange?.(eid, tick2, milestone),
+      onRecordOrgGrowth: this.onRecordOrgGrowth ? async (orgId, payload2) => {
+        await this.onRecordOrgGrowth?.(orgId, payload2);
+        this.invalidateDataCaches("all");
+        refreshSlotAfterMutation(payload2.atTick);
+      } : void 0,
+      onRevertOrgGrowth: this.onRevertOrgGrowth ? async (orgId, recordId) => {
+        await this.onRevertOrgGrowth?.(orgId, recordId);
+        this.invalidateDataCaches("all");
+        refreshSlotAfterMutation();
+      } : void 0,
+      spoilers,
+      mode,
+      compact: opts?.compact,
+      readonly
+    });
+    if (!Array.isArray(this.timelineCards)) this.timelineCards = [];
+    this.timelineCards.push(ctrl);
+    if (!this.timelineSlotMap) this.timelineSlotMap = /* @__PURE__ */ new Map();
+    this.timelineSlotMap.set(slot, ctrl);
+    return true;
+  }
+  toggleOrgTimeline(btn7, entityId, forceOpen = false) {
+    if (!entityId || !this.getEntityTimeline) return;
+    if (!this.expandedOrgIds) this.expandedOrgIds = /* @__PURE__ */ new Set();
+    const tr3 = btn7.closest("tr");
+    if (tr3) {
+      const next = tr3.nextElementSibling;
+      const isOpen2 = Boolean(next?.classList?.contains("cg-org-expand-row") && next.dataset?.entityId === entityId);
+      if (isOpen2 && !forceOpen) {
+        this.disposeTimelineSlot(next.querySelector(".cg-org-timeline-slot"));
+        next.remove();
+        this.expandedOrgIds.delete(entityId);
+        btn7.textContent = t("cg_timelineBtn");
+        btn7.setAttribute("aria-expanded", "false");
+        return;
+      }
+      if (isOpen2) return;
+      tr3.insertAdjacentHTML(
+        "afterend",
+        `<tr class="cg-org-expand-row" data-entity-id="${esc5(entityId)}"><td colspan="4"><div class="cg-org-timeline-slot"></div></td></tr>`
+      );
+      const expandRow = tr3.nextElementSibling;
+      const slot2 = expandRow?.querySelector(".cg-org-timeline-slot") ?? null;
+      if (slot2 && this.mountTimelineInto(slot2, entityId, "organization", { activeTick: this.data[this.mode]?.nowTick ?? void 0 })) {
+        this.expandedOrgIds.add(entityId);
+        btn7.textContent = t("cg_timelineHide");
+        btn7.setAttribute("aria-expanded", "true");
+      } else {
+        expandRow?.remove();
+        this.expandedOrgIds.delete(entityId);
+      }
+      return;
+    }
+    const card3 = btn7.closest(".cg-nperson");
+    const slot = card3?.querySelector(".cg-org-timeline-slot") ?? null;
+    if (!slot) return;
+    const isOpen = !slot.hidden && Boolean(this.timelineSlotMap?.has(slot));
+    if (isOpen && !forceOpen) {
+      this.disposeTimelineSlot(slot);
+      slot.hidden = true;
+      this.expandedOrgIds.delete(entityId);
+      btn7.textContent = t("cg_timelineBtn");
+      btn7.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (isOpen) return;
+    slot.hidden = false;
+    if (this.mountTimelineInto(slot, entityId, "organization", { activeTick: this.data[this.mode]?.nowTick ?? void 0 })) {
+      this.expandedOrgIds.add(entityId);
+      btn7.textContent = t("cg_timelineHide");
+      btn7.setAttribute("aria-expanded", "true");
+    } else {
+      slot.hidden = true;
+      this.expandedOrgIds.delete(entityId);
+    }
+  }
+  togglePersonTimeline(btn7, entityId, forceOpen = false) {
+    if (!entityId || !this.getEntityTimeline) return;
+    if (!this.expandedPersonIds) this.expandedPersonIds = /* @__PURE__ */ new Set();
+    const card3 = btn7.closest(".cg-nperson");
+    const slot = card3?.querySelector(".cg-person-timeline-slot") ?? null;
+    if (!slot) return;
+    const isOpen = !slot.hidden && Boolean(this.timelineSlotMap?.has(slot));
+    if (isOpen && !forceOpen) {
+      this.disposeTimelineSlot(slot);
+      slot.hidden = true;
+      this.expandedPersonIds.delete(entityId);
+      btn7.textContent = t("cg_timelineBtn");
+      btn7.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (isOpen) return;
+    slot.hidden = false;
+    if (this.mountTimelineInto(slot, entityId, "person", { activeTick: this.data[this.mode]?.nowTick ?? void 0 })) {
+      this.expandedPersonIds.add(entityId);
+      btn7.textContent = t("cg_timelineHide");
+      btn7.setAttribute("aria-expanded", "true");
+    } else {
+      slot.hidden = true;
+      this.expandedPersonIds.delete(entityId);
+    }
+  }
+  restoreExpandedTimelines(canvas) {
+    if (!this.getEntityTimeline) return;
+    if (this.panel === "members" && this.expandedOrgIds?.size) {
+      for (const btn7 of canvas.querySelectorAll('[data-act="org-timeline"]')) {
+        const eid = btn7.dataset.entityId || "";
+        if (eid && this.expandedOrgIds.has(eid)) this.toggleOrgTimeline(btn7, eid, true);
+      }
+    } else if (this.panel === "nature" && this.expandedPersonIds?.size) {
+      for (const btn7 of canvas.querySelectorAll('[data-act="person-timeline"]')) {
+        const eid = btn7.dataset.entityId || "";
+        if (eid && this.expandedPersonIds.has(eid)) this.togglePersonTimeline(btn7, eid, true);
+      }
+    }
+  }
   openAt(opts = {}) {
     if (!this.isOpen()) this.toggle(true);
     if (opts.comparing !== void 0) {
@@ -50770,7 +52360,12 @@ var GraphPanel = class {
       }
     }
     if (opts.mode && this.data[opts.mode]) {
-      if (opts.mode !== this.mode) this.focusedCommunityId = "";
+      if (opts.mode !== this.mode) {
+        this.focusedCommunityId = "";
+        this.invalidateDataCaches("relations");
+        this.membersLimit = ROSTER_PAGE_SIZE;
+        this.natureLimit = ROSTER_PAGE_SIZE;
+      }
       this.mode = opts.mode;
       if (opts.comparing === void 0) this.comparing = false;
     }
@@ -50848,6 +52443,9 @@ var GraphPanel = class {
       this.refresh();
       this.el.focus({ preventScroll: true });
     } else {
+      this.disposeTimelineCards();
+      this.expandedOrgIds?.clear();
+      this.expandedPersonIds?.clear();
       this.teardownNetCanvas();
       this.resize?.disconnect();
       this.storyObserver?.disconnect();
@@ -50880,15 +52478,15 @@ var GraphPanel = class {
       this.el.classList.remove("cg-focus-mode");
       this.el.replaceChildren();
       this.loaded = void 0;
-      this.relations = void 0;
+      this.invalidateDataCaches("all");
+      this.membersLimit = ROSTER_PAGE_SIZE;
+      this.natureLimit = ROSTER_PAGE_SIZE;
       this.sharedOnly = false;
       this.includeCanonBase = false;
       this.playedOnly = false;
       this.factionsView = false;
       this.factionsFilter = "all";
       this.focusedCommunityId = "";
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
       this.activeCommunityOverlay = void 0;
       this.selectedVertex = -1;
       this.focusedVertex = false;
@@ -50897,17 +52495,10 @@ var GraphPanel = class {
       this.list = this.filtered = this.GL = null;
       this.data = { current: null, pack: null };
       this.mapControl = void 0;
-      this.projectionTracks = void 0;
       this.compareView = "auto";
       this.includeGuesses = false;
       this.resolvedCompareView = "calendar";
       this.clearCompareExpand();
-      this.comparePlan = null;
-      this.compareBasePlan = null;
-      this.compareSourceTracks = null;
-      this.alignmentMarksCache = void 0;
-      this.orderFlowBundle = void 0;
-      this.orderFlowTop = void 0;
       this.story = void 0;
     }
   }
@@ -50972,6 +52563,9 @@ var GraphPanel = class {
     }
   }
   destroy() {
+    this.disposeTimelineCards();
+    this.expandedOrgIds?.clear();
+    this.expandedPersonIds?.clear();
     this.teardownNetCanvas();
     this.resize?.disconnect();
     this.resize = void 0;
@@ -51031,15 +52625,16 @@ var GraphPanel = class {
   }
   communityOverview(spoilers) {
     if (!this.getCommunities) return null;
-    if (!this.overviewLoaded) {
-      const overlay = this.mode === "current" && !this.sharedOnly ? this.includeCanonBase : false;
-      try {
-        this.cachedOverview = this.getCommunities(spoilers, this.relationScope, overlay);
-      } catch {
-        this.cachedOverview = null;
-      }
-      this.overviewLoaded = true;
+    const overlay = this.mode === "current" && !this.sharedOnly ? this.includeCanonBase : false;
+    const key2 = `${this.mode ?? "current"}|${spoilers ? "1" : "0"}|${this.relationScope}|${overlay ? "1" : "0"}`;
+    if (this.overviewLoaded && this.communitiesKey === key2) return this.cachedOverview;
+    try {
+      this.cachedOverview = this.getCommunities(spoilers, this.relationScope, overlay);
+    } catch {
+      this.cachedOverview = null;
     }
+    this.overviewLoaded = true;
+    this.communitiesKey = key2;
     return this.cachedOverview;
   }
   buildCommunityOverlay(overview2) {
@@ -51132,7 +52727,7 @@ var GraphPanel = class {
         warnEl.setAttribute("title", tip2);
         warnEl.setAttribute("aria-label", tip2);
       } else if (allBtn) {
-        allBtn.insertAdjacentHTML("afterend", `<span class="cn-all-warn" title="${esc4(tip2)}" aria-label="${esc4(tip2)}">\u26A0</span>`);
+        allBtn.insertAdjacentHTML("afterend", `<span class="cn-all-warn" title="${esc5(tip2)}" aria-label="${esc5(tip2)}">\u26A0</span>`);
       }
     } else if (warnEl) {
       warnEl.remove();
@@ -51351,6 +52946,12 @@ var GraphPanel = class {
   openVertex(index) {
     const net = this.network, v = net?.nodes[index];
     if (!net || !v) return;
+    let sourceTick;
+    if (this.selected) {
+      const prevNode = this.filtered?.nodes.find((n) => n.id === this.selected) ?? this.data[this.mode]?.nodes.find((n) => n.id === this.selected);
+      if (prevNode && Number.isFinite(prevNode.tick)) sourceTick = prevNode.tick;
+    }
+    this.disposeTimelineCards();
     this.selectedVertex = index;
     if (this.el.clientWidth <= 1030 && !this.netSettings.fold) this.toggleLayers();
     const detail = this.el.querySelector(".cg-detail");
@@ -51358,10 +52959,24 @@ var GraphPanel = class {
     else {
       this.selected = this.armed = null;
       detail.hidden = false;
-      detail.innerHTML = `<div class="cg-detailbar"><button data-act="back">\u2039 ${t("wlBack")}</button><b>${t("net" + v.kind)}</b></div><h3>${esc4(v.title)}</h3>`;
+      detail.innerHTML = `<div class="cg-detailbar"><button data-act="back">\u2039 ${t("wlBack")}</button><b>${t("net" + v.kind)}</b></div><h3>${esc5(v.title)}</h3>`;
     }
     const center2 = `<button data-act="net-center" data-at="${index}">${t("netCenter")}</button>`;
     detail.querySelector("h3")?.insertAdjacentHTML("afterend", center2);
+    const entityId = v.kind === "Person" || v.kind === "Organization" ? vertexEntityId(v) : null;
+    if (entityId && this.getEntityTimeline) {
+      const centerBtn = detail.querySelector('[data-act="net-center"]');
+      if (centerBtn) centerBtn.insertAdjacentHTML("afterend", '<div class="cg-detail-timeline"></div>');
+      else detail.insertAdjacentHTML("beforeend", '<div class="cg-detail-timeline"></div>');
+      const slot = detail.querySelector(".cg-detail-timeline");
+      if (slot) {
+        const mounted = this.mountTimelineInto(slot, entityId, v.kind === "Organization" ? "organization" : "person", {
+          compact: true,
+          activeTick: sourceTick ?? this.data[this.mode]?.nowTick ?? void 0
+        });
+        if (!mounted) slot.remove();
+      }
+    }
     detail.insertAdjacentHTML("beforeend", netDetails(net, v));
     detail.scrollTop = 0;
     this.markVertex(index);
@@ -51396,8 +53011,8 @@ var GraphPanel = class {
         ["canon", "cmpBalanceCanon", "cmpBalanceCanonTip"],
         ["play", "cmpBalancePlay", "cmpBalancePlayTip"]
       ];
-      const balanceSeg = this.panel === "map" && !isOrderFlow ? `<div class="cg-balance-seg" role="group" aria-label="${esc4(t("cmpBalanceLabel"))}">` + balanceModes.map(
-        ([m, labelKey, tipKey]) => `<button type="button" class="cg-balance-btn${m === this.compareBalance ? " is-on" : ""}" data-compare-balance="${m}" aria-pressed="${m === this.compareBalance}" title="${esc4(t(tipKey))}">${esc4(t(labelKey))}</button>`
+      const balanceSeg = this.panel === "map" && !isOrderFlow ? `<div class="cg-balance-seg" role="group" aria-label="${esc5(t("cmpBalanceLabel"))}">` + balanceModes.map(
+        ([m, labelKey, tipKey]) => `<button type="button" class="cg-balance-btn${m === this.compareBalance ? " is-on" : ""}" data-compare-balance="${m}" aria-pressed="${m === this.compareBalance}" title="${esc5(t(tipKey))}">${esc5(t(labelKey))}</button>`
       ).join("") + `</div>` : "";
       return `<div class="cn-bar cg-compare-bar">
         <strong>\u4E0A\u4E0B\u5BF9\u7167</strong>${controls}${balanceSeg}<span class="cg-compare-hint">${hint}</span>
@@ -51419,23 +53034,23 @@ var GraphPanel = class {
         const panelW = this.el.clientWidth || (typeof innerWidth === "number" ? innerWidth : 1200);
         const stageW = Math.max(300, panelW - (this.netSettings.fold || this.narrow() ? 0 : 216));
         const pageSize3 = networkPageSize(stageW);
-        const warnHtml = totalCount > LARGE_SHOW_ALL_WARN_THRESHOLD ? `<span class="cn-all-warn" title="${esc4(t("netShowAllWarn"))}" aria-label="${esc4(t("netShowAllWarn"))}">\u26A0</span>` : "";
-        modeSeg = `<div class="cn-mode-seg" role="group" aria-label="${esc4(t("netGraph"))}"><button type="button" data-act="net-paged" aria-pressed="${!this.netSettings.showAll}">${esc4(t("netPagedCount").replace("{n}", String(pageSize3)))}</button><button type="button" data-act="net-show-all" aria-pressed="${this.netSettings.showAll}">${esc4(t("netShowAllCount").replace("{n}", String(totalCount)))}</button>` + warnHtml + `</div>`;
+        const warnHtml = totalCount > LARGE_SHOW_ALL_WARN_THRESHOLD ? `<span class="cn-all-warn" title="${esc5(t("netShowAllWarn"))}" aria-label="${esc5(t("netShowAllWarn"))}">\u26A0</span>` : "";
+        modeSeg = `<div class="cn-mode-seg" role="group" aria-label="${esc5(t("netGraph"))}"><button type="button" data-act="net-paged" aria-pressed="${!this.netSettings.showAll}">${esc5(t("netPagedCount").replace("{n}", String(pageSize3)))}</button><button type="button" data-act="net-show-all" aria-pressed="${this.netSettings.showAll}">${esc5(t("netShowAllCount").replace("{n}", String(totalCount)))}</button>` + warnHtml + `</div>`;
       }
     }
-    const playedOnlyToggle = this.panel === "map" && this.web && !this.comparing && this.mode === "current" ? `<label class="cn-played-only" title="${esc4(t("netPlayedOnlyTip"))}"><input type="checkbox" class="cn-played-only-input" ${this.playedOnly ? "checked" : ""}><span>${esc4(t("netPlayedOnly"))}</span></label>` : "";
+    const playedOnlyToggle = this.panel === "map" && this.web && !this.comparing && this.mode === "current" ? `<label class="cn-played-only" title="${esc5(t("netPlayedOnlyTip"))}"><input type="checkbox" class="cn-played-only-input" ${this.playedOnly ? "checked" : ""}><span>${esc5(t("netPlayedOnly"))}</span></label>` : "";
     let commColorBtn = "";
     if (this.panel === "relations" && this.web && this.loaded && this.getCommunities) {
       const overview2 = this.communityOverview(this.loaded.spoilers);
       if (overview2 && overview2.communities.length > 0) {
-        commColorBtn = `<button type="button" class="cn-comm-color-btn${this.netSettings.colorByCommunity ? " is-on" : ""}" data-act="toggle-community-color" aria-pressed="${!!this.netSettings.colorByCommunity}">${esc4(t("graph.factionsColorToggle"))}</button>`;
+        commColorBtn = `<button type="button" class="cn-comm-color-btn${this.netSettings.colorByCommunity ? " is-on" : ""}" data-act="toggle-community-color" aria-pressed="${!!this.netSettings.colorByCommunity}">${esc5(t("graph.factionsColorToggle"))}</button>`;
       }
     }
-    const aliasJump = this.panel === "relations" && this.onOpenAtlas ? `<button type="button" class="cg-alias-jump" data-act="open-atlas-aliases" title="${esc4(t("mergeAliasesTip"))}">${esc4(t("mergeAliasesJump"))}</button>` : "";
+    const aliasJump = this.panel === "relations" && this.onOpenAtlas ? `<button type="button" class="cg-alias-jump" data-act="open-atlas-aliases" title="${esc5(t("mergeAliasesTip"))}">${esc5(t("mergeAliasesJump"))}</button>` : "";
     const hasFactions = this.panel === "relations" && !!this.getCommunities;
     const classicActive = this.panel === "map" ? !this.web : this.table && !this.factionsActive;
     const viewsHtml = hasFactions ? `<div class="cn-views"><button type="button" data-act="web"${this.web ? ' class="is-on"' : ""} aria-pressed="${this.web}">${t("netGraph")}</button>
-      <button type="button" data-act="factions"${this.factionsActive ? ' class="is-on"' : ""} aria-pressed="${this.factionsActive}">${esc4(t("graph.factionsView"))}</button>
+      <button type="button" data-act="factions"${this.factionsActive ? ' class="is-on"' : ""} aria-pressed="${this.factionsActive}">${esc5(t("graph.factionsView"))}</button>
       <button type="button" data-act="classic"${classicActive ? ' class="is-on"' : ""} aria-pressed="${classicActive}">${t("netTable")}</button></div>` : `<div class="cn-views"><button data-act="web" aria-pressed="${this.web}">${t("netGraph")}</button>
       <button data-act="classic" aria-pressed="${!this.web}">${t(this.panel === "map" ? "netTime" : "netTable")}</button></div>`;
     return `<div class="cn-bar">
@@ -51482,14 +53097,14 @@ var GraphPanel = class {
       (m) => [m.title, m.summary, m.account || "", m.when, m.short || "", ...(m.refs || []).map((r) => r.name)].join(" ").toLowerCase().includes(q)
     ) : members;
     if (!list2.length) {
-      return `<div class="cg-cluster-empty">${esc4(t("cmpClusterEmpty"))}</div>`;
+      return `<div class="cg-cluster-empty">${esc5(t("cmpClusterEmpty"))}</div>`;
     }
-    const pairedLabel = esc4(t("cmpClusterPaired"));
+    const pairedLabel = esc5(t("cmpClusterPaired"));
     return list2.map((m) => {
       const isPaired = !!(m.paired && m.paired.length);
       const whenText = m.short || m.when || "";
       const sumText = m.account || m.summary || "";
-      return `<button type="button" class="cg-cluster-item" data-cluster-member="${esc4(m.id)}"><span class="cg-cluster-item-top"><span>${esc4(m.title)}</span>${whenText ? `<span class="cg-cluster-item-when">${esc4(whenText)}</span>` : ""}</span>` + (isPaired ? `<span class="cg-cluster-paired-tag">${pairedLabel}</span>` : "") + (sumText ? `<span class="cg-cluster-item-sum">${esc4(clip2(sumText, 90))}</span>` : "") + `</button>`;
+      return `<button type="button" class="cg-cluster-item" data-cluster-member="${esc5(m.id)}"><span class="cg-cluster-item-top"><span>${esc5(m.title)}</span>${whenText ? `<span class="cg-cluster-item-when">${esc5(whenText)}</span>` : ""}</span>` + (isPaired ? `<span class="cg-cluster-paired-tag">${pairedLabel}</span>` : "") + (sumText ? `<span class="cg-cluster-item-sum">${esc5(clip2(sumText, 90))}</span>` : "") + `</button>`;
     }).join("");
   }
   renderClusterDetail(meta) {
@@ -51499,10 +53114,10 @@ var GraphPanel = class {
     const title3 = tf("cmpClusterTitle", { side: sideLabel, n: meta.count });
     const targetBalance = meta.track === "pack" ? "canon" : "play";
     const switchKey = meta.track === "pack" ? "cmpClusterSwitchCanon" : "cmpClusterSwitchPlay";
-    const searchPlaceholder = esc4(t("cmpClusterSearch"));
+    const searchPlaceholder = esc5(t("cmpClusterSearch"));
     if (detail.hidden) this.lastScroll = this.el.querySelector(".cg-stream")?.scrollTop || 0;
     detail.hidden = false;
-    detail.innerHTML = `<div class="cg-detailbar"><button type="button" data-act="back">\u2039 ${esc4(t("wlBack"))}</button><b>${esc4(sideLabel)} \xB7 ${esc4(t("wlDetail"))}</b></div><div class="cg-cluster-detail"><div class="cg-cluster-head"><h3>${esc4(title3)}</h3><div class="cg-cluster-range">${esc4(meta.rangeLabel)}</div><p>${esc4(t("cmpClusterHint"))}</p></div><div class="cg-cluster-actions"><button type="button" class="cg-cluster-switch" data-switch-balance="${targetBalance}">${esc4(t(switchKey))}</button></div><input type="search" class="text_pole cg-cluster-search" placeholder="${searchPlaceholder}" aria-label="${searchPlaceholder}"><div class="cg-cluster-list">${this.clusterItemsHtml(meta.members, "")}</div></div>`;
+    detail.innerHTML = `<div class="cg-detailbar"><button type="button" data-act="back">\u2039 ${esc5(t("wlBack"))}</button><b>${esc5(sideLabel)} \xB7 ${esc5(t("wlDetail"))}</b></div><div class="cg-cluster-detail"><div class="cg-cluster-head"><h3>${esc5(title3)}</h3><div class="cg-cluster-range">${esc5(meta.rangeLabel)}</div><p>${esc5(t("cmpClusterHint"))}</p></div><div class="cg-cluster-actions"><button type="button" class="cg-cluster-switch" data-switch-balance="${targetBalance}">${esc5(t(switchKey))}</button></div><input type="search" class="text_pole cg-cluster-search" placeholder="${searchPlaceholder}" aria-label="${searchPlaceholder}"><div class="cg-cluster-list">${this.clusterItemsHtml(meta.members, "")}</div></div>`;
     detail.scrollTop = 0;
     if (this.narrow()) detail.querySelector("button")?.focus({ preventScroll: true });
   }
@@ -51605,7 +53220,9 @@ var GraphPanel = class {
   }
   refresh() {
     if (!this.isOpen()) return;
+    const prevSpoilers = this.loaded?.spoilers;
     const d = this.getData(false);
+    this.invalidateDataCaches("all");
     if (this.preview !== !!d.preview || d.preview && d.preview !== this.loaded?.preview) {
       this.comparing = false;
       this.mode = d.preview ? "pack" : "current";
@@ -51615,12 +53232,15 @@ var GraphPanel = class {
       this.factionsView = false;
       this.factionsFilter = "all";
       this.focusedCommunityId = "";
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
       this.netSettings.colorByCommunity = false;
       this.revealedSpoilers.clear();
       this.filter = defaultFilter();
+      this.membersLimit = ROSTER_PAGE_SIZE;
+      this.natureLimit = ROSTER_PAGE_SIZE;
       this.resetView();
+    } else if (prevSpoilers !== void 0 && prevSpoilers !== d.spoilers) {
+      this.membersLimit = ROSTER_PAGE_SIZE;
+      this.natureLimit = ROSTER_PAGE_SIZE;
     }
     if (!d.spoilers) {
       if (this.revealedSpoilers.size) this.revealedSpoilers.clear();
@@ -51640,15 +53260,6 @@ var GraphPanel = class {
       clearTimeout(this.searchTimer);
       this.searchTimer = null;
     }
-    this.relations = void 0;
-    this.cachedOverview = null;
-    this.overviewLoaded = false;
-    this.projectionTracks = void 0;
-    this.comparePlan = null;
-    this.compareBasePlan = null;
-    this.compareSourceTracks = null;
-    this.alignmentMarksCache = void 0;
-    this.orderFlowBundle = void 0;
     this.orderFlowTop = void 0;
     const d = this.loaded;
     this.resolvedCompareView = this.resolveCompareView(d);
@@ -51658,13 +53269,7 @@ var GraphPanel = class {
     const hideStoryStrip = this.comparing && this.panel === "map" && this.resolvedCompareView === "order-flow" || this.isPackOrderFlow(d.pack);
     const showStoryStrip = !overview2 && !!d.pack?.order && (!current || this.comparing) && this.events && !hideStoryStrip;
     const showPulsesTab = !d.preview && !!d.current && !!this.livingWorld;
-    const lwView = showPulsesTab ? (() => {
-      try {
-        return this.livingWorld.read(this.panel === "pulses" ? d.spoilers : false);
-      } catch {
-        return null;
-      }
-    })() : null;
+    const lwView = showPulsesTab ? this.livingWorldData(this.panel === "pulses" ? d.spoilers : false) : null;
     const tabDotHidden = !(lwView && lwView.unreadCount > 0 && !lwView.nsfwMode && lwView.mode !== "off");
     const tabs2 = [
       ["overview", "wlOverview"],
@@ -51679,27 +53284,27 @@ var GraphPanel = class {
     const tool2 = (act, label4, extra = "") => `<button type="button" data-act="${act}" ${extra}>${label4}</button>`;
     const time = g && g.nowTick !== null ? formatTick(g.nowTick, g.origin).split(" ").slice(0, 2).join(" ") : "";
     const choices3 = ["wlAll", "wlStory", "wlDiverged", "wlPending", "wlFollowing"];
-    const backfillBtn = d.spoilers && !!this.onCausalBackfill ? tool2("causal-backfill", esc4(t("erosion_backfillBtn")), 'class="cg-causal-backfill"') : "";
+    const backfillBtn = d.spoilers && !!this.onCausalBackfill ? tool2("causal-backfill", esc5(t("erosion_backfillBtn")), 'class="cg-causal-backfill"') : "";
     const tools2 = !this.comparing && this.acts() && d.current && this.events ? `<details class="cg-popup cg-tools"><summary>${t("wlTools")}</summary><div class="cg-options">
         ${d.current.frames?.now ? this.frameSelect(d.current) : ""}
         ${backfillBtn}
-        ${tool2("digest", t("digest"), 'class="cg-digest"')}<small>${esc4(t("digestTip"))}</small>
+        ${tool2("digest", t("digest"), 'class="cg-digest"')}<small>${esc5(t("digestTip"))}</small>
         ${d.digested ? tool2("undigest", t("undigest")) : ""}</div></details>` : "";
     const previous = this.keepView ? this.panel === "pulses" ? this.el.querySelector(".cg-pulses-wrap")?.scrollTop : this.factionsActive ? this.el.querySelector(".cg-factions-wrap")?.scrollTop : this.el.querySelector(".cg-stream")?.scrollTop : void 0;
     this.el.innerHTML = `
       <div class="cg-head">
         <div class="cg-brand"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6v12m0-5c0-5 12 0 12-7"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="4" r="2"/></svg>
-        <b>${t("wlTitle")}</b>${time ? `<time>${esc4(time)}</time>` : ""}</div>
+        <b>${t("wlTitle")}</b>${time ? `<time>${esc5(time)}</time>` : ""}</div>
         <div class="cg-ws-slot"${this.headerAddon ? "" : " hidden"}></div>
-        ${tools2}${tool2("close", CLOSE_ICON, `aria-label="${esc4(t("ciClose"))}"`)}
+        ${tools2}${tool2("close", CLOSE_ICON, `aria-label="${esc5(t("ciClose"))}"`)}
       </div>
       <div class="cg-source">
-      ${d.preview ? `<span class="cg-preview">${t("libViewing")} \xB7 ${esc4(d.preview)}</span>${tool2("preview-exit", t("libViewExit"))}` : `<div class="cg-tabs">
+      ${d.preview ? `<span class="cg-preview">${t("libViewing")} \xB7 ${esc5(d.preview)}</span>${tool2("preview-exit", t("libViewExit"))}` : `<div class="cg-tabs">
           <button data-mode="current" aria-pressed="${current && !this.comparing}" ${d.current ? "" : "disabled"}>${t("wlCurrent")}</button>
           <button data-mode="pack" aria-pressed="${!current}" ${d.pack ? "" : "disabled"}>${t("wlPack")}</button>
           ${d.current && d.pack ? tool2("compare", "\u4E24\u7EBF\u5BF9\u7167\uFF08\u542B\u5267\u900F\uFF09", 'title="\u4E0A\u65B9\u539F\u4F5C\uFF0C\u4E0B\u65B9\u672C\u5C40\u3002\u53EF\u5207\u6362\u5267\u60C5\u603B\u89C8\u3001\u6309\u65E5\u5217\u8868\u548C\u65E5\u671F\u56FE\uFF0C\u542B\u5267\u900F" aria-pressed="' + this.comparing + '"') : ""}
         </div>
-        ${!this.comparing && d.current && (current || !this.events) ? `<label class="cg-lanechk" title="${esc4(t("spoilers"))}"><input type="checkbox" class="cg-spoil" ${d.spoilers ? "checked" : ""}>${t("ciSpoilers")}</label>` : ""}`}
+        ${!this.comparing && d.current && (current || !this.events) ? `<label class="cg-lanechk" title="${esc5(t("spoilers"))}"><input type="checkbox" class="cg-spoil" ${d.spoilers ? "checked" : ""}>${t("ciSpoilers")}</label>` : ""}`}
       </div>
       <nav class="cg-pages">${tabs2.map(([id2, key2]) => {
       const label4 = this.comparing && id2 === "list" ? "\u6309\u65E5\u5217\u8868" : t(key2);
@@ -51710,19 +53315,19 @@ var GraphPanel = class {
         ${this.panel === "relations" && current ? `<select class="cn-scope" aria-label="${t("relScope")}">
           <option value="story" ${!this.sharedOnly ? "selected" : ""}>${t("relStory")}</option>
           <option value="shared" ${this.sharedOnly ? "selected" : ""}>${t("relShared")}</option></select>` : ""}
-        ${this.panel === "relations" && current && !this.sharedOnly ? `<label class="cn-canon-overlay" title="${esc4(t("netCanonBaseTip"))}"><input type="checkbox" class="cn-canon-base" ${this.includeCanonBase ? "checked" : ""}><span>${t("netCanonBase")}</span></label>` : ""}
-        <input type="search" class="text_pole cg-q" placeholder="${qLabel}" aria-label="${qLabel}" value="${esc4(this.filter.q)}">
+        ${this.panel === "relations" && current && !this.sharedOnly ? `<label class="cn-canon-overlay" title="${esc5(t("netCanonBaseTip"))}"><input type="checkbox" class="cn-canon-base" ${this.includeCanonBase ? "checked" : ""}><span>${t("netCanonBase")}</span></label>` : ""}
+        <input type="search" class="text_pole cg-q" placeholder="${qLabel}" aria-label="${qLabel}" value="${esc5(this.filter.q)}">
         ${overview2 ? '<button type="button" data-act="overview-now">\u5B9A\u4F4D\u5F53\u524D</button>' : ""}
         ${!overview2 && this.comparing && g && g.nowTick !== null ? tool2("now", t("wlNow")) : ""}
         ${!overview2 && !this.comparing && this.events && g ? `<details class="cg-popup cg-filters"><summary>${t("wlFilter")}${this.activeFilters ? " \xB7 " + this.activeFilters : ""}</summary>
           <div class="cg-options">
           ${current ? `<div class="cg-picks">${views.map((v, i) => `<button data-scope="${v}" aria-pressed="${v === this.filter.view}">${t(choices3[i])}</button>`).join("")}</div>` : ""}
-          <select class="text_pole cg-arc" aria-label="${t("graphAllArcs")}"><option value="">${t("graphAllArcs")}</option>${g.arcs.map((a) => `<option value="${esc4(a.id)}" ${a.id === this.filter.arc ? "selected" : ""}>${esc4(a.title)}</option>`).join("")}</select>
+          <select class="text_pole cg-arc" aria-label="${t("graphAllArcs")}"><option value="">${t("graphAllArcs")}</option>${g.arcs.map((a) => `<option value="${esc5(a.id)}" ${a.id === this.filter.arc ? "selected" : ""}>${esc5(a.title)}</option>`).join("")}</select>
           ${(() => {
       const available = allLanes.filter((l) => (current || l !== "RUNTIME") && (!g.nodes.length || g.nodes.some((n) => n.lane === l)));
       return available.length > 1 || !current ? `<div class="cg-lanes">${available.map((l) => `<label class="cg-lanechk"><input type="checkbox" data-lane="${l}" ${this.filter.lanes.has(l) ? "checked" : ""}>${laneLabel(l)}</label>`).join("")}</div>` : "";
     })()}
-          ${d.spoilers ? `<label class="cg-lanechk cg-eroded-only"><input type="checkbox" class="cg-eroded-only-chk" ${this.filter.erodedOnly ? "checked" : ""}>${esc4(t("erosion_filterEroded"))}</label>` : ""}
+          ${d.spoilers ? `<label class="cg-lanechk cg-eroded-only"><input type="checkbox" class="cg-eroded-only-chk" ${this.filter.erodedOnly ? "checked" : ""}>${esc5(t("erosion_filterEroded"))}</label>` : ""}
           ${tool2("reset", t("wlReset"))}</div></details>
           ${g.nowTick !== null ? tool2("now", t("wlNow")) : ""}` : ""}
       </div>
@@ -51735,6 +53340,7 @@ var GraphPanel = class {
     this.draw(previous, lwView);
   }
   draw(previous, preloadedLw) {
+    this.disposeTimelineCards();
     this.teardownNetCanvas();
     this.overview?.dispose();
     this.overview = void 0;
@@ -51784,7 +53390,7 @@ var GraphPanel = class {
     detail.replaceChildren();
     if (!this.comparing && !view?.nodes.some((n) => n.id === this.selected)) this.selected = null;
     if (this.panel === "overview") {
-      const data = buildOverview(d.pack, d.current, this.comparing ? "compare" : this.mode);
+      const data = this.overviewData(d);
       const clear = () => {
         this.filter.q = "";
         this.el.querySelector(".cg-q").value = "";
@@ -51923,6 +53529,7 @@ var GraphPanel = class {
             } else if (op === "toggle-guess") {
               this.includeGuesses = !this.includeGuesses;
               if (this.compareView === "auto") this.compareView = "calendar";
+              this.invalidateDataCaches("compare");
               this.resetView();
               this.renderPanel();
             } else if (op === "overview") {
@@ -51996,7 +53603,7 @@ var GraphPanel = class {
       if (!mapView || !mapView.nodes.length) {
         const w = Math.max(300, canvas.clientWidth - (this.netSettings.fold || this.narrow() ? 0 : 216));
         this.syncNetworkModeBar(0, networkPageSize(w));
-        canvas.innerHTML = `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card"><p>${esc4(t("netPlayedOnlyEmpty"))}</p><div class="cg-empty-actions"><button type="button" class="cn-clear-played-only" data-act="clear-played-only">${esc4(t("netPlayedOnlyShowAll"))}</button></div></div></div>`;
+        canvas.innerHTML = `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card"><p>${esc5(t("netPlayedOnlyEmpty"))}</p><div class="cg-empty-actions"><button type="button" class="cn-clear-played-only" data-act="clear-played-only">${esc5(t("netPlayedOnlyShowAll"))}</button></div></div></div>`;
       } else {
         this.drawNetwork(canvas, mapView, []);
       }
@@ -52006,7 +53613,7 @@ var GraphPanel = class {
         const { nodes, days, nowIndex } = this.list;
         const target = this.selected ? nodes.findIndex((n) => n.id === this.selected) : this.filter.q || this.activeFilters ? 0 : Math.max(0, nowIndex);
         canvas.innerHTML = `<div class="cg-index"><span>${tf("wlEvents", { n: nodes.length })}</span>
-          <select aria-label="${t("wlDate")}" class="cg-date"><option value="">${t("wlDate")}</option>${[...days].map(([day3, i]) => `<option value="${i}">${esc4(day3)}</option>`).join("")}</select></div>
+          <select aria-label="${t("wlDate")}" class="cg-date"><option value="">${t("wlDate")}</option>${[...days].map(([day3, i]) => `<option value="${i}">${esc5(day3)}</option>`).join("")}</select></div>
           <div class="cg-stream" tabindex="0"></div>`;
         this.fillStream(target, oldTop !== void 0);
         if (oldTop !== void 0) canvas.querySelector(".cg-stream").scrollTop = oldTop;
@@ -52020,6 +53627,7 @@ var GraphPanel = class {
     }
     this.keepView = false;
     this.labelTables(canvas);
+    this.restoreExpandedTimelines(canvas);
   }
   narrow() {
     return this.el.clientWidth <= 760;
@@ -52034,7 +53642,7 @@ var GraphPanel = class {
     }
     let html = this.start ? `<button data-act="earlier">${t("wlMoreBefore")}</button>` : "";
     let day3 = "";
-    const marker3 = g.nowTick === null ? "" : `<div class="cg-marker">${esc4(nowLabel(g))} \xB7 ${esc4(formatTick(g.nowTick, g.origin).split(" ").slice(0, 2).join(" "))}</div>`;
+    const marker3 = g.nowTick === null ? "" : `<div class="cg-marker">${esc5(nowLabel(g))} \xB7 ${esc5(formatTick(g.nowTick, g.origin).split(" ").slice(0, 2).join(" "))}</div>`;
     if (nowIndex < 0 && !this.start) html += marker3;
     const canShowErosion = !!(this.loaded?.spoilers || this.mode === "pack" || this.comparing);
     for (let i = this.start; i < Math.min(this.end, nodes.length); i++) {
@@ -52042,23 +53650,23 @@ var GraphPanel = class {
       const date3 = dayLabel(n.tick, g.origin);
       if (day3 !== date3) {
         day3 = date3;
-        html += `<div class="cg-day">${esc4(day3)}</div>`;
+        html += `<div class="cg-day">${esc5(day3)}</div>`;
       }
       const status2 = n.inProgress ? t("wlInProgress") : n.status === "unresolved" ? t("wlSettling") : n.status ? statusLabel(n.status) : laneLabel(n.lane);
       const title3 = n.masked ? t("wlHidden") : n.title;
       const excerpt2 = n.account || (n.status === "diverged" || n.status === "omitted" ? "" : n.summary);
-      const epHtml = !n.masked && n.epistemicBadges?.length ? n.epistemicBadges.map((b) => `<span class="cg-ep-tag">${esc4(b)}</span>`).join("") : "";
+      const epHtml = !n.masked && n.epistemicBadges?.length ? n.epistemicBadges.map((b) => `<span class="cg-ep-tag">${esc5(b)}</span>`).join("") : "";
       let erosionBadgeHtml = "";
       if (canShowErosion && n.erosion && !n.masked) {
         const dTier = erosionDisplayTier(n.erosion);
         if (dTier !== "intact") {
-          erosionBadgeHtml = `<span class="cg-erosion-badge" data-tier="${dTier}">${esc4(erosionTierLabel(dTier))}</span>`;
+          erosionBadgeHtml = `<span class="cg-erosion-badge" data-tier="${dTier}">${esc5(erosionTierLabel(dTier))}</span>`;
         }
       }
       html += `<button class="cg-event" data-index="${i}" data-state="${n.status || n.lane}" aria-pressed="${n.id === this.selected}">
-        <span class="cg-meta"><time>${esc4(eventTime2(n, g.origin))}</time><span>${esc4(status2)}</span>${erosionBadgeHtml}${epHtml}</span>
-        <strong>${esc4(title3)}</strong>${n.frame ? `<small>${esc4(n.frame.name)} \xB7 ${esc4(n.frame.local)}</small>` : ""}
-        ${!n.masked && excerpt2 && excerpt2 !== title3 ? `<span class="cg-excerpt">${esc4(clip2(excerpt2, 130))}</span>` : ""}</button>`;
+        <span class="cg-meta"><time>${esc5(eventTime2(n, g.origin))}</time><span>${esc5(status2)}</span>${erosionBadgeHtml}${epHtml}</span>
+        <strong>${esc5(title3)}</strong>${n.frame ? `<small>${esc5(n.frame.name)} \xB7 ${esc5(n.frame.local)}</small>` : ""}
+        ${!n.masked && excerpt2 && excerpt2 !== title3 ? `<span class="cg-excerpt">${esc5(clip2(excerpt2, 130))}</span>` : ""}</button>`;
       if (i === nowIndex) html += marker3;
     }
     stream.innerHTML = html + (this.end < nodes.length ? `<button data-act="later">${t("wlMoreAfter")}</button>` : "");
@@ -52080,12 +53688,15 @@ var GraphPanel = class {
   labelTables(canvas) {
     for (const table of canvas.querySelectorAll(".cg-members")) {
       const [head, ...rows] = [...table.rows];
-      for (const row2 of rows) for (const cell of row2.cells) {
-        cell.dataset.label = head.cells[cell.cellIndex].textContent || "";
-        if (cell.childNodes.length > 1) {
-          const body2 = document.createElement("div");
-          body2.append(...cell.childNodes);
-          cell.append(body2);
+      for (const row2 of rows) {
+        if (row2.classList.contains("cg-org-expand-row")) continue;
+        for (const cell of row2.cells) {
+          cell.dataset.label = head.cells[cell.cellIndex]?.textContent || "";
+          if (cell.childNodes.length > 1) {
+            const body2 = document.createElement("div");
+            body2.append(...cell.childNodes);
+            cell.append(body2);
+          }
         }
       }
     }
@@ -52100,7 +53711,7 @@ var GraphPanel = class {
   }
   /** 组织成员: organizations now in this game, and the pack's membership changes (upcoming ones only with spoilers). */
   membersHtml(spoilers) {
-    let m = this.getMembers(this.mode === "pack" ? true : spoilers);
+    let m = this.membersData(this.mode === "pack" ? true : spoilers);
     if (!m) return `<div class="cg-empty">${t("graphNoData")}</div>`;
     const packOnly = this.mode === "pack";
     if (packOnly) m = { ...m, now: m.now.filter((o) => o.brief?.source === "pack") };
@@ -52111,50 +53722,82 @@ var GraphPanel = class {
       changes: m.changes.filter((c) => [c.org, c.event, ...c.names].some((x) => x.toLowerCase().includes(q)))
     };
     const zh = getLang() === "zh";
-    const jumpBtn = (label4) => `<button type="button" class="cg-filter-jump" data-filter-name="${esc4(label4)}">${zh ? "\u770B\u76F8\u5173\u4E8B\u4EF6 \u203A" : "Events \u203A"}</button>`;
-    const roster = m.now.filter((o) => o.leader || o.members.length || o.status);
-    const known2 = m.now.filter((o) => !o.leader && !o.members.length && !o.status);
+    const jumpBtn = (label4) => `<button type="button" class="cg-filter-jump" data-filter-name="${esc5(label4)}">${zh ? "\u770B\u76F8\u5173\u4E8B\u4EF6 \u203A" : "Events \u203A"}</button>`;
+    const hasTimeline = typeof this.getEntityTimeline === "function";
+    const orgTimelineBtn = (o) => hasTimeline && o.id ? `<button type="button" class="cg-timeline-btn" data-act="org-timeline" data-entity-id="${esc5(o.id)}" aria-expanded="false">${esc5(t("cg_timelineBtn"))}</button>` : "";
+    const orgScaleBadge = (scale) => {
+      if (!scale) return "";
+      const pct = Math.max(0, Math.min(100, Math.round(Number(scale.scaleWeight) || 0)));
+      const tierText = orgScaleTierLabel(scale.tier);
+      const badgeText = scale.dissolved ? `${tierText} \xB7 ${zh ? "\u5DF2\u8986\u706D" : "Dissolved"}` : tierText;
+      return `<span class="cg-org-scale-wrap" title="${esc5(t("cg_orgScale"))}: ${esc5(tierText)} (${pct}/100)"><span class="cg-org-scale-badge" data-tier="${esc5(scale.tier)}"${scale.dissolved ? ' data-dissolved="true"' : ""}>${esc5(badgeText)}</span><span class="cg-org-scale-bar" aria-hidden="true"><span class="cg-org-scale-fill" data-tier="${esc5(scale.tier)}" style="width:${pct}%"></span></span></span>`;
+    };
+    const allRoster = m.now.filter((o) => o.leader || o.members.length || o.status);
+    const allKnown = m.now.filter((o) => !o.leader && !o.members.length && !o.status);
+    const limit2 = this.membersLimit || ROSTER_PAGE_SIZE;
+    const pagingNow = !q && m.now.length > limit2;
+    const roster = pagingNow ? allRoster.slice(0, limit2) : allRoster;
+    const knownBudget = pagingNow ? Math.max(0, limit2 - roster.length) : allKnown.length;
+    const known2 = pagingNow ? allKnown.slice(0, knownBudget) : allKnown;
+    const shownNow = roster.length + known2.length;
+    const restNow = m.now.length - shownNow;
+    const nowMoreBtn = restNow > 0 ? `<div class="cg-roster-more"><button type="button" class="cg-roster-more-btn" data-act="members-more">${esc5(tf("wlRosterMore", { shown: shownNow, total: m.now.length, rest: restNow }))}</button></div>` : "";
     const briefs = known2.length ? `<div class="cg-hint">${zh ? "\u5DF2\u6536\u5F55\u4E0B\u5217\u7EC4\u7EC7\uFF0C\u6682\u672A\u8BB0\u8F7D\u6210\u5458\u540D\u5355\u3002\u70B9\u300C\u770B\u76F8\u5173\u4E8B\u4EF6\u300D\u53EF\u6309\u7EC4\u7EC7\u7B5B\u9009\u65F6\u95F4\u8F74\u3002" : "Known organizations without a recorded roster."}</div>` + known2.map((o) => {
-      const title3 = esc4(o.name) + profileLabel(o.brief), body2 = profileBody(o.brief);
-      return body2 ? `<details class="cg-nperson"${known2.length <= 3 ? " open" : ""}><summary>${title3}</summary>${body2}<div class="cg-nactions">${jumpBtn(o.name)}</div></details>` : `<div class="cg-nperson cg-nperson-row"><span>${title3}</span>${jumpBtn(o.name)}</div>`;
+      const title3 = esc5(o.name) + orgScaleBadge(o.scale) + profileLabel(o.brief), body2 = profileBody(o.brief);
+      const tlBtn = orgTimelineBtn(o);
+      const tlSlot = hasTimeline && o.id ? `<div class="cg-org-timeline-slot" data-entity-id="${esc5(o.id)}" hidden></div>` : "";
+      return body2 ? `<details class="cg-nperson"${allKnown.length <= 3 ? " open" : ""}><summary>${title3}</summary>${body2}<div class="cg-nactions">${jumpBtn(o.name)}${tlBtn}</div>${tlSlot}</details>` : tlSlot ? `<div class="cg-nperson cg-nperson-row cg-nperson-has-slot"><div class="cg-nperson-bar"><span>${title3}</span><div class="cg-nactions">${jumpBtn(o.name)}${tlBtn}</div></div>${tlSlot}</div>` : `<div class="cg-nperson cg-nperson-row"><span>${title3}</span>${jumpBtn(o.name)}</div>`;
     }).join("") : "";
-    const now = roster.length ? `<table class="canon-table cg-members"><tr><th>${t("membersOrg")}</th><th>${t("membersLeader")}</th><th>${t("membersList")}</th><th>${t("membersStatus")}</th></tr>${roster.map((o) => `<tr><td>${esc4(o.name)}${profileLabel(o.brief)}${profileBody(o.brief)}<div class="cg-nactions">${jumpBtn(o.name)}</div></td><td>${esc4(o.leader || "\u2014")}</td><td>${esc4(o.members.join("\u3001") || "\u2014")}</td><td>${esc4(o.status || "")}${o.statusSince ? ` <span class="cg-since">(${t("membersSince")} ${esc4(o.statusSince)})</span>` : ""}</td></tr>`).join("")}</table>` : m.now.length ? "" : `<div class="cg-empty">${q ? t("ciNoMatch") : packOnly ? "\u5F53\u524D\u5386\u53F2\u5305\u6682\u672A\u6536\u5F55\u539F\u4F5C\u7EC4\u7EC7\u3002\u53EF\u5728\u300C\u4E16\u754C\u4E66\u89E3\u6790\u300D\u4FDD\u5B58\u8D44\u6599\u540E\u540C\u6B65\u5230\u672C\u5C40\u3002" : zh ? "\u6682\u65E0\u53EF\u89C1\u7684\u7EC4\u7EC7\u8BB0\u5F55\u3002" : "No visible organizations yet."}</div>`;
-    const ch = m.changes.length ? `<table class="canon-table cg-members"><tr><th>${t("membersWhen")}</th><th>${t("membersEvent")}</th><th>${t("membersOrg")}</th><th>${t("membersChange")}</th><th></th></tr>${m.changes.map((c) => `<tr class="cg-mstate-${c.state}"><td>${esc4(c.when)}</td><td>${esc4(c.event)}</td><td>${esc4(c.org)}</td><td>${esc4(memberChange(c))}</td><td><span class="cg-key cg-s-${c.state}">${statusLabel(c.state)}</span></td></tr>`).join("")}</table>` : "";
-    return `<div class="cg-memberswrap"><h4>${packOnly ? "\u539F\u4F5C\u7EC4\u7EC7\u8D44\u6599" : t("membersNowTitle")}</h4>${now}${briefs}<h4>${t("membersChangesTitle")}</h4>${ch || `<div class="cg-empty">${t("membersNoChanges")}</div>`}${m.hidden ? `<div class="cg-hint">${t("membersHidden").replace("{n}", String(m.hidden))}</div>` : ""}</div>`;
+    const now = roster.length ? `<table class="canon-table cg-members"><tr><th>${t("membersOrg")}</th><th>${t("membersLeader")}</th><th>${t("membersList")}</th><th>${t("membersStatus")}</th></tr>${roster.map((o) => `<tr><td><div class="cg-org-name-row"><span>${esc5(o.name)}</span>${orgScaleBadge(o.scale)}</div>${profileLabel(o.brief)}${profileBody(o.brief)}<div class="cg-nactions">${jumpBtn(o.name)}${orgTimelineBtn(o)}</div></td><td>${esc5(o.leader || "\u2014")}</td><td>${esc5(o.members.join("\u3001") || "\u2014")}</td><td>${esc5(o.status || "")}${o.statusSince ? ` <span class="cg-since">(${t("membersSince")} ${esc5(o.statusSince)})</span>` : ""}</td></tr>`).join("")}</table>` : m.now.length ? "" : `<div class="cg-empty">${q ? t("ciNoMatch") : packOnly ? "\u5F53\u524D\u5386\u53F2\u5305\u6682\u672A\u6536\u5F55\u539F\u4F5C\u7EC4\u7EC7\u3002\u53EF\u5728\u300C\u4E16\u754C\u4E66\u89E3\u6790\u300D\u4FDD\u5B58\u8D44\u6599\u540E\u540C\u6B65\u5230\u672C\u5C40\u3002" : zh ? "\u6682\u65E0\u53EF\u89C1\u7684\u7EC4\u7EC7\u8BB0\u5F55\u3002" : "No visible organizations yet."}</div>`;
+    const visibleChanges = !q && m.changes.length > limit2 ? m.changes.slice(0, limit2) : m.changes;
+    const restChanges = m.changes.length - visibleChanges.length;
+    const chMoreBtn = restChanges > 0 ? `<div class="cg-roster-more"><button type="button" class="cg-roster-more-btn" data-act="members-more">${esc5(tf("wlRosterMore", { shown: visibleChanges.length, total: m.changes.length, rest: restChanges }))}</button></div>` : "";
+    const ch = visibleChanges.length ? `<table class="canon-table cg-members"><tr><th>${t("membersWhen")}</th><th>${t("membersEvent")}</th><th>${t("membersOrg")}</th><th>${t("membersChange")}</th><th></th></tr>${visibleChanges.map((c) => `<tr class="cg-mstate-${c.state}"><td>${esc5(c.when)}</td><td>${esc5(c.event)}</td><td>${esc5(c.org)}</td><td>${esc5(memberChange(c))}</td><td><span class="cg-key cg-s-${c.state}">${statusLabel(c.state)}</span></td></tr>`).join("")}</table>${chMoreBtn}` : "";
+    return `<div class="cg-memberswrap"><h4>${packOnly ? "\u539F\u4F5C\u7EC4\u7EC7\u8D44\u6599" : t("membersNowTitle")}</h4>${now}${briefs}${nowMoreBtn}<h4>${t("membersChangesTitle")}</h4>${ch || `<div class="cg-empty">${t("membersNoChanges")}</div>`}${m.hidden ? `<div class="cg-hint">${t("membersHidden").replace("{n}", String(m.hidden))}</div>` : ""}</div>`;
   }
   /** 常态: each person's versions, the one in force in this game marked; the search box filters by name. */
   natureHtml(spoilers) {
     const packOnly = this.mode === "pack";
-    const v = this.getNature(packOnly ? true : spoilers);
+    const v = this.natureData(packOnly ? true : spoilers);
     if (!v) return `<div class="cg-empty">${t("graphNoData")}</div>`;
     const scoped = packOnly ? v.people.filter((p) => p.brief?.source === "pack") : v.people;
     if (!scoped.length) return `<div class="cg-empty">${packOnly ? "\u5F53\u524D\u5386\u53F2\u5305\u6682\u672A\u6536\u5F55\u539F\u4F5C\u4EBA\u7269\u3002\u53EF\u5728\u300C\u4E16\u754C\u4E66\u89E3\u6790\u300D\u4FDD\u5B58\u8D44\u6599\u540E\u540C\u6B65\u5230\u672C\u5C40\u3002" : getLang() === "zh" ? "\u6682\u65E0\u53EF\u89C1\u7684\u89D2\u8272\u8BB0\u5F55\u3002" : "No visible characters yet."}</div>`;
     const q = this.filter.q.trim().toLowerCase();
     const people = scoped.filter((p) => !q || [p.name, p.brief?.description, p.brief?.reference, p.brief?.last].some((x) => x?.toLowerCase().includes(q)));
     if (!people.length) return `<div class="cg-empty">${t("ciNoMatch")}</div>`;
+    const limit2 = this.natureLimit || ROSTER_PAGE_SIZE;
+    const visiblePeople = !q && people.length > limit2 ? people.slice(0, limit2) : people;
+    const restPeople = people.length - visiblePeople.length;
+    const moreBtn = restPeople > 0 ? `<div class="cg-roster-more"><button type="button" class="cg-roster-more-btn" data-act="nature-more">${esc5(tf("wlRosterMore", { shown: visiblePeople.length, total: people.length, rest: restPeople }))}</button></div>` : "";
     const zh = getLang() === "zh";
-    const jumpBtn = (label4) => `<button type="button" class="cg-filter-jump" data-filter-name="${esc4(label4)}">${zh ? "\u770B\u76F8\u5173\u4E8B\u4EF6 \u203A" : "Events \u203A"}</button>`;
-    const field3 = (k, x) => x.trim() ? `<div class="cg-nfield"><b>${t(k.startsWith("mind_") ? k : "nature_" + k)}</b>${esc4(x)}</div>` : "";
+    const jumpBtn = (label4) => `<button type="button" class="cg-filter-jump" data-filter-name="${esc5(label4)}">${zh ? "\u770B\u76F8\u5173\u4E8B\u4EF6 \u203A" : "Events \u203A"}</button>`;
+    const hasTimeline = typeof this.getEntityTimeline === "function";
+    const personTimelineBtn = (p) => hasTimeline && p.id ? `<button type="button" class="cg-timeline-btn" data-act="person-timeline" data-entity-id="${esc5(p.id)}" aria-expanded="false">${esc5(t("cg_timelineBtn"))}</button>` : "";
+    const field3 = (k, x) => x.trim() ? `<div class="cg-nfield"><b>${t(k.startsWith("mind_") ? k : "nature_" + k)}</b>${esc5(x)}</div>` : "";
     const ver = (x, player = false) => {
       const head = player ? t("naturePersona") : x.from ? t("natureFrom").replace("{e}", x.from) + (x.until ? t("natureUntil").replace("{e}", x.until) : "") : t("natureStart");
-      return `<div class="cg-nver cg-nver-${x.state}"><div class="cg-nhead">${esc4(head)} <span class="cg-key cg-nstate-${x.state}">${t("natureState_" + x.state)}</span>${x.why ? `<span class="cg-nwhy">${esc4(x.why)}</span>` : ""}</div>${field3("habits", x.habits)}${field3("uses", x.uses)}${field3("others", x.others)}${field3("limits", x.limits)}${x.perceives?.kinds.length ? field3("perceives", x.perceives.kinds.map((k) => t("perceive_" + k)).join("\u3001") + (x.perceives.how ? `\uFF08${x.perceives.how}\uFF09` : "")) : ""}</div>`;
+      return `<div class="cg-nver cg-nver-${x.state}"><div class="cg-nhead">${esc5(head)} <span class="cg-key cg-nstate-${x.state}">${t("natureState_" + x.state)}</span>${x.why ? `<span class="cg-nwhy">${esc5(x.why)}</span>` : ""}</div>${field3("habits", x.habits)}${field3("uses", x.uses)}${field3("others", x.others)}${field3("limits", x.limits)}${x.perceives?.kinds.length ? field3("perceives", x.perceives.kinds.map((k) => t("perceive_" + k)).join("\u3001") + (x.perceives.how ? `\uFF08${x.perceives.how}\uFF09` : "")) : ""}</div>`;
     };
     const mind2 = (m) => `<div class="cg-nver cg-nmind"><div class="cg-nhead">${t("mindTitle")} <span class="cg-key">${t("mindDelib_" + m.deliberation)} \xB7 ${t("mindSharp_" + m.sharpness)}</span></div>${["approach", "thinks_hard_about", "pushed", "notices", "blind", "speaks"].map((k) => field3("mind_" + k, m[k] || "")).join("")}</div>`;
-    const aliasJump = this.onOpenAtlas ? `<button type="button" class="cg-alias-jump" data-act="open-atlas-aliases" title="${esc4(t("mergeAliasesTip"))}">${esc4(t("mergeAliasesJump"))}</button>` : "";
-    return `<div class="cg-memberswrap cg-naturewrap"><div class="cg-nature-head"><div class="cg-hint">${t("natureNote").replace("{n}", String(people.length))}${zh ? " \xB7 \u70B9\u300C\u770B\u76F8\u5173\u4E8B\u4EF6\u300D\u53EF\u76F4\u63A5\u8DF3\u8F6C\u5230\u8BE5\u4EBA\u7269\u7684\u65F6\u95F4\u8F74\u8BB0\u5F55\u3002" : ""}</div>${aliasJump}</div>${people.map((p) => {
+    const aliasJump = this.onOpenAtlas ? `<button type="button" class="cg-alias-jump" data-act="open-atlas-aliases" title="${esc5(t("mergeAliasesTip"))}">${esc5(t("mergeAliasesJump"))}</button>` : "";
+    return `<div class="cg-memberswrap cg-naturewrap"><div class="cg-nature-head"><div class="cg-hint">${t("natureNote").replace("{n}", String(people.length))}${zh ? " \xB7 \u70B9\u300C\u770B\u76F8\u5173\u4E8B\u4EF6\u300D\u53EF\u76F4\u63A5\u8DF3\u8F6C\u5230\u8BE5\u4EBA\u7269\u7684\u65F6\u95F4\u8F74\u8BB0\u5F55\u3002" : ""}</div>${aliasJump}</div>${visiblePeople.map((p) => {
       const body2 = profileBody(p.brief);
-      if (!p.versions.length && !p.mind && !body2) return `<div class="cg-nperson cg-nperson-row"><span>${esc4(p.name)}${profileLabel(p.brief)}</span>${jumpBtn(p.name)}</div>`;
-      return `<details class="cg-nperson"${people.length <= 3 ? " open" : ""}><summary>${esc4(p.name)}${p.player ? ` <span class="cg-hint">${t("naturePlayer")}</span>` : ""}${p.versions.length > 1 ? ` <span class="cg-hint">${t("natureVersions").replace("{n}", String(p.versions.length))}</span>` : ""}${profileLabel(p.brief)}</summary>${body2}<div class="cg-nactions">${jumpBtn(p.name)}</div>${p.versions.map((x) => ver(x, !!p.player)).join("")}${p.mind ? mind2(p.mind) : ""}</details>`;
-    }).join("")}${v.hidden ? `<div class="cg-hint">${t("natureHidden").replace("{n}", String(v.hidden))}</div>` : ""}</div>`;
+      const tlBtn = personTimelineBtn(p);
+      const tlSlot = hasTimeline && p.id ? `<div class="cg-person-timeline-slot" data-entity-id="${esc5(p.id)}" hidden></div>` : "";
+      if (!p.versions.length && !p.mind && !body2) {
+        return tlSlot ? `<div class="cg-nperson cg-nperson-row cg-nperson-has-slot"><div class="cg-nperson-bar"><span>${esc5(p.name)}${profileLabel(p.brief)}</span><div class="cg-nactions">${jumpBtn(p.name)}${tlBtn}</div></div>${tlSlot}</div>` : `<div class="cg-nperson cg-nperson-row"><span>${esc5(p.name)}${profileLabel(p.brief)}</span>${jumpBtn(p.name)}</div>`;
+      }
+      return `<details class="cg-nperson"${people.length <= 3 ? " open" : ""}><summary>${esc5(p.name)}${p.player ? ` <span class="cg-hint">${t("naturePlayer")}</span>` : ""}${p.versions.length > 1 ? ` <span class="cg-hint">${t("natureVersions").replace("{n}", String(p.versions.length))}</span>` : ""}${profileLabel(p.brief)}</summary>${body2}<div class="cg-nactions">${jumpBtn(p.name)}${tlBtn}</div>${p.versions.map((x) => ver(x, !!p.player)).join("")}${p.mind ? mind2(p.mind) : ""}${tlSlot}</details>`;
+    }).join("")}${moreBtn}${v.hidden ? `<div class="cg-hint">${t("natureHidden").replace("{n}", String(v.hidden))}</div>` : ""}</div>`;
   }
   packHasEntitiesOrEvents() {
     const p = this.data.pack;
     if (p && (p.nodes.length > 0 || (p.order?.scenes.length ?? 0) > 0 || p.overview?.lanes.some((l) => l.side === "pack" && l.nodes.length > 0))) {
       return true;
     }
-    const nat = this.getNature(true);
+    const nat = this.natureData(true);
     if (nat?.people.some((person2) => person2.brief?.source === "pack" || person2.versions.length > 0)) return true;
-    const mem = this.getMembers(true);
+    const mem = this.membersData(true);
     if (mem?.now.some((org) => org.brief?.source === "pack")) return true;
     return false;
   }
@@ -52162,16 +53805,16 @@ var GraphPanel = class {
     const hasContent = this.packHasEntitiesOrEvents();
     const msg = hasContent ? t("relEmptyOldAtlas") : t("relEmptyUnsynced");
     const btns = [];
-    if (!hasContent) btns.push(`<button type="button" data-act="open-checkup">${esc4(t("relOpenCheckup"))}</button>`);
-    btns.push(`<button type="button" data-act="open-atlas">${esc4(t("relOpenAtlas"))}</button>`);
-    return `<div class="cg-empty"><div class="cg-empty-guide"><p>${esc4(msg)}</p><div class="cg-empty-actions">${btns.join("")}</div></div></div>`;
+    if (!hasContent) btns.push(`<button type="button" data-act="open-checkup">${esc5(t("relOpenCheckup"))}</button>`);
+    btns.push(`<button type="button" data-act="open-atlas">${esc5(t("relOpenAtlas"))}</button>`);
+    return `<div class="cg-empty"><div class="cg-empty-guide"><p>${esc5(msg)}</p><div class="cg-empty-actions">${btns.join("")}</div></div></div>`;
   }
   relationHistoryFold(r) {
     const history2 = r.history;
     if (!history2 || history2.length <= 1) return "";
     const inner = relationTimelineHtml(history2);
     if (!inner) return "";
-    return `<details class="cn-timeline-fold"><summary>${esc4(t("relTimelineCount").replace("{n}", String(history2.length)))}</summary>${inner}</details>`;
+    return `<details class="cn-timeline-fold"><summary>${esc5(t("relTimelineCount").replace("{n}", String(history2.length)))}</summary>${inner}</details>`;
   }
   /** 角色关系: a table, one row a relation — in force in this game now, or (spoilers) a pack stage still to come; the
    *  search box filters by name. */
@@ -52188,12 +53831,12 @@ var GraphPanel = class {
     const q = this.filter.q.trim().toLowerCase();
     const rows = v.rows.filter((r) => !q || r.a.toLowerCase().includes(q) || r.b.toLowerCase().includes(q));
     if (!rows.length) return `<div class="cg-empty">${t("ciNoMatch")}</div>`;
-    const side2 = (x) => x ? `${x.address?.length ? `<span class="cg-hint">${esc4(t("relAddress"))}${esc4(addressText(x.address))}</span><br>` : ""}${esc4(x.sees)}` : "";
+    const side2 = (x) => x ? `${x.address?.length ? `<span class="cg-hint">${esc5(t("relAddress"))}${esc5(addressText(x.address))}</span><br>` : ""}${esc5(x.sees)}` : "";
     const when2 = (r) => {
-      const overlayTag = r.overlay ? `<span class="cn-overlay-badge">${esc4(t("netPackBase"))}</span>` : "";
+      const overlayTag = r.overlay ? `<span class="cn-overlay-badge">${esc5(t("netPackBase"))}</span>` : "";
       if (r.source === "shared" || r.source === "panel") return `${overlayTag}<span class="cg-key">${t("relSource_" + r.source)}</span>`;
-      if (r.state === "later") return `${overlayTag}<span class="cg-key cg-nstate-later">${t("natureState_later")}</span><br>${esc4(r.when ? t("natureFrom").replace("{e}", r.when) : t("natureStart"))}`;
-      return `${overlayTag}<span class="cg-key cg-nstate-now">${t(r.ended ? "relationsEnded" : "natureState_now")}</span><br>${esc4(r.when ? t("relSince").replace("{t}", r.when) : t("relStart"))}${r.source && r.source !== "pack" ? `<br>${t("relSource_" + r.source)}` : ""}`;
+      if (r.state === "later") return `${overlayTag}<span class="cg-key cg-nstate-later">${t("natureState_later")}</span><br>${esc5(r.when ? t("natureFrom").replace("{e}", r.when) : t("natureStart"))}`;
+      return `${overlayTag}<span class="cg-key cg-nstate-now">${t(r.ended ? "relationsEnded" : "natureState_now")}</span><br>${esc5(r.when ? t("relSince").replace("{t}", r.when) : t("relStart"))}${r.source && r.source !== "pack" ? `<br>${t("relSource_" + r.source)}` : ""}`;
     };
     const size2 = 20, pages = Math.ceil(rows.length / size2);
     this.relationPage = Math.max(0, Math.min(this.relationPage, pages - 1));
@@ -52205,9 +53848,9 @@ var GraphPanel = class {
         const idl = r.identityLink;
         const modeKey = idl.mode === "same_body" ? "SameBody" : "LinkedMind";
         const modeText = t("net" + modeKey);
-        return `<tr class="cg-mstate-${r.state} cg-row-identity cg-row-${modeKey}"><td>${esc4(r.a)}${r.player ? ` <span class="cg-hint">${t("naturePlayer")}</span>` : ""}</td><td>${esc4(r.b)}</td><td>${identityLinkPillsHtml(idl)}</td><td>${esc4(modeText)}${idl.note ? `<div class="cn-id-note">${esc4(idl.note)}</div>` : ""}</td><td></td><td></td><td><span class="cn-id-knowers">${esc4(identityLinkKnowersText(idl))}</span></td></tr>`;
+        return `<tr class="cg-mstate-${r.state} cg-row-identity cg-row-${modeKey}"><td>${esc5(r.a)}${r.player ? ` <span class="cg-hint">${t("naturePlayer")}</span>` : ""}</td><td>${esc5(r.b)}</td><td>${identityLinkPillsHtml(idl)}</td><td>${esc5(modeText)}${idl.note ? `<div class="cn-id-note">${esc5(idl.note)}</div>` : ""}</td><td></td><td></td><td><span class="cn-id-knowers">${esc5(identityLinkKnowersText(idl))}</span></td></tr>`;
       }
-      return `<tr class="cg-mstate-${r.state}${r.overlay ? " cg-row-overlay" : ""}"><td>${esc4(r.a)}${r.player ? ` <span class="cg-hint">${t("naturePlayer")}</span>` : ""}</td><td>${esc4(r.b)}</td><td>${when2(r)}</td><td>${esc4(r.bond)}${relationEvidence(r)}${this.relationHistoryFold(r)}</td><td>${side2(r.ab)}</td><td>${side2(r.ba)}</td><td>${esc4(r.together || "")}</td></tr>`;
+      return `<tr class="cg-mstate-${r.state}${r.overlay ? " cg-row-overlay" : ""}"><td>${esc5(r.a)}${r.player ? ` <span class="cg-hint">${t("naturePlayer")}</span>` : ""}</td><td>${esc5(r.b)}</td><td>${when2(r)}</td><td>${esc5(r.bond)}${relationEvidence(r)}${this.relationHistoryFold(r)}</td><td>${side2(r.ab)}</td><td>${side2(r.ba)}</td><td>${esc5(r.together || "")}</td></tr>`;
     }).join("");
     return `${nav}<div class="cg-memberswrap"><table class="canon-table cg-members cg-relations"><tr><th>${t("relationsA")}</th><th>${t("relationsB")}</th><th>${t("relationsWhen")}</th><th>${t("relationsBond")}</th><th>${t("relationsAB")}</th><th>${t("relationsBA")}</th><th>${t("relationsTogether")}</th></tr>${body2}</table>${v.hidden ? `<div class="cg-hint">${t("relationsHidden").replace("{n}", String(v.hidden))}</div>` : ""}</div>`;
   }
@@ -52222,9 +53865,9 @@ var GraphPanel = class {
       if (q && !people.length) return "";
       const count2 = q ? people.length : ov.unclustered.count;
       const chips = people.map(
-        (u) => `<button type="button" class="cg-fac-hub${u.isPlayer ? " is-player" : ""}" data-act="faction-open-person" data-entity-id="${esc4(u.entityId)}" data-entity-name="${esc4(u.name)}">${esc4(u.name)}${u.orgHint ? ` <small>${esc4(u.orgHint)}</small>` : ""}</button>`
+        (u) => `<button type="button" class="cg-fac-hub${u.isPlayer ? " is-player" : ""}" data-act="faction-open-person" data-entity-id="${esc5(u.entityId)}" data-entity-name="${esc5(u.name)}">${esc5(u.name)}${u.orgHint ? ` <small>${esc5(u.orgHint)}</small>` : ""}</button>`
       ).join("");
-      return `<details class="cg-fac-unclustered"${q ? " open" : ""}><summary>${esc4(t("graph.factionsUnclustered").replace("{n}", String(count2)))}</summary><div class="cg-fac-hubs">${chips}</div></details>`;
+      return `<details class="cg-fac-unclustered"${q ? " open" : ""}><summary>${esc5(t("graph.factionsUnclustered").replace("{n}", String(count2)))}</summary><div class="cg-fac-hubs">${chips}</div></details>`;
     };
     if (!overview2 || overview2.communities.length === 0) {
       const relData = this.relationRows(spoilers);
@@ -52232,9 +53875,9 @@ var GraphPanel = class {
       if (this.mode === "pack" && (relData?.rows.length ?? 0) === 0) {
         return this.packRelationsEmptyHtml();
       }
-      const enableBaseBtn = this.mode === "current" && !this.sharedOnly && !this.includeCanonBase ? `<button type="button" data-act="faction-enable-canon-base">${esc4(t("graph.factionsEmptyEnableBase"))}</button>` : "";
+      const enableBaseBtn = this.mode === "current" && !this.sharedOnly && !this.includeCanonBase ? `<button type="button" data-act="faction-enable-canon-base">${esc5(t("graph.factionsEmptyEnableBase"))}</button>` : "";
       const unclusteredHtml = overview2 ? renderUnclustered(overview2) : "";
-      return `<div class="cg-factions-wrap"><div class="cg-fac-empty"><h4>${esc4(t("graph.factionsEmptyTitle"))}</h4><p>${esc4(t("graph.factionsEmptyBody"))}</p>${enableBaseBtn}</div>${unclusteredHtml}</div>`;
+      return `<div class="cg-factions-wrap"><div class="cg-fac-empty"><h4>${esc5(t("graph.factionsEmptyTitle"))}</h4><p>${esc5(t("graph.factionsEmptyBody"))}</p>${enableBaseBtn}</div>${unclusteredHtml}</div>`;
     }
     const tendencyKeys = {
       intimate: "graph.factionsTendencyIntimate",
@@ -52268,9 +53911,9 @@ var GraphPanel = class {
     ];
     const filtersHtml = `<div class="cg-fac-filters" role="group">${filterOpts.map(([val, key2]) => {
       const on = this.factionsFilter === val;
-      return `<button type="button" class="cg-fac-filter${on ? " is-on" : ""}" data-act="faction-filter" data-filter="${val}" aria-pressed="${on}">${esc4(t(key2))}</button>`;
+      return `<button type="button" class="cg-fac-filter${on ? " is-on" : ""}" data-act="faction-filter" data-filter="${val}" aria-pressed="${on}">${esc5(t(key2))}</button>`;
     }).join("")}</div>`;
-    const summaryHtml = `<div class="cg-fac-summary"><div class="cg-fac-stats">${esc4(statsText)}</div>${filtersHtml}</div>`;
+    const summaryHtml = `<div class="cg-fac-summary"><div class="cg-fac-stats">${esc5(statsText)}</div>${filtersHtml}</div>`;
     const renderBridge = (c, b) => {
       const isSideA = b.communityA === c.id;
       const p1Id = isSideA ? b.personA : b.personB;
@@ -52281,31 +53924,31 @@ var GraphPanel = class {
       const otherCommName = (isSideA ? b.communityBName : b.communityAName) || otherCommId;
       const kindCls = b.kind === "conflict" ? "is-conflict" : "is-ally";
       const kindLabel = t(b.kind === "conflict" ? "graph.factionsBridgeConflict" : "graph.factionsBridgeAlly");
-      return `<div class="cg-fac-bridge ${kindCls}"><span class="cg-fac-bridge-kind">${esc4(kindLabel)}</span><button type="button" data-act="faction-open-person" data-entity-id="${esc4(p1Id)}" data-entity-name="${esc4(p1Name)}">${esc4(p1Name)}</button><span aria-hidden="true">\u2194</span><button type="button" data-act="faction-open-person" data-entity-id="${esc4(p2Id)}" data-entity-name="${esc4(p2Name)}">${esc4(p2Name)}</button>` + (b.label ? `<span class="cg-fac-bridge-label">${esc4(b.label)}</span>` : "") + `<button type="button" data-act="faction-focus-community" data-community-id="${esc4(otherCommId)}">${esc4(otherCommName)}</button></div>`;
+      return `<div class="cg-fac-bridge ${kindCls}"><span class="cg-fac-bridge-kind">${esc5(kindLabel)}</span><button type="button" data-act="faction-open-person" data-entity-id="${esc5(p1Id)}" data-entity-name="${esc5(p1Name)}">${esc5(p1Name)}</button><span aria-hidden="true">\u2194</span><button type="button" data-act="faction-open-person" data-entity-id="${esc5(p2Id)}" data-entity-name="${esc5(p2Name)}">${esc5(p2Name)}</button>` + (b.label ? `<span class="cg-fac-bridge-label">${esc5(b.label)}</span>` : "") + `<button type="button" data-act="faction-focus-community" data-community-id="${esc5(otherCommId)}">${esc5(otherCommName)}</button></div>`;
     };
     const renderCard = (c) => {
       const slot = Number.isFinite(c.colorIndex) ? (Math.trunc(c.colorIndex) % 8 + 8) % 8 : 0;
-      const headHtml = `<div class="cg-fac-head"><i class="cg-fac-dot" aria-hidden="true"></i><h4 class="cg-fac-title">${esc4(c.name)}</h4>` + (c.hasPlayer ? `<span class="cg-fac-you">${esc4(t("graph.factionsYouHere"))}</span>` : "") + `<span class="cg-fac-badge">${esc4(t("graph.factionsMembers").replace("{n}", String(c.memberCount)))}</span></div>`;
-      const orgPills = c.primaryOrgs.slice(0, 3).map((o) => `<span class="cg-fac-org">${esc4(o.name)}</span>`).join("");
+      const headHtml = `<div class="cg-fac-head"><i class="cg-fac-dot" aria-hidden="true"></i><h4 class="cg-fac-title">${esc5(c.name)}</h4>` + (c.hasPlayer ? `<span class="cg-fac-you">${esc5(t("graph.factionsYouHere"))}</span>` : "") + `<span class="cg-fac-badge">${esc5(t("graph.factionsMembers").replace("{n}", String(c.memberCount)))}</span></div>`;
+      const orgPills = c.primaryOrgs.slice(0, 3).map((o) => `<span class="cg-fac-org">${esc5(o.name)}</span>`).join("");
       const tendencyLabel = t(tendencyKeys[c.internalBondTendency] || "graph.factionsTendencyLoose");
-      const metaHtml = `<div class="cg-fac-meta">${orgPills}<span class="cg-fac-tendency">${esc4(tendencyLabel)}</span></div>`;
-      const hubsHtml = c.coreHubs.length ? `<div class="cg-fac-sec"><div class="cg-fac-sec-label">${esc4(t("graph.factionsHubs"))}</div><div class="cg-fac-hubs">${c.coreHubs.map(
-        (h) => `<button type="button" class="cg-fac-hub${h.isPlayer ? " is-player" : ""}" data-act="faction-open-person" data-entity-id="${esc4(h.entityId)}" data-entity-name="${esc4(h.name)}">${esc4(h.name)}${h.orgHint ? ` <small>${esc4(h.orgHint)}</small>` : ""}</button>`
+      const metaHtml = `<div class="cg-fac-meta">${orgPills}<span class="cg-fac-tendency">${esc5(tendencyLabel)}</span></div>`;
+      const hubsHtml = c.coreHubs.length ? `<div class="cg-fac-sec"><div class="cg-fac-sec-label">${esc5(t("graph.factionsHubs"))}</div><div class="cg-fac-hubs">${c.coreHubs.map(
+        (h) => `<button type="button" class="cg-fac-hub${h.isPlayer ? " is-player" : ""}" data-act="faction-open-person" data-entity-id="${esc5(h.entityId)}" data-entity-name="${esc5(h.name)}">${esc5(h.name)}${h.orgHint ? ` <small>${esc5(h.orgHint)}</small>` : ""}</button>`
       ).join("")}</div></div>` : "";
       let bridgesHtml = "";
       if (c.bridges.length > 0) {
         const visibleBridges = c.bridges.slice(0, 4);
         const overflowBridges = c.bridges.slice(4);
-        const moreHtml = overflowBridges.length ? `<details class="cg-fac-bridge-more"><summary>${esc4(t("graph.factionsMoreBridges").replace("{n}", String(overflowBridges.length)))}</summary><div class="cg-fac-bridges">${overflowBridges.map((b) => renderBridge(c, b)).join("")}</div></details>` : "";
-        bridgesHtml = `<div class="cg-fac-sec"><div class="cg-fac-sec-label">${esc4(t("graph.factionsBridges"))}</div><div class="cg-fac-bridges">${visibleBridges.map((b) => renderBridge(c, b)).join("")}</div>${moreHtml}</div>`;
+        const moreHtml = overflowBridges.length ? `<details class="cg-fac-bridge-more"><summary>${esc5(t("graph.factionsMoreBridges").replace("{n}", String(overflowBridges.length)))}</summary><div class="cg-fac-bridges">${overflowBridges.map((b) => renderBridge(c, b)).join("")}</div></details>` : "";
+        bridgesHtml = `<div class="cg-fac-sec"><div class="cg-fac-sec-label">${esc5(t("graph.factionsBridges"))}</div><div class="cg-fac-bridges">${visibleBridges.map((b) => renderBridge(c, b)).join("")}</div>${moreHtml}</div>`;
       }
-      const anchorsHtml = c.recentAnchors.length > 0 ? `<div class="cg-fac-sec"><div class="cg-fac-sec-label">${esc4(t("graph.factionsAnchors"))}</div><div class="cg-fac-anchors">${c.recentAnchors.map(
-        (a) => `<div class="cg-fac-anchor"><div class="cg-fac-anchor-meta"><time>${esc4(a.timeLabel)}</time>${a.tag ? `<span class="cg-fac-anchor-tag">${esc4(a.tag)}</span>` : ""}</div><p class="cg-fac-anchor-text">${esc4(a.text)}</p></div>`
+      const anchorsHtml = c.recentAnchors.length > 0 ? `<div class="cg-fac-sec"><div class="cg-fac-sec-label">${esc5(t("graph.factionsAnchors"))}</div><div class="cg-fac-anchors">${c.recentAnchors.map(
+        (a) => `<div class="cg-fac-anchor"><div class="cg-fac-anchor-meta"><time>${esc5(a.timeLabel)}</time>${a.tag ? `<span class="cg-fac-anchor-tag">${esc5(a.tag)}</span>` : ""}</div><p class="cg-fac-anchor-text">${esc5(a.text)}</p></div>`
       ).join("")}</div></div>` : "";
-      const footHtml = `<div class="cg-fac-foot"><button type="button" class="cg-fac-focus" data-act="faction-focus-community" data-community-id="${esc4(c.id)}">${esc4(t("graph.factionsFocusNet"))}</button></div>`;
-      return `<article class="cg-fac-card" data-community-id="${esc4(c.id)}" data-slot="${slot}">${headHtml}${metaHtml}${hubsHtml}${bridgesHtml}${anchorsHtml}${footHtml}</article>`;
+      const footHtml = `<div class="cg-fac-foot"><button type="button" class="cg-fac-focus" data-act="faction-focus-community" data-community-id="${esc5(c.id)}">${esc5(t("graph.factionsFocusNet"))}</button></div>`;
+      return `<article class="cg-fac-card" data-community-id="${esc5(c.id)}" data-slot="${slot}">${headHtml}${metaHtml}${hubsHtml}${bridgesHtml}${anchorsHtml}${footHtml}</article>`;
     };
-    const bodyHtml = filtered.length ? `<div class="cg-fac-grid">${filtered.map(renderCard).join("")}</div>` : `<div class="cg-fac-empty"><p>${esc4(t("graph.factionsNoMatch"))}</p></div>`;
+    const bodyHtml = filtered.length ? `<div class="cg-fac-grid">${filtered.map(renderCard).join("")}</div>` : `<div class="cg-fac-empty"><p>${esc5(t("graph.factionsNoMatch"))}</p></div>`;
     return `<div class="cg-factions-wrap">${summaryHtml}${bodyHtml}${renderUnclustered(overview2)}</div>`;
   }
   /** Open person detail inspector directly from visible relation rows (works even when network SVG is unmounted). */
@@ -52330,30 +53973,42 @@ var GraphPanel = class {
         const meta = r.identityLink;
         const modeKey = meta.mode === "same_body" ? "SameBody" : "LinkedMind";
         const modeText = t("net" + modeKey);
-        const body2 = `<div class="cn-bond cn-bond-id">${identityLinkPillsHtml(meta)}${meta.note ? `<div class="cn-id-note">${esc4(meta.note)}</div>` : ""}<div class="cn-id-knowers">${esc4(identityLinkKnowersText(meta))}</div></div>`;
-        return `<button type="button" data-act="faction-open-person" data-entity-id="${esc4(otherId)}" data-entity-name="${esc4(otherName)}"><span class="cn-id-tag cn-${esc4(modeKey)}">${esc4(modeText)}</span>${esc4(otherName)}<b>\u203A</b></button>${body2}`;
+        const body2 = `<div class="cn-bond cn-bond-id">${identityLinkPillsHtml(meta)}${meta.note ? `<div class="cn-id-note">${esc5(meta.note)}</div>` : ""}<div class="cn-id-knowers">${esc5(identityLinkKnowersText(meta))}</div></div>`;
+        return `<button type="button" data-act="faction-open-person" data-entity-id="${esc5(otherId)}" data-entity-name="${esc5(otherName)}"><span class="cn-id-tag cn-${esc5(modeKey)}">${esc5(modeText)}</span>${esc5(otherName)}<b>\u203A</b></button>${body2}`;
       }
       const fallbackKey = r.source === "shared" ? "netShared" : r.ended ? "netEnded" : r.state === "later" ? "netFuture" : r.source === "panel" ? "netPanel" : "netBond";
       const srcLabel = r.overlay ? t("netPackBase") : r.source && r.state === "now" && !r.ended ? t("relSource_" + r.source) : t(fallbackKey);
       const bondHtml = `<div class="cn-bond">${[
-        r.when ? `<small>${esc4(r.when)}</small>` : "",
-        esc4(r.bond),
+        r.when ? `<small>${esc5(r.when)}</small>` : "",
+        esc5(r.bond),
         relationEvidence(r),
-        r.ab?.sees ? `<p>${esc4(r.a)} \u2192 ${esc4(r.b)}<br>${esc4(r.ab.sees)}</p>` : "",
-        r.ba?.sees ? `<p>${esc4(r.b)} \u2192 ${esc4(r.a)}<br>${esc4(r.ba.sees)}</p>` : "",
-        r.together ? `<p>${esc4(r.together)}</p>` : "",
+        r.ab?.sees ? `<p>${esc5(r.a)} \u2192 ${esc5(r.b)}<br>${esc5(r.ab.sees)}</p>` : "",
+        r.ba?.sees ? `<p>${esc5(r.b)} \u2192 ${esc5(r.a)}<br>${esc5(r.ba.sees)}</p>` : "",
+        r.together ? `<p>${esc5(r.together)}</p>` : "",
         relationTimelineHtml(r.history)
       ].join("")}</div>`;
-      return `<button type="button" data-act="faction-open-person" data-entity-id="${esc4(otherId)}" data-entity-name="${esc4(otherName)}"><span>${esc4(srcLabel)}</span>${esc4(otherName)}<b>\u203A</b></button>${bondHtml}`;
+      return `<button type="button" data-act="faction-open-person" data-entity-id="${esc5(otherId)}" data-entity-name="${esc5(otherName)}"><span>${esc5(srcLabel)}</span>${esc5(otherName)}<b>\u203A</b></button>${bondHtml}`;
     }).join("");
     const zh = getLang() === "zh";
-    const locateBtn = `<button type="button" data-act="faction-locate-person" data-entity-id="${esc4(entityId)}" data-entity-name="${esc4(displayName)}">${esc4(t("graph.factionsLocatePerson"))}</button>`;
-    const eventsBtn = `<button type="button" class="cg-filter-jump" data-filter-name="${esc4(displayName)}">${zh ? "\u770B\u76F8\u5173\u4E8B\u4EF6 \u203A" : "Events \u203A"}</button>`;
-    const listHtml = matched.length ? `<div class="cg-rel cn-linked"><b>${esc4(t("netRelated"))} \xB7 ${matched.length}</b>${itemsHtml}</div>` : `<div class="cg-hint">${esc4(t("relationsNone"))}</div>`;
+    const locateBtn = `<button type="button" data-act="faction-locate-person" data-entity-id="${esc5(entityId)}" data-entity-name="${esc5(displayName)}">${esc5(t("graph.factionsLocatePerson"))}</button>`;
+    const eventsBtn = `<button type="button" class="cg-filter-jump" data-filter-name="${esc5(displayName)}">${zh ? "\u770B\u76F8\u5173\u4E8B\u4EF6 \u203A" : "Events \u203A"}</button>`;
+    const listHtml = matched.length ? `<div class="cg-rel cn-linked"><b>${esc5(t("netRelated"))} \xB7 ${matched.length}</b>${itemsHtml}</div>` : `<div class="cg-hint">${esc5(t("relationsNone"))}</div>`;
+    this.disposeTimelineCards();
     this.selected = this.armed = null;
     if (detail.hidden) this.lastScroll = this.el.querySelector(".cg-factions-wrap")?.scrollTop || 0;
     detail.hidden = false;
-    detail.innerHTML = `<div class="cg-detailbar"><button type="button" data-act="back">\u2039 ${esc4(t("wlBack"))}</button><b>${esc4(t("netPerson"))}</b></div><h3>${esc4(displayName)}</h3><div class="cg-nactions">${locateBtn}${eventsBtn}</div>` + listHtml;
+    const timelineSlotHtml = entityId && this.getEntityTimeline ? '<div class="cg-detail-timeline"></div>' : "";
+    detail.innerHTML = `<div class="cg-detailbar"><button type="button" data-act="back">\u2039 ${esc5(t("wlBack"))}</button><b>${esc5(t("netPerson"))}</b></div><h3>${esc5(displayName)}</h3><div class="cg-nactions">${locateBtn}${eventsBtn}</div>` + timelineSlotHtml + listHtml;
+    if (timelineSlotHtml) {
+      const slot = detail.querySelector(".cg-detail-timeline");
+      if (slot) {
+        const mounted = this.mountTimelineInto(slot, entityId, "person", {
+          compact: true,
+          activeTick: this.data[this.mode]?.nowTick ?? void 0
+        });
+        if (!mounted) slot.remove();
+      }
+    }
     detail.scrollTop = 0;
     if (this.narrow()) detail.querySelector("button")?.focus({ preventScroll: true });
   }
@@ -52446,12 +54101,12 @@ var GraphPanel = class {
     addGraph(this.data.current);
     if (spoilers) addGraph(this.data.pack);
     try {
-      const members = this.getMembers(spoilers);
+      const members = this.membersData(spoilers);
       for (const org of members?.now || []) put(org.id, org.name);
     } catch {
     }
     try {
-      const nature = this.getNature(spoilers);
+      const nature = this.natureData(spoilers);
       for (const person2 of nature?.people || []) put(person2.id, person2.name);
     } catch {
     }
@@ -52563,18 +54218,14 @@ var GraphPanel = class {
   renderSpoilerMask(maskKey, text2, revealLabelKey) {
     const revealed = this.revealedSpoilers.has(maskKey);
     const label4 = revealed ? t("lwSpoilerHide") : t(revealLabelKey);
-    return `<div class="cg-spoiler-mask${revealed ? " is-revealed" : ""}" role="button" tabindex="0" data-act="toggle-spoiler-mask" data-mask-key="${esc4(maskKey)}" aria-expanded="${revealed}" aria-label="${esc4(label4)}"><span class="cg-spoiler-text">${esc4(text2)}</span>${revealed ? `<span class="cg-spoiler-rehide">${esc4(t("lwSpoilerHide"))}</span>` : `<span class="cg-spoiler-veil">${esc4(t(revealLabelKey))}</span>`}</div>`;
+    return `<div class="cg-spoiler-mask${revealed ? " is-revealed" : ""}" role="button" tabindex="0" data-act="toggle-spoiler-mask" data-mask-key="${esc5(maskKey)}" aria-expanded="${revealed}" aria-label="${esc5(label4)}"><span class="cg-spoiler-text">${esc5(text2)}</span>${revealed ? `<span class="cg-spoiler-rehide">${esc5(t("lwSpoilerHide"))}</span>` : `<span class="cg-spoiler-veil">${esc5(t(revealLabelKey))}</span>`}</div>`;
   }
   /** 风闻 / Pulse: dual-track Living World feed with strict blind-mode anti-spoiler & zero hidden counts. */
   pulsesHtml(spoilers, preloaded) {
     if (!this.livingWorld) return `<div class="cg-empty">${t("graphNoData")}</div>`;
     let view = preloaded !== void 0 ? preloaded : null;
     if (preloaded === void 0) {
-      try {
-        view = this.livingWorld.read(spoilers);
-      } catch {
-        view = null;
-      }
+      view = this.livingWorldData(spoilers);
     }
     if (!view) return `<div class="cg-empty">${t("graphNoData")}</div>`;
     if (!spoilers && (this.pulseFilter === "underground" || this.pulseFilter === "agendas")) {
@@ -52585,19 +54236,19 @@ var GraphPanel = class {
     const hint = this.livingWorld.modelHint?.() || t("lwModelHint");
     const showReadAll = !view.nsfwMode && view.mode !== "off" && view.unreadCount > 1;
     const ctrlHtml = `<div class="cg-pulses-ctrl">
-      <div class="cg-pulses-mode" role="group" aria-label="${esc4(t("lwModeGroup"))}">
+      <div class="cg-pulses-mode" role="group" aria-label="${esc5(t("lwModeGroup"))}">
         ${["auto", "manual", "off"].map(
-      (m) => `<button type="button" class="cg-pulses-mode-btn${view.mode === m ? " is-on" : ""}" data-lw-mode="${m}" aria-pressed="${view.mode === m}">${esc4(t("lwMode_" + m))}</button>`
+      (m) => `<button type="button" class="cg-pulses-mode-btn${view.mode === m ? " is-on" : ""}" data-lw-mode="${m}" aria-pressed="${view.mode === m}">${esc5(t("lwMode_" + m))}</button>`
     ).join("")}
       </div>
-      <button type="button" class="cg-pulses-evolve" data-act="pulse-evolve"${evolveDisabled ? " disabled" : ""}>${esc4(busy ? t("lwEvolving") : t("lwEvolve"))}</button>
-      <span class="cg-pulses-evolve-hint">${esc4(hint)}</span>
-      ${showReadAll ? `<button type="button" class="cg-pulses-readall" data-act="pulse-read-all">${esc4(t("lwMarkAllRead"))}</button>` : ""}
+      <button type="button" class="cg-pulses-evolve" data-act="pulse-evolve"${evolveDisabled ? " disabled" : ""}>${esc5(busy ? t("lwEvolving") : t("lwEvolve"))}</button>
+      <span class="cg-pulses-evolve-hint">${esc5(hint)}</span>
+      ${showReadAll ? `<button type="button" class="cg-pulses-readall" data-act="pulse-read-all">${esc5(t("lwMarkAllRead"))}</button>` : ""}
     </div>`;
     const banners = [];
-    if (view.nsfwMode) banners.push(`<div class="cg-pulses-banner" data-banner="nsfw" role="status">${esc4(t("lwNsfwSilence"))}</div>`);
-    if (view.mode === "off") banners.push(`<div class="cg-pulses-banner" data-banner="off" role="status">${esc4(t("lwOffNotice"))}</div>`);
-    if (this.pulseError) banners.push(`<div class="cg-pulses-banner" data-banner="error" role="alert">${esc4(this.pulseError)}</div>`);
+    if (view.nsfwMode) banners.push(`<div class="cg-pulses-banner" data-banner="nsfw" role="status">${esc5(t("lwNsfwSilence"))}</div>`);
+    if (view.mode === "off") banners.push(`<div class="cg-pulses-banner" data-banner="off" role="status">${esc5(t("lwOffNotice"))}</div>`);
+    if (this.pulseError) banners.push(`<div class="cg-pulses-banner" data-banner="error" role="alert">${esc5(this.pulseError)}</div>`);
     if (view.mode === "off") {
       return `<div class="cg-pulses-wrap">${ctrlHtml}${banners.join("")}</div>`;
     }
@@ -52622,9 +54273,9 @@ var GraphPanel = class {
       ...spoilers || hasPublicAcquaintances ? [["acquaintances", "lwFilter_acquaintances"]] : [],
       ...spoilers ? [["underground", "lwFilter_underground"], ["agendas", "lwFilter_agendas"]] : []
     ];
-    const filtersHtml = `<div class="cg-pulses-filters" role="group" aria-label="${esc4(t("lwFilterGroup"))}">
+    const filtersHtml = `<div class="cg-pulses-filters" role="group" aria-label="${esc5(t("lwFilterGroup"))}">
       ${filterItems.map(
-      ([key2, lbl]) => `<button type="button" class="cg-pulses-filter${this.pulseFilter === key2 ? " is-on" : ""}" data-pulse-filter="${key2}" aria-pressed="${this.pulseFilter === key2}">${esc4(t(lbl))}</button>`
+      ([key2, lbl]) => `<button type="button" class="cg-pulses-filter${this.pulseFilter === key2 ? " is-on" : ""}" data-pulse-filter="${key2}" aria-pressed="${this.pulseFilter === key2}">${esc5(t(lbl))}</button>`
     ).join("")}
     </div>`;
     let entityNamesCache = null;
@@ -52684,7 +54335,7 @@ var GraphPanel = class {
       const tagEls = [];
       if (p.scheduledTick != null && p.scheduledTick > view.nowTick) {
         const schedText = formatTick(p.scheduledTick, view.originDate).replace(/ \(D-?\d+\)$/, "");
-        tagEls.push(`<span class="cg-pulse-tag">${esc4(tf("lwScheduledAt", { t: schedText }))}</span>`);
+        tagEls.push(`<span class="cg-pulse-tag">${esc5(tf("lwScheduledAt", { t: schedText }))}</span>`);
       }
       if (p.expiresTick != null) {
         const rem = p.expiresTick - view.nowTick;
@@ -52700,35 +54351,35 @@ var GraphPanel = class {
             expiryText = tf("lwExpiryDays", { date: date3, days });
           }
         }
-        tagEls.push(`<span class="cg-pulse-tag cg-pulse-expiry${rem <= 0 ? " is-expired" : ""}">${esc4(expiryText)}</span>`);
+        tagEls.push(`<span class="cg-pulse-tag cg-pulse-expiry${rem <= 0 ? " is-expired" : ""}">${esc5(expiryText)}</span>`);
       }
-      if (p.anonymous) tagEls.push(`<span class="cg-pulse-tag">${esc4(t("lwAnonymous"))}</span>`);
-      if (p.unverified) tagEls.push(`<span class="cg-pulse-tag">${esc4(t("lwUnverified"))}</span>`);
-      if (p.visibilityTier === "public" && p.publicBasis) tagEls.push(`<span class="cg-pulse-tag">${esc4(p.publicBasis)}</span>`);
+      if (p.anonymous) tagEls.push(`<span class="cg-pulse-tag">${esc5(t("lwAnonymous"))}</span>`);
+      if (p.unverified) tagEls.push(`<span class="cg-pulse-tag">${esc5(t("lwUnverified"))}</span>`);
+      if (p.visibilityTier === "public" && p.publicBasis) tagEls.push(`<span class="cg-pulse-tag">${esc5(p.publicBasis)}</span>`);
       const secretText = p.secretTruth ? p.secretTruth.trim() : "";
       const showSecret = (spoilers || !!p.discoveredByPlayer) && !!secretText;
-      const secretHtml = showSecret ? p.discoveredByPlayer ? `<div class="cg-pulse-secret"><span class="cg-pulse-secret-label">${esc4(t("lwDiscoveredLabel"))}</span><span>${esc4(secretText)}</span></div>` : `<div class="cg-pulse-secret"><span class="cg-pulse-secret-label">${esc4(t("lwSecretLabel"))}</span>${this.renderSpoilerMask("pulse:" + p.id, secretText, "lwSpoilerRevealTruth")}</div>` : "";
+      const secretHtml = showSecret ? p.discoveredByPlayer ? `<div class="cg-pulse-secret"><span class="cg-pulse-secret-label">${esc5(t("lwDiscoveredLabel"))}</span><span>${esc5(secretText)}</span></div>` : `<div class="cg-pulse-secret"><span class="cg-pulse-secret-label">${esc5(t("lwSecretLabel"))}</span>${this.renderSpoilerMask("pulse:" + p.id, secretText, "lwSpoilerRevealTruth")}</div>` : "";
       const canJump = p.scheduledTick != null && p.scheduledTick > view.nowTick && !!this.livingWorld?.onJumpToTick;
       const canDismiss = !archived && !p.dismissed && !!this.livingWorld?.dismiss;
-      return `<article class="${cardCls}" data-pulse-id="${esc4(p.id)}" data-visibility-tier="${esc4(p.visibilityTier)}" data-stage="${esc4(p.stage)}">
+      return `<article class="${cardCls}" data-pulse-id="${esc5(p.id)}" data-visibility-tier="${esc5(p.visibilityTier)}" data-stage="${esc5(p.stage)}">
         <div class="cg-pulse-head">
-          ${p.medium ? `<span class="cg-pulse-medium">${esc4(p.medium)}</span>` : ""}
-          <span class="cg-pulse-stage" data-stage="${esc4(p.stage)}">${esc4(stageLabel)}</span>
-          <time class="cg-pulse-time">${esc4(timeText2)}</time>
+          ${p.medium ? `<span class="cg-pulse-medium">${esc5(p.medium)}</span>` : ""}
+          <span class="cg-pulse-stage" data-stage="${esc5(p.stage)}">${esc5(stageLabel)}</span>
+          <time class="cg-pulse-time">${esc5(timeText2)}</time>
           ${unread ? '<span class="cg-pulse-unread-dot" aria-hidden="true"></span>' : ""}
-          ${isSilentSpoiler ? `<span class="cg-pulse-badge-silent">${esc4(t("lwBadgeSilent"))}</span>` : ""}
-          ${hasUnmetCircle ? `<span class="cg-pulse-badge-locked">${esc4(this.unmetAccessLabel(p.circleScoped, getEntityNames()))}</span>` : ""}
+          ${isSilentSpoiler ? `<span class="cg-pulse-badge-silent">${esc5(t("lwBadgeSilent"))}</span>` : ""}
+          ${hasUnmetCircle ? `<span class="cg-pulse-badge-locked">${esc5(this.unmetAccessLabel(p.circleScoped, getEntityNames()))}</span>` : ""}
         </div>
-        ${p.visibilityTier === "circle" ? `<div class="cg-pulse-access">${esc4(t("lwAccessPrefix"))}${esc4(sanitizeLabelHashes(p.accessLabel || t("lwFilter_circle")))}</div>` : ""}
-        <h4 class="cg-pulse-title">${esc4((p.headline || "").trim() || (spoilers ? p.topicLabel : ""))}</h4>
-        <p class="cg-pulse-body">${esc4(p.summary)}</p>
+        ${p.visibilityTier === "circle" ? `<div class="cg-pulse-access">${esc5(t("lwAccessPrefix"))}${esc5(sanitizeLabelHashes(p.accessLabel || t("lwFilter_circle")))}</div>` : ""}
+        <h4 class="cg-pulse-title">${esc5((p.headline || "").trim() || (spoilers ? p.topicLabel : ""))}</h4>
+        <p class="cg-pulse-body">${esc5(p.summary)}</p>
         ${tagEls.length ? `<div class="cg-pulse-tags">${tagEls.join("")}</div>` : ""}
         ${secretHtml}
         <div class="cg-pulse-actions">
-          <button type="button" class="cg-pulse-btn${p.followed ? " is-on" : ""}" data-act="pulse-watch" data-pulse-id="${esc4(p.id)}" aria-pressed="${p.followed}">${esc4(t(p.followed ? "lwWatched" : "lwWatch"))}</button>
-          ${canJump ? `<button type="button" class="cg-pulse-btn" data-act="pulse-jump" data-pulse-id="${esc4(p.id)}" data-tick="${p.scheduledTick}" data-title="${esc4((p.headline || "").trim() || p.topicLabel)}">${esc4(t("lwJump"))}</button>` : ""}
-          ${!p.read ? `<button type="button" class="cg-pulse-btn" data-act="pulse-read" data-pulse-id="${esc4(p.id)}">${esc4(t("lwMarkRead"))}</button>` : ""}
-          ${canDismiss ? `<button type="button" class="cg-pulse-btn cg-pulse-dismiss" data-act="pulse-dismiss" data-pulse-id="${esc4(p.id)}" title="${esc4(t("lwDismissTip"))}">${esc4(t("lwDismiss"))}</button>` : ""}
+          <button type="button" class="cg-pulse-btn${p.followed ? " is-on" : ""}" data-act="pulse-watch" data-pulse-id="${esc5(p.id)}" aria-pressed="${p.followed}">${esc5(t(p.followed ? "lwWatched" : "lwWatch"))}</button>
+          ${canJump ? `<button type="button" class="cg-pulse-btn" data-act="pulse-jump" data-pulse-id="${esc5(p.id)}" data-tick="${p.scheduledTick}" data-title="${esc5((p.headline || "").trim() || p.topicLabel)}">${esc5(t("lwJump"))}</button>` : ""}
+          ${!p.read ? `<button type="button" class="cg-pulse-btn" data-act="pulse-read" data-pulse-id="${esc5(p.id)}">${esc5(t("lwMarkRead"))}</button>` : ""}
+          ${canDismiss ? `<button type="button" class="cg-pulse-btn cg-pulse-dismiss" data-act="pulse-dismiss" data-pulse-id="${esc5(p.id)}" title="${esc5(t("lwDismissTip"))}">${esc5(t("lwDismiss"))}</button>` : ""}
         </div>
       </article>`;
     };
@@ -52736,11 +54387,11 @@ var GraphPanel = class {
       const pub = (a.publicSummary || "").trim();
       const agendaName = resolveAgendaName(a);
       if (!spoilers) {
-        return `<article class="cg-agenda-card" data-cluster-key="${esc4(a.clusterKey)}" data-entity-id="${esc4(a.entityId)}">
+        return `<article class="cg-agenda-card" data-cluster-key="${esc5(a.clusterKey)}" data-entity-id="${esc5(a.entityId)}">
           <div class="cg-agenda-head">
-            <strong class="cg-agenda-name">${esc4(agendaName)}</strong>
+            <strong class="cg-agenda-name">${esc5(agendaName)}</strong>
           </div>
-          <p class="cg-agenda-public">${esc4(pub)}</p>
+          <p class="cg-agenda-public">${esc5(pub)}</p>
         </article>`;
       }
       const rows = [
@@ -52749,15 +54400,15 @@ var GraphPanel = class {
         ["lwAgendaNextMove", a.nextMove],
         ["lwAgendaExpectedBeat", a.expectedBeat]
       ];
-      const gridRows = rows.filter(([, val]) => !!(val && val.trim())).map(([lblKey, val]) => `<div class="cg-agenda-row"><span class="cg-agenda-label">${esc4(t(lblKey))}</span><span>${esc4(val.trim())}</span></div>`).join("");
+      const gridRows = rows.filter(([, val]) => !!(val && val.trim())).map(([lblKey, val]) => `<div class="cg-agenda-row"><span class="cg-agenda-label">${esc5(t(lblKey))}</span><span>${esc5(val.trim())}</span></div>`).join("");
       const priv = (a.privatePlan || "").trim();
-      const privHtml = priv ? `<div class="cg-agenda-private"><span class="cg-agenda-label">${esc4(t("lwAgendaPrivatePlan"))}</span>${this.renderSpoilerMask("agenda:" + a.clusterKey, priv, "lwSpoilerRevealPlan")}</div>` : "";
-      return `<article class="cg-agenda-card" data-cluster-key="${esc4(a.clusterKey)}" data-entity-id="${esc4(a.entityId)}" data-agenda-source="${esc4(a.source)}">
+      const privHtml = priv ? `<div class="cg-agenda-private"><span class="cg-agenda-label">${esc5(t("lwAgendaPrivatePlan"))}</span>${this.renderSpoilerMask("agenda:" + a.clusterKey, priv, "lwSpoilerRevealPlan")}</div>` : "";
+      return `<article class="cg-agenda-card" data-cluster-key="${esc5(a.clusterKey)}" data-entity-id="${esc5(a.entityId)}" data-agenda-source="${esc5(a.source)}">
         <div class="cg-agenda-head">
-          <strong class="cg-agenda-name">${esc4(agendaName)}</strong>
-          ${a.source === "catchup" ? `<span class="cg-agenda-badge-catchup">${esc4(t("lwBadgeCatchup"))}</span>` : ""}
+          <strong class="cg-agenda-name">${esc5(agendaName)}</strong>
+          ${a.source === "catchup" ? `<span class="cg-agenda-badge-catchup">${esc5(t("lwBadgeCatchup"))}</span>` : ""}
         </div>
-        ${pub ? `<p class="cg-agenda-public">${esc4(pub)}</p>` : ""}
+        ${pub ? `<p class="cg-agenda-public">${esc5(pub)}</p>` : ""}
         ${gridRows ? `<div class="cg-agenda-grid">${gridRows}</div>` : ""}
         ${privHtml}
       </article>`;
@@ -52765,7 +54416,7 @@ var GraphPanel = class {
     const renderAgendasSection = (list2, headKey) => {
       if (!list2.length) return "";
       return `<section class="cg-agendas-sec">
-        <h4 class="cg-agendas-head">${esc4(t(headKey))}</h4>
+        <h4 class="cg-agendas-head">${esc5(t(headKey))}</h4>
         <div class="cg-agendas-list">${list2.map(renderAgendaCard).join("")}</div>
       </section>`;
     };
@@ -52773,7 +54424,7 @@ var GraphPanel = class {
     if (this.pulseFilter === "acquaintances" || this.pulseFilter === "agendas") {
       const scopedAgendas = (this.pulseFilter === "acquaintances" ? baseAgendas.filter((a) => typeof a.publicSummary === "string" && a.publicSummary.trim().length > 0) : baseAgendas).filter(matchAgendaQuery);
       const headKey = spoilers && this.pulseFilter === "agendas" ? "lwAgendasHead" : "lwAcquaintancesHead";
-      bodyHtml = scopedAgendas.length ? renderAgendasSection(scopedAgendas, headKey) : `<div class="cg-pulses-empty">${esc4(q ? t("lwEmptyFilter") : t("lwEmptyAgendas"))}</div>`;
+      bodyHtml = scopedAgendas.length ? renderAgendasSection(scopedAgendas, headKey) : `<div class="cg-pulses-empty">${esc5(q ? t("lwEmptyFilter") : t("lwEmptyAgendas"))}</div>`;
     } else {
       const activeList = baseActive.filter((p) => matchPulseFilter(p) && matchPulseQuery(p));
       const archivedList = baseArchived.filter((p) => matchPulseFilter(p) && matchPulseQuery(p));
@@ -52786,11 +54437,11 @@ var GraphPanel = class {
         parts2.push(renderAgendasSection(agendaList, spoilers ? "lwAgendasHead" : "lwAcquaintancesHead"));
       }
       if (archivedList.length) {
-        parts2.push(`<details class="cg-pulses-archived"><summary>${esc4(t("lwArchivedHeading"))}</summary><div class="cg-pulses-list">${archivedList.map((p) => renderPulseCard(p, true)).join("")}</div></details>`);
+        parts2.push(`<details class="cg-pulses-archived"><summary>${esc5(t("lwArchivedHeading"))}</summary><div class="cg-pulses-list">${archivedList.map((p) => renderPulseCard(p, true)).join("")}</div></details>`);
       }
       if (!parts2.length) {
         const emptyKey = q || this.pulseFilter !== "all" ? "lwEmptyFilter" : view.mode === "manual" ? "lwEmptyManual" : "lwEmpty";
-        parts2.push(`<div class="cg-pulses-empty">${esc4(t(emptyKey))}</div>`);
+        parts2.push(`<div class="cg-pulses-empty">${esc5(t(emptyKey))}</div>`);
       }
       bodyHtml = parts2.join("");
     }
@@ -52800,7 +54451,7 @@ var GraphPanel = class {
   frameSelect(g) {
     const now = g.frames.now;
     const opts = [{ id: "main", name: now.main ? now.name : t("frameMain") }, ...g.frames.list.map((f) => ({ id: f.id, name: f.name }))];
-    return `<label class="cg-lanechk" title="${esc4(t("frameTip"))}">${t("frameNow")} <select class="text_pole cg-frame-sel">${opts.map((o) => `<option value="${esc4(o.id)}" ${o.id === now.id ? "selected" : ""}>${esc4(o.name)}</option>`).join("")}</select></label>`;
+    return `<label class="cg-lanechk" title="${esc5(t("frameTip"))}">${t("frameNow")} <select class="text_pole cg-frame-sel">${opts.map((o) => `<option value="${esc5(o.id)}" ${o.id === now.id ? "selected" : ""}>${esc5(o.name)}</option>`).join("")}</select></label>`;
   }
   /** The frames of the boxes near the view (a pack with many frames — FGO has 21 — would fill rows with all of them). */
   frameLegend() {
@@ -52808,7 +54459,7 @@ var GraphPanel = class {
     if (!list2.length || !this.GL) return "";
     const v = this.drawn;
     const used = new Set(this.GL.L.placed.filter((n) => n.frame && (!v || n.x + n.w >= v.x0 && n.x <= v.x1)).map((n) => n.frame.id));
-    return list2.filter((f) => used.has(f.id)).map((f) => `<span class="cg-key cg-fkey cg-frame-${f.idx % 8}">${esc4(f.name)}</span>`).join("");
+    return list2.filter((f) => used.has(f.id)).map((f) => `<span class="cg-key cg-fkey cg-frame-${f.idx % 8}">${esc5(f.name)}</span>`).join("");
   }
   legend() {
     if (this.mode === "pack") return `<span class="cg-key cg-c-HARD">HARD</span><span class="cg-key cg-c-SOFT">SOFT</span><span class="cg-key cg-c-FREE">FREE</span><span class="cg-ek cg-edge-enables">${t("g_rel_enables")}</span><span class="cg-ek cg-edge-motivates">${t("g_rel_motivates")}</span><span class="cg-ek cg-edge-precedes">${t("g_rel_precedes")}</span><span class="cg-ek cg-edge-related">${t("g_rel_related")}</span>`;
@@ -53180,6 +54831,7 @@ var GraphPanel = class {
   }
   onInput(ev) {
     const tg = ev.target;
+    if (tg?.closest?.(".etc-card")) return;
     if (tg.classList.contains("cg-cluster-search")) {
       if (ev.isComposing || ev.type === "change") return;
       if (tg.value === (tg.dataset.lastQuery ?? "")) return;
@@ -53223,16 +54875,15 @@ var GraphPanel = class {
     if (tg.dataset.compareGuess !== void 0) {
       this.includeGuesses = tg.checked;
       if (this.compareView === "auto") this.compareView = this.resolvedCompareView;
+      this.invalidateDataCaches("compare");
       this.resetView();
       this.renderPanel();
       return;
     }
     if (tg.classList.contains("cn-canon-base")) {
       this.includeCanonBase = tg.checked;
-      this.relations = void 0;
       this.focusedCommunityId = "";
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
+      this.invalidateDataCaches("relations");
       this.resetView();
       this.renderPanel();
       return;
@@ -53240,8 +54891,7 @@ var GraphPanel = class {
     if (tg.classList.contains("cn-scope")) {
       this.sharedOnly = tg.value === "shared";
       this.focusedCommunityId = "";
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
+      this.invalidateDataCaches("relations");
       this.resetView();
       this.renderPanel();
       return;
@@ -53367,6 +55017,7 @@ var GraphPanel = class {
     if (this.narrow()) detail.querySelector("button")?.focus({ preventScroll: true });
   }
   closeDetail() {
+    this.disposeTimelineCards();
     this.selectedVertex = -1;
     this.focusedVertex = false;
     this.applyNetworkHighlight();
@@ -53403,11 +55054,14 @@ var GraphPanel = class {
   }
   onClick(ev) {
     const tg = ev.target;
+    if (tg?.closest?.(".etc-card")) return;
     const cmpBalance = tg.closest("[data-compare-balance]")?.dataset.compareBalance;
     if (cmpBalance && (cmpBalance === "union" || cmpBalance === "canon" || cmpBalance === "play")) {
       if (this.compareBalance !== cmpBalance) {
         this.compareBalance = cmpBalance;
         this.clearCompareExpand();
+        this.comparePlan = null;
+        this.compareBasePlan = null;
         this.selected = null;
         this.renderPanel();
       }
@@ -53417,6 +55071,8 @@ var GraphPanel = class {
     if (switchBalance && (switchBalance === "union" || switchBalance === "canon" || switchBalance === "play")) {
       this.compareBalance = switchBalance;
       this.clearCompareExpand();
+      this.comparePlan = null;
+      this.compareBasePlan = null;
       this.selected = null;
       this.renderPanel();
       return;
@@ -53432,6 +55088,7 @@ var GraphPanel = class {
     if (cmpView && (cmpView === "order-flow" || cmpView === "calendar")) {
       if (this.resolvedCompareView !== cmpView || this.compareView !== cmpView) {
         this.compareView = cmpView;
+        this.alignmentMarksCache = void 0;
         this.resetView();
         this.renderPanel();
       }
@@ -53548,15 +55205,31 @@ var GraphPanel = class {
       this.onOpenCheckup?.();
       return;
     }
+    if (act === "org-timeline") {
+      const entityId = b?.dataset.entityId || "";
+      if (b && entityId) this.toggleOrgTimeline(b, entityId);
+      return;
+    }
+    if (act === "person-timeline") {
+      const entityId = b?.dataset.entityId || "";
+      if (b && entityId) this.togglePersonTimeline(b, entityId);
+      return;
+    }
+    if (act === "members-more" || act === "nature-more") {
+      const prevTop = this.el.querySelector(".cg-memberswrap")?.scrollTop ?? this.el.querySelector(".cg-canvas")?.scrollTop;
+      if (act === "members-more") this.membersLimit = (this.membersLimit || ROSTER_PAGE_SIZE) + ROSTER_PAGE_SIZE;
+      else this.natureLimit = (this.natureLimit || ROSTER_PAGE_SIZE) + ROSTER_PAGE_SIZE;
+      this.keepView = true;
+      this.draw();
+      if (prevTop !== void 0) {
+        const scroller = this.el.querySelector(".cg-memberswrap") ?? this.el.querySelector(".cg-canvas");
+        if (scroller) scroller.scrollTop = prevTop;
+      }
+      return;
+    }
     if (act === "pulse-evolve") {
       if (!this.livingWorld || this.pulseBusy || b?.disabled) return;
-      const cur = (() => {
-        try {
-          return this.livingWorld.read(!!this.loaded?.spoilers);
-        } catch {
-          return null;
-        }
-      })();
+      const cur = this.livingWorldData(!!this.loaded?.spoilers);
       if (!cur || cur.mode === "off" || cur.nsfwMode || cur.busy) return;
       this.pulseBusy = true;
       this.pulseError = "";
@@ -53711,10 +55384,8 @@ var GraphPanel = class {
     }
     if (act === "faction-enable-canon-base" || act === "enable-canon-base") {
       this.includeCanonBase = true;
-      this.relations = void 0;
       this.focusedCommunityId = "";
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
+      this.invalidateDataCaches("relations");
       this.resetView();
       this.renderPanel();
       return;
@@ -53830,12 +55501,15 @@ var GraphPanel = class {
       this.resetView();
     }
     if (b?.dataset.mode) {
+      this.expandedOrgIds?.clear();
+      this.expandedPersonIds?.clear();
       this.mode = b.dataset.mode;
       if (!["relations", "nature", "members"].includes(this.panel) && !(this.panel === "pulses" && this.mode === "current")) this.panel = this.lastEvents;
       if (this.panel !== "relations") this.factionsView = false;
       this.focusedCommunityId = "";
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
+      this.invalidateDataCaches("relations");
+      this.membersLimit = ROSTER_PAGE_SIZE;
+      this.natureLimit = ROSTER_PAGE_SIZE;
       this.netSettings.showAll = false;
       this.resetView();
       this.filter = defaultFilter();
@@ -53857,6 +55531,8 @@ var GraphPanel = class {
     }
     if (act === "overview" || act === "list" || act === "map" || act === "pulses" || act === "members" || act === "nature" || act === "relations") {
       if (this.panel === act) return;
+      this.expandedOrgIds?.clear();
+      this.expandedPersonIds?.clear();
       const wasEvents = this.events;
       if (act === "pulses" && this.data.current) this.mode = "current";
       this.panel = act;
@@ -53959,7 +55635,7 @@ var GraphPanel = class {
         return;
       }
       const cands = this.linkCandidates(id2);
-      box.innerHTML = cands.length ? `<div class="cg-linkhint">${esc4(t("linkPick"))}</div>` + cands.map((c) => `<label class="cg-linkrow"><input type="checkbox" value="${esc4(c.id)}"> <span class="cg-linkwhen">${esc4(c.when)}</span> ${esc4(c.title)}</label>`).join("") + `<div class="cg-linkbtns"><button class="menu_button" data-act="link-occurred" data-id="${esc4(id2)}" title="${esc4(t("linkOccurredTip"))}">${t("linkOccurred")}</button><button class="menu_button" data-act="link-diverged" data-id="${esc4(id2)}" title="${esc4(t("linkDivergedTip"))}">${t("linkDiverged")}</button></div>` : `<div class="cg-linkhint">${esc4(t("linkNone"))}</div>`;
+      box.innerHTML = cands.length ? `<div class="cg-linkhint">${esc5(t("linkPick"))}</div>` + cands.map((c) => `<label class="cg-linkrow"><input type="checkbox" value="${esc5(c.id)}"> <span class="cg-linkwhen">${esc5(c.when)}</span> ${esc5(c.title)}</label>`).join("") + `<div class="cg-linkbtns"><button class="menu_button" data-act="link-occurred" data-id="${esc5(id2)}" title="${esc5(t("linkOccurredTip"))}">${t("linkOccurred")}</button><button class="menu_button" data-act="link-diverged" data-id="${esc5(id2)}" title="${esc5(t("linkDivergedTip"))}">${t("linkDiverged")}</button></div>` : `<div class="cg-linkhint">${esc5(t("linkNone"))}</div>`;
       return;
     }
     if (b && (b.dataset.act === "link-occurred" || b.dataset.act === "link-diverged")) {
@@ -54049,11 +55725,11 @@ var GraphPanel = class {
     const dTier = erosionDisplayTier(er);
     const badgeLabel = erosionTierLabel(dTier);
     const rawEventId = this.comparing ? n.id.replace(/^(?:pack|play):/, "") : n.id;
-    const reasonsHtml = er.reasons.length ? `<div class="cg-erosion-reasons"><span class="cg-erosion-sub">${esc4(t("erosion_reasonsLabel"))}</span><ul>${er.reasons.map((r) => `<li>${esc4(r)}</li>`).join("")}</ul></div>` : "";
-    const citesHtml = er.citedOccurrenceIds.length ? `<div class="cg-erosion-cites"><span class="cg-erosion-sub">${esc4(t("erosion_citesLabel"))}</span><div class="cg-erosion-cite-list">${er.citedOccurrenceIds.map((occId) => {
+    const reasonsHtml = er.reasons.length ? `<div class="cg-erosion-reasons"><span class="cg-erosion-sub">${esc5(t("erosion_reasonsLabel"))}</span><ul>${er.reasons.map((r) => `<li>${esc5(r)}</li>`).join("")}</ul></div>` : "";
+    const citesHtml = er.citedOccurrenceIds.length ? `<div class="cg-erosion-cites"><span class="cg-erosion-sub">${esc5(t("erosion_citesLabel"))}</span><div class="cg-erosion-cite-list">${er.citedOccurrenceIds.map((occId) => {
       const target = this.filtered?.nodes.find((x) => x.id === occId || x.id === `play:${occId}` || !!x.members?.includes(occId)) ?? this.data.current?.nodes.find((x) => x.id === occId || !!x.members?.includes(occId));
       const label4 = target && !target.masked ? target.title : occId;
-      return `<button type="button" class="cg-erosion-cite" data-cite-occ="${esc4(occId)}">${esc4(label4)} \u203A</button>`;
+      return `<button type="button" class="cg-erosion-cite" data-cite-occ="${esc5(occId)}">${esc5(label4)} \u203A</button>`;
     }).join("")}</div></div>` : "";
     const overrides = [
       ["auto", "erosion_ovAuto"],
@@ -54061,16 +55737,17 @@ var GraphPanel = class {
       ["soft", "erosion_ovSoft"],
       ["free", "erosion_ovFree"]
     ];
-    const actionsHtml = !this.preview ? `<div class="cg-erosion-override"><span class="cg-erosion-sub">${esc4(t("erosion_overrideLabel"))}</span><div class="cg-erosion-actions" role="group" aria-label="${esc4(t("erosion_overrideLabel"))}">${overrides.map(([mode, lblKey]) => {
+    const actionsHtml = !this.preview ? `<div class="cg-erosion-override"><span class="cg-erosion-sub">${esc5(t("erosion_overrideLabel"))}</span><div class="cg-erosion-actions" role="group" aria-label="${esc5(t("erosion_overrideLabel"))}">${overrides.map(([mode, lblKey]) => {
       const active3 = er.override === mode;
-      return `<button type="button" class="cg-erosion-btn${active3 ? " is-active" : ""}" data-override="${mode}" data-event-id="${esc4(rawEventId)}" aria-pressed="${active3}">${esc4(t(lblKey))}</button>`;
+      return `<button type="button" class="cg-erosion-btn${active3 ? " is-active" : ""}" data-override="${mode}" data-event-id="${esc5(rawEventId)}" aria-pressed="${active3}">${esc5(t(lblKey))}</button>`;
     }).join("")}</div></div>` : "";
-    return `<section class="cg-erosion-card" data-tier="${dTier}"><div class="cg-erosion-head"><b>${esc4(t("erosion_cardTitle"))}</b><span class="cg-erosion-badge" data-tier="${dTier}">${esc4(badgeLabel)}</span></div>` + reasonsHtml + citesHtml + actionsHtml + `</section>`;
+    return `<section class="cg-erosion-card" data-tier="${dTier}"><div class="cg-erosion-head"><b>${esc5(t("erosion_cardTitle"))}</b><span class="cg-erosion-badge" data-tier="${dTier}">${esc5(badgeLabel)}</span></div>` + reasonsHtml + citesHtml + actionsHtml + `</section>`;
   }
   select(id2, interactive = false) {
     const g = this.filtered;
     const n = g?.nodes.find((x) => x.id === id2);
     if (!g || !n) return;
+    this.disposeTimelineCards();
     this.selected = id2;
     const rank = n.projection?.rank ?? (n.paired?.length ? g.nodes.find((x) => x.id === n.paired[0])?.projection?.rank : void 0);
     this.story?.focus(rank);
@@ -54086,35 +55763,35 @@ var GraphPanel = class {
       if (!item3) return "";
       if (this.story && n.projection?.rank && item3.projection?.rank && kind === "enables") return "";
       const label4 = ["enables", "motivates", "precedes", "related", "cause"].includes(kind) ? t("g_rel_" + kind) : kind;
-      return `<button data-related="${esc4(other)}"><span>${esc4(label4)}</span>${esc4(item3.masked ? t("wlHidden") : item3.title)}<b>\u203A</b></button>`;
+      return `<button data-related="${esc5(other)}"><span>${esc5(label4)}</span>${esc5(item3.masked ? t("wlHidden") : item3.title)}<b>\u203A</b></button>`;
     };
     const ins = orderDetailsHtml ? [] : g.edges.filter((e) => e.to === id2).map((e) => relation(e.from, e.kind)).filter(Boolean);
     const outs = orderDetailsHtml ? [] : g.edges.filter((e) => e.from === id2).map((e) => relation(e.to, e.kind)).filter(Boolean);
     const phaseLabel = n.orderPhase ? { before: "\u8D77\u70B9\u524D", done: "\u5DF2\u63A8\u8FDB", next: "\u4E0B\u4E00\u5E55", pending: "\u5F85\u63A8\u8FDB" }[n.orderPhase] : "";
-    const primaryBadge = n.projection ? `<span class="cg-key ${n.projection.kind === "guess" ? "cg-key-guess" : "cg-c-" + n.lane}">${esc4(n.projection.label)}</span>` : `<span class="cg-key cg-c-${n.lane}">${phaseLabel || laneLabel(n.lane)}</span>`;
+    const primaryBadge = n.projection ? `<span class="cg-key ${n.projection.kind === "guess" ? "cg-key-guess" : "cg-c-" + n.lane}">${esc5(n.projection.label)}</span>` : `<span class="cg-key cg-c-${n.lane}">${phaseLabel || laneLabel(n.lane)}</span>`;
     const phaseBadge = n.projection && phaseLabel ? `<span class="cg-key cg-c-FREE">${phaseLabel}</span>` : "";
-    const epBadgesHtml = !n.masked && n.epistemicBadges?.length ? n.epistemicBadges.map((b) => `<span class="cg-key cg-ep-tag">${esc4(b)}</span>`).join("") : "";
+    const epBadgesHtml = !n.masked && n.epistemicBadges?.length ? n.epistemicBadges.map((b) => `<span class="cg-key cg-ep-tag">${esc5(b)}</span>`).join("") : "";
     const detail = this.el.querySelector(".cg-detail");
     if (detail.hidden) this.lastScroll = this.el.querySelector(".cg-stream")?.scrollTop || 0;
     detail.hidden = false;
     detail.innerHTML = `
       <div class="cg-detailbar"><button data-act="back">\u2039 ${t("wlBack")}</button><b>${this.comparing ? (id2.startsWith("play:") ? "\u672C\u5C40\u7ECF\u5386" : isOrderNode ? "\u539F\u4F5C\u987A\u4F4D" : "\u539F\u4F5C\u53C2\u8003") + " \xB7 " : isOrderNode ? "\u539F\u4F5C\u987A\u4F4D \xB7 " : ""}${t("wlDetail")}</b></div>
-      <h3>${esc4(n.title)}</h3>
+      <h3>${esc5(n.title)}</h3>
       <div class="cg-badges">${primaryBadge}${phaseBadge}${n.status && n.status !== "runtime" ? `<span class="cg-key cg-s-${n.status}">${statusLabel(n.status)}</span>` : ""}${epBadgesHtml}</div>
-      <div class="cg-when">${esc4(n.masked ? n.short : n.when)}${n.floor !== void 0 ? ` \xB7 <span class="cg-floor-tag">\u7B2C #${n.floor} \u5C42</span>` : ""}</div>
+      <div class="cg-when">${esc5(n.masked ? n.short : n.when)}${n.floor !== void 0 ? ` \xB7 <span class="cg-floor-tag">\u7B2C #${n.floor} \u5C42</span>` : ""}</div>
       ${n.floor !== void 0 && this.onJumpFloor ? `<button type="button" class="menu_button cg-jump-floor" data-act="jump-floor" data-floor="${n.floor}">\u5B9A\u4F4D\u804A\u5929\u697C\u5C42 #${n.floor} \u203A</button>` : ""}
       ${pairDetails(g, n)}
       ${this.erosionCardHtml(n)}
-      ${n.required ? `<div class="cg-req"><b>${t("g_required")}</b>${esc4(n.required)}</div>` : ""}
-      ${n.account && !n.masked ? `<section class="cg-account"><b>${t("wlActual")}</b><p>${esc4(n.account)}</p></section>` : ""}
-      ${this.acts() && n.lane !== "RUNTIME" && !n.masked ? `<section class="cg-original"><b>${t("wlOriginal")}</b><p>${esc4(n.summary)}</p></section>` : `<p style="white-space:pre-line">${esc4(n.summary)}</p>`}
-      ${this.acts() && (n.lane === "SOFT" || n.lane === "FREE") && (n.status === "future" || n.status === "pending") ? `<button class="menu_button cg-focus${n.focused ? " active" : ""}" data-act="focus" data-id="${esc4(n.id)}" title="${esc4(t("focusTip"))}">${n.focused ? t("unfocus") : t("focus")}</button>` : ""}
-      ${this.acts() && n.lane !== "RUNTIME" && n.status !== "occurred" && n.status !== "diverged" ? `<button class="menu_button cg-force" data-act="force" data-id="${esc4(n.id)}">${t("force")}</button>` : ""}
-      ${this.acts() && n.forced ? `<button class="menu_button cg-unforce" data-act="unforce" data-id="${esc4(n.id)}">${n.concluded ? t("unconclude") : n.linked ? t("unlink") : t("unforce")}</button>` : ""}
-      ${this.acts() && n.lane !== "RUNTIME" && !n.forced && (n.inProgress || n.status === "pending" || n.status === "unresolved") ? `<button class="menu_button cg-conclude" data-act="conclude" data-id="${esc4(n.id)}" title="${esc4(t("concludeTip"))}">${t("conclude")}</button>` : ""}
-      ${this.acts() && n.lane !== "RUNTIME" && !n.forced ? `<button class="menu_button cg-linkopen" data-act="linkopen" data-id="${esc4(n.id)}" title="${esc4(t("linkTip"))}">${t("link")}</button><div class="cg-linkpick"></div>` : ""}
-      ${this.acts() && n.reanalyzable && !n.forced ? `<button class="menu_button cg-reanalyze" data-act="reanalyze" data-id="${esc4(n.id)}" title="${esc4(t(n.members ? "reanalyzeOccTip" : "reanalyzeTip"))}">${t("reanalyze")}</button>` : ""}
-      ${(n.detail || []).filter((x) => !n.account || x !== t("g_account") + n.account).map((x) => `<div class="cg-line">${esc4(x)}</div>`).join("")}
+      ${n.required ? `<div class="cg-req"><b>${t("g_required")}</b>${esc5(n.required)}</div>` : ""}
+      ${n.account && !n.masked ? `<section class="cg-account"><b>${t("wlActual")}</b><p>${esc5(n.account)}</p></section>` : ""}
+      ${this.acts() && n.lane !== "RUNTIME" && !n.masked ? `<section class="cg-original"><b>${t("wlOriginal")}</b><p>${esc5(n.summary)}</p></section>` : `<p style="white-space:pre-line">${esc5(n.summary)}</p>`}
+      ${this.acts() && (n.lane === "SOFT" || n.lane === "FREE") && (n.status === "future" || n.status === "pending") ? `<button class="menu_button cg-focus${n.focused ? " active" : ""}" data-act="focus" data-id="${esc5(n.id)}" title="${esc5(t("focusTip"))}">${n.focused ? t("unfocus") : t("focus")}</button>` : ""}
+      ${this.acts() && n.lane !== "RUNTIME" && n.status !== "occurred" && n.status !== "diverged" ? `<button class="menu_button cg-force" data-act="force" data-id="${esc5(n.id)}">${t("force")}</button>` : ""}
+      ${this.acts() && n.forced ? `<button class="menu_button cg-unforce" data-act="unforce" data-id="${esc5(n.id)}">${n.concluded ? t("unconclude") : n.linked ? t("unlink") : t("unforce")}</button>` : ""}
+      ${this.acts() && n.lane !== "RUNTIME" && !n.forced && (n.inProgress || n.status === "pending" || n.status === "unresolved") ? `<button class="menu_button cg-conclude" data-act="conclude" data-id="${esc5(n.id)}" title="${esc5(t("concludeTip"))}">${t("conclude")}</button>` : ""}
+      ${this.acts() && n.lane !== "RUNTIME" && !n.forced ? `<button class="menu_button cg-linkopen" data-act="linkopen" data-id="${esc5(n.id)}" title="${esc5(t("linkTip"))}">${t("link")}</button><div class="cg-linkpick"></div>` : ""}
+      ${this.acts() && n.reanalyzable && !n.forced ? `<button class="menu_button cg-reanalyze" data-act="reanalyze" data-id="${esc5(n.id)}" title="${esc5(t(n.members ? "reanalyzeOccTip" : "reanalyzeTip"))}">${t("reanalyze")}</button>` : ""}
+      ${(n.detail || []).filter((x) => !n.account || x !== t("g_account") + n.account).map((x) => `<div class="cg-line">${esc5(x)}</div>`).join("")}
       ${orderDetailsHtml}
       ${this.story && n.projection?.rank ? this.story.neighbours(n.projection.rank) : ""}
       ${ins.length ? `<div class="cg-rel"><b>${t("wlEarlier")}</b>${ins.join("")}</div>` : ""}
@@ -62056,12 +63733,12 @@ function extractJson(text2) {
   for (const c of candidates3) {
     const start2 = c.indexOf("{");
     if (start2 < 0) continue;
-    let depth = 0, inStr = false, esc27 = false;
+    let depth = 0, inStr = false, esc28 = false;
     for (let i = start2; i < c.length; i++) {
       const ch = c[i];
       if (inStr) {
-        if (esc27) esc27 = false;
-        else if (ch === "\\") esc27 = true;
+        if (esc28) esc28 = false;
+        else if (ch === "\\") esc28 = true;
         else if (ch === '"') inStr = false;
         continue;
       }
@@ -62086,13 +63763,13 @@ function salvageTruncatedJson(text2) {
   const start2 = s.indexOf("{");
   if (start2 < 0) return null;
   const stack = [];
-  let inStr = false, esc27 = false;
+  let inStr = false, esc28 = false;
   let cut = null;
   for (let i = start2; i < s.length; i++) {
     const ch = s[i];
     if (inStr) {
-      if (esc27) esc27 = false;
-      else if (ch === "\\") esc27 = true;
+      if (esc28) esc28 = false;
+      else if (ch === "\\") esc28 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -62349,12 +64026,12 @@ var taskDefaults = { callTimeoutMs: 0, observer: null, onDone: null, onReject: n
 function looksTruncated(text2) {
   const start2 = text2.indexOf("{");
   if (start2 < 0) return false;
-  let depth = 0, inStr = false, esc27 = false;
+  let depth = 0, inStr = false, esc28 = false;
   for (let i = start2; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc27) esc27 = false;
-      else if (ch === "\\") esc27 = true;
+      if (esc28) esc28 = false;
+      else if (ch === "\\") esc28 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -67615,20 +69292,20 @@ function buildCommunityGraph(input2) {
         const p = getPair(primaryPlayerId, targetId);
         if (!p) continue;
         const aff = Number.isFinite(item3.affinity) ? item3.affinity : 0;
-        const tr2 = Number.isFinite(item3.trust) ? item3.trust : 0;
+        const tr3 = Number.isFinite(item3.trust) ? item3.trust : 0;
         const bondStr = String(item3.bond || "").trim();
         if (!activeStoryRelPairs.has(key2) && bondStr) {
           applyBondToPair(p, bondStr, 1);
         }
-        if (aff <= -15 || tr2 <= -15) {
-          const panelNeg = Math.min(2.5, (Math.max(0, -aff) + Math.max(0, -tr2)) / 40);
+        if (aff <= -15 || tr3 <= -15) {
+          const panelNeg = Math.min(2.5, (Math.max(0, -aff) + Math.max(0, -tr3)) / 40);
           p.neg += Math.max(0.35, panelNeg);
           if (!p.negLabel) {
             p.negLabel = !isNeutralOrEmpty(bondStr) ? bondStr : "\u654C\u610F/\u6212\u5907";
             p.negSource = "relation";
           }
-        } else if (aff >= 25 && tr2 >= 15 && p.neg === 0 && (!isNeutralOrEmpty(bondStr) || aff >= 40 && tr2 >= 30)) {
-          const panelPos = Math.min(1.5, (aff + tr2) / 2 / 60);
+        } else if (aff >= 25 && tr3 >= 15 && p.neg === 0 && (!isNeutralOrEmpty(bondStr) || aff >= 40 && tr3 >= 30)) {
+          const panelPos = Math.min(1.5, (aff + tr3) / 2 / 60);
           p.directPos += panelPos;
           if (!p.posLabel && !isNeutralOrEmpty(bondStr)) {
             p.posLabel = bondStr;
@@ -72319,6 +73996,3417 @@ var PackMemo = class {
   }
 };
 
+// src/core/domain/entity-slice.ts
+var READ_WRITTEN = aspectWritten([
+  "nature",
+  "mind",
+  "combat_style",
+  "abilities",
+  "setting",
+  "fighting"
+]);
+var RANK2 = {
+  ui: 5,
+  persona: 4,
+  play: 3,
+  pack: 2,
+  fill: 1
+};
+var CONTAINMENT_RE2 = /(located|location|parent|part.?of|within|inside|contain|district|area|region|位于|所在|属于|内)/i;
+var ORG_TERRITORY_RE = /(located|location|headquarters|hq|base|territory|territories|district|area|region|parent|part.?of|within|inside|contain|domain|stronghold|turf|位于|所在|属于|内|据点|驻地|总部|领地|辖区|地盘)/i;
+var REVERSE_CONTROL_RE = /(controlled_by|controller|owner|owned_by|ruled_by|faction|organization|org|affiliation|belongs_to|held_by|governed_by|occupied_by|控制|所属|归属|管辖|占领)/i;
+var ORG_RESOURCE_RE = /(influence|reputation|prestige|wealth|resources|funding|assets|strength|power|manpower|size|scale|treasury|影响力|声望|威望|财富|资源|资金|实力|规模)/i;
+var LOCATION_PRED_PRIORITY = ["location", "located_at", "at", "headquarters", "hq", "base"];
+var MILESTONE_KIND_ORDER = {
+  start: 0,
+  occurrence: 1,
+  aspect: 2,
+  fact: 3,
+  relation: 4,
+  combat: 5
+};
+var cmpStr = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var packTimelineCache = /* @__PURE__ */ new WeakMap();
+function getPackTimeline(pack2) {
+  const cached = packTimelineCache.get(pack2);
+  if (cached) return cached;
+  const startTick = Math.min(pack2.coverage.start, toTick(pack2.pack.initial_state.at));
+  let endTick = pack2.coverage.end;
+  const state3 = emptyState(pack2);
+  const packShort = pack2.hash.slice(0, 12);
+  const initRec = {
+    recordId: `pack-init-${packShort}`,
+    commitId: `pack-init-${packShort}`,
+    branchId: "pack",
+    sequence: 1,
+    kind: "initial_bootstrap",
+    storyTime: { lo: startTick, hi: startTick, precision: "minute" },
+    sourceRefs: [],
+    factsSetOrUnset: pack2.pack.initial_state.facts.map((f) => ({
+      op: "set",
+      entity_id: f.fact.entity_id,
+      predicate: f.fact.predicate,
+      value: f.fact.value
+    })),
+    eventOccurrenceIds: [],
+    visibility: { mode: "public", knower_ids: [] },
+    summary: `Pack baseline (${pack2.pack.pack_id}@${pack2.pack.pack_version})`,
+    evidenceKind: "bootstrap"
+  };
+  applyRecord(state3, initRec);
+  const eventSeqMap = /* @__PURE__ */ new Map();
+  const eventTimeMap = /* @__PURE__ */ new Map();
+  const events = [];
+  let nextSeq = 2;
+  for (const t2 of pack2.timeIndex) {
+    const ev = pack2.events.get(t2.id);
+    if (!ev) continue;
+    const seq = nextSeq++;
+    const recordId = `pack-ev-${ev.id}`;
+    const occurrenceId = `pack-occ-${ev.id}`;
+    const when2 = {
+      lo: t2.lo,
+      hi: t2.hi,
+      precision: t2.lo === t2.hi ? "minute" : "range"
+    };
+    const deltas = withOutcomes(ev.canonical_effects.map(effectToDelta), ev.outcomes);
+    const occ = {
+      occurrenceId,
+      title: ev.title,
+      account: ev.summary,
+      actors: [...ev.entity_ids],
+      affected: [...ev.entity_ids],
+      locations: [...ev.location_ids],
+      time: when2,
+      outcome: deltas,
+      causes: [],
+      refPhrases: [ev.title],
+      packEventId: ev.id,
+      origin: "canon",
+      visibility: ev.visibility
+    };
+    const rec = {
+      recordId,
+      commitId: recordId,
+      branchId: "pack",
+      sequence: seq,
+      kind: "canon_occurrence",
+      storyTime: when2,
+      sourceRefs: [],
+      factsSetOrUnset: deltas,
+      eventOccurrenceIds: [occurrenceId],
+      occurrences: [occ],
+      visibility: ev.visibility,
+      summary: ev.title,
+      evidenceKind: "adjudication",
+      packEventId: ev.id,
+      disposition: "occurred",
+      dispositionReason: "original pack timeline"
+    };
+    applyRecord(state3, rec);
+    if (t2.hi > endTick) endTick = t2.hi;
+    const entry2 = {
+      eventId: ev.id,
+      seq,
+      lo: t2.lo,
+      hi: t2.hi,
+      exact: t2.exact,
+      recordId,
+      occurrenceId
+    };
+    eventSeqMap.set(ev.id, seq);
+    eventTimeMap.set(ev.id, entry2);
+    events.push(entry2);
+  }
+  state3.clock = { lo: endTick, hi: endTick, precision: "minute" };
+  const result = {
+    packHash: pack2.hash,
+    state: state3,
+    eventSeqMap,
+    eventTimeMap,
+    events,
+    startTick,
+    endTick
+  };
+  packTimelineCache.set(pack2, result);
+  return result;
+}
+var stateIndexCache = /* @__PURE__ */ new WeakMap();
+function getStateIndex(pack2, state3) {
+  const existing = stateIndexCache.get(state3);
+  if (existing && existing.sigRecords === state3.records.length && existing.sigLastSeq === state3.lastSeq && existing.sigFacts === state3.facts.size && existing.sigOccurrences === state3.occurrences.size) {
+    return existing;
+  }
+  const predsByEntity = /* @__PURE__ */ new Map();
+  const holderEntities = [];
+  const membersEntities = [];
+  const affiliationEntities = [];
+  const memberOfEntities = [];
+  const controlFactKeys = [];
+  for (const k of state3.facts.keys()) {
+    const idx = k.indexOf("|");
+    if (idx < 0) continue;
+    const entity = k.slice(0, idx);
+    const pred = k.slice(idx + 1);
+    let list2 = predsByEntity.get(entity);
+    if (!list2) {
+      list2 = [];
+      predsByEntity.set(entity, list2);
+    }
+    list2.push(pred);
+    if (pred === "holder") holderEntities.push(entity);
+    else if (pred === "members") membersEntities.push(entity);
+    else if (pred === "affiliation") affiliationEntities.push(entity);
+    else if (pred === "member_of") memberOfEntities.push(entity);
+    if (REVERSE_CONTROL_RE.test(pred) || CONTAINMENT_RE2.test(pred)) {
+      controlFactKeys.push({ entity, predicate: pred });
+    }
+  }
+  for (const list2 of predsByEntity.values()) list2.sort(cmpStr);
+  const occurrencesByEntity = /* @__PURE__ */ new Map();
+  const addOccFor = (id2, occ, seen) => {
+    if (seen.has(id2)) return;
+    seen.add(id2);
+    let list2 = occurrencesByEntity.get(id2);
+    if (!list2) {
+      list2 = [];
+      occurrencesByEntity.set(id2, list2);
+    }
+    list2.push(occ);
+  };
+  for (const occ of state3.occurrences.values()) {
+    const seen = /* @__PURE__ */ new Set();
+    if (!occ.anonymous) {
+      for (const id2 of occ.actors) addOccFor(id2, occ, seen);
+    }
+    for (const id2 of occ.affected) addOccFor(id2, occ, seen);
+    for (const id2 of occ.locations) addOccFor(id2, occ, seen);
+    if (occ.packEventId && !occ.anonymous) {
+      const pe = pack2.events.get(occ.packEventId);
+      if (pe) {
+        for (const id2 of pe.entity_ids) addOccFor(id2, occ, seen);
+        for (const id2 of pe.location_ids) addOccFor(id2, occ, seen);
+      }
+    }
+  }
+  for (const list2 of occurrencesByEntity.values()) {
+    list2.sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq || cmpStr(a.occurrenceId, b.occurrenceId));
+  }
+  const built = {
+    sigRecords: state3.records.length,
+    sigLastSeq: state3.lastSeq,
+    sigFacts: state3.facts.size,
+    sigOccurrences: state3.occurrences.size,
+    predsByEntity,
+    holderEntities,
+    membersEntities,
+    affiliationEntities,
+    memberOfEntities,
+    controlFactKeys,
+    occurrencesByEntity
+  };
+  stateIndexCache.set(state3, built);
+  return built;
+}
+function upperBoundOccurrences(list2, tick2) {
+  let lo = 0;
+  let hi = list2.length;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (list2[mid].time.lo <= tick2) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function recordAllowed(ctx2, recordId) {
+  if (!ctx2.allowedRecordIds) return true;
+  if (!recordId) return true;
+  return ctx2.allowedRecordIds.has(recordId);
+}
+function entityAllowed(ctx2, id2) {
+  if (!ctx2.allowedEntityIds) return true;
+  return ctx2.allowedEntityIds.has(id2);
+}
+function seqAllowed(ctx2, seq) {
+  return ctx2.seq === void 0 || seq === void 0 || seq <= ctx2.seq;
+}
+function entityExistsIn(pack2, state3, id2) {
+  return pack2.entities.has(id2) || state3.runtimeEntities.has(id2);
+}
+function entityKindOf(pack2, state3, id2) {
+  return pack2.entities.get(id2)?.kind || state3.runtimeEntities.get(id2)?.kind || "other";
+}
+function resolveEntityIdentityAt(ctx2, id2) {
+  const pe = ctx2.pack.entities.get(id2);
+  if (pe) {
+    return {
+      name: pe.name,
+      aliases: [...pe.aliases],
+      description: pe.static_description,
+      kind: pe.kind
+    };
+  }
+  const latest2 = ctx2.state.runtimeEntities.get(id2);
+  if (!latest2) {
+    return { name: id2, aliases: [], description: "", kind: "other" };
+  }
+  let cur = null;
+  for (const rec of ctx2.state.records) {
+    if (rec.storyTime.lo > ctx2.tick || !seqAllowed(ctx2, rec.sequence) || !recordAllowed(ctx2, rec.recordId)) continue;
+    for (const re of rec.runtimeEntities || []) {
+      if (re.id !== id2) continue;
+      if (!cur || rec.kind === "persona_seed") {
+        cur = { name: re.name, aliases: [...re.aliases], description: re.description, kind: re.kind };
+      }
+    }
+    for (const r of rec.renames || []) {
+      if (r.id !== id2 || !cur || cur.name === r.name) continue;
+      const aliases = [.../* @__PURE__ */ new Set([...cur.aliases, cur.name])].filter((x) => x !== r.name);
+      cur = { ...cur, name: r.name, aliases };
+    }
+  }
+  if (cur) return cur;
+  return {
+    name: latest2.name,
+    aliases: [...latest2.aliases],
+    description: latest2.description,
+    kind: latest2.kind
+  };
+}
+function entityNameAt(ctx2, id2) {
+  const pe = ctx2.pack.entities.get(id2);
+  if (pe) return pe.name;
+  if (!ctx2.state.runtimeEntities.has(id2)) return id2;
+  return resolveEntityIdentityAt(ctx2, id2).name;
+}
+function dispositionAt(ctx2, eventId) {
+  if (ctx2.dispositionCache.has(eventId)) return ctx2.dispositionCache.get(eventId);
+  if (ctx2.mode === "pack" && ctx2.packCache) {
+    const meta = ctx2.packCache.eventTimeMap.get(eventId);
+    if (!meta || meta.lo > ctx2.tick || !seqAllowed(ctx2, meta.seq) || !recordAllowed(ctx2, meta.recordId)) {
+      ctx2.dispositionCache.set(eventId, null);
+      return null;
+    }
+    const d = {
+      disposition: "occurred",
+      recordId: meta.recordId,
+      occurrenceId: meta.occurrenceId,
+      tick: meta.lo,
+      seq: meta.seq
+    };
+    ctx2.dispositionCache.set(eventId, d);
+    return d;
+  }
+  const head = ctx2.state.dispositions.get(eventId);
+  if (!head) {
+    ctx2.dispositionCache.set(eventId, null);
+    return null;
+  }
+  if (head.tick <= ctx2.tick && seqAllowed(ctx2, head.seq) && recordAllowed(ctx2, head.recordId)) {
+    ctx2.dispositionCache.set(eventId, head);
+    return head;
+  }
+  let found = null;
+  for (const rec of ctx2.state.records) {
+    if (rec.packEventId !== eventId || !rec.disposition) continue;
+    if (rec.storyTime.lo > ctx2.tick || !seqAllowed(ctx2, rec.sequence) || !recordAllowed(ctx2, rec.recordId)) continue;
+    if (rec.override || !found) {
+      found = {
+        disposition: rec.disposition,
+        recordId: rec.recordId,
+        occurrenceId: rec.eventOccurrenceIds[0],
+        tick: rec.storyTime.lo,
+        reason: rec.dispositionReason,
+        seq: rec.sequence
+      };
+    }
+  }
+  ctx2.dispositionCache.set(eventId, found);
+  return found;
+}
+function occurredAt(ctx2, eventId) {
+  if (!eventId) return false;
+  return dispositionAt(ctx2, eventId)?.disposition === "occurred";
+}
+function transitionOverAt(ctx2, t2) {
+  if (t2.end !== void 0 && ctx2.tick >= t2.end) return true;
+  if (!t2.untilEvent) return false;
+  const d = dispositionAt(ctx2, t2.untilEvent);
+  return !!d && d.tick <= ctx2.tick && d.tick >= t2.tick;
+}
+function factAtSlice(ctx2, entity, predicate) {
+  const reducerCp = ctx2.seq !== void 0 ? { tick: ctx2.tick, seq: ctx2.seq } : { tick: ctx2.tick };
+  const list2 = ctx2.state.facts.get(factKey(entity, predicate));
+  if (!list2 || !list2.length) return { known: false, uncertain: false };
+  const needsCustomFilter = ctx2.allowedRecordIds !== null || ctx2.seq !== void 0 && list2.some((t2) => t2.untilEvent !== void 0);
+  if (!needsCustomFilter) {
+    const f = factAt(ctx2.state, entity, predicate, reducerCp);
+    return {
+      known: f.known,
+      value: f.value,
+      validFrom: f.validFrom,
+      endsAt: f.endsAt,
+      supportRecordId: f.supportRecordId,
+      uncertain: f.uncertain.length > 0
+    };
+  }
+  let cur;
+  let uncertain2 = false;
+  for (const t2 of list2) {
+    if (!seqAllowed(ctx2, t2.seq)) continue;
+    if (t2.tick > ctx2.tick) continue;
+    if (!recordAllowed(ctx2, t2.recordId)) continue;
+    if (t2.tickHi > ctx2.tick && t2.tick < ctx2.tick) uncertain2 = true;
+    if (transitionOverAt(ctx2, t2)) continue;
+    cur = t2;
+  }
+  if (!cur || cur.op === "unset") {
+    return { known: false, supportRecordId: cur?.recordId, uncertain: uncertain2 };
+  }
+  return {
+    known: true,
+    value: cur.value,
+    validFrom: cur.tick,
+    ...cur.end !== void 0 ? { endsAt: cur.end } : {},
+    supportRecordId: cur.recordId,
+    uncertain: uncertain2
+  };
+}
+function filterFactValueByAllowedEntities(ctx2, predicate, value) {
+  if (!ctx2.allowedEntityIds) return { keep: true, value };
+  const pd = ctx2.pack.predicates.get(predicate);
+  if (Array.isArray(value)) {
+    const isEntitySet = pd?.value_type === "entity_set";
+    const filtered = value.filter((item3) => {
+      if (isEntitySet || entityExistsIn(ctx2.pack, ctx2.state, item3)) return entityAllowed(ctx2, item3);
+      return true;
+    });
+    return { keep: true, value: filtered };
+  }
+  if (typeof value === "string") {
+    if (pd?.value_type === "entity_ref" || entityExistsIn(ctx2.pack, ctx2.state, value)) {
+      if (!entityAllowed(ctx2, value)) return { keep: false, value };
+    }
+  }
+  return { keep: true, value };
+}
+function stripFutureUntil(ctx2, item3) {
+  if (!ctx2.hideFutureUntilEvent || !item3.until_event || occurredAt(ctx2, item3.until_event)) return item3;
+  const copy = { ...item3 };
+  delete copy.until_event;
+  return copy;
+}
+function aspectsAt(ctx2, entityId) {
+  const written = READ_WRITTEN({ pack: ctx2.pack, state: ctx2.state }, entityId);
+  const occ = (evId) => occurredAt(ctx2, evId);
+  const rawNature = versionNow(written.nature, occ);
+  const nature = rawNature ? { version: stripFutureUntil(ctx2, rawNature.version), index: rawNature.index } : null;
+  const rawStyle = versionNow(written.combat_style, occ);
+  const combat_style = rawStyle ? { version: stripFutureUntil(ctx2, rawStyle.version), index: rawStyle.index } : null;
+  const activeAbilitiesRaw = (written.abilities || []).filter((a) => holdsNow(a, occ));
+  const activeAbilityIds = new Set(activeAbilitiesRaw.map((a) => a.id));
+  const abilities = activeAbilitiesRaw.filter((a) => a.of === void 0 || activeAbilityIds.has(a.of)).map((a) => stripFutureUntil(ctx2, a));
+  const setting = (written.setting || []).filter((s) => holdsNow(s, occ)).map((s) => stripFutureUntil(ctx2, s));
+  return {
+    nature,
+    mind: written.mind || null,
+    combat_style,
+    abilities,
+    setting,
+    fighting: written.fighting || null
+  };
+}
+function combatStatusesAt(ctx2, entityId) {
+  const by = /* @__PURE__ */ new Map();
+  const ordered = ctx2.state.combat.statuses.filter((s) => s.entity === entityId && s.tick <= ctx2.tick && seqAllowed(ctx2, s.seq) && recordAllowed(ctx2, s.recordId)).sort((a, b) => a.seq - b.seq);
+  for (const s of ordered) {
+    const k = normalizeName(s.text);
+    if (s.removed) by.delete(k);
+    else by.set(k, s);
+  }
+  const fightsUpToCp = ctx2.state.combat.fights.filter(
+    (f) => f.tick <= ctx2.tick && seqAllowed(ctx2, f.seq) && recordAllowed(ctx2, f.recordId)
+  );
+  const out = [];
+  for (const s of by.values()) {
+    const u = s.until;
+    if (u && u !== "lasting" && "minutes" in u) {
+      const end = s.tick + Math.max(1, Math.round(u.minutes));
+      if (ctx2.tick >= end) continue;
+      out.push({ ...s, endsAt: end });
+      continue;
+    }
+    if (u && u !== "lasting" && "event" in u) {
+      const eventEnd = ctx2.state.eventEnds.get(u.event);
+      if (eventEnd !== void 0 && ctx2.tick >= eventEnd) continue;
+      const d = dispositionAt(ctx2, u.event);
+      if (d && d.tick >= s.tick && d.tick <= ctx2.tick) continue;
+      if (s.while && fightsUpToCp.some((f) => f.seq >= s.seq && (!f.ongoing || f.ended?.includes(s.while)))) continue;
+      out.push(eventEnd !== void 0 ? { ...s, endsAt: eventEnd } : s);
+      continue;
+    }
+    if (s.while && fightsUpToCp.some((f) => f.seq >= s.seq && (!f.ongoing || f.ended?.includes(s.while)))) continue;
+    out.push(s);
+  }
+  return out;
+}
+function combatTiesAt(ctx2, entityId) {
+  const holds = [];
+  for (const objId of ctx2.index.holderEntities) {
+    if (!entityAllowed(ctx2, objId)) continue;
+    const f = factAtSlice(ctx2, objId, "holder");
+    if (!f.known) continue;
+    if (f.value === entityId || Array.isArray(f.value) && f.value.includes(entityId)) {
+      holds.push(objId);
+    }
+  }
+  const directMemberOf = /* @__PURE__ */ new Map();
+  for (const orgId of ctx2.index.membersEntities) {
+    if (!entityAllowed(ctx2, orgId)) continue;
+    const f = factAtSlice(ctx2, orgId, "members");
+    if (!f.known) continue;
+    for (const who of [f.value].flat()) {
+      if (typeof who !== "string") continue;
+      const list2 = directMemberOf.get(who);
+      if (list2) list2.push(orgId);
+      else directMemberOf.set(who, [orgId]);
+    }
+  }
+  const initial = directMemberOf.get(entityId) || [];
+  const all = new Set(initial);
+  const todo = [...initial];
+  while (todo.length) {
+    const cur = todo.pop();
+    for (const parent of directMemberOf.get(cur) || []) {
+      if (!all.has(parent) && parent !== entityId) {
+        all.add(parent);
+        todo.push(parent);
+      }
+    }
+  }
+  return { holds, memberOf: [...all] };
+}
+function combatLinksAt(ctx2, entityId, entityAspects, statuses) {
+  const now = /* @__PURE__ */ new Map();
+  const nodes = combatNodes(ctx2.pack, ctx2.state);
+  const baseSource = ctx2.pack.entities.has(entityId) ? "pack" : "persona";
+  const applyOwn = (a, source, via) => {
+    const through = via ? { via: via.id } : {};
+    for (const l of a.setting) {
+      if (!now.has(l.node)) {
+        now.set(l.node, { node: l.node, label: l.label, source, ...through, ...via ? { how: via.how } : {} });
+      }
+    }
+    const powers = a.abilities.filter((x) => x.of === void 0);
+    const ordered = [
+      ...powers.flatMap((p) => [p, ...a.abilities.filter((x) => x.of === p.id)]),
+      ...a.abilities.filter((x) => x.of !== void 0 && !powers.some((p) => p.id === x.of))
+    ];
+    for (const x of ordered) {
+      if (!now.has(x.id)) {
+        now.set(
+          x.id,
+          x.of !== void 0 ? { node: x.id, label: `use of ${x.of}`, source, ...through, how: via ? via.how : "use" } : { node: x.id, label: "has", source, ...through, how: via ? via.how : "has" }
+        );
+      }
+    }
+  };
+  applyOwn(entityAspects, baseSource);
+  const ties = combatTiesAt(ctx2, entityId);
+  for (const [ids, how, label4] of [
+    [ties.holds, "holds", "holds"],
+    [ties.memberOf, "member", "belongs to"]
+  ]) {
+    for (const id2 of ids) {
+      if (nodes.has(id2) && !now.has(id2)) {
+        now.set(id2, { node: id2, label: label4, source: "pack", via: id2, how });
+      }
+      applyOwn(aspectsAt(ctx2, id2), "pack", { id: id2, how });
+    }
+  }
+  const removedBy = /* @__PURE__ */ new Map();
+  const replayedLinks = ctx2.state.combat.links.filter((c) => c.entity === entityId && c.tick <= ctx2.tick && seqAllowed(ctx2, c.seq) && recordAllowed(ctx2, c.recordId)).sort((a, b) => a.seq - b.seq);
+  for (const c of replayedLinks) {
+    if (!nodes.has(c.node)) continue;
+    const cur = now.get(c.node);
+    const curRank = cur ? RANK2[cur.source] : removedBy.get(c.node) ?? 0;
+    if (c.source === "fill" && (c.removed || curRank > RANK2.fill)) continue;
+    if (c.removed) {
+      now.delete(c.node);
+      removedBy.set(c.node, RANK2[c.source]);
+      continue;
+    }
+    now.set(c.node, { node: c.node, label: c.label, source: c.source, ...c.quote ? { quote: c.quote } : {} });
+  }
+  for (const s of statuses) {
+    if (s.node && nodes.has(s.node) && !now.has(s.node)) {
+      now.set(s.node, { node: s.node, label: s.text, source: s.source });
+    }
+  }
+  return [...now.values()];
+}
+function combatStyleAt(ctx2, entityId, entityAspects) {
+  let best = null;
+  const v = entityAspects.combat_style?.version;
+  if (v) {
+    const isPack = ctx2.pack.entities.has(entityId);
+    best = {
+      style: { start: v.start, force: v.force, response: v.response, limit: v.limit, stop: v.stop },
+      source: isPack ? "pack" : "persona",
+      rank: isPack ? RANK2.pack : RANK2.persona
+    };
+  }
+  const styles = ctx2.state.combat.styles.filter((s) => s.entity === entityId && s.tick <= ctx2.tick && seqAllowed(ctx2, s.seq) && recordAllowed(ctx2, s.recordId)).sort((a, b) => a.seq - b.seq);
+  for (const s of styles) {
+    if (!best || RANK2[s.source] >= best.rank) {
+      best = { style: s.style, source: s.source, rank: RANK2[s.source] };
+    }
+  }
+  return best ? { style: best.style, source: best.source } : null;
+}
+function relationsAt(ctx2, entityId) {
+  const others = /* @__PURE__ */ new Set();
+  for (const k of ctx2.pack.relationsOf.get(entityId) || []) {
+    const [x, y] = k.split("|");
+    const other = x === entityId ? y : x;
+    if (entityAllowed(ctx2, other)) others.add(other);
+  }
+  if (ctx2.mode === "current") {
+    for (const c of ctx2.state.relations) {
+      if (c.tick > ctx2.tick || !seqAllowed(ctx2, c.seq) || !recordAllowed(ctx2, c.recordId)) continue;
+      if (!c.people.includes(entityId)) continue;
+      const other = c.people[0] === entityId ? c.people[1] : c.people[0];
+      if (entityAllowed(ctx2, other)) others.add(other);
+    }
+  }
+  const canonLineAt = (k, beforeSeq = Infinity) => {
+    const r = ctx2.pack.relations.get(k);
+    let index = -1;
+    let since = null;
+    if (!r) return { index, since, broken: false };
+    for (let i = 0; i < r.stages.length; i++) {
+      const s = r.stages[i];
+      if (s.from_event === null) {
+        if (i === 0) index = 0;
+        continue;
+      }
+      const d = dispositionAt(ctx2, s.from_event);
+      if (!d || d.seq >= beforeSeq) continue;
+      if (d.disposition !== "occurred") return { index, since, broken: true };
+      index = i;
+      since = d.tick;
+    }
+    return { index, since, broken: false };
+  };
+  const out = [];
+  for (const other of [...others].sort(cmpStr)) {
+    const k = pairKey(entityId, other);
+    const r = ctx2.pack.relations.get(k);
+    const stageBody = (i) => r && i >= 0 ? {
+      bond: r.stages[i].bond,
+      views: r.stages[i].views,
+      ...r.stages[i].together ? { together: r.stages[i].together } : {}
+    } : null;
+    if (ctx2.mode === "pack") {
+      let index = -1;
+      let since = null;
+      if (r) {
+        for (let i = 0; i < r.stages.length; i++) {
+          const s = r.stages[i];
+          if (s.from_event === null) {
+            if (i === 0) index = 0;
+            continue;
+          }
+          if (!occurredAt(ctx2, s.from_event)) continue;
+          index = i;
+          since = ctx2.packCache?.eventTimeMap.get(s.from_event)?.lo ?? null;
+        }
+      }
+      const body3 = stageBody(index);
+      if (body3 && r) {
+        out.push({
+          other,
+          otherName: entityNameAt(ctx2, other),
+          rel: { people: r.people, ...body3, since, source: "pack" }
+        });
+      }
+      continue;
+    }
+    const changes = ctx2.state.relations.filter(
+      (c) => pairKey(c.people[0], c.people[1]) === k && c.tick <= ctx2.tick && seqAllowed(ctx2, c.seq) && recordAllowed(ctx2, c.recordId) && (!c.event || dispositionAt(ctx2, c.event)?.recordId === c.eventRecord)
+    ).sort((a, b) => a.seq - b.seq);
+    if (!changes.length) {
+      const line3 = canonLineAt(k);
+      const body3 = stageBody(line3.index);
+      if (body3 && r) {
+        out.push({
+          other,
+          otherName: entityNameAt(ctx2, other),
+          rel: { people: r.people, ...body3, since: line3.since, source: "pack" }
+        });
+      }
+      continue;
+    }
+    const line2 = canonLineAt(k, changes[0].seq);
+    let body2 = stageBody(line2.index);
+    for (const c of changes) body2 = mergeRelation(body2, c);
+    const last2 = changes[changes.length - 1];
+    if (body2) {
+      out.push({
+        other,
+        otherName: entityNameAt(ctx2, other),
+        rel: { people: r?.people || last2.people, ...body2, since: last2.tick, source: last2.source }
+      });
+    }
+  }
+  return out;
+}
+function grudgesAt(ctx2, entityId, allLinksAtCp) {
+  const filteredGrudges = ctx2.state.hostility.grudges.filter((g) => g.tick <= ctx2.tick && seqAllowed(ctx2, g.seq) && recordAllowed(ctx2, g.recordId)).sort((a, b) => a.seq - b.seq);
+  if (!filteredGrudges.length) return [];
+  const linksForGrudges = ctx2.visibleIdentityLinks !== null ? ctx2.visibleIdentityLinks : allLinksAtCp;
+  const holders = /* @__PURE__ */ new Set();
+  for (const g of filteredGrudges) {
+    holders.add(g.holder);
+    for (const peer of sameBodyPeers(linksForGrudges, g.holder)) holders.add(peer);
+  }
+  const aliveFacts = /* @__PURE__ */ new Map();
+  for (const id2 of holders) {
+    const k = factKey(id2, "alive");
+    const rawList = ctx2.state.facts.get(k);
+    if (!rawList?.length) continue;
+    const filtered = rawList.filter((t2) => seqAllowed(ctx2, t2.seq) && recordAllowed(ctx2, t2.recordId));
+    if (filtered.length) aliveFacts.set(k, filtered);
+  }
+  const filteredDispositions = /* @__PURE__ */ new Map();
+  for (const tList of aliveFacts.values()) {
+    for (const t2 of tList) {
+      if (!t2.untilEvent || filteredDispositions.has(t2.untilEvent)) continue;
+      const d = dispositionAt(ctx2, t2.untilEvent);
+      if (d) filteredDispositions.set(t2.untilEvent, d);
+    }
+  }
+  const proxyState = {
+    ...ctx2.state,
+    facts: aliveFacts,
+    dispositions: filteredDispositions,
+    hostility: { grudges: filteredGrudges, dangers: [] }
+  };
+  const active3 = grudgesNow(proxyState, ctx2.tick, linksForGrudges);
+  const isPlayer = entityId.startsWith(PLAYER_PREFIX);
+  return active3.filter((g) => {
+    if (!entityAllowed(ctx2, g.holder)) return false;
+    if (g.target && !entityAllowed(ctx2, g.target)) return false;
+    if (g.holder === entityId || g.target === entityId) return true;
+    return isPlayer && !g.target;
+  });
+}
+function organizationAt(ctx2, entityId, entityFacts) {
+  const leaderFact = factAtSlice(ctx2, entityId, "leader");
+  const rawLeader = leaderFact.known && typeof leaderFact.value === "string" ? leaderFact.value : null;
+  const leaderId = rawLeader && entityAllowed(ctx2, rawLeader) ? rawLeader : null;
+  const leaderName = leaderId ? entityNameAt(ctx2, leaderId) : null;
+  let memberSource = "none";
+  const rawMemberSet = /* @__PURE__ */ new Set();
+  const orgMembersFact = factAtSlice(ctx2, entityId, "members");
+  if (orgMembersFact.known && Array.isArray(orgMembersFact.value)) {
+    memberSource = "members";
+    for (const m of orgMembersFact.value) rawMemberSet.add(String(m));
+  } else {
+    let hasAffiliation = false;
+    for (const who of ctx2.index.affiliationEntities) {
+      const f = factAtSlice(ctx2, who, "affiliation");
+      if (!f.known) continue;
+      const matches3 = f.value === entityId || Array.isArray(f.value) && f.value.includes(entityId);
+      if (matches3) {
+        rawMemberSet.add(who);
+        hasAffiliation = true;
+      }
+    }
+    let hasMemberOf = false;
+    for (const who of ctx2.index.memberOfEntities) {
+      const f = factAtSlice(ctx2, who, "member_of");
+      if (!f.known) continue;
+      const matches3 = f.value === entityId || Array.isArray(f.value) && f.value.includes(entityId);
+      if (matches3) {
+        rawMemberSet.add(who);
+        hasMemberOf = true;
+      }
+    }
+    if (hasAffiliation) memberSource = "affiliation";
+    else if (hasMemberOf) memberSource = "member_of";
+  }
+  const memberIds = [...rawMemberSet].filter((id2) => {
+    if (!entityAllowed(ctx2, id2)) return false;
+    const aliveF = factAtSlice(ctx2, id2, "alive");
+    return !(aliveF.known && aliveF.value === false);
+  }).sort(cmpStr);
+  const memberNames = memberIds.map((id2) => entityNameAt(ctx2, id2));
+  const existsFact = factAtSlice(ctx2, entityId, "exists");
+  const exists = existsFact.known && typeof existsFact.value === "boolean" ? existsFact.value : null;
+  const statusFact = factAtSlice(ctx2, entityId, "status");
+  const condFact = !statusFact.known ? factAtSlice(ctx2, entityId, "condition") : null;
+  const status2 = statusFact.known && typeof statusFact.value === "string" ? statusFact.value : condFact?.known && typeof condFact.value === "string" ? condFact.value : null;
+  const territories = [];
+  const seenTerritory = /* @__PURE__ */ new Set();
+  const addTerritory = (t2) => {
+    const key2 = `${t2.direction}|${t2.predicate}|${t2.targetId ?? String(t2.value)}`;
+    if (seenTerritory.has(key2)) return;
+    seenTerritory.add(key2);
+    territories.push(t2);
+  };
+  for (const f of entityFacts) {
+    if (!ORG_TERRITORY_RE.test(f.predicate)) continue;
+    if (Array.isArray(f.value)) {
+      for (const item3 of f.value) {
+        if (entityExistsIn(ctx2.pack, ctx2.state, item3)) {
+          if (entityAllowed(ctx2, item3)) {
+            addTerritory({
+              predicate: f.predicate,
+              targetId: item3,
+              targetName: entityNameAt(ctx2, item3),
+              value: item3,
+              direction: "direct"
+            });
+          }
+        } else {
+          addTerritory({ predicate: f.predicate, value: item3, direction: "direct" });
+        }
+      }
+    } else if (typeof f.value === "string") {
+      if (entityExistsIn(ctx2.pack, ctx2.state, f.value)) {
+        if (entityAllowed(ctx2, f.value)) {
+          addTerritory({
+            predicate: f.predicate,
+            targetId: f.value,
+            targetName: entityNameAt(ctx2, f.value),
+            value: f.value,
+            direction: "direct"
+          });
+        }
+      } else {
+        addTerritory({ predicate: f.predicate, value: f.value, direction: "direct" });
+      }
+    }
+  }
+  const subOrgSet = /* @__PURE__ */ new Set();
+  for (const mId of memberIds) {
+    if (mId !== entityId && entityKindOf(ctx2.pack, ctx2.state, mId) === "organization") {
+      const subExists = factAtSlice(ctx2, mId, "exists");
+      if (!(subExists.known && subExists.value === false)) subOrgSet.add(mId);
+    }
+  }
+  for (const { entity: otherId, predicate: pred } of ctx2.index.controlFactKeys) {
+    if (otherId === entityId || !entityAllowed(ctx2, otherId)) continue;
+    const otherKind = entityKindOf(ctx2.pack, ctx2.state, otherId);
+    if (otherKind !== "place" && otherKind !== "organization") continue;
+    const f = factAtSlice(ctx2, otherId, pred);
+    if (!f.known) continue;
+    const pointsToOrg = f.value === entityId || Array.isArray(f.value) && f.value.includes(entityId);
+    if (!pointsToOrg) continue;
+    if (otherKind === "place" && REVERSE_CONTROL_RE.test(pred)) {
+      addTerritory({
+        predicate: pred,
+        targetId: otherId,
+        targetName: entityNameAt(ctx2, otherId),
+        value: otherId,
+        direction: "reverse"
+      });
+    } else if (otherKind === "organization") {
+      const subExists = factAtSlice(ctx2, otherId, "exists");
+      if (!(subExists.known && subExists.value === false)) subOrgSet.add(otherId);
+    }
+  }
+  for (const [list2, pred] of [
+    [ctx2.index.affiliationEntities, "affiliation"],
+    [ctx2.index.memberOfEntities, "member_of"]
+  ]) {
+    for (const otherId of list2) {
+      if (otherId === entityId || !entityAllowed(ctx2, otherId)) continue;
+      if (entityKindOf(ctx2.pack, ctx2.state, otherId) !== "organization") continue;
+      const f = factAtSlice(ctx2, otherId, pred);
+      if (!f.known) continue;
+      if (f.value === entityId || Array.isArray(f.value) && f.value.includes(entityId)) {
+        const subExists = factAtSlice(ctx2, otherId, "exists");
+        if (!(subExists.known && subExists.value === false)) subOrgSet.add(otherId);
+      }
+    }
+  }
+  territories.sort(
+    (a, b) => cmpStr(a.direction, b.direction) || cmpStr(a.predicate, b.predicate) || cmpStr(a.targetId ?? String(a.value), b.targetId ?? String(b.value))
+  );
+  const subOrgIds = [...subOrgSet].sort(cmpStr);
+  const resources = entityFacts.filter((f) => ORG_RESOURCE_RE.test(f.predicate));
+  return {
+    leaderId,
+    leaderName,
+    memberIds,
+    memberNames,
+    memberSource,
+    exists,
+    status: status2,
+    territories,
+    subOrgIds,
+    subOrgCount: subOrgIds.length,
+    resources
+  };
+}
+function occurrencesAt(ctx2, entityId) {
+  const list2 = ctx2.index.occurrencesByEntity.get(entityId);
+  if (!list2 || !list2.length) return [];
+  const limit2 = upperBoundOccurrences(list2, ctx2.tick);
+  const out = [];
+  for (let i = 0; i < limit2; i++) {
+    const occ = list2[i];
+    if (!seqAllowed(ctx2, occ.seq) || !recordAllowed(ctx2, occ.recordId)) continue;
+    const roles = [];
+    if (!occ.anonymous && occ.actors.includes(entityId)) roles.push("actor");
+    if (occ.affected.includes(entityId)) roles.push("affected");
+    if (occ.locations.includes(entityId)) roles.push("location");
+    if (occ.packEventId && !occ.anonymous) {
+      const pe = ctx2.pack.events.get(occ.packEventId);
+      if (roles.length > 0 || pe?.entity_ids.includes(entityId) || pe?.location_ids.includes(entityId)) {
+        roles.push("pack");
+      }
+    }
+    if (!roles.length) continue;
+    out.push({
+      occurrenceId: occ.occurrenceId,
+      recordId: occ.recordId,
+      seq: occ.seq,
+      title: occ.title,
+      account: occ.account,
+      time: occ.time,
+      origin: occ.origin,
+      roles,
+      ...occ.packEventId ? { packEventId: occ.packEventId } : {},
+      actors: occ.anonymous ? [] : occ.actors.filter((id2) => entityAllowed(ctx2, id2)),
+      affected: occ.affected.filter((id2) => entityAllowed(ctx2, id2)),
+      locations: occ.locations.filter((id2) => entityAllowed(ctx2, id2)),
+      ...occ.anonymous ? { anonymous: true } : {},
+      ...occ.unverified ? { unverified: true } : {},
+      ...occ.channel ? { channel: occ.channel } : {},
+      ...occ.channelNote ? { channelNote: occ.channelNote } : {},
+      ...occ.undated ? { undated: true } : {}
+    });
+  }
+  return out;
+}
+function projectEntityDomainSlice(pack2, state3, entityId, cp, opts) {
+  let packCache = null;
+  let targetState;
+  if (opts.mode === "pack") {
+    packCache = getPackTimeline(pack2);
+    targetState = packCache.state;
+  } else {
+    if (!state3) return null;
+    targetState = state3;
+  }
+  if (opts.allowedEntityIds && !opts.allowedEntityIds.has(entityId)) return null;
+  if (!entityExistsIn(pack2, targetState, entityId)) return null;
+  const effectiveTick = cp.tick;
+  let effectiveSeq = cp.seq;
+  if (effectiveSeq === void 0 && cp.eventId) {
+    if (opts.mode === "pack" && packCache) {
+      const meta = packCache.eventTimeMap.get(cp.eventId);
+      if (meta && meta.lo === effectiveTick) effectiveSeq = meta.seq;
+    } else {
+      const d = targetState.dispositions.get(cp.eventId);
+      if (d && d.tick === effectiveTick) effectiveSeq = d.seq;
+    }
+  }
+  const ctx2 = {
+    pack: pack2,
+    state: targetState,
+    packCache,
+    mode: opts.mode,
+    tick: effectiveTick,
+    seq: effectiveSeq,
+    allowedRecordIds: opts.allowedRecordIds ?? null,
+    allowedEntityIds: opts.allowedEntityIds ?? null,
+    visibleIdentityLinks: opts.visibleIdentityLinks ?? null,
+    hideFutureUntilEvent: opts.hideFutureUntilEvent === true,
+    index: getStateIndex(pack2, targetState),
+    dispositionCache: /* @__PURE__ */ new Map()
+  };
+  const identity2 = resolveEntityIdentityAt(ctx2, entityId);
+  const kind = identity2.kind;
+  const filteredNames = (targetState.names || []).filter(
+    (n) => n.tick <= effectiveTick && seqAllowed(ctx2, n.seq) && recordAllowed(ctx2, n.recordId) && NAMED_KINDS.has(entityKindOf(pack2, targetState, n.id))
+  );
+  const nameTable = namesAt(filteredNames, effectiveTick);
+  const activeNames = [...nameTable.now.values()].filter((n) => n.id === entityId).sort((a, b) => b.last - a.last || cmpStr(a.words, b.words));
+  const preds = ctx2.index.predsByEntity.get(entityId) || [];
+  const facts = [];
+  const factByPred = /* @__PURE__ */ new Map();
+  for (const pred of preds) {
+    const f = factAtSlice(ctx2, entityId, pred);
+    if (!f.known || f.value === void 0) continue;
+    const filtered = filterFactValueByAllowedEntities(ctx2, pred, f.value);
+    if (!filtered.keep) continue;
+    const item3 = {
+      predicate: pred,
+      value: filtered.value,
+      validFrom: f.validFrom,
+      ...f.endsAt !== void 0 ? { endsAt: f.endsAt } : {},
+      ...f.supportRecordId !== void 0 ? { supportRecordId: f.supportRecordId } : {},
+      uncertain: f.uncertain
+    };
+    facts.push(item3);
+    factByPred.set(pred, item3);
+  }
+  const aliveFact = factByPred.get("alive");
+  const alive = aliveFact && typeof aliveFact.value === "boolean" ? aliveFact.value : null;
+  const statusFact = factByPred.get("status") || factByPred.get("condition");
+  const status2 = statusFact && typeof statusFact.value === "string" ? statusFact.value : null;
+  let locationId = null;
+  let locationName = null;
+  for (const pred of LOCATION_PRED_PRIORITY) {
+    const lf = factByPred.get(pred);
+    if (!lf || typeof lf.value !== "string") continue;
+    if (entityExistsIn(pack2, targetState, lf.value)) {
+      if (entityAllowed(ctx2, lf.value)) {
+        locationId = lf.value;
+        locationName = entityNameAt(ctx2, lf.value);
+        break;
+      }
+    } else if (pred === "location" && lf.value.trim()) {
+      locationName = lf.value;
+      break;
+    }
+  }
+  if (locationId === null && locationName === null) {
+    for (const f of facts) {
+      if (typeof f.value !== "string") continue;
+      const pd = pack2.predicates.get(f.predicate);
+      if ((pd?.value_type === "entity_ref" || entityKindOf(pack2, targetState, f.value) === "place") && CONTAINMENT_RE2.test(f.predicate + " " + (pd?.description || "")) && entityExistsIn(pack2, targetState, f.value) && entityAllowed(ctx2, f.value)) {
+        locationId = f.value;
+        locationName = entityNameAt(ctx2, f.value);
+        break;
+      }
+    }
+  }
+  const entityAspects = aspectsAt(ctx2, entityId);
+  const statuses = combatStatusesAt(ctx2, entityId);
+  const links = combatLinksAt(ctx2, entityId, entityAspects, statuses);
+  const style2 = combatStyleAt(ctx2, entityId, entityAspects);
+  const relations = relationsAt(ctx2, entityId);
+  const filteredIdLinkChanges = (targetState.identityLinks || []).filter(
+    (l) => seqAllowed(ctx2, l.seq) && recordAllowed(ctx2, l.recordId)
+  );
+  const allLinksAtCp = resolveIdentityLinks(
+    pack2.identityLinks.values(),
+    filteredIdLinkChanges,
+    void 0,
+    effectiveTick
+  );
+  const visiblePairKeys = ctx2.visibleIdentityLinks !== null ? new Set(ctx2.visibleIdentityLinks.map((l) => identityLinkPairKey(l.a, l.b))) : null;
+  const identityLinks = allLinksAtCp.filter((l) => {
+    if (l.a !== entityId && l.b !== entityId) return false;
+    if (!entityAllowed(ctx2, l.a) || !entityAllowed(ctx2, l.b)) return false;
+    if (visiblePairKeys && !visiblePairKeys.has(identityLinkPairKey(l.a, l.b))) return false;
+    return true;
+  });
+  const grudges = grudgesAt(ctx2, entityId, allLinksAtCp);
+  const organization = kind === "organization" ? organizationAt(ctx2, entityId, facts) : null;
+  const occurrences = occurrencesAt(ctx2, entityId);
+  return {
+    entityId,
+    kind,
+    mode: opts.mode,
+    cp,
+    effectiveTick,
+    name: identity2.name,
+    aliases: identity2.aliases,
+    activeNames,
+    description: identity2.description,
+    alive,
+    status: status2,
+    locationId,
+    locationName,
+    facts,
+    aspects: entityAspects,
+    combat: { statuses, links, style: style2 },
+    relations,
+    grudges,
+    identityLinks,
+    organization,
+    occurrences
+  };
+}
+function collectDomainMilestoneTicks(pack2, state3, entityId, opts) {
+  let packCache = null;
+  let targetState;
+  if (opts.mode === "pack") {
+    packCache = getPackTimeline(pack2);
+    targetState = packCache.state;
+  } else {
+    if (!state3) return [];
+    targetState = state3;
+  }
+  if (opts.allowedEntityIds && !opts.allowedEntityIds.has(entityId)) return [];
+  if (!entityExistsIn(pack2, targetState, entityId)) return [];
+  const limitTick = opts.maxTick ?? Infinity;
+  const allowedRecs = opts.allowedRecordIds ?? null;
+  const allowedEnts = opts.allowedEntityIds ?? null;
+  const recOk = (id2) => !allowedRecs || !id2 || allowedRecs.has(id2);
+  const entOk = (id2) => !allowedEnts || allowedEnts.has(id2);
+  const index = getStateIndex(pack2, targetState);
+  const kind = entityKindOf(pack2, targetState, entityId);
+  const eventTiming = (eventId) => {
+    if (opts.mode === "pack" && packCache) {
+      const meta = packCache.eventTimeMap.get(eventId);
+      if (!meta || meta.lo > limitTick || !recOk(meta.recordId)) return null;
+      return { tick: meta.lo, seq: meta.seq };
+    }
+    const d = targetState.dispositions.get(eventId);
+    if (!d || d.disposition !== "occurred" || d.tick > limitTick || !recOk(d.recordId)) return null;
+    return { tick: d.tick, seq: d.seq };
+  };
+  const nameOf2 = (id2) => pack2.entities.get(id2)?.name || targetState.runtimeEntities.get(id2)?.name || id2;
+  const raw2 = [];
+  const initRec = targetState.records.find((r) => r.kind === "initial_bootstrap" && recOk(r.recordId));
+  const startTick = initRec ? initRec.storyTime.lo : Math.min(pack2.coverage.start, toTick(pack2.pack.initial_state.at));
+  if (startTick <= limitTick) {
+    raw2.push({
+      tick: startTick,
+      ...initRec ? { seq: initRec.sequence } : {},
+      kind: "start",
+      title: "Start"
+    });
+  }
+  for (const pred of index.predsByEntity.get(entityId) || []) {
+    const list2 = targetState.facts.get(factKey(entityId, pred)) || [];
+    for (const t2 of list2) {
+      if (t2.tick > limitTick || !recOk(t2.recordId)) continue;
+      if (t2.kind === "initial_bootstrap" && t2.tick === startTick) continue;
+      raw2.push({
+        tick: t2.tick,
+        seq: t2.seq,
+        kind: "fact",
+        title: pred
+      });
+    }
+  }
+  if (kind === "organization") {
+    for (const [entities, pred] of [
+      [index.affiliationEntities, "affiliation"],
+      [index.memberOfEntities, "member_of"]
+    ]) {
+      for (const who of entities) {
+        if (!entOk(who)) continue;
+        for (const t2 of targetState.facts.get(factKey(who, pred)) || []) {
+          if (t2.tick > limitTick || !recOk(t2.recordId)) continue;
+          if (t2.kind === "initial_bootstrap" && t2.tick === startTick) continue;
+          const matches3 = t2.value === entityId || Array.isArray(t2.value) && t2.value.includes(entityId);
+          if (matches3) raw2.push({ tick: t2.tick, seq: t2.seq, kind: "fact", title: `${nameOf2(who)}.${pred}` });
+        }
+      }
+    }
+  }
+  const written = READ_WRITTEN({ pack: pack2, state: targetState }, entityId);
+  const aspectEvents = /* @__PURE__ */ new Set();
+  for (const v of written.nature || []) {
+    if (v.from_event) aspectEvents.add(v.from_event);
+    if (v.until_event) aspectEvents.add(v.until_event);
+  }
+  for (const v of written.combat_style || []) {
+    if (v.from_event) aspectEvents.add(v.from_event);
+    if (v.until_event) aspectEvents.add(v.until_event);
+  }
+  for (const a of written.abilities || []) {
+    if (a.from_event) aspectEvents.add(a.from_event);
+    if (a.until_event) aspectEvents.add(a.until_event);
+  }
+  for (const s of written.setting || []) {
+    if (s.from_event) aspectEvents.add(s.from_event);
+    if (s.until_event) aspectEvents.add(s.until_event);
+  }
+  for (const evId of aspectEvents) {
+    const timing2 = eventTiming(evId);
+    if (!timing2) continue;
+    raw2.push({
+      tick: timing2.tick,
+      ...timing2.seq !== void 0 ? { seq: timing2.seq } : {},
+      eventId: evId,
+      kind: "aspect",
+      title: pack2.events.get(evId)?.title || evId
+    });
+  }
+  for (const k of pack2.relationsOf.get(entityId) || []) {
+    const r = pack2.relations.get(k);
+    if (!r) continue;
+    const other = r.people[0] === entityId ? r.people[1] : r.people[0];
+    if (!entOk(other)) continue;
+    for (const s of r.stages) {
+      if (!s.from_event) continue;
+      const timing2 = eventTiming(s.from_event);
+      if (!timing2) continue;
+      raw2.push({
+        tick: timing2.tick,
+        ...timing2.seq !== void 0 ? { seq: timing2.seq } : {},
+        eventId: s.from_event,
+        kind: "relation",
+        title: `${nameOf2(other)}: ${s.bond}`
+      });
+    }
+  }
+  if (opts.mode === "current") {
+    for (const c of targetState.relations) {
+      if (c.tick > limitTick || !recOk(c.recordId)) continue;
+      if (!c.people.includes(entityId)) continue;
+      const other = c.people[0] === entityId ? c.people[1] : c.people[0];
+      if (!entOk(other)) continue;
+      raw2.push({
+        tick: c.tick,
+        seq: c.seq,
+        ...c.event ? { eventId: c.event } : {},
+        kind: "relation",
+        title: `${nameOf2(other)}: ${c.bond || "relation"}`
+      });
+    }
+  }
+  if (opts.mode === "current") {
+    for (const s of targetState.combat.statuses) {
+      if (s.entity !== entityId || s.tick > limitTick || !recOk(s.recordId)) continue;
+      raw2.push({ tick: s.tick, seq: s.seq, kind: "combat", title: s.text });
+    }
+    for (const c of targetState.combat.links) {
+      if (c.entity !== entityId || c.tick > limitTick || !recOk(c.recordId)) continue;
+      raw2.push({ tick: c.tick, seq: c.seq, kind: "combat", title: c.label || c.node });
+    }
+    for (const s of targetState.combat.styles) {
+      if (s.entity !== entityId || s.tick > limitTick || !recOk(s.recordId)) continue;
+      raw2.push({ tick: s.tick, seq: s.seq, kind: "combat", title: "combat_style" });
+    }
+    const isPlayer = entityId.startsWith(PLAYER_PREFIX);
+    for (const g of targetState.hostility.grudges) {
+      if (g.tick > limitTick || !recOk(g.recordId)) continue;
+      if (!entOk(g.holder) || g.target && !entOk(g.target)) continue;
+      if (g.holder === entityId || g.target === entityId || isPlayer && !g.target) {
+        raw2.push({ tick: g.tick, seq: g.seq, kind: "combat", title: g.why || "grudge" });
+      }
+    }
+  }
+  const entityOccs = index.occurrencesByEntity.get(entityId) || [];
+  const occLimit = Number.isFinite(limitTick) ? upperBoundOccurrences(entityOccs, limitTick) : entityOccs.length;
+  for (let i = 0; i < occLimit; i++) {
+    const occ = entityOccs[i];
+    if (!recOk(occ.recordId)) continue;
+    raw2.push({
+      tick: occ.time.lo,
+      seq: occ.seq,
+      ...occ.packEventId ? { eventId: occ.packEventId } : {},
+      kind: "occurrence",
+      title: occ.title,
+      occurrenceIds: [occ.occurrenceId]
+    });
+  }
+  raw2.sort(
+    (a, b) => a.tick - b.tick || (a.seq ?? -1) - (b.seq ?? -1) || MILESTONE_KIND_ORDER[a.kind] - MILESTONE_KIND_ORDER[b.kind] || cmpStr(a.eventId || "", b.eventId || "") || cmpStr(a.title, b.title)
+  );
+  const merged = [];
+  const byKey = /* @__PURE__ */ new Map();
+  for (const m of raw2) {
+    const key2 = `${m.tick}|${m.seq ?? ""}|${m.kind}|${m.eventId ?? ""}`;
+    const prev = byKey.get(key2);
+    if (!prev) {
+      const copy = {
+        ...m,
+        ...m.occurrenceIds ? { occurrenceIds: [...m.occurrenceIds] } : {}
+      };
+      byKey.set(key2, copy);
+      merged.push(copy);
+    } else if (m.occurrenceIds?.length) {
+      prev.occurrenceIds = [.../* @__PURE__ */ new Set([...prev.occurrenceIds || [], ...m.occurrenceIds])];
+    }
+  }
+  return merged;
+}
+
+// src/core/runtime/entity-slice.ts
+var floorClockCache = /* @__PURE__ */ new WeakMap();
+var stepLedgerCache = /* @__PURE__ */ new WeakMap();
+var MAX_FLOOR_CACHE_PER_STATE = 8;
+var MAX_STEP_CACHE_PER_JOURNAL = 64;
+var cmpStr2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+function manifestFingerprintOf(manifest) {
+  if (!manifest.length) return "empty";
+  let out = `${manifest.length}:`;
+  for (let i = 0; i < manifest.length; i++) {
+    const m = manifest[i];
+    out += `${m.messageId}|${m.variantId}|${m.contentHash};`;
+  }
+  return out;
+}
+function recordKeyOf(messageId, variantId, contentHash) {
+  return `${messageId}|${variantId}|${contentHash}`;
+}
+function buildFloorClockMap(manifest, state3, replay2, startTick) {
+  const fp = manifestFingerprintOf(manifest);
+  const cacheKey = `${fp}#${startTick ?? "auto"}`;
+  let perState = floorClockCache.get(state3);
+  if (perState) {
+    const hit2 = perState.get(cacheKey);
+    if (hit2) return hit2;
+  } else {
+    perState = /* @__PURE__ */ new Map();
+    floorClockCache.set(state3, perState);
+  }
+  let prevTick = typeof startTick === "number" && Number.isFinite(startTick) ? startTick : Infinity;
+  let prevSeq = 0;
+  for (const r of state3.records) {
+    if (r.kind === "initial_bootstrap") {
+      const bt = Math.max(r.storyTime.lo, r.storyTime.hi);
+      if (!Number.isFinite(prevTick)) prevTick = bt;
+      if (r.sequence > prevSeq) prevSeq = r.sequence;
+    }
+  }
+  if (!Number.isFinite(prevTick)) {
+    prevTick = state3.records.length ? state3.records[0].storyTime.lo : state3.clock.lo;
+  }
+  const interpByKey = /* @__PURE__ */ new Map();
+  if (replay2?.applied) {
+    for (const item3 of replay2.applied) {
+      const { interp } = item3;
+      interpByKey.set(recordKeyOf(interp.messageId, interp.variantId, interp.contentHash), interp);
+    }
+  }
+  const recsBySource = /* @__PURE__ */ new Map();
+  const recsByCommit = /* @__PURE__ */ new Map();
+  for (const r of state3.records) {
+    if (r.commitId) {
+      let cList = recsByCommit.get(r.commitId);
+      if (!cList) {
+        cList = [];
+        recsByCommit.set(r.commitId, cList);
+      }
+      cList.push(r);
+    }
+    for (const sr of r.sourceRefs || []) {
+      const k = recordKeyOf(sr.messageId, sr.variantId, sr.contentHash);
+      let sList = recsBySource.get(k);
+      if (!sList) {
+        sList = [];
+        recsBySource.set(k, sList);
+      }
+      sList.push(r);
+    }
+  }
+  const entries = [];
+  const byMessageId = /* @__PURE__ */ new Map();
+  for (let i = 0; i < manifest.length; i++) {
+    const m = manifest[i];
+    const k = recordKeyOf(m.messageId, m.variantId, m.contentHash);
+    const interp = interpByKey.get(k);
+    const flashback = interp?.flashback === true;
+    const floorRecs = [];
+    const seenRecIds = /* @__PURE__ */ new Set();
+    const addRecs = (list2) => {
+      if (!list2) return;
+      for (const r of list2) {
+        if (seenRecIds.has(r.recordId)) continue;
+        seenRecIds.add(r.recordId);
+        floorRecs.push(r);
+      }
+    };
+    addRecs(recsBySource.get(k));
+    if (interp?.commitId) addRecs(recsByCommit.get(interp.commitId));
+    let floorTick = prevTick;
+    let floorSeq = prevSeq;
+    if (!flashback && floorRecs.length > 0) {
+      let maxTick = prevTick;
+      let maxSeq = prevSeq;
+      for (const r of floorRecs) {
+        const recTick = Math.max(r.storyTime.lo, r.storyTime.hi);
+        if (recTick > maxTick) maxTick = recTick;
+        if (r.sequence > maxSeq) maxSeq = r.sequence;
+      }
+      floorTick = maxTick;
+      floorSeq = maxSeq;
+    }
+    prevTick = floorTick;
+    prevSeq = floorSeq;
+    const entry2 = {
+      floor: i,
+      messageId: m.messageId,
+      variantId: m.variantId,
+      contentHash: m.contentHash,
+      tick: floorTick,
+      seq: floorSeq,
+      flashback,
+      recordIds: floorRecs.map((r) => r.recordId)
+    };
+    entries.push(entry2);
+    byMessageId.set(m.messageId, entry2);
+  }
+  const built = { entries, byMessageId, manifestFingerprint: fp };
+  if (perState.size >= MAX_FLOOR_CACHE_PER_STATE) {
+    const oldest = perState.keys().next().value;
+    if (oldest !== void 0) perState.delete(oldest);
+  }
+  perState.set(cacheKey, built);
+  return built;
+}
+function buildPlayerIdSet2(idx, playerId, playerSourceId) {
+  const out = /* @__PURE__ */ new Set();
+  const add2 = (raw2) => {
+    if (!raw2) return;
+    out.add(raw2);
+    if (idx) {
+      const canon = canonicalEntityId(idx, raw2);
+      out.add(canon);
+      out.add(playerIdentityId(idx, canon));
+    }
+  };
+  add2(playerId ?? idx?.playerId);
+  add2(playerSourceId ?? (idx ? playerIdentitySource(idx) : void 0));
+  return out;
+}
+function recordIsPlayerVisible(idx, state3, rec, playerIds2, playerId) {
+  const visOk = (v) => {
+    if (!v) return false;
+    if (idx) return playerVisible(idx, v, playerId);
+    if (v.mode === "public") return true;
+    if (v.mode !== "restricted" && v.mode !== "secret") return false;
+    return (v.knower_ids || []).some((k) => playerIds2.has(k));
+  };
+  if (!visOk(rec.visibility)) return false;
+  if (rec.occurrences && rec.occurrences.length > 0) {
+    const anyVisibleOcc = rec.occurrences.some((o) => visOk(o.visibility));
+    if (!anyVisibleOcc) return false;
+  }
+  if ((!rec.occurrences || !rec.occurrences.length) && rec.eventOccurrenceIds.length > 0) {
+    let checkedAny = false;
+    let anyVis = false;
+    for (const occId of rec.eventOccurrenceIds) {
+      const occ = state3.occurrences.get(occId);
+      if (!occ) continue;
+      checkedAny = true;
+      if (visOk(occ.visibility)) {
+        anyVis = true;
+        break;
+      }
+    }
+    if (checkedAny && !anyVis) return false;
+  }
+  return true;
+}
+function floorIsAllPrivate(entry2, state3, idx, playerIds2, playerId) {
+  if (!entry2.recordIds.length) return false;
+  let foundAny = false;
+  for (const rid of entry2.recordIds) {
+    const rec = state3.recordById.get(rid);
+    if (!rec) continue;
+    foundAny = true;
+    if (recordIsPlayerVisible(idx, state3, rec, playerIds2, playerId)) return false;
+  }
+  return foundAny;
+}
+function emptyAssetSlice() {
+  return {
+    accounts: [],
+    accountsRedacted: false,
+    items: [],
+    debts: [],
+    holds: [],
+    propertyCount: 0,
+    propertyLocationIds: [],
+    orgSignal: {
+      accountCount: 0,
+      netMajorAmount: 0,
+      distinctItems: 0,
+      propertyCount: 0
+    },
+    lastIncludedFloor: -1
+  };
+}
+function getSlicedLedger(manifest, assetJournal, slicedJournal, manifestFingerprint, privateSkipSig, cardBridge, playerId, playerSourceId) {
+  let perJournal = stepLedgerCache.get(assetJournal);
+  if (!perJournal) {
+    perJournal = /* @__PURE__ */ new Map();
+    stepLedgerCache.set(assetJournal, perJournal);
+  }
+  const lastId = slicedJournal.length ? slicedJournal[slicedJournal.length - 1].id : "";
+  const stepKey2 = [
+    manifestFingerprint,
+    slicedJournal.length,
+    lastId,
+    privateSkipSig,
+    cardBridge?.stamp ?? "",
+    playerId ?? "",
+    playerSourceId ?? ""
+  ].join("|");
+  const hit2 = perJournal.get(stepKey2);
+  if (hit2) return hit2;
+  const raw2 = assetState({ manifest, assetJournal: slicedJournal });
+  const visible = visibleLedger(raw2, cardBridge, playerId ?? void 0, playerSourceId ?? void 0);
+  if (perJournal.size >= MAX_STEP_CACHE_PER_JOURNAL) {
+    const oldest = perJournal.keys().next().value;
+    if (oldest !== void 0) perJournal.delete(oldest);
+  }
+  perJournal.set(stepKey2, visible);
+  return visible;
+}
+function sliceAssetsAt(input2) {
+  const { manifest, assetJournal, state: state3, replay: replay2, idx, startTick, cardBridge, spoilers, entityId, cp } = input2;
+  if (!assetJournal || !assetJournal.length || !manifest.length) {
+    return emptyAssetSlice();
+  }
+  const effectivePlayer = input2.playerId ?? idx?.playerId ?? null;
+  const effectiveSource = input2.playerSourceId ?? (idx ? playerIdentitySource(idx) : null) ?? null;
+  const playerIds2 = buildPlayerIdSet2(idx, effectivePlayer, effectiveSource);
+  const floorMap = buildFloorClockMap(manifest, state3, replay2, startTick);
+  const effectiveTick = !spoilers ? Math.min(cp.tick, state3.clock.hi) : cp.tick;
+  const effectiveSeq = cp.seq;
+  let privateFloors = null;
+  if (!spoilers) {
+    for (const fl of floorMap.entries) {
+      if (floorIsAllPrivate(fl, state3, idx, playerIds2, effectivePlayer)) {
+        if (!privateFloors) privateFloors = /* @__PURE__ */ new Set();
+        privateFloors.add(fl.messageId);
+      }
+    }
+  }
+  let slicedJournal;
+  let privateSkipSig = "";
+  let lastIncludedFloor = -1;
+  const canFastPath = (!privateFloors || privateFloors.size === 0) && effectiveTick >= state3.clock.hi && effectiveSeq === void 0;
+  if (canFastPath) {
+    slicedJournal = assetJournal;
+    for (const b of slicedJournal) {
+      const fl = floorMap.byMessageId.get(b.anchor.messageId);
+      if (fl && fl.variantId === b.anchor.variantId && fl.floor > lastIncludedFloor) {
+        lastIncludedFloor = fl.floor;
+      }
+    }
+  } else {
+    slicedJournal = [];
+    const skippedIndices = [];
+    for (let i = 0; i < assetJournal.length; i++) {
+      const b = assetJournal[i];
+      const fl = floorMap.byMessageId.get(b.anchor.messageId);
+      if (!fl) continue;
+      if (fl.tick > effectiveTick) continue;
+      if (effectiveSeq !== void 0 && fl.seq > effectiveSeq) continue;
+      if (privateFloors && privateFloors.has(fl.messageId)) {
+        skippedIndices.push(i);
+        continue;
+      }
+      slicedJournal.push(b);
+      if (fl.variantId === b.anchor.variantId && fl.floor > lastIncludedFloor) {
+        lastIncludedFloor = fl.floor;
+      }
+    }
+    if (skippedIndices.length) privateSkipSig = skippedIndices.join(",");
+  }
+  if (!slicedJournal.length) {
+    return emptyAssetSlice();
+  }
+  const ledger = getSlicedLedger(
+    manifest,
+    assetJournal,
+    slicedJournal,
+    floorMap.manifestFingerprint,
+    privateSkipSig,
+    cardBridge,
+    effectivePlayer,
+    effectiveSource
+  );
+  const normActor = (id2) => idx ? canonicalEntityId(idx, id2) : id2;
+  const targetNorm = normActor(entityId);
+  const matchesEntity = (id2) => Boolean(id2 && (id2 === entityId || normActor(id2) === targetNorm));
+  const isPlayerEntity = playerIds2.has(entityId) || playerIds2.has(targetNorm);
+  const isPlayerActor = (id2) => Boolean(id2 && (playerIds2.has(id2) || playerIds2.has(normActor(id2))));
+  const nameOf2 = input2.nameOf ?? ((id2) => idx ? idx.entityName(id2) : id2);
+  const ownedAccounts = ledger.accounts.filter((a) => matchesEntity(a.owner));
+  const redactAccounts = !spoilers && !isPlayerEntity && ownedAccounts.length > 0;
+  const visibleAccounts = redactAccounts ? [] : ownedAccounts;
+  const rawEntityItems = ledger.items.filter((x) => matchesEntity(x.owner) || matchesEntity(x.holder));
+  const visibleItems = spoilers || isPlayerEntity ? rawEntityItems : rawEntityItems.filter(
+    (x) => isPlayerActor(x.owner) || isPlayerActor(x.holder) || x.known.some((k) => isPlayerActor(k))
+  );
+  const visibleDebts = [];
+  let rawReceivableCents = 0;
+  let rawPayableCents = 0;
+  for (const d of ledger.debts) {
+    if (!d.remaining || d.remaining <= 0) continue;
+    const p = debtParties(ledger, d, nameOf2);
+    const involvesEntity = matchesEntity(p.lenderId) || matchesEntity(p.borrowerId);
+    if (!involvesEntity) continue;
+    if (matchesEntity(p.lenderId)) rawReceivableCents += d.remaining;
+    if (matchesEntity(p.borrowerId)) rawPayableCents += d.remaining;
+    const playerInvolved = isPlayerActor(p.lenderId) || isPlayerActor(p.borrowerId);
+    if (!spoilers && !isPlayerEntity && !playerInvolved) continue;
+    visibleDebts.push({
+      id: d.id,
+      ...p.lenderId ? { lenderId: p.lenderId } : {},
+      lenderName: p.lenderName,
+      ...p.borrowerId ? { borrowerId: p.borrowerId } : {},
+      borrowerName: p.borrowerName,
+      remainingCents: d.remaining,
+      currency: p.currency,
+      ...d.terms ? { terms: d.terms } : {}
+    });
+  }
+  const accountById = new Map(ledger.accounts.map((a) => [a.id, a]));
+  const visibleHolds = [];
+  let rawOwnedHoldMoneyCents = 0;
+  for (const h of ledger.holds) {
+    if (h.status !== "open") continue;
+    const destOwner = h.kind === "money" && h.dest ? accountById.get(h.dest)?.owner : void 0;
+    const involvesEntity = matchesEntity(h.owner) || matchesEntity(h.target) || matchesEntity(destOwner);
+    if (!involvesEntity) continue;
+    if (h.kind === "money" && matchesEntity(h.owner)) rawOwnedHoldMoneyCents += h.cents;
+    const playerInvolved = isPlayerActor(h.owner) || isPlayerActor(h.target) || isPlayerActor(destOwner) || h.kind === "item" && h.known.some((k) => isPlayerActor(k));
+    if (!spoilers && !isPlayerEntity && !playerInvolved) continue;
+    visibleHolds.push(h);
+  }
+  const propertyItems = visibleItems.filter((x) => x.kind === "property");
+  const propertyLocationSet = /* @__PURE__ */ new Set();
+  for (const prop of propertyItems) {
+    const loc = String(prop.location || "").trim();
+    if (!loc) continue;
+    let resolvedPlaceId = null;
+    if (idx?.entityExists(loc)) {
+      resolvedPlaceId = canonicalEntityId(idx, loc);
+    } else if (idx) {
+      const matched = idx.whoOne(loc, { exact: true });
+      if (matched) resolvedPlaceId = canonicalEntityId(idx, matched);
+    }
+    if (resolvedPlaceId) {
+      if (!input2.allowedEntityIds || input2.allowedEntityIds.has(resolvedPlaceId)) {
+        propertyLocationSet.add(resolvedPlaceId);
+      }
+    }
+  }
+  const exposeFinancials = spoilers || isPlayerEntity;
+  let netMajorAmount = 0;
+  if (exposeFinancials) {
+    const totalAccountCents = ownedAccounts.reduce((acc, a) => acc + a.cents, 0);
+    const netCents = totalAccountCents + rawOwnedHoldMoneyCents + rawReceivableCents - rawPayableCents;
+    netMajorAmount = Math.max(0, Math.round(netCents / 100));
+  }
+  const distinctItemNames = new Set(visibleItems.filter((x) => x.kind !== "property").map((x) => x.name));
+  return {
+    accounts: visibleAccounts,
+    accountsRedacted: redactAccounts,
+    items: visibleItems,
+    debts: visibleDebts,
+    holds: visibleHolds,
+    propertyCount: propertyItems.length,
+    propertyLocationIds: [...propertyLocationSet].sort(cmpStr2),
+    orgSignal: {
+      accountCount: exposeFinancials ? ownedAccounts.length : 0,
+      netMajorAmount,
+      distinctItems: distinctItemNames.size,
+      propertyCount: propertyItems.length
+    },
+    lastIncludedFloor
+  };
+}
+function buildVisibilityContext(input2, mode, spoilers) {
+  const { pack: pack2, state: state3, idx } = input2;
+  const blind = mode === "current" && !spoilers;
+  const playerId = input2.playerId ?? idx?.playerId ?? null;
+  const playerSourceId = input2.playerSourceId ?? (idx ? playerIdentitySource(idx) : null) ?? null;
+  const playerIds2 = buildPlayerIdSet2(idx, playerId, playerSourceId);
+  const origin = input2.origin !== void 0 ? input2.origin : parseOriginLabel(pack2.pack.calendar.origin_label) || null;
+  const nameOf2 = (id2) => {
+    if (idx) return idx.entityName(id2);
+    return pack2.entities.get(id2)?.name || state3?.runtimeEntities.get(id2)?.name || id2;
+  };
+  if (!blind || !state3) {
+    return {
+      blind: false,
+      playerId,
+      playerSourceId,
+      playerIds: playerIds2,
+      allowedRecordIds: null,
+      allowedEntityIds: null,
+      roster: null,
+      origin,
+      nameOf: nameOf2
+    };
+  }
+  const roster = idx ? entityDirectory(idx, false, playerId ?? void 0) : null;
+  const allowedRecordIds = /* @__PURE__ */ new Set();
+  for (const rec of state3.records) {
+    if (recordIsPlayerVisible(idx, state3, rec, playerIds2, playerId)) {
+      allowedRecordIds.add(rec.recordId);
+    }
+  }
+  const allowedEntityIds = /* @__PURE__ */ new Set();
+  const checkEntityAllowed = (id2) => {
+    if (roster) return roster.allowed(id2);
+    const live = state3.runtimeEntities.get(id2);
+    if (live) {
+      const rec = state3.recordById.get(live.recordId);
+      return Boolean(rec && allowedRecordIds.has(rec.recordId));
+    }
+    const pe = pack2.entities.get(id2);
+    return Boolean(pe && !pe.source_refs.some((ref) => ref.startsWith("gate_")));
+  };
+  for (const pe of pack2.entities.values()) {
+    if (checkEntityAllowed(pe.id)) allowedEntityIds.add(pe.id);
+  }
+  for (const re of state3.runtimeEntities.values()) {
+    if (checkEntityAllowed(re.id)) allowedEntityIds.add(re.id);
+  }
+  for (const pid of playerIds2) {
+    if (pack2.entities.has(pid) || state3.runtimeEntities.has(pid)) {
+      allowedEntityIds.add(pid);
+    }
+  }
+  return {
+    blind: true,
+    playerId,
+    playerSourceId,
+    playerIds: playerIds2,
+    allowedRecordIds,
+    allowedEntityIds,
+    roster,
+    origin,
+    nameOf: nameOf2
+  };
+}
+function resolveIdentityLinksForCheckpoint(pack2, targetState, idx, effectiveTick, effectiveSeq, allowedRecordIds, spoilers, playerId, playerIds2) {
+  const filteredChanges = (targetState.identityLinks || []).filter(
+    (l) => (effectiveSeq === void 0 || l.seq <= effectiveSeq) && (!allowedRecordIds || !l.recordId || allowedRecordIds.has(l.recordId))
+  );
+  const allLinksAtCp = resolveIdentityLinks(
+    pack2.identityLinks.values(),
+    filteredChanges,
+    void 0,
+    effectiveTick
+  );
+  if (spoilers) {
+    return { allLinksAtCp, visibleLinksAtCp: allLinksAtCp };
+  }
+  const visibleLinksAtCp = allLinksAtCp.filter((link2) => {
+    if (idx) return identityLinkVisible(idx, link2, false, playerId);
+    if (link2.secrecy === "public") return true;
+    if (playerIds2.has(link2.a) || playerIds2.has(link2.b)) return true;
+    return link2.knowerIds.some((k) => playerIds2.has(k));
+  });
+  return { allLinksAtCp, visibleLinksAtCp };
+}
+function countDeduplicatedMembers(memberIds, sameBodyLinks) {
+  if (!memberIds.length) return 0;
+  const clusters = /* @__PURE__ */ new Set();
+  for (const id2 of memberIds) {
+    const cluster = bodyClusterOf(sameBodyLinks, id2);
+    clusters.add(cluster.join("|"));
+  }
+  return clusters.size;
+}
+function hasHistoricalMembersAt(state3, orgId, effectiveTick, effectiveSeq, allowedRecordIds) {
+  const recOk = (rid) => !allowedRecordIds || !rid || allowedRecordIds.has(rid);
+  const orgMembers = state3.facts.get(factKey(orgId, "members")) || [];
+  for (const t2 of orgMembers) {
+    if (t2.tick > effectiveTick || effectiveSeq !== void 0 && t2.seq > effectiveSeq || !recOk(t2.recordId)) continue;
+    if (t2.op === "set" && Array.isArray(t2.value) && t2.value.length > 0) return true;
+  }
+  for (const [k, list2] of state3.facts) {
+    if (!k.endsWith("|affiliation") && !k.endsWith("|member_of")) continue;
+    for (const t2 of list2) {
+      if (t2.tick > effectiveTick || effectiveSeq !== void 0 && t2.seq > effectiveSeq || !recOk(t2.recordId)) continue;
+      if (t2.op === "set" && (t2.value === orgId || Array.isArray(t2.value) && t2.value.includes(orgId))) return true;
+    }
+  }
+  return false;
+}
+function activePulsesForOrg(livingWorld, orgId, effectiveTick, spoilers) {
+  if (!livingWorld?.pulses?.length) return 0;
+  let count2 = 0;
+  for (const p of livingWorld.pulses) {
+    if (p.stage === "archived" || p.stage === "resolved") continue;
+    if (p.createdTick > effectiveTick) continue;
+    if (!p.orgIds.includes(orgId)) continue;
+    if (!spoilers && !p.publicOpen && !p.discoveredByPlayer) continue;
+    count2++;
+  }
+  return count2;
+}
+function resolveEffectiveSeq(mode, pack2, targetState, cp, effectiveTick) {
+  if (cp.seq !== void 0) return cp.seq;
+  if (!cp.eventId) return void 0;
+  if (mode === "pack") {
+    const meta = getPackTimeline(pack2).eventTimeMap.get(cp.eventId);
+    if (meta && meta.lo === effectiveTick) return meta.seq;
+    return void 0;
+  }
+  const d = targetState.dispositions.get(cp.eventId);
+  if (d && d.tick === effectiveTick) return d.seq;
+  return void 0;
+}
+function isEntityDeadAt(state3, entityId, tick2, seq, allowedRecordIds) {
+  const list2 = state3.facts.get(factKey(entityId, "alive"));
+  if (!list2?.length) return false;
+  let aliveVal;
+  for (const t2 of list2) {
+    if (t2.tick > tick2) continue;
+    if (seq !== void 0 && t2.seq > seq) continue;
+    if (allowedRecordIds && t2.recordId && !allowedRecordIds.has(t2.recordId)) continue;
+    if (t2.op === "unset") aliveVal = void 0;
+    else if (typeof t2.value === "boolean") aliveVal = t2.value;
+  }
+  return aliveVal === false;
+}
+function evaluateOrgScaleAtSlice(args) {
+  const {
+    input: input2,
+    vis,
+    mode,
+    spoilers,
+    targetState,
+    domainSlice,
+    domainOrg,
+    effectiveTick,
+    effectiveSeq,
+    allLinksAtCp,
+    visibleLinksAtCp,
+    assetSlice,
+    includeAssets,
+    computePeak,
+    resolveAnchorAutoWeight
+  } = args;
+  const entityId = domainSlice.entityId;
+  const dedupLinks = spoilers ? allLinksAtCp : visibleLinksAtCp;
+  const activeMemberCount = countDeduplicatedMembers(domainOrg.memberIds, dedupLinks);
+  const hasActiveLeader = Boolean(
+    domainOrg.leaderId && !isEntityDeadAt(targetState, domainOrg.leaderId, effectiveTick, effectiveSeq, vis.allowedRecordIds)
+  );
+  const hadHistoricalMembers = activeMemberCount > 0 ? true : hasHistoricalMembersAt(targetState, entityId, effectiveTick, effectiveSeq, vis.allowedRecordIds);
+  const baseTerritoryKeys = /* @__PURE__ */ new Set();
+  const baseTerritoryIds = [];
+  for (const t2 of domainOrg.territories) {
+    const key2 = t2.targetId ?? String(t2.value);
+    if (!baseTerritoryKeys.has(key2)) {
+      baseTerritoryKeys.add(key2);
+      if (t2.targetId) baseTerritoryIds.push(t2.targetId);
+    }
+  }
+  const totalEvents = domainSlice.occurrences.length;
+  const recentThreshold = effectiveTick - 30 * DAY;
+  let recentEvents = 0;
+  for (const occ of domainSlice.occurrences) {
+    if (occ.time.hi >= recentThreshold) recentEvents++;
+  }
+  const activePulses = mode === "current" ? activePulsesForOrg(input2.livingWorld, entityId, effectiveTick, spoilers) : 0;
+  let visibleLoreText = "";
+  if (spoilers || mode === "pack") {
+    visibleLoreText = domainSlice.description || "";
+  } else if (vis.roster) {
+    visibleLoreText = vis.roster.brief(entityId)?.description || "";
+  } else if (targetState.runtimeEntities.has(entityId)) {
+    visibleLoreText = domainSlice.description || "";
+  }
+  const orgGrowthEntries = mode === "current" ? targetState.orgGrowth.get(entityId) : void 0;
+  let autoWeightAtAnchor;
+  if (resolveAnchorAutoWeight && orgGrowthEntries?.length) {
+    const activeEntries = orgGrowthEntries.filter(
+      (e) => e.tick <= effectiveTick && (effectiveSeq === void 0 || e.seq <= effectiveSeq) && (!vis.allowedRecordIds || vis.allowedRecordIds.has(e.recordId))
+    ).sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+    let activeSetAnchor = null;
+    for (const e of activeEntries) {
+      if (e.mode === "auto") activeSetAnchor = null;
+      else if (e.mode === "set") activeSetAnchor = e;
+    }
+    if (activeSetAnchor && activeSetAnchor.tick < effectiveTick) {
+      const anchorSnap = projectEntityDomainSlice(
+        input2.pack,
+        targetState,
+        entityId,
+        { tick: activeSetAnchor.tick, seq: activeSetAnchor.seq },
+        {
+          mode,
+          allowedRecordIds: vis.allowedRecordIds,
+          allowedEntityIds: vis.allowedEntityIds,
+          visibleIdentityLinks: vis.blind ? visibleLinksAtCp : null,
+          hideFutureUntilEvent: vis.blind
+        }
+      );
+      if (anchorSnap?.organization) {
+        const anchorLinks = resolveIdentityLinksForCheckpoint(
+          input2.pack,
+          targetState,
+          input2.idx,
+          activeSetAnchor.tick,
+          activeSetAnchor.seq,
+          vis.allowedRecordIds,
+          spoilers,
+          vis.playerId,
+          vis.playerIds
+        );
+        const anchorAssets = includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length ? sliceAssetsAt({
+          manifest: input2.manifest,
+          assetJournal: input2.assetJournal,
+          state: targetState,
+          replay: input2.replay,
+          idx: input2.idx,
+          startTick: input2.startTick,
+          cardBridge: input2.cardBridge,
+          playerId: vis.playerId,
+          playerSourceId: vis.playerSourceId,
+          spoilers,
+          entityId,
+          cp: { tick: activeSetAnchor.tick, seq: activeSetAnchor.seq },
+          allowedEntityIds: vis.allowedEntityIds,
+          nameOf: vis.nameOf
+        }) : null;
+        const anchorEval = evaluateOrgScaleAtSlice({
+          input: input2,
+          vis,
+          mode,
+          spoilers,
+          targetState,
+          domainSlice: anchorSnap,
+          domainOrg: anchorSnap.organization,
+          effectiveTick: activeSetAnchor.tick,
+          effectiveSeq: activeSetAnchor.seq,
+          allLinksAtCp: anchorLinks.allLinksAtCp,
+          visibleLinksAtCp: anchorLinks.visibleLinksAtCp,
+          assetSlice: anchorAssets,
+          includeAssets,
+          computePeak: false,
+          resolveAnchorAutoWeight: false
+        });
+        const pureAnchor = evaluateOrgGrowth({
+          orgId: entityId,
+          name: anchorSnap.name,
+          tick: activeSetAnchor.tick,
+          seq: activeSetAnchor.seq,
+          exists: anchorSnap.organization.exists,
+          status: anchorSnap.organization.status ?? anchorSnap.status,
+          activeMemberCount: anchorEval.activeMemberCount,
+          hadHistoricalMembers: anchorEval.activeMemberCount > 0,
+          hasActiveLeader: Boolean(anchorSnap.organization.leaderId),
+          territoryCount: anchorSnap.organization.territories.length,
+          territoryIds: anchorSnap.organization.territories.map((t2) => t2.targetId).filter((x) => Boolean(x)),
+          subOrgCount: anchorSnap.organization.subOrgCount,
+          assetSignal: anchorAssets?.orgSignal,
+          resourceFactCount: anchorSnap.organization.resources.length,
+          totalEvents: anchorSnap.occurrences.length,
+          recentEvents: anchorSnap.occurrences.filter((o) => o.time.hi >= activeSetAnchor.tick - 30 * DAY).length,
+          activePulses: 0,
+          visibleLoreText
+        });
+        autoWeightAtAnchor = pureAnchor.scaleWeight;
+      }
+    }
+  }
+  let scale = evaluateOrgGrowth({
+    orgId: entityId,
+    name: domainSlice.name,
+    tick: effectiveTick,
+    seq: effectiveSeq,
+    exists: domainOrg.exists,
+    status: domainOrg.status ?? domainSlice.status,
+    activeMemberCount,
+    hadHistoricalMembers,
+    hasActiveLeader,
+    territoryCount: baseTerritoryKeys.size,
+    territoryIds: baseTerritoryIds,
+    subOrgCount: domainOrg.subOrgCount,
+    assetSignal: assetSlice?.orgSignal,
+    resourceFactCount: domainOrg.resources.length,
+    totalEvents,
+    recentEvents,
+    activePulses,
+    visibleLoreText,
+    entries: orgGrowthEntries,
+    visibleRecordIds: vis.allowedRecordIds,
+    ...autoWeightAtAnchor !== void 0 ? { autoWeightAtAnchor } : {}
+  });
+  if (computePeak) {
+    const samples2 = [scale];
+    const candidateTicks = /* @__PURE__ */ new Set();
+    const domainTicks = collectDomainMilestoneTicks(input2.pack, targetState, entityId, {
+      mode,
+      allowedRecordIds: vis.allowedRecordIds,
+      allowedEntityIds: vis.allowedEntityIds,
+      visibleIdentityLinks: vis.blind ? visibleLinksAtCp : null,
+      hideFutureUntilEvent: vis.blind,
+      maxTick: effectiveTick
+    });
+    for (const m of domainTicks) {
+      if (m.tick < effectiveTick) candidateTicks.add(m.tick);
+    }
+    if (orgGrowthEntries?.length) {
+      for (const e of orgGrowthEntries) {
+        if (e.tick < effectiveTick && (!vis.allowedRecordIds || vis.allowedRecordIds.has(e.recordId))) {
+          candidateTicks.add(e.tick);
+        }
+      }
+    }
+    const orderedHistTicks = [...candidateTicks].sort((a, b) => a - b);
+    const sampledTicks = orderedHistTicks.length <= 24 ? orderedHistTicks : [
+      orderedHistTicks[0],
+      ...orderedHistTicks.slice(-23)
+    ];
+    for (const ht of sampledTicks) {
+      const histLinks = resolveIdentityLinksForCheckpoint(
+        input2.pack,
+        targetState,
+        input2.idx,
+        ht,
+        void 0,
+        vis.allowedRecordIds,
+        spoilers,
+        vis.playerId,
+        vis.playerIds
+      );
+      const histSlice = projectEntityDomainSlice(
+        input2.pack,
+        targetState,
+        entityId,
+        { tick: ht },
+        {
+          mode,
+          allowedRecordIds: vis.allowedRecordIds,
+          allowedEntityIds: vis.allowedEntityIds,
+          visibleIdentityLinks: vis.blind ? histLinks.visibleLinksAtCp : null,
+          hideFutureUntilEvent: vis.blind
+        }
+      );
+      if (!histSlice?.organization) continue;
+      const histAssets = includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length ? sliceAssetsAt({
+        manifest: input2.manifest,
+        assetJournal: input2.assetJournal,
+        state: targetState,
+        replay: input2.replay,
+        idx: input2.idx,
+        startTick: input2.startTick,
+        cardBridge: input2.cardBridge,
+        playerId: vis.playerId,
+        playerSourceId: vis.playerSourceId,
+        spoilers,
+        entityId,
+        cp: { tick: ht },
+        allowedEntityIds: vis.allowedEntityIds,
+        nameOf: vis.nameOf
+      }) : null;
+      const histEval = evaluateOrgScaleAtSlice({
+        input: input2,
+        vis,
+        mode,
+        spoilers,
+        targetState,
+        domainSlice: histSlice,
+        domainOrg: histSlice.organization,
+        effectiveTick: ht,
+        effectiveSeq: void 0,
+        allLinksAtCp: histLinks.allLinksAtCp,
+        visibleLinksAtCp: histLinks.visibleLinksAtCp,
+        assetSlice: histAssets,
+        includeAssets,
+        computePeak: false,
+        resolveAnchorAutoWeight: false
+      });
+      samples2.push(histEval.scale);
+    }
+    const peak = computeOrgPeak(samples2);
+    if (peak) {
+      scale = {
+        ...scale,
+        peakTier: peak.peakTier,
+        peakWeight: peak.peakWeight
+      };
+    }
+  }
+  const mergedTerritories = [...domainOrg.territories];
+  const seenTerritoryIds = /* @__PURE__ */ new Set();
+  for (const t2 of mergedTerritories) {
+    if (t2.targetId) seenTerritoryIds.add(t2.targetId);
+  }
+  const mergedTerritoryIdSet = new Set(baseTerritoryIds);
+  if (assetSlice?.propertyLocationIds?.length) {
+    for (const pid of assetSlice.propertyLocationIds) {
+      mergedTerritoryIdSet.add(pid);
+    }
+  }
+  if (scale.territoryIds?.length) {
+    for (const tid of scale.territoryIds) {
+      if (!tid) continue;
+      const existsAsEntity = input2.pack.entities.has(tid) || targetState.runtimeEntities.has(tid) || Boolean(input2.idx?.entityExists(tid));
+      if (existsAsEntity && vis.allowedEntityIds && !vis.allowedEntityIds.has(tid)) continue;
+      mergedTerritoryIdSet.add(tid);
+      if (!seenTerritoryIds.has(tid)) {
+        seenTerritoryIds.add(tid);
+        mergedTerritories.push({
+          predicate: "org_growth_territory",
+          targetId: tid,
+          targetName: vis.nameOf(tid),
+          value: tid,
+          direction: "direct"
+        });
+      }
+    }
+  }
+  return {
+    activeMemberCount,
+    scale,
+    mergedTerritories,
+    territoryIds: [...mergedTerritoryIdSet].sort(cmpStr2)
+  };
+}
+function entitySnapshotAt(input2, entityId, cp, opts) {
+  const { pack: pack2, state: state3, idx } = input2;
+  const mode = opts.mode;
+  const spoilers = opts.spoilers;
+  const includeAssets = opts.includeAssets !== false;
+  const clampFuture = opts.clampFuture !== false;
+  const targetState = mode === "pack" ? getPackTimeline(pack2).state : state3;
+  if (!targetState) return null;
+  const vis = buildVisibilityContext(input2, mode, spoilers);
+  let effectiveTick = cp.tick;
+  if (vis.blind) {
+    if (cp.tick > targetState.clock.hi) {
+      if (!clampFuture) return null;
+      effectiveTick = targetState.clock.hi;
+    }
+  }
+  const effectiveSeq = resolveEffectiveSeq(mode, pack2, targetState, cp, effectiveTick);
+  const effectiveCp = {
+    ...cp,
+    tick: effectiveTick,
+    ...effectiveSeq !== void 0 ? { seq: effectiveSeq } : {}
+  };
+  const { allLinksAtCp, visibleLinksAtCp } = resolveIdentityLinksForCheckpoint(
+    pack2,
+    targetState,
+    idx,
+    effectiveTick,
+    effectiveSeq,
+    vis.allowedRecordIds,
+    spoilers,
+    vis.playerId,
+    vis.playerIds
+  );
+  const domainSlice = projectEntityDomainSlice(pack2, targetState, entityId, effectiveCp, {
+    mode,
+    allowedRecordIds: vis.allowedRecordIds,
+    allowedEntityIds: vis.allowedEntityIds,
+    visibleIdentityLinks: vis.blind ? visibleLinksAtCp : null,
+    hideFutureUntilEvent: vis.blind
+  });
+  if (!domainSlice) return null;
+  const { aspects: sliceAspects } = domainSlice;
+  const safeOccurrences = vis.blind ? domainSlice.occurrences.filter((o) => {
+    const rawOcc = targetState.occurrences.get(o.occurrenceId);
+    if (!rawOcc) return true;
+    if (idx && !playerVisible(idx, rawOcc.visibility, vis.playerId)) return false;
+    if (!idx && rawOcc.visibility.mode !== "public" && !(rawOcc.visibility.knower_ids || []).some((k) => vis.playerIds.has(k))) {
+      return false;
+    }
+    if (rawOcc.anonymous && o.roles.length === 1 && o.roles[0] === "actor") return false;
+    return true;
+  }) : domainSlice.occurrences;
+  let description = domainSlice.description;
+  if (vis.blind) {
+    if (vis.roster) {
+      description = vis.roster.brief(entityId)?.description || "";
+    } else if (pack2.entities.has(entityId)) {
+      description = "";
+    }
+  }
+  let assetSlice = null;
+  if (includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length) {
+    assetSlice = sliceAssetsAt({
+      manifest: input2.manifest,
+      assetJournal: input2.assetJournal,
+      state: targetState,
+      replay: input2.replay,
+      idx,
+      startTick: input2.startTick,
+      cardBridge: input2.cardBridge,
+      playerId: vis.playerId,
+      playerSourceId: vis.playerSourceId,
+      spoilers,
+      entityId,
+      cp: effectiveCp,
+      allowedEntityIds: vis.allowedEntityIds,
+      nameOf: vis.nameOf
+    });
+  }
+  let organization = null;
+  if (domainSlice.organization) {
+    const orgEval = evaluateOrgScaleAtSlice({
+      input: input2,
+      vis,
+      mode,
+      spoilers,
+      targetState,
+      domainSlice: { ...domainSlice, occurrences: safeOccurrences },
+      domainOrg: domainSlice.organization,
+      effectiveTick,
+      effectiveSeq,
+      allLinksAtCp,
+      visibleLinksAtCp,
+      assetSlice,
+      includeAssets,
+      computePeak: true,
+      resolveAnchorAutoWeight: true
+    });
+    organization = {
+      ...domainSlice.organization,
+      territories: orgEval.mergedTerritories,
+      activeMemberCount: orgEval.activeMemberCount,
+      scale: orgEval.scale,
+      territoryIds: orgEval.territoryIds
+    };
+  }
+  return {
+    entityId: domainSlice.entityId,
+    kind: domainSlice.kind,
+    mode: domainSlice.mode,
+    cp: effectiveCp,
+    effectiveTick: domainSlice.effectiveTick,
+    when: formatTick(domainSlice.effectiveTick, vis.origin),
+    name: domainSlice.name,
+    aliases: domainSlice.aliases,
+    activeNames: domainSlice.activeNames,
+    description,
+    alive: domainSlice.alive,
+    status: domainSlice.status,
+    locationId: domainSlice.locationId,
+    locationName: domainSlice.locationName,
+    facts: domainSlice.facts,
+    nature: sliceAspects.nature,
+    mind: sliceAspects.mind,
+    combatStyle: sliceAspects.combat_style,
+    abilities: sliceAspects.abilities,
+    setting: sliceAspects.setting,
+    fighting: sliceAspects.fighting,
+    combat: domainSlice.combat,
+    relations: domainSlice.relations,
+    grudges: domainSlice.grudges,
+    identityLinks: domainSlice.identityLinks,
+    organization,
+    occurrences: safeOccurrences,
+    assets: assetSlice
+  };
+}
+var FACT_PRED_LABEL_ZH = {
+  leader: "\u9886\u8896\u53D8\u66F4",
+  members: "\u6210\u5458\u53D8\u66F4",
+  affiliation: "\u5F52\u5C5E\u53D8\u66F4",
+  member_of: "\u5F52\u5C5E\u53D8\u66F4",
+  location: "\u4F4D\u7F6E\u53D8\u66F4",
+  status: "\u72B6\u6001\u53D8\u66F4",
+  condition: "\u72B6\u6001\u53D8\u66F4",
+  alive: "\u751F\u6B7B\u53D8\u66F4",
+  exists: "\u5B58\u7EED\u53D8\u66F4",
+  headquarters: "\u636E\u70B9\u53D8\u66F4",
+  hq: "\u636E\u70B9\u53D8\u66F4",
+  base: "\u636E\u70B9\u53D8\u66F4",
+  territory: "\u9886\u5730\u53D8\u66F4",
+  district: "\u8F96\u533A\u53D8\u66F4",
+  influence: "\u5F71\u54CD\u529B\u53D8\u66F4",
+  reputation: "\u58F0\u671B\u53D8\u66F4",
+  wealth: "\u8D22\u5BCC\u53D8\u66F4",
+  resources: "\u8D44\u6E90\u53D8\u66F4"
+};
+var ORG_TIER_LABEL_ZH = {
+  nascent: "\u5FAE\u672B\u8349\u521B",
+  local: "\u5730\u65B9\u52BF\u529B",
+  regional: "\u533A\u57DF\u5F3A\u6743",
+  continental: "\u5E9E\u7136\u5927\u7269",
+  transcendent: "\u8DE8\u754C\u5DE8\u64D8"
+};
+var PERCEIVE_KIND_ZH = {
+  thoughts: "\u522B\u4EBA\u5728\u60F3\u4EC0\u4E48",
+  memories: "\u522B\u4EBA\u7684\u8BB0\u5FC6",
+  emotions: "\u522B\u4EBA\u7684\u60C5\u7EEA",
+  hidden: "\u906E\u6321\u540E\u9762\u7684\u4E1C\u897F",
+  whereabouts: "\u4EBA\u5728\u54EA\u91CC",
+  lies: "\u662F\u5426\u8BF4\u8C0E",
+  past: "\u8FC7\u53BB\u53D1\u751F\u7684\u4E8B"
+};
+function formatMilestoneLabel(kind, title3) {
+  if (kind === "start") return "\u521D\u59CB";
+  if (kind === "fact") {
+    const key2 = title3.trim().toLowerCase();
+    if (FACT_PRED_LABEL_ZH[key2]) return FACT_PRED_LABEL_ZH[key2];
+  }
+  return title3;
+}
+function entityMilestones(input2, entityId, opts) {
+  const { pack: pack2, state: state3, idx } = input2;
+  const mode = opts.mode;
+  const spoilers = opts.spoilers;
+  const includeAssets = opts.includeAssets !== false;
+  const targetState = mode === "pack" ? getPackTimeline(pack2).state : state3;
+  if (!targetState) return [];
+  const vis = buildVisibilityContext(input2, mode, spoilers);
+  if (vis.allowedEntityIds && !vis.allowedEntityIds.has(entityId)) return [];
+  if (!pack2.entities.has(entityId) && !targetState.runtimeEntities.has(entityId)) return [];
+  const nowTick = mode === "current" ? targetState.clock.hi : null;
+  const maxTick = vis.blind ? targetState.clock.hi : void 0;
+  const { visibleLinksAtCp } = resolveIdentityLinksForCheckpoint(
+    pack2,
+    targetState,
+    idx,
+    nowTick ?? getPackTimeline(pack2).endTick,
+    void 0,
+    vis.allowedRecordIds,
+    spoilers,
+    vis.playerId,
+    vis.playerIds
+  );
+  const raw2 = [];
+  const phaseOf = (tick2) => {
+    if (nowTick === null) return "past";
+    if (tick2 > nowTick) return "future";
+    if (tick2 === nowTick) return "now";
+    return "past";
+  };
+  const domainMs = collectDomainMilestoneTicks(pack2, targetState, entityId, {
+    mode,
+    allowedRecordIds: vis.allowedRecordIds,
+    allowedEntityIds: vis.allowedEntityIds,
+    visibleIdentityLinks: vis.blind ? visibleLinksAtCp : null,
+    hideFutureUntilEvent: vis.blind,
+    ...maxTick !== void 0 ? { maxTick } : {}
+  });
+  for (const m of domainMs) {
+    if (vis.blind && nowTick !== null && m.tick > nowTick) continue;
+    if (vis.blind && m.kind === "occurrence" && m.occurrenceIds?.length) {
+      const anyVisible = m.occurrenceIds.some((oid) => {
+        const occ = targetState.occurrences.get(oid);
+        if (!occ) return true;
+        if (occ.anonymous && !occ.affected.includes(entityId) && !occ.locations.includes(entityId)) return false;
+        if (idx) return playerVisible(idx, occ.visibility, vis.playerId);
+        return occ.visibility.mode === "public" || (occ.visibility.knower_ids || []).some((k) => vis.playerIds.has(k));
+      });
+      if (!anyVisible) continue;
+    }
+    raw2.push({
+      tick: m.tick,
+      ...m.seq !== void 0 ? { seq: m.seq } : {},
+      ...m.eventId ? { eventId: m.eventId } : {},
+      kind: m.kind,
+      label: formatMilestoneLabel(m.kind, m.title),
+      phase: phaseOf(m.tick)
+    });
+  }
+  if (mode === "current") {
+    const entries = targetState.orgGrowth.get(entityId) || [];
+    for (const e of entries) {
+      if (maxTick !== void 0 && e.tick > maxTick) continue;
+      if (vis.allowedRecordIds && !vis.allowedRecordIds.has(e.recordId)) continue;
+      const label4 = e.note || (e.mode === "dissolve" ? "\u7EC4\u7EC7\u8986\u706D/\u89E3\u6563" : e.mode === "restore" ? "\u7EC4\u7EC7\u6062\u590D\u5B58\u7EED" : e.mode === "auto" ? "\u6062\u590D\u81EA\u52A8\u8BC4\u4F30" : e.tier ? `\u89C4\u6A21\u8C03\u6574\uFF1A${ORG_TIER_LABEL_ZH[e.tier] ?? e.tier}` : "\u89C4\u6A21\u53D8\u8FC1");
+      raw2.push({
+        tick: e.tick,
+        seq: e.seq,
+        kind: "org_growth",
+        label: label4,
+        phase: phaseOf(e.tick),
+        manual: e.source === "ui",
+        recordId: e.recordId,
+        ...e.note ? { summary: e.note } : {}
+      });
+    }
+  }
+  if (includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length) {
+    const floorMap = buildFloorClockMap(input2.manifest, targetState, input2.replay, input2.startTick);
+    const normActor = (id2) => idx ? canonicalEntityId(idx, id2) : id2;
+    const targetNorm = normActor(entityId);
+    const matchesEntity = (id2) => Boolean(id2 && (id2 === entityId || normActor(id2) === targetNorm));
+    const isPlayerEntity = vis.playerIds.has(entityId) || vis.playerIds.has(targetNorm);
+    const isPlayerActor = (id2) => Boolean(id2 && (vis.playerIds.has(id2) || vis.playerIds.has(normActor(id2))));
+    const assetLimitTick = maxTick ?? targetState.clock.hi;
+    const prefixBatches = [];
+    for (const b of input2.assetJournal) {
+      const fl = floorMap.byMessageId.get(b.anchor.messageId);
+      if (!fl || fl.tick > assetLimitTick) continue;
+      if (vis.blind && floorIsAllPrivate(fl, targetState, idx, vis.playerIds, vis.playerId)) continue;
+      prefixBatches.push(b);
+    }
+    if (prefixBatches.length) {
+      const fullVisible = getSlicedLedger(
+        input2.manifest,
+        input2.assetJournal,
+        prefixBatches,
+        floorMap.manifestFingerprint,
+        vis.blind ? "ms-blind" : "ms-all",
+        input2.cardBridge,
+        vis.playerId,
+        vis.playerSourceId
+      );
+      const itemById = new Map(fullVisible.items.map((x) => [x.id, x]));
+      const holdById = new Map(fullVisible.holds.map((h) => [h.id, h]));
+      const seenAssetFloor = /* @__PURE__ */ new Set();
+      for (const r of fullVisible.history) {
+        if (!r.people.some((p) => matchesEntity(p))) continue;
+        if (vis.blind && !isPlayerEntity) {
+          const playerInReceipt = r.people.some((p) => isPlayerActor(p));
+          const touchesKnownItem = r.refs.some((ref) => {
+            const it = itemById.get(ref);
+            if (it && it.known.some((k) => isPlayerActor(k))) return true;
+            const h = holdById.get(ref);
+            if (h && h.kind === "item" && h.known.some((k) => isPlayerActor(k))) return true;
+            return false;
+          });
+          if (!playerInReceipt && !touchesKnownItem) continue;
+        }
+        const fl = floorMap.entries[r.floor];
+        if (!fl || seenAssetFloor.has(fl.floor)) continue;
+        seenAssetFloor.add(fl.floor);
+        raw2.push({
+          tick: fl.tick,
+          seq: fl.seq,
+          kind: "asset",
+          label: r.text.slice(0, 48),
+          phase: phaseOf(fl.tick),
+          summary: r.note || r.text
+        });
+      }
+    }
+  }
+  if (mode === "current" && spoilers && nowTick !== null) {
+    for (const t2 of pack2.timeIndex) {
+      if (t2.lo <= nowTick) continue;
+      const ev = pack2.events.get(t2.id);
+      if (!ev) continue;
+      if (targetState.dispositions.has(ev.id)) continue;
+      if (!ev.entity_ids.includes(entityId) && !ev.location_ids.includes(entityId)) continue;
+      raw2.push({
+        tick: t2.lo,
+        eventId: ev.id,
+        kind: "future_event",
+        label: ev.title,
+        phase: "future",
+        summary: ev.summary
+      });
+    }
+  }
+  if (mode === "current" && nowTick !== null) {
+    const hasNow = raw2.some((m) => m.tick === nowTick && m.phase === "now");
+    if (!hasNow) {
+      raw2.push({
+        tick: nowTick,
+        kind: "now",
+        label: "\u5F53\u524D",
+        phase: "now"
+      });
+    }
+  }
+  const KIND_PRI = {
+    start: 0,
+    occurrence: 1,
+    org_growth: 2,
+    aspect: 3,
+    relation: 4,
+    fact: 5,
+    combat: 6,
+    asset: 7,
+    now: 8,
+    future_event: 9
+  };
+  raw2.sort(
+    (a, b) => a.tick - b.tick || (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) || KIND_PRI[a.kind] - KIND_PRI[b.kind] || cmpStr2(a.eventId || "", b.eventId || "") || cmpStr2(a.label, b.label)
+  );
+  const grouped = [];
+  const byGroup = /* @__PURE__ */ new Map();
+  let idxCounter = 0;
+  for (const m of raw2) {
+    const gKey = m.kind === "org_growth" ? `og|${m.tick}|${m.seq ?? ""}|${m.recordId ?? idxCounter}` : m.seq !== void 0 ? `rec|${m.tick}|${m.seq}|${m.phase}` : m.eventId ? `ev|${m.tick}|${m.eventId}` : `t|${m.tick}|none|${m.phase}`;
+    const existing = byGroup.get(gKey);
+    if (!existing) {
+      const id2 = `ms-${m.tick}-${m.seq ?? "x"}-${idxCounter++}`;
+      const entry2 = {
+        id: id2,
+        tick: m.tick,
+        ...m.seq !== void 0 ? { seq: m.seq } : {},
+        label: m.label,
+        when: formatTick(m.tick, vis.origin),
+        phase: m.phase,
+        kinds: [m.kind],
+        ...m.manual ? { manual: true } : {},
+        ...m.recordId ? { recordId: m.recordId } : {},
+        ...m.summary ? { summary: m.summary } : {},
+        ...m.eventId ? { eventId: m.eventId } : {}
+      };
+      byGroup.set(gKey, entry2);
+      grouped.push(entry2);
+    } else {
+      if (!existing.kinds.includes(m.kind)) existing.kinds.push(m.kind);
+      if (m.manual) existing.manual = true;
+      if (m.recordId && !existing.recordId) existing.recordId = m.recordId;
+      if (m.summary && !existing.summary) existing.summary = m.summary;
+      if ((existing.label === "\u521D\u59CB" || existing.label === "\u5F53\u524D" || existing.kinds[0] === "fact") && (m.kind === "occurrence" || m.kind === "org_growth" || m.kind === "future_event")) {
+        existing.label = m.label;
+      }
+    }
+  }
+  return grouped;
+}
+function formatFactValue(value, nameOf2) {
+  if (typeof value === "boolean") return value ? "\u662F" : "\u5426";
+  if (typeof value === "number") return String(value);
+  if (Array.isArray(value)) return value.map((v) => nameOf2(v)).join("\u3001");
+  return nameOf2(value);
+}
+function toEntityTimelineSnapshotView(snap, opts = {}) {
+  const nameOf2 = opts.nameOf ?? ((id2) => id2);
+  const origin = opts.origin ?? null;
+  const linkByPeer = /* @__PURE__ */ new Map();
+  for (const lk of snap.identityLinks) {
+    const peerId = lk.a === snap.entityId ? lk.b : lk.a;
+    linkByPeer.set(peerId, lk);
+  }
+  const natureV = snap.nature?.version;
+  const nature = natureV ? {
+    ...natureV.habits ? { habits: natureV.habits } : {},
+    ...natureV.uses ? { uses: natureV.uses } : {},
+    ...natureV.others ? { others: natureV.others } : {},
+    ...natureV.limits ? { limits: natureV.limits } : {},
+    ...natureV.perceives ? {
+      perceives: natureV.perceives.kinds.map((k) => PERCEIVE_KIND_ZH[k] ?? k).join("\u3001") + (natureV.perceives.how ? `\uFF08${natureV.perceives.how}\uFF09` : "")
+    } : {}
+  } : null;
+  const assetsObj = snap.assets;
+  const hasAssets = Boolean(assetsObj) && (assetsObj.accountsRedacted || assetsObj.accounts.length > 0 || assetsObj.items.length > 0 || assetsObj.debts.length > 0 || assetsObj.holds.length > 0);
+  const assetsView = hasAssets && assetsObj ? {
+    accounts: assetsObj.accounts.map((a) => `${a.name} ${amountText(a.cents)} ${a.currency}`),
+    ...assetsObj.accountsRedacted ? { accountsRedacted: true } : {},
+    items: assetsObj.items.map((x) => {
+      const qty = x.count > 1 ? ` \xD7${x.count}` : "";
+      const where = x.slot ? ` [${x.slot}]` : x.location && x.location !== "\u968F\u8EAB" ? ` @${x.location}` : "";
+      return `${x.name}${qty}${where}`;
+    }),
+    obligations: [
+      ...assetsObj.debts.map(
+        (d) => `${d.borrowerName} \u2192 ${d.lenderName} ${amountText(d.remainingCents)}${d.currency ? ` ${d.currency}` : ""}`
+      ),
+      ...assetsObj.holds.map(
+        (h) => h.kind === "money" ? `\u6682\u6263 ${amountText(h.cents)} ${h.currency}${h.reason ? ` (${h.reason})` : ""}` : `\u6682\u6263 ${h.name} \xD7${h.count}${h.reason ? ` (${h.reason})` : ""}`
+      )
+    ]
+  } : null;
+  const terrList = [];
+  if (snap.organization) {
+    const seenTerr = /* @__PURE__ */ new Set();
+    for (const te of snap.organization.territories) {
+      const name4 = te.targetName ?? String(te.value);
+      const key2 = te.targetId || name4;
+      if (!key2 || seenTerr.has(key2)) continue;
+      seenTerr.add(key2);
+      terrList.push({ ...te.targetId ? { id: te.targetId } : {}, name: name4 });
+    }
+  }
+  return {
+    entityId: snap.entityId,
+    entityKind: snap.kind === "organization" ? "organization" : "person",
+    tick: snap.effectiveTick,
+    when: snap.when,
+    name: snap.name,
+    ...snap.aliases.length ? { aliases: snap.aliases } : {},
+    alive: snap.alive,
+    status: snap.status,
+    locationName: snap.locationName,
+    nature,
+    abilities: snap.abilities.map((a) => a.name),
+    combatStatuses: snap.combat.statuses.map((s) => s.count != null ? `${s.text} \xD7${s.count}` : s.text),
+    relations: snap.relations.map((r) => {
+      const lk = linkByPeer.get(r.other);
+      return {
+        targetId: r.other,
+        targetName: r.otherName,
+        bond: r.rel.bond,
+        ...r.rel.ended ? { ended: true } : {},
+        ...lk ? { identityMode: lk.mode } : {}
+      };
+    }),
+    identityLinks: snap.identityLinks.map((lk) => {
+      const peerId = lk.a === snap.entityId ? lk.b : lk.a;
+      return {
+        peerId,
+        peerName: nameOf2(peerId),
+        mode: lk.mode,
+        secrecy: lk.secrecy
+      };
+    }),
+    scale: snap.organization?.scale ?? null,
+    leader: snap.organization?.leaderName ? {
+      ...snap.organization.leaderId ? { id: snap.organization.leaderId } : {},
+      name: snap.organization.leaderName
+    } : null,
+    members: snap.organization ? snap.organization.memberIds.map((id2, i) => ({
+      id: id2,
+      name: snap.organization.memberNames[i] ?? nameOf2(id2)
+    })) : [],
+    territories: terrList,
+    assets: assetsView,
+    facts: snap.facts.map((f) => ({
+      predicate: f.predicate,
+      value: formatFactValue(f.value, nameOf2)
+    })),
+    occurrences: snap.occurrences.map((o) => ({
+      id: o.occurrenceId,
+      title: o.title,
+      when: formatTick(o.time.lo, origin)
+    }))
+  };
+}
+function buildEntityTimelineData(input2) {
+  const { pack: pack2, state: state3, idx, entityId, mode, spoilers } = input2;
+  const targetState = mode === "pack" ? getPackTimeline(pack2).state : state3;
+  if (!targetState) return null;
+  const vis = buildVisibilityContext(input2, mode, spoilers);
+  if (vis.allowedEntityIds && !vis.allowedEntityIds.has(entityId)) return null;
+  if (!pack2.entities.has(entityId) && !targetState.runtimeEntities.has(entityId)) return null;
+  const rawKind = pack2.entities.get(entityId)?.kind || targetState.runtimeEntities.get(entityId)?.kind;
+  const entityKind2 = input2.entityKind ?? (rawKind === "organization" ? "organization" : "person");
+  const entityName = vis.nameOf(entityId);
+  const nowTick = mode === "current" ? targetState.clock.hi : null;
+  const milestones = entityMilestones(input2, entityId, {
+    mode,
+    spoilers,
+    includeAssets: input2.includeAssets
+  });
+  const milestoneById = /* @__PURE__ */ new Map();
+  for (const m of milestones) milestoneById.set(m.id, m);
+  const getSnapshot = (tick2, milestoneId) => {
+    const ms = milestoneId ? milestoneById.get(milestoneId) : void 0;
+    const cp = ms ? {
+      tick: ms.tick,
+      ...ms.seq !== void 0 ? { seq: ms.seq } : {},
+      ...ms.eventId ? { eventId: ms.eventId } : {},
+      milestoneId: ms.id
+    } : { tick: tick2 };
+    const snap = entitySnapshotAt(input2, entityId, cp, {
+      mode,
+      spoilers,
+      includeAssets: input2.includeAssets
+    });
+    if (!snap) return null;
+    return toEntityTimelineSnapshotView(snap, { origin: vis.origin, nameOf: vis.nameOf });
+  };
+  return {
+    entityId,
+    entityKind: entityKind2,
+    entityName,
+    nowTick,
+    milestones,
+    getSnapshot
+  };
+}
+function sampleEntityTrack(input2, entityIds, ticks, opts) {
+  const { pack: pack2, state: state3, idx } = input2;
+  const mode = opts.mode;
+  const spoilers = opts.spoilers;
+  const includeAssets = opts.includeAssets !== false;
+  const targetState = mode === "pack" ? getPackTimeline(pack2).state : state3;
+  if (!targetState || !entityIds.length) return [];
+  const vis = buildVisibilityContext(input2, mode, spoilers);
+  const effectiveTicks = ticks.map((t2) => vis.blind ? Math.min(t2, targetState.clock.hi) : t2);
+  const linksByTick = /* @__PURE__ */ new Map();
+  for (const t2 of effectiveTicks) {
+    if (linksByTick.has(t2)) continue;
+    linksByTick.set(
+      t2,
+      resolveIdentityLinksForCheckpoint(
+        pack2,
+        targetState,
+        idx,
+        t2,
+        void 0,
+        vis.allowedRecordIds,
+        spoilers,
+        vis.playerId,
+        vis.playerIds
+      )
+    );
+  }
+  const out = [];
+  const seenEntity = /* @__PURE__ */ new Set();
+  for (const rawId of entityIds) {
+    const entityId = idx ? canonicalEntityId(idx, rawId) : rawId;
+    if (seenEntity.has(entityId)) continue;
+    seenEntity.add(entityId);
+    if (vis.allowedEntityIds && !vis.allowedEntityIds.has(entityId)) continue;
+    if (!pack2.entities.has(entityId) && !targetState.runtimeEntities.has(entityId)) continue;
+    const kind = pack2.entities.get(entityId)?.kind || targetState.runtimeEntities.get(entityId)?.kind || "other";
+    const name4 = vis.nameOf(entityId);
+    const points = [];
+    for (let i = 0; i < effectiveTicks.length; i++) {
+      const t2 = effectiveTicks[i];
+      const links = linksByTick.get(t2);
+      const domainSlice = projectEntityDomainSlice(pack2, targetState, entityId, { tick: t2 }, {
+        mode,
+        allowedRecordIds: vis.allowedRecordIds,
+        allowedEntityIds: vis.allowedEntityIds,
+        visibleIdentityLinks: vis.blind ? links.visibleLinksAtCp : null,
+        hideFutureUntilEvent: vis.blind
+      });
+      if (!domainSlice) continue;
+      const safeOccCount = vis.blind ? domainSlice.occurrences.filter((o) => {
+        const rawOcc = targetState.occurrences.get(o.occurrenceId);
+        if (!rawOcc) return true;
+        if (idx) return playerVisible(idx, rawOcc.visibility, vis.playerId);
+        return rawOcc.visibility.mode === "public" || (rawOcc.visibility.knower_ids || []).some((k) => vis.playerIds.has(k));
+      }).length : domainSlice.occurrences.length;
+      let orgFields = {};
+      if (domainSlice.organization) {
+        const assetSlice = includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length ? sliceAssetsAt({
+          manifest: input2.manifest,
+          assetJournal: input2.assetJournal,
+          state: targetState,
+          replay: input2.replay,
+          idx,
+          startTick: input2.startTick,
+          cardBridge: input2.cardBridge,
+          playerId: vis.playerId,
+          playerSourceId: vis.playerSourceId,
+          spoilers,
+          entityId,
+          cp: { tick: t2 },
+          allowedEntityIds: vis.allowedEntityIds,
+          nameOf: vis.nameOf
+        }) : null;
+        const orgEval = evaluateOrgScaleAtSlice({
+          input: input2,
+          vis,
+          mode,
+          spoilers,
+          targetState,
+          domainSlice,
+          domainOrg: domainSlice.organization,
+          effectiveTick: t2,
+          effectiveSeq: void 0,
+          allLinksAtCp: links.allLinksAtCp,
+          visibleLinksAtCp: links.visibleLinksAtCp,
+          assetSlice,
+          includeAssets,
+          computePeak: false,
+          resolveAnchorAutoWeight: false
+        });
+        orgFields = {
+          scaleWeight: orgEval.scale.scaleWeight,
+          tier: orgEval.scale.tier,
+          dissolved: orgEval.scale.dissolved,
+          impaired: orgEval.scale.impaired,
+          activeMemberCount: orgEval.activeMemberCount,
+          leaderId: domainSlice.organization.leaderId,
+          ...orgEval.territoryIds.length ? { territoryIds: orgEval.territoryIds } : {}
+        };
+      }
+      points.push({
+        tick: t2,
+        alive: domainSlice.alive,
+        status: domainSlice.status,
+        locationId: domainSlice.locationId,
+        locationName: domainSlice.locationName,
+        ...orgFields,
+        occurrenceCount: safeOccCount,
+        relationCount: domainSlice.relations.length,
+        combatStatusCount: domainSlice.combat.statuses.length
+      });
+    }
+    out.push({ entityId, kind, name: name4, points });
+  }
+  return out;
+}
+var BATCH_CONTAINMENT_RE = /(located|location|parent|part.?of|within|inside|contain|district|area|region|位于|所在|属于|内)/i;
+var BATCH_ORG_TERRITORY_RE = /(located|location|headquarters|hq|base|territory|territories|district|area|region|parent|part.?of|within|inside|contain|domain|stronghold|turf|位于|所在|属于|内|据点|驻地|总部|领地|辖区|地盘)/i;
+var BATCH_REVERSE_CONTROL_RE = /(controlled_by|controller|owner|owned_by|ruled_by|faction|organization|org|affiliation|belongs_to|held_by|governed_by|occupied_by|控制|所属|归属|管辖|占领)/i;
+var BATCH_ORG_RESOURCE_RE = /(influence|reputation|prestige|wealth|resources|funding|assets|strength|power|manpower|size|scale|treasury|影响力|声望|威望|财富|资源|资金|实力|规模)/i;
+function batchEvaluateOrgScalesAt(input2, orgIds, cp, opts) {
+  const result = /* @__PURE__ */ new Map();
+  const { pack: pack2, state: state3, idx } = input2;
+  const mode = opts.mode;
+  const spoilers = opts.spoilers;
+  const includeAssets = opts.includeAssets !== false;
+  const computePeak = opts.computePeak === true;
+  const clampFuture = opts.clampFuture !== false;
+  const packCache = mode === "pack" ? getPackTimeline(pack2) : null;
+  const targetState = packCache ? packCache.state : state3;
+  if (!targetState || !orgIds.length) return result;
+  const vis = buildVisibilityContext(input2, mode, spoilers);
+  let effectiveTick = cp.tick;
+  if (vis.blind && cp.tick > targetState.clock.hi) {
+    if (!clampFuture) return result;
+    effectiveTick = targetState.clock.hi;
+  }
+  const effectiveSeq = resolveEffectiveSeq(mode, pack2, targetState, cp, effectiveTick);
+  const reducerCp = effectiveSeq !== void 0 ? { tick: effectiveTick, seq: effectiveSeq } : { tick: effectiveTick };
+  const entityExists = (id2) => pack2.entities.has(id2) || targetState.runtimeEntities.has(id2);
+  const entityKind2 = (id2) => pack2.entities.get(id2)?.kind || targetState.runtimeEntities.get(id2)?.kind || "other";
+  const entityAllowed2 = (id2) => !vis.allowedEntityIds || vis.allowedEntityIds.has(id2);
+  const seqAllowed2 = (seq) => effectiveSeq === void 0 || seq === void 0 || seq <= effectiveSeq;
+  const recAllowed = (rid) => !vis.allowedRecordIds || !rid || vis.allowedRecordIds.has(rid);
+  const rawKeysByOrg = /* @__PURE__ */ new Map();
+  const targetOrgIds = [];
+  const runtimeOrgIdSet = /* @__PURE__ */ new Set();
+  for (const rawId of orgIds) {
+    if (!rawId) continue;
+    let resolvedId = rawId;
+    if (!entityExists(resolvedId) && idx) {
+      resolvedId = playerIdentityId(idx, canonicalEntityId(idx, rawId));
+    }
+    if (!entityExists(resolvedId)) continue;
+    if (!entityAllowed2(resolvedId)) continue;
+    if (entityKind2(resolvedId) !== "organization") continue;
+    let keys4 = rawKeysByOrg.get(resolvedId);
+    if (!keys4) {
+      keys4 = [];
+      rawKeysByOrg.set(resolvedId, keys4);
+      targetOrgIds.push(resolvedId);
+      if (!pack2.entities.has(resolvedId) && targetState.runtimeEntities.has(resolvedId)) {
+        runtimeOrgIdSet.add(resolvedId);
+      }
+    }
+    if (!keys4.includes(rawId)) keys4.push(rawId);
+  }
+  if (!targetOrgIds.length) return result;
+  const orgIdSet = new Set(targetOrgIds);
+  const runtimeIdentityByOrg = /* @__PURE__ */ new Map();
+  if (runtimeOrgIdSet.size > 0) {
+    const curByOrg = /* @__PURE__ */ new Map();
+    for (const rec of targetState.records) {
+      if (rec.storyTime.lo > effectiveTick || !seqAllowed2(rec.sequence) || !recAllowed(rec.recordId)) continue;
+      if (rec.runtimeEntities?.length) {
+        for (const re of rec.runtimeEntities) {
+          if (!runtimeOrgIdSet.has(re.id)) continue;
+          if (!curByOrg.has(re.id) || rec.kind === "persona_seed") {
+            curByOrg.set(re.id, { name: re.name, aliases: [...re.aliases], description: re.description });
+          }
+        }
+      }
+      if (rec.renames?.length) {
+        for (const r of rec.renames) {
+          if (!runtimeOrgIdSet.has(r.id)) continue;
+          const cur = curByOrg.get(r.id);
+          if (!cur || cur.name === r.name) continue;
+          const aliases = [.../* @__PURE__ */ new Set([...cur.aliases, cur.name])].filter((x) => x !== r.name);
+          curByOrg.set(r.id, { ...cur, name: r.name, aliases });
+        }
+      }
+    }
+    for (const orgId of runtimeOrgIdSet) {
+      const reconstructed = curByOrg.get(orgId);
+      if (reconstructed) {
+        runtimeIdentityByOrg.set(orgId, { name: reconstructed.name, description: reconstructed.description });
+      } else {
+        const latest2 = targetState.runtimeEntities.get(orgId);
+        if (latest2) {
+          runtimeIdentityByOrg.set(orgId, { name: latest2.name, description: latest2.description });
+        }
+      }
+    }
+  }
+  const { allLinksAtCp, visibleLinksAtCp } = resolveIdentityLinksForCheckpoint(
+    pack2,
+    targetState,
+    idx,
+    effectiveTick,
+    effectiveSeq,
+    vis.allowedRecordIds,
+    spoilers,
+    vis.playerId,
+    vis.playerIds
+  );
+  const dedupLinks = spoilers ? allLinksAtCp : visibleLinksAtCp;
+  const sameBodyClusterKey = /* @__PURE__ */ new Map();
+  if (dedupLinks.length) {
+    const linkedIds = /* @__PURE__ */ new Set();
+    for (const l of dedupLinks) {
+      if (l.mode === "same_body") {
+        linkedIds.add(l.a);
+        linkedIds.add(l.b);
+      }
+    }
+    for (const id2 of linkedIds) {
+      sameBodyClusterKey.set(id2, bodyClusterOf(dedupLinks, id2).join("|"));
+    }
+  }
+  const countDeduplicatedFast = (memberIds) => {
+    if (!memberIds.length) return 0;
+    if (!sameBodyClusterKey.size) return memberIds.length;
+    const clusters = /* @__PURE__ */ new Set();
+    for (const id2 of memberIds) {
+      clusters.add(sameBodyClusterKey.get(id2) ?? id2);
+    }
+    return clusters.size;
+  };
+  const dispositionCache = /* @__PURE__ */ new Map();
+  const dispositionAtBatch = (eventId) => {
+    if (dispositionCache.has(eventId)) return dispositionCache.get(eventId);
+    if (mode === "pack" && packCache) {
+      const meta = packCache.eventTimeMap.get(eventId);
+      if (!meta || meta.lo > effectiveTick || !seqAllowed2(meta.seq) || !recAllowed(meta.recordId)) {
+        dispositionCache.set(eventId, null);
+        return null;
+      }
+      const d = {
+        disposition: "occurred",
+        recordId: meta.recordId,
+        occurrenceId: meta.occurrenceId,
+        tick: meta.lo,
+        seq: meta.seq
+      };
+      dispositionCache.set(eventId, d);
+      return d;
+    }
+    const head = targetState.dispositions.get(eventId);
+    if (!head) {
+      dispositionCache.set(eventId, null);
+      return null;
+    }
+    if (head.tick <= effectiveTick && seqAllowed2(head.seq) && recAllowed(head.recordId)) {
+      dispositionCache.set(eventId, head);
+      return head;
+    }
+    let found = null;
+    for (const rec of targetState.records) {
+      if (rec.packEventId !== eventId || !rec.disposition) continue;
+      if (rec.storyTime.lo > effectiveTick || !seqAllowed2(rec.sequence) || !recAllowed(rec.recordId)) continue;
+      if (rec.override || !found) {
+        found = {
+          disposition: rec.disposition,
+          recordId: rec.recordId,
+          occurrenceId: rec.eventOccurrenceIds[0],
+          tick: rec.storyTime.lo,
+          reason: rec.dispositionReason,
+          seq: rec.sequence
+        };
+      }
+    }
+    dispositionCache.set(eventId, found);
+    return found;
+  };
+  const transitionOverBatch = (t2) => {
+    if (t2.end !== void 0 && effectiveTick >= t2.end) return true;
+    if (!t2.untilEvent) return false;
+    const d = dispositionAtBatch(t2.untilEvent);
+    return !!d && d.tick <= effectiveTick && d.tick >= t2.tick;
+  };
+  const factAtBatch = (entity, predicate) => {
+    const list2 = targetState.facts.get(factKey(entity, predicate));
+    if (!list2 || !list2.length) return { known: false };
+    const needsCustom = vis.allowedRecordIds !== null || effectiveSeq !== void 0 && list2.some((t2) => t2.untilEvent !== void 0);
+    if (!needsCustom) {
+      const f = factAt(targetState, entity, predicate, reducerCp);
+      return { known: f.known, value: f.value };
+    }
+    let cur;
+    for (const t2 of list2) {
+      if (!seqAllowed2(t2.seq) || t2.tick > effectiveTick || !recAllowed(t2.recordId)) continue;
+      if (transitionOverBatch(t2)) continue;
+      cur = t2;
+    }
+    if (!cur || cur.op === "unset") return { known: false };
+    return { known: true, value: cur.value };
+  };
+  const filterFactValueBatch = (predicate, value) => {
+    if (!vis.allowedEntityIds) return { keep: true, value };
+    const pd = pack2.predicates.get(predicate);
+    if (Array.isArray(value)) {
+      const isEntitySet = pd?.value_type === "entity_set";
+      const filtered = value.filter((item3) => {
+        if (isEntitySet || entityExists(item3)) return entityAllowed2(item3);
+        return true;
+      });
+      return { keep: true, value: filtered };
+    }
+    if (typeof value === "string") {
+      if (pd?.value_type === "entity_ref" || entityExists(value)) {
+        if (!entityAllowed2(value)) return { keep: false, value };
+      }
+    }
+    return { keep: true, value };
+  };
+  const memberAliveCache = /* @__PURE__ */ new Map();
+  const isMemberAlive = (id2) => {
+    const hit2 = memberAliveCache.get(id2);
+    if (hit2 !== void 0) return hit2;
+    const f = factAtBatch(id2, "alive");
+    const alive = !(f.known && f.value === false);
+    memberAliveCache.set(id2, alive);
+    return alive;
+  };
+  const leaderDeadCache = /* @__PURE__ */ new Map();
+  const isLeaderDead = (id2) => {
+    const hit2 = leaderDeadCache.get(id2);
+    if (hit2 !== void 0) return hit2;
+    const dead = isEntityDeadAt(targetState, id2, effectiveTick, effectiveSeq, vis.allowedRecordIds);
+    leaderDeadCache.set(id2, dead);
+    return dead;
+  };
+  const subOrgExistsCache = /* @__PURE__ */ new Map();
+  const isSubOrgActive = (id2) => {
+    const hit2 = subOrgExistsCache.get(id2);
+    if (hit2 !== void 0) return hit2;
+    const f = factAtBatch(id2, "exists");
+    const ok = !(f.known && f.value === false);
+    subOrgExistsCache.set(id2, ok);
+    return ok;
+  };
+  const predsByOrg = /* @__PURE__ */ new Map();
+  const historicalMemberOrgs = /* @__PURE__ */ new Set();
+  const affiliationByOrg = /* @__PURE__ */ new Map();
+  const memberOfByOrg = /* @__PURE__ */ new Map();
+  const reverseTerritoriesByOrg = /* @__PURE__ */ new Map();
+  const subOrgsByOrg = /* @__PURE__ */ new Map();
+  const pushMapList = (map, key2, val) => {
+    let arr = map.get(key2);
+    if (!arr) {
+      arr = [];
+      map.set(key2, arr);
+    }
+    arr.push(val);
+  };
+  const addMapSet = (map, key2, val) => {
+    let set = map.get(key2);
+    if (!set) {
+      set = /* @__PURE__ */ new Set();
+      map.set(key2, set);
+    }
+    set.add(val);
+  };
+  for (const [k, list2] of targetState.facts) {
+    const sep = k.indexOf("|");
+    if (sep < 0) continue;
+    const ent = k.slice(0, sep);
+    const pred = k.slice(sep + 1);
+    if (orgIdSet.has(ent)) {
+      pushMapList(predsByOrg, ent, pred);
+      if (pred === "members" && !historicalMemberOrgs.has(ent)) {
+        for (const t2 of list2) {
+          if (t2.tick > effectiveTick || !seqAllowed2(t2.seq) || !recAllowed(t2.recordId)) continue;
+          if (t2.op === "set" && Array.isArray(t2.value) && t2.value.length > 0) {
+            historicalMemberOrgs.add(ent);
+            break;
+          }
+        }
+      }
+    }
+    const isAff = pred === "affiliation";
+    const isMemOf = pred === "member_of";
+    if (isAff || isMemOf) {
+      for (const t2 of list2) {
+        if (t2.tick > effectiveTick || !seqAllowed2(t2.seq) || !recAllowed(t2.recordId)) continue;
+        if (t2.op !== "set") continue;
+        if (typeof t2.value === "string") {
+          if (orgIdSet.has(t2.value)) historicalMemberOrgs.add(t2.value);
+        } else if (Array.isArray(t2.value)) {
+          for (const v of t2.value) {
+            if (orgIdSet.has(v)) historicalMemberOrgs.add(v);
+          }
+        }
+      }
+      const f = factAtBatch(ent, pred);
+      if (f.known && f.value !== void 0) {
+        const targetMap = isAff ? affiliationByOrg : memberOfByOrg;
+        if (typeof f.value === "string") {
+          if (orgIdSet.has(f.value)) pushMapList(targetMap, f.value, ent);
+        } else if (Array.isArray(f.value)) {
+          for (const v of f.value) {
+            if (orgIdSet.has(v)) pushMapList(targetMap, v, ent);
+          }
+        }
+      }
+    }
+    const isReverseCtrl = BATCH_REVERSE_CONTROL_RE.test(pred);
+    if (isReverseCtrl || BATCH_CONTAINMENT_RE.test(pred)) {
+      const otherKind = entityKind2(ent);
+      if ((otherKind === "place" || otherKind === "organization") && entityAllowed2(ent)) {
+        const f = factAtBatch(ent, pred);
+        if (f.known && f.value !== void 0) {
+          const targets = typeof f.value === "string" ? [f.value] : Array.isArray(f.value) ? f.value : [];
+          for (const targetOrg of targets) {
+            if (targetOrg === ent || !orgIdSet.has(targetOrg)) continue;
+            if (otherKind === "place" && isReverseCtrl) {
+              addMapSet(reverseTerritoriesByOrg, targetOrg, ent);
+            } else if (otherKind === "organization" && isSubOrgActive(ent)) {
+              addMapSet(subOrgsByOrg, targetOrg, ent);
+            }
+          }
+        }
+      }
+    }
+  }
+  const recentThreshold = effectiveTick - 30 * DAY;
+  const occTotalByOrg = /* @__PURE__ */ new Map();
+  const occRecentByOrg = /* @__PURE__ */ new Map();
+  for (const occ of targetState.occurrences.values()) {
+    if (occ.time.lo > effectiveTick || !seqAllowed2(occ.seq) || !recAllowed(occ.recordId)) continue;
+    if (vis.blind) {
+      if (idx) {
+        if (!playerVisible(idx, occ.visibility, vis.playerId)) continue;
+      } else if (occ.visibility.mode !== "public" && !(occ.visibility.knower_ids || []).some((k) => vis.playerIds.has(k))) {
+        continue;
+      }
+    }
+    let matched = null;
+    const mark2 = (id2) => {
+      if (!orgIdSet.has(id2)) return;
+      if (!matched) matched = /* @__PURE__ */ new Set();
+      matched.add(id2);
+    };
+    if (!occ.anonymous) {
+      for (const id2 of occ.actors) mark2(id2);
+    }
+    for (const id2 of occ.affected) mark2(id2);
+    for (const id2 of occ.locations) mark2(id2);
+    if (occ.packEventId && !occ.anonymous) {
+      const pe = pack2.events.get(occ.packEventId);
+      if (pe) {
+        for (const id2 of pe.entity_ids) mark2(id2);
+        for (const id2 of pe.location_ids) mark2(id2);
+      }
+    }
+    if (!matched) continue;
+    const isRecent = occ.time.hi >= recentThreshold;
+    for (const orgId of matched) {
+      occTotalByOrg.set(orgId, (occTotalByOrg.get(orgId) || 0) + 1);
+      if (isRecent) occRecentByOrg.set(orgId, (occRecentByOrg.get(orgId) || 0) + 1);
+    }
+  }
+  const pulsesByOrg = /* @__PURE__ */ new Map();
+  if (mode === "current" && input2.livingWorld?.pulses?.length) {
+    for (const p of input2.livingWorld.pulses) {
+      if (p.stage === "archived" || p.stage === "resolved") continue;
+      if (p.createdTick > effectiveTick) continue;
+      if (!spoilers && !p.publicOpen && !p.discoveredByPlayer) continue;
+      const seenPulseOrg = /* @__PURE__ */ new Set();
+      for (const oid of p.orgIds) {
+        if (!orgIdSet.has(oid) || seenPulseOrg.has(oid)) continue;
+        seenPulseOrg.add(oid);
+        pulsesByOrg.set(oid, (pulsesByOrg.get(oid) || 0) + 1);
+      }
+    }
+  }
+  const normActor = (id2) => idx ? canonicalEntityId(idx, id2) : id2;
+  const orgAssetSignalByNorm = /* @__PURE__ */ new Map();
+  if (includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length) {
+    const floorMap = buildFloorClockMap(input2.manifest, targetState, input2.replay, input2.startTick);
+    let privateFloors = null;
+    if (!spoilers) {
+      for (const fl of floorMap.entries) {
+        if (floorIsAllPrivate(fl, targetState, idx, vis.playerIds, vis.playerId)) {
+          if (!privateFloors) privateFloors = /* @__PURE__ */ new Set();
+          privateFloors.add(fl.messageId);
+        }
+      }
+    }
+    let slicedJournal;
+    let privateSkipSig = "";
+    const canFastPath = (!privateFloors || privateFloors.size === 0) && effectiveTick >= targetState.clock.hi && effectiveSeq === void 0;
+    if (canFastPath) {
+      slicedJournal = input2.assetJournal;
+    } else {
+      slicedJournal = [];
+      const skippedIndices = [];
+      for (let i = 0; i < input2.assetJournal.length; i++) {
+        const b = input2.assetJournal[i];
+        const fl = floorMap.byMessageId.get(b.anchor.messageId);
+        if (!fl) continue;
+        if (fl.tick > effectiveTick) continue;
+        if (effectiveSeq !== void 0 && fl.seq > effectiveSeq) continue;
+        if (privateFloors && privateFloors.has(fl.messageId)) {
+          skippedIndices.push(i);
+          continue;
+        }
+        slicedJournal.push(b);
+      }
+      if (skippedIndices.length) privateSkipSig = skippedIndices.join(",");
+    }
+    if (slicedJournal.length) {
+      const ledger = getSlicedLedger(
+        input2.manifest,
+        input2.assetJournal,
+        slicedJournal,
+        floorMap.manifestFingerprint,
+        privateSkipSig,
+        input2.cardBridge,
+        vis.playerId,
+        vis.playerSourceId
+      );
+      const targetNormSet = /* @__PURE__ */ new Set();
+      for (const oid of targetOrgIds) targetNormSet.add(normActor(oid));
+      const isPlayerActor = (id2) => Boolean(id2 && (vis.playerIds.has(id2) || vis.playerIds.has(normActor(id2))));
+      const buckets = /* @__PURE__ */ new Map();
+      const getBucket = (normId2) => {
+        let b = buckets.get(normId2);
+        if (!b) {
+          b = {
+            accountCount: 0,
+            totalAccountCents: 0,
+            rawOwnedHoldMoneyCents: 0,
+            rawReceivableCents: 0,
+            rawPayableCents: 0,
+            propertyCount: 0,
+            distinctItemNames: /* @__PURE__ */ new Set()
+          };
+          buckets.set(normId2, b);
+        }
+        return b;
+      };
+      for (const a of ledger.accounts) {
+        const ownerN = normActor(a.owner);
+        if (!targetNormSet.has(ownerN)) continue;
+        const b = getBucket(ownerN);
+        b.accountCount++;
+        b.totalAccountCents += a.cents;
+      }
+      for (const x of ledger.items) {
+        const ownerN = x.owner ? normActor(x.owner) : "";
+        const holderN = x.holder ? normActor(x.holder) : "";
+        const targets = [];
+        if (ownerN && targetNormSet.has(ownerN)) targets.push(ownerN);
+        if (holderN && holderN !== ownerN && targetNormSet.has(holderN)) targets.push(holderN);
+        if (!targets.length) continue;
+        const knownByPlayer = spoilers || isPlayerActor(x.owner) || isPlayerActor(x.holder) || x.known.some((k) => isPlayerActor(k));
+        for (const entN of targets) {
+          if (!knownByPlayer && !vis.playerIds.has(entN)) continue;
+          const b = getBucket(entN);
+          if (x.kind === "property") b.propertyCount++;
+          else b.distinctItemNames.add(x.name);
+        }
+      }
+      for (const d of ledger.debts) {
+        if (!d.remaining || d.remaining <= 0) continue;
+        const p = debtParties(ledger, d, vis.nameOf);
+        if (p.lenderId) {
+          const ln = normActor(p.lenderId);
+          if (targetNormSet.has(ln)) getBucket(ln).rawReceivableCents += d.remaining;
+        }
+        if (p.borrowerId) {
+          const bn = normActor(p.borrowerId);
+          if (targetNormSet.has(bn)) getBucket(bn).rawPayableCents += d.remaining;
+        }
+      }
+      for (const h of ledger.holds) {
+        if (h.status !== "open" || h.kind !== "money" || !h.owner) continue;
+        const on = normActor(h.owner);
+        if (targetNormSet.has(on)) getBucket(on).rawOwnedHoldMoneyCents += h.cents;
+      }
+      for (const [entN, b] of buckets) {
+        const exposeFinancials = spoilers || vis.playerIds.has(entN);
+        const netCents = b.totalAccountCents + b.rawOwnedHoldMoneyCents + b.rawReceivableCents - b.rawPayableCents;
+        orgAssetSignalByNorm.set(entN, {
+          accountCount: exposeFinancials ? b.accountCount : 0,
+          netMajorAmount: exposeFinancials ? Math.max(0, Math.round(netCents / 100)) : 0,
+          distinctItems: b.distinctItemNames.size,
+          propertyCount: b.propertyCount
+        });
+      }
+    }
+  }
+  for (const orgId of targetOrgIds) {
+    if (computePeak) {
+      const fullSnap = entitySnapshotAt(input2, orgId, cp, { mode, spoilers, includeAssets, clampFuture });
+      if (fullSnap?.organization?.scale) {
+        for (const rawKey of rawKeysByOrg.get(orgId) || [orgId]) {
+          result.set(rawKey, fullSnap.organization.scale);
+        }
+        result.set(orgId, fullSnap.organization.scale);
+      }
+      continue;
+    }
+    const pe = pack2.entities.get(orgId);
+    const rt = runtimeIdentityByOrg.get(orgId);
+    const name4 = pe?.name ?? rt?.name ?? targetState.runtimeEntities.get(orgId)?.name ?? orgId;
+    const rawDesc = pe?.static_description ?? rt?.description ?? targetState.runtimeEntities.get(orgId)?.description ?? "";
+    const leaderFact = factAtBatch(orgId, "leader");
+    const rawLeader = leaderFact.known && typeof leaderFact.value === "string" ? leaderFact.value : null;
+    const leaderId = rawLeader && entityAllowed2(rawLeader) ? rawLeader : null;
+    const hasActiveLeader = Boolean(leaderId && !isLeaderDead(leaderId));
+    const rawMemberSet = /* @__PURE__ */ new Set();
+    const orgMembersFact = factAtBatch(orgId, "members");
+    if (orgMembersFact.known && Array.isArray(orgMembersFact.value)) {
+      for (const m of orgMembersFact.value) rawMemberSet.add(String(m));
+    } else {
+      for (const who of affiliationByOrg.get(orgId) || []) rawMemberSet.add(who);
+      for (const who of memberOfByOrg.get(orgId) || []) rawMemberSet.add(who);
+    }
+    const memberIds = [];
+    for (const id2 of rawMemberSet) {
+      if (!entityAllowed2(id2)) continue;
+      if (!isMemberAlive(id2)) continue;
+      memberIds.push(id2);
+    }
+    const activeMemberCount = countDeduplicatedFast(memberIds);
+    const hadHistoricalMembers = activeMemberCount > 0 ? true : historicalMemberOrgs.has(orgId);
+    const existsFact = factAtBatch(orgId, "exists");
+    const exists = existsFact.known && typeof existsFact.value === "boolean" ? existsFact.value : null;
+    const statusFact = factAtBatch(orgId, "status");
+    const condFact = !statusFact.known ? factAtBatch(orgId, "condition") : null;
+    const status2 = statusFact.known && typeof statusFact.value === "string" ? statusFact.value : condFact?.known && typeof condFact.value === "string" ? condFact.value : null;
+    const baseTerritoryKeys = /* @__PURE__ */ new Set();
+    const baseTerritoryIds = [];
+    let resourceFactCount = 0;
+    for (const pred of predsByOrg.get(orgId) || []) {
+      const isTerr = BATCH_ORG_TERRITORY_RE.test(pred);
+      const isRes = BATCH_ORG_RESOURCE_RE.test(pred);
+      if (!isTerr && !isRes) continue;
+      const f = factAtBatch(orgId, pred);
+      if (!f.known || f.value === void 0) continue;
+      const filtered = filterFactValueBatch(pred, f.value);
+      if (!filtered.keep) continue;
+      if (isRes) resourceFactCount++;
+      if (isTerr) {
+        const vals = Array.isArray(filtered.value) ? filtered.value : typeof filtered.value === "string" ? [filtered.value] : [];
+        for (const item3 of vals) {
+          if (typeof item3 !== "string") continue;
+          if (entityExists(item3)) {
+            if (!entityAllowed2(item3)) continue;
+            if (!baseTerritoryKeys.has(item3)) {
+              baseTerritoryKeys.add(item3);
+              baseTerritoryIds.push(item3);
+            }
+          } else if (!baseTerritoryKeys.has(item3)) {
+            baseTerritoryKeys.add(item3);
+          }
+        }
+      }
+    }
+    for (const revPlaceId of reverseTerritoriesByOrg.get(orgId) || []) {
+      if (!baseTerritoryKeys.has(revPlaceId)) {
+        baseTerritoryKeys.add(revPlaceId);
+        baseTerritoryIds.push(revPlaceId);
+      }
+    }
+    const subOrgSet = new Set(subOrgsByOrg.get(orgId) || []);
+    for (const mId of memberIds) {
+      if (mId !== orgId && entityKind2(mId) === "organization" && isSubOrgActive(mId)) {
+        subOrgSet.add(mId);
+      }
+    }
+    for (const otherId of affiliationByOrg.get(orgId) || []) {
+      if (otherId !== orgId && entityAllowed2(otherId) && entityKind2(otherId) === "organization" && isSubOrgActive(otherId)) {
+        subOrgSet.add(otherId);
+      }
+    }
+    for (const otherId of memberOfByOrg.get(orgId) || []) {
+      if (otherId !== orgId && entityAllowed2(otherId) && entityKind2(otherId) === "organization" && isSubOrgActive(otherId)) {
+        subOrgSet.add(otherId);
+      }
+    }
+    let visibleLoreText = "";
+    if (spoilers || mode === "pack") {
+      visibleLoreText = rawDesc;
+    } else if (vis.roster) {
+      visibleLoreText = vis.roster.brief(orgId)?.description || "";
+    } else if (targetState.runtimeEntities.has(orgId)) {
+      visibleLoreText = rawDesc;
+    }
+    const orgGrowthEntries = mode === "current" ? targetState.orgGrowth.get(orgId) : void 0;
+    let autoWeightAtAnchor;
+    if (orgGrowthEntries?.length) {
+      const activeEntries = orgGrowthEntries.filter(
+        (e) => e.tick <= effectiveTick && (effectiveSeq === void 0 || e.seq <= effectiveSeq) && (!vis.allowedRecordIds || vis.allowedRecordIds.has(e.recordId))
+      ).sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+      let activeSetAnchor = null;
+      for (const e of activeEntries) {
+        if (e.mode === "auto") activeSetAnchor = null;
+        else if (e.mode === "set") activeSetAnchor = e;
+      }
+      if (activeSetAnchor && activeSetAnchor.tick < effectiveTick) {
+        const anchorSnap = projectEntityDomainSlice(
+          pack2,
+          targetState,
+          orgId,
+          { tick: activeSetAnchor.tick, seq: activeSetAnchor.seq },
+          {
+            mode,
+            allowedRecordIds: vis.allowedRecordIds,
+            allowedEntityIds: vis.allowedEntityIds,
+            visibleIdentityLinks: vis.blind ? visibleLinksAtCp : null,
+            hideFutureUntilEvent: vis.blind
+          }
+        );
+        if (anchorSnap?.organization) {
+          const anchorLinks = resolveIdentityLinksForCheckpoint(
+            pack2,
+            targetState,
+            idx,
+            activeSetAnchor.tick,
+            activeSetAnchor.seq,
+            vis.allowedRecordIds,
+            spoilers,
+            vis.playerId,
+            vis.playerIds
+          );
+          const anchorAssets = includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length ? sliceAssetsAt({
+            manifest: input2.manifest,
+            assetJournal: input2.assetJournal,
+            state: targetState,
+            replay: input2.replay,
+            idx,
+            startTick: input2.startTick,
+            cardBridge: input2.cardBridge,
+            playerId: vis.playerId,
+            playerSourceId: vis.playerSourceId,
+            spoilers,
+            entityId: orgId,
+            cp: { tick: activeSetAnchor.tick, seq: activeSetAnchor.seq },
+            allowedEntityIds: vis.allowedEntityIds,
+            nameOf: vis.nameOf
+          }) : null;
+          const anchorMemberCount = countDeduplicatedMembers(
+            anchorSnap.organization.memberIds,
+            spoilers ? anchorLinks.allLinksAtCp : anchorLinks.visibleLinksAtCp
+          );
+          const pureAnchor = evaluateOrgGrowth({
+            orgId,
+            name: anchorSnap.name,
+            tick: activeSetAnchor.tick,
+            seq: activeSetAnchor.seq,
+            exists: anchorSnap.organization.exists,
+            status: anchorSnap.organization.status ?? anchorSnap.status,
+            activeMemberCount: anchorMemberCount,
+            hadHistoricalMembers: anchorMemberCount > 0,
+            hasActiveLeader: Boolean(anchorSnap.organization.leaderId),
+            territoryCount: anchorSnap.organization.territories.length,
+            territoryIds: anchorSnap.organization.territories.map((t2) => t2.targetId).filter((x) => Boolean(x)),
+            subOrgCount: anchorSnap.organization.subOrgCount,
+            assetSignal: anchorAssets?.orgSignal,
+            resourceFactCount: anchorSnap.organization.resources.length,
+            totalEvents: anchorSnap.occurrences.length,
+            recentEvents: anchorSnap.occurrences.filter((o) => o.time.hi >= activeSetAnchor.tick - 30 * DAY).length,
+            activePulses: 0,
+            visibleLoreText
+          });
+          autoWeightAtAnchor = pureAnchor.scaleWeight;
+        }
+      }
+    }
+    const scale = evaluateOrgGrowth({
+      orgId,
+      name: name4,
+      tick: effectiveTick,
+      seq: effectiveSeq,
+      exists,
+      status: status2,
+      activeMemberCount,
+      hadHistoricalMembers,
+      hasActiveLeader,
+      territoryCount: baseTerritoryKeys.size,
+      territoryIds: baseTerritoryIds,
+      subOrgCount: subOrgSet.size,
+      assetSignal: orgAssetSignalByNorm.get(normActor(orgId)),
+      resourceFactCount,
+      totalEvents: occTotalByOrg.get(orgId) || 0,
+      recentEvents: occRecentByOrg.get(orgId) || 0,
+      activePulses: pulsesByOrg.get(orgId) || 0,
+      visibleLoreText,
+      entries: orgGrowthEntries,
+      visibleRecordIds: vis.allowedRecordIds,
+      ...autoWeightAtAnchor !== void 0 ? { autoWeightAtAnchor } : {}
+    });
+    for (const rawKey of rawKeysByOrg.get(orgId) || [orgId]) {
+      result.set(rawKey, scale);
+    }
+    result.set(orgId, scale);
+  }
+  return result;
+}
+
 // src/core/runtime/engine.ts
 var WORLD_PROFILE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 function normalizeCampaignWorldProfileId(id2) {
@@ -73819,9 +78907,9 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
   presentBefore(entry2, index) {
     const c = this.campaign();
     if (!c) return [];
-    const tr2 = this.host.readTranscript().filter((e) => e.role !== "system");
-    const i = tr2.findIndex((e) => e.messageId === entry2.messageId);
-    const prev = (i < 0 ? tr2 : tr2.slice(0, i)).reverse().find((e) => e.role === "gm");
+    const tr3 = this.host.readTranscript().filter((e) => e.role !== "system");
+    const i = tr3.findIndex((e) => e.messageId === entry2.messageId);
+    const prev = (i < 0 ? tr3 : tr3.slice(0, i)).reverse().find((e) => e.role === "gm");
     return prev ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prev))[0], index)?.present?.filter((id2) => index.entityExists(id2)) || [] : [];
   }
   /** What an interpretation was validated against: the state before its message, and what the earlier messages had
@@ -77800,7 +82888,261 @@ ${lines2.join("\n")}`;
    *  without spoilers only their number is given. */
   membershipView(spoilers) {
     if (!this.campaign() || !this.current) return null;
-    return membershipView(this.current.index, this.current.replay.state.clock.lo, this.campaign().binding.originDate, spoilers);
+    const view = membershipView(this.current.index, this.current.replay.state.clock.lo, this.campaign().binding.originDate, spoilers);
+    const orgIds = view.now.map((r) => r.id).filter((id2) => Boolean(id2));
+    if (orgIds.length) {
+      try {
+        const sliceInput = this.buildEntitySliceInput("current", true);
+        if (sliceInput) {
+          const scales = batchEvaluateOrgScalesAt(
+            sliceInput,
+            orgIds,
+            { tick: this.current.replay.state.clock.hi },
+            { mode: "current", spoilers, includeAssets: true, computePeak: false }
+          );
+          for (const row2 of view.now) {
+            if (!row2.id) continue;
+            const scale = scales.get(row2.id);
+            if (scale) row2.scale = scale;
+          }
+        }
+      } catch {
+      }
+    }
+    return view;
+  }
+  buildEntitySliceInput(mode, includeAssets = true) {
+    const c = this.campaign();
+    if (!c) return null;
+    const pack2 = this.pack();
+    const cur = this.current;
+    if (mode === "current" && !cur) return null;
+    const playerId = this.playerProfile()?.profile.playerId ?? cur?.index.playerId ?? null;
+    const playerSourceId = cur ? playerIdentitySource(cur.index) : null;
+    const origin = c.binding.originDate || parseOriginLabel(pack2.pack.calendar.origin_label) || null;
+    const entries = mode === "current" && includeAssets && c.assetJournal?.length ? this.host.readTranscript() : void 0;
+    const cardBridge = entries ? this.host.cardBridge?.(entries) : void 0;
+    const nowTick = cur ? cur.replay.state.clock.hi : c.binding.startTick;
+    const livingWorld = mode === "current" && cur && this.livingWorldMode() !== "off" && !c.nsfwMode && c.livingWorld?.batches?.length ? reduceLivingWorld(c.livingWorld, c.manifest, cur.replay, nowTick) : null;
+    return {
+      pack: pack2,
+      state: cur?.index.state ?? null,
+      idx: cur?.index ?? null,
+      replay: cur?.replay ?? null,
+      manifest: c.manifest,
+      assetJournal: c.assetJournal,
+      cardBridge,
+      playerId,
+      playerSourceId,
+      origin,
+      startTick: c.binding.startTick,
+      livingWorld
+    };
+  }
+  /** M24: Complete UI-ready temporal timeline data for a person or organization (0 LLM calls). */
+  entityTimeline(req) {
+    const sliceInput = this.buildEntitySliceInput(req.mode, true);
+    if (!sliceInput) return null;
+    const resolvedId = sliceInput.idx ? playerIdentityId(sliceInput.idx, canonicalEntityId(sliceInput.idx, req.entityId)) : req.entityId;
+    return buildEntityTimelineData({
+      ...sliceInput,
+      entityId: resolvedId,
+      entityKind: req.entityKind,
+      mode: req.mode,
+      spoilers: req.spoilers,
+      includeAssets: true
+    });
+  }
+  /** M24: Runtime entity snapshot at any checkpoint (blind-play 5-gate safe, 0 LLM calls). */
+  entitySnapshotAt(entityId, cp, opts) {
+    const sliceInput = this.buildEntitySliceInput(opts.mode, opts.includeAssets !== false);
+    if (!sliceInput) return null;
+    const resolvedId = sliceInput.idx ? playerIdentityId(sliceInput.idx, canonicalEntityId(sliceInput.idx, entityId)) : entityId;
+    return entitySnapshotAt(sliceInput, resolvedId, cp, opts);
+  }
+  /** M24/M25: Lightweight batch entity track sampler for 3D 60fps rendering (0 LLM calls). */
+  sampleEntityTrack(entityIds, ticks, opts) {
+    const sliceInput = this.buildEntitySliceInput(opts.mode, true);
+    if (!sliceInput) return [];
+    return sampleEntityTrack(sliceInput, entityIds, ticks, { ...opts, includeAssets: true });
+  }
+  /** M24 Track 2: Record a replay-safe, floor-anchored organization scale/dissolution/territory change (0 LLM calls, 0 notices). */
+  async recordOrgGrowth(orgId, payload2) {
+    if (this.opActive) return false;
+    const c = this.campaign();
+    const cur = this.current;
+    if (!c || !cur) return false;
+    const targetOrgId = canonicalEntityId(cur.index, orgId);
+    if (!cur.index.entityExists(targetOrgId) || cur.index.entityKind(targetOrgId) !== "organization") {
+      return false;
+    }
+    const validTier = payload2.tier === "auto" || ORG_SCALE_TIERS.includes(payload2.tier);
+    if (!validTier) return false;
+    const nowTick = cur.replay.state.clock.lo;
+    const effectiveAtTick = typeof payload2.atTick === "number" && Number.isFinite(payload2.atTick) ? Math.round(payload2.atTick) : nowTick;
+    const source = payload2.source === "living_world" || payload2.source === "convergence" ? payload2.source : "ui";
+    const cleanNote = typeof payload2.note === "string" ? payload2.note.trim().slice(0, 300) : "";
+    const cleanTerritories = Array.isArray(payload2.territoryIds) ? [...new Set(payload2.territoryIds.map((id2) => canonicalEntityId(cur.index, String(id2 || "").trim())).filter(Boolean))] : [];
+    const existingEntries = cur.index.state.orgGrowth.get(targetOrgId) || [];
+    let currentlyForcedDissolved = false;
+    for (const e of existingEntries) {
+      if (e.tick > effectiveAtTick) continue;
+      if (e.mode === "auto") currentlyForcedDissolved = false;
+      else if (e.mode === "dissolve") currentlyForcedDissolved = true;
+      else if (e.mode === "restore") currentlyForcedDissolved = false;
+    }
+    const changes = [];
+    if (payload2.dissolved === true) {
+      changes.push({
+        orgId: targetOrgId,
+        mode: "dissolve",
+        atTick: effectiveAtTick,
+        ...cleanTerritories.length ? { territoryIds: cleanTerritories } : {},
+        ...cleanNote ? { note: cleanNote } : {},
+        source
+      });
+    } else if (payload2.tier === "auto") {
+      if (payload2.dissolved === false && currentlyForcedDissolved) {
+        changes.push({
+          orgId: targetOrgId,
+          mode: "restore",
+          atTick: effectiveAtTick,
+          ...cleanTerritories.length ? { territoryIds: cleanTerritories } : {},
+          ...cleanNote ? { note: cleanNote } : {},
+          source
+        });
+      } else {
+        changes.push({
+          orgId: targetOrgId,
+          mode: "auto",
+          atTick: effectiveAtTick,
+          ...cleanNote ? { note: cleanNote } : {},
+          source
+        });
+      }
+    } else {
+      if (payload2.dissolved === false && currentlyForcedDissolved) {
+        changes.push({
+          orgId: targetOrgId,
+          mode: "restore",
+          atTick: effectiveAtTick,
+          source
+        });
+      }
+      changes.push({
+        orgId: targetOrgId,
+        mode: "set",
+        tier: payload2.tier,
+        atTick: effectiveAtTick,
+        ...cleanTerritories.length ? { territoryIds: cleanTerritories } : {},
+        ...cleanNote ? { note: cleanNote } : {},
+        source
+      });
+    }
+    const anchor = this.manualAnchorRef();
+    const orgName = cur.index.entityName(targetOrgId);
+    const rec = {
+      recordId: newId("rec"),
+      kind: "org_growth",
+      storyTime: { lo: nowTick, hi: nowTick, precision: "minute" },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: "public", knower_ids: [] },
+      summary: `Org growth (${payload2.dissolved ? "dissolve" : payload2.tier}) on ${orgName}${cleanNote ? `: ${cleanNote}` : ""}`.slice(0, 300),
+      evidenceKind: "direct",
+      orgGrowth: changes
+    };
+    const manualEntry = {
+      afterMessageId: anchor.messageId,
+      ...anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {},
+      record: rec,
+      at: this.host.now()
+    };
+    c.manualRecords = [...c.manualRecords || [], manualEntry];
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: `Org growth ${targetOrgId} -> ${payload2.dissolved ? "dissolve" : payload2.tier}` });
+    await this.host.save();
+    await this.reconcile("org_growth", { allowModel: false });
+    return true;
+  }
+  /** M24 Track 2: Revert a manual org_growth record (0 stateHash drift when removed) or append an anchored 'auto' reset for non-manual records. */
+  async revertOrgGrowth(orgId, recordId) {
+    if (this.opActive) return false;
+    const c = this.campaign();
+    const cur = this.current;
+    if (!c || !cur) return false;
+    const targetOrgId = canonicalEntityId(cur.index, orgId);
+    const matchesOrg = (id2) => id2 === orgId || id2 === targetOrgId || canonicalEntityId(cur.index, id2) === targetOrgId;
+    const manualList = c.manualRecords || [];
+    let matchIdx = -1;
+    if (recordId) {
+      matchIdx = manualList.findIndex(
+        (m) => m.record.kind === "org_growth" && m.record.recordId === recordId && (m.record.orgGrowth || []).some((g) => matchesOrg(g.orgId))
+      );
+    } else {
+      for (let i = manualList.length - 1; i >= 0; i--) {
+        const m = manualList[i];
+        if (m.record.kind === "org_growth" && (m.record.orgGrowth || []).some((g) => matchesOrg(g.orgId))) {
+          matchIdx = i;
+          break;
+        }
+      }
+    }
+    if (matchIdx >= 0) {
+      const target = manualList[matchIdx];
+      const remainingChanges = (target.record.orgGrowth || []).filter((g) => !matchesOrg(g.orgId));
+      const nextManual = [...manualList];
+      if (remainingChanges.length === 0) {
+        nextManual.splice(matchIdx, 1);
+      } else {
+        nextManual[matchIdx] = {
+          ...target,
+          record: { ...target.record, orgGrowth: remainingChanges }
+        };
+      }
+      c.manualRecords = nextManual;
+      delete c.integrationCache;
+      c.configRevisions.push({ at: this.host.now(), summary: `Reverted manual org growth on ${targetOrgId}` });
+      await this.host.save();
+      await this.reconcile("org_growth", { allowModel: false });
+      return true;
+    }
+    const activeEntries = cur.index.state.orgGrowth.get(targetOrgId) || [];
+    const hasNonAuto = activeEntries.some((e) => e.mode !== "auto" && (!recordId || e.recordId === recordId));
+    if (!hasNonAuto) return false;
+    const nowTick = cur.replay.state.clock.lo;
+    const anchor = this.manualAnchorRef();
+    const orgName = cur.index.entityName(targetOrgId);
+    const rec = {
+      recordId: newId("rec"),
+      kind: "org_growth",
+      storyTime: { lo: nowTick, hi: nowTick, precision: "minute" },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: "public", knower_ids: [] },
+      summary: `Revert org growth (auto) on ${orgName}`.slice(0, 300),
+      evidenceKind: "direct",
+      orgGrowth: [{
+        orgId: targetOrgId,
+        mode: "auto",
+        atTick: nowTick,
+        source: "ui"
+      }]
+    };
+    const manualEntry = {
+      afterMessageId: anchor.messageId,
+      ...anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {},
+      record: rec,
+      at: this.host.now()
+    };
+    c.manualRecords = [...manualList, manualEntry];
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: `Reset non-manual org growth on ${targetOrgId} -> auto` });
+    await this.host.save();
+    await this.reconcile("org_growth", { allowModel: false });
+    return true;
   }
   /** 常态 of the people, as the timeline window shows them (see views.natureView). */
   natureView(spoilers) {
@@ -79937,17 +85279,17 @@ function diagnosticReport(rs, action3) {
 }
 
 // src/core/ui/hostility-panel.ts
-var esc5 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-var chip = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc5(s)}</span>`;
-var btn2 = (label4, attrs, tone = "") => `<button class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc5(label4)}</button>`;
+var esc6 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var chip = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc6(s)}</span>`;
+var btn2 = (label4, attrs, tone = "") => `<button class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc6(label4)}</button>`;
 function hostilityHtml(v, s, tip2) {
-  const bar = `<label class="checkbox_label ci-check ci-switch"><input type="checkbox" data-act="ho-dangers" ${s.dangers ? "checked" : ""}><span>${esc5(t("hoDangers"))}</span></label>${tip2("hoDangersTip")}<label class="ci-lbl ci-inline">${esc5(t("hoLevel"))} <select class="text_pole ci-ho-level" data-act="ho-level">${["low", "medium", "high"].map((l) => `<option value="${l}" ${s.level === l ? "selected" : ""}>${esc5(t("hoLevel_" + l))}</option>`).join("")}</select></label>`;
-  if (!v) return { bar, body: `<div class="ci-empty">${esc5(t("ciNone"))}</div>` };
-  const grudges = v.grudges.map((g) => `<div class="ci-item" data-key="ho-${esc5(g.holder)}"><div class="ci-head"><span class="ci-title">${esc5(g.name)}</span>${g.due ? chip(t("hoDue"), "bad") : chip(t("hoComes").replace("{t}", g.comes), "warn")}${g.source === "ui" ? chip(t("hoByYou"), "muted") : ""}<span class="ci-sp"></span><span class="ci-actions">${btn2(t("hoEnd"), `data-act="ho-end" data-who="${esc5(g.holder)}" title="${esc5(t("hoEndTip"))}"`)}</span></div><div class="ci-body"><div>${esc5(g.why)}</div>${g.quote ? `<div class="ci-quote">\u201C${esc5(g.quote)}\u201D</div>` : ""}<div class="ci-meta">${esc5(t("hoSince").replace("{t}", g.since))}</div></div></div>`).join("");
-  const add2 = `<details class="ci-fold ci-add" data-key="ho-add"><summary>${esc5(t("hoAdd"))}</summary><div class="ci-fold-in"><input class="text_pole ci-ho-name" placeholder="${esc5(t("hoAddName"))}"><input class="text_pole ci-ho-why" placeholder="${esc5(t("hoAddWhy"))}"><div class="ci-actions">${btn2(t("wsSave"), 'data-act="ho-add"', "primary")}</div></div></details>`;
-  const here = v.here.map((d) => `<div class="ci-item" data-key="hd-${esc5(d.node)}"><div class="ci-head"><span class="ci-title">${esc5(d.name)}</span>${chip(t("hoFreq_" + d.frequency))}${d.hours ? chip(d.hours, "muted") : ""}${d.now ? chip(t("hoNow"), "accent") : ""}</div><div class="ci-body"><div>${esc5(d.gist)}</div><div class="ci-meta">${esc5(d.from)}</div></div></div>`).join("");
-  const came = v.came.map((d) => `<div class="ci-meta">${esc5(d.when)} \xB7 ${esc5(d.name)}${d.place ? ` \xB7 ${esc5(d.place)}` : ""}</div>`).join("");
-  const body2 = `<h5 class="ci-sub">${esc5(t("hoGrudges"))}</h5>${grudges || `<div class="ci-empty">${esc5(t("hoNoGrudges"))}</div>`}${add2}<h5 class="ci-sub">${esc5(t("hoHere"))}</h5>${here || `<div class="ci-empty">${esc5(t("hoNoDangers"))}</div>`}` + (came ? `<h5 class="ci-sub">${esc5(t("hoCame"))}</h5>${came}` : "");
+  const bar = `<label class="checkbox_label ci-check ci-switch"><input type="checkbox" data-act="ho-dangers" ${s.dangers ? "checked" : ""}><span>${esc6(t("hoDangers"))}</span></label>${tip2("hoDangersTip")}<label class="ci-lbl ci-inline">${esc6(t("hoLevel"))} <select class="text_pole ci-ho-level" data-act="ho-level">${["low", "medium", "high"].map((l) => `<option value="${l}" ${s.level === l ? "selected" : ""}>${esc6(t("hoLevel_" + l))}</option>`).join("")}</select></label>`;
+  if (!v) return { bar, body: `<div class="ci-empty">${esc6(t("ciNone"))}</div>` };
+  const grudges = v.grudges.map((g) => `<div class="ci-item" data-key="ho-${esc6(g.holder)}"><div class="ci-head"><span class="ci-title">${esc6(g.name)}</span>${g.due ? chip(t("hoDue"), "bad") : chip(t("hoComes").replace("{t}", g.comes), "warn")}${g.source === "ui" ? chip(t("hoByYou"), "muted") : ""}<span class="ci-sp"></span><span class="ci-actions">${btn2(t("hoEnd"), `data-act="ho-end" data-who="${esc6(g.holder)}" title="${esc6(t("hoEndTip"))}"`)}</span></div><div class="ci-body"><div>${esc6(g.why)}</div>${g.quote ? `<div class="ci-quote">\u201C${esc6(g.quote)}\u201D</div>` : ""}<div class="ci-meta">${esc6(t("hoSince").replace("{t}", g.since))}</div></div></div>`).join("");
+  const add2 = `<details class="ci-fold ci-add" data-key="ho-add"><summary>${esc6(t("hoAdd"))}</summary><div class="ci-fold-in"><input class="text_pole ci-ho-name" placeholder="${esc6(t("hoAddName"))}"><input class="text_pole ci-ho-why" placeholder="${esc6(t("hoAddWhy"))}"><div class="ci-actions">${btn2(t("wsSave"), 'data-act="ho-add"', "primary")}</div></div></details>`;
+  const here = v.here.map((d) => `<div class="ci-item" data-key="hd-${esc6(d.node)}"><div class="ci-head"><span class="ci-title">${esc6(d.name)}</span>${chip(t("hoFreq_" + d.frequency))}${d.hours ? chip(d.hours, "muted") : ""}${d.now ? chip(t("hoNow"), "accent") : ""}</div><div class="ci-body"><div>${esc6(d.gist)}</div><div class="ci-meta">${esc6(d.from)}</div></div></div>`).join("");
+  const came = v.came.map((d) => `<div class="ci-meta">${esc6(d.when)} \xB7 ${esc6(d.name)}${d.place ? ` \xB7 ${esc6(d.place)}` : ""}</div>`).join("");
+  const body2 = `<h5 class="ci-sub">${esc6(t("hoGrudges"))}</h5>${grudges || `<div class="ci-empty">${esc6(t("hoNoGrudges"))}</div>`}${add2}<h5 class="ci-sub">${esc6(t("hoHere"))}</h5>${here || `<div class="ci-empty">${esc6(t("hoNoDangers"))}</div>`}` + (came ? `<h5 class="ci-sub">${esc6(t("hoCame"))}</h5>${came}` : "");
   return { bar, body: body2 };
 }
 function hostilityChange(b) {
@@ -80285,44 +85627,44 @@ function mountCombatGraph(canvas, data, opts) {
 }
 
 // src/core/ui/combat-panel.ts
-var esc6 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc7 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var CLOSE_ICON2 = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-var chip2 = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc6(s)}</span>`;
-var btn3 = (label4, attrs, tone = "") => `<button class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc6(label4)}</button>`;
-var fold2 = (key2, label4, inner, cls = "") => `<details class="ci-fold${cls ? ` ${cls}` : ""}" data-key="${esc6(key2)}"><summary>${esc6(label4)}</summary><div class="ci-fold-in">${inner}</div></details>`;
-var sec = (id2, label4, inner, tipHtml = "", cls = "") => `<section class="ci-sec${cls ? ` ${cls}` : ""}" data-sec="${id2}"><h4 class="ci-sec-h"><span>${esc6(label4)}</span>${tipHtml}<span class="ci-sp"></span></h4>${inner}</section>`;
-var empty = (s) => `<div class="ci-empty">${esc6(s)}</div>`;
+var chip2 = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc7(s)}</span>`;
+var btn3 = (label4, attrs, tone = "") => `<button class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc7(label4)}</button>`;
+var fold2 = (key2, label4, inner, cls = "") => `<details class="ci-fold${cls ? ` ${cls}` : ""}" data-key="${esc7(key2)}"><summary>${esc7(label4)}</summary><div class="ci-fold-in">${inner}</div></details>`;
+var sec = (id2, label4, inner, tipHtml = "", cls = "") => `<section class="ci-sec${cls ? ` ${cls}` : ""}" data-sec="${id2}"><h4 class="ci-sec-h"><span>${esc7(label4)}</span>${tipHtml}<span class="ci-sp"></span></h4>${inner}</section>`;
+var empty = (s) => `<div class="ci-empty">${esc7(s)}</div>`;
 var linkWord = (l, none = "") => l.how ? t("cbHow_" + l.how) : l.label ?? none;
-var nodeBtn = (id2, label4) => `<button class="ci-nodelink" data-act="cb-node" data-node="${esc6(id2)}">${esc6(label4)}</button>`;
+var nodeBtn = (id2, label4) => `<button class="ci-nodelink" data-act="cb-node" data-node="${esc7(id2)}">${esc7(label4)}</button>`;
 function combatHtml(v, query, picked, tip2) {
   if (!v) return { html: empty(t("graphNoData")), secs: [] };
   if (v.none !== null) return { html: empty(t("combatNone").replace("{r}", v.none)), secs: [] };
   const q = query.trim().toLowerCase();
   const src = (s) => chip2(t("combatSrc_" + s), s === "ui" ? "accent" : "muted");
-  const fight = v.fight.ongoing ? `<div class="ci-banner ci-bad"><b>${t("combatFightOn").split("{p}").map((x) => esc6(x.replace("{t}", v.fight.since || ""))).join(v.fight.people.map((p) => p.as ? `<span title="${esc6(p.asWhy || "")}">${esc6(t("combatFightAs").replace("{n}", p.name).replace("{as}", p.as))}</span>` : esc6(p.name)).join("\u3001"))}</b>${v.fight.things.length ? `<div class="ci-meta">${esc6(t("combatThings"))}${v.fight.things.map((x) => `<span title="${esc6(x.why)}">${nodeBtn(x.node, x.name)}</span>`).join("\u3001")}</div>` : ""}<div class="ci-actions">${btn3(t("combatEnd"), `data-act="cb-fight-off" title="${esc6(t("combatEndTip"))}"`)}</div></div>` : `<div class="ci-bar"><span>${esc6(t("combatFightOff"))}</span><span class="ci-sp"></span>${btn3(t("combatStart"), `data-act="cb-fight-on" title="${esc6(t("combatStartTip"))}"`)}</div>`;
+  const fight = v.fight.ongoing ? `<div class="ci-banner ci-bad"><b>${t("combatFightOn").split("{p}").map((x) => esc7(x.replace("{t}", v.fight.since || ""))).join(v.fight.people.map((p) => p.as ? `<span title="${esc7(p.asWhy || "")}">${esc7(t("combatFightAs").replace("{n}", p.name).replace("{as}", p.as))}</span>` : esc7(p.name)).join("\u3001"))}</b>${v.fight.things.length ? `<div class="ci-meta">${esc7(t("combatThings"))}${v.fight.things.map((x) => `<span title="${esc7(x.why)}">${nodeBtn(x.node, x.name)}</span>`).join("\u3001")}</div>` : ""}<div class="ci-actions">${btn3(t("combatEnd"), `data-act="cb-fight-off" title="${esc7(t("combatEndTip"))}"`)}</div></div>` : `<div class="ci-bar"><span>${esc7(t("combatFightOff"))}</span><span class="ci-sp"></span>${btn3(t("combatStart"), `data-act="cb-fight-on" title="${esc7(t("combatStartTip"))}"`)}</div>`;
   const ruling = (r, i) => {
-    const head = `<span class="ci-title ci-when">${esc6(r.when)}</span>${r.over ? chip2(t("combatOver") + r.overWhy, "muted") : chip2(t("combatGoesOn"), "warn")}${r.joined?.length ? chip2(`${t("combatJoined")}\uFF1A${r.joined.join("\u3001")}`, "accent") : ""}${r.ended?.length ? chip2(`${t("combatEnded")}\uFF1A${r.ended.join("\u3001")}`, "muted") : ""}`;
-    const walked = r.walked.map((w) => `<li>${nodeBtn(w.node, w.name)} ${chip2(t("cbKind_" + w.kind), "muted")}${w.used ? chip2(t("cbUsed"), "accent") : ""}<span class="ci-meta">${esc6(t("cbVia").replace("{d}", String(w.depth)).replace("{f}", w.inFight ? t("cbInFight") : w.label === null ? t("cbWasIn").replace("{w}", w.via) : `${w.via}\u300C${w.label}\u300D`))}${w.full ? "" : ` \xB7 ${esc6(t("cbGist"))}`}</span></li>`).join("");
-    const why = `<div class="ci-cbwhy">${r.reasoning ? `<div><b>${esc6(t("cbReasoning"))}\uFF1A</b>${esc6(r.reasoning)}</div>` : `<div class="ci-muted">${esc6(t("cbNoReasoning"))}</div>`}<div><b>${esc6(t("cbWalked").replace("{n}", String(r.walked.length)))}</b></div>${walked ? `<ol class="ci-cbwalk">${walked}</ol>` : `<div class="ci-muted">${esc6(t("cbNoWalked"))}</div>`}` + (r.cut.length ? `<div class="ci-muted">${esc6(t("cbCut"))}${r.cut.map((c) => nodeBtn(c.node, c.name)).join("\u3001")}</div>` : "") + "</div>";
+    const head = `<span class="ci-title ci-when">${esc7(r.when)}</span>${r.over ? chip2(t("combatOver") + r.overWhy, "muted") : chip2(t("combatGoesOn"), "warn")}${r.joined?.length ? chip2(`${t("combatJoined")}\uFF1A${r.joined.join("\u3001")}`, "accent") : ""}${r.ended?.length ? chip2(`${t("combatEnded")}\uFF1A${r.ended.join("\u3001")}`, "muted") : ""}`;
+    const walked = r.walked.map((w) => `<li>${nodeBtn(w.node, w.name)} ${chip2(t("cbKind_" + w.kind), "muted")}${w.used ? chip2(t("cbUsed"), "accent") : ""}<span class="ci-meta">${esc7(t("cbVia").replace("{d}", String(w.depth)).replace("{f}", w.inFight ? t("cbInFight") : w.label === null ? t("cbWasIn").replace("{w}", w.via) : `${w.via}\u300C${w.label}\u300D`))}${w.full ? "" : ` \xB7 ${esc7(t("cbGist"))}`}</span></li>`).join("");
+    const why = `<div class="ci-cbwhy">${r.reasoning ? `<div><b>${esc7(t("cbReasoning"))}\uFF1A</b>${esc7(r.reasoning)}</div>` : `<div class="ci-muted">${esc7(t("cbNoReasoning"))}</div>`}<div><b>${esc7(t("cbWalked").replace("{n}", String(r.walked.length)))}</b></div>${walked ? `<ol class="ci-cbwalk">${walked}</ol>` : `<div class="ci-muted">${esc7(t("cbNoWalked"))}</div>`}` + (r.cut.length ? `<div class="ci-muted">${esc7(t("cbCut"))}${r.cut.map((c) => nodeBtn(c.node, c.name)).join("\u3001")}</div>` : "") + "</div>";
     const whyFold = (key3) => fold2(`${key3}-why`, t("cbWhy").replace("{n}", String(r.walked.length)), why, "ci-cbwhyfold");
-    const inner = (r.stopped.length ? r.stopped.map((o) => `<div class="ci-banner ci-warn">${esc6(t("combatOverrides"))}\xAB${esc6(o.quote)}\xBB\uFF1A${esc6(o.why)}<div class="ci-meta">${esc6(o.basis.join("\uFF1B"))}</div></div>`).join("") : "") + `<ol class="ci-cbex">${r.exchanges.map((x) => `<li><b>${esc6(x.who)}</b>\uFF1A${esc6(x.text)}<div class="ci-meta">${x.unsupported ? esc6(t("combatUnsupported")) : esc6(x.basis.join("\uFF1B"))}</div></li>`).join("")}</ol>` + (r.states.length ? `<div><b>${esc6(t("combatStates"))}\uFF1A</b>${esc6(r.states.join("\uFF1B"))}</div>` : "") + (r.stands.length ? `<div class="ci-muted">${esc6(t("combatStands"))}${r.stands.map((s) => `\xAB${esc6(s)}\xBB`).join(" ")}</div>` : "") + (!r.over && r.stopAt ? `<div class="ci-muted">${esc6(t("combatStop"))}${esc6(r.stopAt)}</div>` : "") + (r.filled.length ? `<div class="ci-muted">${esc6(t("combatFilled"))}${esc6(r.filled.join("\uFF1B"))}</div>` : "") + (r.notes.length ? `<div class="ci-muted">${esc6(t("combatNotes"))}${esc6(r.notes.join("\uFF1B"))}</div>` : "");
+    const inner = (r.stopped.length ? r.stopped.map((o) => `<div class="ci-banner ci-warn">${esc7(t("combatOverrides"))}\xAB${esc7(o.quote)}\xBB\uFF1A${esc7(o.why)}<div class="ci-meta">${esc7(o.basis.join("\uFF1B"))}</div></div>`).join("") : "") + `<ol class="ci-cbex">${r.exchanges.map((x) => `<li><b>${esc7(x.who)}</b>\uFF1A${esc7(x.text)}<div class="ci-meta">${x.unsupported ? esc7(t("combatUnsupported")) : esc7(x.basis.join("\uFF1B"))}</div></li>`).join("")}</ol>` + (r.states.length ? `<div><b>${esc7(t("combatStates"))}\uFF1A</b>${esc7(r.states.join("\uFF1B"))}</div>` : "") + (r.stands.length ? `<div class="ci-muted">${esc7(t("combatStands"))}${r.stands.map((s) => `\xAB${esc7(s)}\xBB`).join(" ")}</div>` : "") + (!r.over && r.stopAt ? `<div class="ci-muted">${esc7(t("combatStop"))}${esc7(r.stopAt)}</div>` : "") + (r.filled.length ? `<div class="ci-muted">${esc7(t("combatFilled"))}${esc7(r.filled.join("\uFF1B"))}</div>` : "") + (r.notes.length ? `<div class="ci-muted">${esc7(t("combatNotes"))}${esc7(r.notes.join("\uFF1B"))}</div>` : "");
     const key2 = `cbr-${r.when}-${r.exchanges.length}`;
-    return `<div class="ci-item" data-key="${esc6(key2)}"><div class="ci-head">${head}</div>${i === 0 ? `<div class="ci-body">${inner}${whyFold(key2)}</div>` : fold2(`${key2}-f`, t("combatExchanges").replace("{n}", String(r.exchanges.length)), inner + whyFold(key2))}</div>`;
+    return `<div class="ci-item" data-key="${esc7(key2)}"><div class="ci-head">${head}</div>${i === 0 ? `<div class="ci-body">${inner}${whyFold(key2)}</div>` : fold2(`${key2}-f`, t("combatExchanges").replace("{n}", String(r.exchanges.length)), inner + whyFold(key2))}</div>`;
   };
   const people = v.people.filter((p) => q ? p.name.toLowerCase().includes(q) : p.relevant);
   const keys4 = ["start", "force", "response", "limit", "stop"];
   const person2 = (p) => {
-    const states2 = p.states.length ? `<table class="ci-kv">${p.states.map((s) => `<tr><td>${esc6(s.text)}${s.count !== null ? ` \xD7${s.count}` : ""}</td><td class="ci-meta">${s.while ? esc6(t("combatWhile").replace("{t}", s.while)) : s.until ? esc6(t("combatUntil").replace("{t}", s.until)) : ""}</td><td class="ci-meta">${src(s.source)}</td><td class="ci-meta">${btn3("\u2715", `data-act="cb-state-del" data-entity="${esc6(p.id)}" data-text="${esc6(s.text)}" title="${esc6(t("combatStateDel"))}"`)}</td></tr>`).join("")}</table>` : `<div class="ci-muted">${esc6(t("combatNoStates"))}</div>`;
-    const add2 = fold2(`cba-${p.id}`, t("combatAddStateFold"), `<input class="text_pole cb-st-text" placeholder="${esc6(t("combatStateText"))}"><div class="ci-cbrow"><input class="text_pole cb-st-count" type="number" min="0" placeholder="${esc6(t("combatCount"))}"><input class="text_pole cb-st-min" type="number" min="1" placeholder="${esc6(t("combatMinutes"))}"></div><div class="ci-actions">${btn3(t("combatAddState"), `data-act="cb-state-add" data-entity="${esc6(p.id)}"`, "primary")}</div>`);
-    const style2 = fold2(`cbs-${p.id}`, p.style ? t("combatStyle") : `${t("combatStyle")} \xB7 ${t("combatStyleNone")}`, (p.style ? "" : `<div class="ci-muted">${esc6(t("combatNoStyle"))}</div>`) + keys4.map((k) => `<label class="ci-lbl">${esc6(t("style_" + k))}</label><textarea class="text_pole cb-sty-${k}" rows="2">${esc6(p.style?.[k] || "")}</textarea>`).join("") + `<div class="ci-actions">${p.style ? src(p.style.source) : ""}<span class="ci-sp"></span>${btn3(t("combatStyleSave"), `data-act="cb-style-save" data-entity="${esc6(p.id)}"`, "primary")}</div>`, "ci-edit");
-    const links = p.links.length ? `<div class="ci-meta"><b>${esc6(t("combatLinks"))}\uFF1A</b>${p.links.map((l) => `${esc6(l.via ? `${t("cbHow_" + l.how)}\u300C${l.via}\u300D\xB7${l.label === "has" ? t("cbHow_has") : l.label}` : linkWord(l))} ${nodeBtn(l.node, l.name)}${l.source !== "pack" ? `\uFF08${esc6(t("combatSrc_" + l.source))}\uFF09` : ""}`).join("\uFF1B")}</div>` : "";
-    const pick = !v.fight.ongoing ? `<label class="ci-check ci-cbpick" title="${esc6(t("combatPickTip"))}"><input type="checkbox" class="cb-pick" data-entity="${esc6(p.id)}" ${picked.has(p.id) ? "checked" : ""}><span>${esc6(t("combatPick"))}</span></label>` : "";
-    const head = `<span class="ci-title">${esc6(p.name)}</span>${p.player ? chip2(t("naturePlayer"), "accent") : ""}${p.fighting ? chip2(t("combatFighting"), "bad") : ""}<span class="ci-sp"></span>${pick}`;
-    return `<div class="ci-item ci-cbperson" data-key="cbp-${esc6(p.id)}" data-entity="${esc6(p.id)}"><div class="ci-head">${head}</div><div class="ci-body">${states2}${links}</div>${add2}${style2}</div>`;
+    const states2 = p.states.length ? `<table class="ci-kv">${p.states.map((s) => `<tr><td>${esc7(s.text)}${s.count !== null ? ` \xD7${s.count}` : ""}</td><td class="ci-meta">${s.while ? esc7(t("combatWhile").replace("{t}", s.while)) : s.until ? esc7(t("combatUntil").replace("{t}", s.until)) : ""}</td><td class="ci-meta">${src(s.source)}</td><td class="ci-meta">${btn3("\u2715", `data-act="cb-state-del" data-entity="${esc7(p.id)}" data-text="${esc7(s.text)}" title="${esc7(t("combatStateDel"))}"`)}</td></tr>`).join("")}</table>` : `<div class="ci-muted">${esc7(t("combatNoStates"))}</div>`;
+    const add2 = fold2(`cba-${p.id}`, t("combatAddStateFold"), `<input class="text_pole cb-st-text" placeholder="${esc7(t("combatStateText"))}"><div class="ci-cbrow"><input class="text_pole cb-st-count" type="number" min="0" placeholder="${esc7(t("combatCount"))}"><input class="text_pole cb-st-min" type="number" min="1" placeholder="${esc7(t("combatMinutes"))}"></div><div class="ci-actions">${btn3(t("combatAddState"), `data-act="cb-state-add" data-entity="${esc7(p.id)}"`, "primary")}</div>`);
+    const style2 = fold2(`cbs-${p.id}`, p.style ? t("combatStyle") : `${t("combatStyle")} \xB7 ${t("combatStyleNone")}`, (p.style ? "" : `<div class="ci-muted">${esc7(t("combatNoStyle"))}</div>`) + keys4.map((k) => `<label class="ci-lbl">${esc7(t("style_" + k))}</label><textarea class="text_pole cb-sty-${k}" rows="2">${esc7(p.style?.[k] || "")}</textarea>`).join("") + `<div class="ci-actions">${p.style ? src(p.style.source) : ""}<span class="ci-sp"></span>${btn3(t("combatStyleSave"), `data-act="cb-style-save" data-entity="${esc7(p.id)}"`, "primary")}</div>`, "ci-edit");
+    const links = p.links.length ? `<div class="ci-meta"><b>${esc7(t("combatLinks"))}\uFF1A</b>${p.links.map((l) => `${esc7(l.via ? `${t("cbHow_" + l.how)}\u300C${l.via}\u300D\xB7${l.label === "has" ? t("cbHow_has") : l.label}` : linkWord(l))} ${nodeBtn(l.node, l.name)}${l.source !== "pack" ? `\uFF08${esc7(t("combatSrc_" + l.source))}\uFF09` : ""}`).join("\uFF1B")}</div>` : "";
+    const pick = !v.fight.ongoing ? `<label class="ci-check ci-cbpick" title="${esc7(t("combatPickTip"))}"><input type="checkbox" class="cb-pick" data-entity="${esc7(p.id)}" ${picked.has(p.id) ? "checked" : ""}><span>${esc7(t("combatPick"))}</span></label>` : "";
+    const head = `<span class="ci-title">${esc7(p.name)}</span>${p.player ? chip2(t("naturePlayer"), "accent") : ""}${p.fighting ? chip2(t("combatFighting"), "bad") : ""}<span class="ci-sp"></span>${pick}`;
+    return `<div class="ci-item ci-cbperson" data-key="cbp-${esc7(p.id)}" data-entity="${esc7(p.id)}"><div class="ci-head">${head}</div><div class="ci-body">${states2}${links}</div>${add2}${style2}</div>`;
   };
-  const note2 = `<div class="ci-muted">${esc6(t(q ? "combatPeopleFound" : "combatPeopleNote").replace("{n}", String(people.length)).replace("{all}", String(v.people.length)))}</div>`;
+  const note2 = `<div class="ci-muted">${esc7(t(q ? "combatPeopleFound" : "combatPeopleNote").replace("{n}", String(people.length)).replace("{all}", String(v.people.length)))}</div>`;
   const secs = [{ id: "cb-now", label: t("combatNow") }, { id: "cb-rulings", label: t("combatRulings") }, { id: "cb-people", label: t("combatPeople") }];
-  const html = sec("cb-now", t("combatNow"), fight, tip2("combatTip"), "ci-keep") + sec("cb-rulings", t("combatRulings"), v.rulings.length ? v.rulings.map(ruling).join("") : empty(t("combatNoRulings"))) + sec("cb-people", t("combatPeople"), note2 + people.map(person2).join("") + (v.hidden ? `<div class="ci-muted">${esc6(t("combatHidden").replace("{n}", String(v.hidden)))}</div>` : ""));
+  const html = sec("cb-now", t("combatNow"), fight, tip2("combatTip"), "ci-keep") + sec("cb-rulings", t("combatRulings"), v.rulings.length ? v.rulings.map(ruling).join("") : empty(t("combatNoRulings"))) + sec("cb-people", t("combatPeople"), note2 + people.map(person2).join("") + (v.hidden ? `<div class="ci-muted">${esc7(t("combatHidden").replace("{n}", String(v.hidden)))}</div>` : ""));
   return { html, secs };
 }
 function settingHtml(v, tip2) {
@@ -80331,34 +85673,34 @@ function settingHtml(v, tip2) {
   const knownBy = (k) => k ? chip2(k.length ? t("cbKnownBy").replace("{w}", k.join("\u3001")) : t("cbSecret"), "warn") : "";
   const S = v.setting;
   const dot = (k) => `<i class="ci-kdot" style="--k:${kindColor(k)}"></i>`;
-  const nodeChip = (x) => `<button class="ci-nodechip${S.focus?.id === x.id ? " ci-on" : ""}" data-act="cb-node" data-node="${esc6(x.id)}">${dot(x.kind)}${esc6(x.name)}</button>`;
+  const nodeChip = (x) => `<button class="ci-nodechip${S.focus?.id === x.id ? " ci-on" : ""}" data-act="cb-node" data-node="${esc7(x.id)}">${dot(x.kind)}${esc7(x.name)}</button>`;
   const card3 = (n) => {
     const ins = n.in.slice(0, 40);
     const rows = [
-      ...n.of ? [`<div class="ci-muted">${esc6(t("cbUseOf").replace("{a}", n.of.name))} ${nodeBtn(n.of.id, n.of.name)}</div>`] : [],
-      ...n.gist ? [`<div class="ci-muted">${esc6(n.gist)}</div>`] : [],
-      ...n.text && n.text !== n.gist ? [`<div>${esc6(n.text)}</div>`] : [],
-      ...n.parts.length ? [`<table class="ci-kv">${n.parts.map((p) => `<tr><th>${esc6(t("cbPart_" + p.part))}</th><td>${esc6(p.text)} ${knownBy(p.knowers)}</td></tr>`).join("")}</table>`] : [],
-      ...n.who.length ? [`<div><b>${esc6(t("cbWho"))}\uFF1A</b>${esc6(n.who.join("\u3001"))}</div>`] : [],
-      ...n.event ? [`<div><b>${esc6(t("cbEvent"))}\uFF1A</b>${esc6(n.event)}</div>`] : [],
-      ...n.out.length ? [`<div><b>${esc6(t("cbOut"))}\uFF1A</b>${n.out.map((l) => `${esc6(linkWord(l, t("cbFought")))} ${nodeBtn(l.node, l.name)}`).join("\uFF1B")}</div>`] : [],
-      ...ins.length ? [`<div><b>${esc6(t("cbIn"))}\uFF1A</b>${ins.map((l) => `${nodeBtn(l.id, l.name)} ${esc6(linkWord(l))}${l.source !== "pack" ? `\uFF08${esc6(t("combatSrc_" + l.source))}\uFF09` : ""}${l.later ? `\uFF08${esc6(t("cbLater").replace("{e}", l.later))}\uFF09` : ""}`).join("\uFF1B")}${n.in.length > ins.length ? esc6(t("cbInMore").replace("{n}", String(n.in.length - ins.length))) : ""}</div>`] : []
+      ...n.of ? [`<div class="ci-muted">${esc7(t("cbUseOf").replace("{a}", n.of.name))} ${nodeBtn(n.of.id, n.of.name)}</div>`] : [],
+      ...n.gist ? [`<div class="ci-muted">${esc7(n.gist)}</div>`] : [],
+      ...n.text && n.text !== n.gist ? [`<div>${esc7(n.text)}</div>`] : [],
+      ...n.parts.length ? [`<table class="ci-kv">${n.parts.map((p) => `<tr><th>${esc7(t("cbPart_" + p.part))}</th><td>${esc7(p.text)} ${knownBy(p.knowers)}</td></tr>`).join("")}</table>`] : [],
+      ...n.who.length ? [`<div><b>${esc7(t("cbWho"))}\uFF1A</b>${esc7(n.who.join("\u3001"))}</div>`] : [],
+      ...n.event ? [`<div><b>${esc7(t("cbEvent"))}\uFF1A</b>${esc7(n.event)}</div>`] : [],
+      ...n.out.length ? [`<div><b>${esc7(t("cbOut"))}\uFF1A</b>${n.out.map((l) => `${esc7(linkWord(l, t("cbFought")))} ${nodeBtn(l.node, l.name)}`).join("\uFF1B")}</div>`] : [],
+      ...ins.length ? [`<div><b>${esc7(t("cbIn"))}\uFF1A</b>${ins.map((l) => `${nodeBtn(l.id, l.name)} ${esc7(linkWord(l))}${l.source !== "pack" ? `\uFF08${esc7(t("combatSrc_" + l.source))}\uFF09` : ""}${l.later ? `\uFF08${esc7(t("cbLater").replace("{e}", l.later))}\uFF09` : ""}`).join("\uFF1B")}${n.in.length > ins.length ? esc7(t("cbInMore").replace("{n}", String(n.in.length - ins.length))) : ""}</div>`] : []
     ];
-    const headHtml = `${dot(n.kind)}<span class="ci-title">${esc6(n.name)}</span>${chip2(t("cbKind_" + n.kind))}${n.generated ? chip2(t("cbGenerated"), "warn") : ""}${knownBy(n.knowers)}${n.frequency ? chip2(t("hoFreq_" + n.frequency), "muted") : ""}${n.hours ? chip2(n.hours, "muted") : ""}`;
+    const headHtml = `${dot(n.kind)}<span class="ci-title">${esc7(n.name)}</span>${chip2(t("cbKind_" + n.kind))}${n.generated ? chip2(t("cbGenerated"), "warn") : ""}${knownBy(n.knowers)}${n.frequency ? chip2(t("hoFreq_" + n.frequency), "muted") : ""}${n.hours ? chip2(n.hours, "muted") : ""}`;
     return `<div class="ci-item ci-cbnode ci-pin" data-key="cbn-focus"><div class="ci-head">${headHtml}</div><div class="ci-body">${rows.join("")}</div></div>`;
   };
   const drawn = (gr) => {
     const g = { ...gr, edges: gr.edges.map((e) => ({ ...e, label: e.how ? t("cbHow_" + e.how) : e.label })) };
-    const legend = [...new Set(g.nodes.map((p) => p.kind))].map((k) => `<span class="ci-legend">${dot(k)}${esc6(t("cbKind_" + k))}</span>`).join("");
-    const canvas = S.focus ? `<canvas class="ci-cbgraph" data-sig="${esc6(`${S.focus.id}|${g.nodes.length}|${g.edges.length}`)}"></canvas>` : "";
-    const cap3 = `<div class="ci-cbgraph-cap">${legend}<span class="ci-sp"></span>${g.morePeople ? `<span class="ci-muted">${esc6(t("cbMorePeople").replace("{n}", String(g.morePeople)))}</span>` : ""}<span class="ci-muted">${esc6(t("cbGraphHint"))}</span></div>`;
+    const legend = [...new Set(g.nodes.map((p) => p.kind))].map((k) => `<span class="ci-legend">${dot(k)}${esc7(t("cbKind_" + k))}</span>`).join("");
+    const canvas = S.focus ? `<canvas class="ci-cbgraph" data-sig="${esc7(`${S.focus.id}|${g.nodes.length}|${g.edges.length}`)}"></canvas>` : "";
+    const cap3 = `<div class="ci-cbgraph-cap">${legend}<span class="ci-sp"></span>${g.morePeople ? `<span class="ci-muted">${esc7(t("cbMorePeople").replace("{n}", String(g.morePeople)))}</span>` : ""}<span class="ci-muted">${esc7(t("cbGraphHint"))}</span></div>`;
     return { g, canvas, cap: cap3 };
   };
   const small = drawn(S.graph), wide = drawn(S.wide);
-  const graph = S.focus ? `<div class="ci-cbgraph-wrap"><div class="ci-cbgraph-frame">${small.canvas}<button class="ci-cbgraph-big" data-act="cb-big" title="${esc6(t("cbBig"))}" aria-label="${esc6(t("cbBig"))}">\u2922</button></div>${small.cap}</div>${card3(S.focus)}` : empty(t("cbNoGraph"));
-  const big = S.focus ? `<div class="ci-big-head">${dot(S.focus.kind)}<b class="ci-title">${esc6(S.focus.name)}</b><span class="ci-muted">${esc6(t("cbBigSteps"))}</span><span class="ci-sp"></span><button class="menu_button ci-x" data-act="cb-big-close" title="${esc6(t("ciClose"))}" aria-label="${esc6(t("ciClose"))}">${CLOSE_ICON2}</button></div>${wide.canvas}${wide.cap}` : void 0;
-  const finder = S.found ? `<div class="ci-muted">${esc6(t("cbFound").replace("{n}", String(S.found.length)))}</div><div class="ci-chips">${S.found.map(nodeChip).join("")}</div>${S.more ? `<div class="ci-muted">${esc6(t("cbMore").replace("{n}", String(S.more)))}</div>` : ""}` : (S.starts.length ? `<div class="ci-chips"><span class="ci-muted">${esc6(t("cbStarts"))}</span>${S.starts.map(nodeChip).join("")}</div>` : "") + S.byKind.map((k) => fold2(`cbk-${k.kind}`, `${t("cbKind_" + k.kind)} \xB7 ${k.items.length}`, `<div class="ci-chips">${k.items.map((i) => nodeChip({ ...i, kind: k.kind })).join("")}</div>`)).join("") + `<div class="ci-muted">${esc6(t("cbSearchHint").replace("{all}", String(S.total)))}</div>`;
-  const setting = fold2("cb-basis", t("cbBasisFold"), `<div class="ci-muted">${esc6(v.basis)}</div>`) + graph + `<div class="ci-cbfind">${finder}</div>` + (S.hidden ? `<div class="ci-muted">${esc6(t("cbHidden").replace("{n}", String(S.hidden)))}</div>` : "");
+  const graph = S.focus ? `<div class="ci-cbgraph-wrap"><div class="ci-cbgraph-frame">${small.canvas}<button class="ci-cbgraph-big" data-act="cb-big" title="${esc7(t("cbBig"))}" aria-label="${esc7(t("cbBig"))}">\u2922</button></div>${small.cap}</div>${card3(S.focus)}` : empty(t("cbNoGraph"));
+  const big = S.focus ? `<div class="ci-big-head">${dot(S.focus.kind)}<b class="ci-title">${esc7(S.focus.name)}</b><span class="ci-muted">${esc7(t("cbBigSteps"))}</span><span class="ci-sp"></span><button class="menu_button ci-x" data-act="cb-big-close" title="${esc7(t("ciClose"))}" aria-label="${esc7(t("ciClose"))}">${CLOSE_ICON2}</button></div>${wide.canvas}${wide.cap}` : void 0;
+  const finder = S.found ? `<div class="ci-muted">${esc7(t("cbFound").replace("{n}", String(S.found.length)))}</div><div class="ci-chips">${S.found.map(nodeChip).join("")}</div>${S.more ? `<div class="ci-muted">${esc7(t("cbMore").replace("{n}", String(S.more)))}</div>` : ""}` : (S.starts.length ? `<div class="ci-chips"><span class="ci-muted">${esc7(t("cbStarts"))}</span>${S.starts.map(nodeChip).join("")}</div>` : "") + S.byKind.map((k) => fold2(`cbk-${k.kind}`, `${t("cbKind_" + k.kind)} \xB7 ${k.items.length}`, `<div class="ci-chips">${k.items.map((i) => nodeChip({ ...i, kind: k.kind })).join("")}</div>`)).join("") + `<div class="ci-muted">${esc7(t("cbSearchHint").replace("{all}", String(S.total)))}</div>`;
+  const setting = fold2("cb-basis", t("cbBasisFold"), `<div class="ci-muted">${esc7(v.basis)}</div>`) + graph + `<div class="ci-cbfind">${finder}</div>` + (S.hidden ? `<div class="ci-muted">${esc7(t("cbHidden").replace("{n}", String(S.hidden)))}</div>` : "");
   const html = sec("cb-setting", t("cbSetting"), setting, tip2("cbSettingTip"), "ci-keep");
   const mount = (root, pick) => {
     const c = root.querySelector("canvas.ci-cbgraph");
@@ -80381,16 +85723,16 @@ function combatChange(b, picked) {
 }
 
 // src/core/ui/names-panel.ts
-var esc7 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-var chip3 = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc7(s)}</span>`;
-var btn4 = (label4, attrs, tone = "") => `<button class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc7(label4)}</button>`;
+var esc8 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var chip3 = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc8(s)}</span>`;
+var btn4 = (label4, attrs, tone = "") => `<button class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc8(label4)}</button>`;
 function namesHtml(v) {
-  if (!v) return { now: `<div class="ci-empty">${esc7(t("ciNone"))}</div>`, denied: "", add: "" };
-  const a = (x) => `data-words="${esc7(x.words)}" data-id="${esc7(x.id)}"`;
-  const now = v.now.map((n) => `<div class="ci-item" data-key="nm-${esc7(n.words)}"><div class="ci-head"><span class="ci-title">\u300C${esc7(n.words)}\u300D \u2192 ${esc7(n.name)}</span>${chip3(t(`nmSrc_${n.source}`), n.source === "ui" ? "accent" : "")}<span class="ci-sp"></span><span class="ci-actions">` + (n.source === "ui" ? btn4(t("nmUndo"), `data-act="nm-undo" data-rec="${esc7(n.recordId)}"`) : btn4(t("nmKeep"), `data-act="nm-keep" ${a(n)}`)) + btn4(t("nmDeny"), `data-act="nm-deny" ${a(n)}`, "danger") + `</span></div><div class="ci-body">${n.why ? `<div>${esc7(n.why)}</div>` : ""}${n.quote ? `<div class="ci-quote">\u201C${esc7(n.quote)}\u201D</div>` : ""}<div class="ci-meta">${esc7(t("nmSince").replace("{t}", n.since))}${n.until ? ` \xB7 ${esc7(t("nmUntil").replace("{t}", n.until))}` : ` \xB7 ${esc7(t("nmLasting"))}`}</div></div></div>`).join("");
-  const denied = v.denied.map((n) => `<div class="ci-item" data-key="nmx-${esc7(n.words)}-${esc7(n.id)}"><div class="ci-head"><span class="ci-title">\u300C${esc7(n.words)}\u300D \u2260 ${esc7(n.name)}</span><span class="ci-meta">${esc7(t("nmSince").replace("{t}", n.since))}</span><span class="ci-sp"></span><span class="ci-actions">${btn4(t("nmUndo"), `data-act="nm-undo" data-rec="${esc7(n.recordId)}"`)}</span></div></div>`).join("");
-  const add2 = `<details class="ci-fold ci-add" data-key="nm-add"><summary>${esc7(t("nmAdd"))}</summary><div class="ci-fold-in"><input class="text_pole ci-nm-words" placeholder="${esc7(t("nmAddWords"))}"><input class="text_pole ci-nm-who" list="ci-nm-people" placeholder="${esc7(t("nmAddWho"))}"><datalist id="ci-nm-people">${v.people.map((p) => `<option value="${esc7(p)}">`).join("")}</datalist><div class="ci-actions">${btn4(t("wsSave"), 'data-act="nm-add"', "primary")}</div></div></details>`;
-  return { now: now || `<div class="ci-empty">${esc7(t("nmNone"))}</div>`, denied, add: add2 };
+  if (!v) return { now: `<div class="ci-empty">${esc8(t("ciNone"))}</div>`, denied: "", add: "" };
+  const a = (x) => `data-words="${esc8(x.words)}" data-id="${esc8(x.id)}"`;
+  const now = v.now.map((n) => `<div class="ci-item" data-key="nm-${esc8(n.words)}"><div class="ci-head"><span class="ci-title">\u300C${esc8(n.words)}\u300D \u2192 ${esc8(n.name)}</span>${chip3(t(`nmSrc_${n.source}`), n.source === "ui" ? "accent" : "")}<span class="ci-sp"></span><span class="ci-actions">` + (n.source === "ui" ? btn4(t("nmUndo"), `data-act="nm-undo" data-rec="${esc8(n.recordId)}"`) : btn4(t("nmKeep"), `data-act="nm-keep" ${a(n)}`)) + btn4(t("nmDeny"), `data-act="nm-deny" ${a(n)}`, "danger") + `</span></div><div class="ci-body">${n.why ? `<div>${esc8(n.why)}</div>` : ""}${n.quote ? `<div class="ci-quote">\u201C${esc8(n.quote)}\u201D</div>` : ""}<div class="ci-meta">${esc8(t("nmSince").replace("{t}", n.since))}${n.until ? ` \xB7 ${esc8(t("nmUntil").replace("{t}", n.until))}` : ` \xB7 ${esc8(t("nmLasting"))}`}</div></div></div>`).join("");
+  const denied = v.denied.map((n) => `<div class="ci-item" data-key="nmx-${esc8(n.words)}-${esc8(n.id)}"><div class="ci-head"><span class="ci-title">\u300C${esc8(n.words)}\u300D \u2260 ${esc8(n.name)}</span><span class="ci-meta">${esc8(t("nmSince").replace("{t}", n.since))}</span><span class="ci-sp"></span><span class="ci-actions">${btn4(t("nmUndo"), `data-act="nm-undo" data-rec="${esc8(n.recordId)}"`)}</span></div></div>`).join("");
+  const add2 = `<details class="ci-fold ci-add" data-key="nm-add"><summary>${esc8(t("nmAdd"))}</summary><div class="ci-fold-in"><input class="text_pole ci-nm-words" placeholder="${esc8(t("nmAddWords"))}"><input class="text_pole ci-nm-who" list="ci-nm-people" placeholder="${esc8(t("nmAddWho"))}"><datalist id="ci-nm-people">${v.people.map((p) => `<option value="${esc8(p)}">`).join("")}</datalist><div class="ci-actions">${btn4(t("wsSave"), 'data-act="nm-add"', "primary")}</div></div></details>`;
+  return { now: now || `<div class="ci-empty">${esc8(t("nmNone"))}</div>`, denied, add: add2 };
 }
 function namesChange(b) {
   const act = b.dataset.act;
@@ -80407,17 +85749,17 @@ function namesChange(b) {
 }
 
 // src/core/ui/inspector.ts
-var esc8 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc9 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var CLOSE_ICON3 = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-var chip4 = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc8(s)}</span>`;
-var btn5 = (label4, attrs, tone = "") => `<button type="button" class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc8(label4)}</button>`;
-var sec2 = (id2, label4, inner, extra = "", tipHtml = "", headCls = "") => `<section class="ci-sec" data-sec="${id2}"><h4 class="ci-sec-h${headCls ? ` ${headCls}` : ""}"><span>${esc8(label4)}</span>${tipHtml}<span class="ci-sp"></span>${extra}</h4>${inner}</section>`;
-var item = (key2, head, body2 = "", foot = "", extraCls = "", extraAttrs = "") => `<div class="ci-item${extraCls ? ` ${extraCls}` : ""}" data-key="${esc8(key2)}"${extraAttrs ? ` ${extraAttrs}` : ""}><div class="ci-head">${head}</div>${body2 ? `<div class="ci-body">${body2}</div>` : ""}${foot}</div>`;
-var fold3 = (key2, label4, inner, cls = "") => `<details class="ci-fold${cls ? ` ${cls}` : ""}" data-key="${esc8(key2)}"><summary>${esc8(label4)}</summary><div class="ci-fold-in">${inner}</div></details>`;
+var chip4 = (s, tone = "") => `<span class="ci-chip${tone ? ` ci-${tone}` : ""}">${esc9(s)}</span>`;
+var btn5 = (label4, attrs, tone = "") => `<button type="button" class="menu_button ci-btn${tone ? ` ci-btn-${tone}` : ""}" ${attrs}>${esc9(label4)}</button>`;
+var sec2 = (id2, label4, inner, extra = "", tipHtml = "", headCls = "") => `<section class="ci-sec" data-sec="${id2}"><h4 class="ci-sec-h${headCls ? ` ${headCls}` : ""}"><span>${esc9(label4)}</span>${tipHtml}<span class="ci-sp"></span>${extra}</h4>${inner}</section>`;
+var item = (key2, head, body2 = "", foot = "", extraCls = "", extraAttrs = "") => `<div class="ci-item${extraCls ? ` ${extraCls}` : ""}" data-key="${esc9(key2)}"${extraAttrs ? ` ${extraAttrs}` : ""}><div class="ci-head">${head}</div>${body2 ? `<div class="ci-body">${body2}</div>` : ""}${foot}</div>`;
+var fold3 = (key2, label4, inner, cls = "") => `<details class="ci-fold${cls ? ` ${cls}` : ""}" data-key="${esc9(key2)}"><summary>${esc9(label4)}</summary><div class="ci-fold-in">${inner}</div></details>`;
 var muted = (s) => `<div class="ci-muted">${s}</div>`;
-var empty2 = () => `<div class="ci-empty">${esc8(t("ciNone"))}</div>`;
-var addrRow = (f) => `<div class="ci-addr-row"><input class="text_pole ci-addr-term" placeholder="${esc8(t("tieAddrTerm"))}" value="${esc8(f?.term || "")}"><select class="text_pole ci-addr-use">${["always", "usually", "sometimes"].map((u) => `<option value="${u}" ${(f?.use || "usually") === u ? "selected" : ""}>${esc8(t("addrUse_" + u))}</option>`).join("")}</select><input class="text_pole ci-addr-when" placeholder="${esc8(t("tieAddrWhen"))}" value="${esc8(f?.when || "")}"><button class="menu_button ci-btn" data-act="addr-del" title="${esc8(t("wsDelete"))}">\u2715</button></div>`;
-var sideForm = (key2, label4, s) => `<fieldset class="ci-side" data-side="${key2}"><legend>${esc8(label4)}</legend><label class="ci-lbl">${esc8(t("tieSees"))}</label><textarea class="text_pole ci-side-sees" rows="2">${esc8(s?.sees || "")}</textarea><label class="ci-lbl">${esc8(t("tieAddress"))}</label><div class="ci-addr">${(s?.address || []).map(addrRow).join("")}</div>${btn5(t("tieAddrAdd"), 'data-act="addr-add"')}</fieldset>`;
+var empty2 = () => `<div class="ci-empty">${esc9(t("ciNone"))}</div>`;
+var addrRow = (f) => `<div class="ci-addr-row"><input class="text_pole ci-addr-term" placeholder="${esc9(t("tieAddrTerm"))}" value="${esc9(f?.term || "")}"><select class="text_pole ci-addr-use">${["always", "usually", "sometimes"].map((u) => `<option value="${u}" ${(f?.use || "usually") === u ? "selected" : ""}>${esc9(t("addrUse_" + u))}</option>`).join("")}</select><input class="text_pole ci-addr-when" placeholder="${esc9(t("tieAddrWhen"))}" value="${esc9(f?.when || "")}"><button class="menu_button ci-btn" data-act="addr-del" title="${esc9(t("wsDelete"))}">\u2715</button></div>`;
+var sideForm = (key2, label4, s) => `<fieldset class="ci-side" data-side="${key2}"><legend>${esc9(label4)}</legend><label class="ci-lbl">${esc9(t("tieSees"))}</label><textarea class="text_pole ci-side-sees" rows="2">${esc9(s?.sees || "")}</textarea><label class="ci-lbl">${esc9(t("tieAddress"))}</label><div class="ci-addr">${(s?.address || []).map(addrRow).join("")}</div>${btn5(t("tieAddrAdd"), 'data-act="addr-add"')}</fieldset>`;
 function createInspector(d) {
   let el = null;
   let tab = "overview";
@@ -80463,7 +85805,7 @@ function createInspector(d) {
   function overview2(v, ni, spoilers) {
     const w = E2().worldView();
     const todo = [];
-    const go = (tabId, text2, tone) => `<button class="ci-todo ci-${tone}" data-tab="${tabId}">${esc8(text2)} <span class="ci-arrow">\u203A</span></button>`;
+    const go = (tabId, text2, tone) => `<button class="ci-todo ci-${tone}" data-tab="${tabId}">${esc9(text2)} <span class="ci-arrow">\u203A</span></button>`;
     if (ni?.personaChanged) todo.push(go("identity", t("niChanged"), "warn"));
     const pi = E2().playerIdentityView?.();
     const piMatches = pi && !pi.sourceId ? pi.candidates.filter((c) => c.matched && c.id !== pi.playerId).length : 0;
@@ -80471,73 +85813,73 @@ function createInspector(d) {
     if (ni && ni.unanswered.length) todo.push(go("contacts", t("ciTodoUnanswered").replace("{n}", String(ni.unanswered.length)), "accent"));
     if (w?.unchecked.length) todo.push(go("world", t("ciTodoUnchecked").replace("{n}", String(w.unchecked.length)), "warn"));
     if (w?.overrides.some((o) => o.stale)) todo.push(go("world", t("ciTodoStale"), "warn"));
-    if (v.recovery.status !== "ok") todo.push(`<div class="ci-todo ci-bad">${esc8(v.recovery.status)} ${esc8(v.recovery.reason || "")}</div>`);
-    const tile = (label4, value, sub = "") => `<div class="ci-tile"><div class="ci-tile-l">${esc8(label4)}</div><div class="ci-tile-v">${esc8(value)}</div>${sub ? `<div class="ci-tile-s">${esc8(sub)}</div>` : ""}</div>`;
+    if (v.recovery.status !== "ok") todo.push(`<div class="ci-todo ci-bad">${esc9(v.recovery.status)} ${esc9(v.recovery.reason || "")}</div>`);
+    const tile = (label4, value, sub = "") => `<div class="ci-tile"><div class="ci-tile-l">${esc9(label4)}</div><div class="ci-tile-v">${esc9(value)}</div>${sub ? `<div class="ci-tile-s">${esc9(sub)}</div>` : ""}</div>`;
     const tiles = `<div class="ci-tiles">${tile(t("ciTime"), v.time)}${tile(t("ciPack"), v.title, `\u6821\u9A8C ${v.packHash.slice(0, 8)}`)}${tile(t("ciRevision"), `\u7B2C ${v.revision} \u7248`, `\u5206\u652F ${v.branchId.slice(0, 8)}`)}${tile(t("ciCounts"), `${v.occurrences.length} \xB7 ${v.facts.length}`, t("ciCountsSub"))}</div>`;
     const blockedCount = ni?.topicBlocks?.length || 0;
-    const blockedBanner = blockedCount > 0 ? `<div class="ci-jump-note" data-topic-blocks="${blockedCount}"><span>${esc8(t("ciJumpBlocked").replace("{n}", String(blockedCount)))}</span>${btn5(t("ciJumpBlockedBtn"), 'data-tab="decisions"')}</div>` : "";
-    const notices = v.notices.slice().reverse().map((n, i) => item(`notice-${i}`, `${chip4(n.level === "error" ? t("ciError") : n.level === "warn" ? t("ciWarn") : t("ciInfo"), n.level === "error" ? "bad" : n.level === "warn" ? "warn" : "")}`, esc8(n.text)));
+    const blockedBanner = blockedCount > 0 ? `<div class="ci-jump-note" data-topic-blocks="${blockedCount}"><span>${esc9(t("ciJumpBlocked").replace("{n}", String(blockedCount)))}</span>${btn5(t("ciJumpBlockedBtn"), 'data-tab="decisions"')}</div>` : "";
+    const notices = v.notices.slice().reverse().map((n, i) => item(`notice-${i}`, `${chip4(n.level === "error" ? t("ciError") : n.level === "warn" ? t("ciWarn") : t("ciInfo"), n.level === "error" ? "bad" : n.level === "warn" ? "warn" : "")}`, esc9(n.text)));
     void spoilers;
     return {
-      html: tiles + blockedBanner + sec2("todo", t("ciTodo"), todo.length ? `<div class="ci-todos">${todo.join("")}</div>` : `<div class="ci-empty">${esc8(t("ciAllClear"))}</div>`) + sec2("notices", t("ciNotices"), notices.join("") || empty2()),
+      html: tiles + blockedBanner + sec2("todo", t("ciTodo"), todo.length ? `<div class="ci-todos">${todo.join("")}</div>` : `<div class="ci-empty">${esc9(t("ciAllClear"))}</div>`) + sec2("notices", t("ciNotices"), notices.join("") || empty2()),
       secs: []
     };
   }
   function identity2(ni) {
     let html = "";
-    if (ni.personaChanged) html += `<div class="ci-banner ci-warn"><b>${esc8(t("niChanged"))}</b><div class="ci-actions">${btn5(t("niUpdate"), 'data-act="ni-update"', "primary")}${btn5(t("niKeep"), 'data-act="ni-keep"')}</div></div>`;
-    else if (ni.profileOld) html += `<div class="ci-banner ci-warn"><b>${esc8(t("niOld"))}</b><div class="ci-actions">${btn5(t("niUpdate"), 'data-act="ni-update"', "primary")}</div></div>`;
+    if (ni.personaChanged) html += `<div class="ci-banner ci-warn"><b>${esc9(t("niChanged"))}</b><div class="ci-actions">${btn5(t("niUpdate"), 'data-act="ni-update"', "primary")}${btn5(t("niKeep"), 'data-act="ni-keep"')}</div></div>`;
+    else if (ni.profileOld) html += `<div class="ci-banner ci-warn"><b>${esc9(t("niOld"))}</b><div class="ci-actions">${btn5(t("niUpdate"), 'data-act="ni-update"', "primary")}</div></div>`;
     const p = ni.profile;
-    if (!p) return { html: html + `<div class="ci-empty">${esc8(t("niNoProfile"))}</div>`, secs: [] };
-    html += `<div class="ci-hero"><div class="ci-hero-name">${esc8(p.name)}</div><div>${esc8(p.summary)}</div>${p.publicIdentity ? muted(esc8(p.publicIdentity)) : ""}${muted(esc8(t(p.source === "persona_core" ? "niSourceCore" : "niSource").replace("{n}", String(p.chars)).replace("{rev}", String(p.rev))))}${ni.personaChanged || ni.profileOld ? "" : `<div class="ci-actions">${btn5(t("niReread"), `data-act="ni-update" title="${esc8(t("niRereadTip"))}"`)}</div>`}</div>`;
+    if (!p) return { html: html + `<div class="ci-empty">${esc9(t("niNoProfile"))}</div>`, secs: [] };
+    html += `<div class="ci-hero"><div class="ci-hero-name">${esc9(p.name)}</div><div>${esc9(p.summary)}</div>${p.publicIdentity ? muted(esc9(p.publicIdentity)) : ""}${muted(esc9(t(p.source === "persona_core" ? "niSourceCore" : "niSource").replace("{n}", String(p.chars)).replace("{rev}", String(p.rev))))}${ni.personaChanged || ni.profileOld ? "" : `<div class="ci-actions">${btn5(t("niReread"), `data-act="ni-update" title="${esc9(t("niRereadTip"))}"`)}</div>`}</div>`;
     const secs = [];
     const list2 = (id2, label4, rows) => {
       if (!rows.length) return "";
       secs.push({ id: id2, label: label4 });
-      return sec2(id2, label4, rows.map((r, i) => item(`${id2}-${i}`, `<span class="ci-text">${esc8(r)}</span>`)).join(""));
+      return sec2(id2, label4, rows.map((r, i) => item(`${id2}-${i}`, `<span class="ci-text">${esc9(r)}</span>`)).join(""));
     };
     const abilities = () => {
       if (!p.abilities?.length) return "";
       secs.push({ id: "abilities", label: t("niAbilities") });
-      const one = (a) => `<b>${esc8(a.name)}</b>${a.secret ? ` ${chip4(t("niSecret"), "warn")}` : ""} <span class="ci-text">${esc8(a.gist)}</span>${a.parts.map((x) => muted(esc8(x))).join("")}`;
-      return sec2("abilities", t("niAbilities"), p.abilities.map((a, i) => item(`abilities-${i}`, one(a) + (a.uses?.length ? `<div class="ci-sub-list"><div class="ci-muted"><b>${esc8(t("niUses"))}</b></div>${a.uses.map((u) => `<div class="ci-indent">${one(u)}</div>`).join("")}</div>` : ""))).join(""));
+      const one = (a) => `<b>${esc9(a.name)}</b>${a.secret ? ` ${chip4(t("niSecret"), "warn")}` : ""} <span class="ci-text">${esc9(a.gist)}</span>${a.parts.map((x) => muted(esc9(x))).join("")}`;
+      return sec2("abilities", t("niAbilities"), p.abilities.map((a, i) => item(`abilities-${i}`, one(a) + (a.uses?.length ? `<div class="ci-sub-list"><div class="ci-muted"><b>${esc9(t("niUses"))}</b></div>${a.uses.map((u) => `<div class="ci-indent">${one(u)}</div>`).join("")}</div>` : ""))).join(""));
     };
     html += list2("orgs", t("niOrgs"), p.affiliations) + list2("places", t("niPlaces"), p.places) + abilities() + list2("kinds", t("niKinds"), p.kinds || []) + list2("roles", t("niRoles"), p.roles || []) + list2("notsuited", t("niNotSuited"), p.notSuited || []) + list2("voice", t("niVoice"), p.voice ? [p.voice] : []) + list2("nature", t("niNature"), p.nature || []) + list2("defenses", t("niDefenses"), p.defenses ? [p.defenses] : []) + list2("recognized", t("niRecognized"), p.recognized || []) + list2("lore", t("niLore"), p.lore || []) + list2("notes", t("niNotes"), p.notes);
     return { html, secs };
   }
   function ties(ni) {
     const p = ni.profile;
-    if (!p) return { html: `<div class="ci-empty">${esc8(t("niNoProfile"))}</div>`, secs: [] };
-    const src = (x) => `${chip4(t(`tieSrc_${x.by}`), x.by === "ui" ? "accent" : "")}${x.since ? `<span class="ci-meta">${esc8(t("tieSince").replace("{t}", x.since))}</span>` : ""}`;
-    const extra = (x) => `${x.start ? muted(`${esc8(t("tieStart"))}: ${esc8(x.start)}`) : ""}${x.quote ? `<div class="ci-quote">\u201C${esc8(x.quote)}\u201D</div>` : ""}`;
-    const ids = (kind, x, i) => `data-kind="${kind}" data-i="${i}" data-who="${esc8(x.who || "")}" data-name="${esc8(x.name)}"`;
-    const levels = (cur, attr) => `<select class="text_pole canon-tie-level" ${attr}>${["exists", "identity", "secrets"].map((l) => `<option value="${l}" ${l === cur ? "selected" : ""}>${esc8(t(`tieLevel_${l}`))}</option>`).join("")}</select>`;
+    if (!p) return { html: `<div class="ci-empty">${esc9(t("niNoProfile"))}</div>`, secs: [] };
+    const src = (x) => `${chip4(t(`tieSrc_${x.by}`), x.by === "ui" ? "accent" : "")}${x.since ? `<span class="ci-meta">${esc9(t("tieSince").replace("{t}", x.since))}</span>` : ""}`;
+    const extra = (x) => `${x.start ? muted(`${esc9(t("tieStart"))}: ${esc9(x.start)}`) : ""}${x.quote ? `<div class="ci-quote">\u201C${esc9(x.quote)}\u201D</div>` : ""}`;
+    const ids = (kind, x, i) => `data-kind="${kind}" data-i="${i}" data-who="${esc9(x.who || "")}" data-name="${esc9(x.name)}"`;
+    const levels = (cur, attr) => `<select class="text_pole canon-tie-level" ${attr}>${["exists", "identity", "secrets"].map((l) => `<option value="${l}" ${l === cur ? "selected" : ""}>${esc9(t(`tieLevel_${l}`))}</option>`).join("")}</select>`;
     const saveDel = (attr) => `<div class="ci-actions">${btn5(t("wsSave"), `data-act="tie-save" ${attr}`, "primary")}${btn5(t("wsDelete"), `data-act="tie-del" ${attr}`, "danger")}</div>`;
-    const relForm = (a, r) => `<div class="ci-relform" ${a}>` + (r ? "" : `<input class="text_pole canon-tie-name" ${a} placeholder="${esc8(t("tieName"))}">`) + `<label class="ci-lbl">${esc8(t("tieBond"))}</label><textarea class="text_pole canon-tie-text" ${a} rows="2" placeholder="${esc8(t("tieRelText"))}">${esc8(r?.text || "")}</textarea>` + sideForm("they", r ? t("tieTheySide").replace("{n}", r.name) : t("tieTheySideNew"), r?.they || null) + sideForm("me", r ? t("tieMeSide").replace("{n}", r.name) : t("tieMeSideNew"), r?.me || null) + `<label class="ci-lbl">${esc8(t("tieTogether"))}</label><textarea class="text_pole ci-rel-together" rows="2">${esc8(r?.together || "")}</textarea><label class="checkbox_label ci-check"><input type="checkbox" class="canon-tie-ended" ${a} ${r?.ended ? "checked" : ""}><span>${esc8(t("tieEnded"))}</span></label>` + (r ? saveDel(a) : `<div class="ci-actions">${btn5(t("wsSave"), `data-act="tie-save" ${a}`, "primary")}</div>`) + "</div>";
-    const sideText = (label4, s) => s && (s.sees || s.address.length) ? `<div class="ci-meta"><b>${esc8(label4)}\uFF1A</b>${s.address.length ? `${esc8(t("relAddress"))}${esc8(addressText(s.address))}${s.sees ? "\uFF1B" : ""}` : ""}${esc8(s.sees)}</div>` : "";
+    const relForm = (a, r) => `<div class="ci-relform" ${a}>` + (r ? "" : `<input class="text_pole canon-tie-name" ${a} placeholder="${esc9(t("tieName"))}">`) + `<label class="ci-lbl">${esc9(t("tieBond"))}</label><textarea class="text_pole canon-tie-text" ${a} rows="2" placeholder="${esc9(t("tieRelText"))}">${esc9(r?.text || "")}</textarea>` + sideForm("they", r ? t("tieTheySide").replace("{n}", r.name) : t("tieTheySideNew"), r?.they || null) + sideForm("me", r ? t("tieMeSide").replace("{n}", r.name) : t("tieMeSideNew"), r?.me || null) + `<label class="ci-lbl">${esc9(t("tieTogether"))}</label><textarea class="text_pole ci-rel-together" rows="2">${esc9(r?.together || "")}</textarea><label class="checkbox_label ci-check"><input type="checkbox" class="canon-tie-ended" ${a} ${r?.ended ? "checked" : ""}><span>${esc9(t("tieEnded"))}</span></label>` + (r ? saveDel(a) : `<div class="ci-actions">${btn5(t("wsSave"), `data-act="tie-save" ${a}`, "primary")}</div>`) + "</div>";
+    const sideText = (label4, s) => s && (s.sees || s.address.length) ? `<div class="ci-meta"><b>${esc9(label4)}\uFF1A</b>${s.address.length ? `${esc9(t("relAddress"))}${esc9(addressText(s.address))}${s.sees ? "\uFF1B" : ""}` : ""}${esc9(s.sees)}</div>` : "";
     const rel = p.relationships.map((r, i) => {
       const a = ids("relation", r, i);
-      const body2 = `${esc8(r.text)}${r.org ? `<span class="ci-meta">${esc8(r.org)}</span>` : ""}` + sideText(t("tieTheySide").replace("{n}", r.name), r.they) + sideText(t("tieMeSide").replace("{n}", r.name), r.me) + (r.together ? `<div class="ci-meta"><b>${esc8(t("tieTogether"))}\uFF1A</b>${esc8(r.together)}</div>` : "") + extra(r);
+      const body2 = `${esc9(r.text)}${r.org ? `<span class="ci-meta">${esc9(r.org)}</span>` : ""}` + sideText(t("tieTheySide").replace("{n}", r.name), r.they) + sideText(t("tieMeSide").replace("{n}", r.name), r.me) + (r.together ? `<div class="ci-meta"><b>${esc9(t("tieTogether"))}\uFF1A</b>${esc9(r.together)}</div>` : "") + extra(r);
       return item(
         `rel-${r.name}`,
-        `<span class="ci-title">${esc8(r.name)}</span>${r.ended ? chip4(t("tieEnded"), "muted") : ""}${src(r)}`,
+        `<span class="ci-title">${esc9(r.name)}</span>${r.ended ? chip4(t("tieEnded"), "muted") : ""}${src(r)}`,
         body2,
-        r.person ? fold3(`rel-edit-${r.name}`, t("tieEdit"), relForm(a, r), "ci-edit") : muted(esc8(t("tieNotPerson")))
+        r.person ? fold3(`rel-edit-${r.name}`, t("tieEdit"), relForm(a, r), "ci-edit") : muted(esc9(t("tieNotPerson")))
       );
     });
     const kn = p.knowers.map((k, i) => {
       const a = ids("knows", k, i);
       return item(
         `kn-${k.name}`,
-        `<span class="ci-title">${esc8(k.name)}</span>${chip4(t(`tieLevel_${k.level}`), k.level === "secrets" ? "warn" : "")}${src(k)}`,
-        `${esc8(k.text)}${extra(k)}`,
-        fold3(`kn-edit-${k.name}`, t("tieEdit"), `${levels(k.level, a)}<textarea class="text_pole canon-tie-text" ${a} rows="2">${esc8(k.text)}</textarea>${saveDel(a)}`, "ci-edit")
+        `<span class="ci-title">${esc9(k.name)}</span>${chip4(t(`tieLevel_${k.level}`), k.level === "secrets" ? "warn" : "")}${src(k)}`,
+        `${esc9(k.text)}${extra(k)}`,
+        fold3(`kn-edit-${k.name}`, t("tieEdit"), `${levels(k.level, a)}<textarea class="text_pole canon-tie-text" ${a} rows="2">${esc9(k.text)}</textarea>${saveDel(a)}`, "ci-edit")
       );
     });
     const add2 = (kind) => {
       const a = `data-kind="${kind}" data-i="new"`;
       if (kind === "relation") return fold3("add-relation", t("tieAddRel"), relForm(a, null), "ci-add");
-      return fold3("add-knows", t("tieAddKnower"), `<input class="text_pole canon-tie-name" ${a} placeholder="${esc8(t("tieName"))}">${levels("identity", a)}<textarea class="text_pole canon-tie-text" ${a} rows="2" placeholder="${esc8(t("tieKnowsText"))}"></textarea><div class="ci-actions">${btn5(t("wsSave"), `data-act="tie-save" ${a}`, "primary")}</div>`, "ci-add");
+      return fold3("add-knows", t("tieAddKnower"), `<input class="text_pole canon-tie-name" ${a} placeholder="${esc9(t("tieName"))}">${levels("identity", a)}<textarea class="text_pole canon-tie-text" ${a} rows="2" placeholder="${esc9(t("tieKnowsText"))}"></textarea><div class="ci-actions">${btn5(t("wsSave"), `data-act="tie-save" ${a}`, "primary")}</div>`, "ci-add");
     };
     return {
       html: sec2("rel", t("niConnections"), (rel.join("") || empty2()) + add2("relation"), "", d.tip("tieTip")) + sec2("knows", t("niWho"), (kn.join("") || empty2()) + add2("knows")),
@@ -80545,12 +85887,12 @@ function createInspector(d) {
     };
   }
   function contacts(ni) {
-    const jobs = `<label class="checkbox_label ci-check ci-switch"><input type="checkbox" data-act="ni-jobs" ${E2().settings.quietDayJobs !== false ? "checked" : ""}><span>${esc8(t("niJobsToggle"))}</span></label>${d.tip("quietDayJobsTip")}`;
+    const jobs = `<label class="checkbox_label ci-check ci-switch"><input type="checkbox" data-act="ni-jobs" ${E2().settings.quietDayJobs !== false ? "checked" : ""}><span>${esc9(t("niJobsToggle"))}</span></label>${d.tip("quietDayJobsTip")}`;
     const groups3 = /* @__PURE__ */ new Map();
     for (const k of ni.contacts.slice().reverse()) groups3.set(k.scope, [...groups3.get(k.scope) || [], k]);
     const POS = ["accepted", "joined", "reopened", "answered", "limited"], NEG = ["declined", "deferred", "refused", "ooc_suppress"];
-    const ans = (k, stance, label4, tone = "") => btn5(t(label4), `data-act="ni-answer" data-rec="${esc8(k.recordId)}" data-stance="${stance}"`, tone);
-    const line2 = (k) => `<div class="ci-meta">${esc8(k.time)} \xB7 ${esc8(k.kind)}${k.by.length ? ` \xB7 ${esc8(k.by.join(", "))}` : ""}</div><div class="ci-quote">\u201C${esc8(k.quote)}\u201D</div>`;
+    const ans = (k, stance, label4, tone = "") => btn5(t(label4), `data-act="ni-answer" data-rec="${esc9(k.recordId)}" data-stance="${stance}"`, tone);
+    const line2 = (k) => `<div class="ci-meta">${esc9(k.time)} \xB7 ${esc9(k.kind)}${k.by.length ? ` \xB7 ${esc9(k.by.join(", "))}` : ""}</div><div class="ci-quote">\u201C${esc9(k.quote)}\u201D</div>`;
     const need = [], rest = [];
     for (const [k, ...older] of groups3.values()) {
       const a = k.answer;
@@ -80561,20 +85903,20 @@ function createInspector(d) {
       const sep = k.scope.indexOf(":");
       const cKind = sep > 0 ? k.scope.slice(0, sep) : "contact";
       const cRef = sep > 0 ? k.scope.slice(sep + 1) : k.recordId;
-      const blockedChip = blockedEntry ? `<span class="ci-chip ci-bad ci-tag ci-tag-binding">${esc8(t("niTopicBlockedBadge"))}</span>` : "";
-      const unblockAct = blockedEntry ? btn5(t("niUnblockContact"), `data-act="ni-reopen-topic" data-topic="${esc8(blockedEntry.blockTopicKey || "")}" data-kind="${esc8(cKind)}" data-ref="${esc8(cRef)}" data-label="${esc8(k.label)}"`) : "";
+      const blockedChip = blockedEntry ? `<span class="ci-chip ci-bad ci-tag ci-tag-binding">${esc9(t("niTopicBlockedBadge"))}</span>` : "";
+      const unblockAct = blockedEntry ? btn5(t("niUnblockContact"), `data-act="ni-reopen-topic" data-topic="${esc9(blockedEntry.blockTopicKey || "")}" data-kind="${esc9(cKind)}" data-ref="${esc9(cRef)}" data-label="${esc9(k.label)}"`) : "";
       const card3 = item(
         `c-${k.scope}`,
-        `<span class="ci-title">${esc8(k.label)}</span>${k.sideJob ? chip4(t("niSideJob")) : ""}${status2}${blockedChip}<span class="ci-sp"></span><span class="ci-actions">${actions}${unblockAct}</span>`,
+        `<span class="ci-title">${esc9(k.label)}</span>${k.sideJob ? chip4(t("niSideJob")) : ""}${status2}${blockedChip}<span class="ci-sp"></span><span class="ci-actions">${actions}${unblockAct}</span>`,
         line2(k),
         older.length ? fold3(`c-old-${k.scope}`, t("niOlderContacts").replace("{n}", String(older.length)), older.map(line2).join('<hr class="ci-hr">')) : ""
       );
       (waiting ? need : rest).push(card3);
     }
     let html = `<div class="ci-bar">${jobs}</div>`;
-    if (E2().nsfwMode()) html += `<div class="ci-banner ci-warn">${esc8(t("nsfwOnNote"))}</div>`;
+    if (E2().nsfwMode()) html += `<div class="ci-banner ci-warn">${esc9(t("nsfwOnNote"))}</div>`;
     const secs = [];
-    html += sec2("need", t("ciNeedAnswer"), need.join("") || `<div class="ci-empty">${esc8(t("ciAllClear"))}</div>`);
+    html += sec2("need", t("ciNeedAnswer"), need.join("") || `<div class="ci-empty">${esc9(t("ciAllClear"))}</div>`);
     secs.push({ id: "need", label: t("ciNeedAnswer") });
     const ho = hostilityHtml(E2().hostilityView(), { dangers: E2().settings.dangers !== false, level: E2().settings.dangerLevel || "medium" }, d.tip);
     html += sec2("hostile", t("hoTitle"), `<div class="ci-bar">${ho.bar}</div>${ho.body}`, "", d.tip("hoTip"));
@@ -80584,19 +85926,19 @@ function createInspector(d) {
     if (ni.suggestions) {
       const sg = /* @__PURE__ */ new Map();
       for (const s of ni.suggestions) sg.set(s.scope, [...sg.get(s.scope) || [], s]);
-      const sLine = (s) => `<div>${s.sideJob ? chip4(t("niSideJob")) : ""}${esc8(s.by.join(", "))}: ${esc8(s.contact)} <span class="ci-meta">${esc8(s.kind)}${s.direct ? " \xB7 direct" : ""}</span></div>`;
-      const avoid = (s) => btn5(t(s.avoided ? "niUnavoid" : "niAvoid"), `data-act="ni-avoid" data-scope="${esc8(s.scope)}" title="${esc8(t(s.avoided ? "niUnavoidTip" : "niAvoidTip"))}"`);
-      const pref = (s) => (s.current ? chip4(t("niCurrent"), "accent") : `${s.preferred ? chip4(t("niPreferred"), "ok") : ""}${s.avoided ? chip4(t("niAvoided"), "warn") : ""}<span class="ci-sp"></span>${s.avoided ? "" : btn5(t(s.preferred ? "niUnprefer" : "niPrefer"), `data-act="ni-prefer" data-scope="${esc8(s.scope)}" title="${esc8(t(s.preferred ? "niUnpreferTip" : "niPreferTip"))}"`)}`) + avoid(s);
+      const sLine = (s) => `<div>${s.sideJob ? chip4(t("niSideJob")) : ""}${esc9(s.by.join(", "))}: ${esc9(s.contact)} <span class="ci-meta">${esc9(s.kind)}${s.direct ? " \xB7 direct" : ""}</span></div>`;
+      const avoid = (s) => btn5(t(s.avoided ? "niUnavoid" : "niAvoid"), `data-act="ni-avoid" data-scope="${esc9(s.scope)}" title="${esc9(t(s.avoided ? "niUnavoidTip" : "niAvoidTip"))}"`);
+      const pref = (s) => (s.current ? chip4(t("niCurrent"), "accent") : `${s.preferred ? chip4(t("niPreferred"), "ok") : ""}${s.avoided ? chip4(t("niAvoided"), "warn") : ""}<span class="ci-sp"></span>${s.avoided ? "" : btn5(t(s.preferred ? "niUnprefer" : "niPrefer"), `data-act="ni-prefer" data-scope="${esc9(s.scope)}" title="${esc9(t(s.preferred ? "niUnpreferTip" : "niPreferTip"))}"`)}`) + avoid(s);
       html += sec2(
         "sugg",
         t("niSuggestions"),
-        [...sg.values()].map(([s, ...more]) => item(`s-${s.scope}`, `<span class="ci-title">${esc8(s.about)}</span>${pref(s)}`, sLine(s), more.length ? fold3(`s-more-${s.scope}`, t("niMoreSuggestions").replace("{n}", String(more.length)), more.map(sLine).join("")) : "")).join("") || empty2(),
-        btn5(t("niRefresh"), `data-act="ni-refresh" title="${esc8(t("niRefreshTip"))}"`)
+        [...sg.values()].map(([s, ...more]) => item(`s-${s.scope}`, `<span class="ci-title">${esc9(s.about)}</span>${pref(s)}`, sLine(s), more.length ? fold3(`s-more-${s.scope}`, t("niMoreSuggestions").replace("{n}", String(more.length)), more.map(sLine).join("")) : "")).join("") || empty2(),
+        btn5(t("niRefresh"), `data-act="ni-refresh" title="${esc9(t("niRefreshTip"))}"`)
       );
       secs.push({ id: "sugg", label: t("ciSugg") });
     }
     if (ni.dropped?.length) {
-      html += sec2("dropped", t("niDropped"), ni.dropped.map((x, i) => item(`dr-${i}`, `<span class="ci-title">${esc8(x.id)}</span>`, esc8(x.reason))).join(""));
+      html += sec2("dropped", t("niDropped"), ni.dropped.map((x, i) => item(`dr-${i}`, `<span class="ci-title">${esc9(x.id)}</span>`, esc9(x.reason))).join(""));
       secs.push({ id: "dropped", label: t("niDropped") });
     }
     return { html, secs };
@@ -80610,35 +85952,35 @@ function createInspector(d) {
       return stance === "ooc_suppress" ? "ooc_suppress" : "ui_strong";
     };
     const safeTopicLabel = (tb) => spoilers || !tb.topicKey.startsWith("event:") && !tb.topicKey.startsWith("arc:") && tb.scopeKind !== "event" && tb.scopeKind !== "arc" ? tb.topicLabel : "\u2022\u2022\u2022";
-    const dLine = (x) => `<div class="ci-meta">${esc8(t(`niStance_${x.stance}`))} \xB7 ${esc8(x.time)}${x.until ? ` \xB7 ${esc8(t("niUntil").replace("{t}", x.until))}` : ""}</div>${x.quote ? `<div class="ci-quote">\u201C${esc8(x.quote)}\u201D</div>` : ""}`;
+    const dLine = (x) => `<div class="ci-meta">${esc9(t(`niStance_${x.stance}`))} \xB7 ${esc9(x.time)}${x.until ? ` \xB7 ${esc9(t("niUntil").replace("{t}", x.until))}` : ""}</div>${x.quote ? `<div class="ci-quote">\u201C${esc9(x.quote)}\u201D</div>` : ""}`;
     const blockedCards = topicBlocks.map((tb) => {
       const label4 = safeTopicLabel(tb);
       const rKey = reasonKeyOf(tb.bindingReason, tb.stance);
-      const reasonTag = `<span class="ci-chip ci-bad ci-tag ci-tag-binding" data-reason="${esc8(rKey)}">${esc8(t(`niReason_${rKey}`))}</span>`;
+      const reasonTag = `<span class="ci-chip ci-bad ci-tag ci-tag-binding" data-reason="${esc9(rKey)}">${esc9(t(`niReason_${rKey}`))}</span>`;
       const countChip = tb.rejectionCount >= 2 ? chip4(t("niRejectCount").replace("{n}", String(tb.rejectionCount)), "warn") : "";
-      const metaBits = [`<div class="ci-meta">${esc8(t("niTopicCoverage"))}</div>`];
+      const metaBits = [`<div class="ci-meta">${esc9(t("niTopicCoverage"))}</div>`];
       if (tb.linkedEntityNames?.length) {
-        metaBits.push(`<div class="ci-chips"><span class="ci-meta">${esc8(t("niLinkedEntities"))}</span>${tb.linkedEntityNames.map((n) => chip4(n, "muted")).join("")}</div>`);
+        metaBits.push(`<div class="ci-chips"><span class="ci-meta">${esc9(t("niLinkedEntities"))}</span>${tb.linkedEntityNames.map((n) => chip4(n, "muted")).join("")}</div>`);
       }
       if (spoilers && tb.linkedEventTitles?.length) {
-        metaBits.push(`<div class="ci-meta">${esc8(t("niLinkedEventsCount").replace("{n}", String(tb.linkedEventCount)))} \xB7 ${esc8(t("niLinkedEventsTitles"))}${esc8(tb.linkedEventTitles.join(t("g_sep")))}</div>`);
+        metaBits.push(`<div class="ci-meta">${esc9(t("niLinkedEventsCount").replace("{n}", String(tb.linkedEventCount)))} \xB7 ${esc9(t("niLinkedEventsTitles"))}${esc9(tb.linkedEventTitles.join(t("g_sep")))}</div>`);
       } else if (tb.linkedEventCount > 0) {
-        metaBits.push(`<div class="ci-meta">${esc8(t("niLinkedEventsCount").replace("{n}", String(tb.linkedEventCount)))}</div>`);
+        metaBits.push(`<div class="ci-meta">${esc9(t("niLinkedEventsCount").replace("{n}", String(tb.linkedEventCount)))}</div>`);
       }
       const metaHtml = `<div class="ci-binding-meta">${metaBits.join("")}</div>`;
-      const timeLine = `<div class="ci-meta">${esc8(t(`niStance_${tb.stance}`))} \xB7 ${esc8(tb.time)}${tb.untilLabel ? ` \xB7 ${esc8(t("niUntil").replace("{t}", tb.untilLabel))}` : ""}</div>`;
-      const quoteHtml = tb.quote ? `<div class="ci-quote">\u201C${esc8(tb.quote)}\u201D</div>` : "";
+      const timeLine = `<div class="ci-meta">${esc9(t(`niStance_${tb.stance}`))} \xB7 ${esc9(tb.time)}${tb.untilLabel ? ` \xB7 ${esc9(t("niUntil").replace("{t}", tb.untilLabel))}` : ""}</div>`;
+      const quoteHtml = tb.quote ? `<div class="ci-quote">\u201C${esc9(tb.quote)}\u201D</div>` : "";
       const canDowngrade = tb.stance !== "ooc_suppress" && ["declined", "deferred", "refused"].includes(tb.stance);
-      const actionsHtml = `<div class="ci-binding-actions">${btn5(t("niUnblockTopic"), `data-act="ni-reopen-topic" data-topic="${esc8(tb.topicKey)}" data-kind="${esc8(tb.scopeKind)}" data-ref="${esc8(tb.scopeRef)}" data-label="${esc8(label4)}"`, "primary")}${canDowngrade ? btn5(t("niDowngradeWish"), `data-act="ni-weak" data-kind="${esc8(tb.scopeKind)}" data-ref="${esc8(tb.scopeRef)}" title="${esc8(t("niWeakTip"))}"`) : ""}</div>`;
+      const actionsHtml = `<div class="ci-binding-actions">${btn5(t("niUnblockTopic"), `data-act="ni-reopen-topic" data-topic="${esc9(tb.topicKey)}" data-kind="${esc9(tb.scopeKind)}" data-ref="${esc9(tb.scopeRef)}" data-label="${esc9(label4)}"`, "primary")}${canDowngrade ? btn5(t("niDowngradeWish"), `data-act="ni-weak" data-kind="${esc9(tb.scopeKind)}" data-ref="${esc9(tb.scopeRef)}" title="${esc9(t("niWeakTip"))}"`) : ""}</div>`;
       const topicHistory = ni.decisions.filter((y) => y.topicKey === tb.topicKey && y.recordId !== tb.recordId).slice().reverse();
       const histFold = topicHistory.length ? fold3(`tb-old-${tb.topicKey}`, t("niOlderDecisions").replace("{n}", String(topicHistory.length)), topicHistory.map(dLine).join('<hr class="ci-hr">')) : "";
       return item(
         `tb-${tb.topicKey}`,
-        `<span class="ci-title">${esc8(label4)}</span>${reasonTag}${countChip}`,
+        `<span class="ci-title">${esc9(label4)}</span>${reasonTag}${countChip}`,
         metaHtml + timeLine + quoteHtml,
         actionsHtml + histFold,
         "ci-item-binding",
-        `data-topic-key="${esc8(tb.topicKey)}"`
+        `data-topic-key="${esc9(tb.topicKey)}"`
       );
     });
     const dg = /* @__PURE__ */ new Map();
@@ -80651,12 +85993,12 @@ function createInspector(d) {
       if (blockedTopicKeys.has(x.topicKey)) continue;
       const older = ds.filter((y) => y !== x);
       const neg = negative.has(x.stance);
-      const acts = x.active && neg ? `${x.stance === "ooc_suppress" ? "" : btn5(t(x.strong ? "niWeak" : "niStrong"), `data-act="${x.strong ? "ni-weak" : "ni-strong"}" data-kind="${esc8(x.scopeKind)}" data-ref="${esc8(x.scopeRef)}" title="${esc8(t(x.strong ? "niWeakTip" : "niStrongTip"))}"`)}${btn5(t("niReopen"), `data-act="ni-reopen" data-kind="${esc8(x.scopeKind)}" data-ref="${esc8(x.scopeRef)}" data-label="${esc8(x.label)}"`)}` : "";
+      const acts = x.active && neg ? `${x.stance === "ooc_suppress" ? "" : btn5(t(x.strong ? "niWeak" : "niStrong"), `data-act="${x.strong ? "ni-weak" : "ni-strong"}" data-kind="${esc9(x.scopeKind)}" data-ref="${esc9(x.scopeRef)}" title="${esc9(t(x.strong ? "niWeakTip" : "niStrongTip"))}"`)}${btn5(t("niReopen"), `data-act="ni-reopen" data-kind="${esc9(x.scopeKind)}" data-ref="${esc9(x.scopeRef)}" data-label="${esc9(x.label)}"`)}` : "";
       if (x.active && x.stance === "deferred") {
         const untilChip = x.until ? chip4(t("niUntil").replace("{t}", x.until), "accent") : "";
         const card4 = item(
           `d-${x.scope}`,
-          `<span class="ci-title">${esc8(x.label)}</span>${chip4(t("niStance_deferred"), "warn")}${untilChip}${chip4(t("niWish"), "warn")}<span class="ci-sp"></span><span class="ci-actions">${acts}</span>`,
+          `<span class="ci-title">${esc9(x.label)}</span>${chip4(t("niStance_deferred"), "warn")}${untilChip}${chip4(t("niWish"), "warn")}<span class="ci-sp"></span><span class="ci-actions">${acts}</span>`,
           dLine(x),
           older.length ? fold3(`d-old-${x.scope}`, t("niOlderDecisions").replace("{n}", String(older.length)), older.map(dLine).join('<hr class="ci-hr">')) : ""
         );
@@ -80666,7 +86008,7 @@ function createInspector(d) {
       const force = x.active && neg ? chip4(t(x.binding ? x.stance === "ooc_suppress" ? "niBindingOoc" : "niBinding" : "niWish"), x.binding ? "bad" : "warn") : !x.active ? chip4(t("ciPast"), "muted") : "";
       const card3 = item(
         `d-${x.scope}`,
-        `<span class="ci-title">${esc8(x.label)}</span>${chip4(t(`niStance_${x.stance}`), neg ? "bad" : "ok")}${force}<span class="ci-sp"></span><span class="ci-actions">${acts}</span>`,
+        `<span class="ci-title">${esc9(x.label)}</span>${chip4(t(`niStance_${x.stance}`), neg ? "bad" : "ok")}${force}<span class="ci-sp"></span><span class="ci-actions">${acts}</span>`,
         dLine(x),
         older.length ? fold3(`d-old-${x.scope}`, t("niOlderDecisions").replace("{n}", String(older.length)), older.map(dLine).join('<hr class="ci-hr">')) : ""
       );
@@ -80698,43 +86040,43 @@ function createInspector(d) {
   }
   function world() {
     const w = E2().worldView();
-    if (!w) return { html: `<div class="ci-empty">${esc8(t("niOff"))}</div>`, secs: [] };
+    if (!w) return { html: `<div class="ci-empty">${esc9(t("niOff"))}</div>`, secs: [] };
     const spoilers = !!camp()?.uiPreferences.spoilers;
     const secs = [];
-    const recheck = btn5(t("wsRecheck"), `data-act="ws-recheck" title="${esc8(t("wsRecheckTip"))}"`, "primary");
-    const changes = w.changes.map((c, i) => item(`wc-${i}`, `${chip4(t(`wsSrc_${c.source}`))}<span class="ci-text">${esc8(c.text)}</span>`, c.terms.length ? muted(`${esc8(t("wsTerms"))}: ${esc8(c.terms.join("\u3001"))}`) : ""));
-    const manual3 = fold3("ws-manual", t("wsManual"), `<textarea class="text_pole canon-ws-manual" rows="3">${esc8(w.manual.join("\n"))}</textarea><div class="ci-actions">${btn5(t("wsSave"), 'data-act="ws-manual"', "primary")}</div>`, "ci-add");
-    const checked = w.checked ? muted(esc8(t("wsChecked").replace("{lore}", String(w.checked.lore)).replace("{ent}", String(w.checked.entities)).replace("{ev}", String(w.checked.events))) + (w.checked.generic.length ? ` ${esc8(t("wsGeneric"))}${esc8(w.checked.generic.join("\u3001"))}` : "")) : "";
-    let html = `<div class="ci-bar">${muted(esc8(t("wsIntro")))}</div>`;
-    html += sec2("changes", t("ciWsChanges"), (changes.join("") || `<div class="ci-empty">${esc8(t("wsNoChanges"))}</div>`) + manual3 + checked, recheck);
+    const recheck = btn5(t("wsRecheck"), `data-act="ws-recheck" title="${esc9(t("wsRecheckTip"))}"`, "primary");
+    const changes = w.changes.map((c, i) => item(`wc-${i}`, `${chip4(t(`wsSrc_${c.source}`))}<span class="ci-text">${esc9(c.text)}</span>`, c.terms.length ? muted(`${esc9(t("wsTerms"))}: ${esc9(c.terms.join("\u3001"))}`) : ""));
+    const manual3 = fold3("ws-manual", t("wsManual"), `<textarea class="text_pole canon-ws-manual" rows="3">${esc9(w.manual.join("\n"))}</textarea><div class="ci-actions">${btn5(t("wsSave"), 'data-act="ws-manual"', "primary")}</div>`, "ci-add");
+    const checked = w.checked ? muted(esc9(t("wsChecked").replace("{lore}", String(w.checked.lore)).replace("{ent}", String(w.checked.entities)).replace("{ev}", String(w.checked.events))) + (w.checked.generic.length ? ` ${esc9(t("wsGeneric"))}${esc9(w.checked.generic.join("\u3001"))}` : "")) : "";
+    let html = `<div class="ci-bar">${muted(esc9(t("wsIntro")))}</div>`;
+    html += sec2("changes", t("ciWsChanges"), (changes.join("") || `<div class="ci-empty">${esc9(t("wsNoChanges"))}</div>`) + manual3 + checked, recheck);
     secs.push({ id: "changes", label: t("ciWsChanges") });
     if (w.checked) {
-      if (!w.loreHook && w.overrides.some((o) => o.kind === "lore")) html += `<div class="ci-banner ci-warn">${esc8(t("wsNoHook"))}</div>`;
+      if (!w.loreHook && w.overrides.some((o) => o.kind === "lore")) html += `<div class="ci-banner ci-warn">${esc9(t("wsNoHook"))}</div>`;
       if (w.unchecked.length) {
-        html += sec2("unchecked", t("wsUnchecked").replace("{n}", String(w.unchecked.length)), `<div class="ci-banner ci-warn">${esc8(w.unchecked[0].why)}</div>` + w.unchecked.map((r, i) => item(`wu-${i}`, `<span class="ci-title">${esc8(r.title)}</span>${chip4(t(`wsKind_${r.kind}`))}`)).join(""));
+        html += sec2("unchecked", t("wsUnchecked").replace("{n}", String(w.unchecked.length)), `<div class="ci-banner ci-warn">${esc9(w.unchecked[0].why)}</div>` + w.unchecked.map((r, i) => item(`wu-${i}`, `<span class="ci-title">${esc9(r.title)}</span>${chip4(t(`wsKind_${r.kind}`))}`)).join(""));
         secs.push({ id: "unchecked", label: t("ciWsUnchecked") });
       }
       const hidden2 = w.overrides.filter((o) => o.future && !spoilers).length;
       const shown = w.overrides.filter((o) => !o.future || spoilers);
       const ov = shown.map((o) => item(
         `wo-${o.id}`,
-        `<span class="ci-title">${esc8(o.title)}${o.name ? ` \u2192 ${esc8(o.name)}` : ""}</span>${chip4(t(`wsKind_${o.kind}`))}${chip4(t(o.action === "disable" ? "wsDisable" : "wsReplace"), o.action === "disable" ? "bad" : "accent")}${o.edited ? chip4(t("wsEdited"), "ok") : ""}${o.stale ? chip4(t("wsStale"), "warn") : ""}${o.book ? `<span class="ci-meta">${esc8(o.book)}</span>` : ""}`,
-        o.reason ? esc8(o.reason) : "",
-        fold3(`wo-cmp-${o.id}`, `${t("wsOriginal")} / ${t("wsThisGame")}`, `<div class="ci-cmp"><div><div class="ci-cmp-l">${esc8(t("wsOriginal"))}</div>${esc8(o.original)}</div><div><div class="ci-cmp-l">${esc8(t("wsThisGame"))}</div>${esc8(o.action === "disable" ? "\u2014" : o.content)}</div></div>`) + fold3(`wo-edit-${o.id}`, t("tieEdit"), `<textarea class="text_pole canon-ws-edit" data-id="${esc8(o.id)}" rows="5" title="${esc8(t("wsEditTip"))}">${esc8(o.content)}</textarea><div class="ci-actions">${btn5(t("wsSave"), `data-act="ws-save" data-id="${esc8(o.id)}"`, "primary")}${btn5(t("wsDelete"), `data-act="ws-del" data-id="${esc8(o.id)}"`, "danger")}</div>`, "ci-edit")
+        `<span class="ci-title">${esc9(o.title)}${o.name ? ` \u2192 ${esc9(o.name)}` : ""}</span>${chip4(t(`wsKind_${o.kind}`))}${chip4(t(o.action === "disable" ? "wsDisable" : "wsReplace"), o.action === "disable" ? "bad" : "accent")}${o.edited ? chip4(t("wsEdited"), "ok") : ""}${o.stale ? chip4(t("wsStale"), "warn") : ""}${o.book ? `<span class="ci-meta">${esc9(o.book)}</span>` : ""}`,
+        o.reason ? esc9(o.reason) : "",
+        fold3(`wo-cmp-${o.id}`, `${t("wsOriginal")} / ${t("wsThisGame")}`, `<div class="ci-cmp"><div><div class="ci-cmp-l">${esc9(t("wsOriginal"))}</div>${esc9(o.original)}</div><div><div class="ci-cmp-l">${esc9(t("wsThisGame"))}</div>${esc9(o.action === "disable" ? "\u2014" : o.content)}</div></div>`) + fold3(`wo-edit-${o.id}`, t("tieEdit"), `<textarea class="text_pole canon-ws-edit" data-id="${esc9(o.id)}" rows="5" title="${esc9(t("wsEditTip"))}">${esc9(o.content)}</textarea><div class="ci-actions">${btn5(t("wsSave"), `data-act="ws-save" data-id="${esc9(o.id)}"`, "primary")}${btn5(t("wsDelete"), `data-act="ws-del" data-id="${esc9(o.id)}"`, "danger")}</div>`, "ci-edit")
       ));
-      html += sec2("overrides", t("wsOverrides"), (ov.join("") || (!hidden2 ? `<div class="ci-empty">${esc8(t("wsNone"))}</div>` : "")) + (hidden2 ? muted(esc8(t("wsFutureHidden").replace("{n}", String(hidden2)))) : ""));
+      html += sec2("overrides", t("wsOverrides"), (ov.join("") || (!hidden2 ? `<div class="ci-empty">${esc9(t("wsNone"))}</div>` : "")) + (hidden2 ? muted(esc9(t("wsFutureHidden").replace("{n}", String(hidden2)))) : ""));
       secs.push({ id: "overrides", label: t("ciWsOverrides") });
       if (w.additions.length) {
         html += sec2("additions", t("wsAdditions"), w.additions.map((a) => item(
           `wa-${a.id}`,
-          `<span class="ci-title">${esc8(a.title)}</span>${a.edited ? chip4(t("wsEdited"), "ok") : ""}<span class="ci-meta">${esc8(a.keys.join("\u3001"))}</span>`,
-          a.reason ? esc8(a.reason) : "",
-          fold3(`wa-edit-${a.id}`, t("wsThisGame"), `<textarea class="text_pole canon-ws-edit" data-id="${esc8(a.id)}" rows="5">${esc8(a.content)}</textarea><div class="ci-actions">${btn5(t("wsSave"), `data-act="ws-save" data-id="${esc8(a.id)}"`, "primary")}${btn5(t("wsDelete"), `data-act="ws-del" data-id="${esc8(a.id)}"`, "danger")}</div>`, "ci-edit")
+          `<span class="ci-title">${esc9(a.title)}</span>${a.edited ? chip4(t("wsEdited"), "ok") : ""}<span class="ci-meta">${esc9(a.keys.join("\u3001"))}</span>`,
+          a.reason ? esc9(a.reason) : "",
+          fold3(`wa-edit-${a.id}`, t("wsThisGame"), `<textarea class="text_pole canon-ws-edit" data-id="${esc9(a.id)}" rows="5">${esc9(a.content)}</textarea><div class="ci-actions">${btn5(t("wsSave"), `data-act="ws-save" data-id="${esc9(a.id)}"`, "primary")}${btn5(t("wsDelete"), `data-act="ws-del" data-id="${esc9(a.id)}"`, "danger")}</div>`, "ci-edit")
         )).join(""));
         secs.push({ id: "additions", label: t("ciWsAdditions") });
       }
       if (w.rejected.length) {
-        html += sec2("rejected", t("wsRejected").replace("{n}", String(w.rejected.length)), w.rejected.map((r, i) => item(`wr-${i}`, `<span class="ci-title">${esc8(r.title)}</span>${chip4(t(`wsKind_${r.kind}`))}`, `${esc8(r.why)}${r.reason ? muted(esc8(r.reason)) : ""}`)).join(""));
+        html += sec2("rejected", t("wsRejected").replace("{n}", String(w.rejected.length)), w.rejected.map((r, i) => item(`wr-${i}`, `<span class="ci-title">${esc9(r.title)}</span>${chip4(t(`wsKind_${r.kind}`))}`, `${esc9(r.why)}${r.reason ? muted(esc9(r.reason)) : ""}`)).join(""));
         secs.push({ id: "rejected", label: t("ciWsRejected") });
       }
     }
@@ -80751,38 +86093,38 @@ function createInspector(d) {
         return s;
       }
     };
-    const input2 = (type, allowed, cur, cls, attr) => type === "boolean" || allowed.length ? `<select class="text_pole ${cls}" ${attr}>${(type === "boolean" ? ["true", "false"] : allowed).map((x) => `<option value="${esc8(x)}" ${x === cur ? "selected" : ""}>${esc8(x)}</option>`).join("")}</select>` : `<input class="text_pole ${cls}" ${attr} value="${esc8(cur)}" placeholder="${esc8(t(type === "entity_ref" || type === "entity_set" ? "factEntityTip" : "factValue"))}">`;
+    const input2 = (type, allowed, cur, cls, attr) => type === "boolean" || allowed.length ? `<select class="text_pole ${cls}" ${attr}>${(type === "boolean" ? ["true", "false"] : allowed).map((x) => `<option value="${esc9(x)}" ${x === cur ? "selected" : ""}>${esc9(x)}</option>`).join("")}</select>` : `<input class="text_pole ${cls}" ${attr} value="${esc9(cur)}" placeholder="${esc9(t(type === "entity_ref" || type === "entity_set" ? "factEntityTip" : "factValue"))}">`;
     const row2 = (f) => {
       const k = `${f.entityId}|${f.predicate}`;
-      const a = `data-e="${esc8(f.entityId)}" data-p="${esc8(f.predicate)}"`;
-      if (k !== factEdit) return `<tr title="${esc8(f.source)}"><th>${esc8(f.predicate)}</th><td>${esc8(val(f.value))}</td><td class="ci-meta">${esc8(f.since)}</td><td class="ci-fact-btn"><button class="menu_button ci-btn" data-act="fact-edit" ${a} title="${esc8(t("factEdit"))}">\u270E</button></td></tr>`;
-      return `<tr class="ci-fact-editing"><th>${esc8(f.predicate)}</th><td colspan="3">${input2(f.type, (f.allowed || []).map(String), val(f.value), "ci-fact-val", "")}<div class="ci-actions">${btn5(t("wsSave"), `data-act="fact-save" ${a}`, "primary")}${btn5(t("factRemove"), `data-act="fact-del" ${a}`, "danger")}${btn5(t("cancel"), 'data-act="fact-cancel"')}</div></td></tr>`;
+      const a = `data-e="${esc9(f.entityId)}" data-p="${esc9(f.predicate)}"`;
+      if (k !== factEdit) return `<tr title="${esc9(f.source)}"><th>${esc9(f.predicate)}</th><td>${esc9(val(f.value))}</td><td class="ci-meta">${esc9(f.since)}</td><td class="ci-fact-btn"><button class="menu_button ci-btn" data-act="fact-edit" ${a} title="${esc9(t("factEdit"))}">\u270E</button></td></tr>`;
+      return `<tr class="ci-fact-editing"><th>${esc9(f.predicate)}</th><td colspan="3">${input2(f.type, (f.allowed || []).map(String), val(f.value), "ci-fact-val", "")}<div class="ci-actions">${btn5(t("wsSave"), `data-act="fact-save" ${a}`, "primary")}${btn5(t("factRemove"), `data-act="fact-del" ${a}`, "danger")}${btn5(t("cancel"), 'data-act="fact-cancel"')}</div></td></tr>`;
     };
     const kinds2 = v.factKinds || [];
     const add2 = (eid, fs) => {
       const free = kinds2.filter((p) => !fs.some((f) => f.predicate === p.id));
       if (!free.length) return "";
-      return fold3(`fa-${eid}`, t("factAdd"), `<div class="ci-fact-add"><select class="text_pole ci-fact-pred">${free.map((p) => `<option value="${esc8(p.id)}">${esc8(p.id)}</option>`).join("")}</select><input class="text_pole ci-fact-new" placeholder="${esc8(t("factValueAny"))}"></div><div class="ci-actions">${btn5(t("wsSave"), `data-act="fact-add" data-e="${esc8(eid)}"`, "primary")}</div>`, "ci-add");
+      return fold3(`fa-${eid}`, t("factAdd"), `<div class="ci-fact-add"><select class="text_pole ci-fact-pred">${free.map((p) => `<option value="${esc9(p.id)}">${esc9(p.id)}</option>`).join("")}</select><input class="text_pole ci-fact-new" placeholder="${esc9(t("factValueAny"))}"></div><div class="ci-actions">${btn5(t("wsSave"), `data-act="fact-add" data-e="${esc9(eid)}"`, "primary")}</div>`, "ci-add");
     };
     const cards = [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([e, fs]) => item(
       `f-${e}`,
-      `<span class="ci-title">${esc8(e)}</span>${chip4(String(fs.length), "muted")}`,
+      `<span class="ci-title">${esc9(e)}</span>${chip4(String(fs.length), "muted")}`,
       `<table class="ci-kv">${fs.map(row2).join("")}</table>${add2(fs[0].entityId, fs)}`
     ));
     const fixes = E2().corrections();
-    const done = fixes.length ? `<div class="ci-banner"><b>${esc8(t("cpDone"))}</b>${fixes.map((f) => `<div class="ci-fact-fix"><span>${esc8(f.statement || f.changes.join("; "))}</span>${btn5(t("cpUndo"), `data-act="fact-undo" data-id="${esc8(f.id)}"`)}</div>`).join("")}</div>` : "";
-    return { html: `<div class="ci-meta ci-fact-hint">${esc8(t("factHint"))}</div>${done}${cards.join("") || empty2()}`, secs: [] };
+    const done = fixes.length ? `<div class="ci-banner"><b>${esc9(t("cpDone"))}</b>${fixes.map((f) => `<div class="ci-fact-fix"><span>${esc9(f.statement || f.changes.join("; "))}</span>${btn5(t("cpUndo"), `data-act="fact-undo" data-id="${esc9(f.id)}"`)}</div>`).join("")}</div>` : "";
+    return { html: `<div class="ci-meta ci-fact-hint">${esc9(t("factHint"))}</div>${done}${cards.join("") || empty2()}`, secs: [] };
   }
   function history2(v) {
-    return { html: v.occurrences.slice().reverse().map((o) => item(`h-${o.id}`, `<span class="ci-meta ci-when">${esc8(o.before ? t("ciUndated").replace("{t}", o.before) : o.time)}</span><span class="ci-title">${esc8(o.title)}</span>${chip4(o.origin, o.origin === "player" ? "accent" : "muted")}`, esc8(o.account))).join("") || empty2(), secs: [] };
+    return { html: v.occurrences.slice().reverse().map((o) => item(`h-${o.id}`, `<span class="ci-meta ci-when">${esc9(o.before ? t("ciUndated").replace("{t}", o.before) : o.time)}</span><span class="ci-title">${esc9(o.title)}</span>${chip4(o.origin, o.origin === "player" ? "accent" : "muted")}`, esc9(o.account))).join("") || empty2(), secs: [] };
   }
   function deviations(v) {
-    return { html: v.deviations.map((x) => item(`dv-${x.id}`, `<span class="ci-title">${esc8(x.title)}</span>${chip4(x.disposition, "warn")}`, esc8(x.reason))).join("") || empty2(), secs: [] };
+    return { html: v.deviations.map((x) => item(`dv-${x.id}`, `<span class="ci-title">${esc9(x.title)}</span>${chip4(x.disposition, "warn")}`, esc9(x.reason))).join("") || empty2(), secs: [] };
   }
   function anchors(v, spoilers) {
     const tone = (s) => s === "occurred" ? "ok" : s === "pending" ? "muted" : s === "due" ? "accent" : "warn";
     if (!spoilers) {
-      return { html: v.anchors.map((a) => item(`an-${a.id}`, `<span class="ci-title">${esc8("\u2022\u2022\u2022")}</span>${chip4(a.status, tone(a.status))}<span class="ci-meta">${esc8(a.when)}</span>`, esc8(a.required))).join("") || empty2(), secs: [] };
+      return { html: v.anchors.map((a) => item(`an-${a.id}`, `<span class="ci-title">${esc9("\u2022\u2022\u2022")}</span>${chip4(a.status, tone(a.status))}<span class="ci-meta">${esc9(a.when)}</span>`, esc9(a.required))).join("") || empty2(), secs: [] };
     }
     const anchorTier = (a) => {
       if (!("erosionTier" in a) || !a.erosionTier) return null;
@@ -80795,12 +86137,12 @@ function createInspector(d) {
     return {
       html: v.anchors.map((a) => {
         const er = a.status === "pending" || a.status === "due" ? anchorTier(a) : null;
-        const badge = er ? `<span class="ci-anchor-erosion" data-tier="${er.tier}">${esc8(er.label)}</span>` : "";
-        const reasons = er && "erosionReasons" in a && Array.isArray(a.erosionReasons) && a.erosionReasons.length ? `<div class="ci-anchor-erosion-reason">${esc8(a.erosionReasons.join("\uFF1B"))}</div>` : "";
+        const badge = er ? `<span class="ci-anchor-erosion" data-tier="${er.tier}">${esc9(er.label)}</span>` : "";
+        const reasons = er && "erosionReasons" in a && Array.isArray(a.erosionReasons) && a.erosionReasons.length ? `<div class="ci-anchor-erosion-reason">${esc9(a.erosionReasons.join("\uFF1B"))}</div>` : "";
         return item(
           `an-${a.id}`,
-          `<span class="ci-title">${esc8(a.title)}</span>${chip4(a.status, tone(a.status))}${badge}<span class="ci-meta">${esc8(a.when)}</span>`,
-          `${esc8(a.required)}${reasons}`
+          `<span class="ci-title">${esc9(a.title)}</span>${chip4(a.status, tone(a.status))}${badge}<span class="ci-meta">${esc9(a.when)}</span>`,
+          `${esc9(a.required)}${reasons}`
         );
       }).join("") || empty2(),
       secs: []
@@ -80808,7 +86150,7 @@ function createInspector(d) {
   }
   function debug(v) {
     const c = camp();
-    const block = (key2, label4, text2) => fold3(`dbg-${key2}`, label4, `<pre class="ci-pre">${esc8(text2)}</pre>`);
+    const block = (key2, label4, text2) => fold3(`dbg-${key2}`, label4, `<pre class="ci-pre">${esc9(text2)}</pre>`);
     return {
       html: block("turn", "Last turn", E2().lastReport || "\u2014") + block("op", "Last operation", JSON.stringify(v.lastTrace, null, 1)) + block("prompt", "Final draft prompt (as sent)", JSON.stringify(d.lastDraftPrompt(), null, 1)) + block("manifests", "Coverage manifests", JSON.stringify(v.manifests, null, 1)) + block("raw", "Raw campaign JSON", JSON.stringify({ ...c, packSnapshot: "[omitted]" }, null, 1).slice(0, 2e5)),
       secs: []
@@ -80840,16 +86182,16 @@ function createInspector(d) {
       { label: t("ciNavEngine"), items: [["plan", t("tabPlan"), ""], ...E2().settings.debug ? [["debug", t("tabDebug"), ""]] : []] }
     ];
     const ids = groups3.flatMap((g) => g.items.map((x) => x[0]));
-    const chooser = `<select class="ci-chooser text_pole" aria-label="${esc8(t("wlNav"))}">${groups3.map((g) => {
-      const options2 = g.items.map(([id2, label4, b]) => `<option value="${id2}" ${id2 === tab ? "selected" : ""}>${esc8(label4)}${b ? " \xB7 " + b.replace(/<[^>]+>/g, "") : ""}</option>`).join("");
-      return g.label ? `<optgroup label="${esc8(g.label)}">${options2}</optgroup>` : options2;
+    const chooser = `<select class="ci-chooser text_pole" aria-label="${esc9(t("wlNav"))}">${groups3.map((g) => {
+      const options2 = g.items.map(([id2, label4, b]) => `<option value="${id2}" ${id2 === tab ? "selected" : ""}>${esc9(label4)}${b ? " \xB7 " + b.replace(/<[^>]+>/g, "") : ""}</option>`).join("");
+      return g.label ? `<optgroup label="${esc9(g.label)}">${options2}</optgroup>` : options2;
     }).join("")}</select>`;
-    return { ids, html: chooser + groups3.map((g) => `<div class="ci-nav-g">${g.label ? `<div class="ci-nav-l ci-nav-group" role="presentation" aria-hidden="true">${esc8(g.label)}</div>` : ""}${g.items.map(([id2, label4, b]) => `<button type="button" class="ci-nav-i ci-nav-item${id2 === tab ? " ci-on" : ""}" data-tab="${id2}"><span>${esc8(label4)}</span>${b}</button>`).join("")}</div>`).join("") };
+    return { ids, html: chooser + groups3.map((g) => `<div class="ci-nav-g">${g.label ? `<div class="ci-nav-l ci-nav-group" role="presentation" aria-hidden="true">${esc9(g.label)}</div>` : ""}${g.items.map(([id2, label4, b]) => `<button type="button" class="ci-nav-i ci-nav-item${id2 === tab ? " ci-on" : ""}" data-tab="${id2}"><span>${esc9(label4)}</span>${b}</button>`).join("")}</div>`).join("") };
   }
   function page(v, spoilers) {
     const ni = v.integration;
     const needNi = ["identity", "ties", "contacts", "decisions", "world"];
-    if (needNi.includes(tab) && !ni) return { html: `<div class="ci-empty">${esc8(t("niOff"))}</div>`, secs: [] };
+    if (needNi.includes(tab) && !ni) return { html: `<div class="ci-empty">${esc9(t("niOff"))}</div>`, secs: [] };
     switch (tab) {
       case "identity":
         return identity2(ni);
@@ -80888,7 +86230,7 @@ function createInspector(d) {
       case "anchors":
         return anchors(v, spoilers);
       case "plan":
-        return { html: `<pre class="ci-pre">${esc8(JSON.stringify(v.plan, null, 1))}</pre>`, secs: [] };
+        return { html: `<pre class="ci-pre">${esc9(JSON.stringify(v.plan, null, 1))}</pre>`, secs: [] };
       case "debug":
         return debug(v);
       default:
@@ -80942,14 +86284,14 @@ function createInspector(d) {
       tab = "overview";
       n = nav(v, ni);
     }
-    const pg = v ? page(v, spoilers) : { html: `<div class="ci-empty">${esc8(E2().status.message || t("phase_reconciling"))}</div>`, secs: [] };
-    const head = `<div class="ci-headbar"><div class="ci-heading"><b>${esc8(t("inspect"))}</b>${v ? `<span class="ci-clock">\u23F1 ${esc8(v.time)}</span>` : ""}</div>
+    const pg = v ? page(v, spoilers) : { html: `<div class="ci-empty">${esc9(E2().status.message || t("phase_reconciling"))}</div>`, secs: [] };
+    const head = `<div class="ci-headbar"><div class="ci-heading"><b>${esc9(t("inspect"))}</b>${v ? `<span class="ci-clock">\u23F1 ${esc9(v.time)}</span>` : ""}</div>
       <div class="ci-ws-slot"${headerAddon ? "" : " hidden"}></div>
-      ${v ? `<button class="menu_button ci-btn ci-nsfw${E2().nsfwMode() ? " ci-nsfw-on" : ""}" data-act="nsfw" title="${esc8(t("nsfwTip"))}">${esc8(t(E2().nsfwMode() ? "nsfwOn" : "nsfwOff"))}</button>` : ""}
-      <label class="ci-spoil" title="${esc8(t("spoilers"))}"><input type="checkbox" data-act="spoilers" ${spoilers ? "checked" : ""}><span>${esc8(t("ciSpoilers"))}</span></label>
-      <button class="menu_button ci-x" data-act="close" title="${esc8(t("ciClose"))}" aria-label="${esc8(t("ciClose"))}">${CLOSE_ICON3}</button></div>`;
-    const tools2 = `<div class="ci-tools"><div class="ci-search"><input class="text_pole ci-filter" type="search" placeholder="${esc8(t("ciFilter"))}" value="${esc8(filters.get(tab) || "")}"><span class="ci-count"></span></div>${pg.secs.length > 1 ? `<div class="ci-jumps">${pg.secs.map((x) => `<button class="ci-jump" data-jump="${x.id}">${esc8(x.label)}</button>`).join("")}</div>` : ""}</div>`;
-    const main = `<div class="ci-page">${pg.html}<div class="ci-empty ci-nomatch" hidden>${esc8(t("ciNoMatch"))}</div></div>`;
+      ${v ? `<button class="menu_button ci-btn ci-nsfw${E2().nsfwMode() ? " ci-nsfw-on" : ""}" data-act="nsfw" title="${esc9(t("nsfwTip"))}">${esc9(t(E2().nsfwMode() ? "nsfwOn" : "nsfwOff"))}</button>` : ""}
+      <label class="ci-spoil" title="${esc9(t("spoilers"))}"><input type="checkbox" data-act="spoilers" ${spoilers ? "checked" : ""}><span>${esc9(t("ciSpoilers"))}</span></label>
+      <button class="menu_button ci-x" data-act="close" title="${esc9(t("ciClose"))}" aria-label="${esc9(t("ciClose"))}">${CLOSE_ICON3}</button></div>`;
+    const tools2 = `<div class="ci-tools"><div class="ci-search"><input class="text_pole ci-filter" type="search" placeholder="${esc9(t("ciFilter"))}" value="${esc9(filters.get(tab) || "")}"><span class="ci-count"></span></div>${pg.secs.length > 1 ? `<div class="ci-jumps">${pg.secs.map((x) => `<button class="ci-jump" data-jump="${x.id}">${esc9(x.label)}</button>`).join("")}</div>` : ""}</div>`;
+    const main = `<div class="ci-page">${pg.html}<div class="ci-empty ci-nomatch" hidden>${esc9(t("ciNoMatch"))}</div></div>`;
     const html = `${head}<div class="ci-grid"><nav class="ci-nav">${n.html}</nav><div class="ci-main">${tools2}<div class="ci-scroll">${main}</div></div></div>`;
     if (!force && html === lastHtml && tab === lastTab) return;
     const sc = el.querySelector(".ci-scroll");
@@ -89457,7 +94799,7 @@ var globalListenersDoc = null;
 function registerWorkspaceNav(handlers) {
   activeHandlers = handlers;
 }
-var esc9 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc10 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 function closeAllMoreMenus(except) {
   if (typeof document === "undefined") return;
   const openWraps = document.querySelectorAll(".ce-ws-more.is-open");
@@ -89511,10 +94853,10 @@ function renderWorkspaceNavHtml(current, enabled2) {
       `data-ws-target="${item3.id}"`,
       item3.requiresEnabled ? 'data-requires-enabled="true"' : "",
       isCurrent ? 'aria-current="page"' : "",
-      blocked2 ? `disabled aria-disabled="true" title="${esc9(disabledTitle)}"` : "",
+      blocked2 ? `disabled aria-disabled="true" title="${esc10(disabledTitle)}"` : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<button ${attrs}>${esc9(itemLabel(item3, isEn))}</button>`;
+    return `<button ${attrs}>${esc10(itemLabel(item3, isEn))}</button>`;
   }).join("");
   const moreBtns = MORE_WORKSPACE_ITEMS.map((item3) => {
     const isCurrent = item3.id === current;
@@ -89528,10 +94870,10 @@ function renderWorkspaceNavHtml(current, enabled2) {
       `data-ws-target="${item3.id}"`,
       item3.requiresEnabled ? 'data-requires-enabled="true"' : "",
       isCurrent ? 'aria-current="page"' : "",
-      blocked2 ? `disabled aria-disabled="true" title="${esc9(disabledTitle)}"` : "",
+      blocked2 ? `disabled aria-disabled="true" title="${esc10(disabledTitle)}"` : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<button ${attrs}>${esc9(itemLabel(item3, isEn))}</button>`;
+    return `<button ${attrs}>${esc10(itemLabel(item3, isEn))}</button>`;
   }).join("");
   const selectOption = (item3) => {
     const isCurrent = item3.id === current;
@@ -89544,10 +94886,10 @@ function renderWorkspaceNavHtml(current, enabled2) {
       blocked2 ? "disabled" : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<option ${attrs}>${esc9(itemLabel(item3, isEn))}</option>`;
+    return `<option ${attrs}>${esc10(itemLabel(item3, isEn))}</option>`;
   };
-  const workshopPlaceholder = current === "workshop" ? `<option value="workshop" selected>${esc9(isEn ? "AI Workshop" : "AI \u5DE5\u4F5C\u53F0")}</option>` : "";
-  return `<div class="ce-ws-nav" role="navigation" aria-label="${esc9(navAria)}" data-ws-current="${esc9(current)}"><div class="ce-ws-desktop">` + primaryBtns + `<div class="ce-ws-more"><button type="button" class="ce-ws-btn ce-ws-more-btn${moreHasCurrent ? " is-active" : ""}" data-ws-more aria-haspopup="menu" aria-expanded="false">${esc9(moreLabel)}</button><div class="ce-ws-more-menu" role="menu" hidden>${moreBtns}</div></div></div><select class="ce-ws-select" aria-label="${esc9(navAria)}">` + workshopPlaceholder + PRIMARY_WORKSPACE_ITEMS.map(selectOption).join("") + `<optgroup label="${esc9(moreGroupLabel)}">${MORE_WORKSPACE_ITEMS.map(selectOption).join("")}</optgroup></select></div>`;
+  const workshopPlaceholder = current === "workshop" ? `<option value="workshop" selected>${esc10(isEn ? "AI Workshop" : "AI \u5DE5\u4F5C\u53F0")}</option>` : "";
+  return `<div class="ce-ws-nav" role="navigation" aria-label="${esc10(navAria)}" data-ws-current="${esc10(current)}"><div class="ce-ws-desktop">` + primaryBtns + `<div class="ce-ws-more"><button type="button" class="ce-ws-btn ce-ws-more-btn${moreHasCurrent ? " is-active" : ""}" data-ws-more aria-haspopup="menu" aria-expanded="false">${esc10(moreLabel)}</button><div class="ce-ws-more-menu" role="menu" hidden>${moreBtns}</div></div></div><select class="ce-ws-select" aria-label="${esc10(navAria)}">` + workshopPlaceholder + PRIMARY_WORKSPACE_ITEMS.map(selectOption).join("") + `<optgroup label="${esc10(moreGroupLabel)}">${MORE_WORKSPACE_ITEMS.map(selectOption).join("")}</optgroup></select></div>`;
 }
 function mountWorkspaceNav(slot, current, handlersOverride) {
   if (!slot) return null;
@@ -89772,7 +95114,7 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 `;
 
 // src/hosts/sillytavern/monitor-ui.ts
-var esc10 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc11 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var stamp2 = (ms) => new Date(ms).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 var memory = /^(db_|lane_|vector_|assets|reduce|review_reduce|delivery|protect|select|terms|retrieve|review_lookup|assemble|recall|skip)/;
 var pending = (e) => e.steps.filter((s) => s.state === "pending");
@@ -89787,9 +95129,9 @@ function stepRow(s, i, e, opened) {
     caption(s) ? "\n\u4E8B\u4EF6\u6807\u9898\uFF08\u53EA\u5728\u672C\u9875\u663E\u793A\uFF0C\u4E0D\u5199\u5165\u62A5\u544A\uFF09\n" + caption(s) : ""
   ].filter(Boolean).join("\n");
   return `<details class="step" data-state="${s.state}" data-index="${i}" ${opened ? "open" : ""}>
-    <summary class="summary"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${esc10(label3(s.key))}${s.attempt ? " \xB7 \u7B2C" + s.attempt + "\u6B21" : ""}</span>
+    <summary class="summary"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${esc11(label3(s.key))}${s.attempt ? " \xB7 \u7B2C" + s.attempt + "\u6B21" : ""}</span>
     <span class="state">${states[s.state]}</span><span class="time" ${s.ms == null ? 'data-since="' + (e.started + s.at) + '"' : ""}>${duration(s.ms ?? Date.now() - e.started - s.at)}</span></summary>
-    <div class="sub">${esc10(detail)}</div></details>`;
+    <div class="sub">${esc11(detail)}</div></details>`;
 }
 function calls(e) {
   const count2 = (k) => e.calls.reduce((n, c) => n + (c[k] ?? 0), 0);
@@ -89798,8 +95140,8 @@ function calls(e) {
   const total = `<div class="box"><b>\u5DF2\u89C2\u5BDF\u5230 ${e.calls.length} \u6B21\u8BF7\u6C42</b>
 \u8F93\u5165 ${amount(e.calls.some((c) => c.input != null) ? count2("input") : void 0)} \xB7 \u8F93\u51FA ${amount(e.calls.some((c) => c.output != null) ? count2("output") : void 0)} Token
 ${prices === e.calls.length ? "\u8D39\u7528\u672A\u8FD4\u56DE" : "\u5DF2\u77E5\u8D39\u7528 " + money2(count2("usd")) + (e.calls.some((c) => c.estimated) ? "\uFF08\u542B\u4F30\u7B97\uFF09" : "") + " \xB7 " + prices + " \u6B21\u672A\u62A5\u4EF7"} \xB7 ${missing} \u6B21\u7528\u91CF\u672A\u8FD4\u56DE</div>`;
-  return (e.calls.length ? total : '<div class="box">\u6682\u65E0\u6A21\u578B\u8BF7\u6C42\u8BB0\u5F55</div>') + e.calls.map((c, i) => `<div class="box"><b>${i + 1}\u3000${esc10(label3(c.key))}</b> <span class="small">+${c.at} ms</span>${c.ms == null && !e.ended ? ' \xB7 <span data-since="' + (e.started + c.at) + '">' + duration(Date.now() - e.started - c.at) + "</span>" : ""}
-${esc10(describeCall(c))}</div>`).join("") + (e.metrics ? '<div class="small">' + esc10(e.metrics) + "</div>" : "");
+  return (e.calls.length ? total : '<div class="box">\u6682\u65E0\u6A21\u578B\u8BF7\u6C42\u8BB0\u5F55</div>') + e.calls.map((c, i) => `<div class="box"><b>${i + 1}\u3000${esc11(label3(c.key))}</b> <span class="small">+${c.at} ms</span>${c.ms == null && !e.ended ? ' \xB7 <span data-since="' + (e.started + c.at) + '">' + duration(Date.now() - e.started - c.at) + "</span>" : ""}
+${esc11(describeCall(c))}</div>`).join("") + (e.metrics ? '<div class="small">' + esc11(e.metrics) + "</div>" : "");
 }
 async function clipboard(text2, parent) {
   try {
@@ -90148,11 +95490,11 @@ var MonitorCenter = class {
     }
     slot.hidden = false;
     slot.innerHTML = `<section class="cm-backfill-banner" aria-live="polite">
-      <div class="cm-backfill-head"><span>${esc10(view.headline)}</span></div>
-      <div class="cm-backfill-bar" role="progressbar" aria-label="${esc10(view.ariaLabel)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${view.percent}">
+      <div class="cm-backfill-head"><span>${esc11(view.headline)}</span></div>
+      <div class="cm-backfill-bar" role="progressbar" aria-label="${esc11(view.ariaLabel)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${view.percent}">
         <div class="cm-backfill-fill" style="width:${view.percent}%"></div>
       </div>
-      <div class="cm-backfill-meta">${esc10(view.meta)}</div>
+      <div class="cm-backfill-meta">${esc11(view.meta)}</div>
     </section>`;
   }
   render() {
@@ -90183,15 +95525,15 @@ var MonitorCenter = class {
     d.querySelector('[data-do="preview"]').textContent = this.preview ? "\u8FD4\u56DE" : "\u9884\u89C8";
     const bar = d.querySelector(".bar");
     if (!e) {
-      bar.innerHTML = '<div><div class="headline ok">\u7B49\u5F85\u7B2C\u4E00\u6761\u8BB0\u5F55</div><div class="small">' + esc10(this.status()) + "</div></div>";
+      bar.innerHTML = '<div><div class="headline ok">\u7B49\u5F85\u7B2C\u4E00\u6761\u8BB0\u5F55</div><div class="small">' + esc11(this.status()) + "</div></div>";
       body2.innerHTML = '<div class="box"><b>\u53D1\u6D88\u606F\u540E\uFF0C\u70B9\u8FD9\u91CC\u770B\u5B9E\u65F6\u8FDB\u5EA6</b>\n\u4ECE\u8BFB\u53D6\u8F93\u5165\u5230\u4FDD\u5B58\u56DE\u590D\uFF0C\u6BCF\u4E2A\u5B9E\u9645\u6267\u884C\u7684\u6B65\u9AA4\u90FD\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002\u4E5F\u53EF\u4EE5\u5148\u5728\u300C\u4E16\u754C\u7EC7\u673A \u2192 \u8BB0\u5FC6\u534F\u4F5C\u300D\u91CC\u70B9\u300C\u4EC5\u67E5\u6570\u636E\u5E93\u300D\uFF0C\u67E5\u770B\u4E00\u6B21\u4E0D\u8C03\u7528\u6A21\u578B\u7684\u68C0\u7D22\u3002</div><div class="small">\u76D1\u63A7\u4ECE\u672C\u7248\u542F\u7528\u540E\u5F00\u59CB\u8BB0\u5F55\u3002' + (this.storageFailed ? "\u6D4F\u89C8\u5668\u6682\u65F6\u65E0\u6CD5\u4FDD\u5B58\u5386\u53F2\u3002" : "\u672C\u6D4F\u89C8\u5668\u6700\u591A\u4FDD\u7559 20 \u6B21\u8BB0\u5F55\u3002") + "</div>";
       return;
     }
     const live = pending(e), primary = live.at(-1), issues = e.steps.filter(issue).length;
     const state3 = stopped(e) ? "failed" : e.ended ? e.steps.some(issue) ? "fallback" : "ok" : "pending";
     bar.dataset.state = state3;
-    bar.innerHTML = `<div data-state="${state3}"><div class="headline tone">${esc10(outcome(e))}${primary ? " \xB7 " + esc10(label3(primary.key)) : stopped(e) && e.stop ? " \xB7 " + esc10(label3(e.stop)) : ""}</div>
-      <div class="small"><span>${esc10(opName(e.op))}</span><span> \xB7 ${esc10(stamp2(e.started))} \xB7 ${e.steps.length} \u6B65${live.length ? " \xB7 " + live.length + " \u9879\u8FDB\u884C\u4E2D" : ""}${issues ? " \xB7 " + issues + " \u9879\u5F02\u5E38" : ""}</span></div></div>
+    bar.innerHTML = `<div data-state="${state3}"><div class="headline tone">${esc11(outcome(e))}${primary ? " \xB7 " + esc11(label3(primary.key)) : stopped(e) && e.stop ? " \xB7 " + esc11(label3(e.stop)) : ""}</div>
+      <div class="small"><span>${esc11(opName(e.op))}</span><span> \xB7 ${esc11(stamp2(e.started))} \xB7 ${e.steps.length} \u6B65${live.length ? " \xB7 " + live.length + " \u9879\u8FDB\u884C\u4E2D" : ""}${issues ? " \xB7 " + issues + " \u9879\u5F02\u5E38" : ""}</span></div></div>
       ${this.selected && this.latest !== e ? '<button data-do="latest">\u56DE\u5230\u6700\u65B0</button>' : ""}
       <div class="bigtime" ${e.ended ? "" : 'data-since="' + e.started + '"'}>${duration((e.ended ?? Date.now()) - e.started)}</div>`;
     if (this.preview) {
@@ -90203,9 +95545,9 @@ var MonitorCenter = class {
     let html = "";
     if (this.tab === 3) {
       html = '<div class="box small">' + (this.storageFailed ? "\u5F53\u524D\u6D4F\u89C8\u5668\u5B58\u50A8\u4E0D\u53EF\u7528\uFF0C\u53EA\u80FD\u67E5\u770B\u672C\u9875\u8BB0\u5F55\u3002" : "\u6B64\u6D4F\u89C8\u5668\u4FDD\u7559\u6700\u8FD1 20 \u6B21\u64CD\u4F5C\u3002\u5207\u6362\u8BB0\u5F55\u540E\uFF0C\u5E95\u90E8\u6309\u94AE\u5BFC\u51FA\u9009\u4E2D\u7684\u64CD\u4F5C\u3002") + "</div>";
-      const history2 = this.entries.map((r, i) => this.historyFilter !== "\u5168\u90E8" && historyKind(r.op) !== this.historyFilter ? "" : `<button class="history" data-history="${i}" data-entry="${esc10(r.id)}">${r.id === this.entry?.id ? '<i aria-label="\u5F53\u524D\u8BB0\u5F55"></i>' : ""}<span><b>${esc10(opName(r.op))} \xB7 ${esc10(stamp2(r.started))}</b>
-        <span class="small">${r.steps.length} \u6B65 \xB7 \u7248\u672C ${esc10(r.revision)} \xB7 ${duration((r.ended ?? Date.now()) - r.started)}</span></span>
-        <span class="tone" style="color:${stopped(r) ? "var(--red)" : r.steps.some(issue) ? "var(--gold)" : "var(--mint)"}">${esc10(outcome(r))} \u203A</span></button>`).join("");
+      const history2 = this.entries.map((r, i) => this.historyFilter !== "\u5168\u90E8" && historyKind(r.op) !== this.historyFilter ? "" : `<button class="history" data-history="${i}" data-entry="${esc11(r.id)}">${r.id === this.entry?.id ? '<i aria-label="\u5F53\u524D\u8BB0\u5F55"></i>' : ""}<span><b>${esc11(opName(r.op))} \xB7 ${esc11(stamp2(r.started))}</b>
+        <span class="small">${r.steps.length} \u6B65 \xB7 \u7248\u672C ${esc11(r.revision)} \xB7 ${duration((r.ended ?? Date.now()) - r.started)}</span></span>
+        <span class="tone" style="color:${stopped(r) ? "var(--red)" : r.steps.some(issue) ? "var(--gold)" : "var(--mint)"}">${esc11(outcome(r))} \u203A</span></button>`).join("");
       html += history2 || '<div class="box small">\u5C1A\u65E0\u8FD9\u7C7B\u8BB0\u5F55</div>';
     } else if (this.tab === 1) html = calls(e);
     else {
@@ -90213,9 +95555,9 @@ var MonitorCenter = class {
       if (this.tab === 0) {
         if (problem2 || e.reason) {
           const tagHint = isTagOrThinkingIssue(e) && this.onOpenPrompts ? ' <button class="jump" data-do="open-prompts">\u53BB\u63D0\u793A\u8BCD\u7BA1\u7406\u8C03\u6574\u6807\u7B7E \u203A</button>' : "";
-          html += `<div class="box ${stopped(e) ? "problem" : "warn"}">${e.reason ? "<b>\u505C\u6B62\u4F4D\u7F6E \xB7 " + esc10(label3(e.stop || "operation")) + "</b>\n" + esc10(humanizeDetail(e.reason).slice(0, 360)) + "\n" : ""}${problem2 ? "<b>" + (problem2.state === "fixed" ? "\u9996\u6B21\u4FEE\u6B63" : "\u9996\u6B21\u5F02\u5E38") + " \xB7 #" + (first + 1) + " " + esc10(label3(problem2.key)) + "</b>\n" + esc10(humanizeDetail(problem2.detail || "").slice(0, 260)) + '\n<button class="jump" data-do="jump">\u5B9A\u4F4D\u8FD9\u4E00\u6B65 \u2193</button>' + tagHint : ""}</div>`;
+          html += `<div class="box ${stopped(e) ? "problem" : "warn"}">${e.reason ? "<b>\u505C\u6B62\u4F4D\u7F6E \xB7 " + esc11(label3(e.stop || "operation")) + "</b>\n" + esc11(humanizeDetail(e.reason).slice(0, 360)) + "\n" : ""}${problem2 ? "<b>" + (problem2.state === "fixed" ? "\u9996\u6B21\u4FEE\u6B63" : "\u9996\u6B21\u5F02\u5E38") + " \xB7 #" + (first + 1) + " " + esc11(label3(problem2.key)) + "</b>\n" + esc11(humanizeDetail(problem2.detail || "").slice(0, 260)) + '\n<button class="jump" data-do="jump">\u5B9A\u4F4D\u8FD9\u4E00\u6B65 \u2193</button>' + tagHint : ""}</div>`;
         }
-      } else html += '<div class="box small">\u5F53\u524D\u8FDE\u63A5 \xB7 ' + esc10(this.status()) + "\n\u4EE5\u4E0B\u4E3A\u6240\u9009\u64CD\u4F5C\u5F53\u65F6\u7684\u7B5B\u9009\u548C\u7CBE\u7B80\u8BB0\u5F55\u3002</div>";
+      } else html += '<div class="box small">\u5F53\u524D\u8FDE\u63A5 \xB7 ' + esc11(this.status()) + "\n\u4EE5\u4E0B\u4E3A\u6240\u9009\u64CD\u4F5C\u5F53\u65F6\u7684\u7B5B\u9009\u548C\u7CBE\u7B80\u8BB0\u5F55\u3002</div>";
       const groups3 = ["\u8FDB\u884C\u4E2D", "\u9700\u8981\u5904\u7406", "\u91CD\u8BD5\u3001\u56DE\u9000\u4E0E\u4FEE\u6B63", "\u5DF2\u7ED3\u675F"];
       let last2 = -1;
       const rows = progressRows(e, this.order).map(({ s, i, group }) => {
@@ -90225,7 +95567,7 @@ var MonitorCenter = class {
         return heading2 + stepRow(s, i, e, expanded.get(i) ?? (this.tab === 2 || this.problemsOnly));
       }).join("");
       html += rows || '<div class="box">\u5F53\u524D\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u6B65\u9AA4</div>';
-      if (this.tab === 0 && e.notes.length) html += '<div class="box small">' + esc10(e.notes.join("\n")) + "</div>";
+      if (this.tab === 0 && e.notes.length) html += '<div class="box small">' + esc11(e.notes.join("\n")) + "</div>";
     }
     body2.innerHTML = html;
     if (same && focus2) body2.querySelector('[data-index="' + focus2 + '"] summary')?.focus({ preventScroll: true });
@@ -92020,14 +97362,14 @@ function extractPayloads(raw2) {
 function checkBraceDepth(text2, maxDepth) {
   let depth = 0;
   let inStr = null;
-  let esc27 = false;
+  let esc28 = false;
   for (let i = 0; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc27) {
-        esc27 = false;
+      if (esc28) {
+        esc28 = false;
       } else if (ch === "\\") {
-        esc27 = true;
+        esc28 = true;
       } else if (ch === inStr) {
         inStr = null;
       }
@@ -92181,21 +97523,21 @@ var RelaxedJsonParser = class {
       if (ch === quote2) return out;
       if (ch === "\\") {
         if (this.pos >= this.len) return null;
-        const esc27 = this.src[this.pos++];
-        if (esc27 === '"' || esc27 === "'" || esc27 === "\\" || esc27 === "/") out += esc27;
-        else if (esc27 === "b") out += "\b";
-        else if (esc27 === "f") out += "\f";
-        else if (esc27 === "n") out += "\n";
-        else if (esc27 === "r") out += "\r";
-        else if (esc27 === "t") out += "	";
-        else if (esc27 === "u") {
+        const esc28 = this.src[this.pos++];
+        if (esc28 === '"' || esc28 === "'" || esc28 === "\\" || esc28 === "/") out += esc28;
+        else if (esc28 === "b") out += "\b";
+        else if (esc28 === "f") out += "\f";
+        else if (esc28 === "n") out += "\n";
+        else if (esc28 === "r") out += "\r";
+        else if (esc28 === "t") out += "	";
+        else if (esc28 === "u") {
           const hex = this.src.slice(this.pos, this.pos + 4);
           if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
           out += String.fromCharCode(parseInt(hex, 16));
           this.pos += 4;
-        } else if (esc27 === "\n") {
+        } else if (esc28 === "\n") {
         } else {
-          out += esc27;
+          out += esc28;
         }
       } else {
         if (ch === "\n" || ch === "\r") return null;
@@ -92399,16 +97741,16 @@ function tryParseRelaxedJson(text2, budget) {
 }
 function stripYamlComment(line2) {
   let quote2 = null;
-  let esc27 = false;
+  let esc28 = false;
   for (let i = 0; i < line2.length; i++) {
     const ch = line2[i];
     if (quote2) {
-      if (quote2 === '"' && esc27) {
-        esc27 = false;
+      if (quote2 === '"' && esc28) {
+        esc28 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc27 = true;
+        esc28 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -92432,16 +97774,16 @@ function hasYamlAnchorOrAlias(rawLines) {
   for (const rawLine of rawLines) {
     const line2 = stripYamlComment(rawLine);
     let quote2 = null;
-    let esc27 = false;
+    let esc28 = false;
     for (let i = 0; i < line2.length; i++) {
       const ch = line2[i];
       if (quote2) {
-        if (quote2 === '"' && esc27) {
-          esc27 = false;
+        if (quote2 === '"' && esc28) {
+          esc28 = false;
           continue;
         }
         if (quote2 === '"' && ch === "\\") {
-          esc27 = true;
+          esc28 = true;
           continue;
         }
         if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -92474,17 +97816,17 @@ function hasYamlAnchorOrAlias(rawLines) {
 }
 function splitYamlKeyValue(segment) {
   let quote2 = null;
-  let esc27 = false;
+  let esc28 = false;
   let colonIdx = -1;
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i];
     if (quote2) {
-      if (quote2 === '"' && esc27) {
-        esc27 = false;
+      if (quote2 === '"' && esc28) {
+        esc28 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc27 = true;
+        esc28 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && segment[i + 1] === "'") {
@@ -92551,16 +97893,16 @@ function parseYamlScalar(raw2, budget) {
 function flowBalanceDelta(s) {
   let delta = 0;
   let quote2 = null;
-  let esc27 = false;
+  let esc28 = false;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (quote2) {
-      if (quote2 === '"' && esc27) {
-        esc27 = false;
+      if (quote2 === '"' && esc28) {
+        esc28 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc27 = true;
+        esc28 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && s[i + 1] === "'") {
@@ -94208,21 +99550,21 @@ function parseJsStringLiteral(src, start2, end) {
       return { kind: "dynamic", value: "", end: tmplEnd };
     }
     if (ch === 92 && i + 1 < end) {
-      const esc27 = src.charCodeAt(i + 1);
+      const esc28 = src.charCodeAt(i + 1);
       let decoded = "";
       let advance = 2;
-      if (esc27 === 110) decoded = "\n";
-      else if (esc27 === 114) decoded = "\r";
-      else if (esc27 === 116) decoded = "	";
-      else if (esc27 === 98) decoded = "\b";
-      else if (esc27 === 102) decoded = "\f";
-      else if (esc27 === 118) decoded = "\v";
-      else if (esc27 === 48) decoded = "\0";
-      else if (esc27 === 10) decoded = "";
-      else if (esc27 === 13) {
+      if (esc28 === 110) decoded = "\n";
+      else if (esc28 === 114) decoded = "\r";
+      else if (esc28 === 116) decoded = "	";
+      else if (esc28 === 98) decoded = "\b";
+      else if (esc28 === 102) decoded = "\f";
+      else if (esc28 === 118) decoded = "\v";
+      else if (esc28 === 48) decoded = "\0";
+      else if (esc28 === 10) decoded = "";
+      else if (esc28 === 13) {
         decoded = "";
         if (i + 2 < end && src.charCodeAt(i + 2) === 10) advance = 3;
-      } else if (esc27 === 120 && i + 3 < end) {
+      } else if (esc28 === 120 && i + 3 < end) {
         const h1 = src.charCodeAt(i + 2);
         const h2 = src.charCodeAt(i + 3);
         if (isHexDigit(h1) && isHexDigit(h2)) {
@@ -94231,7 +99573,7 @@ function parseJsStringLiteral(src, start2, end) {
         } else {
           decoded = "x";
         }
-      } else if (esc27 === 117) {
+      } else if (esc28 === 117) {
         if (i + 2 < end && src.charCodeAt(i + 2) === 123) {
           const closeBrace = src.indexOf("}", i + 3);
           if (closeBrace !== -1 && closeBrace < end && closeBrace - (i + 3) >= 1 && closeBrace - (i + 3) <= 6) {
@@ -98084,7 +103426,7 @@ var KIND_BADGE = {
   validation: "\u683C\u5F0F\u6821\u9A8C",
   generic: "\u6267\u884C\u5F02\u5E38"
 };
-function esc11(value) {
+function esc12(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 var SAFE_ATTR_NAME = /^(?:data-[a-z0-9_-]+|aria-[a-z0-9_-]+|id|name|value|title|disabled)$/i;
@@ -98100,7 +103442,7 @@ function safeAttr(rawAttr) {
     if (name4.toLowerCase() === "disabled") {
       parts2.push("disabled");
     } else if (val !== void 0) {
-      parts2.push(`${name4}="${esc11(val)}"`);
+      parts2.push(`${name4}="${esc12(val)}"`);
     } else {
       parts2.push(`${name4}=""`);
     }
@@ -98270,7 +103612,7 @@ function renderActions(actions, containerClass, btnClass) {
   const buttons = actions.filter((a) => a && a.label).map((a) => {
     const attrs = safeAttr(a.attr);
     const cls = `${btnClass}${a.primary ? " ce-btn-primary" : ""}`;
-    return `<button type="button" class="${cls}"${attrs ? " " + attrs : ""}>${esc11(a.label)}</button>`;
+    return `<button type="button" class="${cls}"${attrs ? " " + attrs : ""}>${esc12(a.label)}</button>`;
   }).join("");
   return buttons ? `<div class="${containerClass}">${buttons}</div>` : "";
 }
@@ -98290,15 +103632,15 @@ function renderErrorCard(err, opts) {
   const headline = formatErrorHeadline(opts?.titlePrefix, info.title);
   const actionsHtml = renderActions(opts?.actions, "ce-err-actions", "ce-err-btn");
   const rawContent = info.raw || "\u65E0\u9644\u52A0\u539F\u59CB\u62A5\u9519\u4FE1\u606F\u3002";
-  return `<div class="ce-err-card${opts?.compact ? " ce-err-compact" : ""}" data-err-kind="${esc11(info.kind)}" role="alert">
+  return `<div class="ce-err-card${opts?.compact ? " ce-err-compact" : ""}" data-err-kind="${esc12(info.kind)}" role="alert">
   <div class="ce-err-head">
-    <span class="ce-err-badge">${esc11(KIND_BADGE[info.kind])}</span>
-    <strong class="ce-err-title">${esc11(headline)}</strong>
+    <span class="ce-err-badge">${esc12(KIND_BADGE[info.kind])}</span>
+    <strong class="ce-err-title">${esc12(headline)}</strong>
   </div>
-  <p class="ce-err-reason">${esc11(info.reason)}</p>
-  <p class="ce-err-suggestion">\u5904\u7406\u5EFA\u8BAE\uFF1A${esc11(info.suggestion)}</p>
+  <p class="ce-err-reason">${esc12(info.reason)}</p>
+  <p class="ce-err-suggestion">\u5904\u7406\u5EFA\u8BAE\uFF1A${esc12(info.suggestion)}</p>
   ${actionsHtml}
-  <details class="ce-err-raw"><summary>\u67E5\u770B\u539F\u59CB\u62A5\u9519\u8BE6\u60C5</summary><pre>${esc11(rawContent)}</pre></details>
+  <details class="ce-err-raw"><summary>\u67E5\u770B\u539F\u59CB\u62A5\u9519\u8BE6\u60C5</summary><pre>${esc12(rawContent)}</pre></details>
 </div>`;
 }
 function renderEmptyState(opts) {
@@ -98307,8 +103649,8 @@ function renderEmptyState(opts) {
   const actionsHtml = renderActions(opts.actions, "ce-empty-actions", "ce-empty-btn");
   return `<div class="ce-empty-state" role="status">
   <div class="ce-empty-icon">${symbol(iconName)}</div>
-  <strong class="ce-empty-title">${esc11(opts.title)}</strong>
-  <p class="ce-empty-desc">${esc11(opts.desc)}</p>
+  <strong class="ce-empty-title">${esc12(opts.title)}</strong>
+  <p class="ce-empty-desc">${esc12(opts.desc)}</p>
   ${actionsHtml}
 </div>`;
 }
@@ -98321,14 +103663,14 @@ function renderPartialBanner(opts) {
   const tone = running2 ? "is-running" : failed > 0 ? "is-warn" : "is-ok";
   const statusText = running2 ? failed > 0 ? `\u8FDB\u884C\u4E2D \xB7 \u5DF2\u53D1\u73B0 ${failed} \u6BB5\u5931\u8D25` : "\u8FDB\u884C\u4E2D" : failed > 0 ? `\u6709 ${failed} \u6BB5\u5931\u8D25\u5F85\u5904\u7406` : total > 0 && ok >= total ? "\u5168\u90E8\u5B8C\u6210" : "\u672C\u8F6E\u5DF2\u7ED3\u675F";
   const retryAttrs = !running2 && failed > 0 && opts.retryAttr ? safeAttr(opts.retryAttr) : "";
-  const retryBtn = retryAttrs ? `<div class="ce-partial-actions"><button type="button" class="ce-partial-btn ce-btn-primary" ${retryAttrs}>${esc11(
+  const retryBtn = retryAttrs ? `<div class="ce-partial-actions"><button type="button" class="ce-partial-btn ce-btn-primary" ${retryAttrs}>${esc12(
     opts.retryLabel || `\u4EC5\u91CD\u8BD5\u5931\u8D25\u7247\u6BB5\uFF08${failed} \u6BB5\uFF09`
   )}</button></div>` : "";
   return `<div class="ce-partial-bar ${tone}" role="status" data-partial-failed="${failed}">
   <div class="ce-partial-main">
     <div class="ce-partial-head">
-      <strong class="ce-partial-label">${esc11(opts.label)}</strong>
-      <span class="ce-partial-status">${esc11(statusText)}</span>
+      <strong class="ce-partial-label">${esc12(opts.label)}</strong>
+      <span class="ce-partial-status">${esc12(statusText)}</span>
     </div>
     <div class="ce-partial-stats">
       <span>\u6210\u529F <b class="ce-partial-ok">${ok}</b> \u6BB5</span>
@@ -98446,7 +103788,7 @@ function computeSourceBookTogglePlan(rows, draftMuted, editableBooks) {
     enableCount
   };
 }
-var esc12 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc13 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var MVU_PROTECT_RE = /\[InitVar\]|\bstat_data\b|\bgetMvuData\b|\bsetMvuData\b|<\s*\/?\s*(?:UpdateVariable|JSONPatch|StatusPlaceHolder|StatusBar|status_current_variable|initvar)\b/i;
 var MECHANISM_TITLE_RE = /initvar|mvu[_ -]?(?:update|plot|init)|变量更新|变量列表|变量初始化|变量结构|变量格式|状态栏|行动选项|文风|写作风格|叙事风格|排版规则|格式规范|\b(?:status[ _-]?(?:bar|panel|hud|window|box|display|block|widget|format|template|tag|var|variable|update|schema|ui|placeholder)|player[ _-]?status|hud[ _-]?status|(?:action|choice|option|reply)[ _-]?selection|selection[ _-]?(?:bar|panel|menu|box|list|options?|choices?|prompt|format|rules?|tag|ui)|writing[ _-]?style|narrative[ _-]?style|prose[ _-]?style|output[ _-]?format|format(?:ting)?[ _-]?rules?)\b/i;
 var MECHANISM_BARE_TITLE_RE = /^\s*(?:[\[【<])?\s*(?:status|selection|options|choices|hud)\s*(?:[\]】>])?\s*$/i;
@@ -99063,17 +104405,17 @@ async function openLoreManager(host2, engine2, opts) {
       const lockCheck = busy || (r.sourceDisabled || !r.localMuteSupported) && !checked;
       return `<article class="ce-lm-item ${checked ? "is-muted" : ""} ${r.sourceDisabled || !r.localMuteSupported ? "is-off" : ""}">
           <label class="ce-lm-check">
-            <input type="checkbox" data-key="${esc12(r.key)}" ${checked ? "checked" : ""} ${lockCheck ? "disabled" : ""}>
-            <span class="ce-lm-title"><b>${esc12(r.title)}</b> <small>${esc12(r.book)} \xB7 #${esc12(r.uid)}${r.constant ? " \xB7 \u5E38\u9A7B" : ""}</small></span>
+            <input type="checkbox" data-key="${esc13(r.key)}" ${checked ? "checked" : ""} ${lockCheck ? "disabled" : ""}>
+            <span class="ce-lm-title"><b>${esc13(r.title)}</b> <small>${esc13(r.book)} \xB7 #${esc13(r.uid)}${r.constant ? " \xB7 \u5E38\u9A7B" : ""}</small></span>
           </label>
           <div class="ce-lm-meta">
-            <span class="${badgeClass}">${esc12(r.categoryLabel)}</span>
+            <span class="${badgeClass}">${esc13(r.categoryLabel)}</span>
             ${stateBadge}
             <small>${r.chars} \u5B57 \xB7 \u7EA6 ${r.tokens} Token</small>
           </div>
           <details class="ce-lm-preview"><summary>\u67E5\u770B\u6B63\u6587\u6458\u5F55\u4E0E\u5224\u65AD\u7406\u7531</summary>
-            <small>${esc12(r.reason)}${r.keys.length ? " \xB7 \u89E6\u53D1\u8BCD\uFF1A" + esc12(r.keys.slice(0, 8).join("\u3001")) : ""}</small>
-            <pre>${esc12(snippet || "\uFF08\u7A7A\u6761\u76EE\uFF09")}</pre>
+            <small>${esc13(r.reason)}${r.keys.length ? " \xB7 \u89E6\u53D1\u8BCD\uFF1A" + esc13(r.keys.slice(0, 8).join("\u3001")) : ""}</small>
+            <pre>${esc13(snippet || "\uFF08\u7A7A\u6761\u76EE\uFF09")}</pre>
           </details>
         </article>`;
     }).join("");
@@ -99116,7 +104458,7 @@ async function openLoreManager(host2, engine2, opts) {
       backedUpBooks = [];
       find("#ce-lm-sub").textContent = `${loaded.title} \xB7 ${loaded.books.length} \u672C\u4E16\u754C\u4E66`;
       const prevBook = bookSel.value;
-      bookSel.innerHTML = '<option value="">\u5168\u90E8\u4E16\u754C\u4E66</option>' + loaded.books.map((b) => `<option value="${esc12(b.name)}">${esc12(b.name)}\uFF08${esc12(b.role)}\uFF09</option>`).join("");
+      bookSel.innerHTML = '<option value="">\u5168\u90E8\u4E16\u754C\u4E66</option>' + loaded.books.map((b) => `<option value="${esc13(b.name)}">${esc13(b.name)}\uFF08${esc13(b.role)}\uFF09</option>`).join("");
       if (prevBook && loaded.books.some((b) => b.name === prevBook)) bookSel.value = prevBook;
       if (loaded.errors.length && rows.length === 0) {
         loadError = buildLoreReadError(
@@ -100414,7 +105756,7 @@ function activePrompts(host2, s) {
   const { keys: keys4, trial } = identity(host2);
   return policyFor(s.promptBook, keys4, trial, host2.getCampaign()?.workshopPanel?.promptNotes);
 }
-var esc13 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc14 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function preview2(engine2, k, p, sub = 0, pacing) {
   if (k === "recall") {
     const l = lanes2[sub];
@@ -100448,13 +105790,13 @@ function openPrompts(host2, engine2, settings) {
         <select id="cp-rule" aria-label="\u672C\u6B65\u9AA4\u65B9\u6848"><option value="">\u8DDF\u968F\u65B9\u6848</option><option value="legacy">\u672C\u9879\u7528\u539F\u7248</option><option value="guided">\u672C\u9879\u7528\u534F\u4F5C\u7248</option></select>
       </div>
       <div class="cp-caption"></div>
-      <div class="cp-pacing" role="radiogroup" aria-label="${esc13(t("pacingTitle"))}">
+      <div class="cp-pacing" role="radiogroup" aria-label="${esc14(t("pacingTitle"))}">
         <div class="cp-pacing-head">
-          <span class="cp-pacing-head-title">${esc13(t("pacingTitle"))}</span>
-          <small class="cp-pacing-scope">${esc13(camp ? t("pacingCurrent") : t("pacingDefault"))}</small>
+          <span class="cp-pacing-head-title">${esc14(t("pacingTitle"))}</span>
+          <small class="cp-pacing-scope">${esc14(camp ? t("pacingCurrent") : t("pacingDefault"))}</small>
         </div>
-        <div class="cp-pacing-grid">${NARRATIVE_PACINGS.map((tier) => `<button type="button" class="cp-pacing-card" data-pacing="${tier}" role="radio" aria-checked="false"><span class="cp-pacing-title">${esc13(t("pacing_" + tier))}</span><span class="cp-pacing-desc">${esc13(t("pacingDesc_" + tier))}</span></button>`).join("")}</div>
-        <small class="cp-pacing-note">${esc13(t("pacingRedline"))}</small>
+        <div class="cp-pacing-grid">${NARRATIVE_PACINGS.map((tier) => `<button type="button" class="cp-pacing-card" data-pacing="${tier}" role="radio" aria-checked="false"><span class="cp-pacing-title">${esc14(t("pacing_" + tier))}</span><span class="cp-pacing-desc">${esc14(t("pacingDesc_" + tier))}</span></button>`).join("")}</div>
+        <small class="cp-pacing-note">${esc14(t("pacingRedline"))}</small>
       </div>
       <div class="cp-editor">
         <label for="cp-note">\u8865\u5145\u89C4\u5219</label><span class="cp-counter"></span>
@@ -100851,7 +106193,7 @@ function openPrompts(host2, engine2, settings) {
 }
 
 // src/hosts/sillytavern/checkup-ui.ts
-var esc14 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc15 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 function collectCheckupItems(input2) {
   const items3 = [];
   const diff = input2.worldbookDiff;
@@ -101281,7 +106623,7 @@ async function openCheckup(host2, engine2, deps) {
         <span>\u4E25\u683C\u4FDD\u6301\u505C\u7528 ${plan3.totalKeptDisabled} \u6761</span>
         <span>\u8DF3\u8FC7\u672A\u8BB0\u5F55 ${plan3.totalSkippedUnrecorded} \u6761</span>
       </div>
-      ${notes.map((line2) => `<p class="ce-ck-confirm-note">${esc14(line2)}</p>`).join("")}
+      ${notes.map((line2) => `<p class="ce-ck-confirm-note">${esc15(line2)}</p>`).join("")}
       <div class="ce-ck-inline-actions">
         <button type="button" class="ce-ck-primary" data-ck="swapRestoreConfirm" ${confirmDisabled}>\u4E0B\u8F7D\u5907\u4EFD\u5E76\u6062\u590D\u5F00\u5173</button>
         <button type="button" data-ck="swapRestoreCancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
@@ -101358,24 +106700,24 @@ async function openCheckup(host2, engine2, deps) {
               <button type="button" class="ce-ck-primary" data-ck="incrementalSync" ${busy ? "disabled" : ""}>\u4E00\u952E\u589E\u91CF\u540C\u6B65\u5230\u672C\u5C40</button>
             </div>`;
         } else {
-          control = `<span class="ce-ck-done">${esc14(it.actionLabel || "\u5DF2\u5C31\u7EEA")}</span>`;
+          control = `<span class="ce-ck-done">${esc15(it.actionLabel || "\u5DF2\u5C31\u7EEA")}</span>`;
         }
       } else if (it.autoFixable) {
-        control = `<label class="ce-ck-pick"><input type="checkbox" data-pick="${it.id}" ${selected.has(it.id) ? "checked" : ""} ${busy ? "disabled" : ""}><span>${esc14(it.actionLabel)}</span></label>`;
+        control = `<label class="ce-ck-pick"><input type="checkbox" data-pick="${it.id}" ${selected.has(it.id) ? "checked" : ""} ${busy ? "disabled" : ""}><span>${esc15(it.actionLabel)}</span></label>`;
       } else if (it.id === "card_bridge" && it.severity !== "ok") {
-        control = `<button type="button" data-jump="bridge" ${busy ? "disabled" : ""}>${esc14(it.actionLabel)}</button>`;
+        control = `<button type="button" data-jump="bridge" ${busy ? "disabled" : ""}>${esc15(it.actionLabel)}</button>`;
       } else if (it.id === "sql_atlas_sync" && it.severity !== "ok" && lastScan?.dbAtlas?.text) {
-        control = `<button type="button" class="ce-ck-primary" data-jump="sync" ${busy ? "disabled" : ""}>${esc14(it.actionLabel)}</button>`;
+        control = `<button type="button" class="ce-ck-primary" data-jump="sync" ${busy ? "disabled" : ""}>${esc15(it.actionLabel)}</button>`;
       } else {
-        control = `<span class="ce-ck-done">${esc14(it.actionLabel)}</span>`;
+        control = `<span class="ce-ck-done">${esc15(it.actionLabel)}</span>`;
       }
       const confirmHtml = isSwap && pendingRestorePlan ? renderRestoreConfirm(pendingRestorePlan) : "";
       return `<article class="${cardClasses}" data-check-id="${it.id}">
           <div class="ce-ck-head">
             <span class="ce-ck-badge">${icon}</span>
-            <strong>${esc14(it.title)}</strong>
+            <strong>${esc15(it.title)}</strong>
           </div>
-          <p>${esc14(it.detail)}</p>
+          <p>${esc15(it.detail)}</p>
           <div class="ce-ck-foot">${control}</div>
           ${confirmHtml}
         </article>`;
@@ -101949,7 +107291,7 @@ function floatingPosition(root) {
 }
 
 // src/hosts/sillytavern/overview.ts
-var esc15 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc16 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function carried(items3, player) {
   const byId = new Map(items3.map((x) => [x.id, x]));
   return items3.filter((x) => {
@@ -102181,7 +107523,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     el(".co-pulse-text").textContent = showPulse ? `${lwUnread} \u6761\u65B0\u98CE\u95FB` : "";
     el("[data-card]").hidden = !bridge;
     el("[data-bridge] small").textContent = bridge && bridge.floor >= 0 ? "#" + bridge.floor + " \xB7 \u56DE\u590D " + (bridge.swipe + 1) : "";
-    el(".co-variables").innerHTML = bridge?.rows.map((r) => `<div><small>${esc15(r.label)}</small><div>${esc15(r.value ?? "\u672C\u6761\u7F3A\u5931")}</div></div>`).join("") || "";
+    el(".co-variables").innerHTML = bridge?.rows.map((r) => `<div><small>${esc16(r.label)}</small><div>${esc16(r.value ?? "\u672C\u6761\u7F3A\u5931")}</div></div>`).join("") || "";
     el(".co-money").parentElement.hidden = !!bridge?.money;
     el(".co-bag").parentElement.hidden = !!bridge?.items;
     previous = current;
@@ -102196,13 +107538,13 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       el(".co-beat-title").textContent = data.nextBeat.title;
     }
     el("[data-count]").textContent = data?.names ? "\u540C\u884C " + data.names.length + " \u4EBA" : "";
-    el(".co-cast").innerHTML = data?.names?.length ? data.names.map((n) => '<button type="button" class="co-cast-chip" data-cast="' + esc15(n) + '" title="\u70B9\u51FB\u5728\u4E16\u754C\u7EBF\u4E2D\u7B5B\u9009\u8BE5\u89D2\u8272">' + esc15(n) + "</button>").join("") : data?.names ? "\u5F53\u524D\u53EA\u6709\u73A9\u5BB6" : "\u672C\u8F6E\u5C1A\u672A\u786E\u8BA4";
+    el(".co-cast").innerHTML = data?.names?.length ? data.names.map((n) => '<button type="button" class="co-cast-chip" data-cast="' + esc16(n) + '" title="\u70B9\u51FB\u5728\u4E16\u754C\u7EBF\u4E2D\u7B5B\u9009\u8BE5\u89D2\u8272">' + esc16(n) + "</button>").join("") : data?.names ? "\u5F53\u524D\u53EA\u6709\u73A9\u5BB6" : "\u672C\u8F6E\u5C1A\u672A\u786E\u8BA4";
     const cardMoney = data?.player && !bridge?.money && !data.wallets.length && ref?.wallets.length;
     const cardItems = data?.player && !bridge?.items && !data.bag.length && ref?.items.length;
     const source = "\u539F\u5361\u53EA\u8BFB \xB7 #" + ref?.floor;
     el(".co-owner").textContent = !data ? "\u6B63\u5728\u6838\u5BF9\u672C\u5C40\u8BB0\u5F55" : !data.player ? "\u5C1A\u672A\u7ED1\u5B9A\u73A9\u5BB6" : data.player + " \xB7 \u968F\u8EAB " + data.bag.length + " \u9879" + (data.issues ? " \xB7 \u6709\u8BB0\u5F55\u5F85\u6838\u5BF9" : "");
     if (cardItems) el(".co-owner").textContent = source + " \xB7 " + (ref?.limited ? "\u5DF2\u5217\u51FA " : "") + cardItems + " \u79CD\u7269\u54C1";
-    el(".co-money").innerHTML = data?.wallets.length ? data.wallets.map((a) => "<div><span>" + esc15(a.name) + "</span><strong>" + balance(a.cents) + " <small>" + esc15(a.currency) + "</small></strong></div>").join("") : cardMoney ? esc15(source) + ref.wallets.map((w) => "<div><span>" + esc15(w.name) + "</span><strong>" + esc15(w.tag) + "</strong></div>").join("") : data?.player ? "\u672A\u767B\u8BB0\u8D26\u6237\uFF0C\u4F59\u989D\u672A\u77E5" : "\u7B49\u5F85\u672C\u5C40\u8D26\u6237";
+    el(".co-money").innerHTML = data?.wallets.length ? data.wallets.map((a) => "<div><span>" + esc16(a.name) + "</span><strong>" + balance(a.cents) + " <small>" + esc16(a.currency) + "</small></strong></div>").join("") : cardMoney ? esc16(source) + ref.wallets.map((w) => "<div><span>" + esc16(w.name) + "</span><strong>" + esc16(w.tag) + "</strong></div>").join("") : data?.player ? "\u672A\u767B\u8BB0\u8D26\u6237\uFF0C\u4F59\u989D\u672A\u77E5" : "\u7B49\u5F85\u672C\u5C40\u8D26\u6237";
     const activeDebts = data?.debts ?? [];
     el("[data-debts]").hidden = !activeDebts.length || !!bridge?.money;
     el("[data-debts-count]").textContent = activeDebts.length ? activeDebts.length + " \u7B14" : "";
@@ -102210,32 +107552,32 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     el(".co-debts").innerHTML = activeDebts.length ? activeDebts.map((d) => {
       const partyMeta = d.direction === "\u6B20" ? "\u501F\u6B3E\u65B9 " + d.borrowerName + " \u2192 \u51FA\u501F\u65B9 " + d.lenderName : "\u51FA\u501F\u65B9 " + d.lenderName + " \u2192 \u501F\u6B3E\u65B9 " + d.borrowerName;
       const meta = [partyMeta, d.purseName ? "\u8D26\u6237 " + d.purseName : "", d.isExternal ? "\u5916\u90E8\u5F80\u6765" : ""].filter(Boolean).join(" \xB7 ");
-      return `<details data-debt="${esc15(d.id)}" ${expandedDebts.has(d.id) ? "open" : ""}>
-        <summary>${symbol("arrow")}<span class="co-debt-main"><em class="co-debt-dir" data-dir="${d.direction === "\u6B20" ? "owe" : "lend"}">${d.direction}</em><span class="co-debt-who">${esc15(d.counterparty)}</span>${d.isExternal ? '<i class="co-badge-ext">\u5916\u90E8</i>' : ""}${d.terms ? '<i class="co-badge-terms">\u542B\u6761\u6B3E</i>' : ""}</span><b>${balance(d.remaining)}${d.currency ? " <small>" + esc15(d.currency) + "</small>" : ""}</b></summary>
-        <div><p class="co-debt-meta">${esc15(meta)}</p>${d.terms ? '<p class="co-debt-terms">' + esc15(d.terms) + "</p>" : '<p class="co-debt-empty">\u65E0\u9644\u52A0\u6761\u6B3E</p>'}<button type="button" data-debt-open="${esc15(d.id)}">\u524D\u5F80\u501F\u8D37\u7BA1\u7406</button></div></details>`;
+      return `<details data-debt="${esc16(d.id)}" ${expandedDebts.has(d.id) ? "open" : ""}>
+        <summary>${symbol("arrow")}<span class="co-debt-main"><em class="co-debt-dir" data-dir="${d.direction === "\u6B20" ? "owe" : "lend"}">${d.direction}</em><span class="co-debt-who">${esc16(d.counterparty)}</span>${d.isExternal ? '<i class="co-badge-ext">\u5916\u90E8</i>' : ""}${d.terms ? '<i class="co-badge-terms">\u542B\u6761\u6B3E</i>' : ""}</span><b>${balance(d.remaining)}${d.currency ? " <small>" + esc16(d.currency) + "</small>" : ""}</b></summary>
+        <div><p class="co-debt-meta">${esc16(meta)}</p>${d.terms ? '<p class="co-debt-terms">' + esc16(d.terms) + "</p>" : '<p class="co-debt-empty">\u65E0\u9644\u52A0\u6761\u6B3E</p>'}<button type="button" data-debt-open="${esc16(d.id)}">\u524D\u5F80\u501F\u8D37\u7BA1\u7406</button></div></details>`;
     }).join("") : "";
     const activeHolds = data?.holds ?? [];
     el("[data-holds]").hidden = !activeHolds.length || !!bridge?.money && !!bridge?.items;
     el("[data-holds-count]").textContent = activeHolds.length ? activeHolds.length + " \u9879" : "";
     el(".co-holds").innerHTML = activeHolds.length ? activeHolds.slice(0, 3).map(
-      (h) => `<div class="co-hold-row"><div class="co-hold-top"><span class="co-hold-pill">${esc15(h.pill)}</span><strong class="co-hold-val">${esc15(h.value)}${h.unit ? " <small>" + esc15(h.unit) + "</small>" : ""}</strong></div><div class="co-hold-route">${esc15(h.route)}</div>${h.reason ? '<small class="co-hold-reason">' + esc15(h.reason) + "</small>" : ""}</div>`
+      (h) => `<div class="co-hold-row"><div class="co-hold-top"><span class="co-hold-pill">${esc16(h.pill)}</span><strong class="co-hold-val">${esc16(h.value)}${h.unit ? " <small>" + esc16(h.unit) + "</small>" : ""}</strong></div><div class="co-hold-route">${esc16(h.route)}</div>${h.reason ? '<small class="co-hold-reason">' + esc16(h.reason) + "</small>" : ""}</div>`
     ).join("") + (activeHolds.length > 3 ? `<div class="co-holds-more">\u5176\u4F59 ${activeHolds.length - 3} \u9879\uFF0C\u70B9\u6807\u9898\u5904\u7406</div>` : "") : "";
     const expanded = new Set([...root.querySelectorAll(".co-bag details[open]")].map((d) => d.dataset.item));
     el(".co-bag").innerHTML = data?.bag.length ? data.bag.map((x) => {
       const note2 = x.first?.note;
       const evidence3 = x.first ? "\u767B\u8BB0\u4E8E #" + x.first.floor + (note2 ? " \xB7 " + note2 : "") : "";
       const latest2 = x.last && x.last !== x.first ? "\u6700\u8FD1\u53D8\u52A8 #" + x.last.floor + " \xB7 " + x.last.text + (x.last.note ? " \xB7 " + x.last.note : "") : "";
-      return `<details data-item="${esc15(x.id)}" ${expanded.has(x.id) ? "open" : ""}>
-        <summary>${symbol("arrow")}<span>${esc15(x.name)}</span>${x.slot ? "<em>" + esc15(x.slot) + "</em>" : ""}<b>\xD7 ${x.count}</b></summary>
-        <div><b>${esc15(x.condition || x.description)}</b>
-        ${x.condition ? "<p>" + esc15(x.description) + "</p>" : ""}
-        ${evidence3 ? "<p>" + esc15(evidence3) + "</p>" : ""}${latest2 ? "<p>" + esc15(latest2) + "</p>" : ""}
-        <button type="button" data-describe="${esc15(x.id)}">${x.condition ? "\u7F16\u8F91\u8BF4\u660E\u4E0E\u72B6\u6001" : "\u8865\u5145\u7269\u54C1\u8BF4\u660E"}</button></div></details>`;
+      return `<details data-item="${esc16(x.id)}" ${expanded.has(x.id) ? "open" : ""}>
+        <summary>${symbol("arrow")}<span>${esc16(x.name)}</span>${x.slot ? "<em>" + esc16(x.slot) + "</em>" : ""}<b>\xD7 ${x.count}</b></summary>
+        <div><b>${esc16(x.condition || x.description)}</b>
+        ${x.condition ? "<p>" + esc16(x.description) + "</p>" : ""}
+        ${evidence3 ? "<p>" + esc16(evidence3) + "</p>" : ""}${latest2 ? "<p>" + esc16(latest2) + "</p>" : ""}
+        <button type="button" data-describe="${esc16(x.id)}">${x.condition ? "\u7F16\u8F91\u8BF4\u660E\u4E0E\u72B6\u6001" : "\u8865\u5145\u7269\u54C1\u8BF4\u660E"}</button></div></details>`;
     }).join("") : cardItems ? ref.items.map((x, i) => {
       const key2 = "card:" + ref.floor + ":" + ref.swipe + ":" + i + ":" + x.name;
-      return `<details data-item="${esc15(key2)}" ${expanded.has(key2) ? "open" : ""}>
-        <summary>${symbol("arrow")}<span>${esc15(x.name)}</span><b>${esc15(x.tag)}</b></summary>
-        <div>${esc15(x.detail || "\u539F\u5361\u672A\u63D0\u4F9B\u8BF4\u660E")}</div></details>`;
+      return `<details data-item="${esc16(key2)}" ${expanded.has(key2) ? "open" : ""}>
+        <summary>${symbol("arrow")}<span>${esc16(x.name)}</span><b>${esc16(x.tag)}</b></summary>
+        <div>${esc16(x.detail || "\u539F\u5361\u672A\u63D0\u4F9B\u8BF4\u660E")}</div></details>`;
     }).join("") : data?.player ? "\u6682\u65E0\u968F\u8EAB\u7269\u54C1" : "";
   }
   function paint2() {
@@ -102517,7 +107859,7 @@ function readAssetReference(c, saved) {
 }
 
 // src/hosts/sillytavern/player-identity-ui.ts
-var esc16 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc17 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var pageSize = 12;
 function identityPage(view, query, page) {
   const q = query.trim().toLowerCase();
@@ -102529,10 +107871,10 @@ function identityPage(view, query, page) {
 }
 function identityRecord(row2, pick) {
   return `<article>
-    <div><b>${esc16(row2.name)}</b>${row2.matched ? "<span>\u540D\u79F0\u5339\u914D</span>" : ""}</div>
+    <div><b>${esc17(row2.name)}</b>${row2.matched ? "<span>\u540D\u79F0\u5339\u914D</span>" : ""}</div>
     <small>\u53C2\u4E0E\u4E8B\u4EF6 ${row2.events} \u6761 \xB7 \u5173\u7CFB\u5BF9\u8C61 ${row2.relations} \u4EBA</small>
-    <p>${esc16(row2.description || "\u6CA1\u6709\u4EBA\u7269\u7B80\u4ECB\uFF0C\u8BF7\u6838\u5BF9\u4EBA\u7269\u7F16\u53F7\u3002")}</p>
-    ${pick === void 0 ? "<small>\u4EBA\u7269\u7F16\u53F7\u3000" + esc16(row2.id) + "</small>" : '<button type="button" data-pick="' + pick + '">\u6838\u5BF9\u8EAB\u4EFD</button>'}
+    <p>${esc17(row2.description || "\u6CA1\u6709\u4EBA\u7269\u7B80\u4ECB\uFF0C\u8BF7\u6838\u5BF9\u4EBA\u7269\u7F16\u53F7\u3002")}</p>
+    ${pick === void 0 ? "<small>\u4EBA\u7269\u7F16\u53F7\u3000" + esc17(row2.id) + "</small>" : '<button type="button" data-pick="' + pick + '">\u6838\u5BF9\u8EAB\u4EFD</button>'}
   </article>`;
 }
 function openPlayerIdentity(engine2) {
@@ -102582,10 +107924,10 @@ function openPlayerIdentity(engine2) {
     const expected = campaign, view = initial;
     const signature = () => JSON.stringify([expected.revision, expected.transcriptFingerprint, expected.playerIdentity, expected.packHash, engine2.host?.integrity?.(), engine2.epoch]);
     const opened = signature();
-    const title3 = "<h3>\u672C\u5C40\u73A9\u5BB6 \xB7 " + esc16(view.playerName) + "</h3>";
+    const title3 = "<h3>\u672C\u5C40\u73A9\u5BB6 \xB7 " + esc17(view.playerName) + "</h3>";
     const linked = view.sourceId;
     const source = linked && view.candidates.find((row2) => row2.id === linked);
-    const current = source ? identityRecord(source) : "<p>\u672A\u627E\u5230\u539F\u4EBA\u7269\uFF0C\u5DF2\u5173\u8054\u7F16\u53F7\u4E3A " + esc16(linked || "") + "\u3002</p>";
+    const current = source ? identityRecord(source) : "<p>\u672A\u627E\u5230\u539F\u4EBA\u7269\uFF0C\u5DF2\u5173\u8054\u7F16\u53F7\u4E3A " + esc17(linked || "") + "\u3002</p>";
     function review(row2) {
       screen("");
       main.innerHTML = title3 + (row2 ? identityRecord(row2) : current) + "<p>" + (row2 ? "\u786E\u8BA4\u540E\uFF0C\u8FD9\u540D\u4EBA\u7269\u7684\u4E8B\u4EF6\u4E0E\u5173\u7CFB\u4F1A\u5F52\u5230\u672C\u5C40\u73A9\u5BB6\u540D\u4E0B\u3002\u540C\u540D\u4EBA\u7269\u4E5F\u53EF\u80FD\u662F\u4E0D\u540C\u7684\u4EBA\uFF0C\u8BF7\u5148\u6838\u5BF9\u3002\u968F\u65F6\u53EF\u4EE5\u89E3\u9664\u5173\u8054\u3002" : "\u89E3\u9664\u540E\uFF0C\u4E24\u4E2A\u4EBA\u7269\u7684\u4E8B\u4EF6\u4E0E\u5173\u7CFB\u4F1A\u518D\u6B21\u5206\u5F00\u663E\u793A\u3002") + '</p><p class="pi-note">' + hint + "</p>";
@@ -104162,7 +109504,7 @@ async function orderFromBooks(rows) {
 }
 
 // src/hosts/sillytavern/original-order-ui.ts
-var esc17 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc18 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var matchKey = (s) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 var pageSize2 = 14;
 var sidePageSize = 20;
@@ -104211,7 +109553,7 @@ function paginateSideLines(items3, page, size2 = sidePageSize) {
 function extraRowMeta(row2) {
   if (!row2.story) return '<span class="oo-unclassified">\u672A\u5206\u7C7B</span> \xB7 \u672A\u6392\u5165\u4E3B\u7EBF';
   if (row2.story.kind === "side") return '<span class="oo-side-tag">\u652F\u7EBF</span> \xB7 \u672A\u6392\u5165\u4E3B\u7EBF';
-  return esc17(storyLabels[row2.story.kind] || row2.story.kind) + " \xB7 \u672A\u6392\u5165\u4E3B\u7EBF";
+  return esc18(storyLabels[row2.story.kind] || row2.story.kind) + " \xB7 \u672A\u6392\u5165\u4E3B\u7EBF";
 }
 var explain = "\u6B63\u6587\u91CC\u771F\u6B63\u53D1\u751F\u4E86\u8FD9\u4EF6\u4E8B\uFF0C\u5BA1\u6838\u53C8\u628A\u5B83\u5BF9\u5E94\u5230\u672C\u5C40\u4E8B\u4EF6\uFF0C\u624D\u4F1A\u63A8\u8FDB\u3002\u8DEF\u8FC7\u3001\u8DF3\u8FC7\u65F6\u95F4\u3001\u8BA1\u5212\u3001\u56DE\u5FC6\u3001\u652F\u5F00\u4EBA\u7269\u6216\u53EA\u770B\u8D44\u6599\uFF0C\u90FD\u4E0D\u4F1A\u63A8\u8FDB\u3002";
 function previewOrder2(order, done) {
@@ -104300,9 +109642,9 @@ function storyCatalogue(pane, rows, saved, classes, current) {
     list2.innerHTML = items3.slice(index * pageSize2, (index + 1) * pageSize2).map(
       ({ row: row2, rank, kind, reason }) => `<article data-kind="${kind}"><div><b>${storyLabels[kind]} \xB7 ${row2.story?.manual ? "\u624B\u52A8" : row2.story ? "\u5DF2\u4FDD\u5B58" : "\u5EFA\u8BAE"}</b>
         <small>${rank ? "\u7B2C " + rank + " \u5E55" : fixedDate(row2) ? "\u56FA\u5B9A\u65E5\u671F" : "\u672A\u5165\u987A\u4F4D"}</small></div>
-        <strong>${esc17(row2.title)}</strong><p>${esc17(reason)}</p>
-        <small>\u6765\u6E90\u3000${esc17(row2.source || "\u672A\u6CE8\u660E")}</small>
-        <details><summary>\u539F\u4F5C\u6458\u8981</summary><p>${esc17(row2.summary)}</p></details></article>`
+        <strong>${esc18(row2.title)}</strong><p>${esc18(reason)}</p>
+        <small>\u6765\u6E90\u3000${esc18(row2.source || "\u672A\u6CE8\u660E")}</small>
+        <details><summary>\u539F\u4F5C\u6458\u8981</summary><p>${esc18(row2.summary)}</p></details></article>`
     ).join("") || renderEmptyState({
       title: search2.value.trim() ? `\u672A\u641C\u7D22\u5230\u5305\u542B\u300C${search2.value.trim()}\u300D\u7684\u5267\u60C5` : "\u5F53\u524D\u5206\u7C7B\u7B5B\u9009\u4E0B\u6682\u65E0\u5267\u60C5",
       desc: "\u53EF\u4EE5\u8C03\u6574\u67E5\u770B\u8303\u56F4\u3001\u5207\u6362\u5267\u60C5\u5206\u7C7B\uFF0C\u6216\u4E00\u952E\u6E05\u7A7A\u7B5B\u9009\u6761\u4EF6\u67E5\u770B\u5168\u90E8\u6761\u76EE\u3002",
@@ -104402,13 +109744,13 @@ function sideLinesView(pane, rows, campaign, engine2, baseline, current, onBack)
     nav.querySelector("small").textContent = `${page + 1} / ${slice.pages} \u9875 \xB7 ${slice.total} \u6761`;
     list2.innerHTML = slice.items.map((c) => `<article class="oo-side-card" data-status="${c.status}">
       <div><span class="oo-side-status" data-status="${c.status}">${c.statusLabel}</span>
-        <small>${esc17(sideCategoryLabels[c.line.category] || "\u652F\u7EBF")}</small></div>
-      <strong>${esc17(c.line.title)}</strong>
+        <small>${esc18(sideCategoryLabels[c.line.category] || "\u652F\u7EBF")}</small></div>
+      <strong>${esc18(c.line.title)}</strong>
       <div class="oo-side-progress">\u5DF2\u5B8C\u6210 ${c.doneCount} / ${c.totalCount} \u6B65</div>
-      ${c.nextTitle ? `<p>\u4E0B\u4E00\u6B65\uFF1A${esc17(c.nextTitle)}</p>` : ""}
-      ${c.line.summary ? `<p>${esc17(c.line.summary)}</p>` : ""}
-      ${c.reason ? `<small>${esc17(c.reason)}</small>` : ""}
-      ${c.line.source ? `<small>\u6765\u6E90\u3000${esc17(c.line.source)}</small>` : ""}
+      ${c.nextTitle ? `<p>\u4E0B\u4E00\u6B65\uFF1A${esc18(c.nextTitle)}</p>` : ""}
+      ${c.line.summary ? `<p>${esc18(c.line.summary)}</p>` : ""}
+      ${c.reason ? `<small>${esc18(c.reason)}</small>` : ""}
+      ${c.line.source ? `<small>\u6765\u6E90\u3000${esc18(c.line.source)}</small>` : ""}
     </article>`).join("") || (cards.length ? renderEmptyState({
       title: search2.value.trim() ? `\u672A\u627E\u5230\u5305\u542B\u300C${search2.value.trim()}\u300D\u7684\u72EC\u7ACB\u652F\u7EBF` : "\u5F53\u524D\u72B6\u6001\u4E0B\u6CA1\u6709\u72EC\u7ACB\u652F\u7EBF",
       desc: "\u53EF\u4EE5\u6E05\u7A7A\u641C\u7D22\u8BCD\u4E0E\u72B6\u6001\u7B5B\u9009\uFF0C\u91CD\u65B0\u67E5\u770B\u672C\u5C40\u5168\u90E8\u72EC\u7ACB\u652F\u7EBF\u3002",
@@ -104586,7 +109928,7 @@ function openOriginalOrder(engine2, openWorldline) {
     const restarting = (o) => !!o?.restart && o.restart !== baseline?.restart;
     const progressFor = (o) => previewOrder2(o, (o && engine2.originalProgress(o)?.done) ?? /* @__PURE__ */ new Set());
     let query = "", filter = "all", page = 0;
-    const date3 = (row2) => esc17(formatTick(row2.tick, expected.binding.originDate)) + (/推定/.test(row2.timeNote) ? "\uFF08\u63A8\u5B9A\uFF09" : "");
+    const date3 = (row2) => esc18(formatTick(row2.tick, expected.binding.originDate)) + (/推定/.test(row2.timeNote) ? "\uFF08\u63A8\u5B9A\uFF09" : "");
     const dateHelp = (row2) => /时刻\s*·\s*(?:原文|手动修改)(?:\s|$)/.test(row2.timeNote) ? "\u65E5\u671F\u968F\u5267\u60C5\u63A8\u8FDB\uFF0C\u4FDD\u7559\u660E\u786E\u7684\u65F6\u523B\u3002" : "\u65E5\u5386\u6A21\u5F0F\u7684\u63A8\u5B9A\u65F6\u95F4\uFF0C\u4E0D\u5F71\u54CD\u987A\u4F4D\u3002";
     const rowsChanged = () => JSON.stringify(draftRows) !== JSON.stringify(rows);
     const changed2 = () => JSON.stringify(draft) !== JSON.stringify(baseline) || rowsChanged();
@@ -104678,8 +110020,8 @@ function openOriginalOrder(engine2, openWorldline) {
     sideBtn.onclick = () => {
       void openOverlay("sides", sideBtn);
     };
-    const detail = (row2) => `<h3>${esc17(row2.title)}</h3><p>${esc17(row2.summary)}</p>
-      <small>\u539F\u4F5C\u53C2\u8003\u65F6\u95F4\u3000${date3(row2)}\u3000${dateHelp(row2)}</small>${row2.source ? "<small>\u6765\u6E90\u3000" + esc17(row2.source) + "</small>" : ""}`;
+    const detail = (row2) => `<h3>${esc18(row2.title)}</h3><p>${esc18(row2.summary)}</p>
+      <small>\u539F\u4F5C\u53C2\u8003\u65F6\u95F4\u3000${date3(row2)}\u3000${dateHelp(row2)}</small>${row2.source ? "<small>\u6765\u6E90\u3000" + esc18(row2.source) + "</small>" : ""}`;
     function confirmation(order) {
       clearEditTimer();
       inspect.hidden = sideBtn.hidden = true;
@@ -104691,7 +110033,7 @@ function openOriginalOrder(engine2, openWorldline) {
       const next = preview3.next ? rowMap.get(preview3.next) : void 0;
       main.innerHTML = `<section class="oo-review"><h2>${order ? "\u786E\u8BA4\u6309\u5267\u60C5\u63A8\u8FDB" : "\u786E\u8BA4\u6539\u56DE\u6309\u65E5\u5386\u53C2\u8003"}</h2>
         <div class="oo-confirm-error" hidden></div>
-        ${order ? `<p>\u4FDD\u5B58\u540E\uFF0C\u4ECE\u300C${esc17(first?.title || "")}\u300D\u5F00\u59CB\u53C2\u8003\u539F\u4F5C\u3002\u8D77\u70B9\u524D\u7684 ${preview3.paused} \u5E55\u6682\u653E\uFF0C\u4E0D\u4F1A\u56E0\u6B64\u7B97\u4F5C\u5DF2\u5B8C\u6210\u3002${preview3.skipped ? `\u624B\u52A8\u8DF3\u8FC7 ${preview3.skipped} \u5E55\u3002` : ""}${rowsChanged() ? "\u542B\u4E3B\u7EBF/\u652F\u7EBF\u5F52\u5C5E\u8C03\u6574\u3002" : ""}</p>
+        ${order ? `<p>\u4FDD\u5B58\u540E\uFF0C\u4ECE\u300C${esc18(first?.title || "")}\u300D\u5F00\u59CB\u53C2\u8003\u539F\u4F5C\u3002\u8D77\u70B9\u524D\u7684 ${preview3.paused} \u5E55\u6682\u653E\uFF0C\u4E0D\u4F1A\u56E0\u6B64\u7B97\u4F5C\u5DF2\u5B8C\u6210\u3002${preview3.skipped ? `\u624B\u52A8\u8DF3\u8FC7 ${preview3.skipped} \u5E55\u3002` : ""}${rowsChanged() ? "\u542B\u4E3B\u7EBF/\u652F\u7EBF\u5F52\u5C5E\u8C03\u6574\u3002" : ""}</p>
           ${restarting(order) ? '<p class="oo-caution">\u4F60\u9009\u62E9\u4E86\u5DF2\u63A8\u8FDB\u7684\u5267\u60C5\u4F5C\u4E3A\u65B0\u8D77\u70B9\u3002\u4FDD\u5B58\u540E\u4F1A\u4ECE\u8FD9\u91CC\u91CD\u65B0\u8BA1\u7B97\u8FDB\u5EA6\uFF0C\u8FC7\u53BB\u7684\u804A\u5929\u8BB0\u5F55\u4ECD\u4F1A\u4FDD\u7559\u3002</p>' : ""}
           <article><b>\u9884\u8BA1\u4E0B\u4E00\u5E55</b>${next ? detail(next) : "<p>\u5F53\u524D\u987A\u4F4D\u5DF2\u5168\u90E8\u63A8\u8FDB\u3002</p>"}</article>
           <p>${explain}</p>` : "<p>\u4FDD\u5B58\u540E\u4F1A\u6E05\u9664\u672C\u5C40\u7684\u987A\u4F4D\u8BBE\u7F6E\uFF0C\u6539\u4E3A\u53C2\u8003\u6E38\u620F\u65E5\u671F\u9644\u8FD1\u7684\u539F\u4F5C\u5267\u60C5\u3002\u672A\u4FDD\u5B58\u7684\u8D77\u70B9\u548C\u9009\u5165\u987A\u4F4D\u7684\u8C03\u6574\u4E5F\u5C06\u653E\u5F03\u3002</p>"}
@@ -104760,7 +110102,7 @@ function openOriginalOrder(engine2, openWorldline) {
           <div><small>\u8D77\u70B9\u524D\u6682\u653E</small><strong>${preview3.paused}</strong></div>
           <div><small>${preview3.skipped ? "\u5DF2\u8DF3\u8FC7" : "\u961F\u5217\u603B\u5E55"}</small><strong>${preview3.skipped || preview3.phases.size}</strong></div>
         </div>
-        ${first ? '<p class="oo-first">\u8D77\u70B9\u3000' + esc17(first.title) + "</p>" : ""}
+        ${first ? '<p class="oo-first">\u8D77\u70B9\u3000' + esc18(first.title) + "</p>" : ""}
         ${restarting(draft) ? '<p class="oo-caution">\u5C06\u4ECE\u6240\u9009\u5267\u60C5\u91CD\u65B0\u8BA1\u7B97\u8FDB\u5EA6\uFF0C\u65E7\u804A\u5929\u4ECD\u4FDD\u7559\u3002</p>' : ""}
         <article><b>${baseline && !changed2() ? "\u4E0B\u4E00\u5E55" : "\u9884\u8BA1\u4E0B\u4E00\u5E55"}</b>
           ${next ? detail(next) + '<button type="button" class="oo-locate">\u5B9A\u4F4D\u4E0B\u4E00\u5E55</button>' : draft ? "<p>\u5F53\u524D\u987A\u4F4D\u5DF2\u5168\u90E8\u63A8\u8FDB\u3002</p>" : "<p>\u6682\u65F6\u6CA1\u6709\u5EFA\u8BAE\u5267\u60C5\u3002\u53EF\u4EE5\u5148\u5728\u300C\u53EF\u52A0\u5165\u300D\u91CC\u627E\u4E00\u5E55\u3002</p>"}</article>
@@ -104798,8 +110140,8 @@ function openOriginalOrder(engine2, openWorldline) {
           const isManualDone = !!draft?.manualDone?.includes(row2.id);
           const isManualSkipped = !!draft?.manualSkipped?.includes(row2.id);
           return `<article data-phase="${phase}"${unclassified ? ' data-unclassified="true"' : ""}><div><b>${labels3[phase]}${origin ? " \xB7 \u8D77\u70B9" : ""}${isManualDone ? " \xB7 \u624B\u52A8" : ""}</b>
-            <small>${meta}</small></div><strong>${esc17(row2.title)}</strong>
-            <p>${esc17(row2.summary)}</p><div>
+            <small>${meta}</small></div><strong>${esc18(row2.title)}</strong>
+            <p>${esc18(row2.summary)}</p><div>
               ${referenceOnly(row2) ? "<small>\u8FD9\u6761\u8D44\u6599\u4E0D\u53C2\u4E0E\u4E3B\u7EBF\u63A8\u8FDB\u3002</small>" : phase === "fixed" ? "<small>\u56FA\u5B9A\u65E5\u671F\u4E0D\u4F1A\u968F\u987A\u4F4D\u8C03\u6574\u3002</small>" : origin && phase !== "done" ? "" : `<button type="button" data-start="${i}">${phase === "extra" ? "\u52A0\u5165\u5E76\u8BBE\u4E3A\u8D77\u70B9" : phase === "done" ? "\u4ECE\u6B64\u91CD\u65B0\u63A8\u8FDB" : "\u8BBE\u4E3A\u5267\u60C5\u8D77\u70B9"}</button>`}
               ${!referenceOnly(row2) && phase === "extra" && draft ? `<button type="button" data-insert="${i}">${next ? "\u63D2\u5230\u4E0B\u4E00\u5E55\u524D" : "\u52A0\u5165\u987A\u4F4D\u672B\u5C3E"}</button>` : ""}
               ${!referenceOnly(row2) && (phase === "next" || phase === "pending") && inDraftOrder ? `<button type="button" data-mark-done="${i}">\u6807\u4E3A\u5DF2\u5B8C\u6210</button><button type="button" data-mark-skip="${i}">\u8DF3\u8FC7\u6B64\u5E55</button>` : ""}
@@ -105001,8 +110343,8 @@ function ensureBridgeExtraStyle() {
 #ce-bridge #cb-list .ce-empty-btn{grid-template-columns:none;text-align:center}`;
   document.head.appendChild(st);
 }
-var esc18 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-var option2 = (k, t2, v) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc18(t2)}</option>`;
+var esc19 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var option2 = (k, t2, v) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc19(t2)}</option>`;
 var sourceName = (f) => f.source === "panel" ? "\u72B6\u6001\u680F \xB7 " + f.tag : sources[f.source];
 var money3 = "\u8D44\u91D1\u4E0E\u501F\u8D37";
 var items2 = "\u7269\u54C1\u4E0E\u88C5\u5907";
@@ -105041,10 +110383,10 @@ function openCardBridge(host2, engine2, settings, refresh) {
     boundCampaign: host2.getCampaign?.(),
     registries: store.worldProfiles
   });
-  const profileBadgeHtml = profileBanner.badgeText ? `<small class="cb-world-profile" id="cb-profile">${esc18(profileBanner.badgeText)}</small>` : "";
+  const profileBadgeHtml = profileBanner.badgeText ? `<small class="cb-world-profile" id="cb-profile">${esc19(profileBanner.badgeText)}</small>` : "";
   dialog.innerHTML = `<header><b>${symbol("graph")} \u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</b><div class="ce-ws-slot"></div><button type="button" data-do="refresh">${symbol("refresh")} \u91CD\u65B0\u8BFB\u53D6</button>
     <button type="button" data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
-    <div class="cb-id"><div><b>${esc18(label4)}</b><span id="cb-frame"></span>${profileBadgeHtml}</div>
+    <div class="cb-id"><div><b>${esc19(label4)}</b><span id="cb-frame"></span>${profileBadgeHtml}</div>
       <label class="cb-switch"><input id="cb-enable" type="checkbox">\u542F\u7528\u672C\u5361\u6865\u63A5</label></div>
     <nav><button type="button" data-tab="0">\u53EF\u7528\u5B57\u6BB5</button><button type="button" data-tab="1">\u6620\u5C04\u4E0E\u5206\u5DE5</button></nav>
     <main>
@@ -105183,8 +110525,8 @@ function openCardBridge(host2, engine2, settings, refresh) {
     const itemsHtml = data.rows.map(({ field: f, preview: preview3, parent }, i) => {
       const path2 = pointer(f.path), chosen = ids.has(fieldId(f));
       if (q && !(path2 + sourceName(f)).toLowerCase().includes(q) || ++n > limit2) return "";
-      return `<button type="button" data-index="${i}" ${chosen ? "disabled" : ""}><small>${esc18(sourceName(f))} \xB7 ${parent ? "\u4EC5\u663E\u793A\u6982\u8981" : groups2[groupFor(f.path)]}</small>
-        <b>${esc18(path2)}</b><span>${esc18(preview3)}</span><em>${chosen ? "\u5DF2\u6DFB\u52A0" : "\uFF0B \u6DFB\u52A0"}</em></button>`;
+      return `<button type="button" data-index="${i}" ${chosen ? "disabled" : ""}><small>${esc19(sourceName(f))} \xB7 ${parent ? "\u4EC5\u663E\u793A\u6982\u8981" : groups2[groupFor(f.path)]}</small>
+        <b>${esc19(path2)}</b><span>${esc19(preview3)}</span><em>${chosen ? "\u5DF2\u6DFB\u52A0" : "\uFF0B \u6DFB\u52A0"}</em></button>`;
     }).join("");
     if (itemsHtml) {
       el("#cb-list").innerHTML = itemsHtml;
@@ -105229,10 +110571,10 @@ function openCardBridge(host2, engine2, settings, refresh) {
     el("#cb-chosen").innerHTML = p.fields.map((f, i) => {
       const v = valueAt2(sample, f), text2 = localValue(v), locked2 = f.group !== "status" && !p[f.group];
       const shareable = !locked2 && text2 !== void 0 && v !== null && typeof v !== "object" && String(v).length <= 400;
-      return `<article data-row="${i}"><div class="cb-spread"><small>${esc18(sourceName(f) + " \xB7 " + pointer(f.path))}</small>
+      return `<article data-row="${i}"><div class="cb-spread"><small>${esc19(sourceName(f) + " \xB7 " + pointer(f.path))}</small>
         <button type="button" data-remove="${i}">\u79FB\u9664</button></div>
-        <strong class="${text2 === void 0 ? "cb-alert" : ""}">${esc18(text2 ?? "\u672C\u6761\u7F3A\u5931\u6216\u53D7\u4FDD\u62A4")}</strong>
-        <div class="cb-two"><label>\u663E\u793A\u540D<input data-key="label" maxlength="40" value="${esc18(f.label)}"></label>
+        <strong class="${text2 === void 0 ? "cb-alert" : ""}">${esc19(text2 ?? "\u672C\u6761\u7F3A\u5931\u6216\u53D7\u4FDD\u62A4")}</strong>
+        <div class="cb-two"><label>\u663E\u793A\u540D<input data-key="label" maxlength="40" value="${esc19(f.label)}"></label>
           <label>\u5F52\u7C7B<select data-key="group">${Object.entries(groups2).map(([k, v2]) => option2(k, v2, f.group)).join("")}</select></label></div>
         <label class="cb-switch"><input data-key="share" type="checkbox" ${f.share ? "checked" : ""} ${!shareable && !f.share ? "disabled" : ""}>\u5171\u4EAB\u7ED9\u6B63\u6587\u4E0E\u5BA1\u6838\u6A21\u578B</label>
         ${!shareable ? `<small>${locked2 ? "\u5171\u4EAB\u8D44\u4EA7\u524D\u8BF7\u5148\u6539\u4E3A\u539F\u5361\u7EF4\u62A4\u3002" : "\u7F3A\u503C\u3001\u5206\u7EC4\u3001\u5217\u8868\u53CA\u8D85\u8FC7 400 \u5B57\u7684\u5185\u5BB9\u4E0D\u5171\u4EAB\u3002\u53EF\u5355\u72EC\u9009\u5B50\u5B57\u6BB5\u3002"}</small>` : ""}</article>`;
@@ -106341,7 +111683,7 @@ function notifyDone(info, opts) {
 var DIALOG_ID = "ce-vector-recall";
 var UNSUPPORTED_DIMS_NOTE = "\u5F53\u524D\u9884\u8BBE\u81EA\u52A8\u7701\u7565 dimensions \u5B57\u6BB5\uFF0C\u907F\u514D\u63A5\u53E3\u62A5 400";
 var activeLeave = null;
-function esc19(value) {
+function esc20(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function setHidden(el, hide) {
@@ -106484,10 +111826,10 @@ function renderTelemetryHtml(t2, apiKey) {
   if (clock) metaParts.push(clock);
   const cleanDetail = t2.detail ? sanitizeUiErrorDetail(t2.detail, apiKey) : "";
   return `<div class="vr-telemetry-head">
-    <span class="vr-telemetry-badge ${stateClass}">${esc19(stateLabel)}</span>
-    <strong>${esc19(t2.summary)}</strong>
+    <span class="vr-telemetry-badge ${stateClass}">${esc20(stateLabel)}</span>
+    <strong>${esc20(t2.summary)}</strong>
   </div>
-  <div class="vr-telemetry-meta">${esc19(metaParts.join(" \xB7 "))}</div>${cleanDetail ? `<small class="vr-telemetry-detail">${esc19(cleanDetail)}</small>` : ""}`;
+  <div class="vr-telemetry-meta">${esc20(metaParts.join(" \xB7 "))}</div>${cleanDetail ? `<small class="vr-telemetry-detail">${esc20(cleanDetail)}</small>` : ""}`;
 }
 function leaveVectorRecall() {
   cancelCampaignBackfill();
@@ -106519,7 +111861,7 @@ async function openVectorRecallDialog(deps) {
   );
   let activePreset = getVectorPreset(draft.presetId);
   const presetOptionsHtml = VECTOR_PRESETS.map(
-    (p) => `<option value="${esc19(p.id)}"${p.id === draft.presetId ? " selected" : ""}>${esc19(p.label)}</option>`
+    (p) => `<option value="${esc20(p.id)}"${p.id === draft.presetId ? " selected" : ""}>${esc20(p.label)}</option>`
   ).join("");
   const allowDimsInit = supportsPresetDimensions(activePreset);
   const dimsInitVal = allowDimsInit && draft.dimensions != null ? String(draft.dimensions) : "";
@@ -106545,7 +111887,7 @@ async function openVectorRecallDialog(deps) {
         <div class="vr-field">
           <label for="vr-preset">\u5411\u91CF\u670D\u52A1\u5546\u9884\u8BBE</label>
           <select id="vr-preset" aria-label="\u5411\u91CF\u670D\u52A1\u5546\u9884\u8BBE">${presetOptionsHtml}</select>
-          <small id="vr-preset-note">${esc19(activePreset.note)}</small>
+          <small id="vr-preset-note">${esc20(activePreset.note)}</small>
         </div>
         <div class="vr-field">
           <label for="vr-url">\u63A5\u53E3\u5730\u5740\uFF08Embeddings URL\uFF09</label>
@@ -106992,10 +112334,10 @@ async function openVectorRecallDialog(deps) {
             const info = describeProbeError(res.code);
             const safeHint = sanitizeUiErrorDetail(res.hint || info.fallbackHint, apiKey);
             const safeDetail = sanitizeUiErrorDetail(res.message, apiKey);
-            testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc19(res.code)}" role="alert">
-              <strong>${esc19(info.title)}</strong>
-              <p>${esc19(safeHint || info.fallbackHint)}</p>
-              <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc19(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
+            testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc20(res.code)}" role="alert">
+              <strong>${esc20(info.title)}</strong>
+              <p>${esc20(safeHint || info.fallbackHint)}</p>
+              <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc20(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
             </div>`;
           }
         } catch (err) {
@@ -107006,9 +112348,9 @@ async function openVectorRecallDialog(deps) {
             apiKey
           );
           testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="cors_or_network" role="alert">
-            <strong>${esc19(info.title)}</strong>
-            <p>${esc19(info.fallbackHint)}</p>
-            <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc19(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
+            <strong>${esc20(info.title)}</strong>
+            <p>${esc20(info.fallbackHint)}</p>
+            <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc20(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
           </div>`;
         } finally {
           if (probeAc === ac) {
@@ -107124,7 +112466,7 @@ async function openVectorRecallDialog(deps) {
 // src/hosts/sillytavern/task-preset-ui.ts
 var DIALOG_ID2 = "ce-task-preset";
 var activeLeave2 = null;
-function esc20(value) {
+function esc21(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function setHidden2(el, hide) {
@@ -107198,10 +112540,10 @@ function openTaskPresetDialog(host2) {
   const groupsHtml = TASK_PRESET_GROUPS.map((g) => {
     const info = TASK_PRESET_GROUP_LABELS[g];
     return `<label class="tp-group-item">
-      <input type="checkbox" data-tp-group="${esc20(g)}"${groups3.has(g) ? " checked" : ""}>
+      <input type="checkbox" data-tp-group="${esc21(g)}"${groups3.has(g) ? " checked" : ""}>
       <span class="tp-group-text">
-        <b>${esc20(info.label)}</b>
-        <small>${esc20(info.hint)}</small>
+        <b>${esc21(info.label)}</b>
+        <small>${esc21(info.hint)}</small>
       </span>
     </label>`;
   }).join("");
@@ -107244,7 +112586,7 @@ function openTaskPresetDialog(host2) {
       <input type="file" id="tp-file" accept=".json,application/json" hidden>
       <div class="tp-import-row">
         <button type="button" class="tp-btn" data-tp="import-json">\u5BFC\u5165\u9152\u9986\u9884\u8BBE\uFF08.json\uFF09</button>
-        <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc20(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
+        <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc21(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
       </div>
       <small class="tp-helper">\u7EAF\u672C\u5730\u8BFB\u53D6\uFF0C\u81EA\u52A8\u5FFD\u7565\u6269\u5C55\u914D\u7F6E\uFF08extensions\uFF09/ \u811A\u672C / \u5BC6\u94A5\u4E0E\u5185\u7F6E\u5360\u4F4D\u7B26\uFF0C\u52FE\u9009\u786E\u8BA4\u540E\u518D\u586B\u5165\u4E0B\u65B9\u3002</small>
       <div id="tp-import-preview" class="tp-import-preview" hidden>
@@ -107383,13 +112725,13 @@ function openTaskPresetDialog(host2) {
       entryListEl.innerHTML = parsed.entries.map((e) => {
         const riskyClass = e.risks.length ? " is-risky" : "";
         const disabledPill = !e.presetEnabled ? '<span class="tp-pill tp-disabled-pill">\u9884\u8BBE\u672A\u542F\u7528</span>' : "";
-        const riskBadges = e.risks.length ? `<span class="tp-entry-risks">${e.risks.map((r) => `<span class="tp-risk-badge">${esc20(r)}</span>`).join("")}</span>` : "";
+        const riskBadges = e.risks.length ? `<span class="tp-entry-risks">${e.risks.map((r) => `<span class="tp-risk-badge">${esc21(r)}</span>`).join("")}</span>` : "";
         return `<label class="tp-entry-row${riskyClass}">
-            <input type="checkbox" data-tp-entry="${esc20(e.identifier)}"${e.checkedByDefault ? " checked" : ""}>
+            <input type="checkbox" data-tp-entry="${esc21(e.identifier)}"${e.checkedByDefault ? " checked" : ""}>
             <span class="tp-entry-body">
               <span class="tp-entry-top">
-                <strong class="tp-entry-name">${esc20(e.name)}</strong>
-                <span class="tp-pill tp-role-pill">${esc20(e.role)}</span>
+                <strong class="tp-entry-name">${esc21(e.name)}</strong>
+                <span class="tp-pill tp-role-pill">${esc21(e.role)}</span>
                 <span class="tp-pill tp-chars-pill">${e.cleanedText.length} \u5B57</span>
                 ${disabledPill}
               </span>
@@ -108467,11 +113809,11 @@ var assetStyle = `
 `;
 
 // src/hosts/sillytavern/asset-ui.ts
-var esc21 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc22 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var types = { person: "\u4EBA\u7269", organization: "\u7EC4\u7EC7", place: "\u5730\u70B9" };
 var tabs = ["\u7269\u54C1", "\u88C5\u5907", "\u8D26\u6237", "\u501F\u8D37", "\u6D41\u6C34"];
-var btn6 = (code, text2, cls = "") => `<button type="button" class="${cls}" data-asset="${esc21(code)}">${esc21(text2)}</button>`;
-var option3 = (id2, label4, selected = false) => `<option value="${esc21(id2)}" ${selected ? "selected" : ""}>${esc21(label4)}</option>`;
+var btn6 = (code, text2, cls = "") => `<button type="button" class="${cls}" data-asset="${esc22(code)}">${esc22(text2)}</button>`;
+var option3 = (id2, label4, selected = false) => `<option value="${esc22(id2)}" ${selected ? "selected" : ""}>${esc22(label4)}</option>`;
 var title = (a) => a.name + " \xB7 " + (a.player ? "\u73A9\u5BB6" : (a.local ? "\u672C\u5C40" : "\u539F\u4F5C") + (types[a.kind] || ""));
 var MONEY_ONLY_OPS = [
   "open",
@@ -108625,8 +113967,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const source = draft.entries.find((e) => e.messageId === b.anchor.messageId && e.variantId === b.anchor.variantId);
     return source && source.contentHash !== b.anchor.contentHash ? [{ id: b.id, batch: i + 1, source }] : [];
   });
-  const warnings = () => s.issues.map((m) => '<div class="as-warn">' + esc21(m) + "</div>").join("") + rechecks.map(
-    ({ id: id2, batch, source }) => "<details><summary>\u6838\u5BF9\u7B2C " + batch + " \u6279 \xB7 #" + source.index + ' \u5F53\u524D\u539F\u6587</summary><article class="as-line">' + esc21(source.text) + "</article>" + btn6("recheck:" + id2, "\u9884\u6F14\u6062\u590D\u7B2C " + batch + " \u6279") + "</details>"
+  const warnings = () => s.issues.map((m) => '<div class="as-warn">' + esc22(m) + "</div>").join("") + rechecks.map(
+    ({ id: id2, batch, source }) => "<details><summary>\u6838\u5BF9\u7B2C " + batch + " \u6279 \xB7 #" + source.index + ' \u5F53\u524D\u539F\u6587</summary><article class="as-line">' + esc22(source.text) + "</article>" + btn6("recheck:" + id2, "\u9884\u6F14\u6062\u590D\u7B2C " + batch + " \u6279") + "</details>"
   ).join("") + (s.inactive ? '<div class="quiet">\u5176\u4ED6\u56DE\u590D\u6216\u5DF2\u79FB\u9664\u697C\u5C42\u7684 ' + s.inactive + " \u6279\u8BB0\u5F55\u672A\u8BA1\u5165\u3002</div>" : "");
   const rootEl = (q) => root.querySelector(q);
   const inv = () => s.items.filter((x) => [x.owner, x.holder].includes(view.actor));
@@ -108640,8 +113982,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
   const history2 = () => s.history.filter((x) => x.people.includes(view.actor)).reverse();
   const blocked2 = (action3, hid) => isActionBlockedByBridge(action3, s, bridge, view.actor, player, hid);
   const picker = (name4, label4, list2, optional = false) => `<label>${label4}<select name="${name4}" aria-label="${label4}" ${optional ? "" : "required"}>${list2 || '<option value="">\u6682\u65E0\u53EF\u9009\u9879</option>'}</select></label>`;
-  const input2 = (k, label4, placeholder2 = "", value = "", optional = false, mode = "text") => `<label>${label4}<input name="${k}" aria-label="${label4}" inputmode="${mode}" autocomplete="off" maxlength="${k === "note" ? 300 : k === "terms" ? 200 : 100}" placeholder="${placeholder2}" value="${esc21(value)}" ${optional ? "" : "required"}></label>`;
-  const record = (heading2, body2, action3 = "", tag3 = "") => `<article class="as-line"><div class="row spread"><b>${esc21(heading2)}</b><span class="accent as-num">${esc21(tag3)}</span></div><div class="as-sub">${esc21(body2)}</div>${action3 ? '<div class="row">' + action3 + "</div>" : ""}</article>`;
+  const input2 = (k, label4, placeholder2 = "", value = "", optional = false, mode = "text") => `<label>${label4}<input name="${k}" aria-label="${label4}" inputmode="${mode}" autocomplete="off" maxlength="${k === "note" ? 300 : k === "terms" ? 200 : 100}" placeholder="${placeholder2}" value="${esc22(value)}" ${optional ? "" : "required"}></label>`;
+  const record = (heading2, body2, action3 = "", tag3 = "") => `<article class="as-line"><div class="row spread"><b>${esc22(heading2)}</b><span class="accent as-num">${esc22(tag3)}</span></div><div class="as-sub">${esc22(body2)}</div>${action3 ? '<div class="row">' + action3 + "</div>" : ""}</article>`;
   const debtOptionLabel = (d) => {
     const p = debtParties(s, d, who);
     return `${p.borrowerName} \u6B20 ${p.lenderName}${p.isExternal ? "\uFF08\u5916\u90E8\uFF09" : ""} \xB7 \u5F85\u8FD8 ${amountText(d.remaining)}${p.currency ? " " + p.currency : ""}`;
@@ -108670,19 +114012,19 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const reasonText = h.reason ? `\u4E8B\u7531\uFF1A${h.reason}` : "";
     const subParts = [sourceText, reasonText].filter(Boolean);
     const canCancelInline = cancelHoldId === h.id;
-    const cancelInline = canCancelInline ? `<div class="as-hold-cancel-inline" data-hold-cancel-box="${esc21(h.id)}">
-          <input type="text" data-hold-cancel-reason="${esc21(h.id)}" maxlength="100" autocomplete="off" placeholder="\u9000\u56DE\u539F\u56E0\uFF08\u9009\u586B\uFF09" aria-label="\u9000\u56DE\u539F\u56E0">
+    const cancelInline = canCancelInline ? `<div class="as-hold-cancel-inline" data-hold-cancel-box="${esc22(h.id)}">
+          <input type="text" data-hold-cancel-reason="${esc22(h.id)}" maxlength="100" autocomplete="off" placeholder="\u9000\u56DE\u539F\u56E0\uFF08\u9009\u586B\uFF09" aria-label="\u9000\u56DE\u539F\u56E0">
           ${btn6("hold-cancel-go:" + h.id, "\u9884\u6F14\u9000\u56DE", "warm")}
           ${btn6("hold-cancel-close:" + h.id, "\u53D6\u6D88")}
         </div>` : "";
     const settleDisabled = blocked2("settle_hold", h.id);
     const cancelDisabled = blocked2("cancel_hold", h.id);
-    const settleBtn = `<button type="button" class="pill as-hold-settle" data-asset="${esc21("hold-settle:" + h.id)}" ${settleDisabled ? "disabled" : ""}>\u7B7E\u6536\u6210\u4EA4</button>`;
-    const rejectBtn = `<button type="button" class="pill as-caution" data-asset="${esc21("hold-cancel-toggle:" + h.id)}" ${cancelDisabled ? "disabled" : ""}>\u62D2\u6536\u9000\u56DE</button>`;
-    return `<article class="as-hold-card" data-hold-id="${esc21(h.id)}">
-      <div class="row spread"><div class="as-head-wrap">${badge}<strong class="as-num">${esc21(amount4)}</strong></div></div>
-      <div class="as-sub"><span class="as-head-wrap"><span>${esc21(who(h.owner))} \u2192 ${esc21(recip.label)}</span>${extBadge}</span></div>
-      ${subParts.length ? `<div class="as-sub">${esc21(subParts.join(" \xB7 "))}</div>` : ""}
+    const settleBtn = `<button type="button" class="pill as-hold-settle" data-asset="${esc22("hold-settle:" + h.id)}" ${settleDisabled ? "disabled" : ""}>\u7B7E\u6536\u6210\u4EA4</button>`;
+    const rejectBtn = `<button type="button" class="pill as-caution" data-asset="${esc22("hold-cancel-toggle:" + h.id)}" ${cancelDisabled ? "disabled" : ""}>\u62D2\u6536\u9000\u56DE</button>`;
+    return `<article class="as-hold-card" data-hold-id="${esc22(h.id)}">
+      <div class="row spread"><div class="as-head-wrap">${badge}<strong class="as-num">${esc22(amount4)}</strong></div></div>
+      <div class="as-sub"><span class="as-head-wrap"><span>${esc22(who(h.owner))} \u2192 ${esc22(recip.label)}</span>${extBadge}</span></div>
+      ${subParts.length ? `<div class="as-sub">${esc22(subParts.join(" \xB7 "))}</div>` : ""}
       <div class="row">${settleBtn}${rejectBtn}</div>
       ${cancelInline}
     </article>`;
@@ -108772,8 +114114,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const preview3 = selectInitVarOps(p.candidates, selected);
     const sources2 = [...new Set(p.candidates.map((c) => c.source))];
     const blockedCount = p.candidates.filter((c) => c.blockedByBridge).length;
-    const bridgeBanner = p.bridgeNotice || blockedCount > 0 ? `<div class="as-initvar-bridge" role="note"><b>\u7531\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4 \xB7 \u5DF2\u81EA\u52A8\u8DF3\u8FC7${blockedCount ? ` ${blockedCount} \u9879` : ""}</b><p>${esc21(p.bridgeNotice || "\u53D7\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4\u7684\u9879\u76EE\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u3002")}\u53EF\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p></div>` : "";
-    const warnHtml = p.warnings.length ? `<div class="as-warn">${p.warnings.map((w) => esc21(w)).join("<br>")}</div>` : "";
+    const bridgeBanner = p.bridgeNotice || blockedCount > 0 ? `<div class="as-initvar-bridge" role="note"><b>\u7531\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4 \xB7 \u5DF2\u81EA\u52A8\u8DF3\u8FC7${blockedCount ? ` ${blockedCount} \u9879` : ""}</b><p>${esc22(p.bridgeNotice || "\u53D7\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4\u7684\u9879\u76EE\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u3002")}\u53EF\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p></div>` : "";
+    const warnHtml = p.warnings.length ? `<div class="as-warn">${p.warnings.map((w) => esc22(w)).join("<br>")}</div>` : "";
     const groupHtml = INITVAR_GROUPS.map(({ kind: kind2, label: label4 }) => {
       const items3 = p.candidates.filter((c) => c.kind === kind2);
       if (!items3.length) return "";
@@ -108788,25 +114130,25 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
           c.autoForDebt ? '<span class="as-pill-auto">\u503A\u52A1\u914D\u5957\u8D26\u6237</span>' : ""
         ].filter(Boolean).join("");
         return `<label class="as-initvar-item" data-blocked="${c.blockedByBridge ? "yes" : "no"}">
-              <input type="checkbox" data-initvar-id="${esc21(c.id)}" ${isChecked ? "checked" : ""} ${c.blockedByBridge ? "disabled" : ""}>
+              <input type="checkbox" data-initvar-id="${esc22(c.id)}" ${isChecked ? "checked" : ""} ${c.blockedByBridge ? "disabled" : ""}>
               <span class="as-initvar-item-main">
-                <span class="as-initvar-item-head"><b>${esc21(c.label)}</b>${pills}</span>
-                <span class="as-sub">${esc21(c.detail)}</span>
-                <span class="quiet">${esc21(c.source)}${c.warning ? " \xB7 " + esc21(c.warning) : ""}</span>
+                <span class="as-initvar-item-head"><b>${esc22(c.label)}</b>${pills}</span>
+                <span class="as-sub">${esc22(c.detail)}</span>
+                <span class="quiet">${esc22(c.source)}${c.warning ? " \xB7 " + esc22(c.warning) : ""}</span>
               </span>
             </label>`;
       }).join("")}
       </div>`;
     }).join("");
     const extraOpsNote = preview3.ops.length > preview3.selectedCandidateIds.length ? `\uFF08\u542B\u81EA\u52A8\u5F00\u6237\uFF0C\u5171 ${preview3.ops.length} \u7B14\uFF09` : "";
-    const capWarn = preview3.warnings.length ? `<div class="as-warn" data-initvar-warn>${esc21(preview3.warnings.join("\uFF1B"))}</div>` : '<div class="as-warn" data-initvar-warn hidden></div>';
+    const capWarn = preview3.warnings.length ? `<div class="as-warn" data-initvar-warn>${esc22(preview3.warnings.join("\uFF1B"))}</div>` : '<div class="as-warn" data-initvar-warn hidden></div>';
     return `<section class="as-initvar-panel" aria-label="\u4ECE InitVar \u5BFC\u5165\u5F00\u5C40\u521D\u59CB\u8D44\u4EA7">
       <div class="as-initvar-head">
         <div>
           <h3>\u4ECE [InitVar] \u5BFC\u5165\u5F00\u5C40\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\u9884\u6F14\uFF09</h3>
           <div class="as-initvar-meta">
-            <span class="as-badge-actor">${esc21(title(actor()))}</span>
-            <span>\u6765\u6E90\uFF1A${esc21(sources2.slice(0, 3).join(" \xB7 "))}${sources2.length > 3 ? ` \u7B49 ${sources2.length} \u5904` : ""}</span>
+            <span class="as-badge-actor">${esc22(title(actor()))}</span>
+            <span>\u6765\u6E90\uFF1A${esc22(sources2.slice(0, 3).join(" \xB7 "))}${sources2.length > 3 ? ` \u7B49 ${sources2.length} \u5904` : ""}</span>
           </div>
         </div>
         ${btn6("initvar-close", "\u8FD4\u56DE\u5217\u8868", "pill")}
@@ -108814,7 +114156,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       ${bridgeBanner}
       ${warnHtml}
       <div class="as-initvar-bar">
-        <span class="as-initvar-count" data-initvar-count>\u5DF2\u9009 ${preview3.selectedCandidateIds.length} / ${INITVAR_LIMITS.maxBatchOps} \u9879${esc21(extraOpsNote)}</span>
+        <span class="as-initvar-count" data-initvar-count>\u5DF2\u9009 ${preview3.selectedCandidateIds.length} / ${INITVAR_LIMITS.maxBatchOps} \u9879${esc22(extraOpsNote)}</span>
         <div class="row">
           ${btn6("initvar-preset:recommended", "\u63A8\u8350\u9879", "pill")}
           ${btn6("initvar-preset:all", "\u5168\u9009\u53EF\u5BFC\u5165", "pill")}
@@ -108912,10 +114254,10 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         const heading2 = isLender ? "\u501F\u51FA\u7ED9 " + p.borrowerName : "\u5411 " + p.lenderName + " \u501F\u5165";
         const accountLine = fromAcc && toAcc ? `${toAcc.name} \u2192 ${fromAcc.name}` : fromAcc ? `\u51FA\u501F\u8D26\u6237\uFF1A${fromAcc.name} \u2192 ${p.borrowerName}` : toAcc ? `\u5165\u8D26\u8D26\u6237\uFF1A${toAcc.name} \u2190 ${p.lenderName}` : `${p.borrowerName} \u2192 ${p.lenderName}`;
         const extBadge = p.isExternal ? '<span class="as-badge-ext">\u5916\u90E8\u5BF9\u8C61</span>' : "";
-        const termsHtml = d.terms ? `<div class="as-terms">${esc21(d.terms)}</div>` : "";
+        const termsHtml = d.terms ? `<div class="as-terms">${esc22(d.terms)}</div>` : "";
         const tag3 = "\u5F85\u8FD8 " + amountText(d.remaining) + (p.currency ? " " + p.currency : "");
         const acts = btn6("repay:" + d.id, "\u8FD8\u6B3E", "pill") + btn6("forgive:" + d.id, "\u51CF\u514D / \u6838\u9500", "pill as-caution");
-        return `<article class="as-line"><div class="row spread"><div class="as-head-wrap"><b>${esc21(heading2)}</b>${extBadge}</div><span class="accent as-num">${esc21(tag3)}</span></div><div class="as-sub">${esc21(accountLine)}</div>${termsHtml}<div class="row">${acts}</div></article>`;
+        return `<article class="as-line"><div class="row spread"><div class="as-head-wrap"><b>${esc22(heading2)}</b>${extBadge}</div><span class="accent as-num">${esc22(tag3)}</span></div><div class="as-sub">${esc22(accountLine)}</div>${termsHtml}<div class="row">${acts}</div></article>`;
       }).join("");
     }
     return history2().map((h) => record(h.text, [h.people.map(who).join(" \u2192 "), h.note].filter(Boolean).join(" \xB7 "), "", "#" + h.floor)).join("");
@@ -108932,7 +114274,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     if (!available.length) {
       const box = rootEl("form");
       box.onsubmit = (e) => e.preventDefault();
-      box.innerHTML = '<p class="quiet">' + esc21(authority(bridge)) + "\u8BF7\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p>";
+      box.innerHTML = '<p class="quiet">' + esc22(authority(bridge)) + "\u8BF7\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p>";
       return;
     }
     if (blocked2(act, act === "settle_hold" || act === "cancel_hold" ? chosen : void 0)) {
@@ -109047,7 +114389,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       fields2 += picker("debt", "\u501F\u6B3E\u8BB0\u5F55", dList.map((d) => option3(d.id, debtOptionLabel(d), selectedDebt?.id === d.id)).join(""));
       if (selectedDebt) {
         const dp = debtParties(s, selectedDebt, who);
-        fields2 += `<div class="as-form-hint" data-debt-detail>\u5F85\u8FD8 ${esc21(amountText(selectedDebt.remaining))}${dp.currency ? " " + esc21(dp.currency) : ""}${dp.isExternal ? " \xB7 \u5916\u90E8\u5F80\u6765" : ""}${selectedDebt.terms ? "<br>\u6761\u6B3E\uFF1A" + esc21(selectedDebt.terms) : ""}${act === "forgive" ? "<br>\u51CF\u514D\u6838\u9500\u4EC5\u51CF\u5C11\u5F85\u8FD8\u91D1\u989D\uFF0C\u4E0D\u6539\u52A8\u8D26\u6237\u4F59\u989D\u3002" : ""}</div>`;
+        fields2 += `<div class="as-form-hint" data-debt-detail>\u5F85\u8FD8 ${esc22(amountText(selectedDebt.remaining))}${dp.currency ? " " + esc22(dp.currency) : ""}${dp.isExternal ? " \xB7 \u5916\u90E8\u5F80\u6765" : ""}${selectedDebt.terms ? "<br>\u6761\u6B3E\uFF1A" + esc22(selectedDebt.terms) : ""}${act === "forgive" ? "<br>\u51CF\u514D\u6838\u9500\u4EC5\u51CF\u5C11\u5F85\u8FD8\u91D1\u989D\uFF0C\u4E0D\u6539\u52A8\u8D26\u6237\u4F59\u989D\u3002" : ""}</div>`;
       } else {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u4E3B\u4F53\u6CA1\u6709\u672A\u7ED3\u6E05\u7684\u501F\u8D37\u8BB0\u5F55\u3002</div>';
@@ -109104,16 +114446,16 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u6CA1\u6709\u53EF\u7ED3\u7B97\u7684\u6682\u6263\u8BB0\u5F55\u3002</div>';
       } else if (selectedHold.kind === "money") {
-        fields2 += `<div class="as-form-hint">\u8D44\u91D1\u6682\u6263\uFF1A${esc21(amountText(selectedHold.cents))} ${esc21(selectedHold.currency)} \xB7 \u53D1\u8D77\u65B9 ${esc21(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc21(selectedHold.reason) : ""}</div>`;
+        fields2 += `<div class="as-form-hint">\u8D44\u91D1\u6682\u6263\uFF1A${esc22(amountText(selectedHold.cents))} ${esc22(selectedHold.currency)} \xB7 \u53D1\u8D77\u65B9 ${esc22(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc22(selectedHold.reason) : ""}</div>`;
         if (selectedHold.counterparty) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc21(selectedHold.counterparty)}</b>\uFF08\u7ED3\u7B97\u540E\u76F4\u63A5\u5B8C\u6210\u5916\u90E8\u4EA4\u4ED8\uFF09</div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc22(selectedHold.counterparty)}</b>\uFF08\u7ED3\u7B97\u540E\u76F4\u63A5\u5B8C\u6210\u5916\u90E8\u4EA4\u4ED8\uFF09</div>`;
         } else if (selectedHold.dest) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u6536\u6B3E\u8D26\u6237\uFF1A<b>${esc21(accTitle(selectedHold.dest))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u6536\u6B3E\u8D26\u6237\uFF1A<b>${esc22(accTitle(selectedHold.dest))}</b></div>`;
         } else if (selectedHold.target) {
           const matching = s.accounts.filter(
             (a) => a.owner === selectedHold.target && a.currency === selectedHold.currency && a.id !== selectedHold.account
           );
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4E3B\u4F53\uFF1A<b>${esc21(who(selectedHold.target))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4E3B\u4F53\uFF1A<b>${esc22(who(selectedHold.target))}</b></div>`;
           if (matching.length) {
             const allowExternal = selectedHold.target !== selectedHold.owner;
             fields2 += picker(
@@ -109124,9 +114466,9 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
             );
           } else if (selectedHold.target === selectedHold.owner) {
             submitDisabled = true;
-            fields2 += `<div class="as-warn">\u6536\u6B3E\u4E3B\u4F53\u4E3A\u539F\u8D26\u6237\u6301\u6709\u4EBA\uFF0C\u9700\u5148\u4E3A\u5176\u767B\u8BB0\u53E6\u4E00\u4E2A\u300C${esc21(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u6216\u6539\u7528\u300C\u62D2\u6536\u9000\u56DE\u300D\u3002</div>`;
+            fields2 += `<div class="as-warn">\u6536\u6B3E\u4E3B\u4F53\u4E3A\u539F\u8D26\u6237\u6301\u6709\u4EBA\uFF0C\u9700\u5148\u4E3A\u5176\u767B\u8BB0\u53E6\u4E00\u4E2A\u300C${esc22(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u6216\u6539\u7528\u300C\u62D2\u6536\u9000\u56DE\u300D\u3002</div>`;
           } else {
-            fields2 += `<div class="as-form-hint">${esc21(who(selectedHold.target))} \u6682\u65E0\u300C${esc21(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u76F4\u63A5\u63D0\u4EA4\u5C06\u6309\u5916\u90E8\u7ED3\u7B97\u5B8C\u6210\u3002</div>`;
+            fields2 += `<div class="as-form-hint">${esc22(who(selectedHold.target))} \u6682\u65E0\u300C${esc22(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u76F4\u63A5\u63D0\u4EA4\u5C06\u6309\u5916\u90E8\u7ED3\u7B97\u5B8C\u6210\u3002</div>`;
           }
         } else {
           const effMode = recipMode === "external" ? "external" : "internal";
@@ -109148,11 +114490,11 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         }
         fields2 += input2("reason", "\u7B7E\u6536 / \u7ED3\u7B97\u8BF4\u660E", "\u4F8B\u5982 \u5DF2\u7B7E\u6536\u3001\u9A8C\u8D27\u6210\u4EA4", "", true);
       } else {
-        fields2 += `<div class="as-form-hint">\u7269\u54C1\u6682\u6263\uFF1A${esc21(selectedHold.name)} \xD7 ${selectedHold.count} \xB7 \u53D1\u8D77\u65B9 ${esc21(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc21(selectedHold.reason) : ""}</div>`;
+        fields2 += `<div class="as-form-hint">\u7269\u54C1\u6682\u6263\uFF1A${esc22(selectedHold.name)} \xD7 ${selectedHold.count} \xB7 \u53D1\u8D77\u65B9 ${esc22(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc22(selectedHold.reason) : ""}</div>`;
         if (selectedHold.counterparty) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc21(selectedHold.counterparty)}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc22(selectedHold.counterparty)}</b></div>`;
         } else if (selectedHold.target) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4EBA\uFF1A<b>${esc21(who(selectedHold.target))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4EBA\uFF1A<b>${esc22(who(selectedHold.target))}</b></div>`;
         } else {
           const effMode = recipMode === "external" ? "external" : "internal";
           fields2 += `<div class="as-mode-toggle as-mode-2" role="group" aria-label="\u7269\u54C1\u7ED3\u7B97\u63A5\u6536\u65B9">
@@ -109173,7 +114515,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       fields2 += picker("hold", "\u6682\u6263\u8BB0\u5F55", actorHolds.map((h) => option3(h.id, holdOptionLabel(h), selectedHold?.id === h.id)).join(""));
       if (selectedHold) {
         const desc2 = selectedHold.kind === "money" ? `\u8D44\u91D1\u6682\u6263 ${amountText(selectedHold.cents)} ${selectedHold.currency} \u5C06\u5168\u989D\u9000\u56DE\u539F\u8D26\u6237\u3002` : `\u7269\u54C1\u6682\u6263 ${selectedHold.name} \xD7 ${selectedHold.count} \u5C06\u9000\u56DE\u7ED9 ${who(selectedHold.owner)}\u3002`;
-        fields2 += `<div class="as-form-hint">${esc21(desc2)}</div>`;
+        fields2 += `<div class="as-form-hint">${esc22(desc2)}</div>`;
       } else {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u6CA1\u6709\u53EF\u9000\u56DE\u7684\u6682\u6263\u8BB0\u5F55\u3002</div>';
@@ -109217,7 +114559,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       const list2 = g.ops.filter((k) => !blocked2(k));
       return list2.length ? '<optgroup label="' + g.label + '">' + list2.map((k) => option3(k, assetActions[k], k === act)).join("") + "</optgroup>" : "";
     }).join("");
-    rootEl("form").innerHTML = `<div class="title">\u767B\u8BB0\u4E0E\u7ED3\u7B97 <span class="quiet">${esc21(who(id2))}</span></div>` + picker("op", "\u64CD\u4F5C\u7C7B\u578B", opGroupsHtml) + fields2 + input2("note", "\u4F9D\u636E\u6216\u5907\u6CE8", "\u9009\u586B\uFF0C\u53EF\u6807\u6CE8\u5267\u60C5\u697C\u5C42", "", true) + `<button class="go" type="submit" ${submitDisabled ? "disabled" : ""}>\u9884\u6F14${assetActions[act]}</button><small>\u5173\u8054 ${anchor ? "#" + anchor.index + " \u5F53\u524D\u56DE\u590D" : "\u672C\u5C40"}\uFF0C\u786E\u8BA4\u540E\u624D\u8BB0\u8D26\u3002</small>`;
+    rootEl("form").innerHTML = `<div class="title">\u767B\u8BB0\u4E0E\u7ED3\u7B97 <span class="quiet">${esc22(who(id2))}</span></div>` + picker("op", "\u64CD\u4F5C\u7C7B\u578B", opGroupsHtml) + fields2 + input2("note", "\u4F9D\u636E\u6216\u5907\u6CE8", "\u9009\u586B\uFF0C\u53EF\u6807\u6CE8\u5267\u60C5\u697C\u5C42", "", true) + `<button class="go" type="submit" ${submitDisabled ? "disabled" : ""}>\u9884\u6F14${assetActions[act]}</button><small>\u5173\u8054 ${anchor ? "#" + anchor.index + " \u5F53\u524D\u56DE\u590D" : "\u672C\u5C40"}\uFF0C\u786E\u8BA4\u540E\u624D\u8BB0\u8D26\u3002</small>`;
     const query = (k) => root.querySelector('form [name="' + k + '"]');
     const opSelect = query("op");
     if (opSelect) {
@@ -109418,7 +114760,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const holdsHtml = initVarOpen ? "" : holdsSectionHtml();
     const emptyActions = btn6("ask:init", "\u4ECE\u5F53\u524D\u72B6\u6001\u5EFA\u6863") + (hasInitVar ? " " + btn6("initvar", "\u4ECE [InitVar] \u5BFC\u5165\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\uFF09", "pill") : "");
     const scrollBody = initVarOpen && proposal ? warnings() + initVarPanelHtml(proposal) : warnings() + holdsHtml + (rowsHtml || `<div class="as-empty"><b>${empty3}</b><p>${desc2}</p><div class="row as-empty-actions">${emptyActions}</div></div>`);
-    rootEl("[data-as-body]").innerHTML = `<div class="as-lead"><div><div class="quiet">${actor().player ? "\u73A9\u5BB6" : types[actor().kind] || "\u672C\u5C40"}</div><strong>${esc21(who(view.actor))}</strong></div><div class="row">${btn6("register", "\uFF0B \u767B\u8BB0\u7269\u54C1") + btn6("open", "\uFF0B \u767B\u8BB0\u8D26\u6237")}</div></div>
+    rootEl("[data-as-body]").innerHTML = `<div class="as-lead"><div><div class="quiet">${actor().player ? "\u73A9\u5BB6" : types[actor().kind] || "\u672C\u5C40"}</div><strong>${esc22(who(view.actor))}</strong></div><div class="row">${btn6("register", "\uFF0B \u767B\u8BB0\u7269\u54C1") + btn6("open", "\uFF0B \u767B\u8BB0\u8D26\u6237")}</div></div>
       <nav aria-label="\u8D44\u4EA7\u5206\u7C7B">${tabs.map((k, i) => btn6("tab:" + i, k + " " + count2(i), i === view.tab ? "as-active" : "")).join("")}</nav>
       <div class="as-scroll">${scrollBody}</div>`;
     if (!initVarOpen && ref && cardRows && !owned(view.tab)) {
@@ -109439,7 +114781,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     }
     if (bridge && (!player || view.actor === player) && authority(bridge)) {
       const guard2 = bridge.items && view.tab < 2 || bridge.money && [2, 3].includes(view.tab);
-      const hint = '<p class="quiet">' + esc21(authority(bridge)) + "\u5207\u6362\u56DE\u590D\u540E\u8BF7\u5237\u65B0\u672C\u9762\u677F\u3002</p>";
+      const hint = '<p class="quiet">' + esc22(authority(bridge)) + "\u5207\u6362\u56DE\u590D\u540E\u8BF7\u5237\u65B0\u672C\u9762\u677F\u3002</p>";
       const box = rootEl(".as-scroll");
       if (!initVarOpen) {
         if (guard2) {
@@ -112361,8 +117703,8 @@ function atlasDraft(title3, units, cache, brief = [], origin, base2, aliasConfig
 }
 
 // src/hosts/sillytavern/workshop.ts
-var esc22 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-var button2 = (act, label4, kind = "", id2 = "") => `<button type="button" data-act="${act}" class="${kind}" data-id="${esc22(id2)}">${esc22(label4)}</button>`;
+var esc23 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var button2 = (act, label4, kind = "", id2 = "") => `<button type="button" data-act="${act}" class="${kind}" data-id="${esc23(id2)}">${esc23(label4)}</button>`;
 var link = (id2) => button2("open", id2, "pill", id2);
 function batchLabel(edits, undo = false) {
   if (edits.length === 1 && edits[0].id === "assets") {
@@ -112780,20 +118122,20 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       if (raw2 && s.group === "\u804A\u5929") return storyForRetainedReview(raw2, aliases, policy).replace(/\s+/g, " ").slice(0, 90);
       return (raw2 || s.values["\u7ECF\u8FC7"] || s.values["\u6458\u8981"] || s.values["\u672C\u5C40\u5185\u5BB9"] || Object.keys(s.values).join(" \xB7 ")).slice(0, 90);
     };
-    list2.innerHTML = rows.map((s) => `<button type="button" data-act="open" data-id="${esc22(s.id)}" data-active="${selected === s.id ? "yes" : "no"}" class="item">
-      <b>${esc22(s.group)}\u3000${esc22(s.id)}</b><span>${esc22(s.title)}</span>
-      <span class="quiet">${esc22(snippet(s))}</span></button>`).join("") + (rows.length < total ? button2("more", "\u67E5\u770B\u66F4\u591A", "choice") : "");
+    list2.innerHTML = rows.map((s) => `<button type="button" data-act="open" data-id="${esc23(s.id)}" data-active="${selected === s.id ? "yes" : "no"}" class="item">
+      <b>${esc23(s.group)}\u3000${esc23(s.id)}</b><span>${esc23(s.title)}</span>
+      <span class="quiet">${esc23(snippet(s))}</span></button>`).join("") + (rows.length < total ? button2("more", "\u67E5\u770B\u66F4\u591A", "choice") : "");
   }
   function drawThread() {
     const lines2 = active3().lines;
     drawHistory();
     const sqlCard = pendingSqlPack || pendingSqlSaveText ? `<div class="tile"><b class="accent">SQL \u8D44\u6599\u5E93\u5FEB\u6377\u540C\u6B65</b><div class="row" style="margin-top:8px">${pendingSqlSaveText ? button2("sqlSave", "\u4FDD\u5B58\u5DF2\u786E\u8BA4\u8D44\u6599\u5230 SQL \u6570\u636E\u5E93", "go") : ""}${pendingSqlPack && opts?.onSyncPack ? button2("sqlApply", "\u5907\u4EFD\u5E76\u540C\u6B65 SQL \u8D44\u6599\u5E93\u5230\u672C\u5C40", "go") : ""}</div></div>` : "";
-    const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc22(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc22(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc22(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
+    const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc23(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc23(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc23(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
     const errCard = renderThreadErrorCard();
     thread.innerHTML = `<div class="title">AI \u52A9\u624B <span class="quiet">\u5F53\u524D\u5BF9\u8BDD \xB7 \u672C\u673A\u5386\u53F2</span></div>` + sqlCard + sqlDowngradeCard + (lines2.length || errCard || sqlDowngradeCard ? "" : `<div class="tile"><b class="accent">\u60F3\u6838\u5BF9\u54EA\u6BB5\u5267\u60C5\uFF1F</b><div class="chattext">\u53EF\u4EE5\u76F4\u63A5\u63D0\u95EE\uFF0C\u4E5F\u53EF\u4EE5\u4ECE\u8D44\u6599\u5E93\u9009\u4E2D\u697C\u5C42\u3001\u4EBA\u7269\u6216\u4E8B\u4EF6\u3002\u6211\u4F1A\u5148\u67E5\u4F9D\u636E\uFF0C\u518D\u628A\u5EFA\u8BAE\u653E\u5230\u5F85\u786E\u8BA4\u533A\u3002</div>
        <p class="quiet">\u6309\u9700\u53D1\u9001\u95EE\u9898\u548C\u8D44\u6599\u7247\u6BB5\uFF0C\u53EF\u80FD\u5305\u542B\u5267\u900F\u548C\u79C1\u5BC6\u8BB0\u5FC6\uFF0C\u6309\u5B9E\u9645\u8BF7\u6C42\u8BA1\u8D39\u3002\u95EE\u7B54\u548C\u63D0\u6848\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668\u3002\u5207\u6362\u6A21\u578B\u4F1A\u5E26\u4E0A\u6700\u8FD1\u95EE\u7B54\uFF0C\u53E6\u8D77\u8BDD\u9898\u53EF\u70B9\u300C\u65B0\u5EFA\u300D\u3002\u5199\u5165\u524D\u7531\u4F60\u786E\u8BA4\u3002</p>
-       ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc22(l.who)}</b><div class="chattext">${esc22(l.body)}</div>
-        ${l.status ? '<p class="quiet">' + esc22(l.status) + "</p>" : ""}
+       ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc23(l.who)}</b><div class="chattext">${esc23(l.body)}</div>
+        ${l.status ? '<p class="quiet">' + esc23(l.status) + "</p>" : ""}
         ${l.sources?.length ? '<div class="quiet">\u672C\u6B21\u67E5\u9605</div><div class="row">' + l.sources.map(link).join("") + "</div>" : ""}</div>`).join("") + errCard;
     thread.scrollTop = lines2.length || errCard ? thread.scrollHeight : 0;
     el("[data-pins]").innerHTML = pins.map((id2) => button2("unpin", id2 + " \xD7", "pill", id2)).join("");
@@ -112803,11 +118145,11 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     if (e.id === "assets" && !plan3?.undo && session2) {
       try {
         const rows = proposedReceipts(session2.draft, e.after);
-        return '<div class="quiet">\u5F85\u8BB0\u8D26 \xB7 ' + rows.length + " \u7B14</div>" + rows.map((row2) => '<div class="diff add"><b>' + esc22(row2.people) + "</b><br>" + esc22(row2.text) + "<br><small>" + esc22(row2.note || "\u672A\u9644\u4F9D\u636E") + "</small></div>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc22(e.after) + "</div></details>";
+        return '<div class="quiet">\u5F85\u8BB0\u8D26 \xB7 ' + rows.length + " \u7B14</div>" + rows.map((row2) => '<div class="diff add"><b>' + esc23(row2.people) + "</b><br>" + esc23(row2.text) + "<br><small>" + esc23(row2.note || "\u672A\u9644\u4F9D\u636E") + "</small></div>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc23(e.after) + "</div></details>";
       } catch {
       }
     }
-    return '<div class="quiet">\u539F\u6587\u7247\u6BB5</div><div class="diff">' + esc22(e.before || "\uFF08\u7A7A\uFF09") + '</div><div class="quiet">\u4FEE\u6539\u540E</div><div class="diff add">' + esc22(e.after || "\uFF08\u6E05\u7A7A\uFF09") + "</div>";
+    return '<div class="quiet">\u539F\u6587\u7247\u6BB5</div><div class="diff">' + esc23(e.before || "\uFF08\u7A7A\uFF09") + '</div><div class="quiet">\u4FEE\u6539\u540E</div><div class="diff add">' + esc23(e.after || "\uFF08\u6E05\u7A7A\uFF09") + "</div>";
   }
   function approval(manual3 = false) {
     const n = batchLabel(edits, plan3?.undo);
@@ -112835,23 +118177,23 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     const s = session2?.draft.sheets.get(selected);
     const errCard = renderDetailsErrorCard();
     if (s) {
-      details.innerHTML = errCard + `<div class="title">${esc22(s.title)}</div><div class="row">${button2("back", "\u67E5\u770B\u63D0\u6848")}${button2("pin", "\u5F15\u7528\u7ED9 AI", "pill", s.id)}</div>
-        <p class="quiet">${esc22(s.group + " \xB7 " + s.id)}\u3000\u4FEE\u6539\u5B57\u6BB5\u540E\u70B9\u300C\u52A0\u5165\u672C\u6279\u300D\uFF0C\u539F\u6587\u4E0D\u4F1A\u7ACB\u5373\u53D8\u5316\u3002</p>` + Object.entries(s.values).map(([k, v]) => {
+      details.innerHTML = errCard + `<div class="title">${esc23(s.title)}</div><div class="row">${button2("back", "\u67E5\u770B\u63D0\u6848")}${button2("pin", "\u5F15\u7528\u7ED9 AI", "pill", s.id)}</div>
+        <p class="quiet">${esc23(s.group + " \xB7 " + s.id)}\u3000\u4FEE\u6539\u5B57\u6BB5\u540E\u70B9\u300C\u52A0\u5165\u672C\u6279\u300D\uFF0C\u539F\u6587\u4E0D\u4F1A\u7ACB\u5373\u53D8\u5316\u3002</p>` + Object.entries(s.values).map(([k, v]) => {
         const writable = s.edit.has(k);
-        return `<div class="editfield"><div class="row spread"><b>${esc22(k)}</b>${writable ? button2("stage", "\u52A0\u5165\u672C\u6279", "pill", k) : '<span class="quiet">\u4F9D\u636E \xB7 \u53EA\u8BFB</span>'}</div><textarea aria-label="${esc22(k)}" data-field="${esc22(k)}" ${writable ? "" : "readonly"} style="height:${v.length < 45 ? 45 : v.length < 200 ? 115 : 242}px">${esc22(v)}</textarea></div>`;
+        return `<div class="editfield"><div class="row spread"><b>${esc23(k)}</b>${writable ? button2("stage", "\u52A0\u5165\u672C\u6279", "pill", k) : '<span class="quiet">\u4F9D\u636E \xB7 \u53EA\u8BFB</span>'}</div><textarea aria-label="${esc23(k)}" data-field="${esc23(k)}" ${writable ? "" : "readonly"} style="height:${v.length < 45 ? 45 : v.length < 200 ? 115 : 242}px">${esc23(v)}</textarea></div>`;
       }).join("");
     } else {
       if (plan3 && edits.length === 1 && edits[0].id === "assets" && plan3.changes.length) {
-        details.innerHTML = errCard + `<div class="title">${plan3.undo ? "\u64A4\u9500\u660E\u7EC6" : "\u8BB0\u8D26\u660E\u7EC6"}<span class="quiet">${batchLabel(edits, plan3.undo)}</span></div>` + plan3.changes.map((v, i) => '<article class="receipt-row"><b>' + (i + 1) + "</b><span>" + esc22(v) + "</span></article>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc22(plan3.undo ? edits[0].before : edits[0].after) + "</div></details>";
-      } else details.innerHTML = errCard + `<div class="title">${edits.length ? "\u5F85\u786E\u8BA4\u6539\u52A8" : "\u7F16\u8F91\u4E0E\u786E\u8BA4"} <span class="quiet">${batchLabel(edits, plan3?.undo)}</span></div>` + (plan3 ? `<div class="tile"><b class="accent">${plan3.undo ? "\u64A4\u9500\u9884\u6F14" : "\u9884\u6F14\u901A\u8FC7"}</b><div class="chattext">${esc22(plan3.summary)}</div>
-        ${plan3.changes.length ? "<details " + (edits.some((e) => e.id === "assets") ? "open" : "") + '><summary>\u5C55\u5F00\u8D26\u672C\u53D8\u5316</summary><div class="chattext">' + esc22(plan3.changes.join("\n")) + "</div></details>" : ""}</div>` : "") + (edits.length ? edits.map((e, i) => `<div class="tile"><div class="row spread">${link(e.id)}<b>${esc22(e.field)}</b>${plan3?.undo ? "" : button2("remove", "\u79FB\u9664", "pill", String(i))}</div>
-          <div class="quiet">${esc22(session2?.draft.sheets.get(e.id)?.title)} \xB7 ${esc22(e.why || "\u624B\u52A8\u7F16\u8F91")}</div>
+        details.innerHTML = errCard + `<div class="title">${plan3.undo ? "\u64A4\u9500\u660E\u7EC6" : "\u8BB0\u8D26\u660E\u7EC6"}<span class="quiet">${batchLabel(edits, plan3.undo)}</span></div>` + plan3.changes.map((v, i) => '<article class="receipt-row"><b>' + (i + 1) + "</b><span>" + esc23(v) + "</span></article>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc23(plan3.undo ? edits[0].before : edits[0].after) + "</div></details>";
+      } else details.innerHTML = errCard + `<div class="title">${edits.length ? "\u5F85\u786E\u8BA4\u6539\u52A8" : "\u7F16\u8F91\u4E0E\u786E\u8BA4"} <span class="quiet">${batchLabel(edits, plan3?.undo)}</span></div>` + (plan3 ? `<div class="tile"><b class="accent">${plan3.undo ? "\u64A4\u9500\u9884\u6F14" : "\u9884\u6F14\u901A\u8FC7"}</b><div class="chattext">${esc23(plan3.summary)}</div>
+        ${plan3.changes.length ? "<details " + (edits.some((e) => e.id === "assets") ? "open" : "") + '><summary>\u5C55\u5F00\u8D26\u672C\u53D8\u5316</summary><div class="chattext">' + esc23(plan3.changes.join("\n")) + "</div></details>" : ""}</div>` : "") + (edits.length ? edits.map((e, i) => `<div class="tile"><div class="row spread">${link(e.id)}<b>${esc23(e.field)}</b>${plan3?.undo ? "" : button2("remove", "\u79FB\u9664", "pill", String(i))}</div>
+          <div class="quiet">${esc23(session2?.draft.sheets.get(e.id)?.title)} \xB7 ${esc23(e.why || "\u624B\u52A8\u7F16\u8F91")}</div>
           ${diff(e)}</div>`).join("") : `<div class="tile"><b>\u8FD8\u6CA1\u6709\u5F85\u5199\u5165\u7684\u6539\u52A8</b><p>\u2460 \u4ECE\u8D44\u6599\u5E93\u7F16\u8F91\uFF0C\u6216\u8BF7 AI \u63D0\u51FA\u4FEE\u6539\u3002</p><p>\u2461 \u6838\u5BF9\u65B0\u65E7\u5185\u5BB9\uFF0C\u9884\u6F14\u5BF9\u540E\u7EED\u697C\u5C42\u548C\u8D26\u672C\u7684\u5F71\u54CD\u3002</p><p>\u2462 \u786E\u8BA4\u540E\u624D\u4F1A\u5199\u5165\u3002\u539F\u4F5C\u548C\u4E16\u754C\u4E66\u53EA\u5728\u672C\u5C40\u8986\u76D6\u3002</p>
           <div class="row">${button2("open", "\u672C\u5C40\u8BBE\u7F6E", "pill", "settings")}${button2("open", "\u65B0\u589E\u8BB0\u5FC6", "pill", "new")}</div></div>`);
     }
     details.scrollTop = 0;
     if (!selected && edits.length) {
-      if (paid) details.insertAdjacentHTML("afterbegin", '<p class="as-warn">\u65E7\u6D88\u606F\u9700\u91CD\u8BFB\u3002\u7EE7\u7EED\u5C06\u6309\u9700\u628A\u53D7\u5F71\u54CD\u7684\u697C\u5C42\u548C\u4E0A\u4E0B\u6587\u53D1\u9001\u81F3\u300C' + esc22(chosen()) + "\u300D\uFF0C\u6BCF\u6279\u6700\u591A 8 \u6B21\uFF0C\u6309\u91CF\u8BA1\u8D39\u3002</p>");
+      if (paid) details.insertAdjacentHTML("afterbegin", '<p class="as-warn">\u65E7\u6D88\u606F\u9700\u91CD\u8BFB\u3002\u7EE7\u7EED\u5C06\u6309\u9700\u628A\u53D7\u5F71\u54CD\u7684\u697C\u5C42\u548C\u4E0A\u4E0B\u6587\u53D1\u9001\u81F3\u300C' + esc23(chosen()) + "\u300D\uFF0C\u6BCF\u6279\u6700\u591A 8 \u6B21\uFF0C\u6309\u91CF\u8BA1\u8D39\u3002</p>");
       actions.innerHTML = approval();
       armConfirmation(actions);
     } else {
@@ -112920,8 +118262,8 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       review.hidden = false;
       el(".as-root").scrollTop = 0;
       const reviewHeading = undo ? "\u64A4\u9500\u4E0A\u4E00\u6279" : why === "\u624B\u52A8\u767B\u8BB0" ? "\u6838\u5BF9\u672C\u6B21\u8BB0\u8D26" : "\u6838\u5BF9 \xB7 " + why;
-      review.innerHTML = `<div class="scroll"><div class="as-review"><div class="title">${esc22(reviewHeading)}</div>
-        ${next.changes.map((v) => '<article class="as-line">' + esc22(v) + "</article>").join("")}
+      review.innerHTML = `<div class="scroll"><div class="as-review"><div class="title">${esc23(reviewHeading)}</div>
+        ${next.changes.map((v) => '<article class="as-line">' + esc23(v) + "</article>").join("")}
         <p class="quiet">\u786E\u8BA4\u540E\u5199\u5165\u5F53\u524D\u5B58\u6863\u5E76\u540C\u6B65\u6570\u636E\u5E93\u3002\u5267\u60C5\u7EE7\u7EED\u524D\uFF0C\u53EF\u4EE5\u5728\u672C\u6D4F\u89C8\u5668\u64A4\u9500\u6700\u8FD1\u4E00\u6279\u3002</p>
         </div></div>${approval(true)}`;
       armConfirmation(review);
@@ -113001,7 +118343,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       if (a.id === "player" || b.id === "player") return Number(b.id === "player") - Number(a.id === "player");
       return 0;
     }));
-    group.innerHTML = '<option value="">\u5168\u90E8\u8D44\u6599</option>' + optionsByGroup.filter((g) => g.groups.length).map((g) => '<optgroup label="' + esc22(g.label) + '">' + g.groups.map((k) => '<option value="' + esc22(k) + '">' + esc22(k) + " \xB7 " + counts.get(k) + "</option>").join("") + "</optgroup>").join("");
+    group.innerHTML = '<option value="">\u5168\u90E8\u8D44\u6599</option>' + optionsByGroup.filter((g) => g.groups.length).map((g) => '<optgroup label="' + esc23(g.label) + '">' + g.groups.map((k) => '<option value="' + esc23(k) + '">' + esc23(k) + " \xB7 " + counts.get(k) + "</option>").join("") + "</optgroup>").join("");
     el("[data-version]").textContent = "\u672C\u5C40 \xB7 \u7248\u672C " + next.source.revision;
     showSyncIssue(syncWarningFor(next.source));
     q.value = "";
@@ -113596,7 +118938,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
 }
 
 // src/hosts/sillytavern/atlas-line-editor.ts
-var esc23 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc24 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var badges = { source: "\u539F\u6587\u65F6\u95F4", ai: "AI \u63A8\u5B9A", fallback: "\u81EA\u52A8\u8865\u6392", edited: "\u624B\u52A8\u4FEE\u6539" };
 var day = (n) => Math.floor(n / 1440);
 function referenceDraft(title3, book, entries) {
@@ -113704,7 +119046,7 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
     if (current && rank.has(current) && !seen.has(current)) {
       picked.unshift({ id: current, text: labelOf2(current, rank.get(current) - 1) });
     }
-    start2.innerHTML = picked.map(({ id: id2, text: text2 }) => '<option value="' + esc23(id2) + '">' + esc23(text2) + "</option>").join("");
+    start2.innerHTML = picked.map(({ id: id2, text: text2 }) => '<option value="' + esc24(id2) + '">' + esc24(text2) + "</option>").join("");
     startId ??= order.startId;
     if (!rank.has(startId)) {
       const redo = new Option("\u8BF7\u91CD\u65B0\u9009\u8D77\u70B9", "");
@@ -113771,7 +119113,7 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
     if (options2?.previous && JSON.stringify(order) !== JSON.stringify(options2.previous)) {
       container.querySelector("small").textContent += " \u63D0\u793A\uFF1A\u6539\u52A8\u672A\u6765\u672A\u6F14\u51FA\u7684\u5E55\u6B21\u4E0D\u4F1A\u4F5C\u5E9F\u5DF2\u5B8C\u6210\u7684 AI \u6838\u5BF9\uFF1B\u4EC5\u6539\u52A8\u8D77\u70B9\u524D\u3001\u5DF2\u6F14\u51FA\u6216\u5DF2\u88AB\u5F15\u7528\u7684\u5E55\u6B21\u4F1A\u5F71\u54CD\u5BF9\u5E94\u6838\u5BF9\u3002";
     }
-    list2.innerHTML = slice.map((e) => '<button type="button" data-entry="' + esc23(e.row.id) + '" aria-pressed="' + (e === active3) + '"><small>' + (order?.startId === e.row.id ? "\u8D77\u70B9 \xB7 " : "") + esc23(label4(e)) + " \xB7 " + (e.omit ? "\u4E0D\u91C7\u7528" : badges[e.state]) + "</small><b>" + esc23(e.row.title) + "</b></button>").join("") + (pages > 1 ? '<div class="ws-row"><button data-nav="-1" ' + (!page ? "disabled" : "") + ">\u4E0A\u4E00\u9875</button><span>" + (page + 1) + " / " + pages + '</span><button data-nav="1" ' + (page + 1 >= pages ? "disabled" : "") + ">\u4E0B\u4E00\u9875</button></div>" : "");
+    list2.innerHTML = slice.map((e) => '<button type="button" data-entry="' + esc24(e.row.id) + '" aria-pressed="' + (e === active3) + '"><small>' + (order?.startId === e.row.id ? "\u8D77\u70B9 \xB7 " : "") + esc24(label4(e)) + " \xB7 " + (e.omit ? "\u4E0D\u91C7\u7528" : badges[e.state]) + "</small><b>" + esc24(e.row.title) + "</b></button>").join("") + (pages > 1 ? '<div class="ws-row"><button data-nav="-1" ' + (!page ? "disabled" : "") + ">\u4E0A\u4E00\u9875</button><span>" + (page + 1) + " / " + pages + '</span><button data-nav="1" ' + (page + 1 >= pages ? "disabled" : "") + ">\u4E0B\u4E00\u9875</button></div>" : "");
     if (reset) list2.scrollTop = 0;
   }
   function edit() {
@@ -113796,12 +119138,12 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
       let extra = "";
       if (r.causeId && !seen.has(r.causeId)) {
         const found = prior.find((v) => v.row.id === r.causeId);
-        extra = found ? '<option selected value="' + esc23(found.row.id) + '">' + esc23(label4(found) + " \xB7 " + found.row.title) + "</option>" : '<option selected value="' + esc23(r.causeId) + '">' + (invalidCause(e) ? "\u65F6\u95F4\u51B2\u7A81\u6216\u524D\u56E0\u5DF2\u6392\u9664\uFF0C\u5C06\u89E3\u9664\u8FDE\u7EBF" : esc23(index.get(r.causeId)?.row.title || "\u5DF2\u4FDD\u7559\u672C\u6B21\u8303\u56F4\u5916\u7684\u524D\u56E0")) + "</option>";
+        extra = found ? '<option selected value="' + esc24(found.row.id) + '">' + esc24(label4(found) + " \xB7 " + found.row.title) + "</option>" : '<option selected value="' + esc24(r.causeId) + '">' + (invalidCause(e) ? "\u65F6\u95F4\u51B2\u7A81\u6216\u524D\u56E0\u5DF2\u6392\u9664\uFF0C\u5C06\u89E3\u9664\u8FDE\u7EBF" : esc24(index.get(r.causeId)?.row.title || "\u5DF2\u4FDD\u7559\u672C\u6B21\u8303\u56F4\u5916\u7684\u524D\u56E0")) + "</option>";
       }
-      return '<option value="">\u6CA1\u6709\u76F4\u63A5\u524D\u56E0</option>' + extra + matched.map((v) => '<option value="' + esc23(v.row.id) + '" ' + (r.causeId === v.row.id ? "selected" : "") + ">" + esc23(label4(v) + " \xB7 " + v.row.title) + "</option>").join("");
+      return '<option value="">\u6CA1\u6709\u76F4\u63A5\u524D\u56E0</option>' + extra + matched.map((v) => '<option value="' + esc24(v.row.id) + '" ' + (r.causeId === v.row.id ? "selected" : "") + ">" + esc24(label4(v) + " \xB7 " + v.row.title) + "</option>").join("");
     }
     const dayLabel2 = calendar(e).split(" ")[0];
-    editor.innerHTML = '<button type="button" class="al-return">\u8FD4\u56DE\u5217\u8868</button><div class="al-badge">' + esc23(r.timeNote) + "</div><small>" + esc23(e.reason) + "</small>" + (r.story ? '<label>\u5267\u60C5\u5206\u7C7B<select data-f="kind">' + kinds2.map((k) => '<option value="' + k + '" ' + (k === r.story.kind ? "selected" : "") + ">" + storyLabels[k] + "</option>").join("") + '</select></label><small class="al-kind">' + esc23(r.story.reason) + "</small><small>\u53EA\u6709\u4E3B\u7EBF\u53C2\u4E0E\u81EA\u52A8\u63A8\u8FDB\u3002\u652F\u7EBF\u3001\u5F80\u4E8B\u3001\u4F5C\u54C1\u5185\u60C5\u8282\u548C\u5F85\u786E\u8BA4\u9879\u4FDD\u7559\u4E3A\u53C2\u8003\u3002\u6539\u5206\u7C7B\u540E\u70B9\u5E94\u7528\u624D\u4FDD\u5B58\u3002</small>" : "") + '<label>\u4E8B\u4EF6\u6807\u9898<input data-f="title" required maxlength="180" value="' + esc23(r.title) + '"></label>' + (ordered ? "<small>\u8865\u6392\u7684\u65E5\u671F\u53EA\u4F9B\u5BF9\u7167\u3002\u624B\u52A8\u6539\u65E5\u671F\u4F1A\u628A\u8FD9\u6761\u56FA\u5B9A\u5728\u65E5\u5386\u4E0A\uFF0C\u9000\u51FA\u987A\u4F4D\u3002</small>" : "") + '<div class="ws-pair"><label>' + (book.origin ? "\u65E5\u671F\u6216\u76F8\u5BF9\u5929\u6570" : "\u76F8\u5BF9\u7B2C 0 \u5929") + '<input data-f="day" required value="' + esc23(book.origin && /^\d{3,6}-/.test(dayLabel2) ? dayLabel2 : "D" + day(r.tick)) + '"></label><label>\u65F6\u523B<input type="time" data-f="time" required value="' + stamp3(r.tick) + '"></label></div>' + (!ordered && alignment2?.canAnchor(e) ? '<button class="al-open" title="\u6309\u7AE0\u8282\u987A\u5E8F\u4E00\u8D77\u5E73\u79FB\u672C\u4E66\u7684\u63A8\u5B9A\u65E5\u671F\u3002\u539F\u6587\u65E5\u671F\u3001\u65E7\u4E8B\u548C\u624B\u52A8\u4FEE\u6539\u4FDD\u6301\u4E0D\u52A8\u3002">\u4EE5\u8FD9\u5E55\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5</button><small role="status" class="al-moved">' + (r.openingDay != null ? "\u8FD9\u5E55\u5DF2\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5\u3002" : "\u4EC5\u8C03\u6574\u672C\u4E66\u6709\u7AE0\u8282\u7F16\u53F7\u7684\u63A8\u5B9A\u65E5\u671F\uFF0C\u8FD4\u56DE\u53EF\u653E\u5F03\u3002") + "</small>" : "") + '<label>\u5267\u60C5\u548C\u7ED3\u679C<textarea data-f="story" rows="4" required maxlength="4000">' + esc23(r.summary) + '</textarea></label><label>\u76F4\u63A5\u524D\u56E0\uFF08\u53EA\u80FD\u9009\u62E9\u8F83\u65E9\u7684\u4E8B\u4EF6\uFF09<input type="search" class="al-cause-find" placeholder="\u7B5B\u9009\u524D\u56E0\uFF08\u6700\u591A 40 \u9879\uFF09" aria-label="\u7B5B\u9009\u76F4\u63A5\u524D\u56E0"><select data-f="cause">' + causes() + '</select></label><small class="al-cause">' + esc23(r.causeNote || "") + '</small><label class="at-tick"><input type="checkbox" data-f="omit" ' + (e.omit ? "checked" : "") + ">\u4E0D\u91C7\u7528\u8FD9\u6761\u4E8B\u4EF6</label><details><summary>\u67E5\u770B\u539F\u6587\u548C\u65E7\u7248\u6838\u5BF9\u610F\u89C1</summary><small>" + esc23(r.source) + "</small><p>" + esc23(e.cue.quote) + "</p><small>" + esc23(e.cue.issues || "\u672A\u8BB0\u5F55\u5176\u4ED6\u610F\u89C1") + '</small></details><button type="button" class="al-reset">\u64A4\u9500\u672C\u6B21\u5BF9\u8FD9\u4E00\u6761\u7684\u4FEE\u6539</button>';
+    editor.innerHTML = '<button type="button" class="al-return">\u8FD4\u56DE\u5217\u8868</button><div class="al-badge">' + esc24(r.timeNote) + "</div><small>" + esc24(e.reason) + "</small>" + (r.story ? '<label>\u5267\u60C5\u5206\u7C7B<select data-f="kind">' + kinds2.map((k) => '<option value="' + k + '" ' + (k === r.story.kind ? "selected" : "") + ">" + storyLabels[k] + "</option>").join("") + '</select></label><small class="al-kind">' + esc24(r.story.reason) + "</small><small>\u53EA\u6709\u4E3B\u7EBF\u53C2\u4E0E\u81EA\u52A8\u63A8\u8FDB\u3002\u652F\u7EBF\u3001\u5F80\u4E8B\u3001\u4F5C\u54C1\u5185\u60C5\u8282\u548C\u5F85\u786E\u8BA4\u9879\u4FDD\u7559\u4E3A\u53C2\u8003\u3002\u6539\u5206\u7C7B\u540E\u70B9\u5E94\u7528\u624D\u4FDD\u5B58\u3002</small>" : "") + '<label>\u4E8B\u4EF6\u6807\u9898<input data-f="title" required maxlength="180" value="' + esc24(r.title) + '"></label>' + (ordered ? "<small>\u8865\u6392\u7684\u65E5\u671F\u53EA\u4F9B\u5BF9\u7167\u3002\u624B\u52A8\u6539\u65E5\u671F\u4F1A\u628A\u8FD9\u6761\u56FA\u5B9A\u5728\u65E5\u5386\u4E0A\uFF0C\u9000\u51FA\u987A\u4F4D\u3002</small>" : "") + '<div class="ws-pair"><label>' + (book.origin ? "\u65E5\u671F\u6216\u76F8\u5BF9\u5929\u6570" : "\u76F8\u5BF9\u7B2C 0 \u5929") + '<input data-f="day" required value="' + esc24(book.origin && /^\d{3,6}-/.test(dayLabel2) ? dayLabel2 : "D" + day(r.tick)) + '"></label><label>\u65F6\u523B<input type="time" data-f="time" required value="' + stamp3(r.tick) + '"></label></div>' + (!ordered && alignment2?.canAnchor(e) ? '<button class="al-open" title="\u6309\u7AE0\u8282\u987A\u5E8F\u4E00\u8D77\u5E73\u79FB\u672C\u4E66\u7684\u63A8\u5B9A\u65E5\u671F\u3002\u539F\u6587\u65E5\u671F\u3001\u65E7\u4E8B\u548C\u624B\u52A8\u4FEE\u6539\u4FDD\u6301\u4E0D\u52A8\u3002">\u4EE5\u8FD9\u5E55\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5</button><small role="status" class="al-moved">' + (r.openingDay != null ? "\u8FD9\u5E55\u5DF2\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5\u3002" : "\u4EC5\u8C03\u6574\u672C\u4E66\u6709\u7AE0\u8282\u7F16\u53F7\u7684\u63A8\u5B9A\u65E5\u671F\uFF0C\u8FD4\u56DE\u53EF\u653E\u5F03\u3002") + "</small>" : "") + '<label>\u5267\u60C5\u548C\u7ED3\u679C<textarea data-f="story" rows="4" required maxlength="4000">' + esc24(r.summary) + '</textarea></label><label>\u76F4\u63A5\u524D\u56E0\uFF08\u53EA\u80FD\u9009\u62E9\u8F83\u65E9\u7684\u4E8B\u4EF6\uFF09<input type="search" class="al-cause-find" placeholder="\u7B5B\u9009\u524D\u56E0\uFF08\u6700\u591A 40 \u9879\uFF09" aria-label="\u7B5B\u9009\u76F4\u63A5\u524D\u56E0"><select data-f="cause">' + causes() + '</select></label><small class="al-cause">' + esc24(r.causeNote || "") + '</small><label class="at-tick"><input type="checkbox" data-f="omit" ' + (e.omit ? "checked" : "") + ">\u4E0D\u91C7\u7528\u8FD9\u6761\u4E8B\u4EF6</label><details><summary>\u67E5\u770B\u539F\u6587\u548C\u65E7\u7248\u6838\u5BF9\u610F\u89C1</summary><small>" + esc24(r.source) + "</small><p>" + esc24(e.cue.quote) + "</p><small>" + esc24(e.cue.issues || "\u672A\u8BB0\u5F55\u5176\u4ED6\u610F\u89C1") + '</small></details><button type="button" class="al-reset">\u64A4\u9500\u672C\u6B21\u5BF9\u8FD9\u4E00\u6761\u7684\u4FEE\u6539</button>';
     const field3 = (name4) => editor.querySelector("[data-f=" + name4 + "]");
     const when2 = field3("day"), clock = field3("time"), cause = field3("cause"), title3 = field3("title"), story = field3("story");
     const causeFind = editor.querySelector(".al-cause-find");
@@ -116487,7 +121829,7 @@ function groupWorldbookEntries(entries, opts) {
 }
 
 // src/hosts/sillytavern/atlas-ui.ts
-var esc24 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc25 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var OFF_PEAK_UTC = /* @__PURE__ */ new Date("2026-01-04T00:00:00Z");
 var PEAK_UTC = /* @__PURE__ */ new Date("2026-01-05T02:00:00Z");
 function estimateRunCost(modelName2, chars, rounds) {
@@ -116621,7 +121963,7 @@ function planBulkAuto(units, cache, opts = {}) {
   const touched = [...toApprove, ...emptySkip];
   return { clean: clean3, soft, partial, emptySkip, reviewIssues, allBad, gated, toApprove, touched, keptItems, droppedItems, softHistoryFilled };
 }
-var opt = (id2, title3, active3 = "") => `<option value="${esc24(id2)}"${id2 === active3 ? " selected" : ""}>${esc24(title3)}</option>`;
+var opt = (id2, title3, active3 = "") => `<option value="${esc25(id2)}"${id2 === active3 ? " selected" : ""}>${esc25(title3)}</option>`;
 var choices2 = (active3 = "") => Object.entries(kinds).map(([k, v]) => opt(k, v, active3)).join("");
 var selectModel = (label4, key2, optional = false) => `<label>${label4}<select id="at-${key2}">
 ${optional ? opt("", "\u4F7F\u7528\u63D0\u53D6\u6A21\u578B") : ""}${modelChoices().map((m) => opt(m.id, m.label)).join("")}</select></label>`;
@@ -116647,7 +121989,7 @@ function renderRelationMeta(r) {
   if (!timing2 && !views3.length && !together) return "";
   const people = Array.isArray(r.people) ? r.people.map((p) => String(p || "").trim()).filter(Boolean) : [];
   const normPeople = people.map(normalizeName);
-  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc24(RELATION_TIMING_LABELS[timing2])}</span>` : "";
+  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc25(RELATION_TIMING_LABELS[timing2])}</span>` : "";
   const viewRows = views3.map((v) => {
     const who = String(v.who || "").trim();
     const whoNorm = normalizeName(who);
@@ -116662,9 +122004,9 @@ function renderRelationMeta(r) {
       return detail ? `\u300C${term}\u300D\uFF08${detail}\uFF09` : `\u300C${term}\u300D`;
     }).filter(Boolean);
     const sees = String(v.sees || "").trim();
-    return `<div class="at-rel-view"><strong class="at-rel-who">${esc24(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc24(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc24(sees)}</span>` : "") + "</div>";
+    return `<div class="at-rel-view"><strong class="at-rel-who">${esc25(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc25(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc25(sees)}</span>` : "") + "</div>";
   }).join("");
-  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc24(together)}</span></div>` : "";
+  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc25(together)}</span></div>` : "";
   return `<div class="at-rel-meta" role="region" aria-label="\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282"><div class="at-rel-meta-head"><span class="at-rel-meta-title">\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282</span>${timingBadge}</div>` + (viewRows ? `<div class="at-rel-views">${viewRows}</div>` : "") + togetherRow + `<small class="at-rel-note">\u7F16\u8F91\u4E0A\u65B9\u540D\u79F0\u3001\u5185\u5BB9\u6216\u5F15\u6587\u5E76\u4FDD\u5B58\u65F6\uFF0C\u4F1A\u81EA\u52A8\u4FDD\u7559\u4EE5\u4E0A\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282\u3002</small></div>`;
 }
 function withPreservedRelationMeta(raw2, orig) {
@@ -116692,7 +122034,7 @@ function withPreservedRelationMeta(raw2, orig) {
 }
 function renderAliasesField(r) {
   if (r.kind !== "person" && r.kind !== "org" && r.kind !== "place" || !r.aliases?.length) return "";
-  const v = esc24(r.aliases.join("\u3001"));
+  const v = esc25(r.aliases.join("\u3001"));
   return `<label class="at-alias-field"><span>\u516C\u5F00\u522B\u540D \xB7 \u987F\u53F7\u5206\u9694\uFF08\u4E0D\u542B\u4FDD\u5BC6\u8EAB\u4EFD\uFF0C\u6E05\u7A7A\u53EF\u79FB\u9664\uFF09</span><input data-key="aliases" value="${v}" placeholder="\u4F8B\u5982\uFF1A\u7B80\u79F0\u3001\u516C\u5F00\u4EE3\u53F7"></label>`;
 }
 function withPreservedItemMeta(raw2, orig) {
@@ -116797,7 +122139,7 @@ function collectSourceIdentityLinks(units, cache, aliases) {
 var fields = (r, i) => {
   const control = (key2, label4, area = false, required = false) => {
     const val = r[key2];
-    const v = esc24(Array.isArray(val) ? val.join("\u3001") : val);
+    const v = esc25(Array.isArray(val) ? val.join("\u3001") : val);
     const req = required ? '<span class="at-req" aria-hidden="true">*</span>' : "";
     return `<label><span>${label4}${req}</span>${area ? `<textarea data-key="${key2}" rows="3"${required ? " required" : ""}>${v}</textarea>` : `<input data-key="${key2}" value="${v}"${required ? " required" : ""}>`}</label>`;
   };
@@ -116850,7 +122192,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     icon: "recall"
   });
   dialog.innerHTML = `<header><b>${symbol("graph")} \u4E16\u754C\u89E3\u6790\u4E2D\u5FC3</b>
-  <span id="at-scope-label">${esc24(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
+  <span id="at-scope-label">${esc25(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
   <button data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
   <div id="at-rules-mismatch" class="ws-audit ws-error" role="alert"${serverRulesMismatch() ? "" : " hidden"}>\u63D0\u793A\uFF1A\u540E\u53F0\u89E3\u6790\u63D2\u4EF6\u4E0E\u5F53\u524D\u7F51\u9875\u63D2\u4EF6\u7248\u672C\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u540C\u6B65\u91CD\u65B0\u6253\u5305\u540E\u53F0\u63D2\u4EF6\u5E76\u91CD\u542F\u9152\u9986\u540E\u518D\u8FD0\u884C\u540E\u53F0\u4EFB\u52A1\u3002</div>
   <div id="at-help-text" hidden role="status"></div>
@@ -116877,7 +122219,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       <p>\u2461 \u5728\u300C\u5BA1\u6838\u4E0E\u6279\u91CF\u300D\u91CC\u9009\u4E00\u6BB5\u5267\u60C5\uFF0C\u6253\u5F00\u300C\u6838\u5BF9\u539F\u6587\u300D\uFF0C\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\u3002\u770B\u6E05\u53D1\u9001\u5185\u5BB9\u3001\u6A21\u578B\u548C\u8BF7\u6C42\u6B21\u6570\u518D\u786E\u8BA4\u3002\u8FD9\u4E00\u6B65\u53EF\u80FD\u6536\u8D39\u3002</p>
       <p>\u2462 \u5BF9\u7167\u5F15\u6587\uFF0C\u70B9\u300C\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5\u300D\u3002\u6EE1\u610F\u540E\u518D\u9010\u7EC4\u5904\u7406\u3002\u6240\u9009\u8303\u56F4\u5904\u7406\u5B8C\u540E\uFF0C\u70B9\u300C\u751F\u6210\u4E16\u754C\u7EBF\u8349\u7A3F\u300D\uFF0C\u8FD4\u56DE\u5DE5\u4F5C\u53F0\u68C0\u67E5\u5E76\u5BFC\u51FA\u3002</p>
     </details>
-    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc24(b.name)}<small>${esc24(b.role)}</small></span></label>`).join("") || noBooksHtml}
+    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc25(b.name)}<small>${esc25(b.role)}</small></span></label>`).join("") || noBooksHtml}
     <label class="at-tick"><input type="checkbox" id="at-include-disabled"><span>\u626B\u63CF\u65F6\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE<small>\u53EA\u8BFB\u539F\u4E66\u5185\u5BB9\uFF0C\u4E0D\u6539\u539F\u4E16\u754C\u4E66\u5F00\u5173</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-extract-initvar"><span>\u4ECE [InitVar] \u63D0\u70BC\u9759\u6001\u8BBE\u5B9A\uFF08\u4EC5\u8BFB\u7EAF\u6587\u672C\uFF09<small>\u53EA\u63D0\u53D6\u4EBA\u7269/\u4E16\u754C\u63CF\u8FF0\uFF0C\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u72EC\u7ACB\u6807\u8BC6\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7F13\u5B58</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>\u626B\u63CF\u65F6\u5305\u542B\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE<small>\u9759\u6001\u8BC6\u522B\u4E16\u754C\u4E66\u52A8\u6001\u8BFB\u53D6\uFF08\u5982 getwi\uFF09\u7B49\u5F15\u7528\uFF0C\u4E0D\u6267\u884C\u811A\u672C\u3001\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7F13\u5B58\u54C8\u5E0C</small></span></label>
@@ -117448,17 +122790,17 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const modN = currentDiff.modified.length;
     const remN = currentDiff.disabledOrRemoved.length;
     const summaryLine = `+${addedN} \u65B0\u589E/\u65B0\u5F00\u542F \xB7 ~${modN} \u5185\u5BB9\u4FEE\u6539 \xB7 -${remN} \u505C\u7528/\u79FB\u9664`;
-    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc24(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
-    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc24(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
+    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc25(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
+    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc25(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
     if (currentDiff.suspectedWorldSwap && !swapConfirmed) {
       banner.classList.add("at-diff-swap");
       const pct = Math.min(100, Math.round(currentDiff.changeRatio * 100));
       const restoreHtml = swapRestorePlan ? `<div class="at-swap-restore-dialog" role="alertdialog" aria-label="\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173">
         <strong>\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5199\u5165\u524D\u81EA\u52A8\u5BFC\u51FA\u539F\u4E66 JSON \u5907\u4EFD\uFF09</strong>
         <p class="at-diff-summary">\u5C06\u5F00\u542F ${swapRestorePlan.totalEnable} \u6761 \xB7 \u5C06\u5173\u95ED ${swapRestorePlan.totalDisable} \u6761 \xB7 \u4FDD\u6301\u505C\u7528 ${swapRestorePlan.totalKeptDisabled} \u6761 \xB7 \u8DF3\u8FC7\u672A\u8BB0\u5F55 ${swapRestorePlan.totalSkippedUnrecorded} \u6761</p>
-        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc24(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc24(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc24(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc25(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc25(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc25(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
         ${!swapRestorePlan.hasChanges ? "<small>\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\u4E2D\u6CA1\u6709\u9700\u8981\u5207\u6362\u7684\u6761\u76EE\u5F00\u5173\u3002</small>" : ""}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestoreConfirm"${swapRestorePlan.hasChanges ? "" : " disabled"}>\u5BFC\u51FA\u5907\u4EFD\u5E76\u786E\u8BA4\u6062\u590D</button>
@@ -117466,7 +122808,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         </div>
       </div>` : "";
       banner.innerHTML = `<div class="at-diff-head"><strong>\u26A0 \u7591\u4F3C\u5207\u6362\u4E86\u5176\u4ED6\u4E16\u754C\u89C2\u6216\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5DF2\u6682\u505C\u76F4\u63A5\u589E\u91CF\u540C\u6B65\uFF09</strong></div>
-        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc24(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
+        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc25(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
         ${missingLine}${unreadableLine}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestore">\u4E00\u952E\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173</button>
@@ -117479,8 +122821,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     banner.classList.remove("at-diff-swap");
     const { deltaUnits, unapprovedDelta } = computeIncrementalDelta();
     const costHint = deltaUnits.length > 0 ? `\u4EC5\u589E\u91CF\u89E3\u6790 ${deltaUnits.length} \u6BB5\u65B0\u589E/\u4FEE\u6539\u7247\u6BB5\uFF08\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF09\u3002` : unapprovedDelta.length > 0 ? `\u65B0\u589E/\u4FEE\u6539\u7684 ${unapprovedDelta.length} \u6BB5\u5DF2\u7EC8\u5BA1\uFF0C\u8BF7\u786E\u8BA4\u540E\u5373\u53EF 0 \u8D39\u7528\u5B8C\u6210\u5165\u5E93\u4E0E\u70ED\u66F4\u65B0\u3002` : "\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF08\u65E0\u9700\u8C03\u7528\u6A21\u578B\uFF09\uFF0C\u53EF\u76F4\u63A5\u6E05\u7406\u79FB\u9664\u9879\u5E76\u70ED\u66F4\u65B0\u672C\u5C40\u3002";
-    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc24(summaryLine)}</span></div>
-      <small class="at-diff-summary">${esc24(costHint)}</small>
+    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc25(summaryLine)}</span></div>
+      <small class="at-diff-summary">${esc25(costHint)}</small>
       ${missingLine}${unreadableLine}
       <div class="at-diff-actions"><button type="button" class="ws-primary" data-do="incrementalSync">\u4EC5\u89E3\u6790\u53D8\u52A8\u5E76\u70ED\u66F4\u65B0\u672C\u5C40</button></div>`;
   }
@@ -117498,8 +122840,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const includeDisabled = !!dialog.querySelector("#at-include-disabled")?.checked;
     const headText = ejsRefs.count > 0 ? `\u53D1\u73B0 <b>${ejsRefs.count}</b> \u6761\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE${included2 ? "\uFF08\u5DF2\u7EB3\u5165\u672C\u6B21\u626B\u63CF\uFF09" : includeDisabled ? "\uFF08\u5DF2\u968F\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u7EB3\u5165\uFF09" : "\uFF08\u5F53\u524D\u672A\u7EB3\u5165\uFF09"}` : "\u68C0\u6D4B\u5230\u811A\u672C\u52A8\u6001\u5F15\u7528\u4E16\u754C\u4E66\u6761\u76EE";
     const actionsHtml = ejsRefs.count > 0 ? `<div class="at-ejs-actions"><button type="button" data-do="toggleEjsInclude">${included2 ? "\u5173\u95ED\u811A\u672C\u5F15\u7528\u5305\u542B" : "\u4E00\u952E\u5305\u542B\u811A\u672C\u5F15\u7528\u6761\u76EE"}</button><button type="button" data-do="selectEjsOnly">\u4EC5\u9009\u811A\u672C\u5F15\u7528\u6761\u76EE</button></div>` : "";
-    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc24(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
-    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc24(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
+    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc25(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
+    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc25(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
     barEl.innerHTML = `<div class="at-ejs-head"><span>${headText}</span>${actionsHtml}</div>${unselectedHint}${dynamicHint}`;
   }
   function renderGroupsBar() {
@@ -117528,7 +122870,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     chipsEl.innerHTML = visible.map((g) => {
       const isSel = groupSelectedKeys === null || groupSelectedKeys.has(g.key);
-      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc24(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc24(g.label)} (${g.enabled}/${g.total})</button>`;
+      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc25(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc25(g.label)} (${g.enabled}/${g.total})</button>`;
     }).join("");
     btn7("groupsAll").disabled = groupSelectedKeys === null;
     btn7("groupsNone").disabled = groupSelectedKeys !== null && groupSelectedKeys.size === 0;
@@ -117573,7 +122915,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const curRpm = Number(value("rpm")) || 0;
     const speedBase = preset.label() + " \xB7 " + (find("#at-size").selectedOptions?.[0]?.textContent || "") + " \xB7 \u63D0\u53D6 " + value("parallel") + " \u8DEF \xB7 \u7EC8\u5BA1 " + value("audit") + " \u8DEF" + (curRpm > 0 ? " \xB7 \u9650\u901F " + curRpm + " \u6B21/\u5206" : "");
     const protectNotice = describeFastProtectionNotice({ usdLimit: curUsd, parallel: curParallel, audit: curAudit, isOnceScope: preset.label() === "\u4EC5\u672C\u8F6E" });
-    speedEl.innerHTML = `<span>${esc24(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc24(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc24(protectNotice)}</span>` : "");
+    speedEl.innerHTML = `<span>${esc25(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc25(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc25(protectNotice)}</span>` : "");
     find("#at-estimate").textContent = (current.length ? "\u5E38\u89C4\u7EED\u8DD1 \xB7 " + find("#at-cost").textContent : "\u5E38\u89C4\u89E3\u6790\u5DF2\u5B8C\u6210\u3002\u53EF\u4EE5\u5BA1\u6838\u7ED3\u679C\u6216\u5E94\u7528\u5230\u672C\u5C40\u3002") + (job ? "\n\u91CD\u8BFB\u53E6\u8BA1 \xB7 \u6700\u591A " + Math.min(units.filter(refreshable).length, config.limit("limit")) + " \u6BB5\u3002\u672A\u786E\u8BA4\u7684\u65E7\u7ED3\u679C\u4F1A\u91CD\u65B0\u63D0\u53D6\u3002" : "");
     return pending2;
   }
@@ -117587,7 +122929,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     tick2("linked").checked = focus2.linked;
     tick2("important").checked = focus2.important;
     tick2("uncertain").checked = focus2.uncertain;
-    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc24(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
+    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc25(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
     const counts = /* @__PURE__ */ new Map();
     for (const v of reasons.values()) counts.set(v, (counts.get(v) || 0) + 1);
     const unknown = all.filter((u) => !outline.get(u.hash)?.length && !inside(u) && !cache[u.hash]?.omitted).length;
@@ -117648,13 +122990,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   function annotations(u) {
     const h = note2(u), c = pool?.get(u.hash);
     if (!h || !c) return scoutErrors.has(u.hash) ? renderErrorCard(scoutErrors.get(u.hash), { titlePrefix: "\u7C97\u8BFB\u672C\u6BB5\u5931\u8D25", compact: true }) : "";
-    return `<div class="ws-audit"><strong>${esc24(summary(u))}</strong>
-      <span>${esc24(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc24(h.quote)}\u300D</small>
+    return `<div class="ws-audit"><strong>${esc25(summary(u))}</strong>
+      <span>${esc25(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc25(h.quote)}\u300D</small>
       ${h.links.map((l) => {
       const { unit: unit2, mark: mark2 } = c.anchors[l.id - 1], ref = unit2.refs[0];
-      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc24(mark2.label)} \xB7 ${esc24(ref.title || ref.book)} #${esc24(ref.uid)}<br>\u300C${esc24(l.quote)}\u300D</button>`;
+      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc25(mark2.label)} \xB7 ${esc25(ref.title || ref.book)} #${esc25(ref.uid)}<br>\u300C${esc25(l.quote)}\u300D</button>`;
     }).join("")}
-      <small>${esc24(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
+      <small>${esc25(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
   }
   function showFilter(k) {
     picked.clear();
@@ -117773,7 +123115,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     const names5 = uncheckedChat.map((b) => b.name).slice(0, 3).join("\u3001") + (uncheckedChat.length > 3 ? " \u7B49 " + uncheckedChat.length + " \u672C" : "");
     hint.hidden = false;
-    hint.innerHTML = "<span>" + esc24("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
+    hint.innerHTML = "<span>" + esc25("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
   }
   function flushFind() {
     if (findTimer === void 0) return;
@@ -117952,12 +123294,12 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const b = cache[u.hash], ref = u.refs[0], bad = flagged(u);
       const initVarBadge = u.initVar ? '<span class="at-badge-initvar">InitVar \u63D0\u70BC</span>' : "";
       const ejsBadge = u.ejsReferencedBy?.length ? '<span class="at-badge-ejs">\u811A\u672C\u5F15\u7528</span>' : "";
-      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc24(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
-        <strong>${esc24(ref.title || ref.book)}</strong><span>${esc24(m.line)}</span></button>`;
+      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc25(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
+        <strong>${esc25(ref.title || ref.book)}</strong><span>${esc25(m.line)}</span></button>`;
       const state3 = heldBack(u) ? "\u7591\u4F3C\u6539\u7248 \xB7 \u6682\u505C" : b?.omitted ? "\u5DF2\u6392\u9664" : !inside(u) ? "\u8303\u56F4\u5916" : errors2.has(u.hash) ? "\u5931\u8D25" : b?.approved ? "\u5DF2\u786E\u8BA4" : bad ? "\u9700\u8981\u6838\u5BF9" : b?.reviewed ? "\u5F85\u786E\u8BA4" : b ? "\u5F85\u7EC8\u5BA1" : "\u5F85\u63D0\u53D6";
-      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc24(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc24(reasons.get(u.hash) || u.lane)}  \xB7 #${esc24(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
-      <strong>${esc24(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc24(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc24(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
-      <span>${esc24(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
+      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc25(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc25(reasons.get(u.hash) || u.lane)}  \xB7 #${esc25(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
+      <strong>${esc25(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc25(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc25(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
+      <span>${esc25(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
     }).join("") || renderListEmpty();
   }
   function drawEditor() {
@@ -117978,18 +123320,18 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     } catch {
     }
     editor.innerHTML = `<h3>\u6838\u5BF9\u539F\u6587</h3>
-    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc24(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
+    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc25(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
     ${u.initVar ? `<div class="ws-audit at-initvar-note"><strong>InitVar \u9759\u6001\u8BBE\u5B9A\u63D0\u70BC\uFF080 \u8D39\u7528\u672C\u5730\u63D0\u53D6\uFF09</strong><p>\u672C\u6BB5\u4ECE [InitVar] \u6761\u76EE\u672C\u5730\u7EAF\u6587\u672C\u767D\u540D\u5355\u63D0\u70BC\uFF0C\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u4F7F\u7528\u72EC\u7ACB\u54C8\u5E0C\u4E0E\u7F13\u5B58\u952E\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7684\u65E2\u6709\u89E3\u6790\u7F13\u5B58\u3002</p></div>` : ""}
-    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc24(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
-    <small>${u.refs.map((x) => esc24(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
-    ${focus2.enabled ? `<div class="ws-audit">${esc24(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
-    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc24(reasons.get(u.hash))}</div>` : ""}
+    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc25(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
+    <small>${u.refs.map((x) => esc25(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
+    ${focus2.enabled ? `<div class="ws-audit">${esc25(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
+    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc25(reasons.get(u.hash))}</div>` : ""}
     ${annotations(u)}
     ${heldBack(u) ? '<div class="ws-audit">\u591A\u6761\u5F15\u6587\u4E0E\u65E7\u7F13\u5B58\u76F8\u540C\uFF0C\u4F46\u672C\u6BB5\u6807\u8BC6\u5DF2\u53D8\u5316\u3002\u6279\u91CF\u89E3\u6790\u4F1A\u8DF3\u8FC7\u6B64\u6BB5\u3002\u8BF7\u5148\u6838\u5BF9\u539F\u6587\uFF0C\u786E\u9700\u91CD\u505A\u65F6\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\uFF0C\u4F1A\u91CD\u65B0\u8BA1\u8D39\u3002\u65E7\u7F13\u5B58\u4FDD\u7559\u3002</div>' : ""}
-    <div class="at-source">${esc24(u.body)}</div>
+    <div class="at-source">${esc25(u.body)}</div>
     ${errors2.has(u.hash) ? renderErrorCard(errors2.get(u.hash), { titlePrefix: "\u672C\u6BB5\u89E3\u6790\u5F02\u5E38", compact: true, actions: inside(u) && !scan?.errors.length ? [{ label: "\u91CD\u65B0\u89E3\u6790\u672C\u6BB5", attr: 'data-do="singleRetry"', primary: true }] : [] }) : ""}
-    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc24(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc24(b.reviewer || "\u672A\u5B8C\u6210")}</small>
-    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc24).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc24).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
+    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc25(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc25(b.reviewer || "\u672A\u5B8C\u6210")}</small>
+    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc25).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc25).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
     <div id="at-items">${b.items.map(fields).join("")}</div>
     <button data-do="add">\uFF0B \u624B\u52A8\u8865\u5145\u8D44\u6599</button>
     <button class="ws-primary" data-do="approve">\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5</button>` : "<p>\u8BF7\u7EE7\u7EED\u89E3\u6790\uFF0C\u8865\u505A\u7EC8\u5BA1\u3002</p>"}
@@ -118052,7 +123394,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const glance = find("#at-glance");
     if (scan) {
       const pct = scan.total ? Math.round(scan.accepted / scan.total * 100) : 0;
-      glance.innerHTML = "<span>" + esc24("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
+      glance.innerHTML = "<span>" + esc25("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
     } else {
       glance.textContent = "\u8BF7\u5148\u626B\u63CF\u6240\u9009\u4E16\u754C\u4E66";
     }
@@ -118700,15 +124042,15 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         missingCandidates.push({ id: boundProfileId, source: "\u672C\u5C40\u5DF2\u7ED1\u5B9A" });
       }
       const missingHtml = missingCandidates.map((mc) => `
-        <div class="at-prof-missing ws-audit" data-missing-id="${esc24(mc.id)}">
-          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc24(mc.source)}\uFF1A${esc24(mc.id)}\uFF09</strong>
+        <div class="at-prof-missing ws-audit" data-missing-id="${esc25(mc.id)}">
+          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc25(mc.source)}\uFF1A${esc25(mc.id)}\uFF09</strong>
           <small>\u53EF\u80FD\u662F\u4ECE\u5176\u4ED6\u8BBE\u5907\u540C\u6B65\u6216\u5386\u53F2\u5B58\u6863\u5E26\u5165\u7684\u6863\u6848\u6807\u8BC6\u3002\u53EF\u4E00\u952E\u8865\u5F55\u5230\u672C\u673A\u6CE8\u518C\u8868\u5E76\u4E3A\u5176\u547D\u540D\uFF08\u4E0D\u6539\u53D8\u539F\u6807\u8BC6\u4E0E\u6570\u636E\u5E93\u7A7A\u95F4\uFF09\u3002</small>
           <div class="at-prof-missing-row">
-            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc24(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
-            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc24(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
+            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc25(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
+            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc25(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
           </div>
         </div>`).join("");
-      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc24(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
+      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc25(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
       const listHtml = profiles.map((p) => {
         const isActive = p.id === activeProfileId;
         const isChatBound = isBound && boundProfileId === p.id;
@@ -118718,13 +124060,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
           p.isDefault ? '<span class="at-prof-badge">\u9ED8\u8BA4</span>' : ""
         ].filter(Boolean).join("");
         if (renamingId === p.id && !p.isDefault) {
-          return `<div class="at-prof-card is-editing" data-prof-row="${esc24(p.id)}">
+          return `<div class="at-prof-card is-editing" data-prof-row="${esc25(p.id)}">
             <div class="at-prof-rename">
-              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc24(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
-              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc24(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc25(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
+              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc25(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
             </div>
             <div class="at-prof-actions">
-              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc24(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
+              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc25(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
               <button type="button" data-prof-act="cancelRename"${dis}>\u53D6\u6D88</button>
             </div>
           </div>`;
@@ -118732,28 +124074,28 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const deleteBlockedReason = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : isChatBound ? "\u5F53\u524D\u5BF9\u8BDD\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u4E0D\u53EF\u5220\u9664" : "";
         const deleteConfirmHtml = confirmDeleteId === p.id && !deleteBlockedReason ? `
           <div class="at-prof-confirm" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc24(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
+            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc25(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
             <div class="at-prof-actions">
-              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc24(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
+              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc25(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
               <button type="button" data-prof-act="cancelDelete"${dis}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc24(p.id)}">
+        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc25(p.id)}">
           <div class="at-prof-head">
-            <div class="at-prof-title"><strong>${esc24(p.name)}</strong>${badges2}</div>
-            ${p.note ? `<small class="at-prof-note">${esc24(p.note)}</small>` : ""}
+            <div class="at-prof-title"><strong>${esc25(p.name)}</strong>${badges2}</div>
+            ${p.note ? `<small class="at-prof-note">${esc25(p.note)}</small>` : ""}
           </div>
           <div class="at-prof-actions">
-            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc24(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
-            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc24(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
-            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc24(p.id)}"${deleteBlockedReason ? ` disabled title="${esc24(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
+            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc25(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
+            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc25(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
+            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc25(p.id)}"${deleteBlockedReason ? ` disabled title="${esc25(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
           </div>
           ${deleteConfirmHtml}
         </div>`;
       }).join("");
       wrap.innerHTML = `
         ${boundNoteHtml}
-        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc24(feedbackText)}</div>
+        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc25(feedbackText)}</div>
         ${missingHtml}
         <section class="at-prof-create">
           <h4>\u65B0\u5EFA\u72EC\u7ACB\u4E16\u754C\u89C2\u6863\u6848</h4>
@@ -119300,7 +124642,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     btn7("yes").hidden = true;
     const wrap = document.createElement("div");
     wrap.className = "at-coverage-panel";
-    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc24(c) + '">' + esc24(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
+    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc25(c) + '">' + esc25(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
     find(".ws-message").replaceChildren(wrap);
     const storyOnly2 = wrap.querySelector("#at-cov-story-only");
     const dropFilter = wrap.querySelector("#at-cov-drop-filter");
@@ -119314,7 +124656,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const e = entryByKey.get(JSON.stringify([w.book, w.uid]));
         return !!e && e.storyLike && e.chars >= 1500;
       }) : sum.warnings;
-      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc24(w.title || "#" + w.uid) + "</b><small>" + esc24(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
+      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc25(w.title || "#" + w.uid) + "</b><small>" + esc25(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
     };
     const renderDrops = (reset2 = false) => {
       if (reset2) dPage = 0;
@@ -119323,7 +124665,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const pages = Math.max(1, Math.ceil(records.length / 40));
       dPage = Math.max(0, Math.min(dPage, pages - 1));
       const slice = records.slice(dPage * 40, dPage * 40 + 40);
-      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc24(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc24(dropLabels[d.code] || d.code) + "] " + esc24(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
+      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc25(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc25(dropLabels[d.code] || d.code) + "] " + esc25(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
       pageLabel.textContent = dPage + 1 + " / " + pages + " \u9875 \xB7 " + records.length + " \u6761";
       prevBtn.disabled = dPage <= 0;
       nextBtn.disabled = dPage + 1 >= pages;
@@ -119393,11 +124735,11 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-confirm" role="region" aria-label="\u786E\u8BA4 AI \u91CD\u540D\u6574\u7406">
           <strong>\u786E\u8BA4\u53D1\u9001\u4EBA\u7269\u6E05\u5355\u7ED9 AI \u81EA\u52A8\u6574\u7406\u91CD\u540D</strong>
           <ul class="at-alias-confirm-meta">
-            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc24(aiPending.modelLabel)}</b>\uFF08${esc24(aiPending.modelSource)}\uFF09</li>
+            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc25(aiPending.modelLabel)}</b>\uFF08${esc25(aiPending.modelSource)}\uFF09</li>
             <li><span>\u5F85\u5BA1\u4EBA\u7269\u603B\u6570\uFF1A</span><b>${aiPending.plan.personCount} \u4F4D</b>\uFF08\u4EC5\u53D1\u9001\u4EBA\u540D\u3001\u7CBE\u7B80\u7B80\u4ECB \u226480 \u5B57\u4E0E\u524D 5 \u4F4D\u5173\u7CFB\u5BF9\u8C61\uFF09</li>
             <li><span>\u9884\u8BA1\u8BF7\u6C42\u6B21\u6570\uFF1A</span><b>${aiPending.plan.batchCount} \u6B21</b>\uFF08\u5171\u7EA6 ${aiPending.plan.totalChars.toLocaleString("en-US")} \u5B57\uFF09</li>
           </ul>
-          <small class="at-alias-confirm-cost">${esc24(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
+          <small class="at-alias-confirm-cost">${esc25(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
           <small class="at-alias-confirm-note">\u5B89\u5168\u62A4\u680F\uFF1A\u4EC5\u81EA\u52A8\u5408\u5E76\u9AD8\u7F6E\u4FE1\u516C\u5F00\u91CD\u540D/\u4EE3\u53F7\uFF1B\u539F\u6587\u6807\u660E\u7684\u4FDD\u5BC6\u8868\u91CC\u8EAB\u4EFD\u3001\u4EB2\u5C5E\u4E0E\u76F4\u63A5\u5173\u7CFB\u4F1A\u81EA\u52A8\u8DF3\u8FC7\u6216\u62E6\u622A\uFF0C\u7EDD\u4E0D\u8986\u76D6\u4F60\u7684\u624B\u52A8\u89C4\u5219\uFF0C\u5B8C\u6210\u540E\u53EF\u4E00\u952E\u64A4\u9500\u3002</small>
           <div class="at-alias-actions">
             <button type="button" class="ws-primary" data-alias-act="aiConfirm">\u786E\u8BA4\u5F00\u59CB AI \u6574\u7406</button>
@@ -119407,7 +124749,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const progressHtml = aiRunning && aiProgress ? `
         <div class="at-alias-progress" role="status">
           <div class="at-alias-progress-top">
-            <span>${esc24(aiProgress.text)}</span>
+            <span>${esc25(aiProgress.text)}</span>
             <button type="button" class="ws-danger" data-alias-act="aiAbort">\u53D6\u6D88\u5206\u6790</button>
           </div>
           <progress max="${Math.max(1, aiProgress.total)}" value="${Math.min(aiProgress.step, aiProgress.total)}"></progress>
@@ -119422,37 +124764,37 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const isHigh = isHighConfidenceAliasCandidate(c);
         return `<div class="at-alias-card${c.directRelationWarning ? " has-warn" : ""}" data-cand-idx="${idx}">
             <div class="at-alias-card-head">
-              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc24(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc24(toName)}</b> \u7684\u522B\u540D</div>
-              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc24(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
+              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc25(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc25(toName)}</b> \u7684\u522B\u540D</div>
+              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc25(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
             </div>
-            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc24(c.directRelationWarning)}</div>` : ""}
-            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc24(r)}</span>`).join("")}</div>
-            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc24(c.evidenceQuote)}</div>` : ""}
+            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc25(c.directRelationWarning)}</div>` : ""}
+            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc25(r)}</span>`).join("")}</div>
+            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc25(c.evidenceQuote)}</div>` : ""}
             <div class="at-alias-descs">
-              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc24(toName)}</small><p>${esc24(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
-              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc24(fromName)}</small><p>${esc24(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc25(toName)}</small><p>${esc25(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc25(fromName)}</small><p>${esc25(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
             </div>
             <div class="at-alias-actions">
-              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc24(fromName)}" data-to="${esc24(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
-              <button type="button" data-alias-act="dismissCand" data-a="${esc24(c.from)}" data-b="${esc24(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
+              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc25(fromName)}" data-to="${esc25(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
+              <button type="button" data-alias-act="dismissCand" data-a="${esc25(c.from)}" data-b="${esc25(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
             </div>
           </div>`;
       }).join("") : '<div class="at-alias-empty">\u5F53\u524D\u672A\u53D1\u73B0\u672C\u5730\u9AD8\u7591\u4F3C\u91CD\u590D\u4EBA\u7269\u3002\u5982\u9700\u6392\u67E5\u5B57\u9762\u5B8C\u5168\u4E0D\u540C\u7684\u4EE3\u53F7\u4E0E\u771F\u540D\uFF0C\u53EF\u4F7F\u7528\u4E0A\u65B9\u300CAI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D\u300D\u6216\u4E0B\u65B9\u300C\u624B\u52A8\u5408\u5E76\u300D\u3002</div>';
-      const personOptions = scanRes.persons.map((p) => `<option value="${esc24(p.name)}">${esc24(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
+      const personOptions = scanRes.persons.map((p) => `<option value="${esc25(p.name)}">${esc25(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
       const sourceAutoMerges = lastSourceAuto.autoMerges;
       const savedRulesRows = aliases.merges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc24(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc24(m.from)}</b> \u2192 <b>${esc24(m.to)}</b></span>
-              ${m.reason ? `<small class="at-alias-reason">${esc24(m.reason)}</small>` : ""}
+              <span><small class="at-alias-kind">${esc25(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc25(m.from)}</b> \u2192 <b>${esc25(m.to)}</b></span>
+              ${m.reason ? `<small class="at-alias-reason">${esc25(m.reason)}</small>` : ""}
             </div>
-            <button type="button" data-alias-act="undoMerge" data-kind="${esc24(m.kind)}" data-from="${esc24(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
+            <button type="button" data-alias-act="undoMerge" data-kind="${esc25(m.kind)}" data-from="${esc25(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
           </div>`);
       const sourceAutoRows = sourceAutoMerges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc24(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc24(m.from)}</b> \u2192 <b>${esc24(m.to)}</b></span>
-              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc24(m.sourceQuote.slice(0, 48)) : ""}</small>
+              <span><small class="at-alias-kind">${esc25(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc25(m.from)}</b> \u2192 <b>${esc25(m.to)}</b></span>
+              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc25(m.sourceQuote.slice(0, 48)) : ""}</small>
             </div>
-            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc24(m.kind)}" data-from="${esc24(m.from)}" data-to="${esc24(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
+            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc25(m.kind)}" data-from="${esc25(m.from)}" data-to="${esc25(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
           </div>`);
       const totalEffectiveMerges = aliases.merges.length + sourceAutoMerges.length;
       const rulesHtml = totalEffectiveMerges ? [...savedRulesRows, ...sourceAutoRows].join("") : '<div class="at-alias-empty">\u5C1A\u672A\u6DFB\u52A0\u4EFB\u4F55\u5408\u5E76\u89C4\u5219\u3002</div>';
@@ -119462,13 +124804,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       ];
       const idLinkRowsHtml = allIdLinks.length ? allIdLinks.map((l) => {
         const pk = idPairKey(l.a, l.b);
-        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc24(modeLabels[l.mode])}</small>`;
-        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc24(secrecyLabels[l.secrecy])}</small>`;
+        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc25(modeLabels[l.mode])}</small>`;
+        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc25(secrecyLabels[l.secrecy])}</small>`;
         const originTag = l.origin === "auto" ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : l.origin === "source" ? '<small class="at-alias-source-badge">\u6E90\u5934\u63D0\u53D6</small>' : '<small class="at-idlink-badge at-idlink-manual-badge">\u624B\u52A8</small>';
         if (editingLinkKey === pk) {
           const isPub = l.secrecy === "public";
-          return `<div class="at-idlink-row is-editing" data-pair-key="${esc24(pk)}">
-              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc24(l.a)}</b> \u21C4 <b>${esc24(l.b)}</b></span></div>
+          return `<div class="at-idlink-row is-editing" data-pair-key="${esc25(pk)}">
+              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc25(l.a)}</b> \u21C4 <b>${esc25(l.b)}</b></span></div>
               <div class="at-idlink-edit-grid">
                 <label><span>\u6A21\u5F0F</span><select class="at-idlink-edit-mode"${dis}>
                   <option value="same_body"${l.mode === "same_body" ? " selected" : ""}>\u8868\u91CC\u540C\u8EAB\uFF08\u540C\u8089\u8EAB\u5207\u6362\uFF09</option>
@@ -119479,25 +124821,25 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
                   <option value="restricted"${l.secrecy === "restricted" ? " selected" : ""}>\u9650\u77E5\uFF08\u6307\u5B9A\u77E5\u60C5\u4EBA\uFF09</option>
                   <option value="public"${l.secrecy === "public" ? " selected" : ""}>\u516C\u5F00\uFF08\u5468\u77E5\uFF09</option>
                 </select></label>
-                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc24((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
-                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc24(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc25((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
+                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc25(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
               </div>
               <div class="at-idlink-edit-actions">
-                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc24(l.a)}" data-b="${esc24(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
+                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc25(l.a)}" data-b="${esc25(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
                 <button type="button" data-alias-act="cancelEditIdLink"${dis}>\u53D6\u6D88</button>
               </div>
             </div>`;
         }
         const knowerSummary = l.secrecy === "public" ? "\u516C\u5F00\u5468\u77E5" : l.knowers?.length ? "\u77E5\u60C5\u4EBA\uFF1A" + l.knowers.join("\u3001") : "\u4EC5\u5F53\u4E8B\u4EBA\u77E5\u6653";
         const metaParts = [knowerSummary, l.note ? "\u5907\u6CE8\uFF1A" + l.note : ""].filter(Boolean).join(" \xB7 ");
-        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc24(l.a)}" data-b="${esc24(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc24(l.origin)}" data-a="${esc24(l.a)}" data-b="${esc24(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
-        return `<div class="at-idlink-row" data-pair-key="${esc24(pk)}">
+        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc25(l.a)}" data-b="${esc25(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc25(l.origin)}" data-a="${esc25(l.a)}" data-b="${esc25(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
+        return `<div class="at-idlink-row" data-pair-key="${esc25(pk)}">
             <div class="at-alias-rule-main">
-              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc24(l.a)}</b> \u21C4 <b>${esc24(l.b)}</b></span>
-              <small class="at-alias-reason">${esc24(metaParts)}</small>
+              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc25(l.a)}</b> \u21C4 <b>${esc25(l.b)}</b></span>
+              <small class="at-alias-reason">${esc25(metaParts)}</small>
             </div>
             <div class="at-idlink-row-btns">
-              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc24(pk)}"${dis}>\u7F16\u8F91</button>
+              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc25(pk)}"${dis}>\u7F16\u8F91</button>
               ${rmBtn}
             </div>
           </div>`;
@@ -119506,10 +124848,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
             <small class="at-alias-reason">\u5DF2\u5FFD\u7565\u7684\u8EAB\u4EFD\u8FDE\u7EBF\uFF08${rejectedIdLinks.length} \u7EC4 \xB7 AI \u4E0E\u6E90\u5934\u63D0\u53D6\u5C06\u81EA\u52A8\u8DF3\u8FC7\uFF09\uFF1A</small>
             ${rejectedIdLinks.map((r) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${esc24(r.a)} \u21CE ${esc24(r.b)}</span>
-                ${r.reason ? `<small class="at-alias-reason">${esc24(r.reason)}</small>` : ""}
+                <span>${esc25(r.a)} \u21CE ${esc25(r.b)}</span>
+                ${r.reason ? `<small class="at-alias-reason">${esc25(r.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc24(r.a)}" data-b="${esc24(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc25(r.a)}" data-b="${esc25(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </div>` : "";
       const idLinksPanelHtml = `
@@ -119546,10 +124888,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const dismissedHtml = aliases.dismissed.length ? `<details class="at-alias-dismissed"><summary>\u5DF2\u5FFD\u7565\u7684\u975E\u540C\u4EBA/\u4FDD\u5BC6\u8EAB\u4EFD\u914D\u5BF9\uFF08${aliases.dismissed.length} \u7EC4${autoDismissCount ? " \xB7 \u542B AI \u81EA\u52A8 " + autoDismissCount + " \u7EC4" : ""}\uFF09</summary>
             ${aliases.dismissed.map((d) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc24(d.a)} \u2260 ${esc24(d.b)}</span>
-                ${d.reason ? `<small class="at-alias-reason">${esc24(d.reason)}</small>` : ""}
+                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc25(d.a)} \u2260 ${esc25(d.b)}</span>
+                ${d.reason ? `<small class="at-alias-reason">${esc25(d.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="undismiss" data-kind="${esc24(d.kind)}" data-a="${esc24(d.a)}" data-b="${esc24(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="undismiss" data-kind="${esc25(d.kind)}" data-a="${esc25(d.a)}" data-b="${esc25(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </details>` : "";
       const canSaveNow = !supplement && (totalEffectiveMerges > 0 || totalEffectiveIdentityLinks > 0) && approvedUnits().length > 0;
@@ -119564,14 +124906,14 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-hero">
           <div class="at-alias-hero-text">
             <strong>AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u5168\u5361\u91CD\u540D\u4E0E\u4EE3\u53F7</strong>
-            <small>${esc24(heroModelText)}</small>
+            <small>${esc25(heroModelText)}</small>
           </div>
           <button type="button" class="ws-primary at-alias-ai-btn" data-alias-act="aiAuto"${dis}>${aiRunning ? "AI \u6574\u7406\u8FDB\u884C\u4E2D\u2026" : "AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D"}</button>
         </div>
         ${confirmHtml}
         ${progressHtml}
         <div id="at-alias-feedback" class="at-alias-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>
-          <span>${esc24(feedbackText)}</span>
+          <span>${esc25(feedbackText)}</span>
           ${aiJustFinished && canSaveNow && !feedbackErr ? '<button type="button" class="ws-primary at-alias-inline-cta" data-alias-act="gotoSave">\u89C4\u5219\u5DF2\u5C31\u7EEA \xB7 \u5173\u95ED\u5E76\u53BB\u4FDD\u5B58\u5165\u5E93</button>' : ""}
         </div>
         <div class="ws-audit at-alias-intro">
@@ -119596,7 +124938,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <section class="at-alias-section">
           <div class="at-alias-sec-head">
             <h4>\u5DF2\u751F\u6548\u7684\u5408\u5E76\u89C4\u5219\uFF08${totalEffectiveMerges} \u6761${autoMergeCount ? " \xB7 AI \u81EA\u52A8 " + autoMergeCount + " \u6761" : ""}${sourceAutoMerges.length ? " \xB7 \u6E90\u5934\u81EA\u52A8 " + sourceAutoMerges.length + " \u6761" : ""}\uFF09</h4>
-            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc24(undoAutoLabel)}</button>` : ""}
+            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc25(undoAutoLabel)}</button>` : ""}
           </div>
           <div class="at-alias-rules">${rulesHtml}</div>
           ${idLinksPanelHtml}
@@ -119986,7 +125328,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const slice = matchedIdx.slice(origPage * 50, origPage * 50 + 50);
         items3.innerHTML = slice.map((i) => {
           const { row: row2, quote: quote2, when: when2, issues: issues2 } = list3[i], id2 = row2.id;
-          return '<label><input type="checkbox" data-oid="' + esc24(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc24(when2) + " \xB7 " + esc24(row2.title) + "</b><small>" + esc24(row2.timeNote) + " \xB7 " + esc24(row2.source) + "</small>" + esc24(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc24(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc24(issues2) + "</strong>" : "") + "</span></label>";
+          return '<label><input type="checkbox" data-oid="' + esc25(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc25(when2) + " \xB7 " + esc25(row2.title) + "</b><small>" + esc25(row2.timeNote) + " \xB7 " + esc25(row2.source) + "</small>" + esc25(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc25(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc25(issues2) + "</strong>" : "") + "</span></label>";
         }).join("") || "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u6CA1\u6709\u5339\u914D\u7684\u539F\u4F5C\u4E8B\u4EF6\u3002</small>";
         syncCounter();
         pageInfo.textContent = origPage + 1 + " / " + pages + " \u9875 \xB7 " + matchedIdx.length + " \u6761";
@@ -120830,8 +126172,8 @@ async function runBatch(d, items3, signal, ask, progress) {
 }
 
 // src/hosts/sillytavern/world-studio.ts
-var esc25 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-var option5 = (id2, name4) => `<option value="${esc25(id2)}">${esc25(name4)}</option>`;
+var esc26 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var option5 = (id2, name4) => `<option value="${esc26(id2)}">${esc26(name4)}</option>`;
 var labels4 = { precedes: "\u5148\u4E8E", motivates: "\u4FC3\u6210", enables: "\u4F7F\u4E4B\u6210\u4E3A\u53EF\u80FD", related: "\u5173\u8054" };
 var state2 = { ready: "\u5F85\u5904\u7406", failed: "\u5931\u8D25", done: "\u5B8C\u6210" };
 var referenceLabels = [storyLabels.side, storyLabels.past, storyLabels.fiction, storyLabels.rule, storyLabels.unknown];
@@ -120947,7 +126289,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
     find(".ws-layer h3").textContent = title3;
     find(".ws-message").textContent = message;
     choices3 = options2;
-    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc25(name4)}</button>`).join("");
+    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc26(name4)}</button>`).join("");
     layer.hidden = false;
     lock2();
     find("article").scrollTop = 0;
@@ -121060,8 +126402,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
       page = Math.min(pages - 1, Math.max(0, page));
       command("review").hidden = true;
       find("#ws-stats").textContent = reading ? lines2.length + " \u6761\u53EA\u8BFB\u8D44\u6599 \xB7 \u5C55\u5F00\u67E5\u770B\uFF0C\u4E0D\u8BA1\u5165\u4E8B\u4EF6" : lines2.length + " \u6761\u539F\u6587\u7EBF\u7D22 \xB7 \u672A\u4F5C\u4E3A\u5DF2\u53D1\u751F\u4E8B\u4EF6 \xB7 \u70B9\u51FB\u8865\u5168";
-      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc25(s.title)}</summary><small>${esc25(s.locator)}</small><p>${esc25(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
-        <small>${esc25(s.locator)} <em>\u8865\u5168</em></small><strong>${esc25(s.title)}</strong><span>${esc25(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
+      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc26(s.title)}</summary><small>${esc26(s.locator)}</small><p>${esc26(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
+        <small>${esc26(s.locator)} <em>\u8865\u5168</em></small><strong>${esc26(s.title)}</strong><span>${esc26(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
       return;
     }
     const all = d.world.events, items3 = visible(), per = 80;
@@ -121072,8 +126414,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
     list2.innerHTML = items3.length ? items3.slice(page * per, (page + 1) * per).map((e) => {
       const details = entities([...e.entity_ids, ...e.location_ids]);
       const label4 = !e.when.earliest && e.when.label !== "\u65F6\u95F4\u5F85\u5B9A" ? " \xB7 " + e.when.label : "";
-      return `<button class="ws-node" data-id="${esc25(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc25(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
-        <strong>${esc25(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc25(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc25(details || e.when.label)}</span></button>`;
+      return `<button class="ws-node" data-id="${esc26(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc26(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
+        <strong>${esc26(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc26(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc26(details || e.when.label)}</span></button>`;
     }).join("") + (items3.length > per ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${Math.ceil(items3.length / per)}<button data-do="next" ${(page + 1) * per < items3.length ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "") : `<div class="ws-empty">${symbol("graph")}<strong>${all.length ? "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u4E8B\u4EF6" : "\u4ECE\u7B2C\u4E00\u4E2A\u4E8B\u4EF6\u5F00\u59CB"}</strong>
     <p>${all.length ? "\u6362\u4E2A\u641C\u7D22\u8BCD\u6216\u7B5B\u9009\u6761\u4EF6\u3002" : "\u5BFC\u5165\u4E66\u7A3F\u4EA4\u7ED9 AI \u6574\u7406\uFF0C\u6216\u4EB2\u624B\u5199\u4E0B\u4E00\u4E2A\u6545\u4E8B\u8282\u70B9\u3002"}</p>${!all.length ? '<button data-do="add" class="ws-primary">\u624B\u52A8\u521B\u5EFA\u4E8B\u4EF6</button>' : ""}</div>`;
   }
@@ -121092,7 +126434,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u672C\u6B21\u8BF7\u6C42\u4E0A\u9650<select id="ws-count">${limits2.map((x) => option5(String(x), x + " \u6BB5" + (x > 8 ? " \xB7 \u8FDE\u7EED\u6574\u7406" : ""))).join("")}</select></label>
       <button class="ws-primary" data-do="extract" ${n ? "" : "disabled"}>${n ? "AI \u6574\u7406\u63A5\u4E0B\u6765\u7684 " + n + " \u6BB5" : "\u6CA1\u6709\u5F85\u5904\u7406\u6BB5\u843D"}</button>
       ${errors2.length ? `<button data-do="retry">\u91CD\u8BD5\u5931\u8D25\u6BB5 \xB7 ${Math.min(errors2.length, count2)}</button>` : ""}
-      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc25(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
+      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc26(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
     selectModelId(find("#ws-model"), model);
     field3("count").value = String(count2);
   }
@@ -121106,20 +126448,20 @@ function openWorldStudio(host2, engine2, actions, initial) {
     const s = e.summary, a = e.when.earliest, b = e.when.latest, exact = e.when.precision === "minute", whole = e.when.precision === "day";
     const proof = d.proof[e.id], src = d.world.sources.filter((x) => e.source_refs.includes(x.id));
     const marks2 = d.checks?.[e.id];
-    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc25(text2)}" placeholder="${esc25(placeholder2)}"></label>`;
-    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc25(text2)}</textarea></label>`;
+    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc26(text2)}" placeholder="${esc26(placeholder2)}"></label>`;
+    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc26(text2)}</textarea></label>`;
     const people = e.entity_ids.filter((id2) => d.world.entities.find((x) => x.id === id2)?.kind === "person");
     const other = d.world.events.filter((x) => x !== e);
     const links = d.world.edges.filter((x) => x.to === e.id || x.from === e.id);
     const title3 = (id2) => d.world.events.find((x) => x.id === id2)?.title || id2;
     editor.innerHTML = `<div class="ws-row"><h3>${adding ? "\u65B0\u4E8B\u4EF6" : "\u7F16\u8F91\u4E8B\u4EF6"}</h3>${adding ? "" : '<button class="ws-remove" data-do="delete">\u5220\u9664</button>'}</div>
       ${!adding ? `<details class="ws-proof" ${d.pending.includes(e.id) ? "open" : ""}><summary>${proof?.creative ? "\u521B\u4F5C\u63D0\u6848" : proof && proof.offset < 0 ? "\u5F15\u6587\u672A\u5339\u914D \xB7 \u9700\u6838\u5BF9" : "\u6765\u6E90\u4E0E\u4F9D\u636E"}</summary>
-        <small>${esc25(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc25(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc25(proof.quote)}</blockquote>` : ""}
+        <small>${esc26(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc26(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc26(proof.quote)}</blockquote>` : ""}
         ${proof ? '<button data-do="source">\u67E5\u770B\u7D20\u6750\u4E0A\u4E0B\u6587</button>' : ""}</details>` : ""}
       ${input2("event", "\u4E8B\u4EF6\u6807\u9898 *", e.title)}
       ${marks2 ? `<div class="ws-clock ws-audit" data-estimate="${hasEstimate(marks2)}">
-        <strong>${esc25(checkLabel(marks2))}</strong>
-        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc25(marks2.wording) + "</small>" : ""}
+        <strong>${esc26(checkLabel(marks2))}</strong>
+        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc26(marks2.wording) + "</small>" : ""}
         <small>\u6765\u6E90\u6807\u8BB0\u4EC5\u4F9B\u4F60\u548C\u65F6\u95F4\u68C0\u4FEE AI \u67E5\u770B\u3002\u5267\u60C5\u4F7F\u7528\u4E0B\u65B9\u7684\u5B9E\u9645\u65F6\u95F4\u3002</small>
         ${hasEstimate(marks2) ? '<button data-do="audit">AI \u68C0\u4FEE\u65F6\u95F4</button>' : ""}
       </div>` : ""}
@@ -121136,7 +126478,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u77E5\u60C5\u8303\u56F4<select id="ws-visibility"><option value="secret">\u4FDD\u5BC6</option><option value="restricted">\u6307\u5B9A\u4EBA\u7269</option><option value="public">\u516C\u5F00</option></select></label></div>
       ${input2("know", "\u77E5\u60C5\u4EBA\u7269", entities(e.visibility.knower_ids))}
       <div class="ws-row ws-apply"><button data-do="cancel">\u53D6\u6D88</button><button class="ws-primary" data-do="apply">${adding ? "\u6DFB\u52A0\u5230\u65F6\u95F4\u7EBF" : d.pending.includes(e.id) ? "\u786E\u8BA4\u5E76\u5E94\u7528" : "\u5E94\u7528\u4FEE\u6539"}</button></div>
-      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc25(l.id)}">${esc25(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc25(title3(l.to))}\u3000\xD7</button>`).join("")}
+      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc26(l.id)}">${esc26(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc26(title3(l.to))}\u3000\xD7</button>`).join("")}
       <label>\u4ECE\u8FD9\u4E2A\u4E8B\u4EF6\u51FA\u53D1<select id="ws-from">${other.map((x) => option5(x.id, x.title)).join("")}</select></label>
       <label>\u4E0E\u5F53\u524D\u4E8B\u4EF6\u7684\u5173\u7CFB<select id="ws-rel">${Object.entries(labels4).map(([k, v]) => option5(k, v)).join("")}</select></label>
       ${input2("why", "\u8054\u7CFB\u8BF4\u660E", "")}<button data-do="link">\u6DFB\u52A0\u8054\u7CFB</button>` : ""}`;
@@ -121695,7 +127037,7 @@ var wandObserverTarget = null;
 var unsubVectorTelemetry2;
 var resumeStudio;
 var packPreview = null;
-var esc26 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc27 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function parseCssChannel(token) {
   const raw2 = token.trim();
   if (!raw2) return null;
@@ -121964,7 +127306,7 @@ function livingWorldOptionsHtml(selected, isEn) {
   return LIVING_WORLD_MODES.map((mode) => {
     const meta = LIVING_WORLD_META[mode];
     const label4 = isEn ? `${meta.en}${mode === "auto" ? " (recommended)" : ""}` : `${meta.zh}${mode === "auto" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc26(label4)}</option>`;
+    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc27(label4)}</option>`;
   }).join("");
 }
 function livingWorldUnreadCount() {
@@ -121994,7 +127336,7 @@ function pacingOptionsHtml(selected, isEn) {
   return NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
     const label4 = isEn ? `${meta.en}${tier === "episodic" ? " (recommended)" : ""}` : `${meta.zh}${tier === "episodic" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc26(label4)}</option>`;
+    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc27(label4)}</option>`;
   }).join("");
 }
 var HARD_ANCHOR_POLICIES2 = ["causal", "strict", "sandbox"];
@@ -122040,7 +127382,7 @@ function anchorPolicyOptionsHtml(selected) {
   return HARD_ANCHOR_POLICIES2.map((policy) => {
     const base2 = anchorPolicyLabel(policy);
     const label4 = policy === "causal" ? `${base2}${isEn ? " (recommended)" : "\uFF08\u63A8\u8350\uFF09"}` : base2;
-    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc26(label4)}</option>`;
+    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc27(label4)}</option>`;
   }).join("");
 }
 var backfillDialogSeq = 0;
@@ -122069,15 +127411,15 @@ function openCausalBackfillDialog(preview3) {
     "No unsettled HARD anchors need recalculation."
   );
   const hitsHtml = preview3.deterministicHits.length > 0 ? `<ul class="ce-erosion-hits">${preview3.deterministicHits.map((hit2) => {
-    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc26(hit2.reasons[0])}</small>` : "";
-    return `<li><div class="ce-erosion-hit-row"><b>${esc26(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc26(hit2.tier)}">HARD \u2192 ${esc26(hit2.effective)}</span></div>${reason}</li>`;
+    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc27(hit2.reasons[0])}</small>` : "";
+    return `<li><div class="ce-erosion-hit-row"><b>${esc27(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc27(hit2.tier)}">HARD \u2192 ${esc27(hit2.effective)}</span></div>${reason}</li>`;
   }).join("")}</ul>` : "";
-  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc26(noneLabel)}</p>` : "";
-  dialog.innerHTML = `<header><h3 id="${headingId}">${esc26(title3)}</h3></header>
+  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc27(noneLabel)}</p>` : "";
+  dialog.innerHTML = `<header><h3 id="${headingId}">${esc27(title3)}</h3></header>
     <div class="ce-confirm-body">
       <div class="ce-erosion-summary">
         <div class="ce-erosion-meta">
-          <div><span>${isEn ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc26(anchorPolicyLabel(preview3.policy))}</b></div>
+          <div><span>${isEn ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc27(anchorPolicyLabel(preview3.policy))}</b></div>
           <div><span>${isEn ? "Layer-1 rule hits" : "\u7B2C\u4E00\u5C42\u89C4\u5219\u5DF2\u547D\u4E2D"}</span><b>${preview3.deterministicHits.length}</b></div>
           <div><span>${isEn ? "Pending HARD for AI check" : "\u5F85\u8BED\u4E49\u8865\u7B97\u672A\u7ED3\u7B97 HARD"}</span><b>${preview3.candidateHardCount}</b></div>
           <div><span>${isEn ? "Matched story occurrences" : "\u5339\u914D\u672C\u5C40\u5386\u53F2\u4E8B\u4EF6"}</span><b>${preview3.matchedOccurrenceCount}</b></div>
@@ -122088,9 +127430,9 @@ function openCausalBackfillDialog(preview3) {
       </div>
     </div>
     <footer class="ce-erosion-btns">
-      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc26(t("cancel"))}</button>
-      <button type="button" data-backfill="rules">${esc26(rulesOnlyLabel)}</button>
-      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc26(runModelLabel)}</button>
+      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc27(t("cancel"))}</button>
+      <button type="button" data-backfill="rules">${esc27(rulesOnlyLabel)}</button>
+      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc27(runModelLabel)}</button>
     </footer>`;
   const active3 = document.activeElement;
   const prior = active3 && typeof active3.focus === "function" ? active3 : null;
@@ -122517,6 +127859,37 @@ function mountTopButton() {
       reportError("causal-backfill", e);
     }
   };
+  graphPanel.getEntityTimeline = (req) => {
+    try {
+      return E.entityTimeline?.(req) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  graphPanel.onRecordOrgGrowth = async (orgId, payload2) => {
+    try {
+      const ok = await E.recordOrgGrowth(orgId, { ...payload2, source: "ui" });
+      if (ok) {
+        graphPanel?.refresh?.();
+        refreshUi();
+        toast("info", t("cg_orgGrowthSaved"));
+      }
+    } catch (e) {
+      reportError("org-growth", e);
+    }
+  };
+  graphPanel.onRevertOrgGrowth = async (orgId, recordId) => {
+    try {
+      const ok = await E.revertOrgGrowth(orgId, recordId);
+      if (ok) {
+        graphPanel?.refresh?.();
+        refreshUi();
+        toast("info", t("cg_orgGrowthReverted"));
+      }
+    } catch (e) {
+      reportError("org-growth-revert", e);
+    }
+  };
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, "graph"));
   syncHostTheme();
 }
@@ -122712,7 +128085,7 @@ function mountWandMenuItem() {
   }
   const badge = wandMenuBadge();
   item3.dataset.state = badge.state;
-  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc26(badge.state)}">${esc26(badge.text)}</span>`;
+  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc27(badge.state)}">${esc27(badge.text)}</span>`;
   if (item3.innerHTML !== nextHtml) item3.innerHTML = nextHtml;
   if (typeof MutationObserver === "function" && wandObserverTarget !== menu) {
     wandObserver?.disconnect();
@@ -122862,7 +128235,7 @@ function renderHubContent(dialog) {
   const orderDesc = camp?.originalOrder ? nextRank ? "\u4E0B\u4E00\u5E55 \u7B2C " + nextRank + " \u5E55 \xB7 \u542B\u5267\u900F" : "\u987A\u4F4D\u5DF2\u8D70\u5B8C \xB7 \u542B\u5267\u900F" : "\u6309\u65E5\u5386\u53C2\u8003 \xB7 \u542B\u5267\u900F";
   const monWarn = !!monitor?.needsAttention;
   const monRun = !!(monitor?.latest && !monitor.latest.ended);
-  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc26(label4)}${desc2 ? "<small>" + esc26(desc2) + "</small>" : ""}</span></button>`;
+  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc27(label4)}${desc2 ? "<small>" + esc27(desc2) + "</small>" : ""}</span></button>`;
   const mutedCount = (camp?.worldSettings?.overrides || []).filter((o) => o.kind === "lore" && o.action === "disable").length;
   const isEn = getLang() === "en";
   const activePacing = currentPacing();
@@ -122875,7 +128248,7 @@ function renderHubContent(dialog) {
   const wpReg = baseCard ? getCardProfileRegistry(baseCard, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const wpActiveId = baseCard ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
   const wpLabel = baseCard ? formatProfileLabel(baseCard, wpActiveId, getSettings().worldProfiles) : null;
-  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc26(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
+  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc27(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
   const nsfwBar = camp?.enabled ? `<section class="ch-nsfw-row${lwNsfw ? " is-on" : ""}" aria-label="${isEn ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}">
         <div class="ch-nsfw-copy">
           <span class="ch-nsfw-title">${isEn ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}</span>
@@ -122891,22 +128264,22 @@ function renderHubContent(dialog) {
           ${NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
     const on = activePacing === tier;
-    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc26(isEn ? meta.descEn : meta.descZh)}">${esc26(isEn ? meta.en : meta.zh)}</button>`;
+    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc27(isEn ? meta.descEn : meta.descZh)}">${esc27(isEn ? meta.en : meta.zh)}</button>`;
   }).join("")}
         </div>
       </section>` : "";
   const activeAnchorPolicy = currentHardAnchorPolicy();
   const anchorPolicyLabelText = tOr("anchorPolicy_label", "\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Anchor policy");
-  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc26(anchorPolicyLabelText)}">
-        <span class="ch-anchor-lbl">${esc26(anchorPolicyLabelText)}</span>
-        <div class="ch-anchor-seg" role="group" aria-label="${esc26(anchorPolicyLabelText)}">
+  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc27(anchorPolicyLabelText)}">
+        <span class="ch-anchor-lbl">${esc27(anchorPolicyLabelText)}</span>
+        <div class="ch-anchor-seg" role="group" aria-label="${esc27(anchorPolicyLabelText)}">
           ${HARD_ANCHOR_POLICIES2.map((policy) => {
     const on = activeAnchorPolicy === policy;
-    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc26(anchorPolicyDesc(policy))}">${esc26(anchorPolicyLabel(policy))}</button>`;
+    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc27(anchorPolicyDesc(policy))}">${esc27(anchorPolicyLabel(policy))}</button>`;
   }).join("")}
         </div>
       </section>` : "";
-  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc26(lwModeLabel)} \xB7 ${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn ? `World Pulse \xB7 Living World: ${esc26(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc26(lwModeLabel)}`}</span><span>${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
+  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc27(lwModeLabel)} \xB7 ${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn ? `World Pulse \xB7 Living World: ${esc27(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc27(lwModeLabel)}`}</span><span>${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
   const topicHint = blockedTopics > 0 ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn ? `<b>${blockedTopics}</b> blocked topic${blockedTopics > 1 ? "s" : ""}` : `\u5DF2\u5C4F\u853D <b>${blockedTopics}</b> \u4E2A\u8BDD\u9898`}</span><span>${isEn ? "Manage \u203A" : "\u7BA1\u7406 \u203A"}</span></button>` : "";
   const setupButtons = `${act("graph", "\u89E3\u6790\u4E16\u754C\u4E66", "atlas", "\u914D\u7F6E \u2192 \u89E3\u6790 \u2192 \u5BA1\u6838 \u2192 \u5E94\u7528\u5165\u5E93")}
       ${!camp?.enabled ? act("recall", "\u7BA1\u7406\u4E16\u754C\u4E66\u6761\u76EE", "lore-manager", "\u5206\u7C7B\u67E5\u770B\u4E0E\u9759\u9ED8\u5C4F\u853D\uFF08\u4E0D\u6539\u539F\u4E66\uFF09") : ""}
@@ -122930,7 +128303,7 @@ function renderHubContent(dialog) {
           <strong>${isEn ? "Auto-backfill paused" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C\uFF08\u9632\u8BEF\u6D88\u8017\uFF09"}</strong>
           ${typeof pendingCount === "number" && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn ? `${pendingCount} pending` : `${pendingCount} \u6761\u5F85\u89E3\u6790`}</span>` : ""}
         </div>
-        <p class="ch-backfill-msg">${esc26(camp?.recoveryState?.reason || E.status.message || "")}</p>
+        <p class="ch-backfill-msg">${esc27(camp?.recoveryState?.reason || E.status.message || "")}</p>
         <div class="ch-backfill-actions">
           <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
           <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
@@ -123123,29 +128496,29 @@ function openLeapDialog(prefill) {
   const dockHtml = dock ? `<div class="canon-dock-card">
       <div class="canon-dock-head">
         <strong class="canon-dock-title">\u23E9 \u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F</strong>
-        <span class="canon-dock-badge">${esc26(dock.primary.label)}</span>
-        <span class="canon-dock-time">${esc26(formatTick(dock.primary.tick, origin))}</span>
-        <span class="canon-dock-delta">${esc26(formatDockDelta(dock.primary.deltaMin))}</span>
+        <span class="canon-dock-badge">${esc27(dock.primary.label)}</span>
+        <span class="canon-dock-time">${esc27(formatTick(dock.primary.tick, origin))}</span>
+        <span class="canon-dock-delta">${esc27(formatDockDelta(dock.primary.deltaMin))}</span>
       </div>
-      <div class="canon-dock-meta">${esc26(dock.primary.reason)}</div>
-      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc26(dock.currentActiveHint)}</div>` : ""}
+      <div class="canon-dock-meta">${esc27(dock.primary.reason)}</div>
+      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc27(dock.currentActiveHint)}</div>` : ""}
       <div class="canon-dock-actions">
         <button type="button" class="menu_button" data-dock-pick="${dock.primary.tick}">\u9009\u7528\u6B64\u65F6\u523B</button>
         <button type="button" class="menu_button canon-dock-fill" data-dock-fill="${dock.primary.tick}">\u23E9 \u4E00\u952E\u586B\u5165\u56DE\u590D\u6846</button>
       </div>
       ${dock.alternatives.length ? `<div class="canon-dock-chips">${dock.alternatives.map(
-    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc26(alt.reason)}">${esc26(shortDockLabel(alt.label))} \xB7 ${esc26(shortTick(alt.tick))} (${esc26(formatDockDelta(alt.deltaMin))})</button>`
+    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc27(alt.reason)}">${esc27(shortDockLabel(alt.label))} \xB7 ${esc27(shortTick(alt.tick))} (${esc27(formatDockDelta(alt.deltaMin))})</button>`
   ).join("")}</div>` : ""}
     </div>` : "";
   const heading2 = prefill?.title ?? t(prefill ? "leapNextTitle" : "leapTitle");
-  const el = modal(`<h3>${esc26(heading2)}</h3>
-    <div>${t("leapNow")}: <b>${esc26(label4(now))}</b></div>
+  const el = modal(`<h3>${esc27(heading2)}</h3>
+    <div>${t("leapNow")}: <b>${esc27(label4(now))}</b></div>
     ${dockHtml}
-    <label>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc26(label4(prefill?.final ?? now))}" placeholder="${esc26(t("leapToPh"))}"></label>
+    <label>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc27(label4(prefill?.final ?? now))}" placeholder="${esc27(t("leapToPh"))}"></label>
     <div class="canon-leap-check canon-hint"></div>
     <div class="canon-leap-chapters"></div>
-    <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="5" placeholder="${esc26(t("leapDescPh"))}">${esc26(prefill?.description || "")}</textarea></label>
-    <div class="canon-hint">${esc26(t("leapHint"))}</div>
+    <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="5" placeholder="${esc27(t("leapDescPh"))}">${esc27(prefill?.description || "")}</textarea></label>
+    <div class="canon-hint">${esc27(t("leapHint"))}</div>
     <div class="canon-row"><button class="menu_button canon-leap-ok" disabled>${t("leapInsert")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   const to = el.querySelector(".canon-leap-to");
   const check3 = el.querySelector(".canon-leap-check");
@@ -123173,8 +128546,8 @@ function openLeapDialog(prefill) {
     syncDockChips(bad ? null : tick2);
     const was = chapters.length > 1 ? split() : true;
     chapters = bad ? [] : E.leapPlan(tick2)?.chapters || [];
-    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc26(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
-        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc26(label4(c.to))}${c.after ? ` <small>\uFF08${esc26(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
+    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc27(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
+        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc27(label4(c.to))}${c.after ? ` <small>\uFF08${esc27(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
   };
   const applyDockTick = (tick2) => {
     to.value = label4(tick2);
@@ -123278,33 +128651,33 @@ function renderStatus() {
     rp.outputTokens ? `${t("outTokens")} ${rp.outputTokens}${rp.reasoningTokens ? ` (${t("thinking")} ${rp.reasoningTokens})` : ""}${rp.maxTokens ? ` / ${t("limit")} ${rp.maxTokens}` : ""}` : "",
     rp.finish ? `finish_reason: ${rp.finish}` : ""
   ].filter(Boolean).join("\n") : "";
-  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc26(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
+  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc27(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
   const tk = tm?.tokens;
-  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc26([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
-  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc26(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc26(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
+  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc27([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
+  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc27(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc27(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
   const vecEnabled = normalizeVectorSettings(getSettings?.()?.vectorRecall).enabled;
   const vt = vecEnabled ? getLastVectorTelemetry() : null;
-  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc26(vt.detail || vt.summary)}">${esc26(vt.summary)}</span>` : "";
+  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc27(vt.detail || vt.summary)}">${esc27(vt.summary)}</span>` : "";
   const monitor = monitorCenter(H2);
   if (monitor) monitor.onOpenPrompts = () => openPrompts(H2, E, getSettings);
-  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc26([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc26(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc26(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
+  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc27([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc27(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc27(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
   el.dataset.phase = conflict ? "conflict" : pendingBackfill ? "paused-guard" : phase;
   if (pendingBackfill) el.dataset.errorKind = "pending_backfill";
   else delete el.dataset.errorKind;
   overview?.update(monitor);
-  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc26(label4)}</span></button>`;
+  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc27(label4)}</span></button>`;
   let quickPills = "";
   if (camp.enabled && !busy && !conflict && !err && E.current) {
     const now = E.storyNow() ?? E.current.replay.state.clock.lo;
     const clockText = formatTick(now, camp.binding.originDate).split(" ").slice(0, 2).join(" ");
-    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc26(clockText)}</span></button>`;
+    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc27(clockText)}</span></button>`;
     if (camp.originalOrder) {
       const prog = E.originalProgress();
       const nextIdx = prog && prog.at < camp.originalOrder.ids.length ? prog.at : -1;
       const nextRow = nextIdx >= 0 ? camp.originalLine?.find((r) => r.id === camp.originalOrder.ids[nextIdx]) : void 0;
       if (nextRow) {
         const shortTitle = [...nextRow.title].length > 11 ? [...nextRow.title].slice(0, 10).join("") + "\u2026" : nextRow.title;
-        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc26("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc26("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
+        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc27("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc27("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
       }
     }
   }
@@ -123312,8 +128685,8 @@ function renderStatus() {
     ${!busy && pendingBackfill ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? "" : " disabled"}>${isEn ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
         <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? "" : " disabled"}>${isEn ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
         <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? "" : " disabled"}>${isEn ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
-        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc26(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
-          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc26(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
+        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc27(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
+          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc27(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
     ${monitor ? `<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention ? "inline-flex" : "none"}">\u590D\u5236\u8BCA\u65AD</button>` : ""}`;
   const focus2 = el.contains(document.activeElement) ? document.activeElement.dataset.act : void 0;
   const rawPausedGuard = t("phase_paused_guard");
@@ -123322,15 +128695,15 @@ function renderStatus() {
   const nsfwOn = !!(camp.enabled && (E.nsfwMode?.() ?? camp.nsfwMode));
   const nsfwPill = nsfwOn ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn ? "Click to turn off NSFW Quiet Mode" : "\u70B9\u51FB\u5173\u95ED NSFW \u514D\u6253\u6270"}">${isEn ? "NSFW Quiet \xD7" : "NSFW \u514D\u6253\u6270 \xD7"}</button>` : "";
   el.innerHTML = `${launch}<div class="canon-line">
-    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc26(phaseLabel)}</span></span>
+    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc27(phaseLabel)}</span></span>
     ${quickPills}${nsfwPill}
-    <span class="canon-msg" role="status" title="${esc26(msg)}"><span data-stage>${esc26(monitor?.liveLabel() || "")}</span><span>${esc26(msg)}</span></span>
+    <span class="canon-msg" role="status" title="${esc27(msg)}"><span data-stage>${esc27(monitor?.liveLabel() || "")}</span><span>${esc27(msg)}</span></span>
     ${!camp.enabled ? '<small class="ce-welcome"></small>' : ""}
     ${timing2 && tm ? `<details class="canon-stats" ${el.querySelector(".canon-stats[open]") ? "open" : ""}><summary title="${t("wlDuration")}">${t("lastTurn")} ${dur(tm.totalMs)}${rp?.finish === "length" ? " \xB7 " + t("cutOff") : ""}</summary>${timing2}</details>` : ""}
     ${actions}
       ${!busy && (err && camp.recoveryState.details || conflict && camp.recoveryState.reason || E.settings.debug && E.lastReport) ? `<button class="menu_button canon-btn" data-act="details">${t("details")}</button>` : ""}
       ${conflict ? `<button class="menu_button canon-btn" data-act="goto">${t("editIt")}</button><button class="menu_button canon-btn" data-act="branch">${t("branchRegen")}</button>` : ""}
-      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc26(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
+      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc27(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
     </div>
     ${monitor ? '<div class="canon-track" aria-label="\u672C\u8F6E\u751F\u6210\u9636\u6BB5">' + monitor.stages() + "</div>" : ""}
     `;
@@ -123370,11 +128743,11 @@ function renderSettings() {
   const out = [];
   if (H2.isGroup()) out.push(`<div class="canon-note warn">${t("groupUnsupported")}</div>`);
   const comp = detectCompetingLore();
-  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc26).join(", ")} ${tip("competingHint")}</div>`);
+  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc27).join(", ")} ${tip("competingHint")}</div>`);
   if (comp.gmRule) out.push(`<div class="canon-note warn">${t("gmConflictShort")} ${tip("gmConflict")}</div>`);
-  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc26(hd.missing.join(", "))}</div>`);
+  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc27(hd.missing.join(", "))}</div>`);
   const lib = listLibrary();
-  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc26(e.file)}"><b>${esc26(e.title)}</b> v${esc26(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
+  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc27(e.file)}"><b>${esc27(e.title)}</b> v${esc27(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
       <button class="menu_button canon-btn" data-act="lib-view" data-i="${i}" title="${t("libViewTip")}">${t("libView")}</button>
       ${mode === "update" ? `<button class="menu_button canon-btn" data-act="lib-update" data-i="${i}">${t("libUpdate")}</button>` : ""}
       ${mode === "enable" ? `<button class="menu_button canon-btn" data-act="lib-enable" data-i="${i}" ${profileOk ? "" : "disabled"}>${t("libEnable")}</button>` : ""}
@@ -123390,7 +128763,7 @@ function renderSettings() {
     const wpActiveId = activeWorldProfileId();
     const wpLabel = formatProfileLabel(wpBase, wpActiveId, s.worldProfiles);
     const wpMulti = wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID;
-    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc26(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
+    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc27(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
   }
   if (!H2.chatId()) {
     chat.push(`<div class="canon-hint">${t("noChat")}</div>`);
@@ -123401,7 +128774,7 @@ function renderSettings() {
     chat.push(`<div class="canon-lib"><div class="canon-lib-head">${t("library")} ${tip("libraryTip")}</div>${lib.length ? libRows("enable") : `<div class="canon-hint">${t("libEmpty")}</div>`}</div>`);
     chat.push(`<div class="canon-btns"><button class="menu_button" data-act="enable" ${profileOk ? "" : "disabled"}>${t("enable")}</button></div>`);
   } else {
-    chat.push(`<div class="canon-pack"><b>${esc26(E.packInfo()?.title || "")}</b> <span>v${esc26(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
+    chat.push(`<div class="canon-pack"><b>${esc27(E.packInfo()?.title || "")}</b> <span>v${esc27(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
     if (!profileOk) chat.push(`<div class="canon-note warn">${t("needProfileTurns")}</div>`);
     if (E.packMissing()) chat.push(`<div class="canon-note err">${t("packMissing")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("packRelink")}</button></div>`);
     else if (E.packOutdated()) chat.push(`<div class="canon-note err">${t("packOutdated")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("updatePack")}</button></div>`);
@@ -123412,23 +128785,23 @@ function renderSettings() {
       isEn ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F",
       "",
       `<select class="text_pole" data-campaign-pacing aria-label="${isEn ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(curPacing, isEn)}</select>`,
-      esc26(isEn ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
+      esc27(isEn ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
     ));
     chat.push(field2(
       isEn ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316",
       "",
       `<select class="text_pole" data-campaign-living-world aria-label="${isEn ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(curLwMode, isEn)}</select>`,
-      esc26(isEn ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
+      esc27(isEn ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
     ));
     const curAnchorPolicy = currentHardAnchorPolicy();
     const campAnchorLabel = tOr("anchorPolicy_campaignLabel", "\u672C\u5C40\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Current chat anchor policy");
     chat.push(field2(
       campAnchorLabel,
       "",
-      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc26(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
-      esc26(anchorPolicyDesc(curAnchorPolicy))
+      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc27(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
+      esc27(anchorPolicyDesc(curAnchorPolicy))
     ));
-    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc26(t(tipKey))}">${label4}</button>`;
+    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc27(t(tipKey))}">${label4}</button>`;
     chat.push(`<div class="canon-btns">
       ${btn7("graph", t("wlTitle"), "graphCurrentNote")}${btn7("inspect", t("inspect"), "inspectTip")}</div>
       <div class="canon-btns">${btn7("retry", t("retry"), "retryTip")}${btn7("rebuild", t("rebuild"), "rebuildTip")}</div>
@@ -123446,30 +128819,30 @@ function renderSettings() {
   const settingsEn = getLang() === "en";
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
   const vecModelLabel = vecCfg.model || getVectorPreset(vecCfg.presetId).label;
-  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc26(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
+  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc27(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
   const tp = taskPresetSummary(s.taskPrePrompt);
-  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc26(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
+  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc27(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
   out.push(sectionCard("secModel", "", profileField(s.taskProfileId || "") + '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3</button></div>' + vecRow + presetRow + field2(
     settingsEn ? "Default narrative pacing (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F",
     "",
     `<select class="text_pole" data-set="narrativePacing" aria-label="${settingsEn ? "Default narrative pacing" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(defPacing, settingsEn)}</select>`,
-    esc26(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
+    esc27(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
   ) + field2(
     settingsEn ? "Default Living World mode (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316",
     "",
     `<select class="text_pole" data-set="livingWorldMode" aria-label="${settingsEn ? "Default Living World mode" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(defLwMode, settingsEn)}</select>`,
-    esc26(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
+    esc27(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
   ) + field2(
     defAnchorLabel,
     "",
-    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc26(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
-    esc26(anchorPolicyDesc(defAnchorPolicy))
-  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc26(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc26(String(s.replyLength || ""))}" placeholder="${esc26(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc26(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc26(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
+    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc27(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
+    esc27(anchorPolicyDesc(defAnchorPolicy))
+  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc27(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc27(String(s.replyLength || ""))}" placeholder="${esc27(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc27(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc27(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
   out.push(sectionCard("cpTitle", "cpCardTip", copilotFields()));
   category("\u4EBA\u7269\u4E0E\u5267\u60C5", "Characters & story");
   out.push(sectionCard("secPersona", "", check2("ignorePersonaSections", !!s.ignorePersonaSections, t("ignorePersonaSections"), "ignorePersonaSectionsTip") + check2("quietDayJobs", s.quietDayJobs !== false, t("quietDayJobs"), "quietDayJobsTip") + check2("dangers", s.dangers !== false, t("hoDangers"), "hoDangersTip")));
   const pv = playerVoice(s.playerVoice);
-  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc26(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
+  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc27(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
   out.push(sectionCard("secEvents", "", check2("ignoreFirstMessage", !!s.ignoreFirstMessage, t("ignoreFirstMessage"), "ignoreFirstMessageTip") + check2("sceneGrouping", !!s.sceneGrouping, t("sceneGrouping"), "sceneGroupingTip") + check2("followTrackerTime", s.followTrackerTime !== false, t("followHoraeTime"), "followHoraeTimeTip")));
   const adv = [
     num2("maxRepairs", s.maxRepairs),
@@ -123504,7 +128877,7 @@ function renderSettings() {
   if (libOpen) body2.querySelector("details.canon-lib")?.setAttribute("open", "");
 }
 function tip(key2) {
-  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc26(t(key2))}" data-tip="${esc26(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
+  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc27(t(key2))}" data-tip="${esc27(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
 }
 function sectionCard(key2, tipKey, inner) {
   return `<details class="canon-card" data-section="${key2}"><summary class="canon-card-title">${t(key2)} ${tip(tipKey)}</summary>${inner}</details>`;
@@ -123518,10 +128891,10 @@ function field2(label4, tipKey, control, hint = "") {
 var CHROME_FLAG = "chrome://flags/#unsafely-treat-insecure-origin-as-secure";
 function notifyNote() {
   if (!systemNotificationsAvailable()) {
-    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc26(label4)}</span><code>${esc26(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc26(value)}">${t("copy")}</button></div>`;
-    return `<div class="canon-note">${esc26(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
+    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc27(label4)}</span><code>${esc27(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc27(value)}">${t("copy")}</button></div>`;
+    return `<div class="canon-note">${esc27(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
   }
-  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc26(t("notifyBlocked"))}</div>`;
+  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc27(t("notifyBlocked"))}</div>`;
   return "";
 }
 function check2(key2, on, label4, tipKey) {
@@ -123538,7 +128911,7 @@ function profileOptions(current) {
     profiles = [];
   }
   const missing = current && current !== CHAT_PROFILE && !profiles.some((p) => p.id === current);
-  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc26(p.id)}" ${p.id === current ? "selected" : ""}>${esc26(p.name)}${p.model ? ` \xB7 ${esc26(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc26(current)}" selected>\u26A0 ${esc26(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
+  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc27(p.id)}" ${p.id === current ? "selected" : ""}>${esc27(p.name)}${p.model ? ` \xB7 ${esc27(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc27(current)}" selected>\u26A0 ${esc27(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
   return { profiles, opts: opts.join("") };
 }
 function profileField(current) {
@@ -123549,7 +128922,7 @@ function profileField(current) {
   const reqBadge = !current ? ` <span class="canon-req-badge">${getLang() === "en" ? "Required" : "\u9996\u6B21\u5FC5\u9009"}</span>` : "";
   return `<div class="canon-field canon-profile${current ? "" : " canon-required"}"><div class="canon-lbl">${t("taskProfile")}${reqBadge} ${tip("taskProfileTip")}</div>
     <select class="text_pole" data-set="taskProfileId">${opts}</select>${hint}</div>
-    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc26(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
+    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc27(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
     ${current ? backupField(profiles, current) : ""}`;
 }
 function mindField() {
@@ -123561,15 +128934,15 @@ function mindField() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc26(p.id)}" ${p.id === cur ? "selected" : ""}>${esc26(p.name)}${p.model ? ` \xB7 ${esc26(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc26(cur)}" selected>\u26A0 ${esc26(cur)}</option>`] : []);
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc27(p.id)}" ${p.id === cur ? "selected" : ""}>${esc27(p.name)}${p.model ? ` \xB7 ${esc27(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc27(cur)}" selected>\u26A0 ${esc27(cur)}</option>`] : []);
   return field2(t("mindProfile"), "mindProfileTip", `<select class="text_pole" data-set="mindProfileId">${opts.join("")}</select>`, t("mindProfileShort"));
 }
 function backupField(profiles, main) {
   const s = getSettings();
   const cur = String(s.taskBackupProfileId || "");
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc26(p.id)}" ${p.id === cur ? "selected" : ""}>${esc26(p.name)}${p.model ? ` \xB7 ${esc26(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc26(cur)}" selected>\u26A0 ${esc26(cur)}</option>`] : []);
-  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc26(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc27(p.id)}" ${p.id === cur ? "selected" : ""}>${esc27(p.name)}${p.model ? ` \xB7 ${esc27(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc27(cur)}" selected>\u26A0 ${esc27(cur)}</option>`] : []);
+  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc27(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
 }
 var tipEl = null;
 var tipFor = null;
@@ -123975,7 +129348,7 @@ function openBindWizard(text2) {
   };
   const horae = H2.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
-    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc26(e.path)}</code> ${esc26(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc27(e.path)}</code> ${esc27(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const S = p.summary;
@@ -124053,7 +129426,7 @@ function openBindWizard(text2) {
   const startDefault = initialClock.resolved.startLabel;
   const originDefault = initialClock.resolved.originLabel;
   const initialClockHint = renderBindClockHint(initialClock.resolved, initialClock.detected);
-  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc26(e.title)} (${esc26(formatTick(e.lo, origin0))})</option>`).join("");
+  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc27(e.title)} (${esc27(formatTick(e.lo, origin0))})</option>`).join("");
   const wpBase = baseCardKey();
   const initialReg = wpBase ? getCardProfileRegistry(wpBase, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const initialActiveWpId = wpBase ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
@@ -124094,7 +129467,7 @@ function openBindWizard(text2) {
             <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn ? "Recent floors to backfill" : "\u56DE\u586B\u6700\u8FD1\u697C\u5C42\u6570"}">
             <span>${isEn ? "floors" : "\u697C"}</span>
           </span>
-          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc26(formatCallRange(defaultRecent))}</span>
+          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc27(formatCallRange(defaultRecent))}</span>
         </div>
         <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.` : `\u8DF3\u8FC7\u66F4\u65E9\u697C\u5C42\uFF0C\u53EA\u63D0\u53D6\u6700\u8FD1 <b data-takeover-recent-n>${defaultRecent}</b> \u697C\u5EFA\u7ACB\u8FD1\u671F\u8BB0\u5FC6\u4E0A\u4E0B\u6587\u3002`}</div>
       </div>
@@ -124110,20 +129483,20 @@ function openBindWizard(text2) {
   const initialNoticeClass = showTakeover ? "canon-note canon-bind-notice is-safe" : "canon-note warn canon-bind-notice";
   const initialNoticeText = showTakeover ? renderTakeoverNotice("latest", defaultRecent) : `${intendedChat} \xB7 ${chatLen} \u6761\u6D88\u606F\u3002\u786E\u8BA4\u540E\u4F1A\u5199\u5165\u672C\u5C40\u3002${existing ? "\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\uFF0C\u5C06\u5148\u8BA9\u6A21\u578B\u8BFB\u53D6\u4EBA\u8BBE\uFF0C\u518D\u5206\u6790\u65E7\u6D88\u606F\uFF0C\u53EF\u80FD\u4EA7\u751F\u591A\u6B21\u6A21\u578B\u8D39\u7528\u3002" : ""}\u5F00\u5C40\u65F6\u95F4\u6309\u7B2C\u4E00\u6BB5\u5267\u60C5\u586B\u5199\u3002`;
   const el = modal(`<h3>${t("wizardTitle")}</h3>
-    <div><b>${esc26(S.title)}</b> v${esc26(S.version)} <small>(${esc26(S.packId)}, ${esc26(S.hash.slice(0, 12))})</small></div>
-    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc26(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
-    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc26(initialWpLabel.name)}</b>` : ""}</div>
-    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc26(w.path)} ${esc26(w.message)}</li>`).join("")}</ul></details>` : ""}
-    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc26(horae.date || "")} ${esc26(horae.time || "")} ${esc26(horae.location || "")}</div>` : ""}
+    <div><b>${esc27(S.title)}</b> v${esc27(S.version)} <small>(${esc27(S.packId)}, ${esc27(S.hash.slice(0, 12))})</small></div>
+    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc27(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
+    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc27(initialWpLabel.name)}</b>` : ""}</div>
+    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc27(w.path)} ${esc27(w.message)}</li>`).join("")}</ul></details>` : ""}
+    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc27(horae.date || "")} ${esc27(horae.time || "")} ${esc27(horae.location || "")}</div>` : ""}
     ${existing && !showTakeover ? `<div class="canon-note">${t("existingChat")}</div>` : ""}
     ${takeoverBoxHtml}
-    <div class="${initialNoticeClass}" data-bind-notice>${esc26(initialNoticeText)}</div>
+    <div class="${initialNoticeClass}" data-bind-notice>${esc27(initialNoticeText)}</div>
     <div class="canon-note warn canon-multiworld-hint" hidden></div>
-    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc26(startDefault)}" placeholder="${esc26(t("startPlaceholder"))}"></label>
-    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc26(initialClockHint)}</div>
+    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc27(startDefault)}" placeholder="${esc27(t("startPlaceholder"))}"></label>
+    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc27(initialClockHint)}</div>
     <label>${t("startBefore")} <select class="canon-start-ev"><option value="">\u2014</option>${evOptions}</select></label>
-    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc26(originDefault)}"></label>
-    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc26(S.originLabel)}</div>` : ""}
+    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc27(originDefault)}"></label>
+    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc27(S.originLabel)}</div>` : ""}
     <div class="canon-row"><button type="button" class="menu_button canon-confirm">${t("confirmBind")}</button><button type="button" class="menu_button canon-bind-close" data-close>${t("close")}</button></div>
     <div class="canon-wizard-status"></div>`, {
     onDismiss: cancelInFlightBinding
@@ -124259,7 +129632,7 @@ function openBindWizard(text2) {
     const activeNow = activeWorldProfileId();
     const labelNow = formatProfileLabel(baseNow, activeNow, getSettings().worldProfiles);
     if (regNow.profiles.length > 0 || activeNow !== DEFAULT_WORLD_PROFILE_ID) {
-      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc26(labelNow.name)}</b>`;
+      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc27(labelNow.name)}</b>`;
       bindProfileEl.hidden = false;
     } else {
       bindProfileEl.innerHTML = "";
@@ -124394,11 +129767,11 @@ function openBindWizard(text2) {
       const camp = E.campaign();
       const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
       el.querySelector(".canon-modal").innerHTML = `<h3>${t("bindingSummary")}</h3>
-        <div>${t("startTime")}: ${esc26(camp.binding.startLabel)} \xB7 ${esc26(E.packInfo()?.packId || "")}@${esc26(camp.packVersion)}</div>
+        <div>${t("startTime")}: ${esc27(camp.binding.startLabel)} \xB7 ${esc27(E.packInfo()?.packId || "")}@${esc27(camp.packVersion)}</div>
         ${takeoverSummaryLine}
         <div>${t("examined")}: ${camp.manifest.length} / ${res.examined}</div>
-        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc26(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
-        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc26).join("; ") || "\u2014"}</div>
+        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc27(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
+        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc27).join("; ") || "\u2014"}</div>
         <div class="canon-row">${E.playerIdentityView()?.candidates.some((p2) => p2.matched) ? '<button class="menu_button canon-identify">\u6838\u5BF9\u4E0E\u73A9\u5BB6\u540C\u540D\u7684\u4EBA\u7269</button>' : ""}<button class="menu_button" data-close>${t("keep")}</button><button class="menu_button canon-follow">\u4FDD\u7559\u5E76\u7EE7\u7EED\u6559\u7A0B</button><button class="menu_button canon-undo">${t("undoBind")}</button></div>`;
       el.querySelector(".canon-identify")?.addEventListener("click", () => {
         if (E.campaign() === camp) openPlayerIdentity(E);
@@ -124419,7 +129792,7 @@ function openBindWizard(text2) {
       syncTakeoverUi();
       if (confirmBtn && !H2.getCampaign()) confirmBtn.disabled = false;
       if (closeBtn) closeBtn.textContent = t("close");
-      status2.innerHTML = `<div class="canon-note err">${esc26(e.message)}</div>`;
+      status2.innerHTML = `<div class="canon-note err">${esc27(e.message)}</div>`;
     } finally {
       bindingInFlight = false;
       refreshUi();
@@ -124485,7 +129858,7 @@ async function updateOrRelink(text2, meta) {
 function openUpdateWizard(text2, meta) {
   const d = E.diffPack(text2);
   if (!d.ok) {
-    modal(`<div class="canon-note err">${d.errors.map((e) => esc26(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<div class="canon-note err">${d.errors.map((e) => esc27(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const entityLine = d.entityDelta ? `<div>\u5B9E\u4F53\uFF1A${d.entityDelta.before} \u2192 ${d.entityDelta.after}\uFF08+${d.entityDelta.added} / -${d.entityDelta.removed}\uFF09</div>` : "";
@@ -124493,8 +129866,8 @@ function openUpdateWizard(text2, meta) {
   const el = modal(`<h3>${t("updatePack")}</h3><div class="canon-note">${t("updatePreview")}</div>
     <div class="canon-note">\u672A\u53D8\u697C\u5C42 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF1B\u4EC5\u5F53\u6539\u7248\u63A8\u7FFB\u4E86\u5DF2\u53D1\u751F\u697C\u5C42\u5F15\u7528\u7684\u4E8B\u5B9E\u65F6\u53EF\u80FD\u89E6\u53D1\u5C40\u90E8\u5B9A\u5411\u590D\u6838\u3002</div>
     ${entityLine}${relationLine}
-    <div>changed: ${esc26(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc26(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc26(d.added.join(", ") || "\u2014")}</div>
-    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc26(d.hardChanged.join(", ") || "\u2014")}</div>
+    <div>changed: ${esc27(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc27(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc27(d.added.join(", ") || "\u2014")}</div>
+    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc27(d.hardChanged.join(", ") || "\u2014")}</div>
     <div class="canon-row"><button class="menu_button canon-exp">${t("exportBackup")}</button><button class="menu_button canon-apply" disabled>${t("applyUpdate")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   el.querySelector(".canon-exp").addEventListener("click", () => {
     download2(`canon-backup-before-update-${Date.now()}.json`, E.exportBackup());
@@ -124598,7 +129971,7 @@ async function openWorldProfilesDialog(opts) {
     ${symbol("graph")}
     <div class="wp-head-title">
       <b id="wp-title">\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406</b>
-      ${cardTitle ? `<small class="wp-card-sub">${esc26(cardTitle)}</small>` : ""}
+      ${cardTitle ? `<small class="wp-card-sub">${esc27(cardTitle)}</small>` : ""}
     </div>
     <button type="button" class="wp-close" data-wp="close" aria-label="\u5173\u95ED\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406">${symbol("close")}</button>
   </header>
@@ -124672,11 +130045,11 @@ async function openWorldProfilesDialog(opts) {
     const missingHtml = rawBoundId && boundLabel?.missingFromRegistry ? `<section class="wp-missing-banner" role="alert">
           <div class="wp-missing-text">
             <strong>\u672C\u5C40\u7ED1\u5B9A\u4E86\u5C1A\u672A\u6536\u5F55\u7684\u4E16\u754C\u89C2\u6863\u6848</strong>
-            <p>\u6863\u6848\u6807\u8BC6 <code>${esc26(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
+            <p>\u6863\u6848\u6807\u8BC6 <code>${esc27(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
           </div>
           <div class="wp-missing-form">
-            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc26(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
-            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc26(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
+            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc27(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
+            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc27(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
           </div>
         </section>` : "";
     const listHtml = profiles.map((p) => {
@@ -124689,44 +130062,44 @@ async function openWorldProfilesDialog(opts) {
       const deleteDisabled = p.isDefault || deleteBlockedBound || busy;
       const deleteTitle = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : deleteBlockedBound ? "\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u65E0\u6CD5\u5220\u9664" : "\u4EC5\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u6570\u636E";
       const renameBox = isRenaming ? `<div class="wp-inline-box wp-rename-box">
-            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc26(renameDraftName)}" autocomplete="off"></label>
-            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc26(renameDraftNote)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc27(renameDraftName)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc27(renameDraftNote)}" autocomplete="off"></label>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
               <button type="button" class="wp-btn" data-wp="rename-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const switchConfirmBox = isConfirmSwitch ? `<div class="wp-inline-box wp-confirm-box" role="alertdialog" aria-label="\u786E\u8BA4\u5207\u6362\u4E16\u754C\u89C2\u6863\u6848">
             <p>\u5207\u6362\u672C\u5C40\u5173\u8054\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF0C\u4E0D\u4F1A\u6E05\u7A7A\u672C\u5C40\u5267\u60C5\u8BB0\u5F55\uFF0C\u786E\u5B9A\u5207\u6362\uFF1F</p>
-            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc26(inlineErr.message) : ""}</span>
+            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc27(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
               <button type="button" class="wp-btn" data-wp="switch-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const deleteConfirmBox = isConfirmDelete ? `<div class="wp-inline-box wp-confirm-box is-danger" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc26(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
-            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc26(inlineErr.message) : ""}</span>
+            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc27(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
+            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc27(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
+              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
               <button type="button" class="wp-btn" data-wp="delete-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc26(p.id)}">
+      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc27(p.id)}">
         <div class="wp-card-head">
           <div class="wp-card-name">
-            <strong>${esc26(p.name)}</strong>
+            <strong>${esc27(p.name)}</strong>
             ${isActive ? '<span class="wp-badge is-active">\u5F53\u524D\u4F7F\u7528</span>' : ""}
             ${isBound ? '<span class="wp-badge is-bound">\u672C\u5C40\u5DF2\u7ED1\u5B9A</span>' : ""}
             ${p.isDefault ? '<span class="wp-badge is-default">\u9ED8\u8BA4</span>' : ""}
           </div>
           <div class="wp-card-actions">
-            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
-            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
-            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc26(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc26(deleteTitle)}">\u5220\u9664</button>
+            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
+            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
+            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc27(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc27(deleteTitle)}">\u5220\u9664</button>
           </div>
         </div>
-        ${p.note ? `<p class="wp-note">${esc26(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
+        ${p.note ? `<p class="wp-note">${esc27(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
         ${!p.isDefault && deleteBlockedBound ? '<small class="wp-hint">\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u6682\u4E0D\u53EF\u5220\u9664\uFF1B\u5982\u9700\u79FB\u9664\u8BF7\u5148\u5207\u6362\u672C\u5C40\u5173\u8054\u6863\u6848\u3002</small>' : ""}
         ${renameBox}${switchConfirmBox}${deleteConfirmBox}
       </article>`;
@@ -124738,11 +130111,11 @@ async function openWorldProfilesDialog(opts) {
         <div class="wp-create-fields">
           <label class="wp-field">
             <span>\u6863\u6848\u540D\u79F0</span>
-            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc26(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
+            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc27(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
           </label>
           <label class="wp-field">
             <span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span>
-            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc26(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
+            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc27(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
           </label>
         </div>
         <div class="wp-create-foot">
@@ -125123,11 +130496,11 @@ function reportError(action3, error) {
   toast("error", reason, () => diagnosticReport({ status: "error", errorKind: kind, reason, at }, action3));
 }
 function toast(level, msg, report2) {
-  const tr2 = globalThis.toastr;
+  const tr3 = globalThis.toastr;
   const at = Date.now();
   const open = () => showFailureReport(report2?.() ?? diagnosticReport({ status: "error", reason: msg, at }, "ui"), true);
   const opts = level === "error" ? { timeOut: 0, extendedTimeOut: 0, closeButton: true, tapToDismiss: false, onclick: open, escapeHtml: true } : level === "warning" ? { timeOut: 15e3, closeButton: true } : {};
-  if (tr2) tr2[level === "error" ? "error" : level === "warning" ? "warning" : "info"](level === "error" ? msg + "\n" + t("reportHint") : msg, "\u4E16\u754C\u7EC7\u673A", opts);
+  if (tr3) tr3[level === "error" ? "error" : level === "warning" ? "warning" : "info"](level === "error" ? msg + "\n" + t("reportHint") : msg, "\u4E16\u754C\u7EC7\u673A", opts);
   else if (level === "error") open();
   else console.log("[CanonEngine]", msg);
 }
@@ -125237,29 +130610,29 @@ function renderCopilot() {
   if (sig === copilotSig) return;
   const wish = box.querySelector(".canon-wish")?.value ?? "";
   copilotSig = sig;
-  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc26(x)}</li>`).join("")}</ul>`;
+  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc27(x)}</li>`).join("")}</ul>`;
   const parts2 = [];
   if (st) parts2.push(`<div class="canon-cp-sec"><b>${t("cpProblem")}</b>${st.kind === "conflict" ? ` <span class="canon-hint">${t("conflictAt")} #${st.index}</span>` : ""}${li(st.reasons.slice(0, 4).map((x) => x.slice(0, 500)))}</div>`);
   if (v.phase === "working") {
-    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc26(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
+    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc27(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
   } else if (v.phase === "pending" && v.proposal) {
     const p = v.proposal;
     parts2.push(`<div class="canon-cp-sec canon-cp-ok"><b>${t("cpVerified")}</b> <span class="canon-hint">${t(p.kind === "turn" ? "cpVerifiedTurn" : "cpVerifiedCopy")}</span></div>`);
-    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc26(p.diagnosis)}</div></div>`);
-    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc26(p.statement)}</div>` : ""}</div>`);
+    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc27(p.diagnosis)}</div></div>`);
+    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc27(p.statement)}</div>` : ""}</div>`);
     if (p.accept) parts2.push(`<div class="canon-cp-sec"><b>${t(p.kind === "turn" ? "cpAcceptTurn" : "cpAcceptMsg").replace("{n}", String(p.messageIndex ?? ""))}</b>${p.waived.length ? `<div class="canon-hint">${t("cpWaived")}</div>${li(p.waived.map((x) => x.slice(0, 400)))}` : ""}</div>`);
     if (p.reply) parts2.push(`<div class="canon-cp-sec"><b>${t("cpReply")}</b><pre class="canon-report-text canon-cp-reply"></pre></div>`);
     parts2.push(`<div class="canon-hint">${t("cpWhole")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="approve">${t("cpApprove")}</button><button class="menu_button canon-btn" data-c="refuse">${t("cpRefuse")}</button></div>`);
   } else {
-    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc26(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
+    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc27(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
     if (st && !E.isBusy()) {
-      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc26(t("cpWishPlaceholder"))}"></textarea>
+      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc27(t("cpWishPlaceholder"))}"></textarea>
         <div class="canon-hint">${t("cpHow")}</div></div>
-        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc26(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
+        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc27(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
     } else if (!st) parts2.push(`<div class="canon-cp-sec canon-hint">${t("cpNotStuck")}</div>`);
   }
-  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc26(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc26(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc26(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
-  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc26(t("ciClose"))}" title="${esc26(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
+  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc27(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc27(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc27(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
+  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc27(t("ciClose"))}" title="${esc27(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
   const ta = box.querySelector(".canon-wish");
   if (ta) ta.value = wish;
   const rp = box.querySelector(".canon-cp-reply");
@@ -125299,8 +130672,8 @@ function copilotFields() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc26(p.id)}" ${p.id === cur ? "selected" : ""}>${esc26(p.name)}${p.model ? ` \xB7 ${esc26(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc26(cur)}" selected>\u26A0 ${esc26(cur)}</option>`] : []);
-  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc26(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc26(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc27(p.id)}" ${p.id === cur ? "selected" : ""}>${esc27(p.name)}${p.model ? ` \xB7 ${esc27(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc27(cur)}" selected>\u26A0 ${esc27(cur)}</option>`] : []);
+  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc27(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc27(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
 }
 function conflictReport(rs) {
   const nl = String.fromCharCode(10);
@@ -125326,7 +130699,7 @@ function showFailureReport(text2, diagnostic = false) {
   box.innerHTML = `<div class="canon-report-card" role="dialog" aria-modal="true" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? "diagnostic" : "details")}</b>
     <span><button type="button" class="menu_button canon-btn" data-r="copy">${t(diagnostic ? "reportCopy" : "copy")}</button>
       ${diagnostic ? `<button type="button" class="menu_button canon-btn" data-r="download">${t("reportDownload")}</button>` : ""}
-      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc26(t("ciClose"))}" title="${esc26(t("ciClose"))}">${symbol("close")}</button></span></div>
+      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc27(t("ciClose"))}" title="${esc27(t("ciClose"))}">${symbol("close")}</button></span></div>
     ${diagnostic ? `<div class="canon-report-note">${t("reportPrivacy")}</div>` : ""}
     <div class="canon-report-feedback" role="status"></div>
     <div class="canon-report-summary"></div>

@@ -3,6 +3,7 @@
 // Keeps replay ledger, interpretations, stateHash, and SQL search index untouched.
 import { packedEntityId } from '../domain/entity-id';
 import { mindClusterOf, projectIdentityLinkChanges, resolveIdentityLinks } from '../domain/identity-links';
+import { projectOrgGrowthMap } from '../domain/org-growth';
 import { normalizeName, type LoadedPack } from '../domain/pack';
 import { factKey, splitKey, type Transition, type WorldState } from '../domain/reducer';
 import type { AddressChange, FactDelta, FactValue, Id, RelationViewChange } from '../domain/types';
@@ -418,6 +419,7 @@ export function projectCanonicalEntities(index: WorldIndex, opts: CanonicalProje
   const contacts = state.contacts.map((c) => (c.actors.some((x) => remap.has(x)) ? { ...c, actors: mapIds(c.actors) } : c));
   const ties = state.ties.map((t) => (t.who && remap.has(t.who) ? { ...t, who: mapId(t.who) } : t));
   const identityLinks = projectIdentityLinkChanges(state.identityLinks || [], mapId);
+  const orgGrowth = projectOrgGrowthMap(state.orgGrowth, mapId);
 
   return new CanonicalIndex(base, remap, {
     ...state,
@@ -426,6 +428,7 @@ export function projectCanonicalEntities(index: WorldIndex, opts: CanonicalProje
     occurrences,
     relations,
     identityLinks,
+    orgGrowth,
     runtimeEntities,
     names,
     contacts,

@@ -29,6 +29,16 @@ import {
   mountNetworkCanvas,
   type NetworkCanvasController,
 } from './network-canvas';
+import {
+  mountEntityTimelineCard,
+  orgScaleTierLabel,
+  type EntityTimelineCardController,
+  type EntityTimelineData,
+  type EntityTimelineKind,
+  type EntityTimelineMilestone,
+  type OrgGrowthMutationPayload,
+  type TimelineOrgScaleInfo,
+} from './entity-timeline-card';
 import type { LoadedPack } from '../domain/pack';
 import type { OccurrenceEntry, WorldState } from '../domain/reducer';
 import type { WorldIndex } from '../domain/world-query';
@@ -147,6 +157,7 @@ export interface GraphData {
 }
 
 const ORIGIN_KEYS = new Set(['player', 'gm', 'canon', 'offscreen', 'bootstrap', 'intervention']);
+const ROSTER_PAGE_SIZE = 80;
 const CLOSE_ICON = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 const INTERNAL_HASH_ENTITY_ID_RE = /^(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}$/i;
 const INTERNAL_HASH_ENTITY_ID_EMBEDDED_RE = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/i;
@@ -958,14 +969,14 @@ function profileBody(b?: ProfileBrief) {
 }
 
 export interface MembersView {
-  now: { id: string; name: string; brief?: ProfileBrief; leader: string | null; members: string[]; status: string | null; statusSince?: string | null }[];
+  now: { id?: string; name: string; brief?: ProfileBrief; leader: string | null; members: string[]; status: string | null; statusSince?: string | null; scale?: TimelineOrgScaleInfo }[];
   changes: { when: string; event: string; org: string; what: 'members' | 'leader'; op: string; names: string[]; state: 'occurred' | 'diverged' | 'pending' | 'future' }[];
   hidden: number;
 }
 
 /** 常态 of the pack's people as the timeline shows them (see CanonEngine.natureView). */
 export interface NatureView {
-  people: { id: string; name: string; player?: boolean; brief?: ProfileBrief; mind?: { deliberation: string; sharpness: string; approach: string; thinks_hard_about?: string; pushed?: string; notices?: string; blind?: string; speaks?: string }; versions: { from: string | null; until: string | null; why?: string; habits: string; uses: string; others: string; limits: string; perceives?: { kinds: string[]; how?: string }; state: 'now' | 'ended' | 'later' }[]; }[];
+  people: { id?: string; name: string; player?: boolean; brief?: ProfileBrief; mind?: { deliberation: string; sharpness: string; approach: string; thinks_hard_about?: string; pushed?: string; notices?: string; blind?: string; speaks?: string }; versions: { from: string | null; until: string | null; why?: string; habits: string; uses: string; others: string; limits: string; perceives?: { kinds: string[]; how?: string }; state: 'now' | 'ended' | 'later' }[]; }[];
   hidden: number;
 }
 
@@ -1182,13 +1193,88 @@ export class GraphPanel {
   private get relationScope(): RelationshipScope {
     return this.mode==='pack' ? 'canon' : this.sharedOnly ? 'shared' : 'story';
   }
-  private relations?:RelationsView | null;
-  private relationRows(spoilers:boolean){
-    // A panel render pins one branch snapshot. Searching and paging never re-read the transcript.
-    if (this.relations === undefined) {
-      const overlay = this.mode === 'current' && !this.sharedOnly ? this.includeCanonBase : false;
-      this.relations = this.getRelations(spoilers, this.relationScope, overlay);
+  private relations?: RelationsView | null;
+  private relationsKey = '';
+  private communitiesKey = '';
+  private membersCache?: Map<string, MembersView | null>;
+  private natureCache?: Map<string, NatureView | null>;
+  private livingWorldCache?: Map<string, EngineLivingWorldView | null>;
+  private overviewBuildCache?: Map<string, OverviewData>;
+  private membersLimit = ROSTER_PAGE_SIZE;
+  private natureLimit = ROSTER_PAGE_SIZE;
+  private invalidateDataCaches(scope: 'all' | 'compare' | 'relations' | 'members' = 'all') {
+    if (scope === 'all' || scope === 'relations') {
+      this.relations = undefined;
+      this.relationsKey = '';
+      this.cachedOverview = null;
+      this.overviewLoaded = false;
+      this.communitiesKey = '';
     }
+    if (scope === 'all' || scope === 'members') {
+      this.membersCache?.clear();
+      this.natureCache?.clear();
+    }
+    if (scope === 'all') {
+      this.livingWorldCache?.clear();
+      this.overviewBuildCache?.clear();
+    }
+    if (scope === 'all' || scope === 'compare') {
+      this.projectionTracks = undefined;
+      this.comparePlan = null;
+      this.compareBasePlan = null;
+      this.compareSourceTracks = null;
+      this.alignmentMarksCache = undefined;
+      this.orderFlowBundle = undefined;
+      this.orderFlowTop = undefined;
+    }
+  }
+  private membersData(spoilers: boolean): MembersView | null {
+    const key = `${this.mode ?? 'current'}|${spoilers ? '1' : '0'}`;
+    if (this.membersCache?.has(key)) return this.membersCache.get(key) ?? null;
+    const val = this.getMembers(spoilers);
+    if (!this.membersCache) this.membersCache = new Map();
+    this.membersCache.set(key, val);
+    return val;
+  }
+  private natureData(spoilers: boolean): NatureView | null {
+    const key = `${this.mode ?? 'current'}|${spoilers ? '1' : '0'}`;
+    if (this.natureCache?.has(key)) return this.natureCache.get(key) ?? null;
+    const val = this.getNature(spoilers);
+    if (!this.natureCache) this.natureCache = new Map();
+    this.natureCache.set(key, val);
+    return val;
+  }
+  private livingWorldData(spoilers: boolean): EngineLivingWorldView | null {
+    if (!this.livingWorld) return null;
+    const key = `${this.mode ?? 'current'}|${spoilers ? '1' : '0'}`;
+    if (this.livingWorldCache?.has(key)) return this.livingWorldCache.get(key) ?? null;
+    let val: EngineLivingWorldView | null = null;
+    try {
+      val = this.livingWorld.read(spoilers);
+    } catch {
+      val = null;
+    }
+    if (!this.livingWorldCache) this.livingWorldCache = new Map();
+    this.livingWorldCache.set(key, val);
+    return val;
+  }
+  private overviewData(d: NonNullable<GraphPanel['loaded']>): OverviewData {
+    const scopeMode = this.comparing ? 'compare' : (this.mode ?? 'current');
+    const key = `${scopeMode}|${d.spoilers ? '1' : '0'}`;
+    const hit = this.overviewBuildCache?.get(key);
+    if (hit) return hit;
+    const built = buildOverview(d.pack, d.current, scopeMode);
+    if (!this.overviewBuildCache) this.overviewBuildCache = new Map();
+    this.overviewBuildCache.set(key, built);
+    return built;
+  }
+  private relationRows(spoilers:boolean){
+    // Keyed by (mode, spoilers, scope, overlay) so pure 7-tab switches reuse the pinned branch snapshot.
+    const overlay = this.mode === 'current' && !this.sharedOnly ? this.includeCanonBase : false;
+    const key = `${this.mode ?? 'current'}|${spoilers ? '1' : '0'}|${this.relationScope}|${overlay ? '1' : '0'}`;
+    if (this.relations !== undefined && this.relationsKey === key) return this.relations;
+    this.relations = this.getRelations(spoilers, this.relationScope, overlay);
+    this.relationsKey = key;
     return this.relations;
   }
   private filteredRelationRows(spoilers: boolean) {
@@ -1277,6 +1363,214 @@ export class GraphPanel {
   onCausalBackfill?: () => void | Promise<void>;
   livingWorld?: LivingWorldController;
   getCommunities?: (spoilers: boolean, scope: RelationshipScope, includeCanonBase?: boolean) => FactionOverview | null;
+  getEntityTimeline?: (req: { entityId: string; entityKind: EntityTimelineKind; mode: 'current' | 'pack'; spoilers: boolean }) => EntityTimelineData | null;
+  onRecordOrgGrowth?: (orgId: string, payload: OrgGrowthMutationPayload) => void | Promise<void>;
+  onRevertOrgGrowth?: (orgId: string, recordId?: string) => void | Promise<void>;
+  onEntityTimePointChange?: (entityId: string, tick: number, milestone: EntityTimelineMilestone) => void;
+  private timelineCards: EntityTimelineCardController[] = [];
+  private timelineSlotMap?: Map<HTMLElement, EntityTimelineCardController>;
+  private expandedOrgIds?: Set<string>;
+  private expandedPersonIds?: Set<string>;
+
+  private disposeTimelineCards() {
+    if (Array.isArray(this.timelineCards)) {
+      for (const card of this.timelineCards) {
+        try { card.destroy(); } catch { /* ignore */ }
+      }
+      this.timelineCards.length = 0;
+    }
+    this.timelineSlotMap?.clear();
+  }
+
+  private disposeTimelineSlot(slot: HTMLElement | null) {
+    if (!slot) return;
+    const existing = this.timelineSlotMap?.get(slot);
+    if (existing) {
+      try { existing.destroy(); } catch { /* ignore */ }
+      this.timelineSlotMap?.delete(slot);
+      if (Array.isArray(this.timelineCards)) {
+        const idx = this.timelineCards.indexOf(existing);
+        if (idx >= 0) this.timelineCards.splice(idx, 1);
+      }
+    } else {
+      slot.innerHTML = '';
+    }
+  }
+
+  private mountTimelineInto(
+    slot: HTMLElement,
+    entityId: string,
+    entityKind: EntityTimelineKind,
+    opts?: { compact?: boolean; activeTick?: number },
+  ): boolean {
+    if (!this.getEntityTimeline || !entityId) return false;
+    this.disposeTimelineSlot(slot);
+    const mode = this.mode ?? 'current';
+    const spoilers = Boolean(this.loaded?.spoilers);
+    let data: EntityTimelineData | null = null;
+    try {
+      data = this.getEntityTimeline({ entityId, entityKind, mode, spoilers });
+    } catch {
+      return false;
+    }
+    if (!data) return false;
+    const readonly = Boolean(this.preview || mode === 'pack');
+    const refreshSlotAfterMutation = (focusTick?: number) => {
+      if (!slot.isConnected) return;
+      const ctrl = this.timelineSlotMap?.get(slot);
+      if (!ctrl || !this.getEntityTimeline) return;
+      const nextMode = this.mode ?? 'current';
+      const nextSpoilers = Boolean(this.loaded?.spoilers);
+      let nextData: EntityTimelineData | null = null;
+      try {
+        nextData = this.getEntityTimeline({ entityId, entityKind, mode: nextMode, spoilers: nextSpoilers });
+      } catch {
+        return;
+      }
+      if (!nextData) return;
+      const targetTick = focusTick ?? ctrl.getState().activeTick ?? nextData.nowTick ?? undefined;
+      ctrl.update({
+        entityName: nextData.entityName,
+        milestones: nextData.milestones,
+        getSnapshot: nextData.getSnapshot,
+        activeTick: targetTick,
+        activeMilestoneId: undefined,
+        spoilers: nextSpoilers,
+        mode: nextMode,
+        readonly: Boolean(this.preview || nextMode === 'pack'),
+      });
+    };
+    const ctrl = mountEntityTimelineCard(slot, {
+      entityId: data.entityId || entityId,
+      entityKind: data.entityKind || entityKind,
+      entityName: data.entityName,
+      milestones: data.milestones,
+      activeTick: opts?.activeTick ?? data.nowTick ?? undefined,
+      getSnapshot: data.getSnapshot,
+      onTimePointChange: (eid, tick, milestone) => this.onEntityTimePointChange?.(eid, tick, milestone),
+      onRecordOrgGrowth: this.onRecordOrgGrowth
+        ? async (orgId, payload) => {
+            await this.onRecordOrgGrowth?.(orgId, payload);
+            this.invalidateDataCaches('all');
+            refreshSlotAfterMutation(payload.atTick);
+          }
+        : undefined,
+      onRevertOrgGrowth: this.onRevertOrgGrowth
+        ? async (orgId, recordId) => {
+            await this.onRevertOrgGrowth?.(orgId, recordId);
+            this.invalidateDataCaches('all');
+            refreshSlotAfterMutation();
+          }
+        : undefined,
+      spoilers,
+      mode,
+      compact: opts?.compact,
+      readonly,
+    });
+    if (!Array.isArray(this.timelineCards)) this.timelineCards = [];
+    this.timelineCards.push(ctrl);
+    if (!this.timelineSlotMap) this.timelineSlotMap = new Map();
+    this.timelineSlotMap.set(slot, ctrl);
+    return true;
+  }
+
+  private toggleOrgTimeline(btn: HTMLElement, entityId: string, forceOpen = false) {
+    if (!entityId || !this.getEntityTimeline) return;
+    if (!this.expandedOrgIds) this.expandedOrgIds = new Set();
+    const tr = btn.closest<HTMLTableRowElement>('tr');
+    if (tr) {
+      const next = tr.nextElementSibling as HTMLElement | null;
+      const isOpen = Boolean(next?.classList?.contains('cg-org-expand-row') && next.dataset?.entityId === entityId);
+      if (isOpen && !forceOpen) {
+        this.disposeTimelineSlot(next!.querySelector<HTMLElement>('.cg-org-timeline-slot'));
+        next!.remove();
+        this.expandedOrgIds.delete(entityId);
+        btn.textContent = t('cg_timelineBtn');
+        btn.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      if (isOpen) return;
+      tr.insertAdjacentHTML(
+        'afterend',
+        `<tr class="cg-org-expand-row" data-entity-id="${esc(entityId)}"><td colspan="4"><div class="cg-org-timeline-slot"></div></td></tr>`,
+      );
+      const expandRow = tr.nextElementSibling as HTMLElement | null;
+      const slot = expandRow?.querySelector<HTMLElement>('.cg-org-timeline-slot') ?? null;
+      if (slot && this.mountTimelineInto(slot, entityId, 'organization', { activeTick: this.data[this.mode]?.nowTick ?? undefined })) {
+        this.expandedOrgIds.add(entityId);
+        btn.textContent = t('cg_timelineHide');
+        btn.setAttribute('aria-expanded', 'true');
+      } else {
+        expandRow?.remove();
+        this.expandedOrgIds.delete(entityId);
+      }
+      return;
+    }
+    const card = btn.closest<HTMLElement>('.cg-nperson');
+    const slot = card?.querySelector<HTMLElement>('.cg-org-timeline-slot') ?? null;
+    if (!slot) return;
+    const isOpen = !slot.hidden && Boolean(this.timelineSlotMap?.has(slot));
+    if (isOpen && !forceOpen) {
+      this.disposeTimelineSlot(slot);
+      slot.hidden = true;
+      this.expandedOrgIds.delete(entityId);
+      btn.textContent = t('cg_timelineBtn');
+      btn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    if (isOpen) return;
+    slot.hidden = false;
+    if (this.mountTimelineInto(slot, entityId, 'organization', { activeTick: this.data[this.mode]?.nowTick ?? undefined })) {
+      this.expandedOrgIds.add(entityId);
+      btn.textContent = t('cg_timelineHide');
+      btn.setAttribute('aria-expanded', 'true');
+    } else {
+      slot.hidden = true;
+      this.expandedOrgIds.delete(entityId);
+    }
+  }
+
+  private togglePersonTimeline(btn: HTMLElement, entityId: string, forceOpen = false) {
+    if (!entityId || !this.getEntityTimeline) return;
+    if (!this.expandedPersonIds) this.expandedPersonIds = new Set();
+    const card = btn.closest<HTMLElement>('.cg-nperson');
+    const slot = card?.querySelector<HTMLElement>('.cg-person-timeline-slot') ?? null;
+    if (!slot) return;
+    const isOpen = !slot.hidden && Boolean(this.timelineSlotMap?.has(slot));
+    if (isOpen && !forceOpen) {
+      this.disposeTimelineSlot(slot);
+      slot.hidden = true;
+      this.expandedPersonIds.delete(entityId);
+      btn.textContent = t('cg_timelineBtn');
+      btn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    if (isOpen) return;
+    slot.hidden = false;
+    if (this.mountTimelineInto(slot, entityId, 'person', { activeTick: this.data[this.mode]?.nowTick ?? undefined })) {
+      this.expandedPersonIds.add(entityId);
+      btn.textContent = t('cg_timelineHide');
+      btn.setAttribute('aria-expanded', 'true');
+    } else {
+      slot.hidden = true;
+      this.expandedPersonIds.delete(entityId);
+    }
+  }
+
+  private restoreExpandedTimelines(canvas: HTMLElement) {
+    if (!this.getEntityTimeline) return;
+    if (this.panel === 'members' && this.expandedOrgIds?.size) {
+      for (const btn of canvas.querySelectorAll<HTMLElement>('[data-act="org-timeline"]')) {
+        const eid = btn.dataset.entityId || '';
+        if (eid && this.expandedOrgIds.has(eid)) this.toggleOrgTimeline(btn, eid, true);
+      }
+    } else if (this.panel === 'nature' && this.expandedPersonIds?.size) {
+      for (const btn of canvas.querySelectorAll<HTMLElement>('[data-act="person-timeline"]')) {
+        const eid = btn.dataset.entityId || '';
+        if (eid && this.expandedPersonIds.has(eid)) this.togglePersonTimeline(btn, eid, true);
+      }
+    }
+  }
   openAt(opts: { mode?: 'current' | 'pack'; panel?: WorldlinePanel; query?: string; comparing?: boolean } = {}) {
     if (!this.isOpen()) this.toggle(true);
     if (opts.comparing !== undefined) {
@@ -1284,7 +1578,12 @@ export class GraphPanel {
       if (this.comparing) { this.factionsView = false; this.focusedCommunityId = ''; }
     }
     if (opts.mode && this.data[opts.mode]) {
-      if (opts.mode !== this.mode) this.focusedCommunityId = '';
+      if (opts.mode !== this.mode) {
+        this.focusedCommunityId = '';
+        this.invalidateDataCaches('relations');
+        this.membersLimit = ROSTER_PAGE_SIZE;
+        this.natureLimit = ROSTER_PAGE_SIZE;
+      }
       this.mode = opts.mode;
       if (opts.comparing === undefined) this.comparing = false;
     }
@@ -1358,6 +1657,9 @@ export class GraphPanel {
       this.refresh();
       this.el.focus({ preventScroll: true });
     } else {
+      this.disposeTimelineCards();
+      this.expandedOrgIds?.clear();
+      this.expandedPersonIds?.clear();
       this.teardownNetCanvas();
       this.resize?.disconnect();
       this.storyObserver?.disconnect();
@@ -1383,15 +1685,15 @@ export class GraphPanel {
       this.el.classList.remove('cg-focus-mode');
       this.el.replaceChildren();
       this.loaded = undefined;
-      this.relations = undefined;
+      this.invalidateDataCaches('all');
+      this.membersLimit = ROSTER_PAGE_SIZE;
+      this.natureLimit = ROSTER_PAGE_SIZE;
       this.sharedOnly = false;
       this.includeCanonBase = false;
       this.playedOnly = false;
       this.factionsView = false;
       this.factionsFilter = 'all';
       this.focusedCommunityId = '';
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
       this.activeCommunityOverlay = undefined;
       this.selectedVertex = -1;
       this.focusedVertex = false;
@@ -1400,17 +1702,10 @@ export class GraphPanel {
       this.list = this.filtered = this.GL = null;
       this.data = { current: null, pack: null };
       this.mapControl = undefined;
-      this.projectionTracks=undefined;
       this.compareView = 'auto';
       this.includeGuesses = false;
       this.resolvedCompareView = 'calendar';
       this.clearCompareExpand();
-      this.comparePlan = null;
-      this.compareBasePlan = null;
-      this.compareSourceTracks = null;
-      this.alignmentMarksCache = undefined;
-      this.orderFlowBundle = undefined;
-      this.orderFlowTop = undefined;
       this.story=undefined;
     }
   }
@@ -1482,6 +1777,9 @@ export class GraphPanel {
   }
 
   destroy() {
+    this.disposeTimelineCards();
+    this.expandedOrgIds?.clear();
+    this.expandedPersonIds?.clear();
     this.teardownNetCanvas();
     this.resize?.disconnect();
     this.resize = undefined;
@@ -1527,15 +1825,16 @@ export class GraphPanel {
   private get web() { return !this.comparing && (this.panel === 'map' ? !this.temporal : this.panel === 'relations' && !this.table && !this.factionsActive); }
   private communityOverview(spoilers: boolean): FactionOverview | null {
     if (!this.getCommunities) return null;
-    if (!this.overviewLoaded) {
-      const overlay = this.mode === 'current' && !this.sharedOnly ? this.includeCanonBase : false;
-      try {
-        this.cachedOverview = this.getCommunities(spoilers, this.relationScope, overlay);
-      } catch {
-        this.cachedOverview = null;
-      }
-      this.overviewLoaded = true;
+    const overlay = this.mode === 'current' && !this.sharedOnly ? this.includeCanonBase : false;
+    const key = `${this.mode ?? 'current'}|${spoilers ? '1' : '0'}|${this.relationScope}|${overlay ? '1' : '0'}`;
+    if (this.overviewLoaded && this.communitiesKey === key) return this.cachedOverview;
+    try {
+      this.cachedOverview = this.getCommunities(spoilers, this.relationScope, overlay);
+    } catch {
+      this.cachedOverview = null;
     }
+    this.overviewLoaded = true;
+    this.communitiesKey = key;
     return this.cachedOverview;
   }
   private buildCommunityOverlay(overview: FactionOverview | null): NetworkCommunityOverlay | undefined {
@@ -1863,6 +2162,13 @@ export class GraphPanel {
   private openVertex(index:number) {
     const net=this.network, v=net?.nodes[index];
     if (!net || !v) return;
+    let sourceTick: number | undefined;
+    if (this.selected) {
+      const prevNode = this.filtered?.nodes.find((n) => n.id === this.selected)
+        ?? this.data[this.mode]?.nodes.find((n) => n.id === this.selected);
+      if (prevNode && Number.isFinite(prevNode.tick)) sourceTick = prevNode.tick;
+    }
+    this.disposeTimelineCards();
     this.selectedVertex = index;
     if (this.el.clientWidth<=1030 && !this.netSettings.fold) this.toggleLayers();
     const detail=this.el.querySelector<HTMLElement>('.cg-detail')!;
@@ -1874,6 +2180,20 @@ export class GraphPanel {
     }
     const center = `<button data-act="net-center" data-at="${index}">${t('netCenter')}</button>`;
     detail.querySelector('h3')?.insertAdjacentHTML('afterend',center);
+    const entityId = (v.kind === 'Person' || v.kind === 'Organization') ? vertexEntityId(v) : null;
+    if (entityId && this.getEntityTimeline) {
+      const centerBtn = detail.querySelector<HTMLElement>('[data-act="net-center"]');
+      if (centerBtn) centerBtn.insertAdjacentHTML('afterend', '<div class="cg-detail-timeline"></div>');
+      else detail.insertAdjacentHTML('beforeend', '<div class="cg-detail-timeline"></div>');
+      const slot = detail.querySelector<HTMLElement>('.cg-detail-timeline');
+      if (slot) {
+        const mounted = this.mountTimelineInto(slot, entityId, v.kind === 'Organization' ? 'organization' : 'person', {
+          compact: true,
+          activeTick: sourceTick ?? this.data[this.mode]?.nowTick ?? undefined,
+        });
+        if (!mounted) slot.remove();
+      }
+    }
     detail.insertAdjacentHTML('beforeend',netDetails(net,v));
     detail.scrollTop=0;
     this.markVertex(index);
@@ -2198,7 +2518,9 @@ export class GraphPanel {
 
   refresh() {
     if (!this.isOpen()) return;
+    const prevSpoilers = this.loaded?.spoilers;
     const d = this.getData(false);
+    this.invalidateDataCaches('all');
     if (this.preview !== !!d.preview || (d.preview && d.preview !== this.loaded?.preview)) {
       this.comparing=false;
       this.mode = d.preview ? 'pack' : 'current';
@@ -2208,12 +2530,15 @@ export class GraphPanel {
       this.factionsView = false;
       this.factionsFilter = 'all';
       this.focusedCommunityId = '';
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
       this.netSettings.colorByCommunity = false;
       this.revealedSpoilers.clear();
       this.filter = defaultFilter();
+      this.membersLimit = ROSTER_PAGE_SIZE;
+      this.natureLimit = ROSTER_PAGE_SIZE;
       this.resetView();
+    } else if (prevSpoilers !== undefined && prevSpoilers !== d.spoilers) {
+      this.membersLimit = ROSTER_PAGE_SIZE;
+      this.natureLimit = ROSTER_PAGE_SIZE;
     }
     if (!d.spoilers) {
       if (this.revealedSpoilers.size) this.revealedSpoilers.clear();
@@ -2231,15 +2556,6 @@ export class GraphPanel {
   private renderPanel() {
     this.teardownNetCanvas();
     if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null; }
-    this.relations = undefined;
-    this.cachedOverview = null;
-    this.overviewLoaded = false;
-    this.projectionTracks=undefined;
-    this.comparePlan = null;
-    this.compareBasePlan = null;
-    this.compareSourceTracks = null;
-    this.alignmentMarksCache=undefined;
-    this.orderFlowBundle=undefined;
     this.orderFlowTop=undefined;
     const d = this.loaded!;
     this.resolvedCompareView = this.resolveCompareView(d);
@@ -2250,7 +2566,7 @@ export class GraphPanel {
     const showStoryStrip = !overview && !!d.pack?.order && (!current || this.comparing) && this.events && !hideStoryStrip;
     const showPulsesTab = !d.preview && !!d.current && !!this.livingWorld;
     const lwView = showPulsesTab
-      ? (() => { try { return this.livingWorld!.read(this.panel === 'pulses' ? d.spoilers : false); } catch { return null; } })()
+      ? this.livingWorldData(this.panel === 'pulses' ? d.spoilers : false)
       : null;
     const tabDotHidden = !(lwView && lwView.unreadCount > 0 && !lwView.nsfwMode && lwView.mode !== 'off');
     const tabs: [WorldlinePanel, string][] = [
@@ -2339,6 +2655,7 @@ export class GraphPanel {
   }
 
   private draw(previous?: number, preloadedLw?: EngineLivingWorldView | null) {
+    this.disposeTimelineCards();
     this.teardownNetCanvas();
     this.overview?.dispose();this.overview=undefined;
     if (this.hugeResizeTimer) { clearTimeout(this.hugeResizeTimer); this.hugeResizeTimer = null; }
@@ -2386,7 +2703,7 @@ export class GraphPanel {
     detail.replaceChildren();
     if (!this.comparing && !view?.nodes.some(n => n.id === this.selected)) this.selected = null;
     if(this.panel==='overview'){
-      const data=buildOverview(d.pack,d.current,this.comparing?'compare':this.mode);
+      const data=this.overviewData(d);
       const clear=()=>{this.filter.q='';this.el.querySelector<HTMLInputElement>('.cg-q')!.value=''};
       if(this.comparing&&this.aligned){
         this.overview=mountAligned(canvas,data,alignmentEvidence(d.pack,d.current,data),this.filter.q,
@@ -2511,6 +2828,7 @@ export class GraphPanel {
             } else if (op === 'toggle-guess') {
               this.includeGuesses = !this.includeGuesses;
               if (this.compareView === 'auto') this.compareView = 'calendar';
+              this.invalidateDataCaches('compare');
               this.resetView();
               this.renderPanel();
             } else if (op === 'overview') {
@@ -2610,6 +2928,7 @@ export class GraphPanel {
     }
     this.keepView = false;
     this.labelTables(canvas);
+    this.restoreExpandedTimelines(canvas);
   }
 
   private narrow() { return this.el.clientWidth <= 760; }
@@ -2670,12 +2989,15 @@ export class GraphPanel {
   private labelTables(canvas: HTMLElement) {
     for (const table of canvas.querySelectorAll<HTMLTableElement>('.cg-members')) {
       const [head,...rows] = [...table.rows];
-      for (const row of rows) for (const cell of row.cells) {
-        cell.dataset.label = head.cells[cell.cellIndex].textContent || '';
-        if (cell.childNodes.length > 1) {
-          const body = document.createElement('div');
-          body.append(...cell.childNodes);
-          cell.append(body);
+      for (const row of rows) {
+        if (row.classList.contains('cg-org-expand-row')) continue;
+        for (const cell of row.cells) {
+          cell.dataset.label = head.cells[cell.cellIndex]?.textContent || '';
+          if (cell.childNodes.length > 1) {
+            const body = document.createElement('div');
+            body.append(...cell.childNodes);
+            cell.append(body);
+          }
         }
       }
     }
@@ -2692,7 +3014,7 @@ export class GraphPanel {
 
   /** 组织成员: organizations now in this game, and the pack's membership changes (upcoming ones only with spoilers). */
   private membersHtml(spoilers: boolean): string {
-    let m = this.getMembers(this.mode === 'pack' ? true : spoilers);
+    let m = this.membersData(this.mode === 'pack' ? true : spoilers);
     if (!m) return `<div class="cg-empty">${t('graphNoData')}</div>`;
     const packOnly = this.mode === 'pack';
     if (packOnly) m = { ...m, now: m.now.filter(o => o.brief?.source === 'pack') };
@@ -2701,35 +3023,82 @@ export class GraphPanel {
       changes: m.changes.filter(c => [c.org,c.event,...c.names].some(x=> x.toLowerCase().includes(q))) };
     const zh = getLang() === 'zh';
     const jumpBtn = (label: string) => `<button type="button" class="cg-filter-jump" data-filter-name="${esc(label)}">${zh ? '看相关事件 ›' : 'Events ›'}</button>`;
-    const roster = m.now.filter(o => o.leader || o.members.length || o.status);
-    const known = m.now.filter(o => !o.leader && !o.members.length && !o.status);
+    const hasTimeline = typeof this.getEntityTimeline === 'function';
+    const orgTimelineBtn = (o: MembersView['now'][number]) => (
+      hasTimeline && o.id
+        ? `<button type="button" class="cg-timeline-btn" data-act="org-timeline" data-entity-id="${esc(o.id)}" aria-expanded="false">${esc(t('cg_timelineBtn'))}</button>`
+        : ''
+    );
+    const orgScaleBadge = (scale?: TimelineOrgScaleInfo) => {
+      if (!scale) return '';
+      const pct = Math.max(0, Math.min(100, Math.round(Number(scale.scaleWeight) || 0)));
+      const tierText = orgScaleTierLabel(scale.tier);
+      const badgeText = scale.dissolved ? `${tierText} · ${zh ? '已覆灭' : 'Dissolved'}` : tierText;
+      return `<span class="cg-org-scale-wrap" title="${esc(t('cg_orgScale'))}: ${esc(tierText)} (${pct}/100)">`
+        + `<span class="cg-org-scale-badge" data-tier="${esc(scale.tier)}"${scale.dissolved ? ' data-dissolved="true"' : ''}>${esc(badgeText)}</span>`
+        + `<span class="cg-org-scale-bar" aria-hidden="true"><span class="cg-org-scale-fill" data-tier="${esc(scale.tier)}" style="width:${pct}%"></span></span>`
+        + `</span>`;
+    };
+    const allRoster = m.now.filter(o => o.leader || o.members.length || o.status);
+    const allKnown = m.now.filter(o => !o.leader && !o.members.length && !o.status);
+    const limit = this.membersLimit || ROSTER_PAGE_SIZE;
+    const pagingNow = !q && m.now.length > limit;
+    const roster = pagingNow ? allRoster.slice(0, limit) : allRoster;
+    const knownBudget = pagingNow ? Math.max(0, limit - roster.length) : allKnown.length;
+    const known = pagingNow ? allKnown.slice(0, knownBudget) : allKnown;
+    const shownNow = roster.length + known.length;
+    const restNow = m.now.length - shownNow;
+    const nowMoreBtn = restNow > 0
+      ? `<div class="cg-roster-more"><button type="button" class="cg-roster-more-btn" data-act="members-more">${esc(tf('wlRosterMore', { shown: shownNow, total: m.now.length, rest: restNow }))}</button></div>`
+      : '';
     const briefs = known.length ? `<div class="cg-hint">${zh ? '已收录下列组织，暂未记载成员名单。点「看相关事件」可按组织筛选时间轴。' : 'Known organizations without a recorded roster.'}</div>` +
       known.map(o => {
-        const title = esc(o.name) + profileLabel(o.brief), body = profileBody(o.brief);
-        return body ? `<details class="cg-nperson"${known.length <= 3 ? ' open' : ''}><summary>${title}</summary>${body}<div class="cg-nactions">${jumpBtn(o.name)}</div></details>`
-          : `<div class="cg-nperson cg-nperson-row"><span>${title}</span>${jumpBtn(o.name)}</div>`;
+        const title = esc(o.name) + orgScaleBadge(o.scale) + profileLabel(o.brief), body = profileBody(o.brief);
+        const tlBtn = orgTimelineBtn(o);
+        const tlSlot = hasTimeline && o.id ? `<div class="cg-org-timeline-slot" data-entity-id="${esc(o.id)}" hidden></div>` : '';
+        return body ? `<details class="cg-nperson"${allKnown.length <= 3 ? ' open' : ''}><summary>${title}</summary>${body}<div class="cg-nactions">${jumpBtn(o.name)}${tlBtn}</div>${tlSlot}</details>`
+          : tlSlot
+            ? `<div class="cg-nperson cg-nperson-row cg-nperson-has-slot"><div class="cg-nperson-bar"><span>${title}</span><div class="cg-nactions">${jumpBtn(o.name)}${tlBtn}</div></div>${tlSlot}</div>`
+            : `<div class="cg-nperson cg-nperson-row"><span>${title}</span>${jumpBtn(o.name)}</div>`;
       }).join('') : '';
     const now = roster.length
-      ? `<table class="canon-table cg-members"><tr><th>${t('membersOrg')}</th><th>${t('membersLeader')}</th><th>${t('membersList')}</th><th>${t('membersStatus')}</th></tr>${roster.map((o) => `<tr><td>${esc(o.name)}${profileLabel(o.brief)}${profileBody(o.brief)}<div class="cg-nactions">${jumpBtn(o.name)}</div></td><td>${esc(o.leader || '—')}</td><td>${esc(o.members.join('、') || '—')}</td><td>${esc(o.status || '')}${o.statusSince ? ` <span class="cg-since">(${t('membersSince')} ${esc(o.statusSince)})</span>` : ''}</td></tr>`).join('')}</table>`
+      ? `<table class="canon-table cg-members"><tr><th>${t('membersOrg')}</th><th>${t('membersLeader')}</th><th>${t('membersList')}</th><th>${t('membersStatus')}</th></tr>${roster.map((o) => `<tr><td><div class="cg-org-name-row"><span>${esc(o.name)}</span>${orgScaleBadge(o.scale)}</div>${profileLabel(o.brief)}${profileBody(o.brief)}<div class="cg-nactions">${jumpBtn(o.name)}${orgTimelineBtn(o)}</div></td><td>${esc(o.leader || '—')}</td><td>${esc(o.members.join('、') || '—')}</td><td>${esc(o.status || '')}${o.statusSince ? ` <span class="cg-since">(${t('membersSince')} ${esc(o.statusSince)})</span>` : ''}</td></tr>`).join('')}</table>`
       : m.now.length ? '' : `<div class="cg-empty">${q ? t('ciNoMatch') : packOnly ? '当前历史包暂未收录原作组织。可在「世界书解析」保存资料后同步到本局。' : zh ? '暂无可见的组织记录。' : 'No visible organizations yet.'}</div>`;
-    const ch = m.changes.length
-      ? `<table class="canon-table cg-members"><tr><th>${t('membersWhen')}</th><th>${t('membersEvent')}</th><th>${t('membersOrg')}</th><th>${t('membersChange')}</th><th></th></tr>${m.changes.map((c) => `<tr class="cg-mstate-${c.state}"><td>${esc(c.when)}</td><td>${esc(c.event)}</td><td>${esc(c.org)}</td><td>${esc(memberChange(c))}</td><td><span class="cg-key cg-s-${c.state}">${statusLabel(c.state as GStatus)}</span></td></tr>`).join('')}</table>`
+    const visibleChanges = !q && m.changes.length > limit ? m.changes.slice(0, limit) : m.changes;
+    const restChanges = m.changes.length - visibleChanges.length;
+    const chMoreBtn = restChanges > 0
+      ? `<div class="cg-roster-more"><button type="button" class="cg-roster-more-btn" data-act="members-more">${esc(tf('wlRosterMore', { shown: visibleChanges.length, total: m.changes.length, rest: restChanges }))}</button></div>`
       : '';
-    return `<div class="cg-memberswrap"><h4>${packOnly ? '原作组织资料' : t('membersNowTitle')}</h4>${now}${briefs}<h4>${t('membersChangesTitle')}</h4>${ch || `<div class="cg-empty">${t('membersNoChanges')}</div>`}${m.hidden ? `<div class="cg-hint">${t('membersHidden').replace('{n}', String(m.hidden))}</div>` : ''}</div>`;
+    const ch = visibleChanges.length
+      ? `<table class="canon-table cg-members"><tr><th>${t('membersWhen')}</th><th>${t('membersEvent')}</th><th>${t('membersOrg')}</th><th>${t('membersChange')}</th><th></th></tr>${visibleChanges.map((c) => `<tr class="cg-mstate-${c.state}"><td>${esc(c.when)}</td><td>${esc(c.event)}</td><td>${esc(c.org)}</td><td>${esc(memberChange(c))}</td><td><span class="cg-key cg-s-${c.state}">${statusLabel(c.state as GStatus)}</span></td></tr>`).join('')}</table>${chMoreBtn}`
+      : '';
+    return `<div class="cg-memberswrap"><h4>${packOnly ? '原作组织资料' : t('membersNowTitle')}</h4>${now}${briefs}${nowMoreBtn}<h4>${t('membersChangesTitle')}</h4>${ch || `<div class="cg-empty">${t('membersNoChanges')}</div>`}${m.hidden ? `<div class="cg-hint">${t('membersHidden').replace('{n}', String(m.hidden))}</div>` : ''}</div>`;
   }
 
   /** 常态: each person's versions, the one in force in this game marked; the search box filters by name. */
   private natureHtml(spoilers: boolean): string {
     const packOnly = this.mode === 'pack';
-    const v = this.getNature(packOnly ? true : spoilers);
+    const v = this.natureData(packOnly ? true : spoilers);
     if (!v) return `<div class="cg-empty">${t('graphNoData')}</div>`;
     const scoped = packOnly ? v.people.filter(p => p.brief?.source === 'pack') : v.people;
     if (!scoped.length) return `<div class="cg-empty">${packOnly ? '当前历史包暂未收录原作人物。可在「世界书解析」保存资料后同步到本局。' : getLang() === 'zh' ? '暂无可见的角色记录。' : 'No visible characters yet.'}</div>`;
     const q = this.filter.q.trim().toLowerCase();
     const people = scoped.filter((p) => !q || [p.name,p.brief?.description,p.brief?.reference,p.brief?.last].some(x => x?.toLowerCase().includes(q)));
     if (!people.length) return `<div class="cg-empty">${t('ciNoMatch')}</div>`;
+    const limit = this.natureLimit || ROSTER_PAGE_SIZE;
+    const visiblePeople = !q && people.length > limit ? people.slice(0, limit) : people;
+    const restPeople = people.length - visiblePeople.length;
+    const moreBtn = restPeople > 0
+      ? `<div class="cg-roster-more"><button type="button" class="cg-roster-more-btn" data-act="nature-more">${esc(tf('wlRosterMore', { shown: visiblePeople.length, total: people.length, rest: restPeople }))}</button></div>`
+      : '';
     const zh = getLang() === 'zh';
     const jumpBtn = (label: string) => `<button type="button" class="cg-filter-jump" data-filter-name="${esc(label)}">${zh ? '看相关事件 ›' : 'Events ›'}</button>`;
+    const hasTimeline = typeof this.getEntityTimeline === 'function';
+    const personTimelineBtn = (p: NatureView['people'][number]) => (
+      hasTimeline && p.id
+        ? `<button type="button" class="cg-timeline-btn" data-act="person-timeline" data-entity-id="${esc(p.id)}" aria-expanded="false">${esc(t('cg_timelineBtn'))}</button>`
+        : ''
+    );
     const field = (k: string, x: string) => (x.trim() ? `<div class="cg-nfield"><b>${t(k.startsWith('mind_') ? k : 'nature_' + k)}</b>${esc(x)}</div>` : '');
     const ver = (x: NatureView['people'][number]['versions'][number], player = false) => {
       const head = player ? t('naturePersona') : x.from ? t('natureFrom').replace('{e}', x.from) + (x.until ? t('natureUntil').replace('{e}', x.until) : '') : t('natureStart');
@@ -2739,11 +3108,17 @@ export class GraphPanel {
     const aliasJump = this.onOpenAtlas
       ? `<button type="button" class="cg-alias-jump" data-act="open-atlas-aliases" title="${esc(t('mergeAliasesTip'))}">${esc(t('mergeAliasesJump'))}</button>`
       : '';
-    return `<div class="cg-memberswrap cg-naturewrap"><div class="cg-nature-head"><div class="cg-hint">${t('natureNote').replace('{n}', String(people.length))}${zh ? ' · 点「看相关事件」可直接跳转到该人物的时间轴记录。' : ''}</div>${aliasJump}</div>${people.map((p) => {
+    return `<div class="cg-memberswrap cg-naturewrap"><div class="cg-nature-head"><div class="cg-hint">${t('natureNote').replace('{n}', String(people.length))}${zh ? ' · 点「看相关事件」可直接跳转到该人物的时间轴记录。' : ''}</div>${aliasJump}</div>${visiblePeople.map((p) => {
       const body = profileBody(p.brief);
-      if (!p.versions.length && !p.mind && !body) return `<div class="cg-nperson cg-nperson-row"><span>${esc(p.name)}${profileLabel(p.brief)}</span>${jumpBtn(p.name)}</div>`;
-      return `<details class="cg-nperson"${people.length <= 3 ? ' open' : ''}><summary>${esc(p.name)}${p.player ? ` <span class="cg-hint">${t('naturePlayer')}</span>` : ''}${p.versions.length > 1 ? ` <span class="cg-hint">${t('natureVersions').replace('{n}', String(p.versions.length))}</span>` : ''}${profileLabel(p.brief)}</summary>${body}<div class="cg-nactions">${jumpBtn(p.name)}</div>${p.versions.map((x) => ver(x, !!p.player)).join('')}${p.mind ? mind(p.mind) : ''}</details>`;
-    }).join('')}${v.hidden ? `<div class="cg-hint">${t('natureHidden').replace('{n}', String(v.hidden))}</div>` : ''}</div>`;
+      const tlBtn = personTimelineBtn(p);
+      const tlSlot = hasTimeline && p.id ? `<div class="cg-person-timeline-slot" data-entity-id="${esc(p.id)}" hidden></div>` : '';
+      if (!p.versions.length && !p.mind && !body) {
+        return tlSlot
+          ? `<div class="cg-nperson cg-nperson-row cg-nperson-has-slot"><div class="cg-nperson-bar"><span>${esc(p.name)}${profileLabel(p.brief)}</span><div class="cg-nactions">${jumpBtn(p.name)}${tlBtn}</div></div>${tlSlot}</div>`
+          : `<div class="cg-nperson cg-nperson-row"><span>${esc(p.name)}${profileLabel(p.brief)}</span>${jumpBtn(p.name)}</div>`;
+      }
+      return `<details class="cg-nperson"${people.length <= 3 ? ' open' : ''}><summary>${esc(p.name)}${p.player ? ` <span class="cg-hint">${t('naturePlayer')}</span>` : ''}${p.versions.length > 1 ? ` <span class="cg-hint">${t('natureVersions').replace('{n}', String(p.versions.length))}</span>` : ''}${profileLabel(p.brief)}</summary>${body}<div class="cg-nactions">${jumpBtn(p.name)}${tlBtn}</div>${p.versions.map((x) => ver(x, !!p.player)).join('')}${p.mind ? mind(p.mind) : ''}${tlSlot}</details>`;
+    }).join('')}${moreBtn}${v.hidden ? `<div class="cg-hint">${t('natureHidden').replace('{n}', String(v.hidden))}</div>` : ''}</div>`;
   }
 
   private packHasEntitiesOrEvents(): boolean {
@@ -2751,9 +3126,9 @@ export class GraphPanel {
     if (p && (p.nodes.length > 0 || (p.order?.scenes.length ?? 0) > 0 || p.overview?.lanes.some((l) => l.side === 'pack' && l.nodes.length > 0))) {
       return true;
     }
-    const nat = this.getNature(true);
+    const nat = this.natureData(true);
     if (nat?.people.some((person) => person.brief?.source === 'pack' || person.versions.length > 0)) return true;
-    const mem = this.getMembers(true);
+    const mem = this.membersData(true);
     if (mem?.now.some((org) => org.brief?.source === 'pack')) return true;
     return false;
   }
@@ -3009,13 +3384,26 @@ export class GraphPanel {
       ? `<div class="cg-rel cn-linked"><b>${esc(t('netRelated'))} · ${matched.length}</b>${itemsHtml}</div>`
       : `<div class="cg-hint">${esc(t('relationsNone'))}</div>`;
 
+    this.disposeTimelineCards();
     this.selected = this.armed = null;
     if (detail.hidden) this.lastScroll = this.el.querySelector('.cg-factions-wrap')?.scrollTop || 0;
     detail.hidden = false;
+    const timelineSlotHtml = entityId && this.getEntityTimeline ? '<div class="cg-detail-timeline"></div>' : '';
     detail.innerHTML = `<div class="cg-detailbar"><button type="button" data-act="back">‹ ${esc(t('wlBack'))}</button><b>${esc(t('netPerson'))}</b></div>`
       + `<h3>${esc(displayName)}</h3>`
       + `<div class="cg-nactions">${locateBtn}${eventsBtn}</div>`
+      + timelineSlotHtml
       + listHtml;
+    if (timelineSlotHtml) {
+      const slot = detail.querySelector<HTMLElement>('.cg-detail-timeline');
+      if (slot) {
+        const mounted = this.mountTimelineInto(slot, entityId, 'person', {
+          compact: true,
+          activeTick: this.data[this.mode]?.nowTick ?? undefined,
+        });
+        if (!mounted) slot.remove();
+      }
+    }
     detail.scrollTop = 0;
     if (this.narrow()) detail.querySelector('button')?.focus({ preventScroll: true });
   }
@@ -3116,11 +3504,11 @@ export class GraphPanel {
     if (spoilers) addGraph(this.data.pack);
 
     try {
-      const members = this.getMembers(spoilers);
+      const members = this.membersData(spoilers);
       for (const org of members?.now || []) put(org.id, org.name);
     } catch { /* ignore */ }
     try {
-      const nature = this.getNature(spoilers);
+      const nature = this.natureData(spoilers);
       for (const person of nature?.people || []) put(person.id, person.name);
     } catch { /* ignore */ }
     try {
@@ -3250,7 +3638,7 @@ export class GraphPanel {
     if (!this.livingWorld) return `<div class="cg-empty">${t('graphNoData')}</div>`;
     let view: EngineLivingWorldView | null = preloaded !== undefined ? preloaded : null;
     if (preloaded === undefined) {
-      try { view = this.livingWorld.read(spoilers); } catch { view = null; }
+      view = this.livingWorldData(spoilers);
     }
     if (!view) return `<div class="cg-empty">${t('graphNoData')}</div>`;
 
@@ -3884,6 +4272,7 @@ export class GraphPanel {
 
   private onInput(ev: Event) {
     const tg = ev.target as HTMLInputElement;
+    if (tg?.closest?.('.etc-card')) return;
     if (tg.classList.contains('cg-cluster-search')) {
       if ((ev as InputEvent).isComposing || ev.type === 'change') return;
       if (tg.value === (tg.dataset.lastQuery ?? '')) return;
@@ -3924,16 +4313,15 @@ export class GraphPanel {
     if (tg.dataset.compareGuess !== undefined) {
       this.includeGuesses = tg.checked;
       if (this.compareView === 'auto') this.compareView = this.resolvedCompareView;
+      this.invalidateDataCaches('compare');
       this.resetView();
       this.renderPanel();
       return;
     }
     if (tg.classList.contains('cn-canon-base')) {
       this.includeCanonBase = tg.checked;
-      this.relations = undefined;
       this.focusedCommunityId = '';
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
+      this.invalidateDataCaches('relations');
       this.resetView();
       this.renderPanel();
       return;
@@ -3941,8 +4329,7 @@ export class GraphPanel {
     if (tg.classList.contains('cn-scope')) {
       this.sharedOnly = tg.value==='shared';
       this.focusedCommunityId = '';
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
+      this.invalidateDataCaches('relations');
       this.resetView();
       this.renderPanel();
       return;
@@ -4062,6 +4449,7 @@ export class GraphPanel {
     if(this.narrow())detail.querySelector('button')?.focus({preventScroll:true});
   }
   private closeDetail() {
+    this.disposeTimelineCards();
     this.selectedVertex = -1;
     this.focusedVertex = false;
     this.applyNetworkHighlight();
@@ -4101,11 +4489,14 @@ export class GraphPanel {
 
   private onClick(ev: Event) {
     const tg = ev.target as HTMLElement;
+    if (tg?.closest?.('.etc-card')) return;
     const cmpBalance = tg.closest<HTMLElement>('[data-compare-balance]')?.dataset.compareBalance as CompareBalanceMode | undefined;
     if (cmpBalance && (cmpBalance === 'union' || cmpBalance === 'canon' || cmpBalance === 'play')) {
       if (this.compareBalance !== cmpBalance) {
         this.compareBalance = cmpBalance;
         this.clearCompareExpand();
+        this.comparePlan = null;
+        this.compareBasePlan = null;
         this.selected = null;
         this.renderPanel();
       }
@@ -4115,6 +4506,8 @@ export class GraphPanel {
     if (switchBalance && (switchBalance === 'union' || switchBalance === 'canon' || switchBalance === 'play')) {
       this.compareBalance = switchBalance;
       this.clearCompareExpand();
+      this.comparePlan = null;
+      this.compareBasePlan = null;
       this.selected = null;
       this.renderPanel();
       return;
@@ -4130,6 +4523,7 @@ export class GraphPanel {
     if (cmpView && (cmpView === 'order-flow' || cmpView === 'calendar')) {
       if (this.resolvedCompareView !== cmpView || this.compareView !== cmpView) {
         this.compareView = cmpView;
+        this.alignmentMarksCache = undefined;
         this.resetView();
         this.renderPanel();
       }
@@ -4236,9 +4630,33 @@ export class GraphPanel {
     if (act === 'open-atlas') { this.onOpenAtlas?.(); return; }
     if (act === 'open-atlas-aliases') { this.onOpenAtlas?.({ view: 'aliases' }); return; }
     if (act === 'open-checkup') { this.onOpenCheckup?.(); return; }
+    if (act === 'org-timeline') {
+      const entityId = b?.dataset.entityId || '';
+      if (b && entityId) this.toggleOrgTimeline(b, entityId);
+      return;
+    }
+    if (act === 'person-timeline') {
+      const entityId = b?.dataset.entityId || '';
+      if (b && entityId) this.togglePersonTimeline(b, entityId);
+      return;
+    }
+    if (act === 'members-more' || act === 'nature-more') {
+      const prevTop = this.el.querySelector<HTMLElement>('.cg-memberswrap')?.scrollTop
+        ?? this.el.querySelector<HTMLElement>('.cg-canvas')?.scrollTop;
+      if (act === 'members-more') this.membersLimit = (this.membersLimit || ROSTER_PAGE_SIZE) + ROSTER_PAGE_SIZE;
+      else this.natureLimit = (this.natureLimit || ROSTER_PAGE_SIZE) + ROSTER_PAGE_SIZE;
+      this.keepView = true;
+      this.draw();
+      if (prevTop !== undefined) {
+        const scroller = this.el.querySelector<HTMLElement>('.cg-memberswrap')
+          ?? this.el.querySelector<HTMLElement>('.cg-canvas');
+        if (scroller) scroller.scrollTop = prevTop;
+      }
+      return;
+    }
     if (act === 'pulse-evolve') {
       if (!this.livingWorld || this.pulseBusy || (b as HTMLButtonElement | null)?.disabled) return;
-      const cur = (() => { try { return this.livingWorld!.read(!!this.loaded?.spoilers); } catch { return null; } })();
+      const cur = this.livingWorldData(!!this.loaded?.spoilers);
       if (!cur || cur.mode === 'off' || cur.nsfwMode || cur.busy) return;
       this.pulseBusy = true;
       this.pulseError = '';
@@ -4378,10 +4796,8 @@ export class GraphPanel {
     }
     if (act === 'faction-enable-canon-base' || act === 'enable-canon-base') {
       this.includeCanonBase = true;
-      this.relations = undefined;
       this.focusedCommunityId = '';
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
+      this.invalidateDataCaches('relations');
       this.resetView();
       this.renderPanel();
       return;
@@ -4484,12 +4900,15 @@ export class GraphPanel {
       this.resetView();
     }
     if (b?.dataset.mode) {
+      this.expandedOrgIds?.clear();
+      this.expandedPersonIds?.clear();
       this.mode = b.dataset.mode as 'pack' | 'current';
       if (!['relations', 'nature', 'members'].includes(this.panel) && !(this.panel === 'pulses' && this.mode === 'current')) this.panel = this.lastEvents;
       if (this.panel !== 'relations') this.factionsView = false;
       this.focusedCommunityId = '';
-      this.cachedOverview = null;
-      this.overviewLoaded = false;
+      this.invalidateDataCaches('relations');
+      this.membersLimit = ROSTER_PAGE_SIZE;
+      this.natureLimit = ROSTER_PAGE_SIZE;
       this.netSettings.showAll = false;
       this.resetView();
       this.filter = defaultFilter();
@@ -4501,6 +4920,8 @@ export class GraphPanel {
     if (act === 'preview-exit') { this.onPreviewEnd?.(); this.refresh(); return; }
     if (act === 'overview'||act === 'list' || act === 'map' || act === 'pulses' || act === 'members' || act === 'nature' || act === 'relations') {
       if (this.panel === act) return;
+      this.expandedOrgIds?.clear();
+      this.expandedPersonIds?.clear();
       const wasEvents = this.events;
       if (act === 'pulses' && this.data.current) this.mode = 'current';
       this.panel = act;
@@ -4708,6 +5129,7 @@ export class GraphPanel {
     const g = this.filtered;
     const n = g?.nodes.find((x) => x.id === id);
     if (!g || !n) return;
+    this.disposeTimelineCards();
     this.selected = id;
     const rank=n.projection?.rank??(n.paired?.length?g.nodes.find(x=>x.id===n.paired![0])?.projection?.rank:undefined);
     this.story?.focus(rank);

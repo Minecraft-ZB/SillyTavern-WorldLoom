@@ -2,6 +2,7 @@
 // calls these for the game in play; anything else holding a world (a pack's canon replayed to a time) calls them too.
 import type { AddressForm, Id, IdentityLinkMode, IdentityLinkSecrecy, MindProfile, NatureVersion, Occurrence, RelationView } from '../domain/types';
 import type { ResolvedIdentityLink } from '../domain/identity-links';
+import type { OrgScaleSnapshot } from '../domain/org-growth';
 import type { WorldIndex } from '../domain/world-query';
 import { aspectReader, aspectWritten } from '../domain/aspects';
 import { factAt } from '../domain/reducer';
@@ -23,7 +24,7 @@ export interface ProfileBrief {
   last?: string;
 }
 export interface MembershipView {
-  now: { id: Id; name: string; leader: string | null; members: string[]; status: string | null; statusSince: string | null; brief?: ProfileBrief }[];
+  now: { id: Id; name: string; leader: string | null; members: string[]; status: string | null; statusSince: string | null; brief?: ProfileBrief; scale?: OrgScaleSnapshot }[];
   changes: { when: string; event: string; org: string; what: 'members' | 'leader'; op: 'set' | 'unset' | 'add' | 'remove'; names: string[]; state: 'occurred' | 'diverged' | 'pending' | 'future' }[];
   hidden: number;
 }
@@ -148,7 +149,7 @@ export function identityLinksView(idx: WorldIndex, spoilers: boolean, player?: I
 
 // Build only from the current replay. Book prose can describe future events;
 // in the normal view a player-visible appearance unlocks the name, not the whole bio.
-function directory(idx: WorldIndex, spoilers: boolean, player = idx.playerId) {
+export function entityDirectory(idx: WorldIndex, spoilers: boolean, player = idx.playerId) {
   const s = idx.state, pack = idx.pack;
   const sources = new Map(pack.pack.sources.map(r => [r.id, r]));
   const appearances = new Map<Id, { count: number; last?: string }>();
@@ -207,8 +208,9 @@ function directory(idx: WorldIndex, spoilers: boolean, player = idx.playerId) {
       appearances: seen?.count ?? 0, last: seen?.last,
     };
   }
-  return { allowed, brief };
+  return { allowed, brief, privateCommits, appearances };
 }
+const directory = entityDirectory;
 
 export interface VisibleOrgMembership {
   orgId: Id;

@@ -85,7 +85,7 @@ export { isStrongDismissal, type TopicBlockView, type BindingReason } from './ru
 export { storyOnly } from './runtime/ooc';
 export { parseLeapTime, suggestNextDock, MIN_DOCK_GAP_MIN, type DockOption, type DockOptionKind, type NextDockResult } from './runtime/leap';
 export { interpretationsFor, baseKey } from './runtime/replay';
-export { membershipView, visibleOrgMemberships, natureView, playerVisible, identityLinkVisible, identityLinksView, type MembershipView, type VisibleOrgMembership, type NatureViewData, type IdentityLinkViewRow } from './runtime/views';
+export { membershipView, visibleOrgMemberships, natureView, playerVisible, identityLinkVisible, identityLinksView, entityDirectory, type MembershipView, type VisibleOrgMembership, type NatureViewData, type IdentityLinkViewRow } from './runtime/views';
 
 // history packs and the world
 export { validatePackText, lintPack, normalizeName, GENERIC_ALIASES, type LoadedPack, type LintIssue, type PackValidationResult } from './domain/pack';
@@ -94,12 +94,12 @@ export { identityLinkPairKey, resolveIdentityLinks, mindClusterOf, bodyClusterOf
 export { evaluateCausalErosion, effectiveClassification, effectivePendingHard, evaluateAllHardErosions, validateSemanticErosions, TERMINAL_UNAVAILABLE_RE, CONTROLLED_UNAVAILABLE_RE, type CausalErosionReport, type RawSemanticErosionInput } from './domain/causal-erosion';
 export { cleanAddress, mergeAddress, ADDRESS_USES } from './domain/address';
 export { buildBootstrap } from './domain/schedule';
-export { reduce, type WorldState } from './domain/reducer';
+export { reduce, type WorldState, type OrgGrowthEntry } from './domain/reducer';
 export { WorldIndex } from './domain/world-query';
 export { aspectReader, aspectWritten, ASPECTS, type Ability, type Aspects, type AspectKey, type SettingLink, type Fighting } from './domain/aspects';
 export { formatTick, fromTick, parseTickLabel, parseDateLabel, parseOriginLabel } from './domain/time';
 export { newId, sha256, deepClone, EngineError, epistemicContextLabel, epistemicRecallTag, foldQuoteText, quoteIndexInText, type EpistemicMeta } from './domain/util';
-export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange, HardAnchorPolicy, ErosionTier, AnchorOverrideMode, SemanticErosionStatus, CausalErosionChange } from './domain/types';
+export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange, HardAnchorPolicy, ErosionTier, AnchorOverrideMode, SemanticErosionStatus, CausalErosionChange, OrgScaleTier, OrgGrowthSource, OrgGrowthMode, OrgGrowthChange } from './domain/types';
 export type { CanonPack, PackEvent, PackEdge, PackEntity, PackWhen } from './domain/types';
 export type { EventSummary } from './domain/summary';
 
@@ -136,3 +136,80 @@ export {
   type MacroFactionBriefResult,
 } from './runtime/community-graph';
 export { scanCampaignIntegrity, migrateCampaign189, type IntegrityIssue, type IntegrityCounts, type IntegrityReport, type MigrationRule, type MigrationChange, type MigrationReport, type MigrationResult } from './runtime/migrate-189';
+export {
+  ORG_SCALE_TIERS,
+  ORG_TIER_MIDPOINT,
+  ORG_DISSOLVED_RE,
+  tierForScaleWeight,
+  evaluateOrgGrowth,
+  computeOrgPeak,
+  projectOrgGrowthChanges,
+  projectOrgGrowthMap,
+  type OrgAssetSignal,
+  type OrgGrowthEvalInput,
+  type OrgScaleBreakdownItem,
+  type OrgScaleSnapshot,
+} from './domain/org-growth';
+export {
+  getPackTimeline,
+  projectEntityDomainSlice,
+  collectDomainMilestoneTicks,
+  type SliceMode,
+  type SliceCheckpoint,
+  type DomainSliceOptions,
+  type PackTimelineEventEntry,
+  type PackTimelineCache,
+  type DomainFactSlice,
+  type DomainCombatSlice,
+  type DomainRelationSlice,
+  type DomainOrgTerritory,
+  type DomainOrganizationSlice,
+  type DomainOccurrenceRole,
+  type DomainOccurrenceSlice,
+  type DomainEntitySlice,
+  type DomainMilestoneKind,
+  type DomainMilestoneTick,
+} from './domain/entity-slice';
+export {
+  buildFloorClockMap,
+  sliceAssetsAt,
+  entitySnapshotAt,
+  batchEvaluateOrgScalesAt,
+  entityMilestones,
+  diffEntitySnapshots,
+  toEntityTimelineSnapshotView,
+  buildEntityTimelineData,
+  sampleEntityTrack,
+  type OriginDate,
+  type FloorClockEntry,
+  type FloorClockMap,
+  type EntityAssetDebt,
+  type EntityAssetSlice,
+  type SliceAssetsInput,
+  type EntityOrganizationSnapshot,
+  type EntitySnapshot,
+  type EntitySnapshotDiff,
+  type EntityMilestone,
+  type EntitySliceRuntimeInput,
+  type EntitySnapshotOptions,
+  type BatchOrgScaleOptions,
+  type EntityTimelineBuildInput,
+  type EntityTrackPoint,
+  type EntityTrackSample,
+} from './runtime/entity-slice';
+export {
+  orgScaleTierLabel,
+  diffEntityTimelineSnapshots,
+  mountEntityTimelineCard,
+  type EntityTimelineKind,
+  type TimelineOrgScaleTier,
+  type TimelineOrgGrowthSource,
+  type EntityTimelineMilestone,
+  type TimelineOrgScaleInfo,
+  type EntityTimelineSnapshotView,
+  type EntityTimelineSnapshotDiff,
+  type OrgGrowthMutationPayload,
+  type EntityTimelineData,
+  type EntityTimelineCardProps,
+  type EntityTimelineCardController,
+} from './ui/entity-timeline-card';

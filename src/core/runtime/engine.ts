@@ -18,7 +18,9 @@ import { ledgerContext } from './card-bridge';
 import { loreFor, type LoreBackground, type LoreEntry } from './lore';
 import type { Persona } from './host';
 import { latestPanel, recordPanelRelations, relationshipMap, type RelationshipScope } from './relationship-map';
-import type { AddressForm, AnchorOverrideMode, CausalErosionChange, Condition, ErosionTier, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, LedgerRecord, MindProfile, NameBinding, NatureVersion, Occurrence, PackPredicate, StoryTime, Until } from '../domain/types';
+import type { AddressForm, AnchorOverrideMode, CausalErosionChange, Condition, ErosionTier, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, LedgerRecord, MindProfile, NameBinding, NatureVersion, Occurrence, OrgGrowthChange, OrgGrowthSource, OrgScaleTier, PackPredicate, StoryTime, Until } from '../domain/types';
+import { ORG_SCALE_TIERS } from '../domain/org-growth';
+import type { SliceCheckpoint } from '../domain/entity-slice';
 import { effectiveClassification, evaluateAllHardErosions, evaluateCausalErosion, validateSemanticErosions, type CausalErosionReport } from '../domain/causal-erosion';
 import { NAMED_KINDS, bindingFrom, describes } from '../domain/names';
 import { loadPinnedPack, validatePack, validatePackText, type LoadedPack, type LintIssue } from '../domain/pack';
@@ -105,6 +107,16 @@ import { hasSensitiveCredentialInBaseline, sanitizeWorldbookBaseline, type World
 import { oocNote, splitOoc } from './ooc';
 import { memoKey, PackMemo } from './memo';
 import { membershipView, namesView, natureView, playerVisible, relationsView, type MembershipView, type NamesViewData, type NatureViewData, type RelationsViewData } from './views';
+import {
+  batchEvaluateOrgScalesAt,
+  buildEntityTimelineData,
+  entitySnapshotAt as projectRuntimeEntitySnapshot,
+  sampleEntityTrack as sampleRuntimeEntityTrack,
+  type EntitySliceRuntimeInput,
+  type EntitySnapshot,
+  type EntityTrackSample,
+} from './entity-slice';
+import type { EntityTimelineData } from '../ui/entity-timeline-card';
 
 const WORLD_PROFILE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 function normalizeCampaignWorldProfileId(id: string | undefined | null): string | undefined {
@@ -5525,7 +5537,323 @@ export class CanonEngine {
    *  without spoilers only their number is given. */
   membershipView(spoilers: boolean): MembershipView | null {
     if (!this.campaign() || !this.current) return null;
-    return membershipView(this.current.index, this.current.replay.state.clock.lo, this.campaign()!.binding.originDate, spoilers);
+    const view = membershipView(this.current.index, this.current.replay.state.clock.lo, this.campaign()!.binding.originDate, spoilers);
+    const orgIds = view.now.map((r) => r.id).filter((id): id is Id => Boolean(id));
+    if (orgIds.length) {
+      try {
+        const sliceInput = this.buildEntitySliceInput('current', true);
+        if (sliceInput) {
+          const scales = batchEvaluateOrgScalesAt(
+            sliceInput,
+            orgIds,
+            { tick: this.current.replay.state.clock.hi },
+            { mode: 'current', spoilers, includeAssets: true, computePeak: false },
+          );
+          for (const row of view.now) {
+            if (!row.id) continue;
+            const scale = scales.get(row.id);
+            if (scale) row.scale = scale;
+          }
+        }
+      } catch {
+        // Keep legacy membershipView behavior resilient if scale enrichment fails
+      }
+    }
+    return view;
+  }
+
+  private buildEntitySliceInput(mode: 'current' | 'pack', includeAssets = true): EntitySliceRuntimeInput | null {
+    const c = this.campaign();
+    if (!c) return null;
+    const pack = this.pack();
+    const cur = this.current;
+    if (mode === 'current' && !cur) return null;
+    const playerId = this.playerProfile()?.profile.playerId ?? cur?.index.playerId ?? null;
+    const playerSourceId = cur ? playerIdentitySource(cur.index) : null;
+    const origin = c.binding.originDate || parseOriginLabel(pack.pack.calendar.origin_label) || null;
+    const entries = mode === 'current' && includeAssets && c.assetJournal?.length ? this.host.readTranscript() : undefined;
+    const cardBridge = entries ? this.host.cardBridge?.(entries) : undefined;
+    const nowTick = cur ? cur.replay.state.clock.hi : c.binding.startTick;
+    const livingWorld =
+      mode === 'current'
+      && cur
+      && this.livingWorldMode() !== 'off'
+      && !c.nsfwMode
+      && c.livingWorld?.batches?.length
+        ? reduceLivingWorld(c.livingWorld, c.manifest, cur.replay, nowTick)
+        : null;
+    return {
+      pack,
+      state: cur?.index.state ?? null,
+      idx: cur?.index ?? null,
+      replay: cur?.replay ?? null,
+      manifest: c.manifest,
+      assetJournal: c.assetJournal,
+      cardBridge,
+      playerId,
+      playerSourceId,
+      origin,
+      startTick: c.binding.startTick,
+      livingWorld,
+    };
+  }
+
+  /** M24: Complete UI-ready temporal timeline data for a person or organization (0 LLM calls). */
+  entityTimeline(req: {
+    entityId: Id;
+    entityKind?: 'person' | 'organization';
+    mode: 'current' | 'pack';
+    spoilers: boolean;
+  }): EntityTimelineData | null {
+    const sliceInput = this.buildEntitySliceInput(req.mode, true);
+    if (!sliceInput) return null;
+    const resolvedId = sliceInput.idx
+      ? playerIdentityId(sliceInput.idx, canonicalEntityId(sliceInput.idx, req.entityId))
+      : req.entityId;
+    return buildEntityTimelineData({
+      ...sliceInput,
+      entityId: resolvedId,
+      entityKind: req.entityKind,
+      mode: req.mode,
+      spoilers: req.spoilers,
+      includeAssets: true,
+    });
+  }
+
+  /** M24: Runtime entity snapshot at any checkpoint (blind-play 5-gate safe, 0 LLM calls). */
+  entitySnapshotAt(
+    entityId: Id,
+    cp: SliceCheckpoint,
+    opts: { mode: 'current' | 'pack'; spoilers: boolean; includeAssets?: boolean; clampFuture?: boolean },
+  ): EntitySnapshot | null {
+    const sliceInput = this.buildEntitySliceInput(opts.mode, opts.includeAssets !== false);
+    if (!sliceInput) return null;
+    const resolvedId = sliceInput.idx
+      ? playerIdentityId(sliceInput.idx, canonicalEntityId(sliceInput.idx, entityId))
+      : entityId;
+    return projectRuntimeEntitySnapshot(sliceInput, resolvedId, cp, opts);
+  }
+
+  /** M24/M25: Lightweight batch entity track sampler for 3D 60fps rendering (0 LLM calls). */
+  sampleEntityTrack(
+    entityIds: readonly Id[],
+    ticks: readonly number[],
+    opts: { mode: 'current' | 'pack'; spoilers: boolean },
+  ): EntityTrackSample[] {
+    const sliceInput = this.buildEntitySliceInput(opts.mode, true);
+    if (!sliceInput) return [];
+    return sampleRuntimeEntityTrack(sliceInput, entityIds, ticks, { ...opts, includeAssets: true });
+  }
+
+  /** M24 Track 2: Record a replay-safe, floor-anchored organization scale/dissolution/territory change (0 LLM calls, 0 notices). */
+  async recordOrgGrowth(
+    orgId: Id,
+    payload: {
+      atTick?: number;
+      tier: OrgScaleTier | 'auto';
+      dissolved?: boolean;
+      territoryIds?: Id[];
+      note?: string;
+      source?: OrgGrowthSource;
+    },
+  ): Promise<boolean> {
+    if (this.opActive) return false;
+    const c = this.campaign();
+    const cur = this.current;
+    if (!c || !cur) return false;
+
+    const targetOrgId = canonicalEntityId(cur.index, orgId);
+    if (!cur.index.entityExists(targetOrgId) || cur.index.entityKind(targetOrgId) !== 'organization') {
+      return false;
+    }
+    const validTier = payload.tier === 'auto' || (ORG_SCALE_TIERS as readonly string[]).includes(payload.tier);
+    if (!validTier) return false;
+
+    const nowTick = cur.replay.state.clock.lo;
+    const effectiveAtTick =
+      typeof payload.atTick === 'number' && Number.isFinite(payload.atTick)
+        ? Math.round(payload.atTick)
+        : nowTick;
+    const source: OrgGrowthSource =
+      payload.source === 'living_world' || payload.source === 'convergence' ? payload.source : 'ui';
+    const cleanNote = typeof payload.note === 'string' ? payload.note.trim().slice(0, 300) : '';
+    const cleanTerritories = Array.isArray(payload.territoryIds)
+      ? [...new Set(payload.territoryIds.map((id) => canonicalEntityId(cur.index, String(id || '').trim())).filter(Boolean))]
+      : [];
+
+    const existingEntries = cur.index.state.orgGrowth.get(targetOrgId) || [];
+    let currentlyForcedDissolved = false;
+    for (const e of existingEntries) {
+      if (e.tick > effectiveAtTick) continue;
+      if (e.mode === 'auto') currentlyForcedDissolved = false;
+      else if (e.mode === 'dissolve') currentlyForcedDissolved = true;
+      else if (e.mode === 'restore') currentlyForcedDissolved = false;
+    }
+
+    const changes: OrgGrowthChange[] = [];
+    if (payload.dissolved === true) {
+      changes.push({
+        orgId: targetOrgId,
+        mode: 'dissolve',
+        atTick: effectiveAtTick,
+        ...(cleanTerritories.length ? { territoryIds: cleanTerritories } : {}),
+        ...(cleanNote ? { note: cleanNote } : {}),
+        source,
+      });
+    } else if (payload.tier === 'auto') {
+      if (payload.dissolved === false && currentlyForcedDissolved) {
+        changes.push({
+          orgId: targetOrgId,
+          mode: 'restore',
+          atTick: effectiveAtTick,
+          ...(cleanTerritories.length ? { territoryIds: cleanTerritories } : {}),
+          ...(cleanNote ? { note: cleanNote } : {}),
+          source,
+        });
+      } else {
+        changes.push({
+          orgId: targetOrgId,
+          mode: 'auto',
+          atTick: effectiveAtTick,
+          ...(cleanNote ? { note: cleanNote } : {}),
+          source,
+        });
+      }
+    } else {
+      if (payload.dissolved === false && currentlyForcedDissolved) {
+        changes.push({
+          orgId: targetOrgId,
+          mode: 'restore',
+          atTick: effectiveAtTick,
+          source,
+        });
+      }
+      changes.push({
+        orgId: targetOrgId,
+        mode: 'set',
+        tier: payload.tier,
+        atTick: effectiveAtTick,
+        ...(cleanTerritories.length ? { territoryIds: cleanTerritories } : {}),
+        ...(cleanNote ? { note: cleanNote } : {}),
+        source,
+      });
+    }
+
+    const anchor = this.manualAnchorRef();
+    const orgName = cur.index.entityName(targetOrgId);
+    const rec: RecordDraft = {
+      recordId: newId('rec'),
+      kind: 'org_growth',
+      storyTime: { lo: nowTick, hi: nowTick, precision: 'minute' },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: 'public', knower_ids: [] },
+      summary: `Org growth (${payload.dissolved ? 'dissolve' : payload.tier}) on ${orgName}${cleanNote ? `: ${cleanNote}` : ''}`.slice(0, 300),
+      evidenceKind: 'direct',
+      orgGrowth: changes,
+    };
+    const manualEntry: ManualRecord = {
+      afterMessageId: anchor.messageId,
+      ...(anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {}),
+      record: rec,
+      at: this.host.now(),
+    };
+    c.manualRecords = [...(c.manualRecords || []), manualEntry];
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: `Org growth ${targetOrgId} -> ${payload.dissolved ? 'dissolve' : payload.tier}` });
+    await this.host.save();
+    await this.reconcile('org_growth', { allowModel: false });
+    return true;
+  }
+
+  /** M24 Track 2: Revert a manual org_growth record (0 stateHash drift when removed) or append an anchored 'auto' reset for non-manual records. */
+  async revertOrgGrowth(orgId: Id, recordId?: string): Promise<boolean> {
+    if (this.opActive) return false;
+    const c = this.campaign();
+    const cur = this.current;
+    if (!c || !cur) return false;
+
+    const targetOrgId = canonicalEntityId(cur.index, orgId);
+    const matchesOrg = (id: Id): boolean =>
+      id === orgId || id === targetOrgId || canonicalEntityId(cur.index, id) === targetOrgId;
+
+    const manualList = c.manualRecords || [];
+    let matchIdx = -1;
+    if (recordId) {
+      matchIdx = manualList.findIndex(
+        (m) =>
+          m.record.kind === 'org_growth'
+          && m.record.recordId === recordId
+          && (m.record.orgGrowth || []).some((g) => matchesOrg(g.orgId)),
+      );
+    } else {
+      for (let i = manualList.length - 1; i >= 0; i--) {
+        const m = manualList[i];
+        if (m.record.kind === 'org_growth' && (m.record.orgGrowth || []).some((g) => matchesOrg(g.orgId))) {
+          matchIdx = i;
+          break;
+        }
+      }
+    }
+
+    if (matchIdx >= 0) {
+      const target = manualList[matchIdx];
+      const remainingChanges = (target.record.orgGrowth || []).filter((g) => !matchesOrg(g.orgId));
+      const nextManual = [...manualList];
+      if (remainingChanges.length === 0) {
+        nextManual.splice(matchIdx, 1);
+      } else {
+        nextManual[matchIdx] = {
+          ...target,
+          record: { ...target.record, orgGrowth: remainingChanges },
+        };
+      }
+      c.manualRecords = nextManual;
+      delete c.integrationCache;
+      c.configRevisions.push({ at: this.host.now(), summary: `Reverted manual org growth on ${targetOrgId}` });
+      await this.host.save();
+      await this.reconcile('org_growth', { allowModel: false });
+      return true;
+    }
+
+    // Non-manual source record: check whether state.orgGrowth has an active non-auto entry for this org
+    const activeEntries = cur.index.state.orgGrowth.get(targetOrgId) || [];
+    const hasNonAuto = activeEntries.some((e) => e.mode !== 'auto' && (!recordId || e.recordId === recordId));
+    if (!hasNonAuto) return false;
+
+    const nowTick = cur.replay.state.clock.lo;
+    const anchor = this.manualAnchorRef();
+    const orgName = cur.index.entityName(targetOrgId);
+    const rec: RecordDraft = {
+      recordId: newId('rec'),
+      kind: 'org_growth',
+      storyTime: { lo: nowTick, hi: nowTick, precision: 'minute' },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: 'public', knower_ids: [] },
+      summary: `Revert org growth (auto) on ${orgName}`.slice(0, 300),
+      evidenceKind: 'direct',
+      orgGrowth: [{
+        orgId: targetOrgId,
+        mode: 'auto',
+        atTick: nowTick,
+        source: 'ui',
+      }],
+    };
+    const manualEntry: ManualRecord = {
+      afterMessageId: anchor.messageId,
+      ...(anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {}),
+      record: rec,
+      at: this.host.now(),
+    };
+    c.manualRecords = [...manualList, manualEntry];
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: `Reset non-manual org growth on ${targetOrgId} -> auto` });
+    await this.host.save();
+    await this.reconcile('org_growth', { allowModel: false });
+    return true;
   }
 
   /** 常态 of the people, as the timeline window shows them (see views.natureView). */
