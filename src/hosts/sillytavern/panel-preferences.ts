@@ -28,6 +28,32 @@ export function panelStore(panel:string){
   return {read,write,sameOwner:()=>user===owner(),get unavailable(){return unavailable||!current();}};
 }
 
+// Browser-local UI view preferences (kept outside PG sync.mjs allowlist so extended
+// purely visual flags such as 3D view toggles never collide with server schema validation).
+export function localPanelStore(panel:string){
+  function owner(){try{return account();}catch{return '';}}
+  const user=owner(),key='canon-panel-local.v1.'+user+'.'+panel;
+  const current=()=>!!user&&user===owner();
+  function read():PanelValues|undefined{
+    if(!current())return;
+    try{
+      const raw=localStorage.getItem(key);
+      if(raw===null)return;
+      const v=JSON.parse(raw);
+      if(v&&typeof v==='object'&&!Array.isArray(v))return v;
+    }catch{/* ignore */}
+  }
+  function write(values:PanelValues):boolean{
+    if(!current())return false;
+    try{
+      const next={...(read()??{}),...values};
+      localStorage.setItem(key,JSON.stringify(next));
+      return true;
+    }catch{return false;}
+  }
+  return {read,write};
+}
+
 export function modelId(v:unknown):v is string{
   return typeof v==='string'&&/^(?:story|flash|profile:[^\s\u0000-\u001f]{1,256})$/u.test(v);
 }

@@ -37,4 +37,5 @@ await build({ entryPoints: ['site/src/build-stats.ts'], bundle: true, format: 'e
 await import(pathToFileURL(statsJs).href);
 rmSync(statsJs, { force: true });
 copyFileSync('style.css', 'site/css/engine.css');
-console.log('built site/js/engine-demo.js, site/play/play.js, site/css/engine.css, site/data/ (example packs)');
+copyFileSync('dist/spacetime-3d.mjs', 'site/play/spacetime-3d.mjs');
+console.log('built site/js/engine-demo.js, site/play/play.js, site/play/spacetime-3d.mjs, site/css/engine.css, site/data/ (example packs)');

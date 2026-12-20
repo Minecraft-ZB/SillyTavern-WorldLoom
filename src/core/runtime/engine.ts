@@ -117,6 +117,7 @@ import {
   type EntityTrackSample,
 } from './entity-slice';
 import type { EntityTimelineData } from '../ui/entity-timeline-card';
+import type { SpacetimeOrgScalePoint } from '../ui/spacetime-contract';
 
 const WORLD_PROFILE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 function normalizeCampaignWorldProfileId(id: string | undefined | null): string | undefined {
@@ -5643,6 +5644,49 @@ export class CanonEngine {
     const sliceInput = this.buildEntitySliceInput(opts.mode, true);
     if (!sliceInput) return [];
     return sampleRuntimeEntityTrack(sliceInput, entityIds, ticks, { ...opts, includeAssets: true });
+  }
+
+  /** M25: Fast batch organization scale sampler across up to 12 ticks (0 LLM calls, <= 1 readTranscript). */
+  spacetimeOrgScales(
+    orgIds: readonly Id[],
+    ticks: readonly number[],
+    opts: { mode: 'current' | 'pack'; spoilers: boolean },
+  ): Map<Id, SpacetimeOrgScalePoint[]> {
+    const out = new Map<Id, SpacetimeOrgScalePoint[]>();
+    const uniqueOrgIds = Array.from(new Set(orgIds.filter((id): id is Id => typeof id === 'string' && id.length > 0))).sort();
+    const rawTicks = Array.from(new Set(ticks.filter((t) => Number.isFinite(t)))).sort((a, b) => a - b);
+    if (!uniqueOrgIds.length || !rawTicks.length) return out;
+    const sampledTicks = rawTicks.length <= 12
+      ? rawTicks
+      : Array.from({ length: 12 }, (_, i) => rawTicks[Math.round((i / 11) * (rawTicks.length - 1))]);
+    const uniqueSampledTicks: number[] = [];
+    for (const t of sampledTicks) {
+      if (!uniqueSampledTicks.length || uniqueSampledTicks[uniqueSampledTicks.length - 1] !== t) {
+        uniqueSampledTicks.push(t);
+      }
+    }
+    const sliceInput = this.buildEntitySliceInput(opts.mode, true);
+    if (!sliceInput) return out;
+    for (const id of uniqueOrgIds) out.set(id, []);
+    for (const t of uniqueSampledTicks) {
+      const scales = batchEvaluateOrgScalesAt(
+        sliceInput,
+        uniqueOrgIds,
+        { tick: t },
+        { mode: opts.mode, spoilers: opts.spoilers, includeAssets: true, computePeak: false },
+      );
+      for (const id of uniqueOrgIds) {
+        const s = scales.get(id);
+        if (!s) continue;
+        out.get(id)!.push({
+          tick: t,
+          scaleWeight: s.scaleWeight,
+          tier: s.tier,
+          dissolved: s.dissolved,
+        });
+      }
+    }
+    return out;
   }
 
   /** M24 Track 2: Record a replay-safe, floor-anchored organization scale/dissolution/territory change (0 LLM calls, 0 notices). */

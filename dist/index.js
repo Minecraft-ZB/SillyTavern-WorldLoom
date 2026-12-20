@@ -38341,7 +38341,42 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   cg_timelineHide: { zh: "\u6536\u8D77\u6863\u6848", en: "Hide timeline" },
   cg_orgScale: { zh: "\u89C4\u6A21", en: "Scale" },
   cg_orgGrowthSaved: { zh: "\u5DF2\u767B\u8BB0\u7EC4\u7EC7\u6210\u957F\u91CC\u7A0B\u7891", en: "Organization milestone saved" },
-  cg_orgGrowthReverted: { zh: "\u5DF2\u64A4\u56DE\u624B\u52A8\u6210\u957F\u8986\u5199", en: "Manual growth override reverted" }
+  cg_orgGrowthReverted: { zh: "\u5DF2\u64A4\u56DE\u624B\u52A8\u6210\u957F\u8986\u5199", en: "Manual growth override reverted" },
+  netSpacetime3D: { zh: "3D \u65F6\u7A7A", en: "3D Spacetime" },
+  st3d_autoAxial: { zh: "\u653E\u5927\u81EA\u52A8\u7AEF\u5E73", en: "Auto-align on zoom" },
+  st3d_followSlice: { zh: "\u955C\u5934\u8DDF\u968F\u5207\u7247", en: "Follow slice" },
+  st3d_axialEnter: { zh: "\u7AEF\u5E73\u5F53\u524D\u622A\u9762", en: "Align cross-section" },
+  st3d_axialExit: { zh: "\u9000\u56DE\u659C\u89C6\u89D2", en: "Back to oblique" },
+  st3d_resetCam: { zh: "\u91CD\u7F6E\u89C6\u89D2", en: "Reset view" },
+  st3d_themeDeep: { zh: "\u6DF1\u7A7A\u661F\u56FE", en: "Deep sky" },
+  st3d_themeDaylight: { zh: "\u6D45\u663C\u661F\u56FE", en: "Daylight chart" },
+  st3d_hideDisc: { zh: "\u6536\u8D77\u661F\u76D8", en: "Hide disc" },
+  st3d_showDisc: { zh: "\u5C55\u5F00\u661F\u76D8", en: "Show disc" },
+  st3d_allOverview: { zh: "\u5168\u90E8\u7EB5\u89C8", en: "Overview" },
+  st3d_prevAct: { zh: "\u4E0A\u4E00\u5E55", en: "Prev" },
+  st3d_nextAct: { zh: "\u4E0B\u4E00\u5E55", en: "Next" },
+  st3d_play: { zh: "\u81EA\u52A8\u6D41\u6DCC", en: "Flow" },
+  st3d_pause: { zh: "\u6682\u505C", en: "Pause" },
+  st3d_softFocus: { zh: "\u67D4\u7126", en: "Focus" },
+  st3d_discTitle: { zh: "2D \u622A\u9762\u661F\u76D8", en: "2D Cross-Section Disc" },
+  st3d_backSection: { zh: "\u8FD4\u56DE\u622A\u9762", en: "Back to slice" },
+  st3d_loading: { zh: "\u6B63\u5728\u61D2\u52A0\u8F7D 3D \u65F6\u7A7A\u5F15\u64CE\u2026", en: "Loading 3D Spacetime engine\u2026" },
+  st3d_fallbackTitle: { zh: "\u5F53\u524D\u73AF\u5883\u65E0\u6CD5\u542F\u7528 3D \u65F6\u7A7A\u89C6\u56FE", en: "3D Spacetime view is unavailable here" },
+  st3d_fallbackWebgl: { zh: "\u5F53\u524D\u6D4F\u89C8\u5668\u672A\u5F00\u542F WebGL \u786C\u4EF6/\u8F6F\u4EF6\u52A0\u901F\uFF0C\u5DF2\u5B89\u5168\u505C\u7528 3D \u6E32\u67D3\u4EE5\u9632\u6B62\u53CD\u590D\u62A5\u9519\u3002", en: "WebGL is unavailable in this browser. 3D rendering has been safely paused." },
+  st3d_fallbackLoad: { zh: "3D \u6E32\u67D3\u6A21\u5757\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u786E\u8BA4\u6269\u5C55\u76EE\u5F55\u5305\u542B dist/spacetime-3d.mjs \u540E\u5237\u65B0\u91CD\u8BD5\u3002", en: "Failed to load the 3D module. Check that dist/spacetime-3d.mjs exists and retry." },
+  st3d_fallbackLost: { zh: "WebGL \u6E32\u67D3\u4E0A\u4E0B\u6587\u5DF2\u4E22\u5931\uFF08\u53EF\u80FD\u56E0\u663E\u5B58\u56DE\u6536\u6216\u5207\u540E\u53F0\uFF09\uFF0C\u53EF\u4E00\u952E\u5207\u56DE 2D \u5173\u7CFB\u7F51\u6216\u91CD\u8BD5\u3002", en: "WebGL context was lost. Switch back to 2D Network or retry." },
+  st3d_switch2D: { zh: "\u5207\u56DE 2D \u5173\u7CFB\u7F51", en: "Switch to 2D Network" },
+  st3d_retry3D: { zh: "\u91CD\u65B0\u5C1D\u8BD5\u52A0\u8F7D 3D", en: "Retry 3D" },
+  st3d_orderHint: { zh: "\u6309\u5267\u60C5\u987A\u4F4D\u6392\u5E03\uFF08\u65E0\u7CBE\u786E\u65E5\u5386\uFF09", en: "Ordered by story sequence (no exact calendar)" },
+  st3d_legendEvent: { zh: "\u4E8B\u4EF6\u661F\u6838", en: "Event" },
+  st3d_legendHard: { zh: "HARD \u5FC5\u8FBE", en: "HARD" },
+  st3d_legendPerson: { zh: "\u89D2\u8272", en: "Person" },
+  st3d_legendOrg: { zh: "\u7EC4\u7EC7\u89C4\u6A21", en: "Org scale" },
+  st3d_legendCausal: { zh: "\u56E0\u679C\u65B9\u5411", en: "Causal" },
+  st3d_participants: { zh: "\u672C\u5E55\u5728\u573A\u89D2\u8272\u4E0E\u7EC4\u7EC7", en: "In-scene characters & factions" },
+  st3d_emptySection: { zh: "\u62D6\u52A8\u4E0B\u65B9\u65F6\u95F4\u5207\u7247\u6ED1\u5757\uFF0C\u6216\u70B9\u51FB 3D/\u661F\u76D8\u4E2D\u7684\u661F\u70B9\u67E5\u770B\u8BE6\u60C5\u3002", en: "Scrub the time slice below or click any star/entity to inspect." },
+  st3d_jumpFloor: { zh: "\u5B9A\u4F4D\u804A\u5929\u697C\u5C42 #{n}", en: "Jump to floor #{n}" },
+  st3d_openDetail: { zh: "\u5728\u4FA7\u680F\u6253\u5F00\u5B8C\u6574\u4E8B\u4EF6\u5361", en: "Open full event card" }
 };
 function t(key2) {
   const e = D[key2];
@@ -46395,6 +46430,543 @@ function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
   };
 }
 
+// src/core/ui/spacetime-model.ts
+var ST3D_COLOR_EVENT_DARK = "#38bdf8";
+var ST3D_COLOR_EVENT_LIGHT = "#0284c7";
+var ST3D_COLOR_HARD_DARK = "#f59e0b";
+var ST3D_COLOR_HARD_LIGHT = "#d97706";
+var ST3D_COLOR_PERSON = "#fb923c";
+var ST3D_COLOR_ORG = "#2dd4bf";
+var ST3D_COLOR_PERSON_ACTIVE = "#fde68a";
+var ST3D_COLOR_ORG_ACTIVE = "#a5f3fc";
+var ST3D_BASE_RADIUS = 1.55;
+var CAUSAL_EDGE_KINDS = /* @__PURE__ */ new Set(["cause", "enables", "motivates", "precedes", "triggers", "cross"]);
+var DEFAULT_MAX_ENTITIES_PER_EVENT = 12;
+var SPINE_SAMPLES = 64;
+var TWO_PI = Math.PI * 2;
+function smoothstep(x) {
+  const t2 = Math.max(0, Math.min(1, x));
+  return t2 * t2 * (3 - 2 * t2);
+}
+function deterministicHash01(seed) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 1000003 / 1000003;
+}
+function nearestEventAtU(events, u, conduitId) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const ev of events) {
+    if (conduitId && ev.conduitId !== conduitId) continue;
+    const d = Math.abs(ev.u - u);
+    if (d < bestDist) {
+      bestDist = d;
+      best = ev;
+    }
+  }
+  return best;
+}
+function activeStageForU(ent, u) {
+  if (!ent.stages.length) return 0;
+  let idx = 0;
+  for (let i = 0; i < ent.stages.length; i++) {
+    if (ent.stages[i].u <= u + 0.012) idx = i;
+  }
+  return idx;
+}
+function uToTick(model, u) {
+  const uc = Math.max(0, Math.min(1, u));
+  if (!model.events.length) {
+    return Math.round(model.minTick + (model.maxTick - model.minTick) * uc);
+  }
+  const evs = model.events;
+  if (uc <= evs[0].u) return evs[0].tick;
+  if (uc >= evs[evs.length - 1].u) return evs[evs.length - 1].tick;
+  let lo = 0;
+  let hi = evs.length - 1;
+  while (hi - lo > 1) {
+    const mid = lo + hi >>> 1;
+    if (evs[mid].u <= uc) lo = mid;
+    else hi = mid;
+  }
+  const a = evs[lo];
+  const b = evs[hi];
+  const span = Math.max(1e-6, b.u - a.u);
+  const f = (uc - a.u) / span;
+  return Math.round(a.tick + (b.tick - a.tick) * f);
+}
+function tickToU(model, tick2) {
+  const evs = model.events;
+  if (!evs.length) {
+    const span2 = model.maxTick - model.minTick;
+    return span2 > 0 ? Math.max(0, Math.min(1, (tick2 - model.minTick) / span2)) : 0.5;
+  }
+  if (tick2 <= evs[0].tick) return evs[0].u;
+  if (tick2 >= evs[evs.length - 1].tick) return evs[evs.length - 1].u;
+  let lo = 0;
+  let hi = evs.length - 1;
+  while (hi - lo > 1) {
+    const mid = lo + hi >>> 1;
+    if (evs[mid].tick <= tick2) lo = mid;
+    else hi = mid;
+  }
+  const a = evs[lo];
+  const b = evs[hi];
+  const span = Math.max(1e-6, b.tick - a.tick);
+  const f = (tick2 - a.tick) / span;
+  return Math.max(0, Math.min(1, a.u + (b.u - a.u) * f));
+}
+function interpolateOrgScale(track, tick2) {
+  if (!track || !track.length) return null;
+  if (track.length === 1 || tick2 <= track[0].tick) {
+    const p = track[0];
+    return { scaleWeight: p.scaleWeight, tier: p.tier, dissolved: p.dissolved };
+  }
+  const last2 = track[track.length - 1];
+  if (tick2 >= last2.tick) {
+    return { scaleWeight: last2.scaleWeight, tier: last2.tier, dissolved: last2.dissolved };
+  }
+  let lo = 0;
+  let hi = track.length - 1;
+  while (hi - lo > 1) {
+    const mid = lo + hi >>> 1;
+    if (track[mid].tick <= tick2) lo = mid;
+    else hi = mid;
+  }
+  const a = track[lo];
+  const b = track[hi];
+  const span = Math.max(1e-6, b.tick - a.tick);
+  const f = (tick2 - a.tick) / span;
+  const scaleWeight = Math.round(a.scaleWeight + (b.scaleWeight - a.scaleWeight) * f);
+  const pick = f >= 0.5 ? b : a;
+  return { scaleWeight, tier: pick.tier, dissolved: pick.dissolved };
+}
+function conduitLengthScaleForCount(eventCount) {
+  if (eventCount <= 20) return 1;
+  return Math.min(26, 1 + Math.pow(eventCount - 20, 0.72) * 0.11);
+}
+function buildPrimaryConduit(label4, events) {
+  const lengthScale = conduitLengthScaleForCount(events.length);
+  const sampleCount = Math.round(SPINE_SAMPLES * Math.min(3.5, Math.sqrt(lengthScale)));
+  const spinePoints = [];
+  const density = new Float64Array(sampleCount + 1);
+  for (const ev of events) {
+    const idx = Math.max(0, Math.min(sampleCount, Math.round(ev.u * sampleCount)));
+    const w = ev.importance === "global" ? 1.6 : ev.importance === "major" ? 1 : 0.45;
+    for (let k = -4; k <= 4; k++) {
+      const j = idx + k;
+      if (j < 0 || j > sampleCount) continue;
+      density[j] += w * Math.exp(-0.5 * (k / 2.2) * (k / 2.2));
+    }
+  }
+  let maxDens = 1;
+  for (let i = 0; i <= sampleCount; i++) {
+    if (density[i] > maxDens) maxDens = density[i];
+  }
+  const waveScale = Math.min(2.2, Math.sqrt(lengthScale));
+  for (let i = 0; i <= sampleCount; i++) {
+    const u = i / sampleCount;
+    const x = (-4.4 + u * 8.8) * lengthScale + Math.sin(u * Math.PI * 1.35) * (0.26 * waveScale);
+    const y = (-1.55 + u * 3.55) * lengthScale + Math.cos(u * Math.PI * 1.15) * (0.15 * waveScale);
+    const z = (2.75 - u * 5.85) * lengthScale + Math.sin(u * Math.PI * 1.9) * (0.2 * waveScale);
+    const bulge = Math.min(0.2, density[i] / maxDens * 0.18);
+    spinePoints.push({ u, x, y, z, radius: ST3D_BASE_RADIUS + bulge });
+  }
+  return {
+    id: "main",
+    label: label4,
+    kind: "primary",
+    colorHex: ST3D_COLOR_EVENT_DARK,
+    startU: 0,
+    endU: 1,
+    spinePoints
+  };
+}
+function computeLogCompressedAxis(sortedTicks) {
+  const n = sortedTicks.length;
+  const pad4 = 0.03;
+  const usable = 1 - pad4 * 2;
+  if (n <= 1) return { uOf: () => 0.5, nextGapOf: () => 0 };
+  const uniqueTicks = [];
+  const counts = [];
+  for (const t2 of sortedTicks) {
+    if (!uniqueTicks.length || uniqueTicks[uniqueTicks.length - 1] !== t2) {
+      uniqueTicks.push(t2);
+      counts.push(1);
+    } else {
+      counts[counts.length - 1]++;
+    }
+  }
+  const m = uniqueTicks.length;
+  if (m <= 1) {
+    return {
+      uOf: (_t, idx) => pad4 + idx / Math.max(1, n - 1) * usable,
+      nextGapOf: () => usable / Math.max(1, n - 1)
+    };
+  }
+  const posGaps = [];
+  for (let i = 1; i < m; i++) {
+    const dt = uniqueTicks[i] - uniqueTicks[i - 1];
+    if (dt > 0) posGaps.push(dt);
+  }
+  posGaps.sort((a, b) => a - b);
+  let medGap = 1;
+  if (posGaps.length) {
+    const mid = posGaps.length >>> 1;
+    medGap = posGaps.length % 2 === 1 ? posGaps[mid] : (posGaps[mid - 1] + posGaps[mid]) * 0.5;
+    if (!Number.isFinite(medGap) || medGap <= 0) medGap = 1;
+  }
+  const cum = new Float64Array(m);
+  cum[0] = 0;
+  for (let i = 1; i < m; i++) {
+    const dt = Math.max(0, uniqueTicks[i] - uniqueTicks[i - 1]);
+    const segWeight = Math.max(0.05, 0.45 * Math.log1p(dt / medGap) + 0.55 * Math.sqrt(counts[i]));
+    cum[i] = cum[i - 1] + segWeight;
+  }
+  const totalW = Math.max(1e-6, cum[m - 1]);
+  const uByTick = /* @__PURE__ */ new Map();
+  const gapByTick = /* @__PURE__ */ new Map();
+  for (let i = 0; i < m; i++) {
+    const ui = pad4 + cum[i] / totalW * usable;
+    uByTick.set(uniqueTicks[i], ui);
+    const nextU = i + 1 < m ? pad4 + cum[i + 1] / totalW * usable : 1 - pad4;
+    gapByTick.set(uniqueTicks[i], Math.max(0, nextU - ui));
+  }
+  return {
+    uOf: (tick2, idx) => uByTick.get(tick2) ?? pad4 + idx / Math.max(1, n - 1) * usable,
+    nextGapOf: (tick2) => gapByTick.get(tick2) ?? 0
+  };
+}
+function shortDateLabel(tick2, origin) {
+  const full = formatTick(tick2, origin).replace(/ \(D-?\d+\)$/, "");
+  return full.split(" ")[0] || full;
+}
+function collectGraphOrgIds(graph) {
+  if (!graph?.nodes?.length) return [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const n of graph.nodes) {
+    if (n.masked || !n.refs?.length) continue;
+    for (const r of n.refs) {
+      if (r.type === "Organization" && r.id) seen.add(r.id);
+    }
+  }
+  return [...seen].sort();
+}
+function selectOrgSampleTicks(graph, maxSamples = 12) {
+  if (!graph?.nodes?.length) return [];
+  const ticks = [];
+  for (const n of graph.nodes) {
+    if (Number.isFinite(n.tick)) ticks.push(n.tick);
+  }
+  if (graph.nowTick !== null && Number.isFinite(graph.nowTick)) ticks.push(graph.nowTick);
+  if (!ticks.length) return [];
+  ticks.sort((a, b) => a - b);
+  const uniq2 = [];
+  for (const t2 of ticks) {
+    if (!uniq2.length || uniq2[uniq2.length - 1] !== t2) uniq2.push(t2);
+  }
+  if (uniq2.length <= maxSamples) return uniq2;
+  const out = [];
+  for (let i = 0; i < maxSamples; i++) {
+    const idx = Math.round(i / (maxSamples - 1) * (uniq2.length - 1));
+    const val = uniq2[idx];
+    if (!out.length || out[out.length - 1] !== val) out.push(val);
+  }
+  return out;
+}
+function buildSpacetimeSceneModel(graph, opts) {
+  const conduitLabel = opts.conduitLabel || (opts.mode === "pack" ? "\u539F\u4F5C\u4E3B\u7EBF\u661F\u5E26" : "\u672C\u5C40\u65F6\u7A7A\u661F\u5E26");
+  const maxEntsPerEv = Math.max(4, opts.maxEntitiesPerEvent ?? DEFAULT_MAX_ENTITIES_PER_EVENT);
+  const origin = graph?.origin ?? null;
+  const rawNodes = graph?.nodes || [];
+  const finiteNodes = rawNodes.filter((n) => Number.isFinite(n.tick));
+  const distinctFiniteTicks = new Set(finiteNodes.map((n) => n.tick));
+  const useOrderFallback = Boolean(graph?.order?.scenes?.length) && (rawNodes.length === 0 || opts.mode === "pack" && rawNodes.length <= 3 && graph.order.scenes.length > rawNodes.length);
+  if (useOrderFallback && graph?.order?.scenes?.length) {
+    const scenes = graph.order.scenes;
+    const n = scenes.length;
+    const pad4 = 0.04;
+    const usable = 1 - pad4 * 2;
+    const events2 = scenes.map((sc, i) => {
+      const u = n <= 1 ? 0.5 : pad4 + i / (n - 1) * usable;
+      const h = deterministicHash01(`order:${i}:${sc.title}`);
+      const isFuture = i >= (graph.order?.at ?? 0);
+      const masked = !opts.spoilers && isFuture;
+      return {
+        id: `order:${i}`,
+        title: masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : sc.title,
+        conduitId: "main",
+        u,
+        tick: i,
+        when: `\u7B2C ${i + 1} \u5E55`,
+        short: `\u7B2C ${i + 1} \u5E55`,
+        summary: masked ? "" : sc.summary || "",
+        lane: "SOFT",
+        status: isFuture ? "future" : "occurred",
+        ...masked ? { masked: true } : {},
+        importance: i === 0 || i === n - 1 ? "global" : "major",
+        angle: (h * TWO_PI + i * 2.399963) % TWO_PI - Math.PI,
+        rad: 0.2 + h * 0.36,
+        entityIds: [],
+        orderRank: i + 1
+      };
+    });
+    const causalEdges2 = [];
+    for (let i = 0; i < events2.length - 1; i++) {
+      causalEdges2.push({ from: events2[i].id, to: events2[i + 1].id, kind: "precedes" });
+    }
+    const conduit2 = buildPrimaryConduit(conduitLabel, events2);
+    const atIdx = Math.max(0, Math.min(n - 1, (graph.order.at ?? 1) - 1));
+    return {
+      timeAxisKind: "order",
+      minTick: 0,
+      maxTick: Math.max(0, n - 1),
+      nowTick: graph.order.at > 0 ? atIdx : null,
+      nowU: graph.order.at > 0 && events2[atIdx] ? events2[atIdx].u : null,
+      origin: null,
+      startLabel: "\u7B2C 1 \u5E55",
+      endLabel: `\u7B2C ${n} \u5E55`,
+      conduits: [conduit2],
+      events: events2,
+      causalEdges: causalEdges2,
+      entities: [],
+      totalEventCount: events2.length
+    };
+  }
+  if (!rawNodes.length) {
+    const emptyConduit = buildPrimaryConduit(conduitLabel, []);
+    return {
+      timeAxisKind: "calendar",
+      minTick: 0,
+      maxTick: 0,
+      nowTick: graph?.nowTick ?? null,
+      nowU: null,
+      origin,
+      startLabel: "\u8D77\u70B9",
+      endLabel: "\u672A\u6765",
+      conduits: [emptyConduit],
+      events: [],
+      causalEdges: [],
+      entities: [],
+      totalEventCount: 0
+    };
+  }
+  const isCalendar = distinctFiniteTicks.size >= 2;
+  const sortedNodes = [...rawNodes].sort((a, b) => {
+    const ta = Number.isFinite(a.tick) ? a.tick : 0;
+    const tb = Number.isFinite(b.tick) ? b.tick : 0;
+    if (ta !== tb) return ta - tb;
+    const ra = a.orderRank ?? Number.MAX_SAFE_INTEGER;
+    const rb = b.orderRank ?? Number.MAX_SAFE_INTEGER;
+    if (ra !== rb) return ra - rb;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+  const sortedTicks = sortedNodes.map((n, i) => Number.isFinite(n.tick) ? n.tick : i);
+  const minTick = sortedTicks[0];
+  const maxTick = sortedTicks[sortedTicks.length - 1];
+  const axis = isCalendar ? computeLogCompressedAxis(sortedTicks) : {
+    uOf: (_t, idx) => 0.04 + idx / Math.max(1, sortedNodes.length - 1) * 0.92,
+    nextGapOf: () => 0.92 / Math.max(1, sortedNodes.length - 1)
+  };
+  const entityMeta = /* @__PURE__ */ new Map();
+  for (const n of sortedNodes) {
+    if (n.masked || !n.refs?.length) continue;
+    for (const r of n.refs) {
+      if (r.type !== "Person" && r.type !== "Organization" || !r.id) continue;
+      const kind = r.type === "Organization" ? "organization" : "person";
+      const existing = entityMeta.get(r.id);
+      if (existing) {
+        existing.count++;
+        if (!existing.name && r.name) existing.name = r.name;
+      } else {
+        entityMeta.set(r.id, { id: r.id, name: r.name || r.id, kind, count: 1 });
+      }
+    }
+  }
+  const orderedEntities = [...entityMeta.values()].sort(
+    (a, b) => deterministicHash01(a.id) - deterministicHash01(b.id) || (a.id < b.id ? -1 : 1)
+  );
+  const entityBaseAngle = /* @__PURE__ */ new Map();
+  const entityColor = /* @__PURE__ */ new Map();
+  for (let i = 0; i < orderedEntities.length; i++) {
+    const e = orderedEntities[i];
+    const angle = i / Math.max(1, orderedEntities.length) * TWO_PI - Math.PI;
+    entityBaseAngle.set(e.id, angle);
+    entityColor.set(e.id, e.kind === "organization" ? ST3D_COLOR_ORG : ST3D_COLOR_PERSON);
+  }
+  const events = [];
+  const eventById = /* @__PURE__ */ new Map();
+  const stagesByEntity = /* @__PURE__ */ new Map();
+  let totalCappedEntities = 0;
+  const sameTickTotal = /* @__PURE__ */ new Map();
+  for (let i = 0; i < sortedNodes.length; i++) {
+    const tk = sortedTicks[i];
+    sameTickTotal.set(tk, (sameTickTotal.get(tk) || 0) + 1);
+  }
+  const sameTickCounter = /* @__PURE__ */ new Map();
+  for (let i = 0; i < sortedNodes.length; i++) {
+    const n = sortedNodes[i];
+    const tick2 = sortedTicks[i];
+    const baseU = axis.uOf(tick2, i);
+    const sameIdx = sameTickCounter.get(tick2) || 0;
+    const sameTotal = sameTickTotal.get(tick2) || 1;
+    sameTickCounter.set(tick2, sameIdx + 1);
+    const maxBurstSpan = Math.min(axis.nextGapOf(tick2) * 0.65, 4e-3);
+    const burstOffset = sameTotal > 1 ? sameIdx / sameTotal * maxBurstSpan : 0;
+    const u = Math.max(0.015, Math.min(0.985, baseU + burstOffset));
+    const h = deterministicHash01(`ev:${n.id}`);
+    const h2 = deterministicHash01(`evR:${n.id}`);
+    const angle = (h * TWO_PI + (i * 0.618034 + sameIdx) * 2.399963) % TWO_PI - Math.PI;
+    const importance = n.lane === "HARD" ? "global" : n.lane === "SOFT" || n.lane === "RUNTIME" ? "major" : "minor";
+    const burstLayer = sameTotal > 1 ? sameIdx % 5 / 4 * 0.34 : h2 * 0.34;
+    const rad = importance === "global" ? 0.18 + burstLayer * 0.65 + h * 0.08 : Math.min(0.62, 0.2 + burstLayer + h * 0.08);
+    const rawParticipants = [];
+    const seenEnt = /* @__PURE__ */ new Set();
+    if (!n.masked && n.refs?.length) {
+      for (const r of n.refs) {
+        if (r.type !== "Person" && r.type !== "Organization" || !r.id || seenEnt.has(r.id)) continue;
+        seenEnt.add(r.id);
+        const kind = r.type === "Organization" ? "organization" : "person";
+        const prio = (kind === "organization" ? 4 : 0) + (r.kind === "Actor" ? 2 : 1);
+        rawParticipants.push({ id: r.id, kind, prio });
+      }
+    }
+    rawParticipants.sort((a, b) => b.prio - a.prio || (a.id < b.id ? -1 : 1));
+    const capped = rawParticipants.slice(0, maxEntsPerEv);
+    const overflowCount = Math.max(0, rawParticipants.length - capped.length);
+    if (overflowCount > 0) totalCappedEntities += overflowCount;
+    const entityIds = capped.map((p) => p.id);
+    const evNode = {
+      id: n.id,
+      title: n.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : n.title,
+      conduitId: "main",
+      u,
+      tick: tick2,
+      ...n.tickHi !== void 0 ? { tickHi: n.tickHi } : {},
+      when: n.masked ? n.short || n.when : n.when,
+      short: n.short || n.when,
+      summary: n.masked ? "" : n.summary,
+      ...n.account && !n.masked ? { account: n.account } : {},
+      lane: n.lane,
+      ...n.status ? { status: n.status } : {},
+      ...n.masked ? { masked: true } : {},
+      importance,
+      angle,
+      rad,
+      entityIds,
+      ...overflowCount > 0 ? { overflowEntityCount: overflowCount } : {},
+      ...n.orderRank !== void 0 ? { orderRank: n.orderRank } : {},
+      ...n.floor !== void 0 ? { floor: n.floor } : {}
+    };
+    events.push(evNode);
+    eventById.set(evNode.id, evNode);
+    for (const p of capped) {
+      const baseAng = entityBaseAngle.get(p.id) ?? 0;
+      const jitter = (deterministicHash01(`${p.id}@${n.id}`) - 0.5) * 0.26;
+      const stRad = p.kind === "organization" ? 0.83 + deterministicHash01(`r:${p.id}@${n.id}`) * 0.09 : 0.74 + deterministicHash01(`r:${p.id}@${n.id}`) * 0.11;
+      const scaleInfo = p.kind === "organization" ? interpolateOrgScale(opts.orgScaleTracks?.get(p.id), tick2) : null;
+      const stage = {
+        eventId: evNode.id,
+        conduitId: "main",
+        u,
+        tick: tick2,
+        when: evNode.when,
+        angle: baseAng + jitter,
+        rad: stRad,
+        ...scaleInfo ? {
+          scaleWeight: scaleInfo.scaleWeight,
+          tier: scaleInfo.tier,
+          dissolved: scaleInfo.dissolved
+        } : p.kind === "organization" ? { scaleWeight: 26, tier: "local", dissolved: false } : {}
+      };
+      let list2 = stagesByEntity.get(p.id);
+      if (!list2) {
+        list2 = [];
+        stagesByEntity.set(p.id, list2);
+      }
+      list2.push(stage);
+    }
+  }
+  const causalEdges = [];
+  const seenEdge = /* @__PURE__ */ new Set();
+  for (const e of graph?.edges || []) {
+    if (!e.from || !e.to || e.from === e.to) continue;
+    if (!eventById.has(e.from) || !eventById.has(e.to)) continue;
+    const key2 = `${e.from}|${e.to}|${e.kind}`;
+    if (seenEdge.has(key2)) continue;
+    seenEdge.add(key2);
+    if (!CAUSAL_EDGE_KINDS.has(e.kind) && e.kind !== "related") continue;
+    const a = eventById.get(e.from);
+    const b = eventById.get(e.to);
+    causalEdges.push({
+      from: e.from,
+      to: e.to,
+      kind: e.kind,
+      ...e.note ? { note: e.note } : {},
+      ...a.conduitId !== b.conduitId ? { crossConduit: true } : {}
+    });
+  }
+  const entities = [];
+  for (const meta of orderedEntities) {
+    const stages3 = stagesByEntity.get(meta.id);
+    if (!stages3?.length) continue;
+    stages3.sort((a, b) => a.u - b.u || a.tick - b.tick);
+    entities.push({
+      entityId: meta.id,
+      kind: meta.kind,
+      name: meta.name,
+      colorHex: entityColor.get(meta.id) || (meta.kind === "organization" ? ST3D_COLOR_ORG : ST3D_COLOR_PERSON),
+      baseAngle: entityBaseAngle.get(meta.id) ?? 0,
+      baseRad: meta.kind === "organization" ? 0.86 : 0.78,
+      stages: stages3
+    });
+  }
+  entities.sort((a, b) => b.stages.length - a.stages.length || (a.entityId < b.entityId ? -1 : 1));
+  const conduit = buildPrimaryConduit(conduitLabel, events);
+  const nowTick = graph?.nowTick ?? null;
+  let nowU = null;
+  if (nowTick !== null && Number.isFinite(nowTick)) {
+    const tmpModel = {
+      timeAxisKind: isCalendar ? "calendar" : "order",
+      minTick,
+      maxTick,
+      nowTick,
+      nowU: null,
+      origin,
+      startLabel: "",
+      endLabel: "",
+      conduits: [conduit],
+      events,
+      causalEdges,
+      entities,
+      totalEventCount: events.length
+    };
+    nowU = tickToU(tmpModel, nowTick);
+  }
+  const startLabel = isCalendar ? shortDateLabel(minTick, origin) : events[0]?.short || "\u7B2C 1 \u5E55";
+  const endLabel = isCalendar ? shortDateLabel(maxTick, origin) : events[events.length - 1]?.short || `\u7B2C ${events.length} \u5E55`;
+  const overflowNote = totalCappedEntities > 0 ? `\u9AD8\u5BC6\u622A\u9762\u5DF2\u6309\u6743\u91CD\u5C55\u793A\u524D ${maxEntsPerEv} \u4F4D\u6838\u5FC3\u5728\u573A\u89D2\u8272/\u7EC4\u7EC7\uFF08\u5176\u4F59\u8BF7\u70B9\u53F3\u4FA7\u6863\u6848\u67E5\u770B\uFF09` : void 0;
+  return {
+    timeAxisKind: isCalendar ? "calendar" : "order",
+    minTick,
+    maxTick,
+    nowTick,
+    nowU,
+    origin,
+    startLabel,
+    endLabel,
+    conduits: [conduit],
+    events,
+    causalEdges,
+    entities,
+    totalEventCount: events.length,
+    ...overflowNote ? { overflowNote } : {}
+  };
+}
+
 // src/core/ui/entity-timeline-card.ts
 var SCALE_TIERS = [
   "nascent",
@@ -47315,6 +47887,1119 @@ function mountEntityTimelineCard(container, initialProps) {
       container.removeEventListener?.("change", onFormChange);
       container.removeEventListener?.("input", onFormChange);
       container.innerHTML = "";
+    }
+  };
+}
+
+// src/core/ui/spacetime-disc.ts
+var DISC_MAX_EVENTS = 18;
+var DISC_MAX_ENTITIES = 16;
+function computeDiscProjection(model, state3, width, height) {
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const R = Math.min(width, height) * 0.42;
+  const sigma = Math.max(3e-3, state3.windowHalfSpan * 1.12);
+  const rawEvents = [];
+  for (const ev of model.events) {
+    if (state3.focusedConduitId && model.conduits.length > 1 && ev.conduitId !== state3.focusedConduitId) {
+      continue;
+    }
+    const du = ev.u - state3.sliceU;
+    const focus2 = Math.exp(-0.5 * Math.pow(Math.abs(du) / sigma, 2));
+    if (focus2 < 0.08) continue;
+    rawEvents.push({ ev, du, focus: focus2 });
+  }
+  rawEvents.sort((a, b) => b.focus - a.focus || (a.ev.id < b.ev.id ? -1 : 1));
+  const overflowEvents = Math.max(0, rawEvents.length - DISC_MAX_EVENTS);
+  const keptEvents = rawEvents.slice(0, DISC_MAX_EVENTS);
+  keptEvents.sort((a, b) => a.focus - b.focus);
+  const peak = keptEvents.length ? keptEvents[keptEvents.length - 1] : null;
+  const visibleEvents = keptEvents.map((item3) => {
+    const isPrimary = item3 === peak;
+    const sharp = Math.pow(item3.focus, 3.2);
+    const lum = isPrimary ? sharp : sharp * 0.2;
+    const isPeak = isPrimary && item3.focus > 0.64;
+    const pullOut = 1 - item3.focus;
+    const driftX = item3.du / Math.max(sigma * 2, 0.024) * R * 0.66;
+    const driftY = Math.sin(item3.ev.angle || 0) * (R * 0.14 + pullOut * R * 0.28);
+    return {
+      ev: item3.ev,
+      du: item3.du,
+      focus: item3.focus,
+      lum,
+      isPeak,
+      x: cx + driftX,
+      y: cy + driftY
+    };
+  });
+  const visibleEventIds = new Set(visibleEvents.map((v) => v.ev.id));
+  const fadeMargin = Math.max(0.075, state3.windowHalfSpan * 0.85);
+  const candidates3 = [];
+  for (const ent of model.entities) {
+    const stages3 = state3.focusedConduitId && model.conduits.length > 1 ? ent.stages.filter((s) => s.conduitId === state3.focusedConduitId) : ent.stages;
+    if (!stages3.length) continue;
+    const firstU = stages3[0].u;
+    const lastU = stages3[stages3.length - 1].u;
+    let presence = 1;
+    if (state3.sliceU < firstU) {
+      presence = smoothstep(1 - (firstU - state3.sliceU) / fadeMargin);
+    } else if (state3.sliceU > lastU + 0.04) {
+      presence = Math.max(0, 1 - (state3.sliceU - lastU - 0.04) / (fadeMargin * 2.2));
+    }
+    const isSelected = state3.selectedEntityId === ent.entityId;
+    if (!isSelected && presence < 0.05) continue;
+    if (isSelected && presence < 0.35) presence = 0.35;
+    let prev = stages3[0];
+    let next = stages3[stages3.length - 1];
+    let activeIdx = 0;
+    let nearestDist = Infinity;
+    let touchesVisible = false;
+    for (let i = 0; i < stages3.length; i++) {
+      const s = stages3[i];
+      const d = Math.abs(s.u - state3.sliceU);
+      if (d < nearestDist) nearestDist = d;
+      if (visibleEventIds.has(s.eventId)) touchesVisible = true;
+      if (s.u <= state3.sliceU) {
+        prev = s;
+        activeIdx = i;
+      }
+      if (s.u >= state3.sliceU && next === stages3[stages3.length - 1] && i > 0) {
+        next = s;
+      }
+    }
+    next = prev;
+    for (let i = activeIdx; i < stages3.length; i++) {
+      if (stages3[i].u >= state3.sliceU) {
+        next = stages3[i];
+        break;
+      }
+    }
+    const span = Math.max(1e-4, next.u - prev.u);
+    const frac = prev === next ? 0 : smoothstep((state3.sliceU - prev.u) / span);
+    const driftPrev = Math.sin(prev.angle * 1.1) * 0.14;
+    const driftNext = Math.sin(next.angle * 1.1) * 0.14;
+    const angle = ent.baseAngle + driftPrev + (driftNext - driftPrev) * frac;
+    const rad = ent.baseRad + (prev.rad + (next.rad - prev.rad) * frac - 0.58) * 0.18;
+    const wPrev = prev.scaleWeight ?? 26;
+    const wNext = next.scaleWeight ?? wPrev;
+    const smoothWeight = wPrev + (wNext - wPrev) * frac;
+    const nearBoost = Math.exp(-0.5 * Math.pow(nearestDist / Math.max(0.06, sigma * 1.25), 2));
+    const relevance = (isSelected ? 100 : 0) + (touchesVisible ? 10 : 0) + nearBoost * 5 + Math.min(2, stages3.length * 0.1);
+    if (!isSelected && !touchesVisible && nearBoost < 0.08) continue;
+    candidates3.push({
+      ent,
+      stageIdx: activeIdx,
+      stage: prev,
+      angle,
+      rad,
+      presence,
+      smoothWeight,
+      relevance
+    });
+  }
+  candidates3.sort((a, b) => b.relevance - a.relevance || (a.ent.entityId < b.ent.entityId ? -1 : 1));
+  const overflowEntities = Math.max(0, candidates3.length - DISC_MAX_ENTITIES);
+  const keptEntities = candidates3.slice(0, DISC_MAX_ENTITIES).map((item3) => ({
+    ...item3,
+    x: cx + Math.cos(item3.angle) * R * item3.rad,
+    y: cy + Math.sin(item3.angle) * R * item3.rad
+  }));
+  return {
+    visibleEvents,
+    overflowEvents,
+    activeEntities: keptEntities,
+    overflowEntities
+  };
+}
+function mountSpacetimeDisc(canvas, initialModel, initialState, callbacks) {
+  let model = initialModel;
+  let state3 = { ...initialState };
+  let hits = [];
+  let lastProj = { visibleEvents: [], overflowEvents: 0, activeEntities: [], overflowEntities: 0 };
+  let destroyed = false;
+  const ctx2 = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+  const measure = () => {
+    const parent = canvas.parentElement;
+    const rect = parent?.getBoundingClientRect?.() ?? canvas.getBoundingClientRect?.();
+    const w = Math.max(120, Math.floor(rect?.width || canvas.clientWidth || 260));
+    const h = Math.max(120, Math.floor(rect?.height || canvas.clientHeight || 240));
+    const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    return { w, h, dpr };
+  };
+  const renderNow = () => {
+    if (destroyed) return;
+    const { w: W2, h: H3, dpr } = measure();
+    const proj = computeDiscProjection(model, state3, W2, H3);
+    lastProj = proj;
+    hits = [];
+    if (!ctx2) return;
+    const isLight = state3.canvasTheme === "daylight";
+    ctx2.save();
+    ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = ctx2.createRadialGradient(W2 / 2, H3 / 2, 10, W2 / 2, H3 / 2, Math.max(W2, H3) * 0.72);
+    if (isLight) {
+      bg.addColorStop(0, "#eef5ff");
+      bg.addColorStop(1, "#dce7f7");
+    } else {
+      bg.addColorStop(0, "#0a2042");
+      bg.addColorStop(1, "#040b1a");
+    }
+    ctx2.fillStyle = bg;
+    ctx2.fillRect(0, 0, W2, H3);
+    const cx = W2 / 2;
+    const cy = H3 / 2;
+    const R = Math.min(W2, H3) * 0.42;
+    ctx2.strokeStyle = isLight ? "rgba(37, 99, 235, 0.22)" : "rgba(56, 189, 248, 0.16)";
+    ctx2.setLineDash([3, 4]);
+    ctx2.lineWidth = 1;
+    ctx2.beginPath();
+    ctx2.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx2.stroke();
+    ctx2.setLineDash([]);
+    ctx2.strokeStyle = isLight ? "rgba(37, 99, 235, 0.45)" : "rgba(56, 189, 248, 0.50)";
+    ctx2.lineWidth = 1.4;
+    ctx2.beginPath();
+    ctx2.arc(cx, cy, R * 0.7, 0, Math.PI * 2);
+    ctx2.stroke();
+    ctx2.strokeStyle = isLight ? "rgba(37, 99, 235, 0.12)" : "rgba(56, 189, 248, 0.12)";
+    ctx2.lineWidth = 1;
+    ctx2.beginPath();
+    ctx2.moveTo(cx - R * 0.7, cy);
+    ctx2.lineTo(cx + R * 0.7, cy);
+    ctx2.moveTo(cx, cy - R * 0.7);
+    ctx2.lineTo(cx, cy + R * 0.7);
+    ctx2.stroke();
+    const evById = new Map(proj.visibleEvents.map((v) => [v.ev.id, v]));
+    for (const item3 of proj.activeEntities) {
+      const selected = state3.selectedEntityId === item3.ent.entityId;
+      for (const st of item3.ent.stages) {
+        const evVis = evById.get(st.eventId);
+        if (!evVis || evVis.lum < 0.06) continue;
+        const alpha = evVis.lum * item3.presence * (selected ? 0.75 : 0.42);
+        ctx2.save();
+        ctx2.strokeStyle = selected ? item3.ent.colorHex : isLight ? `rgba(30, 64, 175, ${alpha.toFixed(3)})` : `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
+        ctx2.globalAlpha = selected ? alpha : 1;
+        ctx2.lineWidth = selected ? 1.5 : 0.8 + evVis.lum * 0.6;
+        if (!evVis.isPeak) ctx2.setLineDash([2, 4]);
+        ctx2.beginPath();
+        ctx2.moveTo(evVis.x, evVis.y);
+        ctx2.lineTo(item3.x, item3.y);
+        ctx2.stroke();
+        ctx2.restore();
+      }
+    }
+    for (const v of proj.visibleEvents) {
+      const lum = v.lum;
+      const isHard = !v.ev.masked && v.ev.lane === "HARD";
+      const rgb = v.ev.masked ? isLight ? "148, 163, 184" : "100, 116, 139" : isHard ? isLight ? "217, 119, 6" : "245, 158, 11" : isLight ? "2, 132, 199" : "56, 189, 248";
+      if (lum > 0.04) {
+        const glowR = v.isPeak ? 10 + lum * 10 : 5 + lum * 5;
+        const gr = ctx2.createRadialGradient(v.x, v.y, 0.5, v.x, v.y, glowR);
+        gr.addColorStop(
+          0,
+          v.isPeak ? isLight ? `rgba(37, 99, 235, ${(lum * 0.6).toFixed(3)})` : `rgba(240, 249, 255, ${(lum * 0.72).toFixed(3)})` : `rgba(${rgb}, ${(lum * 0.42).toFixed(3)})`
+        );
+        gr.addColorStop(0.48, `rgba(${rgb}, ${(lum * 0.34).toFixed(3)})`);
+        gr.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx2.fillStyle = gr;
+        ctx2.beginPath();
+        ctx2.arc(v.x, v.y, glowR, 0, Math.PI * 2);
+        ctx2.fill();
+      }
+      if (v.isPeak) {
+        const arm = 7.5 + lum * 4;
+        ctx2.strokeStyle = isLight ? `rgba(30, 64, 175, ${(lum * 0.78).toFixed(3)})` : `rgba(224, 242, 254, ${(lum * 0.78).toFixed(3)})`;
+        ctx2.lineWidth = 1;
+        ctx2.beginPath();
+        ctx2.moveTo(v.x - arm, v.y);
+        ctx2.lineTo(v.x + arm, v.y);
+        ctx2.moveTo(v.x, v.y - arm);
+        ctx2.lineTo(v.x, v.y + arm);
+        ctx2.stroke();
+      }
+      const dotAlpha = v.isPeak ? 0.48 + lum * 0.52 : Math.max(0.16, Math.min(0.36, v.focus * 0.38));
+      ctx2.fillStyle = v.isPeak ? isLight ? `rgba(29, 78, 216, ${dotAlpha.toFixed(3)})` : `rgba(255, 255, 255, ${dotAlpha.toFixed(3)})` : `rgba(${rgb}, ${dotAlpha.toFixed(3)})`;
+      ctx2.beginPath();
+      ctx2.arc(v.x, v.y, v.isPeak ? 3 + lum * 1.4 : 2 + v.focus * 0.8, 0, Math.PI * 2);
+      ctx2.fill();
+      if (v.isPeak) {
+        const labelAlpha = Math.min(1, (v.focus - 0.6) * 2.8);
+        const title3 = v.ev.title.length > 14 ? `${v.ev.title.slice(0, 13)}\u2026` : v.ev.title;
+        const txt = `\u2726 ${title3}`;
+        ctx2.save();
+        ctx2.font = "12px system-ui, -apple-system, sans-serif";
+        const tw = ctx2.measureText(txt).width + 10;
+        const bx = Math.max(4, Math.min(W2 - tw - 4, v.x - tw / 2));
+        const by = Math.max(4, Math.min(H3 - 22, v.y + 11));
+        ctx2.fillStyle = isLight ? `rgba(255, 255, 255, ${(0.88 * labelAlpha).toFixed(3)})` : `rgba(3, 12, 30, ${(0.84 * labelAlpha).toFixed(3)})`;
+        ctx2.beginPath();
+        drawRoundedRect(ctx2, bx, by, tw, 18, 5);
+        ctx2.fill();
+        ctx2.fillStyle = isLight ? `rgba(15, 23, 42, ${labelAlpha.toFixed(3)})` : `rgba(240, 249, 255, ${labelAlpha.toFixed(3)})`;
+        ctx2.textAlign = "center";
+        ctx2.textBaseline = "middle";
+        ctx2.fillText(txt, bx + tw / 2, by + 9.5);
+        ctx2.restore();
+      }
+      hits.push({
+        kind: "event",
+        id: v.ev.id,
+        title: `${v.isPeak ? "\u2726 \u5F53\u524D" : v.du < 0 ? "\u25C0 \u524D\u56E0" : "\u540E\u7EED \u25B6"} \xB7 ${v.ev.title}`,
+        subtitle: `${v.ev.short}\uFF08\u70B9\u51FB\u8DF3\u5207\uFF09`,
+        x: v.x,
+        y: v.y,
+        r: 12 + lum * 5,
+        ev: v.ev
+      });
+    }
+    const placedLabels = [];
+    const hasOverflow = proj.overflowEvents > 0 || proj.overflowEntities > 0;
+    if (hasOverflow) {
+      placedLabels.push({ x1: Math.max(4, W2 - 210), y1: H3 - 25, x2: W2 - 2, y2: H3 - 2 });
+    }
+    ctx2.font = "11.5px system-ui, -apple-system, sans-serif";
+    for (const item3 of proj.activeEntities) {
+      const { ent, stageIdx, stage, x, y, angle, presence, smoothWeight } = item3;
+      const selected = state3.selectedEntityId === ent.entityId;
+      const r = ent.kind === "organization" ? 5 + smoothWeight / 100 * 5.6 : 5.8;
+      const baseFill = ent.kind === "organization" ? ST3D_COLOR_ORG : ST3D_COLOR_PERSON;
+      const activeFill = ent.kind === "organization" ? ST3D_COLOR_ORG_ACTIVE : ST3D_COLOR_PERSON_ACTIVE;
+      ctx2.save();
+      ctx2.globalAlpha = presence;
+      if (selected) {
+        ctx2.shadowColor = activeFill;
+        ctx2.shadowBlur = 14;
+      }
+      ctx2.fillStyle = selected ? activeFill : baseFill;
+      ctx2.beginPath();
+      if (ent.kind === "organization") {
+        for (let k = 0; k < 6; k++) {
+          const a = k / 6 * Math.PI * 2;
+          if (k === 0) ctx2.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+          else ctx2.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+        }
+        ctx2.closePath();
+      } else {
+        ctx2.arc(x, y, r, 0, Math.PI * 2);
+      }
+      ctx2.fill();
+      if (selected) {
+        ctx2.strokeStyle = isLight ? "#0f172a" : "#ffffff";
+        ctx2.lineWidth = 2.2;
+        ctx2.stroke();
+      }
+      ctx2.shadowBlur = 0;
+      const tierSuffix = ent.kind === "organization" && stage.tier ? ` \xB7 ${orgScaleTierLabel(stage.tier)}` : "";
+      const rawName = ent.name.length > 8 ? `${ent.name.slice(0, 7)}\u2026` : ent.name;
+      const txt = `${rawName}${tierSuffix}`;
+      const tw = ctx2.measureText(txt).width + 10;
+      const th = 17;
+      const outX = x + Math.cos(angle) * (r + 13);
+      const outY = y + Math.sin(angle) * (r + 13);
+      const bx = Math.max(4, Math.min(W2 - tw - 4, outX - (Math.cos(angle) < -0.2 ? tw * 0.82 : Math.cos(angle) > 0.2 ? tw * 0.18 : tw * 0.5)));
+      const by = Math.max(4, Math.min(hasOverflow ? H3 - th - 26 : H3 - th - 4, outY - th / 2));
+      const box = { x1: bx, y1: by, x2: bx + tw, y2: by + th };
+      const collides = placedLabels.some((p) => !(box.x2 + 3 < p.x1 || box.x1 - 3 > p.x2 || box.y2 + 2 < p.y1 || box.y1 - 2 > p.y2));
+      if (selected || !collides) {
+        placedLabels.push(box);
+        ctx2.fillStyle = isLight ? "rgba(255, 255, 255, 0.86)" : "rgba(3, 10, 26, 0.78)";
+        ctx2.beginPath();
+        drawRoundedRect(ctx2, bx, by, tw, th, 5);
+        ctx2.fill();
+        ctx2.fillStyle = isLight ? "#0f172a" : "#f8fafc";
+        ctx2.textAlign = "center";
+        ctx2.textBaseline = "middle";
+        ctx2.fillText(txt, bx + tw / 2, by + th / 2 + 0.5);
+      }
+      ctx2.restore();
+      hits.push({
+        kind: "entity",
+        id: ent.entityId,
+        title: ent.name,
+        subtitle: ent.kind === "organization" && stage.tier ? `${orgScaleTierLabel(stage.tier)} \xB7 \u70B9\u51FB\u9AD8\u4EAE\u5168\u5468\u671F` : "\u70B9\u51FB\u9AD8\u4EAE\u5168\u5468\u671F",
+        x,
+        y,
+        r: r + 9,
+        entityId: ent.entityId,
+        stageIdx
+      });
+    }
+    if (proj.overflowEvents > 0 || proj.overflowEntities > 0) {
+      const parts2 = [];
+      if (proj.overflowEvents > 0) parts2.push(`+${proj.overflowEvents} \u4E8B\u4EF6`);
+      if (proj.overflowEntities > 0) parts2.push(`+${proj.overflowEntities} \u8981\u7D20`);
+      const note2 = `\u5DF2\u6309\u7126\u70B9\u7CBE\u9009 \xB7 \u53E6 ${parts2.join(" / ")}`;
+      ctx2.save();
+      ctx2.font = "11px system-ui, -apple-system, sans-serif";
+      const nw = ctx2.measureText(note2).width + 12;
+      const nx = W2 - nw - 6;
+      const ny = H3 - 22;
+      ctx2.fillStyle = isLight ? "rgba(255, 255, 255, 0.88)" : "rgba(3, 10, 26, 0.82)";
+      ctx2.beginPath();
+      drawRoundedRect(ctx2, nx, ny, nw, 17, 5);
+      ctx2.fill();
+      ctx2.fillStyle = isLight ? "#334155" : "#94a3b8";
+      ctx2.textAlign = "center";
+      ctx2.textBaseline = "middle";
+      ctx2.fillText(note2, nx + nw / 2, ny + 9);
+      ctx2.restore();
+    }
+    ctx2.restore();
+  };
+  const hitTest = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const h = hits[i];
+      if (Math.hypot(mx - h.x, my - h.y) <= h.r) return h;
+    }
+    return null;
+  };
+  const onMove = (e) => {
+    if (destroyed) return;
+    const hit2 = hitTest(e.clientX, e.clientY);
+    canvas.style.cursor = hit2 ? "pointer" : "default";
+    callbacks.onHover?.(hit2);
+  };
+  const onLeave = () => {
+    if (destroyed) return;
+    canvas.style.cursor = "default";
+    callbacks.onHover?.(null);
+  };
+  const onClick = (e) => {
+    if (destroyed) return;
+    const hit2 = hitTest(e.clientX, e.clientY);
+    if (!hit2) return;
+    if (hit2.kind === "event" && hit2.ev) callbacks.onSelectEvent(hit2.ev);
+    else if (hit2.kind === "entity" && hit2.entityId) callbacks.onSelectEntity(hit2.entityId, hit2.stageIdx ?? 0);
+  };
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerleave", onLeave);
+  canvas.addEventListener("click", onClick);
+  let ro = null;
+  if (typeof ResizeObserver === "function" && canvas.parentElement) {
+    ro = new ResizeObserver(() => renderNow());
+    ro.observe(canvas.parentElement);
+  }
+  renderNow();
+  return {
+    updateModel(next) {
+      model = next;
+      renderNow();
+    },
+    updateState(patch) {
+      state3 = { ...state3, ...patch };
+      renderNow();
+    },
+    renderNow,
+    resize: renderNow,
+    getLastProjection() {
+      return lastProj;
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerleave", onLeave);
+      canvas.removeEventListener("click", onClick);
+      ro?.disconnect();
+      ro = null;
+      hits = [];
+    }
+  };
+}
+function drawRoundedRect(ctx2, x, y, w, h, r) {
+  if (typeof ctx2.roundRect === "function") {
+    ctx2.roundRect(x, y, w, h, r);
+    return;
+  }
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx2.moveTo(x + rr, y);
+  ctx2.lineTo(x + w - rr, y);
+  ctx2.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx2.lineTo(x + w, y + h - rr);
+  ctx2.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx2.lineTo(x + rr, y + h);
+  ctx2.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx2.lineTo(x, y + rr);
+  ctx2.quadraticCurveTo(x, y, x + rr, y);
+  ctx2.closePath();
+}
+
+// src/core/ui/spacetime-panel.ts
+function escHtml2(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function formatReadoutTime(model, u, near2) {
+  if (model.timeAxisKind === "order") {
+    return near2 ? near2.when : `\u7B2C ${Math.max(1, Math.round(u * Math.max(1, model.events.length)))} \u5E55`;
+  }
+  const tk = uToTick(model, u);
+  return formatTick(tk, model.origin).replace(/ \(D-?\d+\)$/, "");
+}
+var SPAN_MIN = 2e-3;
+var SPAN_MAX = 0.22;
+function defaultHalfSpanForCount(eventCount) {
+  return Math.max(45e-4, Math.min(0.16, 10 / Math.max(1, eventCount)));
+}
+function spanFromSlider(v) {
+  const t2 = Math.max(0, Math.min(1, v / 100));
+  return SPAN_MIN * Math.pow(SPAN_MAX / SPAN_MIN, t2);
+}
+function sliderFromSpan(span) {
+  const s = Math.max(SPAN_MIN, Math.min(SPAN_MAX, span));
+  return Math.round(Math.log(s / SPAN_MIN) / Math.log(SPAN_MAX / SPAN_MIN) * 100);
+}
+function mountSpacetimePanel(hostEl, opts) {
+  const model = opts.model;
+  const session2 = opts.initialSession ?? null;
+  const defaultU = model.nowU ?? (model.events.length ? model.events[Math.floor(model.events.length * 0.5)].u : 0.5);
+  const initialU = session2 && Number.isFinite(session2.sliceTick) && model.events.length ? Math.max(5e-3, Math.min(0.995, tickToU(model, session2.sliceTick))) : defaultU;
+  const restoredEntity = session2?.selectedEntityId ? model.entities.find((e) => e.entityId === session2.selectedEntityId) ?? null : null;
+  const restoredEvent = session2?.selectedEventId ? model.events.find((e) => e.id === session2.selectedEventId) ?? null : null;
+  const initialEvent = restoredEvent ?? nearestEventAtU(model.events, initialU, "main");
+  let windowHalfSpanUserSet = session2 && typeof session2.windowHalfSpanUserSet === "number" && Number.isFinite(session2.windowHalfSpanUserSet) ? Math.max(SPAN_MIN, Math.min(SPAN_MAX, session2.windowHalfSpanUserSet)) : null;
+  const initialSpan = windowHalfSpanUserSet ?? defaultHalfSpanForCount(model.events.length);
+  const state3 = {
+    sliceU: initialU,
+    windowHalfSpan: initialSpan,
+    selectedEntityId: restoredEntity?.entityId ?? null,
+    selectedStageIdx: restoredEntity ? activeStageForU(restoredEntity, initialU) : 0,
+    selectedEventId: initialEvent?.id ?? null,
+    autoAxisAlign: opts.initialAutoAxisAlign ?? true,
+    followSlice: opts.initialFollowSlice ?? true,
+    playing: false,
+    canvasTheme: opts.initialCanvasTheme ?? "deep",
+    focusedConduitId: model.conduits[0]?.id ?? "main"
+  };
+  let destroyed = false;
+  let loadSeq = 0;
+  let discCollapsed = opts.initialDiscCollapsed !== void 0 ? !!opts.initialDiscCollapsed : !!opts.narrow;
+  let glCtrl = null;
+  let discCtrl = null;
+  let entityCardCtrl = null;
+  let mountedEntityKey = "";
+  let syncingFromTimeline = false;
+  let pendingCameraSnap = session2?.camera ? { ...session2.camera } : null;
+  const shell2 = document.createElement("div");
+  shell2.className = "st3d-shell";
+  shell2.dataset.canvasTheme = state3.canvasTheme;
+  if (discCollapsed) shell2.classList.add("is-disc-collapsed");
+  const entityPillsHtml = model.entities.slice(0, 8).map((e) => {
+    const kindGlyph = e.kind === "organization" ? "\u25C6" : "\u25CF";
+    return `<button type="button" class="st3d-pill" data-st3d-entity="${escHtml2(e.entityId)}" aria-pressed="false"><i class="st3d-pill-dot" style="color:${escHtml2(e.colorHex)}" aria-hidden="true">${kindGlyph}</i><span>${escHtml2(e.name)}</span></button>`;
+  }).join("");
+  const tickMarkersHtml = (() => {
+    const evs = model.events;
+    if (!evs.length) return "";
+    const step2 = Math.max(1, Math.ceil(evs.length / 24));
+    const marks2 = [];
+    for (let i = 0; i < evs.length; i += step2) {
+      const ev = evs[i];
+      const leftPct = (ev.u * 100).toFixed(2);
+      const cls = ev.lane === "HARD" ? " is-hard" : ev.lane === "RUNTIME" ? " is-runtime" : "";
+      marks2.push(`<span class="st3d-tick${cls}" style="left:${leftPct}%" title="${escHtml2(ev.title)}"></span>`);
+    }
+    return marks2.join("");
+  })();
+  const initEvColor = state3.canvasTheme === "daylight" ? ST3D_COLOR_EVENT_LIGHT : ST3D_COLOR_EVENT_DARK;
+  const initHardColor = state3.canvasTheme === "daylight" ? ST3D_COLOR_HARD_LIGHT : ST3D_COLOR_HARD_DARK;
+  shell2.innerHTML = `
+    <div class="st3d-toolbar">
+      <div class="st3d-controls">
+        <label class="st3d-chk"><input type="checkbox" data-st3d-opt="autoAxisAlign"${state3.autoAxisAlign ? " checked" : ""}><span>${escHtml2(t("st3d_autoAxial"))}</span></label>
+        <label class="st3d-chk"><input type="checkbox" data-st3d-opt="followSlice"${state3.followSlice ? " checked" : ""}><span>${escHtml2(t("st3d_followSlice"))}</span></label>
+        <button type="button" class="st3d-btn" data-st3d-act="axial" aria-pressed="false">${escHtml2(t("st3d_axialEnter"))}</button>
+        <button type="button" class="st3d-btn" data-st3d-act="theme" aria-pressed="${state3.canvasTheme === "daylight"}">${escHtml2(t(state3.canvasTheme === "daylight" ? "st3d_themeDeep" : "st3d_themeDaylight"))}</button>
+        <button type="button" class="st3d-btn" data-st3d-act="reset">${escHtml2(t("st3d_resetCam"))}</button>
+        <button type="button" class="st3d-btn" data-st3d-act="toggle-disc" aria-expanded="${!discCollapsed}">${escHtml2(t(discCollapsed ? "st3d_showDisc" : "st3d_hideDisc"))}</button>
+      </div>
+      ${entityPillsHtml ? `<div class="st3d-pills" role="group" aria-label="${escHtml2(t("st3d_participants"))}">
+        <button type="button" class="st3d-pill is-on" data-st3d-entity="" aria-pressed="true">${escHtml2(t("st3d_allOverview"))}</button>
+        ${entityPillsHtml}
+      </div>` : ""}
+    </div>
+    <div class="st3d-workspace">
+      <div class="st3d-stage" data-canvas-theme="${escHtml2(state3.canvasTheme)}">
+        <div class="st3d-viewport"></div>
+        <div class="st3d-loading" role="status">${escHtml2(t("st3d_loading"))}</div>
+        <div class="st3d-fallback" hidden></div>
+        <div class="st3d-hud-top">
+          <span class="st3d-hud-badge" data-st3d-cam>\u81EA\u7531\u659C\u89C6 \xB7 1.0\xD7</span>
+          ${model.timeAxisKind === "order" ? `<span class="st3d-order-badge">${escHtml2(t("st3d_orderHint"))}</span>` : ""}
+        </div>
+        <div class="st3d-legend" aria-hidden="true">
+          <span class="st3d-leg-item"><i class="st3d-leg-dot is-ev" data-st3d-leg="ev" style="background:${initEvColor}"></i>${escHtml2(t("st3d_legendEvent"))}</span>
+          <span class="st3d-leg-item"><i class="st3d-leg-dot is-hard" data-st3d-leg="hard" style="background:${initHardColor}"></i>${escHtml2(t("st3d_legendHard"))}</span>
+          <span class="st3d-leg-item"><i class="st3d-leg-dot is-person" style="background:${ST3D_COLOR_PERSON}"></i>${escHtml2(t("st3d_legendPerson"))}</span>
+          <span class="st3d-leg-item"><i class="st3d-leg-dot is-org" style="background:${ST3D_COLOR_ORG}"></i>${escHtml2(t("st3d_legendOrg"))}</span>
+          <span class="st3d-leg-item"><i class="st3d-leg-arrow" data-st3d-leg="arrow" style="color:${initEvColor}">\u25B8</i>${escHtml2(t("st3d_legendCausal"))}</span>
+        </div>
+        <div class="st3d-tooltip" hidden></div>
+        <div class="st3d-scrub-bar">
+          <div class="st3d-scrub-btns">
+            <button type="button" class="st3d-btn" data-st3d-act="prev">\u2190 ${escHtml2(t("st3d_prevAct"))}</button>
+            <button type="button" class="st3d-btn" data-st3d-act="next">${escHtml2(t("st3d_nextAct"))} \u2192</button>
+            <button type="button" class="st3d-btn" data-st3d-act="play" aria-pressed="false">\u25B6 ${escHtml2(t("st3d_play"))}</button>
+          </div>
+          <div class="st3d-scrub-track">
+            <div class="st3d-readout" data-st3d-readout></div>
+            <div class="st3d-slider-wrap">
+              <div class="st3d-ticks" aria-hidden="true">${tickMarkersHtml}</div>
+              <input type="range" class="st3d-slider" min="0" max="1000" step="1" value="${Math.round(state3.sliceU * 1e3)}" aria-label="${escHtml2(t("netSpacetime3D"))}">
+            </div>
+          </div>
+          <label class="st3d-span-ctrl">
+            <span>${escHtml2(t("st3d_softFocus"))}</span>
+            <input type="range" class="st3d-span-slider" min="0" max="100" step="1" value="${sliderFromSpan(state3.windowHalfSpan)}">
+          </label>
+        </div>
+      </div>
+      <aside class="st3d-side"${discCollapsed ? " hidden" : ""}>
+        <div class="st3d-disc-card">
+          <div class="st3d-disc-head">
+            <b>${escHtml2(t("st3d_discTitle"))}</b>
+            <span class="st3d-disc-sub" data-st3d-disc-sub></span>
+          </div>
+          <div class="st3d-disc-canvas-wrap">
+            <canvas class="st3d-disc-canvas"></canvas>
+          </div>
+        </div>
+        <div class="st3d-inspect" data-st3d-inspect></div>
+      </aside>
+    </div>
+  `;
+  hostEl.replaceChildren(shell2);
+  const stageEl = shell2.querySelector(".st3d-stage");
+  const viewportEl = shell2.querySelector(".st3d-viewport");
+  const loadingEl = shell2.querySelector(".st3d-loading");
+  const fallbackEl = shell2.querySelector(".st3d-fallback");
+  const camBadgeEl = shell2.querySelector("[data-st3d-cam]");
+  const tooltipEl = shell2.querySelector(".st3d-tooltip");
+  const readoutEl = shell2.querySelector("[data-st3d-readout]");
+  const sliderEl = shell2.querySelector(".st3d-slider");
+  const spanSliderEl = shell2.querySelector(".st3d-span-slider");
+  const playBtnEl = shell2.querySelector('[data-st3d-act="play"]');
+  const axialBtnEl = shell2.querySelector('[data-st3d-act="axial"]');
+  const themeBtnEl = shell2.querySelector('[data-st3d-act="theme"]');
+  const toggleDiscBtnEl = shell2.querySelector('[data-st3d-act="toggle-disc"]');
+  const sideEl = shell2.querySelector(".st3d-side");
+  const discCanvasEl = shell2.querySelector(".st3d-disc-canvas");
+  const discSubEl = shell2.querySelector("[data-st3d-disc-sub]");
+  const inspectEl = shell2.querySelector("[data-st3d-inspect]");
+  const disposeEntityCard = () => {
+    if (entityCardCtrl) {
+      try {
+        entityCardCtrl.destroy();
+      } catch {
+      }
+      entityCardCtrl = null;
+    }
+    mountedEntityKey = "";
+  };
+  const findEntity = (id2) => {
+    if (!id2) return null;
+    return model.entities.find((e) => e.entityId === id2) ?? null;
+  };
+  const syncPills = () => {
+    shell2.querySelectorAll(".st3d-pill").forEach((btn7) => {
+      const id2 = btn7.dataset.st3dEntity || "";
+      const active3 = (state3.selectedEntityId || "") === id2;
+      btn7.classList.toggle("is-on", active3);
+      btn7.setAttribute("aria-pressed", String(active3));
+    });
+  };
+  const syncReadout = () => {
+    const near2 = nearestEventAtU(model.events, state3.sliceU, state3.focusedConduitId);
+    const timeStr = formatReadoutTime(model, state3.sliceU, near2);
+    const evTitle = near2 ? near2.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : near2.title : "";
+    readoutEl.textContent = evTitle ? `${timeStr} \xB7 ${evTitle}` : timeStr;
+    discSubEl.textContent = timeStr;
+    sliderEl.value = String(Math.round(state3.sliceU * 1e3));
+  };
+  const syncEntityTimelineTick = (tick2) => {
+    if (!entityCardCtrl || syncingFromTimeline) return;
+    const ent = findEntity(state3.selectedEntityId);
+    if (!ent) return;
+    entityCardCtrl.update({ activeTick: tick2, activeMilestoneId: void 0 });
+  };
+  const renderInspector2 = () => {
+    const ent = findEntity(state3.selectedEntityId);
+    if (ent) {
+      const key2 = `${ent.entityId}:${ent.kind}`;
+      if (mountedEntityKey === key2 && entityCardCtrl) {
+        syncEntityTimelineTick(uToTick(model, state3.sliceU));
+        return;
+      }
+      disposeEntityCard();
+      inspectEl.innerHTML = `
+        <div class="st3d-inspect-head">
+          <button type="button" class="st3d-btn" data-st3d-act="clear-entity">\u2190 ${escHtml2(t("st3d_backSection"))}</button>
+          <span class="st3d-ent-title" style="--st3d-accent:${escHtml2(ent.colorHex)}">${escHtml2(ent.name)}</span>
+        </div>
+        <div class="st3d-ent-card-slot"></div>
+      `;
+      const slot = inspectEl.querySelector(".st3d-ent-card-slot");
+      const curTick = uToTick(model, state3.sliceU);
+      if (opts.mountEntityTimeline) {
+        entityCardCtrl = opts.mountEntityTimeline(slot, ent.entityId, ent.kind, {
+          activeTick: curTick,
+          onTimePointChange: (tick2) => {
+            if (destroyed) return;
+            syncingFromTimeline = true;
+            try {
+              const targetU = tickToU(model, tick2);
+              const nextStage = activeStageForU(ent, targetU);
+              setSliceU(targetU, { stageIdx: nextStage, keepEntity: true, focusCamera: true });
+            } finally {
+              syncingFromTimeline = false;
+            }
+          }
+        });
+        mountedEntityKey = entityCardCtrl ? key2 : "";
+      }
+      if (!entityCardCtrl) {
+        slot.innerHTML = `<div class="st3d-stage-list">${ent.stages.map(
+          (st, idx) => `<button type="button" class="st3d-stage-row${idx === state3.selectedStageIdx ? " is-on" : ""}" data-st3d-stage="${idx}"><span>${escHtml2(st.when)}</span></button>`
+        ).join("")}</div>`;
+      }
+      return;
+    }
+    disposeEntityCard();
+    const ev = (state3.selectedEventId ? model.events.find((e) => e.id === state3.selectedEventId) : null) ?? nearestEventAtU(model.events, state3.sliceU, state3.focusedConduitId);
+    if (!ev) {
+      inspectEl.innerHTML = `<div class="st3d-empty-hint">${escHtml2(t("st3d_emptySection"))}</div>`;
+      return;
+    }
+    const participants = ev.entityIds.map((id2) => model.entities.find((e) => e.entityId === id2)).filter((e) => Boolean(e));
+    const partsHtml = participants.length ? `<div class="st3d-part-sec"><div class="st3d-part-label">${escHtml2(t("st3d_participants"))}</div><div class="st3d-part-chips">` + participants.map(
+      (p) => `<button type="button" class="st3d-part-chip" data-st3d-entity="${escHtml2(p.entityId)}"><i style="color:${escHtml2(p.colorHex)}" aria-hidden="true">${p.kind === "organization" ? "\u25C6" : "\u25CF"}</i>${escHtml2(p.name)}</button>`
+    ).join("") + (ev.overflowEntityCount ? `<span class="st3d-overflow-chip">+${ev.overflowEntityCount}</span>` : "") + `</div></div>` : "";
+    const actionsHtml = [
+      ev.floor !== void 0 && opts.onJumpFloor ? `<button type="button" class="st3d-btn" data-st3d-jump-floor="${ev.floor}">${escHtml2(t("st3d_jumpFloor").replace("{n}", String(ev.floor)))}</button>` : "",
+      !ev.id.startsWith("order:") && opts.onOpenEventDetail ? `<button type="button" class="st3d-btn" data-st3d-open-event="${escHtml2(ev.id)}">${escHtml2(t("st3d_openDetail"))}</button>` : ""
+    ].filter(Boolean).join("");
+    inspectEl.innerHTML = `
+      <article class="st3d-ev-card">
+        <div class="st3d-ev-meta">
+          <span class="st3d-ev-lane is-${escHtml2(ev.lane.toLowerCase())}">${escHtml2(ev.lane)}</span>
+          <time>${escHtml2(ev.when)}</time>
+        </div>
+        <h4 class="st3d-ev-title">${escHtml2(ev.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : ev.title)}</h4>
+        ${ev.summary ? `<p class="st3d-ev-sum">${escHtml2(ev.summary.slice(0, 260))}${ev.summary.length > 260 ? "\u2026" : ""}</p>` : ""}
+        ${model.overflowNote && ev.overflowEntityCount ? `<div class="st3d-overflow-note">${escHtml2(model.overflowNote)}</div>` : ""}
+        ${partsHtml}
+        ${actionsHtml ? `<div class="st3d-ev-actions">${actionsHtml}</div>` : ""}
+      </article>
+    `;
+  };
+  const broadcastState = (focusCamera = false) => {
+    syncPills();
+    syncReadout();
+    renderInspector2();
+    discCtrl?.updateState({
+      sliceU: state3.sliceU,
+      windowHalfSpan: state3.windowHalfSpan,
+      selectedEntityId: state3.selectedEntityId,
+      focusedConduitId: state3.focusedConduitId,
+      canvasTheme: state3.canvasTheme
+    });
+    if (glCtrl) {
+      glCtrl.updateState({ ...state3 });
+      if (focusCamera) glCtrl.focusSliceU(state3.sliceU, false);
+    }
+    const tk = uToTick(model, state3.sliceU);
+    opts.onSliceTickChange?.(tk, state3.sliceU, state3.focusedConduitId);
+  };
+  const setSliceU = (u, options2) => {
+    state3.sliceU = Math.max(5e-3, Math.min(0.995, u));
+    if (options2?.entityId !== void 0) {
+      state3.selectedEntityId = options2.entityId;
+      state3.selectedStageIdx = options2.stageIdx ?? 0;
+    } else if (state3.selectedEntityId) {
+      if (options2?.stageIdx !== void 0) {
+        state3.selectedStageIdx = options2.stageIdx;
+      } else {
+        const ent = findEntity(state3.selectedEntityId);
+        if (ent) state3.selectedStageIdx = activeStageForU(ent, state3.sliceU);
+      }
+    }
+    if (options2?.eventId !== void 0) {
+      state3.selectedEventId = options2.eventId;
+    } else {
+      const near2 = nearestEventAtU(model.events, state3.sliceU, state3.focusedConduitId);
+      state3.selectedEventId = near2?.id ?? null;
+    }
+    broadcastState(!!options2?.focusCamera);
+  };
+  const showFallback = (reasonKey, allowRetry) => {
+    loadingEl.hidden = true;
+    fallbackEl.hidden = false;
+    fallbackEl.innerHTML = `
+      <div class="st3d-fallback-box" role="alert">
+        <h4>${escHtml2(t("st3d_fallbackTitle"))}</h4>
+        <p>${escHtml2(t(reasonKey))}</p>
+        <div class="st3d-fallback-actions">
+          <button type="button" class="st3d-btn is-primary" data-st3d-act="fallback-2d">${escHtml2(t("st3d_switch2D"))}</button>
+          ${allowRetry ? `<button type="button" class="st3d-btn" data-st3d-act="retry-3d">${escHtml2(t("st3d_retry3D"))}</button>` : ""}
+        </div>
+      </div>
+    `;
+  };
+  const mountDisc = () => {
+    discCtrl?.destroy();
+    discCtrl = mountSpacetimeDisc(
+      discCanvasEl,
+      model,
+      {
+        sliceU: state3.sliceU,
+        windowHalfSpan: state3.windowHalfSpan,
+        selectedEntityId: state3.selectedEntityId,
+        focusedConduitId: state3.focusedConduitId,
+        canvasTheme: state3.canvasTheme
+      },
+      {
+        onSelectEvent: (ev) => {
+          state3.playing = false;
+          playBtnEl.setAttribute("aria-pressed", "false");
+          playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+          setSliceU(ev.u, { eventId: ev.id, entityId: null, focusCamera: true });
+        },
+        onSelectEntity: (entityId, stageIdx) => {
+          state3.playing = false;
+          playBtnEl.setAttribute("aria-pressed", "false");
+          playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+          const ent = findEntity(entityId);
+          const st = ent?.stages[stageIdx];
+          setSliceU(st ? st.u : state3.sliceU, {
+            entityId,
+            stageIdx,
+            eventId: st?.eventId ?? state3.selectedEventId,
+            focusCamera: true
+          });
+        }
+      }
+    );
+  };
+  const updateTooltip = (hover) => {
+    if (!hover) {
+      tooltipEl.hidden = true;
+      return;
+    }
+    tooltipEl.hidden = false;
+    tooltipEl.innerHTML = `<strong>${escHtml2(hover.title)}</strong><small>${escHtml2(hover.subtitle)}</small>`;
+    const w = stageEl.clientWidth || 400;
+    const h = stageEl.clientHeight || 300;
+    const tx = Math.max(12, Math.min(w - 190, hover.x + 14));
+    const ty = Math.max(46, Math.min(h - 90, hover.y - 12));
+    tooltipEl.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px)`;
+  };
+  const startLazyLoad3D = () => {
+    const token = ++loadSeq;
+    loadingEl.hidden = false;
+    fallbackEl.hidden = true;
+    if (glCtrl) {
+      try {
+        glCtrl.destroy();
+      } catch {
+      }
+      glCtrl = null;
+    }
+    if (!opts.loadSpacetime3D) {
+      showFallback("st3d_fallbackLoad", false);
+      return;
+    }
+    void opts.loadSpacetime3D().then((api) => {
+      if (destroyed || token !== loadSeq) return;
+      if (!api || typeof api.mountSpacetime3D !== "function" || typeof api.isWebGLSupported === "function" && !api.isWebGLSupported()) {
+        showFallback("st3d_fallbackWebgl", false);
+        return;
+      }
+      try {
+        glCtrl = api.mountSpacetime3D(viewportEl, model, { ...state3 }, {
+          onSelectEvent: (eventId, u) => {
+            if (destroyed) return;
+            state3.playing = false;
+            playBtnEl.setAttribute("aria-pressed", "false");
+            playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+            setSliceU(u, { eventId, entityId: null, focusCamera: true });
+          },
+          onSelectEntity: (entityId, stageIdx, u) => {
+            if (destroyed) return;
+            if (!entityId) {
+              state3.selectedEntityId = null;
+              broadcastState(false);
+              return;
+            }
+            state3.playing = false;
+            playBtnEl.setAttribute("aria-pressed", "false");
+            playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+            if (discCollapsed) {
+              discCollapsed = false;
+              sideEl.hidden = false;
+              shell2.classList.remove("is-disc-collapsed");
+              toggleDiscBtnEl.setAttribute("aria-expanded", "true");
+              toggleDiscBtnEl.textContent = t("st3d_hideDisc");
+              opts.onDiscCollapsedChange?.(false);
+              discCtrl?.resize();
+              glCtrl?.resize();
+            }
+            setSliceU(u, { entityId, stageIdx, focusCamera: true });
+          },
+          onSliceChange: (u, _tick, nearestEventId) => {
+            if (destroyed) return;
+            state3.sliceU = u;
+            state3.selectedEventId = nearestEventId;
+            syncReadout();
+            discCtrl?.updateState({ sliceU: u });
+            if (state3.selectedEntityId) {
+              const ent = findEntity(state3.selectedEntityId);
+              if (ent) state3.selectedStageIdx = activeStageForU(ent, u);
+              syncEntityTimelineTick(uToTick(model, u));
+            } else {
+              renderInspector2();
+            }
+            opts.onSliceTickChange?.(uToTick(model, u), u, state3.focusedConduitId);
+          },
+          onCameraStatus: (zoom, modeLabel, axial) => {
+            if (destroyed) return;
+            const zoomText = zoom < 0.2 ? zoom.toFixed(2) : zoom.toFixed(1);
+            camBadgeEl.textContent = `${modeLabel} \xB7 ${zoomText}\xD7`;
+            axialBtnEl.setAttribute("aria-pressed", String(axial));
+            axialBtnEl.textContent = t(axial ? "st3d_axialExit" : "st3d_axialEnter");
+          },
+          onContextLost: () => {
+            if (destroyed) return;
+            state3.playing = false;
+            playBtnEl.setAttribute("aria-pressed", "false");
+            playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+            showFallback("st3d_fallbackLost", true);
+          },
+          onHoverChange: (hover) => {
+            if (destroyed) return;
+            updateTooltip(hover);
+          }
+        });
+        if (pendingCameraSnap) {
+          glCtrl.restoreCameraSnapshot?.(pendingCameraSnap);
+          glCtrl.renderNow();
+          pendingCameraSnap = null;
+        }
+        loadingEl.hidden = true;
+        fallbackEl.hidden = true;
+      } catch {
+        showFallback("st3d_fallbackWebgl", false);
+      }
+    }).catch(() => {
+      if (destroyed || token !== loadSeq) return;
+      showFallback("st3d_fallbackLoad", true);
+    });
+  };
+  const onShellClick = (ev) => {
+    const tg = ev.target;
+    if (!tg) return;
+    const actBtn = tg.closest("[data-st3d-act]");
+    if (actBtn) {
+      ev.stopPropagation();
+      const act = actBtn.dataset.st3dAct;
+      if (act === "prev") stepMilestone(-1);
+      else if (act === "next") stepMilestone(1);
+      else if (act === "play") {
+        state3.playing = !state3.playing;
+        playBtnEl.setAttribute("aria-pressed", String(state3.playing));
+        playBtnEl.textContent = state3.playing ? `\u23F8 ${t("st3d_pause")}` : `\u25B6 ${t("st3d_play")}`;
+        glCtrl?.updateState({ playing: state3.playing });
+      } else if (act === "axial") {
+        const on = glCtrl?.toggleAxialView() ?? false;
+        axialBtnEl.setAttribute("aria-pressed", String(on));
+        axialBtnEl.textContent = t(on ? "st3d_axialExit" : "st3d_axialEnter");
+      } else if (act === "reset") {
+        pendingCameraSnap = null;
+        glCtrl?.resetCamera();
+      } else if (act === "theme") {
+        state3.canvasTheme = state3.canvasTheme === "deep" ? "daylight" : "deep";
+        shell2.dataset.canvasTheme = state3.canvasTheme;
+        stageEl.dataset.canvasTheme = state3.canvasTheme;
+        themeBtnEl.setAttribute("aria-pressed", String(state3.canvasTheme === "daylight"));
+        themeBtnEl.textContent = t(state3.canvasTheme === "daylight" ? "st3d_themeDeep" : "st3d_themeDaylight");
+        const nextEv = state3.canvasTheme === "daylight" ? ST3D_COLOR_EVENT_LIGHT : ST3D_COLOR_EVENT_DARK;
+        const nextHard = state3.canvasTheme === "daylight" ? ST3D_COLOR_HARD_LIGHT : ST3D_COLOR_HARD_DARK;
+        const evDot = shell2.querySelector('[data-st3d-leg="ev"]');
+        if (evDot) evDot.style.background = nextEv;
+        const hardDot = shell2.querySelector('[data-st3d-leg="hard"]');
+        if (hardDot) hardDot.style.background = nextHard;
+        const arrEl = shell2.querySelector('[data-st3d-leg="arrow"]');
+        if (arrEl) arrEl.style.color = nextEv;
+        opts.onCanvasThemeChange?.(state3.canvasTheme);
+        broadcastState(false);
+      } else if (act === "toggle-disc") {
+        discCollapsed = !discCollapsed;
+        sideEl.hidden = discCollapsed;
+        shell2.classList.toggle("is-disc-collapsed", discCollapsed);
+        toggleDiscBtnEl.setAttribute("aria-expanded", String(!discCollapsed));
+        toggleDiscBtnEl.textContent = t(discCollapsed ? "st3d_showDisc" : "st3d_hideDisc");
+        opts.onDiscCollapsedChange?.(discCollapsed);
+        if (!discCollapsed) discCtrl?.resize();
+        glCtrl?.resize();
+      } else if (act === "clear-entity") {
+        state3.selectedEntityId = null;
+        broadcastState(false);
+      } else if (act === "fallback-2d") {
+        opts.onFallbackTo2D(true);
+      } else if (act === "retry-3d") {
+        startLazyLoad3D();
+      }
+      return;
+    }
+    const entBtn = tg.closest("[data-st3d-entity]");
+    if (entBtn) {
+      ev.stopPropagation();
+      const id2 = entBtn.dataset.st3dEntity || "";
+      if (!id2) {
+        state3.selectedEntityId = null;
+        broadcastState(false);
+        return;
+      }
+      const ent = findEntity(id2);
+      if (!ent) return;
+      const stageIdx = activeStageForU(ent, state3.sliceU);
+      const st = ent.stages[stageIdx];
+      state3.playing = false;
+      playBtnEl.setAttribute("aria-pressed", "false");
+      playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+      if (discCollapsed) {
+        discCollapsed = false;
+        sideEl.hidden = false;
+        shell2.classList.remove("is-disc-collapsed");
+        toggleDiscBtnEl.setAttribute("aria-expanded", "true");
+        toggleDiscBtnEl.textContent = t("st3d_hideDisc");
+        opts.onDiscCollapsedChange?.(false);
+        discCtrl?.resize();
+        glCtrl?.resize();
+      }
+      setSliceU(st ? st.u : state3.sliceU, {
+        entityId: ent.entityId,
+        stageIdx,
+        eventId: st?.eventId ?? state3.selectedEventId,
+        focusCamera: true
+      });
+      return;
+    }
+    const stageRow = tg.closest("[data-st3d-stage]");
+    if (stageRow && state3.selectedEntityId) {
+      ev.stopPropagation();
+      const idx = Number(stageRow.dataset.st3dStage);
+      const ent = findEntity(state3.selectedEntityId);
+      const st = ent?.stages[idx];
+      if (st) {
+        setSliceU(st.u, { entityId: ent.entityId, stageIdx: idx, eventId: st.eventId, focusCamera: true });
+      }
+      return;
+    }
+    const jumpBtn = tg.closest("[data-st3d-jump-floor]");
+    if (jumpBtn) {
+      ev.stopPropagation();
+      const fl = Number(jumpBtn.dataset.st3dJumpFloor);
+      if (Number.isFinite(fl)) opts.onJumpFloor?.(fl);
+      return;
+    }
+    const openEvBtn = tg.closest("[data-st3d-open-event]");
+    if (openEvBtn) {
+      ev.stopPropagation();
+      const eid = openEvBtn.dataset.st3dOpenEvent || "";
+      if (eid) opts.onOpenEventDetail?.(eid);
+    }
+  };
+  const onShellInput = (ev) => {
+    const tg = ev.target;
+    if (!tg) return;
+    if (tg === sliderEl) {
+      ev.stopPropagation();
+      state3.playing = false;
+      playBtnEl.setAttribute("aria-pressed", "false");
+      playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+      setSliceU(Number(tg.value) / 1e3, { keepEntity: true, focusCamera: true });
+      return;
+    }
+    if (tg === spanSliderEl) {
+      ev.stopPropagation();
+      state3.windowHalfSpan = spanFromSlider(Number(tg.value));
+      windowHalfSpanUserSet = state3.windowHalfSpan;
+      broadcastState(false);
+      return;
+    }
+    const optKey = tg.dataset.st3dOpt;
+    if (optKey === "autoAxisAlign" || optKey === "followSlice") {
+      ev.stopPropagation();
+      if (state3[optKey] === tg.checked) return;
+      state3[optKey] = tg.checked;
+      glCtrl?.updateState({ [optKey]: tg.checked });
+      if (optKey === "autoAxisAlign") opts.onAutoAxisAlignChange?.(tg.checked);
+      else opts.onFollowSliceChange?.(tg.checked);
+    }
+  };
+  shell2.addEventListener("click", onShellClick);
+  shell2.addEventListener("input", onShellInput);
+  shell2.addEventListener("change", onShellInput);
+  const stepMilestone = (delta) => {
+    const evs = model.events;
+    if (!evs.length) return;
+    state3.playing = false;
+    playBtnEl.setAttribute("aria-pressed", "false");
+    playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+    const cur = nearestEventAtU(evs, state3.sliceU, state3.focusedConduitId);
+    const curIdx = cur ? evs.findIndex((e) => e.id === cur.id) : 0;
+    const nextIdx = Math.max(0, Math.min(evs.length - 1, curIdx + delta));
+    const target = evs[nextIdx];
+    setSliceU(target.u, { eventId: target.id, keepEntity: true, focusCamera: true });
+  };
+  const focusNow = () => {
+    const targetU = model.nowU ?? 0.5;
+    setSliceU(targetU, { keepEntity: true, focusCamera: true });
+  };
+  const focusEvent = (eventId) => {
+    const target = model.events.find((e) => e.id === eventId);
+    if (!target) return;
+    setSliceU(target.u, { eventId: target.id, keepEntity: true, focusCamera: true });
+  };
+  mountDisc();
+  syncPills();
+  syncReadout();
+  renderInspector2();
+  startLazyLoad3D();
+  shell2.__st3dStats = () => glCtrl?.getStats() ?? null;
+  return {
+    stepMilestone,
+    focusNow,
+    focusEvent,
+    getStats: () => glCtrl?.getStats() ?? null,
+    getState: () => ({ ...state3 }),
+    captureSession: () => ({
+      sliceTick: uToTick(model, state3.sliceU),
+      selectedEntityId: state3.selectedEntityId,
+      selectedEventId: state3.selectedEventId,
+      windowHalfSpanUserSet,
+      camera: glCtrl?.getCameraSnapshot?.() ?? pendingCameraSnap
+    }),
+    destroy: () => {
+      if (destroyed) return;
+      destroyed = true;
+      loadSeq++;
+      shell2.removeEventListener("click", onShellClick);
+      shell2.removeEventListener("input", onShellInput);
+      shell2.removeEventListener("change", onShellInput);
+      disposeEntityCard();
+      discCtrl?.destroy();
+      discCtrl = null;
+      glCtrl?.destroy();
+      glCtrl = null;
+      delete shell2.__st3dStats;
+      shell2.remove();
     }
   };
 }
@@ -52004,6 +53689,7 @@ var GraphPanel = class {
     if (scope2 === "all") {
       this.livingWorldCache?.clear();
       this.overviewBuildCache?.clear();
+      this.spacetimeModelCache?.clear();
     }
     if (scope2 === "all" || scope2 === "compare") {
       this.projectionTracks = void 0;
@@ -52126,6 +53812,14 @@ var GraphPanel = class {
       if (mask && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) {
         ev.preventDefault();
         if (mask.dataset.maskKey) this.toggleSpoilerMask(mask.dataset.maskKey, true);
+        return;
+      }
+      if (this.mapSpacetime3D && this.spacetimePanel && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
+        const el = ev.target;
+        const tag3 = el?.tagName?.toUpperCase() || "";
+        if (tag3 === "INPUT" || tag3 === "TEXTAREA" || tag3 === "SELECT" || el?.isContentEditable) return;
+        ev.preventDefault();
+        this.spacetimePanel.stepMilestone(ev.key === "ArrowLeft" ? -1 : 1);
       }
     });
     this.el.addEventListener("focusout", (ev) => {
@@ -52155,6 +53849,9 @@ var GraphPanel = class {
   onRecordOrgGrowth;
   onRevertOrgGrowth;
   onEntityTimePointChange;
+  loadSpacetime3D;
+  getSpacetimeOrgScales;
+  onSliceTickChange;
   timelineCards = [];
   timelineSlotMap;
   expandedOrgIds;
@@ -52188,8 +53885,8 @@ var GraphPanel = class {
       slot.innerHTML = "";
     }
   }
-  mountTimelineInto(slot, entityId, entityKind2, opts) {
-    if (!this.getEntityTimeline || !entityId) return false;
+  mountTimelineCard(slot, entityId, entityKind2, opts) {
+    if (!this.getEntityTimeline || !entityId) return null;
     this.disposeTimelineSlot(slot);
     const mode = this.mode ?? "current";
     const spoilers = Boolean(this.loaded?.spoilers);
@@ -52197,9 +53894,9 @@ var GraphPanel = class {
     try {
       data = this.getEntityTimeline({ entityId, entityKind: entityKind2, mode, spoilers });
     } catch {
-      return false;
+      return null;
     }
-    if (!data) return false;
+    if (!data) return null;
     const readonly = Boolean(this.preview || mode === "pack");
     const refreshSlotAfterMutation = (focusTick) => {
       if (!slot.isConnected) return;
@@ -52233,7 +53930,10 @@ var GraphPanel = class {
       milestones: data.milestones,
       activeTick: opts?.activeTick ?? data.nowTick ?? void 0,
       getSnapshot: data.getSnapshot,
-      onTimePointChange: (eid, tick2, milestone) => this.onEntityTimePointChange?.(eid, tick2, milestone),
+      onTimePointChange: (eid, tick2, milestone) => {
+        opts?.onTimePointChange?.(tick2);
+        this.onEntityTimePointChange?.(eid, tick2, milestone);
+      },
       onRecordOrgGrowth: this.onRecordOrgGrowth ? async (orgId, payload2) => {
         await this.onRecordOrgGrowth?.(orgId, payload2);
         this.invalidateDataCaches("all");
@@ -52253,7 +53953,10 @@ var GraphPanel = class {
     this.timelineCards.push(ctrl);
     if (!this.timelineSlotMap) this.timelineSlotMap = /* @__PURE__ */ new Map();
     this.timelineSlotMap.set(slot, ctrl);
-    return true;
+    return ctrl;
+  }
+  mountTimelineInto(slot, entityId, entityKind2, opts) {
+    return Boolean(this.mountTimelineCard(slot, entityId, entityKind2, opts));
   }
   toggleOrgTimeline(btn7, entityId, forceOpen = false) {
     if (!entityId || !this.getEntityTimeline) return;
@@ -52447,6 +54150,7 @@ var GraphPanel = class {
       this.expandedOrgIds?.clear();
       this.expandedPersonIds?.clear();
       this.teardownNetCanvas();
+      this.teardownSpacetime3D();
       this.resize?.disconnect();
       this.storyObserver?.disconnect();
       this.storyObserver = void 0;
@@ -52483,7 +54187,6 @@ var GraphPanel = class {
       this.natureLimit = ROSTER_PAGE_SIZE;
       this.sharedOnly = false;
       this.includeCanonBase = false;
-      this.playedOnly = false;
       this.factionsView = false;
       this.factionsFilter = "all";
       this.focusedCommunityId = "";
@@ -52513,6 +54216,15 @@ var GraphPanel = class {
   selectedVertex = -1;
   focusedVertex = false;
   temporal = false;
+  spacetime3d = false;
+  spacetimeCanvasTheme = "deep";
+  st3dAutoAxial = true;
+  st3dFollowSlice = true;
+  st3dDiscCollapsedOverride = null;
+  spacetimePanel = null;
+  spacetimeSession = null;
+  activeSpacetimeSessionKey = "";
+  spacetimeModelCache;
   table = false;
   factionsView = false;
   factionsFilter = "all";
@@ -52521,6 +54233,24 @@ var GraphPanel = class {
   overviewLoaded = false;
   activeCommunityOverlay;
   saveView;
+  teardownSpacetime3D() {
+    if (this.spacetimePanel) {
+      if (this.activeSpacetimeSessionKey) {
+        try {
+          this.spacetimeSession = {
+            key: this.activeSpacetimeSessionKey,
+            ...this.spacetimePanel.captureSession()
+          };
+        } catch {
+        }
+      }
+      try {
+        this.spacetimePanel.destroy();
+      } catch {
+      }
+      this.spacetimePanel = null;
+    }
+  }
   teardownNetCanvas() {
     if (this.themeObserver) {
       this.themeObserver.disconnect();
@@ -52567,6 +54297,7 @@ var GraphPanel = class {
     this.expandedOrgIds?.clear();
     this.expandedPersonIds?.clear();
     this.teardownNetCanvas();
+    this.teardownSpacetime3D();
     this.resize?.disconnect();
     this.resize = void 0;
     this.storyObserver?.disconnect();
@@ -52603,7 +54334,18 @@ var GraphPanel = class {
     }
     if (typeof settings?.labels === "boolean") this.netSettings.labels = settings.labels;
     if (typeof settings?.temporal === "boolean") this.temporal = settings.temporal;
+    if (typeof settings?.spacetime3d === "boolean") {
+      this.spacetime3d = settings.spacetime3d;
+      if (this.spacetime3d) this.temporal = false;
+    } else if (settings?.temporal === true) {
+      this.spacetime3d = false;
+    }
     if (typeof settings?.table === "boolean") this.table = settings.table;
+    if (typeof settings?.playedOnly === "boolean") this.playedOnly = settings.playedOnly;
+    if (typeof settings?.st3dAutoAxial === "boolean") this.st3dAutoAxial = settings.st3dAutoAxial;
+    if (typeof settings?.st3dFollowSlice === "boolean") this.st3dFollowSlice = settings.st3dFollowSlice;
+    if (typeof settings?.st3dDiscCollapsed === "boolean") this.st3dDiscCollapsedOverride = settings.st3dDiscCollapsed;
+    if (settings?.st3dCanvasTheme === "deep" || settings?.st3dCanvasTheme === "daylight") this.spacetimeCanvasTheme = settings.st3dCanvasTheme;
     if (this.netCanvas) {
       const work = this.el.querySelector(".cn-work");
       if (work) {
@@ -52617,11 +54359,14 @@ var GraphPanel = class {
   get diagram() {
     return this.panel === "map" || this.panel === "relations";
   }
+  get mapSpacetime3D() {
+    return !this.comparing && this.panel === "map" && this.spacetime3d && !!this.loadSpacetime3D;
+  }
   get factionsActive() {
     return !this.comparing && this.panel === "relations" && this.factionsView && !!this.getCommunities;
   }
   get web() {
-    return !this.comparing && (this.panel === "map" ? !this.temporal : this.panel === "relations" && !this.table && !this.factionsActive);
+    return !this.comparing && (this.panel === "map" ? !this.temporal && !this.mapSpacetime3D : this.panel === "relations" && !this.table && !this.factionsActive);
   }
   communityOverview(spoilers) {
     if (!this.getCommunities) return null;
@@ -52687,7 +54432,7 @@ var GraphPanel = class {
   }
   mapNetworkEvents(view) {
     if (!view) return null;
-    if (this.mode === "current" && this.panel === "map" && this.web && this.playedOnly) {
+    if (this.mode === "current" && this.panel === "map" && (this.web || this.mapSpacetime3D) && this.playedOnly) {
       return filterPlayedEventsGraph(view);
     }
     return view;
@@ -52990,7 +54735,7 @@ var GraphPanel = class {
     return this.alignmentMarksCache;
   }
   isPackOrderFlow(pack2) {
-    return !this.comparing && this.mode === "pack" && this.panel === "map" && hasOrderFlow(pack2) && (pack2?.nodes.length ?? 0) <= 3;
+    return !this.comparing && !(this.spacetime3d && !!this.loadSpacetime3D) && this.mode === "pack" && this.panel === "map" && hasOrderFlow(pack2) && (pack2?.nodes.length ?? 0) <= 3;
   }
   resolveCompareView(d) {
     if (!this.comparing || this.panel !== "map" || !d.pack || !d.current || !hasOrderFlow(d.pack)) return "calendar";
@@ -53021,8 +54766,10 @@ var GraphPanel = class {
       </div>`;
     }
     if (this.isPackOrderFlow(this.loaded?.pack ?? null)) {
+      const btn3d = this.loadSpacetime3D ? `<button type="button" data-act="spacetime3d" aria-pressed="false">${esc5(t("netSpacetime3D"))}</button>` : "";
       return `<div class="cn-bar cg-compare-bar">
         <strong>\u539F\u4F5C\u987A\u4F4D\u56E0\u679C\u6D41</strong><span class="cg-compare-hint">\u6309\u4E3B\u7EBF\u987A\u4F4D\u5C55\u5F00\u56E0\u679C\u7F51\uFF08\u4E0D\u4F2A\u9020\u65E5\u5386\u65E5\u671F\uFF09\u3002\u70B9\u5E55\u6B21\u67E5\u770B\u524D\u56E0\u4E0E\u540E\u7EED\u3002</span>
+        ${btn3d}
         <button data-act="out" aria-label="${t("wlOut")}">\u2212</button><button data-act="in" aria-label="${t("wlIn")}">\uFF0B</button>
         <button data-act="fit">${t("graphFit")}</button><button data-act="net-focus">${t(focus2 ? "netExit" : "netFocus")}</button>
       </div>`;
@@ -53038,7 +54785,7 @@ var GraphPanel = class {
         modeSeg = `<div class="cn-mode-seg" role="group" aria-label="${esc5(t("netGraph"))}"><button type="button" data-act="net-paged" aria-pressed="${!this.netSettings.showAll}">${esc5(t("netPagedCount").replace("{n}", String(pageSize3)))}</button><button type="button" data-act="net-show-all" aria-pressed="${this.netSettings.showAll}">${esc5(t("netShowAllCount").replace("{n}", String(totalCount)))}</button>` + warnHtml + `</div>`;
       }
     }
-    const playedOnlyToggle = this.panel === "map" && this.web && !this.comparing && this.mode === "current" ? `<label class="cn-played-only" title="${esc5(t("netPlayedOnlyTip"))}"><input type="checkbox" class="cn-played-only-input" ${this.playedOnly ? "checked" : ""}><span>${esc5(t("netPlayedOnly"))}</span></label>` : "";
+    const playedOnlyToggle = this.panel === "map" && (this.web || this.mapSpacetime3D) && !this.comparing && this.mode === "current" ? `<label class="cn-played-only" title="${esc5(t("netPlayedOnlyTip"))}"><input type="checkbox" class="cn-played-only-input" ${this.playedOnly ? "checked" : ""}><span>${esc5(t("netPlayedOnly"))}</span></label>` : "";
     let commColorBtn = "";
     if (this.panel === "relations" && this.web && this.loaded && this.getCommunities) {
       const overview2 = this.communityOverview(this.loaded.spoilers);
@@ -53048,10 +54795,12 @@ var GraphPanel = class {
     }
     const aliasJump = this.panel === "relations" && this.onOpenAtlas ? `<button type="button" class="cg-alias-jump" data-act="open-atlas-aliases" title="${esc5(t("mergeAliasesTip"))}">${esc5(t("mergeAliasesJump"))}</button>` : "";
     const hasFactions = this.panel === "relations" && !!this.getCommunities;
-    const classicActive = this.panel === "map" ? !this.web : this.table && !this.factionsActive;
+    const classicActive = this.panel === "map" ? !this.web && !this.mapSpacetime3D : this.table && !this.factionsActive;
     const viewsHtml = hasFactions ? `<div class="cn-views"><button type="button" data-act="web"${this.web ? ' class="is-on"' : ""} aria-pressed="${this.web}">${t("netGraph")}</button>
       <button type="button" data-act="factions"${this.factionsActive ? ' class="is-on"' : ""} aria-pressed="${this.factionsActive}">${esc5(t("graph.factionsView"))}</button>
-      <button type="button" data-act="classic"${classicActive ? ' class="is-on"' : ""} aria-pressed="${classicActive}">${t("netTable")}</button></div>` : `<div class="cn-views"><button data-act="web" aria-pressed="${this.web}">${t("netGraph")}</button>
+      <button type="button" data-act="classic"${classicActive ? ' class="is-on"' : ""} aria-pressed="${classicActive}">${t("netTable")}</button></div>` : this.panel === "map" && !!this.loadSpacetime3D ? `<div class="cn-views"><button type="button" data-act="web"${this.web ? ' class="is-on"' : ""} aria-pressed="${this.web}">${t("netGraph")}</button>
+      <button type="button" data-act="classic"${classicActive ? ' class="is-on"' : ""} aria-pressed="${classicActive}">${t("netTime")}</button>
+      <button type="button" data-act="spacetime3d"${this.mapSpacetime3D ? ' class="is-on"' : ""} aria-pressed="${this.mapSpacetime3D}">${esc5(t("netSpacetime3D"))}</button></div>` : `<div class="cn-views"><button data-act="web" aria-pressed="${this.web}">${t("netGraph")}</button>
       <button data-act="classic" aria-pressed="${!this.web}">${t(this.panel === "map" ? "netTime" : "netTable")}</button></div>`;
     return `<div class="cn-bar">
       ${viewsHtml}
@@ -53237,6 +54986,8 @@ var GraphPanel = class {
       this.filter = defaultFilter();
       this.membersLimit = ROSTER_PAGE_SIZE;
       this.natureLimit = ROSTER_PAGE_SIZE;
+      this.spacetimeSession = null;
+      this.activeSpacetimeSessionKey = "";
       this.resetView();
     } else if (prevSpoilers !== void 0 && prevSpoilers !== d.spoilers) {
       this.membersLimit = ROSTER_PAGE_SIZE;
@@ -53256,6 +55007,7 @@ var GraphPanel = class {
   }
   renderPanel() {
     this.teardownNetCanvas();
+    this.teardownSpacetime3D();
     if (this.searchTimer) {
       clearTimeout(this.searchTimer);
       this.searchTimer = null;
@@ -53339,9 +55091,44 @@ var GraphPanel = class {
     }
     this.draw(previous, lwView);
   }
+  getSpacetimeSceneModel(sourceGraph, spoilers) {
+    const filterSig = [
+      this.mode,
+      spoilers ? "1" : "0",
+      this.playedOnly ? "1" : "0",
+      this.filter.view,
+      this.filter.arc || "",
+      [...this.filter.lanes].sort().join(","),
+      this.filter.erodedOnly ? "1" : "0",
+      this.filter.q.trim().toLowerCase()
+    ].join("|");
+    const cached = this.spacetimeModelCache?.get(filterSig);
+    if (cached) return cached;
+    let orgScaleTracks;
+    if (this.getSpacetimeOrgScales) {
+      const orgIds = collectGraphOrgIds(sourceGraph);
+      const ticks = selectOrgSampleTicks(sourceGraph, 12);
+      if (orgIds.length && ticks.length) {
+        try {
+          orgScaleTracks = this.getSpacetimeOrgScales(orgIds, ticks, { mode: this.mode, spoilers });
+        } catch {
+          orgScaleTracks = void 0;
+        }
+      }
+    }
+    const built = buildSpacetimeSceneModel(sourceGraph, {
+      mode: this.mode,
+      spoilers,
+      orgScaleTracks
+    });
+    if (!this.spacetimeModelCache) this.spacetimeModelCache = /* @__PURE__ */ new Map();
+    this.spacetimeModelCache.set(filterSig, built);
+    return built;
+  }
   draw(previous, preloadedLw) {
     this.disposeTimelineCards();
     this.teardownNetCanvas();
+    this.teardownSpacetime3D();
     this.overview?.dispose();
     this.overview = void 0;
     if (this.hugeResizeTimer) {
@@ -53590,6 +55377,72 @@ var GraphPanel = class {
         canvas.innerHTML = this.firstSvg(this.filtered, laid.topLayout);
         this.bindCanvas();
         if (this.selected) this.select(this.selected);
+      }
+    } else if (this.mapSpacetime3D) {
+      const baseGraph = view ?? g;
+      const mapSource = baseGraph && this.mode === "current" && this.playedOnly ? this.mapNetworkEvents(baseGraph) : baseGraph;
+      const hasOrderFallback = Boolean(mapSource?.order?.scenes?.length);
+      if (!mapSource || !mapSource.nodes.length && !hasOrderFallback) {
+        if (this.mode === "current" && this.playedOnly && baseGraph && baseGraph.nodes.length > 0) {
+          canvas.innerHTML = `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card"><p>${esc5(t("netPlayedOnlyEmpty"))}</p><div class="cg-empty-actions"><button type="button" class="cn-clear-played-only" data-act="clear-played-only">${esc5(t("netPlayedOnlyShowAll"))}</button></div></div></div>`;
+        } else {
+          canvas.innerHTML = `<div class="cg-empty">${t(view ? "wlEmpty" : "graphNoData")}${view && (this.activeFilters || this.filter.q) ? `<button data-act="reset">${t("wlReset")}</button>` : ""}</div>`;
+        }
+      } else {
+        const sceneModel = this.getSpacetimeSceneModel(mapSource, d.spoilers);
+        const sessionKey = [
+          this.mode,
+          this.preview ? this.loaded?.preview || "preview" : "live",
+          this.playedOnly ? "1" : "0",
+          sceneModel.minTick,
+          sceneModel.maxTick,
+          sceneModel.events.length,
+          sceneModel.events[0]?.id || "",
+          sceneModel.events[sceneModel.events.length - 1]?.id || ""
+        ].join("|");
+        this.activeSpacetimeSessionKey = sessionKey;
+        const initialSession = this.spacetimeSession?.key === sessionKey ? this.spacetimeSession : null;
+        this.spacetimePanel = mountSpacetimePanel(canvas, {
+          model: sceneModel,
+          loadSpacetime3D: this.loadSpacetime3D,
+          mountEntityTimeline: this.getEntityTimeline ? (slot, entityId, entityKind2, tOpts) => this.mountTimelineCard(slot, entityId, entityKind2, {
+            compact: true,
+            activeTick: tOpts.activeTick,
+            onTimePointChange: tOpts.onTimePointChange
+          }) : void 0,
+          onFallbackTo2D: (persistDisable) => {
+            this.spacetime3d = false;
+            this.temporal = false;
+            if (persistDisable) this.saveView?.({ temporal: false, spacetime3d: false });
+            this.resetView();
+            this.renderPanel();
+          },
+          onSliceTickChange: this.onSliceTickChange,
+          onJumpFloor: this.onJumpFloor,
+          onOpenEventDetail: (eventId) => this.select(eventId, true),
+          initialCanvasTheme: this.spacetimeCanvasTheme,
+          onCanvasThemeChange: (th) => {
+            this.spacetimeCanvasTheme = th;
+            this.saveView?.({ st3dCanvasTheme: th });
+          },
+          initialAutoAxisAlign: this.st3dAutoAxial,
+          onAutoAxisAlignChange: (v) => {
+            this.st3dAutoAxial = v;
+            this.saveView?.({ st3dAutoAxial: v });
+          },
+          initialFollowSlice: this.st3dFollowSlice,
+          onFollowSliceChange: (v) => {
+            this.st3dFollowSlice = v;
+            this.saveView?.({ st3dFollowSlice: v });
+          },
+          initialDiscCollapsed: this.st3dDiscCollapsedOverride !== null ? this.st3dDiscCollapsedOverride : void 0,
+          onDiscCollapsedChange: (v) => {
+            this.st3dDiscCollapsedOverride = v;
+            this.saveView?.({ st3dDiscCollapsed: v });
+          },
+          initialSession,
+          narrow: this.narrow()
+        });
       }
     } else if (!view || !view.nodes.length) {
       canvas.innerHTML = `<div class="cg-empty">${this.mode === "pack" && g && !g.nodes.length ? g.order ? "\u539F\u4F5C\u5267\u60C5\u89C1\u4E0A\u65B9\u987A\u4F4D\uFF0C\u5F53\u524D\u6CA1\u6709\u5355\u72EC\u6309\u65E5\u671F\u6392\u5217\u7684\u4E8B\u4EF6\u3002" : "\u539F\u4F5C\u4E8B\u4EF6\u4E3A\u7A7A\u3002\u8BF7\u5728\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u6253\u5F00\u300C\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u52A0\u5165\u672C\u5C40\u3002" : t(view ? "wlEmpty" : "graphNoData")}
@@ -54831,7 +56684,7 @@ var GraphPanel = class {
   }
   onInput(ev) {
     const tg = ev.target;
-    if (tg?.closest?.(".etc-card")) return;
+    if (tg?.closest?.(".etc-card") || tg?.closest?.(".st3d-shell")) return;
     if (tg.classList.contains("cg-cluster-search")) {
       if (ev.isComposing || ev.type === "change") return;
       if (tg.value === (tg.dataset.lastQuery ?? "")) return;
@@ -54864,6 +56717,7 @@ var GraphPanel = class {
     }
     if (tg.classList.contains("cn-played-only-input")) {
       this.playedOnly = tg.checked;
+      this.saveView?.({ playedOnly: this.playedOnly });
       this.netSettings.page = 0;
       this.selected = null;
       this.selectedVertex = -1;
@@ -55393,6 +57247,7 @@ var GraphPanel = class {
     if (act === "clear-played-only") {
       if (this.playedOnly) {
         this.playedOnly = false;
+        this.saveView?.({ playedOnly: false });
         this.resetView();
         this.renderPanel();
       }
@@ -55425,10 +57280,21 @@ var GraphPanel = class {
       }
       return;
     }
+    if (act === "spacetime3d" && this.panel === "map" && !this.comparing && !!this.loadSpacetime3D) {
+      if (!this.spacetime3d) {
+        this.spacetime3d = true;
+        this.temporal = false;
+        this.saveView?.({ temporal: false, spacetime3d: true });
+        this.resetView();
+        this.renderPanel();
+      }
+      return;
+    }
     if (act === "web" || act === "classic") {
       if (this.panel === "map") {
+        this.spacetime3d = false;
         this.temporal = act === "classic";
-        this.saveView?.({ temporal: act === "classic" });
+        this.saveView?.({ temporal: act === "classic", spacetime3d: false });
       } else {
         this.factionsView = false;
         this.table = act === "classic";
@@ -55551,6 +57417,10 @@ var GraphPanel = class {
       }
       if (this.narrow()) this.selected = null;
       this.renderPanel();
+      return;
+    }
+    if (act === "now" && this.mapSpacetime3D && this.spacetimePanel) {
+      this.spacetimePanel.focusNow();
       return;
     }
     if (b?.dataset.scope || act === "reset" || act === "now") {
@@ -82966,6 +84836,42 @@ ${lines2.join("\n")}`;
     if (!sliceInput) return [];
     return sampleEntityTrack(sliceInput, entityIds, ticks, { ...opts, includeAssets: true });
   }
+  /** M25: Fast batch organization scale sampler across up to 12 ticks (0 LLM calls, <= 1 readTranscript). */
+  spacetimeOrgScales(orgIds, ticks, opts) {
+    const out = /* @__PURE__ */ new Map();
+    const uniqueOrgIds = Array.from(new Set(orgIds.filter((id2) => typeof id2 === "string" && id2.length > 0))).sort();
+    const rawTicks = Array.from(new Set(ticks.filter((t2) => Number.isFinite(t2)))).sort((a, b) => a - b);
+    if (!uniqueOrgIds.length || !rawTicks.length) return out;
+    const sampledTicks = rawTicks.length <= 12 ? rawTicks : Array.from({ length: 12 }, (_, i) => rawTicks[Math.round(i / 11 * (rawTicks.length - 1))]);
+    const uniqueSampledTicks = [];
+    for (const t2 of sampledTicks) {
+      if (!uniqueSampledTicks.length || uniqueSampledTicks[uniqueSampledTicks.length - 1] !== t2) {
+        uniqueSampledTicks.push(t2);
+      }
+    }
+    const sliceInput = this.buildEntitySliceInput(opts.mode, true);
+    if (!sliceInput) return out;
+    for (const id2 of uniqueOrgIds) out.set(id2, []);
+    for (const t2 of uniqueSampledTicks) {
+      const scales = batchEvaluateOrgScalesAt(
+        sliceInput,
+        uniqueOrgIds,
+        { tick: t2 },
+        { mode: opts.mode, spoilers: opts.spoilers, includeAssets: true, computePeak: false }
+      );
+      for (const id2 of uniqueOrgIds) {
+        const s = scales.get(id2);
+        if (!s) continue;
+        out.get(id2).push({
+          tick: t2,
+          scaleWeight: s.scaleWeight,
+          tier: s.tier,
+          dissolved: s.dissolved
+        });
+      }
+    }
+    return out;
+  }
   /** M24 Track 2: Record a replay-safe, floor-anchored organization scale/dissolution/territory change (0 LLM calls, 0 notices). */
   async recordOrgGrowth(orgId, payload2) {
     if (this.opActive) return false;
@@ -92000,6 +93906,38 @@ function panelStore(panel2) {
   return { read: read2, write, sameOwner: () => user2 === owner(), get unavailable() {
     return unavailable || !current();
   } };
+}
+function localPanelStore(panel2) {
+  function owner() {
+    try {
+      return account();
+    } catch {
+      return "";
+    }
+  }
+  const user2 = owner(), key2 = "canon-panel-local.v1." + user2 + "." + panel2;
+  const current = () => !!user2 && user2 === owner();
+  function read2() {
+    if (!current()) return;
+    try {
+      const raw2 = localStorage.getItem(key2);
+      if (raw2 === null) return;
+      const v = JSON.parse(raw2);
+      if (v && typeof v === "object" && !Array.isArray(v)) return v;
+    } catch {
+    }
+  }
+  function write(values) {
+    if (!current()) return false;
+    try {
+      const next = { ...read2() ?? {}, ...values };
+      localStorage.setItem(key2, JSON.stringify(next));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return { read: read2, write };
 }
 function modelId(v) {
   return typeof v === "string" && /^(?:story|flash|profile:[^\s\u0000-\u001f]{1,256})$/u.test(v);
@@ -127536,11 +129474,13 @@ function confirmDialog(message, title3 = "\u8BF7\u786E\u8BA4") {
     cancel.focus?.();
   });
 }
-function mountUi(engine2, host2, settings, lock2) {
+var hostModuleUrl = "";
+function mountUi(engine2, host2, settings, lock2, moduleUrl) {
   E = engine2;
   H2 = host2;
   getSettings = settings;
   getLock = lock2;
+  if (moduleUrl) hostModuleUrl = moduleUrl;
   ensureFeedbackStyle();
   installHostThemeSync();
   host2.promptPolicy = () => activePrompts(host2, settings());
@@ -127696,6 +129636,27 @@ function mountTopButton() {
     }
   }, (spoilers, scope2, includeCanonBase) => E.relationshipMap(scope2, spoilers, includeCanonBase));
   const graphPrefs = panelStore("graph");
+  const graphLocalPrefs = localPanelStore("graph");
+  const SYNCED_GRAPH_KEYS = /* @__PURE__ */ new Set(["light", "labels", "temporal", "table"]);
+  const initialGraphPrefs = (() => {
+    const synced = graphPrefs.read() ?? {};
+    const local = graphLocalPrefs.read() ?? {};
+    const leaked = {};
+    const cleaned = {};
+    let hadLeaked = false;
+    for (const [k, v] of Object.entries(synced)) {
+      if (k === "model" || SYNCED_GRAPH_KEYS.has(k)) cleaned[k] = v;
+      else {
+        leaked[k] = v;
+        hadLeaked = true;
+      }
+    }
+    if (hadLeaked) {
+      graphLocalPrefs.write({ ...leaked, ...local });
+      graphPrefs.write(cleaned, true);
+    }
+    return { ...cleaned, ...leaked, ...local };
+  })();
   graphPanel.alignmentEditor = {
     review: async (data) => {
       const id2 = graphPrefs.read()?.model;
@@ -127720,7 +129681,16 @@ function mountTopButton() {
     preview: (edits, base2) => E.previewOverviewEdit(edits, base2),
     save: (preview3) => E.saveOverviewEdit(preview3, true)
   };
-  graphPanel.configureView(graphPrefs.read(), (view) => graphPrefs.write(view));
+  graphPanel.configureView(initialGraphPrefs, (view) => {
+    const syncedPatch = {};
+    const localPatch = {};
+    for (const [k, v] of Object.entries(view)) {
+      if (SYNCED_GRAPH_KEYS.has(k)) syncedPatch[k] = v;
+      else localPatch[k] = v;
+    }
+    if (Object.keys(syncedPatch).length) graphPrefs.write(syncedPatch);
+    if (Object.keys(localPatch).length) graphLocalPrefs.write(localPatch);
+  });
   graphPanel.onPreviewEnd = () => {
     packPreview = null;
     const back = resumeStudio;
@@ -127888,6 +129858,38 @@ function mountTopButton() {
       }
     } catch (e) {
       reportError("org-growth-revert", e);
+    }
+  };
+  let spacetime3dPromise = null;
+  graphPanel.loadSpacetime3D = () => {
+    if (!spacetime3dPromise) {
+      spacetime3dPromise = (async () => {
+        const base2 = hostModuleUrl || (typeof location !== "undefined" ? location.href : "");
+        const target = new URL("./spacetime-3d.mjs", base2);
+        if (typeof location !== "undefined" && (location.protocol === "http:" || location.protocol === "https:") && target.origin !== location.origin) {
+          throw new Error("Blocked cross-origin spacetime-3d module");
+        }
+        const modUrl = target.href;
+        const mod = await import(
+          /* @vite-ignore */
+          modUrl
+        );
+        if (!mod || typeof mod.mountSpacetime3D !== "function") {
+          throw new Error("Invalid spacetime-3d module exports");
+        }
+        return mod;
+      })().catch((err) => {
+        spacetime3dPromise = null;
+        throw err;
+      });
+    }
+    return spacetime3dPromise;
+  };
+  graphPanel.getSpacetimeOrgScales = (orgIds, ticks, opts) => {
+    try {
+      return E.spacetimeOrgScales?.(orgIds, ticks, opts) ?? /* @__PURE__ */ new Map();
+    } catch {
+      return /* @__PURE__ */ new Map();
     }
   };
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, "graph"));
@@ -131305,7 +133307,7 @@ async function init() {
     refreshUi();
   });
   installUiGuards();
-  mountUi(engine, host, () => globalSettings(), () => lock);
+  mountUi(engine, host, () => globalSettings(), () => lock, import.meta.url);
   if (c.getCurrentChatId?.()) void loadChat();
   console.log(`[CanonEngine] ${ENGINE_RELEASE} loaded`);
   setTimeout(() => {

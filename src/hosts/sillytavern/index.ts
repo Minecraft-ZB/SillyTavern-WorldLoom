@@ -398,7 +398,7 @@ async function init() {
     refreshUi();
   });
   installUiGuards();
-  mountUi(engine, host, () => globalSettings(), () => lock);
+  mountUi(engine, host, () => globalSettings(), () => lock, import.meta.url);
   if (c.getCurrentChatId?.()) void loadChat();
   console.log(`[CanonEngine] ${ENGINE_RELEASE} loaded`);
   // installed from main, not a release: say so once per commit (after the page has settled)

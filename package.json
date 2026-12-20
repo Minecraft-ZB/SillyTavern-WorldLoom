@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "gen:validators": "node scripts/gen-validators.mjs",
-    "build": "node scripts/check-boundary.mjs && node scripts/gen-validators.mjs && node scripts/build.mjs && node scripts/build-core.mjs && node scripts/build-cli.mjs",
+    "build": "node scripts/check-boundary.mjs && node scripts/gen-validators.mjs && node scripts/build.mjs && node scripts/build-core.mjs && node scripts/build-cli.mjs && node scripts/build-spacetime3d.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/check-boundary.mjs && vitest run",
     "e2e:worldline": "node tests/e2e/worldline.mjs",
@@ -23,9 +23,11 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
+    "@types/three": "^0.187.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "esbuild": "^0.28.2",
+    "three": "^0.187.0",
     "typescript": "^7.0.2",
     "vitest": "^5.0.4"
   },

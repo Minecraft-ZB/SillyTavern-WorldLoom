@@ -1,4 +1,4 @@
-import {modelId,panelStore} from './panel-preferences';
+import {localPanelStore,modelId,panelStore} from './panel-preferences';
 import {reviewChannel,reviewModels} from './alignment-channel';
 import {reviewBooks} from './alignment-books';
 import { openPrompts, activePrompts } from './prompt-ui';
@@ -14,7 +14,7 @@ import {createGuide,chatSize,guideKey} from './guide';
 import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 // Small persistent UI: status pill near the composer, settings drawer, binding wizard,
 // on-demand inspector (spoilers behind a toggle), per-variant banners and conflict markers.
-import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type EngineSettings, type HardAnchorPolicy, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type WorldbookBaseline, timelineData } from '../../core';
+import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type EngineSettings, type HardAnchorPolicy, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
 import { ctx, NS, gen, isGenuineSystem } from './st';
@@ -625,8 +625,10 @@ export function confirmDialog(message: string, title = '请确认'): Promise<boo
   });
 }
 
-export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getSettings, lock: typeof getLock) {
+let hostModuleUrl = '';
+export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getSettings, lock: typeof getLock, moduleUrl?: string) {
   E = engine; H = host; getSettings = settings; getLock = lock;
+  if (moduleUrl) hostModuleUrl = moduleUrl;
   ensureFeedbackStyle();
   installHostThemeSync();
   host.promptPolicy=()=>activePrompts(host,settings());
@@ -712,6 +714,24 @@ function mountTopButton() {
     } catch (e) { reportError('graph', e); }
   }, (id) => { try { return E.linkCandidates(id); } catch { return []; } }, (sp) => { try { return E.membershipView(sp); } catch { return null; } }, (sp) => { try { return E.natureView(sp); } catch { return null; } }, (spoilers,scope,includeCanonBase) => E.relationshipMap(scope,spoilers,includeCanonBase));
   const graphPrefs=panelStore('graph');
+  const graphLocalPrefs=localPanelStore('graph');
+  const SYNCED_GRAPH_KEYS=new Set(['light','labels','temporal','table']);
+  const initialGraphPrefs=(()=>{
+    const synced=graphPrefs.read()??{};
+    const local=graphLocalPrefs.read()??{};
+    const leaked:Record<string,unknown>={};
+    const cleaned:Record<string,unknown>={};
+    let hadLeaked=false;
+    for(const [k,v] of Object.entries(synced)){
+      if(k==='model'||SYNCED_GRAPH_KEYS.has(k))cleaned[k]=v;
+      else {leaked[k]=v;hadLeaked=true;}
+    }
+    if(hadLeaked){
+      graphLocalPrefs.write({...leaked,...local});
+      graphPrefs.write(cleaned,true);
+    }
+    return {...cleaned,...leaked,...local};
+  })();
   graphPanel.alignmentEditor={
     review:async data=>{
       // "graph.model" is part of the existing account sync contract.
@@ -736,7 +756,16 @@ function mountTopButton() {
     preview:(edits,base)=>E.previewOverviewEdit(edits,base),
     save:preview=>E.saveOverviewEdit(preview,true),
   };
-  graphPanel.configureView(graphPrefs.read(),view=>graphPrefs.write(view));
+  graphPanel.configureView(initialGraphPrefs,view=>{
+    const syncedPatch:Record<string,unknown>={};
+    const localPatch:Record<string,unknown>={};
+    for(const [k,v] of Object.entries(view)){
+      if(SYNCED_GRAPH_KEYS.has(k))syncedPatch[k]=v;
+      else localPatch[k]=v;
+    }
+    if(Object.keys(syncedPatch).length)graphPrefs.write(syncedPatch);
+    if(Object.keys(localPatch).length)graphLocalPrefs.write(localPatch);
+  });
   graphPanel.onPreviewEnd = () => {
     packPreview = null;
     const back = resumeStudio;
@@ -894,6 +923,39 @@ function mountTopButton() {
       }
     } catch (e) {
       reportError('org-growth-revert', e);
+    }
+  };
+  let spacetime3dPromise: Promise<Spacetime3DMountApi> | null = null;
+  graphPanel.loadSpacetime3D = () => {
+    if (!spacetime3dPromise) {
+      spacetime3dPromise = (async () => {
+        const base = hostModuleUrl || (typeof location !== 'undefined' ? location.href : '');
+        const target = new URL('./spacetime-3d.mjs', base);
+        if (
+          typeof location !== 'undefined'
+          && (location.protocol === 'http:' || location.protocol === 'https:')
+          && target.origin !== location.origin
+        ) {
+          throw new Error('Blocked cross-origin spacetime-3d module');
+        }
+        const modUrl = target.href;
+        const mod = await import(/* @vite-ignore */ modUrl);
+        if (!mod || typeof mod.mountSpacetime3D !== 'function') {
+          throw new Error('Invalid spacetime-3d module exports');
+        }
+        return mod as Spacetime3DMountApi;
+      })().catch((err) => {
+        spacetime3dPromise = null;
+        throw err;
+      });
+    }
+    return spacetime3dPromise;
+  };
+  graphPanel.getSpacetimeOrgScales = (orgIds, ticks, opts) => {
+    try {
+      return E.spacetimeOrgScales?.(orgIds, ticks, opts) ?? new Map();
+    } catch {
+      return new Map();
     }
   };
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, 'graph'));

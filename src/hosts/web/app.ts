@@ -2,7 +2,7 @@
 // composer, the turn's status) and the engine's own timeline window and inspector. Everything stays in the browser.
 import {
   CanonEngine, DEFAULT_SETTINGS, GraphPanel, createInspector, formatTick, formatUsd, labelForError, parseOriginLabel, setLang, t as coreT, timelineData,
-  type ChatMsg, type EngineSettings,
+  type ChatMsg, type EngineSettings, type Spacetime3DMountApi,
 } from '../../core';
 import { WebHost } from './host';
 import { PROVIDERS, WebModel, type Connection } from './model';
@@ -212,6 +212,51 @@ graph.onRevertOrgGrowth = async (orgId, recordId) => {
     toast('error', (e as Error).message);
   }
 };
+let webSpacetime3dPromise: Promise<Spacetime3DMountApi> | null = null;
+graph.loadSpacetime3D = () => {
+  if (!webSpacetime3dPromise) {
+    webSpacetime3dPromise = (async () => {
+      const target = new URL('./spacetime-3d.mjs', import.meta.url);
+      if (
+        typeof location !== 'undefined'
+        && (location.protocol === 'http:' || location.protocol === 'https:')
+        && target.origin !== location.origin
+      ) {
+        throw new Error('Blocked cross-origin spacetime-3d module');
+      }
+      const modUrl = target.href;
+      const mod = await import(/* @vite-ignore */ modUrl);
+      if (!mod || typeof mod.mountSpacetime3D !== 'function') {
+        throw new Error('Invalid spacetime-3d module exports');
+      }
+      return mod as Spacetime3DMountApi;
+    })().catch((err) => {
+      webSpacetime3dPromise = null;
+      throw err;
+    });
+  }
+  return webSpacetime3dPromise;
+};
+graph.getSpacetimeOrgScales = (orgIds, ticks, opts) => {
+  try {
+    return engine.spacetimeOrgScales?.(orgIds, ticks, opts) ?? new Map();
+  } catch {
+    return new Map();
+  }
+};
+{
+  const GKEY = 'canon-play-graph-view-v1';
+  let savedView: Record<string, unknown> = {};
+  try {
+    const raw = localStorage.getItem(GKEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) savedView = parsed;
+  } catch { /* ignore */ }
+  graph.configureView(savedView, (patch) => {
+    savedView = { ...savedView, ...patch };
+    try { localStorage.setItem(GKEY, JSON.stringify(savedView)); } catch { /* ignore */ }
+  });
+}
 
 const inspector = createInspector({
   engine: () => engine,

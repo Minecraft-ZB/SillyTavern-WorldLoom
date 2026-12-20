@@ -30,6 +30,22 @@ import {
   type NetworkCanvasController,
 } from './network-canvas';
 import {
+  buildSpacetimeSceneModel,
+  collectGraphOrgIds,
+  selectOrgSampleTicks,
+} from './spacetime-model';
+import {
+  mountSpacetimePanel,
+  type SpacetimePanelController,
+  type SpacetimePanelSessionState,
+} from './spacetime-panel';
+import type {
+  Spacetime3DMountApi,
+  SpacetimeCanvasTheme,
+  SpacetimeOrgScalePoint,
+  SpacetimeSceneModel,
+} from './spacetime-contract';
+import {
   mountEntityTimelineCard,
   orgScaleTierLabel,
   type EntityTimelineCardController,
@@ -1217,6 +1233,7 @@ export class GraphPanel {
     if (scope === 'all') {
       this.livingWorldCache?.clear();
       this.overviewBuildCache?.clear();
+      this.spacetimeModelCache?.clear();
     }
     if (scope === 'all' || scope === 'compare') {
       this.projectionTracks = undefined;
@@ -1339,6 +1356,14 @@ export class GraphPanel {
       if (mask && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar')) {
         ev.preventDefault();
         if (mask.dataset.maskKey) this.toggleSpoilerMask(mask.dataset.maskKey, true);
+        return;
+      }
+      if (this.mapSpacetime3D && this.spacetimePanel && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+        const el = ev.target as HTMLElement | null;
+        const tag = el?.tagName?.toUpperCase() || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+        ev.preventDefault();
+        this.spacetimePanel.stepMilestone(ev.key === 'ArrowLeft' ? -1 : 1);
       }
     });
     this.el.addEventListener('focusout', (ev) => {
@@ -1367,6 +1392,13 @@ export class GraphPanel {
   onRecordOrgGrowth?: (orgId: string, payload: OrgGrowthMutationPayload) => void | Promise<void>;
   onRevertOrgGrowth?: (orgId: string, recordId?: string) => void | Promise<void>;
   onEntityTimePointChange?: (entityId: string, tick: number, milestone: EntityTimelineMilestone) => void;
+  loadSpacetime3D?: () => Promise<Spacetime3DMountApi>;
+  getSpacetimeOrgScales?: (
+    orgIds: string[],
+    ticks: number[],
+    opts: { mode: 'current' | 'pack'; spoilers: boolean },
+  ) => Map<string, SpacetimeOrgScalePoint[]>;
+  onSliceTickChange?: (tick: number, u: number, conduitId: string) => void;
   private timelineCards: EntityTimelineCardController[] = [];
   private timelineSlotMap?: Map<HTMLElement, EntityTimelineCardController>;
   private expandedOrgIds?: Set<string>;
@@ -1397,13 +1429,13 @@ export class GraphPanel {
     }
   }
 
-  private mountTimelineInto(
+  private mountTimelineCard(
     slot: HTMLElement,
     entityId: string,
     entityKind: EntityTimelineKind,
-    opts?: { compact?: boolean; activeTick?: number },
-  ): boolean {
-    if (!this.getEntityTimeline || !entityId) return false;
+    opts?: { compact?: boolean; activeTick?: number; onTimePointChange?: (tick: number) => void },
+  ): EntityTimelineCardController | null {
+    if (!this.getEntityTimeline || !entityId) return null;
     this.disposeTimelineSlot(slot);
     const mode = this.mode ?? 'current';
     const spoilers = Boolean(this.loaded?.spoilers);
@@ -1411,9 +1443,9 @@ export class GraphPanel {
     try {
       data = this.getEntityTimeline({ entityId, entityKind, mode, spoilers });
     } catch {
-      return false;
+      return null;
     }
-    if (!data) return false;
+    if (!data) return null;
     const readonly = Boolean(this.preview || mode === 'pack');
     const refreshSlotAfterMutation = (focusTick?: number) => {
       if (!slot.isConnected) return;
@@ -1447,7 +1479,10 @@ export class GraphPanel {
       milestones: data.milestones,
       activeTick: opts?.activeTick ?? data.nowTick ?? undefined,
       getSnapshot: data.getSnapshot,
-      onTimePointChange: (eid, tick, milestone) => this.onEntityTimePointChange?.(eid, tick, milestone),
+      onTimePointChange: (eid, tick, milestone) => {
+        opts?.onTimePointChange?.(tick);
+        this.onEntityTimePointChange?.(eid, tick, milestone);
+      },
       onRecordOrgGrowth: this.onRecordOrgGrowth
         ? async (orgId, payload) => {
             await this.onRecordOrgGrowth?.(orgId, payload);
@@ -1471,7 +1506,16 @@ export class GraphPanel {
     this.timelineCards.push(ctrl);
     if (!this.timelineSlotMap) this.timelineSlotMap = new Map();
     this.timelineSlotMap.set(slot, ctrl);
-    return true;
+    return ctrl;
+  }
+
+  private mountTimelineInto(
+    slot: HTMLElement,
+    entityId: string,
+    entityKind: EntityTimelineKind,
+    opts?: { compact?: boolean; activeTick?: number },
+  ): boolean {
+    return Boolean(this.mountTimelineCard(slot, entityId, entityKind, opts));
   }
 
   private toggleOrgTimeline(btn: HTMLElement, entityId: string, forceOpen = false) {
@@ -1661,6 +1705,7 @@ export class GraphPanel {
       this.expandedOrgIds?.clear();
       this.expandedPersonIds?.clear();
       this.teardownNetCanvas();
+      this.teardownSpacetime3D();
       this.resize?.disconnect();
       this.storyObserver?.disconnect();
       this.storyObserver = undefined;
@@ -1690,7 +1735,6 @@ export class GraphPanel {
       this.natureLimit = ROSTER_PAGE_SIZE;
       this.sharedOnly = false;
       this.includeCanonBase = false;
-      this.playedOnly = false;
       this.factionsView = false;
       this.factionsFilter = 'all';
       this.focusedCommunityId = '';
@@ -1721,6 +1765,15 @@ export class GraphPanel {
   private selectedVertex = -1;
   private focusedVertex = false;
   private temporal = false;
+  private spacetime3d = false;
+  private spacetimeCanvasTheme: SpacetimeCanvasTheme = 'deep';
+  private st3dAutoAxial = true;
+  private st3dFollowSlice = true;
+  private st3dDiscCollapsedOverride: boolean | null = null;
+  private spacetimePanel: SpacetimePanelController | null = null;
+  private spacetimeSession: ({ key: string } & SpacetimePanelSessionState) | null = null;
+  private activeSpacetimeSessionKey = '';
+  private spacetimeModelCache?: Map<string, SpacetimeSceneModel>;
   private table = false;
   private factionsView = false;
   private factionsFilter: 'all' | 'conflict' | 'bridges' = 'all';
@@ -1728,7 +1781,22 @@ export class GraphPanel {
   private cachedOverview: FactionOverview | null = null;
   private overviewLoaded = false;
   private activeCommunityOverlay?: NetworkCommunityOverlay;
-  private saveView?: (settings:Record<string,boolean>)=>void;
+  private saveView?: (settings:Record<string,boolean|string>)=>void;
+
+  private teardownSpacetime3D() {
+    if (this.spacetimePanel) {
+      if (this.activeSpacetimeSessionKey) {
+        try {
+          this.spacetimeSession = {
+            key: this.activeSpacetimeSessionKey,
+            ...this.spacetimePanel.captureSession(),
+          };
+        } catch { /* ignore */ }
+      }
+      try { this.spacetimePanel.destroy(); } catch { /* ignore */ }
+      this.spacetimePanel = null;
+    }
+  }
 
   private teardownNetCanvas() {
     if (this.themeObserver) {
@@ -1781,6 +1849,7 @@ export class GraphPanel {
     this.expandedOrgIds?.clear();
     this.expandedPersonIds?.clear();
     this.teardownNetCanvas();
+    this.teardownSpacetime3D();
     this.resize?.disconnect();
     this.resize = undefined;
     this.storyObserver?.disconnect();
@@ -1798,7 +1867,9 @@ export class GraphPanel {
     if (this.lightOverride !== null) return this.lightOverride;
     return detectCanvasLightTheme(this.el);
   }
-  configureView(settings:Record<string,unknown>|undefined,save:(settings:Record<string,boolean>)=>void){
+  configureView(settings:Record<string,unknown>|undefined,save:(settings:Record<string,boolean>)=>void):void;
+  configureView(settings:Record<string,unknown>|undefined,save:(settings:Record<string,boolean|string>)=>void):void;
+  configureView(settings:Record<string,unknown>|undefined,save:(settings:Record<string,any>)=>void){
     this.saveView=save;
     if(typeof settings?.light==='boolean'){
       this.lightOverride=settings.light;
@@ -1809,7 +1880,18 @@ export class GraphPanel {
     }
     if(typeof settings?.labels==='boolean')this.netSettings.labels=settings.labels;
     if(typeof settings?.temporal==='boolean')this.temporal=settings.temporal;
+    if(typeof settings?.spacetime3d==='boolean'){
+      this.spacetime3d=settings.spacetime3d;
+      if(this.spacetime3d)this.temporal=false;
+    } else if(settings?.temporal===true) {
+      this.spacetime3d=false;
+    }
     if(typeof settings?.table==='boolean')this.table=settings.table;
+    if(typeof settings?.playedOnly==='boolean')this.playedOnly=settings.playedOnly;
+    if(typeof settings?.st3dAutoAxial==='boolean')this.st3dAutoAxial=settings.st3dAutoAxial;
+    if(typeof settings?.st3dFollowSlice==='boolean')this.st3dFollowSlice=settings.st3dFollowSlice;
+    if(typeof settings?.st3dDiscCollapsed==='boolean')this.st3dDiscCollapsedOverride=settings.st3dDiscCollapsed;
+    if(settings?.st3dCanvasTheme==='deep'||settings?.st3dCanvasTheme==='daylight')this.spacetimeCanvasTheme=settings.st3dCanvasTheme;
     if (this.netCanvas) {
       const work = this.el.querySelector<HTMLElement>('.cn-work');
       if (work) {
@@ -1821,8 +1903,9 @@ export class GraphPanel {
     }
   }
   private get diagram() { return this.panel === 'map' || this.panel === 'relations'; }
+  private get mapSpacetime3D() { return !this.comparing && this.panel === 'map' && this.spacetime3d && !!this.loadSpacetime3D; }
   private get factionsActive() { return !this.comparing && this.panel === 'relations' && this.factionsView && !!this.getCommunities; }
-  private get web() { return !this.comparing && (this.panel === 'map' ? !this.temporal : this.panel === 'relations' && !this.table && !this.factionsActive); }
+  private get web() { return !this.comparing && (this.panel === 'map' ? !this.temporal && !this.mapSpacetime3D : this.panel === 'relations' && !this.table && !this.factionsActive); }
   private communityOverview(spoilers: boolean): FactionOverview | null {
     if (!this.getCommunities) return null;
     const overlay = this.mode === 'current' && !this.sharedOnly ? this.includeCanonBase : false;
@@ -1888,7 +1971,7 @@ export class GraphPanel {
 
   private mapNetworkEvents(view: GraphData | null): GraphData | null {
     if (!view) return null;
-    if (this.mode === 'current' && this.panel === 'map' && this.web && this.playedOnly) {
+    if (this.mode === 'current' && this.panel === 'map' && (this.web || this.mapSpacetime3D) && this.playedOnly) {
       return filterPlayedEventsGraph(view);
     }
     return view;
@@ -2209,7 +2292,7 @@ export class GraphPanel {
   }
 
   private isPackOrderFlow(pack: GraphData | null): boolean {
-    return !this.comparing && this.mode === 'pack' && this.panel === 'map' && hasOrderFlow(pack) && (pack?.nodes.length ?? 0) <= 3;
+    return !this.comparing && !(this.spacetime3d && !!this.loadSpacetime3D) && this.mode === 'pack' && this.panel === 'map' && hasOrderFlow(pack) && (pack?.nodes.length ?? 0) <= 3;
   }
 
   private resolveCompareView(d: NonNullable<GraphPanel['loaded']>): CompareMapView {
@@ -2256,8 +2339,12 @@ export class GraphPanel {
       </div>`;
     }
     if (this.isPackOrderFlow(this.loaded?.pack ?? null)) {
+      const btn3d = this.loadSpacetime3D
+        ? `<button type="button" data-act="spacetime3d" aria-pressed="false">${esc(t('netSpacetime3D'))}</button>`
+        : '';
       return `<div class="cn-bar cg-compare-bar">
         <strong>原作顺位因果流</strong><span class="cg-compare-hint">按主线顺位展开因果网（不伪造日历日期）。点幕次查看前因与后续。</span>
+        ${btn3d}
         <button data-act="out" aria-label="${t('wlOut')}">−</button><button data-act="in" aria-label="${t('wlIn')}">＋</button>
         <button data-act="fit">${t('graphFit')}</button><button data-act="net-focus">${t(focus ? 'netExit':'netFocus')}</button>
       </div>`;
@@ -2281,7 +2368,7 @@ export class GraphPanel {
           + `</div>`;
       }
     }
-    const playedOnlyToggle = this.panel === 'map' && this.web && !this.comparing && this.mode === 'current'
+    const playedOnlyToggle = this.panel === 'map' && (this.web || this.mapSpacetime3D) && !this.comparing && this.mode === 'current'
       ? `<label class="cn-played-only" title="${esc(t('netPlayedOnlyTip'))}"><input type="checkbox" class="cn-played-only-input" ${this.playedOnly ? 'checked' : ''}><span>${esc(t('netPlayedOnly'))}</span></label>`
       : '';
     let commColorBtn = '';
@@ -2295,12 +2382,16 @@ export class GraphPanel {
       ? `<button type="button" class="cg-alias-jump" data-act="open-atlas-aliases" title="${esc(t('mergeAliasesTip'))}">${esc(t('mergeAliasesJump'))}</button>`
       : '';
     const hasFactions = this.panel === 'relations' && !!this.getCommunities;
-    const classicActive = this.panel === 'map' ? !this.web : (this.table && !this.factionsActive);
+    const classicActive = this.panel === 'map' ? (!this.web && !this.mapSpacetime3D) : (this.table && !this.factionsActive);
     const viewsHtml = hasFactions
       ? `<div class="cn-views"><button type="button" data-act="web"${this.web ? ' class="is-on"' : ''} aria-pressed="${this.web}">${t('netGraph')}</button>
       <button type="button" data-act="factions"${this.factionsActive ? ' class="is-on"' : ''} aria-pressed="${this.factionsActive}">${esc(t('graph.factionsView'))}</button>
       <button type="button" data-act="classic"${classicActive ? ' class="is-on"' : ''} aria-pressed="${classicActive}">${t('netTable')}</button></div>`
-      : `<div class="cn-views"><button data-act="web" aria-pressed="${this.web}">${t('netGraph')}</button>
+      : this.panel === 'map' && !!this.loadSpacetime3D
+        ? `<div class="cn-views"><button type="button" data-act="web"${this.web ? ' class="is-on"' : ''} aria-pressed="${this.web}">${t('netGraph')}</button>
+      <button type="button" data-act="classic"${classicActive ? ' class="is-on"' : ''} aria-pressed="${classicActive}">${t('netTime')}</button>
+      <button type="button" data-act="spacetime3d"${this.mapSpacetime3D ? ' class="is-on"' : ''} aria-pressed="${this.mapSpacetime3D}">${esc(t('netSpacetime3D'))}</button></div>`
+        : `<div class="cn-views"><button data-act="web" aria-pressed="${this.web}">${t('netGraph')}</button>
       <button data-act="classic" aria-pressed="${!this.web}">${t(this.panel==='map'?'netTime':'netTable')}</button></div>`;
     return `<div class="cn-bar">
       ${viewsHtml}
@@ -2535,6 +2626,8 @@ export class GraphPanel {
       this.filter = defaultFilter();
       this.membersLimit = ROSTER_PAGE_SIZE;
       this.natureLimit = ROSTER_PAGE_SIZE;
+      this.spacetimeSession = null;
+      this.activeSpacetimeSessionKey = '';
       this.resetView();
     } else if (prevSpoilers !== undefined && prevSpoilers !== d.spoilers) {
       this.membersLimit = ROSTER_PAGE_SIZE;
@@ -2555,6 +2648,7 @@ export class GraphPanel {
 
   private renderPanel() {
     this.teardownNetCanvas();
+    this.teardownSpacetime3D();
     if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null; }
     this.orderFlowTop=undefined;
     const d = this.loaded!;
@@ -2654,9 +2748,45 @@ export class GraphPanel {
     this.draw(previous, lwView);
   }
 
+  private getSpacetimeSceneModel(sourceGraph: GraphData, spoilers: boolean): SpacetimeSceneModel {
+    const filterSig = [
+      this.mode,
+      spoilers ? '1' : '0',
+      this.playedOnly ? '1' : '0',
+      this.filter.view,
+      this.filter.arc || '',
+      [...this.filter.lanes].sort().join(','),
+      this.filter.erodedOnly ? '1' : '0',
+      this.filter.q.trim().toLowerCase(),
+    ].join('|');
+    const cached = this.spacetimeModelCache?.get(filterSig);
+    if (cached) return cached;
+    let orgScaleTracks: ReadonlyMap<string, readonly SpacetimeOrgScalePoint[]> | undefined;
+    if (this.getSpacetimeOrgScales) {
+      const orgIds = collectGraphOrgIds(sourceGraph);
+      const ticks = selectOrgSampleTicks(sourceGraph, 12);
+      if (orgIds.length && ticks.length) {
+        try {
+          orgScaleTracks = this.getSpacetimeOrgScales(orgIds, ticks, { mode: this.mode, spoilers });
+        } catch {
+          orgScaleTracks = undefined;
+        }
+      }
+    }
+    const built = buildSpacetimeSceneModel(sourceGraph, {
+      mode: this.mode,
+      spoilers,
+      orgScaleTracks,
+    });
+    if (!this.spacetimeModelCache) this.spacetimeModelCache = new Map();
+    this.spacetimeModelCache.set(filterSig, built);
+    return built;
+  }
+
   private draw(previous?: number, preloadedLw?: EngineLivingWorldView | null) {
     this.disposeTimelineCards();
     this.teardownNetCanvas();
+    this.teardownSpacetime3D();
     this.overview?.dispose();this.overview=undefined;
     if (this.hugeResizeTimer) { clearTimeout(this.hugeResizeTimer); this.hugeResizeTimer = null; }
     installWorldlineSplits(this.el);
@@ -2890,6 +3020,78 @@ export class GraphPanel {
         canvas.innerHTML = this.firstSvg(this.filtered, laid.topLayout);
         this.bindCanvas();
         if (this.selected) this.select(this.selected);
+      }
+    }
+    else if (this.mapSpacetime3D) {
+      const baseGraph = view ?? g;
+      const mapSource = baseGraph && this.mode === 'current' && this.playedOnly
+        ? this.mapNetworkEvents(baseGraph)
+        : baseGraph;
+      const hasOrderFallback = Boolean(mapSource?.order?.scenes?.length);
+      if (!mapSource || (!mapSource.nodes.length && !hasOrderFallback)) {
+        if (this.mode === 'current' && this.playedOnly && baseGraph && baseGraph.nodes.length > 0) {
+          canvas.innerHTML = `<div class="cg-empty"><div class="cg-empty-guide cn-empty-card"><p>${esc(t('netPlayedOnlyEmpty'))}</p><div class="cg-empty-actions"><button type="button" class="cn-clear-played-only" data-act="clear-played-only">${esc(t('netPlayedOnlyShowAll'))}</button></div></div></div>`;
+        } else {
+          canvas.innerHTML = `<div class="cg-empty">${t(view ? 'wlEmpty' : 'graphNoData')}${view && (this.activeFilters || this.filter.q) ? `<button data-act="reset">${t('wlReset')}</button>` : ''}</div>`;
+        }
+      } else {
+        const sceneModel = this.getSpacetimeSceneModel(mapSource, d.spoilers);
+        const sessionKey = [
+          this.mode,
+          this.preview ? (this.loaded?.preview || 'preview') : 'live',
+          this.playedOnly ? '1' : '0',
+          sceneModel.minTick,
+          sceneModel.maxTick,
+          sceneModel.events.length,
+          sceneModel.events[0]?.id || '',
+          sceneModel.events[sceneModel.events.length - 1]?.id || '',
+        ].join('|');
+        this.activeSpacetimeSessionKey = sessionKey;
+        const initialSession = this.spacetimeSession?.key === sessionKey ? this.spacetimeSession : null;
+        this.spacetimePanel = mountSpacetimePanel(canvas, {
+          model: sceneModel,
+          loadSpacetime3D: this.loadSpacetime3D,
+          mountEntityTimeline: this.getEntityTimeline
+            ? (slot, entityId, entityKind, tOpts) =>
+                this.mountTimelineCard(slot, entityId, entityKind, {
+                  compact: true,
+                  activeTick: tOpts.activeTick,
+                  onTimePointChange: tOpts.onTimePointChange,
+                })
+            : undefined,
+          onFallbackTo2D: (persistDisable) => {
+            this.spacetime3d = false;
+            this.temporal = false;
+            if (persistDisable) this.saveView?.({ temporal: false, spacetime3d: false });
+            this.resetView();
+            this.renderPanel();
+          },
+          onSliceTickChange: this.onSliceTickChange,
+          onJumpFloor: this.onJumpFloor,
+          onOpenEventDetail: (eventId) => this.select(eventId, true),
+          initialCanvasTheme: this.spacetimeCanvasTheme,
+          onCanvasThemeChange: (th) => {
+            this.spacetimeCanvasTheme = th;
+            this.saveView?.({ st3dCanvasTheme: th });
+          },
+          initialAutoAxisAlign: this.st3dAutoAxial,
+          onAutoAxisAlignChange: (v) => {
+            this.st3dAutoAxial = v;
+            this.saveView?.({ st3dAutoAxial: v });
+          },
+          initialFollowSlice: this.st3dFollowSlice,
+          onFollowSliceChange: (v) => {
+            this.st3dFollowSlice = v;
+            this.saveView?.({ st3dFollowSlice: v });
+          },
+          initialDiscCollapsed: this.st3dDiscCollapsedOverride !== null ? this.st3dDiscCollapsedOverride : undefined,
+          onDiscCollapsedChange: (v) => {
+            this.st3dDiscCollapsedOverride = v;
+            this.saveView?.({ st3dDiscCollapsed: v });
+          },
+          initialSession,
+          narrow: this.narrow(),
+        });
       }
     }
     else if (!view || !view.nodes.length) {
@@ -4272,7 +4474,7 @@ export class GraphPanel {
 
   private onInput(ev: Event) {
     const tg = ev.target as HTMLInputElement;
-    if (tg?.closest?.('.etc-card')) return;
+    if (tg?.closest?.('.etc-card') || tg?.closest?.('.st3d-shell')) return;
     if (tg.classList.contains('cg-cluster-search')) {
       if ((ev as InputEvent).isComposing || ev.type === 'change') return;
       if (tg.value === (tg.dataset.lastQuery ?? '')) return;
@@ -4302,6 +4504,7 @@ export class GraphPanel {
     }
     if (tg.classList.contains('cn-played-only-input')) {
       this.playedOnly = tg.checked;
+      this.saveView?.({ playedOnly: this.playedOnly });
       this.netSettings.page = 0;
       this.selected = null;
       this.selectedVertex = -1;
@@ -4805,6 +5008,7 @@ export class GraphPanel {
     if (act === 'clear-played-only') {
       if (this.playedOnly) {
         this.playedOnly = false;
+        this.saveView?.({ playedOnly: false });
         this.resetView();
         this.renderPanel();
       }
@@ -4837,10 +5041,21 @@ export class GraphPanel {
       }
       return;
     }
+    if (act === 'spacetime3d' && this.panel === 'map' && !this.comparing && !!this.loadSpacetime3D) {
+      if (!this.spacetime3d) {
+        this.spacetime3d = true;
+        this.temporal = false;
+        this.saveView?.({ temporal: false, spacetime3d: true });
+        this.resetView();
+        this.renderPanel();
+      }
+      return;
+    }
     if (act === 'web' || act === 'classic') {
       if (this.panel==='map') {
+        this.spacetime3d = false;
         this.temporal=act==='classic';
-        this.saveView?.({ temporal: act==='classic' });
+        this.saveView?.({ temporal: act==='classic', spacetime3d: false });
       } else {
         this.factionsView = false;
         this.table=act==='classic';
@@ -4937,6 +5152,10 @@ export class GraphPanel {
       }
       if (this.narrow()) this.selected = null;
       this.renderPanel();
+      return;
+    }
+    if (act === 'now' && this.mapSpacetime3D && this.spacetimePanel) {
+      this.spacetimePanel.focusNow();
       return;
     }
     if (b?.dataset.scope || act === 'reset' || act === 'now') {
