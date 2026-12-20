@@ -2,6 +2,16 @@
 // Zero DOM, zero external packages, zero randomness. Shared by both the 2D optical disc and
 // the lazy-loaded Three.js renderer (via src/core/index.ts).
 import { formatTick } from '../domain/time';
+import {
+  DEFAULT_WORLD_COLORS,
+  isSyntheticConvergenceId,
+  worldKeyOfId,
+} from '../domain/world-convergence-keys';
+import type {
+  ConvergenceConfig,
+  ConvergenceLink,
+  ConvergenceWorld,
+} from '../domain/world-convergence';
 import type { TimelineOrgScaleTier } from './entity-timeline-card';
 import type {
   SpacetimeConduit,
@@ -12,6 +22,7 @@ import type {
   SpacetimeEventImportance,
   SpacetimeEventNode,
   SpacetimeOrgScalePoint,
+  SpacetimePortalLink,
   SpacetimeSceneModel,
   SpacetimeSpineFrame,
   SpacetimeVec3,
@@ -54,6 +65,8 @@ export interface BuildSpacetimeModelOptions {
   maxEntitiesPerEvent?: number;
   /** Conduit display label. */
   conduitLabel?: string;
+  /** Optional M26 multi-world convergence topology configuration. */
+  convergence?: ConvergenceConfig | null;
 }
 
 // Strictly unified semantic palette: 1 entity category = 1 color + 1 3D geometry
@@ -153,8 +166,12 @@ export function tubeRadiusAt(u: number, conduit?: SpacetimeConduit | null): numb
 /** Orthonormal tangent / normal / binormal frame at u along a conduit (matches prototype frame). */
 export function spineFrameAt(u: number, conduit?: SpacetimeConduit | null): SpacetimeSpineFrame {
   const eps = 0.004;
-  const p0 = spinePointAt(Math.max(0, u - eps), conduit);
-  const p1 = spinePointAt(Math.min(1, u + eps), conduit);
+  const hasSpine = Boolean(conduit && conduit.spinePoints.length >= 2);
+  const loU = hasSpine ? conduit!.spinePoints[0].u : 0;
+  const hiU = hasSpine ? conduit!.spinePoints[conduit!.spinePoints.length - 1].u : 1;
+  const uc = Math.max(loU, Math.min(hiU, u));
+  const p0 = spinePointAt(Math.max(loU, uc - eps), conduit);
+  const p1 = spinePointAt(Math.min(hiU, uc + eps), conduit);
   let tx = p1.x - p0.x;
   let ty = p1.y - p0.y;
   let tz = p1.z - p0.z;
@@ -237,6 +254,320 @@ export function activeStageForU(ent: SpacetimeEntityTrack, u: number): number {
     if (ent.stages[i].u <= u + 0.012) idx = i;
   }
   return idx;
+}
+
+// -------------------------------------------------------------------------------------------------
+// M26 Multi-World Strict Conduit Isolation Helpers (Shared by 3D Renderer, 2D Disc & Panel Shell)
+
+const ENTITY_DEBUT_BUFFER = 0.025;
+
+interface ModelIsolationIndex {
+  evLen: number;
+  cLen: number;
+  pLen: number;
+  eventById: Map<string, SpacetimeEventNode>;
+  conduitById: Map<string, SpacetimeConduit>;
+  crossEventIds: Set<string>;
+}
+
+const modelIsolationCache = new WeakMap<SpacetimeSceneModel, ModelIsolationIndex>();
+
+function getIsolationIndex(model: SpacetimeSceneModel): ModelIsolationIndex {
+  const pLen = model.portalLinks?.length ?? 0;
+  const cached = modelIsolationCache.get(model);
+  if (cached && cached.evLen === model.events.length && cached.cLen === model.conduits.length && cached.pLen === pLen) {
+    return cached;
+  }
+  const eventById = new Map<string, SpacetimeEventNode>();
+  const crossEventIds = new Set<string>();
+  const portalEvIds = new Set<string>();
+  for (const l of model.portalLinks || []) {
+    if (l.eventId) portalEvIds.add(l.eventId);
+  }
+  for (const ev of model.events) {
+    eventById.set(ev.id, ev);
+    if (ev.isCrossWorld || portalEvIds.has(ev.id)) {
+      crossEventIds.add(ev.id);
+    }
+  }
+  const conduitById = new Map<string, SpacetimeConduit>();
+  for (const c of model.conduits) {
+    conduitById.set(c.id, c);
+  }
+  const next: ModelIsolationIndex = {
+    evLen: model.events.length,
+    cLen: model.conduits.length,
+    pLen,
+    eventById,
+    conduitById,
+    crossEventIds,
+  };
+  modelIsolationCache.set(model, next);
+  return next;
+}
+
+function findConduitByIdOrWorld(
+  model: SpacetimeSceneModel,
+  idOrWorld: string,
+  u: number,
+): SpacetimeConduit | null {
+  const direct = getIsolationIndex(model).conduitById.get(idOrWorld);
+  if (direct) return direct;
+  const byWorld = model.conduits.filter((c) => c.worldKey === idOrWorld);
+  if (!byWorld.length) return null;
+  const covering = byWorld.find((c) => u >= c.startU - 1e-6 && u <= c.endU + 1e-6);
+  return covering ?? byWorld[0];
+}
+
+function findSplitConduitForWorld(
+  model: SpacetimeSceneModel,
+  worldKey: string | undefined,
+): SpacetimeConduit | null {
+  if (!worldKey) return null;
+  return (
+    model.conduits.find(
+      (c) => c.worldKey === worldKey && Boolean(c.forkFrom) && (c.linkKind === 'split' || c.id === `${worldKey}_split`),
+    ) ?? null
+  );
+}
+
+function findPreMergeConduitForWorld(
+  model: SpacetimeSceneModel,
+  worldKey: string | undefined,
+): SpacetimeConduit | null {
+  if (!worldKey) return null;
+  return model.conduits.find((c) => c.worldKey === worldKey && Boolean(c.mergeTo)) ?? null;
+}
+
+function isPortalCrossEventForConduit(
+  ev: SpacetimeEventNode,
+  conduit: SpacetimeConduit,
+  model: SpacetimeSceneModel,
+): boolean {
+  if (!ev.isCrossWorld) return false;
+  const links = model.portalLinks;
+  if (!links?.length) return ev.conduitId === conduit.id;
+  for (const l of links) {
+    if (l.fromConduitId !== conduit.id && l.toConduitId !== conduit.id) continue;
+    if (l.eventId && l.eventId === ev.id) return true;
+    if (l.omenU !== undefined && ev.id.startsWith('w_conv__omen_') && Math.abs(ev.u - l.omenU) <= 0.02) {
+      return true;
+    }
+    if (!l.eventId && Math.abs(l.atU - ev.u) <= 0.005) return true;
+  }
+  return false;
+}
+
+function isAnyPortalEvent(ev: SpacetimeEventNode, model: SpacetimeSceneModel): boolean {
+  if (ev.isCrossWorld) return true;
+  return getIsolationIndex(model).crossEventIds.has(ev.id);
+}
+
+function effectiveFocusForFilter(
+  model: SpacetimeSceneModel,
+  focusedConduitId?: string,
+  worldFilter?: string,
+): string | undefined {
+  if (worldFilter && worldFilter !== 'all' && worldFilter !== 'cross') {
+    const idx = getIsolationIndex(model);
+    const direct = idx.conduitById.get(worldFilter);
+    if (direct) return direct.id;
+    const byWorld = model.conduits.find((c) => c.worldKey === worldFilter);
+    if (byWorld) return byWorld.id;
+  }
+  return focusedConduitId;
+}
+
+/**
+ * Resolve which conduit owns the active cross-section at normalized slice coordinate `u`.
+ * Handles seamless handoff across `mergeTo` junctions into the shared main trunk and into `forkFrom` splits.
+ */
+export function activeConduitAtU(
+  model: SpacetimeSceneModel,
+  u: number,
+  focusedConduitId?: string,
+): SpacetimeConduit | null {
+  if (!model.conduits.length) return null;
+  const idx = getIsolationIndex(model);
+  const main = idx.conduitById.get('main') ?? model.conduits[0];
+  if (!model.isMultiWorld || model.conduits.length <= 1) return main;
+  if (!focusedConduitId) return main;
+
+  const focused = findConduitByIdOrWorld(model, focusedConduitId, u);
+  if (!focused) return main;
+
+  if (focused.mergeTo) {
+    if (u < focused.mergeTo.atU) return focused;
+    const splitBranch = findSplitConduitForWorld(model, focused.worldKey);
+    if (splitBranch?.forkFrom && u > splitBranch.forkFrom.atU) return splitBranch;
+    return idx.conduitById.get(focused.mergeTo.conduitId) ?? main;
+  }
+
+  if (focused.forkFrom) {
+    if (u > focused.forkFrom.atU) return focused;
+    const preMerge = findPreMergeConduitForWorld(model, focused.worldKey);
+    if (preMerge?.mergeTo && u < preMerge.mergeTo.atU) return preMerge;
+    return idx.conduitById.get(focused.forkFrom.conduitId) ?? main;
+  }
+
+  // Parallel conduit (or 'main')
+  if (focused.id !== 'main') {
+    const splitBranch = findSplitConduitForWorld(model, focused.worldKey);
+    if (splitBranch?.forkFrom && u > splitBranch.forkFrom.atU) return splitBranch;
+  }
+  return focused;
+}
+
+/**
+ * Strict multi-world isolation check for an event node at `sliceU`.
+ * Single-world always returns `true`. Before a `full_merge`, primary & secondary worlds never bleed into each other.
+ */
+export function isEventInActiveConduit(
+  ev: SpacetimeEventNode,
+  model: SpacetimeSceneModel,
+  sliceU: number,
+  focusedConduitId?: string,
+  worldFilter?: string,
+): boolean {
+  if (!model.isMultiWorld || model.conduits.length <= 1) return true;
+  if (worldFilter === 'cross') {
+    return isAnyPortalEvent(ev, model);
+  }
+
+  const focusId = effectiveFocusForFilter(model, focusedConduitId, worldFilter);
+  const active = activeConduitAtU(model, sliceU, focusId);
+  if (!active) return true;
+
+  if (active.id === 'main') {
+    if (ev.conduitId === 'main') return true;
+    return isPortalCrossEventForConduit(ev, active, model);
+  }
+
+  if (active.mergeTo && sliceU < active.mergeTo.atU) {
+    if (ev.conduitId === active.id) return true;
+    if (ev.conduitId === active.mergeTo.conduitId && ev.u >= active.mergeTo.atU) return true;
+    const splitBranch = findSplitConduitForWorld(model, active.worldKey);
+    if (splitBranch && ev.conduitId === splitBranch.id) return true;
+    return isPortalCrossEventForConduit(ev, active, model);
+  }
+
+  if (active.forkFrom) {
+    if (ev.conduitId === active.id) return true;
+    const preMerge = findPreMergeConduitForWorld(model, active.worldKey);
+    if (preMerge?.mergeTo) {
+      if (ev.conduitId === preMerge.id) return true;
+      if (
+        ev.conduitId === active.forkFrom.conduitId
+        && ev.u >= preMerge.mergeTo.atU
+        && ev.u <= active.forkFrom.atU
+      ) {
+        return true;
+      }
+    } else if (ev.conduitId === active.forkFrom.conduitId && ev.u <= active.forkFrom.atU) {
+      return true;
+    }
+    return isPortalCrossEventForConduit(ev, active, model);
+  }
+
+  // Parallel conduit (bridge_portal / high_tier_leak)
+  if (ev.conduitId === active.id) return true;
+  return isPortalCrossEventForConduit(ev, active, model);
+}
+
+/**
+ * Strict multi-world isolation check for an entity track at `sliceU`.
+ * Checks the entity's nearest active stage at `sliceU` (with a small pre-debut buffer, strictly clamped at merge barriers)
+ * so post-merge stages never leak a character back across the pre-merge boundary into another world.
+ */
+export function isEntityInActiveConduit(
+  ent: SpacetimeEntityTrack,
+  model: SpacetimeSceneModel,
+  sliceU: number,
+  focusedConduitId?: string,
+  worldFilter?: string,
+): boolean {
+  if (!model.isMultiWorld || model.conduits.length <= 1) return true;
+  if (!ent.stages.length) return false;
+
+  const idx = getIsolationIndex(model);
+
+  if (worldFilter === 'cross') {
+    if (ent.worldKey === 'cross') return true;
+    return ent.stages.some((st) => idx.crossEventIds.has(st.eventId));
+  }
+
+  const focusId = effectiveFocusForFilter(model, focusedConduitId, worldFilter);
+  const active = activeConduitAtU(model, sliceU, focusId);
+  if (!active) return true;
+
+  const ownMergeConduit = findPreMergeConduitForWorld(model, ent.worldKey);
+
+  // Clamp debut buffer strictly below merge barriers so post-merge stages never leak pre-merge
+  let scanLimit = sliceU + ENTITY_DEBUT_BUFFER;
+  if (active.mergeTo && sliceU < active.mergeTo.atU) {
+    scanLimit = Math.min(scanLimit, active.mergeTo.atU - 1e-6);
+  }
+  if (ownMergeConduit?.mergeTo && sliceU < ownMergeConduit.mergeTo.atU && active.id !== ownMergeConduit.id) {
+    scanLimit = Math.min(scanLimit, ownMergeConduit.mergeTo.atU - 1e-6);
+  }
+
+  let activeStage: SpacetimeEntityStage | null = null;
+  for (let i = 0; i < ent.stages.length; i++) {
+    if (ent.stages[i].u <= scanLimit) activeStage = ent.stages[i];
+    else break;
+  }
+
+  const stageMatchesPortal = (st: SpacetimeEntityStage): boolean => {
+    const ev = idx.eventById.get(st.eventId);
+    return Boolean(ev && isPortalCrossEventForConduit(ev, active, model));
+  };
+
+  if (activeStage) {
+    if (activeStage.conduitId === active.id) return true;
+    const src = idx.conduitById.get(activeStage.conduitId);
+    if (src?.mergeTo && src.mergeTo.conduitId === active.id && sliceU >= src.mergeTo.atU) {
+      return true;
+    }
+    if (active.forkFrom && sliceU > active.forkFrom.atU) {
+      if (
+        ent.worldKey === active.worldKey
+        && activeStage.conduitId === active.forkFrom.conduitId
+        && activeStage.u <= active.forkFrom.atU
+      ) {
+        return true;
+      }
+    }
+    return stageMatchesPortal(activeStage);
+  }
+
+  // No stage <= scanLimit yet (entity has not debuted at sliceU).
+  // Allow upcoming debut only if its first stage is natively on the active conduit (and not from an unmerged other world).
+  const firstStage = ent.stages[0];
+  if (ownMergeConduit?.mergeTo && sliceU < ownMergeConduit.mergeTo.atU && active.id !== ownMergeConduit.id) {
+    return false;
+  }
+  if (firstStage.conduitId === active.id) return true;
+  return stageMatchesPortal(firstStage);
+}
+
+/** Find the nearest event to `u` strictly within the active conduit / world filter. */
+export function nearestEventInActiveConduit(
+  model: SpacetimeSceneModel,
+  u: number,
+  focusedConduitId?: string,
+  worldFilter?: string,
+): SpacetimeEventNode | null {
+  let best: SpacetimeEventNode | null = null;
+  let bestDist = Infinity;
+  for (const ev of model.events) {
+    if (!isEventInActiveConduit(ev, model, u, focusedConduitId, worldFilter)) continue;
+    const d = Math.abs(ev.u - u);
+    if (d < bestDist) {
+      bestDist = d;
+      best = ev;
+    }
+  }
+  return best;
 }
 
 /** Map normalized u back to approximate tick via piecewise linear interpolation over sorted events. */
@@ -326,8 +657,9 @@ export function conduitLengthScaleForCount(eventCount: number): number {
 function buildPrimaryConduit(
   label: string,
   events: readonly SpacetimeEventNode[],
+  opts?: { totalEventCount?: number; colorHex?: string; worldKey?: string },
 ): SpacetimeConduit {
-  const lengthScale = conduitLengthScaleForCount(events.length);
+  const lengthScale = conduitLengthScaleForCount(opts?.totalEventCount ?? events.length);
   const sampleCount = Math.round(SPINE_SAMPLES * Math.min(3.5, Math.sqrt(lengthScale)));
   const spinePoints: SpacetimeConduitSpinePoint[] = [];
   // Bucket event density along the spine with soft organic breathing (radius 1.55 ~ 1.73)
@@ -359,9 +691,180 @@ function buildPrimaryConduit(
     id: 'main',
     label,
     kind: 'primary',
-    colorHex: ST3D_COLOR_EVENT_DARK,
+    colorHex: opts?.colorHex || ST3D_COLOR_EVENT_DARK,
     startU: 0,
     endU: 1,
+    ...(opts?.worldKey ? { worldKey: opts.worldKey } : {}),
+    spinePoints,
+  };
+}
+
+const MIN_CONDUIT_CLEARANCE = 3.75 * ST3D_BASE_RADIUS; // >= 3.6 * ST3D_BASE_RADIUS safe separation
+
+function clampNum(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function lateralSlotOffset(slot: number): { dn: number; db: number } {
+  // Deterministic non-intersecting lateral slots:
+  // slot 1: right-down (+n * 4.4 - b * 2.2)
+  // slot 2: left-up    (-n * 4.4 + b * 2.4)
+  // slot 3: left-down  (-n * 4.0 - b * 2.8)
+  const raw =
+    slot === 1
+      ? { dn: 4.4, db: -2.2 }
+      : slot === 2
+        ? { dn: -4.4, db: 2.4 }
+        : { dn: -4.0, db: -2.8 };
+  const len = Math.hypot(raw.dn, raw.db) || 1;
+  const scale = Math.max(1, MIN_CONDUIT_CLEARANCE / len);
+  return { dn: raw.dn * scale, db: raw.db * scale };
+}
+
+function linkPriority(kind: ConvergenceLink['kind']): number {
+  if (kind === 'full_merge') return 3;
+  if (kind === 'bridge_portal') return 2;
+  return 1;
+}
+
+function pickPrimaryLinkForWorld(
+  worldKey: string,
+  links: readonly ConvergenceLink[],
+): ConvergenceLink | null {
+  let best: ConvergenceLink | null = null;
+  let bestPrio = -1;
+  for (const l of links) {
+    if (l.toWorldKey !== worldKey && l.fromWorldKey !== worldKey) continue;
+    const p = linkPriority(l.kind);
+    if (
+      p > bestPrio
+      || (p === bestPrio && best && (l.atTick < best.atTick || (l.atTick === best.atTick && l.id < best.id)))
+    ) {
+      best = l;
+      bestPrio = p;
+    }
+  }
+  return best;
+}
+
+/** Monotonic first-occurrence tick -> u mapper over sorted events for convergence junction placement. */
+function tickToUInternal(
+  events: readonly SpacetimeEventNode[],
+  minTick: number,
+  maxTick: number,
+  tick: number,
+): number {
+  if (!events.length) {
+    const span = maxTick - minTick;
+    return span > 0 ? clampNum((tick - minTick) / span, 0, 1) : 0.5;
+  }
+  if (tick <= events[0].tick) return events[0].u;
+  const last = events[events.length - 1];
+  if (tick > last.tick) return last.u;
+  // Binary search lower_bound: first event with ev.tick >= tick
+  let lo = 0;
+  let hi = events.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (events[mid].tick < tick) lo = mid + 1;
+    else hi = mid;
+  }
+  const hiEv = events[lo];
+  if (hiEv.tick === tick || lo === 0) return hiEv.u;
+  const loEv = events[lo - 1];
+  const span = Math.max(1e-6, hiEv.tick - loEv.tick);
+  const f = (tick - loEv.tick) / span;
+  return clampNum(loEv.u + (hiEv.u - loEv.u) * f, 0, 1);
+}
+
+function buildSecondaryConduit(
+  mainConduit: SpacetimeConduit,
+  world: ConvergenceWorld,
+  slot: number,
+  opts: {
+    id: string;
+    startU: number;
+    endU: number;
+    linkKind?: SpacetimeConduit['linkKind'];
+    mergeTo?: { conduitId: string; atU: number };
+    forkFrom?: { conduitId: string; atU: number };
+    enteredAtU?: number;
+    events: readonly SpacetimeEventNode[];
+  },
+): SpacetimeConduit {
+  const { dn, db } = lateralSlotOffset(slot);
+  const uSpan = Math.max(1e-4, opts.endU - opts.startU);
+  const baseSamples = Math.max(SPINE_SAMPLES, mainConduit.spinePoints.length - 1);
+  const sampleCount = Math.max(24, Math.round(baseSamples * uSpan));
+  const density = new Float64Array(sampleCount + 1);
+  for (const ev of opts.events) {
+    const frac = clampNum((ev.u - opts.startU) / uSpan, 0, 1);
+    const idx = Math.max(0, Math.min(sampleCount, Math.round(frac * sampleCount)));
+    const w = ev.importance === 'global' ? 1.5 : ev.importance === 'major' ? 1.0 : 0.45;
+    for (let k = -3; k <= 3; k++) {
+      const j = idx + k;
+      if (j < 0 || j > sampleCount) continue;
+      density[j] += w * Math.exp(-0.5 * (k / 2.0) * (k / 2.0));
+    }
+  }
+  let maxDens = 1;
+  for (let i = 0; i <= sampleCount; i++) {
+    if (density[i] > maxDens) maxDens = density[i];
+  }
+
+  const spinePoints: SpacetimeConduitSpinePoint[] = [];
+  for (let i = 0; i <= sampleCount; i++) {
+    const frac = i / sampleCount;
+    const u = i === 0 ? opts.startU : i === sampleCount ? opts.endU : opts.startU + frac * uSpan;
+    const p = spinePointAt(u, mainConduit);
+    const f = spineFrameAt(u, mainConduit);
+
+    let offsetFactor = 1.0;
+    let radiusTaper = 1.0;
+    if (opts.mergeTo) {
+      // Hold full safe clearance across isolated pre-merge history, then smoothly converge into mainConduit via 1 - smoothstep(t)
+      const rampStart = 0.55;
+      const t = frac <= rampStart ? 0 : (frac - rampStart) / (1 - rampStart);
+      offsetFactor = 1 - smoothstep(t);
+      if (frac > 0.88) {
+        radiusTaper = 1 - 0.24 * smoothstep((frac - 0.88) / 0.12);
+      }
+    } else if (opts.forkFrom) {
+      // Smoothly fork out from mainConduit via smoothstep(t) into full lateral slot clearance
+      const rampEnd = 0.45;
+      const t = frac >= rampEnd ? 1 : frac / rampEnd;
+      offsetFactor = smoothstep(t);
+      if (frac < 0.12) {
+        radiusTaper = 0.78 + 0.22 * smoothstep(frac / 0.12);
+      }
+    }
+
+    const ox = (f.n.x * dn + f.b.x * db) * offsetFactor;
+    const oy = (f.n.y * dn + f.b.y * db) * offsetFactor;
+    const oz = (f.n.z * dn + f.b.z * db) * offsetFactor;
+    const bulge = Math.min(0.16, (density[i] / maxDens) * 0.14);
+    const radius = (ST3D_BASE_RADIUS * 0.94 + bulge) * radiusTaper;
+    spinePoints.push({
+      u,
+      x: p.x + ox,
+      y: p.y + oy,
+      z: p.z + oz,
+      radius,
+    });
+  }
+
+  return {
+    id: opts.id,
+    label: world.label || world.worldKey,
+    kind: 'branch',
+    colorHex: world.colorHex || DEFAULT_WORLD_COLORS[slot % DEFAULT_WORLD_COLORS.length],
+    startU: opts.startU,
+    endU: opts.endU,
+    worldKey: world.worldKey,
+    ...(opts.linkKind ? { linkKind: opts.linkKind } : {}),
+    ...(opts.mergeTo ? { mergeTo: opts.mergeTo } : {}),
+    ...(opts.forkFrom ? { forkFrom: opts.forkFrom } : {}),
+    ...(opts.enteredAtU !== undefined ? { enteredAtU: opts.enteredAtU } : {}),
     spinePoints,
   };
 }
@@ -745,6 +1248,231 @@ export function buildSpacetimeSceneModel(
     }
   }
 
+  // M26 multi-world conduit topology, worldKey/conduitId assignment & portal links
+  const convergence = opts.convergence ?? null;
+  const hasMultiWorld = Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
+  let conduits: SpacetimeConduit[] = [];
+  const portalLinks: SpacetimePortalLink[] = [];
+
+  if (hasMultiWorld && convergence) {
+    const primaryWorld = convergence.worlds.find((w) => w.isPrimary) ?? convergence.worlds[0];
+    const secondaryWorlds = convergence.worlds.filter((w) => w !== primaryWorld).slice(0, 3);
+    const worldByKey = new Map<string, ConvergenceWorld>([
+      [primaryWorld.worldKey, primaryWorld],
+      ...secondaryWorlds.map((w): [string, ConvergenceWorld] => [w.worldKey, w]),
+    ]);
+    const conduitIdForWorld = (wk: string) => (wk === primaryWorld.worldKey ? 'main' : wk);
+
+    const syntheticEventIds = new Set<string>();
+    for (const l of convergence.links || []) {
+      if (l.eventId) syntheticEventIds.add(l.eventId);
+      if (l.omenEventId) syntheticEventIds.add(l.omenEventId);
+    }
+    if (convergence.splitEvents) {
+      for (const sid of Object.values(convergence.splitEvents)) {
+        if (sid) syntheticEventIds.add(sid);
+      }
+    }
+
+    // Compute per-secondary-world mergeU / splitU / primaryLink before assigning events
+    interface SecondaryPlan {
+      world: ConvergenceWorld;
+      slot: number;
+      primaryLink: ConvergenceLink | null;
+      mergeU?: number;
+      splitU?: number;
+      enteredAtU?: number;
+    }
+    const secondaryPlans: SecondaryPlan[] = [];
+    const planByKey = new Map<string, SecondaryPlan>();
+    for (let idx = 0; idx < secondaryWorlds.length; idx++) {
+      const w = secondaryWorlds[idx];
+      const slot = idx + 1;
+      const primaryLink = pickPrimaryLinkForWorld(w.worldKey, convergence.links || []);
+      let mergeU: number | undefined;
+      if (primaryLink && primaryLink.kind === 'full_merge') {
+        mergeU = clampNum(tickToUInternal(events, minTick, maxTick, primaryLink.atTick), 0.08, 0.94);
+      }
+      let splitU: number | undefined;
+      if (typeof w.splitAtTick === 'number' && Number.isFinite(w.splitAtTick)) {
+        const minSplit = mergeU !== undefined ? Math.min(0.95, mergeU + 0.06) : 0.35;
+        splitU = clampNum(tickToUInternal(events, minTick, maxTick, w.splitAtTick), minSplit, 0.95);
+      }
+      const enteredAtU =
+        typeof w.enteredAtTick === 'number' && Number.isFinite(w.enteredAtTick)
+          ? clampNum(tickToUInternal(events, minTick, maxTick, w.enteredAtTick), 0, 1)
+          : mergeU !== undefined
+            ? mergeU
+            : primaryLink
+              ? clampNum(tickToUInternal(events, minTick, maxTick, primaryLink.atTick), 0.04, 0.96)
+              : undefined;
+      const plan: SecondaryPlan = { world: w, slot, primaryLink, mergeU, splitU, enteredAtU };
+      secondaryPlans.push(plan);
+      planByKey.set(w.worldKey, plan);
+    }
+
+    // Tag every event with worldKey, isCrossWorld & conduitId
+    for (const ev of events) {
+      const isSynth = isSyntheticConvergenceId(ev.id) || syntheticEventIds.has(ev.id);
+      if (isSynth) {
+        ev.worldKey = 'cross';
+        ev.isCrossWorld = true;
+        ev.conduitId = 'main';
+        continue;
+      }
+      const wk = worldKeyOfId(ev.id, convergence);
+      ev.worldKey = wk;
+      // Detect genuine cross-world scenes involving entities from >= 2 distinct worlds
+      if (ev.entityIds.length >= 2) {
+        const entWorlds = new Set<string>();
+        for (const eid of ev.entityIds) {
+          const ewk = worldKeyOfId(eid, convergence);
+          if (ewk && ewk !== 'cross') entWorlds.add(ewk);
+          if (entWorlds.size >= 2) break;
+        }
+        if (entWorlds.size >= 2) ev.isCrossWorld = true;
+      }
+      if (wk === primaryWorld.worldKey || !planByKey.has(wk)) {
+        ev.conduitId = 'main';
+      } else {
+        const plan = planByKey.get(wk)!;
+        if (plan.splitU !== undefined && ev.u > plan.splitU) {
+          ev.conduitId = `${wk}_split`;
+        } else if (plan.mergeU !== undefined) {
+          ev.conduitId = ev.u < plan.mergeU ? wk : 'main';
+        } else {
+          ev.conduitId = wk;
+        }
+      }
+    }
+
+    // Propagate finalized event conduitId onto every entity stage
+    for (const stages of stagesByEntity.values()) {
+      for (const st of stages) {
+        const ev = eventById.get(st.eventId);
+        if (ev) st.conduitId = ev.conduitId;
+      }
+    }
+
+    // Build primary conduit first, then smooth accompanying secondary & split conduits
+    const mainEvents = events.filter((e) => e.conduitId === 'main');
+    const mainConduit = buildPrimaryConduit(primaryWorld.label || conduitLabel, mainEvents.length ? mainEvents : events, {
+      totalEventCount: events.length,
+      colorHex: primaryWorld.colorHex || ST3D_COLOR_EVENT_DARK,
+      worldKey: primaryWorld.worldKey,
+    });
+    conduits = [mainConduit];
+
+    for (const plan of secondaryPlans) {
+      const w = plan.world;
+      if (plan.mergeU !== undefined) {
+        const branchEvents = events.filter((e) => e.conduitId === w.worldKey);
+        conduits.push(
+          buildSecondaryConduit(mainConduit, w, plan.slot, {
+            id: w.worldKey,
+            startU: 0,
+            endU: plan.mergeU,
+            linkKind: 'full_merge',
+            mergeTo: { conduitId: 'main', atU: plan.mergeU },
+            enteredAtU: plan.enteredAtU,
+            events: branchEvents,
+          }),
+        );
+      } else {
+        const branchEvents = events.filter((e) => e.conduitId === w.worldKey);
+        conduits.push(
+          buildSecondaryConduit(mainConduit, w, plan.slot, {
+            id: w.worldKey,
+            startU: 0,
+            endU: 1,
+            ...(plan.primaryLink ? { linkKind: plan.primaryLink.kind } : {}),
+            enteredAtU: plan.enteredAtU,
+            events: branchEvents,
+          }),
+        );
+      }
+
+      if (plan.splitU !== undefined) {
+        const splitId = `${w.worldKey}_split`;
+        const splitEventsList = events.filter((e) => e.conduitId === splitId);
+        conduits.push(
+          buildSecondaryConduit(mainConduit, w, plan.slot, {
+            id: splitId,
+            startU: plan.splitU,
+            endU: 1,
+            linkKind: 'split',
+            forkFrom: { conduitId: 'main', atU: plan.splitU },
+            events: splitEventsList,
+          }),
+        );
+      }
+    }
+
+    // Build portalLinks for every ConvergenceLink & every splitAtTick
+    const validConduitIds = new Set(conduits.map((c) => c.id));
+    for (let idx = 0; idx < (convergence.links || []).length; idx++) {
+      const l = convergence.links[idx];
+      const fromC = conduitIdForWorld(l.fromWorldKey);
+      const toC = conduitIdForWorld(l.toWorldKey);
+      if (!validConduitIds.has(fromC) || !validConduitIds.has(toC)) continue;
+      const toPlan = planByKey.get(l.toWorldKey);
+      const fromPlan = planByKey.get(l.fromWorldKey);
+      const atU =
+        l.kind === 'full_merge' && toPlan?.primaryLink === l && toPlan.mergeU !== undefined
+          ? toPlan.mergeU
+          : l.kind === 'full_merge' && fromPlan?.primaryLink === l && fromPlan.mergeU !== undefined
+            ? fromPlan.mergeU
+            : clampNum(tickToUInternal(events, minTick, maxTick, l.atTick), 0.04, 0.96);
+      const omenU =
+        typeof l.omenSpanMinutes === 'number' && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0
+          ? clampNum(tickToUInternal(events, minTick, maxTick, l.atTick - l.omenSpanMinutes), 0.02, atU)
+          : undefined;
+      const accentWorld =
+        (l.toWorldKey !== primaryWorld.worldKey ? worldByKey.get(l.toWorldKey) : null)
+        ?? (l.fromWorldKey !== primaryWorld.worldKey ? worldByKey.get(l.fromWorldKey) : null)
+        ?? primaryWorld;
+      const linkEvTitle = l.eventId ? eventById.get(l.eventId)?.title : undefined;
+      const fallbackTitle =
+        l.kind === 'full_merge'
+          ? `${accentWorld.label} 汇流`
+          : l.kind === 'bridge_portal'
+            ? `${accentWorld.label} 跨界通道`
+            : `${accentWorld.label} 高阶渗透`;
+      portalLinks.push({
+        id: l.id || `portal_${idx + 1}`,
+        fromConduitId: fromC,
+        toConduitId: toC,
+        kind: l.kind,
+        atU,
+        atTick: l.atTick,
+        ...(omenU !== undefined ? { omenU } : {}),
+        ...(l.eventId ? { eventId: l.eventId } : {}),
+        title: l.title || linkEvTitle || fallbackTitle,
+        colorHex: accentWorld.colorHex || ST3D_COLOR_EVENT_DARK,
+      });
+    }
+
+    for (const plan of secondaryPlans) {
+      if (plan.splitU === undefined || plan.world.splitAtTick === undefined) continue;
+      const splitConduitId = `${plan.world.worldKey}_split`;
+      const splitEvId = convergence.splitEvents?.[plan.world.worldKey];
+      const splitEvTitle = splitEvId ? eventById.get(splitEvId)?.title : undefined;
+      portalLinks.push({
+        id: `split_${plan.world.worldKey}`,
+        fromConduitId: 'main',
+        toConduitId: splitConduitId,
+        kind: 'split',
+        atU: plan.splitU,
+        atTick: plan.world.splitAtTick,
+        ...(splitEvId ? { eventId: splitEvId } : {}),
+        title: splitEvTitle || `${plan.world.label} 分叉`,
+        colorHex: plan.world.colorHex || DEFAULT_WORLD_COLORS[plan.slot % DEFAULT_WORLD_COLORS.length],
+      });
+    }
+  } else {
+    conduits = [buildPrimaryConduit(conduitLabel, events)];
+  }
+
   // Pure causal edges: ONLY Event -> Event edges from the causal graph (never entity cross-time links!)
   const causalEdges: SpacetimeEdge[] = [];
   const seenEdge = new Set<string>();
@@ -780,11 +1508,11 @@ export function buildSpacetimeSceneModel(
       baseAngle: entityBaseAngle.get(meta.id) ?? 0,
       baseRad: meta.kind === 'organization' ? 0.86 : 0.78,
       stages,
+      ...(hasMultiWorld && convergence ? { worldKey: worldKeyOfId(meta.id, convergence) } : {}),
     });
   }
   entities.sort((a, b) => b.stages.length - a.stages.length || (a.entityId < b.entityId ? -1 : 1));
 
-  const conduit = buildPrimaryConduit(conduitLabel, events);
   const nowTick = graph?.nowTick ?? null;
   let nowU: number | null = null;
   if (nowTick !== null && Number.isFinite(nowTick)) {
@@ -797,7 +1525,7 @@ export function buildSpacetimeSceneModel(
       origin,
       startLabel: '',
       endLabel: '',
-      conduits: [conduit],
+      conduits,
       events,
       causalEdges,
       entities,
@@ -821,11 +1549,13 @@ export function buildSpacetimeSceneModel(
     origin,
     startLabel,
     endLabel,
-    conduits: [conduit],
+    conduits,
     events,
     causalEdges,
     entities,
     totalEventCount: events.length,
+    isMultiWorld: conduits.length > 1,
+    portalLinks,
     ...(overflowNote ? { overflowNote } : {}),
   };
 }

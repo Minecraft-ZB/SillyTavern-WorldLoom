@@ -96,7 +96,32 @@ export { cleanAddress, mergeAddress, ADDRESS_USES } from './domain/address';
 export { buildBootstrap } from './domain/schedule';
 export { reduce, type WorldState, type OrgGrowthEntry } from './domain/reducer';
 export { WorldIndex } from './domain/world-query';
-export { aspectReader, aspectWritten, ASPECTS, type Ability, type Aspects, type AspectKey, type SettingLink, type Fighting } from './domain/aspects';
+export { aspectReader, aspectWritten, remapEntityAspects, ASPECTS, type Ability, type Aspects, type AspectKey, type SettingLink, type Fighting, type AspectRemapOps } from './domain/aspects';
+export {
+  CONVERGENCE_WORLD_PREFIX_RE,
+  CONVERGENCE_SYNTH_PREFIX,
+  DEFAULT_WORLD_COLORS,
+  normalizeWorldKey,
+  prefixId,
+  parseWorldPrefix,
+  isSyntheticConvergenceId,
+  worldKeyOfId,
+  computeCalendarOffsetMinutes,
+  sanitizeConvergenceConfig,
+  weaveWorldPacks,
+  planMidGamePreMergeRecords,
+  type ConvergenceLinkKind,
+  type ConvergenceTiming,
+  type CalendarAlignMode,
+  type CalendarAlignSpec,
+  type ConvergenceWorld,
+  type ConvergenceEntityAnchor,
+  type ConvergenceLink,
+  type ConvergenceConfig,
+  type WeaveWorldInput,
+  type WorldIdRemapTable,
+  type WeaveResult,
+} from './domain/world-convergence';
 export { formatTick, fromTick, parseTickLabel, parseDateLabel, parseOriginLabel } from './domain/time';
 export { newId, sha256, deepClone, EngineError, epistemicContextLabel, epistemicRecallTag, foldQuoteText, quoteIndexInText, type EpistemicMeta } from './domain/util';
 export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange, HardAnchorPolicy, ErosionTier, AnchorOverrideMode, SemanticErosionStatus, CausalErosionChange, OrgScaleTier, OrgGrowthSource, OrgGrowthMode, OrgGrowthChange } from './domain/types';
@@ -221,6 +246,7 @@ export type {
   SpacetimeSpineFrame,
   SpacetimeConduitSpinePoint,
   SpacetimeConduit,
+  SpacetimePortalLink,
   SpacetimeEventNode,
   SpacetimeEdge,
   SpacetimeEntityStage,
@@ -257,6 +283,10 @@ export {
   eventFocusScore,
   nearestEventAtU,
   activeStageForU,
+  activeConduitAtU,
+  isEventInActiveConduit,
+  isEntityInActiveConduit,
+  nearestEventInActiveConduit,
   uToTick,
   tickToU,
   collectGraphOrgIds,

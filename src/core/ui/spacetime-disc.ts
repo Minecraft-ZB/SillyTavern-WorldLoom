@@ -9,6 +9,9 @@ import {
   ST3D_COLOR_ORG_ACTIVE,
   ST3D_COLOR_PERSON,
   ST3D_COLOR_PERSON_ACTIVE,
+  activeConduitAtU,
+  isEntityInActiveConduit,
+  isEventInActiveConduit,
   smoothstep,
 } from './spacetime-model';
 import type {
@@ -69,6 +72,7 @@ export interface SpacetimeDiscState {
   selectedEntityId: string | null;
   focusedConduitId: string;
   canvasTheme: SpacetimeCanvasTheme;
+  worldFilter?: string;
 }
 
 export interface SpacetimeDiscCallbacks {
@@ -86,6 +90,34 @@ export interface SpacetimeDiscController {
   destroy(): void;
 }
 
+function hexToRgbString(hex: string | undefined): string | null {
+  if (!hex) return null;
+  const s = hex.trim().replace(/^#/, '');
+  if (s.length === 3) {
+    const r = parseInt(s[0] + s[0], 16);
+    const g = parseInt(s[1] + s[1], 16);
+    const b = parseInt(s[2] + s[2], 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return `${r}, ${g}, ${b}`;
+  }
+  if (s.length >= 6) {
+    const r = parseInt(s.slice(0, 2), 16);
+    const g = parseInt(s.slice(2, 4), 16);
+    const b = parseInt(s.slice(4, 6), 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return `${r}, ${g}, ${b}`;
+  }
+  return null;
+}
+
+function resolveEffectiveFocusId(model: SpacetimeSceneModel, state: SpacetimeDiscState): string | undefined {
+  if (state.worldFilter && state.worldFilter !== 'all' && state.worldFilter !== 'cross') {
+    const matched = model.conduits.find((c) => c.id === state.worldFilter || c.worldKey === state.worldFilter);
+    if (matched) return matched.id;
+  }
+  return state.focusedConduitId;
+}
+
 /** Pure, testable optical cross-section math: projects nearby events & smoothly interpolated entities onto the 2D disc. */
 export function computeDiscProjection(
   model: SpacetimeSceneModel,
@@ -98,11 +130,55 @@ export function computeDiscProjection(
   const R = Math.min(width, height) * 0.42;
   const sigma = Math.max(0.003, state.windowHalfSpan * 1.12);
 
-  // 1. Gather nearby events with Gaussian fade; enforce Top-N guardrail
+  const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
+  const effectiveFocus = isMulti ? resolveEffectiveFocusId(model, state) : state.focusedConduitId;
+  const activeConduit = isMulti ? activeConduitAtU(model, state.sliceU, effectiveFocus) : null;
+  const conduitById = isMulti ? new Map(model.conduits.map((c) => [c.id, c])) : null;
+  const mergeConduitByWorld = isMulti
+    ? new Map(model.conduits.filter((c) => c.worldKey && c.mergeTo).map((c) => [c.worldKey!, c]))
+    : null;
+  const eventByIdMap = isMulti ? new Map(model.events.map((e) => [e.id, e])) : null;
+  const isCrossEventForConduit = (ev: SpacetimeEventNode, conduit: { id: string; worldKey?: string }): boolean => {
+    if (!ev.isCrossWorld) return false;
+    const links = model.portalLinks || [];
+    for (const p of links) {
+      const touches = p.fromConduitId === conduit.id || p.toConduitId === conduit.id;
+      if (!touches) continue;
+      if (p.eventId && p.eventId === ev.id) return true;
+      if (p.omenU !== undefined && Math.abs(ev.u - p.omenU) <= 1e-4 && ev.id.includes('omen')) return true;
+    }
+    return false;
+  };
+
+  // 1. Gather nearby events with Gaussian fade; enforce Top-N guardrail & M26 strict pre-merge isolation
   const rawEvents: Array<{ ev: SpacetimeEventNode; du: number; focus: number }> = [];
   for (const ev of model.events) {
-    if (state.focusedConduitId && model.conduits.length > 1 && ev.conduitId !== state.focusedConduitId) {
-      continue;
+    if (isMulti) {
+      if (!isEventInActiveConduit(ev, model, state.sliceU, state.focusedConduitId, state.worldFilter)) {
+        continue;
+      }
+      if (state.worldFilter !== 'cross' && activeConduit) {
+        if (activeConduit.mergeTo && state.sliceU < activeConduit.mergeTo.atU) {
+          // Strict pre-merge 2D cross-section barrier: never bleed events at/after mergeU
+          // or unrelated foreign-world cross events into the isolated pre-merge disc.
+          if (ev.u >= activeConduit.mergeTo.atU) {
+            continue;
+          }
+          if (ev.conduitId !== activeConduit.id && !isCrossEventForConduit(ev, activeConduit)) {
+            continue;
+          }
+        } else if (
+          activeConduit.id === 'main'
+          && ev.worldKey
+          && ev.worldKey !== activeConduit.worldKey
+          && !ev.isCrossWorld
+        ) {
+          const ownMerge = mergeConduitByWorld?.get(ev.worldKey);
+          if (ownMerge?.mergeTo && state.sliceU < ownMerge.mergeTo.atU) {
+            continue;
+          }
+        }
+      }
     }
     const du = ev.u - state.sliceU;
     const focus = Math.exp(-0.5 * Math.pow(Math.abs(du) / sigma, 2));
@@ -138,14 +214,49 @@ export function computeDiscProjection(
 
   const visibleEventIds = new Set(visibleEvents.map((v) => v.ev.id));
 
-  // 2. Smoothly interpolate resident entities across sliceU (zero flicker/teleport)
+  // 2. Smoothly interpolate resident entities across sliceU (zero flicker/teleport, zero cross-world bleed)
   const fadeMargin = Math.max(0.075, state.windowHalfSpan * 0.85);
   const candidates: DiscInterpolatedEntity[] = [];
   for (const ent of model.entities) {
-    const stages =
-      state.focusedConduitId && model.conduits.length > 1
-        ? ent.stages.filter((s) => s.conduitId === state.focusedConduitId)
-        : ent.stages;
+    if (isMulti && !isEntityInActiveConduit(ent, model, state.sliceU, state.focusedConduitId, state.worldFilter)) {
+      continue;
+    }
+    const stages = !isMulti
+      ? ent.stages
+      : ent.stages.filter((s) => {
+          if (state.worldFilter === 'cross') {
+            const ev = eventByIdMap?.get(s.eventId);
+            return Boolean(ev?.isCrossWorld);
+          }
+          if (!activeConduit) return true;
+          if (s.conduitId === activeConduit.id) return true;
+          if (activeConduit.mergeTo && state.sliceU < activeConduit.mergeTo.atU) {
+            if (s.u >= activeConduit.mergeTo.atU) return false;
+            const ev = eventByIdMap?.get(s.eventId);
+            return Boolean(ev && isCrossEventForConduit(ev, activeConduit));
+          }
+          if (activeConduit.id === 'main') {
+            const src = conduitById?.get(s.conduitId);
+            if (src?.mergeTo && src.mergeTo.conduitId === 'main' && state.sliceU >= src.mergeTo.atU) {
+              return true;
+            }
+            const ev = eventByIdMap?.get(s.eventId);
+            return Boolean(
+              ev?.isCrossWorld
+              && isEventInActiveConduit(ev, model, state.sliceU, state.focusedConduitId, state.worldFilter),
+            );
+          }
+          if (activeConduit.forkFrom) {
+            if (s.conduitId === activeConduit.forkFrom.conduitId && s.u <= activeConduit.forkFrom.atU) return true;
+            const pre = activeConduit.worldKey ? mergeConduitByWorld?.get(activeConduit.worldKey) : undefined;
+            if (pre && s.conduitId === pre.id) return true;
+          }
+          const ev = eventByIdMap?.get(s.eventId);
+          return Boolean(
+            ev?.isCrossWorld
+            && isEventInActiveConduit(ev, model, state.sliceU, state.focusedConduitId, state.worldFilter),
+          );
+        });
     if (!stages.length) continue;
 
     const firstU = stages[0].u;
@@ -201,9 +312,10 @@ export function computeDiscProjection(
     const relevance = (isSelected ? 100 : 0) + (touchesVisible ? 10 : 0) + nearBoost * 5 + Math.min(2, stages.length * 0.1);
     if (!isSelected && !touchesVisible && nearBoost < 0.08) continue;
 
+    const realStageIdx = isMulti ? Math.max(0, ent.stages.indexOf(prev)) : activeIdx;
     candidates.push({
       ent,
-      stageIdx: activeIdx,
+      stageIdx: realStageIdx,
       stage: prev,
       angle,
       rad,
@@ -286,8 +398,15 @@ export function mountSpacetimeDisc(
     const cy = H / 2;
     const R = Math.min(W, H) * 0.42;
 
+    const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
+    const activeConduit = isMulti ? activeConduitAtU(model, state.sliceU, resolveEffectiveFocusId(model, state)) : null;
+    const worldRingRgb = isMulti && activeConduit?.colorHex ? hexToRgbString(activeConduit.colorHex) : null;
+
     // Outer dashed arrival/departure ring + inner sharp focus ring + subtle crosshair
-    ctx.strokeStyle = isLight ? 'rgba(37, 99, 235, 0.22)' : 'rgba(56, 189, 248, 0.16)';
+    // (In multi-world mode, tint the contour ring with the active conduit's world color; single-world keeps classic blue.)
+    ctx.strokeStyle = worldRingRgb
+      ? `rgba(${worldRingRgb}, ${isLight ? '0.24' : '0.20'})`
+      : (isLight ? 'rgba(37, 99, 235, 0.22)' : 'rgba(56, 189, 248, 0.16)');
     ctx.setLineDash([3, 4]);
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -295,13 +414,17 @@ export function mountSpacetimeDisc(
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.strokeStyle = isLight ? 'rgba(37, 99, 235, 0.45)' : 'rgba(56, 189, 248, 0.50)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = worldRingRgb
+      ? `rgba(${worldRingRgb}, ${isLight ? '0.58' : '0.62'})`
+      : (isLight ? 'rgba(37, 99, 235, 0.45)' : 'rgba(56, 189, 248, 0.50)');
+    ctx.lineWidth = worldRingRgb ? 1.6 : 1.4;
     ctx.beginPath();
     ctx.arc(cx, cy, R * 0.70, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = isLight ? 'rgba(37, 99, 235, 0.12)' : 'rgba(56, 189, 248, 0.12)';
+    ctx.strokeStyle = worldRingRgb
+      ? `rgba(${worldRingRgb}, 0.14)`
+      : (isLight ? 'rgba(37, 99, 235, 0.12)' : 'rgba(56, 189, 248, 0.12)');
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(cx - R * 0.70, cy);

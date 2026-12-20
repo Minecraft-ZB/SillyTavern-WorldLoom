@@ -38,7 +38,26 @@ export interface SpacetimeConduit {
   mergeTo?: { conduitId: string; atU: number };
   /** M28 reserved: upstream fork origin from another conduit. */
   forkFrom?: { conduitId: string; atU: number };
+  /** M26: world key owning this conduit ('main' for primary world, secondary key otherwise). */
+  worldKey?: string;
+  /** M26: convergence topology link kind attached to this conduit. */
+  linkKind?: 'full_merge' | 'bridge_portal' | 'high_tier_leak' | 'split';
+  /** M26: normalized axial position where this secondary world enters/converges into the scene. */
+  enteredAtU?: number;
   spinePoints: SpacetimeConduitSpinePoint[];
+}
+
+export interface SpacetimePortalLink {
+  id: string;
+  fromConduitId: string;
+  toConduitId: string;
+  kind: 'full_merge' | 'bridge_portal' | 'high_tier_leak' | 'split';
+  atU: number;
+  atTick: number;
+  omenU?: number;
+  eventId?: string;
+  title: string;
+  colorHex: string;
 }
 
 export interface SpacetimeEventNode {
@@ -62,6 +81,8 @@ export interface SpacetimeEventNode {
   overflowEntityCount?: number;
   orderRank?: number;
   floor?: number;
+  worldKey?: string;
+  isCrossWorld?: boolean;
 }
 
 /** Pure causal edge: strictly Event -> Event (never entity cross-time links). */
@@ -94,6 +115,7 @@ export interface SpacetimeEntityTrack {
   baseAngle: number;
   baseRad: number;
   stages: SpacetimeEntityStage[];
+  worldKey?: string;
 }
 
 export interface SpacetimeOrgScalePoint {
@@ -118,6 +140,8 @@ export interface SpacetimeSceneModel {
   entities: SpacetimeEntityTrack[];
   totalEventCount: number;
   overflowNote?: string;
+  portalLinks?: SpacetimePortalLink[];
+  isMultiWorld?: boolean;
 }
 
 export interface SpacetimeCameraSnapshot {
@@ -140,6 +164,7 @@ export interface Spacetime3DState {
   playing: boolean;
   canvasTheme: SpacetimeCanvasTheme;
   focusedConduitId: string;
+  worldFilter?: 'all' | 'cross' | string;
 }
 
 export interface SpacetimeHoverInfo {

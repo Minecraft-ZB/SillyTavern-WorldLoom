@@ -15,8 +15,10 @@ import {
   ST3D_COLOR_HARD_LIGHT,
   ST3D_COLOR_ORG,
   ST3D_COLOR_PERSON,
+  activeConduitAtU,
   activeStageForU,
-  nearestEventAtU,
+  isEventInActiveConduit,
+  nearestEventInActiveConduit,
   tickToU,
   uToTick,
 } from './spacetime-model';
@@ -40,6 +42,8 @@ export interface SpacetimePanelSessionState {
   selectedEventId: string | null;
   windowHalfSpanUserSet: number | null;
   camera: SpacetimeCameraSnapshot | null;
+  focusedConduitId?: string;
+  worldFilter?: string;
 }
 
 export interface SpacetimePanelMountOptions {
@@ -65,6 +69,9 @@ export interface SpacetimePanelMountOptions {
   onDiscCollapsedChange?: (v: boolean) => void;
   initialSession?: SpacetimePanelSessionState | null;
   narrow?: boolean;
+  initialWorldFilter?: string;
+  onWorldFilterChange?: (wf: string) => void;
+  onOpenConvergence?: () => void;
 }
 
 export interface SpacetimePanelController {
@@ -116,6 +123,37 @@ export function mountSpacetimePanel(
 ): SpacetimePanelController {
   const model = opts.model;
   const session = opts.initialSession ?? null;
+  const isMultiWorld = Boolean(model.isMultiWorld && model.conduits.length > 1);
+  const worldConduits = model.conduits.filter((c) => c.linkKind !== 'split');
+
+  const resolveBaseWorldConduitId = (conduitId: string): string => {
+    const c = model.conduits.find((x) => x.id === conduitId);
+    if (!c) return 'main';
+    if (c.linkKind === 'split' && c.worldKey) {
+      const base = worldConduits.find((w) => w.worldKey === c.worldKey);
+      if (base) return base.id;
+    }
+    return c.id;
+  };
+
+  let initialWorldFilter: string | undefined;
+  let initialFocusedConduitId = model.conduits[0]?.id ?? 'main';
+  if (isMultiWorld) {
+    const rawWf = session?.worldFilter ?? opts.initialWorldFilter ?? 'all';
+    if (rawWf === 'all' || rawWf === 'cross') {
+      initialWorldFilter = rawWf;
+    } else {
+      const matched = model.conduits.find((c) => c.id === rawWf || c.worldKey === rawWf);
+      initialWorldFilter = matched ? resolveBaseWorldConduitId(matched.id) : 'all';
+    }
+    if (session?.focusedConduitId && model.conduits.some((c) => c.id === session.focusedConduitId)) {
+      initialFocusedConduitId = session.focusedConduitId;
+    } else if (initialWorldFilter && initialWorldFilter !== 'all' && initialWorldFilter !== 'cross') {
+      const matched = model.conduits.find((c) => c.id === initialWorldFilter || c.worldKey === initialWorldFilter);
+      if (matched) initialFocusedConduitId = matched.id;
+    }
+  }
+
   const defaultU = model.nowU ?? (model.events.length ? model.events[Math.floor(model.events.length * 0.5)].u : 0.5);
   const initialU = session && Number.isFinite(session.sliceTick) && model.events.length
     ? Math.max(0.005, Math.min(0.995, tickToU(model, session.sliceTick)))
@@ -126,7 +164,9 @@ export function mountSpacetimePanel(
   const restoredEvent = session?.selectedEventId
     ? model.events.find((e) => e.id === session.selectedEventId) ?? null
     : null;
-  const initialEvent = restoredEvent ?? nearestEventAtU(model.events, initialU, 'main');
+  const initialEvent =
+    restoredEvent
+    ?? nearestEventInActiveConduit(model, initialU, initialFocusedConduitId, initialWorldFilter);
   let windowHalfSpanUserSet: number | null = session && typeof session.windowHalfSpanUserSet === 'number' && Number.isFinite(session.windowHalfSpanUserSet)
     ? Math.max(SPAN_MIN, Math.min(SPAN_MAX, session.windowHalfSpanUserSet))
     : null;
@@ -142,7 +182,8 @@ export function mountSpacetimePanel(
     followSlice: opts.initialFollowSlice ?? true,
     playing: false,
     canvasTheme: opts.initialCanvasTheme ?? 'deep',
-    focusedConduitId: model.conduits[0]?.id ?? 'main',
+    focusedConduitId: initialFocusedConduitId,
+    ...(isMultiWorld ? { worldFilter: initialWorldFilter ?? 'all' } : {}),
   };
 
   let destroyed = false;
@@ -186,6 +227,24 @@ export function mountSpacetimePanel(
   const initEvColor = state.canvasTheme === 'daylight' ? ST3D_COLOR_EVENT_LIGHT : ST3D_COLOR_EVENT_DARK;
   const initHardColor = state.canvasTheme === 'daylight' ? ST3D_COLOR_HARD_LIGHT : ST3D_COLOR_HARD_DARK;
 
+  // M26 multi-world conduit switch pill bar (rendered strictly in multi-world mode; single-world DOM untouched)
+  const worldBarHtml = isMultiWorld
+    ? `<div class="st3d-world-bar" role="group" aria-label="${escHtml(t('st3d_worldFilterLabel'))}">
+        <button type="button" class="st3d-world-pill" data-st3d-world="all" aria-pressed="false" title="${escHtml(t('st3d_worldSwitchTip'))}">${escHtml(t('st3d_worldAll'))}</button>
+        ${worldConduits
+          .map(
+            (c) =>
+              `<button type="button" class="st3d-world-pill" data-st3d-world="${escHtml(c.id)}" aria-pressed="false" title="${escHtml(t('st3d_worldSwitchTip'))}">`
+              + `<i class="st3d-pill-dot" style="color:${escHtml(c.colorHex)}" aria-hidden="true">●</i>`
+              + `<span>${escHtml(c.label)}</span></button>`,
+          )
+          .join('')}
+        <button type="button" class="st3d-world-pill" data-st3d-world="cross" aria-pressed="false">${escHtml(t('st3d_worldCross'))}</button>
+        <span class="st3d-iso-badge" data-st3d-iso-badge></span>
+        ${opts.onOpenConvergence ? `<button type="button" class="st3d-btn st3d-world-forge-btn" data-st3d-act="open-convergence">${escHtml(t('m26_entryBtn'))}</button>` : ''}
+      </div>`
+    : '';
+
   shell.innerHTML = `
     <div class="st3d-toolbar">
       <div class="st3d-controls">
@@ -196,6 +255,7 @@ export function mountSpacetimePanel(
         <button type="button" class="st3d-btn" data-st3d-act="reset">${escHtml(t('st3d_resetCam'))}</button>
         <button type="button" class="st3d-btn" data-st3d-act="toggle-disc" aria-expanded="${!discCollapsed}">${escHtml(t(discCollapsed ? 'st3d_showDisc' : 'st3d_hideDisc'))}</button>
       </div>
+      ${worldBarHtml}
       ${entityPillsHtml ? `<div class="st3d-pills" role="group" aria-label="${escHtml(t('st3d_participants'))}">
         <button type="button" class="st3d-pill is-on" data-st3d-entity="" aria-pressed="true">${escHtml(t('st3d_allOverview'))}</button>
         ${entityPillsHtml}
@@ -271,6 +331,7 @@ export function mountSpacetimePanel(
   const discCanvasEl = shell.querySelector<HTMLCanvasElement>('.st3d-disc-canvas')!;
   const discSubEl = shell.querySelector<HTMLElement>('[data-st3d-disc-sub]')!;
   const inspectEl = shell.querySelector<HTMLElement>('[data-st3d-inspect]')!;
+  const isoBadgeEl = shell.querySelector<HTMLElement>('[data-st3d-iso-badge]');
 
   const disposeEntityCard = () => {
     if (entityCardCtrl) {
@@ -285,6 +346,65 @@ export function mountSpacetimePanel(
     return model.entities.find((e) => e.entityId === id) ?? null;
   };
 
+  const syncWorldBar = () => {
+    if (!isMultiWorld) return;
+    const activePillKey =
+      state.worldFilter === 'cross'
+        ? 'cross'
+        : state.worldFilter && state.worldFilter !== 'all'
+          ? resolveBaseWorldConduitId(
+              model.conduits.find((c) => c.id === state.worldFilter || c.worldKey === state.worldFilter)?.id ?? state.focusedConduitId,
+            )
+          : state.focusedConduitId && state.focusedConduitId !== 'main'
+            ? resolveBaseWorldConduitId(state.focusedConduitId)
+            : 'all';
+
+    shell.querySelectorAll<HTMLButtonElement>('.st3d-world-pill').forEach((btn) => {
+      const key = btn.dataset.st3dWorld || '';
+      const active = key === activePillKey;
+      btn.classList.toggle('is-on', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    if (isoBadgeEl) {
+      if (state.worldFilter === 'cross') {
+        isoBadgeEl.textContent = t('st3d_worldCross');
+        isoBadgeEl.classList.remove('is-isolated', 'is-merged');
+        isoBadgeEl.classList.add('is-cross');
+      } else {
+        const active = activeConduitAtU(model, state.sliceU, state.focusedConduitId);
+        const mergeConduits = model.conduits.filter((c) => Boolean(c.mergeTo));
+        const isSplit = Boolean(active?.forkFrom && state.sliceU > active.forkFrom.atU);
+        const isMerged = Boolean(
+          !isSplit && active?.id === 'main' && mergeConduits.some((c) => state.sliceU >= c.mergeTo!.atU),
+        );
+        isoBadgeEl.textContent = t(
+          isSplit ? 'st3d_portalSplit' : isMerged ? 'st3d_worldMergedHint' : 'st3d_worldIsolatedHint',
+        );
+        isoBadgeEl.classList.toggle('is-merged', isMerged);
+        isoBadgeEl.classList.toggle('is-isolated', !isMerged);
+        isoBadgeEl.classList.remove('is-cross');
+      }
+    }
+  };
+
+  const switchConduitForConduitId = (conduitId: string | undefined, isCrossEv?: boolean) => {
+    if (!isMultiWorld || !conduitId) return;
+    if (conduitId !== state.focusedConduitId && model.conduits.some((c) => c.id === conduitId)) {
+      state.focusedConduitId = conduitId;
+    }
+    if (state.worldFilter === 'cross' && !isCrossEv) {
+      state.worldFilter = resolveBaseWorldConduitId(state.focusedConduitId);
+      opts.onWorldFilterChange?.(state.worldFilter);
+    } else if (state.worldFilter && state.worldFilter !== 'all' && state.worldFilter !== 'cross') {
+      const nextWf = resolveBaseWorldConduitId(state.focusedConduitId);
+      if (nextWf !== state.worldFilter) {
+        state.worldFilter = nextWf;
+        opts.onWorldFilterChange?.(nextWf);
+      }
+    }
+  };
+
   const syncPills = () => {
     shell.querySelectorAll<HTMLButtonElement>('.st3d-pill').forEach((btn) => {
       const id = btn.dataset.st3dEntity || '';
@@ -295,11 +415,16 @@ export function mountSpacetimePanel(
   };
 
   const syncReadout = () => {
-    const near = nearestEventAtU(model.events, state.sliceU, state.focusedConduitId);
+    const near = nearestEventInActiveConduit(model, state.sliceU, state.focusedConduitId, state.worldFilter);
     const timeStr = formatReadoutTime(model, state.sliceU, near);
     const evTitle = near ? (near.masked ? '未来事件已隐藏' : near.title) : '';
     readoutEl.textContent = evTitle ? `${timeStr} · ${evTitle}` : timeStr;
-    discSubEl.textContent = timeStr;
+    if (isMultiWorld) {
+      const active = activeConduitAtU(model, state.sliceU, state.focusedConduitId);
+      discSubEl.textContent = active ? `${active.label} · ${timeStr}` : timeStr;
+    } else {
+      discSubEl.textContent = timeStr;
+    }
     sliderEl.value = String(Math.round(state.sliceU * 1000));
   };
 
@@ -355,11 +480,20 @@ export function mountSpacetimePanel(
     }
 
     disposeEntityCard();
-    const ev = (state.selectedEventId ? model.events.find((e) => e.id === state.selectedEventId) : null)
-      ?? nearestEventAtU(model.events, state.sliceU, state.focusedConduitId);
+    const selectedEv = state.selectedEventId ? model.events.find((e) => e.id === state.selectedEventId) : null;
+    const validSelected =
+      selectedEv && isEventInActiveConduit(selectedEv, model, state.sliceU, state.focusedConduitId, state.worldFilter)
+        ? selectedEv
+        : null;
+    const ev =
+      validSelected
+      ?? nearestEventInActiveConduit(model, state.sliceU, state.focusedConduitId, state.worldFilter);
 
     if (!ev) {
-      inspectEl.innerHTML = `<div class="st3d-empty-hint">${escHtml(t('st3d_emptySection'))}</div>`;
+      const emptyKey = isMultiWorld && state.worldFilter && state.worldFilter !== 'all'
+        ? 'st3d_worldEmptyFilter'
+        : 'st3d_emptySection';
+      inspectEl.innerHTML = `<div class="st3d-empty-hint">${escHtml(t(emptyKey))}</div>`;
       return;
     }
 
@@ -403,6 +537,7 @@ export function mountSpacetimePanel(
   };
 
   const broadcastState = (focusCamera = false) => {
+    syncWorldBar();
     syncPills();
     syncReadout();
     renderInspector();
@@ -412,13 +547,15 @@ export function mountSpacetimePanel(
       selectedEntityId: state.selectedEntityId,
       focusedConduitId: state.focusedConduitId,
       canvasTheme: state.canvasTheme,
+      ...(isMultiWorld ? { worldFilter: state.worldFilter } : {}),
     });
     if (glCtrl) {
       glCtrl.updateState({ ...state });
       if (focusCamera) glCtrl.focusSliceU(state.sliceU, false);
     }
     const tk = uToTick(model, state.sliceU);
-    opts.onSliceTickChange?.(tk, state.sliceU, state.focusedConduitId);
+    const activeConduitId = activeConduitAtU(model, state.sliceU, state.focusedConduitId)?.id ?? state.focusedConduitId;
+    opts.onSliceTickChange?.(tk, state.sliceU, activeConduitId);
   };
 
   const setSliceU = (
@@ -446,7 +583,7 @@ export function mountSpacetimePanel(
     if (options?.eventId !== undefined) {
       state.selectedEventId = options.eventId;
     } else {
-      const near = nearestEventAtU(model.events, state.sliceU, state.focusedConduitId);
+      const near = nearestEventInActiveConduit(model, state.sliceU, state.focusedConduitId, state.worldFilter);
       state.selectedEventId = near?.id ?? null;
     }
     broadcastState(!!options?.focusCamera);
@@ -478,12 +615,14 @@ export function mountSpacetimePanel(
         selectedEntityId: state.selectedEntityId,
         focusedConduitId: state.focusedConduitId,
         canvasTheme: state.canvasTheme,
+        ...(isMultiWorld ? { worldFilter: state.worldFilter } : {}),
       },
       {
         onSelectEvent: (ev) => {
           state.playing = false;
           playBtnEl.setAttribute('aria-pressed', 'false');
           playBtnEl.textContent = `▶ ${t('st3d_play')}`;
+          switchConduitForConduitId(ev.conduitId, ev.isCrossWorld);
           setSliceU(ev.u, { eventId: ev.id, entityId: null, focusCamera: true });
         },
         onSelectEntity: (entityId, stageIdx) => {
@@ -492,6 +631,7 @@ export function mountSpacetimePanel(
           playBtnEl.textContent = `▶ ${t('st3d_play')}`;
           const ent = findEntity(entityId);
           const st = ent?.stages[stageIdx];
+          if (st) switchConduitForConduitId(st.conduitId);
           setSliceU(st ? st.u : state.sliceU, {
             entityId,
             stageIdx,
@@ -543,6 +683,8 @@ export function mountSpacetimePanel(
               state.playing = false;
               playBtnEl.setAttribute('aria-pressed', 'false');
               playBtnEl.textContent = `▶ ${t('st3d_play')}`;
+              const clickedEv = model.events.find((e) => e.id === eventId);
+              if (clickedEv) switchConduitForConduitId(clickedEv.conduitId, clickedEv.isCrossWorld);
               setSliceU(u, { eventId, entityId: null, focusCamera: true });
             },
             onSelectEntity: (entityId, stageIdx, u) => {
@@ -555,6 +697,9 @@ export function mountSpacetimePanel(
               state.playing = false;
               playBtnEl.setAttribute('aria-pressed', 'false');
               playBtnEl.textContent = `▶ ${t('st3d_play')}`;
+              const ent = findEntity(entityId);
+              const st = ent?.stages[stageIdx];
+              if (st) switchConduitForConduitId(st.conduitId);
               if (discCollapsed) {
                 discCollapsed = false;
                 sideEl.hidden = false;
@@ -571,8 +716,13 @@ export function mountSpacetimePanel(
               if (destroyed) return;
               state.sliceU = u;
               state.selectedEventId = nearestEventId;
+              syncWorldBar();
               syncReadout();
-              discCtrl?.updateState({ sliceU: u });
+              discCtrl?.updateState({
+                sliceU: u,
+                focusedConduitId: state.focusedConduitId,
+                ...(isMultiWorld ? { worldFilter: state.worldFilter } : {}),
+              });
               if (state.selectedEntityId) {
                 const ent = findEntity(state.selectedEntityId);
                 if (ent) state.selectedStageIdx = activeStageForU(ent, u);
@@ -580,7 +730,8 @@ export function mountSpacetimePanel(
               } else {
                 renderInspector();
               }
-              opts.onSliceTickChange?.(uToTick(model, u), u, state.focusedConduitId);
+              const activeConduitId = activeConduitAtU(model, u, state.focusedConduitId)?.id ?? state.focusedConduitId;
+              opts.onSliceTickChange?.(uToTick(model, u), u, activeConduitId);
             },
             onCameraStatus: (zoom, modeLabel, axial) => {
               if (destroyed) return;
@@ -672,6 +823,62 @@ export function mountSpacetimePanel(
         opts.onFallbackTo2D(true);
       } else if (act === 'retry-3d') {
         startLazyLoad3D();
+      } else if (act === 'open-convergence') {
+        opts.onOpenConvergence?.();
+      }
+      return;
+    }
+
+    const worldBtn = tg.closest<HTMLElement>('[data-st3d-world]');
+    if (worldBtn && isMultiWorld) {
+      ev.stopPropagation();
+      const targetVal = worldBtn.dataset.st3dWorld || 'all';
+      state.playing = false;
+      playBtnEl.setAttribute('aria-pressed', 'false');
+      playBtnEl.textContent = `▶ ${t('st3d_play')}`;
+
+      if (targetVal === 'all') {
+        state.worldFilter = 'all';
+        state.focusedConduitId = 'main';
+        opts.onWorldFilterChange?.('all');
+        const near = nearestEventInActiveConduit(model, state.sliceU, state.focusedConduitId, 'all');
+        state.selectedEventId = near?.id ?? null;
+        broadcastState(true);
+        return;
+      }
+
+      if (targetVal === 'cross') {
+        state.worldFilter = 'cross';
+        opts.onWorldFilterChange?.('cross');
+        const nearCross = nearestEventInActiveConduit(model, state.sliceU, state.focusedConduitId, 'cross');
+        if (nearCross) {
+          state.sliceU = Math.max(0.005, Math.min(0.995, nearCross.u));
+          state.selectedEventId = nearCross.id;
+          state.selectedEntityId = null;
+          broadcastState(true);
+        } else {
+          state.selectedEventId = null;
+          broadcastState(false);
+        }
+        return;
+      }
+
+      const targetConduit = model.conduits.find((c) => c.id === targetVal || c.worldKey === targetVal);
+      if (targetConduit) {
+        state.focusedConduitId = targetConduit.id;
+        state.worldFilter = targetConduit.id;
+        opts.onWorldFilterChange?.(targetConduit.id);
+        // When clicking a merging secondary world while past mergeU, jump into its pre-merge conduit directly
+        if (targetConduit.mergeTo && state.sliceU >= targetConduit.mergeTo.atU) {
+          const preEvents = model.events.filter((e) => e.conduitId === targetConduit.id);
+          const preTargetU = preEvents.length
+            ? preEvents[preEvents.length - 1].u
+            : Math.max(0.05, targetConduit.mergeTo.atU * 0.5);
+          state.sliceU = Math.max(0.005, Math.min(0.995, preTargetU));
+        }
+        const near = nearestEventInActiveConduit(model, state.sliceU, state.focusedConduitId, state.worldFilter);
+        state.selectedEventId = near?.id ?? null;
+        broadcastState(true);
       }
       return;
     }
@@ -692,6 +899,7 @@ export function mountSpacetimePanel(
       state.playing = false;
       playBtnEl.setAttribute('aria-pressed', 'false');
       playBtnEl.textContent = `▶ ${t('st3d_play')}`;
+      if (st) switchConduitForConduitId(st.conduitId);
       if (discCollapsed) {
         discCollapsed = false;
         sideEl.hidden = false;
@@ -718,6 +926,7 @@ export function mountSpacetimePanel(
       const ent = findEntity(state.selectedEntityId);
       const st = ent?.stages[idx];
       if (st) {
+        switchConduitForConduitId(st.conduitId);
         setSliceU(st.u, { entityId: ent!.entityId, stageIdx: idx, eventId: st.eventId, focusCamera: true });
       }
       return;
@@ -773,13 +982,42 @@ export function mountSpacetimePanel(
   shell.addEventListener('change', onShellInput);
 
   const stepMilestone = (delta: -1 | 1) => {
-    const evs = model.events;
-    if (!evs.length) return;
+    if (!model.events.length) return;
     state.playing = false;
     playBtnEl.setAttribute('aria-pressed', 'false');
     playBtnEl.textContent = `▶ ${t('st3d_play')}`;
-    const cur = nearestEventAtU(evs, state.sliceU, state.focusedConduitId);
-    const curIdx = cur ? evs.findIndex((e) => e.id === cur.id) : 0;
+
+    let evs: SpacetimeEventNode[];
+    if (isMultiWorld) {
+      // If focused on a merging secondary world, keep its full coherent worldline (pre-merge branch -> post-merge trunk)
+      // so stepping forward across mergeU enters the shared trunk and stepping back returns cleanly to its own branch.
+      const focusedObj = model.conduits.find((c) => c.id === state.focusedConduitId);
+      const evalU = state.worldFilter !== 'cross' && focusedObj?.mergeTo ? 0 : state.sliceU;
+      evs = model.events
+        .filter((ev) => isEventInActiveConduit(ev, model, evalU, state.focusedConduitId, state.worldFilter))
+        .sort((a, b) => a.u - b.u || a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    } else {
+      evs = model.events;
+    }
+    if (!evs.length) return;
+
+    let curIdx = -1;
+    if (state.selectedEventId) {
+      const idx = evs.findIndex((e) => e.id === state.selectedEventId);
+      if (idx >= 0 && Math.abs(evs[idx].u - state.sliceU) <= 0.006) curIdx = idx;
+    }
+    if (curIdx < 0) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < evs.length; i++) {
+        const d = Math.abs(evs[i].u - state.sliceU);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      curIdx = bestIdx;
+    }
     const nextIdx = Math.max(0, Math.min(evs.length - 1, curIdx + delta));
     const target = evs[nextIdx];
     setSliceU(target.u, { eventId: target.id, keepEntity: true, focusCamera: true });
@@ -793,10 +1031,12 @@ export function mountSpacetimePanel(
   const focusEvent = (eventId: string) => {
     const target = model.events.find((e) => e.id === eventId);
     if (!target) return;
+    switchConduitForConduitId(target.conduitId, target.isCrossWorld);
     setSliceU(target.u, { eventId: target.id, keepEntity: true, focusCamera: true });
   };
 
   mountDisc();
+  syncWorldBar();
   syncPills();
   syncReadout();
   renderInspector();
@@ -817,6 +1057,8 @@ export function mountSpacetimePanel(
       selectedEventId: state.selectedEventId,
       windowHalfSpanUserSet,
       camera: glCtrl?.getCameraSnapshot?.() ?? pendingCameraSnap,
+      focusedConduitId: state.focusedConduitId,
+      ...(isMultiWorld && state.worldFilter ? { worldFilter: state.worldFilter } : {}),
     }),
     destroy: () => {
       if (destroyed) return;

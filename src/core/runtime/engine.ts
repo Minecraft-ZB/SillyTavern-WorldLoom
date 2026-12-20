@@ -23,7 +23,7 @@ import { ORG_SCALE_TIERS } from '../domain/org-growth';
 import type { SliceCheckpoint } from '../domain/entity-slice';
 import { effectiveClassification, evaluateAllHardErosions, evaluateCausalErosion, validateSemanticErosions, type CausalErosionReport } from '../domain/causal-erosion';
 import { NAMED_KINDS, bindingFrom, describes } from '../domain/names';
-import { loadPinnedPack, validatePack, validatePackText, type LoadedPack, type LintIssue } from '../domain/pack';
+import { claimComparable, claimMatches, coerceClaimValue, loadPinnedPack, validatePack, validatePackText, type LoadedPack, type LintIssue } from '../domain/pack';
 import { normalizeName, valuesEqual } from '../domain/pack';
 import { renderSummary, type EventSummary } from '../domain/summary';
 import { cleanViews } from '../domain/address';
@@ -33,9 +33,9 @@ import { effectTarget, effectToDelta } from '../domain/delta';
 import { WorldIndex } from '../domain/world-query';
 import { aspectReader } from '../domain/aspects';
 import { agoLabel, eventTimeText, formatTick, formatStoryTime, fromTick, occurrenceTime, parseDateLabel, parseOriginLabel, toTick } from '../domain/time';
-import { EngineError, hashObject, newId, quoteInText, sceneRoot, sha256, uniq, deepClone } from '../domain/util';
+import { EngineError, hashObject, newId, quickHash, quoteInText, sceneRoot, sha256, uniq, deepClone } from '../domain/util';
 import type { WorldState } from '../domain/reducer';
-import { evalCondition, factAt, reduce as reduceRecords } from '../domain/reducer';
+import { applyRecord, emptyState, evalCondition, factAt, reduce as reduceRecords, triLabel } from '../domain/reducer';
 import type { HostPort } from './host';
 import { checkProposal, copilotSystem, correctionRecord, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, type CopilotOut, type CorrectionLine } from '../copilot';
 import { callStructured, taskDefaults, taskMessages, type ChatMsg, type TaskName } from './model';
@@ -43,7 +43,7 @@ import { TurnLog, turnLog, redactDiagnostic } from './diagnostics';
 import { askEnds, needsUntil, readUntil, withUntil, type EndAsk } from './ends';
 import { checkLeapPlan, leapBatches, leapChapters, mergeLeapPlans, leapEventInput, leapEvents, leapNotes, leapProblem, leapRecord, leapSection, leapText, parseLeap, suggestNextDock, LEAP_VOICE, type CheckedLeapPlan, type LeapPlanOut, type NextDockResult } from './leap';
 import { CONTINUE_INSTRUCTION, EVAL_ORDER_NOTE, EVAL_SIDE_NOTE, EVAL_FRAMES_NOTE, EVAL_GROUPS_NOTE, EVAL_CHANCE_NOTE, EVAL_LEAP_NOTE, EXTRACT_GROUPS_NOTE, HARD_LAST_RESORT_INSTRUCTION, PROMPTS, REPAIR_INSTRUCTION, replyLengthNote } from './prompts';
-import { baseKey, earliestChange, fingerprintPrefix, interpretationsFor, replay, sameBasis, scopeOf, stateHash, type ReplayResult } from './replay';
+import { baseKey, draftToRecord, earliestChange, fingerprintPrefix, interpretationEntities, interpretationsFor, replay, sameBasis, scopeHolds, scopeOf, stateHash, validateAgainstPrefix, validateDependencies, type ReplayResult } from './replay';
 import { buildPacket, DELIBERATION_TEXT, MIND_FIELDS, MIND_PLAN_MAX, mindsSection, relationSectionPairKeys, relationSectionPeople, retrieve, sceneFrameOf, type AcquaintanceAgendaNote, type ClaimInput, type LivingWorldReviewBg, type MindOut, type RefInput, type Retrieval, type WorldRumorNote } from './context';
 import { buildFactionOverview, buildMacroFactionBrief, type FactionOverview } from './community-graph';
 import { MAIN_FRAME, conversionText, frameName, localTime } from '../domain/frames';
@@ -118,6 +118,7 @@ import {
 } from './entity-slice';
 import type { EntityTimelineData } from '../ui/entity-timeline-card';
 import type { SpacetimeOrgScalePoint } from '../ui/spacetime-contract';
+import { planMidGamePreMergeRecords, sanitizeConvergenceConfig, type ConvergenceConfig } from '../domain/world-convergence';
 
 const WORLD_PROFILE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 function normalizeCampaignWorldProfileId(id: string | undefined | null): string | undefined {
@@ -929,6 +930,31 @@ export class CanonEngine {
     return { title: c.packRef?.title || c.packSnapshot?.title || '?', packId: c.packRef?.packId || c.packSnapshot?.pack_id || '?', version: c.packVersion };
   }
 
+  /** M26: Read-only sanitized copy of the active campaign's multi-world convergence config (null on single-world). */
+  getConvergence(): ConvergenceConfig | null {
+    const raw = this.campaign()?.convergence;
+    if (!raw) return null;
+    const clean = sanitizeConvergenceConfig(raw);
+    return clean ? deepClone(clean) : null;
+  }
+
+  /** M26: Read-only JSON serialization of the bound base pack (null if unbound or pack not loaded). */
+  currentPackJson(): string | null {
+    const c = this.campaign();
+    if (!c) return null;
+    if (this.packCache && this.packCache.hash === c.packHash) {
+      return JSON.stringify(this.packCache.loaded.pack);
+    }
+    if (!c.packSnapshot) return null;
+    try {
+      const r = validatePack(c.packSnapshot);
+      if (!r.ok || !r.loaded || r.loaded.hash !== c.packHash) return null;
+      return JSON.stringify(r.loaded.pack);
+    } catch {
+      return null;
+    }
+  }
+
   /** Every fact a model task records with op "set" says how long it holds (src/core/runtime/ends.ts): what the task
    *  gave is read by code; what is missing or unreadable is asked again of the same model in that task's conversation,
    *  only those facts. A model that cannot answer after a few rounds fails the turn (EngineError). */
@@ -999,7 +1025,7 @@ export class CanonEngine {
   }
 
   /** Create the chat's binding: pinned snapshot + bootstrap seed. Existing chats are interpreted afterwards by reconcile(). */
-  async bind(packText: string, opts: { startTick: number; originDate?: { y: number; m: number; d: number } | null; startLabel?: string; mode: 'new' | 'existing'; worldProfileId?: string; worldBaseline?: WorldbookBaseline; takeoverScope?: TakeoverScope; takeoverRecentCount?: number }): Promise<{ unresolved: string[]; pending: string[]; examined: number }> {
+  async bind(packText: string, opts: { startTick: number; originDate?: { y: number; m: number; d: number } | null; startLabel?: string; mode: 'new' | 'existing'; worldProfileId?: string; worldBaseline?: WorldbookBaseline; takeoverScope?: TakeoverScope; takeoverRecentCount?: number; convergence?: ConvergenceConfig }): Promise<{ unresolved: string[]; pending: string[]; examined: number }> {
     const chat=this.host.chatId(),integrity=this.host.integrity(),epoch=this.epoch,original=this.campaign();
     const verify=()=>{
       if(this.epoch!==epoch||this.host.chatId()!==chat||this.host.integrity()!==integrity||this.campaign()!==original)
@@ -1007,7 +1033,7 @@ export class CanonEngine {
     };
     return this.change(() => {verify();return this.bindNow(packText, opts,verify);});
   }
-  private async bindNow(packText: string, opts: { startTick: number; originDate?: { y: number; m: number; d: number } | null; startLabel?: string; mode: 'new' | 'existing'; worldProfileId?: string; worldBaseline?: WorldbookBaseline; takeoverScope?: TakeoverScope; takeoverRecentCount?: number },verify:()=>void): Promise<{ unresolved: string[]; pending: string[]; examined: number }> {
+  private async bindNow(packText: string, opts: { startTick: number; originDate?: { y: number; m: number; d: number } | null; startLabel?: string; mode: 'new' | 'existing'; worldProfileId?: string; worldBaseline?: WorldbookBaseline; takeoverScope?: TakeoverScope; takeoverRecentCount?: number; convergence?: ConvergenceConfig },verify:()=>void): Promise<{ unresolved: string[]; pending: string[]; examined: number }> {
     if (!this.host.chatId()) throw new EngineError('incompatible_adapter', 'No chat is open. Open a character chat first, then enable 世界织机 for it.');
     if (this.host.isGroup()) throw new EngineError('incompatible_adapter', 'Group chats are not supported yet (no validated designated-GM adapter). 世界织机 was not activated.');
     const r = validatePackText(packText);
@@ -1019,6 +1045,7 @@ export class CanonEngine {
     const prev = this.campaign();
     const cleanProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
     const cleanBaseline = opts.worldBaseline !== undefined ? sanitizeWorldbookBaseline(opts.worldBaseline) : undefined;
+    const cleanConvergence = opts.convergence !== undefined ? sanitizeConvergenceConfig(opts.convergence) : undefined;
     let takeoverFields: Pick<Binding, 'takeoverScope' | 'takeoverSkipCount' | 'takeoverBaselineIds'> = {};
     if (opts.mode === 'existing' && opts.takeoverScope) {
       if (opts.takeoverScope === 'latest') {
@@ -1086,6 +1113,7 @@ export class CanonEngine {
       integration: { since: ENGINE_RELEASE },
       ...(cleanProfileId ? { worldProfileId: cleanProfileId } : {}),
       ...(cleanBaseline ? { worldBaseline: cleanBaseline } : {}),
+      ...(cleanConvergence ? { convergence: cleanConvergence } : {}),
     };
     verify();
     this.host.setCampaign(data);
@@ -4891,6 +4919,11 @@ export class CanonEngine {
     if (!camp.packSnapshot) throw new EngineError('invalid_pack', 'the backup does not contain its history pack');
     const loaded = loadPinnedPack(camp.packSnapshot);
     if (loaded.hash !== camp.packHash) throw new EngineError('invalid_pack', 'backup pack snapshot does not match its recorded hash');
+    if ('convergence' in camp) {
+      const cleanConvergence = sanitizeConvergenceConfig(camp.convergence);
+      if (cleanConvergence) camp.convergence = cleanConvergence;
+      else delete camp.convergence;
+    }
     if (this.host.packStore) { camp.packRef = await this.storePack(loaded); delete camp.packSnapshot; }
     camp.chatId = this.host.chatId() || camp.chatId;
     camp.integrity = this.host.integrity();
@@ -4966,10 +4999,10 @@ export class CanonEngine {
   }
 
   /** Apply a reviewed pack update as a new binding revision (caller ensures a backup was exported). */
-  async applyPackUpdate(newText: string, opts?: { worldProfileId?: string; worldBaseline?: WorldbookBaseline }): Promise<void> {
+  async applyPackUpdate(newText: string, opts?: { worldProfileId?: string; worldBaseline?: WorldbookBaseline; convergence?: ConvergenceConfig | null }): Promise<void> {
     return this.change(() => this.applyPackUpdateNow(newText, opts));
   }
-  private async applyPackUpdateNow(newText: string, opts?: { worldProfileId?: string; worldBaseline?: WorldbookBaseline }): Promise<void> {
+  private async applyPackUpdateNow(newText: string, opts?: { worldProfileId?: string; worldBaseline?: WorldbookBaseline; convergence?: ConvergenceConfig | null }): Promise<void> {
     const c = this.campaign();
     if (!c) return;
     const r = validatePackText(newText);
@@ -4990,6 +5023,11 @@ export class CanonEngine {
       if (cleanBaseline) c.worldBaseline = cleanBaseline;
       else delete c.worldBaseline;
     }
+    if (opts && 'convergence' in opts) {
+      const cleanConvergence = opts.convergence != null ? sanitizeConvergenceConfig(opts.convergence) : undefined;
+      if (cleanConvergence) c.convergence = cleanConvergence;
+      else delete c.convergence;
+    }
     if (c.playerIdentity) {
       const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
       if (migrated) c.playerIdentity = migrated;
@@ -5006,6 +5044,248 @@ export class CanonEngine {
     this.packCache = null;
     this.overlayCache = null;
     await this.reconcileInner('pack_update', {});
+  }
+
+  /** M26: Losslessly merge additional world(s) into an active campaign mid-game with 0 LLM calls and floor-anchored rollback. */
+  async applyConvergence(
+    mergedPackText: string,
+    convergence: ConvergenceConfig,
+    opts?: {
+      addedWorldKeys?: string[];
+      mergeTick?: number;
+      worldProfileId?: string;
+      worldBaseline?: WorldbookBaseline;
+    },
+  ): Promise<{ preMergeSettledCount: number; addedWorldKeys: string[]; packHash: string }> {
+    return this.change(() => this.applyConvergenceNow(mergedPackText, convergence, opts));
+  }
+  private async applyConvergenceNow(
+    mergedPackText: string,
+    convergence: ConvergenceConfig,
+    opts?: {
+      addedWorldKeys?: string[];
+      mergeTick?: number;
+      worldProfileId?: string;
+      worldBaseline?: WorldbookBaseline;
+    },
+  ): Promise<{ preMergeSettledCount: number; addedWorldKeys: string[]; packHash: string }> {
+    const c = this.campaign();
+    if (!c) throw new EngineError('incompatible_adapter', 'no active campaign');
+    if (this.opActive) throw new EngineError('incompatible_adapter', '世界织机 is working on a reply; wait or cancel it first.');
+    if (this.host.isWriter && !this.host.isWriter()) {
+      throw new EngineError('incompatible_adapter', 'Another tab is the active writer for this campaign; this tab is read-only.');
+    }
+    this.assertReplayComplete();
+    const r = validatePackText(mergedPackText);
+    if (!r.ok || !r.loaded) {
+      throw new EngineError('invalid_pack', r.errors.map((e) => e.message).join('; ') || 'invalid merged pack');
+    }
+    const cleanConv = sanitizeConvergenceConfig(convergence);
+    if (!cleanConv) {
+      throw new EngineError('invalid_pack', 'invalid convergence configuration');
+    }
+    const primaryKeys = new Set(cleanConv.worlds.filter((w) => w.isPrimary).map((w) => w.worldKey));
+    const prevKeys = new Set((c.convergence?.worlds || []).map((w) => w.worldKey));
+    const addedWorldKeys = opts?.addedWorldKeys !== undefined
+      ? uniq(
+          opts.addedWorldKeys
+            .map((k) => String(k || '').trim().toLowerCase())
+            .filter((k) => Boolean(k) && !primaryKeys.has(k)),
+        )
+      : cleanConv.worlds.filter((w) => !w.isPrimary && !prevKeys.has(w.worldKey)).map((w) => w.worldKey);
+    const effectiveMergeTick = typeof opts?.mergeTick === 'number' && Number.isFinite(opts.mergeTick)
+      ? Math.round(opts.mergeTick)
+      : (this.current?.replay.state.clock.lo ?? c.binding.startTick);
+
+    const oldPackHash = c.packHash;
+    const prevState = this.current?.replay.state;
+    const prevApplied = this.current?.replay.applied ? [...this.current.replay.applied] : [];
+    const nextPackRef = this.host.packStore ? await this.storePack(r.loaded, mergedPackText) : undefined;
+
+    c.convergence = {
+      ...cleanConv,
+      wovenAtTick: effectiveMergeTick,
+      midGameMerged: true,
+    };
+    if (nextPackRef) {
+      c.packRef = nextPackRef;
+      delete c.packSnapshot;
+    } else {
+      c.packSnapshot = deepClone(r.loaded.pack);
+      delete c.packRef;
+    }
+    c.packHash = r.loaded.hash;
+    c.packVersion = r.loaded.pack.pack_version;
+    if (opts && 'worldProfileId' in opts) {
+      const nextProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
+      if (nextProfileId) c.worldProfileId = nextProfileId;
+      else delete c.worldProfileId;
+    }
+    if (opts && 'worldBaseline' in opts) {
+      const cleanBaseline = opts.worldBaseline !== undefined ? sanitizeWorldbookBaseline(opts.worldBaseline) : undefined;
+      if (cleanBaseline) c.worldBaseline = cleanBaseline;
+      else delete c.worldBaseline;
+    }
+    if (c.playerIdentity) {
+      const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
+      if (migrated) c.playerIdentity = migrated;
+    }
+    c.bootstrapRecords = buildBootstrap(r.loaded, c.binding.startTick).records;
+    c.planRevisions.forEach((p) => (p.status = 'stale'));
+    this.packUnreadable = null;
+    this.packCache = null;
+    this.overlayCache = null;
+
+    const now = this.host.now();
+    const transcript = this.host.readTranscript();
+    const last = transcript.filter((e) => e.role !== 'system').slice(-1)[0];
+    let manualList: ManualRecord[] = [...(c.manualRecords || [])];
+    let preMergeSettledCount = 0;
+    for (const wk of addedWorldKeys) {
+      manualList = manualList.filter((m) => m.convergenceWorldKey !== wk);
+      const drafts = planMidGamePreMergeRecords(r.loaded, wk, c.binding.startTick, effectiveMergeTick);
+      for (const draft of drafts) {
+        const entry: ManualRecord = last
+          ? {
+              afterMessageId: last.messageId,
+              afterVariantId: last.variantId,
+              afterContentHash: last.contentHash,
+              record: draft,
+              at: now,
+              convergenceWorldKey: wk,
+            }
+          : {
+              afterMessageId: null,
+              record: draft,
+              at: now,
+              convergenceWorldKey: wk,
+            };
+        manualList.push(entry);
+        preMergeSettledCount++;
+      }
+    }
+    if (manualList.length > 0 || c.manualRecords !== undefined) {
+      c.manualRecords = manualList;
+    }
+
+    this.rebaseConvergenceInterpretations(c, this.overlaid(r.loaded), prevApplied, transcript);
+
+    c.configRevisions.push({
+      at: now,
+      summary: `convergence merged (${cleanConv.worlds.length} worlds, ${preMergeSettledCount} pre-merge settled, pack ${r.loaded.pack.pack_id}@${r.loaded.pack.pack_version})`,
+    });
+
+    await this.reconcileInner('pack_update', { allowModel: false });
+    await this.host.save();
+    if (!c.enabled) this.emit();
+    return {
+      preMergeSettledCount,
+      addedWorldKeys,
+      packHash: r.loaded.hash,
+    };
+  }
+
+  /** Rebase previously verified interpretations whose only replay mismatch under the newly merged pack is an
+   *  intra-message chained deterministic offscreenBasis precondition. Strictly re-verifies dependencies, scope,
+   *  claims, dispositions, sceneEnd, and sequential offscreen preconditions against the merged pack's state. */
+  private rebaseConvergenceInterpretations(
+    c: CampaignData,
+    pack: LoadedPack,
+    prevApplied: ReplayResult['applied'],
+    entries: SourceEntry[],
+  ): void {
+    if (!prevApplied.length) return;
+    const prevByIndex = new Map(prevApplied.map((a) => [a.index, a]));
+    const skipSet = c.binding.takeoverBaselineIds?.length ? new Set(c.binding.takeoverBaselineIds) : null;
+    const simState = emptyState(pack);
+    let seq = 0;
+    for (const b of c.bootstrapRecords) {
+      applyRecord(simState, draftToRecord(b, ++seq, c.branchId, 'bootstrap'));
+    }
+    const manual = c.manualRecords || [];
+    const applyManual = (pred: (m: ManualRecord) => boolean) => {
+      for (const m of manual) {
+        if (pred(m)) applyRecord(simState, draftToRecord(m.record, ++seq, c.branchId, 'manual'));
+      }
+    };
+    const matchesManualAnchor = (m: ManualRecord, e: SourceEntry): boolean =>
+      m.afterMessageId === e.messageId
+      && (m.afterVariantId === undefined || m.afterVariantId === e.variantId)
+      && (m.afterContentHash === undefined || m.afterContentHash === e.contentHash);
+    applyManual((m) => m.afterMessageId === null);
+
+    const seenById = new Map<string, SourceEntry>();
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const sh = stateHash(simState);
+      if (e.role === 'system' || (skipSet && skipSet.has(e.messageId))) {
+        if (e.role !== 'system') applyManual((m) => matchesManualAnchor(m, e));
+        seenById.set(e.messageId, e);
+        continue;
+      }
+      const prev = prevByIndex.get(i);
+      if (!prev || prev.key !== baseKey(e) || prev.interp.conflict) break;
+      const interp = prev.interp;
+      const needsRebase = interp.basisStateHash !== sh
+        && (validateAgainstPrefix(interp, simState, pack, entries, i, seenById).length > 0 || !scopeHolds(simState, interp));
+      if (needsRebase) {
+        if (validateDependencies(interp, entries, i, seenById).length > 0) break;
+        if (!scopeHolds(simState, interp)) break;
+        for (const sc of interp.stateClaims) {
+          const f = factAt(simState, sc.entity_id, sc.predicate, { tick: Number.MAX_SAFE_INTEGER });
+          const cv = coerceClaimValue(pack, sc.predicate, sc.value);
+          if (f.known && !claimMatches(f.value!, cv) && claimComparable(pack, sc.predicate, cv)) return;
+        }
+        for (const d of interp.records) {
+          if (d.packEventId && d.disposition && simState.dispositions.has(d.packEventId)) return;
+        }
+        if (interp.sceneEnd && !interp.flashback && interp.sceneEnd.hi < simState.clock.lo) return;
+      }
+
+      const detBasisByEvent = new Map<Id, string>();
+      if (needsRebase) {
+        for (const b of interp.offscreenBasis) {
+          if (b.mode !== 'deterministic') continue;
+          const ev = pack.events.get(b.eventId);
+          if (!ev) return;
+          if (!interp.records.some((d) => d.packEventId === b.eventId)) {
+            const v = triLabel(evalCondition(ev.canonical_preconditions, simState, pack, { tick: simState.clock.lo }));
+            if (v !== b.precondition) return;
+          } else if (!detBasisByEvent.has(b.eventId)) {
+            detBasisByEvent.set(b.eventId, b.precondition);
+          }
+        }
+      }
+
+      for (const d of interp.records) {
+        if (needsRebase && d.packEventId && detBasisByEvent.has(d.packEventId)) {
+          const expected = detBasisByEvent.get(d.packEventId)!;
+          detBasisByEvent.delete(d.packEventId);
+          const ev = pack.events.get(d.packEventId);
+          if (!ev) return;
+          const v = triLabel(evalCondition(ev.canonical_preconditions, simState, pack, { tick: d.storyTime.lo }));
+          if (v !== expected) return;
+        }
+        const rec = draftToRecord(d, ++seq, c.branchId, interp.commitId);
+        rec.sourceRefs = rec.sourceRefs.length
+          ? rec.sourceRefs
+          : [{ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, spans: [] }];
+        applyRecord(simState, rec);
+      }
+
+      if (needsRebase) {
+        const rebased: Interpretation = { ...interp, basisStateHash: sh };
+        const list = interpretationsFor(c.interpretations, prev.key).filter((x) => !sameBasis(x, rebased));
+        list.push(rebased);
+        c.interpretations[prev.key] = list.slice(-6);
+      }
+
+      for (const x of interpretationEntities(interp)) {
+        simState.told.set(x, quickHash((simState.told.get(x) || '') + '\n' + e.contentHash));
+      }
+      applyManual((m) => matchesManualAnchor(m, e));
+      seenById.set(e.messageId, e);
+    }
   }
 
   /** "强制完成": the player marks a canon event as completed. It is recorded along its original route

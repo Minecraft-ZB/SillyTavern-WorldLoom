@@ -10,7 +10,12 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three';
-import { conduitLengthScaleForCount, nearestEventAtU, uToTick } from '../core/ui/spacetime-model';
+import {
+  activeConduitAtU,
+  conduitLengthScaleForCount,
+  nearestEventInActiveConduit,
+  uToTick,
+} from '../core/ui/spacetime-model';
 import type {
   Spacetime3DCallbacks,
   Spacetime3DController,
@@ -113,8 +118,18 @@ export function mountSpacetime3D(
   const hud = new SpacetimeHudOverlay(container);
   hud.resize(width, height);
 
-  const primaryConduit = () =>
-    model.conduits.find((c) => c.id === state.focusedConduitId) ?? model.conduits[0] ?? null;
+  const activeConduit = () => {
+    const wf = state.worldFilter;
+    const focusId = wf && wf !== 'all' && wf !== 'cross'
+      ? (model.conduits.find((c) => c.id === wf || c.worldKey === wf)?.id ?? state.focusedConduitId)
+      : state.focusedConduitId;
+    return (
+      activeConduitAtU(model, state.sliceU, focusId)
+      ?? model.conduits.find((c) => c.id === focusId)
+      ?? model.conduits[0]
+      ?? null
+    );
+  };
 
   const camCtrl = new SpacetimeCameraController(camera, renderer.domElement, {
     onUserInteract: () => {
@@ -194,24 +209,36 @@ export function mountSpacetime3D(
         return;
       }
       if (hit.kind === 'event') {
+        const nextConduitId = (model.isMultiWorld && hit.conduitId) ? hit.conduitId : state.focusedConduitId;
+        const switchedConduit = nextConduitId !== state.focusedConduitId;
         state = {
           ...state,
           sliceU: hit.u,
           selectedEventId: hit.id,
+          focusedConduitId: nextConduitId,
         };
         lastAppliedAxialBlend = curAxial;
         objects.applyVisualState(state, curAxial);
+        if (switchedConduit) {
+          camCtrl.focusConduit(state.sliceU, activeConduit(), false);
+        }
         dirty = true;
         callbacks.onSelectEvent(hit.id, hit.u, hit.tick);
       } else {
+        const nextConduitId = (model.isMultiWorld && hit.conduitId) ? hit.conduitId : state.focusedConduitId;
+        const switchedConduit = nextConduitId !== state.focusedConduitId;
         state = {
           ...state,
           sliceU: hit.u,
           selectedEntityId: hit.id,
           selectedStageIdx: hit.stageIdx,
+          focusedConduitId: nextConduitId,
         };
         lastAppliedAxialBlend = curAxial;
         objects.applyVisualState(state, curAxial);
+        if (switchedConduit) {
+          camCtrl.focusConduit(state.sliceU, activeConduit(), false);
+        }
         dirty = true;
         callbacks.onSelectEntity(hit.id, hit.stageIdx, hit.u, hit.tick);
       }
@@ -220,7 +247,7 @@ export function mountSpacetime3D(
 
   camCtrl.setOptions({ autoAxisAlign: state.autoAxisAlign, followSlice: state.followSlice });
   camCtrl.setConduitLengthScale(lengthScale);
-  camCtrl.resetCamera(state.sliceU, primaryConduit(), true);
+  camCtrl.resetCamera(state.sliceU, activeConduit(), true);
 
   // WebGL context loss / restoration hooks
   const onContextLost = (ev: Event) => {
@@ -269,12 +296,12 @@ export function mountSpacetime3D(
       state.sliceU = nextU;
       lastAppliedAxialBlend = camCtrl.getAxialBlend();
       objects.applyVisualState(state, lastAppliedAxialBlend);
-      const near = nearestEventAtU(model.events, nextU, state.focusedConduitId);
+      const near = nearestEventInActiveConduit(model, nextU, state.focusedConduitId, state.worldFilter);
       callbacks.onSliceChange(nextU, uToTick(model, nextU), near?.id ?? null);
       dirty = true;
     }
 
-    const camMoved = camCtrl.update(dtSec, state.sliceU, primaryConduit());
+    const camMoved = camCtrl.update(dtSec, state.sliceU, activeConduit());
     const curAxialBlend = camCtrl.getAxialBlend();
     if (Math.abs(curAxialBlend - lastAppliedAxialBlend) > 0.002) {
       lastAppliedAxialBlend = curAxialBlend;
@@ -309,6 +336,9 @@ export function mountSpacetime3D(
     updateModel(nextModel: SpacetimeSceneModel): void {
       if (destroyed) return;
       model = nextModel;
+      if (!model.conduits.some((c) => c.id === state.focusedConduitId)) {
+        state = { ...state, focusedConduitId: model.conduits[0]?.id ?? 'main' };
+      }
       lengthScale = conduitLengthScaleForCount(model.events.length);
       camera.far = Math.max(1200, lengthScale * 180);
       camera.updateProjectionMatrix();
@@ -320,12 +350,15 @@ export function mountSpacetime3D(
       scene.add(objects.root);
       lastAppliedAxialBlend = camCtrl.getAxialBlend();
       objects.applyVisualState(state, lastAppliedAxialBlend);
-      camCtrl.focusSlice(state.sliceU, primaryConduit(), false);
+      camCtrl.focusSlice(state.sliceU, activeConduit(), false);
       dirty = true;
     },
 
     updateState(patch: Partial<Spacetime3DState>): void {
       if (destroyed) return;
+      const prevFocusedConduitId = state.focusedConduitId;
+      const prevWorldFilter = state.worldFilter;
+      const prevSliceU = state.sliceU;
       const themeChanged = patch.canvasTheme !== undefined && patch.canvasTheme !== state.canvasTheme;
       state = { ...state, ...patch };
       if (themeChanged) {
@@ -335,6 +368,13 @@ export function mountSpacetime3D(
       camCtrl.setOptions({ autoAxisAlign: state.autoAxisAlign, followSlice: state.followSlice });
       lastAppliedAxialBlend = camCtrl.getAxialBlend();
       objects.applyVisualState(state, lastAppliedAxialBlend);
+      const conduitChanged = state.focusedConduitId !== prevFocusedConduitId;
+      const filterChanged = state.worldFilter !== prevWorldFilter;
+      if (conduitChanged || filterChanged) {
+        camCtrl.focusConduit(state.sliceU, activeConduit(), false);
+      } else if (patch.sliceU !== undefined && Math.abs(state.sliceU - prevSliceU) > 1e-5 && state.followSlice) {
+        camCtrl.focusSlice(state.sliceU, activeConduit(), false);
+      }
       dirty = true;
     },
 
@@ -345,7 +385,7 @@ export function mountSpacetime3D(
     },
 
     resetCamera(): void {
-      camCtrl.resetCamera(state.sliceU, primaryConduit(), false);
+      camCtrl.resetCamera(state.sliceU, activeConduit(), false);
       dirty = true;
     },
 
@@ -353,7 +393,7 @@ export function mountSpacetime3D(
       state.sliceU = Math.max(0, Math.min(1, u));
       lastAppliedAxialBlend = camCtrl.getAxialBlend();
       objects.applyVisualState(state, lastAppliedAxialBlend);
-      camCtrl.focusSlice(state.sliceU, primaryConduit(), immediate);
+      camCtrl.focusSlice(state.sliceU, activeConduit(), immediate);
       dirty = true;
     },
 
@@ -363,7 +403,7 @@ export function mountSpacetime3D(
 
     restoreCameraSnapshot(snap: SpacetimeCameraSnapshot): void {
       if (destroyed) return;
-      camCtrl.restoreSnapshot(snap, state.sliceU, primaryConduit());
+      camCtrl.restoreSnapshot(snap, state.sliceU, activeConduit());
       lastAppliedAxialBlend = camCtrl.getAxialBlend();
       objects.applyVisualState(state, lastAppliedAxialBlend);
       dirty = true;

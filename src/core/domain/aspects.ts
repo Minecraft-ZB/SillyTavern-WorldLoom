@@ -216,3 +216,138 @@ export function aspectWritten<K extends AspectKey>(keys: readonly K[]): (src: As
     return out;
   };
 }
+
+export interface AspectRemapOps {
+  mapEventId: (id: Id) => Id;
+  mapEntityId: (id: Id) => Id;
+  mapSourceId: (id: Id) => Id;
+  mapCombatNodeId: (id: Id) => Id;
+  mapAbilityId: (id: Id) => Id;
+  ensureCombatStyleForPerson?: boolean;
+}
+
+const DEFAULT_PERSON_COMBAT_STYLE: CombatStyleVersion = {
+  from_event: null,
+  start: '照常人',
+  force: '照常人',
+  response: '照常人',
+  limit: '照常人',
+  stop: '照常人',
+};
+
+function remapVisibility(v: Visibility | undefined, mapEntityId: (id: Id) => Id): Visibility | undefined {
+  if (!v) return undefined;
+  return {
+    mode: v.mode,
+    knower_ids: [...new Set(v.knower_ids.map((k) => mapEntityId(k)))],
+  };
+}
+
+function remapEventRef(id: Id | null | undefined, mapEventId: (id: Id) => Id): Id | null | undefined {
+  if (id === undefined || id === null) return id;
+  return mapEventId(id);
+}
+
+/** Deep-clone and remap every ID reference inside an entity's aspects without exposing raw `.aspects` outside this module. */
+export function remapEntityAspects(
+  entity: PackEntity,
+  ops: AspectRemapOps,
+): Aspects | undefined {
+  const src = entity.aspects;
+  const needDefaultStyle = Boolean(ops.ensureCombatStyleForPerson && entity.kind === 'person');
+  if (!src) {
+    return needDefaultStyle ? { combat_style: [{ ...DEFAULT_PERSON_COMBAT_STYLE }] } : undefined;
+  }
+  const out: Aspects = {};
+  if (src.nature?.length) {
+    out.nature = src.nature.map((v) => ({
+      from_event: remapEventRef(v.from_event, ops.mapEventId) ?? null,
+      ...(v.until_event !== undefined ? { until_event: remapEventRef(v.until_event, ops.mapEventId) ?? null } : {}),
+      ...(v.why !== undefined ? { why: v.why } : {}),
+      habits: v.habits,
+      uses: v.uses,
+      others: v.others,
+      limits: v.limits,
+      ...(v.perceives
+        ? {
+            perceives: {
+              kinds: [...v.perceives.kinds],
+              ...(v.perceives.how !== undefined ? { how: v.perceives.how } : {}),
+            },
+          }
+        : {}),
+    }));
+  }
+  if (src.mind) {
+    out.mind = {
+      deliberation: src.mind.deliberation,
+      sharpness: src.mind.sharpness,
+      approach: src.mind.approach,
+      ...(src.mind.thinks_hard_about !== undefined ? { thinks_hard_about: src.mind.thinks_hard_about } : {}),
+      ...(src.mind.pushed !== undefined ? { pushed: src.mind.pushed } : {}),
+      ...(src.mind.notices !== undefined ? { notices: src.mind.notices } : {}),
+      ...(src.mind.blind !== undefined ? { blind: src.mind.blind } : {}),
+      ...(src.mind.speaks !== undefined ? { speaks: src.mind.speaks } : {}),
+    };
+  }
+  if (src.combat_style?.length) {
+    out.combat_style = src.combat_style.map((v) => ({
+      from_event: remapEventRef(v.from_event, ops.mapEventId) ?? null,
+      ...(v.until_event !== undefined ? { until_event: remapEventRef(v.until_event, ops.mapEventId) ?? null } : {}),
+      ...(v.why !== undefined ? { why: v.why } : {}),
+      start: v.start,
+      force: v.force,
+      response: v.response,
+      limit: v.limit,
+      stop: v.stop,
+      ...(v.generated !== undefined ? { generated: v.generated } : {}),
+    }));
+  } else if (needDefaultStyle) {
+    out.combat_style = [{ ...DEFAULT_PERSON_COMBAT_STYLE }];
+  }
+  if (src.abilities?.length) {
+    out.abilities = src.abilities.map((ab) => {
+      const vis = remapVisibility(ab.visibility, ops.mapEntityId);
+      return {
+        id: ops.mapAbilityId(ab.id),
+        name: ab.name,
+        gist: ab.gist,
+        text: ab.text,
+        parts: ab.parts.map((p) => {
+          const pVis = remapVisibility(p.visibility, ops.mapEntityId);
+          return {
+            part: p.part,
+            text: p.text,
+            ...(pVis ? { visibility: pVis } : {}),
+          };
+        }),
+        ...(vis ? { visibility: vis } : {}),
+        ...(ab.links !== undefined
+          ? { links: ab.links.map((l) => ({ to: ops.mapCombatNodeId(l.to), label: l.label })) }
+          : {}),
+        ...(ab.of !== undefined ? { of: ops.mapAbilityId(ab.of) } : {}),
+        ...(ab.from_event !== undefined ? { from_event: remapEventRef(ab.from_event, ops.mapEventId) ?? null } : {}),
+        ...(ab.until_event !== undefined ? { until_event: remapEventRef(ab.until_event, ops.mapEventId) ?? null } : {}),
+        source_refs: [...new Set(ab.source_refs.map((s) => ops.mapSourceId(s)))],
+        ...(ab.generated !== undefined ? { generated: ab.generated } : {}),
+      };
+    });
+  }
+  if (src.setting?.length) {
+    out.setting = src.setting.map((l) => ({
+      node: ops.mapCombatNodeId(l.node),
+      label: l.label,
+      ...(l.from_event !== undefined ? { from_event: remapEventRef(l.from_event, ops.mapEventId) ?? null } : {}),
+      ...(l.until_event !== undefined ? { until_event: remapEventRef(l.until_event, ops.mapEventId) ?? null } : {}),
+    }));
+  }
+  if (src.fighting) {
+    const fVis = remapVisibility(src.fighting.visibility, ops.mapEntityId);
+    out.fighting = {
+      gist: src.fighting.gist,
+      text: src.fighting.text,
+      ...(fVis ? { visibility: fVis } : {}),
+    };
+  }
+  return Object.keys(out).length ? out : undefined;
+}

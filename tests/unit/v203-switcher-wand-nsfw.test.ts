@@ -776,7 +776,7 @@ describe('Upgrade 1: Unified top-bar workspace switcher (workspace-nav.ts + 7 pa
 
     const moreItems = moreMenu.querySelectorAll('.ce-ws-more-item[data-ws-target]');
     expect(moreItems.map((b) => b.dataset.wsTarget)).toEqual(MORE_WORKSPACE_ITEMS.map((i) => i.id));
-    expect(moreItems.map((b) => b.textContent)).toEqual(['一键体检', '变量桥接', '时间跳跃', '语义向量', '后台预设', '提示词管理中心']);
+    expect(moreItems.map((b) => b.textContent)).toEqual(['一键体检', '变量桥接', '时间跳跃', '语义向量', '后台预设', '提示词管理中心', '多世界合成']);
 
     // Clicking a secondary destination closes popover and triggers switchTo
     moreItems[0].click();
@@ -818,7 +818,7 @@ describe('Upgrade 1: Unified top-bar workspace switcher (workspace-nav.ts + 7 pa
     expect(switchTo).not.toHaveBeenCalled();
 
     // Unbound-safe entries remain enabled & visible
-    for (const id of ['monitor', 'atlas', 'checkup', 'bridge', 'vector', 'preset', 'prompts']) {
+    for (const id of ['monitor', 'atlas', 'checkup', 'bridge', 'vector', 'preset', 'prompts', 'convergence']) {
       const btn = slot.querySelector<MiniEl>(`[data-ws-target="${id}"]`)!;
       expect(btn.disabled).toBe(false);
       expect(btn.hidden).toBe(false);

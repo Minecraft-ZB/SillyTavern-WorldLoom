@@ -357,6 +357,8 @@ export interface CampaignData {
   worldProfileId?: string;
   /** M19 Worldbook baseline snapshot captured at bind / incremental sync for 0-cost drift & swap guard. */
   worldBaseline?: import('./world-baseline').WorldbookBaseline;
+  /** M26 Multi-world convergence topology metadata (omitted on single-world campaigns). */
+  convergence?: import('../domain/world-convergence').ConvergenceConfig;
 }
 
 export type TieBasis = 'persona_stated' | 'implied' | 'play' | 'ui';
@@ -463,8 +465,9 @@ export interface DigestGroup { id: string; title: string; summary: string; membe
 
 export interface PackRef { packId: string; version: string; title: string; file: string }
 
-/** provisional: a copilot proposal being tried in a turn (its id); never kept unless the player approves it. */
-export interface ManualRecord { afterMessageId: string | null; afterVariantId?: string; afterContentHash?: string; record: RecordDraft; at: number; provisional?: string }
+/** provisional: a copilot proposal being tried in a turn (its id); never kept unless the player approves it.
+ *  convergenceWorldKey: M26 mid-game secondary-world pre-merge anchor tag (rolls back with its anchor floor). */
+export interface ManualRecord { afterMessageId: string | null; afterVariantId?: string; afterContentHash?: string; record: RecordDraft; at: number; provisional?: string; convergenceWorldKey?: string }
 
 export interface Fences {
   cardStamp?: string;
@@ -483,3 +486,4 @@ export type OpType = 'normal' | 'regenerate' | 'swipe' | 'continue' | 'rebuild';
 export type FactDeltaT = FactDelta;
 
 export type { LivingWorldMode, LivingWorldState, LivingWorldCache } from './living-world';
+export type { ConvergenceConfig, ConvergenceWorld, ConvergenceLink, ConvergenceLinkKind, ConvergenceTiming, CalendarAlignMode, CalendarAlignSpec } from '../domain/world-convergence';

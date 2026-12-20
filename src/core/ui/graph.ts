@@ -70,6 +70,7 @@ import { defaultFilter, filteredGraph, orderedEvents, dayLabel, eventTime, views
 import { getLang, t } from './i18n';
 import { deltaText } from '../domain/delta';
 import type { AnchorOverrideMode, ErosionTier, FactDelta, HardAnchorPolicy, Id, Occurrence } from '../domain/types';
+import type { ConvergenceConfig } from '../domain/world-convergence';
 import { promoteTopLayer, demoteTopLayer } from './top-layer';
 import { comparisonData, filterComparison, mountComparison, type SparseGuideMeta } from './comparison';
 import {
@@ -1399,6 +1400,8 @@ export class GraphPanel {
     opts: { mode: 'current' | 'pack'; spoilers: boolean },
   ) => Map<string, SpacetimeOrgScalePoint[]>;
   onSliceTickChange?: (tick: number, u: number, conduitId: string) => void;
+  getConvergence?: () => ConvergenceConfig | null;
+  onOpenConvergence?: () => void;
   private timelineCards: EntityTimelineCardController[] = [];
   private timelineSlotMap?: Map<HTMLElement, EntityTimelineCardController>;
   private expandedOrgIds?: Set<string>;
@@ -1615,7 +1618,7 @@ export class GraphPanel {
       }
     }
   }
-  openAt(opts: { mode?: 'current' | 'pack'; panel?: WorldlinePanel; query?: string; comparing?: boolean } = {}) {
+  openAt(opts: { mode?: 'current' | 'pack'; panel?: WorldlinePanel; query?: string; comparing?: boolean; spacetime3d?: boolean } = {}) {
     if (!this.isOpen()) this.toggle(true);
     if (opts.comparing !== undefined) {
       this.comparing = opts.comparing && !!this.data.pack && !!this.data.current;
@@ -1639,6 +1642,14 @@ export class GraphPanel {
         this.comparing = false;
         if (this.data.current) this.mode = 'current';
       }
+    }
+    if (opts.spacetime3d && this.loadSpacetime3D) {
+      this.spacetime3d = true;
+      this.temporal = false;
+      this.comparing = false;
+      this.panel = 'map';
+      this.lastEvents = 'map';
+      this.saveView?.({ temporal: false, spacetime3d: true });
     }
     if (opts.query !== undefined) {
       this.filter = defaultFilter();
@@ -1770,6 +1781,7 @@ export class GraphPanel {
   private st3dAutoAxial = true;
   private st3dFollowSlice = true;
   private st3dDiscCollapsedOverride: boolean | null = null;
+  private st3dWorldFilter = 'all';
   private spacetimePanel: SpacetimePanelController | null = null;
   private spacetimeSession: ({ key: string } & SpacetimePanelSessionState) | null = null;
   private activeSpacetimeSessionKey = '';
@@ -1892,6 +1904,7 @@ export class GraphPanel {
     if(typeof settings?.st3dFollowSlice==='boolean')this.st3dFollowSlice=settings.st3dFollowSlice;
     if(typeof settings?.st3dDiscCollapsed==='boolean')this.st3dDiscCollapsedOverride=settings.st3dDiscCollapsed;
     if(settings?.st3dCanvasTheme==='deep'||settings?.st3dCanvasTheme==='daylight')this.spacetimeCanvasTheme=settings.st3dCanvasTheme;
+    if(typeof settings?.st3dWorldFilter==='string'&&settings.st3dWorldFilter.trim())this.st3dWorldFilter=settings.st3dWorldFilter.trim();
     if (this.netCanvas) {
       const work = this.el.querySelector<HTMLElement>('.cn-work');
       if (work) {
@@ -2748,7 +2761,21 @@ export class GraphPanel {
     this.draw(previous, lwView);
   }
 
+  private convergenceSig(convergence: ConvergenceConfig | null): string {
+    if (!convergence || !convergence.worlds.length) return '';
+    return [
+      convergence.worlds.length,
+      convergence.worlds.map((w) => `${w.worldKey}:${w.colorHex}:${w.splitAtTick ?? ''}`).join(','),
+      convergence.links.length,
+      convergence.links[0]?.atTick ?? '',
+      convergence.links.map((l) => `${l.kind}@${l.atTick}`).join(','),
+      convergence.wovenAtTick ?? '',
+    ].join('#');
+  }
+
   private getSpacetimeSceneModel(sourceGraph: GraphData, spoilers: boolean): SpacetimeSceneModel {
+    const convergence = this.preview ? null : (this.getConvergence?.() ?? null);
+    const convSig = this.convergenceSig(convergence);
     const filterSig = [
       this.mode,
       spoilers ? '1' : '0',
@@ -2758,6 +2785,7 @@ export class GraphPanel {
       [...this.filter.lanes].sort().join(','),
       this.filter.erodedOnly ? '1' : '0',
       this.filter.q.trim().toLowerCase(),
+      convSig,
     ].join('|');
     const cached = this.spacetimeModelCache?.get(filterSig);
     if (cached) return cached;
@@ -2777,6 +2805,7 @@ export class GraphPanel {
       mode: this.mode,
       spoilers,
       orgScaleTracks,
+      convergence,
     });
     if (!this.spacetimeModelCache) this.spacetimeModelCache = new Map();
     this.spacetimeModelCache.set(filterSig, built);
@@ -3036,6 +3065,7 @@ export class GraphPanel {
         }
       } else {
         const sceneModel = this.getSpacetimeSceneModel(mapSource, d.spoilers);
+        const convSessionSig = this.convergenceSig(this.preview ? null : (this.getConvergence?.() ?? null));
         const sessionKey = [
           this.mode,
           this.preview ? (this.loaded?.preview || 'preview') : 'live',
@@ -3045,6 +3075,7 @@ export class GraphPanel {
           sceneModel.events.length,
           sceneModel.events[0]?.id || '',
           sceneModel.events[sceneModel.events.length - 1]?.id || '',
+          convSessionSig,
         ].join('|');
         this.activeSpacetimeSessionKey = sessionKey;
         const initialSession = this.spacetimeSession?.key === sessionKey ? this.spacetimeSession : null;
@@ -3089,6 +3120,13 @@ export class GraphPanel {
             this.st3dDiscCollapsedOverride = v;
             this.saveView?.({ st3dDiscCollapsed: v });
           },
+          initialWorldFilter: this.st3dWorldFilter,
+          onWorldFilterChange: (wf: string) => {
+            const clean = typeof wf === 'string' && wf.trim() ? wf.trim() : 'all';
+            this.st3dWorldFilter = clean;
+            this.saveView?.({ st3dWorldFilter: clean });
+          },
+          onOpenConvergence: this.onOpenConvergence,
           initialSession,
           narrow: this.narrow(),
         });

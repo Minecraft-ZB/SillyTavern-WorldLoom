@@ -14,7 +14,7 @@ import {createGuide,chatSize,guideKey} from './guide';
 import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 // Small persistent UI: status pill near the composer, settings drawer, binding wizard,
 // on-demand inspector (spoilers behind a toggle), per-variant banners and conflict markers.
-import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type EngineSettings, type HardAnchorPolicy, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type WorldbookBaseline, timelineData } from '../../core';
+import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
 import { ctx, NS, gen, isGenuineSystem } from './st';
@@ -28,6 +28,7 @@ import { listLibrary, saveToLibrary, loadFromLibrary, removeFromLibrary, type Li
 import { matches, memoryBinding, recallLabel, showRecall, monitorCenter, setVectorRecallOpener } from './checkpoint';
 import { MonitorCenter } from './monitor-ui';
 import { mountWorkspaceNav, refreshWorkspaceNavs, registerWorkspaceNav, type WorkspaceCurrent, type WorkspaceTarget } from './workspace-nav';
+import { closeWorldConvergenceModal, openWorldConvergenceModal } from './world-convergence-ui';
 import { openVectorRecallDialog } from './vector-recall-ui';
 import { getVectorPreset, normalizeVectorSettings } from './vector-config';
 import { getLastVectorTelemetry, subscribeVectorTelemetry } from './vector-recall';
@@ -958,8 +959,52 @@ function mountTopButton() {
       return new Map();
     }
   };
+  graphPanel.getConvergence = () => {
+    if (packPreview) return null;
+    try {
+      return E.getConvergence?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  graphPanel.onOpenConvergence = () => openConvergencePanel({ initialTab: 'forge' });
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, 'graph'));
   syncHostTheme();
+}
+
+function openConvergencePanel(opts?: { initialTab?: 'library' | 'forge' }) {
+  syncHostTheme();
+  openWorldConvergenceModal({
+    engine: E,
+    initialTab: opts?.initialTab,
+    onMerged: () => {
+      graphPanel?.refresh?.();
+      refreshUi();
+    },
+    onBindNewPack: (packText, convergence) => {
+      if (!H.chatId()) { toast('error', t('noChat')); return; }
+      if (H.isGroup()) { toast('error', t('groupUnsupported')); return; }
+      if (E.campaign()) {
+        toast('warning', getLang() === 'en'
+          ? 'This chat already has an active campaign. Use mid-game merge to add a world.'
+          : '当前对话已启用世界织机，如需添加世界请使用「中途并入当前局」。');
+        return;
+      }
+      void (async () => {
+        const p = E.previewPack(packText);
+        if (p.ok && p.summary) {
+          try { await saveToLibrary(packText, p.summary); } catch { /* best-effort library cache */ }
+        }
+        openBindWizard(packText, { convergence });
+      })();
+    },
+    onOpenGraph3D: () => {
+      if (!E?.campaign?.()?.enabled) return;
+      closeActiveWorkspaces('graph');
+      openGraph({ mode: 'current', panel: 'map', spacetime3d: true });
+    },
+    toast: (kind, msg) => toast(kind === 'success' ? 'info' : kind, msg),
+  });
 }
 
 function openMonitorPanel() {
@@ -1023,6 +1068,7 @@ function closeActiveWorkspaces(except?: WorkspaceTarget) {
     }
   }
   if (except !== 'prompts') document.getElementById('ce-prompts')?.remove();
+  if (except !== 'convergence') closeWorldConvergenceModal();
 }
 
 export function switchWorkspace(target: WorkspaceTarget, from?: WorkspaceCurrent) {
@@ -1050,6 +1096,7 @@ export function switchWorkspace(target: WorkspaceTarget, from?: WorkspaceCurrent
   else if (target === 'vector') openVectorPanel();
   else if (target === 'preset') openTaskPresetPanel();
   else if (target === 'prompts') openPrompts(H, E, getSettings);
+  else if (target === 'convergence') openConvergencePanel();
 }
 
 function isMultiCardGroupChat(): boolean {
@@ -1839,7 +1886,7 @@ function renderSettings() {
   chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H)?'':'disabled'}>新手教程</button>
     <label><input type="checkbox" data-set="guideOff" ${s.guideOff?'checked':''}> 关闭所有聊天的教程自动提示</label></div>`);
   chat.push(check('showBarWhenUnbound', !!s.showBarWhenUnbound, t('showBarWhenUnbound'), 'showBarWhenUnboundTip'));
-  chat.push('<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">世界线工作台</button><button type="button" class="menu_button canon-btn" data-act="bridge">角色卡兼容与变量桥接中心</button></div>');
+  chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">世界线工作台</button><button type="button" class="menu_button canon-btn" data-act="bridge">角色卡兼容与变量桥接中心</button><button type="button" class="menu_button canon-btn" data-act="convergence" title="${esc(t('m26_entryTip'))}">${esc(getLang() === 'en' ? 'Multi-World / Library' : '多世界合成 / 母世界库')}</button></div>`);
   const wpBase = baseCardKey();
   if (wpBase) {
     const wpReg = getCardProfileRegistry(wpBase, s.worldProfiles);
@@ -2117,6 +2164,7 @@ async function onSettingsClick(ev: Event) {
     if (act === 'studio') { studio(); return; }
     if (act === 'guide') { guide?.open(); return; }
     if (act === 'bridge') { openCardBridge(H,E,getSettings,refreshUi); return; }
+    if (act === 'convergence') { openConvergencePanel(); return; }
     if (act === 'vector-recall') { openVectorPanel(); return; }
     if (act === 'task-preset') { openTaskPresetPanel(); return; }
     if (act === 'copyValue') { if (await copyText(b.dataset.value || '')) b.textContent = t('copied'); return; }
@@ -2373,9 +2421,10 @@ function closeTopLayerSetupDialogs() {
   if (hubEl?.open) {
     closeDialog(hubEl);
   }
+  closeWorldConvergenceModal();
 }
 
-export function openBindWizard(text: string) {
+export function openBindWizard(text: string, bindOpts?: { convergence?: ConvergenceConfig }) {
   guide?.cancel();
   closeTopLayerSetupDialogs();
   const intendedChat=H.chatId(),intendedCard=guideKey(H);
@@ -2561,9 +2610,15 @@ export function openBindWizard(text: string) {
   const initialNoticeText = showTakeover
     ? renderTakeoverNotice('latest', defaultRecent)
     : `${intendedChat} · ${chatLen} 条消息。确认后会写入本局。${existing ? '如有玩家人设，将先让模型读取人设，再分析旧消息，可能产生多次模型费用。' : ''}开局时间按第一段剧情填写。`;
+  const convBanner = bindOpts?.convergence && bindOpts.convergence.worlds.length > 1
+    ? `<div class="canon-note">${esc(isEn
+        ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(' × ')}. Worlds stay isolated before convergence.`
+        : `多世界合包（共 ${bindOpts.convergence.worlds.length} 个世界）：${bindOpts.convergence.worlds.map((w) => w.label).join(' × ')}；汇流前各自独立，不串台。`)}</div>`
+    : '';
   const el = modal(`<h3>${t('wizardTitle')}</h3>
     <div><b>${esc(S.title)}</b> v${esc(S.version)} <small>(${esc(S.packId)}, ${esc(S.hash.slice(0, 12))})</small></div>
     <div>${t('validation')}: <b>${t('ok')}</b> · ${t('coverage')}: ${esc(S.coverage)} · ${t('hardCount')}: ${S.hardCount}</div>
+    ${convBanner}
     <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? '' : ' hidden'}>${showInitialWp && initialWpLabel ? `当前世界观档案：<b>${esc(initialWpLabel.name)}</b>` : ''}</div>
     ${p.warnings.length ? `<details><summary>${t('warnings')} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc(w.path)} ${esc(w.message)}</li>`).join('')}</ul></details>` : ''}
     ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t('horaeDetected')}: ${esc(horae.date || '')} ${esc(horae.time || '')} ${esc(horae.location || '')}</div>` : ''}
@@ -2830,6 +2885,7 @@ export function openBindWizard(text: string) {
         mode: existing ? 'existing' : 'new',
         ...(resolvedProfileId !== DEFAULT_WORLD_PROFILE_ID ? { worldProfileId: resolvedProfileId } : {}),
         ...(worldBaseline ? { worldBaseline } : {}),
+        ...(bindOpts?.convergence ? { convergence: bindOpts.convergence } : {}),
         ...takeoverOpts,
       });
       if (userCancelled || !el.isConnected || H.chatId()!==intendedChat || guideKey(H)!==intendedCard) {
@@ -3906,7 +3962,7 @@ export function refreshUi() {
   // a proposal that waits for the player is put in front of them
   if (E.copilot.phase === 'pending' && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) { copilotShown = E.copilot.proposal?.id || ''; showCopilot(); }
   renderCopilot();
-  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })(); graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}`); }
+  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })(); const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ''}` : ''; graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}`); }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);
     for (const n of E.notices.slice(-fresh)) {

@@ -140,6 +140,33 @@ export class SpacetimeCameraController {
     };
   }
 
+  private clampUForConduit(sliceU: number, conduit: SpacetimeConduit | null): number {
+    const uc = Math.max(0, Math.min(1, Number.isFinite(sliceU) ? sliceU : 0.5));
+    if (!conduit || conduit.spinePoints.length < 2) return uc;
+    const lo = conduit.spinePoints[0].u;
+    const hi = conduit.spinePoints[conduit.spinePoints.length - 1].u;
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi - lo <= 1e-5) return lo;
+    return Math.max(lo, Math.min(hi, uc));
+  }
+
+  private frameUForConduit(sliceU: number, conduit: SpacetimeConduit | null): number {
+    const u = this.clampUForConduit(sliceU, conduit);
+    if (!conduit || conduit.spinePoints.length < 2) return u;
+    const lo = conduit.spinePoints[0].u;
+    const hi = conduit.spinePoints[conduit.spinePoints.length - 1].u;
+    const span = hi - lo;
+    if (span <= 0.008) return (lo + hi) * 0.5;
+    const margin = Math.min(0.002, span * 0.1);
+    return Math.max(lo + margin, Math.min(hi - margin, u));
+  }
+
+  /** Compute 3D focus point on the active conduit spine at normalized coordinate sliceU. */
+  targetForSlice(sliceU: number, conduit: SpacetimeConduit | null, out = new Vector3()): Vector3 {
+    const u = this.clampUForConduit(sliceU, conduit);
+    const p = spinePointAt(u, conduit);
+    return out.set(p.x, p.y, p.z);
+  }
+
   restoreSnapshot(snap: SpacetimeCameraSnapshot, sliceU: number, conduit: SpacetimeConduit | null): void {
     this.manualAxial = false;
     this.targetYaw = Number.isFinite(snap.yaw) ? snap.yaw : DEFAULT_YAW;
@@ -150,8 +177,7 @@ export class SpacetimeCameraController {
       Number.isFinite(snap.panY) ? snap.panY : 0,
       Number.isFinite(snap.panZ) ? snap.panZ : 0,
     );
-    const p = spinePointAt(sliceU, conduit);
-    this.desiredTarget.set(p.x, p.y, p.z);
+    this.targetForSlice(sliceU, conduit, this.desiredTarget);
     this.yaw = this.targetYaw;
     this.pitch = this.targetPitch;
     this.zoom = this.targetZoom;
@@ -201,8 +227,7 @@ export class SpacetimeCameraController {
     this.preAxialPitch = DEFAULT_PITCH;
     this.targetZoom = this.cruiseZoom();
     this.desiredPanOffset.set(0, 0, 0);
-    const p = spinePointAt(sliceU, conduit);
-    this.desiredTarget.set(p.x, p.y, p.z);
+    this.targetForSlice(sliceU, conduit, this.desiredTarget);
     if (immediate) {
       this.yaw = this.targetYaw;
       this.pitch = this.targetPitch;
@@ -216,9 +241,19 @@ export class SpacetimeCameraController {
   }
 
   focusSlice(sliceU: number, conduit: SpacetimeConduit | null, immediate = false): void {
-    const p = spinePointAt(sliceU, conduit);
-    this.desiredTarget.set(p.x, p.y, p.z);
+    this.targetForSlice(sliceU, conduit, this.desiredTarget);
     if (immediate) {
+      this.target.copy(this.desiredTarget);
+      this.applyCameraPose();
+    }
+  }
+
+  /** Smoothly refocus camera onto another active world conduit (clearing stale manual pan). */
+  focusConduit(sliceU: number, conduit: SpacetimeConduit | null, immediate = false): void {
+    this.desiredPanOffset.set(0, 0, 0);
+    this.targetForSlice(sliceU, conduit, this.desiredTarget);
+    if (immediate) {
+      this.panOffset.set(0, 0, 0);
       this.target.copy(this.desiredTarget);
       this.applyCameraPose();
     }
@@ -230,8 +265,7 @@ export class SpacetimeCameraController {
     const lerpAlpha = 1 - Math.exp(-9.5 * dt);
 
     if (this.followSlice || this.manualAxial) {
-      const p = spinePointAt(sliceU, conduit);
-      this.desiredTarget.set(p.x, p.y, p.z);
+      this.targetForSlice(sliceU, conduit, this.desiredTarget);
     }
 
     const wantAxial = this.isAxialActive();
@@ -253,15 +287,18 @@ export class SpacetimeCameraController {
     this.wasAxial = wantAxial;
 
     if (wantAxial) {
-      const fr = spineFrameAt(sliceU, conduit);
-      // Position camera slightly on the upstream (-t) side looking forward (+t) into the future tunnel
-      const camDirX = -fr.t.x;
-      const camDirY = -fr.t.y;
-      const camDirZ = -fr.t.z;
-      const axialYaw = Math.atan2(camDirX, camDirZ);
-      const axialPitch = MathUtils.clamp(Math.asin(MathUtils.clamp(camDirY, -0.98, 0.98)), MIN_PITCH, MAX_PITCH);
-      this.targetYaw += shortestAngleDelta(this.targetYaw, axialYaw) * Math.min(1, lerpAlpha * 1.15);
-      this.targetPitch += (axialPitch - this.targetPitch) * Math.min(1, lerpAlpha * 1.15);
+      const fr = spineFrameAt(this.frameUForConduit(sliceU, conduit), conduit);
+      const tLen = Math.hypot(fr.t.x, fr.t.y, fr.t.z);
+      if (tLen > 1e-4) {
+        // Position camera slightly on the upstream (-t) side looking forward (+t) into the future tunnel
+        const camDirX = -fr.t.x / tLen;
+        const camDirY = -fr.t.y / tLen;
+        const camDirZ = -fr.t.z / tLen;
+        const axialYaw = Math.atan2(camDirX, camDirZ);
+        const axialPitch = MathUtils.clamp(Math.asin(MathUtils.clamp(camDirY, -0.98, 0.98)), MIN_PITCH, MAX_PITCH);
+        this.targetYaw += shortestAngleDelta(this.targetYaw, axialYaw) * Math.min(1, lerpAlpha * 1.15);
+        this.targetPitch += (axialPitch - this.targetPitch) * Math.min(1, lerpAlpha * 1.15);
+      }
     }
 
     const prevYaw = this.yaw;
@@ -271,6 +308,9 @@ export class SpacetimeCameraController {
     const prevTx = this.target.x;
     const prevTy = this.target.y;
     const prevTz = this.target.z;
+    const prevPx = this.panOffset.x;
+    const prevPy = this.panOffset.y;
+    const prevPz = this.panOffset.z;
 
     this.yaw += shortestAngleDelta(this.yaw, this.targetYaw) * lerpAlpha;
     this.pitch += (this.targetPitch - this.pitch) * lerpAlpha;
@@ -307,7 +347,10 @@ export class SpacetimeCameraController {
       || Math.abs(this.axialBlend - prevAxialBlend) > 1e-4
       || Math.abs(this.target.x - prevTx) > 1e-4
       || Math.abs(this.target.y - prevTy) > 1e-4
-      || Math.abs(this.target.z - prevTz) > 1e-4;
+      || Math.abs(this.target.z - prevTz) > 1e-4
+      || Math.abs(this.panOffset.x - prevPx) > 1e-4
+      || Math.abs(this.panOffset.y - prevPy) > 1e-4
+      || Math.abs(this.panOffset.z - prevPz) > 1e-4;
     return moved;
   }
 

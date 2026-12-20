@@ -33341,6 +33341,120 @@ function aspectWritten(keys4) {
     return out;
   };
 }
+var DEFAULT_PERSON_COMBAT_STYLE = {
+  from_event: null,
+  start: "\u7167\u5E38\u4EBA",
+  force: "\u7167\u5E38\u4EBA",
+  response: "\u7167\u5E38\u4EBA",
+  limit: "\u7167\u5E38\u4EBA",
+  stop: "\u7167\u5E38\u4EBA"
+};
+function remapVisibility(v, mapEntityId2) {
+  if (!v) return void 0;
+  return {
+    mode: v.mode,
+    knower_ids: [...new Set(v.knower_ids.map((k) => mapEntityId2(k)))]
+  };
+}
+function remapEventRef(id2, mapEventId) {
+  if (id2 === void 0 || id2 === null) return id2;
+  return mapEventId(id2);
+}
+function remapEntityAspects(entity, ops) {
+  const src = entity.aspects;
+  const needDefaultStyle = Boolean(ops.ensureCombatStyleForPerson && entity.kind === "person");
+  if (!src) {
+    return needDefaultStyle ? { combat_style: [{ ...DEFAULT_PERSON_COMBAT_STYLE }] } : void 0;
+  }
+  const out = {};
+  if (src.nature?.length) {
+    out.nature = src.nature.map((v) => ({
+      from_event: remapEventRef(v.from_event, ops.mapEventId) ?? null,
+      ...v.until_event !== void 0 ? { until_event: remapEventRef(v.until_event, ops.mapEventId) ?? null } : {},
+      ...v.why !== void 0 ? { why: v.why } : {},
+      habits: v.habits,
+      uses: v.uses,
+      others: v.others,
+      limits: v.limits,
+      ...v.perceives ? {
+        perceives: {
+          kinds: [...v.perceives.kinds],
+          ...v.perceives.how !== void 0 ? { how: v.perceives.how } : {}
+        }
+      } : {}
+    }));
+  }
+  if (src.mind) {
+    out.mind = {
+      deliberation: src.mind.deliberation,
+      sharpness: src.mind.sharpness,
+      approach: src.mind.approach,
+      ...src.mind.thinks_hard_about !== void 0 ? { thinks_hard_about: src.mind.thinks_hard_about } : {},
+      ...src.mind.pushed !== void 0 ? { pushed: src.mind.pushed } : {},
+      ...src.mind.notices !== void 0 ? { notices: src.mind.notices } : {},
+      ...src.mind.blind !== void 0 ? { blind: src.mind.blind } : {},
+      ...src.mind.speaks !== void 0 ? { speaks: src.mind.speaks } : {}
+    };
+  }
+  if (src.combat_style?.length) {
+    out.combat_style = src.combat_style.map((v) => ({
+      from_event: remapEventRef(v.from_event, ops.mapEventId) ?? null,
+      ...v.until_event !== void 0 ? { until_event: remapEventRef(v.until_event, ops.mapEventId) ?? null } : {},
+      ...v.why !== void 0 ? { why: v.why } : {},
+      start: v.start,
+      force: v.force,
+      response: v.response,
+      limit: v.limit,
+      stop: v.stop,
+      ...v.generated !== void 0 ? { generated: v.generated } : {}
+    }));
+  } else if (needDefaultStyle) {
+    out.combat_style = [{ ...DEFAULT_PERSON_COMBAT_STYLE }];
+  }
+  if (src.abilities?.length) {
+    out.abilities = src.abilities.map((ab) => {
+      const vis = remapVisibility(ab.visibility, ops.mapEntityId);
+      return {
+        id: ops.mapAbilityId(ab.id),
+        name: ab.name,
+        gist: ab.gist,
+        text: ab.text,
+        parts: ab.parts.map((p) => {
+          const pVis = remapVisibility(p.visibility, ops.mapEntityId);
+          return {
+            part: p.part,
+            text: p.text,
+            ...pVis ? { visibility: pVis } : {}
+          };
+        }),
+        ...vis ? { visibility: vis } : {},
+        ...ab.links !== void 0 ? { links: ab.links.map((l) => ({ to: ops.mapCombatNodeId(l.to), label: l.label })) } : {},
+        ...ab.of !== void 0 ? { of: ops.mapAbilityId(ab.of) } : {},
+        ...ab.from_event !== void 0 ? { from_event: remapEventRef(ab.from_event, ops.mapEventId) ?? null } : {},
+        ...ab.until_event !== void 0 ? { until_event: remapEventRef(ab.until_event, ops.mapEventId) ?? null } : {},
+        source_refs: [...new Set(ab.source_refs.map((s) => ops.mapSourceId(s)))],
+        ...ab.generated !== void 0 ? { generated: ab.generated } : {}
+      };
+    });
+  }
+  if (src.setting?.length) {
+    out.setting = src.setting.map((l) => ({
+      node: ops.mapCombatNodeId(l.node),
+      label: l.label,
+      ...l.from_event !== void 0 ? { from_event: remapEventRef(l.from_event, ops.mapEventId) ?? null } : {},
+      ...l.until_event !== void 0 ? { until_event: remapEventRef(l.until_event, ops.mapEventId) ?? null } : {}
+    }));
+  }
+  if (src.fighting) {
+    const fVis = remapVisibility(src.fighting.visibility, ops.mapEntityId);
+    out.fighting = {
+      gist: src.fighting.gist,
+      text: src.fighting.text,
+      ...fVis ? { visibility: fVis } : {}
+    };
+  }
+  return Object.keys(out).length ? out : void 0;
+}
 
 // src/core/combat/graph.ts
 function indexCombat(pack2) {
@@ -36419,18 +36533,18 @@ function sideLineCues(lines2, states2, scene, opts = {}) {
     if (!objective) continue;
     if (excluded.has(fold(line2.title)) || excluded.has(fold(objective.title))) continue;
     if (isTopicBlocked(line2, objective)) continue;
-    const tr3 = line2.triggers;
-    if (tr3?.gate && scene.evalGate && !scene.evalGate(tr3.gate)) continue;
+    const tr4 = line2.triggers;
+    if (tr4?.gate && scene.evalGate && !scene.evalGate(tr4.gate)) continue;
     let score = 0;
-    for (const n of tr3?.names || []) {
+    for (const n of tr4?.names || []) {
       const k = fold(n);
       if (k.length >= 2 && (sceneNames.has(k) || sceneText.includes(k))) score += 3;
     }
-    for (const p of tr3?.places || []) {
+    for (const p of tr4?.places || []) {
       const k = fold(p);
       if (k.length >= 2 && (scenePlaces.has(k) || sceneText.includes(k))) score += 3;
     }
-    for (const kw of tr3?.keywords || []) {
+    for (const kw of tr4?.keywords || []) {
       const k = fold(kw);
       if (k.length >= 2 && sceneText.includes(k)) score += 2;
     }
@@ -36441,7 +36555,7 @@ function sideLineCues(lines2, states2, scene, opts = {}) {
     const body2 = fold([line2.title, line2.summary || "", objective.title, objective.summary].join(" "));
     for (const n of sceneNames) if (body2.includes(n)) score += 2;
     for (const p of scenePlaces) if (body2.includes(p)) score += 2;
-    const hasExplicitTriggers = Boolean(tr3?.names?.length || tr3?.places?.length || tr3?.keywords?.length);
+    const hasExplicitTriggers = Boolean(tr4?.names?.length || tr4?.places?.length || tr4?.keywords?.length);
     if (score === 0 && !hasExplicitTriggers) {
       const objTitle = fold(objective.title);
       if (objTitle.length >= 2 && playerText.includes(objTitle)) score += 2;
@@ -38376,7 +38490,140 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   st3d_participants: { zh: "\u672C\u5E55\u5728\u573A\u89D2\u8272\u4E0E\u7EC4\u7EC7", en: "In-scene characters & factions" },
   st3d_emptySection: { zh: "\u62D6\u52A8\u4E0B\u65B9\u65F6\u95F4\u5207\u7247\u6ED1\u5757\uFF0C\u6216\u70B9\u51FB 3D/\u661F\u76D8\u4E2D\u7684\u661F\u70B9\u67E5\u770B\u8BE6\u60C5\u3002", en: "Scrub the time slice below or click any star/entity to inspect." },
   st3d_jumpFloor: { zh: "\u5B9A\u4F4D\u804A\u5929\u697C\u5C42 #{n}", en: "Jump to floor #{n}" },
-  st3d_openDetail: { zh: "\u5728\u4FA7\u680F\u6253\u5F00\u5B8C\u6574\u4E8B\u4EF6\u5361", en: "Open full event card" }
+  st3d_openDetail: { zh: "\u5728\u4FA7\u680F\u6253\u5F00\u5B8C\u6574\u4E8B\u4EF6\u5361", en: "Open full event card" },
+  // M26: Multi-world 3D top bar, isolation hints, Mother-World Library & Multi-World Forge Workbench
+  st3d_worldAll: { zh: "\u5168\u90E8\u4E16\u754C", en: "All worlds" },
+  st3d_worldCross: { zh: "\u4EC5\u770B\u8DE8\u754C", en: "Cross-world only" },
+  st3d_worldIsolatedHint: { zh: "\u6C47\u6D41\u524D\u5404\u81EA\u72EC\u7ACB\uFF0C\u4E0D\u4E32\u53F0", en: "Isolated before convergence" },
+  st3d_worldMergedHint: { zh: "\u5DF2\u6C47\u5165\u540C\u4E00\u4E3B\u5E72", en: "Merged into shared main conduit" },
+  st3d_worldSwitchTip: { zh: "\u5207\u6362\u5F53\u524D\u805A\u7126\u7684\u4E16\u754C\u7BA1\u9053", en: "Switch active world conduit" },
+  st3d_worldFilterLabel: { zh: "\u4E16\u754C\u89C6\u56FE", en: "Worlds" },
+  st3d_worldMainBadge: { zh: "\u4E3B\u4E16\u754C", en: "Main world" },
+  st3d_worldSubBadge: { zh: "\u526F\u4E16\u754C", en: "Secondary world" },
+  st3d_worldPortalOmen: { zh: "\u878D\u5408\u524D\u5146", en: "Convergence omen" },
+  st3d_worldEmptyFilter: { zh: "\u8BE5\u4E16\u754C\u7B5B\u9009\u4E0B\u5F53\u524D\u622A\u9762\u6682\u65E0\u4E8B\u4EF6", en: "No events in this slice for the selected world filter" },
+  st3d_portalBridge: { zh: "\u8DE8\u754C\u901A\u9053", en: "Bridge portal" },
+  st3d_portalLeak: { zh: "\u9AD8\u9636\u6E17\u900F", en: "High-tier leak" },
+  st3d_portalMerge: { zh: "\u4E16\u754C\u6C47\u6D41\u70B9", en: "World convergence" },
+  st3d_portalSplit: { zh: "\u4E16\u754C\u5206\u53C9\u70B9", en: "World split" },
+  m26_entryBtn: { zh: "\u591A\u4E16\u754C\u5408\u6210", en: "Multi-world forge" },
+  m26_entryTip: { zh: "\u7BA1\u7406\u6BCD\u4E16\u754C\u5305\u5E93\uFF0C\u5C06\u591A\u4E2A\u72EC\u7ACB\u4E16\u754C\u5408\u6210\u4E3A\u591A\u4E16\u754C\u5386\u53F2\u5305\uFF0C\u6216\u5728\u6E38\u73A9\u4E2D\u9014\u5E76\u5165\u65B0\u4E16\u754C\u3002", en: "Manage mother-world packs, weave multiple worlds into one pack, or merge a new world mid-campaign." },
+  m26_modalTitle: { zh: "\u591A\u4E16\u754C\u5408\u6210", en: "Multi-world convergence" },
+  m26_modalSubtitle: { zh: "\u628A\u591A\u4E2A\u72EC\u7ACB\u5386\u53F2\u5305\u7F16\u7EC7\u4E3A\u540C\u4E00\u5C40\u591A\u4E16\u754C\u821E\u53F0\uFF0C\u6C47\u6D41\u524D\u4E92\u4E0D\u4E32\u53F0\uFF0C\u6C47\u6D41\u540E\u81EA\u7136\u4EA4\u6C47\u3002", en: "Weave separate history packs into one multi-world campaign\u2014isolated before convergence, linked afterwards." },
+  m26_tabLibrary: { zh: "\u6BCD\u4E16\u754C\u5305\u5E93", en: "Mother-world library" },
+  m26_tabForge: { zh: "\u591A\u4E16\u754C\u5408\u6210\u4E0E\u4E2D\u9014\u5E76\u5165", en: "Multi-world forge & mid-game merge" },
+  m26_libIntro: { zh: "\u8FD9\u91CC\u4E13\u95E8\u4FDD\u5B58\u53EF\u53CD\u590D\u62FC\u88C5\u7684\u72EC\u7ACB\u6BCD\u4E16\u754C\u5305\uFF0C\u65B9\u4FBF\u968F\u65F6\u62FF\u6765\u65B0\u5EFA\u591A\u4E16\u754C\u5F00\u5C40\u6216\u4E2D\u9014\u5E76\u5165\u3002", en: "Store reusable standalone world packs here to forge new multi-world campaigns or merge mid-game." },
+  m26_libCaptureCurrent: { zh: "\u6536\u5F55\u5F53\u524D\u5C40", en: "Save current world" },
+  m26_libCaptureCurrentTip: { zh: "\u628A\u5F53\u524D\u5BF9\u8BDD\u6B63\u5728\u4F7F\u7528\u7684\u5386\u53F2\u5305\u6536\u5F55\u5230\u6BCD\u4E16\u754C\u5305\u5E93\u4E2D\uFF0C\u65B9\u4FBF\u4EE5\u540E\u53CD\u590D\u5408\u6210\u3002", en: "Save the pack currently bound to this chat into the mother-world library." },
+  m26_libImportFromPacks: { zh: "\u4ECE\u5386\u53F2\u5305\u5E93\u5BFC\u5165", en: "Import from pack library" },
+  m26_libImportFromPacksTip: { zh: "\u4ECE\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u5E93\u4E2D\u6311\u9009\u4E00\u4E2A\u4E16\u754C\uFF0C\u52A0\u5165\u6BCD\u4E16\u754C\u5305\u5E93\u3002", en: "Pick a pack from your existing pack library to add here." },
+  m26_libUploadLocal: { zh: "\u4E0A\u4F20\u672C\u5730\u5305", en: "Upload local pack" },
+  m26_libUploadLocalTip: { zh: "\u4ECE\u7535\u8111\u6216\u624B\u673A\u9009\u62E9\u672C\u5730\u5386\u53F2\u5305\u6587\u4EF6\u5BFC\u5165\u6BCD\u4E16\u754C\u5305\u5E93\u3002", en: "Import a local history pack file from your device." },
+  m26_libExport: { zh: "\u5BFC\u51FA", en: "Export" },
+  m26_libDelete: { zh: "\u5220\u9664", en: "Delete" },
+  m26_libDeleteConfirm: { zh: "\u786E\u8BA4\u5220\u9664\uFF1F", en: "Confirm delete?" },
+  m26_libSetPrimary: { zh: "\u8BBE\u4E3A\u4E3B\u4E16\u754C", en: "Set as main world" },
+  m26_libSetSecondary: { zh: "\u8BBE\u4E3A\u526F\u4E16\u754C", en: "Add as secondary world" },
+  m26_libAddedSecondary: { zh: "\u5DF2\u52A0\u5165\u526F\u4E16\u754C\u69FD\u4F4D", en: "Added to secondary slot" },
+  m26_libEmpty: { zh: "\u6BCD\u4E16\u754C\u5305\u5E93\u91CC\u8FD8\u6CA1\u6709\u4E16\u754C\u5305\u3002\u53EF\u4EE5\u70B9\u4E0A\u65B9\u300C\u6536\u5F55\u5F53\u524D\u5C40\u300D\u300C\u4ECE\u5386\u53F2\u5305\u5E93\u5BFC\u5165\u300D\u6216\u300C\u4E0A\u4F20\u672C\u5730\u5305\u300D\u6DFB\u52A0\u3002", en: "No mother-world packs yet. Save the current world, import from the pack library, or upload a local file." },
+  m26_libSearchPlaceholder: { zh: "\u641C\u7D22\u6BCD\u4E16\u754C\u540D\u79F0\u6216\u7B80\u4ECB\u2026", en: "Search mother worlds\u2026" },
+  m26_libCardMeta: { zh: "{events} \u4E2A\u4E8B\u4EF6 \xB7 {entities} \u4E2A\u6761\u76EE \xB7 {range}", en: "{events} events \xB7 {entities} entries \xB7 {range}" },
+  m26_libSavedOk: { zh: "\u5DF2\u6536\u5F55\u300C{name}\u300D\u5230\u6BCD\u4E16\u754C\u5305\u5E93\u3002", en: 'Saved "{name}" to the mother-world library.' },
+  m26_libDeletedOk: { zh: "\u5DF2\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u79FB\u9664\u300C{name}\u300D\u3002", en: 'Removed "{name}" from the mother-world library.' },
+  m26_libExportedOk: { zh: "\u5DF2\u5F00\u59CB\u4E0B\u8F7D\u300C{name}\u300D\u3002", en: 'Started downloading "{name}".' },
+  m26_libImportPickTitle: { zh: "\u9009\u62E9\u8981\u5BFC\u5165\u7684\u5386\u53F2\u5305", en: "Choose a pack to import" },
+  m26_libImportPickEmpty: { zh: "\u5386\u53F2\u5305\u5E93\u4E2D\u6682\u65E0\u53EF\u5BFC\u5165\u7684\u4E16\u754C\u5305\u3002", en: "No packs available in the pack library." },
+  m26_libNoCurrentCampaign: { zh: "\u5F53\u524D\u5BF9\u8BDD\u5C1A\u672A\u542F\u7528\u5386\u53F2\u5305\uFF0C\u65E0\u6CD5\u6536\u5F55\u5F53\u524D\u5C40\u3002", en: "This chat has no active history pack to save yet." },
+  m26_libDuplicateNote: { zh: "\u8BE5\u4E16\u754C\u5305\u5DF2\u5728\u6BCD\u4E16\u754C\u5305\u5E93\u4E2D\uFF0C\u5DF2\u66F4\u65B0\u5176\u8BB0\u5F55\u3002", en: "This world pack is already in the library; entry updated." },
+  m26_libInvalidPack: { zh: "\u8BFB\u53D6\u5386\u53F2\u5305\u5931\u8D25\uFF0C\u8BF7\u786E\u8BA4\u6587\u4EF6\u5B8C\u6574\u6709\u6548\uFF1A{reason}", en: "Could not read pack file: {reason}" },
+  m26_libAlreadyMergedBadge: { zh: "\u5DF2\u662F\u5408\u5305", en: "Already merged" },
+  m26_modeLabel: { zh: "\u5408\u6210\u65B9\u5F0F", en: "Workflow" },
+  m26_modeNewWorld: { zh: "\u65B0\u5EFA\u591A\u4E16\u754C\u5386\u53F2\u5305", en: "Forge new multi-world pack" },
+  m26_modeMidGame: { zh: "\u5E76\u5165\u5F53\u524D\u8FDB\u884C\u4E2D\u7684\u8FD9\u5C40", en: "Merge into current campaign" },
+  m26_primarySlotTitle: { zh: "\u4E3B\u4E16\u754C\uFF08\u57FA\u7840\u821E\u53F0\uFF09", en: "Main world (base stage)" },
+  m26_primarySlotDesc: { zh: "\u4E3B\u4E16\u754C\u4FDD\u6301\u539F\u6709\u8BBE\u5B9A\u4E0E\u5386\u53F2\u8109\u7EDC\u4E0D\u53D8\uFF0C\u4F5C\u4E3A\u6574\u5C40\u6545\u4E8B\u7684\u57FA\u51C6\u4E3B\u5E72\u3002", en: "Keeps its original history and timeline intact as the campaign backbone." },
+  m26_primarySlotCurrent: { zh: "\u5F53\u524D\u5BF9\u5C40\u4E16\u754C\uFF08\u5DF2\u9501\u5B9A\u4E3A\u4E3B\u4E16\u754C\uFF09", en: "Current campaign world (locked as main)" },
+  m26_primarySlotEmpty: { zh: "\u8BF7\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u9009\u62E9\u4E00\u4E2A\u4E3B\u4E16\u754C", en: "Choose a main world from the library" },
+  m26_secondarySlotsTitle: { zh: "\u526F\u4E16\u754C\u69FD\u4F4D\uFF08\u6700\u591A\u518D\u52A0 3 \u4E2A\uFF09", en: "Secondary world slots (up to 3)" },
+  m26_secondarySlotEmpty: { zh: "\u8FD8\u6CA1\u6709\u6DFB\u52A0\u526F\u4E16\u754C\u3002\u53EF\u4EE5\u5728\u300C\u6BCD\u4E16\u754C\u5305\u5E93\u300D\u70B9\u300C\u8BBE\u4E3A\u526F\u4E16\u754C\u300D\uFF0C\u6216\u76F4\u63A5\u4ECE\u4E0B\u65B9\u4E0B\u62C9\u6846\u6DFB\u52A0\u3002", en: "No secondary worlds added yet. Pick one from the Mother-world library or add one below." },
+  m26_addSecondaryBtn: { zh: "\u6DFB\u52A0\u4E00\u4E2A\u526F\u4E16\u754C", en: "Add secondary world" },
+  m26_removeSecondaryBtn: { zh: "\u79FB\u9664", en: "Remove" },
+  m26_maxWorldsHint: { zh: "\u4E00\u5C40\u6700\u591A\u540C\u65F6\u7F16\u7EC7 4 \u4E2A\u4E16\u754C\uFF081 \u4E2A\u4E3B\u4E16\u754C + 3 \u4E2A\u526F\u4E16\u754C\uFF09\u3002", en: "Up to 4 worlds can be woven together (1 main + 3 secondary)." },
+  m26_worldDisplayName: { zh: "\u4E16\u754C\u663E\u793A\u540D\u79F0", en: "World display name" },
+  m26_worldColorLabel: { zh: "\u7BA1\u9053\u6807\u8BC6\u8272", en: "Conduit color" },
+  m26_worldShortTag: { zh: "\u4E16\u754C\u7B80\u79F0", en: "Short label" },
+  m26_linkKindLabel: { zh: "\u4E24\u4E2A\u4E16\u754C\u600E\u6837\u8FDE\u63A5", en: "How worlds connect" },
+  m26_linkKind_full_merge: { zh: "\u5168\u9762\u5408\u6D41", en: "Full convergence" },
+  m26_linkKind_full_mergeDesc: { zh: "\u4E24\u4E2A\u4E16\u754C\u4ECE\u6C47\u6D41\u65F6\u523B\u8D77\u878D\u4E3A\u540C\u4E00\u821E\u53F0\uFF0C\u5730\u7406\u3001\u4EBA\u7269\u4E0E\u540E\u7EED\u5927\u4E8B\u4EF6\u5168\u9762\u4EA4\u7EC7\u3002", en: "Both worlds merge into one shared stage from the convergence point onward, intertwining places, characters and major events." },
+  m26_linkKind_bridge_portal: { zh: "\u67B6\u8BBE\u8DE8\u754C\u901A\u9053", en: "Bridge portal" },
+  m26_linkKind_bridge_portalDesc: { zh: "\u4E24\u4E2A\u4E16\u754C\u5E73\u65F6\u5404\u81EA\u8FD0\u8F6C\uFF0C\u53EA\u5728\u6307\u5B9A\u5165\u53E3\u6216\u901A\u9053\u5904\u5F80\u6765\u7A7F\u68AD\uFF0C\u65E2\u80FD\u4E32\u95E8\u53C8\u4FDD\u7559\u5404\u81EA\u72EC\u7ACB\u6027\u3002", en: "Both worlds stay distinct while connected through explicit portals or crossings, allowing travel without dissolving either world." },
+  m26_linkKind_high_tier_leak: { zh: "\u9AD8\u5C42\u5FAE\u5F31\u6E17\u6F0F", en: "High-tier leak" },
+  m26_linkKind_high_tier_leakDesc: { zh: "\u666E\u901A\u4EBA\u5BDF\u89C9\u4E0D\u5230\u5F02\u6837\uFF0C\u53EA\u6709\u9876\u5C16\u5F3A\u8005\u3001\u9690\u79D8\u7EC4\u7EC7\u6216\u9AD8\u9636\u5B58\u5728\u80FD\u611F\u77E5\u5E76\u6697\u4E2D\u8DE8\u754C\u5E72\u6D89\u3002", en: "Ordinary people notice nothing; only apex figures, hidden factions or high-tier forces sense and intervene across the veil." },
+  m26_timingLabel: { zh: "\u4EC0\u4E48\u65F6\u5019\u5F00\u59CB\u4EA7\u751F\u4EA4\u96C6", en: "When convergence happens" },
+  m26_timing_past: { zh: "\u5F00\u5C40\u524D\u65E9\u5DF2\u878D\u5408", en: "Already merged before start" },
+  m26_timing_pastDesc: { zh: "\u6545\u4E8B\u5F00\u573A\u524D\u4E24\u4E2A\u4E16\u754C\u5C31\u5DF2\u7ECF\u8FDE\u5728\u4E00\u8D77\uFF0C\u5F00\u5C40\u5373\u53EF\u81EA\u7136\u63A5\u89E6\u8DE8\u754C\u4EBA\u548C\u4E8B\u3002", en: "The worlds are already linked before the campaign starts; cross-world contact is natural from turn one." },
+  m26_timing_present: { zh: "\u5C31\u5728\u5F53\u524D\u4E2D\u9014\u5E76\u5165", en: "Merge right now (mid-game)" },
+  m26_timing_presentDesc: { zh: "\u4EE5\u5F53\u524D\u5267\u60C5\u65F6\u95F4\u4E3A\u4EA4\u6C47\u70B9\u628A\u526F\u4E16\u754C\u5E76\u8FDB\u6765\uFF1B\u6B64\u524D\u7684\u526F\u4E16\u754C\u65E7\u53F2\u4F1A\u5B89\u9759\u7ED3\u7B97\u597D\uFF0C\u4E0D\u4F1A\u7A81\u7136\u7206\u53D1\u4E00\u5806\u8865\u8D26\u3002", en: "Converge at the current story time; earlier secondary-world history settles quietly without triggering an offscreen backlog storm." },
+  m26_timing_future: { zh: "\u672A\u6765\u67D0\u5929\u518D\u878D\u5408", en: "Converge on a future date" },
+  m26_timing_futureDesc: { zh: "\u73B0\u5728\u5148\u5404\u81EA\u72EC\u7ACB\u6F14\u8FDB\uFF0C\u7B49\u5230\u6307\u5B9A\u672A\u6765\u65F6\u523B\u624D\u6B63\u5F0F\u4EA4\u6C47\uFF1B\u878D\u5408\u4E4B\u524D\u4E24\u4E2A\u4E16\u754C\u4E92\u4E0D\u4E32\u53F0\u3002", en: "Both worlds run separately until the scheduled future moment, staying completely isolated beforehand." },
+  m26_convergeAtLabel: { zh: "\u878D\u5408\u53D1\u751F\u65F6\u523B", en: "Convergence time" },
+  m26_convergeAtPlaceholder: { zh: "\u4F8B\u5982\uFF1A\u7B2C 30 \u5929 08:00 \u6216\u5177\u4F53\u65E5\u671F", en: "e.g. Day 30 08:00 or calendar date" },
+  m26_linkTitleLabel: { zh: "\u6C47\u6D41\u4E8B\u4EF6\u6807\u9898", en: "Convergence event title" },
+  m26_linkTitlePlaceholder: { zh: "\u4F8B\u5982\uFF1A\u53CC\u754C\u88C2\u9699\u5F00\u542F", en: "e.g. Opening of the Twin-World Rift" },
+  m26_linkSummaryLabel: { zh: "\u6C47\u6D41\u7ECF\u8FC7\u7B80\u8FF0\uFF08\u53EF\u9009\uFF09", en: "Convergence summary (optional)" },
+  m26_linkSummaryPlaceholder: { zh: "\u7528\u4E00\u4E24\u53E5\u8BDD\u8BF4\u660E\u4E24\u4E2A\u4E16\u754C\u662F\u5982\u4F55\u63A5\u4E0A\u7684\u2026", en: "Briefly describe how the two worlds connect\u2026" },
+  m26_calendarAlignLabel: { zh: "\u65F6\u95F4\u7EBF\u4E0E\u65E5\u5386\u600E\u6837\u5BF9\u9F50", en: "Timeline & calendar alignment" },
+  m26_align_same_origin: { zh: "\u6CBF\u7528\u540C\u4E00\u7EAA\u5E74", en: "Share the same calendar" },
+  m26_align_same_originDesc: { zh: "\u76F4\u63A5\u6309\u4E24\u4E2A\u4E16\u754C\u539F\u672C\u7684\u65E5\u5386\u65E5\u671F\u6216\u5929\u6570\u5BF9\u9F50\uFF0C\u9002\u5408\u5E74\u4EE3\u539F\u672C\u76F8\u8FD1\u7684\u4E16\u754C\u3002", en: "Align directly by each world's original calendar dates or day numbers." },
+  m26_align_day_offset: { zh: "\u6309\u5929\u6570\u5E73\u79FB", en: "Shift by days" },
+  m26_align_day_offsetDesc: { zh: "\u628A\u526F\u4E16\u754C\u7684\u6574\u6761\u65F6\u95F4\u7EBF\u6574\u4F53\u5F80\u524D\u6216\u5F80\u540E\u632A\u52A8\u6307\u5B9A\u5929\u6570\u3002", en: "Shift the secondary world's entire timeline earlier or later by a number of days." },
+  m26_align_anchor_tick: { zh: "\u5BF9\u9F50\u6307\u5B9A\u65F6\u95F4\u70B9", en: "Align two moments" },
+  m26_align_anchor_tickDesc: { zh: "\u6307\u5B9A\u4E3B\u4E16\u754C\u67D0\u4E00\u65F6\u523B\u4E0E\u526F\u4E16\u754C\u67D0\u4E00\u65F6\u523B\u521A\u597D\u540C\u65F6\u53D1\u751F\uFF0C\u5176\u4F59\u65F6\u95F4\u81EA\u52A8\u987A\u63A8\u5BF9\u9F50\u3002", en: "Pin a chosen moment in the main world to a chosen moment in the secondary world; all other dates shift automatically." },
+  m26_alignDayOffsetInput: { zh: "\u5E73\u79FB\u5929\u6570\uFF08\u6B63\u6570\u5EF6\u540E\uFF0C\u8D1F\u6570\u63D0\u524D\uFF09", en: "Day offset (positive = later, negative = earlier)" },
+  m26_alignMainAnchor: { zh: "\u4E3B\u4E16\u754C\u57FA\u51C6\u65F6\u523B", en: "Main world reference moment" },
+  m26_alignSubAnchor: { zh: "\u526F\u4E16\u754C\u5BF9\u5E94\u65F6\u523B", en: "Secondary world matching moment" },
+  m26_timeRateLabel: { zh: "\u526F\u4E16\u754C\u65F6\u95F4\u6D41\u901F\uFF08\u9ED8\u8BA4 1 \u500D\uFF09", en: "Secondary time rate (default 1x)" },
+  m26_omenEnable: { zh: "\u6DFB\u52A0\u878D\u5408\u524D\u5146\u671F\uFF08\u53EF\u9009\uFF09", en: "Add a pre-convergence omen phase (optional)" },
+  m26_omenDesc: { zh: "\u5728\u6B63\u5F0F\u878D\u5408\u524D\u63D0\u524D\u653E\u51FA\u5F02\u8C61\u3001\u98CE\u95FB\u6216\u7EC6\u5FAE\u5F02\u5E38\uFF0C\u8BA9\u5267\u60C5\u8FC7\u6E21\u66F4\u81EA\u7136\u3002", en: "Seed subtle signs, rumors or anomalies ahead of the actual convergence for a smoother narrative buildup." },
+  m26_omenDaysLabel: { zh: "\u63D0\u524D\u51E0\u5929\u51FA\u73B0\u5F81\u5146", en: "Omen lead time (days)" },
+  m26_omenSummaryLabel: { zh: "\u524D\u5146\u8868\u73B0\uFF08\u53EF\u9009\uFF09", en: "Omen description (optional)" },
+  m26_omenSummaryPlaceholder: { zh: "\u4F8B\u5982\uFF1A\u591C\u7A7A\u5076\u73B0\u5F02\u8272\u6781\u5149\uFF0C\u8FB9\u5883\u4EEA\u5668\u9891\u9891\u5931\u7075\u2026", en: "e.g. Strange auroras appear at night and border instruments glitch\u2026" },
+  m26_splitEnable: { zh: "\u9884\u8BBE\u540E\u671F\u5206\u79BB\u70B9\uFF08\u53EF\u9009\uFF09", en: "Schedule a later world split (optional)" },
+  m26_splitDesc: { zh: "\u5B89\u6392\u526F\u4E16\u754C\u5728\u672A\u6765\u67D0\u4E2A\u65F6\u523B\u91CD\u65B0\u4E0E\u4E3B\u4E16\u754C\u8131\u79BB\uFF0C\u9002\u5408\u9650\u65F6\u4EA4\u6C47\u6216\u9636\u6BB5\u6027\u8054\u52A8\u3002", en: "Detach the secondary world again at a future moment\u2014useful for temporary crossovers." },
+  m26_splitAtLabel: { zh: "\u9884\u8BA1\u5206\u79BB\u65F6\u523B", en: "Planned split time" },
+  m26_splitAtPlaceholder: { zh: "\u4F8B\u5982\uFF1A\u7B2C 120 \u5929 00:00", en: "e.g. Day 120 00:00" },
+  m26_previewTitle: { zh: "\u5B9E\u65F6\u5408\u5305\u9884\u89C8\uFF080 \u8D39\u7528\uFF09", en: "Live woven preview (0 cost)" },
+  m26_previewDesc: { zh: "\u6240\u6709\u6821\u9A8C\u4E0E\u7F16\u7EC7\u5168\u90E8\u5728\u672C\u5730\u5373\u65F6\u5B8C\u6210\uFF0C\u4E0D\u6D88\u8017\u4EFB\u4F55\u6A21\u578B\u8D39\u7528\u3002", en: "All weaving and validation run locally with zero model calls." },
+  m26_previewRunning: { zh: "\u6B63\u5728\u672C\u5730\u7F16\u7EC7\u5E76\u6821\u9A8C\u591A\u4E16\u754C\u5386\u53F2\u5305\u2026", en: "Weaving and validating locally\u2026" },
+  m26_previewReady: { zh: "\u6821\u9A8C\u901A\u8FC7\uFF0C\u53EF\u4EE5\u5B89\u5168\u5408\u6210", en: "Validation passed \u2014 ready to weave" },
+  m26_previewFailed: { zh: "\u5F53\u524D\u914D\u7F6E\u672A\u901A\u8FC7\u68C0\u67E5\uFF0C\u8BF7\u5148\u4FEE\u6B63\u4E0B\u65B9\u63D0\u793A\uFF1A", en: "Validation found issues to fix first:" },
+  m26_previewWorldsCount: { zh: "\u5171 {n} \u4E2A\u4E16\u754C", en: "{n} worlds" },
+  m26_previewEventsCount: { zh: "\u5408\u5E76\u540E\u4E8B\u4EF6\uFF1A{n} \u6761", en: "Combined events: {n}" },
+  m26_previewEntitiesCount: { zh: "\u5408\u5E76\u540E\u6761\u76EE\uFF1A{n} \u4E2A", en: "Combined entries: {n}" },
+  m26_previewSynthCount: { zh: "\u81EA\u52A8\u751F\u6210\u4EA4\u6C47\u8282\u70B9\uFF1A{n} \u4E2A", en: "Generated convergence beats: {n}" },
+  m26_previewPreMergeCount: { zh: "\u5C06\u9759\u9ED8\u7ED3\u6E05\u526F\u4E16\u754C\u8FC7\u5F80\u4E8B\u4EF6\uFF1A{n} \u6761\uFF08\u5220\u697C\u53EF\u81EA\u52A8\u56DE\u6EDA\uFF09", en: "Earlier secondary events to settle quietly: {n} (auto-rolls back on floor delete)" },
+  m26_previewTimeSpan: { zh: "\u5408\u5E76\u540E\u65F6\u95F4\u8DE8\u5EA6\uFF1A{start} \u81F3 {end}", en: "Combined span: {start} to {end}" },
+  m26_previewConflictNote: { zh: "\u540C\u540D\u8BBE\u5B9A\u5B57\u6BB5\u5DF2\u81EA\u52A8\u5206\u4E16\u754C\u9694\u79BB\uFF0C\u4E0D\u4F1A\u4E92\u76F8\u8986\u76D6\u3002", en: "Conflicting field names are automatically isolated per world." },
+  m26_previewWarnings: { zh: "\u63D0\u9192\u4E8B\u9879\uFF08{n} \u6761\uFF09", en: "Warnings ({n})" },
+  m26_previewNeedTwo: { zh: "\u8BF7\u81F3\u5C11\u9009\u597D 1 \u4E2A\u4E3B\u4E16\u754C\u548C 1 \u4E2A\u526F\u4E16\u754C\uFF0C\u5373\u53EF\u5B9E\u65F6\u9884\u89C8\u5408\u6210\u7ED3\u679C\u3002", en: "Select a main world and at least one secondary world to preview." },
+  m26_backupGuardTitle: { zh: "\u4E2D\u9014\u5E76\u5165\u5B89\u5168\u9501\uFF1A\u5148\u4E0B\u8F7D\u56DE\u6EDA\u5907\u4EFD", en: "Mid-game safety lock: download rollback backup first" },
+  m26_backupGuardDesc: { zh: "\u4E3A\u9632\u6B62\u4E2D\u9014\u5E76\u5165\u4E0D\u7B26\u5408\u9884\u671F\uFF0C\u5FC5\u987B\u5148\u4E0B\u8F7D\u4E00\u4EFD\u5F53\u524D\u5BF9\u5C40\u7684\u5B8C\u6574\u56DE\u6EDA\u5907\u4EFD\uFF0C\u624D\u4F1A\u89E3\u9501\u300C\u786E\u8BA4\u5E76\u5165\u5F53\u524D\u5C40\u300D\u6309\u94AE\u3002", en: "To protect your ongoing save, download a full rollback backup before unlocking the mid-game merge button." },
+  m26_backupDownloadBtn: { zh: "\u5148\u4E0B\u8F7D\u56DE\u6EDA\u5907\u4EFD", en: "Download rollback backup first" },
+  m26_backupDownloadedOk: { zh: "\u5DF2\u4E0B\u8F7D\u56DE\u6EDA\u5907\u4EFD\uFF0C\u73B0\u5728\u53EF\u4EE5\u5B89\u5168\u6267\u884C\u4E2D\u9014\u5E76\u5165\u3002", en: "Rollback backup downloaded \u2014 mid-game merge unlocked." },
+  m26_backupRequiredError: { zh: "\u8BF7\u5148\u70B9\u51FB\u300C\u5148\u4E0B\u8F7D\u56DE\u6EDA\u5907\u4EFD\u300D\uFF0C\u518D\u6267\u884C\u4E2D\u9014\u5E76\u5165\u3002", en: "Please download a rollback backup before merging mid-game." },
+  m26_applyMidGameBtn: { zh: "\u786E\u8BA4\u5E76\u5165\u5F53\u524D\u5C40", en: "Merge into current campaign" },
+  m26_applyMidGameBusy: { zh: "\u6B63\u5728\u5C06\u526F\u4E16\u754C\u5E76\u5165\u5F53\u524D\u5C40\u2026", en: "Merging secondary world into current campaign\u2026" },
+  m26_applyMidGameSuccess: { zh: "\u5DF2\u6210\u529F\u5C06\u300C{worlds}\u300D\u5E76\u5165\u5F53\u524D\u5C40\uFF01\u6B64\u524D\u5DF2\u73A9\u5267\u60C5\u5B8C\u6574\u4FDD\u7559\uFF0C3D \u65F6\u7A7A\u4E0E\u4E16\u754C\u7EBF\u5DF2\u540C\u6B65\u5207\u6362\u4E3A\u591A\u4E16\u754C\u89C6\u56FE\u3002", en: 'Merged "{worlds}" into this campaign! Your played history is intact and the timeline & 3D view are now multi-world.' },
+  m26_applyMidGameRollbackNote: { zh: "\u672C\u6B21\u5E76\u5165\u4EA7\u751F\u7684\u526F\u4E16\u754C\u8FC7\u5F80\u7ED3\u7B97\u8BB0\u5F55\u5DF2\u951A\u5B9A\u5728\u5F53\u524D\u697C\u5C42\uFF1B\u5982\u4E4B\u540E\u5220\u9664\u8BE5\u697C\u5C42\u6216\u5207\u6362\u5206\u652F\uFF0C\u4F1A\u81EA\u52A8\u5B89\u5168\u56DE\u6EDA\u3002", en: "Pre-merge settlement records are anchored to this floor and will automatically roll back if you delete the floor or switch branches." },
+  m26_createNewPackBtn: { zh: "\u5408\u6210\u5E76\u4FDD\u5B58\u5230\u5386\u53F2\u5305\u5E93", en: "Forge & save to pack library" },
+  m26_downloadMergedPackBtn: { zh: "\u4E0B\u8F7D\u5408\u6210\u5386\u53F2\u5305", en: "Download forged pack" },
+  m26_bindNewCampaignBtn: { zh: "\u7ACB\u5373\u7528\u4E8E\u5F53\u524D\u65B0\u5BF9\u8BDD", en: "Bind to this new chat now" },
+  m26_newCampaignCreated: { zh: "\u591A\u4E16\u754C\u5386\u53F2\u5305\u300C{title}\u300D\u5DF2\u5408\u6210\u5B8C\u6BD5\uFF01\u53EF\u76F4\u63A5\u4E0B\u8F7D\u3001\u5728\u5386\u53F2\u5305\u5E93\u4E2D\u9009\u7528\uFF0C\u6216\u7ACB\u5373\u7ED1\u5B9A\u5230\u65B0\u5BF9\u8BDD\u5F00\u5C40\u3002", en: 'Multi-world pack "{title}" is ready! Download it, pick it from the pack library, or bind it to a new chat.' },
+  m26_newCampaignHint: { zh: "\u5F00\u5C40\u524D\u5404\u81EA\u72EC\u7ACB\u7684\u4E16\u754C\u4E0D\u4F1A\u4E92\u76F8\u5267\u900F\u6216\u4E32\u53F0\uFF1B\u53EF\u5728\u300C\u4E16\u754C\u7EBF \u2192 3D \u65F6\u7A7A\u300D\u9876\u680F\u968F\u65F6\u5207\u6362\u67E5\u770B\u4E0D\u540C\u4E16\u754C\u7BA1\u9053\u3002", en: "Worlds stay isolated without spoilers before convergence; switch world conduits anytime in Timeline -> 3D Spacetime." },
+  m26_mergedTitleLabel: { zh: "\u5408\u5305\u6807\u9898", en: "Forged pack title" },
+  m26_mergedTitlePlaceholder: { zh: "\u4F8B\u5982\uFF1A\u53CC\u754C\u4EA4\u6C47\u7F16\u5E74\u53F2", en: "e.g. Twin-World Convergence Chronicle" },
+  m26_applyError: { zh: "\u5408\u6210\u6216\u5E76\u5165\u672A\u80FD\u5B8C\u6210\uFF1A{reason}", en: "Could not complete merge: {reason}" },
+  m26_isolationPolicyNote: { zh: "\u9694\u79BB\u4FDD\u62A4\uFF1A\u5728\u4EA4\u6C47\u65F6\u523B\u5230\u8FBE\u4E4B\u524D\uFF0C\u526F\u4E16\u754C\u7684\u89D2\u8272\u3001\u5730\u70B9\u4E0E\u98CE\u95FB\u4E0D\u4F1A\u63D0\u524D\u4E32\u5165\u4E3B\u4E16\u754C\u821E\u53F0\u3002", en: "Isolation guard: before convergence arrives, secondary-world characters, places and rumors will not bleed into the main stage." }
 };
 function t(key2) {
   const e = D[key2];
@@ -39639,10 +39886,10 @@ var WorldIndex = class _WorldIndex {
       this.phraseIndex.get(k).add(o.occurrenceId);
     }
     const names5 = [...o.actors, ...o.affected, ...o.locations].map((id2) => this.allNames(id2).join(" ")).join(" ");
-    const tf2 = /* @__PURE__ */ new Map();
-    for (const t2 of tokens(`${o.title} ${o.account} ${o.refPhrases.join(" ")} ${names5}`)) tf2.set(t2, (tf2.get(t2) || 0) + 1);
-    this.docTokens.set(o.occurrenceId, tf2);
-    for (const t2 of tf2.keys()) this.df.set(t2, (this.df.get(t2) || 0) + 1);
+    const tf3 = /* @__PURE__ */ new Map();
+    for (const t2 of tokens(`${o.title} ${o.account} ${o.refPhrases.join(" ")} ${names5}`)) tf3.set(t2, (tf3.get(t2) || 0) + 1);
+    this.docTokens.set(o.occurrenceId, tf3);
+    for (const t2 of tf3.keys()) this.df.set(t2, (this.df.get(t2) || 0) + 1);
   }
   entityName(id2) {
     return this.pack.entities.get(id2)?.name || this.state.runtimeEntities.get(id2)?.name || id2;
@@ -39905,9 +40152,9 @@ var WorldIndex = class _WorldIndex {
     const q = new Set(tokens(text2));
     const N = Math.max(1, this.docTokens.size);
     const scores = [];
-    for (const [id2, tf2] of this.docTokens) {
+    for (const [id2, tf3] of this.docTokens) {
       let s = 0;
-      for (const t2 of q) if (tf2.has(t2)) s += Math.log(1 + N / (this.df.get(t2) || 1));
+      for (const t2 of q) if (tf3.has(t2)) s += Math.log(1 + N / (this.df.get(t2) || 1));
       if (s >= minScore) scores.push({ occurrenceId: id2, score: s });
     }
     return scores.sort((a, b) => b.score - a.score).slice(0, k);
@@ -46430,6 +46677,31 @@ function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
   };
 }
 
+// src/core/domain/world-convergence-keys.ts
+var CONVERGENCE_WORLD_PREFIX_RE = /^w_([a-z0-9]{2,12})__(.+)$/;
+var CONVERGENCE_SYNTH_PREFIX = "w_conv__";
+var DEFAULT_WORLD_COLORS = ["#38bdf8", "#fb923c", "#a78bfa", "#34d399"];
+function parseWorldPrefix(id2) {
+  if (typeof id2 !== "string") return null;
+  const m = CONVERGENCE_WORLD_PREFIX_RE.exec(id2);
+  if (!m) return null;
+  return { worldKey: m[1], origId: m[2], synthetic: m[1] === "conv" };
+}
+function isSyntheticConvergenceId(id2) {
+  return typeof id2 === "string" && id2.startsWith(CONVERGENCE_SYNTH_PREFIX);
+}
+function worldKeyOfId(id2, config) {
+  const primaryKey = config?.worlds?.find((w) => w.isPrimary)?.worldKey || "main";
+  const parsed = parseWorldPrefix(id2);
+  if (!parsed) return primaryKey;
+  if (parsed.synthetic) return "cross";
+  if (config?.worlds?.length) {
+    const known2 = config.worlds.some((w) => !w.isPrimary && w.worldKey === parsed.worldKey);
+    if (!known2) return primaryKey;
+  }
+  return parsed.worldKey;
+}
+
 // src/core/ui/spacetime-model.ts
 var ST3D_COLOR_EVENT_DARK = "#38bdf8";
 var ST3D_COLOR_EVENT_LIGHT = "#0284c7";
@@ -46456,18 +46728,67 @@ function deterministicHash01(seed) {
   }
   return (h >>> 0) % 1000003 / 1000003;
 }
-function nearestEventAtU(events, u, conduitId) {
-  let best = null;
-  let bestDist = Infinity;
-  for (const ev of events) {
-    if (conduitId && ev.conduitId !== conduitId) continue;
-    const d = Math.abs(ev.u - u);
-    if (d < bestDist) {
-      bestDist = d;
-      best = ev;
+function spinePointAt(u, conduit) {
+  const uc = Math.max(0, Math.min(1, u));
+  if (conduit && conduit.spinePoints.length >= 2) {
+    const pts = conduit.spinePoints;
+    const first = pts[0];
+    const last2 = pts[pts.length - 1];
+    if (uc <= first.u) return { x: first.x, y: first.y, z: first.z };
+    if (uc >= last2.u) return { x: last2.x, y: last2.y, z: last2.z };
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (hi - lo > 1) {
+      const mid = lo + hi >>> 1;
+      if (pts[mid].u <= uc) lo = mid;
+      else hi = mid;
     }
+    const a = pts[lo];
+    const b = pts[hi];
+    const span = Math.max(1e-6, b.u - a.u);
+    const f = (uc - a.u) / span;
+    return {
+      x: a.x + (b.x - a.x) * f,
+      y: a.y + (b.y - a.y) * f,
+      z: a.z + (b.z - a.z) * f
+    };
   }
-  return best;
+  return {
+    x: -4.4 + uc * 8.8 + Math.sin(uc * Math.PI * 1.35) * 0.26,
+    y: -1.55 + uc * 3.55 + Math.cos(uc * Math.PI * 1.15) * 0.15,
+    z: 2.75 - uc * 5.85 + Math.sin(uc * Math.PI * 1.9) * 0.2
+  };
+}
+function spineFrameAt(u, conduit) {
+  const eps = 4e-3;
+  const hasSpine = Boolean(conduit && conduit.spinePoints.length >= 2);
+  const loU = hasSpine ? conduit.spinePoints[0].u : 0;
+  const hiU = hasSpine ? conduit.spinePoints[conduit.spinePoints.length - 1].u : 1;
+  const uc = Math.max(loU, Math.min(hiU, u));
+  const p0 = spinePointAt(Math.max(loU, uc - eps), conduit);
+  const p1 = spinePointAt(Math.min(hiU, uc + eps), conduit);
+  let tx = p1.x - p0.x;
+  let ty = p1.y - p0.y;
+  let tz = p1.z - p0.z;
+  const tl = Math.hypot(tx, ty, tz) || 1;
+  tx /= tl;
+  ty /= tl;
+  tz /= tl;
+  let nx = tz;
+  let ny = 0;
+  let nz = -tx;
+  const nl = Math.hypot(nx, ny, nz) || 1;
+  nx /= nl;
+  ny /= nl;
+  nz /= nl;
+  const bx = ty * nz - tz * ny;
+  const by = tz * nx - tx * nz;
+  const bz = tx * ny - ty * nx;
+  return {
+    t: { x: tx, y: ty, z: tz },
+    n: { x: nx, y: ny, z: nz },
+    b: { x: bx, y: by, z: bz }
+  };
 }
 function activeStageForU(ent, u) {
   if (!ent.stages.length) return 0;
@@ -46476,6 +46797,209 @@ function activeStageForU(ent, u) {
     if (ent.stages[i].u <= u + 0.012) idx = i;
   }
   return idx;
+}
+var ENTITY_DEBUT_BUFFER = 0.025;
+var modelIsolationCache = /* @__PURE__ */ new WeakMap();
+function getIsolationIndex(model) {
+  const pLen = model.portalLinks?.length ?? 0;
+  const cached = modelIsolationCache.get(model);
+  if (cached && cached.evLen === model.events.length && cached.cLen === model.conduits.length && cached.pLen === pLen) {
+    return cached;
+  }
+  const eventById = /* @__PURE__ */ new Map();
+  const crossEventIds = /* @__PURE__ */ new Set();
+  const portalEvIds = /* @__PURE__ */ new Set();
+  for (const l of model.portalLinks || []) {
+    if (l.eventId) portalEvIds.add(l.eventId);
+  }
+  for (const ev of model.events) {
+    eventById.set(ev.id, ev);
+    if (ev.isCrossWorld || portalEvIds.has(ev.id)) {
+      crossEventIds.add(ev.id);
+    }
+  }
+  const conduitById = /* @__PURE__ */ new Map();
+  for (const c of model.conduits) {
+    conduitById.set(c.id, c);
+  }
+  const next = {
+    evLen: model.events.length,
+    cLen: model.conduits.length,
+    pLen,
+    eventById,
+    conduitById,
+    crossEventIds
+  };
+  modelIsolationCache.set(model, next);
+  return next;
+}
+function findConduitByIdOrWorld(model, idOrWorld, u) {
+  const direct = getIsolationIndex(model).conduitById.get(idOrWorld);
+  if (direct) return direct;
+  const byWorld = model.conduits.filter((c) => c.worldKey === idOrWorld);
+  if (!byWorld.length) return null;
+  const covering = byWorld.find((c) => u >= c.startU - 1e-6 && u <= c.endU + 1e-6);
+  return covering ?? byWorld[0];
+}
+function findSplitConduitForWorld(model, worldKey) {
+  if (!worldKey) return null;
+  return model.conduits.find(
+    (c) => c.worldKey === worldKey && Boolean(c.forkFrom) && (c.linkKind === "split" || c.id === `${worldKey}_split`)
+  ) ?? null;
+}
+function findPreMergeConduitForWorld(model, worldKey) {
+  if (!worldKey) return null;
+  return model.conduits.find((c) => c.worldKey === worldKey && Boolean(c.mergeTo)) ?? null;
+}
+function isPortalCrossEventForConduit(ev, conduit, model) {
+  if (!ev.isCrossWorld) return false;
+  const links = model.portalLinks;
+  if (!links?.length) return ev.conduitId === conduit.id;
+  for (const l of links) {
+    if (l.fromConduitId !== conduit.id && l.toConduitId !== conduit.id) continue;
+    if (l.eventId && l.eventId === ev.id) return true;
+    if (l.omenU !== void 0 && ev.id.startsWith("w_conv__omen_") && Math.abs(ev.u - l.omenU) <= 0.02) {
+      return true;
+    }
+    if (!l.eventId && Math.abs(l.atU - ev.u) <= 5e-3) return true;
+  }
+  return false;
+}
+function isAnyPortalEvent(ev, model) {
+  if (ev.isCrossWorld) return true;
+  return getIsolationIndex(model).crossEventIds.has(ev.id);
+}
+function effectiveFocusForFilter(model, focusedConduitId, worldFilter) {
+  if (worldFilter && worldFilter !== "all" && worldFilter !== "cross") {
+    const idx = getIsolationIndex(model);
+    const direct = idx.conduitById.get(worldFilter);
+    if (direct) return direct.id;
+    const byWorld = model.conduits.find((c) => c.worldKey === worldFilter);
+    if (byWorld) return byWorld.id;
+  }
+  return focusedConduitId;
+}
+function activeConduitAtU(model, u, focusedConduitId) {
+  if (!model.conduits.length) return null;
+  const idx = getIsolationIndex(model);
+  const main = idx.conduitById.get("main") ?? model.conduits[0];
+  if (!model.isMultiWorld || model.conduits.length <= 1) return main;
+  if (!focusedConduitId) return main;
+  const focused = findConduitByIdOrWorld(model, focusedConduitId, u);
+  if (!focused) return main;
+  if (focused.mergeTo) {
+    if (u < focused.mergeTo.atU) return focused;
+    const splitBranch = findSplitConduitForWorld(model, focused.worldKey);
+    if (splitBranch?.forkFrom && u > splitBranch.forkFrom.atU) return splitBranch;
+    return idx.conduitById.get(focused.mergeTo.conduitId) ?? main;
+  }
+  if (focused.forkFrom) {
+    if (u > focused.forkFrom.atU) return focused;
+    const preMerge = findPreMergeConduitForWorld(model, focused.worldKey);
+    if (preMerge?.mergeTo && u < preMerge.mergeTo.atU) return preMerge;
+    return idx.conduitById.get(focused.forkFrom.conduitId) ?? main;
+  }
+  if (focused.id !== "main") {
+    const splitBranch = findSplitConduitForWorld(model, focused.worldKey);
+    if (splitBranch?.forkFrom && u > splitBranch.forkFrom.atU) return splitBranch;
+  }
+  return focused;
+}
+function isEventInActiveConduit(ev, model, sliceU, focusedConduitId, worldFilter) {
+  if (!model.isMultiWorld || model.conduits.length <= 1) return true;
+  if (worldFilter === "cross") {
+    return isAnyPortalEvent(ev, model);
+  }
+  const focusId = effectiveFocusForFilter(model, focusedConduitId, worldFilter);
+  const active3 = activeConduitAtU(model, sliceU, focusId);
+  if (!active3) return true;
+  if (active3.id === "main") {
+    if (ev.conduitId === "main") return true;
+    return isPortalCrossEventForConduit(ev, active3, model);
+  }
+  if (active3.mergeTo && sliceU < active3.mergeTo.atU) {
+    if (ev.conduitId === active3.id) return true;
+    if (ev.conduitId === active3.mergeTo.conduitId && ev.u >= active3.mergeTo.atU) return true;
+    const splitBranch = findSplitConduitForWorld(model, active3.worldKey);
+    if (splitBranch && ev.conduitId === splitBranch.id) return true;
+    return isPortalCrossEventForConduit(ev, active3, model);
+  }
+  if (active3.forkFrom) {
+    if (ev.conduitId === active3.id) return true;
+    const preMerge = findPreMergeConduitForWorld(model, active3.worldKey);
+    if (preMerge?.mergeTo) {
+      if (ev.conduitId === preMerge.id) return true;
+      if (ev.conduitId === active3.forkFrom.conduitId && ev.u >= preMerge.mergeTo.atU && ev.u <= active3.forkFrom.atU) {
+        return true;
+      }
+    } else if (ev.conduitId === active3.forkFrom.conduitId && ev.u <= active3.forkFrom.atU) {
+      return true;
+    }
+    return isPortalCrossEventForConduit(ev, active3, model);
+  }
+  if (ev.conduitId === active3.id) return true;
+  return isPortalCrossEventForConduit(ev, active3, model);
+}
+function isEntityInActiveConduit(ent, model, sliceU, focusedConduitId, worldFilter) {
+  if (!model.isMultiWorld || model.conduits.length <= 1) return true;
+  if (!ent.stages.length) return false;
+  const idx = getIsolationIndex(model);
+  if (worldFilter === "cross") {
+    if (ent.worldKey === "cross") return true;
+    return ent.stages.some((st) => idx.crossEventIds.has(st.eventId));
+  }
+  const focusId = effectiveFocusForFilter(model, focusedConduitId, worldFilter);
+  const active3 = activeConduitAtU(model, sliceU, focusId);
+  if (!active3) return true;
+  const ownMergeConduit = findPreMergeConduitForWorld(model, ent.worldKey);
+  let scanLimit = sliceU + ENTITY_DEBUT_BUFFER;
+  if (active3.mergeTo && sliceU < active3.mergeTo.atU) {
+    scanLimit = Math.min(scanLimit, active3.mergeTo.atU - 1e-6);
+  }
+  if (ownMergeConduit?.mergeTo && sliceU < ownMergeConduit.mergeTo.atU && active3.id !== ownMergeConduit.id) {
+    scanLimit = Math.min(scanLimit, ownMergeConduit.mergeTo.atU - 1e-6);
+  }
+  let activeStage = null;
+  for (let i = 0; i < ent.stages.length; i++) {
+    if (ent.stages[i].u <= scanLimit) activeStage = ent.stages[i];
+    else break;
+  }
+  const stageMatchesPortal = (st) => {
+    const ev = idx.eventById.get(st.eventId);
+    return Boolean(ev && isPortalCrossEventForConduit(ev, active3, model));
+  };
+  if (activeStage) {
+    if (activeStage.conduitId === active3.id) return true;
+    const src = idx.conduitById.get(activeStage.conduitId);
+    if (src?.mergeTo && src.mergeTo.conduitId === active3.id && sliceU >= src.mergeTo.atU) {
+      return true;
+    }
+    if (active3.forkFrom && sliceU > active3.forkFrom.atU) {
+      if (ent.worldKey === active3.worldKey && activeStage.conduitId === active3.forkFrom.conduitId && activeStage.u <= active3.forkFrom.atU) {
+        return true;
+      }
+    }
+    return stageMatchesPortal(activeStage);
+  }
+  const firstStage = ent.stages[0];
+  if (ownMergeConduit?.mergeTo && sliceU < ownMergeConduit.mergeTo.atU && active3.id !== ownMergeConduit.id) {
+    return false;
+  }
+  if (firstStage.conduitId === active3.id) return true;
+  return stageMatchesPortal(firstStage);
+}
+function nearestEventInActiveConduit(model, u, focusedConduitId, worldFilter) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const ev of model.events) {
+    if (!isEventInActiveConduit(ev, model, u, focusedConduitId, worldFilter)) continue;
+    const d = Math.abs(ev.u - u);
+    if (d < bestDist) {
+      bestDist = d;
+      best = ev;
+    }
+  }
+  return best;
 }
 function uToTick(model, u) {
   const uc = Math.max(0, Math.min(1, u));
@@ -46548,8 +47072,8 @@ function conduitLengthScaleForCount(eventCount) {
   if (eventCount <= 20) return 1;
   return Math.min(26, 1 + Math.pow(eventCount - 20, 0.72) * 0.11);
 }
-function buildPrimaryConduit(label4, events) {
-  const lengthScale = conduitLengthScaleForCount(events.length);
+function buildPrimaryConduit(label4, events, opts) {
+  const lengthScale = conduitLengthScaleForCount(opts?.totalEventCount ?? events.length);
   const sampleCount = Math.round(SPINE_SAMPLES * Math.min(3.5, Math.sqrt(lengthScale)));
   const spinePoints = [];
   const density = new Float64Array(sampleCount + 1);
@@ -46579,9 +47103,131 @@ function buildPrimaryConduit(label4, events) {
     id: "main",
     label: label4,
     kind: "primary",
-    colorHex: ST3D_COLOR_EVENT_DARK,
+    colorHex: opts?.colorHex || ST3D_COLOR_EVENT_DARK,
     startU: 0,
     endU: 1,
+    ...opts?.worldKey ? { worldKey: opts.worldKey } : {},
+    spinePoints
+  };
+}
+var MIN_CONDUIT_CLEARANCE = 3.75 * ST3D_BASE_RADIUS;
+function clampNum(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+function lateralSlotOffset(slot) {
+  const raw2 = slot === 1 ? { dn: 4.4, db: -2.2 } : slot === 2 ? { dn: -4.4, db: 2.4 } : { dn: -4, db: -2.8 };
+  const len = Math.hypot(raw2.dn, raw2.db) || 1;
+  const scale = Math.max(1, MIN_CONDUIT_CLEARANCE / len);
+  return { dn: raw2.dn * scale, db: raw2.db * scale };
+}
+function linkPriority(kind) {
+  if (kind === "full_merge") return 3;
+  if (kind === "bridge_portal") return 2;
+  return 1;
+}
+function pickPrimaryLinkForWorld(worldKey, links) {
+  let best = null;
+  let bestPrio = -1;
+  for (const l of links) {
+    if (l.toWorldKey !== worldKey && l.fromWorldKey !== worldKey) continue;
+    const p = linkPriority(l.kind);
+    if (p > bestPrio || p === bestPrio && best && (l.atTick < best.atTick || l.atTick === best.atTick && l.id < best.id)) {
+      best = l;
+      bestPrio = p;
+    }
+  }
+  return best;
+}
+function tickToUInternal(events, minTick, maxTick, tick2) {
+  if (!events.length) {
+    const span2 = maxTick - minTick;
+    return span2 > 0 ? clampNum((tick2 - minTick) / span2, 0, 1) : 0.5;
+  }
+  if (tick2 <= events[0].tick) return events[0].u;
+  const last2 = events[events.length - 1];
+  if (tick2 > last2.tick) return last2.u;
+  let lo = 0;
+  let hi = events.length - 1;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (events[mid].tick < tick2) lo = mid + 1;
+    else hi = mid;
+  }
+  const hiEv = events[lo];
+  if (hiEv.tick === tick2 || lo === 0) return hiEv.u;
+  const loEv = events[lo - 1];
+  const span = Math.max(1e-6, hiEv.tick - loEv.tick);
+  const f = (tick2 - loEv.tick) / span;
+  return clampNum(loEv.u + (hiEv.u - loEv.u) * f, 0, 1);
+}
+function buildSecondaryConduit(mainConduit, world, slot, opts) {
+  const { dn, db } = lateralSlotOffset(slot);
+  const uSpan = Math.max(1e-4, opts.endU - opts.startU);
+  const baseSamples = Math.max(SPINE_SAMPLES, mainConduit.spinePoints.length - 1);
+  const sampleCount = Math.max(24, Math.round(baseSamples * uSpan));
+  const density = new Float64Array(sampleCount + 1);
+  for (const ev of opts.events) {
+    const frac = clampNum((ev.u - opts.startU) / uSpan, 0, 1);
+    const idx = Math.max(0, Math.min(sampleCount, Math.round(frac * sampleCount)));
+    const w = ev.importance === "global" ? 1.5 : ev.importance === "major" ? 1 : 0.45;
+    for (let k = -3; k <= 3; k++) {
+      const j = idx + k;
+      if (j < 0 || j > sampleCount) continue;
+      density[j] += w * Math.exp(-0.5 * (k / 2) * (k / 2));
+    }
+  }
+  let maxDens = 1;
+  for (let i = 0; i <= sampleCount; i++) {
+    if (density[i] > maxDens) maxDens = density[i];
+  }
+  const spinePoints = [];
+  for (let i = 0; i <= sampleCount; i++) {
+    const frac = i / sampleCount;
+    const u = i === 0 ? opts.startU : i === sampleCount ? opts.endU : opts.startU + frac * uSpan;
+    const p = spinePointAt(u, mainConduit);
+    const f = spineFrameAt(u, mainConduit);
+    let offsetFactor = 1;
+    let radiusTaper = 1;
+    if (opts.mergeTo) {
+      const rampStart = 0.55;
+      const t2 = frac <= rampStart ? 0 : (frac - rampStart) / (1 - rampStart);
+      offsetFactor = 1 - smoothstep(t2);
+      if (frac > 0.88) {
+        radiusTaper = 1 - 0.24 * smoothstep((frac - 0.88) / 0.12);
+      }
+    } else if (opts.forkFrom) {
+      const rampEnd = 0.45;
+      const t2 = frac >= rampEnd ? 1 : frac / rampEnd;
+      offsetFactor = smoothstep(t2);
+      if (frac < 0.12) {
+        radiusTaper = 0.78 + 0.22 * smoothstep(frac / 0.12);
+      }
+    }
+    const ox = (f.n.x * dn + f.b.x * db) * offsetFactor;
+    const oy = (f.n.y * dn + f.b.y * db) * offsetFactor;
+    const oz = (f.n.z * dn + f.b.z * db) * offsetFactor;
+    const bulge = Math.min(0.16, density[i] / maxDens * 0.14);
+    const radius = (ST3D_BASE_RADIUS * 0.94 + bulge) * radiusTaper;
+    spinePoints.push({
+      u,
+      x: p.x + ox,
+      y: p.y + oy,
+      z: p.z + oz,
+      radius
+    });
+  }
+  return {
+    id: opts.id,
+    label: world.label || world.worldKey,
+    kind: "branch",
+    colorHex: world.colorHex || DEFAULT_WORLD_COLORS[slot % DEFAULT_WORLD_COLORS.length],
+    startU: opts.startU,
+    endU: opts.endU,
+    worldKey: world.worldKey,
+    ...opts.linkKind ? { linkKind: opts.linkKind } : {},
+    ...opts.mergeTo ? { mergeTo: opts.mergeTo } : {},
+    ...opts.forkFrom ? { forkFrom: opts.forkFrom } : {},
+    ...opts.enteredAtU !== void 0 ? { enteredAtU: opts.enteredAtU } : {},
     spinePoints
   };
 }
@@ -46718,7 +47364,7 @@ function buildSpacetimeSceneModel(graph, opts) {
     for (let i = 0; i < events2.length - 1; i++) {
       causalEdges2.push({ from: events2[i].id, to: events2[i + 1].id, kind: "precedes" });
     }
-    const conduit2 = buildPrimaryConduit(conduitLabel, events2);
+    const conduit = buildPrimaryConduit(conduitLabel, events2);
     const atIdx = Math.max(0, Math.min(n - 1, (graph.order.at ?? 1) - 1));
     return {
       timeAxisKind: "order",
@@ -46729,7 +47375,7 @@ function buildSpacetimeSceneModel(graph, opts) {
       origin: null,
       startLabel: "\u7B2C 1 \u5E55",
       endLabel: `\u7B2C ${n} \u5E55`,
-      conduits: [conduit2],
+      conduits: [conduit],
       events: events2,
       causalEdges: causalEdges2,
       entities: [],
@@ -46890,6 +47536,182 @@ function buildSpacetimeSceneModel(graph, opts) {
       list2.push(stage);
     }
   }
+  const convergence = opts.convergence ?? null;
+  const hasMultiWorld = Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
+  let conduits = [];
+  const portalLinks = [];
+  if (hasMultiWorld && convergence) {
+    const primaryWorld = convergence.worlds.find((w) => w.isPrimary) ?? convergence.worlds[0];
+    const secondaryWorlds = convergence.worlds.filter((w) => w !== primaryWorld).slice(0, 3);
+    const worldByKey = new Map([
+      [primaryWorld.worldKey, primaryWorld],
+      ...secondaryWorlds.map((w) => [w.worldKey, w])
+    ]);
+    const conduitIdForWorld = (wk) => wk === primaryWorld.worldKey ? "main" : wk;
+    const syntheticEventIds = /* @__PURE__ */ new Set();
+    for (const l of convergence.links || []) {
+      if (l.eventId) syntheticEventIds.add(l.eventId);
+      if (l.omenEventId) syntheticEventIds.add(l.omenEventId);
+    }
+    if (convergence.splitEvents) {
+      for (const sid of Object.values(convergence.splitEvents)) {
+        if (sid) syntheticEventIds.add(sid);
+      }
+    }
+    const secondaryPlans = [];
+    const planByKey = /* @__PURE__ */ new Map();
+    for (let idx = 0; idx < secondaryWorlds.length; idx++) {
+      const w = secondaryWorlds[idx];
+      const slot = idx + 1;
+      const primaryLink = pickPrimaryLinkForWorld(w.worldKey, convergence.links || []);
+      let mergeU;
+      if (primaryLink && primaryLink.kind === "full_merge") {
+        mergeU = clampNum(tickToUInternal(events, minTick, maxTick, primaryLink.atTick), 0.08, 0.94);
+      }
+      let splitU;
+      if (typeof w.splitAtTick === "number" && Number.isFinite(w.splitAtTick)) {
+        const minSplit = mergeU !== void 0 ? Math.min(0.95, mergeU + 0.06) : 0.35;
+        splitU = clampNum(tickToUInternal(events, minTick, maxTick, w.splitAtTick), minSplit, 0.95);
+      }
+      const enteredAtU = typeof w.enteredAtTick === "number" && Number.isFinite(w.enteredAtTick) ? clampNum(tickToUInternal(events, minTick, maxTick, w.enteredAtTick), 0, 1) : mergeU !== void 0 ? mergeU : primaryLink ? clampNum(tickToUInternal(events, minTick, maxTick, primaryLink.atTick), 0.04, 0.96) : void 0;
+      const plan3 = { world: w, slot, primaryLink, mergeU, splitU, enteredAtU };
+      secondaryPlans.push(plan3);
+      planByKey.set(w.worldKey, plan3);
+    }
+    for (const ev of events) {
+      const isSynth = isSyntheticConvergenceId(ev.id) || syntheticEventIds.has(ev.id);
+      if (isSynth) {
+        ev.worldKey = "cross";
+        ev.isCrossWorld = true;
+        ev.conduitId = "main";
+        continue;
+      }
+      const wk = worldKeyOfId(ev.id, convergence);
+      ev.worldKey = wk;
+      if (ev.entityIds.length >= 2) {
+        const entWorlds = /* @__PURE__ */ new Set();
+        for (const eid of ev.entityIds) {
+          const ewk = worldKeyOfId(eid, convergence);
+          if (ewk && ewk !== "cross") entWorlds.add(ewk);
+          if (entWorlds.size >= 2) break;
+        }
+        if (entWorlds.size >= 2) ev.isCrossWorld = true;
+      }
+      if (wk === primaryWorld.worldKey || !planByKey.has(wk)) {
+        ev.conduitId = "main";
+      } else {
+        const plan3 = planByKey.get(wk);
+        if (plan3.splitU !== void 0 && ev.u > plan3.splitU) {
+          ev.conduitId = `${wk}_split`;
+        } else if (plan3.mergeU !== void 0) {
+          ev.conduitId = ev.u < plan3.mergeU ? wk : "main";
+        } else {
+          ev.conduitId = wk;
+        }
+      }
+    }
+    for (const stages3 of stagesByEntity.values()) {
+      for (const st of stages3) {
+        const ev = eventById.get(st.eventId);
+        if (ev) st.conduitId = ev.conduitId;
+      }
+    }
+    const mainEvents = events.filter((e) => e.conduitId === "main");
+    const mainConduit = buildPrimaryConduit(primaryWorld.label || conduitLabel, mainEvents.length ? mainEvents : events, {
+      totalEventCount: events.length,
+      colorHex: primaryWorld.colorHex || ST3D_COLOR_EVENT_DARK,
+      worldKey: primaryWorld.worldKey
+    });
+    conduits = [mainConduit];
+    for (const plan3 of secondaryPlans) {
+      const w = plan3.world;
+      if (plan3.mergeU !== void 0) {
+        const branchEvents = events.filter((e) => e.conduitId === w.worldKey);
+        conduits.push(
+          buildSecondaryConduit(mainConduit, w, plan3.slot, {
+            id: w.worldKey,
+            startU: 0,
+            endU: plan3.mergeU,
+            linkKind: "full_merge",
+            mergeTo: { conduitId: "main", atU: plan3.mergeU },
+            enteredAtU: plan3.enteredAtU,
+            events: branchEvents
+          })
+        );
+      } else {
+        const branchEvents = events.filter((e) => e.conduitId === w.worldKey);
+        conduits.push(
+          buildSecondaryConduit(mainConduit, w, plan3.slot, {
+            id: w.worldKey,
+            startU: 0,
+            endU: 1,
+            ...plan3.primaryLink ? { linkKind: plan3.primaryLink.kind } : {},
+            enteredAtU: plan3.enteredAtU,
+            events: branchEvents
+          })
+        );
+      }
+      if (plan3.splitU !== void 0) {
+        const splitId = `${w.worldKey}_split`;
+        const splitEventsList = events.filter((e) => e.conduitId === splitId);
+        conduits.push(
+          buildSecondaryConduit(mainConduit, w, plan3.slot, {
+            id: splitId,
+            startU: plan3.splitU,
+            endU: 1,
+            linkKind: "split",
+            forkFrom: { conduitId: "main", atU: plan3.splitU },
+            events: splitEventsList
+          })
+        );
+      }
+    }
+    const validConduitIds = new Set(conduits.map((c) => c.id));
+    for (let idx = 0; idx < (convergence.links || []).length; idx++) {
+      const l = convergence.links[idx];
+      const fromC = conduitIdForWorld(l.fromWorldKey);
+      const toC = conduitIdForWorld(l.toWorldKey);
+      if (!validConduitIds.has(fromC) || !validConduitIds.has(toC)) continue;
+      const toPlan = planByKey.get(l.toWorldKey);
+      const fromPlan = planByKey.get(l.fromWorldKey);
+      const atU = l.kind === "full_merge" && toPlan?.primaryLink === l && toPlan.mergeU !== void 0 ? toPlan.mergeU : l.kind === "full_merge" && fromPlan?.primaryLink === l && fromPlan.mergeU !== void 0 ? fromPlan.mergeU : clampNum(tickToUInternal(events, minTick, maxTick, l.atTick), 0.04, 0.96);
+      const omenU = typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0 ? clampNum(tickToUInternal(events, minTick, maxTick, l.atTick - l.omenSpanMinutes), 0.02, atU) : void 0;
+      const accentWorld = (l.toWorldKey !== primaryWorld.worldKey ? worldByKey.get(l.toWorldKey) : null) ?? (l.fromWorldKey !== primaryWorld.worldKey ? worldByKey.get(l.fromWorldKey) : null) ?? primaryWorld;
+      const linkEvTitle = l.eventId ? eventById.get(l.eventId)?.title : void 0;
+      const fallbackTitle = l.kind === "full_merge" ? `${accentWorld.label} \u6C47\u6D41` : l.kind === "bridge_portal" ? `${accentWorld.label} \u8DE8\u754C\u901A\u9053` : `${accentWorld.label} \u9AD8\u9636\u6E17\u900F`;
+      portalLinks.push({
+        id: l.id || `portal_${idx + 1}`,
+        fromConduitId: fromC,
+        toConduitId: toC,
+        kind: l.kind,
+        atU,
+        atTick: l.atTick,
+        ...omenU !== void 0 ? { omenU } : {},
+        ...l.eventId ? { eventId: l.eventId } : {},
+        title: l.title || linkEvTitle || fallbackTitle,
+        colorHex: accentWorld.colorHex || ST3D_COLOR_EVENT_DARK
+      });
+    }
+    for (const plan3 of secondaryPlans) {
+      if (plan3.splitU === void 0 || plan3.world.splitAtTick === void 0) continue;
+      const splitConduitId = `${plan3.world.worldKey}_split`;
+      const splitEvId = convergence.splitEvents?.[plan3.world.worldKey];
+      const splitEvTitle = splitEvId ? eventById.get(splitEvId)?.title : void 0;
+      portalLinks.push({
+        id: `split_${plan3.world.worldKey}`,
+        fromConduitId: "main",
+        toConduitId: splitConduitId,
+        kind: "split",
+        atU: plan3.splitU,
+        atTick: plan3.world.splitAtTick,
+        ...splitEvId ? { eventId: splitEvId } : {},
+        title: splitEvTitle || `${plan3.world.label} \u5206\u53C9`,
+        colorHex: plan3.world.colorHex || DEFAULT_WORLD_COLORS[plan3.slot % DEFAULT_WORLD_COLORS.length]
+      });
+    }
+  } else {
+    conduits = [buildPrimaryConduit(conduitLabel, events)];
+  }
   const causalEdges = [];
   const seenEdge = /* @__PURE__ */ new Set();
   for (const e of graph?.edges || []) {
@@ -46921,11 +47743,11 @@ function buildSpacetimeSceneModel(graph, opts) {
       colorHex: entityColor.get(meta.id) || (meta.kind === "organization" ? ST3D_COLOR_ORG : ST3D_COLOR_PERSON),
       baseAngle: entityBaseAngle.get(meta.id) ?? 0,
       baseRad: meta.kind === "organization" ? 0.86 : 0.78,
-      stages: stages3
+      stages: stages3,
+      ...hasMultiWorld && convergence ? { worldKey: worldKeyOfId(meta.id, convergence) } : {}
     });
   }
   entities.sort((a, b) => b.stages.length - a.stages.length || (a.entityId < b.entityId ? -1 : 1));
-  const conduit = buildPrimaryConduit(conduitLabel, events);
   const nowTick = graph?.nowTick ?? null;
   let nowU = null;
   if (nowTick !== null && Number.isFinite(nowTick)) {
@@ -46938,7 +47760,7 @@ function buildSpacetimeSceneModel(graph, opts) {
       origin,
       startLabel: "",
       endLabel: "",
-      conduits: [conduit],
+      conduits,
       events,
       causalEdges,
       entities,
@@ -46958,11 +47780,13 @@ function buildSpacetimeSceneModel(graph, opts) {
     origin,
     startLabel,
     endLabel,
-    conduits: [conduit],
+    conduits,
     events,
     causalEdges,
     entities,
     totalEventCount: events.length,
+    isMultiWorld: conduits.length > 1,
+    portalLinks,
     ...overflowNote ? { overflowNote } : {}
   };
 }
@@ -47894,15 +48718,75 @@ function mountEntityTimelineCard(container, initialProps) {
 // src/core/ui/spacetime-disc.ts
 var DISC_MAX_EVENTS = 18;
 var DISC_MAX_ENTITIES = 16;
+function hexToRgbString(hex) {
+  if (!hex) return null;
+  const s = hex.trim().replace(/^#/, "");
+  if (s.length === 3) {
+    const r = parseInt(s[0] + s[0], 16);
+    const g = parseInt(s[1] + s[1], 16);
+    const b = parseInt(s[2] + s[2], 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return `${r}, ${g}, ${b}`;
+  }
+  if (s.length >= 6) {
+    const r = parseInt(s.slice(0, 2), 16);
+    const g = parseInt(s.slice(2, 4), 16);
+    const b = parseInt(s.slice(4, 6), 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return `${r}, ${g}, ${b}`;
+  }
+  return null;
+}
+function resolveEffectiveFocusId(model, state3) {
+  if (state3.worldFilter && state3.worldFilter !== "all" && state3.worldFilter !== "cross") {
+    const matched = model.conduits.find((c) => c.id === state3.worldFilter || c.worldKey === state3.worldFilter);
+    if (matched) return matched.id;
+  }
+  return state3.focusedConduitId;
+}
 function computeDiscProjection(model, state3, width, height) {
   const cx = width * 0.5;
   const cy = height * 0.5;
   const R = Math.min(width, height) * 0.42;
   const sigma = Math.max(3e-3, state3.windowHalfSpan * 1.12);
+  const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
+  const effectiveFocus = isMulti ? resolveEffectiveFocusId(model, state3) : state3.focusedConduitId;
+  const activeConduit = isMulti ? activeConduitAtU(model, state3.sliceU, effectiveFocus) : null;
+  const conduitById = isMulti ? new Map(model.conduits.map((c) => [c.id, c])) : null;
+  const mergeConduitByWorld = isMulti ? new Map(model.conduits.filter((c) => c.worldKey && c.mergeTo).map((c) => [c.worldKey, c])) : null;
+  const eventByIdMap = isMulti ? new Map(model.events.map((e) => [e.id, e])) : null;
+  const isCrossEventForConduit = (ev, conduit) => {
+    if (!ev.isCrossWorld) return false;
+    const links = model.portalLinks || [];
+    for (const p of links) {
+      const touches = p.fromConduitId === conduit.id || p.toConduitId === conduit.id;
+      if (!touches) continue;
+      if (p.eventId && p.eventId === ev.id) return true;
+      if (p.omenU !== void 0 && Math.abs(ev.u - p.omenU) <= 1e-4 && ev.id.includes("omen")) return true;
+    }
+    return false;
+  };
   const rawEvents = [];
   for (const ev of model.events) {
-    if (state3.focusedConduitId && model.conduits.length > 1 && ev.conduitId !== state3.focusedConduitId) {
-      continue;
+    if (isMulti) {
+      if (!isEventInActiveConduit(ev, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter)) {
+        continue;
+      }
+      if (state3.worldFilter !== "cross" && activeConduit) {
+        if (activeConduit.mergeTo && state3.sliceU < activeConduit.mergeTo.atU) {
+          if (ev.u >= activeConduit.mergeTo.atU) {
+            continue;
+          }
+          if (ev.conduitId !== activeConduit.id && !isCrossEventForConduit(ev, activeConduit)) {
+            continue;
+          }
+        } else if (activeConduit.id === "main" && ev.worldKey && ev.worldKey !== activeConduit.worldKey && !ev.isCrossWorld) {
+          const ownMerge = mergeConduitByWorld?.get(ev.worldKey);
+          if (ownMerge?.mergeTo && state3.sliceU < ownMerge.mergeTo.atU) {
+            continue;
+          }
+        }
+      }
     }
     const du = ev.u - state3.sliceU;
     const focus2 = Math.exp(-0.5 * Math.pow(Math.abs(du) / sigma, 2));
@@ -47936,7 +48820,41 @@ function computeDiscProjection(model, state3, width, height) {
   const fadeMargin = Math.max(0.075, state3.windowHalfSpan * 0.85);
   const candidates3 = [];
   for (const ent of model.entities) {
-    const stages3 = state3.focusedConduitId && model.conduits.length > 1 ? ent.stages.filter((s) => s.conduitId === state3.focusedConduitId) : ent.stages;
+    if (isMulti && !isEntityInActiveConduit(ent, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter)) {
+      continue;
+    }
+    const stages3 = !isMulti ? ent.stages : ent.stages.filter((s) => {
+      if (state3.worldFilter === "cross") {
+        const ev2 = eventByIdMap?.get(s.eventId);
+        return Boolean(ev2?.isCrossWorld);
+      }
+      if (!activeConduit) return true;
+      if (s.conduitId === activeConduit.id) return true;
+      if (activeConduit.mergeTo && state3.sliceU < activeConduit.mergeTo.atU) {
+        if (s.u >= activeConduit.mergeTo.atU) return false;
+        const ev2 = eventByIdMap?.get(s.eventId);
+        return Boolean(ev2 && isCrossEventForConduit(ev2, activeConduit));
+      }
+      if (activeConduit.id === "main") {
+        const src = conduitById?.get(s.conduitId);
+        if (src?.mergeTo && src.mergeTo.conduitId === "main" && state3.sliceU >= src.mergeTo.atU) {
+          return true;
+        }
+        const ev2 = eventByIdMap?.get(s.eventId);
+        return Boolean(
+          ev2?.isCrossWorld && isEventInActiveConduit(ev2, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter)
+        );
+      }
+      if (activeConduit.forkFrom) {
+        if (s.conduitId === activeConduit.forkFrom.conduitId && s.u <= activeConduit.forkFrom.atU) return true;
+        const pre = activeConduit.worldKey ? mergeConduitByWorld?.get(activeConduit.worldKey) : void 0;
+        if (pre && s.conduitId === pre.id) return true;
+      }
+      const ev = eventByIdMap?.get(s.eventId);
+      return Boolean(
+        ev?.isCrossWorld && isEventInActiveConduit(ev, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter)
+      );
+    });
     if (!stages3.length) continue;
     const firstU = stages3[0].u;
     const lastU = stages3[stages3.length - 1].u;
@@ -47986,9 +48904,10 @@ function computeDiscProjection(model, state3, width, height) {
     const nearBoost = Math.exp(-0.5 * Math.pow(nearestDist / Math.max(0.06, sigma * 1.25), 2));
     const relevance = (isSelected ? 100 : 0) + (touchesVisible ? 10 : 0) + nearBoost * 5 + Math.min(2, stages3.length * 0.1);
     if (!isSelected && !touchesVisible && nearBoost < 0.08) continue;
+    const realStageIdx = isMulti ? Math.max(0, ent.stages.indexOf(prev)) : activeIdx;
     candidates3.push({
       ent,
-      stageIdx: activeIdx,
+      stageIdx: realStageIdx,
       stage: prev,
       angle,
       rad,
@@ -48053,19 +48972,22 @@ function mountSpacetimeDisc(canvas, initialModel, initialState, callbacks) {
     const cx = W2 / 2;
     const cy = H3 / 2;
     const R = Math.min(W2, H3) * 0.42;
-    ctx2.strokeStyle = isLight ? "rgba(37, 99, 235, 0.22)" : "rgba(56, 189, 248, 0.16)";
+    const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
+    const activeConduit = isMulti ? activeConduitAtU(model, state3.sliceU, resolveEffectiveFocusId(model, state3)) : null;
+    const worldRingRgb = isMulti && activeConduit?.colorHex ? hexToRgbString(activeConduit.colorHex) : null;
+    ctx2.strokeStyle = worldRingRgb ? `rgba(${worldRingRgb}, ${isLight ? "0.24" : "0.20"})` : isLight ? "rgba(37, 99, 235, 0.22)" : "rgba(56, 189, 248, 0.16)";
     ctx2.setLineDash([3, 4]);
     ctx2.lineWidth = 1;
     ctx2.beginPath();
     ctx2.arc(cx, cy, R, 0, Math.PI * 2);
     ctx2.stroke();
     ctx2.setLineDash([]);
-    ctx2.strokeStyle = isLight ? "rgba(37, 99, 235, 0.45)" : "rgba(56, 189, 248, 0.50)";
-    ctx2.lineWidth = 1.4;
+    ctx2.strokeStyle = worldRingRgb ? `rgba(${worldRingRgb}, ${isLight ? "0.58" : "0.62"})` : isLight ? "rgba(37, 99, 235, 0.45)" : "rgba(56, 189, 248, 0.50)";
+    ctx2.lineWidth = worldRingRgb ? 1.6 : 1.4;
     ctx2.beginPath();
     ctx2.arc(cx, cy, R * 0.7, 0, Math.PI * 2);
     ctx2.stroke();
-    ctx2.strokeStyle = isLight ? "rgba(37, 99, 235, 0.12)" : "rgba(56, 189, 248, 0.12)";
+    ctx2.strokeStyle = worldRingRgb ? `rgba(${worldRingRgb}, 0.14)` : isLight ? "rgba(37, 99, 235, 0.12)" : "rgba(56, 189, 248, 0.12)";
     ctx2.lineWidth = 1;
     ctx2.beginPath();
     ctx2.moveTo(cx - R * 0.7, cy);
@@ -48358,11 +49280,39 @@ function sliderFromSpan(span) {
 function mountSpacetimePanel(hostEl, opts) {
   const model = opts.model;
   const session2 = opts.initialSession ?? null;
+  const isMultiWorld = Boolean(model.isMultiWorld && model.conduits.length > 1);
+  const worldConduits = model.conduits.filter((c) => c.linkKind !== "split");
+  const resolveBaseWorldConduitId = (conduitId) => {
+    const c = model.conduits.find((x) => x.id === conduitId);
+    if (!c) return "main";
+    if (c.linkKind === "split" && c.worldKey) {
+      const base2 = worldConduits.find((w) => w.worldKey === c.worldKey);
+      if (base2) return base2.id;
+    }
+    return c.id;
+  };
+  let initialWorldFilter;
+  let initialFocusedConduitId = model.conduits[0]?.id ?? "main";
+  if (isMultiWorld) {
+    const rawWf = session2?.worldFilter ?? opts.initialWorldFilter ?? "all";
+    if (rawWf === "all" || rawWf === "cross") {
+      initialWorldFilter = rawWf;
+    } else {
+      const matched = model.conduits.find((c) => c.id === rawWf || c.worldKey === rawWf);
+      initialWorldFilter = matched ? resolveBaseWorldConduitId(matched.id) : "all";
+    }
+    if (session2?.focusedConduitId && model.conduits.some((c) => c.id === session2.focusedConduitId)) {
+      initialFocusedConduitId = session2.focusedConduitId;
+    } else if (initialWorldFilter && initialWorldFilter !== "all" && initialWorldFilter !== "cross") {
+      const matched = model.conduits.find((c) => c.id === initialWorldFilter || c.worldKey === initialWorldFilter);
+      if (matched) initialFocusedConduitId = matched.id;
+    }
+  }
   const defaultU = model.nowU ?? (model.events.length ? model.events[Math.floor(model.events.length * 0.5)].u : 0.5);
   const initialU = session2 && Number.isFinite(session2.sliceTick) && model.events.length ? Math.max(5e-3, Math.min(0.995, tickToU(model, session2.sliceTick))) : defaultU;
   const restoredEntity = session2?.selectedEntityId ? model.entities.find((e) => e.entityId === session2.selectedEntityId) ?? null : null;
   const restoredEvent = session2?.selectedEventId ? model.events.find((e) => e.id === session2.selectedEventId) ?? null : null;
-  const initialEvent = restoredEvent ?? nearestEventAtU(model.events, initialU, "main");
+  const initialEvent = restoredEvent ?? nearestEventInActiveConduit(model, initialU, initialFocusedConduitId, initialWorldFilter);
   let windowHalfSpanUserSet = session2 && typeof session2.windowHalfSpanUserSet === "number" && Number.isFinite(session2.windowHalfSpanUserSet) ? Math.max(SPAN_MIN, Math.min(SPAN_MAX, session2.windowHalfSpanUserSet)) : null;
   const initialSpan = windowHalfSpanUserSet ?? defaultHalfSpanForCount(model.events.length);
   const state3 = {
@@ -48375,7 +49325,8 @@ function mountSpacetimePanel(hostEl, opts) {
     followSlice: opts.initialFollowSlice ?? true,
     playing: false,
     canvasTheme: opts.initialCanvasTheme ?? "deep",
-    focusedConduitId: model.conduits[0]?.id ?? "main"
+    focusedConduitId: initialFocusedConduitId,
+    ...isMultiWorld ? { worldFilter: initialWorldFilter ?? "all" } : {}
   };
   let destroyed = false;
   let loadSeq = 0;
@@ -48409,6 +49360,15 @@ function mountSpacetimePanel(hostEl, opts) {
   })();
   const initEvColor = state3.canvasTheme === "daylight" ? ST3D_COLOR_EVENT_LIGHT : ST3D_COLOR_EVENT_DARK;
   const initHardColor = state3.canvasTheme === "daylight" ? ST3D_COLOR_HARD_LIGHT : ST3D_COLOR_HARD_DARK;
+  const worldBarHtml = isMultiWorld ? `<div class="st3d-world-bar" role="group" aria-label="${escHtml2(t("st3d_worldFilterLabel"))}">
+        <button type="button" class="st3d-world-pill" data-st3d-world="all" aria-pressed="false" title="${escHtml2(t("st3d_worldSwitchTip"))}">${escHtml2(t("st3d_worldAll"))}</button>
+        ${worldConduits.map(
+    (c) => `<button type="button" class="st3d-world-pill" data-st3d-world="${escHtml2(c.id)}" aria-pressed="false" title="${escHtml2(t("st3d_worldSwitchTip"))}"><i class="st3d-pill-dot" style="color:${escHtml2(c.colorHex)}" aria-hidden="true">\u25CF</i><span>${escHtml2(c.label)}</span></button>`
+  ).join("")}
+        <button type="button" class="st3d-world-pill" data-st3d-world="cross" aria-pressed="false">${escHtml2(t("st3d_worldCross"))}</button>
+        <span class="st3d-iso-badge" data-st3d-iso-badge></span>
+        ${opts.onOpenConvergence ? `<button type="button" class="st3d-btn st3d-world-forge-btn" data-st3d-act="open-convergence">${escHtml2(t("m26_entryBtn"))}</button>` : ""}
+      </div>` : "";
   shell2.innerHTML = `
     <div class="st3d-toolbar">
       <div class="st3d-controls">
@@ -48419,6 +49379,7 @@ function mountSpacetimePanel(hostEl, opts) {
         <button type="button" class="st3d-btn" data-st3d-act="reset">${escHtml2(t("st3d_resetCam"))}</button>
         <button type="button" class="st3d-btn" data-st3d-act="toggle-disc" aria-expanded="${!discCollapsed}">${escHtml2(t(discCollapsed ? "st3d_showDisc" : "st3d_hideDisc"))}</button>
       </div>
+      ${worldBarHtml}
       ${entityPillsHtml ? `<div class="st3d-pills" role="group" aria-label="${escHtml2(t("st3d_participants"))}">
         <button type="button" class="st3d-pill is-on" data-st3d-entity="" aria-pressed="true">${escHtml2(t("st3d_allOverview"))}</button>
         ${entityPillsHtml}
@@ -48492,6 +49453,7 @@ function mountSpacetimePanel(hostEl, opts) {
   const discCanvasEl = shell2.querySelector(".st3d-disc-canvas");
   const discSubEl = shell2.querySelector("[data-st3d-disc-sub]");
   const inspectEl = shell2.querySelector("[data-st3d-inspect]");
+  const isoBadgeEl = shell2.querySelector("[data-st3d-iso-badge]");
   const disposeEntityCard = () => {
     if (entityCardCtrl) {
       try {
@@ -48506,6 +49468,54 @@ function mountSpacetimePanel(hostEl, opts) {
     if (!id2) return null;
     return model.entities.find((e) => e.entityId === id2) ?? null;
   };
+  const syncWorldBar = () => {
+    if (!isMultiWorld) return;
+    const activePillKey = state3.worldFilter === "cross" ? "cross" : state3.worldFilter && state3.worldFilter !== "all" ? resolveBaseWorldConduitId(
+      model.conduits.find((c) => c.id === state3.worldFilter || c.worldKey === state3.worldFilter)?.id ?? state3.focusedConduitId
+    ) : state3.focusedConduitId && state3.focusedConduitId !== "main" ? resolveBaseWorldConduitId(state3.focusedConduitId) : "all";
+    shell2.querySelectorAll(".st3d-world-pill").forEach((btn7) => {
+      const key2 = btn7.dataset.st3dWorld || "";
+      const active3 = key2 === activePillKey;
+      btn7.classList.toggle("is-on", active3);
+      btn7.setAttribute("aria-pressed", String(active3));
+    });
+    if (isoBadgeEl) {
+      if (state3.worldFilter === "cross") {
+        isoBadgeEl.textContent = t("st3d_worldCross");
+        isoBadgeEl.classList.remove("is-isolated", "is-merged");
+        isoBadgeEl.classList.add("is-cross");
+      } else {
+        const active3 = activeConduitAtU(model, state3.sliceU, state3.focusedConduitId);
+        const mergeConduits = model.conduits.filter((c) => Boolean(c.mergeTo));
+        const isSplit = Boolean(active3?.forkFrom && state3.sliceU > active3.forkFrom.atU);
+        const isMerged = Boolean(
+          !isSplit && active3?.id === "main" && mergeConduits.some((c) => state3.sliceU >= c.mergeTo.atU)
+        );
+        isoBadgeEl.textContent = t(
+          isSplit ? "st3d_portalSplit" : isMerged ? "st3d_worldMergedHint" : "st3d_worldIsolatedHint"
+        );
+        isoBadgeEl.classList.toggle("is-merged", isMerged);
+        isoBadgeEl.classList.toggle("is-isolated", !isMerged);
+        isoBadgeEl.classList.remove("is-cross");
+      }
+    }
+  };
+  const switchConduitForConduitId = (conduitId, isCrossEv) => {
+    if (!isMultiWorld || !conduitId) return;
+    if (conduitId !== state3.focusedConduitId && model.conduits.some((c) => c.id === conduitId)) {
+      state3.focusedConduitId = conduitId;
+    }
+    if (state3.worldFilter === "cross" && !isCrossEv) {
+      state3.worldFilter = resolveBaseWorldConduitId(state3.focusedConduitId);
+      opts.onWorldFilterChange?.(state3.worldFilter);
+    } else if (state3.worldFilter && state3.worldFilter !== "all" && state3.worldFilter !== "cross") {
+      const nextWf = resolveBaseWorldConduitId(state3.focusedConduitId);
+      if (nextWf !== state3.worldFilter) {
+        state3.worldFilter = nextWf;
+        opts.onWorldFilterChange?.(nextWf);
+      }
+    }
+  };
   const syncPills = () => {
     shell2.querySelectorAll(".st3d-pill").forEach((btn7) => {
       const id2 = btn7.dataset.st3dEntity || "";
@@ -48515,11 +49525,16 @@ function mountSpacetimePanel(hostEl, opts) {
     });
   };
   const syncReadout = () => {
-    const near2 = nearestEventAtU(model.events, state3.sliceU, state3.focusedConduitId);
+    const near2 = nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, state3.worldFilter);
     const timeStr = formatReadoutTime(model, state3.sliceU, near2);
     const evTitle = near2 ? near2.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : near2.title : "";
     readoutEl.textContent = evTitle ? `${timeStr} \xB7 ${evTitle}` : timeStr;
-    discSubEl.textContent = timeStr;
+    if (isMultiWorld) {
+      const active3 = activeConduitAtU(model, state3.sliceU, state3.focusedConduitId);
+      discSubEl.textContent = active3 ? `${active3.label} \xB7 ${timeStr}` : timeStr;
+    } else {
+      discSubEl.textContent = timeStr;
+    }
     sliderEl.value = String(Math.round(state3.sliceU * 1e3));
   };
   const syncEntityTimelineTick = (tick2) => {
@@ -48571,9 +49586,12 @@ function mountSpacetimePanel(hostEl, opts) {
       return;
     }
     disposeEntityCard();
-    const ev = (state3.selectedEventId ? model.events.find((e) => e.id === state3.selectedEventId) : null) ?? nearestEventAtU(model.events, state3.sliceU, state3.focusedConduitId);
+    const selectedEv = state3.selectedEventId ? model.events.find((e) => e.id === state3.selectedEventId) : null;
+    const validSelected = selectedEv && isEventInActiveConduit(selectedEv, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter) ? selectedEv : null;
+    const ev = validSelected ?? nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, state3.worldFilter);
     if (!ev) {
-      inspectEl.innerHTML = `<div class="st3d-empty-hint">${escHtml2(t("st3d_emptySection"))}</div>`;
+      const emptyKey = isMultiWorld && state3.worldFilter && state3.worldFilter !== "all" ? "st3d_worldEmptyFilter" : "st3d_emptySection";
+      inspectEl.innerHTML = `<div class="st3d-empty-hint">${escHtml2(t(emptyKey))}</div>`;
       return;
     }
     const participants = ev.entityIds.map((id2) => model.entities.find((e) => e.entityId === id2)).filter((e) => Boolean(e));
@@ -48599,6 +49617,7 @@ function mountSpacetimePanel(hostEl, opts) {
     `;
   };
   const broadcastState = (focusCamera = false) => {
+    syncWorldBar();
     syncPills();
     syncReadout();
     renderInspector2();
@@ -48607,14 +49626,16 @@ function mountSpacetimePanel(hostEl, opts) {
       windowHalfSpan: state3.windowHalfSpan,
       selectedEntityId: state3.selectedEntityId,
       focusedConduitId: state3.focusedConduitId,
-      canvasTheme: state3.canvasTheme
+      canvasTheme: state3.canvasTheme,
+      ...isMultiWorld ? { worldFilter: state3.worldFilter } : {}
     });
     if (glCtrl) {
       glCtrl.updateState({ ...state3 });
       if (focusCamera) glCtrl.focusSliceU(state3.sliceU, false);
     }
     const tk = uToTick(model, state3.sliceU);
-    opts.onSliceTickChange?.(tk, state3.sliceU, state3.focusedConduitId);
+    const activeConduitId = activeConduitAtU(model, state3.sliceU, state3.focusedConduitId)?.id ?? state3.focusedConduitId;
+    opts.onSliceTickChange?.(tk, state3.sliceU, activeConduitId);
   };
   const setSliceU = (u, options2) => {
     state3.sliceU = Math.max(5e-3, Math.min(0.995, u));
@@ -48632,7 +49653,7 @@ function mountSpacetimePanel(hostEl, opts) {
     if (options2?.eventId !== void 0) {
       state3.selectedEventId = options2.eventId;
     } else {
-      const near2 = nearestEventAtU(model.events, state3.sliceU, state3.focusedConduitId);
+      const near2 = nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, state3.worldFilter);
       state3.selectedEventId = near2?.id ?? null;
     }
     broadcastState(!!options2?.focusCamera);
@@ -48661,13 +49682,15 @@ function mountSpacetimePanel(hostEl, opts) {
         windowHalfSpan: state3.windowHalfSpan,
         selectedEntityId: state3.selectedEntityId,
         focusedConduitId: state3.focusedConduitId,
-        canvasTheme: state3.canvasTheme
+        canvasTheme: state3.canvasTheme,
+        ...isMultiWorld ? { worldFilter: state3.worldFilter } : {}
       },
       {
         onSelectEvent: (ev) => {
           state3.playing = false;
           playBtnEl.setAttribute("aria-pressed", "false");
           playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+          switchConduitForConduitId(ev.conduitId, ev.isCrossWorld);
           setSliceU(ev.u, { eventId: ev.id, entityId: null, focusCamera: true });
         },
         onSelectEntity: (entityId, stageIdx) => {
@@ -48676,6 +49699,7 @@ function mountSpacetimePanel(hostEl, opts) {
           playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
           const ent = findEntity(entityId);
           const st = ent?.stages[stageIdx];
+          if (st) switchConduitForConduitId(st.conduitId);
           setSliceU(st ? st.u : state3.sliceU, {
             entityId,
             stageIdx,
@@ -48727,6 +49751,8 @@ function mountSpacetimePanel(hostEl, opts) {
             state3.playing = false;
             playBtnEl.setAttribute("aria-pressed", "false");
             playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+            const clickedEv = model.events.find((e) => e.id === eventId);
+            if (clickedEv) switchConduitForConduitId(clickedEv.conduitId, clickedEv.isCrossWorld);
             setSliceU(u, { eventId, entityId: null, focusCamera: true });
           },
           onSelectEntity: (entityId, stageIdx, u) => {
@@ -48739,6 +49765,9 @@ function mountSpacetimePanel(hostEl, opts) {
             state3.playing = false;
             playBtnEl.setAttribute("aria-pressed", "false");
             playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+            const ent = findEntity(entityId);
+            const st = ent?.stages[stageIdx];
+            if (st) switchConduitForConduitId(st.conduitId);
             if (discCollapsed) {
               discCollapsed = false;
               sideEl.hidden = false;
@@ -48755,8 +49784,13 @@ function mountSpacetimePanel(hostEl, opts) {
             if (destroyed) return;
             state3.sliceU = u;
             state3.selectedEventId = nearestEventId;
+            syncWorldBar();
             syncReadout();
-            discCtrl?.updateState({ sliceU: u });
+            discCtrl?.updateState({
+              sliceU: u,
+              focusedConduitId: state3.focusedConduitId,
+              ...isMultiWorld ? { worldFilter: state3.worldFilter } : {}
+            });
             if (state3.selectedEntityId) {
               const ent = findEntity(state3.selectedEntityId);
               if (ent) state3.selectedStageIdx = activeStageForU(ent, u);
@@ -48764,7 +49798,8 @@ function mountSpacetimePanel(hostEl, opts) {
             } else {
               renderInspector2();
             }
-            opts.onSliceTickChange?.(uToTick(model, u), u, state3.focusedConduitId);
+            const activeConduitId = activeConduitAtU(model, u, state3.focusedConduitId)?.id ?? state3.focusedConduitId;
+            opts.onSliceTickChange?.(uToTick(model, u), u, activeConduitId);
           },
           onCameraStatus: (zoom, modeLabel, axial) => {
             if (destroyed) return;
@@ -48853,6 +49888,55 @@ function mountSpacetimePanel(hostEl, opts) {
         opts.onFallbackTo2D(true);
       } else if (act === "retry-3d") {
         startLazyLoad3D();
+      } else if (act === "open-convergence") {
+        opts.onOpenConvergence?.();
+      }
+      return;
+    }
+    const worldBtn = tg.closest("[data-st3d-world]");
+    if (worldBtn && isMultiWorld) {
+      ev.stopPropagation();
+      const targetVal = worldBtn.dataset.st3dWorld || "all";
+      state3.playing = false;
+      playBtnEl.setAttribute("aria-pressed", "false");
+      playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+      if (targetVal === "all") {
+        state3.worldFilter = "all";
+        state3.focusedConduitId = "main";
+        opts.onWorldFilterChange?.("all");
+        const near2 = nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, "all");
+        state3.selectedEventId = near2?.id ?? null;
+        broadcastState(true);
+        return;
+      }
+      if (targetVal === "cross") {
+        state3.worldFilter = "cross";
+        opts.onWorldFilterChange?.("cross");
+        const nearCross = nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, "cross");
+        if (nearCross) {
+          state3.sliceU = Math.max(5e-3, Math.min(0.995, nearCross.u));
+          state3.selectedEventId = nearCross.id;
+          state3.selectedEntityId = null;
+          broadcastState(true);
+        } else {
+          state3.selectedEventId = null;
+          broadcastState(false);
+        }
+        return;
+      }
+      const targetConduit = model.conduits.find((c) => c.id === targetVal || c.worldKey === targetVal);
+      if (targetConduit) {
+        state3.focusedConduitId = targetConduit.id;
+        state3.worldFilter = targetConduit.id;
+        opts.onWorldFilterChange?.(targetConduit.id);
+        if (targetConduit.mergeTo && state3.sliceU >= targetConduit.mergeTo.atU) {
+          const preEvents = model.events.filter((e) => e.conduitId === targetConduit.id);
+          const preTargetU = preEvents.length ? preEvents[preEvents.length - 1].u : Math.max(0.05, targetConduit.mergeTo.atU * 0.5);
+          state3.sliceU = Math.max(5e-3, Math.min(0.995, preTargetU));
+        }
+        const near2 = nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, state3.worldFilter);
+        state3.selectedEventId = near2?.id ?? null;
+        broadcastState(true);
       }
       return;
     }
@@ -48872,6 +49956,7 @@ function mountSpacetimePanel(hostEl, opts) {
       state3.playing = false;
       playBtnEl.setAttribute("aria-pressed", "false");
       playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+      if (st) switchConduitForConduitId(st.conduitId);
       if (discCollapsed) {
         discCollapsed = false;
         sideEl.hidden = false;
@@ -48897,6 +49982,7 @@ function mountSpacetimePanel(hostEl, opts) {
       const ent = findEntity(state3.selectedEntityId);
       const st = ent?.stages[idx];
       if (st) {
+        switchConduitForConduitId(st.conduitId);
         setSliceU(st.u, { entityId: ent.entityId, stageIdx: idx, eventId: st.eventId, focusCamera: true });
       }
       return;
@@ -48947,13 +50033,36 @@ function mountSpacetimePanel(hostEl, opts) {
   shell2.addEventListener("input", onShellInput);
   shell2.addEventListener("change", onShellInput);
   const stepMilestone = (delta) => {
-    const evs = model.events;
-    if (!evs.length) return;
+    if (!model.events.length) return;
     state3.playing = false;
     playBtnEl.setAttribute("aria-pressed", "false");
     playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
-    const cur = nearestEventAtU(evs, state3.sliceU, state3.focusedConduitId);
-    const curIdx = cur ? evs.findIndex((e) => e.id === cur.id) : 0;
+    let evs;
+    if (isMultiWorld) {
+      const focusedObj = model.conduits.find((c) => c.id === state3.focusedConduitId);
+      const evalU = state3.worldFilter !== "cross" && focusedObj?.mergeTo ? 0 : state3.sliceU;
+      evs = model.events.filter((ev) => isEventInActiveConduit(ev, model, evalU, state3.focusedConduitId, state3.worldFilter)).sort((a, b) => a.u - b.u || a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    } else {
+      evs = model.events;
+    }
+    if (!evs.length) return;
+    let curIdx = -1;
+    if (state3.selectedEventId) {
+      const idx = evs.findIndex((e) => e.id === state3.selectedEventId);
+      if (idx >= 0 && Math.abs(evs[idx].u - state3.sliceU) <= 6e-3) curIdx = idx;
+    }
+    if (curIdx < 0) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < evs.length; i++) {
+        const d = Math.abs(evs[i].u - state3.sliceU);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      curIdx = bestIdx;
+    }
     const nextIdx = Math.max(0, Math.min(evs.length - 1, curIdx + delta));
     const target = evs[nextIdx];
     setSliceU(target.u, { eventId: target.id, keepEntity: true, focusCamera: true });
@@ -48965,9 +50074,11 @@ function mountSpacetimePanel(hostEl, opts) {
   const focusEvent = (eventId) => {
     const target = model.events.find((e) => e.id === eventId);
     if (!target) return;
+    switchConduitForConduitId(target.conduitId, target.isCrossWorld);
     setSliceU(target.u, { eventId: target.id, keepEntity: true, focusCamera: true });
   };
   mountDisc();
+  syncWorldBar();
   syncPills();
   syncReadout();
   renderInspector2();
@@ -48984,7 +50095,9 @@ function mountSpacetimePanel(hostEl, opts) {
       selectedEntityId: state3.selectedEntityId,
       selectedEventId: state3.selectedEventId,
       windowHalfSpanUserSet,
-      camera: glCtrl?.getCameraSnapshot?.() ?? pendingCameraSnap
+      camera: glCtrl?.getCameraSnapshot?.() ?? pendingCameraSnap,
+      focusedConduitId: state3.focusedConduitId,
+      ...isMultiWorld && state3.worldFilter ? { worldFilter: state3.worldFilter } : {}
     }),
     destroy: () => {
       if (destroyed) return;
@@ -52817,11 +53930,11 @@ var INTERNAL_HASH_ENTITY_ID_RE = /^(?:(?:person|organization|place|object|world|
 var INTERNAL_HASH_ENTITY_ID_EMBEDDED_RE = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/i;
 var INTERNAL_HASH_ENTITY_ID_EMBEDDED_G = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/gi;
 function fallbackEntityCategoryLabel(category) {
-  const isEn = getLang() === "en";
-  if (category === "org") return isEn ? "Related faction" : "\u76F8\u5173\u7EC4\u7EC7";
-  if (category === "contact") return isEn ? "Related contact" : "\u76F8\u5173\u4EBA\u7269";
-  if (category === "place") return isEn ? "Related place" : "\u76F8\u5173\u5730\u70B9";
-  return isEn ? "Related entity" : "\u76F8\u5173\u5BF9\u8C61";
+  const isEn2 = getLang() === "en";
+  if (category === "org") return isEn2 ? "Related faction" : "\u76F8\u5173\u7EC4\u7EC7";
+  if (category === "contact") return isEn2 ? "Related contact" : "\u76F8\u5173\u4EBA\u7269";
+  if (category === "place") return isEn2 ? "Related place" : "\u76F8\u5173\u5730\u70B9";
+  return isEn2 ? "Related entity" : "\u76F8\u5173\u5BF9\u8C61";
 }
 function inferHashIdCategory(rawId) {
   if (/^organization_/i.test(rawId)) return "org";
@@ -53852,6 +54965,8 @@ var GraphPanel = class {
   loadSpacetime3D;
   getSpacetimeOrgScales;
   onSliceTickChange;
+  getConvergence;
+  onOpenConvergence;
   timelineCards = [];
   timelineSlotMap;
   expandedOrgIds;
@@ -53961,9 +55076,9 @@ var GraphPanel = class {
   toggleOrgTimeline(btn7, entityId, forceOpen = false) {
     if (!entityId || !this.getEntityTimeline) return;
     if (!this.expandedOrgIds) this.expandedOrgIds = /* @__PURE__ */ new Set();
-    const tr3 = btn7.closest("tr");
-    if (tr3) {
-      const next = tr3.nextElementSibling;
+    const tr4 = btn7.closest("tr");
+    if (tr4) {
+      const next = tr4.nextElementSibling;
       const isOpen2 = Boolean(next?.classList?.contains("cg-org-expand-row") && next.dataset?.entityId === entityId);
       if (isOpen2 && !forceOpen) {
         this.disposeTimelineSlot(next.querySelector(".cg-org-timeline-slot"));
@@ -53974,11 +55089,11 @@ var GraphPanel = class {
         return;
       }
       if (isOpen2) return;
-      tr3.insertAdjacentHTML(
+      tr4.insertAdjacentHTML(
         "afterend",
         `<tr class="cg-org-expand-row" data-entity-id="${esc5(entityId)}"><td colspan="4"><div class="cg-org-timeline-slot"></div></td></tr>`
       );
-      const expandRow = tr3.nextElementSibling;
+      const expandRow = tr4.nextElementSibling;
       const slot2 = expandRow?.querySelector(".cg-org-timeline-slot") ?? null;
       if (slot2 && this.mountTimelineInto(slot2, entityId, "organization", { activeTick: this.data[this.mode]?.nowTick ?? void 0 })) {
         this.expandedOrgIds.add(entityId);
@@ -54083,6 +55198,14 @@ var GraphPanel = class {
         this.comparing = false;
         if (this.data.current) this.mode = "current";
       }
+    }
+    if (opts.spacetime3d && this.loadSpacetime3D) {
+      this.spacetime3d = true;
+      this.temporal = false;
+      this.comparing = false;
+      this.panel = "map";
+      this.lastEvents = "map";
+      this.saveView?.({ temporal: false, spacetime3d: true });
     }
     if (opts.query !== void 0) {
       this.filter = defaultFilter();
@@ -54221,6 +55344,7 @@ var GraphPanel = class {
   st3dAutoAxial = true;
   st3dFollowSlice = true;
   st3dDiscCollapsedOverride = null;
+  st3dWorldFilter = "all";
   spacetimePanel = null;
   spacetimeSession = null;
   activeSpacetimeSessionKey = "";
@@ -54346,6 +55470,7 @@ var GraphPanel = class {
     if (typeof settings?.st3dFollowSlice === "boolean") this.st3dFollowSlice = settings.st3dFollowSlice;
     if (typeof settings?.st3dDiscCollapsed === "boolean") this.st3dDiscCollapsedOverride = settings.st3dDiscCollapsed;
     if (settings?.st3dCanvasTheme === "deep" || settings?.st3dCanvasTheme === "daylight") this.spacetimeCanvasTheme = settings.st3dCanvasTheme;
+    if (typeof settings?.st3dWorldFilter === "string" && settings.st3dWorldFilter.trim()) this.st3dWorldFilter = settings.st3dWorldFilter.trim();
     if (this.netCanvas) {
       const work = this.el.querySelector(".cn-work");
       if (work) {
@@ -55091,7 +56216,20 @@ var GraphPanel = class {
     }
     this.draw(previous, lwView);
   }
+  convergenceSig(convergence) {
+    if (!convergence || !convergence.worlds.length) return "";
+    return [
+      convergence.worlds.length,
+      convergence.worlds.map((w) => `${w.worldKey}:${w.colorHex}:${w.splitAtTick ?? ""}`).join(","),
+      convergence.links.length,
+      convergence.links[0]?.atTick ?? "",
+      convergence.links.map((l) => `${l.kind}@${l.atTick}`).join(","),
+      convergence.wovenAtTick ?? ""
+    ].join("#");
+  }
   getSpacetimeSceneModel(sourceGraph, spoilers) {
+    const convergence = this.preview ? null : this.getConvergence?.() ?? null;
+    const convSig = this.convergenceSig(convergence);
     const filterSig = [
       this.mode,
       spoilers ? "1" : "0",
@@ -55100,7 +56238,8 @@ var GraphPanel = class {
       this.filter.arc || "",
       [...this.filter.lanes].sort().join(","),
       this.filter.erodedOnly ? "1" : "0",
-      this.filter.q.trim().toLowerCase()
+      this.filter.q.trim().toLowerCase(),
+      convSig
     ].join("|");
     const cached = this.spacetimeModelCache?.get(filterSig);
     if (cached) return cached;
@@ -55119,7 +56258,8 @@ var GraphPanel = class {
     const built = buildSpacetimeSceneModel(sourceGraph, {
       mode: this.mode,
       spoilers,
-      orgScaleTracks
+      orgScaleTracks,
+      convergence
     });
     if (!this.spacetimeModelCache) this.spacetimeModelCache = /* @__PURE__ */ new Map();
     this.spacetimeModelCache.set(filterSig, built);
@@ -55390,6 +56530,7 @@ var GraphPanel = class {
         }
       } else {
         const sceneModel = this.getSpacetimeSceneModel(mapSource, d.spoilers);
+        const convSessionSig = this.convergenceSig(this.preview ? null : this.getConvergence?.() ?? null);
         const sessionKey = [
           this.mode,
           this.preview ? this.loaded?.preview || "preview" : "live",
@@ -55398,7 +56539,8 @@ var GraphPanel = class {
           sceneModel.maxTick,
           sceneModel.events.length,
           sceneModel.events[0]?.id || "",
-          sceneModel.events[sceneModel.events.length - 1]?.id || ""
+          sceneModel.events[sceneModel.events.length - 1]?.id || "",
+          convSessionSig
         ].join("|");
         this.activeSpacetimeSessionKey = sessionKey;
         const initialSession = this.spacetimeSession?.key === sessionKey ? this.spacetimeSession : null;
@@ -55440,6 +56582,13 @@ var GraphPanel = class {
             this.st3dDiscCollapsedOverride = v;
             this.saveView?.({ st3dDiscCollapsed: v });
           },
+          initialWorldFilter: this.st3dWorldFilter,
+          onWorldFilterChange: (wf) => {
+            const clean3 = typeof wf === "string" && wf.trim() ? wf.trim() : "all";
+            this.st3dWorldFilter = clean3;
+            this.saveView?.({ st3dWorldFilter: clean3 });
+          },
+          onOpenConvergence: this.onOpenConvergence,
           initialSession,
           narrow: this.narrow()
         });
@@ -65603,12 +66752,12 @@ function extractJson(text2) {
   for (const c of candidates3) {
     const start2 = c.indexOf("{");
     if (start2 < 0) continue;
-    let depth = 0, inStr = false, esc28 = false;
+    let depth = 0, inStr = false, esc29 = false;
     for (let i = start2; i < c.length; i++) {
       const ch = c[i];
       if (inStr) {
-        if (esc28) esc28 = false;
-        else if (ch === "\\") esc28 = true;
+        if (esc29) esc29 = false;
+        else if (ch === "\\") esc29 = true;
         else if (ch === '"') inStr = false;
         continue;
       }
@@ -65633,13 +66782,13 @@ function salvageTruncatedJson(text2) {
   const start2 = s.indexOf("{");
   if (start2 < 0) return null;
   const stack = [];
-  let inStr = false, esc28 = false;
+  let inStr = false, esc29 = false;
   let cut = null;
   for (let i = start2; i < s.length; i++) {
     const ch = s[i];
     if (inStr) {
-      if (esc28) esc28 = false;
-      else if (ch === "\\") esc28 = true;
+      if (esc29) esc29 = false;
+      else if (ch === "\\") esc29 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -65896,12 +67045,12 @@ var taskDefaults = { callTimeoutMs: 0, observer: null, onDone: null, onReject: n
 function looksTruncated(text2) {
   const start2 = text2.indexOf("{");
   if (start2 < 0) return false;
-  let depth = 0, inStr = false, esc28 = false;
+  let depth = 0, inStr = false, esc29 = false;
   for (let i = start2; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc28) esc28 = false;
-      else if (ch === "\\") esc28 = true;
+      if (esc29) esc29 = false;
+      else if (ch === "\\") esc29 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -71162,20 +72311,20 @@ function buildCommunityGraph(input2) {
         const p = getPair(primaryPlayerId, targetId);
         if (!p) continue;
         const aff = Number.isFinite(item3.affinity) ? item3.affinity : 0;
-        const tr3 = Number.isFinite(item3.trust) ? item3.trust : 0;
+        const tr4 = Number.isFinite(item3.trust) ? item3.trust : 0;
         const bondStr = String(item3.bond || "").trim();
         if (!activeStoryRelPairs.has(key2) && bondStr) {
           applyBondToPair(p, bondStr, 1);
         }
-        if (aff <= -15 || tr3 <= -15) {
-          const panelNeg = Math.min(2.5, (Math.max(0, -aff) + Math.max(0, -tr3)) / 40);
+        if (aff <= -15 || tr4 <= -15) {
+          const panelNeg = Math.min(2.5, (Math.max(0, -aff) + Math.max(0, -tr4)) / 40);
           p.neg += Math.max(0.35, panelNeg);
           if (!p.negLabel) {
             p.negLabel = !isNeutralOrEmpty(bondStr) ? bondStr : "\u654C\u610F/\u6212\u5907";
             p.negSource = "relation";
           }
-        } else if (aff >= 25 && tr3 >= 15 && p.neg === 0 && (!isNeutralOrEmpty(bondStr) || aff >= 40 && tr3 >= 30)) {
-          const panelPos = Math.min(1.5, (aff + tr3) / 2 / 60);
+        } else if (aff >= 25 && tr4 >= 15 && p.neg === 0 && (!isNeutralOrEmpty(bondStr) || aff >= 40 && tr4 >= 30)) {
+          const panelPos = Math.min(1.5, (aff + tr4) / 2 / 60);
           p.directPos += panelPos;
           if (!p.posLabel && !isNeutralOrEmpty(bondStr)) {
             p.posLabel = bondStr;
@@ -79277,6 +80426,1381 @@ function batchEvaluateOrgScalesAt(input2, orgIds, cp, opts) {
   return result;
 }
 
+// src/core/domain/world-convergence.ts
+var WORLD_KEY_RE = /^[a-z0-9]{2,12}$/;
+var PACK_ID_RE = /^[a-z][a-z0-9_.-]*$/;
+var HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+var RESERVED_SECONDARY_KEYS = /* @__PURE__ */ new Set(["main", "conv", "cross"]);
+var RESERVED_PRIMARY_KEYS = /* @__PURE__ */ new Set(["conv", "cross"]);
+var MAX_WORLDS = 4;
+var MAX_SANDBOX_HINTS = 2e4;
+var SYNTH_SOURCE_ID = `${CONVERGENCE_SYNTH_PREFIX}src`;
+var SYNTH_NEXUS_ID = `${CONVERGENCE_SYNTH_PREFIX}nexus`;
+var SYNTH_CONVERGED_PRED = `${CONVERGENCE_SYNTH_PREFIX}converged`;
+function normalizeWorldKey(raw2, fallbackIdx) {
+  const idx = Number.isFinite(fallbackIdx) ? Math.max(0, Math.floor(fallbackIdx)) : 1;
+  const fallback2 = `w${idx}`.slice(0, 12);
+  let cleaned = String(raw2 || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+  if (cleaned.length === 1) {
+    cleaned = `${cleaned}${idx}`.slice(0, 12);
+  }
+  if (cleaned.length < 2 || RESERVED_SECONDARY_KEYS.has(cleaned)) {
+    return fallback2.length >= 2 && !RESERVED_SECONDARY_KEYS.has(fallback2) ? fallback2 : "w1";
+  }
+  return cleaned;
+}
+function prefixId(worldKey, id2, isPrimary) {
+  if (isPrimary) return id2;
+  const wk = WORLD_KEY_RE.test(worldKey) && !RESERVED_SECONDARY_KEYS.has(worldKey) ? worldKey : normalizeWorldKey(worldKey, 1);
+  const raw2 = String(id2 || "x").toLowerCase();
+  const safe4 = PACK_ID_RE.test(raw2) ? raw2 : raw2.replace(/[^a-z0-9_.-]/g, "_").replace(/^_+/, "") || "x";
+  return `w_${wk}__${safe4}`;
+}
+function utcEpochDay(o) {
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(o.y, o.m - 1, o.d);
+  dt.setUTCHours(0, 0, 0, 0);
+  return Math.round(dt.getTime() / 864e5);
+}
+function computeCalendarOffsetMinutes(primary, secondary, align) {
+  const mode = align?.mode || "same_origin";
+  if (mode === "anchor_tick") {
+    const hasP = typeof align.anchorPrimaryTick === "number" && Number.isFinite(align.anchorPrimaryTick);
+    const hasS = typeof align.anchorSecondaryTick === "number" && Number.isFinite(align.anchorSecondaryTick);
+    if (hasP || hasS) {
+      const pTick = hasP ? align.anchorPrimaryTick : toTick(primary.coverage.start);
+      const sTick = hasS ? align.anchorSecondaryTick : toTick(secondary.coverage.start);
+      return Math.round(pTick - sTick);
+    }
+    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+      return Math.round(align.offsetMinutes);
+    }
+    return Math.round(toTick(primary.coverage.start) - toTick(secondary.coverage.start));
+  }
+  if (mode === "day_offset") {
+    if (typeof align.dayOffset === "number" && Number.isFinite(align.dayOffset)) {
+      return Math.round(align.dayOffset * DAY);
+    }
+    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+      return Math.round(align.offsetMinutes);
+    }
+    return 0;
+  }
+  const po = parseOriginLabel(primary.calendar?.origin_label);
+  const so = parseOriginLabel(secondary.calendar?.origin_label);
+  if (po && so) {
+    return (utcEpochDay(so) - utcEpochDay(po)) * DAY;
+  }
+  if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+    return Math.round(align.offsetMinutes);
+  }
+  return 0;
+}
+var LINK_KINDS = /* @__PURE__ */ new Set(["full_merge", "bridge_portal", "high_tier_leak"]);
+var TIMINGS = /* @__PURE__ */ new Set(["past", "present", "future"]);
+var ALIGN_MODES = /* @__PURE__ */ new Set(["same_origin", "anchor_tick", "day_offset"]);
+function sanitizeCalendarAlign(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return { mode: "same_origin" };
+  const o = raw2;
+  const mode = ALIGN_MODES.has(o.mode) ? o.mode : "same_origin";
+  const out = { mode };
+  if (typeof o.anchorPrimaryTick === "number" && Number.isFinite(o.anchorPrimaryTick)) {
+    out.anchorPrimaryTick = Math.round(o.anchorPrimaryTick);
+  }
+  if (typeof o.anchorSecondaryTick === "number" && Number.isFinite(o.anchorSecondaryTick)) {
+    out.anchorSecondaryTick = Math.round(o.anchorSecondaryTick);
+  }
+  if (typeof o.dayOffset === "number" && Number.isFinite(o.dayOffset)) {
+    out.dayOffset = o.dayOffset;
+  }
+  if (typeof o.offsetMinutes === "number" && Number.isFinite(o.offsetMinutes)) {
+    out.offsetMinutes = Math.round(o.offsetMinutes);
+  }
+  return out;
+}
+function sanitizeConvergenceConfig(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return void 0;
+  const obj = raw2;
+  if (!Array.isArray(obj.worlds) || !obj.worlds.length) return void 0;
+  const usedKeys = /* @__PURE__ */ new Set();
+  const worlds = [];
+  let sawPrimary = false;
+  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_WORLDS; i++) {
+    const item3 = obj.worlds[i];
+    if (!item3 || typeof item3 !== "object") continue;
+    const w = item3;
+    let isPrimary = Boolean(w.isPrimary);
+    if (isPrimary) {
+      if (sawPrimary) isPrimary = false;
+      else sawPrimary = true;
+    }
+    const rawKey = typeof w.worldKey === "string" ? w.worldKey.trim().toLowerCase() : "";
+    let worldKey;
+    if (isPrimary) {
+      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_PRIMARY_KEYS.has(rawKey) ? rawKey : "main";
+    } else {
+      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_SECONDARY_KEYS.has(rawKey) ? rawKey : normalizeWorldKey(rawKey || (typeof w.packId === "string" ? w.packId : ""), worlds.length + 1);
+    }
+    if (usedKeys.has(worldKey)) {
+      let n = worlds.length + 1;
+      let candidate2 = normalizeWorldKey(`w${n}`, n);
+      while (usedKeys.has(candidate2)) {
+        n++;
+        candidate2 = normalizeWorldKey(`w${n}`, n);
+      }
+      worldKey = candidate2;
+    }
+    usedKeys.add(worldKey);
+    const colorHex = typeof w.colorHex === "string" && HEX_COLOR_RE.test(w.colorHex.trim()) ? w.colorHex.trim() : DEFAULT_WORLD_COLORS[worlds.length % DEFAULT_WORLD_COLORS.length];
+    const label4 = typeof w.label === "string" && w.label.trim() ? w.label.trim() : worldKey;
+    const packId = typeof w.packId === "string" && w.packId.trim() ? w.packId.trim() : worldKey;
+    const packVersion = typeof w.packVersion === "string" && w.packVersion.trim() ? w.packVersion.trim() : "1.0.0";
+    const offsetMinutes = isPrimary ? 0 : typeof w.offsetMinutes === "number" && Number.isFinite(w.offsetMinutes) ? Math.round(w.offsetMinutes) : 0;
+    const calendarAlign = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : sanitizeCalendarAlign(w.calendarAlign);
+    const entry2 = {
+      worldKey,
+      isPrimary,
+      label: label4,
+      packId,
+      packVersion,
+      colorHex,
+      calendarAlign,
+      offsetMinutes
+    };
+    if (typeof w.packHash === "string" && w.packHash.trim()) entry2.packHash = w.packHash.trim();
+    if (typeof w.packFile === "string" && w.packFile.trim()) entry2.packFile = w.packFile.trim();
+    if (typeof w.timeRate === "number" && Number.isFinite(w.timeRate) && w.timeRate > 0) entry2.timeRate = w.timeRate;
+    if (typeof w.enteredAtTick === "number" && Number.isFinite(w.enteredAtTick)) entry2.enteredAtTick = Math.round(w.enteredAtTick);
+    if (typeof w.splitAtTick === "number" && Number.isFinite(w.splitAtTick)) entry2.splitAtTick = Math.round(w.splitAtTick);
+    if (typeof w.mainFrameId === "string" && w.mainFrameId.trim()) entry2.mainFrameId = w.mainFrameId.trim();
+    if (typeof w.entityCount === "number" && Number.isFinite(w.entityCount) && w.entityCount >= 0) entry2.entityCount = Math.floor(w.entityCount);
+    if (typeof w.eventCount === "number" && Number.isFinite(w.eventCount) && w.eventCount >= 0) entry2.eventCount = Math.floor(w.eventCount);
+    worlds.push(entry2);
+  }
+  if (!worlds.length) return void 0;
+  if (!sawPrimary) {
+    worlds[0].isPrimary = true;
+    worlds[0].offsetMinutes = 0;
+  }
+  const pIdx = worlds.findIndex((w) => w.isPrimary);
+  if (pIdx > 0) {
+    const [p] = worlds.splice(pIdx, 1);
+    worlds.unshift(p);
+  }
+  const validWorldKeys = new Set(worlds.map((w) => w.worldKey));
+  const primaryKey = worlds[0].worldKey;
+  const links = [];
+  const seenLinkIds = /* @__PURE__ */ new Set();
+  if (Array.isArray(obj.links)) {
+    for (let i = 0; i < obj.links.length; i++) {
+      const item3 = obj.links[i];
+      if (!item3 || typeof item3 !== "object") continue;
+      const l = item3;
+      if (!LINK_KINDS.has(l.kind)) continue;
+      if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) continue;
+      const toWorldKey = typeof l.toWorldKey === "string" ? l.toWorldKey.trim() : "";
+      if (!toWorldKey || !validWorldKeys.has(toWorldKey)) continue;
+      const fromCandidate = typeof l.fromWorldKey === "string" && l.fromWorldKey.trim() ? l.fromWorldKey.trim() : primaryKey;
+      const fromWorldKey = validWorldKeys.has(fromCandidate) ? fromCandidate : primaryKey;
+      let id2 = typeof l.id === "string" && l.id.trim() ? l.id.trim() : `link_${i + 1}`;
+      if (seenLinkIds.has(id2)) id2 = `${id2}_${i + 1}`;
+      seenLinkIds.add(id2);
+      const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
+      const cleaned = {
+        id: id2,
+        kind: l.kind,
+        fromWorldKey,
+        toWorldKey,
+        timing: timing2,
+        atTick: Math.round(l.atTick)
+      };
+      if (typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0) {
+        cleaned.omenSpanMinutes = Math.round(l.omenSpanMinutes);
+      }
+      if (typeof l.title === "string" && l.title.trim()) cleaned.title = l.title.trim();
+      if (typeof l.description === "string" && l.description.trim()) cleaned.description = l.description.trim();
+      if (typeof l.eventId === "string" && l.eventId.trim()) cleaned.eventId = l.eventId.trim();
+      if (typeof l.omenEventId === "string" && l.omenEventId.trim()) cleaned.omenEventId = l.omenEventId.trim();
+      if (Array.isArray(l.anchors)) {
+        const anchors = [];
+        for (const a of l.anchors) {
+          if (!a || typeof a !== "object") continue;
+          const ao = a;
+          if (typeof ao.entityId !== "string" || !ao.entityId.trim()) continue;
+          const wk = typeof ao.worldKey === "string" && validWorldKeys.has(ao.worldKey.trim()) ? ao.worldKey.trim() : worldKeyOfId(ao.entityId.trim());
+          anchors.push({
+            worldKey: wk,
+            entityId: ao.entityId.trim(),
+            ...typeof ao.label === "string" && ao.label.trim() ? { label: ao.label.trim() } : {}
+          });
+        }
+        if (anchors.length) cleaned.anchors = anchors;
+      }
+      links.push(cleaned);
+    }
+  }
+  let splitEvents;
+  if (obj.splitEvents && typeof obj.splitEvents === "object" && !Array.isArray(obj.splitEvents)) {
+    const entries = [];
+    for (const [k, v] of Object.entries(obj.splitEvents)) {
+      if (validWorldKeys.has(k) && typeof v === "string" && v.trim()) {
+        entries.push([k, v.trim()]);
+      }
+    }
+    if (entries.length) splitEvents = Object.fromEntries(entries);
+  }
+  const result = {
+    version: 1,
+    worlds,
+    links
+  };
+  if (splitEvents) result.splitEvents = splitEvents;
+  if (typeof obj.wovenAtTick === "number" && Number.isFinite(obj.wovenAtTick)) {
+    result.wovenAtTick = Math.round(obj.wovenAtTick);
+  }
+  if (typeof obj.midGameMerged === "boolean") {
+    result.midGameMerged = obj.midGameMerged;
+  }
+  return result;
+}
+function cleanSlug(raw2, fallback2) {
+  const s = String(raw2 || "").toLowerCase().replace(/[^a-z0-9_.-]/g, "_").replace(/_+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "");
+  return s || fallback2;
+}
+function shiftPackTime(t2, offsetMinutes) {
+  if (!offsetMinutes) return { day: t2.day, minute: t2.minute };
+  return fromTick(toTick(t2) + offsetMinutes);
+}
+function shiftPackWhen(w, offsetMinutes) {
+  if (w.precision === "unknown" || !w.earliest || !w.latest) {
+    return {
+      earliest: w.earliest ? shiftPackTime(w.earliest, offsetMinutes) : null,
+      latest: w.latest ? shiftPackTime(w.latest, offsetMinutes) : null,
+      precision: w.precision,
+      label: w.label,
+      basis: w.basis,
+      notes: w.notes
+    };
+  }
+  const earliest = shiftPackTime(w.earliest, offsetMinutes);
+  const latest2 = shiftPackTime(w.latest, offsetMinutes);
+  let precision2 = w.precision;
+  if (precision2 === "day" && (earliest.day !== latest2.day || earliest.minute !== 0 || latest2.minute !== 1439)) {
+    precision2 = "range";
+  }
+  return {
+    earliest,
+    latest: latest2,
+    precision: precision2,
+    label: w.label,
+    basis: w.basis,
+    notes: w.notes
+  };
+}
+function remapVisibility2(v, mapEntityId2) {
+  if (!v) return void 0;
+  return {
+    mode: v.mode,
+    knower_ids: uniq(v.knower_ids.map(mapEntityId2))
+  };
+}
+function remapFactValueByType(valueType, val, mapEntityId2) {
+  if (valueType === "entity_ref") {
+    return typeof val === "string" ? mapEntityId2(val) : val;
+  }
+  if (valueType === "entity_set") {
+    if (Array.isArray(val)) return uniq(val.map((x) => typeof x === "string" ? mapEntityId2(x) : x));
+    return typeof val === "string" ? mapEntityId2(val) : val;
+  }
+  return Array.isArray(val) ? [...val] : val;
+}
+function remapEventSummary(ev, mapEntityId2) {
+  const rawSummary = ev.summary;
+  const structured = ev.sections && typeof ev.sections === "object" ? ev.sections : rawSummary && typeof rawSummary === "object" ? rawSummary : null;
+  if (!structured) {
+    return typeof ev.summary === "string" ? ev.summary : "";
+  }
+  const out = {};
+  if (structured.background !== void 0) out.background = structured.background;
+  if (structured.trigger !== void 0) out.trigger = structured.trigger;
+  if (structured.motives !== void 0) {
+    out.motives = structured.motives.map((m) => ({
+      who: m.who,
+      entity_ids: m.entity_ids.map(mapEntityId2),
+      motive: m.motive
+    }));
+  }
+  if (structured.course !== void 0) out.course = structured.course;
+  if (structured.result !== void 0) out.result = structured.result;
+  if (structured.aftermath !== void 0) out.aftermath = structured.aftermath;
+  if (structured.impact !== void 0) out.impact = structured.impact;
+  if (structured.note !== void 0) out.note = structured.note;
+  return out;
+}
+function originToLocalString(origin, atMinute) {
+  if (!origin) return null;
+  const yStr = origin.y < 0 ? `-${String(-origin.y).padStart(4, "0")}` : String(origin.y).padStart(4, "0");
+  const candidate2 = `${yStr}-${pad2(origin.m)}-${pad2(origin.d)} 00:00`;
+  return parseLocal(candidate2, atMinute) !== null ? candidate2 : null;
+}
+function hasRealCombat(pack2) {
+  return Boolean(pack2.combat && pack2.combat.none === void 0 && (pack2.combat.basis || pack2.combat.nodes?.length));
+}
+function defaultLinkTitle(kind, fromLabel, toLabel, zh) {
+  if (zh) {
+    if (kind === "full_merge") return `${fromLabel}\u4E0E${toLabel}\u5168\u9762\u5408\u6D41`;
+    if (kind === "bridge_portal") return `\u901A\u5F80${toLabel}\u7684\u8DE8\u754C\u901A\u9053\u5F00\u542F`;
+    return `\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u5F02\u8C61\u6E17\u900F`;
+  }
+  if (kind === "full_merge") return `Full convergence of ${fromLabel} and ${toLabel}`;
+  if (kind === "bridge_portal") return `Bridge portal opens to ${toLabel}`;
+  return `High-tier leak from ${toLabel}`;
+}
+function defaultLinkSummary(kind, fromLabel, toLabel, description, zh) {
+  const extra = description?.trim() ? zh ? ` ${description.trim()}` : ` ${description.trim()}` : "";
+  if (zh) {
+    if (kind === "full_merge") {
+      return {
+        trigger: `${fromLabel}\u4E0E${toLabel}\u7684\u65F6\u7A7A\u8FB9\u754C\u5230\u8FBE\u4E34\u754C\u70B9\u3002`,
+        course: `\u4E24\u65B9\u4E16\u754C\u7684\u5730\u7406\u3001\u4EBA\u7269\u4E0E\u6CD5\u5219\u53D1\u751F\u5168\u9762\u5408\u6D41\uFF0C\u539F\u672C\u5404\u81EA\u72EC\u7ACB\u7684\u5386\u53F2\u4ECE\u6B64\u5171\u4EAB\u540C\u4E00\u6761\u4E3B\u5E72\u3002${extra}`.trim(),
+        result: `${fromLabel}\u4E0E${toLabel}\u5B8C\u6210\u5408\u6D41\uFF0C\u8DE8\u754C\u5F80\u6765\u4E0E\u56E0\u679C\u76F8\u4E92\u4EA4\u7EC7\u3002`
+      };
+    }
+    if (kind === "bridge_portal") {
+      return {
+        trigger: `${fromLabel}\u4E0E${toLabel}\u4E4B\u95F4\u51FA\u73B0\u53EF\u901A\u884C\u7684\u754C\u57DF\u8282\u70B9\u3002`,
+        course: `\u4E00\u6761\u7A33\u5B9A\u7684\u8DE8\u754C\u901A\u9053\u5728\u4E24\u65B9\u4E16\u754C\u95F4\u67B6\u8BBE\u6210\u5F62\uFF0C\u53CC\u65B9\u4EBA\u7269\u4E0E\u60C5\u62A5\u53EF\u7ECF\u6B64\u5F80\u6765\u3002${extra}`.trim(),
+        result: `${fromLabel}\u4E0E${toLabel}\u5EFA\u7ACB\u8D77\u8DE8\u754C\u901A\u9053\uFF0C\u53CC\u65B9\u4E16\u754C\u4ECD\u4FDD\u6709\u5404\u81EA\u672C\u571F\u79E9\u5E8F\u3002`
+      };
+    }
+    return {
+      trigger: `${toLabel}\u7684\u9AD8\u4F4D\u529B\u91CF\u6CE2\u52A8\u7A7F\u900F\u4E86\u4E16\u754C\u5C4F\u969C\u3002`,
+      course: `\u5C11\u91CF\u9AD8\u9636\u5F02\u5E38\u73B0\u8C61\u3001\u7269\u4EF6\u6216\u4FE1\u606F\u4ECE${toLabel}\u6E17\u6F0F\u81F3${fromLabel}\uFF0C\u672A\u5F15\u53D1\u5168\u9762\u516C\u5F00\u5408\u6D41\u3002${extra}`.trim(),
+      result: `${fromLabel}\u51FA\u73B0\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u6E17\u900F\u75D5\u8FF9\uFF0C\u5C40\u90E8\u77E5\u60C5\u8005\u5F00\u59CB\u5BDF\u89C9\u5F02\u6837\u3002`
+    };
+  }
+  if (kind === "full_merge") {
+    return {
+      trigger: `The boundary between ${fromLabel} and ${toLabel} reaches its convergence threshold.`,
+      course: `Both worlds merge into one shared timeline, linking their places, people, and laws.${extra}`.trim(),
+      result: `${fromLabel} and ${toLabel} now run along a single combined worldline.`
+    };
+  }
+  if (kind === "bridge_portal") {
+    return {
+      trigger: `A navigable dimensional junction stabilizes between ${fromLabel} and ${toLabel}.`,
+      course: `A bridge portal connects ${fromLabel} and ${toLabel}, allowing crossing while each world keeps its local realm.${extra}`.trim(),
+      result: `Travel and contact between ${fromLabel} and ${toLabel} become possible through the portal.`
+    };
+  }
+  return {
+    trigger: `High-tier ripples from ${toLabel} bleed across the barrier into ${fromLabel}.`,
+    course: `Isolated high-tier anomalies, artifacts, or echoes leak from ${toLabel} into ${fromLabel} without a full merge.${extra}`.trim(),
+    result: `Subtle cross-world traces from ${toLabel} take root in ${fromLabel}.`
+  };
+}
+function weaveWorldPacks(inputs, links = []) {
+  const err = (path2, message) => ({
+    ok: false,
+    errors: [{ level: "error", path: path2, message }],
+    warnings: []
+  });
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_WORLDS) {
+    return err("/worlds", `Expected 1 to ${MAX_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
+  }
+  for (let i = 0; i < inputs.length; i++) {
+    if (!inputs[i] || !inputs[i].pack || typeof inputs[i].pack !== "object") {
+      return err(`/worlds/${i}/pack`, "Missing pack object");
+    }
+  }
+  const primaries = inputs.filter((w) => w.isPrimary);
+  if (primaries.length !== 1) {
+    return err("/worlds", `Expected exactly 1 primary world (isPrimary: true), found ${primaries.length}`);
+  }
+  const orderedInputs = [
+    primaries[0],
+    ...inputs.filter((w) => !w.isPrimary)
+  ];
+  const usedWorldKeys = /* @__PURE__ */ new Set();
+  const resolvedWorlds = [];
+  const primaryPack = orderedInputs[0].pack;
+  const zh = /^zh/i.test(primaryPack.language || "zh-CN");
+  for (let i = 0; i < orderedInputs.length; i++) {
+    const inp = orderedInputs[i];
+    const isPrimary = i === 0;
+    const rawKey = typeof inp.worldKey === "string" ? inp.worldKey.trim() : "";
+    let worldKey;
+    if (isPrimary) {
+      if (!rawKey) {
+        worldKey = "main";
+      } else {
+        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_PRIMARY_KEYS.has(rawKey)) {
+          return err(`/worlds/${i}/worldKey`, `Invalid primary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "conv" or "cross"`);
+        }
+        worldKey = rawKey;
+      }
+    } else {
+      if (rawKey) {
+        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_SECONDARY_KEYS.has(rawKey)) {
+          return err(`/worlds/${i}/worldKey`, `Invalid secondary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "main", "conv" or "cross"`);
+        }
+        worldKey = rawKey;
+      } else {
+        let candidate2 = normalizeWorldKey(inp.pack.pack_id || inp.label || "", i + 1);
+        let suffix = i + 1;
+        while (usedWorldKeys.has(candidate2)) {
+          suffix++;
+          candidate2 = normalizeWorldKey(`w${suffix}`, suffix);
+        }
+        worldKey = candidate2;
+      }
+    }
+    if (usedWorldKeys.has(worldKey)) {
+      return err(`/worlds/${i}/worldKey`, `Duplicate worldKey "${worldKey}"`);
+    }
+    usedWorldKeys.add(worldKey);
+    const alignInput = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : inp.calendarAlign ? { ...inp.calendarAlign } : { mode: "same_origin" };
+    const offsetMinutes = isPrimary ? 0 : computeCalendarOffsetMinutes(primaryPack, inp.pack, alignInput);
+    const timeRate = typeof inp.timeRate === "number" && Number.isFinite(inp.timeRate) && inp.timeRate > 0 ? inp.timeRate : 1;
+    const colorHex = inp.colorHex && HEX_COLOR_RE.test(inp.colorHex.trim()) ? inp.colorHex.trim() : DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
+    const label4 = (inp.label || inp.pack.title || worldKey).trim();
+    const mainFrameId = isPrimary ? void 0 : `w_${worldKey}__main_frame`;
+    resolvedWorlds.push({
+      input: inp,
+      worldKey,
+      isPrimary,
+      label: label4,
+      colorHex,
+      calendarAlign: { ...alignInput, offsetMinutes },
+      offsetMinutes,
+      timeRate,
+      mainFrameId
+    });
+  }
+  const worldByKey = new Map(resolvedWorlds.map((w) => [w.worldKey, w]));
+  const primaryWorld = resolvedWorlds[0];
+  const inputLinks = Array.isArray(links) ? links : [];
+  for (let i = 0; i < inputLinks.length; i++) {
+    const l = inputLinks[i];
+    if (!l || typeof l !== "object") return err(`/links/${i}`, "Invalid convergence link entry");
+    if (!LINK_KINDS.has(l.kind)) return err(`/links/${i}/kind`, `Unknown convergence link kind "${String(l.kind)}"`);
+    if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) {
+      return err(`/links/${i}/atTick`, "Convergence link atTick must be a finite number");
+    }
+    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+    const toKey = l.toWorldKey?.trim() || "";
+    if (!worldByKey.has(fromKey)) return err(`/links/${i}/fromWorldKey`, `Unknown fromWorldKey "${fromKey}"`);
+    if (!worldByKey.has(toKey)) return err(`/links/${i}/toWorldKey`, `Unknown toWorldKey "${toKey}"`);
+  }
+  const combatWorlds = resolvedWorlds.filter((w) => hasRealCombat(w.input.pack));
+  const mergedHasCombat = combatWorlds.length > 0;
+  const mergedSources = [];
+  const mergedSourceIds = /* @__PURE__ */ new Set();
+  const mergedPredicates = [];
+  const mergedPredById = /* @__PURE__ */ new Map();
+  const mergedEntities = [];
+  const mergedEntityById = /* @__PURE__ */ new Map();
+  const mergedInitialFacts = [];
+  const mergedArcs = [];
+  const mergedEvents = [];
+  const mergedEventIds = /* @__PURE__ */ new Set();
+  const mergedEdges = [];
+  const mergedEdgeIds = /* @__PURE__ */ new Set();
+  const mergedRelations = [];
+  const mergedIdentityLinks = [];
+  const mergedFrames = [];
+  const mergedSandboxHints = [];
+  let sawSandbox = false;
+  const mergedCombatNodes = [];
+  const mergedCombatLinks = [];
+  const idMaps = {};
+  const allCoverageStarts = [];
+  const allCoverageEnds = [];
+  for (const w of resolvedWorlds) {
+    const pack2 = w.input.pack;
+    const wk = w.worldKey;
+    const isP = w.isPrimary;
+    const offset2 = w.offsetMinutes;
+    allCoverageStarts.push(toTick(pack2.coverage.start) + offset2);
+    allCoverageEnds.push(toTick(pack2.coverage.end) + offset2);
+    const table = {
+      entities: {},
+      events: {},
+      predicates: {},
+      sources: {},
+      arcs: {},
+      frames: {},
+      combatNodes: {},
+      abilities: {}
+    };
+    const mapSourceId = (id2) => {
+      if (isP) return id2;
+      if (!table.sources[id2]) table.sources[id2] = prefixId(wk, id2, false);
+      return table.sources[id2];
+    };
+    const mapEntityId2 = (id2) => {
+      if (isP) return id2;
+      if (!table.entities[id2]) table.entities[id2] = prefixId(wk, id2, false);
+      return table.entities[id2];
+    };
+    const mapEventId = (id2) => {
+      if (isP) return id2;
+      if (!table.events[id2]) table.events[id2] = prefixId(wk, id2, false);
+      return table.events[id2];
+    };
+    const mapArcId = (id2) => {
+      if (isP) return id2;
+      if (!table.arcs[id2]) table.arcs[id2] = prefixId(wk, id2, false);
+      return table.arcs[id2];
+    };
+    const mapFrameId = (id2) => {
+      if (isP) return id2;
+      if (id2 === MAIN_FRAME) return w.mainFrameId;
+      if (!table.frames[id2]) table.frames[id2] = prefixId(wk, id2, false);
+      return table.frames[id2];
+    };
+    const mapCombatNodeId = (id2) => {
+      if (isP) return id2;
+      if (!table.combatNodes[id2]) table.combatNodes[id2] = prefixId(wk, id2, false);
+      return table.combatNodes[id2];
+    };
+    const mapAbilityId = (id2) => {
+      if (isP) return id2;
+      if (!table.abilities[id2]) table.abilities[id2] = prefixId(wk, id2, false);
+      return table.abilities[id2];
+    };
+    const secCombatNodeIds = new Set((pack2.combat?.nodes || []).map((n) => n.id));
+    const secAbilityIds = new Set(packAbilities(pack2).map((x) => x.ability.id));
+    const secFightingIds = new Set(packSetting(pack2).filter((x) => x.fighting).map((x) => x.owner));
+    const secEntityIdSet = new Set(pack2.entities.map((e) => e.id));
+    const mapCombatRef = (id2) => {
+      if (isP) return id2;
+      if (secCombatNodeIds.has(id2)) return mapCombatNodeId(id2);
+      if (secAbilityIds.has(id2)) return mapAbilityId(id2);
+      if (secFightingIds.has(id2)) return mapEntityId2(id2);
+      return mapCombatNodeId(id2);
+    };
+    for (const s of pack2.sources) {
+      const nid = mapSourceId(s.id);
+      if (!mergedSourceIds.has(nid)) {
+        mergedSourceIds.add(nid);
+        mergedSources.push({
+          id: nid,
+          title: s.title,
+          locator: s.locator,
+          kind: s.kind,
+          notes: s.notes
+        });
+      }
+    }
+    const predTypeByOrig = /* @__PURE__ */ new Map();
+    for (const p of pack2.predicates) {
+      predTypeByOrig.set(p.id, p.value_type);
+      const remappedAllowed = p.allowed_values ? p.allowed_values.map((v) => remapFactValueByType(p.value_type, v, mapEntityId2)) : void 0;
+      const existing = mergedPredById.get(p.id);
+      if (!existing) {
+        const cloned = {
+          id: p.id,
+          description: p.description,
+          value_type: p.value_type,
+          ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
+        };
+        mergedPredicates.push(cloned);
+        mergedPredById.set(cloned.id, cloned);
+        if (!isP) table.predicates[p.id] = p.id;
+      } else {
+        const sameType = existing.value_type === p.value_type;
+        const bothUnrestricted = !existing.allowed_values && !remappedAllowed;
+        const bothRestricted = Boolean(existing.allowed_values && remappedAllowed);
+        if (sameType && (bothUnrestricted || bothRestricted)) {
+          if (bothRestricted) {
+            const combined = [...existing.allowed_values];
+            for (const v of remappedAllowed) {
+              if (!combined.some((x) => valuesEqual(x, v))) combined.push(v);
+            }
+            existing.allowed_values = combined;
+          }
+          if (!isP) table.predicates[p.id] = existing.id;
+        } else {
+          const nid = prefixId(wk, p.id, false);
+          const namespaced = {
+            id: nid,
+            description: p.description,
+            value_type: p.value_type,
+            ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
+          };
+          mergedPredicates.push(namespaced);
+          mergedPredById.set(nid, namespaced);
+          table.predicates[p.id] = nid;
+        }
+      }
+    }
+    const mapPredId = (id2) => isP ? id2 : table.predicates[id2] ?? id2;
+    const remapFact = (f) => ({
+      entity_id: mapEntityId2(f.entity_id),
+      predicate: mapPredId(f.predicate),
+      value: remapFactValueByType(predTypeByOrig.get(f.predicate), f.value, mapEntityId2)
+    });
+    const remapOutcome = (o) => ({
+      ...o.op !== void 0 ? { op: o.op } : {},
+      entity_id: mapEntityId2(o.entity_id),
+      predicate: mapPredId(o.predicate),
+      value: remapFactValueByType(predTypeByOrig.get(o.predicate), o.value, mapEntityId2)
+    });
+    const remapUntil = (u) => {
+      if (u === "lasting") return "lasting";
+      if ("minutes" in u) return { minutes: u.minutes };
+      return { event: mapEventId(u.event) };
+    };
+    const remapEffect = (ef) => {
+      if (ef.op === "set") {
+        return {
+          op: "set",
+          fact: remapFact(ef.fact),
+          ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
+        };
+      }
+      if (ef.op === "unset") {
+        return {
+          op: "unset",
+          entity_id: mapEntityId2(ef.entity_id),
+          predicate: mapPredId(ef.predicate)
+        };
+      }
+      return {
+        op: ef.op,
+        entity_id: mapEntityId2(ef.entity_id),
+        predicate: mapPredId(ef.predicate),
+        value: remapFactValueByType(predTypeByOrig.get(ef.predicate), ef.value, mapEntityId2),
+        ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
+      };
+    };
+    const remapCondition = (c) => {
+      if ("all" in c) return { all: c.all.map(remapCondition) };
+      if ("any" in c) return { any: c.any.map(remapCondition) };
+      if ("not" in c) return { not: remapCondition(c.not) };
+      if ("fact" in c) return { fact: remapFact(c.fact) };
+      return { occurred: mapEventId(c.occurred) };
+    };
+    if (!isP && w.mainFrameId) {
+      const atTime = fromTick(offset2);
+      const localDate = originToLocalString(parseOriginLabel(pack2.calendar?.origin_label), atTime.minute) || originToLocalString(parseOriginLabel(primaryPack.calendar?.origin_label), atTime.minute) || "2000-01-01 00:00";
+      const frameDisplayName = (pack2.calendar?.main_frame_name || w.label || pack2.title || wk).trim();
+      const origOriginLabel = pack2.calendar?.origin_label?.trim() || "";
+      mergedFrames.push({
+        id: w.mainFrameId,
+        name: frameDisplayName,
+        description: origOriginLabel ? zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\uFF08\u539F\u7EAA\u5E74\uFF1A${origOriginLabel}\uFF09\u3002` : `Local time frame of ${w.label} (origin: ${origOriginLabel}).` : zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\u3002` : `Local time frame of ${w.label}.`,
+        clock: {
+          kind: "linked",
+          at: atTime,
+          local: localDate,
+          rate: w.timeRate
+        },
+        ...pack2.calendar?.notes ? { notes: pack2.calendar.notes } : {}
+      });
+    }
+    for (const f of pack2.frames || []) {
+      const fid = isP ? f.id : mapFrameId(f.id);
+      if (f.clock.kind === "linked") {
+        const baseRate = f.clock.rate ?? 1;
+        const effectiveRate = isP ? f.clock.rate : baseRate * w.timeRate;
+        mergedFrames.push({
+          id: fid,
+          name: f.name,
+          description: f.description,
+          clock: {
+            kind: "linked",
+            at: shiftPackTime(f.clock.at, offset2),
+            local: f.clock.local,
+            ...effectiveRate !== void 0 ? { rate: effectiveRate } : {}
+          },
+          ...f.notes !== void 0 ? { notes: f.notes } : {}
+        });
+      } else {
+        mergedFrames.push({
+          id: fid,
+          name: f.name,
+          description: f.description,
+          clock: { kind: "unlinked", label: f.clock.label },
+          ...f.notes !== void 0 ? { notes: f.notes } : {}
+        });
+      }
+    }
+    const aspectOps = {
+      mapEventId,
+      mapEntityId: mapEntityId2,
+      mapSourceId,
+      mapCombatNodeId: mapCombatRef,
+      mapAbilityId,
+      ensureCombatStyleForPerson: mergedHasCombat
+    };
+    const remappedPlaceFrame = /* @__PURE__ */ new Map();
+    for (const e of pack2.entities) {
+      const eid = mapEntityId2(e.id);
+      let frameId;
+      if (e.frame_id !== void 0) {
+        frameId = mapFrameId(e.frame_id);
+      } else if (!isP && e.kind === "place" && w.mainFrameId) {
+        frameId = w.mainFrameId;
+      }
+      if (e.kind === "place" && frameId) {
+        remappedPlaceFrame.set(eid, frameId);
+      }
+      const remappedAspects = remapEntityAspects(e, aspectOps);
+      const nextEntity = {
+        id: eid,
+        name: e.name,
+        aliases: [...e.aliases],
+        kind: e.kind,
+        static_description: e.static_description,
+        source_refs: uniq(e.source_refs.map(mapSourceId)),
+        ...frameId !== void 0 ? { frame_id: frameId } : {},
+        ...remappedAspects ? { aspects: remappedAspects } : {}
+      };
+      mergedEntities.push(nextEntity);
+      mergedEntityById.set(eid, nextEntity);
+    }
+    for (const item3 of pack2.initial_state.facts) {
+      mergedInitialFacts.push({
+        fact: remapFact(item3.fact),
+        source_refs: uniq(item3.source_refs.map(mapSourceId)),
+        note: item3.note
+      });
+    }
+    for (const a of pack2.arcs) {
+      mergedArcs.push({
+        id: mapArcId(a.id),
+        title: a.title,
+        summary: a.summary,
+        event_ids: uniq(a.event_ids.map(mapEventId))
+      });
+    }
+    for (const ev of pack2.events) {
+      const evId = mapEventId(ev.id);
+      const locIds = uniq(ev.location_ids.map(mapEntityId2));
+      let frameId;
+      if (ev.frame_id !== void 0) {
+        frameId = mapFrameId(ev.frame_id);
+      } else if (!isP && w.mainFrameId) {
+        const placeFrames = uniq(locIds.map((l) => remappedPlaceFrame.get(l)).filter((x) => Boolean(x)));
+        frameId = placeFrames.length ? placeFrames[0] : w.mainFrameId;
+      }
+      const nextEv = {
+        id: evId,
+        title: ev.title,
+        summary: remapEventSummary(ev, mapEntityId2),
+        classification: ev.classification,
+        required_description: ev.required_description,
+        when: shiftPackWhen(ev.when, offset2),
+        entity_ids: uniq(ev.entity_ids.map(mapEntityId2)),
+        location_ids: locIds,
+        arc_id: ev.arc_id ? mapArcId(ev.arc_id) : null,
+        canonical_preconditions: remapCondition(ev.canonical_preconditions),
+        outcomes: ev.outcomes.map(remapOutcome),
+        canonical_effects: ev.canonical_effects.map(remapEffect),
+        visibility: remapVisibility2(ev.visibility, mapEntityId2),
+        participation: { offer: ev.participation.offer, hook: ev.participation.hook },
+        source_refs: uniq(ev.source_refs.map(mapSourceId)),
+        author_note: ev.author_note,
+        ...ev.cast !== void 0 ? {
+          cast: ev.cast.map((c) => ({
+            entity_id: mapEntityId2(c.entity_id),
+            at: shiftPackTime(c.at, offset2),
+            role: c.role
+          }))
+        } : {},
+        ...frameId !== void 0 ? { frame_id: frameId } : {},
+        ...ev.review !== void 0 ? { review: ev.review } : {}
+      };
+      mergedEvents.push(nextEv);
+      mergedEventIds.add(evId);
+    }
+    for (const ed of pack2.edges) {
+      const edId = isP ? ed.id : prefixId(wk, ed.id, false);
+      mergedEdges.push({
+        id: edId,
+        from: mapEventId(ed.from),
+        to: mapEventId(ed.to),
+        relation: ed.relation,
+        basis: ed.basis,
+        source_refs: uniq(ed.source_refs.map(mapSourceId)),
+        note: ed.note
+      });
+      mergedEdgeIds.add(edId);
+    }
+    for (const r of pack2.relations || []) {
+      mergedRelations.push({
+        people: [mapEntityId2(r.people[0]), mapEntityId2(r.people[1])],
+        stages: r.stages.map((st) => ({
+          from_event: st.from_event ? mapEventId(st.from_event) : null,
+          ...st.why !== void 0 ? { why: st.why } : {},
+          bond: st.bond,
+          views: st.views.map((v) => ({
+            who: mapEntityId2(v.who),
+            ...v.address !== void 0 ? { address: deepClone(v.address) } : {},
+            sees: v.sees
+          })),
+          ...st.together !== void 0 ? { together: st.together } : {}
+        })),
+        source_refs: uniq(r.source_refs.map(mapSourceId))
+      });
+    }
+    for (const il of pack2.identity_links || []) {
+      mergedIdentityLinks.push({
+        people: [mapEntityId2(il.people[0]), mapEntityId2(il.people[1])],
+        mode: il.mode,
+        secrecy: il.secrecy,
+        knower_ids: uniq(il.knower_ids.map(mapEntityId2)),
+        ...il.note !== void 0 ? { note: il.note } : {},
+        ...il.source_refs !== void 0 ? { source_refs: uniq(il.source_refs.map(mapSourceId)) } : {}
+      });
+    }
+    if (pack2.sandbox) {
+      sawSandbox = true;
+      for (const h of pack2.sandbox.hints) {
+        if (mergedSandboxHints.length >= MAX_SANDBOX_HINTS) break;
+        mergedSandboxHints.push({
+          kind: h.kind,
+          title: h.title,
+          text: h.text,
+          condition: h.condition,
+          keys: [...h.keys],
+          knowers: h.knowers.map((k) => !isP && secEntityIdSet.has(k) ? mapEntityId2(k).slice(0, 120) : k),
+          source_refs: uniq(h.source_refs.map(mapSourceId))
+        });
+      }
+    }
+    if (hasRealCombat(pack2)) {
+      for (const n of pack2.combat.nodes || []) {
+        const vis = remapVisibility2(n.visibility, mapEntityId2);
+        const mappedNode = {
+          id: mapCombatNodeId(n.id),
+          kind: n.kind,
+          name: n.name,
+          gist: n.gist,
+          text: n.text,
+          ...n.parts !== void 0 ? {
+            parts: n.parts.map((p) => {
+              const pVis = remapVisibility2(p.visibility, mapEntityId2);
+              return {
+                part: p.part,
+                text: p.text,
+                ...pVis ? { visibility: pVis } : {}
+              };
+            })
+          } : {},
+          ...n.who !== void 0 ? { who: uniq(n.who.map(mapEntityId2)) } : {},
+          ...n.event_id !== void 0 ? { event_id: mapEventId(n.event_id) } : {},
+          ...n.hours !== void 0 ? { hours: { from: n.hours.from, to: n.hours.to } } : {},
+          ...n.frequency !== void 0 ? { frequency: n.frequency } : {},
+          ...vis ? { visibility: vis } : {},
+          source_refs: uniq(n.source_refs.map(mapSourceId)),
+          ...n.generated !== void 0 ? { generated: n.generated } : {}
+        };
+        mergedCombatNodes.push(mappedNode);
+      }
+      for (const cl of pack2.combat.links || []) {
+        const mappedLink = {
+          from: mapCombatRef(cl.from),
+          to: mapCombatRef(cl.to),
+          label: cl.label
+        };
+        mergedCombatLinks.push(mappedLink);
+      }
+    }
+    if (!isP) {
+      idMaps[wk] = table;
+    }
+  }
+  const splitWorlds = resolvedWorlds.filter(
+    (w) => typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick)
+  );
+  const needSynthTopology = inputLinks.length > 0 || splitWorlds.length > 0;
+  const ensureSynthSource = () => {
+    if (!mergedSourceIds.has(SYNTH_SOURCE_ID)) {
+      mergedSourceIds.add(SYNTH_SOURCE_ID);
+      mergedSources.push({
+        id: SYNTH_SOURCE_ID,
+        title: zh ? "\u591A\u4E16\u754C\u5408\u6210\u62D3\u6251" : "Multi-world convergence topology",
+        locator: "world-convergence",
+        kind: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u786E\u5B9A\u6027\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u6765\u6E90\u3002" : "Deterministically generated cross-world topology source."
+      });
+    }
+  };
+  const ensureSynthNexus = () => {
+    ensureSynthSource();
+    if (!mergedEntityById.has(SYNTH_NEXUS_ID)) {
+      const nexus = {
+        id: SYNTH_NEXUS_ID,
+        name: zh ? "\u8DE8\u754C\u6C47\u6D41\u67A2\u7EBD" : "Convergence Nexus",
+        aliases: [],
+        kind: "world",
+        static_description: zh ? "\u591A\u4E16\u754C\u4EA4\u6C47\u3001\u8DE8\u754C\u901A\u9053\u4E0E\u9AD8\u9636\u6E17\u900F\u7684\u62D3\u6251\u951A\u70B9\u3002" : "Topological anchor for multi-world junctions, portals, and leaks.",
+        source_refs: [SYNTH_SOURCE_ID]
+      };
+      mergedEntities.push(nexus);
+      mergedEntityById.set(SYNTH_NEXUS_ID, nexus);
+    }
+  };
+  const ensureSynthPredicate = () => {
+    if (!mergedPredById.has(SYNTH_CONVERGED_PRED)) {
+      const pred = {
+        id: SYNTH_CONVERGED_PRED,
+        description: zh ? "\u8DE8\u754C\u4EA4\u6C47\u8282\u70B9\u662F\u5426\u5DF2\u89E6\u53D1\u3002" : "Whether a cross-world convergence junction has activated.",
+        value_type: "boolean"
+      };
+      mergedPredicates.push(pred);
+      mergedPredById.set(SYNTH_CONVERGED_PRED, pred);
+    }
+  };
+  if (needSynthTopology) {
+    ensureSynthNexus();
+  }
+  const usedTitles = new Set(mergedEvents.map((e) => e.title.trim().toLowerCase()));
+  const uniqueTitle = (base2) => {
+    let candidate2 = base2.trim() || (zh ? "\u8DE8\u754C\u4EA4\u6C47" : "Convergence");
+    let n = 2;
+    while (usedTitles.has(candidate2.toLowerCase())) {
+      candidate2 = `${base2.trim()} #${n++}`;
+    }
+    usedTitles.add(candidate2.toLowerCase());
+    return candidate2;
+  };
+  const uniqueEventId = (base2) => {
+    let candidate2 = base2;
+    let n = 2;
+    while (mergedEventIds.has(candidate2)) {
+      candidate2 = `${base2}_${n++}`;
+    }
+    mergedEventIds.add(candidate2);
+    return candidate2;
+  };
+  const uniqueEdgeId = (base2) => {
+    let candidate2 = base2;
+    let n = 2;
+    while (mergedEdgeIds.has(candidate2)) {
+      candidate2 = `${base2}_${n++}`;
+    }
+    mergedEdgeIds.add(candidate2);
+    return candidate2;
+  };
+  const resolveAnchorEntity = (a) => {
+    if (mergedEntityById.has(a.entityId)) return a.entityId;
+    const w = worldByKey.get(a.worldKey);
+    if (w && !w.isPrimary) {
+      const prefixed = prefixId(w.worldKey, a.entityId, false);
+      if (mergedEntityById.has(prefixed)) return prefixed;
+    }
+    return null;
+  };
+  const configLinks = [];
+  const usedCleanLinkIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < inputLinks.length; i++) {
+    const l = inputLinks[i];
+    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+    const toKey = l.toWorldKey.trim();
+    const fromWorld = worldByKey.get(fromKey);
+    const toWorld = worldByKey.get(toKey);
+    const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
+    const atTick = Math.round(l.atTick);
+    let cleanId = cleanSlug(l.id, `l${i + 1}`);
+    if (usedCleanLinkIds.has(cleanId)) {
+      cleanId = `${cleanId}_${i + 1}`;
+    }
+    usedCleanLinkIds.add(cleanId);
+    const resolvedAnchors = [];
+    const anchorEntityIds = [];
+    const anchorPlaceIds = [];
+    for (const a of l.anchors || []) {
+      const rid = resolveAnchorEntity(a);
+      if (!rid) continue;
+      resolvedAnchors.push({ worldKey: a.worldKey, entityId: rid, ...a.label ? { label: a.label } : {} });
+      anchorEntityIds.push(rid);
+      if (mergedEntityById.get(rid)?.kind === "place") anchorPlaceIds.push(rid);
+    }
+    const baseTitle2 = l.title?.trim() || defaultLinkTitle(l.kind, fromWorld.label, toWorld.label, zh);
+    const linkTitle = uniqueTitle(baseTitle2);
+    const linkEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}link_${cleanId}`);
+    const cls = l.kind === "full_merge" ? "HARD" : l.kind === "bridge_portal" ? timing2 === "past" || timing2 === "present" ? "HARD" : "SOFT" : "SOFT";
+    let omenEventId;
+    const omenSpan = typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0 ? Math.max(1, Math.round(l.omenSpanMinutes)) : 0;
+    if (omenSpan > 0) {
+      omenEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}omen_${cleanId}`);
+      const omenLo = atTick - omenSpan;
+      const omenHi = atTick;
+      const omenTitle = uniqueTitle(zh ? `${baseTitle2}\uFF08\u524D\u5146\uFF09` : `${baseTitle2} (Omen)`);
+      const omenEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
+      const omenLocations = uniq(anchorPlaceIds);
+      const omenSummary = zh ? {
+        trigger: `${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u754C\u57DF\u5C4F\u969C\u5F00\u59CB\u51FA\u73B0\u5F02\u52A8\u3002`,
+        course: `\u5728\u6B63\u5F0F\u4EA4\u6C47\u4E4B\u524D\uFF0C\u4E24\u65B9\u4E16\u754C\u4EA4\u754C\u5904\u6301\u7EED\u51FA\u73B0\u5F02\u5E38\u6CE2\u52A8\u4E0E\u524D\u5146\u666F\u8C61\uFF0C\u654F\u611F\u8005\u5DF2\u9690\u7EA6\u5BDF\u89C9\u3002`,
+        result: `\u5F02\u8C61\u9010\u6B65\u51DD\u805A\uFF0C\u6307\u5411\u5373\u5C06\u5230\u6765\u7684\u300C${linkTitle}\u300D\u3002`
+      } : {
+        trigger: `Dimensional stress builds between ${fromWorld.label} and ${toWorld.label}.`,
+        course: `Anomalies and early omens ripple across the boundary prior to "${linkTitle}".`,
+        result: `The signs converge toward the imminent junction.`
+      };
+      mergedEvents.push({
+        id: omenEventId,
+        title: omenTitle,
+        summary: omenSummary,
+        classification: "SOFT",
+        required_description: null,
+        when: {
+          earliest: fromTick(omenLo),
+          latest: fromTick(omenHi),
+          precision: "range",
+          label: zh ? `${baseTitle2}\u524D\u5146\u671F` : `Omen window before ${baseTitle2}`,
+          basis: "editorial",
+          notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u5F81\u5146\u7A97\u53E3\u3002" : "Omen window generated by world-convergence weaver."
+        },
+        entity_ids: omenEntities,
+        location_ids: omenLocations,
+        arc_id: null,
+        canonical_preconditions: { all: [] },
+        outcomes: [],
+        canonical_effects: [],
+        visibility: { mode: "public", knower_ids: [] },
+        participation: {
+          offer: "when_relevant",
+          hook: zh ? `\u7559\u610F${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u5F02\u8C61\u524D\u5146\u3002` : `Notice the early omens between ${fromWorld.label} and ${toWorld.label}.`
+        },
+        source_refs: [SYNTH_SOURCE_ID],
+        author_note: `convergence:omen:${l.kind}:${fromKey}->${toKey}`,
+        ...mergedFrames.length > 0 && omenLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
+      });
+      const edgeId = uniqueEdgeId(`${CONVERGENCE_SYNTH_PREFIX}edge_omen_${cleanId}`);
+      mergedEdges.push({
+        id: edgeId,
+        from: omenEventId,
+        to: linkEventId,
+        relation: "precedes",
+        basis: "editorial",
+        source_refs: [SYNTH_SOURCE_ID],
+        note: zh ? `\u524D\u5146\u7A97\u53E3\u9884\u793A\u5E76\u5BFC\u5F15\u300C${linkTitle}\u300D\u3002` : `Omen window precedes and foreshadows "${linkTitle}".`
+      });
+    }
+    const linkEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
+    const linkLocations = uniq(anchorPlaceIds);
+    const linkOutcomes = [];
+    const linkEffects = [];
+    let requiredDesc = null;
+    if (cls === "HARD") {
+      ensureSynthPredicate();
+      linkOutcomes.push({ entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true });
+      linkEffects.push({
+        op: "set",
+        fact: { entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true },
+        until: "lasting"
+      });
+      requiredDesc = zh ? `${linkTitle}\uFF08${fromWorld.label} \xD7 ${toWorld.label}\uFF09\u5728\u6B64\u523B\u6210\u4E3A\u65E2\u5B9A\u8DE8\u754C\u4E8B\u5B9E\u3002` : `${linkTitle} (${fromWorld.label} x ${toWorld.label}) activates as a fixed cross-world junction.`;
+    }
+    mergedEvents.push({
+      id: linkEventId,
+      title: linkTitle,
+      summary: defaultLinkSummary(l.kind, fromWorld.label, toWorld.label, l.description, zh),
+      classification: cls,
+      required_description: requiredDesc,
+      when: {
+        earliest: fromTick(atTick),
+        latest: fromTick(atTick),
+        precision: "minute",
+        label: linkTitle,
+        basis: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u3002" : "Cross-world junction generated by world-convergence weaver."
+      },
+      entity_ids: linkEntities,
+      location_ids: linkLocations,
+      arc_id: null,
+      canonical_preconditions: { all: [] },
+      outcomes: linkOutcomes,
+      canonical_effects: linkEffects,
+      visibility: { mode: "public", knower_ids: [] },
+      participation: {
+        offer: "when_relevant",
+        hook: zh ? `\u4EB2\u5386\u6216\u5E94\u5BF9\u300C${linkTitle}\u300D\u3002` : `Witness or respond to "${linkTitle}".`
+      },
+      source_refs: [SYNTH_SOURCE_ID],
+      author_note: `convergence:link:${l.kind}:${timing2}:${fromKey}->${toKey}`,
+      ...mergedFrames.length > 0 && linkLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
+    });
+    configLinks.push({
+      id: l.id?.trim() || cleanId,
+      kind: l.kind,
+      fromWorldKey: fromKey,
+      toWorldKey: toKey,
+      timing: timing2,
+      atTick,
+      ...omenSpan > 0 ? { omenSpanMinutes: omenSpan } : {},
+      title: linkTitle,
+      ...l.description?.trim() ? { description: l.description.trim() } : {},
+      ...resolvedAnchors.length ? { anchors: resolvedAnchors } : {},
+      eventId: linkEventId,
+      ...omenEventId ? { omenEventId } : {}
+    });
+  }
+  const splitEvents = {};
+  for (const w of splitWorlds) {
+    const atTick = Math.round(w.input.splitAtTick);
+    const splitId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}split_${w.worldKey}`);
+    const splitTitle = uniqueTitle(zh ? `${w.label}\u4E16\u754C\u5206\u53C9\u5206\u79BB` : `${w.label} world split`);
+    mergedEvents.push({
+      id: splitId,
+      title: splitTitle,
+      summary: zh ? {
+        trigger: `${w.label}\u4E0E\u4E3B\u5E72\u4E4B\u95F4\u7684\u8DE8\u754C\u8FDE\u63A5\u5F00\u59CB\u677E\u52A8\u6536\u7F29\u3002`,
+        course: `${w.label}\u7684\u65F6\u7A7A\u8F68\u8FF9\u5728\u6B64\u523B\u4E0E\u5171\u4EAB\u4E3B\u5E72\u5206\u53C9\uFF0C\u5404\u81EA\u6062\u590D\u76F8\u5BF9\u72EC\u7ACB\u6F14\u8FDB\u3002`,
+        result: `${w.label}\u5F62\u6210\u72EC\u7ACB\u5206\u53C9\u70B9\uFF0C\u65E2\u6709\u8DE8\u754C\u5F71\u54CD\u4ECD\u4FDD\u7559\u5728\u53CC\u65B9\u5386\u53F2\u4E2D\u3002`
+      } : {
+        trigger: `The cross-world bond holding ${w.label} to the shared trunk weakens.`,
+        course: `${w.label} diverges from the combined timeline at this junction.`,
+        result: `${w.label} branches onto its own path while prior cross-world consequences remain.`
+      },
+      classification: "SOFT",
+      required_description: null,
+      when: {
+        earliest: fromTick(atTick),
+        latest: fromTick(atTick),
+        precision: "minute",
+        label: splitTitle,
+        basis: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u4E16\u754C\u5206\u53C9\u70B9\u3002" : "World split point generated by world-convergence weaver."
+      },
+      entity_ids: [SYNTH_NEXUS_ID],
+      location_ids: [],
+      arc_id: null,
+      canonical_preconditions: { all: [] },
+      outcomes: [],
+      canonical_effects: [],
+      visibility: { mode: "public", knower_ids: [] },
+      participation: {
+        offer: "when_relevant",
+        hook: zh ? `\u5728${w.label}\u5206\u53C9\u5206\u79BB\u524D\u505A\u51FA\u6289\u62E9\u3002` : `Act before ${w.label} splits away.`
+      },
+      source_refs: [SYNTH_SOURCE_ID],
+      author_note: `convergence:split:${w.worldKey}`
+    });
+    splitEvents[w.worldKey] = splitId;
+  }
+  let minEventLo = Infinity;
+  let maxEventHi = -Infinity;
+  for (const ev of mergedEvents) {
+    if (ev.when.earliest && ev.when.latest) {
+      const lo = toTick(ev.when.earliest);
+      const hi = toTick(ev.when.latest);
+      if (lo < minEventLo) minEventLo = lo;
+      if (hi > maxEventHi) maxEventHi = hi;
+    }
+  }
+  const covStartTick = Math.min(
+    ...allCoverageStarts,
+    ...Number.isFinite(minEventLo) ? [minEventLo - 1] : []
+  );
+  const covEndTick = Math.max(
+    ...allCoverageEnds,
+    ...Number.isFinite(maxEventHi) ? [maxEventHi] : [],
+    covStartTick
+  );
+  const unifiedStart = fromTick(covStartTick);
+  const unifiedEnd = fromTick(covEndTick);
+  let mergedCombat;
+  if (!mergedHasCombat) {
+    const reasons = uniq(resolvedWorlds.map((w) => w.input.pack.combat?.none?.trim()).filter((x) => Boolean(x)));
+    mergedCombat = {
+      none: reasons.join(" / ") || (zh ? "\u672C\u4E16\u754C\u5408\u96C6\u65E0\u9700\u8981\u88C1\u5B9A\u7684\u6218\u6597\u3002" : "No combat requiring adjudication in this woven pack.")
+    };
+  } else {
+    const basisList = uniq(
+      combatWorlds.map((w) => {
+        const b = w.input.pack.combat.basis?.trim() || "";
+        return combatWorlds.length > 1 && b ? `[${w.label}] ${b}` : b;
+      }).filter(Boolean)
+    );
+    mergedCombat = {
+      basis: basisList.join(zh ? "\uFF1B" : "; ") || (zh ? "\u6309\u5404\u53C2\u4E0E\u4E16\u754C\u65E2\u6709\u89C4\u5219\u5171\u540C\u88C1\u5B9A\u3002" : "Judged under the combined combat rules of participating worlds."),
+      nodes: mergedCombatNodes,
+      ...mergedCombatLinks.length ? { links: mergedCombatLinks } : {}
+    };
+  }
+  const secondaryWorlds = resolvedWorlds.slice(1);
+  const basePackId = primaryPack.pack_id.replace(/__conv_[a-z0-9_]+$/, "");
+  const mergedPackId = secondaryWorlds.length ? cleanSlug(`${basePackId}__conv_${secondaryWorlds.map((w) => w.worldKey).join("_")}`, primaryPack.pack_id) : primaryPack.pack_id;
+  const safePackId = PACK_ID_RE.test(mergedPackId) ? mergedPackId : `w_${mergedPackId}`;
+  const mergedTitle = secondaryWorlds.length ? `${primaryWorld.label} \xD7 ${secondaryWorlds.map((w) => w.label).join(" \xD7 ")}` : primaryPack.title;
+  const mergedDescription = secondaryWorlds.length ? zh ? `${primaryPack.description}\uFF08\u591A\u4E16\u754C\u5408\u6210\uFF1A${resolvedWorlds.map((w) => w.label).join(" + ")}\uFF09` : `${primaryPack.description} (Multi-world convergence: ${resolvedWorlds.map((w) => w.label).join(" + ")})` : primaryPack.description;
+  const calendar = {
+    system: "relative_day",
+    origin_label: primaryPack.calendar.origin_label,
+    day_length_minutes: 1440,
+    time_zone_label: primaryPack.calendar.time_zone_label,
+    notes: primaryPack.calendar.notes,
+    ...primaryPack.calendar.main_frame_name ? { main_frame_name: primaryPack.calendar.main_frame_name } : mergedFrames.length > 0 && primaryWorld.label ? { main_frame_name: primaryWorld.label } : {}
+  };
+  const authoredPack = {
+    ...primaryPack.$schema ? { $schema: primaryPack.$schema } : {},
+    schema_version: "2.0.0",
+    pack_id: safePackId,
+    pack_version: primaryPack.pack_version || "1.0.0",
+    title: mergedTitle,
+    language: primaryPack.language || "zh-CN",
+    description: mergedDescription,
+    calendar,
+    ...mergedFrames.length ? { frames: mergedFrames } : {},
+    coverage: {
+      start: unifiedStart,
+      end: unifiedEnd,
+      notes: primaryPack.coverage.notes || ""
+    },
+    sources: mergedSources,
+    predicates: mergedPredicates,
+    entities: mergedEntities,
+    initial_state: {
+      at: { ...unifiedStart },
+      facts: mergedInitialFacts
+    },
+    arcs: mergedArcs,
+    events: mergedEvents,
+    edges: mergedEdges,
+    ...mergedRelations.length ? { relations: mergedRelations } : {},
+    ...mergedIdentityLinks.length ? { identity_links: mergedIdentityLinks } : {},
+    ...sawSandbox ? { sandbox: { hints: mergedSandboxHints } } : {},
+    combat: mergedCombat
+  };
+  const config = {
+    version: 1,
+    worlds: resolvedWorlds.map((w) => ({
+      worldKey: w.worldKey,
+      isPrimary: w.isPrimary,
+      label: w.label,
+      packId: w.input.pack.pack_id,
+      packVersion: w.input.pack.pack_version,
+      ...w.input.packHash ? { packHash: w.input.packHash } : {},
+      ...w.input.packFile ? { packFile: w.input.packFile } : {},
+      colorHex: w.colorHex,
+      calendarAlign: w.calendarAlign,
+      offsetMinutes: w.offsetMinutes,
+      ...w.timeRate !== 1 ? { timeRate: w.timeRate } : {},
+      ...typeof w.input.enteredAtTick === "number" && Number.isFinite(w.input.enteredAtTick) ? { enteredAtTick: Math.round(w.input.enteredAtTick) } : {},
+      ...typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick) ? { splitAtTick: Math.round(w.input.splitAtTick) } : {},
+      ...w.mainFrameId ? { mainFrameId: w.mainFrameId } : {},
+      entityCount: w.input.pack.entities.length,
+      eventCount: w.input.pack.events.length
+    })),
+    links: configLinks,
+    ...Object.keys(splitEvents).length ? { splitEvents } : {}
+  };
+  const packText = JSON.stringify(authoredPack);
+  const validation = validatePackText(packText);
+  if (!validation.ok || !validation.loaded) {
+    return {
+      ok: false,
+      packText,
+      config,
+      errors: validation.errors,
+      warnings: validation.warnings,
+      idMaps
+    };
+  }
+  return {
+    ok: true,
+    pack: validation.loaded.pack,
+    packText,
+    loaded: validation.loaded,
+    config,
+    errors: [],
+    warnings: validation.warnings,
+    idMaps
+  };
+}
+function planMidGamePreMergeRecords(mergedLoaded, worldKey, startTick, mergeTick) {
+  if (!worldKey || RESERVED_SECONDARY_KEYS.has(worldKey)) return [];
+  if (!Number.isFinite(startTick) || !Number.isFinite(mergeTick) || mergeTick <= startTick) return [];
+  const boot = buildBootstrap(mergedLoaded, startTick);
+  const scratch = reduce(
+    mergedLoaded,
+    boot.records.map((r, i) => ({
+      ...r,
+      sequence: i + 1,
+      branchId: "premerge",
+      commitId: "premerge"
+    }))
+  );
+  let seq = boot.records.length;
+  const out = [];
+  for (const t2 of mergedLoaded.timeIndex) {
+    const parsed = parseWorldPrefix(t2.id);
+    if (!parsed || parsed.synthetic || parsed.worldKey !== worldKey) continue;
+    if (isDue(t2, startTick) || !isDue(t2, mergeTick)) continue;
+    if (scratch.dispositions.has(t2.id)) continue;
+    const ev = mergedLoaded.events.get(t2.id);
+    if (!ev) continue;
+    const when2 = {
+      lo: t2.lo,
+      hi: t2.hi,
+      precision: t2.lo === t2.hi ? "minute" : "range"
+    };
+    const prop = adjudicateDefault(mergedLoaded, scratch, { event: ev, lo: t2.lo, hi: t2.hi }, when2, "bootstrap", "strict");
+    let rec = prop.record;
+    const detRecId = `rec_conv_${worldKey}_${ev.id}`;
+    const detOccId = `occ_conv_${worldKey}_${ev.id}`;
+    if (!rec && ev.classification === "HARD") {
+      const deltas = effectsToDeltas(ev.canonical_effects);
+      rec = {
+        recordId: detRecId,
+        kind: "canon_occurrence",
+        storyTime: when2,
+        sourceRefs: [],
+        factsSetOrUnset: deltas,
+        eventOccurrenceIds: [detOccId],
+        occurrences: [
+          {
+            occurrenceId: detOccId,
+            title: ev.title,
+            account: ev.summary,
+            actors: ev.entity_ids,
+            affected: ev.entity_ids,
+            locations: ev.location_ids,
+            time: when2,
+            outcome: deltas,
+            causes: [],
+            refPhrases: [ev.title],
+            packEventId: ev.id,
+            origin: "bootstrap",
+            visibility: ev.visibility
+          }
+        ],
+        visibility: ev.visibility,
+        summary: `${ev.title}: HARD baseline occurrence prior to merge`,
+        evidenceKind: "bootstrap",
+        packEventId: ev.id,
+        disposition: "occurred",
+        dispositionReason: "HARD secondary-world event due prior to mid-game merge (deterministic pre-merge)"
+      };
+    }
+    if (!rec) continue;
+    rec.recordId = detRecId;
+    if (rec.occurrences?.length) {
+      rec.occurrences = rec.occurrences.map((o, idx) => ({
+        ...o,
+        occurrenceId: idx === 0 ? detOccId : `${detOccId}_${idx}`
+      }));
+      rec.eventOccurrenceIds = rec.occurrences.map((o) => o.occurrenceId);
+    }
+    rec.evidenceKind = "bootstrap";
+    rec.summary = "[pre-merge] " + rec.summary;
+    out.push(rec);
+    applyRecord(scratch, {
+      ...rec,
+      sequence: ++seq,
+      branchId: "premerge",
+      commitId: "premerge"
+    });
+  }
+  return out;
+}
+
 // src/core/runtime/engine.ts
 var WORLD_PROFILE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 function normalizeCampaignWorldProfileId(id2) {
@@ -79904,6 +82428,29 @@ var CanonEngine = class _CanonEngine {
     if (!c) return null;
     return { title: c.packRef?.title || c.packSnapshot?.title || "?", packId: c.packRef?.packId || c.packSnapshot?.pack_id || "?", version: c.packVersion };
   }
+  /** M26: Read-only sanitized copy of the active campaign's multi-world convergence config (null on single-world). */
+  getConvergence() {
+    const raw2 = this.campaign()?.convergence;
+    if (!raw2) return null;
+    const clean3 = sanitizeConvergenceConfig(raw2);
+    return clean3 ? deepClone(clean3) : null;
+  }
+  /** M26: Read-only JSON serialization of the bound base pack (null if unbound or pack not loaded). */
+  currentPackJson() {
+    const c = this.campaign();
+    if (!c) return null;
+    if (this.packCache && this.packCache.hash === c.packHash) {
+      return JSON.stringify(this.packCache.loaded.pack);
+    }
+    if (!c.packSnapshot) return null;
+    try {
+      const r = validatePack(c.packSnapshot);
+      if (!r.ok || !r.loaded || r.loaded.hash !== c.packHash) return null;
+      return JSON.stringify(r.loaded.pack);
+    } catch {
+      return null;
+    }
+  }
   /** Every fact a model task records with op "set" says how long it holds (src/core/runtime/ends.ts): what the task
    *  gave is read by code; what is missing or unreadable is asked again of the same model in that task's conversation,
    *  only those facts. A model that cannot answer after a few rounds fails the turn (EngineError). */
@@ -80017,6 +82564,7 @@ var CanonEngine = class _CanonEngine {
     const prev = this.campaign();
     const cleanProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
     const cleanBaseline = opts.worldBaseline !== void 0 ? sanitizeWorldbookBaseline(opts.worldBaseline) : void 0;
+    const cleanConvergence = opts.convergence !== void 0 ? sanitizeConvergenceConfig(opts.convergence) : void 0;
     let takeoverFields = {};
     if (opts.mode === "existing" && opts.takeoverScope) {
       if (opts.takeoverScope === "latest") {
@@ -80086,7 +82634,8 @@ var CanonEngine = class _CanonEngine {
       // the world reacts to the player: part of every chat bound from 1.4.0 (the Persona is read at the first turn)
       integration: { since: ENGINE_RELEASE },
       ...cleanProfileId ? { worldProfileId: cleanProfileId } : {},
-      ...cleanBaseline ? { worldBaseline: cleanBaseline } : {}
+      ...cleanBaseline ? { worldBaseline: cleanBaseline } : {},
+      ...cleanConvergence ? { convergence: cleanConvergence } : {}
     };
     verify();
     this.host.setCampaign(data);
@@ -80777,9 +83326,9 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
   presentBefore(entry2, index) {
     const c = this.campaign();
     if (!c) return [];
-    const tr3 = this.host.readTranscript().filter((e) => e.role !== "system");
-    const i = tr3.findIndex((e) => e.messageId === entry2.messageId);
-    const prev = (i < 0 ? tr3 : tr3.slice(0, i)).reverse().find((e) => e.role === "gm");
+    const tr4 = this.host.readTranscript().filter((e) => e.role !== "system");
+    const i = tr4.findIndex((e) => e.messageId === entry2.messageId);
+    const prev = (i < 0 ? tr4 : tr4.slice(0, i)).reverse().find((e) => e.role === "gm");
     return prev ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prev))[0], index)?.present?.filter((id2) => index.entityExists(id2)) || [] : [];
   }
   /** What an interpretation was validated against: the state before its message, and what the earlier messages had
@@ -84103,6 +86652,11 @@ ${lines2.join("\n")}`;
     if (!camp.packSnapshot) throw new EngineError("invalid_pack", "the backup does not contain its history pack");
     const loaded = loadPinnedPack(camp.packSnapshot);
     if (loaded.hash !== camp.packHash) throw new EngineError("invalid_pack", "backup pack snapshot does not match its recorded hash");
+    if ("convergence" in camp) {
+      const cleanConvergence = sanitizeConvergenceConfig(camp.convergence);
+      if (cleanConvergence) camp.convergence = cleanConvergence;
+      else delete camp.convergence;
+    }
     if (this.host.packStore) {
       camp.packRef = await this.storePack(loaded);
       delete camp.packSnapshot;
@@ -84205,6 +86759,11 @@ ${lines2.join("\n")}`;
       if (cleanBaseline) c.worldBaseline = cleanBaseline;
       else delete c.worldBaseline;
     }
+    if (opts && "convergence" in opts) {
+      const cleanConvergence = opts.convergence != null ? sanitizeConvergenceConfig(opts.convergence) : void 0;
+      if (cleanConvergence) c.convergence = cleanConvergence;
+      else delete c.convergence;
+    }
     if (c.playerIdentity) {
       const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
       if (migrated) c.playerIdentity = migrated;
@@ -84217,6 +86776,198 @@ ${lines2.join("\n")}`;
     this.packCache = null;
     this.overlayCache = null;
     await this.reconcileInner("pack_update", {});
+  }
+  /** M26: Losslessly merge additional world(s) into an active campaign mid-game with 0 LLM calls and floor-anchored rollback. */
+  async applyConvergence(mergedPackText, convergence, opts) {
+    return this.change(() => this.applyConvergenceNow(mergedPackText, convergence, opts));
+  }
+  async applyConvergenceNow(mergedPackText, convergence, opts) {
+    const c = this.campaign();
+    if (!c) throw new EngineError("incompatible_adapter", "no active campaign");
+    if (this.opActive) throw new EngineError("incompatible_adapter", "\u4E16\u754C\u7EC7\u673A is working on a reply; wait or cancel it first.");
+    if (this.host.isWriter && !this.host.isWriter()) {
+      throw new EngineError("incompatible_adapter", "Another tab is the active writer for this campaign; this tab is read-only.");
+    }
+    this.assertReplayComplete();
+    const r = validatePackText(mergedPackText);
+    if (!r.ok || !r.loaded) {
+      throw new EngineError("invalid_pack", r.errors.map((e) => e.message).join("; ") || "invalid merged pack");
+    }
+    const cleanConv = sanitizeConvergenceConfig(convergence);
+    if (!cleanConv) {
+      throw new EngineError("invalid_pack", "invalid convergence configuration");
+    }
+    const primaryKeys = new Set(cleanConv.worlds.filter((w) => w.isPrimary).map((w) => w.worldKey));
+    const prevKeys = new Set((c.convergence?.worlds || []).map((w) => w.worldKey));
+    const addedWorldKeys = opts?.addedWorldKeys !== void 0 ? uniq(
+      opts.addedWorldKeys.map((k) => String(k || "").trim().toLowerCase()).filter((k) => Boolean(k) && !primaryKeys.has(k))
+    ) : cleanConv.worlds.filter((w) => !w.isPrimary && !prevKeys.has(w.worldKey)).map((w) => w.worldKey);
+    const effectiveMergeTick = typeof opts?.mergeTick === "number" && Number.isFinite(opts.mergeTick) ? Math.round(opts.mergeTick) : this.current?.replay.state.clock.lo ?? c.binding.startTick;
+    const oldPackHash = c.packHash;
+    const prevState = this.current?.replay.state;
+    const prevApplied = this.current?.replay.applied ? [...this.current.replay.applied] : [];
+    const nextPackRef = this.host.packStore ? await this.storePack(r.loaded, mergedPackText) : void 0;
+    c.convergence = {
+      ...cleanConv,
+      wovenAtTick: effectiveMergeTick,
+      midGameMerged: true
+    };
+    if (nextPackRef) {
+      c.packRef = nextPackRef;
+      delete c.packSnapshot;
+    } else {
+      c.packSnapshot = deepClone(r.loaded.pack);
+      delete c.packRef;
+    }
+    c.packHash = r.loaded.hash;
+    c.packVersion = r.loaded.pack.pack_version;
+    if (opts && "worldProfileId" in opts) {
+      const nextProfileId = normalizeCampaignWorldProfileId(opts.worldProfileId);
+      if (nextProfileId) c.worldProfileId = nextProfileId;
+      else delete c.worldProfileId;
+    }
+    if (opts && "worldBaseline" in opts) {
+      const cleanBaseline = opts.worldBaseline !== void 0 ? sanitizeWorldbookBaseline(opts.worldBaseline) : void 0;
+      if (cleanBaseline) c.worldBaseline = cleanBaseline;
+      else delete c.worldBaseline;
+    }
+    if (c.playerIdentity) {
+      const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
+      if (migrated) c.playerIdentity = migrated;
+    }
+    c.bootstrapRecords = buildBootstrap(r.loaded, c.binding.startTick).records;
+    c.planRevisions.forEach((p) => p.status = "stale");
+    this.packUnreadable = null;
+    this.packCache = null;
+    this.overlayCache = null;
+    const now = this.host.now();
+    const transcript = this.host.readTranscript();
+    const last2 = transcript.filter((e) => e.role !== "system").slice(-1)[0];
+    let manualList = [...c.manualRecords || []];
+    let preMergeSettledCount = 0;
+    for (const wk of addedWorldKeys) {
+      manualList = manualList.filter((m) => m.convergenceWorldKey !== wk);
+      const drafts = planMidGamePreMergeRecords(r.loaded, wk, c.binding.startTick, effectiveMergeTick);
+      for (const draft of drafts) {
+        const entry2 = last2 ? {
+          afterMessageId: last2.messageId,
+          afterVariantId: last2.variantId,
+          afterContentHash: last2.contentHash,
+          record: draft,
+          at: now,
+          convergenceWorldKey: wk
+        } : {
+          afterMessageId: null,
+          record: draft,
+          at: now,
+          convergenceWorldKey: wk
+        };
+        manualList.push(entry2);
+        preMergeSettledCount++;
+      }
+    }
+    if (manualList.length > 0 || c.manualRecords !== void 0) {
+      c.manualRecords = manualList;
+    }
+    this.rebaseConvergenceInterpretations(c, this.overlaid(r.loaded), prevApplied, transcript);
+    c.configRevisions.push({
+      at: now,
+      summary: `convergence merged (${cleanConv.worlds.length} worlds, ${preMergeSettledCount} pre-merge settled, pack ${r.loaded.pack.pack_id}@${r.loaded.pack.pack_version})`
+    });
+    await this.reconcileInner("pack_update", { allowModel: false });
+    await this.host.save();
+    if (!c.enabled) this.emit();
+    return {
+      preMergeSettledCount,
+      addedWorldKeys,
+      packHash: r.loaded.hash
+    };
+  }
+  /** Rebase previously verified interpretations whose only replay mismatch under the newly merged pack is an
+   *  intra-message chained deterministic offscreenBasis precondition. Strictly re-verifies dependencies, scope,
+   *  claims, dispositions, sceneEnd, and sequential offscreen preconditions against the merged pack's state. */
+  rebaseConvergenceInterpretations(c, pack2, prevApplied, entries) {
+    if (!prevApplied.length) return;
+    const prevByIndex = new Map(prevApplied.map((a) => [a.index, a]));
+    const skipSet = c.binding.takeoverBaselineIds?.length ? new Set(c.binding.takeoverBaselineIds) : null;
+    const simState = emptyState(pack2);
+    let seq = 0;
+    for (const b of c.bootstrapRecords) {
+      applyRecord(simState, draftToRecord(b, ++seq, c.branchId, "bootstrap"));
+    }
+    const manual3 = c.manualRecords || [];
+    const applyManual = (pred) => {
+      for (const m of manual3) {
+        if (pred(m)) applyRecord(simState, draftToRecord(m.record, ++seq, c.branchId, "manual"));
+      }
+    };
+    const matchesManualAnchor = (m, e) => m.afterMessageId === e.messageId && (m.afterVariantId === void 0 || m.afterVariantId === e.variantId) && (m.afterContentHash === void 0 || m.afterContentHash === e.contentHash);
+    applyManual((m) => m.afterMessageId === null);
+    const seenById = /* @__PURE__ */ new Map();
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const sh = stateHash(simState);
+      if (e.role === "system" || skipSet && skipSet.has(e.messageId)) {
+        if (e.role !== "system") applyManual((m) => matchesManualAnchor(m, e));
+        seenById.set(e.messageId, e);
+        continue;
+      }
+      const prev = prevByIndex.get(i);
+      if (!prev || prev.key !== baseKey(e) || prev.interp.conflict) break;
+      const interp = prev.interp;
+      const needsRebase = interp.basisStateHash !== sh && (validateAgainstPrefix(interp, simState, pack2, entries, i, seenById).length > 0 || !scopeHolds(simState, interp));
+      if (needsRebase) {
+        if (validateDependencies(interp, entries, i, seenById).length > 0) break;
+        if (!scopeHolds(simState, interp)) break;
+        for (const sc of interp.stateClaims) {
+          const f = factAt(simState, sc.entity_id, sc.predicate, { tick: Number.MAX_SAFE_INTEGER });
+          const cv = coerceClaimValue(pack2, sc.predicate, sc.value);
+          if (f.known && !claimMatches(f.value, cv) && claimComparable(pack2, sc.predicate, cv)) return;
+        }
+        for (const d of interp.records) {
+          if (d.packEventId && d.disposition && simState.dispositions.has(d.packEventId)) return;
+        }
+        if (interp.sceneEnd && !interp.flashback && interp.sceneEnd.hi < simState.clock.lo) return;
+      }
+      const detBasisByEvent = /* @__PURE__ */ new Map();
+      if (needsRebase) {
+        for (const b of interp.offscreenBasis) {
+          if (b.mode !== "deterministic") continue;
+          const ev = pack2.events.get(b.eventId);
+          if (!ev) return;
+          if (!interp.records.some((d) => d.packEventId === b.eventId)) {
+            const v = triLabel(evalCondition(ev.canonical_preconditions, simState, pack2, { tick: simState.clock.lo }));
+            if (v !== b.precondition) return;
+          } else if (!detBasisByEvent.has(b.eventId)) {
+            detBasisByEvent.set(b.eventId, b.precondition);
+          }
+        }
+      }
+      for (const d of interp.records) {
+        if (needsRebase && d.packEventId && detBasisByEvent.has(d.packEventId)) {
+          const expected = detBasisByEvent.get(d.packEventId);
+          detBasisByEvent.delete(d.packEventId);
+          const ev = pack2.events.get(d.packEventId);
+          if (!ev) return;
+          const v = triLabel(evalCondition(ev.canonical_preconditions, simState, pack2, { tick: d.storyTime.lo }));
+          if (v !== expected) return;
+        }
+        const rec = draftToRecord(d, ++seq, c.branchId, interp.commitId);
+        rec.sourceRefs = rec.sourceRefs.length ? rec.sourceRefs : [{ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, spans: [] }];
+        applyRecord(simState, rec);
+      }
+      if (needsRebase) {
+        const rebased = { ...interp, basisStateHash: sh };
+        const list2 = interpretationsFor(c.interpretations, prev.key).filter((x) => !sameBasis(x, rebased));
+        list2.push(rebased);
+        c.interpretations[prev.key] = list2.slice(-6);
+      }
+      for (const x of interpretationEntities(interp)) {
+        simState.told.set(x, quickHash((simState.told.get(x) || "") + "\n" + e.contentHash));
+      }
+      applyManual((m) => matchesManualAnchor(m, e));
+      seenById.set(e.messageId, e);
+    }
   }
   /** "强制完成": the player marks a canon event as completed. It is recorded along its original route
    *  (effects, HARD outcomes, downstream preconditions), anchored after the current last message. */
@@ -96727,7 +99478,8 @@ var MORE_WORKSPACE_ITEMS = [
   { id: "leap", zh: "\u65F6\u95F4\u8DF3\u8DC3", en: "Time Leap", requiresEnabled: true },
   { id: "vector", zh: "\u8BED\u4E49\u5411\u91CF", en: "Vector", requiresEnabled: false },
   { id: "preset", zh: "\u540E\u53F0\u9884\u8BBE", en: "Preset", requiresEnabled: false },
-  { id: "prompts", zh: "\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3", en: "Prompts", requiresEnabled: false }
+  { id: "prompts", zh: "\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3", en: "Prompts", requiresEnabled: false },
+  { id: "convergence", zh: "\u591A\u4E16\u754C\u5408\u6210", en: "Multi-World", requiresEnabled: false }
 ];
 var ALL_ITEMS_BY_ID = new Map(
   [...PRIMARY_WORKSPACE_ITEMS, ...MORE_WORKSPACE_ITEMS].map((item3) => [item3.id, item3])
@@ -96767,18 +99519,18 @@ function ensureGlobalDismissListeners() {
     closeAllMoreMenus();
   }, true);
 }
-function itemLabel(item3, isEn) {
-  return isEn ? item3.en : item3.zh;
+function itemLabel(item3, isEn2) {
+  return isEn2 ? item3.en : item3.zh;
 }
 function isTargetAllowed(item3, enabled2) {
   return !item3.requiresEnabled || enabled2;
 }
 function renderWorkspaceNavHtml(current, enabled2) {
-  const isEn = getLang() === "en";
-  const navAria = isEn ? "Switch workspace" : "\u5207\u6362\u5DE5\u4F5C\u53F0";
-  const moreLabel = isEn ? "More \u25BE" : "\u66F4\u591A \u25BE";
-  const moreGroupLabel = isEn ? "More tools" : "\u66F4\u591A\u5DE5\u5177";
-  const disabledTitle = isEn ? "Available after enabling this chat" : "\u542F\u7528\u672C\u5C40\u540E\u53EF\u7528";
+  const isEn2 = getLang() === "en";
+  const navAria = isEn2 ? "Switch workspace" : "\u5207\u6362\u5DE5\u4F5C\u53F0";
+  const moreLabel = isEn2 ? "More \u25BE" : "\u66F4\u591A \u25BE";
+  const moreGroupLabel = isEn2 ? "More tools" : "\u66F4\u591A\u5DE5\u5177";
+  const disabledTitle = isEn2 ? "Available after enabling this chat" : "\u542F\u7528\u672C\u5C40\u540E\u53EF\u7528";
   const moreHasCurrent = MORE_WORKSPACE_ITEMS.some((it) => it.id === current);
   const primaryBtns = PRIMARY_WORKSPACE_ITEMS.map((item3) => {
     const isCurrent = item3.id === current;
@@ -96794,7 +99546,7 @@ function renderWorkspaceNavHtml(current, enabled2) {
       blocked2 ? `disabled aria-disabled="true" title="${esc10(disabledTitle)}"` : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<button ${attrs}>${esc10(itemLabel(item3, isEn))}</button>`;
+    return `<button ${attrs}>${esc10(itemLabel(item3, isEn2))}</button>`;
   }).join("");
   const moreBtns = MORE_WORKSPACE_ITEMS.map((item3) => {
     const isCurrent = item3.id === current;
@@ -96811,7 +99563,7 @@ function renderWorkspaceNavHtml(current, enabled2) {
       blocked2 ? `disabled aria-disabled="true" title="${esc10(disabledTitle)}"` : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<button ${attrs}>${esc10(itemLabel(item3, isEn))}</button>`;
+    return `<button ${attrs}>${esc10(itemLabel(item3, isEn2))}</button>`;
   }).join("");
   const selectOption = (item3) => {
     const isCurrent = item3.id === current;
@@ -96824,9 +99576,9 @@ function renderWorkspaceNavHtml(current, enabled2) {
       blocked2 ? "disabled" : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<option ${attrs}>${esc10(itemLabel(item3, isEn))}</option>`;
+    return `<option ${attrs}>${esc10(itemLabel(item3, isEn2))}</option>`;
   };
-  const workshopPlaceholder = current === "workshop" ? `<option value="workshop" selected>${esc10(isEn ? "AI Workshop" : "AI \u5DE5\u4F5C\u53F0")}</option>` : "";
+  const workshopPlaceholder = current === "workshop" ? `<option value="workshop" selected>${esc10(isEn2 ? "AI Workshop" : "AI \u5DE5\u4F5C\u53F0")}</option>` : "";
   return `<div class="ce-ws-nav" role="navigation" aria-label="${esc10(navAria)}" data-ws-current="${esc10(current)}"><div class="ce-ws-desktop">` + primaryBtns + `<div class="ce-ws-more"><button type="button" class="ce-ws-btn ce-ws-more-btn${moreHasCurrent ? " is-active" : ""}" data-ws-more aria-haspopup="menu" aria-expanded="false">${esc10(moreLabel)}</button><div class="ce-ws-more-menu" role="menu" hidden>${moreBtns}</div></div></div><select class="ce-ws-select" aria-label="${esc10(navAria)}">` + workshopPlaceholder + PRIMARY_WORKSPACE_ITEMS.map(selectOption).join("") + `<optgroup label="${esc10(moreGroupLabel)}">${MORE_WORKSPACE_ITEMS.map(selectOption).join("")}</optgroup></select></div>`;
 }
 function mountWorkspaceNav(slot, current, handlersOverride) {
@@ -99300,14 +102052,14 @@ function extractPayloads(raw2) {
 function checkBraceDepth(text2, maxDepth) {
   let depth = 0;
   let inStr = null;
-  let esc28 = false;
+  let esc29 = false;
   for (let i = 0; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc28) {
-        esc28 = false;
+      if (esc29) {
+        esc29 = false;
       } else if (ch === "\\") {
-        esc28 = true;
+        esc29 = true;
       } else if (ch === inStr) {
         inStr = null;
       }
@@ -99461,21 +102213,21 @@ var RelaxedJsonParser = class {
       if (ch === quote2) return out;
       if (ch === "\\") {
         if (this.pos >= this.len) return null;
-        const esc28 = this.src[this.pos++];
-        if (esc28 === '"' || esc28 === "'" || esc28 === "\\" || esc28 === "/") out += esc28;
-        else if (esc28 === "b") out += "\b";
-        else if (esc28 === "f") out += "\f";
-        else if (esc28 === "n") out += "\n";
-        else if (esc28 === "r") out += "\r";
-        else if (esc28 === "t") out += "	";
-        else if (esc28 === "u") {
+        const esc29 = this.src[this.pos++];
+        if (esc29 === '"' || esc29 === "'" || esc29 === "\\" || esc29 === "/") out += esc29;
+        else if (esc29 === "b") out += "\b";
+        else if (esc29 === "f") out += "\f";
+        else if (esc29 === "n") out += "\n";
+        else if (esc29 === "r") out += "\r";
+        else if (esc29 === "t") out += "	";
+        else if (esc29 === "u") {
           const hex = this.src.slice(this.pos, this.pos + 4);
           if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
           out += String.fromCharCode(parseInt(hex, 16));
           this.pos += 4;
-        } else if (esc28 === "\n") {
+        } else if (esc29 === "\n") {
         } else {
-          out += esc28;
+          out += esc29;
         }
       } else {
         if (ch === "\n" || ch === "\r") return null;
@@ -99679,16 +102431,16 @@ function tryParseRelaxedJson(text2, budget) {
 }
 function stripYamlComment(line2) {
   let quote2 = null;
-  let esc28 = false;
+  let esc29 = false;
   for (let i = 0; i < line2.length; i++) {
     const ch = line2[i];
     if (quote2) {
-      if (quote2 === '"' && esc28) {
-        esc28 = false;
+      if (quote2 === '"' && esc29) {
+        esc29 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc28 = true;
+        esc29 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -99712,16 +102464,16 @@ function hasYamlAnchorOrAlias(rawLines) {
   for (const rawLine of rawLines) {
     const line2 = stripYamlComment(rawLine);
     let quote2 = null;
-    let esc28 = false;
+    let esc29 = false;
     for (let i = 0; i < line2.length; i++) {
       const ch = line2[i];
       if (quote2) {
-        if (quote2 === '"' && esc28) {
-          esc28 = false;
+        if (quote2 === '"' && esc29) {
+          esc29 = false;
           continue;
         }
         if (quote2 === '"' && ch === "\\") {
-          esc28 = true;
+          esc29 = true;
           continue;
         }
         if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -99754,17 +102506,17 @@ function hasYamlAnchorOrAlias(rawLines) {
 }
 function splitYamlKeyValue(segment) {
   let quote2 = null;
-  let esc28 = false;
+  let esc29 = false;
   let colonIdx = -1;
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i];
     if (quote2) {
-      if (quote2 === '"' && esc28) {
-        esc28 = false;
+      if (quote2 === '"' && esc29) {
+        esc29 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc28 = true;
+        esc29 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && segment[i + 1] === "'") {
@@ -99831,16 +102583,16 @@ function parseYamlScalar(raw2, budget) {
 function flowBalanceDelta(s) {
   let delta = 0;
   let quote2 = null;
-  let esc28 = false;
+  let esc29 = false;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (quote2) {
-      if (quote2 === '"' && esc28) {
-        esc28 = false;
+      if (quote2 === '"' && esc29) {
+        esc29 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc28 = true;
+        esc29 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && s[i + 1] === "'") {
@@ -101488,21 +104240,21 @@ function parseJsStringLiteral(src, start2, end) {
       return { kind: "dynamic", value: "", end: tmplEnd };
     }
     if (ch === 92 && i + 1 < end) {
-      const esc28 = src.charCodeAt(i + 1);
+      const esc29 = src.charCodeAt(i + 1);
       let decoded = "";
       let advance = 2;
-      if (esc28 === 110) decoded = "\n";
-      else if (esc28 === 114) decoded = "\r";
-      else if (esc28 === 116) decoded = "	";
-      else if (esc28 === 98) decoded = "\b";
-      else if (esc28 === 102) decoded = "\f";
-      else if (esc28 === 118) decoded = "\v";
-      else if (esc28 === 48) decoded = "\0";
-      else if (esc28 === 10) decoded = "";
-      else if (esc28 === 13) {
+      if (esc29 === 110) decoded = "\n";
+      else if (esc29 === 114) decoded = "\r";
+      else if (esc29 === 116) decoded = "	";
+      else if (esc29 === 98) decoded = "\b";
+      else if (esc29 === 102) decoded = "\f";
+      else if (esc29 === 118) decoded = "\v";
+      else if (esc29 === 48) decoded = "\0";
+      else if (esc29 === 10) decoded = "";
+      else if (esc29 === 13) {
         decoded = "";
         if (i + 2 < end && src.charCodeAt(i + 2) === 10) advance = 3;
-      } else if (esc28 === 120 && i + 3 < end) {
+      } else if (esc29 === 120 && i + 3 < end) {
         const h1 = src.charCodeAt(i + 2);
         const h2 = src.charCodeAt(i + 3);
         if (isHexDigit(h1) && isHexDigit(h2)) {
@@ -101511,7 +104263,7 @@ function parseJsStringLiteral(src, start2, end) {
         } else {
           decoded = "x";
         }
-      } else if (esc28 === 117) {
+      } else if (esc29 === 117) {
         if (i + 2 < end && src.charCodeAt(i + 2) === 123) {
           const closeBrace = src.indexOf("}", i + 3);
           if (closeBrace !== -1 && closeBrace < end && closeBrace - (i + 3) >= 1 && closeBrace - (i + 3) <= 6) {
@@ -113617,11 +116369,2413 @@ function notifyDone(info, opts) {
   return done;
 }
 
+// src/hosts/sillytavern/mother-pack-store.ts
+var MOTHER_PACK_DB_NAME = "canon-mother-packs-v1";
+var MOTHER_PACK_STORE_NAME = "packs";
+var MOTHER_PACK_DB_VERSION = 1;
+var INDEX_BY_OWNER = "byOwner";
+var INDEX_BY_OWNER_HASH = "byOwnerHash";
+var VALID_SOURCE_KINDS = /* @__PURE__ */ new Set(["current", "library", "upload", "studio"]);
+var HEX_COLOR_RE2 = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+var WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+var MAX_REPORTED_ERRORS = 20;
+var memoryFallback = /* @__PURE__ */ new Map();
+var failedIdbRef = null;
+function makeStorageKey(owner, id2) {
+  return `${owner}:${id2}`;
+}
+function utf8ByteLength4(text2) {
+  return new TextEncoder().encode(text2).length;
+}
+function isValidColorHex(value) {
+  return typeof value === "string" && HEX_COLOR_RE2.test(value.trim());
+}
+function sanitizeSourceKind(value) {
+  return typeof value === "string" && VALID_SOURCE_KINDS.has(value) ? value : "upload";
+}
+function sanitizeTags(tags) {
+  if (!Array.isArray(tags)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const item3 of tags) {
+    if (typeof item3 !== "string") continue;
+    const cleaned = item3.trim();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+  }
+  return out;
+}
+function formatCoverageLabel(start2, end, originLabel3) {
+  if (!Number.isFinite(start2) || !Number.isFinite(end)) return "";
+  const origin = parseOriginLabel(originLabel3);
+  const lo = formatTick(start2, origin);
+  const hi = formatTick(end, origin);
+  return start2 === end ? lo : `${lo} \u2013 ${hi}`;
+}
+function toMeta(rec) {
+  return {
+    id: rec.id,
+    owner: rec.owner,
+    hash: rec.hash,
+    packId: rec.packId,
+    version: rec.version,
+    title: rec.title,
+    language: rec.language,
+    size: rec.size,
+    entityCount: rec.entityCount,
+    eventCount: rec.eventCount,
+    coverageStart: rec.coverageStart,
+    coverageEnd: rec.coverageEnd,
+    coverageLabel: rec.coverageLabel,
+    originLabel: rec.originLabel,
+    colorHex: rec.colorHex,
+    tags: [...rec.tags],
+    sourceKind: rec.sourceKind,
+    savedAt: rec.savedAt,
+    updatedAt: rec.updatedAt
+  };
+}
+function toRecord(rec) {
+  return {
+    ...toMeta(rec),
+    packText: rec.packText
+  };
+}
+function sortMetas(list2) {
+  return list2.sort((a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+}
+function localizeValidationIssue(issue2) {
+  const msg = String(issue2.message || "").trim();
+  const path2 = String(issue2.path || "").trim();
+  if (/^Not valid UTF-8 JSON:/i.test(msg)) {
+    const detail = msg.replace(/^Not valid UTF-8 JSON:\s*/i, "").trim();
+    return detail ? `JSON \u683C\u5F0F\u65E0\u6548\uFF0C\u65E0\u6CD5\u89E3\u6790\uFF1A${detail}` : "JSON \u683C\u5F0F\u65E0\u6548\uFF0C\u65E0\u6CD5\u89E3\u6790\u3002";
+  }
+  if (/World Info\s*\(lorebook\)/i.test(msg)) {
+    return "\u8FD9\u662F SillyTavern \u4E16\u754C\u4E66\uFF08Lorebook\uFF09\u5BFC\u51FA\u6587\u4EF6\uFF0C\u5E76\u975E .canon.json \u5386\u53F2\u5305\uFF1B\u8BF7\u5148\u5728\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u6784\u5EFA\u5386\u53F2\u5305\u3002";
+  }
+  if (/schema_version\s*1\.0\.0/i.test(msg)) {
+    return "\u8BE5\u5386\u53F2\u5305\u4E3A\u65E7\u7248\u683C\u5F0F\uFF08schema_version 1.0.0\uFF09\uFF0C\u8BF7\u91CD\u65B0\u6784\u5EFA\u4E3A 2.0.0 \u7248\u672C\u540E\u518D\u6536\u5F55\u3002";
+  }
+  if (/^schema:\s*/i.test(msg)) {
+    const detail = msg.replace(/^schema:\s*/i, "").trim();
+    return path2 && path2 !== "/" ? `\u5386\u53F2\u5305\u7ED3\u6784\u6821\u9A8C\u5931\u8D25\uFF08${path2}\uFF09\uFF1A${detail}` : `\u5386\u53F2\u5305\u7ED3\u6784\u6821\u9A8C\u5931\u8D25\uFF1A${detail}`;
+  }
+  return path2 && path2 !== "/" ? `\u5386\u53F2\u5305\u8BED\u4E49\u6821\u9A8C\u5931\u8D25\uFF08${path2}\uFF09\uFF1A${msg}` : `\u5386\u53F2\u5305\u8BED\u4E49\u6821\u9A8C\u5931\u8D25\uFF1A${msg}`;
+}
+function formatValidationErrors(issues) {
+  if (!Array.isArray(issues) || !issues.length) {
+    return ["\u5386\u53F2\u5305\u6821\u9A8C\u672A\u901A\u8FC7\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u662F\u5426\u4E3A\u6709\u6548\u7684 .canon.json \u5386\u53F2\u5305\u3002"];
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  let hidden2 = 0;
+  for (const issue2 of issues) {
+    const text2 = localizeValidationIssue(issue2);
+    if (seen.has(text2)) continue;
+    seen.add(text2);
+    if (out.length < MAX_REPORTED_ERRORS) out.push(text2);
+    else hidden2++;
+  }
+  if (hidden2 > 0) out.push(`\u5176\u4F59 ${hidden2} \u9879\u6821\u9A8C\u9519\u8BEF\u5DF2\u7701\u7565\u3002`);
+  return out.length ? out : ["\u5386\u53F2\u5305\u6821\u9A8C\u672A\u901A\u8FC7\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u662F\u5426\u4E3A\u6709\u6548\u7684 .canon.json \u5386\u53F2\u5305\u3002"];
+}
+function availableIndexedDb() {
+  try {
+    const idb = globalThis.indexedDB;
+    if (!idb || typeof idb.open !== "function") return null;
+    if (failedIdbRef === idb) return null;
+    return idb;
+  } catch {
+    return null;
+  }
+}
+function idbOnlyKey(key2) {
+  if (typeof IDBKeyRange !== "undefined" && typeof IDBKeyRange.only === "function") {
+    return IDBKeyRange.only(key2);
+  }
+  return key2;
+}
+function openMotherPackDb(idb) {
+  return new Promise((resolve, reject) => {
+    let req;
+    try {
+      req = idb.open(MOTHER_PACK_DB_NAME, MOTHER_PACK_DB_VERSION);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    req.onupgradeneeded = () => {
+      try {
+        const db = req.result;
+        const store = db.objectStoreNames.contains(MOTHER_PACK_STORE_NAME) ? req.transaction.objectStore(MOTHER_PACK_STORE_NAME) : db.createObjectStore(MOTHER_PACK_STORE_NAME, { keyPath: "storageKey" });
+        if (!store.indexNames.contains(INDEX_BY_OWNER)) {
+          store.createIndex(INDEX_BY_OWNER, "owner", { unique: false });
+        }
+        if (!store.indexNames.contains(INDEX_BY_OWNER_HASH)) {
+          store.createIndex(INDEX_BY_OWNER_HASH, ["owner", "hash"], { unique: false });
+        }
+      } catch (err) {
+        reject(err);
+      }
+    };
+    req.onerror = () => reject(req.error ?? new Error("Failed to open Mother Pack IndexedDB"));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {
+        }
+      };
+      resolve(db);
+    };
+  });
+}
+function runIdbTransaction(idb, mode, fn) {
+  return openMotherPackDb(idb).then(
+    (db) => new Promise((resolve, reject) => {
+      let settled = false;
+      let hasResult = false;
+      let resultValue;
+      let txCompleted = false;
+      let closed = false;
+      const closeDb = () => {
+        if (closed) return;
+        closed = true;
+        try {
+          db.close();
+        } catch {
+        }
+      };
+      const finishOk = () => {
+        if (settled || !hasResult || !txCompleted) return;
+        settled = true;
+        closeDb();
+        resolve(resultValue);
+      };
+      const finishErr = (err) => {
+        if (settled) return;
+        settled = true;
+        closeDb();
+        reject(err);
+      };
+      let tx;
+      let store;
+      try {
+        tx = db.transaction(MOTHER_PACK_STORE_NAME, mode);
+        store = tx.objectStore(MOTHER_PACK_STORE_NAME);
+      } catch (err) {
+        finishErr(err);
+        return;
+      }
+      tx.oncomplete = () => {
+        txCompleted = true;
+        finishOk();
+      };
+      tx.onerror = () => finishErr(tx.error ?? new Error("IndexedDB transaction failed"));
+      tx.onabort = () => finishErr(tx.error ?? new Error("IndexedDB transaction aborted"));
+      const done = (val) => {
+        resultValue = val;
+        hasResult = true;
+        finishOk();
+      };
+      const fail2 = (err) => {
+        try {
+          tx.abort();
+        } catch {
+        }
+        finishErr(err);
+      };
+      try {
+        fn(store, done, fail2);
+      } catch (err) {
+        fail2(err);
+      }
+    })
+  );
+}
+async function withStore(mode, idbOp, memoryOp) {
+  const idb = availableIndexedDb();
+  if (!idb) return memoryOp();
+  try {
+    return await runIdbTransaction(idb, mode, idbOp);
+  } catch {
+    failedIdbRef = idb;
+    return memoryOp();
+  }
+}
+function findByOwnerHashInMemory(owner, hash) {
+  for (const rec of memoryFallback.values()) {
+    if (rec.owner === owner && rec.hash === hash) return rec;
+  }
+  return null;
+}
+function countByOwnerInMemory(owner) {
+  let count2 = 0;
+  for (const rec of memoryFallback.values()) {
+    if (rec.owner === owner) count2++;
+  }
+  return count2;
+}
+function findByOwnerHashInStore(store, owner, hash, onFound, onFail) {
+  if (store.indexNames.contains(INDEX_BY_OWNER_HASH)) {
+    const req2 = store.index(INDEX_BY_OWNER_HASH).get(idbOnlyKey([owner, hash]));
+    req2.onerror = () => onFail(req2.error ?? new Error("Lookup by owner+hash failed"));
+    req2.onsuccess = () => {
+      try {
+        const found = req2.result;
+        onFound(found && found.owner === owner && found.hash === hash ? found : null);
+      } catch (err) {
+        onFail(err);
+      }
+    };
+    return;
+  }
+  const req = store.indexNames.contains(INDEX_BY_OWNER) ? store.index(INDEX_BY_OWNER).openCursor(idbOnlyKey(owner)) : store.openCursor();
+  req.onerror = () => onFail(req.error ?? new Error("Cursor lookup failed"));
+  req.onsuccess = () => {
+    try {
+      const cursor = req.result;
+      if (!cursor) {
+        onFound(null);
+        return;
+      }
+      const val = cursor.value;
+      if (val && val.owner === owner && val.hash === hash) {
+        onFound(val);
+        return;
+      }
+      cursor.continue();
+    } catch (err) {
+      onFail(err);
+    }
+  };
+}
+function countByOwnerInStore(store, owner, onCount, onFail) {
+  if (store.indexNames.contains(INDEX_BY_OWNER)) {
+    const req2 = store.index(INDEX_BY_OWNER).count(idbOnlyKey(owner));
+    req2.onerror = () => onFail(req2.error ?? new Error("Count by owner failed"));
+    req2.onsuccess = () => {
+      try {
+        onCount(typeof req2.result === "number" ? req2.result : 0);
+      } catch (err) {
+        onFail(err);
+      }
+    };
+    return;
+  }
+  let count2 = 0;
+  const req = store.openCursor();
+  req.onerror = () => onFail(req.error ?? new Error("Cursor count failed"));
+  req.onsuccess = () => {
+    try {
+      const cursor = req.result;
+      if (!cursor) {
+        onCount(count2);
+        return;
+      }
+      const val = cursor.value;
+      if (val && val.owner === owner) count2++;
+      cursor.continue();
+    } catch (err) {
+      onFail(err);
+    }
+  };
+}
+function generateUniquePackIdInMemory(owner) {
+  let candidate2 = newId("mp");
+  while (memoryFallback.has(makeStorageKey(owner, candidate2))) {
+    candidate2 = newId("mp");
+  }
+  return candidate2;
+}
+function allocateUniqueIdInStore(store, owner, onReady, onFail) {
+  const attempt = () => {
+    const candidate2 = newId("mp");
+    const req = store.get(makeStorageKey(owner, candidate2));
+    req.onerror = () => onFail(req.error ?? new Error("ID collision check failed"));
+    req.onsuccess = () => {
+      try {
+        if (req.result) attempt();
+        else onReady(candidate2);
+      } catch (err) {
+        onFail(err);
+      }
+    };
+  };
+  attempt();
+}
+function resolveMotherPackOwner(explicitOwner) {
+  if (typeof explicitOwner === "string" && explicitOwner.trim()) {
+    return explicitOwner.trim();
+  }
+  try {
+    const current = account();
+    if (typeof current === "string" && current.trim()) {
+      return current.trim();
+    }
+  } catch {
+  }
+  return "local";
+}
+async function listMotherPacks(owner) {
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  const metas = await withStore(
+    "readonly",
+    (store, done, fail2) => {
+      const out = [];
+      const req = store.indexNames.contains(INDEX_BY_OWNER) ? store.index(INDEX_BY_OWNER).openCursor(idbOnlyKey(effectiveOwner)) : store.openCursor();
+      req.onerror = () => fail2(req.error ?? new Error("Failed to list mother packs"));
+      req.onsuccess = () => {
+        try {
+          const cursor = req.result;
+          if (!cursor) {
+            done(out);
+            return;
+          }
+          const rec = cursor.value;
+          if (rec && rec.owner === effectiveOwner) {
+            out.push(toMeta(rec));
+          }
+          cursor.continue();
+        } catch (err) {
+          fail2(err);
+        }
+      };
+    },
+    () => {
+      const out = [];
+      for (const rec of memoryFallback.values()) {
+        if (rec.owner === effectiveOwner) out.push(toMeta(rec));
+      }
+      return out;
+    }
+  );
+  return sortMetas(metas);
+}
+async function getMotherPack(id2, owner) {
+  if (typeof id2 !== "string" || !id2.trim()) return null;
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  const storageKey = makeStorageKey(effectiveOwner, id2);
+  return withStore(
+    "readonly",
+    (store, done, fail2) => {
+      const req = store.get(storageKey);
+      req.onerror = () => fail2(req.error ?? new Error("Failed to read mother pack"));
+      req.onsuccess = () => {
+        try {
+          const rec = req.result;
+          if (!rec || rec.owner !== effectiveOwner || rec.id !== id2) {
+            done(null);
+            return;
+          }
+          done(toRecord(rec));
+        } catch (err) {
+          fail2(err);
+        }
+      };
+    },
+    () => {
+      const rec = memoryFallback.get(storageKey);
+      if (!rec || rec.owner !== effectiveOwner || rec.id !== id2) return null;
+      return toRecord(rec);
+    }
+  );
+}
+async function saveMotherPack(packText, opts) {
+  if (typeof packText !== "string" || !packText.trim()) {
+    return { ok: false, errors: ["\u5386\u53F2\u5305\u5185\u5BB9\u4E3A\u7A7A\uFF0C\u8BF7\u5148\u9009\u62E9\u6216\u7C98\u8D34\u6709\u6548\u7684 .canon.json \u5386\u53F2\u5305\u3002"] };
+  }
+  const validation = validatePackText(packText);
+  if (!validation.ok || !validation.loaded) {
+    return { ok: false, errors: formatValidationErrors(validation.errors) };
+  }
+  const loaded = validation.loaded;
+  const pack2 = loaded.pack;
+  const effectiveOwner = resolveMotherPackOwner(opts?.owner);
+  const now = Date.now();
+  const originLabel3 = String(pack2.calendar?.origin_label ?? "").trim();
+  const coverageStart = loaded.coverage.start;
+  const coverageEnd = loaded.coverage.end;
+  const coverageLabel = formatCoverageLabel(coverageStart, coverageEnd, originLabel3);
+  const size2 = utf8ByteLength4(packText);
+  const defaultTitle = String(pack2.title || "").trim() || String(pack2.pack_id || "").trim() || "\u672A\u547D\u540D\u4E16\u754C";
+  const explicitTitle = typeof opts?.title === "string" && opts.title.trim() ? opts.title.trim() : void 0;
+  const explicitColor = isValidColorHex(opts?.colorHex) ? opts.colorHex.trim() : void 0;
+  const explicitTags = opts?.tags !== void 0 ? sanitizeTags(opts.tags) : void 0;
+  const sourceKind = sanitizeSourceKind(opts?.sourceKind);
+  const buildUpdated = (existing) => ({
+    ...existing,
+    storageKey: makeStorageKey(effectiveOwner, existing.id),
+    owner: effectiveOwner,
+    hash: loaded.hash,
+    packId: String(pack2.pack_id || ""),
+    version: String(pack2.pack_version || ""),
+    title: explicitTitle ?? (existing.title || defaultTitle),
+    language: String(pack2.language || ""),
+    size: size2,
+    entityCount: pack2.entities.length,
+    eventCount: pack2.events.length,
+    coverageStart,
+    coverageEnd,
+    coverageLabel,
+    originLabel: originLabel3,
+    colorHex: explicitColor ?? existing.colorHex,
+    tags: explicitTags ?? [...existing.tags],
+    sourceKind: existing.sourceKind || sourceKind,
+    savedAt: existing.savedAt,
+    updatedAt: Math.max(now, existing.updatedAt),
+    packText
+  });
+  const buildCreated = (id2, existingCount) => ({
+    storageKey: makeStorageKey(effectiveOwner, id2),
+    id: id2,
+    owner: effectiveOwner,
+    hash: loaded.hash,
+    packId: String(pack2.pack_id || ""),
+    version: String(pack2.pack_version || ""),
+    title: explicitTitle ?? defaultTitle,
+    language: String(pack2.language || ""),
+    size: size2,
+    entityCount: pack2.entities.length,
+    eventCount: pack2.events.length,
+    coverageStart,
+    coverageEnd,
+    coverageLabel,
+    originLabel: originLabel3,
+    colorHex: explicitColor ?? DEFAULT_WORLD_COLORS[existingCount % DEFAULT_WORLD_COLORS.length],
+    tags: explicitTags ?? [],
+    sourceKind,
+    savedAt: now,
+    updatedAt: now,
+    packText
+  });
+  const saved = await withStore(
+    "readwrite",
+    (store, done, fail2) => {
+      findByOwnerHashInStore(
+        store,
+        effectiveOwner,
+        loaded.hash,
+        (existing) => {
+          if (existing) {
+            const updated = buildUpdated(existing);
+            const putReq = store.put(updated);
+            putReq.onerror = () => fail2(putReq.error ?? new Error("Failed to update mother pack"));
+            putReq.onsuccess = () => done({ meta: toMeta(updated), deduplicated: true });
+            return;
+          }
+          countByOwnerInStore(
+            store,
+            effectiveOwner,
+            (existingCount) => {
+              allocateUniqueIdInStore(
+                store,
+                effectiveOwner,
+                (id2) => {
+                  const created = buildCreated(id2, existingCount);
+                  const putReq = store.put(created);
+                  putReq.onerror = () => fail2(putReq.error ?? new Error("Failed to save mother pack"));
+                  putReq.onsuccess = () => done({ meta: toMeta(created), deduplicated: false });
+                },
+                fail2
+              );
+            },
+            fail2
+          );
+        },
+        fail2
+      );
+    },
+    () => {
+      const existing = findByOwnerHashInMemory(effectiveOwner, loaded.hash);
+      if (existing) {
+        const updated = buildUpdated(existing);
+        memoryFallback.set(updated.storageKey, updated);
+        return { meta: toMeta(updated), deduplicated: true };
+      }
+      const existingCount = countByOwnerInMemory(effectiveOwner);
+      const id2 = generateUniquePackIdInMemory(effectiveOwner);
+      const created = buildCreated(id2, existingCount);
+      memoryFallback.set(created.storageKey, created);
+      return { meta: toMeta(created), deduplicated: false };
+    }
+  );
+  return { ok: true, meta: saved.meta, deduplicated: saved.deduplicated };
+}
+async function updateMotherPackMeta(id2, patch, owner) {
+  if (typeof id2 !== "string" || !id2.trim()) return null;
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  const storageKey = makeStorageKey(effectiveOwner, id2);
+  const applyPatch = (existing) => {
+    const nextTitle = typeof patch?.title === "string" && patch.title.trim() ? patch.title.trim() : existing.title;
+    const nextColor = isValidColorHex(patch?.colorHex) ? patch.colorHex.trim() : existing.colorHex;
+    const nextTags = patch?.tags !== void 0 ? sanitizeTags(patch.tags) : [...existing.tags];
+    return {
+      ...existing,
+      title: nextTitle,
+      colorHex: nextColor,
+      tags: nextTags,
+      updatedAt: Math.max(Date.now(), existing.updatedAt)
+    };
+  };
+  return withStore(
+    "readwrite",
+    (store, done, fail2) => {
+      const getReq = store.get(storageKey);
+      getReq.onerror = () => fail2(getReq.error ?? new Error("Failed to load mother pack for update"));
+      getReq.onsuccess = () => {
+        try {
+          const existing = getReq.result;
+          if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) {
+            done(null);
+            return;
+          }
+          const updated = applyPatch(existing);
+          const putReq = store.put(updated);
+          putReq.onerror = () => fail2(putReq.error ?? new Error("Failed to persist mother pack metadata"));
+          putReq.onsuccess = () => done(toMeta(updated));
+        } catch (err) {
+          fail2(err);
+        }
+      };
+    },
+    () => {
+      const existing = memoryFallback.get(storageKey);
+      if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) return null;
+      const updated = applyPatch(existing);
+      memoryFallback.set(storageKey, updated);
+      return toMeta(updated);
+    }
+  );
+}
+async function removeMotherPack(id2, owner) {
+  if (typeof id2 !== "string" || !id2.trim()) return false;
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  const storageKey = makeStorageKey(effectiveOwner, id2);
+  return withStore(
+    "readwrite",
+    (store, done, fail2) => {
+      const getReq = store.get(storageKey);
+      getReq.onerror = () => fail2(getReq.error ?? new Error("Failed to check mother pack before removal"));
+      getReq.onsuccess = () => {
+        try {
+          const existing = getReq.result;
+          if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) {
+            done(false);
+            return;
+          }
+          const delReq = store.delete(storageKey);
+          delReq.onerror = () => fail2(delReq.error ?? new Error("Failed to delete mother pack"));
+          delReq.onsuccess = () => done(true);
+        } catch (err) {
+          fail2(err);
+        }
+      };
+    },
+    () => {
+      const existing = memoryFallback.get(storageKey);
+      if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) return false;
+      return memoryFallback.delete(storageKey);
+    }
+  );
+}
+async function importFromStLibrary(entry2, opts) {
+  if (!entry2 || typeof entry2.file !== "string" || !entry2.file.trim()) {
+    return { ok: false, errors: ["\u65E0\u6548\u7684\u9152\u9986\u8D44\u6599\u5E93\u6761\u76EE\uFF0C\u7F3A\u5C11\u5386\u53F2\u5305\u6587\u4EF6\u8DEF\u5F84\u3002"] };
+  }
+  let packText;
+  try {
+    packText = await loadFromLibrary(entry2);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err ?? "\u672A\u77E5\u9519\u8BEF");
+    return { ok: false, errors: [`\u8BFB\u53D6\u9152\u9986\u8D44\u6599\u5E93\u5386\u53F2\u5305\u5931\u8D25\uFF1A${detail}`] };
+  }
+  return saveMotherPack(packText, { ...opts, sourceKind: "library" });
+}
+function sanitizeFilenameSegment(raw2, maxLen, allowDot) {
+  const text2 = String(raw2 ?? "").trim();
+  if (!text2) return "";
+  const cleaned = (allowDot ? text2.replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/\.{2,}/g, ".") : text2.replace(/[^\p{L}\p{N}_-]+/gu, "_")).replace(/_+/g, "_").replace(/-+/g, "-").replace(/^[._-]+|[._-]+$/g, "").slice(0, maxLen).replace(/^[._-]+|[._-]+$/g, "");
+  return cleaned;
+}
+function exportMotherPackFilename(meta) {
+  const titlePart = sanitizeFilenameSegment(meta?.title, 48, false);
+  const idPart = sanitizeFilenameSegment(meta?.packId, 32, false);
+  const verPart = sanitizeFilenameSegment(meta?.version, 24, true);
+  const parts2 = [];
+  if (titlePart) parts2.push(titlePart);
+  if (idPart && idPart.toLowerCase() !== titlePart.toLowerCase()) parts2.push(idPart);
+  if (!parts2.length) parts2.push("mother-pack");
+  if (verPart) parts2.push(verPart);
+  let stem2 = parts2.join("-");
+  if (WINDOWS_RESERVED_RE.test(stem2.split(".")[0] || "")) {
+    stem2 = `pack-${stem2}`;
+  }
+  return `${stem2}.canon.json`;
+}
+
+// src/hosts/sillytavern/world-convergence-ui.ts
+var MODAL_ID = "ce-convergence";
+var MINUTES_PER_DAY = 1440;
+var MAX_TOTAL_WORLDS = 4;
+var CLOSE_ICON4 = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+var activeCloseFn = null;
+function isEn() {
+  return getLang() === "en";
+}
+function tr3(zh, en) {
+  return isEn() ? en : zh;
+}
+function tf2(key2, vars) {
+  let out = t(key2);
+  for (const [k, v] of Object.entries(vars)) {
+    out = out.replaceAll(`{${k}}`, String(v));
+  }
+  return out;
+}
+function esc20(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[c]);
+}
+function triggerDownload(filename, content) {
+  if (typeof document === "undefined") return;
+  const a = document.createElement("a");
+  const blob = new Blob([content], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+    }
+    a.remove();
+  }, 1e3);
+}
+function formatTickClean(tick2, origin) {
+  const full = formatTick(tick2, origin);
+  return origin ? full.replace(/ \(D-?\d+\)$/, "") : full;
+}
+function formatTickReadable(tick2, origin) {
+  if (origin) return formatTick(tick2, origin);
+  const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
+  const rem = tick2 - day3 * MINUTES_PER_DAY;
+  const hh = String(Math.floor(rem / 60)).padStart(2, "0");
+  const mm = String(rem % 60).padStart(2, "0");
+  return isEn() ? `Day ${day3} ${hh}:${mm}` : `\u7B2C ${day3} \u5929 ${hh}:${mm}`;
+}
+function parseFlexibleTickInput(raw2, origin) {
+  const s = String(raw2 ?? "").trim();
+  if (!s) return null;
+  const directTick = parseTickLabel(s);
+  if (directTick !== null) return directTick;
+  const zhDay = s.match(/^(?:第\s*|d(?:ay)?\s*)(-?\d+)\s*(?:天|日)?(?:\s+(\d{1,2}):(\d{2}))?$/i);
+  if (zhDay) {
+    const day3 = Number(zhDay[1]);
+    const hh = zhDay[2] !== void 0 ? Number(zhDay[2]) : 8;
+    const mm = zhDay[3] !== void 0 ? Number(zhDay[3]) : 0;
+    if (Number.isFinite(day3) && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return day3 * MINUTES_PER_DAY + hh * 60 + mm;
+    }
+    return null;
+  }
+  const normalizedDate = s.replace(/(\d{1,6})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/, "$1-$2-$3").replace(/(\d{1,6})\/(\d{1,2})\/(\d{1,2})/, "$1-$2-$3");
+  const dateTick = parseDateLabel(normalizedDate, origin);
+  if (dateTick !== null) return dateTick;
+  const plainDay = s.match(/^(-?\d+)$/);
+  if (plainDay) {
+    const day3 = Number(plainDay[1]);
+    if (Number.isFinite(day3)) return day3 * MINUTES_PER_DAY + 480;
+  }
+  return null;
+}
+function sourceKindLabel(kind) {
+  if (isEn()) {
+    if (kind === "current") return "Current chat";
+    if (kind === "library") return "Pack library";
+    if (kind === "studio") return "Forged / Studio";
+    return "Local upload";
+  }
+  if (kind === "current") return "\u5F53\u524D\u5C40\u6536\u5F55";
+  if (kind === "library") return "\u5386\u53F2\u5305\u5E93";
+  if (kind === "studio") return "\u5DE5\u4F5C\u53F0\u5408\u6210";
+  return "\u672C\u5730\u4E0A\u4F20";
+}
+function formatOffsetPlain(offsetMinutes) {
+  const roundedDays = Math.round(offsetMinutes / MINUTES_PER_DAY * 10) / 10;
+  if (Math.abs(offsetMinutes) < 1) {
+    return tr3("\u540C\u6B65\u5BF9\u9F50\uFF08\u4E0D\u5E73\u79FB\u5929\u6570\uFF09", "Aligned directly (0 day shift)");
+  }
+  if (offsetMinutes > 0) {
+    return tr3(`\u526F\u4E16\u754C\u65F6\u95F4\u7EBF\u6574\u4F53\u5EF6\u540E ${roundedDays} \u5929`, `Secondary timeline shifted +${roundedDays} days later`);
+  }
+  return tr3(`\u526F\u4E16\u754C\u65F6\u95F4\u7EBF\u6574\u4F53\u63D0\u524D ${Math.abs(roundedDays)} \u5929`, `Secondary timeline shifted ${Math.abs(roundedDays)} days earlier`);
+}
+function localizeWeaveIssue(issue2) {
+  const msg = String(issue2.message || "").trim();
+  if (!isEn()) {
+    if (/Expected 1 to \d+ worlds/i.test(msg)) return "\u4E16\u754C\u6570\u91CF\u987B\u5728 1 \u5230 4 \u4E2A\u4E4B\u95F4\u3002";
+    if (/Expected exactly 1 primary world/i.test(msg)) return "\u9700\u8981\u4E14\u53EA\u80FD\u6307\u5B9A 1 \u4E2A\u4E3B\u4E16\u754C\u3002";
+    if (/Duplicate worldKey/i.test(msg)) return "\u5B58\u5728\u91CD\u590D\u7684\u4E16\u754C\u6807\u8BC6\uFF0C\u8BF7\u8C03\u6574\u526F\u4E16\u754C\u540D\u79F0\u6216\u79FB\u9664\u91CD\u590D\u9879\u3002";
+    if (/atTick must be a finite number/i.test(msg)) return "\u878D\u5408\u53D1\u751F\u65F6\u523B\u683C\u5F0F\u6709\u8BEF\uFF0C\u8BF7\u8F93\u5165\u6709\u6548\u7684\u65E5\u671F\u6216\u5929\u6570\u3002";
+    if (/schema:\s*/i.test(msg)) {
+      return `\u5408\u5305\u7ED3\u6784\u68C0\u67E5\u672A\u901A\u8FC7\uFF1A${msg.replace(/^schema:\s*/i, "")}`;
+    }
+    return msg || "\u5408\u5305\u6821\u9A8C\u53D1\u73B0\u5F02\u5E38\uFF0C\u8BF7\u68C0\u67E5\u4E16\u754C\u5305\u5B8C\u6574\u6027\u3002";
+  }
+  return msg || "Validation reported an issue.";
+}
+function formatErrorMessage(err) {
+  if (err instanceof Error && err.message) return err.message;
+  return String(err ?? tr3("\u672A\u77E5\u9519\u8BEF", "Unknown error"));
+}
+function pickNextColor(currentHex) {
+  const idx = DEFAULT_WORLD_COLORS.findIndex((c) => c.toLowerCase() === String(currentHex || "").toLowerCase());
+  return DEFAULT_WORLD_COLORS[(idx + 1 + DEFAULT_WORLD_COLORS.length) % DEFAULT_WORLD_COLORS.length];
+}
+function pickUnusedColor(usedColors, fallbackIndex) {
+  const used = new Set([...usedColors].map((c) => c.toLowerCase()));
+  for (const hex of DEFAULT_WORLD_COLORS) {
+    if (!used.has(hex.toLowerCase())) return hex;
+  }
+  return DEFAULT_WORLD_COLORS[fallbackIndex % DEFAULT_WORLD_COLORS.length];
+}
+function allocateWorldKey(rawBase, usedKeys, index) {
+  let candidate2 = normalizeWorldKey(rawBase, index);
+  let seq = index;
+  while (usedKeys.has(candidate2)) {
+    seq++;
+    candidate2 = normalizeWorldKey(`w${seq}`, seq);
+  }
+  usedKeys.add(candidate2);
+  return candidate2;
+}
+function closeWorldConvergenceModal() {
+  activeCloseFn?.();
+}
+function openWorldConvergenceModal(opts) {
+  closeWorldConvergenceModal();
+  const { engine: engine2 } = opts;
+  const priorFocus = typeof document !== "undefined" ? document.activeElement : null;
+  let fallbackCurrentPackJson = null;
+  const readCurrentCampaignInfo = () => {
+    const camp = engine2.campaign?.() ?? null;
+    const directPackJson = typeof engine2.currentPackJson === "function" ? engine2.currentPackJson() : null;
+    const packJson = directPackJson || fallbackCurrentPackJson;
+    const conv = typeof engine2.getConvergence === "function" ? engine2.getConvergence() : null;
+    let loaded = null;
+    if (packJson) {
+      const v = validatePackText(packJson);
+      if (v.ok && v.loaded) loaded = v.loaded;
+    }
+    const origin = loaded ? parseOriginLabel(loaded.pack.calendar?.origin_label) : camp?.binding?.originDate ?? null;
+    const nowTick = (() => {
+      try {
+        const n = engine2.storyNow?.();
+        if (typeof n === "number" && Number.isFinite(n)) return n;
+      } catch {
+      }
+      if (camp?.binding?.startTick !== void 0) return camp.binding.startTick;
+      if (loaded) return loaded.coverage.start;
+      return 480;
+    })();
+    const startTick = camp?.binding?.startTick ?? loaded?.coverage.start ?? 0;
+    return {
+      camp,
+      enabled: Boolean(camp?.enabled && loaded),
+      canCapture: Boolean(packJson && loaded),
+      packJson,
+      loaded,
+      origin,
+      nowTick,
+      startTick,
+      existingConv: conv
+    };
+  };
+  let curInfo = readCurrentCampaignInfo();
+  let activeTab = opts.initialTab ?? "library";
+  let forgeMode = curInfo.enabled ? "midgame" : "new";
+  let userPickedNewPrimary = false;
+  let motherPacks = [];
+  let libraryLoading = true;
+  let libSearch = "";
+  let importDrawerOpen = false;
+  let pendingDeleteId = null;
+  let feedback = null;
+  const loadedPackCache = /* @__PURE__ */ new Map();
+  let newPrimaryMotherId = "";
+  let newPrimaryLabel = "";
+  let newPrimaryColor = DEFAULT_WORLD_COLORS[0];
+  let customMergedTitle = "";
+  let secondaryDrafts = [];
+  let slotSeq = 0;
+  let preview3 = null;
+  let previewRunning = false;
+  let previewRunId = 0;
+  let previewTimer = null;
+  let backupDownloaded = false;
+  let busy = false;
+  let midGameReceipt = null;
+  let newPackReceipt = null;
+  const notify = (kind, text2) => {
+    feedback = { kind, text: text2 };
+    renderFeedback();
+    opts.toast?.(kind, text2);
+  };
+  const backdrop = document.createElement("div");
+  backdrop.id = MODAL_ID;
+  backdrop.className = "canon-modal-backdrop m26-backdrop";
+  const hiddenFileInput = document.createElement("input");
+  hiddenFileInput.type = "file";
+  hiddenFileInput.accept = ".json,application/json";
+  hiddenFileInput.hidden = true;
+  hiddenFileInput.className = "m26-file-input";
+  backdrop.innerHTML = `
+    <div class="m26-modal" role="dialog" aria-modal="true" aria-labelledby="m26-modal-title">
+      <header class="m26-header">
+        <div class="m26-head-text">
+          <h3 id="m26-modal-title" class="m26-title">${esc20(t("m26_modalTitle"))}</h3>
+          <p class="m26-subtitle">${esc20(t("m26_modalSubtitle"))}</p>
+        </div>
+        <button type="button" class="m26-close" data-m26-act="close" aria-label="${esc20(t("close"))}" title="${esc20(t("close"))}">${CLOSE_ICON4}</button>
+      </header>
+      <div class="m26-tabs" role="tablist" aria-label="${esc20(t("m26_modalTitle"))}">
+        <button type="button" class="m26-tab" role="tab" data-m26-tab="library" aria-selected="true">
+          <span>${esc20(t("m26_tabLibrary"))}</span>
+          <span class="m26-tab-badge" data-m26-lib-count>0</span>
+        </button>
+        <button type="button" class="m26-tab" role="tab" data-m26-tab="forge" aria-selected="false">
+          <span>${esc20(t("m26_tabForge"))}</span>
+          <span class="m26-tab-badge" data-m26-sub-count>0</span>
+        </button>
+      </div>
+      <div class="m26-feedback" data-m26-feedback role="status" hidden></div>
+      <div class="m26-body">
+        <section class="m26-pane" data-m26-pane="library" role="tabpanel">
+          <p class="m26-intro">${esc20(t("m26_libIntro"))}</p>
+          <div class="m26-lib-toolbar">
+            <button type="button" class="m26-btn m26-btn-primary" data-m26-act="capture-current" title="${esc20(t("m26_libCaptureCurrentTip"))}">${esc20(t("m26_libCaptureCurrent"))}</button>
+            <button type="button" class="m26-btn" data-m26-act="toggle-import-drawer" aria-expanded="false" title="${esc20(t("m26_libImportFromPacksTip"))}">${esc20(t("m26_libImportFromPacks"))}</button>
+            <button type="button" class="m26-btn" data-m26-act="upload-local" title="${esc20(t("m26_libUploadLocalTip"))}">${esc20(t("m26_libUploadLocal"))}</button>
+          </div>
+          <div class="m26-lib-note" data-m26-capture-hint hidden></div>
+          <div class="m26-import-drawer" data-m26-import-drawer hidden></div>
+          <div class="m26-search-row">
+            <input type="search" class="m26-input m26-lib-search" data-m26-lib-search placeholder="${esc20(t("m26_libSearchPlaceholder"))}" aria-label="${esc20(t("m26_libSearchPlaceholder"))}">
+          </div>
+          <div class="m26-pack-grid" data-m26-pack-grid></div>
+        </section>
+        <section class="m26-pane" data-m26-pane="forge" role="tabpanel" hidden>
+          <div class="m26-forge-root" data-m26-forge-root></div>
+          <div class="m26-preview-slot" data-m26-preview-slot></div>
+          <div class="m26-exec-slot" data-m26-exec-slot></div>
+        </section>
+      </div>
+    </div>
+  `;
+  backdrop.appendChild(hiddenFileInput);
+  const feedbackEl = backdrop.querySelector("[data-m26-feedback]");
+  const libCountBadge = backdrop.querySelector("[data-m26-lib-count]");
+  const subCountBadge = backdrop.querySelector("[data-m26-sub-count]");
+  const captureBtn = backdrop.querySelector('[data-m26-act="capture-current"]');
+  const captureHintEl = backdrop.querySelector("[data-m26-capture-hint]");
+  const importToggleBtn = backdrop.querySelector('[data-m26-act="toggle-import-drawer"]');
+  const importDrawerEl = backdrop.querySelector("[data-m26-import-drawer]");
+  const searchInput = backdrop.querySelector("[data-m26-lib-search]");
+  const packGridEl = backdrop.querySelector("[data-m26-pack-grid]");
+  const forgeRootEl = backdrop.querySelector("[data-m26-forge-root]");
+  const previewSlotEl = backdrop.querySelector("[data-m26-preview-slot]");
+  const execSlotEl = backdrop.querySelector("[data-m26-exec-slot]");
+  let cleaned = false;
+  const origRemove = backdrop.remove.bind(backdrop);
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (previewTimer) {
+      clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    document.removeEventListener("keydown", onKeyDown);
+    if (activeCloseFn === closeModal) activeCloseFn = null;
+  };
+  const closeModal = () => {
+    if (busy) return;
+    cleanup();
+    demoteTopLayer(backdrop);
+    origRemove();
+    priorFocus?.focus?.();
+  };
+  activeCloseFn = closeModal;
+  backdrop.remove = () => {
+    cleanup();
+    demoteTopLayer(backdrop);
+    origRemove();
+  };
+  const onKeyDown = (ev) => {
+    if (!backdrop.isConnected) {
+      cleanup();
+      return;
+    }
+    if (ev.key === "Escape" && !busy) {
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      closeModal();
+    }
+  };
+  document.addEventListener("keydown", onKeyDown);
+  function maxSecondaryAllowed() {
+    if (forgeMode === "midgame" && curInfo.existingConv?.worlds?.length) {
+      return Math.max(0, MAX_TOTAL_WORLDS - curInfo.existingConv.worlds.length);
+    }
+    return MAX_TOTAL_WORLDS - 1;
+  }
+  function usedWorldKeysSet(excludeSlotId) {
+    const used = /* @__PURE__ */ new Set(["main", "conv", "cross"]);
+    if (forgeMode === "midgame" && curInfo.existingConv?.worlds) {
+      for (const w of curInfo.existingConv.worlds) used.add(w.worldKey);
+    }
+    for (const s of secondaryDrafts) {
+      if (s.slotId !== excludeSlotId) used.add(s.worldKey);
+    }
+    return used;
+  }
+  function primaryOriginNow() {
+    if (forgeMode === "midgame") return curInfo.origin;
+    const loaded = newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId) : null;
+    if (loaded) return parseOriginLabel(loaded.pack.calendar?.origin_label);
+    const meta = motherPacks.find((m) => m.id === newPrimaryMotherId);
+    return meta ? parseOriginLabel(meta.originLabel) : null;
+  }
+  function primaryBaseTickNow() {
+    if (forgeMode === "midgame") return curInfo.nowTick;
+    const loaded = newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId) : null;
+    if (loaded) return loaded.coverage.start <= 480 ? 480 : loaded.coverage.start;
+    const meta = motherPacks.find((m) => m.id === newPrimaryMotherId);
+    if (meta && Number.isFinite(meta.coverageStart)) {
+      return meta.coverageStart <= 480 ? 480 : meta.coverageStart;
+    }
+    return 480;
+  }
+  function defaultAtInputForTiming(timing2) {
+    const origin = primaryOriginNow();
+    const base2 = primaryBaseTickNow();
+    let tick2 = base2;
+    if (timing2 === "past") {
+      const start2 = forgeMode === "midgame" ? curInfo.startTick : loadedPackCache.get(newPrimaryMotherId)?.coverage.start ?? base2;
+      tick2 = Math.min(base2 - MINUTES_PER_DAY, start2);
+    } else if (timing2 === "future") {
+      tick2 = base2 + 7 * MINUTES_PER_DAY;
+    }
+    return formatTickClean(tick2, origin);
+  }
+  async function ensureLoadedMotherPack(motherId) {
+    if (!motherId) return null;
+    const cached = loadedPackCache.get(motherId);
+    if (cached) return cached;
+    const rec = await getMotherPack(motherId);
+    if (!rec) return null;
+    const v = validatePackText(rec.packText);
+    if (!v.ok || !v.loaded) return null;
+    loadedPackCache.set(motherId, v.loaded);
+    return v.loaded;
+  }
+  function renderFeedback() {
+    if (!feedback) {
+      feedbackEl.hidden = true;
+      feedbackEl.textContent = "";
+      feedbackEl.className = "m26-feedback";
+      return;
+    }
+    feedbackEl.hidden = false;
+    feedbackEl.className = `m26-feedback is-${feedback.kind}`;
+    feedbackEl.setAttribute("role", feedback.kind === "error" ? "alert" : "status");
+    feedbackEl.textContent = feedback.text;
+  }
+  function renderTabs() {
+    libCountBadge.textContent = String(motherPacks.length);
+    subCountBadge.textContent = String(secondaryDrafts.length);
+    for (const btn7 of backdrop.querySelectorAll("[data-m26-tab]")) {
+      const tab = btn7.dataset.m26Tab;
+      const on = tab === activeTab;
+      btn7.classList.toggle("is-active", on);
+      btn7.setAttribute("aria-selected", String(on));
+    }
+    for (const pane of backdrop.querySelectorAll("[data-m26-pane]")) {
+      pane.hidden = pane.dataset.m26Pane !== activeTab;
+    }
+  }
+  function renderLibraryToolbarState() {
+    captureBtn.disabled = busy || !curInfo.canCapture;
+    if (!curInfo.canCapture) {
+      captureHintEl.hidden = false;
+      captureHintEl.textContent = t("m26_libNoCurrentCampaign");
+    } else {
+      captureHintEl.hidden = true;
+      captureHintEl.textContent = "";
+    }
+    importToggleBtn.setAttribute("aria-expanded", String(importDrawerOpen));
+    importDrawerEl.hidden = !importDrawerOpen;
+    if (importDrawerOpen) {
+      renderImportDrawer();
+    }
+  }
+  function renderImportDrawer() {
+    const stLib = listLibrary();
+    const existingHashes = new Set(motherPacks.map((m) => m.hash));
+    if (!stLib.length) {
+      importDrawerEl.innerHTML = `<div class="m26-import-head"><b>${esc20(t("m26_libImportPickTitle"))}</b><button type="button" class="m26-btn m26-btn-sm" data-m26-act="toggle-import-drawer">${esc20(t("close"))}</button></div>
+        <p class="m26-muted">${esc20(t("m26_libImportPickEmpty"))}</p>`;
+      return;
+    }
+    const rows = stLib.map((entry2, idx) => {
+      const saved = existingHashes.has(entry2.hash);
+      const kb = Math.max(1, Math.round(entry2.size / 1024));
+      return `<div class="m26-import-row">
+        <div class="m26-import-meta">
+          <b>${esc20(entry2.title)}</b>
+          <span>v${esc20(entry2.version)} \xB7 ${kb} KB</span>
+        </div>
+        <button type="button" class="m26-btn m26-btn-sm${saved ? "" : " m26-btn-primary"}" data-m26-act="import-st-lib" data-st-idx="${idx}" ${busy ? "disabled" : ""}>${esc20(saved ? tr3("\u91CD\u65B0\u540C\u6B65", "Re-sync") : tr3("\u4E00\u952E\u5BFC\u5165", "Import"))}</button>
+      </div>`;
+    }).join("");
+    importDrawerEl.innerHTML = `<div class="m26-import-head">
+        <b>${esc20(t("m26_libImportPickTitle"))}</b>
+        <button type="button" class="m26-btn m26-btn-sm" data-m26-act="toggle-import-drawer">${esc20(t("close"))}</button>
+      </div>
+      <div class="m26-import-list">${rows}</div>`;
+  }
+  function renderLibraryCards() {
+    if (libraryLoading) {
+      packGridEl.innerHTML = `<div class="m26-empty">${esc20(tr3("\u6B63\u5728\u8BFB\u53D6\u6BCD\u4E16\u754C\u5305\u5E93\u2026", "Loading mother-world library\u2026"))}</div>`;
+      return;
+    }
+    const q = libSearch.trim().toLowerCase();
+    const filtered = q ? motherPacks.filter((m) => {
+      const hay = `${m.title} ${m.packId} ${m.coverageLabel} ${m.tags.join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    }) : motherPacks;
+    if (!motherPacks.length) {
+      packGridEl.innerHTML = `<div class="m26-empty">${esc20(t("m26_libEmpty"))}</div>`;
+      return;
+    }
+    if (!filtered.length) {
+      packGridEl.innerHTML = `<div class="m26-empty">${esc20(tr3("\u6CA1\u6709\u627E\u5230\u5339\u914D\u7684\u6BCD\u4E16\u754C\u5305\u3002", "No mother-world packs match your search."))}</div>`;
+      return;
+    }
+    const subIds = new Set(secondaryDrafts.map((s) => s.motherId));
+    packGridEl.innerHTML = filtered.map((m) => {
+      const kb = Math.max(1, Math.round(m.size / 1024));
+      const isMerged = m.packId.includes("__conv_");
+      const isSub = subIds.has(m.id);
+      const isPrimaryNew = forgeMode === "new" && newPrimaryMotherId === m.id;
+      const confirmingDel = pendingDeleteId === m.id;
+      const metaLine = tf2("m26_libCardMeta", {
+        events: m.eventCount,
+        entities: m.entityCount,
+        range: m.coverageLabel || tr3("\u6309\u987A\u4F4D", "Sequence")
+      });
+      return `<article class="m26-pack-card" data-mother-id="${esc20(m.id)}">
+        <div class="m26-pack-head">
+          <button type="button" class="m26-color-dot" data-m26-act="cycle-color" data-id="${esc20(m.id)}" style="background-color:${esc20(m.colorHex)}" title="${esc20(tr3("\u70B9\u51FB\u5207\u6362\u7BA1\u9053\u6807\u8BC6\u8272", "Click to cycle conduit color"))}" aria-label="${esc20(tr3("\u5207\u6362\u7BA1\u9053\u6807\u8BC6\u8272", "Cycle conduit color"))}"></button>
+          <div class="m26-pack-titles">
+            <b class="m26-pack-name">${esc20(m.title)}</b>
+            <div class="m26-pack-badges">
+              <span class="m26-badge">v${esc20(m.version || "1.0.0")}</span>
+              <span class="m26-badge">${kb} KB</span>
+              <span class="m26-badge">${esc20(sourceKindLabel(m.sourceKind))}</span>
+              ${isMerged ? `<span class="m26-badge is-accent">${esc20(t("m26_libAlreadyMergedBadge"))}</span>` : ""}
+              ${isPrimaryNew ? `<span class="m26-badge is-good">${esc20(t("st3d_worldMainBadge"))}</span>` : ""}
+              ${isSub ? `<span class="m26-badge is-accent">${esc20(t("st3d_worldSubBadge"))}</span>` : ""}
+            </div>
+          </div>
+        </div>
+        <div class="m26-pack-meta">${esc20(metaLine)}</div>
+        <div class="m26-pack-actions">
+          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(t("m26_libSetSecondary"))}</button>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="set-primary" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(tr3("\u8BBE\u4E3A\u65B0\u5C40\u4E3B\u4E16\u754C", "Set as new main world"))}</button>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="export-mother" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(tr3("\u5BFC\u51FA JSON", "Export JSON"))}</button>
+          ${confirmingDel ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-danger" data-m26-act="confirm-delete" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(t("m26_libDeleteConfirm"))}</button>
+               <button type="button" class="m26-btn m26-btn-sm" data-m26-act="cancel-delete" data-id="${esc20(m.id)}">${esc20(t("cancel"))}</button>` : `<button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="ask-delete" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(t("m26_libDelete"))}</button>`}
+        </div>
+      </article>`;
+    }).join("");
+  }
+  function renderForgeMain() {
+    const maxSub = maxSecondaryAllowed();
+    const canAddMore = secondaryDrafts.length < maxSub;
+    const midDisabledAttr = !curInfo.enabled ? " disabled" : "";
+    const midDisabledTitle = !curInfo.enabled ? tr3("\u5F53\u524D\u804A\u5929\u5C1A\u672A\u542F\u7528\u4E16\u754C\u7EC7\u673A\uFF0C\u8BF7\u4F7F\u7528\u300C\u5408\u6210\u5168\u65B0\u591A\u4E16\u754C\u5305\u300D\u6A21\u5F0F\u3002", "Enable this chat first to merge mid-game.") : tr3("\u9501\u5B9A\u5F53\u524D\u5C40\u4E3A\u4E3B\u4E16\u754C\uFF0C\u5DF2\u6709\u697C\u5C42\u65E0\u635F\u4FDD\u7559\u4E14 0 \u8D39\u7528\u590D\u9A8C", "Keep the active campaign as main world with 0-cost lossless verification");
+    const modeSwitchHtml = `<div class="m26-mode-bar" role="group" aria-label="${esc20(t("m26_modeLabel"))}">
+      <button type="button" class="m26-mode-btn${forgeMode === "midgame" ? " is-active" : ""}" data-m26-mode="midgame" aria-pressed="${forgeMode === "midgame"}" title="${esc20(midDisabledTitle)}"${midDisabledAttr}>
+        <strong>${esc20(tr3("\u4E2D\u9014\u5E76\u5165\u5F53\u524D\u5C40\uFF08\u65E0\u635F\u4FDD\u7559\u5DF2\u6709\u697C\u5C42\uFF09", "Merge into current campaign (lossless)"))}</strong>
+        <small>${esc20(curInfo.enabled ? tr3("\u4E3B\u4E16\u754C\u4FDD\u7559\u539F\u7F16\u53F7\uFF0C\u5DF2\u6709\u697C\u5C42 0 \u8D39\u7528\u590D\u9A8C\u3001\u4E0D\u4F1A\u91CD\u8DD1\u6A21\u578B", "Main world keeps original IDs; existing floors verify locally at 0 cost") : tr3("\u5F53\u524D\u804A\u5929\u672A\u542F\u7528\uFF0C\u542F\u7528\u540E\u53EF\u4E2D\u9014\u5E76\u5165", "Available when current chat is enabled"))}</small>
+      </button>
+      <button type="button" class="m26-mode-btn${forgeMode === "new" ? " is-active" : ""}" data-m26-mode="new" aria-pressed="${forgeMode === "new"}">
+        <strong>${esc20(tr3("\u5408\u6210\u5168\u65B0\u591A\u4E16\u754C\u5305\uFF08\u7528\u4E8E\u5F00\u65B0\u5C40/\u5BFC\u51FA\uFF09", "Forge new multi-world pack (new chat / export)"))}</strong>
+        <small>${esc20(tr3("\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u4EFB\u9009\u4E3B\u4E16\u754C\u4E0E 1\u20133 \u4E2A\u526F\u4E16\u754C\uFF0C\u5408\u6210\u4E00\u4EFD\u6807\u51C6\u5386\u53F2\u5305", "Pick any main world + 1\u20133 secondary worlds from the library"))}</small>
+      </button>
+    </div>`;
+    const isolationBanner = `<div class="m26-callout">${esc20(t("m26_isolationPolicyNote"))}</div>`;
+    let primaryCardHtml = "";
+    if (forgeMode === "midgame" && curInfo.loaded) {
+      const pPack = curInfo.loaded.pack;
+      const existingWorldsHtml = curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? `<div class="m26-existing-worlds">
+            <span>${esc20(tr3(`\u672C\u5C40\u5DF2\u5305\u542B ${curInfo.existingConv.worlds.length} \u4E2A\u4E16\u754C\uFF1A`, `Active worlds (${curInfo.existingConv.worlds.length}):`))}</span>
+            ${curInfo.existingConv.worlds.map((w) => `<span class="m26-world-chip"><i class="m26-chip-dot" style="background-color:${esc20(w.colorHex)}"></i>${esc20(w.label)}</span>`).join("")}
+          </div>` : "";
+      primaryCardHtml = `<section class="m26-card m26-primary-card">
+        <div class="m26-card-head">
+          <div>
+            <h4 class="m26-card-title">${esc20(t("m26_primarySlotTitle"))}</h4>
+            <p class="m26-card-sub">${esc20(t("m26_primarySlotDesc"))}</p>
+          </div>
+          <span class="m26-badge is-good">${esc20(t("m26_primarySlotCurrent"))}</span>
+        </div>
+        <div class="m26-primary-summary">
+          <b>${esc20(pPack.title)}</b>
+          <span>v${esc20(pPack.pack_version)} \xB7 ${pPack.events.length} ${esc20(tr3("\u4E8B\u4EF6", "events"))} \xB7 ${pPack.entities.length} ${esc20(tr3("\u6761\u76EE", "entries"))}</span>
+          <span>${esc20(tr3("\u5F53\u524D\u5267\u60C5\u65F6\u949F\uFF1A", "Story clock: "))}<b>${esc20(formatTickReadable(curInfo.nowTick, curInfo.origin))}</b></span>
+        </div>
+        <div class="m26-note-good">${esc20(tr3("\u4E3B\u4E16\u754C\u4FDD\u7559\u539F\u7F16\u53F7\uFF0C\u5DF2\u6709\u697C\u5C42 0 \u8D39\u7528\u590D\u9A8C\u3001\u4E0D\u4F1A\u91CD\u8DD1\u6A21\u578B\uFF1B\u65B0\u589E\u526F\u4E16\u754C\u5728\u4EA4\u6C47\u65F6\u523B\u5230\u8FBE\u524D\u4E25\u683C\u9694\u79BB\u4E0D\u4E32\u53F0\u3002", "Main world retains its original IDs with 0-cost verification of existing floors; added worlds stay isolated until convergence."))}</div>
+        ${existingWorldsHtml}
+      </section>`;
+    } else {
+      const primaryOpts = motherPacks.map(
+        (m) => `<option value="${esc20(m.id)}"${m.id === newPrimaryMotherId ? " selected" : ""}>${esc20(m.title)} (v${esc20(m.version)} \xB7 ${m.eventCount}${tr3("\u4E8B\u4EF6", " ev")})</option>`
+      ).join("");
+      const selectedPrimaryMeta = motherPacks.find((m) => m.id === newPrimaryMotherId) ?? null;
+      const colorSwatches = DEFAULT_WORLD_COLORS.map(
+        (hex) => `<button type="button" class="m26-swatch${hex.toLowerCase() === newPrimaryColor.toLowerCase() ? " is-on" : ""}" data-m26-primary-color="${esc20(hex)}" style="background-color:${esc20(hex)}" aria-pressed="${hex.toLowerCase() === newPrimaryColor.toLowerCase()}" title="${esc20(t("m26_worldColorLabel"))}"></button>`
+      ).join("");
+      primaryCardHtml = `<section class="m26-card m26-primary-card">
+        <div class="m26-card-head">
+          <div>
+            <h4 class="m26-card-title">${esc20(t("m26_primarySlotTitle"))}</h4>
+            <p class="m26-card-sub">${esc20(t("m26_primarySlotDesc"))}</p>
+          </div>
+          <span class="m26-badge is-good">${esc20(t("st3d_worldMainBadge"))}</span>
+        </div>
+        <div class="m26-grid-2">
+          <label class="m26-field">
+            <span>${esc20(t("m26_primarySlotEmpty"))}</span>
+            <select class="m26-select" data-m26-primary-select>
+              <option value="">${esc20(tr3("\u2014 \u8BF7\u9009\u62E9\u4E3B\u4E16\u754C \u2014", "\u2014 Choose main world \u2014"))}</option>
+              ${primaryOpts}
+            </select>
+          </label>
+          <label class="m26-field">
+            <span>${esc20(t("m26_worldDisplayName"))}</span>
+            <input type="text" class="m26-input" data-m26-primary-label value="${esc20(newPrimaryLabel || selectedPrimaryMeta?.title || "")}" placeholder="${esc20(selectedPrimaryMeta?.title || tr3("\u4E3B\u4E16\u754C\u5C55\u793A\u540D\u79F0", "Main world display name"))}">
+          </label>
+        </div>
+        <div class="m26-grid-2">
+          <label class="m26-field">
+            <span>${esc20(t("m26_mergedTitleLabel"))}</span>
+            <input type="text" class="m26-input" data-m26-merged-title value="${esc20(customMergedTitle)}" placeholder="${esc20(t("m26_mergedTitlePlaceholder"))}">
+          </label>
+          <div class="m26-field">
+            <span>${esc20(t("m26_worldColorLabel"))}</span>
+            <div class="m26-swatches">${colorSwatches}</div>
+          </div>
+        </div>
+      </section>`;
+    }
+    const existingSecondaryMotherIds = new Set(secondaryDrafts.map((s) => s.motherId));
+    const availableToAdd = motherPacks.filter((m) => {
+      if (forgeMode === "new" && m.id === newPrimaryMotherId) return false;
+      if (forgeMode === "midgame" && curInfo.loaded && m.hash === curInfo.loaded.hash) return false;
+      return !existingSecondaryMotherIds.has(m.id);
+    });
+    const addSelectHtml = maxSub <= 0 ? `<div class="m26-callout is-warn">${esc20(t("m26_maxWorldsHint"))}</div>` : `<div class="m26-add-sub-row">
+          <select class="m26-select" data-m26-add-sub-select ${!canAddMore || !availableToAdd.length ? "disabled" : ""}>
+            <option value="">${esc20(availableToAdd.length ? tr3("\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u9009\u62E9\u4E00\u4E2A\u526F\u4E16\u754C\u2026", "Pick a secondary world from library\u2026") : tr3("\u6BCD\u4E16\u754C\u5305\u5E93\u6682\u65E0\u53EF\u6DFB\u52A0\u7684\u5176\u5B83\u4E16\u754C\uFF08\u53EF\u5207\u56DE\u300C\u6BCD\u4E16\u754C\u5305\u5E93\u300D\u5BFC\u5165\uFF09", "No more packs available (import more in Library tab)"))}</option>
+            ${availableToAdd.map((m) => `<option value="${esc20(m.id)}">${esc20(m.title)} (v${esc20(m.version)} \xB7 ${m.eventCount}${tr3("\u4E8B\u4EF6", " ev")})</option>`).join("")}
+          </select>
+          <button type="button" class="m26-btn m26-btn-primary" data-m26-act="add-sub-from-select" ${!canAddMore || !availableToAdd.length || busy ? "disabled" : ""}>${esc20(t("m26_addSecondaryBtn"))}</button>
+        </div>`;
+    const primaryOrigin = primaryOriginNow();
+    const secondaryCardsHtml = secondaryDrafts.length ? secondaryDrafts.map((s, idx) => renderSecondaryCard(s, idx, primaryOrigin)).join("") : `<div class="m26-empty-sub">
+          <p>${esc20(t("m26_secondarySlotEmpty"))}</p>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="goto-library">${esc20(tr3("\u524D\u5F80\u6BCD\u4E16\u754C\u5305\u5E93\u6311\u9009", "Browse mother-world library"))}</button>
+        </div>`;
+    forgeRootEl.innerHTML = `
+      ${modeSwitchHtml}
+      ${isolationBanner}
+      ${primaryCardHtml}
+      <section class="m26-sub-section">
+        <div class="m26-sec-head">
+          <div>
+            <h4 class="m26-card-title">${esc20(t("m26_secondarySlotsTitle"))}</h4>
+            <p class="m26-card-sub">${esc20(t("m26_maxWorldsHint"))}</p>
+          </div>
+          <span class="m26-badge">${secondaryDrafts.length} / ${maxSub}</span>
+        </div>
+        ${addSelectHtml}
+        <div class="m26-sub-list">${secondaryCardsHtml}</div>
+      </section>
+    `;
+  }
+  function renderSecondaryCard(s, idx, primaryOrigin) {
+    const meta = motherPacks.find((m) => m.id === s.motherId);
+    const subLoaded = loadedPackCache.get(s.motherId) ?? null;
+    const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : meta ? parseOriginLabel(meta.originLabel) : null;
+    const parsedAt = parseFlexibleTickInput(s.atInput, primaryOrigin);
+    const atReadout = parsedAt !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable(parsedAt, primaryOrigin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
+    let alignReadout = "";
+    const primaryPack = forgeMode === "midgame" ? curInfo.loaded?.pack ?? null : newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId)?.pack ?? null : null;
+    if (primaryPack && subLoaded) {
+      const spec2 = buildAlignSpec(s, primaryOrigin, subOrigin);
+      const offsetMin = computeCalendarOffsetMinutes(primaryPack, subLoaded.pack, spec2);
+      alignReadout = formatOffsetPlain(offsetMin);
+    }
+    const swatches = DEFAULT_WORLD_COLORS.map(
+      (hex) => `<button type="button" class="m26-swatch${hex.toLowerCase() === s.colorHex.toLowerCase() ? " is-on" : ""}" data-sub-color="${esc20(hex)}" data-slot="${esc20(s.slotId)}" style="background-color:${esc20(hex)}" aria-pressed="${hex.toLowerCase() === s.colorHex.toLowerCase()}" title="${esc20(t("m26_worldColorLabel"))}"></button>`
+    ).join("");
+    const linkKindCards = [
+      { kind: "full_merge", title: t("m26_linkKind_full_merge"), desc: t("m26_linkKind_full_mergeDesc") },
+      { kind: "bridge_portal", title: t("m26_linkKind_bridge_portal"), desc: t("m26_linkKind_bridge_portalDesc") },
+      { kind: "high_tier_leak", title: t("m26_linkKind_high_tier_leak"), desc: t("m26_linkKind_high_tier_leakDesc") }
+    ];
+    const timingCards = [
+      { timing: "past", title: t("m26_timing_past"), desc: t("m26_timing_pastDesc") },
+      { timing: "present", title: t("m26_timing_present"), desc: t("m26_timing_presentDesc") },
+      { timing: "future", title: t("m26_timing_future"), desc: t("m26_timing_futureDesc") }
+    ];
+    const alignCards = [
+      { mode: "same_origin", title: t("m26_align_same_origin"), desc: t("m26_align_same_originDesc") },
+      { mode: "day_offset", title: t("m26_align_day_offset"), desc: t("m26_align_day_offsetDesc") },
+      { mode: "anchor_tick", title: t("m26_align_anchor_tick"), desc: t("m26_align_anchor_tickDesc") }
+    ];
+    const alignExtraHtml = s.alignMode === "day_offset" ? `<label class="m26-field m26-align-extra">
+          <span>${esc20(t("m26_alignDayOffsetInput"))}</span>
+          <input type="number" class="m26-input" step="1" data-slot="${esc20(s.slotId)}" data-sub-field="dayOffset" value="${esc20(String(s.dayOffset))}">
+        </label>` : s.alignMode === "anchor_tick" ? `<div class="m26-grid-2 m26-align-extra">
+            <label class="m26-field">
+              <span>${esc20(t("m26_alignMainAnchor"))}</span>
+              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorMainInput" value="${esc20(s.anchorMainInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+            </label>
+            <label class="m26-field">
+              <span>${esc20(t("m26_alignSubAnchor"))}</span>
+              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorSubInput" value="${esc20(s.anchorSubInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+            </label>
+          </div>` : "";
+    return `<article class="m26-card m26-sub-card" data-slot-card="${esc20(s.slotId)}">
+      <div class="m26-card-head">
+        <div class="m26-sub-head-left">
+          <i class="m26-chip-dot is-lg" style="background-color:${esc20(s.colorHex)}"></i>
+          <div>
+            <h5 class="m26-sub-title">${esc20(tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`))} \xB7 ${esc20(meta?.title || s.label)}</h5>
+            <p class="m26-card-sub">${meta ? `v${esc20(meta.version)} \xB7 ${meta.eventCount} ${esc20(tr3("\u4E8B\u4EF6", "events"))} \xB7 ${meta.entityCount} ${esc20(tr3("\u6761\u76EE", "entries"))}${meta.coverageLabel ? ` \xB7 ${esc20(meta.coverageLabel)}` : ""}` : ""}</p>
+          </div>
+        </div>
+        <button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="remove-sub" data-slot="${esc20(s.slotId)}" ${busy ? "disabled" : ""}>${esc20(t("m26_removeSecondaryBtn"))}</button>
+      </div>
+
+      <div class="m26-grid-2">
+        <label class="m26-field">
+          <span>${esc20(t("m26_worldDisplayName"))}</span>
+          <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="label" value="${esc20(s.label)}">
+        </label>
+        <div class="m26-field">
+          <span>${esc20(t("m26_worldColorLabel"))}</span>
+          <div class="m26-swatches">${swatches}</div>
+        </div>
+      </div>
+
+      <div class="m26-group">
+        <div class="m26-group-label">${esc20(t("m26_linkKindLabel"))}</div>
+        <div class="m26-choice-grid">
+          ${linkKindCards.map((c) => `
+            <button type="button" class="m26-choice-card${s.linkKind === c.kind ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="linkKind" data-val="${esc20(c.kind)}" aria-pressed="${s.linkKind === c.kind}">
+              <strong>${esc20(c.title)}</strong>
+              <small>${esc20(c.desc)}</small>
+            </button>`).join("")}
+        </div>
+      </div>
+
+      <div class="m26-group">
+        <div class="m26-group-label">${esc20(t("m26_timingLabel"))}</div>
+        <div class="m26-choice-grid">
+          ${timingCards.map((c) => `
+            <button type="button" class="m26-choice-card${s.timing === c.timing ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="timing" data-val="${esc20(c.timing)}" aria-pressed="${s.timing === c.timing}">
+              <strong>${esc20(c.title)}</strong>
+              <small>${esc20(c.desc)}</small>
+            </button>`).join("")}
+        </div>
+      </div>
+
+      <div class="m26-field">
+        <label for="m26-at-${esc20(s.slotId)}">${esc20(t("m26_convergeAtLabel"))}</label>
+        <input id="m26-at-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="atInput" value="${esc20(s.atInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+        <div class="m26-field-readout" data-at-readout="${esc20(s.slotId)}">${atReadout}</div>
+      </div>
+
+      <div class="m26-group">
+        <div class="m26-group-label">${esc20(t("m26_calendarAlignLabel"))}</div>
+        <div class="m26-choice-grid">
+          ${alignCards.map((c) => `
+            <button type="button" class="m26-choice-card${s.alignMode === c.mode ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="alignMode" data-val="${esc20(c.mode)}" aria-pressed="${s.alignMode === c.mode}">
+              <strong>${esc20(c.title)}</strong>
+              <small>${esc20(c.desc)}</small>
+            </button>`).join("")}
+        </div>
+        ${alignExtraHtml}
+        ${alignReadout ? `<div class="m26-field-readout" data-align-readout="${esc20(s.slotId)}">${esc20(alignReadout)}</div>` : ""}
+      </div>
+
+      <details class="m26-adv" data-slot-adv="${esc20(s.slotId)}"${s.advOpen ? " open" : ""}>
+        <summary>${esc20(tr3("\u9AD8\u7EA7\u9009\u9879\uFF08\u81EA\u5B9A\u4E49\u6C47\u6D41\u63CF\u8FF0\u3001\u63D0\u524D\u5F81\u5146\u671F\u3001\u540E\u671F\u5206\u79BB\u70B9\uFF09", "Advanced options (custom beat, omen window, planned split)"))}</summary>
+        <div class="m26-adv-body">
+          <div class="m26-grid-2">
+            <label class="m26-field">
+              <span>${esc20(t("m26_linkTitleLabel"))}</span>
+              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="linkTitle" value="${esc20(s.linkTitle)}" placeholder="${esc20(t("m26_linkTitlePlaceholder"))}">
+            </label>
+            <label class="m26-field">
+              <span>${esc20(t("m26_linkSummaryLabel"))}</span>
+              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="linkDescription" value="${esc20(s.linkDescription)}" placeholder="${esc20(t("m26_linkSummaryPlaceholder"))}">
+            </label>
+          </div>
+          <div class="m26-adv-toggle-row">
+            <label class="m26-check">
+              <input type="checkbox" data-slot="${esc20(s.slotId)}" data-sub-check="omenEnabled"${s.omenEnabled ? " checked" : ""}>
+              <span><b>${esc20(t("m26_omenEnable"))}</b> \u2014 ${esc20(t("m26_omenDesc"))}</span>
+            </label>
+            ${s.omenEnabled ? `<label class="m26-field m26-inline-num">
+              <span>${esc20(t("m26_omenDaysLabel"))}</span>
+              <input type="number" class="m26-input" min="1" max="365" step="1" data-slot="${esc20(s.slotId)}" data-sub-field="omenDays" value="${esc20(String(s.omenDays))}">
+            </label>` : ""}
+          </div>
+          <div class="m26-adv-toggle-row">
+            <label class="m26-check">
+              <input type="checkbox" data-slot="${esc20(s.slotId)}" data-sub-check="splitEnabled"${s.splitEnabled ? " checked" : ""}>
+              <span><b>${esc20(t("m26_splitEnable"))}</b> \u2014 ${esc20(t("m26_splitDesc"))}</span>
+            </label>
+            ${s.splitEnabled ? `<label class="m26-field">
+              <span>${esc20(t("m26_splitAtLabel"))}</span>
+              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="splitAtInput" value="${esc20(s.splitAtInput)}" placeholder="${esc20(t("m26_splitAtPlaceholder"))}">
+            </label>` : ""}
+          </div>
+        </div>
+      </details>
+    </article>`;
+  }
+  function buildAlignSpec(s, primaryOrigin, subOrigin) {
+    if (s.alignMode === "day_offset") {
+      const days = Number.isFinite(s.dayOffset) ? s.dayOffset : 0;
+      return { mode: "day_offset", dayOffset: days };
+    }
+    if (s.alignMode === "anchor_tick") {
+      const pTick = parseFlexibleTickInput(s.anchorMainInput, primaryOrigin);
+      const sTick = parseFlexibleTickInput(s.anchorSubInput, subOrigin);
+      return {
+        mode: "anchor_tick",
+        ...pTick !== null ? { anchorPrimaryTick: pTick } : {},
+        ...sTick !== null ? { anchorSecondaryTick: sTick } : {}
+      };
+    }
+    return { mode: "same_origin" };
+  }
+  function renderPreviewCard() {
+    const hasPrimary = forgeMode === "midgame" ? Boolean(curInfo.loaded) : Boolean(newPrimaryMotherId);
+    const hasSub = secondaryDrafts.length > 0;
+    if (!hasPrimary || !hasSub) {
+      previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card">
+        <div class="m26-card-head">
+          <div>
+            <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
+            <p class="m26-card-sub">${esc20(t("m26_previewDesc"))}</p>
+          </div>
+        </div>
+        <p class="m26-muted">${esc20(t("m26_previewNeedTwo"))}</p>
+      </section>`;
+      return;
+    }
+    if (previewRunning) {
+      previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card">
+        <div class="m26-card-head">
+          <div>
+            <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
+            <p class="m26-card-sub">${esc20(t("m26_previewRunning"))}</p>
+          </div>
+        </div>
+      </section>`;
+      return;
+    }
+    if (!preview3) {
+      previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card">
+        <div class="m26-card-head">
+          <div>
+            <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
+            <p class="m26-card-sub">${esc20(t("m26_previewDesc"))}</p>
+          </div>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc20(tr3("\u9884\u89C8\u5408\u6210\u7ED3\u679C", "Preview weave"))}</button>
+        </div>
+      </section>`;
+      return;
+    }
+    if (!preview3.ok) {
+      previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card is-error">
+        <div class="m26-card-head">
+          <div>
+            <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
+            <p class="m26-card-sub">${esc20(t("m26_previewFailed"))}</p>
+          </div>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc20(tr3("\u91CD\u65B0\u68C0\u67E5", "Re-check"))}</button>
+        </div>
+        <ul class="m26-err-list">${preview3.errors.map((e) => `<li>${esc20(e)}</li>`).join("")}</ul>
+      </section>`;
+      return;
+    }
+    const metricsHtml = `<div class="m26-metrics">
+      <span class="m26-metric is-good">${esc20(tf2("m26_previewWorldsCount", { n: preview3.worldCount }))}</span>
+      <span class="m26-metric">${esc20(tf2("m26_previewEntitiesCount", { n: preview3.entityCount }))}</span>
+      <span class="m26-metric">${esc20(tf2("m26_previewEventsCount", { n: preview3.eventCount }))}</span>
+      <span class="m26-metric">${esc20(tf2("m26_previewSynthCount", { n: preview3.synthCount }))}</span>
+    </div>`;
+    const preMergeLine = forgeMode === "midgame" ? `<div class="m26-preview-line is-accent">${esc20(tf2("m26_previewPreMergeCount", { n: preview3.preMergeCount }))}</div>` : "";
+    const spanLine = `<div class="m26-preview-line">${esc20(tf2("m26_previewTimeSpan", { start: preview3.timeSpanStart, end: preview3.timeSpanEnd }))}</div>`;
+    const conflictNote = `<div class="m26-preview-line is-muted">${esc20(t("m26_previewConflictNote"))}</div>`;
+    const warningsHtml = preview3.warnings.length ? `<details class="m26-warn-details">
+          <summary>${esc20(tf2("m26_previewWarnings", { n: preview3.warnings.length }))}</summary>
+          <ul>${preview3.warnings.slice(0, 12).map((w) => `<li>${esc20(w)}</li>`).join("")}</ul>
+        </details>` : "";
+    previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card is-ready">
+      <div class="m26-card-head">
+        <div>
+          <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
+          <p class="m26-card-sub is-good">\u2713 ${esc20(t("m26_previewReady"))}</p>
+        </div>
+        <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc20(tr3("\u5237\u65B0\u9884\u89C8", "Refresh preview"))}</button>
+      </div>
+      ${metricsHtml}
+      ${preMergeLine}
+      ${spanLine}
+      ${conflictNote}
+      ${warningsHtml}
+    </section>`;
+  }
+  function renderExecCard() {
+    if (forgeMode === "midgame") {
+      if (midGameReceipt) {
+        execSlotEl.innerHTML = `<section class="m26-card m26-receipt">
+          <h4 class="m26-card-title">\u2713 ${esc20(tr3("\u4E2D\u9014\u5E76\u5165\u5DF2\u5B8C\u6210", "Mid-game convergence complete"))}</h4>
+          <p class="m26-receipt-main">${esc20(tf2("m26_applyMidGameSuccess", { worlds: midGameReceipt.worldsLabel }))}</p>
+          <p class="m26-receipt-sub">${esc20(tr3(
+          `\u5DF2\u9759\u9ED8\u5F52\u6863\u526F\u4E16\u754C\u8FC7\u5F80\u5386\u53F2 ${midGameReceipt.preMergeSettledCount} \u6761\uFF08\u5F53\u524D\u5171 ${midGameReceipt.totalWorlds} \u4E2A\u4E16\u754C\uFF09\u3002`,
+          `Quietly settled ${midGameReceipt.preMergeSettledCount} prior secondary-world records (${midGameReceipt.totalWorlds} worlds active).`
+        ))}</p>
+          <p class="m26-receipt-sub">${esc20(t("m26_applyMidGameRollbackNote"))}</p>
+          <div class="m26-exec-actions">
+            ${opts.onOpenGraph3D ? `<button type="button" class="m26-btn m26-btn-primary" data-m26-act="open-graph-3d">${esc20(tr3("\u6253\u5F00 3D \u65F6\u7A7A\u67E5\u770B\u591A\u4E16\u754C\u7BA1\u9053", "Open 3D Spacetime conduits"))}</button>` : ""}
+            <button type="button" class="m26-btn" data-m26-act="close">${esc20(t("close"))}</button>
+          </div>
+        </section>`;
+        return;
+      }
+      const ready2 = Boolean(preview3?.ok && !previewRunning && !busy);
+      const canApply = ready2 && backupDownloaded;
+      execSlotEl.innerHTML = `<section class="m26-card m26-exec-card">
+        <div class="m26-backup-guard${backupDownloaded ? " is-unlocked" : ""}">
+          <div class="m26-backup-text">
+            <strong>${esc20(t("m26_backupGuardTitle"))}</strong>
+            <p>${esc20(backupDownloaded ? t("m26_backupDownloadedOk") : t("m26_backupGuardDesc"))}</p>
+          </div>
+          <div class="m26-exec-actions">
+            <button type="button" class="m26-btn${backupDownloaded ? "" : " m26-btn-caution"}" data-m26-act="download-backup" ${busy ? "disabled" : ""}>
+              ${esc20(backupDownloaded ? tr3("\u5DF2\u4E0B\u8F7D\u5907\u4EFD\uFF08\u53EF\u518D\u6B21\u4E0B\u8F7D\uFF09", "Backup downloaded (download again)") : t("m26_backupDownloadBtn"))}
+            </button>
+            <button type="button" class="m26-btn m26-btn-primary" data-m26-act="apply-midgame" ${canApply ? "" : "disabled"}>
+              ${esc20(busy ? t("m26_applyMidGameBusy") : t("m26_applyMidGameBtn"))}
+            </button>
+          </div>
+        </div>
+      </section>`;
+      return;
+    }
+    const ready = Boolean(preview3?.ok && preview3.packText && preview3.config && !previewRunning && !busy);
+    const canBindCurrentChat = Boolean(!curInfo.camp && opts.onBindNewPack);
+    const receiptHtml = newPackReceipt ? `<div class="m26-receipt-inline">
+          <strong>\u2713 ${esc20(tf2("m26_newCampaignCreated", { title: newPackReceipt.title }))}</strong>
+          <p>${esc20(t("m26_newCampaignHint"))}</p>
+        </div>` : "";
+    execSlotEl.innerHTML = `<section class="m26-card m26-exec-card">
+      ${receiptHtml}
+      <div class="m26-exec-actions">
+        <button type="button" class="m26-btn" data-m26-act="download-forged" ${ready ? "" : "disabled"}>${esc20(t("m26_downloadMergedPackBtn"))}</button>
+        <button type="button" class="m26-btn m26-btn-primary" data-m26-act="save-forged-mother" ${ready ? "" : "disabled"}>${esc20(tr3("\u5B58\u5165\u6BCD\u4E16\u754C\u5305\u5E93", "Save to mother-world library"))}</button>
+        ${canBindCurrentChat ? `<button type="button" class="m26-btn m26-btn-primary" data-m26-act="bind-forged" ${ready ? "" : "disabled"}>${esc20(t("m26_bindNewCampaignBtn"))}</button>` : ""}
+      </div>
+    </section>`;
+  }
+  function schedulePreview(delayMs = 0) {
+    if (previewTimer) {
+      clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+    if (delayMs <= 0) {
+      void runPreviewNow();
+      return;
+    }
+    previewTimer = setTimeout(() => {
+      previewTimer = null;
+      void runPreviewNow();
+    }, delayMs);
+  }
+  async function runPreviewNow() {
+    const runId = ++previewRunId;
+    newPackReceipt = null;
+    const hasPrimary = forgeMode === "midgame" ? Boolean(curInfo.loaded) : Boolean(newPrimaryMotherId);
+    if (!hasPrimary || !secondaryDrafts.length) {
+      preview3 = null;
+      previewRunning = false;
+      renderPreviewCard();
+      renderExecCard();
+      return;
+    }
+    previewRunning = true;
+    renderPreviewCard();
+    renderExecCard();
+    try {
+      const primaryLoaded = forgeMode === "midgame" ? curInfo.loaded : await ensureLoadedMotherPack(newPrimaryMotherId);
+      if (runId !== previewRunId) return;
+      if (!primaryLoaded) {
+        preview3 = {
+          ok: false,
+          addedWorldKeys: [],
+          worldCount: 0,
+          entityCount: 0,
+          eventCount: 0,
+          synthCount: 0,
+          preMergeCount: 0,
+          mergeTick: 0,
+          timeSpanStart: "",
+          timeSpanEnd: "",
+          errors: [tr3("\u65E0\u6CD5\u8BFB\u53D6\u4E3B\u4E16\u754C\u5386\u53F2\u5305\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u5237\u65B0\u6BCD\u4E16\u754C\u5305\u5E93\u3002", "Could not load the main world pack.")],
+          warnings: []
+        };
+        previewRunning = false;
+        renderPreviewCard();
+        renderExecCard();
+        return;
+      }
+      const primaryMeta = forgeMode === "new" ? motherPacks.find((m) => m.id === newPrimaryMotherId) : null;
+      const primaryOrigin = parseOriginLabel(primaryLoaded.pack.calendar?.origin_label) ?? curInfo.origin;
+      const primaryKey = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.worldKey || "main" : "main";
+      const primaryLabel = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryLoaded.pack.title : newPrimaryLabel.trim() || primaryMeta?.title || primaryLoaded.pack.title;
+      const primaryColor = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.colorHex || DEFAULT_WORLD_COLORS[0] : newPrimaryColor;
+      const worldInputs = [
+        {
+          worldKey: primaryKey,
+          isPrimary: true,
+          pack: primaryLoaded.pack,
+          label: primaryLabel,
+          colorHex: primaryColor,
+          packHash: primaryLoaded.hash
+        }
+      ];
+      const links = [];
+      const validationErrors = [];
+      const existingLinkIds = new Set(
+        forgeMode === "midgame" && curInfo.existingConv ? curInfo.existingConv.links.map((l) => l.id) : []
+      );
+      const addedWorldKeys = [];
+      const mergeTicks = [];
+      for (let i = 0; i < secondaryDrafts.length; i++) {
+        const s = secondaryDrafts[i];
+        const subLoaded = await ensureLoadedMotherPack(s.motherId);
+        if (runId !== previewRunId) return;
+        if (!subLoaded) {
+          validationErrors.push(tr3(`\u65E0\u6CD5\u8BFB\u53D6\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u5386\u53F2\u5305\u5185\u5BB9\u3002`, `Could not load pack for "${s.label}".`));
+          continue;
+        }
+        const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+        const atTick = parseFlexibleTickInput(s.atInput, primaryOrigin);
+        if (atTick === null) {
+          validationErrors.push(tr3(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u878D\u5408\u53D1\u751F\u65F6\u523B\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u65E5\u671F\u6216\u5929\u6570\u3002`, `Invalid convergence time for "${s.label}".`));
+          continue;
+        }
+        let splitAtTick;
+        if (s.splitEnabled) {
+          const parsedSplit = parseFlexibleTickInput(s.splitAtInput, primaryOrigin);
+          if (parsedSplit === null) {
+            validationErrors.push(tr3(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u540E\u671F\u5206\u79BB\u65F6\u523B\u683C\u5F0F\u65E0\u6548\u3002`, `Invalid split time for "${s.label}".`));
+            continue;
+          }
+          if (parsedSplit <= atTick) {
+            validationErrors.push(tr3(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u540E\u671F\u5206\u79BB\u65F6\u523B\u5FC5\u987B\u665A\u4E8E\u878D\u5408\u53D1\u751F\u65F6\u523B\u3002`, `Split time for "${s.label}" must be later than convergence time.`));
+            continue;
+          }
+          splitAtTick = parsedSplit;
+        }
+        const alignSpec = buildAlignSpec(s, primaryOrigin, subOrigin);
+        if (s.alignMode === "anchor_tick") {
+          if (alignSpec.anchorPrimaryTick === void 0 || alignSpec.anchorSecondaryTick === void 0) {
+            validationErrors.push(tr3(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u8BF7\u540C\u65F6\u586B\u5199\u6709\u6548\u7684\u4E3B\u4E16\u754C\u57FA\u51C6\u65F6\u523B\u4E0E\u526F\u4E16\u754C\u5BF9\u5E94\u65F6\u523B\u3002`, `Enter valid main and secondary reference times for "${s.label}".`));
+            continue;
+          }
+        }
+        const omenSpanMinutes = s.omenEnabled && Number.isFinite(s.omenDays) && s.omenDays > 0 ? Math.round(s.omenDays * MINUTES_PER_DAY) : void 0;
+        worldInputs.push({
+          worldKey: s.worldKey,
+          isPrimary: false,
+          pack: subLoaded.pack,
+          label: s.label.trim() || subLoaded.pack.title,
+          colorHex: s.colorHex,
+          packHash: subLoaded.hash,
+          calendarAlign: alignSpec,
+          ...forgeMode === "midgame" ? { enteredAtTick: curInfo.nowTick } : {},
+          ...splitAtTick !== void 0 ? { splitAtTick } : {}
+        });
+        addedWorldKeys.push(s.worldKey);
+        mergeTicks.push(atTick);
+        let linkId = `link_${s.worldKey}`;
+        let suffix = 2;
+        while (existingLinkIds.has(linkId)) {
+          linkId = `link_${s.worldKey}_${suffix++}`;
+        }
+        existingLinkIds.add(linkId);
+        links.push({
+          id: linkId,
+          kind: s.linkKind,
+          fromWorldKey: primaryKey,
+          toWorldKey: s.worldKey,
+          timing: s.timing,
+          atTick,
+          ...omenSpanMinutes ? { omenSpanMinutes } : {},
+          ...s.linkTitle.trim() ? { title: s.linkTitle.trim() } : {},
+          ...s.linkDescription.trim() ? { description: s.linkDescription.trim() } : {}
+        });
+      }
+      if (validationErrors.length) {
+        preview3 = {
+          ok: false,
+          addedWorldKeys: [],
+          worldCount: 0,
+          entityCount: 0,
+          eventCount: 0,
+          synthCount: 0,
+          preMergeCount: 0,
+          mergeTick: curInfo.nowTick,
+          timeSpanStart: "",
+          timeSpanEnd: "",
+          errors: validationErrors,
+          warnings: []
+        };
+        previewRunning = false;
+        renderPreviewCard();
+        renderExecCard();
+        return;
+      }
+      const woven = weaveWorldPacks(worldInputs, links);
+      if (runId !== previewRunId) return;
+      if (!woven.ok || !woven.pack || !woven.packText || !woven.loaded || !woven.config) {
+        preview3 = {
+          ok: false,
+          addedWorldKeys: [],
+          worldCount: 0,
+          entityCount: 0,
+          eventCount: 0,
+          synthCount: 0,
+          preMergeCount: 0,
+          mergeTick: curInfo.nowTick,
+          timeSpanStart: "",
+          timeSpanEnd: "",
+          errors: woven.errors.length ? woven.errors.map(localizeWeaveIssue) : [tr3("\u591A\u4E16\u754C\u5408\u5305\u672A\u901A\u8FC7\u6821\u9A8C\u3002", "Multi-world weave validation failed.")],
+          warnings: woven.warnings.map(localizeWeaveIssue)
+        };
+        previewRunning = false;
+        renderPreviewCard();
+        renderExecCard();
+        return;
+      }
+      let finalPackText = woven.packText;
+      let finalLoaded = woven.loaded;
+      let finalPack = woven.pack;
+      if (forgeMode === "new" && customMergedTitle.trim() && customMergedTitle.trim() !== finalPack.title) {
+        const rawObj = JSON.parse(finalPackText);
+        rawObj.title = customMergedTitle.trim();
+        const patchedText = JSON.stringify(rawObj);
+        const recheck = validatePackText(patchedText);
+        if (recheck.ok && recheck.loaded) {
+          finalPackText = patchedText;
+          finalLoaded = recheck.loaded;
+          finalPack = recheck.loaded.pack;
+        }
+      }
+      let finalConfig = woven.config;
+      if (forgeMode === "midgame" && curInfo.existingConv && curInfo.existingConv.worlds.length > 1) {
+        const prevWorlds = curInfo.existingConv.worlds;
+        const newSubWorlds = woven.config.worlds.slice(1);
+        finalConfig = {
+          version: 1,
+          worlds: [...prevWorlds, ...newSubWorlds],
+          links: [...curInfo.existingConv.links, ...woven.config.links],
+          ...curInfo.existingConv.splitEvents || woven.config.splitEvents ? {
+            splitEvents: {
+              ...curInfo.existingConv.splitEvents || {},
+              ...woven.config.splitEvents || {}
+            }
+          } : {},
+          wovenAtTick: curInfo.nowTick,
+          midGameMerged: true
+        };
+      }
+      const effectiveMergeTick = forgeMode === "midgame" ? curInfo.nowTick : mergeTicks[0] ?? finalLoaded.coverage.start;
+      let preMergeCount = 0;
+      if (forgeMode === "midgame") {
+        for (const wk of addedWorldKeys) {
+          preMergeCount += planMidGamePreMergeRecords(finalLoaded, wk, curInfo.startTick, effectiveMergeTick).length;
+        }
+      }
+      const synthCount = finalPack.events.filter((e) => e.id.startsWith(CONVERGENCE_SYNTH_PREFIX)).length;
+      const mergedOrigin = parseOriginLabel(finalPack.calendar?.origin_label) ?? primaryOrigin;
+      preview3 = {
+        ok: true,
+        packText: finalPackText,
+        pack: finalPack,
+        loaded: finalLoaded,
+        config: finalConfig,
+        addedWorldKeys,
+        worldCount: finalConfig.worlds.length,
+        entityCount: finalPack.entities.length,
+        eventCount: finalPack.events.length,
+        synthCount,
+        preMergeCount,
+        mergeTick: effectiveMergeTick,
+        timeSpanStart: formatTickReadable(finalLoaded.coverage.start, mergedOrigin),
+        timeSpanEnd: formatTickReadable(finalLoaded.coverage.end, mergedOrigin),
+        errors: [],
+        warnings: woven.warnings.map(localizeWeaveIssue)
+      };
+    } catch (err) {
+      if (runId !== previewRunId) return;
+      preview3 = {
+        ok: false,
+        addedWorldKeys: [],
+        worldCount: 0,
+        entityCount: 0,
+        eventCount: 0,
+        synthCount: 0,
+        preMergeCount: 0,
+        mergeTick: curInfo.nowTick,
+        timeSpanStart: "",
+        timeSpanEnd: "",
+        errors: [formatErrorMessage(err)],
+        warnings: []
+      };
+    }
+    previewRunning = false;
+    renderPreviewCard();
+    renderExecCard();
+  }
+  async function addSecondaryByMotherId(motherId, switchToForge) {
+    const meta = motherPacks.find((m) => m.id === motherId);
+    if (!meta) return;
+    if (secondaryDrafts.some((s) => s.motherId === motherId)) {
+      if (switchToForge) {
+        activeTab = "forge";
+        renderTabs();
+      }
+      notify("info", tr3(`\u300C${meta.title}\u300D\u5DF2\u5728\u526F\u4E16\u754C\u69FD\u4F4D\u4E2D\u3002`, `"${meta.title}" is already in a secondary slot.`));
+      return;
+    }
+    const maxSub = maxSecondaryAllowed();
+    if (secondaryDrafts.length >= maxSub) {
+      notify("warning", t("m26_maxWorldsHint"));
+      return;
+    }
+    if (forgeMode === "new" && newPrimaryMotherId === motherId) {
+      if (!userPickedNewPrimary) {
+        const alt = motherPacks.find((m) => m.id !== motherId && !secondaryDrafts.some((s) => s.motherId === m.id));
+        newPrimaryMotherId = alt?.id || "";
+        newPrimaryLabel = alt?.title || "";
+        if (alt?.colorHex) newPrimaryColor = alt.colorHex;
+      } else {
+        notify("warning", tr3("\u8BE5\u4E16\u754C\u5DF2\u88AB\u9009\u4E3A\u4E3B\u4E16\u754C\uFF0C\u4E0D\u80FD\u540C\u65F6\u4F5C\u4E3A\u526F\u4E16\u754C\u3002", "This pack is already selected as the main world."));
+        return;
+      }
+    }
+    if (forgeMode === "midgame" && curInfo.loaded && meta.hash === curInfo.loaded.hash) {
+      notify("warning", tr3("\u5F53\u524D\u5C40\u6B63\u5728\u4F7F\u7528\u7684\u5C31\u662F\u8FD9\u4E2A\u4E16\u754C\u5305\uFF0C\u8BF7\u6311\u9009\u53E6\u4E00\u4E2A\u4E16\u754C\u4F5C\u4E3A\u526F\u4E16\u754C\u3002", "This pack is already the active campaign world; pick another world as secondary."));
+      return;
+    }
+    const subLoaded = await ensureLoadedMotherPack(motherId);
+    const usedKeys = usedWorldKeysSet();
+    const worldKey = allocateWorldKey(meta.packId || meta.title, usedKeys, secondaryDrafts.length + 1);
+    const usedColors = [
+      forgeMode === "midgame" ? curInfo.existingConv?.worlds.map((w) => w.colorHex) ?? [DEFAULT_WORLD_COLORS[0]] : [newPrimaryColor],
+      secondaryDrafts.map((s) => s.colorHex)
+    ].flat();
+    const colorHex = meta.colorHex && !usedColors.some((c) => c.toLowerCase() === meta.colorHex.toLowerCase()) ? meta.colorHex : pickUnusedColor(usedColors, secondaryDrafts.length + 1);
+    const defaultTiming = forgeMode === "midgame" ? "present" : "past";
+    const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : parseOriginLabel(meta.originLabel);
+    const subStartTick = subLoaded ? subLoaded.coverage.start : Number.isFinite(meta.coverageStart) ? meta.coverageStart : 480;
+    const draft = {
+      slotId: `sub_${++slotSeq}`,
+      motherId,
+      worldKey,
+      label: meta.title,
+      colorHex,
+      linkKind: "full_merge",
+      timing: defaultTiming,
+      atInput: defaultAtInputForTiming(defaultTiming),
+      alignMode: "same_origin",
+      dayOffset: 0,
+      anchorMainInput: formatTickClean(primaryBaseTickNow(), primaryOriginNow()),
+      anchorSubInput: formatTickClean(subStartTick, subOrigin),
+      linkTitle: "",
+      linkDescription: "",
+      omenEnabled: false,
+      omenDays: 3,
+      splitEnabled: false,
+      splitAtInput: formatTickClean(primaryBaseTickNow() + 60 * MINUTES_PER_DAY, primaryOriginNow()),
+      advOpen: false
+    };
+    secondaryDrafts.push(draft);
+    midGameReceipt = null;
+    if (switchToForge) activeTab = "forge";
+    renderTabs();
+    renderLibraryCards();
+    renderForgeMain();
+    notify("success", `${t("m26_libAddedSecondary")}\uFF1A${meta.title}`);
+    schedulePreview(0);
+  }
+  async function refreshMotherLibrary() {
+    libraryLoading = true;
+    renderLibraryCards();
+    try {
+      motherPacks = await listMotherPacks();
+      if (!newPrimaryMotherId && motherPacks.length) {
+        newPrimaryMotherId = motherPacks[0].id;
+        newPrimaryLabel = motherPacks[0].title;
+        newPrimaryColor = motherPacks[0].colorHex || DEFAULT_WORLD_COLORS[0];
+      } else if (newPrimaryMotherId && !motherPacks.some((m) => m.id === newPrimaryMotherId)) {
+        newPrimaryMotherId = motherPacks[0]?.id || "";
+        newPrimaryLabel = motherPacks[0]?.title || "";
+      }
+      const validIds = new Set(motherPacks.map((m) => m.id));
+      secondaryDrafts = secondaryDrafts.filter((s) => validIds.has(s.motherId));
+    } catch (err) {
+      notify("error", formatErrorMessage(err));
+    } finally {
+      libraryLoading = false;
+      renderTabs();
+      renderLibraryToolbarState();
+      renderLibraryCards();
+      renderForgeMain();
+      schedulePreview(0);
+    }
+  }
+  searchInput.addEventListener("input", () => {
+    libSearch = searchInput.value;
+    renderLibraryCards();
+  });
+  hiddenFileInput.addEventListener("change", async () => {
+    const file = hiddenFileInput.files?.[0];
+    hiddenFileInput.value = "";
+    if (!file) return;
+    try {
+      const text2 = await file.text();
+      const res = await saveMotherPack(text2, { sourceKind: "upload" });
+      if (!res.ok) {
+        notify("error", tf2("m26_libInvalidPack", { reason: res.errors.join("\uFF1B") }));
+        return;
+      }
+      loadedPackCache.delete(res.meta.id);
+      await refreshMotherLibrary();
+      notify(
+        "success",
+        res.deduplicated ? t("m26_libDuplicateNote") : tf2("m26_libSavedOk", { name: res.meta.title })
+      );
+    } catch (err) {
+      notify("error", tf2("m26_libInvalidPack", { reason: formatErrorMessage(err) }));
+    }
+  });
+  backdrop.addEventListener("click", async (ev) => {
+    const target = ev.target;
+    if (!target) return;
+    if (target === backdrop) {
+      closeModal();
+      return;
+    }
+    const tabBtn = target.closest("[data-m26-tab]");
+    if (tabBtn) {
+      const next = tabBtn.dataset.m26Tab;
+      if (next === "library" || next === "forge") {
+        activeTab = next;
+        renderTabs();
+        if (activeTab === "forge") {
+          renderForgeMain();
+          renderPreviewCard();
+          renderExecCard();
+        }
+      }
+      return;
+    }
+    const modeBtn = target.closest("[data-m26-mode]");
+    if (modeBtn && !modeBtn.disabled) {
+      const nextMode = modeBtn.dataset.m26Mode;
+      if ((nextMode === "midgame" || nextMode === "new") && nextMode !== forgeMode) {
+        forgeMode = nextMode;
+        midGameReceipt = null;
+        newPackReceipt = null;
+        const maxSub = maxSecondaryAllowed();
+        if (secondaryDrafts.length > maxSub) {
+          secondaryDrafts = secondaryDrafts.slice(0, maxSub);
+        }
+        if (forgeMode === "new" && newPrimaryMotherId) {
+          secondaryDrafts = secondaryDrafts.filter((s) => s.motherId !== newPrimaryMotherId);
+        }
+        renderTabs();
+        renderLibraryCards();
+        renderForgeMain();
+        schedulePreview(0);
+      }
+      return;
+    }
+    const pColorBtn = target.closest("[data-m26-primary-color]");
+    if (pColorBtn) {
+      const hex = pColorBtn.dataset.m26PrimaryColor;
+      if (hex) {
+        newPrimaryColor = hex;
+        renderForgeMain();
+        schedulePreview(0);
+      }
+      return;
+    }
+    const sColorBtn = target.closest("[data-sub-color]");
+    if (sColorBtn) {
+      const slotId = sColorBtn.dataset.slot;
+      const hex = sColorBtn.dataset.subColor;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft && hex) {
+        draft.colorHex = hex;
+        renderForgeMain();
+        schedulePreview(0);
+      }
+      return;
+    }
+    const choiceBtn = target.closest("[data-sub-choice]");
+    if (choiceBtn) {
+      const slotId = choiceBtn.dataset.slot;
+      const field3 = choiceBtn.dataset.subChoice;
+      const val = choiceBtn.dataset.val;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft && field3 && val) {
+        if (field3 === "linkKind") {
+          draft.linkKind = val;
+        } else if (field3 === "timing") {
+          const nextTiming = val;
+          draft.timing = nextTiming;
+          draft.atInput = defaultAtInputForTiming(nextTiming);
+        } else if (field3 === "alignMode") {
+          draft.alignMode = val;
+        }
+        renderForgeMain();
+        schedulePreview(0);
+      }
+      return;
+    }
+    const actBtn = target.closest("[data-m26-act]");
+    if (!actBtn) return;
+    const act = actBtn.dataset.m26Act;
+    if (act === "close") {
+      closeModal();
+      return;
+    }
+    if (act === "goto-library") {
+      activeTab = "library";
+      renderTabs();
+      return;
+    }
+    if (act === "capture-current") {
+      if (busy) return;
+      curInfo = readCurrentCampaignInfo();
+      if (!curInfo.packJson) {
+        notify("warning", t("m26_libNoCurrentCampaign"));
+        renderLibraryToolbarState();
+        return;
+      }
+      const res = await saveMotherPack(curInfo.packJson, { sourceKind: "current" });
+      if (!res.ok) {
+        notify("error", tf2("m26_libInvalidPack", { reason: res.errors.join("\uFF1B") }));
+        return;
+      }
+      loadedPackCache.delete(res.meta.id);
+      await refreshMotherLibrary();
+      notify(
+        "success",
+        res.deduplicated ? t("m26_libDuplicateNote") : tf2("m26_libSavedOk", { name: res.meta.title })
+      );
+      return;
+    }
+    if (act === "toggle-import-drawer") {
+      importDrawerOpen = !importDrawerOpen;
+      renderLibraryToolbarState();
+      return;
+    }
+    if (act === "import-st-lib") {
+      if (busy) return;
+      const idx = Number(actBtn.dataset.stIdx);
+      const entry2 = listLibrary()[idx];
+      if (!entry2) return;
+      const res = await importFromStLibrary(entry2);
+      if (!res.ok) {
+        notify("error", tf2("m26_libInvalidPack", { reason: res.errors.join("\uFF1B") }));
+        return;
+      }
+      loadedPackCache.delete(res.meta.id);
+      await refreshMotherLibrary();
+      notify(
+        "success",
+        res.deduplicated ? t("m26_libDuplicateNote") : tf2("m26_libSavedOk", { name: res.meta.title })
+      );
+      return;
+    }
+    if (act === "upload-local") {
+      if (busy) return;
+      hiddenFileInput.value = "";
+      hiddenFileInput.click();
+      return;
+    }
+    if (act === "cycle-color") {
+      const id2 = actBtn.dataset.id || "";
+      const meta = motherPacks.find((m) => m.id === id2);
+      if (!meta) return;
+      const nextColor = pickNextColor(meta.colorHex);
+      const updated = await updateMotherPackMeta(id2, { colorHex: nextColor });
+      if (updated) {
+        meta.colorHex = updated.colorHex;
+        renderLibraryCards();
+      }
+      return;
+    }
+    if (act === "set-secondary") {
+      const id2 = actBtn.dataset.id || "";
+      await addSecondaryByMotherId(id2, true);
+      return;
+    }
+    if (act === "set-primary") {
+      const id2 = actBtn.dataset.id || "";
+      const meta = motherPacks.find((m) => m.id === id2);
+      if (!meta) return;
+      forgeMode = "new";
+      userPickedNewPrimary = true;
+      newPrimaryMotherId = meta.id;
+      newPrimaryLabel = meta.title;
+      newPrimaryColor = meta.colorHex || DEFAULT_WORLD_COLORS[0];
+      secondaryDrafts = secondaryDrafts.filter((s) => s.motherId !== meta.id);
+      await ensureLoadedMotherPack(meta.id);
+      activeTab = "forge";
+      renderTabs();
+      renderLibraryCards();
+      renderForgeMain();
+      schedulePreview(0);
+      return;
+    }
+    if (act === "export-mother") {
+      const id2 = actBtn.dataset.id || "";
+      const rec = await getMotherPack(id2);
+      if (!rec) {
+        notify("error", tr3("\u672A\u627E\u5230\u8BE5\u6BCD\u4E16\u754C\u5305\u8BB0\u5F55\u3002", "Mother world pack not found."));
+        return;
+      }
+      triggerDownload(exportMotherPackFilename(rec), rec.packText);
+      notify("success", tf2("m26_libExportedOk", { name: rec.title }));
+      return;
+    }
+    if (act === "ask-delete") {
+      pendingDeleteId = actBtn.dataset.id || null;
+      renderLibraryCards();
+      return;
+    }
+    if (act === "cancel-delete") {
+      pendingDeleteId = null;
+      renderLibraryCards();
+      return;
+    }
+    if (act === "confirm-delete") {
+      const id2 = actBtn.dataset.id || "";
+      const meta = motherPacks.find((m) => m.id === id2);
+      pendingDeleteId = null;
+      const ok = await removeMotherPack(id2);
+      if (ok) {
+        loadedPackCache.delete(id2);
+        await refreshMotherLibrary();
+        notify("info", tf2("m26_libDeletedOk", { name: meta?.title || "" }));
+      }
+      return;
+    }
+    if (act === "add-sub-from-select") {
+      const sel = forgeRootEl.querySelector("[data-m26-add-sub-select]");
+      const motherId = sel?.value || "";
+      if (!motherId) return;
+      await addSecondaryByMotherId(motherId, false);
+      return;
+    }
+    if (act === "remove-sub") {
+      const slotId = actBtn.dataset.slot;
+      secondaryDrafts = secondaryDrafts.filter((s) => s.slotId !== slotId);
+      renderTabs();
+      renderLibraryCards();
+      renderForgeMain();
+      schedulePreview(0);
+      return;
+    }
+    if (act === "run-preview") {
+      void runPreviewNow();
+      return;
+    }
+    if (act === "download-backup") {
+      if (busy) return;
+      try {
+        const backupJson = engine2.exportBackup();
+        const chatTag = (engine2.campaign()?.chatId || "chat").replace(/[^\w.-]+/g, "_");
+        triggerDownload(`canon-backup-before-convergence-${chatTag}-${Date.now()}.json`, backupJson);
+        backupDownloaded = true;
+        renderExecCard();
+        notify("success", t("m26_backupDownloadedOk"));
+      } catch (err) {
+        notify("error", tf2("m26_applyError", { reason: formatErrorMessage(err) }));
+      }
+      return;
+    }
+    if (act === "apply-midgame") {
+      if (busy) return;
+      if (!backupDownloaded) {
+        notify("warning", t("m26_backupRequiredError"));
+        return;
+      }
+      if (!preview3?.ok || !preview3.packText || !preview3.config) {
+        notify("warning", t("m26_previewFailed"));
+        return;
+      }
+      busy = true;
+      renderExecCard();
+      try {
+        const mergedLabels = secondaryDrafts.map((s) => s.label.trim() || motherPacks.find((m) => m.id === s.motherId)?.title || tr3("\u526F\u4E16\u754C", "Secondary world")).join(isEn() ? ", " : "\u3001");
+        const res = await engine2.applyConvergence(preview3.packText, preview3.config, {
+          addedWorldKeys: preview3.addedWorldKeys,
+          mergeTick: preview3.mergeTick
+        });
+        fallbackCurrentPackJson = null;
+        curInfo = readCurrentCampaignInfo();
+        midGameReceipt = {
+          worldsLabel: mergedLabels,
+          preMergeSettledCount: res.preMergeSettledCount,
+          totalWorlds: curInfo.existingConv?.worlds.length ?? preview3.worldCount
+        };
+        secondaryDrafts = [];
+        preview3 = null;
+        busy = false;
+        renderTabs();
+        renderForgeMain();
+        renderPreviewCard();
+        renderExecCard();
+        notify("success", tf2("m26_applyMidGameSuccess", { worlds: mergedLabels }));
+        opts.onMerged?.();
+      } catch (err) {
+        busy = false;
+        renderExecCard();
+        notify("error", tf2("m26_applyError", { reason: formatErrorMessage(err) }));
+      }
+      return;
+    }
+    if (act === "open-graph-3d") {
+      closeModal();
+      opts.onOpenGraph3D?.();
+      return;
+    }
+    if (act === "download-forged") {
+      if (!preview3?.ok || !preview3.packText || !preview3.pack) return;
+      const fname = exportMotherPackFilename({
+        packId: preview3.pack.pack_id,
+        title: preview3.pack.title,
+        version: preview3.pack.pack_version
+      });
+      triggerDownload(fname, preview3.packText);
+      notify("success", tf2("m26_libExportedOk", { name: preview3.pack.title }));
+      return;
+    }
+    if (act === "save-forged-mother") {
+      if (!preview3?.ok || !preview3.packText || !preview3.pack) return;
+      const saved = await saveMotherPack(preview3.packText, {
+        title: preview3.pack.title,
+        sourceKind: "studio"
+      });
+      if (!saved.ok) {
+        notify("error", tf2("m26_applyError", { reason: saved.errors.join("\uFF1B") }));
+        return;
+      }
+      newPackReceipt = { title: saved.meta.title, worldCount: preview3.worldCount };
+      motherPacks = await listMotherPacks();
+      renderTabs();
+      renderLibraryCards();
+      renderExecCard();
+      notify("success", tf2("m26_newCampaignCreated", { title: saved.meta.title }));
+      return;
+    }
+    if (act === "bind-forged") {
+      if (!preview3?.ok || !preview3.packText || !preview3.config || !opts.onBindNewPack) return;
+      const packText = preview3.packText;
+      const convConfig = preview3.config;
+      closeModal();
+      opts.onBindNewPack(packText, convConfig);
+    }
+  });
+  forgeRootEl.addEventListener("change", async (ev) => {
+    const target = ev.target;
+    if (!target) return;
+    if (target.matches("[data-m26-primary-select]")) {
+      const sel = target;
+      userPickedNewPrimary = Boolean(sel.value);
+      newPrimaryMotherId = sel.value;
+      const meta = motherPacks.find((m) => m.id === newPrimaryMotherId);
+      newPrimaryLabel = meta?.title || "";
+      if (meta?.colorHex) newPrimaryColor = meta.colorHex;
+      if (newPrimaryMotherId) {
+        secondaryDrafts = secondaryDrafts.filter((s) => s.motherId !== newPrimaryMotherId);
+        await ensureLoadedMotherPack(newPrimaryMotherId);
+      }
+      renderTabs();
+      renderLibraryCards();
+      renderForgeMain();
+      schedulePreview(0);
+      return;
+    }
+    if (target.matches("[data-sub-check]")) {
+      const chk = target;
+      const slotId = chk.dataset.slot;
+      const field3 = chk.dataset.subCheck;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft) {
+        if (field3 === "omenEnabled") draft.omenEnabled = chk.checked;
+        if (field3 === "splitEnabled") draft.splitEnabled = chk.checked;
+        renderForgeMain();
+        schedulePreview(0);
+      }
+      return;
+    }
+  });
+  forgeRootEl.addEventListener("toggle", (ev) => {
+    const det = ev.target;
+    if (!det || !det.dataset?.slotAdv) return;
+    const draft = secondaryDrafts.find((s) => s.slotId === det.dataset.slotAdv);
+    if (draft) draft.advOpen = det.open;
+  }, true);
+  forgeRootEl.addEventListener("input", (ev) => {
+    const target = ev.target;
+    if (!target) return;
+    if (target.matches("[data-m26-primary-label]")) {
+      newPrimaryLabel = target.value;
+      schedulePreview(180);
+      return;
+    }
+    if (target.matches("[data-m26-merged-title]")) {
+      customMergedTitle = target.value;
+      schedulePreview(180);
+      return;
+    }
+    const slotId = target.dataset.slot;
+    const field3 = target.dataset.subField;
+    if (!slotId || !field3) return;
+    const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+    if (!draft) return;
+    if (field3 === "label") {
+      draft.label = target.value;
+    } else if (field3 === "atInput") {
+      draft.atInput = target.value;
+      const readoutEl = forgeRootEl.querySelector(`[data-at-readout="${slotId}"]`);
+      if (readoutEl) {
+        const origin = primaryOriginNow();
+        const parsed = parseFlexibleTickInput(draft.atInput, origin);
+        readoutEl.innerHTML = parsed !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable(parsed, origin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
+      }
+    } else if (field3 === "dayOffset") {
+      const n = Number(target.value);
+      draft.dayOffset = Number.isFinite(n) ? n : 0;
+      updateAlignReadoutInPlace(draft);
+    } else if (field3 === "anchorMainInput") {
+      draft.anchorMainInput = target.value;
+      updateAlignReadoutInPlace(draft);
+    } else if (field3 === "anchorSubInput") {
+      draft.anchorSubInput = target.value;
+      updateAlignReadoutInPlace(draft);
+    } else if (field3 === "linkTitle") {
+      draft.linkTitle = target.value;
+    } else if (field3 === "linkDescription") {
+      draft.linkDescription = target.value;
+    } else if (field3 === "omenDays") {
+      const n = Number(target.value);
+      draft.omenDays = Number.isFinite(n) && n > 0 ? Math.min(365, Math.round(n)) : 1;
+    } else if (field3 === "splitAtInput") {
+      draft.splitAtInput = target.value;
+    }
+    schedulePreview(180);
+  });
+  function updateAlignReadoutInPlace(draft) {
+    const el = forgeRootEl.querySelector(`[data-align-readout="${draft.slotId}"]`);
+    if (!el) return;
+    const primaryPack = forgeMode === "midgame" ? curInfo.loaded?.pack ?? null : newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId)?.pack ?? null : null;
+    const subLoaded = loadedPackCache.get(draft.motherId);
+    if (!primaryPack || !subLoaded) return;
+    const primaryOrigin = primaryOriginNow();
+    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+    const spec2 = buildAlignSpec(draft, primaryOrigin, subOrigin);
+    const offset2 = computeCalendarOffsetMinutes(primaryPack, subLoaded.pack, spec2);
+    el.textContent = formatOffsetPlain(offset2);
+  }
+  document.body.appendChild(backdrop);
+  promoteTopLayer(backdrop, { reappendFallback: true });
+  renderTabs();
+  renderLibraryToolbarState();
+  renderLibraryCards();
+  renderForgeMain();
+  renderPreviewCard();
+  renderExecCard();
+  void (async () => {
+    if (!curInfo.packJson && curInfo.camp?.packHash) {
+      try {
+        const entry2 = listLibrary().find(
+          (e) => e.hash === curInfo.camp.packHash || curInfo.camp.packRef?.file && e.file === curInfo.camp.packRef.file
+        );
+        if (entry2) {
+          const text2 = await loadFromLibrary(entry2);
+          if (backdrop.isConnected) {
+            fallbackCurrentPackJson = text2;
+            const prevEnabled = curInfo.enabled;
+            curInfo = readCurrentCampaignInfo();
+            if (!prevEnabled && curInfo.enabled) {
+              forgeMode = "midgame";
+            }
+          }
+        }
+      } catch {
+      }
+    }
+    if (backdrop.isConnected) {
+      await refreshMotherLibrary();
+    }
+  })();
+  return backdrop;
+}
+
 // src/hosts/sillytavern/vector-recall-ui.ts
 var DIALOG_ID = "ce-vector-recall";
 var UNSUPPORTED_DIMS_NOTE = "\u5F53\u524D\u9884\u8BBE\u81EA\u52A8\u7701\u7565 dimensions \u5B57\u6BB5\uFF0C\u907F\u514D\u63A5\u53E3\u62A5 400";
 var activeLeave = null;
-function esc20(value) {
+function esc21(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function setHidden(el, hide) {
@@ -113764,10 +118918,10 @@ function renderTelemetryHtml(t2, apiKey) {
   if (clock) metaParts.push(clock);
   const cleanDetail = t2.detail ? sanitizeUiErrorDetail(t2.detail, apiKey) : "";
   return `<div class="vr-telemetry-head">
-    <span class="vr-telemetry-badge ${stateClass}">${esc20(stateLabel)}</span>
-    <strong>${esc20(t2.summary)}</strong>
+    <span class="vr-telemetry-badge ${stateClass}">${esc21(stateLabel)}</span>
+    <strong>${esc21(t2.summary)}</strong>
   </div>
-  <div class="vr-telemetry-meta">${esc20(metaParts.join(" \xB7 "))}</div>${cleanDetail ? `<small class="vr-telemetry-detail">${esc20(cleanDetail)}</small>` : ""}`;
+  <div class="vr-telemetry-meta">${esc21(metaParts.join(" \xB7 "))}</div>${cleanDetail ? `<small class="vr-telemetry-detail">${esc21(cleanDetail)}</small>` : ""}`;
 }
 function leaveVectorRecall() {
   cancelCampaignBackfill();
@@ -113799,7 +118953,7 @@ async function openVectorRecallDialog(deps) {
   );
   let activePreset = getVectorPreset(draft.presetId);
   const presetOptionsHtml = VECTOR_PRESETS.map(
-    (p) => `<option value="${esc20(p.id)}"${p.id === draft.presetId ? " selected" : ""}>${esc20(p.label)}</option>`
+    (p) => `<option value="${esc21(p.id)}"${p.id === draft.presetId ? " selected" : ""}>${esc21(p.label)}</option>`
   ).join("");
   const allowDimsInit = supportsPresetDimensions(activePreset);
   const dimsInitVal = allowDimsInit && draft.dimensions != null ? String(draft.dimensions) : "";
@@ -113825,7 +118979,7 @@ async function openVectorRecallDialog(deps) {
         <div class="vr-field">
           <label for="vr-preset">\u5411\u91CF\u670D\u52A1\u5546\u9884\u8BBE</label>
           <select id="vr-preset" aria-label="\u5411\u91CF\u670D\u52A1\u5546\u9884\u8BBE">${presetOptionsHtml}</select>
-          <small id="vr-preset-note">${esc20(activePreset.note)}</small>
+          <small id="vr-preset-note">${esc21(activePreset.note)}</small>
         </div>
         <div class="vr-field">
           <label for="vr-url">\u63A5\u53E3\u5730\u5740\uFF08Embeddings URL\uFF09</label>
@@ -114272,10 +119426,10 @@ async function openVectorRecallDialog(deps) {
             const info = describeProbeError(res.code);
             const safeHint = sanitizeUiErrorDetail(res.hint || info.fallbackHint, apiKey);
             const safeDetail = sanitizeUiErrorDetail(res.message, apiKey);
-            testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc20(res.code)}" role="alert">
-              <strong>${esc20(info.title)}</strong>
-              <p>${esc20(safeHint || info.fallbackHint)}</p>
-              <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc20(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
+            testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc21(res.code)}" role="alert">
+              <strong>${esc21(info.title)}</strong>
+              <p>${esc21(safeHint || info.fallbackHint)}</p>
+              <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc21(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
             </div>`;
           }
         } catch (err) {
@@ -114286,9 +119440,9 @@ async function openVectorRecallDialog(deps) {
             apiKey
           );
           testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="cors_or_network" role="alert">
-            <strong>${esc20(info.title)}</strong>
-            <p>${esc20(info.fallbackHint)}</p>
-            <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc20(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
+            <strong>${esc21(info.title)}</strong>
+            <p>${esc21(info.fallbackHint)}</p>
+            <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc21(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
           </div>`;
         } finally {
           if (probeAc === ac) {
@@ -114404,7 +119558,7 @@ async function openVectorRecallDialog(deps) {
 // src/hosts/sillytavern/task-preset-ui.ts
 var DIALOG_ID2 = "ce-task-preset";
 var activeLeave2 = null;
-function esc21(value) {
+function esc22(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function setHidden2(el, hide) {
@@ -114478,10 +119632,10 @@ function openTaskPresetDialog(host2) {
   const groupsHtml = TASK_PRESET_GROUPS.map((g) => {
     const info = TASK_PRESET_GROUP_LABELS[g];
     return `<label class="tp-group-item">
-      <input type="checkbox" data-tp-group="${esc21(g)}"${groups3.has(g) ? " checked" : ""}>
+      <input type="checkbox" data-tp-group="${esc22(g)}"${groups3.has(g) ? " checked" : ""}>
       <span class="tp-group-text">
-        <b>${esc21(info.label)}</b>
-        <small>${esc21(info.hint)}</small>
+        <b>${esc22(info.label)}</b>
+        <small>${esc22(info.hint)}</small>
       </span>
     </label>`;
   }).join("");
@@ -114524,7 +119678,7 @@ function openTaskPresetDialog(host2) {
       <input type="file" id="tp-file" accept=".json,application/json" hidden>
       <div class="tp-import-row">
         <button type="button" class="tp-btn" data-tp="import-json">\u5BFC\u5165\u9152\u9986\u9884\u8BBE\uFF08.json\uFF09</button>
-        <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc21(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
+        <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc22(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
       </div>
       <small class="tp-helper">\u7EAF\u672C\u5730\u8BFB\u53D6\uFF0C\u81EA\u52A8\u5FFD\u7565\u6269\u5C55\u914D\u7F6E\uFF08extensions\uFF09/ \u811A\u672C / \u5BC6\u94A5\u4E0E\u5185\u7F6E\u5360\u4F4D\u7B26\uFF0C\u52FE\u9009\u786E\u8BA4\u540E\u518D\u586B\u5165\u4E0B\u65B9\u3002</small>
       <div id="tp-import-preview" class="tp-import-preview" hidden>
@@ -114663,13 +119817,13 @@ function openTaskPresetDialog(host2) {
       entryListEl.innerHTML = parsed.entries.map((e) => {
         const riskyClass = e.risks.length ? " is-risky" : "";
         const disabledPill = !e.presetEnabled ? '<span class="tp-pill tp-disabled-pill">\u9884\u8BBE\u672A\u542F\u7528</span>' : "";
-        const riskBadges = e.risks.length ? `<span class="tp-entry-risks">${e.risks.map((r) => `<span class="tp-risk-badge">${esc21(r)}</span>`).join("")}</span>` : "";
+        const riskBadges = e.risks.length ? `<span class="tp-entry-risks">${e.risks.map((r) => `<span class="tp-risk-badge">${esc22(r)}</span>`).join("")}</span>` : "";
         return `<label class="tp-entry-row${riskyClass}">
-            <input type="checkbox" data-tp-entry="${esc21(e.identifier)}"${e.checkedByDefault ? " checked" : ""}>
+            <input type="checkbox" data-tp-entry="${esc22(e.identifier)}"${e.checkedByDefault ? " checked" : ""}>
             <span class="tp-entry-body">
               <span class="tp-entry-top">
-                <strong class="tp-entry-name">${esc21(e.name)}</strong>
-                <span class="tp-pill tp-role-pill">${esc21(e.role)}</span>
+                <strong class="tp-entry-name">${esc22(e.name)}</strong>
+                <span class="tp-pill tp-role-pill">${esc22(e.role)}</span>
                 <span class="tp-pill tp-chars-pill">${e.cleanedText.length} \u5B57</span>
                 ${disabledPill}
               </span>
@@ -115747,11 +120901,11 @@ var assetStyle = `
 `;
 
 // src/hosts/sillytavern/asset-ui.ts
-var esc22 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc23 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var types = { person: "\u4EBA\u7269", organization: "\u7EC4\u7EC7", place: "\u5730\u70B9" };
 var tabs = ["\u7269\u54C1", "\u88C5\u5907", "\u8D26\u6237", "\u501F\u8D37", "\u6D41\u6C34"];
-var btn6 = (code, text2, cls = "") => `<button type="button" class="${cls}" data-asset="${esc22(code)}">${esc22(text2)}</button>`;
-var option3 = (id2, label4, selected = false) => `<option value="${esc22(id2)}" ${selected ? "selected" : ""}>${esc22(label4)}</option>`;
+var btn6 = (code, text2, cls = "") => `<button type="button" class="${cls}" data-asset="${esc23(code)}">${esc23(text2)}</button>`;
+var option3 = (id2, label4, selected = false) => `<option value="${esc23(id2)}" ${selected ? "selected" : ""}>${esc23(label4)}</option>`;
 var title = (a) => a.name + " \xB7 " + (a.player ? "\u73A9\u5BB6" : (a.local ? "\u672C\u5C40" : "\u539F\u4F5C") + (types[a.kind] || ""));
 var MONEY_ONLY_OPS = [
   "open",
@@ -115905,8 +121059,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const source = draft.entries.find((e) => e.messageId === b.anchor.messageId && e.variantId === b.anchor.variantId);
     return source && source.contentHash !== b.anchor.contentHash ? [{ id: b.id, batch: i + 1, source }] : [];
   });
-  const warnings = () => s.issues.map((m) => '<div class="as-warn">' + esc22(m) + "</div>").join("") + rechecks.map(
-    ({ id: id2, batch, source }) => "<details><summary>\u6838\u5BF9\u7B2C " + batch + " \u6279 \xB7 #" + source.index + ' \u5F53\u524D\u539F\u6587</summary><article class="as-line">' + esc22(source.text) + "</article>" + btn6("recheck:" + id2, "\u9884\u6F14\u6062\u590D\u7B2C " + batch + " \u6279") + "</details>"
+  const warnings = () => s.issues.map((m) => '<div class="as-warn">' + esc23(m) + "</div>").join("") + rechecks.map(
+    ({ id: id2, batch, source }) => "<details><summary>\u6838\u5BF9\u7B2C " + batch + " \u6279 \xB7 #" + source.index + ' \u5F53\u524D\u539F\u6587</summary><article class="as-line">' + esc23(source.text) + "</article>" + btn6("recheck:" + id2, "\u9884\u6F14\u6062\u590D\u7B2C " + batch + " \u6279") + "</details>"
   ).join("") + (s.inactive ? '<div class="quiet">\u5176\u4ED6\u56DE\u590D\u6216\u5DF2\u79FB\u9664\u697C\u5C42\u7684 ' + s.inactive + " \u6279\u8BB0\u5F55\u672A\u8BA1\u5165\u3002</div>" : "");
   const rootEl = (q) => root.querySelector(q);
   const inv = () => s.items.filter((x) => [x.owner, x.holder].includes(view.actor));
@@ -115920,8 +121074,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
   const history2 = () => s.history.filter((x) => x.people.includes(view.actor)).reverse();
   const blocked2 = (action3, hid) => isActionBlockedByBridge(action3, s, bridge, view.actor, player, hid);
   const picker = (name4, label4, list2, optional = false) => `<label>${label4}<select name="${name4}" aria-label="${label4}" ${optional ? "" : "required"}>${list2 || '<option value="">\u6682\u65E0\u53EF\u9009\u9879</option>'}</select></label>`;
-  const input2 = (k, label4, placeholder2 = "", value = "", optional = false, mode = "text") => `<label>${label4}<input name="${k}" aria-label="${label4}" inputmode="${mode}" autocomplete="off" maxlength="${k === "note" ? 300 : k === "terms" ? 200 : 100}" placeholder="${placeholder2}" value="${esc22(value)}" ${optional ? "" : "required"}></label>`;
-  const record = (heading2, body2, action3 = "", tag3 = "") => `<article class="as-line"><div class="row spread"><b>${esc22(heading2)}</b><span class="accent as-num">${esc22(tag3)}</span></div><div class="as-sub">${esc22(body2)}</div>${action3 ? '<div class="row">' + action3 + "</div>" : ""}</article>`;
+  const input2 = (k, label4, placeholder2 = "", value = "", optional = false, mode = "text") => `<label>${label4}<input name="${k}" aria-label="${label4}" inputmode="${mode}" autocomplete="off" maxlength="${k === "note" ? 300 : k === "terms" ? 200 : 100}" placeholder="${placeholder2}" value="${esc23(value)}" ${optional ? "" : "required"}></label>`;
+  const record = (heading2, body2, action3 = "", tag3 = "") => `<article class="as-line"><div class="row spread"><b>${esc23(heading2)}</b><span class="accent as-num">${esc23(tag3)}</span></div><div class="as-sub">${esc23(body2)}</div>${action3 ? '<div class="row">' + action3 + "</div>" : ""}</article>`;
   const debtOptionLabel = (d) => {
     const p = debtParties(s, d, who);
     return `${p.borrowerName} \u6B20 ${p.lenderName}${p.isExternal ? "\uFF08\u5916\u90E8\uFF09" : ""} \xB7 \u5F85\u8FD8 ${amountText(d.remaining)}${p.currency ? " " + p.currency : ""}`;
@@ -115950,19 +121104,19 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const reasonText = h.reason ? `\u4E8B\u7531\uFF1A${h.reason}` : "";
     const subParts = [sourceText, reasonText].filter(Boolean);
     const canCancelInline = cancelHoldId === h.id;
-    const cancelInline = canCancelInline ? `<div class="as-hold-cancel-inline" data-hold-cancel-box="${esc22(h.id)}">
-          <input type="text" data-hold-cancel-reason="${esc22(h.id)}" maxlength="100" autocomplete="off" placeholder="\u9000\u56DE\u539F\u56E0\uFF08\u9009\u586B\uFF09" aria-label="\u9000\u56DE\u539F\u56E0">
+    const cancelInline = canCancelInline ? `<div class="as-hold-cancel-inline" data-hold-cancel-box="${esc23(h.id)}">
+          <input type="text" data-hold-cancel-reason="${esc23(h.id)}" maxlength="100" autocomplete="off" placeholder="\u9000\u56DE\u539F\u56E0\uFF08\u9009\u586B\uFF09" aria-label="\u9000\u56DE\u539F\u56E0">
           ${btn6("hold-cancel-go:" + h.id, "\u9884\u6F14\u9000\u56DE", "warm")}
           ${btn6("hold-cancel-close:" + h.id, "\u53D6\u6D88")}
         </div>` : "";
     const settleDisabled = blocked2("settle_hold", h.id);
     const cancelDisabled = blocked2("cancel_hold", h.id);
-    const settleBtn = `<button type="button" class="pill as-hold-settle" data-asset="${esc22("hold-settle:" + h.id)}" ${settleDisabled ? "disabled" : ""}>\u7B7E\u6536\u6210\u4EA4</button>`;
-    const rejectBtn = `<button type="button" class="pill as-caution" data-asset="${esc22("hold-cancel-toggle:" + h.id)}" ${cancelDisabled ? "disabled" : ""}>\u62D2\u6536\u9000\u56DE</button>`;
-    return `<article class="as-hold-card" data-hold-id="${esc22(h.id)}">
-      <div class="row spread"><div class="as-head-wrap">${badge}<strong class="as-num">${esc22(amount4)}</strong></div></div>
-      <div class="as-sub"><span class="as-head-wrap"><span>${esc22(who(h.owner))} \u2192 ${esc22(recip.label)}</span>${extBadge}</span></div>
-      ${subParts.length ? `<div class="as-sub">${esc22(subParts.join(" \xB7 "))}</div>` : ""}
+    const settleBtn = `<button type="button" class="pill as-hold-settle" data-asset="${esc23("hold-settle:" + h.id)}" ${settleDisabled ? "disabled" : ""}>\u7B7E\u6536\u6210\u4EA4</button>`;
+    const rejectBtn = `<button type="button" class="pill as-caution" data-asset="${esc23("hold-cancel-toggle:" + h.id)}" ${cancelDisabled ? "disabled" : ""}>\u62D2\u6536\u9000\u56DE</button>`;
+    return `<article class="as-hold-card" data-hold-id="${esc23(h.id)}">
+      <div class="row spread"><div class="as-head-wrap">${badge}<strong class="as-num">${esc23(amount4)}</strong></div></div>
+      <div class="as-sub"><span class="as-head-wrap"><span>${esc23(who(h.owner))} \u2192 ${esc23(recip.label)}</span>${extBadge}</span></div>
+      ${subParts.length ? `<div class="as-sub">${esc23(subParts.join(" \xB7 "))}</div>` : ""}
       <div class="row">${settleBtn}${rejectBtn}</div>
       ${cancelInline}
     </article>`;
@@ -116052,8 +121206,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const preview3 = selectInitVarOps(p.candidates, selected);
     const sources2 = [...new Set(p.candidates.map((c) => c.source))];
     const blockedCount = p.candidates.filter((c) => c.blockedByBridge).length;
-    const bridgeBanner = p.bridgeNotice || blockedCount > 0 ? `<div class="as-initvar-bridge" role="note"><b>\u7531\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4 \xB7 \u5DF2\u81EA\u52A8\u8DF3\u8FC7${blockedCount ? ` ${blockedCount} \u9879` : ""}</b><p>${esc22(p.bridgeNotice || "\u53D7\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4\u7684\u9879\u76EE\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u3002")}\u53EF\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p></div>` : "";
-    const warnHtml = p.warnings.length ? `<div class="as-warn">${p.warnings.map((w) => esc22(w)).join("<br>")}</div>` : "";
+    const bridgeBanner = p.bridgeNotice || blockedCount > 0 ? `<div class="as-initvar-bridge" role="note"><b>\u7531\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4 \xB7 \u5DF2\u81EA\u52A8\u8DF3\u8FC7${blockedCount ? ` ${blockedCount} \u9879` : ""}</b><p>${esc23(p.bridgeNotice || "\u53D7\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4\u7684\u9879\u76EE\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u3002")}\u53EF\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p></div>` : "";
+    const warnHtml = p.warnings.length ? `<div class="as-warn">${p.warnings.map((w) => esc23(w)).join("<br>")}</div>` : "";
     const groupHtml = INITVAR_GROUPS.map(({ kind: kind2, label: label4 }) => {
       const items3 = p.candidates.filter((c) => c.kind === kind2);
       if (!items3.length) return "";
@@ -116068,25 +121222,25 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
           c.autoForDebt ? '<span class="as-pill-auto">\u503A\u52A1\u914D\u5957\u8D26\u6237</span>' : ""
         ].filter(Boolean).join("");
         return `<label class="as-initvar-item" data-blocked="${c.blockedByBridge ? "yes" : "no"}">
-              <input type="checkbox" data-initvar-id="${esc22(c.id)}" ${isChecked ? "checked" : ""} ${c.blockedByBridge ? "disabled" : ""}>
+              <input type="checkbox" data-initvar-id="${esc23(c.id)}" ${isChecked ? "checked" : ""} ${c.blockedByBridge ? "disabled" : ""}>
               <span class="as-initvar-item-main">
-                <span class="as-initvar-item-head"><b>${esc22(c.label)}</b>${pills}</span>
-                <span class="as-sub">${esc22(c.detail)}</span>
-                <span class="quiet">${esc22(c.source)}${c.warning ? " \xB7 " + esc22(c.warning) : ""}</span>
+                <span class="as-initvar-item-head"><b>${esc23(c.label)}</b>${pills}</span>
+                <span class="as-sub">${esc23(c.detail)}</span>
+                <span class="quiet">${esc23(c.source)}${c.warning ? " \xB7 " + esc23(c.warning) : ""}</span>
               </span>
             </label>`;
       }).join("")}
       </div>`;
     }).join("");
     const extraOpsNote = preview3.ops.length > preview3.selectedCandidateIds.length ? `\uFF08\u542B\u81EA\u52A8\u5F00\u6237\uFF0C\u5171 ${preview3.ops.length} \u7B14\uFF09` : "";
-    const capWarn = preview3.warnings.length ? `<div class="as-warn" data-initvar-warn>${esc22(preview3.warnings.join("\uFF1B"))}</div>` : '<div class="as-warn" data-initvar-warn hidden></div>';
+    const capWarn = preview3.warnings.length ? `<div class="as-warn" data-initvar-warn>${esc23(preview3.warnings.join("\uFF1B"))}</div>` : '<div class="as-warn" data-initvar-warn hidden></div>';
     return `<section class="as-initvar-panel" aria-label="\u4ECE InitVar \u5BFC\u5165\u5F00\u5C40\u521D\u59CB\u8D44\u4EA7">
       <div class="as-initvar-head">
         <div>
           <h3>\u4ECE [InitVar] \u5BFC\u5165\u5F00\u5C40\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\u9884\u6F14\uFF09</h3>
           <div class="as-initvar-meta">
-            <span class="as-badge-actor">${esc22(title(actor()))}</span>
-            <span>\u6765\u6E90\uFF1A${esc22(sources2.slice(0, 3).join(" \xB7 "))}${sources2.length > 3 ? ` \u7B49 ${sources2.length} \u5904` : ""}</span>
+            <span class="as-badge-actor">${esc23(title(actor()))}</span>
+            <span>\u6765\u6E90\uFF1A${esc23(sources2.slice(0, 3).join(" \xB7 "))}${sources2.length > 3 ? ` \u7B49 ${sources2.length} \u5904` : ""}</span>
           </div>
         </div>
         ${btn6("initvar-close", "\u8FD4\u56DE\u5217\u8868", "pill")}
@@ -116094,7 +121248,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       ${bridgeBanner}
       ${warnHtml}
       <div class="as-initvar-bar">
-        <span class="as-initvar-count" data-initvar-count>\u5DF2\u9009 ${preview3.selectedCandidateIds.length} / ${INITVAR_LIMITS.maxBatchOps} \u9879${esc22(extraOpsNote)}</span>
+        <span class="as-initvar-count" data-initvar-count>\u5DF2\u9009 ${preview3.selectedCandidateIds.length} / ${INITVAR_LIMITS.maxBatchOps} \u9879${esc23(extraOpsNote)}</span>
         <div class="row">
           ${btn6("initvar-preset:recommended", "\u63A8\u8350\u9879", "pill")}
           ${btn6("initvar-preset:all", "\u5168\u9009\u53EF\u5BFC\u5165", "pill")}
@@ -116192,10 +121346,10 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         const heading2 = isLender ? "\u501F\u51FA\u7ED9 " + p.borrowerName : "\u5411 " + p.lenderName + " \u501F\u5165";
         const accountLine = fromAcc && toAcc ? `${toAcc.name} \u2192 ${fromAcc.name}` : fromAcc ? `\u51FA\u501F\u8D26\u6237\uFF1A${fromAcc.name} \u2192 ${p.borrowerName}` : toAcc ? `\u5165\u8D26\u8D26\u6237\uFF1A${toAcc.name} \u2190 ${p.lenderName}` : `${p.borrowerName} \u2192 ${p.lenderName}`;
         const extBadge = p.isExternal ? '<span class="as-badge-ext">\u5916\u90E8\u5BF9\u8C61</span>' : "";
-        const termsHtml = d.terms ? `<div class="as-terms">${esc22(d.terms)}</div>` : "";
+        const termsHtml = d.terms ? `<div class="as-terms">${esc23(d.terms)}</div>` : "";
         const tag3 = "\u5F85\u8FD8 " + amountText(d.remaining) + (p.currency ? " " + p.currency : "");
         const acts = btn6("repay:" + d.id, "\u8FD8\u6B3E", "pill") + btn6("forgive:" + d.id, "\u51CF\u514D / \u6838\u9500", "pill as-caution");
-        return `<article class="as-line"><div class="row spread"><div class="as-head-wrap"><b>${esc22(heading2)}</b>${extBadge}</div><span class="accent as-num">${esc22(tag3)}</span></div><div class="as-sub">${esc22(accountLine)}</div>${termsHtml}<div class="row">${acts}</div></article>`;
+        return `<article class="as-line"><div class="row spread"><div class="as-head-wrap"><b>${esc23(heading2)}</b>${extBadge}</div><span class="accent as-num">${esc23(tag3)}</span></div><div class="as-sub">${esc23(accountLine)}</div>${termsHtml}<div class="row">${acts}</div></article>`;
       }).join("");
     }
     return history2().map((h) => record(h.text, [h.people.map(who).join(" \u2192 "), h.note].filter(Boolean).join(" \xB7 "), "", "#" + h.floor)).join("");
@@ -116212,7 +121366,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     if (!available.length) {
       const box = rootEl("form");
       box.onsubmit = (e) => e.preventDefault();
-      box.innerHTML = '<p class="quiet">' + esc22(authority(bridge)) + "\u8BF7\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p>";
+      box.innerHTML = '<p class="quiet">' + esc23(authority(bridge)) + "\u8BF7\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p>";
       return;
     }
     if (blocked2(act, act === "settle_hold" || act === "cancel_hold" ? chosen : void 0)) {
@@ -116327,7 +121481,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       fields2 += picker("debt", "\u501F\u6B3E\u8BB0\u5F55", dList.map((d) => option3(d.id, debtOptionLabel(d), selectedDebt?.id === d.id)).join(""));
       if (selectedDebt) {
         const dp = debtParties(s, selectedDebt, who);
-        fields2 += `<div class="as-form-hint" data-debt-detail>\u5F85\u8FD8 ${esc22(amountText(selectedDebt.remaining))}${dp.currency ? " " + esc22(dp.currency) : ""}${dp.isExternal ? " \xB7 \u5916\u90E8\u5F80\u6765" : ""}${selectedDebt.terms ? "<br>\u6761\u6B3E\uFF1A" + esc22(selectedDebt.terms) : ""}${act === "forgive" ? "<br>\u51CF\u514D\u6838\u9500\u4EC5\u51CF\u5C11\u5F85\u8FD8\u91D1\u989D\uFF0C\u4E0D\u6539\u52A8\u8D26\u6237\u4F59\u989D\u3002" : ""}</div>`;
+        fields2 += `<div class="as-form-hint" data-debt-detail>\u5F85\u8FD8 ${esc23(amountText(selectedDebt.remaining))}${dp.currency ? " " + esc23(dp.currency) : ""}${dp.isExternal ? " \xB7 \u5916\u90E8\u5F80\u6765" : ""}${selectedDebt.terms ? "<br>\u6761\u6B3E\uFF1A" + esc23(selectedDebt.terms) : ""}${act === "forgive" ? "<br>\u51CF\u514D\u6838\u9500\u4EC5\u51CF\u5C11\u5F85\u8FD8\u91D1\u989D\uFF0C\u4E0D\u6539\u52A8\u8D26\u6237\u4F59\u989D\u3002" : ""}</div>`;
       } else {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u4E3B\u4F53\u6CA1\u6709\u672A\u7ED3\u6E05\u7684\u501F\u8D37\u8BB0\u5F55\u3002</div>';
@@ -116384,16 +121538,16 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u6CA1\u6709\u53EF\u7ED3\u7B97\u7684\u6682\u6263\u8BB0\u5F55\u3002</div>';
       } else if (selectedHold.kind === "money") {
-        fields2 += `<div class="as-form-hint">\u8D44\u91D1\u6682\u6263\uFF1A${esc22(amountText(selectedHold.cents))} ${esc22(selectedHold.currency)} \xB7 \u53D1\u8D77\u65B9 ${esc22(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc22(selectedHold.reason) : ""}</div>`;
+        fields2 += `<div class="as-form-hint">\u8D44\u91D1\u6682\u6263\uFF1A${esc23(amountText(selectedHold.cents))} ${esc23(selectedHold.currency)} \xB7 \u53D1\u8D77\u65B9 ${esc23(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc23(selectedHold.reason) : ""}</div>`;
         if (selectedHold.counterparty) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc22(selectedHold.counterparty)}</b>\uFF08\u7ED3\u7B97\u540E\u76F4\u63A5\u5B8C\u6210\u5916\u90E8\u4EA4\u4ED8\uFF09</div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc23(selectedHold.counterparty)}</b>\uFF08\u7ED3\u7B97\u540E\u76F4\u63A5\u5B8C\u6210\u5916\u90E8\u4EA4\u4ED8\uFF09</div>`;
         } else if (selectedHold.dest) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u6536\u6B3E\u8D26\u6237\uFF1A<b>${esc22(accTitle(selectedHold.dest))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u6536\u6B3E\u8D26\u6237\uFF1A<b>${esc23(accTitle(selectedHold.dest))}</b></div>`;
         } else if (selectedHold.target) {
           const matching = s.accounts.filter(
             (a) => a.owner === selectedHold.target && a.currency === selectedHold.currency && a.id !== selectedHold.account
           );
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4E3B\u4F53\uFF1A<b>${esc22(who(selectedHold.target))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4E3B\u4F53\uFF1A<b>${esc23(who(selectedHold.target))}</b></div>`;
           if (matching.length) {
             const allowExternal = selectedHold.target !== selectedHold.owner;
             fields2 += picker(
@@ -116404,9 +121558,9 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
             );
           } else if (selectedHold.target === selectedHold.owner) {
             submitDisabled = true;
-            fields2 += `<div class="as-warn">\u6536\u6B3E\u4E3B\u4F53\u4E3A\u539F\u8D26\u6237\u6301\u6709\u4EBA\uFF0C\u9700\u5148\u4E3A\u5176\u767B\u8BB0\u53E6\u4E00\u4E2A\u300C${esc22(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u6216\u6539\u7528\u300C\u62D2\u6536\u9000\u56DE\u300D\u3002</div>`;
+            fields2 += `<div class="as-warn">\u6536\u6B3E\u4E3B\u4F53\u4E3A\u539F\u8D26\u6237\u6301\u6709\u4EBA\uFF0C\u9700\u5148\u4E3A\u5176\u767B\u8BB0\u53E6\u4E00\u4E2A\u300C${esc23(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u6216\u6539\u7528\u300C\u62D2\u6536\u9000\u56DE\u300D\u3002</div>`;
           } else {
-            fields2 += `<div class="as-form-hint">${esc22(who(selectedHold.target))} \u6682\u65E0\u300C${esc22(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u76F4\u63A5\u63D0\u4EA4\u5C06\u6309\u5916\u90E8\u7ED3\u7B97\u5B8C\u6210\u3002</div>`;
+            fields2 += `<div class="as-form-hint">${esc23(who(selectedHold.target))} \u6682\u65E0\u300C${esc23(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u76F4\u63A5\u63D0\u4EA4\u5C06\u6309\u5916\u90E8\u7ED3\u7B97\u5B8C\u6210\u3002</div>`;
           }
         } else {
           const effMode = recipMode === "external" ? "external" : "internal";
@@ -116428,11 +121582,11 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         }
         fields2 += input2("reason", "\u7B7E\u6536 / \u7ED3\u7B97\u8BF4\u660E", "\u4F8B\u5982 \u5DF2\u7B7E\u6536\u3001\u9A8C\u8D27\u6210\u4EA4", "", true);
       } else {
-        fields2 += `<div class="as-form-hint">\u7269\u54C1\u6682\u6263\uFF1A${esc22(selectedHold.name)} \xD7 ${selectedHold.count} \xB7 \u53D1\u8D77\u65B9 ${esc22(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc22(selectedHold.reason) : ""}</div>`;
+        fields2 += `<div class="as-form-hint">\u7269\u54C1\u6682\u6263\uFF1A${esc23(selectedHold.name)} \xD7 ${selectedHold.count} \xB7 \u53D1\u8D77\u65B9 ${esc23(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc23(selectedHold.reason) : ""}</div>`;
         if (selectedHold.counterparty) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc22(selectedHold.counterparty)}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc23(selectedHold.counterparty)}</b></div>`;
         } else if (selectedHold.target) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4EBA\uFF1A<b>${esc22(who(selectedHold.target))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4EBA\uFF1A<b>${esc23(who(selectedHold.target))}</b></div>`;
         } else {
           const effMode = recipMode === "external" ? "external" : "internal";
           fields2 += `<div class="as-mode-toggle as-mode-2" role="group" aria-label="\u7269\u54C1\u7ED3\u7B97\u63A5\u6536\u65B9">
@@ -116453,7 +121607,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       fields2 += picker("hold", "\u6682\u6263\u8BB0\u5F55", actorHolds.map((h) => option3(h.id, holdOptionLabel(h), selectedHold?.id === h.id)).join(""));
       if (selectedHold) {
         const desc2 = selectedHold.kind === "money" ? `\u8D44\u91D1\u6682\u6263 ${amountText(selectedHold.cents)} ${selectedHold.currency} \u5C06\u5168\u989D\u9000\u56DE\u539F\u8D26\u6237\u3002` : `\u7269\u54C1\u6682\u6263 ${selectedHold.name} \xD7 ${selectedHold.count} \u5C06\u9000\u56DE\u7ED9 ${who(selectedHold.owner)}\u3002`;
-        fields2 += `<div class="as-form-hint">${esc22(desc2)}</div>`;
+        fields2 += `<div class="as-form-hint">${esc23(desc2)}</div>`;
       } else {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u6CA1\u6709\u53EF\u9000\u56DE\u7684\u6682\u6263\u8BB0\u5F55\u3002</div>';
@@ -116497,7 +121651,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       const list2 = g.ops.filter((k) => !blocked2(k));
       return list2.length ? '<optgroup label="' + g.label + '">' + list2.map((k) => option3(k, assetActions[k], k === act)).join("") + "</optgroup>" : "";
     }).join("");
-    rootEl("form").innerHTML = `<div class="title">\u767B\u8BB0\u4E0E\u7ED3\u7B97 <span class="quiet">${esc22(who(id2))}</span></div>` + picker("op", "\u64CD\u4F5C\u7C7B\u578B", opGroupsHtml) + fields2 + input2("note", "\u4F9D\u636E\u6216\u5907\u6CE8", "\u9009\u586B\uFF0C\u53EF\u6807\u6CE8\u5267\u60C5\u697C\u5C42", "", true) + `<button class="go" type="submit" ${submitDisabled ? "disabled" : ""}>\u9884\u6F14${assetActions[act]}</button><small>\u5173\u8054 ${anchor ? "#" + anchor.index + " \u5F53\u524D\u56DE\u590D" : "\u672C\u5C40"}\uFF0C\u786E\u8BA4\u540E\u624D\u8BB0\u8D26\u3002</small>`;
+    rootEl("form").innerHTML = `<div class="title">\u767B\u8BB0\u4E0E\u7ED3\u7B97 <span class="quiet">${esc23(who(id2))}</span></div>` + picker("op", "\u64CD\u4F5C\u7C7B\u578B", opGroupsHtml) + fields2 + input2("note", "\u4F9D\u636E\u6216\u5907\u6CE8", "\u9009\u586B\uFF0C\u53EF\u6807\u6CE8\u5267\u60C5\u697C\u5C42", "", true) + `<button class="go" type="submit" ${submitDisabled ? "disabled" : ""}>\u9884\u6F14${assetActions[act]}</button><small>\u5173\u8054 ${anchor ? "#" + anchor.index + " \u5F53\u524D\u56DE\u590D" : "\u672C\u5C40"}\uFF0C\u786E\u8BA4\u540E\u624D\u8BB0\u8D26\u3002</small>`;
     const query = (k) => root.querySelector('form [name="' + k + '"]');
     const opSelect = query("op");
     if (opSelect) {
@@ -116698,7 +121852,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const holdsHtml = initVarOpen ? "" : holdsSectionHtml();
     const emptyActions = btn6("ask:init", "\u4ECE\u5F53\u524D\u72B6\u6001\u5EFA\u6863") + (hasInitVar ? " " + btn6("initvar", "\u4ECE [InitVar] \u5BFC\u5165\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\uFF09", "pill") : "");
     const scrollBody = initVarOpen && proposal ? warnings() + initVarPanelHtml(proposal) : warnings() + holdsHtml + (rowsHtml || `<div class="as-empty"><b>${empty3}</b><p>${desc2}</p><div class="row as-empty-actions">${emptyActions}</div></div>`);
-    rootEl("[data-as-body]").innerHTML = `<div class="as-lead"><div><div class="quiet">${actor().player ? "\u73A9\u5BB6" : types[actor().kind] || "\u672C\u5C40"}</div><strong>${esc22(who(view.actor))}</strong></div><div class="row">${btn6("register", "\uFF0B \u767B\u8BB0\u7269\u54C1") + btn6("open", "\uFF0B \u767B\u8BB0\u8D26\u6237")}</div></div>
+    rootEl("[data-as-body]").innerHTML = `<div class="as-lead"><div><div class="quiet">${actor().player ? "\u73A9\u5BB6" : types[actor().kind] || "\u672C\u5C40"}</div><strong>${esc23(who(view.actor))}</strong></div><div class="row">${btn6("register", "\uFF0B \u767B\u8BB0\u7269\u54C1") + btn6("open", "\uFF0B \u767B\u8BB0\u8D26\u6237")}</div></div>
       <nav aria-label="\u8D44\u4EA7\u5206\u7C7B">${tabs.map((k, i) => btn6("tab:" + i, k + " " + count2(i), i === view.tab ? "as-active" : "")).join("")}</nav>
       <div class="as-scroll">${scrollBody}</div>`;
     if (!initVarOpen && ref && cardRows && !owned(view.tab)) {
@@ -116719,7 +121873,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     }
     if (bridge && (!player || view.actor === player) && authority(bridge)) {
       const guard2 = bridge.items && view.tab < 2 || bridge.money && [2, 3].includes(view.tab);
-      const hint = '<p class="quiet">' + esc22(authority(bridge)) + "\u5207\u6362\u56DE\u590D\u540E\u8BF7\u5237\u65B0\u672C\u9762\u677F\u3002</p>";
+      const hint = '<p class="quiet">' + esc23(authority(bridge)) + "\u5207\u6362\u56DE\u590D\u540E\u8BF7\u5237\u65B0\u672C\u9762\u677F\u3002</p>";
       const box = rootEl(".as-scroll");
       if (!initVarOpen) {
         if (guard2) {
@@ -119641,8 +124795,8 @@ function atlasDraft(title3, units, cache, brief = [], origin, base2, aliasConfig
 }
 
 // src/hosts/sillytavern/workshop.ts
-var esc23 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-var button2 = (act, label4, kind = "", id2 = "") => `<button type="button" data-act="${act}" class="${kind}" data-id="${esc23(id2)}">${esc23(label4)}</button>`;
+var esc24 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var button2 = (act, label4, kind = "", id2 = "") => `<button type="button" data-act="${act}" class="${kind}" data-id="${esc24(id2)}">${esc24(label4)}</button>`;
 var link = (id2) => button2("open", id2, "pill", id2);
 function batchLabel(edits, undo = false) {
   if (edits.length === 1 && edits[0].id === "assets") {
@@ -120060,20 +125214,20 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       if (raw2 && s.group === "\u804A\u5929") return storyForRetainedReview(raw2, aliases, policy).replace(/\s+/g, " ").slice(0, 90);
       return (raw2 || s.values["\u7ECF\u8FC7"] || s.values["\u6458\u8981"] || s.values["\u672C\u5C40\u5185\u5BB9"] || Object.keys(s.values).join(" \xB7 ")).slice(0, 90);
     };
-    list2.innerHTML = rows.map((s) => `<button type="button" data-act="open" data-id="${esc23(s.id)}" data-active="${selected === s.id ? "yes" : "no"}" class="item">
-      <b>${esc23(s.group)}\u3000${esc23(s.id)}</b><span>${esc23(s.title)}</span>
-      <span class="quiet">${esc23(snippet(s))}</span></button>`).join("") + (rows.length < total ? button2("more", "\u67E5\u770B\u66F4\u591A", "choice") : "");
+    list2.innerHTML = rows.map((s) => `<button type="button" data-act="open" data-id="${esc24(s.id)}" data-active="${selected === s.id ? "yes" : "no"}" class="item">
+      <b>${esc24(s.group)}\u3000${esc24(s.id)}</b><span>${esc24(s.title)}</span>
+      <span class="quiet">${esc24(snippet(s))}</span></button>`).join("") + (rows.length < total ? button2("more", "\u67E5\u770B\u66F4\u591A", "choice") : "");
   }
   function drawThread() {
     const lines2 = active3().lines;
     drawHistory();
     const sqlCard = pendingSqlPack || pendingSqlSaveText ? `<div class="tile"><b class="accent">SQL \u8D44\u6599\u5E93\u5FEB\u6377\u540C\u6B65</b><div class="row" style="margin-top:8px">${pendingSqlSaveText ? button2("sqlSave", "\u4FDD\u5B58\u5DF2\u786E\u8BA4\u8D44\u6599\u5230 SQL \u6570\u636E\u5E93", "go") : ""}${pendingSqlPack && opts?.onSyncPack ? button2("sqlApply", "\u5907\u4EFD\u5E76\u540C\u6B65 SQL \u8D44\u6599\u5E93\u5230\u672C\u5C40", "go") : ""}</div></div>` : "";
-    const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc23(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc23(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc23(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
+    const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc24(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc24(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc24(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
     const errCard = renderThreadErrorCard();
     thread.innerHTML = `<div class="title">AI \u52A9\u624B <span class="quiet">\u5F53\u524D\u5BF9\u8BDD \xB7 \u672C\u673A\u5386\u53F2</span></div>` + sqlCard + sqlDowngradeCard + (lines2.length || errCard || sqlDowngradeCard ? "" : `<div class="tile"><b class="accent">\u60F3\u6838\u5BF9\u54EA\u6BB5\u5267\u60C5\uFF1F</b><div class="chattext">\u53EF\u4EE5\u76F4\u63A5\u63D0\u95EE\uFF0C\u4E5F\u53EF\u4EE5\u4ECE\u8D44\u6599\u5E93\u9009\u4E2D\u697C\u5C42\u3001\u4EBA\u7269\u6216\u4E8B\u4EF6\u3002\u6211\u4F1A\u5148\u67E5\u4F9D\u636E\uFF0C\u518D\u628A\u5EFA\u8BAE\u653E\u5230\u5F85\u786E\u8BA4\u533A\u3002</div>
        <p class="quiet">\u6309\u9700\u53D1\u9001\u95EE\u9898\u548C\u8D44\u6599\u7247\u6BB5\uFF0C\u53EF\u80FD\u5305\u542B\u5267\u900F\u548C\u79C1\u5BC6\u8BB0\u5FC6\uFF0C\u6309\u5B9E\u9645\u8BF7\u6C42\u8BA1\u8D39\u3002\u95EE\u7B54\u548C\u63D0\u6848\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668\u3002\u5207\u6362\u6A21\u578B\u4F1A\u5E26\u4E0A\u6700\u8FD1\u95EE\u7B54\uFF0C\u53E6\u8D77\u8BDD\u9898\u53EF\u70B9\u300C\u65B0\u5EFA\u300D\u3002\u5199\u5165\u524D\u7531\u4F60\u786E\u8BA4\u3002</p>
-       ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc23(l.who)}</b><div class="chattext">${esc23(l.body)}</div>
-        ${l.status ? '<p class="quiet">' + esc23(l.status) + "</p>" : ""}
+       ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc24(l.who)}</b><div class="chattext">${esc24(l.body)}</div>
+        ${l.status ? '<p class="quiet">' + esc24(l.status) + "</p>" : ""}
         ${l.sources?.length ? '<div class="quiet">\u672C\u6B21\u67E5\u9605</div><div class="row">' + l.sources.map(link).join("") + "</div>" : ""}</div>`).join("") + errCard;
     thread.scrollTop = lines2.length || errCard ? thread.scrollHeight : 0;
     el("[data-pins]").innerHTML = pins.map((id2) => button2("unpin", id2 + " \xD7", "pill", id2)).join("");
@@ -120083,11 +125237,11 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     if (e.id === "assets" && !plan3?.undo && session2) {
       try {
         const rows = proposedReceipts(session2.draft, e.after);
-        return '<div class="quiet">\u5F85\u8BB0\u8D26 \xB7 ' + rows.length + " \u7B14</div>" + rows.map((row2) => '<div class="diff add"><b>' + esc23(row2.people) + "</b><br>" + esc23(row2.text) + "<br><small>" + esc23(row2.note || "\u672A\u9644\u4F9D\u636E") + "</small></div>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc23(e.after) + "</div></details>";
+        return '<div class="quiet">\u5F85\u8BB0\u8D26 \xB7 ' + rows.length + " \u7B14</div>" + rows.map((row2) => '<div class="diff add"><b>' + esc24(row2.people) + "</b><br>" + esc24(row2.text) + "<br><small>" + esc24(row2.note || "\u672A\u9644\u4F9D\u636E") + "</small></div>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc24(e.after) + "</div></details>";
       } catch {
       }
     }
-    return '<div class="quiet">\u539F\u6587\u7247\u6BB5</div><div class="diff">' + esc23(e.before || "\uFF08\u7A7A\uFF09") + '</div><div class="quiet">\u4FEE\u6539\u540E</div><div class="diff add">' + esc23(e.after || "\uFF08\u6E05\u7A7A\uFF09") + "</div>";
+    return '<div class="quiet">\u539F\u6587\u7247\u6BB5</div><div class="diff">' + esc24(e.before || "\uFF08\u7A7A\uFF09") + '</div><div class="quiet">\u4FEE\u6539\u540E</div><div class="diff add">' + esc24(e.after || "\uFF08\u6E05\u7A7A\uFF09") + "</div>";
   }
   function approval(manual3 = false) {
     const n = batchLabel(edits, plan3?.undo);
@@ -120115,23 +125269,23 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     const s = session2?.draft.sheets.get(selected);
     const errCard = renderDetailsErrorCard();
     if (s) {
-      details.innerHTML = errCard + `<div class="title">${esc23(s.title)}</div><div class="row">${button2("back", "\u67E5\u770B\u63D0\u6848")}${button2("pin", "\u5F15\u7528\u7ED9 AI", "pill", s.id)}</div>
-        <p class="quiet">${esc23(s.group + " \xB7 " + s.id)}\u3000\u4FEE\u6539\u5B57\u6BB5\u540E\u70B9\u300C\u52A0\u5165\u672C\u6279\u300D\uFF0C\u539F\u6587\u4E0D\u4F1A\u7ACB\u5373\u53D8\u5316\u3002</p>` + Object.entries(s.values).map(([k, v]) => {
+      details.innerHTML = errCard + `<div class="title">${esc24(s.title)}</div><div class="row">${button2("back", "\u67E5\u770B\u63D0\u6848")}${button2("pin", "\u5F15\u7528\u7ED9 AI", "pill", s.id)}</div>
+        <p class="quiet">${esc24(s.group + " \xB7 " + s.id)}\u3000\u4FEE\u6539\u5B57\u6BB5\u540E\u70B9\u300C\u52A0\u5165\u672C\u6279\u300D\uFF0C\u539F\u6587\u4E0D\u4F1A\u7ACB\u5373\u53D8\u5316\u3002</p>` + Object.entries(s.values).map(([k, v]) => {
         const writable = s.edit.has(k);
-        return `<div class="editfield"><div class="row spread"><b>${esc23(k)}</b>${writable ? button2("stage", "\u52A0\u5165\u672C\u6279", "pill", k) : '<span class="quiet">\u4F9D\u636E \xB7 \u53EA\u8BFB</span>'}</div><textarea aria-label="${esc23(k)}" data-field="${esc23(k)}" ${writable ? "" : "readonly"} style="height:${v.length < 45 ? 45 : v.length < 200 ? 115 : 242}px">${esc23(v)}</textarea></div>`;
+        return `<div class="editfield"><div class="row spread"><b>${esc24(k)}</b>${writable ? button2("stage", "\u52A0\u5165\u672C\u6279", "pill", k) : '<span class="quiet">\u4F9D\u636E \xB7 \u53EA\u8BFB</span>'}</div><textarea aria-label="${esc24(k)}" data-field="${esc24(k)}" ${writable ? "" : "readonly"} style="height:${v.length < 45 ? 45 : v.length < 200 ? 115 : 242}px">${esc24(v)}</textarea></div>`;
       }).join("");
     } else {
       if (plan3 && edits.length === 1 && edits[0].id === "assets" && plan3.changes.length) {
-        details.innerHTML = errCard + `<div class="title">${plan3.undo ? "\u64A4\u9500\u660E\u7EC6" : "\u8BB0\u8D26\u660E\u7EC6"}<span class="quiet">${batchLabel(edits, plan3.undo)}</span></div>` + plan3.changes.map((v, i) => '<article class="receipt-row"><b>' + (i + 1) + "</b><span>" + esc23(v) + "</span></article>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc23(plan3.undo ? edits[0].before : edits[0].after) + "</div></details>";
-      } else details.innerHTML = errCard + `<div class="title">${edits.length ? "\u5F85\u786E\u8BA4\u6539\u52A8" : "\u7F16\u8F91\u4E0E\u786E\u8BA4"} <span class="quiet">${batchLabel(edits, plan3?.undo)}</span></div>` + (plan3 ? `<div class="tile"><b class="accent">${plan3.undo ? "\u64A4\u9500\u9884\u6F14" : "\u9884\u6F14\u901A\u8FC7"}</b><div class="chattext">${esc23(plan3.summary)}</div>
-        ${plan3.changes.length ? "<details " + (edits.some((e) => e.id === "assets") ? "open" : "") + '><summary>\u5C55\u5F00\u8D26\u672C\u53D8\u5316</summary><div class="chattext">' + esc23(plan3.changes.join("\n")) + "</div></details>" : ""}</div>` : "") + (edits.length ? edits.map((e, i) => `<div class="tile"><div class="row spread">${link(e.id)}<b>${esc23(e.field)}</b>${plan3?.undo ? "" : button2("remove", "\u79FB\u9664", "pill", String(i))}</div>
-          <div class="quiet">${esc23(session2?.draft.sheets.get(e.id)?.title)} \xB7 ${esc23(e.why || "\u624B\u52A8\u7F16\u8F91")}</div>
+        details.innerHTML = errCard + `<div class="title">${plan3.undo ? "\u64A4\u9500\u660E\u7EC6" : "\u8BB0\u8D26\u660E\u7EC6"}<span class="quiet">${batchLabel(edits, plan3.undo)}</span></div>` + plan3.changes.map((v, i) => '<article class="receipt-row"><b>' + (i + 1) + "</b><span>" + esc24(v) + "</span></article>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc24(plan3.undo ? edits[0].before : edits[0].after) + "</div></details>";
+      } else details.innerHTML = errCard + `<div class="title">${edits.length ? "\u5F85\u786E\u8BA4\u6539\u52A8" : "\u7F16\u8F91\u4E0E\u786E\u8BA4"} <span class="quiet">${batchLabel(edits, plan3?.undo)}</span></div>` + (plan3 ? `<div class="tile"><b class="accent">${plan3.undo ? "\u64A4\u9500\u9884\u6F14" : "\u9884\u6F14\u901A\u8FC7"}</b><div class="chattext">${esc24(plan3.summary)}</div>
+        ${plan3.changes.length ? "<details " + (edits.some((e) => e.id === "assets") ? "open" : "") + '><summary>\u5C55\u5F00\u8D26\u672C\u53D8\u5316</summary><div class="chattext">' + esc24(plan3.changes.join("\n")) + "</div></details>" : ""}</div>` : "") + (edits.length ? edits.map((e, i) => `<div class="tile"><div class="row spread">${link(e.id)}<b>${esc24(e.field)}</b>${plan3?.undo ? "" : button2("remove", "\u79FB\u9664", "pill", String(i))}</div>
+          <div class="quiet">${esc24(session2?.draft.sheets.get(e.id)?.title)} \xB7 ${esc24(e.why || "\u624B\u52A8\u7F16\u8F91")}</div>
           ${diff(e)}</div>`).join("") : `<div class="tile"><b>\u8FD8\u6CA1\u6709\u5F85\u5199\u5165\u7684\u6539\u52A8</b><p>\u2460 \u4ECE\u8D44\u6599\u5E93\u7F16\u8F91\uFF0C\u6216\u8BF7 AI \u63D0\u51FA\u4FEE\u6539\u3002</p><p>\u2461 \u6838\u5BF9\u65B0\u65E7\u5185\u5BB9\uFF0C\u9884\u6F14\u5BF9\u540E\u7EED\u697C\u5C42\u548C\u8D26\u672C\u7684\u5F71\u54CD\u3002</p><p>\u2462 \u786E\u8BA4\u540E\u624D\u4F1A\u5199\u5165\u3002\u539F\u4F5C\u548C\u4E16\u754C\u4E66\u53EA\u5728\u672C\u5C40\u8986\u76D6\u3002</p>
           <div class="row">${button2("open", "\u672C\u5C40\u8BBE\u7F6E", "pill", "settings")}${button2("open", "\u65B0\u589E\u8BB0\u5FC6", "pill", "new")}</div></div>`);
     }
     details.scrollTop = 0;
     if (!selected && edits.length) {
-      if (paid) details.insertAdjacentHTML("afterbegin", '<p class="as-warn">\u65E7\u6D88\u606F\u9700\u91CD\u8BFB\u3002\u7EE7\u7EED\u5C06\u6309\u9700\u628A\u53D7\u5F71\u54CD\u7684\u697C\u5C42\u548C\u4E0A\u4E0B\u6587\u53D1\u9001\u81F3\u300C' + esc23(chosen()) + "\u300D\uFF0C\u6BCF\u6279\u6700\u591A 8 \u6B21\uFF0C\u6309\u91CF\u8BA1\u8D39\u3002</p>");
+      if (paid) details.insertAdjacentHTML("afterbegin", '<p class="as-warn">\u65E7\u6D88\u606F\u9700\u91CD\u8BFB\u3002\u7EE7\u7EED\u5C06\u6309\u9700\u628A\u53D7\u5F71\u54CD\u7684\u697C\u5C42\u548C\u4E0A\u4E0B\u6587\u53D1\u9001\u81F3\u300C' + esc24(chosen()) + "\u300D\uFF0C\u6BCF\u6279\u6700\u591A 8 \u6B21\uFF0C\u6309\u91CF\u8BA1\u8D39\u3002</p>");
       actions.innerHTML = approval();
       armConfirmation(actions);
     } else {
@@ -120200,8 +125354,8 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       review.hidden = false;
       el(".as-root").scrollTop = 0;
       const reviewHeading = undo ? "\u64A4\u9500\u4E0A\u4E00\u6279" : why === "\u624B\u52A8\u767B\u8BB0" ? "\u6838\u5BF9\u672C\u6B21\u8BB0\u8D26" : "\u6838\u5BF9 \xB7 " + why;
-      review.innerHTML = `<div class="scroll"><div class="as-review"><div class="title">${esc23(reviewHeading)}</div>
-        ${next.changes.map((v) => '<article class="as-line">' + esc23(v) + "</article>").join("")}
+      review.innerHTML = `<div class="scroll"><div class="as-review"><div class="title">${esc24(reviewHeading)}</div>
+        ${next.changes.map((v) => '<article class="as-line">' + esc24(v) + "</article>").join("")}
         <p class="quiet">\u786E\u8BA4\u540E\u5199\u5165\u5F53\u524D\u5B58\u6863\u5E76\u540C\u6B65\u6570\u636E\u5E93\u3002\u5267\u60C5\u7EE7\u7EED\u524D\uFF0C\u53EF\u4EE5\u5728\u672C\u6D4F\u89C8\u5668\u64A4\u9500\u6700\u8FD1\u4E00\u6279\u3002</p>
         </div></div>${approval(true)}`;
       armConfirmation(review);
@@ -120281,7 +125435,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       if (a.id === "player" || b.id === "player") return Number(b.id === "player") - Number(a.id === "player");
       return 0;
     }));
-    group.innerHTML = '<option value="">\u5168\u90E8\u8D44\u6599</option>' + optionsByGroup.filter((g) => g.groups.length).map((g) => '<optgroup label="' + esc23(g.label) + '">' + g.groups.map((k) => '<option value="' + esc23(k) + '">' + esc23(k) + " \xB7 " + counts.get(k) + "</option>").join("") + "</optgroup>").join("");
+    group.innerHTML = '<option value="">\u5168\u90E8\u8D44\u6599</option>' + optionsByGroup.filter((g) => g.groups.length).map((g) => '<optgroup label="' + esc24(g.label) + '">' + g.groups.map((k) => '<option value="' + esc24(k) + '">' + esc24(k) + " \xB7 " + counts.get(k) + "</option>").join("") + "</optgroup>").join("");
     el("[data-version]").textContent = "\u672C\u5C40 \xB7 \u7248\u672C " + next.source.revision;
     showSyncIssue(syncWarningFor(next.source));
     q.value = "";
@@ -120876,7 +126030,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
 }
 
 // src/hosts/sillytavern/atlas-line-editor.ts
-var esc24 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc25 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var badges = { source: "\u539F\u6587\u65F6\u95F4", ai: "AI \u63A8\u5B9A", fallback: "\u81EA\u52A8\u8865\u6392", edited: "\u624B\u52A8\u4FEE\u6539" };
 var day = (n) => Math.floor(n / 1440);
 function referenceDraft(title3, book, entries) {
@@ -120984,7 +126138,7 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
     if (current && rank.has(current) && !seen.has(current)) {
       picked.unshift({ id: current, text: labelOf2(current, rank.get(current) - 1) });
     }
-    start2.innerHTML = picked.map(({ id: id2, text: text2 }) => '<option value="' + esc24(id2) + '">' + esc24(text2) + "</option>").join("");
+    start2.innerHTML = picked.map(({ id: id2, text: text2 }) => '<option value="' + esc25(id2) + '">' + esc25(text2) + "</option>").join("");
     startId ??= order.startId;
     if (!rank.has(startId)) {
       const redo = new Option("\u8BF7\u91CD\u65B0\u9009\u8D77\u70B9", "");
@@ -121051,7 +126205,7 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
     if (options2?.previous && JSON.stringify(order) !== JSON.stringify(options2.previous)) {
       container.querySelector("small").textContent += " \u63D0\u793A\uFF1A\u6539\u52A8\u672A\u6765\u672A\u6F14\u51FA\u7684\u5E55\u6B21\u4E0D\u4F1A\u4F5C\u5E9F\u5DF2\u5B8C\u6210\u7684 AI \u6838\u5BF9\uFF1B\u4EC5\u6539\u52A8\u8D77\u70B9\u524D\u3001\u5DF2\u6F14\u51FA\u6216\u5DF2\u88AB\u5F15\u7528\u7684\u5E55\u6B21\u4F1A\u5F71\u54CD\u5BF9\u5E94\u6838\u5BF9\u3002";
     }
-    list2.innerHTML = slice.map((e) => '<button type="button" data-entry="' + esc24(e.row.id) + '" aria-pressed="' + (e === active3) + '"><small>' + (order?.startId === e.row.id ? "\u8D77\u70B9 \xB7 " : "") + esc24(label4(e)) + " \xB7 " + (e.omit ? "\u4E0D\u91C7\u7528" : badges[e.state]) + "</small><b>" + esc24(e.row.title) + "</b></button>").join("") + (pages > 1 ? '<div class="ws-row"><button data-nav="-1" ' + (!page ? "disabled" : "") + ">\u4E0A\u4E00\u9875</button><span>" + (page + 1) + " / " + pages + '</span><button data-nav="1" ' + (page + 1 >= pages ? "disabled" : "") + ">\u4E0B\u4E00\u9875</button></div>" : "");
+    list2.innerHTML = slice.map((e) => '<button type="button" data-entry="' + esc25(e.row.id) + '" aria-pressed="' + (e === active3) + '"><small>' + (order?.startId === e.row.id ? "\u8D77\u70B9 \xB7 " : "") + esc25(label4(e)) + " \xB7 " + (e.omit ? "\u4E0D\u91C7\u7528" : badges[e.state]) + "</small><b>" + esc25(e.row.title) + "</b></button>").join("") + (pages > 1 ? '<div class="ws-row"><button data-nav="-1" ' + (!page ? "disabled" : "") + ">\u4E0A\u4E00\u9875</button><span>" + (page + 1) + " / " + pages + '</span><button data-nav="1" ' + (page + 1 >= pages ? "disabled" : "") + ">\u4E0B\u4E00\u9875</button></div>" : "");
     if (reset) list2.scrollTop = 0;
   }
   function edit() {
@@ -121076,12 +126230,12 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
       let extra = "";
       if (r.causeId && !seen.has(r.causeId)) {
         const found = prior.find((v) => v.row.id === r.causeId);
-        extra = found ? '<option selected value="' + esc24(found.row.id) + '">' + esc24(label4(found) + " \xB7 " + found.row.title) + "</option>" : '<option selected value="' + esc24(r.causeId) + '">' + (invalidCause(e) ? "\u65F6\u95F4\u51B2\u7A81\u6216\u524D\u56E0\u5DF2\u6392\u9664\uFF0C\u5C06\u89E3\u9664\u8FDE\u7EBF" : esc24(index.get(r.causeId)?.row.title || "\u5DF2\u4FDD\u7559\u672C\u6B21\u8303\u56F4\u5916\u7684\u524D\u56E0")) + "</option>";
+        extra = found ? '<option selected value="' + esc25(found.row.id) + '">' + esc25(label4(found) + " \xB7 " + found.row.title) + "</option>" : '<option selected value="' + esc25(r.causeId) + '">' + (invalidCause(e) ? "\u65F6\u95F4\u51B2\u7A81\u6216\u524D\u56E0\u5DF2\u6392\u9664\uFF0C\u5C06\u89E3\u9664\u8FDE\u7EBF" : esc25(index.get(r.causeId)?.row.title || "\u5DF2\u4FDD\u7559\u672C\u6B21\u8303\u56F4\u5916\u7684\u524D\u56E0")) + "</option>";
       }
-      return '<option value="">\u6CA1\u6709\u76F4\u63A5\u524D\u56E0</option>' + extra + matched.map((v) => '<option value="' + esc24(v.row.id) + '" ' + (r.causeId === v.row.id ? "selected" : "") + ">" + esc24(label4(v) + " \xB7 " + v.row.title) + "</option>").join("");
+      return '<option value="">\u6CA1\u6709\u76F4\u63A5\u524D\u56E0</option>' + extra + matched.map((v) => '<option value="' + esc25(v.row.id) + '" ' + (r.causeId === v.row.id ? "selected" : "") + ">" + esc25(label4(v) + " \xB7 " + v.row.title) + "</option>").join("");
     }
     const dayLabel2 = calendar(e).split(" ")[0];
-    editor.innerHTML = '<button type="button" class="al-return">\u8FD4\u56DE\u5217\u8868</button><div class="al-badge">' + esc24(r.timeNote) + "</div><small>" + esc24(e.reason) + "</small>" + (r.story ? '<label>\u5267\u60C5\u5206\u7C7B<select data-f="kind">' + kinds2.map((k) => '<option value="' + k + '" ' + (k === r.story.kind ? "selected" : "") + ">" + storyLabels[k] + "</option>").join("") + '</select></label><small class="al-kind">' + esc24(r.story.reason) + "</small><small>\u53EA\u6709\u4E3B\u7EBF\u53C2\u4E0E\u81EA\u52A8\u63A8\u8FDB\u3002\u652F\u7EBF\u3001\u5F80\u4E8B\u3001\u4F5C\u54C1\u5185\u60C5\u8282\u548C\u5F85\u786E\u8BA4\u9879\u4FDD\u7559\u4E3A\u53C2\u8003\u3002\u6539\u5206\u7C7B\u540E\u70B9\u5E94\u7528\u624D\u4FDD\u5B58\u3002</small>" : "") + '<label>\u4E8B\u4EF6\u6807\u9898<input data-f="title" required maxlength="180" value="' + esc24(r.title) + '"></label>' + (ordered ? "<small>\u8865\u6392\u7684\u65E5\u671F\u53EA\u4F9B\u5BF9\u7167\u3002\u624B\u52A8\u6539\u65E5\u671F\u4F1A\u628A\u8FD9\u6761\u56FA\u5B9A\u5728\u65E5\u5386\u4E0A\uFF0C\u9000\u51FA\u987A\u4F4D\u3002</small>" : "") + '<div class="ws-pair"><label>' + (book.origin ? "\u65E5\u671F\u6216\u76F8\u5BF9\u5929\u6570" : "\u76F8\u5BF9\u7B2C 0 \u5929") + '<input data-f="day" required value="' + esc24(book.origin && /^\d{3,6}-/.test(dayLabel2) ? dayLabel2 : "D" + day(r.tick)) + '"></label><label>\u65F6\u523B<input type="time" data-f="time" required value="' + stamp3(r.tick) + '"></label></div>' + (!ordered && alignment2?.canAnchor(e) ? '<button class="al-open" title="\u6309\u7AE0\u8282\u987A\u5E8F\u4E00\u8D77\u5E73\u79FB\u672C\u4E66\u7684\u63A8\u5B9A\u65E5\u671F\u3002\u539F\u6587\u65E5\u671F\u3001\u65E7\u4E8B\u548C\u624B\u52A8\u4FEE\u6539\u4FDD\u6301\u4E0D\u52A8\u3002">\u4EE5\u8FD9\u5E55\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5</button><small role="status" class="al-moved">' + (r.openingDay != null ? "\u8FD9\u5E55\u5DF2\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5\u3002" : "\u4EC5\u8C03\u6574\u672C\u4E66\u6709\u7AE0\u8282\u7F16\u53F7\u7684\u63A8\u5B9A\u65E5\u671F\uFF0C\u8FD4\u56DE\u53EF\u653E\u5F03\u3002") + "</small>" : "") + '<label>\u5267\u60C5\u548C\u7ED3\u679C<textarea data-f="story" rows="4" required maxlength="4000">' + esc24(r.summary) + '</textarea></label><label>\u76F4\u63A5\u524D\u56E0\uFF08\u53EA\u80FD\u9009\u62E9\u8F83\u65E9\u7684\u4E8B\u4EF6\uFF09<input type="search" class="al-cause-find" placeholder="\u7B5B\u9009\u524D\u56E0\uFF08\u6700\u591A 40 \u9879\uFF09" aria-label="\u7B5B\u9009\u76F4\u63A5\u524D\u56E0"><select data-f="cause">' + causes() + '</select></label><small class="al-cause">' + esc24(r.causeNote || "") + '</small><label class="at-tick"><input type="checkbox" data-f="omit" ' + (e.omit ? "checked" : "") + ">\u4E0D\u91C7\u7528\u8FD9\u6761\u4E8B\u4EF6</label><details><summary>\u67E5\u770B\u539F\u6587\u548C\u65E7\u7248\u6838\u5BF9\u610F\u89C1</summary><small>" + esc24(r.source) + "</small><p>" + esc24(e.cue.quote) + "</p><small>" + esc24(e.cue.issues || "\u672A\u8BB0\u5F55\u5176\u4ED6\u610F\u89C1") + '</small></details><button type="button" class="al-reset">\u64A4\u9500\u672C\u6B21\u5BF9\u8FD9\u4E00\u6761\u7684\u4FEE\u6539</button>';
+    editor.innerHTML = '<button type="button" class="al-return">\u8FD4\u56DE\u5217\u8868</button><div class="al-badge">' + esc25(r.timeNote) + "</div><small>" + esc25(e.reason) + "</small>" + (r.story ? '<label>\u5267\u60C5\u5206\u7C7B<select data-f="kind">' + kinds2.map((k) => '<option value="' + k + '" ' + (k === r.story.kind ? "selected" : "") + ">" + storyLabels[k] + "</option>").join("") + '</select></label><small class="al-kind">' + esc25(r.story.reason) + "</small><small>\u53EA\u6709\u4E3B\u7EBF\u53C2\u4E0E\u81EA\u52A8\u63A8\u8FDB\u3002\u652F\u7EBF\u3001\u5F80\u4E8B\u3001\u4F5C\u54C1\u5185\u60C5\u8282\u548C\u5F85\u786E\u8BA4\u9879\u4FDD\u7559\u4E3A\u53C2\u8003\u3002\u6539\u5206\u7C7B\u540E\u70B9\u5E94\u7528\u624D\u4FDD\u5B58\u3002</small>" : "") + '<label>\u4E8B\u4EF6\u6807\u9898<input data-f="title" required maxlength="180" value="' + esc25(r.title) + '"></label>' + (ordered ? "<small>\u8865\u6392\u7684\u65E5\u671F\u53EA\u4F9B\u5BF9\u7167\u3002\u624B\u52A8\u6539\u65E5\u671F\u4F1A\u628A\u8FD9\u6761\u56FA\u5B9A\u5728\u65E5\u5386\u4E0A\uFF0C\u9000\u51FA\u987A\u4F4D\u3002</small>" : "") + '<div class="ws-pair"><label>' + (book.origin ? "\u65E5\u671F\u6216\u76F8\u5BF9\u5929\u6570" : "\u76F8\u5BF9\u7B2C 0 \u5929") + '<input data-f="day" required value="' + esc25(book.origin && /^\d{3,6}-/.test(dayLabel2) ? dayLabel2 : "D" + day(r.tick)) + '"></label><label>\u65F6\u523B<input type="time" data-f="time" required value="' + stamp3(r.tick) + '"></label></div>' + (!ordered && alignment2?.canAnchor(e) ? '<button class="al-open" title="\u6309\u7AE0\u8282\u987A\u5E8F\u4E00\u8D77\u5E73\u79FB\u672C\u4E66\u7684\u63A8\u5B9A\u65E5\u671F\u3002\u539F\u6587\u65E5\u671F\u3001\u65E7\u4E8B\u548C\u624B\u52A8\u4FEE\u6539\u4FDD\u6301\u4E0D\u52A8\u3002">\u4EE5\u8FD9\u5E55\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5</button><small role="status" class="al-moved">' + (r.openingDay != null ? "\u8FD9\u5E55\u5DF2\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5\u3002" : "\u4EC5\u8C03\u6574\u672C\u4E66\u6709\u7AE0\u8282\u7F16\u53F7\u7684\u63A8\u5B9A\u65E5\u671F\uFF0C\u8FD4\u56DE\u53EF\u653E\u5F03\u3002") + "</small>" : "") + '<label>\u5267\u60C5\u548C\u7ED3\u679C<textarea data-f="story" rows="4" required maxlength="4000">' + esc25(r.summary) + '</textarea></label><label>\u76F4\u63A5\u524D\u56E0\uFF08\u53EA\u80FD\u9009\u62E9\u8F83\u65E9\u7684\u4E8B\u4EF6\uFF09<input type="search" class="al-cause-find" placeholder="\u7B5B\u9009\u524D\u56E0\uFF08\u6700\u591A 40 \u9879\uFF09" aria-label="\u7B5B\u9009\u76F4\u63A5\u524D\u56E0"><select data-f="cause">' + causes() + '</select></label><small class="al-cause">' + esc25(r.causeNote || "") + '</small><label class="at-tick"><input type="checkbox" data-f="omit" ' + (e.omit ? "checked" : "") + ">\u4E0D\u91C7\u7528\u8FD9\u6761\u4E8B\u4EF6</label><details><summary>\u67E5\u770B\u539F\u6587\u548C\u65E7\u7248\u6838\u5BF9\u610F\u89C1</summary><small>" + esc25(r.source) + "</small><p>" + esc25(e.cue.quote) + "</p><small>" + esc25(e.cue.issues || "\u672A\u8BB0\u5F55\u5176\u4ED6\u610F\u89C1") + '</small></details><button type="button" class="al-reset">\u64A4\u9500\u672C\u6B21\u5BF9\u8FD9\u4E00\u6761\u7684\u4FEE\u6539</button>';
     const field3 = (name4) => editor.querySelector("[data-f=" + name4 + "]");
     const when2 = field3("day"), clock = field3("time"), cause = field3("cause"), title3 = field3("title"), story = field3("story");
     const causeFind = editor.querySelector(".al-cause-find");
@@ -123767,7 +128921,7 @@ function groupWorldbookEntries(entries, opts) {
 }
 
 // src/hosts/sillytavern/atlas-ui.ts
-var esc25 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc26 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var OFF_PEAK_UTC = /* @__PURE__ */ new Date("2026-01-04T00:00:00Z");
 var PEAK_UTC = /* @__PURE__ */ new Date("2026-01-05T02:00:00Z");
 function estimateRunCost(modelName2, chars, rounds) {
@@ -123901,7 +129055,7 @@ function planBulkAuto(units, cache, opts = {}) {
   const touched = [...toApprove, ...emptySkip];
   return { clean: clean3, soft, partial, emptySkip, reviewIssues, allBad, gated, toApprove, touched, keptItems, droppedItems, softHistoryFilled };
 }
-var opt = (id2, title3, active3 = "") => `<option value="${esc25(id2)}"${id2 === active3 ? " selected" : ""}>${esc25(title3)}</option>`;
+var opt = (id2, title3, active3 = "") => `<option value="${esc26(id2)}"${id2 === active3 ? " selected" : ""}>${esc26(title3)}</option>`;
 var choices2 = (active3 = "") => Object.entries(kinds).map(([k, v]) => opt(k, v, active3)).join("");
 var selectModel = (label4, key2, optional = false) => `<label>${label4}<select id="at-${key2}">
 ${optional ? opt("", "\u4F7F\u7528\u63D0\u53D6\u6A21\u578B") : ""}${modelChoices().map((m) => opt(m.id, m.label)).join("")}</select></label>`;
@@ -123927,7 +129081,7 @@ function renderRelationMeta(r) {
   if (!timing2 && !views3.length && !together) return "";
   const people = Array.isArray(r.people) ? r.people.map((p) => String(p || "").trim()).filter(Boolean) : [];
   const normPeople = people.map(normalizeName);
-  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc25(RELATION_TIMING_LABELS[timing2])}</span>` : "";
+  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc26(RELATION_TIMING_LABELS[timing2])}</span>` : "";
   const viewRows = views3.map((v) => {
     const who = String(v.who || "").trim();
     const whoNorm = normalizeName(who);
@@ -123942,9 +129096,9 @@ function renderRelationMeta(r) {
       return detail ? `\u300C${term}\u300D\uFF08${detail}\uFF09` : `\u300C${term}\u300D`;
     }).filter(Boolean);
     const sees = String(v.sees || "").trim();
-    return `<div class="at-rel-view"><strong class="at-rel-who">${esc25(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc25(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc25(sees)}</span>` : "") + "</div>";
+    return `<div class="at-rel-view"><strong class="at-rel-who">${esc26(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc26(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc26(sees)}</span>` : "") + "</div>";
   }).join("");
-  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc25(together)}</span></div>` : "";
+  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc26(together)}</span></div>` : "";
   return `<div class="at-rel-meta" role="region" aria-label="\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282"><div class="at-rel-meta-head"><span class="at-rel-meta-title">\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282</span>${timingBadge}</div>` + (viewRows ? `<div class="at-rel-views">${viewRows}</div>` : "") + togetherRow + `<small class="at-rel-note">\u7F16\u8F91\u4E0A\u65B9\u540D\u79F0\u3001\u5185\u5BB9\u6216\u5F15\u6587\u5E76\u4FDD\u5B58\u65F6\uFF0C\u4F1A\u81EA\u52A8\u4FDD\u7559\u4EE5\u4E0A\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282\u3002</small></div>`;
 }
 function withPreservedRelationMeta(raw2, orig) {
@@ -123972,7 +129126,7 @@ function withPreservedRelationMeta(raw2, orig) {
 }
 function renderAliasesField(r) {
   if (r.kind !== "person" && r.kind !== "org" && r.kind !== "place" || !r.aliases?.length) return "";
-  const v = esc25(r.aliases.join("\u3001"));
+  const v = esc26(r.aliases.join("\u3001"));
   return `<label class="at-alias-field"><span>\u516C\u5F00\u522B\u540D \xB7 \u987F\u53F7\u5206\u9694\uFF08\u4E0D\u542B\u4FDD\u5BC6\u8EAB\u4EFD\uFF0C\u6E05\u7A7A\u53EF\u79FB\u9664\uFF09</span><input data-key="aliases" value="${v}" placeholder="\u4F8B\u5982\uFF1A\u7B80\u79F0\u3001\u516C\u5F00\u4EE3\u53F7"></label>`;
 }
 function withPreservedItemMeta(raw2, orig) {
@@ -124077,7 +129231,7 @@ function collectSourceIdentityLinks(units, cache, aliases) {
 var fields = (r, i) => {
   const control = (key2, label4, area = false, required = false) => {
     const val = r[key2];
-    const v = esc25(Array.isArray(val) ? val.join("\u3001") : val);
+    const v = esc26(Array.isArray(val) ? val.join("\u3001") : val);
     const req = required ? '<span class="at-req" aria-hidden="true">*</span>' : "";
     return `<label><span>${label4}${req}</span>${area ? `<textarea data-key="${key2}" rows="3"${required ? " required" : ""}>${v}</textarea>` : `<input data-key="${key2}" value="${v}"${required ? " required" : ""}>`}</label>`;
   };
@@ -124130,7 +129284,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     icon: "recall"
   });
   dialog.innerHTML = `<header><b>${symbol("graph")} \u4E16\u754C\u89E3\u6790\u4E2D\u5FC3</b>
-  <span id="at-scope-label">${esc25(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
+  <span id="at-scope-label">${esc26(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
   <button data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
   <div id="at-rules-mismatch" class="ws-audit ws-error" role="alert"${serverRulesMismatch() ? "" : " hidden"}>\u63D0\u793A\uFF1A\u540E\u53F0\u89E3\u6790\u63D2\u4EF6\u4E0E\u5F53\u524D\u7F51\u9875\u63D2\u4EF6\u7248\u672C\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u540C\u6B65\u91CD\u65B0\u6253\u5305\u540E\u53F0\u63D2\u4EF6\u5E76\u91CD\u542F\u9152\u9986\u540E\u518D\u8FD0\u884C\u540E\u53F0\u4EFB\u52A1\u3002</div>
   <div id="at-help-text" hidden role="status"></div>
@@ -124157,7 +129311,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       <p>\u2461 \u5728\u300C\u5BA1\u6838\u4E0E\u6279\u91CF\u300D\u91CC\u9009\u4E00\u6BB5\u5267\u60C5\uFF0C\u6253\u5F00\u300C\u6838\u5BF9\u539F\u6587\u300D\uFF0C\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\u3002\u770B\u6E05\u53D1\u9001\u5185\u5BB9\u3001\u6A21\u578B\u548C\u8BF7\u6C42\u6B21\u6570\u518D\u786E\u8BA4\u3002\u8FD9\u4E00\u6B65\u53EF\u80FD\u6536\u8D39\u3002</p>
       <p>\u2462 \u5BF9\u7167\u5F15\u6587\uFF0C\u70B9\u300C\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5\u300D\u3002\u6EE1\u610F\u540E\u518D\u9010\u7EC4\u5904\u7406\u3002\u6240\u9009\u8303\u56F4\u5904\u7406\u5B8C\u540E\uFF0C\u70B9\u300C\u751F\u6210\u4E16\u754C\u7EBF\u8349\u7A3F\u300D\uFF0C\u8FD4\u56DE\u5DE5\u4F5C\u53F0\u68C0\u67E5\u5E76\u5BFC\u51FA\u3002</p>
     </details>
-    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc25(b.name)}<small>${esc25(b.role)}</small></span></label>`).join("") || noBooksHtml}
+    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc26(b.name)}<small>${esc26(b.role)}</small></span></label>`).join("") || noBooksHtml}
     <label class="at-tick"><input type="checkbox" id="at-include-disabled"><span>\u626B\u63CF\u65F6\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE<small>\u53EA\u8BFB\u539F\u4E66\u5185\u5BB9\uFF0C\u4E0D\u6539\u539F\u4E16\u754C\u4E66\u5F00\u5173</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-extract-initvar"><span>\u4ECE [InitVar] \u63D0\u70BC\u9759\u6001\u8BBE\u5B9A\uFF08\u4EC5\u8BFB\u7EAF\u6587\u672C\uFF09<small>\u53EA\u63D0\u53D6\u4EBA\u7269/\u4E16\u754C\u63CF\u8FF0\uFF0C\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u72EC\u7ACB\u6807\u8BC6\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7F13\u5B58</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>\u626B\u63CF\u65F6\u5305\u542B\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE<small>\u9759\u6001\u8BC6\u522B\u4E16\u754C\u4E66\u52A8\u6001\u8BFB\u53D6\uFF08\u5982 getwi\uFF09\u7B49\u5F15\u7528\uFF0C\u4E0D\u6267\u884C\u811A\u672C\u3001\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7F13\u5B58\u54C8\u5E0C</small></span></label>
@@ -124728,17 +129882,17 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const modN = currentDiff.modified.length;
     const remN = currentDiff.disabledOrRemoved.length;
     const summaryLine = `+${addedN} \u65B0\u589E/\u65B0\u5F00\u542F \xB7 ~${modN} \u5185\u5BB9\u4FEE\u6539 \xB7 -${remN} \u505C\u7528/\u79FB\u9664`;
-    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc25(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
-    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc25(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
+    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc26(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
+    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc26(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
     if (currentDiff.suspectedWorldSwap && !swapConfirmed) {
       banner.classList.add("at-diff-swap");
       const pct = Math.min(100, Math.round(currentDiff.changeRatio * 100));
       const restoreHtml = swapRestorePlan ? `<div class="at-swap-restore-dialog" role="alertdialog" aria-label="\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173">
         <strong>\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5199\u5165\u524D\u81EA\u52A8\u5BFC\u51FA\u539F\u4E66 JSON \u5907\u4EFD\uFF09</strong>
         <p class="at-diff-summary">\u5C06\u5F00\u542F ${swapRestorePlan.totalEnable} \u6761 \xB7 \u5C06\u5173\u95ED ${swapRestorePlan.totalDisable} \u6761 \xB7 \u4FDD\u6301\u505C\u7528 ${swapRestorePlan.totalKeptDisabled} \u6761 \xB7 \u8DF3\u8FC7\u672A\u8BB0\u5F55 ${swapRestorePlan.totalSkippedUnrecorded} \u6761</p>
-        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc25(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc25(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc25(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc26(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc26(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc26(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
         ${!swapRestorePlan.hasChanges ? "<small>\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\u4E2D\u6CA1\u6709\u9700\u8981\u5207\u6362\u7684\u6761\u76EE\u5F00\u5173\u3002</small>" : ""}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestoreConfirm"${swapRestorePlan.hasChanges ? "" : " disabled"}>\u5BFC\u51FA\u5907\u4EFD\u5E76\u786E\u8BA4\u6062\u590D</button>
@@ -124746,7 +129900,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         </div>
       </div>` : "";
       banner.innerHTML = `<div class="at-diff-head"><strong>\u26A0 \u7591\u4F3C\u5207\u6362\u4E86\u5176\u4ED6\u4E16\u754C\u89C2\u6216\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5DF2\u6682\u505C\u76F4\u63A5\u589E\u91CF\u540C\u6B65\uFF09</strong></div>
-        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc25(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
+        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc26(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
         ${missingLine}${unreadableLine}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestore">\u4E00\u952E\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173</button>
@@ -124759,8 +129913,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     banner.classList.remove("at-diff-swap");
     const { deltaUnits, unapprovedDelta } = computeIncrementalDelta();
     const costHint = deltaUnits.length > 0 ? `\u4EC5\u589E\u91CF\u89E3\u6790 ${deltaUnits.length} \u6BB5\u65B0\u589E/\u4FEE\u6539\u7247\u6BB5\uFF08\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF09\u3002` : unapprovedDelta.length > 0 ? `\u65B0\u589E/\u4FEE\u6539\u7684 ${unapprovedDelta.length} \u6BB5\u5DF2\u7EC8\u5BA1\uFF0C\u8BF7\u786E\u8BA4\u540E\u5373\u53EF 0 \u8D39\u7528\u5B8C\u6210\u5165\u5E93\u4E0E\u70ED\u66F4\u65B0\u3002` : "\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF08\u65E0\u9700\u8C03\u7528\u6A21\u578B\uFF09\uFF0C\u53EF\u76F4\u63A5\u6E05\u7406\u79FB\u9664\u9879\u5E76\u70ED\u66F4\u65B0\u672C\u5C40\u3002";
-    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc25(summaryLine)}</span></div>
-      <small class="at-diff-summary">${esc25(costHint)}</small>
+    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc26(summaryLine)}</span></div>
+      <small class="at-diff-summary">${esc26(costHint)}</small>
       ${missingLine}${unreadableLine}
       <div class="at-diff-actions"><button type="button" class="ws-primary" data-do="incrementalSync">\u4EC5\u89E3\u6790\u53D8\u52A8\u5E76\u70ED\u66F4\u65B0\u672C\u5C40</button></div>`;
   }
@@ -124778,8 +129932,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const includeDisabled = !!dialog.querySelector("#at-include-disabled")?.checked;
     const headText = ejsRefs.count > 0 ? `\u53D1\u73B0 <b>${ejsRefs.count}</b> \u6761\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE${included2 ? "\uFF08\u5DF2\u7EB3\u5165\u672C\u6B21\u626B\u63CF\uFF09" : includeDisabled ? "\uFF08\u5DF2\u968F\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u7EB3\u5165\uFF09" : "\uFF08\u5F53\u524D\u672A\u7EB3\u5165\uFF09"}` : "\u68C0\u6D4B\u5230\u811A\u672C\u52A8\u6001\u5F15\u7528\u4E16\u754C\u4E66\u6761\u76EE";
     const actionsHtml = ejsRefs.count > 0 ? `<div class="at-ejs-actions"><button type="button" data-do="toggleEjsInclude">${included2 ? "\u5173\u95ED\u811A\u672C\u5F15\u7528\u5305\u542B" : "\u4E00\u952E\u5305\u542B\u811A\u672C\u5F15\u7528\u6761\u76EE"}</button><button type="button" data-do="selectEjsOnly">\u4EC5\u9009\u811A\u672C\u5F15\u7528\u6761\u76EE</button></div>` : "";
-    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc25(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
-    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc25(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
+    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc26(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
+    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc26(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
     barEl.innerHTML = `<div class="at-ejs-head"><span>${headText}</span>${actionsHtml}</div>${unselectedHint}${dynamicHint}`;
   }
   function renderGroupsBar() {
@@ -124808,7 +129962,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     chipsEl.innerHTML = visible.map((g) => {
       const isSel = groupSelectedKeys === null || groupSelectedKeys.has(g.key);
-      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc25(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc25(g.label)} (${g.enabled}/${g.total})</button>`;
+      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc26(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc26(g.label)} (${g.enabled}/${g.total})</button>`;
     }).join("");
     btn7("groupsAll").disabled = groupSelectedKeys === null;
     btn7("groupsNone").disabled = groupSelectedKeys !== null && groupSelectedKeys.size === 0;
@@ -124853,7 +130007,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const curRpm = Number(value("rpm")) || 0;
     const speedBase = preset.label() + " \xB7 " + (find("#at-size").selectedOptions?.[0]?.textContent || "") + " \xB7 \u63D0\u53D6 " + value("parallel") + " \u8DEF \xB7 \u7EC8\u5BA1 " + value("audit") + " \u8DEF" + (curRpm > 0 ? " \xB7 \u9650\u901F " + curRpm + " \u6B21/\u5206" : "");
     const protectNotice = describeFastProtectionNotice({ usdLimit: curUsd, parallel: curParallel, audit: curAudit, isOnceScope: preset.label() === "\u4EC5\u672C\u8F6E" });
-    speedEl.innerHTML = `<span>${esc25(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc25(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc25(protectNotice)}</span>` : "");
+    speedEl.innerHTML = `<span>${esc26(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc26(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc26(protectNotice)}</span>` : "");
     find("#at-estimate").textContent = (current.length ? "\u5E38\u89C4\u7EED\u8DD1 \xB7 " + find("#at-cost").textContent : "\u5E38\u89C4\u89E3\u6790\u5DF2\u5B8C\u6210\u3002\u53EF\u4EE5\u5BA1\u6838\u7ED3\u679C\u6216\u5E94\u7528\u5230\u672C\u5C40\u3002") + (job ? "\n\u91CD\u8BFB\u53E6\u8BA1 \xB7 \u6700\u591A " + Math.min(units.filter(refreshable).length, config.limit("limit")) + " \u6BB5\u3002\u672A\u786E\u8BA4\u7684\u65E7\u7ED3\u679C\u4F1A\u91CD\u65B0\u63D0\u53D6\u3002" : "");
     return pending2;
   }
@@ -124867,7 +130021,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     tick2("linked").checked = focus2.linked;
     tick2("important").checked = focus2.important;
     tick2("uncertain").checked = focus2.uncertain;
-    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc25(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
+    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc26(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
     const counts = /* @__PURE__ */ new Map();
     for (const v of reasons.values()) counts.set(v, (counts.get(v) || 0) + 1);
     const unknown = all.filter((u) => !outline.get(u.hash)?.length && !inside(u) && !cache[u.hash]?.omitted).length;
@@ -124928,13 +130082,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   function annotations(u) {
     const h = note2(u), c = pool?.get(u.hash);
     if (!h || !c) return scoutErrors.has(u.hash) ? renderErrorCard(scoutErrors.get(u.hash), { titlePrefix: "\u7C97\u8BFB\u672C\u6BB5\u5931\u8D25", compact: true }) : "";
-    return `<div class="ws-audit"><strong>${esc25(summary(u))}</strong>
-      <span>${esc25(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc25(h.quote)}\u300D</small>
+    return `<div class="ws-audit"><strong>${esc26(summary(u))}</strong>
+      <span>${esc26(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc26(h.quote)}\u300D</small>
       ${h.links.map((l) => {
       const { unit: unit2, mark: mark2 } = c.anchors[l.id - 1], ref = unit2.refs[0];
-      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc25(mark2.label)} \xB7 ${esc25(ref.title || ref.book)} #${esc25(ref.uid)}<br>\u300C${esc25(l.quote)}\u300D</button>`;
+      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc26(mark2.label)} \xB7 ${esc26(ref.title || ref.book)} #${esc26(ref.uid)}<br>\u300C${esc26(l.quote)}\u300D</button>`;
     }).join("")}
-      <small>${esc25(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
+      <small>${esc26(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
   }
   function showFilter(k) {
     picked.clear();
@@ -125053,7 +130207,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     const names5 = uncheckedChat.map((b) => b.name).slice(0, 3).join("\u3001") + (uncheckedChat.length > 3 ? " \u7B49 " + uncheckedChat.length + " \u672C" : "");
     hint.hidden = false;
-    hint.innerHTML = "<span>" + esc25("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
+    hint.innerHTML = "<span>" + esc26("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
   }
   function flushFind() {
     if (findTimer === void 0) return;
@@ -125232,12 +130386,12 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const b = cache[u.hash], ref = u.refs[0], bad = flagged(u);
       const initVarBadge = u.initVar ? '<span class="at-badge-initvar">InitVar \u63D0\u70BC</span>' : "";
       const ejsBadge = u.ejsReferencedBy?.length ? '<span class="at-badge-ejs">\u811A\u672C\u5F15\u7528</span>' : "";
-      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc25(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
-        <strong>${esc25(ref.title || ref.book)}</strong><span>${esc25(m.line)}</span></button>`;
+      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc26(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
+        <strong>${esc26(ref.title || ref.book)}</strong><span>${esc26(m.line)}</span></button>`;
       const state3 = heldBack(u) ? "\u7591\u4F3C\u6539\u7248 \xB7 \u6682\u505C" : b?.omitted ? "\u5DF2\u6392\u9664" : !inside(u) ? "\u8303\u56F4\u5916" : errors2.has(u.hash) ? "\u5931\u8D25" : b?.approved ? "\u5DF2\u786E\u8BA4" : bad ? "\u9700\u8981\u6838\u5BF9" : b?.reviewed ? "\u5F85\u786E\u8BA4" : b ? "\u5F85\u7EC8\u5BA1" : "\u5F85\u63D0\u53D6";
-      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc25(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc25(reasons.get(u.hash) || u.lane)}  \xB7 #${esc25(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
-      <strong>${esc25(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc25(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc25(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
-      <span>${esc25(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
+      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc26(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc26(reasons.get(u.hash) || u.lane)}  \xB7 #${esc26(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
+      <strong>${esc26(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc26(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc26(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
+      <span>${esc26(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
     }).join("") || renderListEmpty();
   }
   function drawEditor() {
@@ -125258,18 +130412,18 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     } catch {
     }
     editor.innerHTML = `<h3>\u6838\u5BF9\u539F\u6587</h3>
-    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc25(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
+    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc26(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
     ${u.initVar ? `<div class="ws-audit at-initvar-note"><strong>InitVar \u9759\u6001\u8BBE\u5B9A\u63D0\u70BC\uFF080 \u8D39\u7528\u672C\u5730\u63D0\u53D6\uFF09</strong><p>\u672C\u6BB5\u4ECE [InitVar] \u6761\u76EE\u672C\u5730\u7EAF\u6587\u672C\u767D\u540D\u5355\u63D0\u70BC\uFF0C\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u4F7F\u7528\u72EC\u7ACB\u54C8\u5E0C\u4E0E\u7F13\u5B58\u952E\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7684\u65E2\u6709\u89E3\u6790\u7F13\u5B58\u3002</p></div>` : ""}
-    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc25(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
-    <small>${u.refs.map((x) => esc25(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
-    ${focus2.enabled ? `<div class="ws-audit">${esc25(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
-    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc25(reasons.get(u.hash))}</div>` : ""}
+    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc26(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
+    <small>${u.refs.map((x) => esc26(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
+    ${focus2.enabled ? `<div class="ws-audit">${esc26(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
+    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc26(reasons.get(u.hash))}</div>` : ""}
     ${annotations(u)}
     ${heldBack(u) ? '<div class="ws-audit">\u591A\u6761\u5F15\u6587\u4E0E\u65E7\u7F13\u5B58\u76F8\u540C\uFF0C\u4F46\u672C\u6BB5\u6807\u8BC6\u5DF2\u53D8\u5316\u3002\u6279\u91CF\u89E3\u6790\u4F1A\u8DF3\u8FC7\u6B64\u6BB5\u3002\u8BF7\u5148\u6838\u5BF9\u539F\u6587\uFF0C\u786E\u9700\u91CD\u505A\u65F6\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\uFF0C\u4F1A\u91CD\u65B0\u8BA1\u8D39\u3002\u65E7\u7F13\u5B58\u4FDD\u7559\u3002</div>' : ""}
-    <div class="at-source">${esc25(u.body)}</div>
+    <div class="at-source">${esc26(u.body)}</div>
     ${errors2.has(u.hash) ? renderErrorCard(errors2.get(u.hash), { titlePrefix: "\u672C\u6BB5\u89E3\u6790\u5F02\u5E38", compact: true, actions: inside(u) && !scan?.errors.length ? [{ label: "\u91CD\u65B0\u89E3\u6790\u672C\u6BB5", attr: 'data-do="singleRetry"', primary: true }] : [] }) : ""}
-    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc25(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc25(b.reviewer || "\u672A\u5B8C\u6210")}</small>
-    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc25).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc25).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
+    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc26(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc26(b.reviewer || "\u672A\u5B8C\u6210")}</small>
+    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc26).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc26).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
     <div id="at-items">${b.items.map(fields).join("")}</div>
     <button data-do="add">\uFF0B \u624B\u52A8\u8865\u5145\u8D44\u6599</button>
     <button class="ws-primary" data-do="approve">\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5</button>` : "<p>\u8BF7\u7EE7\u7EED\u89E3\u6790\uFF0C\u8865\u505A\u7EC8\u5BA1\u3002</p>"}
@@ -125332,7 +130486,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const glance = find("#at-glance");
     if (scan) {
       const pct = scan.total ? Math.round(scan.accepted / scan.total * 100) : 0;
-      glance.innerHTML = "<span>" + esc25("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
+      glance.innerHTML = "<span>" + esc26("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
     } else {
       glance.textContent = "\u8BF7\u5148\u626B\u63CF\u6240\u9009\u4E16\u754C\u4E66";
     }
@@ -125980,15 +131134,15 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         missingCandidates.push({ id: boundProfileId, source: "\u672C\u5C40\u5DF2\u7ED1\u5B9A" });
       }
       const missingHtml = missingCandidates.map((mc) => `
-        <div class="at-prof-missing ws-audit" data-missing-id="${esc25(mc.id)}">
-          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc25(mc.source)}\uFF1A${esc25(mc.id)}\uFF09</strong>
+        <div class="at-prof-missing ws-audit" data-missing-id="${esc26(mc.id)}">
+          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc26(mc.source)}\uFF1A${esc26(mc.id)}\uFF09</strong>
           <small>\u53EF\u80FD\u662F\u4ECE\u5176\u4ED6\u8BBE\u5907\u540C\u6B65\u6216\u5386\u53F2\u5B58\u6863\u5E26\u5165\u7684\u6863\u6848\u6807\u8BC6\u3002\u53EF\u4E00\u952E\u8865\u5F55\u5230\u672C\u673A\u6CE8\u518C\u8868\u5E76\u4E3A\u5176\u547D\u540D\uFF08\u4E0D\u6539\u53D8\u539F\u6807\u8BC6\u4E0E\u6570\u636E\u5E93\u7A7A\u95F4\uFF09\u3002</small>
           <div class="at-prof-missing-row">
-            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc25(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
-            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc25(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
+            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc26(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
+            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc26(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
           </div>
         </div>`).join("");
-      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc25(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
+      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc26(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
       const listHtml = profiles.map((p) => {
         const isActive = p.id === activeProfileId;
         const isChatBound = isBound && boundProfileId === p.id;
@@ -125998,13 +131152,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
           p.isDefault ? '<span class="at-prof-badge">\u9ED8\u8BA4</span>' : ""
         ].filter(Boolean).join("");
         if (renamingId === p.id && !p.isDefault) {
-          return `<div class="at-prof-card is-editing" data-prof-row="${esc25(p.id)}">
+          return `<div class="at-prof-card is-editing" data-prof-row="${esc26(p.id)}">
             <div class="at-prof-rename">
-              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc25(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
-              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc25(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc26(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
+              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc26(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
             </div>
             <div class="at-prof-actions">
-              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc25(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
+              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc26(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
               <button type="button" data-prof-act="cancelRename"${dis}>\u53D6\u6D88</button>
             </div>
           </div>`;
@@ -126012,28 +131166,28 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const deleteBlockedReason = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : isChatBound ? "\u5F53\u524D\u5BF9\u8BDD\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u4E0D\u53EF\u5220\u9664" : "";
         const deleteConfirmHtml = confirmDeleteId === p.id && !deleteBlockedReason ? `
           <div class="at-prof-confirm" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc25(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
+            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc26(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
             <div class="at-prof-actions">
-              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc25(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
+              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc26(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
               <button type="button" data-prof-act="cancelDelete"${dis}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc25(p.id)}">
+        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc26(p.id)}">
           <div class="at-prof-head">
-            <div class="at-prof-title"><strong>${esc25(p.name)}</strong>${badges2}</div>
-            ${p.note ? `<small class="at-prof-note">${esc25(p.note)}</small>` : ""}
+            <div class="at-prof-title"><strong>${esc26(p.name)}</strong>${badges2}</div>
+            ${p.note ? `<small class="at-prof-note">${esc26(p.note)}</small>` : ""}
           </div>
           <div class="at-prof-actions">
-            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc25(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
-            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc25(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
-            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc25(p.id)}"${deleteBlockedReason ? ` disabled title="${esc25(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
+            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc26(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
+            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc26(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
+            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc26(p.id)}"${deleteBlockedReason ? ` disabled title="${esc26(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
           </div>
           ${deleteConfirmHtml}
         </div>`;
       }).join("");
       wrap.innerHTML = `
         ${boundNoteHtml}
-        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc25(feedbackText)}</div>
+        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc26(feedbackText)}</div>
         ${missingHtml}
         <section class="at-prof-create">
           <h4>\u65B0\u5EFA\u72EC\u7ACB\u4E16\u754C\u89C2\u6863\u6848</h4>
@@ -126580,7 +131734,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     btn7("yes").hidden = true;
     const wrap = document.createElement("div");
     wrap.className = "at-coverage-panel";
-    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc25(c) + '">' + esc25(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
+    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc26(c) + '">' + esc26(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
     find(".ws-message").replaceChildren(wrap);
     const storyOnly2 = wrap.querySelector("#at-cov-story-only");
     const dropFilter = wrap.querySelector("#at-cov-drop-filter");
@@ -126594,7 +131748,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const e = entryByKey.get(JSON.stringify([w.book, w.uid]));
         return !!e && e.storyLike && e.chars >= 1500;
       }) : sum.warnings;
-      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc25(w.title || "#" + w.uid) + "</b><small>" + esc25(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
+      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc26(w.title || "#" + w.uid) + "</b><small>" + esc26(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
     };
     const renderDrops = (reset2 = false) => {
       if (reset2) dPage = 0;
@@ -126603,7 +131757,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const pages = Math.max(1, Math.ceil(records.length / 40));
       dPage = Math.max(0, Math.min(dPage, pages - 1));
       const slice = records.slice(dPage * 40, dPage * 40 + 40);
-      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc25(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc25(dropLabels[d.code] || d.code) + "] " + esc25(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
+      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc26(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc26(dropLabels[d.code] || d.code) + "] " + esc26(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
       pageLabel.textContent = dPage + 1 + " / " + pages + " \u9875 \xB7 " + records.length + " \u6761";
       prevBtn.disabled = dPage <= 0;
       nextBtn.disabled = dPage + 1 >= pages;
@@ -126673,11 +131827,11 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-confirm" role="region" aria-label="\u786E\u8BA4 AI \u91CD\u540D\u6574\u7406">
           <strong>\u786E\u8BA4\u53D1\u9001\u4EBA\u7269\u6E05\u5355\u7ED9 AI \u81EA\u52A8\u6574\u7406\u91CD\u540D</strong>
           <ul class="at-alias-confirm-meta">
-            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc25(aiPending.modelLabel)}</b>\uFF08${esc25(aiPending.modelSource)}\uFF09</li>
+            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc26(aiPending.modelLabel)}</b>\uFF08${esc26(aiPending.modelSource)}\uFF09</li>
             <li><span>\u5F85\u5BA1\u4EBA\u7269\u603B\u6570\uFF1A</span><b>${aiPending.plan.personCount} \u4F4D</b>\uFF08\u4EC5\u53D1\u9001\u4EBA\u540D\u3001\u7CBE\u7B80\u7B80\u4ECB \u226480 \u5B57\u4E0E\u524D 5 \u4F4D\u5173\u7CFB\u5BF9\u8C61\uFF09</li>
             <li><span>\u9884\u8BA1\u8BF7\u6C42\u6B21\u6570\uFF1A</span><b>${aiPending.plan.batchCount} \u6B21</b>\uFF08\u5171\u7EA6 ${aiPending.plan.totalChars.toLocaleString("en-US")} \u5B57\uFF09</li>
           </ul>
-          <small class="at-alias-confirm-cost">${esc25(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
+          <small class="at-alias-confirm-cost">${esc26(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
           <small class="at-alias-confirm-note">\u5B89\u5168\u62A4\u680F\uFF1A\u4EC5\u81EA\u52A8\u5408\u5E76\u9AD8\u7F6E\u4FE1\u516C\u5F00\u91CD\u540D/\u4EE3\u53F7\uFF1B\u539F\u6587\u6807\u660E\u7684\u4FDD\u5BC6\u8868\u91CC\u8EAB\u4EFD\u3001\u4EB2\u5C5E\u4E0E\u76F4\u63A5\u5173\u7CFB\u4F1A\u81EA\u52A8\u8DF3\u8FC7\u6216\u62E6\u622A\uFF0C\u7EDD\u4E0D\u8986\u76D6\u4F60\u7684\u624B\u52A8\u89C4\u5219\uFF0C\u5B8C\u6210\u540E\u53EF\u4E00\u952E\u64A4\u9500\u3002</small>
           <div class="at-alias-actions">
             <button type="button" class="ws-primary" data-alias-act="aiConfirm">\u786E\u8BA4\u5F00\u59CB AI \u6574\u7406</button>
@@ -126687,7 +131841,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const progressHtml = aiRunning && aiProgress ? `
         <div class="at-alias-progress" role="status">
           <div class="at-alias-progress-top">
-            <span>${esc25(aiProgress.text)}</span>
+            <span>${esc26(aiProgress.text)}</span>
             <button type="button" class="ws-danger" data-alias-act="aiAbort">\u53D6\u6D88\u5206\u6790</button>
           </div>
           <progress max="${Math.max(1, aiProgress.total)}" value="${Math.min(aiProgress.step, aiProgress.total)}"></progress>
@@ -126702,37 +131856,37 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const isHigh = isHighConfidenceAliasCandidate(c);
         return `<div class="at-alias-card${c.directRelationWarning ? " has-warn" : ""}" data-cand-idx="${idx}">
             <div class="at-alias-card-head">
-              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc25(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc25(toName)}</b> \u7684\u522B\u540D</div>
-              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc25(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
+              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc26(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc26(toName)}</b> \u7684\u522B\u540D</div>
+              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc26(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
             </div>
-            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc25(c.directRelationWarning)}</div>` : ""}
-            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc25(r)}</span>`).join("")}</div>
-            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc25(c.evidenceQuote)}</div>` : ""}
+            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc26(c.directRelationWarning)}</div>` : ""}
+            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc26(r)}</span>`).join("")}</div>
+            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc26(c.evidenceQuote)}</div>` : ""}
             <div class="at-alias-descs">
-              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc25(toName)}</small><p>${esc25(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
-              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc25(fromName)}</small><p>${esc25(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc26(toName)}</small><p>${esc26(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc26(fromName)}</small><p>${esc26(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
             </div>
             <div class="at-alias-actions">
-              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc25(fromName)}" data-to="${esc25(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
-              <button type="button" data-alias-act="dismissCand" data-a="${esc25(c.from)}" data-b="${esc25(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
+              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc26(fromName)}" data-to="${esc26(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
+              <button type="button" data-alias-act="dismissCand" data-a="${esc26(c.from)}" data-b="${esc26(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
             </div>
           </div>`;
       }).join("") : '<div class="at-alias-empty">\u5F53\u524D\u672A\u53D1\u73B0\u672C\u5730\u9AD8\u7591\u4F3C\u91CD\u590D\u4EBA\u7269\u3002\u5982\u9700\u6392\u67E5\u5B57\u9762\u5B8C\u5168\u4E0D\u540C\u7684\u4EE3\u53F7\u4E0E\u771F\u540D\uFF0C\u53EF\u4F7F\u7528\u4E0A\u65B9\u300CAI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D\u300D\u6216\u4E0B\u65B9\u300C\u624B\u52A8\u5408\u5E76\u300D\u3002</div>';
-      const personOptions = scanRes.persons.map((p) => `<option value="${esc25(p.name)}">${esc25(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
+      const personOptions = scanRes.persons.map((p) => `<option value="${esc26(p.name)}">${esc26(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
       const sourceAutoMerges = lastSourceAuto.autoMerges;
       const savedRulesRows = aliases.merges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc25(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc25(m.from)}</b> \u2192 <b>${esc25(m.to)}</b></span>
-              ${m.reason ? `<small class="at-alias-reason">${esc25(m.reason)}</small>` : ""}
+              <span><small class="at-alias-kind">${esc26(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc26(m.from)}</b> \u2192 <b>${esc26(m.to)}</b></span>
+              ${m.reason ? `<small class="at-alias-reason">${esc26(m.reason)}</small>` : ""}
             </div>
-            <button type="button" data-alias-act="undoMerge" data-kind="${esc25(m.kind)}" data-from="${esc25(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
+            <button type="button" data-alias-act="undoMerge" data-kind="${esc26(m.kind)}" data-from="${esc26(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
           </div>`);
       const sourceAutoRows = sourceAutoMerges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc25(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc25(m.from)}</b> \u2192 <b>${esc25(m.to)}</b></span>
-              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc25(m.sourceQuote.slice(0, 48)) : ""}</small>
+              <span><small class="at-alias-kind">${esc26(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc26(m.from)}</b> \u2192 <b>${esc26(m.to)}</b></span>
+              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc26(m.sourceQuote.slice(0, 48)) : ""}</small>
             </div>
-            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc25(m.kind)}" data-from="${esc25(m.from)}" data-to="${esc25(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
+            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc26(m.kind)}" data-from="${esc26(m.from)}" data-to="${esc26(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
           </div>`);
       const totalEffectiveMerges = aliases.merges.length + sourceAutoMerges.length;
       const rulesHtml = totalEffectiveMerges ? [...savedRulesRows, ...sourceAutoRows].join("") : '<div class="at-alias-empty">\u5C1A\u672A\u6DFB\u52A0\u4EFB\u4F55\u5408\u5E76\u89C4\u5219\u3002</div>';
@@ -126742,13 +131896,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       ];
       const idLinkRowsHtml = allIdLinks.length ? allIdLinks.map((l) => {
         const pk = idPairKey(l.a, l.b);
-        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc25(modeLabels[l.mode])}</small>`;
-        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc25(secrecyLabels[l.secrecy])}</small>`;
+        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc26(modeLabels[l.mode])}</small>`;
+        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc26(secrecyLabels[l.secrecy])}</small>`;
         const originTag = l.origin === "auto" ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : l.origin === "source" ? '<small class="at-alias-source-badge">\u6E90\u5934\u63D0\u53D6</small>' : '<small class="at-idlink-badge at-idlink-manual-badge">\u624B\u52A8</small>';
         if (editingLinkKey === pk) {
           const isPub = l.secrecy === "public";
-          return `<div class="at-idlink-row is-editing" data-pair-key="${esc25(pk)}">
-              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc25(l.a)}</b> \u21C4 <b>${esc25(l.b)}</b></span></div>
+          return `<div class="at-idlink-row is-editing" data-pair-key="${esc26(pk)}">
+              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc26(l.a)}</b> \u21C4 <b>${esc26(l.b)}</b></span></div>
               <div class="at-idlink-edit-grid">
                 <label><span>\u6A21\u5F0F</span><select class="at-idlink-edit-mode"${dis}>
                   <option value="same_body"${l.mode === "same_body" ? " selected" : ""}>\u8868\u91CC\u540C\u8EAB\uFF08\u540C\u8089\u8EAB\u5207\u6362\uFF09</option>
@@ -126759,25 +131913,25 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
                   <option value="restricted"${l.secrecy === "restricted" ? " selected" : ""}>\u9650\u77E5\uFF08\u6307\u5B9A\u77E5\u60C5\u4EBA\uFF09</option>
                   <option value="public"${l.secrecy === "public" ? " selected" : ""}>\u516C\u5F00\uFF08\u5468\u77E5\uFF09</option>
                 </select></label>
-                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc25((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
-                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc25(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc26((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
+                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc26(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
               </div>
               <div class="at-idlink-edit-actions">
-                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc25(l.a)}" data-b="${esc25(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
+                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc26(l.a)}" data-b="${esc26(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
                 <button type="button" data-alias-act="cancelEditIdLink"${dis}>\u53D6\u6D88</button>
               </div>
             </div>`;
         }
         const knowerSummary = l.secrecy === "public" ? "\u516C\u5F00\u5468\u77E5" : l.knowers?.length ? "\u77E5\u60C5\u4EBA\uFF1A" + l.knowers.join("\u3001") : "\u4EC5\u5F53\u4E8B\u4EBA\u77E5\u6653";
         const metaParts = [knowerSummary, l.note ? "\u5907\u6CE8\uFF1A" + l.note : ""].filter(Boolean).join(" \xB7 ");
-        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc25(l.a)}" data-b="${esc25(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc25(l.origin)}" data-a="${esc25(l.a)}" data-b="${esc25(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
-        return `<div class="at-idlink-row" data-pair-key="${esc25(pk)}">
+        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc26(l.a)}" data-b="${esc26(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc26(l.origin)}" data-a="${esc26(l.a)}" data-b="${esc26(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
+        return `<div class="at-idlink-row" data-pair-key="${esc26(pk)}">
             <div class="at-alias-rule-main">
-              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc25(l.a)}</b> \u21C4 <b>${esc25(l.b)}</b></span>
-              <small class="at-alias-reason">${esc25(metaParts)}</small>
+              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc26(l.a)}</b> \u21C4 <b>${esc26(l.b)}</b></span>
+              <small class="at-alias-reason">${esc26(metaParts)}</small>
             </div>
             <div class="at-idlink-row-btns">
-              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc25(pk)}"${dis}>\u7F16\u8F91</button>
+              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc26(pk)}"${dis}>\u7F16\u8F91</button>
               ${rmBtn}
             </div>
           </div>`;
@@ -126786,10 +131940,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
             <small class="at-alias-reason">\u5DF2\u5FFD\u7565\u7684\u8EAB\u4EFD\u8FDE\u7EBF\uFF08${rejectedIdLinks.length} \u7EC4 \xB7 AI \u4E0E\u6E90\u5934\u63D0\u53D6\u5C06\u81EA\u52A8\u8DF3\u8FC7\uFF09\uFF1A</small>
             ${rejectedIdLinks.map((r) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${esc25(r.a)} \u21CE ${esc25(r.b)}</span>
-                ${r.reason ? `<small class="at-alias-reason">${esc25(r.reason)}</small>` : ""}
+                <span>${esc26(r.a)} \u21CE ${esc26(r.b)}</span>
+                ${r.reason ? `<small class="at-alias-reason">${esc26(r.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc25(r.a)}" data-b="${esc25(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc26(r.a)}" data-b="${esc26(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </div>` : "";
       const idLinksPanelHtml = `
@@ -126826,10 +131980,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const dismissedHtml = aliases.dismissed.length ? `<details class="at-alias-dismissed"><summary>\u5DF2\u5FFD\u7565\u7684\u975E\u540C\u4EBA/\u4FDD\u5BC6\u8EAB\u4EFD\u914D\u5BF9\uFF08${aliases.dismissed.length} \u7EC4${autoDismissCount ? " \xB7 \u542B AI \u81EA\u52A8 " + autoDismissCount + " \u7EC4" : ""}\uFF09</summary>
             ${aliases.dismissed.map((d) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc25(d.a)} \u2260 ${esc25(d.b)}</span>
-                ${d.reason ? `<small class="at-alias-reason">${esc25(d.reason)}</small>` : ""}
+                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc26(d.a)} \u2260 ${esc26(d.b)}</span>
+                ${d.reason ? `<small class="at-alias-reason">${esc26(d.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="undismiss" data-kind="${esc25(d.kind)}" data-a="${esc25(d.a)}" data-b="${esc25(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="undismiss" data-kind="${esc26(d.kind)}" data-a="${esc26(d.a)}" data-b="${esc26(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </details>` : "";
       const canSaveNow = !supplement && (totalEffectiveMerges > 0 || totalEffectiveIdentityLinks > 0) && approvedUnits().length > 0;
@@ -126844,14 +131998,14 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-hero">
           <div class="at-alias-hero-text">
             <strong>AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u5168\u5361\u91CD\u540D\u4E0E\u4EE3\u53F7</strong>
-            <small>${esc25(heroModelText)}</small>
+            <small>${esc26(heroModelText)}</small>
           </div>
           <button type="button" class="ws-primary at-alias-ai-btn" data-alias-act="aiAuto"${dis}>${aiRunning ? "AI \u6574\u7406\u8FDB\u884C\u4E2D\u2026" : "AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D"}</button>
         </div>
         ${confirmHtml}
         ${progressHtml}
         <div id="at-alias-feedback" class="at-alias-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>
-          <span>${esc25(feedbackText)}</span>
+          <span>${esc26(feedbackText)}</span>
           ${aiJustFinished && canSaveNow && !feedbackErr ? '<button type="button" class="ws-primary at-alias-inline-cta" data-alias-act="gotoSave">\u89C4\u5219\u5DF2\u5C31\u7EEA \xB7 \u5173\u95ED\u5E76\u53BB\u4FDD\u5B58\u5165\u5E93</button>' : ""}
         </div>
         <div class="ws-audit at-alias-intro">
@@ -126876,7 +132030,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <section class="at-alias-section">
           <div class="at-alias-sec-head">
             <h4>\u5DF2\u751F\u6548\u7684\u5408\u5E76\u89C4\u5219\uFF08${totalEffectiveMerges} \u6761${autoMergeCount ? " \xB7 AI \u81EA\u52A8 " + autoMergeCount + " \u6761" : ""}${sourceAutoMerges.length ? " \xB7 \u6E90\u5934\u81EA\u52A8 " + sourceAutoMerges.length + " \u6761" : ""}\uFF09</h4>
-            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc25(undoAutoLabel)}</button>` : ""}
+            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc26(undoAutoLabel)}</button>` : ""}
           </div>
           <div class="at-alias-rules">${rulesHtml}</div>
           ${idLinksPanelHtml}
@@ -127266,7 +132420,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const slice = matchedIdx.slice(origPage * 50, origPage * 50 + 50);
         items3.innerHTML = slice.map((i) => {
           const { row: row2, quote: quote2, when: when2, issues: issues2 } = list3[i], id2 = row2.id;
-          return '<label><input type="checkbox" data-oid="' + esc25(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc25(when2) + " \xB7 " + esc25(row2.title) + "</b><small>" + esc25(row2.timeNote) + " \xB7 " + esc25(row2.source) + "</small>" + esc25(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc25(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc25(issues2) + "</strong>" : "") + "</span></label>";
+          return '<label><input type="checkbox" data-oid="' + esc26(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc26(when2) + " \xB7 " + esc26(row2.title) + "</b><small>" + esc26(row2.timeNote) + " \xB7 " + esc26(row2.source) + "</small>" + esc26(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc26(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc26(issues2) + "</strong>" : "") + "</span></label>";
         }).join("") || "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u6CA1\u6709\u5339\u914D\u7684\u539F\u4F5C\u4E8B\u4EF6\u3002</small>";
         syncCounter();
         pageInfo.textContent = origPage + 1 + " / " + pages + " \u9875 \xB7 " + matchedIdx.length + " \u6761";
@@ -128110,8 +133264,8 @@ async function runBatch(d, items3, signal, ask, progress) {
 }
 
 // src/hosts/sillytavern/world-studio.ts
-var esc26 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-var option5 = (id2, name4) => `<option value="${esc26(id2)}">${esc26(name4)}</option>`;
+var esc27 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var option5 = (id2, name4) => `<option value="${esc27(id2)}">${esc27(name4)}</option>`;
 var labels4 = { precedes: "\u5148\u4E8E", motivates: "\u4FC3\u6210", enables: "\u4F7F\u4E4B\u6210\u4E3A\u53EF\u80FD", related: "\u5173\u8054" };
 var state2 = { ready: "\u5F85\u5904\u7406", failed: "\u5931\u8D25", done: "\u5B8C\u6210" };
 var referenceLabels = [storyLabels.side, storyLabels.past, storyLabels.fiction, storyLabels.rule, storyLabels.unknown];
@@ -128227,7 +133381,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
     find(".ws-layer h3").textContent = title3;
     find(".ws-message").textContent = message;
     choices3 = options2;
-    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc26(name4)}</button>`).join("");
+    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc27(name4)}</button>`).join("");
     layer.hidden = false;
     lock2();
     find("article").scrollTop = 0;
@@ -128340,8 +133494,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
       page = Math.min(pages - 1, Math.max(0, page));
       command("review").hidden = true;
       find("#ws-stats").textContent = reading ? lines2.length + " \u6761\u53EA\u8BFB\u8D44\u6599 \xB7 \u5C55\u5F00\u67E5\u770B\uFF0C\u4E0D\u8BA1\u5165\u4E8B\u4EF6" : lines2.length + " \u6761\u539F\u6587\u7EBF\u7D22 \xB7 \u672A\u4F5C\u4E3A\u5DF2\u53D1\u751F\u4E8B\u4EF6 \xB7 \u70B9\u51FB\u8865\u5168";
-      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc26(s.title)}</summary><small>${esc26(s.locator)}</small><p>${esc26(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
-        <small>${esc26(s.locator)} <em>\u8865\u5168</em></small><strong>${esc26(s.title)}</strong><span>${esc26(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
+      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc27(s.title)}</summary><small>${esc27(s.locator)}</small><p>${esc27(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
+        <small>${esc27(s.locator)} <em>\u8865\u5168</em></small><strong>${esc27(s.title)}</strong><span>${esc27(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
       return;
     }
     const all = d.world.events, items3 = visible(), per = 80;
@@ -128352,8 +133506,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
     list2.innerHTML = items3.length ? items3.slice(page * per, (page + 1) * per).map((e) => {
       const details = entities([...e.entity_ids, ...e.location_ids]);
       const label4 = !e.when.earliest && e.when.label !== "\u65F6\u95F4\u5F85\u5B9A" ? " \xB7 " + e.when.label : "";
-      return `<button class="ws-node" data-id="${esc26(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc26(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
-        <strong>${esc26(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc26(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc26(details || e.when.label)}</span></button>`;
+      return `<button class="ws-node" data-id="${esc27(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc27(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
+        <strong>${esc27(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc27(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc27(details || e.when.label)}</span></button>`;
     }).join("") + (items3.length > per ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${Math.ceil(items3.length / per)}<button data-do="next" ${(page + 1) * per < items3.length ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "") : `<div class="ws-empty">${symbol("graph")}<strong>${all.length ? "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u4E8B\u4EF6" : "\u4ECE\u7B2C\u4E00\u4E2A\u4E8B\u4EF6\u5F00\u59CB"}</strong>
     <p>${all.length ? "\u6362\u4E2A\u641C\u7D22\u8BCD\u6216\u7B5B\u9009\u6761\u4EF6\u3002" : "\u5BFC\u5165\u4E66\u7A3F\u4EA4\u7ED9 AI \u6574\u7406\uFF0C\u6216\u4EB2\u624B\u5199\u4E0B\u4E00\u4E2A\u6545\u4E8B\u8282\u70B9\u3002"}</p>${!all.length ? '<button data-do="add" class="ws-primary">\u624B\u52A8\u521B\u5EFA\u4E8B\u4EF6</button>' : ""}</div>`;
   }
@@ -128372,7 +133526,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u672C\u6B21\u8BF7\u6C42\u4E0A\u9650<select id="ws-count">${limits2.map((x) => option5(String(x), x + " \u6BB5" + (x > 8 ? " \xB7 \u8FDE\u7EED\u6574\u7406" : ""))).join("")}</select></label>
       <button class="ws-primary" data-do="extract" ${n ? "" : "disabled"}>${n ? "AI \u6574\u7406\u63A5\u4E0B\u6765\u7684 " + n + " \u6BB5" : "\u6CA1\u6709\u5F85\u5904\u7406\u6BB5\u843D"}</button>
       ${errors2.length ? `<button data-do="retry">\u91CD\u8BD5\u5931\u8D25\u6BB5 \xB7 ${Math.min(errors2.length, count2)}</button>` : ""}
-      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc26(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
+      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc27(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
     selectModelId(find("#ws-model"), model);
     field3("count").value = String(count2);
   }
@@ -128386,20 +133540,20 @@ function openWorldStudio(host2, engine2, actions, initial) {
     const s = e.summary, a = e.when.earliest, b = e.when.latest, exact = e.when.precision === "minute", whole = e.when.precision === "day";
     const proof = d.proof[e.id], src = d.world.sources.filter((x) => e.source_refs.includes(x.id));
     const marks2 = d.checks?.[e.id];
-    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc26(text2)}" placeholder="${esc26(placeholder2)}"></label>`;
-    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc26(text2)}</textarea></label>`;
+    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc27(text2)}" placeholder="${esc27(placeholder2)}"></label>`;
+    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc27(text2)}</textarea></label>`;
     const people = e.entity_ids.filter((id2) => d.world.entities.find((x) => x.id === id2)?.kind === "person");
     const other = d.world.events.filter((x) => x !== e);
     const links = d.world.edges.filter((x) => x.to === e.id || x.from === e.id);
     const title3 = (id2) => d.world.events.find((x) => x.id === id2)?.title || id2;
     editor.innerHTML = `<div class="ws-row"><h3>${adding ? "\u65B0\u4E8B\u4EF6" : "\u7F16\u8F91\u4E8B\u4EF6"}</h3>${adding ? "" : '<button class="ws-remove" data-do="delete">\u5220\u9664</button>'}</div>
       ${!adding ? `<details class="ws-proof" ${d.pending.includes(e.id) ? "open" : ""}><summary>${proof?.creative ? "\u521B\u4F5C\u63D0\u6848" : proof && proof.offset < 0 ? "\u5F15\u6587\u672A\u5339\u914D \xB7 \u9700\u6838\u5BF9" : "\u6765\u6E90\u4E0E\u4F9D\u636E"}</summary>
-        <small>${esc26(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc26(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc26(proof.quote)}</blockquote>` : ""}
+        <small>${esc27(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc27(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc27(proof.quote)}</blockquote>` : ""}
         ${proof ? '<button data-do="source">\u67E5\u770B\u7D20\u6750\u4E0A\u4E0B\u6587</button>' : ""}</details>` : ""}
       ${input2("event", "\u4E8B\u4EF6\u6807\u9898 *", e.title)}
       ${marks2 ? `<div class="ws-clock ws-audit" data-estimate="${hasEstimate(marks2)}">
-        <strong>${esc26(checkLabel(marks2))}</strong>
-        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc26(marks2.wording) + "</small>" : ""}
+        <strong>${esc27(checkLabel(marks2))}</strong>
+        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc27(marks2.wording) + "</small>" : ""}
         <small>\u6765\u6E90\u6807\u8BB0\u4EC5\u4F9B\u4F60\u548C\u65F6\u95F4\u68C0\u4FEE AI \u67E5\u770B\u3002\u5267\u60C5\u4F7F\u7528\u4E0B\u65B9\u7684\u5B9E\u9645\u65F6\u95F4\u3002</small>
         ${hasEstimate(marks2) ? '<button data-do="audit">AI \u68C0\u4FEE\u65F6\u95F4</button>' : ""}
       </div>` : ""}
@@ -128416,7 +133570,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u77E5\u60C5\u8303\u56F4<select id="ws-visibility"><option value="secret">\u4FDD\u5BC6</option><option value="restricted">\u6307\u5B9A\u4EBA\u7269</option><option value="public">\u516C\u5F00</option></select></label></div>
       ${input2("know", "\u77E5\u60C5\u4EBA\u7269", entities(e.visibility.knower_ids))}
       <div class="ws-row ws-apply"><button data-do="cancel">\u53D6\u6D88</button><button class="ws-primary" data-do="apply">${adding ? "\u6DFB\u52A0\u5230\u65F6\u95F4\u7EBF" : d.pending.includes(e.id) ? "\u786E\u8BA4\u5E76\u5E94\u7528" : "\u5E94\u7528\u4FEE\u6539"}</button></div>
-      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc26(l.id)}">${esc26(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc26(title3(l.to))}\u3000\xD7</button>`).join("")}
+      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc27(l.id)}">${esc27(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc27(title3(l.to))}\u3000\xD7</button>`).join("")}
       <label>\u4ECE\u8FD9\u4E2A\u4E8B\u4EF6\u51FA\u53D1<select id="ws-from">${other.map((x) => option5(x.id, x.title)).join("")}</select></label>
       <label>\u4E0E\u5F53\u524D\u4E8B\u4EF6\u7684\u5173\u7CFB<select id="ws-rel">${Object.entries(labels4).map(([k, v]) => option5(k, v)).join("")}</select></label>
       ${input2("why", "\u8054\u7CFB\u8BF4\u660E", "")}<button data-do="link">\u6DFB\u52A0\u8054\u7CFB</button>` : ""}`;
@@ -128975,7 +134129,7 @@ var wandObserverTarget = null;
 var unsubVectorTelemetry2;
 var resumeStudio;
 var packPreview = null;
-var esc27 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc28 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function parseCssChannel(token) {
   const raw2 = token.trim();
   if (!raw2) return null;
@@ -129240,11 +134394,11 @@ var LIVING_WORLD_META = {
 function currentLivingWorldMode() {
   return normalizeLivingWorldMode(E?.livingWorldMode?.() ?? getSettings?.()?.livingWorldMode ?? DEFAULT_LIVING_WORLD_MODE);
 }
-function livingWorldOptionsHtml(selected, isEn) {
+function livingWorldOptionsHtml(selected, isEn2) {
   return LIVING_WORLD_MODES.map((mode) => {
     const meta = LIVING_WORLD_META[mode];
-    const label4 = isEn ? `${meta.en}${mode === "auto" ? " (recommended)" : ""}` : `${meta.zh}${mode === "auto" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc27(label4)}</option>`;
+    const label4 = isEn2 ? `${meta.en}${mode === "auto" ? " (recommended)" : ""}` : `${meta.zh}${mode === "auto" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
+    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc28(label4)}</option>`;
   }).join("");
 }
 function livingWorldUnreadCount() {
@@ -129255,26 +134409,26 @@ function livingWorldUnreadCount() {
   }
 }
 function livingWorldModelHint() {
-  const isEn = getLang() === "en";
+  const isEn2 = getLang() === "en";
   const pid = getSettings?.()?.taskProfileId || "";
-  if (!pid) return isEn ? "Analysis model \xB7 1 call" : "\u5206\u6790\u6A21\u578B \xB7 1 \u6B21\u8C03\u7528";
-  if (pid === CHAT_PROFILE) return isEn ? "Chat connection \xB7 1 call" : "\u5F53\u524D\u804A\u5929\u8FDE\u63A5 \xB7 1 \u6B21\u8C03\u7528";
+  if (!pid) return isEn2 ? "Analysis model \xB7 1 call" : "\u5206\u6790\u6A21\u578B \xB7 1 \u6B21\u8C03\u7528";
+  if (pid === CHAT_PROFILE) return isEn2 ? "Chat connection \xB7 1 call" : "\u5F53\u524D\u804A\u5929\u8FDE\u63A5 \xB7 1 \u6B21\u8C03\u7528";
   try {
     const profiles = ctx().ConnectionManagerRequestService?.getSupportedProfiles?.() || [];
     const hit2 = profiles.find((p) => p.id === pid);
     if (hit2?.name) {
       const shortName = [...hit2.name].length > 16 ? [...hit2.name].slice(0, 15).join("") + "\u2026" : hit2.name;
-      return isEn ? `${shortName} \xB7 1 call` : `${shortName} \xB7 1 \u6B21\u8C03\u7528`;
+      return isEn2 ? `${shortName} \xB7 1 call` : `${shortName} \xB7 1 \u6B21\u8C03\u7528`;
     }
   } catch {
   }
-  return isEn ? "Analysis model \xB7 1 call" : "\u5206\u6790\u6A21\u578B \xB7 1 \u6B21\u8C03\u7528";
+  return isEn2 ? "Analysis model \xB7 1 call" : "\u5206\u6790\u6A21\u578B \xB7 1 \u6B21\u8C03\u7528";
 }
-function pacingOptionsHtml(selected, isEn) {
+function pacingOptionsHtml(selected, isEn2) {
   return NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
-    const label4 = isEn ? `${meta.en}${tier === "episodic" ? " (recommended)" : ""}` : `${meta.zh}${tier === "episodic" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc27(label4)}</option>`;
+    const label4 = isEn2 ? `${meta.en}${tier === "episodic" ? " (recommended)" : ""}` : `${meta.zh}${tier === "episodic" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
+    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc28(label4)}</option>`;
   }).join("");
 }
 var HARD_ANCHOR_POLICIES2 = ["causal", "strict", "sandbox"];
@@ -129316,11 +134470,11 @@ function anchorPolicyDesc(policy) {
   );
 }
 function anchorPolicyOptionsHtml(selected) {
-  const isEn = getLang() === "en";
+  const isEn2 = getLang() === "en";
   return HARD_ANCHOR_POLICIES2.map((policy) => {
     const base2 = anchorPolicyLabel(policy);
-    const label4 = policy === "causal" ? `${base2}${isEn ? " (recommended)" : "\uFF08\u63A8\u8350\uFF09"}` : base2;
-    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc27(label4)}</option>`;
+    const label4 = policy === "causal" ? `${base2}${isEn2 ? " (recommended)" : "\uFF08\u63A8\u8350\uFF09"}` : base2;
+    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc28(label4)}</option>`;
   }).join("");
 }
 var backfillDialogSeq = 0;
@@ -129331,7 +134485,7 @@ function openCausalBackfillDialog(preview3) {
   }
   const dialog = document.createElement("dialog");
   if (typeof dialog.showModal !== "function") return Promise.resolve("cancel");
-  const isEn = getLang() === "en";
+  const isEn2 = getLang() === "en";
   const headingId = `ce-erosion-title-${++backfillDialogSeq}`;
   dialog.className = "ce-confirm-dialog ce-erosion-dialog";
   dialog.setAttribute("aria-modal", "true");
@@ -129349,28 +134503,28 @@ function openCausalBackfillDialog(preview3) {
     "No unsettled HARD anchors need recalculation."
   );
   const hitsHtml = preview3.deterministicHits.length > 0 ? `<ul class="ce-erosion-hits">${preview3.deterministicHits.map((hit2) => {
-    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc27(hit2.reasons[0])}</small>` : "";
-    return `<li><div class="ce-erosion-hit-row"><b>${esc27(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc27(hit2.tier)}">HARD \u2192 ${esc27(hit2.effective)}</span></div>${reason}</li>`;
+    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc28(hit2.reasons[0])}</small>` : "";
+    return `<li><div class="ce-erosion-hit-row"><b>${esc28(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc28(hit2.tier)}">HARD \u2192 ${esc28(hit2.effective)}</span></div>${reason}</li>`;
   }).join("")}</ul>` : "";
-  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc27(noneLabel)}</p>` : "";
-  dialog.innerHTML = `<header><h3 id="${headingId}">${esc27(title3)}</h3></header>
+  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc28(noneLabel)}</p>` : "";
+  dialog.innerHTML = `<header><h3 id="${headingId}">${esc28(title3)}</h3></header>
     <div class="ce-confirm-body">
       <div class="ce-erosion-summary">
         <div class="ce-erosion-meta">
-          <div><span>${isEn ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc27(anchorPolicyLabel(preview3.policy))}</b></div>
-          <div><span>${isEn ? "Layer-1 rule hits" : "\u7B2C\u4E00\u5C42\u89C4\u5219\u5DF2\u547D\u4E2D"}</span><b>${preview3.deterministicHits.length}</b></div>
-          <div><span>${isEn ? "Pending HARD for AI check" : "\u5F85\u8BED\u4E49\u8865\u7B97\u672A\u7ED3\u7B97 HARD"}</span><b>${preview3.candidateHardCount}</b></div>
-          <div><span>${isEn ? "Matched story occurrences" : "\u5339\u914D\u672C\u5C40\u5386\u53F2\u4E8B\u4EF6"}</span><b>${preview3.matchedOccurrenceCount}</b></div>
-          <div><span>${isEn ? "Estimated batches / input tokens" : "\u9884\u8BA1\u5206\u6279\u8C03\u7528 / \u4F30\u7B97\u8F93\u5165 Token"}</span><b>${preview3.batchCount} ${isEn ? "batches" : "\u6279"} \xB7 ~${preview3.estimatedInputTokens.toLocaleString()} tok</b></div>
+          <div><span>${isEn2 ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc28(anchorPolicyLabel(preview3.policy))}</b></div>
+          <div><span>${isEn2 ? "Layer-1 rule hits" : "\u7B2C\u4E00\u5C42\u89C4\u5219\u5DF2\u547D\u4E2D"}</span><b>${preview3.deterministicHits.length}</b></div>
+          <div><span>${isEn2 ? "Pending HARD for AI check" : "\u5F85\u8BED\u4E49\u8865\u7B97\u672A\u7ED3\u7B97 HARD"}</span><b>${preview3.candidateHardCount}</b></div>
+          <div><span>${isEn2 ? "Matched story occurrences" : "\u5339\u914D\u672C\u5C40\u5386\u53F2\u4E8B\u4EF6"}</span><b>${preview3.matchedOccurrenceCount}</b></div>
+          <div><span>${isEn2 ? "Estimated batches / input tokens" : "\u9884\u8BA1\u5206\u6279\u8C03\u7528 / \u4F30\u7B97\u8F93\u5165 Token"}</span><b>${preview3.batchCount} ${isEn2 ? "batches" : "\u6279"} \xB7 ~${preview3.estimatedInputTokens.toLocaleString()} tok</b></div>
         </div>
         ${hitsHtml}
         ${emptyHint}
       </div>
     </div>
     <footer class="ce-erosion-btns">
-      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc27(t("cancel"))}</button>
-      <button type="button" data-backfill="rules">${esc27(rulesOnlyLabel)}</button>
-      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc27(runModelLabel)}</button>
+      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc28(t("cancel"))}</button>
+      <button type="button" data-backfill="rules">${esc28(rulesOnlyLabel)}</button>
+      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc28(runModelLabel)}</button>
     </footer>`;
   const active3 = document.activeElement;
   const prior = active3 && typeof active3.focus === "function" ? active3 : null;
@@ -129892,8 +135046,58 @@ function mountTopButton() {
       return /* @__PURE__ */ new Map();
     }
   };
+  graphPanel.getConvergence = () => {
+    if (packPreview) return null;
+    try {
+      return E.getConvergence?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  graphPanel.onOpenConvergence = () => openConvergencePanel({ initialTab: "forge" });
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, "graph"));
   syncHostTheme();
+}
+function openConvergencePanel(opts) {
+  syncHostTheme();
+  openWorldConvergenceModal({
+    engine: E,
+    initialTab: opts?.initialTab,
+    onMerged: () => {
+      graphPanel?.refresh?.();
+      refreshUi();
+    },
+    onBindNewPack: (packText, convergence) => {
+      if (!H2.chatId()) {
+        toast("error", t("noChat"));
+        return;
+      }
+      if (H2.isGroup()) {
+        toast("error", t("groupUnsupported"));
+        return;
+      }
+      if (E.campaign()) {
+        toast("warning", getLang() === "en" ? "This chat already has an active campaign. Use mid-game merge to add a world." : "\u5F53\u524D\u5BF9\u8BDD\u5DF2\u542F\u7528\u4E16\u754C\u7EC7\u673A\uFF0C\u5982\u9700\u6DFB\u52A0\u4E16\u754C\u8BF7\u4F7F\u7528\u300C\u4E2D\u9014\u5E76\u5165\u5F53\u524D\u5C40\u300D\u3002");
+        return;
+      }
+      void (async () => {
+        const p = E.previewPack(packText);
+        if (p.ok && p.summary) {
+          try {
+            await saveToLibrary(packText, p.summary);
+          } catch {
+          }
+        }
+        openBindWizard(packText, { convergence });
+      })();
+    },
+    onOpenGraph3D: () => {
+      if (!E?.campaign?.()?.enabled) return;
+      closeActiveWorkspaces("graph");
+      openGraph({ mode: "current", panel: "map", spacetime3d: true });
+    },
+    toast: (kind, msg) => toast(kind === "success" ? "info" : kind, msg)
+  });
 }
 function openMonitorPanel() {
   syncHostTheme();
@@ -129973,6 +135177,7 @@ function closeActiveWorkspaces(except) {
     }
   }
   if (except !== "prompts") document.getElementById("ce-prompts")?.remove();
+  if (except !== "convergence") closeWorldConvergenceModal();
 }
 function switchWorkspace(target, from) {
   if (from && target === from) return;
@@ -129999,6 +135204,7 @@ function switchWorkspace(target, from) {
   else if (target === "vector") openVectorPanel();
   else if (target === "preset") openTaskPresetPanel();
   else if (target === "prompts") openPrompts(H2, E, getSettings);
+  else if (target === "convergence") openConvergencePanel();
 }
 function isMultiCardGroupChat() {
   if (H2?.isGroup?.()) return true;
@@ -130023,25 +135229,25 @@ function isNonSingleCardChat() {
   return false;
 }
 function wandMenuBadge() {
-  const isEn = getLang() === "en";
+  const isEn2 = getLang() === "en";
   if (isMultiCardGroupChat()) {
-    return { state: "group", text: isEn ? "Group N/A" : "\u7FA4\u804A\u4E0D\u652F\u6301" };
+    return { state: "group", text: isEn2 ? "Group N/A" : "\u7FA4\u804A\u4E0D\u652F\u6301" };
   }
   const camp = E?.campaign?.();
   const st = E?.status;
   const busy = !!(E?.isBusy?.() || st?.canCancel || st?.phase === "reconciling");
   const pendingBackfill = !busy && (st?.errorKind === "pending_backfill" || camp?.recoveryState?.errorKind === "pending_backfill");
   if (!camp || !camp.enabled) {
-    if (pendingBackfill) return { state: "paused", text: isEn ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
-    return { state: "unbound", text: isEn ? "Not enabled" : "\u672A\u542F\u7528" };
+    if (pendingBackfill) return { state: "paused", text: isEn2 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
+    return { state: "unbound", text: isEn2 ? "Not enabled" : "\u672A\u542F\u7528" };
   }
   const conflict = !busy && camp.recoveryState?.status === "conflict";
   const err = st?.phase === "error" || !busy && (camp.recoveryState?.status === "error" || camp.recoveryState?.status === "unsaved");
-  if (pendingBackfill) return { state: "paused", text: isEn ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
-  if (conflict || err) return { state: "error", text: isEn ? "Attention" : "\u9700\u5904\u7406" };
-  if (E?.nsfwMode?.() ?? camp.nsfwMode) return { state: "nsfw", text: isEn ? "NSFW Quiet" : "NSFW\u514D\u6253\u6270" };
-  if (busy) return { state: "busy", text: isEn ? "Working" : "\u8FD0\u884C\u4E2D" };
-  return { state: "ready", text: isEn ? "Ready" : "\u5DF2\u5C31\u7EEA" };
+  if (pendingBackfill) return { state: "paused", text: isEn2 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
+  if (conflict || err) return { state: "error", text: isEn2 ? "Attention" : "\u9700\u5904\u7406" };
+  if (E?.nsfwMode?.() ?? camp.nsfwMode) return { state: "nsfw", text: isEn2 ? "NSFW Quiet" : "NSFW\u514D\u6253\u6270" };
+  if (busy) return { state: "busy", text: isEn2 ? "Working" : "\u8FD0\u884C\u4E2D" };
+  return { state: "ready", text: isEn2 ? "Ready" : "\u5DF2\u5C31\u7EEA" };
 }
 function collapseExtensionsMenu() {
   const menu = document.getElementById("extensionsMenu");
@@ -130087,7 +135293,7 @@ function mountWandMenuItem() {
   }
   const badge = wandMenuBadge();
   item3.dataset.state = badge.state;
-  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc27(badge.state)}">${esc27(badge.text)}</span>`;
+  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc28(badge.state)}">${esc28(badge.text)}</span>`;
   if (item3.innerHTML !== nextHtml) item3.innerHTML = nextHtml;
   if (typeof MutationObserver === "function" && wandObserverTarget !== menu) {
     wandObserver?.disconnect();
@@ -130237,79 +135443,79 @@ function renderHubContent(dialog) {
   const orderDesc = camp?.originalOrder ? nextRank ? "\u4E0B\u4E00\u5E55 \u7B2C " + nextRank + " \u5E55 \xB7 \u542B\u5267\u900F" : "\u987A\u4F4D\u5DF2\u8D70\u5B8C \xB7 \u542B\u5267\u900F" : "\u6309\u65E5\u5386\u53C2\u8003 \xB7 \u542B\u5267\u900F";
   const monWarn = !!monitor?.needsAttention;
   const monRun = !!(monitor?.latest && !monitor.latest.ended);
-  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc27(label4)}${desc2 ? "<small>" + esc27(desc2) + "</small>" : ""}</span></button>`;
+  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc28(label4)}${desc2 ? "<small>" + esc28(desc2) + "</small>" : ""}</span></button>`;
   const mutedCount = (camp?.worldSettings?.overrides || []).filter((o) => o.kind === "lore" && o.action === "disable").length;
-  const isEn = getLang() === "en";
+  const isEn2 = getLang() === "en";
   const activePacing = currentPacing();
   const blockedTopics = camp?.enabled ? topicBlockCount() : 0;
   const lwMode = currentLivingWorldMode();
   const lwNsfw = !!(E.nsfwMode?.() ?? camp?.nsfwMode);
   const lwUnread = camp?.enabled && !lwNsfw && lwMode !== "off" ? livingWorldUnreadCount() : 0;
-  const lwModeLabel = isEn ? LIVING_WORLD_META[lwMode].en : LIVING_WORLD_META[lwMode].zh;
+  const lwModeLabel = isEn2 ? LIVING_WORLD_META[lwMode].en : LIVING_WORLD_META[lwMode].zh;
   const baseCard = baseCardKey();
   const wpReg = baseCard ? getCardProfileRegistry(baseCard, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const wpActiveId = baseCard ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
   const wpLabel = baseCard ? formatProfileLabel(baseCard, wpActiveId, getSettings().worldProfiles) : null;
-  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc27(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
-  const nsfwBar = camp?.enabled ? `<section class="ch-nsfw-row${lwNsfw ? " is-on" : ""}" aria-label="${isEn ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}">
+  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc28(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
+  const nsfwBar = camp?.enabled ? `<section class="ch-nsfw-row${lwNsfw ? " is-on" : ""}" aria-label="${isEn2 ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}">
         <div class="ch-nsfw-copy">
-          <span class="ch-nsfw-title">${isEn ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}</span>
-          <small class="ch-nsfw-desc">${isEn ? "Pause Living World nudges & extra review during intimate scenes; click again anytime to turn off" : "\u4EB2\u5BC6\u573A\u666F\u6682\u6B62\u6D3B\u4E16\u754C\u6253\u6270\u4E0E\u591A\u4F59\u5BA1\u7A3F\uFF0C\u968F\u65F6\u518D\u70B9\u5373\u5173"}</small>
+          <span class="ch-nsfw-title">${isEn2 ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}</span>
+          <small class="ch-nsfw-desc">${isEn2 ? "Pause Living World nudges & extra review during intimate scenes; click again anytime to turn off" : "\u4EB2\u5BC6\u573A\u666F\u6682\u6B62\u6D3B\u4E16\u754C\u6253\u6270\u4E0E\u591A\u4F59\u5BA1\u7A3F\uFF0C\u968F\u65F6\u518D\u70B9\u5373\u5173"}</small>
         </div>
         <button type="button" class="ch-nsfw-toggle${lwNsfw ? " is-on" : ""}" data-act="toggle-nsfw" role="switch" aria-checked="${lwNsfw}" aria-pressed="${lwNsfw}">
-          <span class="ch-nsfw-state">${lwNsfw ? isEn ? "On" : "\u5DF2\u5F00\u542F" : isEn ? "Off" : "\u5DF2\u5173\u95ED"}</span>
+          <span class="ch-nsfw-state">${lwNsfw ? isEn2 ? "On" : "\u5DF2\u5F00\u542F" : isEn2 ? "Off" : "\u5DF2\u5173\u95ED"}</span>
         </button>
       </section>` : "";
-  const pacingBar = camp?.enabled ? `<section class="ch-pacing" aria-label="${isEn ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
-        <span class="ch-pacing-lbl">${isEn ? "Pacing" : "\u53D9\u4E8B\u8282\u594F"}</span>
-        <div class="ch-pacing-seg" role="group" aria-label="${isEn ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
+  const pacingBar = camp?.enabled ? `<section class="ch-pacing" aria-label="${isEn2 ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
+        <span class="ch-pacing-lbl">${isEn2 ? "Pacing" : "\u53D9\u4E8B\u8282\u594F"}</span>
+        <div class="ch-pacing-seg" role="group" aria-label="${isEn2 ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
           ${NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
     const on = activePacing === tier;
-    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc27(isEn ? meta.descEn : meta.descZh)}">${esc27(isEn ? meta.en : meta.zh)}</button>`;
+    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc28(isEn2 ? meta.descEn : meta.descZh)}">${esc28(isEn2 ? meta.en : meta.zh)}</button>`;
   }).join("")}
         </div>
       </section>` : "";
   const activeAnchorPolicy = currentHardAnchorPolicy();
   const anchorPolicyLabelText = tOr("anchorPolicy_label", "\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Anchor policy");
-  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc27(anchorPolicyLabelText)}">
-        <span class="ch-anchor-lbl">${esc27(anchorPolicyLabelText)}</span>
-        <div class="ch-anchor-seg" role="group" aria-label="${esc27(anchorPolicyLabelText)}">
+  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc28(anchorPolicyLabelText)}">
+        <span class="ch-anchor-lbl">${esc28(anchorPolicyLabelText)}</span>
+        <div class="ch-anchor-seg" role="group" aria-label="${esc28(anchorPolicyLabelText)}">
           ${HARD_ANCHOR_POLICIES2.map((policy) => {
     const on = activeAnchorPolicy === policy;
-    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc27(anchorPolicyDesc(policy))}">${esc27(anchorPolicyLabel(policy))}</button>`;
+    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc28(anchorPolicyDesc(policy))}">${esc28(anchorPolicyLabel(policy))}</button>`;
   }).join("")}
         </div>
       </section>` : "";
-  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc27(lwModeLabel)} \xB7 ${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn ? `World Pulse \xB7 Living World: ${esc27(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc27(lwModeLabel)}`}</span><span>${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
-  const topicHint = blockedTopics > 0 ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn ? `<b>${blockedTopics}</b> blocked topic${blockedTopics > 1 ? "s" : ""}` : `\u5DF2\u5C4F\u853D <b>${blockedTopics}</b> \u4E2A\u8BDD\u9898`}</span><span>${isEn ? "Manage \u203A" : "\u7BA1\u7406 \u203A"}</span></button>` : "";
+  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn2 ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc28(lwModeLabel)} \xB7 ${isEn2 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn2 ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn2 ? `World Pulse \xB7 Living World: ${esc28(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc28(lwModeLabel)}`}</span><span>${isEn2 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
+  const topicHint = blockedTopics > 0 ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn2 ? `<b>${blockedTopics}</b> blocked topic${blockedTopics > 1 ? "s" : ""}` : `\u5DF2\u5C4F\u853D <b>${blockedTopics}</b> \u4E2A\u8BDD\u9898`}</span><span>${isEn2 ? "Manage \u203A" : "\u7BA1\u7406 \u203A"}</span></button>` : "";
   const setupButtons = `${act("graph", "\u89E3\u6790\u4E16\u754C\u4E66", "atlas", "\u914D\u7F6E \u2192 \u89E3\u6790 \u2192 \u5BA1\u6838 \u2192 \u5E94\u7528\u5165\u5E93")}
       ${!camp?.enabled ? act("recall", "\u7BA1\u7406\u4E16\u754C\u4E66\u6761\u76EE", "lore-manager", "\u5206\u7C7B\u67E5\u770B\u4E0E\u9759\u9ED8\u5C4F\u853D\uFF08\u4E0D\u6539\u539F\u4E66\uFF09") : ""}
       ${act("graph", "\u7F16\u8F91\u4E16\u754C\u7EBF\u8349\u7A3F", "studio", "\u5BFC\u5165\u3001\u6838\u5BF9\u6216\u5BFC\u51FA\u4E16\u754C\u7EBF\u8D44\u6599\u5305")}
       ${act("workshop", camp ? "\u67E5\u770B\u4F7F\u7528\u6559\u7A0B" : "\u542F\u52A8\u672C\u5C40\u5411\u5BFC", "guide", "\u65B0\u624B\u914D\u7F6E\u6D41\u7A0B\u4E0E\u5206\u6790\u6A21\u578B\u8FDE\u63A5")}`;
-  const playButtons = camp ? `${act("graph", isEn ? t("wlTitle") : "\u67E5\u770B\u4E16\u754C\u7EBF\u4E0E\u56E0\u679C\u56FE", "graph", "\u65F6\u95F4\u8F74\u3001\u56E0\u679C\u56FE\u3001\u4EBA\u7269\u6863\u6848\u4E0E\u5173\u7CFB\u7F51")}
+  const playButtons = camp ? `${act("graph", isEn2 ? t("wlTitle") : "\u67E5\u770B\u4E16\u754C\u7EBF\u4E0E\u56E0\u679C\u56FE", "graph", "\u65F6\u95F4\u8F74\u3001\u56E0\u679C\u56FE\u3001\u4EBA\u7269\u6863\u6848\u4E0E\u5173\u7CFB\u7F51")}
     ${camp.enabled ? act("inspect", "\u6267\u884C\u672C\u5C40\u4F53\u68C0", "checkup", "\u67E5\u6807\u7B7E\u3001SQL \u540C\u6B65\u4E0E\u4E66\u6E90\u51B2\u7A81") + act("recall", "\u7BA1\u7406\u4E16\u754C\u4E66\u5C4F\u853D", "lore-manager", mutedCount ? `\u5DF2\u672C\u5C40\u9759\u9ED8\u5C4F\u853D ${mutedCount} \u6761\uFF08\u4E0D\u6539\u539F\u4E66\uFF09` : "\u672C\u5C40\u9759\u9ED8\u5C4F\u853D\u5197\u4F59\u5267\u60C5\u4E0E\u51B2\u7A81") + act("clock", "\u8C03\u6574\u539F\u4F5C\u987A\u4F4D", "original-order", orderDesc) + act("inspect", "\u6838\u5BF9\u73A9\u5BB6\u8EAB\u4EFD", "player-identity", piMatches ? "\u6709 " + piMatches + " \u4F4D\u540C\u540D\u4EBA\u7269\u5F85\u6838\u5BF9" : camp.playerIdentity ? "\u5DF2\u5173\u8054 \xB7 \u67E5\u770B\u6216\u89E3\u9664\u7ED1\u5B9A" : "\u6838\u5BF9\u672C\u5C40\u4E0E\u5386\u53F2\u540C\u540D\u4EBA\u7269", piMatches ? 'data-attention="yes"' : "") : ""}
-    ${monitor ? act("monitor", monWarn ? "\u6392\u67E5\u8FD0\u884C\u5F02\u5E38" : monRun ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7 \xB7 \u8FD0\u884C\u4E2D" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7", "monitor", monWarn ? "\u67E5\u770B\u62E6\u622A\u539F\u56E0\u4E0E\u4FEE\u590D\u5EFA\u8BAE" : "\u8BF7\u6C42\u8017\u65F6\u3001\u9636\u6BB5\u65E5\u5FD7\u4E0E\u8BCA\u65AD", monWarn ? 'data-attention="yes"' : "") + act("assets", "\u7BA1\u7406\u89D2\u8272\u8D44\u4EA7", "assets", "\u4F59\u989D\u3001\u968F\u8EAB\u7269\u54C1\u4E0E\u6536\u652F\u6D41\u6C34") + act("workshop", "\u6253\u5F00 AI \u5DE5\u4F5C\u53F0", "workshop", "\u8BA9 AI \u67E5\u5267\u60C5\u5E76\u63D0\u6848\u4FEE\u6539\u72B6\u6001") + act("recall", isEn ? recallLabel() : "\u914D\u7F6E\u8BB0\u5FC6\u53EC\u56DE", "recall", `${recallLabel()} \xB7 \u6D4B\u8BD5\u67E5\u5E93\u4E0E\u4E13\u9879\u53EC\u56DE`) : ""}
-    ${act("inspect", isEn ? t("inspect") : "\u68C0\u67E5\u672C\u5C40\u72B6\u6001", "inspect", blockedTopics > 0 ? `\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9 \xB7 \u5DF2\u5C4F\u853D ${blockedTopics} \u4E2A\u8BDD\u9898` : "\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9\u4E0E\u8C03\u8BD5")}
-    ${!E.isBusy() && camp.enabled && (getLock()?.isOwner() ?? true) ? (E.pendingLeap() ? act("leap", isEn ? t("leapNext") : "\u7EE7\u7EED\u65F6\u95F4\u8DF3\u8DC3", "leap-next", "\u7EE7\u7EED\u4E0B\u4E00\u6BB5\u6545\u4E8B\u8DF3\u8DC3") : "") + act("leap", isEn ? t("leap") : "\u53D1\u8D77\u65F6\u95F4\u8DF3\u8DC3", "leap", isEn ? "Auto-dock next beat or pick time" : "\u4E00\u952E\u505C\u9760\u4E0B\u4E00\u4E8B\u4EF6\uFF0C\u6216\u624B\u52A8\u9009\u65F6\u523B") : ""}` : "";
+    ${monitor ? act("monitor", monWarn ? "\u6392\u67E5\u8FD0\u884C\u5F02\u5E38" : monRun ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7 \xB7 \u8FD0\u884C\u4E2D" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7", "monitor", monWarn ? "\u67E5\u770B\u62E6\u622A\u539F\u56E0\u4E0E\u4FEE\u590D\u5EFA\u8BAE" : "\u8BF7\u6C42\u8017\u65F6\u3001\u9636\u6BB5\u65E5\u5FD7\u4E0E\u8BCA\u65AD", monWarn ? 'data-attention="yes"' : "") + act("assets", "\u7BA1\u7406\u89D2\u8272\u8D44\u4EA7", "assets", "\u4F59\u989D\u3001\u968F\u8EAB\u7269\u54C1\u4E0E\u6536\u652F\u6D41\u6C34") + act("workshop", "\u6253\u5F00 AI \u5DE5\u4F5C\u53F0", "workshop", "\u8BA9 AI \u67E5\u5267\u60C5\u5E76\u63D0\u6848\u4FEE\u6539\u72B6\u6001") + act("recall", isEn2 ? recallLabel() : "\u914D\u7F6E\u8BB0\u5FC6\u53EC\u56DE", "recall", `${recallLabel()} \xB7 \u6D4B\u8BD5\u67E5\u5E93\u4E0E\u4E13\u9879\u53EC\u56DE`) : ""}
+    ${act("inspect", isEn2 ? t("inspect") : "\u68C0\u67E5\u672C\u5C40\u72B6\u6001", "inspect", blockedTopics > 0 ? `\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9 \xB7 \u5DF2\u5C4F\u853D ${blockedTopics} \u4E2A\u8BDD\u9898` : "\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9\u4E0E\u8C03\u8BD5")}
+    ${!E.isBusy() && camp.enabled && (getLock()?.isOwner() ?? true) ? (E.pendingLeap() ? act("leap", isEn2 ? t("leapNext") : "\u7EE7\u7EED\u65F6\u95F4\u8DF3\u8DC3", "leap-next", "\u7EE7\u7EED\u4E0B\u4E00\u6BB5\u6545\u4E8B\u8DF3\u8DC3") : "") + act("leap", isEn2 ? t("leap") : "\u53D1\u8D77\u65F6\u95F4\u8DF3\u8DC3", "leap", isEn2 ? "Auto-dock next beat or pick time" : "\u4E00\u952E\u505C\u9760\u4E0B\u4E00\u4E8B\u4EF6\uFF0C\u6216\u624B\u52A8\u9009\u65F6\u523B") : ""}` : "";
   const vecCfg = normalizeVectorSettings(getSettings().vectorRecall);
   const prefsButtons = `${act("prompts", "\u7BA1\u7406\u63D0\u793A\u8BCD\u4E0E\u6807\u7B7E", "prompts", "\u53D9\u4E8B\u65B9\u6848\u4E0E\u9884\u8BBE\u6B63\u6587/\u72B6\u6001\u6807\u7B7E")}
     ${act("graph", "\u914D\u7F6E\u53D8\u91CF\u6865\u63A5", "bridge", "\u8BFB\u53D6\u539F\u5361\u72B6\u6001\u680F\u4E0E MVU \u53D8\u91CF")}
-    ${baseCard ? act("graph", isEn ? "World Profiles" : "\u4E16\u754C\u89C2\u6863\u6848", "world-profiles", wpLabel ? isEn ? `Current: ${wpLabel.name} \xB7 create or switch` : `\u5F53\u524D\uFF1A${wpLabel.name} \xB7 \u65B0\u5EFA\u6216\u5207\u6362` : isEn ? "Create or switch parallel worlds" : "\u65B0\u5EFA\u6216\u5207\u6362\u5E73\u884C\u4E16\u754C\u6863\u6848", 'class="ch-world-profiles-btn"') : ""}
-    ${act("recall", isEn ? "Semantic Vector Recall" : "\u8BED\u4E49\u5411\u91CF\u53EC\u56DE", "vector-recall", vecCfg.enabled ? isEn ? "Enabled \xB7 presets, backfill & cache" : `\u5DF2\u5F00\u542F \xB7 ${vecCfg.model || "\u5411\u91CF\u53EC\u56DE\u4E0E\u7F13\u5B58"}` : isEn ? "Optional \xB7 SiliconFlow / Ollama semantic recall" : "\u53EF\u9009 \xB7 \u7845\u57FA\u6D41\u52A8 / Ollama \u8BED\u4E49\u53EC\u56DE")}
+    ${baseCard ? act("graph", isEn2 ? "World Profiles" : "\u4E16\u754C\u89C2\u6863\u6848", "world-profiles", wpLabel ? isEn2 ? `Current: ${wpLabel.name} \xB7 create or switch` : `\u5F53\u524D\uFF1A${wpLabel.name} \xB7 \u65B0\u5EFA\u6216\u5207\u6362` : isEn2 ? "Create or switch parallel worlds" : "\u65B0\u5EFA\u6216\u5207\u6362\u5E73\u884C\u4E16\u754C\u6863\u6848", 'class="ch-world-profiles-btn"') : ""}
+    ${act("recall", isEn2 ? "Semantic Vector Recall" : "\u8BED\u4E49\u5411\u91CF\u53EC\u56DE", "vector-recall", vecCfg.enabled ? isEn2 ? "Enabled \xB7 presets, backfill & cache" : `\u5DF2\u5F00\u542F \xB7 ${vecCfg.model || "\u5411\u91CF\u53EC\u56DE\u4E0E\u7F13\u5B58"}` : isEn2 ? "Optional \xB7 SiliconFlow / Ollama semantic recall" : "\u53EF\u9009 \xB7 \u7845\u57FA\u6D41\u52A8 / Ollama \u8BED\u4E49\u53EC\u56DE")}
     ${monitor ? act("overview", "\u5C55\u5F00\u672C\u5C40\u901F\u89C8", "overview", "\u67E5\u770B\u65F6\u95F4\u3001\u5728\u573A\u4EBA\u7269\u4E0E\u968F\u8EAB\u80CC\u5305") + act("power", overview?.enabled ? "\u5173\u95ED\u60AC\u6D6E\u901F\u89C8\u7A97" : "\u5F00\u542F\u60AC\u6D6E\u901F\u89C8\u7A97", "overview-switch", overview?.enabled ? "\u5F53\u524D\u5DF2\u5E38\u9A7B\u663E\u793A\u5728\u5C4F\u5E55\u4FA7\u8FB9" : "\u6253\u5F00\u5E38\u9A7B\u4FA7\u8FB9\u60AC\u6D6E\u901F\u89C8") : ""}`;
   const isPendingBackfill = !!camp && !E.isBusy() && (E.status.errorKind === "pending_backfill" || camp.recoveryState.errorKind === "pending_backfill");
   const pendingCount = E.status.pendingBackfillCount;
-  const pendingBackfillBanner = isPendingBackfill ? `<section class="ch-backfill-guard" role="region" aria-label="${isEn ? "Pending historical backfill" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C"}">
+  const pendingBackfillBanner = isPendingBackfill ? `<section class="ch-backfill-guard" role="region" aria-label="${isEn2 ? "Pending historical backfill" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C"}">
         <div class="ch-backfill-head">
-          <strong>${isEn ? "Auto-backfill paused" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C\uFF08\u9632\u8BEF\u6D88\u8017\uFF09"}</strong>
-          ${typeof pendingCount === "number" && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn ? `${pendingCount} pending` : `${pendingCount} \u6761\u5F85\u89E3\u6790`}</span>` : ""}
+          <strong>${isEn2 ? "Auto-backfill paused" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C\uFF08\u9632\u8BEF\u6D88\u8017\uFF09"}</strong>
+          ${typeof pendingCount === "number" && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn2 ? `${pendingCount} pending` : `${pendingCount} \u6761\u5F85\u89E3\u6790`}</span>` : ""}
         </div>
-        <p class="ch-backfill-msg">${esc27(camp?.recoveryState?.reason || E.status.message || "")}</p>
+        <p class="ch-backfill-msg">${esc28(camp?.recoveryState?.reason || E.status.message || "")}</p>
         <div class="ch-backfill-actions">
-          <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
-          <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
-          <button type="button" class="ch-backfill-btn is-caution" data-act="retry">${isEn ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
+          <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn2 ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
+          <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn2 ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
+          <button type="button" class="ch-backfill-btn is-caution" data-act="retry">${isEn2 ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
         </div>
       </section>` : "";
   dialog.innerHTML = `<header><b>\u4E16\u754C\u7EC7\u673A</b><span>${camp?.enabled ? "\u5DF2\u542F\u7528 \xB7 \u672C\u5C40" : "\u672A\u542F\u7528"}</span><button type="button" data-act="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
@@ -130498,29 +135704,29 @@ function openLeapDialog(prefill) {
   const dockHtml = dock ? `<div class="canon-dock-card">
       <div class="canon-dock-head">
         <strong class="canon-dock-title">\u23E9 \u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F</strong>
-        <span class="canon-dock-badge">${esc27(dock.primary.label)}</span>
-        <span class="canon-dock-time">${esc27(formatTick(dock.primary.tick, origin))}</span>
-        <span class="canon-dock-delta">${esc27(formatDockDelta(dock.primary.deltaMin))}</span>
+        <span class="canon-dock-badge">${esc28(dock.primary.label)}</span>
+        <span class="canon-dock-time">${esc28(formatTick(dock.primary.tick, origin))}</span>
+        <span class="canon-dock-delta">${esc28(formatDockDelta(dock.primary.deltaMin))}</span>
       </div>
-      <div class="canon-dock-meta">${esc27(dock.primary.reason)}</div>
-      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc27(dock.currentActiveHint)}</div>` : ""}
+      <div class="canon-dock-meta">${esc28(dock.primary.reason)}</div>
+      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc28(dock.currentActiveHint)}</div>` : ""}
       <div class="canon-dock-actions">
         <button type="button" class="menu_button" data-dock-pick="${dock.primary.tick}">\u9009\u7528\u6B64\u65F6\u523B</button>
         <button type="button" class="menu_button canon-dock-fill" data-dock-fill="${dock.primary.tick}">\u23E9 \u4E00\u952E\u586B\u5165\u56DE\u590D\u6846</button>
       </div>
       ${dock.alternatives.length ? `<div class="canon-dock-chips">${dock.alternatives.map(
-    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc27(alt.reason)}">${esc27(shortDockLabel(alt.label))} \xB7 ${esc27(shortTick(alt.tick))} (${esc27(formatDockDelta(alt.deltaMin))})</button>`
+    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc28(alt.reason)}">${esc28(shortDockLabel(alt.label))} \xB7 ${esc28(shortTick(alt.tick))} (${esc28(formatDockDelta(alt.deltaMin))})</button>`
   ).join("")}</div>` : ""}
     </div>` : "";
   const heading2 = prefill?.title ?? t(prefill ? "leapNextTitle" : "leapTitle");
-  const el = modal(`<h3>${esc27(heading2)}</h3>
-    <div>${t("leapNow")}: <b>${esc27(label4(now))}</b></div>
+  const el = modal(`<h3>${esc28(heading2)}</h3>
+    <div>${t("leapNow")}: <b>${esc28(label4(now))}</b></div>
     ${dockHtml}
-    <label>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc27(label4(prefill?.final ?? now))}" placeholder="${esc27(t("leapToPh"))}"></label>
+    <label>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc28(label4(prefill?.final ?? now))}" placeholder="${esc28(t("leapToPh"))}"></label>
     <div class="canon-leap-check canon-hint"></div>
     <div class="canon-leap-chapters"></div>
-    <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="5" placeholder="${esc27(t("leapDescPh"))}">${esc27(prefill?.description || "")}</textarea></label>
-    <div class="canon-hint">${esc27(t("leapHint"))}</div>
+    <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="5" placeholder="${esc28(t("leapDescPh"))}">${esc28(prefill?.description || "")}</textarea></label>
+    <div class="canon-hint">${esc28(t("leapHint"))}</div>
     <div class="canon-row"><button class="menu_button canon-leap-ok" disabled>${t("leapInsert")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   const to = el.querySelector(".canon-leap-to");
   const check3 = el.querySelector(".canon-leap-check");
@@ -130548,8 +135754,8 @@ function openLeapDialog(prefill) {
     syncDockChips(bad ? null : tick2);
     const was = chapters.length > 1 ? split() : true;
     chapters = bad ? [] : E.leapPlan(tick2)?.chapters || [];
-    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc27(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
-        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc27(label4(c.to))}${c.after ? ` <small>\uFF08${esc27(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
+    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc28(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
+        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc28(label4(c.to))}${c.after ? ` <small>\uFF08${esc28(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
   };
   const applyDockTick = (tick2) => {
     to.value = label4(tick2);
@@ -130625,7 +135831,7 @@ function renderStatus() {
     return;
   }
   const st = E.status;
-  const isEn = getLang() === "en";
+  const isEn2 = getLang() === "en";
   const phase = camp.enabled ? H2.isGroup() ? "disabled" : st.phase : "disabled";
   const busy = E.isBusy() || !!st.canCancel || st.phase === "reconciling";
   const lockOk = getLock()?.isOwner() ?? true;
@@ -130653,59 +135859,59 @@ function renderStatus() {
     rp.outputTokens ? `${t("outTokens")} ${rp.outputTokens}${rp.reasoningTokens ? ` (${t("thinking")} ${rp.reasoningTokens})` : ""}${rp.maxTokens ? ` / ${t("limit")} ${rp.maxTokens}` : ""}` : "",
     rp.finish ? `finish_reason: ${rp.finish}` : ""
   ].filter(Boolean).join("\n") : "";
-  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc27(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
+  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc28(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
   const tk = tm?.tokens;
-  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc27([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
-  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc27(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc27(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
+  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc28([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
+  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc28(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc28(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
   const vecEnabled = normalizeVectorSettings(getSettings?.()?.vectorRecall).enabled;
   const vt = vecEnabled ? getLastVectorTelemetry() : null;
-  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc27(vt.detail || vt.summary)}">${esc27(vt.summary)}</span>` : "";
+  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc28(vt.detail || vt.summary)}">${esc28(vt.summary)}</span>` : "";
   const monitor = monitorCenter(H2);
   if (monitor) monitor.onOpenPrompts = () => openPrompts(H2, E, getSettings);
-  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc27([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc27(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc27(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
+  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc28([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc28(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc28(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
   el.dataset.phase = conflict ? "conflict" : pendingBackfill ? "paused-guard" : phase;
   if (pendingBackfill) el.dataset.errorKind = "pending_backfill";
   else delete el.dataset.errorKind;
   overview?.update(monitor);
-  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc27(label4)}</span></button>`;
+  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc28(label4)}</span></button>`;
   let quickPills = "";
   if (camp.enabled && !busy && !conflict && !err && E.current) {
     const now = E.storyNow() ?? E.current.replay.state.clock.lo;
     const clockText = formatTick(now, camp.binding.originDate).split(" ").slice(0, 2).join(" ");
-    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc27(clockText)}</span></button>`;
+    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc28(clockText)}</span></button>`;
     if (camp.originalOrder) {
       const prog = E.originalProgress();
       const nextIdx = prog && prog.at < camp.originalOrder.ids.length ? prog.at : -1;
       const nextRow = nextIdx >= 0 ? camp.originalLine?.find((r) => r.id === camp.originalOrder.ids[nextIdx]) : void 0;
       if (nextRow) {
         const shortTitle = [...nextRow.title].length > 11 ? [...nextRow.title].slice(0, 10).join("") + "\u2026" : nextRow.title;
-        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc27("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc27("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
+        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc28("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc28("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
       }
     }
   }
   const actions = `${busy && st.canCancel !== false ? act("close", t("cancel"), "", "cancel") : ""}
-    ${!busy && pendingBackfill ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? "" : " disabled"}>${isEn ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
-        <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? "" : " disabled"}>${isEn ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
-        <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? "" : " disabled"}>${isEn ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
-        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc27(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
-          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc27(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
+    ${!busy && pendingBackfill ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? "" : " disabled"}>${isEn2 ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
+        <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? "" : " disabled"}>${isEn2 ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
+        <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? "" : " disabled"}>${isEn2 ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
+        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc28(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
+          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc28(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
     ${monitor ? `<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention ? "inline-flex" : "none"}">\u590D\u5236\u8BCA\u65AD</button>` : ""}`;
   const focus2 = el.contains(document.activeElement) ? document.activeElement.dataset.act : void 0;
   const rawPausedGuard = t("phase_paused_guard");
-  const pausedGuardLabel = rawPausedGuard !== "phase_paused_guard" ? rawPausedGuard : isEn ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4";
+  const pausedGuardLabel = rawPausedGuard !== "phase_paused_guard" ? rawPausedGuard : isEn2 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4";
   const phaseLabel = conflict ? t("phase_conflict") : pendingBackfill ? pausedGuardLabel : t("phase_" + phase);
   const nsfwOn = !!(camp.enabled && (E.nsfwMode?.() ?? camp.nsfwMode));
-  const nsfwPill = nsfwOn ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn ? "Click to turn off NSFW Quiet Mode" : "\u70B9\u51FB\u5173\u95ED NSFW \u514D\u6253\u6270"}">${isEn ? "NSFW Quiet \xD7" : "NSFW \u514D\u6253\u6270 \xD7"}</button>` : "";
+  const nsfwPill = nsfwOn ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn2 ? "Click to turn off NSFW Quiet Mode" : "\u70B9\u51FB\u5173\u95ED NSFW \u514D\u6253\u6270"}">${isEn2 ? "NSFW Quiet \xD7" : "NSFW \u514D\u6253\u6270 \xD7"}</button>` : "";
   el.innerHTML = `${launch}<div class="canon-line">
-    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc27(phaseLabel)}</span></span>
+    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc28(phaseLabel)}</span></span>
     ${quickPills}${nsfwPill}
-    <span class="canon-msg" role="status" title="${esc27(msg)}"><span data-stage>${esc27(monitor?.liveLabel() || "")}</span><span>${esc27(msg)}</span></span>
+    <span class="canon-msg" role="status" title="${esc28(msg)}"><span data-stage>${esc28(monitor?.liveLabel() || "")}</span><span>${esc28(msg)}</span></span>
     ${!camp.enabled ? '<small class="ce-welcome"></small>' : ""}
     ${timing2 && tm ? `<details class="canon-stats" ${el.querySelector(".canon-stats[open]") ? "open" : ""}><summary title="${t("wlDuration")}">${t("lastTurn")} ${dur(tm.totalMs)}${rp?.finish === "length" ? " \xB7 " + t("cutOff") : ""}</summary>${timing2}</details>` : ""}
     ${actions}
       ${!busy && (err && camp.recoveryState.details || conflict && camp.recoveryState.reason || E.settings.debug && E.lastReport) ? `<button class="menu_button canon-btn" data-act="details">${t("details")}</button>` : ""}
       ${conflict ? `<button class="menu_button canon-btn" data-act="goto">${t("editIt")}</button><button class="menu_button canon-btn" data-act="branch">${t("branchRegen")}</button>` : ""}
-      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc27(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
+      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc28(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
     </div>
     ${monitor ? '<div class="canon-track" aria-label="\u672C\u8F6E\u751F\u6210\u9636\u6BB5">' + monitor.stages() + "</div>" : ""}
     `;
@@ -130745,11 +135951,11 @@ function renderSettings() {
   const out = [];
   if (H2.isGroup()) out.push(`<div class="canon-note warn">${t("groupUnsupported")}</div>`);
   const comp = detectCompetingLore();
-  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc27).join(", ")} ${tip("competingHint")}</div>`);
+  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc28).join(", ")} ${tip("competingHint")}</div>`);
   if (comp.gmRule) out.push(`<div class="canon-note warn">${t("gmConflictShort")} ${tip("gmConflict")}</div>`);
-  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc27(hd.missing.join(", "))}</div>`);
+  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc28(hd.missing.join(", "))}</div>`);
   const lib = listLibrary();
-  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc27(e.file)}"><b>${esc27(e.title)}</b> v${esc27(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
+  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc28(e.file)}"><b>${esc28(e.title)}</b> v${esc28(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
       <button class="menu_button canon-btn" data-act="lib-view" data-i="${i}" title="${t("libViewTip")}">${t("libView")}</button>
       ${mode === "update" ? `<button class="menu_button canon-btn" data-act="lib-update" data-i="${i}">${t("libUpdate")}</button>` : ""}
       ${mode === "enable" ? `<button class="menu_button canon-btn" data-act="lib-enable" data-i="${i}" ${profileOk ? "" : "disabled"}>${t("libEnable")}</button>` : ""}
@@ -130758,14 +135964,14 @@ function renderSettings() {
   chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H2) ? "" : "disabled"}>\u65B0\u624B\u6559\u7A0B</button>
     <label><input type="checkbox" data-set="guideOff" ${s.guideOff ? "checked" : ""}> \u5173\u95ED\u6240\u6709\u804A\u5929\u7684\u6559\u7A0B\u81EA\u52A8\u63D0\u793A</label></div>`);
   chat.push(check2("showBarWhenUnbound", !!s.showBarWhenUnbound, t("showBarWhenUnbound"), "showBarWhenUnboundTip"));
-  chat.push('<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0</button><button type="button" class="menu_button canon-btn" data-act="bridge">\u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</button></div>');
+  chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0</button><button type="button" class="menu_button canon-btn" data-act="bridge">\u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</button><button type="button" class="menu_button canon-btn" data-act="convergence" title="${esc28(t("m26_entryTip"))}">${esc28(getLang() === "en" ? "Multi-World / Library" : "\u591A\u4E16\u754C\u5408\u6210 / \u6BCD\u4E16\u754C\u5E93")}</button></div>`);
   const wpBase = baseCardKey();
   if (wpBase) {
     const wpReg = getCardProfileRegistry(wpBase, s.worldProfiles);
     const wpActiveId = activeWorldProfileId();
     const wpLabel = formatProfileLabel(wpBase, wpActiveId, s.worldProfiles);
     const wpMulti = wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID;
-    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc27(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
+    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc28(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
   }
   if (!H2.chatId()) {
     chat.push(`<div class="canon-hint">${t("noChat")}</div>`);
@@ -130776,34 +135982,34 @@ function renderSettings() {
     chat.push(`<div class="canon-lib"><div class="canon-lib-head">${t("library")} ${tip("libraryTip")}</div>${lib.length ? libRows("enable") : `<div class="canon-hint">${t("libEmpty")}</div>`}</div>`);
     chat.push(`<div class="canon-btns"><button class="menu_button" data-act="enable" ${profileOk ? "" : "disabled"}>${t("enable")}</button></div>`);
   } else {
-    chat.push(`<div class="canon-pack"><b>${esc27(E.packInfo()?.title || "")}</b> <span>v${esc27(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
+    chat.push(`<div class="canon-pack"><b>${esc28(E.packInfo()?.title || "")}</b> <span>v${esc28(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
     if (!profileOk) chat.push(`<div class="canon-note warn">${t("needProfileTurns")}</div>`);
     if (E.packMissing()) chat.push(`<div class="canon-note err">${t("packMissing")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("packRelink")}</button></div>`);
     else if (E.packOutdated()) chat.push(`<div class="canon-note err">${t("packOutdated")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("updatePack")}</button></div>`);
     const curPacing = currentPacing();
     const curLwMode = currentLivingWorldMode();
-    const isEn = getLang() === "en";
+    const isEn2 = getLang() === "en";
     chat.push(field2(
-      isEn ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F",
+      isEn2 ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F",
       "",
-      `<select class="text_pole" data-campaign-pacing aria-label="${isEn ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(curPacing, isEn)}</select>`,
-      esc27(isEn ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
+      `<select class="text_pole" data-campaign-pacing aria-label="${isEn2 ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(curPacing, isEn2)}</select>`,
+      esc28(isEn2 ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
     ));
     chat.push(field2(
-      isEn ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316",
+      isEn2 ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316",
       "",
-      `<select class="text_pole" data-campaign-living-world aria-label="${isEn ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(curLwMode, isEn)}</select>`,
-      esc27(isEn ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
+      `<select class="text_pole" data-campaign-living-world aria-label="${isEn2 ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(curLwMode, isEn2)}</select>`,
+      esc28(isEn2 ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
     ));
     const curAnchorPolicy = currentHardAnchorPolicy();
     const campAnchorLabel = tOr("anchorPolicy_campaignLabel", "\u672C\u5C40\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Current chat anchor policy");
     chat.push(field2(
       campAnchorLabel,
       "",
-      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc27(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
-      esc27(anchorPolicyDesc(curAnchorPolicy))
+      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc28(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
+      esc28(anchorPolicyDesc(curAnchorPolicy))
     ));
-    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc27(t(tipKey))}">${label4}</button>`;
+    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc28(t(tipKey))}">${label4}</button>`;
     chat.push(`<div class="canon-btns">
       ${btn7("graph", t("wlTitle"), "graphCurrentNote")}${btn7("inspect", t("inspect"), "inspectTip")}</div>
       <div class="canon-btns">${btn7("retry", t("retry"), "retryTip")}${btn7("rebuild", t("rebuild"), "rebuildTip")}</div>
@@ -130821,30 +136027,30 @@ function renderSettings() {
   const settingsEn = getLang() === "en";
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
   const vecModelLabel = vecCfg.model || getVectorPreset(vecCfg.presetId).label;
-  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc27(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
+  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc28(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
   const tp = taskPresetSummary(s.taskPrePrompt);
-  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc27(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
+  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc28(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
   out.push(sectionCard("secModel", "", profileField(s.taskProfileId || "") + '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3</button></div>' + vecRow + presetRow + field2(
     settingsEn ? "Default narrative pacing (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F",
     "",
     `<select class="text_pole" data-set="narrativePacing" aria-label="${settingsEn ? "Default narrative pacing" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(defPacing, settingsEn)}</select>`,
-    esc27(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
+    esc28(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
   ) + field2(
     settingsEn ? "Default Living World mode (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316",
     "",
     `<select class="text_pole" data-set="livingWorldMode" aria-label="${settingsEn ? "Default Living World mode" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(defLwMode, settingsEn)}</select>`,
-    esc27(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
+    esc28(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
   ) + field2(
     defAnchorLabel,
     "",
-    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc27(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
-    esc27(anchorPolicyDesc(defAnchorPolicy))
-  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc27(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc27(String(s.replyLength || ""))}" placeholder="${esc27(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc27(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc27(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
+    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc28(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
+    esc28(anchorPolicyDesc(defAnchorPolicy))
+  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc28(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc28(String(s.replyLength || ""))}" placeholder="${esc28(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc28(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc28(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
   out.push(sectionCard("cpTitle", "cpCardTip", copilotFields()));
   category("\u4EBA\u7269\u4E0E\u5267\u60C5", "Characters & story");
   out.push(sectionCard("secPersona", "", check2("ignorePersonaSections", !!s.ignorePersonaSections, t("ignorePersonaSections"), "ignorePersonaSectionsTip") + check2("quietDayJobs", s.quietDayJobs !== false, t("quietDayJobs"), "quietDayJobsTip") + check2("dangers", s.dangers !== false, t("hoDangers"), "hoDangersTip")));
   const pv = playerVoice(s.playerVoice);
-  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc27(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
+  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc28(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
   out.push(sectionCard("secEvents", "", check2("ignoreFirstMessage", !!s.ignoreFirstMessage, t("ignoreFirstMessage"), "ignoreFirstMessageTip") + check2("sceneGrouping", !!s.sceneGrouping, t("sceneGrouping"), "sceneGroupingTip") + check2("followTrackerTime", s.followTrackerTime !== false, t("followHoraeTime"), "followHoraeTimeTip")));
   const adv = [
     num2("maxRepairs", s.maxRepairs),
@@ -130879,7 +136085,7 @@ function renderSettings() {
   if (libOpen) body2.querySelector("details.canon-lib")?.setAttribute("open", "");
 }
 function tip(key2) {
-  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc27(t(key2))}" data-tip="${esc27(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
+  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc28(t(key2))}" data-tip="${esc28(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
 }
 function sectionCard(key2, tipKey, inner) {
   return `<details class="canon-card" data-section="${key2}"><summary class="canon-card-title">${t(key2)} ${tip(tipKey)}</summary>${inner}</details>`;
@@ -130893,10 +136099,10 @@ function field2(label4, tipKey, control, hint = "") {
 var CHROME_FLAG = "chrome://flags/#unsafely-treat-insecure-origin-as-secure";
 function notifyNote() {
   if (!systemNotificationsAvailable()) {
-    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc27(label4)}</span><code>${esc27(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc27(value)}">${t("copy")}</button></div>`;
-    return `<div class="canon-note">${esc27(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
+    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc28(label4)}</span><code>${esc28(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc28(value)}">${t("copy")}</button></div>`;
+    return `<div class="canon-note">${esc28(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
   }
-  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc27(t("notifyBlocked"))}</div>`;
+  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc28(t("notifyBlocked"))}</div>`;
   return "";
 }
 function check2(key2, on, label4, tipKey) {
@@ -130913,7 +136119,7 @@ function profileOptions(current) {
     profiles = [];
   }
   const missing = current && current !== CHAT_PROFILE && !profiles.some((p) => p.id === current);
-  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc27(p.id)}" ${p.id === current ? "selected" : ""}>${esc27(p.name)}${p.model ? ` \xB7 ${esc27(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc27(current)}" selected>\u26A0 ${esc27(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
+  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc28(p.id)}" ${p.id === current ? "selected" : ""}>${esc28(p.name)}${p.model ? ` \xB7 ${esc28(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc28(current)}" selected>\u26A0 ${esc28(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
   return { profiles, opts: opts.join("") };
 }
 function profileField(current) {
@@ -130924,7 +136130,7 @@ function profileField(current) {
   const reqBadge = !current ? ` <span class="canon-req-badge">${getLang() === "en" ? "Required" : "\u9996\u6B21\u5FC5\u9009"}</span>` : "";
   return `<div class="canon-field canon-profile${current ? "" : " canon-required"}"><div class="canon-lbl">${t("taskProfile")}${reqBadge} ${tip("taskProfileTip")}</div>
     <select class="text_pole" data-set="taskProfileId">${opts}</select>${hint}</div>
-    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc27(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
+    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc28(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
     ${current ? backupField(profiles, current) : ""}`;
 }
 function mindField() {
@@ -130936,15 +136142,15 @@ function mindField() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc27(p.id)}" ${p.id === cur ? "selected" : ""}>${esc27(p.name)}${p.model ? ` \xB7 ${esc27(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc27(cur)}" selected>\u26A0 ${esc27(cur)}</option>`] : []);
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc28(p.id)}" ${p.id === cur ? "selected" : ""}>${esc28(p.name)}${p.model ? ` \xB7 ${esc28(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc28(cur)}" selected>\u26A0 ${esc28(cur)}</option>`] : []);
   return field2(t("mindProfile"), "mindProfileTip", `<select class="text_pole" data-set="mindProfileId">${opts.join("")}</select>`, t("mindProfileShort"));
 }
 function backupField(profiles, main) {
   const s = getSettings();
   const cur = String(s.taskBackupProfileId || "");
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc27(p.id)}" ${p.id === cur ? "selected" : ""}>${esc27(p.name)}${p.model ? ` \xB7 ${esc27(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc27(cur)}" selected>\u26A0 ${esc27(cur)}</option>`] : []);
-  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc27(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc28(p.id)}" ${p.id === cur ? "selected" : ""}>${esc28(p.name)}${p.model ? ` \xB7 ${esc28(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc28(cur)}" selected>\u26A0 ${esc28(cur)}</option>`] : []);
+  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc28(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
 }
 var tipEl = null;
 var tipFor = null;
@@ -131026,6 +136232,10 @@ async function onSettingsClick(ev) {
     }
     if (act === "bridge") {
       openCardBridge(H2, E, getSettings, refreshUi);
+      return;
+    }
+    if (act === "convergence") {
+      openConvergencePanel();
       return;
     }
     if (act === "vector-recall") {
@@ -131314,8 +136524,9 @@ function closeTopLayerSetupDialogs() {
   if (hubEl?.open) {
     closeDialog(hubEl);
   }
+  closeWorldConvergenceModal();
 }
-function openBindWizard(text2) {
+function openBindWizard(text2, bindOpts) {
   guide?.cancel();
   closeTopLayerSetupDialogs();
   const intendedChat = H2.chatId(), intendedCard = guideKey(H2);
@@ -131323,13 +136534,13 @@ function openBindWizard(text2) {
   const chatLen = chatSize();
   const existing = chatLen > 1;
   const showTakeover = shouldShowTakeoverScope(chatLen);
-  const isEn = getLang() === "en";
+  const isEn2 = getLang() === "en";
   const maxRecent = Math.max(1, chatLen - 1);
   const defaultRecent = Math.min(20, maxRecent);
   const fullEst = estimateLegacyBackfillCalls(chatLen);
   const formatCallRange = (floors) => {
     const est = estimateLegacyBackfillCalls(floors);
-    return isEn ? `~${est.min}\u2013${est.typical} model calls` : `\u7EA6 ${est.min}\u2013${est.typical} \u6B21\u6A21\u578B\u8C03\u7528`;
+    return isEn2 ? `~${est.min}\u2013${est.typical} model calls` : `\u7EA6 ${est.min}\u2013${est.typical} \u6B21\u6A21\u578B\u8C03\u7528`;
   };
   const clampRecent = (raw2) => {
     const str3 = String(raw2 ?? "").trim();
@@ -131340,17 +136551,17 @@ function openBindWizard(text2) {
   };
   const renderTakeoverNotice = (scope2, recentN) => {
     if (scope2 === "latest") {
-      return isEn ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u4ECE\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\u300D\uFF1A\u786E\u8BA4\u7ED1\u5B9A\u65F6 0 \u5386\u53F2\u56DE\u586B\u6A21\u578B\u8C03\u7528\uFF0C\u79D2\u7EA7\u5C31\u7EEA\uFF08\u4E0D\u4F1A\u91CD\u7F6E\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09\u3001\u7269\u54C1\u6216\u65F6\u95F4\u8FFD\u8E2A\uFF08Horae\uFF09\u72B6\u6001\uFF09\u3002`;
+      return isEn2 ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u4ECE\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\u300D\uFF1A\u786E\u8BA4\u7ED1\u5B9A\u65F6 0 \u5386\u53F2\u56DE\u586B\u6A21\u578B\u8C03\u7528\uFF0C\u79D2\u7EA7\u5C31\u7EEA\uFF08\u4E0D\u4F1A\u91CD\u7F6E\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09\u3001\u7269\u54C1\u6216\u65F6\u95F4\u8FFD\u8E2A\uFF08Horae\uFF09\u72B6\u6001\uFF09\u3002`;
     }
     if (scope2 === "recent") {
       const skipped = Math.max(0, chatLen - recentN);
-      return isEn ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Backfill recent ${recentN} floors": skipping ${skipped} earlier messages, analyzing last ${recentN} messages (${formatCallRange(recentN)}).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u56DE\u586B\u6700\u8FD1 ${recentN} \u697C\u300D\uFF1A\u8DF3\u8FC7\u66F4\u65E9 ${skipped} \u697C\uFF0C\u53EA\u5206\u6790\u6700\u8FD1 ${recentN} \u6761\u6D88\u606F\uFF08${formatCallRange(recentN)}\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u4E00\u5E76\u8BFB\u53D6\uFF09\u3002`;
+      return isEn2 ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Backfill recent ${recentN} floors": skipping ${skipped} earlier messages, analyzing last ${recentN} messages (${formatCallRange(recentN)}).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u56DE\u586B\u6700\u8FD1 ${recentN} \u697C\u300D\uFF1A\u8DF3\u8FC7\u66F4\u65E9 ${skipped} \u697C\uFF0C\u53EA\u5206\u6790\u6700\u8FD1 ${recentN} \u6761\u6D88\u606F\uFF08${formatCallRange(recentN)}\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u4E00\u5E76\u8BFB\u53D6\uFF09\u3002`;
     }
-    return isEn ? `${intendedChat} \xB7 ${chatLen} messages. High-call warning: "Full backfill from floor 1" will analyze all ${chatLen} messages (${formatCallRange(chatLen)}, slower). Click "Cancel & Stop" or press Esc anytime to abort.` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u9AD8\u8C03\u7528\u8B66\u793A\uFF1A\u5F53\u524D\u9009\u62E9\u300C\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\u300D\uFF0C\u5C06\u9010\u6761\u5206\u6790\u5168\u90E8 ${chatLen} \u6761\u65E7\u6D88\u606F\uFF08${formatCallRange(chatLen)}\uFF0C\u8017\u65F6\u8F83\u957F\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u5148\u8BFB\u53D6\uFF09\u3002\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002`;
+    return isEn2 ? `${intendedChat} \xB7 ${chatLen} messages. High-call warning: "Full backfill from floor 1" will analyze all ${chatLen} messages (${formatCallRange(chatLen)}, slower). Click "Cancel & Stop" or press Esc anytime to abort.` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u9AD8\u8C03\u7528\u8B66\u793A\uFF1A\u5F53\u524D\u9009\u62E9\u300C\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\u300D\uFF0C\u5C06\u9010\u6761\u5206\u6790\u5168\u90E8 ${chatLen} \u6761\u65E7\u6D88\u606F\uFF08${formatCallRange(chatLen)}\uFF0C\u8017\u65F6\u8F83\u957F\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u5148\u8BFB\u53D6\uFF09\u3002\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002`;
   };
   const horae = H2.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
-    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc27(e.path)}</code> ${esc27(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc28(e.path)}</code> ${esc28(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const S = p.summary;
@@ -131418,7 +136629,7 @@ function openBindWizard(text2) {
   };
   const renderBindClockHint = (resolved, detected) => {
     if (!resolved.autoDetected || !detected) return "";
-    if (isEn) {
+    if (isEn2) {
       return resolved.realignedOrigin ? `Auto-detected from current chat/status bar: ${resolved.startLabel} (Day 0 aligned to ${resolved.originLabel}; editable)` : `Auto-detected from current chat/status bar: ${resolved.startLabel} (editable)`;
     }
     return resolved.realignedOrigin ? `\u5DF2\u4ECE\u5F53\u524D\u804A\u5929/\u72B6\u6001\u680F\u8BC6\u522B\u5230\u65F6\u95F4\uFF1A${resolved.startLabel}\uFF08\u5DF2\u540C\u6B65\u5BF9\u9F50\u7B2C 0 \u5929\u57FA\u51C6\u65E5\uFF0C\u53EF\u6309\u9700\u624B\u52A8\u4FEE\u6539\uFF09` : `\u5DF2\u4ECE\u5F53\u524D\u804A\u5929/\u72B6\u6001\u680F\u8BC6\u522B\u5230\u65F6\u95F4\uFF1A${resolved.startLabel}\uFF08\u53EF\u6309\u9700\u624B\u52A8\u4FEE\u6539\uFF09`;
@@ -131428,7 +136639,7 @@ function openBindWizard(text2) {
   const startDefault = initialClock.resolved.startLabel;
   const originDefault = initialClock.resolved.originLabel;
   const initialClockHint = renderBindClockHint(initialClock.resolved, initialClock.detected);
-  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc27(e.title)} (${esc27(formatTick(e.lo, origin0))})</option>`).join("");
+  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc28(e.title)} (${esc28(formatTick(e.lo, origin0))})</option>`).join("");
   const wpBase = baseCardKey();
   const initialReg = wpBase ? getCardProfileRegistry(wpBase, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const initialActiveWpId = wpBase ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
@@ -131447,58 +136658,60 @@ function openBindWizard(text2) {
     refreshUi();
   };
   const takeoverBoxHtml = showTakeover ? `<fieldset class="ce-takeover-box">
-      <legend class="ce-takeover-legend">${isEn ? `Legacy Long-Chat Takeover Scope (${chatLen} messages)` : `\u65E7\u957F\u804A\u63A5\u624B\u8303\u56F4\uFF08\u5F53\u524D\u5171 ${chatLen} \u697C\uFF09`}</legend>
+      <legend class="ce-takeover-legend">${isEn2 ? `Legacy Long-Chat Takeover Scope (${chatLen} messages)` : `\u65E7\u957F\u804A\u63A5\u624B\u8303\u56F4\uFF08\u5F53\u524D\u5171 ${chatLen} \u697C\uFF09`}</legend>
       <div class="ce-takeover-opt is-selected" data-takeover-card="latest">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="latest" checked>
-          <span class="ce-takeover-title">${isEn ? "Start from latest floor only" : "\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1"}</span>
-          <span class="ce-takeover-badge ce-takeover-rec">${isEn ? "Recommended \xB7 0 backfill calls" : "\u63A8\u8350 \xB7 0 \u5386\u53F2\u56DE\u586B\u8C03\u7528"}</span>
+          <span class="ce-takeover-title">${isEn2 ? "Start from latest floor only" : "\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1"}</span>
+          <span class="ce-takeover-badge ce-takeover-rec">${isEn2 ? "Recommended \xB7 0 backfill calls" : "\u63A8\u8350 \xB7 0 \u5386\u53F2\u56DE\u586B\u8C03\u7528"}</span>
         </label>
-        <div class="ce-takeover-desc">${isEn ? `Mark existing ${chatLen} floors as pre-takeover baseline (0 model calls) and start tracking, auditing, and evolving from the next turn; deleting, swiping, and branching continue working normally.` : `\u628A\u73B0\u6709 ${chatLen} \u697C\u8BB0\u4E3A\u63A5\u7BA1\u524D\u5386\u53F2\u57FA\u7EBF\uFF08\u4E0D\u6D88\u8017\u6A21\u578B\uFF09\uFF0C\u4ECE\u4E0B\u4E00\u8F6E\u53D1\u8A00\u8D77\u6B63\u5E38\u8BB0\u5F55\u3001\u5BA1\u6838\u4E0E\u6F14\u5316\uFF1B\u540E\u7EED\u5220\u697C\u3001\u7FFB\u9875\u4E0E\u5EFA\u5206\u652F\u5747\u6B63\u5E38\u53EF\u7528\u3002`}</div>
+        <div class="ce-takeover-desc">${isEn2 ? `Mark existing ${chatLen} floors as pre-takeover baseline (0 model calls) and start tracking, auditing, and evolving from the next turn; deleting, swiping, and branching continue working normally.` : `\u628A\u73B0\u6709 ${chatLen} \u697C\u8BB0\u4E3A\u63A5\u7BA1\u524D\u5386\u53F2\u57FA\u7EBF\uFF08\u4E0D\u6D88\u8017\u6A21\u578B\uFF09\uFF0C\u4ECE\u4E0B\u4E00\u8F6E\u53D1\u8A00\u8D77\u6B63\u5E38\u8BB0\u5F55\u3001\u5BA1\u6838\u4E0E\u6F14\u5316\uFF1B\u540E\u7EED\u5220\u697C\u3001\u7FFB\u9875\u4E0E\u5EFA\u5206\u652F\u5747\u6B63\u5E38\u53EF\u7528\u3002`}</div>
       </div>
       <div class="ce-takeover-opt" data-takeover-card="recent">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="recent">
-          <span class="ce-takeover-title">${isEn ? "Backfill recent messages only" : "\u4EC5\u56DE\u586B\u6700\u8FD1\u4E00\u6BB5\u5BF9\u8BDD"}</span>
+          <span class="ce-takeover-title">${isEn2 ? "Backfill recent messages only" : "\u4EC5\u56DE\u586B\u6700\u8FD1\u4E00\u6BB5\u5BF9\u8BDD"}</span>
         </label>
         <div class="ce-takeover-recent-ctrl" data-takeover-recent-ctrl>
-          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="10" aria-pressed="false">${isEn ? "Last 10" : "\u6700\u8FD1 10 \u697C"}</button>
-          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="20" aria-pressed="false">${isEn ? "Last 20" : "\u6700\u8FD1 20 \u697C"}</button>
+          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="10" aria-pressed="false">${isEn2 ? "Last 10" : "\u6700\u8FD1 10 \u697C"}</button>
+          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="20" aria-pressed="false">${isEn2 ? "Last 20" : "\u6700\u8FD1 20 \u697C"}</button>
           <span class="ce-takeover-num-wrap">
-            <span>${isEn ? "Custom" : "\u81EA\u5B9A\u4E49"}</span>
-            <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn ? "Recent floors to backfill" : "\u56DE\u586B\u6700\u8FD1\u697C\u5C42\u6570"}">
-            <span>${isEn ? "floors" : "\u697C"}</span>
+            <span>${isEn2 ? "Custom" : "\u81EA\u5B9A\u4E49"}</span>
+            <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn2 ? "Recent floors to backfill" : "\u56DE\u586B\u6700\u8FD1\u697C\u5C42\u6570"}">
+            <span>${isEn2 ? "floors" : "\u697C"}</span>
           </span>
-          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc27(formatCallRange(defaultRecent))}</span>
+          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc28(formatCallRange(defaultRecent))}</span>
         </div>
-        <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.` : `\u8DF3\u8FC7\u66F4\u65E9\u697C\u5C42\uFF0C\u53EA\u63D0\u53D6\u6700\u8FD1 <b data-takeover-recent-n>${defaultRecent}</b> \u697C\u5EFA\u7ACB\u8FD1\u671F\u8BB0\u5FC6\u4E0A\u4E0B\u6587\u3002`}</div>
+        <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn2 ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.` : `\u8DF3\u8FC7\u66F4\u65E9\u697C\u5C42\uFF0C\u53EA\u63D0\u53D6\u6700\u8FD1 <b data-takeover-recent-n>${defaultRecent}</b> \u697C\u5EFA\u7ACB\u8FD1\u671F\u8BB0\u5FC6\u4E0A\u4E0B\u6587\u3002`}</div>
       </div>
       <div class="ce-takeover-opt" data-takeover-card="full">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="full">
-          <span class="ce-takeover-title">${isEn ? "Full backfill from floor 1 (legacy mode)" : "\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\uFF08\u539F\u6709\u6A21\u5F0F\uFF09"}</span>
-          <span class="ce-takeover-badge ce-takeover-warn">${isEn ? `High-call warning \xB7 ~${fullEst.min}\u2013${fullEst.typical} model calls, slower` : `\u9AD8\u8C03\u7528\u8B66\u793A \xB7 \u7EA6 ${fullEst.min}\u2013${fullEst.typical} \u6B21\u6A21\u578B\u8C03\u7528\uFF0C\u8017\u65F6\u8F83\u957F`}</span>
+          <span class="ce-takeover-title">${isEn2 ? "Full backfill from floor 1 (legacy mode)" : "\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\uFF08\u539F\u6709\u6A21\u5F0F\uFF09"}</span>
+          <span class="ce-takeover-badge ce-takeover-warn">${isEn2 ? `High-call warning \xB7 ~${fullEst.min}\u2013${fullEst.typical} model calls, slower` : `\u9AD8\u8C03\u7528\u8B66\u793A \xB7 \u7EA6 ${fullEst.min}\u2013${fullEst.typical} \u6B21\u6A21\u578B\u8C03\u7528\uFF0C\u8017\u65F6\u8F83\u957F`}</span>
         </label>
-        <div class="ce-takeover-desc">${isEn ? 'Read the full history from floor 1; click "Cancel & Stop" or press Esc anytime while binding to abort immediately.' : "\u4ECE\u7B2C 1 \u697C\u9010\u6761\u8BFB\u53D6\u5B8C\u6574\u65E7\u53F2\uFF1B\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002"}</div>
+        <div class="ce-takeover-desc">${isEn2 ? 'Read the full history from floor 1; click "Cancel & Stop" or press Esc anytime while binding to abort immediately.' : "\u4ECE\u7B2C 1 \u697C\u9010\u6761\u8BFB\u53D6\u5B8C\u6574\u65E7\u53F2\uFF1B\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002"}</div>
       </div>
     </fieldset>` : "";
   const initialNoticeClass = showTakeover ? "canon-note canon-bind-notice is-safe" : "canon-note warn canon-bind-notice";
   const initialNoticeText = showTakeover ? renderTakeoverNotice("latest", defaultRecent) : `${intendedChat} \xB7 ${chatLen} \u6761\u6D88\u606F\u3002\u786E\u8BA4\u540E\u4F1A\u5199\u5165\u672C\u5C40\u3002${existing ? "\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\uFF0C\u5C06\u5148\u8BA9\u6A21\u578B\u8BFB\u53D6\u4EBA\u8BBE\uFF0C\u518D\u5206\u6790\u65E7\u6D88\u606F\uFF0C\u53EF\u80FD\u4EA7\u751F\u591A\u6B21\u6A21\u578B\u8D39\u7528\u3002" : ""}\u5F00\u5C40\u65F6\u95F4\u6309\u7B2C\u4E00\u6BB5\u5267\u60C5\u586B\u5199\u3002`;
+  const convBanner = bindOpts?.convergence && bindOpts.convergence.worlds.length > 1 ? `<div class="canon-note">${esc28(isEn2 ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}. Worlds stay isolated before convergence.` : `\u591A\u4E16\u754C\u5408\u5305\uFF08\u5171 ${bindOpts.convergence.worlds.length} \u4E2A\u4E16\u754C\uFF09\uFF1A${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}\uFF1B\u6C47\u6D41\u524D\u5404\u81EA\u72EC\u7ACB\uFF0C\u4E0D\u4E32\u53F0\u3002`)}</div>` : "";
   const el = modal(`<h3>${t("wizardTitle")}</h3>
-    <div><b>${esc27(S.title)}</b> v${esc27(S.version)} <small>(${esc27(S.packId)}, ${esc27(S.hash.slice(0, 12))})</small></div>
-    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc27(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
-    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc27(initialWpLabel.name)}</b>` : ""}</div>
-    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc27(w.path)} ${esc27(w.message)}</li>`).join("")}</ul></details>` : ""}
-    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc27(horae.date || "")} ${esc27(horae.time || "")} ${esc27(horae.location || "")}</div>` : ""}
+    <div><b>${esc28(S.title)}</b> v${esc28(S.version)} <small>(${esc28(S.packId)}, ${esc28(S.hash.slice(0, 12))})</small></div>
+    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc28(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
+    ${convBanner}
+    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc28(initialWpLabel.name)}</b>` : ""}</div>
+    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc28(w.path)} ${esc28(w.message)}</li>`).join("")}</ul></details>` : ""}
+    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc28(horae.date || "")} ${esc28(horae.time || "")} ${esc28(horae.location || "")}</div>` : ""}
     ${existing && !showTakeover ? `<div class="canon-note">${t("existingChat")}</div>` : ""}
     ${takeoverBoxHtml}
-    <div class="${initialNoticeClass}" data-bind-notice>${esc27(initialNoticeText)}</div>
+    <div class="${initialNoticeClass}" data-bind-notice>${esc28(initialNoticeText)}</div>
     <div class="canon-note warn canon-multiworld-hint" hidden></div>
-    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc27(startDefault)}" placeholder="${esc27(t("startPlaceholder"))}"></label>
-    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc27(initialClockHint)}</div>
+    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc28(startDefault)}" placeholder="${esc28(t("startPlaceholder"))}"></label>
+    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc28(initialClockHint)}</div>
     <label>${t("startBefore")} <select class="canon-start-ev"><option value="">\u2014</option>${evOptions}</select></label>
-    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc27(originDefault)}"></label>
-    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc27(S.originLabel)}</div>` : ""}
+    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc28(originDefault)}"></label>
+    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc28(S.originLabel)}</div>` : ""}
     <div class="canon-row"><button type="button" class="menu_button canon-confirm">${t("confirmBind")}</button><button type="button" class="menu_button canon-bind-close" data-close>${t("close")}</button></div>
     <div class="canon-wizard-status"></div>`, {
     onDismiss: cancelInFlightBinding
@@ -131634,7 +136847,7 @@ function openBindWizard(text2) {
     const activeNow = activeWorldProfileId();
     const labelNow = formatProfileLabel(baseNow, activeNow, getSettings().worldProfiles);
     if (regNow.profiles.length > 0 || activeNow !== DEFAULT_WORLD_PROFILE_ID) {
-      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc27(labelNow.name)}</b>`;
+      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc28(labelNow.name)}</b>`;
       bindProfileEl.hidden = false;
     } else {
       bindProfileEl.innerHTML = "";
@@ -131702,7 +136915,7 @@ function openBindWizard(text2) {
       syncTakeoverUi();
       if (confirmBtn) confirmBtn.disabled = true;
       if (closeBtn) closeBtn.textContent = stopLabel;
-      status2.textContent = showTakeover && selectedScope === "latest" ? isEn ? "Recording baseline (0 backfill calls)\u2026" : "\u6B63\u5728\u5199\u5165\u57FA\u7EBF\u5E76\u5B8C\u6210\u7ED1\u5B9A\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u2026" : t("rebuilding");
+      status2.textContent = showTakeover && selectedScope === "latest" ? isEn2 ? "Recording baseline (0 backfill calls)\u2026" : "\u6B63\u5728\u5199\u5165\u57FA\u7EBF\u5E76\u5B8C\u6210\u7ED1\u5B9A\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u2026" : t("rebuilding");
       const resolvedProfileId = activeWorldProfileId();
       let worldBaseline;
       try {
@@ -131755,6 +136968,7 @@ function openBindWizard(text2) {
         mode: existing ? "existing" : "new",
         ...resolvedProfileId !== DEFAULT_WORLD_PROFILE_ID ? { worldProfileId: resolvedProfileId } : {},
         ...worldBaseline ? { worldBaseline } : {},
+        ...bindOpts?.convergence ? { convergence: bindOpts.convergence } : {},
         ...takeoverOpts
       });
       if (userCancelled || !el.isConnected || H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard) {
@@ -131767,13 +136981,13 @@ function openBindWizard(text2) {
       if (userCancelled || !el.isConnected || H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard) return;
       const insp = E.inspector(false);
       const camp = E.campaign();
-      const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
+      const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn2 ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn2 ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn2 ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
       el.querySelector(".canon-modal").innerHTML = `<h3>${t("bindingSummary")}</h3>
-        <div>${t("startTime")}: ${esc27(camp.binding.startLabel)} \xB7 ${esc27(E.packInfo()?.packId || "")}@${esc27(camp.packVersion)}</div>
+        <div>${t("startTime")}: ${esc28(camp.binding.startLabel)} \xB7 ${esc28(E.packInfo()?.packId || "")}@${esc28(camp.packVersion)}</div>
         ${takeoverSummaryLine}
         <div>${t("examined")}: ${camp.manifest.length} / ${res.examined}</div>
-        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc27(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
-        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc27).join("; ") || "\u2014"}</div>
+        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc28(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
+        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc28).join("; ") || "\u2014"}</div>
         <div class="canon-row">${E.playerIdentityView()?.candidates.some((p2) => p2.matched) ? '<button class="menu_button canon-identify">\u6838\u5BF9\u4E0E\u73A9\u5BB6\u540C\u540D\u7684\u4EBA\u7269</button>' : ""}<button class="menu_button" data-close>${t("keep")}</button><button class="menu_button canon-follow">\u4FDD\u7559\u5E76\u7EE7\u7EED\u6559\u7A0B</button><button class="menu_button canon-undo">${t("undoBind")}</button></div>`;
       el.querySelector(".canon-identify")?.addEventListener("click", () => {
         if (E.campaign() === camp) openPlayerIdentity(E);
@@ -131794,7 +137008,7 @@ function openBindWizard(text2) {
       syncTakeoverUi();
       if (confirmBtn && !H2.getCampaign()) confirmBtn.disabled = false;
       if (closeBtn) closeBtn.textContent = t("close");
-      status2.innerHTML = `<div class="canon-note err">${esc27(e.message)}</div>`;
+      status2.innerHTML = `<div class="canon-note err">${esc28(e.message)}</div>`;
     } finally {
       bindingInFlight = false;
       refreshUi();
@@ -131860,7 +137074,7 @@ async function updateOrRelink(text2, meta) {
 function openUpdateWizard(text2, meta) {
   const d = E.diffPack(text2);
   if (!d.ok) {
-    modal(`<div class="canon-note err">${d.errors.map((e) => esc27(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<div class="canon-note err">${d.errors.map((e) => esc28(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const entityLine = d.entityDelta ? `<div>\u5B9E\u4F53\uFF1A${d.entityDelta.before} \u2192 ${d.entityDelta.after}\uFF08+${d.entityDelta.added} / -${d.entityDelta.removed}\uFF09</div>` : "";
@@ -131868,8 +137082,8 @@ function openUpdateWizard(text2, meta) {
   const el = modal(`<h3>${t("updatePack")}</h3><div class="canon-note">${t("updatePreview")}</div>
     <div class="canon-note">\u672A\u53D8\u697C\u5C42 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF1B\u4EC5\u5F53\u6539\u7248\u63A8\u7FFB\u4E86\u5DF2\u53D1\u751F\u697C\u5C42\u5F15\u7528\u7684\u4E8B\u5B9E\u65F6\u53EF\u80FD\u89E6\u53D1\u5C40\u90E8\u5B9A\u5411\u590D\u6838\u3002</div>
     ${entityLine}${relationLine}
-    <div>changed: ${esc27(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc27(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc27(d.added.join(", ") || "\u2014")}</div>
-    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc27(d.hardChanged.join(", ") || "\u2014")}</div>
+    <div>changed: ${esc28(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc28(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc28(d.added.join(", ") || "\u2014")}</div>
+    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc28(d.hardChanged.join(", ") || "\u2014")}</div>
     <div class="canon-row"><button class="menu_button canon-exp">${t("exportBackup")}</button><button class="menu_button canon-apply" disabled>${t("applyUpdate")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   el.querySelector(".canon-exp").addEventListener("click", () => {
     download2(`canon-backup-before-update-${Date.now()}.json`, E.exportBackup());
@@ -131973,7 +137187,7 @@ async function openWorldProfilesDialog(opts) {
     ${symbol("graph")}
     <div class="wp-head-title">
       <b id="wp-title">\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406</b>
-      ${cardTitle ? `<small class="wp-card-sub">${esc27(cardTitle)}</small>` : ""}
+      ${cardTitle ? `<small class="wp-card-sub">${esc28(cardTitle)}</small>` : ""}
     </div>
     <button type="button" class="wp-close" data-wp="close" aria-label="\u5173\u95ED\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406">${symbol("close")}</button>
   </header>
@@ -132047,11 +137261,11 @@ async function openWorldProfilesDialog(opts) {
     const missingHtml = rawBoundId && boundLabel?.missingFromRegistry ? `<section class="wp-missing-banner" role="alert">
           <div class="wp-missing-text">
             <strong>\u672C\u5C40\u7ED1\u5B9A\u4E86\u5C1A\u672A\u6536\u5F55\u7684\u4E16\u754C\u89C2\u6863\u6848</strong>
-            <p>\u6863\u6848\u6807\u8BC6 <code>${esc27(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
+            <p>\u6863\u6848\u6807\u8BC6 <code>${esc28(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
           </div>
           <div class="wp-missing-form">
-            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc27(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
-            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc27(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
+            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc28(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
+            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc28(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
           </div>
         </section>` : "";
     const listHtml = profiles.map((p) => {
@@ -132064,44 +137278,44 @@ async function openWorldProfilesDialog(opts) {
       const deleteDisabled = p.isDefault || deleteBlockedBound || busy;
       const deleteTitle = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : deleteBlockedBound ? "\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u65E0\u6CD5\u5220\u9664" : "\u4EC5\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u6570\u636E";
       const renameBox = isRenaming ? `<div class="wp-inline-box wp-rename-box">
-            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc27(renameDraftName)}" autocomplete="off"></label>
-            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc27(renameDraftNote)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc28(renameDraftName)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc28(renameDraftNote)}" autocomplete="off"></label>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
               <button type="button" class="wp-btn" data-wp="rename-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const switchConfirmBox = isConfirmSwitch ? `<div class="wp-inline-box wp-confirm-box" role="alertdialog" aria-label="\u786E\u8BA4\u5207\u6362\u4E16\u754C\u89C2\u6863\u6848">
             <p>\u5207\u6362\u672C\u5C40\u5173\u8054\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF0C\u4E0D\u4F1A\u6E05\u7A7A\u672C\u5C40\u5267\u60C5\u8BB0\u5F55\uFF0C\u786E\u5B9A\u5207\u6362\uFF1F</p>
-            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc27(inlineErr.message) : ""}</span>
+            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc28(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
               <button type="button" class="wp-btn" data-wp="switch-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const deleteConfirmBox = isConfirmDelete ? `<div class="wp-inline-box wp-confirm-box is-danger" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc27(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
-            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc27(inlineErr.message) : ""}</span>
+            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc28(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
+            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc28(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
+              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
               <button type="button" class="wp-btn" data-wp="delete-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc27(p.id)}">
+      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc28(p.id)}">
         <div class="wp-card-head">
           <div class="wp-card-name">
-            <strong>${esc27(p.name)}</strong>
+            <strong>${esc28(p.name)}</strong>
             ${isActive ? '<span class="wp-badge is-active">\u5F53\u524D\u4F7F\u7528</span>' : ""}
             ${isBound ? '<span class="wp-badge is-bound">\u672C\u5C40\u5DF2\u7ED1\u5B9A</span>' : ""}
             ${p.isDefault ? '<span class="wp-badge is-default">\u9ED8\u8BA4</span>' : ""}
           </div>
           <div class="wp-card-actions">
-            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
-            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc27(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
-            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc27(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc27(deleteTitle)}">\u5220\u9664</button>
+            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
+            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
+            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc28(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc28(deleteTitle)}">\u5220\u9664</button>
           </div>
         </div>
-        ${p.note ? `<p class="wp-note">${esc27(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
+        ${p.note ? `<p class="wp-note">${esc28(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
         ${!p.isDefault && deleteBlockedBound ? '<small class="wp-hint">\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u6682\u4E0D\u53EF\u5220\u9664\uFF1B\u5982\u9700\u79FB\u9664\u8BF7\u5148\u5207\u6362\u672C\u5C40\u5173\u8054\u6863\u6848\u3002</small>' : ""}
         ${renameBox}${switchConfirmBox}${deleteConfirmBox}
       </article>`;
@@ -132113,11 +137327,11 @@ async function openWorldProfilesDialog(opts) {
         <div class="wp-create-fields">
           <label class="wp-field">
             <span>\u6863\u6848\u540D\u79F0</span>
-            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc27(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
+            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc28(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
           </label>
           <label class="wp-field">
             <span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span>
-            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc27(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
+            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc28(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
           </label>
         </div>
         <div class="wp-create-foot">
@@ -132498,11 +137712,11 @@ function reportError(action3, error) {
   toast("error", reason, () => diagnosticReport({ status: "error", errorKind: kind, reason, at }, action3));
 }
 function toast(level, msg, report2) {
-  const tr3 = globalThis.toastr;
+  const tr4 = globalThis.toastr;
   const at = Date.now();
   const open = () => showFailureReport(report2?.() ?? diagnosticReport({ status: "error", reason: msg, at }, "ui"), true);
   const opts = level === "error" ? { timeOut: 0, extendedTimeOut: 0, closeButton: true, tapToDismiss: false, onclick: open, escapeHtml: true } : level === "warning" ? { timeOut: 15e3, closeButton: true } : {};
-  if (tr3) tr3[level === "error" ? "error" : level === "warning" ? "warning" : "info"](level === "error" ? msg + "\n" + t("reportHint") : msg, "\u4E16\u754C\u7EC7\u673A", opts);
+  if (tr4) tr4[level === "error" ? "error" : level === "warning" ? "warning" : "info"](level === "error" ? msg + "\n" + t("reportHint") : msg, "\u4E16\u754C\u7EC7\u673A", opts);
   else if (level === "error") open();
   else console.log("[CanonEngine]", msg);
 }
@@ -132612,29 +137826,29 @@ function renderCopilot() {
   if (sig === copilotSig) return;
   const wish = box.querySelector(".canon-wish")?.value ?? "";
   copilotSig = sig;
-  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc27(x)}</li>`).join("")}</ul>`;
+  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc28(x)}</li>`).join("")}</ul>`;
   const parts2 = [];
   if (st) parts2.push(`<div class="canon-cp-sec"><b>${t("cpProblem")}</b>${st.kind === "conflict" ? ` <span class="canon-hint">${t("conflictAt")} #${st.index}</span>` : ""}${li(st.reasons.slice(0, 4).map((x) => x.slice(0, 500)))}</div>`);
   if (v.phase === "working") {
-    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc27(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
+    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc28(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
   } else if (v.phase === "pending" && v.proposal) {
     const p = v.proposal;
     parts2.push(`<div class="canon-cp-sec canon-cp-ok"><b>${t("cpVerified")}</b> <span class="canon-hint">${t(p.kind === "turn" ? "cpVerifiedTurn" : "cpVerifiedCopy")}</span></div>`);
-    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc27(p.diagnosis)}</div></div>`);
-    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc27(p.statement)}</div>` : ""}</div>`);
+    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc28(p.diagnosis)}</div></div>`);
+    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc28(p.statement)}</div>` : ""}</div>`);
     if (p.accept) parts2.push(`<div class="canon-cp-sec"><b>${t(p.kind === "turn" ? "cpAcceptTurn" : "cpAcceptMsg").replace("{n}", String(p.messageIndex ?? ""))}</b>${p.waived.length ? `<div class="canon-hint">${t("cpWaived")}</div>${li(p.waived.map((x) => x.slice(0, 400)))}` : ""}</div>`);
     if (p.reply) parts2.push(`<div class="canon-cp-sec"><b>${t("cpReply")}</b><pre class="canon-report-text canon-cp-reply"></pre></div>`);
     parts2.push(`<div class="canon-hint">${t("cpWhole")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="approve">${t("cpApprove")}</button><button class="menu_button canon-btn" data-c="refuse">${t("cpRefuse")}</button></div>`);
   } else {
-    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc27(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
+    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc28(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
     if (st && !E.isBusy()) {
-      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc27(t("cpWishPlaceholder"))}"></textarea>
+      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc28(t("cpWishPlaceholder"))}"></textarea>
         <div class="canon-hint">${t("cpHow")}</div></div>
-        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc27(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
+        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc28(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
     } else if (!st) parts2.push(`<div class="canon-cp-sec canon-hint">${t("cpNotStuck")}</div>`);
   }
-  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc27(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc27(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc27(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
-  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc27(t("ciClose"))}" title="${esc27(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
+  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc28(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc28(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc28(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
+  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc28(t("ciClose"))}" title="${esc28(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
   const ta = box.querySelector(".canon-wish");
   if (ta) ta.value = wish;
   const rp = box.querySelector(".canon-cp-reply");
@@ -132674,8 +137888,8 @@ function copilotFields() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc27(p.id)}" ${p.id === cur ? "selected" : ""}>${esc27(p.name)}${p.model ? ` \xB7 ${esc27(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc27(cur)}" selected>\u26A0 ${esc27(cur)}</option>`] : []);
-  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc27(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc27(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc28(p.id)}" ${p.id === cur ? "selected" : ""}>${esc28(p.name)}${p.model ? ` \xB7 ${esc28(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc28(cur)}" selected>\u26A0 ${esc28(cur)}</option>`] : []);
+  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc28(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc28(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
 }
 function conflictReport(rs) {
   const nl = String.fromCharCode(10);
@@ -132701,7 +137915,7 @@ function showFailureReport(text2, diagnostic = false) {
   box.innerHTML = `<div class="canon-report-card" role="dialog" aria-modal="true" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? "diagnostic" : "details")}</b>
     <span><button type="button" class="menu_button canon-btn" data-r="copy">${t(diagnostic ? "reportCopy" : "copy")}</button>
       ${diagnostic ? `<button type="button" class="menu_button canon-btn" data-r="download">${t("reportDownload")}</button>` : ""}
-      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc27(t("ciClose"))}" title="${esc27(t("ciClose"))}">${symbol("close")}</button></span></div>
+      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc28(t("ciClose"))}" title="${esc28(t("ciClose"))}">${symbol("close")}</button></span></div>
     ${diagnostic ? `<div class="canon-report-note">${t("reportPrivacy")}</div>` : ""}
     <div class="canon-report-feedback" role="status"></div>
     <div class="canon-report-summary"></div>
@@ -132827,7 +138041,8 @@ function refreshUi() {
         return "";
       }
     })();
-    graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}`);
+    const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ""}` : "";
+    graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ""}`);
   }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh2 = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);
