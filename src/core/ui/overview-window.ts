@@ -37,3 +37,77 @@ export function groupSpans(nodes:OverviewNode[],window:Span,capacity:number):Spa
   }
   return parts;
 }
+
+/** Extra cards rendered beyond each side of the viewport in continuous scroll mode. */
+export const VIRTUAL_BUFFER = 5;
+
+export interface VirtualMetrics {
+  totalWidth: number;
+  maxScrollPx: number;
+  scrollPx: number;
+  firstVisible: number;
+  lastVisible: number;
+  mountLo: number;
+  mountHi: number;
+  visibleRatio: number;
+  scrollRatio: number;
+  thumbWidthPct: number;
+  thumbLeftPct: number;
+}
+
+/** Fixed, responsive card stride (card width + gap) for single-scene scrolling. */
+export function computeCardStride(width: number, stagger: boolean): number {
+  if (!Number.isFinite(width) || width <= 0) return stagger ? 148 : 220;
+  const base = stagger ? (width < 470 ? 116 : 148) : (width < 470 ? 168 : 220);
+  return Math.min(base, Math.max(96, Math.floor(width / 2)));
+}
+
+/** Pure continuous pixel-window metrics for virtual horizontal timeline scrolling. */
+export function computeVirtualMetrics(
+  count: number,
+  width: number,
+  cardStride: number,
+  scrollPx: number,
+  buffer = VIRTUAL_BUFFER,
+): VirtualMetrics {
+  if (count <= 0 || width <= 0 || cardStride <= 0) {
+    return {
+      totalWidth: 0,
+      maxScrollPx: 0,
+      scrollPx: 0,
+      firstVisible: 0,
+      lastVisible: -1,
+      mountLo: 0,
+      mountHi: 0,
+      visibleRatio: 1,
+      scrollRatio: 0,
+      thumbWidthPct: 100,
+      thumbLeftPct: 0,
+    };
+  }
+  const totalWidth = count * cardStride;
+  const maxScrollPx = Math.max(0, totalWidth - width);
+  const clamped = Math.max(0, Math.min(maxScrollPx, Number.isFinite(scrollPx) ? scrollPx : 0));
+  const firstVisible = Math.max(0, Math.min(count - 1, Math.floor((clamped + 1e-6) / cardStride)));
+  const lastVisible = Math.max(firstVisible, Math.min(count - 1, Math.ceil((clamped + width - 1e-6) / cardStride) - 1));
+  const safeBuf = Math.max(0, Math.floor(buffer));
+  const mountLo = Math.max(0, firstVisible - safeBuf);
+  const mountHi = Math.min(count, lastVisible + 1 + safeBuf);
+  const visibleRatio = Math.min(1, width / totalWidth);
+  const scrollRatio = maxScrollPx > 0 ? clamped / maxScrollPx : 0;
+  const thumbWidthPct = Math.min(100, Math.max(4, visibleRatio * 100));
+  const thumbLeftPct = scrollRatio * (100 - thumbWidthPct);
+  return {
+    totalWidth,
+    maxScrollPx,
+    scrollPx: clamped,
+    firstVisible,
+    lastVisible,
+    mountLo,
+    mountHi,
+    visibleRatio,
+    scrollRatio,
+    thumbWidthPct,
+    thumbLeftPct,
+  };
+}

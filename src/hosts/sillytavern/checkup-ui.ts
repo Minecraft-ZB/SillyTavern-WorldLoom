@@ -28,6 +28,7 @@ import type { StSettings } from './settings';
 import { ctx, type StHost } from './st';
 import { detectExtraWrapperTags, parseExcludeTags } from './story';
 import { symbol } from './symbol';
+import { mountWorkspaceNav } from './workspace-nav';
 import { ensureFeedbackStyle, renderErrorCard } from './ui-feedback';
 import { formatProfileLabel, getCardProfileRegistry } from './world-profiles';
 
@@ -384,6 +385,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
   d.setAttribute('aria-label', '本局一键体检与自修复');
   d.innerHTML = `<header>
     <div class="ce-ck-brand">${symbol('inspect')} 本局一键体检与自修复</div>
+    <div class="ce-ws-slot"></div>
     <button type="button" data-ck="close" aria-label="关闭">${symbol('close')}</button>
   </header>
   <div class="ce-ck-banner">纯本机规则体检（0 模型费用）。默认只修改当前聊天配置，不改全局设置、其他存档或原世界书文件。</div>
@@ -398,6 +400,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
   </footer>`;
 
   const find = <T extends HTMLElement = HTMLElement>(sel: string) => d.querySelector<T>(sel)!;
+  mountWorkspaceNav(d.querySelector<HTMLElement>('.ce-ws-slot'), 'checkup');
   const brandEl = find('.ce-ck-brand');
   const listEl = find('#ce-ck-list');
   const statusEl = find('#ce-ck-status');
@@ -507,7 +510,7 @@ export async function openCheckup(host: StHost, engine: CanonEngine, deps: Check
   function setBusy(next: boolean, mode: '' | 'scan' | 'apply' | 'baseline' | 'restore' = '') {
     busy = next;
     busyMode = next ? mode : '';
-    const buttons = d.querySelectorAll<HTMLButtonElement>('button');
+    const buttons = [...d.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.closest('.ce-ws-slot'));
     const checks = d.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
     if (busy) {
       buttons.forEach((b) => { b.disabled = true; });

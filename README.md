@@ -4,9 +4,9 @@
 
 # 世界织机（WorldLoom）
 
-**SillyTavern 扩展 · 2.0.2**
+**SillyTavern 扩展 · 2.0.3**
 
-![Version](https://img.shields.io/static/v1?label=Version&message=2.0.2&color=4f46e5&style=flat-square)
+![Version](https://img.shields.io/static/v1?label=Version&message=2.0.3&color=4f46e5&style=flat-square)
 ![Platform](https://img.shields.io/static/v1?label=Platform&message=Windows%20SillyTavern%20%C2%B7%20Luker&color=0ea5e9&style=flat-square)
 ![Mode](https://img.shields.io/static/v1?label=Mode&message=%E7%BA%AF%E5%89%8D%E7%AB%AF%E5%8D%B3%E8%A3%85%E5%8D%B3%E7%94%A8%20%C2%B7%20%E5%8F%AF%E9%80%89%20PostgreSQL%20%E5%A2%9E%E5%BC%BA&color=10b981&style=flat-square)
 ![Zero-Cost Local](https://img.shields.io/static/v1?label=Zero-Cost%20Local&message=GraphRAG%20%26%20%E6%97%B6%E9%97%B4%E7%BA%BF&color=f59e0b&style=flat-square)
@@ -17,12 +17,12 @@
 > **当前阶段主力支持 Windows 原版 SillyTavern 与 Luker 端**：全部纯前端核心功能（世界线、关系网、势力格局、活世界风闻、资产账本、异步语义向量召回、网页端世界书解析、全协议工具调用解包等）**即装即用，无需搭建服务器或数据库**；如需跨设备同步与海量长局全文检索，可选配 **PostgreSQL（简称 PG）** 后端增强（详见 [跨平台服务端与数据库部署指南](docs/SERVER_SETUP.md)）。
 
 > [!TIP]
-> **零基础中文图文手册（v2.0.1 四篇全套 + 21 张高清红框实拍与原理图）**：
-> - 🌟 **[Google Docs 极速读图版（五标签页无分页宽屏）](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0)**（推荐阅读：五标签页左侧目录秒切，宽屏高清秒开全套 21 张实拍与原理图）
-> - **[篇一：零基础从安装到 5 分钟配好开玩](docs/USER_GUIDE_ZH.md)**（安装、设置 3 核心项、两步积木式开局清单、3 条开局路线实拍图解与自检）
+> **零基础中文图文手册（四篇全套 + 28 张真酒馆一步一图实拍与 3 张原理流程图，前 3 分钟极速上手 + 按需进阶）**：
+> - 🌟 **[Google Docs 极速读图版（五标签页无分页宽屏）](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0)**（推荐阅读：五标签页左侧目录秒切，宽屏高清秒开全套 28 张真酒馆一步一图实拍与 3 张原理流程图）
+> - **[篇一：3 分钟上手与按需进阶](docs/USER_GUIDE_ZH.md)**（前 3 分钟安装/选连接/30 秒开局/日常 5 件事速记卡，后半段按需进阶大型世界书 5 步解析与体检桥接）
 > - **[篇二：进阶神器 1 分钟配好](docs/ADVANCED_SETUP_ZH.md)**（异步语义向量召回、全协议解包与后台前置预设、多世界观档案与防串台保镖、`[InitVar]` 资产账本）
-> - **[篇三：每个功能背后的运作模式与图解](docs/HOW_IT_WORKS_ZH.md)**（6 步后台全链路流程图、防剧透事件回放、双侧均衡世界线、离线 GraphRAG、双轨活世界与 M15 表里同身）
-> - **[篇四：新手高频卡壳与 1 分钟排障速查](docs/TROUBLESHOOTING_ZH.md)**（13 大高频症状、连接与向量报错、状态栏分工、防串台弹窗、`pending_backfill` 与话题屏蔽一键自救）
+> - **[篇三：每个功能背后的运作模式与图解](docs/HOW_IT_WORKS_ZH.md)**（6 步后台全链路流程图、防剧透事件回放、双侧均衡世界线、总览丝滑横向卷轴、离线 GraphRAG、双轨活世界与 M15 表里同身）
+> - **[篇四：新手高频卡壳与 1 分钟排障速查](docs/TROUBLESHOOTING_ZH.md)**（13 大高频症状、魔棒入口与常驻开关、连接与向量报错、状态栏分工、防串台弹窗、`pending_backfill` 与话题屏蔽一键自救）
 
 ## 核心亮点速览
 
@@ -94,9 +94,9 @@ https://github.com/Minecraft-ZB/SillyTavern-WorldLoom
 - **已订阅本仓库的用户**：直接在扩展管理里点击「检查更新」即可，请勿重复安装两份，也不要删除本机绑定文件 `dist/checkpoint.local.json`。
 - **从 TaihouKai 原版或手工目录迁移**：先备份聊天存档与历史包，将旧扩展目录移到加载范围外再用上方地址安装，避免两版同时生效。
 
-### 第 2 步：在单人聊天启用本局
+### 第 2 步：在单张角色卡聊天启用本局
 
-打开任意**单人角色卡**聊天，点击输入栏上方的 **「世界织机 → 启动本局向导」**（已启用本局后该入口显示为 **「查看使用教程」**），跟着内置 6 步新手教程操作即可：
+打开任意**单张角色卡（不管只有 1 位角色还是包含几十位 NPC 的大世界卡都支持；暂不支持多卡群聊）**聊天，点击输入框**左下角魔棒图标 → `世界织机`** 打开总控菜单（未启用本局时输入栏默认清净不占位，也可在扩展设置勾选常驻显示；启用后输入栏正上方会自动出现 **`世界织机`** 入口与状态栏），点 **「启动本局向导」**（已启用本局后显示为 **「查看使用教程」**）即可轻松上手：
 
 - 玩大型沙盒卡：点击 **「世界织机 → 解析世界书」** 打开 **「世界解析中心」**，按步骤勾选世界书、分组精读（支持 **临时全速模式（使用当前所选模型）** 按费用暂停线分级限速，老卡补抽关系可一键 **「仅选人物与组织」** 定向筛选，有原文依据才提炼立体文字关系、**绝不编造数字好感度**）、审核并写入资料包；
 - 用小说、设定稿或大纲开局：点击 **「世界织机 → 编辑世界线草稿」**（或 **「扩展 → 世界织机 → 本对话 → 世界线工作台」**）打开 **「世界线工作台」** 导入文本编排，或先载入仓库自带的 [示例历史包](examples/demo/demo.canon.json) 体验；
@@ -161,15 +161,15 @@ npm run build
 
 | 文档 | 内容说明 |
 | --- | --- |
-| [Google Docs 极速读图版（五标签页无分页宽屏）](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0) | **推荐在线读图版**：含四篇全套中文手册 + 21 张红框步骤图与原理图，五标签页无分页宽屏浏览 |
-| [docs/USER_GUIDE_ZH.md](docs/USER_GUIDE_ZH.md) | **篇一 · 零基础上手指南**：从安装到 5 分钟配好开玩（两步积木式清单、3 条开局路线、实拍图解与自检） |
+| [Google Docs 极速读图版（五标签页无分页宽屏）](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0) | **推荐在线读图版**：四篇全套 + 28 张真酒馆一步一图实拍与 3 张原理流程图（前 3 分钟极速上手 + 按需进阶），五标签页无分页宽屏浏览 |
+| [docs/USER_GUIDE_ZH.md](docs/USER_GUIDE_ZH.md) | **篇一 · 3 分钟上手与按需进阶**：前 3 分钟极速开玩与日常 5 件事速记卡，后半段大型世界书 5 步解析、两步积木清单与体检桥接 |
 | [docs/ADVANCED_SETUP_ZH.md](docs/ADVANCED_SETUP_ZH.md) | **篇二 · 进阶神器 1 分钟配好**：异步语义向量召回、后台前置预设、多世界观档案与防串台保镖、`[InitVar]` 账本 |
 | [docs/HOW_IT_WORKS_ZH.md](docs/HOW_IT_WORKS_ZH.md) | **篇三 · 运作模式与图解**：后台 6 步全链路、防剧透回放、双侧均衡对照、离线 GraphRAG、双轨活世界与 M15 |
 | [docs/TROUBLESHOOTING_ZH.md](docs/TROUBLESHOOTING_ZH.md) | **篇四 · 新手高频卡壳与排障速查**：13 大高频症状、1 分钟一键自救与原版 ST / Luker 能力对比 |
 | [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) | 跨平台服务端插件与 PostgreSQL 部署、环境变量、升级与排障全指南 |
 | [docs/v2/TRIAL.md](docs/v2/TRIAL.md) | 历史阶段功能参考（v2.0+ 新手请优先阅读上方新指南） |
 | [docs/WORLDLINE_UI.md](docs/WORLDLINE_UI.md) | 早期世界线界面说明归档（v2.0+ 新手请优先阅读上方新指南） |
-| [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志（当前版本 `2.0.2`） |
+| [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志（当前版本 `2.0.3`） |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | 原版 SillyTavern 与 Luker 兼容边界及全套自动化验证记录 |
 | [NEXT.md](NEXT.md) | 工程里程碑总览与下一阶段交接说明 |
 | [UPSTREAM.md](UPSTREAM.md) | 上游原版引擎基础架构与英文说明 |

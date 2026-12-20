@@ -40,11 +40,14 @@ export interface StSettings extends EngineSettings {
   vectorRecall?: import('./vector-config').VectorRecallSettings;
   /** Optional background-task pre-prompt preset (local-only in extensionSettings.canonEngine). */
   taskPrePrompt?: TaskPrePromptSettings;
+  /** Show the input-bar status strip even when the current chat is not enabled (default false: hidden when unbound & idle). */
+  showBarWhenUnbound?: boolean;
 }
 
 export const ST_DEFAULTS: StSettings = {
   ...DEFAULT_SETTINGS, recordPanelTies:true, inspectorOpen: false, ignorePersonaSections: false, notifyDone: true, notifySound: true, taskTemperature: 0.2,
   taskProfileId: '', taskExtraBody: '', taskBackupProfileId: '', taskBackupExtraBody: '', ignoreFirstMessage: false, mindProfileId: '', copilotProfileId: '',
+  showBarWhenUnbound: false,
 };
 
 /** Keep the host-owned object stable even when validation calls getSettings() during a save. */

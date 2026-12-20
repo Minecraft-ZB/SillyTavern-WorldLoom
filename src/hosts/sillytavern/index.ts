@@ -76,6 +76,9 @@ export function closeChatDialogs() {
   leaveTaskPreset();
   leaveWorkshop();
   leaveCheckpoint();
+  const mon = document.querySelector<HTMLDialogElement>('#ce-monitor');
+  mon?.close?.();
+  mon?.remove();
 }
 
 function scheduleReconcile(reason: string) {

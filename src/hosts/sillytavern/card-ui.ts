@@ -2,6 +2,7 @@ import {assetState,sha256,type CanonEngine} from '../../core';
 import {ctx,type StHost} from './st';
 import type {StSettings} from './settings';
 import {symbol} from './symbol';
+import {mountWorkspaceNav} from './workspace-nav';
 import {mappedClock,catalog,emptyProfile,fieldId,frame,groupFor,groups,localValue,mappingKey,pathOf,pointer,
   readCard,sources,validPart,validTag,valueAt,verifyProfile,type Field,type Group,type Profile} from './card-map';
 import {clearFieldErrors,ensureFeedbackStyle,renderEmptyState,setFieldError} from './ui-feedback';
@@ -76,11 +77,12 @@ export function openCardBridge(host:StHost,engine:CanonEngine,settings:()=>StSet
   document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();
   if(!key||!chat){
-    dialog.innerHTML=`<header><b>${symbol('graph')} 角色卡兼容与变量桥接中心</b><button type="button" data-do="close" aria-label="关闭">${symbol('close')}</button></header><section>${renderEmptyState({
+    dialog.innerHTML=`<header><b>${symbol('graph')} 角色卡兼容与变量桥接中心</b><div class="ce-ws-slot"></div><button type="button" data-do="close" aria-label="关闭">${symbol('close')}</button></header><section>${renderEmptyState({
       title:'请先打开单人角色卡的聊天',
       desc:'变量桥接按单人角色卡独立保存。打开单人角色卡的聊天后，无需绑定世界织机存档即可检查与配置变量。',
       icon:'graph',
     })}</section>`;
+    mountWorkspaceNav(dialog.querySelector<HTMLElement>('.ce-ws-slot'),'bridge');
     dialog.querySelector('[data-do="close"]')!.addEventListener('click',()=>dialog.close());dialog.showModal();return;
   }
   let saved=JSON.stringify(store.cardBridges?.[key]||emptyProfile());
@@ -98,7 +100,7 @@ export function openCardBridge(host:StHost,engine:CanonEngine,settings:()=>StSet
   const profileBadgeHtml=profileBanner.badgeText
     ?`<small class="cb-world-profile" id="cb-profile">${esc(profileBanner.badgeText)}</small>`
     :'';
-  dialog.innerHTML=`<header><b>${symbol('graph')} 变量桥接中心</b><button type="button" data-do="refresh">${symbol('refresh')} 重新读取</button>
+  dialog.innerHTML=`<header><b>${symbol('graph')} 变量桥接中心</b><div class="ce-ws-slot"></div><button type="button" data-do="refresh">${symbol('refresh')} 重新读取</button>
     <button type="button" data-do="close" aria-label="关闭">${symbol('close')}</button></header>
     <div class="cb-id"><div><b>${esc(label)}</b><span id="cb-frame"></span>${profileBadgeHtml}</div>
       <label class="cb-switch"><input id="cb-enable" type="checkbox">启用本卡桥接</label></div>
@@ -386,6 +388,7 @@ export function openCardBridge(host:StHost,engine:CanonEngine,settings:()=>StSet
     }
   };
   dialog.onchange=e=>{
+    if((e.target as HTMLElement)?.closest?.('.ce-ws-slot'))return;
     if(busy)return;
     const t=e.target as HTMLInputElement;
     if(t===input('enable'))p.enabled=t.checked;
@@ -401,6 +404,7 @@ export function openCardBridge(host:StHost,engine:CanonEngine,settings:()=>StSet
     if(saved!==JSON.stringify(p))status('方案尚未保存。');
   };
   dialog.onclick=e=>{
+    if((e.target as HTMLElement)?.closest?.('.ce-ws-slot'))return;
     const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if(!b||b.disabled||busy)return;
     const {do:op,tab,index,remove}=b.dataset;
@@ -481,6 +485,7 @@ export function openCardBridge(host:StHost,engine:CanonEngine,settings:()=>StSet
     if(!el('.cb-reset-layer').hidden){e.preventDefault();resetLayer(false);return;}
     if(!el('.cb-layer').hidden){e.preventDefault();layer(false);}
   };
+  mountWorkspaceNav(dialog.querySelector<HTMLElement>('.ce-ws-slot'),'bridge');
   input('tag').value=extra;pane('0');scan();draw();dialog.showModal();
   status(p.enabled?'桥接已开启 · 设置按角色卡保存。':'桥接未开启 · 查看字段不会写入或请求模型。');
 }

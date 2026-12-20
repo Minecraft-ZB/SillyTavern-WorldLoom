@@ -37243,7 +37243,9 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   "graph.factionsHubCircle": { zh: "{hub}\u5468\u56F4", en: "{hub}'s circle" },
   "graph.factionsDisambig": { zh: "{base}\uFF08{hub}\u4FA7\uFF09", en: "{base} ({hub})" },
   "settings.factionBriefContext": { zh: "\u5B8F\u89C2\u52BF\u529B\u683C\u5C40\u7B80\u62A5\uFF080 \u8D39\u7528\uFF09", en: "Macro faction brief context (0-cost)" },
-  "settings.factionBriefContextHint": { zh: "\u4EC5\u5728\u573A\u666F\u8DE8\u52BF\u529B\u6216\u5B58\u5728\u6D3B\u8DC3\u8DE8\u5708\u51B2\u7A81\u65F6\u5411 GM \u9644\u5E26 \u2264320 \u5B57\u9632\u5267\u900F\u683C\u5C40\u7B80\u62A5\uFF0C\u65E5\u5E38\u56DE\u5408\u81EA\u52A8\u9759\u9ED8\u3002", en: "Adds a <=320-char blind-safe faction brief only when a scene spans factions or active cross-faction conflict; silent on ordinary turns." }
+  "settings.factionBriefContextHint": { zh: "\u4EC5\u5728\u573A\u666F\u8DE8\u52BF\u529B\u6216\u5B58\u5728\u6D3B\u8DC3\u8DE8\u5708\u51B2\u7A81\u65F6\u5411 GM \u9644\u5E26 \u2264320 \u5B57\u9632\u5267\u900F\u683C\u5C40\u7B80\u62A5\uFF0C\u65E5\u5E38\u56DE\u5408\u81EA\u52A8\u9759\u9ED8\u3002", en: "Adds a <=320-char blind-safe faction brief only when a scene spans factions or active cross-faction conflict; silent on ordinary turns." },
+  showBarWhenUnbound: { zh: "\u672A\u542F\u7528\u672C\u5C40\u65F6\u4E5F\u5728\u8F93\u5165\u680F\u4E0A\u65B9\u663E\u793A\u5FEB\u6377\u5165\u53E3\u6761", en: "Show status bar above composer when chat is not enabled" },
+  showBarWhenUnboundTip: { zh: "\u9ED8\u8BA4\u5173\u95ED\uFF1A\u672A\u542F\u7528\u672C\u5C40\u4E14\u7A7A\u95F2\u65F6\u81EA\u52A8\u9690\u85CF\u8F93\u5165\u680F\u4E0A\u65B9\u7684\u6A2A\u680F\uFF0C\u968F\u65F6\u53EF\u901A\u8FC7\u5DE6\u4E0B\u89D2\u9B54\u68D2\u6269\u5C55\u83DC\u5355\uFF08\u4E16\u754C\u7EC7\u673A\uFF09\u6253\u5F00\u603B\u63A7\u83DC\u5355\u3002\u52FE\u9009\u540E\u5C06\u5E38\u9A7B\u663E\u793A\u5FEB\u6377\u5165\u53E3\u6761\u3002", en: "Off by default: hides the composer status bar on unbound idle chats (open \u4E16\u754C\u7EC7\u673A anytime via the bottom-left wand menu). Check to keep it visible." }
 };
 function t(key2) {
   const e = D[key2];
@@ -39466,7 +39468,7 @@ function projectPlayerIdentity(index, c) {
 
 // src/core/runtime/types.ts
 var STORAGE_VERSION = 1;
-var ENGINE_RELEASE = "2.0.2";
+var ENGINE_RELEASE = "2.0.3";
 
 // src/core/runtime/lore.ts
 var norm = (s) => s.normalize("NFKC").trim().toLowerCase();
@@ -46639,12 +46641,75 @@ function groupSpans(nodes, window2, capacity) {
   }
   return parts2;
 }
+var VIRTUAL_BUFFER = 5;
+function computeCardStride(width, stagger) {
+  if (!Number.isFinite(width) || width <= 0) return stagger ? 148 : 220;
+  const base2 = stagger ? width < 470 ? 116 : 148 : width < 470 ? 168 : 220;
+  return Math.min(base2, Math.max(96, Math.floor(width / 2)));
+}
+function computeVirtualMetrics(count2, width, cardStride, scrollPx, buffer = VIRTUAL_BUFFER) {
+  if (count2 <= 0 || width <= 0 || cardStride <= 0) {
+    return {
+      totalWidth: 0,
+      maxScrollPx: 0,
+      scrollPx: 0,
+      firstVisible: 0,
+      lastVisible: -1,
+      mountLo: 0,
+      mountHi: 0,
+      visibleRatio: 1,
+      scrollRatio: 0,
+      thumbWidthPct: 100,
+      thumbLeftPct: 0
+    };
+  }
+  const totalWidth = count2 * cardStride;
+  const maxScrollPx = Math.max(0, totalWidth - width);
+  const clamped = Math.max(0, Math.min(maxScrollPx, Number.isFinite(scrollPx) ? scrollPx : 0));
+  const firstVisible = Math.max(0, Math.min(count2 - 1, Math.floor((clamped + 1e-6) / cardStride)));
+  const lastVisible = Math.max(firstVisible, Math.min(count2 - 1, Math.ceil((clamped + width - 1e-6) / cardStride) - 1));
+  const safeBuf = Math.max(0, Math.floor(buffer));
+  const mountLo = Math.max(0, firstVisible - safeBuf);
+  const mountHi = Math.min(count2, lastVisible + 1 + safeBuf);
+  const visibleRatio = Math.min(1, width / totalWidth);
+  const scrollRatio = maxScrollPx > 0 ? clamped / maxScrollPx : 0;
+  const thumbWidthPct = Math.min(100, Math.max(4, visibleRatio * 100));
+  const thumbLeftPct = scrollRatio * (100 - thumbWidthPct);
+  return {
+    totalWidth,
+    maxScrollPx,
+    scrollPx: clamped,
+    firstVisible,
+    lastVisible,
+    mountLo,
+    mountHi,
+    visibleRatio,
+    scrollRatio,
+    thumbWidthPct,
+    thumbLeftPct
+  };
+}
 
 // src/core/ui/overview-lane.ts
 var safe = (s) => String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 var within = (s, index) => index >= s.lo && index < s.hi;
 var keySpot = (n) => n.phase === "next" || n.now;
 var labels = { next: "\u4E0B\u4E00\u5E55", done: "\u5DF2\u63A8\u8FDB", before: "\u8D77\u70B9\u524D", pending: "\u5F85\u63A8\u8FDB" };
+var DRAG_THRESHOLD = 6;
+var MIN_INERTIA_VELOCITY = 0.15;
+var MAX_INERTIA_VELOCITY = 6;
+var INERTIA_TAU_MS = 190;
+var WHEEL_TAU_MS = 65;
+var TWEEN_DURATION_MS = 240;
+var nowMs2 = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
+function prefersReducedMotion() {
+  try {
+    const host2 = typeof window !== "undefined" ? window : globalThis;
+    return !!host2.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  } catch {
+    return false;
+  }
+}
 function groupDates(first, last2) {
   const stamp5 = /^(\d+)-(\d+)-(\d+)(?:\s+(\d+:\d+))?/;
   const a = first.caption.match(stamp5), b = last2.caption.match(stamp5);
@@ -46656,37 +46721,352 @@ function groupDates(first, last2) {
 function timelineLane(el, lane2, actions) {
   const ns = lane2.nodes, count2 = ns.length, here = ns.findIndex(keySpot);
   let view = { lo: 0, hi: count2 }, ranges2 = [], slots = 2, active3 = -1;
-  let holdClick = false, stagger = false;
+  let holdClick = false, stagger = false, disposed = false;
+  let virtualMode = false;
+  let scrollPx = 0;
+  let maxScrollPx = 0;
+  let totalWidth = 0;
+  let cardStride = 220;
+  let cardWidth = 204;
+  let firstVisible = 0;
+  let lastVisible = Math.max(-1, count2 - 1);
+  let lastWidth = 0;
+  let lastThumbWidthPct = 100;
+  let lastThumbLeftPct = 0;
+  const mountedCards = /* @__PURE__ */ new Map();
+  let animRaf = 0;
+  let animKind = "none";
+  let tweenTargetPx = 0;
+  let wheelTargetPx = 0;
   const area = el.querySelector(".wo-space");
   const strip = el.querySelector(".wo-path");
   const rail = el.querySelector(".wo-rail");
+  const railTrack = rail.querySelector(".wo-rail-track") ?? rail;
+  const railThumb = rail.querySelector(".wo-rail-thumb");
+  const railPrev = rail.querySelector('[data-rail-step="prev"]');
+  const railNext = rail.querySelector('[data-rail-step="next"]');
+  const railPos = rail.querySelector(".wo-rail-pos");
   const pos = el.querySelector(".wo-range");
   const points = /* @__PURE__ */ new Map();
+  const section3 = el.closest(".wo-scroll");
   const mid = (s) => Math.floor((s.lo + s.hi - 1) / 2);
   const center2 = () => within(view, active3) ? active3 : within(view, here) ? here : mid(view);
   const step2 = () => 100 / (ranges2.length + (stagger ? 0.8 : 0));
   const pin = (i) => (i + (stagger ? 0.9 : 0.5)) * step2();
   const attr = (cmd) => el.querySelector('[data-line="' + cmd + '"]');
+  const clampScroll = (px) => Math.max(0, Math.min(maxScrollPx, Number.isFinite(px) ? px : 0));
+  function cancelAnim() {
+    if (animRaf) {
+      cancelAnimationFrame(animRaf);
+      animRaf = 0;
+    }
+    animKind = "none";
+  }
+  function updateRailUI(loPct, spanPct, thumbLeftPct, thumbWidthPct, railText, headerSummary, atStart, atEnd) {
+    lastThumbLeftPct = thumbLeftPct;
+    lastThumbWidthPct = thumbWidthPct;
+    pos.textContent = headerSummary;
+    if (railPos) railPos.textContent = railText;
+    const aria = `${lane2.title}\uFF0C${headerSummary}\uFF0C\u62D6\u52A8\u6ED1\u5757\u3001\u70B9\u51FB\u8F68\u9053\u6216\u5DE6\u53F3\u952E\u79FB\u52A8`;
+    rail.setAttribute("aria-label", aria);
+    if (railTrack !== rail) {
+      railTrack.setAttribute("aria-label", aria);
+      railTrack.setAttribute("aria-valuemin", "1");
+      railTrack.setAttribute("aria-valuemax", String(Math.max(1, count2)));
+      railTrack.setAttribute("aria-valuenow", String(Math.min(count2, Math.max(1, (virtualMode ? firstVisible : view.lo) + 1))));
+      railTrack.setAttribute("aria-valuetext", railText);
+    }
+    const loStr = loPct.toFixed(4) + "%";
+    const spanStr = spanPct.toFixed(4) + "%";
+    const leftStr = thumbLeftPct.toFixed(4) + "%";
+    const widthStr = thumbWidthPct.toFixed(4) + "%";
+    rail.style.setProperty("--lo", loStr);
+    rail.style.setProperty("--span", spanStr);
+    rail.style.setProperty("--thumb-left", leftStr);
+    rail.style.setProperty("--thumb-width", widthStr);
+    if (railTrack !== rail) {
+      railTrack.style.setProperty("--lo", loStr);
+      railTrack.style.setProperty("--span", spanStr);
+      railTrack.style.setProperty("--thumb-left", leftStr);
+      railTrack.style.setProperty("--thumb-width", widthStr);
+    }
+    if (railThumb) {
+      railThumb.style.left = leftStr;
+      railThumb.style.width = widthStr;
+    }
+    if (here >= 0 && count2 > 0) {
+      const hereStr = ((here + 0.5) * 100 / count2).toFixed(4) + "%";
+      rail.style.setProperty("--here", hereStr);
+      if (railTrack !== rail) railTrack.style.setProperty("--here", hereStr);
+    }
+    if (railPrev) railPrev.disabled = atStart;
+    if (railNext) railNext.disabled = atEnd;
+  }
+  function createVirtualCard(index) {
+    const n = ns[index];
+    const pinned = index === here;
+    const selected = index === active3;
+    const caption2 = n.rank ? "\u7B2C " + n.rank + " \u5E55" : n.caption;
+    const state3 = n.phase ? labels[n.phase] : n.now ? "\u73B0\u5728" : "";
+    const title3 = n.title || "\u672A\u547D\u540D\u4E8B\u4EF6";
+    const detail = n.summary;
+    const label4 = [caption2, state3, title3, detail].filter(Boolean).join(" \xB7 ");
+    const parity = index % 2 === 0 ? "odd" : "even";
+    const btn7 = document.createElement("button");
+    btn7.type = "button";
+    btn7.dataset.part = String(index);
+    btn7.dataset.index = String(index);
+    btn7.dataset.parity = parity;
+    btn7.className = `wo-beat wo-one wo-virtual-card wo-beat-${parity}${pinned ? " wo-current" : ""}`;
+    btn7.setAttribute("aria-pressed", String(selected));
+    btn7.setAttribute("aria-label", label4.slice(0, 210));
+    btn7.title = label4.slice(0, 260);
+    btn7.innerHTML = `<i aria-hidden="true"></i><span class="wo-text">
+      <small>${safe(caption2)}${state3 ? " \xB7 " + state3 : ""}</small>
+      <b>${safe(title3)}</b><em>${safe(detail.slice(0, 150))}</em></span>`;
+    return btn7;
+  }
+  function positionVirtualCard(btn7, index) {
+    const centerX = (index + 0.5) * cardStride - scrollPx;
+    const xStr = centerX.toFixed(2) + "px";
+    btn7.style.left = "0px";
+    btn7.style.setProperty("--x", xStr);
+    btn7.style.setProperty("--step", cardStride + "px");
+    btn7.style.setProperty("--card-w", cardWidth + "px");
+    btn7.style.transform = `translate3d(${xStr}, -50%, 0) translateX(-50%)`;
+    const isSelected = index === active3;
+    if (btn7.getAttribute("aria-pressed") !== String(isSelected)) {
+      btn7.setAttribute("aria-pressed", String(isSelected));
+    }
+  }
+  function renderVirtualFrame() {
+    const width = area.clientWidth || lastWidth;
+    if (!width || !count2) return;
+    lastWidth = width;
+    active3 = ns.findIndex((n) => n.id === actions.active());
+    const m = computeVirtualMetrics(count2, width, cardStride, scrollPx, VIRTUAL_BUFFER);
+    totalWidth = m.totalWidth;
+    maxScrollPx = m.maxScrollPx;
+    scrollPx = m.scrollPx;
+    firstVisible = m.firstVisible;
+    lastVisible = m.lastVisible;
+    view = { lo: firstVisible, hi: lastVisible + 1 };
+    strip.classList.add("wo-virtual");
+    strip.style.setProperty("--total-w", totalWidth + "px");
+    strip.style.setProperty("--scroll-px", scrollPx.toFixed(2) + "px");
+    for (const [idx, node] of mountedCards) {
+      if (idx < m.mountLo || idx >= m.mountHi) {
+        node.remove();
+        mountedCards.delete(idx);
+      }
+    }
+    let nextExisting = null;
+    for (let i = m.mountHi - 1; i >= m.mountLo; i--) {
+      let btn7 = mountedCards.get(i);
+      if (!btn7) {
+        btn7 = createVirtualCard(i);
+        mountedCards.set(i, btn7);
+        if (nextExisting) strip.insertBefore(btn7, nextExisting);
+        else strip.appendChild(btn7);
+      }
+      positionVirtualCard(btn7, i);
+      nextExisting = btn7;
+    }
+    const railText = `${firstVisible + 1}\u2013${lastVisible + 1} / ${count2}`;
+    const loPct = totalWidth > 0 ? scrollPx / totalWidth * 100 : 0;
+    const spanPct = m.visibleRatio * 100;
+    updateRailUI(
+      loPct,
+      spanPct,
+      m.thumbLeftPct,
+      m.thumbWidthPct,
+      railText,
+      railText,
+      scrollPx <= 0.5,
+      scrollPx >= maxScrollPx - 0.5
+    );
+    const outBtn = attr("out");
+    const inBtn = attr("in");
+    if (outBtn) outBtn.disabled = false;
+    if (inBtn) inBtn.disabled = true;
+    actions.edges();
+  }
+  function setScrollPx(nextPx) {
+    if (disposed || !virtualMode) return;
+    scrollPx = clampScroll(nextPx);
+    renderVirtualFrame();
+  }
+  function enterVirtualMode(initialPx) {
+    if (!virtualMode) {
+      virtualMode = true;
+      ranges2 = [];
+      mountedCards.clear();
+      strip.replaceChildren();
+      strip.classList.add("wo-virtual");
+    }
+    const width = area.clientWidth || lastWidth;
+    if (width > 0) {
+      totalWidth = count2 * cardStride;
+      maxScrollPx = Math.max(0, totalWidth - width);
+    }
+    scrollPx = clampScroll(initialPx);
+    renderVirtualFrame();
+  }
+  function exitVirtualMode() {
+    if (!virtualMode) return;
+    cancelAnim();
+    virtualMode = false;
+    mountedCards.clear();
+    strip.classList.remove("wo-virtual", "wo-dragging");
+    area.classList.remove("wo-dragging");
+  }
+  function animateScrollTo(targetPx, durationMs = TWEEN_DURATION_MS) {
+    if (disposed || !virtualMode) return;
+    const target = clampScroll(targetPx);
+    cancelAnim();
+    if (prefersReducedMotion() || durationMs <= 0 || Math.abs(target - scrollPx) < 0.5) {
+      setScrollPx(target);
+      return;
+    }
+    const startPx = scrollPx;
+    const startTime = nowMs2();
+    tweenTargetPx = target;
+    animKind = "tween";
+    const tick2 = (ts) => {
+      if (disposed || animKind !== "tween") return;
+      const elapsed3 = Math.max(0, (Number.isFinite(ts) ? ts : nowMs2()) - startTime);
+      const t2 = Math.min(1, elapsed3 / durationMs);
+      const eased = 1 - Math.pow(1 - t2, 3);
+      scrollPx = clampScroll(startPx + (target - startPx) * eased);
+      renderVirtualFrame();
+      if (t2 >= 1 || Math.abs(target - scrollPx) < 0.5) {
+        animRaf = 0;
+        animKind = "none";
+        if (scrollPx !== target) {
+          scrollPx = target;
+          renderVirtualFrame();
+        }
+        return;
+      }
+      animRaf = requestAnimationFrame(tick2);
+    };
+    animRaf = requestAnimationFrame(tick2);
+  }
+  function startInertia(initialVelocity) {
+    if (disposed || !virtualMode || prefersReducedMotion()) return;
+    cancelAnim();
+    let velocity = Math.max(-MAX_INERTIA_VELOCITY, Math.min(MAX_INERTIA_VELOCITY, initialVelocity));
+    if (Math.abs(velocity) < MIN_INERTIA_VELOCITY) return;
+    animKind = "inertia";
+    let lastTs = nowMs2();
+    const tick2 = (ts) => {
+      if (disposed || animKind !== "inertia") return;
+      const now = Number.isFinite(ts) ? ts : nowMs2();
+      const dt = now > lastTs ? Math.min(48, now - lastTs) : 16;
+      lastTs = now;
+      const next = scrollPx + velocity * dt;
+      const clamped = clampScroll(next);
+      scrollPx = clamped;
+      renderVirtualFrame();
+      velocity *= Math.exp(-dt / INERTIA_TAU_MS);
+      if (Math.abs(velocity) < 0.02 || Math.abs(clamped - next) > 0.01) {
+        animRaf = 0;
+        animKind = "none";
+        return;
+      }
+      animRaf = requestAnimationFrame(tick2);
+    };
+    animRaf = requestAnimationFrame(tick2);
+  }
+  function wheelScrollBy(deltaPx) {
+    if (disposed || !virtualMode || maxScrollPx <= 0) return;
+    if (prefersReducedMotion()) {
+      cancelAnim();
+      setScrollPx(scrollPx + deltaPx);
+      return;
+    }
+    const baseTarget = animKind === "wheel" ? wheelTargetPx : scrollPx;
+    wheelTargetPx = clampScroll(baseTarget + deltaPx);
+    if (Math.abs(wheelTargetPx - scrollPx) < 0.5) return;
+    if (animKind === "wheel" && animRaf) return;
+    cancelAnim();
+    animKind = "wheel";
+    let lastTs = nowMs2();
+    const tick2 = (ts) => {
+      if (disposed || animKind !== "wheel") return;
+      const now = Number.isFinite(ts) ? ts : nowMs2();
+      const dt = now > lastTs ? Math.min(48, now - lastTs) : 16;
+      lastTs = now;
+      const diff = wheelTargetPx - scrollPx;
+      if (Math.abs(diff) < 0.5) {
+        scrollPx = wheelTargetPx;
+        animRaf = 0;
+        animKind = "none";
+        renderVirtualFrame();
+        return;
+      }
+      const alpha = 1 - Math.exp(-dt / WHEEL_TAU_MS);
+      scrollPx = clampScroll(scrollPx + diff * alpha);
+      renderVirtualFrame();
+      animRaf = requestAnimationFrame(tick2);
+    };
+    animRaf = requestAnimationFrame(tick2);
+  }
   function draw() {
+    if (disposed) return;
     const width = area.clientWidth;
     if (!width || !count2) return;
+    const prevWidth = lastWidth || width;
+    const prevStride = cardStride;
     stagger = strip.clientHeight >= 184;
-    const singleScale = spanSize(view) <= slots && spanSize(view) < count2;
-    active3 = ns.findIndex((n) => n.id === actions.active());
-    slots = Math.max(2, Math.floor(width / (stagger ? width < 470 ? 100 : 124 : width < 470 ? 139 : 177)));
+    cardStride = computeCardStride(width, stagger);
+    cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
+    slots = Math.max(2, Math.floor(width / cardStride));
     area.classList.toggle("wo-stagger", stagger);
-    if (singleScale && spanSize(view) !== slots) {
-      view = boundedSpan(count2, center2() - Math.floor(slots / 2), slots);
-    } else if (spanSize(view) < slots) view = boundedSpan(count2, mid(view) - Math.floor(slots / 2), slots);
+    active3 = ns.findIndex((n) => n.id === actions.active());
+    const shouldVirtual = count2 > slots && (virtualMode || spanSize(view) <= slots);
+    if (shouldVirtual) {
+      totalWidth = count2 * cardStride;
+      maxScrollPx = Math.max(0, totalWidth - width);
+      if (virtualMode) {
+        if (prevStride !== cardStride && prevStride > 0) {
+          const centerIndex = (scrollPx + prevWidth / 2) / prevStride;
+          scrollPx = clampScroll(centerIndex * cardStride - width / 2);
+        } else {
+          scrollPx = clampScroll(scrollPx);
+        }
+        renderVirtualFrame();
+      } else {
+        enterVirtualMode(view.lo * cardStride);
+      }
+      return;
+    }
+    exitVirtualMode();
+    lastWidth = width;
+    if (spanSize(view) < slots) view = boundedSpan(count2, mid(view) - Math.floor(slots / 2), slots);
     ranges2 = groupSpans(ns, view, slots);
-    const summary = spanSize(view) === count2 ? "\u5168\u90E8 " + count2 + " \u9879" : view.lo + 1 + "\u2013" + view.hi + " / " + count2;
-    pos.textContent = summary;
-    rail.setAttribute("aria-label", lane2.title + "\uFF0C" + summary + "\uFF0C\u70B9\u51FB\u5B9A\u4F4D\u6216\u5DE6\u53F3\u952E\u79FB\u52A8");
-    rail.style.setProperty("--lo", 100 * view.lo / count2 + "%");
-    rail.style.setProperty("--span", 100 * spanSize(view) / count2 + "%");
-    if (here >= 0) rail.style.setProperty("--here", (here + 0.5) * 100 / count2 + "%");
-    attr("out").disabled = spanSize(view) === count2;
-    attr("in").disabled = spanSize(view) <= slots;
+    const isFull = spanSize(view) === count2;
+    const summary = isFull ? "\u5168\u90E8 " + count2 + " \u9879" : view.lo + 1 + "\u2013" + view.hi + " / " + count2;
+    const railText = isFull ? `1\u2013${count2} / ${count2}` : summary;
+    const visibleRatio = count2 > 0 ? spanSize(view) / count2 : 1;
+    const thumbWidthPct = Math.min(100, Math.max(4, visibleRatio * 100));
+    const maxLo = Math.max(0, count2 - spanSize(view));
+    const scrollRatio = maxLo > 0 ? view.lo / maxLo : 0;
+    const thumbLeftPct = scrollRatio * (100 - thumbWidthPct);
+    updateRailUI(
+      100 * view.lo / count2,
+      100 * spanSize(view) / count2,
+      thumbLeftPct,
+      thumbWidthPct,
+      railText,
+      summary,
+      view.lo <= 0,
+      view.hi >= count2
+    );
+    const outBtn = attr("out");
+    const inBtn = attr("in");
+    if (outBtn) outBtn.disabled = isFull;
+    if (inBtn) inBtn.disabled = spanSize(view) <= slots;
     strip.innerHTML = ranges2.map((r, i) => {
       const single = spanSize(r) === 1;
       const anchor = within(r, active3) ? active3 : within(r, here) ? here : r.lo;
@@ -46700,7 +47080,8 @@ function timelineLane(el, lane2, actions) {
       const title3 = !single && !pinned && !selected && chapter2 && chapter2 !== lane2.title && !/ · #|^\d+-\d+-\d+/.test(chapter2) ? chapter2 : n.title;
       const detail = single ? n.summary : title3 === first.title ? "\u5230 " + last2.title : first.title + " \u2192 " + last2.title;
       const label4 = [caption2, !single && dates2 ? spanSize(r) + " \u9879" : "", state3, title3, detail].filter(Boolean).join(" \xB7 ");
-      return `<button type="button" data-part="${i}" class="wo-beat ${single ? "wo-one" : "wo-bundle"} ${pinned ? "wo-current" : ""}"
+      const parity = i % 2 === 0 ? "odd" : "even";
+      return `<button type="button" data-part="${i}" data-parity="${parity}" class="wo-beat wo-beat-${parity} ${single ? "wo-one" : "wo-bundle"} ${pinned ? "wo-current" : ""}"
         style="--place:${pin(i)}%;--step:${step2()}%" aria-pressed="${selected}"
         aria-label="${safe(label4.slice(0, 210))}" title="${safe(label4.slice(0, 260))}">
         <i aria-hidden="true"></i><span class="wo-text">
@@ -46711,21 +47092,91 @@ function timelineLane(el, lane2, actions) {
     actions.edges();
   }
   function range(span) {
-    view = boundedSpan(count2, span.lo, spanSize(span));
+    cancelAnim();
+    const next = boundedSpan(count2, span.lo, spanSize(span));
+    view = next;
+    const width = area.clientWidth || lastWidth;
+    if (width > 0) {
+      stagger = strip.clientHeight >= 184;
+      cardStride = computeCardStride(width, stagger);
+      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
+      slots = Math.max(2, Math.floor(width / cardStride));
+      if (count2 > slots && spanSize(next) <= slots) {
+        enterVirtualMode(next.lo * cardStride);
+        return;
+      }
+    }
+    exitVirtualMode();
     draw();
   }
-  function jump(i) {
+  function jump(i, opts) {
     if (i < 0 || i >= count2) return;
+    const width = area.clientWidth || lastWidth;
+    if (width > 0) {
+      stagger = strip.clientHeight >= 184;
+      cardStride = computeCardStride(width, stagger);
+      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
+      slots = Math.max(2, Math.floor(width / cardStride));
+      if (count2 > slots) {
+        totalWidth = count2 * cardStride;
+        maxScrollPx = Math.max(0, totalWidth - width);
+        const targetPx = clampScroll((i + 0.5) * cardStride - width / 2);
+        if (virtualMode && opts?.animate !== false) {
+          animateScrollTo(targetPx);
+        } else {
+          cancelAnim();
+          enterVirtualMode(targetPx);
+        }
+        return;
+      }
+    }
     range(boundedSpan(count2, i - Math.floor(slots / 2), slots));
   }
   function pan(delta) {
+    if (virtualMode) {
+      const originPx = animKind === "tween" ? tweenTargetPx : scrollPx;
+      animateScrollTo(originPx + delta * cardStride);
+      return;
+    }
     range(boundedSpan(count2, view.lo + delta, spanSize(view)));
   }
   function zoom(scale, pivot) {
-    const k = pivot ?? (center2() + 0.5 - view.lo) / spanSize(view);
-    range(zoomSpan(count2, view, slots, scale, k));
+    const k = pivot ?? (center2() + 0.5 - view.lo) / Math.max(1, spanSize(view));
+    if (virtualMode) {
+      if (scale <= 1) return;
+      const width = area.clientWidth || lastWidth;
+      const clampedK = Math.max(0, Math.min(1, k));
+      const anchorCard = width > 0 ? (scrollPx + clampedK * width) / cardStride : view.lo + clampedK * spanSize(view);
+      const nextWidth = Math.max(slots, Math.round(spanSize(view) * scale));
+      if (nextWidth <= slots) return;
+      exitVirtualMode();
+      range(boundedSpan(count2, anchorCard - clampedK * nextWidth, nextWidth));
+      return;
+    }
+    const next = zoomSpan(count2, view, slots, scale, k);
+    if (count2 > slots && spanSize(next) <= slots) {
+      const width = area.clientWidth || lastWidth;
+      if (width > 0) {
+        const clampedK = Math.max(0, Math.min(1, k));
+        const anchorCard = view.lo + clampedK * spanSize(view);
+        totalWidth = count2 * cardStride;
+        maxScrollPx = Math.max(0, totalWidth - width);
+        enterVirtualMode(clampScroll(anchorCard * cardStride - clampedK * width));
+        return;
+      }
+    }
+    range(next);
+  }
+  function getNode(i) {
+    if (virtualMode) return ns[i];
+    return ranges2[i] && ns[ranges2[i].lo];
   }
   function pick(i) {
+    if (virtualMode) {
+      const node = ns[i];
+      if (node) actions.open(node);
+      return;
+    }
     const s = ranges2[i];
     if (!s) return;
     if (spanSize(s) > 1) {
@@ -46734,28 +47185,58 @@ function timelineLane(el, lane2, actions) {
     }
     actions.open(ns[s.lo]);
   }
+  function stepRail(dir) {
+    if (!count2) return;
+    if (virtualMode) {
+      const width = area.clientWidth || lastWidth || cardStride * 2;
+      const stepPx = Math.max(cardStride, Math.round(width * 0.75));
+      const basePx = animKind === "tween" ? tweenTargetPx : animKind === "wheel" ? wheelTargetPx : scrollPx;
+      animateScrollTo(basePx + dir * stepPx);
+      return;
+    }
+    if (spanSize(view) < count2) {
+      pan(dir * Math.max(1, Math.round(spanSize(view) * 0.5)));
+    }
+  }
   function navigate(e) {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    if (!["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(e.key)) return;
     e.preventDefault();
-    if (e.key === "Home" || e.key === "End") jump(e.key === "Home" ? 0 : count2 - 1);
-    else pan((e.key === "ArrowRight" ? 1 : -1) * Math.max(1, Math.round(spanSize(view) / 3)));
+    if (e.key === "Home" || e.key === "End") {
+      if (virtualMode) animateScrollTo(e.key === "Home" ? 0 : maxScrollPx);
+      else jump(e.key === "Home" ? 0 : count2 - 1);
+    } else if (e.key === "PageUp" || e.key === "PageDown") {
+      stepRail(e.key === "PageDown" ? 1 : -1);
+    } else if (virtualMode) {
+      const stepCards = Math.max(1, Math.round(Math.max(1, lastVisible - firstVisible + 1) / 3));
+      const basePx = animKind === "tween" ? tweenTargetPx : scrollPx;
+      animateScrollTo(basePx + (e.key === "ArrowRight" ? 1 : -1) * stepCards * cardStride);
+    } else {
+      pan((e.key === "ArrowRight" ? 1 : -1) * Math.max(1, Math.round(spanSize(view) / 3)));
+    }
     if (!rail.contains(e.target)) strip.querySelector("button")?.focus({ preventScroll: true });
   }
-  attr("in").onclick = () => zoom(0.25);
-  attr("out").onclick = () => zoom(4);
-  pos.onclick = () => range({ lo: 0, hi: count2 });
+  const inBtnEl = attr("in");
+  const outBtnEl = attr("out");
+  const onZoomIn = () => zoom(0.25);
+  const onZoomOut = () => zoom(4);
+  const onResetRange = () => range({ lo: 0, hi: count2 });
+  const onRailPrev = () => stepRail(-1);
+  const onRailNext = () => stepRail(1);
+  if (inBtnEl) inBtnEl.onclick = onZoomIn;
+  if (outBtnEl) outBtnEl.onclick = onZoomOut;
+  pos.onclick = onResetRange;
+  if (railPrev) railPrev.onclick = onRailPrev;
+  if (railNext) railNext.onclick = onRailNext;
   strip.onkeydown = navigate;
-  rail.onkeydown = navigate;
+  railTrack.onkeydown = navigate;
   strip.onclick = (e) => {
-    if (holdClick && e.detail !== 0) return;
-    const btn7 = e.target.closest("[data-part]");
+    if (holdClick) {
+      const suppress = e.detail !== 0;
+      holdClick = false;
+      if (suppress) return;
+    }
+    const btn7 = e.target?.closest?.("[data-part]");
     if (btn7) pick(Number(btn7.dataset.part));
-  };
-  const seek = (x) => {
-    const rect = rail.getBoundingClientRect();
-    const idx = Math.min(count2 - 1, Math.max(0, Math.floor((x - rect.left) / rect.width * count2)));
-    const w = spanSize(view) === count2 ? slots : spanSize(view);
-    range(boundedSpan(count2, idx - Math.floor(w / 2), w));
   };
   const capture = (target, id2) => {
     try {
@@ -46763,35 +47244,123 @@ function timelineLane(el, lane2, actions) {
     } catch {
     }
   };
-  rail.onpointerdown = (e) => {
-    if (e.button === 0) {
-      capture(rail, e.pointerId);
-      seek(e.clientX);
+  let railPointerId = null;
+  let railGrabOffset = 0;
+  const railRatioFromX = (clientX, grabOffset) => {
+    const rect = railTrack.getBoundingClientRect();
+    if (!rect.width) return 0;
+    const thumbW = Math.max(8, lastThumbWidthPct / 100 * rect.width);
+    const usable = Math.max(1, rect.width - thumbW);
+    return Math.max(0, Math.min(1, (clientX - rect.left - grabOffset) / usable));
+  };
+  const applyRailRatio = (ratio, animate) => {
+    if (!count2) return;
+    const width = area.clientWidth || lastWidth;
+    if (virtualMode) {
+      const targetPx = ratio * maxScrollPx;
+      if (animate) animateScrollTo(targetPx);
+      else setScrollPx(targetPx);
+      return;
     }
+    if (spanSize(view) === count2 && count2 > slots && width > 0) {
+      stagger = strip.clientHeight >= 184;
+      cardStride = computeCardStride(width, stagger);
+      cardWidth = stagger ? Math.min(260, Math.round(cardStride * 1.75) - 12) : Math.max(120, cardStride - 16);
+      totalWidth = count2 * cardStride;
+      maxScrollPx = Math.max(0, totalWidth - width);
+      enterVirtualMode(ratio * maxScrollPx);
+      return;
+    }
+    const w = spanSize(view) === count2 ? slots : spanSize(view);
+    const maxLo = Math.max(0, count2 - w);
+    range(boundedSpan(count2, ratio * maxLo, w));
   };
-  rail.onpointermove = (e) => {
-    if (rail.hasPointerCapture(e.pointerId)) seek(e.clientX);
+  const onRailPointerDown = (e) => {
+    if (e.button !== 0 || !count2) return;
+    cancelAnim();
+    capture(railTrack, e.pointerId);
+    railPointerId = e.pointerId;
+    rail.classList.add("wo-rail-dragging");
+    const rect = railTrack.getBoundingClientRect();
+    const thumbW = Math.max(8, lastThumbWidthPct / 100 * rect.width);
+    const onThumb = !!(railThumb && (e.target === railThumb || railThumb.contains(e.target)));
+    if (onThumb) {
+      const currentLeft = lastThumbLeftPct / 100 * rect.width;
+      railGrabOffset = e.clientX - (rect.left + currentLeft);
+      return;
+    }
+    railGrabOffset = thumbW / 2;
+    const ratio = railRatioFromX(e.clientX, railGrabOffset);
+    applyRailRatio(ratio, virtualMode);
   };
-  rail.onclick = (e) => {
+  const onRailPointerMove = (e) => {
+    if (railPointerId !== e.pointerId) return;
+    cancelAnim();
+    const ratio = railRatioFromX(e.clientX, railGrabOffset);
+    applyRailRatio(ratio, false);
+  };
+  const endRailDrag = (e) => {
+    if (railPointerId !== e.pointerId) return;
+    railPointerId = null;
+    rail.classList.remove("wo-rail-dragging");
+  };
+  railTrack.onpointerdown = onRailPointerDown;
+  railTrack.onpointermove = onRailPointerMove;
+  railTrack.onpointerup = endRailDrag;
+  railTrack.onpointercancel = endRailDrag;
+  railTrack.onlostpointercapture = (e) => {
+    if (e.target === railTrack) endRailDrag(e);
+  };
+  railTrack.onclick = (e) => {
     if (!e.detail) jump(center2());
   };
-  area.addEventListener("wheel", (e) => {
+  const onWheel = (e) => {
+    if (disposed || !count2) return;
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      zoom(e.deltaY > 0 ? 1.6 : 0.625, (e.clientX - area.getBoundingClientRect().left) / area.clientWidth);
-    } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-      e.preventDefault();
-      pan(Math.sign(e.deltaX || e.deltaY) * Math.max(1, Math.round(spanSize(view) / 6)));
+      const rect = area.getBoundingClientRect();
+      const pivot = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+      zoom(e.deltaY > 0 ? 1.6 : 0.625, pivot);
+      return;
     }
-  }, { passive: false });
-  let origin, base2 = view, distance = 0, scroll = 0, dragNode;
-  const section3 = el.closest(".wo-scroll");
+    const raw2 = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY || e.deltaX;
+    if (!raw2) return;
+    if (virtualMode) {
+      if (maxScrollPx <= 0) return;
+      const unit2 = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? Math.max(1, area.clientWidth) : 1;
+      e.preventDefault();
+      wheelScrollBy(raw2 * unit2);
+      return;
+    }
+    const singleTrack = !section3 || section3.querySelectorAll(".wo-lane").length <= 1;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || singleTrack && spanSize(view) < count2) {
+      e.preventDefault();
+      pan(Math.sign(raw2) * Math.max(1, Math.round(spanSize(view) / 6)));
+    }
+  };
+  area.addEventListener?.("wheel", onWheel, { passive: false });
+  let origin;
+  let dragStartScrollPx = 0;
+  let base2 = view;
+  let distance = 0;
+  let scrollTopStart = 0;
+  let dragNode;
+  const velocitySamples = [];
   const pinch = () => {
     const [a, b] = points.values();
     return Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
   };
+  const recordSample = (x) => {
+    const t2 = nowMs2();
+    velocitySamples.push({ x, t: t2 });
+    const cutoff = t2 - 100;
+    while (velocitySamples.length > 2 && velocitySamples[0].t < cutoff) velocitySamples.shift();
+  };
   strip.onpointerdown = (e) => {
     if (e.button !== 0 || points.size >= 2) return;
+    const rawTarget = e.target;
+    if (rawTarget?.closest?.('[draggable="true"], [data-reorder-handle]')) return;
+    cancelAnim();
     points.set(e.pointerId, e);
     base2 = view;
     if (points.size === 2) {
@@ -46803,10 +47372,13 @@ function timelineLane(el, lane2, actions) {
       return;
     }
     holdClick = false;
-    origin = e;
-    scroll = section3.scrollTop;
-    const target = e.target.closest(".wo-one");
-    const node = target && ns[ranges2[Number(target.dataset.part)].lo];
+    origin = { x: e.clientX, y: e.clientY };
+    dragStartScrollPx = scrollPx;
+    scrollTopStart = section3 ? section3.scrollTop : 0;
+    velocitySamples.length = 0;
+    recordSample(e.clientX);
+    const card3 = rawTarget?.closest?.(".wo-one");
+    const node = card3 ? getNode(Number(card3.dataset.part)) : void 0;
     dragNode = node && actions.editable(node) ? node : void 0;
   };
   strip.onpointermove = (e) => {
@@ -46814,35 +47386,99 @@ function timelineLane(el, lane2, actions) {
     points.set(e.pointerId, e);
     if (points.size === 2) {
       const [a, b] = points.values();
-      range(zoomSpan(count2, base2, slots, distance / pinch(), ((a.clientX + b.clientX) / 2 - area.getBoundingClientRect().left) / area.clientWidth));
+      const rect = area.getBoundingClientRect();
+      const pivot = rect.width > 0 ? ((a.clientX + b.clientX) / 2 - rect.left) / rect.width : 0.5;
+      range(zoomSpan(count2, base2, slots, distance / pinch(), pivot));
       return;
     }
-    const x = e.clientX - origin.clientX, y = e.clientY - origin.clientY;
-    if (!holdClick && Math.hypot(x, y) < 6) return;
+    const dx = e.clientX - origin.x;
+    const dy = e.clientY - origin.y;
+    if (!holdClick && Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
     holdClick = true;
-    if (!strip.hasPointerCapture(e.pointerId)) capture(strip, e.pointerId);
+    if (!strip.hasPointerCapture?.(e.pointerId)) capture(strip, e.pointerId);
     if (dragNode) {
       actions.drag(dragNode, e.clientX, e.clientY, false);
       return;
     }
-    section3.scrollTop = scroll - y;
-    const lo = base2.lo - Math.round(x / area.clientWidth * spanSize(base2));
+    strip.classList.add("wo-dragging");
+    area.classList.add("wo-dragging");
+    if (virtualMode) {
+      recordSample(e.clientX);
+      if (section3 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+        section3.scrollTop = scrollTopStart - dy;
+      }
+      setScrollPx(dragStartScrollPx - dx);
+      return;
+    }
+    if (section3) section3.scrollTop = scrollTopStart - dy;
+    const width = Math.max(1, area.clientWidth);
+    const lo = base2.lo - Math.round(dx / width * spanSize(base2));
     const next = boundedSpan(count2, lo, spanSize(base2));
     if (next.lo !== view.lo) range(next);
   };
   const release = (e) => {
     if (!points.delete(e.pointerId)) return;
-    if (dragNode && holdClick) actions.drag(dragNode, e.type === "pointerup" ? e.clientX : NaN, e.clientY, true);
+    strip.classList.remove("wo-dragging");
+    area.classList.remove("wo-dragging");
+    const wasDragging = holdClick;
+    const activeDragNode = dragNode;
     origin = void 0;
     dragNode = void 0;
+    if (activeDragNode && wasDragging) {
+      actions.drag(activeDragNode, e.type === "pointerup" ? e.clientX : NaN, e.clientY, true);
+      velocitySamples.length = 0;
+      return;
+    }
+    if (virtualMode && wasDragging && e.type === "pointerup" && velocitySamples.length >= 2) {
+      const first = velocitySamples[0];
+      const last2 = velocitySamples[velocitySamples.length - 1];
+      const age = nowMs2() - last2.t;
+      const dt = last2.t - first.t;
+      if (age <= 80 && dt > 0) {
+        const vScroll = -(last2.x - first.x) / dt;
+        if (Math.abs(vScroll) >= MIN_INERTIA_VELOCITY) {
+          startInertia(vScroll);
+        }
+      }
+    }
+    velocitySamples.length = 0;
   };
-  strip.onpointerup = strip.onpointercancel = release;
+  strip.onpointerup = release;
+  strip.onpointercancel = release;
   strip.onlostpointercapture = (e) => {
     if (e.target === strip) release(e);
   };
   strip.onpointerleave = (e) => {
-    if (!strip.hasPointerCapture(e.pointerId)) release(e);
+    if (!strip.hasPointerCapture?.(e.pointerId)) release(e);
   };
+  function dispose() {
+    disposed = true;
+    cancelAnim();
+    area.removeEventListener?.("wheel", onWheel);
+    if (inBtnEl) inBtnEl.onclick = null;
+    if (outBtnEl) outBtnEl.onclick = null;
+    pos.onclick = null;
+    if (railPrev) railPrev.onclick = null;
+    if (railNext) railNext.onclick = null;
+    strip.onkeydown = null;
+    strip.onclick = null;
+    strip.onpointerdown = null;
+    strip.onpointermove = null;
+    strip.onpointerup = null;
+    strip.onpointercancel = null;
+    strip.onlostpointercapture = null;
+    strip.onpointerleave = null;
+    railTrack.onkeydown = null;
+    railTrack.onpointerdown = null;
+    railTrack.onpointermove = null;
+    railTrack.onpointerup = null;
+    railTrack.onpointercancel = null;
+    railTrack.onlostpointercapture = null;
+    railTrack.onclick = null;
+    points.clear();
+    mountedCards.clear();
+    velocitySamples.length = 0;
+  }
   return {
     lane: lane2,
     el,
@@ -46850,13 +47486,35 @@ function timelineLane(el, lane2, actions) {
     jump,
     zoom,
     fit: () => range({ lo: 0, hi: count2 }),
-    getNode: (i) => ranges2[i] && ns[ranges2[i].lo],
+    dispose,
+    getNode,
+    getScrollState: () => ({
+      virtualMode,
+      scrollPx,
+      maxScrollPx,
+      totalWidth,
+      cardStride,
+      firstVisible,
+      lastVisible,
+      mountedCount: mountedCards.size,
+      animating: animRaf !== 0
+    }),
     segments() {
-      if (!strip.clientWidth) return [];
+      const width = strip.clientWidth || area.clientWidth;
+      if (!width) return [];
+      if (virtualMode) {
+        const out = [];
+        for (let i = firstVisible; i <= lastVisible && i < count2; i++) {
+          const x = (i + 0.5) * cardStride - scrollPx;
+          if (x < -cardStride || x > width + cardStride) continue;
+          out.push({ index: i, node: ns[i], x, ids: [ns[i].id] });
+        }
+        return out;
+      }
       return ranges2.map((r, i) => ({
         index: i,
         node: ns[r.lo],
-        x: pin(i) * strip.clientWidth / 100,
+        x: pin(i) * width / 100,
         ids: ns.slice(r.lo, r.hi).map((n) => n.id)
       }));
     }
@@ -46954,7 +47612,7 @@ function mountOverview(canvas, data, initial, editor, refresh, clearSearch, comp
       ${data.lanes.map((l, i) => `<label><input type="checkbox" data-wo-track="${i}" ${layout3.hidden.includes(l.id) ? "" : "checked"}>${safe(l.title)} <small>${l.nodes.length}</small></label>`).join("")}
       <hr><label><input type="checkbox" data-pref="links" ${layout3.links ? "checked" : ""}>\u663E\u793A\u8FDE\u7EBF</label>
       <label><input type="checkbox" data-pref="dense" ${layout3.dense ? "checked" : ""}>\u7D27\u51D1\u5E03\u5C40</label>
-      <small>\u70B9\u5E26 \uFF0B \u7684\u5361\u7247\u5C55\u5F00\uFF0C\u5DE6\u53F3\u62D6\u52A8\u770B\u524D\u540E\u3002\u53CC\u6307\u634F\u5408\u6216\u6309\u4F4F Ctrl \u6EDA\u52A8\u53EF\u4EE5\u7F29\u653E\u3002\u62D6\u52A8\u5206\u754C\u7EBF\u8C03\u6574\u7A7A\u95F4\uFF0C\u53CC\u51FB\u5206\u754C\u7EBF\u6062\u590D\u3002</small>
+      <small>\u70B9\u5E26 \uFF0B \u7684\u5361\u7247\u5C55\u5F00\uFF0C\u5DE6\u53F3\u62D6\u52A8\u770B\u524D\u540E\uFF1B\u5355\u5E55\u6D4F\u89C8\u6001\u53EF\u76F4\u63A5\u6EDA\u52A8\u6EDA\u8F6E\u6A2A\u6ED1\u3002\u53CC\u6307\u634F\u5408\u6216\u6309\u4F4F Ctrl \u6EDA\u52A8\u53EF\u4EE5\u7F29\u653E\u3002\u62D6\u52A8\u5206\u754C\u7EBF\u8C03\u6574\u7A7A\u95F4\uFF0C\u53CC\u51FB\u5206\u754C\u7EBF\u6062\u590D\u3002</small>
       <small>\u5404\u8F68\u9053\u6309\u81EA\u8EAB\u987A\u5E8F\u5C55\u5F00\u3002\u4E0A\u4E0B\u4F4D\u7F6E\u76F8\u8FD1\u4E0D\u8868\u793A\u540C\u65F6\u53D1\u751F\u3002\u5F27\u7EBF\u8868\u793A\u7EC4\u95F4\u5DF2\u6709\u8054\u7CFB\uFF0C\u70B9\u4E8B\u4EF6\u770B\u524D\u56E0\u4E0E\u540E\u7EED\u3002</small>
       ${action("reset", "\u6062\u590D\u9ED8\u8BA4\u5E03\u5C40")}`;
   }
@@ -47060,6 +47718,7 @@ function mountOverview(canvas, data, initial, editor, refresh, clearSearch, comp
   }
   function render() {
     observer.disconnect();
+    for (const t2 of tracks2) t2.dispose();
     tracks2 = [];
     const needle = q.trim().toLowerCase();
     const shown = data.lanes.filter((l) => !layout3.hidden.includes(l.id) && (!zoomed || zoomed === l.id)).map((l) => !needle ? l : { ...l, nodes: l.nodes.filter((n) => [n.title, n.caption, n.summary, n.chapter, n.source].join(" ").toLowerCase().includes(needle)) }).filter((l) => l.nodes.length);
@@ -47085,7 +47744,7 @@ function mountOverview(canvas, data, initial, editor, refresh, clearSearch, comp
         <button type="button" data-line="out" aria-label="\u7F29\u5C0F\u672C\u8F68">\u2212</button><button type="button" data-line="in" aria-label="\u653E\u5927\u672C\u8F68">\uFF0B</button>
         </header>
         <div class="wo-space"><div class="wo-path"></div>
-        <button type="button" class="wo-rail" aria-label="\u8F68\u9053\u5168\u666F"><i></i></button></div>
+        <div class="wo-rail" role="group" aria-label="\u8F68\u9053\u5BFC\u822A"><button type="button" class="wo-rail-btn wo-rail-prev" data-rail-step="prev" aria-label="\u5411\u5DE6\u6EDA\u52A8">\u2039</button><div class="wo-rail-track" role="slider" tabindex="0" aria-label="\u8F68\u9053\u5168\u666F" aria-valuemin="1" aria-valuemax="${Math.max(1, l.nodes.length)}" aria-valuenow="1"><div class="wo-rail-thumb" aria-hidden="true"></div><i class="wo-rail-here" aria-hidden="true"></i></div><button type="button" class="wo-rail-btn wo-rail-next" data-rail-step="next" aria-label="\u5411\u53F3\u6EDA\u52A8">\u203A</button><span class="wo-rail-pos" aria-live="off"></span></div></div>
       </section>`).join("")}</div>`).join('<div class="wo-grip"></div>') + '<svg class="wo-links" aria-hidden="true"></svg>';
     if (!groups3.length) {
       panes2.innerHTML = '<div class="cg-empty">' + (needle ? "\u6CA1\u6709\u5339\u914D\u7684\u5267\u60C5\u3002" : data.lanes.length ? "\u6240\u9009\u8F68\u9053\u5DF2\u9690\u85CF\u3002" : "\u8FD9\u91CC\u6682\u65F6\u6CA1\u6709\u53EF\u5C55\u793A\u7684\u4E8B\u4EF6\u3002") + (data.lanes.length ? action("reset", "\u67E5\u770B\u5168\u90E8") : "") + "</div>";
@@ -47320,6 +47979,8 @@ function mountOverview(canvas, data, initial, editor, refresh, clearSearch, comp
     observer.disconnect();
     screen.disconnect();
     cancelAnimationFrame(raf);
+    for (const t2 of tracks2) t2.dispose();
+    tracks2 = [];
     panel2.classList.remove("wo-focus");
     el.remove();
   } };
@@ -48791,6 +49452,20 @@ var GraphPanel = class {
   getData;
   /** Called when the panel closes or the user leaves a library pack preview. */
   onPreviewEnd = null;
+  /** Optional host-injected header addon (e.g. unified workspace switcher); keeps core zero-coupled from host modules. */
+  headerAddon = null;
+  setHeaderAddon(fn) {
+    this.headerAddon = fn;
+    const slot = this.el.querySelector(".cg-ws-slot");
+    if (slot) {
+      if (typeof slot.replaceChildren === "function") slot.replaceChildren();
+      else slot.innerHTML = "";
+      if (fn) {
+        slot.hidden = false;
+        fn(slot);
+      } else slot.hidden = true;
+    }
+  }
   setSpoilers;
   onEventAction;
   linkCandidates;
@@ -49829,6 +50504,7 @@ var GraphPanel = class {
       <div class="cg-head">
         <div class="cg-brand"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6v12m0-5c0-5 12 0 12-7"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="4" r="2"/></svg>
         <b>${t("wlTitle")}</b>${time ? `<time>${esc4(time)}</time>` : ""}</div>
+        <div class="cg-ws-slot"${this.headerAddon ? "" : " hidden"}></div>
         ${tools2}${tool2("close", CLOSE_ICON, `aria-label="${esc4(t("ciClose"))}"`)}
       </div>
       <div class="cg-source">
@@ -49865,6 +50541,10 @@ var GraphPanel = class {
       </div>
       ${this.networkBar()}
       <div class="cg-body">${showStoryStrip ? '<div class="cg-story-stack"><section class="cg-story-strip" aria-label="\u539F\u4F5C\u5267\u60C5\u987A\u4F4D"></section><div class="cg-canvas"></div></div>' : '<div class="cg-canvas"></div>'}<div class="cg-detail" hidden></div></div>`;
+    if (this.headerAddon) {
+      const wsSlot = this.el.querySelector(".cg-ws-slot");
+      if (wsSlot) this.headerAddon(wsSlot);
+    }
     this.draw(previous, lwView);
   }
   draw(previous, preloadedLw) {
@@ -60023,12 +60703,12 @@ function extractJson(text2) {
   for (const c of candidates3) {
     const start2 = c.indexOf("{");
     if (start2 < 0) continue;
-    let depth = 0, inStr = false, esc26 = false;
+    let depth = 0, inStr = false, esc27 = false;
     for (let i = start2; i < c.length; i++) {
       const ch = c[i];
       if (inStr) {
-        if (esc26) esc26 = false;
-        else if (ch === "\\") esc26 = true;
+        if (esc27) esc27 = false;
+        else if (ch === "\\") esc27 = true;
         else if (ch === '"') inStr = false;
         continue;
       }
@@ -60053,13 +60733,13 @@ function salvageTruncatedJson(text2) {
   const start2 = s.indexOf("{");
   if (start2 < 0) return null;
   const stack = [];
-  let inStr = false, esc26 = false;
+  let inStr = false, esc27 = false;
   let cut = null;
   for (let i = start2; i < s.length; i++) {
     const ch = s[i];
     if (inStr) {
-      if (esc26) esc26 = false;
-      else if (ch === "\\") esc26 = true;
+      if (esc27) esc27 = false;
+      else if (ch === "\\") esc27 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -60316,12 +60996,12 @@ var taskDefaults = { callTimeoutMs: 0, observer: null, onDone: null, onReject: n
 function looksTruncated(text2) {
   const start2 = text2.indexOf("{");
   if (start2 < 0) return false;
-  let depth = 0, inStr = false, esc26 = false;
+  let depth = 0, inStr = false, esc27 = false;
   for (let i = start2; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc26) esc26 = false;
-      else if (ch === "\\") esc26 = true;
+      if (esc27) esc27 = false;
+      else if (ch === "\\") esc27 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -77723,8 +78403,23 @@ function createInspector(d) {
   let cbFocus = null;
   let cbBig = false;
   let bigEl = null;
+  let headerAddon = d.headerAddon ?? null;
   const E2 = () => d.engine();
   const camp = () => E2().campaign();
+  function setHeaderAddon(fn) {
+    headerAddon = fn;
+    const slot = el?.querySelector(".ci-ws-slot");
+    if (slot) {
+      if (typeof slot.replaceChildren === "function") slot.replaceChildren();
+      else slot.innerHTML = "";
+      if (fn) {
+        slot.hidden = false;
+        fn(slot);
+      } else {
+        slot.hidden = true;
+      }
+    }
+  }
   function toggle(open, initialTab) {
     if (open && initialTab) tab = initialTab;
     const s = d.settings();
@@ -78163,7 +78858,7 @@ function createInspector(d) {
   }
   function editing() {
     const a = document.activeElement;
-    return !!el && !!a && el.contains(a) && /^(TEXTAREA|SELECT)$|^INPUT$/.test(a.tagName) && !a.classList.contains("ci-filter") && a.type !== "checkbox";
+    return !!el && !!a && el.contains(a) && /^(TEXTAREA|SELECT)$|^INPUT$/.test(a.tagName) && !a.classList.contains("ci-filter") && !a.classList.contains("ce-ws-select") && a.type !== "checkbox";
   }
   function render(force = false) {
     const c = camp();
@@ -78192,6 +78887,7 @@ function createInspector(d) {
     }
     const pg = v ? page(v, spoilers) : { html: `<div class="ci-empty">${esc8(E2().status.message || t("phase_reconciling"))}</div>`, secs: [] };
     const head = `<div class="ci-headbar"><div class="ci-heading"><b>${esc8(t("inspect"))}</b>${v ? `<span class="ci-clock">\u23F1 ${esc8(v.time)}</span>` : ""}</div>
+      <div class="ci-ws-slot"${headerAddon ? "" : " hidden"}></div>
       ${v ? `<button class="menu_button ci-btn ci-nsfw${E2().nsfwMode() ? " ci-nsfw-on" : ""}" data-act="nsfw" title="${esc8(t("nsfwTip"))}">${esc8(t(E2().nsfwMode() ? "nsfwOn" : "nsfwOff"))}</button>` : ""}
       <label class="ci-spoil" title="${esc8(t("spoilers"))}"><input type="checkbox" data-act="spoilers" ${spoilers ? "checked" : ""}><span>${esc8(t("ciSpoilers"))}</span></label>
       <button class="menu_button ci-x" data-act="close" title="${esc8(t("ciClose"))}" aria-label="${esc8(t("ciClose"))}">${CLOSE_ICON3}</button></div>`;
@@ -78214,6 +78910,10 @@ function createInspector(d) {
         else if (next && sel === ".ci-jumps") el.querySelector(".ci-tools")?.append(next);
       }
     } else el.innerHTML = html;
+    if (headerAddon) {
+      const wsSlot = el.querySelector(".ci-ws-slot");
+      if (wsSlot) headerAddon(wsSlot);
+    }
     lastHtml = html;
     lastTab = tab;
     for (const det of el.querySelectorAll("details[data-key]")) if (opened.has(`${tab}|${det.dataset.key}`)) det.open = true;
@@ -78521,7 +79221,7 @@ function createInspector(d) {
       }
     });
   }
-  return { render, toggle, openTab: (nextTab) => toggle(true, nextTab) };
+  return { render, toggle, openTab: (nextTab) => toggle(true, nextTab), setHeaderAddon };
 }
 
 // src/hosts/sillytavern/atlas-run.ts
@@ -82820,7 +83520,8 @@ var ST_DEFAULTS = {
   taskBackupExtraBody: "",
   ignoreFirstMessage: false,
   mindProfileId: "",
-  copilotProfileId: ""
+  copilotProfileId: "",
+  showBarWhenUnbound: false
 };
 function accountSettings(es) {
   const saved = es.canonEngine ??= {};
@@ -86672,6 +87373,203 @@ function symbol(name4) {
   return `<svg class="ce-symbol" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="${lines[name4]}"/></svg>`;
 }
 
+// src/hosts/sillytavern/workspace-nav.ts
+var PRIMARY_WORKSPACE_ITEMS = [
+  { id: "graph", zh: "\u4E16\u754C\u7EBF", en: "Timeline", requiresEnabled: true },
+  { id: "inspector", zh: "\u68C0\u67E5\u9762\u677F", en: "Inspector", requiresEnabled: true },
+  { id: "assets", zh: "\u8D44\u4EA7\u8D26\u672C", en: "Assets", requiresEnabled: true },
+  { id: "monitor", zh: "\u8FD0\u884C\u76D1\u63A7", en: "Monitor", requiresEnabled: false },
+  { id: "atlas", zh: "\u89E3\u6790\u4E2D\u5FC3", en: "Atlas", requiresEnabled: false }
+];
+var MORE_WORKSPACE_ITEMS = [
+  { id: "checkup", zh: "\u4E00\u952E\u4F53\u68C0", en: "Checkup", requiresEnabled: false },
+  { id: "bridge", zh: "\u53D8\u91CF\u6865\u63A5", en: "Bridge", requiresEnabled: false },
+  { id: "leap", zh: "\u65F6\u95F4\u8DF3\u8DC3", en: "Time Leap", requiresEnabled: true },
+  { id: "vector", zh: "\u8BED\u4E49\u5411\u91CF", en: "Vector", requiresEnabled: false },
+  { id: "preset", zh: "\u540E\u53F0\u9884\u8BBE", en: "Preset", requiresEnabled: false },
+  { id: "prompts", zh: "\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3", en: "Prompts", requiresEnabled: false }
+];
+var ALL_ITEMS_BY_ID = new Map(
+  [...PRIMARY_WORKSPACE_ITEMS, ...MORE_WORKSPACE_ITEMS].map((item3) => [item3.id, item3])
+);
+var activeHandlers = null;
+var globalListenersDoc = null;
+function registerWorkspaceNav(handlers) {
+  activeHandlers = handlers;
+}
+var esc9 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+function closeAllMoreMenus(except) {
+  if (typeof document === "undefined") return;
+  const openWraps = document.querySelectorAll(".ce-ws-more.is-open");
+  for (const wrap of openWraps) {
+    if (except && wrap === except) continue;
+    wrap.classList.remove("is-open");
+    const btn7 = wrap.querySelector("[data-ws-more]");
+    const menu = wrap.querySelector(".ce-ws-more-menu");
+    btn7?.setAttribute("aria-expanded", "false");
+    if (menu) menu.hidden = true;
+  }
+}
+function ensureGlobalDismissListeners() {
+  if (typeof document === "undefined" || globalListenersDoc === document) return;
+  globalListenersDoc = document;
+  document.addEventListener("click", (ev) => {
+    const tgt = ev.target;
+    const insideMore = tgt?.closest?.(".ce-ws-more");
+    closeAllMoreMenus(insideMore);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    const anyOpen = document.querySelector(".ce-ws-more.is-open");
+    if (!anyOpen) return;
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
+    closeAllMoreMenus();
+  }, true);
+}
+function itemLabel(item3, isEn) {
+  return isEn ? item3.en : item3.zh;
+}
+function isTargetAllowed(item3, enabled2) {
+  return !item3.requiresEnabled || enabled2;
+}
+function renderWorkspaceNavHtml(current, enabled2) {
+  const isEn = getLang() === "en";
+  const navAria = isEn ? "Switch workspace" : "\u5207\u6362\u5DE5\u4F5C\u53F0";
+  const moreLabel = isEn ? "More \u25BE" : "\u66F4\u591A \u25BE";
+  const moreGroupLabel = isEn ? "More tools" : "\u66F4\u591A\u5DE5\u5177";
+  const disabledTitle = isEn ? "Available after enabling this chat" : "\u542F\u7528\u672C\u5C40\u540E\u53EF\u7528";
+  const moreHasCurrent = MORE_WORKSPACE_ITEMS.some((it) => it.id === current);
+  const primaryBtns = PRIMARY_WORKSPACE_ITEMS.map((item3) => {
+    const isCurrent = item3.id === current;
+    const blocked2 = !isTargetAllowed(item3, enabled2);
+    const hideBlocked = blocked2 && !isCurrent;
+    const cls = `ce-ws-btn${isCurrent ? " is-active" : ""}${blocked2 ? " is-disabled" : ""}`;
+    const attrs = [
+      'type="button"',
+      `class="${cls}"`,
+      `data-ws-target="${item3.id}"`,
+      item3.requiresEnabled ? 'data-requires-enabled="true"' : "",
+      isCurrent ? 'aria-current="page"' : "",
+      blocked2 ? `disabled aria-disabled="true" title="${esc9(disabledTitle)}"` : "",
+      hideBlocked ? "hidden" : ""
+    ].filter(Boolean).join(" ");
+    return `<button ${attrs}>${esc9(itemLabel(item3, isEn))}</button>`;
+  }).join("");
+  const moreBtns = MORE_WORKSPACE_ITEMS.map((item3) => {
+    const isCurrent = item3.id === current;
+    const blocked2 = !isTargetAllowed(item3, enabled2);
+    const hideBlocked = blocked2 && !isCurrent;
+    const cls = `ce-ws-more-item${isCurrent ? " is-active" : ""}${blocked2 ? " is-disabled" : ""}`;
+    const attrs = [
+      'type="button"',
+      `class="${cls}"`,
+      'role="menuitem"',
+      `data-ws-target="${item3.id}"`,
+      item3.requiresEnabled ? 'data-requires-enabled="true"' : "",
+      isCurrent ? 'aria-current="page"' : "",
+      blocked2 ? `disabled aria-disabled="true" title="${esc9(disabledTitle)}"` : "",
+      hideBlocked ? "hidden" : ""
+    ].filter(Boolean).join(" ");
+    return `<button ${attrs}>${esc9(itemLabel(item3, isEn))}</button>`;
+  }).join("");
+  const selectOption = (item3) => {
+    const isCurrent = item3.id === current;
+    const blocked2 = !isTargetAllowed(item3, enabled2);
+    const hideBlocked = blocked2 && !isCurrent;
+    const attrs = [
+      `value="${item3.id}"`,
+      isCurrent ? "selected" : "",
+      item3.requiresEnabled ? 'data-requires-enabled="true"' : "",
+      blocked2 ? "disabled" : "",
+      hideBlocked ? "hidden" : ""
+    ].filter(Boolean).join(" ");
+    return `<option ${attrs}>${esc9(itemLabel(item3, isEn))}</option>`;
+  };
+  const workshopPlaceholder = current === "workshop" ? `<option value="workshop" selected>${esc9(isEn ? "AI Workshop" : "AI \u5DE5\u4F5C\u53F0")}</option>` : "";
+  return `<div class="ce-ws-nav" role="navigation" aria-label="${esc9(navAria)}" data-ws-current="${esc9(current)}"><div class="ce-ws-desktop">` + primaryBtns + `<div class="ce-ws-more"><button type="button" class="ce-ws-btn ce-ws-more-btn${moreHasCurrent ? " is-active" : ""}" data-ws-more aria-haspopup="menu" aria-expanded="false">${esc9(moreLabel)}</button><div class="ce-ws-more-menu" role="menu" hidden>${moreBtns}</div></div></div><select class="ce-ws-select" aria-label="${esc9(navAria)}">` + workshopPlaceholder + PRIMARY_WORKSPACE_ITEMS.map(selectOption).join("") + `<optgroup label="${esc9(moreGroupLabel)}">${MORE_WORKSPACE_ITEMS.map(selectOption).join("")}</optgroup></select></div>`;
+}
+function mountWorkspaceNav(slot, current, handlersOverride) {
+  if (!slot) return null;
+  const handlers = handlersOverride !== void 0 ? handlersOverride : activeHandlers;
+  slot.dataset.wsCurrent = current;
+  if (!handlers) {
+    if (typeof slot.replaceChildren === "function") slot.replaceChildren();
+    else slot.innerHTML = "";
+    slot.hidden = true;
+    return null;
+  }
+  ensureGlobalDismissListeners();
+  slot.hidden = false;
+  const enabled2 = !!handlers.isEnabled();
+  slot.innerHTML = renderWorkspaceNavHtml(current, enabled2);
+  const nav = slot.querySelector(".ce-ws-nav");
+  if (!nav) return null;
+  const select = nav.querySelector(".ce-ws-select");
+  if (select) select.value = current;
+  const triggerSwitch = (targetId) => {
+    const target = targetId;
+    const meta = ALL_ITEMS_BY_ID.get(target);
+    if (!meta) return;
+    if (target === current) return;
+    if (!isTargetAllowed(meta, !!handlers.isEnabled())) return;
+    closeAllMoreMenus();
+    handlers.switchTo(target, current);
+  };
+  nav.addEventListener("click", (ev) => {
+    const raw2 = ev.target;
+    const moreBtn = raw2?.closest?.("[data-ws-more]");
+    if (moreBtn && nav.contains(moreBtn)) {
+      ev.stopPropagation?.();
+      const wrap = moreBtn.closest(".ce-ws-more");
+      const menu = wrap?.querySelector(".ce-ws-more-menu") ?? null;
+      if (!wrap || !menu) return;
+      const opening = !wrap.classList.contains("is-open");
+      closeAllMoreMenus(opening ? wrap : null);
+      wrap.classList.toggle("is-open", opening);
+      moreBtn.setAttribute("aria-expanded", String(opening));
+      menu.hidden = !opening;
+      return;
+    }
+    const btn7 = raw2?.closest?.("[data-ws-target]");
+    if (!btn7 || !nav.contains(btn7)) return;
+    ev.stopPropagation?.();
+    if (btn7.disabled) return;
+    const target = btn7.dataset.wsTarget || "";
+    if (!target) return;
+    if (target === current) {
+      closeAllMoreMenus();
+      return;
+    }
+    triggerSwitch(target);
+  });
+  if (select) {
+    select.addEventListener("change", (ev) => {
+      ev.stopPropagation?.();
+      const next = select.value;
+      if (!next || next === current) {
+        select.value = current;
+        return;
+      }
+      const meta = ALL_ITEMS_BY_ID.get(next);
+      if (!meta || !isTargetAllowed(meta, !!handlers.isEnabled())) {
+        select.value = current;
+        return;
+      }
+      triggerSwitch(next);
+    });
+  }
+  return nav;
+}
+function refreshWorkspaceNavs() {
+  if (typeof document === "undefined" || !activeHandlers) return;
+  const slots = document.querySelectorAll("[data-ws-current].ce-ws-slot, [data-ws-current].cg-ws-slot, [data-ws-current].ci-ws-slot");
+  for (const slot of slots) {
+    const cur = slot.dataset.wsCurrent;
+    if (cur) mountWorkspaceNav(slot, cur);
+  }
+}
+
 // src/hosts/sillytavern/monitor-style.ts
 var style = `
 #ce-monitor {--bg:var(--ce-bg);--card:var(--ce-card);--ink:var(--ce-ink);--muted:var(--ce-muted);--line:var(--ce-line);--mint:var(--ce-good);--blue:var(--ce-accent);--red:var(--ce-bad);--gold:var(--ce-caution);
@@ -86687,7 +87585,21 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 #ce-monitor button:focus-visible,#ce-monitor summary:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
 #ce-monitor button:disabled{opacity:.5;cursor:default}
 #ce-monitor header,#ce-monitor footer,#ce-monitor .bar{display:flex;align-items:center;gap:10px;flex-shrink:0}
-#ce-monitor header{padding:17px 20px 13px;justify-content:space-between}
+#ce-monitor header{padding:17px 20px 13px;justify-content:space-between;position:relative;z-index:20;overflow:visible}
+#ce-monitor header>div:first-child{margin-right:auto;min-width:0}
+#ce-monitor .ce-ws-slot{display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;position:relative;z-index:25}
+#ce-monitor .ce-ws-nav{display:inline-flex;align-items:center;min-width:0;max-width:100%}
+#ce-monitor .ce-ws-desktop{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:11px;background:color-mix(in srgb,var(--ce-bg) 72%,var(--ce-panel));border:1px solid var(--ce-line)}
+#ce-monitor .ce-ws-nav .ce-ws-btn{min-width:0;min-height:30px;height:30px;padding:0 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:12.5px;font-weight:550;line-height:1.2;white-space:nowrap}
+#ce-monitor .ce-ws-nav .ce-ws-btn:hover:not(:disabled){background:var(--ce-raised);color:var(--ink);border-color:var(--ce-line)}
+#ce-monitor .ce-ws-nav .ce-ws-btn.is-active,#ce-monitor .ce-ws-nav .ce-ws-btn[aria-current="page"],#ce-monitor .ce-ws-nav .ce-ws-more-btn.is-active{background:var(--ce-selected);color:var(--ce-accent);border-color:color-mix(in srgb,var(--ce-accent) 55%,var(--ce-line));font-weight:700}
+#ce-monitor .ce-ws-nav .ce-ws-btn.is-disabled,#ce-monitor .ce-ws-nav .ce-ws-btn:disabled{opacity:.42;cursor:not-allowed}
+#ce-monitor .ce-ws-more{position:relative;display:inline-flex;align-items:center}
+#ce-monitor .ce-ws-more-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:120;min-width:176px;max-width:min(240px,calc(100vw - 24px));padding:5px;border-radius:12px;background:var(--ce-panel);border:1px solid var(--ce-border);box-shadow:0 12px 32px var(--ce-shadow);display:flex;flex-direction:column;gap:2px}
+#ce-monitor .ce-ws-nav .ce-ws-more-item{display:flex;align-items:center;justify-content:flex-start;width:100%;min-width:0;min-height:34px;height:auto;padding:6px 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);font-size:13px;font-weight:500;text-align:left;white-space:nowrap}
+#ce-monitor .ce-ws-nav .ce-ws-more-item:hover:not(:disabled){background:var(--ce-raised);border-color:var(--ce-line);color:var(--ink)}
+#ce-monitor .ce-ws-nav .ce-ws-more-item.is-active,#ce-monitor .ce-ws-nav .ce-ws-more-item[aria-current="page"]{background:var(--ce-selected);color:var(--ce-accent);border-color:color-mix(in srgb,var(--ce-accent) 45%,var(--ce-line));font-weight:700}
+#ce-monitor .ce-ws-select{display:none}
 #ce-monitor .title{font-weight:720;font-size:19px;letter-spacing:.3px;display:flex;align-items:center;gap:9px}
 #ce-monitor .title svg{width:23px;height:23px;color:var(--ce-accent);flex:none}
 #ce-monitor .small{color:var(--muted);font-size:12px}
@@ -86748,9 +87660,14 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 #ce-monitor .tool button{font-size:13px;margin-left:auto}
 #ce-monitor :is(.kinds,.tool) button[aria-pressed=true]{border-color:var(--ce-accent);color:var(--ce-accent);background:var(--ce-selected)}
 #ce-monitor footer{background:var(--ce-panel)}
+@media(max-width:760px){
+#ce-monitor .ce-ws-desktop{display:none}
+#ce-monitor .ce-ws-select{display:inline-flex;align-items:center;width:auto;min-width:0;max-width:142px;min-height:36px;height:36px;padding:4px 20px 4px 8px;border-radius:9px;border:1px solid var(--ce-border);background:var(--ce-raised);color:var(--ink);font:600 13px/1.25 var(--ce-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+}
 @media(max-width:650px),(max-height:520px){
-#ce-monitor header{padding:10px 12px 7px}
-#ce-monitor .title{font-size:17px}
+#ce-monitor header{padding:10px 12px 7px;gap:6px}
+#ce-monitor .title{font-size:16px;gap:6px;white-space:nowrap}
+#ce-monitor .ce-ws-select{max-width:118px;font-size:12.5px}
 #ce-monitor .cm-backfill-slot{margin:0 12px 8px}
 #ce-monitor .cm-backfill-banner{padding:9px 11px;gap:6px}
 #ce-monitor .cm-backfill-head{font-size:13px}
@@ -86775,6 +87692,11 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 #ce-monitor footer button{flex:1;font-size:13px;padding:7px}
 #ce-monitor footer .primary{flex:1.7}
 }
+@media(max-width:360px){
+#ce-monitor .title{font-size:14.5px}
+#ce-monitor .title svg{display:none}
+#ce-monitor .ce-ws-select{max-width:104px;font-size:12px;padding:3px 14px 3px 6px}
+}
 @media(max-height:520px){
  #ce-monitor{height:100dvh;border-radius:0}
  #ce-monitor header{padding-block:2px}
@@ -86790,7 +87712,7 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 `;
 
 // src/hosts/sillytavern/monitor-ui.ts
-var esc9 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc10 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var stamp2 = (ms) => new Date(ms).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 var memory = /^(db_|lane_|vector_|assets|reduce|review_reduce|delivery|protect|select|terms|retrieve|review_lookup|assemble|recall|skip)/;
 var pending = (e) => e.steps.filter((s) => s.state === "pending");
@@ -86805,9 +87727,9 @@ function stepRow(s, i, e, opened) {
     caption(s) ? "\n\u4E8B\u4EF6\u6807\u9898\uFF08\u53EA\u5728\u672C\u9875\u663E\u793A\uFF0C\u4E0D\u5199\u5165\u62A5\u544A\uFF09\n" + caption(s) : ""
   ].filter(Boolean).join("\n");
   return `<details class="step" data-state="${s.state}" data-index="${i}" ${opened ? "open" : ""}>
-    <summary class="summary"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${esc9(label3(s.key))}${s.attempt ? " \xB7 \u7B2C" + s.attempt + "\u6B21" : ""}</span>
+    <summary class="summary"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${esc10(label3(s.key))}${s.attempt ? " \xB7 \u7B2C" + s.attempt + "\u6B21" : ""}</span>
     <span class="state">${states[s.state]}</span><span class="time" ${s.ms == null ? 'data-since="' + (e.started + s.at) + '"' : ""}>${duration(s.ms ?? Date.now() - e.started - s.at)}</span></summary>
-    <div class="sub">${esc9(detail)}</div></details>`;
+    <div class="sub">${esc10(detail)}</div></details>`;
 }
 function calls(e) {
   const count2 = (k) => e.calls.reduce((n, c) => n + (c[k] ?? 0), 0);
@@ -86816,8 +87738,8 @@ function calls(e) {
   const total = `<div class="box"><b>\u5DF2\u89C2\u5BDF\u5230 ${e.calls.length} \u6B21\u8BF7\u6C42</b>
 \u8F93\u5165 ${amount(e.calls.some((c) => c.input != null) ? count2("input") : void 0)} \xB7 \u8F93\u51FA ${amount(e.calls.some((c) => c.output != null) ? count2("output") : void 0)} Token
 ${prices === e.calls.length ? "\u8D39\u7528\u672A\u8FD4\u56DE" : "\u5DF2\u77E5\u8D39\u7528 " + money2(count2("usd")) + (e.calls.some((c) => c.estimated) ? "\uFF08\u542B\u4F30\u7B97\uFF09" : "") + " \xB7 " + prices + " \u6B21\u672A\u62A5\u4EF7"} \xB7 ${missing} \u6B21\u7528\u91CF\u672A\u8FD4\u56DE</div>`;
-  return (e.calls.length ? total : '<div class="box">\u6682\u65E0\u6A21\u578B\u8BF7\u6C42\u8BB0\u5F55</div>') + e.calls.map((c, i) => `<div class="box"><b>${i + 1}\u3000${esc9(label3(c.key))}</b> <span class="small">+${c.at} ms</span>${c.ms == null && !e.ended ? ' \xB7 <span data-since="' + (e.started + c.at) + '">' + duration(Date.now() - e.started - c.at) + "</span>" : ""}
-${esc9(describeCall(c))}</div>`).join("") + (e.metrics ? '<div class="small">' + esc9(e.metrics) + "</div>" : "");
+  return (e.calls.length ? total : '<div class="box">\u6682\u65E0\u6A21\u578B\u8BF7\u6C42\u8BB0\u5F55</div>') + e.calls.map((c, i) => `<div class="box"><b>${i + 1}\u3000${esc10(label3(c.key))}</b> <span class="small">+${c.at} ms</span>${c.ms == null && !e.ended ? ' \xB7 <span data-since="' + (e.started + c.at) + '">' + duration(Date.now() - e.started - c.at) + "</span>" : ""}
+${esc10(describeCall(c))}</div>`).join("") + (e.metrics ? '<div class="small">' + esc10(e.metrics) + "</div>" : "");
 }
 async function clipboard(text2, parent) {
   try {
@@ -87043,6 +87965,7 @@ var MonitorCenter = class {
     d.innerHTML = `<style>${style}</style>
       <header><div><div class="title">${symbol("monitor")}\u8FD0\u884C\u76D1\u63A7\u4E2D\u5FC3</div>
         <div class="small">\u5F53\u524D\u68C0\u67E5\u70B9 \xB7 \u672C\u673A\u8BB0\u5F55</div></div>
+        <div class="ce-ws-slot"></div>
         <button class="close" data-do="close" aria-label="\u5173\u95ED\u76D1\u63A7">${symbol("close")}</button></header>
       <div class="cm-backfill-slot" hidden></div>
       <div class="bar" role="status"></div>
@@ -87055,7 +87978,9 @@ var MonitorCenter = class {
       <div class="body" tabindex="0"></div>
       <footer><div class="small feedback" role="status">\u5DF2\u8FC7\u6EE4\u5E38\u89C1\u51ED\u636E\uFF0C\u9519\u8BEF\u5F15\u6587\u53EF\u80FD\u542B\u5267\u60C5\u3002</div>
       <button data-do="preview">\u9884\u89C8</button><button data-do="download">\u4E0B\u8F7D TXT</button><button class="primary" data-do="copy">${symbol("copy")}\u590D\u5236\u5B8C\u6574\u8BCA\u65AD</button></footer>`;
-    const sort = d.querySelector("select");
+    mountWorkspaceNav(d.querySelector(".ce-ws-slot"), "monitor");
+    const fallbackSort = d.querySelector("select");
+    const sort = d.querySelector(".tool select") ?? (fallbackSort && !fallbackSort.classList?.contains?.("ce-ws-select") ? fallbackSort : null);
     sort.value = this.order;
     sort.onchange = () => {
       this.order = sort.value;
@@ -87064,6 +87989,7 @@ var MonitorCenter = class {
       d.querySelector(".body").scrollTop = 0;
     };
     d.addEventListener("click", (evt) => {
+      if (evt.target?.closest?.(".ce-ws-slot")) return;
       const b = evt.target?.closest("button");
       if (b) void this.click(b);
     });
@@ -87162,11 +88088,11 @@ var MonitorCenter = class {
     }
     slot.hidden = false;
     slot.innerHTML = `<section class="cm-backfill-banner" aria-live="polite">
-      <div class="cm-backfill-head"><span>${esc9(view.headline)}</span></div>
-      <div class="cm-backfill-bar" role="progressbar" aria-label="${esc9(view.ariaLabel)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${view.percent}">
+      <div class="cm-backfill-head"><span>${esc10(view.headline)}</span></div>
+      <div class="cm-backfill-bar" role="progressbar" aria-label="${esc10(view.ariaLabel)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${view.percent}">
         <div class="cm-backfill-fill" style="width:${view.percent}%"></div>
       </div>
-      <div class="cm-backfill-meta">${esc9(view.meta)}</div>
+      <div class="cm-backfill-meta">${esc10(view.meta)}</div>
     </section>`;
   }
   render() {
@@ -87189,7 +88115,7 @@ var MonitorCenter = class {
     kinds2.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === this.historyFilter)));
     const expanded = new Map(same ? [...body2.querySelectorAll("details[data-index]")].map((n) => [Number(n.dataset.index), n.open]) : []);
     const wasRunning = !!d.querySelector(".bar [data-since]");
-    const nav = d.querySelectorAll("nav button");
+    const nav = d.querySelectorAll('nav[aria-label="\u76D1\u63A7\u89C6\u56FE"] button');
     nav.forEach((b, i) => b.setAttribute("aria-pressed", String(this.tab === i && !this.preview)));
     d.querySelectorAll("footer button").forEach((b) => {
       b.disabled = !e;
@@ -87197,15 +88123,15 @@ var MonitorCenter = class {
     d.querySelector('[data-do="preview"]').textContent = this.preview ? "\u8FD4\u56DE" : "\u9884\u89C8";
     const bar = d.querySelector(".bar");
     if (!e) {
-      bar.innerHTML = '<div><div class="headline ok">\u7B49\u5F85\u7B2C\u4E00\u6761\u8BB0\u5F55</div><div class="small">' + esc9(this.status()) + "</div></div>";
+      bar.innerHTML = '<div><div class="headline ok">\u7B49\u5F85\u7B2C\u4E00\u6761\u8BB0\u5F55</div><div class="small">' + esc10(this.status()) + "</div></div>";
       body2.innerHTML = '<div class="box"><b>\u53D1\u6D88\u606F\u540E\uFF0C\u70B9\u8FD9\u91CC\u770B\u5B9E\u65F6\u8FDB\u5EA6</b>\n\u4ECE\u8BFB\u53D6\u8F93\u5165\u5230\u4FDD\u5B58\u56DE\u590D\uFF0C\u6BCF\u4E2A\u5B9E\u9645\u6267\u884C\u7684\u6B65\u9AA4\u90FD\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002\u4E5F\u53EF\u4EE5\u5148\u5728\u300C\u4E16\u754C\u7EC7\u673A \u2192 \u8BB0\u5FC6\u534F\u4F5C\u300D\u91CC\u70B9\u300C\u4EC5\u67E5\u6570\u636E\u5E93\u300D\uFF0C\u67E5\u770B\u4E00\u6B21\u4E0D\u8C03\u7528\u6A21\u578B\u7684\u68C0\u7D22\u3002</div><div class="small">\u76D1\u63A7\u4ECE\u672C\u7248\u542F\u7528\u540E\u5F00\u59CB\u8BB0\u5F55\u3002' + (this.storageFailed ? "\u6D4F\u89C8\u5668\u6682\u65F6\u65E0\u6CD5\u4FDD\u5B58\u5386\u53F2\u3002" : "\u672C\u6D4F\u89C8\u5668\u6700\u591A\u4FDD\u7559 20 \u6B21\u8BB0\u5F55\u3002") + "</div>";
       return;
     }
     const live = pending(e), primary = live.at(-1), issues = e.steps.filter(issue).length;
     const state3 = stopped(e) ? "failed" : e.ended ? e.steps.some(issue) ? "fallback" : "ok" : "pending";
     bar.dataset.state = state3;
-    bar.innerHTML = `<div data-state="${state3}"><div class="headline tone">${esc9(outcome(e))}${primary ? " \xB7 " + esc9(label3(primary.key)) : stopped(e) && e.stop ? " \xB7 " + esc9(label3(e.stop)) : ""}</div>
-      <div class="small"><span>${esc9(opName(e.op))}</span><span> \xB7 ${esc9(stamp2(e.started))} \xB7 ${e.steps.length} \u6B65${live.length ? " \xB7 " + live.length + " \u9879\u8FDB\u884C\u4E2D" : ""}${issues ? " \xB7 " + issues + " \u9879\u5F02\u5E38" : ""}</span></div></div>
+    bar.innerHTML = `<div data-state="${state3}"><div class="headline tone">${esc10(outcome(e))}${primary ? " \xB7 " + esc10(label3(primary.key)) : stopped(e) && e.stop ? " \xB7 " + esc10(label3(e.stop)) : ""}</div>
+      <div class="small"><span>${esc10(opName(e.op))}</span><span> \xB7 ${esc10(stamp2(e.started))} \xB7 ${e.steps.length} \u6B65${live.length ? " \xB7 " + live.length + " \u9879\u8FDB\u884C\u4E2D" : ""}${issues ? " \xB7 " + issues + " \u9879\u5F02\u5E38" : ""}</span></div></div>
       ${this.selected && this.latest !== e ? '<button data-do="latest">\u56DE\u5230\u6700\u65B0</button>' : ""}
       <div class="bigtime" ${e.ended ? "" : 'data-since="' + e.started + '"'}>${duration((e.ended ?? Date.now()) - e.started)}</div>`;
     if (this.preview) {
@@ -87217,9 +88143,9 @@ var MonitorCenter = class {
     let html = "";
     if (this.tab === 3) {
       html = '<div class="box small">' + (this.storageFailed ? "\u5F53\u524D\u6D4F\u89C8\u5668\u5B58\u50A8\u4E0D\u53EF\u7528\uFF0C\u53EA\u80FD\u67E5\u770B\u672C\u9875\u8BB0\u5F55\u3002" : "\u6B64\u6D4F\u89C8\u5668\u4FDD\u7559\u6700\u8FD1 20 \u6B21\u64CD\u4F5C\u3002\u5207\u6362\u8BB0\u5F55\u540E\uFF0C\u5E95\u90E8\u6309\u94AE\u5BFC\u51FA\u9009\u4E2D\u7684\u64CD\u4F5C\u3002") + "</div>";
-      const history2 = this.entries.map((r, i) => this.historyFilter !== "\u5168\u90E8" && historyKind(r.op) !== this.historyFilter ? "" : `<button class="history" data-history="${i}" data-entry="${esc9(r.id)}">${r.id === this.entry?.id ? '<i aria-label="\u5F53\u524D\u8BB0\u5F55"></i>' : ""}<span><b>${esc9(opName(r.op))} \xB7 ${esc9(stamp2(r.started))}</b>
-        <span class="small">${r.steps.length} \u6B65 \xB7 \u7248\u672C ${esc9(r.revision)} \xB7 ${duration((r.ended ?? Date.now()) - r.started)}</span></span>
-        <span class="tone" style="color:${stopped(r) ? "var(--red)" : r.steps.some(issue) ? "var(--gold)" : "var(--mint)"}">${esc9(outcome(r))} \u203A</span></button>`).join("");
+      const history2 = this.entries.map((r, i) => this.historyFilter !== "\u5168\u90E8" && historyKind(r.op) !== this.historyFilter ? "" : `<button class="history" data-history="${i}" data-entry="${esc10(r.id)}">${r.id === this.entry?.id ? '<i aria-label="\u5F53\u524D\u8BB0\u5F55"></i>' : ""}<span><b>${esc10(opName(r.op))} \xB7 ${esc10(stamp2(r.started))}</b>
+        <span class="small">${r.steps.length} \u6B65 \xB7 \u7248\u672C ${esc10(r.revision)} \xB7 ${duration((r.ended ?? Date.now()) - r.started)}</span></span>
+        <span class="tone" style="color:${stopped(r) ? "var(--red)" : r.steps.some(issue) ? "var(--gold)" : "var(--mint)"}">${esc10(outcome(r))} \u203A</span></button>`).join("");
       html += history2 || '<div class="box small">\u5C1A\u65E0\u8FD9\u7C7B\u8BB0\u5F55</div>';
     } else if (this.tab === 1) html = calls(e);
     else {
@@ -87227,9 +88153,9 @@ var MonitorCenter = class {
       if (this.tab === 0) {
         if (problem2 || e.reason) {
           const tagHint = isTagOrThinkingIssue(e) && this.onOpenPrompts ? ' <button class="jump" data-do="open-prompts">\u53BB\u63D0\u793A\u8BCD\u7BA1\u7406\u8C03\u6574\u6807\u7B7E \u203A</button>' : "";
-          html += `<div class="box ${stopped(e) ? "problem" : "warn"}">${e.reason ? "<b>\u505C\u6B62\u4F4D\u7F6E \xB7 " + esc9(label3(e.stop || "operation")) + "</b>\n" + esc9(humanizeDetail(e.reason).slice(0, 360)) + "\n" : ""}${problem2 ? "<b>" + (problem2.state === "fixed" ? "\u9996\u6B21\u4FEE\u6B63" : "\u9996\u6B21\u5F02\u5E38") + " \xB7 #" + (first + 1) + " " + esc9(label3(problem2.key)) + "</b>\n" + esc9(humanizeDetail(problem2.detail || "").slice(0, 260)) + '\n<button class="jump" data-do="jump">\u5B9A\u4F4D\u8FD9\u4E00\u6B65 \u2193</button>' + tagHint : ""}</div>`;
+          html += `<div class="box ${stopped(e) ? "problem" : "warn"}">${e.reason ? "<b>\u505C\u6B62\u4F4D\u7F6E \xB7 " + esc10(label3(e.stop || "operation")) + "</b>\n" + esc10(humanizeDetail(e.reason).slice(0, 360)) + "\n" : ""}${problem2 ? "<b>" + (problem2.state === "fixed" ? "\u9996\u6B21\u4FEE\u6B63" : "\u9996\u6B21\u5F02\u5E38") + " \xB7 #" + (first + 1) + " " + esc10(label3(problem2.key)) + "</b>\n" + esc10(humanizeDetail(problem2.detail || "").slice(0, 260)) + '\n<button class="jump" data-do="jump">\u5B9A\u4F4D\u8FD9\u4E00\u6B65 \u2193</button>' + tagHint : ""}</div>`;
         }
-      } else html += '<div class="box small">\u5F53\u524D\u8FDE\u63A5 \xB7 ' + esc9(this.status()) + "\n\u4EE5\u4E0B\u4E3A\u6240\u9009\u64CD\u4F5C\u5F53\u65F6\u7684\u7B5B\u9009\u548C\u7CBE\u7B80\u8BB0\u5F55\u3002</div>";
+      } else html += '<div class="box small">\u5F53\u524D\u8FDE\u63A5 \xB7 ' + esc10(this.status()) + "\n\u4EE5\u4E0B\u4E3A\u6240\u9009\u64CD\u4F5C\u5F53\u65F6\u7684\u7B5B\u9009\u548C\u7CBE\u7B80\u8BB0\u5F55\u3002</div>";
       const groups3 = ["\u8FDB\u884C\u4E2D", "\u9700\u8981\u5904\u7406", "\u91CD\u8BD5\u3001\u56DE\u9000\u4E0E\u4FEE\u6B63", "\u5DF2\u7ED3\u675F"];
       let last2 = -1;
       const rows = progressRows(e, this.order).map(({ s, i, group }) => {
@@ -87239,7 +88165,7 @@ var MonitorCenter = class {
         return heading2 + stepRow(s, i, e, expanded.get(i) ?? (this.tab === 2 || this.problemsOnly));
       }).join("");
       html += rows || '<div class="box">\u5F53\u524D\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u6B65\u9AA4</div>';
-      if (this.tab === 0 && e.notes.length) html += '<div class="box small">' + esc9(e.notes.join("\n")) + "</div>";
+      if (this.tab === 0 && e.notes.length) html += '<div class="box small">' + esc10(e.notes.join("\n")) + "</div>";
     }
     body2.innerHTML = html;
     if (same && focus2) body2.querySelector('[data-index="' + focus2 + '"] summary')?.focus({ preventScroll: true });
@@ -89034,14 +89960,14 @@ function extractPayloads(raw2) {
 function checkBraceDepth(text2, maxDepth) {
   let depth = 0;
   let inStr = null;
-  let esc26 = false;
+  let esc27 = false;
   for (let i = 0; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc26) {
-        esc26 = false;
+      if (esc27) {
+        esc27 = false;
       } else if (ch === "\\") {
-        esc26 = true;
+        esc27 = true;
       } else if (ch === inStr) {
         inStr = null;
       }
@@ -89195,21 +90121,21 @@ var RelaxedJsonParser = class {
       if (ch === quote2) return out;
       if (ch === "\\") {
         if (this.pos >= this.len) return null;
-        const esc26 = this.src[this.pos++];
-        if (esc26 === '"' || esc26 === "'" || esc26 === "\\" || esc26 === "/") out += esc26;
-        else if (esc26 === "b") out += "\b";
-        else if (esc26 === "f") out += "\f";
-        else if (esc26 === "n") out += "\n";
-        else if (esc26 === "r") out += "\r";
-        else if (esc26 === "t") out += "	";
-        else if (esc26 === "u") {
+        const esc27 = this.src[this.pos++];
+        if (esc27 === '"' || esc27 === "'" || esc27 === "\\" || esc27 === "/") out += esc27;
+        else if (esc27 === "b") out += "\b";
+        else if (esc27 === "f") out += "\f";
+        else if (esc27 === "n") out += "\n";
+        else if (esc27 === "r") out += "\r";
+        else if (esc27 === "t") out += "	";
+        else if (esc27 === "u") {
           const hex = this.src.slice(this.pos, this.pos + 4);
           if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
           out += String.fromCharCode(parseInt(hex, 16));
           this.pos += 4;
-        } else if (esc26 === "\n") {
+        } else if (esc27 === "\n") {
         } else {
-          out += esc26;
+          out += esc27;
         }
       } else {
         if (ch === "\n" || ch === "\r") return null;
@@ -89413,16 +90339,16 @@ function tryParseRelaxedJson(text2, budget) {
 }
 function stripYamlComment(line2) {
   let quote2 = null;
-  let esc26 = false;
+  let esc27 = false;
   for (let i = 0; i < line2.length; i++) {
     const ch = line2[i];
     if (quote2) {
-      if (quote2 === '"' && esc26) {
-        esc26 = false;
+      if (quote2 === '"' && esc27) {
+        esc27 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc26 = true;
+        esc27 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -89446,16 +90372,16 @@ function hasYamlAnchorOrAlias(rawLines) {
   for (const rawLine of rawLines) {
     const line2 = stripYamlComment(rawLine);
     let quote2 = null;
-    let esc26 = false;
+    let esc27 = false;
     for (let i = 0; i < line2.length; i++) {
       const ch = line2[i];
       if (quote2) {
-        if (quote2 === '"' && esc26) {
-          esc26 = false;
+        if (quote2 === '"' && esc27) {
+          esc27 = false;
           continue;
         }
         if (quote2 === '"' && ch === "\\") {
-          esc26 = true;
+          esc27 = true;
           continue;
         }
         if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -89488,17 +90414,17 @@ function hasYamlAnchorOrAlias(rawLines) {
 }
 function splitYamlKeyValue(segment) {
   let quote2 = null;
-  let esc26 = false;
+  let esc27 = false;
   let colonIdx = -1;
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i];
     if (quote2) {
-      if (quote2 === '"' && esc26) {
-        esc26 = false;
+      if (quote2 === '"' && esc27) {
+        esc27 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc26 = true;
+        esc27 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && segment[i + 1] === "'") {
@@ -89565,16 +90491,16 @@ function parseYamlScalar(raw2, budget) {
 function flowBalanceDelta(s) {
   let delta = 0;
   let quote2 = null;
-  let esc26 = false;
+  let esc27 = false;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (quote2) {
-      if (quote2 === '"' && esc26) {
-        esc26 = false;
+      if (quote2 === '"' && esc27) {
+        esc27 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc26 = true;
+        esc27 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && s[i + 1] === "'") {
@@ -91222,21 +92148,21 @@ function parseJsStringLiteral(src, start2, end) {
       return { kind: "dynamic", value: "", end: tmplEnd };
     }
     if (ch === 92 && i + 1 < end) {
-      const esc26 = src.charCodeAt(i + 1);
+      const esc27 = src.charCodeAt(i + 1);
       let decoded = "";
       let advance = 2;
-      if (esc26 === 110) decoded = "\n";
-      else if (esc26 === 114) decoded = "\r";
-      else if (esc26 === 116) decoded = "	";
-      else if (esc26 === 98) decoded = "\b";
-      else if (esc26 === 102) decoded = "\f";
-      else if (esc26 === 118) decoded = "\v";
-      else if (esc26 === 48) decoded = "\0";
-      else if (esc26 === 10) decoded = "";
-      else if (esc26 === 13) {
+      if (esc27 === 110) decoded = "\n";
+      else if (esc27 === 114) decoded = "\r";
+      else if (esc27 === 116) decoded = "	";
+      else if (esc27 === 98) decoded = "\b";
+      else if (esc27 === 102) decoded = "\f";
+      else if (esc27 === 118) decoded = "\v";
+      else if (esc27 === 48) decoded = "\0";
+      else if (esc27 === 10) decoded = "";
+      else if (esc27 === 13) {
         decoded = "";
         if (i + 2 < end && src.charCodeAt(i + 2) === 10) advance = 3;
-      } else if (esc26 === 120 && i + 3 < end) {
+      } else if (esc27 === 120 && i + 3 < end) {
         const h1 = src.charCodeAt(i + 2);
         const h2 = src.charCodeAt(i + 3);
         if (isHexDigit(h1) && isHexDigit(h2)) {
@@ -91245,7 +92171,7 @@ function parseJsStringLiteral(src, start2, end) {
         } else {
           decoded = "x";
         }
-      } else if (esc26 === 117) {
+      } else if (esc27 === 117) {
         if (i + 2 < end && src.charCodeAt(i + 2) === 123) {
           const closeBrace = src.indexOf("}", i + 3);
           if (closeBrace !== -1 && closeBrace < end && closeBrace - (i + 3) >= 1 && closeBrace - (i + 3) <= 6) {
@@ -95098,7 +96024,7 @@ var KIND_BADGE = {
   validation: "\u683C\u5F0F\u6821\u9A8C",
   generic: "\u6267\u884C\u5F02\u5E38"
 };
-function esc10(value) {
+function esc11(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 var SAFE_ATTR_NAME = /^(?:data-[a-z0-9_-]+|aria-[a-z0-9_-]+|id|name|value|title|disabled)$/i;
@@ -95114,7 +96040,7 @@ function safeAttr(rawAttr) {
     if (name4.toLowerCase() === "disabled") {
       parts2.push("disabled");
     } else if (val !== void 0) {
-      parts2.push(`${name4}="${esc10(val)}"`);
+      parts2.push(`${name4}="${esc11(val)}"`);
     } else {
       parts2.push(`${name4}=""`);
     }
@@ -95284,7 +96210,7 @@ function renderActions(actions, containerClass, btnClass) {
   const buttons = actions.filter((a) => a && a.label).map((a) => {
     const attrs = safeAttr(a.attr);
     const cls = `${btnClass}${a.primary ? " ce-btn-primary" : ""}`;
-    return `<button type="button" class="${cls}"${attrs ? " " + attrs : ""}>${esc10(a.label)}</button>`;
+    return `<button type="button" class="${cls}"${attrs ? " " + attrs : ""}>${esc11(a.label)}</button>`;
   }).join("");
   return buttons ? `<div class="${containerClass}">${buttons}</div>` : "";
 }
@@ -95304,15 +96230,15 @@ function renderErrorCard(err, opts) {
   const headline = formatErrorHeadline(opts?.titlePrefix, info.title);
   const actionsHtml = renderActions(opts?.actions, "ce-err-actions", "ce-err-btn");
   const rawContent = info.raw || "\u65E0\u9644\u52A0\u539F\u59CB\u62A5\u9519\u4FE1\u606F\u3002";
-  return `<div class="ce-err-card${opts?.compact ? " ce-err-compact" : ""}" data-err-kind="${esc10(info.kind)}" role="alert">
+  return `<div class="ce-err-card${opts?.compact ? " ce-err-compact" : ""}" data-err-kind="${esc11(info.kind)}" role="alert">
   <div class="ce-err-head">
-    <span class="ce-err-badge">${esc10(KIND_BADGE[info.kind])}</span>
-    <strong class="ce-err-title">${esc10(headline)}</strong>
+    <span class="ce-err-badge">${esc11(KIND_BADGE[info.kind])}</span>
+    <strong class="ce-err-title">${esc11(headline)}</strong>
   </div>
-  <p class="ce-err-reason">${esc10(info.reason)}</p>
-  <p class="ce-err-suggestion">\u5904\u7406\u5EFA\u8BAE\uFF1A${esc10(info.suggestion)}</p>
+  <p class="ce-err-reason">${esc11(info.reason)}</p>
+  <p class="ce-err-suggestion">\u5904\u7406\u5EFA\u8BAE\uFF1A${esc11(info.suggestion)}</p>
   ${actionsHtml}
-  <details class="ce-err-raw"><summary>\u67E5\u770B\u539F\u59CB\u62A5\u9519\u8BE6\u60C5</summary><pre>${esc10(rawContent)}</pre></details>
+  <details class="ce-err-raw"><summary>\u67E5\u770B\u539F\u59CB\u62A5\u9519\u8BE6\u60C5</summary><pre>${esc11(rawContent)}</pre></details>
 </div>`;
 }
 function renderEmptyState(opts) {
@@ -95321,8 +96247,8 @@ function renderEmptyState(opts) {
   const actionsHtml = renderActions(opts.actions, "ce-empty-actions", "ce-empty-btn");
   return `<div class="ce-empty-state" role="status">
   <div class="ce-empty-icon">${symbol(iconName)}</div>
-  <strong class="ce-empty-title">${esc10(opts.title)}</strong>
-  <p class="ce-empty-desc">${esc10(opts.desc)}</p>
+  <strong class="ce-empty-title">${esc11(opts.title)}</strong>
+  <p class="ce-empty-desc">${esc11(opts.desc)}</p>
   ${actionsHtml}
 </div>`;
 }
@@ -95335,14 +96261,14 @@ function renderPartialBanner(opts) {
   const tone = running2 ? "is-running" : failed > 0 ? "is-warn" : "is-ok";
   const statusText = running2 ? failed > 0 ? `\u8FDB\u884C\u4E2D \xB7 \u5DF2\u53D1\u73B0 ${failed} \u6BB5\u5931\u8D25` : "\u8FDB\u884C\u4E2D" : failed > 0 ? `\u6709 ${failed} \u6BB5\u5931\u8D25\u5F85\u5904\u7406` : total > 0 && ok >= total ? "\u5168\u90E8\u5B8C\u6210" : "\u672C\u8F6E\u5DF2\u7ED3\u675F";
   const retryAttrs = !running2 && failed > 0 && opts.retryAttr ? safeAttr(opts.retryAttr) : "";
-  const retryBtn = retryAttrs ? `<div class="ce-partial-actions"><button type="button" class="ce-partial-btn ce-btn-primary" ${retryAttrs}>${esc10(
+  const retryBtn = retryAttrs ? `<div class="ce-partial-actions"><button type="button" class="ce-partial-btn ce-btn-primary" ${retryAttrs}>${esc11(
     opts.retryLabel || `\u4EC5\u91CD\u8BD5\u5931\u8D25\u7247\u6BB5\uFF08${failed} \u6BB5\uFF09`
   )}</button></div>` : "";
   return `<div class="ce-partial-bar ${tone}" role="status" data-partial-failed="${failed}">
   <div class="ce-partial-main">
     <div class="ce-partial-head">
-      <strong class="ce-partial-label">${esc10(opts.label)}</strong>
-      <span class="ce-partial-status">${esc10(statusText)}</span>
+      <strong class="ce-partial-label">${esc11(opts.label)}</strong>
+      <span class="ce-partial-status">${esc11(statusText)}</span>
     </div>
     <div class="ce-partial-stats">
       <span>\u6210\u529F <b class="ce-partial-ok">${ok}</b> \u6BB5</span>
@@ -95460,7 +96386,7 @@ function computeSourceBookTogglePlan(rows, draftMuted, editableBooks) {
     enableCount
   };
 }
-var esc11 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc12 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var MVU_PROTECT_RE = /\[InitVar\]|\bstat_data\b|\bgetMvuData\b|\bsetMvuData\b|<\s*\/?\s*(?:UpdateVariable|JSONPatch|StatusPlaceHolder|StatusBar|status_current_variable|initvar)\b/i;
 var MECHANISM_TITLE_RE = /initvar|mvu[_ -]?(?:update|plot|init)|变量更新|变量列表|变量初始化|变量结构|变量格式|状态栏|行动选项|文风|写作风格|叙事风格|排版规则|格式规范|\b(?:status[ _-]?(?:bar|panel|hud|window|box|display|block|widget|format|template|tag|var|variable|update|schema|ui|placeholder)|player[ _-]?status|hud[ _-]?status|(?:action|choice|option|reply)[ _-]?selection|selection[ _-]?(?:bar|panel|menu|box|list|options?|choices?|prompt|format|rules?|tag|ui)|writing[ _-]?style|narrative[ _-]?style|prose[ _-]?style|output[ _-]?format|format(?:ting)?[ _-]?rules?)\b/i;
 var MECHANISM_BARE_TITLE_RE = /^\s*(?:[\[【<])?\s*(?:status|selection|options|choices|hud)\s*(?:[\]】>])?\s*$/i;
@@ -96077,17 +97003,17 @@ async function openLoreManager(host2, engine2, opts) {
       const lockCheck = busy || (r.sourceDisabled || !r.localMuteSupported) && !checked;
       return `<article class="ce-lm-item ${checked ? "is-muted" : ""} ${r.sourceDisabled || !r.localMuteSupported ? "is-off" : ""}">
           <label class="ce-lm-check">
-            <input type="checkbox" data-key="${esc11(r.key)}" ${checked ? "checked" : ""} ${lockCheck ? "disabled" : ""}>
-            <span class="ce-lm-title"><b>${esc11(r.title)}</b> <small>${esc11(r.book)} \xB7 #${esc11(r.uid)}${r.constant ? " \xB7 \u5E38\u9A7B" : ""}</small></span>
+            <input type="checkbox" data-key="${esc12(r.key)}" ${checked ? "checked" : ""} ${lockCheck ? "disabled" : ""}>
+            <span class="ce-lm-title"><b>${esc12(r.title)}</b> <small>${esc12(r.book)} \xB7 #${esc12(r.uid)}${r.constant ? " \xB7 \u5E38\u9A7B" : ""}</small></span>
           </label>
           <div class="ce-lm-meta">
-            <span class="${badgeClass}">${esc11(r.categoryLabel)}</span>
+            <span class="${badgeClass}">${esc12(r.categoryLabel)}</span>
             ${stateBadge}
             <small>${r.chars} \u5B57 \xB7 \u7EA6 ${r.tokens} Token</small>
           </div>
           <details class="ce-lm-preview"><summary>\u67E5\u770B\u6B63\u6587\u6458\u5F55\u4E0E\u5224\u65AD\u7406\u7531</summary>
-            <small>${esc11(r.reason)}${r.keys.length ? " \xB7 \u89E6\u53D1\u8BCD\uFF1A" + esc11(r.keys.slice(0, 8).join("\u3001")) : ""}</small>
-            <pre>${esc11(snippet || "\uFF08\u7A7A\u6761\u76EE\uFF09")}</pre>
+            <small>${esc12(r.reason)}${r.keys.length ? " \xB7 \u89E6\u53D1\u8BCD\uFF1A" + esc12(r.keys.slice(0, 8).join("\u3001")) : ""}</small>
+            <pre>${esc12(snippet || "\uFF08\u7A7A\u6761\u76EE\uFF09")}</pre>
           </details>
         </article>`;
     }).join("");
@@ -96130,7 +97056,7 @@ async function openLoreManager(host2, engine2, opts) {
       backedUpBooks = [];
       find("#ce-lm-sub").textContent = `${loaded.title} \xB7 ${loaded.books.length} \u672C\u4E16\u754C\u4E66`;
       const prevBook = bookSel.value;
-      bookSel.innerHTML = '<option value="">\u5168\u90E8\u4E16\u754C\u4E66</option>' + loaded.books.map((b) => `<option value="${esc11(b.name)}">${esc11(b.name)}\uFF08${esc11(b.role)}\uFF09</option>`).join("");
+      bookSel.innerHTML = '<option value="">\u5168\u90E8\u4E16\u754C\u4E66</option>' + loaded.books.map((b) => `<option value="${esc12(b.name)}">${esc12(b.name)}\uFF08${esc12(b.role)}\uFF09</option>`).join("");
       if (prevBook && loaded.books.some((b) => b.name === prevBook)) bookSel.value = prevBook;
       if (loaded.errors.length && rows.length === 0) {
         loadError = buildLoreReadError(
@@ -97428,7 +98354,7 @@ function activePrompts(host2, s) {
   const { keys: keys4, trial } = identity(host2);
   return policyFor(s.promptBook, keys4, trial, host2.getCampaign()?.workshopPanel?.promptNotes);
 }
-var esc12 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc13 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function preview2(engine2, k, p, sub = 0, pacing) {
   if (k === "recall") {
     const l = lanes2[sub];
@@ -97462,13 +98388,13 @@ function openPrompts(host2, engine2, settings) {
         <select id="cp-rule" aria-label="\u672C\u6B65\u9AA4\u65B9\u6848"><option value="">\u8DDF\u968F\u65B9\u6848</option><option value="legacy">\u672C\u9879\u7528\u539F\u7248</option><option value="guided">\u672C\u9879\u7528\u534F\u4F5C\u7248</option></select>
       </div>
       <div class="cp-caption"></div>
-      <div class="cp-pacing" role="radiogroup" aria-label="${esc12(t("pacingTitle"))}">
+      <div class="cp-pacing" role="radiogroup" aria-label="${esc13(t("pacingTitle"))}">
         <div class="cp-pacing-head">
-          <span class="cp-pacing-head-title">${esc12(t("pacingTitle"))}</span>
-          <small class="cp-pacing-scope">${esc12(camp ? t("pacingCurrent") : t("pacingDefault"))}</small>
+          <span class="cp-pacing-head-title">${esc13(t("pacingTitle"))}</span>
+          <small class="cp-pacing-scope">${esc13(camp ? t("pacingCurrent") : t("pacingDefault"))}</small>
         </div>
-        <div class="cp-pacing-grid">${NARRATIVE_PACINGS.map((tier) => `<button type="button" class="cp-pacing-card" data-pacing="${tier}" role="radio" aria-checked="false"><span class="cp-pacing-title">${esc12(t("pacing_" + tier))}</span><span class="cp-pacing-desc">${esc12(t("pacingDesc_" + tier))}</span></button>`).join("")}</div>
-        <small class="cp-pacing-note">${esc12(t("pacingRedline"))}</small>
+        <div class="cp-pacing-grid">${NARRATIVE_PACINGS.map((tier) => `<button type="button" class="cp-pacing-card" data-pacing="${tier}" role="radio" aria-checked="false"><span class="cp-pacing-title">${esc13(t("pacing_" + tier))}</span><span class="cp-pacing-desc">${esc13(t("pacingDesc_" + tier))}</span></button>`).join("")}</div>
+        <small class="cp-pacing-note">${esc13(t("pacingRedline"))}</small>
       </div>
       <div class="cp-editor">
         <label for="cp-note">\u8865\u5145\u89C4\u5219</label><span class="cp-counter"></span>
@@ -97865,7 +98791,7 @@ function openPrompts(host2, engine2, settings) {
 }
 
 // src/hosts/sillytavern/checkup-ui.ts
-var esc13 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc14 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 function collectCheckupItems(input2) {
   const items3 = [];
   const diff = input2.worldbookDiff;
@@ -98129,6 +99055,7 @@ async function openCheckup(host2, engine2, deps) {
   d.setAttribute("aria-label", "\u672C\u5C40\u4E00\u952E\u4F53\u68C0\u4E0E\u81EA\u4FEE\u590D");
   d.innerHTML = `<header>
     <div class="ce-ck-brand">${symbol("inspect")} \u672C\u5C40\u4E00\u952E\u4F53\u68C0\u4E0E\u81EA\u4FEE\u590D</div>
+    <div class="ce-ws-slot"></div>
     <button type="button" data-ck="close" aria-label="\u5173\u95ED">${symbol("close")}</button>
   </header>
   <div class="ce-ck-banner">\u7EAF\u672C\u673A\u89C4\u5219\u4F53\u68C0\uFF080 \u6A21\u578B\u8D39\u7528\uFF09\u3002\u9ED8\u8BA4\u53EA\u4FEE\u6539\u5F53\u524D\u804A\u5929\u914D\u7F6E\uFF0C\u4E0D\u6539\u5168\u5C40\u8BBE\u7F6E\u3001\u5176\u4ED6\u5B58\u6863\u6216\u539F\u4E16\u754C\u4E66\u6587\u4EF6\u3002</div>
@@ -98142,6 +99069,7 @@ async function openCheckup(host2, engine2, deps) {
     </div>
   </footer>`;
   const find = (sel) => d.querySelector(sel);
+  mountWorkspaceNav(d.querySelector(".ce-ws-slot"), "checkup");
   const brandEl = find(".ce-ck-brand");
   const listEl = find("#ce-ck-list");
   const statusEl = find("#ce-ck-status");
@@ -98230,7 +99158,7 @@ async function openCheckup(host2, engine2, deps) {
   function setBusy(next, mode = "") {
     busy = next;
     busyMode = next ? mode : "";
-    const buttons = d.querySelectorAll("button");
+    const buttons = [...d.querySelectorAll("button")].filter((b) => !b.closest(".ce-ws-slot"));
     const checks = d.querySelectorAll('input[type="checkbox"]');
     if (busy) {
       buttons.forEach((b) => {
@@ -98293,7 +99221,7 @@ async function openCheckup(host2, engine2, deps) {
         <span>\u4E25\u683C\u4FDD\u6301\u505C\u7528 ${plan3.totalKeptDisabled} \u6761</span>
         <span>\u8DF3\u8FC7\u672A\u8BB0\u5F55 ${plan3.totalSkippedUnrecorded} \u6761</span>
       </div>
-      ${notes.map((line2) => `<p class="ce-ck-confirm-note">${esc13(line2)}</p>`).join("")}
+      ${notes.map((line2) => `<p class="ce-ck-confirm-note">${esc14(line2)}</p>`).join("")}
       <div class="ce-ck-inline-actions">
         <button type="button" class="ce-ck-primary" data-ck="swapRestoreConfirm" ${confirmDisabled}>\u4E0B\u8F7D\u5907\u4EFD\u5E76\u6062\u590D\u5F00\u5173</button>
         <button type="button" data-ck="swapRestoreCancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
@@ -98370,24 +99298,24 @@ async function openCheckup(host2, engine2, deps) {
               <button type="button" class="ce-ck-primary" data-ck="incrementalSync" ${busy ? "disabled" : ""}>\u4E00\u952E\u589E\u91CF\u540C\u6B65\u5230\u672C\u5C40</button>
             </div>`;
         } else {
-          control = `<span class="ce-ck-done">${esc13(it.actionLabel || "\u5DF2\u5C31\u7EEA")}</span>`;
+          control = `<span class="ce-ck-done">${esc14(it.actionLabel || "\u5DF2\u5C31\u7EEA")}</span>`;
         }
       } else if (it.autoFixable) {
-        control = `<label class="ce-ck-pick"><input type="checkbox" data-pick="${it.id}" ${selected.has(it.id) ? "checked" : ""} ${busy ? "disabled" : ""}><span>${esc13(it.actionLabel)}</span></label>`;
+        control = `<label class="ce-ck-pick"><input type="checkbox" data-pick="${it.id}" ${selected.has(it.id) ? "checked" : ""} ${busy ? "disabled" : ""}><span>${esc14(it.actionLabel)}</span></label>`;
       } else if (it.id === "card_bridge" && it.severity !== "ok") {
-        control = `<button type="button" data-jump="bridge" ${busy ? "disabled" : ""}>${esc13(it.actionLabel)}</button>`;
+        control = `<button type="button" data-jump="bridge" ${busy ? "disabled" : ""}>${esc14(it.actionLabel)}</button>`;
       } else if (it.id === "sql_atlas_sync" && it.severity !== "ok" && lastScan?.dbAtlas?.text) {
-        control = `<button type="button" class="ce-ck-primary" data-jump="sync" ${busy ? "disabled" : ""}>${esc13(it.actionLabel)}</button>`;
+        control = `<button type="button" class="ce-ck-primary" data-jump="sync" ${busy ? "disabled" : ""}>${esc14(it.actionLabel)}</button>`;
       } else {
-        control = `<span class="ce-ck-done">${esc13(it.actionLabel)}</span>`;
+        control = `<span class="ce-ck-done">${esc14(it.actionLabel)}</span>`;
       }
       const confirmHtml = isSwap && pendingRestorePlan ? renderRestoreConfirm(pendingRestorePlan) : "";
       return `<article class="${cardClasses}" data-check-id="${it.id}">
           <div class="ce-ck-head">
             <span class="ce-ck-badge">${icon}</span>
-            <strong>${esc13(it.title)}</strong>
+            <strong>${esc14(it.title)}</strong>
           </div>
-          <p>${esc13(it.detail)}</p>
+          <p>${esc14(it.detail)}</p>
           <div class="ce-ck-foot">${control}</div>
           ${confirmHtml}
         </article>`;
@@ -98961,7 +99889,7 @@ function floatingPosition(root) {
 }
 
 // src/hosts/sillytavern/overview.ts
-var esc14 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc15 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function carried(items3, player) {
   const byId = new Map(items3.map((x) => [x.id, x]));
   return items3.filter((x) => {
@@ -99193,7 +100121,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     el(".co-pulse-text").textContent = showPulse ? `${lwUnread} \u6761\u65B0\u98CE\u95FB` : "";
     el("[data-card]").hidden = !bridge;
     el("[data-bridge] small").textContent = bridge && bridge.floor >= 0 ? "#" + bridge.floor + " \xB7 \u56DE\u590D " + (bridge.swipe + 1) : "";
-    el(".co-variables").innerHTML = bridge?.rows.map((r) => `<div><small>${esc14(r.label)}</small><div>${esc14(r.value ?? "\u672C\u6761\u7F3A\u5931")}</div></div>`).join("") || "";
+    el(".co-variables").innerHTML = bridge?.rows.map((r) => `<div><small>${esc15(r.label)}</small><div>${esc15(r.value ?? "\u672C\u6761\u7F3A\u5931")}</div></div>`).join("") || "";
     el(".co-money").parentElement.hidden = !!bridge?.money;
     el(".co-bag").parentElement.hidden = !!bridge?.items;
     previous = current;
@@ -99208,13 +100136,13 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       el(".co-beat-title").textContent = data.nextBeat.title;
     }
     el("[data-count]").textContent = data?.names ? "\u540C\u884C " + data.names.length + " \u4EBA" : "";
-    el(".co-cast").innerHTML = data?.names?.length ? data.names.map((n) => '<button type="button" class="co-cast-chip" data-cast="' + esc14(n) + '" title="\u70B9\u51FB\u5728\u4E16\u754C\u7EBF\u4E2D\u7B5B\u9009\u8BE5\u89D2\u8272">' + esc14(n) + "</button>").join("") : data?.names ? "\u5F53\u524D\u53EA\u6709\u73A9\u5BB6" : "\u672C\u8F6E\u5C1A\u672A\u786E\u8BA4";
+    el(".co-cast").innerHTML = data?.names?.length ? data.names.map((n) => '<button type="button" class="co-cast-chip" data-cast="' + esc15(n) + '" title="\u70B9\u51FB\u5728\u4E16\u754C\u7EBF\u4E2D\u7B5B\u9009\u8BE5\u89D2\u8272">' + esc15(n) + "</button>").join("") : data?.names ? "\u5F53\u524D\u53EA\u6709\u73A9\u5BB6" : "\u672C\u8F6E\u5C1A\u672A\u786E\u8BA4";
     const cardMoney = data?.player && !bridge?.money && !data.wallets.length && ref?.wallets.length;
     const cardItems = data?.player && !bridge?.items && !data.bag.length && ref?.items.length;
     const source = "\u539F\u5361\u53EA\u8BFB \xB7 #" + ref?.floor;
     el(".co-owner").textContent = !data ? "\u6B63\u5728\u6838\u5BF9\u672C\u5C40\u8BB0\u5F55" : !data.player ? "\u5C1A\u672A\u7ED1\u5B9A\u73A9\u5BB6" : data.player + " \xB7 \u968F\u8EAB " + data.bag.length + " \u9879" + (data.issues ? " \xB7 \u6709\u8BB0\u5F55\u5F85\u6838\u5BF9" : "");
     if (cardItems) el(".co-owner").textContent = source + " \xB7 " + (ref?.limited ? "\u5DF2\u5217\u51FA " : "") + cardItems + " \u79CD\u7269\u54C1";
-    el(".co-money").innerHTML = data?.wallets.length ? data.wallets.map((a) => "<div><span>" + esc14(a.name) + "</span><strong>" + balance(a.cents) + " <small>" + esc14(a.currency) + "</small></strong></div>").join("") : cardMoney ? esc14(source) + ref.wallets.map((w) => "<div><span>" + esc14(w.name) + "</span><strong>" + esc14(w.tag) + "</strong></div>").join("") : data?.player ? "\u672A\u767B\u8BB0\u8D26\u6237\uFF0C\u4F59\u989D\u672A\u77E5" : "\u7B49\u5F85\u672C\u5C40\u8D26\u6237";
+    el(".co-money").innerHTML = data?.wallets.length ? data.wallets.map((a) => "<div><span>" + esc15(a.name) + "</span><strong>" + balance(a.cents) + " <small>" + esc15(a.currency) + "</small></strong></div>").join("") : cardMoney ? esc15(source) + ref.wallets.map((w) => "<div><span>" + esc15(w.name) + "</span><strong>" + esc15(w.tag) + "</strong></div>").join("") : data?.player ? "\u672A\u767B\u8BB0\u8D26\u6237\uFF0C\u4F59\u989D\u672A\u77E5" : "\u7B49\u5F85\u672C\u5C40\u8D26\u6237";
     const activeDebts = data?.debts ?? [];
     el("[data-debts]").hidden = !activeDebts.length || !!bridge?.money;
     el("[data-debts-count]").textContent = activeDebts.length ? activeDebts.length + " \u7B14" : "";
@@ -99222,32 +100150,32 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     el(".co-debts").innerHTML = activeDebts.length ? activeDebts.map((d) => {
       const partyMeta = d.direction === "\u6B20" ? "\u501F\u6B3E\u65B9 " + d.borrowerName + " \u2192 \u51FA\u501F\u65B9 " + d.lenderName : "\u51FA\u501F\u65B9 " + d.lenderName + " \u2192 \u501F\u6B3E\u65B9 " + d.borrowerName;
       const meta = [partyMeta, d.purseName ? "\u8D26\u6237 " + d.purseName : "", d.isExternal ? "\u5916\u90E8\u5F80\u6765" : ""].filter(Boolean).join(" \xB7 ");
-      return `<details data-debt="${esc14(d.id)}" ${expandedDebts.has(d.id) ? "open" : ""}>
-        <summary>${symbol("arrow")}<span class="co-debt-main"><em class="co-debt-dir" data-dir="${d.direction === "\u6B20" ? "owe" : "lend"}">${d.direction}</em><span class="co-debt-who">${esc14(d.counterparty)}</span>${d.isExternal ? '<i class="co-badge-ext">\u5916\u90E8</i>' : ""}${d.terms ? '<i class="co-badge-terms">\u542B\u6761\u6B3E</i>' : ""}</span><b>${balance(d.remaining)}${d.currency ? " <small>" + esc14(d.currency) + "</small>" : ""}</b></summary>
-        <div><p class="co-debt-meta">${esc14(meta)}</p>${d.terms ? '<p class="co-debt-terms">' + esc14(d.terms) + "</p>" : '<p class="co-debt-empty">\u65E0\u9644\u52A0\u6761\u6B3E</p>'}<button type="button" data-debt-open="${esc14(d.id)}">\u524D\u5F80\u501F\u8D37\u7BA1\u7406</button></div></details>`;
+      return `<details data-debt="${esc15(d.id)}" ${expandedDebts.has(d.id) ? "open" : ""}>
+        <summary>${symbol("arrow")}<span class="co-debt-main"><em class="co-debt-dir" data-dir="${d.direction === "\u6B20" ? "owe" : "lend"}">${d.direction}</em><span class="co-debt-who">${esc15(d.counterparty)}</span>${d.isExternal ? '<i class="co-badge-ext">\u5916\u90E8</i>' : ""}${d.terms ? '<i class="co-badge-terms">\u542B\u6761\u6B3E</i>' : ""}</span><b>${balance(d.remaining)}${d.currency ? " <small>" + esc15(d.currency) + "</small>" : ""}</b></summary>
+        <div><p class="co-debt-meta">${esc15(meta)}</p>${d.terms ? '<p class="co-debt-terms">' + esc15(d.terms) + "</p>" : '<p class="co-debt-empty">\u65E0\u9644\u52A0\u6761\u6B3E</p>'}<button type="button" data-debt-open="${esc15(d.id)}">\u524D\u5F80\u501F\u8D37\u7BA1\u7406</button></div></details>`;
     }).join("") : "";
     const activeHolds = data?.holds ?? [];
     el("[data-holds]").hidden = !activeHolds.length || !!bridge?.money && !!bridge?.items;
     el("[data-holds-count]").textContent = activeHolds.length ? activeHolds.length + " \u9879" : "";
     el(".co-holds").innerHTML = activeHolds.length ? activeHolds.slice(0, 3).map(
-      (h) => `<div class="co-hold-row"><div class="co-hold-top"><span class="co-hold-pill">${esc14(h.pill)}</span><strong class="co-hold-val">${esc14(h.value)}${h.unit ? " <small>" + esc14(h.unit) + "</small>" : ""}</strong></div><div class="co-hold-route">${esc14(h.route)}</div>${h.reason ? '<small class="co-hold-reason">' + esc14(h.reason) + "</small>" : ""}</div>`
+      (h) => `<div class="co-hold-row"><div class="co-hold-top"><span class="co-hold-pill">${esc15(h.pill)}</span><strong class="co-hold-val">${esc15(h.value)}${h.unit ? " <small>" + esc15(h.unit) + "</small>" : ""}</strong></div><div class="co-hold-route">${esc15(h.route)}</div>${h.reason ? '<small class="co-hold-reason">' + esc15(h.reason) + "</small>" : ""}</div>`
     ).join("") + (activeHolds.length > 3 ? `<div class="co-holds-more">\u5176\u4F59 ${activeHolds.length - 3} \u9879\uFF0C\u70B9\u6807\u9898\u5904\u7406</div>` : "") : "";
     const expanded = new Set([...root.querySelectorAll(".co-bag details[open]")].map((d) => d.dataset.item));
     el(".co-bag").innerHTML = data?.bag.length ? data.bag.map((x) => {
       const note2 = x.first?.note;
       const evidence3 = x.first ? "\u767B\u8BB0\u4E8E #" + x.first.floor + (note2 ? " \xB7 " + note2 : "") : "";
       const latest2 = x.last && x.last !== x.first ? "\u6700\u8FD1\u53D8\u52A8 #" + x.last.floor + " \xB7 " + x.last.text + (x.last.note ? " \xB7 " + x.last.note : "") : "";
-      return `<details data-item="${esc14(x.id)}" ${expanded.has(x.id) ? "open" : ""}>
-        <summary>${symbol("arrow")}<span>${esc14(x.name)}</span>${x.slot ? "<em>" + esc14(x.slot) + "</em>" : ""}<b>\xD7 ${x.count}</b></summary>
-        <div><b>${esc14(x.condition || x.description)}</b>
-        ${x.condition ? "<p>" + esc14(x.description) + "</p>" : ""}
-        ${evidence3 ? "<p>" + esc14(evidence3) + "</p>" : ""}${latest2 ? "<p>" + esc14(latest2) + "</p>" : ""}
-        <button type="button" data-describe="${esc14(x.id)}">${x.condition ? "\u7F16\u8F91\u8BF4\u660E\u4E0E\u72B6\u6001" : "\u8865\u5145\u7269\u54C1\u8BF4\u660E"}</button></div></details>`;
+      return `<details data-item="${esc15(x.id)}" ${expanded.has(x.id) ? "open" : ""}>
+        <summary>${symbol("arrow")}<span>${esc15(x.name)}</span>${x.slot ? "<em>" + esc15(x.slot) + "</em>" : ""}<b>\xD7 ${x.count}</b></summary>
+        <div><b>${esc15(x.condition || x.description)}</b>
+        ${x.condition ? "<p>" + esc15(x.description) + "</p>" : ""}
+        ${evidence3 ? "<p>" + esc15(evidence3) + "</p>" : ""}${latest2 ? "<p>" + esc15(latest2) + "</p>" : ""}
+        <button type="button" data-describe="${esc15(x.id)}">${x.condition ? "\u7F16\u8F91\u8BF4\u660E\u4E0E\u72B6\u6001" : "\u8865\u5145\u7269\u54C1\u8BF4\u660E"}</button></div></details>`;
     }).join("") : cardItems ? ref.items.map((x, i) => {
       const key2 = "card:" + ref.floor + ":" + ref.swipe + ":" + i + ":" + x.name;
-      return `<details data-item="${esc14(key2)}" ${expanded.has(key2) ? "open" : ""}>
-        <summary>${symbol("arrow")}<span>${esc14(x.name)}</span><b>${esc14(x.tag)}</b></summary>
-        <div>${esc14(x.detail || "\u539F\u5361\u672A\u63D0\u4F9B\u8BF4\u660E")}</div></details>`;
+      return `<details data-item="${esc15(key2)}" ${expanded.has(key2) ? "open" : ""}>
+        <summary>${symbol("arrow")}<span>${esc15(x.name)}</span><b>${esc15(x.tag)}</b></summary>
+        <div>${esc15(x.detail || "\u539F\u5361\u672A\u63D0\u4F9B\u8BF4\u660E")}</div></details>`;
     }).join("") : data?.player ? "\u6682\u65E0\u968F\u8EAB\u7269\u54C1" : "";
   }
   function paint2() {
@@ -99529,7 +100457,7 @@ function readAssetReference(c, saved) {
 }
 
 // src/hosts/sillytavern/player-identity-ui.ts
-var esc15 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc16 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var pageSize = 12;
 function identityPage(view, query, page) {
   const q = query.trim().toLowerCase();
@@ -99541,10 +100469,10 @@ function identityPage(view, query, page) {
 }
 function identityRecord(row2, pick) {
   return `<article>
-    <div><b>${esc15(row2.name)}</b>${row2.matched ? "<span>\u540D\u79F0\u5339\u914D</span>" : ""}</div>
+    <div><b>${esc16(row2.name)}</b>${row2.matched ? "<span>\u540D\u79F0\u5339\u914D</span>" : ""}</div>
     <small>\u53C2\u4E0E\u4E8B\u4EF6 ${row2.events} \u6761 \xB7 \u5173\u7CFB\u5BF9\u8C61 ${row2.relations} \u4EBA</small>
-    <p>${esc15(row2.description || "\u6CA1\u6709\u4EBA\u7269\u7B80\u4ECB\uFF0C\u8BF7\u6838\u5BF9\u4EBA\u7269\u7F16\u53F7\u3002")}</p>
-    ${pick === void 0 ? "<small>\u4EBA\u7269\u7F16\u53F7\u3000" + esc15(row2.id) + "</small>" : '<button type="button" data-pick="' + pick + '">\u6838\u5BF9\u8EAB\u4EFD</button>'}
+    <p>${esc16(row2.description || "\u6CA1\u6709\u4EBA\u7269\u7B80\u4ECB\uFF0C\u8BF7\u6838\u5BF9\u4EBA\u7269\u7F16\u53F7\u3002")}</p>
+    ${pick === void 0 ? "<small>\u4EBA\u7269\u7F16\u53F7\u3000" + esc16(row2.id) + "</small>" : '<button type="button" data-pick="' + pick + '">\u6838\u5BF9\u8EAB\u4EFD</button>'}
   </article>`;
 }
 function openPlayerIdentity(engine2) {
@@ -99594,10 +100522,10 @@ function openPlayerIdentity(engine2) {
     const expected = campaign, view = initial;
     const signature = () => JSON.stringify([expected.revision, expected.transcriptFingerprint, expected.playerIdentity, expected.packHash, engine2.host?.integrity?.(), engine2.epoch]);
     const opened = signature();
-    const title3 = "<h3>\u672C\u5C40\u73A9\u5BB6 \xB7 " + esc15(view.playerName) + "</h3>";
+    const title3 = "<h3>\u672C\u5C40\u73A9\u5BB6 \xB7 " + esc16(view.playerName) + "</h3>";
     const linked = view.sourceId;
     const source = linked && view.candidates.find((row2) => row2.id === linked);
-    const current = source ? identityRecord(source) : "<p>\u672A\u627E\u5230\u539F\u4EBA\u7269\uFF0C\u5DF2\u5173\u8054\u7F16\u53F7\u4E3A " + esc15(linked || "") + "\u3002</p>";
+    const current = source ? identityRecord(source) : "<p>\u672A\u627E\u5230\u539F\u4EBA\u7269\uFF0C\u5DF2\u5173\u8054\u7F16\u53F7\u4E3A " + esc16(linked || "") + "\u3002</p>";
     function review(row2) {
       screen("");
       main.innerHTML = title3 + (row2 ? identityRecord(row2) : current) + "<p>" + (row2 ? "\u786E\u8BA4\u540E\uFF0C\u8FD9\u540D\u4EBA\u7269\u7684\u4E8B\u4EF6\u4E0E\u5173\u7CFB\u4F1A\u5F52\u5230\u672C\u5C40\u73A9\u5BB6\u540D\u4E0B\u3002\u540C\u540D\u4EBA\u7269\u4E5F\u53EF\u80FD\u662F\u4E0D\u540C\u7684\u4EBA\uFF0C\u8BF7\u5148\u6838\u5BF9\u3002\u968F\u65F6\u53EF\u4EE5\u89E3\u9664\u5173\u8054\u3002" : "\u89E3\u9664\u540E\uFF0C\u4E24\u4E2A\u4EBA\u7269\u7684\u4E8B\u4EF6\u4E0E\u5173\u7CFB\u4F1A\u518D\u6B21\u5206\u5F00\u663E\u793A\u3002") + '</p><p class="pi-note">' + hint + "</p>";
@@ -101174,7 +102102,7 @@ async function orderFromBooks(rows) {
 }
 
 // src/hosts/sillytavern/original-order-ui.ts
-var esc16 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc17 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var matchKey = (s) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 var pageSize2 = 14;
 var sidePageSize = 20;
@@ -101223,7 +102151,7 @@ function paginateSideLines(items3, page, size2 = sidePageSize) {
 function extraRowMeta(row2) {
   if (!row2.story) return '<span class="oo-unclassified">\u672A\u5206\u7C7B</span> \xB7 \u672A\u6392\u5165\u4E3B\u7EBF';
   if (row2.story.kind === "side") return '<span class="oo-side-tag">\u652F\u7EBF</span> \xB7 \u672A\u6392\u5165\u4E3B\u7EBF';
-  return esc16(storyLabels[row2.story.kind] || row2.story.kind) + " \xB7 \u672A\u6392\u5165\u4E3B\u7EBF";
+  return esc17(storyLabels[row2.story.kind] || row2.story.kind) + " \xB7 \u672A\u6392\u5165\u4E3B\u7EBF";
 }
 var explain = "\u6B63\u6587\u91CC\u771F\u6B63\u53D1\u751F\u4E86\u8FD9\u4EF6\u4E8B\uFF0C\u5BA1\u6838\u53C8\u628A\u5B83\u5BF9\u5E94\u5230\u672C\u5C40\u4E8B\u4EF6\uFF0C\u624D\u4F1A\u63A8\u8FDB\u3002\u8DEF\u8FC7\u3001\u8DF3\u8FC7\u65F6\u95F4\u3001\u8BA1\u5212\u3001\u56DE\u5FC6\u3001\u652F\u5F00\u4EBA\u7269\u6216\u53EA\u770B\u8D44\u6599\uFF0C\u90FD\u4E0D\u4F1A\u63A8\u8FDB\u3002";
 function previewOrder2(order, done) {
@@ -101312,9 +102240,9 @@ function storyCatalogue(pane, rows, saved, classes, current) {
     list2.innerHTML = items3.slice(index * pageSize2, (index + 1) * pageSize2).map(
       ({ row: row2, rank, kind, reason }) => `<article data-kind="${kind}"><div><b>${storyLabels[kind]} \xB7 ${row2.story?.manual ? "\u624B\u52A8" : row2.story ? "\u5DF2\u4FDD\u5B58" : "\u5EFA\u8BAE"}</b>
         <small>${rank ? "\u7B2C " + rank + " \u5E55" : fixedDate(row2) ? "\u56FA\u5B9A\u65E5\u671F" : "\u672A\u5165\u987A\u4F4D"}</small></div>
-        <strong>${esc16(row2.title)}</strong><p>${esc16(reason)}</p>
-        <small>\u6765\u6E90\u3000${esc16(row2.source || "\u672A\u6CE8\u660E")}</small>
-        <details><summary>\u539F\u4F5C\u6458\u8981</summary><p>${esc16(row2.summary)}</p></details></article>`
+        <strong>${esc17(row2.title)}</strong><p>${esc17(reason)}</p>
+        <small>\u6765\u6E90\u3000${esc17(row2.source || "\u672A\u6CE8\u660E")}</small>
+        <details><summary>\u539F\u4F5C\u6458\u8981</summary><p>${esc17(row2.summary)}</p></details></article>`
     ).join("") || renderEmptyState({
       title: search2.value.trim() ? `\u672A\u641C\u7D22\u5230\u5305\u542B\u300C${search2.value.trim()}\u300D\u7684\u5267\u60C5` : "\u5F53\u524D\u5206\u7C7B\u7B5B\u9009\u4E0B\u6682\u65E0\u5267\u60C5",
       desc: "\u53EF\u4EE5\u8C03\u6574\u67E5\u770B\u8303\u56F4\u3001\u5207\u6362\u5267\u60C5\u5206\u7C7B\uFF0C\u6216\u4E00\u952E\u6E05\u7A7A\u7B5B\u9009\u6761\u4EF6\u67E5\u770B\u5168\u90E8\u6761\u76EE\u3002",
@@ -101414,13 +102342,13 @@ function sideLinesView(pane, rows, campaign, engine2, baseline, current, onBack)
     nav.querySelector("small").textContent = `${page + 1} / ${slice.pages} \u9875 \xB7 ${slice.total} \u6761`;
     list2.innerHTML = slice.items.map((c) => `<article class="oo-side-card" data-status="${c.status}">
       <div><span class="oo-side-status" data-status="${c.status}">${c.statusLabel}</span>
-        <small>${esc16(sideCategoryLabels[c.line.category] || "\u652F\u7EBF")}</small></div>
-      <strong>${esc16(c.line.title)}</strong>
+        <small>${esc17(sideCategoryLabels[c.line.category] || "\u652F\u7EBF")}</small></div>
+      <strong>${esc17(c.line.title)}</strong>
       <div class="oo-side-progress">\u5DF2\u5B8C\u6210 ${c.doneCount} / ${c.totalCount} \u6B65</div>
-      ${c.nextTitle ? `<p>\u4E0B\u4E00\u6B65\uFF1A${esc16(c.nextTitle)}</p>` : ""}
-      ${c.line.summary ? `<p>${esc16(c.line.summary)}</p>` : ""}
-      ${c.reason ? `<small>${esc16(c.reason)}</small>` : ""}
-      ${c.line.source ? `<small>\u6765\u6E90\u3000${esc16(c.line.source)}</small>` : ""}
+      ${c.nextTitle ? `<p>\u4E0B\u4E00\u6B65\uFF1A${esc17(c.nextTitle)}</p>` : ""}
+      ${c.line.summary ? `<p>${esc17(c.line.summary)}</p>` : ""}
+      ${c.reason ? `<small>${esc17(c.reason)}</small>` : ""}
+      ${c.line.source ? `<small>\u6765\u6E90\u3000${esc17(c.line.source)}</small>` : ""}
     </article>`).join("") || (cards.length ? renderEmptyState({
       title: search2.value.trim() ? `\u672A\u627E\u5230\u5305\u542B\u300C${search2.value.trim()}\u300D\u7684\u72EC\u7ACB\u652F\u7EBF` : "\u5F53\u524D\u72B6\u6001\u4E0B\u6CA1\u6709\u72EC\u7ACB\u652F\u7EBF",
       desc: "\u53EF\u4EE5\u6E05\u7A7A\u641C\u7D22\u8BCD\u4E0E\u72B6\u6001\u7B5B\u9009\uFF0C\u91CD\u65B0\u67E5\u770B\u672C\u5C40\u5168\u90E8\u72EC\u7ACB\u652F\u7EBF\u3002",
@@ -101598,7 +102526,7 @@ function openOriginalOrder(engine2, openWorldline) {
     const restarting = (o) => !!o?.restart && o.restart !== baseline?.restart;
     const progressFor = (o) => previewOrder2(o, (o && engine2.originalProgress(o)?.done) ?? /* @__PURE__ */ new Set());
     let query = "", filter = "all", page = 0;
-    const date3 = (row2) => esc16(formatTick(row2.tick, expected.binding.originDate)) + (/推定/.test(row2.timeNote) ? "\uFF08\u63A8\u5B9A\uFF09" : "");
+    const date3 = (row2) => esc17(formatTick(row2.tick, expected.binding.originDate)) + (/推定/.test(row2.timeNote) ? "\uFF08\u63A8\u5B9A\uFF09" : "");
     const dateHelp = (row2) => /时刻\s*·\s*(?:原文|手动修改)(?:\s|$)/.test(row2.timeNote) ? "\u65E5\u671F\u968F\u5267\u60C5\u63A8\u8FDB\uFF0C\u4FDD\u7559\u660E\u786E\u7684\u65F6\u523B\u3002" : "\u65E5\u5386\u6A21\u5F0F\u7684\u63A8\u5B9A\u65F6\u95F4\uFF0C\u4E0D\u5F71\u54CD\u987A\u4F4D\u3002";
     const rowsChanged = () => JSON.stringify(draftRows) !== JSON.stringify(rows);
     const changed2 = () => JSON.stringify(draft) !== JSON.stringify(baseline) || rowsChanged();
@@ -101690,8 +102618,8 @@ function openOriginalOrder(engine2, openWorldline) {
     sideBtn.onclick = () => {
       void openOverlay("sides", sideBtn);
     };
-    const detail = (row2) => `<h3>${esc16(row2.title)}</h3><p>${esc16(row2.summary)}</p>
-      <small>\u539F\u4F5C\u53C2\u8003\u65F6\u95F4\u3000${date3(row2)}\u3000${dateHelp(row2)}</small>${row2.source ? "<small>\u6765\u6E90\u3000" + esc16(row2.source) + "</small>" : ""}`;
+    const detail = (row2) => `<h3>${esc17(row2.title)}</h3><p>${esc17(row2.summary)}</p>
+      <small>\u539F\u4F5C\u53C2\u8003\u65F6\u95F4\u3000${date3(row2)}\u3000${dateHelp(row2)}</small>${row2.source ? "<small>\u6765\u6E90\u3000" + esc17(row2.source) + "</small>" : ""}`;
     function confirmation(order) {
       clearEditTimer();
       inspect.hidden = sideBtn.hidden = true;
@@ -101703,7 +102631,7 @@ function openOriginalOrder(engine2, openWorldline) {
       const next = preview3.next ? rowMap.get(preview3.next) : void 0;
       main.innerHTML = `<section class="oo-review"><h2>${order ? "\u786E\u8BA4\u6309\u5267\u60C5\u63A8\u8FDB" : "\u786E\u8BA4\u6539\u56DE\u6309\u65E5\u5386\u53C2\u8003"}</h2>
         <div class="oo-confirm-error" hidden></div>
-        ${order ? `<p>\u4FDD\u5B58\u540E\uFF0C\u4ECE\u300C${esc16(first?.title || "")}\u300D\u5F00\u59CB\u53C2\u8003\u539F\u4F5C\u3002\u8D77\u70B9\u524D\u7684 ${preview3.paused} \u5E55\u6682\u653E\uFF0C\u4E0D\u4F1A\u56E0\u6B64\u7B97\u4F5C\u5DF2\u5B8C\u6210\u3002${preview3.skipped ? `\u624B\u52A8\u8DF3\u8FC7 ${preview3.skipped} \u5E55\u3002` : ""}${rowsChanged() ? "\u542B\u4E3B\u7EBF/\u652F\u7EBF\u5F52\u5C5E\u8C03\u6574\u3002" : ""}</p>
+        ${order ? `<p>\u4FDD\u5B58\u540E\uFF0C\u4ECE\u300C${esc17(first?.title || "")}\u300D\u5F00\u59CB\u53C2\u8003\u539F\u4F5C\u3002\u8D77\u70B9\u524D\u7684 ${preview3.paused} \u5E55\u6682\u653E\uFF0C\u4E0D\u4F1A\u56E0\u6B64\u7B97\u4F5C\u5DF2\u5B8C\u6210\u3002${preview3.skipped ? `\u624B\u52A8\u8DF3\u8FC7 ${preview3.skipped} \u5E55\u3002` : ""}${rowsChanged() ? "\u542B\u4E3B\u7EBF/\u652F\u7EBF\u5F52\u5C5E\u8C03\u6574\u3002" : ""}</p>
           ${restarting(order) ? '<p class="oo-caution">\u4F60\u9009\u62E9\u4E86\u5DF2\u63A8\u8FDB\u7684\u5267\u60C5\u4F5C\u4E3A\u65B0\u8D77\u70B9\u3002\u4FDD\u5B58\u540E\u4F1A\u4ECE\u8FD9\u91CC\u91CD\u65B0\u8BA1\u7B97\u8FDB\u5EA6\uFF0C\u8FC7\u53BB\u7684\u804A\u5929\u8BB0\u5F55\u4ECD\u4F1A\u4FDD\u7559\u3002</p>' : ""}
           <article><b>\u9884\u8BA1\u4E0B\u4E00\u5E55</b>${next ? detail(next) : "<p>\u5F53\u524D\u987A\u4F4D\u5DF2\u5168\u90E8\u63A8\u8FDB\u3002</p>"}</article>
           <p>${explain}</p>` : "<p>\u4FDD\u5B58\u540E\u4F1A\u6E05\u9664\u672C\u5C40\u7684\u987A\u4F4D\u8BBE\u7F6E\uFF0C\u6539\u4E3A\u53C2\u8003\u6E38\u620F\u65E5\u671F\u9644\u8FD1\u7684\u539F\u4F5C\u5267\u60C5\u3002\u672A\u4FDD\u5B58\u7684\u8D77\u70B9\u548C\u9009\u5165\u987A\u4F4D\u7684\u8C03\u6574\u4E5F\u5C06\u653E\u5F03\u3002</p>"}
@@ -101772,7 +102700,7 @@ function openOriginalOrder(engine2, openWorldline) {
           <div><small>\u8D77\u70B9\u524D\u6682\u653E</small><strong>${preview3.paused}</strong></div>
           <div><small>${preview3.skipped ? "\u5DF2\u8DF3\u8FC7" : "\u961F\u5217\u603B\u5E55"}</small><strong>${preview3.skipped || preview3.phases.size}</strong></div>
         </div>
-        ${first ? '<p class="oo-first">\u8D77\u70B9\u3000' + esc16(first.title) + "</p>" : ""}
+        ${first ? '<p class="oo-first">\u8D77\u70B9\u3000' + esc17(first.title) + "</p>" : ""}
         ${restarting(draft) ? '<p class="oo-caution">\u5C06\u4ECE\u6240\u9009\u5267\u60C5\u91CD\u65B0\u8BA1\u7B97\u8FDB\u5EA6\uFF0C\u65E7\u804A\u5929\u4ECD\u4FDD\u7559\u3002</p>' : ""}
         <article><b>${baseline && !changed2() ? "\u4E0B\u4E00\u5E55" : "\u9884\u8BA1\u4E0B\u4E00\u5E55"}</b>
           ${next ? detail(next) + '<button type="button" class="oo-locate">\u5B9A\u4F4D\u4E0B\u4E00\u5E55</button>' : draft ? "<p>\u5F53\u524D\u987A\u4F4D\u5DF2\u5168\u90E8\u63A8\u8FDB\u3002</p>" : "<p>\u6682\u65F6\u6CA1\u6709\u5EFA\u8BAE\u5267\u60C5\u3002\u53EF\u4EE5\u5148\u5728\u300C\u53EF\u52A0\u5165\u300D\u91CC\u627E\u4E00\u5E55\u3002</p>"}</article>
@@ -101810,8 +102738,8 @@ function openOriginalOrder(engine2, openWorldline) {
           const isManualDone = !!draft?.manualDone?.includes(row2.id);
           const isManualSkipped = !!draft?.manualSkipped?.includes(row2.id);
           return `<article data-phase="${phase}"${unclassified ? ' data-unclassified="true"' : ""}><div><b>${labels3[phase]}${origin ? " \xB7 \u8D77\u70B9" : ""}${isManualDone ? " \xB7 \u624B\u52A8" : ""}</b>
-            <small>${meta}</small></div><strong>${esc16(row2.title)}</strong>
-            <p>${esc16(row2.summary)}</p><div>
+            <small>${meta}</small></div><strong>${esc17(row2.title)}</strong>
+            <p>${esc17(row2.summary)}</p><div>
               ${referenceOnly(row2) ? "<small>\u8FD9\u6761\u8D44\u6599\u4E0D\u53C2\u4E0E\u4E3B\u7EBF\u63A8\u8FDB\u3002</small>" : phase === "fixed" ? "<small>\u56FA\u5B9A\u65E5\u671F\u4E0D\u4F1A\u968F\u987A\u4F4D\u8C03\u6574\u3002</small>" : origin && phase !== "done" ? "" : `<button type="button" data-start="${i}">${phase === "extra" ? "\u52A0\u5165\u5E76\u8BBE\u4E3A\u8D77\u70B9" : phase === "done" ? "\u4ECE\u6B64\u91CD\u65B0\u63A8\u8FDB" : "\u8BBE\u4E3A\u5267\u60C5\u8D77\u70B9"}</button>`}
               ${!referenceOnly(row2) && phase === "extra" && draft ? `<button type="button" data-insert="${i}">${next ? "\u63D2\u5230\u4E0B\u4E00\u5E55\u524D" : "\u52A0\u5165\u987A\u4F4D\u672B\u5C3E"}</button>` : ""}
               ${!referenceOnly(row2) && (phase === "next" || phase === "pending") && inDraftOrder ? `<button type="button" data-mark-done="${i}">\u6807\u4E3A\u5DF2\u5B8C\u6210</button><button type="button" data-mark-skip="${i}">\u8DF3\u8FC7\u6B64\u5E55</button>` : ""}
@@ -102013,8 +102941,8 @@ function ensureBridgeExtraStyle() {
 #ce-bridge #cb-list .ce-empty-btn{grid-template-columns:none;text-align:center}`;
   document.head.appendChild(st);
 }
-var esc17 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-var option2 = (k, t2, v) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc17(t2)}</option>`;
+var esc18 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var option2 = (k, t2, v) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc18(t2)}</option>`;
 var sourceName = (f) => f.source === "panel" ? "\u72B6\u6001\u680F \xB7 " + f.tag : sources[f.source];
 var money3 = "\u8D44\u91D1\u4E0E\u501F\u8D37";
 var items2 = "\u7269\u54C1\u4E0E\u88C5\u5907";
@@ -102031,11 +102959,12 @@ function openCardBridge(host2, engine2, settings, refresh) {
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   if (!key2 || !chat) {
-    dialog.innerHTML = `<header><b>${symbol("graph")} \u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</b><button type="button" data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header><section>${renderEmptyState({
+    dialog.innerHTML = `<header><b>${symbol("graph")} \u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</b><div class="ce-ws-slot"></div><button type="button" data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header><section>${renderEmptyState({
       title: "\u8BF7\u5148\u6253\u5F00\u5355\u4EBA\u89D2\u8272\u5361\u7684\u804A\u5929",
       desc: "\u53D8\u91CF\u6865\u63A5\u6309\u5355\u4EBA\u89D2\u8272\u5361\u72EC\u7ACB\u4FDD\u5B58\u3002\u6253\u5F00\u5355\u4EBA\u89D2\u8272\u5361\u7684\u804A\u5929\u540E\uFF0C\u65E0\u9700\u7ED1\u5B9A\u4E16\u754C\u7EC7\u673A\u5B58\u6863\u5373\u53EF\u68C0\u67E5\u4E0E\u914D\u7F6E\u53D8\u91CF\u3002",
       icon: "graph"
     })}</section>`;
+    mountWorkspaceNav(dialog.querySelector(".ce-ws-slot"), "bridge");
     dialog.querySelector('[data-do="close"]').addEventListener("click", () => dialog.close());
     dialog.showModal();
     return;
@@ -102052,10 +102981,10 @@ function openCardBridge(host2, engine2, settings, refresh) {
     boundCampaign: host2.getCampaign?.(),
     registries: store.worldProfiles
   });
-  const profileBadgeHtml = profileBanner.badgeText ? `<small class="cb-world-profile" id="cb-profile">${esc17(profileBanner.badgeText)}</small>` : "";
-  dialog.innerHTML = `<header><b>${symbol("graph")} \u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</b><button type="button" data-do="refresh">${symbol("refresh")} \u91CD\u65B0\u8BFB\u53D6</button>
+  const profileBadgeHtml = profileBanner.badgeText ? `<small class="cb-world-profile" id="cb-profile">${esc18(profileBanner.badgeText)}</small>` : "";
+  dialog.innerHTML = `<header><b>${symbol("graph")} \u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</b><div class="ce-ws-slot"></div><button type="button" data-do="refresh">${symbol("refresh")} \u91CD\u65B0\u8BFB\u53D6</button>
     <button type="button" data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
-    <div class="cb-id"><div><b>${esc17(label4)}</b><span id="cb-frame"></span>${profileBadgeHtml}</div>
+    <div class="cb-id"><div><b>${esc18(label4)}</b><span id="cb-frame"></span>${profileBadgeHtml}</div>
       <label class="cb-switch"><input id="cb-enable" type="checkbox">\u542F\u7528\u672C\u5361\u6865\u63A5</label></div>
     <nav><button type="button" data-tab="0">\u53EF\u7528\u5B57\u6BB5</button><button type="button" data-tab="1">\u6620\u5C04\u4E0E\u5206\u5DE5</button></nav>
     <main>
@@ -102194,8 +103123,8 @@ function openCardBridge(host2, engine2, settings, refresh) {
     const itemsHtml = data.rows.map(({ field: f, preview: preview3, parent }, i) => {
       const path2 = pointer(f.path), chosen = ids.has(fieldId(f));
       if (q && !(path2 + sourceName(f)).toLowerCase().includes(q) || ++n > limit2) return "";
-      return `<button type="button" data-index="${i}" ${chosen ? "disabled" : ""}><small>${esc17(sourceName(f))} \xB7 ${parent ? "\u4EC5\u663E\u793A\u6982\u8981" : groups2[groupFor(f.path)]}</small>
-        <b>${esc17(path2)}</b><span>${esc17(preview3)}</span><em>${chosen ? "\u5DF2\u6DFB\u52A0" : "\uFF0B \u6DFB\u52A0"}</em></button>`;
+      return `<button type="button" data-index="${i}" ${chosen ? "disabled" : ""}><small>${esc18(sourceName(f))} \xB7 ${parent ? "\u4EC5\u663E\u793A\u6982\u8981" : groups2[groupFor(f.path)]}</small>
+        <b>${esc18(path2)}</b><span>${esc18(preview3)}</span><em>${chosen ? "\u5DF2\u6DFB\u52A0" : "\uFF0B \u6DFB\u52A0"}</em></button>`;
     }).join("");
     if (itemsHtml) {
       el("#cb-list").innerHTML = itemsHtml;
@@ -102240,10 +103169,10 @@ function openCardBridge(host2, engine2, settings, refresh) {
     el("#cb-chosen").innerHTML = p.fields.map((f, i) => {
       const v = valueAt2(sample, f), text2 = localValue(v), locked2 = f.group !== "status" && !p[f.group];
       const shareable = !locked2 && text2 !== void 0 && v !== null && typeof v !== "object" && String(v).length <= 400;
-      return `<article data-row="${i}"><div class="cb-spread"><small>${esc17(sourceName(f) + " \xB7 " + pointer(f.path))}</small>
+      return `<article data-row="${i}"><div class="cb-spread"><small>${esc18(sourceName(f) + " \xB7 " + pointer(f.path))}</small>
         <button type="button" data-remove="${i}">\u79FB\u9664</button></div>
-        <strong class="${text2 === void 0 ? "cb-alert" : ""}">${esc17(text2 ?? "\u672C\u6761\u7F3A\u5931\u6216\u53D7\u4FDD\u62A4")}</strong>
-        <div class="cb-two"><label>\u663E\u793A\u540D<input data-key="label" maxlength="40" value="${esc17(f.label)}"></label>
+        <strong class="${text2 === void 0 ? "cb-alert" : ""}">${esc18(text2 ?? "\u672C\u6761\u7F3A\u5931\u6216\u53D7\u4FDD\u62A4")}</strong>
+        <div class="cb-two"><label>\u663E\u793A\u540D<input data-key="label" maxlength="40" value="${esc18(f.label)}"></label>
           <label>\u5F52\u7C7B<select data-key="group">${Object.entries(groups2).map(([k, v2]) => option2(k, v2, f.group)).join("")}</select></label></div>
         <label class="cb-switch"><input data-key="share" type="checkbox" ${f.share ? "checked" : ""} ${!shareable && !f.share ? "disabled" : ""}>\u5171\u4EAB\u7ED9\u6B63\u6587\u4E0E\u5BA1\u6838\u6A21\u578B</label>
         ${!shareable ? `<small>${locked2 ? "\u5171\u4EAB\u8D44\u4EA7\u524D\u8BF7\u5148\u6539\u4E3A\u539F\u5361\u7EF4\u62A4\u3002" : "\u7F3A\u503C\u3001\u5206\u7EC4\u3001\u5217\u8868\u53CA\u8D85\u8FC7 400 \u5B57\u7684\u5185\u5BB9\u4E0D\u5171\u4EAB\u3002\u53EF\u5355\u72EC\u9009\u5B50\u5B57\u6BB5\u3002"}</small>` : ""}</article>`;
@@ -102362,6 +103291,7 @@ function openCardBridge(host2, engine2, settings, refresh) {
     }
   };
   dialog.onchange = (e) => {
+    if (e.target?.closest?.(".ce-ws-slot")) return;
     if (busy) return;
     const t2 = e.target;
     if (t2 === input2("enable")) p.enabled = t2.checked;
@@ -102384,6 +103314,7 @@ function openCardBridge(host2, engine2, settings, refresh) {
     if (saved !== JSON.stringify(p)) status2("\u65B9\u6848\u5C1A\u672A\u4FDD\u5B58\u3002");
   };
   dialog.onclick = (e) => {
+    if (e.target?.closest?.(".ce-ws-slot")) return;
     const b = e.target.closest("button");
     if (!b || b.disabled || busy) return;
     const { do: op, tab, index, remove } = b.dataset;
@@ -102513,6 +103444,7 @@ function openCardBridge(host2, engine2, settings, refresh) {
       layer(false);
     }
   };
+  mountWorkspaceNav(dialog.querySelector(".ce-ws-slot"), "bridge");
   input2("tag").value = extra;
   pane("0");
   scan();
@@ -103349,7 +104281,7 @@ function notifyDone(info, opts) {
 var DIALOG_ID = "ce-vector-recall";
 var UNSUPPORTED_DIMS_NOTE = "\u5F53\u524D\u9884\u8BBE\u81EA\u52A8\u7701\u7565 dimensions \u5B57\u6BB5\uFF0C\u907F\u514D\u63A5\u53E3\u62A5 400";
 var activeLeave = null;
-function esc18(value) {
+function esc19(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function setHidden(el, hide) {
@@ -103492,10 +104424,10 @@ function renderTelemetryHtml(t2, apiKey) {
   if (clock) metaParts.push(clock);
   const cleanDetail = t2.detail ? sanitizeUiErrorDetail(t2.detail, apiKey) : "";
   return `<div class="vr-telemetry-head">
-    <span class="vr-telemetry-badge ${stateClass}">${esc18(stateLabel)}</span>
-    <strong>${esc18(t2.summary)}</strong>
+    <span class="vr-telemetry-badge ${stateClass}">${esc19(stateLabel)}</span>
+    <strong>${esc19(t2.summary)}</strong>
   </div>
-  <div class="vr-telemetry-meta">${esc18(metaParts.join(" \xB7 "))}</div>${cleanDetail ? `<small class="vr-telemetry-detail">${esc18(cleanDetail)}</small>` : ""}`;
+  <div class="vr-telemetry-meta">${esc19(metaParts.join(" \xB7 "))}</div>${cleanDetail ? `<small class="vr-telemetry-detail">${esc19(cleanDetail)}</small>` : ""}`;
 }
 function leaveVectorRecall() {
   cancelCampaignBackfill();
@@ -103527,7 +104459,7 @@ async function openVectorRecallDialog(deps) {
   );
   let activePreset = getVectorPreset(draft.presetId);
   const presetOptionsHtml = VECTOR_PRESETS.map(
-    (p) => `<option value="${esc18(p.id)}"${p.id === draft.presetId ? " selected" : ""}>${esc18(p.label)}</option>`
+    (p) => `<option value="${esc19(p.id)}"${p.id === draft.presetId ? " selected" : ""}>${esc19(p.label)}</option>`
   ).join("");
   const allowDimsInit = supportsPresetDimensions(activePreset);
   const dimsInitVal = allowDimsInit && draft.dimensions != null ? String(draft.dimensions) : "";
@@ -103553,7 +104485,7 @@ async function openVectorRecallDialog(deps) {
         <div class="vr-field">
           <label for="vr-preset">\u5411\u91CF\u670D\u52A1\u5546\u9884\u8BBE</label>
           <select id="vr-preset" aria-label="\u5411\u91CF\u670D\u52A1\u5546\u9884\u8BBE">${presetOptionsHtml}</select>
-          <small id="vr-preset-note">${esc18(activePreset.note)}</small>
+          <small id="vr-preset-note">${esc19(activePreset.note)}</small>
         </div>
         <div class="vr-field">
           <label for="vr-url">\u63A5\u53E3\u5730\u5740\uFF08Embeddings URL\uFF09</label>
@@ -104000,10 +104932,10 @@ async function openVectorRecallDialog(deps) {
             const info = describeProbeError(res.code);
             const safeHint = sanitizeUiErrorDetail(res.hint || info.fallbackHint, apiKey);
             const safeDetail = sanitizeUiErrorDetail(res.message, apiKey);
-            testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc18(res.code)}" role="alert">
-              <strong>${esc18(info.title)}</strong>
-              <p>${esc18(safeHint || info.fallbackHint)}</p>
-              <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc18(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
+            testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc19(res.code)}" role="alert">
+              <strong>${esc19(info.title)}</strong>
+              <p>${esc19(safeHint || info.fallbackHint)}</p>
+              <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc19(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
             </div>`;
           }
         } catch (err) {
@@ -104014,9 +104946,9 @@ async function openVectorRecallDialog(deps) {
             apiKey
           );
           testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="cors_or_network" role="alert">
-            <strong>${esc18(info.title)}</strong>
-            <p>${esc18(info.fallbackHint)}</p>
-            <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc18(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
+            <strong>${esc19(info.title)}</strong>
+            <p>${esc19(info.fallbackHint)}</p>
+            <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc19(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
           </div>`;
         } finally {
           if (probeAc === ac) {
@@ -104132,7 +105064,7 @@ async function openVectorRecallDialog(deps) {
 // src/hosts/sillytavern/task-preset-ui.ts
 var DIALOG_ID2 = "ce-task-preset";
 var activeLeave2 = null;
-function esc19(value) {
+function esc20(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function setHidden2(el, hide) {
@@ -104206,10 +105138,10 @@ function openTaskPresetDialog(host2) {
   const groupsHtml = TASK_PRESET_GROUPS.map((g) => {
     const info = TASK_PRESET_GROUP_LABELS[g];
     return `<label class="tp-group-item">
-      <input type="checkbox" data-tp-group="${esc19(g)}"${groups3.has(g) ? " checked" : ""}>
+      <input type="checkbox" data-tp-group="${esc20(g)}"${groups3.has(g) ? " checked" : ""}>
       <span class="tp-group-text">
-        <b>${esc19(info.label)}</b>
-        <small>${esc19(info.hint)}</small>
+        <b>${esc20(info.label)}</b>
+        <small>${esc20(info.hint)}</small>
       </span>
     </label>`;
   }).join("");
@@ -104252,7 +105184,7 @@ function openTaskPresetDialog(host2) {
       <input type="file" id="tp-file" accept=".json,application/json" hidden>
       <div class="tp-import-row">
         <button type="button" class="tp-btn" data-tp="import-json">\u5BFC\u5165\u9152\u9986\u9884\u8BBE\uFF08.json\uFF09</button>
-        <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc19(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
+        <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc20(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
       </div>
       <small class="tp-helper">\u7EAF\u672C\u5730\u8BFB\u53D6\uFF0C\u81EA\u52A8\u5FFD\u7565\u6269\u5C55\u914D\u7F6E\uFF08extensions\uFF09/ \u811A\u672C / \u5BC6\u94A5\u4E0E\u5185\u7F6E\u5360\u4F4D\u7B26\uFF0C\u52FE\u9009\u786E\u8BA4\u540E\u518D\u586B\u5165\u4E0B\u65B9\u3002</small>
       <div id="tp-import-preview" class="tp-import-preview" hidden>
@@ -104391,13 +105323,13 @@ function openTaskPresetDialog(host2) {
       entryListEl.innerHTML = parsed.entries.map((e) => {
         const riskyClass = e.risks.length ? " is-risky" : "";
         const disabledPill = !e.presetEnabled ? '<span class="tp-pill tp-disabled-pill">\u9884\u8BBE\u672A\u542F\u7528</span>' : "";
-        const riskBadges = e.risks.length ? `<span class="tp-entry-risks">${e.risks.map((r) => `<span class="tp-risk-badge">${esc19(r)}</span>`).join("")}</span>` : "";
+        const riskBadges = e.risks.length ? `<span class="tp-entry-risks">${e.risks.map((r) => `<span class="tp-risk-badge">${esc20(r)}</span>`).join("")}</span>` : "";
         return `<label class="tp-entry-row${riskyClass}">
-            <input type="checkbox" data-tp-entry="${esc19(e.identifier)}"${e.checkedByDefault ? " checked" : ""}>
+            <input type="checkbox" data-tp-entry="${esc20(e.identifier)}"${e.checkedByDefault ? " checked" : ""}>
             <span class="tp-entry-body">
               <span class="tp-entry-top">
-                <strong class="tp-entry-name">${esc19(e.name)}</strong>
-                <span class="tp-pill tp-role-pill">${esc19(e.role)}</span>
+                <strong class="tp-entry-name">${esc20(e.name)}</strong>
+                <span class="tp-pill tp-role-pill">${esc20(e.role)}</span>
                 <span class="tp-pill tp-chars-pill">${e.cleanedText.length} \u5B57</span>
                 ${disabledPill}
               </span>
@@ -105166,7 +106098,20 @@ var workshopStyle = `
 #ce-workshop .spread{justify-content:space-between}
 #ce-workshop .quiet{color:var(--soft);font-size:12px}
 #ce-workshop .accent{color:var(--green)}
-#ce-workshop .top{display:flex;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--ce-panel)}
+#ce-workshop .top{display:flex;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--ce-panel);position:relative;z-index:20;overflow:visible}
+#ce-workshop .top .ce-ws-slot{display:inline-flex;align-items:center;flex:0 1 auto;min-width:0;position:relative;z-index:25}
+#ce-workshop .top .ce-ws-nav{display:inline-flex;align-items:center;min-width:0;max-width:100%}
+#ce-workshop .top .ce-ws-desktop{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:11px;background:color-mix(in srgb,var(--ce-bg) 72%,var(--ce-panel));border:1px solid var(--ce-line)}
+#ce-workshop .top .ce-ws-nav .ce-ws-btn{min-width:0;min-height:30px;height:30px;padding:0 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--soft);font-size:12.5px;font-weight:550;line-height:1.2;white-space:nowrap}
+#ce-workshop .top .ce-ws-nav .ce-ws-btn:hover:not(:disabled){background:var(--ce-raised);color:var(--ink);border-color:var(--ce-line)}
+#ce-workshop .top .ce-ws-nav .ce-ws-btn.is-active,#ce-workshop .top .ce-ws-nav .ce-ws-btn[aria-current="page"],#ce-workshop .top .ce-ws-nav .ce-ws-more-btn.is-active{background:var(--ce-selected);color:var(--green);border-color:color-mix(in srgb,var(--ce-accent) 55%,var(--ce-line));font-weight:700}
+#ce-workshop .top .ce-ws-nav .ce-ws-btn.is-disabled,#ce-workshop .top .ce-ws-nav .ce-ws-btn:disabled{opacity:.42;cursor:not-allowed}
+#ce-workshop .top .ce-ws-more{position:relative;display:inline-flex;align-items:center}
+#ce-workshop .top .ce-ws-more-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:120;min-width:176px;max-width:min(240px,calc(100vw - 24px));padding:5px;border-radius:12px;background:var(--ce-panel);border:1px solid var(--ce-border);box-shadow:0 12px 32px var(--ce-shadow);display:flex;flex-direction:column;gap:2px}
+#ce-workshop .top .ce-ws-nav .ce-ws-more-item{display:flex;align-items:center;justify-content:flex-start;width:100%;min-width:0;min-height:34px;height:auto;padding:6px 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);font-size:13px;font-weight:500;text-align:left;white-space:nowrap}
+#ce-workshop .top .ce-ws-nav .ce-ws-more-item:hover:not(:disabled){background:var(--ce-raised);border-color:var(--ce-line);color:var(--ink)}
+#ce-workshop .top .ce-ws-nav .ce-ws-more-item.is-active,#ce-workshop .top .ce-ws-nav .ce-ws-more-item[aria-current="page"]{background:var(--ce-selected);color:var(--green);border-color:color-mix(in srgb,var(--ce-accent) 45%,var(--ce-line));font-weight:700}
+#ce-workshop .top .ce-ws-select{display:none}
 #ce-workshop .brand{display:flex;align-items:center;gap:11px;font-weight:700;font-size:18px;margin-right:auto}
 #ce-workshop .brand svg{color:var(--green);width:26px;height:26px}
 #ce-workshop .brand small{border-left:1px solid var(--ce-line);padding-left:12px;font-weight:400}
@@ -105273,10 +106218,15 @@ var workshopStyle = `
  #ce-workshop button{min-height:44px}
  #ce-workshop .pill{min-height:40px}
 }
+@media(max-width:760px){
+ #ce-workshop .top .ce-ws-desktop{display:none}
+ #ce-workshop .top .ce-ws-select{display:inline-flex;align-items:center;width:auto;min-width:0;max-width:136px;min-height:36px;height:36px;padding:4px 20px 4px 8px;border-radius:9px;border:1px solid var(--ce-border);background:var(--ce-raised);color:var(--ink);font-size:13px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
 @media(max-width:640px){
- #ce-workshop .top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:7px 10px}
+ #ce-workshop .top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px 6px;padding:7px 10px}
  #ce-workshop .brand{grid-column:1;grid-row:1;margin-right:0}
- #ce-workshop .top-sys{grid-column:2;grid-row:1;gap:4px}
+ #ce-workshop .top .ce-ws-slot{grid-column:2;grid-row:1;justify-self:end}
+ #ce-workshop .top-sys{grid-column:3;grid-row:1;gap:4px}
  #ce-workshop .top .top-sys button{width:44px;height:44px;min-height:44px;min-width:44px;padding:0}
  #ce-workshop .top-nav{grid-column:1/-1;grid-row:2;flex-wrap:wrap;gap:5px}
  #ce-workshop .top-nav button{flex:1 1 auto;min-height:36px;min-width:0;padding:5px 7px;font-size:12.5px;white-space:nowrap}
@@ -105284,6 +106234,10 @@ var workshopStyle = `
 @media(max-width:480px){
  #ce-workshop .top-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
  #ce-workshop .top .top-nav button{width:100%;min-height:38px;min-width:0;padding:5px 4px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #ce-workshop .top .ce-ws-select{max-width:116px;font-size:12.5px;padding:3px 16px 3px 7px}
+}
+@media(max-width:360px){
+ #ce-workshop .top .ce-ws-select{max-width:98px;font-size:12px;padding:3px 12px 3px 6px}
 }
 @media(max-height:540px){#ce-workshop .top,#ce-workshop .pad,#ce-workshop .dock,#ce-workshop .modelbar,#ce-workshop .sessions{padding-block:4px}#ce-workshop .dock textarea{min-height:45px;height:52px}#ce-workshop .dock{max-height:62%}#ce-workshop .dock .row{margin-top:2px!important}#ce-workshop .modelbar select,#ce-workshop .sessions select{min-height:33px;height:33px}#ce-workshop .pane:nth-child(2){overflow:auto}#ce-workshop [data-thread]{min-height:125px}#ce-workshop .dock{flex-shrink:0}}
 `;
@@ -105437,9 +106391,9 @@ var assetStyle = `
  #ce-workshop .as-line{padding:10px}
 }
 @media(max-width:430px){
- #ce-workshop .top{padding:6px 8px;gap:3px}
+ #ce-workshop .top{padding:6px 8px;gap:4px}
  #ce-workshop .top .row{gap:4px}
- #ce-workshop .top button{padding:6px 8px}
+ #ce-workshop .top button:not(.ce-ws-btn):not(.ce-ws-more-item){padding:6px 8px}
  #ce-workshop .top .brand{font-size:14px}
  #ce-workshop .as-layout nav button{font-size:12px}
  #ce-workshop .as-layout .as-hold-cancel-inline{flex-direction:column;align-items:stretch}
@@ -105449,15 +106403,15 @@ var assetStyle = `
  #ce-workshop .as-initvar-panel{padding:9px}
  #ce-workshop .as-holds{padding:8px 9px}
 }
-@media(max-width:354px){#ce-workshop .top button{padding:5px;min-width:44px}#ce-workshop .as-tools button{font-size:12px}#ce-workshop .as-layout nav button{padding-inline:1px}#ce-workshop .as-mode-toggle button{font-size:11px;padding:5px 1px}}
+@media(max-width:354px){#ce-workshop .top button:not(.ce-ws-btn):not(.ce-ws-more-item){padding:5px;min-width:44px}#ce-workshop .as-tools button{font-size:12px}#ce-workshop .as-layout nav button{padding-inline:1px}#ce-workshop .as-mode-toggle button{font-size:11px;padding:5px 1px}}
 `;
 
 // src/hosts/sillytavern/asset-ui.ts
-var esc20 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc21 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var types = { person: "\u4EBA\u7269", organization: "\u7EC4\u7EC7", place: "\u5730\u70B9" };
 var tabs = ["\u7269\u54C1", "\u88C5\u5907", "\u8D26\u6237", "\u501F\u8D37", "\u6D41\u6C34"];
-var btn6 = (code, text2, cls = "") => `<button type="button" class="${cls}" data-asset="${esc20(code)}">${esc20(text2)}</button>`;
-var option3 = (id2, label4, selected = false) => `<option value="${esc20(id2)}" ${selected ? "selected" : ""}>${esc20(label4)}</option>`;
+var btn6 = (code, text2, cls = "") => `<button type="button" class="${cls}" data-asset="${esc21(code)}">${esc21(text2)}</button>`;
+var option3 = (id2, label4, selected = false) => `<option value="${esc21(id2)}" ${selected ? "selected" : ""}>${esc21(label4)}</option>`;
 var title = (a) => a.name + " \xB7 " + (a.player ? "\u73A9\u5BB6" : (a.local ? "\u672C\u5C40" : "\u539F\u4F5C") + (types[a.kind] || ""));
 var MONEY_ONLY_OPS = [
   "open",
@@ -105611,8 +106565,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const source = draft.entries.find((e) => e.messageId === b.anchor.messageId && e.variantId === b.anchor.variantId);
     return source && source.contentHash !== b.anchor.contentHash ? [{ id: b.id, batch: i + 1, source }] : [];
   });
-  const warnings = () => s.issues.map((m) => '<div class="as-warn">' + esc20(m) + "</div>").join("") + rechecks.map(
-    ({ id: id2, batch, source }) => "<details><summary>\u6838\u5BF9\u7B2C " + batch + " \u6279 \xB7 #" + source.index + ' \u5F53\u524D\u539F\u6587</summary><article class="as-line">' + esc20(source.text) + "</article>" + btn6("recheck:" + id2, "\u9884\u6F14\u6062\u590D\u7B2C " + batch + " \u6279") + "</details>"
+  const warnings = () => s.issues.map((m) => '<div class="as-warn">' + esc21(m) + "</div>").join("") + rechecks.map(
+    ({ id: id2, batch, source }) => "<details><summary>\u6838\u5BF9\u7B2C " + batch + " \u6279 \xB7 #" + source.index + ' \u5F53\u524D\u539F\u6587</summary><article class="as-line">' + esc21(source.text) + "</article>" + btn6("recheck:" + id2, "\u9884\u6F14\u6062\u590D\u7B2C " + batch + " \u6279") + "</details>"
   ).join("") + (s.inactive ? '<div class="quiet">\u5176\u4ED6\u56DE\u590D\u6216\u5DF2\u79FB\u9664\u697C\u5C42\u7684 ' + s.inactive + " \u6279\u8BB0\u5F55\u672A\u8BA1\u5165\u3002</div>" : "");
   const rootEl = (q) => root.querySelector(q);
   const inv = () => s.items.filter((x) => [x.owner, x.holder].includes(view.actor));
@@ -105626,8 +106580,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
   const history2 = () => s.history.filter((x) => x.people.includes(view.actor)).reverse();
   const blocked2 = (action3, hid) => isActionBlockedByBridge(action3, s, bridge, view.actor, player, hid);
   const picker = (name4, label4, list2, optional = false) => `<label>${label4}<select name="${name4}" aria-label="${label4}" ${optional ? "" : "required"}>${list2 || '<option value="">\u6682\u65E0\u53EF\u9009\u9879</option>'}</select></label>`;
-  const input2 = (k, label4, placeholder2 = "", value = "", optional = false, mode = "text") => `<label>${label4}<input name="${k}" aria-label="${label4}" inputmode="${mode}" autocomplete="off" maxlength="${k === "note" ? 300 : k === "terms" ? 200 : 100}" placeholder="${placeholder2}" value="${esc20(value)}" ${optional ? "" : "required"}></label>`;
-  const record = (heading2, body2, action3 = "", tag3 = "") => `<article class="as-line"><div class="row spread"><b>${esc20(heading2)}</b><span class="accent as-num">${esc20(tag3)}</span></div><div class="as-sub">${esc20(body2)}</div>${action3 ? '<div class="row">' + action3 + "</div>" : ""}</article>`;
+  const input2 = (k, label4, placeholder2 = "", value = "", optional = false, mode = "text") => `<label>${label4}<input name="${k}" aria-label="${label4}" inputmode="${mode}" autocomplete="off" maxlength="${k === "note" ? 300 : k === "terms" ? 200 : 100}" placeholder="${placeholder2}" value="${esc21(value)}" ${optional ? "" : "required"}></label>`;
+  const record = (heading2, body2, action3 = "", tag3 = "") => `<article class="as-line"><div class="row spread"><b>${esc21(heading2)}</b><span class="accent as-num">${esc21(tag3)}</span></div><div class="as-sub">${esc21(body2)}</div>${action3 ? '<div class="row">' + action3 + "</div>" : ""}</article>`;
   const debtOptionLabel = (d) => {
     const p = debtParties(s, d, who);
     return `${p.borrowerName} \u6B20 ${p.lenderName}${p.isExternal ? "\uFF08\u5916\u90E8\uFF09" : ""} \xB7 \u5F85\u8FD8 ${amountText(d.remaining)}${p.currency ? " " + p.currency : ""}`;
@@ -105656,19 +106610,19 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const reasonText = h.reason ? `\u4E8B\u7531\uFF1A${h.reason}` : "";
     const subParts = [sourceText, reasonText].filter(Boolean);
     const canCancelInline = cancelHoldId === h.id;
-    const cancelInline = canCancelInline ? `<div class="as-hold-cancel-inline" data-hold-cancel-box="${esc20(h.id)}">
-          <input type="text" data-hold-cancel-reason="${esc20(h.id)}" maxlength="100" autocomplete="off" placeholder="\u9000\u56DE\u539F\u56E0\uFF08\u9009\u586B\uFF09" aria-label="\u9000\u56DE\u539F\u56E0">
+    const cancelInline = canCancelInline ? `<div class="as-hold-cancel-inline" data-hold-cancel-box="${esc21(h.id)}">
+          <input type="text" data-hold-cancel-reason="${esc21(h.id)}" maxlength="100" autocomplete="off" placeholder="\u9000\u56DE\u539F\u56E0\uFF08\u9009\u586B\uFF09" aria-label="\u9000\u56DE\u539F\u56E0">
           ${btn6("hold-cancel-go:" + h.id, "\u9884\u6F14\u9000\u56DE", "warm")}
           ${btn6("hold-cancel-close:" + h.id, "\u53D6\u6D88")}
         </div>` : "";
     const settleDisabled = blocked2("settle_hold", h.id);
     const cancelDisabled = blocked2("cancel_hold", h.id);
-    const settleBtn = `<button type="button" class="pill as-hold-settle" data-asset="${esc20("hold-settle:" + h.id)}" ${settleDisabled ? "disabled" : ""}>\u7B7E\u6536\u6210\u4EA4</button>`;
-    const rejectBtn = `<button type="button" class="pill as-caution" data-asset="${esc20("hold-cancel-toggle:" + h.id)}" ${cancelDisabled ? "disabled" : ""}>\u62D2\u6536\u9000\u56DE</button>`;
-    return `<article class="as-hold-card" data-hold-id="${esc20(h.id)}">
-      <div class="row spread"><div class="as-head-wrap">${badge}<strong class="as-num">${esc20(amount4)}</strong></div></div>
-      <div class="as-sub"><span class="as-head-wrap"><span>${esc20(who(h.owner))} \u2192 ${esc20(recip.label)}</span>${extBadge}</span></div>
-      ${subParts.length ? `<div class="as-sub">${esc20(subParts.join(" \xB7 "))}</div>` : ""}
+    const settleBtn = `<button type="button" class="pill as-hold-settle" data-asset="${esc21("hold-settle:" + h.id)}" ${settleDisabled ? "disabled" : ""}>\u7B7E\u6536\u6210\u4EA4</button>`;
+    const rejectBtn = `<button type="button" class="pill as-caution" data-asset="${esc21("hold-cancel-toggle:" + h.id)}" ${cancelDisabled ? "disabled" : ""}>\u62D2\u6536\u9000\u56DE</button>`;
+    return `<article class="as-hold-card" data-hold-id="${esc21(h.id)}">
+      <div class="row spread"><div class="as-head-wrap">${badge}<strong class="as-num">${esc21(amount4)}</strong></div></div>
+      <div class="as-sub"><span class="as-head-wrap"><span>${esc21(who(h.owner))} \u2192 ${esc21(recip.label)}</span>${extBadge}</span></div>
+      ${subParts.length ? `<div class="as-sub">${esc21(subParts.join(" \xB7 "))}</div>` : ""}
       <div class="row">${settleBtn}${rejectBtn}</div>
       ${cancelInline}
     </article>`;
@@ -105758,8 +106712,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const preview3 = selectInitVarOps(p.candidates, selected);
     const sources2 = [...new Set(p.candidates.map((c) => c.source))];
     const blockedCount = p.candidates.filter((c) => c.blockedByBridge).length;
-    const bridgeBanner = p.bridgeNotice || blockedCount > 0 ? `<div class="as-initvar-bridge" role="note"><b>\u7531\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4 \xB7 \u5DF2\u81EA\u52A8\u8DF3\u8FC7${blockedCount ? ` ${blockedCount} \u9879` : ""}</b><p>${esc20(p.bridgeNotice || "\u53D7\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4\u7684\u9879\u76EE\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u3002")}\u53EF\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p></div>` : "";
-    const warnHtml = p.warnings.length ? `<div class="as-warn">${p.warnings.map((w) => esc20(w)).join("<br>")}</div>` : "";
+    const bridgeBanner = p.bridgeNotice || blockedCount > 0 ? `<div class="as-initvar-bridge" role="note"><b>\u7531\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4 \xB7 \u5DF2\u81EA\u52A8\u8DF3\u8FC7${blockedCount ? ` ${blockedCount} \u9879` : ""}</b><p>${esc21(p.bridgeNotice || "\u53D7\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4\u7684\u9879\u76EE\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u3002")}\u53EF\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p></div>` : "";
+    const warnHtml = p.warnings.length ? `<div class="as-warn">${p.warnings.map((w) => esc21(w)).join("<br>")}</div>` : "";
     const groupHtml = INITVAR_GROUPS.map(({ kind: kind2, label: label4 }) => {
       const items3 = p.candidates.filter((c) => c.kind === kind2);
       if (!items3.length) return "";
@@ -105774,25 +106728,25 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
           c.autoForDebt ? '<span class="as-pill-auto">\u503A\u52A1\u914D\u5957\u8D26\u6237</span>' : ""
         ].filter(Boolean).join("");
         return `<label class="as-initvar-item" data-blocked="${c.blockedByBridge ? "yes" : "no"}">
-              <input type="checkbox" data-initvar-id="${esc20(c.id)}" ${isChecked ? "checked" : ""} ${c.blockedByBridge ? "disabled" : ""}>
+              <input type="checkbox" data-initvar-id="${esc21(c.id)}" ${isChecked ? "checked" : ""} ${c.blockedByBridge ? "disabled" : ""}>
               <span class="as-initvar-item-main">
-                <span class="as-initvar-item-head"><b>${esc20(c.label)}</b>${pills}</span>
-                <span class="as-sub">${esc20(c.detail)}</span>
-                <span class="quiet">${esc20(c.source)}${c.warning ? " \xB7 " + esc20(c.warning) : ""}</span>
+                <span class="as-initvar-item-head"><b>${esc21(c.label)}</b>${pills}</span>
+                <span class="as-sub">${esc21(c.detail)}</span>
+                <span class="quiet">${esc21(c.source)}${c.warning ? " \xB7 " + esc21(c.warning) : ""}</span>
               </span>
             </label>`;
       }).join("")}
       </div>`;
     }).join("");
     const extraOpsNote = preview3.ops.length > preview3.selectedCandidateIds.length ? `\uFF08\u542B\u81EA\u52A8\u5F00\u6237\uFF0C\u5171 ${preview3.ops.length} \u7B14\uFF09` : "";
-    const capWarn = preview3.warnings.length ? `<div class="as-warn" data-initvar-warn>${esc20(preview3.warnings.join("\uFF1B"))}</div>` : '<div class="as-warn" data-initvar-warn hidden></div>';
+    const capWarn = preview3.warnings.length ? `<div class="as-warn" data-initvar-warn>${esc21(preview3.warnings.join("\uFF1B"))}</div>` : '<div class="as-warn" data-initvar-warn hidden></div>';
     return `<section class="as-initvar-panel" aria-label="\u4ECE InitVar \u5BFC\u5165\u5F00\u5C40\u521D\u59CB\u8D44\u4EA7">
       <div class="as-initvar-head">
         <div>
           <h3>\u4ECE [InitVar] \u5BFC\u5165\u5F00\u5C40\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\u9884\u6F14\uFF09</h3>
           <div class="as-initvar-meta">
-            <span class="as-badge-actor">${esc20(title(actor()))}</span>
-            <span>\u6765\u6E90\uFF1A${esc20(sources2.slice(0, 3).join(" \xB7 "))}${sources2.length > 3 ? ` \u7B49 ${sources2.length} \u5904` : ""}</span>
+            <span class="as-badge-actor">${esc21(title(actor()))}</span>
+            <span>\u6765\u6E90\uFF1A${esc21(sources2.slice(0, 3).join(" \xB7 "))}${sources2.length > 3 ? ` \u7B49 ${sources2.length} \u5904` : ""}</span>
           </div>
         </div>
         ${btn6("initvar-close", "\u8FD4\u56DE\u5217\u8868", "pill")}
@@ -105800,7 +106754,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       ${bridgeBanner}
       ${warnHtml}
       <div class="as-initvar-bar">
-        <span class="as-initvar-count" data-initvar-count>\u5DF2\u9009 ${preview3.selectedCandidateIds.length} / ${INITVAR_LIMITS.maxBatchOps} \u9879${esc20(extraOpsNote)}</span>
+        <span class="as-initvar-count" data-initvar-count>\u5DF2\u9009 ${preview3.selectedCandidateIds.length} / ${INITVAR_LIMITS.maxBatchOps} \u9879${esc21(extraOpsNote)}</span>
         <div class="row">
           ${btn6("initvar-preset:recommended", "\u63A8\u8350\u9879", "pill")}
           ${btn6("initvar-preset:all", "\u5168\u9009\u53EF\u5BFC\u5165", "pill")}
@@ -105898,10 +106852,10 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         const heading2 = isLender ? "\u501F\u51FA\u7ED9 " + p.borrowerName : "\u5411 " + p.lenderName + " \u501F\u5165";
         const accountLine = fromAcc && toAcc ? `${toAcc.name} \u2192 ${fromAcc.name}` : fromAcc ? `\u51FA\u501F\u8D26\u6237\uFF1A${fromAcc.name} \u2192 ${p.borrowerName}` : toAcc ? `\u5165\u8D26\u8D26\u6237\uFF1A${toAcc.name} \u2190 ${p.lenderName}` : `${p.borrowerName} \u2192 ${p.lenderName}`;
         const extBadge = p.isExternal ? '<span class="as-badge-ext">\u5916\u90E8\u5BF9\u8C61</span>' : "";
-        const termsHtml = d.terms ? `<div class="as-terms">${esc20(d.terms)}</div>` : "";
+        const termsHtml = d.terms ? `<div class="as-terms">${esc21(d.terms)}</div>` : "";
         const tag3 = "\u5F85\u8FD8 " + amountText(d.remaining) + (p.currency ? " " + p.currency : "");
         const acts = btn6("repay:" + d.id, "\u8FD8\u6B3E", "pill") + btn6("forgive:" + d.id, "\u51CF\u514D / \u6838\u9500", "pill as-caution");
-        return `<article class="as-line"><div class="row spread"><div class="as-head-wrap"><b>${esc20(heading2)}</b>${extBadge}</div><span class="accent as-num">${esc20(tag3)}</span></div><div class="as-sub">${esc20(accountLine)}</div>${termsHtml}<div class="row">${acts}</div></article>`;
+        return `<article class="as-line"><div class="row spread"><div class="as-head-wrap"><b>${esc21(heading2)}</b>${extBadge}</div><span class="accent as-num">${esc21(tag3)}</span></div><div class="as-sub">${esc21(accountLine)}</div>${termsHtml}<div class="row">${acts}</div></article>`;
       }).join("");
     }
     return history2().map((h) => record(h.text, [h.people.map(who).join(" \u2192 "), h.note].filter(Boolean).join(" \xB7 "), "", "#" + h.floor)).join("");
@@ -105918,7 +106872,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     if (!available.length) {
       const box = rootEl("form");
       box.onsubmit = (e) => e.preventDefault();
-      box.innerHTML = '<p class="quiet">' + esc20(authority(bridge)) + "\u8BF7\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p>";
+      box.innerHTML = '<p class="quiet">' + esc21(authority(bridge)) + "\u8BF7\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p>";
       return;
     }
     if (blocked2(act, act === "settle_hold" || act === "cancel_hold" ? chosen : void 0)) {
@@ -106033,7 +106987,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       fields2 += picker("debt", "\u501F\u6B3E\u8BB0\u5F55", dList.map((d) => option3(d.id, debtOptionLabel(d), selectedDebt?.id === d.id)).join(""));
       if (selectedDebt) {
         const dp = debtParties(s, selectedDebt, who);
-        fields2 += `<div class="as-form-hint" data-debt-detail>\u5F85\u8FD8 ${esc20(amountText(selectedDebt.remaining))}${dp.currency ? " " + esc20(dp.currency) : ""}${dp.isExternal ? " \xB7 \u5916\u90E8\u5F80\u6765" : ""}${selectedDebt.terms ? "<br>\u6761\u6B3E\uFF1A" + esc20(selectedDebt.terms) : ""}${act === "forgive" ? "<br>\u51CF\u514D\u6838\u9500\u4EC5\u51CF\u5C11\u5F85\u8FD8\u91D1\u989D\uFF0C\u4E0D\u6539\u52A8\u8D26\u6237\u4F59\u989D\u3002" : ""}</div>`;
+        fields2 += `<div class="as-form-hint" data-debt-detail>\u5F85\u8FD8 ${esc21(amountText(selectedDebt.remaining))}${dp.currency ? " " + esc21(dp.currency) : ""}${dp.isExternal ? " \xB7 \u5916\u90E8\u5F80\u6765" : ""}${selectedDebt.terms ? "<br>\u6761\u6B3E\uFF1A" + esc21(selectedDebt.terms) : ""}${act === "forgive" ? "<br>\u51CF\u514D\u6838\u9500\u4EC5\u51CF\u5C11\u5F85\u8FD8\u91D1\u989D\uFF0C\u4E0D\u6539\u52A8\u8D26\u6237\u4F59\u989D\u3002" : ""}</div>`;
       } else {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u4E3B\u4F53\u6CA1\u6709\u672A\u7ED3\u6E05\u7684\u501F\u8D37\u8BB0\u5F55\u3002</div>';
@@ -106090,16 +107044,16 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u6CA1\u6709\u53EF\u7ED3\u7B97\u7684\u6682\u6263\u8BB0\u5F55\u3002</div>';
       } else if (selectedHold.kind === "money") {
-        fields2 += `<div class="as-form-hint">\u8D44\u91D1\u6682\u6263\uFF1A${esc20(amountText(selectedHold.cents))} ${esc20(selectedHold.currency)} \xB7 \u53D1\u8D77\u65B9 ${esc20(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc20(selectedHold.reason) : ""}</div>`;
+        fields2 += `<div class="as-form-hint">\u8D44\u91D1\u6682\u6263\uFF1A${esc21(amountText(selectedHold.cents))} ${esc21(selectedHold.currency)} \xB7 \u53D1\u8D77\u65B9 ${esc21(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc21(selectedHold.reason) : ""}</div>`;
         if (selectedHold.counterparty) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc20(selectedHold.counterparty)}</b>\uFF08\u7ED3\u7B97\u540E\u76F4\u63A5\u5B8C\u6210\u5916\u90E8\u4EA4\u4ED8\uFF09</div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc21(selectedHold.counterparty)}</b>\uFF08\u7ED3\u7B97\u540E\u76F4\u63A5\u5B8C\u6210\u5916\u90E8\u4EA4\u4ED8\uFF09</div>`;
         } else if (selectedHold.dest) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u6536\u6B3E\u8D26\u6237\uFF1A<b>${esc20(accTitle(selectedHold.dest))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u6536\u6B3E\u8D26\u6237\uFF1A<b>${esc21(accTitle(selectedHold.dest))}</b></div>`;
         } else if (selectedHold.target) {
           const matching = s.accounts.filter(
             (a) => a.owner === selectedHold.target && a.currency === selectedHold.currency && a.id !== selectedHold.account
           );
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4E3B\u4F53\uFF1A<b>${esc20(who(selectedHold.target))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4E3B\u4F53\uFF1A<b>${esc21(who(selectedHold.target))}</b></div>`;
           if (matching.length) {
             const allowExternal = selectedHold.target !== selectedHold.owner;
             fields2 += picker(
@@ -106110,9 +107064,9 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
             );
           } else if (selectedHold.target === selectedHold.owner) {
             submitDisabled = true;
-            fields2 += `<div class="as-warn">\u6536\u6B3E\u4E3B\u4F53\u4E3A\u539F\u8D26\u6237\u6301\u6709\u4EBA\uFF0C\u9700\u5148\u4E3A\u5176\u767B\u8BB0\u53E6\u4E00\u4E2A\u300C${esc20(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u6216\u6539\u7528\u300C\u62D2\u6536\u9000\u56DE\u300D\u3002</div>`;
+            fields2 += `<div class="as-warn">\u6536\u6B3E\u4E3B\u4F53\u4E3A\u539F\u8D26\u6237\u6301\u6709\u4EBA\uFF0C\u9700\u5148\u4E3A\u5176\u767B\u8BB0\u53E6\u4E00\u4E2A\u300C${esc21(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u6216\u6539\u7528\u300C\u62D2\u6536\u9000\u56DE\u300D\u3002</div>`;
           } else {
-            fields2 += `<div class="as-form-hint">${esc20(who(selectedHold.target))} \u6682\u65E0\u300C${esc20(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u76F4\u63A5\u63D0\u4EA4\u5C06\u6309\u5916\u90E8\u7ED3\u7B97\u5B8C\u6210\u3002</div>`;
+            fields2 += `<div class="as-form-hint">${esc21(who(selectedHold.target))} \u6682\u65E0\u300C${esc21(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u76F4\u63A5\u63D0\u4EA4\u5C06\u6309\u5916\u90E8\u7ED3\u7B97\u5B8C\u6210\u3002</div>`;
           }
         } else {
           const effMode = recipMode === "external" ? "external" : "internal";
@@ -106134,11 +107088,11 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         }
         fields2 += input2("reason", "\u7B7E\u6536 / \u7ED3\u7B97\u8BF4\u660E", "\u4F8B\u5982 \u5DF2\u7B7E\u6536\u3001\u9A8C\u8D27\u6210\u4EA4", "", true);
       } else {
-        fields2 += `<div class="as-form-hint">\u7269\u54C1\u6682\u6263\uFF1A${esc20(selectedHold.name)} \xD7 ${selectedHold.count} \xB7 \u53D1\u8D77\u65B9 ${esc20(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc20(selectedHold.reason) : ""}</div>`;
+        fields2 += `<div class="as-form-hint">\u7269\u54C1\u6682\u6263\uFF1A${esc21(selectedHold.name)} \xD7 ${selectedHold.count} \xB7 \u53D1\u8D77\u65B9 ${esc21(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc21(selectedHold.reason) : ""}</div>`;
         if (selectedHold.counterparty) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc20(selectedHold.counterparty)}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc21(selectedHold.counterparty)}</b></div>`;
         } else if (selectedHold.target) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4EBA\uFF1A<b>${esc20(who(selectedHold.target))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4EBA\uFF1A<b>${esc21(who(selectedHold.target))}</b></div>`;
         } else {
           const effMode = recipMode === "external" ? "external" : "internal";
           fields2 += `<div class="as-mode-toggle as-mode-2" role="group" aria-label="\u7269\u54C1\u7ED3\u7B97\u63A5\u6536\u65B9">
@@ -106159,7 +107113,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       fields2 += picker("hold", "\u6682\u6263\u8BB0\u5F55", actorHolds.map((h) => option3(h.id, holdOptionLabel(h), selectedHold?.id === h.id)).join(""));
       if (selectedHold) {
         const desc2 = selectedHold.kind === "money" ? `\u8D44\u91D1\u6682\u6263 ${amountText(selectedHold.cents)} ${selectedHold.currency} \u5C06\u5168\u989D\u9000\u56DE\u539F\u8D26\u6237\u3002` : `\u7269\u54C1\u6682\u6263 ${selectedHold.name} \xD7 ${selectedHold.count} \u5C06\u9000\u56DE\u7ED9 ${who(selectedHold.owner)}\u3002`;
-        fields2 += `<div class="as-form-hint">${esc20(desc2)}</div>`;
+        fields2 += `<div class="as-form-hint">${esc21(desc2)}</div>`;
       } else {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u6CA1\u6709\u53EF\u9000\u56DE\u7684\u6682\u6263\u8BB0\u5F55\u3002</div>';
@@ -106203,7 +107157,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       const list2 = g.ops.filter((k) => !blocked2(k));
       return list2.length ? '<optgroup label="' + g.label + '">' + list2.map((k) => option3(k, assetActions[k], k === act)).join("") + "</optgroup>" : "";
     }).join("");
-    rootEl("form").innerHTML = `<div class="title">\u767B\u8BB0\u4E0E\u7ED3\u7B97 <span class="quiet">${esc20(who(id2))}</span></div>` + picker("op", "\u64CD\u4F5C\u7C7B\u578B", opGroupsHtml) + fields2 + input2("note", "\u4F9D\u636E\u6216\u5907\u6CE8", "\u9009\u586B\uFF0C\u53EF\u6807\u6CE8\u5267\u60C5\u697C\u5C42", "", true) + `<button class="go" type="submit" ${submitDisabled ? "disabled" : ""}>\u9884\u6F14${assetActions[act]}</button><small>\u5173\u8054 ${anchor ? "#" + anchor.index + " \u5F53\u524D\u56DE\u590D" : "\u672C\u5C40"}\uFF0C\u786E\u8BA4\u540E\u624D\u8BB0\u8D26\u3002</small>`;
+    rootEl("form").innerHTML = `<div class="title">\u767B\u8BB0\u4E0E\u7ED3\u7B97 <span class="quiet">${esc21(who(id2))}</span></div>` + picker("op", "\u64CD\u4F5C\u7C7B\u578B", opGroupsHtml) + fields2 + input2("note", "\u4F9D\u636E\u6216\u5907\u6CE8", "\u9009\u586B\uFF0C\u53EF\u6807\u6CE8\u5267\u60C5\u697C\u5C42", "", true) + `<button class="go" type="submit" ${submitDisabled ? "disabled" : ""}>\u9884\u6F14${assetActions[act]}</button><small>\u5173\u8054 ${anchor ? "#" + anchor.index + " \u5F53\u524D\u56DE\u590D" : "\u672C\u5C40"}\uFF0C\u786E\u8BA4\u540E\u624D\u8BB0\u8D26\u3002</small>`;
     const query = (k) => root.querySelector('form [name="' + k + '"]');
     const opSelect = query("op");
     if (opSelect) {
@@ -106404,7 +107358,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const holdsHtml = initVarOpen ? "" : holdsSectionHtml();
     const emptyActions = btn6("ask:init", "\u4ECE\u5F53\u524D\u72B6\u6001\u5EFA\u6863") + (hasInitVar ? " " + btn6("initvar", "\u4ECE [InitVar] \u5BFC\u5165\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\uFF09", "pill") : "");
     const scrollBody = initVarOpen && proposal ? warnings() + initVarPanelHtml(proposal) : warnings() + holdsHtml + (rowsHtml || `<div class="as-empty"><b>${empty3}</b><p>${desc2}</p><div class="row as-empty-actions">${emptyActions}</div></div>`);
-    rootEl("[data-as-body]").innerHTML = `<div class="as-lead"><div><div class="quiet">${actor().player ? "\u73A9\u5BB6" : types[actor().kind] || "\u672C\u5C40"}</div><strong>${esc20(who(view.actor))}</strong></div><div class="row">${btn6("register", "\uFF0B \u767B\u8BB0\u7269\u54C1") + btn6("open", "\uFF0B \u767B\u8BB0\u8D26\u6237")}</div></div>
+    rootEl("[data-as-body]").innerHTML = `<div class="as-lead"><div><div class="quiet">${actor().player ? "\u73A9\u5BB6" : types[actor().kind] || "\u672C\u5C40"}</div><strong>${esc21(who(view.actor))}</strong></div><div class="row">${btn6("register", "\uFF0B \u767B\u8BB0\u7269\u54C1") + btn6("open", "\uFF0B \u767B\u8BB0\u8D26\u6237")}</div></div>
       <nav aria-label="\u8D44\u4EA7\u5206\u7C7B">${tabs.map((k, i) => btn6("tab:" + i, k + " " + count2(i), i === view.tab ? "as-active" : "")).join("")}</nav>
       <div class="as-scroll">${scrollBody}</div>`;
     if (!initVarOpen && ref && cardRows && !owned(view.tab)) {
@@ -106425,7 +107379,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     }
     if (bridge && (!player || view.actor === player) && authority(bridge)) {
       const guard2 = bridge.items && view.tab < 2 || bridge.money && [2, 3].includes(view.tab);
-      const hint = '<p class="quiet">' + esc20(authority(bridge)) + "\u5207\u6362\u56DE\u590D\u540E\u8BF7\u5237\u65B0\u672C\u9762\u677F\u3002</p>";
+      const hint = '<p class="quiet">' + esc21(authority(bridge)) + "\u5207\u6362\u56DE\u590D\u540E\u8BF7\u5237\u65B0\u672C\u9762\u677F\u3002</p>";
       const box = rootEl(".as-scroll");
       if (!initVarOpen) {
         if (guard2) {
@@ -109347,8 +110301,8 @@ function atlasDraft(title3, units, cache, brief = [], origin, base2, aliasConfig
 }
 
 // src/hosts/sillytavern/workshop.ts
-var esc21 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-var button2 = (act, label4, kind = "", id2 = "") => `<button type="button" data-act="${act}" class="${kind}" data-id="${esc21(id2)}">${esc21(label4)}</button>`;
+var esc22 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var button2 = (act, label4, kind = "", id2 = "") => `<button type="button" data-act="${act}" class="${kind}" data-id="${esc22(id2)}">${esc22(label4)}</button>`;
 var link = (id2) => button2("open", id2, "pill", id2);
 function batchLabel(edits, undo = false) {
   if (edits.length === 1 && edits[0].id === "assets") {
@@ -109498,7 +110452,8 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
   d.innerHTML = `<style>${workshopStyle}${assetStyle}</style>
   <div class="top">
     <div class="brand">${symbol("workshop")}<span>AI \u5DE5\u4F5C\u53F0</span><small class="quiet" data-version>\u5F53\u524D\u68C0\u67E5\u70B9</small></div>
-    <div class="top-nav">${opts?.openCheckup ? button2("checkup", "\u4F53\u68C0") : ""}${opts?.openLore ? button2("lore", "\u4E16\u754C\u4E66") : ""}${opts?.onSyncPack && memoryBinding() ? button2("sqlSync", "SQL\u540C\u6B65") : ""}${openGraph2 ? button2("graph", "\u4E16\u754C\u7EBF") : ""}${button2("assets", "\u8D44\u4EA7")}${button2("monitor", "\u76D1\u63A7")}</div>
+    <div class="ce-ws-slot"></div>
+    <div class="top-nav">${opts?.openLore ? button2("lore", "\u4E16\u754C\u4E66") : ""}${opts?.onSyncPack && memoryBinding() ? button2("sqlSync", "SQL\u540C\u6B65") : ""}${button2("assets", "\u8D44\u4EA7")}</div>
     <div class="top-sys"><button type="button" data-act="refresh" aria-label="\u5237\u65B0\u8D44\u6599" title="\u5237\u65B0\u8D44\u6599">${symbol("refresh")}</button><button type="button" data-act="close" aria-label="\u5173\u95ED" title="\u5173\u95ED">${symbol("close")}</button></div>
   </div>
   <div class="hint" role="status"></div>
@@ -109541,7 +110496,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     syncWarning.hidden = !reason;
     el(".sync-warning span").textContent = reason ? "\u7D22\u5F15\u5F85\u540C\u6B65 \xB7 " + reason + "\u3002\u65E0\u9700\u518D\u6B21\u5199\u5165\u3002" : "";
   }
-  const input2 = el("textarea"), q = el("input"), group = el("select");
+  const input2 = el("textarea"), q = el("input"), group = el(".pane select");
   const [model, tools2] = d.querySelectorAll(".modelbar select");
   const chosen = () => model.selectedOptions[0]?.textContent || "\u672A\u9009\u62E9\u6A21\u578B";
   const stop = el("[data-act=stop]");
@@ -109562,12 +110517,14 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       initVarEntries = [];
     }
   }
+  const wsSlot = d.querySelector(".ce-ws-slot");
   function toggleAssets(on) {
     d.dataset.assets = on ? "yes" : "no";
     el(".brand svg").outerHTML = symbol(on ? "assets" : "workshop");
     el(".brand span").textContent = on ? "\u672C\u5C40\u8D44\u4EA7" : "AI \u5DE5\u4F5C\u53F0";
     el("[data-act=assets]").textContent = on ? "\u5DE5\u4F5C\u53F0" : "\u8D44\u4EA7";
     d.setAttribute("aria-label", on ? "\u672C\u5C40\u8D44\u4EA7" : "AI \u5DE5\u4F5C\u53F0");
+    mountWorkspaceNav(wsSlot, on ? "assets" : "workshop");
   }
   toggleAssets(startAssets);
   const historyMenu = el(".sessions select"), historyError = el("[data-history-error]");
@@ -109726,6 +110683,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
   function lock2() {
     stop.hidden = !ctrl || writing;
     d.querySelectorAll("button").forEach((b) => {
+      if (b.closest(".ce-ws-slot")) return;
       b.disabled = b.hasAttribute("data-arming") || !!ctrl && !["tab", "monitor", "stop"].includes(b.dataset.act || "") && (writing || b.dataset.act !== "close");
     });
     const askBtn = d.querySelector('[data-act="ask"]');
@@ -109762,20 +110720,20 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       if (raw2 && s.group === "\u804A\u5929") return storyForRetainedReview(raw2, aliases, policy).replace(/\s+/g, " ").slice(0, 90);
       return (raw2 || s.values["\u7ECF\u8FC7"] || s.values["\u6458\u8981"] || s.values["\u672C\u5C40\u5185\u5BB9"] || Object.keys(s.values).join(" \xB7 ")).slice(0, 90);
     };
-    list2.innerHTML = rows.map((s) => `<button type="button" data-act="open" data-id="${esc21(s.id)}" data-active="${selected === s.id ? "yes" : "no"}" class="item">
-      <b>${esc21(s.group)}\u3000${esc21(s.id)}</b><span>${esc21(s.title)}</span>
-      <span class="quiet">${esc21(snippet(s))}</span></button>`).join("") + (rows.length < total ? button2("more", "\u67E5\u770B\u66F4\u591A", "choice") : "");
+    list2.innerHTML = rows.map((s) => `<button type="button" data-act="open" data-id="${esc22(s.id)}" data-active="${selected === s.id ? "yes" : "no"}" class="item">
+      <b>${esc22(s.group)}\u3000${esc22(s.id)}</b><span>${esc22(s.title)}</span>
+      <span class="quiet">${esc22(snippet(s))}</span></button>`).join("") + (rows.length < total ? button2("more", "\u67E5\u770B\u66F4\u591A", "choice") : "");
   }
   function drawThread() {
     const lines2 = active3().lines;
     drawHistory();
     const sqlCard = pendingSqlPack || pendingSqlSaveText ? `<div class="tile"><b class="accent">SQL \u8D44\u6599\u5E93\u5FEB\u6377\u540C\u6B65</b><div class="row" style="margin-top:8px">${pendingSqlSaveText ? button2("sqlSave", "\u4FDD\u5B58\u5DF2\u786E\u8BA4\u8D44\u6599\u5230 SQL \u6570\u636E\u5E93", "go") : ""}${pendingSqlPack && opts?.onSyncPack ? button2("sqlApply", "\u5907\u4EFD\u5E76\u540C\u6B65 SQL \u8D44\u6599\u5E93\u5230\u672C\u5C40", "go") : ""}</div></div>` : "";
-    const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc21(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc21(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc21(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
+    const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc22(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc22(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc22(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
     const errCard = renderThreadErrorCard();
     thread.innerHTML = `<div class="title">AI \u52A9\u624B <span class="quiet">\u5F53\u524D\u5BF9\u8BDD \xB7 \u672C\u673A\u5386\u53F2</span></div>` + sqlCard + sqlDowngradeCard + (lines2.length || errCard || sqlDowngradeCard ? "" : `<div class="tile"><b class="accent">\u60F3\u6838\u5BF9\u54EA\u6BB5\u5267\u60C5\uFF1F</b><div class="chattext">\u53EF\u4EE5\u76F4\u63A5\u63D0\u95EE\uFF0C\u4E5F\u53EF\u4EE5\u4ECE\u8D44\u6599\u5E93\u9009\u4E2D\u697C\u5C42\u3001\u4EBA\u7269\u6216\u4E8B\u4EF6\u3002\u6211\u4F1A\u5148\u67E5\u4F9D\u636E\uFF0C\u518D\u628A\u5EFA\u8BAE\u653E\u5230\u5F85\u786E\u8BA4\u533A\u3002</div>
        <p class="quiet">\u6309\u9700\u53D1\u9001\u95EE\u9898\u548C\u8D44\u6599\u7247\u6BB5\uFF0C\u53EF\u80FD\u5305\u542B\u5267\u900F\u548C\u79C1\u5BC6\u8BB0\u5FC6\uFF0C\u6309\u5B9E\u9645\u8BF7\u6C42\u8BA1\u8D39\u3002\u95EE\u7B54\u548C\u63D0\u6848\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668\u3002\u5207\u6362\u6A21\u578B\u4F1A\u5E26\u4E0A\u6700\u8FD1\u95EE\u7B54\uFF0C\u53E6\u8D77\u8BDD\u9898\u53EF\u70B9\u300C\u65B0\u5EFA\u300D\u3002\u5199\u5165\u524D\u7531\u4F60\u786E\u8BA4\u3002</p>
-       ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc21(l.who)}</b><div class="chattext">${esc21(l.body)}</div>
-        ${l.status ? '<p class="quiet">' + esc21(l.status) + "</p>" : ""}
+       ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc22(l.who)}</b><div class="chattext">${esc22(l.body)}</div>
+        ${l.status ? '<p class="quiet">' + esc22(l.status) + "</p>" : ""}
         ${l.sources?.length ? '<div class="quiet">\u672C\u6B21\u67E5\u9605</div><div class="row">' + l.sources.map(link).join("") + "</div>" : ""}</div>`).join("") + errCard;
     thread.scrollTop = lines2.length || errCard ? thread.scrollHeight : 0;
     el("[data-pins]").innerHTML = pins.map((id2) => button2("unpin", id2 + " \xD7", "pill", id2)).join("");
@@ -109785,11 +110743,11 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     if (e.id === "assets" && !plan3?.undo && session2) {
       try {
         const rows = proposedReceipts(session2.draft, e.after);
-        return '<div class="quiet">\u5F85\u8BB0\u8D26 \xB7 ' + rows.length + " \u7B14</div>" + rows.map((row2) => '<div class="diff add"><b>' + esc21(row2.people) + "</b><br>" + esc21(row2.text) + "<br><small>" + esc21(row2.note || "\u672A\u9644\u4F9D\u636E") + "</small></div>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc21(e.after) + "</div></details>";
+        return '<div class="quiet">\u5F85\u8BB0\u8D26 \xB7 ' + rows.length + " \u7B14</div>" + rows.map((row2) => '<div class="diff add"><b>' + esc22(row2.people) + "</b><br>" + esc22(row2.text) + "<br><small>" + esc22(row2.note || "\u672A\u9644\u4F9D\u636E") + "</small></div>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc22(e.after) + "</div></details>";
       } catch {
       }
     }
-    return '<div class="quiet">\u539F\u6587\u7247\u6BB5</div><div class="diff">' + esc21(e.before || "\uFF08\u7A7A\uFF09") + '</div><div class="quiet">\u4FEE\u6539\u540E</div><div class="diff add">' + esc21(e.after || "\uFF08\u6E05\u7A7A\uFF09") + "</div>";
+    return '<div class="quiet">\u539F\u6587\u7247\u6BB5</div><div class="diff">' + esc22(e.before || "\uFF08\u7A7A\uFF09") + '</div><div class="quiet">\u4FEE\u6539\u540E</div><div class="diff add">' + esc22(e.after || "\uFF08\u6E05\u7A7A\uFF09") + "</div>";
   }
   function approval(manual3 = false) {
     const n = batchLabel(edits, plan3?.undo);
@@ -109817,23 +110775,23 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     const s = session2?.draft.sheets.get(selected);
     const errCard = renderDetailsErrorCard();
     if (s) {
-      details.innerHTML = errCard + `<div class="title">${esc21(s.title)}</div><div class="row">${button2("back", "\u67E5\u770B\u63D0\u6848")}${button2("pin", "\u5F15\u7528\u7ED9 AI", "pill", s.id)}</div>
-        <p class="quiet">${esc21(s.group + " \xB7 " + s.id)}\u3000\u4FEE\u6539\u5B57\u6BB5\u540E\u70B9\u300C\u52A0\u5165\u672C\u6279\u300D\uFF0C\u539F\u6587\u4E0D\u4F1A\u7ACB\u5373\u53D8\u5316\u3002</p>` + Object.entries(s.values).map(([k, v]) => {
+      details.innerHTML = errCard + `<div class="title">${esc22(s.title)}</div><div class="row">${button2("back", "\u67E5\u770B\u63D0\u6848")}${button2("pin", "\u5F15\u7528\u7ED9 AI", "pill", s.id)}</div>
+        <p class="quiet">${esc22(s.group + " \xB7 " + s.id)}\u3000\u4FEE\u6539\u5B57\u6BB5\u540E\u70B9\u300C\u52A0\u5165\u672C\u6279\u300D\uFF0C\u539F\u6587\u4E0D\u4F1A\u7ACB\u5373\u53D8\u5316\u3002</p>` + Object.entries(s.values).map(([k, v]) => {
         const writable = s.edit.has(k);
-        return `<div class="editfield"><div class="row spread"><b>${esc21(k)}</b>${writable ? button2("stage", "\u52A0\u5165\u672C\u6279", "pill", k) : '<span class="quiet">\u4F9D\u636E \xB7 \u53EA\u8BFB</span>'}</div><textarea aria-label="${esc21(k)}" data-field="${esc21(k)}" ${writable ? "" : "readonly"} style="height:${v.length < 45 ? 45 : v.length < 200 ? 115 : 242}px">${esc21(v)}</textarea></div>`;
+        return `<div class="editfield"><div class="row spread"><b>${esc22(k)}</b>${writable ? button2("stage", "\u52A0\u5165\u672C\u6279", "pill", k) : '<span class="quiet">\u4F9D\u636E \xB7 \u53EA\u8BFB</span>'}</div><textarea aria-label="${esc22(k)}" data-field="${esc22(k)}" ${writable ? "" : "readonly"} style="height:${v.length < 45 ? 45 : v.length < 200 ? 115 : 242}px">${esc22(v)}</textarea></div>`;
       }).join("");
     } else {
       if (plan3 && edits.length === 1 && edits[0].id === "assets" && plan3.changes.length) {
-        details.innerHTML = errCard + `<div class="title">${plan3.undo ? "\u64A4\u9500\u660E\u7EC6" : "\u8BB0\u8D26\u660E\u7EC6"}<span class="quiet">${batchLabel(edits, plan3.undo)}</span></div>` + plan3.changes.map((v, i) => '<article class="receipt-row"><b>' + (i + 1) + "</b><span>" + esc21(v) + "</span></article>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc21(plan3.undo ? edits[0].before : edits[0].after) + "</div></details>";
-      } else details.innerHTML = errCard + `<div class="title">${edits.length ? "\u5F85\u786E\u8BA4\u6539\u52A8" : "\u7F16\u8F91\u4E0E\u786E\u8BA4"} <span class="quiet">${batchLabel(edits, plan3?.undo)}</span></div>` + (plan3 ? `<div class="tile"><b class="accent">${plan3.undo ? "\u64A4\u9500\u9884\u6F14" : "\u9884\u6F14\u901A\u8FC7"}</b><div class="chattext">${esc21(plan3.summary)}</div>
-        ${plan3.changes.length ? "<details " + (edits.some((e) => e.id === "assets") ? "open" : "") + '><summary>\u5C55\u5F00\u8D26\u672C\u53D8\u5316</summary><div class="chattext">' + esc21(plan3.changes.join("\n")) + "</div></details>" : ""}</div>` : "") + (edits.length ? edits.map((e, i) => `<div class="tile"><div class="row spread">${link(e.id)}<b>${esc21(e.field)}</b>${plan3?.undo ? "" : button2("remove", "\u79FB\u9664", "pill", String(i))}</div>
-          <div class="quiet">${esc21(session2?.draft.sheets.get(e.id)?.title)} \xB7 ${esc21(e.why || "\u624B\u52A8\u7F16\u8F91")}</div>
+        details.innerHTML = errCard + `<div class="title">${plan3.undo ? "\u64A4\u9500\u660E\u7EC6" : "\u8BB0\u8D26\u660E\u7EC6"}<span class="quiet">${batchLabel(edits, plan3.undo)}</span></div>` + plan3.changes.map((v, i) => '<article class="receipt-row"><b>' + (i + 1) + "</b><span>" + esc22(v) + "</span></article>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc22(plan3.undo ? edits[0].before : edits[0].after) + "</div></details>";
+      } else details.innerHTML = errCard + `<div class="title">${edits.length ? "\u5F85\u786E\u8BA4\u6539\u52A8" : "\u7F16\u8F91\u4E0E\u786E\u8BA4"} <span class="quiet">${batchLabel(edits, plan3?.undo)}</span></div>` + (plan3 ? `<div class="tile"><b class="accent">${plan3.undo ? "\u64A4\u9500\u9884\u6F14" : "\u9884\u6F14\u901A\u8FC7"}</b><div class="chattext">${esc22(plan3.summary)}</div>
+        ${plan3.changes.length ? "<details " + (edits.some((e) => e.id === "assets") ? "open" : "") + '><summary>\u5C55\u5F00\u8D26\u672C\u53D8\u5316</summary><div class="chattext">' + esc22(plan3.changes.join("\n")) + "</div></details>" : ""}</div>` : "") + (edits.length ? edits.map((e, i) => `<div class="tile"><div class="row spread">${link(e.id)}<b>${esc22(e.field)}</b>${plan3?.undo ? "" : button2("remove", "\u79FB\u9664", "pill", String(i))}</div>
+          <div class="quiet">${esc22(session2?.draft.sheets.get(e.id)?.title)} \xB7 ${esc22(e.why || "\u624B\u52A8\u7F16\u8F91")}</div>
           ${diff(e)}</div>`).join("") : `<div class="tile"><b>\u8FD8\u6CA1\u6709\u5F85\u5199\u5165\u7684\u6539\u52A8</b><p>\u2460 \u4ECE\u8D44\u6599\u5E93\u7F16\u8F91\uFF0C\u6216\u8BF7 AI \u63D0\u51FA\u4FEE\u6539\u3002</p><p>\u2461 \u6838\u5BF9\u65B0\u65E7\u5185\u5BB9\uFF0C\u9884\u6F14\u5BF9\u540E\u7EED\u697C\u5C42\u548C\u8D26\u672C\u7684\u5F71\u54CD\u3002</p><p>\u2462 \u786E\u8BA4\u540E\u624D\u4F1A\u5199\u5165\u3002\u539F\u4F5C\u548C\u4E16\u754C\u4E66\u53EA\u5728\u672C\u5C40\u8986\u76D6\u3002</p>
           <div class="row">${button2("open", "\u672C\u5C40\u8BBE\u7F6E", "pill", "settings")}${button2("open", "\u65B0\u589E\u8BB0\u5FC6", "pill", "new")}</div></div>`);
     }
     details.scrollTop = 0;
     if (!selected && edits.length) {
-      if (paid) details.insertAdjacentHTML("afterbegin", '<p class="as-warn">\u65E7\u6D88\u606F\u9700\u91CD\u8BFB\u3002\u7EE7\u7EED\u5C06\u6309\u9700\u628A\u53D7\u5F71\u54CD\u7684\u697C\u5C42\u548C\u4E0A\u4E0B\u6587\u53D1\u9001\u81F3\u300C' + esc21(chosen()) + "\u300D\uFF0C\u6BCF\u6279\u6700\u591A 8 \u6B21\uFF0C\u6309\u91CF\u8BA1\u8D39\u3002</p>");
+      if (paid) details.insertAdjacentHTML("afterbegin", '<p class="as-warn">\u65E7\u6D88\u606F\u9700\u91CD\u8BFB\u3002\u7EE7\u7EED\u5C06\u6309\u9700\u628A\u53D7\u5F71\u54CD\u7684\u697C\u5C42\u548C\u4E0A\u4E0B\u6587\u53D1\u9001\u81F3\u300C' + esc22(chosen()) + "\u300D\uFF0C\u6BCF\u6279\u6700\u591A 8 \u6B21\uFF0C\u6309\u91CF\u8BA1\u8D39\u3002</p>");
       actions.innerHTML = approval();
       armConfirmation(actions);
     } else {
@@ -109902,8 +110860,8 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       review.hidden = false;
       el(".as-root").scrollTop = 0;
       const reviewHeading = undo ? "\u64A4\u9500\u4E0A\u4E00\u6279" : why === "\u624B\u52A8\u767B\u8BB0" ? "\u6838\u5BF9\u672C\u6B21\u8BB0\u8D26" : "\u6838\u5BF9 \xB7 " + why;
-      review.innerHTML = `<div class="scroll"><div class="as-review"><div class="title">${esc21(reviewHeading)}</div>
-        ${next.changes.map((v) => '<article class="as-line">' + esc21(v) + "</article>").join("")}
+      review.innerHTML = `<div class="scroll"><div class="as-review"><div class="title">${esc22(reviewHeading)}</div>
+        ${next.changes.map((v) => '<article class="as-line">' + esc22(v) + "</article>").join("")}
         <p class="quiet">\u786E\u8BA4\u540E\u5199\u5165\u5F53\u524D\u5B58\u6863\u5E76\u540C\u6B65\u6570\u636E\u5E93\u3002\u5267\u60C5\u7EE7\u7EED\u524D\uFF0C\u53EF\u4EE5\u5728\u672C\u6D4F\u89C8\u5668\u64A4\u9500\u6700\u8FD1\u4E00\u6279\u3002</p>
         </div></div>${approval(true)}`;
       armConfirmation(review);
@@ -109983,7 +110941,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       if (a.id === "player" || b.id === "player") return Number(b.id === "player") - Number(a.id === "player");
       return 0;
     }));
-    group.innerHTML = '<option value="">\u5168\u90E8\u8D44\u6599</option>' + optionsByGroup.filter((g) => g.groups.length).map((g) => '<optgroup label="' + esc21(g.label) + '">' + g.groups.map((k) => '<option value="' + esc21(k) + '">' + esc21(k) + " \xB7 " + counts.get(k) + "</option>").join("") + "</optgroup>").join("");
+    group.innerHTML = '<option value="">\u5168\u90E8\u8D44\u6599</option>' + optionsByGroup.filter((g) => g.groups.length).map((g) => '<optgroup label="' + esc22(g.label) + '">' + g.groups.map((k) => '<option value="' + esc22(k) + '">' + esc22(k) + " \xB7 " + counts.get(k) + "</option>").join("") + "</optgroup>").join("");
     el("[data-version]").textContent = "\u672C\u5C40 \xB7 \u7248\u672C " + next.source.revision;
     showSyncIssue(syncWarningFor(next.source));
     q.value = "";
@@ -110474,6 +111432,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     }
   }
   d.addEventListener("click", (event) => {
+    if (event.target?.closest?.(".ce-ws-slot")) return;
     const b = event.target.closest("button[data-act]");
     if (!b || b.disabled) return;
     const act = b.dataset.act, id2 = b.dataset.id || "";
@@ -110577,7 +111536,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
 }
 
 // src/hosts/sillytavern/atlas-line-editor.ts
-var esc22 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc23 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var badges = { source: "\u539F\u6587\u65F6\u95F4", ai: "AI \u63A8\u5B9A", fallback: "\u81EA\u52A8\u8865\u6392", edited: "\u624B\u52A8\u4FEE\u6539" };
 var day = (n) => Math.floor(n / 1440);
 function referenceDraft(title3, book, entries) {
@@ -110685,7 +111644,7 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
     if (current && rank.has(current) && !seen.has(current)) {
       picked.unshift({ id: current, text: labelOf2(current, rank.get(current) - 1) });
     }
-    start2.innerHTML = picked.map(({ id: id2, text: text2 }) => '<option value="' + esc22(id2) + '">' + esc22(text2) + "</option>").join("");
+    start2.innerHTML = picked.map(({ id: id2, text: text2 }) => '<option value="' + esc23(id2) + '">' + esc23(text2) + "</option>").join("");
     startId ??= order.startId;
     if (!rank.has(startId)) {
       const redo = new Option("\u8BF7\u91CD\u65B0\u9009\u8D77\u70B9", "");
@@ -110752,7 +111711,7 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
     if (options2?.previous && JSON.stringify(order) !== JSON.stringify(options2.previous)) {
       container.querySelector("small").textContent += " \u63D0\u793A\uFF1A\u6539\u52A8\u672A\u6765\u672A\u6F14\u51FA\u7684\u5E55\u6B21\u4E0D\u4F1A\u4F5C\u5E9F\u5DF2\u5B8C\u6210\u7684 AI \u6838\u5BF9\uFF1B\u4EC5\u6539\u52A8\u8D77\u70B9\u524D\u3001\u5DF2\u6F14\u51FA\u6216\u5DF2\u88AB\u5F15\u7528\u7684\u5E55\u6B21\u4F1A\u5F71\u54CD\u5BF9\u5E94\u6838\u5BF9\u3002";
     }
-    list2.innerHTML = slice.map((e) => '<button type="button" data-entry="' + esc22(e.row.id) + '" aria-pressed="' + (e === active3) + '"><small>' + (order?.startId === e.row.id ? "\u8D77\u70B9 \xB7 " : "") + esc22(label4(e)) + " \xB7 " + (e.omit ? "\u4E0D\u91C7\u7528" : badges[e.state]) + "</small><b>" + esc22(e.row.title) + "</b></button>").join("") + (pages > 1 ? '<div class="ws-row"><button data-nav="-1" ' + (!page ? "disabled" : "") + ">\u4E0A\u4E00\u9875</button><span>" + (page + 1) + " / " + pages + '</span><button data-nav="1" ' + (page + 1 >= pages ? "disabled" : "") + ">\u4E0B\u4E00\u9875</button></div>" : "");
+    list2.innerHTML = slice.map((e) => '<button type="button" data-entry="' + esc23(e.row.id) + '" aria-pressed="' + (e === active3) + '"><small>' + (order?.startId === e.row.id ? "\u8D77\u70B9 \xB7 " : "") + esc23(label4(e)) + " \xB7 " + (e.omit ? "\u4E0D\u91C7\u7528" : badges[e.state]) + "</small><b>" + esc23(e.row.title) + "</b></button>").join("") + (pages > 1 ? '<div class="ws-row"><button data-nav="-1" ' + (!page ? "disabled" : "") + ">\u4E0A\u4E00\u9875</button><span>" + (page + 1) + " / " + pages + '</span><button data-nav="1" ' + (page + 1 >= pages ? "disabled" : "") + ">\u4E0B\u4E00\u9875</button></div>" : "");
     if (reset) list2.scrollTop = 0;
   }
   function edit() {
@@ -110777,12 +111736,12 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
       let extra = "";
       if (r.causeId && !seen.has(r.causeId)) {
         const found = prior.find((v) => v.row.id === r.causeId);
-        extra = found ? '<option selected value="' + esc22(found.row.id) + '">' + esc22(label4(found) + " \xB7 " + found.row.title) + "</option>" : '<option selected value="' + esc22(r.causeId) + '">' + (invalidCause(e) ? "\u65F6\u95F4\u51B2\u7A81\u6216\u524D\u56E0\u5DF2\u6392\u9664\uFF0C\u5C06\u89E3\u9664\u8FDE\u7EBF" : esc22(index.get(r.causeId)?.row.title || "\u5DF2\u4FDD\u7559\u672C\u6B21\u8303\u56F4\u5916\u7684\u524D\u56E0")) + "</option>";
+        extra = found ? '<option selected value="' + esc23(found.row.id) + '">' + esc23(label4(found) + " \xB7 " + found.row.title) + "</option>" : '<option selected value="' + esc23(r.causeId) + '">' + (invalidCause(e) ? "\u65F6\u95F4\u51B2\u7A81\u6216\u524D\u56E0\u5DF2\u6392\u9664\uFF0C\u5C06\u89E3\u9664\u8FDE\u7EBF" : esc23(index.get(r.causeId)?.row.title || "\u5DF2\u4FDD\u7559\u672C\u6B21\u8303\u56F4\u5916\u7684\u524D\u56E0")) + "</option>";
       }
-      return '<option value="">\u6CA1\u6709\u76F4\u63A5\u524D\u56E0</option>' + extra + matched.map((v) => '<option value="' + esc22(v.row.id) + '" ' + (r.causeId === v.row.id ? "selected" : "") + ">" + esc22(label4(v) + " \xB7 " + v.row.title) + "</option>").join("");
+      return '<option value="">\u6CA1\u6709\u76F4\u63A5\u524D\u56E0</option>' + extra + matched.map((v) => '<option value="' + esc23(v.row.id) + '" ' + (r.causeId === v.row.id ? "selected" : "") + ">" + esc23(label4(v) + " \xB7 " + v.row.title) + "</option>").join("");
     }
     const dayLabel2 = calendar(e).split(" ")[0];
-    editor.innerHTML = '<button type="button" class="al-return">\u8FD4\u56DE\u5217\u8868</button><div class="al-badge">' + esc22(r.timeNote) + "</div><small>" + esc22(e.reason) + "</small>" + (r.story ? '<label>\u5267\u60C5\u5206\u7C7B<select data-f="kind">' + kinds2.map((k) => '<option value="' + k + '" ' + (k === r.story.kind ? "selected" : "") + ">" + storyLabels[k] + "</option>").join("") + '</select></label><small class="al-kind">' + esc22(r.story.reason) + "</small><small>\u53EA\u6709\u4E3B\u7EBF\u53C2\u4E0E\u81EA\u52A8\u63A8\u8FDB\u3002\u652F\u7EBF\u3001\u5F80\u4E8B\u3001\u4F5C\u54C1\u5185\u60C5\u8282\u548C\u5F85\u786E\u8BA4\u9879\u4FDD\u7559\u4E3A\u53C2\u8003\u3002\u6539\u5206\u7C7B\u540E\u70B9\u5E94\u7528\u624D\u4FDD\u5B58\u3002</small>" : "") + '<label>\u4E8B\u4EF6\u6807\u9898<input data-f="title" required maxlength="180" value="' + esc22(r.title) + '"></label>' + (ordered ? "<small>\u8865\u6392\u7684\u65E5\u671F\u53EA\u4F9B\u5BF9\u7167\u3002\u624B\u52A8\u6539\u65E5\u671F\u4F1A\u628A\u8FD9\u6761\u56FA\u5B9A\u5728\u65E5\u5386\u4E0A\uFF0C\u9000\u51FA\u987A\u4F4D\u3002</small>" : "") + '<div class="ws-pair"><label>' + (book.origin ? "\u65E5\u671F\u6216\u76F8\u5BF9\u5929\u6570" : "\u76F8\u5BF9\u7B2C 0 \u5929") + '<input data-f="day" required value="' + esc22(book.origin && /^\d{3,6}-/.test(dayLabel2) ? dayLabel2 : "D" + day(r.tick)) + '"></label><label>\u65F6\u523B<input type="time" data-f="time" required value="' + stamp3(r.tick) + '"></label></div>' + (!ordered && alignment2?.canAnchor(e) ? '<button class="al-open" title="\u6309\u7AE0\u8282\u987A\u5E8F\u4E00\u8D77\u5E73\u79FB\u672C\u4E66\u7684\u63A8\u5B9A\u65E5\u671F\u3002\u539F\u6587\u65E5\u671F\u3001\u65E7\u4E8B\u548C\u624B\u52A8\u4FEE\u6539\u4FDD\u6301\u4E0D\u52A8\u3002">\u4EE5\u8FD9\u5E55\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5</button><small role="status" class="al-moved">' + (r.openingDay != null ? "\u8FD9\u5E55\u5DF2\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5\u3002" : "\u4EC5\u8C03\u6574\u672C\u4E66\u6709\u7AE0\u8282\u7F16\u53F7\u7684\u63A8\u5B9A\u65E5\u671F\uFF0C\u8FD4\u56DE\u53EF\u653E\u5F03\u3002") + "</small>" : "") + '<label>\u5267\u60C5\u548C\u7ED3\u679C<textarea data-f="story" rows="4" required maxlength="4000">' + esc22(r.summary) + '</textarea></label><label>\u76F4\u63A5\u524D\u56E0\uFF08\u53EA\u80FD\u9009\u62E9\u8F83\u65E9\u7684\u4E8B\u4EF6\uFF09<input type="search" class="al-cause-find" placeholder="\u7B5B\u9009\u524D\u56E0\uFF08\u6700\u591A 40 \u9879\uFF09" aria-label="\u7B5B\u9009\u76F4\u63A5\u524D\u56E0"><select data-f="cause">' + causes() + '</select></label><small class="al-cause">' + esc22(r.causeNote || "") + '</small><label class="at-tick"><input type="checkbox" data-f="omit" ' + (e.omit ? "checked" : "") + ">\u4E0D\u91C7\u7528\u8FD9\u6761\u4E8B\u4EF6</label><details><summary>\u67E5\u770B\u539F\u6587\u548C\u65E7\u7248\u6838\u5BF9\u610F\u89C1</summary><small>" + esc22(r.source) + "</small><p>" + esc22(e.cue.quote) + "</p><small>" + esc22(e.cue.issues || "\u672A\u8BB0\u5F55\u5176\u4ED6\u610F\u89C1") + '</small></details><button type="button" class="al-reset">\u64A4\u9500\u672C\u6B21\u5BF9\u8FD9\u4E00\u6761\u7684\u4FEE\u6539</button>';
+    editor.innerHTML = '<button type="button" class="al-return">\u8FD4\u56DE\u5217\u8868</button><div class="al-badge">' + esc23(r.timeNote) + "</div><small>" + esc23(e.reason) + "</small>" + (r.story ? '<label>\u5267\u60C5\u5206\u7C7B<select data-f="kind">' + kinds2.map((k) => '<option value="' + k + '" ' + (k === r.story.kind ? "selected" : "") + ">" + storyLabels[k] + "</option>").join("") + '</select></label><small class="al-kind">' + esc23(r.story.reason) + "</small><small>\u53EA\u6709\u4E3B\u7EBF\u53C2\u4E0E\u81EA\u52A8\u63A8\u8FDB\u3002\u652F\u7EBF\u3001\u5F80\u4E8B\u3001\u4F5C\u54C1\u5185\u60C5\u8282\u548C\u5F85\u786E\u8BA4\u9879\u4FDD\u7559\u4E3A\u53C2\u8003\u3002\u6539\u5206\u7C7B\u540E\u70B9\u5E94\u7528\u624D\u4FDD\u5B58\u3002</small>" : "") + '<label>\u4E8B\u4EF6\u6807\u9898<input data-f="title" required maxlength="180" value="' + esc23(r.title) + '"></label>' + (ordered ? "<small>\u8865\u6392\u7684\u65E5\u671F\u53EA\u4F9B\u5BF9\u7167\u3002\u624B\u52A8\u6539\u65E5\u671F\u4F1A\u628A\u8FD9\u6761\u56FA\u5B9A\u5728\u65E5\u5386\u4E0A\uFF0C\u9000\u51FA\u987A\u4F4D\u3002</small>" : "") + '<div class="ws-pair"><label>' + (book.origin ? "\u65E5\u671F\u6216\u76F8\u5BF9\u5929\u6570" : "\u76F8\u5BF9\u7B2C 0 \u5929") + '<input data-f="day" required value="' + esc23(book.origin && /^\d{3,6}-/.test(dayLabel2) ? dayLabel2 : "D" + day(r.tick)) + '"></label><label>\u65F6\u523B<input type="time" data-f="time" required value="' + stamp3(r.tick) + '"></label></div>' + (!ordered && alignment2?.canAnchor(e) ? '<button class="al-open" title="\u6309\u7AE0\u8282\u987A\u5E8F\u4E00\u8D77\u5E73\u79FB\u672C\u4E66\u7684\u63A8\u5B9A\u65E5\u671F\u3002\u539F\u6587\u65E5\u671F\u3001\u65E7\u4E8B\u548C\u624B\u52A8\u4FEE\u6539\u4FDD\u6301\u4E0D\u52A8\u3002">\u4EE5\u8FD9\u5E55\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5</button><small role="status" class="al-moved">' + (r.openingDay != null ? "\u8FD9\u5E55\u5DF2\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5\u3002" : "\u4EC5\u8C03\u6574\u672C\u4E66\u6709\u7AE0\u8282\u7F16\u53F7\u7684\u63A8\u5B9A\u65E5\u671F\uFF0C\u8FD4\u56DE\u53EF\u653E\u5F03\u3002") + "</small>" : "") + '<label>\u5267\u60C5\u548C\u7ED3\u679C<textarea data-f="story" rows="4" required maxlength="4000">' + esc23(r.summary) + '</textarea></label><label>\u76F4\u63A5\u524D\u56E0\uFF08\u53EA\u80FD\u9009\u62E9\u8F83\u65E9\u7684\u4E8B\u4EF6\uFF09<input type="search" class="al-cause-find" placeholder="\u7B5B\u9009\u524D\u56E0\uFF08\u6700\u591A 40 \u9879\uFF09" aria-label="\u7B5B\u9009\u76F4\u63A5\u524D\u56E0"><select data-f="cause">' + causes() + '</select></label><small class="al-cause">' + esc23(r.causeNote || "") + '</small><label class="at-tick"><input type="checkbox" data-f="omit" ' + (e.omit ? "checked" : "") + ">\u4E0D\u91C7\u7528\u8FD9\u6761\u4E8B\u4EF6</label><details><summary>\u67E5\u770B\u539F\u6587\u548C\u65E7\u7248\u6838\u5BF9\u610F\u89C1</summary><small>" + esc23(r.source) + "</small><p>" + esc23(e.cue.quote) + "</p><small>" + esc23(e.cue.issues || "\u672A\u8BB0\u5F55\u5176\u4ED6\u610F\u89C1") + '</small></details><button type="button" class="al-reset">\u64A4\u9500\u672C\u6B21\u5BF9\u8FD9\u4E00\u6761\u7684\u4FEE\u6539</button>';
     const field3 = (name4) => editor.querySelector("[data-f=" + name4 + "]");
     const when2 = field3("day"), clock = field3("time"), cause = field3("cause"), title3 = field3("title"), story = field3("story");
     const causeFind = editor.querySelector(".al-cause-find");
@@ -113468,7 +114427,7 @@ function groupWorldbookEntries(entries, opts) {
 }
 
 // src/hosts/sillytavern/atlas-ui.ts
-var esc23 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc24 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var OFF_PEAK_UTC = /* @__PURE__ */ new Date("2026-01-04T00:00:00Z");
 var PEAK_UTC = /* @__PURE__ */ new Date("2026-01-05T02:00:00Z");
 function estimateRunCost(modelName2, chars, rounds) {
@@ -113602,7 +114561,7 @@ function planBulkAuto(units, cache, opts = {}) {
   const touched = [...toApprove, ...emptySkip];
   return { clean: clean3, soft, partial, emptySkip, reviewIssues, allBad, gated, toApprove, touched, keptItems, droppedItems, softHistoryFilled };
 }
-var opt = (id2, title3, active3 = "") => `<option value="${esc23(id2)}"${id2 === active3 ? " selected" : ""}>${esc23(title3)}</option>`;
+var opt = (id2, title3, active3 = "") => `<option value="${esc24(id2)}"${id2 === active3 ? " selected" : ""}>${esc24(title3)}</option>`;
 var choices2 = (active3 = "") => Object.entries(kinds).map(([k, v]) => opt(k, v, active3)).join("");
 var selectModel = (label4, key2, optional = false) => `<label>${label4}<select id="at-${key2}">
 ${optional ? opt("", "\u4F7F\u7528\u63D0\u53D6\u6A21\u578B") : ""}${modelChoices().map((m) => opt(m.id, m.label)).join("")}</select></label>`;
@@ -113628,7 +114587,7 @@ function renderRelationMeta(r) {
   if (!timing2 && !views3.length && !together) return "";
   const people = Array.isArray(r.people) ? r.people.map((p) => String(p || "").trim()).filter(Boolean) : [];
   const normPeople = people.map(normalizeName);
-  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc23(RELATION_TIMING_LABELS[timing2])}</span>` : "";
+  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc24(RELATION_TIMING_LABELS[timing2])}</span>` : "";
   const viewRows = views3.map((v) => {
     const who = String(v.who || "").trim();
     const whoNorm = normalizeName(who);
@@ -113643,9 +114602,9 @@ function renderRelationMeta(r) {
       return detail ? `\u300C${term}\u300D\uFF08${detail}\uFF09` : `\u300C${term}\u300D`;
     }).filter(Boolean);
     const sees = String(v.sees || "").trim();
-    return `<div class="at-rel-view"><strong class="at-rel-who">${esc23(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc23(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc23(sees)}</span>` : "") + "</div>";
+    return `<div class="at-rel-view"><strong class="at-rel-who">${esc24(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc24(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc24(sees)}</span>` : "") + "</div>";
   }).join("");
-  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc23(together)}</span></div>` : "";
+  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc24(together)}</span></div>` : "";
   return `<div class="at-rel-meta" role="region" aria-label="\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282"><div class="at-rel-meta-head"><span class="at-rel-meta-title">\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282</span>${timingBadge}</div>` + (viewRows ? `<div class="at-rel-views">${viewRows}</div>` : "") + togetherRow + `<small class="at-rel-note">\u7F16\u8F91\u4E0A\u65B9\u540D\u79F0\u3001\u5185\u5BB9\u6216\u5F15\u6587\u5E76\u4FDD\u5B58\u65F6\uFF0C\u4F1A\u81EA\u52A8\u4FDD\u7559\u4EE5\u4E0A\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282\u3002</small></div>`;
 }
 function withPreservedRelationMeta(raw2, orig) {
@@ -113673,7 +114632,7 @@ function withPreservedRelationMeta(raw2, orig) {
 }
 function renderAliasesField(r) {
   if (r.kind !== "person" && r.kind !== "org" && r.kind !== "place" || !r.aliases?.length) return "";
-  const v = esc23(r.aliases.join("\u3001"));
+  const v = esc24(r.aliases.join("\u3001"));
   return `<label class="at-alias-field"><span>\u516C\u5F00\u522B\u540D \xB7 \u987F\u53F7\u5206\u9694\uFF08\u4E0D\u542B\u4FDD\u5BC6\u8EAB\u4EFD\uFF0C\u6E05\u7A7A\u53EF\u79FB\u9664\uFF09</span><input data-key="aliases" value="${v}" placeholder="\u4F8B\u5982\uFF1A\u7B80\u79F0\u3001\u516C\u5F00\u4EE3\u53F7"></label>`;
 }
 function withPreservedItemMeta(raw2, orig) {
@@ -113778,7 +114737,7 @@ function collectSourceIdentityLinks(units, cache, aliases) {
 var fields = (r, i) => {
   const control = (key2, label4, area = false, required = false) => {
     const val = r[key2];
-    const v = esc23(Array.isArray(val) ? val.join("\u3001") : val);
+    const v = esc24(Array.isArray(val) ? val.join("\u3001") : val);
     const req = required ? '<span class="at-req" aria-hidden="true">*</span>' : "";
     return `<label><span>${label4}${req}</span>${area ? `<textarea data-key="${key2}" rows="3"${required ? " required" : ""}>${v}</textarea>` : `<input data-key="${key2}" value="${v}"${required ? " required" : ""}>`}</label>`;
   };
@@ -113831,7 +114790,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     icon: "recall"
   });
   dialog.innerHTML = `<header><b>${symbol("graph")} \u4E16\u754C\u89E3\u6790\u4E2D\u5FC3</b>
-  <span id="at-scope-label">${esc23(set.title)}</span><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
+  <span id="at-scope-label">${esc24(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
   <button data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
   <div id="at-rules-mismatch" class="ws-audit ws-error" role="alert"${serverRulesMismatch() ? "" : " hidden"}>\u63D0\u793A\uFF1A\u540E\u53F0\u89E3\u6790\u63D2\u4EF6\u4E0E\u5F53\u524D\u7F51\u9875\u63D2\u4EF6\u7248\u672C\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u540C\u6B65\u91CD\u65B0\u6253\u5305\u540E\u53F0\u63D2\u4EF6\u5E76\u91CD\u542F\u9152\u9986\u540E\u518D\u8FD0\u884C\u540E\u53F0\u4EFB\u52A1\u3002</div>
   <div id="at-help-text" hidden role="status"></div>
@@ -113858,7 +114817,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       <p>\u2461 \u5728\u300C\u5BA1\u6838\u4E0E\u6279\u91CF\u300D\u91CC\u9009\u4E00\u6BB5\u5267\u60C5\uFF0C\u6253\u5F00\u300C\u6838\u5BF9\u539F\u6587\u300D\uFF0C\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\u3002\u770B\u6E05\u53D1\u9001\u5185\u5BB9\u3001\u6A21\u578B\u548C\u8BF7\u6C42\u6B21\u6570\u518D\u786E\u8BA4\u3002\u8FD9\u4E00\u6B65\u53EF\u80FD\u6536\u8D39\u3002</p>
       <p>\u2462 \u5BF9\u7167\u5F15\u6587\uFF0C\u70B9\u300C\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5\u300D\u3002\u6EE1\u610F\u540E\u518D\u9010\u7EC4\u5904\u7406\u3002\u6240\u9009\u8303\u56F4\u5904\u7406\u5B8C\u540E\uFF0C\u70B9\u300C\u751F\u6210\u4E16\u754C\u7EBF\u8349\u7A3F\u300D\uFF0C\u8FD4\u56DE\u5DE5\u4F5C\u53F0\u68C0\u67E5\u5E76\u5BFC\u51FA\u3002</p>
     </details>
-    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc23(b.name)}<small>${esc23(b.role)}</small></span></label>`).join("") || noBooksHtml}
+    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc24(b.name)}<small>${esc24(b.role)}</small></span></label>`).join("") || noBooksHtml}
     <label class="at-tick"><input type="checkbox" id="at-include-disabled"><span>\u626B\u63CF\u65F6\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE<small>\u53EA\u8BFB\u539F\u4E66\u5185\u5BB9\uFF0C\u4E0D\u6539\u539F\u4E16\u754C\u4E66\u5F00\u5173</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-extract-initvar"><span>\u4ECE [InitVar] \u63D0\u70BC\u9759\u6001\u8BBE\u5B9A\uFF08\u4EC5\u8BFB\u7EAF\u6587\u672C\uFF09<small>\u53EA\u63D0\u53D6\u4EBA\u7269/\u4E16\u754C\u63CF\u8FF0\uFF0C\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u72EC\u7ACB\u6807\u8BC6\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7F13\u5B58</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>\u626B\u63CF\u65F6\u5305\u542B\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE<small>\u9759\u6001\u8BC6\u522B\u4E16\u754C\u4E66\u52A8\u6001\u8BFB\u53D6\uFF08\u5982 getwi\uFF09\u7B49\u5F15\u7528\uFF0C\u4E0D\u6267\u884C\u811A\u672C\u3001\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7F13\u5B58\u54C8\u5E0C</small></span></label>
@@ -114429,17 +115388,17 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const modN = currentDiff.modified.length;
     const remN = currentDiff.disabledOrRemoved.length;
     const summaryLine = `+${addedN} \u65B0\u589E/\u65B0\u5F00\u542F \xB7 ~${modN} \u5185\u5BB9\u4FEE\u6539 \xB7 -${remN} \u505C\u7528/\u79FB\u9664`;
-    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc23(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
-    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc23(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
+    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc24(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
+    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc24(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
     if (currentDiff.suspectedWorldSwap && !swapConfirmed) {
       banner.classList.add("at-diff-swap");
       const pct = Math.min(100, Math.round(currentDiff.changeRatio * 100));
       const restoreHtml = swapRestorePlan ? `<div class="at-swap-restore-dialog" role="alertdialog" aria-label="\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173">
         <strong>\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5199\u5165\u524D\u81EA\u52A8\u5BFC\u51FA\u539F\u4E66 JSON \u5907\u4EFD\uFF09</strong>
         <p class="at-diff-summary">\u5C06\u5F00\u542F ${swapRestorePlan.totalEnable} \u6761 \xB7 \u5C06\u5173\u95ED ${swapRestorePlan.totalDisable} \u6761 \xB7 \u4FDD\u6301\u505C\u7528 ${swapRestorePlan.totalKeptDisabled} \u6761 \xB7 \u8DF3\u8FC7\u672A\u8BB0\u5F55 ${swapRestorePlan.totalSkippedUnrecorded} \u6761</p>
-        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc23(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc23(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc23(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc24(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc24(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc24(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
         ${!swapRestorePlan.hasChanges ? "<small>\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\u4E2D\u6CA1\u6709\u9700\u8981\u5207\u6362\u7684\u6761\u76EE\u5F00\u5173\u3002</small>" : ""}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestoreConfirm"${swapRestorePlan.hasChanges ? "" : " disabled"}>\u5BFC\u51FA\u5907\u4EFD\u5E76\u786E\u8BA4\u6062\u590D</button>
@@ -114447,7 +115406,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         </div>
       </div>` : "";
       banner.innerHTML = `<div class="at-diff-head"><strong>\u26A0 \u7591\u4F3C\u5207\u6362\u4E86\u5176\u4ED6\u4E16\u754C\u89C2\u6216\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5DF2\u6682\u505C\u76F4\u63A5\u589E\u91CF\u540C\u6B65\uFF09</strong></div>
-        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc23(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
+        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc24(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
         ${missingLine}${unreadableLine}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestore">\u4E00\u952E\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173</button>
@@ -114460,8 +115419,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     banner.classList.remove("at-diff-swap");
     const { deltaUnits, unapprovedDelta } = computeIncrementalDelta();
     const costHint = deltaUnits.length > 0 ? `\u4EC5\u589E\u91CF\u89E3\u6790 ${deltaUnits.length} \u6BB5\u65B0\u589E/\u4FEE\u6539\u7247\u6BB5\uFF08\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF09\u3002` : unapprovedDelta.length > 0 ? `\u65B0\u589E/\u4FEE\u6539\u7684 ${unapprovedDelta.length} \u6BB5\u5DF2\u7EC8\u5BA1\uFF0C\u8BF7\u786E\u8BA4\u540E\u5373\u53EF 0 \u8D39\u7528\u5B8C\u6210\u5165\u5E93\u4E0E\u70ED\u66F4\u65B0\u3002` : "\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF08\u65E0\u9700\u8C03\u7528\u6A21\u578B\uFF09\uFF0C\u53EF\u76F4\u63A5\u6E05\u7406\u79FB\u9664\u9879\u5E76\u70ED\u66F4\u65B0\u672C\u5C40\u3002";
-    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc23(summaryLine)}</span></div>
-      <small class="at-diff-summary">${esc23(costHint)}</small>
+    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc24(summaryLine)}</span></div>
+      <small class="at-diff-summary">${esc24(costHint)}</small>
       ${missingLine}${unreadableLine}
       <div class="at-diff-actions"><button type="button" class="ws-primary" data-do="incrementalSync">\u4EC5\u89E3\u6790\u53D8\u52A8\u5E76\u70ED\u66F4\u65B0\u672C\u5C40</button></div>`;
   }
@@ -114479,8 +115438,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const includeDisabled = !!dialog.querySelector("#at-include-disabled")?.checked;
     const headText = ejsRefs.count > 0 ? `\u53D1\u73B0 <b>${ejsRefs.count}</b> \u6761\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE${included2 ? "\uFF08\u5DF2\u7EB3\u5165\u672C\u6B21\u626B\u63CF\uFF09" : includeDisabled ? "\uFF08\u5DF2\u968F\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u7EB3\u5165\uFF09" : "\uFF08\u5F53\u524D\u672A\u7EB3\u5165\uFF09"}` : "\u68C0\u6D4B\u5230\u811A\u672C\u52A8\u6001\u5F15\u7528\u4E16\u754C\u4E66\u6761\u76EE";
     const actionsHtml = ejsRefs.count > 0 ? `<div class="at-ejs-actions"><button type="button" data-do="toggleEjsInclude">${included2 ? "\u5173\u95ED\u811A\u672C\u5F15\u7528\u5305\u542B" : "\u4E00\u952E\u5305\u542B\u811A\u672C\u5F15\u7528\u6761\u76EE"}</button><button type="button" data-do="selectEjsOnly">\u4EC5\u9009\u811A\u672C\u5F15\u7528\u6761\u76EE</button></div>` : "";
-    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc23(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
-    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc23(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
+    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc24(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
+    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc24(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
     barEl.innerHTML = `<div class="at-ejs-head"><span>${headText}</span>${actionsHtml}</div>${unselectedHint}${dynamicHint}`;
   }
   function renderGroupsBar() {
@@ -114509,7 +115468,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     chipsEl.innerHTML = visible.map((g) => {
       const isSel = groupSelectedKeys === null || groupSelectedKeys.has(g.key);
-      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc23(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc23(g.label)} (${g.enabled}/${g.total})</button>`;
+      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc24(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc24(g.label)} (${g.enabled}/${g.total})</button>`;
     }).join("");
     btn7("groupsAll").disabled = groupSelectedKeys === null;
     btn7("groupsNone").disabled = groupSelectedKeys !== null && groupSelectedKeys.size === 0;
@@ -114554,7 +115513,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const curRpm = Number(value("rpm")) || 0;
     const speedBase = preset.label() + " \xB7 " + (find("#at-size").selectedOptions?.[0]?.textContent || "") + " \xB7 \u63D0\u53D6 " + value("parallel") + " \u8DEF \xB7 \u7EC8\u5BA1 " + value("audit") + " \u8DEF" + (curRpm > 0 ? " \xB7 \u9650\u901F " + curRpm + " \u6B21/\u5206" : "");
     const protectNotice = describeFastProtectionNotice({ usdLimit: curUsd, parallel: curParallel, audit: curAudit, isOnceScope: preset.label() === "\u4EC5\u672C\u8F6E" });
-    speedEl.innerHTML = `<span>${esc23(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc23(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc23(protectNotice)}</span>` : "");
+    speedEl.innerHTML = `<span>${esc24(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc24(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc24(protectNotice)}</span>` : "");
     find("#at-estimate").textContent = (current.length ? "\u5E38\u89C4\u7EED\u8DD1 \xB7 " + find("#at-cost").textContent : "\u5E38\u89C4\u89E3\u6790\u5DF2\u5B8C\u6210\u3002\u53EF\u4EE5\u5BA1\u6838\u7ED3\u679C\u6216\u5E94\u7528\u5230\u672C\u5C40\u3002") + (job ? "\n\u91CD\u8BFB\u53E6\u8BA1 \xB7 \u6700\u591A " + Math.min(units.filter(refreshable).length, config.limit("limit")) + " \u6BB5\u3002\u672A\u786E\u8BA4\u7684\u65E7\u7ED3\u679C\u4F1A\u91CD\u65B0\u63D0\u53D6\u3002" : "");
     return pending2;
   }
@@ -114568,7 +115527,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     tick2("linked").checked = focus2.linked;
     tick2("important").checked = focus2.important;
     tick2("uncertain").checked = focus2.uncertain;
-    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc23(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
+    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc24(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
     const counts = /* @__PURE__ */ new Map();
     for (const v of reasons.values()) counts.set(v, (counts.get(v) || 0) + 1);
     const unknown = all.filter((u) => !outline.get(u.hash)?.length && !inside(u) && !cache[u.hash]?.omitted).length;
@@ -114629,13 +115588,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   function annotations(u) {
     const h = note2(u), c = pool?.get(u.hash);
     if (!h || !c) return scoutErrors.has(u.hash) ? renderErrorCard(scoutErrors.get(u.hash), { titlePrefix: "\u7C97\u8BFB\u672C\u6BB5\u5931\u8D25", compact: true }) : "";
-    return `<div class="ws-audit"><strong>${esc23(summary(u))}</strong>
-      <span>${esc23(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc23(h.quote)}\u300D</small>
+    return `<div class="ws-audit"><strong>${esc24(summary(u))}</strong>
+      <span>${esc24(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc24(h.quote)}\u300D</small>
       ${h.links.map((l) => {
       const { unit: unit2, mark: mark2 } = c.anchors[l.id - 1], ref = unit2.refs[0];
-      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc23(mark2.label)} \xB7 ${esc23(ref.title || ref.book)} #${esc23(ref.uid)}<br>\u300C${esc23(l.quote)}\u300D</button>`;
+      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc24(mark2.label)} \xB7 ${esc24(ref.title || ref.book)} #${esc24(ref.uid)}<br>\u300C${esc24(l.quote)}\u300D</button>`;
     }).join("")}
-      <small>${esc23(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
+      <small>${esc24(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
   }
   function showFilter(k) {
     picked.clear();
@@ -114754,7 +115713,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     const names5 = uncheckedChat.map((b) => b.name).slice(0, 3).join("\u3001") + (uncheckedChat.length > 3 ? " \u7B49 " + uncheckedChat.length + " \u672C" : "");
     hint.hidden = false;
-    hint.innerHTML = "<span>" + esc23("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
+    hint.innerHTML = "<span>" + esc24("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
   }
   function flushFind() {
     if (findTimer === void 0) return;
@@ -114933,12 +115892,12 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const b = cache[u.hash], ref = u.refs[0], bad = flagged(u);
       const initVarBadge = u.initVar ? '<span class="at-badge-initvar">InitVar \u63D0\u70BC</span>' : "";
       const ejsBadge = u.ejsReferencedBy?.length ? '<span class="at-badge-ejs">\u811A\u672C\u5F15\u7528</span>' : "";
-      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc23(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
-        <strong>${esc23(ref.title || ref.book)}</strong><span>${esc23(m.line)}</span></button>`;
+      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc24(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
+        <strong>${esc24(ref.title || ref.book)}</strong><span>${esc24(m.line)}</span></button>`;
       const state3 = heldBack(u) ? "\u7591\u4F3C\u6539\u7248 \xB7 \u6682\u505C" : b?.omitted ? "\u5DF2\u6392\u9664" : !inside(u) ? "\u8303\u56F4\u5916" : errors2.has(u.hash) ? "\u5931\u8D25" : b?.approved ? "\u5DF2\u786E\u8BA4" : bad ? "\u9700\u8981\u6838\u5BF9" : b?.reviewed ? "\u5F85\u786E\u8BA4" : b ? "\u5F85\u7EC8\u5BA1" : "\u5F85\u63D0\u53D6";
-      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc23(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc23(reasons.get(u.hash) || u.lane)}  \xB7 #${esc23(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
-      <strong>${esc23(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc23(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc23(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
-      <span>${esc23(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
+      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc24(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc24(reasons.get(u.hash) || u.lane)}  \xB7 #${esc24(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
+      <strong>${esc24(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc24(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc24(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
+      <span>${esc24(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
     }).join("") || renderListEmpty();
   }
   function drawEditor() {
@@ -114959,18 +115918,18 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     } catch {
     }
     editor.innerHTML = `<h3>\u6838\u5BF9\u539F\u6587</h3>
-    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc23(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
+    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc24(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
     ${u.initVar ? `<div class="ws-audit at-initvar-note"><strong>InitVar \u9759\u6001\u8BBE\u5B9A\u63D0\u70BC\uFF080 \u8D39\u7528\u672C\u5730\u63D0\u53D6\uFF09</strong><p>\u672C\u6BB5\u4ECE [InitVar] \u6761\u76EE\u672C\u5730\u7EAF\u6587\u672C\u767D\u540D\u5355\u63D0\u70BC\uFF0C\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u4F7F\u7528\u72EC\u7ACB\u54C8\u5E0C\u4E0E\u7F13\u5B58\u952E\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7684\u65E2\u6709\u89E3\u6790\u7F13\u5B58\u3002</p></div>` : ""}
-    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc23(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
-    <small>${u.refs.map((x) => esc23(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
-    ${focus2.enabled ? `<div class="ws-audit">${esc23(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
-    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc23(reasons.get(u.hash))}</div>` : ""}
+    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc24(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
+    <small>${u.refs.map((x) => esc24(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
+    ${focus2.enabled ? `<div class="ws-audit">${esc24(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
+    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc24(reasons.get(u.hash))}</div>` : ""}
     ${annotations(u)}
     ${heldBack(u) ? '<div class="ws-audit">\u591A\u6761\u5F15\u6587\u4E0E\u65E7\u7F13\u5B58\u76F8\u540C\uFF0C\u4F46\u672C\u6BB5\u6807\u8BC6\u5DF2\u53D8\u5316\u3002\u6279\u91CF\u89E3\u6790\u4F1A\u8DF3\u8FC7\u6B64\u6BB5\u3002\u8BF7\u5148\u6838\u5BF9\u539F\u6587\uFF0C\u786E\u9700\u91CD\u505A\u65F6\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\uFF0C\u4F1A\u91CD\u65B0\u8BA1\u8D39\u3002\u65E7\u7F13\u5B58\u4FDD\u7559\u3002</div>' : ""}
-    <div class="at-source">${esc23(u.body)}</div>
+    <div class="at-source">${esc24(u.body)}</div>
     ${errors2.has(u.hash) ? renderErrorCard(errors2.get(u.hash), { titlePrefix: "\u672C\u6BB5\u89E3\u6790\u5F02\u5E38", compact: true, actions: inside(u) && !scan?.errors.length ? [{ label: "\u91CD\u65B0\u89E3\u6790\u672C\u6BB5", attr: 'data-do="singleRetry"', primary: true }] : [] }) : ""}
-    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc23(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc23(b.reviewer || "\u672A\u5B8C\u6210")}</small>
-    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc23).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc23).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
+    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc24(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc24(b.reviewer || "\u672A\u5B8C\u6210")}</small>
+    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc24).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc24).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
     <div id="at-items">${b.items.map(fields).join("")}</div>
     <button data-do="add">\uFF0B \u624B\u52A8\u8865\u5145\u8D44\u6599</button>
     <button class="ws-primary" data-do="approve">\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5</button>` : "<p>\u8BF7\u7EE7\u7EED\u89E3\u6790\uFF0C\u8865\u505A\u7EC8\u5BA1\u3002</p>"}
@@ -115033,7 +115992,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const glance = find("#at-glance");
     if (scan) {
       const pct = scan.total ? Math.round(scan.accepted / scan.total * 100) : 0;
-      glance.innerHTML = "<span>" + esc23("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
+      glance.innerHTML = "<span>" + esc24("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
     } else {
       glance.textContent = "\u8BF7\u5148\u626B\u63CF\u6240\u9009\u4E16\u754C\u4E66";
     }
@@ -115681,15 +116640,15 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         missingCandidates.push({ id: boundProfileId, source: "\u672C\u5C40\u5DF2\u7ED1\u5B9A" });
       }
       const missingHtml = missingCandidates.map((mc) => `
-        <div class="at-prof-missing ws-audit" data-missing-id="${esc23(mc.id)}">
-          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc23(mc.source)}\uFF1A${esc23(mc.id)}\uFF09</strong>
+        <div class="at-prof-missing ws-audit" data-missing-id="${esc24(mc.id)}">
+          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc24(mc.source)}\uFF1A${esc24(mc.id)}\uFF09</strong>
           <small>\u53EF\u80FD\u662F\u4ECE\u5176\u4ED6\u8BBE\u5907\u540C\u6B65\u6216\u5386\u53F2\u5B58\u6863\u5E26\u5165\u7684\u6863\u6848\u6807\u8BC6\u3002\u53EF\u4E00\u952E\u8865\u5F55\u5230\u672C\u673A\u6CE8\u518C\u8868\u5E76\u4E3A\u5176\u547D\u540D\uFF08\u4E0D\u6539\u53D8\u539F\u6807\u8BC6\u4E0E\u6570\u636E\u5E93\u7A7A\u95F4\uFF09\u3002</small>
           <div class="at-prof-missing-row">
-            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc23(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
-            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc23(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
+            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc24(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
+            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc24(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
           </div>
         </div>`).join("");
-      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc23(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
+      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc24(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
       const listHtml = profiles.map((p) => {
         const isActive = p.id === activeProfileId;
         const isChatBound = isBound && boundProfileId === p.id;
@@ -115699,13 +116658,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
           p.isDefault ? '<span class="at-prof-badge">\u9ED8\u8BA4</span>' : ""
         ].filter(Boolean).join("");
         if (renamingId === p.id && !p.isDefault) {
-          return `<div class="at-prof-card is-editing" data-prof-row="${esc23(p.id)}">
+          return `<div class="at-prof-card is-editing" data-prof-row="${esc24(p.id)}">
             <div class="at-prof-rename">
-              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc23(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
-              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc23(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc24(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
+              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc24(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
             </div>
             <div class="at-prof-actions">
-              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc23(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
+              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc24(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
               <button type="button" data-prof-act="cancelRename"${dis}>\u53D6\u6D88</button>
             </div>
           </div>`;
@@ -115713,28 +116672,28 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const deleteBlockedReason = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : isChatBound ? "\u5F53\u524D\u5BF9\u8BDD\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u4E0D\u53EF\u5220\u9664" : "";
         const deleteConfirmHtml = confirmDeleteId === p.id && !deleteBlockedReason ? `
           <div class="at-prof-confirm" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc23(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
+            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc24(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
             <div class="at-prof-actions">
-              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc23(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
+              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc24(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
               <button type="button" data-prof-act="cancelDelete"${dis}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc23(p.id)}">
+        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc24(p.id)}">
           <div class="at-prof-head">
-            <div class="at-prof-title"><strong>${esc23(p.name)}</strong>${badges2}</div>
-            ${p.note ? `<small class="at-prof-note">${esc23(p.note)}</small>` : ""}
+            <div class="at-prof-title"><strong>${esc24(p.name)}</strong>${badges2}</div>
+            ${p.note ? `<small class="at-prof-note">${esc24(p.note)}</small>` : ""}
           </div>
           <div class="at-prof-actions">
-            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc23(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
-            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc23(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
-            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc23(p.id)}"${deleteBlockedReason ? ` disabled title="${esc23(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
+            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc24(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
+            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc24(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
+            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc24(p.id)}"${deleteBlockedReason ? ` disabled title="${esc24(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
           </div>
           ${deleteConfirmHtml}
         </div>`;
       }).join("");
       wrap.innerHTML = `
         ${boundNoteHtml}
-        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc23(feedbackText)}</div>
+        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc24(feedbackText)}</div>
         ${missingHtml}
         <section class="at-prof-create">
           <h4>\u65B0\u5EFA\u72EC\u7ACB\u4E16\u754C\u89C2\u6863\u6848</h4>
@@ -116281,7 +117240,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     btn7("yes").hidden = true;
     const wrap = document.createElement("div");
     wrap.className = "at-coverage-panel";
-    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc23(c) + '">' + esc23(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
+    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc24(c) + '">' + esc24(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
     find(".ws-message").replaceChildren(wrap);
     const storyOnly2 = wrap.querySelector("#at-cov-story-only");
     const dropFilter = wrap.querySelector("#at-cov-drop-filter");
@@ -116295,7 +117254,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const e = entryByKey.get(JSON.stringify([w.book, w.uid]));
         return !!e && e.storyLike && e.chars >= 1500;
       }) : sum.warnings;
-      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc23(w.title || "#" + w.uid) + "</b><small>" + esc23(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
+      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc24(w.title || "#" + w.uid) + "</b><small>" + esc24(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
     };
     const renderDrops = (reset2 = false) => {
       if (reset2) dPage = 0;
@@ -116304,7 +117263,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const pages = Math.max(1, Math.ceil(records.length / 40));
       dPage = Math.max(0, Math.min(dPage, pages - 1));
       const slice = records.slice(dPage * 40, dPage * 40 + 40);
-      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc23(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc23(dropLabels[d.code] || d.code) + "] " + esc23(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
+      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc24(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc24(dropLabels[d.code] || d.code) + "] " + esc24(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
       pageLabel.textContent = dPage + 1 + " / " + pages + " \u9875 \xB7 " + records.length + " \u6761";
       prevBtn.disabled = dPage <= 0;
       nextBtn.disabled = dPage + 1 >= pages;
@@ -116374,11 +117333,11 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-confirm" role="region" aria-label="\u786E\u8BA4 AI \u91CD\u540D\u6574\u7406">
           <strong>\u786E\u8BA4\u53D1\u9001\u4EBA\u7269\u6E05\u5355\u7ED9 AI \u81EA\u52A8\u6574\u7406\u91CD\u540D</strong>
           <ul class="at-alias-confirm-meta">
-            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc23(aiPending.modelLabel)}</b>\uFF08${esc23(aiPending.modelSource)}\uFF09</li>
+            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc24(aiPending.modelLabel)}</b>\uFF08${esc24(aiPending.modelSource)}\uFF09</li>
             <li><span>\u5F85\u5BA1\u4EBA\u7269\u603B\u6570\uFF1A</span><b>${aiPending.plan.personCount} \u4F4D</b>\uFF08\u4EC5\u53D1\u9001\u4EBA\u540D\u3001\u7CBE\u7B80\u7B80\u4ECB \u226480 \u5B57\u4E0E\u524D 5 \u4F4D\u5173\u7CFB\u5BF9\u8C61\uFF09</li>
             <li><span>\u9884\u8BA1\u8BF7\u6C42\u6B21\u6570\uFF1A</span><b>${aiPending.plan.batchCount} \u6B21</b>\uFF08\u5171\u7EA6 ${aiPending.plan.totalChars.toLocaleString("en-US")} \u5B57\uFF09</li>
           </ul>
-          <small class="at-alias-confirm-cost">${esc23(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
+          <small class="at-alias-confirm-cost">${esc24(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
           <small class="at-alias-confirm-note">\u5B89\u5168\u62A4\u680F\uFF1A\u4EC5\u81EA\u52A8\u5408\u5E76\u9AD8\u7F6E\u4FE1\u516C\u5F00\u91CD\u540D/\u4EE3\u53F7\uFF1B\u539F\u6587\u6807\u660E\u7684\u4FDD\u5BC6\u8868\u91CC\u8EAB\u4EFD\u3001\u4EB2\u5C5E\u4E0E\u76F4\u63A5\u5173\u7CFB\u4F1A\u81EA\u52A8\u8DF3\u8FC7\u6216\u62E6\u622A\uFF0C\u7EDD\u4E0D\u8986\u76D6\u4F60\u7684\u624B\u52A8\u89C4\u5219\uFF0C\u5B8C\u6210\u540E\u53EF\u4E00\u952E\u64A4\u9500\u3002</small>
           <div class="at-alias-actions">
             <button type="button" class="ws-primary" data-alias-act="aiConfirm">\u786E\u8BA4\u5F00\u59CB AI \u6574\u7406</button>
@@ -116388,7 +117347,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const progressHtml = aiRunning && aiProgress ? `
         <div class="at-alias-progress" role="status">
           <div class="at-alias-progress-top">
-            <span>${esc23(aiProgress.text)}</span>
+            <span>${esc24(aiProgress.text)}</span>
             <button type="button" class="ws-danger" data-alias-act="aiAbort">\u53D6\u6D88\u5206\u6790</button>
           </div>
           <progress max="${Math.max(1, aiProgress.total)}" value="${Math.min(aiProgress.step, aiProgress.total)}"></progress>
@@ -116403,37 +117362,37 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const isHigh = isHighConfidenceAliasCandidate(c);
         return `<div class="at-alias-card${c.directRelationWarning ? " has-warn" : ""}" data-cand-idx="${idx}">
             <div class="at-alias-card-head">
-              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc23(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc23(toName)}</b> \u7684\u522B\u540D</div>
-              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc23(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
+              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc24(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc24(toName)}</b> \u7684\u522B\u540D</div>
+              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc24(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
             </div>
-            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc23(c.directRelationWarning)}</div>` : ""}
-            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc23(r)}</span>`).join("")}</div>
-            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc23(c.evidenceQuote)}</div>` : ""}
+            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc24(c.directRelationWarning)}</div>` : ""}
+            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc24(r)}</span>`).join("")}</div>
+            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc24(c.evidenceQuote)}</div>` : ""}
             <div class="at-alias-descs">
-              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc23(toName)}</small><p>${esc23(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
-              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc23(fromName)}</small><p>${esc23(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc24(toName)}</small><p>${esc24(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc24(fromName)}</small><p>${esc24(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
             </div>
             <div class="at-alias-actions">
-              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc23(fromName)}" data-to="${esc23(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
-              <button type="button" data-alias-act="dismissCand" data-a="${esc23(c.from)}" data-b="${esc23(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
+              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc24(fromName)}" data-to="${esc24(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
+              <button type="button" data-alias-act="dismissCand" data-a="${esc24(c.from)}" data-b="${esc24(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
             </div>
           </div>`;
       }).join("") : '<div class="at-alias-empty">\u5F53\u524D\u672A\u53D1\u73B0\u672C\u5730\u9AD8\u7591\u4F3C\u91CD\u590D\u4EBA\u7269\u3002\u5982\u9700\u6392\u67E5\u5B57\u9762\u5B8C\u5168\u4E0D\u540C\u7684\u4EE3\u53F7\u4E0E\u771F\u540D\uFF0C\u53EF\u4F7F\u7528\u4E0A\u65B9\u300CAI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D\u300D\u6216\u4E0B\u65B9\u300C\u624B\u52A8\u5408\u5E76\u300D\u3002</div>';
-      const personOptions = scanRes.persons.map((p) => `<option value="${esc23(p.name)}">${esc23(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
+      const personOptions = scanRes.persons.map((p) => `<option value="${esc24(p.name)}">${esc24(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
       const sourceAutoMerges = lastSourceAuto.autoMerges;
       const savedRulesRows = aliases.merges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc23(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc23(m.from)}</b> \u2192 <b>${esc23(m.to)}</b></span>
-              ${m.reason ? `<small class="at-alias-reason">${esc23(m.reason)}</small>` : ""}
+              <span><small class="at-alias-kind">${esc24(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc24(m.from)}</b> \u2192 <b>${esc24(m.to)}</b></span>
+              ${m.reason ? `<small class="at-alias-reason">${esc24(m.reason)}</small>` : ""}
             </div>
-            <button type="button" data-alias-act="undoMerge" data-kind="${esc23(m.kind)}" data-from="${esc23(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
+            <button type="button" data-alias-act="undoMerge" data-kind="${esc24(m.kind)}" data-from="${esc24(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
           </div>`);
       const sourceAutoRows = sourceAutoMerges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc23(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc23(m.from)}</b> \u2192 <b>${esc23(m.to)}</b></span>
-              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc23(m.sourceQuote.slice(0, 48)) : ""}</small>
+              <span><small class="at-alias-kind">${esc24(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc24(m.from)}</b> \u2192 <b>${esc24(m.to)}</b></span>
+              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc24(m.sourceQuote.slice(0, 48)) : ""}</small>
             </div>
-            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc23(m.kind)}" data-from="${esc23(m.from)}" data-to="${esc23(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
+            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc24(m.kind)}" data-from="${esc24(m.from)}" data-to="${esc24(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
           </div>`);
       const totalEffectiveMerges = aliases.merges.length + sourceAutoMerges.length;
       const rulesHtml = totalEffectiveMerges ? [...savedRulesRows, ...sourceAutoRows].join("") : '<div class="at-alias-empty">\u5C1A\u672A\u6DFB\u52A0\u4EFB\u4F55\u5408\u5E76\u89C4\u5219\u3002</div>';
@@ -116443,13 +117402,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       ];
       const idLinkRowsHtml = allIdLinks.length ? allIdLinks.map((l) => {
         const pk = idPairKey(l.a, l.b);
-        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc23(modeLabels[l.mode])}</small>`;
-        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc23(secrecyLabels[l.secrecy])}</small>`;
+        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc24(modeLabels[l.mode])}</small>`;
+        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc24(secrecyLabels[l.secrecy])}</small>`;
         const originTag = l.origin === "auto" ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : l.origin === "source" ? '<small class="at-alias-source-badge">\u6E90\u5934\u63D0\u53D6</small>' : '<small class="at-idlink-badge at-idlink-manual-badge">\u624B\u52A8</small>';
         if (editingLinkKey === pk) {
           const isPub = l.secrecy === "public";
-          return `<div class="at-idlink-row is-editing" data-pair-key="${esc23(pk)}">
-              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc23(l.a)}</b> \u21C4 <b>${esc23(l.b)}</b></span></div>
+          return `<div class="at-idlink-row is-editing" data-pair-key="${esc24(pk)}">
+              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc24(l.a)}</b> \u21C4 <b>${esc24(l.b)}</b></span></div>
               <div class="at-idlink-edit-grid">
                 <label><span>\u6A21\u5F0F</span><select class="at-idlink-edit-mode"${dis}>
                   <option value="same_body"${l.mode === "same_body" ? " selected" : ""}>\u8868\u91CC\u540C\u8EAB\uFF08\u540C\u8089\u8EAB\u5207\u6362\uFF09</option>
@@ -116460,25 +117419,25 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
                   <option value="restricted"${l.secrecy === "restricted" ? " selected" : ""}>\u9650\u77E5\uFF08\u6307\u5B9A\u77E5\u60C5\u4EBA\uFF09</option>
                   <option value="public"${l.secrecy === "public" ? " selected" : ""}>\u516C\u5F00\uFF08\u5468\u77E5\uFF09</option>
                 </select></label>
-                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc23((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
-                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc23(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc24((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
+                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc24(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
               </div>
               <div class="at-idlink-edit-actions">
-                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc23(l.a)}" data-b="${esc23(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
+                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc24(l.a)}" data-b="${esc24(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
                 <button type="button" data-alias-act="cancelEditIdLink"${dis}>\u53D6\u6D88</button>
               </div>
             </div>`;
         }
         const knowerSummary = l.secrecy === "public" ? "\u516C\u5F00\u5468\u77E5" : l.knowers?.length ? "\u77E5\u60C5\u4EBA\uFF1A" + l.knowers.join("\u3001") : "\u4EC5\u5F53\u4E8B\u4EBA\u77E5\u6653";
         const metaParts = [knowerSummary, l.note ? "\u5907\u6CE8\uFF1A" + l.note : ""].filter(Boolean).join(" \xB7 ");
-        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc23(l.a)}" data-b="${esc23(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc23(l.origin)}" data-a="${esc23(l.a)}" data-b="${esc23(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
-        return `<div class="at-idlink-row" data-pair-key="${esc23(pk)}">
+        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc24(l.a)}" data-b="${esc24(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc24(l.origin)}" data-a="${esc24(l.a)}" data-b="${esc24(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
+        return `<div class="at-idlink-row" data-pair-key="${esc24(pk)}">
             <div class="at-alias-rule-main">
-              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc23(l.a)}</b> \u21C4 <b>${esc23(l.b)}</b></span>
-              <small class="at-alias-reason">${esc23(metaParts)}</small>
+              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc24(l.a)}</b> \u21C4 <b>${esc24(l.b)}</b></span>
+              <small class="at-alias-reason">${esc24(metaParts)}</small>
             </div>
             <div class="at-idlink-row-btns">
-              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc23(pk)}"${dis}>\u7F16\u8F91</button>
+              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc24(pk)}"${dis}>\u7F16\u8F91</button>
               ${rmBtn}
             </div>
           </div>`;
@@ -116487,10 +117446,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
             <small class="at-alias-reason">\u5DF2\u5FFD\u7565\u7684\u8EAB\u4EFD\u8FDE\u7EBF\uFF08${rejectedIdLinks.length} \u7EC4 \xB7 AI \u4E0E\u6E90\u5934\u63D0\u53D6\u5C06\u81EA\u52A8\u8DF3\u8FC7\uFF09\uFF1A</small>
             ${rejectedIdLinks.map((r) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${esc23(r.a)} \u21CE ${esc23(r.b)}</span>
-                ${r.reason ? `<small class="at-alias-reason">${esc23(r.reason)}</small>` : ""}
+                <span>${esc24(r.a)} \u21CE ${esc24(r.b)}</span>
+                ${r.reason ? `<small class="at-alias-reason">${esc24(r.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc23(r.a)}" data-b="${esc23(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc24(r.a)}" data-b="${esc24(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </div>` : "";
       const idLinksPanelHtml = `
@@ -116527,10 +117486,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const dismissedHtml = aliases.dismissed.length ? `<details class="at-alias-dismissed"><summary>\u5DF2\u5FFD\u7565\u7684\u975E\u540C\u4EBA/\u4FDD\u5BC6\u8EAB\u4EFD\u914D\u5BF9\uFF08${aliases.dismissed.length} \u7EC4${autoDismissCount ? " \xB7 \u542B AI \u81EA\u52A8 " + autoDismissCount + " \u7EC4" : ""}\uFF09</summary>
             ${aliases.dismissed.map((d) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc23(d.a)} \u2260 ${esc23(d.b)}</span>
-                ${d.reason ? `<small class="at-alias-reason">${esc23(d.reason)}</small>` : ""}
+                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc24(d.a)} \u2260 ${esc24(d.b)}</span>
+                ${d.reason ? `<small class="at-alias-reason">${esc24(d.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="undismiss" data-kind="${esc23(d.kind)}" data-a="${esc23(d.a)}" data-b="${esc23(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="undismiss" data-kind="${esc24(d.kind)}" data-a="${esc24(d.a)}" data-b="${esc24(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </details>` : "";
       const canSaveNow = !supplement && (totalEffectiveMerges > 0 || totalEffectiveIdentityLinks > 0) && approvedUnits().length > 0;
@@ -116545,14 +117504,14 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-hero">
           <div class="at-alias-hero-text">
             <strong>AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u5168\u5361\u91CD\u540D\u4E0E\u4EE3\u53F7</strong>
-            <small>${esc23(heroModelText)}</small>
+            <small>${esc24(heroModelText)}</small>
           </div>
           <button type="button" class="ws-primary at-alias-ai-btn" data-alias-act="aiAuto"${dis}>${aiRunning ? "AI \u6574\u7406\u8FDB\u884C\u4E2D\u2026" : "AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D"}</button>
         </div>
         ${confirmHtml}
         ${progressHtml}
         <div id="at-alias-feedback" class="at-alias-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>
-          <span>${esc23(feedbackText)}</span>
+          <span>${esc24(feedbackText)}</span>
           ${aiJustFinished && canSaveNow && !feedbackErr ? '<button type="button" class="ws-primary at-alias-inline-cta" data-alias-act="gotoSave">\u89C4\u5219\u5DF2\u5C31\u7EEA \xB7 \u5173\u95ED\u5E76\u53BB\u4FDD\u5B58\u5165\u5E93</button>' : ""}
         </div>
         <div class="ws-audit at-alias-intro">
@@ -116577,7 +117536,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <section class="at-alias-section">
           <div class="at-alias-sec-head">
             <h4>\u5DF2\u751F\u6548\u7684\u5408\u5E76\u89C4\u5219\uFF08${totalEffectiveMerges} \u6761${autoMergeCount ? " \xB7 AI \u81EA\u52A8 " + autoMergeCount + " \u6761" : ""}${sourceAutoMerges.length ? " \xB7 \u6E90\u5934\u81EA\u52A8 " + sourceAutoMerges.length + " \u6761" : ""}\uFF09</h4>
-            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc23(undoAutoLabel)}</button>` : ""}
+            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc24(undoAutoLabel)}</button>` : ""}
           </div>
           <div class="at-alias-rules">${rulesHtml}</div>
           ${idLinksPanelHtml}
@@ -116967,7 +117926,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const slice = matchedIdx.slice(origPage * 50, origPage * 50 + 50);
         items3.innerHTML = slice.map((i) => {
           const { row: row2, quote: quote2, when: when2, issues: issues2 } = list3[i], id2 = row2.id;
-          return '<label><input type="checkbox" data-oid="' + esc23(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc23(when2) + " \xB7 " + esc23(row2.title) + "</b><small>" + esc23(row2.timeNote) + " \xB7 " + esc23(row2.source) + "</small>" + esc23(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc23(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc23(issues2) + "</strong>" : "") + "</span></label>";
+          return '<label><input type="checkbox" data-oid="' + esc24(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc24(when2) + " \xB7 " + esc24(row2.title) + "</b><small>" + esc24(row2.timeNote) + " \xB7 " + esc24(row2.source) + "</small>" + esc24(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc24(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc24(issues2) + "</strong>" : "") + "</span></label>";
         }).join("") || "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u6CA1\u6709\u5339\u914D\u7684\u539F\u4F5C\u4E8B\u4EF6\u3002</small>";
         syncCounter();
         pageInfo.textContent = origPage + 1 + " / " + pages + " \u9875 \xB7 " + matchedIdx.length + " \u6761";
@@ -117433,6 +118392,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   }
   dialog.oninput = (e) => {
     const el = e.target;
+    if (el?.closest?.(".ce-ws-slot")) return;
     if (live()) {
       rememberField(el);
       if (["at-parallel", "at-audit", "at-usd", "at-rpm"].includes(el.id)) schedule();
@@ -117458,6 +118418,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   };
   dialog.onchange = (e) => {
     const el = e.target;
+    if (el?.closest?.(".ce-ws-slot")) return;
     if (!live()) return;
     if (editor.contains(el)) {
       const entryEl = el.closest(".at-entry");
@@ -117564,6 +118525,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }));
   };
   dialog.onclick = (e) => {
+    if (e.target?.closest?.(".ce-ws-slot")) return;
     const el = e.target.closest("button");
     if (!el) return;
     const { do: op, pane: n, unit: unit2 } = el.dataset;
@@ -117659,6 +118621,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     onLayerDismiss = void 0;
     ac?.abort();
   });
+  mountWorkspaceNav(dialog.querySelector(".ce-ws-slot"), "atlas");
   document.body.append(dialog);
   dialog.showModal();
   pane(0);
@@ -117807,8 +118770,8 @@ async function runBatch(d, items3, signal, ask, progress) {
 }
 
 // src/hosts/sillytavern/world-studio.ts
-var esc24 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-var option5 = (id2, name4) => `<option value="${esc24(id2)}">${esc24(name4)}</option>`;
+var esc25 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var option5 = (id2, name4) => `<option value="${esc25(id2)}">${esc25(name4)}</option>`;
 var labels4 = { precedes: "\u5148\u4E8E", motivates: "\u4FC3\u6210", enables: "\u4F7F\u4E4B\u6210\u4E3A\u53EF\u80FD", related: "\u5173\u8054" };
 var state2 = { ready: "\u5F85\u5904\u7406", failed: "\u5931\u8D25", done: "\u5B8C\u6210" };
 var referenceLabels = [storyLabels.side, storyLabels.past, storyLabels.fiction, storyLabels.rule, storyLabels.unknown];
@@ -117924,7 +118887,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
     find(".ws-layer h3").textContent = title3;
     find(".ws-message").textContent = message;
     choices3 = options2;
-    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc24(name4)}</button>`).join("");
+    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc25(name4)}</button>`).join("");
     layer.hidden = false;
     lock2();
     find("article").scrollTop = 0;
@@ -118037,8 +119000,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
       page = Math.min(pages - 1, Math.max(0, page));
       command("review").hidden = true;
       find("#ws-stats").textContent = reading ? lines2.length + " \u6761\u53EA\u8BFB\u8D44\u6599 \xB7 \u5C55\u5F00\u67E5\u770B\uFF0C\u4E0D\u8BA1\u5165\u4E8B\u4EF6" : lines2.length + " \u6761\u539F\u6587\u7EBF\u7D22 \xB7 \u672A\u4F5C\u4E3A\u5DF2\u53D1\u751F\u4E8B\u4EF6 \xB7 \u70B9\u51FB\u8865\u5168";
-      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc24(s.title)}</summary><small>${esc24(s.locator)}</small><p>${esc24(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
-        <small>${esc24(s.locator)} <em>\u8865\u5168</em></small><strong>${esc24(s.title)}</strong><span>${esc24(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
+      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc25(s.title)}</summary><small>${esc25(s.locator)}</small><p>${esc25(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
+        <small>${esc25(s.locator)} <em>\u8865\u5168</em></small><strong>${esc25(s.title)}</strong><span>${esc25(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
       return;
     }
     const all = d.world.events, items3 = visible(), per = 80;
@@ -118049,8 +119012,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
     list2.innerHTML = items3.length ? items3.slice(page * per, (page + 1) * per).map((e) => {
       const details = entities([...e.entity_ids, ...e.location_ids]);
       const label4 = !e.when.earliest && e.when.label !== "\u65F6\u95F4\u5F85\u5B9A" ? " \xB7 " + e.when.label : "";
-      return `<button class="ws-node" data-id="${esc24(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc24(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
-        <strong>${esc24(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc24(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc24(details || e.when.label)}</span></button>`;
+      return `<button class="ws-node" data-id="${esc25(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc25(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
+        <strong>${esc25(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc25(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc25(details || e.when.label)}</span></button>`;
     }).join("") + (items3.length > per ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${Math.ceil(items3.length / per)}<button data-do="next" ${(page + 1) * per < items3.length ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "") : `<div class="ws-empty">${symbol("graph")}<strong>${all.length ? "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u4E8B\u4EF6" : "\u4ECE\u7B2C\u4E00\u4E2A\u4E8B\u4EF6\u5F00\u59CB"}</strong>
     <p>${all.length ? "\u6362\u4E2A\u641C\u7D22\u8BCD\u6216\u7B5B\u9009\u6761\u4EF6\u3002" : "\u5BFC\u5165\u4E66\u7A3F\u4EA4\u7ED9 AI \u6574\u7406\uFF0C\u6216\u4EB2\u624B\u5199\u4E0B\u4E00\u4E2A\u6545\u4E8B\u8282\u70B9\u3002"}</p>${!all.length ? '<button data-do="add" class="ws-primary">\u624B\u52A8\u521B\u5EFA\u4E8B\u4EF6</button>' : ""}</div>`;
   }
@@ -118069,7 +119032,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u672C\u6B21\u8BF7\u6C42\u4E0A\u9650<select id="ws-count">${limits2.map((x) => option5(String(x), x + " \u6BB5" + (x > 8 ? " \xB7 \u8FDE\u7EED\u6574\u7406" : ""))).join("")}</select></label>
       <button class="ws-primary" data-do="extract" ${n ? "" : "disabled"}>${n ? "AI \u6574\u7406\u63A5\u4E0B\u6765\u7684 " + n + " \u6BB5" : "\u6CA1\u6709\u5F85\u5904\u7406\u6BB5\u843D"}</button>
       ${errors2.length ? `<button data-do="retry">\u91CD\u8BD5\u5931\u8D25\u6BB5 \xB7 ${Math.min(errors2.length, count2)}</button>` : ""}
-      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc24(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
+      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc25(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
     selectModelId(find("#ws-model"), model);
     field3("count").value = String(count2);
   }
@@ -118083,20 +119046,20 @@ function openWorldStudio(host2, engine2, actions, initial) {
     const s = e.summary, a = e.when.earliest, b = e.when.latest, exact = e.when.precision === "minute", whole = e.when.precision === "day";
     const proof = d.proof[e.id], src = d.world.sources.filter((x) => e.source_refs.includes(x.id));
     const marks2 = d.checks?.[e.id];
-    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc24(text2)}" placeholder="${esc24(placeholder2)}"></label>`;
-    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc24(text2)}</textarea></label>`;
+    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc25(text2)}" placeholder="${esc25(placeholder2)}"></label>`;
+    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc25(text2)}</textarea></label>`;
     const people = e.entity_ids.filter((id2) => d.world.entities.find((x) => x.id === id2)?.kind === "person");
     const other = d.world.events.filter((x) => x !== e);
     const links = d.world.edges.filter((x) => x.to === e.id || x.from === e.id);
     const title3 = (id2) => d.world.events.find((x) => x.id === id2)?.title || id2;
     editor.innerHTML = `<div class="ws-row"><h3>${adding ? "\u65B0\u4E8B\u4EF6" : "\u7F16\u8F91\u4E8B\u4EF6"}</h3>${adding ? "" : '<button class="ws-remove" data-do="delete">\u5220\u9664</button>'}</div>
       ${!adding ? `<details class="ws-proof" ${d.pending.includes(e.id) ? "open" : ""}><summary>${proof?.creative ? "\u521B\u4F5C\u63D0\u6848" : proof && proof.offset < 0 ? "\u5F15\u6587\u672A\u5339\u914D \xB7 \u9700\u6838\u5BF9" : "\u6765\u6E90\u4E0E\u4F9D\u636E"}</summary>
-        <small>${esc24(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc24(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc24(proof.quote)}</blockquote>` : ""}
+        <small>${esc25(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc25(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc25(proof.quote)}</blockquote>` : ""}
         ${proof ? '<button data-do="source">\u67E5\u770B\u7D20\u6750\u4E0A\u4E0B\u6587</button>' : ""}</details>` : ""}
       ${input2("event", "\u4E8B\u4EF6\u6807\u9898 *", e.title)}
       ${marks2 ? `<div class="ws-clock ws-audit" data-estimate="${hasEstimate(marks2)}">
-        <strong>${esc24(checkLabel(marks2))}</strong>
-        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc24(marks2.wording) + "</small>" : ""}
+        <strong>${esc25(checkLabel(marks2))}</strong>
+        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc25(marks2.wording) + "</small>" : ""}
         <small>\u6765\u6E90\u6807\u8BB0\u4EC5\u4F9B\u4F60\u548C\u65F6\u95F4\u68C0\u4FEE AI \u67E5\u770B\u3002\u5267\u60C5\u4F7F\u7528\u4E0B\u65B9\u7684\u5B9E\u9645\u65F6\u95F4\u3002</small>
         ${hasEstimate(marks2) ? '<button data-do="audit">AI \u68C0\u4FEE\u65F6\u95F4</button>' : ""}
       </div>` : ""}
@@ -118113,7 +119076,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u77E5\u60C5\u8303\u56F4<select id="ws-visibility"><option value="secret">\u4FDD\u5BC6</option><option value="restricted">\u6307\u5B9A\u4EBA\u7269</option><option value="public">\u516C\u5F00</option></select></label></div>
       ${input2("know", "\u77E5\u60C5\u4EBA\u7269", entities(e.visibility.knower_ids))}
       <div class="ws-row ws-apply"><button data-do="cancel">\u53D6\u6D88</button><button class="ws-primary" data-do="apply">${adding ? "\u6DFB\u52A0\u5230\u65F6\u95F4\u7EBF" : d.pending.includes(e.id) ? "\u786E\u8BA4\u5E76\u5E94\u7528" : "\u5E94\u7528\u4FEE\u6539"}</button></div>
-      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc24(l.id)}">${esc24(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc24(title3(l.to))}\u3000\xD7</button>`).join("")}
+      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc25(l.id)}">${esc25(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc25(title3(l.to))}\u3000\xD7</button>`).join("")}
       <label>\u4ECE\u8FD9\u4E2A\u4E8B\u4EF6\u51FA\u53D1<select id="ws-from">${other.map((x) => option5(x.id, x.title)).join("")}</select></label>
       <label>\u4E0E\u5F53\u524D\u4E8B\u4EF6\u7684\u5173\u7CFB<select id="ws-rel">${Object.entries(labels4).map(([k, v]) => option5(k, v)).join("")}</select></label>
       ${input2("why", "\u8054\u7CFB\u8BF4\u660E", "")}<button data-do="link">\u6DFB\u52A0\u8054\u7CFB</button>` : ""}`;
@@ -118666,10 +119629,13 @@ function stopSuggestion() {
 }
 var inspector = null;
 var graphPanel = null;
+var fallbackMonitor = null;
+var wandObserver = null;
+var wandObserverTarget = null;
 var unsubVectorTelemetry2;
 var resumeStudio;
 var packPreview = null;
-var esc25 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc26 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function parseCssChannel(token) {
   const raw2 = token.trim();
   if (!raw2) return null;
@@ -118938,7 +119904,7 @@ function livingWorldOptionsHtml(selected, isEn) {
   return LIVING_WORLD_MODES.map((mode) => {
     const meta = LIVING_WORLD_META[mode];
     const label4 = isEn ? `${meta.en}${mode === "auto" ? " (recommended)" : ""}` : `${meta.zh}${mode === "auto" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc25(label4)}</option>`;
+    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc26(label4)}</option>`;
   }).join("");
 }
 function livingWorldUnreadCount() {
@@ -118968,7 +119934,7 @@ function pacingOptionsHtml(selected, isEn) {
   return NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
     const label4 = isEn ? `${meta.en}${tier === "episodic" ? " (recommended)" : ""}` : `${meta.zh}${tier === "episodic" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc25(label4)}</option>`;
+    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc26(label4)}</option>`;
   }).join("");
 }
 var confirmSeq = 0;
@@ -119076,8 +120042,18 @@ function mountUi(engine2, host2, settings, lock2) {
       refreshUi();
     }
   });
+  fallbackMonitor?.disconnect();
+  fallbackMonitor = null;
+  wandObserver?.disconnect();
+  wandObserver = null;
+  wandObserverTarget = null;
   mountSettings();
   mountStatus();
+  mountWandMenuItem();
+  registerWorkspaceNav({
+    isEnabled: () => !!E?.campaign?.()?.enabled,
+    switchTo: (target, from) => switchWorkspace(target, from)
+  });
   mountTopButton();
   setVectorRecallOpener(openVectorPanel);
   unsubVectorTelemetry2?.();
@@ -119117,7 +120093,8 @@ function mountUi(engine2, host2, settings, lock2) {
       } catch (err) {
         reportError("player-identity", err);
       }
-    }
+    },
+    headerAddon: (slot) => mountWorkspaceNav(slot, "inspector")
   });
   refreshUi();
 }
@@ -119311,7 +120288,230 @@ function mountTopButton() {
       return null;
     }
   };
+  graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, "graph"));
   syncHostTheme();
+}
+function openMonitorPanel() {
+  syncHostTheme();
+  const m = monitorCenter(H2) ?? (fallbackMonitor ??= new MonitorCenter(
+    "global",
+    () => E?.campaign()?.enabled ? "\u5DF2\u542F\u7528 \xB7 \u5F53\u524D\u672A\u8FDE\u63A5\u672C\u5730\u8BB0\u5FC6\u670D\u52A1" : "\u672C\u5C40\u5C1A\u672A\u542F\u7528\u4E16\u754C\u7EC7\u673A\uFF08\u4ECD\u53EF\u67E5\u770B\u672C\u673A\u6700\u8FD1\u8BB0\u5F55\uFF09"
+  ));
+  m.onOpenPrompts = () => openPrompts(H2, E, getSettings);
+  m.show();
+}
+function closeActiveWorkspaces(except) {
+  const hub = document.querySelector("#ce-hub");
+  if (hub?.open) hub.close();
+  if (except !== "graph" && graphPanel?.isOpen()) graphPanel.toggle(false);
+  if (except !== "inspector" && document.getElementById("canon-inspector")) toggleInspector(false);
+  if (except !== "assets" && document.getElementById("ce-workshop")) leaveWorkshop();
+  if (except !== "monitor") {
+    const mon = document.querySelector("#ce-monitor");
+    if (mon) {
+      try {
+        mon.close?.();
+      } catch {
+      }
+      if (mon.isConnected) mon.remove();
+    }
+  }
+  if (except !== "atlas") {
+    const atlas = document.querySelector("#ce-atlas");
+    if (atlas) {
+      const running2 = !!atlas.classList?.contains("at-live");
+      const closeBtn = atlas.querySelector('[data-do="close"]');
+      if (closeBtn && !closeBtn.disabled) {
+        try {
+          closeBtn.click();
+        } catch {
+        }
+      }
+      if (atlas.open) {
+        try {
+          atlas.close?.();
+        } catch {
+        }
+      }
+      if (!running2 && atlas.isConnected) atlas.remove();
+    }
+  }
+  if (except !== "checkup" && document.getElementById("ce-checkup")) leaveCheckup();
+  if (except !== "bridge") {
+    const br = document.querySelector("#ce-bridge");
+    if (br) {
+      try {
+        br.close?.();
+      } catch {
+      }
+      if (br.isConnected) br.remove();
+    }
+  }
+  if (except !== "vector") {
+    const vr = document.querySelector("#ce-vector-recall");
+    if (vr) {
+      vr.dispatchEvent(new Event("ce-leave"));
+      try {
+        vr.close?.();
+      } catch {
+      }
+      if (vr.isConnected) vr.remove();
+    }
+  }
+  if (except !== "preset") {
+    const tp = document.querySelector("#ce-task-preset");
+    if (tp) {
+      try {
+        tp.close?.();
+      } catch {
+      }
+      if (tp.isConnected) tp.remove();
+    }
+  }
+  if (except !== "prompts") document.getElementById("ce-prompts")?.remove();
+}
+function switchWorkspace(target, from) {
+  if (from && target === from) return;
+  const enabled2 = !!E?.campaign?.()?.enabled;
+  if ((target === "graph" || target === "inspector" || target === "assets" || target === "leap") && !enabled2) return;
+  if (from === "workshop" && target === "assets") {
+    const ws = document.getElementById("ce-workshop");
+    if (ws && ws.dataset.assets !== "yes") {
+      ws.querySelector('[data-act="assets"]')?.click();
+      return;
+    }
+  }
+  closeActiveWorkspaces(target);
+  if (target === "graph") openGraph();
+  else if (target === "inspector") toggleInspector(true);
+  else if (target === "assets") {
+    if (matches(H2)) openWorkshop(H2, E, getSettings, true, void 0, () => openGraph(), workshopOpts());
+    else toast("info", "\u8D44\u4EA7\u8D26\u672C\u9700\u8981\u542F\u7528\u672C\u5C40\u8BB0\u5FC6\u670D\u52A1\u540E\u4F7F\u7528\u3002");
+  } else if (target === "monitor") openMonitorPanel();
+  else if (target === "atlas") openAtlasPanel();
+  else if (target === "checkup") openCheckupPanel();
+  else if (target === "bridge") openCardBridge(H2, E, getSettings, refreshUi);
+  else if (target === "leap") openLeapDialog();
+  else if (target === "vector") openVectorPanel();
+  else if (target === "preset") openTaskPresetPanel();
+  else if (target === "prompts") openPrompts(H2, E, getSettings);
+}
+function isMultiCardGroupChat() {
+  if (H2?.isGroup?.()) return true;
+  try {
+    const c = ctx();
+    if (!c) return false;
+    if (c.groupId) return true;
+    if (c.this_chid == null && c.selected_group) return true;
+  } catch {
+  }
+  return false;
+}
+function isNonSingleCardChat() {
+  if (isMultiCardGroupChat()) return true;
+  try {
+    const c = ctx();
+    if (!c) return false;
+    if (c.selected_group) return true;
+    if (!H2?.chatId?.() && c.this_chid == null && c.characterId == null) return true;
+  } catch {
+  }
+  return false;
+}
+function wandMenuBadge() {
+  const isEn = getLang() === "en";
+  if (isMultiCardGroupChat()) {
+    return { state: "group", text: isEn ? "Group N/A" : "\u7FA4\u804A\u4E0D\u652F\u6301" };
+  }
+  const camp = E?.campaign?.();
+  const st = E?.status;
+  const busy = !!(E?.isBusy?.() || st?.canCancel || st?.phase === "reconciling");
+  const pendingBackfill = !busy && (st?.errorKind === "pending_backfill" || camp?.recoveryState?.errorKind === "pending_backfill");
+  if (!camp || !camp.enabled) {
+    if (pendingBackfill) return { state: "paused", text: isEn ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
+    return { state: "unbound", text: isEn ? "Not enabled" : "\u672A\u542F\u7528" };
+  }
+  const conflict = !busy && camp.recoveryState?.status === "conflict";
+  const err = st?.phase === "error" || !busy && (camp.recoveryState?.status === "error" || camp.recoveryState?.status === "unsaved");
+  if (pendingBackfill) return { state: "paused", text: isEn ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
+  if (conflict || err) return { state: "error", text: isEn ? "Attention" : "\u9700\u5904\u7406" };
+  if (E?.nsfwMode?.() ?? camp.nsfwMode) return { state: "nsfw", text: isEn ? "NSFW Quiet" : "NSFW\u514D\u6253\u6270" };
+  if (busy) return { state: "busy", text: isEn ? "Working" : "\u8FD0\u884C\u4E2D" };
+  return { state: "ready", text: isEn ? "Ready" : "\u5DF2\u5C31\u7EEA" };
+}
+function collapseExtensionsMenu() {
+  const menu = document.getElementById("extensionsMenu");
+  if (!menu) return;
+  menu.style.display = "none";
+  menu.classList.remove("open");
+}
+function activateWandMenuItem() {
+  collapseExtensionsMenu();
+  if (isNonSingleCardChat()) {
+    toast("info", "\u4E16\u754C\u7EC7\u673A\u652F\u6301\u4EFB\u610F\u5355\u5F20\u89D2\u8272\u5361\uFF08\u542B\u591A NPC \u5927\u4E16\u754C\u5361\uFF09\uFF0C\u6682\u4E0D\u652F\u6301\u591A\u5361\u7FA4\u804A\uFF08Group Chat\uFF09");
+    return;
+  }
+  if (!document.getElementById("ce-hub")) mountStatus();
+  showHub();
+}
+function mountWandMenuItem() {
+  if (typeof document === "undefined") return null;
+  const menu = document.getElementById("extensionsMenu");
+  if (!menu) return null;
+  const existingAll = menu.querySelectorAll("#ce-wand-menu-item");
+  let item3 = existingAll[0] ?? null;
+  for (let i = 1; i < existingAll.length; i++) existingAll[i].remove();
+  if (!item3) {
+    item3 = document.createElement("div");
+    item3.id = "ce-wand-menu-item";
+    item3.className = "list-group-item flex-container flexGap5 interactable ce-wand-item";
+    item3.setAttribute("role", "button");
+    item3.setAttribute("tabindex", "0");
+    item3.setAttribute("aria-label", "\u4E16\u754C\u7EC7\u673A");
+    item3.addEventListener("click", (ev) => {
+      ev.stopPropagation?.();
+      activateWandMenuItem();
+    });
+    item3.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        activateWandMenuItem();
+      }
+    });
+    menu.appendChild(item3);
+  }
+  const badge = wandMenuBadge();
+  item3.dataset.state = badge.state;
+  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc26(badge.state)}">${esc26(badge.text)}</span>`;
+  if (item3.innerHTML !== nextHtml) item3.innerHTML = nextHtml;
+  if (typeof MutationObserver === "function" && wandObserverTarget !== menu) {
+    wandObserver?.disconnect();
+    wandObserver = null;
+    wandObserverTarget = null;
+    try {
+      const obs = new MutationObserver(() => {
+        const curMenu = document.getElementById("extensionsMenu");
+        if (curMenu && !curMenu.querySelector("#ce-wand-menu-item")) {
+          mountWandMenuItem();
+        }
+      });
+      obs.observe(menu, { childList: true });
+      wandObserver = obs;
+      wandObserverTarget = menu;
+    } catch {
+    }
+  }
+  return item3;
+}
+function applyNsfwMode(next, btn7) {
+  if (!E?.campaign?.() || typeof E.setNsfwMode !== "function") return;
+  if (btn7) btn7.disabled = true;
+  void Promise.resolve(E.setNsfwMode(next)).then(() => {
+    refreshUi();
+  }).catch((err) => reportError("nsfw", err)).finally(() => {
+    if (btn7) btn7.disabled = false;
+  });
 }
 function openGraph(opts) {
   syncHostTheme();
@@ -119433,7 +120633,7 @@ function renderHubContent(dialog) {
   const orderDesc = camp?.originalOrder ? nextRank ? "\u4E0B\u4E00\u5E55 \u7B2C " + nextRank + " \u5E55 \xB7 \u542B\u5267\u900F" : "\u987A\u4F4D\u5DF2\u8D70\u5B8C \xB7 \u542B\u5267\u900F" : "\u6309\u65E5\u5386\u53C2\u8003 \xB7 \u542B\u5267\u900F";
   const monWarn = !!monitor?.needsAttention;
   const monRun = !!(monitor?.latest && !monitor.latest.ended);
-  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc25(label4)}${desc2 ? "<small>" + esc25(desc2) + "</small>" : ""}</span></button>`;
+  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc26(label4)}${desc2 ? "<small>" + esc26(desc2) + "</small>" : ""}</span></button>`;
   const mutedCount = (camp?.worldSettings?.overrides || []).filter((o) => o.kind === "lore" && o.action === "disable").length;
   const isEn = getLang() === "en";
   const activePacing = currentPacing();
@@ -119446,18 +120646,27 @@ function renderHubContent(dialog) {
   const wpReg = baseCard ? getCardProfileRegistry(baseCard, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const wpActiveId = baseCard ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
   const wpLabel = baseCard ? formatProfileLabel(baseCard, wpActiveId, getSettings().worldProfiles) : null;
-  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc25(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
+  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc26(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
+  const nsfwBar = camp?.enabled ? `<section class="ch-nsfw-row${lwNsfw ? " is-on" : ""}" aria-label="${isEn ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}">
+        <div class="ch-nsfw-copy">
+          <span class="ch-nsfw-title">${isEn ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}</span>
+          <small class="ch-nsfw-desc">${isEn ? "Pause Living World nudges & extra review during intimate scenes; click again anytime to turn off" : "\u4EB2\u5BC6\u573A\u666F\u6682\u6B62\u6D3B\u4E16\u754C\u6253\u6270\u4E0E\u591A\u4F59\u5BA1\u7A3F\uFF0C\u968F\u65F6\u518D\u70B9\u5373\u5173"}</small>
+        </div>
+        <button type="button" class="ch-nsfw-toggle${lwNsfw ? " is-on" : ""}" data-act="toggle-nsfw" role="switch" aria-checked="${lwNsfw}" aria-pressed="${lwNsfw}">
+          <span class="ch-nsfw-state">${lwNsfw ? isEn ? "On" : "\u5DF2\u5F00\u542F" : isEn ? "Off" : "\u5DF2\u5173\u95ED"}</span>
+        </button>
+      </section>` : "";
   const pacingBar = camp?.enabled ? `<section class="ch-pacing" aria-label="${isEn ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
         <span class="ch-pacing-lbl">${isEn ? "Pacing" : "\u53D9\u4E8B\u8282\u594F"}</span>
         <div class="ch-pacing-seg" role="group" aria-label="${isEn ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
           ${NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
     const on = activePacing === tier;
-    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc25(isEn ? meta.descEn : meta.descZh)}">${esc25(isEn ? meta.en : meta.zh)}</button>`;
+    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc26(isEn ? meta.descEn : meta.descZh)}">${esc26(isEn ? meta.en : meta.zh)}</button>`;
   }).join("")}
         </div>
       </section>` : "";
-  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc25(lwModeLabel)} \xB7 ${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn ? `World Pulse \xB7 Living World: ${esc25(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc25(lwModeLabel)}`}</span><span>${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
+  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc26(lwModeLabel)} \xB7 ${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn ? `World Pulse \xB7 Living World: ${esc26(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc26(lwModeLabel)}`}</span><span>${isEn ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
   const topicHint = blockedTopics > 0 ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn ? `<b>${blockedTopics}</b> blocked topic${blockedTopics > 1 ? "s" : ""}` : `\u5DF2\u5C4F\u853D <b>${blockedTopics}</b> \u4E2A\u8BDD\u9898`}</span><span>${isEn ? "Manage \u203A" : "\u7BA1\u7406 \u203A"}</span></button>` : "";
   const setupButtons = `${act("graph", "\u89E3\u6790\u4E16\u754C\u4E66", "atlas", "\u914D\u7F6E \u2192 \u89E3\u6790 \u2192 \u5BA1\u6838 \u2192 \u5E94\u7528\u5165\u5E93")}
       ${!camp?.enabled ? act("recall", "\u7BA1\u7406\u4E16\u754C\u4E66\u6761\u76EE", "lore-manager", "\u5206\u7C7B\u67E5\u770B\u4E0E\u9759\u9ED8\u5C4F\u853D\uFF08\u4E0D\u6539\u539F\u4E66\uFF09") : ""}
@@ -119481,7 +120690,7 @@ function renderHubContent(dialog) {
           <strong>${isEn ? "Auto-backfill paused" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C\uFF08\u9632\u8BEF\u6D88\u8017\uFF09"}</strong>
           ${typeof pendingCount === "number" && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn ? `${pendingCount} pending` : `${pendingCount} \u6761\u5F85\u89E3\u6790`}</span>` : ""}
         </div>
-        <p class="ch-backfill-msg">${esc25(camp?.recoveryState?.reason || E.status.message || "")}</p>
+        <p class="ch-backfill-msg">${esc26(camp?.recoveryState?.reason || E.status.message || "")}</p>
         <div class="ch-backfill-actions">
           <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
           <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
@@ -119489,7 +120698,7 @@ function renderHubContent(dialog) {
         </div>
       </section>` : "";
   dialog.innerHTML = `<header><b>\u4E16\u754C\u7EC7\u673A</b><span>${camp?.enabled ? "\u5DF2\u542F\u7528 \xB7 \u672C\u5C40" : "\u672A\u542F\u7528"}</span><button type="button" data-act="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
-    ${pendingBackfillBanner}${profileHint}${pacingBar}${pulseHint}${topicHint}
+    ${pendingBackfillBanner}${profileHint}${nsfwBar}${pacingBar}${pulseHint}${topicHint}
     ${camp?.enabled ? `<div class="ch-main">${playButtons}</div><h4>\u4E16\u754C\u4E66\u4E0E\u8D44\u6599\u51C6\u5907</h4><div>${setupButtons}</div><h4>\u504F\u597D\u4E0E\u60AC\u6D6E\u5DE5\u5177</h4><div>${prefsButtons}</div>` : `<div class="ch-main">${setupButtons}</div>${camp ? `<h4>\u5F53\u524D\u672C\u5C40</h4><div>${playButtons}</div>` : ""}<h4>\u504F\u597D\u4E0E\u60AC\u6D6E\u5DE5\u5177</h4><div>${prefsButtons}</div>`}`;
   const toggle = dialog.querySelector("[data-act=overview-switch]");
   if (toggle) {
@@ -119562,6 +120771,14 @@ function mountStatus() {
       showHub();
       return;
     }
+    if (act === "toggle-nsfw") {
+      applyNsfwMode(!E.nsfwMode?.(), b);
+      return;
+    }
+    if (act === "nsfw-off") {
+      applyNsfwMode(false, b);
+      return;
+    }
     if (hub.open) hub.close();
     if (act === "inspect-decisions") {
       openInspectorTab("decisions");
@@ -119603,13 +120820,7 @@ function mountStatus() {
     if (act === "overview") overview?.open();
     if (act === "overview-switch") overview?.toggle();
     if (act === "assets") openWorkshop(H2, E, getSettings, true, void 0, () => openGraph(), workshopOpts());
-    if (act === "monitor") {
-      const m = monitorCenter(H2);
-      if (m) {
-        m.onOpenPrompts = () => openPrompts(H2, E, getSettings);
-        m.show();
-      }
-    }
+    if (act === "monitor") openMonitorPanel();
     if (act === "monitor-copy") void monitorCenter(H2)?.quickCopy();
     if (act === "inspect") toggleInspector(true);
     if (act === "cancel") E.cancel();
@@ -119658,29 +120869,29 @@ function openLeapDialog(prefill) {
   const dockHtml = dock ? `<div class="canon-dock-card">
       <div class="canon-dock-head">
         <strong class="canon-dock-title">\u23E9 \u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F</strong>
-        <span class="canon-dock-badge">${esc25(dock.primary.label)}</span>
-        <span class="canon-dock-time">${esc25(formatTick(dock.primary.tick, origin))}</span>
-        <span class="canon-dock-delta">${esc25(formatDockDelta(dock.primary.deltaMin))}</span>
+        <span class="canon-dock-badge">${esc26(dock.primary.label)}</span>
+        <span class="canon-dock-time">${esc26(formatTick(dock.primary.tick, origin))}</span>
+        <span class="canon-dock-delta">${esc26(formatDockDelta(dock.primary.deltaMin))}</span>
       </div>
-      <div class="canon-dock-meta">${esc25(dock.primary.reason)}</div>
-      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc25(dock.currentActiveHint)}</div>` : ""}
+      <div class="canon-dock-meta">${esc26(dock.primary.reason)}</div>
+      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc26(dock.currentActiveHint)}</div>` : ""}
       <div class="canon-dock-actions">
         <button type="button" class="menu_button" data-dock-pick="${dock.primary.tick}">\u9009\u7528\u6B64\u65F6\u523B</button>
         <button type="button" class="menu_button canon-dock-fill" data-dock-fill="${dock.primary.tick}">\u23E9 \u4E00\u952E\u586B\u5165\u56DE\u590D\u6846</button>
       </div>
       ${dock.alternatives.length ? `<div class="canon-dock-chips">${dock.alternatives.map(
-    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc25(alt.reason)}">${esc25(shortDockLabel(alt.label))} \xB7 ${esc25(shortTick(alt.tick))} (${esc25(formatDockDelta(alt.deltaMin))})</button>`
+    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc26(alt.reason)}">${esc26(shortDockLabel(alt.label))} \xB7 ${esc26(shortTick(alt.tick))} (${esc26(formatDockDelta(alt.deltaMin))})</button>`
   ).join("")}</div>` : ""}
     </div>` : "";
   const heading2 = prefill?.title ?? t(prefill ? "leapNextTitle" : "leapTitle");
-  const el = modal(`<h3>${esc25(heading2)}</h3>
-    <div>${t("leapNow")}: <b>${esc25(label4(now))}</b></div>
+  const el = modal(`<h3>${esc26(heading2)}</h3>
+    <div>${t("leapNow")}: <b>${esc26(label4(now))}</b></div>
     ${dockHtml}
-    <label>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc25(label4(prefill?.final ?? now))}" placeholder="${esc25(t("leapToPh"))}"></label>
+    <label>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc26(label4(prefill?.final ?? now))}" placeholder="${esc26(t("leapToPh"))}"></label>
     <div class="canon-leap-check canon-hint"></div>
     <div class="canon-leap-chapters"></div>
-    <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="5" placeholder="${esc25(t("leapDescPh"))}">${esc25(prefill?.description || "")}</textarea></label>
-    <div class="canon-hint">${esc25(t("leapHint"))}</div>
+    <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="5" placeholder="${esc26(t("leapDescPh"))}">${esc26(prefill?.description || "")}</textarea></label>
+    <div class="canon-hint">${esc26(t("leapHint"))}</div>
     <div class="canon-row"><button class="menu_button canon-leap-ok" disabled>${t("leapInsert")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   const to = el.querySelector(".canon-leap-to");
   const check3 = el.querySelector(".canon-leap-check");
@@ -119708,8 +120919,8 @@ function openLeapDialog(prefill) {
     syncDockChips(bad ? null : tick2);
     const was = chapters.length > 1 ? split() : true;
     chapters = bad ? [] : E.leapPlan(tick2)?.chapters || [];
-    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc25(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
-        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc25(label4(c.to))}${c.after ? ` <small>\uFF08${esc25(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
+    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc26(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
+        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc26(label4(c.to))}${c.after ? ` <small>\uFF08${esc26(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
   };
   const applyDockTick = (tick2) => {
     to.value = label4(tick2);
@@ -119773,13 +120984,17 @@ function renderStatus() {
   const launch = `<button type="button" id="canon-engine-top-button" class="canon-btn canon-top-toggle" data-act="hub" aria-haspopup="dialog" aria-controls="ce-hub">${symbol("graph")}\u4E16\u754C\u7EC7\u673A</button>`;
   if (!camp) {
     overview?.update(void 0);
-    el.style.display = guideKey(H2) ? "" : "none";
+    const st2 = E.status;
+    const needsAttention2 = E.isBusy() || !!st2.canCancel || st2.phase === "reconciling" || st2.phase === "error" || st2.errorKind === "pending_backfill" || !!document.getElementById("ce-binding");
+    const showBar2 = !!guideKey(H2) && (!!getSettings?.()?.showBarWhenUnbound || needsAttention2);
+    el.hidden = !showBar2;
+    el.classList.toggle("ce-bar-hidden", !showBar2);
+    el.style.display = showBar2 ? "" : "none";
     el.dataset.phase = "disabled";
     delete el.dataset.errorKind;
     el.innerHTML = launch + '<small class="ce-welcome">\u4E16\u754C\u4E66\u89E3\u6790 \xB7 \u672C\u5C40\u672A\u542F\u7528</small>';
     return;
   }
-  el.style.display = "";
   const st = E.status;
   const isEn = getLang() === "en";
   const phase = camp.enabled ? H2.isGroup() ? "disabled" : st.phase : "disabled";
@@ -119788,6 +121003,11 @@ function renderStatus() {
   const conflict = !busy && camp.recoveryState.status === "conflict";
   const err = phase === "error" || !busy && (camp.recoveryState.status === "error" || camp.recoveryState.status === "unsaved");
   const pendingBackfill = !busy && (st.errorKind === "pending_backfill" || camp.recoveryState.errorKind === "pending_backfill");
+  const needsAttention = busy || conflict || err || pendingBackfill || !lockOk || !!document.getElementById("ce-binding");
+  const showBar = Boolean(camp.enabled) || !!getSettings?.()?.showBarWhenUnbound || needsAttention;
+  el.hidden = !showBar;
+  el.classList.toggle("ce-bar-hidden", !showBar);
+  el.style.display = showBar ? "" : "none";
   let msg = "";
   if (!lockOk) msg = t("notWriter");
   else if (conflict) msg = t("conflictMarker") + (camp.recoveryState.reason ? ` (${camp.recoveryState.reason.slice(0, 160)})` : "");
@@ -119804,33 +121024,33 @@ function renderStatus() {
     rp.outputTokens ? `${t("outTokens")} ${rp.outputTokens}${rp.reasoningTokens ? ` (${t("thinking")} ${rp.reasoningTokens})` : ""}${rp.maxTokens ? ` / ${t("limit")} ${rp.maxTokens}` : ""}` : "",
     rp.finish ? `finish_reason: ${rp.finish}` : ""
   ].filter(Boolean).join("\n") : "";
-  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc25(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
+  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc26(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
   const tk = tm?.tokens;
-  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc25([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
-  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc25(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc25(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
+  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc26([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
+  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc26(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc26(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
   const vecEnabled = normalizeVectorSettings(getSettings?.()?.vectorRecall).enabled;
   const vt = vecEnabled ? getLastVectorTelemetry() : null;
-  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc25(vt.detail || vt.summary)}">${esc25(vt.summary)}</span>` : "";
+  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc26(vt.detail || vt.summary)}">${esc26(vt.summary)}</span>` : "";
   const monitor = monitorCenter(H2);
   if (monitor) monitor.onOpenPrompts = () => openPrompts(H2, E, getSettings);
-  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc25([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc25(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc25(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
+  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc26([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc26(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc26(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
   el.dataset.phase = conflict ? "conflict" : pendingBackfill ? "paused-guard" : phase;
   if (pendingBackfill) el.dataset.errorKind = "pending_backfill";
   else delete el.dataset.errorKind;
   overview?.update(monitor);
-  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc25(label4)}</span></button>`;
+  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc26(label4)}</span></button>`;
   let quickPills = "";
   if (camp.enabled && !busy && !conflict && !err && E.current) {
     const now = E.storyNow() ?? E.current.replay.state.clock.lo;
     const clockText = formatTick(now, camp.binding.originDate).split(" ").slice(0, 2).join(" ");
-    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc25(clockText)}</span></button>`;
+    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc26(clockText)}</span></button>`;
     if (camp.originalOrder) {
       const prog = E.originalProgress();
       const nextIdx = prog && prog.at < camp.originalOrder.ids.length ? prog.at : -1;
       const nextRow = nextIdx >= 0 ? camp.originalLine?.find((r) => r.id === camp.originalOrder.ids[nextIdx]) : void 0;
       if (nextRow) {
         const shortTitle = [...nextRow.title].length > 11 ? [...nextRow.title].slice(0, 10).join("") + "\u2026" : nextRow.title;
-        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc25("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc25("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
+        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc26("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc26("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
       }
     }
   }
@@ -119838,23 +121058,25 @@ function renderStatus() {
     ${!busy && pendingBackfill ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? "" : " disabled"}>${isEn ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
         <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? "" : " disabled"}>${isEn ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
         <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? "" : " disabled"}>${isEn ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
-        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc25(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
-          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc25(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
+        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc26(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
+          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc26(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
     ${monitor ? `<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention ? "inline-flex" : "none"}">\u590D\u5236\u8BCA\u65AD</button>` : ""}`;
   const focus2 = el.contains(document.activeElement) ? document.activeElement.dataset.act : void 0;
   const rawPausedGuard = t("phase_paused_guard");
   const pausedGuardLabel = rawPausedGuard !== "phase_paused_guard" ? rawPausedGuard : isEn ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4";
   const phaseLabel = conflict ? t("phase_conflict") : pendingBackfill ? pausedGuardLabel : t("phase_" + phase);
+  const nsfwOn = !!(camp.enabled && (E.nsfwMode?.() ?? camp.nsfwMode));
+  const nsfwPill = nsfwOn ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn ? "Click to turn off NSFW Quiet Mode" : "\u70B9\u51FB\u5173\u95ED NSFW \u514D\u6253\u6270"}">${isEn ? "NSFW Quiet \xD7" : "NSFW \u514D\u6253\u6270 \xD7"}</button>` : "";
   el.innerHTML = `${launch}<div class="canon-line">
-    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc25(phaseLabel)}</span></span>
-    ${quickPills}
-    <span class="canon-msg" role="status" title="${esc25(msg)}"><span data-stage>${esc25(monitor?.liveLabel() || "")}</span><span>${esc25(msg)}</span></span>
+    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc26(phaseLabel)}</span></span>
+    ${quickPills}${nsfwPill}
+    <span class="canon-msg" role="status" title="${esc26(msg)}"><span data-stage>${esc26(monitor?.liveLabel() || "")}</span><span>${esc26(msg)}</span></span>
     ${!camp.enabled ? '<small class="ce-welcome"></small>' : ""}
     ${timing2 && tm ? `<details class="canon-stats" ${el.querySelector(".canon-stats[open]") ? "open" : ""}><summary title="${t("wlDuration")}">${t("lastTurn")} ${dur(tm.totalMs)}${rp?.finish === "length" ? " \xB7 " + t("cutOff") : ""}</summary>${timing2}</details>` : ""}
     ${actions}
       ${!busy && (err && camp.recoveryState.details || conflict && camp.recoveryState.reason || E.settings.debug && E.lastReport) ? `<button class="menu_button canon-btn" data-act="details">${t("details")}</button>` : ""}
       ${conflict ? `<button class="menu_button canon-btn" data-act="goto">${t("editIt")}</button><button class="menu_button canon-btn" data-act="branch">${t("branchRegen")}</button>` : ""}
-      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc25(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
+      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc26(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
     </div>
     ${monitor ? '<div class="canon-track" aria-label="\u672C\u8F6E\u751F\u6210\u9636\u6BB5">' + monitor.stages() + "</div>" : ""}
     `;
@@ -119894,11 +121116,11 @@ function renderSettings() {
   const out = [];
   if (H2.isGroup()) out.push(`<div class="canon-note warn">${t("groupUnsupported")}</div>`);
   const comp = detectCompetingLore();
-  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc25).join(", ")} ${tip("competingHint")}</div>`);
+  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc26).join(", ")} ${tip("competingHint")}</div>`);
   if (comp.gmRule) out.push(`<div class="canon-note warn">${t("gmConflictShort")} ${tip("gmConflict")}</div>`);
-  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc25(hd.missing.join(", "))}</div>`);
+  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc26(hd.missing.join(", "))}</div>`);
   const lib = listLibrary();
-  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc25(e.file)}"><b>${esc25(e.title)}</b> v${esc25(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
+  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc26(e.file)}"><b>${esc26(e.title)}</b> v${esc26(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
       <button class="menu_button canon-btn" data-act="lib-view" data-i="${i}" title="${t("libViewTip")}">${t("libView")}</button>
       ${mode === "update" ? `<button class="menu_button canon-btn" data-act="lib-update" data-i="${i}">${t("libUpdate")}</button>` : ""}
       ${mode === "enable" ? `<button class="menu_button canon-btn" data-act="lib-enable" data-i="${i}" ${profileOk ? "" : "disabled"}>${t("libEnable")}</button>` : ""}
@@ -119906,6 +121128,7 @@ function renderSettings() {
   const chat = [];
   chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H2) ? "" : "disabled"}>\u65B0\u624B\u6559\u7A0B</button>
     <label><input type="checkbox" data-set="guideOff" ${s.guideOff ? "checked" : ""}> \u5173\u95ED\u6240\u6709\u804A\u5929\u7684\u6559\u7A0B\u81EA\u52A8\u63D0\u793A</label></div>`);
+  chat.push(check2("showBarWhenUnbound", !!s.showBarWhenUnbound, t("showBarWhenUnbound"), "showBarWhenUnboundTip"));
   chat.push('<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0</button><button type="button" class="menu_button canon-btn" data-act="bridge">\u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</button></div>');
   const wpBase = baseCardKey();
   if (wpBase) {
@@ -119913,7 +121136,7 @@ function renderSettings() {
     const wpActiveId = activeWorldProfileId();
     const wpLabel = formatProfileLabel(wpBase, wpActiveId, s.worldProfiles);
     const wpMulti = wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID;
-    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc25(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
+    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc26(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
   }
   if (!H2.chatId()) {
     chat.push(`<div class="canon-hint">${t("noChat")}</div>`);
@@ -119924,7 +121147,7 @@ function renderSettings() {
     chat.push(`<div class="canon-lib"><div class="canon-lib-head">${t("library")} ${tip("libraryTip")}</div>${lib.length ? libRows("enable") : `<div class="canon-hint">${t("libEmpty")}</div>`}</div>`);
     chat.push(`<div class="canon-btns"><button class="menu_button" data-act="enable" ${profileOk ? "" : "disabled"}>${t("enable")}</button></div>`);
   } else {
-    chat.push(`<div class="canon-pack"><b>${esc25(E.packInfo()?.title || "")}</b> <span>v${esc25(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
+    chat.push(`<div class="canon-pack"><b>${esc26(E.packInfo()?.title || "")}</b> <span>v${esc26(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
     if (!profileOk) chat.push(`<div class="canon-note warn">${t("needProfileTurns")}</div>`);
     if (E.packMissing()) chat.push(`<div class="canon-note err">${t("packMissing")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("packRelink")}</button></div>`);
     else if (E.packOutdated()) chat.push(`<div class="canon-note err">${t("packOutdated")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("updatePack")}</button></div>`);
@@ -119935,15 +121158,15 @@ function renderSettings() {
       isEn ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F",
       "",
       `<select class="text_pole" data-campaign-pacing aria-label="${isEn ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(curPacing, isEn)}</select>`,
-      esc25(isEn ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
+      esc26(isEn ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
     ));
     chat.push(field2(
       isEn ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316",
       "",
       `<select class="text_pole" data-campaign-living-world aria-label="${isEn ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(curLwMode, isEn)}</select>`,
-      esc25(isEn ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
+      esc26(isEn ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
     ));
-    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc25(t(tipKey))}">${label4}</button>`;
+    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc26(t(tipKey))}">${label4}</button>`;
     chat.push(`<div class="canon-btns">
       ${btn7("graph", t("wlTitle"), "graphCurrentNote")}${btn7("inspect", t("inspect"), "inspectTip")}</div>
       <div class="canon-btns">${btn7("retry", t("retry"), "retryTip")}${btn7("rebuild", t("rebuild"), "rebuildTip")}</div>
@@ -119959,25 +121182,25 @@ function renderSettings() {
   const settingsEn = getLang() === "en";
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
   const vecModelLabel = vecCfg.model || getVectorPreset(vecCfg.presetId).label;
-  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc25(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
+  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc26(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
   const tp = taskPresetSummary(s.taskPrePrompt);
-  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc25(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
+  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc26(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
   out.push(sectionCard("secModel", "", profileField(s.taskProfileId || "") + '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3</button></div>' + vecRow + presetRow + field2(
     settingsEn ? "Default narrative pacing (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F",
     "",
     `<select class="text_pole" data-set="narrativePacing" aria-label="${settingsEn ? "Default narrative pacing" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(defPacing, settingsEn)}</select>`,
-    esc25(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
+    esc26(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
   ) + field2(
     settingsEn ? "Default Living World mode (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316",
     "",
     `<select class="text_pole" data-set="livingWorldMode" aria-label="${settingsEn ? "Default Living World mode" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(defLwMode, settingsEn)}</select>`,
-    esc25(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
-  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc25(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc25(String(s.replyLength || ""))}" placeholder="${esc25(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc25(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc25(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
+    esc26(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
+  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc26(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc26(String(s.replyLength || ""))}" placeholder="${esc26(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc26(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc26(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
   out.push(sectionCard("cpTitle", "cpCardTip", copilotFields()));
   category("\u4EBA\u7269\u4E0E\u5267\u60C5", "Characters & story");
   out.push(sectionCard("secPersona", "", check2("ignorePersonaSections", !!s.ignorePersonaSections, t("ignorePersonaSections"), "ignorePersonaSectionsTip") + check2("quietDayJobs", s.quietDayJobs !== false, t("quietDayJobs"), "quietDayJobsTip") + check2("dangers", s.dangers !== false, t("hoDangers"), "hoDangersTip")));
   const pv = playerVoice(s.playerVoice);
-  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc25(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
+  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc26(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
   out.push(sectionCard("secEvents", "", check2("ignoreFirstMessage", !!s.ignoreFirstMessage, t("ignoreFirstMessage"), "ignoreFirstMessageTip") + check2("sceneGrouping", !!s.sceneGrouping, t("sceneGrouping"), "sceneGroupingTip") + check2("followTrackerTime", s.followTrackerTime !== false, t("followHoraeTime"), "followHoraeTimeTip")));
   const adv = [
     num2("maxRepairs", s.maxRepairs),
@@ -120012,7 +121235,7 @@ function renderSettings() {
   if (libOpen) body2.querySelector("details.canon-lib")?.setAttribute("open", "");
 }
 function tip(key2) {
-  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc25(t(key2))}" data-tip="${esc25(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
+  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc26(t(key2))}" data-tip="${esc26(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
 }
 function sectionCard(key2, tipKey, inner) {
   return `<details class="canon-card" data-section="${key2}"><summary class="canon-card-title">${t(key2)} ${tip(tipKey)}</summary>${inner}</details>`;
@@ -120026,10 +121249,10 @@ function field2(label4, tipKey, control, hint = "") {
 var CHROME_FLAG = "chrome://flags/#unsafely-treat-insecure-origin-as-secure";
 function notifyNote() {
   if (!systemNotificationsAvailable()) {
-    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc25(label4)}</span><code>${esc25(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc25(value)}">${t("copy")}</button></div>`;
-    return `<div class="canon-note">${esc25(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
+    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc26(label4)}</span><code>${esc26(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc26(value)}">${t("copy")}</button></div>`;
+    return `<div class="canon-note">${esc26(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
   }
-  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc25(t("notifyBlocked"))}</div>`;
+  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc26(t("notifyBlocked"))}</div>`;
   return "";
 }
 function check2(key2, on, label4, tipKey) {
@@ -120046,7 +121269,7 @@ function profileOptions(current) {
     profiles = [];
   }
   const missing = current && current !== CHAT_PROFILE && !profiles.some((p) => p.id === current);
-  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc25(p.id)}" ${p.id === current ? "selected" : ""}>${esc25(p.name)}${p.model ? ` \xB7 ${esc25(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc25(current)}" selected>\u26A0 ${esc25(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
+  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc26(p.id)}" ${p.id === current ? "selected" : ""}>${esc26(p.name)}${p.model ? ` \xB7 ${esc26(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc26(current)}" selected>\u26A0 ${esc26(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
   return { profiles, opts: opts.join("") };
 }
 function profileField(current) {
@@ -120057,7 +121280,7 @@ function profileField(current) {
   const reqBadge = !current ? ` <span class="canon-req-badge">${getLang() === "en" ? "Required" : "\u9996\u6B21\u5FC5\u9009"}</span>` : "";
   return `<div class="canon-field canon-profile${current ? "" : " canon-required"}"><div class="canon-lbl">${t("taskProfile")}${reqBadge} ${tip("taskProfileTip")}</div>
     <select class="text_pole" data-set="taskProfileId">${opts}</select>${hint}</div>
-    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc25(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
+    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc26(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
     ${current ? backupField(profiles, current) : ""}`;
 }
 function mindField() {
@@ -120069,15 +121292,15 @@ function mindField() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc25(p.id)}" ${p.id === cur ? "selected" : ""}>${esc25(p.name)}${p.model ? ` \xB7 ${esc25(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc25(cur)}" selected>\u26A0 ${esc25(cur)}</option>`] : []);
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc26(p.id)}" ${p.id === cur ? "selected" : ""}>${esc26(p.name)}${p.model ? ` \xB7 ${esc26(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc26(cur)}" selected>\u26A0 ${esc26(cur)}</option>`] : []);
   return field2(t("mindProfile"), "mindProfileTip", `<select class="text_pole" data-set="mindProfileId">${opts.join("")}</select>`, t("mindProfileShort"));
 }
 function backupField(profiles, main) {
   const s = getSettings();
   const cur = String(s.taskBackupProfileId || "");
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc25(p.id)}" ${p.id === cur ? "selected" : ""}>${esc25(p.name)}${p.model ? ` \xB7 ${esc25(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc25(cur)}" selected>\u26A0 ${esc25(cur)}</option>`] : []);
-  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc25(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc26(p.id)}" ${p.id === cur ? "selected" : ""}>${esc26(p.name)}${p.model ? ` \xB7 ${esc26(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc26(cur)}" selected>\u26A0 ${esc26(cur)}</option>`] : []);
+  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc26(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
 }
 var tipEl = null;
 var tipFor = null;
@@ -120461,7 +121684,7 @@ function openBindWizard(text2) {
   };
   const horae = H2.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
-    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc25(e.path)}</code> ${esc25(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc26(e.path)}</code> ${esc26(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const S = p.summary;
@@ -120539,7 +121762,7 @@ function openBindWizard(text2) {
   const startDefault = initialClock.resolved.startLabel;
   const originDefault = initialClock.resolved.originLabel;
   const initialClockHint = renderBindClockHint(initialClock.resolved, initialClock.detected);
-  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc25(e.title)} (${esc25(formatTick(e.lo, origin0))})</option>`).join("");
+  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc26(e.title)} (${esc26(formatTick(e.lo, origin0))})</option>`).join("");
   const wpBase = baseCardKey();
   const initialReg = wpBase ? getCardProfileRegistry(wpBase, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const initialActiveWpId = wpBase ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
@@ -120580,7 +121803,7 @@ function openBindWizard(text2) {
             <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn ? "Recent floors to backfill" : "\u56DE\u586B\u6700\u8FD1\u697C\u5C42\u6570"}">
             <span>${isEn ? "floors" : "\u697C"}</span>
           </span>
-          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc25(formatCallRange(defaultRecent))}</span>
+          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc26(formatCallRange(defaultRecent))}</span>
         </div>
         <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.` : `\u8DF3\u8FC7\u66F4\u65E9\u697C\u5C42\uFF0C\u53EA\u63D0\u53D6\u6700\u8FD1 <b data-takeover-recent-n>${defaultRecent}</b> \u697C\u5EFA\u7ACB\u8FD1\u671F\u8BB0\u5FC6\u4E0A\u4E0B\u6587\u3002`}</div>
       </div>
@@ -120596,20 +121819,20 @@ function openBindWizard(text2) {
   const initialNoticeClass = showTakeover ? "canon-note canon-bind-notice is-safe" : "canon-note warn canon-bind-notice";
   const initialNoticeText = showTakeover ? renderTakeoverNotice("latest", defaultRecent) : `${intendedChat} \xB7 ${chatLen} \u6761\u6D88\u606F\u3002\u786E\u8BA4\u540E\u4F1A\u5199\u5165\u672C\u5C40\u3002${existing ? "\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\uFF0C\u5C06\u5148\u8BA9\u6A21\u578B\u8BFB\u53D6\u4EBA\u8BBE\uFF0C\u518D\u5206\u6790\u65E7\u6D88\u606F\uFF0C\u53EF\u80FD\u4EA7\u751F\u591A\u6B21\u6A21\u578B\u8D39\u7528\u3002" : ""}\u5F00\u5C40\u65F6\u95F4\u6309\u7B2C\u4E00\u6BB5\u5267\u60C5\u586B\u5199\u3002`;
   const el = modal(`<h3>${t("wizardTitle")}</h3>
-    <div><b>${esc25(S.title)}</b> v${esc25(S.version)} <small>(${esc25(S.packId)}, ${esc25(S.hash.slice(0, 12))})</small></div>
-    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc25(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
-    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc25(initialWpLabel.name)}</b>` : ""}</div>
-    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc25(w.path)} ${esc25(w.message)}</li>`).join("")}</ul></details>` : ""}
-    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc25(horae.date || "")} ${esc25(horae.time || "")} ${esc25(horae.location || "")}</div>` : ""}
+    <div><b>${esc26(S.title)}</b> v${esc26(S.version)} <small>(${esc26(S.packId)}, ${esc26(S.hash.slice(0, 12))})</small></div>
+    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc26(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
+    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc26(initialWpLabel.name)}</b>` : ""}</div>
+    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc26(w.path)} ${esc26(w.message)}</li>`).join("")}</ul></details>` : ""}
+    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc26(horae.date || "")} ${esc26(horae.time || "")} ${esc26(horae.location || "")}</div>` : ""}
     ${existing && !showTakeover ? `<div class="canon-note">${t("existingChat")}</div>` : ""}
     ${takeoverBoxHtml}
-    <div class="${initialNoticeClass}" data-bind-notice>${esc25(initialNoticeText)}</div>
+    <div class="${initialNoticeClass}" data-bind-notice>${esc26(initialNoticeText)}</div>
     <div class="canon-note warn canon-multiworld-hint" hidden></div>
-    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc25(startDefault)}" placeholder="${esc25(t("startPlaceholder"))}"></label>
-    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc25(initialClockHint)}</div>
+    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc26(startDefault)}" placeholder="${esc26(t("startPlaceholder"))}"></label>
+    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc26(initialClockHint)}</div>
     <label>${t("startBefore")} <select class="canon-start-ev"><option value="">\u2014</option>${evOptions}</select></label>
-    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc25(originDefault)}"></label>
-    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc25(S.originLabel)}</div>` : ""}
+    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc26(originDefault)}"></label>
+    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc26(S.originLabel)}</div>` : ""}
     <div class="canon-row"><button type="button" class="menu_button canon-confirm">${t("confirmBind")}</button><button type="button" class="menu_button canon-bind-close" data-close>${t("close")}</button></div>
     <div class="canon-wizard-status"></div>`, {
     onDismiss: cancelInFlightBinding
@@ -120745,7 +121968,7 @@ function openBindWizard(text2) {
     const activeNow = activeWorldProfileId();
     const labelNow = formatProfileLabel(baseNow, activeNow, getSettings().worldProfiles);
     if (regNow.profiles.length > 0 || activeNow !== DEFAULT_WORLD_PROFILE_ID) {
-      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc25(labelNow.name)}</b>`;
+      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc26(labelNow.name)}</b>`;
       bindProfileEl.hidden = false;
     } else {
       bindProfileEl.innerHTML = "";
@@ -120880,11 +122103,11 @@ function openBindWizard(text2) {
       const camp = E.campaign();
       const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
       el.querySelector(".canon-modal").innerHTML = `<h3>${t("bindingSummary")}</h3>
-        <div>${t("startTime")}: ${esc25(camp.binding.startLabel)} \xB7 ${esc25(E.packInfo()?.packId || "")}@${esc25(camp.packVersion)}</div>
+        <div>${t("startTime")}: ${esc26(camp.binding.startLabel)} \xB7 ${esc26(E.packInfo()?.packId || "")}@${esc26(camp.packVersion)}</div>
         ${takeoverSummaryLine}
         <div>${t("examined")}: ${camp.manifest.length} / ${res.examined}</div>
-        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc25(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
-        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc25).join("; ") || "\u2014"}</div>
+        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc26(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
+        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc26).join("; ") || "\u2014"}</div>
         <div class="canon-row">${E.playerIdentityView()?.candidates.some((p2) => p2.matched) ? '<button class="menu_button canon-identify">\u6838\u5BF9\u4E0E\u73A9\u5BB6\u540C\u540D\u7684\u4EBA\u7269</button>' : ""}<button class="menu_button" data-close>${t("keep")}</button><button class="menu_button canon-follow">\u4FDD\u7559\u5E76\u7EE7\u7EED\u6559\u7A0B</button><button class="menu_button canon-undo">${t("undoBind")}</button></div>`;
       el.querySelector(".canon-identify")?.addEventListener("click", () => {
         if (E.campaign() === camp) openPlayerIdentity(E);
@@ -120905,7 +122128,7 @@ function openBindWizard(text2) {
       syncTakeoverUi();
       if (confirmBtn && !H2.getCampaign()) confirmBtn.disabled = false;
       if (closeBtn) closeBtn.textContent = t("close");
-      status2.innerHTML = `<div class="canon-note err">${esc25(e.message)}</div>`;
+      status2.innerHTML = `<div class="canon-note err">${esc26(e.message)}</div>`;
     } finally {
       bindingInFlight = false;
       refreshUi();
@@ -120971,7 +122194,7 @@ async function updateOrRelink(text2, meta) {
 function openUpdateWizard(text2, meta) {
   const d = E.diffPack(text2);
   if (!d.ok) {
-    modal(`<div class="canon-note err">${d.errors.map((e) => esc25(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<div class="canon-note err">${d.errors.map((e) => esc26(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const entityLine = d.entityDelta ? `<div>\u5B9E\u4F53\uFF1A${d.entityDelta.before} \u2192 ${d.entityDelta.after}\uFF08+${d.entityDelta.added} / -${d.entityDelta.removed}\uFF09</div>` : "";
@@ -120979,8 +122202,8 @@ function openUpdateWizard(text2, meta) {
   const el = modal(`<h3>${t("updatePack")}</h3><div class="canon-note">${t("updatePreview")}</div>
     <div class="canon-note">\u672A\u53D8\u697C\u5C42 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF1B\u4EC5\u5F53\u6539\u7248\u63A8\u7FFB\u4E86\u5DF2\u53D1\u751F\u697C\u5C42\u5F15\u7528\u7684\u4E8B\u5B9E\u65F6\u53EF\u80FD\u89E6\u53D1\u5C40\u90E8\u5B9A\u5411\u590D\u6838\u3002</div>
     ${entityLine}${relationLine}
-    <div>changed: ${esc25(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc25(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc25(d.added.join(", ") || "\u2014")}</div>
-    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc25(d.hardChanged.join(", ") || "\u2014")}</div>
+    <div>changed: ${esc26(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc26(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc26(d.added.join(", ") || "\u2014")}</div>
+    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc26(d.hardChanged.join(", ") || "\u2014")}</div>
     <div class="canon-row"><button class="menu_button canon-exp">${t("exportBackup")}</button><button class="menu_button canon-apply" disabled>${t("applyUpdate")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   el.querySelector(".canon-exp").addEventListener("click", () => {
     download2(`canon-backup-before-update-${Date.now()}.json`, E.exportBackup());
@@ -121084,7 +122307,7 @@ async function openWorldProfilesDialog(opts) {
     ${symbol("graph")}
     <div class="wp-head-title">
       <b id="wp-title">\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406</b>
-      ${cardTitle ? `<small class="wp-card-sub">${esc25(cardTitle)}</small>` : ""}
+      ${cardTitle ? `<small class="wp-card-sub">${esc26(cardTitle)}</small>` : ""}
     </div>
     <button type="button" class="wp-close" data-wp="close" aria-label="\u5173\u95ED\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406">${symbol("close")}</button>
   </header>
@@ -121158,11 +122381,11 @@ async function openWorldProfilesDialog(opts) {
     const missingHtml = rawBoundId && boundLabel?.missingFromRegistry ? `<section class="wp-missing-banner" role="alert">
           <div class="wp-missing-text">
             <strong>\u672C\u5C40\u7ED1\u5B9A\u4E86\u5C1A\u672A\u6536\u5F55\u7684\u4E16\u754C\u89C2\u6863\u6848</strong>
-            <p>\u6863\u6848\u6807\u8BC6 <code>${esc25(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
+            <p>\u6863\u6848\u6807\u8BC6 <code>${esc26(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
           </div>
           <div class="wp-missing-form">
-            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc25(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
-            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc25(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
+            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc26(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
+            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc26(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
           </div>
         </section>` : "";
     const listHtml = profiles.map((p) => {
@@ -121175,44 +122398,44 @@ async function openWorldProfilesDialog(opts) {
       const deleteDisabled = p.isDefault || deleteBlockedBound || busy;
       const deleteTitle = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : deleteBlockedBound ? "\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u65E0\u6CD5\u5220\u9664" : "\u4EC5\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u6570\u636E";
       const renameBox = isRenaming ? `<div class="wp-inline-box wp-rename-box">
-            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc25(renameDraftName)}" autocomplete="off"></label>
-            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc25(renameDraftNote)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc26(renameDraftName)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc26(renameDraftNote)}" autocomplete="off"></label>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc25(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
               <button type="button" class="wp-btn" data-wp="rename-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const switchConfirmBox = isConfirmSwitch ? `<div class="wp-inline-box wp-confirm-box" role="alertdialog" aria-label="\u786E\u8BA4\u5207\u6362\u4E16\u754C\u89C2\u6863\u6848">
             <p>\u5207\u6362\u672C\u5C40\u5173\u8054\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF0C\u4E0D\u4F1A\u6E05\u7A7A\u672C\u5C40\u5267\u60C5\u8BB0\u5F55\uFF0C\u786E\u5B9A\u5207\u6362\uFF1F</p>
-            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc25(inlineErr.message) : ""}</span>
+            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc26(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc25(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
               <button type="button" class="wp-btn" data-wp="switch-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const deleteConfirmBox = isConfirmDelete ? `<div class="wp-inline-box wp-confirm-box is-danger" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc25(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
-            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc25(inlineErr.message) : ""}</span>
+            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc26(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
+            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc26(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc25(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
+              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
               <button type="button" class="wp-btn" data-wp="delete-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc25(p.id)}">
+      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc26(p.id)}">
         <div class="wp-card-head">
           <div class="wp-card-name">
-            <strong>${esc25(p.name)}</strong>
+            <strong>${esc26(p.name)}</strong>
             ${isActive ? '<span class="wp-badge is-active">\u5F53\u524D\u4F7F\u7528</span>' : ""}
             ${isBound ? '<span class="wp-badge is-bound">\u672C\u5C40\u5DF2\u7ED1\u5B9A</span>' : ""}
             ${p.isDefault ? '<span class="wp-badge is-default">\u9ED8\u8BA4</span>' : ""}
           </div>
           <div class="wp-card-actions">
-            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc25(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
-            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc25(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
-            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc25(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc25(deleteTitle)}">\u5220\u9664</button>
+            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
+            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc26(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
+            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc26(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc26(deleteTitle)}">\u5220\u9664</button>
           </div>
         </div>
-        ${p.note ? `<p class="wp-note">${esc25(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
+        ${p.note ? `<p class="wp-note">${esc26(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
         ${!p.isDefault && deleteBlockedBound ? '<small class="wp-hint">\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u6682\u4E0D\u53EF\u5220\u9664\uFF1B\u5982\u9700\u79FB\u9664\u8BF7\u5148\u5207\u6362\u672C\u5C40\u5173\u8054\u6863\u6848\u3002</small>' : ""}
         ${renameBox}${switchConfirmBox}${deleteConfirmBox}
       </article>`;
@@ -121224,11 +122447,11 @@ async function openWorldProfilesDialog(opts) {
         <div class="wp-create-fields">
           <label class="wp-field">
             <span>\u6863\u6848\u540D\u79F0</span>
-            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc25(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
+            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc26(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
           </label>
           <label class="wp-field">
             <span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span>
-            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc25(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
+            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc26(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
           </label>
         </div>
         <div class="wp-create-foot">
@@ -121718,29 +122941,29 @@ function renderCopilot() {
   if (sig === copilotSig) return;
   const wish = box.querySelector(".canon-wish")?.value ?? "";
   copilotSig = sig;
-  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc25(x)}</li>`).join("")}</ul>`;
+  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc26(x)}</li>`).join("")}</ul>`;
   const parts2 = [];
   if (st) parts2.push(`<div class="canon-cp-sec"><b>${t("cpProblem")}</b>${st.kind === "conflict" ? ` <span class="canon-hint">${t("conflictAt")} #${st.index}</span>` : ""}${li(st.reasons.slice(0, 4).map((x) => x.slice(0, 500)))}</div>`);
   if (v.phase === "working") {
-    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc25(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
+    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc26(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
   } else if (v.phase === "pending" && v.proposal) {
     const p = v.proposal;
     parts2.push(`<div class="canon-cp-sec canon-cp-ok"><b>${t("cpVerified")}</b> <span class="canon-hint">${t(p.kind === "turn" ? "cpVerifiedTurn" : "cpVerifiedCopy")}</span></div>`);
-    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc25(p.diagnosis)}</div></div>`);
-    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc25(p.statement)}</div>` : ""}</div>`);
+    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc26(p.diagnosis)}</div></div>`);
+    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc26(p.statement)}</div>` : ""}</div>`);
     if (p.accept) parts2.push(`<div class="canon-cp-sec"><b>${t(p.kind === "turn" ? "cpAcceptTurn" : "cpAcceptMsg").replace("{n}", String(p.messageIndex ?? ""))}</b>${p.waived.length ? `<div class="canon-hint">${t("cpWaived")}</div>${li(p.waived.map((x) => x.slice(0, 400)))}` : ""}</div>`);
     if (p.reply) parts2.push(`<div class="canon-cp-sec"><b>${t("cpReply")}</b><pre class="canon-report-text canon-cp-reply"></pre></div>`);
     parts2.push(`<div class="canon-hint">${t("cpWhole")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="approve">${t("cpApprove")}</button><button class="menu_button canon-btn" data-c="refuse">${t("cpRefuse")}</button></div>`);
   } else {
-    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc25(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
+    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc26(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
     if (st && !E.isBusy()) {
-      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc25(t("cpWishPlaceholder"))}"></textarea>
+      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc26(t("cpWishPlaceholder"))}"></textarea>
         <div class="canon-hint">${t("cpHow")}</div></div>
-        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc25(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
+        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc26(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
     } else if (!st) parts2.push(`<div class="canon-cp-sec canon-hint">${t("cpNotStuck")}</div>`);
   }
-  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc25(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc25(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc25(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
-  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc25(t("ciClose"))}" title="${esc25(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
+  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc26(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc26(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc26(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
+  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc26(t("ciClose"))}" title="${esc26(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
   const ta = box.querySelector(".canon-wish");
   if (ta) ta.value = wish;
   const rp = box.querySelector(".canon-cp-reply");
@@ -121780,8 +123003,8 @@ function copilotFields() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc25(p.id)}" ${p.id === cur ? "selected" : ""}>${esc25(p.name)}${p.model ? ` \xB7 ${esc25(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc25(cur)}" selected>\u26A0 ${esc25(cur)}</option>`] : []);
-  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc25(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc25(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc26(p.id)}" ${p.id === cur ? "selected" : ""}>${esc26(p.name)}${p.model ? ` \xB7 ${esc26(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc26(cur)}" selected>\u26A0 ${esc26(cur)}</option>`] : []);
+  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc26(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc26(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
 }
 function conflictReport(rs) {
   const nl = String.fromCharCode(10);
@@ -121807,7 +123030,7 @@ function showFailureReport(text2, diagnostic = false) {
   box.innerHTML = `<div class="canon-report-card" role="dialog" aria-modal="true" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? "diagnostic" : "details")}</b>
     <span><button type="button" class="menu_button canon-btn" data-r="copy">${t(diagnostic ? "reportCopy" : "copy")}</button>
       ${diagnostic ? `<button type="button" class="menu_button canon-btn" data-r="download">${t("reportDownload")}</button>` : ""}
-      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc25(t("ciClose"))}" title="${esc25(t("ciClose"))}">${symbol("close")}</button></span></div>
+      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc26(t("ciClose"))}" title="${esc26(t("ciClose"))}">${symbol("close")}</button></span></div>
     ${diagnostic ? `<div class="canon-report-note">${t("reportPrivacy")}</div>` : ""}
     <div class="canon-report-feedback" role="status"></div>
     <div class="canon-report-summary"></div>
@@ -121895,8 +123118,12 @@ function refreshUi() {
   if (wasBusy && !busyNow) markTab();
   wasBusy = busyNow;
   renderStatus();
+  mountWandMenuItem();
+  const hub = document.querySelector("#ce-hub");
+  if (hub?.open) renderHubContent(hub);
   renderSettings();
   renderInspector();
+  refreshWorkspaceNavs();
   renderMessageDecorations();
   if (E.copilot.phase === "pending" && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) {
     copilotShown = E.copilot.proposal?.id || "";
@@ -122052,6 +123279,9 @@ function closeChatDialogs() {
   leaveTaskPreset();
   leaveWorkshop();
   leaveCheckpoint();
+  const mon = document.querySelector("#ce-monitor");
+  mon?.close?.();
+  mon?.remove();
 }
 function scheduleReconcile(reason) {
   if (!engine) return;

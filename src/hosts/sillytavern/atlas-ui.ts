@@ -16,6 +16,7 @@ import {dashboard,panel} from './atlas-dashboard';
 import {newId,sha256,validatePackText,buildWorldbookBaseline,sanitizeWorldbookBaseline,diffWorldbookBaseline,computeBaselineRestorePlan,entryCompositeKey,type CanonEngine,type WorldbookBaseline,type WorldbookDiff,type BaselineRestorePlan} from '../../core';
 import type {StHost} from './st';
 import {symbol} from './symbol';
+import {mountWorkspaceNav} from './workspace-nav';
 import {memoryBinding,monitorCenter,post,serverRulesMismatch} from './checkpoint';
 import {buildCoverageLedger,summarizeLedger,type DropRecord,type LedgerCandidate} from './atlas-ledger';
 import {deepseekCost} from './inference-cost';
@@ -493,7 +494,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     icon:'recall',
   });
   dialog.innerHTML=`<header><b>${symbol('graph')} 世界解析中心</b>
-  <span id="at-scope-label">${esc(set.title)}</span><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">档案：默认 ▾</button><button data-do="help" aria-pressed="false">用法说明</button>
+  <span id="at-scope-label">${esc(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">档案：默认 ▾</button><button data-do="help" aria-pressed="false">用法说明</button>
   <button data-do="close" aria-label="关闭">${symbol('close')}</button></header>
   <div id="at-rules-mismatch" class="ws-audit ws-error" role="alert"${serverRulesMismatch()?'':' hidden'}>提示：后台解析插件与当前网页插件版本不一致，请同步重新打包后台插件并重启酒馆后再运行后台任务。</div>
   <div id="at-help-text" hidden role="status"></div>
@@ -3710,6 +3711,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   }
   dialog.oninput=e=>{
     const el=e.target as HTMLElement;
+    if(el?.closest?.('.ce-ws-slot'))return;
     if(live()){
       rememberField(el);
       if(['at-parallel','at-audit','at-usd','at-rpm'].includes(el.id))schedule();
@@ -3729,6 +3731,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   };
   dialog.onchange=e=>{
     const el=e.target as HTMLInputElement;
+    if(el?.closest?.('.ce-ws-slot'))return;
     if(!live())return;
     if(editor.contains(el)){
       const entryEl=el.closest<HTMLElement>('.at-entry');
@@ -3790,6 +3793,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     void run(()=>guard(()=>{b.selected=el.checked=checked;syncBookSummary();reset();status('来源已变化，请重新扫描。');}));
   };
   dialog.onclick=e=>{
+    if((e.target as HTMLElement)?.closest?.('.ce-ws-slot'))return;
     const el=(e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if(!el)return;
     const {do:op,pane:n,unit}=el.dataset;
@@ -3826,6 +3830,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   dialog.oncancel=e=>{e.preventDefault();if(task.running)task.fold();else if(ac)ac.abort();else if(!layer.hidden)dismiss();else void run(()=>guard(close));};
   dialog.onclose=()=>{if(!task.folded&&!dialog.open){onLayerDismiss?.();onLayerDismiss=undefined;ac?.abort();}};
   dialog.addEventListener('ce-leave',()=>{onLayerDismiss?.();onLayerDismiss=undefined;ac?.abort();});
+  mountWorkspaceNav(dialog.querySelector<HTMLElement>('.ce-ws-slot'),'atlas');
   document.body.append(dialog);dialog.showModal();pane(0);await run(rescan);
   if(openOpts?.initialView==='aliases'&&live()){step('apply');openAliasesModal();}
   else if(openOpts?.initialView==='profiles'&&live()){openProfilesModal();}

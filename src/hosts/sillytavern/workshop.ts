@@ -5,6 +5,7 @@ import {AnalysisNeeded,Session,type Preview} from './workshop-session';
 import {search} from './workshop-ai';
 import {type Edit,type PromptPatch,replacement} from './workshop-data';
 import {symbol} from './symbol';
+import {mountWorkspaceNav} from './workspace-nav';
 import {workshopStyle} from './workshop-style';
 import {assetStyle} from './asset-style';
 import {renderAssets,type AssetView} from './asset-ui';
@@ -224,7 +225,8 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   d.innerHTML=`<style>${workshopStyle}${assetStyle}</style>
   <div class="top">
     <div class="brand">${symbol('workshop')}<span>AI 工作台</span><small class="quiet" data-version>当前检查点</small></div>
-    <div class="top-nav">${opts?.openCheckup?button('checkup','体检'):''}${opts?.openLore?button('lore','世界书'):''}${opts?.onSyncPack&&memoryBinding()?button('sqlSync','SQL同步'):''}${openGraph?button('graph','世界线'):''}${button('assets','资产')}${button('monitor','监控')}</div>
+    <div class="ce-ws-slot"></div>
+    <div class="top-nav">${opts?.openLore?button('lore','世界书'):''}${opts?.onSyncPack&&memoryBinding()?button('sqlSync','SQL同步'):''}${button('assets','资产')}</div>
     <div class="top-sys"><button type="button" data-act="refresh" aria-label="刷新资料" title="刷新资料">${symbol('refresh')}</button><button type="button" data-act="close" aria-label="关闭" title="关闭">${symbol('close')}</button></div>
   </div>
   <div class="hint" role="status"></div>
@@ -267,7 +269,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
     syncWarning.hidden=!reason;
     el('.sync-warning span').textContent=reason?'索引待同步 · '+reason+'。无需再次写入。':'';
   }
-  const input=el<HTMLTextAreaElement>('textarea'),q=el<HTMLInputElement>('input'),group=el<HTMLSelectElement>('select');
+  const input=el<HTMLTextAreaElement>('textarea'),q=el<HTMLInputElement>('input'),group=el<HTMLSelectElement>('.pane select');
   const [model,tools]=d.querySelectorAll<HTMLSelectElement>('.modelbar select');
   const chosen=()=>model.selectedOptions[0]?.textContent||'未选择模型';
   const stop=el<HTMLButtonElement>('[data-act=stop]');
@@ -283,12 +285,14 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
       initVarEntries=col.entries;
     }catch{initVarEntries=[];}
   }
+  const wsSlot=d.querySelector<HTMLElement>('.ce-ws-slot');
   function toggleAssets(on:boolean){
     d.dataset.assets=on?'yes':'no';
     el('.brand svg').outerHTML=symbol(on?'assets':'workshop');
     el('.brand span').textContent=on?'本局资产':'AI 工作台';
     el('[data-act=assets]').textContent=on?'工作台':'资产';
     d.setAttribute('aria-label',on?'本局资产':'AI 工作台');
+    mountWorkspaceNav(wsSlot,on?'assets':'workshop');
   }
   toggleAssets(startAssets);
   const historyMenu=el<HTMLSelectElement>('.sessions select'),historyError=el('[data-history-error]');
@@ -433,6 +437,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
   function lock(){
     stop.hidden=!ctrl||writing;
     d.querySelectorAll<HTMLButtonElement>('button').forEach(b=>{
+      if(b.closest('.ce-ws-slot'))return;
       b.disabled=b.hasAttribute('data-arming')||!!ctrl&&!['tab','monitor','stop'].includes(b.dataset.act||'')&&(writing||b.dataset.act!=='close');
     });
     const askBtn=d.querySelector<HTMLButtonElement>('[data-act="ask"]');
@@ -1027,6 +1032,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
     }
   }
   d.addEventListener('click',event=>{
+    if((event.target as Element)?.closest?.('.ce-ws-slot'))return;
     const b=(event.target as Element).closest<HTMLButtonElement>('button[data-act]');
     if(!b||b.disabled)return;
     const act=b.dataset.act!,id=b.dataset.id||'';

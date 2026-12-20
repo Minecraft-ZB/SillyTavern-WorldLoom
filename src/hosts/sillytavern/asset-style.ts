@@ -146,9 +146,9 @@ export const assetStyle=`
  #ce-workshop .as-line{padding:10px}
 }
 @media(max-width:430px){
- #ce-workshop .top{padding:6px 8px;gap:3px}
+ #ce-workshop .top{padding:6px 8px;gap:4px}
  #ce-workshop .top .row{gap:4px}
- #ce-workshop .top button{padding:6px 8px}
+ #ce-workshop .top button:not(.ce-ws-btn):not(.ce-ws-more-item){padding:6px 8px}
  #ce-workshop .top .brand{font-size:14px}
  #ce-workshop .as-layout nav button{font-size:12px}
  #ce-workshop .as-layout .as-hold-cancel-inline{flex-direction:column;align-items:stretch}
@@ -158,5 +158,5 @@ export const assetStyle=`
  #ce-workshop .as-initvar-panel{padding:9px}
  #ce-workshop .as-holds{padding:8px 9px}
 }
-@media(max-width:354px){#ce-workshop .top button{padding:5px;min-width:44px}#ce-workshop .as-tools button{font-size:12px}#ce-workshop .as-layout nav button{padding-inline:1px}#ce-workshop .as-mode-toggle button{font-size:11px;padding:5px 1px}}
+@media(max-width:354px){#ce-workshop .top button:not(.ce-ws-btn):not(.ce-ws-more-item){padding:5px;min-width:44px}#ce-workshop .as-tools button{font-size:12px}#ce-workshop .as-layout nav button{padding-inline:1px}#ce-workshop .as-mode-toggle button{font-size:11px;padding:5px 1px}}
 `;

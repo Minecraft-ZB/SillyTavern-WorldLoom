@@ -2,6 +2,7 @@ import {panelStore} from './panel-preferences';
 import { subscribeBackfillProgress, type BackfillProgress, type MonitorStart } from '../../core';
 import { Recording, progressRows, historyKind, generationStage, buildBackfillBanner, buildMonitorViewModel, liveBackfillProgress, type BackfillBannerView, type MonitorViewModel, type ProgressOrder, type Entry, type Step, label, states, report, duration, firstIssue, issue, reasonHelp, humanizeDetail, isTagOrThinkingIssue, describeCall, stopped, outcome, opName, amount, money, caption } from './monitor-model';
 import {symbol} from './symbol';
+import {mountWorkspaceNav} from './workspace-nav';
 import { style } from './monitor-style';
 
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -206,6 +207,7 @@ export class MonitorCenter {
     d.innerHTML=`<style>${style}</style>
       <header><div><div class="title">${symbol('monitor')}运行监控中心</div>
         <div class="small">当前检查点 · 本机记录</div></div>
+        <div class="ce-ws-slot"></div>
         <button class="close" data-do="close" aria-label="关闭监控">${symbol("close")}</button></header>
       <div class="cm-backfill-slot" hidden></div>
       <div class="bar" role="status"></div>
@@ -218,12 +220,15 @@ export class MonitorCenter {
       <div class="body" tabindex="0"></div>
       <footer><div class="small feedback" role="status">已过滤常见凭据，错误引文可能含剧情。</div>
       <button data-do="preview">预览</button><button data-do="download">下载 TXT</button><button class="primary" data-do="copy">${symbol("copy")}复制完整诊断</button></footer>`;
-    const sort=d.querySelector('select')!;
+    mountWorkspaceNav(d.querySelector<HTMLElement>('.ce-ws-slot'),'monitor');
+    const fallbackSort=d.querySelector<HTMLSelectElement>('select');
+    const sort=(d.querySelector<HTMLSelectElement>('.tool select')??(fallbackSort&&!fallbackSort.classList?.contains?.('ce-ws-select')?fallbackSort:null))!;
     sort.value=this.order;
     sort.onchange=()=>{this.order=sort.value as ProgressOrder;
       if(!this.prefs.write({order:this.order}))sort.title='浏览器未能保存排序，下次打开时可能恢复默认。';
       this.render();d.querySelector('.body')!.scrollTop=0;};
     d.addEventListener('click',evt=>{
+      if((evt.target as Element)?.closest?.('.ce-ws-slot'))return;
       const b=(evt.target as Element)?.closest('button');
       if(b)void this.click(b);
     });
@@ -299,7 +304,7 @@ export class MonitorCenter {
     kinds.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===this.historyFilter)));
     const expanded=new Map(same?[...body.querySelectorAll<HTMLDetailsElement>('details[data-index]')].map(n=>[Number(n.dataset.index),n.open]):[]);
     const wasRunning=!!d.querySelector('.bar [data-since]');
-    const nav=d.querySelectorAll('nav button');
+    const nav=d.querySelectorAll('nav[aria-label="监控视图"] button');
     nav.forEach((b,i)=>b.setAttribute('aria-pressed',String(this.tab===i&&!this.preview)));
     d.querySelectorAll<HTMLButtonElement>('footer button').forEach(b=>{b.disabled=!e;});
     d.querySelector('[data-do="preview"]')!.textContent=this.preview?'返回':'预览';

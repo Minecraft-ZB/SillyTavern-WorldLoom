@@ -20,6 +20,8 @@ export interface InspectorDeps {
   tip: (key: string) => string;
   lastDraftPrompt: () => unknown;
   openPlayerIdentity?: () => void;
+  /** Optional host-injected header addon (e.g. unified workspace switcher); keeps core zero-coupled from host modules. */
+  headerAddon?: ((slot: HTMLElement) => void) | null;
 }
 
 type View = ReturnType<CanonEngine['inspector']>;
@@ -70,8 +72,24 @@ export function createInspector(d: InspectorDeps) {
    *  fixed window inside it); open while cbBig, rebuilt with the page */
   let cbBig = false;
   let bigEl: HTMLElement | null = null;
+  let headerAddon: ((slot: HTMLElement) => void) | null = d.headerAddon ?? null;
   const E = () => d.engine();
   const camp = () => E().campaign();
+
+  function setHeaderAddon(fn: ((slot: HTMLElement) => void) | null) {
+    headerAddon = fn;
+    const slot = el?.querySelector<HTMLElement>('.ci-ws-slot');
+    if (slot) {
+      if (typeof slot.replaceChildren === 'function') slot.replaceChildren();
+      else slot.innerHTML = '';
+      if (fn) {
+        slot.hidden = false;
+        fn(slot);
+      } else {
+        slot.hidden = true;
+      }
+    }
+  }
 
   function toggle(open: boolean, initialTab?: string) {
     if (open && initialTab) tab = initialTab;
@@ -524,7 +542,7 @@ export function createInspector(d: InspectorDeps) {
 
   function editing(): boolean {
     const a = document.activeElement as HTMLElement | null;
-    return !!el && !!a && el.contains(a) && /^(TEXTAREA|SELECT)$|^INPUT$/.test(a.tagName) && !a.classList.contains('ci-filter') && (a as HTMLInputElement).type !== 'checkbox';
+    return !!el && !!a && el.contains(a) && /^(TEXTAREA|SELECT)$|^INPUT$/.test(a.tagName) && !a.classList.contains('ci-filter') && !a.classList.contains('ce-ws-select') && (a as HTMLInputElement).type !== 'checkbox';
   }
 
   function render(force = false) {
@@ -543,6 +561,7 @@ export function createInspector(d: InspectorDeps) {
     if (!n.ids.includes(tab)) { tab = 'overview'; n = nav(v, ni); }
     const pg = v ? page(v, spoilers) : { html: `<div class="ci-empty">${esc(E().status.message || t('phase_reconciling'))}</div>`, secs: [] };
     const head = `<div class="ci-headbar"><div class="ci-heading"><b>${esc(t('inspect'))}</b>${v ? `<span class="ci-clock">⏱ ${esc(v.time)}</span>` : ''}</div>
+      <div class="ci-ws-slot"${headerAddon ? '' : ' hidden'}></div>
       ${v ? `<button class="menu_button ci-btn ci-nsfw${E().nsfwMode() ? ' ci-nsfw-on' : ''}" data-act="nsfw" title="${esc(t('nsfwTip'))}">${esc(t(E().nsfwMode() ? 'nsfwOn' : 'nsfwOff'))}</button>` : ''}
       <label class="ci-spoil" title="${esc(t('spoilers'))}"><input type="checkbox" data-act="spoilers" ${spoilers ? 'checked' : ''}><span>${esc(t('ciSpoilers'))}</span></label>
       <button class="menu_button ci-x" data-act="close" title="${esc(t('ciClose'))}" aria-label="${esc(t('ciClose'))}">${CLOSE_ICON}</button></div>`;
@@ -568,6 +587,10 @@ export function createInspector(d: InspectorDeps) {
         else if (next && sel === '.ci-jumps') el!.querySelector('.ci-tools')?.append(next);
       }
     } else el!.innerHTML = html;
+    if (headerAddon) {
+      const wsSlot = el!.querySelector<HTMLElement>('.ci-ws-slot');
+      if (wsSlot) headerAddon(wsSlot);
+    }
     lastHtml = html;
     lastTab = tab;
     for (const det of el!.querySelectorAll<HTMLDetailsElement>('details[data-key]')) if (opened.has(`${tab}|${det.dataset.key}`)) det.open = true;
@@ -783,5 +806,5 @@ export function createInspector(d: InspectorDeps) {
     });
   }
 
-  return { render, toggle, openTab: (nextTab: string) => toggle(true, nextTab) };
+  return { render, toggle, openTab: (nextTab: string) => toggle(true, nextTab), setHeaderAddon };
 }

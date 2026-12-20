@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.0.3 — 2026-12-20
+
+> **100% 纯前端体验精进里程碑：全窗口顶栏工作台快切栏 + 总览丝滑像素卷轴与防水印层级 + 魔棒入口/未启用隐身 + NSFW 免打扰明面化 + 31 张真实酒馆一步一图倒金字塔手册**：
+> - `__CANON_ASSET_RULES__`（`2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`）与 20 文件 `__CANON_SERVER_RULES__`（`8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）与 `2.0.0` / `2.0.1` / `2.0.2` **100% 比特级一致**；
+> - **免重打 `--server`、免重启酒馆容器、免删库、免改存档**，直接更新扩展并刷新页面即可享用。
+
+- **一、全窗口统一顶栏「一键工作台快切栏」（新建 [workspace-nav.ts](src/hosts/sillytavern/workspace-nav.ts)，更新 [graph.ts](src/core/ui/graph.ts)、[inspector.ts](src/core/ui/inspector.ts)、[workshop.ts](src/hosts/sillytavern/workshop.ts)、[monitor-ui.ts](src/hosts/sillytavern/monitor-ui.ts)、[atlas-ui.ts](src/hosts/sillytavern/atlas-ui.ts)、[checkup-ui.ts](src/hosts/sillytavern/checkup-ui.ts)、[card-ui.ts](src/hosts/sillytavern/card-ui.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)）**：
+  - 通过零耦合纯可选插槽回调（严守 `src/core` 零引入 `src/hosts`）统一接入全部 **7 个大窗口顶栏**（世界线、检查面板、资产账本、运行监控、世界解析中心、一键体检、变量桥接中心）；
+  - 桌面宽屏紧凑横排 5 主项（`世界线` / `检查面板` / `资产账本` / `运行监控` / `解析中心`）+ `更多 ▾`（6 项直达菜单：一键体检 / 变量桥接 / 时间跳跃 / 语义向量 / 后台预设 / 提示词管理中心），当前页标 `aria-current="page"`；手机窄屏（`<= 760px`）自动折叠为紧凑下拉器 `.ce-ws-select`（`390px`/`320px` 零溢出）；
+  - 点击即 1 步关闭当前窗口并直开目标窗口；未启用本局时自动隐藏/灰显仅限已启用局的入口，杜绝误点空窗报错。
+
+- **二、「世界线 → 总览」丝滑连续像素横向卷轴 + 醒目底部滑块 + 高 `z-index` 防原卡水印穿模（[overview-window.ts](src/core/ui/overview-window.ts)、[overview-lane.ts](src/core/ui/overview-lane.ts)、[overview.ts](src/core/ui/overview.ts)、[style.css](style.css)）**：
+  - 逐幕浏览态（`singleScale`）全面升级为连续浮点像素虚拟横向卷轴（320–420 幕大局稳定虚拟挂载约 18–25 张复用卡片 DOM），支持鼠标左键 1:1 跟手拖移 + `rAF` 惯性减速（短按正常开详情、编辑态拖拽不劫持）、单轨普通垂直滚轮直接横滑（无需死按 `Shift`，`Ctrl+滚轮` 保持缩放）、`prefers-reduced-motion` 兼容与显式奇偶类 `.wo-beat-odd`/`.wo-beat-even` 彻底消除虚拟滚动时的卡片上下跳动；
+  - 升级底部 `.wo-rail` 为高对比加粗轨道 + 圆角实体滑块抓手 + 左右 `‹ / ›` 步进与等宽数字起止计数（如 `156–166 / 320`），拖拽/点击双向实时联动；
+  - 将 `.canon-graph-panel` 等全屏面板安全抬高至 `z-index: 2147483000+`（彻底压过角色卡 `9999`–`999999` 漂浮水印，且不压原生 `<dialog>` 顶层），同时保障独立态 `.cg-source` 与快切栏下拉菜单叠放零互遮。
+
+- **三、未启用本局默认隐藏输入栏横栏 + 接入酒馆左下角魔棒菜单（[settings.ts](src/hosts/sillytavern/settings.ts)、[ui.ts](src/hosts/sillytavern/ui.ts)、[index.ts](src/hosts/sillytavern/index.ts)、[i18n.ts](src/core/ui/i18n.ts)）**：
+  - 未启用本局且空闲时默认隐藏 `#canon-engine-status` 横栏，日常不用世界织机的存档界面更清净；
+  - 正式幂等挂载酒馆输入框左下角原生魔棒扩展菜单（`#extensionsMenu` → `#ce-wand-menu-item`），带实时 7 态徽标，单张角色卡 1 秒直开 `#ce-hub`，多卡群聊友好提示；保留顶部 `扩展 → 世界织机 → 本对话` 入口不变；
+  - 扩展设置新增开关 **「未启用本局时也在输入栏上方显示快捷入口条」**（默认关闭，勾选即时恢复原常驻横栏）。
+
+- **四、`NSFW 免打扰` 提到明面 + 输入栏 1 键关闭胶囊（[ui.ts](src/hosts/sillytavern/ui.ts)、[inspector.ts](src/core/ui/inspector.ts)、[style.css](style.css)）**：
+  - `#ce-hub` 顶部紧邻 3 档叙事节奏栏新增醒目 **`NSFW 免打扰`** 开关行（附简明副标，原地即时切换不关闭弹窗）；
+  - 开启后在输入栏 `#canon-engine-status` 上显示温和圆角胶囊 **`NSFW 免打扰 ×`**（点击 1 键关闭防忘记，关闭时零额外按钮）；与 `#canon-inspector` 右上角原按钮及魔棒徽标 100% 双向实时同步。
+
+- **五、四篇制中文手册全面升级「真实酒馆 · 一步一图」与倒金字塔结构重排（[docs/USER_GUIDE_ZH.md](docs/USER_GUIDE_ZH.md)、[docs/ADVANCED_SETUP_ZH.md](docs/ADVANCED_SETUP_ZH.md)、[docs/HOW_IT_WORKS_ZH.md](docs/HOW_IT_WORKS_ZH.md)、[docs/TROUBLESHOOTING_ZH.md](docs/TROUBLESHOOTING_ZH.md)、[README.md](README.md)、`docs/images/guide/`）**：
+  - 彻底废除旧版 18 张假酒馆外壳与多弹窗拼贴画，全量替换为 **28 张 `1440×900 @2x` 真实 SillyTavern/Luker 一步一图实操截图 + 3 张 2× 原理流程图（共 31 张高清图）**，全篇统一修正「单张角色卡（含多 NPC 大世界卡）vs 暂不支持多卡群聊（Group Chat）」歧义；
+  - 按「前 3 分钟极速上手（含重型卡开局黄金口诀 + 《日常游玩 5 件事速记卡》）→ 后半段按需进阶」倒金字塔结构重排篇一，4 篇主标题去硬编码版本号并统一补注 Google Docs 左侧标签页切换提示，精简篇四重复科普，并同步原位更新五标签页 Google Docs 在线手册。
+
 ## 2.0.2 — 2026-12-20
 
 > **100% 纯前端性能里程碑：关系网大图 60 FPS HTML5 `<canvas>` 2D 高性能渲染引擎**：

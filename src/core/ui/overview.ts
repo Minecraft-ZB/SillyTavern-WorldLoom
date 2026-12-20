@@ -90,7 +90,7 @@ export function mountOverview(canvas:HTMLElement,data:OverviewData,initial:strin
       ${data.lanes.map((l,i)=>`<label><input type="checkbox" data-wo-track="${i}" ${layout.hidden.includes(l.id)?'':'checked'}>${safe(l.title)} <small>${l.nodes.length}</small></label>`).join('')}
       <hr><label><input type="checkbox" data-pref="links" ${layout.links?'checked':''}>显示连线</label>
       <label><input type="checkbox" data-pref="dense" ${layout.dense?'checked':''}>紧凑布局</label>
-      <small>点带 ＋ 的卡片展开，左右拖动看前后。双指捏合或按住 Ctrl 滚动可以缩放。拖动分界线调整空间，双击分界线恢复。</small>
+      <small>点带 ＋ 的卡片展开，左右拖动看前后；单幕浏览态可直接滚动滚轮横滑。双指捏合或按住 Ctrl 滚动可以缩放。拖动分界线调整空间，双击分界线恢复。</small>
       <small>各轨道按自身顺序展开。上下位置相近不表示同时发生。弧线表示组间已有联系，点事件看前因与后续。</small>
       ${action('reset','恢复默认布局')}`;
   }
@@ -176,7 +176,9 @@ export function mountOverview(canvas:HTMLElement,data:OverviewData,initial:strin
     return true;
   }
   function render(){
-    observer.disconnect();tracks=[];
+    observer.disconnect();
+    for(const t of tracks)t.dispose();
+    tracks=[];
     const needle=q.trim().toLowerCase();
     const shown=data.lanes.filter(l=>!layout.hidden.includes(l.id)&&(!zoomed||zoomed===l.id)).map(l=>!needle?l:
       {...l,nodes:l.nodes.filter(n=>[n.title,n.caption,n.summary,n.chapter,n.source].join(' ').toLowerCase().includes(needle))}).filter(l=>l.nodes.length);
@@ -202,7 +204,7 @@ export function mountOverview(canvas:HTMLElement,data:OverviewData,initial:strin
         <button type="button" data-line="out" aria-label="缩小本轨">−</button><button type="button" data-line="in" aria-label="放大本轨">＋</button>
         </header>
         <div class="wo-space"><div class="wo-path"></div>
-        <button type="button" class="wo-rail" aria-label="轨道全景"><i></i></button></div>
+        <div class="wo-rail" role="group" aria-label="轨道导航"><button type="button" class="wo-rail-btn wo-rail-prev" data-rail-step="prev" aria-label="向左滚动">‹</button><div class="wo-rail-track" role="slider" tabindex="0" aria-label="轨道全景" aria-valuemin="1" aria-valuemax="${Math.max(1,l.nodes.length)}" aria-valuenow="1"><div class="wo-rail-thumb" aria-hidden="true"></div><i class="wo-rail-here" aria-hidden="true"></i></div><button type="button" class="wo-rail-btn wo-rail-next" data-rail-step="next" aria-label="向右滚动">›</button><span class="wo-rail-pos" aria-live="off"></span></div></div>
       </section>`).join('')}</div>`).join('<div class="wo-grip"></div>')+
       '<svg class="wo-links" aria-hidden="true"></svg>';
     if(!groups.length){
@@ -331,6 +333,7 @@ export function mountOverview(canvas:HTMLElement,data:OverviewData,initial:strin
   return {search,now,escape,dispose(){
     if(field)field.readOnly=false;
     closed=true;observer.disconnect();screen.disconnect();cancelAnimationFrame(raf);
+    for(const t of tracks)t.dispose();tracks=[];
     panel.classList.remove('wo-focus');el.remove();
   }};
 }

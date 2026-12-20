@@ -1104,6 +1104,20 @@ export class GraphPanel {
   private getData: (spoilers: boolean) => { pack: GraphData | null; current: GraphData | null; spoilers: boolean; digested?: boolean; preview?: string };
   /** Called when the panel closes or the user leaves a library pack preview. */
   onPreviewEnd: (() => void) | null = null;
+  /** Optional host-injected header addon (e.g. unified workspace switcher); keeps core zero-coupled from host modules. */
+  private headerAddon: ((slot: HTMLElement) => void) | null = null;
+  setHeaderAddon(fn: ((slot: HTMLElement) => void) | null) {
+    this.headerAddon = fn;
+    const slot = this.el.querySelector<HTMLElement>('.cg-ws-slot');
+    if (slot) {
+      if (typeof slot.replaceChildren === 'function') slot.replaceChildren();
+      else slot.innerHTML = '';
+      if (fn) {
+        slot.hidden = false;
+        fn(slot);
+      } else slot.hidden = true;
+    }
+  }
   private setSpoilers: (v: boolean) => void;
   private onEventAction: (act: 'force' | 'unforce' | 'focus' | 'digest' | 'undigest' | 'reanalyze' | 'conclude' | 'link-occurred' | 'link-diverged' | 'set-frame', id: string, ids?: string[]) => Promise<void>;
   private linkCandidates: (id: string) => { id: string; title: string; when: string }[];
@@ -2218,6 +2232,7 @@ export class GraphPanel {
       <div class="cg-head">
         <div class="cg-brand"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6v12m0-5c0-5 12 0 12-7"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="4" r="2"/></svg>
         <b>${t('wlTitle')}</b>${time ? `<time>${esc(time)}</time>` : ''}</div>
+        <div class="cg-ws-slot"${this.headerAddon ? '' : ' hidden'}></div>
         ${tools}${tool('close', CLOSE_ICON, `aria-label="${esc(t('ciClose'))}"`)}
       </div>
       <div class="cg-source">
@@ -2259,6 +2274,10 @@ export class GraphPanel {
       <div class="cg-body">${showStoryStrip?
           '<div class="cg-story-stack"><section class="cg-story-strip" aria-label="原作剧情顺位"></section><div class="cg-canvas"></div></div>':
           '<div class="cg-canvas"></div>'}<div class="cg-detail" hidden></div></div>`;
+    if (this.headerAddon) {
+      const wsSlot = this.el.querySelector<HTMLElement>('.cg-ws-slot');
+      if (wsSlot) this.headerAddon(wsSlot);
+    }
     this.draw(previous, lwView);
   }
 

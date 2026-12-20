@@ -4,7 +4,7 @@ import {reviewBooks} from './alignment-books';
 import { openPrompts, activePrompts } from './prompt-ui';
 import { savePage, scopeKeys } from './prompt-book';
 import { loadMountedLoreEntries, openLoreManager } from './lore-manager';
-import { openCheckup } from './checkup-ui';
+import { openCheckup, leaveCheckup } from './checkup-ui';
 import {mountOverview} from './overview';
 import {readAssetReference} from './asset-reference';
 import { openPlayerIdentity } from './player-identity-ui';
@@ -25,14 +25,16 @@ import type { WriterLock } from '../browser/lock';
 import { primeNotifications, systemNotificationsAvailable } from './notify';
 import { listLibrary, saveToLibrary, loadFromLibrary, removeFromLibrary, type LibraryEntry } from './library';
 
-import { memoryBinding, recallLabel, showRecall, monitorCenter, setVectorRecallOpener } from './checkpoint';
+import { matches, memoryBinding, recallLabel, showRecall, monitorCenter, setVectorRecallOpener } from './checkpoint';
+import { MonitorCenter } from './monitor-ui';
+import { mountWorkspaceNav, refreshWorkspaceNavs, registerWorkspaceNav, type WorkspaceCurrent, type WorkspaceTarget } from './workspace-nav';
 import { openVectorRecallDialog } from './vector-recall-ui';
 import { getVectorPreset, normalizeVectorSettings } from './vector-config';
 import { getLastVectorTelemetry, subscribeVectorTelemetry } from './vector-recall';
 import { openTaskPresetDialog, taskPresetSummary } from './task-preset-ui';
 import { normalizeTaskPrePrompt, type TaskPrePromptSettings } from './task-preset';
 import {symbol} from './symbol';
-import {openWorkshop} from './workshop';
+import {openWorkshop,leaveWorkshop} from './workshop';
 import {openAtlas} from './atlas-ui';
 import type {Draft} from './world-draft';
 import {openWorldStudio} from './world-studio';
@@ -79,6 +81,9 @@ export function suggestGuide(){guide?.schedule();}
 export function stopSuggestion(){guide?.stop();}
 let inspector: ReturnType<typeof createInspector> | null = null;
 let graphPanel: GraphPanel | null = null;
+let fallbackMonitor: MonitorCenter | null = null;
+let wandObserver: MutationObserver | null = null;
+let wandObserverTarget: HTMLElement | null = null;
 let unsubVectorTelemetry: (() => void) | undefined;
 let resumeStudio: (()=>void) | undefined;
 /** A library pack opened for viewing (历史包库 → 查看): shown in the graph without binding it to a chat. */
@@ -506,8 +511,18 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
       applyLocal(engine,host,s);refreshUi();
     },
   });
+  fallbackMonitor?.disconnect();
+  fallbackMonitor = null;
+  wandObserver?.disconnect();
+  wandObserver = null;
+  wandObserverTarget = null;
   mountSettings();
   mountStatus();
+  mountWandMenuItem();
+  registerWorkspaceNav({
+    isEnabled: () => !!E?.campaign?.()?.enabled,
+    switchTo: (target, from) => switchWorkspace(target, from),
+  });
   mountTopButton();
   setVectorRecallOpener(openVectorPanel);
   unsubVectorTelemetry?.();
@@ -525,6 +540,7 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
     engine: () => E, settings: () => getSettings(), saveSettings: () => ctx().saveSettingsDebounced?.(), refreshUi, toast, tip,
     lastDraftPrompt: () => gen.lastDraftPrompt,
     openPlayerIdentity: () => { try { openPlayerIdentity(E); } catch (err) { reportError('player-identity', err); } },
+    headerAddon: (slot) => mountWorkspaceNav(slot, 'inspector'),
   });
   refreshUi();
 }
@@ -671,7 +687,227 @@ function mountTopButton() {
       return null;
     }
   };
+  graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, 'graph'));
   syncHostTheme();
+}
+
+function openMonitorPanel() {
+  syncHostTheme();
+  const m = monitorCenter(H) ?? (fallbackMonitor ??= new MonitorCenter(
+    'global',
+    () => (E?.campaign()?.enabled ? '已启用 · 当前未连接本地记忆服务' : '本局尚未启用世界织机（仍可查看本机最近记录）'),
+  ));
+  m.onOpenPrompts = () => openPrompts(H, E, getSettings);
+  m.show();
+}
+
+function closeActiveWorkspaces(except?: WorkspaceTarget) {
+  const hub = document.querySelector<HTMLDialogElement>('#ce-hub');
+  if (hub?.open) hub.close();
+  if (except !== 'graph' && graphPanel?.isOpen()) graphPanel.toggle(false);
+  if (except !== 'inspector' && document.getElementById('canon-inspector')) toggleInspector(false);
+  if (except !== 'assets' && document.getElementById('ce-workshop')) leaveWorkshop();
+  if (except !== 'monitor') {
+    const mon = document.querySelector<HTMLDialogElement>('#ce-monitor');
+    if (mon) {
+      try { mon.close?.(); } catch { /* ignore */ }
+      if (mon.isConnected) mon.remove();
+    }
+  }
+  if (except !== 'atlas') {
+    const atlas = document.querySelector<HTMLDialogElement>('#ce-atlas');
+    if (atlas) {
+      const running = !!atlas.classList?.contains('at-live');
+      const closeBtn = atlas.querySelector<HTMLButtonElement>('[data-do="close"]');
+      if (closeBtn && !closeBtn.disabled) {
+        try { closeBtn.click(); } catch { /* ignore */ }
+      }
+      if (atlas.open) {
+        try { atlas.close?.(); } catch { /* ignore */ }
+      }
+      if (!running && atlas.isConnected) atlas.remove();
+    }
+  }
+  if (except !== 'checkup' && document.getElementById('ce-checkup')) leaveCheckup();
+  if (except !== 'bridge') {
+    const br = document.querySelector<HTMLDialogElement>('#ce-bridge');
+    if (br) {
+      try { br.close?.(); } catch { /* ignore */ }
+      if (br.isConnected) br.remove();
+    }
+  }
+  if (except !== 'vector') {
+    const vr = document.querySelector<HTMLDialogElement>('#ce-vector-recall');
+    if (vr) {
+      vr.dispatchEvent(new Event('ce-leave'));
+      try { vr.close?.(); } catch { /* ignore */ }
+      if (vr.isConnected) vr.remove();
+    }
+  }
+  if (except !== 'preset') {
+    const tp = document.querySelector<HTMLDialogElement>('#ce-task-preset');
+    if (tp) {
+      try { tp.close?.(); } catch { /* ignore */ }
+      if (tp.isConnected) tp.remove();
+    }
+  }
+  if (except !== 'prompts') document.getElementById('ce-prompts')?.remove();
+}
+
+export function switchWorkspace(target: WorkspaceTarget, from?: WorkspaceCurrent) {
+  if (from && target === from) return;
+  const enabled = !!E?.campaign?.()?.enabled;
+  if ((target === 'graph' || target === 'inspector' || target === 'assets' || target === 'leap') && !enabled) return;
+  if (from === 'workshop' && target === 'assets') {
+    const ws = document.getElementById('ce-workshop') as HTMLDialogElement | null;
+    if (ws && ws.dataset.assets !== 'yes') {
+      ws.querySelector<HTMLButtonElement>('[data-act="assets"]')?.click();
+      return;
+    }
+  }
+  closeActiveWorkspaces(target);
+  if (target === 'graph') openGraph();
+  else if (target === 'inspector') toggleInspector(true);
+  else if (target === 'assets') {
+    if (matches(H)) openWorkshop(H, E, getSettings, true, undefined, () => openGraph(), workshopOpts());
+    else toast('info', '资产账本需要启用本局记忆服务后使用。');
+  } else if (target === 'monitor') openMonitorPanel();
+  else if (target === 'atlas') openAtlasPanel();
+  else if (target === 'checkup') openCheckupPanel();
+  else if (target === 'bridge') openCardBridge(H, E, getSettings, refreshUi);
+  else if (target === 'leap') openLeapDialog();
+  else if (target === 'vector') openVectorPanel();
+  else if (target === 'preset') openTaskPresetPanel();
+  else if (target === 'prompts') openPrompts(H, E, getSettings);
+}
+
+function isMultiCardGroupChat(): boolean {
+  if (H?.isGroup?.()) return true;
+  try {
+    const c = ctx() as any;
+    if (!c) return false;
+    if (c.groupId) return true;
+    if (c.this_chid == null && c.selected_group) return true;
+  } catch { /* ignore */ }
+  return false;
+}
+
+function isNonSingleCardChat(): boolean {
+  if (isMultiCardGroupChat()) return true;
+  try {
+    const c = ctx() as any;
+    if (!c) return false;
+    if (c.selected_group) return true;
+    if (!H?.chatId?.() && c.this_chid == null && c.characterId == null) return true;
+  } catch { /* ignore */ }
+  return false;
+}
+
+function wandMenuBadge(): { state: string; text: string } {
+  const isEn = getLang() === 'en';
+  if (isMultiCardGroupChat()) {
+    return { state: 'group', text: isEn ? 'Group N/A' : '群聊不支持' };
+  }
+  const camp = E?.campaign?.();
+  const st = E?.status;
+  const busy = !!(E?.isBusy?.() || st?.canCancel || st?.phase === 'reconciling');
+  const pendingBackfill = !busy && (st?.errorKind === 'pending_backfill' || camp?.recoveryState?.errorKind === 'pending_backfill');
+  if (!camp || !camp.enabled) {
+    if (pendingBackfill) return { state: 'paused', text: isEn ? 'Paused (guard)' : '已暂停保护' };
+    return { state: 'unbound', text: isEn ? 'Not enabled' : '未启用' };
+  }
+  const conflict = !busy && camp.recoveryState?.status === 'conflict';
+  const err = st?.phase === 'error' || (!busy && (camp.recoveryState?.status === 'error' || camp.recoveryState?.status === 'unsaved'));
+  if (pendingBackfill) return { state: 'paused', text: isEn ? 'Paused (guard)' : '已暂停保护' };
+  if (conflict || err) return { state: 'error', text: isEn ? 'Attention' : '需处理' };
+  if (E?.nsfwMode?.() ?? camp.nsfwMode) return { state: 'nsfw', text: isEn ? 'NSFW Quiet' : 'NSFW免打扰' };
+  if (busy) return { state: 'busy', text: isEn ? 'Working' : '运行中' };
+  return { state: 'ready', text: isEn ? 'Ready' : '已就绪' };
+}
+
+function collapseExtensionsMenu(): void {
+  const menu = document.getElementById('extensionsMenu');
+  if (!menu) return;
+  menu.style.display = 'none';
+  menu.classList.remove('open');
+}
+
+function activateWandMenuItem(): void {
+  collapseExtensionsMenu();
+  if (isNonSingleCardChat()) {
+    toast('info', '世界织机支持任意单张角色卡（含多 NPC 大世界卡），暂不支持多卡群聊（Group Chat）');
+    return;
+  }
+  if (!document.getElementById('ce-hub')) mountStatus();
+  showHub();
+}
+
+/** Idempotently mount or update the 世界织机 entry inside SillyTavern's bottom-left wand menu (#extensionsMenu). */
+export function mountWandMenuItem(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  const menu = document.getElementById('extensionsMenu');
+  if (!menu) return null;
+  const existingAll = menu.querySelectorAll<HTMLElement>('#ce-wand-menu-item');
+  let item = existingAll[0] ?? null;
+  for (let i = 1; i < existingAll.length; i++) existingAll[i].remove();
+  if (!item) {
+    item = document.createElement('div');
+    item.id = 'ce-wand-menu-item';
+    item.className = 'list-group-item flex-container flexGap5 interactable ce-wand-item';
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
+    item.setAttribute('aria-label', '世界织机');
+    item.addEventListener('click', (ev) => {
+      ev.stopPropagation?.();
+      activateWandMenuItem();
+    });
+    item.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        activateWandMenuItem();
+      }
+    });
+    menu.appendChild(item);
+  }
+  const badge = wandMenuBadge();
+  item.dataset.state = badge.state;
+  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol('graph')}</span>`
+    + `<span class="ce-wand-label">世界织机</span>`
+    + `<span class="ce-wand-badge" data-state="${esc(badge.state)}">${esc(badge.text)}</span>`;
+  if (item.innerHTML !== nextHtml) item.innerHTML = nextHtml;
+  if (typeof MutationObserver === 'function' && wandObserverTarget !== menu) {
+    wandObserver?.disconnect();
+    wandObserver = null;
+    wandObserverTarget = null;
+    try {
+      const obs = new MutationObserver(() => {
+        const curMenu = document.getElementById('extensionsMenu');
+        if (curMenu && !curMenu.querySelector('#ce-wand-menu-item')) {
+          mountWandMenuItem();
+        }
+      });
+      obs.observe(menu, { childList: true });
+      wandObserver = obs;
+      wandObserverTarget = menu;
+    } catch {
+      /* ignore observer failure in stub DOM */
+    }
+  }
+  return item;
+}
+
+function applyNsfwMode(next: boolean, btn?: HTMLButtonElement | null) {
+  if (!E?.campaign?.() || typeof E.setNsfwMode !== 'function') return;
+  if (btn) btn.disabled = true;
+  void Promise.resolve(E.setNsfwMode(next))
+    .then(() => {
+      refreshUi();
+    })
+    .catch((err) => reportError('nsfw', err))
+    .finally(() => {
+      if (btn) btn.disabled = false;
+    });
 }
 
 export function openGraph(opts?: Parameters<GraphPanel['openAt']>[0]) {
@@ -814,6 +1050,17 @@ function renderHubContent(dialog: HTMLDialogElement){
   const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel
     ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>世界观档案：<b>${esc(wpLabel.name)}</b></span> <span>· 切换 / 管理</span></button>`
     : '';
+  const nsfwBar=camp?.enabled
+    ? `<section class="ch-nsfw-row${lwNsfw?' is-on':''}" aria-label="${isEn?'NSFW Quiet Mode':'NSFW 免打扰'}">
+        <div class="ch-nsfw-copy">
+          <span class="ch-nsfw-title">${isEn?'NSFW Quiet Mode':'NSFW 免打扰'}</span>
+          <small class="ch-nsfw-desc">${isEn?'Pause Living World nudges & extra review during intimate scenes; click again anytime to turn off':'亲密场景暂止活世界打扰与多余审稿，随时再点即关'}</small>
+        </div>
+        <button type="button" class="ch-nsfw-toggle${lwNsfw?' is-on':''}" data-act="toggle-nsfw" role="switch" aria-checked="${lwNsfw}" aria-pressed="${lwNsfw}">
+          <span class="ch-nsfw-state">${lwNsfw?(isEn?'On':'已开启'):(isEn?'Off':'已关闭')}</span>
+        </button>
+      </section>`
+    : '';
   const pacingBar=camp?.enabled
     ? `<section class="ch-pacing" aria-label="${isEn?'Narrative pacing':'叙事节奏'}">
         <span class="ch-pacing-lbl">${isEn?'Pacing':'叙事节奏'}</span>
@@ -873,7 +1120,7 @@ function renderHubContent(dialog: HTMLDialogElement){
       </section>`
     : '';
   dialog.innerHTML=`<header><b>世界织机</b><span>${camp?.enabled?'已启用 · 本局':'未启用'}</span><button type="button" data-act="close" aria-label="关闭">${symbol('close')}</button></header>
-    ${pendingBackfillBanner}${profileHint}${pacingBar}${pulseHint}${topicHint}
+    ${pendingBackfillBanner}${profileHint}${nsfwBar}${pacingBar}${pulseHint}${topicHint}
     ${camp?.enabled
       ? `<div class="ch-main">${playButtons}</div><h4>世界书与资料准备</h4><div>${setupButtons}</div><h4>偏好与悬浮工具</h4><div>${prefsButtons}</div>`
       : `<div class="ch-main">${setupButtons}</div>${camp?`<h4>当前本局</h4><div>${playButtons}</div>`:''}<h4>偏好与悬浮工具</h4><div>${prefsButtons}</div>`}`;
@@ -938,6 +1185,8 @@ function mountStatus() {
     if (!b) return;
     const act = b.dataset.act;
     if(act==='hub'){showHub();return;}
+    if(act==='toggle-nsfw'){applyNsfwMode(!E.nsfwMode?.(),b as HTMLButtonElement);return;}
+    if(act==='nsfw-off'){applyNsfwMode(false,b as HTMLButtonElement);return;}
     if(hub.open)hub.close();
     if(act==='inspect-decisions'){openInspectorTab('decisions');return;}
     if(act==='atlas')openAtlasPanel();
@@ -962,7 +1211,7 @@ function mountStatus() {
     if (act === 'overview') overview?.open();
     if (act === 'overview-switch') overview?.toggle();
     if (act === 'assets') openWorkshop(H,E,getSettings,true,undefined,()=>openGraph(),workshopOpts());
-    if (act === 'monitor') { const m = monitorCenter(H); if (m) { m.onOpenPrompts = () => openPrompts(H, E, getSettings); m.show(); } }
+    if (act === 'monitor') openMonitorPanel();
     if (act === 'monitor-copy') void monitorCenter(H)?.quickCopy();
     if (act === 'inspect') toggleInspector(true);
     if (act === 'cancel') E.cancel();
@@ -1122,12 +1371,17 @@ function renderStatus() {
   const launch=`<button type="button" id="canon-engine-top-button" class="canon-btn canon-top-toggle" data-act="hub" aria-haspopup="dialog" aria-controls="ce-hub">${symbol('graph')}世界织机</button>`;
   if (!camp) {
     overview?.update(undefined);
-    el.style.display=guideKey(H)?'':'none';el.dataset.phase='disabled';
+    const st = E.status;
+    const needsAttention = E.isBusy() || !!st.canCancel || st.phase === 'reconciling' || st.phase === 'error' || st.errorKind === 'pending_backfill' || !!document.getElementById('ce-binding');
+    const showBar = !!guideKey(H) && (!!getSettings?.()?.showBarWhenUnbound || needsAttention);
+    el.hidden = !showBar;
+    el.classList.toggle('ce-bar-hidden', !showBar);
+    el.style.display = showBar ? '' : 'none';
+    el.dataset.phase = 'disabled';
     delete el.dataset.errorKind;
-    el.innerHTML=launch+'<small class="ce-welcome">世界书解析 · 本局未启用</small>';
+    el.innerHTML = launch + '<small class="ce-welcome">世界书解析 · 本局未启用</small>';
     return;
   }
-  el.style.display = '';
   const st = E.status;
   const isEn = getLang() === 'en';
   const phase = camp.enabled ? (H.isGroup() ? 'disabled' : st.phase) : 'disabled';
@@ -1138,6 +1392,11 @@ function renderStatus() {
   // show its progress, not the old error (live finding: "生成中" next to the last turn's Gateway Timeout).
   const err = phase === 'error' || (!busy && (camp.recoveryState.status === 'error' || camp.recoveryState.status === 'unsaved'));
   const pendingBackfill = !busy && (st.errorKind === 'pending_backfill' || camp.recoveryState.errorKind === 'pending_backfill');
+  const needsAttention = busy || conflict || err || pendingBackfill || !lockOk || !!document.getElementById('ce-binding');
+  const showBar = Boolean(camp.enabled) || !!getSettings?.()?.showBarWhenUnbound || needsAttention;
+  el.hidden = !showBar;
+  el.classList.toggle('ce-bar-hidden', !showBar);
+  el.style.display = showBar ? '' : 'none';
   let msg = '';
   if (!lockOk) msg = t('notWriter');
   else if (conflict) msg = t('conflictMarker') + (camp.recoveryState.reason ? ` (${camp.recoveryState.reason.slice(0, 160)})` : '');
@@ -1213,9 +1472,13 @@ function renderStatus() {
     : pendingBackfill
       ? pausedGuardLabel
       : t('phase_' + phase);
+  const nsfwOn = !!(camp.enabled && (E.nsfwMode?.() ?? camp.nsfwMode));
+  const nsfwPill = nsfwOn
+    ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn ? 'Click to turn off NSFW Quiet Mode' : '点击关闭 NSFW 免打扰'}">${isEn ? 'NSFW Quiet ×' : 'NSFW 免打扰 ×'}</button>`
+    : '';
   el.innerHTML = `${launch}<div class="canon-line">
     <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc(phaseLabel)}</span></span>
-    ${quickPills}
+    ${quickPills}${nsfwPill}
     <span class="canon-msg" role="status" title="${esc(msg)}"><span data-stage>${esc(monitor?.liveLabel()||'')}</span><span>${esc(msg)}</span></span>
     ${!camp.enabled?'<small class="ce-welcome"></small>':''}
     ${timing && tm ? `<details class="canon-stats" ${el.querySelector('.canon-stats[open]') ? 'open' : ''}><summary title="${t('wlDuration')}">${t('lastTurn')} ${dur(tm.totalMs)}${rp?.finish === 'length' ? ' · ' + t('cutOff') : ''}</summary>${timing}</details>` : ''}
@@ -1276,6 +1539,7 @@ function renderSettings() {
   const chat: string[] = [];
   chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H)?'':'disabled'}>新手教程</button>
     <label><input type="checkbox" data-set="guideOff" ${s.guideOff?'checked':''}> 关闭所有聊天的教程自动提示</label></div>`);
+  chat.push(check('showBarWhenUnbound', !!s.showBarWhenUnbound, t('showBarWhenUnbound'), 'showBarWhenUnboundTip'));
   chat.push('<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">世界线工作台</button><button type="button" class="menu_button canon-btn" data-act="bridge">角色卡兼容与变量桥接中心</button></div>');
   const wpBase = baseCardKey();
   if (wpBase) {
@@ -3286,8 +3550,12 @@ export function refreshUi() {
   if (wasBusy && !busyNow) markTab();
   wasBusy = busyNow;
   renderStatus();
+  mountWandMenuItem();
+  const hub = document.querySelector<HTMLDialogElement>('#ce-hub');
+  if (hub?.open) renderHubContent(hub);
   renderSettings();
   renderInspector();
+  refreshWorkspaceNavs();
   renderMessageDecorations();
   // a proposal that waits for the player is put in front of them
   if (E.copilot.phase === 'pending' && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) { copilotShown = E.copilot.proposal?.id || ''; showCopilot(); }

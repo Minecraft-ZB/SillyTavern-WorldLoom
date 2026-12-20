@@ -1250,6 +1250,8 @@ const D: Record<string, { zh: string; en: string }> = {
   'graph.factionsDisambig': { zh: '{base}（{hub}侧）', en: '{base} ({hub})' },
   'settings.factionBriefContext': { zh: '宏观势力格局简报（0 费用）', en: 'Macro faction brief context (0-cost)' },
   'settings.factionBriefContextHint': { zh: '仅在场景跨势力或存在活跃跨圈冲突时向 GM 附带 ≤320 字防剧透格局简报，日常回合自动静默。', en: 'Adds a <=320-char blind-safe faction brief only when a scene spans factions or active cross-faction conflict; silent on ordinary turns.' },
+  showBarWhenUnbound: { zh: '未启用本局时也在输入栏上方显示快捷入口条', en: 'Show status bar above composer when chat is not enabled' },
+  showBarWhenUnboundTip: { zh: '默认关闭：未启用本局且空闲时自动隐藏输入栏上方的横栏，随时可通过左下角魔棒扩展菜单（世界织机）打开总控菜单。勾选后将常驻显示快捷入口条。', en: 'Off by default: hides the composer status bar on unbound idle chats (open 世界织机 anytime via the bottom-left wand menu). Check to keep it visible.' },
 };
 
 export function t(key: string): string {
