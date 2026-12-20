@@ -93,7 +93,10 @@ class MiniEl {
   clientHeight = 760;
   offsetWidth = 1280;
   offsetHeight = 760;
+  width = 0;
+  height = 0;
   isConnected = true;
+  private _ctx2d: any = null;
   private listeners = new Map<string, Array<(e: any) => void>>();
   onclick: ((e: any) => void) | null = null;
   onkeydown: ((e: any) => void) | null = null;
@@ -270,11 +273,53 @@ class MiniEl {
   setPointerCapture() {}
   releasePointerCapture() {}
   hasPointerCapture() { return false; }
+  getContext(kind: string) {
+    if (this.tagName !== 'CANVAS' || kind !== '2d') return null;
+    if (!this._ctx2d) {
+      this._ctx2d = {
+        lineWidth: 1,
+        lineJoin: 'miter',
+        lineCap: 'butt',
+        globalAlpha: 1,
+        font: '12px sans-serif',
+        textAlign: 'left',
+        textBaseline: 'alphabetic',
+        strokeStyle: '#000',
+        fillStyle: '#000',
+        setTransform() {},
+        clearRect() {},
+        save() {},
+        restore() {},
+        translate() {},
+        rotate() {},
+        beginPath() {},
+        closePath() {},
+        moveTo() {},
+        lineTo() {},
+        quadraticCurveTo() {},
+        arc() {},
+        rect() {},
+        setLineDash() {},
+        stroke() {},
+        fill() {},
+        strokeText() {},
+        fillText() {},
+      };
+    }
+    return this._ctx2d;
+  }
 
   addEventListener(type: string, fn: (e: any) => void) {
     const arr = this.listeners.get(type) || [];
     arr.push(fn);
     this.listeners.set(type, arr);
+  }
+  removeEventListener(type: string, fn: (e: any) => void) {
+    const arr = this.listeners.get(type);
+    if (!arr) return;
+    const next = arr.filter((f) => f !== fn);
+    if (next.length) this.listeners.set(type, next);
+    else this.listeners.delete(type);
   }
   dispatchEvent(ev: any) {
     const event = typeof ev === 'string' ? { type: ev } : ev;
@@ -788,21 +833,40 @@ describe('U-05: Causal Network showAll, yellow ⚠ warning, playedOnly toggle, p
     const warnEn = largeRoot.querySelector('.cn-all-warn')!;
     expect(warnEn.getAttribute('title')).toBe('Many nodes — showing all may feel slower');
 
-    // Clicking Show All expands all 250 events and hides pagination
+    // Clicking Show All expands all 250 events (285 nodes / 833 edges -> HTML5 Canvas 2D renderer) and hides pagination
     setLang('zh');
     largePanel.refresh();
+    expect(largeRoot.querySelector('.cn-work')!.dataset.renderer).toBe('svg');
+    expect(largeRoot.querySelectorAll('.cn-node.cn-Event').length).toBeGreaterThan(0);
+
     largeRoot.querySelector('[data-act="net-show-all"]')!.click();
     expect(largeRoot.querySelector('[data-act="net-show-all"]')!.getAttribute('aria-pressed')).toBe('true');
     const work = largeRoot.querySelector('.cn-work')!;
     expect(work.dataset.showAll).toBe('true');
     expect(work.dataset.huge).toBe('true');
+    expect(work.dataset.renderer).toBe('canvas');
     expect(largeRoot.querySelector('.cn-pagination')).toBeNull();
-    expect(largeRoot.querySelectorAll('.cn-node.cn-Event')).toHaveLength(250);
+    const canvasEl = largeRoot.querySelector<MiniEl>('canvas.cn-canvas')!;
+    expect(canvasEl).not.toBeNull();
+    expect(largeRoot.querySelectorAll('.cn-node')).toHaveLength(0);
+    expect(largeRoot.querySelector('.cn-stage')!.querySelectorAll('*').length).toBeLessThan(30);
+    const canvasStats = (canvasEl as any).__cnStats?.();
+    expect(canvasStats).toBeDefined();
+    expect(canvasStats.renderCount).toBeGreaterThanOrEqual(1);
+    expect(canvasStats.drawnNodes + canvasStats.culledNodes).toBeGreaterThanOrEqual(250);
+    expect(canvasStats.drawnNodes).toBeGreaterThanOrEqual(250);
+    expect(canvasStats.drawnEdges).toBeGreaterThan(0);
+    expect(largeRoot.querySelector('.cn-range')!.textContent).toContain('250');
+    const eventCountText = largeRoot.querySelector('input[data-layer="Event"]')?.parentElement?.querySelector('small')?.textContent;
+    expect(eventCountText).toBe('250');
 
-    // Switching back to Paged restores pagination
+    // Switching back to Paged restores pagination and small-graph SVG renderer
     largeRoot.querySelector('[data-act="net-paged"]')!.click();
     expect(largeRoot.querySelector('[data-act="net-paged"]')!.getAttribute('aria-pressed')).toBe('true');
     expect(largeRoot.querySelector('.cn-pagination')).not.toBeNull();
+    expect(largeRoot.querySelector('.cn-work')!.dataset.renderer).toBe('svg');
+    expect(largeRoot.querySelector('canvas.cn-canvas')).toBeNull();
+    expect(largeRoot.querySelectorAll('.cn-node.cn-Event').length).toBeGreaterThan(0);
   });
 
   it('scales down force-layout rounds for huge showAll graphs and lays out N = 1,665 events smoothly without NaN or freeze', () => {

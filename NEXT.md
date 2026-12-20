@@ -1,11 +1,11 @@
 # 世界织机 2.0 交接
 
-**2026-12-20　·　世界织机 `2.0.1`（100% 纯前端 UX 精修 + 四篇制中文图文手册 & 五标签页 Google Docs 正式上线；已发布 `main` / 前后端规则哈希与 `2.0.0` 比特级一致：`__CANON_ASSET_RULES__` = `2c717487fea9a54f...`，20 文件 `__CANON_SERVER_RULES__` = `8dda7ffd6b992978...`；242 组 / 2,273 项单测 100% 全绿，免 `--server`、免重启容器）**：在 `2.0.0` 第一阶段收官基线上完成：① **四篇制零基础中文图文手册 + 21 张高清红框实拍与原理流程图 + 原生五标签页 Google Docs 上线**（`docs/{USER_GUIDE_ZH,ADVANCED_SETUP_ZH,HOW_IT_WORKS_ZH,TROUBLESHOOTING_ZH}.md` + `docs/images/guide/*.png`），并经严格隔离纯小白盲测复验 14/14 A 类归零；② **20 项 100% 纯前端 UX 与性能精修**（盲测 `B-01`–`B-11`：中性档案占位符、`#ce-guide` 第 4 步旧长聊防遮挡、资产左栏免费/付费分区、向量弹窗安心底栏与完成钮、`pending_backfill` 琥珀色 `已暂停保护`、首次必选 `分析用连接` 置顶、粗读免费/计费徽标、中文弹窗术语大白话化、无 PG 本地粗读零误报错、空态一键叠加原作关系与 `#ce-hub` 常驻档案入口、检查面板左栏层级；实机 `U-01`–`U-09`：两线对照保留当前页签、7 页签防重复点击跳走、关系网默认跟随暗/亮宿主主题、4–5 位大数单行不折、因果图关系网 `显示全部 (N)` + `⚠` + `1,665` 节点 `177.6 ms` 流畅渲染 + `仅看本局经历` + 行内跳页、`本局` 全 7 页签显示剧透框、0 楼新档自动识时钟、DeepSeek `STABLE_FIRST` 18 键前缀重排、`StatusInfo.backfill` 与 `#ce-monitor` 实时中文回填进度条横幅）。
+**2026-12-20　·　世界织机 `2.0.2`（100% 纯前端关系网大图 60 FPS HTML5 `<canvas>` 2D 高性能渲染引擎；已发布 `main` / 前后端规则哈希与 `2.0.0`、`2.0.1` 比特级一致：`__CANON_ASSET_RULES__` = `2c717487fea9a54f...`，20 文件 `__CANON_SERVER_RULES__` = `8dda7ffd6b992978...`；243 组 / 2,284 项单测 100% 全绿，免 `--server`、免重启容器）**：在 `2.0.1` 基线上零服务端改动落地双引擎自动分流（`> 240` 节点或 `> 450` 连线自动切换 `<canvas class="cn-canvas">`，`.cn-stage` DOM 降至 5 个；小图/分页保持 SVG 零回归）与零依赖纯 Canvas 2D HiDPI 渲染引擎（`network-canvas.ts`：完整复刻 SVG 几何/M15 身份环与双线/M21 8 色社区与跨圈桥、实时 CSS 语义色采样、O(1) 空间哈希与单节点拖拽增量更新、屏幕空间精确 AABB 防重叠 + `[8, cw-8]` 安全边距 + 宽度自适应 LOD 标签、`fastLod` 跳过亚像素虚线与贝塞尔/微点 `ctx.rect` + 全景交互停手 110ms 全量补绘，1,824 事件 / 3,645 节点 / 9,898 连线实测首帧 121.2 ms、端到端 rAF 锁死 16.67 ms / 60.0 FPS 零掉帧；同步为既有 SVG 分支补充 `rAF` 合帧）。
 
-## 下一对话接班速览（截至 `v2.0.1`）
+## 下一对话接班速览（截至 `v2.0.2`）
 
 - **当前基线与原则**：
-  - 仓库与公开订阅分支 `main`、开发分支 `codex/canon-2-phase1` 与附注标签 `v2.0.1` 全部对齐；本机 Luker 两套扩展目录与服务端插件 `canon-memory` 均已对齐至 `2.0.1`（纯前端更新，免 `--server`、免重启）且双规则哈希与 `2.0.0` 100% 一致（`__CANON_ASSET_RULES__ = 2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`，20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）。
+  - 仓库与公开订阅分支 `main`、开发分支 `codex/canon-2-phase1` 与附注标签 `v2.0.2` 全部对齐；本机 Luker 两套扩展目录与服务端插件 `canon-memory` 均已对齐至 `2.0.2`（纯前端更新，免 `--server`、免重启）且双规则哈希与 `2.0.0` / `2.0.1` 100% 一致（`__CANON_ASSET_RULES__ = 2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`，20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）。
   - **公开 Google Docs 五标签页图文手册（供后续大版本原位自动同步）**：
     - 公开文档 ID：`1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs`
     - 公开阅读链接：`https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0`
@@ -31,12 +31,15 @@
   - `1.104.0`：后端 `canon-memory` 跨平台 PostgreSQL 支持（Windows/Linux 原生 PG + 云 PG + 兼容 Docker Luker）+ GitHub `README.md` 门面重修、`docs/SERVER_SETUP.md` 与 5 张合成展示图（M23）。
   - **`2.0.0`（第一阶段大满贯收官）**：22 界面亮/暗/多端视觉统一与提速、旧长聊 `latest`/`recent`/`full` 0 回填起跑与 `pending_backfill` 护盾、服务端多账号 `owners` 物理隔离，以及 8 类真实大卡实机全功能闭环修复的 8 项通用改进（详见 `CHANGELOG.md`）。
   - **`2.0.1`（纯前端 20 项 UX 精修 + 图文手册与五标签页 Google Docs 上线）**：落地盲测 `B-01`–`B-11` 与实机 `U-01`–`U-09` 共 20 项纯前端体验与性能精修（双规则哈希与 `2.0.0` 比特级一致），发布四篇中文大白话手册 + 21 张红框实拍与原理图 + 原生五标签页 Google Docs 极速读图版。
+  - **`2.0.2`（纯前端关系网大图 60 FPS HTML5 `<canvas>` 2D 高性能渲染引擎）**：超过 240 节点或 450 连线自动切换 `<canvas>` 2D 渲染（`.cn-stage` DOM 降至 5 个），小图维持 SVG 零回归；1,824 事件（3,645 节点 / 9,898 连线）锁满 60.0 FPS（16.67 ms 端到端 rAF），精确 AABB 0 叠字/0 裁切 LOD 标签与双规则哈希比特一致。
 - **第二阶段前瞻与待观察方向**：
   - 物理手机真机触控体验验证与窄屏手势微调；
   - Windows 原生 PostgreSQL / 云 PG（Neon / Supabase）真实环境 `check-server-db.mjs` + 原版 SillyTavern 5 接口实测；
   - 第二阶段演进候选：超大名录（1,000+ 人）AI 重名整理并发批处理提速、群体聊天/多角色卡宿主适配器评估、以及更丰富的世界线导出与可视化叙事回放。
 
 ## 从这里继续
+
+**2.0.2（100% 纯前端关系网大图 60 FPS Canvas 2D 高性能渲染引擎 · 已发布 `main` 与标签 `v2.0.2` · 双规则哈希与 `2.0.0`/`2.0.1` 比特一致，免 `--server`、免重启）**　在 `2.0.1` 基础上新建零依赖纯 Canvas 2D HiDPI 引擎（`src/core/ui/network-canvas.ts`）并改造 `network.ts` / `graph.ts` / `style.css`：超过 `240` 节点或 `450` 连线自动切换 `data-renderer="canvas"` 跳过数万个 SVG DOM 节点拼装（小图/分页保持 SVG 零回归），完整复刻 5 类节点几何、M15 身份环/连线、M21 8 色社区着色与跨圈桥、实时 CSS 语义令牌、O(1) 空间哈希与单节点拖拽增量更新、屏幕空间精确 AABB 防重叠与安全边距 LOD 标签（根治 390px 移动端叠字与裁切）、`fastLod` 跳过亚像素虚线与贝塞尔/微点 `ctx.rect` + 全景交互停手 `110ms` 自动补绘全量连线，以及 `GraphPanel` 零泄漏生命周期与 SVG 分支 `rAF` 合帧。全量验证 `check:boundary`、`typecheck`、`npm run build`、**243/243** 单元测试（**2,284** 项）、3 套核心离线 E2E 回归（`comparison-balance`、`m21-community-graphrag`、`m22-protocol-preset-recall`）、1,824 事件（3,645 节点 / 9,898 连线，`DPR=2`）无头 Playwright 60.0 FPS 压测（首帧 `121.2 ms`、30 帧 JS `1.21 ms`、端到端 rAF `16.67 ms` 零掉帧）与 5 张多端暗/亮肉眼审图全部 0 异常通过，并完成双账号纯前端无痛同步。
 
 **2.0.1（100% 纯前端 UX 精修 + 图文手册与五标签页 Google Docs 上线 · 已发布 `main` 与标签 `v2.0.1` · 双规则哈希与 `2.0.0` 比特一致，免 `--server`、免重启）**　在 `2.0.0` 基础上一次性落地盲测 `B-01`–`B-11` 与实机 `U-01`–`U-09` 共 20 项纯前端精修（零触碰 20 个服务端真源与 `assets.ts`），并上线四篇制中文大白话手册（`docs/{USER_GUIDE_ZH,ADVANCED_SETUP_ZH,HOW_IT_WORKS_ZH,TROUBLESHOOTING_ZH}.md`）、21 张高清红框实拍与原理图（`docs/images/guide/`）以及原生五标签页 Google Docs 极速读图版（文档 ID `1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs`，Tab IDs `t.0` / `t.epq6yk5qn51k` / `t.5r09srl0bw0g` / `t.64gquq1vsa7p` / `t.yvlwfehza51u`）。全量验证 `check:boundary`、`typecheck`、`npm run build`、**242/242** 单元测试（**2,273** 项）、3 套核心离线 E2E（`comparison-balance`、`m21-community-graphrag`、`m22-protocol-preset-recall`）、20 项多端暗/亮 Playwright 审图（含 1,665 节点 `显示全部` `177.6 ms`）与零隐私终扫全部 0 异常通过，并完成双账号纯前端无痛同步。
 

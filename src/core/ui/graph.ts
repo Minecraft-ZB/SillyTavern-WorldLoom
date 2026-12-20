@@ -25,6 +25,10 @@ import {
   type Reference,
   type Network,
 } from './network';
+import {
+  mountNetworkCanvas,
+  type NetworkCanvasController,
+} from './network-canvas';
 import type { LoadedPack } from '../domain/pack';
 import type { OccurrenceEntry, WorldState } from '../domain/reducer';
 import type { WorldIndex } from '../domain/world-query';
@@ -1167,8 +1171,7 @@ export class GraphPanel {
       }
       else if (this.panel === 'relations' && this.web && this.focusedCommunityId) {
         ev.preventDefault();
-        this.focusedCommunityId = '';
-        this.renderPanel();
+        this.clearFocusedCommunity();
       }
       else if (this.diagram && this.el.querySelector('.cg-detail:not([hidden])')) this.closeDetail();
       else if (this.web && this.narrow() && !this.netSettings.fold) this.toggleLayers();
@@ -1293,6 +1296,7 @@ export class GraphPanel {
       this.refresh();
       this.el.focus({ preventScroll: true });
     } else {
+      this.teardownNetCanvas();
       this.resize?.disconnect();
       this.storyObserver?.disconnect();
       this.storyObserver = undefined;
@@ -1353,6 +1357,9 @@ export class GraphPanel {
   private lightOverride: boolean | null = null;
   private playedOnly = false;
   private hugeResizeTimer: ReturnType<typeof setTimeout> | null = null;
+  private netCanvas: NetworkCanvasController | null = null;
+  private svgApplyRaf = 0;
+  private themeObserver?: MutationObserver;
   private network?: Network;
   private selectedVertex = -1;
   private focusedVertex = false;
@@ -1365,6 +1372,67 @@ export class GraphPanel {
   private overviewLoaded = false;
   private activeCommunityOverlay?: NetworkCommunityOverlay;
   private saveView?: (settings:Record<string,boolean>)=>void;
+
+  private teardownNetCanvas() {
+    if (this.themeObserver) {
+      this.themeObserver.disconnect();
+      this.themeObserver = undefined;
+    }
+    if (this.netCanvas) {
+      this.netCanvas.destroy();
+      this.netCanvas = null;
+    }
+    if (this.svgApplyRaf) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.svgApplyRaf);
+      this.svgApplyRaf = 0;
+    }
+  }
+
+  private syncCanvasHostTheme() {
+    if (!this.netCanvas) return;
+    if (this.lightOverride === null) {
+      const nextLight = this.isLightCanvas();
+      if (nextLight !== this.netSettings.light) {
+        this.netSettings.light = nextLight;
+        const work = this.el.querySelector<HTMLElement>('.cn-work');
+        if (work) work.dataset.light = String(nextLight);
+        const chk = this.el.querySelector<HTMLInputElement>('input[data-layer="light"]');
+        if (chk) chk.checked = nextLight;
+        this.netCanvas.updateState({ light: nextLight });
+      }
+    }
+    this.netCanvas.refreshTheme();
+  }
+
+  private clearFocusedCommunity() {
+    this.focusedCommunityId = '';
+    if (this.netCanvas && this.loaded) {
+      const overlay = this.panel === 'relations' && this.getCommunities
+        ? this.buildCommunityOverlay(this.communityOverview(this.loaded.spoilers))
+        : undefined;
+      this.activeCommunityOverlay = overlay;
+      this.el.querySelector('.cn-comm-pill')?.remove();
+      this.netCanvas.updateState({ communityOverlay: overlay });
+      this.mapControl?.('fit');
+    } else {
+      this.renderPanel();
+    }
+  }
+
+  destroy() {
+    this.teardownNetCanvas();
+    this.resize?.disconnect();
+    this.resize = undefined;
+    this.storyObserver?.disconnect();
+    this.storyObserver = undefined;
+    if (this.redrawTimer) { clearTimeout(this.redrawTimer); this.redrawTimer = null; }
+    if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null; }
+    if (this.hugeResizeTimer) { clearTimeout(this.hugeResizeTimer); this.hugeResizeTimer = null; }
+    this.overview?.dispose();
+    this.overview = undefined;
+    this.el.remove();
+  }
+
   isLightCanvas(): boolean {
     if (this.lightOverride !== null) return this.lightOverride;
     return detectCanvasLightTheme(this.el);
@@ -1381,6 +1449,15 @@ export class GraphPanel {
     if(typeof settings?.labels==='boolean')this.netSettings.labels=settings.labels;
     if(typeof settings?.temporal==='boolean')this.temporal=settings.temporal;
     if(typeof settings?.table==='boolean')this.table=settings.table;
+    if (this.netCanvas) {
+      const work = this.el.querySelector<HTMLElement>('.cn-work');
+      if (work) {
+        work.dataset.light = String(this.netSettings.light);
+        work.dataset.labels = String(this.netSettings.labels);
+      }
+      this.netCanvas.updateState({ light: this.netSettings.light, labels: this.netSettings.labels });
+      this.netCanvas.refreshTheme();
+    }
   }
   private get diagram() { return this.panel === 'map' || this.panel === 'relations'; }
   private get factionsActive() { return !this.comparing && this.panel === 'relations' && this.factionsView && !!this.getCommunities; }
@@ -1517,6 +1594,7 @@ export class GraphPanel {
   }
 
   private drawNetwork(canvas: HTMLElement, events: GraphData | null, rows: RelationsView['rows']) {
+    this.teardownNetCanvas();
     const settings = this.netSettings;
     settings.light = this.isLightCanvas();
     this.el.querySelector('[data-act="layers"]')?.setAttribute('aria-expanded',String(!settings.fold));
@@ -1543,18 +1621,25 @@ export class GraphPanel {
         if (hit < 0) hit = g.nodes.findIndex((n) => n.title.toLowerCase().includes(q));
         if (hit < 0) hit = 0;
         this.selectedVertex = hit;
-        this.applyNetworkHighlight(hit);
+        this.applyNetworkHighlight();
         this.centerVertex(hit);
+        this.netCanvas?.renderNow();
       } else if (overlay?.focused) {
         this.centerCommunity(overlay.focused.memberIds);
+        this.netCanvas?.renderNow();
       }
     }
   }
 
   private centerCommunity(memberIds: ReadonlySet<string>) {
     const net = this.network;
+    if (!net || !memberIds.size) return;
+    if (this.netCanvas) {
+      this.vb = this.netCanvas.centerCommunity(memberIds);
+      return;
+    }
     const svg = this.el.querySelector<SVGSVGElement>('.cn-svg');
-    if (!net || !svg || !memberIds.size) return;
+    if (!svg) return;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     let count = 0;
     for (const v of net.nodes) {
@@ -1584,8 +1669,14 @@ export class GraphPanel {
 
   private centerVertex(index: number) {
     const net = this.network, v = net?.nodes[index];
+    if (!net || !v) return;
+    if (this.netCanvas) {
+      this.vb = this.netCanvas.centerVertex(index);
+      this.focusedVertex = true;
+      return;
+    }
     const svg = this.el.querySelector<SVGSVGElement>('.cn-svg');
-    if (!net || !v || !svg) return;
+    if (!svg) return;
     const cw = svg.clientWidth || Math.max(300, (this.el.clientWidth || 1200) - 360);
     const ch = svg.clientHeight || Math.max(200, (this.el.clientHeight || 800) - 160);
     const curK = this.vb.w / cw;
@@ -1599,6 +1690,14 @@ export class GraphPanel {
   private applyNetworkHighlight(hoverIdx?: number) {
     const net = this.network;
     if (!net) return;
+    if (this.netCanvas) {
+      this.netCanvas.updateState({
+        selectedVertex: this.selectedVertex,
+        hoveredVertex: hoverIdx ?? -1,
+        communityOverlay: this.activeCommunityOverlay,
+      });
+      return;
+    }
     const targetIdx = hoverIdx !== undefined ? hoverIdx : this.selectedVertex;
     const here = targetIdx >= 0 ? net.nodes[targetIdx] : undefined;
     const focused = !here && this.panel === 'relations' && this.focusedCommunityId
@@ -1691,6 +1790,10 @@ export class GraphPanel {
   }
 
   private markVertex(index: number) {
+    if (this.netCanvas) {
+      this.applyNetworkHighlight();
+      return;
+    }
     this.applyNetworkHighlight(index >= 0 ? index : undefined);
   }
 
@@ -2060,6 +2163,7 @@ export class GraphPanel {
   }
 
   private renderPanel() {
+    this.teardownNetCanvas();
     if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null; }
     this.relations = undefined;
     this.cachedOverview = null;
@@ -2159,6 +2263,7 @@ export class GraphPanel {
   }
 
   private draw(previous?: number, preloadedLw?: EngineLivingWorldView | null) {
+    this.teardownNetCanvas();
     this.overview?.dispose();this.overview=undefined;
     if (this.hugeResizeTimer) { clearTimeout(this.hugeResizeTimer); this.hugeResizeTimer = null; }
     installWorldlineSplits(this.el);
@@ -3384,16 +3489,143 @@ export class GraphPanel {
   }
 
   private bindCanvas() {
+    this.teardownNetCanvas();
+    const net = this.network;
+    if (net?.useCanvas) {
+      const canvasEl = this.el.querySelector<HTMLCanvasElement>('.cn-canvas');
+      const workEl = this.el.querySelector<HTMLElement>('.cn-work');
+      if (!canvasEl || !workEl) return;
+      this.dragged = false;
+      const ctrl = mountNetworkCanvas(
+        canvasEl,
+        workEl,
+        net,
+        {
+          selectedVertex: this.selectedVertex,
+          hoveredVertex: -1,
+          labels: this.netSettings.labels,
+          light: this.netSettings.light,
+          colorByCommunity: !!this.netSettings.colorByCommunity,
+          people: this.panel === 'relations',
+          communityOverlay: this.activeCommunityOverlay,
+        },
+        {
+          onSelectVertex: (idx) => {
+            this.openVertex(idx);
+          },
+          onClearSelection: () => {
+            this.selectedVertex = -1;
+            this.closeDetail();
+          },
+          onViewBoxChange: (vb) => {
+            this.vb = { ...vb };
+          },
+        },
+      );
+      this.netCanvas = ctrl;
+      this.mapControl = op => {
+        if (this.netCanvas !== ctrl) return;
+        if (op === 'fit') {
+          this.focusedVertex = false;
+          this.vb = ctrl.fit();
+        } else if (op === 'in') {
+          this.vb = ctrl.zoom(0.72);
+        } else if (op === 'out') {
+          this.vb = ctrl.zoom(1 / 0.72);
+        }
+      };
+      this.vb = ctrl.getViewBox();
+      if (ctrl.getStats().renderCount === 0) {
+        this.vb = ctrl.fit();
+        ctrl.renderNow();
+      }
+
+      if (typeof MutationObserver === 'function') {
+        try {
+          this.themeObserver = new MutationObserver(() => this.syncCanvasHostTheme());
+          this.themeObserver.observe(this.el, { attributes: true, attributeFilter: ['data-ce-theme', 'data-theme'] });
+          const docRoot = typeof document !== 'undefined' ? document.documentElement : null;
+          if (docRoot && docRoot !== this.el) {
+            this.themeObserver.observe(docRoot, { attributes: true, attributeFilter: ['data-ce-theme', 'data-theme'] });
+          }
+        } catch {
+          this.themeObserver = undefined;
+        }
+      }
+
+      const stageEl = canvasEl.closest<HTMLElement>('.cn-stage') || canvasEl;
+      let cw = canvasEl.clientWidth || stageEl.clientWidth || 1;
+      let ch = canvasEl.clientHeight || stageEl.clientHeight || 1;
+      this.resize = new ResizeObserver(() => {
+        // The phone inspector temporarily covers the entire canvas. Keep its zoom and node positions.
+        if (this.narrow() && this.el.querySelector('.cg-detail:not([hidden])')) return;
+        const nextW = canvasEl.clientWidth || stageEl.clientWidth;
+        const nextH = canvasEl.clientHeight || stageEl.clientHeight;
+        if (!nextW || !nextH || (nextW === cw && nextH === ch)) return;
+        cw = nextW;
+        ch = nextH;
+        if (this.netCanvas === ctrl) ctrl.resize();
+        if (this.hugeResizeTimer) clearTimeout(this.hugeResizeTimer);
+        this.hugeResizeTimer = setTimeout(() => {
+          this.hugeResizeTimer = null;
+          if (this.network !== net || this.netCanvas !== ctrl || !this.isOpen()) return;
+          const curW = canvasEl.clientWidth || stageEl.clientWidth || cw;
+          const curH = canvasEl.clientHeight || stageEl.clientHeight || ch;
+          if (!curW || !curH) return;
+          cw = curW;
+          ch = curH;
+          ctrl.resize();
+          layoutNetwork(net, this.netSettings.anchor, cw, ch);
+          ctrl.syncLayout();
+          if (this.focusedVertex && this.selectedVertex >= 0) this.centerVertex(this.selectedVertex);
+          else if (this.activeCommunityOverlay?.focused) this.centerCommunity(this.activeCommunityOverlay.focused.memberIds);
+          else this.mapControl?.('fit');
+          ctrl.renderNow();
+        }, 150);
+      });
+      this.resize.observe(stageEl);
+      if (stageEl !== canvasEl) this.resize.observe(canvasEl);
+      return;
+    }
+
     const svg = this.el.querySelector<SVGSVGElement>('.cg-svg');
     if (!svg || (!this.GL && !this.network)) return;
-    const net=this.network;
     let moving:number | null=null;
     this.dragged=false;
     let W = Number(svg.dataset.w), H = Number(svg.dataset.h);
     let cw = svg.clientWidth || 1, ch = svg.clientHeight || 1;
     const apply = () => {
+      if (this.svgApplyRaf) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.svgApplyRaf);
+        this.svgApplyRaf = 0;
+      }
       svg.setAttribute('viewBox', `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
       if (!net) this.scheduleRedraw();
+    };
+    const scheduleApply = () => {
+      if (typeof requestAnimationFrame !== 'function') {
+        apply();
+        return;
+      }
+      if (this.svgApplyRaf) return;
+      let ran = false;
+      const id = requestAnimationFrame(() => {
+        ran = true;
+        this.svgApplyRaf = 0;
+        if (!svg.isConnected) return;
+        svg.setAttribute('viewBox', `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+        if (!net) this.scheduleRedraw();
+      });
+      if (!ran) this.svgApplyRaf = id;
+    };
+    const flushApply = () => {
+      if (!this.svgApplyRaf) return;
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.svgApplyRaf);
+      this.svgApplyRaf = 0;
+      if (svg.isConnected) {
+        svg.setAttribute('viewBox', `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+        if (!net) this.scheduleRedraw();
+      }
     };
     const center = (id?: string) => {
       const node = id ? this.GL?.pos.get(id) : undefined;
@@ -3401,10 +3633,11 @@ export class GraphPanel {
       this.vb = { x: W<cw?(W-cw)/2:Math.max(0,Math.min(W-cw,x-cw*.46)), y: node ? Math.max(0,node.y - ch * .4) : 0, w: cw, h: ch };
       apply();
     };
-    const zoom = (factor: number, x = cw / 2, y = ch / 2) => {
+    const zoom = (factor: number, x = cw / 2, y = ch / 2, immediate = true) => {
       const k = this.vb.w / cw, next = Math.max(.33, Math.min(k * factor, Math.max(W / cw,H / ch,1) * 1.2));
       this.vb = { x: this.vb.x + x * (k - next), y: this.vb.y + y * (k - next), w: cw * next, h: ch * next };
-      apply();
+      if (immediate) apply();
+      else scheduleApply();
     };
     this.mapControl = op => {
       if (op === 'fit') {
@@ -3542,12 +3775,15 @@ export class GraphPanel {
       this.vb.y -= dy*k;
       if (dist > 0 && distance() > 0) {
         const [a,b] = [...points.values()], r = svg.getBoundingClientRect();
-        zoom(dist / distance(),(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);
-      } else apply();
+        zoom(dist / distance(),(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top,false);
+      } else scheduleApply();
     });
     const release = (e: PointerEvent) => {
       points.delete(e.pointerId);
-      if (!points.size) svg.classList.remove('cg-grab');
+      if (!points.size) {
+        svg.classList.remove('cg-grab');
+        flushApply();
+      }
     };
     svg.addEventListener('pointerup', release);
     svg.addEventListener('pointercancel', release);
@@ -3555,9 +3791,9 @@ export class GraphPanel {
     svg.addEventListener('pointerleave', e => { if (!svg.hasPointerCapture(e.pointerId)) release(e); });
     svg.addEventListener('wheel', e => {
       e.preventDefault();
-      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { this.vb.x += (e.deltaX || e.deltaY) * (this.vb.w / cw); apply(); return; }
+      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { this.vb.x += (e.deltaX || e.deltaY) * (this.vb.w / cw); scheduleApply(); return; }
       const r = svg.getBoundingClientRect();
-      zoom(e.deltaY > 0 ? 1.15 : 1/1.15, e.clientX-r.left,e.clientY-r.top);
+      zoom(e.deltaY > 0 ? 1.15 : 1/1.15, e.clientX-r.left,e.clientY-r.top,false);
     }, { passive:false });
   }
 
@@ -3634,11 +3870,18 @@ export class GraphPanel {
         this.saveView?.({ light: tg.checked });
         const work = this.el.querySelector<HTMLElement>('.cn-work');
         if (work) work.dataset.light = String(tg.checked);
+        if (this.netCanvas) {
+          this.netCanvas.updateState({ light: tg.checked });
+          this.netCanvas.refreshTheme();
+        }
       } else if (layer==='labels') {
         if(this.netSettings.labels!==tg.checked)this.saveView?.({labels:tg.checked});
         this.netSettings.labels=tg.checked;
         const work = this.el.querySelector<HTMLElement>('.cn-work');
         if (work) work.dataset.labels=String(tg.checked);
+        if (this.netCanvas) {
+          this.netCanvas.updateState({ labels: tg.checked });
+        }
       } else if (layer === 'communityColor') {
         this.netSettings.colorByCommunity = tg.checked;
         const barBtn = this.el.querySelector<HTMLElement>('[data-act="toggle-community-color"]');
@@ -3646,10 +3889,14 @@ export class GraphPanel {
           barBtn.classList.toggle('is-on', tg.checked);
           barBtn.setAttribute('aria-pressed', String(tg.checked));
         }
-        const y = this.el.querySelector('.cn-sidebar')?.scrollTop || 0;
-        this.draw();
-        const sidebar = this.el.querySelector('.cn-sidebar');
-        if (sidebar) sidebar.scrollTop = y;
+        if (this.netCanvas) {
+          this.netCanvas.updateState({ colorByCommunity: tg.checked });
+        } else {
+          const y = this.el.querySelector('.cn-sidebar')?.scrollTop || 0;
+          this.draw();
+          const sidebar = this.el.querySelector('.cn-sidebar');
+          if (sidebar) sidebar.scrollTop = y;
+        }
       } else {
         if(tg.checked) this.netSettings.hidden.delete(layer);
         else this.netSettings.hidden.add(layer);
@@ -3964,7 +4211,19 @@ export class GraphPanel {
     }
     if (act === 'toggle-community-color') {
       this.netSettings.colorByCommunity = !this.netSettings.colorByCommunity;
-      this.renderPanel();
+      if (this.netCanvas) {
+        const on = !!this.netSettings.colorByCommunity;
+        const barBtn = this.el.querySelector<HTMLElement>('[data-act="toggle-community-color"]');
+        if (barBtn) {
+          barBtn.classList.toggle('is-on', on);
+          barBtn.setAttribute('aria-pressed', String(on));
+        }
+        const chk = this.el.querySelector<HTMLInputElement>('input[data-layer="communityColor"]');
+        if (chk) chk.checked = on;
+        this.netCanvas.updateState({ colorByCommunity: on });
+      } else {
+        this.renderPanel();
+      }
       return;
     }
     if (act === 'faction-filter') {
@@ -4009,8 +4268,7 @@ export class GraphPanel {
     }
     if (act === 'clear-community-focus') {
       if (this.focusedCommunityId) {
-        this.focusedCommunityId = '';
-        this.renderPanel();
+        this.clearFocusedCommunity();
       }
       return;
     }
@@ -4055,7 +4313,7 @@ export class GraphPanel {
         const nextIdx = net.nodes.findIndex(x=>x.id===v.id);
         this.selectedVertex = nextIdx;
         this.markVertex(nextIdx);
-        if (nextIdx >= 0 && net.largeGraph) this.centerVertex(nextIdx);
+        if (nextIdx >= 0 && (net.largeGraph || this.netCanvas)) this.centerVertex(nextIdx);
       }
       return;
     }
@@ -4148,12 +4406,15 @@ export class GraphPanel {
       if (i >= 0) this.fillStream(i);
       if (this.network) {
         const index = this.network.nodes.findIndex(n=>n.event===id);
-        if(index >= 0) this.openVertex(index);
-        else {
+        if(index >= 0) {
+          this.openVertex(index);
+          if (this.netCanvas) this.centerVertex(index);
+        } else {
           this.netSettings.anchor='event:'+id;
           this.netSettings.page=0;
           this.draw();
           this.openVertex(0);
+          if (this.netCanvas) this.centerVertex(0);
         }
       } else {
         if (

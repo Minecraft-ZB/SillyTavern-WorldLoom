@@ -39466,7 +39466,7 @@ function projectPlayerIdentity(index, c) {
 
 // src/core/runtime/types.ts
 var STORAGE_VERSION = 1;
-var ENGINE_RELEASE = "2.0.1";
+var ENGINE_RELEASE = "2.0.2";
 
 // src/core/runtime/lore.ts
 var norm = (s) => s.normalize("NFKC").trim().toLowerCase();
@@ -42362,6 +42362,11 @@ function recordPanelRelations(idx, interp, player, panel2) {
 
 // src/core/ui/network.ts
 var LARGE_SHOW_ALL_WARN_THRESHOLD = 200;
+var NETWORK_CANVAS_NODE_THRESHOLD = 240;
+var NETWORK_CANVAS_EDGE_THRESHOLD = 450;
+function shouldUseNetworkCanvas(nodeCount, edgeCount) {
+  return nodeCount > NETWORK_CANVAS_NODE_THRESHOLD || edgeCount > NETWORK_CANVAS_EDGE_THRESHOLD;
+}
 function networkPageSize(w) {
   return w <= 760 ? 8 : w < 1250 ? 16 : 24;
 }
@@ -42458,6 +42463,19 @@ function detectCanvasLightTheme(root) {
   return false;
 }
 var isIdentityEdgeKey = (k) => k === "SameBody" || k === "LinkedMind";
+function edgeControlPoint(e) {
+  if (!e.curve) return null;
+  const dx = e.b.x - e.a.x;
+  const dy = e.b.y - e.a.y;
+  const dist = Math.max(1, Math.hypot(dx, dy));
+  const flip = e.a.id < e.b.id ? 1 : -1;
+  const nx = -dy / dist * flip;
+  const ny = dx / dist * flip;
+  return {
+    cx: (e.a.x + e.b.x) / 2 + nx * e.curve,
+    cy: (e.a.y + e.b.y) / 2 + ny * e.curve
+  };
+}
 function communityPairKey(a, b) {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
@@ -42583,7 +42601,8 @@ function makeNetwork(g, pairs, options2, w, h) {
   const pages = showAll ? 1 : Math.max(1, Math.ceil(total / pageSize3));
   const largeGraph = nodes.length > 40 || showAll && total > pageSize3;
   const hugeGraph = showAll && total > LARGE_SHOW_ALL_WARN_THRESHOLD || nodes.length > 300;
-  const result = { nodes, edges, types: types2, kinds: kinds2, width: 0, height: 0, compact: narrow, page: showAll ? 0 : options2.page, pages, total, size: size2, showAll, largeGraph, hugeGraph };
+  const useCanvas = shouldUseNetworkCanvas(nodes.length, edges.length);
+  const result = { nodes, edges, types: types2, kinds: kinds2, width: 0, height: 0, compact: narrow, page: showAll ? 0 : options2.page, pages, total, size: size2, showAll, largeGraph, hugeGraph, useCanvas };
   layoutNetwork(result, options2.anchor, w, h);
   return result;
 }
@@ -43202,13 +43221,9 @@ function path(e) {
   const dist = Math.max(1, Math.hypot(dx, dy));
   const x = (e.b.radius + 5) / dist;
   const ex = e.b.x - dx * x, ey = e.b.y - dy * x;
-  if (!e.curve) return `M${e.a.x} ${e.a.y} L${ex} ${ey}`;
-  const flip = e.a.id < e.b.id ? 1 : -1;
-  const nx = -dy / dist * flip;
-  const ny = dx / dist * flip;
-  const mx = (e.a.x + e.b.x) / 2 + nx * e.curve;
-  const my = (e.a.y + e.b.y) / 2 + ny * e.curve;
-  return `M${e.a.x} ${e.a.y} Q${mx} ${my} ${ex} ${ey}`;
+  const ctrl = edgeControlPoint(e);
+  if (!ctrl) return `M${e.a.x} ${e.a.y} L${ex} ${ey}`;
+  return `M${e.a.x} ${e.a.y} Q${ctrl.cx} ${ctrl.cy} ${ex} ${ey}`;
 }
 function updateNetwork(svg, net, index, dx, dy) {
   const v = net.nodes[index];
@@ -43236,89 +43251,105 @@ function networkHtml(net, options2, people, communityOverlay) {
   const list2 = (all, type) => [...all].map(([k, n]) => check3(k, label(k), !options2.hidden.has(k), `<i class="cn-${type ? "dot" : "line"} cn-${esc(k)}"></i>`).replace("</label>", `<small>${n}</small></label>`)).join("");
   const buttons = (act, key2, icon, disabled = false) => `<button data-act="${act}" title="${t(key2)}" aria-label="${t(key2)}" ${disabled ? "disabled" : ""}>${icon}</button>`;
   const stats = [[nodes.length, "netNodes"], [edges.length, "netEdges"], [total, people ? kinds2.has("Shared") ? "relPairs" : "wlPeople" : "netEvent"]];
-  const idVertices = /* @__PURE__ */ new Set();
-  for (const e of edges) {
-    if (isIdentityEdgeKey(e.key)) {
-      idVertices.add(e.a);
-      idVertices.add(e.b);
-    }
-  }
-  const entityIdOf = (v) => vertexEntityId(v) ?? "";
   const normSlot = (n) => Number.isFinite(n) ? (Math.trunc(n) % 8 + 8) % 8 : 0;
-  const colorOn = people && !!options2.colorByCommunity && !!communityOverlay?.hasCommunities;
   const focused = people && communityOverlay?.focused ? communityOverlay.focused : null;
-  const focusedMemberVertexIdx = /* @__PURE__ */ new Set();
-  const focusedAdjacentVertexIdx = /* @__PURE__ */ new Set();
-  const edgeExtraClass = [];
-  const edgeDim = [];
-  if (focused) {
-    const vertexIdx = /* @__PURE__ */ new Map();
-    nodes.forEach((v, i) => {
-      vertexIdx.set(v, i);
-      const eid = entityIdOf(v);
-      if (eid && focused.memberIds.has(eid)) focusedMemberVertexIdx.add(i);
-    });
-    for (let i = 0; i < edges.length; i++) {
-      const e = edges[i];
-      const ai = vertexIdx.get(e.a);
-      const bi = vertexIdx.get(e.b);
-      const aIn = ai !== void 0 && focusedMemberVertexIdx.has(ai);
-      const bIn = bi !== void 0 && focusedMemberVertexIdx.has(bi);
-      const touchesFocused = aIn || bIn;
-      const isCross = aIn !== bIn;
-      if (isCross) {
-        if (aIn && bi !== void 0) focusedAdjacentVertexIdx.add(bi);
-        else if (bIn && ai !== void 0) focusedAdjacentVertexIdx.add(ai);
-      }
-      let extra = "";
-      if (isCross && !isIdentityEdgeKey(e.key) && focused.bridgeKindByPair) {
-        const aEid = entityIdOf(e.a);
-        const bEid = entityIdOf(e.b);
-        if (aEid && bEid) {
-          const bridgeKind = focused.bridgeKindByPair.get(communityPairKey(aEid, bEid));
-          if (bridgeKind === "ally" || bridgeKind === "conflict") extra += ` cn-bridge-${bridgeKind}`;
-        }
-      }
-      if (!touchesFocused) {
-        extra += " cn-dim";
-        edgeDim[i] = true;
-      } else {
-        edgeDim[i] = false;
-      }
-      edgeExtraClass[i] = extra;
-    }
-  }
-  const labels5 = nodes.map((v, i) => {
-    const detail = v.player ? t("relPlayer") : v.caption;
-    const suffix = detail ? " \xB7 " + detail : "";
-    const title3 = cap(v.title.replace(/\s+/g, " "), net.compact ? 6 : 9);
-    const hasId = idVertices.has(v);
-    const idRing = hasId ? `<circle class="cn-id-ring" r="${v.radius + 4.5}"/>` : "";
-    const caption2 = detail ? `<text class="cn-caption${neutralBond(detail) ? " cn-muted" : ""}" y="${v.radius + 36}" text-anchor="middle">${esc(cap(detail, net.compact ? 7 : 10))}</text>` : "";
-    const eid = colorOn || focused ? entityIdOf(v) : "";
-    let commCls = "";
-    let commAttr = "";
-    if (colorOn && eid) {
-      const slotVal = communityOverlay.slotByEntity.get(eid);
-      if (slotVal !== void 0) {
-        commCls = ` cn-comm-s${normSlot(slotVal)}`;
-        const commId = communityOverlay.communityByEntity.get(eid);
-        if (commId) commAttr = ` data-community="${esc(commId)}"`;
-      }
-    }
-    const focusCls = focused ? focusedMemberVertexIdx.has(i) ? " cn-comm-focus" : !focusedAdjacentVertexIdx.has(i) ? " cn-dim" : "" : "";
-    return `<g class="cn-node cn-${v.kind}${v.player ? " cn-player" : ""}${hasId ? " cn-has-id" : ""}${commCls}${focusCls}" data-vertex="${i}"${commAttr} tabindex="0" role="button" aria-label="${esc(label(v.kind) + " \xB7 " + v.title + suffix)}" transform="translate(${v.x} ${v.y})">
-      <title>${esc(v.title + suffix)}</title><circle class="cn-hit" r="${v.radius + 8}"/>${idRing}${shape(v)}
-      <text y="${v.radius + 18}" text-anchor="middle">${esc(title3)}</text>${caption2}</g>`;
-  }).join("");
   const range = pages > 1 ? t("netWindow").replace("{first}", String(page * size2 + 1)).replace("{last}", String(Math.min(total, (page + 1) * size2))).replace("{n}", String(total)) : total > 0 ? `${edges.length} / ${total}` : "";
-  const summaryRange = pages > 1 ? range : people && total > 0 ? tr("netShowingAll", "\u5F53\u524D\u663E\u793A {shown} / \u5171 {n} \u6761").replace("{shown}", String(edges.length)).replace("{n}", String(total)) : !people && net.showAll && total > 0 ? tr("netShowingAllEvents", "\u5F53\u524D\u663E\u793A\u5168\u90E8 {shown} / \u5171 {n} \u4EF6\u4E8B\u4EF6").replace("{shown}", String(nodes.filter((n) => n.kind === "Event").length)).replace("{n}", String(total)) : "";
+  const summaryRange = pages > 1 ? range : people && total > 0 ? tr("netShowingAll", "\u5F53\u524D\u663E\u793A {shown} / \u5171 {n} \u6761").replace("{shown}", String(edges.length)).replace("{n}", String(total)) : !people && net.showAll && total > 0 ? tr("netShowingAllEvents", "\u5F53\u524D\u663E\u793A\u5168\u90E8 {shown} / \u5171 {n} \u4EF6\u4E8B\u4EF6").replace("{shown}", String(nodes.reduce((c, n) => c + (n.kind === "Event" ? 1 : 0), 0))).replace("{n}", String(total)) : "";
   const focusedPill = focused ? `
       <div class="cn-comm-pill" data-slot="${normSlot(focused.colorIndex)}" data-community-id="${esc(focused.id)}"><i class="cn-comm-pill-dot" aria-hidden="true"></i><span class="cn-comm-pill-text">${esc(tr("graph.factionsFocusedPill", "\u5DF2\u805A\u7126\uFF1A{name}").replace("{name}", () => focused.name))}</span><button type="button" class="cn-comm-pill-clear" data-act="clear-community-focus" title="${esc(tr("graph.factionsClearFocus", "\u6E05\u9664\u805A\u7126"))}" aria-label="${esc(tr("graph.factionsClearFocus", "\u6E05\u9664\u805A\u7126"))}">\xD7</button></div>` : "";
   const pageJumpInput = `<input type="number" class="cn-page-jump" min="1" max="${pages}" value="${page + 1}" data-pages="${pages}" aria-label="${esc(tr("netPageJump", "\u8DF3\u8F6C\u5230\u6307\u5B9A\u5206\u7EC4"))}" title="${esc(tr("netPageJumpTip", "\u8F93\u5165\u7EC4\u53F7\u540E\u6309 Enter \u6216\u5931\u7126\u5373\u53EF\u8DF3\u8F6C"))}" inputmode="numeric">`;
   const pageTpl = esc(t("netPage"));
   const pageStatusHtml = pageTpl.includes("{p}") ? pageTpl.replace("{p}", pageJumpInput).replace("{n}", String(pages)) : `${pageJumpInput} / ${pages}`;
-  return `<div class="cn-work" data-fold="${options2.fold}" data-light="${options2.light}" data-labels="${options2.labels}" data-large="${net.largeGraph}" data-huge="${net.hugeGraph}" data-show-all="${net.showAll}">
+  let stageMediaHtml;
+  if (net.useCanvas) {
+    stageMediaHtml = `<canvas class="cn-canvas" data-w="${width}" data-h="${height}" role="img" aria-label="${esc(people ? t("wlPeople") : t("netEvent"))}"></canvas>`;
+  } else {
+    const idVertices = /* @__PURE__ */ new Set();
+    for (const e of edges) {
+      if (isIdentityEdgeKey(e.key)) {
+        idVertices.add(e.a);
+        idVertices.add(e.b);
+      }
+    }
+    const entityIdOf = (v) => vertexEntityId(v) ?? "";
+    const colorOn = people && !!options2.colorByCommunity && !!communityOverlay?.hasCommunities;
+    const focusedMemberVertexIdx = /* @__PURE__ */ new Set();
+    const focusedAdjacentVertexIdx = /* @__PURE__ */ new Set();
+    const edgeExtraClass = [];
+    const edgeDim = [];
+    if (focused) {
+      const vertexIdx = /* @__PURE__ */ new Map();
+      nodes.forEach((v, i) => {
+        vertexIdx.set(v, i);
+        const eid = entityIdOf(v);
+        if (eid && focused.memberIds.has(eid)) focusedMemberVertexIdx.add(i);
+      });
+      for (let i = 0; i < edges.length; i++) {
+        const e = edges[i];
+        const ai = vertexIdx.get(e.a);
+        const bi = vertexIdx.get(e.b);
+        const aIn = ai !== void 0 && focusedMemberVertexIdx.has(ai);
+        const bIn = bi !== void 0 && focusedMemberVertexIdx.has(bi);
+        const touchesFocused = aIn || bIn;
+        const isCross = aIn !== bIn;
+        if (isCross) {
+          if (aIn && bi !== void 0) focusedAdjacentVertexIdx.add(bi);
+          else if (bIn && ai !== void 0) focusedAdjacentVertexIdx.add(ai);
+        }
+        let extra = "";
+        if (isCross && !isIdentityEdgeKey(e.key) && focused.bridgeKindByPair) {
+          const aEid = entityIdOf(e.a);
+          const bEid = entityIdOf(e.b);
+          if (aEid && bEid) {
+            const bridgeKind = focused.bridgeKindByPair.get(communityPairKey(aEid, bEid));
+            if (bridgeKind === "ally" || bridgeKind === "conflict") extra += ` cn-bridge-${bridgeKind}`;
+          }
+        }
+        if (!touchesFocused) {
+          extra += " cn-dim";
+          edgeDim[i] = true;
+        } else {
+          edgeDim[i] = false;
+        }
+        edgeExtraClass[i] = extra;
+      }
+    }
+    const labels5 = nodes.map((v, i) => {
+      const detail = v.player ? t("relPlayer") : v.caption;
+      const suffix = detail ? " \xB7 " + detail : "";
+      const title3 = cap(v.title.replace(/\s+/g, " "), net.compact ? 6 : 9);
+      const hasId = idVertices.has(v);
+      const idRing = hasId ? `<circle class="cn-id-ring" r="${v.radius + 4.5}"/>` : "";
+      const caption2 = detail ? `<text class="cn-caption${neutralBond(detail) ? " cn-muted" : ""}" y="${v.radius + 36}" text-anchor="middle">${esc(cap(detail, net.compact ? 7 : 10))}</text>` : "";
+      const eid = colorOn || focused ? entityIdOf(v) : "";
+      let commCls = "";
+      let commAttr = "";
+      if (colorOn && eid) {
+        const slotVal = communityOverlay.slotByEntity.get(eid);
+        if (slotVal !== void 0) {
+          commCls = ` cn-comm-s${normSlot(slotVal)}`;
+          const commId = communityOverlay.communityByEntity.get(eid);
+          if (commId) commAttr = ` data-community="${esc(commId)}"`;
+        }
+      }
+      const focusCls = focused ? focusedMemberVertexIdx.has(i) ? " cn-comm-focus" : !focusedAdjacentVertexIdx.has(i) ? " cn-dim" : "" : "";
+      return `<g class="cn-node cn-${v.kind}${v.player ? " cn-player" : ""}${hasId ? " cn-has-id" : ""}${commCls}${focusCls}" data-vertex="${i}"${commAttr} tabindex="0" role="button" aria-label="${esc(label(v.kind) + " \xB7 " + v.title + suffix)}" transform="translate(${v.x} ${v.y})">
+      <title>${esc(v.title + suffix)}</title><circle class="cn-hit" r="${v.radius + 8}"/>${idRing}${shape(v)}
+      <text y="${v.radius + 18}" text-anchor="middle">${esc(title3)}</text>${caption2}</g>`;
+    }).join("");
+    stageMediaHtml = `<svg class="cg-svg cn-svg" xmlns="http://www.w3.org/2000/svg" data-w="${width}" data-h="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMinYMin meet">
+        <defs><marker id="cn-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="var(--cn-sub, #718092)"/></marker></defs>
+        ${edges.map((e, i) => isIdentityEdgeKey(e.key) ? `<path class="cn-wire-aura cn-${esc(e.key)}${edgeDim[i] ? " cn-dim" : ""}" data-edge-aura="${i}" d="${path(e)}" aria-hidden="true"/>` : "").join("")}
+        ${edges.map((e, i) => {
+      const idl = e.pair?.identityLink;
+      const tip2 = idl ? idl.note ? `${label(e.key)} \xB7 ${idl.note}` : label(e.key) : e.pair?.bond || label(e.key);
+      const wireExtra = edgeExtraClass[i] || "";
+      return `<path class="cn-wire cn-${esc(e.key)}${wireExtra}" data-edge="${i}" d="${path(e)}" ${e.directed ? 'marker-end="url(#cn-arrow)"' : ""}><title>${esc(tip2)}</title></path>`;
+    }).join("")}
+        ${labels5}
+      </svg>`;
+  }
+  return `<div class="cn-work" data-renderer="${net.useCanvas ? "canvas" : "svg"}" data-fold="${options2.fold}" data-light="${options2.light}" data-labels="${options2.labels}" data-large="${net.largeGraph}" data-huge="${net.hugeGraph}" data-show-all="${net.showAll}">
     <aside class="cn-sidebar">
       <div class="cn-count">${stats.map(([n, k]) => `<div><b>${n}</b>${t(String(k))}</div>`).join("")}</div>
       ${summaryRange ? `<div class="cn-range">${esc(summaryRange)}</div>` : ""}
@@ -43328,17 +43359,7 @@ function networkHtml(net, options2, people, communityOverlay) {
       ${options2.hidden.size ? `<button data-act="all-layers">${t("netAll")}</button>` : ""}
     </aside>
     <div class="cn-stage">
-      <svg class="cg-svg cn-svg" xmlns="http://www.w3.org/2000/svg" data-w="${width}" data-h="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMinYMin meet">
-        <defs><marker id="cn-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="var(--cn-sub, #718092)"/></marker></defs>
-        ${edges.map((e, i) => isIdentityEdgeKey(e.key) ? `<path class="cn-wire-aura cn-${esc(e.key)}${edgeDim[i] ? " cn-dim" : ""}" data-edge-aura="${i}" d="${path(e)}" aria-hidden="true"/>` : "").join("")}
-        ${edges.map((e, i) => {
-    const idl = e.pair?.identityLink;
-    const tip2 = idl ? idl.note ? `${label(e.key)} \xB7 ${idl.note}` : label(e.key) : e.pair?.bond || label(e.key);
-    const wireExtra = edgeExtraClass[i] || "";
-    return `<path class="cn-wire cn-${esc(e.key)}${wireExtra}" data-edge="${i}" d="${path(e)}" ${e.directed ? 'marker-end="url(#cn-arrow)"' : ""}><title>${esc(tip2)}</title></path>`;
-  }).join("")}
-        ${labels5}
-      </svg>${focusedPill}
+      ${stageMediaHtml}${focusedPill}
       ${!nodes.length ? `<div class="cn-empty"><button data-act="all-layers">${t("netAll")}</button></div>` : ""}
       ${pages > 1 ? `<div class="cn-pagination" title="${esc(range)}">
         ${buttons("net-prev", "wlPrevious", "\u2039", page <= 0)}
@@ -43412,6 +43433,1544 @@ function netDetails(net, node) {
     ].join("")}</div>` : "";
     return `<button data-vertex="${net.nodes.indexOf(other)}"><span>${esc(srcLabel)}</span>${esc(other.title)}<b>\u203A</b></button>${bondHtml}`;
   }).join("")}</div>`;
+}
+
+// src/core/ui/network-canvas.ts
+var CELL_OFFSET = 32768;
+var CELL_STRIDE = 65536;
+function spatialKey(gx, gy) {
+  return (gx + CELL_OFFSET) * CELL_STRIDE + (gy + CELL_OFFSET);
+}
+function spanForNode(v, invCellSize, hitPad) {
+  const r = (v.radius || 14) + hitPad;
+  return {
+    x0: Math.floor((v.x - r) * invCellSize),
+    x1: Math.floor((v.x + r) * invCellSize),
+    y0: Math.floor((v.y - r) * invCellSize),
+    y1: Math.floor((v.y + r) * invCellSize)
+  };
+}
+function insertSpan(buckets, nodeIdx, span) {
+  for (let gx = span.x0; gx <= span.x1; gx++) {
+    for (let gy = span.y0; gy <= span.y1; gy++) {
+      const k = spatialKey(gx, gy);
+      let bucket = buckets.get(k);
+      if (!bucket) {
+        bucket = [];
+        buckets.set(k, bucket);
+      }
+      bucket.push(nodeIdx);
+    }
+  }
+}
+function removeSpan(buckets, nodeIdx, span) {
+  for (let gx = span.x0; gx <= span.x1; gx++) {
+    for (let gy = span.y0; gy <= span.y1; gy++) {
+      const k = spatialKey(gx, gy);
+      const bucket = buckets.get(k);
+      if (!bucket) continue;
+      const pos = bucket.indexOf(nodeIdx);
+      if (pos >= 0) {
+        const last2 = bucket.pop();
+        if (pos < bucket.length) bucket[pos] = last2;
+        if (bucket.length === 0) buckets.delete(k);
+      }
+    }
+  }
+}
+function buildSpatialIndex(nodes, cellSize = 160, hitPad = 8) {
+  const cs = Math.max(24, Number.isFinite(cellSize) ? cellSize : 160);
+  const invCellSize = 1 / cs;
+  const pad4 = Math.max(0, Number.isFinite(hitPad) ? hitPad : 8);
+  const buckets = /* @__PURE__ */ new Map();
+  const nodeCells = new Array(nodes.length);
+  for (let i = 0; i < nodes.length; i++) {
+    const span = spanForNode(nodes[i], invCellSize, pad4);
+    nodeCells[i] = span;
+    insertSpan(buckets, i, span);
+  }
+  return { cellSize: cs, invCellSize, hitPad: pad4, buckets, nodeCells, nodes };
+}
+function updateSpatialNode(index, nodeIdx) {
+  const v = index.nodes[nodeIdx];
+  if (!v) return;
+  const prev = index.nodeCells[nodeIdx];
+  const next = spanForNode(v, index.invCellSize, index.hitPad);
+  if (prev && prev.x0 === next.x0 && prev.x1 === next.x1 && prev.y0 === next.y0 && prev.y1 === next.y1) {
+    return;
+  }
+  if (prev) removeSpan(index.buckets, nodeIdx, prev);
+  index.nodeCells[nodeIdx] = next;
+  insertSpan(index.buckets, nodeIdx, next);
+}
+function querySpatialPoint(index, wx, wy, extraPad = 0) {
+  if (!Number.isFinite(wx) || !Number.isFinite(wy) || !index.nodes.length) return -1;
+  const pad4 = Math.max(0, Number.isFinite(extraPad) ? extraPad : 0);
+  const gx = Math.floor(wx * index.invCellSize);
+  const gy = Math.floor(wy * index.invCellSize);
+  const cellReach = pad4 > 0 ? Math.min(2, Math.ceil(pad4 * index.invCellSize)) : 0;
+  let bestIdx = -1;
+  let bestDistSq = Infinity;
+  for (let ox = -cellReach; ox <= cellReach; ox++) {
+    for (let oy = -cellReach; oy <= cellReach; oy++) {
+      const bucket = index.buckets.get(spatialKey(gx + ox, gy + oy));
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        const idx = bucket[i];
+        const v = index.nodes[idx];
+        if (!v) continue;
+        const r = (v.radius || 14) + index.hitPad + pad4;
+        const dx = wx - v.x;
+        const dy = wy - v.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= r * r && (d2 < bestDistSq || d2 === bestDistSq && idx > bestIdx)) {
+          bestDistSq = d2;
+          bestIdx = idx;
+        }
+      }
+    }
+  }
+  return bestIdx;
+}
+function computeVisibleBounds(vb, margin = 0) {
+  const m = Number.isFinite(margin) ? Math.max(0, margin) : 0;
+  return {
+    minX: vb.x - m,
+    maxX: vb.x + vb.w + m,
+    minY: vb.y - m,
+    maxY: vb.y + vb.h + m
+  };
+}
+function isEdgeInBounds(e, bounds, ctrl) {
+  let minX = e.a.x < e.b.x ? e.a.x : e.b.x;
+  let maxX = e.a.x > e.b.x ? e.a.x : e.b.x;
+  let minY = e.a.y < e.b.y ? e.a.y : e.b.y;
+  let maxY = e.a.y > e.b.y ? e.a.y : e.b.y;
+  const c = ctrl !== void 0 ? ctrl : edgeControlPoint(e);
+  if (c) {
+    if (c.cx < minX) minX = c.cx;
+    if (c.cx > maxX) maxX = c.cx;
+    if (c.cy < minY) minY = c.cy;
+    if (c.cy > maxY) maxY = c.cy;
+  }
+  return maxX >= bounds.minX && minX <= bounds.maxX && maxY >= bounds.minY && minY <= bounds.maxY;
+}
+var LABEL_EDGE_PAD_X = 8;
+var LABEL_EDGE_PAD_Y = 6;
+var LABEL_GAP_X = 8;
+var LABEL_GAP_Y = 6;
+function capText(v, maxChars) {
+  const chars = [...v];
+  return chars.length > maxChars ? chars.slice(0, maxChars).join("") + "\u2026" : v;
+}
+function shortLabelTitle(rawTitle, compact = false) {
+  return capText((rawTitle || "").replace(/\s+/g, " "), compact ? 6 : 9);
+}
+function computeLabelFontPx(scale, hugeGraph = false) {
+  return Math.max(
+    11,
+    Math.min(14, Math.round((hugeGraph ? 12.5 : 13.5) * Math.min(1.05, Math.max(0.84, Math.sqrt(scale)))))
+  );
+}
+function measureShortTitleMetrics(shortTitle, basePx) {
+  let textW3 = 0;
+  for (const ch of shortTitle) {
+    const cp = ch.codePointAt(0) ?? 0;
+    textW3 += cp <= 127 ? basePx * 0.6 : basePx;
+  }
+  const width = Math.max(48, Math.ceil(textW3 + 12));
+  const height = Math.ceil(basePx + 10);
+  return { width, height };
+}
+function estimateLabelMetrics(title3, basePx, compact = false) {
+  return measureShortTitleMetrics(shortLabelTitle(title3, compact), basePx);
+}
+function computeLabelBox(v, vb, canvasWidth, basePx, shortTitle, compact = false) {
+  const cw = Math.max(1, canvasWidth);
+  const scale = cw / Math.max(vb.w, 1e-6);
+  const sx = (v.x - vb.x) * scale;
+  const sy = (v.y - vb.y) * scale + Math.max((v.radius || 14) * scale + 8, 11);
+  const { width, height } = shortTitle !== void 0 ? measureShortTitleMetrics(shortTitle, basePx) : estimateLabelMetrics(v.title, basePx, compact);
+  const halfW = width * 0.5;
+  return {
+    x0: sx - halfW,
+    y0: sy,
+    x1: sx + halfW,
+    y1: sy + height,
+    width,
+    height
+  };
+}
+function selectVisibleLabels(params) {
+  const {
+    nodes,
+    visibleIndices,
+    vb,
+    canvasWidth,
+    canvasHeight,
+    labels: labels5,
+    selectedVertex,
+    hoveredVertex,
+    focusedMemberSet,
+    dimmedSet,
+    shortTitles,
+    compact = false,
+    hugeGraph = false
+  } = params;
+  const cw = Math.max(1, canvasWidth);
+  const ch = Math.max(1, canvasHeight);
+  const scale = cw / Math.max(vb.w, 1e-6);
+  const basePx = computeLabelFontPx(scale, hugeGraph);
+  const labelPos = (v) => ({
+    sx: (v.x - vb.x) * scale,
+    sy: (v.y - vb.y) * scale + Math.max((v.radius || 14) * scale + 8, 11)
+  });
+  const onScreen = (sx, sy) => sx >= -120 && sx <= cw + 120 && sy >= -40 && sy <= ch + 40;
+  if (!labels5) {
+    const out = [];
+    for (const idx of [hoveredVertex, selectedVertex]) {
+      if (idx < 0 || idx >= nodes.length || out.includes(idx)) continue;
+      const p = labelPos(nodes[idx]);
+      if (onScreen(p.sx, p.sy)) out.push(idx);
+    }
+    return out;
+  }
+  let cap3;
+  if (scale < 0.28) {
+    cap3 = cw < 520 ? 12 : cw < 860 ? 20 : 28;
+  } else if (scale < 0.72) {
+    cap3 = cw < 520 ? 45 : 120;
+  } else {
+    cap3 = cw < 520 ? 90 : 220;
+  }
+  const placed2 = [];
+  const picked = /* @__PURE__ */ new Set();
+  const result = [];
+  const tryAccept = (idx, force = false) => {
+    if (idx < 0 || idx >= nodes.length || picked.has(idx)) return false;
+    if (!force && result.length >= cap3) return false;
+    const v = nodes[idx];
+    const title3 = shortTitles ? shortTitles[idx] ?? "" : shortLabelTitle(v.title, compact);
+    if (!title3) return false;
+    const box = computeLabelBox(v, vb, cw, basePx, title3, compact);
+    if (force) {
+      const cx = (box.x0 + box.x1) * 0.5;
+      if (!onScreen(cx, box.y0)) return false;
+      let x0 = box.x0;
+      let x1 = box.x1;
+      if (cw >= box.width + LABEL_EDGE_PAD_X * 2) {
+        const halfW = box.width * 0.5;
+        const clampedCx = Math.max(LABEL_EDGE_PAD_X + halfW, Math.min(cw - LABEL_EDGE_PAD_X - halfW, cx));
+        x0 = clampedCx - halfW;
+        x1 = clampedCx + halfW;
+      }
+      placed2.push({ x0, y0: box.y0, x1, y1: box.y1 });
+      picked.add(idx);
+      result.push(idx);
+      return true;
+    }
+    if (box.x0 < LABEL_EDGE_PAD_X || box.x1 > cw - LABEL_EDGE_PAD_X || box.y0 < LABEL_EDGE_PAD_Y || box.y1 > ch - LABEL_EDGE_PAD_Y) {
+      return false;
+    }
+    for (let i = 0; i < placed2.length; i++) {
+      const p = placed2[i];
+      if (box.x0 < p.x1 + LABEL_GAP_X && box.x1 + LABEL_GAP_X > p.x0 && box.y0 < p.y1 + LABEL_GAP_Y && box.y1 + LABEL_GAP_Y > p.y0) {
+        return false;
+      }
+    }
+    placed2.push({ x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 });
+    picked.add(idx);
+    result.push(idx);
+    return true;
+  };
+  tryAccept(hoveredVertex, true);
+  tryAccept(selectedVertex, true);
+  const priorityCandidates = [];
+  const regularCandidates = [];
+  const dimmedCandidates = [];
+  let prevDeg = Infinity;
+  let regularAlreadyDesc = true;
+  for (let i = 0; i < visibleIndices.length; i++) {
+    const idx = visibleIndices[i];
+    if (picked.has(idx)) continue;
+    const v = nodes[idx];
+    if (!v) continue;
+    if (v.player || focusedMemberSet?.has(idx)) {
+      priorityCandidates.push(idx);
+    } else if (dimmedSet?.has(idx)) {
+      dimmedCandidates.push(idx);
+    } else {
+      if (v.degree > prevDeg) regularAlreadyDesc = false;
+      prevDeg = v.degree;
+      regularCandidates.push(idx);
+    }
+  }
+  const byDegreeDesc = (a, b) => nodes[b].degree - nodes[a].degree || a - b;
+  if (priorityCandidates.length > 1) priorityCandidates.sort(byDegreeDesc);
+  for (let i = 0; i < priorityCandidates.length && result.length < cap3; i++) {
+    tryAccept(priorityCandidates[i]);
+  }
+  if (result.length < cap3) {
+    if (!regularAlreadyDesc && regularCandidates.length > 1) {
+      regularCandidates.sort(byDegreeDesc);
+    }
+    for (let i = 0; i < regularCandidates.length && result.length < cap3; i++) {
+      tryAccept(regularCandidates[i]);
+    }
+  }
+  if (result.length < cap3 && scale >= 0.6 && dimmedCandidates.length) {
+    if (dimmedCandidates.length > 1) dimmedCandidates.sort(byDegreeDesc);
+    for (let i = 0; i < dimmedCandidates.length && result.length < cap3; i++) {
+      tryAccept(dimmedCandidates[i]);
+    }
+  }
+  return result;
+}
+var DARK_COMM_FALLBACK = ["#38b2ac", "#5a9cf8", "#f06e6e", "#52c788", "#977ef2", "#eb8c54", "#62b8e0", "#9bc254"];
+var LIGHT_COMM_FALLBACK = ["#0d7a74", "#2563c9", "#c23838", "#1c8551", "#6246c9", "#ba571c", "#1f749c", "#5b7d1a"];
+function readCssToken(style2, prop, fallback2) {
+  if (!style2) return fallback2;
+  try {
+    const raw2 = style2.getPropertyValue(prop);
+    const val = typeof raw2 === "string" ? raw2.trim() : "";
+    if (val && !val.includes("var(")) return val;
+  } catch {
+  }
+  return fallback2;
+}
+function sampleCanvasTheme(workEl, light) {
+  let st = null;
+  const gcs = typeof getComputedStyle === "function" ? getComputedStyle : typeof window !== "undefined" && typeof window.getComputedStyle === "function" ? window.getComputedStyle : null;
+  if (gcs && workEl) {
+    try {
+      st = gcs(workEl);
+    } catch {
+      st = null;
+    }
+  }
+  const commFallback = light ? LIGHT_COMM_FALLBACK : DARK_COMM_FALLBACK;
+  const comm = commFallback.map((fb, i) => readCssToken(st, `--cn-comm-${i}`, fb));
+  return {
+    bg: readCssToken(st, "--cn-bg", light ? "#f9fafb" : "#101219"),
+    pane: readCssToken(st, "--cn-pane", light ? "#ffffff" : "#171a24"),
+    text: readCssToken(st, "--cn-text", light ? "#202b3b" : "#f3f5fc"),
+    sub: readCssToken(st, "--cn-sub", light ? "#586779" : "#b3b9cf"),
+    wire: readCssToken(st, "--cn-wire", light ? "#69768c" : "#8b95b2"),
+    on: readCssToken(st, "--cn-on", light ? "#007d70" : "#b8b5ff"),
+    select: readCssToken(st, "--cn-select", light ? "#e1f6f0" : "#323152"),
+    packBase: readCssToken(st, "--cn-pack-base", light ? "#4e7ca8" : "#8bb4d8"),
+    idBody: readCssToken(st, "--cn-id-body", light ? "#b87414" : "#e5a94c"),
+    idMind: readCssToken(st, "--cn-id-mind", light ? "#a13a86" : "#d473b8"),
+    bridgeConflict: readCssToken(st, "--cn-bridge-conflict", light ? "#c23838" : "#ff7b7b"),
+    bridgeAlly: readCssToken(st, "--cn-bridge-ally", light ? "#1c8551" : "#6ee0b2"),
+    comm,
+    kind: {
+      Person: readCssToken(st, "--cn-node-person", "#e97550"),
+      Place: readCssToken(st, "--cn-node-place", "#31aa80"),
+      Organization: readCssToken(st, "--cn-node-org", "#388ac4"),
+      Arc: readCssToken(st, "--cn-node-arc", "#9271df"),
+      Event: readCssToken(st, "--cn-node-event", "#7a879b")
+    },
+    edgeCause: "#008c83",
+    edgeMotivates: "#dc8d35",
+    edgeAt: "#2ba379",
+    edgePart: "#9874d8",
+    edgePanel: "#008c83",
+    edgeShared: "#8965c7",
+    edgeNeutral: "#8c99ae",
+    fontFamily: readCssToken(st, "--ce-font", 'system-ui,"Segoe UI","Microsoft YaHei",sans-serif')
+  };
+}
+var DASH_NONE = [];
+var DASH_STD = [4, 4];
+var DASH_PACK = [5, 4];
+var DASH_SHARED = [6, 4];
+var DASH_NEUTRAL = [3, 5];
+var DASH_SAME_BODY = [9, 3, 2, 3];
+var DASH_LINKED_MIND = [2, 4];
+var DASH_CONFLICT = [6, 3];
+var DASH_PLAYER = [3, 4];
+var DASH_ID_RING = [4, 3];
+var NODE_DIM = 1;
+var NODE_SELECTED = 2;
+var NODE_HOVERED = 4;
+var NODE_COMM_FOCUS = 8;
+var EDGE_DIM = 1;
+var EDGE_HIGHLIGHT = 2;
+var EDGE_BRIDGE_ALLY = 4;
+var EDGE_BRIDGE_CONFLICT = 8;
+var BUCKET_DIM = 0;
+var BUCKET_DEFAULT = 1;
+var BUCKET_DASHED = 2;
+var BUCKET_CAUSE = 3;
+var BUCKET_MOTIVATES = 4;
+var BUCKET_AT = 5;
+var BUCKET_PART = 6;
+var BUCKET_PANEL = 7;
+var BUCKET_SHARED = 8;
+var BUCKET_NEUTRAL = 9;
+var BUCKET_PACKBASE = 10;
+var BUCKET_SAMEBODY = 11;
+var BUCKET_LINKEDMIND = 12;
+var BUCKET_BRIDGE_ALLY = 13;
+var BUCKET_BRIDGE_CONFLICT = 14;
+var BUCKET_COUNT = 15;
+function bucketForEdgeKey(key2) {
+  switch (key2) {
+    case "g_rel_cause":
+    case "g_rel_enables":
+      return BUCKET_CAUSE;
+    case "g_rel_motivates":
+      return BUCKET_MOTIVATES;
+    case "At":
+      return BUCKET_AT;
+    case "Part":
+      return BUCKET_PART;
+    case "Panel":
+      return BUCKET_PANEL;
+    case "Shared":
+      return BUCKET_SHARED;
+    case "Neutral":
+      return BUCKET_NEUTRAL;
+    case "PackBase":
+      return BUCKET_PACKBASE;
+    case "SameBody":
+      return BUCKET_SAMEBODY;
+    case "LinkedMind":
+      return BUCKET_LINKEDMIND;
+    case "Affected":
+    case "Future":
+    case "Ended":
+    case "Involves":
+      return BUCKET_DASHED;
+    default:
+      return BUCKET_DEFAULT;
+  }
+}
+function isBackgroundBucket(bucketId) {
+  return bucketId === BUCKET_DIM || bucketId === BUCKET_PACKBASE || bucketId === BUCKET_PART || bucketId === BUCKET_AT || bucketId === BUCKET_DASHED || bucketId === BUCKET_DEFAULT;
+}
+function traceRoundedRect(ctx2, x, y, w, h, r) {
+  const rx = Math.min(r, w * 0.5, h * 0.5);
+  ctx2.moveTo(x + rx, y);
+  ctx2.lineTo(x + w - rx, y);
+  ctx2.quadraticCurveTo(x + w, y, x + w, y + rx);
+  ctx2.lineTo(x + w, y + h - rx);
+  ctx2.quadraticCurveTo(x + w, y + h, x + w - rx, y + h);
+  ctx2.lineTo(x + rx, y + h);
+  ctx2.quadraticCurveTo(x, y + h, x, y + h - rx);
+  ctx2.lineTo(x, y + rx);
+  ctx2.quadraticCurveTo(x, y, x + rx, y);
+  ctx2.closePath();
+}
+function traceNodeShape(ctx2, v, fastLod, scale) {
+  const x = v.x;
+  const y = v.y;
+  const r = v.radius || 14;
+  if (fastLod && r * scale < 2) {
+    ctx2.rect(x - r, y - r, r * 2, r * 2);
+    return;
+  }
+  if (v.kind === "Person") {
+    ctx2.moveTo(x + r, y);
+    ctx2.arc(x, y, r, 0, Math.PI * 2);
+    return;
+  }
+  if (v.kind === "Event") {
+    const s = r * 0.8;
+    if (fastLod) {
+      ctx2.rect(x - s, y - s, s * 2, s * 2);
+    } else {
+      traceRoundedRect(ctx2, x - s, y - s, s * 2, s * 2, 5);
+    }
+    return;
+  }
+  if (v.kind === "Place") {
+    const s = r * 0.8;
+    if (fastLod) {
+      const d = s * Math.SQRT2;
+      ctx2.moveTo(x, y - d);
+      ctx2.lineTo(x + d, y);
+      ctx2.lineTo(x, y + d);
+      ctx2.lineTo(x - d, y);
+      ctx2.closePath();
+    } else {
+      ctx2.save();
+      ctx2.translate(x, y);
+      ctx2.rotate(Math.PI * 0.25);
+      traceRoundedRect(ctx2, -s, -s, s * 2, s * 2, 5);
+      ctx2.restore();
+    }
+    return;
+  }
+  if (v.kind === "Organization") {
+    ctx2.moveTo(x, y - r);
+    ctx2.lineTo(x + r, y - r * 0.35);
+    ctx2.lineTo(x + r * 0.65, y + r * 0.85);
+    ctx2.lineTo(x - r * 0.65, y + r * 0.85);
+    ctx2.lineTo(x - r, y - r * 0.35);
+    ctx2.closePath();
+    return;
+  }
+  const hr = r * 0.5;
+  const vr = r * 0.86;
+  ctx2.moveTo(x + r, y);
+  ctx2.lineTo(x + hr, y - vr);
+  ctx2.lineTo(x - hr, y - vr);
+  ctx2.lineTo(x - r, y);
+  ctx2.lineTo(x - hr, y + vr);
+  ctx2.lineTo(x + hr, y + vr);
+  ctx2.closePath();
+}
+function edgeEndAndTangent(e, ctrl) {
+  const dx = e.b.x - e.a.x;
+  const dy = e.b.y - e.a.y;
+  const dist = Math.max(1, Math.hypot(dx, dy));
+  const pull = (e.b.radius + 5) / dist;
+  const ex = e.b.x - dx * pull;
+  const ey = e.b.y - dy * pull;
+  if (ctrl) {
+    const tdx = ex - ctrl.cx;
+    const tdy = ey - ctrl.cy;
+    const td = Math.max(1, Math.hypot(tdx, tdy));
+    return { ex, ey, ux: tdx / td, uy: tdy / td };
+  }
+  return { ex, ey, ux: dx / dist, uy: dy / dist };
+}
+function traceArrowHead(ctx2, ex, ey, ux, uy, len = 7, halfW = 3.5) {
+  const bx = ex - ux * len;
+  const by = ey - uy * len;
+  const px = -uy * halfW;
+  const py = ux * halfW;
+  ctx2.moveTo(ex, ey);
+  ctx2.lineTo(bx + px, by + py);
+  ctx2.lineTo(bx - px, by - py);
+  ctx2.closePath();
+}
+function nowMs() {
+  return typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
+}
+function safeRaf(cb) {
+  if (typeof requestAnimationFrame === "function") return requestAnimationFrame(cb);
+  return setTimeout(() => cb(nowMs()), 16);
+}
+function safeCancelRaf(id2) {
+  if (!id2) return;
+  if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id2);
+  else clearTimeout(id2);
+}
+function normCommSlot(n) {
+  return Number.isFinite(n) ? (Math.trunc(n) % 8 + 8) % 8 : 0;
+}
+function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
+  const state3 = {
+    selectedVertex: initialState.selectedVertex ?? -1,
+    hoveredVertex: initialState.hoveredVertex ?? -1,
+    labels: !!initialState.labels,
+    light: !!initialState.light,
+    colorByCommunity: !!initialState.colorByCommunity,
+    people: !!initialState.people,
+    communityOverlay: initialState.communityOverlay
+  };
+  let destroyed = false;
+  let rafId = 0;
+  let interacting = false;
+  let settleTimer = null;
+  const INTERACT_SETTLE_MS = 110;
+  let cw = 1;
+  let ch = 1;
+  let dpr = 1;
+  let vb = { x: 0, y: 0, w: Math.max(1, net.width || 800), h: Math.max(1, net.height || 500) };
+  const stats = {
+    lastFrameMs: 0,
+    renderCount: 0,
+    culledNodes: 0,
+    drawnNodes: 0,
+    drawnEdges: 0,
+    drawnLabels: 0
+  };
+  let theme = sampleCanvasTheme(workEl, state3.light);
+  let spatial = buildSpatialIndex(net.nodes, 160, 8);
+  let nodeEntityId = [];
+  let nodeShortTitle = [];
+  let nodeDetailText = [];
+  let nodeDetailMuted = new Uint8Array(0);
+  let nodeHasId = new Uint8Array(0);
+  let edgeEndpoints = new Int32Array(0);
+  let edgeBaseBucket = new Uint8Array(0);
+  let incidentEdges = [];
+  let nodeMask = new Uint8Array(0);
+  let edgeMask = new Uint8Array(0);
+  let nodeCommSlot = new Int8Array(0);
+  const focusedMemberSet = /* @__PURE__ */ new Set();
+  const dimmedNodeSet = /* @__PURE__ */ new Set();
+  const visibleNodeIndices = [];
+  const edgeBuckets = Array.from({ length: BUCKET_COUNT }, () => []);
+  const highlightedEdges = [];
+  const normalArrowEdges = [];
+  const highlightedArrowEdges = [];
+  const specialNodes = [];
+  const batchedNodesByKey = /* @__PURE__ */ new Map();
+  function getCtx() {
+    try {
+      return typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+    } catch {
+      return null;
+    }
+  }
+  function measureCanvas() {
+    const parent = canvas.parentElement;
+    const rawW = canvas.clientWidth || parent?.clientWidth || Math.round(net.width) || 800;
+    const rawH = canvas.clientHeight || parent?.clientHeight || Math.round(net.height) || 500;
+    cw = Math.max(1, rawW);
+    ch = Math.max(1, rawH);
+    const rawDpr = typeof window !== "undefined" && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+    dpr = Math.min(rawDpr, 2);
+    const targetW = Math.max(1, Math.round(cw * dpr));
+    const targetH = Math.max(1, Math.round(ch * dpr));
+    if (canvas.width !== targetW) canvas.width = targetW;
+    if (canvas.height !== targetH) canvas.height = targetH;
+  }
+  function rebuildTopology() {
+    const n = net.nodes.length;
+    const m = net.edges.length;
+    const nodeMap = /* @__PURE__ */ new Map();
+    nodeEntityId = new Array(n);
+    nodeShortTitle = new Array(n);
+    nodeDetailText = new Array(n);
+    nodeDetailMuted = new Uint8Array(n);
+    nodeHasId = new Uint8Array(n);
+    incidentEdges = Array.from({ length: n }, () => []);
+    const titleCap = net.compact ? 6 : 9;
+    const captionCap = net.compact ? 7 : 10;
+    for (let i = 0; i < n; i++) {
+      const v = net.nodes[i];
+      nodeMap.set(v, i);
+      nodeEntityId[i] = vertexEntityId(v) ?? "";
+      nodeShortTitle[i] = capText(v.title.replace(/\s+/g, " "), titleCap);
+      const detail = v.player ? t("relPlayer") : v.caption || "";
+      if (detail) {
+        nodeDetailText[i] = capText(detail, captionCap);
+        nodeDetailMuted[i] = neutralBond(detail) ? 1 : 0;
+      } else {
+        nodeDetailText[i] = "";
+        nodeDetailMuted[i] = 0;
+      }
+    }
+    edgeEndpoints = new Int32Array(m * 2);
+    edgeBaseBucket = new Uint8Array(m);
+    for (let i = 0; i < m; i++) {
+      const e = net.edges[i];
+      const ai = nodeMap.get(e.a) ?? -1;
+      const bi = nodeMap.get(e.b) ?? -1;
+      edgeEndpoints[i * 2] = ai;
+      edgeEndpoints[i * 2 + 1] = bi;
+      edgeBaseBucket[i] = bucketForEdgeKey(e.key);
+      if (ai >= 0) incidentEdges[ai].push(i);
+      if (bi >= 0 && bi !== ai) incidentEdges[bi].push(i);
+      if (isIdentityEdgeKey(e.key)) {
+        if (ai >= 0) nodeHasId[ai] = 1;
+        if (bi >= 0) nodeHasId[bi] = 1;
+      }
+    }
+    nodeMask = new Uint8Array(n);
+    edgeMask = new Uint8Array(m);
+    nodeCommSlot = new Int8Array(n);
+    spatial = buildSpatialIndex(net.nodes, 160, 8);
+    recomputeVisualMasks();
+  }
+  function recomputeVisualMasks() {
+    const n = net.nodes.length;
+    const m = net.edges.length;
+    if (nodeMask.length !== n) nodeMask = new Uint8Array(n);
+    if (edgeMask.length !== m) edgeMask = new Uint8Array(m);
+    if (nodeCommSlot.length !== n) nodeCommSlot = new Int8Array(n);
+    nodeMask.fill(0);
+    edgeMask.fill(0);
+    focusedMemberSet.clear();
+    dimmedNodeSet.clear();
+    const overlay = state3.communityOverlay;
+    const colorOn = state3.people && state3.colorByCommunity && !!overlay?.hasCommunities;
+    if (colorOn && overlay) {
+      for (let i = 0; i < n; i++) {
+        const eid = nodeEntityId[i];
+        const slot = eid ? overlay.slotByEntity.get(eid) : void 0;
+        nodeCommSlot[i] = slot !== void 0 ? normCommSlot(slot) : -1;
+      }
+    } else {
+      nodeCommSlot.fill(-1);
+    }
+    if (state3.selectedVertex >= 0 && state3.selectedVertex < n) {
+      nodeMask[state3.selectedVertex] |= NODE_SELECTED;
+    }
+    if (state3.hoveredVertex >= 0 && state3.hoveredVertex < n) {
+      nodeMask[state3.hoveredVertex] |= NODE_HOVERED;
+    }
+    const activeIdx = state3.hoveredVertex >= 0 && state3.hoveredVertex < n ? state3.hoveredVertex : state3.selectedVertex >= 0 && state3.selectedVertex < n ? state3.selectedVertex : -1;
+    if (activeIdx >= 0) {
+      nodeMask.fill(NODE_DIM);
+      edgeMask.fill(EDGE_DIM);
+      nodeMask[activeIdx] &= ~NODE_DIM;
+      if (state3.selectedVertex >= 0 && state3.selectedVertex < n) nodeMask[state3.selectedVertex] |= NODE_SELECTED;
+      if (state3.hoveredVertex >= 0 && state3.hoveredVertex < n) nodeMask[state3.hoveredVertex] |= NODE_HOVERED;
+      const inc = incidentEdges[activeIdx] || [];
+      for (let k = 0; k < inc.length; k++) {
+        const ei = inc[k];
+        edgeMask[ei] = EDGE_HIGHLIGHT;
+        const ai = edgeEndpoints[ei * 2];
+        const bi = edgeEndpoints[ei * 2 + 1];
+        if (ai >= 0) nodeMask[ai] &= ~NODE_DIM;
+        if (bi >= 0) nodeMask[bi] &= ~NODE_DIM;
+      }
+      for (let i = 0; i < n; i++) {
+        if (nodeMask[i] & NODE_DIM) dimmedNodeSet.add(i);
+      }
+      return;
+    }
+    const focused = state3.people && overlay?.focused ? overlay.focused : null;
+    if (focused) {
+      for (let i = 0; i < n; i++) {
+        const eid = nodeEntityId[i];
+        if (eid && focused.memberIds.has(eid)) {
+          focusedMemberSet.add(i);
+          nodeMask[i] |= NODE_COMM_FOCUS;
+        }
+      }
+      const adjacentSet = /* @__PURE__ */ new Set();
+      for (let i = 0; i < m; i++) {
+        const ai = edgeEndpoints[i * 2];
+        const bi = edgeEndpoints[i * 2 + 1];
+        const aIn = ai >= 0 && focusedMemberSet.has(ai);
+        const bIn = bi >= 0 && focusedMemberSet.has(bi);
+        const touches = aIn || bIn;
+        const isCross = aIn !== bIn;
+        if (isCross) {
+          if (aIn && bi >= 0) adjacentSet.add(bi);
+          else if (bIn && ai >= 0) adjacentSet.add(ai);
+          const e = net.edges[i];
+          if (!isIdentityEdgeKey(e.key) && focused.bridgeKindByPair) {
+            const aEid = ai >= 0 ? nodeEntityId[ai] : "";
+            const bEid = bi >= 0 ? nodeEntityId[bi] : "";
+            if (aEid && bEid) {
+              const bk = focused.bridgeKindByPair.get(communityPairKey(aEid, bEid));
+              if (bk === "ally") edgeMask[i] |= EDGE_BRIDGE_ALLY;
+              else if (bk === "conflict") edgeMask[i] |= EDGE_BRIDGE_CONFLICT;
+            }
+          }
+        }
+        if (!touches) edgeMask[i] |= EDGE_DIM;
+      }
+      for (let i = 0; i < n; i++) {
+        if (!focusedMemberSet.has(i) && !adjacentSet.has(i)) {
+          nodeMask[i] |= NODE_DIM;
+          dimmedNodeSet.add(i);
+        }
+      }
+    }
+  }
+  function bucketStyle(bucketId) {
+    const large = net.largeGraph;
+    switch (bucketId) {
+      case BUCKET_DIM:
+        return { stroke: theme.wire, width: large ? 1.15 : 1.4, alpha: large ? 0.05 : 0.1, dash: DASH_NONE };
+      case BUCKET_CAUSE:
+        return { stroke: theme.edgeCause, width: large ? 1.55 : 2.4, alpha: large ? 0.24 : 0.78, dash: DASH_NONE };
+      case BUCKET_MOTIVATES:
+        return { stroke: theme.edgeMotivates, width: large ? 1.35 : 1.6, alpha: large ? 0.22 : 0.76, dash: DASH_NONE };
+      case BUCKET_AT:
+        return { stroke: theme.edgeAt, width: large ? 1.25 : 1.55, alpha: large ? 0.18 : 0.76, dash: DASH_NONE };
+      case BUCKET_PART:
+        return { stroke: theme.edgePart, width: large ? 1.25 : 1.55, alpha: large ? 0.18 : 0.76, dash: DASH_STD };
+      case BUCKET_PANEL:
+        return { stroke: theme.edgePanel, width: large ? 1.65 : 2.6, alpha: large ? 0.26 : 0.82, dash: DASH_NONE };
+      case BUCKET_SHARED:
+        return { stroke: theme.edgeShared, width: large ? 1.25 : 1.55, alpha: large ? 0.18 : 0.76, dash: DASH_SHARED };
+      case BUCKET_NEUTRAL:
+        return { stroke: theme.edgeNeutral, width: large ? 1.2 : 1.5, alpha: large ? 0.16 : 0.72, dash: DASH_NEUTRAL };
+      case BUCKET_PACKBASE:
+        return { stroke: theme.packBase, width: large ? 1.25 : 1.55, alpha: large ? 0.14 : 0.76, dash: DASH_PACK };
+      case BUCKET_SAMEBODY:
+        return { stroke: theme.idBody, width: large ? 2 : 2.2, alpha: large ? 0.48 : 0.92, dash: DASH_SAME_BODY };
+      case BUCKET_LINKEDMIND:
+        return { stroke: theme.idMind, width: large ? 2 : 2.2, alpha: large ? 0.48 : 0.92, dash: DASH_LINKED_MIND, lineCap: "round" };
+      case BUCKET_BRIDGE_ALLY:
+        return { stroke: theme.bridgeAlly, width: large ? 1.9 : 1.8, alpha: large ? 0.78 : 0.75, dash: DASH_NONE };
+      case BUCKET_BRIDGE_CONFLICT:
+        return { stroke: theme.bridgeConflict, width: large ? 2.1 : 1.9, alpha: large ? 0.82 : 0.78, dash: DASH_CONFLICT };
+      case BUCKET_DASHED:
+        return { stroke: theme.wire, width: large ? 1.2 : 1.55, alpha: large ? 0.16 : 0.76, dash: DASH_STD };
+      case BUCKET_DEFAULT:
+      default:
+        return { stroke: theme.wire, width: large ? 1.25 : 1.55, alpha: large ? 0.16 : 0.76, dash: DASH_NONE };
+    }
+  }
+  function strokeEdgePath(ctx2, e) {
+    const ctrl = edgeControlPoint(e);
+    const { ex, ey } = edgeEndAndTangent(e, ctrl);
+    ctx2.moveTo(e.a.x, e.a.y);
+    if (ctrl) ctx2.quadraticCurveTo(ctrl.cx, ctrl.cy, ex, ey);
+    else ctx2.lineTo(ex, ey);
+  }
+  function nodeFillColor(i, v) {
+    const slot = nodeCommSlot[i];
+    if (slot >= 0 && slot < theme.comm.length) return theme.comm[slot];
+    return theme.kind[v.kind] || theme.kind.Event;
+  }
+  function renderFrame(allowTransientDegrade) {
+    if (destroyed) return;
+    if (rafId) {
+      safeCancelRaf(rafId);
+      rafId = 0;
+    }
+    const t0 = nowMs();
+    const ctx2 = getCtx();
+    if (!ctx2) {
+      stats.renderCount++;
+      stats.lastFrameMs = nowMs() - t0;
+      return;
+    }
+    const scale = cw / Math.max(vb.w, 1e-6);
+    const fastLod = scale < 0.32;
+    const drawArrows = scale >= 0.35;
+    const cullMargin = 90 / Math.max(scale, 0.05);
+    const bounds = computeVisibleBounds(vb, cullMargin);
+    const edges = net.edges;
+    const skipBgNet = allowTransientDegrade && interacting && scale < 0.22 && edges.length > 2500;
+    const minEdgeLenSqWorld = fastLod ? (2.5 / Math.max(scale, 1e-6)) ** 2 : 0;
+    ctx2.setTransform(1, 0, 0, 1, 0, 0);
+    ctx2.clearRect(0, 0, canvas.width, canvas.height);
+    ctx2.setTransform(dpr * scale, 0, 0, dpr * scale, -vb.x * dpr * scale, -vb.y * dpr * scale);
+    ctx2.lineJoin = "round";
+    ctx2.lineCap = "butt";
+    for (let b = 0; b < BUCKET_COUNT; b++) edgeBuckets[b].length = 0;
+    highlightedEdges.length = 0;
+    normalArrowEdges.length = 0;
+    highlightedArrowEdges.length = 0;
+    let drawnEdges = 0;
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i];
+      const mask = edgeMask[i];
+      const isHighlight = (mask & EDGE_HIGHLIGHT) !== 0;
+      const ctrl = (!fastLod || isHighlight) && e.curve ? edgeControlPoint(e) : null;
+      if (!isEdgeInBounds(e, bounds, ctrl)) continue;
+      if (isHighlight) {
+        drawnEdges++;
+        highlightedEdges.push(i);
+        if (e.directed) highlightedArrowEdges.push(i);
+        continue;
+      }
+      if (fastLod) {
+        const dx = e.b.x - e.a.x;
+        const dy = e.b.y - e.a.y;
+        if (dx * dx + dy * dy < minEdgeLenSqWorld) continue;
+      }
+      if (mask & EDGE_DIM) {
+        if (skipBgNet) continue;
+        drawnEdges++;
+        edgeBuckets[BUCKET_DIM].push(i);
+        continue;
+      }
+      let bucket = edgeBaseBucket[i];
+      if (mask & EDGE_BRIDGE_CONFLICT) bucket = BUCKET_BRIDGE_CONFLICT;
+      else if (mask & EDGE_BRIDGE_ALLY) bucket = BUCKET_BRIDGE_ALLY;
+      if (skipBgNet && isBackgroundBucket(bucket)) continue;
+      drawnEdges++;
+      edgeBuckets[bucket].push(i);
+      if (drawArrows && e.directed) normalArrowEdges.push(i);
+    }
+    const drawIdentityAura = (indices, stroke, width, alpha) => {
+      if (!indices.length) return;
+      ctx2.save();
+      ctx2.strokeStyle = stroke;
+      ctx2.lineWidth = width;
+      ctx2.globalAlpha = alpha;
+      ctx2.setLineDash(DASH_NONE);
+      ctx2.lineCap = "round";
+      ctx2.beginPath();
+      if (fastLod) {
+        for (let k = 0; k < indices.length; k++) {
+          const e = edges[indices[k]];
+          ctx2.moveTo(e.a.x, e.a.y);
+          ctx2.lineTo(e.b.x, e.b.y);
+        }
+      } else {
+        for (let k = 0; k < indices.length; k++) strokeEdgePath(ctx2, edges[indices[k]]);
+      }
+      ctx2.stroke();
+      ctx2.restore();
+    };
+    if (edgeBuckets[BUCKET_SAMEBODY].length) {
+      drawIdentityAura(edgeBuckets[BUCKET_SAMEBODY], theme.idBody, 5.5, net.largeGraph ? 0.12 : 0.22);
+    }
+    if (edgeBuckets[BUCKET_LINKEDMIND].length) {
+      drawIdentityAura(edgeBuckets[BUCKET_LINKEDMIND], theme.idMind, 5, net.largeGraph ? 0.12 : 0.2);
+    }
+    for (let b = 0; b < BUCKET_COUNT; b++) {
+      const list2 = edgeBuckets[b];
+      if (!list2.length) continue;
+      const st = bucketStyle(b);
+      const keepDashInFastLod = scale >= 0.18 && (b === BUCKET_SAMEBODY || b === BUCKET_LINKEDMIND || b === BUCKET_BRIDGE_CONFLICT);
+      const dash = fastLod && !keepDashInFastLod ? DASH_NONE : st.dash;
+      ctx2.strokeStyle = st.stroke;
+      ctx2.lineWidth = st.width;
+      ctx2.globalAlpha = st.alpha;
+      ctx2.setLineDash(dash);
+      ctx2.lineCap = fastLod && !keepDashInFastLod ? "butt" : st.lineCap || "butt";
+      ctx2.beginPath();
+      if (fastLod) {
+        for (let k = 0; k < list2.length; k++) {
+          const e = edges[list2[k]];
+          ctx2.moveTo(e.a.x, e.a.y);
+          ctx2.lineTo(e.b.x, e.b.y);
+        }
+      } else {
+        for (let k = 0; k < list2.length; k++) strokeEdgePath(ctx2, edges[list2[k]]);
+      }
+      ctx2.stroke();
+    }
+    if (normalArrowEdges.length) {
+      ctx2.setLineDash(DASH_NONE);
+      ctx2.fillStyle = theme.sub;
+      ctx2.globalAlpha = net.largeGraph ? 0.35 : 0.78;
+      ctx2.beginPath();
+      for (let k = 0; k < normalArrowEdges.length; k++) {
+        const e = edges[normalArrowEdges[k]];
+        const { ex, ey, ux, uy } = edgeEndAndTangent(e, e.curve ? edgeControlPoint(e) : null);
+        traceArrowHead(ctx2, ex, ey, ux, uy);
+      }
+      ctx2.fill();
+    }
+    if (highlightedEdges.length) {
+      for (let k = 0; k < highlightedEdges.length; k++) {
+        const ei = highlightedEdges[k];
+        const e = edges[ei];
+        const mask = edgeMask[ei];
+        const isSB = e.key === "SameBody";
+        const isLM = e.key === "LinkedMind";
+        if (isSB || isLM) {
+          ctx2.strokeStyle = isSB ? theme.idBody : theme.idMind;
+          ctx2.lineWidth = isSB ? 5.5 : 5;
+          ctx2.globalAlpha = 0.34;
+          ctx2.setLineDash(DASH_NONE);
+          ctx2.lineCap = "round";
+          ctx2.beginPath();
+          strokeEdgePath(ctx2, e);
+          ctx2.stroke();
+        }
+        ctx2.globalAlpha = 1;
+        ctx2.lineCap = isLM ? "round" : "butt";
+        if (isSB) {
+          ctx2.strokeStyle = theme.idBody;
+          ctx2.lineWidth = 2.8;
+          ctx2.setLineDash(DASH_SAME_BODY);
+        } else if (isLM) {
+          ctx2.strokeStyle = theme.idMind;
+          ctx2.lineWidth = 2.8;
+          ctx2.setLineDash(DASH_LINKED_MIND);
+        } else if (mask & EDGE_BRIDGE_CONFLICT) {
+          ctx2.strokeStyle = theme.bridgeConflict;
+          ctx2.lineWidth = 2.6;
+          ctx2.setLineDash(DASH_CONFLICT);
+        } else if (mask & EDGE_BRIDGE_ALLY) {
+          ctx2.strokeStyle = theme.bridgeAlly;
+          ctx2.lineWidth = 2.5;
+          ctx2.setLineDash(DASH_NONE);
+        } else {
+          ctx2.strokeStyle = theme.on;
+          ctx2.lineWidth = 2.6;
+          const baseB = edgeBaseBucket[ei];
+          ctx2.setLineDash(bucketStyle(baseB).dash);
+        }
+        ctx2.beginPath();
+        strokeEdgePath(ctx2, e);
+        ctx2.stroke();
+      }
+      if (highlightedArrowEdges.length) {
+        ctx2.setLineDash(DASH_NONE);
+        ctx2.fillStyle = theme.on;
+        ctx2.globalAlpha = 1;
+        ctx2.beginPath();
+        for (let k = 0; k < highlightedArrowEdges.length; k++) {
+          const e = edges[highlightedArrowEdges[k]];
+          const { ex, ey, ux, uy } = edgeEndAndTangent(e, e.curve ? edgeControlPoint(e) : null);
+          traceArrowHead(ctx2, ex, ey, ux, uy, 8, 4);
+        }
+        ctx2.fill();
+      }
+    }
+    visibleNodeIndices.length = 0;
+    specialNodes.length = 0;
+    for (const arr of batchedNodesByKey.values()) arr.length = 0;
+    let culledNodes = 0;
+    const nodes = net.nodes;
+    for (let i = 0; i < nodes.length; i++) {
+      const v = nodes[i];
+      const padR = (v.radius || 14) + 12;
+      if (v.x + padR < bounds.minX || v.x - padR > bounds.maxX || v.y + padR < bounds.minY || v.y - padR > bounds.maxY) {
+        culledNodes++;
+        continue;
+      }
+      visibleNodeIndices.push(i);
+      const mask = nodeMask[i];
+      const isSpecial = !!v.player || nodeHasId[i] === 1 || (mask & (NODE_SELECTED | NODE_HOVERED | NODE_COMM_FOCUS)) !== 0 || v.kind === "Place" && !fastLod;
+      if (isSpecial) {
+        specialNodes.push(i);
+      } else {
+        const dimBit = mask & NODE_DIM ? "1" : "0";
+        const fill = nodeFillColor(i, v);
+        const batchKey = `${dimBit}|${fill}`;
+        let list2 = batchedNodesByKey.get(batchKey);
+        if (!list2) {
+          list2 = [];
+          batchedNodesByKey.set(batchKey, list2);
+        }
+        list2.push(i);
+      }
+    }
+    ctx2.setLineDash(DASH_NONE);
+    ctx2.lineCap = "butt";
+    ctx2.strokeStyle = theme.pane;
+    ctx2.lineWidth = 1.8;
+    for (const dimPass of ["1", "0"]) {
+      ctx2.globalAlpha = dimPass === "1" ? 0.16 : 1;
+      for (const [batchKey, list2] of batchedNodesByKey) {
+        if (!list2.length || batchKey[0] !== dimPass) continue;
+        ctx2.fillStyle = batchKey.slice(2);
+        ctx2.beginPath();
+        for (let k = 0; k < list2.length; k++) {
+          traceNodeShape(ctx2, nodes[list2[k]], fastLod, scale);
+        }
+        ctx2.fill();
+        if (!fastLod || scale >= 0.18) ctx2.stroke();
+      }
+    }
+    for (let k = 0; k < specialNodes.length; k++) {
+      const i = specialNodes[k];
+      const v = nodes[i];
+      const mask = nodeMask[i];
+      const isSelected = (mask & NODE_SELECTED) !== 0;
+      const isHovered = (mask & NODE_HOVERED) !== 0;
+      const isFocus = (mask & NODE_COMM_FOCUS) !== 0;
+      const isDim = (mask & NODE_DIM) !== 0 && !isSelected && !isHovered;
+      const r = v.radius || 14;
+      ctx2.globalAlpha = isDim ? 0.16 : 1;
+      if (isSelected || isHovered) {
+        ctx2.fillStyle = theme.select;
+        ctx2.strokeStyle = theme.on;
+        ctx2.lineWidth = 2;
+        ctx2.setLineDash(DASH_NONE);
+        ctx2.beginPath();
+        ctx2.arc(v.x, v.y, r + 8, 0, Math.PI * 2);
+        ctx2.fill();
+        ctx2.stroke();
+      } else if (v.player) {
+        ctx2.strokeStyle = theme.on;
+        ctx2.lineWidth = 2;
+        ctx2.setLineDash(DASH_PLAYER);
+        ctx2.beginPath();
+        ctx2.arc(v.x, v.y, r + 8, 0, Math.PI * 2);
+        ctx2.stroke();
+      }
+      if (nodeHasId[i] === 1) {
+        ctx2.save();
+        ctx2.strokeStyle = theme.idBody;
+        ctx2.lineWidth = isSelected ? 1.8 : 1.4;
+        ctx2.globalAlpha = isDim ? 0.14 : isSelected ? 1 : 0.68;
+        ctx2.setLineDash(DASH_ID_RING);
+        ctx2.beginPath();
+        ctx2.arc(v.x, v.y, r + 4.5, 0, Math.PI * 2);
+        ctx2.stroke();
+        ctx2.restore();
+      }
+      ctx2.fillStyle = nodeFillColor(i, v);
+      ctx2.strokeStyle = isFocus ? state3.light ? theme.text : theme.on : theme.pane;
+      ctx2.lineWidth = isFocus ? 2.6 : 1.8;
+      ctx2.setLineDash(DASH_NONE);
+      ctx2.beginPath();
+      traceNodeShape(ctx2, v, fastLod, scale);
+      ctx2.fill();
+      ctx2.stroke();
+    }
+    const labelIndices = selectVisibleLabels({
+      nodes,
+      visibleIndices: visibleNodeIndices,
+      vb,
+      canvasWidth: cw,
+      canvasHeight: ch,
+      labels: state3.labels,
+      selectedVertex: state3.selectedVertex,
+      hoveredVertex: state3.hoveredVertex,
+      focusedMemberSet: focusedMemberSet.size ? focusedMemberSet : null,
+      dimmedSet: dimmedNodeSet.size ? dimmedNodeSet : null,
+      shortTitles: nodeShortTitle,
+      compact: net.compact,
+      hugeGraph: net.hugeGraph
+    });
+    if (labelIndices.length) {
+      ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx2.setLineDash(DASH_NONE);
+      ctx2.textAlign = "center";
+      ctx2.textBaseline = "top";
+      ctx2.lineJoin = "round";
+      const basePx = computeLabelFontPx(scale, net.hugeGraph);
+      const regularFont = `500 ${basePx}px ${theme.fontFamily}`;
+      const boldFont = `650 ${basePx + (scale >= 0.45 ? 1 : 0)}px ${theme.fontFamily}`;
+      const capPx = Math.max(10, basePx - 1.5);
+      const captionFont = `600 ${capPx}px ${theme.fontFamily}`;
+      const captionMutedFont = `400 ${capPx}px ${theme.fontFamily}`;
+      const showCaptions = scale >= 0.35;
+      for (let k = 0; k < labelIndices.length; k++) {
+        const i = labelIndices[k];
+        const v = nodes[i];
+        const mask = nodeMask[i];
+        const isSelected = (mask & NODE_SELECTED) !== 0;
+        const isHovered = (mask & NODE_HOVERED) !== 0;
+        const isDim = (mask & NODE_DIM) !== 0 && !isSelected && !isHovered;
+        const title3 = nodeShortTitle[i];
+        if (!title3) continue;
+        let sx = (v.x - vb.x) * scale;
+        const sy = (v.y - vb.y) * scale + Math.max((v.radius || 14) * scale + 8, 11);
+        if (isSelected || isHovered) {
+          const { width } = measureShortTitleMetrics(title3, basePx);
+          if (cw >= width + LABEL_EDGE_PAD_X * 2) {
+            const halfW = width * 0.5;
+            sx = Math.max(LABEL_EDGE_PAD_X + halfW, Math.min(cw - LABEL_EDGE_PAD_X - halfW, sx));
+          }
+        }
+        ctx2.globalAlpha = isDim ? 0.35 : 1;
+        ctx2.font = isSelected || isHovered || v.kind === "Person" ? boldFont : regularFont;
+        ctx2.strokeStyle = theme.bg;
+        ctx2.lineWidth = 3.8;
+        ctx2.strokeText(title3, sx, sy);
+        ctx2.fillStyle = isSelected ? theme.on : theme.text;
+        ctx2.fillText(title3, sx, sy);
+        const detail = nodeDetailText[i];
+        if (detail && (showCaptions || isSelected || isHovered)) {
+          const muted2 = nodeDetailMuted[i] === 1;
+          ctx2.font = muted2 ? captionMutedFont : captionFont;
+          ctx2.lineWidth = 3.2;
+          const cy = sy + basePx + 3;
+          ctx2.strokeText(detail, sx, cy);
+          ctx2.fillStyle = muted2 ? theme.sub : theme.on;
+          ctx2.fillText(detail, sx, cy);
+        }
+      }
+    }
+    ctx2.globalAlpha = 1;
+    stats.renderCount++;
+    stats.culledNodes = culledNodes;
+    stats.drawnNodes = visibleNodeIndices.length;
+    stats.drawnEdges = drawnEdges;
+    stats.drawnLabels = labelIndices.length;
+    stats.lastFrameMs = nowMs() - t0;
+  }
+  function clearSettleTimer() {
+    if (settleTimer !== null) {
+      clearTimeout(settleTimer);
+      settleTimer = null;
+    }
+  }
+  function markInteracting() {
+    if (destroyed) return;
+    interacting = true;
+    clearSettleTimer();
+    settleTimer = setTimeout(() => {
+      settleTimer = null;
+      if (destroyed) return;
+      interacting = false;
+      scheduleRender();
+    }, INTERACT_SETTLE_MS);
+  }
+  function renderNow() {
+    if (destroyed) return;
+    if (!dragged) {
+      interacting = false;
+      clearSettleTimer();
+    }
+    renderFrame(false);
+  }
+  function scheduleRender() {
+    if (destroyed || rafId) return;
+    rafId = safeRaf(() => {
+      rafId = 0;
+      renderFrame(true);
+    });
+  }
+  function computeFitViewBox() {
+    const W2 = Math.max(1, net.width || cw);
+    const H3 = Math.max(1, net.height || ch);
+    const k = Math.max(W2 / cw, H3 / ch, 0.05);
+    return { x: (W2 - cw * k) / 2, y: (H3 - ch * k) / 2, w: cw * k, h: ch * k };
+  }
+  function setViewBox(nextVb) {
+    if (!nextVb || !Number.isFinite(nextVb.x) || !Number.isFinite(nextVb.y) || !Number.isFinite(nextVb.w) || !Number.isFinite(nextVb.h) || nextVb.w <= 0 || nextVb.h <= 0) {
+      return;
+    }
+    vb = { x: nextVb.x, y: nextVb.y, w: nextVb.w, h: nextVb.h };
+    markInteracting();
+    scheduleRender();
+  }
+  function getViewBox() {
+    return { ...vb };
+  }
+  function fit() {
+    measureCanvas();
+    vb = computeFitViewBox();
+    interacting = false;
+    clearSettleTimer();
+    callbacks.onViewBoxChange({ ...vb });
+    scheduleRender();
+    return { ...vb };
+  }
+  function zoom(factor, clientX, clientY) {
+    if (!Number.isFinite(factor) || factor <= 0) return { ...vb };
+    const W2 = Math.max(1, net.width || cw);
+    const H3 = Math.max(1, net.height || ch);
+    let ax = cw * 0.5;
+    let ay = ch * 0.5;
+    if (clientX !== void 0 && clientY !== void 0) {
+      const rect = canvas.getBoundingClientRect();
+      ax = clientX - rect.left;
+      ay = clientY - rect.top;
+    }
+    const k = vb.w / cw;
+    const minK = 0.25;
+    const maxK = Math.max(W2 / cw, H3 / ch, 1) * 1.4;
+    const next = Math.max(minK, Math.min(k * factor, maxK));
+    if (!Number.isFinite(next) || next <= 0) return { ...vb };
+    vb = {
+      x: vb.x + ax * (k - next),
+      y: vb.y + ay * (k - next),
+      w: cw * next,
+      h: ch * next
+    };
+    markInteracting();
+    callbacks.onViewBoxChange({ ...vb });
+    scheduleRender();
+    return { ...vb };
+  }
+  function centerVertex(index) {
+    const v = net.nodes[index];
+    if (!v) return { ...vb };
+    measureCanvas();
+    const curK = vb.w / cw;
+    const targetK = !Number.isFinite(curK) || curK <= 0 || curK > 1.25 ? 1.05 : Math.max(0.45, curK);
+    const w = cw * targetK;
+    const h = ch * targetK;
+    vb = { x: v.x - w * 0.5, y: v.y - h * 0.5, w, h };
+    interacting = false;
+    clearSettleTimer();
+    callbacks.onViewBoxChange({ ...vb });
+    scheduleRender();
+    return { ...vb };
+  }
+  function centerCommunity(memberIds) {
+    if (!memberIds || !memberIds.size) return { ...vb };
+    measureCanvas();
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let count2 = 0;
+    for (let i = 0; i < net.nodes.length; i++) {
+      const eid = nodeEntityId[i];
+      if (!eid || !memberIds.has(eid)) continue;
+      const v = net.nodes[i];
+      const r = v.radius || 18;
+      if (v.x - r < minX) minX = v.x - r;
+      if (v.x + r > maxX) maxX = v.x + r;
+      if (v.y - r < minY) minY = v.y - r;
+      if (v.y + r + 38 > maxY) maxY = v.y + r + 38;
+      count2++;
+    }
+    if (!count2) return { ...vb };
+    const pad4 = 96;
+    const boxW = Math.max(260, maxX - minX + pad4 * 2);
+    const boxH = Math.max(200, maxY - minY + pad4 * 2);
+    const scale = Math.max(0.55, boxW / cw, boxH / ch);
+    const w = cw * scale;
+    const h = ch * scale;
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    vb = { x: cx - w * 0.5, y: cy - h * 0.5, w, h };
+    interacting = false;
+    clearSettleTimer();
+    callbacks.onViewBoxChange({ ...vb });
+    scheduleRender();
+    return { ...vb };
+  }
+  function updateState(patch) {
+    const prevLight = state3.light;
+    let masksDirty = false;
+    if (patch.selectedVertex !== void 0 && patch.selectedVertex !== state3.selectedVertex) {
+      state3.selectedVertex = patch.selectedVertex;
+      masksDirty = true;
+    }
+    if (patch.hoveredVertex !== void 0 && patch.hoveredVertex !== state3.hoveredVertex) {
+      state3.hoveredVertex = patch.hoveredVertex;
+      masksDirty = true;
+    }
+    if (patch.labels !== void 0) state3.labels = !!patch.labels;
+    if (patch.light !== void 0) state3.light = !!patch.light;
+    if (patch.colorByCommunity !== void 0 && patch.colorByCommunity !== state3.colorByCommunity) {
+      state3.colorByCommunity = !!patch.colorByCommunity;
+      masksDirty = true;
+    }
+    if (patch.people !== void 0 && patch.people !== state3.people) {
+      state3.people = !!patch.people;
+      masksDirty = true;
+    }
+    if ("communityOverlay" in patch) {
+      state3.communityOverlay = patch.communityOverlay;
+      masksDirty = true;
+    }
+    if (state3.light !== prevLight) {
+      theme = sampleCanvasTheme(workEl, state3.light);
+    }
+    if (masksDirty) recomputeVisualMasks();
+    scheduleRender();
+  }
+  function refreshTheme() {
+    theme = sampleCanvasTheme(workEl, state3.light);
+    scheduleRender();
+  }
+  function syncLayout() {
+    rebuildTopology();
+    scheduleRender();
+  }
+  function resize() {
+    const prevCw = cw;
+    const prevK = vb.w / Math.max(prevCw, 1);
+    measureCanvas();
+    if (Number.isFinite(prevK) && prevK > 0) {
+      vb = { ...vb, w: cw * prevK, h: ch * prevK };
+    }
+    scheduleRender();
+  }
+  function hitTestWorld(wx, wy) {
+    const scale = cw / Math.max(vb.w, 1e-6);
+    const extraPad = scale < 0.7 ? Math.min(28, 10 / Math.max(scale, 0.15)) : 0;
+    return querySpatialPoint(spatial, wx, wy, extraPad);
+  }
+  function getStats() {
+    return { ...stats };
+  }
+  const pointers = /* @__PURE__ */ new Map();
+  let draggingNode = -1;
+  let downHitNode = -1;
+  let dragged = false;
+  const pinchDistance = () => {
+    if (pointers.size < 2) return 0;
+    const it = pointers.values();
+    const a = it.next().value;
+    const b = it.next().value;
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const clientToWorld = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    return {
+      wx: vb.x + sx / cw * vb.w,
+      wy: vb.y + sy / ch * vb.h
+    };
+  };
+  const tryCapture = (id2) => {
+    try {
+      canvas.setPointerCapture?.(id2);
+    } catch {
+    }
+  };
+  const onPointerDown = (e) => {
+    if (destroyed || e.button !== 0 || pointers.size >= 2) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
+    if (pointers.size === 1) {
+      const { wx, wy } = clientToWorld(e.clientX, e.clientY);
+      downHitNode = hitTestWorld(wx, wy);
+      draggingNode = downHitNode;
+      dragged = false;
+      if (draggingNode >= 0) {
+        interacting = false;
+        clearSettleTimer();
+      }
+    } else {
+      downHitNode = -1;
+      draggingNode = -1;
+      dragged = true;
+      canvas.dataset.dragging = "true";
+      for (const id2 of pointers.keys()) tryCapture(id2);
+    }
+  };
+  const onPointerMove = (e) => {
+    if (destroyed) return;
+    const prev = pointers.get(e.pointerId);
+    if (prev) {
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      if (!dragged && Math.hypot(e.clientX - prev.startX, e.clientY - prev.startY) < 5) return;
+      if (!dragged) {
+        dragged = true;
+        canvas.dataset.dragging = "true";
+        if (!canvas.hasPointerCapture?.(e.pointerId)) tryCapture(e.pointerId);
+      }
+      const prevDist = pinchDistance();
+      prev.x = e.clientX;
+      prev.y = e.clientY;
+      if (draggingNode >= 0 && pointers.size === 1) {
+        const v = net.nodes[draggingNode];
+        if (v) {
+          v.x += dx * (vb.w / cw);
+          v.y += dy * (vb.h / ch);
+          updateSpatialNode(spatial, draggingNode);
+          scheduleRender();
+        }
+        return;
+      }
+      const k = vb.w / cw / pointers.size;
+      vb.x -= dx * k;
+      vb.y -= dy * k;
+      if (pointers.size === 2) {
+        const nextDist = pinchDistance();
+        if (prevDist > 1 && nextDist > 1) {
+          const it = pointers.values();
+          const a = it.next().value;
+          const b = it.next().value;
+          zoom(prevDist / nextDist, (a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+          return;
+        }
+      }
+      markInteracting();
+      callbacks.onViewBoxChange({ ...vb });
+      scheduleRender();
+      return;
+    }
+    if (e.pointerType !== "mouse" || e.buttons) return;
+    const { wx, wy } = clientToWorld(e.clientX, e.clientY);
+    const idx = hitTestWorld(wx, wy);
+    if (idx !== state3.hoveredVertex) {
+      state3.hoveredVertex = idx;
+      canvas.dataset.hover = idx >= 0 ? "true" : "false";
+      recomputeVisualMasks();
+      callbacks.onHoverChange?.(idx);
+      scheduleRender();
+    }
+  };
+  const resetPointerState = () => {
+    pointers.clear();
+    draggingNode = -1;
+    downHitNode = -1;
+    dragged = false;
+    canvas.dataset.dragging = "false";
+  };
+  const onPointerUp = (e) => {
+    if (destroyed || !pointers.has(e.pointerId)) return;
+    const wasDragged = dragged;
+    const wasDraggingNode = draggingNode;
+    const wasDownHit = downHitNode;
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) {
+      resetPointerState();
+      if (wasDragged) {
+        if (wasDraggingNode >= 0) callbacks.onDragEnd?.(wasDraggingNode);
+      } else if (wasDownHit >= 0) {
+        callbacks.onSelectVertex(wasDownHit);
+      } else {
+        callbacks.onClearSelection();
+      }
+    }
+  };
+  const onPointerCancel = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) resetPointerState();
+  };
+  const onLostPointerCapture = (e) => {
+    if (e.target === canvas) onPointerCancel(e);
+  };
+  const onPointerLeave = (e) => {
+    if (!canvas.hasPointerCapture?.(e.pointerId)) {
+      pointers.delete(e.pointerId);
+      if (pointers.size === 0) resetPointerState();
+    }
+    if (pointers.size === 0 && state3.hoveredVertex >= 0) {
+      state3.hoveredVertex = -1;
+      canvas.dataset.hover = "false";
+      recomputeVisualMasks();
+      callbacks.onHoverChange?.(-1);
+      scheduleRender();
+    }
+  };
+  const onWheel = (e) => {
+    if (destroyed) return;
+    e.preventDefault();
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      vb.x += (e.deltaX || e.deltaY) * (vb.w / cw);
+      markInteracting();
+      callbacks.onViewBoxChange({ ...vb });
+      scheduleRender();
+      return;
+    }
+    const factor = e.deltaY < 0 ? 0.85 : 1 / 0.85;
+    zoom(factor, e.clientX, e.clientY);
+  };
+  canvas.addEventListener?.("pointerdown", onPointerDown);
+  canvas.addEventListener?.("pointermove", onPointerMove);
+  canvas.addEventListener?.("pointerup", onPointerUp);
+  canvas.addEventListener?.("pointercancel", onPointerCancel);
+  canvas.addEventListener?.("lostpointercapture", onLostPointerCapture);
+  canvas.addEventListener?.("pointerleave", onPointerLeave);
+  canvas.addEventListener?.("wheel", onWheel, { passive: false });
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    interacting = false;
+    clearSettleTimer();
+    if (rafId) {
+      safeCancelRaf(rafId);
+      rafId = 0;
+    }
+    pointers.clear();
+    canvas.removeEventListener?.("pointerdown", onPointerDown);
+    canvas.removeEventListener?.("pointermove", onPointerMove);
+    canvas.removeEventListener?.("pointerup", onPointerUp);
+    canvas.removeEventListener?.("pointercancel", onPointerCancel);
+    canvas.removeEventListener?.("lostpointercapture", onLostPointerCapture);
+    canvas.removeEventListener?.("pointerleave", onPointerLeave);
+    canvas.removeEventListener?.("wheel", onWheel);
+    try {
+      delete canvas.__cnStats;
+    } catch {
+    }
+  }
+  try {
+    Object.defineProperty(canvas, "__cnStats", {
+      value: () => getStats(),
+      configurable: true,
+      writable: true,
+      enumerable: false
+    });
+  } catch {
+  }
+  measureCanvas();
+  rebuildTopology();
+  vb = computeFitViewBox();
+  callbacks.onViewBoxChange({ ...vb });
+  renderNow();
+  return {
+    setViewBox,
+    getViewBox,
+    fit,
+    zoom,
+    centerVertex,
+    centerCommunity,
+    updateState,
+    refreshTheme,
+    syncLayout,
+    resize,
+    renderNow,
+    hitTestWorld,
+    getStats,
+    destroy
+  };
 }
 
 // src/core/ui/comparison-balance.ts
@@ -47298,8 +48857,7 @@ var GraphPanel = class {
         this.collapseCompareExpand();
       } else if (this.panel === "relations" && this.web && this.focusedCommunityId) {
         ev.preventDefault();
-        this.focusedCommunityId = "";
-        this.renderPanel();
+        this.clearFocusedCommunity();
       } else if (this.diagram && this.el.querySelector(".cg-detail:not([hidden])")) this.closeDetail();
       else if (this.web && this.narrow() && !this.netSettings.fold) this.toggleLayers();
       else if (this.el.classList.contains("cg-focus-mode")) this.toggleFocus();
@@ -47435,6 +48993,7 @@ var GraphPanel = class {
       this.refresh();
       this.el.focus({ preventScroll: true });
     } else {
+      this.teardownNetCanvas();
       this.resize?.disconnect();
       this.storyObserver?.disconnect();
       this.storyObserver = void 0;
@@ -47501,6 +49060,9 @@ var GraphPanel = class {
   lightOverride = null;
   playedOnly = false;
   hugeResizeTimer = null;
+  netCanvas = null;
+  svgApplyRaf = 0;
+  themeObserver;
   network;
   selectedVertex = -1;
   focusedVertex = false;
@@ -47513,6 +49075,69 @@ var GraphPanel = class {
   overviewLoaded = false;
   activeCommunityOverlay;
   saveView;
+  teardownNetCanvas() {
+    if (this.themeObserver) {
+      this.themeObserver.disconnect();
+      this.themeObserver = void 0;
+    }
+    if (this.netCanvas) {
+      this.netCanvas.destroy();
+      this.netCanvas = null;
+    }
+    if (this.svgApplyRaf) {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.svgApplyRaf);
+      this.svgApplyRaf = 0;
+    }
+  }
+  syncCanvasHostTheme() {
+    if (!this.netCanvas) return;
+    if (this.lightOverride === null) {
+      const nextLight = this.isLightCanvas();
+      if (nextLight !== this.netSettings.light) {
+        this.netSettings.light = nextLight;
+        const work = this.el.querySelector(".cn-work");
+        if (work) work.dataset.light = String(nextLight);
+        const chk = this.el.querySelector('input[data-layer="light"]');
+        if (chk) chk.checked = nextLight;
+        this.netCanvas.updateState({ light: nextLight });
+      }
+    }
+    this.netCanvas.refreshTheme();
+  }
+  clearFocusedCommunity() {
+    this.focusedCommunityId = "";
+    if (this.netCanvas && this.loaded) {
+      const overlay = this.panel === "relations" && this.getCommunities ? this.buildCommunityOverlay(this.communityOverview(this.loaded.spoilers)) : void 0;
+      this.activeCommunityOverlay = overlay;
+      this.el.querySelector(".cn-comm-pill")?.remove();
+      this.netCanvas.updateState({ communityOverlay: overlay });
+      this.mapControl?.("fit");
+    } else {
+      this.renderPanel();
+    }
+  }
+  destroy() {
+    this.teardownNetCanvas();
+    this.resize?.disconnect();
+    this.resize = void 0;
+    this.storyObserver?.disconnect();
+    this.storyObserver = void 0;
+    if (this.redrawTimer) {
+      clearTimeout(this.redrawTimer);
+      this.redrawTimer = null;
+    }
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
+    if (this.hugeResizeTimer) {
+      clearTimeout(this.hugeResizeTimer);
+      this.hugeResizeTimer = null;
+    }
+    this.overview?.dispose();
+    this.overview = void 0;
+    this.el.remove();
+  }
   isLightCanvas() {
     if (this.lightOverride !== null) return this.lightOverride;
     return detectCanvasLightTheme(this.el);
@@ -47529,6 +49154,15 @@ var GraphPanel = class {
     if (typeof settings?.labels === "boolean") this.netSettings.labels = settings.labels;
     if (typeof settings?.temporal === "boolean") this.temporal = settings.temporal;
     if (typeof settings?.table === "boolean") this.table = settings.table;
+    if (this.netCanvas) {
+      const work = this.el.querySelector(".cn-work");
+      if (work) {
+        work.dataset.light = String(this.netSettings.light);
+        work.dataset.labels = String(this.netSettings.labels);
+      }
+      this.netCanvas.updateState({ light: this.netSettings.light, labels: this.netSettings.labels });
+      this.netCanvas.refreshTheme();
+    }
   }
   get diagram() {
     return this.panel === "map" || this.panel === "relations";
@@ -47667,6 +49301,7 @@ var GraphPanel = class {
     this.draw();
   }
   drawNetwork(canvas, events, rows) {
+    this.teardownNetCanvas();
     const settings = this.netSettings;
     settings.light = this.isLightCanvas();
     this.el.querySelector('[data-act="layers"]')?.setAttribute("aria-expanded", String(!settings.fold));
@@ -47691,17 +49326,24 @@ var GraphPanel = class {
         if (hit2 < 0) hit2 = g.nodes.findIndex((n) => n.title.toLowerCase().includes(q));
         if (hit2 < 0) hit2 = 0;
         this.selectedVertex = hit2;
-        this.applyNetworkHighlight(hit2);
+        this.applyNetworkHighlight();
         this.centerVertex(hit2);
+        this.netCanvas?.renderNow();
       } else if (overlay?.focused) {
         this.centerCommunity(overlay.focused.memberIds);
+        this.netCanvas?.renderNow();
       }
     }
   }
   centerCommunity(memberIds) {
     const net = this.network;
+    if (!net || !memberIds.size) return;
+    if (this.netCanvas) {
+      this.vb = this.netCanvas.centerCommunity(memberIds);
+      return;
+    }
     const svg = this.el.querySelector(".cn-svg");
-    if (!net || !svg || !memberIds.size) return;
+    if (!svg) return;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     let count2 = 0;
     for (const v of net.nodes) {
@@ -47730,8 +49372,14 @@ var GraphPanel = class {
   }
   centerVertex(index) {
     const net = this.network, v = net?.nodes[index];
+    if (!net || !v) return;
+    if (this.netCanvas) {
+      this.vb = this.netCanvas.centerVertex(index);
+      this.focusedVertex = true;
+      return;
+    }
     const svg = this.el.querySelector(".cn-svg");
-    if (!net || !v || !svg) return;
+    if (!svg) return;
     const cw = svg.clientWidth || Math.max(300, (this.el.clientWidth || 1200) - 360);
     const ch = svg.clientHeight || Math.max(200, (this.el.clientHeight || 800) - 160);
     const curK = this.vb.w / cw;
@@ -47744,6 +49392,14 @@ var GraphPanel = class {
   applyNetworkHighlight(hoverIdx) {
     const net = this.network;
     if (!net) return;
+    if (this.netCanvas) {
+      this.netCanvas.updateState({
+        selectedVertex: this.selectedVertex,
+        hoveredVertex: hoverIdx ?? -1,
+        communityOverlay: this.activeCommunityOverlay
+      });
+      return;
+    }
     const targetIdx = hoverIdx !== void 0 ? hoverIdx : this.selectedVertex;
     const here = targetIdx >= 0 ? net.nodes[targetIdx] : void 0;
     const focused = !here && this.panel === "relations" && this.focusedCommunityId ? this.activeCommunityOverlay?.focused ?? null : null;
@@ -47830,6 +49486,10 @@ var GraphPanel = class {
     });
   }
   markVertex(index) {
+    if (this.netCanvas) {
+      this.applyNetworkHighlight();
+      return;
+    }
     this.applyNetworkHighlight(index >= 0 ? index : void 0);
   }
   openVertex(index) {
@@ -48116,6 +49776,7 @@ var GraphPanel = class {
     this.renderPanel();
   }
   renderPanel() {
+    this.teardownNetCanvas();
     if (this.searchTimer) {
       clearTimeout(this.searchTimer);
       this.searchTimer = null;
@@ -48207,6 +49868,7 @@ var GraphPanel = class {
     this.draw(previous, lwView);
   }
   draw(previous, preloadedLw) {
+    this.teardownNetCanvas();
     this.overview?.dispose();
     this.overview = void 0;
     if (this.hugeResizeTimer) {
@@ -49314,16 +50976,139 @@ var GraphPanel = class {
     else this.redrawTimer = setTimeout(run2, 120);
   }
   bindCanvas() {
+    this.teardownNetCanvas();
+    const net = this.network;
+    if (net?.useCanvas) {
+      const canvasEl = this.el.querySelector(".cn-canvas");
+      const workEl = this.el.querySelector(".cn-work");
+      if (!canvasEl || !workEl) return;
+      this.dragged = false;
+      const ctrl = mountNetworkCanvas(
+        canvasEl,
+        workEl,
+        net,
+        {
+          selectedVertex: this.selectedVertex,
+          hoveredVertex: -1,
+          labels: this.netSettings.labels,
+          light: this.netSettings.light,
+          colorByCommunity: !!this.netSettings.colorByCommunity,
+          people: this.panel === "relations",
+          communityOverlay: this.activeCommunityOverlay
+        },
+        {
+          onSelectVertex: (idx) => {
+            this.openVertex(idx);
+          },
+          onClearSelection: () => {
+            this.selectedVertex = -1;
+            this.closeDetail();
+          },
+          onViewBoxChange: (vb) => {
+            this.vb = { ...vb };
+          }
+        }
+      );
+      this.netCanvas = ctrl;
+      this.mapControl = (op) => {
+        if (this.netCanvas !== ctrl) return;
+        if (op === "fit") {
+          this.focusedVertex = false;
+          this.vb = ctrl.fit();
+        } else if (op === "in") {
+          this.vb = ctrl.zoom(0.72);
+        } else if (op === "out") {
+          this.vb = ctrl.zoom(1 / 0.72);
+        }
+      };
+      this.vb = ctrl.getViewBox();
+      if (ctrl.getStats().renderCount === 0) {
+        this.vb = ctrl.fit();
+        ctrl.renderNow();
+      }
+      if (typeof MutationObserver === "function") {
+        try {
+          this.themeObserver = new MutationObserver(() => this.syncCanvasHostTheme());
+          this.themeObserver.observe(this.el, { attributes: true, attributeFilter: ["data-ce-theme", "data-theme"] });
+          const docRoot = typeof document !== "undefined" ? document.documentElement : null;
+          if (docRoot && docRoot !== this.el) {
+            this.themeObserver.observe(docRoot, { attributes: true, attributeFilter: ["data-ce-theme", "data-theme"] });
+          }
+        } catch {
+          this.themeObserver = void 0;
+        }
+      }
+      const stageEl = canvasEl.closest(".cn-stage") || canvasEl;
+      let cw2 = canvasEl.clientWidth || stageEl.clientWidth || 1;
+      let ch2 = canvasEl.clientHeight || stageEl.clientHeight || 1;
+      this.resize = new ResizeObserver(() => {
+        if (this.narrow() && this.el.querySelector(".cg-detail:not([hidden])")) return;
+        const nextW = canvasEl.clientWidth || stageEl.clientWidth;
+        const nextH = canvasEl.clientHeight || stageEl.clientHeight;
+        if (!nextW || !nextH || nextW === cw2 && nextH === ch2) return;
+        cw2 = nextW;
+        ch2 = nextH;
+        if (this.netCanvas === ctrl) ctrl.resize();
+        if (this.hugeResizeTimer) clearTimeout(this.hugeResizeTimer);
+        this.hugeResizeTimer = setTimeout(() => {
+          this.hugeResizeTimer = null;
+          if (this.network !== net || this.netCanvas !== ctrl || !this.isOpen()) return;
+          const curW = canvasEl.clientWidth || stageEl.clientWidth || cw2;
+          const curH = canvasEl.clientHeight || stageEl.clientHeight || ch2;
+          if (!curW || !curH) return;
+          cw2 = curW;
+          ch2 = curH;
+          ctrl.resize();
+          layoutNetwork(net, this.netSettings.anchor, cw2, ch2);
+          ctrl.syncLayout();
+          if (this.focusedVertex && this.selectedVertex >= 0) this.centerVertex(this.selectedVertex);
+          else if (this.activeCommunityOverlay?.focused) this.centerCommunity(this.activeCommunityOverlay.focused.memberIds);
+          else this.mapControl?.("fit");
+          ctrl.renderNow();
+        }, 150);
+      });
+      this.resize.observe(stageEl);
+      if (stageEl !== canvasEl) this.resize.observe(canvasEl);
+      return;
+    }
     const svg = this.el.querySelector(".cg-svg");
     if (!svg || !this.GL && !this.network) return;
-    const net = this.network;
     let moving = null;
     this.dragged = false;
     let W2 = Number(svg.dataset.w), H3 = Number(svg.dataset.h);
     let cw = svg.clientWidth || 1, ch = svg.clientHeight || 1;
     const apply2 = () => {
+      if (this.svgApplyRaf) {
+        if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.svgApplyRaf);
+        this.svgApplyRaf = 0;
+      }
       svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
       if (!net) this.scheduleRedraw();
+    };
+    const scheduleApply = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        apply2();
+        return;
+      }
+      if (this.svgApplyRaf) return;
+      let ran = false;
+      const id2 = requestAnimationFrame(() => {
+        ran = true;
+        this.svgApplyRaf = 0;
+        if (!svg.isConnected) return;
+        svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+        if (!net) this.scheduleRedraw();
+      });
+      if (!ran) this.svgApplyRaf = id2;
+    };
+    const flushApply = () => {
+      if (!this.svgApplyRaf) return;
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.svgApplyRaf);
+      this.svgApplyRaf = 0;
+      if (svg.isConnected) {
+        svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+        if (!net) this.scheduleRedraw();
+      }
     };
     const center2 = (id2) => {
       const node = id2 ? this.GL?.pos.get(id2) : void 0;
@@ -49331,10 +51116,11 @@ var GraphPanel = class {
       this.vb = { x: W2 < cw ? (W2 - cw) / 2 : Math.max(0, Math.min(W2 - cw, x - cw * 0.46)), y: node ? Math.max(0, node.y - ch * 0.4) : 0, w: cw, h: ch };
       apply2();
     };
-    const zoom = (factor, x = cw / 2, y = ch / 2) => {
+    const zoom = (factor, x = cw / 2, y = ch / 2, immediate = true) => {
       const k = this.vb.w / cw, next = Math.max(0.33, Math.min(k * factor, Math.max(W2 / cw, H3 / ch, 1) * 1.2));
       this.vb = { x: this.vb.x + x * (k - next), y: this.vb.y + y * (k - next), w: cw * next, h: ch * next };
-      apply2();
+      if (immediate) apply2();
+      else scheduleApply();
     };
     this.mapControl = (op) => {
       if (op === "fit") {
@@ -49487,12 +51273,15 @@ var GraphPanel = class {
       this.vb.y -= dy * k;
       if (dist > 0 && distance() > 0) {
         const [a, b] = [...points.values()], r = svg.getBoundingClientRect();
-        zoom(dist / distance(), (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
-      } else apply2();
+        zoom(dist / distance(), (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, false);
+      } else scheduleApply();
     });
     const release = (e) => {
       points.delete(e.pointerId);
-      if (!points.size) svg.classList.remove("cg-grab");
+      if (!points.size) {
+        svg.classList.remove("cg-grab");
+        flushApply();
+      }
     };
     svg.addEventListener("pointerup", release);
     svg.addEventListener("pointercancel", release);
@@ -49506,11 +51295,11 @@ var GraphPanel = class {
       e.preventDefault();
       if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
         this.vb.x += (e.deltaX || e.deltaY) * (this.vb.w / cw);
-        apply2();
+        scheduleApply();
         return;
       }
       const r = svg.getBoundingClientRect();
-      zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
+      zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top, false);
     }, { passive: false });
   }
   onInput(ev) {
@@ -49589,11 +51378,18 @@ var GraphPanel = class {
         this.saveView?.({ light: tg.checked });
         const work = this.el.querySelector(".cn-work");
         if (work) work.dataset.light = String(tg.checked);
+        if (this.netCanvas) {
+          this.netCanvas.updateState({ light: tg.checked });
+          this.netCanvas.refreshTheme();
+        }
       } else if (layer === "labels") {
         if (this.netSettings.labels !== tg.checked) this.saveView?.({ labels: tg.checked });
         this.netSettings.labels = tg.checked;
         const work = this.el.querySelector(".cn-work");
         if (work) work.dataset.labels = String(tg.checked);
+        if (this.netCanvas) {
+          this.netCanvas.updateState({ labels: tg.checked });
+        }
       } else if (layer === "communityColor") {
         this.netSettings.colorByCommunity = tg.checked;
         const barBtn = this.el.querySelector('[data-act="toggle-community-color"]');
@@ -49601,10 +51397,14 @@ var GraphPanel = class {
           barBtn.classList.toggle("is-on", tg.checked);
           barBtn.setAttribute("aria-pressed", String(tg.checked));
         }
-        const y = this.el.querySelector(".cn-sidebar")?.scrollTop || 0;
-        this.draw();
-        const sidebar = this.el.querySelector(".cn-sidebar");
-        if (sidebar) sidebar.scrollTop = y;
+        if (this.netCanvas) {
+          this.netCanvas.updateState({ colorByCommunity: tg.checked });
+        } else {
+          const y = this.el.querySelector(".cn-sidebar")?.scrollTop || 0;
+          this.draw();
+          const sidebar = this.el.querySelector(".cn-sidebar");
+          if (sidebar) sidebar.scrollTop = y;
+        }
       } else {
         if (tg.checked) this.netSettings.hidden.delete(layer);
         else this.netSettings.hidden.add(layer);
@@ -49955,7 +51755,19 @@ var GraphPanel = class {
     }
     if (act === "toggle-community-color") {
       this.netSettings.colorByCommunity = !this.netSettings.colorByCommunity;
-      this.renderPanel();
+      if (this.netCanvas) {
+        const on = !!this.netSettings.colorByCommunity;
+        const barBtn = this.el.querySelector('[data-act="toggle-community-color"]');
+        if (barBtn) {
+          barBtn.classList.toggle("is-on", on);
+          barBtn.setAttribute("aria-pressed", String(on));
+        }
+        const chk = this.el.querySelector('input[data-layer="communityColor"]');
+        if (chk) chk.checked = on;
+        this.netCanvas.updateState({ colorByCommunity: on });
+      } else {
+        this.renderPanel();
+      }
       return;
     }
     if (act === "faction-filter") {
@@ -50000,8 +51812,7 @@ var GraphPanel = class {
     }
     if (act === "clear-community-focus") {
       if (this.focusedCommunityId) {
-        this.focusedCommunityId = "";
-        this.renderPanel();
+        this.clearFocusedCommunity();
       }
       return;
     }
@@ -50049,7 +51860,7 @@ var GraphPanel = class {
         const nextIdx = net.nodes.findIndex((x) => x.id === v.id);
         this.selectedVertex = nextIdx;
         this.markVertex(nextIdx);
-        if (nextIdx >= 0 && net.largeGraph) this.centerVertex(nextIdx);
+        if (nextIdx >= 0 && (net.largeGraph || this.netCanvas)) this.centerVertex(nextIdx);
       }
       return;
     }
@@ -50168,12 +51979,15 @@ var GraphPanel = class {
       if (i >= 0) this.fillStream(i);
       if (this.network) {
         const index = this.network.nodes.findIndex((n) => n.event === id2);
-        if (index >= 0) this.openVertex(index);
-        else {
+        if (index >= 0) {
+          this.openVertex(index);
+          if (this.netCanvas) this.centerVertex(index);
+        } else {
           this.netSettings.anchor = "event:" + id2;
           this.netSettings.page = 0;
           this.draw();
           this.openVertex(0);
+          if (this.netCanvas) this.centerVertex(0);
         }
       } else {
         if (this.comparing && this.panel === "map" && this.resolvedCompareView !== "order-flow" && this.compareBalance !== "union" && !this.filter.q.trim() && this.compareSourceTracks && !this.filtered?.nodes.some((n) => n.id === id2)) {

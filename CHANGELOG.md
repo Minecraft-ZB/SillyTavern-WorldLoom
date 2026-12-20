@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.0.2 — 2026-12-20
+
+> **100% 纯前端性能里程碑：关系网大图 60 FPS HTML5 `<canvas>` 2D 高性能渲染引擎**：
+> - `__CANON_ASSET_RULES__`（`2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`）与 20 文件 `__CANON_SERVER_RULES__`（`8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）与 `2.0.0` / `2.0.1` **100% 比特级一致**；
+> - **免重打 `--server`、免重启酒馆容器、免删库、免改存档**，直接更新扩展并刷新页面即可享用。
+
+- **一、双渲染引擎自动分流与零冗余 DOM（[network.ts](src/core/ui/network.ts)）**：
+  - 新增导出常量 `NETWORK_CANVAS_NODE_THRESHOLD = 240`、`NETWORK_CANVAS_EDGE_THRESHOLD = 450`、`shouldUseNetworkCanvas()` 与 `Network.useCanvas`，并在 `.cn-work` 上标注 `data-renderer="canvas"|"svg"`；
+  - 当关系网超过阈值（如「因果图 → 关系网」或「关系 → 关系网」展开「显示全部」查看千级事件 / 3,500+ 节点 / 近万连线）时，彻底跳过数万个 SVG `<g>`/`<path>` 字符串拼装，仅挂载单个 `<canvas class="cn-canvas">`，将 `.cn-stage` DOM 节点数从 35,000+ 降至 **5 个**；
+  - 小图与分页模式继续走既有 SVG 渲染链路，确保全部既有样式、交互与单测零回归。
+
+- **二、零依赖纯 Canvas 2D HiDPI 渲染引擎（新建 [network-canvas.ts](src/core/ui/network-canvas.ts)）**：
+  - **视觉 100% 对齐 SVG 语义**：支持 `dpr <= 2` 高清渲染、透明底透出 `.cn-stage` 暗/亮点阵背景、实时采样 CSS 语义色令牌（`refreshTheme()`），完整复刻人物/事件/地点/组织/篇章几何、玩家虚线环、M15 表里同身/神念同体光晕与双线、M21 8 色社区着色、跨圈红虚冲突桥与绿实盟友桥及选中/变暗状态；
+  - **60 FPS 满帧管线与 Skia 低倍加速**：内置视口外剔除、按类型分桶合批绘制、`rAF` 帧合并、O(1) 空间哈希命中与单节点拖拽增量更新；低倍率 `fastLod` 自动跳过亚像素虚线与二次贝塞尔、对 `< 4px` 微点采用 `ctx.rect` 批绘，并在超大图全景高频拖拽/滚轮期间对底层背景网瞬态降级、停手 `110ms` 后自动补绘 100% 全量连线；
+  - **屏幕空间精确 AABB 防重叠 LOD 标签**：按视口宽度自适应上限（`390px` 移动端总览精简至 12 个）并执行真实屏幕空间 AABB 碰撞检测与 `[8, cw-8]` 安全边距夹紧，彻底根治缩放总览与窄屏移动端标签叠字与左/右边缘裁切；
+  - **全套交互手势**：支持指针平移、滚轮定点缩放、移动端双指捏合、悬停反馈、点击开详情、单节点拖拽即时重绘连线及 `__cnStats` 帧率遥测；在 1,824 事件（3,645 节点 / 9,898 连线，`1440×900` `DPR=2`）无头 Chromium 压测下，首次展开 **121.2 ms**、30 帧连续缩放拖拽 JS 绘制平均 **1.21 ms**、端到端 rAF 帧间隔锁死 **16.67 ms（60.0 FPS 零掉帧）**。
+
+- **三、世界线面板零泄漏接线、SVG `rAF` 合帧与语义色令牌（[graph.ts](src/core/ui/graph.ts)、[style.css](style.css)）**：
+  - 为 `GraphPanel` 补齐 `teardownNetCanvas()` 与 `destroy()` 生命周期清理，杜绝切换页签/关闭弹窗时的监听器、观察器或定时器泄漏；点击详情、高亮、单节点拖拽、搜索/社区聚焦、侧栏开关（`显示名称`/`浅色画布`/`按社区着色` 单帧重绘无全图重排）、宿主暗/亮主题 `MutationObserver` 与 `150ms` 防抖 `ResizeObserver` 全部打通；
+  - 为既有 SVG 分支的 `pointermove` / `wheel` 同样补齐轻量 `rAF` 合帧，小中图拖动同步提顺；在 `style.css` 暴露 `.cn-work` 暗/亮 `--cn-node-{person,event,place,org,arc}` 语义变量（0 硬编码 `#hex`/`rgb()`）。
+
 ## 2.0.1 — 2026-12-20
 
 > **100% 纯前端体验精修 + 四篇制中文保姆级图文手册 & Google Docs 五标签页在线版上线**：

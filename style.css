@@ -10065,3 +10065,35 @@ dialog#ce-task-preset {
     min-width: 30px;
   }
 }
+
+/* v2.0.2 Network HTML5 Canvas 2D renderer & semantic node kind tokens */
+.cn-work,
+.cn-work[data-light="false"],
+.cn-work[data-light="true"] {
+  --cn-node-person: var(--cn-comm-5);
+  --cn-node-event: var(--cn-wire);
+  --cn-node-place: var(--cn-comm-3);
+  --cn-node-org: var(--cn-comm-6);
+  --cn-node-arc: var(--cn-comm-4);
+}
+.cn-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cn-canvas[data-hover="true"] {
+  cursor: pointer;
+}
+.cn-canvas[data-dragging="true"] {
+  cursor: grabbing;
+}
+.cn-work[data-renderer="canvas"] .cn-stage :is(.cn-zoom, .cn-pagination, .cn-empty) {
+  z-index: 2;
+}
