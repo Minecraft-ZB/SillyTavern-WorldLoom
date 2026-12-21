@@ -496,17 +496,14 @@ function runMotherPackStoreContract(
 
     it('cycles default world color palette deterministically for successive distinct packs', async () => {
       const assignedColors: string[] = [];
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < DEFAULT_WORLD_COLORS.length + 1; i++) {
         const res = await saveMotherPack(makeValidPackText(`color-${i}`), { owner: 'ownerColors' });
         expect(res.ok).toBe(true);
         if (res.ok) assignedColors.push(res.meta.colorHex);
       }
 
       expect(assignedColors).toEqual([
-        DEFAULT_WORLD_COLORS[0],
-        DEFAULT_WORLD_COLORS[1],
-        DEFAULT_WORLD_COLORS[2],
-        DEFAULT_WORLD_COLORS[3],
+        ...DEFAULT_WORLD_COLORS,
         DEFAULT_WORLD_COLORS[0],
       ]);
       backend.assertBackendUsed?.();

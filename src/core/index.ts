@@ -79,8 +79,10 @@ export {
   type ContextRumorItem,
   type ContextSceneAgenda,
   type LivingWorldAcquaintance,
+  type RawLivingWorldCrossRelation,
+  type ValidatedCrossWorldRelation,
 } from './runtime/living-world';
-export { WORLD_RUMORS_MAX, ACQUAINTANCE_AGENDAS_MAX, type WorldRumorNote, type AcquaintanceAgendaNote, type LivingWorldReviewBg } from './runtime/context';
+export { WORLD_RUMORS_MAX, ACQUAINTANCE_AGENDAS_MAX, MACRO_FACTION_BRIEF_MAX, MACRO_FACTION_BRIEF_MULTIWORLD_MAX, type WorldRumorNote, type AcquaintanceAgendaNote, type LivingWorldReviewBg } from './runtime/context';
 export { isStrongDismissal, type TopicBlockView, type BindingReason } from './runtime/integration';
 export { storyOnly } from './runtime/ooc';
 export { parseLeapTime, suggestNextDock, MIN_DOCK_GAP_MIN, type DockOption, type DockOptionKind, type NextDockResult } from './runtime/leap';
@@ -100,13 +102,17 @@ export { aspectReader, aspectWritten, remapEntityAspects, ASPECTS, type Ability,
 export {
   CONVERGENCE_WORLD_PREFIX_RE,
   CONVERGENCE_SYNTH_PREFIX,
+  MAX_CONVERGENCE_WORLDS,
   DEFAULT_WORLD_COLORS,
   normalizeWorldKey,
+  normalizeWorldTitle,
   prefixId,
   parseWorldPrefix,
   isSyntheticConvergenceId,
   worldKeyOfId,
   computeCalendarOffsetMinutes,
+  summarizeWorldTimeSpan,
+  detectCrossEraMismatch,
   sanitizeConvergenceConfig,
   weaveWorldPacks,
   planMidGamePreMergeRecords,
@@ -119,9 +125,42 @@ export {
   type ConvergenceLink,
   type ConvergenceConfig,
   type WeaveWorldInput,
+  type WeaveWorldOptions,
+  type WorldTimeSpanSummary,
+  type EraMismatchAssessment,
   type WorldIdRemapTable,
   type WeaveResult,
 } from './domain/world-convergence';
+export {
+  evaluateWorldConnectivity,
+  isWorldPreMergeAt,
+  areWorldsConnectedAt,
+  classifyImpactRadius,
+  findHighPerceptionSensors,
+  propagateCrossWorldRipples,
+  collectRippleExposedHardAnchors,
+  type ImpactRadius,
+  type RippleVisibilityCeiling,
+  type ImpactRadiusAssessment,
+  type RippleSensorTarget,
+  type CrossWorldRipple,
+  type WorldConnectivityState,
+  type WorldConnectionResult,
+  type ImpactRadiusInput,
+  type PropagateRipplesOptions,
+} from './domain/world-ripples';
+export {
+  scheduleWorldTiers,
+  isEntityAllowedAtTick,
+  isEventAllowedAtTick,
+  allocateLivingWorldRegistryIds,
+  prioritizeMultiWorldItems,
+  buildColdWorldsMacroLine,
+  type WorldHeatTier,
+  type ScheduledWorldEntry,
+  type WorldSchedulePlan,
+  type WorldScheduleInput,
+} from './runtime/world-scheduler';
 export { formatTick, fromTick, parseTickLabel, parseDateLabel, parseOriginLabel } from './domain/time';
 export { newId, sha256, deepClone, EngineError, epistemicContextLabel, epistemicRecallTag, foldQuoteText, quoteIndexInText, type EpistemicMeta } from './domain/util';
 export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange, HardAnchorPolicy, ErosionTier, AnchorOverrideMode, SemanticErosionStatus, CausalErosionChange, OrgScaleTier, OrgGrowthSource, OrgGrowthMode, OrgGrowthChange } from './domain/types';
@@ -247,6 +286,7 @@ export type {
   SpacetimeConduitSpinePoint,
   SpacetimeConduit,
   SpacetimePortalLink,
+  SpacetimeRippleArc,
   SpacetimeEventNode,
   SpacetimeEdge,
   SpacetimeEntityStage,

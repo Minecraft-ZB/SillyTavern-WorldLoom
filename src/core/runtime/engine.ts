@@ -18,7 +18,7 @@ import { ledgerContext } from './card-bridge';
 import { loreFor, type LoreBackground, type LoreEntry } from './lore';
 import type { Persona } from './host';
 import { latestPanel, recordPanelRelations, relationshipMap, type RelationshipScope } from './relationship-map';
-import type { AddressForm, AnchorOverrideMode, CausalErosionChange, Condition, ErosionTier, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, LedgerRecord, MindProfile, NameBinding, NatureVersion, Occurrence, OrgGrowthChange, OrgGrowthSource, OrgScaleTier, PackPredicate, StoryTime, Until } from '../domain/types';
+import type { AddressForm, AnchorOverrideMode, CausalErosionChange, Condition, ErosionTier, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, LedgerRecord, MindProfile, NameBinding, NatureVersion, Occurrence, OrgGrowthChange, OrgGrowthSource, OrgScaleTier, PackPredicate, RelationChange, StoryTime, Until } from '../domain/types';
 import { ORG_SCALE_TIERS } from '../domain/org-growth';
 import type { SliceCheckpoint } from '../domain/entity-slice';
 import { effectiveClassification, evaluateAllHardErosions, evaluateCausalErosion, validateSemanticErosions, type CausalErosionReport } from '../domain/causal-erosion';
@@ -44,7 +44,7 @@ import { askEnds, needsUntil, readUntil, withUntil, type EndAsk } from './ends';
 import { checkLeapPlan, leapBatches, leapChapters, mergeLeapPlans, leapEventInput, leapEvents, leapNotes, leapProblem, leapRecord, leapSection, leapText, parseLeap, suggestNextDock, LEAP_VOICE, type CheckedLeapPlan, type LeapPlanOut, type NextDockResult } from './leap';
 import { CONTINUE_INSTRUCTION, EVAL_ORDER_NOTE, EVAL_SIDE_NOTE, EVAL_FRAMES_NOTE, EVAL_GROUPS_NOTE, EVAL_CHANCE_NOTE, EVAL_LEAP_NOTE, EXTRACT_GROUPS_NOTE, HARD_LAST_RESORT_INSTRUCTION, PROMPTS, REPAIR_INSTRUCTION, replyLengthNote } from './prompts';
 import { baseKey, draftToRecord, earliestChange, fingerprintPrefix, interpretationEntities, interpretationsFor, replay, sameBasis, scopeHolds, scopeOf, stateHash, validateAgainstPrefix, validateDependencies, type ReplayResult } from './replay';
-import { buildPacket, DELIBERATION_TEXT, MIND_FIELDS, MIND_PLAN_MAX, mindsSection, relationSectionPairKeys, relationSectionPeople, retrieve, sceneFrameOf, type AcquaintanceAgendaNote, type ClaimInput, type LivingWorldReviewBg, type MindOut, type RefInput, type Retrieval, type WorldRumorNote } from './context';
+import { buildPacket, DELIBERATION_TEXT, MACRO_FACTION_BRIEF_MULTIWORLD_MAX, MIND_FIELDS, MIND_PLAN_MAX, mindsSection, relationSectionPairKeys, relationSectionPeople, retrieve, sceneFrameOf, type AcquaintanceAgendaNote, type ClaimInput, type LivingWorldReviewBg, type MindOut, type RefInput, type Retrieval, type WorldRumorNote } from './context';
 import { buildFactionOverview, buildMacroFactionBrief, type FactionOverview } from './community-graph';
 import { MAIN_FRAME, conversionText, frameName, localTime } from '../domain/frames';
 import { matchScope, namingRecord, runGate, toStoryTime, type EvalOutput, type GateInput, type GateResult } from './gate';
@@ -75,6 +75,7 @@ import {
   evaluateCircleAccess,
   filterLivingWorldOutput,
   isValidPublicOpen,
+  leaksSecretIdentity,
   mindClusterKey,
   normalizeLivingWorldMode,
   projectLivingWorldView,
@@ -100,6 +101,7 @@ import {
   type PlayerAccess,
   type RawLivingWorldOutput,
   type ReducedLivingWorld,
+  type ValidatedCrossWorldRelation,
 } from './living-world';
 import { ENGINE_RELEASE, STORAGE_VERSION } from './types';
 import type { VectorLivingWorldSource } from './vector-whitelist';
@@ -119,6 +121,19 @@ import {
 import type { EntityTimelineData } from '../ui/entity-timeline-card';
 import type { SpacetimeOrgScalePoint } from '../ui/spacetime-contract';
 import { planMidGamePreMergeRecords, sanitizeConvergenceConfig, type ConvergenceConfig } from '../domain/world-convergence';
+import {
+  collectRippleExposedHardAnchors,
+  propagateCrossWorldRipples,
+  type CrossWorldRipple,
+} from '../domain/world-ripples';
+import {
+  allocateLivingWorldRegistryIds,
+  buildColdWorldsMacroLine,
+  isEntityAllowedAtTick,
+  isEventAllowedAtTick,
+  scheduleWorldTiers,
+  type WorldSchedulePlan,
+} from './world-scheduler';
 
 const WORLD_PROFILE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 function normalizeCampaignWorldProfileId(id: string | undefined | null): string | undefined {
@@ -936,6 +951,76 @@ export class CanonEngine {
     if (!raw) return null;
     const clean = sanitizeConvergenceConfig(raw);
     return clean ? deepClone(clean) : null;
+  }
+
+  /** M27: Read-only 0-cost deterministic cross-world ripples at `tick` (single-world: `[]` with 0 overhead). */
+  crossWorldRipples(opts?: { includePendingInFlight?: boolean; includeCanonPreview?: boolean; tick?: number }): CrossWorldRipple[] {
+    const c = this.campaign();
+    if (!c || !this.current || !c.convergence || c.convergence.worlds.length <= 1) return [];
+    const conv = sanitizeConvergenceConfig(c.convergence);
+    if (!conv || conv.worlds.length <= 1) return [];
+    const nowTick = typeof opts?.tick === 'number' && Number.isFinite(opts.tick)
+      ? Math.trunc(opts.tick)
+      : (this.storyNow() ?? this.current.replay.state.clock.lo);
+    return propagateCrossWorldRipples(
+      this.current.index.pack,
+      this.current.replay.state,
+      conv,
+      nowTick,
+      {
+        includePendingInFlight: Boolean(opts?.includePendingInFlight),
+        includeCanonPreview: Boolean(opts?.includeCanonPreview),
+        policy: this.hardAnchorPolicy(),
+      },
+    );
+  }
+
+  /** Read-only count, user-turn count & latest messageId of non-system story messages in the current chat transcript. */
+  storyMessageSummary(): { count: number; userCount: number; lastMessageId: string | null } {
+    const nonSys = this.host.readTranscript().filter((e) => e.role !== 'system');
+    const userCount = nonSys.filter((e) => e.role === 'user').length;
+    return {
+      count: nonSys.length,
+      userCount,
+      lastMessageId: nonSys.length ? nonSys[nonSys.length - 1].messageId : null,
+    };
+  }
+
+  /** M27: Read-only 0-cost deterministic hot/warm/cold/pre_merge world tier schedule at `tick` (single-world: 0 overhead). */
+  worldScheduleAt(
+    tick?: number,
+    opts?: { sceneEntityIds?: readonly Id[]; presentIds?: readonly Id[]; userMentionedEntityIds?: readonly Id[] },
+  ): WorldSchedulePlan {
+    const c = this.campaign();
+    const fallbackTick = typeof tick === 'number' && Number.isFinite(tick) ? Math.trunc(tick) : 0;
+    if (!c || !this.current || !c.convergence || c.convergence.worlds.length <= 1) {
+      return scheduleWorldTiers({ convergence: null, nowTick: fallbackTick });
+    }
+    const conv = sanitizeConvergenceConfig(c.convergence);
+    if (!conv || conv.worlds.length <= 1) {
+      return scheduleWorldTiers({ convergence: null, nowTick: fallbackTick });
+    }
+    const nowTick = typeof tick === 'number' && Number.isFinite(tick)
+      ? Math.trunc(tick)
+      : (this.storyNow() ?? this.current.replay.state.clock.lo);
+    const replayRes = this.current.replay;
+    const index = this.current.index;
+    const lastGm = [...replayRes.applied].reverse().find((x) => x.interp.role === 'gm' && !x.interp.flashback)?.interp;
+    const presentIds = opts?.presentIds ?? (lastGm?.present || []).filter((id) => index.entityExists(id));
+    const sceneEntityIds = opts?.sceneEntityIds ?? (lastGm?.sceneEntities || []).filter((id) => index.entityExists(id));
+    const sceneFrameId = sceneFrameOf(replayRes.state);
+    const activeRipples = propagateCrossWorldRipples(index.pack, replayRes.state, conv, nowTick, {
+      policy: this.hardAnchorPolicy(),
+    });
+    return scheduleWorldTiers({
+      convergence: conv,
+      nowTick,
+      sceneEntityIds,
+      presentIds,
+      sceneFrameId,
+      activeRipples,
+      userMentionedEntityIds: opts?.userMentionedEntityIds,
+    });
   }
 
   /** M26: Read-only JSON serialization of the bound base pack (null if unbound or pack not loaded). */
@@ -2318,6 +2403,9 @@ export class CanonEngine {
     livingWorldBackground?: LivingWorldReviewBg | null;
     /** M21 read-only echo of the macro faction brief ACTUALLY included in the GM packet (review only; undefined if omitted or dropped by budget). */
     macroFactionReviewBrief?: string;
+    /** M27 multi-world convergence & tier schedule (omitted on single-world campaigns). */
+    convergence?: ConvergenceConfig | null;
+    worldSchedule?: WorldSchedulePlan | null;
   }): Promise<ReviewResult> {
     // Keep the original for identity and publication. The gate, discovery, retrieval and
     // evaluator must all see the same narrative, even when staged events cause a second pass.
@@ -2375,6 +2463,22 @@ export class CanonEngine {
       refs, claims, sceneEntityIds: a.sceneSeeds, causalSeedEntityIds: [], freeText: [a.text], checkpointTick: cpTick,
     });
     const historyPlan=this.host.historyPlan?.(a.operationId);
+    const reviewConv = a.convergence !== undefined
+      ? a.convergence
+      : (() => {
+          const raw = this.campaign()?.convergence;
+          return raw && raw.worlds.length > 1 ? sanitizeConvergenceConfig(raw) ?? null : null;
+        })();
+    const reviewWorldSchedule = a.worldSchedule !== undefined
+      ? a.worldSchedule
+      : (reviewConv && reviewConv.worlds.length > 1
+          ? scheduleWorldTiers({
+              convergence: reviewConv,
+              nowTick: cpTick,
+              sceneEntityIds: a.sceneSeeds,
+              sceneFrameId: sceneFrameOf(index.state),
+            })
+          : null);
     const packet = buildPacket({
       historyPlan, decisionLines:decisions, verifiedAssets:a.verifiedAssets,
       pack, index, retrieval, checkpointTick: cpTick, origin: this.campaign()?.binding.originDate || null, sceneLabel: '', hasOriginalLine: !!this.campaign()?.originalLine?.length,
@@ -2388,8 +2492,13 @@ export class CanonEngine {
       livingWorldBackground: a.livingWorldBackground ?? undefined,
       macroFactionReviewBrief: a.macroFactionReviewBrief || undefined,
       policy: this.hardAnchorPolicy(),
+      ...(reviewConv && reviewWorldSchedule?.isMultiWorld
+        ? { convergence: reviewConv, worldSchedule: reviewWorldSchedule }
+        : {}),
     });
-    const due = pendingHard(pack, index.state, this.hardAnchorPolicy(), tick).filter((h) => h.lo <= tick + this.settings.horizonMinutes);
+    const due = pendingHard(pack, index.state, this.hardAnchorPolicy(), tick).filter(
+      (h) => h.lo <= tick + this.settings.horizonMinutes && (!reviewConv || isEventAllowedAtTick(h.event.id, reviewConv, cpTick)),
+    );
     const groups = prof ? recognitionGroups(index, prof.profile) : [];
     const orderSteps = a.orderSteps?.length ? a.orderSteps : a.orderStep ? [a.orderStep] : [];
     const sideSteps = a.sideSteps || [];
@@ -2912,6 +3021,41 @@ export class CanonEngine {
           ...lwPresentIds,
           ...sceneSeeds.filter((id) => rIndex.entityExists(id) && rIndex.entityKind(id) === 'person'),
         ]);
+        const lwConv = c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+        const lwIsMultiWorld = Boolean(lwConv && lwConv.worlds.length > 1);
+        const lwActiveRipples = lwIsMultiWorld
+          ? propagateCrossWorldRipples(pack, rIndex.state, lwConv, lwTargetTick, { policy: this.hardAnchorPolicy() })
+          : [];
+        const lwAllMentionedIds = lwIsMultiWorld
+          ? uniq([
+              ...(userEntry ? rIndex.scanEntities(this.ooc(userEntry.text).story).map((m) => m.id) : []),
+              ...(userInterp?.sceneEntities || []),
+              ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates![0]),
+            ]).filter((id) => rIndex.entityExists(id))
+          : [];
+        const lwAllSceneIds = lwIsMultiWorld
+          ? uniq([
+              ...(prevGmInterp?.present || []),
+              ...(prevGmInterp?.places || []),
+              ...(userInterp?.sceneEntities || []),
+              ...sceneSeeds,
+            ]).filter((id) => rIndex.entityExists(id))
+          : [];
+        const lwWorldSchedule = lwIsMultiWorld
+          ? scheduleWorldTiers({
+              convergence: lwConv,
+              nowTick: lwTargetTick,
+              sceneEntityIds: lwAllSceneIds,
+              presentIds: lwPresentIds,
+              sceneFrameId: sceneFrameOf(rIndex.state),
+              activeRipples: lwActiveRipples,
+              userMentionedEntityIds: lwAllMentionedIds,
+            })
+          : null;
+        const hasNewCrossRipple = lwIsMultiWorld
+          ? this.hasUnconsumedCrossRipple(lwActiveRipples, baseLwReduced)
+          : false;
+        let stagedCrossRelations: ValidatedCrossWorldRelation[] = [];
         const sameAnchor = (a: LivingWorldAnchor, b: LivingWorldAnchor) =>
           a.messageId === b.messageId && a.variantId === b.variantId && a.contentHash === b.contentHash;
         const hasActiveEvolveAtAnchor = (c.livingWorld?.batches || []).some((b) =>
@@ -2928,6 +3072,7 @@ export class CanonEngine {
           isLeap: leapTo !== null,
           targetTick: lwTargetTick,
           lastTick: lwLastTick,
+          ...(hasNewCrossRipple ? { hasNewCrossRipple: true } : {}),
         }) && !hasActiveEvolveAtAnchor) {
           const tickCacheKey = sha256(JSON.stringify({ kind: 'tick', anchor: lwAnchor, basisStateHash: lwBasisHash, targetTick: lwTargetTick }));
           const cachedTick = c.livingWorldCache?.tick?.key === tickCacheKey ? c.livingWorldCache.tick : null;
@@ -2960,6 +3105,14 @@ export class CanonEngine {
               lastTick: lwLastTick,
               presentIds: lwPresentIds,
               playerId: lwPlayerId,
+              ...(lwIsMultiWorld
+                ? {
+                    activeRipples: lwActiveRipples,
+                    worldSchedule: lwWorldSchedule ?? undefined,
+                    sceneEntityIds: lwAllSceneIds,
+                    userMentionedEntityIds: lwAllMentionedIds,
+                  }
+                : {}),
             });
             try {
               const raw = await this.withTimeout(
@@ -2984,7 +3137,17 @@ export class CanonEngine {
                 lastTick: baseLwReduced.lastTick,
                 followedIds: c.livingWorld?.prefs?.followedIds,
                 hardAnchorPolicy: this.hardAnchorPolicy(),
+                ...(lwIsMultiWorld
+                  ? {
+                      convergence: lwConv,
+                      activeRipples: lwActiveRipples,
+                      allowedWorlds: lwWorldSchedule?.isMultiWorld ? lwWorldSchedule.allowedWorlds : undefined,
+                    }
+                  : {}),
               });
+              if (filtered.crossRelations?.length) {
+                stagedCrossRelations = filtered.crossRelations;
+              }
               stagedLivingBatches.push({
                 id: newId('lwb'),
                 at: this.host.now(),
@@ -3072,6 +3235,14 @@ export class CanonEngine {
               lastTick: lwLastTick,
               presentIds: lwPresentIds,
               playerId: lwPlayerId,
+              ...(lwIsMultiWorld
+                ? {
+                    activeRipples: lwActiveRipples,
+                    worldSchedule: lwWorldSchedule ?? undefined,
+                    sceneEntityIds: lwAllSceneIds,
+                    userMentionedEntityIds: lwAllMentionedIds,
+                  }
+                : {}),
             });
             try {
               const raw = await this.withTimeout(
@@ -3096,6 +3267,13 @@ export class CanonEngine {
                 lastTick: midLwReduced.lastTick,
                 followedIds: c.livingWorld?.prefs?.followedIds,
                 hardAnchorPolicy: this.hardAnchorPolicy(),
+                ...(lwIsMultiWorld
+                  ? {
+                      convergence: lwConv,
+                      activeRipples: lwActiveRipples,
+                      allowedWorlds: lwWorldSchedule?.isMultiWorld ? lwWorldSchedule.allowedWorlds : undefined,
+                    }
+                  : {}),
               });
               for (const { target, cacheKey } of uncachedTargets) {
                 const targetOps = filtered.ops.filter(
@@ -3230,6 +3408,19 @@ export class CanonEngine {
         const sceneLabel = [cardTime!==null?'当前场景时间（角色卡） '+formatTick(cardTime,c.binding.originDate):'',horaeScene?.location ? `Location (${this.host.sceneTracker!.name}, supporting): ${horaeScene.location}.` : '', horaeScene?.characters?.length ? `Present: ${horaeScene.characters.join(', ')}.` : '', horaeNote].filter(Boolean).join(' ');
         log.stage = 'context';
         const decisionLines=eng.lines(clock);
+        const turnWorldSchedule = lwIsMultiWorld
+          ? (cp === lwTargetTick && lwWorldSchedule
+              ? lwWorldSchedule
+              : scheduleWorldTiers({
+                  convergence: lwConv,
+                  nowTick: cp,
+                  sceneEntityIds: lwAllSceneIds,
+                  presentIds: lwPresentIds,
+                  sceneFrameId: sceneFrameOf(rIndex.state),
+                  activeRipples: propagateCrossWorldRipples(pack, rIndex.state, lwConv, cp, { policy: this.hardAnchorPolicy() }),
+                  userMentionedEntityIds: lwAllMentionedIds,
+                }))
+          : null;
         const packetArgs = {
           pack, index: rIndex, retrieval, checkpointTick: cp, origin: c.binding.originDate, sceneLabel, sharedMvu:bridge?.sharedMvu, hasOriginalLine: !!c.originalLine?.length,
           playerScope: fresh ? [this.ooc(userEntry!.text).story, ...(userInterp?.intents || []).map((i) => `intent: ${i.summary}`)] : [],
@@ -3257,6 +3448,9 @@ export class CanonEngine {
           acquaintanceAgendas: turnAcquaintanceAgendas,
           macroFactionBrief: undefined as string | undefined,
           policy: this.hardAnchorPolicy(),
+          ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld
+            ? { convergence: lwConv, worldSchedule: turnWorldSchedule }
+            : {}),
         };
         // 战斗分析 (combat/turn.ts): a fight under way is judged before the reply and the GM writes the ruling
         const turnCombat = await combatBeforeReply(rIndex, !leapTo && !continuing, async () => {
@@ -3377,14 +3571,25 @@ export class CanonEngine {
         packetArgs.budgetChars-=recallNote.length;
         if(packetArgs.budgetChars<=0)throw new EngineError('capacity','专项证据和资产已占满记忆包，未截断。请缩小本轮范围或提高预算。');
         const packed=log.watch('assemble');
-        // M21 6-Gate Conditional Macro Faction Brief (0 LLM calls, strictly blind-safe, <= 320 chars, optional[] only)
+        // M21 6-Gate Conditional Macro Faction Brief (0 LLM calls, strictly blind-safe, <= 320 chars single-world / <= 420 chars multi-world, optional[] only)
         if (this.settings.factionBriefContext !== false && !c.nsfwMode && !privateScene && !leapTo) {
           const macroOverview = this.computeFactionOverview('story', false, true, {
             index: rIndex,
             tick: cp,
             livingWorld: lwAllowed ? turnLwReduced : null,
             presentIds: lwPresentIds,
+            ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld
+              ? { allowedWorlds: turnWorldSchedule.allowedWorlds, convergence: lwConv }
+              : {}),
           });
+          const uiLang: 'zh' | 'en' = (this.settings as { uiLang?: string }).uiLang === 'en' ? 'en' : 'zh';
+          const viewerForBrief = prof?.profile.playerId ?? rIndex.playerId ?? null;
+          const rawColdLine = macroOverview && lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld && turnWorldSchedule.coldWorlds.length > 0
+            ? buildColdWorldsMacroLine(macroOverview, turnWorldSchedule, lwConv, 160, uiLang)
+            : '';
+          const coldLine = rawColdLine && !leaksSecretIdentity(rawColdLine, rIndex, viewerForBrief)
+            ? rawColdLine
+            : '';
           if (macroOverview && macroOverview.communities.length >= 2) {
             const relPeople = relationSectionPeople(
               rIndex,
@@ -3405,7 +3610,9 @@ export class CanonEngine {
               ...(turnWorldRumors || []).map((r) => r.pulseId),
               ...turnLwRecallLines.map((r) => r.pulseId),
             ]);
-            const uiLang: 'zh' | 'en' = (this.settings as { uiLang?: string }).uiLang === 'en' ? 'en' : 'zh';
+            const mainBriefCap = coldLine
+              ? Math.min(320, Math.max(180, MACRO_FACTION_BRIEF_MULTIWORLD_MAX - coldLine.length - 1))
+              : 320;
             const briefResult = buildMacroFactionBrief({
               overview: macroOverview,
               sceneEntityIds: sceneIds,
@@ -3413,12 +3620,21 @@ export class CanonEngine {
               existingPulseIds,
               lang: uiLang,
               index: rIndex,
-              playerId: prof?.profile.playerId ?? rIndex.playerId ?? null,
-              maxChars: 320,
+              playerId: viewerForBrief,
+              maxChars: mainBriefCap,
             });
-            if (briefResult.text) {
+            if (briefResult.text && coldLine) {
+              const combined = `${briefResult.text}\n${coldLine}`;
+              packetArgs.macroFactionBrief = combined.length <= MACRO_FACTION_BRIEF_MULTIWORLD_MAX
+                ? combined
+                : `${combined.slice(0, MACRO_FACTION_BRIEF_MULTIWORLD_MAX - 1).trimEnd()}…`;
+            } else if (briefResult.text) {
               packetArgs.macroFactionBrief = briefResult.text;
+            } else if (coldLine) {
+              packetArgs.macroFactionBrief = coldLine;
             }
+          } else if (macroOverview && coldLine) {
+            packetArgs.macroFactionBrief = coldLine;
           }
         }
         // Only the story and its repairs append recallNote. The characters' private
@@ -3488,7 +3704,7 @@ export class CanonEngine {
           log.stage = 'evaluate';
           this.setStatus('validating', attempt > this.settings.maxRepairs ? 'Re-checking final HARD repair…' : attempt ? `Re-checking repaired draft (${attempt}/${this.settings.maxRepairs})…` : 'Validating…');
           const actualMacroBrief = packet.includedMacroFactionBrief;
-          let review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief });
+          let review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
           this.checkFences(fences, excludeLast);
           // Interval adjudication for the proposed advance. The review that sees the staged results may place the
           // reply's end later: then the events whose windows close in the extra time are settled too (live finding:
@@ -3515,7 +3731,7 @@ export class CanonEngine {
             log.stage = 'evaluate';
             const stagedIndex = this.readIndex(pack, this.overlay(rIndex.state, adj.records.filter((r) => r.storyTime.lo <= end.lo)));
             const stagedHard = new Map([...(lp?.stagedHard || []), ...adj.stagedHard]);
-            review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...(lp?.notes || []), ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief });
+            review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...(lp?.notes || []), ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
             const stagedTimeBound = review.gate.timeBound;
             // Gate HARD crossing with staged offscreen occurrences against the committed clock
             review.gate = runGate({
@@ -3655,6 +3871,7 @@ export class CanonEngine {
           livingWorldBatches: stagedLivingBatches,
           livingWorldTickCache: stagedTickCache,
           livingWorldCatchupCaches: stagedCatchupCaches,
+          ...(stagedCrossRelations.length ? { crossRelations: stagedCrossRelations, crossRelationsTick: lwTargetTick } : {}),
         });
         // from here the reply is in the conversation and the world state includes it
         committed = true;
@@ -3791,6 +4008,8 @@ export class CanonEngine {
     livingWorldBatches?: LivingWorldBatch[];
     livingWorldTickCache?: LivingWorldCacheEntry;
     livingWorldCatchupCaches?: LivingWorldCacheEntry[];
+    crossRelations?: ValidatedCrossWorldRelation[];
+    crossRelationsTick?: number;
   }): Promise<{ saved: boolean }> {
     c.pendingTransaction = {
       commitId: a.commitId, operationId: a.fences.operationId, predecessorRevision: c.revision, sourceFingerprint: a.fences.sourcePrefixHash, targetHash: a.contentHash,
@@ -3815,9 +4034,24 @@ export class CanonEngine {
     }
     published?.(failure?'fallback':'ok',failure?.message);
     const updated=monitor?.watch('world_update');
+    const pack = this.pack();
+    if (a.crossRelations?.length) {
+      const commitAnchor: LivingWorldAnchor = {
+        messageId: a.interp.messageId,
+        variantId: a.interp.variantId,
+        contentHash: a.interp.contentHash,
+      };
+      const baseIdx = this.current?.index ?? this.readIndex(pack, emptyState(pack));
+      this.stageOrCommitCrossRelations(
+        c,
+        baseIdx,
+        a.crossRelations,
+        commitAnchor,
+        a.crossRelationsTick ?? a.interp.sceneEnd?.lo ?? baseIdx.state.clock.lo,
+      );
+    }
     // Deterministic rebuild with the new interpretation (no model calls).
     const entries = this.host.readTranscript();
-    const pack = this.pack();
     const r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log('warn', 'post-commit replay issue: ' + r.issue.reasons.join('; '));
     this.current = { replay: r, index: this.readIndex(pack, r.state) };
@@ -4769,23 +5003,57 @@ export class CanonEngine {
     const offPlan = interp.records.filter((r) => !(r.enactedStepIds && r.enactedStepIds.length) && r.factsSetOrUnset.length);
     if (!deviating && !offPlan.length && !verifiedOffPlanOccs.length) return;
     const cand = impactCandidates(pack, plan, changedKeys, changedEntities, idx, state);
-    if (!cand.relevant) return;
+    const impactConv = c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+    const impactIsMultiWorld = Boolean(impactConv && impactConv.worlds.length > 1);
+    const activeRipples = impactIsMultiWorld
+      ? propagateCrossWorldRipples(pack, state, impactConv, state.clock.lo, { policy })
+      : [];
+    const exposedHardIds = impactIsMultiWorld
+      ? collectRippleExposedHardAnchors(activeRipples, 4)
+      : [];
+    const thisTurnOccIds = new Set<string>([
+      ...verifiedOffPlanOccs.map((o) => o.occurrenceId),
+      ...interp.records.flatMap((r) => (r.occurrences || []).map((o) => o.occurrenceId)),
+    ]);
+    let prevClock = -Infinity;
+    if (impactIsMultiWorld && exposedHardIds.length > 0) {
+      for (const rec of this.current.replay.ledger) {
+        if (rec.commitId !== interp.commitId && rec.storyTime.lo > prevClock) {
+          prevClock = rec.storyTime.lo;
+        }
+      }
+    }
+    const hasFreshRippleExposure = impactIsMultiWorld
+      && exposedHardIds.length > 0
+      && activeRipples.some(
+        (r) =>
+          r.arrived
+          && r.exposedHardEventIds.length > 0
+          && (thisTurnOccIds.has(r.sourceId) || (Number.isFinite(prevClock) && r.arrivalTick > prevClock && r.arrivalTick <= state.clock.lo)),
+      );
+    if (!cand.relevant && !hasFreshRippleExposure) return;
+    const candidateAnchors = impactIsMultiWorld
+      ? uniq([...cand.anchors, ...exposedHardIds]).filter((id) => isEventAllowedAtTick(id, impactConv, state.clock.lo))
+      : cand.anchors;
     const enacted = new Set(interp.records.flatMap((r) => r.enactedStepIds || []));
-    const hardRegister = pack.hardEvents
-      .filter((id) => !state.dispositions.has(id))
-      .map((id) => {
-        const ev = pack.events.get(id)!;
-        const rep = evaluateCausalErosion(pack, state, id, policy, state.clock.lo);
-        return {
-          id,
-          title: ev.title,
-          required: ev.required_description,
-          deadline: ev.when.latest,
-          effective_classification: rep.effective,
-          erosion_status: rep.semantic?.status ?? (rep.tier === 'intact' ? 'intact' : rep.tier),
-          ...(rep.reasons.length ? { erosion_reasons: rep.reasons.slice(0, 4) } : {}),
-        };
-      });
+    const makeHardRegisterEntry = (id: Id) => {
+      const ev = pack.events.get(id)!;
+      const rep = evaluateCausalErosion(pack, state, id, policy, state.clock.lo);
+      return {
+        id,
+        title: ev.title,
+        required: ev.required_description,
+        deadline: ev.when.latest,
+        effective_classification: rep.effective,
+        erosion_status: rep.semantic?.status ?? (rep.tier === 'intact' ? 'intact' : rep.tier),
+        ...(rep.reasons.length ? { erosion_reasons: rep.reasons.slice(0, 4) } : {}),
+      };
+    };
+    const hardRegisterIds = uniq([
+      ...pack.hardEvents.filter((id) => !state.dispositions.has(id) && (!impactConv || isEventAllowedAtTick(id, impactConv, state.clock.lo))),
+      ...exposedHardIds.filter((id) => pack.events.has(id) && !state.dispositions.has(id) && (!impactConv || isEventAllowedAtTick(id, impactConv, state.clock.lo))),
+    ]);
+    const hardRegister = hardRegisterIds.map(makeHardRegisterEntry);
     const out = await this.withTimeout(assessImpact(this.host.model, {
       accepted_changes: interp.records.flatMap((r) => r.factsSetOrUnset.map((d) => ({ entity_id: d.entity_id, predicate: d.predicate, op: d.op, value: d.op === 'unset' ? null : d.value, by_plan_step: (r.enactedStepIds || [])[0] || null, event: r.summary }))),
       accepted_occurrences: verifiedOffPlanOccs.map((o) => ({
@@ -4800,8 +5068,25 @@ export class CanonEngine {
       enacted_plan_steps: plan ? plan.steps.filter((x) => enacted.has(x.step_id)).map((x) => ({ step_id: x.step_id, action: x.action, serves_anchor: x.serves_anchor })) : [],
       deviations: interp.records.filter((r) => r.disposition && r.disposition !== 'occurred').map((r) => ({ event: r.packEventId, disposition: r.disposition, reason: r.dispositionReason })),
       plan: plan ? { assumptions: plan.assumptions, steps: plan.steps.map((s) => ({ step_id: s.step_id, action: s.action, serves_anchor: s.serves_anchor })) } : null,
-      candidate_anchors: cand.anchors,
+      candidate_anchors: candidateAnchors,
       hard_register: hardRegister,
+      ...(impactIsMultiWorld && activeRipples.length > 0
+        ? {
+            cross_world_ripples: activeRipples.slice(0, 4).map((r) => ({
+              id: r.id,
+              source_occurrence_id: r.sourceId,
+              source_world: r.sourceWorldKey,
+              target_world: r.targetWorldKey,
+              link_kind: r.linkKind,
+              radius: r.radius,
+              max_visibility: r.maxVisibility,
+              source_title: r.sourceTitle,
+              source_summary: r.sourceSummary.slice(0, 180),
+              exposed_hard_event_ids: r.exposedHardEventIds,
+              preserved_heritage: Boolean(r.preservedHeritage),
+            })),
+          }
+        : {}),
     }, signal, operationId, (l) => this.debugLog('task', l)), this.settings.taskTimeoutMs * 4, signal);
     // Layer 2 piggyback semantic causal erosion: validate strictly and attach directly to this GM Interpretation.records
     // so deleting, swiping, or editing the reply rolls back the erosion 100% atomically. Never emit notices/toasts.
@@ -4850,7 +5135,7 @@ export class CanonEngine {
     const validAnchors = out.affected_anchors.filter(
       (a) => pack.events.has(a) && effectiveClassification(pack, postState, a, policy, postState.clock.lo) === 'HARD',
     );
-    const effectiveCandAnchors = cand.anchors.filter(
+    const effectiveCandAnchors = candidateAnchors.filter(
       (a) => pack.events.has(a) && effectiveClassification(pack, postState, a, policy, postState.clock.lo) === 'HARD',
     );
     if (out.replan || out.scope !== 'local') {
@@ -5101,9 +5386,17 @@ export class CanonEngine {
     const prevState = this.current?.replay.state;
     const prevApplied = this.current?.replay.applied ? [...this.current.replay.applied] : [];
     const nextPackRef = this.host.packStore ? await this.storePack(r.loaded, mergedPackText) : undefined;
+    const transcript = this.host.readTranscript();
+    const last = transcript.filter((e) => e.role !== 'system').slice(-1)[0];
+    const addedSet = new Set(addedWorldKeys);
 
     c.convergence = {
       ...cleanConv,
+      worlds: cleanConv.worlds.map((w) =>
+        addedSet.has(w.worldKey) && last?.messageId && !w.enteredAtMessageId
+          ? { ...w, enteredAtMessageId: last.messageId }
+          : w,
+      ),
       wovenAtTick: effectiveMergeTick,
       midGameMerged: true,
     };
@@ -5137,8 +5430,6 @@ export class CanonEngine {
     this.overlayCache = null;
 
     const now = this.host.now();
-    const transcript = this.host.readTranscript();
-    const last = transcript.filter((e) => e.role !== 'system').slice(-1)[0];
     let manualList: ManualRecord[] = [...(c.manualRecords || [])];
     let preMergeSettledCount = 0;
     for (const wk of addedWorldKeys) {
@@ -5181,6 +5472,105 @@ export class CanonEngine {
     return {
       preMergeSettledCount,
       addedWorldKeys,
+      packHash: r.loaded.hash,
+    };
+  }
+
+  /**
+   * Losslessly remove a secondary world (or revert back to the pre-merge single-world pack) with 0 LLM calls.
+   * Safe when the chat has 0 story floors or no new floors were added after that secondary world was merged.
+   */
+  async removeConvergenceWorld(
+    worldKey: string,
+    rebuiltPackText: string,
+    nextConvergence: ConvergenceConfig | null,
+  ): Promise<{ removedManualCount: number; remainingWorlds: number; packHash: string }> {
+    return this.change(() => this.removeConvergenceWorldNow(worldKey, rebuiltPackText, nextConvergence));
+  }
+  private async removeConvergenceWorldNow(
+    worldKey: string,
+    rebuiltPackText: string,
+    nextConvergence: ConvergenceConfig | null,
+  ): Promise<{ removedManualCount: number; remainingWorlds: number; packHash: string }> {
+    const c = this.campaign();
+    if (!c) throw new EngineError('incompatible_adapter', 'no active campaign');
+    if (this.opActive) throw new EngineError('incompatible_adapter', '世界织机 is working on a reply; wait or cancel it first.');
+    if (this.host.isWriter && !this.host.isWriter()) {
+      throw new EngineError('incompatible_adapter', 'Another tab is the active writer for this campaign; this tab is read-only.');
+    }
+    this.assertReplayComplete();
+    const cleanKey = String(worldKey || '').trim().toLowerCase();
+    if (!cleanKey) throw new EngineError('invalid_pack', 'missing worldKey to remove');
+
+    const r = validatePackText(rebuiltPackText);
+    if (!r.ok || !r.loaded) {
+      throw new EngineError('invalid_pack', r.errors.map((e) => e.message).join('; ') || 'invalid rebuilt pack');
+    }
+    const cleanNext = nextConvergence && nextConvergence.worlds.length > 1
+      ? sanitizeConvergenceConfig(nextConvergence)
+      : undefined;
+
+    const oldPackHash = c.packHash;
+    const prevState = this.current?.replay.state;
+    const prevApplied = this.current?.replay.applied ? [...this.current.replay.applied] : [];
+    const nextPackRef = this.host.packStore ? await this.storePack(r.loaded, rebuiltPackText) : undefined;
+    const transcript = this.host.readTranscript();
+
+    if (cleanNext && cleanNext.worlds.length > 1) {
+      c.convergence = cleanNext;
+    } else {
+      delete c.convergence;
+    }
+
+    if (nextPackRef) {
+      c.packRef = nextPackRef;
+      delete c.packSnapshot;
+    } else {
+      c.packSnapshot = deepClone(r.loaded.pack);
+      delete c.packRef;
+    }
+    c.packHash = r.loaded.hash;
+    c.packVersion = r.loaded.pack.pack_version;
+
+    if (c.playerIdentity) {
+      const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
+      if (migrated) c.playerIdentity = migrated;
+    }
+    c.bootstrapRecords = buildBootstrap(r.loaded, c.binding.startTick).records;
+    c.planRevisions.forEach((p) => (p.status = 'stale'));
+    this.packUnreadable = null;
+    this.packCache = null;
+    this.overlayCache = null;
+
+    const prevManual = c.manualRecords || [];
+    const keyTag = `_${cleanKey}_`;
+    const keptManual = prevManual.filter((m) => {
+      if (m.convergenceWorldKey === cleanKey) return false;
+      if (m.convergenceRippleId && (m.convergenceRippleId.includes(keyTag) || m.convergenceRippleId.startsWith(`rip_${cleanKey}_`))) {
+        return false;
+      }
+      return true;
+    });
+    const removedManualCount = prevManual.length - keptManual.length;
+    if (keptManual.length > 0 || c.manualRecords !== undefined) {
+      c.manualRecords = keptManual;
+    }
+
+    this.rebaseConvergenceInterpretations(c, this.overlaid(r.loaded), prevApplied, transcript);
+
+    const now = this.host.now();
+    const remainingWorlds = cleanNext ? cleanNext.worlds.length : 1;
+    c.configRevisions.push({
+      at: now,
+      summary: `convergence world "${cleanKey}" removed (remaining ${remainingWorlds} world(s), stripped ${removedManualCount} pre-merge record(s))`,
+    });
+
+    await this.reconcileInner('pack_update', { allowModel: false });
+    await this.host.save();
+    if (!c.enabled) this.emit();
+    return {
+      removedManualCount,
+      remainingWorlds,
       packHash: r.loaded.hash,
     };
   }
@@ -6262,6 +6652,110 @@ export class CanonEngine {
     return playerId;
   }
 
+  private hasUnconsumedCrossRipple(
+    activeRipples: readonly CrossWorldRipple[],
+    reduced: ReducedLivingWorld,
+  ): boolean {
+    if (!activeRipples.length) return false;
+    const seenRippleIds = new Set<string>();
+    for (const p of [...reduced.pulses, ...reduced.archivedPulses]) {
+      if (p.sourceRippleId) seenRippleIds.add(p.sourceRippleId);
+    }
+    return activeRipples.some(
+      (r) => r.arrived && (r.radius === 'global' || r.radius === 'regional') && !seenRippleIds.has(r.id),
+    );
+  }
+
+  /**
+   * M27 shared idempotent writer for validated Living World cross-world relation edges.
+   * Performs concurrent live-transcript anchor verification + 2-layer idempotency deduplication
+   * (`manualRecords.convergenceRippleId` + active `index.relationsOf(a)` normalized bond match),
+   * stamping full `(afterMessageId, afterVariantId, afterContentHash)` for 100% atomic rollback (`replay.ts:323`).
+   */
+  private stageOrCommitCrossRelations(
+    c: CampaignData,
+    index: WorldIndex,
+    crossRelations: readonly ValidatedCrossWorldRelation[] | undefined,
+    anchor: LivingWorldAnchor,
+    targetTick: number,
+  ): ManualRecord[] {
+    if (!crossRelations?.length) return [];
+    const liveNonSys = this.host.readTranscript().filter((e) => e.role !== 'system');
+    const lastLive = liveNonSys.length ? liveNonSys[liveNonSys.length - 1] : null;
+    if (anchor.messageId === null) {
+      if (lastLive !== null) return [];
+    } else if (
+      !lastLive
+      || lastLive.messageId !== anchor.messageId
+      || lastLive.variantId !== anchor.variantId
+      || lastLive.contentHash !== anchor.contentHash
+    ) {
+      return [];
+    }
+
+    const existingKeys = new Set<string>(
+      (c.manualRecords || [])
+        .map((m) => m.convergenceRippleId)
+        .filter((k): k is string => typeof k === 'string' && k.length > 0),
+    );
+    const added: ManualRecord[] = [];
+    const nowMs = this.host.now();
+
+    for (const cr of crossRelations) {
+      if (!cr || !cr.idempotencyKey) continue;
+      if (existingKeys.has(cr.idempotencyKey)) continue;
+      const targetNorm = normalizeName(cr.relation);
+      const alreadySame = index.relationsOf(cr.a).some(
+        (entry) => entry.other === cr.b && !entry.rel.ended && normalizeName(entry.rel.bond) === targetNorm,
+      );
+      if (alreadySame) continue;
+
+      const nameA = index.entityName(cr.a);
+      const nameB = index.entityName(cr.b);
+      const srcWorldLabel = c.convergence?.worlds.find((w) => w.worldKey === cr.sourceWorldKey)?.label || cr.sourceWorldKey;
+      const dstWorldLabel = c.convergence?.worlds.find((w) => w.worldKey === cr.targetWorldKey)?.label || cr.targetWorldKey;
+      const relChange: RelationChange = {
+        people: [cr.a, cr.b],
+        bond: cr.relation,
+        views: (cr.views || []).map((v) => ({
+          who: v.who,
+          ...(v.address?.length ? { address: v.address } : {}),
+          sees: v.sees,
+        })),
+        quote: `跨界涟漪（${srcWorldLabel} → ${dstWorldLabel}）：${cr.relation}`.slice(0, 180),
+        source: 'play',
+      };
+      const rec: RecordDraft = {
+        recordId: newId('rec'),
+        kind: 'relation',
+        storyTime: { lo: targetTick, hi: targetTick, precision: 'minute' },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: 'public', knower_ids: [] },
+        summary: `跨界关系（${srcWorldLabel} ↔ ${dstWorldLabel}）：${nameA} ↔ ${nameB} — ${cr.relation}`.slice(0, 260),
+        evidenceKind: 'adjudication',
+        relations: [relChange],
+      };
+      const manualEntry: ManualRecord = {
+        afterMessageId: anchor.messageId,
+        ...(anchor.messageId !== null
+          ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash }
+          : {}),
+        record: rec,
+        at: nowMs,
+        convergenceRippleId: cr.idempotencyKey,
+      };
+      existingKeys.add(cr.idempotencyKey);
+      added.push(manualEntry);
+    }
+
+    if (added.length) {
+      c.manualRecords = [...(c.manualRecords || []), ...added];
+    }
+    return added;
+  }
+
   private buildLivingWorldInput(opts: {
     mode: 'tick' | 'catchup';
     index: WorldIndex;
@@ -6273,27 +6767,51 @@ export class CanonEngine {
     lastTick: number;
     presentIds: readonly Id[];
     playerId: Id | null;
+    activeRipples?: readonly CrossWorldRipple[];
+    worldSchedule?: WorldSchedulePlan;
+    sceneEntityIds?: readonly Id[];
+    userMentionedEntityIds?: readonly Id[];
   }) {
     const { mode, index, pack, c, reduced, acquaintances, targetTick, lastTick, presentIds, playerId } = opts;
     const origin = c.binding.originDate || null;
     const followedSet = new Set(c.livingWorld?.prefs?.followedIds || []);
+    const conv = c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+    const isMultiWorld = Boolean(conv && conv.worlds.length > 1);
+    const activeRipples = isMultiWorld
+      ? (opts.activeRipples ?? propagateCrossWorldRipples(pack, index.state, conv, targetTick, { policy: this.hardAnchorPolicy() }))
+      : [];
+    const worldSchedule = isMultiWorld
+      ? (opts.worldSchedule ?? scheduleWorldTiers({
+          convergence: conv,
+          nowTick: targetTick,
+          sceneEntityIds: opts.sceneEntityIds ?? presentIds,
+          presentIds,
+          sceneFrameId: sceneFrameOf(index.state),
+          activeRipples,
+          userMentionedEntityIds: opts.userMentionedEntityIds,
+        }))
+      : null;
+
     const flavorCues = uniq([
       pack.pack.description ? pack.pack.description.slice(0, 240) : '',
       pack.pack.calendar.origin_label || '',
       pack.pack.calendar.notes ? pack.pack.calendar.notes.slice(0, 140) : '',
       pack.pack.combat?.basis ? pack.pack.combat.basis.slice(0, 140) : '',
       ...[...pack.entities.values()]
-        .filter((e) => e.kind === 'world' || e.kind === 'organization' || e.kind === 'place')
+        .filter((e) => (e.kind === 'world' || e.kind === 'organization' || e.kind === 'place') && (!isMultiWorld || isEntityAllowedAtTick(e.id, conv, targetTick)))
         .slice(0, 6)
         .map((e) => `${e.name}: ${e.static_description.slice(0, 80)}`),
     ].filter(Boolean));
-    const hardRegister = pendingHard(pack, index.state, this.hardAnchorPolicy(), targetTick).map((h) => ({
-      id: h.event.id,
-      title: h.event.title,
-      window: `${formatTick(h.lo, origin)} - ${formatTick(h.hi, origin)}`,
-    }));
+    const hardRegister = pendingHard(pack, index.state, this.hardAnchorPolicy(), targetTick)
+      .filter((h) => !isMultiWorld || isEventAllowedAtTick(h.event.id, conv, targetTick))
+      .map((h) => ({
+        id: h.event.id,
+        title: h.event.title,
+        window: `${formatTick(h.lo, origin)} - ${formatTick(h.hi, origin)}`,
+      }));
     const unavailableEntities: string[] = [];
     for (const e of [...pack.entities.values(), ...index.state.runtimeEntities.values()]) {
+      if (isMultiWorld && !isEntityAllowedAtTick(e.id, conv, targetTick)) continue;
       const reason = this.entityUnavailable(index, targetTick, e.id);
       if (reason) {
         unavailableEntities.push(`${e.id} | ${e.name} | ${reason}`);
@@ -6306,7 +6824,7 @@ export class CanonEngine {
       ...(c.avoidedScopes || []),
     ]);
     const identitySecrecyGuard = index.identityLinksNow()
-      .filter((l) => l.secrecy !== 'public')
+      .filter((l) => l.secrecy !== 'public' && (!isMultiWorld || (isEntityAllowedAtTick(l.a, conv, targetTick) && isEntityAllowedAtTick(l.b, conv, targetTick))))
       .map((l) => ({
         a: l.a,
         a_name: index.entityName(l.a),
@@ -6316,14 +6834,19 @@ export class CanonEngine {
         secrecy: l.secrecy,
         player_knows: playerId ? index.knowsIdentityLink(playerId, l.a, l.b) : false,
       }));
-    const regIds = uniq([
+    const priorityIds = uniq([
       ...acquaintances.flatMap((a) => [a.repId, ...a.otherIdentities]),
       ...presentIds,
       ...reduced.pulses.flatMap((p) => [...p.entityIds, ...p.placeIds, ...p.orgIds]),
-      ...[...pack.entities.values()].filter((e) => e.kind === 'place').slice(0, 20).map((e) => e.id),
-      ...[...pack.entities.values()].filter((e) => e.kind === 'organization').slice(0, 20).map((e) => e.id),
-      ...[...pack.entities.values()].filter((e) => e.kind === 'person').slice(0, 20).map((e) => e.id),
     ]).filter((id) => index.entityExists(id));
+    const regIds = isMultiWorld && worldSchedule
+      ? allocateLivingWorldRegistryIds(pack, index.state, worldSchedule, activeRipples, priorityIds, 80)
+      : uniq([
+          ...priorityIds,
+          ...[...pack.entities.values()].filter((e) => e.kind === 'place').slice(0, 20).map((e) => e.id),
+          ...[...pack.entities.values()].filter((e) => e.kind === 'organization').slice(0, 20).map((e) => e.id),
+          ...[...pack.entities.values()].filter((e) => e.kind === 'person').slice(0, 20).map((e) => e.id),
+        ]).filter((id) => index.entityExists(id));
     const registryLines = regIds.slice(0, 80).map((id) => `${id} | ${index.entityName(id)} | ${index.entityKind(id)}`);
     const recentPlayerRipples = [...index.state.occurrences.values()]
       .filter((o) => (o.origin === 'player' || o.origin === 'gm') && o.time.lo <= targetTick && playerVisible(index, o.visibility, playerId))
@@ -6387,6 +6910,22 @@ export class CanonEngine {
           : null,
       })),
       recent_player_ripples: recentPlayerRipples,
+      ...(mode === 'tick' && isMultiWorld && activeRipples.length > 0
+        ? {
+            cross_world_ripples: activeRipples.slice(0, 4).map((r) => ({
+              id: r.id,
+              source_world: r.sourceWorldKey,
+              target_world: r.targetWorldKey,
+              link_kind: r.linkKind,
+              radius: r.radius,
+              max_visibility: r.maxVisibility,
+              source_title: r.sourceTitle,
+              source_summary: r.sourceSummary.slice(0, 180),
+              sensors: r.sensors.map((s) => ({ id: s.entityId, name: s.name, kind: s.kind, reason: s.reason })),
+              preserved_heritage: Boolean(r.preservedHeritage),
+            })),
+          }
+        : {}),
       mode,
       time: {
         now: fromTick(targetTick),
@@ -6680,6 +7219,27 @@ export class CanonEngine {
         const playerId = prof?.profile.playerId ?? index.playerId ?? null;
         const lastGm = [...replayRes.applied].reverse().find((x) => x.interp.role === 'gm' && !x.interp.flashback)?.interp;
         const presentIds = (lastGm?.present || []).filter((id) => index.entityExists(id));
+        const sceneEntityIds = (lastGm?.sceneEntities || []).filter((id) => index.entityExists(id));
+        const preAnchorId = this.manualAnchorMessageId();
+        const preManifestEntry = preAnchorId ? c.manifest.find((m) => m.messageId === preAnchorId) : undefined;
+        const anchor: LivingWorldAnchor = preManifestEntry
+          ? { messageId: preManifestEntry.messageId, variantId: preManifestEntry.variantId, contentHash: preManifestEntry.contentHash }
+          : { messageId: null, variantId: '', contentHash: '' };
+        const conv = c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+        const isMultiWorld = Boolean(conv && conv.worlds.length > 1);
+        const activeRipples = isMultiWorld
+          ? propagateCrossWorldRipples(pack, index.state, conv, targetTick, { policy: this.hardAnchorPolicy() })
+          : [];
+        const worldSchedule = isMultiWorld
+          ? scheduleWorldTiers({
+              convergence: conv,
+              nowTick: targetTick,
+              sceneEntityIds,
+              presentIds,
+              sceneFrameId: sceneFrameOf(index.state),
+              activeRipples,
+            })
+          : null;
         const acquaintances = selectActiveAcquaintances(index, prof?.profile ?? null, existingReduced, {
           presentIds,
           playerId,
@@ -6697,6 +7257,13 @@ export class CanonEngine {
           lastTick,
           presentIds,
           playerId,
+          ...(isMultiWorld
+            ? {
+                activeRipples,
+                worldSchedule: worldSchedule ?? undefined,
+                sceneEntityIds,
+              }
+            : {}),
         });
         const timeoutMs = Math.min(this.settings.taskTimeoutMs, 60_000);
         const raw = await this.withTimeout(
@@ -6724,12 +7291,14 @@ export class CanonEngine {
           lastTick: existingReduced.lastTick,
           followedIds: c.livingWorld?.prefs?.followedIds,
           hardAnchorPolicy: this.hardAnchorPolicy(),
+          ...(isMultiWorld
+            ? {
+                convergence: conv,
+                activeRipples,
+                allowedWorlds: worldSchedule?.isMultiWorld ? worldSchedule.allowedWorlds : undefined,
+              }
+            : {}),
         });
-        const anchorId = this.manualAnchorMessageId();
-        const manifestEntry = anchorId ? c.manifest.find((m) => m.messageId === anchorId) : undefined;
-        const anchor: LivingWorldAnchor = manifestEntry
-          ? { messageId: manifestEntry.messageId, variantId: manifestEntry.variantId, contentHash: manifestEntry.contentHash }
-          : { messageId: null, variantId: '', contentHash: '' };
         const basisStateHash = basisHashForAnchor(c.manifest, replayRes, anchor.messageId);
         const batch: LivingWorldBatch = {
           id: newId('lwb'),
@@ -6742,11 +7311,20 @@ export class CanonEngine {
         };
         const lw = this.ensureLivingWorldState(c);
         lw.batches.push(batch);
+        const addedCrossManual = this.stageOrCommitCrossRelations(c, index, filtered.crossRelations, anchor, targetTick);
         try {
           await this.host.save();
         } catch (saveErr) {
           lw.batches.pop();
+          if (addedCrossManual.length && c.manualRecords) {
+            const addedKeys = new Set(addedCrossManual.map((m) => m.convergenceRippleId));
+            c.manualRecords = c.manualRecords.filter((m) => !m.convergenceRippleId || !addedKeys.has(m.convergenceRippleId));
+          }
           throw saveErr;
+        }
+        if (addedCrossManual.length > 0) {
+          await this.reconcileInner('living_world_relations', { allowModel: false });
+          await this.host.save();
         }
         return { ok: true, addedOps: filtered.ops.length };
       } catch (e) {
@@ -6910,6 +7488,8 @@ export class CanonEngine {
       tick?: number;
       livingWorld?: ReducedLivingWorld | null;
       presentIds?: Id[];
+      allowedWorlds?: ReadonlySet<string>;
+      convergence?: ConvergenceConfig | null;
     },
   ): FactionOverview | null {
     const c = this.campaign(), cur = this.current;
@@ -6947,6 +7527,14 @@ export class CanonEngine {
     const activeGuise = this.activePlayerGuise(index, player ?? null, present);
     const lang: 'zh' | 'en' = (this.settings as { uiLang?: string }).uiLang === 'en' ? 'en' : 'zh';
     const origin = c.binding.originDate || parseOriginLabel(index.pack.pack.calendar.origin_label) || null;
+    const conv = overrides?.convergence !== undefined
+      ? overrides.convergence
+      : (c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null);
+    const isMultiWorld = Boolean(conv && conv.worlds.length > 1);
+    const allowedWorlds = overrides?.allowedWorlds
+      ?? (isMultiWorld && !spoilers
+        ? scheduleWorldTiers({ convergence: conv, nowTick }).allowedWorlds
+        : undefined);
     return buildFactionOverview({
       index,
       tick: nowTick,
@@ -6967,6 +7555,7 @@ export class CanonEngine {
       origin,
       playerProfile: prof?.profile ?? null,
       activeGuise,
+      ...(isMultiWorld ? { convergence: conv, ...(allowedWorlds ? { allowedWorlds } : {}) } : {}),
     });
   }
 

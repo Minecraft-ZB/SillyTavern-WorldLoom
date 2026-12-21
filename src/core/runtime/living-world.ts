@@ -6,13 +6,16 @@
 // M15 secret-identity anti-leak scrub, public_open anti-omniscience double lock, 6-gate post-LLM filter,
 // blind-safe view projection, GM context selection, and M17 dock-beat projection.
 import { aspectReader } from '../domain/aspects';
-import { normalizeName, type LoadedPack } from '../domain/pack';
+import { normalizeName, pairKey, type LoadedPack } from '../domain/pack';
 import { factAt, type WorldState } from '../domain/reducer';
 import { pendingHard } from '../domain/schedule';
 import { DAY, toTick } from '../domain/time';
-import type { HardAnchorPolicy, Id } from '../domain/types';
+import type { HardAnchorPolicy, Id, RelationView } from '../domain/types';
 import { hashObject, sha256, shortHash, uniq } from '../domain/util';
+import type { ConvergenceConfig } from '../domain/world-convergence';
+import { isSyntheticConvergenceId, worldKeyOfId } from '../domain/world-convergence-keys';
 import type { WorldIndex } from '../domain/world-query';
+import { areWorldsConnectedAt, isWorldPreMergeAt, type CrossWorldRipple } from '../domain/world-ripples';
 import { canonicalEntityId } from './canonical-entities';
 import { engagementView, isIn, orgsOf, playedProfile, playLinks, playerOrgs, scopeKey } from './integration';
 import { playerIdentityId, playerIdentitySource } from './player-identity';
@@ -45,6 +48,8 @@ export const PULSE_ACTIVE_MIN = 3;
 export const PULSE_ACTIVE_MAX = 5;
 /** Hard ceiling for active acquaintance personal agendas. */
 export const AGENDA_ACTIVE_MAX = 5;
+/** Hard ceiling for validated cross-world relations per Living World tick. */
+export const CROSS_RELATION_MAX = 2;
 /** Maximum future horizon (days) for scheduled public beats. */
 export const PULSE_SCHEDULE_HORIZON_DAYS = 30;
 
@@ -91,6 +96,9 @@ export interface WorldPulse {
   createdTick: number;
   updatedTick: number;
   expiresTick: number | null;
+  sourceRippleId?: string;
+  sourceWorldKey?: string;
+  targetWorldKeys?: string[];
 }
 
 export interface PersonalAgenda {
@@ -210,6 +218,28 @@ export interface RawLivingWorldPulse {
     unverified?: boolean;
   } | null;
   expires_time: RawLivingWorldTime | null;
+  source_ripple_id?: string | null;
+}
+
+export interface RawLivingWorldCrossRelation {
+  a: string;
+  b: string;
+  relation: string;
+  view_a?: string | null;
+  view_b?: string | null;
+  source_ripple_id: string;
+}
+
+export interface ValidatedCrossWorldRelation {
+  a: Id;
+  b: Id;
+  relation: string;
+  views: RelationView[];
+  sourceRippleId: string;
+  sourceWorldKey: string;
+  targetWorldKey: string;
+  /** Stable idempotency key: `${sourceRippleId}|${min(a,b)}|${max(a,b)}` */
+  idempotencyKey: string;
 }
 
 export interface RawLivingWorldAgenda {
@@ -226,6 +256,7 @@ export interface RawLivingWorldAgenda {
 export interface RawLivingWorldOutput {
   pulses: RawLivingWorldPulse[];
   agendas: RawLivingWorldAgenda[];
+  cross_relations?: RawLivingWorldCrossRelation[];
 }
 
 export interface PlayerOrgAccess {
@@ -376,11 +407,15 @@ export interface FilterLivingWorldOpts {
   lastTick?: number | null;
   followedIds?: readonly string[] | ReadonlySet<string>;
   hardAnchorPolicy?: HardAnchorPolicy;
+  convergence?: ConvergenceConfig | null;
+  activeRipples?: readonly CrossWorldRipple[];
+  allowedWorlds?: ReadonlySet<string>;
 }
 
 export interface FilterLivingWorldResult {
   ops: LivingWorldOp[];
   dropped: string[];
+  crossRelations: ValidatedCrossWorldRelation[];
 }
 
 export interface ProjectLivingWorldOpts {
@@ -534,11 +569,12 @@ export function shouldTriggerLivingWorldTick(
     isLeap: boolean;
     targetTick: number;
     lastTick: number;
+    hasNewCrossRipple?: boolean;
   },
 ): boolean {
   if (mode === 'off' || opts.nsfwMode || opts.inOtherFrame || opts.continuing) return false;
   if (mode === 'manual') return opts.isLeap;
-  if (opts.isLeap) return true;
+  if (opts.isLeap || opts.hasNewCrossRipple === true) return true;
   if (opts.targetTick - opts.lastTick >= LIVING_WORLD_AUTO_DELTA_MIN) return true;
   return Math.floor(opts.targetTick / DAY) > Math.floor(opts.lastTick / DAY);
 }
@@ -680,6 +716,7 @@ export function reduceLivingWorld(
           entityIds: [...op.pulse.entityIds],
           placeIds: [...op.pulse.placeIds],
           orgIds: [...(op.pulse.orgIds || [])],
+          ...(op.pulse.targetWorldKeys ? { targetWorldKeys: [...op.pulse.targetWorldKeys] } : {}),
           circleScoped: op.pulse.circleScoped
             ? {
                 ...op.pulse.circleScoped,
@@ -771,7 +808,11 @@ export function reduceLivingWorld(
 
   const revision = shortHash(hashObject({
     batches: [...activeBatchIds],
-    pulses: pulses.map((p) => [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null]),
+    pulses: pulses.map((p) => (
+      p.sourceRippleId
+        ? [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null, p.sourceRippleId]
+        : [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null]
+    )),
     archived: archivedPulses.map((p) => [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer]),
     agendas: agendas.map((a) => [a.clusterKey, a.entityId, a.lastTick, a.source]),
     prefs: lw?.prefs ? {
@@ -1388,6 +1429,7 @@ export function filterLivingWorldOutput(
 ): FilterLivingWorldResult {
   const ops: LivingWorldOp[] = [];
   const dropped: string[] = [];
+  const crossRelations: ValidatedCrossWorldRelation[] = [];
 
   const playerId = opts.playerId
     ? mapEntityId(index, opts.playerId)
@@ -1397,6 +1439,27 @@ export function filterLivingWorldOutput(
   const startTick = opts.startTick ?? 0;
   const lastTick = opts.lastTick !== undefined ? opts.lastTick : (existingReduced?.lastTick ?? null);
   const followedSet = opts.followedIds ? new Set(opts.followedIds) : new Set<string>();
+
+  const conv = opts.convergence && Array.isArray(opts.convergence.worlds) && opts.convergence.worlds.length > 1
+    ? opts.convergence
+    : null;
+  const allowedWorlds = opts.allowedWorlds;
+  const hasWorldGate = Boolean(conv || (allowedWorlds && allowedWorlds.size > 0));
+  const isWorldAllowed = (wk: string): boolean => {
+    if (!hasWorldGate || !wk || wk === 'cross') return true;
+    if (allowedWorlds && allowedWorlds.size > 0 && !allowedWorlds.has(wk)) return false;
+    if (conv && isWorldPreMergeAt(conv, wk, targetTick)) return false;
+    return true;
+  };
+  const isEntityWorldAllowed = (id: Id): boolean => {
+    if (!hasWorldGate || !id || isSyntheticConvergenceId(id)) return true;
+    return isWorldAllowed(worldKeyOfId(id, conv));
+  };
+
+  const rippleById = new Map<string, CrossWorldRipple>();
+  for (const r of opts.activeRipples || []) {
+    if (r && r.id) rippleById.set(r.id, r);
+  }
 
   const isTopicBlocked = buildTopicBlocker(state, pack, targetTick, opts.sideLines, opts.avoidedScopes);
   const hitsHardAnchor = buildHardGuard(pack, state, opts.hardAnchorPolicy ?? 'causal');
@@ -1461,13 +1524,37 @@ export function filterLivingWorldOutput(
         continue;
       }
 
-      // Gate 1: entity existence + dead/unavailable actor check
+      // Cross-world ripple provenance lookup (M27)
+      const rawRippleId = rp.source_ripple_id != null ? sanitizeText(rp.source_ripple_id, 80) : '';
+      const lookupRippleId = rawRippleId || prev?.sourceRippleId || '';
+      const matchedRipple = lookupRippleId ? (rippleById.get(lookupRippleId) ?? null) : null;
+      if (rawRippleId && !matchedRipple) {
+        dropped.push(`pulse:${id}:unknown_source_ripple:${rawRippleId}`);
+      }
+      if (matchedRipple) {
+        if (!matchedRipple.arrived) {
+          dropped.push(`pulse:${id}:ripple_not_arrived:${matchedRipple.id}`);
+          continue;
+        }
+        if (hasWorldGate && (!isWorldAllowed(matchedRipple.sourceWorldKey) || !isWorldAllowed(matchedRipple.targetWorldKey))) {
+          dropped.push(`pulse:${id}:ripple_pre_merge:${matchedRipple.id}`);
+          continue;
+        }
+      }
+
+      // Gate 1: entity existence + pre-merge world scrub + dead/unavailable actor check
       const liveActors: Id[] = [];
       let deadOrUnavailCount = 0;
+      let preMergeSubjectCount = 0;
       for (const rawEid of (rp.entity_ids || []).slice(0, 8)) {
         const eid = resolveEntityId(index, rawEid);
         if (!eid) {
           dropped.push(`pulse:${id}:unknown_entity:${rawEid}`);
+          continue;
+        }
+        if (!isEntityWorldAllowed(eid)) {
+          preMergeSubjectCount++;
+          dropped.push(`pulse:${id}:pre_merge_entity:${eid}`);
           continue;
         }
         const why = entityUnavailableReason(index, state, eid, targetTick);
@@ -1478,6 +1565,36 @@ export function filterLivingWorldOutput(
         }
         if (!liveActors.includes(eid)) liveActors.push(eid);
       }
+
+      const placeIds: Id[] = [];
+      for (const rawPid of (rp.place_ids || []).slice(0, 4)) {
+        const pid = resolveEntityId(index, rawPid, 'place') ?? resolveEntityId(index, rawPid);
+        if (!pid) continue;
+        if (!isEntityWorldAllowed(pid)) {
+          preMergeSubjectCount++;
+          dropped.push(`pulse:${id}:pre_merge_place:${pid}`);
+          continue;
+        }
+        if (!placeIds.includes(pid)) placeIds.push(pid);
+      }
+      const orgIds: Id[] = [];
+      for (const rawOid of (rp.org_ids || []).slice(0, 4)) {
+        const oid = resolveEntityId(index, rawOid, 'organization');
+        if (!oid) continue;
+        if (!isEntityWorldAllowed(oid)) {
+          preMergeSubjectCount++;
+          dropped.push(`pulse:${id}:pre_merge_org:${oid}`);
+          continue;
+        }
+        if (!orgIds.includes(oid)) orgIds.push(oid);
+      }
+
+      // M27 Guardrail 1: drop the entire pulse when all resolved subject entities belong to pre-merge worlds
+      if (preMergeSubjectCount > 0 && liveActors.length === 0 && placeIds.length === 0 && orgIds.length === 0) {
+        dropped.push(`pulse:${id}:pre_merge_world`);
+        continue;
+      }
+
       if (rp.op === 'spawn' && (rp.entity_ids || []).length > 0 && liveActors.length === 0) {
         dropped.push(`pulse:${id}:all_actors_dead_or_unavailable`);
         continue;
@@ -1498,17 +1615,6 @@ export function filterLivingWorldOutput(
       if (bodyConflict) {
         dropped.push(`pulse:${id}:same_body_colocation`);
         continue;
-      }
-
-      const placeIds: Id[] = [];
-      for (const rawPid of (rp.place_ids || []).slice(0, 4)) {
-        const pid = resolveEntityId(index, rawPid, 'place') ?? resolveEntityId(index, rawPid);
-        if (pid && !placeIds.includes(pid)) placeIds.push(pid);
-      }
-      const orgIds: Id[] = [];
-      for (const rawOid of (rp.org_ids || []).slice(0, 4)) {
-        const oid = resolveEntityId(index, rawOid, 'organization');
-        if (oid && !orgIds.includes(oid)) orgIds.push(oid);
       }
 
       // Gate 2: HARD anchor protection
@@ -1542,19 +1648,52 @@ export function filterLivingWorldOutput(
         continue;
       }
 
-      // Gate 4 + 6: circle_scoped sanitization, access resolution, and M15 scrub
+      // Gate 4 + 6: circle_scoped sanitization, pre-merge scrub, access resolution, and M15 scrub
       let circleScoped: PulseCircleLayer | null = null;
+      let preMergeCircleEntityCount = 0;
       if (rp.circle_scoped) {
         const cMedium = sanitizeText(rp.circle_scoped.medium, 32);
         const cHeadline = sanitizeText(rp.circle_scoped.headline, 80);
         const cSummary = sanitizeText(rp.circle_scoped.summary, 220);
         const rawAcc = rp.circle_scoped.access || {};
-        const accOrgIds = uniq((rawAcc.org_ids || []).slice(0, 4).map((x) => resolveEntityId(index, x, 'organization')).filter((x): x is Id => !!x));
-        const accPlaceIds = uniq((rawAcc.place_ids || []).slice(0, 4).map((x) => resolveEntityId(index, x, 'place') ?? resolveEntityId(index, x)).filter((x): x is Id => !!x));
+        const accOrgIds = uniq(
+          (rawAcc.org_ids || []).slice(0, 4)
+            .map((x) => resolveEntityId(index, x, 'organization'))
+            .filter((x): x is Id => {
+              if (!x) return false;
+              if (!isEntityWorldAllowed(x)) {
+                preMergeCircleEntityCount++;
+                dropped.push(`pulse:${id}:circle_pre_merge_org:${x}`);
+                return false;
+              }
+              return true;
+            }),
+        );
+        const accPlaceIds = uniq(
+          (rawAcc.place_ids || []).slice(0, 4)
+            .map((x) => resolveEntityId(index, x, 'place') ?? resolveEntityId(index, x))
+            .filter((x): x is Id => {
+              if (!x) return false;
+              if (!isEntityWorldAllowed(x)) {
+                preMergeCircleEntityCount++;
+                dropped.push(`pulse:${id}:circle_pre_merge_place:${x}`);
+                return false;
+              }
+              return true;
+            }),
+        );
         const accContactIds = uniq(
           (rawAcc.contact_ids || []).slice(0, 4)
             .map((x) => resolveEntityId(index, x, 'person'))
-            .filter((x): x is Id => !!x && !isEntityDead(index, state, x, targetTick)),
+            .filter((x): x is Id => {
+              if (!x) return false;
+              if (!isEntityWorldAllowed(x)) {
+                preMergeCircleEntityCount++;
+                dropped.push(`pulse:${id}:circle_pre_merge_contact:${x}`);
+                return false;
+              }
+              return !isEntityDead(index, state, x, targetTick);
+            }),
         );
         const accRoleKeywords = uniq(
           (rawAcc.role_keywords || []).slice(0, 4)
@@ -1604,6 +1743,17 @@ export function filterLivingWorldOutput(
         }
       }
 
+      if (
+        preMergeCircleEntityCount > 0
+        && !circleScoped
+        && liveActors.length === 0
+        && placeIds.length === 0
+        && orgIds.length === 0
+      ) {
+        dropped.push(`pulse:${id}:pre_merge_world`);
+        continue;
+      }
+
       // Gate 5: public_open anti-omniscience double lock + M15 scrub + strict null preservation
       // If public_open fails validation, force publicOpen = null while PRESERVING secretTruth & circleScoped!
       let publicOpen: PulsePublicLayer | null = null;
@@ -1634,6 +1784,25 @@ export function filterLivingWorldOutput(
         }
       }
 
+      // M27 Guardrail 2: high_tier_leak / circle / secret visibility ceiling hard lock
+      if (matchedRipple) {
+        if (matchedRipple.maxVisibility === 'secret') {
+          if (circleScoped !== null) {
+            circleScoped = null;
+            dropped.push(`pulse:${id}:ripple_max_visibility_secret_circle_null`);
+          }
+          if (publicOpen !== null) {
+            publicOpen = null;
+            dropped.push(`pulse:${id}:ripple_max_visibility_secret_public_null`);
+          }
+        } else if (matchedRipple.maxVisibility === 'circle' || matchedRipple.linkKind === 'high_tier_leak') {
+          if (publicOpen !== null) {
+            publicOpen = null;
+            dropped.push(`pulse:${id}:ripple_max_visibility_circle_public_null`);
+          }
+        }
+      }
+
       let expiresTick: number | null = null;
       if (rp.expires_time && Number.isInteger(rp.expires_time.day) && Number.isInteger(rp.expires_time.minute)) {
         const et = toTick(rp.expires_time);
@@ -1644,6 +1813,19 @@ export function filterLivingWorldOutput(
       const pulseTick = prev
         ? staggeredPulseTick(id, targetTick, rp.op, { startTick, lastTick, targetTick, minTick: prev.updatedTick })
         : staggeredPulseTick(id, targetTick, rp.op, { startTick, lastTick, targetTick });
+      const rippleMeta = matchedRipple
+        ? {
+            sourceRippleId: matchedRipple.id,
+            sourceWorldKey: matchedRipple.sourceWorldKey,
+            targetWorldKeys: [matchedRipple.targetWorldKey],
+          }
+        : (!rawRippleId && prev?.sourceRippleId)
+          ? {
+              sourceRippleId: prev.sourceRippleId,
+              ...(prev.sourceWorldKey ? { sourceWorldKey: prev.sourceWorldKey } : {}),
+              ...(prev.targetWorldKeys ? { targetWorldKeys: [...prev.targetWorldKeys] } : {}),
+            }
+          : {};
       ops.push({
         kind: 'upsert_pulse',
         pulse: {
@@ -1660,8 +1842,153 @@ export function filterLivingWorldOutput(
           createdTick: prev ? prev.createdTick : pulseTick,
           updatedTick: pulseTick,
           expiresTick,
+          ...rippleMeta,
         },
       });
+    }
+  }
+
+  // ---- Track 1b: Cross-World Relations (M27 6-gate validator, hard cap 2/tick) ----
+  const rawCrossRelations = raw.cross_relations || [];
+  if (rawCrossRelations.length > 0) {
+    if (opts.mode === 'catchup') {
+      for (const rc of rawCrossRelations) {
+        dropped.push(`cross_relation:${rc.a || '?'}|${rc.b || '?'}:ignored_in_catchup`);
+      }
+    } else if (!conv) {
+      for (const rc of rawCrossRelations) {
+        dropped.push(`cross_relation:${rc.a || '?'}|${rc.b || '?'}:single_world`);
+      }
+    } else {
+      const seenCrossRelKeys = new Set<string>();
+      const seenPairNormRel = new Set<string>();
+      for (const rc of rawCrossRelations) {
+        if (crossRelations.length >= CROSS_RELATION_MAX) {
+          dropped.push(`cross_relation:${rc.a || '?'}|${rc.b || '?'}:cap_reached`);
+          continue;
+        }
+        // Gate 1: source_ripple_id MUST match a real arrived ripple in opts.activeRipples
+        const sourceRippleId = sanitizeText(rc.source_ripple_id, 80);
+        const rip = sourceRippleId ? rippleById.get(sourceRippleId) : undefined;
+        if (!rip) {
+          dropped.push(`cross_relation:${sourceRippleId || '?'}:unknown_ripple`);
+          continue;
+        }
+        if (!rip.arrived) {
+          dropped.push(`cross_relation:${rip.id}:ripple_not_arrived`);
+          continue;
+        }
+        if (hasWorldGate && (!isWorldAllowed(rip.sourceWorldKey) || !isWorldAllowed(rip.targetWorldKey))) {
+          dropped.push(`cross_relation:${rip.id}:ripple_pre_merge`);
+          continue;
+        }
+
+        // Gate 2: a !== b, both exist in index, both are 'person', neither is the player (or same mind cluster)
+        const aId = resolveEntityId(index, rc.a, 'person');
+        const bId = resolveEntityId(index, rc.b, 'person');
+        if (!aId || !bId || !index.entityExists(aId) || !index.entityExists(bId) || index.entityKind(aId) !== 'person' || index.entityKind(bId) !== 'person') {
+          dropped.push(`cross_relation:${rc.a || '?'}|${rc.b || '?'}:unknown_or_non_person`);
+          continue;
+        }
+        if (aId === bId || mindClusterKey(index, aId) === mindClusterKey(index, bId)) {
+          dropped.push(`cross_relation:${aId}|${bId}:same_person`);
+          continue;
+        }
+        if (playerMindSet.has(aId) || playerMindSet.has(bId) || aId.startsWith('rt.player.') || bId.startsWith('rt.player.')) {
+          dropped.push(`cross_relation:${aId}|${bId}:includes_player`);
+          continue;
+        }
+
+        // Gate 3: distinct worlds AND currently connected at targetTick (blocks pre-merge & post-split)
+        if (!isEntityWorldAllowed(aId) || !isEntityWorldAllowed(bId)) {
+          dropped.push(`cross_relation:${aId}|${bId}:pre_merge_entity`);
+          continue;
+        }
+        const wa = worldKeyOfId(aId, conv);
+        const wb = worldKeyOfId(bId, conv);
+        if (!wa || !wb || wa === 'cross' || wb === 'cross' || wa === wb) {
+          dropped.push(`cross_relation:${aId}|${bId}:same_world:${wa}`);
+          continue;
+        }
+        const conn = areWorldsConnectedAt(conv, wa, wb, targetTick);
+        if (!conn.connected) {
+          dropped.push(`cross_relation:${aId}|${bId}:worlds_not_connected:${conn.reason || 'disconnected'}`);
+          continue;
+        }
+
+        // Sanitize text fields
+        const relation = sanitizeText(rc.relation, 160);
+        if (!relation) {
+          dropped.push(`cross_relation:${aId}|${bId}:empty_relation`);
+          continue;
+        }
+        const viewA = rc.view_a != null ? sanitizeText(rc.view_a, 160) : '';
+        const viewB = rc.view_b != null ? sanitizeText(rc.view_b, 160) : '';
+
+        // Gate 4: both endpoints alive/available AND clear of avoidedScopes / blockedTopics
+        const unavailA = isEntityDead(index, state, aId, targetTick)
+          ? 'dead'
+          : entityUnavailableReason(index, state, aId, targetTick);
+        const unavailB = isEntityDead(index, state, bId, targetTick)
+          ? 'dead'
+          : entityUnavailableReason(index, state, bId, targetTick);
+        if (unavailA || unavailB) {
+          dropped.push(`cross_relation:${aId}|${bId}:unavailable:${unavailA || unavailB}`);
+          continue;
+        }
+        const relOrgIds = uniq([...orgsOf(index, aId, targetTick), ...orgsOf(index, bId, targetTick)]);
+        const relBlocked = isTopicBlocked(relation, `${viewA} ${viewB}`, [aId, bId], relOrgIds);
+        if (relBlocked) {
+          dropped.push(`cross_relation:${aId}|${bId}:${relBlocked}`);
+          continue;
+        }
+
+        // Gate 5: M15 secret-identity anti-leak scrub on relation / view_a / view_b
+        if (leaksSecretIdentity(`${relation} ${viewA} ${viewB}`, index, null)) {
+          dropped.push(`cross_relation:${aId}|${bId}:m15_secret_leak`);
+          continue;
+        }
+
+        // Gate 6: batch deduplication by idempotencyKey + existing active relation deduplication
+        const canonicalPair = pairKey(aId, bId);
+        const idempotencyKey = `${rip.id}|${canonicalPair}`;
+        const normRel = normalizeName(relation);
+        const pairRelSig = `${canonicalPair}|${normRel}`;
+        if (seenCrossRelKeys.has(idempotencyKey) || seenPairNormRel.has(pairRelSig)) {
+          dropped.push(`cross_relation:${idempotencyKey}:duplicate_in_batch`);
+          continue;
+        }
+        const alreadyExists = index.relationsOf(aId).some(
+          ({ other, rel }) => mapEntityId(index, other) === bId && !rel.ended && normalizeName(rel.bond) === normRel,
+        );
+        if (alreadyExists) {
+          dropped.push(`cross_relation:${idempotencyKey}:duplicate_existing_relation`);
+          continue;
+        }
+
+        const views: RelationView[] = [];
+        if (viewA) views.push({ who: aId, sees: viewA });
+        if (viewB) views.push({ who: bId, sees: viewB });
+
+        const matchesRipplePair =
+          (wa === rip.sourceWorldKey && wb === rip.targetWorldKey)
+          || (wa === rip.targetWorldKey && wb === rip.sourceWorldKey);
+        const sourceWorldKey = matchesRipplePair ? rip.sourceWorldKey : wa;
+        const targetWorldKey = matchesRipplePair ? rip.targetWorldKey : wb;
+
+        seenCrossRelKeys.add(idempotencyKey);
+        seenPairNormRel.add(pairRelSig);
+        crossRelations.push({
+          a: aId,
+          b: bId,
+          relation,
+          views,
+          sourceRippleId: rip.id,
+          sourceWorldKey,
+          targetWorldKey,
+          idempotencyKey,
+        });
+      }
     }
   }
 
@@ -1676,10 +2003,14 @@ export function filterLivingWorldOutput(
       continue;
     }
 
-    // Gate 1: existence, person kind, non-player, alive/available
+    // Gate 1: existence, person kind, non-player, allowed world, alive/available
     const entityId = resolveEntityId(index, ra.entity_id, 'person');
     if (!entityId) {
       dropped.push(`agenda:${ra.entity_id || '?'}:unknown_or_non_person`);
+      continue;
+    }
+    if (!isEntityWorldAllowed(entityId)) {
+      dropped.push(`agenda:${entityId}:pre_merge_world`);
       continue;
     }
     if (playerMindSet.has(entityId)) {
@@ -1738,10 +2069,14 @@ export function filterLivingWorldOutput(
       continue;
     }
 
-    // Gate 4 (M15): same_body co-location guard on locationId
+    // Gate 4 (M15): same_body co-location guard + pre-merge guard on locationId
     let locationId: Id | null = ra.location_id
       ? (resolveEntityId(index, ra.location_id, 'place') ?? resolveEntityId(index, ra.location_id))
       : null;
+    if (locationId && !isEntityWorldAllowed(locationId)) {
+      locationId = null;
+      dropped.push(`agenda:${entityId}:pre_merge_location_cleared`);
+    }
     if (locationId) {
       const sameBodyPeers = index.sameBodyPeers(entityId).map((x) => mapEntityId(index, x));
       const presentPeers = sameBodyPeers.filter((p) => presentSet.has(p));
@@ -1778,7 +2113,7 @@ export function filterLivingWorldOutput(
     });
   }
 
-  return { ops, dropped };
+  return { ops, dropped, crossRelations };
 }
 
 // -------------------------------------------------------------------------------------------------

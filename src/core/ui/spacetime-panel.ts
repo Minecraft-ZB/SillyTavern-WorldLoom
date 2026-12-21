@@ -6,7 +6,7 @@
 // - Dual-theme support ('deep' cosmic indigo default + 'daylight' star-chart toggle);
 // - Graceful anti-loop fallback when WebGL is unavailable, lazy import fails, or context is lost.
 import { formatTick } from '../domain/time';
-import { t } from './i18n';
+import { getLang, t } from './i18n';
 import type { EntityTimelineCardController, EntityTimelineKind } from './entity-timeline-card';
 import {
   ST3D_COLOR_EVENT_DARK,
@@ -44,6 +44,7 @@ export interface SpacetimePanelSessionState {
   camera: SpacetimeCameraSnapshot | null;
   focusedConduitId?: string;
   worldFilter?: string;
+  showRipples?: boolean;
 }
 
 export interface SpacetimePanelMountOptions {
@@ -100,6 +101,22 @@ function formatReadoutTime(model: SpacetimeSceneModel, u: number, near: Spacetim
   return formatTick(tk, model.origin).replace(/ \(D-?\d+\)$/, '');
 }
 
+function formatRippleDelay(delayMinutes: number): string {
+  const mins = Math.max(0, Math.round(Number.isFinite(delayMinutes) ? delayMinutes : 0));
+  const isEn = getLang() === 'en';
+  if (mins < 60) return isEn ? `${mins}m` : `${mins} 分钟`;
+  if (mins < 1440) {
+    const h = Math.floor(mins / 60);
+    const rem = mins % 60;
+    if (isEn) return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
+    return rem > 0 ? `${h} 小时 ${rem} 分钟` : `${h} 小时`;
+  }
+  const d = Math.floor(mins / 1440);
+  const remH = Math.floor((mins % 1440) / 60);
+  if (isEn) return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
+  return remH > 0 ? `${d} 天 ${remH} 小时` : `${d} 天`;
+}
+
 const SPAN_MIN = 0.002;
 const SPAN_MAX = 0.22;
 
@@ -124,6 +141,7 @@ export function mountSpacetimePanel(
   const model = opts.model;
   const session = opts.initialSession ?? null;
   const isMultiWorld = Boolean(model.isMultiWorld && model.conduits.length > 1);
+  const hasRippleArcs = isMultiWorld && Boolean(model.rippleArcs?.length);
   const worldConduits = model.conduits.filter((c) => c.linkKind !== 'split');
 
   const resolveBaseWorldConduitId = (conduitId: string): string => {
@@ -183,6 +201,7 @@ export function mountSpacetimePanel(
     playing: false,
     canvasTheme: opts.initialCanvasTheme ?? 'deep',
     focusedConduitId: initialFocusedConduitId,
+    showRipples: session?.showRipples !== undefined ? session.showRipples : true,
     ...(isMultiWorld ? { worldFilter: initialWorldFilter ?? 'all' } : {}),
   };
 
@@ -227,19 +246,23 @@ export function mountSpacetimePanel(
   const initEvColor = state.canvasTheme === 'daylight' ? ST3D_COLOR_EVENT_LIGHT : ST3D_COLOR_EVENT_DARK;
   const initHardColor = state.canvasTheme === 'daylight' ? ST3D_COLOR_HARD_LIGHT : ST3D_COLOR_HARD_DARK;
 
-  // M26 multi-world conduit switch pill bar (rendered strictly in multi-world mode; single-world DOM untouched)
+  // M26/M27 multi-world conduit switch pill bar (rendered strictly in multi-world mode; single-world DOM untouched)
+  const rippleToggleHtml = hasRippleArcs
+    ? `<button type="button" class="st3d-btn st3d-ripple-toggle${state.showRipples !== false ? ' is-on' : ''}" data-st3d-act="toggle-ripples" aria-pressed="${state.showRipples !== false ? 'true' : 'false'}">${escHtml(t('st3d_rippleToggle'))}</button>`
+    : '';
   const worldBarHtml = isMultiWorld
-    ? `<div class="st3d-world-bar" role="group" aria-label="${escHtml(t('st3d_worldFilterLabel'))}">
+    ? `<div class="st3d-world-bar${worldConduits.length >= 5 ? ' is-dense' : ''}" data-world-count="${worldConduits.length}" role="group" aria-label="${escHtml(t('st3d_worldFilterLabel'))}">
         <button type="button" class="st3d-world-pill" data-st3d-world="all" aria-pressed="false" title="${escHtml(t('st3d_worldSwitchTip'))}">${escHtml(t('st3d_worldAll'))}</button>
         ${worldConduits
           .map(
             (c) =>
-              `<button type="button" class="st3d-world-pill" data-st3d-world="${escHtml(c.id)}" aria-pressed="false" title="${escHtml(t('st3d_worldSwitchTip'))}">`
+              `<button type="button" class="st3d-world-pill" data-st3d-world="${escHtml(c.id)}" aria-pressed="false" title="${escHtml(`${c.label} · ${t('st3d_worldSwitchTip')}`)}">`
               + `<i class="st3d-pill-dot" style="color:${escHtml(c.colorHex)}" aria-hidden="true">●</i>`
               + `<span>${escHtml(c.label)}</span></button>`,
           )
           .join('')}
         <button type="button" class="st3d-world-pill" data-st3d-world="cross" aria-pressed="false">${escHtml(t('st3d_worldCross'))}</button>
+        ${rippleToggleHtml}
         <span class="st3d-iso-badge" data-st3d-iso-badge></span>
         ${opts.onOpenConvergence ? `<button type="button" class="st3d-btn st3d-world-forge-btn" data-st3d-act="open-convergence">${escHtml(t('m26_entryBtn'))}</button>` : ''}
       </div>`
@@ -332,6 +355,7 @@ export function mountSpacetimePanel(
   const discSubEl = shell.querySelector<HTMLElement>('[data-st3d-disc-sub]')!;
   const inspectEl = shell.querySelector<HTMLElement>('[data-st3d-inspect]')!;
   const isoBadgeEl = shell.querySelector<HTMLElement>('[data-st3d-iso-badge]');
+  const rippleToggleBtnEl = shell.querySelector<HTMLButtonElement>('[data-st3d-act="toggle-ripples"]');
 
   const disposeEntityCard = () => {
     if (entityCardCtrl) {
@@ -512,6 +536,39 @@ export function mountSpacetimePanel(
         + `</div></div>`
       : '';
 
+    const outgoingRipples =
+      !ev.masked && model.rippleArcs?.length
+        ? model.rippleArcs.filter((r) => r.sourceEventId === ev.id)
+        : [];
+    const allPreviewRipples = outgoingRipples.length > 0 && outgoingRipples.every((r) => r.isPreview);
+    const rippleSectionLabel = t(allPreviewRipples ? 'st3d_ripplePreviewBadge' : 'st3d_rippleBadge');
+    const ripplesHtml = outgoingRipples.length
+      ? `<div class="st3d-ripple-list${allPreviewRipples ? ' is-preview' : ''}" role="region" aria-label="${escHtml(rippleSectionLabel)}">`
+        + `<div class="st3d-ripple-head">${escHtml(rippleSectionLabel)}</div>`
+        + outgoingRipples
+            .map((r) => {
+              const delayMin = Math.max(0, Math.round(r.arrivalTick - r.sourceTick));
+              const delayText = t('st3d_rippleDelay').replace('{t}', formatRippleDelay(delayMin));
+              const radiusText = t(`st3d_rippleRadius_${r.radius}`);
+              const heritageHtml = r.preservedHeritage
+                ? `<span class="st3d-ripple-tag is-heritage">${escHtml(t('st3d_rippleHeritage'))}</span>`
+                : '';
+              const previewTagHtml = r.isPreview
+                ? `<span class="st3d-ripple-tag is-preview">${escHtml(t('st3d_ripplePreviewTag'))}</span>`
+                : '';
+              return `<div class="st3d-ripple-chip${r.isPreview ? ' is-preview' : ''}" data-st3d-ripple="${escHtml(r.id)}"${r.isPreview ? ' data-st3d-ripple-preview="true"' : ''}>`
+                + `<i class="st3d-pill-dot" style="color:${escHtml(r.colorHex)}" aria-hidden="true">●</i>`
+                + `<span class="st3d-ripple-target">→ ${escHtml(r.targetWorldLabel)}</span>`
+                + `<span class="st3d-ripple-tag is-${escHtml(r.radius)}">${escHtml(radiusText)}</span>`
+                + `<span class="st3d-ripple-tag is-delay">${escHtml(delayText)}</span>`
+                + previewTagHtml
+                + heritageHtml
+                + `</div>`;
+            })
+            .join('')
+        + `</div>`
+      : '';
+
     const actionsHtml = [
       ev.floor !== undefined && opts.onJumpFloor
         ? `<button type="button" class="st3d-btn" data-st3d-jump-floor="${ev.floor}">${escHtml(t('st3d_jumpFloor').replace('{n}', String(ev.floor)))}</button>`
@@ -529,6 +586,7 @@ export function mountSpacetimePanel(
         </div>
         <h4 class="st3d-ev-title">${escHtml(ev.masked ? '未来事件已隐藏' : ev.title)}</h4>
         ${ev.summary ? `<p class="st3d-ev-sum">${escHtml(ev.summary.slice(0, 260))}${ev.summary.length > 260 ? '…' : ''}</p>` : ''}
+        ${ripplesHtml}
         ${model.overflowNote && ev.overflowEntityCount ? `<div class="st3d-overflow-note">${escHtml(model.overflowNote)}</div>` : ''}
         ${partsHtml}
         ${actionsHtml ? `<div class="st3d-ev-actions">${actionsHtml}</div>` : ''}
@@ -823,6 +881,13 @@ export function mountSpacetimePanel(
         opts.onFallbackTo2D(true);
       } else if (act === 'retry-3d') {
         startLazyLoad3D();
+      } else if (act === 'toggle-ripples') {
+        state.showRipples = state.showRipples === false;
+        if (rippleToggleBtnEl) {
+          rippleToggleBtnEl.setAttribute('aria-pressed', String(state.showRipples));
+          rippleToggleBtnEl.classList.toggle('is-on', !!state.showRipples);
+        }
+        glCtrl?.updateState({ showRipples: state.showRipples });
       } else if (act === 'open-convergence') {
         opts.onOpenConvergence?.();
       }
@@ -1059,6 +1124,7 @@ export function mountSpacetimePanel(
       camera: glCtrl?.getCameraSnapshot?.() ?? pendingCameraSnap,
       focusedConduitId: state.focusedConduitId,
       ...(isMultiWorld && state.worldFilter ? { worldFilter: state.worldFilter } : {}),
+      ...(hasRippleArcs ? { showRipples: state.showRipples } : {}),
     }),
     destroy: () => {
       if (destroyed) return;

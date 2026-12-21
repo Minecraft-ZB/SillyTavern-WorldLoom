@@ -13,6 +13,7 @@ import type {
   Spacetime3DState,
   SpacetimeConduit,
   SpacetimeEventNode,
+  SpacetimeRippleArc,
   SpacetimeSceneModel,
 } from '../core/ui/spacetime-contract';
 import type { SpacetimeSceneObjects } from './geometry';
@@ -28,6 +29,62 @@ interface WorldBadge {
   color: string;
   label: string;
   isCross?: boolean;
+}
+
+interface RippleHudSummary {
+  text: string;
+  color: string;
+}
+
+function formatRippleHudSummary(
+  arcs: readonly SpacetimeRippleArc[],
+  isLight: boolean,
+): RippleHudSummary {
+  const liveArcs = arcs.filter((a) => !a.isPreview);
+  const allPreview = liveArcs.length === 0;
+  const activeSet = allPreview ? arcs : liveArcs;
+
+  const targets: string[] = [];
+  const seen = new Set<string>();
+  let bestRadiusRank = 0;
+  let allLeak = true;
+  for (const a of activeSet) {
+    const lbl = (a.targetWorldLabel || '').trim();
+    if (lbl && !seen.has(lbl)) {
+      seen.add(lbl);
+      targets.push(lbl);
+    }
+    const rank = a.radius === 'global' ? 2 : a.radius === 'regional' ? 1 : 0;
+    if (rank > bestRadiusRank) bestRadiusRank = rank;
+    if (a.linkKind !== 'high_tier_leak') allLeak = false;
+  }
+  const targetText = targets.length === 0
+    ? `${activeSet.length} 界`
+    : targets.length === 1
+      ? trunc(targets[0], 8)
+      : `${trunc(targets[0], 6)}等 ${targets.length} 界`;
+  const radiusText = bestRadiusRank >= 2
+    ? '全境巨变'
+    : bestRadiusRank === 1
+      ? '区域震荡'
+      : '局部波及';
+  if (allPreview) {
+    return {
+      text: trunc(`⚡ 预计跨界波及：${targetText}（剧透预览）`, 30),
+      color: isLight ? '#6d28d9' : '#c4b5fd',
+    };
+  }
+  const color = allLeak
+    ? (isLight ? '#7e22ce' : '#d8b4fe')
+    : bestRadiusRank >= 2
+      ? (isLight ? '#b45309' : '#fde68a')
+      : bestRadiusRank === 1
+        ? (isLight ? '#0e7490' : '#67e8f9')
+        : (isLight ? '#0369a1' : '#7dd3fc');
+  return {
+    text: trunc(`⚡ 跨界波及：${targetText} · ${radiusText}`, 26),
+    color,
+  };
 }
 
 const _v = new Vector3();
@@ -77,6 +134,7 @@ export class SpacetimeHudOverlay {
   private readonly ctx: CanvasRenderingContext2D | null;
   private width = 1;
   private height = 1;
+  private lastPlacedBoxes: PlacedBox[] = [];
 
   constructor(container: HTMLElement) {
     this.canvas = document.createElement('canvas');
@@ -84,6 +142,10 @@ export class SpacetimeHudOverlay {
     this.canvas.setAttribute('aria-hidden', 'true');
     container.appendChild(this.canvas);
     this.ctx = this.canvas.getContext('2d');
+  }
+
+  getPlacedBoxes(): readonly PlacedBox[] {
+    return this.lastPlacedBoxes;
   }
 
   resize(width: number, height: number): void {
@@ -111,6 +173,7 @@ export class SpacetimeHudOverlay {
     const W = this.width;
     const H = this.height;
     ctx.clearRect(0, 0, W, H);
+    this.lastPlacedBoxes = [];
 
     const isLight = state.canvasTheme === 'daylight';
     const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
@@ -130,12 +193,16 @@ export class SpacetimeHudOverlay {
         alpha: number;
         bold?: boolean;
         offsetY?: number;
+        altOffsetY?: number;
+        isFocal?: boolean;
         worldBadge?: WorldBadge;
+        rippleSummary?: RippleHudSummary;
       },
-    ): boolean => {
-      if (opts.alpha <= 0.08) return false;
+    ): PlacedBox | null => {
+      if (opts.alpha <= 0.08) return null;
       const titleFont = `${opts.bold ? '600' : '500'} 11.5px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif`;
       const badgeFont = '600 9.5px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+      const rippleFont = '500 10px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
       ctx.font = titleFont;
       const tw = ctx.measureText(text).width;
 
@@ -146,13 +213,55 @@ export class SpacetimeHudOverlay {
         badgeW = ctx.measureText(wb.label).width + 10; // dot (6px) + gap (4px)
       }
 
-      const pw = wb ? Math.max(tw + 16, badgeW + 18) : (tw + 16);
-      const ph = wb ? 32 : 22;
-      const bx = Math.max(safeLeft, Math.min(safeRight - pw, sx - pw * 0.5));
-      const by = Math.max(safeTop, Math.min(safeBottom - ph, sy + (opts.offsetY ?? -26)));
-      const box: PlacedBox = { x0: bx - 3, y0: by - 3, x1: bx + pw + 3, y1: by + ph + 3 };
-      if (overlaps(placed, box)) return false;
-      placed.push(box);
+      const rs = opts.rippleSummary;
+      const maxPillW = Math.max(120, Math.min(280, safeRight - safeLeft));
+      let rippleText = rs?.text ?? '';
+      let rippleW = 0;
+      if (rs) {
+        ctx.font = rippleFont;
+        const maxRippleW = Math.max(80, maxPillW - 16);
+        rippleW = ctx.measureText(rippleText).width;
+        while (rippleW > maxRippleW && rippleText.length > 6) {
+          rippleText = `${rippleText.slice(0, -2)}…`;
+          rippleW = ctx.measureText(rippleText).width;
+        }
+      }
+
+      const basePw = wb ? Math.max(tw + 16, badgeW + 18) : (tw + 16);
+      const pw = rs ? Math.min(maxPillW, Math.max(basePw, rippleW + 16)) : basePw;
+      const ph = rs ? (wb ? 48 : 38) : (wb ? 32 : 22);
+      const padX = opts.isFocal ? 12 : 8;
+      const padY = opts.isFocal ? 12 : 8;
+
+      const tryOffsets = opts.altOffsetY !== undefined
+        ? [opts.offsetY ?? -26, opts.altOffsetY]
+        : [opts.offsetY ?? -26];
+
+      let bx = 0;
+      let by = 0;
+      let chosenBox: PlacedBox | null = null;
+      let actualRect: PlacedBox | null = null;
+
+      for (const offY of tryOffsets) {
+        const candX = Math.max(safeLeft, Math.min(safeRight - pw, sx - pw * 0.5));
+        const candY = Math.max(safeTop, Math.min(safeBottom - ph, sy + offY));
+        const padded: PlacedBox = {
+          x0: candX - padX,
+          y0: candY - padY,
+          x1: candX + pw + padX,
+          y1: candY + ph + padY,
+        };
+        if (!overlaps(placed, padded)) {
+          bx = candX;
+          by = candY;
+          chosenBox = padded;
+          actualRect = { x0: candX, y0: candY, x1: candX + pw, y1: candY + ph };
+          break;
+        }
+      }
+      if (!chosenBox || !actualRect) return null;
+      placed.push(chosenBox);
+      this.lastPlacedBoxes.push(actualRect);
 
       ctx.save();
       ctx.globalAlpha = opts.alpha;
@@ -188,7 +297,7 @@ export class SpacetimeHudOverlay {
         ctx.fillStyle = wb.color;
         ctx.fill();
 
-        // Main event title neatly aligned on the lower row
+        // Main event title neatly aligned on the middle/lower row
         ctx.font = titleFont;
         ctx.fillStyle = isLight ? '#0f172a' : '#f1f5f9';
         ctx.textAlign = 'left';
@@ -199,10 +308,26 @@ export class SpacetimeHudOverlay {
         ctx.fillStyle = isLight ? '#0f172a' : '#f1f5f9';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(text, bx + 8, by + ph * 0.5 + 0.5);
+        ctx.fillText(text, bx + 8, rs ? (by + 11.5) : (by + ph * 0.5 + 0.5));
+      }
+
+      if (rs) {
+        const divY = wb ? (by + 31) : (by + 21);
+        ctx.strokeStyle = isLight ? 'rgba(100, 116, 139, 0.24)' : 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(bx + 7, divY);
+        ctx.lineTo(bx + pw - 7, divY);
+        ctx.stroke();
+
+        ctx.font = rippleFont;
+        ctx.fillStyle = rs.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(rippleText, bx + 8, wb ? (by + 39.5) : (by + 29.5));
       }
       ctx.restore();
-      return true;
+      return actualRect;
     };
 
     const project = (worldPos: Vector3): { x: number; y: number } | null => {
@@ -259,14 +384,35 @@ export class SpacetimeHudOverlay {
         || b.focus - a.focus,
     );
 
+    const showRipplesHud = isMulti && state.showRipples !== false && Boolean(model.rippleArcs?.length);
+    const rippleArcsBySource = showRipplesHud ? new Map<string, SpacetimeRippleArc[]>() : null;
+    if (rippleArcsBySource && model.rippleArcs) {
+      for (const arc of model.rippleArcs) {
+        let list = rippleArcsBySource.get(arc.sourceEventId);
+        if (!list) {
+          list = [];
+          rippleArcsBySource.set(arc.sourceEventId, list);
+        }
+        list.push(arc);
+      }
+    }
+
     let shown = 0;
-    const maxLabels = W < 540 ? 2 : 4;
+    let maxLabels = W < 540 ? 1 : 3;
+    let focalCenter: { x: number; y: number } | null = null;
     for (const item of focalCandidates) {
       if (shown >= maxLabels) break;
       const ev = model.events[item.idx];
       objects.getEventWorldPosition(item.idx, _v);
       const p = project(_v);
       if (!p) continue;
+      const isPrimaryFocal = item.selected || shown === 0;
+      // Keep the center around the active focal card completely uncluttered: nearby secondary pills yield cleanly.
+      if (!isPrimaryFocal && focalCenter) {
+        const dx = Math.abs(p.x - focalCenter.x);
+        const dy = Math.abs(p.y - focalCenter.y);
+        if (dx < 122 && dy < 76) continue;
+      }
       const accent = ev.masked
         ? '#64748b'
         : ev.lane === 'HARD'
@@ -275,14 +421,35 @@ export class SpacetimeHudOverlay {
       const label = ev.masked ? '未来事件已隐藏' : trunc(ev.title, 16);
       const baseAlpha = item.selected ? 0.96 : Math.min(0.92, (item.focus - 0.35) * 1.45);
       const worldBadge = isMulti ? resolveWorldBadge(ev, model, isLight) : undefined;
-      const ok = drawPill(p.x, p.y, label, {
+      const outgoingRipples = isPrimaryFocal && !ev.masked && rippleArcsBySource
+        ? rippleArcsBySource.get(ev.id)
+        : undefined;
+      const rippleSummary = outgoingRipples?.length
+        ? formatRippleHudSummary(outgoingRipples, isLight)
+        : undefined;
+      const primaryOffsetY = rippleSummary ? (worldBadge ? -56 : -44) : (worldBadge ? -36 : -26);
+      const placedRect = drawPill(p.x, p.y, label, {
         accent,
         alpha: baseAlpha * item.outFactor,
-        bold: item.selected || shown === 0,
-        offsetY: worldBadge ? -34 : -24,
+        bold: isPrimaryFocal,
+        isFocal: isPrimaryFocal,
+        offsetY: primaryOffsetY,
+        altOffsetY: isPrimaryFocal ? undefined : 18,
         worldBadge,
+        rippleSummary,
       });
-      if (ok) shown++;
+      if (placedRect) {
+        shown++;
+        if (isPrimaryFocal) {
+          focalCenter = {
+            x: (placedRect.x0 + placedRect.x1) * 0.5,
+            y: (placedRect.y0 + placedRect.y1) * 0.5,
+          };
+          if (rippleSummary && W >= 540) {
+            maxLabels = 2;
+          }
+        }
+      }
     }
 
     // 3. Conduit start & end cap badges (fade cleanly away before axial view settles)

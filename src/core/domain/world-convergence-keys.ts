@@ -4,7 +4,17 @@
 
 export const CONVERGENCE_WORLD_PREFIX_RE = /^w_([a-z0-9]{2,12})__(.+)$/;
 export const CONVERGENCE_SYNTH_PREFIX = 'w_conv__';
-export const DEFAULT_WORLD_COLORS = ['#38bdf8', '#fb923c', '#a78bfa', '#34d399'] as const;
+export const MAX_CONVERGENCE_WORLDS = 8;
+export const DEFAULT_WORLD_COLORS = [
+  '#38bdf8',
+  '#fb923c',
+  '#a78bfa',
+  '#34d399',
+  '#f472b6',
+  '#facc15',
+  '#22d3ee',
+  '#fb7185',
+] as const;
 
 export interface MinimalConvergenceWorldRef {
   worldKey: string;

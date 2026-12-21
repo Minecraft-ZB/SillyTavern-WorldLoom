@@ -60,6 +60,26 @@ export interface SpacetimePortalLink {
   colorHex: string;
 }
 
+export interface SpacetimeRippleArc {
+  id: string;
+  sourceEventId: string;
+  fromConduitId: string;
+  toConduitId: string;
+  sourceU: number;
+  arrivalU: number;
+  sourceTick: number;
+  arrivalTick: number;
+  radius: 'local' | 'regional' | 'global';
+  linkKind: 'full_merge' | 'bridge_portal' | 'high_tier_leak';
+  colorHex: string;
+  sourceWorldLabel: string;
+  targetWorldLabel: string;
+  summary: string;
+  preservedHeritage?: boolean;
+  /** True when projected read-only from an unsettled canonical future event under spoilers === true. */
+  isPreview?: boolean;
+}
+
 export interface SpacetimeEventNode {
   id: string;
   title: string;
@@ -141,6 +161,7 @@ export interface SpacetimeSceneModel {
   totalEventCount: number;
   overflowNote?: string;
   portalLinks?: SpacetimePortalLink[];
+  rippleArcs?: SpacetimeRippleArc[];
   isMultiWorld?: boolean;
 }
 
@@ -165,6 +186,7 @@ export interface Spacetime3DState {
   canvasTheme: SpacetimeCanvasTheme;
   focusedConduitId: string;
   worldFilter?: 'all' | 'cross' | string;
+  showRipples?: boolean;
 }
 
 export interface SpacetimeHoverInfo {
@@ -200,6 +222,7 @@ export interface Spacetime3DStats {
   clippedOutEventCount?: number;
   renderedPersonCount?: number;
   renderedOrgCount?: number;
+  hudBoxes?: readonly { x0: number; y0: number; x1: number; y1: number }[];
 }
 
 export interface Spacetime3DController {

@@ -1,19 +1,23 @@
-// Global Mother World Pack Library & Multi-World Convergence Forge modal (WorldLoom M26).
+// Global Mother World Pack Library & Multi-World Convergence Forge modal (WorldLoom M26 / M27).
 // Dual-tab plain-language UI, dark/light semantic themed, Top Layer promoted, 0-cost local preview,
-// mandatory rollback backup lock before mid-game merge.
+// mandatory rollback backup lock before mid-game merge, collapsible 4-8 world forge slots.
 import {
   CONVERGENCE_SYNTH_PREFIX,
   DEFAULT_WORLD_COLORS,
+  MAX_CONVERGENCE_WORLDS,
   computeCalendarOffsetMinutes,
   demoteTopLayer,
+  detectCrossEraMismatch,
   formatTick,
   getLang,
   normalizeWorldKey,
+  normalizeWorldTitle,
   parseDateLabel,
   parseOriginLabel,
   parseTickLabel,
   planMidGamePreMergeRecords,
   promoteTopLayer,
+  summarizeWorldTimeSpan,
   t,
   validatePackText,
   weaveWorldPacks,
@@ -25,10 +29,13 @@ import {
   type ConvergenceLink,
   type ConvergenceLinkKind,
   type ConvergenceTiming,
+  type ConvergenceWorld,
+  type EraMismatchAssessment,
   type LintIssue,
   type LoadedPack,
   type WeaveResult,
   type WeaveWorldInput,
+  type WorldTimeSpanSummary,
 } from '../../core';
 import {
   exportMotherPackFilename,
@@ -48,13 +55,15 @@ export interface WorldConvergenceModalOptions {
   onMerged?: () => void;
   onBindNewPack?: (packText: string, convergence: ConvergenceConfig) => void;
   onOpenGraph3D?: () => void;
+  onImportBackup?: () => void;
+  onUnbindCampaign?: () => void | Promise<void>;
   toast?: (kind: 'info' | 'success' | 'warning' | 'error', msg: string) => void;
   initialTab?: 'library' | 'forge';
 }
 
 const MODAL_ID = 'ce-convergence';
 const MINUTES_PER_DAY = 1440;
-const MAX_TOTAL_WORLDS = 4;
+const MAX_TOTAL_WORLDS = MAX_CONVERGENCE_WORLDS;
 const CLOSE_ICON =
   '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
@@ -80,6 +89,8 @@ interface SecondaryDraft {
   dayOffset: number;
   anchorMainInput: string;
   anchorSubInput: string;
+  anchorMainTouched?: boolean;
+  anchorSubTouched?: boolean;
   linkTitle: string;
   linkDescription: string;
   omenEnabled: boolean;
@@ -87,6 +98,7 @@ interface SecondaryDraft {
   splitEnabled: boolean;
   splitAtInput: string;
   advOpen: boolean;
+  expanded: boolean;
 }
 
 interface PreviewSnapshot {
@@ -161,9 +173,74 @@ function triggerDownload(filename: string, content: string): void {
   }, 1000);
 }
 
+function tickToCalendarDateParts(tick: number, origin: OriginDate): { y: number; m: number; d: number; hh: number; mm: number; day: number } {
+  const day = Math.floor(tick / MINUTES_PER_DAY);
+  const rem = tick - day * MINUTES_PER_DAY;
+  const hh = Math.floor(rem / 60);
+  const mm = rem % 60;
+  const dt = new Date(0);
+  dt.setUTCFullYear(origin.y, origin.m - 1, origin.d);
+  dt.setUTCHours(0, 0, 0, 0);
+  dt.setUTCDate(dt.getUTCDate() + day);
+  return {
+    y: dt.getUTCFullYear(),
+    m: dt.getUTCMonth() + 1,
+    d: dt.getUTCDate(),
+    hh,
+    mm,
+    day,
+  };
+}
+
+function padYear(y: number): string {
+  return y < 0 ? `-${String(-y).padStart(4, '0')}` : String(y).padStart(4, '0');
+}
+
 function formatTickClean(tick: number, origin: OriginDate | null): string {
-  const full = formatTick(tick, origin);
-  return origin ? full.replace(/ \(D-?\d+\)$/, '') : full;
+  if (origin) {
+    const p = tickToCalendarDateParts(tick, origin);
+    // Date.UTC treats years 0..99 as 1900..1999 in JS; use exact D<day> HH:MM for pre-100 AD anchors so parseFlexibleTickInput round-trips losslessly.
+    if (p.y < 100) {
+      return `D${p.day} ${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`;
+    }
+    return `${padYear(p.y)}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')} ${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`;
+  }
+  const full = formatTick(tick, null);
+  return full;
+}
+
+function formatSpanEndpoint(tick: number, origin: OriginDate | null, monthOnly = false): string {
+  if (origin) {
+    const p = tickToCalendarDateParts(tick, origin);
+    const yStr = padYear(p.y);
+    const mStr = String(p.m).padStart(2, '0');
+    if (monthOnly) return `${yStr}-${mStr}`;
+    return `${yStr}-${mStr}-${String(p.d).padStart(2, '0')}`;
+  }
+  const day = Math.floor(tick / MINUTES_PER_DAY);
+  return isEn() ? `Day ${day}` : `第 ${day} 天`;
+}
+
+function formatSpanRange(lo: number, hi: number, origin: OriginDate | null, preferMonth = false): string {
+  if (!origin) {
+    const a = formatSpanEndpoint(lo, null);
+    const b = formatSpanEndpoint(hi, null);
+    return a === b ? a : `${a} ～ ${b}`;
+  }
+  const pa = tickToCalendarDateParts(lo, origin);
+  const pb = tickToCalendarDateParts(hi, origin);
+  const spanDays = Math.abs(hi - lo) / MINUTES_PER_DAY;
+  const useMonth = preferMonth && spanDays >= 60 && !(pa.y === pb.y && pa.m === pb.m);
+  const a = formatSpanEndpoint(lo, origin, useMonth);
+  const b = formatSpanEndpoint(hi, origin, useMonth);
+  return a === b ? a : `${a} ～ ${b}`;
+}
+
+function formatEraGapPlain(assessment: EraMismatchAssessment): string {
+  if (assessment.gapYears >= 1) {
+    return isEn() ? `${assessment.gapYears} years` : `${assessment.gapYears} 年`;
+  }
+  return isEn() ? `${assessment.gapDays} days` : `${assessment.gapDays} 天`;
 }
 
 function formatTickReadable(tick: number, origin: OriginDate | null): string {
@@ -239,9 +316,10 @@ function formatOffsetPlain(offsetMinutes: number): string {
 function localizeWeaveIssue(issue: LintIssue): string {
   const msg = String(issue.message || '').trim();
   if (!isEn()) {
-    if (/Expected 1 to \d+ worlds/i.test(msg)) return '世界数量须在 1 到 4 个之间。';
+    if (/Expected 1 to \d+ worlds/i.test(msg)) return `世界数量须在 1 到 ${MAX_CONVERGENCE_WORLDS} 个之间。`;
     if (/Expected exactly 1 primary world/i.test(msg)) return '需要且只能指定 1 个主世界。';
     if (/Duplicate worldKey/i.test(msg)) return '存在重复的世界标识，请调整副世界名称或移除重复项。';
+    if (/不能重复并入|Duplicate world (?:pack|title)/i.test(msg)) return msg;
     if (/atTick must be a finite number/i.test(msg)) return '融合发生时刻格式有误，请输入有效的日期或天数。';
     if (/schema:\s*/i.test(msg)) {
       return `合包结构检查未通过：${msg.replace(/^schema:\s*/i, '')}`;
@@ -356,6 +434,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
   let newPrimaryColor: string = DEFAULT_WORLD_COLORS[0];
   let customMergedTitle = '';
   let secondaryDrafts: SecondaryDraft[] = [];
+  let subFilter = '';
   let slotSeq = 0;
 
   let preview: PreviewSnapshot | null = null;
@@ -367,6 +446,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
   let busy = false;
   let midGameReceipt: MidGameReceipt | null = null;
   let newPackReceipt: { title: string; worldCount: number } | null = null;
+  let removalBlockedReason: { worldLabel: string; kind: 'played' | 'missing_pack' } | null = null;
 
   const notify = (kind: 'info' | 'success' | 'warning' | 'error', text: string) => {
     feedback = { kind, text };
@@ -394,6 +474,11 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         </div>
         <button type="button" class="m26-close" data-m26-act="close" aria-label="${esc(t('close'))}" title="${esc(t('close'))}">${CLOSE_ICON}</button>
       </header>
+      <div class="m26-guide-bar" data-m26-guide role="note">
+        <span class="m26-guide-step" data-m26-step="1">${esc(t('m26_guideStep1'))}</span>
+        <span class="m26-guide-arrow" aria-hidden="true">→</span>
+        <span class="m26-guide-step" data-m26-step="2">${esc(t('m26_guideStep2'))}</span>
+      </div>
       <div class="m26-tabs" role="tablist" aria-label="${esc(t('m26_modalTitle'))}">
         <button type="button" class="m26-tab" role="tab" data-m26-tab="library" aria-selected="true">
           <span>${esc(t('m26_tabLibrary'))}</span>
@@ -505,6 +590,259 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     return used;
   }
 
+  function currentCampaignMatchers(): { hashes: Set<string>; packIds: Set<string>; normLabels: Set<string> } {
+    const hashes = new Set<string>();
+    const packIds = new Set<string>();
+    const normLabels = new Set<string>();
+    if (curInfo.loaded) {
+      if (curInfo.loaded.hash) hashes.add(curInfo.loaded.hash);
+      if (!curInfo.existingConv) {
+        const pid = String(curInfo.loaded.pack.pack_id || '').trim().toLowerCase();
+        if (pid && !pid.includes('__conv_')) packIds.add(pid);
+        const nl = normalizeWorldTitle(curInfo.loaded.pack.title || '');
+        if (nl) normLabels.add(nl);
+      }
+    }
+    if (curInfo.existingConv?.worlds) {
+      for (const w of curInfo.existingConv.worlds) {
+        if (w.packHash) hashes.add(w.packHash.trim());
+        const pid = String(w.packId || '').trim().toLowerCase();
+        if (pid && !pid.includes('__conv_')) packIds.add(pid);
+        const nl = normalizeWorldTitle(w.label || '');
+        if (nl) normLabels.add(nl);
+      }
+    }
+    return { hashes, packIds, normLabels };
+  }
+
+  function isMetaInCurrentCampaign(meta: MotherWorldPackMeta): boolean {
+    if (!curInfo.enabled) return false;
+    const m = currentCampaignMatchers();
+    if (meta.hash && m.hashes.has(meta.hash)) return true;
+    const pid = String(meta.packId || '').trim().toLowerCase();
+    if (pid && !pid.includes('__conv_') && m.packIds.has(pid)) return true;
+    const nl = normalizeWorldTitle(meta.title || '');
+    if (nl && m.normLabels.has(nl)) return true;
+    return false;
+  }
+
+  function isMetaDuplicateOfDrafts(meta: MotherWorldPackMeta): boolean {
+    const metaPid = String(meta.packId || '').trim().toLowerCase();
+    const metaNorm = normalizeWorldTitle(meta.title || '');
+    for (const s of secondaryDrafts) {
+      if (s.motherId === meta.id) return true;
+      const sm = motherPacks.find((x) => x.id === s.motherId);
+      if (sm) {
+        if (sm.hash && meta.hash && sm.hash === meta.hash) return true;
+        const sPid = String(sm.packId || '').trim().toLowerCase();
+        if (sPid && metaPid && !sPid.includes('__conv_') && sPid === metaPid) return true;
+      }
+      if (metaNorm && normalizeWorldTitle(s.label || sm?.title || '') === metaNorm) return true;
+    }
+    return false;
+  }
+
+  function isMetaDuplicateOfNewPrimary(meta: MotherWorldPackMeta): boolean {
+    if (forgeMode !== 'new' || !newPrimaryMotherId) return false;
+    if (meta.id === newPrimaryMotherId) return true;
+    const pm = motherPacks.find((x) => x.id === newPrimaryMotherId);
+    if (!pm) return false;
+    if (pm.hash && meta.hash && pm.hash === meta.hash) return true;
+    const pPid = String(pm.packId || '').trim().toLowerCase();
+    const mPid = String(meta.packId || '').trim().toLowerCase();
+    if (pPid && mPid && !pPid.includes('__conv_') && pPid === mPid) return true;
+    const pNorm = normalizeWorldTitle(newPrimaryLabel || pm.title || '');
+    const mNorm = normalizeWorldTitle(meta.title || '');
+    return Boolean(pNorm && mNorm && pNorm === mNorm);
+  }
+
+  function canSafelyRemoveActiveWorld(w: ConvergenceWorld): boolean {
+    if (w.isPrimary) return false;
+    const summary = typeof engine.storyMessageSummary === 'function'
+      ? engine.storyMessageSummary()
+      : { count: 0, userCount: 0, lastMessageId: null };
+    // Safe on 0-floor chats, greeting-only chats (0 user turns), or when zero new floors were added after this world merged.
+    if (summary.count === 0 || summary.userCount === 0) return true;
+    if (w.enteredAtMessageId && summary.lastMessageId && w.enteredAtMessageId === summary.lastMessageId) {
+      return true;
+    }
+    const worldManual = (curInfo.camp?.manualRecords || []).filter((m) => m.convergenceWorldKey === w.worldKey);
+    if (worldManual.length > 0 && summary.lastMessageId) {
+      if (worldManual.every((m) => m.afterMessageId === summary.lastMessageId)) return true;
+    }
+    return false;
+  }
+
+  async function loadSourcePackForActiveWorld(world: ConvergenceWorld): Promise<{ packText: string; loaded: LoadedPack } | null> {
+    const targetHash = (world.packHash || '').trim();
+    const targetPid = String(world.packId || '').trim().toLowerCase();
+    const targetNorm = normalizeWorldTitle(world.label || '');
+
+    const findMotherMeta = (): MotherWorldPackMeta | undefined =>
+      (targetHash ? motherPacks.find((m) => m.hash === targetHash) : undefined)
+      ?? (targetPid && !targetPid.includes('__conv_')
+        ? motherPacks.find((m) => String(m.packId || '').trim().toLowerCase() === targetPid)
+        : undefined)
+      ?? (targetNorm ? motherPacks.find((m) => normalizeWorldTitle(m.title) === targetNorm && !m.packId.includes('__conv_')) : undefined);
+
+    const meta = findMotherMeta();
+    if (meta) {
+      const rec = await getMotherPack(meta.id);
+      if (rec) {
+        const v = validatePackText(rec.packText);
+        if (v.ok && v.loaded) return { packText: rec.packText, loaded: v.loaded };
+      }
+    }
+
+    // Fallback to ST pack library (also matches single-world primary packs saved at bind time)
+    const stLib = listLibrary();
+    const libEntry =
+      (targetHash ? stLib.find((e) => e.hash === targetHash) : undefined)
+      ?? (targetNorm ? stLib.find((e) => normalizeWorldTitle(e.title) === targetNorm) : undefined);
+    if (libEntry) {
+      try {
+        const text = await loadFromLibrary(libEntry);
+        const v = validatePackText(text);
+        if (v.ok && v.loaded) return { packText: text, loaded: v.loaded };
+      } catch {
+        // ignore library load failure
+      }
+    }
+    return null;
+  }
+
+  async function handleRemoveActiveWorld(targetWorldKey: string): Promise<void> {
+    if (busy || !curInfo.existingConv || curInfo.existingConv.worlds.length <= 1) return;
+    const targetWorld = curInfo.existingConv.worlds.find((w) => w.worldKey === targetWorldKey && !w.isPrimary);
+    if (!targetWorld) return;
+
+    if (!canSafelyRemoveActiveWorld(targetWorld)) {
+      removalBlockedReason = { worldLabel: targetWorld.label, kind: 'played' };
+      renderForgeMain();
+      notify('warning', tf('m26_removeBlockedPlayed', { name: targetWorld.label }));
+      return;
+    }
+
+    busy = true;
+    removalBlockedReason = null;
+    renderForgeMain();
+    renderExecCard();
+    try {
+      const remaining = curInfo.existingConv.worlds.filter((w) => w.worldKey !== targetWorldKey);
+      if (remaining.length === 1) {
+        const primary = remaining[0];
+        const primarySrc = await loadSourcePackForActiveWorld(primary);
+        if (!primarySrc) {
+          busy = false;
+          removalBlockedReason = { worldLabel: targetWorld.label, kind: 'missing_pack' };
+          renderForgeMain();
+          renderExecCard();
+          notify('warning', t('m26_removeBlockedMissingPack'));
+          return;
+        }
+        await engine.removeConvergenceWorld(targetWorldKey, primarySrc.packText, null);
+        fallbackCurrentPackJson = null;
+        curInfo = readCurrentCampaignInfo();
+        midGameReceipt = null;
+        secondaryDrafts = [];
+        preview = null;
+        busy = false;
+        renderTabs();
+        renderLibraryCards();
+        renderForgeMain();
+        renderPreviewCard();
+        renderExecCard();
+        notify('success', tf('m26_revertSingleSuccess', { name: primary.label }));
+        opts.onMerged?.();
+        return;
+      }
+
+      // 3+ worlds -> remove 1 secondary world and re-weave remaining worlds deterministically at 0 cost
+      const inputs: WeaveWorldInput[] = [];
+      for (const w of remaining) {
+        const src = await loadSourcePackForActiveWorld(w);
+        if (!src) {
+          busy = false;
+          removalBlockedReason = { worldLabel: targetWorld.label, kind: 'missing_pack' };
+          renderForgeMain();
+          renderExecCard();
+          notify('warning', t('m26_removeBlockedMissingPack'));
+          return;
+        }
+        inputs.push({
+          worldKey: w.worldKey,
+          isPrimary: w.isPrimary,
+          pack: src.loaded.pack,
+          label: w.label,
+          colorHex: w.colorHex,
+          packHash: src.loaded.hash,
+          packFile: w.packFile,
+          calendarAlign: w.calendarAlign,
+          timeRate: w.timeRate,
+          enteredAtTick: w.enteredAtTick,
+          enteredAtMessageId: w.enteredAtMessageId,
+          splitAtTick: w.splitAtTick,
+        });
+      }
+      const keptLinks = curInfo.existingConv.links.filter(
+        (l) => l.fromWorldKey !== targetWorldKey && l.toWorldKey !== targetWorldKey,
+      );
+      const woven = weaveWorldPacks(inputs, keptLinks);
+      if (!woven.ok || !woven.packText || !woven.config) {
+        busy = false;
+        renderForgeMain();
+        renderExecCard();
+        notify('error', tf('m26_applyError', { reason: woven.errors.map(localizeWeaveIssue).join('；') }));
+        return;
+      }
+      const nextConv: ConvergenceConfig = {
+        ...woven.config,
+        wovenAtTick: curInfo.existingConv.wovenAtTick ?? curInfo.nowTick,
+        midGameMerged: curInfo.existingConv.midGameMerged,
+      };
+      await engine.removeConvergenceWorld(targetWorldKey, woven.packText, nextConv);
+      fallbackCurrentPackJson = null;
+      curInfo = readCurrentCampaignInfo();
+      midGameReceipt = null;
+      preview = null;
+      busy = false;
+      renderTabs();
+      renderLibraryCards();
+      renderForgeMain();
+      renderPreviewCard();
+      renderExecCard();
+      notify('success', tf('m26_removeWorldSuccess', { name: targetWorld.label }));
+      opts.onMerged?.();
+    } catch (err) {
+      busy = false;
+      renderForgeMain();
+      renderExecCard();
+      notify('error', tf('m26_applyError', { reason: formatErrorMessage(err) }));
+    }
+  }
+
+  function primaryLoadedNow(): LoadedPack | null {
+    return forgeMode === 'midgame'
+      ? curInfo.loaded
+      : (newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId) ?? null : null);
+  }
+
+  function primarySpanNow(): WorldTimeSpanSummary | null {
+    const loaded = primaryLoadedNow();
+    if (!loaded) return null;
+    if (forgeMode === 'midgame' && curInfo.existingConv && curInfo.existingConv.worlds.length > 1) {
+      const pKey = curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || 'main';
+      return summarizeWorldTimeSpan(loaded, { worldKey: pKey, convergence: curInfo.existingConv });
+    }
+    return summarizeWorldTimeSpan(loaded);
+  }
+
+  function subSpanForDraft(s: SecondaryDraft): WorldTimeSpanSummary | null {
+    const subLoaded = loadedPackCache.get(s.motherId);
+    if (!subLoaded) return null;
+    return summarizeWorldTimeSpan(subLoaded);
+  }
+
   function primaryOriginNow(): OriginDate | null {
     if (forgeMode === 'midgame') return curInfo.origin;
     const loaded = newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId) : null;
@@ -576,6 +914,16 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     for (const pane of backdrop.querySelectorAll<HTMLElement>('[data-m26-pane]')) {
       pane.hidden = pane.dataset.m26Pane !== activeTab;
     }
+    const step1 = backdrop.querySelector<HTMLElement>('[data-m26-step="1"]');
+    const step2 = backdrop.querySelector<HTMLElement>('[data-m26-step="2"]');
+    const hasTwo = motherPacks.length >= 2;
+    if (step1) {
+      step1.classList.toggle('is-done', hasTwo);
+      step1.classList.toggle('is-active', !hasTwo && activeTab === 'library');
+    }
+    if (step2) {
+      step2.classList.toggle('is-active', activeTab === 'forge' || hasTwo);
+    }
   }
 
   function renderLibraryToolbarState(): void {
@@ -646,8 +994,10 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     packGridEl.innerHTML = filtered.map((m) => {
       const kb = Math.max(1, Math.round(m.size / 1024));
       const isMerged = m.packId.includes('__conv_');
+      const isInCurrent = curInfo.enabled && isMetaInCurrentCampaign(m);
       const isSub = subIds.has(m.id);
       const isPrimaryNew = forgeMode === 'new' && newPrimaryMotherId === m.id;
+      const disableAddSub = busy || (forgeMode === 'midgame' && isInCurrent);
       const confirmingDel = pendingDeleteId === m.id;
       const metaLine = tf('m26_libCardMeta', {
         events: m.eventCount,
@@ -663,6 +1013,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
               <span class="m26-badge">v${esc(m.version || '1.0.0')}</span>
               <span class="m26-badge">${kb} KB</span>
               <span class="m26-badge">${esc(sourceKindLabel(m.sourceKind))}</span>
+              ${isInCurrent ? `<span class="m26-badge is-good">${esc(t('m26_libInCurrentBadge'))}</span>` : ''}
               ${isMerged ? `<span class="m26-badge is-accent">${esc(t('m26_libAlreadyMergedBadge'))}</span>` : ''}
               ${isPrimaryNew ? `<span class="m26-badge is-good">${esc(t('st3d_worldMainBadge'))}</span>` : ''}
               ${isSub ? `<span class="m26-badge is-accent">${esc(t('st3d_worldSubBadge'))}</span>` : ''}
@@ -671,7 +1022,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         </div>
         <div class="m26-pack-meta">${esc(metaLine)}</div>
         <div class="m26-pack-actions">
-          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc(m.id)}" ${busy ? 'disabled' : ''}>${esc(t('m26_libSetSecondary'))}</button>
+          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc(m.id)}" ${disableAddSub ? 'disabled' : ''}>${esc(isInCurrent && forgeMode === 'midgame' ? t('m26_libInCurrentBadge') : t('m26_libSetSecondary'))}</button>
           <button type="button" class="m26-btn m26-btn-sm" data-m26-act="set-primary" data-id="${esc(m.id)}" ${busy ? 'disabled' : ''}>${esc(tr('设为新局主世界', 'Set as new main world'))}</button>
           <button type="button" class="m26-btn m26-btn-sm" data-m26-act="export-mother" data-id="${esc(m.id)}" ${busy ? 'disabled' : ''}>${esc(tr('导出 JSON', 'Export JSON'))}</button>
           ${confirmingDel
@@ -701,7 +1052,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       </button>
       <button type="button" class="m26-mode-btn${forgeMode === 'new' ? ' is-active' : ''}" data-m26-mode="new" aria-pressed="${forgeMode === 'new'}">
         <strong>${esc(tr('合成全新多世界包（用于开新局/导出）', 'Forge new multi-world pack (new chat / export)'))}</strong>
-        <small>${esc(tr('从母世界包库任选主世界与 1–3 个副世界，合成一份标准历史包', 'Pick any main world + 1–3 secondary worlds from the library'))}</small>
+        <small>${esc(tr(`从母世界包库任选主世界与 1–${MAX_CONVERGENCE_WORLDS - 1} 个副世界，合成一份标准历史包`, `Pick any main world + 1–${MAX_CONVERGENCE_WORLDS - 1} secondary worlds from the library`))}</small>
       </button>
     </div>`;
 
@@ -711,11 +1062,34 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     let primaryCardHtml = '';
     if (forgeMode === 'midgame' && curInfo.loaded) {
       const pPack = curInfo.loaded.pack;
-      const existingWorldsHtml = curInfo.existingConv && curInfo.existingConv.worlds.length > 1
-        ? `<div class="m26-existing-worlds">
-            <span>${esc(tr(`本局已包含 ${curInfo.existingConv.worlds.length} 个世界：`, `Active worlds (${curInfo.existingConv.worlds.length}):`))}</span>
-            ${curInfo.existingConv.worlds.map((w) => `<span class="m26-world-chip"><i class="m26-chip-dot" style="background-color:${esc(w.colorHex)}"></i>${esc(w.label)}</span>`).join('')}
+      const activeSubWorlds = curInfo.existingConv ? curInfo.existingConv.worlds.filter((w) => !w.isPrimary) : [];
+      const singleSubSafeRevert = activeSubWorlds.length === 1 && canSafelyRemoveActiveWorld(activeSubWorlds[0]);
+      const removalFallbackHtml = removalBlockedReason
+        ? `<div class="m26-remove-fallback" data-m26-remove-fallback role="status">
+            <p>${esc(removalBlockedReason.kind === 'played'
+              ? tf('m26_removeBlockedPlayed', { name: removalBlockedReason.worldLabel })
+              : t('m26_removeBlockedMissingPack'))}</p>
+            <div class="m26-exec-actions">
+              ${opts.onImportBackup ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-caution" data-m26-act="jump-import-backup">${esc(t('m26_jumpImportBackupBtn'))}</button>` : ''}
+              ${opts.onUnbindCampaign ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="jump-unbind">${esc(t('m26_jumpUnbindBtn'))}</button>` : ''}
+            </div>
           </div>`
+        : '';
+      const existingWorldsHtml = curInfo.existingConv && curInfo.existingConv.worlds.length > 1
+        ? `<div class="m26-existing-worlds" data-m26-existing-worlds>
+            <span>${esc(tr(`本局已包含 ${curInfo.existingConv.worlds.length} 个世界：`, `Active worlds (${curInfo.existingConv.worlds.length}):`))}</span>
+            ${curInfo.existingConv.worlds.map((w) => {
+              if (w.isPrimary) {
+                return `<span class="m26-world-chip" data-world-key="${esc(w.worldKey)}"><i class="m26-chip-dot" style="background-color:${esc(w.colorHex)}"></i>${esc(w.label)}</span>`;
+              }
+              const canSafe = canSafelyRemoveActiveWorld(w);
+              return `<span class="m26-world-chip is-removable" data-world-key="${esc(w.worldKey)}"><i class="m26-chip-dot" style="background-color:${esc(w.colorHex)}"></i><span>${esc(w.label)}</span><button type="button" class="m26-chip-remove" data-m26-act="remove-active-world" data-world-key="${esc(w.worldKey)}" title="${esc(canSafe ? tr('无损移除该副世界（0 费用）', 'Remove this secondary world losslessly (0 cost)') : tr('该副世界并入后已有新楼层，点击查看安全回滚方式', 'New floors exist since merge; click for safe rollback options'))}" aria-label="${esc(tr(`移除 ${w.label}`, `Remove ${w.label}`))}" ${busy ? 'disabled' : ''}>× ${esc(t('m26_removeActiveWorldBtn'))}</button></span>`;
+            }).join('')}
+            ${singleSubSafeRevert
+              ? `<button type="button" class="m26-btn m26-btn-sm" data-m26-act="revert-single-world" data-world-key="${esc(activeSubWorlds[0].worldKey)}" ${busy ? 'disabled' : ''}>${esc(t('m26_revertSingleWorldBtn'))}</button>`
+              : ''}
+          </div>
+          ${removalFallbackHtml}`
         : '';
       primaryCardHtml = `<section class="m26-card m26-primary-card">
         <div class="m26-card-head">
@@ -770,18 +1144,17 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           </label>
           <div class="m26-field">
             <span>${esc(t('m26_worldColorLabel'))}</span>
-            <div class="m26-swatches">${colorSwatches}</div>
+            <div class="m26-swatches m27-color-grid">${colorSwatches}</div>
           </div>
         </div>
       </section>`;
     }
 
-    // Secondary world picker & slots
-    const existingSecondaryMotherIds = new Set(secondaryDrafts.map((s) => s.motherId));
+    // Secondary world picker & slots (strictly excludes primary, ALL active campaign worlds, and already-added drafts)
     const availableToAdd = motherPacks.filter((m) => {
-      if (forgeMode === 'new' && m.id === newPrimaryMotherId) return false;
-      if (forgeMode === 'midgame' && curInfo.loaded && m.hash === curInfo.loaded.hash) return false;
-      return !existingSecondaryMotherIds.has(m.id);
+      if (forgeMode === 'new' && isMetaDuplicateOfNewPrimary(m)) return false;
+      if (forgeMode === 'midgame' && isMetaInCurrentCampaign(m)) return false;
+      return !isMetaDuplicateOfDrafts(m);
     });
 
     const addSelectHtml = maxSub <= 0
@@ -797,13 +1170,19 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         </div>`;
 
     const primaryOrigin = primaryOriginNow();
-
-    const secondaryCardsHtml = secondaryDrafts.length
-      ? secondaryDrafts.map((s, idx) => renderSecondaryCard(s, idx, primaryOrigin)).join('')
-      : `<div class="m26-empty-sub">
-          <p>${esc(t('m26_secondarySlotEmpty'))}</p>
-          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="goto-library">${esc(tr('前往母世界包库挑选', 'Browse mother-world library'))}</button>
-        </div>`;
+    if (secondaryDrafts.length < 4 && subFilter) {
+      subFilter = '';
+    }
+    const allCollapsed = secondaryDrafts.length > 0 && secondaryDrafts.every((s) => !s.expanded);
+    const allExpanded = secondaryDrafts.length > 0 && secondaryDrafts.every((s) => s.expanded);
+    const filteredList = filterSecondaryDrafts();
+    const secondaryCardsHtml = renderSecondaryListHtml(primaryOrigin, filteredList);
+    const subFilterHtml = secondaryDrafts.length >= 4
+      ? `<div class="m27-sub-filter">
+          <input type="search" class="m26-input m27-sub-filter-input" data-m27-sub-filter value="${esc(subFilter)}" placeholder="${esc(t('m27_secondaryFilterPlaceholder'))}" aria-label="${esc(t('m27_secondaryFilterPlaceholder'))}">
+          <span class="m27-sub-filter-count" data-m27-sub-filter-count>${esc(formatSubFilterCount(filteredList.length, secondaryDrafts.length))}</span>
+        </div>`
+      : '';
 
     forgeRootEl.innerHTML = `
       ${modeSwitchHtml}
@@ -815,16 +1194,117 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
             <h4 class="m26-card-title">${esc(t('m26_secondarySlotsTitle'))}</h4>
             <p class="m26-card-sub">${esc(t('m26_maxWorldsHint'))}</p>
           </div>
-          <span class="m26-badge">${secondaryDrafts.length} / ${maxSub}</span>
+          <div class="m27-sub-controls">
+            ${secondaryDrafts.length > 1
+              ? `<button type="button" class="m26-btn m26-btn-sm" data-m26-act="collapse-all-sub"${allCollapsed ? ' disabled' : ''}>${esc(tr('全部折叠', 'Collapse all'))}</button>
+                 <button type="button" class="m26-btn m26-btn-sm" data-m26-act="expand-all-sub"${allExpanded ? ' disabled' : ''}>${esc(tr('全部展开', 'Expand all'))}</button>`
+              : ''}
+            <span class="m26-badge">${secondaryDrafts.length} / ${maxSub}</span>
+          </div>
         </div>
         ${addSelectHtml}
-        <div class="m26-sub-list">${secondaryCardsHtml}</div>
+        ${subFilterHtml}
+        <div class="m26-sub-list" data-m27-sub-list>${secondaryCardsHtml}</div>
       </section>
     `;
   }
 
+  function linkKindSummary(kind: ConvergenceLinkKind): string {
+    if (kind === 'bridge_portal') return t('m26_linkKind_bridge_portal');
+    if (kind === 'high_tier_leak') return t('m26_linkKind_high_tier_leak');
+    return t('m26_linkKind_full_merge');
+  }
+
+  function timingSummary(timing: ConvergenceTiming): string {
+    if (timing === 'past') return tr('开局前已融合', 'Pre-start');
+    if (timing === 'future') return tr('未来再融合', 'Future date');
+    return tr('就在当前', 'Right now');
+  }
+
+  function alignSummary(s: SecondaryDraft): string {
+    if (s.alignMode === 'day_offset') {
+      if (Number.isFinite(s.dayOffset) && s.dayOffset !== 0) {
+        const sign = s.dayOffset > 0 ? '+' : '';
+        return tr(`平移 ${sign}${s.dayOffset} 天`, `Shift ${sign}${s.dayOffset}d`);
+      }
+      return t('m26_align_day_offset');
+    }
+    if (s.alignMode === 'anchor_tick') return t('m26_align_anchor_tick');
+    return t('m26_align_same_origin');
+  }
+
+  function formatSubFilterCount(shown: number, total: number): string {
+    if (!subFilter.trim()) return tr(`共 ${total} 个副世界`, `${total} secondary`);
+    return tr(`显示 ${shown} / ${total}`, `Showing ${shown} / ${total}`);
+  }
+
+  function filterSecondaryDrafts(): Array<{ draft: SecondaryDraft; idx: number }> {
+    const q = subFilter.trim().toLowerCase();
+    const out: Array<{ draft: SecondaryDraft; idx: number }> = [];
+    for (let i = 0; i < secondaryDrafts.length; i++) {
+      const s = secondaryDrafts[i];
+      if (!q) {
+        out.push({ draft: s, idx: i });
+        continue;
+      }
+      const meta = motherPacks.find((m) => m.id === s.motherId);
+      const hay = `${s.label} ${meta?.title || ''}`.toLowerCase();
+      if (hay.includes(q)) out.push({ draft: s, idx: i });
+    }
+    return out;
+  }
+
+  function renderSecondaryListHtml(
+    primaryOrigin: OriginDate | null,
+    filtered: Array<{ draft: SecondaryDraft; idx: number }>,
+  ): string {
+    if (!secondaryDrafts.length) {
+      return `<div class="m26-empty-sub">
+          <p>${esc(t('m26_secondarySlotEmpty'))}</p>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="goto-library">${esc(tr('前往母世界包库挑选', 'Browse mother-world library'))}</button>
+        </div>`;
+    }
+    if (!filtered.length) {
+      return `<div class="m26-empty-sub">
+          <p>${esc(tr('没有匹配的副世界名称。', 'No secondary worlds match this filter.'))}</p>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="clear-sub-filter">${esc(tr('清除筛选', 'Clear filter'))}</button>
+        </div>`;
+    }
+    return filtered.map(({ draft, idx }) => renderSecondaryCard(draft, idx, primaryOrigin)).join('');
+  }
+
+  function renderSecondaryListInPlace(): void {
+    const listEl = forgeRootEl.querySelector<HTMLElement>('[data-m27-sub-list]');
+    if (!listEl) return;
+    const filtered = filterSecondaryDrafts();
+    listEl.innerHTML = renderSecondaryListHtml(primaryOriginNow(), filtered);
+    const countEl = forgeRootEl.querySelector<HTMLElement>('[data-m27-sub-filter-count]');
+    if (countEl) countEl.textContent = formatSubFilterCount(filtered.length, secondaryDrafts.length);
+  }
+
   function renderSecondaryCard(s: SecondaryDraft, idx: number, primaryOrigin: OriginDate | null): string {
     const meta = motherPacks.find((m) => m.id === s.motherId);
+    const displayTitle = s.label.trim() || meta?.title || tr(`副世界 ${idx + 1}`, `Secondary world ${idx + 1}`);
+    const slotPrefix = tr(`副世界 ${idx + 1}`, `Secondary ${idx + 1}`);
+    const headerHtml = `<div class="m27-sub-header">
+        <button type="button" class="m27-sub-summary" data-m26-act="toggle-sub" data-slot="${esc(s.slotId)}" aria-expanded="${s.expanded}" title="${esc(s.expanded ? tr('点击折叠配置', 'Collapse settings') : t('m27_secondaryCollapseHint'))}">
+          <span class="m27-sub-chevron" aria-hidden="true">${s.expanded ? '▾' : '▸'}</span>
+          <i class="m26-chip-dot is-lg" style="background-color:${esc(s.colorHex)}" aria-hidden="true"></i>
+          <span class="m27-sub-name" data-slot-title="${esc(s.slotId)}">${esc(slotPrefix)} · ${esc(displayTitle)}</span>
+          <span class="m27-sub-chips">
+            <span class="m27-sub-chip is-kind">${esc(linkKindSummary(s.linkKind))}</span>
+            <span class="m27-sub-chip">${esc(timingSummary(s.timing))}</span>
+            <span class="m27-sub-chip" data-slot-align-chip="${esc(s.slotId)}">${esc(alignSummary(s))}</span>
+          </span>
+          <span class="m27-sub-hint">${esc(s.expanded ? tr('收起', 'Collapse') : t('m27_secondaryCollapseHint'))}</span>
+        </button>
+        <button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="remove-sub" data-slot="${esc(s.slotId)}" ${busy ? 'disabled' : ''}>${esc(t('m26_removeSecondaryBtn'))}</button>
+      </div>`;
+
+    if (!s.expanded) {
+      return `<article class="m26-card m26-sub-card is-collapsed" data-slot-card="${esc(s.slotId)}">${headerHtml}</article>`;
+    }
+
     const subLoaded = loadedPackCache.get(s.motherId) ?? null;
     const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : (meta ? parseOriginLabel(meta.originLabel) : null);
 
@@ -833,16 +1313,124 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       ? `<span class="m26-parse-ok">✓ ${esc(formatTickReadable(parsedAt, primaryOrigin))}</span>`
       : `<span class="m26-parse-err">${esc(tr('请输入有效日期（如 2021-06-01）或天数（如 第 30 天 / D30）', 'Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)'))}</span>`;
 
-    // Live alignment summary
+    // Live alignment summary & primary/secondary time-range intelligence (0-cost local math)
     let alignReadout = '';
-    const primaryPack = forgeMode === 'midgame'
-      ? curInfo.loaded?.pack ?? null
-      : (newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId)?.pack ?? null : null);
+    const primaryLoaded = primaryLoadedNow();
+    const primaryPack = primaryLoaded?.pack ?? null;
+    const primarySpan = primarySpanNow();
+    const subSpan = subLoaded ? summarizeWorldTimeSpan(subLoaded) : null;
+    const primaryClockOpt = forgeMode === 'midgame' ? { primaryClockTick: curInfo.nowTick } : undefined;
+    const eraCheck = primaryPack && subLoaded && primarySpan && subSpan
+      ? detectCrossEraMismatch(primaryPack, subLoaded.pack, primarySpan, subSpan, primaryClockOpt)
+      : null;
+
     if (primaryPack && subLoaded) {
       const spec = buildAlignSpec(s, primaryOrigin, subOrigin);
       const offsetMin = computeCalendarOffsetMinutes(primaryPack, subLoaded.pack, spec);
       alignReadout = formatOffsetPlain(offsetMin);
     }
+
+    const renderSpanBox = (
+      sideTitle: string,
+      worldName: string,
+      span: WorldTimeSpanSummary | null,
+      fallbackOrigin: OriginDate | null,
+      fallbackStart: number | null,
+      fallbackEnd: number | null,
+      clockTick?: number,
+    ): string => {
+      const effOrigin = span?.origin ?? fallbackOrigin;
+      const covStr = span
+        ? formatSpanRange(span.coverageStart, span.coverageEnd, effOrigin, false)
+        : (fallbackStart !== null && fallbackEnd !== null
+            ? formatSpanRange(fallbackStart, fallbackEnd, effOrigin, false)
+            : '—');
+      const denseStr = span
+        ? (span.denseStart !== null && span.denseEnd !== null
+            ? formatSpanRange(span.denseStart, span.denseEnd, effOrigin, true)
+            : t('m27_eraSandboxEmpty'))
+        : '—';
+      const clockRow = clockTick !== undefined && Number.isFinite(clockTick)
+        ? `<div class="m27-era-row"><span>${esc(t('m27_eraCurrentClock'))}</span><b>${esc(formatTickReadable(clockTick, effOrigin))}</b></div>`
+        : '';
+      return `<div class="m27-era-box">
+        <div class="m27-era-head"><b>${esc(sideTitle)}</b><span>${esc(worldName)}</span></div>
+        <div class="m27-era-row"><span>${esc(t('m27_eraTotalSpan'))}</span><code>${esc(covStr)}</code></div>
+        <div class="m27-era-row"><span>${esc(t('m27_eraDenseSpan'))}</span><b class="is-dense">${esc(denseStr)}</b></div>
+        ${clockRow}
+      </div>`;
+    };
+
+    const primaryDisplayName = forgeMode === 'midgame'
+      ? (curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryPack?.title || tr('主世界', 'Main world'))
+      : (newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || tr('主世界', 'Main world'));
+    const primaryMetaFallback = forgeMode === 'new' ? motherPacks.find((m) => m.id === newPrimaryMotherId) : null;
+    const eraGridHtml = `<div class="m27-era-grid" data-m27-era-grid="${esc(s.slotId)}">
+      ${renderSpanBox(
+        t('m27_eraPrimaryTitle'),
+        primaryDisplayName,
+        primarySpan,
+        primaryOrigin,
+        primaryMetaFallback && Number.isFinite(primaryMetaFallback.coverageStart) ? primaryMetaFallback.coverageStart : null,
+        primaryMetaFallback && Number.isFinite(primaryMetaFallback.coverageEnd) ? primaryMetaFallback.coverageEnd : null,
+        forgeMode === 'midgame' ? curInfo.nowTick : undefined,
+      )}
+      ${renderSpanBox(
+        t('m27_eraSecondaryTitle'),
+        displayTitle,
+        subSpan,
+        subOrigin,
+        meta && Number.isFinite(meta.coverageStart) ? meta.coverageStart : null,
+        meta && Number.isFinite(meta.coverageEnd) ? meta.coverageEnd : null,
+      )}
+    </div>`;
+
+    let eraWarnHtml = '';
+    if (s.alignMode === 'same_origin' && eraCheck?.mismatch && primarySpan && subSpan) {
+      const mainRangeStr = forgeMode === 'midgame'
+        ? (primarySpan.denseStart !== null && primarySpan.denseEnd !== null
+            ? formatSpanRange(primarySpan.denseStart, primarySpan.denseEnd, primarySpan.origin, true)
+            : formatTickReadable(curInfo.nowTick, primaryOrigin))
+        : (primarySpan.denseStart !== null && primarySpan.denseEnd !== null
+            ? formatSpanRange(primarySpan.denseStart, primarySpan.denseEnd, primarySpan.origin, true)
+            : formatSpanRange(primarySpan.coverageStart, primarySpan.coverageEnd, primarySpan.origin, true));
+      const subRangeStr = subSpan.denseStart !== null && subSpan.denseEnd !== null
+        ? formatSpanRange(subSpan.denseStart, subSpan.denseEnd, subSpan.origin, true)
+        : formatSpanRange(subSpan.coverageStart, subSpan.coverageEnd, subSpan.origin, true);
+      const warnText = tf('m27_eraMismatchWarn', {
+        gap: formatEraGapPlain(eraCheck),
+        mainRange: mainRangeStr,
+        subRange: subRangeStr,
+      });
+      eraWarnHtml = `<div class="m27-era-warn" data-m27-era-warn="${esc(s.slotId)}" role="alert">
+        <p>⚠️ ${esc(warnText)}</p>
+        <button type="button" class="m26-btn m26-btn-sm m26-btn-caution" data-m26-act="quick-align-mainplot" data-slot="${esc(s.slotId)}">${esc(t('m27_eraQuickAlignBtn'))}</button>
+      </div>`;
+    }
+
+    const mainQuickBtns = [
+      forgeMode === 'midgame'
+        ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc(s.slotId)}" data-anchor-side="main" data-anchor-preset="clock">${esc(t('m27_anchorPresetClock'))}</button>`
+        : '',
+      primarySpan?.denseStart !== null && primarySpan?.denseStart !== undefined
+        ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc(s.slotId)}" data-anchor-side="main" data-anchor-preset="dense_start">${esc(t('m27_anchorPresetDenseStart'))}</button>`
+        : '',
+      primarySpan
+        ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc(s.slotId)}" data-anchor-side="main" data-anchor-preset="cov_start">${esc(t('m27_anchorPresetCovStart'))}</button>`
+        : '',
+    ].filter(Boolean).join('');
+
+    const subQuickBtns = [
+      subSpan?.denseStart !== null && subSpan?.denseStart !== undefined
+        ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc(s.slotId)}" data-anchor-side="sub" data-anchor-preset="dense_start">${esc(t('m27_anchorPresetDenseStart'))}</button>`
+        : '',
+      subSpan
+        ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc(s.slotId)}" data-anchor-side="sub" data-anchor-preset="cov_start">${esc(t('m27_anchorPresetCovStart'))}</button>`
+        : '',
+      subSpan
+        ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc(s.slotId)}" data-anchor-side="sub" data-anchor-preset="cov_end">${esc(t('m27_anchorPresetCovEnd'))}</button>`
+        : '',
+    ].filter(Boolean).join('');
 
     const swatches = DEFAULT_WORLD_COLORS.map((hex) =>
       `<button type="button" class="m26-swatch${hex.toLowerCase() === s.colorHex.toLowerCase() ? ' is-on' : ''}" data-sub-color="${esc(hex)}" data-slot="${esc(s.slotId)}" style="background-color:${esc(hex)}" aria-pressed="${hex.toLowerCase() === s.colorHex.toLowerCase()}" title="${esc(t('m26_worldColorLabel'))}"></button>`,
@@ -873,116 +1461,117 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         </label>`
       : s.alignMode === 'anchor_tick'
         ? `<div class="m26-grid-2 m26-align-extra">
-            <label class="m26-field">
-              <span>${esc(t('m26_alignMainAnchor'))}</span>
-              <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="anchorMainInput" value="${esc(s.anchorMainInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
-            </label>
-            <label class="m26-field">
-              <span>${esc(t('m26_alignSubAnchor'))}</span>
-              <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="anchorSubInput" value="${esc(s.anchorSubInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
-            </label>
+            <div class="m26-field">
+              <label for="m26-anc-main-${esc(s.slotId)}">${esc(t('m26_alignMainAnchor'))}</label>
+              <input id="m26-anc-main-${esc(s.slotId)}" type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="anchorMainInput" value="${esc(s.anchorMainInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
+              ${mainQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="main">${mainQuickBtns}</div>` : ''}
+            </div>
+            <div class="m26-field">
+              <label for="m26-anc-sub-${esc(s.slotId)}">${esc(t('m26_alignSubAnchor'))}</label>
+              <input id="m26-anc-sub-${esc(s.slotId)}" type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="anchorSubInput" value="${esc(s.anchorSubInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
+              ${subQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="sub">${subQuickBtns}</div>` : ''}
+            </div>
           </div>`
         : '';
 
-    return `<article class="m26-card m26-sub-card" data-slot-card="${esc(s.slotId)}">
-      <div class="m26-card-head">
-        <div class="m26-sub-head-left">
-          <i class="m26-chip-dot is-lg" style="background-color:${esc(s.colorHex)}"></i>
-          <div>
-            <h5 class="m26-sub-title">${esc(tr(`副世界 ${idx + 1}`, `Secondary world ${idx + 1}`))} · ${esc(meta?.title || s.label)}</h5>
-            <p class="m26-card-sub">${meta ? `v${esc(meta.version)} · ${meta.eventCount} ${esc(tr('事件', 'events'))} · ${meta.entityCount} ${esc(tr('条目', 'entries'))}${meta.coverageLabel ? ` · ${esc(meta.coverageLabel)}` : ''}` : ''}</p>
+    const metaLineHtml = meta
+      ? `<p class="m27-sub-meta">v${esc(meta.version)} · ${meta.eventCount} ${esc(tr('事件', 'events'))} · ${meta.entityCount} ${esc(tr('条目', 'entries'))}${meta.coverageLabel ? ` · ${esc(meta.coverageLabel)}` : ''}</p>`
+      : '';
+
+    return `<article class="m26-card m26-sub-card is-expanded" data-slot-card="${esc(s.slotId)}">
+      ${headerHtml}
+      <div class="m27-sub-body">
+        ${metaLineHtml}
+        <div class="m26-grid-2">
+          <label class="m26-field">
+            <span>${esc(t('m26_worldDisplayName'))}</span>
+            <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="label" value="${esc(s.label)}">
+          </label>
+          <div class="m26-field">
+            <span>${esc(t('m26_worldColorLabel'))}</span>
+            <div class="m26-swatches m27-color-grid">${swatches}</div>
           </div>
         </div>
-        <button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="remove-sub" data-slot="${esc(s.slotId)}" ${busy ? 'disabled' : ''}>${esc(t('m26_removeSecondaryBtn'))}</button>
-      </div>
 
-      <div class="m26-grid-2">
-        <label class="m26-field">
-          <span>${esc(t('m26_worldDisplayName'))}</span>
-          <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="label" value="${esc(s.label)}">
-        </label>
+        <div class="m26-group">
+          <div class="m26-group-label">${esc(t('m26_linkKindLabel'))}</div>
+          <div class="m26-choice-grid">
+            ${linkKindCards.map((c) => `
+              <button type="button" class="m26-choice-card${s.linkKind === c.kind ? ' is-selected' : ''}" data-slot="${esc(s.slotId)}" data-sub-choice="linkKind" data-val="${esc(c.kind)}" aria-pressed="${s.linkKind === c.kind}">
+                <strong>${esc(c.title)}</strong>
+                <small>${esc(c.desc)}</small>
+              </button>`).join('')}
+          </div>
+        </div>
+
+        <div class="m26-group">
+          <div class="m26-group-label">${esc(t('m26_timingLabel'))}</div>
+          <div class="m26-choice-grid">
+            ${timingCards.map((c) => `
+              <button type="button" class="m26-choice-card${s.timing === c.timing ? ' is-selected' : ''}" data-slot="${esc(s.slotId)}" data-sub-choice="timing" data-val="${esc(c.timing)}" aria-pressed="${s.timing === c.timing}">
+                <strong>${esc(c.title)}</strong>
+                <small>${esc(c.desc)}</small>
+              </button>`).join('')}
+          </div>
+        </div>
+
         <div class="m26-field">
-          <span>${esc(t('m26_worldColorLabel'))}</span>
-          <div class="m26-swatches">${swatches}</div>
+          <label for="m26-at-${esc(s.slotId)}">${esc(t('m26_convergeAtLabel'))}</label>
+          <input id="m26-at-${esc(s.slotId)}" type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="atInput" value="${esc(s.atInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
+          <div class="m26-field-readout" data-at-readout="${esc(s.slotId)}">${atReadout}</div>
         </div>
-      </div>
 
-      <div class="m26-group">
-        <div class="m26-group-label">${esc(t('m26_linkKindLabel'))}</div>
-        <div class="m26-choice-grid">
-          ${linkKindCards.map((c) => `
-            <button type="button" class="m26-choice-card${s.linkKind === c.kind ? ' is-selected' : ''}" data-slot="${esc(s.slotId)}" data-sub-choice="linkKind" data-val="${esc(c.kind)}" aria-pressed="${s.linkKind === c.kind}">
-              <strong>${esc(c.title)}</strong>
-              <small>${esc(c.desc)}</small>
-            </button>`).join('')}
-        </div>
-      </div>
-
-      <div class="m26-group">
-        <div class="m26-group-label">${esc(t('m26_timingLabel'))}</div>
-        <div class="m26-choice-grid">
-          ${timingCards.map((c) => `
-            <button type="button" class="m26-choice-card${s.timing === c.timing ? ' is-selected' : ''}" data-slot="${esc(s.slotId)}" data-sub-choice="timing" data-val="${esc(c.timing)}" aria-pressed="${s.timing === c.timing}">
-              <strong>${esc(c.title)}</strong>
-              <small>${esc(c.desc)}</small>
-            </button>`).join('')}
-        </div>
-      </div>
-
-      <div class="m26-field">
-        <label for="m26-at-${esc(s.slotId)}">${esc(t('m26_convergeAtLabel'))}</label>
-        <input id="m26-at-${esc(s.slotId)}" type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="atInput" value="${esc(s.atInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
-        <div class="m26-field-readout" data-at-readout="${esc(s.slotId)}">${atReadout}</div>
-      </div>
-
-      <div class="m26-group">
-        <div class="m26-group-label">${esc(t('m26_calendarAlignLabel'))}</div>
-        <div class="m26-choice-grid">
-          ${alignCards.map((c) => `
-            <button type="button" class="m26-choice-card${s.alignMode === c.mode ? ' is-selected' : ''}" data-slot="${esc(s.slotId)}" data-sub-choice="alignMode" data-val="${esc(c.mode)}" aria-pressed="${s.alignMode === c.mode}">
-              <strong>${esc(c.title)}</strong>
-              <small>${esc(c.desc)}</small>
-            </button>`).join('')}
-        </div>
-        ${alignExtraHtml}
-        ${alignReadout ? `<div class="m26-field-readout" data-align-readout="${esc(s.slotId)}">${esc(alignReadout)}</div>` : ''}
-      </div>
-
-      <details class="m26-adv" data-slot-adv="${esc(s.slotId)}"${s.advOpen ? ' open' : ''}>
-        <summary>${esc(tr('高级选项（自定义汇流描述、提前征兆期、后期分离点）', 'Advanced options (custom beat, omen window, planned split)'))}</summary>
-        <div class="m26-adv-body">
-          <div class="m26-grid-2">
-            <label class="m26-field">
-              <span>${esc(t('m26_linkTitleLabel'))}</span>
-              <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="linkTitle" value="${esc(s.linkTitle)}" placeholder="${esc(t('m26_linkTitlePlaceholder'))}">
-            </label>
-            <label class="m26-field">
-              <span>${esc(t('m26_linkSummaryLabel'))}</span>
-              <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="linkDescription" value="${esc(s.linkDescription)}" placeholder="${esc(t('m26_linkSummaryPlaceholder'))}">
-            </label>
+        <div class="m26-group">
+          <div class="m26-group-label">${esc(t('m26_calendarAlignLabel'))}</div>
+          ${eraGridHtml}
+          <div class="m26-choice-grid">
+            ${alignCards.map((c) => `
+              <button type="button" class="m26-choice-card${s.alignMode === c.mode ? ' is-selected' : ''}" data-slot="${esc(s.slotId)}" data-sub-choice="alignMode" data-val="${esc(c.mode)}" aria-pressed="${s.alignMode === c.mode}">
+                <strong>${esc(c.title)}</strong>
+                <small>${esc(c.desc)}</small>
+              </button>`).join('')}
           </div>
-          <div class="m26-adv-toggle-row">
-            <label class="m26-check">
-              <input type="checkbox" data-slot="${esc(s.slotId)}" data-sub-check="omenEnabled"${s.omenEnabled ? ' checked' : ''}>
-              <span><b>${esc(t('m26_omenEnable'))}</b> — ${esc(t('m26_omenDesc'))}</span>
-            </label>
-            ${s.omenEnabled ? `<label class="m26-field m26-inline-num">
-              <span>${esc(t('m26_omenDaysLabel'))}</span>
-              <input type="number" class="m26-input" min="1" max="365" step="1" data-slot="${esc(s.slotId)}" data-sub-field="omenDays" value="${esc(String(s.omenDays))}">
-            </label>` : ''}
-          </div>
-          <div class="m26-adv-toggle-row">
-            <label class="m26-check">
-              <input type="checkbox" data-slot="${esc(s.slotId)}" data-sub-check="splitEnabled"${s.splitEnabled ? ' checked' : ''}>
-              <span><b>${esc(t('m26_splitEnable'))}</b> — ${esc(t('m26_splitDesc'))}</span>
-            </label>
-            ${s.splitEnabled ? `<label class="m26-field">
-              <span>${esc(t('m26_splitAtLabel'))}</span>
-              <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="splitAtInput" value="${esc(s.splitAtInput)}" placeholder="${esc(t('m26_splitAtPlaceholder'))}">
-            </label>` : ''}
-          </div>
+          ${eraWarnHtml}
+          ${alignExtraHtml}
+          ${alignReadout ? `<div class="m26-field-readout" data-align-readout="${esc(s.slotId)}">${esc(alignReadout)}</div>` : ''}
         </div>
-      </details>
+
+        <details class="m26-adv" data-slot-adv="${esc(s.slotId)}"${s.advOpen ? ' open' : ''}>
+          <summary>${esc(tr('高级选项（自定义汇流描述、提前征兆期、后期分离点）', 'Advanced options (custom beat, omen window, planned split)'))}</summary>
+          <div class="m26-adv-body">
+            <div class="m26-grid-2">
+              <label class="m26-field">
+                <span>${esc(t('m26_linkTitleLabel'))}</span>
+                <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="linkTitle" value="${esc(s.linkTitle)}" placeholder="${esc(t('m26_linkTitlePlaceholder'))}">
+              </label>
+              <label class="m26-field">
+                <span>${esc(t('m26_linkSummaryLabel'))}</span>
+                <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="linkDescription" value="${esc(s.linkDescription)}" placeholder="${esc(t('m26_linkSummaryPlaceholder'))}">
+              </label>
+            </div>
+            <div class="m26-adv-toggle-row">
+              <label class="m26-check">
+                <input type="checkbox" data-slot="${esc(s.slotId)}" data-sub-check="omenEnabled"${s.omenEnabled ? ' checked' : ''}>
+                <span><b>${esc(t('m26_omenEnable'))}</b> — ${esc(t('m26_omenDesc'))}</span>
+              </label>
+              ${s.omenEnabled ? `<label class="m26-field m26-inline-num">
+                <span>${esc(t('m26_omenDaysLabel'))}</span>
+                <input type="number" class="m26-input" min="1" max="365" step="1" data-slot="${esc(s.slotId)}" data-sub-field="omenDays" value="${esc(String(s.omenDays))}">
+              </label>` : ''}
+            </div>
+            <div class="m26-adv-toggle-row">
+              <label class="m26-check">
+                <input type="checkbox" data-slot="${esc(s.slotId)}" data-sub-check="splitEnabled"${s.splitEnabled ? ' checked' : ''}>
+                <span><b>${esc(t('m26_splitEnable'))}</b> — ${esc(t('m26_splitDesc'))}</span>
+              </label>
+              ${s.splitEnabled ? `<label class="m26-field">
+                <span>${esc(t('m26_splitAtLabel'))}</span>
+                <input type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="splitAtInput" value="${esc(s.splitAtInput)}" placeholder="${esc(t('m26_splitAtPlaceholder'))}">
+              </label>` : ''}
+            </div>
+          </div>
+        </details>
+      </div>
     </article>`;
   }
 
@@ -1345,7 +1934,13 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         return;
       }
 
-      const woven: WeaveResult = weaveWorldPacks(worldInputs, links);
+      const woven: WeaveResult = weaveWorldPacks(
+        worldInputs,
+        links,
+        forgeMode === 'midgame' && curInfo.existingConv?.worlds?.length
+          ? { existingWorlds: curInfo.existingConv.worlds }
+          : undefined,
+      );
       if (runId !== previewRunId) return;
 
       if (!woven.ok || !woven.pack || !woven.packText || !woven.loaded || !woven.config) {
@@ -1467,12 +2062,17 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     const meta = motherPacks.find((m) => m.id === motherId);
     if (!meta) return;
 
-    if (secondaryDrafts.some((s) => s.motherId === motherId)) {
+    if (isMetaDuplicateOfDrafts(meta)) {
       if (switchToForge) {
         activeTab = 'forge';
         renderTabs();
       }
-      notify('info', tr(`「${meta.title}」已在副世界槽位中。`, `"${meta.title}" is already in a secondary slot.`));
+      notify('info', tr(`「${meta.title}」已在副世界槽位中，不能重复添加。`, `"${meta.title}" is already in a secondary slot.`));
+      return;
+    }
+
+    if (forgeMode === 'midgame' && isMetaInCurrentCampaign(meta)) {
+      notify('warning', tr(`「${meta.title}」已在本局中，不能重复并入同一个世界。`, `"${meta.title}" is already active in this campaign and cannot be merged again.`));
       return;
     }
 
@@ -1482,9 +2082,9 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       return;
     }
 
-    if (forgeMode === 'new' && newPrimaryMotherId === motherId) {
+    if (forgeMode === 'new' && isMetaDuplicateOfNewPrimary(meta)) {
       if (!userPickedNewPrimary) {
-        const alt = motherPacks.find((m) => m.id !== motherId && !secondaryDrafts.some((s) => s.motherId === m.id));
+        const alt = motherPacks.find((m) => m.id !== motherId && !isMetaDuplicateOfDrafts(m));
         newPrimaryMotherId = alt?.id || '';
         newPrimaryLabel = alt?.title || '';
         if (alt?.colorHex) newPrimaryColor = alt.colorHex;
@@ -1492,10 +2092,6 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         notify('warning', tr('该世界已被选为主世界，不能同时作为副世界。', 'This pack is already selected as the main world.'));
         return;
       }
-    }
-    if (forgeMode === 'midgame' && curInfo.loaded && meta.hash === curInfo.loaded.hash) {
-      notify('warning', tr('当前局正在使用的就是这个世界包，请挑选另一个世界作为副世界。', 'This pack is already the active campaign world; pick another world as secondary.'));
-      return;
     }
 
     const subLoaded = await ensureLoadedMotherPack(motherId);
@@ -1513,7 +2109,12 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
 
     const defaultTiming: ConvergenceTiming = forgeMode === 'midgame' ? 'present' : 'past';
     const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : parseOriginLabel(meta.originLabel);
-    const subStartTick = subLoaded ? subLoaded.coverage.start : (Number.isFinite(meta.coverageStart) ? meta.coverageStart : 480);
+    const subSpan = subLoaded ? summarizeWorldTimeSpan(subLoaded) : null;
+    const subDefaultAnchorTick = subSpan?.denseStart ?? (subLoaded ? subLoaded.coverage.start : (Number.isFinite(meta.coverageStart) ? meta.coverageStart : 480));
+    const pSpan = primarySpanNow();
+    const primaryDefaultAnchorTick = forgeMode === 'midgame'
+      ? curInfo.nowTick
+      : (pSpan?.denseStart ?? primaryBaseTickNow());
 
     const draft: SecondaryDraft = {
       slotId: `sub_${++slotSeq}`,
@@ -1526,8 +2127,10 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       atInput: defaultAtInputForTiming(defaultTiming),
       alignMode: 'same_origin',
       dayOffset: 0,
-      anchorMainInput: formatTickClean(primaryBaseTickNow(), primaryOriginNow()),
-      anchorSubInput: formatTickClean(subStartTick, subOrigin),
+      anchorMainInput: formatTickClean(primaryDefaultAnchorTick, primaryOriginNow()),
+      anchorSubInput: formatTickClean(subDefaultAnchorTick, subOrigin),
+      anchorMainTouched: false,
+      anchorSubTouched: false,
       linkTitle: '',
       linkDescription: '',
       omenEnabled: false,
@@ -1535,6 +2138,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       splitEnabled: false,
       splitAtInput: formatTickClean(primaryBaseTickNow() + 60 * MINUTES_PER_DAY, primaryOriginNow()),
       advOpen: false,
+      expanded: true,
     };
 
     secondaryDrafts.push(draft);
@@ -1559,6 +2163,9 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       } else if (newPrimaryMotherId && !motherPacks.some((m) => m.id === newPrimaryMotherId)) {
         newPrimaryMotherId = motherPacks[0]?.id || '';
         newPrimaryLabel = motherPacks[0]?.title || '';
+      }
+      if (newPrimaryMotherId) {
+        await ensureLoadedMotherPack(newPrimaryMotherId);
       }
       // Drop any secondary slot whose pack was deleted
       const validIds = new Set(motherPacks.map((m) => m.id));
@@ -1695,7 +2302,24 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           draft.timing = nextTiming;
           draft.atInput = defaultAtInputForTiming(nextTiming);
         } else if (field === 'alignMode') {
-          draft.alignMode = val as CalendarAlignMode;
+          const prevMode = draft.alignMode;
+          const nextMode = val as CalendarAlignMode;
+          draft.alignMode = nextMode;
+          // Prefer dense main-plot start (not ancient coverage.start) when switching from same_origin to anchor_tick.
+          if (nextMode === 'anchor_tick' && prevMode !== 'anchor_tick') {
+            if (!draft.anchorMainTouched) {
+              const pSpan = primarySpanNow();
+              const pTick = forgeMode === 'midgame' ? curInfo.nowTick : (pSpan?.denseStart ?? primaryBaseTickNow());
+              draft.anchorMainInput = formatTickClean(pTick, primaryOriginNow());
+            }
+            if (!draft.anchorSubTouched) {
+              const sSpan = subSpanForDraft(draft);
+              if (sSpan) {
+                const sTick = sSpan.denseStart ?? sSpan.coverageStart;
+                draft.anchorSubInput = formatTickClean(sTick, sSpan.origin);
+              }
+            }
+          }
         }
         renderForgeMain();
         schedulePreview(0);
@@ -1860,9 +2484,38 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       return;
     }
 
+    if (act === 'toggle-sub') {
+      const slotId = actBtn.dataset.slot;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft) {
+        draft.expanded = !draft.expanded;
+        renderForgeMain();
+      }
+      return;
+    }
+
+    if (act === 'collapse-all-sub') {
+      for (const s of secondaryDrafts) s.expanded = false;
+      renderForgeMain();
+      return;
+    }
+
+    if (act === 'expand-all-sub') {
+      for (const s of secondaryDrafts) s.expanded = true;
+      renderForgeMain();
+      return;
+    }
+
+    if (act === 'clear-sub-filter') {
+      subFilter = '';
+      renderForgeMain();
+      return;
+    }
+
     if (act === 'remove-sub') {
       const slotId = actBtn.dataset.slot;
       secondaryDrafts = secondaryDrafts.filter((s) => s.slotId !== slotId);
+      if (secondaryDrafts.length < 4) subFilter = '';
       renderTabs();
       renderLibraryCards();
       renderForgeMain();
@@ -1890,6 +2543,84 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       return;
     }
 
+    if (act === 'quick-align-mainplot') {
+      const slotId = actBtn.dataset.slot;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft) {
+        const pSpan = primarySpanNow();
+        const sSpan = subSpanForDraft(draft);
+        const pTick = forgeMode === 'midgame'
+          ? curInfo.nowTick
+          : (pSpan?.denseStart ?? pSpan?.coverageStart ?? primaryBaseTickNow());
+        const sTick = sSpan?.denseStart ?? sSpan?.coverageStart ?? 480;
+        draft.alignMode = 'anchor_tick';
+        draft.anchorMainInput = formatTickClean(pTick, primaryOriginNow());
+        draft.anchorSubInput = formatTickClean(sTick, sSpan?.origin ?? null);
+        draft.anchorMainTouched = true;
+        draft.anchorSubTouched = true;
+        renderForgeMain();
+        schedulePreview(0);
+      }
+      return;
+    }
+
+    if (act === 'fill-anchor') {
+      const slotId = actBtn.dataset.slot;
+      const side = actBtn.dataset.anchorSide;
+      const preset = actBtn.dataset.anchorPreset;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft && side && preset) {
+        if (side === 'main') {
+          const pSpan = primarySpanNow();
+          const pOrigin = pSpan?.origin ?? primaryOriginNow();
+          let targetTick: number | null = null;
+          if (preset === 'clock') targetTick = curInfo.nowTick;
+          else if (preset === 'dense_start') targetTick = pSpan?.denseStart ?? pSpan?.coverageStart ?? null;
+          else if (preset === 'cov_start') targetTick = pSpan?.coverageStart ?? null;
+          if (targetTick !== null) {
+            draft.anchorMainInput = formatTickClean(targetTick, pOrigin);
+            draft.anchorMainTouched = true;
+            renderForgeMain();
+            schedulePreview(0);
+          }
+        } else if (side === 'sub') {
+          const sSpan = subSpanForDraft(draft);
+          const sOrigin = sSpan?.origin ?? null;
+          let targetTick: number | null = null;
+          if (preset === 'dense_start') targetTick = sSpan?.denseStart ?? sSpan?.coverageStart ?? null;
+          else if (preset === 'cov_start') targetTick = sSpan?.coverageStart ?? null;
+          else if (preset === 'cov_end') targetTick = sSpan?.coverageEnd ?? null;
+          if (targetTick !== null) {
+            draft.anchorSubInput = formatTickClean(targetTick, sOrigin);
+            draft.anchorSubTouched = true;
+            renderForgeMain();
+            schedulePreview(0);
+          }
+        }
+      }
+      return;
+    }
+
+    if (act === 'remove-active-world' || act === 'revert-single-world') {
+      const wk = actBtn.dataset.worldKey || '';
+      if (wk) await handleRemoveActiveWorld(wk);
+      return;
+    }
+
+    if (act === 'jump-import-backup') {
+      if (!opts.onImportBackup) return;
+      closeModal();
+      opts.onImportBackup();
+      return;
+    }
+
+    if (act === 'jump-unbind') {
+      if (!opts.onUnbindCampaign) return;
+      closeModal();
+      await opts.onUnbindCampaign();
+      return;
+    }
+
     if (act === 'apply-midgame') {
       if (busy) return;
       if (!backupDownloaded) {
@@ -1903,6 +2634,19 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       busy = true;
       renderExecCard();
       try {
+        // Automatically safeguard the pre-merge standalone primary pack in the Mother-World Library
+        // so 1-click "Revert to pre-merge single world" always succeeds at 0 cost.
+        if (!curInfo.existingConv && curInfo.packJson && curInfo.loaded) {
+          try {
+            await saveMotherPack(curInfo.packJson, {
+              title: curInfo.loaded.pack.title,
+              sourceKind: 'current',
+            });
+            motherPacks = await listMotherPacks();
+          } catch {
+            // best-effort safeguard
+          }
+        }
         const mergedLabels = secondaryDrafts
           .map((s) => s.label.trim() || motherPacks.find((m) => m.id === s.motherId)?.title || tr('副世界', 'Secondary world'))
           .join(isEn() ? ', ' : '、');
@@ -1912,15 +2656,18 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         });
         fallbackCurrentPackJson = null;
         curInfo = readCurrentCampaignInfo();
+        removalBlockedReason = null;
         midGameReceipt = {
           worldsLabel: mergedLabels,
           preMergeSettledCount: res.preMergeSettledCount,
           totalWorlds: curInfo.existingConv?.worlds.length ?? preview.worldCount,
         };
         secondaryDrafts = [];
+        subFilter = '';
         preview = null;
         busy = false;
         renderTabs();
+        renderLibraryCards();
         renderForgeMain();
         renderPreviewCard();
         renderExecCard();
@@ -2029,6 +2776,11 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     const target = ev.target as HTMLInputElement | null;
     if (!target) return;
 
+    if (target.matches('[data-m27-sub-filter]')) {
+      subFilter = target.value;
+      renderSecondaryListInPlace();
+      return;
+    }
     if (target.matches('[data-m26-primary-label]')) {
       newPrimaryLabel = target.value;
       schedulePreview(180);
@@ -2048,6 +2800,13 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
 
     if (field === 'label') {
       draft.label = target.value;
+      const titleEl = forgeRootEl.querySelector<HTMLElement>(`[data-slot-title="${slotId}"]`);
+      if (titleEl) {
+        const idx = secondaryDrafts.indexOf(draft);
+        const meta = motherPacks.find((m) => m.id === draft.motherId);
+        const displayTitle = draft.label.trim() || meta?.title || tr(`副世界 ${idx + 1}`, `Secondary world ${idx + 1}`);
+        titleEl.textContent = `${tr(`副世界 ${idx + 1}`, `Secondary ${idx + 1}`)} · ${displayTitle}`;
+      }
     } else if (field === 'atInput') {
       draft.atInput = target.value;
       const readoutEl = forgeRootEl.querySelector<HTMLElement>(`[data-at-readout="${slotId}"]`);
@@ -2061,12 +2820,16 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     } else if (field === 'dayOffset') {
       const n = Number(target.value);
       draft.dayOffset = Number.isFinite(n) ? n : 0;
+      const alignChipEl = forgeRootEl.querySelector<HTMLElement>(`[data-slot-align-chip="${slotId}"]`);
+      if (alignChipEl) alignChipEl.textContent = alignSummary(draft);
       updateAlignReadoutInPlace(draft);
     } else if (field === 'anchorMainInput') {
       draft.anchorMainInput = target.value;
+      draft.anchorMainTouched = true;
       updateAlignReadoutInPlace(draft);
     } else if (field === 'anchorSubInput') {
       draft.anchorSubInput = target.value;
+      draft.anchorSubTouched = true;
       updateAlignReadoutInPlace(draft);
     } else if (field === 'linkTitle') {
       draft.linkTitle = target.value;

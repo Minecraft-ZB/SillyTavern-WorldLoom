@@ -234,6 +234,18 @@
         "additionalProperties": false
        }
       ]
+     },
+     "source_ripple_id": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+       }
+      ]
      }
     },
     "required": [
@@ -308,6 +320,64 @@
      "public_summary",
      "private_plan",
      "location_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "cross_relations": {
+   "type": "array",
+   "maxItems": 2,
+   "items": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "b": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "relation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+     },
+     "view_a": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "string",
+        "maxLength": 160
+       }
+      ]
+     },
+     "view_b": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "string",
+        "maxLength": 160
+       }
+      ]
+     },
+     "source_ripple_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     }
+    },
+    "required": [
+     "a",
+     "b",
+     "relation",
+     "source_ripple_id"
     ],
     "additionalProperties": false
    }

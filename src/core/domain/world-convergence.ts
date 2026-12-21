@@ -37,6 +37,7 @@ import { deepClone, uniq } from './util';
 import {
   CONVERGENCE_WORLD_PREFIX_RE,
   CONVERGENCE_SYNTH_PREFIX,
+  MAX_CONVERGENCE_WORLDS,
   DEFAULT_WORLD_COLORS,
   parseWorldPrefix,
   isSyntheticConvergenceId,
@@ -46,6 +47,7 @@ import {
 export {
   CONVERGENCE_WORLD_PREFIX_RE,
   CONVERGENCE_SYNTH_PREFIX,
+  MAX_CONVERGENCE_WORLDS,
   DEFAULT_WORLD_COLORS,
   parseWorldPrefix,
   isSyntheticConvergenceId,
@@ -60,7 +62,6 @@ const PACK_ID_RE = /^[a-z][a-z0-9_.-]*$/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 const RESERVED_SECONDARY_KEYS = new Set(['main', 'conv', 'cross']);
 const RESERVED_PRIMARY_KEYS = new Set(['conv', 'cross']);
-const MAX_WORLDS = 4;
 const MAX_SANDBOX_HINTS = 20000;
 
 const SYNTH_SOURCE_ID: Id = `${CONVERGENCE_SYNTH_PREFIX}src`;
@@ -92,6 +93,7 @@ export interface ConvergenceWorld {
   offsetMinutes: number;
   timeRate?: number;
   enteredAtTick?: number;
+  enteredAtMessageId?: string;
   splitAtTick?: number;
   mainFrameId?: Id;
   entityCount?: number;
@@ -139,7 +141,13 @@ export interface WeaveWorldInput {
   calendarAlign?: CalendarAlignSpec;
   timeRate?: number;
   enteredAtTick?: number;
+  enteredAtMessageId?: string;
   splitAtTick?: number;
+}
+
+export interface WeaveWorldOptions {
+  /** Existing worlds already active in the campaign during incremental mid-game merges (used for strict duplicate rejection). */
+  existingWorlds?: readonly ConvergenceWorld[];
 }
 
 export interface WorldIdRemapTable {
@@ -166,6 +174,15 @@ export interface WeaveResult {
 
 // ---------------------------------------------------------------------------------------------
 // Pure Key / Prefix Helpers
+
+/** Normalize a world display title for deterministic duplicate detection across Unicode widths, case, and separators. */
+export function normalizeWorldTitle(raw: string): string {
+  return String(raw || '')
+    .normalize('NFKC')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s·・•\-_—–]+/g, ' ');
+}
 
 /** Normalize an arbitrary world name/id into a valid secondary worldKey matching ^[a-z0-9]{2,12}$ without colliding with main/conv/cross. */
 export function normalizeWorldKey(raw: string, fallbackIdx: number): string {
@@ -255,6 +272,196 @@ export function computeCalendarOffsetMinutes(
 }
 
 // ---------------------------------------------------------------------------------------------
+// World Time-Span Summary & Cross-Era Mismatch Detection (0-Cost Deterministic)
+
+export interface WorldTimeSpanSummary {
+  origin: { y: number; m: number; d: number } | null;
+  coverageStart: number;
+  coverageEnd: number;
+  eventCount: number;
+  /** Dense main-plot event interval excluding ancient/far-future outliers (null when eventCount === 0). */
+  denseStart: number | null;
+  denseEnd: number | null;
+  denseCenter: number | null;
+}
+
+export interface EraMismatchAssessment {
+  mismatch: boolean;
+  gapDays: number;
+  gapYears: number;
+  suggestedPrimaryTick: number;
+  suggestedSecondaryTick: number;
+}
+
+/**
+ * Compute a world pack's total coverage span and deterministic dense main-plot event interval (0 cost).
+ * Filters out synthetic convergence events and optionally scopes to one worldKey on an already-merged pack.
+ * Uses the shortest 75%-event core window expanded cleanly across adjacent same-era gaps so ancient lore
+ * outliers (e.g. AD 1 backstory) never distort the main-plot era.
+ */
+export function summarizeWorldTimeSpan(
+  loaded: LoadedPack,
+  opts?: { worldKey?: string; convergence?: ConvergenceConfig | null },
+): WorldTimeSpanSummary {
+  const origin = parseOriginLabel(loaded.pack.calendar?.origin_label);
+  const coverageStart = Number.isFinite(loaded.coverage.start) ? loaded.coverage.start : 0;
+  const coverageEnd = Number.isFinite(loaded.coverage.end) ? loaded.coverage.end : coverageStart;
+
+  const filterWorld = opts?.worldKey && opts?.convergence ? opts.worldKey : null;
+  const ticks: number[] = [];
+  for (const te of loaded.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (filterWorld && worldKeyOfId(te.id, opts!.convergence!) !== filterWorld) continue;
+    ticks.push(te.lo);
+  }
+  ticks.sort((a, b) => a - b);
+
+  if (ticks.length === 0) {
+    return {
+      origin,
+      coverageStart,
+      coverageEnd,
+      eventCount: 0,
+      denseStart: null,
+      denseEnd: null,
+      denseCenter: null,
+    };
+  }
+
+  if (ticks.length <= 2) {
+    const lo = ticks[0];
+    const hi = ticks[ticks.length - 1];
+    return {
+      origin,
+      coverageStart,
+      coverageEnd,
+      eventCount: ticks.length,
+      denseStart: lo,
+      denseEnd: hi,
+      denseCenter: Math.round((lo + hi) / 2),
+    };
+  }
+
+  // Shortest window containing >= 75% of dated events (ties prefer the later main-story cluster).
+  const winSize = Math.max(2, Math.ceil(ticks.length * 0.75));
+  let bestLoIdx = 0;
+  let bestHiIdx = winSize - 1;
+  let bestSpan = ticks[bestHiIdx] - ticks[bestLoIdx];
+  for (let i = 1; i + winSize - 1 < ticks.length; i++) {
+    const j = i + winSize - 1;
+    const span = ticks[j] - ticks[i];
+    if (span <= bestSpan) {
+      bestSpan = span;
+      bestLoIdx = i;
+      bestHiIdx = j;
+    }
+  }
+
+  // Gently absorb contiguous same-era neighboring events while stopping sharply at multi-year jumps.
+  const gapLimit = Math.max(90 * DAY, Math.min(365 * DAY, Math.round(bestSpan * 0.35)));
+  while (bestLoIdx > 0 && ticks[bestLoIdx] - ticks[bestLoIdx - 1] <= gapLimit) {
+    bestLoIdx--;
+  }
+  while (bestHiIdx + 1 < ticks.length && ticks[bestHiIdx + 1] - ticks[bestHiIdx] <= gapLimit) {
+    bestHiIdx++;
+  }
+
+  const denseStart = ticks[bestLoIdx];
+  const denseEnd = ticks[bestHiIdx];
+  return {
+    origin,
+    coverageStart,
+    coverageEnd,
+    eventCount: ticks.length,
+    denseStart,
+    denseEnd,
+    denseCenter: Math.round((denseStart + denseEnd) / 2),
+  };
+}
+
+/**
+ * Detect whether aligning `secondaryPack` onto `primaryPack` with `same_origin` leaves their dense main plots
+ * (or the active story clock vs secondary dense main plot) more than `thresholdDays` (default 365d) apart.
+ */
+export function detectCrossEraMismatch(
+  primaryPack: CanonPack,
+  secondaryPack: CanonPack,
+  primarySpan: WorldTimeSpanSummary,
+  secondarySpan: WorldTimeSpanSummary,
+  opts?: { primaryClockTick?: number; thresholdDays?: number },
+): EraMismatchAssessment {
+  const thresholdDays = typeof opts?.thresholdDays === 'number' && Number.isFinite(opts.thresholdDays) && opts.thresholdDays > 0
+    ? opts.thresholdDays
+    : 365;
+  const hasClock = typeof opts?.primaryClockTick === 'number' && Number.isFinite(opts.primaryClockTick);
+  const suggestedPrimaryTick = hasClock
+    ? Math.round(opts!.primaryClockTick!)
+    : (primarySpan.denseStart ?? primarySpan.coverageStart);
+  const suggestedSecondaryTick = secondarySpan.denseStart ?? secondarySpan.coverageStart;
+
+  if (
+    secondarySpan.denseStart === null
+    || secondarySpan.denseEnd === null
+    || secondarySpan.denseCenter === null
+  ) {
+    return {
+      mismatch: false,
+      gapDays: 0,
+      gapYears: 0,
+      suggestedPrimaryTick,
+      suggestedSecondaryTick,
+    };
+  }
+
+  const sameOriginOffset = computeCalendarOffsetMinutes(primaryPack, secondaryPack, { mode: 'same_origin' });
+  const mappedSubStart = secondarySpan.denseStart + sameOriginOffset;
+  const mappedSubEnd = secondarySpan.denseEnd + sameOriginOffset;
+  const mappedSubCenter = secondarySpan.denseCenter + sameOriginOffset;
+
+  let intervalDistDays: number;
+  let centerGapDays: number;
+
+  if (hasClock) {
+    const refTick = Math.round(opts!.primaryClockTick!);
+    intervalDistDays = refTick < mappedSubStart
+      ? (mappedSubStart - refTick) / DAY
+      : refTick > mappedSubEnd
+        ? (refTick - mappedSubEnd) / DAY
+        : 0;
+    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
+  } else if (primarySpan.denseStart !== null && primarySpan.denseEnd !== null && primarySpan.denseCenter !== null) {
+    intervalDistDays = primarySpan.denseEnd < mappedSubStart
+      ? (mappedSubStart - primarySpan.denseEnd) / DAY
+      : mappedSubEnd < primarySpan.denseStart
+        ? (primarySpan.denseStart - mappedSubEnd) / DAY
+        : 0;
+    centerGapDays = Math.abs(mappedSubCenter - primarySpan.denseCenter) / DAY;
+  } else {
+    const refTick = primarySpan.coverageStart;
+    intervalDistDays = refTick < mappedSubStart
+      ? (mappedSubStart - refTick) / DAY
+      : refTick > mappedSubEnd
+        ? (refTick - mappedSubEnd) / DAY
+        : 0;
+    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
+  }
+
+  const mismatch = intervalDistDays > thresholdDays;
+  const gapDays = Math.round(centerGapDays);
+  const rawYears = centerGapDays / 365.25;
+  const gapYears = rawYears >= 10 ? Math.round(rawYears) : Math.round(rawYears * 10) / 10;
+
+  return {
+    mismatch,
+    gapDays,
+    gapYears,
+    suggestedPrimaryTick,
+    suggestedSecondaryTick,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Config Sanitization
 
 const LINK_KINDS = new Set<ConvergenceLinkKind>(['full_merge', 'bridge_portal', 'high_tier_leak']);
@@ -293,7 +500,7 @@ export function sanitizeConvergenceConfig(raw: unknown): ConvergenceConfig | und
   const worlds: ConvergenceWorld[] = [];
   let sawPrimary = false;
 
-  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_WORLDS; i++) {
+  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_CONVERGENCE_WORLDS; i++) {
     const item = obj.worlds[i];
     if (!item || typeof item !== 'object') continue;
     const w = item as Record<string, unknown>;
@@ -349,6 +556,7 @@ export function sanitizeConvergenceConfig(raw: unknown): ConvergenceConfig | und
     if (typeof w.packFile === 'string' && w.packFile.trim()) entry.packFile = w.packFile.trim();
     if (typeof w.timeRate === 'number' && Number.isFinite(w.timeRate) && w.timeRate > 0) entry.timeRate = w.timeRate;
     if (typeof w.enteredAtTick === 'number' && Number.isFinite(w.enteredAtTick)) entry.enteredAtTick = Math.round(w.enteredAtTick);
+    if (typeof w.enteredAtMessageId === 'string' && w.enteredAtMessageId.trim()) entry.enteredAtMessageId = w.enteredAtMessageId.trim();
     if (typeof w.splitAtTick === 'number' && Number.isFinite(w.splitAtTick)) entry.splitAtTick = Math.round(w.splitAtTick);
     if (typeof w.mainFrameId === 'string' && w.mainFrameId.trim()) entry.mainFrameId = w.mainFrameId.trim();
     if (typeof w.entityCount === 'number' && Number.isFinite(w.entityCount) && w.entityCount >= 0) entry.entityCount = Math.floor(w.entityCount);
@@ -635,16 +843,20 @@ function defaultLinkSummary(
 // ---------------------------------------------------------------------------------------------
 // Multi-World Pack Weaver
 
-/** Deterministically weave 1–4 CanonPacks + convergence links into one schema-valid, lint-clean CanonPack (0 cost). */
-export function weaveWorldPacks(inputs: WeaveWorldInput[], links: ConvergenceLink[] = []): WeaveResult {
+/** Deterministically weave 1–8 CanonPacks + convergence links into one schema-valid, lint-clean CanonPack (0 cost). */
+export function weaveWorldPacks(
+  inputs: WeaveWorldInput[],
+  links: ConvergenceLink[] = [],
+  opts?: WeaveWorldOptions,
+): WeaveResult {
   const err = (path: string, message: string): WeaveResult => ({
     ok: false,
     errors: [{ level: 'error', path, message }],
     warnings: [],
   });
 
-  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_WORLDS) {
-    return err('/worlds', `Expected 1 to ${MAX_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_CONVERGENCE_WORLDS) {
+    return err('/worlds', `Expected 1 to ${MAX_CONVERGENCE_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
   }
   for (let i = 0; i < inputs.length; i++) {
     if (!inputs[i] || !inputs[i].pack || typeof inputs[i].pack !== 'object') {
@@ -678,6 +890,24 @@ export function weaveWorldPacks(inputs: WeaveWorldInput[], links: ConvergenceLin
 
   const primaryPack = orderedInputs[0].pack;
   const zh = /^zh/i.test(primaryPack.language || 'zh-CN');
+
+  // Strict duplicate-world guard (blocks re-merging an already-included pack hash, source pack_id, or normalized title).
+  const seenHashes = new Set<string>();
+  const seenSourcePackIds = new Set<string>();
+  const seenNormLabels = new Map<string, string>();
+  const isMergedPackId = (pid: string): boolean => pid.includes('__conv_');
+
+  if (opts?.existingWorlds?.length) {
+    for (const ew of opts.existingWorlds) {
+      if (!ew) continue;
+      const h = typeof ew.packHash === 'string' ? ew.packHash.trim() : '';
+      if (h) seenHashes.add(h);
+      const pid = typeof ew.packId === 'string' ? ew.packId.trim().toLowerCase() : '';
+      if (pid && !isMergedPackId(pid)) seenSourcePackIds.add(pid);
+      const nl = normalizeWorldTitle(ew.label || '');
+      if (nl && !seenNormLabels.has(nl)) seenNormLabels.set(nl, ew.label || ew.worldKey);
+    }
+  }
 
   for (let i = 0; i < orderedInputs.length; i++) {
     const inp = orderedInputs[i];
@@ -725,6 +955,44 @@ export function weaveWorldPacks(inputs: WeaveWorldInput[], links: ConvergenceLin
       ? inp.colorHex.trim()
       : DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
     const label = (inp.label || inp.pack.title || worldKey).trim();
+    const normLabel = normalizeWorldTitle(label);
+    const packHashTrim = typeof inp.packHash === 'string' ? inp.packHash.trim() : '';
+    const sourcePackId = typeof inp.pack.pack_id === 'string' ? inp.pack.pack_id.trim().toLowerCase() : '';
+
+    if (isPrimary) {
+      if (packHashTrim) seenHashes.add(packHashTrim);
+      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
+      if (normLabel && !seenNormLabels.has(normLabel)) seenNormLabels.set(normLabel, label);
+    } else {
+      if (packHashTrim && seenHashes.has(packHashTrim)) {
+        return err(
+          `/worlds/${i}/packHash`,
+          zh
+            ? `不能重复并入相同的世界包「${label}」（该世界包已存在于本局或已选槽位中）。`
+            : `Duplicate world pack "${label}": this pack is already included.`,
+        );
+      }
+      if (sourcePackId && !isMergedPackId(sourcePackId) && seenSourcePackIds.has(sourcePackId)) {
+        return err(
+          `/worlds/${i}/pack`,
+          zh
+            ? `不能重复并入同一个母世界包「${label}」（pack_id 重复：${inp.pack.pack_id}）。`
+            : `Duplicate world pack_id "${inp.pack.pack_id}" for "${label}".`,
+        );
+      }
+      if (normLabel && seenNormLabels.has(normLabel)) {
+        return err(
+          `/worlds/${i}/label`,
+          zh
+            ? `不能重复并入同名世界「${label}」，请移除重复项或更换其他世界。`
+            : `Duplicate world title "${label}": remove the duplicate or choose another world.`,
+        );
+      }
+      if (packHashTrim) seenHashes.add(packHashTrim);
+      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
+      if (normLabel) seenNormLabels.set(normLabel, label);
+    }
+
     const mainFrameId = isPrimary ? undefined : `w_${worldKey}__main_frame`;
 
     resolvedWorlds.push({
@@ -1654,6 +1922,9 @@ export function weaveWorldPacks(inputs: WeaveWorldInput[], links: ConvergenceLin
       ...(w.timeRate !== 1 ? { timeRate: w.timeRate } : {}),
       ...(typeof w.input.enteredAtTick === 'number' && Number.isFinite(w.input.enteredAtTick)
         ? { enteredAtTick: Math.round(w.input.enteredAtTick) }
+        : {}),
+      ...(typeof w.input.enteredAtMessageId === 'string' && w.input.enteredAtMessageId.trim()
+        ? { enteredAtMessageId: w.input.enteredAtMessageId.trim() }
         : {}),
       ...(typeof w.input.splitAtTick === 'number' && Number.isFinite(w.input.splitAtTick)
         ? { splitAtTick: Math.round(w.input.splitAtTick) }

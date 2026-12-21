@@ -26,7 +26,7 @@ import type {
   SpacetimeSceneModel,
 } from '../core/ui/spacetime-contract';
 import { SpacetimeCameraController } from './camera';
-import { SpacetimeSceneObjects, type PickedTarget } from './geometry';
+import { ST3D_DETERMINISTIC_RIPPLE_TIME, SpacetimeSceneObjects, type PickedTarget } from './geometry';
 import { SpacetimeHudOverlay } from './hud';
 
 const DEEP_BG = 0x060b19;
@@ -113,7 +113,7 @@ export function mountSpacetime3D(
   let objects = new SpacetimeSceneObjects(model, state.canvasTheme);
   let lastAppliedAxialBlend = 0;
   scene.add(objects.root);
-  objects.applyVisualState(state, 0);
+  objects.applyVisualState(state, 0, ST3D_DETERMINISTIC_RIPPLE_TIME);
 
   const hud = new SpacetimeHudOverlay(container);
   hud.resize(width, height);
@@ -282,11 +282,23 @@ export function mountSpacetime3D(
     ro.observe(container);
   }
 
-  const renderFrame = (nowTs: number, force = false) => {
+  const hasActiveRipples = () => Boolean(
+    model.isMultiWorld
+    && model.conduits.length > 1
+    && model.rippleArcs?.length
+    && state.showRipples !== false
+    && objects.hasActiveRipples(state),
+  );
+
+  const renderFrame = (nowTs: number, force = false, fixedRippleTimeSec?: number) => {
     if (destroyed || contextLost) return;
     const dtSec = Math.min(0.05, Math.max(0.001, (nowTs - lastTickTs) / 1000));
     lastTickTs = nowTs;
     const elapsedSec = (nowTs - startTs) / 1000;
+    const ripplesAnimating = hasActiveRipples();
+    const rippleTimeSec = fixedRippleTimeSec !== undefined
+      ? fixedRippleTimeSec
+      : (ST3D_DETERMINISTIC_RIPPLE_TIME + elapsedSec);
 
     // Auto-play smooth advancement along time axis (scales gracefully with long stretched conduits)
     if (state.playing) {
@@ -295,7 +307,7 @@ export function mountSpacetime3D(
       if (nextU > 0.995) nextU = 0.015;
       state.sliceU = nextU;
       lastAppliedAxialBlend = camCtrl.getAxialBlend();
-      objects.applyVisualState(state, lastAppliedAxialBlend);
+      objects.applyVisualState(state, lastAppliedAxialBlend, rippleTimeSec);
       const near = nearestEventInActiveConduit(model, nextU, state.focusedConduitId, state.worldFilter);
       callbacks.onSliceChange(nextU, uToTick(model, nextU), near?.id ?? null);
       dirty = true;
@@ -305,12 +317,12 @@ export function mountSpacetime3D(
     const curAxialBlend = camCtrl.getAxialBlend();
     if (Math.abs(curAxialBlend - lastAppliedAxialBlend) > 0.002) {
       lastAppliedAxialBlend = curAxialBlend;
-      objects.applyVisualState(state, curAxialBlend);
+      objects.applyVisualState(state, curAxialBlend, rippleTimeSec);
       dirty = true;
     }
-    objects.updateFlow(elapsedSec, curAxialBlend);
+    objects.updateFlow(elapsedSec, curAxialBlend, rippleTimeSec);
 
-    if (force || dirty || camMoved || state.playing || (renderCount % 2 === 0)) {
+    if (force || dirty || camMoved || state.playing || ripplesAnimating || (renderCount % 2 === 0)) {
       const t0 = performance.now();
       renderer.render(scene, camera);
       hud.render(camera, model, objects, state, curAxialBlend);
@@ -328,8 +340,8 @@ export function mountSpacetime3D(
     rafId = window.requestAnimationFrame(loop);
   };
 
-  // Paint initial frame synchronously so first frame is never blank
-  renderFrame(performance.now(), true);
+  // Paint initial frame synchronously with a crisp deterministic ripple phase so first frame is never blank
+  renderFrame(performance.now(), true, ST3D_DETERMINISTIC_RIPPLE_TIME);
   rafId = window.requestAnimationFrame(loop);
 
   return {
@@ -349,7 +361,7 @@ export function mountSpacetime3D(
       objects = new SpacetimeSceneObjects(model, state.canvasTheme);
       scene.add(objects.root);
       lastAppliedAxialBlend = camCtrl.getAxialBlend();
-      objects.applyVisualState(state, lastAppliedAxialBlend);
+      objects.applyVisualState(state, lastAppliedAxialBlend, ST3D_DETERMINISTIC_RIPPLE_TIME);
       camCtrl.focusSlice(state.sliceU, activeConduit(), false);
       dirty = true;
     },
@@ -412,7 +424,10 @@ export function mountSpacetime3D(
     resize,
 
     renderNow(): void {
-      renderFrame(performance.now(), true);
+      const curAxial = camCtrl.getAxialBlend();
+      lastAppliedAxialBlend = curAxial;
+      objects.applyVisualState(state, curAxial, ST3D_DETERMINISTIC_RIPPLE_TIME);
+      renderFrame(performance.now(), true, ST3D_DETERMINISTIC_RIPPLE_TIME);
     },
 
     getStats(): Spacetime3DStats {
@@ -432,6 +447,7 @@ export function mountSpacetime3D(
         clippedOutEventCount: counts.clippedOutEventCount,
         renderedPersonCount: counts.renderedPersonCount,
         renderedOrgCount: counts.renderedOrgCount,
+        hudBoxes: hud.getPlacedBoxes(),
       };
     },
 

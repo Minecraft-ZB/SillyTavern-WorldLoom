@@ -71,6 +71,7 @@ import { getLang, t } from './i18n';
 import { deltaText } from '../domain/delta';
 import type { AnchorOverrideMode, ErosionTier, FactDelta, HardAnchorPolicy, Id, Occurrence } from '../domain/types';
 import type { ConvergenceConfig } from '../domain/world-convergence';
+import type { CrossWorldRipple } from '../domain/world-ripples';
 import { promoteTopLayer, demoteTopLayer } from './top-layer';
 import { comparisonData, filterComparison, mountComparison, type SparseGuideMeta } from './comparison';
 import {
@@ -1401,6 +1402,7 @@ export class GraphPanel {
   ) => Map<string, SpacetimeOrgScalePoint[]>;
   onSliceTickChange?: (tick: number, u: number, conduitId: string) => void;
   getConvergence?: () => ConvergenceConfig | null;
+  getCrossWorldRipples?: (spoilers: boolean, playedOnly?: boolean) => CrossWorldRipple[];
   onOpenConvergence?: () => void;
   private timelineCards: EntityTimelineCardController[] = [];
   private timelineSlotMap?: Map<HTMLElement, EntityTimelineCardController>;
@@ -2775,7 +2777,19 @@ export class GraphPanel {
 
   private getSpacetimeSceneModel(sourceGraph: GraphData, spoilers: boolean): SpacetimeSceneModel {
     const convergence = this.preview ? null : (this.getConvergence?.() ?? null);
+    let ripples: readonly CrossWorldRipple[] | null = null;
+    if (!this.preview && this.getCrossWorldRipples) {
+      try {
+        ripples = this.getCrossWorldRipples(spoilers, this.playedOnly) ?? null;
+      } catch {
+        ripples = null;
+      }
+    }
     const convSig = this.convergenceSig(convergence);
+    const previewCount = ripples?.length ? ripples.filter((r) => r.isPreview).length : 0;
+    const rippleSig = ripples?.length
+      ? `${ripples.length}:${previewCount}:${ripples[0]?.id ?? ''}:${ripples[ripples.length - 1]?.id ?? ''}`
+      : '0';
     const filterSig = [
       this.mode,
       spoilers ? '1' : '0',
@@ -2786,6 +2800,7 @@ export class GraphPanel {
       this.filter.erodedOnly ? '1' : '0',
       this.filter.q.trim().toLowerCase(),
       convSig,
+      rippleSig,
     ].join('|');
     const cached = this.spacetimeModelCache?.get(filterSig);
     if (cached) return cached;
@@ -2806,6 +2821,7 @@ export class GraphPanel {
       spoilers,
       orgScaleTracks,
       convergence,
+      ripples,
     });
     if (!this.spacetimeModelCache) this.spacetimeModelCache = new Map();
     this.spacetimeModelCache.set(filterSig, built);

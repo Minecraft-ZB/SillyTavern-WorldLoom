@@ -4,6 +4,7 @@
 import { formatTick } from '../domain/time';
 import {
   DEFAULT_WORLD_COLORS,
+  MAX_CONVERGENCE_WORLDS,
   isSyntheticConvergenceId,
   worldKeyOfId,
 } from '../domain/world-convergence-keys';
@@ -12,6 +13,7 @@ import type {
   ConvergenceLink,
   ConvergenceWorld,
 } from '../domain/world-convergence';
+import type { CrossWorldRipple } from '../domain/world-ripples';
 import type { TimelineOrgScaleTier } from './entity-timeline-card';
 import type {
   SpacetimeConduit,
@@ -23,6 +25,7 @@ import type {
   SpacetimeEventNode,
   SpacetimeOrgScalePoint,
   SpacetimePortalLink,
+  SpacetimeRippleArc,
   SpacetimeSceneModel,
   SpacetimeSpineFrame,
   SpacetimeVec3,
@@ -67,6 +70,8 @@ export interface BuildSpacetimeModelOptions {
   conduitLabel?: string;
   /** Optional M26 multi-world convergence topology configuration. */
   convergence?: ConvergenceConfig | null;
+  /** Optional M27 cross-world ripples for 3D pulse rings & cross-conduit arcs. */
+  ripples?: readonly CrossWorldRipple[] | null;
 }
 
 // Strictly unified semantic palette: 1 entity category = 1 color + 1 3D geometry
@@ -699,26 +704,69 @@ function buildPrimaryConduit(
   };
 }
 
-const MIN_CONDUIT_CLEARANCE = 3.75 * ST3D_BASE_RADIUS; // >= 3.6 * ST3D_BASE_RADIUS safe separation
+const MIN_CONDUIT_CLEARANCE = 3.5 * ST3D_BASE_RADIUS; // >= 5.425 safe separation across all 8 dual-ring slots
+
+/**
+ * Dual-ring concentric constellation offsets for up to 8 worlds (primary at (0, 0), slots 1..7).
+ * Inner ring (slots 1..3): radius 5.6 (balanced 2–4 world composition, >= 5.5).
+ * Outer ring (slots 4..7): staggered radius 9.8–10.6.
+ * All 28 center-to-center pairs satisfy Euclidean distance >= 5.600 >= 3.5 * ST3D_BASE_RADIUS (5.425).
+ */
+const DUAL_RING_SLOTS: ReadonlyArray<{ deg: number; radius: number }> = [
+  { deg: -25, radius: 5.6 },   // slot 1: inner right-down
+  { deg: 145, radius: 5.6 },   // slot 2: inner left-up
+  { deg: -145, radius: 5.6 },  // slot 3: inner left-down
+  { deg: 32, radius: 9.8 },    // slot 4: outer right-up
+  { deg: 88, radius: 9.8 },    // slot 5: outer top
+  { deg: -85, radius: 9.8 },   // slot 6: outer bottom
+  { deg: 180, radius: 10.6 },  // slot 7: outer far-left
+];
 
 function clampNum(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
 function lateralSlotOffset(slot: number): { dn: number; db: number } {
-  // Deterministic non-intersecting lateral slots:
-  // slot 1: right-down (+n * 4.4 - b * 2.2)
-  // slot 2: left-up    (-n * 4.4 + b * 2.4)
-  // slot 3: left-down  (-n * 4.0 - b * 2.8)
-  const raw =
-    slot === 1
-      ? { dn: 4.4, db: -2.2 }
-      : slot === 2
-        ? { dn: -4.4, db: 2.4 }
-        : { dn: -4.0, db: -2.8 };
-  const len = Math.hypot(raw.dn, raw.db) || 1;
-  const scale = Math.max(1, MIN_CONDUIT_CLEARANCE / len);
-  return { dn: raw.dn * scale, db: raw.db * scale };
+  const idx = Math.max(1, Math.floor(slot)) - 1;
+  const spec =
+    idx < DUAL_RING_SLOTS.length
+      ? DUAL_RING_SLOTS[idx]
+      : {
+          deg: ((idx - DUAL_RING_SLOTS.length) * 51.43 + 15) % 360,
+          radius: 14.5 + Math.floor((idx - DUAL_RING_SLOTS.length) / 7) * 4.5,
+        };
+  const rad = (spec.deg * Math.PI) / 180;
+  const r = Math.max(spec.radius, MIN_CONDUIT_CLEARANCE);
+  return {
+    dn: Math.cos(rad) * r,
+    db: Math.sin(rad) * r,
+  };
+}
+
+function rippleArcColorHex(rip: Pick<CrossWorldRipple, 'linkKind' | 'radius'>): string {
+  if (rip.linkKind === 'high_tier_leak') return '#c084fc';
+  if (rip.radius === 'global') return '#facc15';
+  if (rip.radius === 'regional') return '#22d3ee';
+  return '#38bdf8';
+}
+
+function formatRippleDelayPlain(delayMinutes: number): string {
+  const mins = Math.max(0, Math.round(Number.isFinite(delayMinutes) ? delayMinutes : 0));
+  if (mins < 60) return `${mins} 分钟`;
+  if (mins < 1440) {
+    const h = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return rem > 0 ? `${h} 小时 ${rem} 分钟` : `${h} 小时`;
+  }
+  const d = Math.floor(mins / 1440);
+  const remH = Math.floor((mins % 1440) / 60);
+  return remH > 0 ? `${d} 天 ${remH} 小时` : `${d} 天`;
+}
+
+function rippleRadiusPlainLabel(radius: CrossWorldRipple['radius']): string {
+  if (radius === 'global') return '全境巨变';
+  if (radius === 'regional') return '区域震荡';
+  return '局部';
 }
 
 function linkPriority(kind: ConvergenceLink['kind']): number {
@@ -1248,15 +1296,19 @@ export function buildSpacetimeSceneModel(
     }
   }
 
-  // M26 multi-world conduit topology, worldKey/conduitId assignment & portal links
+  // M26/M27 multi-world conduit topology (up to 8 worlds), worldKey/conduitId assignment, portalLinks & rippleArcs
+  const nowTick = graph?.nowTick ?? null;
   const convergence = opts.convergence ?? null;
   const hasMultiWorld = Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
   let conduits: SpacetimeConduit[] = [];
   const portalLinks: SpacetimePortalLink[] = [];
+  const rippleArcs: SpacetimeRippleArc[] = [];
 
   if (hasMultiWorld && convergence) {
     const primaryWorld = convergence.worlds.find((w) => w.isPrimary) ?? convergence.worlds[0];
-    const secondaryWorlds = convergence.worlds.filter((w) => w !== primaryWorld).slice(0, 3);
+    const secondaryWorlds = convergence.worlds
+      .filter((w) => w !== primaryWorld)
+      .slice(0, MAX_CONVERGENCE_WORLDS - 1);
     const worldByKey = new Map<string, ConvergenceWorld>([
       [primaryWorld.worldKey, primaryWorld],
       ...secondaryWorlds.map((w): [string, ConvergenceWorld] => [w.worldKey, w]),
@@ -1469,6 +1521,124 @@ export function buildSpacetimeSceneModel(
         colorHex: plan.world.colorHex || DEFAULT_WORLD_COLORS[plan.slot % DEFAULT_WORLD_COLORS.length],
       });
     }
+
+    // M27: Build cross-world rippleArcs (strictly multi-world & blind-play safe)
+    if (conduits.length > 1 && opts.ripples?.length) {
+      const resolveConduitIdForWorldAtU = (wk: string, u: number): string => {
+        if (wk === primaryWorld.worldKey || !planByKey.has(wk)) return 'main';
+        const plan = planByKey.get(wk)!;
+        if (plan.splitU !== undefined && u > plan.splitU && validConduitIds.has(`${wk}_split`)) {
+          return `${wk}_split`;
+        }
+        if (plan.mergeU !== undefined) {
+          return u < plan.mergeU && validConduitIds.has(wk) ? wk : 'main';
+        }
+        return validConduitIds.has(wk) ? wk : 'main';
+      };
+
+      const findNearestRealSourceEvent = (
+        worldKey: string,
+        expectedConduitId: string,
+        sourceTick: number,
+        rawSourceU: number,
+      ): SpacetimeEventNode | null => {
+        const pickBest = (pred: (ev: SpacetimeEventNode) => boolean): SpacetimeEventNode | null => {
+          let best: SpacetimeEventNode | null = null;
+          let bestTickDist = Infinity;
+          let bestUDist = Infinity;
+          for (const ev of events) {
+            if (!opts.spoilers && ev.masked) continue;
+            if (isSyntheticConvergenceId(ev.id) || syntheticEventIds.has(ev.id)) continue;
+            if (!pred(ev)) continue;
+            const td = Math.abs(ev.tick - sourceTick);
+            const ud = Math.abs(ev.u - rawSourceU);
+            if (
+              td < bestTickDist
+              || (td === bestTickDist && (ud < bestUDist || (ud === bestUDist && best && ev.id < best.id)))
+            ) {
+              best = ev;
+              bestTickDist = td;
+              bestUDist = ud;
+            }
+          }
+          return best;
+        };
+
+        return (
+          pickBest((ev) => ev.conduitId === expectedConduitId && ev.worldKey === worldKey)
+          ?? pickBest((ev) => ev.conduitId === expectedConduitId)
+          ?? pickBest((ev) => ev.worldKey === worldKey)
+        );
+      };
+
+      const seenRippleIds = new Set<string>();
+      for (const rip of opts.ripples) {
+        if (!rip || !rip.id || seenRippleIds.has(rip.id)) continue;
+        if (!Number.isFinite(rip.sourceTick)) continue;
+        // Hard blind-play protection: never surface spoiler preview ripples or future ripples when spoilers === false.
+        if (rip.isPreview && !opts.spoilers) {
+          continue;
+        }
+        if (!opts.spoilers && nowTick !== null && Number.isFinite(nowTick) && rip.sourceTick > nowTick) {
+          continue;
+        }
+        seenRippleIds.add(rip.id);
+
+        const rawSourceU = clampNum(tickToUInternal(events, minTick, maxTick, rip.sourceTick), 0.015, 0.985);
+        const expectedFromConduit = resolveConduitIdForWorldAtU(rip.sourceWorldKey, rawSourceU);
+
+        // Priority 1: exact match via packEventId or sourceId
+        const exactEv =
+          (rip.packEventId ? eventById.get(rip.packEventId) : undefined)
+          ?? eventById.get(rip.sourceId);
+        if (exactEv && !opts.spoilers && exactEv.masked) {
+          continue;
+        }
+        // Priority 2: nearest real event on the source world conduit
+        const sourceEv =
+          exactEv
+          ?? findNearestRealSourceEvent(rip.sourceWorldKey, expectedFromConduit, rip.sourceTick, rawSourceU);
+
+        const sourceU = sourceEv ? sourceEv.u : rawSourceU;
+        const fromConduitId = sourceEv ? sourceEv.conduitId : expectedFromConduit;
+        const arrivalTick = Number.isFinite(rip.arrivalTick)
+          ? rip.arrivalTick
+          : rip.sourceTick + Math.max(0, Number.isFinite(rip.delayMinutes) ? rip.delayMinutes : 0);
+        const rawArrivalU = clampNum(tickToUInternal(events, minTick, maxTick, arrivalTick), 0.015, 0.985);
+        const arrivalU = Math.max(sourceU, rawArrivalU);
+        const toConduitId = resolveConduitIdForWorldAtU(rip.targetWorldKey, arrivalU);
+
+        if (!validConduitIds.has(fromConduitId) || !validConduitIds.has(toConduitId)) continue;
+
+        const sourceWorldLabel = worldByKey.get(rip.sourceWorldKey)?.label || rip.sourceWorldKey;
+        const targetWorldLabel = worldByKey.get(rip.targetWorldKey)?.label || rip.targetWorldKey;
+        const delayMins = Number.isFinite(rip.delayMinutes)
+          ? Math.max(0, Math.round(rip.delayMinutes))
+          : Math.max(0, Math.round(arrivalTick - rip.sourceTick));
+        const summary = rip.isPreview
+          ? `预计跨界波及：${sourceWorldLabel} ${rippleRadiusPlainLabel(rip.radius)} → ${targetWorldLabel}（延迟 ${formatRippleDelayPlain(delayMins)} · 剧透预览）`
+          : `${sourceWorldLabel} ${rippleRadiusPlainLabel(rip.radius)} → ${targetWorldLabel}（延迟 ${formatRippleDelayPlain(delayMins)}）`;
+
+        rippleArcs.push({
+          id: rip.id,
+          sourceEventId: sourceEv ? sourceEv.id : (rip.packEventId || rip.sourceId),
+          fromConduitId,
+          toConduitId,
+          sourceU,
+          arrivalU,
+          sourceTick: rip.sourceTick,
+          arrivalTick,
+          radius: rip.radius,
+          linkKind: rip.linkKind,
+          colorHex: rippleArcColorHex(rip),
+          sourceWorldLabel,
+          targetWorldLabel,
+          summary,
+          ...(rip.preservedHeritage ? { preservedHeritage: true } : {}),
+          ...(rip.isPreview ? { isPreview: true } : {}),
+        });
+      }
+    }
   } else {
     conduits = [buildPrimaryConduit(conduitLabel, events)];
   }
@@ -1513,7 +1683,6 @@ export function buildSpacetimeSceneModel(
   }
   entities.sort((a, b) => b.stages.length - a.stages.length || (a.entityId < b.entityId ? -1 : 1));
 
-  const nowTick = graph?.nowTick ?? null;
   let nowU: number | null = null;
   if (nowTick !== null && Number.isFinite(nowTick)) {
     const tmpModel: SpacetimeSceneModel = {
@@ -1556,6 +1725,7 @@ export function buildSpacetimeSceneModel(
     totalEventCount: events.length,
     isMultiWorld: conduits.length > 1,
     portalLinks,
+    ...(rippleArcs.length ? { rippleArcs } : {}),
     ...(overflowNote ? { overflowNote } : {}),
   };
 }

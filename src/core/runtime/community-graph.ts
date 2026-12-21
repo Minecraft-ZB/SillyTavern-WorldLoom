@@ -12,6 +12,8 @@ import { factAt, type RelationEntry, type WorldState } from '../domain/reducer';
 import { formatTick } from '../domain/time';
 import type { Id, Occurrence, RelationChange, RelationStage, RelationView } from '../domain/types';
 import { epistemicRecallTag, sha256, shortHash } from '../domain/util';
+import type { ConvergenceConfig } from '../domain/world-convergence';
+import { isSyntheticConvergenceId, worldKeyOfId } from '../domain/world-convergence-keys';
 import { mergeRelation, type RelationBody, type WorldIndex } from '../domain/world-query';
 import { grudgesNow } from '../hostility';
 import { canonicalEntityId } from './canonical-entities';
@@ -174,6 +176,8 @@ export interface CommunityGraphInput {
   origin?: { y: number; m: number; d: number } | null;
   playerProfile?: PlayerProfile | null;
   activeGuise?: Id | null;
+  allowedWorlds?: ReadonlySet<string>;
+  convergence?: ConvergenceConfig | null;
 }
 
 export interface MacroFactionBriefInput {
@@ -836,6 +840,23 @@ function clusterSignedGraph(
   return origToSuper;
 }
 
+function makeWorldEntityFilter(
+  spoilers: boolean,
+  allowedWorlds?: ReadonlySet<string>,
+  convergence?: ConvergenceConfig | null,
+): ((id: Id) => boolean) | null {
+  if (spoilers) return null;
+  if (!allowedWorlds || !convergence || !Array.isArray(convergence.worlds) || convergence.worlds.length <= 1) {
+    return null;
+  }
+  return (rawId: Id): boolean => {
+    if (!rawId || rawId.startsWith('panel:') || isSyntheticConvergenceId(rawId)) return true;
+    const wk = worldKeyOfId(rawId, convergence);
+    if (wk === 'cross') return true;
+    return allowedWorlds.has(wk);
+  };
+}
+
 // -------------------------------------------------------------------------------------------------
 // Pure Community Graph Construction (physically takes ZERO LivingWorld input!)
 
@@ -848,6 +869,8 @@ export function buildCommunityGraph(input: {
   player?: Id;
   previous?: readonly LostTie[];
   panel?: CommunityGraphInput['panel'];
+  allowedWorlds?: ReadonlySet<string>;
+  convergence?: ConvergenceConfig | null;
 }): CommunityGraphData {
   const idx = input.index;
   const s = idx.state;
@@ -863,7 +886,14 @@ export function buildCommunityGraph(input: {
       : undefined;
 
   const blindRoster = spoilers ? null : makeBlindRoster(idx, tick, primaryPlayerId);
-  const allowedInBlind = (id: Id): boolean => (spoilers ? true : blindRoster!.allowed(id));
+  const worldFilter = makeWorldEntityFilter(spoilers, input.allowedWorlds, input.convergence);
+  const allowedInBlind = (id: Id): boolean => {
+    if (spoilers) return true;
+    if (!blindRoster!.allowed(id)) return false;
+    if (!worldFilter) return true;
+    const nid = normId(idx, id);
+    return worldFilter(id) && worldFilter(nid);
+  };
 
   const isPersonId = (id: Id): boolean => {
     if (!id) return false;
@@ -975,6 +1005,10 @@ export function buildCommunityGraph(input: {
         }
         if ((o.visibility.mode === 'restricted' || rec?.visibility?.mode === 'restricted') && o.anonymous) {
           continue;
+        }
+        if (worldFilter) {
+          if (o.packEventId && !worldFilter(o.packEventId)) continue;
+          if ((o.locations || []).some((loc) => !worldFilter(loc))) continue;
         }
       }
       const rawParticipants = !spoilers && o.anonymous ? o.affected : [...o.actors, ...o.affected];
@@ -1267,6 +1301,7 @@ export function buildCommunityGraph(input: {
   }
 
   for (const org of visibleOrgs) {
+    if (worldFilter && !worldFilter(org.orgId)) continue;
     // Seal #3: blind `story` (and `shared`) intersects org membership with in-scope appeared cast only!
     let members: Id[];
     let leaderId = org.leaderId;
@@ -1516,7 +1551,20 @@ function collectAdmittedPulses(
   );
 
   const admitted: AdmittedPulse[] = [];
+  const worldFilter = makeWorldEntityFilter(input.spoilers, input.allowedWorlds, input.convergence);
   for (const p of active) {
+    if (worldFilter) {
+      if (p.sourceWorldKey && p.sourceWorldKey !== 'cross' && !input.allowedWorlds!.has(p.sourceWorldKey)) continue;
+      const pulseIds = [
+        ...(p.entityIds || []),
+        ...(p.placeIds || []),
+        ...(p.orgIds || []),
+        ...(p.circleScoped?.access?.orgIds || []),
+        ...(p.circleScoped?.access?.placeIds || []),
+        ...(p.circleScoped?.access?.contactIds || []),
+      ];
+      if (pulseIds.some((eid) => !worldFilter(eid))) continue;
+    }
     // STRICTLY NEVER reads p.secretTruth, PersonalAgenda, raw p.entityIds, or raw p.orgIds!
     let medium = '';
     let headline = '';
@@ -1634,6 +1682,10 @@ function buildCacheKey(input: CommunityGraphInput, tick: number, primaryPlayerId
   const disSig = input.dismissedPulseIds ? [...input.dismissedPulseIds].sort(cmpId).join(',') : '';
   const folSig = input.followedPulseIds ? [...input.followedPulseIds].sort(cmpId).join(',') : '';
   const originSig = input.origin ? `${input.origin.y}-${input.origin.m}-${input.origin.d}` : '';
+  const worldFilterSig =
+    !input.spoilers && input.allowedWorlds && input.convergence && Array.isArray(input.convergence.worlds) && input.convergence.worlds.length > 1
+      ? `${input.convergence.worlds.map((w) => `${w.worldKey}:${w.isPrimary ? '1' : '0'}`).join(',')}|${[...input.allowedWorlds].sort(cmpId).join(',')}`
+      : '';
 
   return [
     idx.pack.hash,
@@ -1665,6 +1717,7 @@ function buildCacheKey(input: CommunityGraphInput, tick: number, primaryPlayerId
     lwSig,
     disSig,
     folSig,
+    worldFilterSig,
   ].join('\u001f');
 }
 
@@ -1755,6 +1808,7 @@ export function buildFactionOverview(input: CommunityGraphInput): FactionOvervie
   if (cached) return cached;
 
   // Step 1: Pure deterministic community clustering (physically zero LivingWorld input)
+  const worldFilter = makeWorldEntityFilter(spoilers, input.allowedWorlds, input.convergence);
   const graph = buildCommunityGraph({
     index: idx,
     tick,
@@ -1764,6 +1818,8 @@ export function buildFactionOverview(input: CommunityGraphInput): FactionOvervie
     player: primaryPlayerId,
     previous: input.previous,
     panel: input.panel,
+    allowedWorlds: input.allowedWorlds,
+    convergence: input.convergence,
   });
 
   const personName = (id: Id) =>
@@ -2418,6 +2474,11 @@ export function buildFactionOverview(input: CommunityGraphInput): FactionOvervie
       let matchedIds: Id[];
 
       if (!spoilers) {
+        if (worldFilter) {
+          if (o.packEventId && !worldFilter(o.packEventId)) continue;
+          const occIds = [...(o.actors || []), ...(o.affected || []), ...(o.locations || [])];
+          if (occIds.some((eid) => !worldFilter(eid))) continue;
+        }
         const res = isOccurrenceVectorEligible(o, idx, playerIdSet, primaryPlayerId);
         if (!res.ok) continue;
         tag = res.tag;

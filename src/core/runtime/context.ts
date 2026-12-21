@@ -18,6 +18,8 @@ import { decisionsSection, sharedDecisionRules } from './integration';
 import type { CoverageEntry, PlanRevision } from './types';
 import { MAIN_FRAME, conversionText, frameName, localTime } from '../domain/frames';
 import type { WorldState } from '../domain/reducer';
+import type { ConvergenceConfig } from '../domain/world-convergence';
+import { isEventAllowedAtTick, prioritizeMultiWorldItems, type WorldSchedulePlan } from './world-scheduler';
 
 /** Whether the pack gives an event's time (not only the day or part of the day it falls in). */
 const exactOf = (pack: LoadedPack, id: Id) => pack.timeIndex.find((t) => t.id === id)?.exact ?? true;
@@ -274,6 +276,10 @@ export interface PacketInput {
    *  so those sections and the GM-only background (canon routes, where others stand) are left out. */
   review?: boolean;
   policy?: HardAnchorPolicy;
+  /** M27 multi-world convergence topology (omitted on single-world campaigns). */
+  convergence?: ConvergenceConfig | null;
+  /** M27 multi-world hot/warm/cold/pre_merge tier schedule for this turn (omitted on single-world campaigns). */
+  worldSchedule?: WorldSchedulePlan | null;
 }
 
 export interface Packet {
@@ -785,6 +791,8 @@ export function sandboxHints(inp:Pick<PacketInput,'pack'|'index'|'present'|'play
 export const WORLD_RUMORS_MAX = 2;
 export const ACQUAINTANCE_AGENDAS_MAX = 3;
 export const MACRO_FACTION_BRIEF_MAX = 320;
+export const MACRO_FACTION_BRIEF_MULTIWORLD_MAX = 420;
+const MULTIWORLD_DUE_SOON_MAX = 8;
 
 const cleanInline = (s: string) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -794,10 +802,10 @@ const LIVING_WORLD_REVIEW_HEAD = 'BACKGROUND ALREADY INJECTED INTO THIS TURN (DO
 const MACRO_FACTION_HEAD = '## FACTION OVERVIEW (READ-ONLY MACRO CONTEXT)';
 const MACRO_FACTION_REVIEW_HEAD = '## FACTION OVERVIEW GIVEN TO GM (READ-ONLY BACKGROUND — DO NOT FLAG AS UNSUPPORTED)';
 
-function clampMacroBrief(raw: string): string {
+function clampMacroBrief(raw: string, maxChars = MACRO_FACTION_BRIEF_MAX): string {
   const s = raw.trim();
-  if (s.length <= MACRO_FACTION_BRIEF_MAX) return s;
-  return `${s.slice(0, MACRO_FACTION_BRIEF_MAX - 1).trimEnd()}…`;
+  if (s.length <= maxChars) return s;
+  return `${s.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
 function worldRumorsSection(rumors: readonly WorldRumorNote[] | undefined): string {
@@ -897,14 +905,30 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   if (inp.combat) required.push(inp.combat);
   if (inp.states) required.push(inp.states);
   if (inp.companions && !inp.review) required.push(inp.companions);
+  const mwPlan = inp.worldSchedule?.isMultiWorld && inp.convergence ? inp.worldSchedule : null;
+  const mwConv = mwPlan ? inp.convergence! : null;
+  const macroMaxChars = inp.worldSchedule?.isMultiWorld ? MACRO_FACTION_BRIEF_MULTIWORLD_MAX : MACRO_FACTION_BRIEF_MAX;
   // Explicit canon statuses for referenced canonical events (non-occurrence distinctions)
-  const canon = [...retrieval.canonEvents].map((id) => index.canonStatus(id, checkpointTick, policy)).filter(Boolean) as CanonStatusView[];
+  const canon = [...retrieval.canonEvents]
+    .filter((id) => !mwConv || isEventAllowedAtTick(id, mwConv, checkpointTick))
+    .map((id) => index.canonStatus(id, checkpointTick, policy))
+    .filter(Boolean) as CanonStatusView[];
   if (canon.length) required.push('REFERENCED CANON EVENTS — status in THIS branch (pending/future/omitted are NOT accomplished):\n' + canon.map(canonLine).join('\n'));
   // Canon events starting shortly: the reply's own end time is only decided after it is written, so the GM
   // is told what begins if its story time gets there (not a reason to steer toward them).
   // A time jump the player asked for ("睡到明天早上") reaches further: everything starting before its target.
   const jump = Math.max(0, (inp.timeJumpTo ?? checkpointTick) - checkpointTick);
-  const starting = upcomingRoute(pack, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), jump > START_SOON_MINUTES ? 10 : 6, policy);
+  const startingCap = jump > START_SOON_MINUTES ? 10 : 6;
+  const starting = mwPlan && mwConv
+    ? prioritizeMultiWorldItems(
+        upcomingRoute(pack, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), Math.max(startingCap * 8, pack.events.size), policy)
+          .filter((u) => isEventAllowedAtTick(u.event.id, mwConv, checkpointTick)),
+        (u) => u.event.id,
+        mwPlan,
+        mwConv,
+        startingCap,
+      )
+    : upcomingRoute(pack, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), startingCap, policy);
   if (starting.length && !inp.review) {
     const head = jump > START_SOON_MINUTES
       ? `CANON EVENTS ABOUT TO START — the player's message jumps story time to ${formatTick(inp.timeJumpTo!, inp.origin)}; these start before then (NOT happened yet). Each begins at its time during the jump — the world does not wait: reflect the ones the player character would witness, be woken or interrupted by, or plausibly hear about; the others happen out of sight and you do not mention them. Keep the jump the player asked for: do not cut it short or stretch it to reach or avoid an event; how far their original routes bind depends on their class (rule below)`
@@ -912,12 +936,27 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
     required.push(`${head}:\n` + starting.map((u) => `- ${u.event.title} [${u.event.id}] (${effectiveClassification(pack, index.state, u.event.id, policy, checkpointTick)}) ${startsText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)}${exactOf(pack, u.event.id) ? ` (in ${minutesAway(u.lo - checkpointTick)})` : ''}: ${causeOf(u.event)}${castLine(u.event, index, checkpointTick, inp.origin)}`).join('\n'));
   }
   // Canon events the story has started but not finished: always shown, whether or not the latest messages name them.
-  const underWay = underWayEvents(index, checkpointTick, policy);
+  const rawUnderWay = underWayEvents(index, checkpointTick, policy);
+  const underWay = mwPlan && mwConv
+    ? prioritizeMultiWorldItems(
+        rawUnderWay.filter((u) => isEventAllowedAtTick(u.id, mwConv, checkpointTick)),
+        (u) => u.id,
+        mwPlan,
+        mwConv,
+        4,
+      )
+    : rawUnderWay;
   if (underWay.length) required.push('CANON EVENTS UNDER WAY in this branch (started in the story, result NOT settled yet; continue from where they stand; how far the original route binds depends on the class — rule below):\n' + underWay.map((u) => `- ${u.title} [${u.id}] (${u.cls}; window ${formatTick(u.lo, inp.origin)} – ${formatTick(u.hi, inp.origin)}${eventFrameTag(pack, u.id, checkpointTick)}): so far — ${u.beats.join(' → ')}. ${routeLabel(u.cls)}:${routeText(index.pack.events.get(u.id), u.summary, presentAt(index, u.id, checkpointTick), /^zh/i.test(index.pack.pack.language))}${whyLine(index.pack.events.get(u.id), index)}${castLine(index.pack.events.get(u.id), index, checkpointTick, inp.origin)}`).join('\n'));
   // Hard obligations
-  const hard = pendingHard(pack, index.state, policy, checkpointTick);
+  const allHard = pendingHard(pack, index.state, policy, checkpointTick);
+  const hard = mwPlan && mwConv
+    ? allHard.filter((h) => isEventAllowedAtTick(h.event.id, mwConv, checkpointTick))
+    : allHard;
   const horizonEnd = checkpointTick + inp.horizon;
-  const dueSoon = hard.filter((h) => h.lo <= horizonEnd);
+  const rawDueSoon = hard.filter((h) => h.lo <= horizonEnd);
+  const dueSoon = mwPlan && mwConv
+    ? prioritizeMultiWorldItems(rawDueSoon, (h) => h.event.id, mwPlan, mwConv, MULTIWORLD_DUE_SOON_MAX)
+    : rawDueSoon;
   const later = hard.filter((h) => h.lo > horizonEnd);
   const hardLines = dueSoon.map((h) => `- [${h.event.id}] ${formatTick(h.lo, inp.origin)}${h.hi !== h.lo ? ' – ' + formatTick(h.hi, inp.origin) : ''}${exactOf(pack, h.event.id) ? '' : ' (some time in this span; its exact time is not known)'}${afterNote(pack, index.state, h.event.id)}${eventFrameTag(pack, h.event.id, h.lo)}: ${h.event.required_description} REQUIRED OUTCOMES: ${h.event.outcomes.map((o) => `${o.entity_id}.${o.predicate}=${JSON.stringify(o.value)}`).join(', ')}${h.hi <= checkpointTick ? ' **DUE NOW**' : ''}${castLine(h.event, index, checkpointTick, inp.origin)}`);
   if (!inp.review) required.push('FUTURE OBLIGATIONS (HARD; fixed content/outcome/time; route may change):\n' + (hardLines.length ? hardLines.join('\n') : '- none within the current horizon') + (later.length ? `\n- later HARD obligations exist (${later.length}); do not contradict them.` : ''));
@@ -960,20 +999,33 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
     const agendasBlock = acquaintanceAgendasSection(inp.acquaintanceAgendas);
     if (agendasBlock) optional.push(agendasBlock);
     if (!inp.leap && inp.macroFactionBrief?.trim()) {
-      macroFactionBody = clampMacroBrief(inp.macroFactionBrief);
+      macroFactionBody = clampMacroBrief(inp.macroFactionBrief, macroMaxChars);
       macroFactionSection = `${MACRO_FACTION_HEAD}\n${macroFactionBody}`;
       optional.push(macroFactionSection);
     }
   }
   const canonRef = dueSoon.slice(0, 3).map((h) => `- ${h.event.title}: original route — ${h.event.summary}`);
   if (canonRef.length) optional.push('CANON REFERENCE (original routes; reference only, NOT facts):\n' + canonRef.join('\n'));
-  const openEvents = pack.timeIndex
+  const openEventsPool = pack.timeIndex
     .filter((t) => t.lo <= checkpointTick && t.hi > checkpointTick && !index.state.dispositions.has(t.id) && effectiveClassification(pack, index.state, t.id, policy, checkpointTick) !== 'HARD' && !underWay.some((u) => u.id === t.id)
+      && (!mwConv || isEventAllowedAtTick(t.id, mwConv, checkpointTick))
       // an event whose original preconditions already failed will not happen; do not suggest it
-      && triLabel(evalCondition(pack.events.get(t.id)!.canonical_preconditions, index.state, pack, { tick: checkpointTick })) !== 'FALSE')
-    .slice(0, 4);
+      && triLabel(evalCondition(pack.events.get(t.id)!.canonical_preconditions, index.state, pack, { tick: checkpointTick })) !== 'FALSE');
+  const openEvents = mwPlan && mwConv
+    ? prioritizeMultiWorldItems(openEventsPool, (t) => t.id, mwPlan, mwConv, 4)
+    : openEventsPool.slice(0, 4);
   const open = openEvents.map((t) => { const e = pack.events.get(t.id)!; const cls = effectiveClassification(pack, index.state, e.id, policy, checkpointTick); return `- ${e.title} (${cls}; ${formatTick(t.lo, inp.origin)} – ${formatTick(t.hi, inp.origin)}${afterNote(pack, index.state, e.id)}${eventFrameTag(pack, e.id, checkpointTick)}): ${e.summary.length > 160 ? e.summary.slice(0, 157) + '…' : e.summary}${whyLine(e, index)}${castLine(e, index, checkpointTick, inp.origin)}`; });
-  const soon = upcomingRoute(pack, index.state, checkpointTick, 24 * 60, 6, policy).filter((u) => !starting.some((x) => x.event.id === u.event.id)).map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
+  const soonRaw = mwPlan && mwConv
+    ? prioritizeMultiWorldItems(
+        upcomingRoute(pack, index.state, checkpointTick, 24 * 60, Math.max(48, pack.events.size), policy)
+          .filter((u) => isEventAllowedAtTick(u.event.id, mwConv, checkpointTick) && !starting.some((x) => x.event.id === u.event.id)),
+        (u) => u.event.id,
+        mwPlan,
+        mwConv,
+        6,
+      )
+    : upcomingRoute(pack, index.state, checkpointTick, 24 * 60, 6, policy).filter((u) => !starting.some((x) => x.event.id === u.event.id));
+  const soon = soonRaw.map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack, u.event.id) }, inp.origin)}${afterNote(pack, index.state, u.event.id)}${eventFrameTag(pack, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
   if (soon.length) optional.push('WHERE OTHER CHARACTERS STAND (background only; from the original story of the next 24 hours; what these characters currently know, want and are doing — NOT what must happen). Use it only so that characters act on their own knowledge and motives: nobody notices, learns or pursues something earlier than this implies. Do not steer toward these events or foreshadow them (a WORLD REACTION given above is the one way the world may reach the player, and the COMPANIONS section says how the people with the player handle theirs); the player may change them, and actual play wins over this:\n' + soon.join('\n'));
   // An event in its window with a cast says who is there right now: never dropped for budget.
   const openCast = openEvents.some((t) => pack.events.get(t.id)!.cast?.length);
@@ -1008,7 +1060,7 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
     if (lwBg) required.push(lwBg);
   }
   if (inp.review && inp.macroFactionReviewBrief?.trim()) {
-    required.push(`${MACRO_FACTION_REVIEW_HEAD}\n${clampMacroBrief(inp.macroFactionReviewBrief)}`);
+    required.push(`${MACRO_FACTION_REVIEW_HEAD}\n${clampMacroBrief(inp.macroFactionReviewBrief, macroMaxChars)}`);
   }
   optional.unshift(...sandboxHints(inp));
   if (inp.review) optional.length = 0;

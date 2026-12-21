@@ -1,11 +1,13 @@
-// Low-draw-call Three.js geometry builder & state updater for WorldLoom M25/M26 3D Spacetime Conduit.
-// Keeps single-world draw calls <= 15 (100% M25 parity) and 4-world multi-conduit + portals <= 20
+// Low-draw-call Three.js geometry builder & state updater for WorldLoom M25/M26/M27 3D Spacetime Conduit.
+// Keeps single-world draw calls <= 15 (100% M25 parity), 4-world + ripples <= 22, and 8-world + ripples <= 26
 // via InstancedMesh & batched LineSegments:
 // - Per-conduit cosmic translucent Fresnel glass shells with world color coding & dynamic opacity/clipping;
 // - Single-batch vertex-colored longitudinal contour ribs, structural rings & center spines (1 DC);
 // - Single-batch animated forward flow chevrons across every conduit's [startU, endU] (1 DC);
 // - Single-batch InstancedMesh world merge/split/portal rings (1 DC, 0 in single-world);
 // - Single-batch LineSegments dual-rail bridge_portal Bezier arches & dashed high_tier_leak arcs (1 DC, 0 in single-world);
+// - Single-batch InstancedMesh cross-world ripple pulse rings (1 DC, 0 in single-world or when no ripples);
+// - Single-batch LineSegments cross-conduit ripple transmission beams (1 DC, 0 in single-world or when no ripples);
 // - C+D Gaussian slice control halo ring anchored on activeConduitAtU;
 // - Strict multi-world isolation + axial tunnel clean clipping (zero cross-world clutter in axial view);
 // - Lit 3D Event star cores, warm coral Person spheres, faceted emerald Organization octahedra (M24 scaleWeight);
@@ -62,6 +64,7 @@ import {
   eventFocusScore,
   isEntityInActiveConduit,
   isEventInActiveConduit,
+  nearestEventInActiveConduit,
   offsetPointOnConduit,
   smoothstep,
   spineFrameAt,
@@ -76,6 +79,7 @@ import type {
   SpacetimeEntityTrack,
   SpacetimeEventNode,
   SpacetimePortalLink,
+  SpacetimeRippleArc,
   SpacetimeSceneModel,
 } from '../core/ui/spacetime-contract';
 
@@ -92,6 +96,16 @@ const EDGE_BRIGHT_DARK = new Color('#38bdf8');
 const EDGE_BRIGHT_LIGHT = new Color('#0284c7');
 const EDGE_CAUSE_DARK = new Color('#fbbf24');
 const EDGE_CAUSE_LIGHT = new Color('#d97706');
+const RIPPLE_GLOBAL_LIGHT = new Color('#d97706');
+const RIPPLE_REGIONAL_LIGHT = new Color('#0891b2');
+const RIPPLE_LEAK_LIGHT = new Color('#9333ea');
+const RIPPLE_LOCAL_LIGHT = new Color('#0284c7');
+const RIPPLE_COMET_GLOW = new Color('#fffbeb');
+const RIPPLE_RING_SPEED = 0.42;
+const RIPPLE_BEAM_SPEED = 0.45;
+const RIPPLE_BEAM_SEGS = 24;
+const RIPPLE_WAVE_TILT_RAD = 0.42;
+export const ST3D_DETERMINISTIC_RIPPLE_TIME = 1.15;
 
 export interface PickedTarget {
   kind: 'event' | 'person' | 'organization';
@@ -144,6 +158,39 @@ interface PortalLineMeta {
   atU: number;
   vertStart: number;
   vertCount: number;
+}
+
+interface RippleArcMeta {
+  id: string;
+  sourceEventId: string;
+  sourceEventIdx: number;
+  fromConduitId: string;
+  toConduitId: string;
+  sourceU: number;
+  arrivalU: number;
+  radius: SpacetimeRippleArc['radius'];
+  linkKind: SpacetimeRippleArc['linkKind'];
+  srcX: number;
+  srcY: number;
+  srcZ: number;
+  srcQuat: Quaternion;
+  srcTubeRadius: number;
+  dstX: number;
+  dstY: number;
+  dstZ: number;
+  dstQuat: Quaternion;
+  dstTubeRadius: number;
+  baseColorDark: Color;
+  baseColorLight: Color;
+  beamPhaseOffset: number;
+  sameSourceCount: number;
+  sameSourceRank: number;
+  sameTargetCount: number;
+  sameTargetRank: number;
+  beamVertStart: number;
+  beamVertCount: number;
+  isPreview: boolean;
+  isSameConduit: boolean;
 }
 
 interface PersonInstanceMeta {
@@ -438,6 +485,19 @@ export class SpacetimeSceneObjects {
   private portalLineColAttr: BufferAttribute | null = null;
   private portalLineMat: LineBasicMaterial | null = null;
 
+  // M27 Cross-world ripple pulse rings (1 InstancedMesh, 4 instances/arc) + transmission beams (1 LineSegments)
+  private rippleArcMetas: RippleArcMeta[] = [];
+  private readonly rippleSourceEventIds = new Set<string>();
+  private rippleRingMesh: InstancedMesh | null = null;
+  private rippleRingMat: MeshBasicMaterial | null = null;
+  private rippleBeamLines: LineSegments | null = null;
+  private rippleBeamBasePos = new Float32Array(0);
+  private rippleBeamVertT = new Float32Array(0);
+  private rippleBeamPosAttr: BufferAttribute | null = null;
+  private rippleBeamColAttr: BufferAttribute | null = null;
+  private rippleBeamMat: LineBasicMaterial | null = null;
+  private lastRippleTimeSec = ST3D_DETERMINISTIC_RIPPLE_TIME;
+
   // Per-conduit live visual state caches (synced by applyVisualState, read by updateFlow)
   private readonly conduitVisMap = new Map<string, number>();
   private readonly conduitClipMinMap = new Map<string, number>();
@@ -590,6 +650,7 @@ export class SpacetimeSceneObjects {
     this.buildSliceLens();
     this.buildEventsAndEntities();
     this.buildEdges();
+    this.buildRipples();
     this.buildSelectedTrace();
     this.applyTheme(this.theme);
   }
@@ -1374,6 +1435,313 @@ export class SpacetimeSceneObjects {
     }
   }
 
+  private buildRipples(): void {
+    this.rippleArcMetas = [];
+    this.rippleSourceEventIds.clear();
+    this.rippleRingMesh = null;
+    this.rippleRingMat = null;
+    this.rippleBeamLines = null;
+    this.rippleBeamPosAttr = null;
+    this.rippleBeamColAttr = null;
+    this.rippleBeamMat = null;
+    this.rippleBeamBasePos = new Float32Array(0);
+    this.rippleBeamVertT = new Float32Array(0);
+
+    // Strictly 0 created meshes & 0 draw calls in single-world or when no rippleArcs exist
+    const arcs = this.model.rippleArcs;
+    if (!this.isMultiWorldScene() || !arcs || arcs.length === 0) return;
+
+    const evIdxById = new Map<string, number>();
+    for (let i = 0; i < this.model.events.length; i++) {
+      evIdxById.set(this.model.events[i].id, i);
+    }
+
+    const evalQuadBezier = (a: Vector3, ctrl: Vector3, b: Vector3, t: number, out: Vector3): Vector3 => {
+      const mt = 1 - t;
+      const w0 = mt * mt;
+      const w1 = 2 * mt * t;
+      const w2 = t * t;
+      return out.set(
+        a.x * w0 + ctrl.x * w1 + b.x * w2,
+        a.y * w0 + ctrl.y * w1 + b.y * w2,
+        a.z * w0 + ctrl.z * w1 + b.z * w2,
+      );
+    };
+
+    const resolveRippleColors = (arc: SpacetimeRippleArc): { dark: Color; light: Color } => {
+      const darkFallback =
+        arc.linkKind === 'high_tier_leak'
+          ? '#c084fc'
+          : arc.radius === 'global'
+            ? '#facc15'
+            : arc.radius === 'regional'
+              ? '#22d3ee'
+              : '#38bdf8';
+      const dark = safeColor(arc.colorHex, darkFallback);
+      const light =
+        arc.linkKind === 'high_tier_leak'
+          ? RIPPLE_LEAK_LIGHT.clone()
+          : arc.radius === 'global'
+            ? RIPPLE_GLOBAL_LIGHT.clone()
+            : arc.radius === 'regional'
+              ? RIPPLE_REGIONAL_LIGHT.clone()
+              : RIPPLE_LOCAL_LIGHT.clone();
+      return { dark, light };
+    };
+
+    // Count duplicate emitters at the same source event or target arrival spot to prevent additive white-out
+    const sourceKeyCounts = new Map<string, number>();
+    const targetKeyCounts = new Map<string, number>();
+    const validArcs: Array<{
+      arc: SpacetimeRippleArc;
+      fromC: SpacetimeConduit;
+      toC: SpacetimeConduit;
+      srcKey: string;
+      dstKey: string;
+    }> = [];
+
+    for (const arc of arcs) {
+      const fromC = this.conduitByIdExact(arc.fromConduitId) ?? this.primaryConduit();
+      const toC = this.conduitByIdExact(arc.toConduitId) ?? this.primaryConduit();
+      if (!fromC || !toC) continue;
+      const srcKey = `${arc.sourceEventId}|${fromC.id}`;
+      const dstKey = `${toC.id}|${Math.round(clampUOnConduit(arc.arrivalU, toC) * 1000)}`;
+      sourceKeyCounts.set(srcKey, (sourceKeyCounts.get(srcKey) || 0) + 1);
+      targetKeyCounts.set(dstKey, (targetKeyCounts.get(dstKey) || 0) + 1);
+      validArcs.push({ arc, fromC, toC, srcKey, dstKey });
+    }
+    if (!validArcs.length) return;
+
+    const sourceKeyRanks = new Map<string, number>();
+    const targetKeyRanks = new Map<string, number>();
+    const beamVerts: number[] = [];
+    const beamTs: number[] = [];
+
+    for (const item of validArcs) {
+      const { arc, fromC, toC, srcKey, dstKey } = item;
+      const srcEvIdx = evIdxById.get(arc.sourceEventId) ?? -1;
+      const srcU = clampUOnConduit(arc.sourceU, fromC);
+      const rawDstU = clampUOnConduit(arc.arrivalU, toC);
+      const sameConduit = fromC.id === toC.id;
+      const conduitSpan = Math.max(0.05, fromC.endU - fromC.startU);
+      const minSameSpan = Math.min(0.06, Math.max(0.024, conduitSpan * 0.032));
+      let dstU = rawDstU;
+      if (sameConduit && Math.abs(dstU - srcU) < minSameSpan) {
+        dstU = srcU + minSameSpan <= fromC.endU - 0.004
+          ? srcU + minSameSpan
+          : Math.max(fromC.startU + 0.004, srcU - minSameSpan);
+      }
+
+      let srcX: number;
+      let srcY: number;
+      let srcZ: number;
+      if (srcEvIdx >= 0) {
+        srcX = this.eventPos[srcEvIdx * 3];
+        srcY = this.eventPos[srcEvIdx * 3 + 1];
+        srcZ = this.eventPos[srcEvIdx * 3 + 2];
+      } else {
+        const spSrc = spinePointAt(srcU, fromC);
+        srcX = spSrc.x;
+        srcY = spSrc.y;
+        srcZ = spSrc.z;
+      }
+
+      const frSrc = spineFrameAt(safeFrameUOnConduit(srcU, fromC), fromC);
+      _basisN.set(frSrc.n.x, frSrc.n.y, frSrc.n.z);
+      _basisB.set(frSrc.b.x, frSrc.b.y, frSrc.b.z);
+      _basisT.set(frSrc.t.x, frSrc.t.y, frSrc.t.z);
+      _mat4.makeBasis(_basisN, _basisB, _basisT);
+      // Gently tilt radial shockwave rings off the rigid conduit rib plane so they read clearly as outward pulses around the star-core.
+      const srcTilt = new Quaternion().setFromAxisAngle(_basisN, RIPPLE_WAVE_TILT_RAD);
+      const srcQuat = new Quaternion().setFromRotationMatrix(_mat4).premultiply(srcTilt);
+      const srcTubeRadius = tubeRadiusAt(srcU, fromC);
+
+      const spDst = spinePointAt(dstU, toC);
+      const frDst = spineFrameAt(safeFrameUOnConduit(dstU, toC), toC);
+      _basisN.set(frDst.n.x, frDst.n.y, frDst.n.z);
+      _basisB.set(frDst.b.x, frDst.b.y, frDst.b.z);
+      _basisT.set(frDst.t.x, frDst.t.y, frDst.t.z);
+      _mat4.makeBasis(_basisN, _basisB, _basisT);
+      const dstTilt = new Quaternion().setFromAxisAngle(_basisN, -RIPPLE_WAVE_TILT_RAD);
+      const dstQuat = new Quaternion().setFromRotationMatrix(_mat4).premultiply(dstTilt);
+      const dstTubeRadius = tubeRadiusAt(dstU, toC);
+
+      const hLift = deterministicHash01(`ripLift:${arc.id}`);
+      const hSide = deterministicHash01(`ripSide:${arc.id}`);
+
+      // Build graceful arched transmission filament:
+      // - Cross-conduit: rises smoothly across empty space between source & target conduits.
+      // - Same-conduit (merged trunk): lifts cleanly just outside the conduit wall along a fanned radial plane toward the arrival point.
+      const pA = new Vector3(srcX, srcY, srcZ);
+      let pB = new Vector3(spDst.x, spDst.y, spDst.z);
+      if (sameConduit) {
+        const wallAngle = (hSide - 0.5) * 1.45; // spread cleanly across upper/side outer wall without crossing centerline
+        const cosA = Math.cos(wallAngle);
+        const sinA = Math.sin(wallAngle);
+        _lift.set(
+          frDst.b.x * cosA + frDst.n.x * sinA,
+          frDst.b.y * cosA + frDst.n.y * sinA,
+          frDst.b.z * cosA + frDst.n.z * sinA,
+        );
+        if (_lift.lengthSq() < 1e-4) _lift.set(0, 1, 0);
+        else _lift.normalize();
+        // Anchor landing point near the conduit wall so the filament & arrival pulse ring stay clearly visible outside the crowded centerline.
+        pB = new Vector3(
+          spDst.x + _lift.x * dstTubeRadius * 0.46,
+          spDst.y + _lift.y * dstTubeRadius * 0.46,
+          spDst.z + _lift.z * dstTubeRadius * 0.46,
+        );
+        _dir.subVectors(pB, pA);
+        const cLen = _dir.length();
+        if (cLen >= 1e-4) {
+          _dir.multiplyScalar(1 / cLen);
+          _side.crossVectors(_dir, _lift).normalize();
+        } else {
+          _side.set(frSrc.n.x, frSrc.n.y, frSrc.n.z).normalize();
+        }
+      } else {
+        _dir.subVectors(pB, pA);
+        const chordLen = _dir.length();
+        if (chordLen >= 1e-4) {
+          _dir.multiplyScalar(1 / chordLen);
+          _lift.copy(_up).addScaledVector(_dir, -_up.dot(_dir));
+          if (_lift.lengthSq() < 1e-4) {
+            _lift.set(frSrc.b.x, frSrc.b.y, frSrc.b.z);
+            _lift.addScaledVector(_dir, -_lift.dot(_dir));
+          }
+          if (_lift.lengthSq() < 1e-4) _lift.set(0, 0, 1);
+          _lift.normalize();
+          _side.crossVectors(_dir, _lift).normalize();
+        } else {
+          _lift.set(frSrc.b.x, frSrc.b.y, frSrc.b.z).normalize();
+          _side.set(frSrc.n.x, frSrc.n.y, frSrc.n.z).normalize();
+        }
+      }
+
+      const chordLenFinal = pA.distanceTo(pB);
+      const archHeight = sameConduit
+        ? srcTubeRadius * (1.26 + hLift * 0.28)
+        : arc.linkKind === 'high_tier_leak'
+          ? ST3D_BASE_RADIUS * (1.18 + (hLift - 0.5) * 0.24)
+          : Math.max(ST3D_BASE_RADIUS * 2.05, Math.min(ST3D_BASE_RADIUS * 3.1, chordLenFinal * 0.26))
+            + (hLift - 0.5) * 0.42;
+      const sideOffset = sameConduit ? (hSide - 0.5) * srcTubeRadius * 0.28 : (hSide - 0.5) * 0.52;
+      const ctrl = new Vector3()
+        .addVectors(pA, pB)
+        .multiplyScalar(0.5)
+        .addScaledVector(_lift, archHeight)
+        .addScaledVector(_side, sideOffset);
+
+      const beamVertStart = beamVerts.length / 3;
+      const isDashedBeam = arc.linkKind === 'high_tier_leak' || Boolean(arc.isPreview);
+      for (let s = 0; s < RIPPLE_BEAM_SEGS; s++) {
+        // High-tier leak and read-only spoiler preview arcs use crisp alternating dashed segments.
+        if (isDashedBeam && (s % 2 === 1)) continue;
+        const t0 = s / RIPPLE_BEAM_SEGS;
+        const t1 = (s + 1) / RIPPLE_BEAM_SEGS;
+        evalQuadBezier(pA, ctrl, pB, t0, _pos);
+        evalQuadBezier(pA, ctrl, pB, t1, _pos2);
+        beamVerts.push(_pos.x, _pos.y, _pos.z, _pos2.x, _pos2.y, _pos2.z);
+        beamTs.push(t0, t1);
+      }
+      const beamVertCount = (beamVerts.length / 3) - beamVertStart;
+
+      const sameSourceRank = sourceKeyRanks.get(srcKey) || 0;
+      sourceKeyRanks.set(srcKey, sameSourceRank + 1);
+      const sameTargetRank = targetKeyRanks.get(dstKey) || 0;
+      targetKeyRanks.set(dstKey, sameTargetRank + 1);
+
+      const cols = resolveRippleColors(arc);
+      this.rippleSourceEventIds.add(arc.sourceEventId);
+      this.rippleArcMetas.push({
+        id: arc.id,
+        sourceEventId: arc.sourceEventId,
+        sourceEventIdx: srcEvIdx,
+        fromConduitId: fromC.id,
+        toConduitId: toC.id,
+        sourceU: srcU,
+        arrivalU: dstU,
+        radius: arc.radius,
+        linkKind: arc.linkKind,
+        srcX,
+        srcY,
+        srcZ,
+        srcQuat,
+        srcTubeRadius,
+        dstX: pB.x,
+        dstY: pB.y,
+        dstZ: pB.z,
+        dstQuat,
+        dstTubeRadius,
+        baseColorDark: cols.dark,
+        baseColorLight: cols.light,
+        beamPhaseOffset: sameSourceRank === 0 ? 0 : (deterministicHash01(`ripPh:${arc.id}`) - 0.5) * 0.12,
+        sameSourceCount: sourceKeyCounts.get(srcKey) || 1,
+        sameSourceRank,
+        sameTargetCount: targetKeyCounts.get(dstKey) || 1,
+        sameTargetRank,
+        beamVertStart,
+        beamVertCount,
+        isPreview: Boolean(arc.isPreview),
+        isSameConduit: sameConduit,
+      });
+    }
+
+    if (!this.rippleArcMetas.length) return;
+
+    // 1. Batched Expanding Pulse Ripple Rings (1 InstancedMesh, 4 slim radial shockwave instances/arc)
+    const torusGeo = this.track(new TorusGeometry(1.0, 0.015, 8, 48));
+    const isLight = this.theme === 'daylight';
+    this.rippleRingMat = this.track(new MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: isLight ? 0.66 : 0.68,
+      depthWrite: false,
+      blending: isLight ? NormalBlending : AdditiveBlending,
+    }));
+    const ringCount = this.rippleArcMetas.length * 4;
+    this.rippleRingMesh = new InstancedMesh(torusGeo, this.rippleRingMat, ringCount);
+    this.rippleRingMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.rippleRingMesh.frustumCulled = false;
+    this.rippleRingMesh.renderOrder = 8;
+    _pos.set(0, 0, 0);
+    _quat.identity();
+    _scale.set(0, 0, 0);
+    _mat4.compose(_pos, _quat, _scale);
+    _col.setRGB(0, 0, 0);
+    for (let i = 0; i < ringCount; i++) {
+      this.rippleRingMesh.setMatrixAt(i, _mat4);
+      this.rippleRingMesh.setColorAt(i, _col);
+    }
+    this.rippleRingMesh.instanceMatrix.needsUpdate = true;
+    if (this.rippleRingMesh.instanceColor) this.rippleRingMesh.instanceColor.needsUpdate = true;
+    this.root.add(this.rippleRingMesh);
+
+    // 2. Batched Cross-Conduit Transmission Beams (1 LineSegments with dynamic vertex colors)
+    if (beamVerts.length > 0) {
+      this.rippleBeamBasePos = new Float32Array(beamVerts);
+      this.rippleBeamVertT = new Float32Array(beamTs);
+      const beamGeo = this.track(new BufferGeometry());
+      this.rippleBeamPosAttr = new BufferAttribute(new Float32Array(beamVerts), 3);
+      this.rippleBeamPosAttr.setUsage(DynamicDrawUsage);
+      beamGeo.setAttribute('position', this.rippleBeamPosAttr);
+      this.rippleBeamColAttr = new BufferAttribute(new Float32Array(beamVerts.length), 3);
+      this.rippleBeamColAttr.setUsage(DynamicDrawUsage);
+      beamGeo.setAttribute('color', this.rippleBeamColAttr);
+      this.rippleBeamMat = this.track(new LineBasicMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        transparent: true,
+        opacity: isLight ? 0.88 : 0.86,
+        depthWrite: false,
+      }));
+      this.rippleBeamLines = new LineSegments(beamGeo, this.rippleBeamMat);
+      this.rippleBeamLines.frustumCulled = false;
+      this.rippleBeamLines.renderOrder = 6;
+      this.root.add(this.rippleBeamLines);
+    }
+  }
+
   private buildSelectedTrace(): void {
     const geo = this.track(new BufferGeometry());
     this.traceMat = this.track(new LineDashedMaterial({
@@ -1449,6 +1817,14 @@ export class SpacetimeSceneObjects {
     if (this.portalLineMat) {
       this.portalLineMat.opacity = isLight ? 0.90 : 0.86;
     }
+    if (this.rippleRingMat) {
+      this.rippleRingMat.blending = isLight ? NormalBlending : AdditiveBlending;
+      this.rippleRingMat.opacity = isLight ? 0.66 : 0.68;
+      this.rippleRingMat.needsUpdate = true;
+    }
+    if (this.rippleBeamMat) {
+      this.rippleBeamMat.opacity = isLight ? 0.88 : 0.86;
+    }
     if (this.sliceRingMat) {
       this.sliceRingMat.color.set(isLight ? '#0284c7' : '#38bdf8');
     }
@@ -1473,6 +1849,7 @@ export class SpacetimeSceneObjects {
 
     if (this.lastStateSnapshot) {
       this.refreshRibsVisual();
+      this.updateRipples(this.lastRippleTimeSec, this.lastAxialBlend);
     }
   }
 
@@ -1537,8 +1914,8 @@ export class SpacetimeSceneObjects {
     if (this.ribLines) this.ribLines.visible = anyVisible;
   }
 
-  /** Advance subtle forward flow chevrons across every conduit's [startU, endU]. */
-  updateFlow(timeSec: number, axialBlend = this.lastAxialBlend): void {
+  /** Advance subtle forward flow chevrons across every conduit's [startU, endU], plus smooth ripple pulses when active. */
+  updateFlow(timeSec: number, axialBlend = this.lastAxialBlend, rippleTimeSec = timeSec): void {
     if (!this.chevronPosAttr || !this.chevronColAttr) return;
     const isMulti = this.isMultiWorldScene();
     if (this.chevronMat) {
@@ -1624,10 +2001,43 @@ export class SpacetimeSceneObjects {
     if (this.activeStageHalo && this.activeStageHalo.visible) {
       this.activeStageHalo.rotation.z = timeSec * 1.1;
     }
+    if (this.rippleArcMetas.length > 0) {
+      this.updateRipples(rippleTimeSec, axialBlend);
+    }
+  }
+
+  /** Smoothly animate cross-world ripple expanding rings & traveling beam highlight pulses (0 work when single-world or hidden). */
+  updateRipples(timeSec: number, axialBlend = this.lastAxialBlend): void {
+    this.lastRippleTimeSec = timeSec;
+    if (!this.rippleArcMetas.length) return;
+    const state = this.lastStateSnapshot;
+    if (!state) return;
+
+    const axialClip = Math.max(0, Math.min(1, Number.isFinite(axialBlend) ? axialBlend : 0));
+    const focusId = effectiveFocusedId(this.model, state);
+    const activeConduit = activeConduitAtU(this.model, state.sliceU, focusId)
+      ?? this.conduitById(focusId ?? state.focusedConduitId);
+    const activeId = activeConduit?.id ?? this.primaryConduit()?.id ?? 'main';
+    const clipLimit = state.windowHalfSpan * 1.15;
+    const isCrossFilter = state.worldFilter === 'cross';
+    const inAxialIsolation = axialClip > 0.35;
+    const alienTransition = axialClip <= 0.15
+      ? 1.0
+      : axialClip > 0.35
+        ? 0.0
+        : 1.0 - smoothstep((axialClip - 0.15) / 0.20);
+    this.updateRipplesVisual(state, activeId, clipLimit, isCrossFilter, inAxialIsolation, alienTransition, this.lastDimBg, timeSec);
+  }
+
+  hasActiveRipples(state?: Spacetime3DState): boolean {
+    if (!this.rippleArcMetas.length) return false;
+    const st = state ?? this.lastStateSnapshot;
+    return st ? st.showRipples !== false : true;
   }
 
   /** Apply C+D Gaussian focus, multi-world isolation, axial clean clipping, anti-grape dedup, entity highlight, and M24 org scaling. */
-  applyVisualState(state: Spacetime3DState, axialBlend = this.lastAxialBlend): void {
+  applyVisualState(state: Spacetime3DState, axialBlend = this.lastAxialBlend, timeSec = this.lastRippleTimeSec): void {
+    this.lastRippleTimeSec = timeSec;
     const isMulti = this.isMultiWorldScene();
     const focusId = effectiveFocusedId(this.model, state);
     const activeConduit = activeConduitAtU(this.model, state.sliceU, focusId)
@@ -2332,6 +2742,286 @@ export class SpacetimeSceneObjects {
 
     // 8. Selected-entity cross-time dashed trace (hidden when no entity selected or alien in axial view!)
     this.updateSelectedTrace(selTrack, state, inAxialIsolation);
+
+    // 9. M27 Cross-world ripple pulse rings & transmission beams (0 DC in single-world / no ripples / showRipples=false)
+    if (this.rippleArcMetas.length > 0) {
+      this.updateRipplesVisual(state, activeId, clipLimit, isCrossFilter, inAxialIsolation, alienTransition, dimBg, timeSec);
+    }
+  }
+
+  private resolveFocalRippleEventId(state: Spacetime3DState): string | null {
+    if (state.selectedEventId) return state.selectedEventId;
+    const near = nearestEventInActiveConduit(
+      this.model,
+      state.sliceU,
+      state.focusedConduitId,
+      state.worldFilter,
+    );
+    if (near && this.rippleSourceEventIds.has(near.id)) {
+      const fs = eventFocusScore(near.u, state.sliceU, state.windowHalfSpan);
+      if (fs >= 0.42) return near.id;
+    }
+    const maxWindow = Math.max(state.windowHalfSpan * 1.15, 0.045);
+    let bestId: string | null = null;
+    let bestDist = Infinity;
+    for (const meta of this.rippleArcMetas) {
+      const evIdx = meta.sourceEventIdx;
+      if (evIdx >= 0 && this.eventInActiveMask[evIdx] === 0) continue;
+      const d = Math.abs(meta.sourceU - state.sliceU);
+      if (d <= maxWindow && d < bestDist) {
+        bestDist = d;
+        bestId = meta.sourceEventId;
+      }
+    }
+    return bestId ?? (near && eventFocusScore(near.u, state.sliceU, state.windowHalfSpan) >= 0.42 ? near.id : null);
+  }
+
+  private updateRipplesVisual(
+    state: Spacetime3DState,
+    activeId: string,
+    clipLimit: number,
+    isCrossFilter: boolean,
+    inAxialIsolation: boolean,
+    alienTransition: number,
+    dimBg: Color,
+    timeSec: number,
+  ): void {
+    const showRipples = state.showRipples !== false;
+    const isLight = state.canvasTheme === 'daylight';
+
+    if (!showRipples) {
+      if (this.rippleRingMesh) {
+        _pos.set(0, 0, 0);
+        _quat.identity();
+        _scale.set(0, 0, 0);
+        _mat4.compose(_pos, _quat, _scale);
+        const total = this.rippleArcMetas.length * 4;
+        for (let i = 0; i < total; i++) {
+          this.rippleRingMesh.setMatrixAt(i, _mat4);
+        }
+        this.rippleRingMesh.instanceMatrix.needsUpdate = true;
+        this.rippleRingMesh.visible = false;
+      }
+      if (this.rippleBeamLines) {
+        this.rippleBeamLines.visible = false;
+      }
+      return;
+    }
+
+    const focalEventId = this.resolveFocalRippleEventId(state);
+    const axialSight = Math.max(clipLimit * 1.65, 0.10);
+
+    // 1. Expanding Pulse Ripple Rings (1 InstancedMesh, 4 instances/arc: 3 concentric source + 1 target arrival blink)
+    if (this.rippleRingMesh) {
+      let visibleRings = 0;
+      for (let aIdx = 0; aIdx < this.rippleArcMetas.length; aIdx++) {
+        const m = this.rippleArcMetas[aIdx];
+        const baseInst = aIdx * 4;
+        const isFocused = focalEventId !== null && m.sourceEventId === focalEventId;
+        const touchesActive = m.fromConduitId === activeId || m.toConduitId === activeId;
+        const radiusMul = m.radius === 'global' ? 1.18 : m.radius === 'regional' ? 0.96 : 0.74;
+        const ringBaseCol = isLight ? m.baseColorLight : m.baseColorDark;
+
+        // Source 3 concentric rings (on fromConduitId)
+        const srcAllowedInAxial = !inAxialIsolation
+          || (m.fromConduitId === activeId && Math.abs(m.sourceU - state.sliceU) <= axialSight);
+        const srcWorldFactor = !srcAllowedInAxial
+          ? 0
+          : touchesActive
+            ? 1.0
+            : (isCrossFilter ? 0.85 : alienTransition);
+        // Prevent additive or alpha washout when multiple arcs share the same source event
+        const srcDuplicateSkip = isLight && m.sameSourceRank > 0;
+        const srcEnergyDiv = isLight ? 1.0 : m.sameSourceCount;
+
+        for (let k = 0; k < 3; k++) {
+          const instIdx = baseInst + k;
+          if (srcWorldFactor <= 0.01 || srcDuplicateSkip) {
+            _pos.set(m.srcX, m.srcY, m.srcZ);
+            _scale.set(0, 0, 0);
+            _mat4.compose(_pos, m.srcQuat, _scale);
+            this.rippleRingMesh.setMatrixAt(instIdx, _mat4);
+            _col.setRGB(0, 0, 0);
+            this.rippleRingMesh.setColorAt(instIdx, _col);
+            continue;
+          }
+
+          const rawPhase = (timeSec * RIPPLE_RING_SPEED + k / 3) % 1;
+          const phase = rawPhase < 0 ? rawPhase + 1 : rawPhase;
+          const easeOut = 1 - Math.pow(1 - phase, 1.8);
+          const fade = Math.sin(phase * Math.PI) * Math.pow(1 - phase, 0.55);
+
+          const focusScale = isFocused ? 1.0 : (isCrossFilter ? 0.42 : 0.28);
+          const focusBright = (isFocused ? 0.90 : (isCrossFilter ? 0.40 : 0.26)) * (m.isPreview ? 0.76 : 1.0);
+
+          // Slim radial shockwave hugging the event star-core (stays clearly inside conduit rib diameter)
+          const rMin = 0.13 * radiusMul;
+          const rMax = Math.min(0.66, m.srcTubeRadius * 0.56) * radiusMul;
+          const r = (rMin + (rMax - rMin) * easeOut) * focusScale * (0.68 + 0.32 * srcWorldFactor);
+          const zThick = (0.42 + (1 - phase) * 0.40) * (isFocused ? 0.95 : 0.64);
+          const intensity = fade * focusBright * srcWorldFactor;
+
+          if (r <= 0.01 || intensity <= (isLight ? 0.06 : 0.015)) {
+            _pos.set(m.srcX, m.srcY, m.srcZ);
+            _scale.set(0, 0, 0);
+            _mat4.compose(_pos, m.srcQuat, _scale);
+            this.rippleRingMesh.setMatrixAt(instIdx, _mat4);
+            _col.setRGB(0, 0, 0);
+            this.rippleRingMesh.setColorAt(instIdx, _col);
+            continue;
+          }
+
+          visibleRings++;
+          _pos.set(m.srcX, m.srcY, m.srcZ);
+          _scale.set(r, r, zThick * (isLight ? Math.min(1, intensity * 1.4) : 1.0));
+          _mat4.compose(_pos, m.srcQuat, _scale);
+          this.rippleRingMesh.setMatrixAt(instIdx, _mat4);
+
+          if (isLight) {
+            _col.copy(dimBg).lerp(ringBaseCol, Math.min(1, 0.32 + intensity * 0.95));
+          } else {
+            _col.copy(ringBaseCol).multiplyScalar(Math.min(0.85, intensity) / srcEnergyDiv);
+          }
+          this.rippleRingMesh.setColorAt(instIdx, _col);
+        }
+
+        // Arrival response blink ring (4th instance, on toConduitId at arrivalU)
+        const arrInstIdx = baseInst + 3;
+        const dstAllowedInAxial = !inAxialIsolation
+          || (m.toConduitId === activeId && Math.abs(m.arrivalU - state.sliceU) <= axialSight);
+        const dstWorldFactor = !dstAllowedInAxial
+          ? 0
+          : touchesActive
+            ? 1.0
+            : (isCrossFilter ? 0.85 : alienTransition);
+        const dstDuplicateSkip = isLight && m.sameTargetRank > 0;
+        const dstEnergyDiv = isLight ? 1.0 : m.sameTargetCount;
+
+        if (dstWorldFactor <= 0.01 || dstDuplicateSkip) {
+          _pos.set(m.dstX, m.dstY, m.dstZ);
+          _scale.set(0, 0, 0);
+          _mat4.compose(_pos, m.dstQuat, _scale);
+          this.rippleRingMesh.setMatrixAt(arrInstIdx, _mat4);
+          _col.setRGB(0, 0, 0);
+          this.rippleRingMesh.setColorAt(arrInstIdx, _col);
+        } else {
+          const rawArr = (timeSec * RIPPLE_BEAM_SPEED + m.beamPhaseOffset) % 1;
+          const arrPhase = rawArr < 0 ? rawArr + 1 : rawArr;
+          const blink = 0.44 + 0.56 * Math.pow(Math.max(0, Math.sin(arrPhase * Math.PI)), 1.5);
+          const focusScale = isFocused ? 1.0 : (isCrossFilter ? 0.42 : 0.28);
+          const focusBright = (isFocused ? 0.88 : (isCrossFilter ? 0.38 : 0.26)) * (m.isPreview ? 0.76 : 1.0);
+          const arrRadius = Math.min(0.42, m.dstTubeRadius * 0.36) * (0.72 + 0.28 * blink) * (m.radius === 'global' ? 1.08 : 0.94) * focusScale;
+          const arrThick = (0.55 + 0.35 * blink) * (isFocused ? 0.92 : 0.68);
+          const arrIntensity = blink * focusBright * dstWorldFactor;
+
+          if (arrRadius <= 0.01 || arrIntensity <= 0.015) {
+            _pos.set(m.dstX, m.dstY, m.dstZ);
+            _scale.set(0, 0, 0);
+            _mat4.compose(_pos, m.dstQuat, _scale);
+            this.rippleRingMesh.setMatrixAt(arrInstIdx, _mat4);
+            _col.setRGB(0, 0, 0);
+            this.rippleRingMesh.setColorAt(arrInstIdx, _col);
+          } else {
+            visibleRings++;
+            _pos.set(m.dstX, m.dstY, m.dstZ);
+            _scale.set(arrRadius, arrRadius, arrThick);
+            _mat4.compose(_pos, m.dstQuat, _scale);
+            this.rippleRingMesh.setMatrixAt(arrInstIdx, _mat4);
+            if (isLight) {
+              _col.copy(dimBg).lerp(ringBaseCol, Math.min(1, 0.35 + arrIntensity * 0.95));
+            } else {
+              _col.copy(ringBaseCol).multiplyScalar(Math.min(0.86, arrIntensity) / dstEnergyDiv);
+            }
+            this.rippleRingMesh.setColorAt(arrInstIdx, _col);
+          }
+        }
+      }
+      this.rippleRingMesh.visible = visibleRings > 0;
+      this.rippleRingMesh.instanceMatrix.needsUpdate = true;
+      if (this.rippleRingMesh.instanceColor) this.rippleRingMesh.instanceColor.needsUpdate = true;
+    }
+
+    // 2. Cross-Conduit Transmission Beams (1 LineSegments, dynamic vertex colors with traveling leading light spot)
+    if (this.rippleBeamLines && this.rippleBeamPosAttr && this.rippleBeamColAttr) {
+      const posArr = this.rippleBeamPosAttr.array as Float32Array;
+      const colArr = this.rippleBeamColAttr.array as Float32Array;
+      const basePos = this.rippleBeamBasePos;
+      const vertT = this.rippleBeamVertT;
+      let visibleBeams = 0;
+
+      for (const m of this.rippleArcMetas) {
+        const vStart = m.beamVertStart;
+        const vEnd = vStart + m.beamVertCount;
+        const fStart = vStart * 3;
+        const fEnd = vEnd * 3;
+
+        const isFocused = focalEventId !== null && m.sourceEventId === focalEventId;
+        const touchesActive = m.fromConduitId === activeId || m.toConduitId === activeId;
+        const staysInActive = m.fromConduitId === activeId && m.toConduitId === activeId;
+
+        let beamFactor = 1.0;
+        if (inAxialIsolation) {
+          // Pure axial tunnel: cleanly hide any beam involving a non-current conduit (zero stray piercing lines!)
+          const withinSight = Math.abs(m.sourceU - state.sliceU) <= axialSight
+            || Math.abs(m.arrivalU - state.sliceU) <= axialSight;
+          beamFactor = (staysInActive && withinSight) ? 1.0 : 0;
+        } else if (isCrossFilter) {
+          beamFactor = isFocused ? 1.0 : 0.42;
+        } else if (isFocused) {
+          beamFactor = touchesActive ? 1.0 : Math.max(0.55, alienTransition);
+        } else {
+          // Non-focused ripples dimmed to ~22% to keep 4-8 world constellation clean
+          beamFactor = (touchesActive ? 0.22 : 0.22 * alienTransition);
+        }
+
+        if (beamFactor <= 0.01) {
+          posArr.fill(0, fStart, fEnd);
+          colArr.fill(0, fStart, fEnd);
+          continue;
+        }
+        const effBeamFactor = beamFactor * (m.isPreview ? 0.84 : 1.0);
+
+        visibleBeams++;
+        const beamBaseCol = isLight ? m.baseColorLight : m.baseColorDark;
+        const rawHead = (timeSec * RIPPLE_BEAM_SPEED + m.beamPhaseOffset) % 1;
+        const headT = rawHead < 0 ? rawHead + 1 : rawHead;
+
+        for (let v = vStart; v < vEnd; v++) {
+          const o = v * 3;
+          posArr[o] = basePos[o];
+          posArr[o + 1] = basePos[o + 1];
+          posArr[o + 2] = basePos[o + 2];
+
+          const t = vertT[v];
+          const rawDist = Math.abs(t - headT);
+          const wrapDist = Math.min(rawDist, 1 - rawDist);
+          const pulseSpot = Math.exp(-wrapDist * wrapDist * 42.0);
+          const archEnv = 0.78 + 0.22 * Math.sin(t * Math.PI);
+
+          if (isFocused) {
+            _col.copy(beamBaseCol);
+            if (!isLight) {
+              _col.lerp(RIPPLE_COMET_GLOW, pulseSpot * 0.62);
+              const gain = (0.74 + pulseSpot * 0.36) * archEnv * effBeamFactor;
+              _col.multiplyScalar(Math.min(1.0, gain));
+            } else {
+              _col.copy(dimBg).lerp(beamBaseCol, Math.min(1, (0.72 + pulseSpot * 0.28) * effBeamFactor));
+            }
+          } else {
+            const dimStrength = effBeamFactor * (0.85 + 0.28 * pulseSpot) * archEnv;
+            _col.copy(dimBg).lerp(beamBaseCol, Math.min(1, dimStrength));
+          }
+
+          colArr[o] = _col.r;
+          colArr[o + 1] = _col.g;
+          colArr[o + 2] = _col.b;
+        }
+      }
+
+      this.rippleBeamLines.visible = visibleBeams > 0;
+      this.rippleBeamPosAttr.needsUpdate = true;
+      this.rippleBeamColAttr.needsUpdate = true;
+    }
   }
 
   private updatePortalsVisual(
@@ -2693,6 +3383,16 @@ export class SpacetimeSceneObjects {
     this.conduitEntries.length = 0;
     this.portalRingMetas.length = 0;
     this.portalLineMetas.length = 0;
+    this.rippleArcMetas.length = 0;
+    this.rippleSourceEventIds.clear();
+    this.rippleRingMesh = null;
+    this.rippleRingMat = null;
+    this.rippleBeamLines = null;
+    this.rippleBeamPosAttr = null;
+    this.rippleBeamColAttr = null;
+    this.rippleBeamMat = null;
+    this.rippleBeamBasePos = new Float32Array(0);
+    this.rippleBeamVertT = new Float32Array(0);
     this.conduitVisMap.clear();
     this.conduitClipMinMap.clear();
     this.conduitClipMaxMap.clear();

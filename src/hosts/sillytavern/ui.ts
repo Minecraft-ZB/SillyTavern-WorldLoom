@@ -967,6 +967,17 @@ function mountTopButton() {
       return null;
     }
   };
+  graphPanel.getCrossWorldRipples = (spoilers, playedOnly) => {
+    if (packPreview) return [];
+    try {
+      return E.crossWorldRipples?.({
+        includePendingInFlight: spoilers,
+        includeCanonPreview: Boolean(spoilers && !playedOnly),
+      }) ?? [];
+    } catch {
+      return [];
+    }
+  };
   graphPanel.onOpenConvergence = () => openConvergencePanel({ initialTab: 'forge' });
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, 'graph'));
   syncHostTheme();
@@ -1002,6 +1013,23 @@ function openConvergencePanel(opts?: { initialTab?: 'library' | 'forge' }) {
       if (!E?.campaign?.()?.enabled) return;
       closeActiveWorkspaces('graph');
       openGraph({ mode: 'current', panel: 'map', spacetime3d: true });
+    },
+    onImportBackup: () => {
+      if (!H.chatId()) { toast('error', t('noChat')); return; }
+      if (H.isGroup()) { toast('error', t('groupUnsupported')); return; }
+      const fi = document.getElementById('canon-engine-file') as HTMLInputElement | null;
+      if (!fi) return;
+      fileMode = 'import';
+      fi.value = '';
+      fi.click();
+    },
+    onUnbindCampaign: async () => {
+      if (!E.campaign()) return;
+      if (!await confirmDialog(t('unbind') + '?', t('unbind'))) return;
+      H.setCampaign(null);
+      await H.save();
+      graphPanel?.refresh?.();
+      refreshUi();
     },
     toast: (kind, msg) => toast(kind === 'success' ? 'info' : kind, msg),
   });
@@ -3962,7 +3990,7 @@ export function refreshUi() {
   // a proposal that waits for the player is put in front of them
   if (E.copilot.phase === 'pending' && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) { copilotShown = E.copilot.proposal?.id || ''; showCopilot(); }
   renderCopilot();
-  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })(); const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ''}` : ''; graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}`); }
+  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })(); const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ''}:${(() => { try { return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0; } catch { return 0; } })()}` : ''; graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}`); }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);
     for (const n of E.notices.slice(-fresh)) {

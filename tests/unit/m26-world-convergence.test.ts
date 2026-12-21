@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeCalendarOffsetMinutes,
+  detectCrossEraMismatch,
   isSyntheticConvergenceId,
   normalizeWorldKey,
   parseWorldPrefix,
   planMidGamePreMergeRecords,
   prefixId,
   sanitizeConvergenceConfig,
+  summarizeWorldTimeSpan,
   validatePackText,
   weaveWorldPacks,
   worldKeyOfId,
@@ -558,7 +560,7 @@ describe('M26 weaveWorldPacks multi-world weaving', () => {
       }
     }
 
-    // Guard: > 4 worlds or != 1 primary rejected cleanly
+    // Guard: > 8 worlds or != 1 primary rejected cleanly (M27 expanded max worlds from 4 to 8)
     expect(
       weaveWorldPacks([
         { isPrimary: true, pack: primary },
@@ -566,6 +568,10 @@ describe('M26 weaveWorldPacks multi-world weaving', () => {
         { worldKey: 'w3', isPrimary: false, pack: wC },
         { worldKey: 'w4', isPrimary: false, pack: wD },
         { worldKey: 'w5', isPrimary: false, pack: wB },
+        { worldKey: 'w6', isPrimary: false, pack: wC },
+        { worldKey: 'w7', isPrimary: false, pack: wD },
+        { worldKey: 'w8', isPrimary: false, pack: wB },
+        { worldKey: 'w9', isPrimary: false, pack: wC },
       ]).ok,
     ).toBe(false);
     expect(weaveWorldPacks([{ isPrimary: false, pack: primary }]).ok).toBe(false);
@@ -1185,5 +1191,209 @@ describe('M26 CanonEngine convergence integration, backup sanitization & mid-gam
     expect(stateHash(engine.current!.replay.state)).toBe(hashWhenMerged);
     expect(engine.current!.replay.state.dispositions.get('w_spire__ev_pre_charter')?.disposition).toBe('occurred');
     expect(engine.current!.replay.state.dispositions.get('w_spire__ev_pre_hard_oath')?.disposition).toBe('occurred');
+  });
+
+  it('rejects duplicate source pack hash, duplicate pack_id, and duplicate world title (including against existingWorlds) and supports 0-cost lossless removeConvergenceWorld', async () => {
+    const primary = makeWorldPack({ packId: 'dup-harbor', title: '青穹港' });
+    const secondary = makeWorldPack({ packId: 'dup-spire', title: '赤砂盟' });
+    const distinctTitleDupHash = makeWorldPack({ packId: 'dup-alt', title: '霜原域' });
+
+    // 1. Duplicate pack_id in same weave call -> rejected cleanly
+    const dupPackId = weaveWorldPacks([
+      { isPrimary: true, pack: primary, label: '青穹港' },
+      { worldKey: 'sub1', isPrimary: false, pack: secondary, label: '赤砂盟' },
+      { worldKey: 'sub2', isPrimary: false, pack: secondary, label: '赤砂盟改名' },
+    ]);
+    expect(dupPackId.ok).toBe(false);
+    expect(dupPackId.errors.some((e) => /重复|Duplicate/i.test(e.message))).toBe(true);
+
+    // 2. Duplicate packHash even with different pack_id/label -> rejected cleanly
+    const dupHash = weaveWorldPacks([
+      { isPrimary: true, pack: primary, label: '青穹港', packHash: 'hash_main' },
+      { worldKey: 'sub1', isPrimary: false, pack: secondary, label: '赤砂盟', packHash: 'hash_shared' },
+      { worldKey: 'sub2', isPrimary: false, pack: distinctTitleDupHash, label: '霜原域', packHash: 'hash_shared' },
+    ]);
+    expect(dupHash.ok).toBe(false);
+    expect(dupHash.errors.some((e) => e.path.includes('packHash'))).toBe(true);
+
+    // 3. Duplicate normalized title -> rejected cleanly
+    const dupTitle = weaveWorldPacks([
+      { isPrimary: true, pack: primary, label: '青穹港' },
+      { worldKey: 'sub1', isPrimary: false, pack: secondary, label: '赤砂·商盟' },
+      { worldKey: 'sub2', isPrimary: false, pack: distinctTitleDupHash, label: '赤砂 商盟' },
+    ]);
+    expect(dupTitle.ok).toBe(false);
+    expect(dupTitle.errors.some((e) => e.path.includes('label'))).toBe(true);
+
+    // 4. Incremental mid-game merge checking against existingWorlds -> blocks re-adding already-merged secondary world!
+    const initialWoven = weaveWorldPacks(
+      [
+        { isPrimary: true, pack: primary, label: '青穹港', packHash: 'hash_main' },
+        { worldKey: 'spire', isPrimary: false, pack: secondary, label: '赤砂盟', packHash: 'hash_spire' },
+      ],
+      [{ id: 'l_spire', kind: 'full_merge', fromWorldKey: 'main', toWorldKey: 'spire', timing: 'past', atTick: tick(0, 6, 0) }],
+    );
+    expect(initialWoven.ok).toBe(true);
+    const reMergeDup = weaveWorldPacks(
+      [
+        { isPrimary: true, pack: initialWoven.pack!, label: '青穹港', packHash: initialWoven.loaded!.hash },
+        { worldKey: 'spire2', isPrimary: false, pack: secondary, label: '赤砂盟', packHash: 'hash_spire' },
+      ],
+      [{ id: 'l_spire2', kind: 'full_merge', fromWorldKey: 'main', toWorldKey: 'spire2', timing: 'present', atTick: tick(1, 10, 0) }],
+      { existingWorlds: initialWoven.config!.worlds },
+    );
+    expect(reMergeDup.ok).toBe(false);
+    expect(reMergeDup.errors.some((e) => /重复|Duplicate/i.test(e.message))).toBe(true);
+
+    // 5. 0-floor engine applyConvergence -> removeConvergenceWorld cleanly reverts to single-world at 0 LLM calls
+    const primaryText = JSON.stringify(primary);
+    const { engine, host, model } = makeEngine();
+    host.chat = [];
+    await engine.bind(primaryText, {
+      startTick: tick(0, 6),
+      mode: 'new',
+      originDate: { y: 2026, m: 4, d: 1 },
+    });
+    await engine.reconcile('init');
+    expect(engine.storyMessageSummary()).toEqual({ count: 0, userCount: 0, lastMessageId: null });
+
+    await engine.applyConvergence(initialWoven.packText!, initialWoven.config!, {
+      addedWorldKeys: ['spire'],
+      mergeTick: tick(0, 6),
+    });
+    expect(engine.getConvergence()?.worlds).toHaveLength(2);
+    expect(model.calls).toHaveLength(0);
+
+    const rmRes = await engine.removeConvergenceWorld('spire', primaryText, null);
+    expect(rmRes.remainingWorlds).toBe(1);
+    expect(engine.getConvergence()).toBeNull();
+    expect(engine.campaign()!.packHash).toBe(validatePackText(primaryText).loaded!.hash);
+    expect(model.calls).toHaveLength(0);
+    expect(engine.current!.replay.issue).toBeNull();
+  });
+
+  it('summarizeWorldTimeSpan isolates dense main-plot clusters from ancient outliers, handles 0-event sandboxes, and detectCrossEraMismatch flags >365d era gaps', () => {
+    // Primary: spans 2000..2021 with 1 early outlier (2000-01) and 8 dense main-plot events in 2019-05..2021-01
+    const mkSpanPack = (
+      packId: string,
+      title: string,
+      originLabel: string,
+      endDay: number,
+      eventDays: number[],
+    ): CanonPack => {
+      const base = makeWorldPack({ packId, title, originLabel, startDay: 0, endDay });
+      const srcId = base.sources[0].id;
+      const arcId = base.arcs[0].id;
+      base.events = eventDays.map((d, idx) => ({
+        id: `ev_span_${idx}`,
+        title: `${title} 节点 #${idx + 1}`,
+        summary: `合成编年节点 #${idx + 1}。`,
+        classification: 'FREE',
+        required_description: null,
+        when: {
+          earliest: D(d, 9, 0),
+          latest: D(d, 9, 0),
+          precision: 'minute',
+          label: `D${d}`,
+          basis: 'editorial',
+          notes: '',
+        },
+        entity_ids: ['hero'],
+        location_ids: ['citadel'],
+        arc_id: arcId,
+        canonical_preconditions: { all: [{ fact: { entity_id: 'citadel', predicate: 'exists', value: true } }] },
+        outcomes: [],
+        canonical_effects: [],
+        visibility: { mode: 'public', knower_ids: [] },
+        participation: { offer: 'when_relevant', hook: 'Observe.' },
+        source_refs: [srcId],
+        author_note: '',
+      }));
+      if (eventDays.length === 0) {
+        base.arcs = [];
+        base.sandbox = { hints: [] };
+      } else {
+        base.arcs[0].event_ids = base.events.map((e) => e.id);
+      }
+      base.edges = [];
+      base.relations = [];
+      return base;
+    };
+
+    const primaryPack = mkSpanPack(
+      'era-modern-city',
+      '星穹学都',
+      '2000-01-01',
+      7700,
+      [10, 7060, 7120, 7200, 7300, 7420, 7520, 7600, 7680],
+    );
+    const secondaryPack = mkSpanPack(
+      'era-ancient-chronicle',
+      '泰岳纪年',
+      '1038-01-01',
+      23400,
+      [10, 21520, 21780, 22050, 22300, 22600, 22900, 23150, 23345],
+    );
+    const sameEraPack = mkSpanPack(
+      'era-same-modern',
+      '同代海港',
+      '2019-01-01',
+      800,
+      [150, 220, 310, 420, 540, 660],
+    );
+    const sandboxPack = mkSpanPack('era-sandbox-empty', '空白沙盒', '2020-01-01', 30, []);
+
+    const pVal = validatePackText(JSON.stringify(primaryPack));
+    const sVal = validatePackText(JSON.stringify(secondaryPack));
+    const sameVal = validatePackText(JSON.stringify(sameEraPack));
+    const sbVal = validatePackText(JSON.stringify(sandboxPack));
+    expect(pVal.ok).toBe(true);
+    expect(sVal.ok).toBe(true);
+    expect(sameVal.ok).toBe(true);
+    expect(sbVal.ok).toBe(true);
+    const pLoaded = pVal.loaded!;
+    const sLoaded = sVal.loaded!;
+    const sameLoaded = sameVal.loaded!;
+    const sbLoaded = sbVal.loaded!;
+
+    const pSpan = summarizeWorldTimeSpan(pLoaded);
+    expect(pSpan.eventCount).toBe(9);
+    // Ancient 2000-01 outlier (day 10) must be excluded from dense main-plot cluster!
+    expect(pSpan.denseStart).toBe(tick(7060, 9));
+    expect(pSpan.denseEnd).toBe(tick(7680, 9));
+
+    const sSpan = summarizeWorldTimeSpan(sLoaded);
+    expect(sSpan.eventCount).toBe(9);
+    // Ancient 1038-01 outlier (day 10) must be excluded -> dense cluster lands squarely on 1096-12..1101-12!
+    expect(sSpan.denseStart).toBe(tick(21520, 9));
+    expect(sSpan.denseEnd).toBe(tick(23345, 9));
+
+    const sbSpan = summarizeWorldTimeSpan(sbLoaded);
+    expect(sbSpan.eventCount).toBe(0);
+    expect(sbSpan.denseStart).toBeNull();
+    expect(sbSpan.denseEnd).toBeNull();
+
+    // ~921-year mismatch detected both in mid-game (with current clock) and new-pack mode
+    const midClock = tick(7549, 9); // 2020-09-01
+    const mismatchMid = detectCrossEraMismatch(primaryPack, secondaryPack, pSpan, sSpan, { primaryClockTick: midClock });
+    expect(mismatchMid.mismatch).toBe(true);
+    expect(mismatchMid.gapYears).toBeGreaterThan(900);
+    expect(mismatchMid.suggestedPrimaryTick).toBe(midClock);
+    expect(mismatchMid.suggestedSecondaryTick).toBe(sSpan.denseStart);
+
+    const mismatchNew = detectCrossEraMismatch(primaryPack, secondaryPack, pSpan, sSpan);
+    expect(mismatchNew.mismatch).toBe(true);
+    expect(mismatchNew.gapYears).toBeGreaterThan(900);
+    expect(mismatchNew.suggestedPrimaryTick).toBe(pSpan.denseStart);
+    expect(mismatchNew.suggestedSecondaryTick).toBe(sSpan.denseStart);
+
+    // Same-era worlds (2019..2021 vs 2019..2021) -> strictly NO false mismatch alert
+    const sameSpan = summarizeWorldTimeSpan(sameLoaded);
+    const sameCheck = detectCrossEraMismatch(primaryPack, sameEraPack, pSpan, sameSpan, { primaryClockTick: midClock });
+    expect(sameCheck.mismatch).toBe(false);
+
+    // Sandbox secondary (0 events) -> strictly NO false mismatch alert
+    const sbCheck = detectCrossEraMismatch(primaryPack, sandboxPack, pSpan, sbSpan, { primaryClockTick: midClock });
+    expect(sbCheck.mismatch).toBe(false);
   });
 });

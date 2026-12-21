@@ -2,14 +2,20 @@ import {
   collectVectorEligibleByIds,
   collectVectorEligibleItems,
   formatStandaloneSemanticNote,
+  isEntityAllowedAtTick,
+  isEventAllowedAtTick,
+  isWorldPreMergeAt,
   normalizeLivingWorldMode,
   redactDiagnostic,
+  worldKeyOfId,
   type CanonEngine,
+  type ConvergenceConfig,
   type HostPort,
   type VectorEligibleItem,
   type VectorLivingWorldSource,
   type VectorWhitelistInput,
   type WorldIndex,
+  type WorldPulse,
 } from '../../core';
 import type { LiveInput, SemanticRecallHint, SemanticRecallHints } from './live-recall';
 import {
@@ -353,6 +359,93 @@ export function buildVectorWhitelistInput(
   };
 }
 
+function isOccurrencePreMerge(
+  index: WorldIndex,
+  occId: string,
+  conv: ConvergenceConfig,
+  nowTick: number,
+): boolean {
+  const o = index.state.occurrences.get(occId);
+  if (!o) return false;
+  if (o.packEventId && !isEventAllowedAtTick(o.packEventId, conv, nowTick)) return true;
+  const occWk = worldKeyOfId(o.occurrenceId, conv);
+  if (occWk !== 'cross' && isWorldPreMergeAt(conv, occWk, nowTick)) return true;
+  for (const eid of [...(o.locations || []), ...(o.actors || []), ...(o.affected || [])]) {
+    if (!eid) continue;
+    if (!isEntityAllowedAtTick(eid, conv, nowTick)) return true;
+    const wk = worldKeyOfId(eid, conv);
+    if (wk !== 'cross' && isWorldPreMergeAt(conv, wk, nowTick)) return true;
+  }
+  return false;
+}
+
+function isPulsePreMerge(
+  pulse: WorldPulse | undefined,
+  conv: ConvergenceConfig,
+  nowTick: number,
+): boolean {
+  if (!pulse) return false;
+  if (pulse.sourceWorldKey && isWorldPreMergeAt(conv, pulse.sourceWorldKey, nowTick)) return true;
+  if (pulse.targetWorldKeys?.some((wk) => isWorldPreMergeAt(conv, wk, nowTick))) return true;
+  const pidWk = worldKeyOfId(pulse.id, conv);
+  if (pidWk !== 'cross' && isWorldPreMergeAt(conv, pidWk, nowTick)) return true;
+  const refs = [
+    ...(pulse.entityIds || []),
+    ...(pulse.placeIds || []),
+    ...(pulse.orgIds || []),
+    ...(pulse.circleScoped?.access?.orgIds || []),
+    ...(pulse.circleScoped?.access?.contactIds || []),
+    ...(pulse.circleScoped?.access?.placeIds || []),
+  ];
+  for (const eid of refs) {
+    if (!eid) continue;
+    if (!isEntityAllowedAtTick(eid, conv, nowTick)) return true;
+    const wk = worldKeyOfId(eid, conv);
+    if (wk !== 'cross' && isWorldPreMergeAt(conv, wk, nowTick)) return true;
+  }
+  return false;
+}
+
+/**
+ * M27 multi-world pre-merge guard for vector recall & indexing:
+ * strictly drops items belonging to any unmerged (`pre_merge`) world at `index.state.clock.lo`,
+ * while keeping connected cold-world public/circle records available for on-demand async recall.
+ * Single-world campaigns return `items` untouched with 0 overhead.
+ */
+function filterPreMergeVectorItems(
+  items: VectorEligibleItem[],
+  engine: VectorEngineLike,
+  index: WorldIndex,
+  whitelistInput: VectorWhitelistInput,
+): VectorEligibleItem[] {
+  const conv = engine.campaign?.()?.convergence;
+  if (!conv || !Array.isArray(conv.worlds) || conv.worlds.length <= 1) {
+    return items;
+  }
+  const nowTick = index.state.clock.lo;
+  let pulseById: Map<string, WorldPulse> | null = null;
+  const ensurePulseMap = (): Map<string, WorldPulse> => {
+    if (pulseById) return pulseById;
+    pulseById = new Map<string, WorldPulse>();
+    const lw = whitelistInput.livingWorld;
+    if (lw) {
+      for (const p of [...(lw.pulses || []), ...(lw.archivedPulses || [])]) {
+        if (p?.id && !pulseById.has(p.id)) pulseById.set(p.id, p);
+      }
+    }
+    return pulseById;
+  };
+  return items.filter((item) => {
+    if (item.kind === 'occurrence') {
+      return !isOccurrencePreMerge(index, item.id, conv, nowTick);
+    }
+    if (item.kind === 'pulse') {
+      return !isPulsePreMerge(ensurePulseMap().get(item.id), conv, nowTick);
+    }
+    return true;
+  });
+}
+
 export async function querySemanticCandidates(
   opts: QuerySemanticCandidatesOptions,
 ): Promise<SemanticCandidateQueryResult> {
@@ -378,9 +471,13 @@ export async function querySemanticCandidates(
     };
   }
 
-  // Step 2: build live pre-filtered whitelist.
-  const allEligible = collectVectorEligibleItems(
-    buildVectorWhitelistInput(opts.engine, opts.index, opts.player),
+  // Step 2: build live pre-filtered whitelist (with M27 multi-world pre-merge isolation).
+  const whitelistInput = buildVectorWhitelistInput(opts.engine, opts.index, opts.player);
+  const allEligible = filterPreMergeVectorItems(
+    collectVectorEligibleItems(whitelistInput),
+    opts.engine,
+    opts.index,
+    whitelistInput,
   );
   const eligible = opts.applyExclusions
     ? allEligible.filter((item) => {
@@ -725,10 +822,12 @@ export async function indexNewTurnItems(
   let failed = 0;
 
   try {
-    const eligible = collectVectorEligibleByIds(
-      buildVectorWhitelistInput(opts.engine, opts.index, opts.player),
-      occIds,
-      pulseIds,
+    const whitelistInput = buildVectorWhitelistInput(opts.engine, opts.index, opts.player);
+    const eligible = filterPreMergeVectorItems(
+      collectVectorEligibleByIds(whitelistInput, occIds, pulseIds),
+      opts.engine,
+      opts.index,
+      whitelistInput,
     );
     if (!eligible.length) {
       return { embedded: 0, skipped: 0, failed: 0 };
@@ -837,7 +936,13 @@ export async function inspectCampaignVectorStats(
     return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount };
   }
 
-  const eligible = collectVectorEligibleItems(buildVectorWhitelistInput(engine, index));
+  const whitelistInput = buildVectorWhitelistInput(engine, index);
+  const eligible = filterPreMergeVectorItems(
+    collectVectorEligibleItems(whitelistInput),
+    engine,
+    index,
+    whitelistInput,
+  );
   const epKey = endpointKeyOf(cfg.baseUrl);
   const model = cfg.model.trim();
   const preferredDim =
@@ -921,8 +1026,14 @@ export async function runCampaignBackfill(
       : BACKFILL_TIMEOUT_MS;
 
   const index = opts.engine.current?.index;
-  const eligible = index
-    ? collectVectorEligibleItems(buildVectorWhitelistInput(opts.engine, index))
+  const whitelistInput = index ? buildVectorWhitelistInput(opts.engine, index) : null;
+  const eligible = index && whitelistInput
+    ? filterPreMergeVectorItems(
+        collectVectorEligibleItems(whitelistInput),
+        opts.engine,
+        index,
+        whitelistInput,
+      )
     : [];
 
   const progress: BackfillProgress = {

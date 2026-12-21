@@ -467,7 +467,17 @@ export interface PackRef { packId: string; version: string; title: string; file:
 
 /** provisional: a copilot proposal being tried in a turn (its id); never kept unless the player approves it.
  *  convergenceWorldKey: M26 mid-game secondary-world pre-merge anchor tag (rolls back with its anchor floor). */
-export interface ManualRecord { afterMessageId: string | null; afterVariantId?: string; afterContentHash?: string; record: RecordDraft; at: number; provisional?: string; convergenceWorldKey?: string }
+export interface ManualRecord {
+  afterMessageId: string | null;
+  afterVariantId?: string;
+  afterContentHash?: string;
+  record: RecordDraft;
+  at: number;
+  provisional?: string;
+  convergenceWorldKey?: string;
+  /** M27: idempotency key for Living World cross-world relation edges (atomic rollback on rewind/delete). */
+  convergenceRippleId?: string;
+}
 
 export interface Fences {
   cardStamp?: string;
@@ -487,3 +497,5 @@ export type FactDeltaT = FactDelta;
 
 export type { LivingWorldMode, LivingWorldState, LivingWorldCache } from './living-world';
 export type { ConvergenceConfig, ConvergenceWorld, ConvergenceLink, ConvergenceLinkKind, ConvergenceTiming, CalendarAlignMode, CalendarAlignSpec } from '../domain/world-convergence';
+export type { ImpactRadius, CrossWorldRipple } from '../domain/world-ripples';
+export type { WorldHeatTier, WorldSchedulePlan } from './world-scheduler';

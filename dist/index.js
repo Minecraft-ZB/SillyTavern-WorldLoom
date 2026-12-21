@@ -25698,7 +25698,7 @@ function validate98(data, { instancePath = "", parentData, parentDataProperty, r
 }
 validate98.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var living_world = validate99;
-var schema143 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:living_world", "title": "Canon Engine task output: living_world", "type": "object", "properties": { "pulses": { "type": "array", "maxItems": 7, "items": { "type": "object", "properties": { "op": { "enum": ["advance", "spawn", "resolve", "expire"] }, "id": { "type": "string", "minLength": 1, "maxLength": 64 }, "stage": { "enum": ["brewing", "foreshadowed", "escalating", "resolved", "archived"] }, "topic_label": { "type": "string", "minLength": 1, "maxLength": 80 }, "entity_ids": { "type": "array", "maxItems": 8, "items": { "type": "string" } }, "place_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "org_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "secret_truth": { "type": "string", "minLength": 1, "maxLength": 280 }, "circle_scoped": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "medium": { "type": "string", "minLength": 1, "maxLength": 32 }, "headline": { "type": "string", "minLength": 1, "maxLength": 80 }, "summary": { "type": "string", "minLength": 1, "maxLength": 220 }, "access": { "type": "object", "properties": { "org_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "place_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "contact_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "role_keywords": { "type": "array", "maxItems": 4, "items": { "type": "string" } } }, "additionalProperties": false }, "anonymous": { "type": "boolean" }, "unverified": { "type": "boolean" } }, "required": ["medium", "headline", "summary", "access"], "additionalProperties": false }] }, "public_open": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "medium": { "type": "string", "minLength": 1, "maxLength": 32 }, "public_basis": { "type": "string", "minLength": 1, "maxLength": 80 }, "headline": { "type": "string", "minLength": 1, "maxLength": 80 }, "summary": { "type": "string", "minLength": 1, "maxLength": 220 }, "scheduled_time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer", "minimum": 1 }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "anonymous": { "type": "boolean" }, "unverified": { "type": "boolean" } }, "required": ["medium", "public_basis", "headline", "summary", "scheduled_time"], "additionalProperties": false }] }, "expires_time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer", "minimum": 1 }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["op", "id", "stage", "topic_label", "entity_ids", "place_ids", "secret_truth", "circle_scoped", "public_open", "expires_time"], "additionalProperties": false } }, "agendas": { "type": "array", "maxItems": 5, "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1 }, "goal": { "type": "string", "minLength": 1, "maxLength": 140 }, "progress": { "type": "string", "minLength": 1, "maxLength": 160 }, "next_move": { "type": "string", "minLength": 1, "maxLength": 140 }, "expected_beat": { "type": "string", "minLength": 1, "maxLength": 140 }, "public_summary": { "type": ["string", "null"], "maxLength": 140 }, "private_plan": { "type": "string", "maxLength": 160 }, "location_id": { "type": ["string", "null"] } }, "required": ["entity_id", "goal", "progress", "next_move", "expected_beat", "public_summary", "private_plan", "location_id"], "additionalProperties": false } } }, "required": ["pulses", "agendas"], "additionalProperties": false };
+var schema143 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:living_world", "title": "Canon Engine task output: living_world", "type": "object", "properties": { "pulses": { "type": "array", "maxItems": 7, "items": { "type": "object", "properties": { "op": { "enum": ["advance", "spawn", "resolve", "expire"] }, "id": { "type": "string", "minLength": 1, "maxLength": 64 }, "stage": { "enum": ["brewing", "foreshadowed", "escalating", "resolved", "archived"] }, "topic_label": { "type": "string", "minLength": 1, "maxLength": 80 }, "entity_ids": { "type": "array", "maxItems": 8, "items": { "type": "string" } }, "place_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "org_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "secret_truth": { "type": "string", "minLength": 1, "maxLength": 280 }, "circle_scoped": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "medium": { "type": "string", "minLength": 1, "maxLength": 32 }, "headline": { "type": "string", "minLength": 1, "maxLength": 80 }, "summary": { "type": "string", "minLength": 1, "maxLength": 220 }, "access": { "type": "object", "properties": { "org_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "place_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "contact_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "role_keywords": { "type": "array", "maxItems": 4, "items": { "type": "string" } } }, "additionalProperties": false }, "anonymous": { "type": "boolean" }, "unverified": { "type": "boolean" } }, "required": ["medium", "headline", "summary", "access"], "additionalProperties": false }] }, "public_open": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "medium": { "type": "string", "minLength": 1, "maxLength": 32 }, "public_basis": { "type": "string", "minLength": 1, "maxLength": 80 }, "headline": { "type": "string", "minLength": 1, "maxLength": 80 }, "summary": { "type": "string", "minLength": 1, "maxLength": 220 }, "scheduled_time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer", "minimum": 1 }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "anonymous": { "type": "boolean" }, "unverified": { "type": "boolean" } }, "required": ["medium", "public_basis", "headline", "summary", "scheduled_time"], "additionalProperties": false }] }, "expires_time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer", "minimum": 1 }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "source_ripple_id": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 80 }] } }, "required": ["op", "id", "stage", "topic_label", "entity_ids", "place_ids", "secret_truth", "circle_scoped", "public_open", "expires_time"], "additionalProperties": false } }, "agendas": { "type": "array", "maxItems": 5, "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1 }, "goal": { "type": "string", "minLength": 1, "maxLength": 140 }, "progress": { "type": "string", "minLength": 1, "maxLength": 160 }, "next_move": { "type": "string", "minLength": 1, "maxLength": 140 }, "expected_beat": { "type": "string", "minLength": 1, "maxLength": 140 }, "public_summary": { "type": ["string", "null"], "maxLength": 140 }, "private_plan": { "type": "string", "maxLength": 160 }, "location_id": { "type": ["string", "null"] } }, "required": ["entity_id", "goal", "progress", "next_move", "expected_beat", "public_summary", "private_plan", "location_id"], "additionalProperties": false } }, "cross_relations": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "a": { "type": "string", "minLength": 1, "maxLength": 80 }, "b": { "type": "string", "minLength": 1, "maxLength": 80 }, "relation": { "type": "string", "minLength": 1, "maxLength": 160 }, "view_a": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 160 }] }, "view_b": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 160 }] }, "source_ripple_id": { "type": "string", "minLength": 1, "maxLength": 80 } }, "required": ["a", "b", "relation", "source_ripple_id"], "additionalProperties": false } } }, "required": ["pulses", "agendas"], "additionalProperties": false };
 function validate99(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
@@ -25730,7 +25730,7 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
       errors2++;
     }
     for (const key0 in data) {
-      if (!(key0 === "pulses" || key0 === "agendas")) {
+      if (!(key0 === "pulses" || key0 === "agendas" || key0 === "cross_relations")) {
         const err2 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err2];
@@ -27008,89 +27008,122 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
                 }
               }
             }
+            if (data1.source_ripple_id !== void 0) {
+              let data41 = data1.source_ripple_id;
+              const _errs105 = errors2;
+              let valid27 = false;
+              let passing4 = null;
+              const _errs106 = errors2;
+              if (data41 !== null) {
+                const err113 = { instancePath: instancePath + "/pulses/" + i0 + "/source_ripple_id", schemaPath: "#/properties/pulses/items/properties/source_ripple_id/oneOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err113];
+                } else {
+                  vErrors.push(err113);
+                }
+                errors2++;
+              }
+              var _valid4 = _errs106 === errors2;
+              if (_valid4) {
+                valid27 = true;
+                passing4 = 0;
+              }
+              const _errs108 = errors2;
+              if (typeof data41 === "string") {
+                if (func2(data41) > 80) {
+                  const err114 = { instancePath: instancePath + "/pulses/" + i0 + "/source_ripple_id", schemaPath: "#/properties/pulses/items/properties/source_ripple_id/oneOf/1/maxLength", keyword: "maxLength", params: { limit: 80 }, message: "must NOT have more than 80 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err114];
+                  } else {
+                    vErrors.push(err114);
+                  }
+                  errors2++;
+                }
+                if (func2(data41) < 1) {
+                  const err115 = { instancePath: instancePath + "/pulses/" + i0 + "/source_ripple_id", schemaPath: "#/properties/pulses/items/properties/source_ripple_id/oneOf/1/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err115];
+                  } else {
+                    vErrors.push(err115);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err116 = { instancePath: instancePath + "/pulses/" + i0 + "/source_ripple_id", schemaPath: "#/properties/pulses/items/properties/source_ripple_id/oneOf/1/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err116];
+                } else {
+                  vErrors.push(err116);
+                }
+                errors2++;
+              }
+              var _valid4 = _errs108 === errors2;
+              if (_valid4 && valid27) {
+                valid27 = false;
+                passing4 = [passing4, 1];
+              } else {
+                if (_valid4) {
+                  valid27 = true;
+                  passing4 = 1;
+                }
+              }
+              if (!valid27) {
+                const err117 = { instancePath: instancePath + "/pulses/" + i0 + "/source_ripple_id", schemaPath: "#/properties/pulses/items/properties/source_ripple_id/oneOf", keyword: "oneOf", params: { passingSchemas: passing4 }, message: "must match exactly one schema in oneOf" };
+                if (vErrors === null) {
+                  vErrors = [err117];
+                } else {
+                  vErrors.push(err117);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs105;
+                if (vErrors !== null) {
+                  if (_errs105) {
+                    vErrors.length = _errs105;
+                  } else {
+                    vErrors = null;
+                  }
+                }
+              }
+            }
           } else {
-            const err113 = { instancePath: instancePath + "/pulses/" + i0, schemaPath: "#/properties/pulses/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            const err118 = { instancePath: instancePath + "/pulses/" + i0, schemaPath: "#/properties/pulses/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
             if (vErrors === null) {
-              vErrors = [err113];
+              vErrors = [err118];
             } else {
-              vErrors.push(err113);
+              vErrors.push(err118);
             }
             errors2++;
           }
         }
       } else {
-        const err114 = { instancePath: instancePath + "/pulses", schemaPath: "#/properties/pulses/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        const err119 = { instancePath: instancePath + "/pulses", schemaPath: "#/properties/pulses/type", keyword: "type", params: { type: "array" }, message: "must be array" };
         if (vErrors === null) {
-          vErrors = [err114];
+          vErrors = [err119];
         } else {
-          vErrors.push(err114);
+          vErrors.push(err119);
         }
         errors2++;
       }
     }
     if (data.agendas !== void 0) {
-      let data41 = data.agendas;
-      if (Array.isArray(data41)) {
-        if (data41.length > 5) {
-          const err115 = { instancePath: instancePath + "/agendas", schemaPath: "#/properties/agendas/maxItems", keyword: "maxItems", params: { limit: 5 }, message: "must NOT have more than 5 items" };
+      let data42 = data.agendas;
+      if (Array.isArray(data42)) {
+        if (data42.length > 5) {
+          const err120 = { instancePath: instancePath + "/agendas", schemaPath: "#/properties/agendas/maxItems", keyword: "maxItems", params: { limit: 5 }, message: "must NOT have more than 5 items" };
           if (vErrors === null) {
-            vErrors = [err115];
+            vErrors = [err120];
           } else {
-            vErrors.push(err115);
+            vErrors.push(err120);
           }
           errors2++;
         }
-        const len8 = data41.length;
+        const len8 = data42.length;
         for (let i8 = 0; i8 < len8; i8++) {
-          let data42 = data41[i8];
-          if (data42 && typeof data42 == "object" && !Array.isArray(data42)) {
-            if (data42.entity_id === void 0) {
-              const err116 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "entity_id" }, message: "must have required property 'entity_id'" };
-              if (vErrors === null) {
-                vErrors = [err116];
-              } else {
-                vErrors.push(err116);
-              }
-              errors2++;
-            }
-            if (data42.goal === void 0) {
-              const err117 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "goal" }, message: "must have required property 'goal'" };
-              if (vErrors === null) {
-                vErrors = [err117];
-              } else {
-                vErrors.push(err117);
-              }
-              errors2++;
-            }
-            if (data42.progress === void 0) {
-              const err118 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "progress" }, message: "must have required property 'progress'" };
-              if (vErrors === null) {
-                vErrors = [err118];
-              } else {
-                vErrors.push(err118);
-              }
-              errors2++;
-            }
-            if (data42.next_move === void 0) {
-              const err119 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "next_move" }, message: "must have required property 'next_move'" };
-              if (vErrors === null) {
-                vErrors = [err119];
-              } else {
-                vErrors.push(err119);
-              }
-              errors2++;
-            }
-            if (data42.expected_beat === void 0) {
-              const err120 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "expected_beat" }, message: "must have required property 'expected_beat'" };
-              if (vErrors === null) {
-                vErrors = [err120];
-              } else {
-                vErrors.push(err120);
-              }
-              errors2++;
-            }
-            if (data42.public_summary === void 0) {
-              const err121 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "public_summary" }, message: "must have required property 'public_summary'" };
+          let data43 = data42[i8];
+          if (data43 && typeof data43 == "object" && !Array.isArray(data43)) {
+            if (data43.entity_id === void 0) {
+              const err121 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "entity_id" }, message: "must have required property 'entity_id'" };
               if (vErrors === null) {
                 vErrors = [err121];
               } else {
@@ -27098,8 +27131,8 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
               }
               errors2++;
             }
-            if (data42.private_plan === void 0) {
-              const err122 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "private_plan" }, message: "must have required property 'private_plan'" };
+            if (data43.goal === void 0) {
+              const err122 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "goal" }, message: "must have required property 'goal'" };
               if (vErrors === null) {
                 vErrors = [err122];
               } else {
@@ -27107,8 +27140,8 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
               }
               errors2++;
             }
-            if (data42.location_id === void 0) {
-              const err123 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "location_id" }, message: "must have required property 'location_id'" };
+            if (data43.progress === void 0) {
+              const err123 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "progress" }, message: "must have required property 'progress'" };
               if (vErrors === null) {
                 vErrors = [err123];
               } else {
@@ -27116,62 +27149,54 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
               }
               errors2++;
             }
-            for (const key7 in data42) {
+            if (data43.next_move === void 0) {
+              const err124 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "next_move" }, message: "must have required property 'next_move'" };
+              if (vErrors === null) {
+                vErrors = [err124];
+              } else {
+                vErrors.push(err124);
+              }
+              errors2++;
+            }
+            if (data43.expected_beat === void 0) {
+              const err125 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "expected_beat" }, message: "must have required property 'expected_beat'" };
+              if (vErrors === null) {
+                vErrors = [err125];
+              } else {
+                vErrors.push(err125);
+              }
+              errors2++;
+            }
+            if (data43.public_summary === void 0) {
+              const err126 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "public_summary" }, message: "must have required property 'public_summary'" };
+              if (vErrors === null) {
+                vErrors = [err126];
+              } else {
+                vErrors.push(err126);
+              }
+              errors2++;
+            }
+            if (data43.private_plan === void 0) {
+              const err127 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "private_plan" }, message: "must have required property 'private_plan'" };
+              if (vErrors === null) {
+                vErrors = [err127];
+              } else {
+                vErrors.push(err127);
+              }
+              errors2++;
+            }
+            if (data43.location_id === void 0) {
+              const err128 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/required", keyword: "required", params: { missingProperty: "location_id" }, message: "must have required property 'location_id'" };
+              if (vErrors === null) {
+                vErrors = [err128];
+              } else {
+                vErrors.push(err128);
+              }
+              errors2++;
+            }
+            for (const key7 in data43) {
               if (!(key7 === "entity_id" || key7 === "goal" || key7 === "progress" || key7 === "next_move" || key7 === "expected_beat" || key7 === "public_summary" || key7 === "private_plan" || key7 === "location_id")) {
-                const err124 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key7 }, message: "must NOT have additional properties" };
-                if (vErrors === null) {
-                  vErrors = [err124];
-                } else {
-                  vErrors.push(err124);
-                }
-                errors2++;
-              }
-            }
-            if (data42.entity_id !== void 0) {
-              let data43 = data42.entity_id;
-              if (typeof data43 === "string") {
-                if (func2(data43) < 1) {
-                  const err125 = { instancePath: instancePath + "/agendas/" + i8 + "/entity_id", schemaPath: "#/properties/agendas/items/properties/entity_id/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err125];
-                  } else {
-                    vErrors.push(err125);
-                  }
-                  errors2++;
-                }
-              } else {
-                const err126 = { instancePath: instancePath + "/agendas/" + i8 + "/entity_id", schemaPath: "#/properties/agendas/items/properties/entity_id/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-                if (vErrors === null) {
-                  vErrors = [err126];
-                } else {
-                  vErrors.push(err126);
-                }
-                errors2++;
-              }
-            }
-            if (data42.goal !== void 0) {
-              let data44 = data42.goal;
-              if (typeof data44 === "string") {
-                if (func2(data44) > 140) {
-                  const err127 = { instancePath: instancePath + "/agendas/" + i8 + "/goal", schemaPath: "#/properties/agendas/items/properties/goal/maxLength", keyword: "maxLength", params: { limit: 140 }, message: "must NOT have more than 140 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err127];
-                  } else {
-                    vErrors.push(err127);
-                  }
-                  errors2++;
-                }
-                if (func2(data44) < 1) {
-                  const err128 = { instancePath: instancePath + "/agendas/" + i8 + "/goal", schemaPath: "#/properties/agendas/items/properties/goal/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err128];
-                  } else {
-                    vErrors.push(err128);
-                  }
-                  errors2++;
-                }
-              } else {
-                const err129 = { instancePath: instancePath + "/agendas/" + i8 + "/goal", schemaPath: "#/properties/agendas/items/properties/goal/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err129 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key7 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
                   vErrors = [err129];
                 } else {
@@ -27180,11 +27205,11 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
                 errors2++;
               }
             }
-            if (data42.progress !== void 0) {
-              let data45 = data42.progress;
-              if (typeof data45 === "string") {
-                if (func2(data45) > 160) {
-                  const err130 = { instancePath: instancePath + "/agendas/" + i8 + "/progress", schemaPath: "#/properties/agendas/items/properties/progress/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+            if (data43.entity_id !== void 0) {
+              let data44 = data43.entity_id;
+              if (typeof data44 === "string") {
+                if (func2(data44) < 1) {
+                  const err130 = { instancePath: instancePath + "/agendas/" + i8 + "/entity_id", schemaPath: "#/properties/agendas/items/properties/entity_id/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
                   if (vErrors === null) {
                     vErrors = [err130];
                   } else {
@@ -27192,30 +27217,30 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
                   }
                   errors2++;
                 }
-                if (func2(data45) < 1) {
-                  const err131 = { instancePath: instancePath + "/agendas/" + i8 + "/progress", schemaPath: "#/properties/agendas/items/properties/progress/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err131];
-                  } else {
-                    vErrors.push(err131);
-                  }
-                  errors2++;
-                }
               } else {
-                const err132 = { instancePath: instancePath + "/agendas/" + i8 + "/progress", schemaPath: "#/properties/agendas/items/properties/progress/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err131 = { instancePath: instancePath + "/agendas/" + i8 + "/entity_id", schemaPath: "#/properties/agendas/items/properties/entity_id/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
-                  vErrors = [err132];
+                  vErrors = [err131];
                 } else {
-                  vErrors.push(err132);
+                  vErrors.push(err131);
                 }
                 errors2++;
               }
             }
-            if (data42.next_move !== void 0) {
-              let data46 = data42.next_move;
-              if (typeof data46 === "string") {
-                if (func2(data46) > 140) {
-                  const err133 = { instancePath: instancePath + "/agendas/" + i8 + "/next_move", schemaPath: "#/properties/agendas/items/properties/next_move/maxLength", keyword: "maxLength", params: { limit: 140 }, message: "must NOT have more than 140 characters" };
+            if (data43.goal !== void 0) {
+              let data45 = data43.goal;
+              if (typeof data45 === "string") {
+                if (func2(data45) > 140) {
+                  const err132 = { instancePath: instancePath + "/agendas/" + i8 + "/goal", schemaPath: "#/properties/agendas/items/properties/goal/maxLength", keyword: "maxLength", params: { limit: 140 }, message: "must NOT have more than 140 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err132];
+                  } else {
+                    vErrors.push(err132);
+                  }
+                  errors2++;
+                }
+                if (func2(data45) < 1) {
+                  const err133 = { instancePath: instancePath + "/agendas/" + i8 + "/goal", schemaPath: "#/properties/agendas/items/properties/goal/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
                   if (vErrors === null) {
                     vErrors = [err133];
                   } else {
@@ -27223,30 +27248,30 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
                   }
                   errors2++;
                 }
-                if (func2(data46) < 1) {
-                  const err134 = { instancePath: instancePath + "/agendas/" + i8 + "/next_move", schemaPath: "#/properties/agendas/items/properties/next_move/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err134];
-                  } else {
-                    vErrors.push(err134);
-                  }
-                  errors2++;
-                }
               } else {
-                const err135 = { instancePath: instancePath + "/agendas/" + i8 + "/next_move", schemaPath: "#/properties/agendas/items/properties/next_move/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err134 = { instancePath: instancePath + "/agendas/" + i8 + "/goal", schemaPath: "#/properties/agendas/items/properties/goal/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
-                  vErrors = [err135];
+                  vErrors = [err134];
                 } else {
-                  vErrors.push(err135);
+                  vErrors.push(err134);
                 }
                 errors2++;
               }
             }
-            if (data42.expected_beat !== void 0) {
-              let data47 = data42.expected_beat;
-              if (typeof data47 === "string") {
-                if (func2(data47) > 140) {
-                  const err136 = { instancePath: instancePath + "/agendas/" + i8 + "/expected_beat", schemaPath: "#/properties/agendas/items/properties/expected_beat/maxLength", keyword: "maxLength", params: { limit: 140 }, message: "must NOT have more than 140 characters" };
+            if (data43.progress !== void 0) {
+              let data46 = data43.progress;
+              if (typeof data46 === "string") {
+                if (func2(data46) > 160) {
+                  const err135 = { instancePath: instancePath + "/agendas/" + i8 + "/progress", schemaPath: "#/properties/agendas/items/properties/progress/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err135];
+                  } else {
+                    vErrors.push(err135);
+                  }
+                  errors2++;
+                }
+                if (func2(data46) < 1) {
+                  const err136 = { instancePath: instancePath + "/agendas/" + i8 + "/progress", schemaPath: "#/properties/agendas/items/properties/progress/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
                   if (vErrors === null) {
                     vErrors = [err136];
                   } else {
@@ -27254,53 +27279,52 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
                   }
                   errors2++;
                 }
-                if (func2(data47) < 1) {
-                  const err137 = { instancePath: instancePath + "/agendas/" + i8 + "/expected_beat", schemaPath: "#/properties/agendas/items/properties/expected_beat/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+              } else {
+                const err137 = { instancePath: instancePath + "/agendas/" + i8 + "/progress", schemaPath: "#/properties/agendas/items/properties/progress/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err137];
+                } else {
+                  vErrors.push(err137);
+                }
+                errors2++;
+              }
+            }
+            if (data43.next_move !== void 0) {
+              let data47 = data43.next_move;
+              if (typeof data47 === "string") {
+                if (func2(data47) > 140) {
+                  const err138 = { instancePath: instancePath + "/agendas/" + i8 + "/next_move", schemaPath: "#/properties/agendas/items/properties/next_move/maxLength", keyword: "maxLength", params: { limit: 140 }, message: "must NOT have more than 140 characters" };
                   if (vErrors === null) {
-                    vErrors = [err137];
+                    vErrors = [err138];
                   } else {
-                    vErrors.push(err137);
+                    vErrors.push(err138);
+                  }
+                  errors2++;
+                }
+                if (func2(data47) < 1) {
+                  const err139 = { instancePath: instancePath + "/agendas/" + i8 + "/next_move", schemaPath: "#/properties/agendas/items/properties/next_move/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err139];
+                  } else {
+                    vErrors.push(err139);
                   }
                   errors2++;
                 }
               } else {
-                const err138 = { instancePath: instancePath + "/agendas/" + i8 + "/expected_beat", schemaPath: "#/properties/agendas/items/properties/expected_beat/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err140 = { instancePath: instancePath + "/agendas/" + i8 + "/next_move", schemaPath: "#/properties/agendas/items/properties/next_move/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
-                  vErrors = [err138];
+                  vErrors = [err140];
                 } else {
-                  vErrors.push(err138);
+                  vErrors.push(err140);
                 }
                 errors2++;
               }
             }
-            if (data42.public_summary !== void 0) {
-              let data48 = data42.public_summary;
-              if (typeof data48 !== "string" && data48 !== null) {
-                const err139 = { instancePath: instancePath + "/agendas/" + i8 + "/public_summary", schemaPath: "#/properties/agendas/items/properties/public_summary/type", keyword: "type", params: { type: schema143.properties.agendas.items.properties.public_summary.type }, message: "must be string,null" };
-                if (vErrors === null) {
-                  vErrors = [err139];
-                } else {
-                  vErrors.push(err139);
-                }
-                errors2++;
-              }
+            if (data43.expected_beat !== void 0) {
+              let data48 = data43.expected_beat;
               if (typeof data48 === "string") {
                 if (func2(data48) > 140) {
-                  const err140 = { instancePath: instancePath + "/agendas/" + i8 + "/public_summary", schemaPath: "#/properties/agendas/items/properties/public_summary/maxLength", keyword: "maxLength", params: { limit: 140 }, message: "must NOT have more than 140 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err140];
-                  } else {
-                    vErrors.push(err140);
-                  }
-                  errors2++;
-                }
-              }
-            }
-            if (data42.private_plan !== void 0) {
-              let data49 = data42.private_plan;
-              if (typeof data49 === "string") {
-                if (func2(data49) > 160) {
-                  const err141 = { instancePath: instancePath + "/agendas/" + i8 + "/private_plan", schemaPath: "#/properties/agendas/items/properties/private_plan/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  const err141 = { instancePath: instancePath + "/agendas/" + i8 + "/expected_beat", schemaPath: "#/properties/agendas/items/properties/expected_beat/maxLength", keyword: "maxLength", params: { limit: 140 }, message: "must NOT have more than 140 characters" };
                   if (vErrors === null) {
                     vErrors = [err141];
                   } else {
@@ -27308,20 +27332,17 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
                   }
                   errors2++;
                 }
-              } else {
-                const err142 = { instancePath: instancePath + "/agendas/" + i8 + "/private_plan", schemaPath: "#/properties/agendas/items/properties/private_plan/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-                if (vErrors === null) {
-                  vErrors = [err142];
-                } else {
-                  vErrors.push(err142);
+                if (func2(data48) < 1) {
+                  const err142 = { instancePath: instancePath + "/agendas/" + i8 + "/expected_beat", schemaPath: "#/properties/agendas/items/properties/expected_beat/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err142];
+                  } else {
+                    vErrors.push(err142);
+                  }
+                  errors2++;
                 }
-                errors2++;
-              }
-            }
-            if (data42.location_id !== void 0) {
-              let data50 = data42.location_id;
-              if (typeof data50 !== "string" && data50 !== null) {
-                const err143 = { instancePath: instancePath + "/agendas/" + i8 + "/location_id", schemaPath: "#/properties/agendas/items/properties/location_id/type", keyword: "type", params: { type: schema143.properties.agendas.items.properties.location_id.type }, message: "must be string,null" };
+              } else {
+                const err143 = { instancePath: instancePath + "/agendas/" + i8 + "/expected_beat", schemaPath: "#/properties/agendas/items/properties/expected_beat/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
                   vErrors = [err143];
                 } else {
@@ -27330,32 +27351,434 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
                 errors2++;
               }
             }
+            if (data43.public_summary !== void 0) {
+              let data49 = data43.public_summary;
+              if (typeof data49 !== "string" && data49 !== null) {
+                const err144 = { instancePath: instancePath + "/agendas/" + i8 + "/public_summary", schemaPath: "#/properties/agendas/items/properties/public_summary/type", keyword: "type", params: { type: schema143.properties.agendas.items.properties.public_summary.type }, message: "must be string,null" };
+                if (vErrors === null) {
+                  vErrors = [err144];
+                } else {
+                  vErrors.push(err144);
+                }
+                errors2++;
+              }
+              if (typeof data49 === "string") {
+                if (func2(data49) > 140) {
+                  const err145 = { instancePath: instancePath + "/agendas/" + i8 + "/public_summary", schemaPath: "#/properties/agendas/items/properties/public_summary/maxLength", keyword: "maxLength", params: { limit: 140 }, message: "must NOT have more than 140 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err145];
+                  } else {
+                    vErrors.push(err145);
+                  }
+                  errors2++;
+                }
+              }
+            }
+            if (data43.private_plan !== void 0) {
+              let data50 = data43.private_plan;
+              if (typeof data50 === "string") {
+                if (func2(data50) > 160) {
+                  const err146 = { instancePath: instancePath + "/agendas/" + i8 + "/private_plan", schemaPath: "#/properties/agendas/items/properties/private_plan/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err146];
+                  } else {
+                    vErrors.push(err146);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err147 = { instancePath: instancePath + "/agendas/" + i8 + "/private_plan", schemaPath: "#/properties/agendas/items/properties/private_plan/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err147];
+                } else {
+                  vErrors.push(err147);
+                }
+                errors2++;
+              }
+            }
+            if (data43.location_id !== void 0) {
+              let data51 = data43.location_id;
+              if (typeof data51 !== "string" && data51 !== null) {
+                const err148 = { instancePath: instancePath + "/agendas/" + i8 + "/location_id", schemaPath: "#/properties/agendas/items/properties/location_id/type", keyword: "type", params: { type: schema143.properties.agendas.items.properties.location_id.type }, message: "must be string,null" };
+                if (vErrors === null) {
+                  vErrors = [err148];
+                } else {
+                  vErrors.push(err148);
+                }
+                errors2++;
+              }
+            }
           } else {
-            const err144 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            const err149 = { instancePath: instancePath + "/agendas/" + i8, schemaPath: "#/properties/agendas/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
             if (vErrors === null) {
-              vErrors = [err144];
+              vErrors = [err149];
             } else {
-              vErrors.push(err144);
+              vErrors.push(err149);
             }
             errors2++;
           }
         }
       } else {
-        const err145 = { instancePath: instancePath + "/agendas", schemaPath: "#/properties/agendas/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        const err150 = { instancePath: instancePath + "/agendas", schemaPath: "#/properties/agendas/type", keyword: "type", params: { type: "array" }, message: "must be array" };
         if (vErrors === null) {
-          vErrors = [err145];
+          vErrors = [err150];
         } else {
-          vErrors.push(err145);
+          vErrors.push(err150);
+        }
+        errors2++;
+      }
+    }
+    if (data.cross_relations !== void 0) {
+      let data52 = data.cross_relations;
+      if (Array.isArray(data52)) {
+        if (data52.length > 2) {
+          const err151 = { instancePath: instancePath + "/cross_relations", schemaPath: "#/properties/cross_relations/maxItems", keyword: "maxItems", params: { limit: 2 }, message: "must NOT have more than 2 items" };
+          if (vErrors === null) {
+            vErrors = [err151];
+          } else {
+            vErrors.push(err151);
+          }
+          errors2++;
+        }
+        const len9 = data52.length;
+        for (let i9 = 0; i9 < len9; i9++) {
+          let data53 = data52[i9];
+          if (data53 && typeof data53 == "object" && !Array.isArray(data53)) {
+            if (data53.a === void 0) {
+              const err152 = { instancePath: instancePath + "/cross_relations/" + i9, schemaPath: "#/properties/cross_relations/items/required", keyword: "required", params: { missingProperty: "a" }, message: "must have required property 'a'" };
+              if (vErrors === null) {
+                vErrors = [err152];
+              } else {
+                vErrors.push(err152);
+              }
+              errors2++;
+            }
+            if (data53.b === void 0) {
+              const err153 = { instancePath: instancePath + "/cross_relations/" + i9, schemaPath: "#/properties/cross_relations/items/required", keyword: "required", params: { missingProperty: "b" }, message: "must have required property 'b'" };
+              if (vErrors === null) {
+                vErrors = [err153];
+              } else {
+                vErrors.push(err153);
+              }
+              errors2++;
+            }
+            if (data53.relation === void 0) {
+              const err154 = { instancePath: instancePath + "/cross_relations/" + i9, schemaPath: "#/properties/cross_relations/items/required", keyword: "required", params: { missingProperty: "relation" }, message: "must have required property 'relation'" };
+              if (vErrors === null) {
+                vErrors = [err154];
+              } else {
+                vErrors.push(err154);
+              }
+              errors2++;
+            }
+            if (data53.source_ripple_id === void 0) {
+              const err155 = { instancePath: instancePath + "/cross_relations/" + i9, schemaPath: "#/properties/cross_relations/items/required", keyword: "required", params: { missingProperty: "source_ripple_id" }, message: "must have required property 'source_ripple_id'" };
+              if (vErrors === null) {
+                vErrors = [err155];
+              } else {
+                vErrors.push(err155);
+              }
+              errors2++;
+            }
+            for (const key8 in data53) {
+              if (!(key8 === "a" || key8 === "b" || key8 === "relation" || key8 === "view_a" || key8 === "view_b" || key8 === "source_ripple_id")) {
+                const err156 = { instancePath: instancePath + "/cross_relations/" + i9, schemaPath: "#/properties/cross_relations/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key8 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                  vErrors = [err156];
+                } else {
+                  vErrors.push(err156);
+                }
+                errors2++;
+              }
+            }
+            if (data53.a !== void 0) {
+              let data54 = data53.a;
+              if (typeof data54 === "string") {
+                if (func2(data54) > 80) {
+                  const err157 = { instancePath: instancePath + "/cross_relations/" + i9 + "/a", schemaPath: "#/properties/cross_relations/items/properties/a/maxLength", keyword: "maxLength", params: { limit: 80 }, message: "must NOT have more than 80 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err157];
+                  } else {
+                    vErrors.push(err157);
+                  }
+                  errors2++;
+                }
+                if (func2(data54) < 1) {
+                  const err158 = { instancePath: instancePath + "/cross_relations/" + i9 + "/a", schemaPath: "#/properties/cross_relations/items/properties/a/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err158];
+                  } else {
+                    vErrors.push(err158);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err159 = { instancePath: instancePath + "/cross_relations/" + i9 + "/a", schemaPath: "#/properties/cross_relations/items/properties/a/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err159];
+                } else {
+                  vErrors.push(err159);
+                }
+                errors2++;
+              }
+            }
+            if (data53.b !== void 0) {
+              let data55 = data53.b;
+              if (typeof data55 === "string") {
+                if (func2(data55) > 80) {
+                  const err160 = { instancePath: instancePath + "/cross_relations/" + i9 + "/b", schemaPath: "#/properties/cross_relations/items/properties/b/maxLength", keyword: "maxLength", params: { limit: 80 }, message: "must NOT have more than 80 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err160];
+                  } else {
+                    vErrors.push(err160);
+                  }
+                  errors2++;
+                }
+                if (func2(data55) < 1) {
+                  const err161 = { instancePath: instancePath + "/cross_relations/" + i9 + "/b", schemaPath: "#/properties/cross_relations/items/properties/b/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err161];
+                  } else {
+                    vErrors.push(err161);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err162 = { instancePath: instancePath + "/cross_relations/" + i9 + "/b", schemaPath: "#/properties/cross_relations/items/properties/b/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err162];
+                } else {
+                  vErrors.push(err162);
+                }
+                errors2++;
+              }
+            }
+            if (data53.relation !== void 0) {
+              let data56 = data53.relation;
+              if (typeof data56 === "string") {
+                if (func2(data56) > 160) {
+                  const err163 = { instancePath: instancePath + "/cross_relations/" + i9 + "/relation", schemaPath: "#/properties/cross_relations/items/properties/relation/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err163];
+                  } else {
+                    vErrors.push(err163);
+                  }
+                  errors2++;
+                }
+                if (func2(data56) < 1) {
+                  const err164 = { instancePath: instancePath + "/cross_relations/" + i9 + "/relation", schemaPath: "#/properties/cross_relations/items/properties/relation/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err164];
+                  } else {
+                    vErrors.push(err164);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err165 = { instancePath: instancePath + "/cross_relations/" + i9 + "/relation", schemaPath: "#/properties/cross_relations/items/properties/relation/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err165];
+                } else {
+                  vErrors.push(err165);
+                }
+                errors2++;
+              }
+            }
+            if (data53.view_a !== void 0) {
+              let data57 = data53.view_a;
+              const _errs143 = errors2;
+              let valid34 = false;
+              let passing5 = null;
+              const _errs144 = errors2;
+              if (data57 !== null) {
+                const err166 = { instancePath: instancePath + "/cross_relations/" + i9 + "/view_a", schemaPath: "#/properties/cross_relations/items/properties/view_a/oneOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err166];
+                } else {
+                  vErrors.push(err166);
+                }
+                errors2++;
+              }
+              var _valid5 = _errs144 === errors2;
+              if (_valid5) {
+                valid34 = true;
+                passing5 = 0;
+              }
+              const _errs146 = errors2;
+              if (typeof data57 === "string") {
+                if (func2(data57) > 160) {
+                  const err167 = { instancePath: instancePath + "/cross_relations/" + i9 + "/view_a", schemaPath: "#/properties/cross_relations/items/properties/view_a/oneOf/1/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err167];
+                  } else {
+                    vErrors.push(err167);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err168 = { instancePath: instancePath + "/cross_relations/" + i9 + "/view_a", schemaPath: "#/properties/cross_relations/items/properties/view_a/oneOf/1/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err168];
+                } else {
+                  vErrors.push(err168);
+                }
+                errors2++;
+              }
+              var _valid5 = _errs146 === errors2;
+              if (_valid5 && valid34) {
+                valid34 = false;
+                passing5 = [passing5, 1];
+              } else {
+                if (_valid5) {
+                  valid34 = true;
+                  passing5 = 1;
+                }
+              }
+              if (!valid34) {
+                const err169 = { instancePath: instancePath + "/cross_relations/" + i9 + "/view_a", schemaPath: "#/properties/cross_relations/items/properties/view_a/oneOf", keyword: "oneOf", params: { passingSchemas: passing5 }, message: "must match exactly one schema in oneOf" };
+                if (vErrors === null) {
+                  vErrors = [err169];
+                } else {
+                  vErrors.push(err169);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs143;
+                if (vErrors !== null) {
+                  if (_errs143) {
+                    vErrors.length = _errs143;
+                  } else {
+                    vErrors = null;
+                  }
+                }
+              }
+            }
+            if (data53.view_b !== void 0) {
+              let data58 = data53.view_b;
+              const _errs149 = errors2;
+              let valid35 = false;
+              let passing6 = null;
+              const _errs150 = errors2;
+              if (data58 !== null) {
+                const err170 = { instancePath: instancePath + "/cross_relations/" + i9 + "/view_b", schemaPath: "#/properties/cross_relations/items/properties/view_b/oneOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err170];
+                } else {
+                  vErrors.push(err170);
+                }
+                errors2++;
+              }
+              var _valid6 = _errs150 === errors2;
+              if (_valid6) {
+                valid35 = true;
+                passing6 = 0;
+              }
+              const _errs152 = errors2;
+              if (typeof data58 === "string") {
+                if (func2(data58) > 160) {
+                  const err171 = { instancePath: instancePath + "/cross_relations/" + i9 + "/view_b", schemaPath: "#/properties/cross_relations/items/properties/view_b/oneOf/1/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err171];
+                  } else {
+                    vErrors.push(err171);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err172 = { instancePath: instancePath + "/cross_relations/" + i9 + "/view_b", schemaPath: "#/properties/cross_relations/items/properties/view_b/oneOf/1/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err172];
+                } else {
+                  vErrors.push(err172);
+                }
+                errors2++;
+              }
+              var _valid6 = _errs152 === errors2;
+              if (_valid6 && valid35) {
+                valid35 = false;
+                passing6 = [passing6, 1];
+              } else {
+                if (_valid6) {
+                  valid35 = true;
+                  passing6 = 1;
+                }
+              }
+              if (!valid35) {
+                const err173 = { instancePath: instancePath + "/cross_relations/" + i9 + "/view_b", schemaPath: "#/properties/cross_relations/items/properties/view_b/oneOf", keyword: "oneOf", params: { passingSchemas: passing6 }, message: "must match exactly one schema in oneOf" };
+                if (vErrors === null) {
+                  vErrors = [err173];
+                } else {
+                  vErrors.push(err173);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs149;
+                if (vErrors !== null) {
+                  if (_errs149) {
+                    vErrors.length = _errs149;
+                  } else {
+                    vErrors = null;
+                  }
+                }
+              }
+            }
+            if (data53.source_ripple_id !== void 0) {
+              let data59 = data53.source_ripple_id;
+              if (typeof data59 === "string") {
+                if (func2(data59) > 80) {
+                  const err174 = { instancePath: instancePath + "/cross_relations/" + i9 + "/source_ripple_id", schemaPath: "#/properties/cross_relations/items/properties/source_ripple_id/maxLength", keyword: "maxLength", params: { limit: 80 }, message: "must NOT have more than 80 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err174];
+                  } else {
+                    vErrors.push(err174);
+                  }
+                  errors2++;
+                }
+                if (func2(data59) < 1) {
+                  const err175 = { instancePath: instancePath + "/cross_relations/" + i9 + "/source_ripple_id", schemaPath: "#/properties/cross_relations/items/properties/source_ripple_id/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err175];
+                  } else {
+                    vErrors.push(err175);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err176 = { instancePath: instancePath + "/cross_relations/" + i9 + "/source_ripple_id", schemaPath: "#/properties/cross_relations/items/properties/source_ripple_id/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err176];
+                } else {
+                  vErrors.push(err176);
+                }
+                errors2++;
+              }
+            }
+          } else {
+            const err177 = { instancePath: instancePath + "/cross_relations/" + i9, schemaPath: "#/properties/cross_relations/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            if (vErrors === null) {
+              vErrors = [err177];
+            } else {
+              vErrors.push(err177);
+            }
+            errors2++;
+          }
+        }
+      } else {
+        const err178 = { instancePath: instancePath + "/cross_relations", schemaPath: "#/properties/cross_relations/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        if (vErrors === null) {
+          vErrors = [err178];
+        } else {
+          vErrors.push(err178);
         }
         errors2++;
       }
     }
   } else {
-    const err146 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err179 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err146];
+      vErrors = [err179];
     } else {
-      vErrors.push(err146);
+      vErrors.push(err179);
     }
     errors2++;
   }
@@ -38537,6 +38960,17 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   m26_libDuplicateNote: { zh: "\u8BE5\u4E16\u754C\u5305\u5DF2\u5728\u6BCD\u4E16\u754C\u5305\u5E93\u4E2D\uFF0C\u5DF2\u66F4\u65B0\u5176\u8BB0\u5F55\u3002", en: "This world pack is already in the library; entry updated." },
   m26_libInvalidPack: { zh: "\u8BFB\u53D6\u5386\u53F2\u5305\u5931\u8D25\uFF0C\u8BF7\u786E\u8BA4\u6587\u4EF6\u5B8C\u6574\u6709\u6548\uFF1A{reason}", en: "Could not read pack file: {reason}" },
   m26_libAlreadyMergedBadge: { zh: "\u5DF2\u662F\u5408\u5305", en: "Already merged" },
+  m26_libInCurrentBadge: { zh: "\u5DF2\u5728\u672C\u5C40", en: "In this chat" },
+  m26_guideStep1: { zh: "\u2460 \u5148\u5728\u300C\u6BCD\u4E16\u754C\u5305\u5E93\u300D\u6536\u5F55/\u5BFC\u5165\u81F3\u5C11 2 \u4E2A\u4E16\u754C", en: "\u2460 Save or import at least 2 worlds in Mother-World Library" },
+  m26_guideStep2: { zh: "\u2461 \u5207\u5230\u300C\u591A\u4E16\u754C\u5408\u6210\u300D\u9009\u4E3B/\u526F\u4E16\u754C\u62FC\u5408", en: "\u2461 Switch to Multi-World Forge to pick main & secondary worlds" },
+  m26_removeActiveWorldBtn: { zh: "\u79FB\u9664", en: "Remove" },
+  m26_revertSingleWorldBtn: { zh: "\u6062\u590D\u4E3A\u5E76\u5165\u524D\u5355\u4E16\u754C", en: "Revert to pre-merge single world" },
+  m26_removeWorldSuccess: { zh: "\u5DF2\u65E0\u635F\u79FB\u9664\u526F\u4E16\u754C\u300C{name}\u300D\uFF080 \u8D39\u7528\uFF09\uFF0C\u4E16\u754C\u7EBF\u4E0E 3D \u7BA1\u9053\u5DF2\u5237\u65B0\u3002", en: 'Losslessly removed secondary world "{name}" (0 cost).' },
+  m26_revertSingleSuccess: { zh: "\u5DF2\u6062\u590D\u4E3A\u5E76\u5165\u524D\u7684\u5355\u4E16\u754C\u300C{name}\u300D\uFF080 \u8D39\u7528\uFF09\uFF0C\u672A\u7559\u6B8B\u7559\u8BB0\u5F55\u3002", en: 'Reverted to pre-merge single world "{name}" (0 cost).' },
+  m26_removeBlockedPlayed: { zh: "\u300C{name}\u300D\u5E76\u5165\u540E\u5DF2\u4EA7\u751F\u65B0\u7684\u5BF9\u8BDD\u697C\u5C42\uFF0C\u4E3A\u907F\u514D\u7834\u574F\u540E\u7EED\u5267\u60C5\u8BB0\u5F55\uFF0C\u4E0D\u80FD\u76F4\u63A5\u5355\u70B9\u79FB\u9664\uFF1B\u8BF7\u5BFC\u5165\u5E76\u5165\u524D\u7684\u56DE\u6EDA\u5907\u4EFD\uFF0C\u6216\u5728\u8BBE\u7F6E\u4E2D\u89E3\u9664\u7ED1\u5B9A\u3002", en: 'New chat floors have been played since "{name}" was merged. Import your pre-merge rollback backup or unbind this chat safely.' },
+  m26_removeBlockedMissingPack: { zh: "\u672A\u5728\u6BCD\u4E16\u754C\u5305\u5E93\u6216\u5386\u53F2\u5305\u5E93\u4E2D\u627E\u5230\u539F\u5355\u4E16\u754C\u5305\uFF0C\u65E0\u6CD5\u81EA\u52A8\u91CD\u7EC7\uFF1B\u8BF7\u5BFC\u5165\u56DE\u6EDA\u5907\u4EFD\u6216\u89E3\u9664\u7ED1\u5B9A\u3002", en: "Original source world pack was not found in your libraries. Import your rollback backup or unbind this chat." },
+  m26_jumpImportBackupBtn: { zh: "\u5BFC\u5165\u56DE\u6EDA\u5907\u4EFD", en: "Import rollback backup" },
+  m26_jumpUnbindBtn: { zh: "\u89E3\u9664\u672C\u5C40\u7ED1\u5B9A", en: "Unbind this chat" },
   m26_modeLabel: { zh: "\u5408\u6210\u65B9\u5F0F", en: "Workflow" },
   m26_modeNewWorld: { zh: "\u65B0\u5EFA\u591A\u4E16\u754C\u5386\u53F2\u5305", en: "Forge new multi-world pack" },
   m26_modeMidGame: { zh: "\u5E76\u5165\u5F53\u524D\u8FDB\u884C\u4E2D\u7684\u8FD9\u5C40", en: "Merge into current campaign" },
@@ -38544,11 +38978,11 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   m26_primarySlotDesc: { zh: "\u4E3B\u4E16\u754C\u4FDD\u6301\u539F\u6709\u8BBE\u5B9A\u4E0E\u5386\u53F2\u8109\u7EDC\u4E0D\u53D8\uFF0C\u4F5C\u4E3A\u6574\u5C40\u6545\u4E8B\u7684\u57FA\u51C6\u4E3B\u5E72\u3002", en: "Keeps its original history and timeline intact as the campaign backbone." },
   m26_primarySlotCurrent: { zh: "\u5F53\u524D\u5BF9\u5C40\u4E16\u754C\uFF08\u5DF2\u9501\u5B9A\u4E3A\u4E3B\u4E16\u754C\uFF09", en: "Current campaign world (locked as main)" },
   m26_primarySlotEmpty: { zh: "\u8BF7\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u9009\u62E9\u4E00\u4E2A\u4E3B\u4E16\u754C", en: "Choose a main world from the library" },
-  m26_secondarySlotsTitle: { zh: "\u526F\u4E16\u754C\u69FD\u4F4D\uFF08\u6700\u591A\u518D\u52A0 3 \u4E2A\uFF09", en: "Secondary world slots (up to 3)" },
+  m26_secondarySlotsTitle: { zh: "\u526F\u4E16\u754C\u69FD\u4F4D\uFF08\u6700\u591A\u518D\u52A0 7 \u4E2A\uFF09", en: "Secondary world slots (up to 7)" },
   m26_secondarySlotEmpty: { zh: "\u8FD8\u6CA1\u6709\u6DFB\u52A0\u526F\u4E16\u754C\u3002\u53EF\u4EE5\u5728\u300C\u6BCD\u4E16\u754C\u5305\u5E93\u300D\u70B9\u300C\u8BBE\u4E3A\u526F\u4E16\u754C\u300D\uFF0C\u6216\u76F4\u63A5\u4ECE\u4E0B\u65B9\u4E0B\u62C9\u6846\u6DFB\u52A0\u3002", en: "No secondary worlds added yet. Pick one from the Mother-world library or add one below." },
   m26_addSecondaryBtn: { zh: "\u6DFB\u52A0\u4E00\u4E2A\u526F\u4E16\u754C", en: "Add secondary world" },
   m26_removeSecondaryBtn: { zh: "\u79FB\u9664", en: "Remove" },
-  m26_maxWorldsHint: { zh: "\u4E00\u5C40\u6700\u591A\u540C\u65F6\u7F16\u7EC7 4 \u4E2A\u4E16\u754C\uFF081 \u4E2A\u4E3B\u4E16\u754C + 3 \u4E2A\u526F\u4E16\u754C\uFF09\u3002", en: "Up to 4 worlds can be woven together (1 main + 3 secondary)." },
+  m26_maxWorldsHint: { zh: "\u5355\u5C40\u6700\u591A\u540C\u65F6\u7F16\u7EC7 8 \u4E2A\u4E16\u754C\uFF081 \u4E2A\u4E3B\u4E16\u754C + 7 \u4E2A\u526F\u4E16\u754C\uFF09\u3002", en: "Up to 8 worlds per campaign (1 primary + 7 secondary)." },
   m26_worldDisplayName: { zh: "\u4E16\u754C\u663E\u793A\u540D\u79F0", en: "World display name" },
   m26_worldColorLabel: { zh: "\u7BA1\u9053\u6807\u8BC6\u8272", en: "Conduit color" },
   m26_worldShortTag: { zh: "\u4E16\u754C\u7B80\u79F0", en: "Short label" },
@@ -38582,6 +39016,18 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   m26_alignDayOffsetInput: { zh: "\u5E73\u79FB\u5929\u6570\uFF08\u6B63\u6570\u5EF6\u540E\uFF0C\u8D1F\u6570\u63D0\u524D\uFF09", en: "Day offset (positive = later, negative = earlier)" },
   m26_alignMainAnchor: { zh: "\u4E3B\u4E16\u754C\u57FA\u51C6\u65F6\u523B", en: "Main world reference moment" },
   m26_alignSubAnchor: { zh: "\u526F\u4E16\u754C\u5BF9\u5E94\u65F6\u523B", en: "Secondary world matching moment" },
+  m27_eraPrimaryTitle: { zh: "\u4E3B\u4E16\u754C\u65F6\u95F4\u8303\u56F4", en: "Main world timeline" },
+  m27_eraSecondaryTitle: { zh: "\u526F\u4E16\u754C\u65F6\u95F4\u8303\u56F4", en: "Secondary world timeline" },
+  m27_eraTotalSpan: { zh: "\u603B\u8DE8\u5EA6", en: "Total span" },
+  m27_eraDenseSpan: { zh: "\u4E3B\u7EBF\u5BC6\u96C6", en: "Main-plot cluster" },
+  m27_eraCurrentClock: { zh: "\u5F53\u524D\u65F6\u949F", en: "Current clock" },
+  m27_eraSandboxEmpty: { zh: "\u6C99\u76D2\u65E0\u9884\u8BBE\u5E74\u8868", en: "Sandbox (no preset chronology)" },
+  m27_eraMismatchWarn: { zh: "\u4E24\u754C\u4E3B\u8981\u5267\u60C5\u5E74\u4EE3\u76F8\u5DEE\u7EA6 {gap}\uFF08\u4E3B\u4E16\u754C\u96C6\u4E2D\u5728 {mainRange}\uFF0C\u526F\u4E16\u754C\u96C6\u4E2D\u5728 {subRange}\uFF09\uFF0C\u7EE7\u7EED\u300C\u6CBF\u7528\u540C\u4E00\u7EAA\u5E74\u300D\u4F1A\u8BA9\u526F\u4E16\u754C\u4E8B\u4EF6\u5F7B\u5E95\u9519\u5F00\u3002\u5EFA\u8BAE\u6539\u7528\u300C\u5BF9\u9F50\u6307\u5B9A\u65F6\u95F4\u70B9\u300D\u3002", en: 'The two main storylines are ~{gap} apart (main: {mainRange}; secondary: {subRange}). Keeping "Share the same calendar" will misalign secondary events\u2014switch to "Align two moments".' },
+  m27_eraQuickAlignBtn: { zh: "\u4E00\u952E\u5207\u6362\u5E76\u5BF9\u9F50\u5230\u4E3B\u7EBF", en: "Switch & align to main plot" },
+  m27_anchorPresetClock: { zh: "\u5F53\u524D\u65F6\u949F", en: "Current clock" },
+  m27_anchorPresetDenseStart: { zh: "\u4E3B\u7EBF\u5BC6\u96C6\u8D77\u70B9", en: "Main-plot start" },
+  m27_anchorPresetCovStart: { zh: "\u603B\u8DE8\u5EA6\u8D77\u70B9", en: "Total span start" },
+  m27_anchorPresetCovEnd: { zh: "\u603B\u8DE8\u5EA6\u7EC8\u70B9", en: "Total span end" },
   m26_timeRateLabel: { zh: "\u526F\u4E16\u754C\u65F6\u95F4\u6D41\u901F\uFF08\u9ED8\u8BA4 1 \u500D\uFF09", en: "Secondary time rate (default 1x)" },
   m26_omenEnable: { zh: "\u6DFB\u52A0\u878D\u5408\u524D\u5146\u671F\uFF08\u53EF\u9009\uFF09", en: "Add a pre-convergence omen phase (optional)" },
   m26_omenDesc: { zh: "\u5728\u6B63\u5F0F\u878D\u5408\u524D\u63D0\u524D\u653E\u51FA\u5F02\u8C61\u3001\u98CE\u95FB\u6216\u7EC6\u5FAE\u5F02\u5E38\uFF0C\u8BA9\u5267\u60C5\u8FC7\u6E21\u66F4\u81EA\u7136\u3002", en: "Seed subtle signs, rumors or anomalies ahead of the actual convergence for a smoother narrative buildup." },
@@ -38623,7 +39069,24 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   m26_mergedTitleLabel: { zh: "\u5408\u5305\u6807\u9898", en: "Forged pack title" },
   m26_mergedTitlePlaceholder: { zh: "\u4F8B\u5982\uFF1A\u53CC\u754C\u4EA4\u6C47\u7F16\u5E74\u53F2", en: "e.g. Twin-World Convergence Chronicle" },
   m26_applyError: { zh: "\u5408\u6210\u6216\u5E76\u5165\u672A\u80FD\u5B8C\u6210\uFF1A{reason}", en: "Could not complete merge: {reason}" },
-  m26_isolationPolicyNote: { zh: "\u9694\u79BB\u4FDD\u62A4\uFF1A\u5728\u4EA4\u6C47\u65F6\u523B\u5230\u8FBE\u4E4B\u524D\uFF0C\u526F\u4E16\u754C\u7684\u89D2\u8272\u3001\u5730\u70B9\u4E0E\u98CE\u95FB\u4E0D\u4F1A\u63D0\u524D\u4E32\u5165\u4E3B\u4E16\u754C\u821E\u53F0\u3002", en: "Isolation guard: before convergence arrives, secondary-world characters, places and rumors will not bleed into the main stage." }
+  m26_isolationPolicyNote: { zh: "\u9694\u79BB\u4FDD\u62A4\uFF1A\u5728\u4EA4\u6C47\u65F6\u523B\u5230\u8FBE\u4E4B\u524D\uFF0C\u526F\u4E16\u754C\u7684\u89D2\u8272\u3001\u5730\u70B9\u4E0E\u98CE\u95FB\u4E0D\u4F1A\u63D0\u524D\u4E32\u5165\u4E3B\u4E16\u754C\u821E\u53F0\u3002", en: "Isolation guard: before convergence arrives, secondary-world characters, places and rumors will not bleed into the main stage." },
+  // M27: 4–8 world heat tiers, cross-world ripples & plain-language labels
+  st3d_rippleBadge: { zh: "\u8DE8\u754C\u6CE2\u53CA", en: "Cross-world ripple" },
+  st3d_ripplePreviewBadge: { zh: "\u9884\u8BA1\u8DE8\u754C\u6CE2\u53CA\uFF08\u5267\u900F\u9884\u89C8\uFF09", en: "Projected cross-world ripple (spoiler preview)" },
+  st3d_ripplePreviewTag: { zh: "\u5267\u900F\u9884\u89C8", en: "Spoiler preview" },
+  st3d_rippleRadius_local: { zh: "\u5C40\u90E8", en: "Local" },
+  st3d_rippleRadius_regional: { zh: "\u533A\u57DF\u9707\u8361", en: "Regional" },
+  st3d_rippleRadius_global: { zh: "\u5168\u5883\u5DE8\u53D8", en: "Global" },
+  st3d_rippleHeritage: { zh: "\u5206\u88C2\u524D\u9057\u4EA7", en: "Pre-split heritage" },
+  st3d_rippleDelay: { zh: "\u5EF6\u8FDF {t}", en: "Delay {t}" },
+  st3d_rippleToggle: { zh: "\u6D9F\u6F2A\u6CE2\u7EB9", en: "Ripples" },
+  m27_tierHot: { zh: "\u4E3B\u821E\u53F0", en: "Active stage" },
+  m27_tierWarm: { zh: "\u90BB\u754C\u8054\u52A8", en: "Warm neighbor" },
+  m27_tierCold: { zh: "\u8FDC\u754C\u7B80\u62A5", en: "Distant brief" },
+  m27_tierPreMerge: { zh: "\u672A\u6C47\u6D41\u9694\u79BB", en: "Pre-merge isolated" },
+  m27_secondaryCollapseHint: { zh: "\u70B9\u51FB\u5C55\u5F00\u914D\u7F6E", en: "Expand settings" },
+  m27_secondaryFilterPlaceholder: { zh: "\u6309\u4E16\u754C\u540D\u79F0\u5FEB\u901F\u7B5B\u9009\u2026", en: "Filter worlds by name\u2026" },
+  m27_crossRelationTag: { zh: "\u8DE8\u754C\u5173\u7CFB", en: "Cross-world tie" }
 };
 function t(key2) {
   const e = D[key2];
@@ -38979,7 +39442,7 @@ function mountComparison(canvas, tracks2, draw, actions) {
     }
     return best;
   };
-  const clamp2 = (v, max) => Math.max(0, Math.min(v, max));
+  const clamp3 = (v, max) => Math.max(0, Math.min(v, max));
   const estRulerTextW = (s, px) => [...s].reduce((a, c) => a + (/[\u0000-\u00ff]/.test(c) ? px * 0.65 : px * 1.08), 0);
   const drawRuler = () => {
     const rx = rulerRow.x, rk = rulerRow.k;
@@ -39090,8 +39553,8 @@ function mountComparison(canvas, tracks2, draw, actions) {
     const { track, svg, drawn } = row2;
     const w = cw * row2.k, h = svgHeight(svg) * row2.k;
     const rw = rowWidth(row2);
-    row2.x = rw < w ? (rw - w) / 2 : clamp2(row2.x, rw - w);
-    row2.top = clamp2(row2.top, track.L.height - h);
+    row2.x = rw < w ? (rw - w) / 2 : clamp3(row2.x, rw - w);
+    row2.top = clamp3(row2.top, track.L.height - h);
     const x = row2.x, y = row2.top;
     svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
     const detail = row2.k <= 2.5;
@@ -46680,7 +47143,17 @@ function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
 // src/core/domain/world-convergence-keys.ts
 var CONVERGENCE_WORLD_PREFIX_RE = /^w_([a-z0-9]{2,12})__(.+)$/;
 var CONVERGENCE_SYNTH_PREFIX = "w_conv__";
-var DEFAULT_WORLD_COLORS = ["#38bdf8", "#fb923c", "#a78bfa", "#34d399"];
+var MAX_CONVERGENCE_WORLDS = 8;
+var DEFAULT_WORLD_COLORS = [
+  "#38bdf8",
+  "#fb923c",
+  "#a78bfa",
+  "#34d399",
+  "#f472b6",
+  "#facc15",
+  "#22d3ee",
+  "#fb7185"
+];
 function parseWorldPrefix(id2) {
   if (typeof id2 !== "string") return null;
   const m = CONVERGENCE_WORLD_PREFIX_RE.exec(id2);
@@ -47110,15 +47583,61 @@ function buildPrimaryConduit(label4, events, opts) {
     spinePoints
   };
 }
-var MIN_CONDUIT_CLEARANCE = 3.75 * ST3D_BASE_RADIUS;
+var MIN_CONDUIT_CLEARANCE = 3.5 * ST3D_BASE_RADIUS;
+var DUAL_RING_SLOTS = [
+  { deg: -25, radius: 5.6 },
+  // slot 1: inner right-down
+  { deg: 145, radius: 5.6 },
+  // slot 2: inner left-up
+  { deg: -145, radius: 5.6 },
+  // slot 3: inner left-down
+  { deg: 32, radius: 9.8 },
+  // slot 4: outer right-up
+  { deg: 88, radius: 9.8 },
+  // slot 5: outer top
+  { deg: -85, radius: 9.8 },
+  // slot 6: outer bottom
+  { deg: 180, radius: 10.6 }
+  // slot 7: outer far-left
+];
 function clampNum(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 function lateralSlotOffset(slot) {
-  const raw2 = slot === 1 ? { dn: 4.4, db: -2.2 } : slot === 2 ? { dn: -4.4, db: 2.4 } : { dn: -4, db: -2.8 };
-  const len = Math.hypot(raw2.dn, raw2.db) || 1;
-  const scale = Math.max(1, MIN_CONDUIT_CLEARANCE / len);
-  return { dn: raw2.dn * scale, db: raw2.db * scale };
+  const idx = Math.max(1, Math.floor(slot)) - 1;
+  const spec2 = idx < DUAL_RING_SLOTS.length ? DUAL_RING_SLOTS[idx] : {
+    deg: ((idx - DUAL_RING_SLOTS.length) * 51.43 + 15) % 360,
+    radius: 14.5 + Math.floor((idx - DUAL_RING_SLOTS.length) / 7) * 4.5
+  };
+  const rad = spec2.deg * Math.PI / 180;
+  const r = Math.max(spec2.radius, MIN_CONDUIT_CLEARANCE);
+  return {
+    dn: Math.cos(rad) * r,
+    db: Math.sin(rad) * r
+  };
+}
+function rippleArcColorHex(rip) {
+  if (rip.linkKind === "high_tier_leak") return "#c084fc";
+  if (rip.radius === "global") return "#facc15";
+  if (rip.radius === "regional") return "#22d3ee";
+  return "#38bdf8";
+}
+function formatRippleDelayPlain(delayMinutes) {
+  const mins = Math.max(0, Math.round(Number.isFinite(delayMinutes) ? delayMinutes : 0));
+  if (mins < 60) return `${mins} \u5206\u949F`;
+  if (mins < 1440) {
+    const h = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return rem > 0 ? `${h} \u5C0F\u65F6 ${rem} \u5206\u949F` : `${h} \u5C0F\u65F6`;
+  }
+  const d = Math.floor(mins / 1440);
+  const remH = Math.floor(mins % 1440 / 60);
+  return remH > 0 ? `${d} \u5929 ${remH} \u5C0F\u65F6` : `${d} \u5929`;
+}
+function rippleRadiusPlainLabel(radius) {
+  if (radius === "global") return "\u5168\u5883\u5DE8\u53D8";
+  if (radius === "regional") return "\u533A\u57DF\u9707\u8361";
+  return "\u5C40\u90E8";
 }
 function linkPriority(kind) {
   if (kind === "full_merge") return 3;
@@ -47536,13 +48055,15 @@ function buildSpacetimeSceneModel(graph, opts) {
       list2.push(stage);
     }
   }
+  const nowTick = graph?.nowTick ?? null;
   const convergence = opts.convergence ?? null;
   const hasMultiWorld = Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
   let conduits = [];
   const portalLinks = [];
+  const rippleArcs = [];
   if (hasMultiWorld && convergence) {
     const primaryWorld = convergence.worlds.find((w) => w.isPrimary) ?? convergence.worlds[0];
-    const secondaryWorlds = convergence.worlds.filter((w) => w !== primaryWorld).slice(0, 3);
+    const secondaryWorlds = convergence.worlds.filter((w) => w !== primaryWorld).slice(0, MAX_CONVERGENCE_WORLDS - 1);
     const worldByKey = new Map([
       [primaryWorld.worldKey, primaryWorld],
       ...secondaryWorlds.map((w) => [w.worldKey, w])
@@ -47709,6 +48230,88 @@ function buildSpacetimeSceneModel(graph, opts) {
         colorHex: plan3.world.colorHex || DEFAULT_WORLD_COLORS[plan3.slot % DEFAULT_WORLD_COLORS.length]
       });
     }
+    if (conduits.length > 1 && opts.ripples?.length) {
+      const resolveConduitIdForWorldAtU = (wk, u) => {
+        if (wk === primaryWorld.worldKey || !planByKey.has(wk)) return "main";
+        const plan3 = planByKey.get(wk);
+        if (plan3.splitU !== void 0 && u > plan3.splitU && validConduitIds.has(`${wk}_split`)) {
+          return `${wk}_split`;
+        }
+        if (plan3.mergeU !== void 0) {
+          return u < plan3.mergeU && validConduitIds.has(wk) ? wk : "main";
+        }
+        return validConduitIds.has(wk) ? wk : "main";
+      };
+      const findNearestRealSourceEvent = (worldKey, expectedConduitId, sourceTick, rawSourceU) => {
+        const pickBest = (pred) => {
+          let best = null;
+          let bestTickDist = Infinity;
+          let bestUDist = Infinity;
+          for (const ev of events) {
+            if (!opts.spoilers && ev.masked) continue;
+            if (isSyntheticConvergenceId(ev.id) || syntheticEventIds.has(ev.id)) continue;
+            if (!pred(ev)) continue;
+            const td = Math.abs(ev.tick - sourceTick);
+            const ud = Math.abs(ev.u - rawSourceU);
+            if (td < bestTickDist || td === bestTickDist && (ud < bestUDist || ud === bestUDist && best && ev.id < best.id)) {
+              best = ev;
+              bestTickDist = td;
+              bestUDist = ud;
+            }
+          }
+          return best;
+        };
+        return pickBest((ev) => ev.conduitId === expectedConduitId && ev.worldKey === worldKey) ?? pickBest((ev) => ev.conduitId === expectedConduitId) ?? pickBest((ev) => ev.worldKey === worldKey);
+      };
+      const seenRippleIds = /* @__PURE__ */ new Set();
+      for (const rip of opts.ripples) {
+        if (!rip || !rip.id || seenRippleIds.has(rip.id)) continue;
+        if (!Number.isFinite(rip.sourceTick)) continue;
+        if (rip.isPreview && !opts.spoilers) {
+          continue;
+        }
+        if (!opts.spoilers && nowTick !== null && Number.isFinite(nowTick) && rip.sourceTick > nowTick) {
+          continue;
+        }
+        seenRippleIds.add(rip.id);
+        const rawSourceU = clampNum(tickToUInternal(events, minTick, maxTick, rip.sourceTick), 0.015, 0.985);
+        const expectedFromConduit = resolveConduitIdForWorldAtU(rip.sourceWorldKey, rawSourceU);
+        const exactEv = (rip.packEventId ? eventById.get(rip.packEventId) : void 0) ?? eventById.get(rip.sourceId);
+        if (exactEv && !opts.spoilers && exactEv.masked) {
+          continue;
+        }
+        const sourceEv = exactEv ?? findNearestRealSourceEvent(rip.sourceWorldKey, expectedFromConduit, rip.sourceTick, rawSourceU);
+        const sourceU = sourceEv ? sourceEv.u : rawSourceU;
+        const fromConduitId = sourceEv ? sourceEv.conduitId : expectedFromConduit;
+        const arrivalTick = Number.isFinite(rip.arrivalTick) ? rip.arrivalTick : rip.sourceTick + Math.max(0, Number.isFinite(rip.delayMinutes) ? rip.delayMinutes : 0);
+        const rawArrivalU = clampNum(tickToUInternal(events, minTick, maxTick, arrivalTick), 0.015, 0.985);
+        const arrivalU = Math.max(sourceU, rawArrivalU);
+        const toConduitId = resolveConduitIdForWorldAtU(rip.targetWorldKey, arrivalU);
+        if (!validConduitIds.has(fromConduitId) || !validConduitIds.has(toConduitId)) continue;
+        const sourceWorldLabel = worldByKey.get(rip.sourceWorldKey)?.label || rip.sourceWorldKey;
+        const targetWorldLabel = worldByKey.get(rip.targetWorldKey)?.label || rip.targetWorldKey;
+        const delayMins = Number.isFinite(rip.delayMinutes) ? Math.max(0, Math.round(rip.delayMinutes)) : Math.max(0, Math.round(arrivalTick - rip.sourceTick));
+        const summary = rip.isPreview ? `\u9884\u8BA1\u8DE8\u754C\u6CE2\u53CA\uFF1A${sourceWorldLabel} ${rippleRadiusPlainLabel(rip.radius)} \u2192 ${targetWorldLabel}\uFF08\u5EF6\u8FDF ${formatRippleDelayPlain(delayMins)} \xB7 \u5267\u900F\u9884\u89C8\uFF09` : `${sourceWorldLabel} ${rippleRadiusPlainLabel(rip.radius)} \u2192 ${targetWorldLabel}\uFF08\u5EF6\u8FDF ${formatRippleDelayPlain(delayMins)}\uFF09`;
+        rippleArcs.push({
+          id: rip.id,
+          sourceEventId: sourceEv ? sourceEv.id : rip.packEventId || rip.sourceId,
+          fromConduitId,
+          toConduitId,
+          sourceU,
+          arrivalU,
+          sourceTick: rip.sourceTick,
+          arrivalTick,
+          radius: rip.radius,
+          linkKind: rip.linkKind,
+          colorHex: rippleArcColorHex(rip),
+          sourceWorldLabel,
+          targetWorldLabel,
+          summary,
+          ...rip.preservedHeritage ? { preservedHeritage: true } : {},
+          ...rip.isPreview ? { isPreview: true } : {}
+        });
+      }
+    }
   } else {
     conduits = [buildPrimaryConduit(conduitLabel, events)];
   }
@@ -47748,7 +48351,6 @@ function buildSpacetimeSceneModel(graph, opts) {
     });
   }
   entities.sort((a, b) => b.stages.length - a.stages.length || (a.entityId < b.entityId ? -1 : 1));
-  const nowTick = graph?.nowTick ?? null;
   let nowU = null;
   if (nowTick !== null && Number.isFinite(nowTick)) {
     const tmpModel = {
@@ -47787,6 +48389,7 @@ function buildSpacetimeSceneModel(graph, opts) {
     totalEventCount: events.length,
     isMultiWorld: conduits.length > 1,
     portalLinks,
+    ...rippleArcs.length ? { rippleArcs } : {},
     ...overflowNote ? { overflowNote } : {}
   };
 }
@@ -49264,6 +49867,21 @@ function formatReadoutTime(model, u, near2) {
   const tk = uToTick(model, u);
   return formatTick(tk, model.origin).replace(/ \(D-?\d+\)$/, "");
 }
+function formatRippleDelay(delayMinutes) {
+  const mins = Math.max(0, Math.round(Number.isFinite(delayMinutes) ? delayMinutes : 0));
+  const isEn2 = getLang() === "en";
+  if (mins < 60) return isEn2 ? `${mins}m` : `${mins} \u5206\u949F`;
+  if (mins < 1440) {
+    const h = Math.floor(mins / 60);
+    const rem = mins % 60;
+    if (isEn2) return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
+    return rem > 0 ? `${h} \u5C0F\u65F6 ${rem} \u5206\u949F` : `${h} \u5C0F\u65F6`;
+  }
+  const d = Math.floor(mins / 1440);
+  const remH = Math.floor(mins % 1440 / 60);
+  if (isEn2) return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
+  return remH > 0 ? `${d} \u5929 ${remH} \u5C0F\u65F6` : `${d} \u5929`;
+}
 var SPAN_MIN = 2e-3;
 var SPAN_MAX = 0.22;
 function defaultHalfSpanForCount(eventCount) {
@@ -49281,6 +49899,7 @@ function mountSpacetimePanel(hostEl, opts) {
   const model = opts.model;
   const session2 = opts.initialSession ?? null;
   const isMultiWorld = Boolean(model.isMultiWorld && model.conduits.length > 1);
+  const hasRippleArcs = isMultiWorld && Boolean(model.rippleArcs?.length);
   const worldConduits = model.conduits.filter((c) => c.linkKind !== "split");
   const resolveBaseWorldConduitId = (conduitId) => {
     const c = model.conduits.find((x) => x.id === conduitId);
@@ -49326,6 +49945,7 @@ function mountSpacetimePanel(hostEl, opts) {
     playing: false,
     canvasTheme: opts.initialCanvasTheme ?? "deep",
     focusedConduitId: initialFocusedConduitId,
+    showRipples: session2?.showRipples !== void 0 ? session2.showRipples : true,
     ...isMultiWorld ? { worldFilter: initialWorldFilter ?? "all" } : {}
   };
   let destroyed = false;
@@ -49360,12 +49980,14 @@ function mountSpacetimePanel(hostEl, opts) {
   })();
   const initEvColor = state3.canvasTheme === "daylight" ? ST3D_COLOR_EVENT_LIGHT : ST3D_COLOR_EVENT_DARK;
   const initHardColor = state3.canvasTheme === "daylight" ? ST3D_COLOR_HARD_LIGHT : ST3D_COLOR_HARD_DARK;
-  const worldBarHtml = isMultiWorld ? `<div class="st3d-world-bar" role="group" aria-label="${escHtml2(t("st3d_worldFilterLabel"))}">
+  const rippleToggleHtml = hasRippleArcs ? `<button type="button" class="st3d-btn st3d-ripple-toggle${state3.showRipples !== false ? " is-on" : ""}" data-st3d-act="toggle-ripples" aria-pressed="${state3.showRipples !== false ? "true" : "false"}">${escHtml2(t("st3d_rippleToggle"))}</button>` : "";
+  const worldBarHtml = isMultiWorld ? `<div class="st3d-world-bar${worldConduits.length >= 5 ? " is-dense" : ""}" data-world-count="${worldConduits.length}" role="group" aria-label="${escHtml2(t("st3d_worldFilterLabel"))}">
         <button type="button" class="st3d-world-pill" data-st3d-world="all" aria-pressed="false" title="${escHtml2(t("st3d_worldSwitchTip"))}">${escHtml2(t("st3d_worldAll"))}</button>
         ${worldConduits.map(
-    (c) => `<button type="button" class="st3d-world-pill" data-st3d-world="${escHtml2(c.id)}" aria-pressed="false" title="${escHtml2(t("st3d_worldSwitchTip"))}"><i class="st3d-pill-dot" style="color:${escHtml2(c.colorHex)}" aria-hidden="true">\u25CF</i><span>${escHtml2(c.label)}</span></button>`
+    (c) => `<button type="button" class="st3d-world-pill" data-st3d-world="${escHtml2(c.id)}" aria-pressed="false" title="${escHtml2(`${c.label} \xB7 ${t("st3d_worldSwitchTip")}`)}"><i class="st3d-pill-dot" style="color:${escHtml2(c.colorHex)}" aria-hidden="true">\u25CF</i><span>${escHtml2(c.label)}</span></button>`
   ).join("")}
         <button type="button" class="st3d-world-pill" data-st3d-world="cross" aria-pressed="false">${escHtml2(t("st3d_worldCross"))}</button>
+        ${rippleToggleHtml}
         <span class="st3d-iso-badge" data-st3d-iso-badge></span>
         ${opts.onOpenConvergence ? `<button type="button" class="st3d-btn st3d-world-forge-btn" data-st3d-act="open-convergence">${escHtml2(t("m26_entryBtn"))}</button>` : ""}
       </div>` : "";
@@ -49454,6 +50076,7 @@ function mountSpacetimePanel(hostEl, opts) {
   const discSubEl = shell2.querySelector("[data-st3d-disc-sub]");
   const inspectEl = shell2.querySelector("[data-st3d-inspect]");
   const isoBadgeEl = shell2.querySelector("[data-st3d-iso-badge]");
+  const rippleToggleBtnEl = shell2.querySelector('[data-st3d-act="toggle-ripples"]');
   const disposeEntityCard = () => {
     if (entityCardCtrl) {
       try {
@@ -49598,6 +50221,17 @@ function mountSpacetimePanel(hostEl, opts) {
     const partsHtml = participants.length ? `<div class="st3d-part-sec"><div class="st3d-part-label">${escHtml2(t("st3d_participants"))}</div><div class="st3d-part-chips">` + participants.map(
       (p) => `<button type="button" class="st3d-part-chip" data-st3d-entity="${escHtml2(p.entityId)}"><i style="color:${escHtml2(p.colorHex)}" aria-hidden="true">${p.kind === "organization" ? "\u25C6" : "\u25CF"}</i>${escHtml2(p.name)}</button>`
     ).join("") + (ev.overflowEntityCount ? `<span class="st3d-overflow-chip">+${ev.overflowEntityCount}</span>` : "") + `</div></div>` : "";
+    const outgoingRipples = !ev.masked && model.rippleArcs?.length ? model.rippleArcs.filter((r) => r.sourceEventId === ev.id) : [];
+    const allPreviewRipples = outgoingRipples.length > 0 && outgoingRipples.every((r) => r.isPreview);
+    const rippleSectionLabel = t(allPreviewRipples ? "st3d_ripplePreviewBadge" : "st3d_rippleBadge");
+    const ripplesHtml = outgoingRipples.length ? `<div class="st3d-ripple-list${allPreviewRipples ? " is-preview" : ""}" role="region" aria-label="${escHtml2(rippleSectionLabel)}"><div class="st3d-ripple-head">${escHtml2(rippleSectionLabel)}</div>` + outgoingRipples.map((r) => {
+      const delayMin = Math.max(0, Math.round(r.arrivalTick - r.sourceTick));
+      const delayText = t("st3d_rippleDelay").replace("{t}", formatRippleDelay(delayMin));
+      const radiusText = t(`st3d_rippleRadius_${r.radius}`);
+      const heritageHtml = r.preservedHeritage ? `<span class="st3d-ripple-tag is-heritage">${escHtml2(t("st3d_rippleHeritage"))}</span>` : "";
+      const previewTagHtml = r.isPreview ? `<span class="st3d-ripple-tag is-preview">${escHtml2(t("st3d_ripplePreviewTag"))}</span>` : "";
+      return `<div class="st3d-ripple-chip${r.isPreview ? " is-preview" : ""}" data-st3d-ripple="${escHtml2(r.id)}"${r.isPreview ? ' data-st3d-ripple-preview="true"' : ""}><i class="st3d-pill-dot" style="color:${escHtml2(r.colorHex)}" aria-hidden="true">\u25CF</i><span class="st3d-ripple-target">\u2192 ${escHtml2(r.targetWorldLabel)}</span><span class="st3d-ripple-tag is-${escHtml2(r.radius)}">${escHtml2(radiusText)}</span><span class="st3d-ripple-tag is-delay">${escHtml2(delayText)}</span>` + previewTagHtml + heritageHtml + `</div>`;
+    }).join("") + `</div>` : "";
     const actionsHtml = [
       ev.floor !== void 0 && opts.onJumpFloor ? `<button type="button" class="st3d-btn" data-st3d-jump-floor="${ev.floor}">${escHtml2(t("st3d_jumpFloor").replace("{n}", String(ev.floor)))}</button>` : "",
       !ev.id.startsWith("order:") && opts.onOpenEventDetail ? `<button type="button" class="st3d-btn" data-st3d-open-event="${escHtml2(ev.id)}">${escHtml2(t("st3d_openDetail"))}</button>` : ""
@@ -49610,6 +50244,7 @@ function mountSpacetimePanel(hostEl, opts) {
         </div>
         <h4 class="st3d-ev-title">${escHtml2(ev.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : ev.title)}</h4>
         ${ev.summary ? `<p class="st3d-ev-sum">${escHtml2(ev.summary.slice(0, 260))}${ev.summary.length > 260 ? "\u2026" : ""}</p>` : ""}
+        ${ripplesHtml}
         ${model.overflowNote && ev.overflowEntityCount ? `<div class="st3d-overflow-note">${escHtml2(model.overflowNote)}</div>` : ""}
         ${partsHtml}
         ${actionsHtml ? `<div class="st3d-ev-actions">${actionsHtml}</div>` : ""}
@@ -49888,6 +50523,13 @@ function mountSpacetimePanel(hostEl, opts) {
         opts.onFallbackTo2D(true);
       } else if (act === "retry-3d") {
         startLazyLoad3D();
+      } else if (act === "toggle-ripples") {
+        state3.showRipples = state3.showRipples === false;
+        if (rippleToggleBtnEl) {
+          rippleToggleBtnEl.setAttribute("aria-pressed", String(state3.showRipples));
+          rippleToggleBtnEl.classList.toggle("is-on", !!state3.showRipples);
+        }
+        glCtrl?.updateState({ showRipples: state3.showRipples });
       } else if (act === "open-convergence") {
         opts.onOpenConvergence?.();
       }
@@ -50097,7 +50739,8 @@ function mountSpacetimePanel(hostEl, opts) {
       windowHalfSpanUserSet,
       camera: glCtrl?.getCameraSnapshot?.() ?? pendingCameraSnap,
       focusedConduitId: state3.focusedConduitId,
-      ...isMultiWorld && state3.worldFilter ? { worldFilter: state3.worldFilter } : {}
+      ...isMultiWorld && state3.worldFilter ? { worldFilter: state3.worldFilter } : {},
+      ...hasRippleArcs ? { showRipples: state3.showRipples } : {}
     }),
     destroy: () => {
       if (destroyed) return;
@@ -54966,6 +55609,7 @@ var GraphPanel = class {
   getSpacetimeOrgScales;
   onSliceTickChange;
   getConvergence;
+  getCrossWorldRipples;
   onOpenConvergence;
   timelineCards = [];
   timelineSlotMap;
@@ -56229,7 +56873,17 @@ var GraphPanel = class {
   }
   getSpacetimeSceneModel(sourceGraph, spoilers) {
     const convergence = this.preview ? null : this.getConvergence?.() ?? null;
+    let ripples = null;
+    if (!this.preview && this.getCrossWorldRipples) {
+      try {
+        ripples = this.getCrossWorldRipples(spoilers, this.playedOnly) ?? null;
+      } catch {
+        ripples = null;
+      }
+    }
     const convSig = this.convergenceSig(convergence);
+    const previewCount = ripples?.length ? ripples.filter((r) => r.isPreview).length : 0;
+    const rippleSig = ripples?.length ? `${ripples.length}:${previewCount}:${ripples[0]?.id ?? ""}:${ripples[ripples.length - 1]?.id ?? ""}` : "0";
     const filterSig = [
       this.mode,
       spoilers ? "1" : "0",
@@ -56239,7 +56893,8 @@ var GraphPanel = class {
       [...this.filter.lanes].sort().join(","),
       this.filter.erodedOnly ? "1" : "0",
       this.filter.q.trim().toLowerCase(),
-      convSig
+      convSig,
+      rippleSig
     ].join("|");
     const cached = this.spacetimeModelCache?.get(filterSig);
     if (cached) return cached;
@@ -56259,7 +56914,8 @@ var GraphPanel = class {
       mode: this.mode,
       spoilers,
       orgScaleTracks,
-      convergence
+      convergence,
+      ripples
     });
     if (!this.spacetimeModelCache) this.spacetimeModelCache = /* @__PURE__ */ new Map();
     this.spacetimeModelCache.set(filterSig, built);
@@ -64918,6 +65574,18 @@ var living_world_schema_default = {
                 additionalProperties: false
               }
             ]
+          },
+          source_ripple_id: {
+            oneOf: [
+              {
+                type: "null"
+              },
+              {
+                type: "string",
+                minLength: 1,
+                maxLength: 80
+              }
+            ]
           }
         },
         required: [
@@ -64992,6 +65660,64 @@ var living_world_schema_default = {
           "public_summary",
           "private_plan",
           "location_id"
+        ],
+        additionalProperties: false
+      }
+    },
+    cross_relations: {
+      type: "array",
+      maxItems: 2,
+      items: {
+        type: "object",
+        properties: {
+          a: {
+            type: "string",
+            minLength: 1,
+            maxLength: 80
+          },
+          b: {
+            type: "string",
+            minLength: 1,
+            maxLength: 80
+          },
+          relation: {
+            type: "string",
+            minLength: 1,
+            maxLength: 160
+          },
+          view_a: {
+            oneOf: [
+              {
+                type: "null"
+              },
+              {
+                type: "string",
+                maxLength: 160
+              }
+            ]
+          },
+          view_b: {
+            oneOf: [
+              {
+                type: "null"
+              },
+              {
+                type: "string",
+                maxLength: 160
+              }
+            ]
+          },
+          source_ripple_id: {
+            type: "string",
+            minLength: 1,
+            maxLength: 80
+          }
+        },
+        required: [
+          "a",
+          "b",
+          "relation",
+          "source_ripple_id"
         ],
         additionalProperties: false
       }
@@ -65075,6 +65801,8 @@ SHAPE: {"adjudications":[{"event_id":"","decision":"occurred","time":{"lo":{"day
   impact: `${COMMON}
 TASK: Impact assessment of newly accepted changes against the active plan and the complete future HARD register. Report changed facts, affected plan steps and anchors (ids from input only), scope (local/global/unknown), severity (none/minor/major \u2014 major only if the change substantially destroys a protected path or requires extraordinary correction; entity count is not severity), and whether replanning is needed. A change made by an enacted plan step (by_plan_step, enacted_plan_steps) or one that follows an anchor's original route is the plan working, not a deviation: severity none, no replan. Judge each change by its actual value; never assume the worst about a change.
 anchor_erosions (optional): ONLY when verified occurrences in accepted_occurrences materially undermine or sever the core causal premise of an unsettled original HARD event in hard_register (e.g. a decisive scheme dismantled, key villain/leader permanently neutralized/jailed, core faction dissolved, or irreconcilable structural block \u2014 NEVER for brief unconsciousness, minor bystanders, ordinary delays, or unverified rumors), OR when newer verified occurrences clearly overturn a prior weakening/severing (e.g. jailbreak, new mastermind taking over, restored apparatus -> status "restored"), include an entry with event_id (from hard_register), status ("intact"|"weakened"|"severed"|"restored"), cited_occurrence_ids (non-empty real occurrence ids from accepted_occurrences proving it), and a concise reason. When no HARD premise is materially eroded or restored, return [] or omit anchor_erosions.
+cross_world_ripples (when present): also evaluate whether arrived cross-world upheavals in cross_world_ripples materially undermine or sever any unsettled neighbor-world HARD anchor in candidate_anchors / hard_register.
+Report any verified cross-world erosion through the same anchor_erosions list, citing real occurrence_ids from accepted_occurrences or the arrived ripple's source occurrence (never fabricate ids or erode unarrived/pre-merge anchors).
 SHAPE: {"changed":[{"entity_id":"","predicate":""}],"affected_anchors":[],"affected_steps":[],"scope":"local","severity":"none","replan":false,"explanation":"","anchor_erosions":[{"event_id":"","status":"weakened","cited_occurrence_ids":[],"reason":""}]}`,
   plan: `${COMMON}
 TASK: Plan future world actions so every protected HARD contract is realized exactly (required description, outcomes, time bounds) from the ACTUAL current world. Prefer: existing causes -> plausible extensions -> original actions/actors -> extraordinary correction (only when allowed_mode is FORCED_CONVERGENCE; say why cheaper routes are inadequate in inadequacy_note). Steps are intentions, not facts. Never require the player's consent or choose the player's actions (requires_player_consent must be false; offer opportunities instead). Never drop, rename, reschedule or weaken an anchor; never declare an alternate world. Creating new actors/resources requires explicit establishment steps. Times must be within anchor bounds and after the current time.
@@ -65231,8 +65959,11 @@ HARD PROHIBITIONS:
 - Blocked topics & avoided scopes: NEVER spawn, advance or push any pulse or agenda touching blocked_topics or avoidedScopes; if an existing active_pulses entry collides with one, set op="expire" and stage="archived".
 - Identity continuity & secrecy: respect identity_secrecy_guard and other_identities \u2014 enforce mindClusterOf single-brain continuity (at most ONE agenda per mind cluster using rep_id, unified across all its identities) and same_body single-location consistency (never place two same_body guises concurrently as separate actors in a pulse, and never set an agenda location_id conflicting with a currently scene-present same_body peer). Never co-mention both sides of a non-public identity_secrecy_guard link or blow cover in public_open (or in circle_scoped unless knowers hold the link).
 - Track 2 agendas: update only listed active_acquaintances (never the player character). Keep public_summary strictly to what an acquaintance or ordinary observer could reasonably know or hear (set public_summary to null when their activity is covert or unknown), and keep hidden aims/covert steps strictly inside private_plan. location_id is a valid registry place id or null.
-Note: circle_scoped and public_open are each null or the object shown; scheduled_time, expires_time, public_summary and location_id may be null.
-SHAPE: {"pulses":[{"op":"advance","id":"","stage":"brewing","topic_label":"","entity_ids":[],"place_ids":[],"org_ids":[],"secret_truth":"","circle_scoped":{"medium":"","headline":"","summary":"","access":{"org_ids":[],"place_ids":[],"contact_ids":[],"role_keywords":[]},"anonymous":false,"unverified":false},"public_open":{"medium":"","public_basis":"","headline":"","summary":"","scheduled_time":null,"anonymous":false,"unverified":false},"expires_time":null}],"agendas":[{"entity_id":"","goal":"","progress":"","next_move":"","expected_beat":"","public_summary":null,"private_plan":"","location_id":null}]}`
+CROSS-WORLD RIPPLES (only when cross_world_ripples is present in input):
+- Derive at most 1\u20132 neighbor-world pulses triggered by arrived entries in cross_world_ripples, setting "source_ripple_id" to that ripple's exact id (null or omitted for ordinary pulses). Strictly obey each ripple's max_visibility: when max_visibility="circle", "public_open" MUST be null (and when "secret", both circle_scoped and public_open MUST be null).
+- Optionally emit up to 2 grounded cross-world NPC ties in "cross_relations" (distinct living non-player person ids from two connected worlds, citing the arrived "source_ripple_id", concise "relation" and optional "view_a"/"view_b", respecting identity_secrecy_guard and blocked_topics); omit or return [] when cross_world_ripples is absent. NEVER mention pre-merge worlds or fabricate entity ids outside registry.
+Note: circle_scoped and public_open are each null or the object shown; scheduled_time, expires_time, source_ripple_id, public_summary, location_id, view_a and view_b may be null; cross_relations is optional.
+SHAPE: {"pulses":[{"op":"advance","id":"","stage":"brewing","topic_label":"","entity_ids":[],"place_ids":[],"org_ids":[],"secret_truth":"","circle_scoped":{"medium":"","headline":"","summary":"","access":{"org_ids":[],"place_ids":[],"contact_ids":[],"role_keywords":[]},"anonymous":false,"unverified":false},"public_open":{"medium":"","public_basis":"","headline":"","summary":"","scheduled_time":null,"anonymous":false,"unverified":false},"expires_time":null,"source_ripple_id":null}],"agendas":[{"entity_id":"","goal":"","progress":"","next_move":"","expected_beat":"","public_summary":null,"private_plan":"","location_id":null}],"cross_relations":[{"a":"","b":"","relation":"","view_a":null,"view_b":null,"source_ripple_id":""}]}`
 };
 function enumsOf(schema) {
   const found = /* @__PURE__ */ new Map();
@@ -69067,6 +69798,1887 @@ function suggestNextDock(input2) {
   };
 }
 
+// src/core/domain/world-ripples.ts
+var readNatureAndSetting = aspectReader(["nature", "setting"]);
+var LINK_STRENGTH = {
+  high_tier_leak: 1,
+  bridge_portal: 2,
+  full_merge: 3
+};
+var LINK_KIND_ORDER = [
+  "full_merge",
+  "bridge_portal",
+  "high_tier_leak"
+];
+var PLAYER_ENTITY_PREFIX = "rt.player.";
+var GLOBAL_IMPACT_RE = /(?:灭世|毁世|世界毁灭|世界崩塌|末日|终焉|大灾变|天灾|天地异变|天崩地裂|天劫降世|灵气复苏|灵脉枯竭|界域崩塌|位面崩塌|全球|举世|全境|全国|全大陆|全星系|全宇宙|星海战争|世界大战|全面战争|全面开战|正式宣战|政权更迭|王朝覆灭|帝国崩塌|帝国解体|首都沦陷|王都陷落|核爆|核打击|核弹|轨道轰炸|行星毁灭|星际跃迁|全球停电|金融崩盘|大瘟疫|神明陨落|神战|魔神苏醒|法则改写|时空裂隙|次元崩坏|\b(?:apocalypse|apocalyptic|cataclysm|cataclysmic|doomsday|armageddon|worldwide|world-wide|global|planetary|galactic|interstellar|multiversal|realm-wide|nationwide|continent-wide|all-out\s+war|total\s+war|world\s+war|declaration\s+of\s+war|regime\s+collapse|coup\s+d'?etat|empire\s+(?:falls?|collapses?|shatters?)|capital\s+(?:falls?|destroyed)|nuclear\s+(?:strike|blast|detonation)|orbital\s+bombardment|mass\s+extinction|pandemic|reality\s+(?:shatters?|rewritten)|dimensional\s+(?:collapse|rift|breach))\b)/i;
+var REGIONAL_IMPACT_RE = /(?:戒严|封城|封锁|全城|全区|跨区|大停电|大爆炸|连环爆炸|剧烈爆炸|大火|地震|海啸|风暴|暴动|骚乱|起义|叛乱|政变|攻城|围城|战役|大战|血战|激战|决战|混战|清剿|围剿|屠杀|大屠杀|灭门|覆灭|瓦解|解散|倒闭|破产|刺杀|暗杀|全城通缉|悬赏|公开处决|条约|结盟|盟约|停战|宣战|征兵|动员|紧急状态|危机爆发|异象|异变|结界破碎|阵法崩坏|秘境开启|遗迹现世|魔潮|兽潮|虫潮|星舰坠毁|空间站(?:坠毁|遇袭|失联|爆炸|陷落|危机)|财团危机|黑市动荡|新闻头条|紧急广播|公开声明|高层会议|议会表决|\b(?:lockdown|martial\s+law|curfew|blockade|siege|uprising|rebellion|riot|insurrection|battle|warfare|massacre|purge|explosion|bombing|earthquake|tsunami|catastrophe|disaster|outbreak|assassination|treaty|alliance|ceasefire|mobilization|emergency|crisis|anomaly|barrier\s+(?:shatters?|breaks?)|dungeon\s+break|monster\s+tide|starship\s+crash|blackout|citywide|city-wide|district-wide|sector-wide|regional|provincial|front-page|breaking\s+news|emergency\s+broadcast|public\s+execution|faction\s+war|guild\s+war|syndicate\s+war)\b)/i;
+var PHYSICAL_CATACLYSM_RE = /(?:核爆|核打击|核弹|大爆炸|连环爆炸|剧烈爆炸|地震|海啸|天崩地裂|大灾变|天灾|灭世|毁世|世界毁灭|界域崩塌|位面崩塌|时空裂隙|次元崩坏|轨道轰炸|行星毁灭|星舰坠毁|结界破碎|阵法崩坏|坍塌|炸毁|烧毁|摧毁|末日|神战|天劫降世|\b(?:nuclear|explosion|detonation|bombing|cataclysm|earthquake|tsunami|orbital\s+bombardment|planetary|starship\s+crash|dimensional\s+(?:collapse|rift|breach)|barrier\s+(?:shatters?|breaks?)|apocalypse|doomsday|armageddon|obliterated|annihilated|demolished)\b)/i;
+var HIGH_ORDER_ORG_RE = /(?:观测|天文|占星|星象|议会|元老院|长老会|联盟|联合|联邦|情报|密探|暗部|影卫|枢纽|监理|监察|监管|审判|裁判|教廷|圣殿|神殿|学院|研究院|科学院|统括|中枢|指挥部|司令部|国安|安全局|异管|特调|调查局|秘仪|先知|守望|星际|帝国|朝廷|内阁|\b(?:observatory|council|senate|alliance|coalition|federation|intelligence|bureau|ministry|directorate|inquisition|academy|institute|research|nexus|hub|command|headquarters|oversight|watch|oracle|high\s+court|empire|imperial)\b)/i;
+var TOKEN_STOP = /* @__PURE__ */ new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "from",
+  "that",
+  "this",
+  "into",
+  "over",
+  "after",
+  "before",
+  "when",
+  "then",
+  "they",
+  "their",
+  "them",
+  "there",
+  "here",
+  "been",
+  "have",
+  "has",
+  "had",
+  "were",
+  "was",
+  "are",
+  "will",
+  "would",
+  "about",
+  "under",
+  "above",
+  "within",
+  "between"
+]);
+function clamp2(lo, hi, value) {
+  if (!Number.isFinite(value)) return lo;
+  return Math.max(lo, Math.min(hi, value));
+}
+function stricterLinkKind(a, b) {
+  return LINK_STRENGTH[a] <= LINK_STRENGTH[b] ? a : b;
+}
+function splitTickOf(world) {
+  if (!world) return void 0;
+  return typeof world.splitAtTick === "number" && Number.isFinite(world.splitAtTick) ? world.splitAtTick : void 0;
+}
+function isWorldSplitAt(world, atTick) {
+  const split = splitTickOf(world);
+  return split !== void 0 && atTick >= split;
+}
+function primaryWorldOf(convergence) {
+  return convergence.worlds.find((w) => w.isPrimary) ?? convergence.worlds[0];
+}
+function connectsPair(link2, worldA, worldB) {
+  return link2.fromWorldKey === worldA && link2.toWorldKey === worldB || link2.fromWorldKey === worldB && link2.toWorldKey === worldA;
+}
+function pickBestLink(links) {
+  let best = links[0];
+  for (let i = 1; i < links.length; i++) {
+    const cur = links[i];
+    const diffStrength = LINK_STRENGTH[cur.kind] - LINK_STRENGTH[best.kind];
+    if (diffStrength > 0) {
+      best = cur;
+      continue;
+    }
+    if (diffStrength < 0) continue;
+    if (cur.atTick < best.atTick) {
+      best = cur;
+      continue;
+    }
+    if (cur.atTick === best.atTick && cur.id < best.id) {
+      best = cur;
+    }
+  }
+  return best;
+}
+function sortLinkKinds(kinds2) {
+  const set = new Set(kinds2);
+  return LINK_KIND_ORDER.filter((k) => set.has(k));
+}
+function safeEntityMeta(pack2, state3, id2) {
+  const pe = pack2.entities.get(id2);
+  if (pe) {
+    return { id: pe.id, name: pe.name, kind: pe.kind, description: pe.static_description || "" };
+  }
+  const re = state3.runtimeEntities?.get(id2);
+  if (re) {
+    return { id: re.id, name: re.name, kind: re.kind, description: re.description || "" };
+  }
+  return null;
+}
+function isEntityAliveOrExtant(state3, id2, kind, atTick) {
+  const exists = factAt(state3, id2, "exists", { tick: atTick });
+  if (exists.known && exists.value === false) return false;
+  if (kind === "person") {
+    const alive = factAt(state3, id2, "alive", { tick: atTick });
+    if (alive.known && alive.value === false) return false;
+  }
+  for (const pred of ["status", "condition"]) {
+    const st = factAt(state3, id2, pred, { tick: atTick });
+    if (!st.known || typeof st.value !== "string") continue;
+    const text2 = st.value.normalize("NFKC").trim();
+    if (!text2) continue;
+    if (kind === "organization") {
+      if (ORG_DISSOLVED_RE.test(text2)) return false;
+    } else if (TERMINAL_UNAVAILABLE_RE.test(text2)) {
+      return false;
+    }
+  }
+  return true;
+}
+function buildEntityEventCounts(pack2, state3) {
+  const counts = /* @__PURE__ */ new Map();
+  const bump = (id2) => counts.set(id2, (counts.get(id2) || 0) + 1);
+  for (const ev of pack2.events.values()) {
+    for (const id2 of ev.entity_ids) bump(id2);
+    for (const id2 of ev.location_ids) bump(id2);
+  }
+  if (state3.occurrences) {
+    for (const occ of state3.occurrences.values()) {
+      for (const id2 of occ.actors) bump(id2);
+      for (const id2 of occ.affected) bump(id2);
+      for (const id2 of occ.locations) bump(id2);
+    }
+  }
+  return counts;
+}
+function evaluateOrgScaleAt(pack2, state3, orgId, tick2, cache) {
+  const meta = safeEntityMeta(pack2, state3, orgId);
+  if (!meta || meta.kind !== "organization") return null;
+  const cacheKey = `${orgId}@${tick2}`;
+  if (cache?.snapshots.has(cacheKey)) {
+    return cache.snapshots.get(cacheKey);
+  }
+  const existsFact = factAt(state3, orgId, "exists", { tick: tick2 });
+  const statusFact = factAt(state3, orgId, "status", { tick: tick2 });
+  const membersFact = factAt(state3, orgId, "members", { tick: tick2 });
+  const leaderFact = factAt(state3, orgId, "leader", { tick: tick2 });
+  let activeMembers = 0;
+  if (membersFact.known && Array.isArray(membersFact.value)) {
+    for (const mid of membersFact.value) {
+      if (typeof mid === "string" && isEntityAliveOrExtant(state3, mid, "person", tick2)) {
+        activeMembers++;
+      }
+    }
+  }
+  let hasActiveLeader = false;
+  if (leaderFact.known && typeof leaderFact.value === "string" && leaderFact.value.trim()) {
+    hasActiveLeader = isEntityAliveOrExtant(state3, leaderFact.value.trim(), "person", tick2);
+  }
+  const totalEvents = cache?.entityEventCount.get(orgId) ?? 0;
+  const snapshot3 = evaluateOrgGrowth({
+    orgId,
+    name: meta.name,
+    tick: tick2,
+    exists: existsFact.known && typeof existsFact.value === "boolean" ? existsFact.value : null,
+    status: statusFact.known && typeof statusFact.value === "string" ? statusFact.value : null,
+    activeMemberCount: activeMembers,
+    hasActiveLeader,
+    territoryCount: 0,
+    totalEvents,
+    recentEvents: 0,
+    visibleLoreText: meta.description,
+    entries: state3.orgGrowth?.get(orgId)
+  });
+  const result = { snapshot: snapshot3, activeMembers };
+  if (cache) {
+    cache.snapshots.set(cacheKey, result);
+  }
+  return result;
+}
+function personLeadsRegionalOrgAt(pack2, state3, personId, tick2, worldFilter, cache) {
+  const checkOrg = (orgId) => {
+    if (worldFilter && worldKeyOfId(orgId, worldFilter.convergence) !== worldFilter.worldKey) return false;
+    const ldrNow = factAt(state3, orgId, "leader", { tick: tick2 });
+    const ldrBefore = factAt(state3, orgId, "leader", { tick: tick2 - 1 });
+    const isLeader = ldrNow.known && ldrNow.value === personId || ldrBefore.known && ldrBefore.value === personId;
+    if (!isLeader) return false;
+    const res = evaluateOrgScaleAt(pack2, state3, orgId, tick2, cache);
+    const prevRes = res?.snapshot.dissolved ? evaluateOrgScaleAt(pack2, state3, orgId, tick2 - 1, cache) : res;
+    if (!prevRes || prevRes.snapshot.dissolved) return false;
+    return prevRes.snapshot.tier === "regional" || prevRes.snapshot.tier === "continental" || prevRes.snapshot.tier === "transcendent" || prevRes.activeMembers >= 4;
+  };
+  for (const pe of pack2.entities.values()) {
+    if (pe.kind === "organization" && checkOrg(pe.id)) return true;
+  }
+  if (state3.runtimeEntities) {
+    for (const re of state3.runtimeEntities.values()) {
+      if (re.kind === "organization" && checkOrg(re.id)) return true;
+    }
+  }
+  return false;
+}
+function resolveAnchorEntityId(pack2, state3, anchor, convergence) {
+  if (pack2.entities.has(anchor.entityId) || state3.runtimeEntities?.has(anchor.entityId)) {
+    return anchor.entityId;
+  }
+  const primaryKey = primaryWorldOf(convergence).worldKey;
+  if (anchor.worldKey && anchor.worldKey !== primaryKey) {
+    const prefixed = `w_${anchor.worldKey}__${anchor.entityId}`;
+    if (pack2.entities.has(prefixed) || state3.runtimeEntities?.has(prefixed)) {
+      return prefixed;
+    }
+  }
+  return null;
+}
+function extractTokens(text2) {
+  const norm3 = String(text2 || "").normalize("NFKC").toLowerCase();
+  const out = /* @__PURE__ */ new Set();
+  for (const w of norm3.match(/[a-z0-9]{3,}/g) || []) {
+    if (!TOKEN_STOP.has(w)) out.add(w);
+  }
+  const cjk = norm3.replace(/[^\u3400-\u9fff\u3040-\u30ff]/g, " ");
+  for (const seg of cjk.split(/\s+/)) {
+    if (seg.length < 2) continue;
+    for (let i = 0; i + 1 < seg.length; i++) {
+      out.add(seg.slice(i, i + 2));
+    }
+  }
+  return out;
+}
+function trimSummary(text2, maxLen = 220) {
+  const clean3 = String(text2 || "").replace(/\s+/g, " ").trim();
+  if (clean3.length <= maxLen) return clean3;
+  return `${clean3.slice(0, maxLen - 1)}\u2026`;
+}
+function sanitizeIdPart(raw2) {
+  return String(raw2 || "x").toLowerCase().replace(/[^a-z0-9_.-]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "") || "x";
+}
+function inferOccurrenceWorldKey(occ, convergence) {
+  if (occ.packEventId) {
+    if (isSyntheticConvergenceId(occ.packEventId)) return null;
+    const wk = worldKeyOfId(occ.packEventId, convergence);
+    return wk === "cross" ? null : wk;
+  }
+  const primaryKey = primaryWorldOf(convergence).worldKey;
+  const validKeys = new Set(convergence.worlds.map((w) => w.worldKey));
+  const pickFromIds = (ids, ignorePlayer) => {
+    const counts = /* @__PURE__ */ new Map();
+    for (const id2 of ids) {
+      if (!id2 || isSyntheticConvergenceId(id2)) continue;
+      if (ignorePlayer && id2.startsWith(PLAYER_ENTITY_PREFIX)) continue;
+      const wk = worldKeyOfId(id2, convergence);
+      if (wk === "cross" || !validKeys.has(wk)) continue;
+      counts.set(wk, (counts.get(wk) || 0) + 1);
+    }
+    if (!counts.size) return null;
+    const order = new Map(convergence.worlds.map((w, idx) => [w.worldKey, idx]));
+    let bestKey = null;
+    let bestCount = -1;
+    for (const [wk, cnt] of counts) {
+      if (cnt > bestCount) {
+        bestKey = wk;
+        bestCount = cnt;
+      } else if (cnt === bestCount && bestKey !== null) {
+        const curSec = wk !== primaryKey ? 1 : 0;
+        const bestSec = bestKey !== primaryKey ? 1 : 0;
+        if (curSec > bestSec || curSec === bestSec && (order.get(wk) ?? 99) < (order.get(bestKey) ?? 99)) {
+          bestKey = wk;
+        }
+      }
+    }
+    return bestKey;
+  };
+  return pickFromIds(occ.locations || [], false) || pickFromIds([...occ.actors || [], ...occ.affected || []], true) || pickFromIds([...occ.actors || [], ...occ.affected || []], false) || primaryKey;
+}
+function evaluateWorldConnectivity(convergence, nowTick) {
+  const out = /* @__PURE__ */ new Map();
+  if (!convergence || !Array.isArray(convergence.worlds) || !convergence.worlds.length) {
+    return out;
+  }
+  const worldByKey = new Map(convergence.worlds.map((w) => [w.worldKey, w]));
+  const primary = primaryWorldOf(convergence);
+  const primaryKey = primary.worldKey;
+  const links = Array.isArray(convergence.links) ? convergence.links : [];
+  const earliest = /* @__PURE__ */ new Map();
+  earliest.set(primaryKey, -Infinity);
+  const unvisited = new Set(convergence.worlds.map((w) => w.worldKey));
+  while (unvisited.size > 0) {
+    let curKey = null;
+    let curVal = Infinity;
+    for (const wk of unvisited) {
+      const v = earliest.get(wk);
+      if (v !== void 0 && v < curVal) {
+        curVal = v;
+        curKey = wk;
+      } else if (v === -Infinity && curVal > -Infinity) {
+        curVal = -Infinity;
+        curKey = wk;
+      }
+    }
+    if (curKey === null) break;
+    unvisited.delete(curKey);
+    const curWorld = worldByKey.get(curKey);
+    const curSplit = splitTickOf(curWorld);
+    for (const l of links) {
+      if (l.fromWorldKey !== curKey && l.toWorldKey !== curKey) continue;
+      const otherKey = l.fromWorldKey === curKey ? l.toWorldKey : l.fromWorldKey;
+      if (otherKey === curKey || !worldByKey.has(otherKey)) continue;
+      if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) continue;
+      const cand = Math.max(curVal, l.atTick);
+      const otherSplit = splitTickOf(worldByKey.get(otherKey));
+      if (curSplit !== void 0 && cand >= curSplit) continue;
+      if (otherSplit !== void 0 && cand >= otherSplit) continue;
+      const prev = earliest.get(otherKey);
+      if (prev === void 0 || cand < prev) {
+        earliest.set(otherKey, cand);
+      }
+    }
+  }
+  const liveConnected = /* @__PURE__ */ new Set();
+  const activeKindsByWorld = /* @__PURE__ */ new Map();
+  for (const w of convergence.worlds) activeKindsByWorld.set(w.worldKey, /* @__PURE__ */ new Set());
+  if (!isWorldSplitAt(primary, nowTick)) {
+    liveConnected.add(primaryKey);
+    const queue = [primaryKey];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const l of links) {
+        if (l.fromWorldKey !== cur && l.toWorldKey !== cur) continue;
+        const other = l.fromWorldKey === cur ? l.toWorldKey : l.fromWorldKey;
+        if (other === cur || !worldByKey.has(other)) continue;
+        if (l.atTick > nowTick) continue;
+        if (isWorldSplitAt(worldByKey.get(cur), nowTick) || isWorldSplitAt(worldByKey.get(other), nowTick)) {
+          continue;
+        }
+        activeKindsByWorld.get(cur).add(l.kind);
+        activeKindsByWorld.get(other).add(l.kind);
+        if (!liveConnected.has(other)) {
+          liveConnected.add(other);
+          queue.push(other);
+        }
+      }
+    }
+  }
+  for (const l of links) {
+    if (l.fromWorldKey === l.toWorldKey) continue;
+    const wa = worldByKey.get(l.fromWorldKey);
+    const wb = worldByKey.get(l.toWorldKey);
+    if (!wa || !wb || l.atTick > nowTick) continue;
+    if (isWorldSplitAt(wa, nowTick) || isWorldSplitAt(wb, nowTick)) continue;
+    activeKindsByWorld.get(wa.worldKey).add(l.kind);
+    activeKindsByWorld.get(wb.worldKey).add(l.kind);
+  }
+  for (const w of convergence.worlds) {
+    const splitAtTick = splitTickOf(w);
+    const isSplit = splitAtTick !== void 0 && nowTick >= splitAtTick;
+    const rawConnect = earliest.get(w.worldKey);
+    const connectTick = !w.isPrimary && rawConnect !== void 0 && Number.isFinite(rawConnect) ? rawConnect : void 0;
+    const isPreMerge = !w.isPrimary && (connectTick === void 0 || nowTick < connectTick);
+    const connectedToPrimary = w.isPrimary ? true : !isSplit && !isPreMerge && liveConnected.has(w.worldKey);
+    const activeLinkKinds = isSplit ? [] : sortLinkKinds(activeKindsByWorld.get(w.worldKey) || []);
+    out.set(w.worldKey, {
+      worldKey: w.worldKey,
+      connectedToPrimary,
+      ...connectTick !== void 0 ? { connectTick } : {},
+      activeLinkKinds,
+      isPreMerge,
+      isSplit,
+      ...splitAtTick !== void 0 ? { splitAtTick } : {}
+    });
+  }
+  return out;
+}
+function isWorldPreMergeAt(convergence, worldKey, atTick) {
+  if (!convergence || !Array.isArray(convergence.worlds) || convergence.worlds.length <= 1) {
+    return false;
+  }
+  if (!worldKey || worldKey === "cross") return false;
+  const target = convergence.worlds.find((w) => w.worldKey === worldKey);
+  if (!target || target.isPrimary) return false;
+  const conn = evaluateWorldConnectivity(convergence, atTick).get(worldKey);
+  return conn ? conn.isPreMerge : true;
+}
+function resolveConnectionDetail(convergence, worldA, worldB, atTick) {
+  if (!convergence || !Array.isArray(convergence.worlds) || convergence.worlds.length <= 1) {
+    return { connected: false, reason: "no_convergence" };
+  }
+  if (worldA === worldB) {
+    return { connected: false, reason: "same_world" };
+  }
+  const wA = convergence.worlds.find((w) => w.worldKey === worldA);
+  const wB = convergence.worlds.find((w) => w.worldKey === worldB);
+  if (!wA || !wB) {
+    return { connected: false, reason: "no_link" };
+  }
+  const splitA = splitTickOf(wA);
+  const splitB = splitTickOf(wB);
+  const links = Array.isArray(convergence.links) ? convergence.links : [];
+  const directLinks = links.filter((l) => connectsPair(l, worldA, worldB));
+  const primary = primaryWorldOf(convergence);
+  const hubKey = primary.worldKey;
+  const splitHub = splitTickOf(primary);
+  const canUseHub = worldA !== hubKey && worldB !== hubKey;
+  const linksA = canUseHub ? links.filter((l) => connectsPair(l, worldA, hubKey)) : [];
+  const linksB = canUseHub ? links.filter((l) => connectsPair(l, worldB, hubKey)) : [];
+  const hasTwoHopRoute = canUseHub && linksA.length > 0 && linksB.length > 0;
+  if (splitA !== void 0 && atTick >= splitA || splitB !== void 0 && atTick >= splitB) {
+    return { connected: false, reason: "split" };
+  }
+  const activeDirect = directLinks.filter((l) => l.atTick <= atTick);
+  if (activeDirect.length > 0) {
+    const best = pickBestLink(activeDirect);
+    const effSplit = Math.min(splitA ?? Infinity, splitB ?? Infinity);
+    return {
+      connected: true,
+      link: best,
+      viaHub: false,
+      effectiveKind: best.kind,
+      ...Number.isFinite(effSplit) ? { effectiveSplitTick: effSplit } : {}
+    };
+  }
+  if (hasTwoHopRoute) {
+    if (splitHub !== void 0 && atTick >= splitHub) {
+      return { connected: false, reason: directLinks.length > 0 ? "pre_merge" : "split" };
+    }
+    const activeA = linksA.filter((l) => l.atTick <= atTick);
+    const activeB = linksB.filter((l) => l.atTick <= atTick);
+    if (activeA.length > 0 && activeB.length > 0) {
+      const bestA = pickBestLink(activeA);
+      const bestB = pickBestLink(activeB);
+      const effSplit = Math.min(splitA ?? Infinity, splitB ?? Infinity, splitHub ?? Infinity);
+      return {
+        connected: true,
+        link: bestB,
+        viaHub: true,
+        effectiveKind: stricterLinkKind(bestA.kind, bestB.kind),
+        hubLegA: bestA,
+        hubLegB: bestB,
+        ...Number.isFinite(effSplit) ? { effectiveSplitTick: effSplit } : {}
+      };
+    }
+  }
+  if (directLinks.length > 0 || hasTwoHopRoute) {
+    return { connected: false, reason: "pre_merge" };
+  }
+  return { connected: false, reason: "no_link" };
+}
+function areWorldsConnectedAt(convergence, worldA, worldB, atTick) {
+  const detail = resolveConnectionDetail(convergence, worldA, worldB, atTick);
+  if (!detail.connected) {
+    return { connected: false, ...detail.reason ? { reason: detail.reason } : {} };
+  }
+  return {
+    connected: true,
+    ...detail.link ? { link: detail.link } : {},
+    ...detail.viaHub !== void 0 ? { viaHub: detail.viaHub } : {},
+    ...detail.effectiveKind ? { effectiveKind: detail.effectiveKind } : {}
+  };
+}
+function classifyImpactRadiusInternal(pack2, state3, input2, evalTick, orgCache) {
+  let score = 0;
+  const reasons = [];
+  const text2 = `${input2.title || ""}
+${input2.summary || ""}`.normalize("NFKC").trim();
+  const isSynth = Boolean(input2.isSyntheticConvergence || isSyntheticConvergenceId(input2.id));
+  const visMode = input2.visibilityMode ?? "public";
+  if (isSynth) {
+    if (input2.linkKind === "full_merge") {
+      score += 7;
+      reasons.push("\u8DE8\u754C\u5168\u9762\u5408\u6D41\u8282\u70B9(+7)");
+    } else if (input2.linkKind === "bridge_portal") {
+      score += 4;
+      reasons.push("\u8DE8\u754C\u901A\u9053\u8282\u70B9(+4)");
+    } else if (input2.linkKind === "high_tier_leak") {
+      score += 3;
+      reasons.push("\u8DE8\u754C\u9AD8\u9636\u6E17\u6F0F\u8282\u70B9(+3)");
+    } else {
+      score += 4;
+      reasons.push("\u8DE8\u754C\u62D3\u6251\u4E8B\u4EF6(+4)");
+    }
+  }
+  if (input2.classification === "HARD") {
+    if (visMode === "public") {
+      score += 3;
+      reasons.push("\u516C\u5F00\u786C\u951A\u70B9\u4E8B\u4EF6(+3)");
+    } else if (visMode === "restricted") {
+      score += 2;
+      reasons.push("\u53D7\u9650\u786C\u951A\u70B9\u4E8B\u4EF6(+2)");
+    } else {
+      score += 1;
+      reasons.push("\u9690\u79D8\u786C\u951A\u70B9\u4E8B\u4EF6(+1)");
+    }
+  } else if (input2.classification === "SOFT" && visMode === "public") {
+    score += 1;
+    reasons.push("\u516C\u5F00\u8F6F\u4E3B\u7EBF\u4E8B\u4EF6(+1)");
+  }
+  const actorsAndAffected = uniq([...input2.actors || [], ...input2.affected || []].filter(Boolean));
+  const locations = uniq((input2.locations || []).filter(Boolean));
+  const allEntities = uniq([...actorsAndAffected, ...locations]);
+  let hasWorldEntity = false;
+  let orgCount = 0;
+  let maxOrgBoost = 0;
+  let maxOrgLabel = "";
+  for (const eid of allEntities) {
+    const meta = safeEntityMeta(pack2, state3, eid);
+    if (!meta) continue;
+    if (meta.kind === "world" && !isSyntheticConvergenceId(eid)) {
+      hasWorldEntity = true;
+    } else if (meta.kind === "organization") {
+      orgCount++;
+      const curEval = evaluateOrgScaleAt(pack2, state3, eid, evalTick, orgCache);
+      const evalRes = curEval?.snapshot.dissolved ? evaluateOrgScaleAt(pack2, state3, eid, evalTick - 1, orgCache) ?? curEval : curEval;
+      if (evalRes) {
+        const { snapshot: snapshot3, activeMembers } = evalRes;
+        if (snapshot3.tier === "transcendent" || snapshot3.tier === "continental" || activeMembers >= 8) {
+          if (maxOrgBoost < 3) {
+            maxOrgBoost = 3;
+            maxOrgLabel = `${meta.name}[${snapshot3.tier}]`;
+          }
+        } else if (snapshot3.tier === "regional" || activeMembers >= 4) {
+          if (maxOrgBoost < 2) {
+            maxOrgBoost = 2;
+            maxOrgLabel = `${meta.name}[${snapshot3.tier}]`;
+          }
+        }
+      }
+    }
+  }
+  const rec = input2.recordId ? state3.recordById?.get(input2.recordId) : void 0;
+  const occ = state3.occurrences?.get(input2.id);
+  const deltas = [
+    ...rec?.factsSetOrUnset || [],
+    ...occ && occ.recordId !== rec?.recordId ? occ.outcome || [] : []
+  ];
+  let structuralShock = 0;
+  let structuralShockReason = "";
+  for (const d of deltas) {
+    if (d.op !== "set") continue;
+    const meta = safeEntityMeta(pack2, state3, d.entity_id);
+    const kind = meta?.kind ?? "other";
+    const isTerminal = (d.predicate === "alive" || d.predicate === "exists") && d.value === false || (d.predicate === "status" || d.predicate === "condition") && typeof d.value === "string" && (kind === "organization" ? ORG_DISSOLVED_RE.test(d.value) : TERMINAL_UNAVAILABLE_RE.test(d.value));
+    if (!isTerminal) continue;
+    if (kind === "organization" || kind === "place" || kind === "world") {
+      if (structuralShock < 4) {
+        structuralShock = 4;
+        structuralShockReason = `\u5BFC\u81F4${meta?.name || d.entity_id}\u7EC8\u6001\u8986\u706D/\u6467\u6BC1(+4)`;
+      }
+    } else if (kind === "person") {
+      const leadsBig = personLeadsRegionalOrgAt(pack2, state3, d.entity_id, evalTick, void 0, orgCache);
+      const pts = leadsBig ? 3 : 2;
+      if (structuralShock < pts) {
+        structuralShock = pts;
+        structuralShockReason = `\u5BFC\u81F4\u4EBA\u7269\u7EC8\u6001\u4E0D\u53EF\u7528:${meta?.name || d.entity_id}(+${pts})`;
+      }
+    }
+  }
+  if (rec?.orgGrowth?.length) {
+    for (const og of rec.orgGrowth) {
+      if (og.mode === "dissolve") {
+        if (structuralShock < 4) {
+          structuralShock = 4;
+          structuralShockReason = `\u5F15\u53D1\u7EC4\u7EC7\u89E3\u4F53:${og.orgId}(+4)`;
+        }
+      } else if (og.mode === "delta" && typeof og.weightDelta === "number" && Math.abs(og.weightDelta) >= 15 || og.mode === "set" && (og.tier === "continental" || og.tier === "transcendent" || og.tier === "nascent")) {
+        if (structuralShock < 3) {
+          structuralShock = 3;
+          structuralShockReason = `\u5F15\u53D1\u7EC4\u7EC7\u4F53\u91CF\u5267\u53D8:${og.orgId}(+3)`;
+        }
+      }
+    }
+  }
+  if (structuralShock > 0) {
+    score += structuralShock;
+    reasons.push(structuralShockReason);
+  }
+  const hasGlobalLex = Boolean(text2) && GLOBAL_IMPACT_RE.test(text2);
+  const hasRegionalLex = !hasGlobalLex && Boolean(text2) && REGIONAL_IMPACT_RE.test(text2);
+  if (hasGlobalLex) {
+    score += 6;
+    reasons.push("\u547D\u4E2D\u5168\u5883/\u4E16\u754C\u7EA7\u91CF\u7EA7\u8BCD\u8868(+6)");
+  } else if (hasRegionalLex) {
+    score += 3;
+    reasons.push("\u547D\u4E2D\u533A\u57DF/\u52BF\u529B\u7EA7\u91CF\u7EA7\u8BCD\u8868(+3)");
+  }
+  const hasWorldPublicShock = hasWorldEntity && visMode === "public";
+  if (hasWorldPublicShock) {
+    score += 3;
+    reasons.push("\u7275\u6D89\u4E16\u754C\u7EA7\u4E3B\u4F53(+3)");
+  }
+  const hasSubstantiveShock = isSynth || input2.classification === "HARD" || structuralShock > 0 || hasGlobalLex || hasRegionalLex || hasWorldPublicShock;
+  if (hasSubstantiveShock) {
+    if (maxOrgBoost > 0) {
+      score += maxOrgBoost;
+      reasons.push(`\u7275\u6D89\u5927\u4E2D\u578B\u7EC4\u7EC7:${maxOrgLabel}(+${maxOrgBoost})`);
+    }
+    if (orgCount >= 2) {
+      score += 1;
+      reasons.push(`\u591A\u52BF\u529B\u8054\u52A8:${orgCount}\u5BB6(+1)`);
+    }
+    if (locations.length >= 3) {
+      score += 2;
+      reasons.push(`\u6CE2\u53CA\u591A\u5904\u5730\u70B9:${locations.length}\u5904(+2)`);
+    } else if (locations.length >= 2) {
+      score += 1;
+      reasons.push(`\u8DE8\u5730\u70B9\u4E8B\u4EF6:${locations.length}\u5904(+1)`);
+    }
+    if (actorsAndAffected.length >= 8) {
+      score += 2;
+      reasons.push(`\u5927\u89C4\u6A21\u53C2\u4E0E\u5B9E\u4F53:${actorsAndAffected.length}\u4E2A(+2)`);
+    } else if (actorsAndAffected.length >= 5) {
+      score += 1;
+      reasons.push(`\u8F83\u591A\u53C2\u4E0E\u5B9E\u4F53:${actorsAndAffected.length}\u4E2A(+1)`);
+    }
+  } else {
+    score = Math.min(score, 2);
+    if (maxOrgBoost > 0 || orgCount >= 2 || locations.length >= 2 || actorsAndAffected.length >= 5) {
+      reasons.push("\u65E0\u5B9E\u8D28\u5267\u53D8\u4FE1\u53F7\uFF08\u5927\u7EC4\u7EC7/\u591A\u4EBA\u4E0D\u5355\u72EC\u89E6\u53D1\u8DE8\u754C\uFF0C\u5C01\u9876\u5C40\u90E8\uFF09");
+    }
+  }
+  let radius = hasSubstantiveShock ? score >= 6 ? "global" : score >= 3 ? "regional" : "local" : "local";
+  const hasPhysicalCataclysm = Boolean(text2) && PHYSICAL_CATACLYSM_RE.test(text2);
+  if (visMode === "secret" && !hasPhysicalCataclysm && !isSynth) {
+    radius = "local";
+    reasons.push("\u79C1\u5BC6\u4E8B\u4EF6\u4E14\u65E0\u7269\u7406\u5DE8\u53D8\uFF0C\u538B\u56DE\u5C40\u90E8");
+  }
+  return {
+    radius,
+    score,
+    basis: reasons.length ? reasons.join("\uFF1B") : "\u5E38\u89C4\u5C40\u90E8\u4E8B\u4EF6"
+  };
+}
+function findHighPerceptionSensorsInternal(pack2, state3, targetWorldKey, convergence, atTick, link2, effectiveKind, limit2, orgCache, extraAnchors) {
+  const cap3 = Number.isFinite(limit2) ? Math.max(0, Math.floor(limit2)) : 3;
+  if (cap3 === 0 || !convergence?.worlds?.length) {
+    return { sensors: [], hasPerceiver: false };
+  }
+  const byId = /* @__PURE__ */ new Map();
+  const register = (cand) => {
+    const prev = byId.get(cand.entityId);
+    if (!prev || cand.weight > prev.weight) {
+      byId.set(cand.entityId, cand);
+    }
+  };
+  const aspectSrc = { pack: pack2, state: state3 };
+  const allAnchors = [...link2.anchors || [], ...extraAnchors || []];
+  for (const a of allAnchors) {
+    const resolvedId = resolveAnchorEntityId(pack2, state3, a, convergence);
+    if (!resolvedId) continue;
+    const wk = a.worldKey || worldKeyOfId(resolvedId, convergence);
+    if (wk !== targetWorldKey && worldKeyOfId(resolvedId, convergence) !== targetWorldKey) continue;
+    const meta = safeEntityMeta(pack2, state3, resolvedId);
+    if (!meta) continue;
+    if (meta.kind !== "person" && meta.kind !== "organization" && meta.kind !== "place") continue;
+    if (!isEntityAliveOrExtant(state3, resolvedId, meta.kind, atTick)) continue;
+    register({
+      entityId: resolvedId,
+      name: meta.name,
+      kind: meta.kind,
+      reason: `\u8DE8\u754C\u951A\u70B9\uFF08${a.label || link2.title || link2.id}\uFF09`,
+      weight: 100,
+      isPerceiver: false
+    });
+  }
+  const targetEntities = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  const collectEntity = (id2, name4, kind, description) => {
+    if (seenIds.has(id2) || isSyntheticConvergenceId(id2)) return;
+    if (kind !== "person" && kind !== "organization" && kind !== "place") return;
+    if (worldKeyOfId(id2, convergence) !== targetWorldKey) return;
+    if (!isEntityAliveOrExtant(state3, id2, kind, atTick)) return;
+    seenIds.add(id2);
+    targetEntities.push({ id: id2, name: name4, kind, description });
+  };
+  for (const pe of pack2.entities.values()) {
+    collectEntity(pe.id, pe.name, pe.kind, pe.static_description || "");
+  }
+  if (state3.runtimeEntities) {
+    for (const re of state3.runtimeEntities.values()) {
+      collectEntity(re.id, re.name, re.kind, re.description || "");
+    }
+  }
+  const eventCounts = orgCache?.entityEventCount ?? buildEntityEventCounts(pack2, state3);
+  const fallbackCandidates = [];
+  for (const ent of targetEntities) {
+    if (ent.kind === "person") {
+      const read2 = readNatureAndSetting(aspectSrc, ent.id);
+      const kinds2 = read2.nature?.version?.perceives?.kinds || [];
+      if (kinds2.length > 0) {
+        register({
+          entityId: ent.id,
+          name: ent.name,
+          kind: "person",
+          reason: `\u9AD8\u611F\u77E5\u8005\uFF08\u611F\u77E5\uFF1A${kinds2.join("/")}\uFF09`,
+          weight: 80 + Math.min(14, kinds2.length * 2),
+          isPerceiver: true
+        });
+      }
+      continue;
+    }
+    if (ent.kind === "organization") {
+      const evalRes = evaluateOrgScaleAt(pack2, state3, ent.id, atTick, orgCache);
+      const snapshot3 = evalRes?.snapshot;
+      const activeMembers = evalRes?.activeMembers ?? 0;
+      if (snapshot3?.dissolved) continue;
+      const isHighOrderName = HIGH_ORDER_ORG_RE.test(`${ent.name}
+${ent.description}`);
+      const isColossus = snapshot3?.tier === "continental" || snapshot3?.tier === "transcendent";
+      const isRegional = snapshot3?.tier === "regional";
+      if (effectiveKind === "high_tier_leak") {
+        if (isHighOrderName || isColossus || activeMembers >= 6) {
+          const reasonTag = isHighOrderName ? "\u9AD8\u9636\u89C2\u6D4B/\u67A2\u7EBD\u673A\u6784" : isColossus ? `\u9876\u7EA7\u52BF\u529B\uFF08${snapshot3.tier}\uFF09` : `\u5927\u578B\u7EC4\u7EC7\uFF08\u6210\u5458${activeMembers}\uFF09`;
+          register({
+            entityId: ent.id,
+            name: ent.name,
+            kind: "organization",
+            reason: reasonTag,
+            weight: 60 + (isHighOrderName ? 12 : 0) + (isColossus ? 8 : 0) + Math.min(6, activeMembers),
+            isPerceiver: false
+          });
+        }
+      } else {
+        if (isHighOrderName || isColossus || isRegional || activeMembers >= 4) {
+          const reasonTag = isHighOrderName ? "\u9AD8\u9636\u89C2\u6D4B/\u67A2\u7EBD\u673A\u6784" : isColossus ? `\u5927\u578B\u52BF\u529B\uFF08${snapshot3.tier}\uFF09` : isRegional ? "\u533A\u57DF\u7EA7\u7EC4\u7EC7" : `\u4E3B\u529B\u7EC4\u7EC7\uFF08\u6210\u5458${activeMembers}\uFF09`;
+          register({
+            entityId: ent.id,
+            name: ent.name,
+            kind: "organization",
+            reason: reasonTag,
+            weight: 55 + (isHighOrderName ? 12 : 0) + (isColossus ? 10 : isRegional ? 5 : 0) + Math.min(6, activeMembers),
+            isPerceiver: false
+          });
+        } else {
+          fallbackCandidates.push({
+            entityId: ent.id,
+            name: ent.name,
+            kind: "organization",
+            reason: "\u76EE\u6807\u4E16\u754C\u524D\u6392\u7EC4\u7EC7",
+            weight: 25 + Math.min(10, eventCounts.get(ent.id) || 0),
+            isPerceiver: false
+          });
+        }
+      }
+      continue;
+    }
+    if (ent.kind === "place" && effectiveKind !== "high_tier_leak") {
+      fallbackCandidates.push({
+        entityId: ent.id,
+        name: ent.name,
+        kind: "place",
+        reason: "\u76EE\u6807\u4E16\u754C\u6838\u5FC3\u5730\u6807",
+        weight: 15 + Math.min(10, eventCounts.get(ent.id) || 0),
+        isPerceiver: false
+      });
+    }
+  }
+  if (effectiveKind !== "high_tier_leak" && byId.size < cap3 && fallbackCandidates.length > 0) {
+    fallbackCandidates.sort((a, b) => b.weight - a.weight || a.entityId.localeCompare(b.entityId));
+    for (const fb of fallbackCandidates) {
+      if (byId.size >= cap3) break;
+      register(fb);
+    }
+  }
+  const ranked2 = [...byId.values()].sort((a, b) => b.weight - a.weight || a.entityId.localeCompare(b.entityId)).slice(0, cap3);
+  return {
+    sensors: ranked2.map(({ entityId, name: name4, kind, reason }) => ({ entityId, name: name4, kind, reason })),
+    hasPerceiver: ranked2.some((s) => s.isPerceiver)
+  };
+}
+function computeDelayMinutes(args) {
+  const { linkKind, radius, impactScore, touchesAnchor, viaHub, hasPerceiverSensor } = args;
+  if (linkKind === "full_merge") {
+    if (radius === "global") {
+      const raw4 = 45 - (impactScore >= 8 ? 15 : 0) - (touchesAnchor ? 10 : 0) + (viaHub ? 15 : 0);
+      return clamp2(15, 60, raw4);
+    }
+    const raw3 = 120 - (impactScore >= 5 ? 30 : 0) - (touchesAnchor ? 30 : 0) + (viaHub ? 45 : 0);
+    return clamp2(60, 180, raw3);
+  }
+  if (linkKind === "bridge_portal") {
+    if (radius === "local") return 60;
+    if (radius === "regional") {
+      const raw4 = 240 - (touchesAnchor ? 90 : 0) - (impactScore >= 5 ? 30 : 0) + (viaHub ? 60 : 0);
+      return clamp2(120, 360, raw4);
+    }
+    const raw3 = 150 - (touchesAnchor ? 60 : 0) - (impactScore >= 8 ? 30 : 0) + (viaHub ? 60 : 0);
+    return clamp2(60, 240, raw3);
+  }
+  const raw2 = 480 - (touchesAnchor ? 180 : 0) - (hasPerceiverSensor ? 120 : 0) - (impactScore >= 8 ? 60 : 0) + (viaHub ? 120 : 0);
+  return clamp2(180, 720, raw2);
+}
+function findExposedHardAnchors(args) {
+  const {
+    targetWorldKey,
+    pendingByWorld,
+    arrivalTick,
+    nowTick,
+    sensors,
+    bridgeAnchorIds,
+    sourceTokens,
+    state: state3
+  } = args;
+  const list2 = pendingByWorld.get(targetWorldKey);
+  if (!list2 || !list2.length) return [];
+  const sensorIdSet = new Set(sensors.map((s) => s.entityId));
+  const anchorIdSet = new Set(bridgeAnchorIds);
+  const relatedEntityIds = /* @__PURE__ */ new Set();
+  const evalTick = Math.min(nowTick, arrivalTick);
+  for (const s of sensors) {
+    if (s.kind === "organization") {
+      const mem = factAt(state3, s.entityId, "members", { tick: evalTick });
+      if (mem.known && Array.isArray(mem.value)) {
+        for (const m of mem.value) if (typeof m === "string") relatedEntityIds.add(m);
+      }
+      const ldr = factAt(state3, s.entityId, "leader", { tick: evalTick });
+      if (ldr.known && typeof ldr.value === "string") relatedEntityIds.add(ldr.value);
+    }
+  }
+  const scored = [];
+  for (const c of list2) {
+    if (c.hi < arrivalTick || c.hi < nowTick) continue;
+    const ev = c.event;
+    const evEntities = /* @__PURE__ */ new Set([
+      ...ev.entity_ids,
+      ...ev.location_ids,
+      ...(ev.cast || []).map((cm) => cm.entity_id)
+    ]);
+    let relevance = 0;
+    for (const eid of evEntities) {
+      if (sensorIdSet.has(eid)) {
+        relevance += 4;
+        break;
+      }
+    }
+    for (const eid of evEntities) {
+      if (anchorIdSet.has(eid)) {
+        relevance += 3;
+        break;
+      }
+    }
+    if (relatedEntityIds.size > 0) {
+      for (const eid of evEntities) {
+        if (relatedEntityIds.has(eid)) {
+          relevance += 2;
+          break;
+        }
+      }
+    }
+    if (sourceTokens.size > 0) {
+      const evTokens = extractTokens(`${ev.title} ${ev.summary} ${ev.required_description || ""}`);
+      let shared2 = 0;
+      for (const t2 of sourceTokens) {
+        if (evTokens.has(t2)) {
+          shared2++;
+          if (shared2 >= 2) break;
+        }
+      }
+      if (shared2 >= 2) relevance += 2;
+      else if (shared2 === 1) relevance += 1;
+    }
+    if (relevance > 0) {
+      scored.push({ eventId: ev.id, relevance, lo: c.lo });
+    }
+  }
+  scored.sort((a, b) => b.relevance - a.relevance || a.lo - b.lo || a.eventId.localeCompare(b.eventId));
+  return scored.slice(0, 4).map((s) => s.eventId);
+}
+function propagateCrossWorldRipples(pack2, state3, convergence, nowTick, opts) {
+  if (!convergence || !Array.isArray(convergence.worlds) || convergence.worlds.length <= 1) {
+    return [];
+  }
+  const maxRipples = typeof opts?.maxRipples === "number" && Number.isFinite(opts.maxRipples) ? Math.max(0, Math.floor(opts.maxRipples)) : 16;
+  if (maxRipples === 0) return [];
+  const includePendingInFlight = Boolean(opts?.includePendingInFlight);
+  const includeCanonPreview = Boolean(opts?.includeCanonPreview);
+  const policy = opts?.policy ?? "causal";
+  const hasRegionalOrgInEntities = (entityIds, sourceWorldKey, evalTick) => {
+    for (const eid of entityIds) {
+      const meta = safeEntityMeta(pack2, state3, eid);
+      if (!meta) continue;
+      if (meta.kind === "organization") {
+        const curRes = evaluateOrgScaleAt(pack2, state3, eid, evalTick, orgCache);
+        const res = curRes?.snapshot.dissolved ? evaluateOrgScaleAt(pack2, state3, eid, evalTick - 1, orgCache) ?? curRes : curRes;
+        if (res && !res.snapshot.dissolved && (res.snapshot.tier === "regional" || res.snapshot.tier === "continental" || res.snapshot.tier === "transcendent" || res.activeMembers >= 4)) {
+          return true;
+        }
+      } else if (meta.kind === "person") {
+        if (personLeadsRegionalOrgAt(
+          pack2,
+          state3,
+          eid,
+          evalTick,
+          { worldKey: sourceWorldKey, convergence },
+          orgCache
+        )) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const orgCache = {
+    snapshots: /* @__PURE__ */ new Map(),
+    entityEventCount: buildEntityEventCounts(pack2, state3)
+  };
+  const pendingByWorld = /* @__PURE__ */ new Map();
+  const allPendingHard = pendingHard(pack2, state3, policy, nowTick);
+  for (const cand of allPendingHard) {
+    if (isSyntheticConvergenceId(cand.event.id)) continue;
+    const wk = worldKeyOfId(cand.event.id, convergence);
+    if (wk === "cross") continue;
+    const bucket = pendingByWorld.get(wk);
+    if (bucket) bucket.push(cand);
+    else pendingByWorld.set(wk, [cand]);
+  }
+  const occurredList = [];
+  if (state3.occurrences) {
+    for (const occ of state3.occurrences.values()) {
+      if (occ.undated) continue;
+      if (occ.continues && state3.occurrences.has(occ.continues)) continue;
+      if (occ.time.lo > nowTick) continue;
+      occurredList.push(occ);
+    }
+  }
+  occurredList.sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq || a.occurrenceId.localeCompare(b.occurrenceId));
+  const seenSourceTarget = /* @__PURE__ */ new Set();
+  const ripples = [];
+  for (const occ of occurredList) {
+    const sourceWorldKey = inferOccurrenceWorldKey(occ, convergence);
+    if (!sourceWorldKey) continue;
+    const sourceTick = occ.time.lo;
+    const packEv = occ.packEventId ? pack2.events.get(occ.packEventId) : void 0;
+    const sourceKind = packEv ? "canon_event" : "occurrence";
+    const sourceTitle = occ.title || packEv?.title || occ.occurrenceId;
+    const sourceSummary = trimSummary(occ.account || packEv?.summary || sourceTitle);
+    const visMode = occ.visibility?.mode ?? packEv?.visibility?.mode ?? "public";
+    const impact3 = classifyImpactRadiusInternal(
+      pack2,
+      state3,
+      {
+        id: occ.packEventId || occ.occurrenceId,
+        title: sourceTitle,
+        summary: occ.account || packEv?.summary || "",
+        classification: packEv?.classification,
+        visibilityMode: visMode,
+        actors: occ.actors,
+        affected: occ.affected,
+        locations: occ.locations,
+        recordId: occ.recordId,
+        isSyntheticConvergence: false
+      },
+      sourceTick,
+      orgCache
+    );
+    const occEntityIds = uniq([
+      ...occ.actors || [],
+      ...occ.affected || [],
+      ...occ.locations || []
+    ]);
+    const occEntitySet = new Set(occEntityIds);
+    const touchesRegionalOrg = hasRegionalOrgInEntities(occEntityIds, sourceWorldKey, sourceTick);
+    const sourceTokens = extractTokens(`${sourceTitle} ${occ.account || packEv?.summary || ""}`);
+    for (const targetWorld of convergence.worlds) {
+      const targetWorldKey = targetWorld.worldKey;
+      if (targetWorldKey === sourceWorldKey) continue;
+      const dedupeKey = `${occ.packEventId || occ.occurrenceId}|${sourceWorldKey}|${targetWorldKey}`;
+      if (seenSourceTarget.has(dedupeKey)) continue;
+      const conn = resolveConnectionDetail(convergence, sourceWorldKey, targetWorldKey, sourceTick);
+      if (!conn.connected || !conn.link || !conn.effectiveKind) continue;
+      const effectiveKind = conn.effectiveKind;
+      const viaHub = Boolean(conn.viaHub);
+      const rawAnchors = viaHub ? [...conn.hubLegA?.anchors || [], ...conn.hubLegB?.anchors || []] : [...conn.link.anchors || []];
+      const bridgeAnchorIds = uniq(
+        rawAnchors.map((a) => resolveAnchorEntityId(pack2, state3, a, convergence)).filter((id2) => Boolean(id2))
+      );
+      const touchesAnchor = bridgeAnchorIds.some((aid) => occEntitySet.has(aid));
+      let maxVisibility;
+      if (effectiveKind === "full_merge") {
+        if (impact3.radius === "local") continue;
+        maxVisibility = "public";
+      } else if (effectiveKind === "bridge_portal") {
+        if (impact3.radius === "local") {
+          if (!touchesAnchor) continue;
+          maxVisibility = "circle";
+        } else if (impact3.radius === "regional") {
+          if (!touchesAnchor && !touchesRegionalOrg) continue;
+          maxVisibility = "circle";
+        } else {
+          maxVisibility = "public";
+        }
+      } else {
+        if (impact3.radius !== "global") continue;
+        maxVisibility = "circle";
+      }
+      const sensorEvalTick = Math.min(nowTick, sourceTick);
+      const extraAnchors = viaHub ? conn.hubLegA?.anchors : void 0;
+      const sensorResult = findHighPerceptionSensorsInternal(
+        pack2,
+        state3,
+        targetWorldKey,
+        convergence,
+        sensorEvalTick,
+        conn.link,
+        effectiveKind,
+        3,
+        orgCache,
+        extraAnchors
+      );
+      if (effectiveKind === "high_tier_leak" && sensorResult.sensors.length === 0) {
+        continue;
+      }
+      const delayMinutes = computeDelayMinutes({
+        linkKind: effectiveKind,
+        radius: impact3.radius,
+        impactScore: impact3.score,
+        touchesAnchor,
+        viaHub,
+        hasPerceiverSensor: sensorResult.hasPerceiver
+      });
+      const arrivalTick = sourceTick + delayMinutes;
+      const effSplit = conn.effectiveSplitTick;
+      if (effSplit !== void 0 && arrivalTick >= effSplit) {
+        continue;
+      }
+      const arrived = arrivalTick <= nowTick;
+      if (!includePendingInFlight && !arrived) {
+        continue;
+      }
+      const preservedHeritage = effSplit !== void 0 && nowTick >= effSplit ? true : void 0;
+      const exposedHardEventIds = findExposedHardAnchors({
+        targetWorldKey,
+        convergence,
+        pendingByWorld,
+        arrivalTick,
+        nowTick,
+        sensors: sensorResult.sensors,
+        bridgeAnchorIds,
+        sourceTokens,
+        state: state3
+      });
+      const rippleId = `rip_${sanitizeIdPart(sourceWorldKey)}_${sanitizeIdPart(targetWorldKey)}_${sanitizeIdPart(conn.link.id)}_${sanitizeIdPart(occ.packEventId || occ.occurrenceId)}`;
+      seenSourceTarget.add(dedupeKey);
+      ripples.push({
+        id: rippleId,
+        sourceKind,
+        sourceId: occ.occurrenceId,
+        ...packEv ? { packEventId: packEv.id } : {},
+        sourceTitle,
+        sourceSummary,
+        sourceWorldKey,
+        targetWorldKey,
+        linkId: conn.link.id,
+        linkKind: effectiveKind,
+        radius: impact3.radius,
+        radiusBasis: impact3.basis,
+        sourceTick,
+        delayMinutes,
+        arrivalTick,
+        arrived,
+        ...preservedHeritage ? { preservedHeritage: true } : {},
+        maxVisibility,
+        sensors: sensorResult.sensors,
+        exposedHardEventIds,
+        bridgeAnchorIds
+      });
+    }
+  }
+  ripples.sort((a, b) => b.arrivalTick - a.arrivalTick || a.id.localeCompare(b.id));
+  const realSlice = ripples.slice(0, maxRipples);
+  if (!includeCanonPreview || realSlice.length >= maxRipples) {
+    return realSlice;
+  }
+  const disposedIds = /* @__PURE__ */ new Set();
+  if (state3.dispositions) {
+    for (const eid of state3.dispositions.keys()) disposedIds.add(eid);
+  }
+  for (const occ of occurredList) {
+    if (occ.packEventId) disposedIds.add(occ.packEventId);
+  }
+  const previewRipples = [];
+  const sortedTimeEntries = [...pack2.timeIndex].sort(
+    (a, b) => a.lo - b.lo || a.hi - b.hi || a.id.localeCompare(b.id)
+  );
+  for (const te of sortedTimeEntries) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (disposedIds.has(te.id)) continue;
+    const ev = pack2.events.get(te.id);
+    if (!ev) continue;
+    const sourceWorldKey = worldKeyOfId(ev.id, convergence);
+    if (!sourceWorldKey || sourceWorldKey === "cross") continue;
+    const sourceTick = te.lo;
+    const visMode = ev.visibility?.mode ?? "public";
+    const impact3 = classifyImpactRadiusInternal(
+      pack2,
+      state3,
+      {
+        id: ev.id,
+        title: ev.title,
+        summary: ev.summary || "",
+        classification: ev.classification,
+        visibilityMode: visMode,
+        actors: ev.entity_ids,
+        affected: ev.entity_ids,
+        locations: ev.location_ids,
+        isSyntheticConvergence: false
+      },
+      sourceTick,
+      orgCache
+    );
+    if (impact3.radius !== "global" && impact3.radius !== "regional") continue;
+    const evEntityIds = uniq([...ev.entity_ids || [], ...ev.location_ids || []]);
+    const evEntitySet = new Set(evEntityIds);
+    const touchesRegionalOrg = hasRegionalOrgInEntities(evEntityIds, sourceWorldKey, sourceTick);
+    for (const targetWorld of convergence.worlds) {
+      const targetWorldKey = targetWorld.worldKey;
+      if (targetWorldKey === sourceWorldKey) continue;
+      const dedupeKey = `${ev.id}|${sourceWorldKey}|${targetWorldKey}`;
+      if (seenSourceTarget.has(dedupeKey)) continue;
+      const conn = resolveConnectionDetail(convergence, sourceWorldKey, targetWorldKey, sourceTick);
+      if (!conn.connected || !conn.link || !conn.effectiveKind) continue;
+      const effectiveKind = conn.effectiveKind;
+      const viaHub = Boolean(conn.viaHub);
+      const rawAnchors = viaHub ? [...conn.hubLegA?.anchors || [], ...conn.hubLegB?.anchors || []] : [...conn.link.anchors || []];
+      const bridgeAnchorIds = uniq(
+        rawAnchors.map((a) => resolveAnchorEntityId(pack2, state3, a, convergence)).filter((id2) => Boolean(id2))
+      );
+      const touchesAnchor = bridgeAnchorIds.some((aid) => evEntitySet.has(aid));
+      let maxVisibility;
+      if (effectiveKind === "full_merge") {
+        maxVisibility = "public";
+      } else if (effectiveKind === "bridge_portal") {
+        if (impact3.radius === "regional") {
+          if (!touchesAnchor && !touchesRegionalOrg) continue;
+          maxVisibility = "circle";
+        } else {
+          maxVisibility = "public";
+        }
+      } else {
+        if (impact3.radius !== "global") continue;
+        maxVisibility = "circle";
+      }
+      const extraAnchors = viaHub ? conn.hubLegA?.anchors : void 0;
+      const sensorResult = findHighPerceptionSensorsInternal(
+        pack2,
+        state3,
+        targetWorldKey,
+        convergence,
+        sourceTick,
+        conn.link,
+        effectiveKind,
+        3,
+        orgCache,
+        extraAnchors
+      );
+      if (effectiveKind === "high_tier_leak" && sensorResult.sensors.length === 0) {
+        continue;
+      }
+      const delayMinutes = computeDelayMinutes({
+        linkKind: effectiveKind,
+        radius: impact3.radius,
+        impactScore: impact3.score,
+        touchesAnchor,
+        viaHub,
+        hasPerceiverSensor: sensorResult.hasPerceiver
+      });
+      const arrivalTick = sourceTick + delayMinutes;
+      const effSplit = conn.effectiveSplitTick;
+      if (effSplit !== void 0 && arrivalTick >= effSplit) continue;
+      const rippleId = `rip_prev_${sanitizeIdPart(sourceWorldKey)}_${sanitizeIdPart(targetWorldKey)}_${sanitizeIdPart(conn.link.id)}_${sanitizeIdPart(ev.id)}`;
+      seenSourceTarget.add(dedupeKey);
+      previewRipples.push({
+        id: rippleId,
+        sourceKind: "canon_event",
+        sourceId: ev.id,
+        packEventId: ev.id,
+        sourceTitle: ev.title,
+        sourceSummary: trimSummary(ev.summary || ev.title),
+        sourceWorldKey,
+        targetWorldKey,
+        linkId: conn.link.id,
+        linkKind: effectiveKind,
+        radius: impact3.radius,
+        radiusBasis: impact3.basis,
+        sourceTick,
+        delayMinutes,
+        arrivalTick,
+        arrived: false,
+        isPreview: true,
+        maxVisibility,
+        sensors: sensorResult.sensors,
+        exposedHardEventIds: [],
+        bridgeAnchorIds
+      });
+    }
+  }
+  const radiusRank = (r) => r === "global" ? 2 : r === "regional" ? 1 : 0;
+  previewRipples.sort(
+    (a, b) => radiusRank(b.radius) - radiusRank(a.radius) || a.sourceTick - b.sourceTick || a.id.localeCompare(b.id)
+  );
+  const remainingSlots = Math.max(0, maxRipples - realSlice.length);
+  return [...realSlice, ...previewRipples.slice(0, remainingSlots)];
+}
+function collectRippleExposedHardAnchors(ripples, limit2 = 4) {
+  const cap3 = Number.isFinite(limit2) ? Math.max(0, Math.floor(limit2)) : 4;
+  if (cap3 === 0 || !Array.isArray(ripples) || !ripples.length) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const r of ripples) {
+    if (!r || !r.arrived || r.isPreview) continue;
+    for (const evId of r.exposedHardEventIds || []) {
+      if (!evId || seen.has(evId)) continue;
+      seen.add(evId);
+      out.push(evId);
+      if (out.length >= cap3) return out;
+    }
+  }
+  return out;
+}
+
+// src/core/runtime/world-scheduler.ts
+var WARM_RIPPLE_WINDOW_MINUTES = 72 * 60;
+var MAX_HOT_WORLDS = 2;
+var MAX_WARM_WORLDS = 3;
+var MAX_COLD_SUMMARY_WORLDS = 2;
+var MAX_COLD_WORLD_SEGMENT_CHARS = 75;
+var MAX_COLD_REGISTRY_PER_WORLD = 2;
+var REGISTRY_KINDS = ["place", "organization", "person"];
+function isMultiWorldConfig(convergence) {
+  return Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
+}
+function primaryWorldKeyOf(convergence) {
+  return convergence.worlds.find((w) => w.isPrimary)?.worldKey || convergence.worlds[0]?.worldKey || "main";
+}
+function resolveFrameWorldKey(frameId, convergence) {
+  if (!frameId || typeof frameId !== "string") return null;
+  const trimmed = frameId.trim();
+  if (!trimmed) return null;
+  const primaryKey = primaryWorldKeyOf(convergence);
+  if (trimmed === MAIN_FRAME) return primaryKey;
+  const byMainFrame = convergence.worlds.find((w) => w.mainFrameId === trimmed);
+  if (byMainFrame) return byMainFrame.worldKey;
+  const wk = worldKeyOfId(trimmed, convergence);
+  if (wk === "cross") return null;
+  return convergence.worlds.some((w) => w.worldKey === wk) ? wk : null;
+}
+function isWorldSplitAt2(worldKey, worldByKey, connectivity, nowTick) {
+  const conn = connectivity.get(worldKey);
+  if (conn) return conn.isSplit;
+  const w = worldByKey.get(worldKey);
+  return Boolean(w && typeof w.splitAtTick === "number" && Number.isFinite(w.splitAtTick) && nowTick >= w.splitAtTick);
+}
+function convergenceRefFromPlan(plan3) {
+  if (!plan3.isMultiWorld || plan3.tiersByWorld.size === 0) return null;
+  const worlds = [];
+  for (const entry2 of plan3.tiersByWorld.values()) {
+    worlds.push({ worldKey: entry2.worldKey, isPrimary: entry2.isPrimary });
+  }
+  return { worlds };
+}
+function cleanInline(s) {
+  return String(s ?? "").replace(/\s+/g, " ").trim();
+}
+function truncateClean(s, limit2) {
+  const max = Math.max(0, Math.floor(limit2));
+  if (max === 0) return "";
+  if (s.length <= max) return s;
+  if (max === 1) return s.slice(0, 1);
+  return `${s.slice(0, max - 1).trimEnd()}\u2026`;
+}
+function clampNumber(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+function scheduleWorldTiers(input2) {
+  const { convergence, nowTick } = input2;
+  if (!isMultiWorldConfig(convergence)) {
+    return {
+      isMultiWorld: false,
+      hotWorlds: [],
+      warmWorlds: [],
+      coldWorlds: [],
+      preMergeWorlds: [],
+      tiersByWorld: /* @__PURE__ */ new Map(),
+      allowedWorlds: /* @__PURE__ */ new Set()
+    };
+  }
+  const worlds = convergence.worlds;
+  const primaryKey = primaryWorldKeyOf(convergence);
+  const worldByKey = new Map(worlds.map((w) => [w.worldKey, w]));
+  const worldOrder = new Map(worlds.map((w, idx) => [w.worldKey, idx]));
+  const connectivity = evaluateWorldConnectivity(convergence, nowTick);
+  const preMergeWorlds = [];
+  const preMergeSet = /* @__PURE__ */ new Set();
+  for (const w of worlds) {
+    if (isWorldPreMergeAt(convergence, w.worldKey, nowTick)) {
+      preMergeWorlds.push(w.worldKey);
+      preMergeSet.add(w.worldKey);
+    }
+  }
+  const recentRippleCount = /* @__PURE__ */ new Map();
+  for (const r of input2.activeRipples || []) {
+    if (!r || !r.arrived) continue;
+    if (typeof r.arrivalTick !== "number" || !Number.isFinite(r.arrivalTick)) continue;
+    if (r.arrivalTick > nowTick) continue;
+    if (nowTick - r.arrivalTick > WARM_RIPPLE_WINDOW_MINUTES) continue;
+    if (preMergeSet.has(r.sourceWorldKey) || preMergeSet.has(r.targetWorldKey)) continue;
+    if (worldByKey.has(r.sourceWorldKey)) {
+      recentRippleCount.set(r.sourceWorldKey, (recentRippleCount.get(r.sourceWorldKey) ?? 0) + 1);
+    }
+    if (r.targetWorldKey !== r.sourceWorldKey && worldByKey.has(r.targetWorldKey)) {
+      recentRippleCount.set(r.targetWorldKey, (recentRippleCount.get(r.targetWorldKey) ?? 0) + 1);
+    }
+  }
+  const hotScores = /* @__PURE__ */ new Map();
+  const addHotSignal = (wk, weight, reason) => {
+    if (!wk || wk === "cross" || !worldByKey.has(wk) || preMergeSet.has(wk)) return;
+    let rec = hotScores.get(wk);
+    if (!rec) {
+      rec = { score: 0, reasons: /* @__PURE__ */ new Set() };
+      hotScores.set(wk, rec);
+    }
+    rec.score += weight;
+    rec.reasons.add(reason);
+  };
+  const frameWk = resolveFrameWorldKey(input2.sceneFrameId, convergence);
+  if (frameWk) {
+    const isExplicitNonMain = Boolean(input2.sceneFrameId && input2.sceneFrameId.trim() !== MAIN_FRAME);
+    addHotSignal(frameWk, isExplicitNonMain ? 20 : 5, "scene_frame");
+  }
+  const seenPresent = /* @__PURE__ */ new Set();
+  for (const id2 of input2.presentIds || []) {
+    if (!id2 || seenPresent.has(id2)) continue;
+    seenPresent.add(id2);
+    addHotSignal(worldKeyOfId(id2, convergence), 10, "scene_present");
+  }
+  const seenScene = /* @__PURE__ */ new Set();
+  for (const id2 of input2.sceneEntityIds || []) {
+    if (!id2 || seenScene.has(id2)) continue;
+    seenScene.add(id2);
+    addHotSignal(worldKeyOfId(id2, convergence), 3, "scene_entity");
+  }
+  const hotRanked = [...hotScores.entries()].sort(
+    (a, b) => b[1].score - a[1].score || (worldOrder.get(a[0]) ?? 0) - (worldOrder.get(b[0]) ?? 0)
+  );
+  const hotWorlds = [];
+  const hotReasonByWorld = /* @__PURE__ */ new Map();
+  for (const [wk, info] of hotRanked.slice(0, MAX_HOT_WORLDS)) {
+    hotWorlds.push(wk);
+    hotReasonByWorld.set(wk, [...info.reasons].join("+"));
+  }
+  if (hotWorlds.length === 0) {
+    hotWorlds.push(primaryKey);
+    hotReasonByWorld.set(primaryKey, "default_primary");
+  }
+  const hotSet = new Set(hotWorlds);
+  const mentionedByWorld = /* @__PURE__ */ new Map();
+  for (const id2 of input2.userMentionedEntityIds || []) {
+    if (!id2) continue;
+    const wk = worldKeyOfId(id2, convergence);
+    if (wk === "cross" || !worldByKey.has(wk) || preMergeSet.has(wk) || hotSet.has(wk)) continue;
+    let bucket = mentionedByWorld.get(wk);
+    if (!bucket) {
+      bucket = /* @__PURE__ */ new Set();
+      mentionedByWorld.set(wk, bucket);
+    }
+    bucket.add(id2);
+  }
+  const directHotLinked = /* @__PURE__ */ new Set();
+  for (const link2 of convergence.links || []) {
+    if (link2.kind !== "full_merge" && link2.kind !== "bridge_portal") continue;
+    if (typeof link2.atTick !== "number" || !Number.isFinite(link2.atTick) || link2.atTick > nowTick) continue;
+    const from = link2.fromWorldKey;
+    const to = link2.toWorldKey;
+    if (!worldByKey.has(from) || !worldByKey.has(to)) continue;
+    if (preMergeSet.has(from) || preMergeSet.has(to)) continue;
+    if (isWorldSplitAt2(from, worldByKey, connectivity, nowTick) || isWorldSplitAt2(to, worldByKey, connectivity, nowTick)) {
+      continue;
+    }
+    if (hotSet.has(from) && !hotSet.has(to)) directHotLinked.add(to);
+    if (hotSet.has(to) && !hotSet.has(from)) directHotLinked.add(from);
+  }
+  const warmCandidates = [];
+  for (const w of worlds) {
+    const wk = w.worldKey;
+    if (preMergeSet.has(wk) || hotSet.has(wk)) continue;
+    const ripples = recentRippleCount.get(wk) ?? 0;
+    const mentions2 = mentionedByWorld.get(wk)?.size ?? 0;
+    const direct = directHotLinked.has(wk);
+    if (ripples === 0 && mentions2 === 0 && !direct) continue;
+    const parts2 = [];
+    if (ripples > 0) parts2.push("recent_ripple");
+    if (mentions2 > 0) parts2.push("user_mentioned");
+    if (direct) parts2.push("active_direct_link");
+    warmCandidates.push({
+      worldKey: wk,
+      ripples,
+      mentions: mentions2,
+      direct,
+      reason: parts2.join("+")
+    });
+  }
+  warmCandidates.sort(
+    (a, b) => b.ripples - a.ripples || (b.mentions > 0 ? 1 : 0) - (a.mentions > 0 ? 1 : 0) || b.mentions - a.mentions || (worldOrder.get(a.worldKey) ?? 0) - (worldOrder.get(b.worldKey) ?? 0)
+  );
+  const warmWorlds = [];
+  const warmReasonByWorld = /* @__PURE__ */ new Map();
+  for (const cand of warmCandidates.slice(0, MAX_WARM_WORLDS)) {
+    warmWorlds.push(cand.worldKey);
+    warmReasonByWorld.set(cand.worldKey, cand.reason);
+  }
+  const warmSet = new Set(warmWorlds);
+  const coldWorlds = [];
+  for (const w of worlds) {
+    const wk = w.worldKey;
+    if (!preMergeSet.has(wk) && !hotSet.has(wk) && !warmSet.has(wk)) {
+      coldWorlds.push(wk);
+    }
+  }
+  const allowedWorlds = /* @__PURE__ */ new Set([...hotWorlds, ...warmWorlds, ...coldWorlds]);
+  const tiersByWorld = /* @__PURE__ */ new Map();
+  for (const w of worlds) {
+    const wk = w.worldKey;
+    const isSplit = isWorldSplitAt2(wk, worldByKey, connectivity, nowTick);
+    let tier;
+    let reason;
+    if (preMergeSet.has(wk)) {
+      tier = "pre_merge";
+      reason = "pre_merge";
+    } else if (hotSet.has(wk)) {
+      tier = "hot";
+      reason = hotReasonByWorld.get(wk) || "scene_hot";
+    } else if (warmSet.has(wk)) {
+      tier = "warm";
+      reason = warmReasonByWorld.get(wk) || "warm_neighbor";
+    } else {
+      tier = "cold";
+      reason = isSplit ? "split_distant" : "connected_distant";
+    }
+    tiersByWorld.set(wk, {
+      worldKey: wk,
+      label: w.label || wk,
+      tier,
+      isPrimary: Boolean(w.isPrimary),
+      isSplit,
+      activeRippleCount: preMergeSet.has(wk) ? 0 : recentRippleCount.get(wk) ?? 0,
+      reason
+    });
+  }
+  return {
+    isMultiWorld: true,
+    hotWorlds,
+    warmWorlds,
+    coldWorlds,
+    preMergeWorlds,
+    tiersByWorld,
+    allowedWorlds
+  };
+}
+function isEntityAllowedAtTick(entityId, convergence, nowTick) {
+  if (!isMultiWorldConfig(convergence)) return true;
+  if (!entityId || isSyntheticConvergenceId(entityId)) return true;
+  const wk = worldKeyOfId(entityId, convergence);
+  if (wk === "cross") return true;
+  return !isWorldPreMergeAt(convergence, wk, nowTick);
+}
+function isEventAllowedAtTick(eventId, convergence, nowTick) {
+  if (!isMultiWorldConfig(convergence)) return true;
+  if (!eventId || isSyntheticConvergenceId(eventId)) return true;
+  const wk = worldKeyOfId(eventId, convergence);
+  if (wk === "cross") return true;
+  return !isWorldPreMergeAt(convergence, wk, nowTick);
+}
+function buildEntityProminence(pack2, state3, allowedWorlds, isMultiWorld, convRef) {
+  const eventRefs = /* @__PURE__ */ new Map();
+  for (const ev of pack2.events?.values() || []) {
+    if (isMultiWorld && convRef) {
+      const evWk = worldKeyOfId(ev.id, convRef);
+      if (evWk !== "cross" && !allowedWorlds.has(evWk)) continue;
+    }
+    for (const eid of ev.entity_ids || []) {
+      eventRefs.set(eid, (eventRefs.get(eid) ?? 0) + 1);
+    }
+    for (const lid of ev.location_ids || []) {
+      eventRefs.set(lid, (eventRefs.get(lid) ?? 0) + 1);
+    }
+    for (const c of ev.cast || []) {
+      eventRefs.set(c.entity_id, (eventRefs.get(c.entity_id) ?? 0) + 1);
+    }
+  }
+  const scoreById = /* @__PURE__ */ new Map();
+  for (const e of pack2.entities?.values() || []) {
+    let score = (eventRefs.get(e.id) ?? 0) * 2;
+    if (e.kind === "organization") {
+      const members = factAt(state3, e.id, "members");
+      if (members.known && Array.isArray(members.value)) score += members.value.length * 3;
+      const leader = factAt(state3, e.id, "leader");
+      if (leader.known && leader.value) score += 2;
+      const growth = state3.orgGrowth?.get(e.id);
+      if (growth?.length) score += growth.length * 2;
+    } else if (e.kind === "person") {
+      score += (pack2.relationsOf?.get(e.id)?.length ?? 0) * 2;
+    } else if (e.kind === "place") {
+      score += e.aliases?.length ?? 0;
+    }
+    scoreById.set(e.id, score);
+  }
+  return scoreById;
+}
+function allocateLivingWorldRegistryIds(pack2, state3, plan3, ripples, priorityIds, maxCount = 80) {
+  const cap3 = Math.max(0, Math.floor(maxCount));
+  if (cap3 === 0) return [];
+  const convRef = convergenceRefFromPlan(plan3);
+  const preMergeSet = new Set(plan3.preMergeWorlds);
+  const entityExists = (id2) => Boolean(pack2.entities?.has(id2) || state3.runtimeEntities?.has(id2));
+  const isAllowed = (id2) => {
+    if (!id2 || !entityExists(id2)) return false;
+    if (!plan3.isMultiWorld || !convRef) return true;
+    if (isSyntheticConvergenceId(id2)) return true;
+    const wk = worldKeyOfId(id2, convRef);
+    if (wk === "cross") return true;
+    if (preMergeSet.has(wk)) return false;
+    return plan3.allowedWorlds.size === 0 || plan3.allowedWorlds.has(wk);
+  };
+  const selected = [];
+  const seen = /* @__PURE__ */ new Set();
+  const tryAdd = (id2) => {
+    if (selected.length >= cap3) return false;
+    if (!id2 || seen.has(id2) || !isAllowed(id2)) return false;
+    seen.add(id2);
+    selected.push(id2);
+    return true;
+  };
+  for (const id2 of priorityIds || []) {
+    if (selected.length >= cap3) return selected;
+    tryAdd(id2);
+  }
+  for (const r of ripples || []) {
+    if (selected.length >= cap3) return selected;
+    if (!r || r.arrived === false) continue;
+    if (plan3.isMultiWorld && (preMergeSet.has(r.sourceWorldKey) || preMergeSet.has(r.targetWorldKey))) continue;
+    for (const s of r.sensors || []) {
+      if (selected.length >= cap3) return selected;
+      tryAdd(s.entityId);
+    }
+    for (const anchorId of r.bridgeAnchorIds || []) {
+      if (selected.length >= cap3) return selected;
+      tryAdd(anchorId);
+    }
+  }
+  if (selected.length >= cap3) return selected;
+  if (!plan3.isMultiWorld || !convRef) {
+    for (const kind of REGISTRY_KINDS) {
+      let addedOfKind = 0;
+      for (const e of pack2.entities.values()) {
+        if (selected.length >= cap3 || addedOfKind >= 20) break;
+        if (e.kind !== kind) continue;
+        if (tryAdd(e.id)) addedOfKind++;
+      }
+    }
+    for (const e of state3.runtimeEntities?.values() || []) {
+      if (selected.length >= cap3) break;
+      if (e.kind === "place" || e.kind === "organization" || e.kind === "person") {
+        tryAdd(e.id);
+      }
+    }
+    return selected;
+  }
+  const prominence = buildEntityProminence(pack2, state3, plan3.allowedWorlds, true, convRef);
+  const bucketsByWorld = /* @__PURE__ */ new Map();
+  const ensureBucket = (wk) => {
+    let b = bucketsByWorld.get(wk);
+    if (!b) {
+      b = { place: [], organization: [], person: [] };
+      bucketsByWorld.set(wk, b);
+    }
+    return b;
+  };
+  const declOrder = /* @__PURE__ */ new Map();
+  let orderIdx = 0;
+  for (const e of pack2.entities?.values() || []) {
+    declOrder.set(e.id, orderIdx++);
+    if (seen.has(e.id)) continue;
+    if (e.kind !== "place" && e.kind !== "organization" && e.kind !== "person") continue;
+    if (!isAllowed(e.id)) continue;
+    const wk = worldKeyOfId(e.id, convRef);
+    if (wk === "cross") continue;
+    ensureBucket(wk)[e.kind].push(e.id);
+  }
+  for (const e of state3.runtimeEntities?.values() || []) {
+    if (!declOrder.has(e.id)) declOrder.set(e.id, orderIdx++);
+    if (seen.has(e.id)) continue;
+    if (e.kind !== "place" && e.kind !== "organization" && e.kind !== "person") continue;
+    if (!isAllowed(e.id)) continue;
+    const wk = worldKeyOfId(e.id, convRef);
+    if (wk === "cross") continue;
+    ensureBucket(wk)[e.kind].push(e.id);
+  }
+  const cmpCandidate = (a, b) => (prominence.get(b) ?? 0) - (prominence.get(a) ?? 0) || (declOrder.get(a) ?? 0) - (declOrder.get(b) ?? 0) || a.localeCompare(b);
+  for (const b of bucketsByWorld.values()) {
+    b.place.sort(cmpCandidate);
+    b.organization.sort(cmpCandidate);
+    b.person.sort(cmpCandidate);
+  }
+  const cursors = /* @__PURE__ */ new Map();
+  const nextFromWorldKind = (wk, kind) => {
+    const b = bucketsByWorld.get(wk);
+    if (!b) return null;
+    let cur = cursors.get(wk);
+    if (!cur) {
+      cur = { place: 0, organization: 0, person: 0 };
+      cursors.set(wk, cur);
+    }
+    const list2 = b[kind];
+    while (cur[kind] < list2.length) {
+      const id2 = list2[cur[kind]++];
+      if (!seen.has(id2) && isAllowed(id2)) return id2;
+    }
+    return null;
+  };
+  const pullRoundRobin = (worldKeys, budget) => {
+    if (budget <= 0 || worldKeys.length === 0 || selected.length >= cap3) return 0;
+    let taken = 0;
+    let kindOffset = 0;
+    while (taken < budget && selected.length < cap3) {
+      let progressed = false;
+      for (const wk of worldKeys) {
+        if (taken >= budget || selected.length >= cap3) break;
+        for (let k = 0; k < REGISTRY_KINDS.length; k++) {
+          const kind = REGISTRY_KINDS[(kindOffset + k) % REGISTRY_KINDS.length];
+          const id2 = nextFromWorldKind(wk, kind);
+          if (id2 && tryAdd(id2)) {
+            taken++;
+            progressed = true;
+            break;
+          }
+        }
+      }
+      if (!progressed) break;
+      kindOffset = (kindOffset + 1) % REGISTRY_KINDS.length;
+    }
+    return taken;
+  };
+  const rem = cap3 - selected.length;
+  const activeHot = plan3.hotWorlds.filter((wk) => {
+    const b = bucketsByWorld.get(wk);
+    return Boolean(b && b.place.length + b.organization.length + b.person.length > 0);
+  });
+  const activeWarm = plan3.warmWorlds.filter((wk) => {
+    const b = bucketsByWorld.get(wk);
+    return Boolean(b && b.place.length + b.organization.length + b.person.length > 0);
+  });
+  const activeCold = plan3.coldWorlds.filter((wk) => {
+    const b = bucketsByWorld.get(wk);
+    return Boolean(b && b.organization.length + b.place.length > 0);
+  });
+  const coldNeed = activeCold.reduce((sum, wk) => {
+    const b = bucketsByWorld.get(wk);
+    return sum + Math.min(MAX_COLD_REGISTRY_PER_WORLD, b.organization.length + b.place.length);
+  }, 0);
+  const minHotWarm = activeHot.length * 3 + activeWarm.length * 2;
+  const coldQuota = activeCold.length > 0 && rem > minHotWarm ? Math.min(coldNeed, rem - minHotWarm, Math.max(activeCold.length, Math.floor(rem * 0.25))) : 0;
+  const hotWarmBudget = Math.max(0, rem - coldQuota);
+  let hotQuota = 0;
+  let warmQuota = 0;
+  if (activeHot.length === 0) {
+    warmQuota = hotWarmBudget;
+  } else if (activeWarm.length === 0) {
+    hotQuota = hotWarmBudget;
+  } else {
+    const hotRatio = clampNumber(activeHot.length / (activeHot.length + activeWarm.length * 0.75), 0.45, 0.65);
+    hotQuota = Math.round(hotWarmBudget * hotRatio);
+    warmQuota = hotWarmBudget - hotQuota;
+  }
+  const hotTaken = pullRoundRobin(activeHot, hotQuota);
+  const hotRollover = Math.max(0, hotQuota - hotTaken);
+  const warmBudget = warmQuota + hotRollover;
+  const warmTaken = pullRoundRobin(activeWarm, warmBudget);
+  const warmRollover = Math.max(0, warmBudget - warmTaken);
+  if (activeCold.length > 0 && selected.length < cap3) {
+    const coldBudget = Math.min(coldNeed, coldQuota + warmRollover, cap3 - selected.length);
+    const coldTakenPerWorld = /* @__PURE__ */ new Map();
+    let coldTaken = 0;
+    const passKinds = [
+      ["organization", "place"],
+      ["place", "organization"]
+    ];
+    for (const [primaryKind, fallbackKind] of passKinds) {
+      if (coldTaken >= coldBudget || selected.length >= cap3) break;
+      for (const wk of activeCold) {
+        if (coldTaken >= coldBudget || selected.length >= cap3) break;
+        const already = coldTakenPerWorld.get(wk) ?? 0;
+        if (already >= MAX_COLD_REGISTRY_PER_WORLD) continue;
+        const picked = nextFromWorldKind(wk, primaryKind) ?? nextFromWorldKind(wk, fallbackKind);
+        if (picked && tryAdd(picked)) {
+          coldTakenPerWorld.set(wk, already + 1);
+          coldTaken++;
+        }
+      }
+    }
+  }
+  if (selected.length < cap3) {
+    pullRoundRobin(activeHot, cap3 - selected.length);
+  }
+  if (selected.length < cap3) {
+    pullRoundRobin(activeWarm, cap3 - selected.length);
+  }
+  return selected;
+}
+function prioritizeMultiWorldItems(items3, getId, plan3, convergence, maxCount) {
+  const cap3 = Math.max(0, Math.floor(maxCount));
+  if (cap3 === 0 || !items3.length) return [];
+  if (!plan3.isMultiWorld || !isMultiWorldConfig(convergence)) {
+    return items3.slice(0, cap3);
+  }
+  const preMergeSet = new Set(plan3.preMergeWorlds);
+  const hotSet = new Set(plan3.hotWorlds);
+  const warmSet = new Set(plan3.warmWorlds);
+  const decorated = [];
+  for (let idx = 0; idx < items3.length; idx++) {
+    const item3 = items3[idx];
+    const id2 = getId(item3);
+    if (!id2 || isSyntheticConvergenceId(id2)) {
+      decorated.push({ item: item3, weight: 0, idx });
+      continue;
+    }
+    const wk = worldKeyOfId(id2, convergence);
+    if (wk === "cross") {
+      decorated.push({ item: item3, weight: 0, idx });
+      continue;
+    }
+    if (preMergeSet.has(wk) || plan3.tiersByWorld.get(wk)?.tier === "pre_merge") {
+      continue;
+    }
+    if (plan3.allowedWorlds.size > 0 && !plan3.allowedWorlds.has(wk)) {
+      continue;
+    }
+    const weight = hotSet.has(wk) ? 0 : warmSet.has(wk) ? 1 : 2;
+    decorated.push({ item: item3, weight, idx });
+  }
+  decorated.sort((a, b) => a.weight - b.weight || a.idx - b.idx);
+  return decorated.slice(0, cap3).map((d) => d.item);
+}
+function communityWorldKey(comm, convergence, worldOrder) {
+  const counts = /* @__PURE__ */ new Map();
+  const tally = (id2) => {
+    if (!id2 || isSyntheticConvergenceId(id2)) return;
+    const wk = worldKeyOfId(id2, convergence);
+    if (wk === "cross") return;
+    counts.set(wk, (counts.get(wk) ?? 0) + 1);
+  };
+  for (const m of comm.memberIds || []) tally(m);
+  if (counts.size === 0) {
+    for (const org of comm.primaryOrgs || []) tally(org.orgId);
+    for (const oid of comm.namingSource?.orgIds || []) tally(oid);
+    tally(comm.namingSource?.placeId);
+    tally(comm.namingSource?.hubId);
+  }
+  if (counts.size === 0) return null;
+  let bestWk = null;
+  let bestCount = -1;
+  let bestOrder = Number.MAX_SAFE_INTEGER;
+  for (const [wk, cnt] of counts.entries()) {
+    const ord = worldOrder.get(wk) ?? Number.MAX_SAFE_INTEGER;
+    if (cnt > bestCount || cnt === bestCount && ord < bestOrder) {
+      bestWk = wk;
+      bestCount = cnt;
+      bestOrder = ord;
+    }
+  }
+  return bestWk;
+}
+function buildColdWorldsMacroLine(overview2, plan3, convergence, maxChars = 160, lang2 = "zh") {
+  const budget = Math.floor(maxChars);
+  if (budget < 16) return "";
+  if (!plan3.isMultiWorld || !plan3.coldWorlds.length || !isMultiWorldConfig(convergence)) return "";
+  if (!overview2 || overview2.spoilers || !overview2.communities?.length) return "";
+  const preMergeSet = new Set(plan3.preMergeWorlds);
+  const coldSet = new Set(plan3.coldWorlds);
+  const worldOrder = new Map(convergence.worlds.map((w, i) => [w.worldKey, i]));
+  const coldOrder = new Map(plan3.coldWorlds.map((wk, i) => [wk, i]));
+  const isPreMergeId = (id2) => {
+    if (!id2 || isSyntheticConvergenceId(id2)) return false;
+    const wk = worldKeyOfId(id2, convergence);
+    return wk !== "cross" && preMergeSet.has(wk);
+  };
+  const commWorldById = /* @__PURE__ */ new Map();
+  const coldCommsByWorld = /* @__PURE__ */ new Map();
+  for (const c of overview2.communities) {
+    const hasPreMergeMember = (c.memberIds || []).some((m) => isPreMergeId(m)) || (c.primaryOrgs || []).some((o) => isPreMergeId(o.orgId)) || (c.coreHubs || []).some((h) => isPreMergeId(h.entityId)) || (c.namingSource?.orgIds || []).some((oid) => isPreMergeId(oid)) || isPreMergeId(c.namingSource?.placeId) || isPreMergeId(c.namingSource?.hubId);
+    const worldKey = communityWorldKey(c, convergence, worldOrder);
+    if (worldKey) commWorldById.set(c.id, worldKey);
+    if (hasPreMergeMember || !worldKey || preMergeSet.has(worldKey) || !coldSet.has(worldKey)) continue;
+    let list2 = coldCommsByWorld.get(worldKey);
+    if (!list2) {
+      list2 = [];
+      coldCommsByWorld.set(worldKey, list2);
+    }
+    list2.push(c);
+  }
+  if (coldCommsByWorld.size === 0) return "";
+  const safeBridgeById = /* @__PURE__ */ new Map();
+  const considerBridge = (b) => {
+    if (safeBridgeById.has(b.id)) return;
+    if (isPreMergeId(b.personA) || isPreMergeId(b.personB)) return;
+    const wa = commWorldById.get(b.communityA);
+    const wb = commWorldById.get(b.communityB);
+    if (wa && preMergeSet.has(wa) || wb && preMergeSet.has(wb)) return;
+    safeBridgeById.set(b.id, b);
+  };
+  for (const b of overview2.bridges || []) considerBridge(b);
+  for (const list2 of coldCommsByWorld.values()) {
+    for (const c of list2) {
+      for (const b of c.bridges || []) considerBridge(b);
+    }
+  }
+  const safeBridges = [...safeBridgeById.values()];
+  const rankedColdWorlds = [...coldCommsByWorld.entries()].map(([wk, comms]) => {
+    const sortedComms = [...comms].sort(
+      (a, b) => b.memberCount - a.memberCount || b.internalConflictCount + b.totalBridgeCount - (a.internalConflictCount + a.totalBridgeCount) || a.id.localeCompare(b.id)
+    );
+    const commIds = new Set(sortedComms.map((c) => c.id));
+    const worldBridges = safeBridges.filter((b) => commIds.has(b.communityA) || commIds.has(b.communityB));
+    const hasConflict = worldBridges.some((b) => b.kind === "conflict") || sortedComms.some((c) => c.internalConflictCount > 0);
+    const hasAlly = worldBridges.some((b) => b.kind === "ally");
+    const totalMembers = sortedComms.reduce((s, c) => s + c.memberCount, 0);
+    return { wk, sortedComms, hasConflict, hasAlly, totalMembers };
+  });
+  rankedColdWorlds.sort(
+    (a, b) => (a.hasConflict ? 0 : 1) - (b.hasConflict ? 0 : 1) || b.totalMembers - a.totalMembers || (coldOrder.get(a.wk) ?? 0) - (coldOrder.get(b.wk) ?? 0)
+  );
+  const chosen = rankedColdWorlds.slice(0, MAX_COLD_SUMMARY_WORLDS);
+  const segCap = Math.min(MAX_COLD_WORLD_SEGMENT_CHARS, budget);
+  const segments2 = [];
+  for (const item3 of chosen) {
+    const label4 = cleanInline(
+      plan3.tiersByWorld.get(item3.wk)?.label || convergence.worlds.find((w) => w.worldKey === item3.wk)?.label || item3.wk
+    );
+    const topNames = [];
+    for (const c of item3.sortedComms) {
+      const name4 = cleanInline(c.name);
+      if (name4 && !topNames.includes(name4)) topNames.push(name4);
+      if (topNames.length >= 2) break;
+    }
+    if (!topNames.length) continue;
+    let seg;
+    if (lang2 === "en") {
+      const status2 = item3.hasConflict ? "tension" : item3.hasAlly ? "linked" : "";
+      seg = `[${label4}] ${topNames.join(", ")}${status2 ? ` (${status2})` : ""}`;
+    } else {
+      const status2 = item3.hasConflict ? "\u5B58\u5728\u5BF9\u7ACB" : item3.hasAlly ? "\u6709\u8054\u7EDC" : "";
+      seg = `\u3010${label4}\u3011${topNames.join("\u3001")}${status2 ? `\uFF08${status2}\uFF09` : ""}`;
+    }
+    segments2.push(truncateClean(seg, segCap));
+  }
+  if (!segments2.length) return "";
+  const prefix3 = lang2 === "en" ? "Distant worlds: " : "\u8FDC\u754C\u7B80\u62A5\uFF1A";
+  const sep = lang2 === "en" ? "; " : "\uFF1B";
+  let out = `${prefix3}${segments2[0]}`;
+  if (out.length > budget) {
+    return truncateClean(out, budget);
+  }
+  if (segments2.length > 1) {
+    const nextPiece = `${sep}${segments2[1]}`;
+    if (out.length + nextPiece.length <= budget) {
+      out += nextPiece;
+    } else {
+      const avail = budget - out.length - sep.length;
+      if (avail >= 16) {
+        out += `${sep}${truncateClean(segments2[1], avail)}`;
+      }
+    }
+  }
+  return out.length > budget ? truncateClean(out, budget) : out;
+}
+
 // src/core/runtime/context.ts
 var exactOf = (pack2, id2) => pack2.timeIndex.find((t2) => t2.id === id2)?.exact ?? true;
 var afterNote = (pack2, state3, id2) => {
@@ -69556,24 +72168,26 @@ function sandboxHints(inp) {
 var WORLD_RUMORS_MAX = 2;
 var ACQUAINTANCE_AGENDAS_MAX = 3;
 var MACRO_FACTION_BRIEF_MAX = 320;
-var cleanInline = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+var MACRO_FACTION_BRIEF_MULTIWORLD_MAX = 420;
+var MULTIWORLD_DUE_SOON_MAX = 8;
+var cleanInline2 = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 var WORLD_RUMORS_HEAD = "WORLD RUMORS \u2014 OPTIONAL ATMOSPHERE (optional atmosphere only: at most 0\u20131 organic passing mention if the scene naturally fits; NEVER output formatted news boxes, newspaper banners or bulletin panels that clash with card UI; NEVER force the player into quests; skip silently in tense, urgent or private scenes; for [FOLLOWED] items, let clues surface naturally if the player asks or investigates):";
 var ACQUAINTANCE_AGENDAS_HEAD = "ACQUAINTANCE OFFSCREEN CONTINUITY (recent offscreen continuity for acquaintances present, entering or mentioned in this turn; reflect private direction naturally through dialogue/behavior only \u2014 NEVER narrate as omniscient exposition):";
 var LIVING_WORLD_REVIEW_HEAD = "BACKGROUND ALREADY INJECTED INTO THIS TURN (DO NOT FLAG AS UNSUPPORTED \u2014 read-only summary of visible world rumors and scene-NPC offscreen continuity already provided to the GM; organic mentions of these items are grounded, not unsupported):";
 var MACRO_FACTION_HEAD = "## FACTION OVERVIEW (READ-ONLY MACRO CONTEXT)";
 var MACRO_FACTION_REVIEW_HEAD = "## FACTION OVERVIEW GIVEN TO GM (READ-ONLY BACKGROUND \u2014 DO NOT FLAG AS UNSUPPORTED)";
-function clampMacroBrief(raw2) {
+function clampMacroBrief(raw2, maxChars = MACRO_FACTION_BRIEF_MAX) {
   const s = raw2.trim();
-  if (s.length <= MACRO_FACTION_BRIEF_MAX) return s;
-  return `${s.slice(0, MACRO_FACTION_BRIEF_MAX - 1).trimEnd()}\u2026`;
+  if (s.length <= maxChars) return s;
+  return `${s.slice(0, maxChars - 1).trimEnd()}\u2026`;
 }
 function worldRumorsSection(rumors) {
   if (!rumors?.length) return "";
   const lines2 = rumors.slice(0, WORLD_RUMORS_MAX).map((r) => {
     const tag3 = r.followed ? "[FOLLOWED] " : "";
-    const meta = [cleanInline(r.stage), r.scheduledLabel ? cleanInline(r.scheduledLabel) : ""].filter(Boolean).join("; ");
-    const access = r.accessLabel?.trim() ? ` \u2014 via ${cleanInline(r.accessLabel)}` : "";
-    return `- ${tag3}[${cleanInline(r.medium)}] ${cleanInline(r.headline)}${meta ? ` (${meta})` : ""}${access}: ${cleanInline(r.summary)}`;
+    const meta = [cleanInline2(r.stage), r.scheduledLabel ? cleanInline2(r.scheduledLabel) : ""].filter(Boolean).join("; ");
+    const access = r.accessLabel?.trim() ? ` \u2014 via ${cleanInline2(r.accessLabel)}` : "";
+    return `- ${tag3}[${cleanInline2(r.medium)}] ${cleanInline2(r.headline)}${meta ? ` (${meta})` : ""}${access}: ${cleanInline2(r.summary)}`;
   }).filter((l) => l.length > 4);
   return lines2.length ? `${WORLD_RUMORS_HEAD}
 ${lines2.join("\n")}` : "";
@@ -69581,10 +72195,10 @@ ${lines2.join("\n")}` : "";
 function acquaintanceAgendasSection(agendas) {
   if (!agendas?.length) return "";
   const lines2 = agendas.slice(0, ACQUAINTANCE_AGENDAS_MAX).map((a) => {
-    const parts2 = [`progress: ${cleanInline(a.progress)}`];
-    if (a.publicSummary?.trim()) parts2.push(`publicly known: ${cleanInline(a.publicSummary)}`);
-    if (a.privatePlan?.trim()) parts2.push(`private direction (reflect naturally through dialogue/behavior only \u2014 NEVER narrate as omniscient exposition): ${cleanInline(a.privatePlan)}`);
-    return `- ${cleanInline(a.name)} [${a.entityId}]${a.caughtUp ? " [caught up offscreen]" : ""}: ${parts2.join(" | ")}`;
+    const parts2 = [`progress: ${cleanInline2(a.progress)}`];
+    if (a.publicSummary?.trim()) parts2.push(`publicly known: ${cleanInline2(a.publicSummary)}`);
+    if (a.privatePlan?.trim()) parts2.push(`private direction (reflect naturally through dialogue/behavior only \u2014 NEVER narrate as omniscient exposition): ${cleanInline2(a.privatePlan)}`);
+    return `- ${cleanInline2(a.name)} [${a.entityId}]${a.caughtUp ? " [caught up offscreen]" : ""}: ${parts2.join(" | ")}`;
   });
   return lines2.length ? `${ACQUAINTANCE_AGENDAS_HEAD}
 ${lines2.join("\n")}` : "";
@@ -69593,14 +72207,14 @@ function livingWorldReviewSection(bg) {
   if (!bg) return "";
   const lines2 = [];
   for (const r of (bg.rumors || []).slice(0, WORLD_RUMORS_MAX)) {
-    const h = cleanInline(r.headline), s = cleanInline(r.summary);
+    const h = cleanInline2(r.headline), s = cleanInline2(r.summary);
     if (!h && !s) continue;
-    lines2.push(`- [rumor / ${cleanInline(r.medium)}] ${h}: ${s}`);
+    lines2.push(`- [rumor / ${cleanInline2(r.medium)}] ${h}: ${s}`);
   }
   for (const a of (bg.agendas || []).slice(0, ACQUAINTANCE_AGENDAS_MAX)) {
-    const name4 = cleanInline(a.name), prog = cleanInline(a.progress);
+    const name4 = cleanInline2(a.name), prog = cleanInline2(a.progress);
     if (!name4 && !prog) continue;
-    const pub = a.publicSummary?.trim() ? ` | known: ${cleanInline(a.publicSummary)}` : "";
+    const pub = a.publicSummary?.trim() ? ` | known: ${cleanInline2(a.publicSummary)}` : "";
     lines2.push(`- [acquaintance continuity] ${name4}: ${prog}${pub}`);
   }
   return lines2.length ? `${LIVING_WORLD_REVIEW_HEAD}
@@ -69654,20 +72268,39 @@ function buildPacket(inp, compact = false) {
   if (inp.combat) required.push(inp.combat);
   if (inp.states) required.push(inp.states);
   if (inp.companions && !inp.review) required.push(inp.companions);
-  const canon = [...retrieval.canonEvents].map((id2) => index.canonStatus(id2, checkpointTick, policy)).filter(Boolean);
+  const mwPlan = inp.worldSchedule?.isMultiWorld && inp.convergence ? inp.worldSchedule : null;
+  const mwConv = mwPlan ? inp.convergence : null;
+  const macroMaxChars = inp.worldSchedule?.isMultiWorld ? MACRO_FACTION_BRIEF_MULTIWORLD_MAX : MACRO_FACTION_BRIEF_MAX;
+  const canon = [...retrieval.canonEvents].filter((id2) => !mwConv || isEventAllowedAtTick(id2, mwConv, checkpointTick)).map((id2) => index.canonStatus(id2, checkpointTick, policy)).filter(Boolean);
   if (canon.length) required.push("REFERENCED CANON EVENTS \u2014 status in THIS branch (pending/future/omitted are NOT accomplished):\n" + canon.map(canonLine).join("\n"));
   const jump = Math.max(0, (inp.timeJumpTo ?? checkpointTick) - checkpointTick);
-  const starting = upcomingRoute(pack2, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), jump > START_SOON_MINUTES ? 10 : 6, policy);
+  const startingCap = jump > START_SOON_MINUTES ? 10 : 6;
+  const starting = mwPlan && mwConv ? prioritizeMultiWorldItems(
+    upcomingRoute(pack2, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), Math.max(startingCap * 8, pack2.events.size), policy).filter((u) => isEventAllowedAtTick(u.event.id, mwConv, checkpointTick)),
+    (u) => u.event.id,
+    mwPlan,
+    mwConv,
+    startingCap
+  ) : upcomingRoute(pack2, index.state, checkpointTick, Math.max(START_SOON_MINUTES, jump), startingCap, policy);
   if (starting.length && !inp.review) {
     const head = jump > START_SOON_MINUTES ? `CANON EVENTS ABOUT TO START \u2014 the player's message jumps story time to ${formatTick(inp.timeJumpTo, inp.origin)}; these start before then (NOT happened yet). Each begins at its time during the jump \u2014 the world does not wait: reflect the ones the player character would witness, be woken or interrupted by, or plausibly hear about; the others happen out of sight and you do not mention them. Keep the jump the player asked for: do not cut it short or stretch it to reach or avoid an event; how far their original routes bind depends on their class (rule below)` : `CANON EVENTS ABOUT TO START (within ${START_SOON_MINUTES / 60} hours of story time; NOT happened yet). If the story time of your reply reaches an event's start, it begins then \u2014 the world does not wait: show its start where the player character is present or would plausibly notice; otherwise it begins out of sight and you do not mention it. Do not speed up or slow down time to reach or avoid it; how far its original route binds depends on its class (rule below)`;
     required.push(`${head}:
 ` + starting.map((u) => `- ${u.event.title} [${u.event.id}] (${effectiveClassification(pack2, index.state, u.event.id, policy, checkpointTick)}) ${startsText({ ...u, exact: exactOf(pack2, u.event.id) }, inp.origin)}${afterNote(pack2, index.state, u.event.id)}${eventFrameTag(pack2, u.event.id, u.lo)}${exactOf(pack2, u.event.id) ? ` (in ${minutesAway(u.lo - checkpointTick)})` : ""}: ${causeOf(u.event)}${castLine(u.event, index, checkpointTick, inp.origin)}`).join("\n"));
   }
-  const underWay = underWayEvents2(index, checkpointTick, policy);
+  const rawUnderWay = underWayEvents2(index, checkpointTick, policy);
+  const underWay = mwPlan && mwConv ? prioritizeMultiWorldItems(
+    rawUnderWay.filter((u) => isEventAllowedAtTick(u.id, mwConv, checkpointTick)),
+    (u) => u.id,
+    mwPlan,
+    mwConv,
+    4
+  ) : rawUnderWay;
   if (underWay.length) required.push("CANON EVENTS UNDER WAY in this branch (started in the story, result NOT settled yet; continue from where they stand; how far the original route binds depends on the class \u2014 rule below):\n" + underWay.map((u) => `- ${u.title} [${u.id}] (${u.cls}; window ${formatTick(u.lo, inp.origin)} \u2013 ${formatTick(u.hi, inp.origin)}${eventFrameTag(pack2, u.id, checkpointTick)}): so far \u2014 ${u.beats.join(" \u2192 ")}. ${routeLabel(u.cls)}:${routeText(index.pack.events.get(u.id), u.summary, presentAt(index, u.id, checkpointTick), /^zh/i.test(index.pack.pack.language))}${whyLine(index.pack.events.get(u.id), index)}${castLine(index.pack.events.get(u.id), index, checkpointTick, inp.origin)}`).join("\n"));
-  const hard = pendingHard(pack2, index.state, policy, checkpointTick);
+  const allHard = pendingHard(pack2, index.state, policy, checkpointTick);
+  const hard = mwPlan && mwConv ? allHard.filter((h) => isEventAllowedAtTick(h.event.id, mwConv, checkpointTick)) : allHard;
   const horizonEnd = checkpointTick + inp.horizon;
-  const dueSoon = hard.filter((h) => h.lo <= horizonEnd);
+  const rawDueSoon = hard.filter((h) => h.lo <= horizonEnd);
+  const dueSoon = mwPlan && mwConv ? prioritizeMultiWorldItems(rawDueSoon, (h) => h.event.id, mwPlan, mwConv, MULTIWORLD_DUE_SOON_MAX) : rawDueSoon;
   const later = hard.filter((h) => h.lo > horizonEnd);
   const hardLines = dueSoon.map((h) => `- [${h.event.id}] ${formatTick(h.lo, inp.origin)}${h.hi !== h.lo ? " \u2013 " + formatTick(h.hi, inp.origin) : ""}${exactOf(pack2, h.event.id) ? "" : " (some time in this span; its exact time is not known)"}${afterNote(pack2, index.state, h.event.id)}${eventFrameTag(pack2, h.event.id, h.lo)}: ${h.event.required_description} REQUIRED OUTCOMES: ${h.event.outcomes.map((o) => `${o.entity_id}.${o.predicate}=${JSON.stringify(o.value)}`).join(", ")}${h.hi <= checkpointTick ? " **DUE NOW**" : ""}${castLine(h.event, index, checkpointTick, inp.origin)}`);
   if (!inp.review) required.push("FUTURE OBLIGATIONS (HARD; fixed content/outcome/time; route may change):\n" + (hardLines.length ? hardLines.join("\n") : "- none within the current horizon") + (later.length ? `
@@ -69707,7 +72340,7 @@ function buildPacket(inp, compact = false) {
     const agendasBlock = acquaintanceAgendasSection(inp.acquaintanceAgendas);
     if (agendasBlock) optional.push(agendasBlock);
     if (!inp.leap && inp.macroFactionBrief?.trim()) {
-      macroFactionBody = clampMacroBrief(inp.macroFactionBrief);
+      macroFactionBody = clampMacroBrief(inp.macroFactionBrief, macroMaxChars);
       macroFactionSection = `${MACRO_FACTION_HEAD}
 ${macroFactionBody}`;
       optional.push(macroFactionSection);
@@ -69715,13 +72348,21 @@ ${macroFactionBody}`;
   }
   const canonRef = dueSoon.slice(0, 3).map((h) => `- ${h.event.title}: original route \u2014 ${h.event.summary}`);
   if (canonRef.length) optional.push("CANON REFERENCE (original routes; reference only, NOT facts):\n" + canonRef.join("\n"));
-  const openEvents = pack2.timeIndex.filter((t2) => t2.lo <= checkpointTick && t2.hi > checkpointTick && !index.state.dispositions.has(t2.id) && effectiveClassification(pack2, index.state, t2.id, policy, checkpointTick) !== "HARD" && !underWay.some((u) => u.id === t2.id) && triLabel(evalCondition(pack2.events.get(t2.id).canonical_preconditions, index.state, pack2, { tick: checkpointTick })) !== "FALSE").slice(0, 4);
+  const openEventsPool = pack2.timeIndex.filter((t2) => t2.lo <= checkpointTick && t2.hi > checkpointTick && !index.state.dispositions.has(t2.id) && effectiveClassification(pack2, index.state, t2.id, policy, checkpointTick) !== "HARD" && !underWay.some((u) => u.id === t2.id) && (!mwConv || isEventAllowedAtTick(t2.id, mwConv, checkpointTick)) && triLabel(evalCondition(pack2.events.get(t2.id).canonical_preconditions, index.state, pack2, { tick: checkpointTick })) !== "FALSE");
+  const openEvents = mwPlan && mwConv ? prioritizeMultiWorldItems(openEventsPool, (t2) => t2.id, mwPlan, mwConv, 4) : openEventsPool.slice(0, 4);
   const open = openEvents.map((t2) => {
     const e = pack2.events.get(t2.id);
     const cls = effectiveClassification(pack2, index.state, e.id, policy, checkpointTick);
     return `- ${e.title} (${cls}; ${formatTick(t2.lo, inp.origin)} \u2013 ${formatTick(t2.hi, inp.origin)}${afterNote(pack2, index.state, e.id)}${eventFrameTag(pack2, e.id, checkpointTick)}): ${e.summary.length > 160 ? e.summary.slice(0, 157) + "\u2026" : e.summary}${whyLine(e, index)}${castLine(e, index, checkpointTick, inp.origin)}`;
   });
-  const soon = upcomingRoute(pack2, index.state, checkpointTick, 24 * 60, 6, policy).filter((u) => !starting.some((x) => x.event.id === u.event.id)).map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack2, u.event.id) }, inp.origin)}${afterNote(pack2, index.state, u.event.id)}${eventFrameTag(pack2, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
+  const soonRaw = mwPlan && mwConv ? prioritizeMultiWorldItems(
+    upcomingRoute(pack2, index.state, checkpointTick, 24 * 60, Math.max(48, pack2.events.size), policy).filter((u) => isEventAllowedAtTick(u.event.id, mwConv, checkpointTick) && !starting.some((x) => x.event.id === u.event.id)),
+    (u) => u.event.id,
+    mwPlan,
+    mwConv,
+    6
+  ) : upcomingRoute(pack2, index.state, checkpointTick, 24 * 60, 6, policy).filter((u) => !starting.some((x) => x.event.id === u.event.id));
+  const soon = soonRaw.map((u) => `- ${eventTimeText({ ...u, exact: exactOf(pack2, u.event.id) }, inp.origin)}${afterNote(pack2, index.state, u.event.id)}${eventFrameTag(pack2, u.event.id, u.lo)} ${u.event.title}: ${causeOf(u.event)}`);
   if (soon.length) optional.push("WHERE OTHER CHARACTERS STAND (background only; from the original story of the next 24 hours; what these characters currently know, want and are doing \u2014 NOT what must happen). Use it only so that characters act on their own knowledge and motives: nobody notices, learns or pursues something earlier than this implies. Do not steer toward these events or foreshadow them (a WORLD REACTION given above is the one way the world may reach the player, and the COMPANIONS section says how the people with the player handle theirs); the player may change them, and actual play wins over this:\n" + soon.join("\n"));
   const openCast = openEvents.some((t2) => pack2.events.get(t2.id).cast?.length);
   if (open.length) (openCast && !inp.review ? required : optional).push("CANON EVENTS WITHIN THEIR WINDOW (not happened yet in this branch; if the story does not reach them they are settled offscreen when the window ends; NOT facts; how far the original route binds depends on the class \u2014 rule below):\n" + open.join("\n"));
@@ -69751,7 +72392,7 @@ ${macroFactionBody}`;
   }
   if (inp.review && inp.macroFactionReviewBrief?.trim()) {
     required.push(`${MACRO_FACTION_REVIEW_HEAD}
-${clampMacroBrief(inp.macroFactionReviewBrief)}`);
+${clampMacroBrief(inp.macroFactionReviewBrief, macroMaxChars)}`);
   }
   optional.unshift(...sandboxHints(inp));
   if (inp.review) optional.length = 0;
@@ -69804,6 +72445,7 @@ var DORMANT_CATCHUP_MAX = 2;
 var PULSE_ACTIVE_MIN = 3;
 var PULSE_ACTIVE_MAX = 5;
 var AGENDA_ACTIVE_MAX = 5;
+var CROSS_RELATION_MAX = 2;
 var PULSE_SCHEDULE_HORIZON_DAYS = 30;
 var READ_SETTING = aspectReader(["setting"]);
 var ROLE_FACT_PRED_RE = /(?:role|occupation|job|title|rank|class|faction|group|circle|identity|position|career|profession|affiliation|身份|职业|职务|头衔|等级|阶层|派系|阵营|圈层)/i;
@@ -69896,7 +72538,7 @@ function resolveEntityId(index, rawId, kind) {
 function shouldTriggerLivingWorldTick(mode, opts) {
   if (mode === "off" || opts.nsfwMode || opts.inOtherFrame || opts.continuing) return false;
   if (mode === "manual") return opts.isLeap;
-  if (opts.isLeap) return true;
+  if (opts.isLeap || opts.hasNewCrossRipple === true) return true;
   if (opts.targetTick - opts.lastTick >= LIVING_WORLD_AUTO_DELTA_MIN) return true;
   return Math.floor(opts.targetTick / DAY) > Math.floor(opts.lastTick / DAY);
 }
@@ -69982,6 +72624,7 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
           entityIds: [...op.pulse.entityIds],
           placeIds: [...op.pulse.placeIds],
           orgIds: [...op.pulse.orgIds || []],
+          ...op.pulse.targetWorldKeys ? { targetWorldKeys: [...op.pulse.targetWorldKeys] } : {},
           circleScoped: op.pulse.circleScoped ? {
             ...op.pulse.circleScoped,
             access: {
@@ -70058,7 +72701,7 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
   const agendas = [...agendaMap.values()].filter((a) => a.active).sort((a, b) => b.lastTick - a.lastTick || a.clusterKey.localeCompare(b.clusterKey)).slice(0, AGENDA_ACTIVE_MAX);
   const revision = shortHash(hashObject({
     batches: [...activeBatchIds],
-    pulses: pulses.map((p) => [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null]),
+    pulses: pulses.map((p) => p.sourceRippleId ? [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null, p.sourceRippleId] : [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null]),
     archived: archivedPulses.map((p) => [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer]),
     agendas: agendas.map((a) => [a.clusterKey, a.entityId, a.lastTick, a.source]),
     prefs: lw?.prefs ? {
@@ -70513,12 +73156,30 @@ function buildHardGuard(pack2, state3, policy = "causal") {
 function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existingReduced, opts) {
   const ops = [];
   const dropped = [];
+  const crossRelations = [];
   const playerId = opts.playerId ? mapEntityId(index, opts.playerId) : index.playerId ? mapEntityId(index, index.playerId) : null;
   const playerMindSet = new Set(playerId ? index.mindClusterOf(playerId).map((x) => mapEntityId(index, x)) : []);
   const presentSet = new Set((opts.presentIds || []).map((x) => mapEntityId(index, x)));
   const startTick = opts.startTick ?? 0;
   const lastTick = opts.lastTick !== void 0 ? opts.lastTick : existingReduced?.lastTick ?? null;
   const followedSet = opts.followedIds ? new Set(opts.followedIds) : /* @__PURE__ */ new Set();
+  const conv = opts.convergence && Array.isArray(opts.convergence.worlds) && opts.convergence.worlds.length > 1 ? opts.convergence : null;
+  const allowedWorlds = opts.allowedWorlds;
+  const hasWorldGate = Boolean(conv || allowedWorlds && allowedWorlds.size > 0);
+  const isWorldAllowed = (wk) => {
+    if (!hasWorldGate || !wk || wk === "cross") return true;
+    if (allowedWorlds && allowedWorlds.size > 0 && !allowedWorlds.has(wk)) return false;
+    if (conv && isWorldPreMergeAt(conv, wk, targetTick)) return false;
+    return true;
+  };
+  const isEntityWorldAllowed = (id2) => {
+    if (!hasWorldGate || !id2 || isSyntheticConvergenceId(id2)) return true;
+    return isWorldAllowed(worldKeyOfId(id2, conv));
+  };
+  const rippleById = /* @__PURE__ */ new Map();
+  for (const r of opts.activeRipples || []) {
+    if (r && r.id) rippleById.set(r.id, r);
+  }
   const isTopicBlocked = buildTopicBlocker(state3, pack2, targetTick, opts.sideLines, opts.avoidedScopes);
   const hitsHardAnchor = buildHardGuard(pack2, state3, opts.hardAnchorPolicy ?? "causal");
   const existingById = /* @__PURE__ */ new Map();
@@ -70570,12 +73231,34 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
         }
         continue;
       }
+      const rawRippleId = rp.source_ripple_id != null ? sanitizeText(rp.source_ripple_id, 80) : "";
+      const lookupRippleId = rawRippleId || prev?.sourceRippleId || "";
+      const matchedRipple = lookupRippleId ? rippleById.get(lookupRippleId) ?? null : null;
+      if (rawRippleId && !matchedRipple) {
+        dropped.push(`pulse:${id2}:unknown_source_ripple:${rawRippleId}`);
+      }
+      if (matchedRipple) {
+        if (!matchedRipple.arrived) {
+          dropped.push(`pulse:${id2}:ripple_not_arrived:${matchedRipple.id}`);
+          continue;
+        }
+        if (hasWorldGate && (!isWorldAllowed(matchedRipple.sourceWorldKey) || !isWorldAllowed(matchedRipple.targetWorldKey))) {
+          dropped.push(`pulse:${id2}:ripple_pre_merge:${matchedRipple.id}`);
+          continue;
+        }
+      }
       const liveActors = [];
       let deadOrUnavailCount = 0;
+      let preMergeSubjectCount = 0;
       for (const rawEid of (rp.entity_ids || []).slice(0, 8)) {
         const eid = resolveEntityId(index, rawEid);
         if (!eid) {
           dropped.push(`pulse:${id2}:unknown_entity:${rawEid}`);
+          continue;
+        }
+        if (!isEntityWorldAllowed(eid)) {
+          preMergeSubjectCount++;
+          dropped.push(`pulse:${id2}:pre_merge_entity:${eid}`);
           continue;
         }
         const why = entityUnavailableReason(index, state3, eid, targetTick);
@@ -70585,6 +73268,32 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
           continue;
         }
         if (!liveActors.includes(eid)) liveActors.push(eid);
+      }
+      const placeIds = [];
+      for (const rawPid of (rp.place_ids || []).slice(0, 4)) {
+        const pid = resolveEntityId(index, rawPid, "place") ?? resolveEntityId(index, rawPid);
+        if (!pid) continue;
+        if (!isEntityWorldAllowed(pid)) {
+          preMergeSubjectCount++;
+          dropped.push(`pulse:${id2}:pre_merge_place:${pid}`);
+          continue;
+        }
+        if (!placeIds.includes(pid)) placeIds.push(pid);
+      }
+      const orgIds = [];
+      for (const rawOid of (rp.org_ids || []).slice(0, 4)) {
+        const oid = resolveEntityId(index, rawOid, "organization");
+        if (!oid) continue;
+        if (!isEntityWorldAllowed(oid)) {
+          preMergeSubjectCount++;
+          dropped.push(`pulse:${id2}:pre_merge_org:${oid}`);
+          continue;
+        }
+        if (!orgIds.includes(oid)) orgIds.push(oid);
+      }
+      if (preMergeSubjectCount > 0 && liveActors.length === 0 && placeIds.length === 0 && orgIds.length === 0) {
+        dropped.push(`pulse:${id2}:pre_merge_world`);
+        continue;
       }
       if (rp.op === "spawn" && (rp.entity_ids || []).length > 0 && liveActors.length === 0) {
         dropped.push(`pulse:${id2}:all_actors_dead_or_unavailable`);
@@ -70607,16 +73316,6 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
       if (bodyConflict) {
         dropped.push(`pulse:${id2}:same_body_colocation`);
         continue;
-      }
-      const placeIds = [];
-      for (const rawPid of (rp.place_ids || []).slice(0, 4)) {
-        const pid = resolveEntityId(index, rawPid, "place") ?? resolveEntityId(index, rawPid);
-        if (pid && !placeIds.includes(pid)) placeIds.push(pid);
-      }
-      const orgIds = [];
-      for (const rawOid of (rp.org_ids || []).slice(0, 4)) {
-        const oid = resolveEntityId(index, rawOid, "organization");
-        if (oid && !orgIds.includes(oid)) orgIds.push(oid);
       }
       const hardHit = hitsHardAnchor(id2, [
         topicLabel,
@@ -70646,15 +73345,44 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
         continue;
       }
       let circleScoped = null;
+      let preMergeCircleEntityCount = 0;
       if (rp.circle_scoped) {
         const cMedium = sanitizeText(rp.circle_scoped.medium, 32);
         const cHeadline = sanitizeText(rp.circle_scoped.headline, 80);
         const cSummary = sanitizeText(rp.circle_scoped.summary, 220);
         const rawAcc = rp.circle_scoped.access || {};
-        const accOrgIds = uniq((rawAcc.org_ids || []).slice(0, 4).map((x) => resolveEntityId(index, x, "organization")).filter((x) => !!x));
-        const accPlaceIds = uniq((rawAcc.place_ids || []).slice(0, 4).map((x) => resolveEntityId(index, x, "place") ?? resolveEntityId(index, x)).filter((x) => !!x));
+        const accOrgIds = uniq(
+          (rawAcc.org_ids || []).slice(0, 4).map((x) => resolveEntityId(index, x, "organization")).filter((x) => {
+            if (!x) return false;
+            if (!isEntityWorldAllowed(x)) {
+              preMergeCircleEntityCount++;
+              dropped.push(`pulse:${id2}:circle_pre_merge_org:${x}`);
+              return false;
+            }
+            return true;
+          })
+        );
+        const accPlaceIds = uniq(
+          (rawAcc.place_ids || []).slice(0, 4).map((x) => resolveEntityId(index, x, "place") ?? resolveEntityId(index, x)).filter((x) => {
+            if (!x) return false;
+            if (!isEntityWorldAllowed(x)) {
+              preMergeCircleEntityCount++;
+              dropped.push(`pulse:${id2}:circle_pre_merge_place:${x}`);
+              return false;
+            }
+            return true;
+          })
+        );
         const accContactIds = uniq(
-          (rawAcc.contact_ids || []).slice(0, 4).map((x) => resolveEntityId(index, x, "person")).filter((x) => !!x && !isEntityDead(index, state3, x, targetTick))
+          (rawAcc.contact_ids || []).slice(0, 4).map((x) => resolveEntityId(index, x, "person")).filter((x) => {
+            if (!x) return false;
+            if (!isEntityWorldAllowed(x)) {
+              preMergeCircleEntityCount++;
+              dropped.push(`pulse:${id2}:circle_pre_merge_contact:${x}`);
+              return false;
+            }
+            return !isEntityDead(index, state3, x, targetTick);
+          })
         );
         const accRoleKeywords = uniq(
           (rawAcc.role_keywords || []).slice(0, 4).map((x) => sanitizeText(x, 32)).filter((x) => normalizeName(x).length >= 2)
@@ -70696,6 +73424,10 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
           }
         }
       }
+      if (preMergeCircleEntityCount > 0 && !circleScoped && liveActors.length === 0 && placeIds.length === 0 && orgIds.length === 0) {
+        dropped.push(`pulse:${id2}:pre_merge_world`);
+        continue;
+      }
       let publicOpen = null;
       if (rp.public_open) {
         const pMedium = sanitizeText(rp.public_open.medium, 32);
@@ -70723,6 +73455,23 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
           };
         }
       }
+      if (matchedRipple) {
+        if (matchedRipple.maxVisibility === "secret") {
+          if (circleScoped !== null) {
+            circleScoped = null;
+            dropped.push(`pulse:${id2}:ripple_max_visibility_secret_circle_null`);
+          }
+          if (publicOpen !== null) {
+            publicOpen = null;
+            dropped.push(`pulse:${id2}:ripple_max_visibility_secret_public_null`);
+          }
+        } else if (matchedRipple.maxVisibility === "circle" || matchedRipple.linkKind === "high_tier_leak") {
+          if (publicOpen !== null) {
+            publicOpen = null;
+            dropped.push(`pulse:${id2}:ripple_max_visibility_circle_public_null`);
+          }
+        }
+      }
       let expiresTick = null;
       if (rp.expires_time && Number.isInteger(rp.expires_time.day) && Number.isInteger(rp.expires_time.minute)) {
         const et = toTick(rp.expires_time);
@@ -70730,6 +73479,15 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
       }
       const stage = rp.op === "resolve" ? "resolved" : rp.stage;
       const pulseTick = prev ? staggeredPulseTick(id2, targetTick, rp.op, { startTick, lastTick, targetTick, minTick: prev.updatedTick }) : staggeredPulseTick(id2, targetTick, rp.op, { startTick, lastTick, targetTick });
+      const rippleMeta = matchedRipple ? {
+        sourceRippleId: matchedRipple.id,
+        sourceWorldKey: matchedRipple.sourceWorldKey,
+        targetWorldKeys: [matchedRipple.targetWorldKey]
+      } : !rawRippleId && prev?.sourceRippleId ? {
+        sourceRippleId: prev.sourceRippleId,
+        ...prev.sourceWorldKey ? { sourceWorldKey: prev.sourceWorldKey } : {},
+        ...prev.targetWorldKeys ? { targetWorldKeys: [...prev.targetWorldKeys] } : {}
+      } : {};
       ops.push({
         kind: "upsert_pulse",
         pulse: {
@@ -70745,9 +73503,130 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
           publicOpen,
           createdTick: prev ? prev.createdTick : pulseTick,
           updatedTick: pulseTick,
-          expiresTick
+          expiresTick,
+          ...rippleMeta
         }
       });
+    }
+  }
+  const rawCrossRelations = raw2.cross_relations || [];
+  if (rawCrossRelations.length > 0) {
+    if (opts.mode === "catchup") {
+      for (const rc of rawCrossRelations) {
+        dropped.push(`cross_relation:${rc.a || "?"}|${rc.b || "?"}:ignored_in_catchup`);
+      }
+    } else if (!conv) {
+      for (const rc of rawCrossRelations) {
+        dropped.push(`cross_relation:${rc.a || "?"}|${rc.b || "?"}:single_world`);
+      }
+    } else {
+      const seenCrossRelKeys = /* @__PURE__ */ new Set();
+      const seenPairNormRel = /* @__PURE__ */ new Set();
+      for (const rc of rawCrossRelations) {
+        if (crossRelations.length >= CROSS_RELATION_MAX) {
+          dropped.push(`cross_relation:${rc.a || "?"}|${rc.b || "?"}:cap_reached`);
+          continue;
+        }
+        const sourceRippleId = sanitizeText(rc.source_ripple_id, 80);
+        const rip = sourceRippleId ? rippleById.get(sourceRippleId) : void 0;
+        if (!rip) {
+          dropped.push(`cross_relation:${sourceRippleId || "?"}:unknown_ripple`);
+          continue;
+        }
+        if (!rip.arrived) {
+          dropped.push(`cross_relation:${rip.id}:ripple_not_arrived`);
+          continue;
+        }
+        if (hasWorldGate && (!isWorldAllowed(rip.sourceWorldKey) || !isWorldAllowed(rip.targetWorldKey))) {
+          dropped.push(`cross_relation:${rip.id}:ripple_pre_merge`);
+          continue;
+        }
+        const aId = resolveEntityId(index, rc.a, "person");
+        const bId = resolveEntityId(index, rc.b, "person");
+        if (!aId || !bId || !index.entityExists(aId) || !index.entityExists(bId) || index.entityKind(aId) !== "person" || index.entityKind(bId) !== "person") {
+          dropped.push(`cross_relation:${rc.a || "?"}|${rc.b || "?"}:unknown_or_non_person`);
+          continue;
+        }
+        if (aId === bId || mindClusterKey(index, aId) === mindClusterKey(index, bId)) {
+          dropped.push(`cross_relation:${aId}|${bId}:same_person`);
+          continue;
+        }
+        if (playerMindSet.has(aId) || playerMindSet.has(bId) || aId.startsWith("rt.player.") || bId.startsWith("rt.player.")) {
+          dropped.push(`cross_relation:${aId}|${bId}:includes_player`);
+          continue;
+        }
+        if (!isEntityWorldAllowed(aId) || !isEntityWorldAllowed(bId)) {
+          dropped.push(`cross_relation:${aId}|${bId}:pre_merge_entity`);
+          continue;
+        }
+        const wa = worldKeyOfId(aId, conv);
+        const wb = worldKeyOfId(bId, conv);
+        if (!wa || !wb || wa === "cross" || wb === "cross" || wa === wb) {
+          dropped.push(`cross_relation:${aId}|${bId}:same_world:${wa}`);
+          continue;
+        }
+        const conn = areWorldsConnectedAt(conv, wa, wb, targetTick);
+        if (!conn.connected) {
+          dropped.push(`cross_relation:${aId}|${bId}:worlds_not_connected:${conn.reason || "disconnected"}`);
+          continue;
+        }
+        const relation = sanitizeText(rc.relation, 160);
+        if (!relation) {
+          dropped.push(`cross_relation:${aId}|${bId}:empty_relation`);
+          continue;
+        }
+        const viewA = rc.view_a != null ? sanitizeText(rc.view_a, 160) : "";
+        const viewB = rc.view_b != null ? sanitizeText(rc.view_b, 160) : "";
+        const unavailA = isEntityDead(index, state3, aId, targetTick) ? "dead" : entityUnavailableReason(index, state3, aId, targetTick);
+        const unavailB = isEntityDead(index, state3, bId, targetTick) ? "dead" : entityUnavailableReason(index, state3, bId, targetTick);
+        if (unavailA || unavailB) {
+          dropped.push(`cross_relation:${aId}|${bId}:unavailable:${unavailA || unavailB}`);
+          continue;
+        }
+        const relOrgIds = uniq([...orgsOf(index, aId, targetTick), ...orgsOf(index, bId, targetTick)]);
+        const relBlocked = isTopicBlocked(relation, `${viewA} ${viewB}`, [aId, bId], relOrgIds);
+        if (relBlocked) {
+          dropped.push(`cross_relation:${aId}|${bId}:${relBlocked}`);
+          continue;
+        }
+        if (leaksSecretIdentity(`${relation} ${viewA} ${viewB}`, index, null)) {
+          dropped.push(`cross_relation:${aId}|${bId}:m15_secret_leak`);
+          continue;
+        }
+        const canonicalPair = pairKey(aId, bId);
+        const idempotencyKey = `${rip.id}|${canonicalPair}`;
+        const normRel = normalizeName(relation);
+        const pairRelSig = `${canonicalPair}|${normRel}`;
+        if (seenCrossRelKeys.has(idempotencyKey) || seenPairNormRel.has(pairRelSig)) {
+          dropped.push(`cross_relation:${idempotencyKey}:duplicate_in_batch`);
+          continue;
+        }
+        const alreadyExists = index.relationsOf(aId).some(
+          ({ other, rel }) => mapEntityId(index, other) === bId && !rel.ended && normalizeName(rel.bond) === normRel
+        );
+        if (alreadyExists) {
+          dropped.push(`cross_relation:${idempotencyKey}:duplicate_existing_relation`);
+          continue;
+        }
+        const views3 = [];
+        if (viewA) views3.push({ who: aId, sees: viewA });
+        if (viewB) views3.push({ who: bId, sees: viewB });
+        const matchesRipplePair = wa === rip.sourceWorldKey && wb === rip.targetWorldKey || wa === rip.targetWorldKey && wb === rip.sourceWorldKey;
+        const sourceWorldKey = matchesRipplePair ? rip.sourceWorldKey : wa;
+        const targetWorldKey = matchesRipplePair ? rip.targetWorldKey : wb;
+        seenCrossRelKeys.add(idempotencyKey);
+        seenPairNormRel.add(pairRelSig);
+        crossRelations.push({
+          a: aId,
+          b: bId,
+          relation,
+          views: views3,
+          sourceRippleId: rip.id,
+          sourceWorldKey,
+          targetWorldKey,
+          idempotencyKey
+        });
+      }
     }
   }
   const seenClusters = /* @__PURE__ */ new Set();
@@ -70761,6 +73640,10 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
     const entityId = resolveEntityId(index, ra.entity_id, "person");
     if (!entityId) {
       dropped.push(`agenda:${ra.entity_id || "?"}:unknown_or_non_person`);
+      continue;
+    }
+    if (!isEntityWorldAllowed(entityId)) {
+      dropped.push(`agenda:${entityId}:pre_merge_world`);
       continue;
     }
     if (playerMindSet.has(entityId)) {
@@ -70808,6 +73691,10 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
       continue;
     }
     let locationId = ra.location_id ? resolveEntityId(index, ra.location_id, "place") ?? resolveEntityId(index, ra.location_id) : null;
+    if (locationId && !isEntityWorldAllowed(locationId)) {
+      locationId = null;
+      dropped.push(`agenda:${entityId}:pre_merge_location_cleared`);
+    }
     if (locationId) {
       const sameBodyPeers2 = index.sameBodyPeers(entityId).map((x) => mapEntityId(index, x));
       const presentPeers = sameBodyPeers2.filter((p) => presentSet.has(p));
@@ -70842,7 +73729,7 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
       }
     });
   }
-  return { ops, dropped };
+  return { ops, dropped, crossRelations };
 }
 function projectSinglePulse(pulse, access, index, opts, followedSet, readSet, dismissedSet) {
   const viewerId = opts.playerId ?? access.playerId;
@@ -71317,7 +74204,7 @@ function normalizeVectorText(raw2) {
   const s = sanitizeVectorExcerpt(raw2);
   return s.length > MAX_VECTOR_TEXT_CHARS ? s.slice(0, MAX_VECTOR_TEXT_CHARS).trim() : s;
 }
-function truncateClean(text2, maxLen) {
+function truncateClean2(text2, maxLen) {
   if (text2.length <= maxLen) return text2;
   if (maxLen <= 1) return text2.slice(0, Math.max(0, maxLen));
   return `${text2.slice(0, maxLen - 1).trimEnd()}\u2026`;
@@ -71398,7 +74285,7 @@ function isOccurrenceVectorEligible(o, index, playerIdSet2, primaryPlayerId) {
   return {
     ok: true,
     text: text2,
-    displayText: truncateClean(text2, MAX_DISPLAY_EXCERPT_CHARS),
+    displayText: truncateClean2(text2, MAX_DISPLAY_EXCERPT_CHARS),
     tag: tag3,
     isPublic
   };
@@ -71444,7 +74331,7 @@ function evaluatePulseVectorItem(p, playerAccess, index, primaryPlayerId) {
     id: p.id,
     text: text2,
     textHash: sha256(text2),
-    displayText: truncateClean(text2, MAX_DISPLAY_EXCERPT_CHARS),
+    displayText: truncateClean2(text2, MAX_DISPLAY_EXCERPT_CHARS),
     tick: p.updatedTick,
     tag: tag3,
     isPublic
@@ -71552,7 +74439,7 @@ ${prefix3}${body2}`;
     } else {
       const bodySpace = avail - 1 - prefix3.length;
       if (bodySpace >= 12) {
-        const clipped = truncateClean(body2, bodySpace);
+        const clipped = truncateClean2(body2, bodySpace);
         if (clipped) {
           seenKeys.add(key2);
           seenBodies.add(body2);
@@ -71613,7 +74500,7 @@ function isNeutralOrEmpty(bond) {
   const s = String(bond ?? "").trim();
   return !s || neutralBond(s);
 }
-function truncateClean2(text2, maxLen) {
+function truncateClean3(text2, maxLen) {
   if (text2.length <= maxLen) return text2;
   if (maxLen <= 1) return text2.slice(0, Math.max(0, maxLen));
   return `${text2.slice(0, maxLen - 1).trimEnd()}\u2026`;
@@ -72038,6 +74925,18 @@ function clusterSignedGraph(n, posEdges, negEdges) {
   }
   return origToSuper;
 }
+function makeWorldEntityFilter(spoilers, allowedWorlds, convergence) {
+  if (spoilers) return null;
+  if (!allowedWorlds || !convergence || !Array.isArray(convergence.worlds) || convergence.worlds.length <= 1) {
+    return null;
+  }
+  return (rawId) => {
+    if (!rawId || rawId.startsWith("panel:") || isSyntheticConvergenceId(rawId)) return true;
+    const wk = worldKeyOfId(rawId, convergence);
+    if (wk === "cross") return true;
+    return allowedWorlds.has(wk);
+  };
+}
 function buildCommunityGraph(input2) {
   const idx = input2.index;
   const s = idx.state;
@@ -72048,7 +74947,14 @@ function buildCommunityGraph(input2) {
   const includeCanonBase = !!input2.includeCanonBase;
   const primaryPlayerId = input2.player ? normId(idx, input2.player) : idx.playerId ? normId(idx, idx.playerId) : void 0;
   const blindRoster = spoilers ? null : makeBlindRoster(idx, tick2, primaryPlayerId);
-  const allowedInBlind = (id2) => spoilers ? true : blindRoster.allowed(id2);
+  const worldFilter = makeWorldEntityFilter(spoilers, input2.allowedWorlds, input2.convergence);
+  const allowedInBlind = (id2) => {
+    if (spoilers) return true;
+    if (!blindRoster.allowed(id2)) return false;
+    if (!worldFilter) return true;
+    const nid = normId(idx, id2);
+    return worldFilter(id2) && worldFilter(nid);
+  };
   const isPersonId = (id2) => {
     if (!id2) return false;
     if (id2.startsWith("panel:")) return true;
@@ -72142,6 +75048,10 @@ function buildCommunityGraph(input2) {
         }
         if ((o.visibility.mode === "restricted" || rec?.visibility?.mode === "restricted") && o.anonymous) {
           continue;
+        }
+        if (worldFilter) {
+          if (o.packEventId && !worldFilter(o.packEventId)) continue;
+          if ((o.locations || []).some((loc) => !worldFilter(loc))) continue;
         }
       }
       const rawParticipants = !spoilers && o.anonymous ? o.affected : [...o.actors, ...o.affected];
@@ -72393,6 +75303,7 @@ function buildCommunityGraph(input2) {
     if (p.directPos > 0) explicitPosPairs.push(p);
   }
   for (const org of visibleOrgs) {
+    if (worldFilter && !worldFilter(org.orgId)) continue;
     let members;
     let leaderId = org.leaderId;
     if (scope2 === "story" || scope2 === "shared") {
@@ -72589,7 +75500,20 @@ function collectAdmittedPulses(input2, idx, tick2, primaryPlayerId) {
     input2.activeGuise ?? null
   );
   const admitted = [];
+  const worldFilter = makeWorldEntityFilter(input2.spoilers, input2.allowedWorlds, input2.convergence);
   for (const p of active3) {
+    if (worldFilter) {
+      if (p.sourceWorldKey && p.sourceWorldKey !== "cross" && !input2.allowedWorlds.has(p.sourceWorldKey)) continue;
+      const pulseIds = [
+        ...p.entityIds || [],
+        ...p.placeIds || [],
+        ...p.orgIds || [],
+        ...p.circleScoped?.access?.orgIds || [],
+        ...p.circleScoped?.access?.placeIds || [],
+        ...p.circleScoped?.access?.contactIds || []
+      ];
+      if (pulseIds.some((eid) => !worldFilter(eid))) continue;
+    }
     let medium = "";
     let headline = "";
     let summary = "";
@@ -72683,6 +75607,7 @@ function buildCacheKey(input2, tick2, primaryPlayerId) {
   const disSig = input2.dismissedPulseIds ? [...input2.dismissedPulseIds].sort(cmpId).join(",") : "";
   const folSig = input2.followedPulseIds ? [...input2.followedPulseIds].sort(cmpId).join(",") : "";
   const originSig = input2.origin ? `${input2.origin.y}-${input2.origin.m}-${input2.origin.d}` : "";
+  const worldFilterSig = !input2.spoilers && input2.allowedWorlds && input2.convergence && Array.isArray(input2.convergence.worlds) && input2.convergence.worlds.length > 1 ? `${input2.convergence.worlds.map((w) => `${w.worldKey}:${w.isPrimary ? "1" : "0"}`).join(",")}|${[...input2.allowedWorlds].sort(cmpId).join(",")}` : "";
   return [
     idx.pack.hash,
     input2.baseStateHash ?? "",
@@ -72712,7 +75637,8 @@ function buildCacheKey(input2, tick2, primaryPlayerId) {
     prevSig,
     lwSig,
     disSig,
-    folSig
+    folSig,
+    worldFilterSig
   ].join("");
 }
 function lruGet(key2) {
@@ -72774,6 +75700,7 @@ function buildFactionOverview(input2) {
   const cacheKey = buildCacheKey(input2, tick2, primaryPlayerId);
   const cached = lruGet(cacheKey);
   if (cached) return cached;
+  const worldFilter = makeWorldEntityFilter(spoilers, input2.allowedWorlds, input2.convergence);
   const graph = buildCommunityGraph({
     index: idx,
     tick: tick2,
@@ -72782,7 +75709,9 @@ function buildFactionOverview(input2) {
     includeCanonBase,
     player: primaryPlayerId,
     previous: input2.previous,
-    panel: input2.panel
+    panel: input2.panel,
+    allowedWorlds: input2.allowedWorlds,
+    convergence: input2.convergence
   });
   const personName = (id2) => resolvePersonName(idx, id2, primaryPlayerId, input2.playerName, graph.panelNames);
   const commIdByMember = /* @__PURE__ */ new Map();
@@ -72826,7 +75755,7 @@ function buildFactionOverview(input2) {
       } else if (isRolePred) {
         const prevRole = memberRoleHints.get(ent);
         if (!prevRole || cmpId(pred, prevRole.pred) < 0) {
-          const cleanRole = truncateClean2(sanitizeVectorExcerpt(f.value), 40);
+          const cleanRole = truncateClean3(sanitizeVectorExcerpt(f.value), 40);
           if (cleanRole && (spoilers || !leaksSecretIdentity(cleanRole, idx, viewerForLeak))) {
             memberRoleHints.set(ent, { pred, value: cleanRole });
           }
@@ -73226,7 +76155,7 @@ function buildFactionOverview(input2) {
     const id2 = `${rb.cA}|${rb.cB}|${rb.pA}|${rb.pB}|${rb.kind}`;
     if (seenBridgeId.has(id2)) continue;
     seenBridgeId.add(id2);
-    let cleanLabel = truncateClean2(sanitizeVectorExcerpt(rb.label), 48);
+    let cleanLabel = truncateClean3(sanitizeVectorExcerpt(rb.label), 48);
     const genericLabel = rb.kind === "conflict" ? lang2 === "en" ? "Conflict" : "\u654C\u5BF9\u51B2\u7A81" : lang2 === "en" ? "Connected" : "\u5F80\u6765\u8054\u7EDC";
     if (!cleanLabel) cleanLabel = genericLabel;
     if (!spoilers && leaksSecretIdentity(cleanLabel, idx, viewerForLeak)) {
@@ -73276,12 +76205,17 @@ function buildFactionOverview(input2) {
       let text2 = "";
       let matchedIds;
       if (!spoilers) {
+        if (worldFilter) {
+          if (o.packEventId && !worldFilter(o.packEventId)) continue;
+          const occIds = [...o.actors || [], ...o.affected || [], ...o.locations || []];
+          if (occIds.some((eid) => !worldFilter(eid))) continue;
+        }
         const res = isOccurrenceVectorEligible(o, idx, playerIdSet2, primaryPlayerId);
         if (!res.ok) continue;
         tag3 = res.tag;
         const cleanTitle = sanitizeVectorExcerpt(o.title);
         const cleanAccount = sanitizeVectorExcerpt(o.account);
-        text2 = truncateClean2(`${cleanTitle} \u2014 ${cleanAccount}`, MAX_ANCHOR_TEXT_CHARS);
+        text2 = truncateClean3(`${cleanTitle} \u2014 ${cleanAccount}`, MAX_ANCHOR_TEXT_CHARS);
         if (leaksSecretIdentity(`${tag3} ${text2}`, idx, viewerForLeak)) continue;
         matchedIds = (o.anonymous ? o.affected : [...o.actors, ...o.affected]).map((id2) => normId(idx, id2));
       } else {
@@ -73290,7 +76224,7 @@ function buildFactionOverview(input2) {
         const cleanAccount = sanitizeVectorExcerpt(o.account);
         if (!cleanTitle || !cleanAccount) continue;
         tag3 = sanitizeVectorExcerpt(epistemicRecallTag(o));
-        text2 = truncateClean2(`${cleanTitle} \u2014 ${cleanAccount}`, MAX_ANCHOR_TEXT_CHARS);
+        text2 = truncateClean3(`${cleanTitle} \u2014 ${cleanAccount}`, MAX_ANCHOR_TEXT_CHARS);
         matchedIds = [...o.actors, ...o.affected].map((id2) => normId(idx, id2));
       }
       const hitComms = /* @__PURE__ */ new Set();
@@ -73334,7 +76268,7 @@ function buildFactionOverview(input2) {
       );
       for (const p of orderedPulses) {
         const tag3 = lang2 === "en" ? `[Rumor\xB7${p.medium}]` : `[\u98CE\u95FB\xB7${p.medium}]`;
-        const text2 = truncateClean2(`${p.headline} \u2014 ${p.summary}`, MAX_ANCHOR_TEXT_CHARS);
+        const text2 = truncateClean3(`${p.headline} \u2014 ${p.summary}`, MAX_ANCHOR_TEXT_CHARS);
         if (!spoilers && leaksSecretIdentity(`${tag3} ${text2}`, idx, viewerForLeak)) continue;
         for (const cm of commMatchData) {
           const arr = pulseAnchorsByComm.get(cm.comm.id);
@@ -73592,7 +76526,7 @@ function buildMacroFactionBrief(input2) {
     }).join(" / ");
     let out = lang2 === "en" ? `Factions: ${commDesc}` : `\u52BF\u529B\u683C\u5C40\uFF1A${commDesc}`;
     if (out.length > maxChars) {
-      return { text: truncateClean2(out, maxChars), usedBridgeIds: [] };
+      return { text: truncateClean3(out, maxChars), usedBridgeIds: [] };
     }
     const usedBridgeIds = [];
     for (const b of selectedBridges) {
@@ -73609,7 +76543,7 @@ function buildMacroFactionBrief(input2) {
       } else {
         const avail = maxChars - out.length - sep.length - kindTag.length;
         if (avail >= 16) {
-          out += `${sep}${kindTag}${truncateClean2(pairSeg, avail)}`;
+          out += `${sep}${kindTag}${truncateClean3(pairSeg, avail)}`;
           usedBridgeIds.push(b.id);
         }
         break;
@@ -73620,10 +76554,10 @@ function buildMacroFactionBrief(input2) {
       const avail = maxChars - out.length - anchorPrefix.length;
       if (avail >= 18) {
         const body2 = topAnchor.timeLabel ? `${topAnchor.timeLabel} ${topAnchor.text}` : topAnchor.text;
-        out += `${anchorPrefix}${truncateClean2(body2, avail)}`;
+        out += `${anchorPrefix}${truncateClean3(body2, avail)}`;
       }
     }
-    return { text: out.length > maxChars ? truncateClean2(out, maxChars) : out, usedBridgeIds };
+    return { text: out.length > maxChars ? truncateClean3(out, maxChars) : out, usedBridgeIds };
   };
   let built = renderBrief(false);
   if (idx && leaksSecretIdentity(built.text, idx, viewerId)) {
@@ -80432,11 +83366,13 @@ var PACK_ID_RE = /^[a-z][a-z0-9_.-]*$/;
 var HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 var RESERVED_SECONDARY_KEYS = /* @__PURE__ */ new Set(["main", "conv", "cross"]);
 var RESERVED_PRIMARY_KEYS = /* @__PURE__ */ new Set(["conv", "cross"]);
-var MAX_WORLDS = 4;
 var MAX_SANDBOX_HINTS = 2e4;
 var SYNTH_SOURCE_ID = `${CONVERGENCE_SYNTH_PREFIX}src`;
 var SYNTH_NEXUS_ID = `${CONVERGENCE_SYNTH_PREFIX}nexus`;
 var SYNTH_CONVERGED_PRED = `${CONVERGENCE_SYNTH_PREFIX}converged`;
+function normalizeWorldTitle(raw2) {
+  return String(raw2 || "").normalize("NFKC").trim().toLowerCase().replace(/[\s·・•\-_—–]+/g, " ");
+}
 function normalizeWorldKey(raw2, fallbackIdx) {
   const idx = Number.isFinite(fallbackIdx) ? Math.max(0, Math.floor(fallbackIdx)) : 1;
   const fallback2 = `w${idx}`.slice(0, 12);
@@ -80496,6 +83432,119 @@ function computeCalendarOffsetMinutes(primary, secondary, align) {
   }
   return 0;
 }
+function summarizeWorldTimeSpan(loaded, opts) {
+  const origin = parseOriginLabel(loaded.pack.calendar?.origin_label);
+  const coverageStart = Number.isFinite(loaded.coverage.start) ? loaded.coverage.start : 0;
+  const coverageEnd = Number.isFinite(loaded.coverage.end) ? loaded.coverage.end : coverageStart;
+  const filterWorld = opts?.worldKey && opts?.convergence ? opts.worldKey : null;
+  const ticks = [];
+  for (const te of loaded.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (filterWorld && worldKeyOfId(te.id, opts.convergence) !== filterWorld) continue;
+    ticks.push(te.lo);
+  }
+  ticks.sort((a, b) => a - b);
+  if (ticks.length === 0) {
+    return {
+      origin,
+      coverageStart,
+      coverageEnd,
+      eventCount: 0,
+      denseStart: null,
+      denseEnd: null,
+      denseCenter: null
+    };
+  }
+  if (ticks.length <= 2) {
+    const lo = ticks[0];
+    const hi = ticks[ticks.length - 1];
+    return {
+      origin,
+      coverageStart,
+      coverageEnd,
+      eventCount: ticks.length,
+      denseStart: lo,
+      denseEnd: hi,
+      denseCenter: Math.round((lo + hi) / 2)
+    };
+  }
+  const winSize = Math.max(2, Math.ceil(ticks.length * 0.75));
+  let bestLoIdx = 0;
+  let bestHiIdx = winSize - 1;
+  let bestSpan = ticks[bestHiIdx] - ticks[bestLoIdx];
+  for (let i = 1; i + winSize - 1 < ticks.length; i++) {
+    const j = i + winSize - 1;
+    const span = ticks[j] - ticks[i];
+    if (span <= bestSpan) {
+      bestSpan = span;
+      bestLoIdx = i;
+      bestHiIdx = j;
+    }
+  }
+  const gapLimit = Math.max(90 * DAY, Math.min(365 * DAY, Math.round(bestSpan * 0.35)));
+  while (bestLoIdx > 0 && ticks[bestLoIdx] - ticks[bestLoIdx - 1] <= gapLimit) {
+    bestLoIdx--;
+  }
+  while (bestHiIdx + 1 < ticks.length && ticks[bestHiIdx + 1] - ticks[bestHiIdx] <= gapLimit) {
+    bestHiIdx++;
+  }
+  const denseStart = ticks[bestLoIdx];
+  const denseEnd = ticks[bestHiIdx];
+  return {
+    origin,
+    coverageStart,
+    coverageEnd,
+    eventCount: ticks.length,
+    denseStart,
+    denseEnd,
+    denseCenter: Math.round((denseStart + denseEnd) / 2)
+  };
+}
+function detectCrossEraMismatch(primaryPack, secondaryPack, primarySpan, secondarySpan, opts) {
+  const thresholdDays = typeof opts?.thresholdDays === "number" && Number.isFinite(opts.thresholdDays) && opts.thresholdDays > 0 ? opts.thresholdDays : 365;
+  const hasClock = typeof opts?.primaryClockTick === "number" && Number.isFinite(opts.primaryClockTick);
+  const suggestedPrimaryTick = hasClock ? Math.round(opts.primaryClockTick) : primarySpan.denseStart ?? primarySpan.coverageStart;
+  const suggestedSecondaryTick = secondarySpan.denseStart ?? secondarySpan.coverageStart;
+  if (secondarySpan.denseStart === null || secondarySpan.denseEnd === null || secondarySpan.denseCenter === null) {
+    return {
+      mismatch: false,
+      gapDays: 0,
+      gapYears: 0,
+      suggestedPrimaryTick,
+      suggestedSecondaryTick
+    };
+  }
+  const sameOriginOffset = computeCalendarOffsetMinutes(primaryPack, secondaryPack, { mode: "same_origin" });
+  const mappedSubStart = secondarySpan.denseStart + sameOriginOffset;
+  const mappedSubEnd = secondarySpan.denseEnd + sameOriginOffset;
+  const mappedSubCenter = secondarySpan.denseCenter + sameOriginOffset;
+  let intervalDistDays;
+  let centerGapDays;
+  if (hasClock) {
+    const refTick = Math.round(opts.primaryClockTick);
+    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
+  } else if (primarySpan.denseStart !== null && primarySpan.denseEnd !== null && primarySpan.denseCenter !== null) {
+    intervalDistDays = primarySpan.denseEnd < mappedSubStart ? (mappedSubStart - primarySpan.denseEnd) / DAY : mappedSubEnd < primarySpan.denseStart ? (primarySpan.denseStart - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - primarySpan.denseCenter) / DAY;
+  } else {
+    const refTick = primarySpan.coverageStart;
+    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
+  }
+  const mismatch = intervalDistDays > thresholdDays;
+  const gapDays = Math.round(centerGapDays);
+  const rawYears = centerGapDays / 365.25;
+  const gapYears = rawYears >= 10 ? Math.round(rawYears) : Math.round(rawYears * 10) / 10;
+  return {
+    mismatch,
+    gapDays,
+    gapYears,
+    suggestedPrimaryTick,
+    suggestedSecondaryTick
+  };
+}
 var LINK_KINDS = /* @__PURE__ */ new Set(["full_merge", "bridge_portal", "high_tier_leak"]);
 var TIMINGS = /* @__PURE__ */ new Set(["past", "present", "future"]);
 var ALIGN_MODES = /* @__PURE__ */ new Set(["same_origin", "anchor_tick", "day_offset"]);
@@ -80525,7 +83574,7 @@ function sanitizeConvergenceConfig(raw2) {
   const usedKeys = /* @__PURE__ */ new Set();
   const worlds = [];
   let sawPrimary = false;
-  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_WORLDS; i++) {
+  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_CONVERGENCE_WORLDS; i++) {
     const item3 = obj.worlds[i];
     if (!item3 || typeof item3 !== "object") continue;
     const w = item3;
@@ -80571,6 +83620,7 @@ function sanitizeConvergenceConfig(raw2) {
     if (typeof w.packFile === "string" && w.packFile.trim()) entry2.packFile = w.packFile.trim();
     if (typeof w.timeRate === "number" && Number.isFinite(w.timeRate) && w.timeRate > 0) entry2.timeRate = w.timeRate;
     if (typeof w.enteredAtTick === "number" && Number.isFinite(w.enteredAtTick)) entry2.enteredAtTick = Math.round(w.enteredAtTick);
+    if (typeof w.enteredAtMessageId === "string" && w.enteredAtMessageId.trim()) entry2.enteredAtMessageId = w.enteredAtMessageId.trim();
     if (typeof w.splitAtTick === "number" && Number.isFinite(w.splitAtTick)) entry2.splitAtTick = Math.round(w.splitAtTick);
     if (typeof w.mainFrameId === "string" && w.mainFrameId.trim()) entry2.mainFrameId = w.mainFrameId.trim();
     if (typeof w.entityCount === "number" && Number.isFinite(w.entityCount) && w.entityCount >= 0) entry2.entityCount = Math.floor(w.entityCount);
@@ -80799,14 +83849,14 @@ function defaultLinkSummary(kind, fromLabel, toLabel, description, zh) {
     result: `Subtle cross-world traces from ${toLabel} take root in ${fromLabel}.`
   };
 }
-function weaveWorldPacks(inputs, links = []) {
+function weaveWorldPacks(inputs, links = [], opts) {
   const err = (path2, message) => ({
     ok: false,
     errors: [{ level: "error", path: path2, message }],
     warnings: []
   });
-  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_WORLDS) {
-    return err("/worlds", `Expected 1 to ${MAX_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_CONVERGENCE_WORLDS) {
+    return err("/worlds", `Expected 1 to ${MAX_CONVERGENCE_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
   }
   for (let i = 0; i < inputs.length; i++) {
     if (!inputs[i] || !inputs[i].pack || typeof inputs[i].pack !== "object") {
@@ -80825,6 +83875,21 @@ function weaveWorldPacks(inputs, links = []) {
   const resolvedWorlds = [];
   const primaryPack = orderedInputs[0].pack;
   const zh = /^zh/i.test(primaryPack.language || "zh-CN");
+  const seenHashes = /* @__PURE__ */ new Set();
+  const seenSourcePackIds = /* @__PURE__ */ new Set();
+  const seenNormLabels = /* @__PURE__ */ new Map();
+  const isMergedPackId = (pid) => pid.includes("__conv_");
+  if (opts?.existingWorlds?.length) {
+    for (const ew of opts.existingWorlds) {
+      if (!ew) continue;
+      const h = typeof ew.packHash === "string" ? ew.packHash.trim() : "";
+      if (h) seenHashes.add(h);
+      const pid = typeof ew.packId === "string" ? ew.packId.trim().toLowerCase() : "";
+      if (pid && !isMergedPackId(pid)) seenSourcePackIds.add(pid);
+      const nl = normalizeWorldTitle(ew.label || "");
+      if (nl && !seenNormLabels.has(nl)) seenNormLabels.set(nl, ew.label || ew.worldKey);
+    }
+  }
   for (let i = 0; i < orderedInputs.length; i++) {
     const inp = orderedInputs[i];
     const isPrimary = i === 0;
@@ -80864,6 +83929,36 @@ function weaveWorldPacks(inputs, links = []) {
     const timeRate = typeof inp.timeRate === "number" && Number.isFinite(inp.timeRate) && inp.timeRate > 0 ? inp.timeRate : 1;
     const colorHex = inp.colorHex && HEX_COLOR_RE.test(inp.colorHex.trim()) ? inp.colorHex.trim() : DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
     const label4 = (inp.label || inp.pack.title || worldKey).trim();
+    const normLabel = normalizeWorldTitle(label4);
+    const packHashTrim = typeof inp.packHash === "string" ? inp.packHash.trim() : "";
+    const sourcePackId = typeof inp.pack.pack_id === "string" ? inp.pack.pack_id.trim().toLowerCase() : "";
+    if (isPrimary) {
+      if (packHashTrim) seenHashes.add(packHashTrim);
+      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
+      if (normLabel && !seenNormLabels.has(normLabel)) seenNormLabels.set(normLabel, label4);
+    } else {
+      if (packHashTrim && seenHashes.has(packHashTrim)) {
+        return err(
+          `/worlds/${i}/packHash`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u76F8\u540C\u7684\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08\u8BE5\u4E16\u754C\u5305\u5DF2\u5B58\u5728\u4E8E\u672C\u5C40\u6216\u5DF2\u9009\u69FD\u4F4D\u4E2D\uFF09\u3002` : `Duplicate world pack "${label4}": this pack is already included.`
+        );
+      }
+      if (sourcePackId && !isMergedPackId(sourcePackId) && seenSourcePackIds.has(sourcePackId)) {
+        return err(
+          `/worlds/${i}/pack`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u6BCD\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08pack_id \u91CD\u590D\uFF1A${inp.pack.pack_id}\uFF09\u3002` : `Duplicate world pack_id "${inp.pack.pack_id}" for "${label4}".`
+        );
+      }
+      if (normLabel && seenNormLabels.has(normLabel)) {
+        return err(
+          `/worlds/${i}/label`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u540D\u4E16\u754C\u300C${label4}\u300D\uFF0C\u8BF7\u79FB\u9664\u91CD\u590D\u9879\u6216\u66F4\u6362\u5176\u4ED6\u4E16\u754C\u3002` : `Duplicate world title "${label4}": remove the duplicate or choose another world.`
+        );
+      }
+      if (packHashTrim) seenHashes.add(packHashTrim);
+      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
+      if (normLabel) seenNormLabels.set(normLabel, label4);
+    }
     const mainFrameId = isPrimary ? void 0 : `w_${worldKey}__main_frame`;
     resolvedWorlds.push({
       input: inp,
@@ -81683,6 +84778,7 @@ function weaveWorldPacks(inputs, links = []) {
       offsetMinutes: w.offsetMinutes,
       ...w.timeRate !== 1 ? { timeRate: w.timeRate } : {},
       ...typeof w.input.enteredAtTick === "number" && Number.isFinite(w.input.enteredAtTick) ? { enteredAtTick: Math.round(w.input.enteredAtTick) } : {},
+      ...typeof w.input.enteredAtMessageId === "string" && w.input.enteredAtMessageId.trim() ? { enteredAtMessageId: w.input.enteredAtMessageId.trim() } : {},
       ...typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick) ? { splitAtTick: Math.round(w.input.splitAtTick) } : {},
       ...w.mainFrameId ? { mainFrameId: w.mainFrameId } : {},
       entityCount: w.input.pack.entities.length,
@@ -82434,6 +85530,66 @@ var CanonEngine = class _CanonEngine {
     if (!raw2) return null;
     const clean3 = sanitizeConvergenceConfig(raw2);
     return clean3 ? deepClone(clean3) : null;
+  }
+  /** M27: Read-only 0-cost deterministic cross-world ripples at `tick` (single-world: `[]` with 0 overhead). */
+  crossWorldRipples(opts) {
+    const c = this.campaign();
+    if (!c || !this.current || !c.convergence || c.convergence.worlds.length <= 1) return [];
+    const conv = sanitizeConvergenceConfig(c.convergence);
+    if (!conv || conv.worlds.length <= 1) return [];
+    const nowTick = typeof opts?.tick === "number" && Number.isFinite(opts.tick) ? Math.trunc(opts.tick) : this.storyNow() ?? this.current.replay.state.clock.lo;
+    return propagateCrossWorldRipples(
+      this.current.index.pack,
+      this.current.replay.state,
+      conv,
+      nowTick,
+      {
+        includePendingInFlight: Boolean(opts?.includePendingInFlight),
+        includeCanonPreview: Boolean(opts?.includeCanonPreview),
+        policy: this.hardAnchorPolicy()
+      }
+    );
+  }
+  /** Read-only count, user-turn count & latest messageId of non-system story messages in the current chat transcript. */
+  storyMessageSummary() {
+    const nonSys = this.host.readTranscript().filter((e) => e.role !== "system");
+    const userCount = nonSys.filter((e) => e.role === "user").length;
+    return {
+      count: nonSys.length,
+      userCount,
+      lastMessageId: nonSys.length ? nonSys[nonSys.length - 1].messageId : null
+    };
+  }
+  /** M27: Read-only 0-cost deterministic hot/warm/cold/pre_merge world tier schedule at `tick` (single-world: 0 overhead). */
+  worldScheduleAt(tick2, opts) {
+    const c = this.campaign();
+    const fallbackTick = typeof tick2 === "number" && Number.isFinite(tick2) ? Math.trunc(tick2) : 0;
+    if (!c || !this.current || !c.convergence || c.convergence.worlds.length <= 1) {
+      return scheduleWorldTiers({ convergence: null, nowTick: fallbackTick });
+    }
+    const conv = sanitizeConvergenceConfig(c.convergence);
+    if (!conv || conv.worlds.length <= 1) {
+      return scheduleWorldTiers({ convergence: null, nowTick: fallbackTick });
+    }
+    const nowTick = typeof tick2 === "number" && Number.isFinite(tick2) ? Math.trunc(tick2) : this.storyNow() ?? this.current.replay.state.clock.lo;
+    const replayRes = this.current.replay;
+    const index = this.current.index;
+    const lastGm = [...replayRes.applied].reverse().find((x) => x.interp.role === "gm" && !x.interp.flashback)?.interp;
+    const presentIds = opts?.presentIds ?? (lastGm?.present || []).filter((id2) => index.entityExists(id2));
+    const sceneEntityIds = opts?.sceneEntityIds ?? (lastGm?.sceneEntities || []).filter((id2) => index.entityExists(id2));
+    const sceneFrameId = sceneFrameOf(replayRes.state);
+    const activeRipples = propagateCrossWorldRipples(index.pack, replayRes.state, conv, nowTick, {
+      policy: this.hardAnchorPolicy()
+    });
+    return scheduleWorldTiers({
+      convergence: conv,
+      nowTick,
+      sceneEntityIds,
+      presentIds,
+      sceneFrameId,
+      activeRipples,
+      userMentionedEntityIds: opts?.userMentionedEntityIds
+    });
   }
   /** M26: Read-only JSON serialization of the bound base pack (null if unbound or pack not loaded). */
   currentPackJson() {
@@ -83912,6 +87068,16 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       checkpointTick: cpTick
     });
     const historyPlan = this.host.historyPlan?.(a.operationId);
+    const reviewConv = a.convergence !== void 0 ? a.convergence : (() => {
+      const raw2 = this.campaign()?.convergence;
+      return raw2 && raw2.worlds.length > 1 ? sanitizeConvergenceConfig(raw2) ?? null : null;
+    })();
+    const reviewWorldSchedule = a.worldSchedule !== void 0 ? a.worldSchedule : reviewConv && reviewConv.worlds.length > 1 ? scheduleWorldTiers({
+      convergence: reviewConv,
+      nowTick: cpTick,
+      sceneEntityIds: a.sceneSeeds,
+      sceneFrameId: sceneFrameOf(index.state)
+    }) : null;
     const packet = buildPacket({
       historyPlan,
       decisionLines: decisions,
@@ -83938,9 +87104,12 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       states: statesSection(index, uniq([...prof ? [prof.profile.playerId] : [], ...a.sceneSeeds, ...retrieval.entities.keys()]), (id2) => this.fighterName(index, prof?.profile ?? null, id2), tick2) || void 0,
       livingWorldBackground: a.livingWorldBackground ?? void 0,
       macroFactionReviewBrief: a.macroFactionReviewBrief || void 0,
-      policy: this.hardAnchorPolicy()
+      policy: this.hardAnchorPolicy(),
+      ...reviewConv && reviewWorldSchedule?.isMultiWorld ? { convergence: reviewConv, worldSchedule: reviewWorldSchedule } : {}
     });
-    const due = pendingHard(pack2, index.state, this.hardAnchorPolicy(), tick2).filter((h) => h.lo <= tick2 + this.settings.horizonMinutes);
+    const due = pendingHard(pack2, index.state, this.hardAnchorPolicy(), tick2).filter(
+      (h) => h.lo <= tick2 + this.settings.horizonMinutes && (!reviewConv || isEventAllowedAtTick(h.event.id, reviewConv, cpTick))
+    );
     const groups3 = prof ? recognitionGroups(index, prof.profile) : [];
     const orderSteps = a.orderSteps?.length ? a.orderSteps : a.orderStep ? [a.orderStep] : [];
     const sideSteps = a.sideSteps || [];
@@ -84516,6 +87685,31 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           ...lwPresentIds,
           ...sceneSeeds.filter((id2) => rIndex.entityExists(id2) && rIndex.entityKind(id2) === "person")
         ]);
+        const lwConv = c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+        const lwIsMultiWorld = Boolean(lwConv && lwConv.worlds.length > 1);
+        const lwActiveRipples = lwIsMultiWorld ? propagateCrossWorldRipples(pack2, rIndex.state, lwConv, lwTargetTick, { policy: this.hardAnchorPolicy() }) : [];
+        const lwAllMentionedIds = lwIsMultiWorld ? uniq([
+          ...userEntry ? rIndex.scanEntities(this.ooc(userEntry.text).story).map((m) => m.id) : [],
+          ...userInterp?.sceneEntities || [],
+          ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates[0])
+        ]).filter((id2) => rIndex.entityExists(id2)) : [];
+        const lwAllSceneIds = lwIsMultiWorld ? uniq([
+          ...prevGmInterp?.present || [],
+          ...prevGmInterp?.places || [],
+          ...userInterp?.sceneEntities || [],
+          ...sceneSeeds
+        ]).filter((id2) => rIndex.entityExists(id2)) : [];
+        const lwWorldSchedule = lwIsMultiWorld ? scheduleWorldTiers({
+          convergence: lwConv,
+          nowTick: lwTargetTick,
+          sceneEntityIds: lwAllSceneIds,
+          presentIds: lwPresentIds,
+          sceneFrameId: sceneFrameOf(rIndex.state),
+          activeRipples: lwActiveRipples,
+          userMentionedEntityIds: lwAllMentionedIds
+        }) : null;
+        const hasNewCrossRipple = lwIsMultiWorld ? this.hasUnconsumedCrossRipple(lwActiveRipples, baseLwReduced) : false;
+        let stagedCrossRelations = [];
         const sameAnchor = (a, b) => a.messageId === b.messageId && a.variantId === b.variantId && a.contentHash === b.contentHash;
         const hasActiveEvolveAtAnchor = (c.livingWorld?.batches || []).some(
           (b) => baseLwReduced.activeBatchIds.has(b.id) && b.kind === "evolve" && sameAnchor(b.anchor, lwAnchor) && b.basisStateHash === lwBasisHash
@@ -84527,7 +87721,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           continuing,
           isLeap: leapTo !== null,
           targetTick: lwTargetTick,
-          lastTick: lwLastTick
+          lastTick: lwLastTick,
+          ...hasNewCrossRipple ? { hasNewCrossRipple: true } : {}
         }) && !hasActiveEvolveAtAnchor) {
           const tickCacheKey = sha256(JSON.stringify({ kind: "tick", anchor: lwAnchor, basisStateHash: lwBasisHash, targetTick: lwTargetTick }));
           const cachedTick = c.livingWorldCache?.tick?.key === tickCacheKey ? c.livingWorldCache.tick : null;
@@ -84559,7 +87754,13 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               targetTick: lwTargetTick,
               lastTick: lwLastTick,
               presentIds: lwPresentIds,
-              playerId: lwPlayerId
+              playerId: lwPlayerId,
+              ...lwIsMultiWorld ? {
+                activeRipples: lwActiveRipples,
+                worldSchedule: lwWorldSchedule ?? void 0,
+                sceneEntityIds: lwAllSceneIds,
+                userMentionedEntityIds: lwAllMentionedIds
+              } : {}
             });
             try {
               const raw2 = await this.withTimeout(
@@ -84583,8 +87784,16 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
                 startTick: c.binding.startTick,
                 lastTick: baseLwReduced.lastTick,
                 followedIds: c.livingWorld?.prefs?.followedIds,
-                hardAnchorPolicy: this.hardAnchorPolicy()
+                hardAnchorPolicy: this.hardAnchorPolicy(),
+                ...lwIsMultiWorld ? {
+                  convergence: lwConv,
+                  activeRipples: lwActiveRipples,
+                  allowedWorlds: lwWorldSchedule?.isMultiWorld ? lwWorldSchedule.allowedWorlds : void 0
+                } : {}
               });
+              if (filtered.crossRelations?.length) {
+                stagedCrossRelations = filtered.crossRelations;
+              }
               stagedLivingBatches.push({
                 id: newId("lwb"),
                 at: this.host.now(),
@@ -84661,7 +87870,13 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               targetTick: lwTargetTick,
               lastTick: lwLastTick,
               presentIds: lwPresentIds,
-              playerId: lwPlayerId
+              playerId: lwPlayerId,
+              ...lwIsMultiWorld ? {
+                activeRipples: lwActiveRipples,
+                worldSchedule: lwWorldSchedule ?? void 0,
+                sceneEntityIds: lwAllSceneIds,
+                userMentionedEntityIds: lwAllMentionedIds
+              } : {}
             });
             try {
               const raw2 = await this.withTimeout(
@@ -84685,7 +87900,12 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
                 startTick: c.binding.startTick,
                 lastTick: midLwReduced.lastTick,
                 followedIds: c.livingWorld?.prefs?.followedIds,
-                hardAnchorPolicy: this.hardAnchorPolicy()
+                hardAnchorPolicy: this.hardAnchorPolicy(),
+                ...lwIsMultiWorld ? {
+                  convergence: lwConv,
+                  activeRipples: lwActiveRipples,
+                  allowedWorlds: lwWorldSchedule?.isMultiWorld ? lwWorldSchedule.allowedWorlds : void 0
+                } : {}
               });
               for (const { target, cacheKey } of uncachedTargets) {
                 const targetOps = filtered.ops.filter(
@@ -84817,6 +88037,15 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         const sceneLabel2 = [cardTime !== null ? "\u5F53\u524D\u573A\u666F\u65F6\u95F4\uFF08\u89D2\u8272\u5361\uFF09 " + formatTick(cardTime, c.binding.originDate) : "", horaeScene?.location ? `Location (${this.host.sceneTracker.name}, supporting): ${horaeScene.location}.` : "", horaeScene?.characters?.length ? `Present: ${horaeScene.characters.join(", ")}.` : "", horaeNote].filter(Boolean).join(" ");
         log.stage = "context";
         const decisionLines = eng.lines(clock);
+        const turnWorldSchedule = lwIsMultiWorld ? cp === lwTargetTick && lwWorldSchedule ? lwWorldSchedule : scheduleWorldTiers({
+          convergence: lwConv,
+          nowTick: cp,
+          sceneEntityIds: lwAllSceneIds,
+          presentIds: lwPresentIds,
+          sceneFrameId: sceneFrameOf(rIndex.state),
+          activeRipples: propagateCrossWorldRipples(pack2, rIndex.state, lwConv, cp, { policy: this.hardAnchorPolicy() }),
+          userMentionedEntityIds: lwAllMentionedIds
+        }) : null;
         const packetArgs = {
           pack: pack2,
           index: rIndex,
@@ -84861,7 +88090,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           worldRumors: turnWorldRumors,
           acquaintanceAgendas: turnAcquaintanceAgendas,
           macroFactionBrief: void 0,
-          policy: this.hardAnchorPolicy()
+          policy: this.hardAnchorPolicy(),
+          ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}
         };
         const turnCombat = await combatBeforeReply(rIndex, !leapTo && !continuing, async () => {
           this.setStatus("planning", "Judging the fight\u2026");
@@ -85007,8 +88237,13 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
             index: rIndex,
             tick: cp,
             livingWorld: lwAllowed ? turnLwReduced : null,
-            presentIds: lwPresentIds
+            presentIds: lwPresentIds,
+            ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { allowedWorlds: turnWorldSchedule.allowedWorlds, convergence: lwConv } : {}
           });
+          const uiLang = this.settings.uiLang === "en" ? "en" : "zh";
+          const viewerForBrief = prof?.profile.playerId ?? rIndex.playerId ?? null;
+          const rawColdLine = macroOverview && lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld && turnWorldSchedule.coldWorlds.length > 0 ? buildColdWorldsMacroLine(macroOverview, turnWorldSchedule, lwConv, 160, uiLang) : "";
+          const coldLine = rawColdLine && !leaksSecretIdentity(rawColdLine, rIndex, viewerForBrief) ? rawColdLine : "";
           if (macroOverview && macroOverview.communities.length >= 2) {
             const relPeople = relationSectionPeople(
               rIndex,
@@ -85029,7 +88264,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               ...(turnWorldRumors || []).map((r) => r.pulseId),
               ...turnLwRecallLines.map((r) => r.pulseId)
             ]);
-            const uiLang = this.settings.uiLang === "en" ? "en" : "zh";
+            const mainBriefCap = coldLine ? Math.min(320, Math.max(180, MACRO_FACTION_BRIEF_MULTIWORLD_MAX - coldLine.length - 1)) : 320;
             const briefResult = buildMacroFactionBrief({
               overview: macroOverview,
               sceneEntityIds: sceneIds,
@@ -85037,12 +88272,20 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               existingPulseIds,
               lang: uiLang,
               index: rIndex,
-              playerId: prof?.profile.playerId ?? rIndex.playerId ?? null,
-              maxChars: 320
+              playerId: viewerForBrief,
+              maxChars: mainBriefCap
             });
-            if (briefResult.text) {
+            if (briefResult.text && coldLine) {
+              const combined = `${briefResult.text}
+${coldLine}`;
+              packetArgs.macroFactionBrief = combined.length <= MACRO_FACTION_BRIEF_MULTIWORLD_MAX ? combined : `${combined.slice(0, MACRO_FACTION_BRIEF_MULTIWORLD_MAX - 1).trimEnd()}\u2026`;
+            } else if (briefResult.text) {
               packetArgs.macroFactionBrief = briefResult.text;
+            } else if (coldLine) {
+              packetArgs.macroFactionBrief = coldLine;
             }
+          } else if (macroOverview && coldLine) {
+            packetArgs.macroFactionBrief = coldLine;
           }
         }
         Object.assign(packetArgs, { storyRecall: recallNote });
@@ -85102,7 +88345,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           log.stage = "evaluate";
           this.setStatus("validating", attempt > this.settings.maxRepairs ? "Re-checking final HARD repair\u2026" : attempt ? `Re-checking repaired draft (${attempt}/${this.settings.maxRepairs})\u2026` : "Validating\u2026");
           const actualMacroBrief = packet.includedMacroFactionBrief;
-          let review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief });
+          let review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
           this.checkFences(fences, excludeLast);
           let adj = null;
           let adjTo = clock;
@@ -85134,7 +88377,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
             log.stage = "evaluate";
             const stagedIndex = this.readIndex(pack2, this.overlay(rIndex.state, adj.records.filter((r) => r.storyTime.lo <= end.lo)));
             const stagedHard = new Map([...lp?.stagedHard || [], ...adj.stagedHard]);
-            review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...lp?.notes || [], ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief });
+            review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...lp?.notes || [], ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
             const stagedTimeBound = review.gate.timeBound;
             review.gate = runGate({
               orderStepIds: orderSteps.length ? orderSteps.map((s) => s.step_id) : void 0,
@@ -85315,7 +88558,8 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
           contentHash,
           livingWorldBatches: stagedLivingBatches,
           livingWorldTickCache: stagedTickCache,
-          livingWorldCatchupCaches: stagedCatchupCaches
+          livingWorldCatchupCaches: stagedCatchupCaches,
+          ...stagedCrossRelations.length ? { crossRelations: stagedCrossRelations, crossRelationsTick: lwTargetTick } : {}
         });
         committed = true;
         saved = done.saved;
@@ -85492,8 +88736,23 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
     }
     published?.(failure ? "fallback" : "ok", failure?.message);
     const updated = monitor?.watch("world_update");
-    const entries = this.host.readTranscript();
     const pack2 = this.pack();
+    if (a.crossRelations?.length) {
+      const commitAnchor = {
+        messageId: a.interp.messageId,
+        variantId: a.interp.variantId,
+        contentHash: a.interp.contentHash
+      };
+      const baseIdx = this.current?.index ?? this.readIndex(pack2, emptyState(pack2));
+      this.stageOrCommitCrossRelations(
+        c,
+        baseIdx,
+        a.crossRelations,
+        commitAnchor,
+        a.crossRelationsTick ?? a.interp.sceneEnd?.lo ?? baseIdx.state.clock.lo
+      );
+    }
+    const entries = this.host.readTranscript();
     const r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log("warn", "post-commit replay issue: " + r.issue.reasons.join("; "));
     this.current = { replay: r, index: this.readIndex(pack2, r.state) };
@@ -86502,9 +89761,29 @@ ${lines2.join("\n")}`;
     const offPlan = interp.records.filter((r) => !(r.enactedStepIds && r.enactedStepIds.length) && r.factsSetOrUnset.length);
     if (!deviating && !offPlan.length && !verifiedOffPlanOccs.length) return;
     const cand = impactCandidates(pack2, plan3, changedKeys, changedEntities, idx, state3);
-    if (!cand.relevant) return;
+    const impactConv = c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+    const impactIsMultiWorld = Boolean(impactConv && impactConv.worlds.length > 1);
+    const activeRipples = impactIsMultiWorld ? propagateCrossWorldRipples(pack2, state3, impactConv, state3.clock.lo, { policy }) : [];
+    const exposedHardIds = impactIsMultiWorld ? collectRippleExposedHardAnchors(activeRipples, 4) : [];
+    const thisTurnOccIds = /* @__PURE__ */ new Set([
+      ...verifiedOffPlanOccs.map((o) => o.occurrenceId),
+      ...interp.records.flatMap((r) => (r.occurrences || []).map((o) => o.occurrenceId))
+    ]);
+    let prevClock = -Infinity;
+    if (impactIsMultiWorld && exposedHardIds.length > 0) {
+      for (const rec of this.current.replay.ledger) {
+        if (rec.commitId !== interp.commitId && rec.storyTime.lo > prevClock) {
+          prevClock = rec.storyTime.lo;
+        }
+      }
+    }
+    const hasFreshRippleExposure = impactIsMultiWorld && exposedHardIds.length > 0 && activeRipples.some(
+      (r) => r.arrived && r.exposedHardEventIds.length > 0 && (thisTurnOccIds.has(r.sourceId) || Number.isFinite(prevClock) && r.arrivalTick > prevClock && r.arrivalTick <= state3.clock.lo)
+    );
+    if (!cand.relevant && !hasFreshRippleExposure) return;
+    const candidateAnchors = impactIsMultiWorld ? uniq([...cand.anchors, ...exposedHardIds]).filter((id2) => isEventAllowedAtTick(id2, impactConv, state3.clock.lo)) : cand.anchors;
     const enacted = new Set(interp.records.flatMap((r) => r.enactedStepIds || []));
-    const hardRegister = pack2.hardEvents.filter((id2) => !state3.dispositions.has(id2)).map((id2) => {
+    const makeHardRegisterEntry = (id2) => {
       const ev = pack2.events.get(id2);
       const rep = evaluateCausalErosion(pack2, state3, id2, policy, state3.clock.lo);
       return {
@@ -86516,7 +89795,12 @@ ${lines2.join("\n")}`;
         erosion_status: rep.semantic?.status ?? (rep.tier === "intact" ? "intact" : rep.tier),
         ...rep.reasons.length ? { erosion_reasons: rep.reasons.slice(0, 4) } : {}
       };
-    });
+    };
+    const hardRegisterIds = uniq([
+      ...pack2.hardEvents.filter((id2) => !state3.dispositions.has(id2) && (!impactConv || isEventAllowedAtTick(id2, impactConv, state3.clock.lo))),
+      ...exposedHardIds.filter((id2) => pack2.events.has(id2) && !state3.dispositions.has(id2) && (!impactConv || isEventAllowedAtTick(id2, impactConv, state3.clock.lo)))
+    ]);
+    const hardRegister = hardRegisterIds.map(makeHardRegisterEntry);
     const out = await this.withTimeout(assessImpact(this.host.model, {
       accepted_changes: interp.records.flatMap((r) => r.factsSetOrUnset.map((d) => ({ entity_id: d.entity_id, predicate: d.predicate, op: d.op, value: d.op === "unset" ? null : d.value, by_plan_step: (r.enactedStepIds || [])[0] || null, event: r.summary }))),
       accepted_occurrences: verifiedOffPlanOccs.map((o) => ({
@@ -86531,8 +89815,23 @@ ${lines2.join("\n")}`;
       enacted_plan_steps: plan3 ? plan3.steps.filter((x) => enacted.has(x.step_id)).map((x) => ({ step_id: x.step_id, action: x.action, serves_anchor: x.serves_anchor })) : [],
       deviations: interp.records.filter((r) => r.disposition && r.disposition !== "occurred").map((r) => ({ event: r.packEventId, disposition: r.disposition, reason: r.dispositionReason })),
       plan: plan3 ? { assumptions: plan3.assumptions, steps: plan3.steps.map((s) => ({ step_id: s.step_id, action: s.action, serves_anchor: s.serves_anchor })) } : null,
-      candidate_anchors: cand.anchors,
-      hard_register: hardRegister
+      candidate_anchors: candidateAnchors,
+      hard_register: hardRegister,
+      ...impactIsMultiWorld && activeRipples.length > 0 ? {
+        cross_world_ripples: activeRipples.slice(0, 4).map((r) => ({
+          id: r.id,
+          source_occurrence_id: r.sourceId,
+          source_world: r.sourceWorldKey,
+          target_world: r.targetWorldKey,
+          link_kind: r.linkKind,
+          radius: r.radius,
+          max_visibility: r.maxVisibility,
+          source_title: r.sourceTitle,
+          source_summary: r.sourceSummary.slice(0, 180),
+          exposed_hard_event_ids: r.exposedHardEventIds,
+          preserved_heritage: Boolean(r.preservedHeritage)
+        }))
+      } : {}
     }, signal, operationId, (l) => this.debugLog("task", l)), this.settings.taskTimeoutMs * 4, signal);
     if (Array.isArray(out.anchor_erosions) && out.anchor_erosions.length > 0) {
       const checked = validateSemanticErosions(pack2, state3, out.anchor_erosions, "impact");
@@ -86579,7 +89878,7 @@ ${lines2.join("\n")}`;
     const validAnchors = out.affected_anchors.filter(
       (a) => pack2.events.has(a) && effectiveClassification(pack2, postState, a, policy, postState.clock.lo) === "HARD"
     );
-    const effectiveCandAnchors = cand.anchors.filter(
+    const effectiveCandAnchors = candidateAnchors.filter(
       (a) => pack2.events.has(a) && effectiveClassification(pack2, postState, a, policy, postState.clock.lo) === "HARD"
     );
     if (out.replan || out.scope !== "local") {
@@ -86807,8 +90106,14 @@ ${lines2.join("\n")}`;
     const prevState = this.current?.replay.state;
     const prevApplied = this.current?.replay.applied ? [...this.current.replay.applied] : [];
     const nextPackRef = this.host.packStore ? await this.storePack(r.loaded, mergedPackText) : void 0;
+    const transcript = this.host.readTranscript();
+    const last2 = transcript.filter((e) => e.role !== "system").slice(-1)[0];
+    const addedSet = new Set(addedWorldKeys);
     c.convergence = {
       ...cleanConv,
+      worlds: cleanConv.worlds.map(
+        (w) => addedSet.has(w.worldKey) && last2?.messageId && !w.enteredAtMessageId ? { ...w, enteredAtMessageId: last2.messageId } : w
+      ),
       wovenAtTick: effectiveMergeTick,
       midGameMerged: true
     };
@@ -86841,8 +90146,6 @@ ${lines2.join("\n")}`;
     this.packCache = null;
     this.overlayCache = null;
     const now = this.host.now();
-    const transcript = this.host.readTranscript();
-    const last2 = transcript.filter((e) => e.role !== "system").slice(-1)[0];
     let manualList = [...c.manualRecords || []];
     let preMergeSettledCount = 0;
     for (const wk of addedWorldKeys) {
@@ -86880,6 +90183,85 @@ ${lines2.join("\n")}`;
     return {
       preMergeSettledCount,
       addedWorldKeys,
+      packHash: r.loaded.hash
+    };
+  }
+  /**
+   * Losslessly remove a secondary world (or revert back to the pre-merge single-world pack) with 0 LLM calls.
+   * Safe when the chat has 0 story floors or no new floors were added after that secondary world was merged.
+   */
+  async removeConvergenceWorld(worldKey, rebuiltPackText, nextConvergence) {
+    return this.change(() => this.removeConvergenceWorldNow(worldKey, rebuiltPackText, nextConvergence));
+  }
+  async removeConvergenceWorldNow(worldKey, rebuiltPackText, nextConvergence) {
+    const c = this.campaign();
+    if (!c) throw new EngineError("incompatible_adapter", "no active campaign");
+    if (this.opActive) throw new EngineError("incompatible_adapter", "\u4E16\u754C\u7EC7\u673A is working on a reply; wait or cancel it first.");
+    if (this.host.isWriter && !this.host.isWriter()) {
+      throw new EngineError("incompatible_adapter", "Another tab is the active writer for this campaign; this tab is read-only.");
+    }
+    this.assertReplayComplete();
+    const cleanKey = String(worldKey || "").trim().toLowerCase();
+    if (!cleanKey) throw new EngineError("invalid_pack", "missing worldKey to remove");
+    const r = validatePackText(rebuiltPackText);
+    if (!r.ok || !r.loaded) {
+      throw new EngineError("invalid_pack", r.errors.map((e) => e.message).join("; ") || "invalid rebuilt pack");
+    }
+    const cleanNext = nextConvergence && nextConvergence.worlds.length > 1 ? sanitizeConvergenceConfig(nextConvergence) : void 0;
+    const oldPackHash = c.packHash;
+    const prevState = this.current?.replay.state;
+    const prevApplied = this.current?.replay.applied ? [...this.current.replay.applied] : [];
+    const nextPackRef = this.host.packStore ? await this.storePack(r.loaded, rebuiltPackText) : void 0;
+    const transcript = this.host.readTranscript();
+    if (cleanNext && cleanNext.worlds.length > 1) {
+      c.convergence = cleanNext;
+    } else {
+      delete c.convergence;
+    }
+    if (nextPackRef) {
+      c.packRef = nextPackRef;
+      delete c.packSnapshot;
+    } else {
+      c.packSnapshot = deepClone(r.loaded.pack);
+      delete c.packRef;
+    }
+    c.packHash = r.loaded.hash;
+    c.packVersion = r.loaded.pack.pack_version;
+    if (c.playerIdentity) {
+      const migrated = resolveUpdatedPlayerIdentity(oldPackHash, r.loaded, prevState, c.playerIdentity);
+      if (migrated) c.playerIdentity = migrated;
+    }
+    c.bootstrapRecords = buildBootstrap(r.loaded, c.binding.startTick).records;
+    c.planRevisions.forEach((p) => p.status = "stale");
+    this.packUnreadable = null;
+    this.packCache = null;
+    this.overlayCache = null;
+    const prevManual = c.manualRecords || [];
+    const keyTag = `_${cleanKey}_`;
+    const keptManual = prevManual.filter((m) => {
+      if (m.convergenceWorldKey === cleanKey) return false;
+      if (m.convergenceRippleId && (m.convergenceRippleId.includes(keyTag) || m.convergenceRippleId.startsWith(`rip_${cleanKey}_`))) {
+        return false;
+      }
+      return true;
+    });
+    const removedManualCount = prevManual.length - keptManual.length;
+    if (keptManual.length > 0 || c.manualRecords !== void 0) {
+      c.manualRecords = keptManual;
+    }
+    this.rebaseConvergenceInterpretations(c, this.overlaid(r.loaded), prevApplied, transcript);
+    const now = this.host.now();
+    const remainingWorlds = cleanNext ? cleanNext.worlds.length : 1;
+    c.configRevisions.push({
+      at: now,
+      summary: `convergence world "${cleanKey}" removed (remaining ${remainingWorlds} world(s), stripped ${removedManualCount} pre-merge record(s))`
+    });
+    await this.reconcileInner("pack_update", { allowModel: false });
+    await this.host.save();
+    if (!c.enabled) this.emit();
+    return {
+      removedManualCount,
+      remainingWorlds,
       packHash: r.loaded.hash
     };
   }
@@ -87873,24 +91255,117 @@ ${lines2.join("\n")}`;
     }
     return playerId;
   }
+  hasUnconsumedCrossRipple(activeRipples, reduced) {
+    if (!activeRipples.length) return false;
+    const seenRippleIds = /* @__PURE__ */ new Set();
+    for (const p of [...reduced.pulses, ...reduced.archivedPulses]) {
+      if (p.sourceRippleId) seenRippleIds.add(p.sourceRippleId);
+    }
+    return activeRipples.some(
+      (r) => r.arrived && (r.radius === "global" || r.radius === "regional") && !seenRippleIds.has(r.id)
+    );
+  }
+  /**
+   * M27 shared idempotent writer for validated Living World cross-world relation edges.
+   * Performs concurrent live-transcript anchor verification + 2-layer idempotency deduplication
+   * (`manualRecords.convergenceRippleId` + active `index.relationsOf(a)` normalized bond match),
+   * stamping full `(afterMessageId, afterVariantId, afterContentHash)` for 100% atomic rollback (`replay.ts:323`).
+   */
+  stageOrCommitCrossRelations(c, index, crossRelations, anchor, targetTick) {
+    if (!crossRelations?.length) return [];
+    const liveNonSys = this.host.readTranscript().filter((e) => e.role !== "system");
+    const lastLive = liveNonSys.length ? liveNonSys[liveNonSys.length - 1] : null;
+    if (anchor.messageId === null) {
+      if (lastLive !== null) return [];
+    } else if (!lastLive || lastLive.messageId !== anchor.messageId || lastLive.variantId !== anchor.variantId || lastLive.contentHash !== anchor.contentHash) {
+      return [];
+    }
+    const existingKeys = new Set(
+      (c.manualRecords || []).map((m) => m.convergenceRippleId).filter((k) => typeof k === "string" && k.length > 0)
+    );
+    const added = [];
+    const nowMs3 = this.host.now();
+    for (const cr of crossRelations) {
+      if (!cr || !cr.idempotencyKey) continue;
+      if (existingKeys.has(cr.idempotencyKey)) continue;
+      const targetNorm = normalizeName(cr.relation);
+      const alreadySame = index.relationsOf(cr.a).some(
+        (entry2) => entry2.other === cr.b && !entry2.rel.ended && normalizeName(entry2.rel.bond) === targetNorm
+      );
+      if (alreadySame) continue;
+      const nameA = index.entityName(cr.a);
+      const nameB = index.entityName(cr.b);
+      const srcWorldLabel = c.convergence?.worlds.find((w) => w.worldKey === cr.sourceWorldKey)?.label || cr.sourceWorldKey;
+      const dstWorldLabel = c.convergence?.worlds.find((w) => w.worldKey === cr.targetWorldKey)?.label || cr.targetWorldKey;
+      const relChange = {
+        people: [cr.a, cr.b],
+        bond: cr.relation,
+        views: (cr.views || []).map((v) => ({
+          who: v.who,
+          ...v.address?.length ? { address: v.address } : {},
+          sees: v.sees
+        })),
+        quote: `\u8DE8\u754C\u6D9F\u6F2A\uFF08${srcWorldLabel} \u2192 ${dstWorldLabel}\uFF09\uFF1A${cr.relation}`.slice(0, 180),
+        source: "play"
+      };
+      const rec = {
+        recordId: newId("rec"),
+        kind: "relation",
+        storyTime: { lo: targetTick, hi: targetTick, precision: "minute" },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: "public", knower_ids: [] },
+        summary: `\u8DE8\u754C\u5173\u7CFB\uFF08${srcWorldLabel} \u2194 ${dstWorldLabel}\uFF09\uFF1A${nameA} \u2194 ${nameB} \u2014 ${cr.relation}`.slice(0, 260),
+        evidenceKind: "adjudication",
+        relations: [relChange]
+      };
+      const manualEntry = {
+        afterMessageId: anchor.messageId,
+        ...anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {},
+        record: rec,
+        at: nowMs3,
+        convergenceRippleId: cr.idempotencyKey
+      };
+      existingKeys.add(cr.idempotencyKey);
+      added.push(manualEntry);
+    }
+    if (added.length) {
+      c.manualRecords = [...c.manualRecords || [], ...added];
+    }
+    return added;
+  }
   buildLivingWorldInput(opts) {
     const { mode, index, pack: pack2, c, reduced, acquaintances, targetTick, lastTick, presentIds, playerId } = opts;
     const origin = c.binding.originDate || null;
     const followedSet = new Set(c.livingWorld?.prefs?.followedIds || []);
+    const conv = c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+    const isMultiWorld = Boolean(conv && conv.worlds.length > 1);
+    const activeRipples = isMultiWorld ? opts.activeRipples ?? propagateCrossWorldRipples(pack2, index.state, conv, targetTick, { policy: this.hardAnchorPolicy() }) : [];
+    const worldSchedule = isMultiWorld ? opts.worldSchedule ?? scheduleWorldTiers({
+      convergence: conv,
+      nowTick: targetTick,
+      sceneEntityIds: opts.sceneEntityIds ?? presentIds,
+      presentIds,
+      sceneFrameId: sceneFrameOf(index.state),
+      activeRipples,
+      userMentionedEntityIds: opts.userMentionedEntityIds
+    }) : null;
     const flavorCues = uniq([
       pack2.pack.description ? pack2.pack.description.slice(0, 240) : "",
       pack2.pack.calendar.origin_label || "",
       pack2.pack.calendar.notes ? pack2.pack.calendar.notes.slice(0, 140) : "",
       pack2.pack.combat?.basis ? pack2.pack.combat.basis.slice(0, 140) : "",
-      ...[...pack2.entities.values()].filter((e) => e.kind === "world" || e.kind === "organization" || e.kind === "place").slice(0, 6).map((e) => `${e.name}: ${e.static_description.slice(0, 80)}`)
+      ...[...pack2.entities.values()].filter((e) => (e.kind === "world" || e.kind === "organization" || e.kind === "place") && (!isMultiWorld || isEntityAllowedAtTick(e.id, conv, targetTick))).slice(0, 6).map((e) => `${e.name}: ${e.static_description.slice(0, 80)}`)
     ].filter(Boolean));
-    const hardRegister = pendingHard(pack2, index.state, this.hardAnchorPolicy(), targetTick).map((h) => ({
+    const hardRegister = pendingHard(pack2, index.state, this.hardAnchorPolicy(), targetTick).filter((h) => !isMultiWorld || isEventAllowedAtTick(h.event.id, conv, targetTick)).map((h) => ({
       id: h.event.id,
       title: h.event.title,
       window: `${formatTick(h.lo, origin)} - ${formatTick(h.hi, origin)}`
     }));
     const unavailableEntities = [];
     for (const e of [...pack2.entities.values(), ...index.state.runtimeEntities.values()]) {
+      if (isMultiWorld && !isEntityAllowedAtTick(e.id, conv, targetTick)) continue;
       const reason = this.entityUnavailable(index, targetTick, e.id);
       if (reason) {
         unavailableEntities.push(`${e.id} | ${e.name} | ${reason}`);
@@ -87902,7 +91377,7 @@ ${lines2.join("\n")}`;
       ...eng.bindingTopics(targetTick).map((t2) => t2.topicLabel || t2.topicKey),
       ...c.avoidedScopes || []
     ]);
-    const identitySecrecyGuard = index.identityLinksNow().filter((l) => l.secrecy !== "public").map((l) => ({
+    const identitySecrecyGuard = index.identityLinksNow().filter((l) => l.secrecy !== "public" && (!isMultiWorld || isEntityAllowedAtTick(l.a, conv, targetTick) && isEntityAllowedAtTick(l.b, conv, targetTick))).map((l) => ({
       a: l.a,
       a_name: index.entityName(l.a),
       b: l.b,
@@ -87911,10 +91386,13 @@ ${lines2.join("\n")}`;
       secrecy: l.secrecy,
       player_knows: playerId ? index.knowsIdentityLink(playerId, l.a, l.b) : false
     }));
-    const regIds = uniq([
+    const priorityIds = uniq([
       ...acquaintances.flatMap((a) => [a.repId, ...a.otherIdentities]),
       ...presentIds,
-      ...reduced.pulses.flatMap((p) => [...p.entityIds, ...p.placeIds, ...p.orgIds]),
+      ...reduced.pulses.flatMap((p) => [...p.entityIds, ...p.placeIds, ...p.orgIds])
+    ]).filter((id2) => index.entityExists(id2));
+    const regIds = isMultiWorld && worldSchedule ? allocateLivingWorldRegistryIds(pack2, index.state, worldSchedule, activeRipples, priorityIds, 80) : uniq([
+      ...priorityIds,
       ...[...pack2.entities.values()].filter((e) => e.kind === "place").slice(0, 20).map((e) => e.id),
       ...[...pack2.entities.values()].filter((e) => e.kind === "organization").slice(0, 20).map((e) => e.id),
       ...[...pack2.entities.values()].filter((e) => e.kind === "person").slice(0, 20).map((e) => e.id)
@@ -87971,6 +91449,20 @@ ${lines2.join("\n")}`;
         } : null
       })),
       recent_player_ripples: recentPlayerRipples,
+      ...mode === "tick" && isMultiWorld && activeRipples.length > 0 ? {
+        cross_world_ripples: activeRipples.slice(0, 4).map((r) => ({
+          id: r.id,
+          source_world: r.sourceWorldKey,
+          target_world: r.targetWorldKey,
+          link_kind: r.linkKind,
+          radius: r.radius,
+          max_visibility: r.maxVisibility,
+          source_title: r.sourceTitle,
+          source_summary: r.sourceSummary.slice(0, 180),
+          sensors: r.sensors.map((s) => ({ id: s.entityId, name: s.name, kind: s.kind, reason: s.reason })),
+          preserved_heritage: Boolean(r.preservedHeritage)
+        }))
+      } : {},
       mode,
       time: {
         now: fromTick(targetTick),
@@ -88236,6 +91728,21 @@ ${lines2.join("\n")}`;
         const playerId = prof?.profile.playerId ?? index.playerId ?? null;
         const lastGm = [...replayRes.applied].reverse().find((x) => x.interp.role === "gm" && !x.interp.flashback)?.interp;
         const presentIds = (lastGm?.present || []).filter((id2) => index.entityExists(id2));
+        const sceneEntityIds = (lastGm?.sceneEntities || []).filter((id2) => index.entityExists(id2));
+        const preAnchorId = this.manualAnchorMessageId();
+        const preManifestEntry = preAnchorId ? c.manifest.find((m) => m.messageId === preAnchorId) : void 0;
+        const anchor = preManifestEntry ? { messageId: preManifestEntry.messageId, variantId: preManifestEntry.variantId, contentHash: preManifestEntry.contentHash } : { messageId: null, variantId: "", contentHash: "" };
+        const conv = c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+        const isMultiWorld = Boolean(conv && conv.worlds.length > 1);
+        const activeRipples = isMultiWorld ? propagateCrossWorldRipples(pack2, index.state, conv, targetTick, { policy: this.hardAnchorPolicy() }) : [];
+        const worldSchedule = isMultiWorld ? scheduleWorldTiers({
+          convergence: conv,
+          nowTick: targetTick,
+          sceneEntityIds,
+          presentIds,
+          sceneFrameId: sceneFrameOf(index.state),
+          activeRipples
+        }) : null;
         const acquaintances = selectActiveAcquaintances(index, prof?.profile ?? null, existingReduced, {
           presentIds,
           playerId,
@@ -88252,7 +91759,12 @@ ${lines2.join("\n")}`;
           targetTick,
           lastTick,
           presentIds,
-          playerId
+          playerId,
+          ...isMultiWorld ? {
+            activeRipples,
+            worldSchedule: worldSchedule ?? void 0,
+            sceneEntityIds
+          } : {}
         });
         const timeoutMs = Math.min(this.settings.taskTimeoutMs, 6e4);
         const raw2 = await this.withTimeout(
@@ -88279,11 +91791,13 @@ ${lines2.join("\n")}`;
           startTick: c.binding.startTick,
           lastTick: existingReduced.lastTick,
           followedIds: c.livingWorld?.prefs?.followedIds,
-          hardAnchorPolicy: this.hardAnchorPolicy()
+          hardAnchorPolicy: this.hardAnchorPolicy(),
+          ...isMultiWorld ? {
+            convergence: conv,
+            activeRipples,
+            allowedWorlds: worldSchedule?.isMultiWorld ? worldSchedule.allowedWorlds : void 0
+          } : {}
         });
-        const anchorId = this.manualAnchorMessageId();
-        const manifestEntry = anchorId ? c.manifest.find((m) => m.messageId === anchorId) : void 0;
-        const anchor = manifestEntry ? { messageId: manifestEntry.messageId, variantId: manifestEntry.variantId, contentHash: manifestEntry.contentHash } : { messageId: null, variantId: "", contentHash: "" };
         const basisStateHash = basisHashForAnchor(c.manifest, replayRes, anchor.messageId);
         const batch = {
           id: newId("lwb"),
@@ -88296,11 +91810,20 @@ ${lines2.join("\n")}`;
         };
         const lw = this.ensureLivingWorldState(c);
         lw.batches.push(batch);
+        const addedCrossManual = this.stageOrCommitCrossRelations(c, index, filtered.crossRelations, anchor, targetTick);
         try {
           await this.host.save();
         } catch (saveErr) {
           lw.batches.pop();
+          if (addedCrossManual.length && c.manualRecords) {
+            const addedKeys = new Set(addedCrossManual.map((m) => m.convergenceRippleId));
+            c.manualRecords = c.manualRecords.filter((m) => !m.convergenceRippleId || !addedKeys.has(m.convergenceRippleId));
+          }
           throw saveErr;
+        }
+        if (addedCrossManual.length > 0) {
+          await this.reconcileInner("living_world_relations", { allowModel: false });
+          await this.host.save();
         }
         return { ok: true, addedOps: filtered.ops.length };
       } catch (e) {
@@ -88478,6 +92001,9 @@ ${lines2.join("\n")}`;
     const activeGuise = this.activePlayerGuise(index, player ?? null, present);
     const lang2 = this.settings.uiLang === "en" ? "en" : "zh";
     const origin = c.binding.originDate || parseOriginLabel(index.pack.pack.calendar.origin_label) || null;
+    const conv = overrides?.convergence !== void 0 ? overrides.convergence : c.convergence && c.convergence.worlds.length > 1 ? sanitizeConvergenceConfig(c.convergence) ?? null : null;
+    const isMultiWorld = Boolean(conv && conv.worlds.length > 1);
+    const allowedWorlds = overrides?.allowedWorlds ?? (isMultiWorld && !spoilers ? scheduleWorldTiers({ convergence: conv, nowTick }).allowedWorlds : void 0);
     return buildFactionOverview({
       index,
       tick: nowTick,
@@ -88497,7 +92023,8 @@ ${lines2.join("\n")}`;
       baseStateHash: cur.replay.stateHashes.at(-1),
       origin,
       playerProfile: prof?.profile ?? null,
-      activeGuise
+      activeGuise,
+      ...isMultiWorld ? { convergence: conv, ...allowedWorlds ? { allowedWorlds } : {} } : {}
     });
   }
   /** M21 GraphRAG community & faction overview (read-only, 12-slot LRU cached, 0 LLM calls). */
@@ -97991,6 +101518,70 @@ function buildVectorWhitelistInput(engine2, index, player) {
     livingWorld
   };
 }
+function isOccurrencePreMerge(index, occId, conv, nowTick) {
+  const o = index.state.occurrences.get(occId);
+  if (!o) return false;
+  if (o.packEventId && !isEventAllowedAtTick(o.packEventId, conv, nowTick)) return true;
+  const occWk = worldKeyOfId(o.occurrenceId, conv);
+  if (occWk !== "cross" && isWorldPreMergeAt(conv, occWk, nowTick)) return true;
+  for (const eid of [...o.locations || [], ...o.actors || [], ...o.affected || []]) {
+    if (!eid) continue;
+    if (!isEntityAllowedAtTick(eid, conv, nowTick)) return true;
+    const wk = worldKeyOfId(eid, conv);
+    if (wk !== "cross" && isWorldPreMergeAt(conv, wk, nowTick)) return true;
+  }
+  return false;
+}
+function isPulsePreMerge(pulse, conv, nowTick) {
+  if (!pulse) return false;
+  if (pulse.sourceWorldKey && isWorldPreMergeAt(conv, pulse.sourceWorldKey, nowTick)) return true;
+  if (pulse.targetWorldKeys?.some((wk) => isWorldPreMergeAt(conv, wk, nowTick))) return true;
+  const pidWk = worldKeyOfId(pulse.id, conv);
+  if (pidWk !== "cross" && isWorldPreMergeAt(conv, pidWk, nowTick)) return true;
+  const refs = [
+    ...pulse.entityIds || [],
+    ...pulse.placeIds || [],
+    ...pulse.orgIds || [],
+    ...pulse.circleScoped?.access?.orgIds || [],
+    ...pulse.circleScoped?.access?.contactIds || [],
+    ...pulse.circleScoped?.access?.placeIds || []
+  ];
+  for (const eid of refs) {
+    if (!eid) continue;
+    if (!isEntityAllowedAtTick(eid, conv, nowTick)) return true;
+    const wk = worldKeyOfId(eid, conv);
+    if (wk !== "cross" && isWorldPreMergeAt(conv, wk, nowTick)) return true;
+  }
+  return false;
+}
+function filterPreMergeVectorItems(items3, engine2, index, whitelistInput) {
+  const conv = engine2.campaign?.()?.convergence;
+  if (!conv || !Array.isArray(conv.worlds) || conv.worlds.length <= 1) {
+    return items3;
+  }
+  const nowTick = index.state.clock.lo;
+  let pulseById = null;
+  const ensurePulseMap = () => {
+    if (pulseById) return pulseById;
+    pulseById = /* @__PURE__ */ new Map();
+    const lw = whitelistInput.livingWorld;
+    if (lw) {
+      for (const p of [...lw.pulses || [], ...lw.archivedPulses || []]) {
+        if (p?.id && !pulseById.has(p.id)) pulseById.set(p.id, p);
+      }
+    }
+    return pulseById;
+  };
+  return items3.filter((item3) => {
+    if (item3.kind === "occurrence") {
+      return !isOccurrencePreMerge(index, item3.id, conv, nowTick);
+    }
+    if (item3.kind === "pulse") {
+      return !isPulsePreMerge(ensurePulseMap().get(item3.id), conv, nowTick);
+    }
+    return true;
+  });
+}
 async function querySemanticCandidates(opts) {
   const start2 = Date.now();
   const cfg = normalizeVectorSettings(opts.settings);
@@ -98011,8 +101602,12 @@ async function querySemanticCandidates(opts) {
       summary: "\u672C\u8F6E\u65E0\u5267\u60C5\u8F93\u5165\uFF0C\u8DF3\u8FC7\u5411\u91CF\u53EC\u56DE"
     };
   }
-  const allEligible = collectVectorEligibleItems(
-    buildVectorWhitelistInput(opts.engine, opts.index, opts.player)
+  const whitelistInput = buildVectorWhitelistInput(opts.engine, opts.index, opts.player);
+  const allEligible = filterPreMergeVectorItems(
+    collectVectorEligibleItems(whitelistInput),
+    opts.engine,
+    opts.index,
+    whitelistInput
   );
   const eligible2 = opts.applyExclusions ? allEligible.filter((item3) => {
     if (item3.kind === "occurrence" && opts.excludeOccurrenceIds?.has(item3.id)) return false;
@@ -98292,10 +101887,12 @@ async function indexNewTurnItems(opts) {
   let skipped = 0;
   let failed = 0;
   try {
-    const eligible2 = collectVectorEligibleByIds(
-      buildVectorWhitelistInput(opts.engine, opts.index, opts.player),
-      occIds,
-      pulseIds
+    const whitelistInput = buildVectorWhitelistInput(opts.engine, opts.index, opts.player);
+    const eligible2 = filterPreMergeVectorItems(
+      collectVectorEligibleByIds(whitelistInput, occIds, pulseIds),
+      opts.engine,
+      opts.index,
+      whitelistInput
     );
     if (!eligible2.length) {
       return { embedded: 0, skipped: 0, failed: 0 };
@@ -98382,7 +101979,13 @@ async function inspectCampaignVectorStats(engine2, settings, store) {
   if (!index) {
     return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount };
   }
-  const eligible2 = collectVectorEligibleItems(buildVectorWhitelistInput(engine2, index));
+  const whitelistInput = buildVectorWhitelistInput(engine2, index);
+  const eligible2 = filterPreMergeVectorItems(
+    collectVectorEligibleItems(whitelistInput),
+    engine2,
+    index,
+    whitelistInput
+  );
   const epKey = endpointKeyOf(cfg.baseUrl);
   const model = cfg.model.trim();
   const preferredDim = resolveRequestDimensions(cfg) ?? activeStore.getLastKnownDim(epKey, model);
@@ -98446,7 +102049,13 @@ async function runCampaignBackfill(opts) {
   const delayMs = Math.max(0, Math.floor(opts.delayMs ?? 350));
   const timeoutMs = typeof opts.timeoutMs === "number" && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : BACKFILL_TIMEOUT_MS;
   const index = opts.engine.current?.index;
-  const eligible2 = index ? collectVectorEligibleItems(buildVectorWhitelistInput(opts.engine, index)) : [];
+  const whitelistInput = index ? buildVectorWhitelistInput(opts.engine, index) : null;
+  const eligible2 = index && whitelistInput ? filterPreMergeVectorItems(
+    collectVectorEligibleItems(whitelistInput),
+    opts.engine,
+    index,
+    whitelistInput
+  ) : [];
   const progress = {
     running: true,
     total: eligible2.length,
@@ -117020,7 +120629,7 @@ function exportMotherPackFilename(meta) {
 // src/hosts/sillytavern/world-convergence-ui.ts
 var MODAL_ID = "ce-convergence";
 var MINUTES_PER_DAY = 1440;
-var MAX_TOTAL_WORLDS = 4;
+var MAX_TOTAL_WORLDS = MAX_CONVERGENCE_WORLDS;
 var CLOSE_ICON4 = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 var activeCloseFn = null;
 function isEn() {
@@ -117062,9 +120671,68 @@ function triggerDownload(filename, content) {
     a.remove();
   }, 1e3);
 }
+function tickToCalendarDateParts(tick2, origin) {
+  const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
+  const rem = tick2 - day3 * MINUTES_PER_DAY;
+  const hh = Math.floor(rem / 60);
+  const mm = rem % 60;
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(origin.y, origin.m - 1, origin.d);
+  dt.setUTCHours(0, 0, 0, 0);
+  dt.setUTCDate(dt.getUTCDate() + day3);
+  return {
+    y: dt.getUTCFullYear(),
+    m: dt.getUTCMonth() + 1,
+    d: dt.getUTCDate(),
+    hh,
+    mm,
+    day: day3
+  };
+}
+function padYear(y) {
+  return y < 0 ? `-${String(-y).padStart(4, "0")}` : String(y).padStart(4, "0");
+}
 function formatTickClean(tick2, origin) {
-  const full = formatTick(tick2, origin);
-  return origin ? full.replace(/ \(D-?\d+\)$/, "") : full;
+  if (origin) {
+    const p = tickToCalendarDateParts(tick2, origin);
+    if (p.y < 100) {
+      return `D${p.day} ${String(p.hh).padStart(2, "0")}:${String(p.mm).padStart(2, "0")}`;
+    }
+    return `${padYear(p.y)}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")} ${String(p.hh).padStart(2, "0")}:${String(p.mm).padStart(2, "0")}`;
+  }
+  const full = formatTick(tick2, null);
+  return full;
+}
+function formatSpanEndpoint(tick2, origin, monthOnly = false) {
+  if (origin) {
+    const p = tickToCalendarDateParts(tick2, origin);
+    const yStr = padYear(p.y);
+    const mStr = String(p.m).padStart(2, "0");
+    if (monthOnly) return `${yStr}-${mStr}`;
+    return `${yStr}-${mStr}-${String(p.d).padStart(2, "0")}`;
+  }
+  const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
+  return isEn() ? `Day ${day3}` : `\u7B2C ${day3} \u5929`;
+}
+function formatSpanRange(lo, hi, origin, preferMonth = false) {
+  if (!origin) {
+    const a2 = formatSpanEndpoint(lo, null);
+    const b2 = formatSpanEndpoint(hi, null);
+    return a2 === b2 ? a2 : `${a2} \uFF5E ${b2}`;
+  }
+  const pa = tickToCalendarDateParts(lo, origin);
+  const pb = tickToCalendarDateParts(hi, origin);
+  const spanDays = Math.abs(hi - lo) / MINUTES_PER_DAY;
+  const useMonth = preferMonth && spanDays >= 60 && !(pa.y === pb.y && pa.m === pb.m);
+  const a = formatSpanEndpoint(lo, origin, useMonth);
+  const b = formatSpanEndpoint(hi, origin, useMonth);
+  return a === b ? a : `${a} \uFF5E ${b}`;
+}
+function formatEraGapPlain(assessment) {
+  if (assessment.gapYears >= 1) {
+    return isEn() ? `${assessment.gapYears} years` : `${assessment.gapYears} \u5E74`;
+  }
+  return isEn() ? `${assessment.gapDays} days` : `${assessment.gapDays} \u5929`;
 }
 function formatTickReadable(tick2, origin) {
   if (origin) return formatTick(tick2, origin);
@@ -117124,9 +120792,10 @@ function formatOffsetPlain(offsetMinutes) {
 function localizeWeaveIssue(issue2) {
   const msg = String(issue2.message || "").trim();
   if (!isEn()) {
-    if (/Expected 1 to \d+ worlds/i.test(msg)) return "\u4E16\u754C\u6570\u91CF\u987B\u5728 1 \u5230 4 \u4E2A\u4E4B\u95F4\u3002";
+    if (/Expected 1 to \d+ worlds/i.test(msg)) return `\u4E16\u754C\u6570\u91CF\u987B\u5728 1 \u5230 ${MAX_CONVERGENCE_WORLDS} \u4E2A\u4E4B\u95F4\u3002`;
     if (/Expected exactly 1 primary world/i.test(msg)) return "\u9700\u8981\u4E14\u53EA\u80FD\u6307\u5B9A 1 \u4E2A\u4E3B\u4E16\u754C\u3002";
     if (/Duplicate worldKey/i.test(msg)) return "\u5B58\u5728\u91CD\u590D\u7684\u4E16\u754C\u6807\u8BC6\uFF0C\u8BF7\u8C03\u6574\u526F\u4E16\u754C\u540D\u79F0\u6216\u79FB\u9664\u91CD\u590D\u9879\u3002";
+    if (/不能重复并入|Duplicate world (?:pack|title)/i.test(msg)) return msg;
     if (/atTick must be a finite number/i.test(msg)) return "\u878D\u5408\u53D1\u751F\u65F6\u523B\u683C\u5F0F\u6709\u8BEF\uFF0C\u8BF7\u8F93\u5165\u6709\u6548\u7684\u65E5\u671F\u6216\u5929\u6570\u3002";
     if (/schema:\s*/i.test(msg)) {
       return `\u5408\u5305\u7ED3\u6784\u68C0\u67E5\u672A\u901A\u8FC7\uFF1A${msg.replace(/^schema:\s*/i, "")}`;
@@ -117218,6 +120887,7 @@ function openWorldConvergenceModal(opts) {
   let newPrimaryColor = DEFAULT_WORLD_COLORS[0];
   let customMergedTitle = "";
   let secondaryDrafts = [];
+  let subFilter = "";
   let slotSeq = 0;
   let preview3 = null;
   let previewRunning = false;
@@ -117227,6 +120897,7 @@ function openWorldConvergenceModal(opts) {
   let busy = false;
   let midGameReceipt = null;
   let newPackReceipt = null;
+  let removalBlockedReason = null;
   const notify = (kind, text2) => {
     feedback = { kind, text: text2 };
     renderFeedback();
@@ -117249,6 +120920,11 @@ function openWorldConvergenceModal(opts) {
         </div>
         <button type="button" class="m26-close" data-m26-act="close" aria-label="${esc20(t("close"))}" title="${esc20(t("close"))}">${CLOSE_ICON4}</button>
       </header>
+      <div class="m26-guide-bar" data-m26-guide role="note">
+        <span class="m26-guide-step" data-m26-step="1">${esc20(t("m26_guideStep1"))}</span>
+        <span class="m26-guide-arrow" aria-hidden="true">\u2192</span>
+        <span class="m26-guide-step" data-m26-step="2">${esc20(t("m26_guideStep2"))}</span>
+      </div>
       <div class="m26-tabs" role="tablist" aria-label="${esc20(t("m26_modalTitle"))}">
         <button type="button" class="m26-tab" role="tab" data-m26-tab="library" aria-selected="true">
           <span>${esc20(t("m26_tabLibrary"))}</span>
@@ -117349,6 +121025,228 @@ function openWorldConvergenceModal(opts) {
     }
     return used;
   }
+  function currentCampaignMatchers() {
+    const hashes = /* @__PURE__ */ new Set();
+    const packIds = /* @__PURE__ */ new Set();
+    const normLabels = /* @__PURE__ */ new Set();
+    if (curInfo.loaded) {
+      if (curInfo.loaded.hash) hashes.add(curInfo.loaded.hash);
+      if (!curInfo.existingConv) {
+        const pid = String(curInfo.loaded.pack.pack_id || "").trim().toLowerCase();
+        if (pid && !pid.includes("__conv_")) packIds.add(pid);
+        const nl = normalizeWorldTitle(curInfo.loaded.pack.title || "");
+        if (nl) normLabels.add(nl);
+      }
+    }
+    if (curInfo.existingConv?.worlds) {
+      for (const w of curInfo.existingConv.worlds) {
+        if (w.packHash) hashes.add(w.packHash.trim());
+        const pid = String(w.packId || "").trim().toLowerCase();
+        if (pid && !pid.includes("__conv_")) packIds.add(pid);
+        const nl = normalizeWorldTitle(w.label || "");
+        if (nl) normLabels.add(nl);
+      }
+    }
+    return { hashes, packIds, normLabels };
+  }
+  function isMetaInCurrentCampaign(meta) {
+    if (!curInfo.enabled) return false;
+    const m = currentCampaignMatchers();
+    if (meta.hash && m.hashes.has(meta.hash)) return true;
+    const pid = String(meta.packId || "").trim().toLowerCase();
+    if (pid && !pid.includes("__conv_") && m.packIds.has(pid)) return true;
+    const nl = normalizeWorldTitle(meta.title || "");
+    if (nl && m.normLabels.has(nl)) return true;
+    return false;
+  }
+  function isMetaDuplicateOfDrafts(meta) {
+    const metaPid = String(meta.packId || "").trim().toLowerCase();
+    const metaNorm = normalizeWorldTitle(meta.title || "");
+    for (const s of secondaryDrafts) {
+      if (s.motherId === meta.id) return true;
+      const sm = motherPacks.find((x) => x.id === s.motherId);
+      if (sm) {
+        if (sm.hash && meta.hash && sm.hash === meta.hash) return true;
+        const sPid = String(sm.packId || "").trim().toLowerCase();
+        if (sPid && metaPid && !sPid.includes("__conv_") && sPid === metaPid) return true;
+      }
+      if (metaNorm && normalizeWorldTitle(s.label || sm?.title || "") === metaNorm) return true;
+    }
+    return false;
+  }
+  function isMetaDuplicateOfNewPrimary(meta) {
+    if (forgeMode !== "new" || !newPrimaryMotherId) return false;
+    if (meta.id === newPrimaryMotherId) return true;
+    const pm = motherPacks.find((x) => x.id === newPrimaryMotherId);
+    if (!pm) return false;
+    if (pm.hash && meta.hash && pm.hash === meta.hash) return true;
+    const pPid = String(pm.packId || "").trim().toLowerCase();
+    const mPid = String(meta.packId || "").trim().toLowerCase();
+    if (pPid && mPid && !pPid.includes("__conv_") && pPid === mPid) return true;
+    const pNorm = normalizeWorldTitle(newPrimaryLabel || pm.title || "");
+    const mNorm = normalizeWorldTitle(meta.title || "");
+    return Boolean(pNorm && mNorm && pNorm === mNorm);
+  }
+  function canSafelyRemoveActiveWorld(w) {
+    if (w.isPrimary) return false;
+    const summary = typeof engine2.storyMessageSummary === "function" ? engine2.storyMessageSummary() : { count: 0, userCount: 0, lastMessageId: null };
+    if (summary.count === 0 || summary.userCount === 0) return true;
+    if (w.enteredAtMessageId && summary.lastMessageId && w.enteredAtMessageId === summary.lastMessageId) {
+      return true;
+    }
+    const worldManual = (curInfo.camp?.manualRecords || []).filter((m) => m.convergenceWorldKey === w.worldKey);
+    if (worldManual.length > 0 && summary.lastMessageId) {
+      if (worldManual.every((m) => m.afterMessageId === summary.lastMessageId)) return true;
+    }
+    return false;
+  }
+  async function loadSourcePackForActiveWorld(world) {
+    const targetHash = (world.packHash || "").trim();
+    const targetPid = String(world.packId || "").trim().toLowerCase();
+    const targetNorm = normalizeWorldTitle(world.label || "");
+    const findMotherMeta = () => (targetHash ? motherPacks.find((m) => m.hash === targetHash) : void 0) ?? (targetPid && !targetPid.includes("__conv_") ? motherPacks.find((m) => String(m.packId || "").trim().toLowerCase() === targetPid) : void 0) ?? (targetNorm ? motherPacks.find((m) => normalizeWorldTitle(m.title) === targetNorm && !m.packId.includes("__conv_")) : void 0);
+    const meta = findMotherMeta();
+    if (meta) {
+      const rec = await getMotherPack(meta.id);
+      if (rec) {
+        const v = validatePackText(rec.packText);
+        if (v.ok && v.loaded) return { packText: rec.packText, loaded: v.loaded };
+      }
+    }
+    const stLib = listLibrary();
+    const libEntry = (targetHash ? stLib.find((e) => e.hash === targetHash) : void 0) ?? (targetNorm ? stLib.find((e) => normalizeWorldTitle(e.title) === targetNorm) : void 0);
+    if (libEntry) {
+      try {
+        const text2 = await loadFromLibrary(libEntry);
+        const v = validatePackText(text2);
+        if (v.ok && v.loaded) return { packText: text2, loaded: v.loaded };
+      } catch {
+      }
+    }
+    return null;
+  }
+  async function handleRemoveActiveWorld(targetWorldKey) {
+    if (busy || !curInfo.existingConv || curInfo.existingConv.worlds.length <= 1) return;
+    const targetWorld = curInfo.existingConv.worlds.find((w) => w.worldKey === targetWorldKey && !w.isPrimary);
+    if (!targetWorld) return;
+    if (!canSafelyRemoveActiveWorld(targetWorld)) {
+      removalBlockedReason = { worldLabel: targetWorld.label, kind: "played" };
+      renderForgeMain();
+      notify("warning", tf2("m26_removeBlockedPlayed", { name: targetWorld.label }));
+      return;
+    }
+    busy = true;
+    removalBlockedReason = null;
+    renderForgeMain();
+    renderExecCard();
+    try {
+      const remaining = curInfo.existingConv.worlds.filter((w) => w.worldKey !== targetWorldKey);
+      if (remaining.length === 1) {
+        const primary = remaining[0];
+        const primarySrc = await loadSourcePackForActiveWorld(primary);
+        if (!primarySrc) {
+          busy = false;
+          removalBlockedReason = { worldLabel: targetWorld.label, kind: "missing_pack" };
+          renderForgeMain();
+          renderExecCard();
+          notify("warning", t("m26_removeBlockedMissingPack"));
+          return;
+        }
+        await engine2.removeConvergenceWorld(targetWorldKey, primarySrc.packText, null);
+        fallbackCurrentPackJson = null;
+        curInfo = readCurrentCampaignInfo();
+        midGameReceipt = null;
+        secondaryDrafts = [];
+        preview3 = null;
+        busy = false;
+        renderTabs();
+        renderLibraryCards();
+        renderForgeMain();
+        renderPreviewCard();
+        renderExecCard();
+        notify("success", tf2("m26_revertSingleSuccess", { name: primary.label }));
+        opts.onMerged?.();
+        return;
+      }
+      const inputs = [];
+      for (const w of remaining) {
+        const src = await loadSourcePackForActiveWorld(w);
+        if (!src) {
+          busy = false;
+          removalBlockedReason = { worldLabel: targetWorld.label, kind: "missing_pack" };
+          renderForgeMain();
+          renderExecCard();
+          notify("warning", t("m26_removeBlockedMissingPack"));
+          return;
+        }
+        inputs.push({
+          worldKey: w.worldKey,
+          isPrimary: w.isPrimary,
+          pack: src.loaded.pack,
+          label: w.label,
+          colorHex: w.colorHex,
+          packHash: src.loaded.hash,
+          packFile: w.packFile,
+          calendarAlign: w.calendarAlign,
+          timeRate: w.timeRate,
+          enteredAtTick: w.enteredAtTick,
+          enteredAtMessageId: w.enteredAtMessageId,
+          splitAtTick: w.splitAtTick
+        });
+      }
+      const keptLinks = curInfo.existingConv.links.filter(
+        (l) => l.fromWorldKey !== targetWorldKey && l.toWorldKey !== targetWorldKey
+      );
+      const woven = weaveWorldPacks(inputs, keptLinks);
+      if (!woven.ok || !woven.packText || !woven.config) {
+        busy = false;
+        renderForgeMain();
+        renderExecCard();
+        notify("error", tf2("m26_applyError", { reason: woven.errors.map(localizeWeaveIssue).join("\uFF1B") }));
+        return;
+      }
+      const nextConv = {
+        ...woven.config,
+        wovenAtTick: curInfo.existingConv.wovenAtTick ?? curInfo.nowTick,
+        midGameMerged: curInfo.existingConv.midGameMerged
+      };
+      await engine2.removeConvergenceWorld(targetWorldKey, woven.packText, nextConv);
+      fallbackCurrentPackJson = null;
+      curInfo = readCurrentCampaignInfo();
+      midGameReceipt = null;
+      preview3 = null;
+      busy = false;
+      renderTabs();
+      renderLibraryCards();
+      renderForgeMain();
+      renderPreviewCard();
+      renderExecCard();
+      notify("success", tf2("m26_removeWorldSuccess", { name: targetWorld.label }));
+      opts.onMerged?.();
+    } catch (err) {
+      busy = false;
+      renderForgeMain();
+      renderExecCard();
+      notify("error", tf2("m26_applyError", { reason: formatErrorMessage(err) }));
+    }
+  }
+  function primaryLoadedNow() {
+    return forgeMode === "midgame" ? curInfo.loaded : newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId) ?? null : null;
+  }
+  function primarySpanNow() {
+    const loaded = primaryLoadedNow();
+    if (!loaded) return null;
+    if (forgeMode === "midgame" && curInfo.existingConv && curInfo.existingConv.worlds.length > 1) {
+      const pKey = curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || "main";
+      return summarizeWorldTimeSpan(loaded, { worldKey: pKey, convergence: curInfo.existingConv });
+    }
+    return summarizeWorldTimeSpan(loaded);
+  }
+  function subSpanForDraft(s) {
+    const subLoaded = loadedPackCache.get(s.motherId);
+    if (!subLoaded) return null;
+    return summarizeWorldTimeSpan(subLoaded);
+  }
   function primaryOriginNow() {
     if (forgeMode === "midgame") return curInfo.origin;
     const loaded = newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId) : null;
@@ -117413,6 +121311,16 @@ function openWorldConvergenceModal(opts) {
     for (const pane of backdrop.querySelectorAll("[data-m26-pane]")) {
       pane.hidden = pane.dataset.m26Pane !== activeTab;
     }
+    const step1 = backdrop.querySelector('[data-m26-step="1"]');
+    const step2 = backdrop.querySelector('[data-m26-step="2"]');
+    const hasTwo = motherPacks.length >= 2;
+    if (step1) {
+      step1.classList.toggle("is-done", hasTwo);
+      step1.classList.toggle("is-active", !hasTwo && activeTab === "library");
+    }
+    if (step2) {
+      step2.classList.toggle("is-active", activeTab === "forge" || hasTwo);
+    }
   }
   function renderLibraryToolbarState() {
     captureBtn.disabled = busy || !curInfo.canCapture;
@@ -117476,8 +121384,10 @@ function openWorldConvergenceModal(opts) {
     packGridEl.innerHTML = filtered.map((m) => {
       const kb = Math.max(1, Math.round(m.size / 1024));
       const isMerged = m.packId.includes("__conv_");
+      const isInCurrent = curInfo.enabled && isMetaInCurrentCampaign(m);
       const isSub = subIds.has(m.id);
       const isPrimaryNew = forgeMode === "new" && newPrimaryMotherId === m.id;
+      const disableAddSub = busy || forgeMode === "midgame" && isInCurrent;
       const confirmingDel = pendingDeleteId === m.id;
       const metaLine = tf2("m26_libCardMeta", {
         events: m.eventCount,
@@ -117493,6 +121403,7 @@ function openWorldConvergenceModal(opts) {
               <span class="m26-badge">v${esc20(m.version || "1.0.0")}</span>
               <span class="m26-badge">${kb} KB</span>
               <span class="m26-badge">${esc20(sourceKindLabel(m.sourceKind))}</span>
+              ${isInCurrent ? `<span class="m26-badge is-good">${esc20(t("m26_libInCurrentBadge"))}</span>` : ""}
               ${isMerged ? `<span class="m26-badge is-accent">${esc20(t("m26_libAlreadyMergedBadge"))}</span>` : ""}
               ${isPrimaryNew ? `<span class="m26-badge is-good">${esc20(t("st3d_worldMainBadge"))}</span>` : ""}
               ${isSub ? `<span class="m26-badge is-accent">${esc20(t("st3d_worldSubBadge"))}</span>` : ""}
@@ -117501,7 +121412,7 @@ function openWorldConvergenceModal(opts) {
         </div>
         <div class="m26-pack-meta">${esc20(metaLine)}</div>
         <div class="m26-pack-actions">
-          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(t("m26_libSetSecondary"))}</button>
+          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc20(m.id)}" ${disableAddSub ? "disabled" : ""}>${esc20(isInCurrent && forgeMode === "midgame" ? t("m26_libInCurrentBadge") : t("m26_libSetSecondary"))}</button>
           <button type="button" class="m26-btn m26-btn-sm" data-m26-act="set-primary" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(tr3("\u8BBE\u4E3A\u65B0\u5C40\u4E3B\u4E16\u754C", "Set as new main world"))}</button>
           <button type="button" class="m26-btn m26-btn-sm" data-m26-act="export-mother" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(tr3("\u5BFC\u51FA JSON", "Export JSON"))}</button>
           ${confirmingDel ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-danger" data-m26-act="confirm-delete" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(t("m26_libDeleteConfirm"))}</button>
@@ -117522,17 +121433,34 @@ function openWorldConvergenceModal(opts) {
       </button>
       <button type="button" class="m26-mode-btn${forgeMode === "new" ? " is-active" : ""}" data-m26-mode="new" aria-pressed="${forgeMode === "new"}">
         <strong>${esc20(tr3("\u5408\u6210\u5168\u65B0\u591A\u4E16\u754C\u5305\uFF08\u7528\u4E8E\u5F00\u65B0\u5C40/\u5BFC\u51FA\uFF09", "Forge new multi-world pack (new chat / export)"))}</strong>
-        <small>${esc20(tr3("\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u4EFB\u9009\u4E3B\u4E16\u754C\u4E0E 1\u20133 \u4E2A\u526F\u4E16\u754C\uFF0C\u5408\u6210\u4E00\u4EFD\u6807\u51C6\u5386\u53F2\u5305", "Pick any main world + 1\u20133 secondary worlds from the library"))}</small>
+        <small>${esc20(tr3(`\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u4EFB\u9009\u4E3B\u4E16\u754C\u4E0E 1\u2013${MAX_CONVERGENCE_WORLDS - 1} \u4E2A\u526F\u4E16\u754C\uFF0C\u5408\u6210\u4E00\u4EFD\u6807\u51C6\u5386\u53F2\u5305`, `Pick any main world + 1\u2013${MAX_CONVERGENCE_WORLDS - 1} secondary worlds from the library`))}</small>
       </button>
     </div>`;
     const isolationBanner = `<div class="m26-callout">${esc20(t("m26_isolationPolicyNote"))}</div>`;
     let primaryCardHtml = "";
     if (forgeMode === "midgame" && curInfo.loaded) {
       const pPack = curInfo.loaded.pack;
-      const existingWorldsHtml = curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? `<div class="m26-existing-worlds">
-            <span>${esc20(tr3(`\u672C\u5C40\u5DF2\u5305\u542B ${curInfo.existingConv.worlds.length} \u4E2A\u4E16\u754C\uFF1A`, `Active worlds (${curInfo.existingConv.worlds.length}):`))}</span>
-            ${curInfo.existingConv.worlds.map((w) => `<span class="m26-world-chip"><i class="m26-chip-dot" style="background-color:${esc20(w.colorHex)}"></i>${esc20(w.label)}</span>`).join("")}
+      const activeSubWorlds = curInfo.existingConv ? curInfo.existingConv.worlds.filter((w) => !w.isPrimary) : [];
+      const singleSubSafeRevert = activeSubWorlds.length === 1 && canSafelyRemoveActiveWorld(activeSubWorlds[0]);
+      const removalFallbackHtml = removalBlockedReason ? `<div class="m26-remove-fallback" data-m26-remove-fallback role="status">
+            <p>${esc20(removalBlockedReason.kind === "played" ? tf2("m26_removeBlockedPlayed", { name: removalBlockedReason.worldLabel }) : t("m26_removeBlockedMissingPack"))}</p>
+            <div class="m26-exec-actions">
+              ${opts.onImportBackup ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-caution" data-m26-act="jump-import-backup">${esc20(t("m26_jumpImportBackupBtn"))}</button>` : ""}
+              ${opts.onUnbindCampaign ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="jump-unbind">${esc20(t("m26_jumpUnbindBtn"))}</button>` : ""}
+            </div>
           </div>` : "";
+      const existingWorldsHtml = curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? `<div class="m26-existing-worlds" data-m26-existing-worlds>
+            <span>${esc20(tr3(`\u672C\u5C40\u5DF2\u5305\u542B ${curInfo.existingConv.worlds.length} \u4E2A\u4E16\u754C\uFF1A`, `Active worlds (${curInfo.existingConv.worlds.length}):`))}</span>
+            ${curInfo.existingConv.worlds.map((w) => {
+        if (w.isPrimary) {
+          return `<span class="m26-world-chip" data-world-key="${esc20(w.worldKey)}"><i class="m26-chip-dot" style="background-color:${esc20(w.colorHex)}"></i>${esc20(w.label)}</span>`;
+        }
+        const canSafe = canSafelyRemoveActiveWorld(w);
+        return `<span class="m26-world-chip is-removable" data-world-key="${esc20(w.worldKey)}"><i class="m26-chip-dot" style="background-color:${esc20(w.colorHex)}"></i><span>${esc20(w.label)}</span><button type="button" class="m26-chip-remove" data-m26-act="remove-active-world" data-world-key="${esc20(w.worldKey)}" title="${esc20(canSafe ? tr3("\u65E0\u635F\u79FB\u9664\u8BE5\u526F\u4E16\u754C\uFF080 \u8D39\u7528\uFF09", "Remove this secondary world losslessly (0 cost)") : tr3("\u8BE5\u526F\u4E16\u754C\u5E76\u5165\u540E\u5DF2\u6709\u65B0\u697C\u5C42\uFF0C\u70B9\u51FB\u67E5\u770B\u5B89\u5168\u56DE\u6EDA\u65B9\u5F0F", "New floors exist since merge; click for safe rollback options"))}" aria-label="${esc20(tr3(`\u79FB\u9664 ${w.label}`, `Remove ${w.label}`))}" ${busy ? "disabled" : ""}>\xD7 ${esc20(t("m26_removeActiveWorldBtn"))}</button></span>`;
+      }).join("")}
+            ${singleSubSafeRevert ? `<button type="button" class="m26-btn m26-btn-sm" data-m26-act="revert-single-world" data-world-key="${esc20(activeSubWorlds[0].worldKey)}" ${busy ? "disabled" : ""}>${esc20(t("m26_revertSingleWorldBtn"))}</button>` : ""}
+          </div>
+          ${removalFallbackHtml}` : "";
       primaryCardHtml = `<section class="m26-card m26-primary-card">
         <div class="m26-card-head">
           <div>
@@ -117585,16 +121513,15 @@ function openWorldConvergenceModal(opts) {
           </label>
           <div class="m26-field">
             <span>${esc20(t("m26_worldColorLabel"))}</span>
-            <div class="m26-swatches">${colorSwatches}</div>
+            <div class="m26-swatches m27-color-grid">${colorSwatches}</div>
           </div>
         </div>
       </section>`;
     }
-    const existingSecondaryMotherIds = new Set(secondaryDrafts.map((s) => s.motherId));
     const availableToAdd = motherPacks.filter((m) => {
-      if (forgeMode === "new" && m.id === newPrimaryMotherId) return false;
-      if (forgeMode === "midgame" && curInfo.loaded && m.hash === curInfo.loaded.hash) return false;
-      return !existingSecondaryMotherIds.has(m.id);
+      if (forgeMode === "new" && isMetaDuplicateOfNewPrimary(m)) return false;
+      if (forgeMode === "midgame" && isMetaInCurrentCampaign(m)) return false;
+      return !isMetaDuplicateOfDrafts(m);
     });
     const addSelectHtml = maxSub <= 0 ? `<div class="m26-callout is-warn">${esc20(t("m26_maxWorldsHint"))}</div>` : `<div class="m26-add-sub-row">
           <select class="m26-select" data-m26-add-sub-select ${!canAddMore || !availableToAdd.length ? "disabled" : ""}>
@@ -117604,10 +121531,17 @@ function openWorldConvergenceModal(opts) {
           <button type="button" class="m26-btn m26-btn-primary" data-m26-act="add-sub-from-select" ${!canAddMore || !availableToAdd.length || busy ? "disabled" : ""}>${esc20(t("m26_addSecondaryBtn"))}</button>
         </div>`;
     const primaryOrigin = primaryOriginNow();
-    const secondaryCardsHtml = secondaryDrafts.length ? secondaryDrafts.map((s, idx) => renderSecondaryCard(s, idx, primaryOrigin)).join("") : `<div class="m26-empty-sub">
-          <p>${esc20(t("m26_secondarySlotEmpty"))}</p>
-          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="goto-library">${esc20(tr3("\u524D\u5F80\u6BCD\u4E16\u754C\u5305\u5E93\u6311\u9009", "Browse mother-world library"))}</button>
-        </div>`;
+    if (secondaryDrafts.length < 4 && subFilter) {
+      subFilter = "";
+    }
+    const allCollapsed = secondaryDrafts.length > 0 && secondaryDrafts.every((s) => !s.expanded);
+    const allExpanded = secondaryDrafts.length > 0 && secondaryDrafts.every((s) => s.expanded);
+    const filteredList = filterSecondaryDrafts();
+    const secondaryCardsHtml = renderSecondaryListHtml(primaryOrigin, filteredList);
+    const subFilterHtml = secondaryDrafts.length >= 4 ? `<div class="m27-sub-filter">
+          <input type="search" class="m26-input m27-sub-filter-input" data-m27-sub-filter value="${esc20(subFilter)}" placeholder="${esc20(t("m27_secondaryFilterPlaceholder"))}" aria-label="${esc20(t("m27_secondaryFilterPlaceholder"))}">
+          <span class="m27-sub-filter-count" data-m27-sub-filter-count>${esc20(formatSubFilterCount(filteredList.length, secondaryDrafts.length))}</span>
+        </div>` : "";
     forgeRootEl.innerHTML = `
       ${modeSwitchHtml}
       ${isolationBanner}
@@ -117618,26 +121552,175 @@ function openWorldConvergenceModal(opts) {
             <h4 class="m26-card-title">${esc20(t("m26_secondarySlotsTitle"))}</h4>
             <p class="m26-card-sub">${esc20(t("m26_maxWorldsHint"))}</p>
           </div>
-          <span class="m26-badge">${secondaryDrafts.length} / ${maxSub}</span>
+          <div class="m27-sub-controls">
+            ${secondaryDrafts.length > 1 ? `<button type="button" class="m26-btn m26-btn-sm" data-m26-act="collapse-all-sub"${allCollapsed ? " disabled" : ""}>${esc20(tr3("\u5168\u90E8\u6298\u53E0", "Collapse all"))}</button>
+                 <button type="button" class="m26-btn m26-btn-sm" data-m26-act="expand-all-sub"${allExpanded ? " disabled" : ""}>${esc20(tr3("\u5168\u90E8\u5C55\u5F00", "Expand all"))}</button>` : ""}
+            <span class="m26-badge">${secondaryDrafts.length} / ${maxSub}</span>
+          </div>
         </div>
         ${addSelectHtml}
-        <div class="m26-sub-list">${secondaryCardsHtml}</div>
+        ${subFilterHtml}
+        <div class="m26-sub-list" data-m27-sub-list>${secondaryCardsHtml}</div>
       </section>
     `;
   }
+  function linkKindSummary(kind) {
+    if (kind === "bridge_portal") return t("m26_linkKind_bridge_portal");
+    if (kind === "high_tier_leak") return t("m26_linkKind_high_tier_leak");
+    return t("m26_linkKind_full_merge");
+  }
+  function timingSummary(timing2) {
+    if (timing2 === "past") return tr3("\u5F00\u5C40\u524D\u5DF2\u878D\u5408", "Pre-start");
+    if (timing2 === "future") return tr3("\u672A\u6765\u518D\u878D\u5408", "Future date");
+    return tr3("\u5C31\u5728\u5F53\u524D", "Right now");
+  }
+  function alignSummary(s) {
+    if (s.alignMode === "day_offset") {
+      if (Number.isFinite(s.dayOffset) && s.dayOffset !== 0) {
+        const sign = s.dayOffset > 0 ? "+" : "";
+        return tr3(`\u5E73\u79FB ${sign}${s.dayOffset} \u5929`, `Shift ${sign}${s.dayOffset}d`);
+      }
+      return t("m26_align_day_offset");
+    }
+    if (s.alignMode === "anchor_tick") return t("m26_align_anchor_tick");
+    return t("m26_align_same_origin");
+  }
+  function formatSubFilterCount(shown, total) {
+    if (!subFilter.trim()) return tr3(`\u5171 ${total} \u4E2A\u526F\u4E16\u754C`, `${total} secondary`);
+    return tr3(`\u663E\u793A ${shown} / ${total}`, `Showing ${shown} / ${total}`);
+  }
+  function filterSecondaryDrafts() {
+    const q = subFilter.trim().toLowerCase();
+    const out = [];
+    for (let i = 0; i < secondaryDrafts.length; i++) {
+      const s = secondaryDrafts[i];
+      if (!q) {
+        out.push({ draft: s, idx: i });
+        continue;
+      }
+      const meta = motherPacks.find((m) => m.id === s.motherId);
+      const hay = `${s.label} ${meta?.title || ""}`.toLowerCase();
+      if (hay.includes(q)) out.push({ draft: s, idx: i });
+    }
+    return out;
+  }
+  function renderSecondaryListHtml(primaryOrigin, filtered) {
+    if (!secondaryDrafts.length) {
+      return `<div class="m26-empty-sub">
+          <p>${esc20(t("m26_secondarySlotEmpty"))}</p>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="goto-library">${esc20(tr3("\u524D\u5F80\u6BCD\u4E16\u754C\u5305\u5E93\u6311\u9009", "Browse mother-world library"))}</button>
+        </div>`;
+    }
+    if (!filtered.length) {
+      return `<div class="m26-empty-sub">
+          <p>${esc20(tr3("\u6CA1\u6709\u5339\u914D\u7684\u526F\u4E16\u754C\u540D\u79F0\u3002", "No secondary worlds match this filter."))}</p>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="clear-sub-filter">${esc20(tr3("\u6E05\u9664\u7B5B\u9009", "Clear filter"))}</button>
+        </div>`;
+    }
+    return filtered.map(({ draft, idx }) => renderSecondaryCard(draft, idx, primaryOrigin)).join("");
+  }
+  function renderSecondaryListInPlace() {
+    const listEl = forgeRootEl.querySelector("[data-m27-sub-list]");
+    if (!listEl) return;
+    const filtered = filterSecondaryDrafts();
+    listEl.innerHTML = renderSecondaryListHtml(primaryOriginNow(), filtered);
+    const countEl = forgeRootEl.querySelector("[data-m27-sub-filter-count]");
+    if (countEl) countEl.textContent = formatSubFilterCount(filtered.length, secondaryDrafts.length);
+  }
   function renderSecondaryCard(s, idx, primaryOrigin) {
     const meta = motherPacks.find((m) => m.id === s.motherId);
+    const displayTitle = s.label.trim() || meta?.title || tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`);
+    const slotPrefix = tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary ${idx + 1}`);
+    const headerHtml = `<div class="m27-sub-header">
+        <button type="button" class="m27-sub-summary" data-m26-act="toggle-sub" data-slot="${esc20(s.slotId)}" aria-expanded="${s.expanded}" title="${esc20(s.expanded ? tr3("\u70B9\u51FB\u6298\u53E0\u914D\u7F6E", "Collapse settings") : t("m27_secondaryCollapseHint"))}">
+          <span class="m27-sub-chevron" aria-hidden="true">${s.expanded ? "\u25BE" : "\u25B8"}</span>
+          <i class="m26-chip-dot is-lg" style="background-color:${esc20(s.colorHex)}" aria-hidden="true"></i>
+          <span class="m27-sub-name" data-slot-title="${esc20(s.slotId)}">${esc20(slotPrefix)} \xB7 ${esc20(displayTitle)}</span>
+          <span class="m27-sub-chips">
+            <span class="m27-sub-chip is-kind">${esc20(linkKindSummary(s.linkKind))}</span>
+            <span class="m27-sub-chip">${esc20(timingSummary(s.timing))}</span>
+            <span class="m27-sub-chip" data-slot-align-chip="${esc20(s.slotId)}">${esc20(alignSummary(s))}</span>
+          </span>
+          <span class="m27-sub-hint">${esc20(s.expanded ? tr3("\u6536\u8D77", "Collapse") : t("m27_secondaryCollapseHint"))}</span>
+        </button>
+        <button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="remove-sub" data-slot="${esc20(s.slotId)}" ${busy ? "disabled" : ""}>${esc20(t("m26_removeSecondaryBtn"))}</button>
+      </div>`;
+    if (!s.expanded) {
+      return `<article class="m26-card m26-sub-card is-collapsed" data-slot-card="${esc20(s.slotId)}">${headerHtml}</article>`;
+    }
     const subLoaded = loadedPackCache.get(s.motherId) ?? null;
     const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : meta ? parseOriginLabel(meta.originLabel) : null;
     const parsedAt = parseFlexibleTickInput(s.atInput, primaryOrigin);
     const atReadout = parsedAt !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable(parsedAt, primaryOrigin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
     let alignReadout = "";
-    const primaryPack = forgeMode === "midgame" ? curInfo.loaded?.pack ?? null : newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId)?.pack ?? null : null;
+    const primaryLoaded = primaryLoadedNow();
+    const primaryPack = primaryLoaded?.pack ?? null;
+    const primarySpan = primarySpanNow();
+    const subSpan = subLoaded ? summarizeWorldTimeSpan(subLoaded) : null;
+    const primaryClockOpt = forgeMode === "midgame" ? { primaryClockTick: curInfo.nowTick } : void 0;
+    const eraCheck = primaryPack && subLoaded && primarySpan && subSpan ? detectCrossEraMismatch(primaryPack, subLoaded.pack, primarySpan, subSpan, primaryClockOpt) : null;
     if (primaryPack && subLoaded) {
       const spec2 = buildAlignSpec(s, primaryOrigin, subOrigin);
       const offsetMin = computeCalendarOffsetMinutes(primaryPack, subLoaded.pack, spec2);
       alignReadout = formatOffsetPlain(offsetMin);
     }
+    const renderSpanBox = (sideTitle, worldName, span, fallbackOrigin, fallbackStart, fallbackEnd, clockTick) => {
+      const effOrigin = span?.origin ?? fallbackOrigin;
+      const covStr = span ? formatSpanRange(span.coverageStart, span.coverageEnd, effOrigin, false) : fallbackStart !== null && fallbackEnd !== null ? formatSpanRange(fallbackStart, fallbackEnd, effOrigin, false) : "\u2014";
+      const denseStr = span ? span.denseStart !== null && span.denseEnd !== null ? formatSpanRange(span.denseStart, span.denseEnd, effOrigin, true) : t("m27_eraSandboxEmpty") : "\u2014";
+      const clockRow = clockTick !== void 0 && Number.isFinite(clockTick) ? `<div class="m27-era-row"><span>${esc20(t("m27_eraCurrentClock"))}</span><b>${esc20(formatTickReadable(clockTick, effOrigin))}</b></div>` : "";
+      return `<div class="m27-era-box">
+        <div class="m27-era-head"><b>${esc20(sideTitle)}</b><span>${esc20(worldName)}</span></div>
+        <div class="m27-era-row"><span>${esc20(t("m27_eraTotalSpan"))}</span><code>${esc20(covStr)}</code></div>
+        <div class="m27-era-row"><span>${esc20(t("m27_eraDenseSpan"))}</span><b class="is-dense">${esc20(denseStr)}</b></div>
+        ${clockRow}
+      </div>`;
+    };
+    const primaryDisplayName = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryPack?.title || tr3("\u4E3B\u4E16\u754C", "Main world") : newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || tr3("\u4E3B\u4E16\u754C", "Main world");
+    const primaryMetaFallback = forgeMode === "new" ? motherPacks.find((m) => m.id === newPrimaryMotherId) : null;
+    const eraGridHtml = `<div class="m27-era-grid" data-m27-era-grid="${esc20(s.slotId)}">
+      ${renderSpanBox(
+      t("m27_eraPrimaryTitle"),
+      primaryDisplayName,
+      primarySpan,
+      primaryOrigin,
+      primaryMetaFallback && Number.isFinite(primaryMetaFallback.coverageStart) ? primaryMetaFallback.coverageStart : null,
+      primaryMetaFallback && Number.isFinite(primaryMetaFallback.coverageEnd) ? primaryMetaFallback.coverageEnd : null,
+      forgeMode === "midgame" ? curInfo.nowTick : void 0
+    )}
+      ${renderSpanBox(
+      t("m27_eraSecondaryTitle"),
+      displayTitle,
+      subSpan,
+      subOrigin,
+      meta && Number.isFinite(meta.coverageStart) ? meta.coverageStart : null,
+      meta && Number.isFinite(meta.coverageEnd) ? meta.coverageEnd : null
+    )}
+    </div>`;
+    let eraWarnHtml = "";
+    if (s.alignMode === "same_origin" && eraCheck?.mismatch && primarySpan && subSpan) {
+      const mainRangeStr = forgeMode === "midgame" ? primarySpan.denseStart !== null && primarySpan.denseEnd !== null ? formatSpanRange(primarySpan.denseStart, primarySpan.denseEnd, primarySpan.origin, true) : formatTickReadable(curInfo.nowTick, primaryOrigin) : primarySpan.denseStart !== null && primarySpan.denseEnd !== null ? formatSpanRange(primarySpan.denseStart, primarySpan.denseEnd, primarySpan.origin, true) : formatSpanRange(primarySpan.coverageStart, primarySpan.coverageEnd, primarySpan.origin, true);
+      const subRangeStr = subSpan.denseStart !== null && subSpan.denseEnd !== null ? formatSpanRange(subSpan.denseStart, subSpan.denseEnd, subSpan.origin, true) : formatSpanRange(subSpan.coverageStart, subSpan.coverageEnd, subSpan.origin, true);
+      const warnText = tf2("m27_eraMismatchWarn", {
+        gap: formatEraGapPlain(eraCheck),
+        mainRange: mainRangeStr,
+        subRange: subRangeStr
+      });
+      eraWarnHtml = `<div class="m27-era-warn" data-m27-era-warn="${esc20(s.slotId)}" role="alert">
+        <p>\u26A0\uFE0F ${esc20(warnText)}</p>
+        <button type="button" class="m26-btn m26-btn-sm m26-btn-caution" data-m26-act="quick-align-mainplot" data-slot="${esc20(s.slotId)}">${esc20(t("m27_eraQuickAlignBtn"))}</button>
+      </div>`;
+    }
+    const mainQuickBtns = [
+      forgeMode === "midgame" ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="main" data-anchor-preset="clock">${esc20(t("m27_anchorPresetClock"))}</button>` : "",
+      primarySpan?.denseStart !== null && primarySpan?.denseStart !== void 0 ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="main" data-anchor-preset="dense_start">${esc20(t("m27_anchorPresetDenseStart"))}</button>` : "",
+      primarySpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="main" data-anchor-preset="cov_start">${esc20(t("m27_anchorPresetCovStart"))}</button>` : ""
+    ].filter(Boolean).join("");
+    const subQuickBtns = [
+      subSpan?.denseStart !== null && subSpan?.denseStart !== void 0 ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="sub" data-anchor-preset="dense_start">${esc20(t("m27_anchorPresetDenseStart"))}</button>` : "",
+      subSpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="sub" data-anchor-preset="cov_start">${esc20(t("m27_anchorPresetCovStart"))}</button>` : "",
+      subSpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="sub" data-anchor-preset="cov_end">${esc20(t("m27_anchorPresetCovEnd"))}</button>` : ""
+    ].filter(Boolean).join("");
     const swatches = DEFAULT_WORLD_COLORS.map(
       (hex) => `<button type="button" class="m26-swatch${hex.toLowerCase() === s.colorHex.toLowerCase() ? " is-on" : ""}" data-sub-color="${esc20(hex)}" data-slot="${esc20(s.slotId)}" style="background-color:${esc20(hex)}" aria-pressed="${hex.toLowerCase() === s.colorHex.toLowerCase()}" title="${esc20(t("m26_worldColorLabel"))}"></button>`
     ).join("");
@@ -117660,114 +121743,112 @@ function openWorldConvergenceModal(opts) {
           <span>${esc20(t("m26_alignDayOffsetInput"))}</span>
           <input type="number" class="m26-input" step="1" data-slot="${esc20(s.slotId)}" data-sub-field="dayOffset" value="${esc20(String(s.dayOffset))}">
         </label>` : s.alignMode === "anchor_tick" ? `<div class="m26-grid-2 m26-align-extra">
-            <label class="m26-field">
-              <span>${esc20(t("m26_alignMainAnchor"))}</span>
-              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorMainInput" value="${esc20(s.anchorMainInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
-            </label>
-            <label class="m26-field">
-              <span>${esc20(t("m26_alignSubAnchor"))}</span>
-              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorSubInput" value="${esc20(s.anchorSubInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
-            </label>
+            <div class="m26-field">
+              <label for="m26-anc-main-${esc20(s.slotId)}">${esc20(t("m26_alignMainAnchor"))}</label>
+              <input id="m26-anc-main-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorMainInput" value="${esc20(s.anchorMainInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+              ${mainQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="main">${mainQuickBtns}</div>` : ""}
+            </div>
+            <div class="m26-field">
+              <label for="m26-anc-sub-${esc20(s.slotId)}">${esc20(t("m26_alignSubAnchor"))}</label>
+              <input id="m26-anc-sub-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorSubInput" value="${esc20(s.anchorSubInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+              ${subQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="sub">${subQuickBtns}</div>` : ""}
+            </div>
           </div>` : "";
-    return `<article class="m26-card m26-sub-card" data-slot-card="${esc20(s.slotId)}">
-      <div class="m26-card-head">
-        <div class="m26-sub-head-left">
-          <i class="m26-chip-dot is-lg" style="background-color:${esc20(s.colorHex)}"></i>
-          <div>
-            <h5 class="m26-sub-title">${esc20(tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`))} \xB7 ${esc20(meta?.title || s.label)}</h5>
-            <p class="m26-card-sub">${meta ? `v${esc20(meta.version)} \xB7 ${meta.eventCount} ${esc20(tr3("\u4E8B\u4EF6", "events"))} \xB7 ${meta.entityCount} ${esc20(tr3("\u6761\u76EE", "entries"))}${meta.coverageLabel ? ` \xB7 ${esc20(meta.coverageLabel)}` : ""}` : ""}</p>
+    const metaLineHtml = meta ? `<p class="m27-sub-meta">v${esc20(meta.version)} \xB7 ${meta.eventCount} ${esc20(tr3("\u4E8B\u4EF6", "events"))} \xB7 ${meta.entityCount} ${esc20(tr3("\u6761\u76EE", "entries"))}${meta.coverageLabel ? ` \xB7 ${esc20(meta.coverageLabel)}` : ""}</p>` : "";
+    return `<article class="m26-card m26-sub-card is-expanded" data-slot-card="${esc20(s.slotId)}">
+      ${headerHtml}
+      <div class="m27-sub-body">
+        ${metaLineHtml}
+        <div class="m26-grid-2">
+          <label class="m26-field">
+            <span>${esc20(t("m26_worldDisplayName"))}</span>
+            <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="label" value="${esc20(s.label)}">
+          </label>
+          <div class="m26-field">
+            <span>${esc20(t("m26_worldColorLabel"))}</span>
+            <div class="m26-swatches m27-color-grid">${swatches}</div>
           </div>
         </div>
-        <button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="remove-sub" data-slot="${esc20(s.slotId)}" ${busy ? "disabled" : ""}>${esc20(t("m26_removeSecondaryBtn"))}</button>
-      </div>
 
-      <div class="m26-grid-2">
-        <label class="m26-field">
-          <span>${esc20(t("m26_worldDisplayName"))}</span>
-          <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="label" value="${esc20(s.label)}">
-        </label>
+        <div class="m26-group">
+          <div class="m26-group-label">${esc20(t("m26_linkKindLabel"))}</div>
+          <div class="m26-choice-grid">
+            ${linkKindCards.map((c) => `
+              <button type="button" class="m26-choice-card${s.linkKind === c.kind ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="linkKind" data-val="${esc20(c.kind)}" aria-pressed="${s.linkKind === c.kind}">
+                <strong>${esc20(c.title)}</strong>
+                <small>${esc20(c.desc)}</small>
+              </button>`).join("")}
+          </div>
+        </div>
+
+        <div class="m26-group">
+          <div class="m26-group-label">${esc20(t("m26_timingLabel"))}</div>
+          <div class="m26-choice-grid">
+            ${timingCards.map((c) => `
+              <button type="button" class="m26-choice-card${s.timing === c.timing ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="timing" data-val="${esc20(c.timing)}" aria-pressed="${s.timing === c.timing}">
+                <strong>${esc20(c.title)}</strong>
+                <small>${esc20(c.desc)}</small>
+              </button>`).join("")}
+          </div>
+        </div>
+
         <div class="m26-field">
-          <span>${esc20(t("m26_worldColorLabel"))}</span>
-          <div class="m26-swatches">${swatches}</div>
+          <label for="m26-at-${esc20(s.slotId)}">${esc20(t("m26_convergeAtLabel"))}</label>
+          <input id="m26-at-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="atInput" value="${esc20(s.atInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+          <div class="m26-field-readout" data-at-readout="${esc20(s.slotId)}">${atReadout}</div>
         </div>
-      </div>
 
-      <div class="m26-group">
-        <div class="m26-group-label">${esc20(t("m26_linkKindLabel"))}</div>
-        <div class="m26-choice-grid">
-          ${linkKindCards.map((c) => `
-            <button type="button" class="m26-choice-card${s.linkKind === c.kind ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="linkKind" data-val="${esc20(c.kind)}" aria-pressed="${s.linkKind === c.kind}">
-              <strong>${esc20(c.title)}</strong>
-              <small>${esc20(c.desc)}</small>
-            </button>`).join("")}
-        </div>
-      </div>
-
-      <div class="m26-group">
-        <div class="m26-group-label">${esc20(t("m26_timingLabel"))}</div>
-        <div class="m26-choice-grid">
-          ${timingCards.map((c) => `
-            <button type="button" class="m26-choice-card${s.timing === c.timing ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="timing" data-val="${esc20(c.timing)}" aria-pressed="${s.timing === c.timing}">
-              <strong>${esc20(c.title)}</strong>
-              <small>${esc20(c.desc)}</small>
-            </button>`).join("")}
-        </div>
-      </div>
-
-      <div class="m26-field">
-        <label for="m26-at-${esc20(s.slotId)}">${esc20(t("m26_convergeAtLabel"))}</label>
-        <input id="m26-at-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="atInput" value="${esc20(s.atInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
-        <div class="m26-field-readout" data-at-readout="${esc20(s.slotId)}">${atReadout}</div>
-      </div>
-
-      <div class="m26-group">
-        <div class="m26-group-label">${esc20(t("m26_calendarAlignLabel"))}</div>
-        <div class="m26-choice-grid">
-          ${alignCards.map((c) => `
-            <button type="button" class="m26-choice-card${s.alignMode === c.mode ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="alignMode" data-val="${esc20(c.mode)}" aria-pressed="${s.alignMode === c.mode}">
-              <strong>${esc20(c.title)}</strong>
-              <small>${esc20(c.desc)}</small>
-            </button>`).join("")}
-        </div>
-        ${alignExtraHtml}
-        ${alignReadout ? `<div class="m26-field-readout" data-align-readout="${esc20(s.slotId)}">${esc20(alignReadout)}</div>` : ""}
-      </div>
-
-      <details class="m26-adv" data-slot-adv="${esc20(s.slotId)}"${s.advOpen ? " open" : ""}>
-        <summary>${esc20(tr3("\u9AD8\u7EA7\u9009\u9879\uFF08\u81EA\u5B9A\u4E49\u6C47\u6D41\u63CF\u8FF0\u3001\u63D0\u524D\u5F81\u5146\u671F\u3001\u540E\u671F\u5206\u79BB\u70B9\uFF09", "Advanced options (custom beat, omen window, planned split)"))}</summary>
-        <div class="m26-adv-body">
-          <div class="m26-grid-2">
-            <label class="m26-field">
-              <span>${esc20(t("m26_linkTitleLabel"))}</span>
-              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="linkTitle" value="${esc20(s.linkTitle)}" placeholder="${esc20(t("m26_linkTitlePlaceholder"))}">
-            </label>
-            <label class="m26-field">
-              <span>${esc20(t("m26_linkSummaryLabel"))}</span>
-              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="linkDescription" value="${esc20(s.linkDescription)}" placeholder="${esc20(t("m26_linkSummaryPlaceholder"))}">
-            </label>
+        <div class="m26-group">
+          <div class="m26-group-label">${esc20(t("m26_calendarAlignLabel"))}</div>
+          ${eraGridHtml}
+          <div class="m26-choice-grid">
+            ${alignCards.map((c) => `
+              <button type="button" class="m26-choice-card${s.alignMode === c.mode ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="alignMode" data-val="${esc20(c.mode)}" aria-pressed="${s.alignMode === c.mode}">
+                <strong>${esc20(c.title)}</strong>
+                <small>${esc20(c.desc)}</small>
+              </button>`).join("")}
           </div>
-          <div class="m26-adv-toggle-row">
-            <label class="m26-check">
-              <input type="checkbox" data-slot="${esc20(s.slotId)}" data-sub-check="omenEnabled"${s.omenEnabled ? " checked" : ""}>
-              <span><b>${esc20(t("m26_omenEnable"))}</b> \u2014 ${esc20(t("m26_omenDesc"))}</span>
-            </label>
-            ${s.omenEnabled ? `<label class="m26-field m26-inline-num">
-              <span>${esc20(t("m26_omenDaysLabel"))}</span>
-              <input type="number" class="m26-input" min="1" max="365" step="1" data-slot="${esc20(s.slotId)}" data-sub-field="omenDays" value="${esc20(String(s.omenDays))}">
-            </label>` : ""}
-          </div>
-          <div class="m26-adv-toggle-row">
-            <label class="m26-check">
-              <input type="checkbox" data-slot="${esc20(s.slotId)}" data-sub-check="splitEnabled"${s.splitEnabled ? " checked" : ""}>
-              <span><b>${esc20(t("m26_splitEnable"))}</b> \u2014 ${esc20(t("m26_splitDesc"))}</span>
-            </label>
-            ${s.splitEnabled ? `<label class="m26-field">
-              <span>${esc20(t("m26_splitAtLabel"))}</span>
-              <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="splitAtInput" value="${esc20(s.splitAtInput)}" placeholder="${esc20(t("m26_splitAtPlaceholder"))}">
-            </label>` : ""}
-          </div>
+          ${eraWarnHtml}
+          ${alignExtraHtml}
+          ${alignReadout ? `<div class="m26-field-readout" data-align-readout="${esc20(s.slotId)}">${esc20(alignReadout)}</div>` : ""}
         </div>
-      </details>
+
+        <details class="m26-adv" data-slot-adv="${esc20(s.slotId)}"${s.advOpen ? " open" : ""}>
+          <summary>${esc20(tr3("\u9AD8\u7EA7\u9009\u9879\uFF08\u81EA\u5B9A\u4E49\u6C47\u6D41\u63CF\u8FF0\u3001\u63D0\u524D\u5F81\u5146\u671F\u3001\u540E\u671F\u5206\u79BB\u70B9\uFF09", "Advanced options (custom beat, omen window, planned split)"))}</summary>
+          <div class="m26-adv-body">
+            <div class="m26-grid-2">
+              <label class="m26-field">
+                <span>${esc20(t("m26_linkTitleLabel"))}</span>
+                <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="linkTitle" value="${esc20(s.linkTitle)}" placeholder="${esc20(t("m26_linkTitlePlaceholder"))}">
+              </label>
+              <label class="m26-field">
+                <span>${esc20(t("m26_linkSummaryLabel"))}</span>
+                <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="linkDescription" value="${esc20(s.linkDescription)}" placeholder="${esc20(t("m26_linkSummaryPlaceholder"))}">
+              </label>
+            </div>
+            <div class="m26-adv-toggle-row">
+              <label class="m26-check">
+                <input type="checkbox" data-slot="${esc20(s.slotId)}" data-sub-check="omenEnabled"${s.omenEnabled ? " checked" : ""}>
+                <span><b>${esc20(t("m26_omenEnable"))}</b> \u2014 ${esc20(t("m26_omenDesc"))}</span>
+              </label>
+              ${s.omenEnabled ? `<label class="m26-field m26-inline-num">
+                <span>${esc20(t("m26_omenDaysLabel"))}</span>
+                <input type="number" class="m26-input" min="1" max="365" step="1" data-slot="${esc20(s.slotId)}" data-sub-field="omenDays" value="${esc20(String(s.omenDays))}">
+              </label>` : ""}
+            </div>
+            <div class="m26-adv-toggle-row">
+              <label class="m26-check">
+                <input type="checkbox" data-slot="${esc20(s.slotId)}" data-sub-check="splitEnabled"${s.splitEnabled ? " checked" : ""}>
+                <span><b>${esc20(t("m26_splitEnable"))}</b> \u2014 ${esc20(t("m26_splitDesc"))}</span>
+              </label>
+              ${s.splitEnabled ? `<label class="m26-field">
+                <span>${esc20(t("m26_splitAtLabel"))}</span>
+                <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="splitAtInput" value="${esc20(s.splitAtInput)}" placeholder="${esc20(t("m26_splitAtPlaceholder"))}">
+              </label>` : ""}
+            </div>
+          </div>
+        </details>
+      </div>
     </article>`;
   }
   function buildAlignSpec(s, primaryOrigin, subOrigin) {
@@ -118077,7 +122158,11 @@ function openWorldConvergenceModal(opts) {
         renderExecCard();
         return;
       }
-      const woven = weaveWorldPacks(worldInputs, links);
+      const woven = weaveWorldPacks(
+        worldInputs,
+        links,
+        forgeMode === "midgame" && curInfo.existingConv?.worlds?.length ? { existingWorlds: curInfo.existingConv.worlds } : void 0
+      );
       if (runId !== previewRunId) return;
       if (!woven.ok || !woven.pack || !woven.packText || !woven.loaded || !woven.config) {
         preview3 = {
@@ -118182,12 +122267,16 @@ function openWorldConvergenceModal(opts) {
   async function addSecondaryByMotherId(motherId, switchToForge) {
     const meta = motherPacks.find((m) => m.id === motherId);
     if (!meta) return;
-    if (secondaryDrafts.some((s) => s.motherId === motherId)) {
+    if (isMetaDuplicateOfDrafts(meta)) {
       if (switchToForge) {
         activeTab = "forge";
         renderTabs();
       }
-      notify("info", tr3(`\u300C${meta.title}\u300D\u5DF2\u5728\u526F\u4E16\u754C\u69FD\u4F4D\u4E2D\u3002`, `"${meta.title}" is already in a secondary slot.`));
+      notify("info", tr3(`\u300C${meta.title}\u300D\u5DF2\u5728\u526F\u4E16\u754C\u69FD\u4F4D\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u6DFB\u52A0\u3002`, `"${meta.title}" is already in a secondary slot.`));
+      return;
+    }
+    if (forgeMode === "midgame" && isMetaInCurrentCampaign(meta)) {
+      notify("warning", tr3(`\u300C${meta.title}\u300D\u5DF2\u5728\u672C\u5C40\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u4E16\u754C\u3002`, `"${meta.title}" is already active in this campaign and cannot be merged again.`));
       return;
     }
     const maxSub = maxSecondaryAllowed();
@@ -118195,9 +122284,9 @@ function openWorldConvergenceModal(opts) {
       notify("warning", t("m26_maxWorldsHint"));
       return;
     }
-    if (forgeMode === "new" && newPrimaryMotherId === motherId) {
+    if (forgeMode === "new" && isMetaDuplicateOfNewPrimary(meta)) {
       if (!userPickedNewPrimary) {
-        const alt = motherPacks.find((m) => m.id !== motherId && !secondaryDrafts.some((s) => s.motherId === m.id));
+        const alt = motherPacks.find((m) => m.id !== motherId && !isMetaDuplicateOfDrafts(m));
         newPrimaryMotherId = alt?.id || "";
         newPrimaryLabel = alt?.title || "";
         if (alt?.colorHex) newPrimaryColor = alt.colorHex;
@@ -118205,10 +122294,6 @@ function openWorldConvergenceModal(opts) {
         notify("warning", tr3("\u8BE5\u4E16\u754C\u5DF2\u88AB\u9009\u4E3A\u4E3B\u4E16\u754C\uFF0C\u4E0D\u80FD\u540C\u65F6\u4F5C\u4E3A\u526F\u4E16\u754C\u3002", "This pack is already selected as the main world."));
         return;
       }
-    }
-    if (forgeMode === "midgame" && curInfo.loaded && meta.hash === curInfo.loaded.hash) {
-      notify("warning", tr3("\u5F53\u524D\u5C40\u6B63\u5728\u4F7F\u7528\u7684\u5C31\u662F\u8FD9\u4E2A\u4E16\u754C\u5305\uFF0C\u8BF7\u6311\u9009\u53E6\u4E00\u4E2A\u4E16\u754C\u4F5C\u4E3A\u526F\u4E16\u754C\u3002", "This pack is already the active campaign world; pick another world as secondary."));
-      return;
     }
     const subLoaded = await ensureLoadedMotherPack(motherId);
     const usedKeys = usedWorldKeysSet();
@@ -118220,7 +122305,10 @@ function openWorldConvergenceModal(opts) {
     const colorHex = meta.colorHex && !usedColors.some((c) => c.toLowerCase() === meta.colorHex.toLowerCase()) ? meta.colorHex : pickUnusedColor(usedColors, secondaryDrafts.length + 1);
     const defaultTiming = forgeMode === "midgame" ? "present" : "past";
     const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : parseOriginLabel(meta.originLabel);
-    const subStartTick = subLoaded ? subLoaded.coverage.start : Number.isFinite(meta.coverageStart) ? meta.coverageStart : 480;
+    const subSpan = subLoaded ? summarizeWorldTimeSpan(subLoaded) : null;
+    const subDefaultAnchorTick = subSpan?.denseStart ?? (subLoaded ? subLoaded.coverage.start : Number.isFinite(meta.coverageStart) ? meta.coverageStart : 480);
+    const pSpan = primarySpanNow();
+    const primaryDefaultAnchorTick = forgeMode === "midgame" ? curInfo.nowTick : pSpan?.denseStart ?? primaryBaseTickNow();
     const draft = {
       slotId: `sub_${++slotSeq}`,
       motherId,
@@ -118232,15 +122320,18 @@ function openWorldConvergenceModal(opts) {
       atInput: defaultAtInputForTiming(defaultTiming),
       alignMode: "same_origin",
       dayOffset: 0,
-      anchorMainInput: formatTickClean(primaryBaseTickNow(), primaryOriginNow()),
-      anchorSubInput: formatTickClean(subStartTick, subOrigin),
+      anchorMainInput: formatTickClean(primaryDefaultAnchorTick, primaryOriginNow()),
+      anchorSubInput: formatTickClean(subDefaultAnchorTick, subOrigin),
+      anchorMainTouched: false,
+      anchorSubTouched: false,
       linkTitle: "",
       linkDescription: "",
       omenEnabled: false,
       omenDays: 3,
       splitEnabled: false,
       splitAtInput: formatTickClean(primaryBaseTickNow() + 60 * MINUTES_PER_DAY, primaryOriginNow()),
-      advOpen: false
+      advOpen: false,
+      expanded: true
     };
     secondaryDrafts.push(draft);
     midGameReceipt = null;
@@ -118263,6 +122354,9 @@ function openWorldConvergenceModal(opts) {
       } else if (newPrimaryMotherId && !motherPacks.some((m) => m.id === newPrimaryMotherId)) {
         newPrimaryMotherId = motherPacks[0]?.id || "";
         newPrimaryLabel = motherPacks[0]?.title || "";
+      }
+      if (newPrimaryMotherId) {
+        await ensureLoadedMotherPack(newPrimaryMotherId);
       }
       const validIds = new Set(motherPacks.map((m) => m.id));
       secondaryDrafts = secondaryDrafts.filter((s) => validIds.has(s.motherId));
@@ -118380,7 +122474,23 @@ function openWorldConvergenceModal(opts) {
           draft.timing = nextTiming;
           draft.atInput = defaultAtInputForTiming(nextTiming);
         } else if (field3 === "alignMode") {
-          draft.alignMode = val;
+          const prevMode = draft.alignMode;
+          const nextMode = val;
+          draft.alignMode = nextMode;
+          if (nextMode === "anchor_tick" && prevMode !== "anchor_tick") {
+            if (!draft.anchorMainTouched) {
+              const pSpan = primarySpanNow();
+              const pTick = forgeMode === "midgame" ? curInfo.nowTick : pSpan?.denseStart ?? primaryBaseTickNow();
+              draft.anchorMainInput = formatTickClean(pTick, primaryOriginNow());
+            }
+            if (!draft.anchorSubTouched) {
+              const sSpan = subSpanForDraft(draft);
+              if (sSpan) {
+                const sTick = sSpan.denseStart ?? sSpan.coverageStart;
+                draft.anchorSubInput = formatTickClean(sTick, sSpan.origin);
+              }
+            }
+          }
         }
         renderForgeMain();
         schedulePreview(0);
@@ -118524,9 +122634,34 @@ function openWorldConvergenceModal(opts) {
       await addSecondaryByMotherId(motherId, false);
       return;
     }
+    if (act === "toggle-sub") {
+      const slotId = actBtn.dataset.slot;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft) {
+        draft.expanded = !draft.expanded;
+        renderForgeMain();
+      }
+      return;
+    }
+    if (act === "collapse-all-sub") {
+      for (const s of secondaryDrafts) s.expanded = false;
+      renderForgeMain();
+      return;
+    }
+    if (act === "expand-all-sub") {
+      for (const s of secondaryDrafts) s.expanded = true;
+      renderForgeMain();
+      return;
+    }
+    if (act === "clear-sub-filter") {
+      subFilter = "";
+      renderForgeMain();
+      return;
+    }
     if (act === "remove-sub") {
       const slotId = actBtn.dataset.slot;
       secondaryDrafts = secondaryDrafts.filter((s) => s.slotId !== slotId);
+      if (secondaryDrafts.length < 4) subFilter = "";
       renderTabs();
       renderLibraryCards();
       renderForgeMain();
@@ -118551,6 +122686,77 @@ function openWorldConvergenceModal(opts) {
       }
       return;
     }
+    if (act === "quick-align-mainplot") {
+      const slotId = actBtn.dataset.slot;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft) {
+        const pSpan = primarySpanNow();
+        const sSpan = subSpanForDraft(draft);
+        const pTick = forgeMode === "midgame" ? curInfo.nowTick : pSpan?.denseStart ?? pSpan?.coverageStart ?? primaryBaseTickNow();
+        const sTick = sSpan?.denseStart ?? sSpan?.coverageStart ?? 480;
+        draft.alignMode = "anchor_tick";
+        draft.anchorMainInput = formatTickClean(pTick, primaryOriginNow());
+        draft.anchorSubInput = formatTickClean(sTick, sSpan?.origin ?? null);
+        draft.anchorMainTouched = true;
+        draft.anchorSubTouched = true;
+        renderForgeMain();
+        schedulePreview(0);
+      }
+      return;
+    }
+    if (act === "fill-anchor") {
+      const slotId = actBtn.dataset.slot;
+      const side2 = actBtn.dataset.anchorSide;
+      const preset = actBtn.dataset.anchorPreset;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft && side2 && preset) {
+        if (side2 === "main") {
+          const pSpan = primarySpanNow();
+          const pOrigin = pSpan?.origin ?? primaryOriginNow();
+          let targetTick = null;
+          if (preset === "clock") targetTick = curInfo.nowTick;
+          else if (preset === "dense_start") targetTick = pSpan?.denseStart ?? pSpan?.coverageStart ?? null;
+          else if (preset === "cov_start") targetTick = pSpan?.coverageStart ?? null;
+          if (targetTick !== null) {
+            draft.anchorMainInput = formatTickClean(targetTick, pOrigin);
+            draft.anchorMainTouched = true;
+            renderForgeMain();
+            schedulePreview(0);
+          }
+        } else if (side2 === "sub") {
+          const sSpan = subSpanForDraft(draft);
+          const sOrigin = sSpan?.origin ?? null;
+          let targetTick = null;
+          if (preset === "dense_start") targetTick = sSpan?.denseStart ?? sSpan?.coverageStart ?? null;
+          else if (preset === "cov_start") targetTick = sSpan?.coverageStart ?? null;
+          else if (preset === "cov_end") targetTick = sSpan?.coverageEnd ?? null;
+          if (targetTick !== null) {
+            draft.anchorSubInput = formatTickClean(targetTick, sOrigin);
+            draft.anchorSubTouched = true;
+            renderForgeMain();
+            schedulePreview(0);
+          }
+        }
+      }
+      return;
+    }
+    if (act === "remove-active-world" || act === "revert-single-world") {
+      const wk = actBtn.dataset.worldKey || "";
+      if (wk) await handleRemoveActiveWorld(wk);
+      return;
+    }
+    if (act === "jump-import-backup") {
+      if (!opts.onImportBackup) return;
+      closeModal();
+      opts.onImportBackup();
+      return;
+    }
+    if (act === "jump-unbind") {
+      if (!opts.onUnbindCampaign) return;
+      closeModal();
+      await opts.onUnbindCampaign();
+      return;
+    }
     if (act === "apply-midgame") {
       if (busy) return;
       if (!backupDownloaded) {
@@ -118564,6 +122770,16 @@ function openWorldConvergenceModal(opts) {
       busy = true;
       renderExecCard();
       try {
+        if (!curInfo.existingConv && curInfo.packJson && curInfo.loaded) {
+          try {
+            await saveMotherPack(curInfo.packJson, {
+              title: curInfo.loaded.pack.title,
+              sourceKind: "current"
+            });
+            motherPacks = await listMotherPacks();
+          } catch {
+          }
+        }
         const mergedLabels = secondaryDrafts.map((s) => s.label.trim() || motherPacks.find((m) => m.id === s.motherId)?.title || tr3("\u526F\u4E16\u754C", "Secondary world")).join(isEn() ? ", " : "\u3001");
         const res = await engine2.applyConvergence(preview3.packText, preview3.config, {
           addedWorldKeys: preview3.addedWorldKeys,
@@ -118571,15 +122787,18 @@ function openWorldConvergenceModal(opts) {
         });
         fallbackCurrentPackJson = null;
         curInfo = readCurrentCampaignInfo();
+        removalBlockedReason = null;
         midGameReceipt = {
           worldsLabel: mergedLabels,
           preMergeSettledCount: res.preMergeSettledCount,
           totalWorlds: curInfo.existingConv?.worlds.length ?? preview3.worldCount
         };
         secondaryDrafts = [];
+        subFilter = "";
         preview3 = null;
         busy = false;
         renderTabs();
+        renderLibraryCards();
         renderForgeMain();
         renderPreviewCard();
         renderExecCard();
@@ -118677,6 +122896,11 @@ function openWorldConvergenceModal(opts) {
   forgeRootEl.addEventListener("input", (ev) => {
     const target = ev.target;
     if (!target) return;
+    if (target.matches("[data-m27-sub-filter]")) {
+      subFilter = target.value;
+      renderSecondaryListInPlace();
+      return;
+    }
     if (target.matches("[data-m26-primary-label]")) {
       newPrimaryLabel = target.value;
       schedulePreview(180);
@@ -118694,6 +122918,13 @@ function openWorldConvergenceModal(opts) {
     if (!draft) return;
     if (field3 === "label") {
       draft.label = target.value;
+      const titleEl = forgeRootEl.querySelector(`[data-slot-title="${slotId}"]`);
+      if (titleEl) {
+        const idx = secondaryDrafts.indexOf(draft);
+        const meta = motherPacks.find((m) => m.id === draft.motherId);
+        const displayTitle = draft.label.trim() || meta?.title || tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`);
+        titleEl.textContent = `${tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary ${idx + 1}`)} \xB7 ${displayTitle}`;
+      }
     } else if (field3 === "atInput") {
       draft.atInput = target.value;
       const readoutEl = forgeRootEl.querySelector(`[data-at-readout="${slotId}"]`);
@@ -118705,12 +122936,16 @@ function openWorldConvergenceModal(opts) {
     } else if (field3 === "dayOffset") {
       const n = Number(target.value);
       draft.dayOffset = Number.isFinite(n) ? n : 0;
+      const alignChipEl = forgeRootEl.querySelector(`[data-slot-align-chip="${slotId}"]`);
+      if (alignChipEl) alignChipEl.textContent = alignSummary(draft);
       updateAlignReadoutInPlace(draft);
     } else if (field3 === "anchorMainInput") {
       draft.anchorMainInput = target.value;
+      draft.anchorMainTouched = true;
       updateAlignReadoutInPlace(draft);
     } else if (field3 === "anchorSubInput") {
       draft.anchorSubInput = target.value;
+      draft.anchorSubTouched = true;
       updateAlignReadoutInPlace(draft);
     } else if (field3 === "linkTitle") {
       draft.linkTitle = target.value;
@@ -135054,6 +139289,17 @@ function mountTopButton() {
       return null;
     }
   };
+  graphPanel.getCrossWorldRipples = (spoilers, playedOnly) => {
+    if (packPreview) return [];
+    try {
+      return E.crossWorldRipples?.({
+        includePendingInFlight: spoilers,
+        includeCanonPreview: Boolean(spoilers && !playedOnly)
+      }) ?? [];
+    } catch {
+      return [];
+    }
+  };
   graphPanel.onOpenConvergence = () => openConvergencePanel({ initialTab: "forge" });
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, "graph"));
   syncHostTheme();
@@ -135095,6 +139341,29 @@ function openConvergencePanel(opts) {
       if (!E?.campaign?.()?.enabled) return;
       closeActiveWorkspaces("graph");
       openGraph({ mode: "current", panel: "map", spacetime3d: true });
+    },
+    onImportBackup: () => {
+      if (!H2.chatId()) {
+        toast("error", t("noChat"));
+        return;
+      }
+      if (H2.isGroup()) {
+        toast("error", t("groupUnsupported"));
+        return;
+      }
+      const fi = document.getElementById("canon-engine-file");
+      if (!fi) return;
+      fileMode = "import";
+      fi.value = "";
+      fi.click();
+    },
+    onUnbindCampaign: async () => {
+      if (!E.campaign()) return;
+      if (!await confirmDialog(t("unbind") + "?", t("unbind"))) return;
+      H2.setCampaign(null);
+      await H2.save();
+      graphPanel?.refresh?.();
+      refreshUi();
     },
     toast: (kind, msg) => toast(kind === "success" ? "info" : kind, msg)
   });
@@ -138041,7 +142310,13 @@ function refreshUi() {
         return "";
       }
     })();
-    const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ""}` : "";
+    const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ""}:${(() => {
+      try {
+        return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0;
+      } catch {
+        return 0;
+      }
+    })()}` : "";
     graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ""}`);
   }
   if (E.noticeSeq > lastNoticeCount) {
