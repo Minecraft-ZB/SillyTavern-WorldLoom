@@ -1,10 +1,12 @@
 # Canon Engine — history-pack authoring guide
 
-In the maintained 1.66.0 release, [World Studio / 世界线工作台](v2/TRIAL.md#世界线工作台) creates and edits playable packs from text, book files, story ideas or hand-written events. It uses the native validation and library flow described below. Advanced rules still require the schema. For linked World Info, open [世界解析中心](v2/TRIAL.md#世界解析中心) from the studio and confirm the extracted entries before compiling a pack.
+> **WorldLoom `v2.2.0` status note**: The pack file contract (`schema_version: "2.0.0"`, `schemas/canon-pack.schema.json`) remains 100% unchanged and backward-compatible across `v2.0.0`–`v2.2.0`. In `v2.2.0`, authors can also compile or split single-world packs directly from linked World Info via **「世界书解析」**（incl. 0-cost 一本多界拆轨 / multi-world splitting）, store them in the global **母世界包库**, and weave up to 8 independent `schema_version: "2.0.0"` packs into a multi-world campaign without hand-editing pack JSON (see [篇三：高阶时空与多世界指南](SPACETIME_AND_MULTIWORLD_ZH.md)).
+
+In WorldLoom `v2.x` (built on the maintained `1.66.0+` authoring studio), [World Studio / 世界线工作台](v2/TRIAL.md#世界线工作台) creates and edits playable packs from text, book files, story ideas or hand-written events. It uses the native validation and library flow described below. Advanced rules still require the schema. For linked World Info, open **「世界书解析」**（formerly `世界解析中心`, [reference](v2/TRIAL.md#世界解析中心)）from the workspace bar or studio and confirm the extracted entries before compiling a pack.
 
 This is the independent input-format specification for an author or coding agent creating a **new history data file**. Read it without needing the earlier design conversation. The companion `schemas/canon-pack.schema.json` is the exact structural contract. `examples/demo/demo.canon.json` is a complete valid example using an invented world.
 
-This guide is current for Canon Engine 1.47.0. The file format is `schema_version: "2.0.0"`: what an entity has (常态, 思考方式, 对抗倾向, abilities, links into the setting) lives in its `aspects`, and the combat section holds only the setting (see §3). A `1.0.0` pack is refused with that message; rebuild it. The pack loader expects a compiled history pack. `examples/demo/unrelated-history.canon.json` is a second complete example with events independent of the main Hard chain.
+This specification applies to `schema_version: "2.0.0"` (introduced in `1.47.0` and still current in WorldLoom `2.2.0`): what an entity has (常态, 思考方式, 对抗倾向, abilities, links into the setting) lives in its `aspects`, and the combat section holds only the setting (see §3). A `1.0.0` pack is refused with that message; rebuild it. The pack loader expects a compiled history pack. `examples/demo/unrelated-history.canon.json` is a second complete example with events independent of the main Hard chain.
 
 ## 1. Scope and intended workflow
 

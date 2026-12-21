@@ -23,7 +23,7 @@
 | `/api/plugins/canon-memory/search` | ✅ 完整支持 | ✅ 完整支持 | 全文事件检索与资产账本同步（配合任意连接配置的「记忆协作」） |
 | `/api/plugins/canon-memory/atlas` | ✅ 完整支持 | ✅ 完整支持 | 跨设备读写已确认的角色卡世界观资料包（自带 `409 atlas_downgrade` 防降级保护） |
 | `/api/plugins/canon-memory/sync` | ✅ 完整支持 | ✅ 完整支持 | 跨设备同步账户设置、世界书解析缓存、引文、进度与别名规则 |
-| `/api/plugins/canon-memory/jobs` | ⚠️ 优雅降级（`501 host_unsupported`） | ✅ 完整支持 | 「交给酒馆服务器运行」（关页后台解析），依赖 Luker 专属调度模块；原版 ST 取消勾选后改用网页端世界解析中心即可，不影响上述 5 项能力 |
+| `/api/plugins/canon-memory/jobs` | ⚠️ 优雅降级（`501 host_unsupported`） | ✅ 完整支持 | 「交给酒馆服务器运行」（关页后台解析），依赖 Luker 专属调度模块；原版 ST 取消勾选后改用网页端「世界书解析」即可，不影响上述 5 项能力 |
 
 ---
 
@@ -39,7 +39,7 @@ npm run build
 ```
 
 > [!IMPORTANT]
-> 1. **`npm run build` 只编译通用前端，不会自动更新服务端插件**。每次安装或升级服务端插件，都必须执行 `node scripts/build.mjs --server <仓库外的绝对目录>`（输出目标目录必须在当前仓库之外，Windows 下须为绝对路径）。
+> 1. **`npm run build` 只编译通用前端（含 `dist/index.js`、`dist/canon-core.mjs`、`dist/canon-lint.mjs` 与 `v2.2.0` 独立懒加载的 `dist/spacetime-3d.mjs`），不会自动更新服务端插件**。每次安装或遇到服务端规则更新时，都必须执行 `node scripts/build.mjs --server <仓库外的绝对目录>`（输出目标目录必须在当前仓库之外，Windows 下须为绝对路径）；注意 `v2.0.0` → `v2.2.0` 全部为纯前端更新，20 文件服务端规则哈希保持不变，已装 `v2.0.0+` 服务端的用户**免重打 `--server`、免重启容器**。
 > 2. **保留两份本机私有配置文件**：
 >    - 服务端 `<酒馆目录>/plugins/canon-memory/scope.json`：声明允许访问的酒馆账户与模式，**严禁在其中写入明文数据库密码**；
 >    - 前端 `<酒馆前端扩展目录>/dist/checkpoint.local.json`：通知前端扩展启用服务端连接，已列入 `.gitignore`，正常 Git 更新不会删除它，但重装扩展目录时需自行保留或补建。
@@ -239,7 +239,7 @@ node scripts/check-server-db.mjs --scope "<ST根目录>\plugins\canon-memory\sco
 
 - 刷新酒馆页面后，在已启用的聊天点击 **「更多 → 记忆协作 → 仅查数据库」**，应显示 `PostgreSQL 已核对 · ... · 本机 TCP`；
 - `/capabilities`、`/verify`、`/search`、`/atlas`、`/sync` 全部 5 项核心服务端接口与跨设备同步完整工作；
-- 若在「世界解析中心」误勾选了 Luker 专属的「交给酒馆服务器运行」（`/jobs`），服务端会干净返回 `501 host_unsupported` 提示，引导取消勾选后直接在网页端完成解析并照常写入 PostgreSQL，不会影响酒馆稳定运行。
+- 若在「世界书解析」误勾选了 Luker 专属的「交给酒馆服务器运行」（`/jobs`），服务端会干净返回 `501 host_unsupported` 提示，引导取消勾选后直接在网页端完成解析并照常写入 PostgreSQL，不会影响酒馆稳定运行。
 
 ---
 
@@ -431,9 +431,9 @@ node scripts/check-server-db.mjs --scope "<ST根目录>/plugins/canon-memory/sco
 | SSL / TLS 证书报错（`self-signed certificate`、`unable to verify` 等） | 远程/云库使用自签证书，或 `sslmode` 与服务端要求不匹配 | 正规云库（Neon / Supabase）优先用 `?sslmode=verify-full`；自建远程 PG 用自签证书时改用 `?sslmode=require` 并显式设 `CANON_MEMORY_PG_SSL_REJECT_UNAUTHORIZED=false`（或把自签 CA 注入 `NODE_EXTRA_CA_CERTS`） |
 | PostgreSQL `42501`（`permission denied for schema ce` 或无法建 schema） | 登录角色既没有既有 `ce` 的 `USAGE`/`CREATE` 权限，也没有当前数据库的 `CREATE` 权限 | 以 `postgres` 管理员身份执行 `server/canon-memory/init-native.sql` 建好 `ce` 并把归属设为 `ce_index`（或手动 `GRANT USAGE, CREATE ON SCHEMA ce TO <角色>`），再跑 `check-server-db.mjs` 复核 |
 | HTTP `403`（`owner` 不匹配或文件路径被拒） | `scope.json` 的 `owner` / `owners` 白名单未包含当前登录酒馆账户名，或聊天文件经由指向聊天根目录之外的符号链接访问 | 核对酒馆 `data/` 下的账户文件夹名（原版单用户通常为 `default-user`）已列入 `scope.json` 的 `"owner"` 或 `"owners"` 数组；确保开启了 `"universal": true` 或定向绑定仍有效；检查 Windows 路径无跨盘符号链接 |
-| HTTP `501 host_unsupported` | 在**原版 SillyTavern** 中勾选了 Luker 专属的「交给酒馆服务器运行」（`/jobs`） | 正常兼容保护：取消勾选「交给酒馆服务器运行」，改用网页端「世界解析中心」运行即可（无需修改 API Key，其余 5 个 PG 接口照常生效） |
+| HTTP `501 host_unsupported` | 在**原版 SillyTavern** 中勾选了 Luker 专属的「交给酒馆服务器运行」（`/jobs`） | 正常兼容保护：取消勾选「交给酒馆服务器运行」，改用网页端「世界书解析」运行即可（无需修改 API Key，其余 5 个 PG 接口照常生效） |
 | HTTP `409` 或前端提示 `serverRules` / `assetRules` 版本不一致 | 前端已升级但服务端插件仍是旧版构建产物 | 在仓库执行 `npm run build` 与 `node scripts/build.mjs --server <插件目录>`（保留 `scope.json`），同步更新两端并重启酒馆、强制刷新浏览器。**切勿删库！** |
 | `Cannot find package 'pg'` | 原生 SillyTavern 插件目录未安装 `pg` 依赖，或 Docker 镜像内缺少 `pg` | 将 `server/canon-memory/package.json` 复制到 `<酒馆目录>/plugins/canon-memory/` 并在该目录运行 `npm install --omit=dev` 后重启酒馆 |
 | `Peer authentication failed` | Docker 或 Linux Unix Socket 模式下，酒馆进程 UID 与 `pg_ident.conf` 中的映射不匹配 | 检查运行酒馆的系统用户 / `id -u`，核对 `pg_ident.conf` 与 `pg_hba.conf`；注意修改 `init.sh` 后重启不会覆盖已初始化的旧数据卷 |
-| HTTP `409 atlas_downgrade` | 待保存的资料包比数据库现有版本明显缩水或更旧，服务端触发防覆盖保护 | 先在「世界解析中心」拉取/同步 PostgreSQL 最新资料包再增量修改，确认真要整包覆盖时再按界面确认操作 |
+| HTTP `409 atlas_downgrade` | 待保存的资料包比数据库现有版本明显缩水或更旧，服务端触发防覆盖保护 | 先在「世界书解析」拉取/同步 PostgreSQL 最新资料包再增量修改，确认真要整包覆盖时再按界面确认操作 |
 | 前端看不到「记忆协作 / 数据库」面板 | 缺少 `dist/checkpoint.local.json`，或酒馆里同时装了两份旧/新扩展 | 检查前端扩展目录的 `dist/checkpoint.local.json` 是否存在且 JSON 合法，排查重复目录并强制刷新浏览器 |

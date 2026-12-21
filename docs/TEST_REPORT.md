@@ -1,6 +1,14 @@
 # Canon Engine — test report
 
-Latest full run: 2026-10-28, engine 1.16.0, pack schema 1.0.0. The acceptance matrix below was first established on 2026-10-14 (engine 1.0.0) and has been re-run with every release since; tests added after 1.0.0 are listed at the end.
+> **WorldLoom `v2.2.0` automated verification snapshot (2026-12-21, branch `feat/world-convergence`)**:
+> - `npm run check:boundary`: **PASS (exit 0)** — `src/core` standalone boundary intact.
+> - `npm run typecheck`: **PASS (exit 0)** — zero TypeScript errors.
+> - `npm run build`: **PASS (exit 0)** — `dist/index.js` contains **0 Three.js** (`dist/spacetime-3d.mjs` built separately at 1,511.4 KB / 265.7 KB gzip); `__CANON_ASSET_RULES__` (`2c717487...`) and 20-file `__CANON_SERVER_RULES__` (`8dda7ffd...`) remain 100% bit-identical to `v2.0.0`–`v2.1.0`.
+> - Full unit suite (`npx vitest run`): **270 / 270 files, 2,518 / 2,518 tests PASS** (including `m3-release.test.ts` aligned at `2.2.0` and all `v210-*` / `m24-*`–`m28-*` milestone suites).
+> - Offline headless Playwright E2E suites (`m25-spacetime-3d`, `m26-multiworld-spacetime`, `m28-5-pr-nle-aligner`, `m28-6-multiworld-split`, `m28-8-unified-settings`, plus 7-step fresh-save beginner walkthrough across `1440×900` dark & `390×844` mobile dark): **PASS (0 page errors, 0 overflow)**.
+> - See [COMPATIBILITY.md](../COMPATIBILITY.md) for the full `v1.89.0`–`v2.2.0` release verification ledger. The section below preserves the original upstream `1.16.0` baseline ST + Horae matrix verbatim.
+
+Latest original upstream full ST+Horae matrix run: 2026-10-28, engine 1.16.0, pack schema 1.0.0. The acceptance matrix below was first established on 2026-10-14 (engine 1.0.0) and has been re-run with every release since; tests added after 1.0.0 are listed at the end.
 
 ## Environment
 

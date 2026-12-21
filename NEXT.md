@@ -1,11 +1,12 @@
 # 世界织机 2.0 交接
 
-**2026-12-20　·　世界织机 `2.1.0`（100% 纯前端核心玩法与视觉体验里程碑：因果松动蝴蝶效应 `HARD → SOFT → FREE` + 总览首尾对称留白 + 原生 Top Layer 防 `2147483647` 浮标穿模 + 桌面宽屏顶栏快切栏 CSS Grid 4 联修复；已发布 `main` / 前后端规则哈希与 `2.0.0`–`2.0.3` 比特级一致：`__CANON_ASSET_RULES__` = `2c717487fea9a54f...`，20 文件 `__CANON_SERVER_RULES__` = `8dda7ffd6b992978...`；250 组 / 2,349 项单测 + 5 套离线 E2E 100% 全绿，免 `--server`、免重启容器）**：在 `2.0.3` 基线上零服务端改动落地 4 大纯前端升级：① 新建纯域模块 `src/core/domain/causal-erosion.ts` 实现「因果松动（`causal` 默认 / `strict` / `sandbox`→`FREE`）」三档主线策略与双层防误触/防漏触引擎，全链路 7 子系统同步消费有效级别、正文 GM 与盲玩态 100% 零剧透、`ManualRecord.afterContentHash` 删楼/重随/切分支确定性回滚、旧档 0 漂移 `stateHash`、三级暗/亮阶梯与 0 费用 4 键覆写及有界（`<= 5` 批）0 静默扣费旧档补算弹窗；② `overview-window.ts`/`overview-lane.ts` 全链路 9 处贯通对称 `edgePad`，根治 `1440/768/390/320` 四视口首尾半卡裁切（实测左右均 `16.5px`）；③ 新建 `src/core/ui/top-layer.ts` 原生 `popover="manual"` Top Layer 顶层隔离（含 LIFO 栈顶重推与 `2147483640..2147483647` 优雅降级）接入 6 大非 `<dialog>` 弹层，彻底压制 `z-index: 2147483647` 外置角色卡浮标；④ 修复 `style.css` 在桌面宽屏（`>= 1031px`）及短横屏挂载 `.cg-ws-slot` 时的 Grid 全状态行数分支（普通 4 行 / `.cg-diagram` 5 行 / `.cg-source:empty` 3&4 行 / `.cg-focus-mode` 2 行 / `.wo-focus` 1 行 + `.cn-bar` 防遮挡护栏），同步在 `docs/USER_GUIDE_ZH.md` 与 `docs/HOW_IT_WORKS_ZH.md` 增量补注纯 Markdown 说明。
+**2026-12-21　·　世界织机 `2.2.0`（本地特性分支 `feat/world-convergence` 候选收官 · 100% 纯前端 `M24 ～ M28.8` 大满贯：实体时序切片与 7 页签提速 + 独立懒加载 Three.js 真 3D 时空流管 + 全局母世界库与 8 世界汇流合成 + 跨界涟漪与热/温/冷分层调度 + 时间穿越/回到过去/死亡回归纪元屏障 + PR 全屏多世界对轨工作台 + 一本多界按分组 0 费用拆轨 + 零文风侵入「扮演倾向」实验开关 + 统一宽屏设置中心与 7 步全新存档教程走查对齐；双规则哈希与 `2.0.0`–`2.1.0` 比特级一致：`__CANON_ASSET_RULES__` = `2c717487fea9a54f...`，20 文件 `__CANON_SERVER_RULES__` = `8dda7ffd6b992978...`；`dist/index.js` 零 Three.js、270 组 / 2,518 项单测全绿、免 `--server`、免重启容器）**：在稳定基线 `v2.1.0`（`5f03f8d`）拉出的独立分支 `feat/world-convergence` 上零服务端改动完成 M24–M28.8 全部交付，并完成 7 步全新存档无头 Playwright 真浏览器走查、重截过期入口图、新建 `docs/SPACETIME_AND_MULTIWORLD_ZH.md`（篇三）及全量技术文档对齐，同步热装至本机隔离测试专号（未推远端、未打 Tag、未动 `main` 与本机主力游玩号）。
 
-## 下一对话接班速览（截至 `v2.1.0`）
+## 下一对话接班速览（截至 `v2.2.0` 本地候选）
 
 - **当前基线与原则**：
-  - 仓库与公开订阅分支 `main`、开发分支 `codex/canon-2-phase1` 与附注标签 `v2.1.0` 全部对齐；本机 Luker 两套扩展目录与服务端插件 `canon-memory` 均已对齐至 `2.1.0`（纯前端更新，免 `--server`、免重启）且双规则哈希与 `2.0.0`–`2.0.3` 100% 一致（`__CANON_ASSET_RULES__ = 2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`，20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`）。
+  - 公开订阅分支 `main`、开发分支 `codex/canon-2-phase1` 与标签 `v2.1.0` 仍保持 `5f03f8d` 稳定基线未动；本地特性分支 `feat/world-convergence` 已收齐 `v2.2.0`（M24–M28.8 + 7 步全新存档走查文档/截图对齐 + 270 组/2,518 项单测全绿），待用户明确拍板后再合入 `main` 并打 `v2.2.0` 标签发布。
+  - 双规则哈希与 `2.0.0`–`2.1.0` 100% 比特级一致（`__CANON_ASSET_RULES__ = 2c717487fea9a54f7bd6c7c9e6545eb47d964b674b4ac9417267f4821b6cf4ea`，20 文件 `__CANON_SERVER_RULES__ = 8dda7ffd6b992978e9edeea475a5dd1bc566dc2d11766a642d908c62614fa721`），纯前端免 `--server`、免重启容器；手工同步时务必一并带上 `dist/spacetime-3d.mjs`。
   - **公开 Google Docs 五标签页图文手册（供后续原位自动同步）**：
     - 公开文档 ID：`1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs`
     - 公开阅读链接：`https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0`
@@ -34,6 +35,7 @@
   - **`2.0.2`（纯前端关系网大图 60 FPS HTML5 `<canvas>` 2D 高性能渲染引擎）**：超过 240 节点或 450 连线自动切换 `<canvas>` 2D 渲染（`.cn-stage` DOM 降至 5 个），小图维持 SVG 零回归；1,824 事件（3,645 节点 / 9,898 连线）锁满 60.0 FPS（16.67 ms 端到端 rAF），精确 AABB 0 叠字/0 裁切 LOD 标签与双规则哈希比特一致。
   - **`2.0.3`（纯前端五大交互体验升级 + 31 张真酒馆一步一图倒金字塔手册）**：7 大窗口顶栏「一键工作台快切栏」、世界线总览连续像素虚拟横向卷轴 + 加粗抓手滑块 + 高 `z-index` 防水印穿模、未启用默认隐藏输入栏横栏 + 酒馆左下角魔棒快捷入口、`#ce-hub` 与状态条 `NSFW 免打扰` 双向同步及 1 键关闭胶囊，以及 28 张真酒馆一步一图 + 3 张流程图倒金字塔手册重排与五标签页 Google Docs 原位同步。
   - **`2.1.0`（纯前端因果松动蝴蝶效应 + 总览首尾对称留白 + 原生 Top Layer 防穿模 + 桌面快切栏网格 4 联修复）**：`HARD` 主线支持「因果松动（默认）/ 严格必达 / 自由沙盒（`FREE`）」三档策略与双层防误触/防漏触逐级降权（`HARD → SOFT → FREE`）、7 子系统全同步、盲玩与正文 GM 零剧透、`ManualRecord.afterContentHash` 确定性回滚、0 静默扣费旧档补算；总览对称 `edgePad` 四视口实测 `16.5px` 零裁切；`top-layer.ts` 原生 `popover="manual"` 压制 `z-index: 2147483647` 角色卡浮标；彻底修复宽屏挂载快切栏后 `.cg-diagram` 撑空压扁与 `.cg-focus-mode` / `.wo-focus` 塌陷 4 联回归。
+  - **`2.2.0`（本地分支 `feat/world-convergence` 候选收官 · M24–M28.8 纯前端时空与多世界套件）**：M24 实体时序切片/组织成长台账与 7 页签提速；M25 独立懒加载 Three.js `dist/spacetime-3d.mjs` 真 3D 时空流管与 2D 光学截面星盘；M26 全局母世界包库与多世界交叉合成（汇流前隔离 + 中途并入无损兼容）；M27 跨界涟漪、8 世界热/温/冷分层调度与跨纪年快捷对齐；M28 时间穿越（迷雾编年史）与回到过去/死亡回归（聊内纪元屏障 + 3D 回溯残影与试错短管）；M28.5 全站统一命名「世界书解析」+ PR 式全屏多世界对轨工作台（Ω 折叠 + 局部变速）；M28.6 一本多界按分组 0 费用拆轨；M28.7 零文风侵入默认关闭「扮演倾向」实验开关；M28.8 瘦身扩展抽屉与宽屏 Top Layer 设置中心统一同步 + 7 步全新存档走查手册/截图全量对齐。
 - **第二阶段前瞻与待观察方向**：
   - 物理手机真机触控体验验证与窄屏手势微调；
   - Windows 原生 PostgreSQL / 云 PG（Neon / Supabase）真实环境 `check-server-db.mjs` + 原版 SillyTavern 5 接口实测；

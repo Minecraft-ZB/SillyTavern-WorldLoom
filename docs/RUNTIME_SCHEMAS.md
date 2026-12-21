@@ -1,15 +1,17 @@
 # Canon Engine — persistent and model-response schemas
 
-These runtime schemas are separate from the authored pack schema (`schemas/canon-pack.schema.json`, version `1.0.0`, unchanged). Source of truth: `src/runtime/types.ts`, `src/domain/types.ts` and `schemas/runtime/*.schema.json`.
+These runtime schemas are separate from the authored pack schema (`schemas/canon-pack.schema.json`, `schema_version: "2.0.0"`, unchanged across `v2.0.0`–`v2.2.0`). Source of truth: `src/core/runtime/types.ts`, `src/core/domain/types.ts` and `schemas/runtime/*.schema.json`.
 
 ## 1. Where data lives
 
 | Location | Owner | Content |
 | --- | --- | --- |
-| `chat_metadata.canonEngine` (saved inside the ST chat file) | Canon Engine | The whole campaign: pinned pack snapshot + hash, binding, bootstrap seed, interpretations, active ledger projection, plans, coverage manifests, journal, recovery state, UI preferences |
+| `chat_metadata.canonEngine` (saved inside the ST chat file) | Canon Engine | The whole campaign: pinned pack snapshot + hash, binding, bootstrap seed, interpretations, active ledger projection, plans, coverage manifests, journal, recovery state, UI preferences, `livingWorld`, `worldProfileId`, `worldBaseline`, `hardAnchorPolicy`, `convergence`, `orgGrowth`, and `timeTravel` epoch barriers |
 | `message.extra.canonEngine` (and `swipe_info[i].extra.canonEngine`) | Canon Engine | `{ mid, vid, commitId? }` — opaque message id, variant id, accepting commit |
-| `extension_settings.canonEngine` | Canon Engine | Global preferences: analysis connection profile and extra request parameters, reply length, scene grouping, follow Horae time, limits, timeouts, budget, task temperature, debug, UI language, default inspector state |
+| `extension_settings.canonEngine` | Canon Engine | Global preferences: analysis connection profile and extra request parameters, reply length, scene grouping, follow Horae time, limits, timeouts, budget, task temperature, debug, UI language, default inspector state, `worldProfiles`, `taskPrePrompt` (local-only), `livingMode` (`compliant` default / `living`), `alwaysShowEntryBar`, and `spacetime3d` view prefs |
 | `data/<user>/user/files/canon-pack-*.json` | Canon Engine | Pack library (imported packs; each chat still pins its own snapshot) |
+| IndexedDB `canon-mother-packs-v1` (per account) | WorldLoom (`v2.2.0`) | Global Mother World Pack Library (distinguishing single-world mother packs vs merged multi-world packs; content-hash deduplicated) |
+| IndexedDB `canon-semantic-vectors-v1` & `localStorage["canon-embed-secret.v1.<owner>"]` | WorldLoom (`v2.0.0+`) | Local quantized semantic vector cache and browser-only embedding API key (never written to chat, exports, or PG) |
 | `localStorage["canonEngine.writer.<sessionId>"]` | Canon Engine | Single-writer heartbeat for this browser profile only (not authoritative data) |
 
 Nothing else is written. Unrelated metadata and other extensions' fields are preserved. Because the campaign is inside the chat file, ordinary ST chat backup/export preserves it; browser storage is never the only copy.

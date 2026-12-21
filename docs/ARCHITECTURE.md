@@ -8,7 +8,14 @@ of its own (`src/hosts/web`) — implements
 store) and `ModelPort` (analysis tasks and story drafts), and uses the core only through `src/core/index.ts`.
 `scripts/check-boundary.mjs` (run by `npm run build` and `npm test`) fails the build when the core imports a host or
 uses a host global, or a host reaches past the core's entry point. `npm run build` also bundles the core alone as
-`dist/canon-core.mjs`.
+`dist/canon-core.mjs`, the pack linter as `dist/canon-lint.mjs`, and (since `v2.2.0`) the lazy-loaded Three.js 3D
+Spacetime Conduit engine as a separate chunk `dist/spacetime-3d.mjs` (kept strictly out of `dist/index.js`, so opening
+SillyTavern without entering 3D Spacetime incurs 0 KB bundle overhead and 0 WebGL contexts).
+
+> **WorldLoom `v2.1.0`–`v2.2.0` architectural additions**:
+> - **Pure domain extensions (`src/core/domain/`)**: Causal Erosion (`causal-erosion.ts`: `HARD → SOFT → FREE` 2-layer erosion engine), multi-world convergence weaver (`world-convergence.ts`, `world-ripples.ts`: up to 8 worlds with pre-convergence isolation, cross-world impact ripples, and tiered Hot/Warm/Cold scheduling), and epoch-safe time travel / rewind barriers (`time-travel.ts`).
+> - **Core runtime & UI (`src/core/runtime/`, `src/core/ui/`, `src/spacetime3d/`)**: temporal entity snapshots & org growth ledger (`entity-slice.ts`), native Top Layer promotion (`top-layer.ts`), 60 FPS Canvas 2D large-graph renderer (`network-canvas.ts`), and lazy-loaded Three.js 3D Spacetime Conduit + 2D Optical Cross-Section Disc (`spacetime-model.ts`, `src/spacetime3d/*`, supporting Ω bends, local speed segments, ripple pulses, and rewind/death-loop ghost conduits).
+> - **SillyTavern host UI (`src/hosts/sillytavern/`)**: Global Workspace Switcher (`workspace-nav.ts`), slimmed extension drawer & shared Top Layer wide settings modal (`#ce-settings-panel`), global IndexedDB Mother World Pack Library (`mother-pack-store.ts`), Multi-World Convergence Forge (`world-convergence-ui.ts`), fullscreen Premiere-style NLE Aligner (`world-aligner-nle.ts`), 0-cost One-Book Multi-World Group Splitter (`atlas-multiworld-split.ts`), and default-off zero-style-intrusion `livingMode` impulse toggle (`living-impulse.ts`).
 
 ```mermaid
 flowchart LR
