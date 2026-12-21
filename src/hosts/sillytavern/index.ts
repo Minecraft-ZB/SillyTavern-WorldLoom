@@ -104,6 +104,9 @@ export function closeChatDialogs() {
   const mon = document.querySelector<HTMLDialogElement>('#ce-monitor');
   mon?.close?.();
   mon?.remove();
+  const sp = document.querySelector<HTMLDialogElement>('#ce-settings-panel');
+  sp?.close?.();
+  sp?.remove();
 }
 
 function scheduleReconcile(reason: string) {

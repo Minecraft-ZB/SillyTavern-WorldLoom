@@ -12,7 +12,8 @@ export type WorkspaceTarget =
   | 'vector'
   | 'preset'
   | 'prompts'
-  | 'convergence';
+  | 'convergence'
+  | 'settings';
 
 export type WorkspaceCurrent = WorkspaceTarget | 'workshop';
 
@@ -39,6 +40,7 @@ export const MORE_WORKSPACE_ITEMS: readonly WorkspaceNavItem[] = [
   { id: 'preset', zh: '后台预设', en: 'Preset', requiresEnabled: false },
   { id: 'prompts', zh: '提示词管理中心', en: 'Prompts', requiresEnabled: false },
   { id: 'convergence', zh: '多世界合成', en: 'Multi-World', requiresEnabled: false },
+  { id: 'settings', zh: '设置', en: 'Settings', requiresEnabled: false },
 ];
 
 const ALL_ITEMS_BY_ID = new Map<WorkspaceTarget, WorkspaceNavItem>(

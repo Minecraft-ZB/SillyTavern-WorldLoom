@@ -1,5 +1,5 @@
 /* Canon Engine • shared palette, scoped to the extension. */
-:where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset){
+:where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-vector-recall,#ce-task-preset){
   --ce-bg:#101116; --ce-panel:#181a22; --ce-card:#1d202b; --ce-raised:#282b39;
   --ce-line:#353947; --ce-border:#484c60; --ce-ink:#f4f5fa; --ce-muted:#b0b5c9;
   --ce-accent:#b8b5ff; --ce-on:#201b46; --ce-selected:#333251; --ce-control:#13151d;
@@ -7,10 +7,10 @@
   --ce-backdrop:rgba(6,8,16,.68); --ce-shadow:rgba(0,0,0,.5); --ce-id-body:#e5a94c; --ce-id-mind:#d473b8; --ce-scheme:dark; --ce-font:system-ui,"Segoe UI","Microsoft YaHei",sans-serif;
   font-family:var(--ce-font); color-scheme:var(--ce-scheme, dark); text-shadow:none; accent-color:var(--ce-accent);
 }
-:is(.canon-status,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset) :is(button,summary,select,input,textarea,[tabindex]):focus-visible{
+:is(.canon-status,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-vector-recall,#ce-task-preset) :is(button,summary,select,input,textarea,[tabindex]):focus-visible{
   outline:2px solid var(--ce-accent);outline-offset:-2px;
 }
-:is(.canon-status,#canon-engine-settings,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset) :is(button,summary,select){
+:is(.canon-status,#canon-engine-settings,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-vector-recall,#ce-task-preset) :is(button,summary,select){
   touch-action:manipulation;cursor:pointer;
 }
 .ce-symbol{display:block;flex:none;width:18px;height:18px;pointer-events:none}
@@ -22,8 +22,8 @@
   font:13px/1.45 var(--ce-font);container:canon-strip / inline-size;min-width:0;max-width:100%;box-sizing:border-box;flex-shrink:0;
 }
 /* Automatic Light Theme palette (explicit [data-ce-theme="light"] / [data-theme="light"] or OS prefers-color-scheme: light). */
-:root[data-ce-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset),
-:root[data-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset){
+:root[data-ce-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-vector-recall,#ce-task-preset),
+:root[data-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-vector-recall,#ce-task-preset){
   --ce-bg:#f4f6fa; --ce-panel:#ffffff; --ce-card:#f7f9fc; --ce-raised:#ebeef5;
   --ce-line:#d3dae6; --ce-border:#b6c0d4; --ce-ink:#181c26; --ce-muted:#4d566b;
   --ce-accent:#4f46e5; --ce-on:#ffffff; --ce-selected:#e7e8fe; --ce-control:#ffffff;
@@ -32,7 +32,7 @@
   --ce-scheme:light; color-scheme:light;
 }
 @media (prefers-color-scheme: light){
-  :root:not([data-ce-theme="dark"]):not([data-theme="dark"]) :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset){
+  :root:not([data-ce-theme="dark"]):not([data-theme="dark"]) :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-settings-panel,#ce-vector-recall,#ce-task-preset){
     --ce-bg:#f4f6fa; --ce-panel:#ffffff; --ce-card:#f7f9fc; --ce-raised:#ebeef5;
     --ce-line:#d3dae6; --ce-border:#b6c0d4; --ce-ink:#181c26; --ce-muted:#4d566b;
     --ce-accent:#4f46e5; --ce-on:#ffffff; --ce-selected:#e7e8fe; --ce-control:#ffffff;
@@ -10352,7 +10352,7 @@ dialog#ce-task-preset {
   background: color-mix(in srgb, var(--ce-bg) 72%, var(--ce-panel));
   border: 1px solid var(--ce-line);
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -10373,21 +10373,21 @@ dialog#ce-task-preset {
   box-shadow: none;
   transition: background-color .14s ease, color .14s ease, border-color .14s ease;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn:hover:not(:disabled) {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-btn:hover:not(:disabled) {
   background: var(--ce-raised);
   color: var(--ce-ink);
   border-color: var(--ce-line);
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn.is-active,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn[aria-current="page"],
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-btn.is-active {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-btn.is-active,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-btn[aria-current="page"],
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-more-btn.is-active {
   background: var(--ce-selected);
   color: var(--ce-accent);
   border-color: color-mix(in srgb, var(--ce-accent) 55%, var(--ce-line));
   font-weight: 700;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn.is-disabled,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn:disabled {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-btn.is-disabled,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-btn:disabled {
   opacity: .42;
   cursor: not-allowed;
 }
@@ -10417,7 +10417,7 @@ dialog#ce-task-preset {
   flex-direction: column;
   gap: 2px;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-more-item {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -10437,32 +10437,32 @@ dialog#ce-task-preset {
   cursor: pointer;
   box-shadow: none;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item:hover:not(:disabled) {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-more-item:hover:not(:disabled) {
   background: var(--ce-raised);
   border-color: var(--ce-line);
   color: var(--ce-ink);
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item.is-active,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item[aria-current="page"] {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-more-item.is-active,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-more-item[aria-current="page"] {
   background: var(--ce-selected);
   color: var(--ce-accent);
   border-color: color-mix(in srgb, var(--ce-accent) 45%, var(--ce-line));
   font-weight: 700;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item.is-disabled,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item:disabled {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-more-item.is-disabled,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-more-item:disabled {
   opacity: .42;
   cursor: not-allowed;
 }
 .ce-ws-select,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-select {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-select {
   display: none;
 }
 #ce-checkup .ce-ck-brand {
   margin-right: auto;
 }
 @media (max-width: 1120px) {
-  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn {
+  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-btn {
     padding: 0 7px;
     font-size: 12px;
   }
@@ -10471,7 +10471,8 @@ dialog#ce-task-preset {
   .ce-ws-desktop {
     display: none;
   }
-  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-select {
+  .ce-ws-nav .ce-ws-select,
+  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-select {
     display: inline-flex;
     align-items: center;
     width: auto;
@@ -10535,7 +10536,8 @@ dialog#ce-task-preset {
   }
 }
 @media (max-width: 480px) {
-  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-select {
+  .ce-ws-nav .ce-ws-select,
+  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-select {
     max-width: 118px;
     font-size: 12.5px;
     padding: 3px 18px 3px 7px;
@@ -10579,7 +10581,8 @@ dialog#ce-task-preset {
   }
 }
 @media (max-width: 360px) {
-  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-select {
+  .ce-ws-nav .ce-ws-select,
+  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence, #ce-settings-panel) .ce-ws-nav .ce-ws-select {
     max-width: 102px;
     font-size: 12px;
     padding: 3px 14px 3px 6px;
@@ -17515,6 +17518,220 @@ dialog#ce-atlas-split::backdrop {
     flex-wrap: wrap;
   }
   #ce-atlas-split .as-receipt-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* =========================================================================
+ * M28.8 Unified Settings Center (#ce-settings-panel) & Slim Extension Drawer
+ * Semantic tokens + color-mix only (dark & light auto-inherit from root tokens)
+ * ========================================================================= */
+#canon-engine-settings .canon-drawer-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-color: color-mix(in srgb, var(--ce-accent) 36%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-panel) 92%, var(--ce-selected));
+}
+#canon-engine-settings .canon-drawer-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+#canon-engine-settings .canon-drawer-status-text {
+  color: var(--ce-ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+#canon-engine-settings .canon-drawer-pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-raised);
+  color: var(--ce-muted);
+}
+#canon-engine-settings .canon-drawer-pill.is-ok {
+  border-color: color-mix(in srgb, var(--ce-good) 45%, var(--ce-line));
+  background: var(--ce-ok);
+  color: var(--ce-good);
+}
+#canon-engine-settings .canon-drawer-pill.is-warn {
+  border-color: color-mix(in srgb, var(--ce-caution) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 14%, var(--ce-panel));
+  color: var(--ce-caution);
+}
+#canon-engine-settings .canon-drawer-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#canon-engine-settings .canon-btn-primary {
+  background: var(--ce-accent);
+  border-color: var(--ce-accent);
+  color: var(--ce-on);
+  font-weight: 600;
+}
+#canon-engine-settings .canon-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-accent) 86%, var(--ce-ink));
+  border-color: var(--ce-accent);
+  color: var(--ce-on);
+}
+#canon-engine-settings .canon-drawer-full {
+  padding: 8px 10px;
+}
+#canon-engine-settings .canon-drawer-full-sum {
+  font-size: 13px;
+  color: var(--ce-muted);
+}
+#canon-engine-settings .canon-drawer-full[open] > .canon-drawer-full-sum {
+  color: var(--ce-accent);
+}
+#canon-engine-settings .canon-drawer-full-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+dialog#ce-settings-panel {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(980px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  height: min(88dvh, 860px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--ce-border);
+  border-radius: 16px;
+  background: var(--ce-bg);
+  color: var(--ce-ink);
+  box-shadow: 0 24px 64px var(--ce-shadow);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+dialog#ce-settings-panel[open] {
+  display: flex;
+  flex-direction: column;
+}
+#ce-settings-panel::backdrop {
+  background: var(--ce-backdrop);
+  backdrop-filter: blur(4px);
+}
+#ce-settings-panel * {
+  box-sizing: border-box;
+}
+#ce-settings-panel [hidden] {
+  display: none !important;
+}
+#ce-settings-panel .sp-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ce-line);
+  background: var(--ce-panel);
+}
+#ce-settings-panel .sp-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#ce-settings-panel .sp-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ce-ink);
+  white-space: nowrap;
+}
+#ce-settings-panel .sp-title svg {
+  color: var(--ce-accent);
+}
+#ce-settings-panel .sp-ws-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+#ce-settings-panel .sp-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+}
+#ce-settings-panel .sp-close:hover {
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+  color: var(--ce-accent);
+}
+#ce-settings-panel .sp-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 18px 20px;
+}
+#ce-settings-panel .sp-body {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+#ce-settings-panel .canon-wp-row,
+#ce-settings-panel .canon-vec-row,
+#ce-settings-panel .canon-preset-row {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+}
+#ce-settings-panel .canon-wp-row.is-multi,
+#ce-settings-panel .canon-vec-row.is-on,
+#ce-settings-panel .canon-preset-row.is-on {
+  border-color: color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-selected) 55%, var(--ce-card));
+}
+
+@media (max-width: 760px) {
+  dialog#ce-settings-panel {
+    width: calc(100vw - 12px);
+    max-width: calc(100vw - 12px);
+    height: calc(100dvh - 12px);
+    max-height: calc(100dvh - 12px);
+    border-radius: 12px;
+  }
+  #ce-settings-panel .sp-head {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  #ce-settings-panel .sp-scroll {
+    padding: 10px 12px 16px;
+  }
+  #canon-engine-settings .canon-drawer-actions {
     grid-template-columns: minmax(0, 1fr);
   }
 }

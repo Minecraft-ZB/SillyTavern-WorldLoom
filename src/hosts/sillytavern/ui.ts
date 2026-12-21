@@ -1119,6 +1119,7 @@ function closeActiveWorkspaces(except?: WorkspaceTarget) {
   }
   if (except !== 'prompts') document.getElementById('ce-prompts')?.remove();
   if (except !== 'convergence') closeWorldConvergenceModal();
+  if (except !== 'settings') closeSettingsPanel();
 }
 
 export function switchWorkspace(target: WorkspaceTarget, from?: WorkspaceCurrent) {
@@ -1147,6 +1148,7 @@ export function switchWorkspace(target: WorkspaceTarget, from?: WorkspaceCurrent
   else if (target === 'preset') openTaskPresetPanel();
   else if (target === 'prompts') openPrompts(H, E, getSettings);
   else if (target === 'convergence') openConvergencePanel();
+  else if (target === 'settings') openSettingsPanel();
 }
 
 function isMultiCardGroupChat(): boolean {
@@ -1351,12 +1353,14 @@ function openVectorPanel(){
   }).catch(e=>reportError('vector-recall',e));
 }
 function refreshTaskPresetRow(){
-  const row=document.querySelector<HTMLElement>('#canon-engine-settings .canon-preset-row');
-  if(!row)return;
+  const rows=document.querySelectorAll<HTMLElement>('#canon-engine-settings .canon-preset-row, #ce-settings-panel .canon-preset-row');
+  if(!rows.length)return;
   const tp=taskPresetSummary(getSettings().taskPrePrompt);
-  row.classList.toggle('is-on',tp.enabled);
-  const summaryEl=row.querySelector<HTMLElement>('[data-tp-summary]');
-  if(summaryEl)summaryEl.textContent=tp.text;
+  for(const row of rows){
+    row.classList.toggle('is-on',tp.enabled);
+    const summaryEl=row.querySelector<HTMLElement>('[data-tp-summary]');
+    if(summaryEl)summaryEl.textContent=tp.text;
+  }
 }
 function openTaskPresetPanel(){
   syncHostTheme();
@@ -2502,9 +2506,24 @@ function mountSettings() {
   }
 }
 
-function renderSettings() {
-  const body = document.querySelector('#canon-engine-settings .canon-settings-body') as HTMLElement | null;
-  if (!body) return;
+function livingModeFieldHtml(livingMode: LivingMode, isEn: boolean, quick = false): string {
+  const label = isEn ? 'Roleplay impulse' : '扮演倾向';
+  const hint = isEn
+    ? 'Off by default; subtly nudges character stance behind the scenes without affecting your prose preset, toggle off anytime'
+    : '默认关闭；开启后在幕后随机微调角色倾向，不影响文风预设，随时可关';
+  return field(
+    label,
+    '',
+    `<select class="text_pole" data-set="livingMode"${quick ? ' data-living-quick="1"' : ''} aria-label="${esc(label)}">` +
+      `<option value="compliant" ${livingMode === 'compliant' ? 'selected' : ''}>${isEn ? 'Compliant' : '顺从配合'}</option>` +
+      `<option value="natural" ${livingMode === 'natural' ? 'selected' : ''}>${isEn ? 'Natural (experimental)' : '自然活人（实验）'}</option>` +
+    `</select>`,
+    esc(hint),
+  );
+}
+
+/** Single-source-of-truth HTML renderer shared by the extension drawer foldout and `#ce-settings-panel`. */
+export function renderSettingsBodyHtml(): string {
   const camp = E.campaign();
   const s = getSettings();
   const hd = HoraeAdapter.diagnose();
@@ -2617,17 +2636,7 @@ function renderSettings() {
       `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
       esc(anchorPolicyDesc(defAnchorPolicy)),
     ) +
-    field(
-      settingsEn ? 'Roleplay impulse' : '扮演倾向',
-      '',
-      `<select class="text_pole" data-set="livingMode" aria-label="${settingsEn ? 'Roleplay impulse' : '扮演倾向'}">` +
-        `<option value="compliant" ${defLivingMode === 'compliant' ? 'selected' : ''}>${settingsEn ? 'Compliant' : '顺从配合'}</option>` +
-        `<option value="natural" ${defLivingMode === 'natural' ? 'selected' : ''}>${settingsEn ? 'Natural (experimental)' : '自然活人（实验）'}</option>` +
-      `</select>`,
-      esc(settingsEn
-        ? 'Off by default; subtly nudges character stance behind the scenes without affecting your prose preset, toggle off anytime'
-        : '默认关闭；开启后在幕后随机微调角色倾向，不影响文风预设，随时可关'),
-    ) +
+    livingModeFieldHtml(defLivingMode, settingsEn, false) +
     check('factionBriefContext', s.factionBriefContext !== false, esc(t('settings.factionBriefContext')), 'settings.factionBriefContextHint') +
     check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindField() : '') +
     field(t('replyLength'), 'replyLengthTip', `<input type="text" class="text_pole" data-set="replyLength" value="${esc(String(s.replyLength || ''))}" placeholder="${esc(t('replyLengthPlaceholder'))}">`, t('replyLengthShort')) +
@@ -2661,21 +2670,181 @@ function renderSettings() {
     `<div class="canon-frow"><span class="canon-lbl">${t('uiLang')}</span><select class="text_pole canon-small" data-set="uiLang"><option value="zh" ${s.uiLang !== 'en' ? 'selected' : ''}>中文</option><option value="en" ${s.uiLang === 'en' ? 'selected' : ''}>English</option></select></div>`];
   category('高级设置','Advanced');
   out.push(`<details class="canon-card canon-adv"><summary class="canon-card-title">${t('advanced')} <span class="canon-sub">${t('advancedShort')}</span></summary>${adv.join('')}</details>`);
-  const expanded = [...body.querySelectorAll<HTMLDetailsElement>('details[data-section][open]')].map(x => x.dataset.section);
-  const advanced = !!body.querySelector('.canon-adv[open]');
-  const libOpen = !!body.querySelector('details.canon-lib[open]');
   // The development lab never receives the current chat, settings or credentials.
-  if (!memoryBinding() && ['localhost', '127.0.0.1'].includes(location.hostname)) {
+  if (!memoryBinding() && typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname)) {
     out.push('<details class="canon-note"><summary>世界织机 2.0 · 隔离试验</summary>' +
       '<p>仅供本机开发测试。先运行 npm run v2:lab，再打开码头样例。使用模拟请求，不读取当前聊天。</p>' +
       '<a href="http://127.0.0.1:18762/" target="_blank" rel="noopener noreferrer">打开记忆试验</a></details>');
   }
-  body.innerHTML = out.join('');
-  for (const section of body.querySelectorAll<HTMLDetailsElement>('details[data-section]')) {
-    if (expanded.includes(section.dataset.section) || (section.dataset.section === 'secModel' && !profileOk)) section.open = true;
+  return out.join('');
+}
+
+function captureDetailsState(root: HTMLElement | null) {
+  if (!root) return { expanded: [] as (string | undefined)[], advanced: false, libOpen: false };
+  return {
+    expanded: [...root.querySelectorAll<HTMLDetailsElement>('details[data-section][open]')].map((x) => x.dataset.section),
+    advanced: !!root.querySelector('.canon-adv[open]'),
+    libOpen: !!root.querySelector('details.canon-lib[open]'),
+  };
+}
+
+function applyDetailsState(
+  root: HTMLElement,
+  state: { expanded: (string | undefined)[]; advanced: boolean; libOpen: boolean },
+  profileOk: boolean,
+  defaultOpenModel = false,
+) {
+  const firstOpen = defaultOpenModel && root.dataset.spInit !== '1';
+  for (const section of root.querySelectorAll<HTMLDetailsElement>('details[data-section]')) {
+    if (
+      state.expanded.includes(section.dataset.section)
+      || (section.dataset.section === 'secModel' && (!profileOk || firstOpen))
+    ) {
+      section.open = true;
+      section.setAttribute('open', '');
+    }
   }
-  if (advanced) body.querySelector('.canon-adv')?.setAttribute('open','');
-  if (libOpen) body.querySelector('details.canon-lib')?.setAttribute('open','');
+  if (state.advanced) {
+    const advEl = root.querySelector<HTMLDetailsElement>('.canon-adv');
+    if (advEl) { advEl.open = true; advEl.setAttribute('open', ''); }
+  }
+  if (state.libOpen) {
+    const libEl = root.querySelector<HTMLDetailsElement>('details.canon-lib');
+    if (libEl) { libEl.open = true; libEl.setAttribute('open', ''); }
+  }
+  if (defaultOpenModel) root.dataset.spInit = '1';
+}
+
+export function closeSettingsPanel(): void {
+  if (typeof document === 'undefined') return;
+  const dlg = document.getElementById('ce-settings-panel') as HTMLDialogElement | null;
+  if (!dlg) return;
+  try {
+    if (dlg.open && typeof dlg.close === 'function') dlg.close();
+  } catch { /* ignore */ }
+  dlg.remove?.();
+}
+
+export function openSettingsPanel(): HTMLDialogElement | null {
+  syncHostTheme();
+  if (typeof document === 'undefined' || !document.body) return null;
+  let dlg = document.getElementById('ce-settings-panel') as HTMLDialogElement | null;
+  if (!dlg) {
+    const isEn = getLang() === 'en';
+    const titleText = isEn ? 'WorldLoom · Settings' : '世界织机 · 设置';
+    dlg = document.createElement('dialog') as HTMLDialogElement;
+    dlg.id = 'ce-settings-panel';
+    dlg.className = 'ce-settings-panel';
+    dlg.setAttribute('aria-label', titleText);
+    dlg.innerHTML = `<header class="sp-head">
+        <div class="sp-head-left">
+          <b class="sp-title">${symbol('prompts')}<span>${esc(titleText)}</span></b>
+        </div>
+        <div class="ce-ws-slot sp-ws-slot"></div>
+        <button type="button" class="sp-close" data-sp-act="close" aria-label="${esc(isEn ? 'Close' : '关闭')}">${symbol('close')}</button>
+      </header>
+      <div class="sp-scroll">
+        <div class="canon-settings-body sp-body"></div>
+      </div>`;
+    dlg.addEventListener('click', (ev) => {
+      if (ev.target === dlg) {
+        closeSettingsPanel();
+        return;
+      }
+      const closeBtn = (ev.target as HTMLElement | null)?.closest?.('[data-sp-act="close"]');
+      if (closeBtn) {
+        closeSettingsPanel();
+        return;
+      }
+      void onSettingsClick(ev);
+    });
+    dlg.addEventListener('change', onSettingsChange);
+    dlg.addEventListener('cancel', (ev) => {
+      ev.preventDefault?.();
+      closeSettingsPanel();
+    });
+    document.body.appendChild(dlg);
+    installTips();
+  }
+  const wsSlot = dlg.querySelector<HTMLElement>('.sp-ws-slot');
+  if (wsSlot) mountWorkspaceNav(wsSlot, 'settings');
+  renderSettings();
+  if (!dlg.open) {
+    if (typeof dlg.showModal === 'function') {
+      try { dlg.showModal(); } catch { dlg.setAttribute('open', ''); }
+    } else {
+      dlg.setAttribute('open', '');
+    }
+  }
+  return dlg;
+}
+
+function renderDrawerQuickHtml(): string {
+  const camp = E.campaign();
+  const s = getSettings();
+  const isEn = getLang() === 'en';
+  const profileOk = !!s.taskProfileId;
+  const livingMode: LivingMode = normalizeLivingMode(s.livingMode);
+  const chatStatus = !H.chatId()
+    ? (isEn ? 'No chat open' : '未打开聊天')
+    : camp?.enabled
+      ? `${isEn ? 'Enabled' : '已启用'} · ${E.packInfo()?.title || (isEn ? 'Active pack' : '当前历史包')}`
+      : camp
+        ? (isEn ? 'Paused (bound)' : '已暂停（已绑定）')
+        : (isEn ? 'Unbound chat' : '本局未启用');
+  const profileBadge = profileOk
+    ? `<span class="canon-drawer-pill is-ok">${isEn ? 'Analysis ready' : '分析连接已就绪'}</span>`
+    : `<span class="canon-drawer-pill is-warn">${isEn ? 'Pick analysis connection' : '待选分析连接'}</span>`;
+  return `<div class="canon-card canon-drawer-quick">
+    <div class="canon-drawer-status">
+      <span class="canon-drawer-status-text" title="${esc(chatStatus)}">${esc(chatStatus)}</span>
+      ${profileBadge}
+    </div>
+    <div class="canon-btns canon-drawer-actions">
+      <button type="button" class="menu_button canon-btn canon-btn-primary" data-act="open-settings-panel">${esc(isEn ? 'Open Settings Center (Wide)' : '打开设置中心（宽屏版）')}</button>
+      <button type="button" class="menu_button canon-btn" data-act="open-workspace">${esc(isEn ? 'Worldline Workspace' : '世界线工作台')}</button>
+    </div>
+    ${livingModeFieldHtml(livingMode, isEn, true)}
+  </div>`;
+}
+
+function renderSettings() {
+  const drawerBody = document.querySelector('#canon-engine-settings .canon-settings-body') as HTMLElement | null;
+  const panelDlg = document.getElementById('ce-settings-panel') as HTMLDialogElement | null;
+  const panelBody = panelDlg?.querySelector<HTMLElement>('.sp-body') ?? null;
+  if (!drawerBody && !panelBody) return;
+
+  const s = getSettings();
+  const profileOk = !!s.taskProfileId;
+  const isEn = getLang() === 'en';
+  const bodyHtml = renderSettingsBodyHtml();
+
+  if (drawerBody) {
+    const foldOpen = !!drawerBody.querySelector('details.canon-drawer-full[open]');
+    const innerPrev = drawerBody.querySelector<HTMLElement>('.canon-drawer-full-inner');
+    const innerState = captureDetailsState(innerPrev);
+    const foldSummary = isEn
+      ? 'Expand all settings here (synced with Workspace Settings)'
+      : '在此展开全部设置（与工作台「设置」同步）';
+    drawerBody.innerHTML = `${renderDrawerQuickHtml()}<details class="canon-card canon-drawer-full"${foldOpen ? ' open' : ''}><summary class="canon-card-title canon-drawer-full-sum">${esc(foldSummary)}</summary><div class="canon-drawer-full-inner"></div></details>`;
+    const innerNext = drawerBody.querySelector<HTMLElement>('.canon-drawer-full-inner');
+    if (innerNext) {
+      innerNext.innerHTML = bodyHtml;
+      applyDetailsState(innerNext, innerState, profileOk, false);
+    }
+  }
+
+  if (panelDlg && panelBody) {
+    const titleText = isEn ? 'WorldLoom · Settings' : '世界织机 · 设置';
+    panelDlg.setAttribute('aria-label', titleText);
+    const titleSpan = panelDlg.querySelector<HTMLElement>('.sp-title span');
+    if (titleSpan) titleSpan.textContent = titleText;
+    const panelState = captureDetailsState(panelBody);
+    panelBody.innerHTML = bodyHtml;
+    applyDetailsState(panelBody, panelState, profileOk, true);
+    const wsSlot = panelDlg.querySelector<HTMLElement>('.sp-ws-slot');
+    if (wsSlot) mountWorkspaceNav(wsSlot, 'settings');
+  }
 }
 
 /** An (i) icon; its text shows on hover, focus or tap (see installTips). */
@@ -2813,11 +2982,18 @@ async function onSettingsClick(ev: Event) {
   const file = document.getElementById('canon-engine-file') as HTMLInputElement;
   const libEntry = (): LibraryEntry | undefined => listLibrary()[Number(b.dataset.i)];
   try {
+    if (act === 'open-settings-panel') { openSettingsPanel(); return; }
+    if (act === 'open-workspace') {
+      closeSettingsPanel();
+      if (E.campaign()?.enabled) openGraph();
+      else openAtlasPanel();
+      return;
+    }
     if (act === 'prompts') { openPrompts(H,E,getSettings); return; }
-    if (act === 'studio') { studio(); return; }
-    if (act === 'guide') { guide?.open(); return; }
+    if (act === 'studio') { closeSettingsPanel(); studio(); return; }
+    if (act === 'guide') { closeSettingsPanel(); guide?.open(); return; }
     if (act === 'bridge') { openCardBridge(H,E,getSettings,refreshUi); return; }
-    if (act === 'convergence') { openConvergencePanel(); return; }
+    if (act === 'convergence') { closeSettingsPanel(); openConvergencePanel(); return; }
     if (act === 'vector-recall') { openVectorPanel(); return; }
     if (act === 'task-preset') { openTaskPresetPanel(); return; }
     if (act === 'copyValue') { if (await copyText(b.dataset.value || '')) b.textContent = t('copied'); return; }
@@ -2846,13 +3022,14 @@ async function onSettingsClick(ev: Event) {
         return;
       }
       packPreview = { label: `${e.title} v${e.version}`, pack: r.loaded, origin: parseOriginLabel(r.loaded.pack.calendar.origin_label), text: rawText };
+      closeSettingsPanel();
       openGraph();
     } else if (act === 'lib-del') {
       const e = libEntry(); if (!e) return;
       if (!await confirmDialog(`${t('libDelete')}: ${e.title} v${e.version}?${E.campaign()?.packHash === e.hash ? '\n\n' + t('libDeleteInUse') : '\n\n' + t('libDeleteOther')}`, t('libDelete'))) return;
       await removeFromLibrary(e);
-    } else if (act === 'graph') openGraph();
-    else if (act === 'inspect') toggleInspector(true);
+    } else if (act === 'graph') { closeSettingsPanel(); openGraph(); }
+    else if (act === 'inspect') { closeSettingsPanel(); toggleInspector(true); }
     else if (act === 'rebuild') { await E.reconcile('manual_rebuild'); toast('info', 'OK'); }
     else if (act === 'retry') await E.retry();
     else if (act === 'export') {
