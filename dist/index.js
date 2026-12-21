@@ -125738,7 +125738,7 @@ function createGuide(host2, engine2, a) {
     const camp = host2.getCampaign();
     let step2 = at ?? (camp?.enabled ? 5 : progress.get(key2) ?? 0);
     const state3 = camp ? camp.enabled ? "\u5DF2\u542F\u7528" : "\u5DF2\u6682\u505C" : "\u672A\u542F\u7528";
-    const address = "\u6269\u5C55 \u2192 \u4E16\u754C\u7EC7\u673A \u2192 \u672C\u5BF9\u8BDD";
+    const address = "\u6269\u5C55 \u2192 \u4E16\u754C\u7EC7\u673A \u2192 \u6253\u5F00\u8BBE\u7F6E\u4E2D\u5FC3\uFF08\u5BBD\u5C4F\u7248\uFF09 \u2192 \u672C\u5BF9\u8BDD";
     const scope2 = () => settings.guideMuted?.includes(key2);
     d.innerHTML = `<header><b>${symbol("workshop")} \u4E16\u754C\u7EC7\u673A\u5165\u95E8</b><span>${state3}</span>
       <button data-guide="close" aria-label="\u5173\u95ED\u6559\u7A0B">${symbol("close")}</button></header>
@@ -151755,17 +151755,16 @@ function isMultiCardGroupChat() {
     const c = ctx();
     if (!c) return false;
     if (c.groupId) return true;
-    if (c.this_chid == null && c.selected_group) return true;
+    if (c.selected_group) return true;
   } catch {
   }
   return false;
 }
-function isNonSingleCardChat() {
-  if (isMultiCardGroupChat()) return true;
+function isNoCharacterChatOpen() {
+  if (isMultiCardGroupChat()) return false;
   try {
     const c = ctx();
     if (!c) return false;
-    if (c.selected_group) return true;
     if (!H2?.chatId?.() && c.this_chid == null && c.characterId == null) return true;
   } catch {
   }
@@ -151775,6 +151774,9 @@ function wandMenuBadge() {
   const isEn3 = getLang() === "en";
   if (isMultiCardGroupChat()) {
     return { state: "group", text: isEn3 ? "Group N/A" : "\u7FA4\u804A\u4E0D\u652F\u6301" };
+  }
+  if (isNoCharacterChatOpen()) {
+    return { state: "unbound", text: isEn3 ? "No chat" : "\u672A\u9009\u89D2\u8272" };
   }
   const camp = E?.campaign?.();
   const st = E?.status;
@@ -151800,8 +151802,13 @@ function collapseExtensionsMenu() {
 }
 function activateWandMenuItem() {
   collapseExtensionsMenu();
-  if (isNonSingleCardChat()) {
+  if (isMultiCardGroupChat()) {
     toast("info", "\u4E16\u754C\u7EC7\u673A\u652F\u6301\u4EFB\u610F\u5355\u5F20\u89D2\u8272\u5361\uFF08\u542B\u591A NPC \u5927\u4E16\u754C\u5361\uFF09\uFF0C\u6682\u4E0D\u652F\u6301\u591A\u5361\u7FA4\u804A\uFF08Group Chat\uFF09");
+    return;
+  }
+  if (isNoCharacterChatOpen()) {
+    toast("info", getLang() === "en" ? "Please open a single character card chat first." : "\u8BF7\u5148\u6253\u5F00\u4E00\u5F20\u5355\u4EBA\u89D2\u8272\u5361\u7684\u5BF9\u8BDD");
+    openSettingsPanel();
     return;
   }
   if (!document.getElementById("ce-hub")) mountStatus();
@@ -151880,6 +151887,14 @@ function studio(draft) {
   } }, draft);
 }
 function openAtlasPanel(openOpts) {
+  if (isMultiCardGroupChat()) {
+    toast("info", t("groupUnsupported"));
+    return;
+  }
+  if (isNoCharacterChatOpen()) {
+    toast("info", getLang() === "en" ? "Open a single character card chat first before opening Worldbook Analysis." : "\u8BF7\u5148\u6253\u5F00\u4E00\u5F20\u5355\u4EBA\u89D2\u8272\u5361\u7684\u5BF9\u8BDD\uFF0C\u518D\u8FDB\u884C\u4E16\u754C\u4E66\u89E3\u6790");
+    return;
+  }
   syncHostTheme();
   void openAtlas(
     H2,
@@ -152823,6 +152838,7 @@ function costLines(tk) {
   ];
 }
 function renderStatus() {
+  if (!document.getElementById("canon-engine-status")) mountStatus();
   const el = document.getElementById("canon-engine-status");
   if (!el) return;
   const camp = E.campaign();
@@ -153236,6 +153252,7 @@ function renderDrawerQuickHtml() {
   const livingMode = normalizeLivingMode(s.livingMode);
   const chatStatus = !H2.chatId() ? isEn3 ? "No chat open" : "\u672A\u6253\u5F00\u804A\u5929" : camp?.enabled ? `${isEn3 ? "Enabled" : "\u5DF2\u542F\u7528"} \xB7 ${E.packInfo()?.title || (isEn3 ? "Active pack" : "\u5F53\u524D\u5386\u53F2\u5305")}` : camp ? isEn3 ? "Paused (bound)" : "\u5DF2\u6682\u505C\uFF08\u5DF2\u7ED1\u5B9A\uFF09" : isEn3 ? "Unbound chat" : "\u672C\u5C40\u672A\u542F\u7528";
   const profileBadge = profileOk ? `<span class="canon-drawer-pill is-ok">${isEn3 ? "Analysis ready" : "\u5206\u6790\u8FDE\u63A5\u5DF2\u5C31\u7EEA"}</span>` : `<span class="canon-drawer-pill is-warn">${isEn3 ? "Pick analysis connection" : "\u5F85\u9009\u5206\u6790\u8FDE\u63A5"}</span>`;
+  const barTip = !camp?.enabled ? s.showBarWhenUnbound ? isEn3 ? "Input-bar strip is pinned on unbound single-card chats (toggle off in Settings Center \u2192 This chat)." : "\u8F93\u5165\u680F\u5FEB\u6377\u6761\u5DF2\u8BBE\u4E3A\u5E38\u9A7B\uFF08\u6253\u5F00\u5355\u4EBA\u89D2\u8272\u5361\u5373\u663E\u793A\uFF09\uFF0C\u53EF\u5728\u300C\u8BBE\u7F6E\u4E2D\u5FC3 \u2192 \u672C\u5BF9\u8BDD\u300D\u968F\u65F6\u5173\u95ED\u3002" : isEn3 ? "Input-bar strip stays hidden until enabled; open a single-card chat via Wand \u2192 WorldLoom, or pin it in Settings Center." : "\u8F93\u5165\u680F\u5FEB\u6377\u6761\u9ED8\u8BA4\u9690\u85CF\uFF1A\u6253\u5F00\u5355\u4EBA\u89D2\u8272\u5361\u542F\u7528\u672C\u5C40\u540E\u81EA\u52A8\u663E\u793A\uFF0C\u4E5F\u53EF\u5728\u300C\u8BBE\u7F6E\u4E2D\u5FC3 \u2192 \u672C\u5BF9\u8BDD\u300D\u52FE\u9009\u5E38\u9A7B\u3002" : "";
   return `<div class="canon-card canon-drawer-quick">
     <div class="canon-drawer-status">
       <span class="canon-drawer-status-text" title="${esc30(chatStatus)}">${esc30(chatStatus)}</span>
@@ -153246,6 +153263,7 @@ function renderDrawerQuickHtml() {
       <button type="button" class="menu_button canon-btn" data-act="open-workspace">${esc30(isEn3 ? "Worldline Workspace" : "\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0")}</button>
     </div>
     ${livingModeFieldHtml(livingMode, isEn3, true)}
+    ${barTip ? `<small class="canon-hint canon-drawer-bar-tip">${esc30(barTip)}</small>` : ""}
   </div>`;
 }
 function renderSettings() {
@@ -153420,6 +153438,15 @@ async function onSettingsClick(ev) {
       return;
     }
     if (act === "open-workspace") {
+      if (isMultiCardGroupChat()) {
+        toast("info", t("groupUnsupported"));
+        return;
+      }
+      if (isNoCharacterChatOpen()) {
+        toast("info", getLang() === "en" ? "Open a single character card chat first." : "\u8BF7\u5148\u6253\u5F00\u4E00\u5F20\u5355\u4EBA\u89D2\u8272\u5361\u7684\u5BF9\u8BDD");
+        openSettingsPanel();
+        return;
+      }
       closeSettingsPanel();
       if (E.campaign()?.enabled) openGraph();
       else openAtlasPanel();

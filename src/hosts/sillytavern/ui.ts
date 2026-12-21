@@ -1151,32 +1151,38 @@ export function switchWorkspace(target: WorkspaceTarget, from?: WorkspaceCurrent
   else if (target === 'settings') openSettingsPanel();
 }
 
-function isMultiCardGroupChat(): boolean {
+export function isMultiCardGroupChat(): boolean {
   if (H?.isGroup?.()) return true;
   try {
     const c = ctx() as any;
     if (!c) return false;
     if (c.groupId) return true;
-    if (c.this_chid == null && c.selected_group) return true;
+    if (c.selected_group) return true;
   } catch { /* ignore */ }
   return false;
 }
 
-function isNonSingleCardChat(): boolean {
-  if (isMultiCardGroupChat()) return true;
+export function isNoCharacterChatOpen(): boolean {
+  if (isMultiCardGroupChat()) return false;
   try {
     const c = ctx() as any;
     if (!c) return false;
-    if (c.selected_group) return true;
     if (!H?.chatId?.() && c.this_chid == null && c.characterId == null) return true;
   } catch { /* ignore */ }
   return false;
+}
+
+export function isNonSingleCardChat(): boolean {
+  return isMultiCardGroupChat() || isNoCharacterChatOpen();
 }
 
 function wandMenuBadge(): { state: string; text: string } {
   const isEn = getLang() === 'en';
   if (isMultiCardGroupChat()) {
     return { state: 'group', text: isEn ? 'Group N/A' : '群聊不支持' };
+  }
+  if (isNoCharacterChatOpen()) {
+    return { state: 'unbound', text: isEn ? 'No chat' : '未选角色' };
   }
   const camp = E?.campaign?.();
   const st = E?.status;
@@ -1204,8 +1210,15 @@ function collapseExtensionsMenu(): void {
 
 function activateWandMenuItem(): void {
   collapseExtensionsMenu();
-  if (isNonSingleCardChat()) {
+  if (isMultiCardGroupChat()) {
     toast('info', '世界织机支持任意单张角色卡（含多 NPC 大世界卡），暂不支持多卡群聊（Group Chat）');
+    return;
+  }
+  if (isNoCharacterChatOpen()) {
+    toast('info', getLang() === 'en'
+      ? 'Please open a single character card chat first.'
+      : '请先打开一张单人角色卡的对话');
+    openSettingsPanel();
     return;
   }
   if (!document.getElementById('ce-hub')) mountStatus();
@@ -1296,6 +1309,13 @@ function studio(draft?:Draft){
 }
 
 function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
+  if(isMultiCardGroupChat()){toast('info',t('groupUnsupported'));return;}
+  if(isNoCharacterChatOpen()){
+    toast('info',getLang()==='en'
+      ?'Open a single character card chat first before opening Worldbook Analysis.'
+      :'请先打开一张单人角色卡的对话，再进行世界书解析');
+    return;
+  }
   syncHostTheme();
   void openAtlas(
     H,
@@ -2327,6 +2347,7 @@ function costLines(tk: import('../../core').TokenUsage): string[] {
 }
 
 function renderStatus() {
+  if (!document.getElementById('canon-engine-status')) mountStatus();
   const el = document.getElementById('canon-engine-status');
   if (!el) return;
   const camp = E.campaign();
@@ -2797,6 +2818,15 @@ function renderDrawerQuickHtml(): string {
   const profileBadge = profileOk
     ? `<span class="canon-drawer-pill is-ok">${isEn ? 'Analysis ready' : '分析连接已就绪'}</span>`
     : `<span class="canon-drawer-pill is-warn">${isEn ? 'Pick analysis connection' : '待选分析连接'}</span>`;
+  const barTip = !camp?.enabled
+    ? (s.showBarWhenUnbound
+      ? (isEn
+        ? 'Input-bar strip is pinned on unbound single-card chats (toggle off in Settings Center → This chat).'
+        : '输入栏快捷条已设为常驻（打开单人角色卡即显示），可在「设置中心 → 本对话」随时关闭。')
+      : (isEn
+        ? 'Input-bar strip stays hidden until enabled; open a single-card chat via Wand → WorldLoom, or pin it in Settings Center.'
+        : '输入栏快捷条默认隐藏：打开单人角色卡启用本局后自动显示，也可在「设置中心 → 本对话」勾选常驻。'))
+    : '';
   return `<div class="canon-card canon-drawer-quick">
     <div class="canon-drawer-status">
       <span class="canon-drawer-status-text" title="${esc(chatStatus)}">${esc(chatStatus)}</span>
@@ -2807,6 +2837,7 @@ function renderDrawerQuickHtml(): string {
       <button type="button" class="menu_button canon-btn" data-act="open-workspace">${esc(isEn ? 'Worldline Workspace' : '世界线工作台')}</button>
     </div>
     ${livingModeFieldHtml(livingMode, isEn, true)}
+    ${barTip ? `<small class="canon-hint canon-drawer-bar-tip">${esc(barTip)}</small>` : ''}
   </div>`;
 }
 
@@ -2986,6 +3017,12 @@ async function onSettingsClick(ev: Event) {
   try {
     if (act === 'open-settings-panel') { openSettingsPanel(); return; }
     if (act === 'open-workspace') {
+      if (isMultiCardGroupChat()) { toast('info', t('groupUnsupported')); return; }
+      if (isNoCharacterChatOpen()) {
+        toast('info', getLang() === 'en' ? 'Open a single character card chat first.' : '请先打开一张单人角色卡的对话');
+        openSettingsPanel();
+        return;
+      }
       closeSettingsPanel();
       if (E.campaign()?.enabled) openGraph();
       else openAtlasPanel();

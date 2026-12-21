@@ -3,9 +3,13 @@ import { DEFAULT_SETTINGS, GraphPanel, setLang } from '../../src/core';
 import { createInspector } from '../../src/core/ui/inspector';
 import { ST_DEFAULTS, accountSettings, type StSettings } from '../../src/hosts/sillytavern/settings';
 import {
+  isMultiCardGroupChat,
+  isNoCharacterChatOpen,
+  isNonSingleCardChat,
   mountUi,
   mountWandMenuItem,
   openGraph,
+  openSettingsPanel,
   refreshUi,
   toggleInspector,
 } from '../../src/hosts/sillytavern/ui';
@@ -541,6 +545,7 @@ function createUiFixture(opts?: {
   busy?: boolean;
   group?: boolean;
   stGroupGlobals?: boolean;
+  noCharacterOpen?: boolean;
   showBarWhenUnbound?: boolean;
   includeExtensionsMenu?: boolean;
 }) {
@@ -548,13 +553,14 @@ function createUiFixture(opts?: {
   setLang('zh');
   const saveSettingsDebounced = vi.fn();
   const isGroup = !!opts?.group || !!opts?.stGroupGlobals;
+  const noChar = !!opts?.noCharacterOpen;
   const stCtx: any = {
-    chatId: 'chat-v203',
-    chat: [{ is_user: false, mes: '海港晨光' }],
+    chatId: noChar ? '' : 'chat-v203',
+    chat: noChar ? [] : [{ is_user: false, mes: '海港晨光' }],
     chatMetadata: {},
     characters: [{ avatar: 'harbor_v203.png', name: '海港档案' }],
-    characterId: opts?.stGroupGlobals ? undefined : 0,
-    this_chid: opts?.stGroupGlobals ? null : 0,
+    characterId: opts?.stGroupGlobals || noChar ? undefined : 0,
+    this_chid: opts?.stGroupGlobals || noChar ? null : 0,
     selected_group: opts?.stGroupGlobals ? 'grp-42' : null,
     groupId: opts?.group ? 'grp-42' : undefined,
     extensionSettings: { canonEngine: {} },
@@ -684,7 +690,7 @@ function createUiFixture(opts?: {
   };
 
   const host: any = {
-    chatId: () => 'chat-v203',
+    chatId: () => (noChar ? '' : 'chat-v203'),
     isGroup: () => isGroup,
     getCampaign: () => (bound ? camp : null),
     setCampaign: vi.fn(),
@@ -998,6 +1004,74 @@ describe('Upgrade 3: Unbound status bar default hide, settings toggle & #extensi
       '世界织机',
       expect.anything(),
     );
+  });
+
+  it('distinguishes home screen (no character open) from multi-card group chat, opens wide settings cleanly without error toasts, and toggles showBarWhenUnbound live from #ce-settings-panel', () => {
+    // 1) Home screen (no character card open, NOT a group chat)
+    const home = createUiFixture({ bound: false, enabled: false, noCharacterOpen: true, showBarWhenUnbound: false });
+    expect(isMultiCardGroupChat()).toBe(false);
+    expect(isNoCharacterChatOpen()).toBe(true);
+    expect(isNonSingleCardChat()).toBe(true);
+
+    const wandItem = home.extMenu!.querySelector<MiniEl>('#ce-wand-menu-item')!;
+    expect(wandItem.querySelector('.ce-wand-badge')?.textContent).toBe('未选角色');
+    expect(wandItem.querySelector('.ce-wand-badge')?.dataset.state).toBe('unbound');
+
+    // Clicking wand on home screen prompts single-card chat (NEVER misreports group chat!) and opens #ce-settings-panel
+    wandItem.click();
+    expect(home.body.querySelector<MiniEl>('#ce-hub')?.open).toBe(false);
+    const sp = home.body.querySelector<MiniEl>('#ce-settings-panel')!;
+    expect(sp).toBeTruthy();
+    expect(sp.open).toBe(true);
+    expect(home.toastr.info).toHaveBeenCalledWith('请先打开一张单人角色卡的对话', '世界织机', expect.anything());
+    expect(home.toastr.info.mock.calls.some((c) => String(c[0]).includes('群聊'))).toBe(false);
+    expect(home.toastr.error).not.toHaveBeenCalled();
+
+    // Clicking 世界书解析 from workspace top bar on home screen shows friendly info toast (no diagnostic error!)
+    const atlasBtn = sp.querySelector<MiniEl>('[data-ws-target="atlas"]');
+    expect(atlasBtn).toBeTruthy();
+    atlasBtn!.click();
+    expect(home.toastr.info).toHaveBeenCalledWith('请先打开一张单人角色卡的对话，再进行世界书解析', '世界织机', expect.anything());
+    expect(home.toastr.error).not.toHaveBeenCalled();
+
+    // Clicking 世界线工作台 from drawer on home screen also prompts cleanly & opens #ce-settings-panel without error toast
+    const drawerWsBtn = home.body.querySelector<MiniEl>('#canon-engine-settings [data-act="open-workspace"]')!;
+    expect(drawerWsBtn).toBeTruthy();
+    drawerWsBtn.click();
+    expect(home.body.querySelector<MiniEl>('#ce-settings-panel')?.open).toBe(true);
+    expect(home.toastr.error).not.toHaveBeenCalled();
+
+    // 2) Unbound single-card chat: toggling showBarWhenUnbound directly inside #ce-settings-panel refreshes #canon-engine-status & drawer tip immediately
+    const unbound = createUiFixture({ bound: false, enabled: false, noCharacterOpen: false, showBarWhenUnbound: false });
+    expect(isMultiCardGroupChat()).toBe(false);
+    expect(isNoCharacterChatOpen()).toBe(false);
+    expect(isNonSingleCardChat()).toBe(false);
+
+    const bar = unbound.body.querySelector<MiniEl>('#canon-engine-status')!;
+    expect(bar.hidden).toBe(true);
+    expect(unbound.body.querySelector('#canon-engine-settings .canon-drawer-bar-tip')?.textContent).toContain('输入栏快捷条默认隐藏');
+
+    openSettingsPanel();
+    const widePanel = unbound.body.querySelector<MiniEl>('#ce-settings-panel')!;
+    expect(widePanel.open).toBe(true);
+    const wideCb = widePanel.querySelector<MiniEl>('input[data-set="showBarWhenUnbound"]')!;
+    expect(wideCb).toBeTruthy();
+    expect(wideCb.checked).toBe(false);
+
+    // Check inside wide Settings Center -> immediately reveals status bar without reload & syncs drawer tip + drawer checkbox
+    wideCb.click();
+    expect(unbound.settings.showBarWhenUnbound).toBe(true);
+    expect(bar.hidden).toBe(false);
+    expect(bar.style.display).toBe('');
+    expect(unbound.body.querySelector('#canon-engine-settings .canon-drawer-bar-tip')?.textContent).toContain('输入栏快捷条已设为常驻');
+    expect(unbound.body.querySelector<MiniEl>('#canon-engine-settings .canon-drawer-full-inner input[data-set="showBarWhenUnbound"]')?.checked).toBe(true);
+
+    // Uncheck inside wide Settings Center -> hides status bar again immediately
+    const wideCb2 = widePanel.querySelector<MiniEl>('input[data-set="showBarWhenUnbound"]')!;
+    wideCb2.click();
+    expect(unbound.settings.showBarWhenUnbound).toBe(false);
+    expect(bar.hidden).toBe(true);
+    expect(bar.style.display).toBe('none');
   });
 });
 

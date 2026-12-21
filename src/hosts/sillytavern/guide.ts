@@ -95,7 +95,7 @@ export function createGuide(host:StHost,engine:CanonEngine,a:Actions){
     const camp=host.getCampaign();
     let step=at??(camp?.enabled?5:progress.get(key)??0);
     const state=camp?(camp.enabled?'已启用':'已暂停'):'未启用';
-    const address='扩展 → 世界织机 → 本对话';
+    const address='扩展 → 世界织机 → 打开设置中心（宽屏版） → 本对话';
     const scope=()=>settings.guideMuted?.includes(key);
     d.innerHTML=`<header><b>${symbol('workshop')} 世界织机入门</b><span>${state}</span>
       <button data-guide="close" aria-label="关闭教程">${symbol('close')}</button></header>

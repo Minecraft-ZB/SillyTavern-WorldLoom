@@ -17572,8 +17572,16 @@ dialog#ce-atlas-split::backdrop {
 }
 #canon-engine-settings .canon-drawer-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 6px;
+}
+#canon-engine-settings .canon-drawer-actions .canon-btn.menu_button {
+  white-space: nowrap;
+}
+#canon-engine-settings .canon-drawer-bar-tip {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.5;
 }
 #canon-engine-settings .canon-btn-primary {
   background: var(--ce-accent);
