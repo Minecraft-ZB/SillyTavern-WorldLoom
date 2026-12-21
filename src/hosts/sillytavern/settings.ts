@@ -1,6 +1,7 @@
 // The extension's settings: the engine's own and the host's (stored together in SillyTavern's extension settings).
 import { DEFAULT_SETTINGS, type EngineSettings } from '../../core';
 import { normalizeTaskPrePrompt, type TaskPrePromptSettings } from './task-preset';
+import { LIVING_MODE_DEFAULT, normalizeLivingMode, type LivingMode } from './living-impulse';
 
 export interface StSettings extends EngineSettings {
   guideOff?:boolean;
@@ -42,12 +43,14 @@ export interface StSettings extends EngineSettings {
   taskPrePrompt?: TaskPrePromptSettings;
   /** Show the input-bar status strip even when the current chat is not enabled (default false: hidden when unbound & idle). */
   showBarWhenUnbound?: boolean;
+  /** Optional zero-style-intrusion roleplay impulse mode ('compliant' default off; 'natural' experimental). */
+  livingMode?: LivingMode;
 }
 
 export const ST_DEFAULTS: StSettings = {
   ...DEFAULT_SETTINGS, recordPanelTies:true, inspectorOpen: false, ignorePersonaSections: false, notifyDone: true, notifySound: true, taskTemperature: 0.2,
   taskProfileId: '', taskExtraBody: '', taskBackupProfileId: '', taskBackupExtraBody: '', ignoreFirstMessage: false, mindProfileId: '', copilotProfileId: '',
-  showBarWhenUnbound: false,
+  showBarWhenUnbound: false, livingMode: LIVING_MODE_DEFAULT,
 };
 
 /** Keep the host-owned object stable even when validation calls getSettings() during a save. */
@@ -61,6 +64,7 @@ export function accountSettings(es:{canonEngine?:Partial<StSettings>}):StSetting
     if (saved.taskPrePrompt == null) delete saved.taskPrePrompt;
     else saved.taskPrePrompt = normalizeTaskPrePrompt(saved.taskPrePrompt);
   }
+  saved.livingMode = normalizeLivingMode(saved.livingMode);
   return saved as StSettings;
 }
 

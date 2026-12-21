@@ -103537,6 +103537,223 @@ ${original}`;
   return cloned;
 }
 
+// src/hosts/sillytavern/living-impulse.ts
+var EXT_LIVING_KEY = "canon_engine_living";
+var LIVING_MODE_DEFAULT = "compliant";
+var LIVING_IMPULSE_BUCKETS = [
+  "gravity",
+  "insist",
+  "yield",
+  "pivot"
+];
+var LIVING_IMPULSE_WEIGHTS = {
+  gravity: 40,
+  insist: 22,
+  yield: 18,
+  pivot: 20
+};
+var LIVING_IMPULSE_TEMPLATES = {
+  gravity: "[\u72B6\u6001\u53C2\u8003\uFF0C\u52FF\u590D\u8FF0] \u89D2\u8272\u6309\u81EA\u8EAB\u6027\u683C\u91CD\u5FC3\u884C\u4E8B\uFF0C\u4E0D\u5FC5\u4E00\u5473\u987A\u4ECE\u6216\u7ACB\u523B\u59A5\u534F\u3002",
+  insist: "[\u72B6\u6001\u53C2\u8003\uFF0C\u52FF\u590D\u8FF0] \u89D2\u8272\u6B64\u8F6E\u6267\u5FF5\u504F\u91CD\uFF1A\u660E\u9762\u529D\u4E0D\u4F4F\u65F6\u4F1A\u575A\u6301\u540C\u884C\u3001\u62A2\u5148\u884C\u52A8\u6216\u6697\u4E2D\u8BF7\u4EBA\u4ECB\u5165\u3002",
+  yield: "[\u72B6\u6001\u53C2\u8003\uFF0C\u52FF\u590D\u8FF0] \u89D2\u8272\u6B64\u8F6E\u611F\u6027\u4E0A\u96BE\u5F97\u7834\u4F8B\u987A\u4ECE\u653E\u624B\uFF0C\u4E0D\u786C\u9876\u5230\u5E95\u4E5F\u4E0D\u8BB2\u5927\u9053\u7406\u3002",
+  pivot: "[\u72B6\u6001\u53C2\u8003\uFF0C\u52FF\u590D\u8FF0] \u89D2\u8272\u6B64\u8F6E\u53EF\u8DF3\u51FA\u5E38\u89C4\u56DE\u5E94\u987A\u5E8F\uFF0C\u987A\u52BF\u63D0\u51FA\u4E00\u4E2A\u610F\u5916\u4F46\u5408\u7406\u7684\u60F3\u6CD5\u6216\u7EA6\u5B9A\u3002",
+  daily: "[\u573A\u666F\u8282\u594F\uFF0C\u52FF\u590D\u8FF0] \u5BFB\u5E38\u65E5\u5E38\uFF1A\u8863\u7269\u4E0E\u5DF2\u77E5\u559C\u597D\u4FDD\u6301\u80CC\u666F\u9ED8\u5951\uFF0C\u4E0D\u5FC5\u523B\u610F\u91CD\u590D\u63CF\u5199\uFF1B\u82E5\u4E3A\u53CD\u590D\u53D1\u751F\u7684\u540C\u7C7B\u4E92\u52A8\uFF0C\u4E0D\u518D\u91CD\u6F14\u521D\u6B21\u6807\u51C6\u53CD\u5E94\u3002"
+};
+var MAX_TRACKED_CHATS = 32;
+var MAX_HISTORY_PER_CHAT = 64;
+var DEFAULT_OOC_WRAPPER_RE = /[（(\[【]\s*ooc\s*[:：]|(?:^|\n)\s*(?:\/\/\s*)?ooc\s*[:：]/i;
+var CONFLICT_CHOICE_RE = new RegExp(
+  [
+    // 劝阻 / 拦阻 / 警告
+    "\u522B\u53BB|\u4E0D\u8981\u53BB|\u522B\u7BA1|\u4E0D\u8981\u7BA1|\u522B\u63D2\u624B|\u522B\u63BA\u548C|\u522B\u51B2\u52A8|\u522B\u5192\u9669|\u522B\u8DDF\u7740|\u522B\u518D|\u4E0D\u51C6|\u4E0D\u8BB8|\u522B\u8FD9\u6837|\u7B97\u4E86\u5427|\u653E\u5F03\u5427|\u542C\u6211\u7684|\u542C\u8BDD|\u51B7\u9759|\u4F4F\u624B|\u505C\u624B|\u62E6\u4F4F|\u62E6\u5728|\u529D|\u963B\u6B62|\u8B66\u544A|\u592A\u5371\u9669|\u522B\u901E\u5F3A|\u522B\u786C\u6491|\u4F60\u7559\u4E0B|\u6211\u81EA\u5DF1\u53BB|\u8BA9\u6211\u81EA\u5DF1|\u4E00\u4E2A\u4EBA\u53BB",
+    // 拒绝 / 推辞 / 划界
+    "\u62D2\u7EDD|\u4E0D\u540C\u610F|\u4E0D\u884C|\u4E0D\u53EF\u4EE5|\u6CA1\u95E8|\u529E\u4E0D\u5230|\u505A\u4E0D\u5230|\u6CA1\u5174\u8DA3|\u4E0D\u9700\u8981|\u4E0D\u7528\u4E86|\u4E0D\u5FC5\u4E86|\u522B\u70E6\u6211|\u522B\u6253\u6270|\u79BB\u6211\u8FDC\u70B9|\u5C11\u7BA1\u95F2\u4E8B|\u4E0E\u4F60\u65E0\u5173|\u8DDF\u4F60\u6CA1\u5173\u7CFB|\u6211\u62D2\u7EDD|\u4E0D\u53EF\u80FD|\u4F11\u60F3|\u514D\u8C08",
+    // 冲突 / 对峙 / 危机 / 争执
+    "\u4E89\u6267|\u4E89\u5435|\u5435\u67B6|\u8D28\u95EE|\u903C\u95EE|\u5A01\u80C1|\u5BF9\u6297|\u51B2\u7A81|\u51B3\u88C2|\u7FFB\u8138|\u52A8\u624B|\u6253\u8D77\u6765|\u62D4\u5200|\u62D4\u5251|\u5F00\u706B|\u88AD\u51FB|\u57CB\u4F0F|\u8FFD\u6740|\u8FFD\u5175|\u56F4\u5835|\u654C\u4EBA|\u654C\u5BF9|\u53CD\u76EE|\u80CC\u53DB|\u9A97\u6211|\u6492\u8C0E|\u9690\u7792|\u4EA4\u4EE3|\u644A\u724C|\u771F\u76F8|\u5371\u673A|\u7D27\u6025|\u51FA\u4E8B\u4E86|\u6551\u547D|\u53D7\u4F24|\u4E2D\u6BD2|\u5931\u8E2A|\u7ED1\u67B6|\u631F\u6301|\u62FC\u547D|\u5BF9\u51B3|\u8C08\u5224|\u7B79\u7801|\u5BA1\u8BAF",
+    // 选择 / 抉择 / 站队 / 承诺
+    "\u9009\u54EA|\u600E\u4E48\u9009|\u4E8C\u9009\u4E00|\u9009\u62E9|\u51B3\u5B9A|\u7B54\u5E94\u6211|\u4FDD\u8BC1|\u53D1\u8A93|\u7AD9\u54EA\u8FB9|\u5E2E\u8C01|\u7ACB\u573A|\u6761\u4EF6|\u4EE3\u4EF7|\u8D4C\u4E00\u628A|\u53BB\u8FD8\u662F\u7559|\u7559\u4E0B\u6765|\u8DDF\u6211\u8D70|\u8DDF\u4ED6\u8D70|\u975E\u8981\u53BB",
+    // 邀约 / 请求 / 试探
+    "\u4E00\u8D77\u53BB|\u8981\u4E0D\u8981\u53BB|\u613F\u4E0D\u613F\u610F|\u80FD\u4E0D\u80FD|\u53EF\u4E0D\u53EF\u4EE5|\u5E2E\u6211\u4E00\u4E2A\u5FD9|\u62DC\u6258\u4F60|\u966A\u6211\u53BB|\u548C\u6211\u4E00\u8D77|\u8DDF\u6211\u4E00\u8D77|\u7EA6\u4E2A|\u7EA6\u4F1A|\u540C\u884C|\u7EC4\u961F|\u5408\u4F5C|\u8054\u624B|\u52A0\u5165|\u53BB\u4E0D\u53BB|\u7B54\u4E0D\u7B54\u5E94|\u597D\u4E0D\u597D|\u884C\u4E0D\u884C",
+    // English equivalents
+    "\\b(?:don'?t go|stay out|back off|don'?t follow|let me go alone|listen to me|too dangerous|calm down|warn(?:ing)?|forbid|refuse|no way|i won'?t|leave me alone|decline|reject|fight|attack|ambush|threaten|betray|confront|conflict|crisis|emergency|hostage|enemy|duel|interrogate|ultimatum|choose|choice|decide|decision|promise me|swear|which side|stay or go|come with me|join me|team up|cooperate|go together|will you|would you|please help|favor)\\b"
+  ].join("|"),
+  "i"
+);
+var STRONG_CONFRONTATION_RE = new RegExp(
+  [
+    "\u62E6\u4F4F|\u62E6\u5728|\u522B\u53BB|\u4E0D\u8981\u53BB|\u4E0D\u51C6|\u4E0D\u8BB8|\u62D2\u7EDD|\u5A01\u80C1|\u8D28\u95EE|\u903C\u95EE|\u62D4\u5200|\u62D4\u5251|\u88AD\u51FB|\u57CB\u4F0F|\u56F4\u5835|\u654C\u4EBA|\u80CC\u53DB|\u4E8C\u9009\u4E00|\u505A\u51FA\u9009\u62E9|\u7B54\u4E0D\u7B54\u5E94|\u975E\u8981\u53BB|\u5371\u673A|\u6551\u547D|\u644A\u724C|\u6700\u540E\u901A\u7252|\u6761\u4EF6|\u8C08\u5224",
+    "\\b(?:don'?t go|forbid|refuse|threaten|ambush|attack|hostage|enemy|betray|ultimatum|choose now|crisis|emergency)\\b"
+  ].join("|"),
+  "i"
+);
+function escapeRegExp2(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function normalizeLivingMode(v) {
+  return v === "natural" ? "natural" : "compliant";
+}
+function hasExplicitOocDirective(text2, oocKeyword) {
+  const raw2 = String(text2 || "");
+  if (!raw2.trim()) return false;
+  if (DEFAULT_OOC_WRAPPER_RE.test(raw2)) return true;
+  const kw = String(oocKeyword || "").trim();
+  if (kw && kw.toLowerCase() !== "ooc") {
+    const escaped = escapeRegExp2(kw);
+    const customRe = new RegExp(`[\uFF08(\\[\u3010]\\s*${escaped}\\s*[:\uFF1A]|(?:^|\\n)\\s*(?:\\/\\/\\s*)?${escaped}\\s*[:\uFF1A]`, "i");
+    if (customRe.test(raw2)) return true;
+  }
+  return false;
+}
+function detectLivingSceneKind(latestUserText, previousGmText) {
+  const user2 = String(latestUserText || "").trim();
+  if (user2 && CONFLICT_CHOICE_RE.test(user2)) return "conflict";
+  const prev = String(previousGmText || "").trim();
+  if (prev) {
+    const tail = prev.slice(-160);
+    if (STRONG_CONFRONTATION_RE.test(tail)) return "conflict";
+  }
+  return "daily";
+}
+function extractLatestTurnTexts(chat, excludeLastAssistant = false) {
+  const list2 = Array.isArray(chat) ? chat : [];
+  let end = list2.length;
+  if (excludeLastAssistant && end > 0) {
+    const tail = list2[end - 1];
+    if (tail && !tail.is_user && !tail.is_system) end--;
+  }
+  let latestUserIdx = -1;
+  for (let i = end - 1; i >= 0; i--) {
+    const m = list2[i];
+    if (m && m.is_user && !m.is_system) {
+      latestUserIdx = i;
+      break;
+    }
+  }
+  const latestUserText = latestUserIdx >= 0 ? String(list2[latestUserIdx]?.mes ?? "") : "";
+  let previousGmText = "";
+  const gmSearchStart = latestUserIdx >= 0 ? latestUserIdx - 1 : end - 1;
+  for (let i = gmSearchStart; i >= 0; i--) {
+    const m = list2[i];
+    if (m && !m.is_user && !m.is_system) {
+      previousGmText = String(m.mes ?? "");
+      break;
+    }
+  }
+  return { floor: end, latestUserText, previousGmText };
+}
+function hashToUnitFloat(seed) {
+  const hex = sha256(seed).slice(0, 8);
+  const n = Number.parseInt(hex, 16) >>> 0;
+  return n / 4294967296;
+}
+function createLivingImpulseSampler() {
+  const historyByChat = /* @__PURE__ */ new Map();
+  let lastResult = null;
+  function touchChat(chatKey, records) {
+    historyByChat.delete(chatKey);
+    historyByChat.set(chatKey, records.slice(-MAX_HISTORY_PER_CHAT));
+    while (historyByChat.size > MAX_TRACKED_CHATS) {
+      const oldest = historyByChat.keys().next().value;
+      if (oldest === void 0) break;
+      historyByChat.delete(oldest);
+    }
+  }
+  return {
+    sample(input2) {
+      const mode = normalizeLivingMode(input2.mode);
+      const floor = Number.isFinite(input2.floor) ? Math.max(0, Math.floor(Number(input2.floor))) : 0;
+      if (input2.dryRun) {
+        return { active: false, mode, skippedReason: "dry_run", text: "", floor };
+      }
+      if (mode !== "natural") {
+        const res2 = { active: false, mode: "compliant", skippedReason: "compliant", text: "", floor };
+        lastResult = res2;
+        return res2;
+      }
+      if (hasExplicitOocDirective(input2.latestUserText || "", input2.oocKeyword)) {
+        const res2 = { active: false, mode: "natural", skippedReason: "ooc", text: "", floor };
+        lastResult = res2;
+        return res2;
+      }
+      const scene = detectLivingSceneKind(input2.latestUserText || "", input2.previousGmText);
+      if (scene === "daily") {
+        const res2 = {
+          active: true,
+          mode: "natural",
+          scene: "daily",
+          text: LIVING_IMPULSE_TEMPLATES.daily,
+          floor
+        };
+        lastResult = res2;
+        return res2;
+      }
+      const chatKey = String(input2.chatId || "default-chat").trim() || "default-chat";
+      const saltKey = input2.rerollSalt === void 0 || input2.rerollSalt === null ? "0" : String(input2.rerollSalt);
+      const seed = `living-impulse:v1|${chatKey}|${floor}|${saltKey}`;
+      const prior = (historyByChat.get(chatKey) || []).filter((r) => r.floor < floor);
+      const prev1 = prior.length >= 1 ? prior[prior.length - 1].bucket : null;
+      const prev2 = prior.length >= 2 ? prior[prior.length - 2].bucket : null;
+      let totalWeight = 0;
+      const weighted = [];
+      for (const bucket of LIVING_IMPULSE_BUCKETS) {
+        let w = LIVING_IMPULSE_WEIGHTS[bucket];
+        if (prev1 && prev2 && prev1 === prev2 && bucket === prev1) {
+          w = 0;
+        } else if (prev1 && bucket === prev1) {
+          w *= 0.25;
+        } else if (prev2 && bucket === prev2) {
+          w *= 0.55;
+        }
+        weighted.push({ bucket, weight: w });
+        totalWeight += w;
+      }
+      const target = hashToUnitFloat(seed) * totalWeight;
+      let acc = 0;
+      let picked = weighted.find((w) => w.weight > 0)?.bucket ?? "gravity";
+      for (const item3 of weighted) {
+        if (item3.weight <= 0) continue;
+        acc += item3.weight;
+        if (target < acc) {
+          picked = item3.bucket;
+          break;
+        }
+      }
+      if (input2.commit !== false) {
+        touchChat(chatKey, [...prior, { floor, bucket: picked }]);
+      }
+      const res = {
+        active: true,
+        mode: "natural",
+        scene: "conflict",
+        bucket: picked,
+        text: LIVING_IMPULSE_TEMPLATES[picked],
+        floor,
+        seed
+      };
+      lastResult = res;
+      return res;
+    },
+    clearChat(chatId) {
+      if (!chatId) return;
+      historyByChat.delete(String(chatId).trim());
+    },
+    reset() {
+      historyByChat.clear();
+      lastResult = null;
+    },
+    lastDebug() {
+      return lastResult ? { ...lastResult } : null;
+    }
+  };
+}
+var defaultSampler = createLivingImpulseSampler();
+function sampleLivingImpulse(input2) {
+  return defaultSampler.sample(input2);
+}
+function getLastLivingImpulseDebug() {
+  return defaultSampler.lastDebug();
+}
+
 // src/hosts/sillytavern/inference-cost.ts
 function costOf(d) {
   const num3 = (x) => typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null;
@@ -103618,6 +103835,27 @@ function stLogic(e) {
 }
 function ctx() {
   return SillyTavern.getContext();
+}
+function writeLivingPromptSync(text2, mod) {
+  try {
+    const c = ctx();
+    if (typeof c?.setExtensionPrompt !== "function") return false;
+    const types2 = mod?.extension_prompt_types ?? stModule?.extension_prompt_types ?? c.extension_prompt_types;
+    const roles = mod?.extension_prompt_roles ?? stModule?.extension_prompt_roles ?? c.extension_prompt_roles;
+    if (!types2 || !roles) return false;
+    c.setExtensionPrompt(EXT_LIVING_KEY, text2, types2.IN_CHAT, 1, false, roles.SYSTEM);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function clearLivingPrompt() {
+  if (writeLivingPromptSync("")) return;
+  try {
+    const mod = await loadStModule();
+    writeLivingPromptSync("", mod);
+  } catch {
+  }
 }
 var gen = {
   observeRetry: void 0,
@@ -104349,6 +104587,10 @@ var StModel = class {
   copilotProfileId = () => "";
   /** Optional custom pre-prompt injected into background tasks (never applied to story drafts). */
   taskPrePrompt;
+  /** Optional zero-style-intrusion living impulse mode ('compliant' default off; 'natural' experimental). */
+  livingMode = () => "compliant";
+  livingOocKeyword = () => "OOC";
+  livingRerollSalt = () => 0;
   /** Tasks the backup answered since the last takeUsage(), with why. */
   backupUses = [];
   /** Human-readable name of the connection internal tasks use (for error messages). */
@@ -104548,6 +104790,24 @@ var StModel = class {
       c.setExtensionPrompt(EXT_INSTRUCTION_KEY, req.instruction || "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
       const lore = (req.loreNames || []).length ? `[Canon Engine: relevant to this turn: ${req.loreNames.join(", ")}]` : "";
       c.setExtensionPrompt(EXT_LORE_KEY, lore, mod.extension_prompt_types.IN_CHAT, 1, true, mod.extension_prompt_roles.SYSTEM);
+      const livingMode = normalizeLivingMode(this.livingMode());
+      let livingText = "";
+      if (livingMode === "natural") {
+        const turn = extractLatestTurnTexts(c.chat, req.excludeLastAssistant);
+        const sampled = sampleLivingImpulse({
+          mode: livingMode,
+          chatId: c.getCurrentChatId?.() || "",
+          floor: turn.floor,
+          rerollSalt: this.livingRerollSalt(),
+          latestUserText: turn.latestUserText,
+          previousGmText: turn.previousGmText,
+          oocKeyword: this.livingOocKeyword(),
+          dryRun: false,
+          commit: !req.instruction
+        });
+        livingText = sampled.text;
+      }
+      c.setExtensionPrompt(EXT_LIVING_KEY, livingText, mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
       const onAbort = () => {
         try {
           c.stopGeneration?.();
@@ -104637,6 +104897,7 @@ ${unpackedReasoning}`;
         c.setExtensionPrompt(EXT_LENGTH_KEY, "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_INSTRUCTION_KEY, "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_LORE_KEY, "", mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
+        c.setExtensionPrompt(EXT_LIVING_KEY, "", mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
         if (gen.draft?.token === token) {
           gen.lastDraftPrompt = gen.draft.captured;
           gen.draft = null;
@@ -105113,7 +105374,8 @@ var ST_DEFAULTS = {
   ignoreFirstMessage: false,
   mindProfileId: "",
   copilotProfileId: "",
-  showBarWhenUnbound: false
+  showBarWhenUnbound: false,
+  livingMode: LIVING_MODE_DEFAULT
 };
 function accountSettings(es) {
   const saved = es.canonEngine ??= {};
@@ -105125,6 +105387,7 @@ function accountSettings(es) {
     if (saved.taskPrePrompt == null) delete saved.taskPrePrompt;
     else saved.taskPrePrompt = normalizeTaskPrePrompt(saved.taskPrePrompt);
   }
+  saved.livingMode = normalizeLivingMode(saved.livingMode);
   return saved;
 }
 function migrateSettings(s) {
@@ -137054,7 +137317,7 @@ function distinctiveTokens(texts) {
   }
   return out;
 }
-function escapeRegExp2(s) {
+function escapeRegExp3(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 var DIRECT_ALIAS_CUE = "(?:\u539F\u540D|\u672C\u540D|\u771F\u540D|\u5168\u540D|\u5168\u79F0|\u4EE3\u53F7|\u7B80\u79F0|\u53C8\u79F0|\u4EA6\u79F0|\u522B\u540D|\u5916\u53F7|\u7EF0\u53F7|\u6635\u79F0|\u4EBA\u79F0|\u4FD7\u79F0|\u5316\u540D|\u5B9E\u540D|real\\s+name|true\\s+name|full\\s+name|codename|code\\s+name|alias|a\\.k\\.a\\.|aka|known\\s+as|nicknamed)";
@@ -137137,7 +137400,7 @@ function buildPreSplitDoc(raw2) {
   };
 }
 function getEscapedName(p) {
-  return p.escapedName ??= escapeRegExp2(p.name);
+  return p.escapedName ??= escapeRegExp3(p.name);
 }
 function getParenRe(p) {
   return p.parenRe ??= new RegExp(`(${getEscapedName(p)})\\s*[\uFF08(]\\s*([^\uFF09)]{1,40})\\s*[\uFF09)]`, "ig");
@@ -137234,7 +137497,7 @@ function findSubjectBioAliasQuotePrepared(subject, alias) {
   }
   return void 0;
 }
-function matchStrictBridge(sent, aName, bName, escA = escapeRegExp2(aName), escB = escapeRegExp2(bName)) {
+function matchStrictBridge(sent, aName, bName, escA = escapeRegExp3(aName), escB = escapeRegExp3(bName)) {
   const re = new RegExp(`(${escA})([\\s,\uFF0C\u3001\u7684\uFF08(]{0,4})(${DIRECT_ALIAS_CUE})[\u662F\u4E3A:\uFF1A\\s\u300C\u300E\u201C"'\uFF08(]{0,6}(${escB})`, "ig");
   let m;
   while ((m = re.exec(sent)) !== null) {
@@ -152794,6 +153057,7 @@ function renderSettings() {
   const defPacing = normalizePacing(s.narrativePacing);
   const defLwMode = normalizeLivingWorldMode(s.livingWorldMode);
   const defAnchorPolicy = normalizeHardAnchorPolicy2(s.hardAnchorPolicy);
+  const defLivingMode = normalizeLivingMode(s.livingMode);
   const defAnchorLabel = tOr("anchorPolicy_defaultLabel", "\u65B0\u5C40\u9ED8\u8BA4\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Default anchor policy (new chats)");
   const settingsEn = getLang() === "en";
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
@@ -152816,6 +153080,11 @@ function renderSettings() {
     "",
     `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc30(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
     esc30(anchorPolicyDesc(defAnchorPolicy))
+  ) + field2(
+    settingsEn ? "Roleplay impulse" : "\u626E\u6F14\u503E\u5411",
+    "",
+    `<select class="text_pole" data-set="livingMode" aria-label="${settingsEn ? "Roleplay impulse" : "\u626E\u6F14\u503E\u5411"}"><option value="compliant" ${defLivingMode === "compliant" ? "selected" : ""}>${settingsEn ? "Compliant" : "\u987A\u4ECE\u914D\u5408"}</option><option value="natural" ${defLivingMode === "natural" ? "selected" : ""}>${settingsEn ? "Natural (experimental)" : "\u81EA\u7136\u6D3B\u4EBA\uFF08\u5B9E\u9A8C\uFF09"}</option></select>`,
+    esc30(settingsEn ? "Off by default; subtly nudges character stance behind the scenes without affecting your prose preset, toggle off anytime" : "\u9ED8\u8BA4\u5173\u95ED\uFF1B\u5F00\u542F\u540E\u5728\u5E55\u540E\u968F\u673A\u5FAE\u8C03\u89D2\u8272\u503E\u5411\uFF0C\u4E0D\u5F71\u54CD\u6587\u98CE\u9884\u8BBE\uFF0C\u968F\u65F6\u53EF\u5173")
   ) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc30(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc30(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
   out.push(sectionCard("cpTitle", "cpCardTip", copilotFields()));
   category("\u4EBA\u7269\u4E0E\u5267\u60C5", "Characters & story");
@@ -153152,7 +153421,8 @@ async function onSettingsChange(ev) {
     refreshUi();
     return;
   }
-  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
+  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : key2 === "livingMode" ? normalizeLivingMode(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
+  if (key2 === "livingMode" && s.livingMode !== "natural") void clearLivingPrompt();
   if (key2 === "uiLang") setLang(tgt.value === "en" ? "en" : "zh");
   if (key2 === "notifyDone" && tgt.checked) primeNotifications();
   applyLocal(E, H2, s);
@@ -154914,6 +155184,27 @@ var lock = null;
 var reconcileTimer = null;
 var swipeHandoff;
 var lastGenStart = null;
+var lastGenDryRun = false;
+var activeLivingRerollSalt = 0;
+var regenSaltTracker = null;
+function nextLivingRerollSalt(chatId, floor, op, prior, chatList) {
+  if (op === "swipe") {
+    const mesId = prior?.mesId;
+    const targetMsg = typeof mesId === "number" ? ctx().chat?.[mesId] : Array.isArray(chatList) && chatList.length ? chatList[chatList.length - 1] : void 0;
+    const swipesLen = targetMsg?.swipes?.length ?? 0;
+    return Math.max(1, swipesLen || 1);
+  }
+  if (op === "regenerate") {
+    if (regenSaltTracker && regenSaltTracker.chatId === chatId && regenSaltTracker.floor === floor) {
+      regenSaltTracker.count += 1;
+    } else {
+      regenSaltTracker = { chatId, floor, count: 1 };
+    }
+    return regenSaltTracker.count;
+  }
+  regenSaltTracker = null;
+  return 0;
+}
 function globalSettings() {
   return accountSettings(ctx().extensionSettings);
 }
@@ -154991,7 +155282,33 @@ async function interceptor(chat, _contextSize, abort, type) {
       }
       return;
     }
-    if (!engine || !engine.isActive()) return;
+    if (!engine || !engine.isActive()) {
+      if (type !== "quiet" && type !== "impersonate" && !lastGenDryRun) {
+        const settings = globalSettings();
+        const mode = normalizeLivingMode(settings.livingMode);
+        if (mode === "natural") {
+          const excludeLast = type === "regenerate" || type === "swipe";
+          const turn = extractLatestTurnTexts(chat, excludeLast);
+          const cid = host?.chatId() || "";
+          const salt = nextLivingRerollSalt(cid, turn.floor, type, lastGenStart?.prior, chat);
+          const sampled = sampleLivingImpulse({
+            mode,
+            chatId: cid,
+            floor: turn.floor,
+            rerollSalt: salt,
+            latestUserText: turn.latestUserText,
+            previousGmText: turn.previousGmText,
+            oocKeyword: String(settings.oocKeyword ?? "OOC"),
+            dryRun: false,
+            commit: true
+          });
+          writeLivingPromptSync(sampled.text);
+        } else {
+          writeLivingPromptSync("");
+        }
+      }
+      return;
+    }
     if (type === "impersonate") return;
     if (type === "quiet") {
       if (lastGenStart?.params?.quietToLoud) {
@@ -155031,7 +155348,10 @@ async function interceptor(chat, _contextSize, abort, type) {
       }
       ctx().deactivateSendButtons?.();
       if (globalSettings().notifyDone) primeNotifications();
+      const livingTurn = extractLatestTurnTexts(ctx().chat, op === "regenerate" || op === "swipe");
+      activeLivingRerollSalt = nextLivingRerollSalt(chatId || "", livingTurn.floor, op, prior);
       engine.runOperation(op, prior).then((ok) => announceDone(ok)).catch((e) => reportError("interceptor", e)).finally(() => {
+        activeLivingRerollSalt = 0;
         try {
           ctx().activateSendButtons?.();
         } catch {
@@ -155060,7 +155380,12 @@ function announceDone(ok) {
   }
 }
 function captureGenerationStart(type, params, dryRun) {
-  if (dryRun || gen.draft || !engine?.isActive()) return;
+  lastGenDryRun = Boolean(dryRun);
+  if (dryRun) {
+    if (!gen.draft) writeLivingPromptSync("");
+    return;
+  }
+  if (gen.draft || !engine?.isActive()) return;
   const chat = ctx().chat || [];
   let prior;
   if (type === "regenerate") {
@@ -155132,6 +155457,9 @@ async function init() {
     return Number.isFinite(t2) ? t2 : 0.2;
   };
   model.taskPrePrompt = () => normalizeTaskPrePrompt(globalSettings().taskPrePrompt);
+  model.livingMode = () => normalizeLivingMode(globalSettings().livingMode);
+  model.livingOocKeyword = () => String(globalSettings().oocKeyword ?? "OOC");
+  model.livingRerollSalt = () => activeLivingRerollSalt;
   engine = new CanonEngine(host, globalSettings());
   installCheckpoint(host, engine);
   host.recallForTurn = async (input2) => {
@@ -155185,7 +155513,7 @@ async function init() {
   lock = new WriterLock(engine.instanceId);
   host.writerCheck = () => lock.isOwner();
   globalThis.canonEngineGenerateInterceptor = interceptor;
-  globalThis.CanonEngine = { engine, host, gen, lock, diagnoseHorae: () => HoraeAdapter.diagnose(), previewLore: async () => {
+  globalThis.CanonEngine = { engine, host, gen, lock, livingImpulseDebug: () => getLastLivingImpulseDebug(), diagnoseHorae: () => HoraeAdapter.diagnose(), previewLore: async () => {
     const lib = engine.campaign() ? [] : listLibrary();
     return engine.previewProfileLore(lib.length ? await loadFromLibrary(lib[0]) : void 0);
   }, version: ENGINE_RELEASE, api: { getClock: () => publicClock(engine) } };
@@ -155236,7 +155564,11 @@ async function init() {
   };
   registerLast();
   es.on(et.APP_READY, registerLast);
+  if (et.GENERATION_ENDED) es.on(et.GENERATION_ENDED, () => {
+    if (!gen.draft) writeLivingPromptSync("");
+  });
   es.on(et.GENERATION_STOPPED, () => {
+    if (!gen.draft) writeLivingPromptSync("");
     if (engine?.isBusy() && !gen.draft) engine.cancel();
   });
   if (et.WORLDINFO_ENTRIES_LOADED) {
@@ -155261,6 +155593,10 @@ async function init() {
     leaveGuide();
     swipeHandoff = void 0;
     lastGenStart = null;
+    lastGenDryRun = false;
+    activeLivingRerollSalt = 0;
+    regenSaltTracker = null;
+    void clearLivingPrompt();
     if (reconcileTimer) clearTimeout(reconcileTimer);
     reconcileTimer = null;
     forgetPrompts();

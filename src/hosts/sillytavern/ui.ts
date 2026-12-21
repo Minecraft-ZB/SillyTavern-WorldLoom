@@ -17,7 +17,8 @@ import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
-import { ctx, NS, gen, isGenuineSystem } from './st';
+import { ctx, NS, gen, isGenuineSystem, clearLivingPrompt } from './st';
+import { normalizeLivingMode, type LivingMode } from './living-impulse';
 import { detectBindClock, resolveBindClockDefaults, type DetectedBindClock } from './bind-clock';
 import { HoraeAdapter } from './horae';
 import type { StSettings } from './settings';
@@ -2587,6 +2588,7 @@ function renderSettings() {
   const defPacing = normalizePacing(s.narrativePacing);
   const defLwMode = normalizeLivingWorldMode(s.livingWorldMode);
   const defAnchorPolicy = normalizeHardAnchorPolicy(s.hardAnchorPolicy);
+  const defLivingMode: LivingMode = normalizeLivingMode(s.livingMode);
   const defAnchorLabel = tOr('anchorPolicy_defaultLabel', '新局默认主线收束策略', 'Default anchor policy (new chats)');
   const settingsEn = getLang() === 'en';
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
@@ -2614,6 +2616,17 @@ function renderSettings() {
       '',
       `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
       esc(anchorPolicyDesc(defAnchorPolicy)),
+    ) +
+    field(
+      settingsEn ? 'Roleplay impulse' : '扮演倾向',
+      '',
+      `<select class="text_pole" data-set="livingMode" aria-label="${settingsEn ? 'Roleplay impulse' : '扮演倾向'}">` +
+        `<option value="compliant" ${defLivingMode === 'compliant' ? 'selected' : ''}>${settingsEn ? 'Compliant' : '顺从配合'}</option>` +
+        `<option value="natural" ${defLivingMode === 'natural' ? 'selected' : ''}>${settingsEn ? 'Natural (experimental)' : '自然活人（实验）'}</option>` +
+      `</select>`,
+      esc(settingsEn
+        ? 'Off by default; subtly nudges character stance behind the scenes without affecting your prose preset, toggle off anytime'
+        : '默认关闭；开启后在幕后随机微调角色倾向，不影响文风预设，随时可关'),
     ) +
     check('factionBriefContext', s.factionBriefContext !== false, esc(t('settings.factionBriefContext')), 'settings.factionBriefContextHint') +
     check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindField() : '') +
@@ -2924,7 +2937,10 @@ async function onSettingsChange(ev: Event) {
       ? normalizeLivingWorldMode(tgt.value)
       : key === 'hardAnchorPolicy'
         ? normalizeHardAnchorPolicy(tgt.value)
-        : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
+        : key === 'livingMode'
+          ? normalizeLivingMode(tgt.value)
+          : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
+  if (key === 'livingMode' && s.livingMode !== 'natural') void clearLivingPrompt();
   if (key === 'uiLang') setLang(tgt.value === 'en' ? 'en' : 'zh');
   if (key === 'notifyDone' && tgt.checked) primeNotifications(); // the click is the user gesture permission prompts want
   applyLocal(E,H,s);

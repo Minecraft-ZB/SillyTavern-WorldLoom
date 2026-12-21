@@ -4,7 +4,8 @@ import { inheritCopy, rememberCopy, type NativeCopy, type PromptBook } from './p
 // Canon Engine — SillyTavern extension entry point.
 import { CanonEngine, ENGINE_RELEASE, deepClone, storyOnly, type HostPort, type OpType } from '../../core';
 import { accountSettings, type StSettings } from './settings';
-import { StHost, StModel, ctx, gen, promptReadyFirst, promptReadyLast, loadStModule, NS } from './st';
+import { StHost, StModel, clearLivingPrompt, ctx, gen, promptReadyFirst, promptReadyLast, loadStModule, NS, writeLivingPromptSync } from './st';
+import { extractLatestTurnTexts, getLastLivingImpulseDebug, normalizeLivingMode, sampleLivingImpulse } from './living-impulse';
 import { publicClock, installClockEvents } from './api';
 import { HoraeAdapter } from './horae';
 import { WriterLock } from '../browser/lock';
@@ -31,6 +32,30 @@ let lock: WriterLock | null = null;
 let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
 let swipeHandoff: object | undefined;
 let lastGenStart: { type: string; params: any; prior: any } | null = null;
+let lastGenDryRun = false;
+let activeLivingRerollSalt = 0;
+let regenSaltTracker: { chatId: string; floor: number; count: number } | null = null;
+
+function nextLivingRerollSalt(chatId: string, floor: number, op: OpType | string, prior?: any, chatList?: readonly any[]): number {
+  if (op === 'swipe') {
+    const mesId = prior?.mesId;
+    const targetMsg = typeof mesId === 'number'
+      ? ctx().chat?.[mesId]
+      : (Array.isArray(chatList) && chatList.length ? chatList[chatList.length - 1] : undefined);
+    const swipesLen = targetMsg?.swipes?.length ?? 0;
+    return Math.max(1, swipesLen || 1);
+  }
+  if (op === 'regenerate') {
+    if (regenSaltTracker && regenSaltTracker.chatId === chatId && regenSaltTracker.floor === floor) {
+      regenSaltTracker.count += 1;
+    } else {
+      regenSaltTracker = { chatId, floor, count: 1 };
+    }
+    return regenSaltTracker.count;
+  }
+  regenSaltTracker = null;
+  return 0;
+}
 
 export function globalSettings(): StSettings {
   return accountSettings(ctx().extensionSettings);
@@ -112,7 +137,33 @@ async function interceptor(chat: any[], _contextSize: number, abort: (immediate:
       if (kw) for (const m of chat) if (m?.is_user && typeof m.mes === 'string') m.mes = storyOnly(m.mes, kw);
       return;
     }
-    if (!engine || !engine.isActive()) return;
+    if (!engine || !engine.isActive()) {
+      if (type !== 'quiet' && type !== 'impersonate' && !lastGenDryRun) {
+        const settings = globalSettings();
+        const mode = normalizeLivingMode(settings.livingMode);
+        if (mode === 'natural') {
+          const excludeLast = type === 'regenerate' || type === 'swipe';
+          const turn = extractLatestTurnTexts(chat, excludeLast);
+          const cid = host?.chatId() || '';
+          const salt = nextLivingRerollSalt(cid, turn.floor, type, lastGenStart?.prior, chat);
+          const sampled = sampleLivingImpulse({
+            mode,
+            chatId: cid,
+            floor: turn.floor,
+            rerollSalt: salt,
+            latestUserText: turn.latestUserText,
+            previousGmText: turn.previousGmText,
+            oocKeyword: String(settings.oocKeyword ?? 'OOC'),
+            dryRun: false,
+            commit: true,
+          });
+          writeLivingPromptSync(sampled.text);
+        } else {
+          writeLivingPromptSync('');
+        }
+      }
+      return;
+    }
     if (type === 'impersonate') return;
     if (type === 'quiet') {
       if (lastGenStart?.params?.quietToLoud) {
@@ -154,7 +205,10 @@ async function interceptor(chat: any[], _contextSize: number, abort: (immediate:
       }
       ctx().deactivateSendButtons?.();
       if (globalSettings().notifyDone) primeNotifications();
+      const livingTurn = extractLatestTurnTexts(ctx().chat, op === 'regenerate' || op === 'swipe');
+      activeLivingRerollSalt = nextLivingRerollSalt(chatId || '', livingTurn.floor, op, prior);
       engine!.runOperation(op, prior).then((ok) => announceDone(ok)).catch(e => reportError('interceptor', e)).finally(() => {
+        activeLivingRerollSalt = 0;
         try { ctx().activateSendButtons?.(); } catch { /* ignore */ }
         refreshUi();
       });
@@ -184,7 +238,12 @@ function announceDone(ok: boolean) {
 }
 
 function captureGenerationStart(type: string, params: any, dryRun: boolean) {
-  if (dryRun || gen.draft || !engine?.isActive()) return;
+  lastGenDryRun = Boolean(dryRun);
+  if (dryRun) {
+    if (!gen.draft) writeLivingPromptSync('');
+    return;
+  }
+  if (gen.draft || !engine?.isActive()) return;
   const chat = ctx().chat || [];
   let prior: any;
   if (type === 'regenerate') {
@@ -247,6 +306,9 @@ async function init() {
   model.taskBackupExtraBody = () => String(globalSettings().taskBackupExtraBody || '');
   model.taskTemperature = () => { const t = Number(globalSettings().taskTemperature); return Number.isFinite(t) ? t : 0.2; };
   model.taskPrePrompt = () => normalizeTaskPrePrompt(globalSettings().taskPrePrompt);
+  model.livingMode = () => normalizeLivingMode(globalSettings().livingMode);
+  model.livingOocKeyword = () => String(globalSettings().oocKeyword ?? 'OOC');
+  model.livingRerollSalt = () => activeLivingRerollSalt;
   engine = new CanonEngine(host, globalSettings());
   installCheckpoint(host, engine);
   host.recallForTurn = async (input) => {
@@ -301,7 +363,7 @@ async function init() {
   lock = new WriterLock(engine.instanceId);
   host.writerCheck = () => lock!.isOwner();
   (globalThis as any).canonEngineGenerateInterceptor = interceptor;
-  (globalThis as any).CanonEngine = { engine, host, gen, lock, diagnoseHorae: () => HoraeAdapter.diagnose(), previewLore: async () => { const lib = engine!.campaign() ? [] : listLibrary(); return engine!.previewProfileLore(lib.length ? await loadFromLibrary(lib[0]) : undefined); }, version: ENGINE_RELEASE, api: { getClock: () => publicClock(engine!) } };
+  (globalThis as any).CanonEngine = { engine, host, gen, lock, livingImpulseDebug: () => getLastLivingImpulseDebug(), diagnoseHorae: () => HoraeAdapter.diagnose(), previewLore: async () => { const lib = engine!.campaign() ? [] : listLibrary(); return engine!.previewProfileLore(lib.length ? await loadFromLibrary(lib[0]) : undefined); }, version: ENGINE_RELEASE, api: { getClock: () => publicClock(engine!) } };
   installClockEvents(engine);
 
   const es = c.eventSource;
@@ -336,7 +398,8 @@ async function init() {
   const registerLast = () => { try { es.removeListener(et.CHAT_COMPLETION_PROMPT_READY, promptReadyLast); } catch { /* ignore */ } es.on(et.CHAT_COMPLETION_PROMPT_READY, promptReadyLast); };
   registerLast();
   es.on(et.APP_READY, registerLast);
-  es.on(et.GENERATION_STOPPED, () => { if (engine?.isBusy() && !gen.draft) engine.cancel(); });
+  if (et.GENERATION_ENDED) es.on(et.GENERATION_ENDED, () => { if (!gen.draft) writeLivingPromptSync(''); });
+  es.on(et.GENERATION_STOPPED, () => { if (!gen.draft) writeLivingPromptSync(''); if (engine?.isBusy() && !gen.draft) engine.cancel(); });
   // 本局设定: this game's rewritten lorebook entries take the originals' place in SillyTavern's own scan (the event
   // hands over per-scan copies: the lorebook files and other chats are untouched)
   if (et.WORLDINFO_ENTRIES_LOADED) {
@@ -356,6 +419,10 @@ async function init() {
     leaveGuide();
     swipeHandoff=undefined;
     lastGenStart=null;
+    lastGenDryRun=false;
+    activeLivingRerollSalt=0;
+    regenSaltTracker=null;
+    void clearLivingPrompt();
     if(reconcileTimer)clearTimeout(reconcileTimer);
     reconcileTimer=null;
     forgetPrompts();

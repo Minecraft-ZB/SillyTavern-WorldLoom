@@ -21,7 +21,15 @@ import {
   unpackJsonTaskReply,
 } from './protocol-unpack';
 import { applyTaskPrePrompt, type TaskPrePromptSettings } from './task-preset';
+import {
+  EXT_LIVING_KEY,
+  extractLatestTurnTexts,
+  normalizeLivingMode,
+  sampleLivingImpulse,
+  type LivingMode,
+} from './living-impulse';
 export { sseToCompletion, toolCallReply } from './protocol-unpack';
+export { EXT_LIVING_KEY } from './living-impulse';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const SillyTavern: { getContext(): any };
@@ -92,6 +100,35 @@ export function stLogic(e: any): LoreEntry['secondaryLogic'] {
 
 export function ctx(): any {
   return SillyTavern.getContext();
+}
+
+/** Write or clear the dedicated `EXT_LIVING_KEY` slot synchronously when ST prompt enums are available. */
+export function writeLivingPromptSync(
+  text: string,
+  mod?: Pick<StModule, 'extension_prompt_types' | 'extension_prompt_roles'> | null,
+): boolean {
+  try {
+    const c = ctx();
+    if (typeof c?.setExtensionPrompt !== 'function') return false;
+    const types = mod?.extension_prompt_types ?? stModule?.extension_prompt_types ?? c.extension_prompt_types;
+    const roles = mod?.extension_prompt_roles ?? stModule?.extension_prompt_roles ?? c.extension_prompt_roles;
+    if (!types || !roles) return false;
+    c.setExtensionPrompt(EXT_LIVING_KEY, text, types.IN_CHAT, 1, false, roles.SYSTEM);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Clear `EXT_LIVING_KEY` immediately (or after loading `/script.js` if prompt enums are not yet cached). */
+export async function clearLivingPrompt(): Promise<void> {
+  if (writeLivingPromptSync('')) return;
+  try {
+    const mod = await loadStModule();
+    writeLivingPromptSync('', mod);
+  } catch {
+    /* ignore when ST host is not initialized */
+  }
 }
 
 /** Operation-scoped flags read by the interceptor and the prompt hooks. */
@@ -770,6 +807,10 @@ export class StModel implements ModelPort {
   copilotProfileId: () => string = () => '';
   /** Optional custom pre-prompt injected into background tasks (never applied to story drafts). */
   taskPrePrompt?: () => TaskPrePromptSettings | null | undefined;
+  /** Optional zero-style-intrusion living impulse mode ('compliant' default off; 'natural' experimental). */
+  livingMode: () => LivingMode = () => 'compliant';
+  livingOocKeyword: () => string = () => 'OOC';
+  livingRerollSalt: () => number = () => 0;
   /** Tasks the backup answered since the last takeUsage(), with why. */
   private backupUses: string[] = [];
 
@@ -983,6 +1024,24 @@ export class StModel implements ModelPort {
       // last messages) comes from the user's lorebooks through this scanned line.
       const lore = (req.loreNames || []).length ? `[Canon Engine: relevant to this turn: ${req.loreNames!.join(', ')}]` : '';
       c.setExtensionPrompt(EXT_LORE_KEY, lore, mod.extension_prompt_types.IN_CHAT, 1, true, mod.extension_prompt_roles.SYSTEM);
+      const livingMode = normalizeLivingMode(this.livingMode());
+      let livingText = '';
+      if (livingMode === 'natural') {
+        const turn = extractLatestTurnTexts(c.chat, req.excludeLastAssistant);
+        const sampled = sampleLivingImpulse({
+          mode: livingMode,
+          chatId: c.getCurrentChatId?.() || '',
+          floor: turn.floor,
+          rerollSalt: this.livingRerollSalt(),
+          latestUserText: turn.latestUserText,
+          previousGmText: turn.previousGmText,
+          oocKeyword: this.livingOocKeyword(),
+          dryRun: false,
+          commit: !req.instruction,
+        });
+        livingText = sampled.text;
+      }
+      c.setExtensionPrompt(EXT_LIVING_KEY, livingText, mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
       const onAbort = () => { try { c.stopGeneration?.(); } catch { /* ignore */ } };
       req.signal?.addEventListener('abort', onAbort, { once: true });
       const stopTap = observeFetch((url, init, res) => {
@@ -1071,6 +1130,7 @@ export class StModel implements ModelPort {
         c.setExtensionPrompt(EXT_LENGTH_KEY, '', mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_INSTRUCTION_KEY, '', mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_LORE_KEY, '', mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
+        c.setExtensionPrompt(EXT_LIVING_KEY, '', mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
         if (gen.draft?.token === token) {
           gen.lastDraftPrompt = gen.draft.captured;
           gen.draft = null;
