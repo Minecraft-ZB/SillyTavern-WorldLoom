@@ -20,6 +20,7 @@ import {
   parseTickLabel,
   planMidGamePreMergeRecords,
   promoteTopLayer,
+  sanitizeTimeSegments,
   summarizeWorldTimeSpan,
   t,
   validatePackText,
@@ -31,12 +32,11 @@ import {
   type ConvergenceConfig,
   type ConvergenceLink,
   type ConvergenceLinkKind,
+  type ConvergenceTimeSegment,
   type ConvergenceTiming,
   type ConvergenceTopology,
   type ConvergenceWorld,
-  type DualTrackBinDetail,
   type DualTrackPreview,
-  type DualTrackViewMode,
   type EraMismatchAssessment,
   type LintIssue,
   type LoadedPack,
@@ -46,17 +46,23 @@ import {
   type WorldTimeSpanSummary,
 } from '../../core/index';
 import {
+  deduplicateStLibraryEntries,
   exportMotherPackFilename,
+  formatHumanCoverageLabel,
   getMotherPack,
   importFromStLibrary,
+  isMotherMetaMergedMultiWorld,
   listMotherPacks,
   removeMotherPack,
   saveMotherPack,
   updateMotherPackMeta,
+  type DeduplicatedStLibraryEntry,
   type MotherPackSourceKind,
   type MotherWorldPackMeta,
 } from './mother-pack-store';
-import { listLibrary, loadFromLibrary, type LibraryEntry } from './library';
+import { listLibrary, loadFromLibrary } from './library';
+import { mountWorkspaceNav } from './workspace-nav';
+import { closeWorldAlignerNle, openWorldAlignerNle, type NleSecondaryInput } from './world-aligner-nle';
 
 export interface WorldConvergenceModalOptions {
   engine: CanonEngine;
@@ -109,9 +115,7 @@ interface SecondaryDraft {
   splitAtInput: string;
   advOpen: boolean;
   expanded: boolean;
-  dtViewMode?: DualTrackViewMode;
-  dtViewMinTick?: number | null;
-  dtViewMaxTick?: number | null;
+  segments: ConvergenceTimeSegment[];
 }
 
 interface PreviewSnapshot {
@@ -274,12 +278,17 @@ function truncateEraTitle(title: string, maxChars = 28): string {
   return `${chars.slice(0, Math.max(1, maxChars - 1)).join('')}…`;
 }
 
-function formatDualTrackTickLabel(tick: number, spanMinutes: number, origin: OriginDate | null): string {
-  if (origin) {
-    const spanDays = Math.abs(spanMinutes) / MINUTES_PER_DAY;
-    return formatSpanEndpoint(tick, origin, spanDays >= 90);
+function formatSavedTimestamp(ms: number | undefined): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) {
+    return tr('时间未知', 'Unknown time');
   }
-  return formatSpanEndpoint(tick, null);
+  const dt = new Date(ms);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d} ${hh}:${mm}`;
 }
 
 function formatTimeRateBadge(rate: number): string {
@@ -477,7 +486,10 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
   let newPrimaryLabel = '';
   let newPrimaryColor: string = DEFAULT_WORLD_COLORS[0];
   let customMergedTitle = '';
+  let mainSegments: ConvergenceTimeSegment[] = sanitizeTimeSegments(curInfo.existingConv?.mainSegments);
+  let segmentClockTick: number | undefined = curInfo.existingConv?.segmentClockTick;
   let secondaryDrafts: SecondaryDraft[] = [];
+  let dedupedStLibCache: DeduplicatedStLibraryEntry[] = [];
   let subFilter = '';
   let slotSeq = 0;
 
@@ -516,7 +528,10 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           <h3 id="m26-modal-title" class="m26-title">${esc(t('m26_modalTitle'))}</h3>
           <p class="m26-subtitle">${esc(t('m26_modalSubtitle'))}</p>
         </div>
-        <button type="button" class="m26-close" data-m26-act="close" aria-label="${esc(t('close'))}" title="${esc(t('close'))}">${CLOSE_ICON}</button>
+        <div class="m26-header-right">
+          <div class="ce-ws-slot"></div>
+          <button type="button" class="m26-close" data-m26-act="close" aria-label="${esc(t('close'))}" title="${esc(t('close'))}">${CLOSE_ICON}</button>
+        </div>
       </header>
       <div class="m26-guide-bar" data-m26-guide role="note">
         <span class="m26-guide-step" data-m26-step="1">${esc(t('m26_guideStep1'))}</span>
@@ -575,10 +590,6 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
   let cleaned = false;
   const origRemove = backdrop.remove.bind(backdrop);
 
-  let onWindowDtMove: ((ev: PointerEvent) => void) | null = null;
-  let onWindowDtEnd: ((ev: PointerEvent) => void) | null = null;
-  let cancelActiveDtDrag: (() => void) | null = null;
-
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
@@ -586,12 +597,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       clearTimeout(previewTimer);
       previewTimer = null;
     }
-    cancelActiveDtDrag?.();
-    if (onWindowDtMove) window.removeEventListener('pointermove', onWindowDtMove);
-    if (onWindowDtEnd) {
-      window.removeEventListener('pointerup', onWindowDtEnd);
-      window.removeEventListener('pointercancel', onWindowDtEnd);
-    }
+    closeWorldAlignerNle();
     document.removeEventListener('keydown', onKeyDown);
     if (activeCloseFn === closeModal) activeCloseFn = null;
   };
@@ -833,6 +839,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           packFile: w.packFile,
           calendarAlign: w.calendarAlign,
           timeRate: w.timeRate,
+          ...(w.segments?.length ? { segments: w.segments } : {}),
           enteredAtTick: w.enteredAtTick,
           enteredAtMessageId: w.enteredAtMessageId,
           splitAtTick: w.splitAtTick,
@@ -841,7 +848,16 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       const keptLinks = curInfo.existingConv.links.filter(
         (l) => l.fromWorldKey !== targetWorldKey && l.toWorldKey !== targetWorldKey,
       );
-      const woven = weaveWorldPacks(inputs, keptLinks);
+      const woven = weaveWorldPacks(
+        inputs,
+        keptLinks,
+        curInfo.existingConv.mainSegments?.length
+          ? {
+              mainSegments: curInfo.existingConv.mainSegments,
+              ...(curInfo.existingConv.segmentClockTick !== undefined ? { clockTick: curInfo.existingConv.segmentClockTick } : {}),
+            }
+          : undefined,
+      );
       if (!woven.ok || !woven.packText || !woven.config) {
         busy = false;
         renderForgeMain();
@@ -997,22 +1013,31 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
   }
 
   function renderImportDrawer(): void {
-    const stLib = listLibrary();
+    const rawStLib = listLibrary();
+    dedupedStLibCache = deduplicateStLibraryEntries(rawStLib);
     const existingHashes = new Set(motherPacks.map((m) => m.hash));
-    if (!stLib.length) {
+    if (!dedupedStLibCache.length) {
       importDrawerEl.innerHTML = `<div class="m26-import-head"><b>${esc(t('m26_libImportPickTitle'))}</b><button type="button" class="m26-btn m26-btn-sm" data-m26-act="toggle-import-drawer">${esc(t('close'))}</button></div>
         <p class="m26-muted">${esc(t('m26_libImportPickEmpty'))}</p>`;
       return;
     }
-    const rows = stLib.map((entry: LibraryEntry, idx: number) => {
+    const rows = dedupedStLibCache.map((item: DeduplicatedStLibraryEntry, idx: number) => {
+      const { entry, duplicateCount, isMergedMultiWorld } = item;
       const saved = existingHashes.has(entry.hash);
       const kb = Math.max(1, Math.round(entry.size / 1024));
-      return `<div class="m26-import-row">
+      const savedTime = formatSavedTimestamp(entry.added);
+      const typeBadge = isMergedMultiWorld
+        ? `<span class="m26-badge is-warn">${esc(t('m285_mergedMultiBadge'))}</span>`
+        : `<span class="m26-badge is-good">${esc(t('m285_singleMotherBadge'))}</span>`;
+      const dedupTag = duplicateCount > 1
+        ? `<span class="m26-badge">${esc(tr(`已自动合并 ${duplicateCount} 条同内容记录`, `Merged ${duplicateCount} duplicates`))}</span>`
+        : '';
+      return `<div class="m26-import-row" data-st-hash="${esc(entry.hash)}">
         <div class="m26-import-meta">
-          <b>${esc(entry.title)}</b>
-          <span>v${esc(entry.version)} · ${kb} KB</span>
+          <div class="m26-import-title-row"><b>${esc(entry.title)}</b>${typeBadge}${dedupTag}</div>
+          <span>v${esc(entry.version)} · ${kb} KB · ${esc(tr('保存于', 'Saved'))} ${esc(savedTime)}</span>
         </div>
-        <button type="button" class="m26-btn m26-btn-sm${saved ? '' : ' m26-btn-primary'}" data-m26-act="import-st-lib" data-st-idx="${idx}" ${busy ? 'disabled' : ''}>${esc(saved ? tr('重新同步', 'Re-sync') : tr('一键导入', 'Import'))}</button>
+        <button type="button" class="m26-btn m26-btn-sm${saved ? '' : ' m26-btn-primary'}" data-m26-act="import-st-lib" data-st-idx="${idx}" data-st-hash="${esc(entry.hash)}" ${busy ? 'disabled' : ''}>${esc(saved ? tr('重新同步', 'Re-sync') : tr('一键导入', 'Import'))}</button>
       </div>`;
     }).join('');
     importDrawerEl.innerHTML = `<div class="m26-import-head">
@@ -1047,36 +1072,52 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     const subIds = new Set(secondaryDrafts.map((s) => s.motherId));
     packGridEl.innerHTML = filtered.map((m) => {
       const kb = Math.max(1, Math.round(m.size / 1024));
-      const isMerged = m.packId.includes('__conv_');
+      const isMerged = isMotherMetaMergedMultiWorld(m);
       const isInCurrent = curInfo.enabled && isMetaInCurrentCampaign(m);
       const isSub = subIds.has(m.id);
       const isPrimaryNew = forgeMode === 'new' && newPrimaryMotherId === m.id;
-      const disableAddSub = busy || (forgeMode === 'midgame' && isInCurrent);
+      const disableAddSub = busy || isMerged || (forgeMode === 'midgame' && isInCurrent);
       const confirmingDel = pendingDeleteId === m.id;
+      const humanRange = m.coverageLabel || formatHumanCoverageLabel({
+        start: m.coverageStart,
+        end: m.coverageEnd,
+        originLabel: m.originLabel,
+        eventCount: m.eventCount,
+      });
       const metaLine = tf('m26_libCardMeta', {
         events: m.eventCount,
         entities: m.entityCount,
-        range: m.coverageLabel || tr('按顺位', 'Sequence'),
+        range: humanRange,
       });
-      return `<article class="m26-pack-card" data-mother-id="${esc(m.id)}">
+      const mergedBadgeText = m.worldCount && m.worldCount >= 2
+        ? tf('m285_mergedMultiCountBadge', { n: m.worldCount })
+        : t('m285_mergedMultiBadge');
+      const setSubLabel = isMerged
+        ? t('m285_forbidMergedSubBtn')
+        : (isInCurrent && forgeMode === 'midgame' ? t('m26_libInCurrentBadge') : t('m26_libSetSecondary'));
+      const setSubTitle = isMerged ? t('m285_forbidMergedSubTip') : '';
+      return `<article class="m26-pack-card${isMerged ? ' is-merged-multi' : ''}" data-mother-id="${esc(m.id)}" data-merged-multi="${isMerged ? '1' : '0'}">
         <div class="m26-pack-head">
           <button type="button" class="m26-color-dot" data-m26-act="cycle-color" data-id="${esc(m.id)}" style="background-color:${esc(m.colorHex)}" title="${esc(tr('点击切换管道标识色', 'Click to cycle conduit color'))}" aria-label="${esc(tr('切换管道标识色', 'Cycle conduit color'))}"></button>
           <div class="m26-pack-titles">
             <b class="m26-pack-name">${esc(m.title)}</b>
             <div class="m26-pack-badges">
+              ${isMerged
+                ? `<span class="m26-badge is-warn" data-m285-pack-kind="merged">${esc(mergedBadgeText)}</span>`
+                : `<span class="m26-badge is-good" data-m285-pack-kind="single">${esc(t('m285_singleMotherBadge'))}</span>`}
               <span class="m26-badge">v${esc(m.version || '1.0.0')}</span>
               <span class="m26-badge">${kb} KB</span>
               <span class="m26-badge">${esc(sourceKindLabel(m.sourceKind))}</span>
               ${isInCurrent ? `<span class="m26-badge is-good">${esc(t('m26_libInCurrentBadge'))}</span>` : ''}
-              ${isMerged ? `<span class="m26-badge is-accent">${esc(t('m26_libAlreadyMergedBadge'))}</span>` : ''}
               ${isPrimaryNew ? `<span class="m26-badge is-good">${esc(t('st3d_worldMainBadge'))}</span>` : ''}
               ${isSub ? `<span class="m26-badge is-accent">${esc(t('st3d_worldSubBadge'))}</span>` : ''}
             </div>
           </div>
         </div>
         <div class="m26-pack-meta">${esc(metaLine)}</div>
+        ${isMerged ? `<div class="m26-pack-warn" role="note">${esc(t('m285_forbidMergedSubTip'))}</div>` : ''}
         <div class="m26-pack-actions">
-          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc(m.id)}" ${disableAddSub ? 'disabled' : ''}>${esc(isInCurrent && forgeMode === 'midgame' ? t('m26_libInCurrentBadge') : t('m26_libSetSecondary'))}</button>
+          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc(m.id)}" title="${esc(setSubTitle)}" ${disableAddSub ? 'disabled' : ''}>${esc(setSubLabel)}</button>
           <button type="button" class="m26-btn m26-btn-sm" data-m26-act="set-primary" data-id="${esc(m.id)}" ${busy ? 'disabled' : ''}>${esc(tr('设为新局主世界', 'Set as new main world'))}</button>
           <button type="button" class="m26-btn m26-btn-sm" data-m26-act="export-mother" data-id="${esc(m.id)}" ${busy ? 'disabled' : ''}>${esc(tr('导出 JSON', 'Export JSON'))}</button>
           ${confirmingDel
@@ -1204,8 +1245,9 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       </section>`;
     }
 
-    // Secondary world picker & slots (strictly excludes primary, ALL active campaign worlds, and already-added drafts)
+    // Secondary world picker & slots (strictly excludes merged multi-world packs, primary, active campaign worlds & drafts)
     const availableToAdd = motherPacks.filter((m) => {
+      if (isMotherMetaMergedMultiWorld(m)) return false;
       if (forgeMode === 'new' && isMetaDuplicateOfNewPrimary(m)) return false;
       if (forgeMode === 'midgame' && isMetaInCurrentCampaign(m)) return false;
       return !isMetaDuplicateOfDrafts(m);
@@ -1707,78 +1749,12 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     return base;
   }
 
-  const DUAL_TRACK_BINS = 64;
-  interface DualTrackSnapshot {
-    dt: DualTrackPreview;
-    primaryOrigin: OriginDate | null;
-    subOrigin: OriginDate | null;
-  }
-  const dualTrackSnapshots = new Map<string, DualTrackSnapshot>();
-
-  interface DualTrackDragSession {
-    kind: 'shift' | 'rate';
-    slotId: string;
-    pointerId: number;
-    svg: SVGSVGElement;
-    rectLeft: number;
-    rectWidth: number;
-    startClientX: number;
-    lastClientX: number;
-    moved: boolean;
-    frozenMinTick: number;
-    frozenMaxTick: number;
-    startOffsetMin: number;
-    startRate: number;
-    startPivot: number;
-    startAlignMode: CalendarAlignMode;
-    promotedFromSameOrigin: boolean;
-    startAnchorMainTick: number;
-    startAnchorSubTick: number;
-    origSubRightSpan: number;
-    rafId: number | null;
-  }
-  let activeDtDrag: DualTrackDragSession | null = null;
-
-  function formatDualTrackHoverDate(tick: number, origin: OriginDate | null): string {
-    if (origin) {
-      const s = formatTick(tick, origin).replace(/ \(D-?\d+\)$/, '');
-      return s.split(' ')[0] || s;
-    }
-    const day = Math.floor(tick / MINUTES_PER_DAY);
-    return isEn() ? `D${day}` : `第 ${day} 天`;
-  }
-
-  function formatDualTrackBinSideText(
-    sideLabel: string,
-    dateStr: string,
-    count: number,
-    samples: DualTrackBinDetail['primarySamples'],
-  ): string {
-    if (count <= 0 || samples.length === 0) {
-      return `${sideLabel} ${dateStr}：${tr('无预设事件', 'No preset events')}`;
-    }
-    const maxTitles = count > 2 ? 2 : samples.length;
-    const titles = samples
-      .slice(0, maxTitles)
-      .map((item) => truncateEraTitle(item.title, 14))
-      .join(isEn() ? ', ' : '、');
-    if (count > maxTitles) {
-      return isEn()
-        ? `${sideLabel} ${dateStr}: ${titles} (+${count - maxTitles} more, ${count} total)`
-        : `${sideLabel} ${dateStr}：${titles} 等 ${count} 条`;
-    }
-    return isEn()
-      ? `${sideLabel} ${dateStr}: ${titles}`
-      : `${sideLabel} ${dateStr}：${titles}`;
-  }
-
   function computeDualTrackForDraft(
     draft: SecondaryDraft,
     primaryLoaded: LoadedPack,
     subLoaded: LoadedPack,
     primaryOrigin: OriginDate | null,
     subOrigin: OriginDate | null,
-    overrideView?: { minTick: number; maxTick: number },
   ): DualTrackPreview {
     const spec = buildAlignSpec(draft, primaryOrigin, subOrigin);
     const mergeAtTick = parseFlexibleTickInput(draft.atInput, primaryOrigin);
@@ -1789,15 +1765,6 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         : undefined;
     const topology: ConvergenceTopology = draft.linkKind;
     const effectiveRate = computeEffectiveTimeRate(topology, draft.timeRate);
-    const viewMode: DualTrackViewMode = draft.dtViewMode === 'full_span' ? 'full_span' : 'focus_mainline';
-    const hasCustomView =
-      !overrideView
-      && typeof draft.dtViewMinTick === 'number'
-      && typeof draft.dtViewMaxTick === 'number'
-      && Number.isFinite(draft.dtViewMinTick)
-      && Number.isFinite(draft.dtViewMaxTick)
-      && draft.dtViewMaxTick > draft.dtViewMinTick;
-
     return computeDualTrackAlignmentPreview(primaryLoaded, subLoaded, {
       mode: spec.mode,
       ...(spec.anchorPrimaryTick !== undefined ? { anchorPrimaryTick: spec.anchorPrimaryTick } : {}),
@@ -1808,86 +1775,9 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       ...(mergeAtTick !== null ? { mergeAtTick } : {}),
       ...(primaryClockTick !== undefined ? { primaryClockTick } : {}),
       ...(primaryWorldKey ? { primaryWorldKey, convergence: curInfo.existingConv } : {}),
-      binCount: DUAL_TRACK_BINS,
-      viewMode,
-      ...(overrideView
-        ? { viewMinTick: overrideView.minTick, viewMaxTick: overrideView.maxTick }
-        : hasCustomView
-          ? { viewMinTick: draft.dtViewMinTick!, viewMaxTick: draft.dtViewMaxTick! }
-          : {}),
+      binCount: 48,
+      viewMode: 'focus_mainline',
     });
-  }
-
-  function renderDualTrackSvgInner(draft: SecondaryDraft, dt: DualTrackPreview): string {
-    const W = 480;
-    const step = W / dt.binCount;
-    const barW = Math.max(2, step - 1.5);
-    const padX = (step - barW) / 2;
-    const maxBarH = 29;
-    const upperBaseY = 38;
-    const lowerBaseY = 46;
-
-    let overlapRect = '';
-    if (dt.overlapU) {
-      const ox = Math.max(0, Math.min(W - 2, dt.overlapU[0] * W));
-      const ow = Math.max(2, Math.min(W - ox, (dt.overlapU[1] - dt.overlapU[0]) * W));
-      overlapRect = `<rect class="m27-dt-overlap" x="${ox.toFixed(2)}" y="2" width="${ow.toFixed(2)}" height="80" rx="2" />`;
-    }
-
-    const primaryBars = dt.primaryBins.map((v, i) => {
-      const h = v > 0 ? Math.max(2, v * maxBarH) : 0;
-      const x = i * step + padX;
-      const y = upperBaseY - h;
-      return `<rect class="m27-dt-bar-primary" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="1" data-bin="${i}" />`;
-    }).join('');
-
-    const secondaryBars = dt.secondaryBins.map((v, i) => {
-      const h = v > 0 ? Math.max(2, v * maxBarH) : 0;
-      const x = i * step + padX;
-      return `<rect class="m27-dt-bar-secondary" x="${x.toFixed(2)}" y="${lowerBaseY}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="1" data-bin="${i}" />`;
-    }).join('');
-
-    const clampMarkerX = (u: number): string => Math.max(1.5, Math.min(W - 1.5, u * W)).toFixed(2);
-    const clockLine = dt.clockU !== null
-      ? `<line class="m27-dt-clock" x1="${clampMarkerX(dt.clockU)}" y1="2" x2="${clampMarkerX(dt.clockU)}" y2="82" vector-effect="non-scaling-stroke" />`
-      : '';
-    const mergeLine = dt.mergeU !== null
-      ? `<line class="m27-dt-merge" x1="${clampMarkerX(dt.mergeU)}" y1="2" x2="${clampMarkerX(dt.mergeU)}" y2="82" vector-effect="non-scaling-stroke" />`
-      : '';
-
-    // P1: Parallel-world right-edge rate stretch handle ONLY for bridge_portal / high_tier_leak (NEVER full_merge!)
-    let rateHandleSvg = '';
-    if (draft.linkKind !== 'full_merge' && dt.secondaryCount > 0) {
-      const span = Math.max(1, dt.maxTick - dt.minTick);
-      const subRightTick = dt.secondaryDenseAlignedSpan?.[1] ?? dt.secondaryAlignedSpan?.[1] ?? null;
-      if (subRightTick !== null) {
-        const rawU = (subRightTick - dt.minTick) / span;
-        const clampedU = Math.max(0.05, Math.min(0.975, rawU));
-        const hx = clampedU * W;
-        const gripX = Math.max(4, Math.min(W - 10, hx - 3.5));
-        const hitX = Math.max(0, Math.min(W - 18, hx - 9));
-        rateHandleSvg = `<g class="m27-dt-rate-handle" data-dt-drag="rate" data-slot="${esc(draft.slotId)}" role="slider" aria-label="${esc(t('m27_dtRateHandleTip'))}" aria-valuemin="0.1" aria-valuemax="10" aria-valuenow="${esc(String(dt.effectiveTimeRate))}">
-          <title>${esc(t('m27_dtRateHandleTip'))}</title>
-          <rect class="m27-dt-rate-hit" x="${hitX.toFixed(2)}" y="44" width="18" height="38" rx="3" />
-          <rect class="m27-dt-rate-grip" x="${gripX.toFixed(2)}" y="48" width="7" height="30" rx="3" />
-          <line class="m27-dt-rate-bar" x1="${(gripX + 2.4).toFixed(2)}" y1="56" x2="${(gripX + 2.4).toFixed(2)}" y2="70" vector-effect="non-scaling-stroke" />
-          <line class="m27-dt-rate-bar" x1="${(gripX + 4.6).toFixed(2)}" y1="56" x2="${(gripX + 4.6).toFixed(2)}" y2="70" vector-effect="non-scaling-stroke" />
-        </g>`;
-      }
-    }
-
-    return `<rect class="m27-dt-lane-bg is-primary" x="0" y="4" width="480" height="34" rx="3" />
-      <rect class="m27-dt-lane-bg is-secondary" x="0" y="46" width="480" height="34" rx="3" />
-      <line class="m27-dt-midline" x1="0" y1="42" x2="480" y2="42" vector-effect="non-scaling-stroke" />
-      ${overlapRect}
-      ${primaryBars}
-      ${secondaryBars}
-      ${clockLine}
-      ${mergeLine}
-      <rect class="m27-dt-hover-col" data-dt-hover-col x="0" y="2" width="${step.toFixed(2)}" height="80" hidden />
-      <line class="m27-dt-crosshair" data-dt-crosshair x1="0" y1="2" x2="0" y2="82" vector-effect="non-scaling-stroke" hidden />
-      <rect class="m27-dt-sub-drag" data-dt-drag="shift" data-slot="${esc(draft.slotId)}" x="0" y="42" width="480" height="42" />
-      ${rateHandleSvg}`;
   }
 
   function renderDualTrackSummaryHtml(dt: DualTrackPreview): string {
@@ -1906,8 +1796,24 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     ))}</div>`;
   }
 
-  function dualTrackIdleHint(draft: SecondaryDraft): string {
-    return draft.linkKind !== 'full_merge' ? t('m27_dtIdleHintRate') : t('m27_dtIdleHint');
+  function formatSegmentSummaryChips(draft: SecondaryDraft): string {
+    const chips: string[] = [];
+    const mainOmega = mainSegments.filter((x) => x.kind === 'omega').length;
+    const mainRate = mainSegments.filter((x) => x.kind === 'rate').length;
+    const activeSubSegs = draft.linkKind === 'full_merge' ? [] : draft.segments;
+    const subOmega = activeSubSegs.filter((x) => x.kind === 'omega').length;
+    const subRate = activeSubSegs.filter((x) => x.kind === 'rate').length;
+    const effRate = computeEffectiveTimeRate(draft.linkKind, draft.timeRate);
+    if (effRate !== 1) {
+      chips.push(`<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc(draft.slotId)}">${esc(formatTimeRateBadge(effRate))}</span>`);
+    } else {
+      chips.push(`<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc(draft.slotId)}" hidden>1×</span>`);
+    }
+    if (mainOmega > 0) chips.push(`<span class="m26-badge is-accent">${esc(tr(`主轨 Ω 折环 ×${mainOmega}`, `Main Ω ×${mainOmega}`))}</span>`);
+    if (mainRate > 0) chips.push(`<span class="m26-badge">${esc(tr(`主轨局部变速 ×${mainRate}`, `Main local speed ×${mainRate}`))}</span>`);
+    if (subOmega > 0) chips.push(`<span class="m26-badge is-warn">${esc(tr(`副轨 Ω 折环 ×${subOmega}`, `Sub Ω ×${subOmega}`))}</span>`);
+    if (subRate > 0) chips.push(`<span class="m26-badge is-accent">${esc(tr(`副轨局部变速 ×${subRate}`, `Sub local speed ×${subRate}`))}</span>`);
+    return chips.join('');
   }
 
   function renderDualTrackHtml(
@@ -1918,80 +1824,19 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     subOrigin: OriginDate | null,
   ): string {
     if (!primaryLoaded || !subLoaded) {
-      dualTrackSnapshots.delete(draft.slotId);
       return '';
     }
     const dt = computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
-    dualTrackSnapshots.set(draft.slotId, { dt, primaryOrigin, subOrigin });
-
-    const viewMode: DualTrackViewMode = dt.viewMode;
-    const baseSpan = Math.max(1, viewMode === 'focus_mainline' ? (dt.focusMaxTick - dt.focusMinTick) : (dt.fullMaxTick - dt.fullMinTick));
-    const curSpan = Math.max(1, dt.maxTick - dt.minTick);
-    const hasCustomZoom =
-      typeof draft.dtViewMinTick === 'number'
-      && typeof draft.dtViewMaxTick === 'number'
-      && Number.isFinite(draft.dtViewMinTick)
-      && Number.isFinite(draft.dtViewMaxTick)
-      && draft.dtViewMaxTick > draft.dtViewMinTick;
-    const zoomRatio = baseSpan / curSpan;
-    const zoomLabel = hasCustomZoom && Math.abs(zoomRatio - 1) >= 0.08
-      ? `${zoomRatio >= 10 ? Math.round(zoomRatio) : Math.round(zoomRatio * 10) / 10}× ${t('m27_dtZoomReset')}`
-      : t('m27_dtZoomReset');
-
-    const spanMinutes = dt.maxTick - dt.minTick;
-    const midTick = Math.round((dt.minTick + dt.maxTick) / 2);
-    const leftLabel = formatDualTrackTickLabel(dt.minTick, spanMinutes, primaryOrigin);
-    const midLabel = formatDualTrackTickLabel(midTick, spanMinutes, primaryOrigin);
-    const rightLabel = formatDualTrackTickLabel(dt.maxTick, spanMinutes, primaryOrigin);
-
-    const legendItems = [
-      `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-primary" aria-hidden="true"></i>${esc(t('m27_dualTrackPrimary'))}</span>`,
-      `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-secondary" aria-hidden="true"></i>${esc(t('m27_dualTrackSecondary'))}</span>`,
-      dt.clockU !== null
-        ? `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-clock" aria-hidden="true"></i>${esc(t('m27_dualTrackClock'))}</span>`
-        : '',
-      dt.mergeU !== null
-        ? `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-merge" aria-hidden="true"></i>${esc(t('m27_dualTrackMerge'))}</span>`
-        : '',
-      dt.effectiveTimeRate !== 1
-        ? `<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc(draft.slotId)}">${esc(formatTimeRateBadge(dt.effectiveTimeRate))}</span>`
-        : `<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc(draft.slotId)}" hidden>1×</span>`,
-    ].filter(Boolean).join('');
-
-    const outOfViewHtml =
-      viewMode === 'focus_mainline' && (dt.outOfViewPrimaryCount > 0 || dt.outOfViewSecondaryCount > 0)
-        ? `<div class="m27-dt-outlier-note">${esc(tf('m27_dtOutOfViewNote', { p: dt.outOfViewPrimaryCount, s: dt.outOfViewSecondaryCount }))}</div>`
-        : '';
-
-    const primarySpanPct = dt.primaryDenseU ? Math.round((dt.primaryDenseU[1] - dt.primaryDenseU[0]) * 100) : 0;
-    const secondarySpanPct = dt.secondaryDenseAlignedU ? Math.round((dt.secondaryDenseAlignedU[1] - dt.secondaryDenseAlignedU[0]) * 100) : 0;
-
-    return `<div class="m27-dual-track" data-m27-dual-track="${esc(draft.slotId)}" data-dt-view-mode="${esc(viewMode)}" data-dt-primary-dense-pct="${primarySpanPct}" data-dt-secondary-dense-pct="${secondarySpanPct}">
-      <div class="m27-dt-head">
-        <span class="m27-dt-title">${esc(t('m27_dualTrackTitle'))}</span>
-        <div class="m27-dt-controls">
-          <div class="m27-dt-seg-group" role="group" aria-label="${esc(t('m27_dualTrackTitle'))}">
-            <button type="button" class="m27-dt-seg${viewMode === 'focus_mainline' ? ' is-active' : ''}" data-m27-dt-view="focus_mainline" data-slot="${esc(draft.slotId)}" aria-pressed="${viewMode === 'focus_mainline'}">${esc(t('m27_dtViewFocus'))}</button>
-            <button type="button" class="m27-dt-seg${viewMode === 'full_span' ? ' is-active' : ''}" data-m27-dt-view="full_span" data-slot="${esc(draft.slotId)}" aria-pressed="${viewMode === 'full_span'}">${esc(t('m27_dtViewFull'))}</button>
-          </div>
-          <div class="m27-dt-zoom-group" role="group">
-            <button type="button" class="m27-dt-zbtn" data-m27-dt-zoom="out" data-slot="${esc(draft.slotId)}" title="${esc(t('m27_dtZoomOut'))}" aria-label="${esc(t('m27_dtZoomOut'))}">−</button>
-            <button type="button" class="m27-dt-zbtn" data-m27-dt-zoom="in" data-slot="${esc(draft.slotId)}" title="${esc(t('m27_dtZoomIn'))}" aria-label="${esc(t('m27_dtZoomIn'))}">+</button>
-            <button type="button" class="m27-dt-zbtn is-reset" data-m27-dt-zoom="reset" data-slot="${esc(draft.slotId)}">${esc(zoomLabel)}</button>
-          </div>
+    const chipsHtml = formatSegmentSummaryChips(draft);
+    return `<div class="m28-nle-launch-card" data-m28-nle-card="${esc(draft.slotId)}">
+      <div class="m28-nle-launch-head">
+        <div class="m28-nle-launch-text">
+          <b>${esc(tr('全屏 PR 式多世界对轨与 Ω 折叠', 'Fullscreen PR Multi-World Aligner & Ω Folding'))}</b>
+          <small>${esc(t('m285_openPrNleSub'))}</small>
         </div>
+        <button type="button" class="m26-btn m26-btn-primary m28-nle-launch-btn" data-m26-act="open-pr-nle" data-slot="${esc(draft.slotId)}">${esc(t('m285_openPrNleBtn'))}</button>
       </div>
-      <div class="m27-dt-legend">${legendItems}</div>
-      <div class="m27-dt-readout" data-m27-dt-readout="${esc(draft.slotId)}" data-idle-hint="${esc(dualTrackIdleHint(draft))}">${esc(dualTrackIdleHint(draft))}</div>
-      <svg class="m27-dt-svg${draft.linkKind !== 'full_merge' ? ' has-rate-handle' : ''}" data-m27-dt-svg="${esc(draft.slotId)}" viewBox="0 0 480 84" preserveAspectRatio="none" role="img" aria-label="${esc(t('m27_dualTrackTitle'))}">
-        ${renderDualTrackSvgInner(draft, dt)}
-      </svg>
-      <div class="m27-dt-foot">
-        <span class="m27-dt-tick is-start" data-dt-tick="start">${esc(leftLabel)}</span>
-        <span class="m27-dt-tick is-mid" data-dt-tick="mid">${esc(midLabel)}</span>
-        <span class="m27-dt-tick is-end" data-dt-tick="end">${esc(rightLabel)}</span>
-      </div>
-      ${outOfViewHtml}
+      <div class="m28-nle-launch-chips">${chipsHtml}</div>
       <div data-m27-dt-summary-wrap="${esc(draft.slotId)}">${renderDualTrackSummaryHtml(dt)}</div>
     </div>`;
   }
@@ -2251,7 +2096,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           continue;
         }
         const dtSlot = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-slot="${s.slotId}"]`);
-        if (dtSlot && !dtSlot.querySelector('.m27-dual-track')) {
+        if (dtSlot && !dtSlot.querySelector('.m28-nle-launch-card')) {
           updateAlignReadoutInPlace(s);
           updateDualTrackInPlace(s);
         }
@@ -2289,6 +2134,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           : undefined;
 
         const effectiveTimeRate = computeEffectiveTimeRate(s.linkKind, s.timeRate);
+        const effSegments = s.linkKind === 'full_merge' ? [] : sanitizeTimeSegments(s.segments);
         worldInputs.push({
           worldKey: s.worldKey,
           isPrimary: false,
@@ -2298,6 +2144,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           packHash: subLoaded.hash,
           calendarAlign: alignSpec,
           timeRate: effectiveTimeRate,
+          ...(effSegments.length ? { segments: effSegments } : {}),
           ...(forgeMode === 'midgame' ? { enteredAtTick: curInfo.nowTick } : {}),
           ...(splitAtTick !== undefined ? { splitAtTick } : {}),
         });
@@ -2345,12 +2192,18 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         return;
       }
 
+      const cleanMainSegs = sanitizeTimeSegments(mainSegments);
+      const effSegClock = segmentClockTick ?? (forgeMode === 'midgame' ? curInfo.nowTick : primaryBaseTickNow());
+      const weaveOpts = {
+        ...(forgeMode === 'midgame' && curInfo.existingConv?.worlds?.length
+          ? { existingWorlds: curInfo.existingConv.worlds }
+          : {}),
+        ...(cleanMainSegs.length ? { mainSegments: cleanMainSegs, clockTick: effSegClock } : {}),
+      };
       const woven: WeaveResult = weaveWorldPacks(
         worldInputs,
         links,
-        forgeMode === 'midgame' && curInfo.existingConv?.worlds?.length
-          ? { existingWorlds: curInfo.existingConv.worlds }
-          : undefined,
+        Object.keys(weaveOpts).length ? weaveOpts : undefined,
       );
       if (runId !== previewRunId) return;
 
@@ -2401,6 +2254,11 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           version: 1,
           worlds: [...prevWorlds, ...newSubWorlds],
           links: [...curInfo.existingConv.links, ...woven.config.links],
+          ...(woven.config.mainSegments?.length
+            ? { mainSegments: woven.config.mainSegments, ...(woven.config.segmentClockTick !== undefined ? { segmentClockTick: woven.config.segmentClockTick } : {}) }
+            : curInfo.existingConv.mainSegments?.length
+              ? { mainSegments: curInfo.existingConv.mainSegments, ...(curInfo.existingConv.segmentClockTick !== undefined ? { segmentClockTick: curInfo.existingConv.segmentClockTick } : {}) }
+              : {}),
           ...(curInfo.existingConv.splitEvents || woven.config.splitEvents
             ? {
                 splitEvents: {
@@ -2472,6 +2330,11 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
   async function addSecondaryByMotherId(motherId: string, switchToForge: boolean): Promise<void> {
     const meta = motherPacks.find((m) => m.id === motherId);
     if (!meta) return;
+
+    if (isMotherMetaMergedMultiWorld(meta)) {
+      notify('warning', t('m285_forbidMergedSubTip'));
+      return;
+    }
 
     if (isMetaDuplicateOfDrafts(meta)) {
       if (switchToForge) {
@@ -2555,6 +2418,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       splitAtInput: formatTickClean(primaryBaseTickNow() + 60 * MINUTES_PER_DAY, primaryOriginNow()),
       advOpen: false,
       expanded: true,
+      segments: [],
     };
 
     secondaryDrafts.push(draft);
@@ -2634,6 +2498,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
   backdrop.addEventListener('click', async (ev) => {
     const target = ev.target as HTMLElement | null;
     if (!target) return;
+    if (target.closest('.ce-ws-slot')) return;
     if (target === backdrop) {
       closeModal();
       return;
@@ -2804,10 +2669,12 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
 
     if (act === 'import-st-lib') {
       if (busy) return;
+      const hash = actBtn.dataset.stHash || '';
       const idx = Number(actBtn.dataset.stIdx);
-      const entry = listLibrary()[idx];
-      if (!entry) return;
-      const res = await importFromStLibrary(entry);
+      const matched = (hash ? dedupedStLibCache.find((x) => x.entry.hash === hash)?.entry : undefined)
+        ?? dedupedStLibCache[idx]?.entry;
+      if (!matched) return;
+      const res = await importFromStLibrary(matched);
       if (!res.ok) {
         notify('error', tf('m26_libInvalidPack', { reason: res.errors.join('；') }));
         return;
@@ -2972,6 +2839,89 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       return;
     }
 
+    if (act === 'open-pr-nle') {
+      const slotId = actBtn.dataset.slot || '';
+      const primaryLoaded = forgeMode === 'midgame'
+        ? curInfo.loaded
+        : (newPrimaryMotherId ? await ensureLoadedMotherPack(newPrimaryMotherId) : null);
+      if (!primaryLoaded) {
+        notify('warning', tr('请先选择有效的主世界后再打开全屏 PR 对轨工作台。', 'Select a valid main world first.'));
+        return;
+      }
+      const primaryOrigin = primaryOriginNow();
+      const clockTickVal = forgeMode === 'midgame'
+        ? curInfo.nowTick
+        : (primarySpanNow()?.denseStart ?? primaryBaseTickNow());
+      const secInputs: NleSecondaryInput[] = [];
+      for (const s of secondaryDrafts) {
+        const subLoaded = await ensureLoadedMotherPack(s.motherId);
+        if (!subLoaded) continue;
+        const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+        const spec = buildAlignSpec(s, primaryOrigin, subOrigin);
+        const offsetMin = computeCalendarOffsetMinutes(primaryLoaded.pack, subLoaded.pack, spec);
+        const parsedMain = s.alignMode === 'anchor_tick' ? parseFlexibleTickInput(s.anchorMainInput, primaryOrigin) : null;
+        const parsedSub = s.alignMode === 'anchor_tick' ? parseFlexibleTickInput(s.anchorSubInput, subOrigin) : null;
+        const anchorMainTick = parsedMain ?? clockTickVal;
+        const anchorSubTick = parsedSub ?? (anchorMainTick - offsetMin);
+        secInputs.push({
+          slotId: s.slotId,
+          label: s.label.trim() || subLoaded.pack.title,
+          colorHex: s.colorHex,
+          loaded: subLoaded,
+          linkKind: s.linkKind,
+          timeRate: computeEffectiveTimeRate(s.linkKind, s.timeRate),
+          anchorMainTick,
+          anchorSubTick,
+          segments: s.linkKind === 'full_merge' ? [] : sanitizeTimeSegments(s.segments),
+        });
+      }
+      if (!secInputs.length) {
+        notify('warning', tr('请先至少添加 1 个副世界。', 'Add at least one secondary world first.'));
+        return;
+      }
+      const primaryLabel = forgeMode === 'midgame'
+        ? (curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryLoaded.pack.title)
+        : (newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || primaryLoaded.pack.title);
+      openWorldAlignerNle({
+        primaryLoaded,
+        primaryLabel,
+        ...(forgeMode === 'midgame' && curInfo.existingConv && curInfo.existingConv.worlds.length > 1
+          ? {
+              primaryWorldKey: curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || 'main',
+              existingConvergence: curInfo.existingConv,
+            }
+          : {}),
+        clockTick: clockTickVal,
+        mainSegments: sanitizeTimeSegments(mainSegments),
+        secondaries: secInputs,
+        initialSlotId: slotId,
+        onApply: (result) => {
+          mainSegments = sanitizeTimeSegments(result.mainSegments);
+          segmentClockTick = result.clockTick;
+          const pOrig = primaryOriginNow();
+          for (const out of result.secondaries) {
+            const draft = secondaryDrafts.find((d) => d.slotId === out.slotId);
+            if (!draft) continue;
+            const subLoaded = loadedPackCache.get(draft.motherId);
+            const sOrig = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
+            draft.linkKind = out.linkKind;
+            draft.timeRate = computeEffectiveTimeRate(out.linkKind, out.timeRate);
+            draft.alignMode = 'anchor_tick';
+            draft.anchorMainInput = formatTickClean(out.anchorMainTick, pOrig);
+            draft.anchorSubInput = formatTickClean(out.anchorSubTick, sOrig);
+            draft.anchorMainTouched = true;
+            draft.anchorSubTouched = true;
+            draft.selectedEraClusterId = '';
+            draft.segments = out.linkKind === 'full_merge' ? [] : sanitizeTimeSegments(out.segments);
+          }
+          renderForgeMain();
+          notify('success', t('m285_nleAppliedOk'));
+          schedulePreview(0);
+        },
+      });
+      return;
+    }
+
     if (act === 'quick-align-mainplot') {
       const slotId = actBtn.dataset.slot;
       const draft = secondaryDrafts.find((s) => s.slotId === slotId);
@@ -2988,8 +2938,6 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         draft.anchorMainTouched = true;
         draft.anchorSubTouched = true;
         draft.selectedEraClusterId = '';
-        draft.dtViewMinTick = null;
-        draft.dtViewMaxTick = null;
         renderForgeMain();
         schedulePreview(0);
       }
@@ -3208,8 +3156,6 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       draft.anchorSubInput = formatTickClean(repTick, subOrigin);
       draft.anchorSubTouched = true;
       draft.selectedEraClusterId = clusterId;
-      draft.dtViewMinTick = null;
-      draft.dtViewMaxTick = null;
       const ancInput = forgeRootEl.querySelector<HTMLInputElement>(
         `input[data-slot="${draft.slotId}"][data-sub-field="anchorSubInput"]`,
       );
@@ -3385,422 +3331,8 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     slot.innerHTML = renderDualTrackHtml(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
   }
 
-  function applyDualTrackZoom(draft: SecondaryDraft, factor: number, anchorU = 0.5): void {
-    const snap = dualTrackSnapshots.get(draft.slotId);
-    if (!snap) return;
-    const dt = snap.dt;
-    const curMin = dt.minTick;
-    const curMax = dt.maxTick;
-    const curSpan = Math.max(MINUTES_PER_DAY, curMax - curMin);
-    const fullSpan = Math.max(MINUTES_PER_DAY * 14, dt.fullMaxTick - dt.fullMinTick);
-    const maxAllowedSpan = Math.max(fullSpan * 1.35, curSpan * 1.5);
-    const minAllowedSpan = MINUTES_PER_DAY;
-    const nextSpan = Math.max(minAllowedSpan, Math.min(maxAllowedSpan, Math.round(curSpan * factor)));
-    const uClamped = Math.max(0, Math.min(1, anchorU));
-    const anchorTick = curMin + uClamped * curSpan;
-    draft.dtViewMinTick = Math.round(anchorTick - uClamped * nextSpan);
-    draft.dtViewMaxTick = draft.dtViewMinTick + nextSpan;
-    updateDualTrackInPlace(draft);
-  }
-
-  function updateDualTrackHoverAt(slotId: string, svg: SVGSVGElement, clientX: number): void {
-    const snap = dualTrackSnapshots.get(slotId);
-    if (!snap) return;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const u = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const dt = snap.dt;
-    const binIdx = Math.max(0, Math.min(dt.binCount - 1, Math.floor(u * dt.binCount)));
-    const bin = dt.bins[binIdx];
-    if (!bin) return;
-
-    const W = 480;
-    const step = W / dt.binCount;
-    const cx = (binIdx + 0.5) * step;
-    const cross = svg.querySelector<SVGLineElement>('[data-dt-crosshair]');
-    if (cross) {
-      cross.setAttribute('x1', cx.toFixed(2));
-      cross.setAttribute('x2', cx.toFixed(2));
-      cross.removeAttribute('hidden');
-    }
-    const hoverCol = svg.querySelector<SVGRectElement>('[data-dt-hover-col]');
-    if (hoverCol) {
-      hoverCol.setAttribute('x', (binIdx * step).toFixed(2));
-      hoverCol.setAttribute('width', step.toFixed(2));
-      hoverCol.removeAttribute('hidden');
-    }
-
-    const readoutEl = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-readout="${slotId}"]`);
-    if (readoutEl) {
-      const pDate = formatDualTrackHoverDate(bin.primarySamples[0]?.origTick ?? bin.midTick, snap.primaryOrigin);
-      const sDate = formatDualTrackHoverDate(bin.secondarySamples[0]?.origTick ?? bin.secondaryOrigMidTick, snap.subOrigin);
-      const pText = formatDualTrackBinSideText(t('m27_dualTrackPrimary'), pDate, bin.primaryCount, bin.primarySamples);
-      const sText = formatDualTrackBinSideText(tr('副世界', 'Secondary'), sDate, bin.secondaryCount, bin.secondarySamples);
-      readoutEl.textContent = `${pText} ｜ ${sText}`;
-      readoutEl.classList.add('is-hover');
-    }
-  }
-
-  function clearDualTrackHover(slotId: string, svg?: SVGSVGElement | null): void {
-    const targetSvg = svg ?? forgeRootEl.querySelector<SVGSVGElement>(`[data-m27-dt-svg="${slotId}"]`);
-    targetSvg?.querySelector('[data-dt-crosshair]')?.setAttribute('hidden', '');
-    targetSvg?.querySelector('[data-dt-hover-col]')?.setAttribute('hidden', '');
-    const readoutEl = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-readout="${slotId}"]`);
-    if (readoutEl) {
-      readoutEl.textContent = readoutEl.dataset.idleHint || t('m27_dtIdleHint');
-      readoutEl.classList.remove('is-hover', 'is-dragging');
-    }
-  }
-
-  function refreshDualTrackDuringDrag(session: DualTrackDragSession): void {
-    const draft = secondaryDrafts.find((s) => s.slotId === session.slotId);
-    const primaryLoaded = primaryLoadedNow();
-    const subLoaded = draft ? (loadedPackCache.get(draft.motherId) ?? null) : null;
-    if (!draft || !primaryLoaded || !subLoaded) return;
-    const primaryOrigin = primaryOriginNow();
-    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
-    const dt = computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin, {
-      minTick: session.frozenMinTick,
-      maxTick: session.frozenMaxTick,
-    });
-    dualTrackSnapshots.set(draft.slotId, { dt, primaryOrigin, subOrigin });
-
-    // Update SVG inner bars & overlap live WITHOUT destroying the SVG element holding pointer capture!
-    session.svg.innerHTML = renderDualTrackSvgInner(draft, dt);
-
-    const summaryWrap = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-summary-wrap="${draft.slotId}"]`);
-    if (summaryWrap) summaryWrap.innerHTML = renderDualTrackSummaryHtml(dt);
-
-    const rateTag = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-rate-tag="${draft.slotId}"]`);
-    if (rateTag) {
-      rateTag.hidden = dt.effectiveTimeRate === 1;
-      rateTag.textContent = formatTimeRateBadge(dt.effectiveTimeRate);
-    }
-
-    const alignChipEl = forgeRootEl.querySelector<HTMLElement>(`[data-slot-align-chip="${draft.slotId}"]`);
-    if (alignChipEl) alignChipEl.textContent = alignSummary(draft);
-
-    updateRateChipInPlace(draft);
-    updateAlignReadoutInPlace(draft);
-
-    const readoutEl = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-readout="${draft.slotId}"]`);
-    if (readoutEl) {
-      const offsetStr = formatOffsetPlain(dt.offsetMinutes);
-      readoutEl.textContent = session.kind === 'rate'
-        ? tr(
-            `正在拖动调节流速：${formatTimeRateBadge(dt.effectiveTimeRate)}（松手确认）`,
-            `Adjusting time rate: ${formatTimeRateBadge(dt.effectiveTimeRate)} (release to apply)`,
-          )
-        : tr(
-            `正在拖动对齐：${offsetStr} · 主 ${dt.overlapPrimaryEvents} 条 / 副 ${dt.overlapSecondaryEvents} 条交汇`,
-            `Dragging alignment: ${offsetStr} · ${dt.overlapPrimaryEvents} main / ${dt.overlapSecondaryEvents} secondary overlap`,
-          );
-      readoutEl.classList.add('is-dragging');
-    }
-  }
-
-  function applyDragFrame(session: DualTrackDragSession): void {
-    const draft = secondaryDrafts.find((s) => s.slotId === session.slotId);
-    const primaryLoaded = primaryLoadedNow();
-    const subLoaded = draft ? (loadedPackCache.get(draft.motherId) ?? null) : null;
-    if (!draft || !primaryLoaded || !subLoaded) return;
-    const primaryOrigin = primaryOriginNow();
-    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
-    const dx = session.lastClientX - session.startClientX;
-    if (!session.moved && Math.abs(dx) < 2) return;
-    session.moved = true;
-
-    const frozenSpan = Math.max(MINUTES_PER_DAY, session.frozenMaxTick - session.frozenMinTick);
-
-    if (session.kind === 'shift') {
-      const deltaTicksRaw = (dx / Math.max(1, session.rectWidth)) * frozenSpan;
-      const snapStep =
-        frozenSpan >= 14 * MINUTES_PER_DAY
-          ? MINUTES_PER_DAY
-          : frozenSpan >= 2 * MINUTES_PER_DAY
-            ? 60
-            : 15;
-      const deltaTicks = Math.round(deltaTicksRaw / snapStep) * snapStep;
-
-      if (session.startAlignMode === 'day_offset') {
-        const nextOffset = session.startOffsetMin + Math.round(deltaTicks * session.startRate);
-        draft.dayOffset = Math.round(nextOffset / MINUTES_PER_DAY);
-        const dayInput = forgeRootEl.querySelector<HTMLInputElement>(
-          `input[data-slot="${draft.slotId}"][data-sub-field="dayOffset"]`,
-        );
-        if (dayInput) dayInput.value = String(draft.dayOffset);
-      } else {
-        if (draft.alignMode !== 'anchor_tick') {
-          draft.alignMode = 'anchor_tick';
-          session.promotedFromSameOrigin = true;
-          const choiceBtns = forgeRootEl.querySelectorAll<HTMLButtonElement>(
-            `[data-slot="${draft.slotId}"][data-sub-choice="alignMode"]`,
-          );
-          for (const b of choiceBtns) {
-            const on = b.dataset.val === 'anchor_tick';
-            b.classList.toggle('is-selected', on);
-            b.setAttribute('aria-pressed', String(on));
-          }
-          const warnEl = forgeRootEl.querySelector<HTMLElement>(`[data-m27-era-warn="${draft.slotId}"]`);
-          if (warnEl) warnEl.hidden = true;
-        }
-        const nextSubTick = session.startAnchorSubTick - Math.round(deltaTicks * session.startRate);
-        draft.anchorMainInput = formatTickClean(session.startAnchorMainTick, primaryOrigin);
-        draft.anchorSubInput = formatTickClean(nextSubTick, subOrigin);
-        draft.anchorMainTouched = true;
-        draft.anchorSubTouched = true;
-        draft.selectedEraClusterId = '';
-        const ancMainEl = forgeRootEl.querySelector<HTMLInputElement>(
-          `input[data-slot="${draft.slotId}"][data-sub-field="anchorMainInput"]`,
-        );
-        if (ancMainEl) ancMainEl.value = draft.anchorMainInput;
-        const ancSubEl = forgeRootEl.querySelector<HTMLInputElement>(
-          `input[data-slot="${draft.slotId}"][data-sub-field="anchorSubInput"]`,
-        );
-        if (ancSubEl) ancSubEl.value = draft.anchorSubInput;
-        const clusterSel = forgeRootEl.querySelector<HTMLSelectElement>(
-          `select[data-m26-act="pick-era-cluster"][data-slot="${draft.slotId}"]`,
-        );
-        if (clusterSel) clusterSel.value = '';
-      }
-      refreshDualTrackDuringDrag(session);
-      return;
-    }
-
-    // kind === 'rate' (strictly bridge_portal / high_tier_leak only!)
-    if (draft.linkKind === 'full_merge') return;
-    const uNow = (session.lastClientX - session.rectLeft) / Math.max(1, session.rectWidth);
-    const targetRightTick = session.frozenMinTick + uNow * frozenSpan;
-    const desiredSpan = targetRightTick - session.startPivot;
-    const safeOrigSpan = Math.max(MINUTES_PER_DAY, session.origSubRightSpan);
-    const minDesired = Math.max(60, safeOrigSpan / 10);
-    const clampedDesired = Math.max(minDesired, desiredSpan);
-    const rawRate = safeOrigSpan / clampedDesired;
-    const steppedRate = Math.round(Math.max(0.1, Math.min(10, rawRate)) * 10) / 10;
-    const effRate = computeEffectiveTimeRate(draft.linkKind, steppedRate);
-    draft.timeRate = effRate;
-    const rateInput = forgeRootEl.querySelector<HTMLInputElement>(
-      `input[data-slot="${draft.slotId}"][data-sub-field="timeRate"]`,
-    );
-    if (rateInput) rateInput.value = String(effRate);
-    refreshDualTrackDuringDrag(session);
-  }
-
-  function finishDualTrackDrag(session: DualTrackDragSession): void {
-    if (session.rafId !== null) {
-      cancelAnimationFrame(session.rafId);
-      session.rafId = null;
-    }
-    // Flush final pointer coordinate synchronously so fast flicks & E2E drags never lose the final delta.
-    applyDragFrame(session);
-    session.svg.classList.remove('is-dragging-shift', 'is-dragging-rate');
-    try {
-      session.svg.releasePointerCapture?.(session.pointerId);
-    } catch {
-      // ignore synthetic events without active pointer capture
-    }
-    activeDtDrag = null;
-
-    const draft = secondaryDrafts.find((s) => s.slotId === session.slotId);
-    if (!draft) return;
-    if (!session.moved) {
-      clearDualTrackHover(draft.slotId, session.svg);
-      return;
-    }
-    if (session.promotedFromSameOrigin) {
-      renderForgeMain();
-    } else {
-      updateDualTrackInPlace(draft);
-    }
-    schedulePreview(220);
-  }
-
-  // Delegated Dual-Track Editor Interactions: View Toggle, Zoom Buttons, Wheel Zoom, Hover & Drag
-  forgeRootEl.addEventListener('click', (ev) => {
-    const target = ev.target as HTMLElement | null;
-    if (!target) return;
-
-    const viewBtn = target.closest<HTMLButtonElement>('[data-m27-dt-view]');
-    if (viewBtn) {
-      const slotId = viewBtn.dataset.slot;
-      const mode = viewBtn.dataset.m27DtView as DualTrackViewMode;
-      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
-      if (draft && (mode === 'focus_mainline' || mode === 'full_span')) {
-        draft.dtViewMode = mode;
-        draft.dtViewMinTick = null;
-        draft.dtViewMaxTick = null;
-        updateDualTrackInPlace(draft);
-      }
-      return;
-    }
-
-    const zoomBtn = target.closest<HTMLButtonElement>('[data-m27-dt-zoom]');
-    if (zoomBtn) {
-      const slotId = zoomBtn.dataset.slot;
-      const act = zoomBtn.dataset.m27DtZoom;
-      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
-      if (!draft) return;
-      if (act === 'reset') {
-        draft.dtViewMinTick = null;
-        draft.dtViewMaxTick = null;
-        updateDualTrackInPlace(draft);
-      } else if (act === 'in') {
-        applyDualTrackZoom(draft, 0.65, 0.5);
-      } else if (act === 'out') {
-        applyDualTrackZoom(draft, 1.5, 0.5);
-      }
-    }
-  });
-
-  forgeRootEl.addEventListener('wheel', (ev) => {
-    const target = ev.target as Element | null;
-    const svg = target?.closest?.('[data-m27-dt-svg]') as SVGSVGElement | null;
-    if (!svg) return;
-    const slotId = svg.dataset.m27DtSvg;
-    const draft = slotId ? secondaryDrafts.find((s) => s.slotId === slotId) : undefined;
-    if (!draft) return;
-    ev.preventDefault();
-    const rect = svg.getBoundingClientRect();
-    const anchorU = rect.width > 0 ? Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) : 0.5;
-    applyDualTrackZoom(draft, ev.deltaY < 0 ? 0.78 : 1.28, anchorU);
-  }, { passive: false });
-
-  forgeRootEl.addEventListener('pointerdown', (ev) => {
-    if (ev.button !== 0) return;
-    const target = ev.target as Element | null;
-    const dragEl = target?.closest?.('[data-dt-drag]') as SVGElement | null;
-    if (!dragEl) return;
-    const kind = dragEl.getAttribute('data-dt-drag');
-    const slotId = dragEl.getAttribute('data-slot') || '';
-    if ((kind !== 'shift' && kind !== 'rate') || !slotId) return;
-    const draft = secondaryDrafts.find((s) => s.slotId === slotId);
-    const svg = dragEl.closest('[data-m27-dt-svg]') as SVGSVGElement | null;
-    const snap = dualTrackSnapshots.get(slotId);
-    if (!draft || !svg || !snap) return;
-    if (kind === 'rate' && draft.linkKind === 'full_merge') return;
-
-    ev.preventDefault();
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0) return;
-
-    const dt = snap.dt;
-    let startAnchorMainTick: number;
-    let startAnchorSubTick: number;
-    if (draft.alignMode === 'anchor_tick') {
-      const parsedMain = parseFlexibleTickInput(draft.anchorMainInput, snap.primaryOrigin);
-      const parsedSub = parseFlexibleTickInput(draft.anchorSubInput, snap.subOrigin);
-      startAnchorMainTick = parsedMain ?? dt.anchorPivot;
-      startAnchorSubTick = parsedSub ?? (startAnchorMainTick - dt.offsetMinutes);
-    } else {
-      const pSpan = primarySpanNow();
-      startAnchorMainTick = forgeMode === 'midgame'
-        ? curInfo.nowTick
-        : (pSpan?.denseStart ?? pSpan?.coverageStart ?? primaryBaseTickNow());
-      startAnchorSubTick = startAnchorMainTick - dt.offsetMinutes;
-    }
-
-    let origSubRightSpan = 0;
-    if (kind === 'rate') {
-      const origEnd = dt.secondaryOrigDenseSpan?.[1] ?? null;
-      if (origEnd !== null) {
-        origSubRightSpan = origEnd + dt.offsetMinutes - dt.anchorPivot;
-      }
-      if (origSubRightSpan <= MINUTES_PER_DAY) {
-        // Fallback: use aligned span right of pivot scaled by current rate, or total dense duration
-        const alignedRight = dt.secondaryDenseAlignedSpan?.[1] ?? dt.secondaryAlignedSpan?.[1] ?? (dt.anchorPivot + 365 * MINUTES_PER_DAY);
-        origSubRightSpan = Math.max(
-          MINUTES_PER_DAY * 30,
-          Math.round((alignedRight - dt.anchorPivot) * dt.effectiveTimeRate),
-        );
-      }
-    }
-
-    const session: DualTrackDragSession = {
-      kind,
-      slotId,
-      pointerId: ev.pointerId,
-      svg,
-      rectLeft: rect.left,
-      rectWidth: rect.width,
-      startClientX: ev.clientX,
-      lastClientX: ev.clientX,
-      moved: false,
-      frozenMinTick: dt.minTick,
-      frozenMaxTick: dt.maxTick,
-      startOffsetMin: dt.offsetMinutes,
-      startRate: dt.effectiveTimeRate,
-      startPivot: dt.anchorPivot,
-      startAlignMode: draft.alignMode,
-      promotedFromSameOrigin: false,
-      startAnchorMainTick,
-      startAnchorSubTick,
-      origSubRightSpan,
-      rafId: null,
-    };
-    activeDtDrag = session;
-    svg.classList.add(kind === 'rate' ? 'is-dragging-rate' : 'is-dragging-shift');
-    try {
-      svg.setPointerCapture?.(ev.pointerId);
-    } catch {
-      // ignore synthetic events
-    }
-  });
-
-  forgeRootEl.addEventListener('pointermove', (ev) => {
-    if (activeDtDrag) {
-      activeDtDrag.lastClientX = ev.clientX;
-      if (activeDtDrag.rafId === null) {
-        const s = activeDtDrag;
-        s.rafId = requestAnimationFrame(() => {
-          s.rafId = null;
-          if (activeDtDrag === s) applyDragFrame(s);
-        });
-      }
-      return;
-    }
-    const target = ev.target as Element | null;
-    const svg = target?.closest?.('[data-m27-dt-svg]') as SVGSVGElement | null;
-    if (!svg) return;
-    const slotId = svg.dataset.m27DtSvg;
-    if (slotId) updateDualTrackHoverAt(slotId, svg, ev.clientX);
-  });
-
-  forgeRootEl.addEventListener('pointerleave', (ev) => {
-    if (activeDtDrag) return;
-    const target = ev.target as Element | null;
-    const svg = target?.closest?.('[data-m27-dt-svg]') as SVGSVGElement | null;
-    if (!svg) return;
-    const slotId = svg.dataset.m27DtSvg;
-    if (slotId) clearDualTrackHover(slotId, svg);
-  }, true);
-
-  onWindowDtMove = (ev: PointerEvent) => {
-    if (!activeDtDrag) return;
-    activeDtDrag.lastClientX = ev.clientX;
-    if (activeDtDrag.rafId === null) {
-      const s = activeDtDrag;
-      s.rafId = requestAnimationFrame(() => {
-        s.rafId = null;
-        if (activeDtDrag === s) applyDragFrame(s);
-      });
-    }
-  };
-  onWindowDtEnd = (ev: PointerEvent) => {
-    if (!activeDtDrag) return;
-    activeDtDrag.lastClientX = ev.clientX;
-    finishDualTrackDrag(activeDtDrag);
-  };
-  cancelActiveDtDrag = () => {
-    if (activeDtDrag?.rafId !== null && activeDtDrag?.rafId !== undefined) {
-      cancelAnimationFrame(activeDtDrag.rafId);
-    }
-    activeDtDrag = null;
-  };
-  window.addEventListener('pointermove', onWindowDtMove);
-  window.addEventListener('pointerup', onWindowDtEnd);
-  window.addEventListener('pointercancel', onWindowDtEnd);
-
   // Mount & promote to Top Layer
+  mountWorkspaceNav(backdrop.querySelector<HTMLElement>('.ce-ws-slot'), 'convergence');
   document.body.appendChild(backdrop);
   promoteTopLayer(backdrop, { reappendFallback: true });
 

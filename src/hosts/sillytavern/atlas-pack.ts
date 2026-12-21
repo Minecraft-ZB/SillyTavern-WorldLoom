@@ -179,7 +179,7 @@ export function atlasDraft(
     return extra;
   };
   if(base){
-    if(!w.sandbox)throw Error('只支持补全世界解析中心的草稿。');
+    if(!w.sandbox)throw Error('只支持补全世界书解析的草稿。');
     d.expand=true;
     const fixed=marks(w.calendar.origin_label).find(m=>m.axis==='date'&&m.lo===m.hi);
     origin=fixed?.lo;

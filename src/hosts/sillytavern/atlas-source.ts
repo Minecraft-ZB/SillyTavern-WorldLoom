@@ -89,7 +89,7 @@ export async function booksForCard(profileId?:string):Promise<BookSet & {baseCar
   const baseCard=baseCardKey(c);
   const resolvedProfileId=activeWorldProfileId(c,profileId);
   const card=deriveProfileCardKey(baseCard,resolvedProfileId);
-  if(!card)throw Error('请在单人角色卡中打开世界解析中心。');
+  if(!card)throw Error('请在单人角色卡中打开世界书解析。');
   let wi:any={};
   const url='/scripts/world-info.js';
   try{wi=await import(/* @vite-ignore */ url);}catch{/* older hosts may expose only loadWorldInfo */}

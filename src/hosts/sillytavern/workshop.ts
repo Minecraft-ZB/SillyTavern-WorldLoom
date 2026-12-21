@@ -760,7 +760,7 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
             }else if(sameScale){
               localSaveNote=`本机已确认资料（${localCounts}）与 PostgreSQL 已有版本规模相同，无需重复入库。`;
             }else{
-              localSaveNote=`本机浏览器局部缓存（${localCounts}）少于 PostgreSQL 已有版本（${dbCounts}），已自动阻止误覆盖；如需补解析请到「世界解析中心」。`;
+              localSaveNote=`本机浏览器局部缓存（${localCounts}）少于 PostgreSQL 已有版本（${dbCounts}），已自动阻止误覆盖；如需补解析请到「世界书解析」。`;
             }
           }
         }

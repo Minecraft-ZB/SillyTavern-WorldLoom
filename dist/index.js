@@ -37116,7 +37116,7 @@ function pruneWorldStateToTarget(state3, targetTick, anchorSeq, currentResetRec,
   const survivingPrefix = activeTimelineRecords(state3.records).filter((r) => r.recordId !== currentResetRec.recordId);
   for (const map of [state3.facts, state3.idleChanges]) {
     for (const [k, list2] of [...map.entries()]) {
-      const kept = list2.filter((tr4) => !isAfter(tr4.tick, tr4.seq, tr4.recordId));
+      const kept = list2.filter((tr5) => !isAfter(tr5.tick, tr5.seq, tr5.recordId));
       if (kept.length) map.set(k, kept);
       else map.delete(k);
     }
@@ -38714,18 +38714,18 @@ function sideLineCues(lines2, states2, scene, opts = {}) {
     if (!objective) continue;
     if (excluded.has(fold(line2.title)) || excluded.has(fold(objective.title))) continue;
     if (isTopicBlocked(line2, objective)) continue;
-    const tr4 = line2.triggers;
-    if (tr4?.gate && scene.evalGate && !scene.evalGate(tr4.gate)) continue;
+    const tr5 = line2.triggers;
+    if (tr5?.gate && scene.evalGate && !scene.evalGate(tr5.gate)) continue;
     let score = 0;
-    for (const n of tr4?.names || []) {
+    for (const n of tr5?.names || []) {
       const k = fold(n);
       if (k.length >= 2 && (sceneNames.has(k) || sceneText.includes(k))) score += 3;
     }
-    for (const p of tr4?.places || []) {
+    for (const p of tr5?.places || []) {
       const k = fold(p);
       if (k.length >= 2 && (scenePlaces.has(k) || sceneText.includes(k))) score += 3;
     }
-    for (const kw of tr4?.keywords || []) {
+    for (const kw of tr5?.keywords || []) {
       const k = fold(kw);
       if (k.length >= 2 && sceneText.includes(k)) score += 2;
     }
@@ -38736,7 +38736,7 @@ function sideLineCues(lines2, states2, scene, opts = {}) {
     const body2 = fold([line2.title, line2.summary || "", objective.title, objective.summary].join(" "));
     for (const n of sceneNames) if (body2.includes(n)) score += 2;
     for (const p of scenePlaces) if (body2.includes(p)) score += 2;
-    const hasExplicitTriggers = Boolean(tr4?.names?.length || tr4?.places?.length || tr4?.keywords?.length);
+    const hasExplicitTriggers = Boolean(tr5?.names?.length || tr5?.places?.length || tr5?.keywords?.length);
     if (score === 0 && !hasExplicitTriggers) {
       const objTitle = fold(objective.title);
       if (objTitle.length >= 2 && playerText.includes(objTitle)) score += 2;
@@ -39284,7 +39284,7 @@ var locked = "\u8D77\u70B9\u4E4B\u524D\u3001\u5DF2\u5B8C\u6210\u548C\u5F53\u524D
 function previewOverviewEdit(engine2, edits, base2) {
   const c = engine2.campaign(), { host: host2, current } = engine2;
   if (!c?.enabled || !c.chatId || host2.chatId() !== c.chatId || host2.isGroup()) throw Error(stale);
-  if (!c.originalLine?.length) throw Error("\u8BF7\u5148\u5728\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u4FDD\u5B58\u539F\u4F5C\u7EBF\u3002");
+  if (!c.originalLine?.length) throw Error("\u8BF7\u5148\u5728\u4E16\u754C\u4E66\u89E3\u6790\u4FDD\u5B58\u539F\u4F5C\u7EBF\u3002");
   if (engine2.isBusy() || engine2.status.phase === "reconciling" || c.pendingTransaction || c.recoveryState.status === "unsaved")
     throw Error("\u8BF7\u7B49\u672C\u5C40\u5904\u7406\u548C\u4FDD\u5B58\u5B8C\u6BD5\u518D\u7F16\u8F91\u3002");
   if (!current || current.replay.issue || current.replay.fingerprint !== c.transcriptFingerprint || current.index.pack.hash !== c.packHash)
@@ -39573,12 +39573,12 @@ var D = {
   relPhase_past: { zh: "\u8FC7\u5F80", en: "Past" },
   relPhase_now: { zh: "\u5F53\u524D", en: "Now" },
   relPhase_later: { zh: "\u540E\u7EED", en: "Later" },
-  relEmptyUnsynced: { zh: "\u5F53\u524D\u5386\u53F2\u5305\u4E3A\u7A7A\u6216\u5C1A\u672A\u540C\u6B65\u4E16\u754C\u4E66\u89E3\u6790\u8D44\u6599\u5E93\uFF0C\u56E0\u6B64\u539F\u4F5C\u4EBA\u7269\u5173\u7CFB\u4E3A\u7A7A\u3002\u53EF\u5148\u6267\u884C\u4E00\u952E\u4F53\u68C0\u68C0\u67E5\u540C\u6B65\u72B6\u6001\uFF0C\u6216\u6253\u5F00\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u5BFC\u5165\u3002", en: "This chat uses an empty or unsynced pack, so canon relationships are empty. Run checkup to verify sync or open the Atlas Center." },
-  relEmptyOldAtlas: { zh: "\u5F53\u524D\u5386\u53F2\u5305\u5DF2\u6536\u5F55\u4EBA\u7269\u6216\u4E8B\u4EF6\uFF0C\u4F46\u5C1A\u672A\u63D0\u53D6\u51FA\u539F\u4F5C\u4EBA\u7269\u5173\u7CFB\uFF08\u5E38\u89C1\u4E8E\u65E7\u7248\u89E3\u6790\u5305\u6216\u539F\u4E66\u672A\u660E\u786E\u5199\u660E\u4EBA\u9645\u5173\u7CFB\uFF09\u3002\u53EF\u524D\u5F80\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u8865\u5145\u6216\u91CD\u8DD1\u5173\u7CFB\u63D0\u53D6\u3002", en: "This pack contains people or events, but no canon relationships were extracted yet. Open the Atlas Center to enrich or re-extract relationships." },
+  relEmptyUnsynced: { zh: "\u5F53\u524D\u5386\u53F2\u5305\u4E3A\u7A7A\u6216\u5C1A\u672A\u540C\u6B65\u4E16\u754C\u4E66\u89E3\u6790\u8D44\u6599\u5E93\uFF0C\u56E0\u6B64\u539F\u4F5C\u4EBA\u7269\u5173\u7CFB\u4E3A\u7A7A\u3002\u53EF\u5148\u6267\u884C\u4E00\u952E\u4F53\u68C0\u68C0\u67E5\u540C\u6B65\u72B6\u6001\uFF0C\u6216\u6253\u5F00\u4E16\u754C\u4E66\u89E3\u6790\u5BFC\u5165\u3002", en: "This chat uses an empty or unsynced pack, so canon relationships are empty. Run checkup to verify sync or open Worldbook Atlas." },
+  relEmptyOldAtlas: { zh: "\u5F53\u524D\u5386\u53F2\u5305\u5DF2\u6536\u5F55\u4EBA\u7269\u6216\u4E8B\u4EF6\uFF0C\u4F46\u5C1A\u672A\u63D0\u53D6\u51FA\u539F\u4F5C\u4EBA\u7269\u5173\u7CFB\uFF08\u5E38\u89C1\u4E8E\u65E7\u7248\u89E3\u6790\u5305\u6216\u539F\u4E66\u672A\u660E\u786E\u5199\u660E\u4EBA\u9645\u5173\u7CFB\uFF09\u3002\u53EF\u524D\u5F80\u4E16\u754C\u4E66\u89E3\u6790\u8865\u5145\u6216\u91CD\u8DD1\u5173\u7CFB\u63D0\u53D6\u3002", en: "This pack contains people or events, but no canon relationships were extracted yet. Open Worldbook Atlas to enrich or re-extract relationships." },
   relOpenCheckup: { zh: "\u4E00\u952E\u4F53\u68C0\u68C0\u67E5\u540C\u6B65 \u203A", en: "Check sync via Checkup \u203A" },
-  relOpenAtlas: { zh: "\u6253\u5F00\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3 \u203A", en: "Open Atlas Center \u203A" },
+  relOpenAtlas: { zh: "\u6253\u5F00\u4E16\u754C\u4E66\u89E3\u6790 \u203A", en: "Open Worldbook Atlas \u203A" },
   mergeAliasesJump: { zh: "\u5408\u5E76\u91CD\u540D\u4EBA\u7269 \u2197", en: "Merge aliases \u2197" },
-  mergeAliasesTip: { zh: "\u6253\u5F00\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u6574\u7406\u91CD\u540D\u4E0E\u522B\u540D\uFF080 \u8D39\u7528\uFF0C\u5408\u5E76\u540E\u4FDD\u5B58\u5165\u5E93\u5373\u53EF\u5408\u5E76\u5206\u88C2\u8282\u70B9\uFF09", en: "Open Atlas Center to merge duplicate character aliases (0 cost)" },
+  mergeAliasesTip: { zh: "\u6253\u5F00\u4E16\u754C\u4E66\u89E3\u6790\u6574\u7406\u91CD\u540D\u4E0E\u522B\u540D\uFF080 \u8D39\u7528\uFF0C\u5408\u5E76\u540E\u4FDD\u5B58\u5165\u5E93\u5373\u53EF\u5408\u5E76\u5206\u88C2\u8282\u70B9\uFF09", en: "Open Worldbook Atlas to merge duplicate character aliases (0 cost)" },
   netEnded: { zh: "\u5DF2\u7ED3\u675F", en: "Ended" },
   netFuture: { zh: "\u540E\u7EED\u5173\u7CFB", en: "Later" },
   netSearch: { zh: "\u641C\u7D22\u4E8B\u4EF6\u3001\u4EBA\u7269\u3001\u5730\u70B9\u2026", en: "Find events, people or places\u2026" },
@@ -41078,6 +41078,17 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   st3d_temporalBackMain: { zh: "\u56DE\u5230\u5F53\u524D\u4E3B\u7EBF", en: "Back to main timeline" },
   st3d_temporalCarriers: { zh: "\u643A\u5E26\u8BB0\u5FC6\u7684\u7A7F\u8D8A\u8005", en: "Memory carriers" },
   st3d_temporalNativeZero: { zh: "\u5176\u4F59\u672C\u571F\u4EBA\u7269\u6BEB\u4E0D\u77E5\u60C5\uFF08\u96F6\u8DE8\u7EBF\u5267\u900F\uFF09", en: "Native characters hold zero cross-timeline memory" },
+  // M28.5: Mother-pack hygiene & Fullscreen PR Multi-World NLE Aligner
+  m285_singleMotherBadge: { zh: "\u5355\u4E16\u754C\u6BCD\u5305", en: "Single-world pack" },
+  m285_mergedMultiBadge: { zh: "\u5DF2\u5408\u6210\u591A\u4E16\u754C\u5305", en: "Merged multi-world" },
+  m285_mergedMultiCountBadge: { zh: "\u5DF2\u5408\u6210\u591A\u4E16\u754C\u5305\uFF08{n} \u754C\uFF09", en: "Merged multi-world ({n} worlds)" },
+  m285_sandboxNoTimeline: { zh: "\u65E0\u9884\u8BBE\u65F6\u95F4\u7EBF\uFF08\u7EAF\u6C99\u76D2\uFF09", en: "No preset timeline (sandbox)" },
+  m285_forbidMergedSubBtn: { zh: "\u5DF2\u5408\u6210\u5305\u4E0D\u53EF\u4F5C\u526F\u4E16\u754C", en: "Merged pack cannot be secondary" },
+  m285_forbidMergedSubTip: { zh: "\u5DF2\u5408\u6210\u591A\u4E16\u754C\u5305\u4E0D\u53EF\u518D\u8BBE\u4E3A\u526F\u4E16\u754C\uFF0C\u907F\u514D\u4E8C\u6B21\u5957\u5A03\uFF1B\u53EF\u4F5C\u4E3A\u4E3B\u4E16\u754C\u6216\u5728\u5F53\u524D\u5C40\u57FA\u7840\u4E0A\u7EE7\u7EED\u8FFD\u52A0\u5355\u4E16\u754C\u6BCD\u5305\u3002", en: "Already-merged multi-world packs cannot be selected as a secondary world to prevent nested merging; use a single-world mother pack instead." },
+  m285_openPrNleBtn: { zh: "\u2702 \u6253\u5F00\u5168\u5C4F PR \u5BF9\u8F68\u5DE5\u4F5C\u53F0", en: "\u2702 Open Fullscreen PR Aligner" },
+  m285_openPrNleSub: { zh: "\u53CC\u5217\u4E8B\u4EF6\u76D1\u89C6\u5668 \xB7 \u4E3B/\u526F\u53CC\u8F68 \u03A9 \u6298\u53E0\u7A7A\u767D \xB7 \u5355\u6BB5\u5C40\u90E8\u53D8\u901F \xB7 \u5B9E\u65F6 3D \u7BA1\u9053\u5F62\u6001\u9884\u89C8\uFF080 \u8D39\u7528\uFF09", en: "50/50 dual event monitors \xB7 Bidirectional \u03A9 blank folding \xB7 Local speed segments \xB7 Live 3D conduit preview (0 cost)" },
+  m285_nleApplyBtn: { zh: "\u2713 \u5E94\u7528\u5BF9\u9F50\u5E76\u8FD4\u56DE", en: "\u2713 Apply alignment & return" },
+  m285_nleAppliedOk: { zh: "\u5DF2\u4ECE\u5168\u5C4F PR \u5BF9\u8F68\u5DE5\u4F5C\u53F0\u56DE\u5199\u5BF9\u9F50\u951A\u70B9\u3001\u6D41\u901F\u4E0E\u5206\u6BB5\u89C4\u5219\u3002", en: "Applied alignment anchors, time rate, and time segments from the PR workbench." },
   st3d_temporalCause: { zh: "\u5931\u5229\u539F\u56E0", en: "Cause of failure" },
   st3d_temporalIntel: { zh: "\u5E26\u56DE\u7684\u60C5\u62A5", en: "Intel carried back" },
   st3d_temporalLegendGhost: { zh: "\u56DE\u6EAF\u65E7\u7EBF", en: "Past branch" },
@@ -41362,7 +41373,7 @@ function mountComparison(canvas, tracks2, draw, actions) {
   const rail = (i) => {
     const title3 = i ? "\u672C\u5C40\u7ECF\u5386" : isOrderFlow ? "\u539F\u4F5C\u987A\u4F4D\u56E0\u679C\u6D41" : ordered ? "\u539F\u4F5C" : "\u539F\u4F5C\u53C2\u8003";
     const count2 = tracks2[i].g.nodes.length;
-    const empty3 = actions.searching ? "\u6CA1\u6709\u5339\u914D\u7684\u4E8B\u4EF6" : i ? "\u672C\u5C40\u6682\u65E0\u5DF2\u53D1\u751F\u7684\u4E8B\u4EF6" : isOrderFlow ? "\u6682\u65E0\u53EF\u5C55\u793A\u7684\u4E3B\u7EBF\u987A\u4F4D\u5E55\u6B21\u3002" : ordered ? "\u6682\u65E0\u56FA\u5B9A\u65E5\u671F\u6216\u660E\u786E\u5BF9\u5E94\u3002\u5176\u4F59\u5267\u60C5\u89C1\u603B\u89C8\u3002" : "\u5C1A\u672A\u52A0\u8F7D\u539F\u4F5C\u4E8B\u4EF6\uFF0C\u8BF7\u5728\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u52A0\u5165\u539F\u4F5C\u65F6\u95F4\u7EBF\u3002";
+    const empty3 = actions.searching ? "\u6CA1\u6709\u5339\u914D\u7684\u4E8B\u4EF6" : i ? "\u672C\u5C40\u6682\u65E0\u5DF2\u53D1\u751F\u7684\u4E8B\u4EF6" : isOrderFlow ? "\u6682\u65E0\u53EF\u5C55\u793A\u7684\u4E3B\u7EBF\u987A\u4F4D\u5E55\u6B21\u3002" : ordered ? "\u6682\u65E0\u56FA\u5B9A\u65E5\u671F\u6216\u660E\u786E\u5BF9\u5E94\u3002\u5176\u4F59\u5267\u60C5\u89C1\u603B\u89C8\u3002" : "\u5C1A\u672A\u52A0\u8F7D\u539F\u4F5C\u4E8B\u4EF6\uFF0C\u8BF7\u5728\u4E16\u754C\u4E66\u89E3\u6790\u52A0\u5165\u539F\u4F5C\u65F6\u95F4\u7EBF\u3002";
     const showGuide = !i && !!sg;
     const overlay = showGuide ? (count2 ? '<button type="button" class="cg-nearest" hidden>\u5B9A\u4F4D\u6700\u8FD1\u4E8B\u4EF6</button>' : "") + sparseGuideHtml() : count2 ? '<button type="button" class="cg-nearest" hidden>\u5B9A\u4F4D\u6700\u8FD1\u4E8B\u4EF6</button>' : '<div class="cg-no-events">' + empty3 + "</div>";
     return `<section class="cg-track" data-track="${i ? "play" : "pack"}">
@@ -46592,8 +46603,8 @@ function arrangeClustered(net, anchor) {
         if (!bucket) continue;
         for (const pi of bucket) {
           const p = placed2[pi];
-          const pad4 = p.compIdx === compIdx ? 34 : 112;
-          const minD = clRadius + p.r + pad4;
+          const pad5 = p.compIdx === compIdx ? 34 : 112;
+          const minD = clRadius + p.r + pad5;
           const dx = tx - p.cx, dy = ty - p.cy;
           if (dx * dx + dy * dy < minD * minD) return false;
         }
@@ -47073,15 +47084,15 @@ function removeSpan(buckets, nodeIdx, span) {
 function buildSpatialIndex(nodes, cellSize = 160, hitPad = 8) {
   const cs = Math.max(24, Number.isFinite(cellSize) ? cellSize : 160);
   const invCellSize = 1 / cs;
-  const pad4 = Math.max(0, Number.isFinite(hitPad) ? hitPad : 8);
+  const pad5 = Math.max(0, Number.isFinite(hitPad) ? hitPad : 8);
   const buckets = /* @__PURE__ */ new Map();
   const nodeCells = new Array(nodes.length);
   for (let i = 0; i < nodes.length; i++) {
-    const span = spanForNode(nodes[i], invCellSize, pad4);
+    const span = spanForNode(nodes[i], invCellSize, pad5);
     nodeCells[i] = span;
     insertSpan(buckets, i, span);
   }
-  return { cellSize: cs, invCellSize, hitPad: pad4, buckets, nodeCells, nodes };
+  return { cellSize: cs, invCellSize, hitPad: pad5, buckets, nodeCells, nodes };
 }
 function updateSpatialNode(index, nodeIdx) {
   const v = index.nodes[nodeIdx];
@@ -47097,10 +47108,10 @@ function updateSpatialNode(index, nodeIdx) {
 }
 function querySpatialPoint(index, wx, wy, extraPad = 0) {
   if (!Number.isFinite(wx) || !Number.isFinite(wy) || !index.nodes.length) return -1;
-  const pad4 = Math.max(0, Number.isFinite(extraPad) ? extraPad : 0);
+  const pad5 = Math.max(0, Number.isFinite(extraPad) ? extraPad : 0);
   const gx = Math.floor(wx * index.invCellSize);
   const gy = Math.floor(wy * index.invCellSize);
-  const cellReach = pad4 > 0 ? Math.min(2, Math.ceil(pad4 * index.invCellSize)) : 0;
+  const cellReach = pad5 > 0 ? Math.min(2, Math.ceil(pad5 * index.invCellSize)) : 0;
   let bestIdx = -1;
   let bestDistSq = Infinity;
   for (let ox = -cellReach; ox <= cellReach; ox++) {
@@ -47111,7 +47122,7 @@ function querySpatialPoint(index, wx, wy, extraPad = 0) {
         const idx = bucket[i];
         const v = index.nodes[idx];
         if (!v) continue;
-        const r = (v.radius || 14) + index.hitPad + pad4;
+        const r = (v.radius || 14) + index.hitPad + pad5;
         const dx = wx - v.x;
         const dy = wy - v.y;
         const d2 = dx * dx + dy * dy;
@@ -48276,9 +48287,9 @@ function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
       count2++;
     }
     if (!count2) return { ...vb };
-    const pad4 = 96;
-    const boxW = Math.max(260, maxX - minX + pad4 * 2);
-    const boxH = Math.max(200, maxY - minY + pad4 * 2);
+    const pad5 = 96;
+    const boxW = Math.max(260, maxX - minX + pad5 * 2);
+    const boxH = Math.max(200, maxY - minY + pad5 * 2);
     const scale = Math.max(0.55, boxW / cw, boxH / ch);
     const w = cw * scale;
     const h = ch * scale;
@@ -48563,6 +48574,2315 @@ function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
     getStats,
     destroy
   };
+}
+
+// src/core/domain/world-convergence.ts
+var WORLD_KEY_RE = /^[a-z0-9]{2,12}$/;
+var PACK_ID_RE = /^[a-z][a-z0-9_.-]*$/;
+var HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+var RESERVED_SECONDARY_KEYS = /* @__PURE__ */ new Set(["main", "conv", "cross"]);
+var RESERVED_PRIMARY_KEYS = /* @__PURE__ */ new Set(["conv", "cross"]);
+var MAX_SANDBOX_HINTS = 2e4;
+var SYNTH_SOURCE_ID = `${CONVERGENCE_SYNTH_PREFIX}src`;
+var SYNTH_NEXUS_ID = `${CONVERGENCE_SYNTH_PREFIX}nexus`;
+var SYNTH_CONVERGED_PRED = `${CONVERGENCE_SYNTH_PREFIX}converged`;
+var MIN_CONVERGENCE_TIME_RATE = 0.1;
+var MAX_CONVERGENCE_TIME_RATE = 10;
+var YEAR_MINUTES = 365 * DAY;
+var TWO_YEARS_MINUTES = 2 * YEAR_MINUTES;
+var TEN_YEARS_MINUTES = 10 * YEAR_MINUTES;
+var FIFTY_YEARS_MINUTES = 50 * YEAR_MINUTES;
+var CENTURY_MINUTES = 100 * YEAR_MINUTES;
+var JUMP_GAP_STRONG_DAYS = 120 * DAY;
+var JUMP_GAP_SEASON_DAYS = 90 * DAY;
+var DEFAULT_OMEGA_COMPRESSED_MINUTES = 18 * DAY;
+var MIN_OMEGA_COMPRESSED_MINUTES = DAY;
+var MAX_OMEGA_COMPRESSED_MINUTES = 365 * DAY;
+var MIN_TIME_SEGMENT_SPAN = 60;
+function computeEffectiveTimeRate(topology, rawRate) {
+  if (topology !== "bridge_portal" && topology !== "high_tier_leak") return 1;
+  if (typeof rawRate !== "number" || !Number.isFinite(rawRate) || rawRate <= 0) return 1;
+  return Math.min(MAX_CONVERGENCE_TIME_RATE, Math.max(MIN_CONVERGENCE_TIME_RATE, rawRate));
+}
+function clampSegmentRate(rawRate) {
+  if (typeof rawRate !== "number" || !Number.isFinite(rawRate) || rawRate <= 0) return 1;
+  return Math.min(MAX_CONVERGENCE_TIME_RATE, Math.max(MIN_CONVERGENCE_TIME_RATE, rawRate));
+}
+function sanitizeTimeSegments(raw2) {
+  if (!Array.isArray(raw2) || raw2.length === 0) return [];
+  const cleaned = [];
+  for (let i = 0; i < raw2.length; i++) {
+    const item3 = raw2[i];
+    if (!item3 || typeof item3 !== "object") continue;
+    const o = item3;
+    const kind = o.kind === "omega" || o.kind === "rate" ? o.kind : null;
+    if (!kind) continue;
+    const startRaw = typeof o.startTick === "number" && Number.isFinite(o.startTick) ? Math.round(o.startTick) : NaN;
+    const endRaw = typeof o.endTick === "number" && Number.isFinite(o.endTick) ? Math.round(o.endTick) : NaN;
+    if (!Number.isFinite(startRaw) || !Number.isFinite(endRaw)) continue;
+    if (endRaw - startRaw < MIN_TIME_SEGMENT_SPAN) continue;
+    const idBase = typeof o.id === "string" && o.id.trim() ? o.id.trim().slice(0, 64) : `seg_${kind}_${i + 1}`;
+    const label4 = typeof o.label === "string" && o.label.trim() ? o.label.trim().slice(0, 96) : void 0;
+    if (kind === "omega") {
+      const rawSpan = endRaw - startRaw;
+      const reqComp = typeof o.compressedMinutes === "number" && Number.isFinite(o.compressedMinutes) && o.compressedMinutes > 0 ? Math.round(o.compressedMinutes) : DEFAULT_OMEGA_COMPRESSED_MINUTES;
+      const clampedComp = Math.min(MAX_OMEGA_COMPRESSED_MINUTES, Math.max(MIN_OMEGA_COMPRESSED_MINUTES, reqComp));
+      const effComp = clampedComp < rawSpan ? clampedComp : Math.max(30, Math.round(rawSpan * 0.15));
+      cleaned.push({
+        id: idBase,
+        kind: "omega",
+        startTick: startRaw,
+        endTick: endRaw,
+        compressedMinutes: effComp,
+        ...label4 ? { label: label4 } : {}
+      });
+    } else {
+      const rate = clampSegmentRate(typeof o.rate === "number" ? o.rate : void 0);
+      if (Math.abs(rate - 1) < 1e-4) continue;
+      cleaned.push({
+        id: idBase,
+        kind: "rate",
+        startTick: startRaw,
+        endTick: endRaw,
+        rate,
+        ...label4 ? { label: label4 } : {}
+      });
+    }
+  }
+  if (cleaned.length === 0) return [];
+  cleaned.sort((a, b) => a.startTick - b.startTick || a.endTick - b.endTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const out = [];
+  const usedIds = /* @__PURE__ */ new Set();
+  for (const seg of cleaned) {
+    if (out.length > 0 && seg.startTick < out[out.length - 1].endTick) {
+      continue;
+    }
+    let id2 = seg.id;
+    let n = 2;
+    while (usedIds.has(id2)) {
+      id2 = `${seg.id}_${n++}`;
+    }
+    usedIds.add(id2);
+    out.push(id2 === seg.id ? seg : { ...seg, id: id2 });
+  }
+  return out;
+}
+function segmentTargetVirtSpan(seg, baseRate) {
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  const raw2 = seg.endTick - seg.startTick;
+  if (seg.kind === "omega") {
+    const comp = typeof seg.compressedMinutes === "number" && Number.isFinite(seg.compressedMinutes) && seg.compressedMinutes > 0 ? seg.compressedMinutes : DEFAULT_OMEGA_COMPRESSED_MINUTES;
+    return Math.max(1, comp * safeBase);
+  }
+  const r = clampSegmentRate(seg.rate);
+  return Math.max(1, raw2 / r * safeBase);
+}
+function realToVirtTick(realTick, segs, baseRate = 1) {
+  if (!segs || segs.length === 0) return realTick;
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  let shift = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const raw2 = seg.endTick - seg.startTick;
+    if (raw2 <= 0) continue;
+    const target = segmentTargetVirtSpan(seg, safeBase);
+    if (realTick <= seg.startTick) break;
+    if (realTick >= seg.endTick) {
+      shift += raw2 - target;
+    } else {
+      const f = (realTick - seg.startTick) / raw2;
+      return seg.startTick - shift + f * target;
+    }
+  }
+  return realTick - shift;
+}
+function virtToRealTickInfo(virtTick, segs, baseRate = 1) {
+  if (!segs || segs.length === 0) {
+    return { realTick: virtTick, inSegment: null, segmentT: 0 };
+  }
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  let shift = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const raw2 = seg.endTick - seg.startTick;
+    if (raw2 <= 0) continue;
+    const target = segmentTargetVirtSpan(seg, safeBase);
+    const vStart = seg.startTick - shift;
+    const vEnd = vStart + target;
+    if (virtTick <= vStart) {
+      return { realTick: virtTick + shift, inSegment: null, segmentT: 0 };
+    }
+    if (virtTick < vEnd) {
+      const f = (virtTick - vStart) / target;
+      return {
+        realTick: seg.startTick + f * raw2,
+        inSegment: seg,
+        segmentT: f
+      };
+    }
+    shift += raw2 - target;
+  }
+  return { realTick: virtTick + shift, inSegment: null, segmentT: 0 };
+}
+function mainToStage(mainTick, mainSegs, clockTick) {
+  if (!mainSegs || mainSegs.length === 0) return mainTick;
+  const clockVirt = realToVirtTick(clockTick, mainSegs, 1);
+  return clockTick + (realToVirtTick(mainTick, mainSegs, 1) - clockVirt);
+}
+function stageToMain(stageTick, mainSegs, clockTick) {
+  if (!mainSegs || mainSegs.length === 0) {
+    return { realTick: stageTick, inSegment: null, segmentT: 0 };
+  }
+  const clockVirt = realToVirtTick(clockTick, mainSegs, 1);
+  const v = clockVirt + (stageTick - clockTick);
+  return virtToRealTickInfo(v, mainSegs, 1);
+}
+function subToStage(subTick, subSegs, baseRate, anchorStage, anchorSubVirt) {
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  const v = realToVirtTick(subTick, subSegs, safeBase);
+  return anchorStage + (v - anchorSubVirt) / safeBase;
+}
+function stageToSub(stageTick, subSegs, baseRate, anchorStage, anchorSubVirt) {
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  const v = anchorSubVirt + (stageTick - anchorStage) * safeBase;
+  return virtToRealTickInfo(v, subSegs, safeBase);
+}
+function normalizeWorldTitle(raw2) {
+  return String(raw2 || "").normalize("NFKC").trim().toLowerCase().replace(/[\s·・•\-_—–]+/g, " ");
+}
+function normalizeWorldKey(raw2, fallbackIdx) {
+  const idx = Number.isFinite(fallbackIdx) ? Math.max(0, Math.floor(fallbackIdx)) : 1;
+  const fallback2 = `w${idx}`.slice(0, 12);
+  let cleaned = String(raw2 || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+  if (cleaned.length === 1) {
+    cleaned = `${cleaned}${idx}`.slice(0, 12);
+  }
+  if (cleaned.length < 2 || RESERVED_SECONDARY_KEYS.has(cleaned)) {
+    return fallback2.length >= 2 && !RESERVED_SECONDARY_KEYS.has(fallback2) ? fallback2 : "w1";
+  }
+  return cleaned;
+}
+function prefixId(worldKey, id2, isPrimary) {
+  if (isPrimary) return id2;
+  const wk = WORLD_KEY_RE.test(worldKey) && !RESERVED_SECONDARY_KEYS.has(worldKey) ? worldKey : normalizeWorldKey(worldKey, 1);
+  const raw2 = String(id2 || "x").toLowerCase();
+  const safe4 = PACK_ID_RE.test(raw2) ? raw2 : raw2.replace(/[^a-z0-9_.-]/g, "_").replace(/^_+/, "") || "x";
+  return `w_${wk}__${safe4}`;
+}
+function utcEpochDay(o) {
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(o.y, o.m - 1, o.d);
+  dt.setUTCHours(0, 0, 0, 0);
+  return Math.round(dt.getTime() / 864e5);
+}
+function computeCalendarOffsetMinutes(primary, secondary, align) {
+  const mode = align?.mode || "same_origin";
+  if (mode === "anchor_tick") {
+    const hasP = typeof align.anchorPrimaryTick === "number" && Number.isFinite(align.anchorPrimaryTick);
+    const hasS = typeof align.anchorSecondaryTick === "number" && Number.isFinite(align.anchorSecondaryTick);
+    if (hasP || hasS) {
+      const pTick = hasP ? align.anchorPrimaryTick : toTick(primary.coverage.start);
+      const sTick = hasS ? align.anchorSecondaryTick : toTick(secondary.coverage.start);
+      return Math.round(pTick - sTick);
+    }
+    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+      return Math.round(align.offsetMinutes);
+    }
+    return Math.round(toTick(primary.coverage.start) - toTick(secondary.coverage.start));
+  }
+  if (mode === "day_offset") {
+    if (typeof align.dayOffset === "number" && Number.isFinite(align.dayOffset)) {
+      return Math.round(align.dayOffset * DAY);
+    }
+    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+      return Math.round(align.offsetMinutes);
+    }
+    return 0;
+  }
+  const po = parseOriginLabel(primary.calendar?.origin_label);
+  const so = parseOriginLabel(secondary.calendar?.origin_label);
+  if (po && so) {
+    return (utcEpochDay(so) - utcEpochDay(po)) * DAY;
+  }
+  if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+    return Math.round(align.offsetMinutes);
+  }
+  return 0;
+}
+function resolveAlignmentPivot(primary, secondary, align, offsetMinutes, mergeAtTick, primaryClockTick) {
+  const mode = align?.mode || "same_origin";
+  if (mode === "anchor_tick") {
+    if (typeof align.anchorPrimaryTick === "number" && Number.isFinite(align.anchorPrimaryTick)) {
+      return Math.round(align.anchorPrimaryTick);
+    }
+    if (typeof align.anchorSecondaryTick === "number" && Number.isFinite(align.anchorSecondaryTick)) {
+      return toTick(primary.coverage.start);
+    }
+  }
+  if (typeof mergeAtTick === "number" && Number.isFinite(mergeAtTick)) {
+    return Math.round(mergeAtTick);
+  }
+  if (typeof primaryClockTick === "number" && Number.isFinite(primaryClockTick)) {
+    return Math.round(primaryClockTick);
+  }
+  return toTick(secondary.coverage.start) + offsetMinutes;
+}
+function mapSecondaryTick(tSub, offsetMinutes, anchorPivot, effectiveRate) {
+  if (effectiveRate === 1) return Math.round(tSub + offsetMinutes);
+  return Math.round(anchorPivot + (tSub + offsetMinutes - anchorPivot) / effectiveRate);
+}
+function clusterEventScore(loaded, id2, ev) {
+  const clsScore = ev.classification === "HARD" ? 1e6 : ev.classification === "SOFT" ? 1e5 : 0;
+  const entityWeight = ev.entity_ids.length;
+  const edgeWeight = (loaded.edgesFrom.get(id2)?.length ?? 0) + (loaded.edgesTo.get(id2)?.length ?? 0);
+  return clsScore + entityWeight + edgeWeight;
+}
+function findJumpGapCut(items3, start2, end) {
+  if (end <= start2) return null;
+  const spanStart = items3[start2].lo;
+  const spanEnd = items3[end].lo;
+  const span = spanEnd - spanStart;
+  if (span <= 0) return null;
+  const positiveGaps = [];
+  let maxGap = 0;
+  for (let i = start2; i < end; i++) {
+    const g = items3[i + 1].lo - items3[i].lo;
+    if (g > 0) {
+      positiveGaps.push(g);
+      if (g > maxGap) maxGap = g;
+    }
+  }
+  if (maxGap <= 0 || positiveGaps.length === 0) return null;
+  positiveGaps.sort((a, b) => a - b);
+  const refGap = positiveGaps[Math.floor((positiveGaps.length - 1) * 0.5)];
+  const isJump = maxGap >= YEAR_MINUTES || maxGap >= JUMP_GAP_STRONG_DAYS && maxGap >= refGap * 3 || maxGap >= JUMP_GAP_SEASON_DAYS && maxGap >= refGap * 4;
+  if (!isJump) return null;
+  let bestIdx = -1;
+  let bestCentrality = -1;
+  const tieFloor = maxGap * 0.999;
+  for (let i = start2; i < end; i++) {
+    const g = items3[i + 1].lo - items3[i].lo;
+    if (g < tieFloor) continue;
+    const mid = (items3[i].lo + items3[i + 1].lo) / 2;
+    const pos = (mid - spanStart) / span;
+    const centrality = Math.min(pos, 1 - pos);
+    if (centrality > bestCentrality) {
+      bestCentrality = centrality;
+      bestIdx = i;
+    }
+  }
+  return bestIdx >= start2 ? { cutIdx: bestIdx, gap: maxGap } : null;
+}
+function findSpanSubdivisionCut(items3, start2, end) {
+  if (end <= start2) return null;
+  const spanStart = items3[start2].lo;
+  const spanEnd = items3[end].lo;
+  const span = spanEnd - spanStart;
+  if (span <= TWO_YEARS_MINUTES) return null;
+  let bestIdx = -1;
+  let bestScore = -1;
+  for (let i = start2; i < end; i++) {
+    const g = items3[i + 1].lo - items3[i].lo;
+    if (g <= 0) continue;
+    const mid = (items3[i].lo + items3[i + 1].lo) / 2;
+    const pos = (mid - spanStart) / span;
+    const centrality = Math.min(pos, 1 - pos);
+    const score = g * (0.35 + 1.3 * centrality);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return bestIdx >= start2 ? { cutIdx: bestIdx, span } : null;
+}
+function analyzeWorldEraStructure(loaded, opts) {
+  const filterWorld = typeof opts?.worldKey === "string" && opts.worldKey.trim() ? opts.worldKey.trim() : null;
+  const items3 = [];
+  for (let idx = 0; idx < loaded.timeIndex.length; idx++) {
+    const te = loaded.timeIndex[idx];
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (filterWorld && worldKeyOfId(te.id, opts?.convergence) !== filterWorld) continue;
+    const ev = loaded.events.get(te.id);
+    if (!ev) continue;
+    items3.push({
+      id: te.id,
+      lo: te.lo,
+      hi: Number.isFinite(te.hi) ? te.hi : te.lo,
+      origIdx: idx,
+      ev
+    });
+  }
+  if (items3.length === 0) {
+    return { clusters: [], sparseOutliers: [], naturalGaps: [] };
+  }
+  items3.sort((a, b) => a.lo - b.lo || a.origIdx - b.origIdx);
+  const rawMax = typeof opts?.maxClusters === "number" && Number.isFinite(opts.maxClusters) ? Math.floor(opts.maxClusters) : 8;
+  const maxClusters = Math.max(1, Math.min(items3.length, rawMax));
+  const coarseIslands = [];
+  let islandStart = 0;
+  for (let i = 0; i < items3.length - 1; i++) {
+    if (items3[i + 1].lo - items3[i].lo >= TEN_YEARS_MINUTES) {
+      coarseIslands.push({ start: islandStart, end: i });
+      islandStart = i + 1;
+    }
+  }
+  coarseIslands.push({ start: islandStart, end: items3.length - 1 });
+  const sparseOutliers = [];
+  const denseSegments = [];
+  const islandIsSparse = coarseIslands.map((seg, idx) => {
+    if (items3.length < 6 || coarseIslands.length <= 1) return false;
+    const cnt = seg.end - seg.start + 1;
+    const span = items3[seg.end].lo - items3[seg.start].lo;
+    const prevGap = idx > 0 ? items3[seg.start].lo - items3[coarseIslands[idx - 1].end].lo : Infinity;
+    const nextGap = idx + 1 < coarseIslands.length ? items3[coarseIslands[idx + 1].start].lo - items3[seg.end].lo : Infinity;
+    const nearestGap = Math.min(prevGap, nextGap);
+    if (cnt === 1 && nearestGap >= TEN_YEARS_MINUTES) return true;
+    if (span >= TEN_YEARS_MINUTES && (cnt <= 5 || span / Math.max(1, cnt - 1) >= 5 * YEAR_MINUTES)) return true;
+    if (cnt <= 3 && cnt / items3.length <= 0.03 && nearestGap >= FIFTY_YEARS_MINUTES) return true;
+    if (cnt <= 2 && span < YEAR_MINUTES && nearestGap >= CENTURY_MINUTES && items3.length >= 10) return true;
+    return false;
+  });
+  const hasAnyDense = islandIsSparse.some((s) => !s);
+  for (let idx = 0; idx < coarseIslands.length; idx++) {
+    const seg = coarseIslands[idx];
+    if (hasAnyDense && islandIsSparse[idx]) {
+      for (let k = seg.start; k <= seg.end; k++) {
+        const it = items3[k];
+        sparseOutliers.push({
+          id: it.id,
+          title: it.ev.title.trim(),
+          tick: it.lo,
+          classification: it.ev.classification
+        });
+      }
+    } else {
+      denseSegments.push({ start: seg.start, end: seg.end });
+    }
+  }
+  const segments2 = [...denseSegments];
+  while (segments2.length > maxClusters) {
+    let bestMergeIdx = -1;
+    let bestMergeGap = Infinity;
+    for (let i = 0; i < segments2.length - 1; i++) {
+      const gap = items3[segments2[i + 1].start].lo - items3[segments2[i].end].lo;
+      if (gap < TEN_YEARS_MINUTES && gap < bestMergeGap) {
+        bestMergeGap = gap;
+        bestMergeIdx = i;
+      }
+    }
+    if (bestMergeIdx >= 0) {
+      segments2.splice(bestMergeIdx, 2, {
+        start: segments2[bestMergeIdx].start,
+        end: segments2[bestMergeIdx + 1].end
+      });
+    } else {
+      let minIdx = 0;
+      let minCount = Infinity;
+      for (let i = 0; i < segments2.length; i++) {
+        const c = segments2[i].end - segments2[i].start + 1;
+        if (c < minCount) {
+          minCount = c;
+          minIdx = i;
+        }
+      }
+      const [dropped] = segments2.splice(minIdx, 1);
+      for (let k = dropped.start; k <= dropped.end; k++) {
+        const it = items3[k];
+        sparseOutliers.push({
+          id: it.id,
+          title: it.ev.title.trim(),
+          tick: it.lo,
+          classification: it.ev.classification
+        });
+      }
+    }
+  }
+  while (segments2.length < maxClusters) {
+    let bestJumpSeg = -1;
+    let bestJumpCut = -1;
+    let bestJumpGap = -1;
+    let bestJumpSpan = -1;
+    let bestJumpCount = -1;
+    for (let sIdx = 0; sIdx < segments2.length; sIdx++) {
+      const seg = segments2[sIdx];
+      const found = findJumpGapCut(items3, seg.start, seg.end);
+      if (!found) continue;
+      const segSpan = items3[seg.end].lo - items3[seg.start].lo;
+      const segCount = seg.end - seg.start + 1;
+      if (found.gap > bestJumpGap || found.gap === bestJumpGap && segSpan > bestJumpSpan || found.gap === bestJumpGap && segSpan === bestJumpSpan && segCount > bestJumpCount) {
+        bestJumpSeg = sIdx;
+        bestJumpCut = found.cutIdx;
+        bestJumpGap = found.gap;
+        bestJumpSpan = segSpan;
+        bestJumpCount = segCount;
+      }
+    }
+    if (bestJumpSeg >= 0) {
+      const seg = segments2[bestJumpSeg];
+      segments2.splice(
+        bestJumpSeg,
+        1,
+        { start: seg.start, end: bestJumpCut },
+        { start: bestJumpCut + 1, end: seg.end }
+      );
+      continue;
+    }
+    let bestSpanSeg = -1;
+    let bestSpanCut = -1;
+    let bestSpanVal = -1;
+    let bestSpanCount = -1;
+    for (let sIdx = 0; sIdx < segments2.length; sIdx++) {
+      const seg = segments2[sIdx];
+      const found = findSpanSubdivisionCut(items3, seg.start, seg.end);
+      if (!found) continue;
+      const segCount = seg.end - seg.start + 1;
+      if (found.span > bestSpanVal || found.span === bestSpanVal && segCount > bestSpanCount) {
+        bestSpanSeg = sIdx;
+        bestSpanCut = found.cutIdx;
+        bestSpanVal = found.span;
+        bestSpanCount = segCount;
+      }
+    }
+    if (bestSpanSeg >= 0) {
+      const seg = segments2[bestSpanSeg];
+      segments2.splice(
+        bestSpanSeg,
+        1,
+        { start: seg.start, end: bestSpanCut },
+        { start: bestSpanCut + 1, end: seg.end }
+      );
+      continue;
+    }
+    break;
+  }
+  sparseOutliers.sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const clusters = segments2.map((seg, idx) => {
+    let bestItem = items3[seg.start];
+    let bestScore = clusterEventScore(loaded, bestItem.id, bestItem.ev);
+    for (let i = seg.start + 1; i <= seg.end; i++) {
+      const cand = items3[i];
+      const score = clusterEventScore(loaded, cand.id, cand.ev);
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = cand;
+      }
+    }
+    return {
+      id: `era_${idx + 1}`,
+      startTick: items3[seg.start].lo,
+      endTick: items3[seg.end].lo,
+      eventCount: seg.end - seg.start + 1,
+      repEventId: bestItem.id,
+      repEventTitle: bestItem.ev.title.trim(),
+      repEventTick: bestItem.lo
+    };
+  });
+  const naturalGaps = [];
+  for (let i = 0; i < clusters.length - 1; i++) {
+    const gap = clusters[i + 1].startTick - clusters[i].endTick;
+    if (gap > JUMP_GAP_STRONG_DAYS) {
+      naturalGaps.push({
+        startTick: clusters[i].endTick,
+        endTick: clusters[i + 1].startTick,
+        gapMinutes: gap
+      });
+    }
+  }
+  return { clusters, sparseOutliers, naturalGaps };
+}
+function extractWorldEraClusters(loaded, opts) {
+  return analyzeWorldEraStructure(loaded, opts).clusters;
+}
+function computeDualTrackAlignmentPreview(primary, secondary, align) {
+  const binCount = typeof align?.binCount === "number" && Number.isFinite(align.binCount) ? Math.max(1, Math.min(512, Math.floor(align.binCount))) : 48;
+  const viewMode = align?.viewMode === "full_span" ? "full_span" : "focus_mainline";
+  const topology = align?.topology ?? "full_merge";
+  const effectiveTimeRate = computeEffectiveTimeRate(topology, align?.timeRate);
+  const offsetMinutes = computeCalendarOffsetMinutes(primary.pack, secondary.pack, align);
+  const anchorPivot = resolveAlignmentPivot(
+    primary.pack,
+    secondary.pack,
+    align,
+    offsetMinutes,
+    align?.mergeAtTick,
+    align?.primaryClockTick
+  );
+  const primaryFilter = typeof align?.primaryWorldKey === "string" && align.primaryWorldKey.trim() ? align.primaryWorldKey.trim() : null;
+  const primaryEvents = [];
+  for (const te of primary.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (primaryFilter && worldKeyOfId(te.id, align?.convergence) !== primaryFilter) continue;
+    const ev = primary.events.get(te.id);
+    primaryEvents.push({
+      id: te.id,
+      title: (ev?.title || te.id).trim(),
+      origTick: te.lo,
+      alignedTick: te.lo,
+      weight: ev ? clusterEventScore(primary, te.id, ev) : 0
+    });
+  }
+  primaryEvents.sort((a, b) => a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const secondaryEvents = [];
+  for (const te of secondary.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    const ev = secondary.events.get(te.id);
+    const alignedTick = mapSecondaryTick(te.lo, offsetMinutes, anchorPivot, effectiveTimeRate);
+    secondaryEvents.push({
+      id: te.id,
+      title: (ev?.title || te.id).trim(),
+      origTick: te.lo,
+      alignedTick,
+      weight: ev ? clusterEventScore(secondary, te.id, ev) : 0
+    });
+  }
+  secondaryEvents.sort((a, b) => a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const primaryCount = primaryEvents.length;
+  const secondaryCount = secondaryEvents.length;
+  const primarySpan = primaryCount > 0 ? [primaryEvents[0].alignedTick, primaryEvents[primaryCount - 1].alignedTick] : null;
+  const secondaryAlignedSpan = secondaryCount > 0 ? [secondaryEvents[0].alignedTick, secondaryEvents[secondaryCount - 1].alignedTick] : null;
+  const pSummary = summarizeWorldTimeSpan(primary, {
+    ...primaryFilter ? { worldKey: primaryFilter, convergence: align?.convergence } : {}
+  });
+  const sSummary = summarizeWorldTimeSpan(secondary);
+  const primaryDenseSpan = pSummary.denseStart !== null && pSummary.denseEnd !== null ? [pSummary.denseStart, pSummary.denseEnd] : primarySpan;
+  const secondaryOrigDenseSpan = sSummary.denseStart !== null && sSummary.denseEnd !== null ? [sSummary.denseStart, sSummary.denseEnd] : secondaryCount > 0 ? [
+    Math.min(...secondaryEvents.map((e) => e.origTick)),
+    Math.max(...secondaryEvents.map((e) => e.origTick))
+  ] : null;
+  const secondaryDenseAlignedSpan = secondaryOrigDenseSpan ? (() => {
+    const a = mapSecondaryTick(secondaryOrigDenseSpan[0], offsetMinutes, anchorPivot, effectiveTimeRate);
+    const b = mapSecondaryTick(secondaryOrigDenseSpan[1], offsetMinutes, anchorPivot, effectiveTimeRate);
+    return a <= b ? [a, b] : [b, a];
+  })() : secondaryAlignedSpan;
+  const clockTick = typeof align?.primaryClockTick === "number" && Number.isFinite(align.primaryClockTick) ? Math.round(align.primaryClockTick) : null;
+  const mergeTick = typeof align?.mergeAtTick === "number" && Number.isFinite(align.mergeAtTick) ? Math.round(align.mergeAtTick) : null;
+  const fullBounds = [];
+  if (primarySpan) fullBounds.push(primarySpan[0], primarySpan[1]);
+  if (secondaryAlignedSpan) fullBounds.push(secondaryAlignedSpan[0], secondaryAlignedSpan[1]);
+  if (clockTick !== null) fullBounds.push(clockTick);
+  if (mergeTick !== null) fullBounds.push(mergeTick);
+  if (fullBounds.length === 0) {
+    const fallbackStart = Number.isFinite(primary.coverage.start) ? primary.coverage.start : 0;
+    const fallbackEnd = Number.isFinite(primary.coverage.end) ? primary.coverage.end : fallbackStart;
+    fullBounds.push(fallbackStart, fallbackEnd);
+  }
+  const fullMinTick = Math.min(...fullBounds);
+  const fullMaxTick = Math.max(...fullBounds);
+  const focusBounds = [];
+  if (primaryDenseSpan) focusBounds.push(primaryDenseSpan[0], primaryDenseSpan[1]);
+  if (secondaryDenseAlignedSpan) focusBounds.push(secondaryDenseAlignedSpan[0], secondaryDenseAlignedSpan[1]);
+  if (clockTick !== null) focusBounds.push(clockTick);
+  if (mergeTick !== null) {
+    if (focusBounds.length === 0) {
+      focusBounds.push(mergeTick);
+    } else {
+      const fLo = Math.min(...focusBounds);
+      const fHi = Math.max(...focusBounds);
+      const fSpan = Math.max(30 * DAY, fHi - fLo);
+      if (mergeTick >= fLo - fSpan * 1.5 && mergeTick <= fHi + fSpan * 1.5) {
+        focusBounds.push(mergeTick);
+      }
+    }
+  }
+  if (focusBounds.length === 0) {
+    focusBounds.push(fullMinTick, fullMaxTick);
+  }
+  const focusRawLo = Math.min(...focusBounds);
+  const focusRawHi = Math.max(...focusBounds);
+  const focusRawSpan = Math.max(14 * DAY, focusRawHi - focusRawLo);
+  const focusPad = Math.max(7 * DAY, Math.round(focusRawSpan * 0.15));
+  const focusMinTick = focusRawLo - focusPad;
+  const focusMaxTick = focusRawHi + focusPad;
+  const hasExplicitView = typeof align?.viewMinTick === "number" && typeof align?.viewMaxTick === "number" && Number.isFinite(align.viewMinTick) && Number.isFinite(align.viewMaxTick) && align.viewMaxTick > align.viewMinTick;
+  const minTick = hasExplicitView ? Math.round(align.viewMinTick) : viewMode === "focus_mainline" ? focusMinTick : fullMinTick;
+  const maxTick = hasExplicitView ? Math.round(align.viewMaxTick) : viewMode === "focus_mainline" ? focusMaxTick : fullMaxTick;
+  const span = maxTick - minTick;
+  const toU = (t2) => {
+    if (span <= 0) return 0.5;
+    return Math.max(0, Math.min(1, (t2 - minTick) / span));
+  };
+  const toUOptional = (t2) => {
+    if (span <= 0) return 0.5;
+    if (t2 < minTick || t2 > maxTick) return null;
+    return Math.max(0, Math.min(1, (t2 - minTick) / span));
+  };
+  const toURange = (lo, hi) => {
+    if (hi < minTick || lo > maxTick) return null;
+    return [toU(Math.max(minTick, lo)), toU(Math.min(maxTick, hi))];
+  };
+  const primaryRaw = new Array(binCount).fill(0);
+  const secondaryRaw = new Array(binCount).fill(0);
+  const primaryBuckets = Array.from({ length: binCount }, () => []);
+  const secondaryBuckets = Array.from({ length: binCount }, () => []);
+  let outOfViewPrimaryCount = 0;
+  let outOfViewSecondaryCount = 0;
+  let primaryPeak = 0;
+  for (const item3 of primaryEvents) {
+    if (item3.alignedTick < minTick || item3.alignedTick > maxTick) {
+      outOfViewPrimaryCount++;
+      continue;
+    }
+    const u = toU(item3.alignedTick);
+    const idx = Math.max(0, Math.min(binCount - 1, Math.floor(u * binCount)));
+    const next = ++primaryRaw[idx];
+    if (next > primaryPeak) primaryPeak = next;
+    primaryBuckets[idx].push(item3);
+  }
+  let secondaryPeak = 0;
+  for (const item3 of secondaryEvents) {
+    if (item3.alignedTick < minTick || item3.alignedTick > maxTick) {
+      outOfViewSecondaryCount++;
+      continue;
+    }
+    const u = toU(item3.alignedTick);
+    const idx = Math.max(0, Math.min(binCount - 1, Math.floor(u * binCount)));
+    const next = ++secondaryRaw[idx];
+    if (next > secondaryPeak) secondaryPeak = next;
+    secondaryBuckets[idx].push(item3);
+  }
+  const primaryBins = primaryPeak > 0 ? primaryRaw.map((v) => v / primaryPeak) : primaryRaw;
+  const secondaryBins = secondaryPeak > 0 ? secondaryRaw.map((v) => v / secondaryPeak) : secondaryRaw;
+  const pickSamples = (bucket) => {
+    if (bucket.length === 0) return [];
+    const ranked2 = [...bucket].sort(
+      (a, b) => b.weight - a.weight || a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    );
+    return ranked2.slice(0, 3).map((e) => ({
+      id: e.id,
+      title: e.title,
+      origTick: e.origTick,
+      alignedTick: e.alignedTick
+    }));
+  };
+  const bins = [];
+  for (let i = 0; i < binCount; i++) {
+    const startTick = Math.round(minTick + span * i / binCount);
+    const endTick = Math.round(minTick + span * (i + 1) / binCount);
+    const midTick = Math.round((startTick + endTick) / 2);
+    const secondaryOrigMidTick = Math.round(
+      anchorPivot + (midTick - anchorPivot) * effectiveTimeRate - offsetMinutes
+    );
+    bins.push({
+      binIndex: i,
+      startTick,
+      endTick,
+      midTick,
+      primaryCount: primaryRaw[i],
+      primarySamples: pickSamples(primaryBuckets[i]),
+      secondaryCount: secondaryRaw[i],
+      secondarySamples: pickSamples(secondaryBuckets[i]),
+      secondaryOrigMidTick
+    });
+  }
+  let overlapU = null;
+  let overlapPrimaryEvents = 0;
+  let overlapSecondaryEvents = 0;
+  if (primarySpan && secondaryAlignedSpan) {
+    const overlapLo = Math.max(primarySpan[0], secondaryAlignedSpan[0]);
+    const overlapHi = Math.min(primarySpan[1], secondaryAlignedSpan[1]);
+    if (overlapLo <= overlapHi) {
+      overlapU = toURange(overlapLo, overlapHi);
+      for (const item3 of primaryEvents) {
+        if (item3.alignedTick >= overlapLo && item3.alignedTick <= overlapHi) overlapPrimaryEvents++;
+      }
+      for (const item3 of secondaryEvents) {
+        if (item3.alignedTick >= overlapLo && item3.alignedTick <= overlapHi) overlapSecondaryEvents++;
+      }
+    }
+  }
+  return {
+    binCount,
+    viewMode,
+    minTick,
+    maxTick,
+    fullMinTick,
+    fullMaxTick,
+    focusMinTick,
+    focusMaxTick,
+    primaryBins,
+    secondaryBins,
+    bins,
+    primaryCount,
+    secondaryCount,
+    outOfViewPrimaryCount,
+    outOfViewSecondaryCount,
+    primarySpan,
+    primaryDenseSpan,
+    primaryDenseU: primaryDenseSpan ? toURange(primaryDenseSpan[0], primaryDenseSpan[1]) : null,
+    secondaryAlignedSpan,
+    secondaryDenseAlignedSpan,
+    secondaryDenseAlignedU: secondaryDenseAlignedSpan ? toURange(secondaryDenseAlignedSpan[0], secondaryDenseAlignedSpan[1]) : null,
+    secondaryOrigDenseSpan,
+    overlapU,
+    overlapPrimaryEvents,
+    overlapSecondaryEvents,
+    clockU: clockTick !== null ? toUOptional(clockTick) : null,
+    mergeU: mergeTick !== null ? toUOptional(mergeTick) : null,
+    effectiveTimeRate,
+    offsetMinutes,
+    anchorPivot
+  };
+}
+function summarizeWorldTimeSpan(loaded, opts) {
+  const origin = parseOriginLabel(loaded.pack.calendar?.origin_label);
+  const coverageStart = Number.isFinite(loaded.coverage.start) ? loaded.coverage.start : 0;
+  const coverageEnd = Number.isFinite(loaded.coverage.end) ? loaded.coverage.end : coverageStart;
+  const filterWorld = opts?.worldKey && opts?.convergence ? opts.worldKey : null;
+  const ticks = [];
+  for (const te of loaded.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (filterWorld && worldKeyOfId(te.id, opts.convergence) !== filterWorld) continue;
+    ticks.push(te.lo);
+  }
+  ticks.sort((a, b) => a - b);
+  if (ticks.length === 0) {
+    return {
+      origin,
+      coverageStart,
+      coverageEnd,
+      eventCount: 0,
+      denseStart: null,
+      denseEnd: null,
+      denseCenter: null
+    };
+  }
+  if (ticks.length <= 2) {
+    const lo = ticks[0];
+    const hi = ticks[ticks.length - 1];
+    return {
+      origin,
+      coverageStart,
+      coverageEnd,
+      eventCount: ticks.length,
+      denseStart: lo,
+      denseEnd: hi,
+      denseCenter: Math.round((lo + hi) / 2)
+    };
+  }
+  const winSize = Math.max(2, Math.ceil(ticks.length * 0.75));
+  let bestLoIdx = 0;
+  let bestHiIdx = winSize - 1;
+  let bestSpan = ticks[bestHiIdx] - ticks[bestLoIdx];
+  for (let i = 1; i + winSize - 1 < ticks.length; i++) {
+    const j = i + winSize - 1;
+    const span = ticks[j] - ticks[i];
+    if (span <= bestSpan) {
+      bestSpan = span;
+      bestLoIdx = i;
+      bestHiIdx = j;
+    }
+  }
+  const gapLimit = Math.max(90 * DAY, Math.min(365 * DAY, Math.round(bestSpan * 0.35)));
+  while (bestLoIdx > 0 && ticks[bestLoIdx] - ticks[bestLoIdx - 1] <= gapLimit) {
+    bestLoIdx--;
+  }
+  while (bestHiIdx + 1 < ticks.length && ticks[bestHiIdx + 1] - ticks[bestHiIdx] <= gapLimit) {
+    bestHiIdx++;
+  }
+  const denseStart = ticks[bestLoIdx];
+  const denseEnd = ticks[bestHiIdx];
+  return {
+    origin,
+    coverageStart,
+    coverageEnd,
+    eventCount: ticks.length,
+    denseStart,
+    denseEnd,
+    denseCenter: Math.round((denseStart + denseEnd) / 2)
+  };
+}
+function detectCrossEraMismatch(primaryPack, secondaryPack, primarySpan, secondarySpan, opts) {
+  const thresholdDays = typeof opts?.thresholdDays === "number" && Number.isFinite(opts.thresholdDays) && opts.thresholdDays > 0 ? opts.thresholdDays : 365;
+  const hasClock = typeof opts?.primaryClockTick === "number" && Number.isFinite(opts.primaryClockTick);
+  const suggestedPrimaryTick = hasClock ? Math.round(opts.primaryClockTick) : primarySpan.denseStart ?? primarySpan.coverageStart;
+  const suggestedSecondaryTick = secondarySpan.denseStart ?? secondarySpan.coverageStart;
+  if (secondarySpan.denseStart === null || secondarySpan.denseEnd === null || secondarySpan.denseCenter === null) {
+    return {
+      mismatch: false,
+      gapDays: 0,
+      gapYears: 0,
+      suggestedPrimaryTick,
+      suggestedSecondaryTick
+    };
+  }
+  const sameOriginOffset = computeCalendarOffsetMinutes(primaryPack, secondaryPack, { mode: "same_origin" });
+  const mappedSubStart = secondarySpan.denseStart + sameOriginOffset;
+  const mappedSubEnd = secondarySpan.denseEnd + sameOriginOffset;
+  const mappedSubCenter = secondarySpan.denseCenter + sameOriginOffset;
+  let intervalDistDays;
+  let centerGapDays;
+  if (hasClock) {
+    const refTick = Math.round(opts.primaryClockTick);
+    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
+  } else if (primarySpan.denseStart !== null && primarySpan.denseEnd !== null && primarySpan.denseCenter !== null) {
+    intervalDistDays = primarySpan.denseEnd < mappedSubStart ? (mappedSubStart - primarySpan.denseEnd) / DAY : mappedSubEnd < primarySpan.denseStart ? (primarySpan.denseStart - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - primarySpan.denseCenter) / DAY;
+  } else {
+    const refTick = primarySpan.coverageStart;
+    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
+  }
+  const mismatch = intervalDistDays > thresholdDays;
+  const gapDays = Math.round(centerGapDays);
+  const rawYears = centerGapDays / 365.25;
+  const gapYears = rawYears >= 10 ? Math.round(rawYears) : Math.round(rawYears * 10) / 10;
+  return {
+    mismatch,
+    gapDays,
+    gapYears,
+    suggestedPrimaryTick,
+    suggestedSecondaryTick
+  };
+}
+var LINK_KINDS = /* @__PURE__ */ new Set(["full_merge", "bridge_portal", "high_tier_leak"]);
+var TIMINGS = /* @__PURE__ */ new Set(["past", "present", "future"]);
+var ALIGN_MODES = /* @__PURE__ */ new Set(["same_origin", "anchor_tick", "day_offset"]);
+function sanitizeCalendarAlign(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return { mode: "same_origin" };
+  const o = raw2;
+  const mode = ALIGN_MODES.has(o.mode) ? o.mode : "same_origin";
+  const out = { mode };
+  if (typeof o.anchorPrimaryTick === "number" && Number.isFinite(o.anchorPrimaryTick)) {
+    out.anchorPrimaryTick = Math.round(o.anchorPrimaryTick);
+  }
+  if (typeof o.anchorSecondaryTick === "number" && Number.isFinite(o.anchorSecondaryTick)) {
+    out.anchorSecondaryTick = Math.round(o.anchorSecondaryTick);
+  }
+  if (typeof o.dayOffset === "number" && Number.isFinite(o.dayOffset)) {
+    out.dayOffset = o.dayOffset;
+  }
+  if (typeof o.offsetMinutes === "number" && Number.isFinite(o.offsetMinutes)) {
+    out.offsetMinutes = Math.round(o.offsetMinutes);
+  }
+  return out;
+}
+function sanitizeConvergenceConfig(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return void 0;
+  const obj = raw2;
+  if (!Array.isArray(obj.worlds) || !obj.worlds.length) return void 0;
+  const usedKeys = /* @__PURE__ */ new Set();
+  const worlds = [];
+  let sawPrimary = false;
+  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_CONVERGENCE_WORLDS; i++) {
+    const item3 = obj.worlds[i];
+    if (!item3 || typeof item3 !== "object") continue;
+    const w = item3;
+    let isPrimary = Boolean(w.isPrimary);
+    if (isPrimary) {
+      if (sawPrimary) isPrimary = false;
+      else sawPrimary = true;
+    }
+    const rawKey = typeof w.worldKey === "string" ? w.worldKey.trim().toLowerCase() : "";
+    let worldKey;
+    if (isPrimary) {
+      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_PRIMARY_KEYS.has(rawKey) ? rawKey : "main";
+    } else {
+      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_SECONDARY_KEYS.has(rawKey) ? rawKey : normalizeWorldKey(rawKey || (typeof w.packId === "string" ? w.packId : ""), worlds.length + 1);
+    }
+    if (usedKeys.has(worldKey)) {
+      let n = worlds.length + 1;
+      let candidate2 = normalizeWorldKey(`w${n}`, n);
+      while (usedKeys.has(candidate2)) {
+        n++;
+        candidate2 = normalizeWorldKey(`w${n}`, n);
+      }
+      worldKey = candidate2;
+    }
+    usedKeys.add(worldKey);
+    const colorHex = typeof w.colorHex === "string" && HEX_COLOR_RE.test(w.colorHex.trim()) ? w.colorHex.trim() : DEFAULT_WORLD_COLORS[worlds.length % DEFAULT_WORLD_COLORS.length];
+    const label4 = typeof w.label === "string" && w.label.trim() ? w.label.trim() : worldKey;
+    const packId = typeof w.packId === "string" && w.packId.trim() ? w.packId.trim() : worldKey;
+    const packVersion = typeof w.packVersion === "string" && w.packVersion.trim() ? w.packVersion.trim() : "1.0.0";
+    const offsetMinutes = isPrimary ? 0 : typeof w.offsetMinutes === "number" && Number.isFinite(w.offsetMinutes) ? Math.round(w.offsetMinutes) : 0;
+    const calendarAlign = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : sanitizeCalendarAlign(w.calendarAlign);
+    const entry2 = {
+      worldKey,
+      isPrimary,
+      label: label4,
+      packId,
+      packVersion,
+      colorHex,
+      calendarAlign,
+      offsetMinutes
+    };
+    if (typeof w.packHash === "string" && w.packHash.trim()) entry2.packHash = w.packHash.trim();
+    if (typeof w.packFile === "string" && w.packFile.trim()) entry2.packFile = w.packFile.trim();
+    if (typeof w.timeRate === "number" && Number.isFinite(w.timeRate) && w.timeRate > 0) entry2.timeRate = w.timeRate;
+    const cleanWorldSegs = !isPrimary ? sanitizeTimeSegments(w.segments) : [];
+    if (cleanWorldSegs.length) entry2.segments = cleanWorldSegs;
+    if (typeof w.enteredAtTick === "number" && Number.isFinite(w.enteredAtTick)) entry2.enteredAtTick = Math.round(w.enteredAtTick);
+    if (typeof w.enteredAtMessageId === "string" && w.enteredAtMessageId.trim()) entry2.enteredAtMessageId = w.enteredAtMessageId.trim();
+    if (typeof w.splitAtTick === "number" && Number.isFinite(w.splitAtTick)) entry2.splitAtTick = Math.round(w.splitAtTick);
+    if (typeof w.mainFrameId === "string" && w.mainFrameId.trim()) entry2.mainFrameId = w.mainFrameId.trim();
+    if (typeof w.entityCount === "number" && Number.isFinite(w.entityCount) && w.entityCount >= 0) entry2.entityCount = Math.floor(w.entityCount);
+    if (typeof w.eventCount === "number" && Number.isFinite(w.eventCount) && w.eventCount >= 0) entry2.eventCount = Math.floor(w.eventCount);
+    worlds.push(entry2);
+  }
+  if (!worlds.length) return void 0;
+  if (!sawPrimary) {
+    worlds[0].isPrimary = true;
+    worlds[0].offsetMinutes = 0;
+  }
+  const pIdx = worlds.findIndex((w) => w.isPrimary);
+  if (pIdx > 0) {
+    const [p] = worlds.splice(pIdx, 1);
+    worlds.unshift(p);
+  }
+  const validWorldKeys = new Set(worlds.map((w) => w.worldKey));
+  const primaryKey = worlds[0].worldKey;
+  const links = [];
+  const seenLinkIds = /* @__PURE__ */ new Set();
+  if (Array.isArray(obj.links)) {
+    for (let i = 0; i < obj.links.length; i++) {
+      const item3 = obj.links[i];
+      if (!item3 || typeof item3 !== "object") continue;
+      const l = item3;
+      if (!LINK_KINDS.has(l.kind)) continue;
+      if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) continue;
+      const toWorldKey = typeof l.toWorldKey === "string" ? l.toWorldKey.trim() : "";
+      if (!toWorldKey || !validWorldKeys.has(toWorldKey)) continue;
+      const fromCandidate = typeof l.fromWorldKey === "string" && l.fromWorldKey.trim() ? l.fromWorldKey.trim() : primaryKey;
+      const fromWorldKey = validWorldKeys.has(fromCandidate) ? fromCandidate : primaryKey;
+      let id2 = typeof l.id === "string" && l.id.trim() ? l.id.trim() : `link_${i + 1}`;
+      if (seenLinkIds.has(id2)) id2 = `${id2}_${i + 1}`;
+      seenLinkIds.add(id2);
+      const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
+      const cleaned = {
+        id: id2,
+        kind: l.kind,
+        fromWorldKey,
+        toWorldKey,
+        timing: timing2,
+        atTick: Math.round(l.atTick)
+      };
+      if (typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0) {
+        cleaned.omenSpanMinutes = Math.round(l.omenSpanMinutes);
+      }
+      if (typeof l.title === "string" && l.title.trim()) cleaned.title = l.title.trim();
+      if (typeof l.description === "string" && l.description.trim()) cleaned.description = l.description.trim();
+      if (typeof l.eventId === "string" && l.eventId.trim()) cleaned.eventId = l.eventId.trim();
+      if (typeof l.omenEventId === "string" && l.omenEventId.trim()) cleaned.omenEventId = l.omenEventId.trim();
+      if (Array.isArray(l.anchors)) {
+        const anchors = [];
+        for (const a of l.anchors) {
+          if (!a || typeof a !== "object") continue;
+          const ao = a;
+          if (typeof ao.entityId !== "string" || !ao.entityId.trim()) continue;
+          const wk = typeof ao.worldKey === "string" && validWorldKeys.has(ao.worldKey.trim()) ? ao.worldKey.trim() : worldKeyOfId(ao.entityId.trim());
+          anchors.push({
+            worldKey: wk,
+            entityId: ao.entityId.trim(),
+            ...typeof ao.label === "string" && ao.label.trim() ? { label: ao.label.trim() } : {}
+          });
+        }
+        if (anchors.length) cleaned.anchors = anchors;
+      }
+      links.push(cleaned);
+    }
+  }
+  for (const w of worlds) {
+    if (w.isPrimary) {
+      if (w.timeRate !== void 0) w.timeRate = 1;
+      delete w.segments;
+      continue;
+    }
+    const touching = links.filter((l) => l.toWorldKey === w.worldKey || l.fromWorldKey === w.worldKey);
+    const topo = touching.some((l) => l.kind === "full_merge") ? "full_merge" : touching.some((l) => l.kind === "bridge_portal") ? "bridge_portal" : touching.some((l) => l.kind === "high_tier_leak") ? "high_tier_leak" : "bridge_portal";
+    if (w.timeRate !== void 0) {
+      w.timeRate = computeEffectiveTimeRate(topo, w.timeRate);
+    }
+    if (topo === "full_merge") {
+      delete w.segments;
+    }
+  }
+  let splitEvents;
+  if (obj.splitEvents && typeof obj.splitEvents === "object" && !Array.isArray(obj.splitEvents)) {
+    const entries = [];
+    for (const [k, v] of Object.entries(obj.splitEvents)) {
+      if (validWorldKeys.has(k) && typeof v === "string" && v.trim()) {
+        entries.push([k, v.trim()]);
+      }
+    }
+    if (entries.length) splitEvents = Object.fromEntries(entries);
+  }
+  const mainSegments = sanitizeTimeSegments(obj.mainSegments);
+  const result = {
+    version: 1,
+    worlds,
+    links
+  };
+  if (mainSegments.length) {
+    result.mainSegments = mainSegments;
+    if (typeof obj.segmentClockTick === "number" && Number.isFinite(obj.segmentClockTick)) {
+      result.segmentClockTick = Math.round(obj.segmentClockTick);
+    }
+  }
+  if (splitEvents) result.splitEvents = splitEvents;
+  if (typeof obj.wovenAtTick === "number" && Number.isFinite(obj.wovenAtTick)) {
+    result.wovenAtTick = Math.round(obj.wovenAtTick);
+  }
+  if (typeof obj.midGameMerged === "boolean") {
+    result.midGameMerged = obj.midGameMerged;
+  }
+  return result;
+}
+function cleanSlug(raw2, fallback2) {
+  const s = String(raw2 || "").toLowerCase().replace(/[^a-z0-9_.-]/g, "_").replace(/_+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "");
+  return s || fallback2;
+}
+function mapPackTime(t2, mapTick) {
+  const orig = toTick(t2);
+  const mapped = mapTick(orig);
+  return mapped === orig ? { day: t2.day, minute: t2.minute } : fromTick(mapped);
+}
+function mapPackWhen(w, mapTick) {
+  if (w.precision === "unknown" || !w.earliest || !w.latest) {
+    return {
+      earliest: w.earliest ? mapPackTime(w.earliest, mapTick) : null,
+      latest: w.latest ? mapPackTime(w.latest, mapTick) : null,
+      precision: w.precision,
+      label: w.label,
+      basis: w.basis,
+      notes: w.notes
+    };
+  }
+  const lo = mapTick(toTick(w.earliest));
+  const hi = Math.max(lo, mapTick(toTick(w.latest)));
+  const earliest = fromTick(lo);
+  const latest2 = fromTick(hi);
+  const span = hi - lo;
+  let precision2 = w.precision;
+  if (span === 0) {
+    precision2 = "minute";
+  } else if (precision2 === "minute") {
+    precision2 = "range";
+  } else if (precision2 === "day" && (earliest.day !== latest2.day || earliest.minute !== 0 || latest2.minute !== 1439)) {
+    precision2 = "range";
+  } else if (precision2 === "part_of_day" && !(span > 0 && span < DAY)) {
+    precision2 = "range";
+  } else if (precision2 === "days" && span < DAY) {
+    precision2 = "range";
+  } else if (precision2 === "month" && span < 27 * DAY) {
+    precision2 = "range";
+  } else if (precision2 === "year" && span < 364 * DAY) {
+    precision2 = "range";
+  }
+  return {
+    earliest,
+    latest: latest2,
+    precision: precision2,
+    label: w.label,
+    basis: w.basis,
+    notes: w.notes
+  };
+}
+function remapVisibility2(v, mapEntityId2) {
+  if (!v) return void 0;
+  return {
+    mode: v.mode,
+    knower_ids: uniq(v.knower_ids.map(mapEntityId2))
+  };
+}
+function remapFactValueByType(valueType, val, mapEntityId2) {
+  if (valueType === "entity_ref") {
+    return typeof val === "string" ? mapEntityId2(val) : val;
+  }
+  if (valueType === "entity_set") {
+    if (Array.isArray(val)) return uniq(val.map((x) => typeof x === "string" ? mapEntityId2(x) : x));
+    return typeof val === "string" ? mapEntityId2(val) : val;
+  }
+  return Array.isArray(val) ? [...val] : val;
+}
+function remapEventSummary(ev, mapEntityId2) {
+  const rawSummary = ev.summary;
+  const structured = ev.sections && typeof ev.sections === "object" ? ev.sections : rawSummary && typeof rawSummary === "object" ? rawSummary : null;
+  if (!structured) {
+    return typeof ev.summary === "string" ? ev.summary : "";
+  }
+  const out = {};
+  if (structured.background !== void 0) out.background = structured.background;
+  if (structured.trigger !== void 0) out.trigger = structured.trigger;
+  if (structured.motives !== void 0) {
+    out.motives = structured.motives.map((m) => ({
+      who: m.who,
+      entity_ids: m.entity_ids.map(mapEntityId2),
+      motive: m.motive
+    }));
+  }
+  if (structured.course !== void 0) out.course = structured.course;
+  if (structured.result !== void 0) out.result = structured.result;
+  if (structured.aftermath !== void 0) out.aftermath = structured.aftermath;
+  if (structured.impact !== void 0) out.impact = structured.impact;
+  if (structured.note !== void 0) out.note = structured.note;
+  return out;
+}
+function originToLocalString(origin, atMinute) {
+  if (!origin) return null;
+  const yStr = origin.y < 0 ? `-${String(-origin.y).padStart(4, "0")}` : String(origin.y).padStart(4, "0");
+  const candidate2 = `${yStr}-${pad2(origin.m)}-${pad2(origin.d)} 00:00`;
+  return parseLocal(candidate2, atMinute) !== null ? candidate2 : null;
+}
+function hasRealCombat(pack2) {
+  return Boolean(pack2.combat && pack2.combat.none === void 0 && (pack2.combat.basis || pack2.combat.nodes?.length));
+}
+function defaultLinkTitle(kind, fromLabel, toLabel, zh) {
+  if (zh) {
+    if (kind === "full_merge") return `${fromLabel}\u4E0E${toLabel}\u5168\u9762\u5408\u6D41`;
+    if (kind === "bridge_portal") return `\u901A\u5F80${toLabel}\u7684\u8DE8\u754C\u901A\u9053\u5F00\u542F`;
+    return `\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u5F02\u8C61\u6E17\u900F`;
+  }
+  if (kind === "full_merge") return `Full convergence of ${fromLabel} and ${toLabel}`;
+  if (kind === "bridge_portal") return `Bridge portal opens to ${toLabel}`;
+  return `High-tier leak from ${toLabel}`;
+}
+function defaultLinkSummary(kind, fromLabel, toLabel, description, zh) {
+  const extra = description?.trim() ? zh ? ` ${description.trim()}` : ` ${description.trim()}` : "";
+  if (zh) {
+    if (kind === "full_merge") {
+      return {
+        trigger: `${fromLabel}\u4E0E${toLabel}\u7684\u65F6\u7A7A\u8FB9\u754C\u5230\u8FBE\u4E34\u754C\u70B9\u3002`,
+        course: `\u4E24\u65B9\u4E16\u754C\u7684\u5730\u7406\u3001\u4EBA\u7269\u4E0E\u6CD5\u5219\u53D1\u751F\u5168\u9762\u5408\u6D41\uFF0C\u539F\u672C\u5404\u81EA\u72EC\u7ACB\u7684\u5386\u53F2\u4ECE\u6B64\u5171\u4EAB\u540C\u4E00\u6761\u4E3B\u5E72\u3002${extra}`.trim(),
+        result: `${fromLabel}\u4E0E${toLabel}\u5B8C\u6210\u5408\u6D41\uFF0C\u8DE8\u754C\u5F80\u6765\u4E0E\u56E0\u679C\u76F8\u4E92\u4EA4\u7EC7\u3002`
+      };
+    }
+    if (kind === "bridge_portal") {
+      return {
+        trigger: `${fromLabel}\u4E0E${toLabel}\u4E4B\u95F4\u51FA\u73B0\u53EF\u901A\u884C\u7684\u754C\u57DF\u8282\u70B9\u3002`,
+        course: `\u4E00\u6761\u7A33\u5B9A\u7684\u8DE8\u754C\u901A\u9053\u5728\u4E24\u65B9\u4E16\u754C\u95F4\u67B6\u8BBE\u6210\u5F62\uFF0C\u53CC\u65B9\u4EBA\u7269\u4E0E\u60C5\u62A5\u53EF\u7ECF\u6B64\u5F80\u6765\u3002${extra}`.trim(),
+        result: `${fromLabel}\u4E0E${toLabel}\u5EFA\u7ACB\u8D77\u8DE8\u754C\u901A\u9053\uFF0C\u53CC\u65B9\u4E16\u754C\u4ECD\u4FDD\u6709\u5404\u81EA\u672C\u571F\u79E9\u5E8F\u3002`
+      };
+    }
+    return {
+      trigger: `${toLabel}\u7684\u9AD8\u4F4D\u529B\u91CF\u6CE2\u52A8\u7A7F\u900F\u4E86\u4E16\u754C\u5C4F\u969C\u3002`,
+      course: `\u5C11\u91CF\u9AD8\u9636\u5F02\u5E38\u73B0\u8C61\u3001\u7269\u4EF6\u6216\u4FE1\u606F\u4ECE${toLabel}\u6E17\u6F0F\u81F3${fromLabel}\uFF0C\u672A\u5F15\u53D1\u5168\u9762\u516C\u5F00\u5408\u6D41\u3002${extra}`.trim(),
+      result: `${fromLabel}\u51FA\u73B0\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u6E17\u900F\u75D5\u8FF9\uFF0C\u5C40\u90E8\u77E5\u60C5\u8005\u5F00\u59CB\u5BDF\u89C9\u5F02\u6837\u3002`
+    };
+  }
+  if (kind === "full_merge") {
+    return {
+      trigger: `The boundary between ${fromLabel} and ${toLabel} reaches its convergence threshold.`,
+      course: `Both worlds merge into one shared timeline, linking their places, people, and laws.${extra}`.trim(),
+      result: `${fromLabel} and ${toLabel} now run along a single combined worldline.`
+    };
+  }
+  if (kind === "bridge_portal") {
+    return {
+      trigger: `A navigable dimensional junction stabilizes between ${fromLabel} and ${toLabel}.`,
+      course: `A bridge portal connects ${fromLabel} and ${toLabel}, allowing crossing while each world keeps its local realm.${extra}`.trim(),
+      result: `Travel and contact between ${fromLabel} and ${toLabel} become possible through the portal.`
+    };
+  }
+  return {
+    trigger: `High-tier ripples from ${toLabel} bleed across the barrier into ${fromLabel}.`,
+    course: `Isolated high-tier anomalies, artifacts, or echoes leak from ${toLabel} into ${fromLabel} without a full merge.${extra}`.trim(),
+    result: `Subtle cross-world traces from ${toLabel} take root in ${fromLabel}.`
+  };
+}
+function weaveWorldPacks(inputs, links = [], opts) {
+  const err = (path2, message) => ({
+    ok: false,
+    errors: [{ level: "error", path: path2, message }],
+    warnings: []
+  });
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_CONVERGENCE_WORLDS) {
+    return err("/worlds", `Expected 1 to ${MAX_CONVERGENCE_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
+  }
+  for (let i = 0; i < inputs.length; i++) {
+    if (!inputs[i] || !inputs[i].pack || typeof inputs[i].pack !== "object") {
+      return err(`/worlds/${i}/pack`, "Missing pack object");
+    }
+  }
+  const primaries = inputs.filter((w) => w.isPrimary);
+  if (primaries.length !== 1) {
+    return err("/worlds", `Expected exactly 1 primary world (isPrimary: true), found ${primaries.length}`);
+  }
+  const orderedInputs = [
+    primaries[0],
+    ...inputs.filter((w) => !w.isPrimary)
+  ];
+  const usedWorldKeys = /* @__PURE__ */ new Set();
+  const resolvedWorlds = [];
+  const primaryPack = orderedInputs[0].pack;
+  const zh = /^zh/i.test(primaryPack.language || "zh-CN");
+  const seenHashes = /* @__PURE__ */ new Set();
+  const seenSourcePackIds = /* @__PURE__ */ new Set();
+  const seenNormLabels = /* @__PURE__ */ new Map();
+  const isMergedPackId = (pid) => pid.includes("__conv_");
+  if (opts?.existingWorlds?.length) {
+    for (const ew of opts.existingWorlds) {
+      if (!ew) continue;
+      const h = typeof ew.packHash === "string" ? ew.packHash.trim() : "";
+      if (h) seenHashes.add(h);
+      const pid = typeof ew.packId === "string" ? ew.packId.trim().toLowerCase() : "";
+      if (pid && !isMergedPackId(pid)) seenSourcePackIds.add(pid);
+      const nl = normalizeWorldTitle(ew.label || "");
+      if (nl && !seenNormLabels.has(nl)) seenNormLabels.set(nl, ew.label || ew.worldKey);
+    }
+  }
+  for (let i = 0; i < orderedInputs.length; i++) {
+    const inp = orderedInputs[i];
+    const isPrimary = i === 0;
+    const rawKey = typeof inp.worldKey === "string" ? inp.worldKey.trim() : "";
+    let worldKey;
+    if (isPrimary) {
+      if (!rawKey) {
+        worldKey = "main";
+      } else {
+        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_PRIMARY_KEYS.has(rawKey)) {
+          return err(`/worlds/${i}/worldKey`, `Invalid primary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "conv" or "cross"`);
+        }
+        worldKey = rawKey;
+      }
+    } else {
+      if (rawKey) {
+        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_SECONDARY_KEYS.has(rawKey)) {
+          return err(`/worlds/${i}/worldKey`, `Invalid secondary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "main", "conv" or "cross"`);
+        }
+        worldKey = rawKey;
+      } else {
+        let candidate2 = normalizeWorldKey(inp.pack.pack_id || inp.label || "", i + 1);
+        let suffix = i + 1;
+        while (usedWorldKeys.has(candidate2)) {
+          suffix++;
+          candidate2 = normalizeWorldKey(`w${suffix}`, suffix);
+        }
+        worldKey = candidate2;
+      }
+    }
+    if (usedWorldKeys.has(worldKey)) {
+      return err(`/worlds/${i}/worldKey`, `Duplicate worldKey "${worldKey}"`);
+    }
+    usedWorldKeys.add(worldKey);
+    const alignInput = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : inp.calendarAlign ? { ...inp.calendarAlign } : { mode: "same_origin" };
+    const offsetMinutes = isPrimary ? 0 : computeCalendarOffsetMinutes(primaryPack, inp.pack, alignInput);
+    const timeRate = 1;
+    const colorHex = inp.colorHex && HEX_COLOR_RE.test(inp.colorHex.trim()) ? inp.colorHex.trim() : DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
+    const label4 = (inp.label || inp.pack.title || worldKey).trim();
+    const normLabel = normalizeWorldTitle(label4);
+    const packHashTrim = typeof inp.packHash === "string" ? inp.packHash.trim() : "";
+    const sourcePackId = typeof inp.pack.pack_id === "string" ? inp.pack.pack_id.trim().toLowerCase() : "";
+    if (isPrimary) {
+      if (packHashTrim) seenHashes.add(packHashTrim);
+      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
+      if (normLabel && !seenNormLabels.has(normLabel)) seenNormLabels.set(normLabel, label4);
+    } else {
+      if (packHashTrim && seenHashes.has(packHashTrim)) {
+        return err(
+          `/worlds/${i}/packHash`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u76F8\u540C\u7684\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08\u8BE5\u4E16\u754C\u5305\u5DF2\u5B58\u5728\u4E8E\u672C\u5C40\u6216\u5DF2\u9009\u69FD\u4F4D\u4E2D\uFF09\u3002` : `Duplicate world pack "${label4}": this pack is already included.`
+        );
+      }
+      if (sourcePackId && !isMergedPackId(sourcePackId) && seenSourcePackIds.has(sourcePackId)) {
+        return err(
+          `/worlds/${i}/pack`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u6BCD\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08pack_id \u91CD\u590D\uFF1A${inp.pack.pack_id}\uFF09\u3002` : `Duplicate world pack_id "${inp.pack.pack_id}" for "${label4}".`
+        );
+      }
+      if (normLabel && seenNormLabels.has(normLabel)) {
+        return err(
+          `/worlds/${i}/label`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u540D\u4E16\u754C\u300C${label4}\u300D\uFF0C\u8BF7\u79FB\u9664\u91CD\u590D\u9879\u6216\u66F4\u6362\u5176\u4ED6\u4E16\u754C\u3002` : `Duplicate world title "${label4}": remove the duplicate or choose another world.`
+        );
+      }
+      if (packHashTrim) seenHashes.add(packHashTrim);
+      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
+      if (normLabel) seenNormLabels.set(normLabel, label4);
+    }
+    const mainFrameId = isPrimary ? void 0 : `w_${worldKey}__main_frame`;
+    resolvedWorlds.push({
+      input: inp,
+      worldKey,
+      isPrimary,
+      label: label4,
+      colorHex,
+      calendarAlign: { ...alignInput, offsetMinutes },
+      offsetMinutes,
+      timeRate,
+      anchorPivot: 0,
+      linkTopology: "bridge_portal",
+      segments: [],
+      mainFrameId
+    });
+  }
+  const worldByKey = new Map(resolvedWorlds.map((w) => [w.worldKey, w]));
+  const primaryWorld = resolvedWorlds[0];
+  const inputLinks = Array.isArray(links) ? links : [];
+  for (let i = 0; i < inputLinks.length; i++) {
+    const l = inputLinks[i];
+    if (!l || typeof l !== "object") return err(`/links/${i}`, "Invalid convergence link entry");
+    if (!LINK_KINDS.has(l.kind)) return err(`/links/${i}/kind`, `Unknown convergence link kind "${String(l.kind)}"`);
+    if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) {
+      return err(`/links/${i}/atTick`, "Convergence link atTick must be a finite number");
+    }
+    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+    const toKey = l.toWorldKey?.trim() || "";
+    if (!worldByKey.has(fromKey)) return err(`/links/${i}/fromWorldKey`, `Unknown fromWorldKey "${fromKey}"`);
+    if (!worldByKey.has(toKey)) return err(`/links/${i}/toWorldKey`, `Unknown toWorldKey "${toKey}"`);
+  }
+  const sanitizedMainSegments = sanitizeTimeSegments(opts?.mainSegments);
+  const segClockTick = typeof opts?.clockTick === "number" && Number.isFinite(opts.clockTick) ? Math.round(opts.clockTick) : toTick(primaryPack.coverage.start);
+  for (const w of resolvedWorlds) {
+    if (w.isPrimary) {
+      w.timeRate = 1;
+      w.anchorPivot = toTick(primaryPack.coverage.start);
+      w.linkTopology = "bridge_portal";
+      w.segments = sanitizedMainSegments;
+      continue;
+    }
+    const touchingLinks = inputLinks.filter((l) => {
+      const fk = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+      const tk = l.toWorldKey.trim();
+      return tk === w.worldKey || fk === w.worldKey;
+    });
+    const linkTopology = touchingLinks.some((l) => l.kind === "full_merge") ? "full_merge" : touchingLinks.some((l) => l.kind === "bridge_portal") ? "bridge_portal" : touchingLinks.some((l) => l.kind === "high_tier_leak") ? "high_tier_leak" : "bridge_portal";
+    w.linkTopology = linkTopology;
+    w.timeRate = computeEffectiveTimeRate(linkTopology, w.input.timeRate);
+    w.segments = linkTopology === "full_merge" ? [] : sanitizeTimeSegments(w.input.segments);
+    const primaryTargetLink = touchingLinks.find((l) => l.toWorldKey.trim() === w.worldKey) ?? touchingLinks[0];
+    const mergeAtTick = primaryTargetLink ? Math.round(primaryTargetLink.atTick) : w.input.enteredAtTick;
+    w.anchorPivot = resolveAlignmentPivot(
+      primaryPack,
+      w.input.pack,
+      w.calendarAlign,
+      w.offsetMinutes,
+      mergeAtTick
+    );
+  }
+  const combatWorlds = resolvedWorlds.filter((w) => hasRealCombat(w.input.pack));
+  const mergedHasCombat = combatWorlds.length > 0;
+  const mergedSources = [];
+  const mergedSourceIds = /* @__PURE__ */ new Set();
+  const mergedPredicates = [];
+  const mergedPredById = /* @__PURE__ */ new Map();
+  const mergedEntities = [];
+  const mergedEntityById = /* @__PURE__ */ new Map();
+  const mergedInitialFacts = [];
+  const mergedArcs = [];
+  const mergedEvents = [];
+  const mergedEventIds = /* @__PURE__ */ new Set();
+  const mergedEdges = [];
+  const mergedEdgeIds = /* @__PURE__ */ new Set();
+  const mergedRelations = [];
+  const mergedIdentityLinks = [];
+  const mergedFrames = [];
+  const mergedSandboxHints = [];
+  let sawSandbox = false;
+  const mergedCombatNodes = [];
+  const mergedCombatLinks = [];
+  const idMaps = {};
+  const allCoverageStarts = [];
+  const allCoverageEnds = [];
+  for (const w of resolvedWorlds) {
+    const pack2 = w.input.pack;
+    const wk = w.worldKey;
+    const isP = w.isPrimary;
+    const offset2 = w.offsetMinutes;
+    const hasMainSegs = sanitizedMainSegments.length > 0;
+    const hasSubSegs = !isP && w.segments.length > 0;
+    const anchorStage = hasMainSegs ? mainToStage(w.anchorPivot, sanitizedMainSegments, segClockTick) : w.anchorPivot;
+    const anchorSubOrig = w.anchorPivot - offset2;
+    const anchorSubVirt = hasSubSegs ? realToVirtTick(anchorSubOrig, w.segments, w.timeRate) : anchorSubOrig;
+    const mapTick = isP ? hasMainSegs ? (t2) => Math.round(mainToStage(t2, sanitizedMainSegments, segClockTick)) : (t2) => t2 : !hasMainSegs && !hasSubSegs ? (t2) => mapSecondaryTick(t2, offset2, w.anchorPivot, w.timeRate) : w.linkTopology === "full_merge" ? (t2) => Math.round(mainToStage(t2 + offset2, sanitizedMainSegments, segClockTick)) : (t2) => Math.round(subToStage(t2, w.segments, w.timeRate, anchorStage, anchorSubVirt));
+    allCoverageStarts.push(mapTick(toTick(pack2.coverage.start)));
+    allCoverageEnds.push(mapTick(toTick(pack2.coverage.end)));
+    const table = {
+      entities: {},
+      events: {},
+      predicates: {},
+      sources: {},
+      arcs: {},
+      frames: {},
+      combatNodes: {},
+      abilities: {}
+    };
+    const mapSourceId = (id2) => {
+      if (isP) return id2;
+      if (!table.sources[id2]) table.sources[id2] = prefixId(wk, id2, false);
+      return table.sources[id2];
+    };
+    const mapEntityId2 = (id2) => {
+      if (isP) return id2;
+      if (!table.entities[id2]) table.entities[id2] = prefixId(wk, id2, false);
+      return table.entities[id2];
+    };
+    const mapEventId = (id2) => {
+      if (isP) return id2;
+      if (!table.events[id2]) table.events[id2] = prefixId(wk, id2, false);
+      return table.events[id2];
+    };
+    const mapArcId = (id2) => {
+      if (isP) return id2;
+      if (!table.arcs[id2]) table.arcs[id2] = prefixId(wk, id2, false);
+      return table.arcs[id2];
+    };
+    const mapFrameId = (id2) => {
+      if (isP) return id2;
+      if (id2 === MAIN_FRAME) return w.mainFrameId;
+      if (!table.frames[id2]) table.frames[id2] = prefixId(wk, id2, false);
+      return table.frames[id2];
+    };
+    const mapCombatNodeId = (id2) => {
+      if (isP) return id2;
+      if (!table.combatNodes[id2]) table.combatNodes[id2] = prefixId(wk, id2, false);
+      return table.combatNodes[id2];
+    };
+    const mapAbilityId = (id2) => {
+      if (isP) return id2;
+      if (!table.abilities[id2]) table.abilities[id2] = prefixId(wk, id2, false);
+      return table.abilities[id2];
+    };
+    const secCombatNodeIds = new Set((pack2.combat?.nodes || []).map((n) => n.id));
+    const secAbilityIds = new Set(packAbilities(pack2).map((x) => x.ability.id));
+    const secFightingIds = new Set(packSetting(pack2).filter((x) => x.fighting).map((x) => x.owner));
+    const secEntityIdSet = new Set(pack2.entities.map((e) => e.id));
+    const mapCombatRef = (id2) => {
+      if (isP) return id2;
+      if (secCombatNodeIds.has(id2)) return mapCombatNodeId(id2);
+      if (secAbilityIds.has(id2)) return mapAbilityId(id2);
+      if (secFightingIds.has(id2)) return mapEntityId2(id2);
+      return mapCombatNodeId(id2);
+    };
+    for (const s of pack2.sources) {
+      const nid = mapSourceId(s.id);
+      if (!mergedSourceIds.has(nid)) {
+        mergedSourceIds.add(nid);
+        mergedSources.push({
+          id: nid,
+          title: s.title,
+          locator: s.locator,
+          kind: s.kind,
+          notes: s.notes
+        });
+      }
+    }
+    const predTypeByOrig = /* @__PURE__ */ new Map();
+    for (const p of pack2.predicates) {
+      predTypeByOrig.set(p.id, p.value_type);
+      const remappedAllowed = p.allowed_values ? p.allowed_values.map((v) => remapFactValueByType(p.value_type, v, mapEntityId2)) : void 0;
+      const existing = mergedPredById.get(p.id);
+      if (!existing) {
+        const cloned = {
+          id: p.id,
+          description: p.description,
+          value_type: p.value_type,
+          ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
+        };
+        mergedPredicates.push(cloned);
+        mergedPredById.set(cloned.id, cloned);
+        if (!isP) table.predicates[p.id] = p.id;
+      } else {
+        const sameType = existing.value_type === p.value_type;
+        const bothUnrestricted = !existing.allowed_values && !remappedAllowed;
+        const bothRestricted = Boolean(existing.allowed_values && remappedAllowed);
+        if (sameType && (bothUnrestricted || bothRestricted)) {
+          if (bothRestricted) {
+            const combined = [...existing.allowed_values];
+            for (const v of remappedAllowed) {
+              if (!combined.some((x) => valuesEqual(x, v))) combined.push(v);
+            }
+            existing.allowed_values = combined;
+          }
+          if (!isP) table.predicates[p.id] = existing.id;
+        } else {
+          const nid = prefixId(wk, p.id, false);
+          const namespaced = {
+            id: nid,
+            description: p.description,
+            value_type: p.value_type,
+            ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
+          };
+          mergedPredicates.push(namespaced);
+          mergedPredById.set(nid, namespaced);
+          table.predicates[p.id] = nid;
+        }
+      }
+    }
+    const mapPredId = (id2) => isP ? id2 : table.predicates[id2] ?? id2;
+    const remapFact = (f) => ({
+      entity_id: mapEntityId2(f.entity_id),
+      predicate: mapPredId(f.predicate),
+      value: remapFactValueByType(predTypeByOrig.get(f.predicate), f.value, mapEntityId2)
+    });
+    const remapOutcome = (o) => ({
+      ...o.op !== void 0 ? { op: o.op } : {},
+      entity_id: mapEntityId2(o.entity_id),
+      predicate: mapPredId(o.predicate),
+      value: remapFactValueByType(predTypeByOrig.get(o.predicate), o.value, mapEntityId2)
+    });
+    const remapUntil = (u) => {
+      if (u === "lasting") return "lasting";
+      if ("minutes" in u) {
+        const scaled = isP || w.timeRate === 1 ? u.minutes : Math.max(1, Math.round(u.minutes / w.timeRate));
+        return { minutes: scaled };
+      }
+      return { event: mapEventId(u.event) };
+    };
+    const remapEffect = (ef) => {
+      if (ef.op === "set") {
+        return {
+          op: "set",
+          fact: remapFact(ef.fact),
+          ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
+        };
+      }
+      if (ef.op === "unset") {
+        return {
+          op: "unset",
+          entity_id: mapEntityId2(ef.entity_id),
+          predicate: mapPredId(ef.predicate)
+        };
+      }
+      return {
+        op: ef.op,
+        entity_id: mapEntityId2(ef.entity_id),
+        predicate: mapPredId(ef.predicate),
+        value: remapFactValueByType(predTypeByOrig.get(ef.predicate), ef.value, mapEntityId2),
+        ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
+      };
+    };
+    const remapCondition = (c) => {
+      if ("all" in c) return { all: c.all.map(remapCondition) };
+      if ("any" in c) return { any: c.any.map(remapCondition) };
+      if ("not" in c) return { not: remapCondition(c.not) };
+      if ("fact" in c) return { fact: remapFact(c.fact) };
+      return { occurred: mapEventId(c.occurred) };
+    };
+    if (!isP && w.mainFrameId) {
+      const atTime = fromTick(mapTick(0));
+      const localDate = originToLocalString(parseOriginLabel(pack2.calendar?.origin_label), atTime.minute) || originToLocalString(parseOriginLabel(primaryPack.calendar?.origin_label), atTime.minute) || "2000-01-01 00:00";
+      const frameDisplayName = (pack2.calendar?.main_frame_name || w.label || pack2.title || wk).trim();
+      const origOriginLabel = pack2.calendar?.origin_label?.trim() || "";
+      mergedFrames.push({
+        id: w.mainFrameId,
+        name: frameDisplayName,
+        description: origOriginLabel ? zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\uFF08\u539F\u7EAA\u5E74\uFF1A${origOriginLabel}\uFF09\u3002` : `Local time frame of ${w.label} (origin: ${origOriginLabel}).` : zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\u3002` : `Local time frame of ${w.label}.`,
+        clock: {
+          kind: "linked",
+          at: atTime,
+          local: localDate,
+          rate: w.timeRate
+        },
+        ...pack2.calendar?.notes ? { notes: pack2.calendar.notes } : {}
+      });
+    }
+    for (const f of pack2.frames || []) {
+      const fid = isP ? f.id : mapFrameId(f.id);
+      if (f.clock.kind === "linked") {
+        const baseRate = f.clock.rate ?? 1;
+        const effectiveRate = isP ? f.clock.rate : baseRate * w.timeRate;
+        mergedFrames.push({
+          id: fid,
+          name: f.name,
+          description: f.description,
+          clock: {
+            kind: "linked",
+            at: mapPackTime(f.clock.at, mapTick),
+            local: f.clock.local,
+            ...effectiveRate !== void 0 ? { rate: effectiveRate } : {}
+          },
+          ...f.notes !== void 0 ? { notes: f.notes } : {}
+        });
+      } else {
+        mergedFrames.push({
+          id: fid,
+          name: f.name,
+          description: f.description,
+          clock: { kind: "unlinked", label: f.clock.label },
+          ...f.notes !== void 0 ? { notes: f.notes } : {}
+        });
+      }
+    }
+    const aspectOps = {
+      mapEventId,
+      mapEntityId: mapEntityId2,
+      mapSourceId,
+      mapCombatNodeId: mapCombatRef,
+      mapAbilityId,
+      ensureCombatStyleForPerson: mergedHasCombat
+    };
+    const remappedPlaceFrame = /* @__PURE__ */ new Map();
+    for (const e of pack2.entities) {
+      const eid = mapEntityId2(e.id);
+      let frameId;
+      if (e.frame_id !== void 0) {
+        frameId = mapFrameId(e.frame_id);
+      } else if (!isP && e.kind === "place" && w.mainFrameId) {
+        frameId = w.mainFrameId;
+      }
+      if (e.kind === "place" && frameId) {
+        remappedPlaceFrame.set(eid, frameId);
+      }
+      const remappedAspects = remapEntityAspects(e, aspectOps);
+      const nextEntity = {
+        id: eid,
+        name: e.name,
+        aliases: [...e.aliases],
+        kind: e.kind,
+        static_description: e.static_description,
+        source_refs: uniq(e.source_refs.map(mapSourceId)),
+        ...frameId !== void 0 ? { frame_id: frameId } : {},
+        ...remappedAspects ? { aspects: remappedAspects } : {}
+      };
+      mergedEntities.push(nextEntity);
+      mergedEntityById.set(eid, nextEntity);
+    }
+    for (const item3 of pack2.initial_state.facts) {
+      mergedInitialFacts.push({
+        fact: remapFact(item3.fact),
+        source_refs: uniq(item3.source_refs.map(mapSourceId)),
+        note: item3.note
+      });
+    }
+    for (const a of pack2.arcs) {
+      mergedArcs.push({
+        id: mapArcId(a.id),
+        title: a.title,
+        summary: a.summary,
+        event_ids: uniq(a.event_ids.map(mapEventId))
+      });
+    }
+    for (const ev of pack2.events) {
+      const evId = mapEventId(ev.id);
+      const locIds = uniq(ev.location_ids.map(mapEntityId2));
+      let frameId;
+      if (ev.frame_id !== void 0) {
+        frameId = mapFrameId(ev.frame_id);
+      } else if (!isP && w.mainFrameId) {
+        const placeFrames = uniq(locIds.map((l) => remappedPlaceFrame.get(l)).filter((x) => Boolean(x)));
+        frameId = placeFrames.length ? placeFrames[0] : w.mainFrameId;
+      }
+      const mappedWhen = mapPackWhen(ev.when, mapTick);
+      const mappedLo = mappedWhen.earliest ? toTick(mappedWhen.earliest) : null;
+      const mappedHi = mappedWhen.latest ? toTick(mappedWhen.latest) : null;
+      const nextEv = {
+        id: evId,
+        title: ev.title,
+        summary: remapEventSummary(ev, mapEntityId2),
+        classification: ev.classification,
+        required_description: ev.required_description,
+        when: mappedWhen,
+        entity_ids: uniq(ev.entity_ids.map(mapEntityId2)),
+        location_ids: locIds,
+        arc_id: ev.arc_id ? mapArcId(ev.arc_id) : null,
+        canonical_preconditions: remapCondition(ev.canonical_preconditions),
+        outcomes: ev.outcomes.map(remapOutcome),
+        canonical_effects: ev.canonical_effects.map(remapEffect),
+        visibility: remapVisibility2(ev.visibility, mapEntityId2),
+        participation: { offer: ev.participation.offer, hook: ev.participation.hook },
+        source_refs: uniq(ev.source_refs.map(mapSourceId)),
+        author_note: ev.author_note,
+        ...ev.cast !== void 0 ? {
+          cast: ev.cast.map((c) => {
+            let cTick = mapTick(toTick(c.at));
+            if (mappedLo !== null && cTick < mappedLo) cTick = mappedLo;
+            if (mappedHi !== null && cTick > mappedHi) cTick = mappedHi;
+            return {
+              entity_id: mapEntityId2(c.entity_id),
+              at: fromTick(cTick),
+              role: c.role
+            };
+          })
+        } : {},
+        ...frameId !== void 0 ? { frame_id: frameId } : {},
+        ...ev.review !== void 0 ? { review: ev.review } : {}
+      };
+      mergedEvents.push(nextEv);
+      mergedEventIds.add(evId);
+    }
+    for (const ed of pack2.edges) {
+      const edId = isP ? ed.id : prefixId(wk, ed.id, false);
+      mergedEdges.push({
+        id: edId,
+        from: mapEventId(ed.from),
+        to: mapEventId(ed.to),
+        relation: ed.relation,
+        basis: ed.basis,
+        source_refs: uniq(ed.source_refs.map(mapSourceId)),
+        note: ed.note
+      });
+      mergedEdgeIds.add(edId);
+    }
+    for (const r of pack2.relations || []) {
+      mergedRelations.push({
+        people: [mapEntityId2(r.people[0]), mapEntityId2(r.people[1])],
+        stages: r.stages.map((st) => ({
+          from_event: st.from_event ? mapEventId(st.from_event) : null,
+          ...st.why !== void 0 ? { why: st.why } : {},
+          bond: st.bond,
+          views: st.views.map((v) => ({
+            who: mapEntityId2(v.who),
+            ...v.address !== void 0 ? { address: deepClone(v.address) } : {},
+            sees: v.sees
+          })),
+          ...st.together !== void 0 ? { together: st.together } : {}
+        })),
+        source_refs: uniq(r.source_refs.map(mapSourceId))
+      });
+    }
+    for (const il of pack2.identity_links || []) {
+      mergedIdentityLinks.push({
+        people: [mapEntityId2(il.people[0]), mapEntityId2(il.people[1])],
+        mode: il.mode,
+        secrecy: il.secrecy,
+        knower_ids: uniq(il.knower_ids.map(mapEntityId2)),
+        ...il.note !== void 0 ? { note: il.note } : {},
+        ...il.source_refs !== void 0 ? { source_refs: uniq(il.source_refs.map(mapSourceId)) } : {}
+      });
+    }
+    if (pack2.sandbox) {
+      sawSandbox = true;
+      for (const h of pack2.sandbox.hints) {
+        if (mergedSandboxHints.length >= MAX_SANDBOX_HINTS) break;
+        mergedSandboxHints.push({
+          kind: h.kind,
+          title: h.title,
+          text: h.text,
+          condition: h.condition,
+          keys: [...h.keys],
+          knowers: h.knowers.map((k) => !isP && secEntityIdSet.has(k) ? mapEntityId2(k).slice(0, 120) : k),
+          source_refs: uniq(h.source_refs.map(mapSourceId))
+        });
+      }
+    }
+    if (hasRealCombat(pack2)) {
+      for (const n of pack2.combat.nodes || []) {
+        const vis = remapVisibility2(n.visibility, mapEntityId2);
+        const mappedNode = {
+          id: mapCombatNodeId(n.id),
+          kind: n.kind,
+          name: n.name,
+          gist: n.gist,
+          text: n.text,
+          ...n.parts !== void 0 ? {
+            parts: n.parts.map((p) => {
+              const pVis = remapVisibility2(p.visibility, mapEntityId2);
+              return {
+                part: p.part,
+                text: p.text,
+                ...pVis ? { visibility: pVis } : {}
+              };
+            })
+          } : {},
+          ...n.who !== void 0 ? { who: uniq(n.who.map(mapEntityId2)) } : {},
+          ...n.event_id !== void 0 ? { event_id: mapEventId(n.event_id) } : {},
+          ...n.hours !== void 0 ? { hours: { from: n.hours.from, to: n.hours.to } } : {},
+          ...n.frequency !== void 0 ? { frequency: n.frequency } : {},
+          ...vis ? { visibility: vis } : {},
+          source_refs: uniq(n.source_refs.map(mapSourceId)),
+          ...n.generated !== void 0 ? { generated: n.generated } : {}
+        };
+        mergedCombatNodes.push(mappedNode);
+      }
+      for (const cl of pack2.combat.links || []) {
+        const mappedLink = {
+          from: mapCombatRef(cl.from),
+          to: mapCombatRef(cl.to),
+          label: cl.label
+        };
+        mergedCombatLinks.push(mappedLink);
+      }
+    }
+    if (!isP) {
+      idMaps[wk] = table;
+    }
+  }
+  const splitWorlds = resolvedWorlds.filter(
+    (w) => typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick)
+  );
+  const needSynthTopology = inputLinks.length > 0 || splitWorlds.length > 0;
+  const ensureSynthSource = () => {
+    if (!mergedSourceIds.has(SYNTH_SOURCE_ID)) {
+      mergedSourceIds.add(SYNTH_SOURCE_ID);
+      mergedSources.push({
+        id: SYNTH_SOURCE_ID,
+        title: zh ? "\u591A\u4E16\u754C\u5408\u6210\u62D3\u6251" : "Multi-world convergence topology",
+        locator: "world-convergence",
+        kind: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u786E\u5B9A\u6027\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u6765\u6E90\u3002" : "Deterministically generated cross-world topology source."
+      });
+    }
+  };
+  const ensureSynthNexus = () => {
+    ensureSynthSource();
+    if (!mergedEntityById.has(SYNTH_NEXUS_ID)) {
+      const nexus = {
+        id: SYNTH_NEXUS_ID,
+        name: zh ? "\u8DE8\u754C\u6C47\u6D41\u67A2\u7EBD" : "Convergence Nexus",
+        aliases: [],
+        kind: "world",
+        static_description: zh ? "\u591A\u4E16\u754C\u4EA4\u6C47\u3001\u8DE8\u754C\u901A\u9053\u4E0E\u9AD8\u9636\u6E17\u900F\u7684\u62D3\u6251\u951A\u70B9\u3002" : "Topological anchor for multi-world junctions, portals, and leaks.",
+        source_refs: [SYNTH_SOURCE_ID]
+      };
+      mergedEntities.push(nexus);
+      mergedEntityById.set(SYNTH_NEXUS_ID, nexus);
+    }
+  };
+  const ensureSynthPredicate = () => {
+    if (!mergedPredById.has(SYNTH_CONVERGED_PRED)) {
+      const pred = {
+        id: SYNTH_CONVERGED_PRED,
+        description: zh ? "\u8DE8\u754C\u4EA4\u6C47\u8282\u70B9\u662F\u5426\u5DF2\u89E6\u53D1\u3002" : "Whether a cross-world convergence junction has activated.",
+        value_type: "boolean"
+      };
+      mergedPredicates.push(pred);
+      mergedPredById.set(SYNTH_CONVERGED_PRED, pred);
+    }
+  };
+  if (needSynthTopology) {
+    ensureSynthNexus();
+  }
+  const usedTitles = new Set(mergedEvents.map((e) => e.title.trim().toLowerCase()));
+  const uniqueTitle = (base2) => {
+    let candidate2 = base2.trim() || (zh ? "\u8DE8\u754C\u4EA4\u6C47" : "Convergence");
+    let n = 2;
+    while (usedTitles.has(candidate2.toLowerCase())) {
+      candidate2 = `${base2.trim()} #${n++}`;
+    }
+    usedTitles.add(candidate2.toLowerCase());
+    return candidate2;
+  };
+  const uniqueEventId = (base2) => {
+    let candidate2 = base2;
+    let n = 2;
+    while (mergedEventIds.has(candidate2)) {
+      candidate2 = `${base2}_${n++}`;
+    }
+    mergedEventIds.add(candidate2);
+    return candidate2;
+  };
+  const uniqueEdgeId = (base2) => {
+    let candidate2 = base2;
+    let n = 2;
+    while (mergedEdgeIds.has(candidate2)) {
+      candidate2 = `${base2}_${n++}`;
+    }
+    mergedEdgeIds.add(candidate2);
+    return candidate2;
+  };
+  const resolveAnchorEntity = (a) => {
+    if (mergedEntityById.has(a.entityId)) return a.entityId;
+    const w = worldByKey.get(a.worldKey);
+    if (w && !w.isPrimary) {
+      const prefixed = prefixId(w.worldKey, a.entityId, false);
+      if (mergedEntityById.has(prefixed)) return prefixed;
+    }
+    return null;
+  };
+  const configLinks = [];
+  const usedCleanLinkIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < inputLinks.length; i++) {
+    const l = inputLinks[i];
+    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+    const toKey = l.toWorldKey.trim();
+    const fromWorld = worldByKey.get(fromKey);
+    const toWorld = worldByKey.get(toKey);
+    const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
+    const atTick = Math.round(l.atTick);
+    let cleanId = cleanSlug(l.id, `l${i + 1}`);
+    if (usedCleanLinkIds.has(cleanId)) {
+      cleanId = `${cleanId}_${i + 1}`;
+    }
+    usedCleanLinkIds.add(cleanId);
+    const resolvedAnchors = [];
+    const anchorEntityIds = [];
+    const anchorPlaceIds = [];
+    for (const a of l.anchors || []) {
+      const rid = resolveAnchorEntity(a);
+      if (!rid) continue;
+      resolvedAnchors.push({ worldKey: a.worldKey, entityId: rid, ...a.label ? { label: a.label } : {} });
+      anchorEntityIds.push(rid);
+      if (mergedEntityById.get(rid)?.kind === "place") anchorPlaceIds.push(rid);
+    }
+    const baseTitle2 = l.title?.trim() || defaultLinkTitle(l.kind, fromWorld.label, toWorld.label, zh);
+    const linkTitle = uniqueTitle(baseTitle2);
+    const linkEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}link_${cleanId}`);
+    const cls = l.kind === "full_merge" ? "HARD" : l.kind === "bridge_portal" ? timing2 === "past" || timing2 === "present" ? "HARD" : "SOFT" : "SOFT";
+    let omenEventId;
+    const omenSpan = typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0 ? Math.max(1, Math.round(l.omenSpanMinutes)) : 0;
+    if (omenSpan > 0) {
+      omenEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}omen_${cleanId}`);
+      const omenLo = atTick - omenSpan;
+      const omenHi = atTick;
+      const omenTitle = uniqueTitle(zh ? `${baseTitle2}\uFF08\u524D\u5146\uFF09` : `${baseTitle2} (Omen)`);
+      const omenEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
+      const omenLocations = uniq(anchorPlaceIds);
+      const omenSummary = zh ? {
+        trigger: `${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u754C\u57DF\u5C4F\u969C\u5F00\u59CB\u51FA\u73B0\u5F02\u52A8\u3002`,
+        course: `\u5728\u6B63\u5F0F\u4EA4\u6C47\u4E4B\u524D\uFF0C\u4E24\u65B9\u4E16\u754C\u4EA4\u754C\u5904\u6301\u7EED\u51FA\u73B0\u5F02\u5E38\u6CE2\u52A8\u4E0E\u524D\u5146\u666F\u8C61\uFF0C\u654F\u611F\u8005\u5DF2\u9690\u7EA6\u5BDF\u89C9\u3002`,
+        result: `\u5F02\u8C61\u9010\u6B65\u51DD\u805A\uFF0C\u6307\u5411\u5373\u5C06\u5230\u6765\u7684\u300C${linkTitle}\u300D\u3002`
+      } : {
+        trigger: `Dimensional stress builds between ${fromWorld.label} and ${toWorld.label}.`,
+        course: `Anomalies and early omens ripple across the boundary prior to "${linkTitle}".`,
+        result: `The signs converge toward the imminent junction.`
+      };
+      mergedEvents.push({
+        id: omenEventId,
+        title: omenTitle,
+        summary: omenSummary,
+        classification: "SOFT",
+        required_description: null,
+        when: {
+          earliest: fromTick(omenLo),
+          latest: fromTick(omenHi),
+          precision: "range",
+          label: zh ? `${baseTitle2}\u524D\u5146\u671F` : `Omen window before ${baseTitle2}`,
+          basis: "editorial",
+          notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u5F81\u5146\u7A97\u53E3\u3002" : "Omen window generated by world-convergence weaver."
+        },
+        entity_ids: omenEntities,
+        location_ids: omenLocations,
+        arc_id: null,
+        canonical_preconditions: { all: [] },
+        outcomes: [],
+        canonical_effects: [],
+        visibility: { mode: "public", knower_ids: [] },
+        participation: {
+          offer: "when_relevant",
+          hook: zh ? `\u7559\u610F${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u5F02\u8C61\u524D\u5146\u3002` : `Notice the early omens between ${fromWorld.label} and ${toWorld.label}.`
+        },
+        source_refs: [SYNTH_SOURCE_ID],
+        author_note: `convergence:omen:${l.kind}:${fromKey}->${toKey}`,
+        ...mergedFrames.length > 0 && omenLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
+      });
+      const edgeId = uniqueEdgeId(`${CONVERGENCE_SYNTH_PREFIX}edge_omen_${cleanId}`);
+      mergedEdges.push({
+        id: edgeId,
+        from: omenEventId,
+        to: linkEventId,
+        relation: "precedes",
+        basis: "editorial",
+        source_refs: [SYNTH_SOURCE_ID],
+        note: zh ? `\u524D\u5146\u7A97\u53E3\u9884\u793A\u5E76\u5BFC\u5F15\u300C${linkTitle}\u300D\u3002` : `Omen window precedes and foreshadows "${linkTitle}".`
+      });
+    }
+    const linkEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
+    const linkLocations = uniq(anchorPlaceIds);
+    const linkOutcomes = [];
+    const linkEffects = [];
+    let requiredDesc = null;
+    if (cls === "HARD") {
+      ensureSynthPredicate();
+      linkOutcomes.push({ entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true });
+      linkEffects.push({
+        op: "set",
+        fact: { entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true },
+        until: "lasting"
+      });
+      requiredDesc = zh ? `${linkTitle}\uFF08${fromWorld.label} \xD7 ${toWorld.label}\uFF09\u5728\u6B64\u523B\u6210\u4E3A\u65E2\u5B9A\u8DE8\u754C\u4E8B\u5B9E\u3002` : `${linkTitle} (${fromWorld.label} x ${toWorld.label}) activates as a fixed cross-world junction.`;
+    }
+    mergedEvents.push({
+      id: linkEventId,
+      title: linkTitle,
+      summary: defaultLinkSummary(l.kind, fromWorld.label, toWorld.label, l.description, zh),
+      classification: cls,
+      required_description: requiredDesc,
+      when: {
+        earliest: fromTick(atTick),
+        latest: fromTick(atTick),
+        precision: "minute",
+        label: linkTitle,
+        basis: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u3002" : "Cross-world junction generated by world-convergence weaver."
+      },
+      entity_ids: linkEntities,
+      location_ids: linkLocations,
+      arc_id: null,
+      canonical_preconditions: { all: [] },
+      outcomes: linkOutcomes,
+      canonical_effects: linkEffects,
+      visibility: { mode: "public", knower_ids: [] },
+      participation: {
+        offer: "when_relevant",
+        hook: zh ? `\u4EB2\u5386\u6216\u5E94\u5BF9\u300C${linkTitle}\u300D\u3002` : `Witness or respond to "${linkTitle}".`
+      },
+      source_refs: [SYNTH_SOURCE_ID],
+      author_note: `convergence:link:${l.kind}:${timing2}:${fromKey}->${toKey}`,
+      ...mergedFrames.length > 0 && linkLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
+    });
+    configLinks.push({
+      id: l.id?.trim() || cleanId,
+      kind: l.kind,
+      fromWorldKey: fromKey,
+      toWorldKey: toKey,
+      timing: timing2,
+      atTick,
+      ...omenSpan > 0 ? { omenSpanMinutes: omenSpan } : {},
+      title: linkTitle,
+      ...l.description?.trim() ? { description: l.description.trim() } : {},
+      ...resolvedAnchors.length ? { anchors: resolvedAnchors } : {},
+      eventId: linkEventId,
+      ...omenEventId ? { omenEventId } : {}
+    });
+  }
+  const splitEvents = {};
+  for (const w of splitWorlds) {
+    const atTick = Math.round(w.input.splitAtTick);
+    const splitId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}split_${w.worldKey}`);
+    const splitTitle = uniqueTitle(zh ? `${w.label}\u4E16\u754C\u5206\u53C9\u5206\u79BB` : `${w.label} world split`);
+    mergedEvents.push({
+      id: splitId,
+      title: splitTitle,
+      summary: zh ? {
+        trigger: `${w.label}\u4E0E\u4E3B\u5E72\u4E4B\u95F4\u7684\u8DE8\u754C\u8FDE\u63A5\u5F00\u59CB\u677E\u52A8\u6536\u7F29\u3002`,
+        course: `${w.label}\u7684\u65F6\u7A7A\u8F68\u8FF9\u5728\u6B64\u523B\u4E0E\u5171\u4EAB\u4E3B\u5E72\u5206\u53C9\uFF0C\u5404\u81EA\u6062\u590D\u76F8\u5BF9\u72EC\u7ACB\u6F14\u8FDB\u3002`,
+        result: `${w.label}\u5F62\u6210\u72EC\u7ACB\u5206\u53C9\u70B9\uFF0C\u65E2\u6709\u8DE8\u754C\u5F71\u54CD\u4ECD\u4FDD\u7559\u5728\u53CC\u65B9\u5386\u53F2\u4E2D\u3002`
+      } : {
+        trigger: `The cross-world bond holding ${w.label} to the shared trunk weakens.`,
+        course: `${w.label} diverges from the combined timeline at this junction.`,
+        result: `${w.label} branches onto its own path while prior cross-world consequences remain.`
+      },
+      classification: "SOFT",
+      required_description: null,
+      when: {
+        earliest: fromTick(atTick),
+        latest: fromTick(atTick),
+        precision: "minute",
+        label: splitTitle,
+        basis: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u4E16\u754C\u5206\u53C9\u70B9\u3002" : "World split point generated by world-convergence weaver."
+      },
+      entity_ids: [SYNTH_NEXUS_ID],
+      location_ids: [],
+      arc_id: null,
+      canonical_preconditions: { all: [] },
+      outcomes: [],
+      canonical_effects: [],
+      visibility: { mode: "public", knower_ids: [] },
+      participation: {
+        offer: "when_relevant",
+        hook: zh ? `\u5728${w.label}\u5206\u53C9\u5206\u79BB\u524D\u505A\u51FA\u6289\u62E9\u3002` : `Act before ${w.label} splits away.`
+      },
+      source_refs: [SYNTH_SOURCE_ID],
+      author_note: `convergence:split:${w.worldKey}`
+    });
+    splitEvents[w.worldKey] = splitId;
+  }
+  let minEventLo = Infinity;
+  let maxEventHi = -Infinity;
+  for (const ev of mergedEvents) {
+    if (ev.when.earliest && ev.when.latest) {
+      const lo = toTick(ev.when.earliest);
+      const hi = toTick(ev.when.latest);
+      if (lo < minEventLo) minEventLo = lo;
+      if (hi > maxEventHi) maxEventHi = hi;
+    }
+  }
+  const covStartTick = Math.min(
+    ...allCoverageStarts,
+    ...Number.isFinite(minEventLo) ? [minEventLo - 1] : []
+  );
+  const covEndTick = Math.max(
+    ...allCoverageEnds,
+    ...Number.isFinite(maxEventHi) ? [maxEventHi] : [],
+    covStartTick
+  );
+  const unifiedStart = fromTick(covStartTick);
+  const unifiedEnd = fromTick(covEndTick);
+  let mergedCombat;
+  if (!mergedHasCombat) {
+    const reasons = uniq(resolvedWorlds.map((w) => w.input.pack.combat?.none?.trim()).filter((x) => Boolean(x)));
+    mergedCombat = {
+      none: reasons.join(" / ") || (zh ? "\u672C\u4E16\u754C\u5408\u96C6\u65E0\u9700\u8981\u88C1\u5B9A\u7684\u6218\u6597\u3002" : "No combat requiring adjudication in this woven pack.")
+    };
+  } else {
+    const basisList = uniq(
+      combatWorlds.map((w) => {
+        const b = w.input.pack.combat.basis?.trim() || "";
+        return combatWorlds.length > 1 && b ? `[${w.label}] ${b}` : b;
+      }).filter(Boolean)
+    );
+    mergedCombat = {
+      basis: basisList.join(zh ? "\uFF1B" : "; ") || (zh ? "\u6309\u5404\u53C2\u4E0E\u4E16\u754C\u65E2\u6709\u89C4\u5219\u5171\u540C\u88C1\u5B9A\u3002" : "Judged under the combined combat rules of participating worlds."),
+      nodes: mergedCombatNodes,
+      ...mergedCombatLinks.length ? { links: mergedCombatLinks } : {}
+    };
+  }
+  const secondaryWorlds = resolvedWorlds.slice(1);
+  const basePackId = primaryPack.pack_id.replace(/__conv_[a-z0-9_]+$/, "");
+  const mergedPackId = secondaryWorlds.length ? cleanSlug(`${basePackId}__conv_${secondaryWorlds.map((w) => w.worldKey).join("_")}`, primaryPack.pack_id) : primaryPack.pack_id;
+  const safePackId = PACK_ID_RE.test(mergedPackId) ? mergedPackId : `w_${mergedPackId}`;
+  const mergedTitle = secondaryWorlds.length ? `${primaryWorld.label} \xD7 ${secondaryWorlds.map((w) => w.label).join(" \xD7 ")}` : primaryPack.title;
+  const mergedDescription = secondaryWorlds.length ? zh ? `${primaryPack.description}\uFF08\u591A\u4E16\u754C\u5408\u6210\uFF1A${resolvedWorlds.map((w) => w.label).join(" + ")}\uFF09` : `${primaryPack.description} (Multi-world convergence: ${resolvedWorlds.map((w) => w.label).join(" + ")})` : primaryPack.description;
+  const calendar = {
+    system: "relative_day",
+    origin_label: primaryPack.calendar.origin_label,
+    day_length_minutes: 1440,
+    time_zone_label: primaryPack.calendar.time_zone_label,
+    notes: primaryPack.calendar.notes,
+    ...primaryPack.calendar.main_frame_name ? { main_frame_name: primaryPack.calendar.main_frame_name } : mergedFrames.length > 0 && primaryWorld.label ? { main_frame_name: primaryWorld.label } : {}
+  };
+  const authoredPack = {
+    ...primaryPack.$schema ? { $schema: primaryPack.$schema } : {},
+    schema_version: "2.0.0",
+    pack_id: safePackId,
+    pack_version: primaryPack.pack_version || "1.0.0",
+    title: mergedTitle,
+    language: primaryPack.language || "zh-CN",
+    description: mergedDescription,
+    calendar,
+    ...mergedFrames.length ? { frames: mergedFrames } : {},
+    coverage: {
+      start: unifiedStart,
+      end: unifiedEnd,
+      notes: primaryPack.coverage.notes || ""
+    },
+    sources: mergedSources,
+    predicates: mergedPredicates,
+    entities: mergedEntities,
+    initial_state: {
+      at: { ...unifiedStart },
+      facts: mergedInitialFacts
+    },
+    arcs: mergedArcs,
+    events: mergedEvents,
+    edges: mergedEdges,
+    ...mergedRelations.length ? { relations: mergedRelations } : {},
+    ...mergedIdentityLinks.length ? { identity_links: mergedIdentityLinks } : {},
+    ...sawSandbox ? { sandbox: { hints: mergedSandboxHints } } : {},
+    combat: mergedCombat
+  };
+  const config = {
+    version: 1,
+    worlds: resolvedWorlds.map((w) => ({
+      worldKey: w.worldKey,
+      isPrimary: w.isPrimary,
+      label: w.label,
+      packId: w.input.pack.pack_id,
+      packVersion: w.input.pack.pack_version,
+      ...w.input.packHash ? { packHash: w.input.packHash } : {},
+      ...w.input.packFile ? { packFile: w.input.packFile } : {},
+      colorHex: w.colorHex,
+      calendarAlign: w.calendarAlign,
+      offsetMinutes: w.offsetMinutes,
+      timeRate: w.timeRate,
+      ...!w.isPrimary && w.linkTopology !== "full_merge" && w.segments.length ? { segments: w.segments.map((seg) => ({ ...seg })) } : {},
+      ...typeof w.input.enteredAtTick === "number" && Number.isFinite(w.input.enteredAtTick) ? { enteredAtTick: Math.round(w.input.enteredAtTick) } : {},
+      ...typeof w.input.enteredAtMessageId === "string" && w.input.enteredAtMessageId.trim() ? { enteredAtMessageId: w.input.enteredAtMessageId.trim() } : {},
+      ...typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick) ? { splitAtTick: Math.round(w.input.splitAtTick) } : {},
+      ...w.mainFrameId ? { mainFrameId: w.mainFrameId } : {},
+      entityCount: w.input.pack.entities.length,
+      eventCount: w.input.pack.events.length
+    })),
+    links: configLinks,
+    ...sanitizedMainSegments.length ? {
+      mainSegments: sanitizedMainSegments.map((seg) => ({ ...seg })),
+      segmentClockTick: segClockTick
+    } : {},
+    ...Object.keys(splitEvents).length ? { splitEvents } : {}
+  };
+  const packText = JSON.stringify(authoredPack);
+  const validation = validatePackText(packText);
+  if (!validation.ok || !validation.loaded) {
+    return {
+      ok: false,
+      packText,
+      config,
+      errors: validation.errors,
+      warnings: validation.warnings,
+      idMaps
+    };
+  }
+  return {
+    ok: true,
+    pack: validation.loaded.pack,
+    packText,
+    loaded: validation.loaded,
+    config,
+    errors: [],
+    warnings: validation.warnings,
+    idMaps
+  };
+}
+function planMidGamePreMergeRecords(mergedLoaded, worldKey, startTick, mergeTick) {
+  if (!worldKey || RESERVED_SECONDARY_KEYS.has(worldKey)) return [];
+  if (!Number.isFinite(startTick) || !Number.isFinite(mergeTick) || mergeTick <= startTick) return [];
+  const boot = buildBootstrap(mergedLoaded, startTick);
+  const scratch = reduce(
+    mergedLoaded,
+    boot.records.map((r, i) => ({
+      ...r,
+      sequence: i + 1,
+      branchId: "premerge",
+      commitId: "premerge"
+    }))
+  );
+  let seq = boot.records.length;
+  const out = [];
+  for (const t2 of mergedLoaded.timeIndex) {
+    const parsed = parseWorldPrefix(t2.id);
+    if (!parsed || parsed.synthetic || parsed.worldKey !== worldKey) continue;
+    if (isDue(t2, startTick) || !isDue(t2, mergeTick)) continue;
+    if (scratch.dispositions.has(t2.id)) continue;
+    const ev = mergedLoaded.events.get(t2.id);
+    if (!ev) continue;
+    const when2 = {
+      lo: t2.lo,
+      hi: t2.hi,
+      precision: t2.lo === t2.hi ? "minute" : "range"
+    };
+    const prop = adjudicateDefault(mergedLoaded, scratch, { event: ev, lo: t2.lo, hi: t2.hi }, when2, "bootstrap", "strict");
+    let rec = prop.record;
+    const detRecId = `rec_conv_${worldKey}_${ev.id}`;
+    const detOccId = `occ_conv_${worldKey}_${ev.id}`;
+    if (!rec && ev.classification === "HARD") {
+      const deltas = effectsToDeltas(ev.canonical_effects);
+      rec = {
+        recordId: detRecId,
+        kind: "canon_occurrence",
+        storyTime: when2,
+        sourceRefs: [],
+        factsSetOrUnset: deltas,
+        eventOccurrenceIds: [detOccId],
+        occurrences: [
+          {
+            occurrenceId: detOccId,
+            title: ev.title,
+            account: ev.summary,
+            actors: ev.entity_ids,
+            affected: ev.entity_ids,
+            locations: ev.location_ids,
+            time: when2,
+            outcome: deltas,
+            causes: [],
+            refPhrases: [ev.title],
+            packEventId: ev.id,
+            origin: "bootstrap",
+            visibility: ev.visibility
+          }
+        ],
+        visibility: ev.visibility,
+        summary: `${ev.title}: HARD baseline occurrence prior to merge`,
+        evidenceKind: "bootstrap",
+        packEventId: ev.id,
+        disposition: "occurred",
+        dispositionReason: "HARD secondary-world event due prior to mid-game merge (deterministic pre-merge)"
+      };
+    }
+    if (!rec) continue;
+    rec.recordId = detRecId;
+    if (rec.occurrences?.length) {
+      rec.occurrences = rec.occurrences.map((o, idx) => ({
+        ...o,
+        occurrenceId: idx === 0 ? detOccId : `${detOccId}_${idx}`
+      }));
+      rec.eventOccurrenceIds = rec.occurrences.map((o) => o.occurrenceId);
+    }
+    rec.evidenceKind = "bootstrap";
+    rec.summary = "[pre-merge] " + rec.summary;
+    out.push(rec);
+    applyRecord(scratch, {
+      ...rec,
+      sequence: ++seq,
+      branchId: "premerge",
+      commitId: "premerge"
+    });
+  }
+  return out;
 }
 
 // src/core/ui/spacetime-model.ts
@@ -49191,6 +51511,151 @@ function buildSecondaryConduit(mainConduit, world, slot, opts) {
     spinePoints
   };
 }
+function formatOmegaDurationZh(days) {
+  const d = Math.max(1, Math.round(days));
+  if (d >= 730) {
+    const yrs = Math.round(d / 365.25 * 10) / 10;
+    return `${yrs} \u5E74`;
+  }
+  if (d >= 60) {
+    const mos = Math.round(d / 30.4 * 10) / 10;
+    return `${mos} \u4E2A\u6708`;
+  }
+  return `${d} \u5929`;
+}
+function applyConduitTimeSegments(conduit, rawSegments, opts) {
+  const segs = sanitizeTimeSegments(rawSegments);
+  if (!segs.length || conduit.spinePoints.length < 2) return;
+  const uLoBound = conduit.spinePoints[0].u;
+  const uHiBound = conduit.spinePoints[conduit.spinePoints.length - 1].u;
+  const uTotal = uHiBound - uLoBound;
+  if (uTotal <= 0.04) return;
+  let dirN = 0;
+  let dirB = 1;
+  if (opts.archDir === "out" && typeof opts.slot === "number" && opts.slot >= 1) {
+    const off = lateralSlotOffset(opts.slot);
+    const len = Math.max(1e-4, Math.hypot(off.dn, off.db));
+    dirN = off.dn / len;
+    dirB = off.db / len;
+  }
+  const baseConduit = {
+    ...conduit,
+    spinePoints: conduit.spinePoints.map((p) => ({ ...p }))
+  };
+  const mapped = [];
+  const margin = Math.min(0.015, uTotal * 0.05);
+  for (const seg of segs) {
+    const st0 = opts.toStage(seg.startTick);
+    const st1 = opts.toStage(seg.endTick);
+    let u0 = clampNum(opts.stageToU(Math.min(st0, st1)), uLoBound + margin, uHiBound - margin);
+    let u1 = clampNum(opts.stageToU(Math.max(st0, st1)), uLoBound + margin, uHiBound - margin);
+    const minVisualWidth = seg.kind === "omega" ? Math.min(0.042, uTotal * 0.14) : Math.min(0.024, uTotal * 0.08);
+    if (u1 - u0 < minVisualWidth) {
+      const mid = (u0 + u1) * 0.5;
+      u0 = clampNum(mid - minVisualWidth * 0.5, uLoBound + margin, uHiBound - margin - minVisualWidth);
+      u1 = clampNum(u0 + minVisualWidth, uLoBound + margin, uHiBound - margin);
+    }
+    if (u1 - u0 <= 5e-3) continue;
+    if (mapped.length > 0 && u0 < mapped[mapped.length - 1].endU + 4e-3) {
+      u0 = mapped[mapped.length - 1].endU + 4e-3;
+      if (u1 - u0 <= 6e-3) continue;
+    }
+    const durationDays = Math.max(1, Math.round((seg.endTick - seg.startTick) / 1440));
+    const archHeight = seg.kind === "omega" ? clampNum(ST3D_BASE_RADIUS * 1.9 + Math.log1p(durationDays / 180) * 0.48, 2.6, 4.8) : 0;
+    mapped.push({ seg, startU: u0, endU: u1, durationDays, archHeight });
+  }
+  if (!mapped.length) return;
+  const omegaSegs = mapped.filter((m) => m.seg.kind === "omega");
+  if (omegaSegs.length > 0) {
+    const sampleUs = [];
+    for (const p of baseConduit.spinePoints) {
+      const insideAny = omegaSegs.some((m) => p.u > m.startU - 1e-4 && p.u < m.endU + 1e-4);
+      if (!insideAny) sampleUs.push(p.u);
+    }
+    const ARCH_STEPS = 16;
+    for (const m of omegaSegs) {
+      for (let k = 0; k <= ARCH_STEPS; k++) {
+        sampleUs.push(m.startU + k / ARCH_STEPS * (m.endU - m.startU));
+      }
+    }
+    sampleUs.sort((a, b) => a - b);
+    const dedupUs = [];
+    for (const u of sampleUs) {
+      if (!dedupUs.length || u - dedupUs[dedupUs.length - 1] > 1e-5) {
+        dedupUs.push(u);
+      }
+    }
+    const nextSpine = [];
+    for (const u of dedupUs) {
+      const baseP = spinePointAt(u, baseConduit);
+      const baseRad = tubeRadiusAt(u, baseConduit);
+      const hitOmega = omegaSegs.find((m) => u >= m.startU - 1e-5 && u <= m.endU + 1e-5);
+      if (!hitOmega) {
+        nextSpine.push({ u, x: baseP.x, y: baseP.y, z: baseP.z, radius: baseRad });
+      } else {
+        const f = clampNum((u - hitOmega.startU) / Math.max(1e-5, hitOmega.endU - hitOmega.startU), 0, 1);
+        const frame2 = spineFrameAt(u, baseConduit);
+        const s = Math.sin(f * Math.PI);
+        const lift = Math.pow(Math.max(0, s), 1.35) * hitOmega.archHeight;
+        const ox = (frame2.n.x * dirN + frame2.b.x * dirB) * lift;
+        const oy = (frame2.n.y * dirN + frame2.b.y * dirB) * lift;
+        const oz = (frame2.n.z * dirN + frame2.b.z * dirB) * lift;
+        const radScale = 1 - 0.14 * s;
+        nextSpine.push({
+          u,
+          x: baseP.x + ox,
+          y: baseP.y + oy,
+          z: baseP.z + oz,
+          radius: baseRad * radScale
+        });
+      }
+    }
+    conduit.spinePoints = nextSpine;
+  }
+  const visuals = mapped.map((m) => {
+    const midU = (m.startU + m.endU) * 0.5;
+    const entryPos = spinePointAt(m.startU, conduit);
+    const exitPos = spinePointAt(m.endU, conduit);
+    const apexPos = spinePointAt(midU, conduit);
+    if (m.seg.kind === "omega") {
+      const colorHex = opts.archDir === "up" ? "#22d3ee" : "#fbbf24";
+      return {
+        id: m.seg.id,
+        kind: "omega",
+        startU: m.startU,
+        endU: m.endU,
+        origStartTick: m.seg.startTick,
+        origEndTick: m.seg.endTick,
+        durationDays: m.durationDays,
+        label: `\u03A9 \u7ED5\u884C ${formatOmegaDurationZh(m.durationDays)}\uFF08\u5386\u53F2\u5B8C\u6574\u4FDD\u7559\uFF09`,
+        colorHex,
+        archDir: opts.archDir,
+        apexPos,
+        entryPos,
+        exitPos
+      };
+    }
+    const r = Math.round((m.seg.rate ?? 1) * 100) / 100;
+    const isFast = r > 1;
+    return {
+      id: m.seg.id,
+      kind: "rate",
+      startU: m.startU,
+      endU: m.endU,
+      origStartTick: m.seg.startTick,
+      origEndTick: m.seg.endTick,
+      durationDays: m.durationDays,
+      rate: r,
+      label: isFast ? `\u26A1 \u5C40\u90E8\u52A0\u901F ${r}\xD7` : `\u{1F422} \u5C40\u90E8\u6162\u653E ${r}\xD7`,
+      colorHex: isFast ? "#fb923c" : "#a78bfa",
+      archDir: opts.archDir,
+      apexPos,
+      entryPos,
+      exitPos
+    };
+  });
+  conduit.timeSegments = visuals;
+}
 function computeTemporalLateralOffset(opts) {
   const { isMultiWorld, parentSlot, branchKind, indexInGroup: k } = opts;
   if (!isMultiWorld) {
@@ -49305,8 +51770,8 @@ function buildTemporalBranchSpine(parentConduit, frameRefConduit, opts) {
 }
 function computeLogCompressedAxis(sortedTicks) {
   const n = sortedTicks.length;
-  const pad4 = 0.03;
-  const usable = 1 - pad4 * 2;
+  const pad5 = 0.03;
+  const usable = 1 - pad5 * 2;
   if (n <= 1) return { uOf: () => 0.5, nextGapOf: () => 0, mapTick: () => 0.5 };
   const uniqueTicks = [];
   const counts = [];
@@ -49321,7 +51786,7 @@ function computeLogCompressedAxis(sortedTicks) {
   const m = uniqueTicks.length;
   if (m <= 1) {
     return {
-      uOf: (_t, idx) => pad4 + idx / Math.max(1, n - 1) * usable,
+      uOf: (_t, idx) => pad5 + idx / Math.max(1, n - 1) * usable,
       nextGapOf: () => usable / Math.max(1, n - 1),
       mapTick: () => 0.5
     };
@@ -49349,17 +51814,17 @@ function computeLogCompressedAxis(sortedTicks) {
   const uByTick = /* @__PURE__ */ new Map();
   const gapByTick = /* @__PURE__ */ new Map();
   for (let i = 0; i < m; i++) {
-    const ui = pad4 + cum[i] / totalW * usable;
+    const ui = pad5 + cum[i] / totalW * usable;
     uByTick.set(uniqueTicks[i], ui);
-    const nextU = i + 1 < m ? pad4 + cum[i + 1] / totalW * usable : 1 - pad4;
+    const nextU = i + 1 < m ? pad5 + cum[i + 1] / totalW * usable : 1 - pad5;
     gapByTick.set(uniqueTicks[i], Math.max(0, nextU - ui));
   }
   const mapTick = (tick2) => {
     const exact = uByTick.get(tick2);
     if (exact !== void 0) return exact;
-    if (tick2 <= uniqueTicks[0]) return uByTick.get(uniqueTicks[0]) ?? pad4;
+    if (tick2 <= uniqueTicks[0]) return uByTick.get(uniqueTicks[0]) ?? pad5;
     const lastTk = uniqueTicks[m - 1];
-    if (tick2 >= lastTk) return uByTick.get(lastTk) ?? 1 - pad4;
+    if (tick2 >= lastTk) return uByTick.get(lastTk) ?? 1 - pad5;
     let lo = 0;
     let hi = m - 1;
     while (hi - lo > 1) {
@@ -49369,13 +51834,13 @@ function computeLogCompressedAxis(sortedTicks) {
     }
     const ta = uniqueTicks[lo];
     const tb = uniqueTicks[hi];
-    const ua = uByTick.get(ta) ?? pad4;
-    const ub = uByTick.get(tb) ?? 1 - pad4;
+    const ua = uByTick.get(ta) ?? pad5;
+    const ub = uByTick.get(tb) ?? 1 - pad5;
     const f = (tick2 - ta) / Math.max(1e-6, tb - ta);
-    return clampNum(ua + (ub - ua) * f, pad4, 1 - pad4);
+    return clampNum(ua + (ub - ua) * f, pad5, 1 - pad5);
   };
   return {
-    uOf: (tick2, idx) => uByTick.get(tick2) ?? pad4 + idx / Math.max(1, n - 1) * usable,
+    uOf: (tick2, idx) => uByTick.get(tick2) ?? pad5 + idx / Math.max(1, n - 1) * usable,
     nextGapOf: (tick2) => gapByTick.get(tick2) ?? 0,
     mapTick
   };
@@ -49428,10 +51893,10 @@ function buildSpacetimeSceneModel(graph, opts) {
   if (useOrderFallback && graph?.order?.scenes?.length) {
     const scenes = graph.order.scenes;
     const n = scenes.length;
-    const pad4 = 0.04;
-    const usable = 1 - pad4 * 2;
+    const pad5 = 0.04;
+    const usable = 1 - pad5 * 2;
     const events2 = scenes.map((sc, i) => {
-      const u = n <= 1 ? 0.5 : pad4 + i / (n - 1) * usable;
+      const u = n <= 1 ? 0.5 : pad5 + i / (n - 1) * usable;
       const h = deterministicHash01(`order:${i}:${sc.title}`);
       const isFuture = i >= (graph.order?.at ?? 0);
       const masked = !opts.spoilers && isFuture;
@@ -49883,6 +52348,35 @@ function buildSpacetimeSceneModel(graph, opts) {
         );
       }
     }
+    const cleanMainSegs = sanitizeTimeSegments(convergence.mainSegments);
+    const segClockTick = convergence.segmentClockTick ?? (nowTick ?? minTick);
+    const stageToU = (tk) => clampNum(tickToUInternal(events, minTick, maxTick, tk), 0.015, 0.985);
+    if (cleanMainSegs.length > 0) {
+      applyConduitTimeSegments(mainConduit, cleanMainSegs, {
+        archDir: "up",
+        toStage: (orig) => mainToStage(orig, cleanMainSegs, segClockTick),
+        stageToU
+      });
+    }
+    for (const plan3 of secondaryPlans) {
+      const w = plan3.world;
+      if (plan3.mergeU !== void 0 || plan3.primaryLink?.kind === "full_merge") continue;
+      const cleanSubSegs = sanitizeTimeSegments(w.segments);
+      if (!cleanSubSegs.length) continue;
+      const secConduit = conduits.find((c) => c.id === w.worldKey);
+      if (!secConduit) continue;
+      const effRate = computeEffectiveTimeRate(plan3.primaryLink?.kind ?? "bridge_portal", w.timeRate);
+      const anchorPivot = typeof w.calendarAlign?.anchorPrimaryTick === "number" && Number.isFinite(w.calendarAlign.anchorPrimaryTick) ? w.calendarAlign.anchorPrimaryTick : plan3.primaryLink ? plan3.primaryLink.atTick : segClockTick;
+      const anchorStage = cleanMainSegs.length ? mainToStage(anchorPivot, cleanMainSegs, segClockTick) : anchorPivot;
+      const anchorSubOrig = anchorPivot - (w.offsetMinutes || 0);
+      const anchorSubVirt = realToVirtTick(anchorSubOrig, cleanSubSegs, effRate);
+      applyConduitTimeSegments(secConduit, cleanSubSegs, {
+        archDir: "out",
+        slot: plan3.slot,
+        toStage: (orig) => subToStage(orig, cleanSubSegs, effRate, anchorStage, anchorSubVirt),
+        stageToU
+      });
+    }
     const validConduitIds = new Set(conduits.map((c) => c.id));
     resolveLiveConduitIdForWorldAtU = (wk, u) => {
       if (wk === primaryWorld.worldKey || !planByKey.has(wk)) return "main";
@@ -50020,7 +52514,17 @@ function buildSpacetimeSceneModel(graph, opts) {
       }
     }
   } else {
-    conduits = [buildPrimaryConduit(conduitLabel, events)];
+    const mainConduit = buildPrimaryConduit(conduitLabel, events);
+    const cleanMainSegs = sanitizeTimeSegments(convergence?.mainSegments);
+    if (cleanMainSegs.length > 0) {
+      const segClockTick = convergence?.segmentClockTick ?? (nowTick ?? minTick);
+      applyConduitTimeSegments(mainConduit, cleanMainSegs, {
+        archDir: "up",
+        toStage: (orig) => mainToStage(orig, cleanMainSegs, segClockTick),
+        stageToU: (tk) => clampNum(tickToUInternal(events, minTick, maxTick, tk), 0.015, 0.985)
+      });
+    }
+    conduits = [mainConduit];
   }
   const transitCorridors = [];
   const trialStubs = [];
@@ -52004,17 +54508,17 @@ function formatTickReadable(model, tick2) {
 }
 function formatRippleDelay(delayMinutes) {
   const mins = Math.max(0, Math.round(Number.isFinite(delayMinutes) ? delayMinutes : 0));
-  const isEn2 = getLang() === "en";
-  if (mins < 60) return isEn2 ? `${mins}m` : `${mins} \u5206\u949F`;
+  const isEn3 = getLang() === "en";
+  if (mins < 60) return isEn3 ? `${mins}m` : `${mins} \u5206\u949F`;
   if (mins < 1440) {
     const h = Math.floor(mins / 60);
     const rem = mins % 60;
-    if (isEn2) return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
+    if (isEn3) return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
     return rem > 0 ? `${h} \u5C0F\u65F6 ${rem} \u5206\u949F` : `${h} \u5C0F\u65F6`;
   }
   const d = Math.floor(mins / 1440);
   const remH = Math.floor(mins % 1440 / 60);
-  if (isEn2) return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
+  if (isEn3) return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
   return remH > 0 ? `${d} \u5929 ${remH} \u5C0F\u65F6` : `${d} \u5929`;
 }
 var SPAN_MIN = 2e-3;
@@ -55043,13 +57547,13 @@ function computeVirtualEdgePad(cardWidth, cardStride) {
   return Math.max(12, Math.ceil(cardWidth / 2 - cardStride / 2) + 16);
 }
 function computeVirtualMetrics(count2, width, cardStride, scrollPx, buffer = VIRTUAL_BUFFER, edgePad = 0) {
-  const pad4 = Number.isFinite(edgePad) ? Math.max(0, edgePad) : 0;
+  const pad5 = Number.isFinite(edgePad) ? Math.max(0, edgePad) : 0;
   if (!Number.isFinite(count2) || !Number.isFinite(width) || !Number.isFinite(cardStride) || count2 <= 0 || width <= 0 || cardStride <= 0) {
     return {
       totalWidth: 0,
       maxScrollPx: 0,
       scrollPx: 0,
-      edgePad: pad4,
+      edgePad: pad5,
       firstVisible: 0,
       lastVisible: -1,
       mountLo: 0,
@@ -55060,11 +57564,11 @@ function computeVirtualMetrics(count2, width, cardStride, scrollPx, buffer = VIR
       thumbLeftPct: 0
     };
   }
-  const totalWidth = count2 * cardStride + pad4 * 2;
+  const totalWidth = count2 * cardStride + pad5 * 2;
   const maxScrollPx = Math.max(0, totalWidth - width);
   const clamped = Math.max(0, Math.min(maxScrollPx, Number.isFinite(scrollPx) ? scrollPx : 0));
-  const rawFirst = Math.floor((clamped - pad4 + 1e-6) / cardStride);
-  const rawLast = Math.ceil((clamped + width - pad4 - 1e-6) / cardStride) - 1;
+  const rawFirst = Math.floor((clamped - pad5 + 1e-6) / cardStride);
+  const rawLast = Math.ceil((clamped + width - pad5 - 1e-6) / cardStride) - 1;
   const firstVisible = Math.max(0, Math.min(count2 - 1, rawFirst));
   const lastVisible = Math.max(firstVisible, Math.min(count2 - 1, rawLast));
   const safeBuf = Math.max(0, Math.floor(Number.isFinite(buffer) ? buffer : 0));
@@ -55078,7 +57582,7 @@ function computeVirtualMetrics(count2, width, cardStride, scrollPx, buffer = VIR
     totalWidth,
     maxScrollPx,
     scrollPx: clamped,
-    edgePad: pad4,
+    edgePad: pad5,
     firstVisible,
     lastVisible,
     mountLo,
@@ -57092,11 +59596,11 @@ var INTERNAL_HASH_ENTITY_ID_RE = /^(?:(?:person|organization|place|object|world|
 var INTERNAL_HASH_ENTITY_ID_EMBEDDED_RE = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/i;
 var INTERNAL_HASH_ENTITY_ID_EMBEDDED_G = /\b(?:(?:person|organization|place|object|world|other)_|rt\.(?:entity|player)\.)[0-9a-f]{12,}\b/gi;
 function fallbackEntityCategoryLabel(category) {
-  const isEn2 = getLang() === "en";
-  if (category === "org") return isEn2 ? "Related faction" : "\u76F8\u5173\u7EC4\u7EC7";
-  if (category === "contact") return isEn2 ? "Related contact" : "\u76F8\u5173\u4EBA\u7269";
-  if (category === "place") return isEn2 ? "Related place" : "\u76F8\u5173\u5730\u70B9";
-  return isEn2 ? "Related entity" : "\u76F8\u5173\u5BF9\u8C61";
+  const isEn3 = getLang() === "en";
+  if (category === "org") return isEn3 ? "Related faction" : "\u76F8\u5173\u7EC4\u7EC7";
+  if (category === "contact") return isEn3 ? "Related contact" : "\u76F8\u5173\u4EBA\u7269";
+  if (category === "place") return isEn3 ? "Related place" : "\u76F8\u5173\u5730\u70B9";
+  return isEn3 ? "Related entity" : "\u76F8\u5173\u5BF9\u8C61";
 }
 function inferHashIdCategory(rawId) {
   if (/^organization_/i.test(rawId)) return "org";
@@ -57884,7 +60388,7 @@ function compareLines(pack2, current, query, limit2 = 60) {
     parts2.push("<article " + (d === now ? "data-today" : "") + "><h3>" + (Number.isFinite(d) ? esc5(formatTick(d * 1440, pack2.origin).split(" ")[0]) : "\u65E5\u671F\u5F85\u5B9A") + (d === now ? " \xB7 \u5F53\u524D\u65E5" : "") + "</h3>" + row2(takeA, 0, sa.length) + row2(takeB, 1, sb.length) + "</article>");
   }
   const more = shown < total ? '<div class="cg-compare-more-wrap"><button type="button" class="menu_button cg-compare-more" data-act="compare-more">\u663E\u793A\u66F4\u591A\uFF08\u5DF2\u663E\u793A ' + shown + " / " + total + " \u7EC4\uFF09</button></div>" : "";
-  return '<div class="cg-comparison"><p>\u6309\u540C\u4E00\u5929\u5E76\u6392\u67E5\u770B\u3002\u65F6\u95F4\u63A5\u8FD1\u4E0D\u4EE3\u8868\u4E24\u4EF6\u4E8B\u76F8\u540C\u3002\u70B9\u6807\u9898\u67E5\u770B\u8BE6\u60C5\u3002</p>' + (pack2.order ? "<p>\u987A\u4F4D\u5267\u60C5\u8BF7\u770B\u4E0A\u65B9\uFF0C\u65E5\u671F\u4E0D\u4F1A\u63A8\u52A8\u5B83\u4EEC\u3002</p>" : !pack2.nodes.length ? "<p>\u672C\u5C40\u672A\u8F7D\u5165\u539F\u4F5C\u4E8B\u4EF6\u3002\u8BF7\u5230\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u6253\u5F00\u300C\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u52A0\u5165\u672C\u5C40\u3002</p>" : "") + parts2.join("") + more + (days.size ? "" : "<p>\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55</p>") + "</div>";
+  return '<div class="cg-comparison"><p>\u6309\u540C\u4E00\u5929\u5E76\u6392\u67E5\u770B\u3002\u65F6\u95F4\u63A5\u8FD1\u4E0D\u4EE3\u8868\u4E24\u4EF6\u4E8B\u76F8\u540C\u3002\u70B9\u6807\u9898\u67E5\u770B\u8BE6\u60C5\u3002</p>' + (pack2.order ? "<p>\u987A\u4F4D\u5267\u60C5\u8BF7\u770B\u4E0A\u65B9\uFF0C\u65E5\u671F\u4E0D\u4F1A\u63A8\u52A8\u5B83\u4EEC\u3002</p>" : !pack2.nodes.length ? "<p>\u672C\u5C40\u672A\u8F7D\u5165\u539F\u4F5C\u4E8B\u4EF6\u3002\u8BF7\u5230\u4E16\u754C\u4E66\u89E3\u6790\u6253\u5F00\u300C\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u52A0\u5165\u672C\u5C40\u3002</p>" : "") + parts2.join("") + more + (days.size ? "" : "<p>\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55</p>") + "</div>";
 }
 var GraphPanel = class {
   comparing = false;
@@ -58242,9 +60746,9 @@ var GraphPanel = class {
   toggleOrgTimeline(btn7, entityId, forceOpen = false) {
     if (!entityId || !this.getEntityTimeline) return;
     if (!this.expandedOrgIds) this.expandedOrgIds = /* @__PURE__ */ new Set();
-    const tr4 = btn7.closest("tr");
-    if (tr4) {
-      const next = tr4.nextElementSibling;
+    const tr5 = btn7.closest("tr");
+    if (tr5) {
+      const next = tr5.nextElementSibling;
       const isOpen2 = Boolean(next?.classList?.contains("cg-org-expand-row") && next.dataset?.entityId === entityId);
       if (isOpen2 && !forceOpen) {
         this.disposeTimelineSlot(next.querySelector(".cg-org-timeline-slot"));
@@ -58255,11 +60759,11 @@ var GraphPanel = class {
         return;
       }
       if (isOpen2) return;
-      tr4.insertAdjacentHTML(
+      tr5.insertAdjacentHTML(
         "afterend",
         `<tr class="cg-org-expand-row" data-entity-id="${esc5(entityId)}"><td colspan="4"><div class="cg-org-timeline-slot"></div></td></tr>`
       );
-      const expandRow = tr4.nextElementSibling;
+      const expandRow = tr5.nextElementSibling;
       const slot2 = expandRow?.querySelector(".cg-org-timeline-slot") ?? null;
       if (slot2 && this.mountTimelineInto(slot2, entityId, "organization", { activeTick: this.data[this.mode]?.nowTick ?? void 0 })) {
         this.expandedOrgIds.add(entityId);
@@ -58846,9 +61350,9 @@ var GraphPanel = class {
     if (!count2) return;
     const cw = svg.clientWidth || Math.max(300, (this.el.clientWidth || 1200) - 360);
     const ch = svg.clientHeight || Math.max(200, (this.el.clientHeight || 800) - 160);
-    const pad4 = 96;
-    const boxW = Math.max(260, maxX - minX + pad4 * 2);
-    const boxH = Math.max(200, maxY - minY + pad4 * 2);
+    const pad5 = 96;
+    const boxW = Math.max(260, maxX - minX + pad5 * 2);
+    const boxH = Math.max(200, maxY - minY + pad5 * 2);
     const scale = Math.max(0.55, boxW / cw, boxH / ch);
     const w = cw * scale;
     const h = ch * scale;
@@ -59854,7 +62358,7 @@ var GraphPanel = class {
         });
       }
     } else if (!view || !view.nodes.length) {
-      canvas.innerHTML = `<div class="cg-empty">${this.mode === "pack" && g && !g.nodes.length ? g.order ? "\u539F\u4F5C\u5267\u60C5\u89C1\u4E0A\u65B9\u987A\u4F4D\uFF0C\u5F53\u524D\u6CA1\u6709\u5355\u72EC\u6309\u65E5\u671F\u6392\u5217\u7684\u4E8B\u4EF6\u3002" : "\u539F\u4F5C\u4E8B\u4EF6\u4E3A\u7A7A\u3002\u8BF7\u5728\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u6253\u5F00\u300C\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u52A0\u5165\u672C\u5C40\u3002" : t(view ? "wlEmpty" : "graphNoData")}
+      canvas.innerHTML = `<div class="cg-empty">${this.mode === "pack" && g && !g.nodes.length ? g.order ? "\u539F\u4F5C\u5267\u60C5\u89C1\u4E0A\u65B9\u987A\u4F4D\uFF0C\u5F53\u524D\u6CA1\u6709\u5355\u72EC\u6309\u65E5\u671F\u6392\u5217\u7684\u4E8B\u4EF6\u3002" : "\u539F\u4F5C\u4E8B\u4EF6\u4E3A\u7A7A\u3002\u8BF7\u5728\u4E16\u754C\u4E66\u89E3\u6790\u6253\u5F00\u300C\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u52A0\u5165\u672C\u5C40\u3002" : t(view ? "wlEmpty" : "graphNoData")}
         ${view && (this.activeFilters || this.filter.q) ? `<button data-act="reset">${t("wlReset")}</button>` : ""}</div>`;
       if (this.web && this.panel === "map") {
         const w = Math.max(300, canvas.clientWidth - (this.netSettings.fold || this.narrow() ? 0 : 216));
@@ -70125,12 +72629,12 @@ function extractJson(text2) {
   for (const c of candidates3) {
     const start2 = c.indexOf("{");
     if (start2 < 0) continue;
-    let depth = 0, inStr = false, esc29 = false;
+    let depth = 0, inStr = false, esc30 = false;
     for (let i = start2; i < c.length; i++) {
       const ch = c[i];
       if (inStr) {
-        if (esc29) esc29 = false;
-        else if (ch === "\\") esc29 = true;
+        if (esc30) esc30 = false;
+        else if (ch === "\\") esc30 = true;
         else if (ch === '"') inStr = false;
         continue;
       }
@@ -70155,13 +72659,13 @@ function salvageTruncatedJson(text2) {
   const start2 = s.indexOf("{");
   if (start2 < 0) return null;
   const stack = [];
-  let inStr = false, esc29 = false;
+  let inStr = false, esc30 = false;
   let cut = null;
   for (let i = start2; i < s.length; i++) {
     const ch = s[i];
     if (inStr) {
-      if (esc29) esc29 = false;
-      else if (ch === "\\") esc29 = true;
+      if (esc30) esc30 = false;
+      else if (ch === "\\") esc30 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -70418,12 +72922,12 @@ var taskDefaults = { callTimeoutMs: 0, observer: null, onDone: null, onReject: n
 function looksTruncated(text2) {
   const start2 = text2.indexOf("{");
   if (start2 < 0) return false;
-  let depth = 0, inStr = false, esc29 = false;
+  let depth = 0, inStr = false, esc30 = false;
   for (let i = start2; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc29) esc29 = false;
-      else if (ch === "\\") esc29 = true;
+      if (esc30) esc30 = false;
+      else if (ch === "\\") esc30 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -72486,2037 +74990,6 @@ function suggestNextDock(input2) {
     alternatives,
     ...hasUnanswered ? { currentActiveHint: "\u5F53\u524D\u65F6\u6BB5\u4ECD\u6709\u672A\u56DE\u5E94\u63A5\u89E6\uFF0C\u4E5F\u53EF\u76F4\u63A5\u53D1\u6D88\u606F\u7EE7\u7EED" } : {}
   };
-}
-
-// src/core/domain/world-convergence.ts
-var WORLD_KEY_RE = /^[a-z0-9]{2,12}$/;
-var PACK_ID_RE = /^[a-z][a-z0-9_.-]*$/;
-var HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
-var RESERVED_SECONDARY_KEYS = /* @__PURE__ */ new Set(["main", "conv", "cross"]);
-var RESERVED_PRIMARY_KEYS = /* @__PURE__ */ new Set(["conv", "cross"]);
-var MAX_SANDBOX_HINTS = 2e4;
-var SYNTH_SOURCE_ID = `${CONVERGENCE_SYNTH_PREFIX}src`;
-var SYNTH_NEXUS_ID = `${CONVERGENCE_SYNTH_PREFIX}nexus`;
-var SYNTH_CONVERGED_PRED = `${CONVERGENCE_SYNTH_PREFIX}converged`;
-var MIN_CONVERGENCE_TIME_RATE = 0.1;
-var MAX_CONVERGENCE_TIME_RATE = 10;
-var YEAR_MINUTES = 365 * DAY;
-var TWO_YEARS_MINUTES = 2 * YEAR_MINUTES;
-var JUMP_GAP_STRONG_DAYS = 120 * DAY;
-var JUMP_GAP_SEASON_DAYS = 90 * DAY;
-function computeEffectiveTimeRate(topology, rawRate) {
-  if (topology !== "bridge_portal" && topology !== "high_tier_leak") return 1;
-  if (typeof rawRate !== "number" || !Number.isFinite(rawRate) || rawRate <= 0) return 1;
-  return Math.min(MAX_CONVERGENCE_TIME_RATE, Math.max(MIN_CONVERGENCE_TIME_RATE, rawRate));
-}
-function normalizeWorldTitle(raw2) {
-  return String(raw2 || "").normalize("NFKC").trim().toLowerCase().replace(/[\s·・•\-_—–]+/g, " ");
-}
-function normalizeWorldKey(raw2, fallbackIdx) {
-  const idx = Number.isFinite(fallbackIdx) ? Math.max(0, Math.floor(fallbackIdx)) : 1;
-  const fallback2 = `w${idx}`.slice(0, 12);
-  let cleaned = String(raw2 || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
-  if (cleaned.length === 1) {
-    cleaned = `${cleaned}${idx}`.slice(0, 12);
-  }
-  if (cleaned.length < 2 || RESERVED_SECONDARY_KEYS.has(cleaned)) {
-    return fallback2.length >= 2 && !RESERVED_SECONDARY_KEYS.has(fallback2) ? fallback2 : "w1";
-  }
-  return cleaned;
-}
-function prefixId(worldKey, id2, isPrimary) {
-  if (isPrimary) return id2;
-  const wk = WORLD_KEY_RE.test(worldKey) && !RESERVED_SECONDARY_KEYS.has(worldKey) ? worldKey : normalizeWorldKey(worldKey, 1);
-  const raw2 = String(id2 || "x").toLowerCase();
-  const safe4 = PACK_ID_RE.test(raw2) ? raw2 : raw2.replace(/[^a-z0-9_.-]/g, "_").replace(/^_+/, "") || "x";
-  return `w_${wk}__${safe4}`;
-}
-function utcEpochDay(o) {
-  const dt = /* @__PURE__ */ new Date(0);
-  dt.setUTCFullYear(o.y, o.m - 1, o.d);
-  dt.setUTCHours(0, 0, 0, 0);
-  return Math.round(dt.getTime() / 864e5);
-}
-function computeCalendarOffsetMinutes(primary, secondary, align) {
-  const mode = align?.mode || "same_origin";
-  if (mode === "anchor_tick") {
-    const hasP = typeof align.anchorPrimaryTick === "number" && Number.isFinite(align.anchorPrimaryTick);
-    const hasS = typeof align.anchorSecondaryTick === "number" && Number.isFinite(align.anchorSecondaryTick);
-    if (hasP || hasS) {
-      const pTick = hasP ? align.anchorPrimaryTick : toTick(primary.coverage.start);
-      const sTick = hasS ? align.anchorSecondaryTick : toTick(secondary.coverage.start);
-      return Math.round(pTick - sTick);
-    }
-    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
-      return Math.round(align.offsetMinutes);
-    }
-    return Math.round(toTick(primary.coverage.start) - toTick(secondary.coverage.start));
-  }
-  if (mode === "day_offset") {
-    if (typeof align.dayOffset === "number" && Number.isFinite(align.dayOffset)) {
-      return Math.round(align.dayOffset * DAY);
-    }
-    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
-      return Math.round(align.offsetMinutes);
-    }
-    return 0;
-  }
-  const po = parseOriginLabel(primary.calendar?.origin_label);
-  const so = parseOriginLabel(secondary.calendar?.origin_label);
-  if (po && so) {
-    return (utcEpochDay(so) - utcEpochDay(po)) * DAY;
-  }
-  if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
-    return Math.round(align.offsetMinutes);
-  }
-  return 0;
-}
-function resolveAlignmentPivot(primary, secondary, align, offsetMinutes, mergeAtTick, primaryClockTick) {
-  const mode = align?.mode || "same_origin";
-  if (mode === "anchor_tick") {
-    if (typeof align.anchorPrimaryTick === "number" && Number.isFinite(align.anchorPrimaryTick)) {
-      return Math.round(align.anchorPrimaryTick);
-    }
-    if (typeof align.anchorSecondaryTick === "number" && Number.isFinite(align.anchorSecondaryTick)) {
-      return toTick(primary.coverage.start);
-    }
-  }
-  if (typeof mergeAtTick === "number" && Number.isFinite(mergeAtTick)) {
-    return Math.round(mergeAtTick);
-  }
-  if (typeof primaryClockTick === "number" && Number.isFinite(primaryClockTick)) {
-    return Math.round(primaryClockTick);
-  }
-  return toTick(secondary.coverage.start) + offsetMinutes;
-}
-function mapSecondaryTick(tSub, offsetMinutes, anchorPivot, effectiveRate) {
-  if (effectiveRate === 1) return Math.round(tSub + offsetMinutes);
-  return Math.round(anchorPivot + (tSub + offsetMinutes - anchorPivot) / effectiveRate);
-}
-function clusterEventScore(loaded, id2, ev) {
-  const clsScore = ev.classification === "HARD" ? 1e6 : ev.classification === "SOFT" ? 1e5 : 0;
-  const entityWeight = ev.entity_ids.length;
-  const edgeWeight = (loaded.edgesFrom.get(id2)?.length ?? 0) + (loaded.edgesTo.get(id2)?.length ?? 0);
-  return clsScore + entityWeight + edgeWeight;
-}
-function findJumpGapCut(items3, start2, end) {
-  if (end <= start2) return null;
-  const spanStart = items3[start2].lo;
-  const spanEnd = items3[end].lo;
-  const span = spanEnd - spanStart;
-  if (span <= 0) return null;
-  const positiveGaps = [];
-  let maxGap = 0;
-  for (let i = start2; i < end; i++) {
-    const g = items3[i + 1].lo - items3[i].lo;
-    if (g > 0) {
-      positiveGaps.push(g);
-      if (g > maxGap) maxGap = g;
-    }
-  }
-  if (maxGap <= 0 || positiveGaps.length === 0) return null;
-  positiveGaps.sort((a, b) => a - b);
-  const refGap = positiveGaps[Math.floor((positiveGaps.length - 1) * 0.5)];
-  const isJump = maxGap >= YEAR_MINUTES || maxGap >= JUMP_GAP_STRONG_DAYS && maxGap >= refGap * 3 || maxGap >= JUMP_GAP_SEASON_DAYS && maxGap >= refGap * 4;
-  if (!isJump) return null;
-  let bestIdx = -1;
-  let bestCentrality = -1;
-  const tieFloor = maxGap * 0.999;
-  for (let i = start2; i < end; i++) {
-    const g = items3[i + 1].lo - items3[i].lo;
-    if (g < tieFloor) continue;
-    const mid = (items3[i].lo + items3[i + 1].lo) / 2;
-    const pos = (mid - spanStart) / span;
-    const centrality = Math.min(pos, 1 - pos);
-    if (centrality > bestCentrality) {
-      bestCentrality = centrality;
-      bestIdx = i;
-    }
-  }
-  return bestIdx >= start2 ? { cutIdx: bestIdx, gap: maxGap } : null;
-}
-function findSpanSubdivisionCut(items3, start2, end) {
-  if (end <= start2) return null;
-  const spanStart = items3[start2].lo;
-  const spanEnd = items3[end].lo;
-  const span = spanEnd - spanStart;
-  if (span <= TWO_YEARS_MINUTES) return null;
-  let bestIdx = -1;
-  let bestScore = -1;
-  for (let i = start2; i < end; i++) {
-    const g = items3[i + 1].lo - items3[i].lo;
-    if (g <= 0) continue;
-    const mid = (items3[i].lo + items3[i + 1].lo) / 2;
-    const pos = (mid - spanStart) / span;
-    const centrality = Math.min(pos, 1 - pos);
-    const score = g * (0.35 + 1.3 * centrality);
-    if (score > bestScore) {
-      bestScore = score;
-      bestIdx = i;
-    }
-  }
-  return bestIdx >= start2 ? { cutIdx: bestIdx, span } : null;
-}
-function extractWorldEraClusters(loaded, opts) {
-  const filterWorld = typeof opts?.worldKey === "string" && opts.worldKey.trim() ? opts.worldKey.trim() : null;
-  const items3 = [];
-  for (let idx = 0; idx < loaded.timeIndex.length; idx++) {
-    const te = loaded.timeIndex[idx];
-    if (!Number.isFinite(te.lo)) continue;
-    if (isSyntheticConvergenceId(te.id)) continue;
-    if (filterWorld && worldKeyOfId(te.id, opts?.convergence) !== filterWorld) continue;
-    const ev = loaded.events.get(te.id);
-    if (!ev) continue;
-    items3.push({
-      id: te.id,
-      lo: te.lo,
-      hi: Number.isFinite(te.hi) ? te.hi : te.lo,
-      origIdx: idx,
-      ev
-    });
-  }
-  if (items3.length === 0) return [];
-  items3.sort((a, b) => a.lo - b.lo || a.origIdx - b.origIdx);
-  const rawMax = typeof opts?.maxClusters === "number" && Number.isFinite(opts.maxClusters) ? Math.floor(opts.maxClusters) : 8;
-  const maxClusters = Math.max(1, Math.min(items3.length, rawMax));
-  const segments2 = [{ start: 0, end: items3.length - 1 }];
-  while (segments2.length < maxClusters) {
-    let bestJumpSeg = -1;
-    let bestJumpCut = -1;
-    let bestJumpGap = -1;
-    let bestJumpSpan = -1;
-    let bestJumpCount = -1;
-    for (let sIdx = 0; sIdx < segments2.length; sIdx++) {
-      const seg = segments2[sIdx];
-      const found = findJumpGapCut(items3, seg.start, seg.end);
-      if (!found) continue;
-      const segSpan = items3[seg.end].lo - items3[seg.start].lo;
-      const segCount = seg.end - seg.start + 1;
-      if (found.gap > bestJumpGap || found.gap === bestJumpGap && segSpan > bestJumpSpan || found.gap === bestJumpGap && segSpan === bestJumpSpan && segCount > bestJumpCount) {
-        bestJumpSeg = sIdx;
-        bestJumpCut = found.cutIdx;
-        bestJumpGap = found.gap;
-        bestJumpSpan = segSpan;
-        bestJumpCount = segCount;
-      }
-    }
-    if (bestJumpSeg >= 0) {
-      const seg = segments2[bestJumpSeg];
-      segments2.splice(
-        bestJumpSeg,
-        1,
-        { start: seg.start, end: bestJumpCut },
-        { start: bestJumpCut + 1, end: seg.end }
-      );
-      continue;
-    }
-    let bestSpanSeg = -1;
-    let bestSpanCut = -1;
-    let bestSpanVal = -1;
-    let bestSpanCount = -1;
-    for (let sIdx = 0; sIdx < segments2.length; sIdx++) {
-      const seg = segments2[sIdx];
-      const found = findSpanSubdivisionCut(items3, seg.start, seg.end);
-      if (!found) continue;
-      const segCount = seg.end - seg.start + 1;
-      if (found.span > bestSpanVal || found.span === bestSpanVal && segCount > bestSpanCount) {
-        bestSpanSeg = sIdx;
-        bestSpanCut = found.cutIdx;
-        bestSpanVal = found.span;
-        bestSpanCount = segCount;
-      }
-    }
-    if (bestSpanSeg >= 0) {
-      const seg = segments2[bestSpanSeg];
-      segments2.splice(
-        bestSpanSeg,
-        1,
-        { start: seg.start, end: bestSpanCut },
-        { start: bestSpanCut + 1, end: seg.end }
-      );
-      continue;
-    }
-    break;
-  }
-  return segments2.map((seg, idx) => {
-    let bestItem = items3[seg.start];
-    let bestScore = clusterEventScore(loaded, bestItem.id, bestItem.ev);
-    for (let i = seg.start + 1; i <= seg.end; i++) {
-      const cand = items3[i];
-      const score = clusterEventScore(loaded, cand.id, cand.ev);
-      if (score > bestScore) {
-        bestScore = score;
-        bestItem = cand;
-      }
-    }
-    return {
-      id: `era_${idx + 1}`,
-      startTick: items3[seg.start].lo,
-      endTick: items3[seg.end].lo,
-      eventCount: seg.end - seg.start + 1,
-      repEventId: bestItem.id,
-      repEventTitle: bestItem.ev.title.trim(),
-      repEventTick: bestItem.lo
-    };
-  });
-}
-function computeDualTrackAlignmentPreview(primary, secondary, align) {
-  const binCount = typeof align?.binCount === "number" && Number.isFinite(align.binCount) ? Math.max(1, Math.min(512, Math.floor(align.binCount))) : 48;
-  const viewMode = align?.viewMode === "full_span" ? "full_span" : "focus_mainline";
-  const topology = align?.topology ?? "full_merge";
-  const effectiveTimeRate = computeEffectiveTimeRate(topology, align?.timeRate);
-  const offsetMinutes = computeCalendarOffsetMinutes(primary.pack, secondary.pack, align);
-  const anchorPivot = resolveAlignmentPivot(
-    primary.pack,
-    secondary.pack,
-    align,
-    offsetMinutes,
-    align?.mergeAtTick,
-    align?.primaryClockTick
-  );
-  const primaryFilter = typeof align?.primaryWorldKey === "string" && align.primaryWorldKey.trim() ? align.primaryWorldKey.trim() : null;
-  const primaryEvents = [];
-  for (const te of primary.timeIndex) {
-    if (!Number.isFinite(te.lo)) continue;
-    if (isSyntheticConvergenceId(te.id)) continue;
-    if (primaryFilter && worldKeyOfId(te.id, align?.convergence) !== primaryFilter) continue;
-    const ev = primary.events.get(te.id);
-    primaryEvents.push({
-      id: te.id,
-      title: (ev?.title || te.id).trim(),
-      origTick: te.lo,
-      alignedTick: te.lo,
-      weight: ev ? clusterEventScore(primary, te.id, ev) : 0
-    });
-  }
-  primaryEvents.sort((a, b) => a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const secondaryEvents = [];
-  for (const te of secondary.timeIndex) {
-    if (!Number.isFinite(te.lo)) continue;
-    if (isSyntheticConvergenceId(te.id)) continue;
-    const ev = secondary.events.get(te.id);
-    const alignedTick = mapSecondaryTick(te.lo, offsetMinutes, anchorPivot, effectiveTimeRate);
-    secondaryEvents.push({
-      id: te.id,
-      title: (ev?.title || te.id).trim(),
-      origTick: te.lo,
-      alignedTick,
-      weight: ev ? clusterEventScore(secondary, te.id, ev) : 0
-    });
-  }
-  secondaryEvents.sort((a, b) => a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const primaryCount = primaryEvents.length;
-  const secondaryCount = secondaryEvents.length;
-  const primarySpan = primaryCount > 0 ? [primaryEvents[0].alignedTick, primaryEvents[primaryCount - 1].alignedTick] : null;
-  const secondaryAlignedSpan = secondaryCount > 0 ? [secondaryEvents[0].alignedTick, secondaryEvents[secondaryCount - 1].alignedTick] : null;
-  const pSummary = summarizeWorldTimeSpan(primary, {
-    ...primaryFilter ? { worldKey: primaryFilter, convergence: align?.convergence } : {}
-  });
-  const sSummary = summarizeWorldTimeSpan(secondary);
-  const primaryDenseSpan = pSummary.denseStart !== null && pSummary.denseEnd !== null ? [pSummary.denseStart, pSummary.denseEnd] : primarySpan;
-  const secondaryOrigDenseSpan = sSummary.denseStart !== null && sSummary.denseEnd !== null ? [sSummary.denseStart, sSummary.denseEnd] : secondaryCount > 0 ? [
-    Math.min(...secondaryEvents.map((e) => e.origTick)),
-    Math.max(...secondaryEvents.map((e) => e.origTick))
-  ] : null;
-  const secondaryDenseAlignedSpan = secondaryOrigDenseSpan ? (() => {
-    const a = mapSecondaryTick(secondaryOrigDenseSpan[0], offsetMinutes, anchorPivot, effectiveTimeRate);
-    const b = mapSecondaryTick(secondaryOrigDenseSpan[1], offsetMinutes, anchorPivot, effectiveTimeRate);
-    return a <= b ? [a, b] : [b, a];
-  })() : secondaryAlignedSpan;
-  const clockTick = typeof align?.primaryClockTick === "number" && Number.isFinite(align.primaryClockTick) ? Math.round(align.primaryClockTick) : null;
-  const mergeTick = typeof align?.mergeAtTick === "number" && Number.isFinite(align.mergeAtTick) ? Math.round(align.mergeAtTick) : null;
-  const fullBounds = [];
-  if (primarySpan) fullBounds.push(primarySpan[0], primarySpan[1]);
-  if (secondaryAlignedSpan) fullBounds.push(secondaryAlignedSpan[0], secondaryAlignedSpan[1]);
-  if (clockTick !== null) fullBounds.push(clockTick);
-  if (mergeTick !== null) fullBounds.push(mergeTick);
-  if (fullBounds.length === 0) {
-    const fallbackStart = Number.isFinite(primary.coverage.start) ? primary.coverage.start : 0;
-    const fallbackEnd = Number.isFinite(primary.coverage.end) ? primary.coverage.end : fallbackStart;
-    fullBounds.push(fallbackStart, fallbackEnd);
-  }
-  const fullMinTick = Math.min(...fullBounds);
-  const fullMaxTick = Math.max(...fullBounds);
-  const focusBounds = [];
-  if (primaryDenseSpan) focusBounds.push(primaryDenseSpan[0], primaryDenseSpan[1]);
-  if (secondaryDenseAlignedSpan) focusBounds.push(secondaryDenseAlignedSpan[0], secondaryDenseAlignedSpan[1]);
-  if (clockTick !== null) focusBounds.push(clockTick);
-  if (mergeTick !== null) {
-    if (focusBounds.length === 0) {
-      focusBounds.push(mergeTick);
-    } else {
-      const fLo = Math.min(...focusBounds);
-      const fHi = Math.max(...focusBounds);
-      const fSpan = Math.max(30 * DAY, fHi - fLo);
-      if (mergeTick >= fLo - fSpan * 1.5 && mergeTick <= fHi + fSpan * 1.5) {
-        focusBounds.push(mergeTick);
-      }
-    }
-  }
-  if (focusBounds.length === 0) {
-    focusBounds.push(fullMinTick, fullMaxTick);
-  }
-  const focusRawLo = Math.min(...focusBounds);
-  const focusRawHi = Math.max(...focusBounds);
-  const focusRawSpan = Math.max(14 * DAY, focusRawHi - focusRawLo);
-  const focusPad = Math.max(7 * DAY, Math.round(focusRawSpan * 0.15));
-  const focusMinTick = focusRawLo - focusPad;
-  const focusMaxTick = focusRawHi + focusPad;
-  const hasExplicitView = typeof align?.viewMinTick === "number" && typeof align?.viewMaxTick === "number" && Number.isFinite(align.viewMinTick) && Number.isFinite(align.viewMaxTick) && align.viewMaxTick > align.viewMinTick;
-  const minTick = hasExplicitView ? Math.round(align.viewMinTick) : viewMode === "focus_mainline" ? focusMinTick : fullMinTick;
-  const maxTick = hasExplicitView ? Math.round(align.viewMaxTick) : viewMode === "focus_mainline" ? focusMaxTick : fullMaxTick;
-  const span = maxTick - minTick;
-  const toU = (t2) => {
-    if (span <= 0) return 0.5;
-    return Math.max(0, Math.min(1, (t2 - minTick) / span));
-  };
-  const toUOptional = (t2) => {
-    if (span <= 0) return 0.5;
-    if (t2 < minTick || t2 > maxTick) return null;
-    return Math.max(0, Math.min(1, (t2 - minTick) / span));
-  };
-  const toURange = (lo, hi) => {
-    if (hi < minTick || lo > maxTick) return null;
-    return [toU(Math.max(minTick, lo)), toU(Math.min(maxTick, hi))];
-  };
-  const primaryRaw = new Array(binCount).fill(0);
-  const secondaryRaw = new Array(binCount).fill(0);
-  const primaryBuckets = Array.from({ length: binCount }, () => []);
-  const secondaryBuckets = Array.from({ length: binCount }, () => []);
-  let outOfViewPrimaryCount = 0;
-  let outOfViewSecondaryCount = 0;
-  let primaryPeak = 0;
-  for (const item3 of primaryEvents) {
-    if (item3.alignedTick < minTick || item3.alignedTick > maxTick) {
-      outOfViewPrimaryCount++;
-      continue;
-    }
-    const u = toU(item3.alignedTick);
-    const idx = Math.max(0, Math.min(binCount - 1, Math.floor(u * binCount)));
-    const next = ++primaryRaw[idx];
-    if (next > primaryPeak) primaryPeak = next;
-    primaryBuckets[idx].push(item3);
-  }
-  let secondaryPeak = 0;
-  for (const item3 of secondaryEvents) {
-    if (item3.alignedTick < minTick || item3.alignedTick > maxTick) {
-      outOfViewSecondaryCount++;
-      continue;
-    }
-    const u = toU(item3.alignedTick);
-    const idx = Math.max(0, Math.min(binCount - 1, Math.floor(u * binCount)));
-    const next = ++secondaryRaw[idx];
-    if (next > secondaryPeak) secondaryPeak = next;
-    secondaryBuckets[idx].push(item3);
-  }
-  const primaryBins = primaryPeak > 0 ? primaryRaw.map((v) => v / primaryPeak) : primaryRaw;
-  const secondaryBins = secondaryPeak > 0 ? secondaryRaw.map((v) => v / secondaryPeak) : secondaryRaw;
-  const pickSamples = (bucket) => {
-    if (bucket.length === 0) return [];
-    const ranked2 = [...bucket].sort(
-      (a, b) => b.weight - a.weight || a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-    );
-    return ranked2.slice(0, 3).map((e) => ({
-      id: e.id,
-      title: e.title,
-      origTick: e.origTick,
-      alignedTick: e.alignedTick
-    }));
-  };
-  const bins = [];
-  for (let i = 0; i < binCount; i++) {
-    const startTick = Math.round(minTick + span * i / binCount);
-    const endTick = Math.round(minTick + span * (i + 1) / binCount);
-    const midTick = Math.round((startTick + endTick) / 2);
-    const secondaryOrigMidTick = Math.round(
-      anchorPivot + (midTick - anchorPivot) * effectiveTimeRate - offsetMinutes
-    );
-    bins.push({
-      binIndex: i,
-      startTick,
-      endTick,
-      midTick,
-      primaryCount: primaryRaw[i],
-      primarySamples: pickSamples(primaryBuckets[i]),
-      secondaryCount: secondaryRaw[i],
-      secondarySamples: pickSamples(secondaryBuckets[i]),
-      secondaryOrigMidTick
-    });
-  }
-  let overlapU = null;
-  let overlapPrimaryEvents = 0;
-  let overlapSecondaryEvents = 0;
-  if (primarySpan && secondaryAlignedSpan) {
-    const overlapLo = Math.max(primarySpan[0], secondaryAlignedSpan[0]);
-    const overlapHi = Math.min(primarySpan[1], secondaryAlignedSpan[1]);
-    if (overlapLo <= overlapHi) {
-      overlapU = toURange(overlapLo, overlapHi);
-      for (const item3 of primaryEvents) {
-        if (item3.alignedTick >= overlapLo && item3.alignedTick <= overlapHi) overlapPrimaryEvents++;
-      }
-      for (const item3 of secondaryEvents) {
-        if (item3.alignedTick >= overlapLo && item3.alignedTick <= overlapHi) overlapSecondaryEvents++;
-      }
-    }
-  }
-  return {
-    binCount,
-    viewMode,
-    minTick,
-    maxTick,
-    fullMinTick,
-    fullMaxTick,
-    focusMinTick,
-    focusMaxTick,
-    primaryBins,
-    secondaryBins,
-    bins,
-    primaryCount,
-    secondaryCount,
-    outOfViewPrimaryCount,
-    outOfViewSecondaryCount,
-    primarySpan,
-    primaryDenseSpan,
-    primaryDenseU: primaryDenseSpan ? toURange(primaryDenseSpan[0], primaryDenseSpan[1]) : null,
-    secondaryAlignedSpan,
-    secondaryDenseAlignedSpan,
-    secondaryDenseAlignedU: secondaryDenseAlignedSpan ? toURange(secondaryDenseAlignedSpan[0], secondaryDenseAlignedSpan[1]) : null,
-    secondaryOrigDenseSpan,
-    overlapU,
-    overlapPrimaryEvents,
-    overlapSecondaryEvents,
-    clockU: clockTick !== null ? toUOptional(clockTick) : null,
-    mergeU: mergeTick !== null ? toUOptional(mergeTick) : null,
-    effectiveTimeRate,
-    offsetMinutes,
-    anchorPivot
-  };
-}
-function summarizeWorldTimeSpan(loaded, opts) {
-  const origin = parseOriginLabel(loaded.pack.calendar?.origin_label);
-  const coverageStart = Number.isFinite(loaded.coverage.start) ? loaded.coverage.start : 0;
-  const coverageEnd = Number.isFinite(loaded.coverage.end) ? loaded.coverage.end : coverageStart;
-  const filterWorld = opts?.worldKey && opts?.convergence ? opts.worldKey : null;
-  const ticks = [];
-  for (const te of loaded.timeIndex) {
-    if (!Number.isFinite(te.lo)) continue;
-    if (isSyntheticConvergenceId(te.id)) continue;
-    if (filterWorld && worldKeyOfId(te.id, opts.convergence) !== filterWorld) continue;
-    ticks.push(te.lo);
-  }
-  ticks.sort((a, b) => a - b);
-  if (ticks.length === 0) {
-    return {
-      origin,
-      coverageStart,
-      coverageEnd,
-      eventCount: 0,
-      denseStart: null,
-      denseEnd: null,
-      denseCenter: null
-    };
-  }
-  if (ticks.length <= 2) {
-    const lo = ticks[0];
-    const hi = ticks[ticks.length - 1];
-    return {
-      origin,
-      coverageStart,
-      coverageEnd,
-      eventCount: ticks.length,
-      denseStart: lo,
-      denseEnd: hi,
-      denseCenter: Math.round((lo + hi) / 2)
-    };
-  }
-  const winSize = Math.max(2, Math.ceil(ticks.length * 0.75));
-  let bestLoIdx = 0;
-  let bestHiIdx = winSize - 1;
-  let bestSpan = ticks[bestHiIdx] - ticks[bestLoIdx];
-  for (let i = 1; i + winSize - 1 < ticks.length; i++) {
-    const j = i + winSize - 1;
-    const span = ticks[j] - ticks[i];
-    if (span <= bestSpan) {
-      bestSpan = span;
-      bestLoIdx = i;
-      bestHiIdx = j;
-    }
-  }
-  const gapLimit = Math.max(90 * DAY, Math.min(365 * DAY, Math.round(bestSpan * 0.35)));
-  while (bestLoIdx > 0 && ticks[bestLoIdx] - ticks[bestLoIdx - 1] <= gapLimit) {
-    bestLoIdx--;
-  }
-  while (bestHiIdx + 1 < ticks.length && ticks[bestHiIdx + 1] - ticks[bestHiIdx] <= gapLimit) {
-    bestHiIdx++;
-  }
-  const denseStart = ticks[bestLoIdx];
-  const denseEnd = ticks[bestHiIdx];
-  return {
-    origin,
-    coverageStart,
-    coverageEnd,
-    eventCount: ticks.length,
-    denseStart,
-    denseEnd,
-    denseCenter: Math.round((denseStart + denseEnd) / 2)
-  };
-}
-function detectCrossEraMismatch(primaryPack, secondaryPack, primarySpan, secondarySpan, opts) {
-  const thresholdDays = typeof opts?.thresholdDays === "number" && Number.isFinite(opts.thresholdDays) && opts.thresholdDays > 0 ? opts.thresholdDays : 365;
-  const hasClock = typeof opts?.primaryClockTick === "number" && Number.isFinite(opts.primaryClockTick);
-  const suggestedPrimaryTick = hasClock ? Math.round(opts.primaryClockTick) : primarySpan.denseStart ?? primarySpan.coverageStart;
-  const suggestedSecondaryTick = secondarySpan.denseStart ?? secondarySpan.coverageStart;
-  if (secondarySpan.denseStart === null || secondarySpan.denseEnd === null || secondarySpan.denseCenter === null) {
-    return {
-      mismatch: false,
-      gapDays: 0,
-      gapYears: 0,
-      suggestedPrimaryTick,
-      suggestedSecondaryTick
-    };
-  }
-  const sameOriginOffset = computeCalendarOffsetMinutes(primaryPack, secondaryPack, { mode: "same_origin" });
-  const mappedSubStart = secondarySpan.denseStart + sameOriginOffset;
-  const mappedSubEnd = secondarySpan.denseEnd + sameOriginOffset;
-  const mappedSubCenter = secondarySpan.denseCenter + sameOriginOffset;
-  let intervalDistDays;
-  let centerGapDays;
-  if (hasClock) {
-    const refTick = Math.round(opts.primaryClockTick);
-    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
-    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
-  } else if (primarySpan.denseStart !== null && primarySpan.denseEnd !== null && primarySpan.denseCenter !== null) {
-    intervalDistDays = primarySpan.denseEnd < mappedSubStart ? (mappedSubStart - primarySpan.denseEnd) / DAY : mappedSubEnd < primarySpan.denseStart ? (primarySpan.denseStart - mappedSubEnd) / DAY : 0;
-    centerGapDays = Math.abs(mappedSubCenter - primarySpan.denseCenter) / DAY;
-  } else {
-    const refTick = primarySpan.coverageStart;
-    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
-    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
-  }
-  const mismatch = intervalDistDays > thresholdDays;
-  const gapDays = Math.round(centerGapDays);
-  const rawYears = centerGapDays / 365.25;
-  const gapYears = rawYears >= 10 ? Math.round(rawYears) : Math.round(rawYears * 10) / 10;
-  return {
-    mismatch,
-    gapDays,
-    gapYears,
-    suggestedPrimaryTick,
-    suggestedSecondaryTick
-  };
-}
-var LINK_KINDS = /* @__PURE__ */ new Set(["full_merge", "bridge_portal", "high_tier_leak"]);
-var TIMINGS = /* @__PURE__ */ new Set(["past", "present", "future"]);
-var ALIGN_MODES = /* @__PURE__ */ new Set(["same_origin", "anchor_tick", "day_offset"]);
-function sanitizeCalendarAlign(raw2) {
-  if (!raw2 || typeof raw2 !== "object") return { mode: "same_origin" };
-  const o = raw2;
-  const mode = ALIGN_MODES.has(o.mode) ? o.mode : "same_origin";
-  const out = { mode };
-  if (typeof o.anchorPrimaryTick === "number" && Number.isFinite(o.anchorPrimaryTick)) {
-    out.anchorPrimaryTick = Math.round(o.anchorPrimaryTick);
-  }
-  if (typeof o.anchorSecondaryTick === "number" && Number.isFinite(o.anchorSecondaryTick)) {
-    out.anchorSecondaryTick = Math.round(o.anchorSecondaryTick);
-  }
-  if (typeof o.dayOffset === "number" && Number.isFinite(o.dayOffset)) {
-    out.dayOffset = o.dayOffset;
-  }
-  if (typeof o.offsetMinutes === "number" && Number.isFinite(o.offsetMinutes)) {
-    out.offsetMinutes = Math.round(o.offsetMinutes);
-  }
-  return out;
-}
-function sanitizeConvergenceConfig(raw2) {
-  if (!raw2 || typeof raw2 !== "object") return void 0;
-  const obj = raw2;
-  if (!Array.isArray(obj.worlds) || !obj.worlds.length) return void 0;
-  const usedKeys = /* @__PURE__ */ new Set();
-  const worlds = [];
-  let sawPrimary = false;
-  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_CONVERGENCE_WORLDS; i++) {
-    const item3 = obj.worlds[i];
-    if (!item3 || typeof item3 !== "object") continue;
-    const w = item3;
-    let isPrimary = Boolean(w.isPrimary);
-    if (isPrimary) {
-      if (sawPrimary) isPrimary = false;
-      else sawPrimary = true;
-    }
-    const rawKey = typeof w.worldKey === "string" ? w.worldKey.trim().toLowerCase() : "";
-    let worldKey;
-    if (isPrimary) {
-      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_PRIMARY_KEYS.has(rawKey) ? rawKey : "main";
-    } else {
-      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_SECONDARY_KEYS.has(rawKey) ? rawKey : normalizeWorldKey(rawKey || (typeof w.packId === "string" ? w.packId : ""), worlds.length + 1);
-    }
-    if (usedKeys.has(worldKey)) {
-      let n = worlds.length + 1;
-      let candidate2 = normalizeWorldKey(`w${n}`, n);
-      while (usedKeys.has(candidate2)) {
-        n++;
-        candidate2 = normalizeWorldKey(`w${n}`, n);
-      }
-      worldKey = candidate2;
-    }
-    usedKeys.add(worldKey);
-    const colorHex = typeof w.colorHex === "string" && HEX_COLOR_RE.test(w.colorHex.trim()) ? w.colorHex.trim() : DEFAULT_WORLD_COLORS[worlds.length % DEFAULT_WORLD_COLORS.length];
-    const label4 = typeof w.label === "string" && w.label.trim() ? w.label.trim() : worldKey;
-    const packId = typeof w.packId === "string" && w.packId.trim() ? w.packId.trim() : worldKey;
-    const packVersion = typeof w.packVersion === "string" && w.packVersion.trim() ? w.packVersion.trim() : "1.0.0";
-    const offsetMinutes = isPrimary ? 0 : typeof w.offsetMinutes === "number" && Number.isFinite(w.offsetMinutes) ? Math.round(w.offsetMinutes) : 0;
-    const calendarAlign = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : sanitizeCalendarAlign(w.calendarAlign);
-    const entry2 = {
-      worldKey,
-      isPrimary,
-      label: label4,
-      packId,
-      packVersion,
-      colorHex,
-      calendarAlign,
-      offsetMinutes
-    };
-    if (typeof w.packHash === "string" && w.packHash.trim()) entry2.packHash = w.packHash.trim();
-    if (typeof w.packFile === "string" && w.packFile.trim()) entry2.packFile = w.packFile.trim();
-    if (typeof w.timeRate === "number" && Number.isFinite(w.timeRate) && w.timeRate > 0) entry2.timeRate = w.timeRate;
-    if (typeof w.enteredAtTick === "number" && Number.isFinite(w.enteredAtTick)) entry2.enteredAtTick = Math.round(w.enteredAtTick);
-    if (typeof w.enteredAtMessageId === "string" && w.enteredAtMessageId.trim()) entry2.enteredAtMessageId = w.enteredAtMessageId.trim();
-    if (typeof w.splitAtTick === "number" && Number.isFinite(w.splitAtTick)) entry2.splitAtTick = Math.round(w.splitAtTick);
-    if (typeof w.mainFrameId === "string" && w.mainFrameId.trim()) entry2.mainFrameId = w.mainFrameId.trim();
-    if (typeof w.entityCount === "number" && Number.isFinite(w.entityCount) && w.entityCount >= 0) entry2.entityCount = Math.floor(w.entityCount);
-    if (typeof w.eventCount === "number" && Number.isFinite(w.eventCount) && w.eventCount >= 0) entry2.eventCount = Math.floor(w.eventCount);
-    worlds.push(entry2);
-  }
-  if (!worlds.length) return void 0;
-  if (!sawPrimary) {
-    worlds[0].isPrimary = true;
-    worlds[0].offsetMinutes = 0;
-  }
-  const pIdx = worlds.findIndex((w) => w.isPrimary);
-  if (pIdx > 0) {
-    const [p] = worlds.splice(pIdx, 1);
-    worlds.unshift(p);
-  }
-  const validWorldKeys = new Set(worlds.map((w) => w.worldKey));
-  const primaryKey = worlds[0].worldKey;
-  const links = [];
-  const seenLinkIds = /* @__PURE__ */ new Set();
-  if (Array.isArray(obj.links)) {
-    for (let i = 0; i < obj.links.length; i++) {
-      const item3 = obj.links[i];
-      if (!item3 || typeof item3 !== "object") continue;
-      const l = item3;
-      if (!LINK_KINDS.has(l.kind)) continue;
-      if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) continue;
-      const toWorldKey = typeof l.toWorldKey === "string" ? l.toWorldKey.trim() : "";
-      if (!toWorldKey || !validWorldKeys.has(toWorldKey)) continue;
-      const fromCandidate = typeof l.fromWorldKey === "string" && l.fromWorldKey.trim() ? l.fromWorldKey.trim() : primaryKey;
-      const fromWorldKey = validWorldKeys.has(fromCandidate) ? fromCandidate : primaryKey;
-      let id2 = typeof l.id === "string" && l.id.trim() ? l.id.trim() : `link_${i + 1}`;
-      if (seenLinkIds.has(id2)) id2 = `${id2}_${i + 1}`;
-      seenLinkIds.add(id2);
-      const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
-      const cleaned = {
-        id: id2,
-        kind: l.kind,
-        fromWorldKey,
-        toWorldKey,
-        timing: timing2,
-        atTick: Math.round(l.atTick)
-      };
-      if (typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0) {
-        cleaned.omenSpanMinutes = Math.round(l.omenSpanMinutes);
-      }
-      if (typeof l.title === "string" && l.title.trim()) cleaned.title = l.title.trim();
-      if (typeof l.description === "string" && l.description.trim()) cleaned.description = l.description.trim();
-      if (typeof l.eventId === "string" && l.eventId.trim()) cleaned.eventId = l.eventId.trim();
-      if (typeof l.omenEventId === "string" && l.omenEventId.trim()) cleaned.omenEventId = l.omenEventId.trim();
-      if (Array.isArray(l.anchors)) {
-        const anchors = [];
-        for (const a of l.anchors) {
-          if (!a || typeof a !== "object") continue;
-          const ao = a;
-          if (typeof ao.entityId !== "string" || !ao.entityId.trim()) continue;
-          const wk = typeof ao.worldKey === "string" && validWorldKeys.has(ao.worldKey.trim()) ? ao.worldKey.trim() : worldKeyOfId(ao.entityId.trim());
-          anchors.push({
-            worldKey: wk,
-            entityId: ao.entityId.trim(),
-            ...typeof ao.label === "string" && ao.label.trim() ? { label: ao.label.trim() } : {}
-          });
-        }
-        if (anchors.length) cleaned.anchors = anchors;
-      }
-      links.push(cleaned);
-    }
-  }
-  for (const w of worlds) {
-    if (w.isPrimary) {
-      if (w.timeRate !== void 0) w.timeRate = 1;
-      continue;
-    }
-    if (w.timeRate === void 0) continue;
-    const touching = links.filter((l) => l.toWorldKey === w.worldKey || l.fromWorldKey === w.worldKey);
-    const topo = touching.some((l) => l.kind === "full_merge") ? "full_merge" : touching.some((l) => l.kind === "bridge_portal") ? "bridge_portal" : touching.some((l) => l.kind === "high_tier_leak") ? "high_tier_leak" : "bridge_portal";
-    w.timeRate = computeEffectiveTimeRate(topo, w.timeRate);
-  }
-  let splitEvents;
-  if (obj.splitEvents && typeof obj.splitEvents === "object" && !Array.isArray(obj.splitEvents)) {
-    const entries = [];
-    for (const [k, v] of Object.entries(obj.splitEvents)) {
-      if (validWorldKeys.has(k) && typeof v === "string" && v.trim()) {
-        entries.push([k, v.trim()]);
-      }
-    }
-    if (entries.length) splitEvents = Object.fromEntries(entries);
-  }
-  const result = {
-    version: 1,
-    worlds,
-    links
-  };
-  if (splitEvents) result.splitEvents = splitEvents;
-  if (typeof obj.wovenAtTick === "number" && Number.isFinite(obj.wovenAtTick)) {
-    result.wovenAtTick = Math.round(obj.wovenAtTick);
-  }
-  if (typeof obj.midGameMerged === "boolean") {
-    result.midGameMerged = obj.midGameMerged;
-  }
-  return result;
-}
-function cleanSlug(raw2, fallback2) {
-  const s = String(raw2 || "").toLowerCase().replace(/[^a-z0-9_.-]/g, "_").replace(/_+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "");
-  return s || fallback2;
-}
-function mapPackTime(t2, mapTick) {
-  const orig = toTick(t2);
-  const mapped = mapTick(orig);
-  return mapped === orig ? { day: t2.day, minute: t2.minute } : fromTick(mapped);
-}
-function mapPackWhen(w, mapTick) {
-  if (w.precision === "unknown" || !w.earliest || !w.latest) {
-    return {
-      earliest: w.earliest ? mapPackTime(w.earliest, mapTick) : null,
-      latest: w.latest ? mapPackTime(w.latest, mapTick) : null,
-      precision: w.precision,
-      label: w.label,
-      basis: w.basis,
-      notes: w.notes
-    };
-  }
-  const lo = mapTick(toTick(w.earliest));
-  const hi = Math.max(lo, mapTick(toTick(w.latest)));
-  const earliest = fromTick(lo);
-  const latest2 = fromTick(hi);
-  const span = hi - lo;
-  let precision2 = w.precision;
-  if (span === 0) {
-    precision2 = "minute";
-  } else if (precision2 === "minute") {
-    precision2 = "range";
-  } else if (precision2 === "day" && (earliest.day !== latest2.day || earliest.minute !== 0 || latest2.minute !== 1439)) {
-    precision2 = "range";
-  } else if (precision2 === "part_of_day" && !(span > 0 && span < DAY)) {
-    precision2 = "range";
-  } else if (precision2 === "days" && span < DAY) {
-    precision2 = "range";
-  } else if (precision2 === "month" && span < 27 * DAY) {
-    precision2 = "range";
-  } else if (precision2 === "year" && span < 364 * DAY) {
-    precision2 = "range";
-  }
-  return {
-    earliest,
-    latest: latest2,
-    precision: precision2,
-    label: w.label,
-    basis: w.basis,
-    notes: w.notes
-  };
-}
-function remapVisibility2(v, mapEntityId2) {
-  if (!v) return void 0;
-  return {
-    mode: v.mode,
-    knower_ids: uniq(v.knower_ids.map(mapEntityId2))
-  };
-}
-function remapFactValueByType(valueType, val, mapEntityId2) {
-  if (valueType === "entity_ref") {
-    return typeof val === "string" ? mapEntityId2(val) : val;
-  }
-  if (valueType === "entity_set") {
-    if (Array.isArray(val)) return uniq(val.map((x) => typeof x === "string" ? mapEntityId2(x) : x));
-    return typeof val === "string" ? mapEntityId2(val) : val;
-  }
-  return Array.isArray(val) ? [...val] : val;
-}
-function remapEventSummary(ev, mapEntityId2) {
-  const rawSummary = ev.summary;
-  const structured = ev.sections && typeof ev.sections === "object" ? ev.sections : rawSummary && typeof rawSummary === "object" ? rawSummary : null;
-  if (!structured) {
-    return typeof ev.summary === "string" ? ev.summary : "";
-  }
-  const out = {};
-  if (structured.background !== void 0) out.background = structured.background;
-  if (structured.trigger !== void 0) out.trigger = structured.trigger;
-  if (structured.motives !== void 0) {
-    out.motives = structured.motives.map((m) => ({
-      who: m.who,
-      entity_ids: m.entity_ids.map(mapEntityId2),
-      motive: m.motive
-    }));
-  }
-  if (structured.course !== void 0) out.course = structured.course;
-  if (structured.result !== void 0) out.result = structured.result;
-  if (structured.aftermath !== void 0) out.aftermath = structured.aftermath;
-  if (structured.impact !== void 0) out.impact = structured.impact;
-  if (structured.note !== void 0) out.note = structured.note;
-  return out;
-}
-function originToLocalString(origin, atMinute) {
-  if (!origin) return null;
-  const yStr = origin.y < 0 ? `-${String(-origin.y).padStart(4, "0")}` : String(origin.y).padStart(4, "0");
-  const candidate2 = `${yStr}-${pad2(origin.m)}-${pad2(origin.d)} 00:00`;
-  return parseLocal(candidate2, atMinute) !== null ? candidate2 : null;
-}
-function hasRealCombat(pack2) {
-  return Boolean(pack2.combat && pack2.combat.none === void 0 && (pack2.combat.basis || pack2.combat.nodes?.length));
-}
-function defaultLinkTitle(kind, fromLabel, toLabel, zh) {
-  if (zh) {
-    if (kind === "full_merge") return `${fromLabel}\u4E0E${toLabel}\u5168\u9762\u5408\u6D41`;
-    if (kind === "bridge_portal") return `\u901A\u5F80${toLabel}\u7684\u8DE8\u754C\u901A\u9053\u5F00\u542F`;
-    return `\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u5F02\u8C61\u6E17\u900F`;
-  }
-  if (kind === "full_merge") return `Full convergence of ${fromLabel} and ${toLabel}`;
-  if (kind === "bridge_portal") return `Bridge portal opens to ${toLabel}`;
-  return `High-tier leak from ${toLabel}`;
-}
-function defaultLinkSummary(kind, fromLabel, toLabel, description, zh) {
-  const extra = description?.trim() ? zh ? ` ${description.trim()}` : ` ${description.trim()}` : "";
-  if (zh) {
-    if (kind === "full_merge") {
-      return {
-        trigger: `${fromLabel}\u4E0E${toLabel}\u7684\u65F6\u7A7A\u8FB9\u754C\u5230\u8FBE\u4E34\u754C\u70B9\u3002`,
-        course: `\u4E24\u65B9\u4E16\u754C\u7684\u5730\u7406\u3001\u4EBA\u7269\u4E0E\u6CD5\u5219\u53D1\u751F\u5168\u9762\u5408\u6D41\uFF0C\u539F\u672C\u5404\u81EA\u72EC\u7ACB\u7684\u5386\u53F2\u4ECE\u6B64\u5171\u4EAB\u540C\u4E00\u6761\u4E3B\u5E72\u3002${extra}`.trim(),
-        result: `${fromLabel}\u4E0E${toLabel}\u5B8C\u6210\u5408\u6D41\uFF0C\u8DE8\u754C\u5F80\u6765\u4E0E\u56E0\u679C\u76F8\u4E92\u4EA4\u7EC7\u3002`
-      };
-    }
-    if (kind === "bridge_portal") {
-      return {
-        trigger: `${fromLabel}\u4E0E${toLabel}\u4E4B\u95F4\u51FA\u73B0\u53EF\u901A\u884C\u7684\u754C\u57DF\u8282\u70B9\u3002`,
-        course: `\u4E00\u6761\u7A33\u5B9A\u7684\u8DE8\u754C\u901A\u9053\u5728\u4E24\u65B9\u4E16\u754C\u95F4\u67B6\u8BBE\u6210\u5F62\uFF0C\u53CC\u65B9\u4EBA\u7269\u4E0E\u60C5\u62A5\u53EF\u7ECF\u6B64\u5F80\u6765\u3002${extra}`.trim(),
-        result: `${fromLabel}\u4E0E${toLabel}\u5EFA\u7ACB\u8D77\u8DE8\u754C\u901A\u9053\uFF0C\u53CC\u65B9\u4E16\u754C\u4ECD\u4FDD\u6709\u5404\u81EA\u672C\u571F\u79E9\u5E8F\u3002`
-      };
-    }
-    return {
-      trigger: `${toLabel}\u7684\u9AD8\u4F4D\u529B\u91CF\u6CE2\u52A8\u7A7F\u900F\u4E86\u4E16\u754C\u5C4F\u969C\u3002`,
-      course: `\u5C11\u91CF\u9AD8\u9636\u5F02\u5E38\u73B0\u8C61\u3001\u7269\u4EF6\u6216\u4FE1\u606F\u4ECE${toLabel}\u6E17\u6F0F\u81F3${fromLabel}\uFF0C\u672A\u5F15\u53D1\u5168\u9762\u516C\u5F00\u5408\u6D41\u3002${extra}`.trim(),
-      result: `${fromLabel}\u51FA\u73B0\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u6E17\u900F\u75D5\u8FF9\uFF0C\u5C40\u90E8\u77E5\u60C5\u8005\u5F00\u59CB\u5BDF\u89C9\u5F02\u6837\u3002`
-    };
-  }
-  if (kind === "full_merge") {
-    return {
-      trigger: `The boundary between ${fromLabel} and ${toLabel} reaches its convergence threshold.`,
-      course: `Both worlds merge into one shared timeline, linking their places, people, and laws.${extra}`.trim(),
-      result: `${fromLabel} and ${toLabel} now run along a single combined worldline.`
-    };
-  }
-  if (kind === "bridge_portal") {
-    return {
-      trigger: `A navigable dimensional junction stabilizes between ${fromLabel} and ${toLabel}.`,
-      course: `A bridge portal connects ${fromLabel} and ${toLabel}, allowing crossing while each world keeps its local realm.${extra}`.trim(),
-      result: `Travel and contact between ${fromLabel} and ${toLabel} become possible through the portal.`
-    };
-  }
-  return {
-    trigger: `High-tier ripples from ${toLabel} bleed across the barrier into ${fromLabel}.`,
-    course: `Isolated high-tier anomalies, artifacts, or echoes leak from ${toLabel} into ${fromLabel} without a full merge.${extra}`.trim(),
-    result: `Subtle cross-world traces from ${toLabel} take root in ${fromLabel}.`
-  };
-}
-function weaveWorldPacks(inputs, links = [], opts) {
-  const err = (path2, message) => ({
-    ok: false,
-    errors: [{ level: "error", path: path2, message }],
-    warnings: []
-  });
-  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_CONVERGENCE_WORLDS) {
-    return err("/worlds", `Expected 1 to ${MAX_CONVERGENCE_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
-  }
-  for (let i = 0; i < inputs.length; i++) {
-    if (!inputs[i] || !inputs[i].pack || typeof inputs[i].pack !== "object") {
-      return err(`/worlds/${i}/pack`, "Missing pack object");
-    }
-  }
-  const primaries = inputs.filter((w) => w.isPrimary);
-  if (primaries.length !== 1) {
-    return err("/worlds", `Expected exactly 1 primary world (isPrimary: true), found ${primaries.length}`);
-  }
-  const orderedInputs = [
-    primaries[0],
-    ...inputs.filter((w) => !w.isPrimary)
-  ];
-  const usedWorldKeys = /* @__PURE__ */ new Set();
-  const resolvedWorlds = [];
-  const primaryPack = orderedInputs[0].pack;
-  const zh = /^zh/i.test(primaryPack.language || "zh-CN");
-  const seenHashes = /* @__PURE__ */ new Set();
-  const seenSourcePackIds = /* @__PURE__ */ new Set();
-  const seenNormLabels = /* @__PURE__ */ new Map();
-  const isMergedPackId = (pid) => pid.includes("__conv_");
-  if (opts?.existingWorlds?.length) {
-    for (const ew of opts.existingWorlds) {
-      if (!ew) continue;
-      const h = typeof ew.packHash === "string" ? ew.packHash.trim() : "";
-      if (h) seenHashes.add(h);
-      const pid = typeof ew.packId === "string" ? ew.packId.trim().toLowerCase() : "";
-      if (pid && !isMergedPackId(pid)) seenSourcePackIds.add(pid);
-      const nl = normalizeWorldTitle(ew.label || "");
-      if (nl && !seenNormLabels.has(nl)) seenNormLabels.set(nl, ew.label || ew.worldKey);
-    }
-  }
-  for (let i = 0; i < orderedInputs.length; i++) {
-    const inp = orderedInputs[i];
-    const isPrimary = i === 0;
-    const rawKey = typeof inp.worldKey === "string" ? inp.worldKey.trim() : "";
-    let worldKey;
-    if (isPrimary) {
-      if (!rawKey) {
-        worldKey = "main";
-      } else {
-        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_PRIMARY_KEYS.has(rawKey)) {
-          return err(`/worlds/${i}/worldKey`, `Invalid primary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "conv" or "cross"`);
-        }
-        worldKey = rawKey;
-      }
-    } else {
-      if (rawKey) {
-        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_SECONDARY_KEYS.has(rawKey)) {
-          return err(`/worlds/${i}/worldKey`, `Invalid secondary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "main", "conv" or "cross"`);
-        }
-        worldKey = rawKey;
-      } else {
-        let candidate2 = normalizeWorldKey(inp.pack.pack_id || inp.label || "", i + 1);
-        let suffix = i + 1;
-        while (usedWorldKeys.has(candidate2)) {
-          suffix++;
-          candidate2 = normalizeWorldKey(`w${suffix}`, suffix);
-        }
-        worldKey = candidate2;
-      }
-    }
-    if (usedWorldKeys.has(worldKey)) {
-      return err(`/worlds/${i}/worldKey`, `Duplicate worldKey "${worldKey}"`);
-    }
-    usedWorldKeys.add(worldKey);
-    const alignInput = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : inp.calendarAlign ? { ...inp.calendarAlign } : { mode: "same_origin" };
-    const offsetMinutes = isPrimary ? 0 : computeCalendarOffsetMinutes(primaryPack, inp.pack, alignInput);
-    const timeRate = 1;
-    const colorHex = inp.colorHex && HEX_COLOR_RE.test(inp.colorHex.trim()) ? inp.colorHex.trim() : DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
-    const label4 = (inp.label || inp.pack.title || worldKey).trim();
-    const normLabel = normalizeWorldTitle(label4);
-    const packHashTrim = typeof inp.packHash === "string" ? inp.packHash.trim() : "";
-    const sourcePackId = typeof inp.pack.pack_id === "string" ? inp.pack.pack_id.trim().toLowerCase() : "";
-    if (isPrimary) {
-      if (packHashTrim) seenHashes.add(packHashTrim);
-      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
-      if (normLabel && !seenNormLabels.has(normLabel)) seenNormLabels.set(normLabel, label4);
-    } else {
-      if (packHashTrim && seenHashes.has(packHashTrim)) {
-        return err(
-          `/worlds/${i}/packHash`,
-          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u76F8\u540C\u7684\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08\u8BE5\u4E16\u754C\u5305\u5DF2\u5B58\u5728\u4E8E\u672C\u5C40\u6216\u5DF2\u9009\u69FD\u4F4D\u4E2D\uFF09\u3002` : `Duplicate world pack "${label4}": this pack is already included.`
-        );
-      }
-      if (sourcePackId && !isMergedPackId(sourcePackId) && seenSourcePackIds.has(sourcePackId)) {
-        return err(
-          `/worlds/${i}/pack`,
-          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u6BCD\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08pack_id \u91CD\u590D\uFF1A${inp.pack.pack_id}\uFF09\u3002` : `Duplicate world pack_id "${inp.pack.pack_id}" for "${label4}".`
-        );
-      }
-      if (normLabel && seenNormLabels.has(normLabel)) {
-        return err(
-          `/worlds/${i}/label`,
-          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u540D\u4E16\u754C\u300C${label4}\u300D\uFF0C\u8BF7\u79FB\u9664\u91CD\u590D\u9879\u6216\u66F4\u6362\u5176\u4ED6\u4E16\u754C\u3002` : `Duplicate world title "${label4}": remove the duplicate or choose another world.`
-        );
-      }
-      if (packHashTrim) seenHashes.add(packHashTrim);
-      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
-      if (normLabel) seenNormLabels.set(normLabel, label4);
-    }
-    const mainFrameId = isPrimary ? void 0 : `w_${worldKey}__main_frame`;
-    resolvedWorlds.push({
-      input: inp,
-      worldKey,
-      isPrimary,
-      label: label4,
-      colorHex,
-      calendarAlign: { ...alignInput, offsetMinutes },
-      offsetMinutes,
-      timeRate,
-      anchorPivot: 0,
-      mainFrameId
-    });
-  }
-  const worldByKey = new Map(resolvedWorlds.map((w) => [w.worldKey, w]));
-  const primaryWorld = resolvedWorlds[0];
-  const inputLinks = Array.isArray(links) ? links : [];
-  for (let i = 0; i < inputLinks.length; i++) {
-    const l = inputLinks[i];
-    if (!l || typeof l !== "object") return err(`/links/${i}`, "Invalid convergence link entry");
-    if (!LINK_KINDS.has(l.kind)) return err(`/links/${i}/kind`, `Unknown convergence link kind "${String(l.kind)}"`);
-    if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) {
-      return err(`/links/${i}/atTick`, "Convergence link atTick must be a finite number");
-    }
-    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
-    const toKey = l.toWorldKey?.trim() || "";
-    if (!worldByKey.has(fromKey)) return err(`/links/${i}/fromWorldKey`, `Unknown fromWorldKey "${fromKey}"`);
-    if (!worldByKey.has(toKey)) return err(`/links/${i}/toWorldKey`, `Unknown toWorldKey "${toKey}"`);
-  }
-  for (const w of resolvedWorlds) {
-    if (w.isPrimary) {
-      w.timeRate = 1;
-      w.anchorPivot = toTick(primaryPack.coverage.start);
-      continue;
-    }
-    const touchingLinks = inputLinks.filter((l) => {
-      const fk = l.fromWorldKey?.trim() || primaryWorld.worldKey;
-      const tk = l.toWorldKey.trim();
-      return tk === w.worldKey || fk === w.worldKey;
-    });
-    const linkTopology = touchingLinks.some((l) => l.kind === "full_merge") ? "full_merge" : touchingLinks.some((l) => l.kind === "bridge_portal") ? "bridge_portal" : touchingLinks.some((l) => l.kind === "high_tier_leak") ? "high_tier_leak" : "bridge_portal";
-    w.timeRate = computeEffectiveTimeRate(linkTopology, w.input.timeRate);
-    const primaryTargetLink = touchingLinks.find((l) => l.toWorldKey.trim() === w.worldKey) ?? touchingLinks[0];
-    const mergeAtTick = primaryTargetLink ? Math.round(primaryTargetLink.atTick) : w.input.enteredAtTick;
-    w.anchorPivot = resolveAlignmentPivot(
-      primaryPack,
-      w.input.pack,
-      w.calendarAlign,
-      w.offsetMinutes,
-      mergeAtTick
-    );
-  }
-  const combatWorlds = resolvedWorlds.filter((w) => hasRealCombat(w.input.pack));
-  const mergedHasCombat = combatWorlds.length > 0;
-  const mergedSources = [];
-  const mergedSourceIds = /* @__PURE__ */ new Set();
-  const mergedPredicates = [];
-  const mergedPredById = /* @__PURE__ */ new Map();
-  const mergedEntities = [];
-  const mergedEntityById = /* @__PURE__ */ new Map();
-  const mergedInitialFacts = [];
-  const mergedArcs = [];
-  const mergedEvents = [];
-  const mergedEventIds = /* @__PURE__ */ new Set();
-  const mergedEdges = [];
-  const mergedEdgeIds = /* @__PURE__ */ new Set();
-  const mergedRelations = [];
-  const mergedIdentityLinks = [];
-  const mergedFrames = [];
-  const mergedSandboxHints = [];
-  let sawSandbox = false;
-  const mergedCombatNodes = [];
-  const mergedCombatLinks = [];
-  const idMaps = {};
-  const allCoverageStarts = [];
-  const allCoverageEnds = [];
-  for (const w of resolvedWorlds) {
-    const pack2 = w.input.pack;
-    const wk = w.worldKey;
-    const isP = w.isPrimary;
-    const offset2 = w.offsetMinutes;
-    const mapTick = isP ? (t2) => t2 : (t2) => mapSecondaryTick(t2, offset2, w.anchorPivot, w.timeRate);
-    allCoverageStarts.push(mapTick(toTick(pack2.coverage.start)));
-    allCoverageEnds.push(mapTick(toTick(pack2.coverage.end)));
-    const table = {
-      entities: {},
-      events: {},
-      predicates: {},
-      sources: {},
-      arcs: {},
-      frames: {},
-      combatNodes: {},
-      abilities: {}
-    };
-    const mapSourceId = (id2) => {
-      if (isP) return id2;
-      if (!table.sources[id2]) table.sources[id2] = prefixId(wk, id2, false);
-      return table.sources[id2];
-    };
-    const mapEntityId2 = (id2) => {
-      if (isP) return id2;
-      if (!table.entities[id2]) table.entities[id2] = prefixId(wk, id2, false);
-      return table.entities[id2];
-    };
-    const mapEventId = (id2) => {
-      if (isP) return id2;
-      if (!table.events[id2]) table.events[id2] = prefixId(wk, id2, false);
-      return table.events[id2];
-    };
-    const mapArcId = (id2) => {
-      if (isP) return id2;
-      if (!table.arcs[id2]) table.arcs[id2] = prefixId(wk, id2, false);
-      return table.arcs[id2];
-    };
-    const mapFrameId = (id2) => {
-      if (isP) return id2;
-      if (id2 === MAIN_FRAME) return w.mainFrameId;
-      if (!table.frames[id2]) table.frames[id2] = prefixId(wk, id2, false);
-      return table.frames[id2];
-    };
-    const mapCombatNodeId = (id2) => {
-      if (isP) return id2;
-      if (!table.combatNodes[id2]) table.combatNodes[id2] = prefixId(wk, id2, false);
-      return table.combatNodes[id2];
-    };
-    const mapAbilityId = (id2) => {
-      if (isP) return id2;
-      if (!table.abilities[id2]) table.abilities[id2] = prefixId(wk, id2, false);
-      return table.abilities[id2];
-    };
-    const secCombatNodeIds = new Set((pack2.combat?.nodes || []).map((n) => n.id));
-    const secAbilityIds = new Set(packAbilities(pack2).map((x) => x.ability.id));
-    const secFightingIds = new Set(packSetting(pack2).filter((x) => x.fighting).map((x) => x.owner));
-    const secEntityIdSet = new Set(pack2.entities.map((e) => e.id));
-    const mapCombatRef = (id2) => {
-      if (isP) return id2;
-      if (secCombatNodeIds.has(id2)) return mapCombatNodeId(id2);
-      if (secAbilityIds.has(id2)) return mapAbilityId(id2);
-      if (secFightingIds.has(id2)) return mapEntityId2(id2);
-      return mapCombatNodeId(id2);
-    };
-    for (const s of pack2.sources) {
-      const nid = mapSourceId(s.id);
-      if (!mergedSourceIds.has(nid)) {
-        mergedSourceIds.add(nid);
-        mergedSources.push({
-          id: nid,
-          title: s.title,
-          locator: s.locator,
-          kind: s.kind,
-          notes: s.notes
-        });
-      }
-    }
-    const predTypeByOrig = /* @__PURE__ */ new Map();
-    for (const p of pack2.predicates) {
-      predTypeByOrig.set(p.id, p.value_type);
-      const remappedAllowed = p.allowed_values ? p.allowed_values.map((v) => remapFactValueByType(p.value_type, v, mapEntityId2)) : void 0;
-      const existing = mergedPredById.get(p.id);
-      if (!existing) {
-        const cloned = {
-          id: p.id,
-          description: p.description,
-          value_type: p.value_type,
-          ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
-        };
-        mergedPredicates.push(cloned);
-        mergedPredById.set(cloned.id, cloned);
-        if (!isP) table.predicates[p.id] = p.id;
-      } else {
-        const sameType = existing.value_type === p.value_type;
-        const bothUnrestricted = !existing.allowed_values && !remappedAllowed;
-        const bothRestricted = Boolean(existing.allowed_values && remappedAllowed);
-        if (sameType && (bothUnrestricted || bothRestricted)) {
-          if (bothRestricted) {
-            const combined = [...existing.allowed_values];
-            for (const v of remappedAllowed) {
-              if (!combined.some((x) => valuesEqual(x, v))) combined.push(v);
-            }
-            existing.allowed_values = combined;
-          }
-          if (!isP) table.predicates[p.id] = existing.id;
-        } else {
-          const nid = prefixId(wk, p.id, false);
-          const namespaced = {
-            id: nid,
-            description: p.description,
-            value_type: p.value_type,
-            ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
-          };
-          mergedPredicates.push(namespaced);
-          mergedPredById.set(nid, namespaced);
-          table.predicates[p.id] = nid;
-        }
-      }
-    }
-    const mapPredId = (id2) => isP ? id2 : table.predicates[id2] ?? id2;
-    const remapFact = (f) => ({
-      entity_id: mapEntityId2(f.entity_id),
-      predicate: mapPredId(f.predicate),
-      value: remapFactValueByType(predTypeByOrig.get(f.predicate), f.value, mapEntityId2)
-    });
-    const remapOutcome = (o) => ({
-      ...o.op !== void 0 ? { op: o.op } : {},
-      entity_id: mapEntityId2(o.entity_id),
-      predicate: mapPredId(o.predicate),
-      value: remapFactValueByType(predTypeByOrig.get(o.predicate), o.value, mapEntityId2)
-    });
-    const remapUntil = (u) => {
-      if (u === "lasting") return "lasting";
-      if ("minutes" in u) {
-        const scaled = isP || w.timeRate === 1 ? u.minutes : Math.max(1, Math.round(u.minutes / w.timeRate));
-        return { minutes: scaled };
-      }
-      return { event: mapEventId(u.event) };
-    };
-    const remapEffect = (ef) => {
-      if (ef.op === "set") {
-        return {
-          op: "set",
-          fact: remapFact(ef.fact),
-          ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
-        };
-      }
-      if (ef.op === "unset") {
-        return {
-          op: "unset",
-          entity_id: mapEntityId2(ef.entity_id),
-          predicate: mapPredId(ef.predicate)
-        };
-      }
-      return {
-        op: ef.op,
-        entity_id: mapEntityId2(ef.entity_id),
-        predicate: mapPredId(ef.predicate),
-        value: remapFactValueByType(predTypeByOrig.get(ef.predicate), ef.value, mapEntityId2),
-        ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
-      };
-    };
-    const remapCondition = (c) => {
-      if ("all" in c) return { all: c.all.map(remapCondition) };
-      if ("any" in c) return { any: c.any.map(remapCondition) };
-      if ("not" in c) return { not: remapCondition(c.not) };
-      if ("fact" in c) return { fact: remapFact(c.fact) };
-      return { occurred: mapEventId(c.occurred) };
-    };
-    if (!isP && w.mainFrameId) {
-      const atTime = fromTick(mapTick(0));
-      const localDate = originToLocalString(parseOriginLabel(pack2.calendar?.origin_label), atTime.minute) || originToLocalString(parseOriginLabel(primaryPack.calendar?.origin_label), atTime.minute) || "2000-01-01 00:00";
-      const frameDisplayName = (pack2.calendar?.main_frame_name || w.label || pack2.title || wk).trim();
-      const origOriginLabel = pack2.calendar?.origin_label?.trim() || "";
-      mergedFrames.push({
-        id: w.mainFrameId,
-        name: frameDisplayName,
-        description: origOriginLabel ? zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\uFF08\u539F\u7EAA\u5E74\uFF1A${origOriginLabel}\uFF09\u3002` : `Local time frame of ${w.label} (origin: ${origOriginLabel}).` : zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\u3002` : `Local time frame of ${w.label}.`,
-        clock: {
-          kind: "linked",
-          at: atTime,
-          local: localDate,
-          rate: w.timeRate
-        },
-        ...pack2.calendar?.notes ? { notes: pack2.calendar.notes } : {}
-      });
-    }
-    for (const f of pack2.frames || []) {
-      const fid = isP ? f.id : mapFrameId(f.id);
-      if (f.clock.kind === "linked") {
-        const baseRate = f.clock.rate ?? 1;
-        const effectiveRate = isP ? f.clock.rate : baseRate * w.timeRate;
-        mergedFrames.push({
-          id: fid,
-          name: f.name,
-          description: f.description,
-          clock: {
-            kind: "linked",
-            at: mapPackTime(f.clock.at, mapTick),
-            local: f.clock.local,
-            ...effectiveRate !== void 0 ? { rate: effectiveRate } : {}
-          },
-          ...f.notes !== void 0 ? { notes: f.notes } : {}
-        });
-      } else {
-        mergedFrames.push({
-          id: fid,
-          name: f.name,
-          description: f.description,
-          clock: { kind: "unlinked", label: f.clock.label },
-          ...f.notes !== void 0 ? { notes: f.notes } : {}
-        });
-      }
-    }
-    const aspectOps = {
-      mapEventId,
-      mapEntityId: mapEntityId2,
-      mapSourceId,
-      mapCombatNodeId: mapCombatRef,
-      mapAbilityId,
-      ensureCombatStyleForPerson: mergedHasCombat
-    };
-    const remappedPlaceFrame = /* @__PURE__ */ new Map();
-    for (const e of pack2.entities) {
-      const eid = mapEntityId2(e.id);
-      let frameId;
-      if (e.frame_id !== void 0) {
-        frameId = mapFrameId(e.frame_id);
-      } else if (!isP && e.kind === "place" && w.mainFrameId) {
-        frameId = w.mainFrameId;
-      }
-      if (e.kind === "place" && frameId) {
-        remappedPlaceFrame.set(eid, frameId);
-      }
-      const remappedAspects = remapEntityAspects(e, aspectOps);
-      const nextEntity = {
-        id: eid,
-        name: e.name,
-        aliases: [...e.aliases],
-        kind: e.kind,
-        static_description: e.static_description,
-        source_refs: uniq(e.source_refs.map(mapSourceId)),
-        ...frameId !== void 0 ? { frame_id: frameId } : {},
-        ...remappedAspects ? { aspects: remappedAspects } : {}
-      };
-      mergedEntities.push(nextEntity);
-      mergedEntityById.set(eid, nextEntity);
-    }
-    for (const item3 of pack2.initial_state.facts) {
-      mergedInitialFacts.push({
-        fact: remapFact(item3.fact),
-        source_refs: uniq(item3.source_refs.map(mapSourceId)),
-        note: item3.note
-      });
-    }
-    for (const a of pack2.arcs) {
-      mergedArcs.push({
-        id: mapArcId(a.id),
-        title: a.title,
-        summary: a.summary,
-        event_ids: uniq(a.event_ids.map(mapEventId))
-      });
-    }
-    for (const ev of pack2.events) {
-      const evId = mapEventId(ev.id);
-      const locIds = uniq(ev.location_ids.map(mapEntityId2));
-      let frameId;
-      if (ev.frame_id !== void 0) {
-        frameId = mapFrameId(ev.frame_id);
-      } else if (!isP && w.mainFrameId) {
-        const placeFrames = uniq(locIds.map((l) => remappedPlaceFrame.get(l)).filter((x) => Boolean(x)));
-        frameId = placeFrames.length ? placeFrames[0] : w.mainFrameId;
-      }
-      const mappedWhen = mapPackWhen(ev.when, mapTick);
-      const mappedLo = mappedWhen.earliest ? toTick(mappedWhen.earliest) : null;
-      const mappedHi = mappedWhen.latest ? toTick(mappedWhen.latest) : null;
-      const nextEv = {
-        id: evId,
-        title: ev.title,
-        summary: remapEventSummary(ev, mapEntityId2),
-        classification: ev.classification,
-        required_description: ev.required_description,
-        when: mappedWhen,
-        entity_ids: uniq(ev.entity_ids.map(mapEntityId2)),
-        location_ids: locIds,
-        arc_id: ev.arc_id ? mapArcId(ev.arc_id) : null,
-        canonical_preconditions: remapCondition(ev.canonical_preconditions),
-        outcomes: ev.outcomes.map(remapOutcome),
-        canonical_effects: ev.canonical_effects.map(remapEffect),
-        visibility: remapVisibility2(ev.visibility, mapEntityId2),
-        participation: { offer: ev.participation.offer, hook: ev.participation.hook },
-        source_refs: uniq(ev.source_refs.map(mapSourceId)),
-        author_note: ev.author_note,
-        ...ev.cast !== void 0 ? {
-          cast: ev.cast.map((c) => {
-            let cTick = mapTick(toTick(c.at));
-            if (mappedLo !== null && cTick < mappedLo) cTick = mappedLo;
-            if (mappedHi !== null && cTick > mappedHi) cTick = mappedHi;
-            return {
-              entity_id: mapEntityId2(c.entity_id),
-              at: fromTick(cTick),
-              role: c.role
-            };
-          })
-        } : {},
-        ...frameId !== void 0 ? { frame_id: frameId } : {},
-        ...ev.review !== void 0 ? { review: ev.review } : {}
-      };
-      mergedEvents.push(nextEv);
-      mergedEventIds.add(evId);
-    }
-    for (const ed of pack2.edges) {
-      const edId = isP ? ed.id : prefixId(wk, ed.id, false);
-      mergedEdges.push({
-        id: edId,
-        from: mapEventId(ed.from),
-        to: mapEventId(ed.to),
-        relation: ed.relation,
-        basis: ed.basis,
-        source_refs: uniq(ed.source_refs.map(mapSourceId)),
-        note: ed.note
-      });
-      mergedEdgeIds.add(edId);
-    }
-    for (const r of pack2.relations || []) {
-      mergedRelations.push({
-        people: [mapEntityId2(r.people[0]), mapEntityId2(r.people[1])],
-        stages: r.stages.map((st) => ({
-          from_event: st.from_event ? mapEventId(st.from_event) : null,
-          ...st.why !== void 0 ? { why: st.why } : {},
-          bond: st.bond,
-          views: st.views.map((v) => ({
-            who: mapEntityId2(v.who),
-            ...v.address !== void 0 ? { address: deepClone(v.address) } : {},
-            sees: v.sees
-          })),
-          ...st.together !== void 0 ? { together: st.together } : {}
-        })),
-        source_refs: uniq(r.source_refs.map(mapSourceId))
-      });
-    }
-    for (const il of pack2.identity_links || []) {
-      mergedIdentityLinks.push({
-        people: [mapEntityId2(il.people[0]), mapEntityId2(il.people[1])],
-        mode: il.mode,
-        secrecy: il.secrecy,
-        knower_ids: uniq(il.knower_ids.map(mapEntityId2)),
-        ...il.note !== void 0 ? { note: il.note } : {},
-        ...il.source_refs !== void 0 ? { source_refs: uniq(il.source_refs.map(mapSourceId)) } : {}
-      });
-    }
-    if (pack2.sandbox) {
-      sawSandbox = true;
-      for (const h of pack2.sandbox.hints) {
-        if (mergedSandboxHints.length >= MAX_SANDBOX_HINTS) break;
-        mergedSandboxHints.push({
-          kind: h.kind,
-          title: h.title,
-          text: h.text,
-          condition: h.condition,
-          keys: [...h.keys],
-          knowers: h.knowers.map((k) => !isP && secEntityIdSet.has(k) ? mapEntityId2(k).slice(0, 120) : k),
-          source_refs: uniq(h.source_refs.map(mapSourceId))
-        });
-      }
-    }
-    if (hasRealCombat(pack2)) {
-      for (const n of pack2.combat.nodes || []) {
-        const vis = remapVisibility2(n.visibility, mapEntityId2);
-        const mappedNode = {
-          id: mapCombatNodeId(n.id),
-          kind: n.kind,
-          name: n.name,
-          gist: n.gist,
-          text: n.text,
-          ...n.parts !== void 0 ? {
-            parts: n.parts.map((p) => {
-              const pVis = remapVisibility2(p.visibility, mapEntityId2);
-              return {
-                part: p.part,
-                text: p.text,
-                ...pVis ? { visibility: pVis } : {}
-              };
-            })
-          } : {},
-          ...n.who !== void 0 ? { who: uniq(n.who.map(mapEntityId2)) } : {},
-          ...n.event_id !== void 0 ? { event_id: mapEventId(n.event_id) } : {},
-          ...n.hours !== void 0 ? { hours: { from: n.hours.from, to: n.hours.to } } : {},
-          ...n.frequency !== void 0 ? { frequency: n.frequency } : {},
-          ...vis ? { visibility: vis } : {},
-          source_refs: uniq(n.source_refs.map(mapSourceId)),
-          ...n.generated !== void 0 ? { generated: n.generated } : {}
-        };
-        mergedCombatNodes.push(mappedNode);
-      }
-      for (const cl of pack2.combat.links || []) {
-        const mappedLink = {
-          from: mapCombatRef(cl.from),
-          to: mapCombatRef(cl.to),
-          label: cl.label
-        };
-        mergedCombatLinks.push(mappedLink);
-      }
-    }
-    if (!isP) {
-      idMaps[wk] = table;
-    }
-  }
-  const splitWorlds = resolvedWorlds.filter(
-    (w) => typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick)
-  );
-  const needSynthTopology = inputLinks.length > 0 || splitWorlds.length > 0;
-  const ensureSynthSource = () => {
-    if (!mergedSourceIds.has(SYNTH_SOURCE_ID)) {
-      mergedSourceIds.add(SYNTH_SOURCE_ID);
-      mergedSources.push({
-        id: SYNTH_SOURCE_ID,
-        title: zh ? "\u591A\u4E16\u754C\u5408\u6210\u62D3\u6251" : "Multi-world convergence topology",
-        locator: "world-convergence",
-        kind: "editorial",
-        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u786E\u5B9A\u6027\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u6765\u6E90\u3002" : "Deterministically generated cross-world topology source."
-      });
-    }
-  };
-  const ensureSynthNexus = () => {
-    ensureSynthSource();
-    if (!mergedEntityById.has(SYNTH_NEXUS_ID)) {
-      const nexus = {
-        id: SYNTH_NEXUS_ID,
-        name: zh ? "\u8DE8\u754C\u6C47\u6D41\u67A2\u7EBD" : "Convergence Nexus",
-        aliases: [],
-        kind: "world",
-        static_description: zh ? "\u591A\u4E16\u754C\u4EA4\u6C47\u3001\u8DE8\u754C\u901A\u9053\u4E0E\u9AD8\u9636\u6E17\u900F\u7684\u62D3\u6251\u951A\u70B9\u3002" : "Topological anchor for multi-world junctions, portals, and leaks.",
-        source_refs: [SYNTH_SOURCE_ID]
-      };
-      mergedEntities.push(nexus);
-      mergedEntityById.set(SYNTH_NEXUS_ID, nexus);
-    }
-  };
-  const ensureSynthPredicate = () => {
-    if (!mergedPredById.has(SYNTH_CONVERGED_PRED)) {
-      const pred = {
-        id: SYNTH_CONVERGED_PRED,
-        description: zh ? "\u8DE8\u754C\u4EA4\u6C47\u8282\u70B9\u662F\u5426\u5DF2\u89E6\u53D1\u3002" : "Whether a cross-world convergence junction has activated.",
-        value_type: "boolean"
-      };
-      mergedPredicates.push(pred);
-      mergedPredById.set(SYNTH_CONVERGED_PRED, pred);
-    }
-  };
-  if (needSynthTopology) {
-    ensureSynthNexus();
-  }
-  const usedTitles = new Set(mergedEvents.map((e) => e.title.trim().toLowerCase()));
-  const uniqueTitle = (base2) => {
-    let candidate2 = base2.trim() || (zh ? "\u8DE8\u754C\u4EA4\u6C47" : "Convergence");
-    let n = 2;
-    while (usedTitles.has(candidate2.toLowerCase())) {
-      candidate2 = `${base2.trim()} #${n++}`;
-    }
-    usedTitles.add(candidate2.toLowerCase());
-    return candidate2;
-  };
-  const uniqueEventId = (base2) => {
-    let candidate2 = base2;
-    let n = 2;
-    while (mergedEventIds.has(candidate2)) {
-      candidate2 = `${base2}_${n++}`;
-    }
-    mergedEventIds.add(candidate2);
-    return candidate2;
-  };
-  const uniqueEdgeId = (base2) => {
-    let candidate2 = base2;
-    let n = 2;
-    while (mergedEdgeIds.has(candidate2)) {
-      candidate2 = `${base2}_${n++}`;
-    }
-    mergedEdgeIds.add(candidate2);
-    return candidate2;
-  };
-  const resolveAnchorEntity = (a) => {
-    if (mergedEntityById.has(a.entityId)) return a.entityId;
-    const w = worldByKey.get(a.worldKey);
-    if (w && !w.isPrimary) {
-      const prefixed = prefixId(w.worldKey, a.entityId, false);
-      if (mergedEntityById.has(prefixed)) return prefixed;
-    }
-    return null;
-  };
-  const configLinks = [];
-  const usedCleanLinkIds = /* @__PURE__ */ new Set();
-  for (let i = 0; i < inputLinks.length; i++) {
-    const l = inputLinks[i];
-    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
-    const toKey = l.toWorldKey.trim();
-    const fromWorld = worldByKey.get(fromKey);
-    const toWorld = worldByKey.get(toKey);
-    const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
-    const atTick = Math.round(l.atTick);
-    let cleanId = cleanSlug(l.id, `l${i + 1}`);
-    if (usedCleanLinkIds.has(cleanId)) {
-      cleanId = `${cleanId}_${i + 1}`;
-    }
-    usedCleanLinkIds.add(cleanId);
-    const resolvedAnchors = [];
-    const anchorEntityIds = [];
-    const anchorPlaceIds = [];
-    for (const a of l.anchors || []) {
-      const rid = resolveAnchorEntity(a);
-      if (!rid) continue;
-      resolvedAnchors.push({ worldKey: a.worldKey, entityId: rid, ...a.label ? { label: a.label } : {} });
-      anchorEntityIds.push(rid);
-      if (mergedEntityById.get(rid)?.kind === "place") anchorPlaceIds.push(rid);
-    }
-    const baseTitle2 = l.title?.trim() || defaultLinkTitle(l.kind, fromWorld.label, toWorld.label, zh);
-    const linkTitle = uniqueTitle(baseTitle2);
-    const linkEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}link_${cleanId}`);
-    const cls = l.kind === "full_merge" ? "HARD" : l.kind === "bridge_portal" ? timing2 === "past" || timing2 === "present" ? "HARD" : "SOFT" : "SOFT";
-    let omenEventId;
-    const omenSpan = typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0 ? Math.max(1, Math.round(l.omenSpanMinutes)) : 0;
-    if (omenSpan > 0) {
-      omenEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}omen_${cleanId}`);
-      const omenLo = atTick - omenSpan;
-      const omenHi = atTick;
-      const omenTitle = uniqueTitle(zh ? `${baseTitle2}\uFF08\u524D\u5146\uFF09` : `${baseTitle2} (Omen)`);
-      const omenEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
-      const omenLocations = uniq(anchorPlaceIds);
-      const omenSummary = zh ? {
-        trigger: `${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u754C\u57DF\u5C4F\u969C\u5F00\u59CB\u51FA\u73B0\u5F02\u52A8\u3002`,
-        course: `\u5728\u6B63\u5F0F\u4EA4\u6C47\u4E4B\u524D\uFF0C\u4E24\u65B9\u4E16\u754C\u4EA4\u754C\u5904\u6301\u7EED\u51FA\u73B0\u5F02\u5E38\u6CE2\u52A8\u4E0E\u524D\u5146\u666F\u8C61\uFF0C\u654F\u611F\u8005\u5DF2\u9690\u7EA6\u5BDF\u89C9\u3002`,
-        result: `\u5F02\u8C61\u9010\u6B65\u51DD\u805A\uFF0C\u6307\u5411\u5373\u5C06\u5230\u6765\u7684\u300C${linkTitle}\u300D\u3002`
-      } : {
-        trigger: `Dimensional stress builds between ${fromWorld.label} and ${toWorld.label}.`,
-        course: `Anomalies and early omens ripple across the boundary prior to "${linkTitle}".`,
-        result: `The signs converge toward the imminent junction.`
-      };
-      mergedEvents.push({
-        id: omenEventId,
-        title: omenTitle,
-        summary: omenSummary,
-        classification: "SOFT",
-        required_description: null,
-        when: {
-          earliest: fromTick(omenLo),
-          latest: fromTick(omenHi),
-          precision: "range",
-          label: zh ? `${baseTitle2}\u524D\u5146\u671F` : `Omen window before ${baseTitle2}`,
-          basis: "editorial",
-          notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u5F81\u5146\u7A97\u53E3\u3002" : "Omen window generated by world-convergence weaver."
-        },
-        entity_ids: omenEntities,
-        location_ids: omenLocations,
-        arc_id: null,
-        canonical_preconditions: { all: [] },
-        outcomes: [],
-        canonical_effects: [],
-        visibility: { mode: "public", knower_ids: [] },
-        participation: {
-          offer: "when_relevant",
-          hook: zh ? `\u7559\u610F${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u5F02\u8C61\u524D\u5146\u3002` : `Notice the early omens between ${fromWorld.label} and ${toWorld.label}.`
-        },
-        source_refs: [SYNTH_SOURCE_ID],
-        author_note: `convergence:omen:${l.kind}:${fromKey}->${toKey}`,
-        ...mergedFrames.length > 0 && omenLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
-      });
-      const edgeId = uniqueEdgeId(`${CONVERGENCE_SYNTH_PREFIX}edge_omen_${cleanId}`);
-      mergedEdges.push({
-        id: edgeId,
-        from: omenEventId,
-        to: linkEventId,
-        relation: "precedes",
-        basis: "editorial",
-        source_refs: [SYNTH_SOURCE_ID],
-        note: zh ? `\u524D\u5146\u7A97\u53E3\u9884\u793A\u5E76\u5BFC\u5F15\u300C${linkTitle}\u300D\u3002` : `Omen window precedes and foreshadows "${linkTitle}".`
-      });
-    }
-    const linkEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
-    const linkLocations = uniq(anchorPlaceIds);
-    const linkOutcomes = [];
-    const linkEffects = [];
-    let requiredDesc = null;
-    if (cls === "HARD") {
-      ensureSynthPredicate();
-      linkOutcomes.push({ entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true });
-      linkEffects.push({
-        op: "set",
-        fact: { entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true },
-        until: "lasting"
-      });
-      requiredDesc = zh ? `${linkTitle}\uFF08${fromWorld.label} \xD7 ${toWorld.label}\uFF09\u5728\u6B64\u523B\u6210\u4E3A\u65E2\u5B9A\u8DE8\u754C\u4E8B\u5B9E\u3002` : `${linkTitle} (${fromWorld.label} x ${toWorld.label}) activates as a fixed cross-world junction.`;
-    }
-    mergedEvents.push({
-      id: linkEventId,
-      title: linkTitle,
-      summary: defaultLinkSummary(l.kind, fromWorld.label, toWorld.label, l.description, zh),
-      classification: cls,
-      required_description: requiredDesc,
-      when: {
-        earliest: fromTick(atTick),
-        latest: fromTick(atTick),
-        precision: "minute",
-        label: linkTitle,
-        basis: "editorial",
-        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u3002" : "Cross-world junction generated by world-convergence weaver."
-      },
-      entity_ids: linkEntities,
-      location_ids: linkLocations,
-      arc_id: null,
-      canonical_preconditions: { all: [] },
-      outcomes: linkOutcomes,
-      canonical_effects: linkEffects,
-      visibility: { mode: "public", knower_ids: [] },
-      participation: {
-        offer: "when_relevant",
-        hook: zh ? `\u4EB2\u5386\u6216\u5E94\u5BF9\u300C${linkTitle}\u300D\u3002` : `Witness or respond to "${linkTitle}".`
-      },
-      source_refs: [SYNTH_SOURCE_ID],
-      author_note: `convergence:link:${l.kind}:${timing2}:${fromKey}->${toKey}`,
-      ...mergedFrames.length > 0 && linkLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
-    });
-    configLinks.push({
-      id: l.id?.trim() || cleanId,
-      kind: l.kind,
-      fromWorldKey: fromKey,
-      toWorldKey: toKey,
-      timing: timing2,
-      atTick,
-      ...omenSpan > 0 ? { omenSpanMinutes: omenSpan } : {},
-      title: linkTitle,
-      ...l.description?.trim() ? { description: l.description.trim() } : {},
-      ...resolvedAnchors.length ? { anchors: resolvedAnchors } : {},
-      eventId: linkEventId,
-      ...omenEventId ? { omenEventId } : {}
-    });
-  }
-  const splitEvents = {};
-  for (const w of splitWorlds) {
-    const atTick = Math.round(w.input.splitAtTick);
-    const splitId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}split_${w.worldKey}`);
-    const splitTitle = uniqueTitle(zh ? `${w.label}\u4E16\u754C\u5206\u53C9\u5206\u79BB` : `${w.label} world split`);
-    mergedEvents.push({
-      id: splitId,
-      title: splitTitle,
-      summary: zh ? {
-        trigger: `${w.label}\u4E0E\u4E3B\u5E72\u4E4B\u95F4\u7684\u8DE8\u754C\u8FDE\u63A5\u5F00\u59CB\u677E\u52A8\u6536\u7F29\u3002`,
-        course: `${w.label}\u7684\u65F6\u7A7A\u8F68\u8FF9\u5728\u6B64\u523B\u4E0E\u5171\u4EAB\u4E3B\u5E72\u5206\u53C9\uFF0C\u5404\u81EA\u6062\u590D\u76F8\u5BF9\u72EC\u7ACB\u6F14\u8FDB\u3002`,
-        result: `${w.label}\u5F62\u6210\u72EC\u7ACB\u5206\u53C9\u70B9\uFF0C\u65E2\u6709\u8DE8\u754C\u5F71\u54CD\u4ECD\u4FDD\u7559\u5728\u53CC\u65B9\u5386\u53F2\u4E2D\u3002`
-      } : {
-        trigger: `The cross-world bond holding ${w.label} to the shared trunk weakens.`,
-        course: `${w.label} diverges from the combined timeline at this junction.`,
-        result: `${w.label} branches onto its own path while prior cross-world consequences remain.`
-      },
-      classification: "SOFT",
-      required_description: null,
-      when: {
-        earliest: fromTick(atTick),
-        latest: fromTick(atTick),
-        precision: "minute",
-        label: splitTitle,
-        basis: "editorial",
-        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u4E16\u754C\u5206\u53C9\u70B9\u3002" : "World split point generated by world-convergence weaver."
-      },
-      entity_ids: [SYNTH_NEXUS_ID],
-      location_ids: [],
-      arc_id: null,
-      canonical_preconditions: { all: [] },
-      outcomes: [],
-      canonical_effects: [],
-      visibility: { mode: "public", knower_ids: [] },
-      participation: {
-        offer: "when_relevant",
-        hook: zh ? `\u5728${w.label}\u5206\u53C9\u5206\u79BB\u524D\u505A\u51FA\u6289\u62E9\u3002` : `Act before ${w.label} splits away.`
-      },
-      source_refs: [SYNTH_SOURCE_ID],
-      author_note: `convergence:split:${w.worldKey}`
-    });
-    splitEvents[w.worldKey] = splitId;
-  }
-  let minEventLo = Infinity;
-  let maxEventHi = -Infinity;
-  for (const ev of mergedEvents) {
-    if (ev.when.earliest && ev.when.latest) {
-      const lo = toTick(ev.when.earliest);
-      const hi = toTick(ev.when.latest);
-      if (lo < minEventLo) minEventLo = lo;
-      if (hi > maxEventHi) maxEventHi = hi;
-    }
-  }
-  const covStartTick = Math.min(
-    ...allCoverageStarts,
-    ...Number.isFinite(minEventLo) ? [minEventLo - 1] : []
-  );
-  const covEndTick = Math.max(
-    ...allCoverageEnds,
-    ...Number.isFinite(maxEventHi) ? [maxEventHi] : [],
-    covStartTick
-  );
-  const unifiedStart = fromTick(covStartTick);
-  const unifiedEnd = fromTick(covEndTick);
-  let mergedCombat;
-  if (!mergedHasCombat) {
-    const reasons = uniq(resolvedWorlds.map((w) => w.input.pack.combat?.none?.trim()).filter((x) => Boolean(x)));
-    mergedCombat = {
-      none: reasons.join(" / ") || (zh ? "\u672C\u4E16\u754C\u5408\u96C6\u65E0\u9700\u8981\u88C1\u5B9A\u7684\u6218\u6597\u3002" : "No combat requiring adjudication in this woven pack.")
-    };
-  } else {
-    const basisList = uniq(
-      combatWorlds.map((w) => {
-        const b = w.input.pack.combat.basis?.trim() || "";
-        return combatWorlds.length > 1 && b ? `[${w.label}] ${b}` : b;
-      }).filter(Boolean)
-    );
-    mergedCombat = {
-      basis: basisList.join(zh ? "\uFF1B" : "; ") || (zh ? "\u6309\u5404\u53C2\u4E0E\u4E16\u754C\u65E2\u6709\u89C4\u5219\u5171\u540C\u88C1\u5B9A\u3002" : "Judged under the combined combat rules of participating worlds."),
-      nodes: mergedCombatNodes,
-      ...mergedCombatLinks.length ? { links: mergedCombatLinks } : {}
-    };
-  }
-  const secondaryWorlds = resolvedWorlds.slice(1);
-  const basePackId = primaryPack.pack_id.replace(/__conv_[a-z0-9_]+$/, "");
-  const mergedPackId = secondaryWorlds.length ? cleanSlug(`${basePackId}__conv_${secondaryWorlds.map((w) => w.worldKey).join("_")}`, primaryPack.pack_id) : primaryPack.pack_id;
-  const safePackId = PACK_ID_RE.test(mergedPackId) ? mergedPackId : `w_${mergedPackId}`;
-  const mergedTitle = secondaryWorlds.length ? `${primaryWorld.label} \xD7 ${secondaryWorlds.map((w) => w.label).join(" \xD7 ")}` : primaryPack.title;
-  const mergedDescription = secondaryWorlds.length ? zh ? `${primaryPack.description}\uFF08\u591A\u4E16\u754C\u5408\u6210\uFF1A${resolvedWorlds.map((w) => w.label).join(" + ")}\uFF09` : `${primaryPack.description} (Multi-world convergence: ${resolvedWorlds.map((w) => w.label).join(" + ")})` : primaryPack.description;
-  const calendar = {
-    system: "relative_day",
-    origin_label: primaryPack.calendar.origin_label,
-    day_length_minutes: 1440,
-    time_zone_label: primaryPack.calendar.time_zone_label,
-    notes: primaryPack.calendar.notes,
-    ...primaryPack.calendar.main_frame_name ? { main_frame_name: primaryPack.calendar.main_frame_name } : mergedFrames.length > 0 && primaryWorld.label ? { main_frame_name: primaryWorld.label } : {}
-  };
-  const authoredPack = {
-    ...primaryPack.$schema ? { $schema: primaryPack.$schema } : {},
-    schema_version: "2.0.0",
-    pack_id: safePackId,
-    pack_version: primaryPack.pack_version || "1.0.0",
-    title: mergedTitle,
-    language: primaryPack.language || "zh-CN",
-    description: mergedDescription,
-    calendar,
-    ...mergedFrames.length ? { frames: mergedFrames } : {},
-    coverage: {
-      start: unifiedStart,
-      end: unifiedEnd,
-      notes: primaryPack.coverage.notes || ""
-    },
-    sources: mergedSources,
-    predicates: mergedPredicates,
-    entities: mergedEntities,
-    initial_state: {
-      at: { ...unifiedStart },
-      facts: mergedInitialFacts
-    },
-    arcs: mergedArcs,
-    events: mergedEvents,
-    edges: mergedEdges,
-    ...mergedRelations.length ? { relations: mergedRelations } : {},
-    ...mergedIdentityLinks.length ? { identity_links: mergedIdentityLinks } : {},
-    ...sawSandbox ? { sandbox: { hints: mergedSandboxHints } } : {},
-    combat: mergedCombat
-  };
-  const config = {
-    version: 1,
-    worlds: resolvedWorlds.map((w) => ({
-      worldKey: w.worldKey,
-      isPrimary: w.isPrimary,
-      label: w.label,
-      packId: w.input.pack.pack_id,
-      packVersion: w.input.pack.pack_version,
-      ...w.input.packHash ? { packHash: w.input.packHash } : {},
-      ...w.input.packFile ? { packFile: w.input.packFile } : {},
-      colorHex: w.colorHex,
-      calendarAlign: w.calendarAlign,
-      offsetMinutes: w.offsetMinutes,
-      timeRate: w.timeRate,
-      ...typeof w.input.enteredAtTick === "number" && Number.isFinite(w.input.enteredAtTick) ? { enteredAtTick: Math.round(w.input.enteredAtTick) } : {},
-      ...typeof w.input.enteredAtMessageId === "string" && w.input.enteredAtMessageId.trim() ? { enteredAtMessageId: w.input.enteredAtMessageId.trim() } : {},
-      ...typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick) ? { splitAtTick: Math.round(w.input.splitAtTick) } : {},
-      ...w.mainFrameId ? { mainFrameId: w.mainFrameId } : {},
-      entityCount: w.input.pack.entities.length,
-      eventCount: w.input.pack.events.length
-    })),
-    links: configLinks,
-    ...Object.keys(splitEvents).length ? { splitEvents } : {}
-  };
-  const packText = JSON.stringify(authoredPack);
-  const validation = validatePackText(packText);
-  if (!validation.ok || !validation.loaded) {
-    return {
-      ok: false,
-      packText,
-      config,
-      errors: validation.errors,
-      warnings: validation.warnings,
-      idMaps
-    };
-  }
-  return {
-    ok: true,
-    pack: validation.loaded.pack,
-    packText,
-    loaded: validation.loaded,
-    config,
-    errors: [],
-    warnings: validation.warnings,
-    idMaps
-  };
-}
-function planMidGamePreMergeRecords(mergedLoaded, worldKey, startTick, mergeTick) {
-  if (!worldKey || RESERVED_SECONDARY_KEYS.has(worldKey)) return [];
-  if (!Number.isFinite(startTick) || !Number.isFinite(mergeTick) || mergeTick <= startTick) return [];
-  const boot = buildBootstrap(mergedLoaded, startTick);
-  const scratch = reduce(
-    mergedLoaded,
-    boot.records.map((r, i) => ({
-      ...r,
-      sequence: i + 1,
-      branchId: "premerge",
-      commitId: "premerge"
-    }))
-  );
-  let seq = boot.records.length;
-  const out = [];
-  for (const t2 of mergedLoaded.timeIndex) {
-    const parsed = parseWorldPrefix(t2.id);
-    if (!parsed || parsed.synthetic || parsed.worldKey !== worldKey) continue;
-    if (isDue(t2, startTick) || !isDue(t2, mergeTick)) continue;
-    if (scratch.dispositions.has(t2.id)) continue;
-    const ev = mergedLoaded.events.get(t2.id);
-    if (!ev) continue;
-    const when2 = {
-      lo: t2.lo,
-      hi: t2.hi,
-      precision: t2.lo === t2.hi ? "minute" : "range"
-    };
-    const prop = adjudicateDefault(mergedLoaded, scratch, { event: ev, lo: t2.lo, hi: t2.hi }, when2, "bootstrap", "strict");
-    let rec = prop.record;
-    const detRecId = `rec_conv_${worldKey}_${ev.id}`;
-    const detOccId = `occ_conv_${worldKey}_${ev.id}`;
-    if (!rec && ev.classification === "HARD") {
-      const deltas = effectsToDeltas(ev.canonical_effects);
-      rec = {
-        recordId: detRecId,
-        kind: "canon_occurrence",
-        storyTime: when2,
-        sourceRefs: [],
-        factsSetOrUnset: deltas,
-        eventOccurrenceIds: [detOccId],
-        occurrences: [
-          {
-            occurrenceId: detOccId,
-            title: ev.title,
-            account: ev.summary,
-            actors: ev.entity_ids,
-            affected: ev.entity_ids,
-            locations: ev.location_ids,
-            time: when2,
-            outcome: deltas,
-            causes: [],
-            refPhrases: [ev.title],
-            packEventId: ev.id,
-            origin: "bootstrap",
-            visibility: ev.visibility
-          }
-        ],
-        visibility: ev.visibility,
-        summary: `${ev.title}: HARD baseline occurrence prior to merge`,
-        evidenceKind: "bootstrap",
-        packEventId: ev.id,
-        disposition: "occurred",
-        dispositionReason: "HARD secondary-world event due prior to mid-game merge (deterministic pre-merge)"
-      };
-    }
-    if (!rec) continue;
-    rec.recordId = detRecId;
-    if (rec.occurrences?.length) {
-      rec.occurrences = rec.occurrences.map((o, idx) => ({
-        ...o,
-        occurrenceId: idx === 0 ? detOccId : `${detOccId}_${idx}`
-      }));
-      rec.eventOccurrenceIds = rec.occurrences.map((o) => o.occurrenceId);
-    }
-    rec.evidenceKind = "bootstrap";
-    rec.summary = "[pre-merge] " + rec.summary;
-    out.push(rec);
-    applyRecord(scratch, {
-      ...rec,
-      sequence: ++seq,
-      branchId: "premerge",
-      commitId: "premerge"
-    });
-  }
-  return out;
 }
 
 // src/core/domain/world-ripples.ts
@@ -80564,20 +81037,20 @@ function buildCommunityGraph(input2) {
         const p = getPair(primaryPlayerId, targetId);
         if (!p) continue;
         const aff = Number.isFinite(item3.affinity) ? item3.affinity : 0;
-        const tr4 = Number.isFinite(item3.trust) ? item3.trust : 0;
+        const tr5 = Number.isFinite(item3.trust) ? item3.trust : 0;
         const bondStr = String(item3.bond || "").trim();
         if (!activeStoryRelPairs.has(key2) && bondStr) {
           applyBondToPair(p, bondStr, 1);
         }
-        if (aff <= -15 || tr4 <= -15) {
-          const panelNeg = Math.min(2.5, (Math.max(0, -aff) + Math.max(0, -tr4)) / 40);
+        if (aff <= -15 || tr5 <= -15) {
+          const panelNeg = Math.min(2.5, (Math.max(0, -aff) + Math.max(0, -tr5)) / 40);
           p.neg += Math.max(0.35, panelNeg);
           if (!p.negLabel) {
             p.negLabel = !isNeutralOrEmpty(bondStr) ? bondStr : "\u654C\u610F/\u6212\u5907";
             p.negSource = "relation";
           }
-        } else if (aff >= 25 && tr4 >= 15 && p.neg === 0 && (!isNeutralOrEmpty(bondStr) || aff >= 40 && tr4 >= 30)) {
-          const panelPos = Math.min(1.5, (aff + tr4) / 2 / 60);
+        } else if (aff >= 25 && tr5 >= 15 && p.neg === 0 && (!isNeutralOrEmpty(bondStr) || aff >= 40 && tr5 >= 30)) {
+          const panelPos = Math.min(1.5, (aff + tr5) / 2 / 60);
           p.directPos += panelPos;
           if (!p.posLabel && !isNeutralOrEmpty(bondStr)) {
             p.posLabel = bondStr;
@@ -87011,14 +87484,14 @@ function buildFloorClockMap(manifest, state3, replay2, startTick) {
     if (unattributedResets.length && unattrIdx < unattributedResets.length) {
       const upperSeq = floorRecs.length ? floorRecs[0].sequence : nextFloorMinSeq?.[i];
       while (unattrIdx < unattributedResets.length) {
-        const tr4 = unattributedResets[unattrIdx];
-        if (tr4.sequence <= prevSeq) {
+        const tr5 = unattributedResets[unattrIdx];
+        if (tr5.sequence <= prevSeq) {
           unattrIdx++;
           continue;
         }
-        if (upperSeq !== void 0 && tr4.sequence >= upperSeq) break;
-        prevTick = resetTargetTickOf(tr4);
-        prevSeq = tr4.sequence;
+        if (upperSeq !== void 0 && tr5.sequence >= upperSeq) break;
+        prevTick = resetTargetTickOf(tr5);
+        prevSeq = tr5.sequence;
         unattrIdx++;
       }
     }
@@ -90925,9 +91398,9 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const c = this.campaign();
     if (!c) return [];
     const excluded = this.excludedEpochMessageIds();
-    const tr4 = this.host.readTranscript().filter((e) => e.role !== "system");
-    const i = tr4.findIndex((e) => e.messageId === entry2.messageId);
-    const prev = (i < 0 ? tr4 : tr4.slice(0, i)).reverse().find((e) => e.role === "gm" && (!excluded || !excluded.has(e.messageId)));
+    const tr5 = this.host.readTranscript().filter((e) => e.role !== "system");
+    const i = tr5.findIndex((e) => e.messageId === entry2.messageId);
+    const prev = (i < 0 ? tr5 : tr5.slice(0, i)).reverse().find((e) => e.role === "gm" && (!excluded || !excluded.has(e.messageId)));
     return prev ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prev))[0], index)?.present?.filter((id2) => index.entityExists(id2)) || [] : [];
   }
   /** What an interpretation was validated against: the state before its message, and what the earlier messages had
@@ -95526,7 +95999,7 @@ ${lines2.join("\n")}`;
     });
   }
   async setOriginalOrder(order, expected) {
-    if (!expected.originalLine?.length) throw Error("\u8BF7\u5148\u5728\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u4FDD\u5B58\u539F\u4F5C\u53C2\u8003\u3002");
+    if (!expected.originalLine?.length) throw Error("\u8BF7\u5148\u5728\u4E16\u754C\u4E66\u89E3\u6790\u4FDD\u5B58\u539F\u4F5C\u53C2\u8003\u3002");
     await this.setOriginalLine(expected.originalLine, expected, void 0, order);
   }
   async setOriginalLine(rows, expected, omissions, order) {
@@ -104291,7 +104764,7 @@ function downloadPack(title3, text2) {
 var cardId = /^[a-f0-9]{64}$/;
 var digest2 = (v) => sha256(JSON.stringify(v));
 var size = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
-var stale3 = "\u53E6\u4E00\u53F0\u8BBE\u5907\u5DF2\u66F4\u65B0\u8FDB\u5EA6\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u89E3\u6790\u4E2D\u5FC3\u540C\u6B65\u3002\u6CA1\u6709\u8986\u76D6\u4EFB\u4F55\u7248\u672C\u3002";
+var stale3 = "\u53E6\u4E00\u53F0\u8BBE\u5907\u5DF2\u66F4\u65B0\u8FDB\u5EA6\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u4E16\u754C\u4E66\u89E3\u6790\u540C\u6B65\u3002\u6CA1\u6709\u8986\u76D6\u4EFB\u4F55\u7248\u672C\u3002";
 var offline = "\u65E0\u6CD5\u6838\u5BF9\u6570\u636E\u5E93\u8FDB\u5EA6\u3002\u5DF2\u505C\u6B62\u6D3E\u53D1\uFF0C\u8BF7\u68C0\u67E5\u9152\u9986\u8FDE\u63A5\u540E\u91CD\u65B0\u540C\u6B65\u3002";
 var messages = { stale: stale3, busy: "\u53E6\u4E00\u53F0\u8BBE\u5907\u6B63\u5728\u89E3\u6790\u8FD9\u5F20\u5361\uFF0C\u8BF7\u7B49\u5F85\u4EFB\u52A1\u7ED3\u675F\u3002", expired: "\u672C\u673A\u7684\u4EFB\u52A1\u9501\u5DF2\u5931\u6548\uFF0C\u505C\u6B62\u6D3E\u53D1\u3002\u8BF7\u91CD\u65B0\u540C\u6B65\u3002", uncertain: "\u6709\u4E0A\u6B21\u672A\u6536\u5230\u56DE\u6267\u7684\u8BF7\u6C42\uFF0C\u8BF7\u5148\u6838\u5B9E\u3002", credential: "\u8BBE\u7F6E\u4E2D\u53EF\u80FD\u6709\u5BC6\u94A5\uFF0C\u5DF2\u505C\u6B62\u4E0A\u4F20\u3002\u8BF7\u79FB\u9664\u540E\u518D\u8BD5\u3002", size: "\u5355\u4E2A\u540C\u6B65\u9879\u76EE\u8FC7\u5927\uFF0C\u5DF2\u4FDD\u7559\u672C\u673A\u6570\u636E\u3002", invalid: "\u6570\u636E\u5E93\u672A\u63A5\u53D7\u8FD9\u4E00\u9879\uFF0C\u539F\u4EF6\u4ECD\u5728\u672C\u673A\u3002" };
 function check(owner) {
@@ -108782,7 +109255,7 @@ var PRIMARY_WORKSPACE_ITEMS = [
   { id: "inspector", zh: "\u68C0\u67E5\u9762\u677F", en: "Inspector", requiresEnabled: true },
   { id: "assets", zh: "\u8D44\u4EA7\u8D26\u672C", en: "Assets", requiresEnabled: true },
   { id: "monitor", zh: "\u8FD0\u884C\u76D1\u63A7", en: "Monitor", requiresEnabled: false },
-  { id: "atlas", zh: "\u89E3\u6790\u4E2D\u5FC3", en: "Atlas", requiresEnabled: false }
+  { id: "atlas", zh: "\u4E16\u754C\u4E66\u89E3\u6790", en: "Worldbook Atlas", requiresEnabled: false }
 ];
 var MORE_WORKSPACE_ITEMS = [
   { id: "checkup", zh: "\u4E00\u952E\u4F53\u68C0", en: "Checkup", requiresEnabled: false },
@@ -108831,18 +109304,18 @@ function ensureGlobalDismissListeners() {
     closeAllMoreMenus();
   }, true);
 }
-function itemLabel(item3, isEn2) {
-  return isEn2 ? item3.en : item3.zh;
+function itemLabel(item3, isEn3) {
+  return isEn3 ? item3.en : item3.zh;
 }
 function isTargetAllowed(item3, enabled2) {
   return !item3.requiresEnabled || enabled2;
 }
 function renderWorkspaceNavHtml(current, enabled2) {
-  const isEn2 = getLang() === "en";
-  const navAria = isEn2 ? "Switch workspace" : "\u5207\u6362\u5DE5\u4F5C\u53F0";
-  const moreLabel = isEn2 ? "More \u25BE" : "\u66F4\u591A \u25BE";
-  const moreGroupLabel = isEn2 ? "More tools" : "\u66F4\u591A\u5DE5\u5177";
-  const disabledTitle = isEn2 ? "Available after enabling this chat" : "\u542F\u7528\u672C\u5C40\u540E\u53EF\u7528";
+  const isEn3 = getLang() === "en";
+  const navAria = isEn3 ? "Switch workspace" : "\u5207\u6362\u5DE5\u4F5C\u53F0";
+  const moreLabel = isEn3 ? "More \u25BE" : "\u66F4\u591A \u25BE";
+  const moreGroupLabel = isEn3 ? "More tools" : "\u66F4\u591A\u5DE5\u5177";
+  const disabledTitle = isEn3 ? "Available after enabling this chat" : "\u542F\u7528\u672C\u5C40\u540E\u53EF\u7528";
   const moreHasCurrent = MORE_WORKSPACE_ITEMS.some((it) => it.id === current);
   const primaryBtns = PRIMARY_WORKSPACE_ITEMS.map((item3) => {
     const isCurrent = item3.id === current;
@@ -108858,7 +109331,7 @@ function renderWorkspaceNavHtml(current, enabled2) {
       blocked2 ? `disabled aria-disabled="true" title="${esc10(disabledTitle)}"` : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<button ${attrs}>${esc10(itemLabel(item3, isEn2))}</button>`;
+    return `<button ${attrs}>${esc10(itemLabel(item3, isEn3))}</button>`;
   }).join("");
   const moreBtns = MORE_WORKSPACE_ITEMS.map((item3) => {
     const isCurrent = item3.id === current;
@@ -108875,7 +109348,7 @@ function renderWorkspaceNavHtml(current, enabled2) {
       blocked2 ? `disabled aria-disabled="true" title="${esc10(disabledTitle)}"` : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<button ${attrs}>${esc10(itemLabel(item3, isEn2))}</button>`;
+    return `<button ${attrs}>${esc10(itemLabel(item3, isEn3))}</button>`;
   }).join("");
   const selectOption = (item3) => {
     const isCurrent = item3.id === current;
@@ -108888,9 +109361,9 @@ function renderWorkspaceNavHtml(current, enabled2) {
       blocked2 ? "disabled" : "",
       hideBlocked ? "hidden" : ""
     ].filter(Boolean).join(" ");
-    return `<option ${attrs}>${esc10(itemLabel(item3, isEn2))}</option>`;
+    return `<option ${attrs}>${esc10(itemLabel(item3, isEn3))}</option>`;
   };
-  const workshopPlaceholder = current === "workshop" ? `<option value="workshop" selected>${esc10(isEn2 ? "AI Workshop" : "AI \u5DE5\u4F5C\u53F0")}</option>` : "";
+  const workshopPlaceholder = current === "workshop" ? `<option value="workshop" selected>${esc10(isEn3 ? "AI Workshop" : "AI \u5DE5\u4F5C\u53F0")}</option>` : "";
   return `<div class="ce-ws-nav" role="navigation" aria-label="${esc10(navAria)}" data-ws-current="${esc10(current)}"><div class="ce-ws-desktop">` + primaryBtns + `<div class="ce-ws-more"><button type="button" class="ce-ws-btn ce-ws-more-btn${moreHasCurrent ? " is-active" : ""}" data-ws-more aria-haspopup="menu" aria-expanded="false">${esc10(moreLabel)}</button><div class="ce-ws-more-menu" role="menu" hidden>${moreBtns}</div></div></div><select class="ce-ws-select" aria-label="${esc10(navAria)}">` + workshopPlaceholder + PRIMARY_WORKSPACE_ITEMS.map(selectOption).join("") + `<optgroup label="${esc10(moreGroupLabel)}">${MORE_WORKSPACE_ITEMS.map(selectOption).join("")}</optgroup></select></div>`;
 }
 function mountWorkspaceNav(slot, current, handlersOverride) {
@@ -110364,7 +110837,7 @@ function showRecall(host2, engine2) {
           <button type="button" data-rc="probe">\u8BD5\u8DD1\u4E13\u9879\u53EC\u56DE</button>
           <button type="button" class="ce-stop" data-rc="stop" hidden>\u505C\u6B62\u8BD5\u8DD1</button>
         </div>
-        <small>\u67E5\u5E93\u53EA\u68C0\u7D22\u5DF2\u7ED1\u5B9A\u5230\u5F53\u524D\u804A\u5929\u7684\u4E8B\u4EF6\u4E0E\u5386\u53F2\u5305\uFF08\u4E0D\u542B\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u91CC\u5C1A\u672A\u540C\u6B65\u7684\u8349\u7A3F\uFF09\uFF0C\u4E0D\u8C03\u7528\u6A21\u578B\u3002\u4E13\u9879\u53EC\u56DE\u4F1A\u6309\u91CF\u8BA1\u8D39\uFF0C\u4E24\u8005\u90FD\u4E0D\u4F1A\u53D1\u9001\u5267\u60C5\u3002</small>
+        <small>\u67E5\u5E93\u53EA\u68C0\u7D22\u5DF2\u7ED1\u5B9A\u5230\u5F53\u524D\u804A\u5929\u7684\u4E8B\u4EF6\u4E0E\u5386\u53F2\u5305\uFF08\u4E0D\u542B\u4E16\u754C\u4E66\u89E3\u6790\u91CC\u5C1A\u672A\u540C\u6B65\u7684\u8349\u7A3F\uFF09\uFF0C\u4E0D\u8C03\u7528\u6A21\u578B\u3002\u4E13\u9879\u53EC\u56DE\u4F1A\u6309\u91CF\u8BA1\u8D39\uFF0C\u4E24\u8005\u90FD\u4E0D\u4F1A\u53D1\u9001\u5267\u60C5\u3002</small>
         <div data-preview aria-live="polite"></div>
       </div>
       <h3>\u6700\u8FD1\u4E00\u6B21\u68C0\u7D22</h3><section aria-live="polite"></section>
@@ -111364,14 +111837,14 @@ function extractPayloads(raw2) {
 function checkBraceDepth(text2, maxDepth) {
   let depth = 0;
   let inStr = null;
-  let esc29 = false;
+  let esc30 = false;
   for (let i = 0; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc29) {
-        esc29 = false;
+      if (esc30) {
+        esc30 = false;
       } else if (ch === "\\") {
-        esc29 = true;
+        esc30 = true;
       } else if (ch === inStr) {
         inStr = null;
       }
@@ -111525,21 +111998,21 @@ var RelaxedJsonParser = class {
       if (ch === quote2) return out;
       if (ch === "\\") {
         if (this.pos >= this.len) return null;
-        const esc29 = this.src[this.pos++];
-        if (esc29 === '"' || esc29 === "'" || esc29 === "\\" || esc29 === "/") out += esc29;
-        else if (esc29 === "b") out += "\b";
-        else if (esc29 === "f") out += "\f";
-        else if (esc29 === "n") out += "\n";
-        else if (esc29 === "r") out += "\r";
-        else if (esc29 === "t") out += "	";
-        else if (esc29 === "u") {
+        const esc30 = this.src[this.pos++];
+        if (esc30 === '"' || esc30 === "'" || esc30 === "\\" || esc30 === "/") out += esc30;
+        else if (esc30 === "b") out += "\b";
+        else if (esc30 === "f") out += "\f";
+        else if (esc30 === "n") out += "\n";
+        else if (esc30 === "r") out += "\r";
+        else if (esc30 === "t") out += "	";
+        else if (esc30 === "u") {
           const hex = this.src.slice(this.pos, this.pos + 4);
           if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
           out += String.fromCharCode(parseInt(hex, 16));
           this.pos += 4;
-        } else if (esc29 === "\n") {
+        } else if (esc30 === "\n") {
         } else {
-          out += esc29;
+          out += esc30;
         }
       } else {
         if (ch === "\n" || ch === "\r") return null;
@@ -111743,16 +112216,16 @@ function tryParseRelaxedJson(text2, budget) {
 }
 function stripYamlComment(line2) {
   let quote2 = null;
-  let esc29 = false;
+  let esc30 = false;
   for (let i = 0; i < line2.length; i++) {
     const ch = line2[i];
     if (quote2) {
-      if (quote2 === '"' && esc29) {
-        esc29 = false;
+      if (quote2 === '"' && esc30) {
+        esc30 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc29 = true;
+        esc30 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -111776,16 +112249,16 @@ function hasYamlAnchorOrAlias(rawLines) {
   for (const rawLine of rawLines) {
     const line2 = stripYamlComment(rawLine);
     let quote2 = null;
-    let esc29 = false;
+    let esc30 = false;
     for (let i = 0; i < line2.length; i++) {
       const ch = line2[i];
       if (quote2) {
-        if (quote2 === '"' && esc29) {
-          esc29 = false;
+        if (quote2 === '"' && esc30) {
+          esc30 = false;
           continue;
         }
         if (quote2 === '"' && ch === "\\") {
-          esc29 = true;
+          esc30 = true;
           continue;
         }
         if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -111818,17 +112291,17 @@ function hasYamlAnchorOrAlias(rawLines) {
 }
 function splitYamlKeyValue(segment) {
   let quote2 = null;
-  let esc29 = false;
+  let esc30 = false;
   let colonIdx = -1;
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i];
     if (quote2) {
-      if (quote2 === '"' && esc29) {
-        esc29 = false;
+      if (quote2 === '"' && esc30) {
+        esc30 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc29 = true;
+        esc30 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && segment[i + 1] === "'") {
@@ -111895,16 +112368,16 @@ function parseYamlScalar(raw2, budget) {
 function flowBalanceDelta(s) {
   let delta = 0;
   let quote2 = null;
-  let esc29 = false;
+  let esc30 = false;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (quote2) {
-      if (quote2 === '"' && esc29) {
-        esc29 = false;
+      if (quote2 === '"' && esc30) {
+        esc30 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc29 = true;
+        esc30 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && s[i + 1] === "'") {
@@ -113552,21 +114025,21 @@ function parseJsStringLiteral(src, start2, end) {
       return { kind: "dynamic", value: "", end: tmplEnd };
     }
     if (ch === 92 && i + 1 < end) {
-      const esc29 = src.charCodeAt(i + 1);
+      const esc30 = src.charCodeAt(i + 1);
       let decoded = "";
       let advance = 2;
-      if (esc29 === 110) decoded = "\n";
-      else if (esc29 === 114) decoded = "\r";
-      else if (esc29 === 116) decoded = "	";
-      else if (esc29 === 98) decoded = "\b";
-      else if (esc29 === 102) decoded = "\f";
-      else if (esc29 === 118) decoded = "\v";
-      else if (esc29 === 48) decoded = "\0";
-      else if (esc29 === 10) decoded = "";
-      else if (esc29 === 13) {
+      if (esc30 === 110) decoded = "\n";
+      else if (esc30 === 114) decoded = "\r";
+      else if (esc30 === 116) decoded = "	";
+      else if (esc30 === 98) decoded = "\b";
+      else if (esc30 === 102) decoded = "\f";
+      else if (esc30 === 118) decoded = "\v";
+      else if (esc30 === 48) decoded = "\0";
+      else if (esc30 === 10) decoded = "";
+      else if (esc30 === 13) {
         decoded = "";
         if (i + 2 < end && src.charCodeAt(i + 2) === 10) advance = 3;
-      } else if (esc29 === 120 && i + 3 < end) {
+      } else if (esc30 === 120 && i + 3 < end) {
         const h1 = src.charCodeAt(i + 2);
         const h2 = src.charCodeAt(i + 3);
         if (isHexDigit(h1) && isHexDigit(h2)) {
@@ -113575,7 +114048,7 @@ function parseJsStringLiteral(src, start2, end) {
         } else {
           decoded = "x";
         }
-      } else if (esc29 === 117) {
+      } else if (esc30 === 117) {
         if (i + 2 < end && src.charCodeAt(i + 2) === 123) {
           const closeBrace = src.indexOf("}", i + 3);
           if (closeBrace !== -1 && closeBrace < end && closeBrace - (i + 3) >= 1 && closeBrace - (i + 3) <= 6) {
@@ -114873,7 +115346,7 @@ async function booksForCard(profileId) {
   const baseCard = baseCardKey(c);
   const resolvedProfileId = activeWorldProfileId(c, profileId);
   const card3 = deriveProfileCardKey(baseCard, resolvedProfileId);
-  if (!card3) throw Error("\u8BF7\u5728\u5355\u4EBA\u89D2\u8272\u5361\u4E2D\u6253\u5F00\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u3002");
+  if (!card3) throw Error("\u8BF7\u5728\u5355\u4EBA\u89D2\u8272\u5361\u4E2D\u6253\u5F00\u4E16\u754C\u4E66\u89E3\u6790\u3002");
   let wi = {};
   const url = "/scripts/world-info.js";
   try {
@@ -118107,7 +118580,7 @@ async function openLoreManager(host2, engine2, opts) {
   const d = document.createElement("dialog");
   d.id = "ce-lore-manager";
   d.setAttribute("aria-label", "\u4E16\u754C\u4E66\u6279\u91CF\u7BA1\u7406");
-  const bannerHtml = hostSupportsLocalMute() ? "<strong>\u5B89\u5168\u9ED8\u8BA4\uFF1A\u4EC5\u5728\u672C\u5C40\u9759\u9ED8\u5C4F\u853D</strong> \u2014\u2014 \u4E0D\u4F1A\u6539\u5199\u78C1\u76D8\u4E0A\u7684\u539F\u4E16\u754C\u4E66\u6587\u4EF6\uFF0C\u4E0D\u5F71\u54CD\u5176\u4ED6\u804A\u5929\u3001\u5206\u652F\u6216\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\uFF08\u89E3\u6790\u4E2D\u5FC3\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\uFF09\u3002" : "<strong>\u5F53\u524D\u9152\u9986\u7248\u672C\u8FC7\u65E7\uFF0C\u4E0D\u652F\u6301\u672C\u5C40\u9759\u9ED8\u5C4F\u853D\uFF0C\u8BF7\u66F4\u65B0\u81F3\u6700\u65B0\u7248\u9152\u9986\u3002</strong>\u4EC5\u53EF\u67E5\u770B\u6761\u76EE\u5206\u7C7B\u6216\u8C28\u614E\u4F7F\u7528\u4E0B\u65B9\u9AD8\u7EA7\u539F\u4E66\u5F00\u5173\u3002";
+  const bannerHtml = hostSupportsLocalMute() ? "<strong>\u5B89\u5168\u9ED8\u8BA4\uFF1A\u4EC5\u5728\u672C\u5C40\u9759\u9ED8\u5C4F\u853D</strong> \u2014\u2014 \u4E0D\u4F1A\u6539\u5199\u78C1\u76D8\u4E0A\u7684\u539F\u4E16\u754C\u4E66\u6587\u4EF6\uFF0C\u4E0D\u5F71\u54CD\u5176\u4ED6\u804A\u5929\u3001\u5206\u652F\u6216\u4E16\u754C\u4E66\u89E3\u6790\uFF08\u4E16\u754C\u4E66\u89E3\u6790\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\uFF09\u3002" : "<strong>\u5F53\u524D\u9152\u9986\u7248\u672C\u8FC7\u65E7\uFF0C\u4E0D\u652F\u6301\u672C\u5C40\u9759\u9ED8\u5C4F\u853D\uFF0C\u8BF7\u66F4\u65B0\u81F3\u6700\u65B0\u7248\u9152\u9986\u3002</strong>\u4EC5\u53EF\u67E5\u770B\u6761\u76EE\u5206\u7C7B\u6216\u8C28\u614E\u4F7F\u7528\u4E0B\u65B9\u9AD8\u7EA7\u539F\u4E66\u5F00\u5173\u3002";
   d.innerHTML = `<header>
     <div class="ce-lm-brand">${symbol("recall")} \u4E16\u754C\u4E66\u6279\u91CF\u7BA1\u7406 <small id="ce-lm-sub"></small></div>
     <button type="button" data-lm="close" aria-label="\u5173\u95ED">${symbol("close")}</button>
@@ -122168,7 +122641,7 @@ function chatOnlyWorld() {
   d.fresh = false;
   d.world.pack_id = "ce_chat_only_v1";
   d.world.title = "\u672C\u5C40\u81EA\u7531\u63A2\u7D22";
-  d.world.description = "\u53EA\u8BB0\u5F55\u672C\u5C40\u5B9E\u9645\u7ECF\u5386\u3002\u53EF\u4ECE\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u9644\u52A0\u539F\u4F5C\u65F6\u95F4\u7EBF\u3002";
+  d.world.description = "\u53EA\u8BB0\u5F55\u672C\u5C40\u5B9E\u9645\u7ECF\u5386\u3002\u53EF\u4ECE\u4E16\u754C\u4E66\u89E3\u6790\u9644\u52A0\u539F\u4F5C\u65F6\u95F4\u7EBF\u3002";
   d.world.sandbox = { hints: [] };
   d.world.coverage.end.day = 3650;
   return encodeWorld(d);
@@ -123760,7 +124233,7 @@ function sideLinesView(pane, rows, campaign, engine2, baseline, current, onBack)
       actions: [{ label: "\u6E05\u7A7A\u7B5B\u9009\u6761\u4EF6", attr: 'data-oo-side="clearFilter"', primary: true }]
     }) : renderEmptyState({
       title: "\u672C\u5C40\u6682\u672A\u62C6\u5206\u51FA\u72EC\u7ACB\u652F\u7EBF",
-      desc: "\u82E5\u4E16\u754C\u4E66\u5305\u542B\u540C\u4F34\u4EFB\u52A1\u3001\u6D3B\u52A8\u6216\u652F\u7EBF\u5267\u60C5\uFF0C\u53EF\u5728\u300C\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3 \u2192 AI \u7F16\u6392\u539F\u4F5C\u7EBF\u300D\u5F52\u7C7B\u4E3A\u652F\u7EBF\uFF0C\u6216\u56DE\u5230\u751F\u6548\u961F\u5217\u5C06\u6307\u5B9A\u5E55\u6B21\u79FB\u5165\u72EC\u7ACB\u652F\u7EBF\u3002",
+      desc: "\u82E5\u4E16\u754C\u4E66\u5305\u542B\u540C\u4F34\u4EFB\u52A1\u3001\u6D3B\u52A8\u6216\u652F\u7EBF\u5267\u60C5\uFF0C\u53EF\u5728\u300C\u4E16\u754C\u4E66\u89E3\u6790 \u2192 AI \u7F16\u6392\u539F\u4F5C\u7EBF\u300D\u5F52\u7C7B\u4E3A\u652F\u7EBF\uFF0C\u6216\u56DE\u5230\u751F\u6548\u961F\u5217\u5C06\u6307\u5B9A\u5E55\u6B21\u79FB\u5165\u72EC\u7ACB\u652F\u7EBF\u3002",
       icon: "clock",
       actions: onBack ? [{ label: "\u8FD4\u56DE\u751F\u6548\u961F\u5217", attr: 'data-oo-side="backToQueue"', primary: true }] : []
     }));
@@ -123874,7 +124347,7 @@ function openOriginalOrder(engine2, openWorldline) {
     if (!camp?.enabled || !rows?.length) {
       main.innerHTML = `<section class="oo-review">${renderEmptyState({
         title: "\u672C\u5C40\u5C1A\u672A\u7F16\u6392\u4E16\u754C\u4E66\u539F\u4F5C\u7EBF",
-        desc: "\u8BF7\u5148\u5728\u300C\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3 \u2192 \u7B2C 4 \u6B65\u5E94\u7528\u4E0E\u5165\u5E93\u300D\u4E2D\u6267\u884C\u300CAI \u7F16\u6392\u539F\u4F5C\u7EBF\u300D\u6216\u300C\u624B\u9009\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u5E94\u7528\u5230\u672C\u5C40\uFF0C\u518D\u6765\u9009\u62E9\u5267\u60C5\u8D77\u70B9\u3002\u804A\u5929\u8BB0\u5F55\u548C\u5386\u53F2\u5305\u4E0D\u4F1A\u88AB\u6539\u5199\u3002",
+        desc: "\u8BF7\u5148\u5728\u300C\u4E16\u754C\u4E66\u89E3\u6790 \u2192 \u7B2C 4 \u6B65\u5E94\u7528\u4E0E\u5165\u5E93\u300D\u4E2D\u6267\u884C\u300CAI \u7F16\u6392\u539F\u4F5C\u7EBF\u300D\u6216\u300C\u624B\u9009\u539F\u4F5C\u65F6\u95F4\u7EBF\u300D\uFF0C\u6838\u5BF9\u540E\u5E94\u7528\u5230\u672C\u5C40\uFF0C\u518D\u6765\u9009\u62E9\u5267\u60C5\u8D77\u70B9\u3002\u804A\u5929\u8BB0\u5F55\u548C\u5386\u53F2\u5305\u4E0D\u4F1A\u88AB\u6539\u5199\u3002",
         icon: "clock",
         actions: [{ label: "\u5173\u95ED\u5E76\u8FD4\u56DE\u4E3B\u83DC\u5355", attr: 'data-oo-act="close"', primary: true }]
       })}</section>`;
@@ -125053,7 +125526,7 @@ function createGuide(host2, engine2, a) {
           <div class="cg-actions">${button("apply", "\u4FDD\u5B58\u5206\u6790\u8FDE\u63A5")}</div>` + note("\u4FDD\u5B58\u4F1A\u5F71\u54CD\u672C\u8D26\u6237\u4E0B\u4F7F\u7528\u8BE5\u5206\u6790\u8FDE\u63A5\u7684\u6240\u6709\u804A\u5929\u3002\u4FDD\u5B58\u672C\u8EAB\u4E0D\u8C03\u7528\u6A21\u578B\u3002" + (settings.taskProfileId ? "\u5DF2\u8BBE\u7F6E\u8FDE\u63A5\u3002\u8BF7\u6838\u5BF9\u4E0A\u65B9\u9009\u62E9\uFF0C\u5C1A\u672A\u6D4B\u8BD5\u80FD\u5426\u8FDE\u901A\u3002" : "\u8FD8\u6CA1\u6709\u9009\u62E9\u5206\u6790\u8FDE\u63A5\u3002")) + steps("\u6709\u4FBF\u5B9C\u3001\u7A33\u5B9A\u7684\u6A21\u578B\u5C31\u9009\u5B83\u3002\u53EA\u60F3\u5148\u8BD5\u7528\uFF0C\u53EF\u9009\u300C\u4E0E\u5F53\u524D\u5BF9\u8BDD\u76F8\u540C\u300D\u3002\u5927\u6A21\u578B\u5206\u6790\u957F\u804A\u5929\u53EF\u80FD\u5F88\u8D35\u3002", "\u5982\u679C\u9152\u9986\u672C\u8EAB\u8FD8\u4E0D\u80FD\u6B63\u5E38\u56DE\u590D\uFF0C\u5148\u5173\u95ED\u6559\u7A0B\uFF0C\u5728\u9876\u90E8\u63D2\u5934\u56FE\u6807\u91CC\u914D\u7F6E\u5E76\u6D4B\u8BD5\u8FDE\u63A5\u3002");
       } else if (step2 === 2) {
         heading2 = camp ? "\u8FD9\u5C40\u5DF2\u7ECF\u6709\u5386\u53F2\u5305" : "\u8D44\u6599\u5F88\u591A\uFF0C\u5148\u8BD5\u4E00\u5C0F\u6BB5";
-        body2 = `<p>\u5386\u53F2\u5305\u662F\u4E16\u754C\u7EC7\u673A\u80FD\u8BFB\u61C2\u7684\u4EBA\u7269\u3001\u4E8B\u4EF6\u548C\u65F6\u95F4\u8868\u3002${camp ? "\u67E5\u770B\u8349\u7A3F\u4E0D\u4F1A\u66FF\u6362\u672C\u5C40\u8D44\u6599\u3002" : "\u5DF2\u7ECF\u6709\u8FD9\u5F20\u5361\u7684\u5386\u53F2\u5305\uFF0C\u53EF\u4EE5\u76F4\u63A5\u53BB\u7B2C 4 \u6B65\u3002"}</p>` + multiWorldAside + steps("\u70B9\u4E0B\u65B9\u300C\u6253\u5F00\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0\u300D\uFF0C\u5728\u300C\u7D20\u6750\u300D\u91CC\u70B9 <b>\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3</b>\u3002\u5B83\u4F1A\u5728\u672C\u673A\u626B\u63CF\u4E16\u754C\u4E66\uFF0C\u4E5F\u5C31\u662F\u5361\u4F5C\u8005\u5199\u7684\u8BBE\u5B9A\u96C6\u3002", "\u70B9 <b>\u7C97\u8BFB\u4E16\u754C\u4E66</b>\uFF0C\u9009\u4F60\u60F3\u73A9\u7684\u65F6\u95F4\uFF0C\u70B9\u300C\u52A0\u5165\u7CBE\u8BFB\u8303\u56F4\u300D\u3002\u6CA1\u6709\u65E5\u671F\u5C31\u70B9\u300C\u770B\u672A\u5B9A\u65F6\u95F4\u300D\uFF0C\u4E5F\u53EF\u56DE\u5230\u300C\u5168\u4E66\u7CBE\u8BFB\u300D\u9009\u5355\u6BB5\u3002", "\u5728\u300C\u89E3\u6790\u7ED3\u679C\u300D\u9009\u4E00\u6BB5\u6709\u5267\u60C5\u7684\u539F\u6587\uFF0C\u70B9 <b>\u4EC5\u5904\u7406\u6B64\u6BB5</b>\u3002\u5148\u770B\u7528\u54EA\u4E2A\u6A21\u578B\u3001\u53D1\u54EA\u4E9B\u5185\u5BB9\u3001\u8981\u53D1\u51E0\u6B21\uFF0C\u518D\u51B3\u5B9A\u662F\u5426\u786E\u8BA4\u3002") + note("\u672C\u673A\u7C97\u8BFB\u514D\u8D39\u3002\u300CAI \u7C97\u8BFB\u672A\u5B9A\u8D44\u6599\u300D\u548C\u300C\u89E3\u6790\u5E76\u7EC8\u5BA1\u300D\u4F1A\u628A\u8D44\u6599\u53D1\u7ED9\u6A21\u578B\uFF0C\u53EF\u80FD\u6536\u8D39\u3002\u5148\u628A\u300C\u8FD9\u8F6E\u6700\u591A\u5904\u7406\u51E0\u7EC4\u300D\u586B 1\u3002\u770B\u4E0D\u61C2\u7684\u9009\u9879\uFF0C\u70B9\u300C\u7528\u6CD5\u8BF4\u660E\u300D\u518D\u70B9\u5B83\u3002", true) + `<div class="cg-actions">${button("studio", "\u6253\u5F00\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0")}</div>
+        body2 = `<p>\u5386\u53F2\u5305\u662F\u4E16\u754C\u7EC7\u673A\u80FD\u8BFB\u61C2\u7684\u4EBA\u7269\u3001\u4E8B\u4EF6\u548C\u65F6\u95F4\u8868\u3002${camp ? "\u67E5\u770B\u8349\u7A3F\u4E0D\u4F1A\u66FF\u6362\u672C\u5C40\u8D44\u6599\u3002" : "\u5DF2\u7ECF\u6709\u8FD9\u5F20\u5361\u7684\u5386\u53F2\u5305\uFF0C\u53EF\u4EE5\u76F4\u63A5\u53BB\u7B2C 4 \u6B65\u3002"}</p>` + multiWorldAside + steps("\u70B9\u4E0B\u65B9\u300C\u6253\u5F00\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0\u300D\uFF0C\u5728\u300C\u7D20\u6750\u300D\u91CC\u70B9 <b>\u4E16\u754C\u4E66\u89E3\u6790</b>\u3002\u5B83\u4F1A\u5728\u672C\u673A\u626B\u63CF\u4E16\u754C\u4E66\uFF0C\u4E5F\u5C31\u662F\u5361\u4F5C\u8005\u5199\u7684\u8BBE\u5B9A\u96C6\u3002", "\u70B9 <b>\u7C97\u8BFB\u4E16\u754C\u4E66</b>\uFF0C\u9009\u4F60\u60F3\u73A9\u7684\u65F6\u95F4\uFF0C\u70B9\u300C\u52A0\u5165\u7CBE\u8BFB\u8303\u56F4\u300D\u3002\u6CA1\u6709\u65E5\u671F\u5C31\u70B9\u300C\u770B\u672A\u5B9A\u65F6\u95F4\u300D\uFF0C\u4E5F\u53EF\u56DE\u5230\u300C\u5168\u4E66\u7CBE\u8BFB\u300D\u9009\u5355\u6BB5\u3002", "\u5728\u300C\u89E3\u6790\u7ED3\u679C\u300D\u9009\u4E00\u6BB5\u6709\u5267\u60C5\u7684\u539F\u6587\uFF0C\u70B9 <b>\u4EC5\u5904\u7406\u6B64\u6BB5</b>\u3002\u5148\u770B\u7528\u54EA\u4E2A\u6A21\u578B\u3001\u53D1\u54EA\u4E9B\u5185\u5BB9\u3001\u8981\u53D1\u51E0\u6B21\uFF0C\u518D\u51B3\u5B9A\u662F\u5426\u786E\u8BA4\u3002") + note("\u672C\u673A\u7C97\u8BFB\u514D\u8D39\u3002\u300CAI \u7C97\u8BFB\u672A\u5B9A\u8D44\u6599\u300D\u548C\u300C\u89E3\u6790\u5E76\u7EC8\u5BA1\u300D\u4F1A\u628A\u8D44\u6599\u53D1\u7ED9\u6A21\u578B\uFF0C\u53EF\u80FD\u6536\u8D39\u3002\u5148\u628A\u300C\u8FD9\u8F6E\u6700\u591A\u5904\u7406\u51E0\u7EC4\u300D\u586B 1\u3002\u770B\u4E0D\u61C2\u7684\u9009\u9879\uFF0C\u70B9\u300C\u7528\u6CD5\u8BF4\u660E\u300D\u518D\u70B9\u5B83\u3002", true) + `<div class="cg-actions">${button("studio", "\u6253\u5F00\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0")}</div>
           <details><summary>\u8BD5\u8BFB\u4E4B\u540E\u600E\u4E48\u505A\u6210\u5386\u53F2\u5305\uFF1F</summary><p>\u628A\u7ED3\u679C\u548C\u539F\u6587\u5BF9\u7167\uFF0C\u70B9\u300C\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5\u300D\u3002\u7EE7\u7EED\u5904\u7406\u6240\u9009\u8303\u56F4\u91CC\u7684\u5F85\u529E\uFF0C\u6838\u5BF9\u300C\u9700\u8981\u6838\u5BF9\u300D\u7684\u7247\u6BB5\uFF0C\u6700\u540E\u70B9\u300C\u751F\u6210\u4E16\u754C\u7EBF\u8349\u7A3F\u300D\u3002\u518D\u5230\u5DE5\u4F5C\u53F0\u68C0\u67E5\u63A8\u5B9A\u65F6\u95F4\u548C\u4EBA\u7269\uFF0C\u70B9\u300C\u68C0\u67E5\u4E0E\u5BFC\u51FA \u2192 \u5B58\u5165\u5386\u53F2\u5305\u5E93\u300D\u3002\u53EF\u76F4\u63A5\u8FDB\u5165\u542F\u7528\u5411\u5BFC\uFF0C\u6216\u5173\u95ED\u5DE5\u4F5C\u53F0\u56DE\u5230\u6559\u7A0B\u3002</p></details>
           <details><summary>\u6CA1\u6709\u627E\u5230\u4E16\u754C\u4E66\u600E\u4E48\u529E\uFF1F</summary><p>\u68C0\u67E5\u89D2\u8272\u5361\u6709\u6CA1\u6709\u7ED1\u5B9A\u4E16\u754C\u4E66\u3002\u4E5F\u53EF\u4EE5\u56DE\u5230\u300C\u7D20\u6750\u300D\uFF0C\u7C98\u8D34\u6545\u4E8B\u6897\u6982\u5E76\u70B9\u300C\u6DFB\u52A0\u6587\u5B57\u7D20\u6750\u300D\uFF0C\u6216\u5728\u300C\u65F6\u95F4\u7EBF\u300D\u70B9\u300C\uFF0B \u65B0\u4E8B\u4EF6\u300D\u624B\u52A8\u586B\u5199\u3002\u5148\u4FDD\u5B58\u8349\u7A3F\u518D\u5173\u95ED\u5DE5\u4F5C\u53F0\u3002</p></details>`;
       } else if (step2 === 3) {
@@ -125718,14 +126191,174 @@ function sanitizeTags(tags) {
   }
   return out;
 }
-function formatCoverageLabel(start2, end, originLabel3) {
-  if (!Number.isFinite(start2) || !Number.isFinite(end)) return "";
-  const origin = parseOriginLabel(originLabel3);
-  const lo = formatTick(start2, origin);
-  const hi = formatTick(end, origin);
-  return start2 === end ? lo : `${lo} \u2013 ${hi}`;
+var MINUTES_PER_DAY = 1440;
+function tickToUtcDateParts(tick2, origin) {
+  const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(origin.y, origin.m - 1, origin.d);
+  dt.setUTCHours(0, 0, 0, 0);
+  dt.setUTCDate(dt.getUTCDate() + day3);
+  return {
+    y: dt.getUTCFullYear(),
+    m: dt.getUTCMonth() + 1,
+    d: dt.getUTCDate()
+  };
+}
+function pad4Year(y) {
+  return y < 0 ? `-${String(-y).padStart(4, "0")}` : String(y).padStart(4, "0");
+}
+function pad2Num(n) {
+  return String(Math.abs(Math.trunc(n))).padStart(2, "0");
+}
+function formatReadableEndpoint(tick2, origin, spanDays, en) {
+  const p = tickToUtcDateParts(tick2, origin);
+  if (p.y >= 1 && p.y <= 99 && spanDays >= 365 * 5) {
+    return en ? `Year ${pad4Year(p.y)}` : `${pad4Year(p.y)}\u5E74`;
+  }
+  if (p.y <= 0) {
+    const nextDay = tickToUtcDateParts(tick2 + MINUTES_PER_DAY, origin);
+    if (nextDay.y === 1 && nextDay.m === 1 && nextDay.d === 1) {
+      return en ? "Year 0001" : "0001\u5E74";
+    }
+    const bceYear = 1 - p.y;
+    return en ? `${bceYear} BCE` : `\u516C\u5143\u524D${bceYear}\u5E74`;
+  }
+  if (spanDays >= 60) {
+    return `${pad4Year(p.y)}-${pad2Num(p.m)}`;
+  }
+  return `${pad4Year(p.y)}-${pad2Num(p.m)}-${pad2Num(p.d)}`;
+}
+function formatHumanCoverageLabel(input2) {
+  const en = input2.en ?? getLang() === "en";
+  const sandboxText = en ? "No preset timeline (sandbox)" : "\u65E0\u9884\u8BBE\u65F6\u95F4\u7EBF\uFF08\u7EAF\u6C99\u76D2\uFF09";
+  const eventCount = typeof input2.eventCount === "number" && Number.isFinite(input2.eventCount) ? input2.eventCount : -1;
+  const hasEventBounds = typeof input2.eventStart === "number" && typeof input2.eventEnd === "number" && Number.isFinite(input2.eventStart) && Number.isFinite(input2.eventEnd);
+  let lo = hasEventBounds ? Math.min(input2.eventStart, input2.eventEnd) : input2.start;
+  let hi = hasEventBounds ? Math.max(input2.eventStart, input2.eventEnd) : input2.end;
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return sandboxText;
+  if (lo > hi) [lo, hi] = [hi, lo];
+  const origin = parseOriginLabel(input2.originLabel || void 0);
+  const spanMinutes = hi - lo;
+  const spanDays = spanMinutes / MINUTES_PER_DAY;
+  if (eventCount === 0) {
+    if (!origin || spanDays <= 7) return sandboxText;
+  }
+  if (!origin) {
+    if (spanDays <= 2 && eventCount <= 1) return sandboxText;
+    const d0 = Math.floor(lo / MINUTES_PER_DAY);
+    const d1 = Math.floor(hi / MINUTES_PER_DAY);
+    if (d0 === d1) return en ? `Day ${d0}` : `\u7B2C ${d0} \u5929`;
+    return en ? `Day ${d0} \u2013 Day ${d1}` : `\u7B2C ${d0} \u5929 \uFF5E \u7B2C ${d1} \u5929`;
+  }
+  const loParts = tickToUtcDateParts(lo, origin);
+  if (loParts.y === 0 && loParts.m === 12 && loParts.d === 31 && hi - lo > MINUTES_PER_DAY) {
+    lo += MINUTES_PER_DAY;
+  }
+  const a = formatReadableEndpoint(lo, origin, spanDays, en);
+  const b = formatReadableEndpoint(hi, origin, spanDays, en);
+  return a === b ? a : `${a} \uFF5E ${b}`;
+}
+function detectMergedMultiWorldPack(pack2, rawJson) {
+  if (!pack2 || typeof pack2 !== "object") {
+    return { isMergedMultiWorld: false, worldCount: 1 };
+  }
+  const worldKeys = /* @__PURE__ */ new Set();
+  const scanId = (id2) => {
+    if (typeof id2 !== "string") return;
+    const m = CONVERGENCE_WORLD_PREFIX_RE.exec(id2);
+    if (m && m[1] && m[1] !== "conv" && m[1] !== "cross") {
+      worldKeys.add(m[1]);
+    }
+  };
+  for (const e of pack2.entities || []) scanId(e.id);
+  for (const ev of pack2.events || []) scanId(ev.id);
+  let embeddedWorlds = 0;
+  const maybeConv = pack2.convergence;
+  if (maybeConv && Array.isArray(maybeConv.worlds) && maybeConv.worlds.length >= 2) {
+    embeddedWorlds = maybeConv.worlds.length;
+  } else if (rawJson && rawJson.includes('"convergence"')) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (parsed?.convergence && Array.isArray(parsed.convergence.worlds) && parsed.convergence.worlds.length >= 2) {
+        embeddedWorlds = parsed.convergence.worlds.length;
+      }
+    } catch {
+    }
+  }
+  const pid = String(pack2.pack_id || "");
+  const convMatch = /(?:__|_)conv_([a-z0-9_]+)/.exec(pid);
+  const hasConvPackId = Boolean(convMatch);
+  let idCount = 1;
+  if (convMatch) {
+    const tail = convMatch[1] || "";
+    const keys4 = tail.split("_").filter((k) => k.length >= 2);
+    idCount = Math.max(2, 1 + keys4.length);
+  }
+  const prefixedCount = worldKeys.size > 0 ? 1 + worldKeys.size : 1;
+  const worldCount = Math.max(embeddedWorlds, prefixedCount, hasConvPackId ? idCount : 1);
+  const isMergedMultiWorld = worldCount >= 2 || hasConvPackId;
+  return { isMergedMultiWorld, worldCount };
+}
+function isMotherMetaMergedMultiWorld(meta) {
+  if (meta.isMergedMultiWorld === true) return true;
+  if (typeof meta.worldCount === "number" && meta.worldCount >= 2) return true;
+  return /(?:__|_)conv_[a-z0-9_]+/.test(String(meta.packId || ""));
+}
+function deduplicateStLibraryEntries(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+  const byKey = /* @__PURE__ */ new Map();
+  for (const item3 of entries) {
+    if (!item3 || typeof item3 !== "object") continue;
+    const hashKey = typeof item3.hash === "string" && item3.hash.trim() ? `h:${item3.hash.trim().toLowerCase()}` : `f:${String(item3.packId || item3.title || item3.file || "").trim().toLowerCase()}:${item3.size || 0}`;
+    const existing = byKey.get(hashKey);
+    if (!existing) {
+      byKey.set(hashKey, { entry: item3, count: 1 });
+    } else {
+      existing.count++;
+      const curAdded = Number(item3.added || 0);
+      const prevAdded = Number(existing.entry.added || 0);
+      if (curAdded > prevAdded) {
+        existing.entry = item3;
+      }
+    }
+  }
+  return [...byKey.values()].sort((a, b) => Number(b.entry.added || 0) - Number(a.entry.added || 0) || String(a.entry.title || "").localeCompare(String(b.entry.title || ""))).map(({ entry: entry2, count: count2 }) => ({
+    entry: entry2,
+    duplicateCount: count2,
+    isMergedMultiWorld: /(?:__|_)conv_[a-z0-9_]+/.test(String(entry2.packId || "")) || /\s×\s/.test(String(entry2.title || ""))
+  }));
+}
+function formatCoverageLabelFromLoaded(loaded, originLabel3) {
+  let evStart = null;
+  let evEnd = null;
+  for (const te of loaded.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (evStart === null || te.lo < evStart) evStart = te.lo;
+    const hi = Number.isFinite(te.hi) ? te.hi : te.lo;
+    if (evEnd === null || hi > evEnd) evEnd = hi;
+  }
+  return formatHumanCoverageLabel({
+    start: loaded.coverage.start,
+    end: loaded.coverage.end,
+    originLabel: originLabel3,
+    eventCount: loaded.pack.events.length,
+    eventStart: evStart,
+    eventEnd: evEnd
+  });
+}
+function normalizeStoredCoverageLabel(rec) {
+  const raw2 = String(rec.coverageLabel || "").trim();
+  const looksMachine = !raw2 || /\(D-?\d+\)/.test(raw2) || /\bD-?\d+\s+\d{2}:\d{2}/.test(raw2) || /^0-12-31\b/.test(raw2) || /^\d{1,4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s*[–-]\s*\d{1,4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(raw2);
+  if (!looksMachine) return raw2;
+  return formatHumanCoverageLabel({
+    start: rec.coverageStart,
+    end: rec.coverageEnd,
+    originLabel: rec.originLabel,
+    eventCount: rec.eventCount
+  });
 }
 function toMeta(rec) {
+  const isMerged = isMotherMetaMergedMultiWorld(rec);
   return {
     id: rec.id,
     owner: rec.owner,
@@ -125739,11 +126372,13 @@ function toMeta(rec) {
     eventCount: rec.eventCount,
     coverageStart: rec.coverageStart,
     coverageEnd: rec.coverageEnd,
-    coverageLabel: rec.coverageLabel,
+    coverageLabel: normalizeStoredCoverageLabel(rec),
     originLabel: rec.originLabel,
     colorHex: rec.colorHex,
     tags: [...rec.tags],
     sourceKind: rec.sourceKind,
+    ...isMerged ? { isMergedMultiWorld: true } : {},
+    ...typeof rec.worldCount === "number" && rec.worldCount >= 2 ? { worldCount: rec.worldCount } : {},
     savedAt: rec.savedAt,
     updatedAt: rec.updatedAt
   };
@@ -125765,7 +126400,7 @@ function localizeValidationIssue(issue2) {
     return detail ? `JSON \u683C\u5F0F\u65E0\u6548\uFF0C\u65E0\u6CD5\u89E3\u6790\uFF1A${detail}` : "JSON \u683C\u5F0F\u65E0\u6548\uFF0C\u65E0\u6CD5\u89E3\u6790\u3002";
   }
   if (/World Info\s*\(lorebook\)/i.test(msg)) {
-    return "\u8FD9\u662F SillyTavern \u4E16\u754C\u4E66\uFF08Lorebook\uFF09\u5BFC\u51FA\u6587\u4EF6\uFF0C\u5E76\u975E .canon.json \u5386\u53F2\u5305\uFF1B\u8BF7\u5148\u5728\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u6784\u5EFA\u5386\u53F2\u5305\u3002";
+    return "\u8FD9\u662F SillyTavern \u4E16\u754C\u4E66\uFF08Lorebook\uFF09\u5BFC\u51FA\u6587\u4EF6\uFF0C\u5E76\u975E .canon.json \u5386\u53F2\u5305\uFF1B\u8BF7\u5148\u5728\u4E16\u754C\u4E66\u89E3\u6790\u6784\u5EFA\u5386\u53F2\u5305\u3002";
   }
   if (/schema_version\s*1\.0\.0/i.test(msg)) {
     return "\u8BE5\u5386\u53F2\u5305\u4E3A\u65E7\u7248\u683C\u5F0F\uFF08schema_version 1.0.0\uFF09\uFF0C\u8BF7\u91CD\u65B0\u6784\u5EFA\u4E3A 2.0.0 \u7248\u672C\u540E\u518D\u6536\u5F55\u3002";
@@ -126111,7 +126746,8 @@ async function saveMotherPack(packText, opts) {
   const originLabel3 = String(pack2.calendar?.origin_label ?? "").trim();
   const coverageStart = loaded.coverage.start;
   const coverageEnd = loaded.coverage.end;
-  const coverageLabel = formatCoverageLabel(coverageStart, coverageEnd, originLabel3);
+  const coverageLabel = formatCoverageLabelFromLoaded(loaded, originLabel3);
+  const multiInfo = detectMergedMultiWorldPack(pack2, packText);
   const size2 = utf8ByteLength4(packText);
   const defaultTitle = String(pack2.title || "").trim() || String(pack2.pack_id || "").trim() || "\u672A\u547D\u540D\u4E16\u754C";
   const explicitTitle = typeof opts?.title === "string" && opts.title.trim() ? opts.title.trim() : void 0;
@@ -126137,6 +126773,7 @@ async function saveMotherPack(packText, opts) {
     colorHex: explicitColor ?? existing.colorHex,
     tags: explicitTags ?? [...existing.tags],
     sourceKind: existing.sourceKind || sourceKind,
+    ...multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 },
     savedAt: existing.savedAt,
     updatedAt: Math.max(now, existing.updatedAt),
     packText
@@ -126160,6 +126797,7 @@ async function saveMotherPack(packText, opts) {
     colorHex: explicitColor ?? DEFAULT_WORLD_COLORS[existingCount % DEFAULT_WORLD_COLORS.length],
     tags: explicitTags ?? [],
     sourceKind,
+    ...multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 },
     savedAt: now,
     updatedAt: now,
     packText
@@ -126329,17 +126967,2567 @@ function exportMotherPackFilename(meta) {
   return `${stem2}.canon.json`;
 }
 
-// src/hosts/sillytavern/world-convergence-ui.ts
-var MODAL_ID = "ce-convergence";
-var MINUTES_PER_DAY = 1440;
-var MAX_TOTAL_WORLDS = MAX_CONVERGENCE_WORLDS;
-var CLOSE_ICON4 = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-var activeCloseFn = null;
+// src/hosts/sillytavern/world-aligner-nle.ts
+var MINUTES_PER_DAY2 = 1440;
+var YEAR_MIN = 365 * MINUTES_PER_DAY2;
+var MIN_GAP_FOLD_MIN = 120 * MINUTES_PER_DAY2;
+var RULER_H = 30;
+var MIN_VIEW_SPAN = 7 * MINUTES_PER_DAY2;
+var MAX_UNDO = 30;
+var MON_HALF_WINDOW = 60;
+var MON_SCROLL_CHUNK = 60;
+var MON_SEARCH_CHUNK = 80;
+var MON_SCROLL_THRESHOLD = 120;
+var MON_MIN_HEIGHT = 88;
+var MON_MAX_VH = 0.65;
+var MON_LAYOUT_STORAGE_KEY = "worldloom.nle.monitorLayout.v1";
+var PRESET_RATES = [0.25, 0.5, 1, 2, 3, 5];
+var LOCAL_RATES = [0.25, 0.5, 2, 3, 5];
+var MODAL_ID = "ce-nle-aligner";
+function computeLaneLayout(canvasH) {
+  const H3 = Math.max(184, Math.floor(canvasH));
+  const rulerH = RULER_H;
+  const topPad = 2;
+  const laneGap = 16;
+  const bottomBand = 18;
+  const avail = Math.max(118, H3 - rulerH - topPad - laneGap - bottomBand);
+  const mainH = Math.floor(avail / 2);
+  const subH = Math.max(59, avail - mainH);
+  const mainTop = rulerH + topPad;
+  const subTop = mainTop + mainH + laneGap;
+  return {
+    rulerH,
+    laneGap,
+    bottomBand,
+    mainTop,
+    mainH,
+    subTop,
+    subH,
+    mainOutlierBandY: mainTop + mainH + 1,
+    subOutlierBandY: subTop + subH + 1
+  };
+}
+function loadMonitorLayoutPref() {
+  try {
+    if (typeof localStorage === "undefined") return { heightPx: null, collapsed: false };
+    const raw2 = localStorage.getItem(MON_LAYOUT_STORAGE_KEY);
+    if (!raw2) return { heightPx: null, collapsed: false };
+    const parsed = JSON.parse(raw2);
+    const heightPx = typeof parsed.heightPx === "number" && Number.isFinite(parsed.heightPx) && parsed.heightPx >= MON_MIN_HEIGHT ? Math.round(parsed.heightPx) : null;
+    return { heightPx, collapsed: parsed.collapsed === true };
+  } catch {
+    return { heightPx: null, collapsed: false };
+  }
+}
+function saveMonitorLayoutPref(heightPx, collapsed) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(MON_LAYOUT_STORAGE_KEY, JSON.stringify({ heightPx, collapsed }));
+  } catch {
+  }
+}
+var activeNleClose = null;
+function closeWorldAlignerNle() {
+  activeNleClose?.();
+}
 function isEn() {
   return getLang() === "en";
 }
 function tr3(zh, en) {
   return isEn() ? en : zh;
+}
+function esc20(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[c]);
+}
+function isLightTheme() {
+  if (typeof document === "undefined") return false;
+  const r = document.documentElement;
+  return r.dataset.ceTheme === "light" || r.dataset.theme === "light";
+}
+function pad23(n) {
+  return String(Math.abs(Math.trunc(n))).padStart(2, "0");
+}
+function pad4(n) {
+  return n < 0 ? `-${String(-n).padStart(4, "0")}` : String(n).padStart(4, "0");
+}
+function tickToParts(tick2, origin) {
+  const day3 = Math.floor(tick2 / MINUTES_PER_DAY2);
+  const rem = tick2 - day3 * MINUTES_PER_DAY2;
+  const hh = Math.floor(rem / 60);
+  const mm = Math.floor(rem % 60);
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(origin.y, origin.m - 1, origin.d);
+  dt.setUTCHours(0, 0, 0, 0);
+  dt.setUTCDate(dt.getUTCDate() + day3);
+  return {
+    y: dt.getUTCFullYear(),
+    m: dt.getUTCMonth() + 1,
+    d: dt.getUTCDate(),
+    hh,
+    mm,
+    day: day3
+  };
+}
+function fmtDate(tick2, origin, compact = false) {
+  if (!Number.isFinite(tick2)) return "\u2014";
+  if (!origin) {
+    const d = Math.floor(tick2 / MINUTES_PER_DAY2);
+    return isEn() ? `Day ${d}` : `\u7B2C ${d} \u5929`;
+  }
+  const p = tickToParts(tick2, origin);
+  if (p.y >= 1 && p.y <= 99 && compact) {
+    return isEn() ? `Y${pad4(p.y)}` : `${pad4(p.y)}\u5E74`;
+  }
+  if (compact) return `${pad4(p.y)}-${pad23(p.m)}`;
+  return `${pad4(p.y)}-${pad23(p.m)}-${pad23(p.d)}`;
+}
+function fmtDateTime(tick2, origin) {
+  if (!Number.isFinite(tick2)) return "\u2014";
+  if (!origin) {
+    const d = Math.floor(tick2 / MINUTES_PER_DAY2);
+    const rem = Math.max(0, Math.round(tick2 - d * MINUTES_PER_DAY2));
+    const hh = Math.floor(rem / 60);
+    const mm = rem % 60;
+    return isEn() ? `Day ${d} ${pad23(hh)}:${pad23(mm)}` : `\u7B2C ${d} \u5929 ${pad23(hh)}:${pad23(mm)}`;
+  }
+  const p = tickToParts(tick2, origin);
+  return `${pad4(p.y)}-${pad23(p.m)}-${pad23(p.d)} ${pad23(p.hh)}:${pad23(p.mm)}`;
+}
+function fmtDur(minutes) {
+  const days = Math.max(1, Math.round(Math.abs(minutes) / MINUTES_PER_DAY2));
+  if (days >= 730) {
+    const yrs = Math.round(days / 365.25 * 10) / 10;
+    return isEn() ? `${yrs} yr` : `${yrs} \u5E74`;
+  }
+  if (days >= 60) {
+    const mos = Math.round(days / 30.4 * 10) / 10;
+    return isEn() ? `${mos} mo` : `${mos} \u4E2A\u6708`;
+  }
+  return isEn() ? `${days} d` : `${days} \u5929`;
+}
+function fmtRate(rate) {
+  const clean3 = Math.round(rate * 100) / 100;
+  return `${clean3}\xD7`;
+}
+function trunc(text2, maxChars) {
+  const chars = Array.from(String(text2 || "").trim());
+  if (chars.length <= maxChars) return chars.join("");
+  return `${chars.slice(0, Math.max(1, maxChars - 1)).join("")}\u2026`;
+}
+function collectEvents(loaded, origin, opts) {
+  const filterKey = opts?.worldKey && opts?.convergence ? opts.worldKey : null;
+  const out = [];
+  for (const te of loaded.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    const ev = loaded.events.get(te.id);
+    if (!ev) continue;
+    if (filterKey && opts?.convergence) {
+      const hasPrefix = ev.id.startsWith("w_");
+      if (filterKey === "main" && hasPrefix) continue;
+      if (filterKey !== "main" && !ev.id.startsWith(`w_${filterKey}__`)) continue;
+    }
+    const rawSum = typeof ev.summary === "string" ? ev.summary : "";
+    const title3 = (ev.title || ev.id).trim();
+    const summary = rawSum.slice(0, 160);
+    const dateStr = fmtDate(te.lo, origin);
+    out.push({
+      id: ev.id,
+      title: title3,
+      tick: te.lo,
+      classification: ev.classification,
+      summary,
+      dateStr,
+      searchHay: `${title3}\0${summary}\0${dateStr}\0${ev.classification}`.toLowerCase()
+    });
+  }
+  out.sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out;
+}
+function findNearestIndex(events, targetTick) {
+  if (!events.length) return -1;
+  let lo = 0;
+  let hi = events.length - 1;
+  while (lo < hi) {
+    const mid = lo + hi >>> 1;
+    if (events[mid].tick < targetTick) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo > 0 && Math.abs(events[lo - 1].tick - targetTick) < Math.abs(events[lo].tick - targetTick)) {
+    return lo - 1;
+  }
+  return lo;
+}
+function roundRectPath(ctx2, x, y, w, h, r) {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  ctx2.beginPath();
+  ctx2.moveTo(x + rr, y);
+  ctx2.arcTo(x + w, y, x + w, y + h, rr);
+  ctx2.arcTo(x + w, y + h, x, y + h, rr);
+  ctx2.arcTo(x, y + h, x, y, rr);
+  ctx2.arcTo(x, y, x + w, y, rr);
+  ctx2.closePath();
+}
+function openWorldAlignerNle(opts) {
+  closeWorldAlignerNle();
+  if (!opts.secondaries.length) {
+    throw new Error("openWorldAlignerNle requires at least one secondary world");
+  }
+  const priorFocus = typeof document !== "undefined" ? document.activeElement : null;
+  const clockTick = Math.round(opts.clockTick);
+  const primaryOrigin = parseOriginLabel(opts.primaryLoaded.pack.calendar?.origin_label);
+  const primaryEvents = collectEvents(opts.primaryLoaded, primaryOrigin, {
+    worldKey: opts.primaryWorldKey,
+    convergence: opts.existingConvergence
+  });
+  const primaryAnalysis = analyzeWorldEraStructure(opts.primaryLoaded, {
+    maxClusters: 10,
+    ...opts.primaryWorldKey && opts.existingConvergence ? { worldKey: opts.primaryWorldKey, convergence: opts.existingConvergence } : {}
+  });
+  const primarySpan = summarizeWorldTimeSpan(opts.primaryLoaded, {
+    ...opts.primaryWorldKey && opts.existingConvergence ? { worldKey: opts.primaryWorldKey, convergence: opts.existingConvergence } : {}
+  });
+  const mainDenseStart = primaryAnalysis.clusters.length ? primaryAnalysis.clusters[0].startTick : primarySpan.denseStart ?? primarySpan.coverageStart;
+  const mainDenseEnd = primaryAnalysis.clusters.length ? primaryAnalysis.clusters[primaryAnalysis.clusters.length - 1].endTick : primarySpan.denseEnd ?? primarySpan.coverageEnd;
+  let mainSegments = sanitizeTimeSegments(opts.mainSegments);
+  const initMainSegments = mainSegments.map((s) => ({ ...s }));
+  const subStates = opts.secondaries.map((sec3) => {
+    const subOrigin = parseOriginLabel(sec3.loaded.pack.calendar?.origin_label);
+    const events = collectEvents(sec3.loaded, subOrigin);
+    const analysis = analyzeWorldEraStructure(sec3.loaded, { maxClusters: 10 });
+    const span = summarizeWorldTimeSpan(sec3.loaded);
+    const effRate = computeEffectiveTimeRate(sec3.linkKind, sec3.timeRate);
+    const cleanSegs = sec3.linkKind === "full_merge" ? [] : sanitizeTimeSegments(sec3.segments);
+    const anchorStage = mainToStage(sec3.anchorMainTick, mainSegments, clockTick);
+    const anchorSubVirt = realToVirtTick(sec3.anchorSubTick, cleanSegs, effRate);
+    const subDenseStart = analysis.clusters.length ? analysis.clusters[0].startTick : span.denseStart ?? span.coverageStart;
+    const subDenseEnd = analysis.clusters.length ? analysis.clusters[analysis.clusters.length - 1].endTick : span.denseEnd ?? span.coverageEnd;
+    return {
+      slotId: sec3.slotId,
+      label: sec3.label,
+      colorHex: sec3.colorHex,
+      loaded: sec3.loaded,
+      origin: subOrigin,
+      events,
+      analysis,
+      denseStart: subDenseStart,
+      denseEnd: subDenseEnd,
+      linkKind: sec3.linkKind,
+      timeRate: effRate,
+      anchorStage,
+      anchorSubVirt,
+      segments: cleanSegs,
+      initLinkKind: sec3.linkKind,
+      initTimeRate: effRate,
+      initAnchorStage: anchorStage,
+      initAnchorSubVirt: anchorSubVirt,
+      initSegments: cleanSegs.map((s) => ({ ...s }))
+    };
+  });
+  let activeSlotId = opts.initialSlotId && subStates.some((s) => s.slotId === opts.initialSlotId) ? opts.initialSlotId : subStates[0].slotId;
+  const activeSub = () => subStates.find((s) => s.slotId === activeSlotId) ?? subStates[0];
+  let viewMin = clockTick - 180 * MINUTES_PER_DAY2;
+  let viewMax = clockTick + 180 * MINUTES_PER_DAY2;
+  let playheadStage = clockTick;
+  let magnetOn = true;
+  let altDown = false;
+  let cutMode = false;
+  let cutDraft = { track: "sub", startOrig: null, endOrig: null, stage: "idle" };
+  let segSeq = 1;
+  let statusText = "";
+  const undoStack = [];
+  let laneLayout = computeLaneLayout(198);
+  let lastOutlierPillOverlap = false;
+  let hitBoxes = [];
+  let hoverHit = null;
+  let activeDrag = null;
+  const initLayoutPref = loadMonitorLayoutPref();
+  let customMonitorHeightPx = initLayoutPref.heightPx;
+  let monitorsCollapsed = initLayoutPref.collapsed;
+  const mainMonState = {
+    track: "main",
+    winStart: 0,
+    winEnd: -1,
+    initialized: false,
+    query: "",
+    searchMatches: [],
+    searchLoaded: 0,
+    lastSlotId: "main",
+    userScrolledAway: false,
+    loadingMore: false,
+    debounceTimer: null
+  };
+  const subMonState = {
+    track: "sub",
+    winStart: 0,
+    winEnd: -1,
+    initialized: false,
+    query: "",
+    searchMatches: [],
+    searchLoaded: 0,
+    lastSlotId: activeSlotId,
+    userScrolledAway: false,
+    loadingMore: false,
+    debounceTimer: null
+  };
+  function getLiveLaneLayout() {
+    const rect = tlCanvas.getBoundingClientRect();
+    if (rect.height >= 160) {
+      laneLayout = computeLaneLayout(rect.height);
+    }
+    return laneLayout;
+  }
+  function mToS(mainOrig) {
+    return mainToStage(mainOrig, mainSegments, clockTick);
+  }
+  function sToM(stageTick) {
+    return stageToMain(stageTick, mainSegments, clockTick);
+  }
+  function subToS(subOrig, sub = activeSub()) {
+    const effRate = sub.linkKind === "full_merge" ? 1 : sub.timeRate;
+    const effSegs = sub.linkKind === "full_merge" ? [] : sub.segments;
+    return subToStage(subOrig, effSegs, effRate, sub.anchorStage, sub.anchorSubVirt);
+  }
+  function sToSub(stageTick, sub = activeSub()) {
+    const effRate = sub.linkKind === "full_merge" ? 1 : sub.timeRate;
+    const effSegs = sub.linkKind === "full_merge" ? [] : sub.segments;
+    return stageToSub(stageTick, effSegs, effRate, sub.anchorStage, sub.anchorSubVirt);
+  }
+  function withClockPivotLocked(sub, mutate) {
+    const subRealAtClock = sToSub(clockTick, sub).realTick;
+    mutate();
+    const effRate = sub.linkKind === "full_merge" ? 1 : sub.timeRate;
+    const effSegs = sub.linkKind === "full_merge" ? [] : sub.segments;
+    sub.anchorStage = clockTick;
+    sub.anchorSubVirt = realToVirtTick(subRealAtClock, effSegs, effRate);
+  }
+  function pushUndo() {
+    undoStack.push({
+      activeSlotId,
+      mainSegments: mainSegments.map((s) => ({ ...s })),
+      subs: subStates.map((s) => ({
+        slotId: s.slotId,
+        linkKind: s.linkKind,
+        timeRate: s.timeRate,
+        anchorStage: s.anchorStage,
+        anchorSubVirt: s.anchorSubVirt,
+        segments: s.segments.map((seg) => ({ ...seg }))
+      }))
+    });
+    if (undoStack.length > MAX_UNDO) undoStack.shift();
+  }
+  function popUndo() {
+    const snap = undoStack.pop();
+    if (!snap) return false;
+    activeSlotId = snap.activeSlotId;
+    mainSegments = sanitizeTimeSegments(snap.mainSegments);
+    for (const st of snap.subs) {
+      const target = subStates.find((s) => s.slotId === st.slotId);
+      if (!target) continue;
+      target.linkKind = st.linkKind;
+      target.timeRate = st.timeRate;
+      target.anchorStage = st.anchorStage;
+      target.anchorSubVirt = st.anchorSubVirt;
+      target.segments = sanitizeTimeSegments(st.segments);
+    }
+    setStatus(tr3("\u5DF2\u64A4\u9500\u4E0A\u4E00\u6B65\u64CD\u4F5C\u3002", "Undid last action."));
+    refreshAll();
+    return true;
+  }
+  function computeFullStageBounds() {
+    const sub = activeSub();
+    const pts = [clockTick];
+    if (primaryEvents.length) {
+      pts.push(mToS(primaryEvents[0].tick), mToS(primaryEvents[primaryEvents.length - 1].tick));
+    } else {
+      pts.push(mToS(mainDenseStart), mToS(mainDenseEnd));
+    }
+    if (sub.events.length) {
+      pts.push(subToS(sub.events[0].tick, sub), subToS(sub.events[sub.events.length - 1].tick, sub));
+    } else {
+      pts.push(subToS(sub.denseStart, sub), subToS(sub.denseEnd, sub));
+    }
+    const lo = Math.min(...pts);
+    const hi = Math.max(...pts);
+    const span = Math.max(60 * MINUTES_PER_DAY2, hi - lo);
+    const pad5 = Math.round(span * 0.08);
+    return { lo: lo - pad5, hi: hi + pad5 };
+  }
+  function applyZoomPreset(preset) {
+    const sub = activeSub();
+    if (preset === "half") {
+      viewMin = playheadStage - 92 * MINUTES_PER_DAY2;
+      viewMax = playheadStage + 92 * MINUTES_PER_DAY2;
+      return;
+    }
+    if (preset === "month") {
+      viewMin = playheadStage - 16 * MINUTES_PER_DAY2;
+      viewMax = playheadStage + 16 * MINUTES_PER_DAY2;
+      return;
+    }
+    if (preset === "full") {
+      const full = computeFullStageBounds();
+      viewMin = full.lo;
+      viewMax = full.hi;
+      return;
+    }
+    const pts = [clockTick, mToS(mainDenseStart), mToS(mainDenseEnd)];
+    const subLoS = subToS(sub.denseStart, sub);
+    const subHiS = subToS(sub.denseEnd, sub);
+    const mainSpan = Math.max(90 * MINUTES_PER_DAY2, Math.abs(mToS(mainDenseEnd) - mToS(mainDenseStart)));
+    if (Math.abs(subLoS - clockTick) <= Math.max(15 * YEAR_MIN, mainSpan * 12)) {
+      pts.push(subLoS, subHiS);
+    }
+    const lo = Math.min(...pts);
+    const hi = Math.max(...pts);
+    const span = Math.max(30 * MINUTES_PER_DAY2, hi - lo);
+    const pad5 = Math.max(10 * MINUTES_PER_DAY2, Math.round(span * 0.16));
+    viewMin = lo - pad5;
+    viewMax = hi + pad5;
+  }
+  function zoomAroundStage(factor, anchorStage) {
+    const curSpan = Math.max(MIN_VIEW_SPAN, viewMax - viewMin);
+    const full = computeFullStageBounds();
+    const maxSpan = Math.max(full.hi - full.lo, 2500 * YEAR_MIN);
+    const nextSpan = Math.max(MIN_VIEW_SPAN, Math.min(maxSpan, curSpan * factor));
+    const frac = (anchorStage - viewMin) / curSpan;
+    viewMin = anchorStage - frac * nextSpan;
+    viewMax = viewMin + nextSpan;
+  }
+  function setStatus(msg) {
+    statusText = msg;
+    const el = dialog.querySelector("[data-nle-status]");
+    if (el) el.textContent = msg;
+  }
+  applyZoomPreset("focus");
+  const dialog = document.createElement("dialog");
+  dialog.id = MODAL_ID;
+  dialog.className = "ce-nle-dialog";
+  dialog.setAttribute("aria-label", tr3("\u591A\u4E16\u754C\u65F6\u7A7A\u5BF9\u8F68\u5DE5\u4F5C\u53F0", "Multi-World Timeline Aligner"));
+  dialog.innerHTML = `
+    <div class="nle-shell">
+      <header class="nle-topbar">
+        <div class="nle-brand">
+          <strong class="nle-title">\u2702 ${esc20(tr3("\u591A\u4E16\u754C\u65F6\u7A7A\u5BF9\u8F68\u5DE5\u4F5C\u53F0", "Multi-World PR Timeline Aligner"))}</strong>
+          <div class="nle-sub-switcher" data-nle-sub-switcher${subStates.length <= 1 ? " hidden" : ""}></div>
+        </div>
+        <div class="nle-mode-group" role="group" aria-label="${esc20(tr3("\u4EA4\u6C47\u65B9\u5F0F", "Link mode"))}">
+          <button type="button" class="nle-pill" data-nle-mode="bridge_portal">${esc20(tr3("\u8DE8\u754C\u901A\u9053", "Bridge portal"))}</button>
+          <button type="button" class="nle-pill" data-nle-mode="high_tier_leak">${esc20(tr3("\u9AD8\u9636\u6E17\u900F", "High-tier leak"))}</button>
+          <button type="button" class="nle-pill" data-nle-mode="full_merge">${esc20(tr3("\u5168\u9762\u5408\u6D41 (\u9501\u5B9A 1\xD7)", "Full merge (1\xD7 lock)"))}</button>
+        </div>
+        <div class="nle-top-actions">
+          <button type="button" class="nle-btn" data-nle-act="undo" disabled>\u21B6 ${esc20(tr3("\u64A4\u9500", "Undo"))}</button>
+          <button type="button" class="nle-btn" data-nle-act="reset">${esc20(tr3("\u91CD\u7F6E\u5BF9\u9F50", "Reset"))}</button>
+          <button type="button" class="nle-btn nle-btn-primary" data-nle-act="apply">${esc20(tr3("\u2713 \u5E94\u7528\u5BF9\u9F50\u5E76\u8FD4\u56DE", "\u2713 Apply alignment & return"))}</button>
+          <button type="button" class="nle-btn nle-btn-icon" data-nle-act="close" aria-label="${esc20(tr3("\u5173\u95ED", "Close"))}" title="${esc20(tr3("\u5173\u95ED", "Close"))}">\u2715</button>
+        </div>
+      </header>
+
+      <section class="nle-monitors" data-nle-monitors>
+        <div class="nle-monitor is-main" data-nle-monitor="main">
+          <div class="nle-mon-head">
+            <span class="nle-mon-badge is-main">${esc20(tr3("\u4E3B\u4E16\u754C", "Main"))}</span>
+            <b class="nle-mon-name" data-nle-main-name>${esc20(opts.primaryLabel)}</b>
+            <code class="nle-mon-time" data-nle-main-time>\u2014</code>
+          </div>
+          <div class="nle-mon-tools" data-nle-mon-tools="main">
+            <div class="nle-search-wrap">
+              <input type="search" class="nle-search-input" data-nle-search="main" placeholder="${esc20(tr3("\u641C\u4E3B\u4E16\u754C\u4E8B\u4EF6 / \u65E5\u671F / \u5206\u7C7B\u2026", "Search main events / date / tier\u2026"))}" aria-label="${esc20(tr3("\u641C\u7D22\u4E3B\u4E16\u754C\u4E8B\u4EF6", "Search main world events"))}" autocomplete="off" spellcheck="false" />
+              <button type="button" class="nle-search-clear" data-nle-search-clear="main" hidden aria-label="${esc20(tr3("\u6E05\u7A7A\u641C\u7D22", "Clear search"))}" title="${esc20(tr3("\u6E05\u7A7A", "Clear"))}">\xD7</button>
+            </div>
+            <span class="nle-mon-count" data-nle-mon-count="main"></span>
+            <button type="button" class="nle-mon-home" data-nle-mon-home="main" hidden>${esc20(tr3("\u56DE\u5230\u7EA2\u7EBF", "Back to playhead"))}</button>
+          </div>
+          <div class="nle-mon-banner" data-nle-main-banner hidden></div>
+          <div class="nle-mon-list" data-nle-main-list></div>
+        </div>
+        <div class="nle-monitor is-sub" data-nle-monitor="sub">
+          <div class="nle-mon-head">
+            <span class="nle-mon-badge is-sub">${esc20(tr3("\u526F\u4E16\u754C", "Secondary"))}</span>
+            <b class="nle-mon-name" data-nle-sub-name>\u2014</b>
+            <span class="nle-mon-rate" data-nle-sub-rate>1\xD7</span>
+            <code class="nle-mon-time" data-nle-sub-time>\u2014</code>
+          </div>
+          <div class="nle-mon-tools" data-nle-mon-tools="sub">
+            <div class="nle-search-wrap">
+              <input type="search" class="nle-search-input" data-nle-search="sub" placeholder="${esc20(tr3("\u641C\u526F\u4E16\u754C\u4E8B\u4EF6 / \u65E5\u671F / \u5206\u7C7B\u2026", "Search secondary events / date / tier\u2026"))}" aria-label="${esc20(tr3("\u641C\u7D22\u526F\u4E16\u754C\u4E8B\u4EF6", "Search secondary world events"))}" autocomplete="off" spellcheck="false" />
+              <button type="button" class="nle-search-clear" data-nle-search-clear="sub" hidden aria-label="${esc20(tr3("\u6E05\u7A7A\u641C\u7D22", "Clear search"))}" title="${esc20(tr3("\u6E05\u7A7A", "Clear"))}">\xD7</button>
+            </div>
+            <span class="nle-mon-count" data-nle-mon-count="sub"></span>
+            <button type="button" class="nle-mon-home" data-nle-mon-home="sub" hidden>${esc20(tr3("\u56DE\u5230\u7EA2\u7EBF", "Back to playhead"))}</button>
+          </div>
+          <div class="nle-mon-banner" data-nle-sub-banner hidden></div>
+          <div class="nle-mon-list" data-nle-sub-list></div>
+        </div>
+      </section>
+
+      <div class="nle-splitter" data-nle-splitter role="separator" aria-orientation="horizontal" aria-label="${esc20(tr3("\u62D6\u52A8\u8C03\u6574\u4E8B\u4EF6\u6846\u4E0E\u65F6\u95F4\u8F74\u9AD8\u5EA6\uFF08\u53CC\u51FB\u91CD\u7F6E\uFF09", "Drag to resize monitors and timeline (double-click to reset)"))}" tabindex="0">
+        <span class="nle-splitter-grip" aria-hidden="true"></span>
+        <button type="button" class="nle-splitter-toggle" data-nle-act="toggle-monitors" aria-pressed="false">\u25B2 ${esc20(tr3("\u6536\u8D77\u4E8B\u4EF6\u6846 \xB7 \u7A81\u51FA\u65F6\u95F4\u8F74", "Collapse monitors \xB7 Focus timeline"))}</button>
+        <span class="nle-splitter-grip" aria-hidden="true"></span>
+      </div>
+
+      <section class="nle-toolbar">
+        <div class="nle-tb-group">
+          <span class="nle-tb-label">${esc20(tr3("\u7F29\u653E", "Zoom"))}</span>
+          <button type="button" class="nle-chip" data-nle-zoom="focus">${esc20(tr3("\u4E3B\u7EBF", "Mainline"))}</button>
+          <button type="button" class="nle-chip" data-nle-zoom="half">${esc20(tr3("\u534A\u5E74", "6 mo"))}</button>
+          <button type="button" class="nle-chip" data-nle-zoom="month">${esc20(tr3("\u5355\u6708", "1 mo"))}</button>
+          <button type="button" class="nle-chip" data-nle-zoom="full">${esc20(tr3("\u5168\u8DE8\u5EA6", "Full"))}</button>
+          <button type="button" class="nle-chip" data-nle-zoom="out" aria-label="${esc20(tr3("\u7F29\u5C0F", "Zoom out"))}">\u2212</button>
+          <button type="button" class="nle-chip" data-nle-zoom="in" aria-label="${esc20(tr3("\u653E\u5927", "Zoom in"))}">+</button>
+        </div>
+
+        <div class="nle-tb-group nle-rate-group" data-nle-rate-group>
+          <span class="nle-tb-label">${esc20(tr3("\u5168\u5C40\u6D41\u901F", "Base rate"))}</span>
+          ${PRESET_RATES.map((r) => `<button type="button" class="nle-chip" data-nle-rate="${r}">${fmtRate(r)}</button>`).join("")}
+        </div>
+
+        <div class="nle-tb-group">
+          <button type="button" class="nle-btn nle-btn-cut" data-nle-act="toggle-cut" aria-pressed="false">\u2702 ${esc20(tr3("\u9009\u533A \u03A9 / \u5206\u6BB5\u8C03\u901F", "Select I/O (\u03A9 / Speed)"))}</button>
+          <button type="button" class="nle-btn" data-nle-act="auto-fold">\u26A1 ${esc20(tr3("\u4E00\u952E\u6298\u7A7A\u767D", "Auto-fold gaps"))}</button>
+          <button type="button" class="nle-chip is-active" data-nle-act="toggle-magnet" aria-pressed="true" title="${esc20(tr3("\u6309\u4F4F Alt \u53EF\u4E34\u65F6\u5173\u95ED\u78C1\u5438", "Hold Alt to bypass snap"))}">\u{1F9F2} ${esc20(tr3("\u78C1\u5438", "Snap"))}</button>
+        </div>
+      </section>
+
+      <div class="nle-era-strip" data-nle-era-strip></div>
+
+      <div class="nle-cut-bar" data-nle-cut-bar hidden>
+        <span class="nle-cut-info" data-nle-cut-info></span>
+        <div class="nle-cut-actions" data-nle-cut-actions>
+          <button type="button" class="nle-btn nle-btn-omega" data-nle-cut-apply="omega" disabled>\u03A9 ${esc20(tr3("\u6298\u53E0\u7A7A\u767D", "Fold blank"))}</button>
+          <span class="nle-cut-sep">${esc20(tr3("\u4EC5\u6B64\u6BB5\u8C03\u901F\uFF1A", "Segment rate:"))}</span>
+          ${LOCAL_RATES.map((r) => `<button type="button" class="nle-chip" data-nle-cut-rate="${r}" disabled>${fmtRate(r)}</button>`).join("")}
+          <button type="button" class="nle-btn" data-nle-act="cut-clear">${esc20(tr3("\u91CD\u9009", "Clear"))}</button>
+          <button type="button" class="nle-btn" data-nle-act="cut-exit">\u2715 ${esc20(tr3("\u9000\u51FA", "Exit"))}</button>
+        </div>
+      </div>
+
+      <section class="nle-timeline-wrap">
+        <canvas class="nle-timeline-canvas" data-nle-timeline-canvas></canvas>
+        <div class="nle-hscroll" data-nle-hscroll role="scrollbar" aria-orientation="horizontal" aria-label="${esc20(tr3("\u6A2A\u5411\u5E73\u79FB\u65F6\u95F4\u8F74", "Pan timeline horizontally"))}">
+          <div class="nle-hscroll-thumb" data-nle-hscroll-thumb></div>
+        </div>
+      </section>
+
+      <section class="nle-pipe-wrap">
+        <div class="nle-pipe-head">
+          <span>${esc20(tr3("\u5B9E\u65F6 3D \u65F6\u7A7A\u7BA1\u9053\u5F62\u6001\u9884\u89C8\uFF081:1 \u5BF9\u9F50\u4E0A\u65B9\u6807\u5C3A\uFF09", "Live 3D Conduit Preview (1:1 aligned to ruler)"))}</span>
+          <span class="nle-status" data-nle-status></span>
+        </div>
+        <canvas class="nle-pipe-canvas" data-nle-pipe-canvas></canvas>
+      </section>
+    </div>
+  `;
+  const shellEl = dialog.querySelector(".nle-shell");
+  const monitorsEl = dialog.querySelector("[data-nle-monitors]");
+  const splitterEl = dialog.querySelector("[data-nle-splitter]");
+  const toggleMonitorsBtn = dialog.querySelector('[data-nle-act="toggle-monitors"]');
+  const tlWrapEl = dialog.querySelector(".nle-timeline-wrap");
+  const tlCanvas = dialog.querySelector("[data-nle-timeline-canvas]");
+  const pipeCanvas = dialog.querySelector("[data-nle-pipe-canvas]");
+  const hscrollEl = dialog.querySelector("[data-nle-hscroll]");
+  const hthumbEl = dialog.querySelector("[data-nle-hscroll-thumb]");
+  const cutBarEl = dialog.querySelector("[data-nle-cut-bar]");
+  const cutInfoEl = dialog.querySelector("[data-nle-cut-info]");
+  const eraStripEl = dialog.querySelector("[data-nle-era-strip]");
+  const subSwitcherEl = dialog.querySelector("[data-nle-sub-switcher]");
+  const undoBtn = dialog.querySelector('[data-nle-act="undo"]');
+  const toggleCutBtn = dialog.querySelector('[data-nle-act="toggle-cut"]');
+  const magnetBtn = dialog.querySelector('[data-nle-act="toggle-magnet"]');
+  const mainListEl = dialog.querySelector("[data-nle-main-list]");
+  const subListEl = dialog.querySelector("[data-nle-sub-list]");
+  const mainSearchInput = dialog.querySelector('[data-nle-search="main"]');
+  const subSearchInput = dialog.querySelector('[data-nle-search="sub"]');
+  const mainSearchClear = dialog.querySelector('[data-nle-search-clear="main"]');
+  const subSearchClear = dialog.querySelector('[data-nle-search-clear="sub"]');
+  const mainCountEl = dialog.querySelector('[data-nle-mon-count="main"]');
+  const subCountEl = dialog.querySelector('[data-nle-mon-count="sub"]');
+  const mainHomeBtn = dialog.querySelector('[data-nle-mon-home="main"]');
+  const subHomeBtn = dialog.querySelector('[data-nle-mon-home="sub"]');
+  function maxMonitorHeightPx() {
+    const vh = typeof window !== "undefined" && window.innerHeight > 0 ? window.innerHeight : 900;
+    return Math.max(MON_MIN_HEIGHT + 40, Math.round(vh * MON_MAX_VH));
+  }
+  function applyMonitorLayout(redraw = true) {
+    const maxH = maxMonitorHeightPx();
+    shellEl.classList.toggle("is-monitors-collapsed", monitorsCollapsed);
+    if (!monitorsCollapsed && customMonitorHeightPx !== null) {
+      const clamped = Math.max(MON_MIN_HEIGHT, Math.min(maxH, Math.round(customMonitorHeightPx)));
+      customMonitorHeightPx = clamped;
+      monitorsEl.style.setProperty("--nle-mon-h", `${clamped}px`);
+    } else {
+      monitorsEl.style.removeProperty("--nle-mon-h");
+    }
+    toggleMonitorsBtn.setAttribute("aria-pressed", String(monitorsCollapsed));
+    toggleMonitorsBtn.textContent = monitorsCollapsed ? `\u25BC ${tr3("\u5C55\u5F00\u4E8B\u4EF6\u6846", "Expand monitors")}` : `\u25B2 ${tr3("\u6536\u8D77\u4E8B\u4EF6\u6846 \xB7 \u7A81\u51FA\u65F6\u95F4\u8F74", "Collapse monitors \xB7 Focus timeline")}`;
+    splitterEl.setAttribute("aria-valuemin", String(MON_MIN_HEIGHT));
+    splitterEl.setAttribute("aria-valuemax", String(maxH));
+    splitterEl.setAttribute("aria-valuenow", String(monitorsCollapsed ? 0 : Math.round(monitorsEl.getBoundingClientRect().height || customMonitorHeightPx || 240)));
+    if (redraw) {
+      drawTimeline();
+      drawPipePreview();
+      requestAnimationFrame(() => {
+        if (dialog.isConnected) {
+          drawTimeline();
+          drawPipePreview();
+        }
+      });
+    }
+  }
+  function addSegmentToTrack(track, seg) {
+    const sub = activeSub();
+    if (track === "sub" && sub.linkKind === "full_merge") {
+      setStatus(tr3("\u5168\u9762\u5408\u6D41\u6A21\u5F0F\u9501\u5B9A\u5355\u7BA1 1\xD7 \u540C\u6B65\uFF0C\u8BF7\u5148\u5207\u6362\u5230\u300C\u8DE8\u754C\u901A\u9053\u300D\u6216\u300C\u9AD8\u9636\u6E17\u900F\u300D\u518D\u5BF9\u526F\u8F68\u6298 \u03A9 \u6216\u5C40\u90E8\u8C03\u901F\u3002", "Full merge locks 1x single tube; switch to Bridge Portal or High-Tier Leak to add secondary segments."));
+      return false;
+    }
+    const startTick = Math.round(Math.min(seg.startTick, seg.endTick));
+    const endTick = Math.round(Math.max(seg.startTick, seg.endTick));
+    if (endTick - startTick < 60) {
+      setStatus(tr3("\u9009\u533A\u8FC7\u77ED\uFF0C\u8BF7\u62C9\u5BBD\u540E\u518D\u5E94\u7528\u3002", "Selection span is too short."));
+      return false;
+    }
+    pushUndo();
+    const id2 = `nle_${track}_${seg.kind}_${segSeq++}`;
+    const nextItem = {
+      id: id2,
+      kind: seg.kind,
+      startTick,
+      endTick,
+      ...seg.kind === "omega" ? { compressedMinutes: seg.compressedMinutes ?? DEFAULT_OMEGA_COMPRESSED_MINUTES } : { rate: seg.rate ?? 1 },
+      ...seg.label ? { label: seg.label } : {}
+    };
+    if (track === "main") {
+      const kept = mainSegments.filter((s) => s.endTick <= startTick || s.startTick >= endTick);
+      mainSegments = sanitizeTimeSegments([...kept, nextItem]);
+      setStatus(
+        seg.kind === "omega" ? tr3(`\u4E3B\u8F68\u5DF2\u6298\u53E0 ${fmtDur(endTick - startTick)} \u4E3A\u5411\u4E0A \u03A9 \u7ED5\u884C\u73AF\uFF08\u5386\u53F2\u5B8C\u6574\u4FDD\u7559\uFF09\u3002`, `Folded ${fmtDur(endTick - startTick)} on main track into upward \u03A9 arch.`) : tr3(`\u4E3B\u8F68\u9009\u6BB5\u5DF2\u8BBE\u4E3A\u5C40\u90E8\u6D41\u901F ${fmtRate(seg.rate ?? 1)}\u3002`, `Set local rate ${fmtRate(seg.rate ?? 1)} on main track.`)
+      );
+    } else {
+      withClockPivotLocked(sub, () => {
+        const kept = sub.segments.filter((s) => s.endTick <= startTick || s.startTick >= endTick);
+        sub.segments = sanitizeTimeSegments([...kept, nextItem]);
+      });
+      setStatus(
+        seg.kind === "omega" ? tr3(`\u526F\u8F68\u5DF2\u6298\u53E0 ${fmtDur(endTick - startTick)} \u4E3A\u5411\u4E0B \u03A9 \u7ED5\u884C\u73AF\uFF08\u5386\u53F2\u5B8C\u6574\u4FDD\u7559\uFF09\u3002`, `Folded ${fmtDur(endTick - startTick)} on secondary track into downward \u03A9 arch.`) : tr3(`\u526F\u8F68\u9009\u6BB5\u5DF2\u8BBE\u4E3A\u5C40\u90E8\u6D41\u901F ${fmtRate(seg.rate ?? 1)}\u3002`, `Set local rate ${fmtRate(seg.rate ?? 1)} on secondary track.`)
+      );
+    }
+    return true;
+  }
+  function removeSegmentFromTrack(track, segId) {
+    const sub = activeSub();
+    pushUndo();
+    if (track === "main") {
+      mainSegments = mainSegments.filter((s) => s.id !== segId);
+      setStatus(tr3("\u5DF2\u79FB\u9664\u4E3B\u8F68\u5206\u6BB5\u89C4\u5219\uFF0C\u6062\u590D\u539F\u59CB\u65F6\u95F4\u6D41\u3002", "Removed segment from main track."));
+    } else {
+      withClockPivotLocked(sub, () => {
+        sub.segments = sub.segments.filter((s) => s.id !== segId);
+      });
+      setStatus(tr3("\u5DF2\u79FB\u9664\u526F\u8F68\u5206\u6BB5\u89C4\u5219\uFF0C\u6062\u590D\u57FA\u51C6\u6D41\u901F\u3002", "Removed segment from secondary track."));
+    }
+    refreshAll();
+  }
+  function autoFoldLongGaps() {
+    const sub = activeSub();
+    let added = 0;
+    const mainCandidates = primaryAnalysis.naturalGaps.filter((g) => {
+      if (g.gapMinutes <= MIN_GAP_FOLD_MIN) return false;
+      const s = g.startTick + 3 * MINUTES_PER_DAY2;
+      const e = g.endTick - 3 * MINUTES_PER_DAY2;
+      if (e - s < 60 * MINUTES_PER_DAY2) return false;
+      return !mainSegments.some((ex) => !(ex.endTick <= s || ex.startTick >= e));
+    });
+    const subCandidates = sub.linkKind === "full_merge" ? [] : sub.analysis.naturalGaps.filter((g) => {
+      if (g.gapMinutes <= MIN_GAP_FOLD_MIN) return false;
+      const s = g.startTick + 3 * MINUTES_PER_DAY2;
+      const e = g.endTick - 3 * MINUTES_PER_DAY2;
+      if (e - s < 60 * MINUTES_PER_DAY2) return false;
+      return !sub.segments.some((ex) => !(ex.endTick <= s || ex.startTick >= e));
+    });
+    if (!mainCandidates.length && !subCandidates.length) {
+      setStatus(tr3("\u5F53\u524D\u4E24\u8F68\u4E4B\u95F4\u6CA1\u6709\u53EF\u81EA\u52A8\u6298\u53E0\u7684\u957F\u7A7A\u767D\u6BB5\uFF08>120 \u5929\uFF09\u3002", "No unfoldable gaps (>120d) found."));
+      return;
+    }
+    pushUndo();
+    if (mainCandidates.length) {
+      const next = [...mainSegments];
+      for (const g of mainCandidates) {
+        next.push({
+          id: `nle_main_omega_${segSeq++}`,
+          kind: "omega",
+          startTick: g.startTick + 3 * MINUTES_PER_DAY2,
+          endTick: g.endTick - 3 * MINUTES_PER_DAY2,
+          compressedMinutes: DEFAULT_OMEGA_COMPRESSED_MINUTES
+        });
+        added++;
+      }
+      mainSegments = sanitizeTimeSegments(next);
+    }
+    if (subCandidates.length) {
+      withClockPivotLocked(sub, () => {
+        const next = [...sub.segments];
+        for (const g of subCandidates) {
+          next.push({
+            id: `nle_sub_omega_${segSeq++}`,
+            kind: "omega",
+            startTick: g.startTick + 3 * MINUTES_PER_DAY2,
+            endTick: g.endTick - 3 * MINUTES_PER_DAY2,
+            compressedMinutes: DEFAULT_OMEGA_COMPRESSED_MINUTES
+          });
+          added++;
+        }
+        sub.segments = sanitizeTimeSegments(next);
+      });
+    }
+    setStatus(tr3(`\u5DF2\u81EA\u52A8\u6298\u53E0 ${added} \u5904\u957F\u7A7A\u767D\u6BB5\u4E3A \u03A9 \u7ED5\u884C\u73AF\uFF08\u4E0D\u5220\u4E8B\u4EF6\u3001\u6807\u5C3A\u9501\u6B7B\uFF09\u3002`, `Auto-folded ${added} long gap(s) into \u03A9 arches.`));
+    refreshAll();
+  }
+  function renderTopControls() {
+    const sub = activeSub();
+    undoBtn.disabled = undoStack.length === 0;
+    toggleCutBtn.classList.toggle("is-active", cutMode);
+    toggleCutBtn.setAttribute("aria-pressed", String(cutMode));
+    magnetBtn.classList.toggle("is-active", magnetOn && !altDown);
+    magnetBtn.setAttribute("aria-pressed", String(magnetOn));
+    if (subStates.length > 1) {
+      subSwitcherEl.hidden = false;
+      subSwitcherEl.innerHTML = subStates.map(
+        (s) => `<button type="button" class="nle-sub-tab${s.slotId === sub.slotId ? " is-active" : ""}" data-nle-pick-sub="${esc20(s.slotId)}"><i class="nle-dot" style="background-color:${esc20(s.colorHex)}"></i>${esc20(s.label)}</button>`
+      ).join("");
+    } else {
+      subSwitcherEl.hidden = true;
+    }
+    for (const btn7 of dialog.querySelectorAll("[data-nle-mode]")) {
+      const on = btn7.dataset.nleMode === sub.linkKind;
+      btn7.classList.toggle("is-active", on);
+      btn7.setAttribute("aria-pressed", String(on));
+    }
+    const locked2 = sub.linkKind === "full_merge";
+    const effRate = locked2 ? 1 : sub.timeRate;
+    for (const btn7 of dialog.querySelectorAll("[data-nle-rate]")) {
+      const r = Number(btn7.dataset.nleRate);
+      btn7.disabled = locked2;
+      btn7.classList.toggle("is-active", Math.abs(effRate - r) < 0.04);
+    }
+    const clusters = sub.analysis.clusters;
+    if (clusters.length) {
+      eraStripEl.hidden = false;
+      eraStripEl.innerHTML = `<span class="nle-tb-label">${esc20(tr3("\u526F\u4E16\u754C\u5E74\u4EE3\u5438\u5230\u7EA2\u7EBF\uFF1A", "Snap secondary era to playhead:"))}</span>` + clusters.map((c) => {
+        const spanTxt = fmtDate(c.startTick, sub.origin, true);
+        return `<button type="button" class="nle-era-chip" data-nle-snap-era="${esc20(c.id)}" data-era-tick="${c.startTick}" title="${esc20(c.repEventTitle)}">${esc20(spanTxt)} \xB7 ${esc20(trunc(c.repEventTitle, 14))} (${c.eventCount})</button>`;
+      }).join("");
+    } else {
+      eraStripEl.hidden = true;
+      eraStripEl.innerHTML = "";
+    }
+    renderCutBar();
+  }
+  function renderCutBar() {
+    const sub = activeSub();
+    cutBarEl.hidden = !cutMode;
+    if (!cutMode) return;
+    const isSubBlocked = cutDraft.track === "sub" && sub.linkKind === "full_merge";
+    const trackLabel = cutDraft.track === "main" ? tr3("\u4E3B\u8F68", "Main track") : tr3("\u526F\u8F68", "Secondary track");
+    const origin = cutDraft.track === "main" ? primaryOrigin : sub.origin;
+    const ready = cutDraft.stage === "ready" && cutDraft.startOrig !== null && cutDraft.endOrig !== null;
+    if (cutDraft.stage === "idle") {
+      cutInfoEl.textContent = tr3(
+        "\u2702 \u9009\u533A\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF1A\u5728\u4E3B\u8F68\u6216\u526F\u8F68\u70B9\u7B2C 1 \u4E0B\u8BBE\u8D77\u70B9 [I]\uFF0C\u70B9\u7B2C 2 \u4E0B\u8BBE\u7EC8\u70B9 [O]\uFF08\u4E5F\u53EF\u76F4\u63A5\u6309\u4F4F\u62C9\u6846\uFF0C\u6216\u53CC\u51FB\u4EFB\u610F\u5E74\u4EE3\u5757\u6574\u5757\u9009\u4E2D\uFF09\u3002",
+        "\u2702 Selection mode: Click 1 sets [I], Click 2 sets [O] on main or secondary track (or drag a box, or double-click any era clip)."
+      );
+    } else if (cutDraft.stage === "has_in" && cutDraft.startOrig !== null) {
+      cutInfoEl.textContent = tr3(
+        `\u5DF2\u5728${trackLabel}\u8BBE\u8D77\u70B9 [I] ${fmtDate(cutDraft.startOrig, origin)} \u2014\u2014 \u8BF7\u5728\u540C\u8F68\u70B9\u7B2C 2 \u4E0B\u8BBE\u7EC8\u70B9 [O]\u3002`,
+        `Set [I] on ${trackLabel} at ${fmtDate(cutDraft.startOrig, origin)} \u2014 click again on the same track to set [O].`
+      );
+    } else if (ready) {
+      const lo = Math.min(cutDraft.startOrig, cutDraft.endOrig);
+      const hi = Math.max(cutDraft.startOrig, cutDraft.endOrig);
+      cutInfoEl.textContent = isSubBlocked ? tr3(
+        `\u5DF2\u6846\u9009${trackLabel} ${fmtDate(lo, origin)} \uFF5E ${fmtDate(hi, origin)}\uFF08${fmtDur(hi - lo)}\uFF09\u2014 \u5168\u9762\u5408\u6D41\u9501\u5B9A 1\xD7\uFF0C\u5207\u5230\u300C\u8DE8\u754C\u901A\u9053\u300D\u53EF\u5BF9\u6B64\u6BB5\u6298 \u03A9 \u6216\u8C03\u901F`,
+        `Selected ${trackLabel} ${fmtDate(lo, origin)} \u2013 ${fmtDate(hi, origin)} (${fmtDur(hi - lo)}) \u2014 switch to Bridge Portal to fold/speed`
+      ) : tr3(
+        `\u5DF2\u6846\u9009${trackLabel}\uFF1A${fmtDate(lo, origin)} \uFF5E ${fmtDate(hi, origin)}\uFF08\u8DE8\u5EA6 ${fmtDur(hi - lo)}\uFF09\u2014 \u53EF\u62D6\u52A8\u5DE6\u53F3 I/O \u624B\u67C4\u5FAE\u8C03\uFF0C\u6216\u76F4\u63A5\u70B9\u53F3\u4FA7\u5E94\u7528\uFF1A`,
+        `Selected ${trackLabel}: ${fmtDate(lo, origin)} \u2013 ${fmtDate(hi, origin)} (${fmtDur(hi - lo)}) \u2014 drag I/O handles or apply:`
+      );
+    }
+    const canApply = ready && !isSubBlocked;
+    const omegaBtn = cutBarEl.querySelector('[data-nle-cut-apply="omega"]');
+    if (omegaBtn) omegaBtn.disabled = !canApply;
+    for (const rBtn of cutBarEl.querySelectorAll("[data-nle-cut-rate]")) {
+      rBtn.disabled = !canApply;
+    }
+  }
+  function getMonitorDom(track) {
+    return track === "main" ? {
+      state: mainMonState,
+      listEl: mainListEl,
+      searchInput: mainSearchInput,
+      searchClear: mainSearchClear,
+      countEl: mainCountEl,
+      homeBtn: mainHomeBtn,
+      events: primaryEvents,
+      curTick: () => sToM(playheadStage).realTick
+    } : {
+      state: subMonState,
+      listEl: subListEl,
+      searchInput: subSearchInput,
+      searchClear: subSearchClear,
+      countEl: subCountEl,
+      homeBtn: subHomeBtn,
+      events: activeSub().events,
+      curTick: () => sToSub(playheadStage, activeSub()).realTick
+    };
+  }
+  function buildEventRowHtml(track, ev, idx, nearIdx, curTick) {
+    const diff = Math.abs(ev.tick - curTick);
+    const isCurrent = idx === nearIdx && diff <= 30 * MINUTES_PER_DAY2;
+    const isNearest = !isCurrent && idx === nearIdx;
+    const badgeCls = ev.classification === "HARD" ? "is-hard" : ev.classification === "SOFT" ? "is-soft" : "is-free";
+    const cls = `nle-ev-row${isCurrent ? " is-current" : isNearest ? " is-nearest" : ""}`;
+    return `<button type="button" class="${cls}" data-nle-ev-idx="${idx}" data-nle-jump-track="${track}" data-nle-jump-tick="${ev.tick}">
+      <span class="nle-ev-date">${esc20(ev.dateStr)}</span>
+      <span class="nle-ev-cls ${badgeCls}">${esc20(ev.classification)}</span>
+      <span class="nle-ev-title" title="${esc20(ev.title)}">${esc20(ev.title)}</span>
+    </button>`;
+  }
+  function computeInitialWindow(total, nearIdx) {
+    if (total <= 0) return { start: 0, end: -1 };
+    const safeNear = Math.max(0, Math.min(total - 1, nearIdx));
+    let start2 = Math.max(0, safeNear - MON_HALF_WINDOW);
+    let end = Math.min(total - 1, safeNear + MON_HALF_WINDOW - 1);
+    const want = MON_HALF_WINDOW * 2;
+    if (end - start2 + 1 < want) {
+      if (start2 === 0) end = Math.min(total - 1, want - 1);
+      else if (end === total - 1) start2 = Math.max(0, total - want);
+    }
+    return { start: start2, end };
+  }
+  function topSentinelText(state3, total) {
+    if (state3.query) {
+      return tr3(
+        `\u641C\u7D22\u300C${state3.query}\u300D\uFF1A\u5171\u547D\u4E2D ${state3.searchMatches.length} / ${total} \u6761\u4E8B\u4EF6`,
+        `Search "${state3.query}": ${state3.searchMatches.length} / ${total} matches`
+      );
+    }
+    if (state3.winStart <= 0) {
+      return tr3("\u2014 \u5DF2\u5230\u8FBE\u672C\u4E16\u754C\u6700\u65E9\u8BB0\u5F55 \u2014", "\u2014 Earliest record reached \u2014");
+    }
+    return tr3(
+      `\u2191 \u5411\u4E0A\u6EDA\u52A8\u81EA\u52A8\u52A0\u8F7D\u66F4\u65E9\u4E8B\u4EF6\uFF08\u4E0A\u65B9\u8FD8\u6709 ${state3.winStart} \u6761\uFF09`,
+      `\u2191 Scroll up to load earlier (${state3.winStart} more)`
+    );
+  }
+  function bottomSentinelText(state3, total) {
+    if (state3.query) {
+      const rem2 = Math.max(0, state3.searchMatches.length - state3.searchLoaded);
+      if (rem2 <= 0) {
+        return tr3(`\u2014 \u5DF2\u663E\u793A\u5168\u90E8 ${state3.searchMatches.length} \u6761\u547D\u4E2D\u7ED3\u679C \u2014`, `\u2014 All ${state3.searchMatches.length} matches shown \u2014`);
+      }
+      return tr3(`\u2193 \u5411\u4E0B\u6EDA\u52A8\u52A0\u8F7D\u66F4\u591A\u547D\u4E2D\uFF08\u4E0B\u65B9\u8FD8\u6709 ${rem2} \u6761\uFF09`, `\u2193 Scroll down for more (${rem2} remaining)`);
+    }
+    const rem = Math.max(0, total - 1 - state3.winEnd);
+    if (rem <= 0) {
+      return tr3("\u2014 \u5DF2\u5230\u8FBE\u672C\u4E16\u754C\u6700\u665A\u8BB0\u5F55 \u2014", "\u2014 Latest record reached \u2014");
+    }
+    return tr3(
+      `\u2193 \u5411\u4E0B\u6EDA\u52A8\u81EA\u52A8\u52A0\u8F7D\u66F4\u665A\u4E8B\u4EF6\uFF08\u4E0B\u65B9\u8FD8\u6709 ${rem} \u6761\uFF09`,
+      `\u2193 Scroll down to load later (${rem} more)`
+    );
+  }
+  function updateMonitorMetaUi(track, curTick) {
+    const dom = getMonitorDom(track);
+    const { state: state3, events, countEl, homeBtn, listEl } = dom;
+    const total = events.length;
+    if (!total) {
+      countEl.textContent = tr3("0 \u6761\u4E8B\u4EF6", "0 events");
+      homeBtn.hidden = true;
+      return;
+    }
+    if (state3.query) {
+      const hits = state3.searchMatches.length;
+      countEl.textContent = state3.searchLoaded < hits ? tr3(`\u5DF2\u8F7D\u5165 ${state3.searchLoaded} / \u547D\u4E2D ${hits} \u6761`, `${state3.searchLoaded} / ${hits} hits`) : tr3(`\u547D\u4E2D ${hits} \u6761`, `${hits} hits`);
+      homeBtn.hidden = false;
+      return;
+    }
+    const loaded = state3.winEnd >= state3.winStart ? state3.winEnd - state3.winStart + 1 : 0;
+    countEl.textContent = loaded >= total ? tr3(`\u5171 ${total} \u6761`, `${total} events`) : tr3(`\u5DF2\u8F7D\u5165 ${loaded} / ${total} \u6761`, `Loaded ${loaded} / ${total}`);
+    const nearIdx = findNearestIndex(events, curTick);
+    const row2 = listEl.querySelector(`[data-nle-ev-idx="${nearIdx}"]`);
+    if (!row2) {
+      state3.userScrolledAway = true;
+      homeBtn.hidden = false;
+    } else {
+      const top = row2.offsetTop;
+      const bot = top + row2.offsetHeight;
+      const viewTop = listEl.scrollTop;
+      const viewBot = viewTop + Math.max(1, listEl.clientHeight);
+      const farAway = bot < viewTop - 96 || top > viewBot + 96;
+      state3.userScrolledAway = farAway;
+      homeBtn.hidden = !farAway;
+    }
+  }
+  function centerRowInMonitor(listEl, idx) {
+    const row2 = listEl.querySelector(`[data-nle-ev-idx="${idx}"]`);
+    if (!row2) return;
+    const targetTop = row2.offsetTop - Math.max(0, (listEl.clientHeight - row2.offsetHeight) * 0.5);
+    listEl.scrollTop = Math.max(0, Math.round(targetTop));
+  }
+  function renderMonitorFull(track, curTick, scrollToCenter) {
+    const dom = getMonitorDom(track);
+    const { state: state3, events, listEl } = dom;
+    const total = events.length;
+    if (!total) {
+      state3.winStart = 0;
+      state3.winEnd = -1;
+      state3.initialized = true;
+      listEl.innerHTML = `<div class="nle-mon-empty">${esc20(tr3("\u65E0\u9884\u8BBE\u5E74\u8868\u4E8B\u4EF6\uFF08\u81EA\u7531\u6C99\u76D2\u4E16\u754C\uFF09", "No preset events (open sandbox)"))}</div>`;
+      updateMonitorMetaUi(track, curTick);
+      return;
+    }
+    const nearIdx = findNearestIndex(events, curTick);
+    if (state3.query) {
+      if (!state3.searchMatches.length) {
+        listEl.innerHTML = `<div class="nle-mon-empty">${esc20(tr3(`\u672A\u627E\u5230\u4E0E\u300C${state3.query}\u300D\u5339\u914D\u7684\u4E8B\u4EF6`, `No events matching "${state3.query}"`))}</div>`;
+        updateMonitorMetaUi(track, curTick);
+        return;
+      }
+      const limit2 = Math.min(state3.searchMatches.length, Math.max(MON_SEARCH_CHUNK, state3.searchLoaded));
+      state3.searchLoaded = limit2;
+      const rows2 = [];
+      for (let i = 0; i < limit2; i++) {
+        const evIdx = state3.searchMatches[i];
+        rows2.push(buildEventRowHtml(track, events[evIdx], evIdx, nearIdx, curTick));
+      }
+      listEl.innerHTML = `<div class="nle-mon-sentinel is-top" data-nle-sentinel="top">${esc20(topSentinelText(state3, total))}</div>` + rows2.join("") + `<div class="nle-mon-sentinel is-bottom" data-nle-sentinel="bottom">${esc20(bottomSentinelText(state3, total))}</div>`;
+      if (scrollToCenter) listEl.scrollTop = 0;
+      updateMonitorMetaUi(track, curTick);
+      return;
+    }
+    const win = computeInitialWindow(total, nearIdx);
+    state3.winStart = win.start;
+    state3.winEnd = win.end;
+    state3.initialized = true;
+    const rows = [];
+    for (let i = win.start; i <= win.end; i++) {
+      rows.push(buildEventRowHtml(track, events[i], i, nearIdx, curTick));
+    }
+    listEl.innerHTML = `<div class="nle-mon-sentinel is-top" data-nle-sentinel="top">${esc20(topSentinelText(state3, total))}</div>` + rows.join("") + `<div class="nle-mon-sentinel is-bottom" data-nle-sentinel="bottom">${esc20(bottomSentinelText(state3, total))}</div>`;
+    if (scrollToCenter) {
+      centerRowInMonitor(listEl, nearIdx);
+      state3.userScrolledAway = false;
+    }
+    updateMonitorMetaUi(track, curTick);
+  }
+  function updateMonitorHighlightInPlace(track, curTick) {
+    const dom = getMonitorDom(track);
+    const { events, listEl } = dom;
+    if (!events.length) return;
+    const nearIdx = findNearestIndex(events, curTick);
+    const nearEv = events[nearIdx];
+    const isCurrent = nearEv ? Math.abs(nearEv.tick - curTick) <= 30 * MINUTES_PER_DAY2 : false;
+    for (const prev of listEl.querySelectorAll(".nle-ev-row.is-current, .nle-ev-row.is-nearest")) {
+      prev.classList.remove("is-current", "is-nearest");
+    }
+    const nextRow = listEl.querySelector(`[data-nle-ev-idx="${nearIdx}"]`);
+    if (nextRow) {
+      nextRow.classList.add(isCurrent ? "is-current" : "is-nearest");
+    }
+    updateMonitorMetaUi(track, curTick);
+  }
+  function applyMonitorSearch(track, rawQuery) {
+    const dom = getMonitorDom(track);
+    const { state: state3, events, searchClear } = dom;
+    const trimmed = rawQuery.trim();
+    searchClear.hidden = rawQuery.length === 0;
+    state3.query = trimmed;
+    const curTick = dom.curTick();
+    if (!trimmed) {
+      state3.searchMatches = [];
+      state3.searchLoaded = 0;
+      renderMonitorFull(track, curTick, true);
+      return;
+    }
+    const tokens4 = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches3 = [];
+    for (let i = 0; i < events.length; i++) {
+      const hay = events[i].searchHay;
+      let ok = true;
+      for (let t2 = 0; t2 < tokens4.length; t2++) {
+        if (!hay.includes(tokens4[t2])) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) matches3.push(i);
+    }
+    state3.searchMatches = matches3;
+    state3.searchLoaded = Math.min(MON_SEARCH_CHUNK, matches3.length);
+    renderMonitorFull(track, curTick, true);
+  }
+  function handleMonitorScroll(track) {
+    const dom = getMonitorDom(track);
+    const { state: state3, events, listEl } = dom;
+    if (state3.loadingMore || !events.length) return;
+    const total = events.length;
+    const curTick = dom.curTick();
+    const nearIdx = findNearestIndex(events, curTick);
+    if (state3.query) {
+      const distBottom2 = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
+      if (distBottom2 < MON_SCROLL_THRESHOLD && state3.searchLoaded < state3.searchMatches.length) {
+        state3.loadingMore = true;
+        const from = state3.searchLoaded;
+        const to = Math.min(state3.searchMatches.length, from + MON_SEARCH_CHUNK);
+        const rows = [];
+        for (let i = from; i < to; i++) {
+          const evIdx = state3.searchMatches[i];
+          rows.push(buildEventRowHtml(track, events[evIdx], evIdx, nearIdx, curTick));
+        }
+        const botSent = listEl.querySelector('[data-nle-sentinel="bottom"]');
+        if (botSent) {
+          botSent.insertAdjacentHTML("beforebegin", rows.join(""));
+          state3.searchLoaded = to;
+          botSent.textContent = bottomSentinelText(state3, total);
+        }
+        state3.loadingMore = false;
+      }
+      updateMonitorMetaUi(track, curTick);
+      return;
+    }
+    if (listEl.scrollTop < MON_SCROLL_THRESHOLD && state3.winStart > 0) {
+      state3.loadingMore = true;
+      const prevScrollHeight = listEl.scrollHeight;
+      const prevScrollTop = listEl.scrollTop;
+      const prevStart = state3.winStart;
+      const nextStart = Math.max(0, prevStart - MON_SCROLL_CHUNK);
+      const rows = [];
+      for (let i = nextStart; i < prevStart; i++) {
+        rows.push(buildEventRowHtml(track, events[i], i, nearIdx, curTick));
+      }
+      const topSent = listEl.querySelector('[data-nle-sentinel="top"]');
+      if (topSent) {
+        topSent.insertAdjacentHTML("afterend", rows.join(""));
+        state3.winStart = nextStart;
+        topSent.textContent = topSentinelText(state3, total);
+      }
+      const deltaH = listEl.scrollHeight - prevScrollHeight;
+      listEl.scrollTop = prevScrollTop + deltaH;
+      state3.loadingMore = false;
+    }
+    const distBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
+    if (distBottom < MON_SCROLL_THRESHOLD && state3.winEnd < total - 1) {
+      state3.loadingMore = true;
+      const prevEnd = state3.winEnd;
+      const nextEnd = Math.min(total - 1, prevEnd + MON_SCROLL_CHUNK);
+      const rows = [];
+      for (let i = prevEnd + 1; i <= nextEnd; i++) {
+        rows.push(buildEventRowHtml(track, events[i], i, nearIdx, curTick));
+      }
+      const botSent = listEl.querySelector('[data-nle-sentinel="bottom"]');
+      if (botSent) {
+        botSent.insertAdjacentHTML("beforebegin", rows.join(""));
+        state3.winEnd = nextEnd;
+        botSent.textContent = bottomSentinelText(state3, total);
+      }
+      state3.loadingMore = false;
+    }
+    updateMonitorMetaUi(track, curTick);
+  }
+  function renderMonitors(opts2) {
+    const sub = activeSub();
+    const mInfo = sToM(playheadStage);
+    const sInfo = sToSub(playheadStage, sub);
+    const mainTimeEl = dialog.querySelector("[data-nle-main-time]");
+    const subNameEl = dialog.querySelector("[data-nle-sub-name]");
+    const subRateEl = dialog.querySelector("[data-nle-sub-rate]");
+    const subTimeEl = dialog.querySelector("[data-nle-sub-time]");
+    const mainBannerEl = dialog.querySelector("[data-nle-main-banner]");
+    const subBannerEl = dialog.querySelector("[data-nle-sub-banner]");
+    mainTimeEl.textContent = fmtDateTime(mInfo.realTick, primaryOrigin);
+    subNameEl.textContent = sub.label;
+    subRateEl.textContent = sub.linkKind === "full_merge" ? tr3("\u{1F512} 1\xD7 \u5408\u6D41", "\u{1F512} 1\xD7 Merge") : fmtRate(sInfo.inSegment?.kind === "rate" && sInfo.inSegment.rate ? sInfo.inSegment.rate : sub.timeRate);
+    subTimeEl.textContent = fmtDateTime(sInfo.realTick, sub.origin);
+    const renderSegBanner = (el, info, origin) => {
+      const seg = info.inSegment;
+      if (!seg) {
+        el.hidden = true;
+        el.textContent = "";
+        el.className = "nle-mon-banner";
+        return;
+      }
+      el.hidden = false;
+      if (seg.kind === "omega") {
+        el.className = "nle-mon-banner is-omega";
+        el.textContent = tr3(
+          `\u03A9 \u7ED5\u884C\u6298\u53E0\u6BB5\uFF1A${fmtDate(seg.startTick, origin)} \uFF5E ${fmtDate(seg.endTick, origin)}\uFF08\u539F\u59CB\u8DE8\u5EA6 ${fmtDur(seg.endTick - seg.startTick)}\uFF0C\u5386\u53F2\u5B8C\u6574\u4FDD\u7559\uFF09`,
+          `\u03A9 Detour Fold: ${fmtDate(seg.startTick, origin)} \u2013 ${fmtDate(seg.endTick, origin)} (${fmtDur(seg.endTick - seg.startTick)}, history preserved)`
+        );
+      } else {
+        const r = seg.rate ?? 1;
+        el.className = `nle-mon-banner ${r > 1 ? "is-fast" : "is-slow"}`;
+        el.textContent = tr3(
+          `${r > 1 ? "\u26A1 \u5C40\u90E8\u52A0\u901F\u6BB5" : "\u{1F422} \u5C40\u90E8\u6162\u653E\u6BB5"} (${fmtRate(r)})\uFF1A${fmtDate(seg.startTick, origin)} \uFF5E ${fmtDate(seg.endTick, origin)}`,
+          `${r > 1 ? "\u26A1 Local fast" : "\u{1F422} Local slow"} (${fmtRate(r)}): ${fmtDate(seg.startTick, origin)} \u2013 ${fmtDate(seg.endTick, origin)}`
+        );
+      }
+    };
+    renderSegBanner(mainBannerEl, mInfo, primaryOrigin);
+    renderSegBanner(subBannerEl, sInfo, sub.origin);
+    const subSwitched = subMonState.lastSlotId !== sub.slotId;
+    if (subSwitched) {
+      subMonState.lastSlotId = sub.slotId;
+      subMonState.initialized = false;
+      subMonState.query = "";
+      subMonState.searchMatches = [];
+      subMonState.searchLoaded = 0;
+      subSearchInput.value = "";
+      subSearchClear.hidden = true;
+    }
+    const syncSide = (track, curTick, recenter) => {
+      const dom = getMonitorDom(track);
+      const { state: state3, events } = dom;
+      if (!state3.initialized) {
+        renderMonitorFull(track, curTick, true);
+        return;
+      }
+      if (state3.query) {
+        updateMonitorHighlightInPlace(track, curTick);
+        return;
+      }
+      if (recenter) {
+        const nearIdx = findNearestIndex(events, curTick);
+        if (nearIdx >= state3.winStart && nearIdx <= state3.winEnd) {
+          updateMonitorHighlightInPlace(track, curTick);
+          centerRowInMonitor(dom.listEl, nearIdx);
+          state3.userScrolledAway = false;
+          updateMonitorMetaUi(track, curTick);
+        } else {
+          renderMonitorFull(track, curTick, true);
+        }
+        return;
+      }
+      updateMonitorHighlightInPlace(track, curTick);
+    };
+    syncSide("main", mInfo.realTick, Boolean(opts2?.recenterMain));
+    syncSide("sub", sInfo.realTick, Boolean(opts2?.recenterSub || subSwitched));
+  }
+  function updateHScrollThumb() {
+    const full = computeFullStageBounds();
+    const total = Math.max(MIN_VIEW_SPAN, full.hi - full.lo);
+    const span = Math.max(MIN_VIEW_SPAN, viewMax - viewMin);
+    const widthPct = Math.max(6, Math.min(100, span / total * 100));
+    const leftPct = Math.max(0, Math.min(100 - widthPct, (viewMin - full.lo) / total * 100));
+    hthumbEl.style.width = `${widthPct.toFixed(2)}%`;
+    hthumbEl.style.left = `${leftPct.toFixed(2)}%`;
+  }
+  function stageToX(stageTick, W2) {
+    return (stageTick - viewMin) / Math.max(1, viewMax - viewMin) * W2;
+  }
+  function xToStage(x, W2) {
+    return viewMin + x / Math.max(1, W2) * (viewMax - viewMin);
+  }
+  function drawTimeline() {
+    const rect = tlCanvas.getBoundingClientRect();
+    const W2 = Math.max(320, Math.floor(rect.width || 1100));
+    const H3 = Math.max(184, Math.floor(rect.height || 198));
+    const layout3 = computeLaneLayout(H3);
+    laneLayout = layout3;
+    lastOutlierPillOverlap = false;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (tlCanvas.width !== Math.round(W2 * dpr) || tlCanvas.height !== Math.round(H3 * dpr)) {
+      tlCanvas.width = Math.round(W2 * dpr);
+      tlCanvas.height = Math.round(H3 * dpr);
+    }
+    const ctx2 = tlCanvas.getContext("2d");
+    if (!ctx2) return;
+    ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const light = isLightTheme();
+    const pal = light ? {
+      bg: "#f8fafc",
+      rulerBg: "#eef2f7",
+      laneBg: "#ffffff",
+      laneBorder: "#cbd5e1",
+      grid: "rgba(100,116,139,0.18)",
+      text: "#0f172a",
+      muted: "#475569",
+      mainClip: "rgba(37,99,235,0.20)",
+      mainBorder: "#2563eb",
+      mainText: "#1e3a8a",
+      subClip: "rgba(219,39,119,0.18)",
+      subBorder: "#db2777",
+      subText: "#831843",
+      omegaMain: "#0891b2",
+      omegaSub: "#d97706",
+      fast: "#ea580c",
+      slow: "#7c3aed",
+      playhead: "#dc2626",
+      clock: "#16a34a",
+      cutBg: "rgba(245,158,11,0.20)",
+      cutBorder: "#d97706"
+    } : {
+      bg: "#0b1220",
+      rulerBg: "#111a2e",
+      laneBg: "#0f172a",
+      laneBorder: "#1e293b",
+      grid: "rgba(148,163,184,0.14)",
+      text: "#f1f5f9",
+      muted: "#94a3b8",
+      mainClip: "rgba(56,189,248,0.22)",
+      mainBorder: "#38bdf8",
+      mainText: "#e0f2fe",
+      subClip: "rgba(244,114,182,0.22)",
+      subBorder: "#f472b6",
+      subText: "#fce7f3",
+      omegaMain: "#22d3ee",
+      omegaSub: "#fbbf24",
+      fast: "#fb923c",
+      slow: "#a78bfa",
+      playhead: "#ef4444",
+      clock: "#22c55e",
+      cutBg: "rgba(251,191,36,0.20)",
+      cutBorder: "#fbbf24"
+    };
+    const sub = activeSub();
+    hitBoxes = [];
+    ctx2.fillStyle = pal.bg;
+    ctx2.fillRect(0, 0, W2, H3);
+    ctx2.fillStyle = pal.rulerBg;
+    ctx2.fillRect(0, 0, W2, layout3.rulerH);
+    ctx2.fillStyle = pal.laneBg;
+    ctx2.fillRect(0, layout3.mainTop, W2, layout3.mainH);
+    ctx2.fillRect(0, layout3.subTop, W2, layout3.subH);
+    const span = Math.max(1, viewMax - viewMin);
+    const tickCount = Math.max(5, Math.min(12, Math.floor(W2 / 115)));
+    ctx2.font = '11px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+    ctx2.textBaseline = "middle";
+    for (let i = 0; i <= tickCount; i++) {
+      const f = i / tickCount;
+      const st = viewMin + f * span;
+      const x = f * W2;
+      ctx2.strokeStyle = pal.grid;
+      ctx2.lineWidth = 1;
+      ctx2.beginPath();
+      ctx2.moveTo(x, layout3.rulerH);
+      ctx2.lineTo(x, H3);
+      ctx2.stroke();
+      const mOrig = sToM(st).realTick;
+      const lbl = fmtDate(mOrig, primaryOrigin, span >= 120 * MINUTES_PER_DAY2);
+      ctx2.fillStyle = pal.muted;
+      ctx2.textAlign = i === 0 ? "left" : i === tickCount ? "right" : "center";
+      ctx2.fillText(lbl, i === 0 ? x + 4 : i === tickCount ? x - 4 : x, layout3.rulerH * 0.5);
+    }
+    ctx2.strokeStyle = pal.laneBorder;
+    ctx2.beginPath();
+    ctx2.moveTo(0, layout3.rulerH);
+    ctx2.lineTo(W2, layout3.rulerH);
+    ctx2.moveTo(0, layout3.mainTop + layout3.mainH);
+    ctx2.lineTo(W2, layout3.mainTop + layout3.mainH);
+    ctx2.moveTo(0, layout3.subTop);
+    ctx2.lineTo(W2, layout3.subTop);
+    ctx2.moveTo(0, layout3.subTop + layout3.subH);
+    ctx2.lineTo(W2, layout3.subTop + layout3.subH);
+    ctx2.stroke();
+    const boxesOverlap = (ax, ay, aw, ah, list2, pad5 = 3) => {
+      for (const b of list2) {
+        if (ax < b.x + b.w + pad5 && ax + aw + pad5 > b.x && ay < b.y + b.h + pad5 && ay + ah + pad5 > b.y) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const drawTrack = (track, topY, laneH, outsideBandY, clusters, outliers, segs, origin, toStageFn, fillCol, borderCol, textCol, omegaCol, allowSegUi) => {
+      const drawnClipBoxes = [];
+      const drawnBadgeBoxes = [];
+      const clipPadY = Math.min(14, Math.max(7, Math.round(laneH * 0.1)));
+      for (const c of clusters) {
+        const sx0 = stageToX(toStageFn(c.startTick), W2);
+        const sx1 = stageToX(toStageFn(c.endTick), W2);
+        if (sx1 < -20 || sx0 > W2 + 20) continue;
+        const x = Math.max(2, sx0);
+        const w = Math.max(10, Math.min(W2 - 4, sx1) - x);
+        const y = topY + clipPadY;
+        const h = Math.max(28, laneH - clipPadY * 2);
+        roundRectPath(ctx2, x, y, w, h, 7);
+        ctx2.fillStyle = fillCol;
+        ctx2.fill();
+        ctx2.strokeStyle = borderCol;
+        ctx2.lineWidth = 1.35;
+        ctx2.stroke();
+        if (w >= 44) {
+          ctx2.save();
+          ctx2.beginPath();
+          ctx2.rect(x + 4, y, w - 8, h);
+          ctx2.clip();
+          const spacious = h >= 82;
+          ctx2.fillStyle = textCol;
+          ctx2.font = spacious ? '600 12.5px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif' : '600 11.5px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+          ctx2.textAlign = "left";
+          ctx2.textBaseline = "middle";
+          const titleChars = Math.max(4, Math.floor((w - 14) / (spacious ? 11.5 : 10.8)));
+          ctx2.fillText(trunc(c.repEventTitle, titleChars), x + 7, y + h * (spacious ? 0.3 : 0.36));
+          ctx2.fillStyle = pal.muted;
+          ctx2.font = spacious ? '11px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif' : '10px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+          const subLine = spacious && w >= 120 ? `${fmtDate(c.startTick, origin, true)} \uFF5E ${fmtDate(c.endTick, origin, true)}` : w >= 86 ? `${fmtDate(c.startTick, origin, true)} \xB7 ${c.eventCount}` : fmtDate(c.startTick, origin, true);
+          ctx2.fillText(subLine, x + 7, y + h * (spacious ? 0.56 : 0.72));
+          if (spacious && w >= 120) {
+            ctx2.fillText(tr3(`${c.eventCount} \u6761\u4E8B\u4EF6`, `${c.eventCount} events`), x + 7, y + h * 0.78);
+          } else if (spacious && w < 86) {
+            ctx2.fillText(tr3(`${c.eventCount}\u6761`, `${c.eventCount}`), x + 7, y + h * 0.78);
+          }
+          ctx2.restore();
+        }
+        drawnClipBoxes.push({ x, y, w, h });
+        hitBoxes.push({ kind: "clip", track, x, y, w, h, startOrig: c.startTick, endOrig: c.endTick, cluster: c });
+      }
+      if (allowSegUi) {
+        for (const seg of segs) {
+          const sx0 = stageToX(toStageFn(seg.startTick), W2);
+          const sx1 = stageToX(toStageFn(seg.endTick), W2);
+          if (sx1 < -20 || sx0 > W2 + 20) continue;
+          const x = Math.max(2, sx0);
+          const w = Math.max(16, Math.min(W2 - 4, sx1) - x);
+          const segCol = seg.kind === "omega" ? omegaCol : (seg.rate ?? 1) > 1 ? pal.fast : pal.slow;
+          ctx2.save();
+          roundRectPath(ctx2, x, topY + 5, w, laneH - 10, 6);
+          ctx2.fillStyle = seg.kind === "omega" ? light ? "rgba(8,145,178,0.14)" : "rgba(34,211,238,0.14)" : (seg.rate ?? 1) > 1 ? light ? "rgba(234,88,12,0.15)" : "rgba(251,146,60,0.16)" : light ? "rgba(124,58,237,0.15)" : "rgba(167,139,250,0.16)";
+          ctx2.fill();
+          ctx2.setLineDash(seg.kind === "omega" ? [4, 3] : [2, 2]);
+          ctx2.strokeStyle = segCol;
+          ctx2.lineWidth = 1.6;
+          ctx2.stroke();
+          ctx2.restore();
+          const badgeTxt = seg.kind === "omega" ? `\u03A9 ${fmtDur(seg.endTick - seg.startTick)} \xD7` : `${(seg.rate ?? 1) > 1 ? "\u26A1" : "\u{1F422}"} ${fmtRate(seg.rate ?? 1)} \xD7`;
+          ctx2.font = '700 10.5px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+          const bw = ctx2.measureText(badgeTxt).width + 18;
+          const bh = 20;
+          const bx = Math.max(4, Math.min(W2 - bw - 4, x + w * 0.5 - bw * 0.5));
+          const by = topY + 7;
+          roundRectPath(ctx2, bx, by, bw, bh, 10);
+          ctx2.fillStyle = segCol;
+          ctx2.fill();
+          ctx2.fillStyle = light ? "#ffffff" : "#0b1220";
+          ctx2.textAlign = "center";
+          ctx2.textBaseline = "middle";
+          ctx2.fillText(badgeTxt, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+          drawnBadgeBoxes.push({ x: bx, y: by, w: bw, h: bh });
+          hitBoxes.push({ kind: "remove_seg", track, x: bx, y: by, w: bw, h: bh, segId: seg.id, label: badgeTxt });
+        }
+        if (!cutMode && clusters.length >= 2) {
+          for (let i = 0; i < clusters.length - 1; i++) {
+            const gStart = clusters[i].endTick;
+            const gEnd = clusters[i + 1].startTick;
+            if (gEnd - gStart <= MIN_GAP_FOLD_MIN) continue;
+            const foldS = gStart + 3 * MINUTES_PER_DAY2;
+            const foldE = gEnd - 3 * MINUTES_PER_DAY2;
+            if (foldE - foldS < 60 * MINUTES_PER_DAY2) continue;
+            if (segs.some((s) => !(s.endTick <= foldS || s.startTick >= foldE))) continue;
+            const gx0 = stageToX(toStageFn(gStart), W2);
+            const gx1 = stageToX(toStageFn(gEnd), W2);
+            if (gx1 - gx0 < 84 || gx1 < 20 || gx0 > W2 - 20) continue;
+            const btnTxt = tr3(`\u2702 \u6298\u7A7A\u767D \u2192 \u03A9 (${fmtDur(gEnd - gStart)})`, `\u2702 Fold \u2192 \u03A9 (${fmtDur(gEnd - gStart)})`);
+            ctx2.font = '600 10.5px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+            const bw = Math.min(gx1 - gx0 - 8, ctx2.measureText(btnTxt).width + 18);
+            if (bw < 64) continue;
+            const bh = 22;
+            const bx = (gx0 + gx1 - bw) * 0.5;
+            const by = topY + (laneH - bh) * 0.5;
+            roundRectPath(ctx2, bx, by, bw, bh, 11);
+            ctx2.fillStyle = light ? "rgba(255,255,255,0.92)" : "rgba(15,23,42,0.92)";
+            ctx2.fill();
+            ctx2.strokeStyle = omegaCol;
+            ctx2.lineWidth = 1.25;
+            ctx2.stroke();
+            ctx2.fillStyle = omegaCol;
+            ctx2.textAlign = "center";
+            ctx2.textBaseline = "middle";
+            ctx2.fillText(trunc(btnTxt, Math.floor(bw / 8.5)), bx + bw * 0.5, by + bh * 0.5 + 0.5);
+            drawnBadgeBoxes.push({ x: bx, y: by, w: bw, h: bh });
+            hitBoxes.push({ kind: "fold_gap", track, x: bx, y: by, w: bw, h: bh, startOrig: foldS, endOrig: foldE });
+          }
+        }
+      }
+      let leftOffscreenCount = 0;
+      for (const out of outliers) {
+        const sx = stageToX(toStageFn(out.tick), W2);
+        if (sx < 8) {
+          leftOffscreenCount++;
+          continue;
+        }
+        if (sx > W2 - 6) continue;
+        ctx2.beginPath();
+        ctx2.arc(sx, topY + laneH * 0.5, 4.2, 0, Math.PI * 2);
+        ctx2.fillStyle = borderCol;
+        ctx2.fill();
+        ctx2.strokeStyle = pal.bg;
+        ctx2.lineWidth = 1.2;
+        ctx2.stroke();
+      }
+      if (leftOffscreenCount > 0) {
+        const pillText = tr3(`\u2190 \u8FDC\u53E4\u96F6\u661F\u8BB0\u8F7D (${leftOffscreenCount}\u6761)`, `\u2190 Ancient notes (${leftOffscreenCount})`);
+        ctx2.font = '600 10px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+        const pw = ctx2.measureText(pillText).width + 16;
+        const phInLane = 18;
+        const inLaneCandidates = [
+          { x: 6, y: topY + 6, w: pw, h: phInLane },
+          { x: 6, y: topY + laneH - phInLane - 6, w: pw, h: phInLane },
+          { x: Math.max(6, W2 - pw - 26), y: topY + 6, w: pw, h: phInLane }
+        ];
+        let chosen = null;
+        for (const cand of inLaneCandidates) {
+          if (cand.x + cand.w <= W2 - 4 && !boxesOverlap(cand.x, cand.y, cand.w, cand.h, drawnClipBoxes) && !boxesOverlap(cand.x, cand.y, cand.w, cand.h, drawnBadgeBoxes)) {
+            chosen = cand;
+            break;
+          }
+        }
+        if (!chosen) {
+          chosen = { x: 6, y: outsideBandY, w: pw, h: 14 };
+        }
+        if (boxesOverlap(chosen.x, chosen.y, chosen.w, chosen.h, drawnClipBoxes, 0)) {
+          lastOutlierPillOverlap = true;
+        }
+        roundRectPath(ctx2, chosen.x, chosen.y, chosen.w, chosen.h, chosen.h * 0.5);
+        ctx2.fillStyle = light ? "rgba(241,245,249,0.96)" : "rgba(15,23,42,0.94)";
+        ctx2.fill();
+        ctx2.strokeStyle = borderCol;
+        ctx2.lineWidth = 1;
+        ctx2.stroke();
+        ctx2.fillStyle = textCol;
+        ctx2.textAlign = "left";
+        ctx2.textBaseline = "middle";
+        ctx2.fillText(pillText, chosen.x + 8, chosen.y + chosen.h * 0.5 + 0.5);
+        hitBoxes.push({ kind: "outlier_pill", track, x: chosen.x, y: chosen.y, w: chosen.w, h: chosen.h });
+      }
+    };
+    drawTrack(
+      "main",
+      layout3.mainTop,
+      layout3.mainH,
+      layout3.mainOutlierBandY,
+      primaryAnalysis.clusters,
+      primaryAnalysis.sparseOutliers,
+      mainSegments,
+      primaryOrigin,
+      mToS,
+      pal.mainClip,
+      pal.mainBorder,
+      pal.mainText,
+      pal.omegaMain,
+      true
+    );
+    drawTrack(
+      "sub",
+      layout3.subTop,
+      layout3.subH,
+      layout3.subOutlierBandY,
+      sub.analysis.clusters,
+      sub.analysis.sparseOutliers,
+      sub.linkKind === "full_merge" ? [] : sub.segments,
+      sub.origin,
+      (t2) => subToS(t2, sub),
+      pal.subClip,
+      pal.subBorder,
+      pal.subText,
+      pal.omegaSub,
+      sub.linkKind !== "full_merge"
+    );
+    if (!cutMode && sub.linkKind !== "full_merge" && sub.events.length > 0) {
+      const rightOrig = sub.denseEnd;
+      const rx = stageToX(subToS(rightOrig, sub), W2);
+      if (rx >= 16 && rx <= W2 - 6) {
+        const hx = Math.max(8, Math.min(W2 - 14, rx - 5));
+        const hy = layout3.subTop + 12;
+        const hh = Math.max(24, layout3.subH - 24);
+        roundRectPath(ctx2, hx, hy, 10, hh, 4);
+        ctx2.fillStyle = pal.fast;
+        ctx2.fill();
+        ctx2.strokeStyle = pal.bg;
+        ctx2.lineWidth = 1;
+        ctx2.stroke();
+        hitBoxes.push({ kind: "rate_handle", track: "sub", x: hx - 6, y: hy - 4, w: 22, h: hh + 8, endOrig: rightOrig });
+      }
+    }
+    if (cutMode && cutDraft.startOrig !== null) {
+      const toS = cutDraft.track === "main" ? mToS : (t2) => subToS(t2, sub);
+      const topY = cutDraft.track === "main" ? layout3.mainTop : layout3.subTop;
+      const laneH = cutDraft.track === "main" ? layout3.mainH : layout3.subH;
+      const xIn = stageToX(toS(cutDraft.startOrig), W2);
+      if (cutDraft.endOrig !== null) {
+        const xOut = stageToX(toS(cutDraft.endOrig), W2);
+        const x0 = Math.min(xIn, xOut);
+        const x1 = Math.max(xIn, xOut);
+        ctx2.fillStyle = pal.cutBg;
+        ctx2.fillRect(x0, topY + 2, Math.max(2, x1 - x0), laneH - 4);
+        ctx2.strokeStyle = pal.cutBorder;
+        ctx2.lineWidth = 2;
+        ctx2.strokeRect(x0, topY + 2, Math.max(2, x1 - x0), laneH - 4);
+        const drawHandle = (hx, tag3, kind) => {
+          roundRectPath(ctx2, hx - 9, topY + 2, 18, 18, 4);
+          ctx2.fillStyle = pal.cutBorder;
+          ctx2.fill();
+          ctx2.fillStyle = "#0b1220";
+          ctx2.font = "700 11px system-ui, sans-serif";
+          ctx2.textAlign = "center";
+          ctx2.textBaseline = "middle";
+          ctx2.fillText(tag3, hx, topY + 11.5);
+          hitBoxes.push({ kind, track: cutDraft.track, x: hx - 12, y: topY, w: 24, h: laneH });
+        };
+        drawHandle(xIn, "I", "cut_handle_in");
+        drawHandle(xOut, "O", "cut_handle_out");
+      } else {
+        ctx2.strokeStyle = pal.cutBorder;
+        ctx2.lineWidth = 2;
+        ctx2.beginPath();
+        ctx2.moveTo(xIn, topY + 2);
+        ctx2.lineTo(xIn, topY + laneH - 2);
+        ctx2.stroke();
+        roundRectPath(ctx2, xIn - 9, topY + 2, 18, 18, 4);
+        ctx2.fillStyle = pal.cutBorder;
+        ctx2.fill();
+        ctx2.fillStyle = "#0b1220";
+        ctx2.font = "700 11px system-ui, sans-serif";
+        ctx2.textAlign = "center";
+        ctx2.textBaseline = "middle";
+        ctx2.fillText("I", xIn, topY + 11.5);
+      }
+    }
+    const clockX = stageToX(clockTick, W2);
+    if (clockX >= 0 && clockX <= W2) {
+      ctx2.save();
+      ctx2.strokeStyle = pal.clock;
+      ctx2.lineWidth = 1.5;
+      ctx2.setLineDash([4, 3]);
+      ctx2.beginPath();
+      ctx2.moveTo(clockX, layout3.rulerH);
+      ctx2.lineTo(clockX, H3);
+      ctx2.stroke();
+      ctx2.restore();
+    }
+    const phX = stageToX(playheadStage, W2);
+    if (phX >= -2 && phX <= W2 + 2) {
+      ctx2.strokeStyle = pal.playhead;
+      ctx2.lineWidth = 2;
+      ctx2.beginPath();
+      ctx2.moveTo(phX, 0);
+      ctx2.lineTo(phX, H3);
+      ctx2.stroke();
+      ctx2.fillStyle = pal.playhead;
+      ctx2.beginPath();
+      ctx2.moveTo(phX - 7, 0);
+      ctx2.lineTo(phX + 7, 0);
+      ctx2.lineTo(phX + 7, 10);
+      ctx2.lineTo(phX, 18);
+      ctx2.lineTo(phX - 7, 10);
+      ctx2.closePath();
+      ctx2.fill();
+    }
+  }
+  function drawPipePreview() {
+    const rect = pipeCanvas.getBoundingClientRect();
+    const W2 = Math.max(320, Math.floor(rect.width || 1100));
+    const H3 = Math.max(96, Math.floor(rect.height || 104));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (pipeCanvas.width !== Math.round(W2 * dpr) || pipeCanvas.height !== Math.round(H3 * dpr)) {
+      pipeCanvas.width = Math.round(W2 * dpr);
+      pipeCanvas.height = Math.round(H3 * dpr);
+    }
+    const ctx2 = pipeCanvas.getContext("2d");
+    if (!ctx2) return;
+    ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const light = isLightTheme();
+    const sub = activeSub();
+    const isMerged = sub.linkKind === "full_merge";
+    ctx2.fillStyle = light ? "#f1f5f9" : "#080e1a";
+    ctx2.fillRect(0, 0, W2, H3);
+    const yMainBase = isMerged ? H3 * 0.5 : H3 * 0.34;
+    const ySubBase = isMerged ? H3 * 0.5 : H3 * 0.68;
+    const evalTrackY = (x, baseY, dir, sToFn) => {
+      const st = xToStage(x, W2);
+      const info = sToFn(st);
+      if (info.inSegment?.kind === "omega") {
+        const s = Math.sin(info.segmentT * Math.PI);
+        const arch = Math.pow(Math.max(0, s), 0.72) * 24;
+        return { y: baseY + dir * arch, seg: info.inSegment };
+      }
+      return { y: baseY, seg: info.inSegment };
+    };
+    const drawConduitLine = (baseY, dir, sToFn, toStageFn, segs, baseCol, omegaCol, hoopCol) => {
+      const omegaRects = segs.filter((s) => s.kind === "omega").map((s) => {
+        const sx0 = stageToX(toStageFn(s.startTick), W2);
+        const sx1 = stageToX(toStageFn(s.endTick), W2);
+        const midX = (sx0 + sx1) * 0.5;
+        const halfW = Math.max(20, Math.min(64, Math.abs(sx1 - sx0) * 0.5));
+        return { x0: midX - halfW, x1: midX + halfW, midX, halfW, seg: s };
+      }).filter((r) => r.x1 >= -10 && r.x0 <= W2 + 10);
+      const archYAt = (x) => {
+        for (const r of omegaRects) {
+          if (x >= r.x0 && x <= r.x1) {
+            const t2 = (x - r.x0) / Math.max(1, r.x1 - r.x0);
+            const arch = Math.pow(Math.max(0, Math.sin(t2 * Math.PI)), 0.7) * 24;
+            return { y: baseY + dir * arch, inOmega: true, seg: r.seg };
+          }
+        }
+        const info = evalTrackY(x, baseY, dir, sToFn);
+        return { y: info.y, inOmega: info.seg?.kind === "omega", seg: info.seg };
+      };
+      const step2 = 3;
+      ctx2.lineWidth = 10;
+      ctx2.lineCap = "round";
+      ctx2.strokeStyle = baseCol;
+      ctx2.globalAlpha = light ? 0.24 : 0.28;
+      ctx2.beginPath();
+      for (let x = 0; x <= W2; x += step2) {
+        const { y } = archYAt(x);
+        if (x === 0) ctx2.moveTo(x, y);
+        else ctx2.lineTo(x, y);
+      }
+      ctx2.stroke();
+      ctx2.globalAlpha = 0.94;
+      for (let x = 0; x < W2; x += step2) {
+        const nx = Math.min(W2, x + step2);
+        const a = archYAt(x);
+        const b = archYAt(nx);
+        const seg = a.seg || b.seg;
+        ctx2.strokeStyle = a.inOmega || b.inOmega ? omegaCol : seg?.kind === "rate" ? (seg.rate ?? 1) > 1 ? light ? "#ea580c" : "#fb923c" : light ? "#7c3aed" : "#a78bfa" : hoopCol;
+        ctx2.lineWidth = a.inOmega || b.inOmega ? 3.6 : seg ? 3.2 : 2.1;
+        ctx2.beginPath();
+        ctx2.moveTo(x, a.y);
+        ctx2.lineTo(nx, b.y);
+        ctx2.stroke();
+        if (!a.inOmega && seg?.kind === "rate") {
+          const isFast = (seg.rate ?? 1) > 1;
+          const spacing = isFast ? 8 : 20;
+          if (x % spacing < step2) {
+            ctx2.strokeStyle = isFast ? light ? "#ea580c" : "#fb923c" : light ? "#7c3aed" : "#a78bfa";
+            ctx2.lineWidth = 1.4;
+            ctx2.beginPath();
+            ctx2.ellipse(x, a.y, 2.2, 6.2, 0, 0, Math.PI * 2);
+            ctx2.stroke();
+          }
+        }
+      }
+      for (const r of omegaRects) {
+        ctx2.strokeStyle = omegaCol;
+        ctx2.lineWidth = 1.8;
+        ctx2.globalAlpha = 0.95;
+        for (const cx of [r.x0, r.x1]) {
+          ctx2.beginPath();
+          ctx2.ellipse(cx, baseY, 2.5, 6.5, 0, 0, Math.PI * 2);
+          ctx2.stroke();
+        }
+        deferredOmegaBadges.push({ x0: r.x0, x1: r.x1, midX: r.midX, baseY, dir, omegaCol });
+      }
+      ctx2.globalAlpha = 1;
+      return archYAt;
+    };
+    const deferredOmegaBadges = [];
+    let mainYAt;
+    let subYAt = null;
+    if (isMerged) {
+      mainYAt = drawConduitLine(yMainBase, -1, sToM, mToS, mainSegments, "#818cf8", light ? "#0891b2" : "#22d3ee", "#a5b4fc");
+    } else {
+      mainYAt = drawConduitLine(yMainBase, -1, sToM, mToS, mainSegments, "#38bdf8", light ? "#0891b2" : "#22d3ee", "#38bdf8");
+      subYAt = drawConduitLine(
+        ySubBase,
+        1,
+        (st) => sToSub(st, sub),
+        (t2) => subToS(t2, sub),
+        sub.segments,
+        sub.colorHex || "#f472b6",
+        light ? "#d97706" : "#fbbf24",
+        sub.colorHex || "#f472b6"
+      );
+    }
+    const phX = stageToX(playheadStage, W2);
+    if (phX >= 0 && phX <= W2) {
+      ctx2.strokeStyle = "#ef4444";
+      ctx2.lineWidth = 1.6;
+      ctx2.beginPath();
+      ctx2.moveTo(phX, 4);
+      ctx2.lineTo(phX, H3 - 4);
+      ctx2.stroke();
+      const drawPhRing = (py) => {
+        ctx2.beginPath();
+        ctx2.arc(phX, py, 6.5, 0, Math.PI * 2);
+        ctx2.strokeStyle = "#ef4444";
+        ctx2.lineWidth = 2.2;
+        ctx2.stroke();
+      };
+      drawPhRing(mainYAt(phX).y);
+      if (subYAt) {
+        drawPhRing(subYAt(phX).y);
+      }
+    }
+    for (const b of deferredOmegaBadges) {
+      const nearPlayhead = Math.abs(phX - b.midX) < 22;
+      const lx = nearPlayhead ? phX <= b.midX ? Math.min(W2 - 14, b.x1 + 12) : Math.max(14, b.x0 - 12) : b.midX;
+      const ly = Math.max(10, Math.min(H3 - 10, b.baseY + b.dir * (nearPlayhead ? 16 : 12)));
+      const pw = 16;
+      const ph = 14;
+      roundRectPath(ctx2, lx - pw * 0.5, ly - ph * 0.5, pw, ph, 7);
+      ctx2.fillStyle = light ? "#ffffff" : "#0b1220";
+      ctx2.fill();
+      ctx2.strokeStyle = b.omegaCol;
+      ctx2.lineWidth = 1.25;
+      ctx2.stroke();
+      ctx2.fillStyle = b.omegaCol;
+      ctx2.font = '700 9.5px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+      ctx2.textAlign = "center";
+      ctx2.textBaseline = "middle";
+      ctx2.fillText("\u03A9", lx, ly + 0.5);
+    }
+  }
+  function refreshAll(monOpts) {
+    renderTopControls();
+    renderMonitors(monOpts);
+    updateHScrollThumb();
+    drawTimeline();
+    drawPipePreview();
+  }
+  function findHitBox(mx, my) {
+    for (let i = hitBoxes.length - 1; i >= 0; i--) {
+      const b = hitBoxes[i];
+      if (b.kind === "clip") continue;
+      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return b;
+    }
+    for (let i = hitBoxes.length - 1; i >= 0; i--) {
+      const b = hitBoxes[i];
+      if (b.kind !== "clip") continue;
+      if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) return b;
+    }
+    return null;
+  }
+  function snapSubAnchor(rawAnchorStage, sub, W2) {
+    if (!magnetOn || altDown) return { value: rawAnchorStage, snapped: false };
+    const snapPx = 10;
+    const snapTicks = snapPx / Math.max(1, W2) * (viewMax - viewMin);
+    const targets = [clockTick, playheadStage];
+    for (const c of primaryAnalysis.clusters) {
+      targets.push(mToS(c.startTick), mToS(c.endTick));
+    }
+    const delta = rawAnchorStage - sub.anchorStage;
+    const testPoints = [];
+    for (const sc of sub.analysis.clusters) {
+      testPoints.push(subToS(sc.startTick, sub) + delta, subToS(sc.endTick, sub) + delta);
+    }
+    let bestDiff = Infinity;
+    let bestAdjust = 0;
+    for (const tp of testPoints) {
+      for (const tgt of targets) {
+        const d = tgt - tp;
+        if (Math.abs(d) <= snapTicks && Math.abs(d) < Math.abs(bestDiff)) {
+          bestDiff = d;
+          bestAdjust = d;
+        }
+      }
+    }
+    if (Number.isFinite(bestDiff)) {
+      return { value: rawAnchorStage + bestAdjust, snapped: true };
+    }
+    return { value: rawAnchorStage, snapped: false };
+  }
+  mainListEl.addEventListener("scroll", () => handleMonitorScroll("main"), { passive: true });
+  subListEl.addEventListener("scroll", () => handleMonitorScroll("sub"), { passive: true });
+  const bindSearchInput = (track, inputEl, clearEl) => {
+    const state3 = track === "main" ? mainMonState : subMonState;
+    inputEl.addEventListener("input", () => {
+      clearEl.hidden = inputEl.value.length === 0;
+      if (state3.debounceTimer) clearTimeout(state3.debounceTimer);
+      state3.debounceTimer = setTimeout(() => {
+        state3.debounceTimer = null;
+        if (dialog.isConnected) applyMonitorSearch(track, inputEl.value);
+      }, 120);
+    });
+    inputEl.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        if (state3.debounceTimer) {
+          clearTimeout(state3.debounceTimer);
+          state3.debounceTimer = null;
+        }
+        applyMonitorSearch(track, inputEl.value);
+      } else if (ev.key === "Escape" && inputEl.value.length > 0) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (state3.debounceTimer) {
+          clearTimeout(state3.debounceTimer);
+          state3.debounceTimer = null;
+        }
+        inputEl.value = "";
+        applyMonitorSearch(track, "");
+      }
+    });
+    clearEl.addEventListener("click", () => {
+      if (state3.debounceTimer) {
+        clearTimeout(state3.debounceTimer);
+        state3.debounceTimer = null;
+      }
+      inputEl.value = "";
+      applyMonitorSearch(track, "");
+      inputEl.focus();
+    });
+  };
+  bindSearchInput("main", mainSearchInput, mainSearchClear);
+  bindSearchInput("sub", subSearchInput, subSearchClear);
+  splitterEl.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    const tgt = ev.target;
+    if (tgt?.closest('[data-nle-act="toggle-monitors"]')) return;
+    ev.preventDefault();
+    const curH = monitorsCollapsed ? MON_MIN_HEIGHT : Math.max(MON_MIN_HEIGHT, Math.round(monitorsEl.getBoundingClientRect().height || 240));
+    activeDrag = {
+      kind: "splitter",
+      pointerId: ev.pointerId,
+      startY: ev.clientY,
+      startHeight: curH,
+      wasCollapsed: monitorsCollapsed,
+      moved: false
+    };
+    try {
+      splitterEl.setPointerCapture?.(ev.pointerId);
+    } catch {
+    }
+  });
+  splitterEl.addEventListener("dblclick", (ev) => {
+    const tgt = ev.target;
+    if (tgt?.closest('[data-nle-act="toggle-monitors"]')) return;
+    customMonitorHeightPx = null;
+    monitorsCollapsed = false;
+    saveMonitorLayoutPref(null, false);
+    applyMonitorLayout(true);
+    setStatus(tr3("\u5DF2\u91CD\u7F6E\u4E8B\u4EF6\u6846\u4E0E\u65F6\u95F4\u8F74\u7684\u9ED8\u8BA4\u9AD8\u5EA6\u6BD4\u4F8B\u3002", "Reset monitor/timeline split height to default."));
+  });
+  splitterEl.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+    ev.preventDefault();
+    const curH = monitorsCollapsed ? MON_MIN_HEIGHT : Math.round(monitorsEl.getBoundingClientRect().height || customMonitorHeightPx || 240);
+    monitorsCollapsed = false;
+    customMonitorHeightPx = Math.max(MON_MIN_HEIGHT, Math.min(maxMonitorHeightPx(), curH + (ev.key === "ArrowDown" ? 24 : -24)));
+    saveMonitorLayoutPref(customMonitorHeightPx, false);
+    applyMonitorLayout(true);
+  });
+  tlCanvas.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    const rect = tlCanvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const W2 = Math.max(1, rect.width);
+    const layout3 = getLiveLaneLayout();
+    const sub = activeSub();
+    if (my <= layout3.rulerH) {
+      playheadStage = xToStage(mx, W2);
+      activeDrag = { kind: "playhead", pointerId: ev.pointerId };
+      try {
+        tlCanvas.setPointerCapture?.(ev.pointerId);
+      } catch {
+      }
+      renderMonitors({ recenterMain: true, recenterSub: true });
+      drawTimeline();
+      drawPipePreview();
+      return;
+    }
+    const hit2 = findHitBox(mx, my);
+    if (hit2?.kind === "remove_seg" && hit2.segId) {
+      removeSegmentFromTrack(hit2.track, hit2.segId);
+      return;
+    }
+    if (!cutMode && hit2?.kind === "fold_gap" && hit2.startOrig !== void 0 && hit2.endOrig !== void 0) {
+      if (addSegmentToTrack(hit2.track, { kind: "omega", startTick: hit2.startOrig, endTick: hit2.endOrig })) {
+        refreshAll();
+      }
+      return;
+    }
+    if (hit2?.kind === "outlier_pill") {
+      applyZoomPreset("full");
+      refreshAll();
+      return;
+    }
+    if (cutMode) {
+      if (hit2?.kind === "cut_handle_in" || hit2?.kind === "cut_handle_out") {
+        activeDrag = {
+          kind: "cut_handle",
+          pointerId: ev.pointerId,
+          track: hit2.track,
+          edge: hit2.kind === "cut_handle_in" ? "in" : "out"
+        };
+        try {
+          tlCanvas.setPointerCapture?.(ev.pointerId);
+        } catch {
+        }
+        return;
+      }
+      const splitY = layout3.mainTop + layout3.mainH + layout3.laneGap * 0.5;
+      const track = my < splitY ? "main" : "sub";
+      const stageTick = xToStage(mx, W2);
+      const origTick = track === "main" ? sToM(stageTick).realTick : sToSub(stageTick, sub).realTick;
+      if (cutDraft.stage === "has_in" && cutDraft.track === track && cutDraft.startOrig !== null) {
+        cutDraft = { track, startOrig: cutDraft.startOrig, endOrig: origTick, stage: "ready" };
+        renderCutBar();
+        drawTimeline();
+        return;
+      }
+      cutDraft = { track, startOrig: origTick, endOrig: null, stage: "has_in" };
+      activeDrag = { kind: "cut_box", pointerId: ev.pointerId, track, startOrig: origTick, moved: false };
+      try {
+        tlCanvas.setPointerCapture?.(ev.pointerId);
+      } catch {
+      }
+      renderCutBar();
+      drawTimeline();
+      return;
+    }
+    if (hit2?.kind === "rate_handle" && sub.linkKind !== "full_merge") {
+      const pivotSubReal = sToSub(clockTick, sub).realTick;
+      activeDrag = {
+        kind: "global_rate",
+        pointerId: ev.pointerId,
+        startX: mx,
+        startRate: sub.timeRate,
+        pivotSubReal,
+        rightOrig: hit2.endOrig ?? sub.denseEnd,
+        moved: false
+      };
+      try {
+        tlCanvas.setPointerCapture?.(ev.pointerId);
+      } catch {
+      }
+      return;
+    }
+    if (my >= layout3.subTop - 4 && my <= layout3.subTop + layout3.subH + 6 && my > layout3.mainTop + layout3.mainH + 2) {
+      activeDrag = {
+        kind: "sub_shift",
+        pointerId: ev.pointerId,
+        startX: mx,
+        startAnchorStage: sub.anchorStage,
+        moved: false,
+        snapped: false
+      };
+      try {
+        tlCanvas.setPointerCapture?.(ev.pointerId);
+      } catch {
+      }
+      return;
+    }
+    if (my >= layout3.mainTop && my <= layout3.mainTop + layout3.mainH) {
+      playheadStage = xToStage(mx, W2);
+      renderMonitors({ recenterMain: true, recenterSub: true });
+      drawTimeline();
+      drawPipePreview();
+    }
+  });
+  tlCanvas.addEventListener("dblclick", (ev) => {
+    const rect = tlCanvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const hit2 = findHitBox(mx, my);
+    if (hit2?.kind === "clip" && hit2.startOrig !== void 0 && hit2.endOrig !== void 0) {
+      if (!cutMode) {
+        cutMode = true;
+      }
+      cutDraft = {
+        track: hit2.track,
+        startOrig: hit2.startOrig,
+        endOrig: Math.max(hit2.startOrig + MINUTES_PER_DAY2, hit2.endOrig),
+        stage: "ready"
+      };
+      renderTopControls();
+      drawTimeline();
+    }
+  });
+  tlCanvas.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const rect = tlCanvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const W2 = Math.max(1, rect.width);
+    const anchorStage = xToStage(mx, W2);
+    zoomAroundStage(ev.deltaY < 0 ? 0.8 : 1.25, anchorStage);
+    updateHScrollThumb();
+    drawTimeline();
+    drawPipePreview();
+  }, { passive: false });
+  hscrollEl.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    const rect = hscrollEl.getBoundingClientRect();
+    activeDrag = {
+      kind: "hscroll",
+      pointerId: ev.pointerId,
+      startX: ev.clientX,
+      startMin: viewMin,
+      span: viewMax - viewMin,
+      trackW: Math.max(1, rect.width)
+    };
+    try {
+      hscrollEl.setPointerCapture?.(ev.pointerId);
+    } catch {
+    }
+  });
+  const onWindowPointerMove = (ev) => {
+    const rect = tlCanvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const W2 = Math.max(1, rect.width);
+    const sub = activeSub();
+    if (!activeDrag) {
+      const layout3 = getLiveLaneLayout();
+      hoverHit = mx >= 0 && mx <= W2 && my >= 0 && my <= rect.height ? findHitBox(mx, my) : null;
+      if (hoverHit?.kind === "rate_handle" || hoverHit?.kind === "cut_handle_in" || hoverHit?.kind === "cut_handle_out") {
+        tlCanvas.style.cursor = "ew-resize";
+      } else if (hoverHit?.kind === "fold_gap" || hoverHit?.kind === "remove_seg" || hoverHit?.kind === "outlier_pill") {
+        tlCanvas.style.cursor = "pointer";
+      } else if (cutMode && my > layout3.rulerH) {
+        tlCanvas.style.cursor = "crosshair";
+      } else if (my >= layout3.subTop - 4 && my <= layout3.subTop + layout3.subH + 6 && my > layout3.mainTop + layout3.mainH + 2) {
+        tlCanvas.style.cursor = "grab";
+      } else {
+        tlCanvas.style.cursor = "default";
+      }
+      return;
+    }
+    if (activeDrag.kind === "splitter") {
+      const dy = ev.clientY - activeDrag.startY;
+      if (!activeDrag.moved && Math.abs(dy) < 4) return;
+      if (!activeDrag.moved) {
+        activeDrag.moved = true;
+        splitterEl.classList.add("is-dragging");
+        if (activeDrag.wasCollapsed) monitorsCollapsed = false;
+      }
+      customMonitorHeightPx = Math.max(MON_MIN_HEIGHT, Math.min(maxMonitorHeightPx(), activeDrag.startHeight + dy));
+      applyMonitorLayout(true);
+      return;
+    }
+    if (activeDrag.kind === "playhead") {
+      playheadStage = xToStage(Math.max(0, Math.min(W2, mx)), W2);
+      renderMonitors({ recenterMain: true, recenterSub: true });
+      drawTimeline();
+      drawPipePreview();
+      return;
+    }
+    if (activeDrag.kind === "sub_shift") {
+      const dx = mx - activeDrag.startX;
+      if (!activeDrag.moved && Math.abs(dx) < 5) return;
+      if (!activeDrag.moved) {
+        pushUndo();
+        activeDrag.moved = true;
+      }
+      const deltaStage = dx / W2 * (viewMax - viewMin);
+      const rawAnchor = activeDrag.startAnchorStage + deltaStage;
+      const snapped = snapSubAnchor(rawAnchor, sub, W2);
+      sub.anchorStage = snapped.value;
+      activeDrag.snapped = snapped.snapped;
+      renderMonitors();
+      drawTimeline();
+      drawPipePreview();
+      return;
+    }
+    if (activeDrag.kind === "global_rate") {
+      const dx = mx - activeDrag.startX;
+      if (!activeDrag.moved && Math.abs(dx) < 4) return;
+      if (!activeDrag.moved) {
+        pushUndo();
+        activeDrag.moved = true;
+      }
+      const targetStage = xToStage(mx, W2);
+      const desiredSpan = Math.max(MINUTES_PER_DAY2, targetStage - clockTick);
+      const rawSpan = Math.max(MINUTES_PER_DAY2, activeDrag.rightOrig - activeDrag.pivotSubReal);
+      const nextRate = Math.round(computeEffectiveTimeRate(sub.linkKind, rawSpan / desiredSpan) * 20) / 20;
+      withClockPivotLocked(sub, () => {
+        sub.timeRate = nextRate;
+      });
+      renderTopControls();
+      renderMonitors();
+      drawTimeline();
+      drawPipePreview();
+      return;
+    }
+    if (activeDrag.kind === "cut_box") {
+      const st = xToStage(Math.max(0, Math.min(W2, mx)), W2);
+      const orig = activeDrag.track === "main" ? sToM(st).realTick : sToSub(st, sub).realTick;
+      const minDragDelta = Math.max(120, Math.min(MINUTES_PER_DAY2, Math.round((viewMax - viewMin) * 0.015)));
+      if (Math.abs(orig - activeDrag.startOrig) >= minDragDelta) {
+        activeDrag.moved = true;
+        cutDraft = { track: activeDrag.track, startOrig: activeDrag.startOrig, endOrig: orig, stage: "ready" };
+        renderCutBar();
+        drawTimeline();
+      }
+      return;
+    }
+    if (activeDrag.kind === "cut_handle") {
+      const st = xToStage(Math.max(0, Math.min(W2, mx)), W2);
+      const orig = activeDrag.track === "main" ? sToM(st).realTick : sToSub(st, sub).realTick;
+      if (activeDrag.edge === "in") {
+        cutDraft.startOrig = orig;
+      } else {
+        cutDraft.endOrig = orig;
+      }
+      cutDraft.stage = "ready";
+      renderCutBar();
+      drawTimeline();
+      return;
+    }
+    if (activeDrag.kind === "hscroll") {
+      const full = computeFullStageBounds();
+      const total = Math.max(MIN_VIEW_SPAN, full.hi - full.lo);
+      const dx = ev.clientX - activeDrag.startX;
+      const shift = dx / activeDrag.trackW * total;
+      viewMin = Math.max(full.lo, Math.min(full.hi - activeDrag.span, activeDrag.startMin + shift));
+      viewMax = viewMin + activeDrag.span;
+      updateHScrollThumb();
+      drawTimeline();
+      drawPipePreview();
+    }
+  };
+  const onWindowPointerUp = (ev) => {
+    if (!activeDrag) return;
+    const finished = activeDrag;
+    activeDrag = null;
+    splitterEl.classList.remove("is-dragging");
+    try {
+      tlCanvas.releasePointerCapture?.(ev.pointerId);
+    } catch {
+    }
+    try {
+      hscrollEl.releasePointerCapture?.(ev.pointerId);
+    } catch {
+    }
+    try {
+      splitterEl.releasePointerCapture?.(ev.pointerId);
+    } catch {
+    }
+    if (finished.kind === "splitter") {
+      if (finished.moved) {
+        saveMonitorLayoutPref(customMonitorHeightPx, monitorsCollapsed);
+        applyMonitorLayout(true);
+      }
+      return;
+    }
+    if (finished.kind === "sub_shift" && !finished.moved) {
+      const rect = tlCanvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      playheadStage = xToStage(mx, Math.max(1, rect.width));
+      renderMonitors({ recenterMain: true, recenterSub: true });
+      drawTimeline();
+      drawPipePreview();
+      return;
+    }
+    if (finished.kind === "sub_shift" && finished.moved) {
+      renderTopControls();
+      setStatus(finished.snapped ? tr3("\u5DF2\u78C1\u5438\u5BF9\u9F50\u526F\u4E16\u754C\u8F68\u9053\uFF08\u6807\u5C3A\u9501\u6B7B\u672A\u8DF3\u52A8\uFF09\u3002", "Snapped secondary track (viewport locked).") : tr3("\u5DF2\u66F4\u65B0\u526F\u4E16\u754C\u5BF9\u9F50\u4F4D\u7F6E\uFF08\u6807\u5C3A\u9501\u6B7B\u672A\u8DF3\u52A8\uFF09\u3002", "Updated secondary alignment (viewport locked)."));
+    }
+  };
+  const onWindowKeyDown = (ev) => {
+    if (!dialog.isConnected) return;
+    const activeTag = (document.activeElement?.tagName || "").toLowerCase();
+    const inTextInput = activeTag === "input" || activeTag === "textarea";
+    if (ev.key === "Alt") {
+      altDown = true;
+      magnetBtn.classList.toggle("is-active", false);
+      return;
+    }
+    if (ev.key === "Escape") {
+      if (inTextInput && document.activeElement?.value) {
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (cutMode) {
+        cutMode = false;
+        cutDraft = { track: "sub", startOrig: null, endOrig: null, stage: "idle" };
+        renderTopControls();
+        drawTimeline();
+        return;
+      }
+      closeDialog();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+      if (inTextInput) return;
+      ev.preventDefault();
+      popUndo();
+      return;
+    }
+    if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+      if (inTextInput) return;
+      ev.preventDefault();
+      const stepDays = ev.shiftKey ? 30 : 1;
+      playheadStage += (ev.key === "ArrowRight" ? 1 : -1) * stepDays * MINUTES_PER_DAY2;
+      renderMonitors({ recenterMain: true, recenterSub: true });
+      drawTimeline();
+      drawPipePreview();
+    }
+  };
+  const onWindowKeyUp = (ev) => {
+    if (ev.key === "Alt") {
+      altDown = false;
+      magnetBtn.classList.toggle("is-active", magnetOn);
+    }
+  };
+  const onWindowResize = () => {
+    if (!dialog.isConnected) return;
+    applyMonitorLayout(true);
+  };
+  dialog.addEventListener("click", (ev) => {
+    const target = ev.target;
+    if (!target) return;
+    const pickSubBtn = target.closest("[data-nle-pick-sub]");
+    if (pickSubBtn) {
+      const nextId2 = pickSubBtn.dataset.nlePickSub || "";
+      if (nextId2 && nextId2 !== activeSlotId && subStates.some((s) => s.slotId === nextId2)) {
+        activeSlotId = nextId2;
+        cutDraft = { track: "sub", startOrig: null, endOrig: null, stage: "idle" };
+        refreshAll();
+      }
+      return;
+    }
+    const modeBtn = target.closest("[data-nle-mode]");
+    if (modeBtn) {
+      const nextMode = modeBtn.dataset.nleMode;
+      const sub = activeSub();
+      if (nextMode !== sub.linkKind) {
+        pushUndo();
+        withClockPivotLocked(sub, () => {
+          sub.linkKind = nextMode;
+          if (nextMode === "full_merge") {
+            sub.timeRate = 1;
+          } else {
+            sub.timeRate = computeEffectiveTimeRate(nextMode, sub.timeRate);
+          }
+        });
+        setStatus(
+          nextMode === "full_merge" ? tr3("\u5DF2\u5207\u6362\u4E3A\u5168\u9762\u5408\u6D41\uFF1A\u5355\u7BA1\u4E25\u683C\u9501\u5B9A 1\xD7\uFF0C\u526F\u8F68 \u03A9 \u4E0E\u5C40\u90E8\u8C03\u901F\u81EA\u52A8\u7981\u7528\u3002", "Switched to Full Merge: single tube strictly locked to 1x.") : tr3("\u5DF2\u5207\u6362\u4E3A\u5E73\u884C\u4E16\u754C\u901A\u9053\uFF1A\u652F\u6301\u81EA\u7531\u6D41\u901F\u4E0E\u4E3B/\u526F\u53CC\u8F68 \u03A9 \u6298\u53E0\u3002", "Switched to parallel link: local speeds & \u03A9 arches unlocked.")
+        );
+        refreshAll();
+      }
+      return;
+    }
+    const rateBtn = target.closest("[data-nle-rate]");
+    if (rateBtn && !rateBtn.disabled) {
+      const sub = activeSub();
+      if (sub.linkKind === "full_merge") return;
+      const r = computeEffectiveTimeRate(sub.linkKind, Number(rateBtn.dataset.nleRate));
+      pushUndo();
+      withClockPivotLocked(sub, () => {
+        sub.timeRate = r;
+      });
+      setStatus(tr3(`\u5168\u5C40\u6D41\u901F\u5DF2\u8BBE\u4E3A ${fmtRate(r)}\uFF08\u4EE5\u5F53\u524D\u65F6\u949F\u4E3A\u8F74\u5FC3\u4F38\u7F29\uFF0C\u6807\u5C3A\u9501\u6B7B\uFF09\u3002`, `Set global rate to ${fmtRate(r)} (viewport locked).`));
+      refreshAll();
+      return;
+    }
+    const zoomBtn = target.closest("[data-nle-zoom]");
+    if (zoomBtn) {
+      const z = zoomBtn.dataset.nleZoom;
+      if (z === "focus" || z === "half" || z === "month" || z === "full") {
+        applyZoomPreset(z);
+      } else if (z === "in") {
+        zoomAroundStage(0.6, playheadStage);
+      } else if (z === "out") {
+        zoomAroundStage(1.65, playheadStage);
+      }
+      updateHScrollThumb();
+      drawTimeline();
+      drawPipePreview();
+      return;
+    }
+    const eraBtn = target.closest("[data-nle-snap-era]");
+    if (eraBtn) {
+      const sub = activeSub();
+      const targetSubTick = Number(eraBtn.dataset.eraTick);
+      if (Number.isFinite(targetSubTick)) {
+        pushUndo();
+        const curStage = subToS(targetSubTick, sub);
+        sub.anchorStage += playheadStage - curStage;
+        setStatus(tr3("\u5DF2\u5C06\u8BE5\u526F\u4E16\u754C\u5E74\u4EE3\u5438\u9644\u5BF9\u9F50\u81F3\u7EA2\u7EBF\u4F4D\u7F6E\uFF08\u6807\u5C3A\u9501\u6B7B\u672A\u8DF3\u52A8\uFF09\u3002", "Snapped era start to playhead (viewport locked)."));
+        refreshAll();
+      }
+      return;
+    }
+    const homeBtn = target.closest("[data-nle-mon-home]");
+    if (homeBtn) {
+      const trk = homeBtn.dataset.nleMonHome === "sub" ? "sub" : "main";
+      const dom = getMonitorDom(trk);
+      if (dom.state.debounceTimer) {
+        clearTimeout(dom.state.debounceTimer);
+        dom.state.debounceTimer = null;
+      }
+      if (dom.state.query) {
+        dom.state.query = "";
+        dom.state.searchMatches = [];
+        dom.state.searchLoaded = 0;
+        dom.searchInput.value = "";
+        dom.searchClear.hidden = true;
+        renderMonitorFull(trk, dom.curTick(), true);
+      } else {
+        renderMonitors(trk === "main" ? { recenterMain: true } : { recenterSub: true });
+      }
+      return;
+    }
+    const jumpBtn = target.closest("[data-nle-jump-tick]");
+    if (jumpBtn) {
+      const tk = Number(jumpBtn.dataset.nleJumpTick);
+      const track = jumpBtn.dataset.nleJumpTrack === "sub" ? "sub" : "main";
+      if (Number.isFinite(tk)) {
+        playheadStage = track === "main" ? mToS(tk) : subToS(tk, activeSub());
+        const curSpan = viewMax - viewMin;
+        if (playheadStage < viewMin + curSpan * 0.04 || playheadStage > viewMax - curSpan * 0.04) {
+          viewMin = playheadStage - curSpan * 0.5;
+          viewMax = playheadStage + curSpan * 0.5;
+        }
+        renderMonitors({
+          recenterMain: track === "sub",
+          recenterSub: track === "main"
+        });
+        updateHScrollThumb();
+        drawTimeline();
+        drawPipePreview();
+      }
+      return;
+    }
+    const cutOmegaBtn = target.closest('[data-nle-cut-apply="omega"]');
+    if (cutOmegaBtn && !cutOmegaBtn.disabled && cutDraft.startOrig !== null && cutDraft.endOrig !== null) {
+      if (addSegmentToTrack(cutDraft.track, { kind: "omega", startTick: cutDraft.startOrig, endTick: cutDraft.endOrig })) {
+        cutDraft = { track: cutDraft.track, startOrig: null, endOrig: null, stage: "idle" };
+        refreshAll();
+      }
+      return;
+    }
+    const cutRateBtn = target.closest("[data-nle-cut-rate]");
+    if (cutRateBtn && !cutRateBtn.disabled && cutDraft.startOrig !== null && cutDraft.endOrig !== null) {
+      const r = Number(cutRateBtn.dataset.nleCutRate);
+      if (addSegmentToTrack(cutDraft.track, { kind: "rate", startTick: cutDraft.startOrig, endTick: cutDraft.endOrig, rate: r })) {
+        cutDraft = { track: cutDraft.track, startOrig: null, endOrig: null, stage: "idle" };
+        refreshAll();
+      }
+      return;
+    }
+    const actBtn = target.closest("[data-nle-act]");
+    if (!actBtn) return;
+    const act = actBtn.dataset.nleAct;
+    if (act === "close") {
+      closeDialog();
+    } else if (act === "toggle-monitors") {
+      monitorsCollapsed = !monitorsCollapsed;
+      saveMonitorLayoutPref(customMonitorHeightPx, monitorsCollapsed);
+      applyMonitorLayout(true);
+      setStatus(monitorsCollapsed ? tr3("\u5DF2\u6536\u8D77\u4E8B\u4EF6\u5217\u8868\uFF0C\u7A81\u51FA\u5927\u53F7 PR \u65F6\u95F4\u8F74\u3002", "Collapsed event monitors to expand timeline.") : tr3("\u5DF2\u5C55\u5F00\u53CC\u4FA7\u4E8B\u4EF6\u76D1\u89C6\u5668\u3002", "Expanded dual event monitors."));
+    } else if (act === "undo") {
+      popUndo();
+    } else if (act === "toggle-magnet") {
+      magnetOn = !magnetOn;
+      renderTopControls();
+    } else if (act === "toggle-cut") {
+      cutMode = !cutMode;
+      cutDraft = { track: "sub", startOrig: null, endOrig: null, stage: "idle" };
+      renderTopControls();
+      drawTimeline();
+    } else if (act === "cut-clear") {
+      cutDraft = { track: cutDraft.track, startOrig: null, endOrig: null, stage: "idle" };
+      renderCutBar();
+      drawTimeline();
+    } else if (act === "cut-exit") {
+      cutMode = false;
+      cutDraft = { track: "sub", startOrig: null, endOrig: null, stage: "idle" };
+      renderTopControls();
+      drawTimeline();
+    } else if (act === "auto-fold") {
+      autoFoldLongGaps();
+    } else if (act === "reset") {
+      pushUndo();
+      mainSegments = initMainSegments.map((s) => ({ ...s }));
+      for (const s of subStates) {
+        s.linkKind = s.initLinkKind;
+        s.timeRate = s.initTimeRate;
+        s.anchorStage = s.initAnchorStage;
+        s.anchorSubVirt = s.initAnchorSubVirt;
+        s.segments = s.initSegments.map((seg) => ({ ...seg }));
+      }
+      cutDraft = { track: "sub", startOrig: null, endOrig: null, stage: "idle" };
+      setStatus(tr3("\u5DF2\u6062\u590D\u5230\u6253\u5F00\u5DE5\u4F5C\u53F0\u65F6\u7684\u521D\u59CB\u5BF9\u9F50\u72B6\u6001\u3002", "Reset to initial alignment."));
+      refreshAll();
+    } else if (act === "apply") {
+      const finalMainSegs = sanitizeTimeSegments(mainSegments);
+      const outSubs = subStates.map((s) => {
+        const effRate = computeEffectiveTimeRate(s.linkKind, s.timeRate);
+        const effSegs = s.linkKind === "full_merge" ? [] : sanitizeTimeSegments(s.segments);
+        const subOrigAtClock = Math.round(
+          stageToSub(clockTick, effSegs, effRate, s.anchorStage, s.anchorSubVirt).realTick
+        );
+        return {
+          slotId: s.slotId,
+          linkKind: s.linkKind,
+          timeRate: effRate,
+          anchorMainTick: clockTick,
+          anchorSubTick: subOrigAtClock,
+          segments: effSegs
+        };
+      });
+      closeDialog();
+      opts.onApply({
+        mainSegments: finalMainSegs,
+        clockTick,
+        secondaries: outSubs
+      });
+    }
+  });
+  dialog.__nleDebug = () => {
+    const sub = activeSub();
+    const monMain = dialog.querySelector('[data-nle-monitor="main"]');
+    const monSub = dialog.querySelector('[data-nle-monitor="sub"]');
+    const rMain = monMain?.getBoundingClientRect();
+    const rSub = monSub?.getBoundingClientRect();
+    const rMonitors = monitorsEl.getBoundingClientRect();
+    const tlRect = tlCanvas.getBoundingClientRect();
+    const makeMonMetrics = (track) => {
+      const dom = getMonitorDom(track);
+      const { state: state3, listEl, events, homeBtn } = dom;
+      return {
+        total: events.length,
+        winStart: state3.winStart,
+        winEnd: state3.winEnd,
+        renderedCount: listEl.querySelectorAll(".nle-ev-row").length,
+        query: state3.query,
+        matchCount: state3.searchMatches.length,
+        searchLoaded: state3.searchLoaded,
+        scrollTop: Math.round(listEl.scrollTop),
+        scrollHeight: Math.round(listEl.scrollHeight),
+        clientHeight: Math.round(listEl.clientHeight),
+        homeVisible: !homeBtn.hidden
+      };
+    };
+    return {
+      viewMin,
+      viewMax,
+      playheadStage,
+      clockTick,
+      activeSlotId,
+      linkKind: sub.linkKind,
+      timeRate: sub.linkKind === "full_merge" ? 1 : sub.timeRate,
+      mainSegments: mainSegments.map((s) => ({ ...s })),
+      subSegments: sub.linkKind === "full_merge" ? [] : sub.segments.map((s) => ({ ...s })),
+      cutMode,
+      cutDraft: { ...cutDraft },
+      inlineFoldCount: hitBoxes.filter((h) => h.kind === "fold_gap").length,
+      mainClusterCount: primaryAnalysis.clusters.length,
+      subClusterCount: sub.analysis.clusters.length,
+      mainOutlierCount: primaryAnalysis.sparseOutliers.length,
+      subOutlierCount: sub.analysis.sparseOutliers.length,
+      outlierPillOverlapsClip: lastOutlierPillOverlap,
+      monitorsHeight: Math.round(rMonitors.height),
+      monitorsCollapsed,
+      laneLayout: { ...laneLayout },
+      mainMonitor: makeMonMetrics("main"),
+      subMonitor: makeMonMetrics("sub"),
+      leftMonitorRightX: rMain ? rMain.right : 0,
+      rightMonitorLeftX: rSub ? rSub.left : 0,
+      leftMonitorWidth: rMain ? rMain.width : 0,
+      rightMonitorWidth: rSub ? rSub.width : 0,
+      timelineRect: { left: tlRect.left, top: tlRect.top, width: tlRect.width, height: tlRect.height },
+      statusText,
+      stageToX: (st) => stageToX(st, Math.max(1, tlRect.width)),
+      mainToStage: (t2) => mToS(t2),
+      subToStage: (t2) => subToS(t2, sub)
+    };
+  };
+  let tlResizeObserver = null;
+  if (typeof ResizeObserver !== "undefined") {
+    tlResizeObserver = new ResizeObserver(() => {
+      if (dialog.isConnected) {
+        drawTimeline();
+        drawPipePreview();
+      }
+    });
+    tlResizeObserver.observe(tlWrapEl);
+  }
+  let closed = false;
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    if (mainMonState.debounceTimer) {
+      clearTimeout(mainMonState.debounceTimer);
+      mainMonState.debounceTimer = null;
+    }
+    if (subMonState.debounceTimer) {
+      clearTimeout(subMonState.debounceTimer);
+      subMonState.debounceTimer = null;
+    }
+    if (tlResizeObserver) {
+      try {
+        tlResizeObserver.disconnect();
+      } catch {
+      }
+      tlResizeObserver = null;
+    }
+    window.removeEventListener("pointermove", onWindowPointerMove);
+    window.removeEventListener("pointerup", onWindowPointerUp);
+    window.removeEventListener("pointercancel", onWindowPointerUp);
+    window.removeEventListener("keydown", onWindowKeyDown, true);
+    window.removeEventListener("keyup", onWindowKeyUp, true);
+    window.removeEventListener("resize", onWindowResize);
+    if (activeNleClose === closeDialog) activeNleClose = null;
+  };
+  const closeDialog = () => {
+    if (closed) return;
+    cleanup();
+    demoteTopLayer(dialog);
+    try {
+      dialog.close?.();
+    } catch {
+    }
+    dialog.remove();
+    priorFocus?.focus?.();
+    opts.onClose?.();
+  };
+  activeNleClose = closeDialog;
+  dialog.addEventListener("cancel", (ev) => {
+    ev.preventDefault();
+    closeDialog();
+  });
+  window.addEventListener("pointermove", onWindowPointerMove);
+  window.addEventListener("pointerup", onWindowPointerUp);
+  window.addEventListener("pointercancel", onWindowPointerUp);
+  window.addEventListener("keydown", onWindowKeyDown, true);
+  window.addEventListener("keyup", onWindowKeyUp, true);
+  window.addEventListener("resize", onWindowResize);
+  document.body.appendChild(dialog);
+  try {
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  } catch {
+    dialog.setAttribute("open", "");
+  }
+  promoteTopLayer(dialog, { reappendFallback: true });
+  applyMonitorLayout(false);
+  setStatus(tr3("\u7EA2\u7EBF\u9ED8\u8BA4\u9489\u5B9A\uFF1A\u70B9\u51FB\u9876\u90E8\u6807\u5C3A\u6216\u8F68\u9053\u79FB\u52A8\u7EA2\u7EBF\uFF0C\u62D6\u526F\u8F68\u6216\u70B9\u300C\u2702 \u9009\u533A \u03A9 / \u5206\u6BB5\u8C03\u901F\u300D\u7CBE\u8C03\u3002", "Playhead pinned: click ruler/tracks to move, drag secondary track or use I/O selection tool."));
+  refreshAll({ recenterMain: true, recenterSub: true });
+  requestAnimationFrame(() => {
+    if (dialog.isConnected) {
+      centerRowInMonitor(mainListEl, findNearestIndex(primaryEvents, sToM(playheadStage).realTick));
+      centerRowInMonitor(subListEl, findNearestIndex(activeSub().events, sToSub(playheadStage, activeSub()).realTick));
+      updateMonitorMetaUi("main", sToM(playheadStage).realTick);
+      updateMonitorMetaUi("sub", sToSub(playheadStage, activeSub()).realTick);
+      drawTimeline();
+      drawPipePreview();
+    }
+  });
+  return dialog;
+}
+
+// src/hosts/sillytavern/world-convergence-ui.ts
+var MODAL_ID2 = "ce-convergence";
+var MINUTES_PER_DAY3 = 1440;
+var MAX_TOTAL_WORLDS = MAX_CONVERGENCE_WORLDS;
+var CLOSE_ICON4 = '<svg class="ce-symbol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+var activeCloseFn = null;
+function isEn2() {
+  return getLang() === "en";
+}
+function tr4(zh, en) {
+  return isEn2() ? en : zh;
 }
 function tf2(key2, vars) {
   let out = t(key2);
@@ -126348,7 +129536,7 @@ function tf2(key2, vars) {
   }
   return out;
 }
-function esc20(s) {
+function esc21(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;",
     "<": "&lt;",
@@ -126375,8 +129563,8 @@ function triggerDownload(filename, content) {
   }, 1e3);
 }
 function tickToCalendarDateParts(tick2, origin) {
-  const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
-  const rem = tick2 - day3 * MINUTES_PER_DAY;
+  const day3 = Math.floor(tick2 / MINUTES_PER_DAY3);
+  const rem = tick2 - day3 * MINUTES_PER_DAY3;
   const hh = Math.floor(rem / 60);
   const mm = rem % 60;
   const dt = /* @__PURE__ */ new Date(0);
@@ -126414,8 +129602,8 @@ function formatSpanEndpoint(tick2, origin, monthOnly = false) {
     if (monthOnly) return `${yStr}-${mStr}`;
     return `${yStr}-${mStr}-${String(p.d).padStart(2, "0")}`;
   }
-  const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
-  return isEn() ? `Day ${day3}` : `\u7B2C ${day3} \u5929`;
+  const day3 = Math.floor(tick2 / MINUTES_PER_DAY3);
+  return isEn2() ? `Day ${day3}` : `\u7B2C ${day3} \u5929`;
 }
 function formatSpanRange(lo, hi, origin, preferMonth = false) {
   if (!origin) {
@@ -126425,7 +129613,7 @@ function formatSpanRange(lo, hi, origin, preferMonth = false) {
   }
   const pa = tickToCalendarDateParts(lo, origin);
   const pb = tickToCalendarDateParts(hi, origin);
-  const spanDays = Math.abs(hi - lo) / MINUTES_PER_DAY;
+  const spanDays = Math.abs(hi - lo) / MINUTES_PER_DAY3;
   const useMonth = preferMonth && spanDays >= 60 && !(pa.y === pb.y && pa.m === pb.m);
   const a = formatSpanEndpoint(lo, origin, useMonth);
   const b = formatSpanEndpoint(hi, origin, useMonth);
@@ -126433,9 +129621,9 @@ function formatSpanRange(lo, hi, origin, preferMonth = false) {
 }
 function formatEraGapPlain(assessment) {
   if (assessment.gapYears >= 1) {
-    return isEn() ? `${assessment.gapYears} years` : `${assessment.gapYears} \u5E74`;
+    return isEn2() ? `${assessment.gapYears} years` : `${assessment.gapYears} \u5E74`;
   }
-  return isEn() ? `${assessment.gapDays} days` : `${assessment.gapDays} \u5929`;
+  return isEn2() ? `${assessment.gapDays} days` : `${assessment.gapDays} \u5929`;
 }
 function formatEraClusterRange(startTick, endTick, origin) {
   if (origin) {
@@ -126453,12 +129641,17 @@ function truncateEraTitle(title3, maxChars = 28) {
   if (chars.length <= maxChars) return clean3;
   return `${chars.slice(0, Math.max(1, maxChars - 1)).join("")}\u2026`;
 }
-function formatDualTrackTickLabel(tick2, spanMinutes, origin) {
-  if (origin) {
-    const spanDays = Math.abs(spanMinutes) / MINUTES_PER_DAY;
-    return formatSpanEndpoint(tick2, origin, spanDays >= 90);
+function formatSavedTimestamp(ms) {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
+    return tr4("\u65F6\u95F4\u672A\u77E5", "Unknown time");
   }
-  return formatSpanEndpoint(tick2, null);
+  const dt = new Date(ms);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  const hh = String(dt.getHours()).padStart(2, "0");
+  const mm = String(dt.getMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d} ${hh}:${mm}`;
 }
 function formatTimeRateBadge(rate) {
   const clean3 = Number.isInteger(rate) ? String(rate) : String(Math.round(rate * 100) / 100);
@@ -126466,11 +129659,11 @@ function formatTimeRateBadge(rate) {
 }
 function formatTickReadable2(tick2, origin) {
   if (origin) return formatTick(tick2, origin);
-  const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
-  const rem = tick2 - day3 * MINUTES_PER_DAY;
+  const day3 = Math.floor(tick2 / MINUTES_PER_DAY3);
+  const rem = tick2 - day3 * MINUTES_PER_DAY3;
   const hh = String(Math.floor(rem / 60)).padStart(2, "0");
   const mm = String(rem % 60).padStart(2, "0");
-  return isEn() ? `Day ${day3} ${hh}:${mm}` : `\u7B2C ${day3} \u5929 ${hh}:${mm}`;
+  return isEn2() ? `Day ${day3} ${hh}:${mm}` : `\u7B2C ${day3} \u5929 ${hh}:${mm}`;
 }
 function parseFlexibleTickInput(raw2, origin) {
   const s = String(raw2 ?? "").trim();
@@ -126483,7 +129676,7 @@ function parseFlexibleTickInput(raw2, origin) {
     const hh = zhDay[2] !== void 0 ? Number(zhDay[2]) : 8;
     const mm = zhDay[3] !== void 0 ? Number(zhDay[3]) : 0;
     if (Number.isFinite(day3) && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-      return day3 * MINUTES_PER_DAY + hh * 60 + mm;
+      return day3 * MINUTES_PER_DAY3 + hh * 60 + mm;
     }
     return null;
   }
@@ -126493,12 +129686,12 @@ function parseFlexibleTickInput(raw2, origin) {
   const plainDay = s.match(/^(-?\d+)$/);
   if (plainDay) {
     const day3 = Number(plainDay[1]);
-    if (Number.isFinite(day3)) return day3 * MINUTES_PER_DAY + 480;
+    if (Number.isFinite(day3)) return day3 * MINUTES_PER_DAY3 + 480;
   }
   return null;
 }
 function sourceKindLabel(kind) {
-  if (isEn()) {
+  if (isEn2()) {
     if (kind === "current") return "Current chat";
     if (kind === "library") return "Pack library";
     if (kind === "studio") return "Forged / Studio";
@@ -126510,18 +129703,18 @@ function sourceKindLabel(kind) {
   return "\u672C\u5730\u4E0A\u4F20";
 }
 function formatOffsetPlain(offsetMinutes) {
-  const roundedDays = Math.round(offsetMinutes / MINUTES_PER_DAY * 10) / 10;
+  const roundedDays = Math.round(offsetMinutes / MINUTES_PER_DAY3 * 10) / 10;
   if (Math.abs(offsetMinutes) < 1) {
-    return tr3("\u540C\u6B65\u5BF9\u9F50\uFF08\u4E0D\u5E73\u79FB\u5929\u6570\uFF09", "Aligned directly (0 day shift)");
+    return tr4("\u540C\u6B65\u5BF9\u9F50\uFF08\u4E0D\u5E73\u79FB\u5929\u6570\uFF09", "Aligned directly (0 day shift)");
   }
   if (offsetMinutes > 0) {
-    return tr3(`\u526F\u4E16\u754C\u65F6\u95F4\u7EBF\u6574\u4F53\u5EF6\u540E ${roundedDays} \u5929`, `Secondary timeline shifted +${roundedDays} days later`);
+    return tr4(`\u526F\u4E16\u754C\u65F6\u95F4\u7EBF\u6574\u4F53\u5EF6\u540E ${roundedDays} \u5929`, `Secondary timeline shifted +${roundedDays} days later`);
   }
-  return tr3(`\u526F\u4E16\u754C\u65F6\u95F4\u7EBF\u6574\u4F53\u63D0\u524D ${Math.abs(roundedDays)} \u5929`, `Secondary timeline shifted ${Math.abs(roundedDays)} days earlier`);
+  return tr4(`\u526F\u4E16\u754C\u65F6\u95F4\u7EBF\u6574\u4F53\u63D0\u524D ${Math.abs(roundedDays)} \u5929`, `Secondary timeline shifted ${Math.abs(roundedDays)} days earlier`);
 }
 function localizeWeaveIssue(issue2) {
   const msg = String(issue2.message || "").trim();
-  if (!isEn()) {
+  if (!isEn2()) {
     if (/Expected 1 to \d+ worlds/i.test(msg)) return `\u4E16\u754C\u6570\u91CF\u987B\u5728 1 \u5230 ${MAX_CONVERGENCE_WORLDS} \u4E2A\u4E4B\u95F4\u3002`;
     if (/Expected exactly 1 primary world/i.test(msg)) return "\u9700\u8981\u4E14\u53EA\u80FD\u6307\u5B9A 1 \u4E2A\u4E3B\u4E16\u754C\u3002";
     if (/Duplicate worldKey/i.test(msg)) return "\u5B58\u5728\u91CD\u590D\u7684\u4E16\u754C\u6807\u8BC6\uFF0C\u8BF7\u8C03\u6574\u526F\u4E16\u754C\u540D\u79F0\u6216\u79FB\u9664\u91CD\u590D\u9879\u3002";
@@ -126536,7 +129729,7 @@ function localizeWeaveIssue(issue2) {
 }
 function formatErrorMessage(err) {
   if (err instanceof Error && err.message) return err.message;
-  return String(err ?? tr3("\u672A\u77E5\u9519\u8BEF", "Unknown error"));
+  return String(err ?? tr4("\u672A\u77E5\u9519\u8BEF", "Unknown error"));
 }
 function pickNextColor(currentHex) {
   const idx = DEFAULT_WORLD_COLORS.findIndex((c) => c.toLowerCase() === String(currentHex || "").toLowerCase());
@@ -126616,7 +129809,10 @@ function openWorldConvergenceModal(opts) {
   let newPrimaryLabel = "";
   let newPrimaryColor = DEFAULT_WORLD_COLORS[0];
   let customMergedTitle = "";
+  let mainSegments = sanitizeTimeSegments(curInfo.existingConv?.mainSegments);
+  let segmentClockTick = curInfo.existingConv?.segmentClockTick;
   let secondaryDrafts = [];
+  let dedupedStLibCache = [];
   let subFilter = "";
   let slotSeq = 0;
   let preview3 = null;
@@ -126634,7 +129830,7 @@ function openWorldConvergenceModal(opts) {
     opts.toast?.(kind, text2);
   };
   const backdrop = document.createElement("div");
-  backdrop.id = MODAL_ID;
+  backdrop.id = MODAL_ID2;
   backdrop.className = "canon-modal-backdrop m26-backdrop";
   const hiddenFileInput = document.createElement("input");
   hiddenFileInput.type = "file";
@@ -126645,39 +129841,42 @@ function openWorldConvergenceModal(opts) {
     <div class="m26-modal" role="dialog" aria-modal="true" aria-labelledby="m26-modal-title">
       <header class="m26-header">
         <div class="m26-head-text">
-          <h3 id="m26-modal-title" class="m26-title">${esc20(t("m26_modalTitle"))}</h3>
-          <p class="m26-subtitle">${esc20(t("m26_modalSubtitle"))}</p>
+          <h3 id="m26-modal-title" class="m26-title">${esc21(t("m26_modalTitle"))}</h3>
+          <p class="m26-subtitle">${esc21(t("m26_modalSubtitle"))}</p>
         </div>
-        <button type="button" class="m26-close" data-m26-act="close" aria-label="${esc20(t("close"))}" title="${esc20(t("close"))}">${CLOSE_ICON4}</button>
+        <div class="m26-header-right">
+          <div class="ce-ws-slot"></div>
+          <button type="button" class="m26-close" data-m26-act="close" aria-label="${esc21(t("close"))}" title="${esc21(t("close"))}">${CLOSE_ICON4}</button>
+        </div>
       </header>
       <div class="m26-guide-bar" data-m26-guide role="note">
-        <span class="m26-guide-step" data-m26-step="1">${esc20(t("m26_guideStep1"))}</span>
+        <span class="m26-guide-step" data-m26-step="1">${esc21(t("m26_guideStep1"))}</span>
         <span class="m26-guide-arrow" aria-hidden="true">\u2192</span>
-        <span class="m26-guide-step" data-m26-step="2">${esc20(t("m26_guideStep2"))}</span>
+        <span class="m26-guide-step" data-m26-step="2">${esc21(t("m26_guideStep2"))}</span>
       </div>
-      <div class="m26-tabs" role="tablist" aria-label="${esc20(t("m26_modalTitle"))}">
+      <div class="m26-tabs" role="tablist" aria-label="${esc21(t("m26_modalTitle"))}">
         <button type="button" class="m26-tab" role="tab" data-m26-tab="library" aria-selected="true">
-          <span>${esc20(t("m26_tabLibrary"))}</span>
+          <span>${esc21(t("m26_tabLibrary"))}</span>
           <span class="m26-tab-badge" data-m26-lib-count>0</span>
         </button>
         <button type="button" class="m26-tab" role="tab" data-m26-tab="forge" aria-selected="false">
-          <span>${esc20(t("m26_tabForge"))}</span>
+          <span>${esc21(t("m26_tabForge"))}</span>
           <span class="m26-tab-badge" data-m26-sub-count>0</span>
         </button>
       </div>
       <div class="m26-feedback" data-m26-feedback role="status" hidden></div>
       <div class="m26-body">
         <section class="m26-pane" data-m26-pane="library" role="tabpanel">
-          <p class="m26-intro">${esc20(t("m26_libIntro"))}</p>
+          <p class="m26-intro">${esc21(t("m26_libIntro"))}</p>
           <div class="m26-lib-toolbar">
-            <button type="button" class="m26-btn m26-btn-primary" data-m26-act="capture-current" title="${esc20(t("m26_libCaptureCurrentTip"))}">${esc20(t("m26_libCaptureCurrent"))}</button>
-            <button type="button" class="m26-btn" data-m26-act="toggle-import-drawer" aria-expanded="false" title="${esc20(t("m26_libImportFromPacksTip"))}">${esc20(t("m26_libImportFromPacks"))}</button>
-            <button type="button" class="m26-btn" data-m26-act="upload-local" title="${esc20(t("m26_libUploadLocalTip"))}">${esc20(t("m26_libUploadLocal"))}</button>
+            <button type="button" class="m26-btn m26-btn-primary" data-m26-act="capture-current" title="${esc21(t("m26_libCaptureCurrentTip"))}">${esc21(t("m26_libCaptureCurrent"))}</button>
+            <button type="button" class="m26-btn" data-m26-act="toggle-import-drawer" aria-expanded="false" title="${esc21(t("m26_libImportFromPacksTip"))}">${esc21(t("m26_libImportFromPacks"))}</button>
+            <button type="button" class="m26-btn" data-m26-act="upload-local" title="${esc21(t("m26_libUploadLocalTip"))}">${esc21(t("m26_libUploadLocal"))}</button>
           </div>
           <div class="m26-lib-note" data-m26-capture-hint hidden></div>
           <div class="m26-import-drawer" data-m26-import-drawer hidden></div>
           <div class="m26-search-row">
-            <input type="search" class="m26-input m26-lib-search" data-m26-lib-search placeholder="${esc20(t("m26_libSearchPlaceholder"))}" aria-label="${esc20(t("m26_libSearchPlaceholder"))}">
+            <input type="search" class="m26-input m26-lib-search" data-m26-lib-search placeholder="${esc21(t("m26_libSearchPlaceholder"))}" aria-label="${esc21(t("m26_libSearchPlaceholder"))}">
           </div>
           <div class="m26-pack-grid" data-m26-pack-grid></div>
         </section>
@@ -126704,9 +129903,6 @@ function openWorldConvergenceModal(opts) {
   const execSlotEl = backdrop.querySelector("[data-m26-exec-slot]");
   let cleaned = false;
   const origRemove = backdrop.remove.bind(backdrop);
-  let onWindowDtMove = null;
-  let onWindowDtEnd = null;
-  let cancelActiveDtDrag = null;
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
@@ -126714,12 +129910,7 @@ function openWorldConvergenceModal(opts) {
       clearTimeout(previewTimer);
       previewTimer = null;
     }
-    cancelActiveDtDrag?.();
-    if (onWindowDtMove) window.removeEventListener("pointermove", onWindowDtMove);
-    if (onWindowDtEnd) {
-      window.removeEventListener("pointerup", onWindowDtEnd);
-      window.removeEventListener("pointercancel", onWindowDtEnd);
-    }
+    closeWorldAlignerNle();
     document.removeEventListener("keydown", onKeyDown);
     if (activeCloseFn === closeModal) activeCloseFn = null;
   };
@@ -126928,6 +130119,7 @@ function openWorldConvergenceModal(opts) {
           packFile: w.packFile,
           calendarAlign: w.calendarAlign,
           timeRate: w.timeRate,
+          ...w.segments?.length ? { segments: w.segments } : {},
           enteredAtTick: w.enteredAtTick,
           enteredAtMessageId: w.enteredAtMessageId,
           splitAtTick: w.splitAtTick
@@ -126936,7 +130128,14 @@ function openWorldConvergenceModal(opts) {
       const keptLinks = curInfo.existingConv.links.filter(
         (l) => l.fromWorldKey !== targetWorldKey && l.toWorldKey !== targetWorldKey
       );
-      const woven = weaveWorldPacks(inputs, keptLinks);
+      const woven = weaveWorldPacks(
+        inputs,
+        keptLinks,
+        curInfo.existingConv.mainSegments?.length ? {
+          mainSegments: curInfo.existingConv.mainSegments,
+          ...curInfo.existingConv.segmentClockTick !== void 0 ? { clockTick: curInfo.existingConv.segmentClockTick } : {}
+        } : void 0
+      );
       if (!woven.ok || !woven.packText || !woven.config) {
         busy = false;
         renderForgeMain();
@@ -127009,9 +130208,9 @@ function openWorldConvergenceModal(opts) {
     let tick2 = base2;
     if (timing2 === "past") {
       const start2 = forgeMode === "midgame" ? curInfo.startTick : loadedPackCache.get(newPrimaryMotherId)?.coverage.start ?? base2;
-      tick2 = Math.min(base2 - MINUTES_PER_DAY, start2);
+      tick2 = Math.min(base2 - MINUTES_PER_DAY3, start2);
     } else if (timing2 === "future") {
-      tick2 = base2 + 7 * MINUTES_PER_DAY;
+      tick2 = base2 + 7 * MINUTES_PER_DAY3;
     }
     return formatTickClean(tick2, origin);
   }
@@ -127077,33 +130276,38 @@ function openWorldConvergenceModal(opts) {
     }
   }
   function renderImportDrawer() {
-    const stLib = listLibrary();
+    const rawStLib = listLibrary();
+    dedupedStLibCache = deduplicateStLibraryEntries(rawStLib);
     const existingHashes = new Set(motherPacks.map((m) => m.hash));
-    if (!stLib.length) {
-      importDrawerEl.innerHTML = `<div class="m26-import-head"><b>${esc20(t("m26_libImportPickTitle"))}</b><button type="button" class="m26-btn m26-btn-sm" data-m26-act="toggle-import-drawer">${esc20(t("close"))}</button></div>
-        <p class="m26-muted">${esc20(t("m26_libImportPickEmpty"))}</p>`;
+    if (!dedupedStLibCache.length) {
+      importDrawerEl.innerHTML = `<div class="m26-import-head"><b>${esc21(t("m26_libImportPickTitle"))}</b><button type="button" class="m26-btn m26-btn-sm" data-m26-act="toggle-import-drawer">${esc21(t("close"))}</button></div>
+        <p class="m26-muted">${esc21(t("m26_libImportPickEmpty"))}</p>`;
       return;
     }
-    const rows = stLib.map((entry2, idx) => {
+    const rows = dedupedStLibCache.map((item3, idx) => {
+      const { entry: entry2, duplicateCount, isMergedMultiWorld } = item3;
       const saved = existingHashes.has(entry2.hash);
       const kb = Math.max(1, Math.round(entry2.size / 1024));
-      return `<div class="m26-import-row">
+      const savedTime = formatSavedTimestamp(entry2.added);
+      const typeBadge = isMergedMultiWorld ? `<span class="m26-badge is-warn">${esc21(t("m285_mergedMultiBadge"))}</span>` : `<span class="m26-badge is-good">${esc21(t("m285_singleMotherBadge"))}</span>`;
+      const dedupTag = duplicateCount > 1 ? `<span class="m26-badge">${esc21(tr4(`\u5DF2\u81EA\u52A8\u5408\u5E76 ${duplicateCount} \u6761\u540C\u5185\u5BB9\u8BB0\u5F55`, `Merged ${duplicateCount} duplicates`))}</span>` : "";
+      return `<div class="m26-import-row" data-st-hash="${esc21(entry2.hash)}">
         <div class="m26-import-meta">
-          <b>${esc20(entry2.title)}</b>
-          <span>v${esc20(entry2.version)} \xB7 ${kb} KB</span>
+          <div class="m26-import-title-row"><b>${esc21(entry2.title)}</b>${typeBadge}${dedupTag}</div>
+          <span>v${esc21(entry2.version)} \xB7 ${kb} KB \xB7 ${esc21(tr4("\u4FDD\u5B58\u4E8E", "Saved"))} ${esc21(savedTime)}</span>
         </div>
-        <button type="button" class="m26-btn m26-btn-sm${saved ? "" : " m26-btn-primary"}" data-m26-act="import-st-lib" data-st-idx="${idx}" ${busy ? "disabled" : ""}>${esc20(saved ? tr3("\u91CD\u65B0\u540C\u6B65", "Re-sync") : tr3("\u4E00\u952E\u5BFC\u5165", "Import"))}</button>
+        <button type="button" class="m26-btn m26-btn-sm${saved ? "" : " m26-btn-primary"}" data-m26-act="import-st-lib" data-st-idx="${idx}" data-st-hash="${esc21(entry2.hash)}" ${busy ? "disabled" : ""}>${esc21(saved ? tr4("\u91CD\u65B0\u540C\u6B65", "Re-sync") : tr4("\u4E00\u952E\u5BFC\u5165", "Import"))}</button>
       </div>`;
     }).join("");
     importDrawerEl.innerHTML = `<div class="m26-import-head">
-        <b>${esc20(t("m26_libImportPickTitle"))}</b>
-        <button type="button" class="m26-btn m26-btn-sm" data-m26-act="toggle-import-drawer">${esc20(t("close"))}</button>
+        <b>${esc21(t("m26_libImportPickTitle"))}</b>
+        <button type="button" class="m26-btn m26-btn-sm" data-m26-act="toggle-import-drawer">${esc21(t("close"))}</button>
       </div>
       <div class="m26-import-list">${rows}</div>`;
   }
   function renderLibraryCards() {
     if (libraryLoading) {
-      packGridEl.innerHTML = `<div class="m26-empty">${esc20(tr3("\u6B63\u5728\u8BFB\u53D6\u6BCD\u4E16\u754C\u5305\u5E93\u2026", "Loading mother-world library\u2026"))}</div>`;
+      packGridEl.innerHTML = `<div class="m26-empty">${esc21(tr4("\u6B63\u5728\u8BFB\u53D6\u6BCD\u4E16\u754C\u5305\u5E93\u2026", "Loading mother-world library\u2026"))}</div>`;
       return;
     }
     const q = libSearch.trim().toLowerCase();
@@ -127112,50 +130316,60 @@ function openWorldConvergenceModal(opts) {
       return hay.includes(q);
     }) : motherPacks;
     if (!motherPacks.length) {
-      packGridEl.innerHTML = `<div class="m26-empty">${esc20(t("m26_libEmpty"))}</div>`;
+      packGridEl.innerHTML = `<div class="m26-empty">${esc21(t("m26_libEmpty"))}</div>`;
       return;
     }
     if (!filtered.length) {
-      packGridEl.innerHTML = `<div class="m26-empty">${esc20(tr3("\u6CA1\u6709\u627E\u5230\u5339\u914D\u7684\u6BCD\u4E16\u754C\u5305\u3002", "No mother-world packs match your search."))}</div>`;
+      packGridEl.innerHTML = `<div class="m26-empty">${esc21(tr4("\u6CA1\u6709\u627E\u5230\u5339\u914D\u7684\u6BCD\u4E16\u754C\u5305\u3002", "No mother-world packs match your search."))}</div>`;
       return;
     }
     const subIds = new Set(secondaryDrafts.map((s) => s.motherId));
     packGridEl.innerHTML = filtered.map((m) => {
       const kb = Math.max(1, Math.round(m.size / 1024));
-      const isMerged = m.packId.includes("__conv_");
+      const isMerged = isMotherMetaMergedMultiWorld(m);
       const isInCurrent = curInfo.enabled && isMetaInCurrentCampaign(m);
       const isSub = subIds.has(m.id);
       const isPrimaryNew = forgeMode === "new" && newPrimaryMotherId === m.id;
-      const disableAddSub = busy || forgeMode === "midgame" && isInCurrent;
+      const disableAddSub = busy || isMerged || forgeMode === "midgame" && isInCurrent;
       const confirmingDel = pendingDeleteId === m.id;
+      const humanRange = m.coverageLabel || formatHumanCoverageLabel({
+        start: m.coverageStart,
+        end: m.coverageEnd,
+        originLabel: m.originLabel,
+        eventCount: m.eventCount
+      });
       const metaLine = tf2("m26_libCardMeta", {
         events: m.eventCount,
         entities: m.entityCount,
-        range: m.coverageLabel || tr3("\u6309\u987A\u4F4D", "Sequence")
+        range: humanRange
       });
-      return `<article class="m26-pack-card" data-mother-id="${esc20(m.id)}">
+      const mergedBadgeText = m.worldCount && m.worldCount >= 2 ? tf2("m285_mergedMultiCountBadge", { n: m.worldCount }) : t("m285_mergedMultiBadge");
+      const setSubLabel = isMerged ? t("m285_forbidMergedSubBtn") : isInCurrent && forgeMode === "midgame" ? t("m26_libInCurrentBadge") : t("m26_libSetSecondary");
+      const setSubTitle = isMerged ? t("m285_forbidMergedSubTip") : "";
+      return `<article class="m26-pack-card${isMerged ? " is-merged-multi" : ""}" data-mother-id="${esc21(m.id)}" data-merged-multi="${isMerged ? "1" : "0"}">
         <div class="m26-pack-head">
-          <button type="button" class="m26-color-dot" data-m26-act="cycle-color" data-id="${esc20(m.id)}" style="background-color:${esc20(m.colorHex)}" title="${esc20(tr3("\u70B9\u51FB\u5207\u6362\u7BA1\u9053\u6807\u8BC6\u8272", "Click to cycle conduit color"))}" aria-label="${esc20(tr3("\u5207\u6362\u7BA1\u9053\u6807\u8BC6\u8272", "Cycle conduit color"))}"></button>
+          <button type="button" class="m26-color-dot" data-m26-act="cycle-color" data-id="${esc21(m.id)}" style="background-color:${esc21(m.colorHex)}" title="${esc21(tr4("\u70B9\u51FB\u5207\u6362\u7BA1\u9053\u6807\u8BC6\u8272", "Click to cycle conduit color"))}" aria-label="${esc21(tr4("\u5207\u6362\u7BA1\u9053\u6807\u8BC6\u8272", "Cycle conduit color"))}"></button>
           <div class="m26-pack-titles">
-            <b class="m26-pack-name">${esc20(m.title)}</b>
+            <b class="m26-pack-name">${esc21(m.title)}</b>
             <div class="m26-pack-badges">
-              <span class="m26-badge">v${esc20(m.version || "1.0.0")}</span>
+              ${isMerged ? `<span class="m26-badge is-warn" data-m285-pack-kind="merged">${esc21(mergedBadgeText)}</span>` : `<span class="m26-badge is-good" data-m285-pack-kind="single">${esc21(t("m285_singleMotherBadge"))}</span>`}
+              <span class="m26-badge">v${esc21(m.version || "1.0.0")}</span>
               <span class="m26-badge">${kb} KB</span>
-              <span class="m26-badge">${esc20(sourceKindLabel(m.sourceKind))}</span>
-              ${isInCurrent ? `<span class="m26-badge is-good">${esc20(t("m26_libInCurrentBadge"))}</span>` : ""}
-              ${isMerged ? `<span class="m26-badge is-accent">${esc20(t("m26_libAlreadyMergedBadge"))}</span>` : ""}
-              ${isPrimaryNew ? `<span class="m26-badge is-good">${esc20(t("st3d_worldMainBadge"))}</span>` : ""}
-              ${isSub ? `<span class="m26-badge is-accent">${esc20(t("st3d_worldSubBadge"))}</span>` : ""}
+              <span class="m26-badge">${esc21(sourceKindLabel(m.sourceKind))}</span>
+              ${isInCurrent ? `<span class="m26-badge is-good">${esc21(t("m26_libInCurrentBadge"))}</span>` : ""}
+              ${isPrimaryNew ? `<span class="m26-badge is-good">${esc21(t("st3d_worldMainBadge"))}</span>` : ""}
+              ${isSub ? `<span class="m26-badge is-accent">${esc21(t("st3d_worldSubBadge"))}</span>` : ""}
             </div>
           </div>
         </div>
-        <div class="m26-pack-meta">${esc20(metaLine)}</div>
+        <div class="m26-pack-meta">${esc21(metaLine)}</div>
+        ${isMerged ? `<div class="m26-pack-warn" role="note">${esc21(t("m285_forbidMergedSubTip"))}</div>` : ""}
         <div class="m26-pack-actions">
-          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc20(m.id)}" ${disableAddSub ? "disabled" : ""}>${esc20(isInCurrent && forgeMode === "midgame" ? t("m26_libInCurrentBadge") : t("m26_libSetSecondary"))}</button>
-          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="set-primary" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(tr3("\u8BBE\u4E3A\u65B0\u5C40\u4E3B\u4E16\u754C", "Set as new main world"))}</button>
-          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="export-mother" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(tr3("\u5BFC\u51FA JSON", "Export JSON"))}</button>
-          ${confirmingDel ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-danger" data-m26-act="confirm-delete" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(t("m26_libDeleteConfirm"))}</button>
-               <button type="button" class="m26-btn m26-btn-sm" data-m26-act="cancel-delete" data-id="${esc20(m.id)}">${esc20(t("cancel"))}</button>` : `<button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="ask-delete" data-id="${esc20(m.id)}" ${busy ? "disabled" : ""}>${esc20(t("m26_libDelete"))}</button>`}
+          <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc21(m.id)}" title="${esc21(setSubTitle)}" ${disableAddSub ? "disabled" : ""}>${esc21(setSubLabel)}</button>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="set-primary" data-id="${esc21(m.id)}" ${busy ? "disabled" : ""}>${esc21(tr4("\u8BBE\u4E3A\u65B0\u5C40\u4E3B\u4E16\u754C", "Set as new main world"))}</button>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="export-mother" data-id="${esc21(m.id)}" ${busy ? "disabled" : ""}>${esc21(tr4("\u5BFC\u51FA JSON", "Export JSON"))}</button>
+          ${confirmingDel ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-danger" data-m26-act="confirm-delete" data-id="${esc21(m.id)}" ${busy ? "disabled" : ""}>${esc21(t("m26_libDeleteConfirm"))}</button>
+               <button type="button" class="m26-btn m26-btn-sm" data-m26-act="cancel-delete" data-id="${esc21(m.id)}">${esc21(t("cancel"))}</button>` : `<button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="ask-delete" data-id="${esc21(m.id)}" ${busy ? "disabled" : ""}>${esc21(t("m26_libDelete"))}</button>`}
         </div>
       </article>`;
     }).join("");
@@ -127164,110 +130378,111 @@ function openWorldConvergenceModal(opts) {
     const maxSub = maxSecondaryAllowed();
     const canAddMore = secondaryDrafts.length < maxSub;
     const midDisabledAttr = !curInfo.enabled ? " disabled" : "";
-    const midDisabledTitle = !curInfo.enabled ? tr3("\u5F53\u524D\u804A\u5929\u5C1A\u672A\u542F\u7528\u4E16\u754C\u7EC7\u673A\uFF0C\u8BF7\u4F7F\u7528\u300C\u5408\u6210\u5168\u65B0\u591A\u4E16\u754C\u5305\u300D\u6A21\u5F0F\u3002", "Enable this chat first to merge mid-game.") : tr3("\u9501\u5B9A\u5F53\u524D\u5C40\u4E3A\u4E3B\u4E16\u754C\uFF0C\u5DF2\u6709\u697C\u5C42\u65E0\u635F\u4FDD\u7559\u4E14 0 \u8D39\u7528\u590D\u9A8C", "Keep the active campaign as main world with 0-cost lossless verification");
-    const modeSwitchHtml = `<div class="m26-mode-bar" role="group" aria-label="${esc20(t("m26_modeLabel"))}">
-      <button type="button" class="m26-mode-btn${forgeMode === "midgame" ? " is-active" : ""}" data-m26-mode="midgame" aria-pressed="${forgeMode === "midgame"}" title="${esc20(midDisabledTitle)}"${midDisabledAttr}>
-        <strong>${esc20(tr3("\u4E2D\u9014\u5E76\u5165\u5F53\u524D\u5C40\uFF08\u65E0\u635F\u4FDD\u7559\u5DF2\u6709\u697C\u5C42\uFF09", "Merge into current campaign (lossless)"))}</strong>
-        <small>${esc20(curInfo.enabled ? tr3("\u4E3B\u4E16\u754C\u4FDD\u7559\u539F\u7F16\u53F7\uFF0C\u5DF2\u6709\u697C\u5C42 0 \u8D39\u7528\u590D\u9A8C\u3001\u4E0D\u4F1A\u91CD\u8DD1\u6A21\u578B", "Main world keeps original IDs; existing floors verify locally at 0 cost") : tr3("\u5F53\u524D\u804A\u5929\u672A\u542F\u7528\uFF0C\u542F\u7528\u540E\u53EF\u4E2D\u9014\u5E76\u5165", "Available when current chat is enabled"))}</small>
+    const midDisabledTitle = !curInfo.enabled ? tr4("\u5F53\u524D\u804A\u5929\u5C1A\u672A\u542F\u7528\u4E16\u754C\u7EC7\u673A\uFF0C\u8BF7\u4F7F\u7528\u300C\u5408\u6210\u5168\u65B0\u591A\u4E16\u754C\u5305\u300D\u6A21\u5F0F\u3002", "Enable this chat first to merge mid-game.") : tr4("\u9501\u5B9A\u5F53\u524D\u5C40\u4E3A\u4E3B\u4E16\u754C\uFF0C\u5DF2\u6709\u697C\u5C42\u65E0\u635F\u4FDD\u7559\u4E14 0 \u8D39\u7528\u590D\u9A8C", "Keep the active campaign as main world with 0-cost lossless verification");
+    const modeSwitchHtml = `<div class="m26-mode-bar" role="group" aria-label="${esc21(t("m26_modeLabel"))}">
+      <button type="button" class="m26-mode-btn${forgeMode === "midgame" ? " is-active" : ""}" data-m26-mode="midgame" aria-pressed="${forgeMode === "midgame"}" title="${esc21(midDisabledTitle)}"${midDisabledAttr}>
+        <strong>${esc21(tr4("\u4E2D\u9014\u5E76\u5165\u5F53\u524D\u5C40\uFF08\u65E0\u635F\u4FDD\u7559\u5DF2\u6709\u697C\u5C42\uFF09", "Merge into current campaign (lossless)"))}</strong>
+        <small>${esc21(curInfo.enabled ? tr4("\u4E3B\u4E16\u754C\u4FDD\u7559\u539F\u7F16\u53F7\uFF0C\u5DF2\u6709\u697C\u5C42 0 \u8D39\u7528\u590D\u9A8C\u3001\u4E0D\u4F1A\u91CD\u8DD1\u6A21\u578B", "Main world keeps original IDs; existing floors verify locally at 0 cost") : tr4("\u5F53\u524D\u804A\u5929\u672A\u542F\u7528\uFF0C\u542F\u7528\u540E\u53EF\u4E2D\u9014\u5E76\u5165", "Available when current chat is enabled"))}</small>
       </button>
       <button type="button" class="m26-mode-btn${forgeMode === "new" ? " is-active" : ""}" data-m26-mode="new" aria-pressed="${forgeMode === "new"}">
-        <strong>${esc20(tr3("\u5408\u6210\u5168\u65B0\u591A\u4E16\u754C\u5305\uFF08\u7528\u4E8E\u5F00\u65B0\u5C40/\u5BFC\u51FA\uFF09", "Forge new multi-world pack (new chat / export)"))}</strong>
-        <small>${esc20(tr3(`\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u4EFB\u9009\u4E3B\u4E16\u754C\u4E0E 1\u2013${MAX_CONVERGENCE_WORLDS - 1} \u4E2A\u526F\u4E16\u754C\uFF0C\u5408\u6210\u4E00\u4EFD\u6807\u51C6\u5386\u53F2\u5305`, `Pick any main world + 1\u2013${MAX_CONVERGENCE_WORLDS - 1} secondary worlds from the library`))}</small>
+        <strong>${esc21(tr4("\u5408\u6210\u5168\u65B0\u591A\u4E16\u754C\u5305\uFF08\u7528\u4E8E\u5F00\u65B0\u5C40/\u5BFC\u51FA\uFF09", "Forge new multi-world pack (new chat / export)"))}</strong>
+        <small>${esc21(tr4(`\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u4EFB\u9009\u4E3B\u4E16\u754C\u4E0E 1\u2013${MAX_CONVERGENCE_WORLDS - 1} \u4E2A\u526F\u4E16\u754C\uFF0C\u5408\u6210\u4E00\u4EFD\u6807\u51C6\u5386\u53F2\u5305`, `Pick any main world + 1\u2013${MAX_CONVERGENCE_WORLDS - 1} secondary worlds from the library`))}</small>
       </button>
     </div>`;
-    const isolationBanner = `<div class="m26-callout">${esc20(t("m26_isolationPolicyNote"))}</div>`;
+    const isolationBanner = `<div class="m26-callout">${esc21(t("m26_isolationPolicyNote"))}</div>`;
     let primaryCardHtml = "";
     if (forgeMode === "midgame" && curInfo.loaded) {
       const pPack = curInfo.loaded.pack;
       const activeSubWorlds = curInfo.existingConv ? curInfo.existingConv.worlds.filter((w) => !w.isPrimary) : [];
       const singleSubSafeRevert = activeSubWorlds.length === 1 && canSafelyRemoveActiveWorld(activeSubWorlds[0]);
       const removalFallbackHtml = removalBlockedReason ? `<div class="m26-remove-fallback" data-m26-remove-fallback role="status">
-            <p>${esc20(removalBlockedReason.kind === "played" ? tf2("m26_removeBlockedPlayed", { name: removalBlockedReason.worldLabel }) : t("m26_removeBlockedMissingPack"))}</p>
+            <p>${esc21(removalBlockedReason.kind === "played" ? tf2("m26_removeBlockedPlayed", { name: removalBlockedReason.worldLabel }) : t("m26_removeBlockedMissingPack"))}</p>
             <div class="m26-exec-actions">
-              ${opts.onImportBackup ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-caution" data-m26-act="jump-import-backup">${esc20(t("m26_jumpImportBackupBtn"))}</button>` : ""}
-              ${opts.onUnbindCampaign ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="jump-unbind">${esc20(t("m26_jumpUnbindBtn"))}</button>` : ""}
+              ${opts.onImportBackup ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-caution" data-m26-act="jump-import-backup">${esc21(t("m26_jumpImportBackupBtn"))}</button>` : ""}
+              ${opts.onUnbindCampaign ? `<button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="jump-unbind">${esc21(t("m26_jumpUnbindBtn"))}</button>` : ""}
             </div>
           </div>` : "";
       const existingWorldsHtml = curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? `<div class="m26-existing-worlds" data-m26-existing-worlds>
-            <span>${esc20(tr3(`\u672C\u5C40\u5DF2\u5305\u542B ${curInfo.existingConv.worlds.length} \u4E2A\u4E16\u754C\uFF1A`, `Active worlds (${curInfo.existingConv.worlds.length}):`))}</span>
+            <span>${esc21(tr4(`\u672C\u5C40\u5DF2\u5305\u542B ${curInfo.existingConv.worlds.length} \u4E2A\u4E16\u754C\uFF1A`, `Active worlds (${curInfo.existingConv.worlds.length}):`))}</span>
             ${curInfo.existingConv.worlds.map((w) => {
         if (w.isPrimary) {
-          return `<span class="m26-world-chip" data-world-key="${esc20(w.worldKey)}"><i class="m26-chip-dot" style="background-color:${esc20(w.colorHex)}"></i>${esc20(w.label)}</span>`;
+          return `<span class="m26-world-chip" data-world-key="${esc21(w.worldKey)}"><i class="m26-chip-dot" style="background-color:${esc21(w.colorHex)}"></i>${esc21(w.label)}</span>`;
         }
         const canSafe = canSafelyRemoveActiveWorld(w);
-        return `<span class="m26-world-chip is-removable" data-world-key="${esc20(w.worldKey)}"><i class="m26-chip-dot" style="background-color:${esc20(w.colorHex)}"></i><span>${esc20(w.label)}</span><button type="button" class="m26-chip-remove" data-m26-act="remove-active-world" data-world-key="${esc20(w.worldKey)}" title="${esc20(canSafe ? tr3("\u65E0\u635F\u79FB\u9664\u8BE5\u526F\u4E16\u754C\uFF080 \u8D39\u7528\uFF09", "Remove this secondary world losslessly (0 cost)") : tr3("\u8BE5\u526F\u4E16\u754C\u5E76\u5165\u540E\u5DF2\u6709\u65B0\u697C\u5C42\uFF0C\u70B9\u51FB\u67E5\u770B\u5B89\u5168\u56DE\u6EDA\u65B9\u5F0F", "New floors exist since merge; click for safe rollback options"))}" aria-label="${esc20(tr3(`\u79FB\u9664 ${w.label}`, `Remove ${w.label}`))}" ${busy ? "disabled" : ""}>\xD7 ${esc20(t("m26_removeActiveWorldBtn"))}</button></span>`;
+        return `<span class="m26-world-chip is-removable" data-world-key="${esc21(w.worldKey)}"><i class="m26-chip-dot" style="background-color:${esc21(w.colorHex)}"></i><span>${esc21(w.label)}</span><button type="button" class="m26-chip-remove" data-m26-act="remove-active-world" data-world-key="${esc21(w.worldKey)}" title="${esc21(canSafe ? tr4("\u65E0\u635F\u79FB\u9664\u8BE5\u526F\u4E16\u754C\uFF080 \u8D39\u7528\uFF09", "Remove this secondary world losslessly (0 cost)") : tr4("\u8BE5\u526F\u4E16\u754C\u5E76\u5165\u540E\u5DF2\u6709\u65B0\u697C\u5C42\uFF0C\u70B9\u51FB\u67E5\u770B\u5B89\u5168\u56DE\u6EDA\u65B9\u5F0F", "New floors exist since merge; click for safe rollback options"))}" aria-label="${esc21(tr4(`\u79FB\u9664 ${w.label}`, `Remove ${w.label}`))}" ${busy ? "disabled" : ""}>\xD7 ${esc21(t("m26_removeActiveWorldBtn"))}</button></span>`;
       }).join("")}
-            ${singleSubSafeRevert ? `<button type="button" class="m26-btn m26-btn-sm" data-m26-act="revert-single-world" data-world-key="${esc20(activeSubWorlds[0].worldKey)}" ${busy ? "disabled" : ""}>${esc20(t("m26_revertSingleWorldBtn"))}</button>` : ""}
+            ${singleSubSafeRevert ? `<button type="button" class="m26-btn m26-btn-sm" data-m26-act="revert-single-world" data-world-key="${esc21(activeSubWorlds[0].worldKey)}" ${busy ? "disabled" : ""}>${esc21(t("m26_revertSingleWorldBtn"))}</button>` : ""}
           </div>
           ${removalFallbackHtml}` : "";
       primaryCardHtml = `<section class="m26-card m26-primary-card">
         <div class="m26-card-head">
           <div>
-            <h4 class="m26-card-title">${esc20(t("m26_primarySlotTitle"))}</h4>
-            <p class="m26-card-sub">${esc20(t("m26_primarySlotDesc"))}</p>
+            <h4 class="m26-card-title">${esc21(t("m26_primarySlotTitle"))}</h4>
+            <p class="m26-card-sub">${esc21(t("m26_primarySlotDesc"))}</p>
           </div>
-          <span class="m26-badge is-good">${esc20(t("m26_primarySlotCurrent"))}</span>
+          <span class="m26-badge is-good">${esc21(t("m26_primarySlotCurrent"))}</span>
         </div>
         <div class="m26-primary-summary">
-          <b>${esc20(pPack.title)}</b>
-          <span>v${esc20(pPack.pack_version)} \xB7 ${pPack.events.length} ${esc20(tr3("\u4E8B\u4EF6", "events"))} \xB7 ${pPack.entities.length} ${esc20(tr3("\u6761\u76EE", "entries"))}</span>
-          <span>${esc20(tr3("\u5F53\u524D\u5267\u60C5\u65F6\u949F\uFF1A", "Story clock: "))}<b>${esc20(formatTickReadable2(curInfo.nowTick, curInfo.origin))}</b></span>
+          <b>${esc21(pPack.title)}</b>
+          <span>v${esc21(pPack.pack_version)} \xB7 ${pPack.events.length} ${esc21(tr4("\u4E8B\u4EF6", "events"))} \xB7 ${pPack.entities.length} ${esc21(tr4("\u6761\u76EE", "entries"))}</span>
+          <span>${esc21(tr4("\u5F53\u524D\u5267\u60C5\u65F6\u949F\uFF1A", "Story clock: "))}<b>${esc21(formatTickReadable2(curInfo.nowTick, curInfo.origin))}</b></span>
         </div>
-        <div class="m26-note-good">${esc20(tr3("\u4E3B\u4E16\u754C\u4FDD\u7559\u539F\u7F16\u53F7\uFF0C\u5DF2\u6709\u697C\u5C42 0 \u8D39\u7528\u590D\u9A8C\u3001\u4E0D\u4F1A\u91CD\u8DD1\u6A21\u578B\uFF1B\u65B0\u589E\u526F\u4E16\u754C\u5728\u4EA4\u6C47\u65F6\u523B\u5230\u8FBE\u524D\u4E25\u683C\u9694\u79BB\u4E0D\u4E32\u53F0\u3002", "Main world retains its original IDs with 0-cost verification of existing floors; added worlds stay isolated until convergence."))}</div>
+        <div class="m26-note-good">${esc21(tr4("\u4E3B\u4E16\u754C\u4FDD\u7559\u539F\u7F16\u53F7\uFF0C\u5DF2\u6709\u697C\u5C42 0 \u8D39\u7528\u590D\u9A8C\u3001\u4E0D\u4F1A\u91CD\u8DD1\u6A21\u578B\uFF1B\u65B0\u589E\u526F\u4E16\u754C\u5728\u4EA4\u6C47\u65F6\u523B\u5230\u8FBE\u524D\u4E25\u683C\u9694\u79BB\u4E0D\u4E32\u53F0\u3002", "Main world retains its original IDs with 0-cost verification of existing floors; added worlds stay isolated until convergence."))}</div>
         ${existingWorldsHtml}
       </section>`;
     } else {
       const primaryOpts = motherPacks.map(
-        (m) => `<option value="${esc20(m.id)}"${m.id === newPrimaryMotherId ? " selected" : ""}>${esc20(m.title)} (v${esc20(m.version)} \xB7 ${m.eventCount}${tr3("\u4E8B\u4EF6", " ev")})</option>`
+        (m) => `<option value="${esc21(m.id)}"${m.id === newPrimaryMotherId ? " selected" : ""}>${esc21(m.title)} (v${esc21(m.version)} \xB7 ${m.eventCount}${tr4("\u4E8B\u4EF6", " ev")})</option>`
       ).join("");
       const selectedPrimaryMeta = motherPacks.find((m) => m.id === newPrimaryMotherId) ?? null;
       const colorSwatches = DEFAULT_WORLD_COLORS.map(
-        (hex) => `<button type="button" class="m26-swatch${hex.toLowerCase() === newPrimaryColor.toLowerCase() ? " is-on" : ""}" data-m26-primary-color="${esc20(hex)}" style="background-color:${esc20(hex)}" aria-pressed="${hex.toLowerCase() === newPrimaryColor.toLowerCase()}" title="${esc20(t("m26_worldColorLabel"))}"></button>`
+        (hex) => `<button type="button" class="m26-swatch${hex.toLowerCase() === newPrimaryColor.toLowerCase() ? " is-on" : ""}" data-m26-primary-color="${esc21(hex)}" style="background-color:${esc21(hex)}" aria-pressed="${hex.toLowerCase() === newPrimaryColor.toLowerCase()}" title="${esc21(t("m26_worldColorLabel"))}"></button>`
       ).join("");
       primaryCardHtml = `<section class="m26-card m26-primary-card">
         <div class="m26-card-head">
           <div>
-            <h4 class="m26-card-title">${esc20(t("m26_primarySlotTitle"))}</h4>
-            <p class="m26-card-sub">${esc20(t("m26_primarySlotDesc"))}</p>
+            <h4 class="m26-card-title">${esc21(t("m26_primarySlotTitle"))}</h4>
+            <p class="m26-card-sub">${esc21(t("m26_primarySlotDesc"))}</p>
           </div>
-          <span class="m26-badge is-good">${esc20(t("st3d_worldMainBadge"))}</span>
+          <span class="m26-badge is-good">${esc21(t("st3d_worldMainBadge"))}</span>
         </div>
         <div class="m26-grid-2">
           <label class="m26-field">
-            <span>${esc20(t("m26_primarySlotEmpty"))}</span>
+            <span>${esc21(t("m26_primarySlotEmpty"))}</span>
             <select class="m26-select" data-m26-primary-select>
-              <option value="">${esc20(tr3("\u2014 \u8BF7\u9009\u62E9\u4E3B\u4E16\u754C \u2014", "\u2014 Choose main world \u2014"))}</option>
+              <option value="">${esc21(tr4("\u2014 \u8BF7\u9009\u62E9\u4E3B\u4E16\u754C \u2014", "\u2014 Choose main world \u2014"))}</option>
               ${primaryOpts}
             </select>
           </label>
           <label class="m26-field">
-            <span>${esc20(t("m26_worldDisplayName"))}</span>
-            <input type="text" class="m26-input" data-m26-primary-label value="${esc20(newPrimaryLabel || selectedPrimaryMeta?.title || "")}" placeholder="${esc20(selectedPrimaryMeta?.title || tr3("\u4E3B\u4E16\u754C\u5C55\u793A\u540D\u79F0", "Main world display name"))}">
+            <span>${esc21(t("m26_worldDisplayName"))}</span>
+            <input type="text" class="m26-input" data-m26-primary-label value="${esc21(newPrimaryLabel || selectedPrimaryMeta?.title || "")}" placeholder="${esc21(selectedPrimaryMeta?.title || tr4("\u4E3B\u4E16\u754C\u5C55\u793A\u540D\u79F0", "Main world display name"))}">
           </label>
         </div>
         <div class="m26-grid-2">
           <label class="m26-field">
-            <span>${esc20(t("m26_mergedTitleLabel"))}</span>
-            <input type="text" class="m26-input" data-m26-merged-title value="${esc20(customMergedTitle)}" placeholder="${esc20(t("m26_mergedTitlePlaceholder"))}">
+            <span>${esc21(t("m26_mergedTitleLabel"))}</span>
+            <input type="text" class="m26-input" data-m26-merged-title value="${esc21(customMergedTitle)}" placeholder="${esc21(t("m26_mergedTitlePlaceholder"))}">
           </label>
           <div class="m26-field">
-            <span>${esc20(t("m26_worldColorLabel"))}</span>
+            <span>${esc21(t("m26_worldColorLabel"))}</span>
             <div class="m26-swatches m27-color-grid">${colorSwatches}</div>
           </div>
         </div>
       </section>`;
     }
     const availableToAdd = motherPacks.filter((m) => {
+      if (isMotherMetaMergedMultiWorld(m)) return false;
       if (forgeMode === "new" && isMetaDuplicateOfNewPrimary(m)) return false;
       if (forgeMode === "midgame" && isMetaInCurrentCampaign(m)) return false;
       return !isMetaDuplicateOfDrafts(m);
     });
-    const addSelectHtml = maxSub <= 0 ? `<div class="m26-callout is-warn">${esc20(t("m26_maxWorldsHint"))}</div>` : `<div class="m26-add-sub-row">
+    const addSelectHtml = maxSub <= 0 ? `<div class="m26-callout is-warn">${esc21(t("m26_maxWorldsHint"))}</div>` : `<div class="m26-add-sub-row">
           <select class="m26-select" data-m26-add-sub-select ${!canAddMore || !availableToAdd.length ? "disabled" : ""}>
-            <option value="">${esc20(availableToAdd.length ? tr3("\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u9009\u62E9\u4E00\u4E2A\u526F\u4E16\u754C\u2026", "Pick a secondary world from library\u2026") : tr3("\u6BCD\u4E16\u754C\u5305\u5E93\u6682\u65E0\u53EF\u6DFB\u52A0\u7684\u5176\u5B83\u4E16\u754C\uFF08\u53EF\u5207\u56DE\u300C\u6BCD\u4E16\u754C\u5305\u5E93\u300D\u5BFC\u5165\uFF09", "No more packs available (import more in Library tab)"))}</option>
-            ${availableToAdd.map((m) => `<option value="${esc20(m.id)}">${esc20(m.title)} (v${esc20(m.version)} \xB7 ${m.eventCount}${tr3("\u4E8B\u4EF6", " ev")})</option>`).join("")}
+            <option value="">${esc21(availableToAdd.length ? tr4("\u4ECE\u6BCD\u4E16\u754C\u5305\u5E93\u9009\u62E9\u4E00\u4E2A\u526F\u4E16\u754C\u2026", "Pick a secondary world from library\u2026") : tr4("\u6BCD\u4E16\u754C\u5305\u5E93\u6682\u65E0\u53EF\u6DFB\u52A0\u7684\u5176\u5B83\u4E16\u754C\uFF08\u53EF\u5207\u56DE\u300C\u6BCD\u4E16\u754C\u5305\u5E93\u300D\u5BFC\u5165\uFF09", "No more packs available (import more in Library tab)"))}</option>
+            ${availableToAdd.map((m) => `<option value="${esc21(m.id)}">${esc21(m.title)} (v${esc21(m.version)} \xB7 ${m.eventCount}${tr4("\u4E8B\u4EF6", " ev")})</option>`).join("")}
           </select>
-          <button type="button" class="m26-btn m26-btn-primary" data-m26-act="add-sub-from-select" ${!canAddMore || !availableToAdd.length || busy ? "disabled" : ""}>${esc20(t("m26_addSecondaryBtn"))}</button>
+          <button type="button" class="m26-btn m26-btn-primary" data-m26-act="add-sub-from-select" ${!canAddMore || !availableToAdd.length || busy ? "disabled" : ""}>${esc21(t("m26_addSecondaryBtn"))}</button>
         </div>`;
     const primaryOrigin = primaryOriginNow();
     if (secondaryDrafts.length < 4 && subFilter) {
@@ -127278,8 +130493,8 @@ function openWorldConvergenceModal(opts) {
     const filteredList = filterSecondaryDrafts();
     const secondaryCardsHtml = renderSecondaryListHtml(primaryOrigin, filteredList);
     const subFilterHtml = secondaryDrafts.length >= 4 ? `<div class="m27-sub-filter">
-          <input type="search" class="m26-input m27-sub-filter-input" data-m27-sub-filter value="${esc20(subFilter)}" placeholder="${esc20(t("m27_secondaryFilterPlaceholder"))}" aria-label="${esc20(t("m27_secondaryFilterPlaceholder"))}">
-          <span class="m27-sub-filter-count" data-m27-sub-filter-count>${esc20(formatSubFilterCount(filteredList.length, secondaryDrafts.length))}</span>
+          <input type="search" class="m26-input m27-sub-filter-input" data-m27-sub-filter value="${esc21(subFilter)}" placeholder="${esc21(t("m27_secondaryFilterPlaceholder"))}" aria-label="${esc21(t("m27_secondaryFilterPlaceholder"))}">
+          <span class="m27-sub-filter-count" data-m27-sub-filter-count>${esc21(formatSubFilterCount(filteredList.length, secondaryDrafts.length))}</span>
         </div>` : "";
     forgeRootEl.innerHTML = `
       ${modeSwitchHtml}
@@ -127288,12 +130503,12 @@ function openWorldConvergenceModal(opts) {
       <section class="m26-sub-section">
         <div class="m26-sec-head">
           <div>
-            <h4 class="m26-card-title">${esc20(t("m26_secondarySlotsTitle"))}</h4>
-            <p class="m26-card-sub">${esc20(t("m26_maxWorldsHint"))}</p>
+            <h4 class="m26-card-title">${esc21(t("m26_secondarySlotsTitle"))}</h4>
+            <p class="m26-card-sub">${esc21(t("m26_maxWorldsHint"))}</p>
           </div>
           <div class="m27-sub-controls">
-            ${secondaryDrafts.length > 1 ? `<button type="button" class="m26-btn m26-btn-sm" data-m26-act="collapse-all-sub"${allCollapsed ? " disabled" : ""}>${esc20(tr3("\u5168\u90E8\u6298\u53E0", "Collapse all"))}</button>
-                 <button type="button" class="m26-btn m26-btn-sm" data-m26-act="expand-all-sub"${allExpanded ? " disabled" : ""}>${esc20(tr3("\u5168\u90E8\u5C55\u5F00", "Expand all"))}</button>` : ""}
+            ${secondaryDrafts.length > 1 ? `<button type="button" class="m26-btn m26-btn-sm" data-m26-act="collapse-all-sub"${allCollapsed ? " disabled" : ""}>${esc21(tr4("\u5168\u90E8\u6298\u53E0", "Collapse all"))}</button>
+                 <button type="button" class="m26-btn m26-btn-sm" data-m26-act="expand-all-sub"${allExpanded ? " disabled" : ""}>${esc21(tr4("\u5168\u90E8\u5C55\u5F00", "Expand all"))}</button>` : ""}
             <span class="m26-badge">${secondaryDrafts.length} / ${maxSub}</span>
           </div>
         </div>
@@ -127309,15 +130524,15 @@ function openWorldConvergenceModal(opts) {
     return t("m26_linkKind_full_merge");
   }
   function timingSummary(timing2) {
-    if (timing2 === "past") return tr3("\u5F00\u5C40\u524D\u5DF2\u878D\u5408", "Pre-start");
-    if (timing2 === "future") return tr3("\u672A\u6765\u518D\u878D\u5408", "Future date");
-    return tr3("\u5C31\u5728\u5F53\u524D", "Right now");
+    if (timing2 === "past") return tr4("\u5F00\u5C40\u524D\u5DF2\u878D\u5408", "Pre-start");
+    if (timing2 === "future") return tr4("\u672A\u6765\u518D\u878D\u5408", "Future date");
+    return tr4("\u5C31\u5728\u5F53\u524D", "Right now");
   }
   function alignSummary(s) {
     if (s.alignMode === "day_offset") {
       if (Number.isFinite(s.dayOffset) && s.dayOffset !== 0) {
         const sign = s.dayOffset > 0 ? "+" : "";
-        return tr3(`\u5E73\u79FB ${sign}${s.dayOffset} \u5929`, `Shift ${sign}${s.dayOffset}d`);
+        return tr4(`\u5E73\u79FB ${sign}${s.dayOffset} \u5929`, `Shift ${sign}${s.dayOffset}d`);
       }
       return t("m26_align_day_offset");
     }
@@ -127325,8 +130540,8 @@ function openWorldConvergenceModal(opts) {
     return t("m26_align_same_origin");
   }
   function formatSubFilterCount(shown, total) {
-    if (!subFilter.trim()) return tr3(`\u5171 ${total} \u4E2A\u526F\u4E16\u754C`, `${total} secondary`);
-    return tr3(`\u663E\u793A ${shown} / ${total}`, `Showing ${shown} / ${total}`);
+    if (!subFilter.trim()) return tr4(`\u5171 ${total} \u4E2A\u526F\u4E16\u754C`, `${total} secondary`);
+    return tr4(`\u663E\u793A ${shown} / ${total}`, `Showing ${shown} / ${total}`);
   }
   function filterSecondaryDrafts() {
     const q = subFilter.trim().toLowerCase();
@@ -127346,14 +130561,14 @@ function openWorldConvergenceModal(opts) {
   function renderSecondaryListHtml(primaryOrigin, filtered) {
     if (!secondaryDrafts.length) {
       return `<div class="m26-empty-sub">
-          <p>${esc20(t("m26_secondarySlotEmpty"))}</p>
-          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="goto-library">${esc20(tr3("\u524D\u5F80\u6BCD\u4E16\u754C\u5305\u5E93\u6311\u9009", "Browse mother-world library"))}</button>
+          <p>${esc21(t("m26_secondarySlotEmpty"))}</p>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="goto-library">${esc21(tr4("\u524D\u5F80\u6BCD\u4E16\u754C\u5305\u5E93\u6311\u9009", "Browse mother-world library"))}</button>
         </div>`;
     }
     if (!filtered.length) {
       return `<div class="m26-empty-sub">
-          <p>${esc20(tr3("\u6CA1\u6709\u5339\u914D\u7684\u526F\u4E16\u754C\u540D\u79F0\u3002", "No secondary worlds match this filter."))}</p>
-          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="clear-sub-filter">${esc20(tr3("\u6E05\u9664\u7B5B\u9009", "Clear filter"))}</button>
+          <p>${esc21(tr4("\u6CA1\u6709\u5339\u914D\u7684\u526F\u4E16\u754C\u540D\u79F0\u3002", "No secondary worlds match this filter."))}</p>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="clear-sub-filter">${esc21(tr4("\u6E05\u9664\u7B5B\u9009", "Clear filter"))}</button>
         </div>`;
     }
     return filtered.map(({ draft, idx }) => renderSecondaryCard(draft, idx, primaryOrigin)).join("");
@@ -127368,35 +130583,35 @@ function openWorldConvergenceModal(opts) {
   }
   function renderSecondaryCard(s, idx, primaryOrigin) {
     const meta = motherPacks.find((m) => m.id === s.motherId);
-    const displayTitle = s.label.trim() || meta?.title || tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`);
-    const slotPrefix = tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary ${idx + 1}`);
+    const displayTitle = s.label.trim() || meta?.title || tr4(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`);
+    const slotPrefix = tr4(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary ${idx + 1}`);
     const isRateLocked = s.linkKind === "full_merge";
     if (isRateLocked && s.timeRate !== 1) {
       s.timeRate = 1;
     }
     const effectiveRate = computeEffectiveTimeRate(s.linkKind, s.timeRate);
     const headerHtml = `<div class="m27-sub-header">
-        <button type="button" class="m27-sub-summary" data-m26-act="toggle-sub" data-slot="${esc20(s.slotId)}" aria-expanded="${s.expanded}" title="${esc20(s.expanded ? tr3("\u70B9\u51FB\u6298\u53E0\u914D\u7F6E", "Collapse settings") : t("m27_secondaryCollapseHint"))}">
+        <button type="button" class="m27-sub-summary" data-m26-act="toggle-sub" data-slot="${esc21(s.slotId)}" aria-expanded="${s.expanded}" title="${esc21(s.expanded ? tr4("\u70B9\u51FB\u6298\u53E0\u914D\u7F6E", "Collapse settings") : t("m27_secondaryCollapseHint"))}">
           <span class="m27-sub-chevron" aria-hidden="true">${s.expanded ? "\u25BE" : "\u25B8"}</span>
-          <i class="m26-chip-dot is-lg" style="background-color:${esc20(s.colorHex)}" aria-hidden="true"></i>
-          <span class="m27-sub-name" data-slot-title="${esc20(s.slotId)}">${esc20(slotPrefix)} \xB7 ${esc20(displayTitle)}</span>
+          <i class="m26-chip-dot is-lg" style="background-color:${esc21(s.colorHex)}" aria-hidden="true"></i>
+          <span class="m27-sub-name" data-slot-title="${esc21(s.slotId)}">${esc21(slotPrefix)} \xB7 ${esc21(displayTitle)}</span>
           <span class="m27-sub-chips">
-            <span class="m27-sub-chip is-kind">${esc20(linkKindSummary(s.linkKind))}</span>
-            <span class="m27-sub-chip">${esc20(timingSummary(s.timing))}</span>
-            <span class="m27-sub-chip" data-slot-align-chip="${esc20(s.slotId)}">${esc20(alignSummary(s))}</span>
-            <span class="m27-sub-chip" data-slot-rate-chip="${esc20(s.slotId)}"${effectiveRate === 1 ? " hidden" : ""}>${esc20(formatTimeRateBadge(effectiveRate))}</span>
+            <span class="m27-sub-chip is-kind">${esc21(linkKindSummary(s.linkKind))}</span>
+            <span class="m27-sub-chip">${esc21(timingSummary(s.timing))}</span>
+            <span class="m27-sub-chip" data-slot-align-chip="${esc21(s.slotId)}">${esc21(alignSummary(s))}</span>
+            <span class="m27-sub-chip" data-slot-rate-chip="${esc21(s.slotId)}"${effectiveRate === 1 ? " hidden" : ""}>${esc21(formatTimeRateBadge(effectiveRate))}</span>
           </span>
-          <span class="m27-sub-hint">${esc20(s.expanded ? tr3("\u6536\u8D77", "Collapse") : t("m27_secondaryCollapseHint"))}</span>
+          <span class="m27-sub-hint">${esc21(s.expanded ? tr4("\u6536\u8D77", "Collapse") : t("m27_secondaryCollapseHint"))}</span>
         </button>
-        <button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="remove-sub" data-slot="${esc20(s.slotId)}" ${busy ? "disabled" : ""}>${esc20(t("m26_removeSecondaryBtn"))}</button>
+        <button type="button" class="m26-btn m26-btn-sm m26-btn-ghost-danger" data-m26-act="remove-sub" data-slot="${esc21(s.slotId)}" ${busy ? "disabled" : ""}>${esc21(t("m26_removeSecondaryBtn"))}</button>
       </div>`;
     if (!s.expanded) {
-      return `<article class="m26-card m26-sub-card is-collapsed" data-slot-card="${esc20(s.slotId)}">${headerHtml}</article>`;
+      return `<article class="m26-card m26-sub-card is-collapsed" data-slot-card="${esc21(s.slotId)}">${headerHtml}</article>`;
     }
     const subLoaded = loadedPackCache.get(s.motherId) ?? null;
     const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : meta ? parseOriginLabel(meta.originLabel) : null;
     const parsedAt = parseFlexibleTickInput(s.atInput, primaryOrigin);
-    const atReadout = parsedAt !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable2(parsedAt, primaryOrigin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
+    const atReadout = parsedAt !== null ? `<span class="m26-parse-ok">\u2713 ${esc21(formatTickReadable2(parsedAt, primaryOrigin))}</span>` : `<span class="m26-parse-err">${esc21(tr4("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
     let alignReadout = "";
     const primaryLoaded = primaryLoadedNow();
     const primaryPack = primaryLoaded?.pack ?? null;
@@ -127411,17 +130626,17 @@ function openWorldConvergenceModal(opts) {
       const effOrigin = span?.origin ?? fallbackOrigin;
       const covStr = span ? formatSpanRange(span.coverageStart, span.coverageEnd, effOrigin, false) : fallbackStart !== null && fallbackEnd !== null ? formatSpanRange(fallbackStart, fallbackEnd, effOrigin, false) : "\u2014";
       const denseStr = span ? span.denseStart !== null && span.denseEnd !== null ? formatSpanRange(span.denseStart, span.denseEnd, effOrigin, true) : t("m27_eraSandboxEmpty") : "\u2014";
-      const clockRow = clockTick !== void 0 && Number.isFinite(clockTick) ? `<div class="m27-era-row"><span>${esc20(t("m27_eraCurrentClock"))}</span><b>${esc20(formatTickReadable2(clockTick, effOrigin))}</b></div>` : "";
+      const clockRow = clockTick !== void 0 && Number.isFinite(clockTick) ? `<div class="m27-era-row"><span>${esc21(t("m27_eraCurrentClock"))}</span><b>${esc21(formatTickReadable2(clockTick, effOrigin))}</b></div>` : "";
       return `<div class="m27-era-box">
-        <div class="m27-era-head"><b>${esc20(sideTitle)}</b><span>${esc20(worldName)}</span></div>
-        <div class="m27-era-row"><span>${esc20(t("m27_eraTotalSpan"))}</span><code>${esc20(covStr)}</code></div>
-        <div class="m27-era-row"><span>${esc20(t("m27_eraDenseSpan"))}</span><b class="is-dense">${esc20(denseStr)}</b></div>
+        <div class="m27-era-head"><b>${esc21(sideTitle)}</b><span>${esc21(worldName)}</span></div>
+        <div class="m27-era-row"><span>${esc21(t("m27_eraTotalSpan"))}</span><code>${esc21(covStr)}</code></div>
+        <div class="m27-era-row"><span>${esc21(t("m27_eraDenseSpan"))}</span><b class="is-dense">${esc21(denseStr)}</b></div>
         ${clockRow}
       </div>`;
     };
-    const primaryDisplayName = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryPack?.title || tr3("\u4E3B\u4E16\u754C", "Main world") : newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || tr3("\u4E3B\u4E16\u754C", "Main world");
+    const primaryDisplayName = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryPack?.title || tr4("\u4E3B\u4E16\u754C", "Main world") : newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || tr4("\u4E3B\u4E16\u754C", "Main world");
     const primaryMetaFallback = forgeMode === "new" ? motherPacks.find((m) => m.id === newPrimaryMotherId) : null;
-    const eraGridHtml = `<div class="m27-era-grid" data-m27-era-grid="${esc20(s.slotId)}">
+    const eraGridHtml = `<div class="m27-era-grid" data-m27-era-grid="${esc21(s.slotId)}">
       ${renderSpanBox(
       t("m27_eraPrimaryTitle"),
       primaryDisplayName,
@@ -127449,23 +130664,23 @@ function openWorldConvergenceModal(opts) {
         mainRange: mainRangeStr,
         subRange: subRangeStr
       });
-      eraWarnHtml = `<div class="m27-era-warn" data-m27-era-warn="${esc20(s.slotId)}" role="alert">
-        <p>\u26A0\uFE0F ${esc20(warnText)}</p>
-        <button type="button" class="m26-btn m26-btn-sm m26-btn-caution" data-m26-act="quick-align-mainplot" data-slot="${esc20(s.slotId)}">${esc20(t("m27_eraQuickAlignBtn"))}</button>
+      eraWarnHtml = `<div class="m27-era-warn" data-m27-era-warn="${esc21(s.slotId)}" role="alert">
+        <p>\u26A0\uFE0F ${esc21(warnText)}</p>
+        <button type="button" class="m26-btn m26-btn-sm m26-btn-caution" data-m26-act="quick-align-mainplot" data-slot="${esc21(s.slotId)}">${esc21(t("m27_eraQuickAlignBtn"))}</button>
       </div>`;
     }
     const mainQuickBtns = [
-      forgeMode === "midgame" ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="main" data-anchor-preset="clock">${esc20(t("m27_anchorPresetClock"))}</button>` : "",
-      primarySpan?.denseStart !== null && primarySpan?.denseStart !== void 0 ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="main" data-anchor-preset="dense_start">${esc20(t("m27_anchorPresetDenseStart"))}</button>` : "",
-      primarySpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="main" data-anchor-preset="cov_start">${esc20(t("m27_anchorPresetCovStart"))}</button>` : ""
+      forgeMode === "midgame" ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc21(s.slotId)}" data-anchor-side="main" data-anchor-preset="clock">${esc21(t("m27_anchorPresetClock"))}</button>` : "",
+      primarySpan?.denseStart !== null && primarySpan?.denseStart !== void 0 ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc21(s.slotId)}" data-anchor-side="main" data-anchor-preset="dense_start">${esc21(t("m27_anchorPresetDenseStart"))}</button>` : "",
+      primarySpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc21(s.slotId)}" data-anchor-side="main" data-anchor-preset="cov_start">${esc21(t("m27_anchorPresetCovStart"))}</button>` : ""
     ].filter(Boolean).join("");
     const subQuickBtns = [
-      subSpan?.denseStart !== null && subSpan?.denseStart !== void 0 ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="sub" data-anchor-preset="dense_start">${esc20(t("m27_anchorPresetDenseStart"))}</button>` : "",
-      subSpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="sub" data-anchor-preset="cov_start">${esc20(t("m27_anchorPresetCovStart"))}</button>` : "",
-      subSpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc20(s.slotId)}" data-anchor-side="sub" data-anchor-preset="cov_end">${esc20(t("m27_anchorPresetCovEnd"))}</button>` : ""
+      subSpan?.denseStart !== null && subSpan?.denseStart !== void 0 ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc21(s.slotId)}" data-anchor-side="sub" data-anchor-preset="dense_start">${esc21(t("m27_anchorPresetDenseStart"))}</button>` : "",
+      subSpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc21(s.slotId)}" data-anchor-side="sub" data-anchor-preset="cov_start">${esc21(t("m27_anchorPresetCovStart"))}</button>` : "",
+      subSpan ? `<button type="button" class="m27-quick-pill" data-m26-act="fill-anchor" data-slot="${esc21(s.slotId)}" data-anchor-side="sub" data-anchor-preset="cov_end">${esc21(t("m27_anchorPresetCovEnd"))}</button>` : ""
     ].filter(Boolean).join("");
     const swatches = DEFAULT_WORLD_COLORS.map(
-      (hex) => `<button type="button" class="m26-swatch${hex.toLowerCase() === s.colorHex.toLowerCase() ? " is-on" : ""}" data-sub-color="${esc20(hex)}" data-slot="${esc20(s.slotId)}" style="background-color:${esc20(hex)}" aria-pressed="${hex.toLowerCase() === s.colorHex.toLowerCase()}" title="${esc20(t("m26_worldColorLabel"))}"></button>`
+      (hex) => `<button type="button" class="m26-swatch${hex.toLowerCase() === s.colorHex.toLowerCase() ? " is-on" : ""}" data-sub-color="${esc21(hex)}" data-slot="${esc21(s.slotId)}" style="background-color:${esc21(hex)}" aria-pressed="${hex.toLowerCase() === s.colorHex.toLowerCase()}" title="${esc21(t("m26_worldColorLabel"))}"></button>`
     ).join("");
     const linkKindCards = [
       { kind: "full_merge", title: t("m26_linkKind_full_merge"), desc: t("m26_linkKind_full_mergeDesc") },
@@ -127484,142 +130699,142 @@ function openWorldConvergenceModal(opts) {
     ];
     const eraClusters = s.alignMode === "anchor_tick" && subLoaded ? extractWorldEraClusters(subLoaded, { maxClusters: 8 }) : [];
     const eraClusterHtml = eraClusters.length > 0 ? `<div class="m27-era-cluster-row">
-          <label for="m27-era-cluster-${esc20(s.slotId)}">${esc20(t("m27_eraClusterSelect"))}</label>
-          <select id="m27-era-cluster-${esc20(s.slotId)}" class="m26-select m27-era-cluster-select" data-m26-act="pick-era-cluster" data-m26-idx="${idx}" data-slot="${esc20(s.slotId)}">
-            <option value="">${esc20(t("m27_eraClusterPlaceholder"))}</option>
+          <label for="m27-era-cluster-${esc21(s.slotId)}">${esc21(t("m27_eraClusterSelect"))}</label>
+          <select id="m27-era-cluster-${esc21(s.slotId)}" class="m26-select m27-era-cluster-select" data-m26-act="pick-era-cluster" data-m26-idx="${idx}" data-slot="${esc21(s.slotId)}">
+            <option value="">${esc21(t("m27_eraClusterPlaceholder"))}</option>
             ${eraClusters.map((c) => {
       const rangeText = formatEraClusterRange(c.startTick, c.endTick, subOrigin);
       const countText = tf2("m27_eraClusterEventsCount", { n: c.eventCount });
-      const fullTitle = c.repEventTitle || tr3("\u4EE3\u8868\u4E8B\u4EF6", "Landmark event");
+      const fullTitle = c.repEventTitle || tr4("\u4EE3\u8868\u4E8B\u4EF6", "Landmark event");
       const shortTitle = truncateEraTitle(fullTitle, 28);
       const labelText = `${rangeText} \xB7 ${countText} \xB7 ${shortTitle}`;
       const fullLabel = `${rangeText} \xB7 ${countText} \xB7 ${fullTitle}`;
       const isSel = s.selectedEraClusterId === c.id;
-      return `<option value="${esc20(c.id)}" data-rep-tick="${esc20(String(c.repEventTick))}" title="${esc20(fullLabel)}"${isSel ? " selected" : ""}>${esc20(labelText)}</option>`;
+      return `<option value="${esc21(c.id)}" data-rep-tick="${esc21(String(c.repEventTick))}" title="${esc21(fullLabel)}"${isSel ? " selected" : ""}>${esc21(labelText)}</option>`;
     }).join("")}
           </select>
         </div>` : "";
     const alignExtraHtml = s.alignMode === "day_offset" ? `<label class="m26-field m26-align-extra">
-          <span>${esc20(t("m26_alignDayOffsetInput"))}</span>
-          <input type="number" class="m26-input" step="1" data-slot="${esc20(s.slotId)}" data-sub-field="dayOffset" value="${esc20(String(s.dayOffset))}">
+          <span>${esc21(t("m26_alignDayOffsetInput"))}</span>
+          <input type="number" class="m26-input" step="1" data-slot="${esc21(s.slotId)}" data-sub-field="dayOffset" value="${esc21(String(s.dayOffset))}">
         </label>` : s.alignMode === "anchor_tick" ? `<div class="m26-align-extra">
             <div class="m26-grid-2">
               <div class="m26-field">
-                <label for="m26-anc-main-${esc20(s.slotId)}">${esc20(t("m26_alignMainAnchor"))}</label>
-                <input id="m26-anc-main-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorMainInput" value="${esc20(s.anchorMainInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+                <label for="m26-anc-main-${esc21(s.slotId)}">${esc21(t("m26_alignMainAnchor"))}</label>
+                <input id="m26-anc-main-${esc21(s.slotId)}" type="text" class="m26-input" data-slot="${esc21(s.slotId)}" data-sub-field="anchorMainInput" value="${esc21(s.anchorMainInput)}" placeholder="${esc21(t("m26_convergeAtPlaceholder"))}">
                 ${mainQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="main">${mainQuickBtns}</div>` : ""}
               </div>
               <div class="m26-field">
-                <label for="m26-anc-sub-${esc20(s.slotId)}">${esc20(t("m26_alignSubAnchor"))}</label>
-                <input id="m26-anc-sub-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorSubInput" value="${esc20(s.anchorSubInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+                <label for="m26-anc-sub-${esc21(s.slotId)}">${esc21(t("m26_alignSubAnchor"))}</label>
+                <input id="m26-anc-sub-${esc21(s.slotId)}" type="text" class="m26-input" data-slot="${esc21(s.slotId)}" data-sub-field="anchorSubInput" value="${esc21(s.anchorSubInput)}" placeholder="${esc21(t("m26_convergeAtPlaceholder"))}">
                 ${subQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="sub">${subQuickBtns}</div>` : ""}
               </div>
             </div>
             ${eraClusterHtml}
           </div>` : "";
-    const rateRowHtml = `<div class="m27-rate-row${isRateLocked ? " is-locked" : ""}" data-m27-rate-row="${esc20(s.slotId)}">
+    const rateRowHtml = `<div class="m27-rate-row${isRateLocked ? " is-locked" : ""}" data-m27-rate-row="${esc21(s.slotId)}">
       <div class="m26-field m27-rate-field">
-        <label for="m27-rate-${esc20(s.slotId)}">${esc20(t("m26_timeRateLabel"))}</label>
+        <label for="m27-rate-${esc21(s.slotId)}">${esc21(t("m26_timeRateLabel"))}</label>
         <div class="m27-rate-control">
-          <input id="m27-rate-${esc20(s.slotId)}" type="number" class="m26-input m27-rate-input" min="0.1" max="10" step="0.1" data-slot="${esc20(s.slotId)}" data-sub-field="timeRate" value="${esc20(String(effectiveRate))}"${isRateLocked ? " disabled" : ""}>
+          <input id="m27-rate-${esc21(s.slotId)}" type="number" class="m26-input m27-rate-input" min="0.1" max="10" step="0.1" data-slot="${esc21(s.slotId)}" data-sub-field="timeRate" value="${esc21(String(effectiveRate))}"${isRateLocked ? " disabled" : ""}>
           <span class="m27-rate-unit" aria-hidden="true">\xD7</span>
         </div>
       </div>
-      ${isRateLocked ? `<div class="m27-rate-locked-note">${esc20(t("m27_fullMergeRateLocked"))}</div>` : ""}
+      ${isRateLocked ? `<div class="m27-rate-locked-note">${esc21(t("m27_fullMergeRateLocked"))}</div>` : ""}
     </div>`;
     const dualTrackHtml = renderDualTrackHtml(s, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
-    const metaLineHtml = meta ? `<p class="m27-sub-meta">v${esc20(meta.version)} \xB7 ${meta.eventCount} ${esc20(tr3("\u4E8B\u4EF6", "events"))} \xB7 ${meta.entityCount} ${esc20(tr3("\u6761\u76EE", "entries"))}${meta.coverageLabel ? ` \xB7 ${esc20(meta.coverageLabel)}` : ""}</p>` : "";
-    return `<article class="m26-card m26-sub-card is-expanded" data-slot-card="${esc20(s.slotId)}">
+    const metaLineHtml = meta ? `<p class="m27-sub-meta">v${esc21(meta.version)} \xB7 ${meta.eventCount} ${esc21(tr4("\u4E8B\u4EF6", "events"))} \xB7 ${meta.entityCount} ${esc21(tr4("\u6761\u76EE", "entries"))}${meta.coverageLabel ? ` \xB7 ${esc21(meta.coverageLabel)}` : ""}</p>` : "";
+    return `<article class="m26-card m26-sub-card is-expanded" data-slot-card="${esc21(s.slotId)}">
       ${headerHtml}
       <div class="m27-sub-body">
         ${metaLineHtml}
         <div class="m26-grid-2">
           <label class="m26-field">
-            <span>${esc20(t("m26_worldDisplayName"))}</span>
-            <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="label" value="${esc20(s.label)}">
+            <span>${esc21(t("m26_worldDisplayName"))}</span>
+            <input type="text" class="m26-input" data-slot="${esc21(s.slotId)}" data-sub-field="label" value="${esc21(s.label)}">
           </label>
           <div class="m26-field">
-            <span>${esc20(t("m26_worldColorLabel"))}</span>
+            <span>${esc21(t("m26_worldColorLabel"))}</span>
             <div class="m26-swatches m27-color-grid">${swatches}</div>
           </div>
         </div>
 
         <div class="m26-group">
-          <div class="m26-group-label">${esc20(t("m26_linkKindLabel"))}</div>
+          <div class="m26-group-label">${esc21(t("m26_linkKindLabel"))}</div>
           <div class="m26-choice-grid">
             ${linkKindCards.map((c) => `
-              <button type="button" class="m26-choice-card${s.linkKind === c.kind ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="linkKind" data-val="${esc20(c.kind)}" aria-pressed="${s.linkKind === c.kind}">
-                <strong>${esc20(c.title)}</strong>
-                <small>${esc20(c.desc)}</small>
+              <button type="button" class="m26-choice-card${s.linkKind === c.kind ? " is-selected" : ""}" data-slot="${esc21(s.slotId)}" data-sub-choice="linkKind" data-val="${esc21(c.kind)}" aria-pressed="${s.linkKind === c.kind}">
+                <strong>${esc21(c.title)}</strong>
+                <small>${esc21(c.desc)}</small>
               </button>`).join("")}
           </div>
         </div>
 
         <div class="m26-group">
-          <div class="m26-group-label">${esc20(t("m26_timingLabel"))}</div>
+          <div class="m26-group-label">${esc21(t("m26_timingLabel"))}</div>
           <div class="m26-choice-grid">
             ${timingCards.map((c) => `
-              <button type="button" class="m26-choice-card${s.timing === c.timing ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="timing" data-val="${esc20(c.timing)}" aria-pressed="${s.timing === c.timing}">
-                <strong>${esc20(c.title)}</strong>
-                <small>${esc20(c.desc)}</small>
+              <button type="button" class="m26-choice-card${s.timing === c.timing ? " is-selected" : ""}" data-slot="${esc21(s.slotId)}" data-sub-choice="timing" data-val="${esc21(c.timing)}" aria-pressed="${s.timing === c.timing}">
+                <strong>${esc21(c.title)}</strong>
+                <small>${esc21(c.desc)}</small>
               </button>`).join("")}
           </div>
         </div>
 
         <div class="m26-field">
-          <label for="m26-at-${esc20(s.slotId)}">${esc20(t("m26_convergeAtLabel"))}</label>
-          <input id="m26-at-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="atInput" value="${esc20(s.atInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
-          <div class="m26-field-readout" data-at-readout="${esc20(s.slotId)}">${atReadout}</div>
+          <label for="m26-at-${esc21(s.slotId)}">${esc21(t("m26_convergeAtLabel"))}</label>
+          <input id="m26-at-${esc21(s.slotId)}" type="text" class="m26-input" data-slot="${esc21(s.slotId)}" data-sub-field="atInput" value="${esc21(s.atInput)}" placeholder="${esc21(t("m26_convergeAtPlaceholder"))}">
+          <div class="m26-field-readout" data-at-readout="${esc21(s.slotId)}">${atReadout}</div>
         </div>
 
         <div class="m26-group">
-          <div class="m26-group-label">${esc20(t("m26_calendarAlignLabel"))}</div>
+          <div class="m26-group-label">${esc21(t("m26_calendarAlignLabel"))}</div>
           ${eraGridHtml}
           <div class="m26-choice-grid">
             ${alignCards.map((c) => `
-              <button type="button" class="m26-choice-card${s.alignMode === c.mode ? " is-selected" : ""}" data-slot="${esc20(s.slotId)}" data-sub-choice="alignMode" data-val="${esc20(c.mode)}" aria-pressed="${s.alignMode === c.mode}">
-                <strong>${esc20(c.title)}</strong>
-                <small>${esc20(c.desc)}</small>
+              <button type="button" class="m26-choice-card${s.alignMode === c.mode ? " is-selected" : ""}" data-slot="${esc21(s.slotId)}" data-sub-choice="alignMode" data-val="${esc21(c.mode)}" aria-pressed="${s.alignMode === c.mode}">
+                <strong>${esc21(c.title)}</strong>
+                <small>${esc21(c.desc)}</small>
               </button>`).join("")}
           </div>
           ${eraWarnHtml}
           ${alignExtraHtml}
           ${rateRowHtml}
-          <div class="m26-field-readout" data-align-readout="${esc20(s.slotId)}"${alignReadout ? "" : " hidden"}>${esc20(alignReadout)}</div>
-          <div class="m27-dual-track-slot" data-m27-dt-slot="${esc20(s.slotId)}">${dualTrackHtml}</div>
+          <div class="m26-field-readout" data-align-readout="${esc21(s.slotId)}"${alignReadout ? "" : " hidden"}>${esc21(alignReadout)}</div>
+          <div class="m27-dual-track-slot" data-m27-dt-slot="${esc21(s.slotId)}">${dualTrackHtml}</div>
         </div>
 
-        <details class="m26-adv" data-slot-adv="${esc20(s.slotId)}"${s.advOpen ? " open" : ""}>
-          <summary>${esc20(tr3("\u9AD8\u7EA7\u9009\u9879\uFF08\u81EA\u5B9A\u4E49\u6C47\u6D41\u63CF\u8FF0\u3001\u63D0\u524D\u5F81\u5146\u671F\u3001\u540E\u671F\u5206\u79BB\u70B9\uFF09", "Advanced options (custom beat, omen window, planned split)"))}</summary>
+        <details class="m26-adv" data-slot-adv="${esc21(s.slotId)}"${s.advOpen ? " open" : ""}>
+          <summary>${esc21(tr4("\u9AD8\u7EA7\u9009\u9879\uFF08\u81EA\u5B9A\u4E49\u6C47\u6D41\u63CF\u8FF0\u3001\u63D0\u524D\u5F81\u5146\u671F\u3001\u540E\u671F\u5206\u79BB\u70B9\uFF09", "Advanced options (custom beat, omen window, planned split)"))}</summary>
           <div class="m26-adv-body">
             <div class="m26-grid-2">
               <label class="m26-field">
-                <span>${esc20(t("m26_linkTitleLabel"))}</span>
-                <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="linkTitle" value="${esc20(s.linkTitle)}" placeholder="${esc20(t("m26_linkTitlePlaceholder"))}">
+                <span>${esc21(t("m26_linkTitleLabel"))}</span>
+                <input type="text" class="m26-input" data-slot="${esc21(s.slotId)}" data-sub-field="linkTitle" value="${esc21(s.linkTitle)}" placeholder="${esc21(t("m26_linkTitlePlaceholder"))}">
               </label>
               <label class="m26-field">
-                <span>${esc20(t("m26_linkSummaryLabel"))}</span>
-                <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="linkDescription" value="${esc20(s.linkDescription)}" placeholder="${esc20(t("m26_linkSummaryPlaceholder"))}">
+                <span>${esc21(t("m26_linkSummaryLabel"))}</span>
+                <input type="text" class="m26-input" data-slot="${esc21(s.slotId)}" data-sub-field="linkDescription" value="${esc21(s.linkDescription)}" placeholder="${esc21(t("m26_linkSummaryPlaceholder"))}">
               </label>
             </div>
             <div class="m26-adv-toggle-row">
               <label class="m26-check">
-                <input type="checkbox" data-slot="${esc20(s.slotId)}" data-sub-check="omenEnabled"${s.omenEnabled ? " checked" : ""}>
-                <span><b>${esc20(t("m26_omenEnable"))}</b> \u2014 ${esc20(t("m26_omenDesc"))}</span>
+                <input type="checkbox" data-slot="${esc21(s.slotId)}" data-sub-check="omenEnabled"${s.omenEnabled ? " checked" : ""}>
+                <span><b>${esc21(t("m26_omenEnable"))}</b> \u2014 ${esc21(t("m26_omenDesc"))}</span>
               </label>
               ${s.omenEnabled ? `<label class="m26-field m26-inline-num">
-                <span>${esc20(t("m26_omenDaysLabel"))}</span>
-                <input type="number" class="m26-input" min="1" max="365" step="1" data-slot="${esc20(s.slotId)}" data-sub-field="omenDays" value="${esc20(String(s.omenDays))}">
+                <span>${esc21(t("m26_omenDaysLabel"))}</span>
+                <input type="number" class="m26-input" min="1" max="365" step="1" data-slot="${esc21(s.slotId)}" data-sub-field="omenDays" value="${esc21(String(s.omenDays))}">
               </label>` : ""}
             </div>
             <div class="m26-adv-toggle-row">
               <label class="m26-check">
-                <input type="checkbox" data-slot="${esc20(s.slotId)}" data-sub-check="splitEnabled"${s.splitEnabled ? " checked" : ""}>
-                <span><b>${esc20(t("m26_splitEnable"))}</b> \u2014 ${esc20(t("m26_splitDesc"))}</span>
+                <input type="checkbox" data-slot="${esc21(s.slotId)}" data-sub-check="splitEnabled"${s.splitEnabled ? " checked" : ""}>
+                <span><b>${esc21(t("m26_splitEnable"))}</b> \u2014 ${esc21(t("m26_splitDesc"))}</span>
               </label>
               ${s.splitEnabled ? `<label class="m26-field">
-                <span>${esc20(t("m26_splitAtLabel"))}</span>
-                <input type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="splitAtInput" value="${esc20(s.splitAtInput)}" placeholder="${esc20(t("m26_splitAtPlaceholder"))}">
+                <span>${esc21(t("m26_splitAtLabel"))}</span>
+                <input type="text" class="m26-input" data-slot="${esc21(s.slotId)}" data-sub-field="splitAtInput" value="${esc21(s.splitAtInput)}" placeholder="${esc21(t("m26_splitAtPlaceholder"))}">
               </label>` : ""}
             </div>
           </div>
@@ -127649,41 +130864,17 @@ function openWorldConvergenceModal(opts) {
     const base2 = formatOffsetPlain(offsetMin);
     const effRate = computeEffectiveTimeRate(draft.linkKind, draft.timeRate);
     if (effRate !== 1) {
-      return `${base2} \xB7 ${tr3(`\u5E73\u884C\u6D41\u901F ${formatTimeRateBadge(effRate)}`, `Time rate ${formatTimeRateBadge(effRate)}`)}`;
+      return `${base2} \xB7 ${tr4(`\u5E73\u884C\u6D41\u901F ${formatTimeRateBadge(effRate)}`, `Time rate ${formatTimeRateBadge(effRate)}`)}`;
     }
     return base2;
   }
-  const DUAL_TRACK_BINS = 64;
-  const dualTrackSnapshots = /* @__PURE__ */ new Map();
-  let activeDtDrag = null;
-  function formatDualTrackHoverDate(tick2, origin) {
-    if (origin) {
-      const s = formatTick(tick2, origin).replace(/ \(D-?\d+\)$/, "");
-      return s.split(" ")[0] || s;
-    }
-    const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
-    return isEn() ? `D${day3}` : `\u7B2C ${day3} \u5929`;
-  }
-  function formatDualTrackBinSideText(sideLabel, dateStr, count2, samples2) {
-    if (count2 <= 0 || samples2.length === 0) {
-      return `${sideLabel} ${dateStr}\uFF1A${tr3("\u65E0\u9884\u8BBE\u4E8B\u4EF6", "No preset events")}`;
-    }
-    const maxTitles = count2 > 2 ? 2 : samples2.length;
-    const titles4 = samples2.slice(0, maxTitles).map((item3) => truncateEraTitle(item3.title, 14)).join(isEn() ? ", " : "\u3001");
-    if (count2 > maxTitles) {
-      return isEn() ? `${sideLabel} ${dateStr}: ${titles4} (+${count2 - maxTitles} more, ${count2} total)` : `${sideLabel} ${dateStr}\uFF1A${titles4} \u7B49 ${count2} \u6761`;
-    }
-    return isEn() ? `${sideLabel} ${dateStr}: ${titles4}` : `${sideLabel} ${dateStr}\uFF1A${titles4}`;
-  }
-  function computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin, overrideView) {
+  function computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin) {
     const spec2 = buildAlignSpec(draft, primaryOrigin, subOrigin);
     const mergeAtTick = parseFlexibleTickInput(draft.atInput, primaryOrigin);
     const primaryClockTick = forgeMode === "midgame" ? curInfo.nowTick : void 0;
     const primaryWorldKey = forgeMode === "midgame" && curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || "main" : void 0;
     const topology = draft.linkKind;
     const effectiveRate = computeEffectiveTimeRate(topology, draft.timeRate);
-    const viewMode = draft.dtViewMode === "full_span" ? "full_span" : "focus_mainline";
-    const hasCustomView = !overrideView && typeof draft.dtViewMinTick === "number" && typeof draft.dtViewMaxTick === "number" && Number.isFinite(draft.dtViewMinTick) && Number.isFinite(draft.dtViewMaxTick) && draft.dtViewMaxTick > draft.dtViewMinTick;
     return computeDualTrackAlignmentPreview(primaryLoaded, subLoaded, {
       mode: spec2.mode,
       ...spec2.anchorPrimaryTick !== void 0 ? { anchorPrimaryTick: spec2.anchorPrimaryTick } : {},
@@ -127694,144 +130885,60 @@ function openWorldConvergenceModal(opts) {
       ...mergeAtTick !== null ? { mergeAtTick } : {},
       ...primaryClockTick !== void 0 ? { primaryClockTick } : {},
       ...primaryWorldKey ? { primaryWorldKey, convergence: curInfo.existingConv } : {},
-      binCount: DUAL_TRACK_BINS,
-      viewMode,
-      ...overrideView ? { viewMinTick: overrideView.minTick, viewMaxTick: overrideView.maxTick } : hasCustomView ? { viewMinTick: draft.dtViewMinTick, viewMaxTick: draft.dtViewMaxTick } : {}
+      binCount: 48,
+      viewMode: "focus_mainline"
     });
-  }
-  function renderDualTrackSvgInner(draft, dt) {
-    const W2 = 480;
-    const step2 = W2 / dt.binCount;
-    const barW = Math.max(2, step2 - 1.5);
-    const padX = (step2 - barW) / 2;
-    const maxBarH = 29;
-    const upperBaseY = 38;
-    const lowerBaseY = 46;
-    let overlapRect = "";
-    if (dt.overlapU) {
-      const ox = Math.max(0, Math.min(W2 - 2, dt.overlapU[0] * W2));
-      const ow = Math.max(2, Math.min(W2 - ox, (dt.overlapU[1] - dt.overlapU[0]) * W2));
-      overlapRect = `<rect class="m27-dt-overlap" x="${ox.toFixed(2)}" y="2" width="${ow.toFixed(2)}" height="80" rx="2" />`;
-    }
-    const primaryBars = dt.primaryBins.map((v, i) => {
-      const h = v > 0 ? Math.max(2, v * maxBarH) : 0;
-      const x = i * step2 + padX;
-      const y = upperBaseY - h;
-      return `<rect class="m27-dt-bar-primary" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="1" data-bin="${i}" />`;
-    }).join("");
-    const secondaryBars = dt.secondaryBins.map((v, i) => {
-      const h = v > 0 ? Math.max(2, v * maxBarH) : 0;
-      const x = i * step2 + padX;
-      return `<rect class="m27-dt-bar-secondary" x="${x.toFixed(2)}" y="${lowerBaseY}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="1" data-bin="${i}" />`;
-    }).join("");
-    const clampMarkerX = (u) => Math.max(1.5, Math.min(W2 - 1.5, u * W2)).toFixed(2);
-    const clockLine = dt.clockU !== null ? `<line class="m27-dt-clock" x1="${clampMarkerX(dt.clockU)}" y1="2" x2="${clampMarkerX(dt.clockU)}" y2="82" vector-effect="non-scaling-stroke" />` : "";
-    const mergeLine = dt.mergeU !== null ? `<line class="m27-dt-merge" x1="${clampMarkerX(dt.mergeU)}" y1="2" x2="${clampMarkerX(dt.mergeU)}" y2="82" vector-effect="non-scaling-stroke" />` : "";
-    let rateHandleSvg = "";
-    if (draft.linkKind !== "full_merge" && dt.secondaryCount > 0) {
-      const span = Math.max(1, dt.maxTick - dt.minTick);
-      const subRightTick = dt.secondaryDenseAlignedSpan?.[1] ?? dt.secondaryAlignedSpan?.[1] ?? null;
-      if (subRightTick !== null) {
-        const rawU = (subRightTick - dt.minTick) / span;
-        const clampedU = Math.max(0.05, Math.min(0.975, rawU));
-        const hx = clampedU * W2;
-        const gripX = Math.max(4, Math.min(W2 - 10, hx - 3.5));
-        const hitX = Math.max(0, Math.min(W2 - 18, hx - 9));
-        rateHandleSvg = `<g class="m27-dt-rate-handle" data-dt-drag="rate" data-slot="${esc20(draft.slotId)}" role="slider" aria-label="${esc20(t("m27_dtRateHandleTip"))}" aria-valuemin="0.1" aria-valuemax="10" aria-valuenow="${esc20(String(dt.effectiveTimeRate))}">
-          <title>${esc20(t("m27_dtRateHandleTip"))}</title>
-          <rect class="m27-dt-rate-hit" x="${hitX.toFixed(2)}" y="44" width="18" height="38" rx="3" />
-          <rect class="m27-dt-rate-grip" x="${gripX.toFixed(2)}" y="48" width="7" height="30" rx="3" />
-          <line class="m27-dt-rate-bar" x1="${(gripX + 2.4).toFixed(2)}" y1="56" x2="${(gripX + 2.4).toFixed(2)}" y2="70" vector-effect="non-scaling-stroke" />
-          <line class="m27-dt-rate-bar" x1="${(gripX + 4.6).toFixed(2)}" y1="56" x2="${(gripX + 4.6).toFixed(2)}" y2="70" vector-effect="non-scaling-stroke" />
-        </g>`;
-      }
-    }
-    return `<rect class="m27-dt-lane-bg is-primary" x="0" y="4" width="480" height="34" rx="3" />
-      <rect class="m27-dt-lane-bg is-secondary" x="0" y="46" width="480" height="34" rx="3" />
-      <line class="m27-dt-midline" x1="0" y1="42" x2="480" y2="42" vector-effect="non-scaling-stroke" />
-      ${overlapRect}
-      ${primaryBars}
-      ${secondaryBars}
-      ${clockLine}
-      ${mergeLine}
-      <rect class="m27-dt-hover-col" data-dt-hover-col x="0" y="2" width="${step2.toFixed(2)}" height="80" hidden />
-      <line class="m27-dt-crosshair" data-dt-crosshair x1="0" y1="2" x2="0" y2="82" vector-effect="non-scaling-stroke" hidden />
-      <rect class="m27-dt-sub-drag" data-dt-drag="shift" data-slot="${esc20(draft.slotId)}" x="0" y="42" width="480" height="42" />
-      ${rateHandleSvg}`;
   }
   function renderDualTrackSummaryHtml(dt) {
     if (dt.overlapPrimaryEvents > 0 || dt.overlapSecondaryEvents > 0) {
-      return `<div class="m27-dt-summary is-good">${esc20(tf2("m27_dualTrackOverlap", {
+      return `<div class="m27-dt-summary is-good">${esc21(tf2("m27_dualTrackOverlap", {
         p: dt.overlapPrimaryEvents,
         s: dt.overlapSecondaryEvents
       }))}</div>`;
     }
     if (dt.primaryCount > 0 && dt.secondaryCount > 0) {
-      return `<div class="m27-dt-summary is-warn" role="status">${esc20(t("m27_dualTrackNoOverlap"))}</div>`;
+      return `<div class="m27-dt-summary is-warn" role="status">${esc21(t("m27_dualTrackNoOverlap"))}</div>`;
     }
-    return `<div class="m27-dt-summary is-muted">${esc20(tr3(
+    return `<div class="m27-dt-summary is-muted">${esc21(tr4(
       "\u5176\u4E2D\u81F3\u5C11\u4E00\u65B9\u4E3A\u65E0\u9884\u8BBE\u5E74\u8868\u7684\u6C99\u76D2\u4E16\u754C\uFF0C\u4EA4\u6C47\u540E\u5C06\u6309\u81EA\u7531\u5267\u60C5\u81EA\u7136\u6F14\u8FDB\u3002",
       "At least one world is an open sandbox without a preset chronology; events will unfold naturally after convergence."
     ))}</div>`;
   }
-  function dualTrackIdleHint(draft) {
-    return draft.linkKind !== "full_merge" ? t("m27_dtIdleHintRate") : t("m27_dtIdleHint");
+  function formatSegmentSummaryChips(draft) {
+    const chips = [];
+    const mainOmega = mainSegments.filter((x) => x.kind === "omega").length;
+    const mainRate = mainSegments.filter((x) => x.kind === "rate").length;
+    const activeSubSegs = draft.linkKind === "full_merge" ? [] : draft.segments;
+    const subOmega = activeSubSegs.filter((x) => x.kind === "omega").length;
+    const subRate = activeSubSegs.filter((x) => x.kind === "rate").length;
+    const effRate = computeEffectiveTimeRate(draft.linkKind, draft.timeRate);
+    if (effRate !== 1) {
+      chips.push(`<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc21(draft.slotId)}">${esc21(formatTimeRateBadge(effRate))}</span>`);
+    } else {
+      chips.push(`<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc21(draft.slotId)}" hidden>1\xD7</span>`);
+    }
+    if (mainOmega > 0) chips.push(`<span class="m26-badge is-accent">${esc21(tr4(`\u4E3B\u8F68 \u03A9 \u6298\u73AF \xD7${mainOmega}`, `Main \u03A9 \xD7${mainOmega}`))}</span>`);
+    if (mainRate > 0) chips.push(`<span class="m26-badge">${esc21(tr4(`\u4E3B\u8F68\u5C40\u90E8\u53D8\u901F \xD7${mainRate}`, `Main local speed \xD7${mainRate}`))}</span>`);
+    if (subOmega > 0) chips.push(`<span class="m26-badge is-warn">${esc21(tr4(`\u526F\u8F68 \u03A9 \u6298\u73AF \xD7${subOmega}`, `Sub \u03A9 \xD7${subOmega}`))}</span>`);
+    if (subRate > 0) chips.push(`<span class="m26-badge is-accent">${esc21(tr4(`\u526F\u8F68\u5C40\u90E8\u53D8\u901F \xD7${subRate}`, `Sub local speed \xD7${subRate}`))}</span>`);
+    return chips.join("");
   }
   function renderDualTrackHtml(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin) {
     if (!primaryLoaded || !subLoaded) {
-      dualTrackSnapshots.delete(draft.slotId);
       return "";
     }
     const dt = computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
-    dualTrackSnapshots.set(draft.slotId, { dt, primaryOrigin, subOrigin });
-    const viewMode = dt.viewMode;
-    const baseSpan = Math.max(1, viewMode === "focus_mainline" ? dt.focusMaxTick - dt.focusMinTick : dt.fullMaxTick - dt.fullMinTick);
-    const curSpan = Math.max(1, dt.maxTick - dt.minTick);
-    const hasCustomZoom = typeof draft.dtViewMinTick === "number" && typeof draft.dtViewMaxTick === "number" && Number.isFinite(draft.dtViewMinTick) && Number.isFinite(draft.dtViewMaxTick) && draft.dtViewMaxTick > draft.dtViewMinTick;
-    const zoomRatio = baseSpan / curSpan;
-    const zoomLabel = hasCustomZoom && Math.abs(zoomRatio - 1) >= 0.08 ? `${zoomRatio >= 10 ? Math.round(zoomRatio) : Math.round(zoomRatio * 10) / 10}\xD7 ${t("m27_dtZoomReset")}` : t("m27_dtZoomReset");
-    const spanMinutes = dt.maxTick - dt.minTick;
-    const midTick = Math.round((dt.minTick + dt.maxTick) / 2);
-    const leftLabel = formatDualTrackTickLabel(dt.minTick, spanMinutes, primaryOrigin);
-    const midLabel = formatDualTrackTickLabel(midTick, spanMinutes, primaryOrigin);
-    const rightLabel = formatDualTrackTickLabel(dt.maxTick, spanMinutes, primaryOrigin);
-    const legendItems = [
-      `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-primary" aria-hidden="true"></i>${esc20(t("m27_dualTrackPrimary"))}</span>`,
-      `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-secondary" aria-hidden="true"></i>${esc20(t("m27_dualTrackSecondary"))}</span>`,
-      dt.clockU !== null ? `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-clock" aria-hidden="true"></i>${esc20(t("m27_dualTrackClock"))}</span>` : "",
-      dt.mergeU !== null ? `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-merge" aria-hidden="true"></i>${esc20(t("m27_dualTrackMerge"))}</span>` : "",
-      dt.effectiveTimeRate !== 1 ? `<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc20(draft.slotId)}">${esc20(formatTimeRateBadge(dt.effectiveTimeRate))}</span>` : `<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc20(draft.slotId)}" hidden>1\xD7</span>`
-    ].filter(Boolean).join("");
-    const outOfViewHtml = viewMode === "focus_mainline" && (dt.outOfViewPrimaryCount > 0 || dt.outOfViewSecondaryCount > 0) ? `<div class="m27-dt-outlier-note">${esc20(tf2("m27_dtOutOfViewNote", { p: dt.outOfViewPrimaryCount, s: dt.outOfViewSecondaryCount }))}</div>` : "";
-    const primarySpanPct = dt.primaryDenseU ? Math.round((dt.primaryDenseU[1] - dt.primaryDenseU[0]) * 100) : 0;
-    const secondarySpanPct = dt.secondaryDenseAlignedU ? Math.round((dt.secondaryDenseAlignedU[1] - dt.secondaryDenseAlignedU[0]) * 100) : 0;
-    return `<div class="m27-dual-track" data-m27-dual-track="${esc20(draft.slotId)}" data-dt-view-mode="${esc20(viewMode)}" data-dt-primary-dense-pct="${primarySpanPct}" data-dt-secondary-dense-pct="${secondarySpanPct}">
-      <div class="m27-dt-head">
-        <span class="m27-dt-title">${esc20(t("m27_dualTrackTitle"))}</span>
-        <div class="m27-dt-controls">
-          <div class="m27-dt-seg-group" role="group" aria-label="${esc20(t("m27_dualTrackTitle"))}">
-            <button type="button" class="m27-dt-seg${viewMode === "focus_mainline" ? " is-active" : ""}" data-m27-dt-view="focus_mainline" data-slot="${esc20(draft.slotId)}" aria-pressed="${viewMode === "focus_mainline"}">${esc20(t("m27_dtViewFocus"))}</button>
-            <button type="button" class="m27-dt-seg${viewMode === "full_span" ? " is-active" : ""}" data-m27-dt-view="full_span" data-slot="${esc20(draft.slotId)}" aria-pressed="${viewMode === "full_span"}">${esc20(t("m27_dtViewFull"))}</button>
-          </div>
-          <div class="m27-dt-zoom-group" role="group">
-            <button type="button" class="m27-dt-zbtn" data-m27-dt-zoom="out" data-slot="${esc20(draft.slotId)}" title="${esc20(t("m27_dtZoomOut"))}" aria-label="${esc20(t("m27_dtZoomOut"))}">\u2212</button>
-            <button type="button" class="m27-dt-zbtn" data-m27-dt-zoom="in" data-slot="${esc20(draft.slotId)}" title="${esc20(t("m27_dtZoomIn"))}" aria-label="${esc20(t("m27_dtZoomIn"))}">+</button>
-            <button type="button" class="m27-dt-zbtn is-reset" data-m27-dt-zoom="reset" data-slot="${esc20(draft.slotId)}">${esc20(zoomLabel)}</button>
-          </div>
+    const chipsHtml = formatSegmentSummaryChips(draft);
+    return `<div class="m28-nle-launch-card" data-m28-nle-card="${esc21(draft.slotId)}">
+      <div class="m28-nle-launch-head">
+        <div class="m28-nle-launch-text">
+          <b>${esc21(tr4("\u5168\u5C4F PR \u5F0F\u591A\u4E16\u754C\u5BF9\u8F68\u4E0E \u03A9 \u6298\u53E0", "Fullscreen PR Multi-World Aligner & \u03A9 Folding"))}</b>
+          <small>${esc21(t("m285_openPrNleSub"))}</small>
         </div>
+        <button type="button" class="m26-btn m26-btn-primary m28-nle-launch-btn" data-m26-act="open-pr-nle" data-slot="${esc21(draft.slotId)}">${esc21(t("m285_openPrNleBtn"))}</button>
       </div>
-      <div class="m27-dt-legend">${legendItems}</div>
-      <div class="m27-dt-readout" data-m27-dt-readout="${esc20(draft.slotId)}" data-idle-hint="${esc20(dualTrackIdleHint(draft))}">${esc20(dualTrackIdleHint(draft))}</div>
-      <svg class="m27-dt-svg${draft.linkKind !== "full_merge" ? " has-rate-handle" : ""}" data-m27-dt-svg="${esc20(draft.slotId)}" viewBox="0 0 480 84" preserveAspectRatio="none" role="img" aria-label="${esc20(t("m27_dualTrackTitle"))}">
-        ${renderDualTrackSvgInner(draft, dt)}
-      </svg>
-      <div class="m27-dt-foot">
-        <span class="m27-dt-tick is-start" data-dt-tick="start">${esc20(leftLabel)}</span>
-        <span class="m27-dt-tick is-mid" data-dt-tick="mid">${esc20(midLabel)}</span>
-        <span class="m27-dt-tick is-end" data-dt-tick="end">${esc20(rightLabel)}</span>
-      </div>
-      ${outOfViewHtml}
-      <div data-m27-dt-summary-wrap="${esc20(draft.slotId)}">${renderDualTrackSummaryHtml(dt)}</div>
+      <div class="m28-nle-launch-chips">${chipsHtml}</div>
+      <div data-m27-dt-summary-wrap="${esc21(draft.slotId)}">${renderDualTrackSummaryHtml(dt)}</div>
     </div>`;
   }
   function renderPreviewCard() {
@@ -127841,11 +130948,11 @@ function openWorldConvergenceModal(opts) {
       previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card">
         <div class="m26-card-head">
           <div>
-            <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
-            <p class="m26-card-sub">${esc20(t("m26_previewDesc"))}</p>
+            <h4 class="m26-card-title">${esc21(t("m26_previewTitle"))}</h4>
+            <p class="m26-card-sub">${esc21(t("m26_previewDesc"))}</p>
           </div>
         </div>
-        <p class="m26-muted">${esc20(t("m26_previewNeedTwo"))}</p>
+        <p class="m26-muted">${esc21(t("m26_previewNeedTwo"))}</p>
       </section>`;
       return;
     }
@@ -127853,8 +130960,8 @@ function openWorldConvergenceModal(opts) {
       previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card">
         <div class="m26-card-head">
           <div>
-            <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
-            <p class="m26-card-sub">${esc20(t("m26_previewRunning"))}</p>
+            <h4 class="m26-card-title">${esc21(t("m26_previewTitle"))}</h4>
+            <p class="m26-card-sub">${esc21(t("m26_previewRunning"))}</p>
           </div>
         </div>
       </section>`;
@@ -127864,10 +130971,10 @@ function openWorldConvergenceModal(opts) {
       previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card">
         <div class="m26-card-head">
           <div>
-            <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
-            <p class="m26-card-sub">${esc20(t("m26_previewDesc"))}</p>
+            <h4 class="m26-card-title">${esc21(t("m26_previewTitle"))}</h4>
+            <p class="m26-card-sub">${esc21(t("m26_previewDesc"))}</p>
           </div>
-          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc20(tr3("\u9884\u89C8\u5408\u6210\u7ED3\u679C", "Preview weave"))}</button>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc21(tr4("\u9884\u89C8\u5408\u6210\u7ED3\u679C", "Preview weave"))}</button>
         </div>
       </section>`;
       return;
@@ -127876,35 +130983,35 @@ function openWorldConvergenceModal(opts) {
       previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card is-error">
         <div class="m26-card-head">
           <div>
-            <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
-            <p class="m26-card-sub">${esc20(t("m26_previewFailed"))}</p>
+            <h4 class="m26-card-title">${esc21(t("m26_previewTitle"))}</h4>
+            <p class="m26-card-sub">${esc21(t("m26_previewFailed"))}</p>
           </div>
-          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc20(tr3("\u91CD\u65B0\u68C0\u67E5", "Re-check"))}</button>
+          <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc21(tr4("\u91CD\u65B0\u68C0\u67E5", "Re-check"))}</button>
         </div>
-        <ul class="m26-err-list">${preview3.errors.map((e) => `<li>${esc20(e)}</li>`).join("")}</ul>
+        <ul class="m26-err-list">${preview3.errors.map((e) => `<li>${esc21(e)}</li>`).join("")}</ul>
       </section>`;
       return;
     }
     const metricsHtml = `<div class="m26-metrics">
-      <span class="m26-metric is-good">${esc20(tf2("m26_previewWorldsCount", { n: preview3.worldCount }))}</span>
-      <span class="m26-metric">${esc20(tf2("m26_previewEntitiesCount", { n: preview3.entityCount }))}</span>
-      <span class="m26-metric">${esc20(tf2("m26_previewEventsCount", { n: preview3.eventCount }))}</span>
-      <span class="m26-metric">${esc20(tf2("m26_previewSynthCount", { n: preview3.synthCount }))}</span>
+      <span class="m26-metric is-good">${esc21(tf2("m26_previewWorldsCount", { n: preview3.worldCount }))}</span>
+      <span class="m26-metric">${esc21(tf2("m26_previewEntitiesCount", { n: preview3.entityCount }))}</span>
+      <span class="m26-metric">${esc21(tf2("m26_previewEventsCount", { n: preview3.eventCount }))}</span>
+      <span class="m26-metric">${esc21(tf2("m26_previewSynthCount", { n: preview3.synthCount }))}</span>
     </div>`;
-    const preMergeLine = forgeMode === "midgame" ? `<div class="m26-preview-line is-accent">${esc20(tf2("m26_previewPreMergeCount", { n: preview3.preMergeCount }))}</div>` : "";
-    const spanLine = `<div class="m26-preview-line">${esc20(tf2("m26_previewTimeSpan", { start: preview3.timeSpanStart, end: preview3.timeSpanEnd }))}</div>`;
-    const conflictNote = `<div class="m26-preview-line is-muted">${esc20(t("m26_previewConflictNote"))}</div>`;
+    const preMergeLine = forgeMode === "midgame" ? `<div class="m26-preview-line is-accent">${esc21(tf2("m26_previewPreMergeCount", { n: preview3.preMergeCount }))}</div>` : "";
+    const spanLine = `<div class="m26-preview-line">${esc21(tf2("m26_previewTimeSpan", { start: preview3.timeSpanStart, end: preview3.timeSpanEnd }))}</div>`;
+    const conflictNote = `<div class="m26-preview-line is-muted">${esc21(t("m26_previewConflictNote"))}</div>`;
     const warningsHtml = preview3.warnings.length ? `<details class="m26-warn-details">
-          <summary>${esc20(tf2("m26_previewWarnings", { n: preview3.warnings.length }))}</summary>
-          <ul>${preview3.warnings.slice(0, 12).map((w) => `<li>${esc20(w)}</li>`).join("")}</ul>
+          <summary>${esc21(tf2("m26_previewWarnings", { n: preview3.warnings.length }))}</summary>
+          <ul>${preview3.warnings.slice(0, 12).map((w) => `<li>${esc21(w)}</li>`).join("")}</ul>
         </details>` : "";
     previewSlotEl.innerHTML = `<section class="m26-card m26-preview-card is-ready">
       <div class="m26-card-head">
         <div>
-          <h4 class="m26-card-title">${esc20(t("m26_previewTitle"))}</h4>
-          <p class="m26-card-sub is-good">\u2713 ${esc20(t("m26_previewReady"))}</p>
+          <h4 class="m26-card-title">${esc21(t("m26_previewTitle"))}</h4>
+          <p class="m26-card-sub is-good">\u2713 ${esc21(t("m26_previewReady"))}</p>
         </div>
-        <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc20(tr3("\u5237\u65B0\u9884\u89C8", "Refresh preview"))}</button>
+        <button type="button" class="m26-btn m26-btn-sm" data-m26-act="run-preview">${esc21(tr4("\u5237\u65B0\u9884\u89C8", "Refresh preview"))}</button>
       </div>
       ${metricsHtml}
       ${preMergeLine}
@@ -127917,16 +131024,16 @@ function openWorldConvergenceModal(opts) {
     if (forgeMode === "midgame") {
       if (midGameReceipt) {
         execSlotEl.innerHTML = `<section class="m26-card m26-receipt">
-          <h4 class="m26-card-title">\u2713 ${esc20(tr3("\u4E2D\u9014\u5E76\u5165\u5DF2\u5B8C\u6210", "Mid-game convergence complete"))}</h4>
-          <p class="m26-receipt-main">${esc20(tf2("m26_applyMidGameSuccess", { worlds: midGameReceipt.worldsLabel }))}</p>
-          <p class="m26-receipt-sub">${esc20(tr3(
+          <h4 class="m26-card-title">\u2713 ${esc21(tr4("\u4E2D\u9014\u5E76\u5165\u5DF2\u5B8C\u6210", "Mid-game convergence complete"))}</h4>
+          <p class="m26-receipt-main">${esc21(tf2("m26_applyMidGameSuccess", { worlds: midGameReceipt.worldsLabel }))}</p>
+          <p class="m26-receipt-sub">${esc21(tr4(
           `\u5DF2\u9759\u9ED8\u5F52\u6863\u526F\u4E16\u754C\u8FC7\u5F80\u5386\u53F2 ${midGameReceipt.preMergeSettledCount} \u6761\uFF08\u5F53\u524D\u5171 ${midGameReceipt.totalWorlds} \u4E2A\u4E16\u754C\uFF09\u3002`,
           `Quietly settled ${midGameReceipt.preMergeSettledCount} prior secondary-world records (${midGameReceipt.totalWorlds} worlds active).`
         ))}</p>
-          <p class="m26-receipt-sub">${esc20(t("m26_applyMidGameRollbackNote"))}</p>
+          <p class="m26-receipt-sub">${esc21(t("m26_applyMidGameRollbackNote"))}</p>
           <div class="m26-exec-actions">
-            ${opts.onOpenGraph3D ? `<button type="button" class="m26-btn m26-btn-primary" data-m26-act="open-graph-3d">${esc20(tr3("\u6253\u5F00 3D \u65F6\u7A7A\u67E5\u770B\u591A\u4E16\u754C\u7BA1\u9053", "Open 3D Spacetime conduits"))}</button>` : ""}
-            <button type="button" class="m26-btn" data-m26-act="close">${esc20(t("close"))}</button>
+            ${opts.onOpenGraph3D ? `<button type="button" class="m26-btn m26-btn-primary" data-m26-act="open-graph-3d">${esc21(tr4("\u6253\u5F00 3D \u65F6\u7A7A\u67E5\u770B\u591A\u4E16\u754C\u7BA1\u9053", "Open 3D Spacetime conduits"))}</button>` : ""}
+            <button type="button" class="m26-btn" data-m26-act="close">${esc21(t("close"))}</button>
           </div>
         </section>`;
         return;
@@ -127936,15 +131043,15 @@ function openWorldConvergenceModal(opts) {
       execSlotEl.innerHTML = `<section class="m26-card m26-exec-card">
         <div class="m26-backup-guard${backupDownloaded ? " is-unlocked" : ""}">
           <div class="m26-backup-text">
-            <strong>${esc20(t("m26_backupGuardTitle"))}</strong>
-            <p>${esc20(backupDownloaded ? t("m26_backupDownloadedOk") : t("m26_backupGuardDesc"))}</p>
+            <strong>${esc21(t("m26_backupGuardTitle"))}</strong>
+            <p>${esc21(backupDownloaded ? t("m26_backupDownloadedOk") : t("m26_backupGuardDesc"))}</p>
           </div>
           <div class="m26-exec-actions">
             <button type="button" class="m26-btn${backupDownloaded ? "" : " m26-btn-caution"}" data-m26-act="download-backup" ${busy ? "disabled" : ""}>
-              ${esc20(backupDownloaded ? tr3("\u5DF2\u4E0B\u8F7D\u5907\u4EFD\uFF08\u53EF\u518D\u6B21\u4E0B\u8F7D\uFF09", "Backup downloaded (download again)") : t("m26_backupDownloadBtn"))}
+              ${esc21(backupDownloaded ? tr4("\u5DF2\u4E0B\u8F7D\u5907\u4EFD\uFF08\u53EF\u518D\u6B21\u4E0B\u8F7D\uFF09", "Backup downloaded (download again)") : t("m26_backupDownloadBtn"))}
             </button>
             <button type="button" class="m26-btn m26-btn-primary" data-m26-act="apply-midgame" ${canApply ? "" : "disabled"}>
-              ${esc20(busy ? t("m26_applyMidGameBusy") : t("m26_applyMidGameBtn"))}
+              ${esc21(busy ? t("m26_applyMidGameBusy") : t("m26_applyMidGameBtn"))}
             </button>
           </div>
         </div>
@@ -127954,15 +131061,15 @@ function openWorldConvergenceModal(opts) {
     const ready = Boolean(preview3?.ok && preview3.packText && preview3.config && !previewRunning && !busy);
     const canBindCurrentChat = Boolean(!curInfo.camp && opts.onBindNewPack);
     const receiptHtml = newPackReceipt ? `<div class="m26-receipt-inline">
-          <strong>\u2713 ${esc20(tf2("m26_newCampaignCreated", { title: newPackReceipt.title }))}</strong>
-          <p>${esc20(t("m26_newCampaignHint"))}</p>
+          <strong>\u2713 ${esc21(tf2("m26_newCampaignCreated", { title: newPackReceipt.title }))}</strong>
+          <p>${esc21(t("m26_newCampaignHint"))}</p>
         </div>` : "";
     execSlotEl.innerHTML = `<section class="m26-card m26-exec-card">
       ${receiptHtml}
       <div class="m26-exec-actions">
-        <button type="button" class="m26-btn" data-m26-act="download-forged" ${ready ? "" : "disabled"}>${esc20(t("m26_downloadMergedPackBtn"))}</button>
-        <button type="button" class="m26-btn m26-btn-primary" data-m26-act="save-forged-mother" ${ready ? "" : "disabled"}>${esc20(tr3("\u5B58\u5165\u6BCD\u4E16\u754C\u5305\u5E93", "Save to mother-world library"))}</button>
-        ${canBindCurrentChat ? `<button type="button" class="m26-btn m26-btn-primary" data-m26-act="bind-forged" ${ready ? "" : "disabled"}>${esc20(t("m26_bindNewCampaignBtn"))}</button>` : ""}
+        <button type="button" class="m26-btn" data-m26-act="download-forged" ${ready ? "" : "disabled"}>${esc21(t("m26_downloadMergedPackBtn"))}</button>
+        <button type="button" class="m26-btn m26-btn-primary" data-m26-act="save-forged-mother" ${ready ? "" : "disabled"}>${esc21(tr4("\u5B58\u5165\u6BCD\u4E16\u754C\u5305\u5E93", "Save to mother-world library"))}</button>
+        ${canBindCurrentChat ? `<button type="button" class="m26-btn m26-btn-primary" data-m26-act="bind-forged" ${ready ? "" : "disabled"}>${esc21(t("m26_bindNewCampaignBtn"))}</button>` : ""}
       </div>
     </section>`;
   }
@@ -128009,7 +131116,7 @@ function openWorldConvergenceModal(opts) {
           mergeTick: 0,
           timeSpanStart: "",
           timeSpanEnd: "",
-          errors: [tr3("\u65E0\u6CD5\u8BFB\u53D6\u4E3B\u4E16\u754C\u5386\u53F2\u5305\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u5237\u65B0\u6BCD\u4E16\u754C\u5305\u5E93\u3002", "Could not load the main world pack.")],
+          errors: [tr4("\u65E0\u6CD5\u8BFB\u53D6\u4E3B\u4E16\u754C\u5386\u53F2\u5305\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u5237\u65B0\u6BCD\u4E16\u754C\u5305\u5E93\u3002", "Could not load the main world pack.")],
           warnings: []
         };
         previewRunning = false;
@@ -128044,29 +131151,29 @@ function openWorldConvergenceModal(opts) {
         const subLoaded = await ensureLoadedMotherPack(s.motherId);
         if (runId !== previewRunId) return;
         if (!subLoaded) {
-          validationErrors.push(tr3(`\u65E0\u6CD5\u8BFB\u53D6\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u5386\u53F2\u5305\u5185\u5BB9\u3002`, `Could not load pack for "${s.label}".`));
+          validationErrors.push(tr4(`\u65E0\u6CD5\u8BFB\u53D6\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u5386\u53F2\u5305\u5185\u5BB9\u3002`, `Could not load pack for "${s.label}".`));
           continue;
         }
         const dtSlot = forgeRootEl.querySelector(`[data-m27-dt-slot="${s.slotId}"]`);
-        if (dtSlot && !dtSlot.querySelector(".m27-dual-track")) {
+        if (dtSlot && !dtSlot.querySelector(".m28-nle-launch-card")) {
           updateAlignReadoutInPlace(s);
           updateDualTrackInPlace(s);
         }
         const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
         const atTick = parseFlexibleTickInput(s.atInput, primaryOrigin);
         if (atTick === null) {
-          validationErrors.push(tr3(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u878D\u5408\u53D1\u751F\u65F6\u523B\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u65E5\u671F\u6216\u5929\u6570\u3002`, `Invalid convergence time for "${s.label}".`));
+          validationErrors.push(tr4(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u878D\u5408\u53D1\u751F\u65F6\u523B\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u65E5\u671F\u6216\u5929\u6570\u3002`, `Invalid convergence time for "${s.label}".`));
           continue;
         }
         let splitAtTick;
         if (s.splitEnabled) {
           const parsedSplit = parseFlexibleTickInput(s.splitAtInput, primaryOrigin);
           if (parsedSplit === null) {
-            validationErrors.push(tr3(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u540E\u671F\u5206\u79BB\u65F6\u523B\u683C\u5F0F\u65E0\u6548\u3002`, `Invalid split time for "${s.label}".`));
+            validationErrors.push(tr4(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u540E\u671F\u5206\u79BB\u65F6\u523B\u683C\u5F0F\u65E0\u6548\u3002`, `Invalid split time for "${s.label}".`));
             continue;
           }
           if (parsedSplit <= atTick) {
-            validationErrors.push(tr3(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u540E\u671F\u5206\u79BB\u65F6\u523B\u5FC5\u987B\u665A\u4E8E\u878D\u5408\u53D1\u751F\u65F6\u523B\u3002`, `Split time for "${s.label}" must be later than convergence time.`));
+            validationErrors.push(tr4(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u540E\u671F\u5206\u79BB\u65F6\u523B\u5FC5\u987B\u665A\u4E8E\u878D\u5408\u53D1\u751F\u65F6\u523B\u3002`, `Split time for "${s.label}" must be later than convergence time.`));
             continue;
           }
           splitAtTick = parsedSplit;
@@ -128074,12 +131181,13 @@ function openWorldConvergenceModal(opts) {
         const alignSpec = buildAlignSpec(s, primaryOrigin, subOrigin);
         if (s.alignMode === "anchor_tick") {
           if (alignSpec.anchorPrimaryTick === void 0 || alignSpec.anchorSecondaryTick === void 0) {
-            validationErrors.push(tr3(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u8BF7\u540C\u65F6\u586B\u5199\u6709\u6548\u7684\u4E3B\u4E16\u754C\u57FA\u51C6\u65F6\u523B\u4E0E\u526F\u4E16\u754C\u5BF9\u5E94\u65F6\u523B\u3002`, `Enter valid main and secondary reference times for "${s.label}".`));
+            validationErrors.push(tr4(`\u526F\u4E16\u754C\u300C${s.label}\u300D\u8BF7\u540C\u65F6\u586B\u5199\u6709\u6548\u7684\u4E3B\u4E16\u754C\u57FA\u51C6\u65F6\u523B\u4E0E\u526F\u4E16\u754C\u5BF9\u5E94\u65F6\u523B\u3002`, `Enter valid main and secondary reference times for "${s.label}".`));
             continue;
           }
         }
-        const omenSpanMinutes = s.omenEnabled && Number.isFinite(s.omenDays) && s.omenDays > 0 ? Math.round(s.omenDays * MINUTES_PER_DAY) : void 0;
+        const omenSpanMinutes = s.omenEnabled && Number.isFinite(s.omenDays) && s.omenDays > 0 ? Math.round(s.omenDays * MINUTES_PER_DAY3) : void 0;
         const effectiveTimeRate = computeEffectiveTimeRate(s.linkKind, s.timeRate);
+        const effSegments = s.linkKind === "full_merge" ? [] : sanitizeTimeSegments(s.segments);
         worldInputs.push({
           worldKey: s.worldKey,
           isPrimary: false,
@@ -128089,6 +131197,7 @@ function openWorldConvergenceModal(opts) {
           packHash: subLoaded.hash,
           calendarAlign: alignSpec,
           timeRate: effectiveTimeRate,
+          ...effSegments.length ? { segments: effSegments } : {},
           ...forgeMode === "midgame" ? { enteredAtTick: curInfo.nowTick } : {},
           ...splitAtTick !== void 0 ? { splitAtTick } : {}
         });
@@ -128132,10 +131241,16 @@ function openWorldConvergenceModal(opts) {
         renderExecCard();
         return;
       }
+      const cleanMainSegs = sanitizeTimeSegments(mainSegments);
+      const effSegClock = segmentClockTick ?? (forgeMode === "midgame" ? curInfo.nowTick : primaryBaseTickNow());
+      const weaveOpts = {
+        ...forgeMode === "midgame" && curInfo.existingConv?.worlds?.length ? { existingWorlds: curInfo.existingConv.worlds } : {},
+        ...cleanMainSegs.length ? { mainSegments: cleanMainSegs, clockTick: effSegClock } : {}
+      };
       const woven = weaveWorldPacks(
         worldInputs,
         links,
-        forgeMode === "midgame" && curInfo.existingConv?.worlds?.length ? { existingWorlds: curInfo.existingConv.worlds } : void 0
+        Object.keys(weaveOpts).length ? weaveOpts : void 0
       );
       if (runId !== previewRunId) return;
       if (!woven.ok || !woven.pack || !woven.packText || !woven.loaded || !woven.config) {
@@ -128150,7 +131265,7 @@ function openWorldConvergenceModal(opts) {
           mergeTick: curInfo.nowTick,
           timeSpanStart: "",
           timeSpanEnd: "",
-          errors: woven.errors.length ? woven.errors.map(localizeWeaveIssue) : [tr3("\u591A\u4E16\u754C\u5408\u5305\u672A\u901A\u8FC7\u6821\u9A8C\u3002", "Multi-world weave validation failed.")],
+          errors: woven.errors.length ? woven.errors.map(localizeWeaveIssue) : [tr4("\u591A\u4E16\u754C\u5408\u5305\u672A\u901A\u8FC7\u6821\u9A8C\u3002", "Multi-world weave validation failed.")],
           warnings: woven.warnings.map(localizeWeaveIssue)
         };
         previewRunning = false;
@@ -128180,6 +131295,7 @@ function openWorldConvergenceModal(opts) {
           version: 1,
           worlds: [...prevWorlds, ...newSubWorlds],
           links: [...curInfo.existingConv.links, ...woven.config.links],
+          ...woven.config.mainSegments?.length ? { mainSegments: woven.config.mainSegments, ...woven.config.segmentClockTick !== void 0 ? { segmentClockTick: woven.config.segmentClockTick } : {} } : curInfo.existingConv.mainSegments?.length ? { mainSegments: curInfo.existingConv.mainSegments, ...curInfo.existingConv.segmentClockTick !== void 0 ? { segmentClockTick: curInfo.existingConv.segmentClockTick } : {} } : {},
           ...curInfo.existingConv.splitEvents || woven.config.splitEvents ? {
             splitEvents: {
               ...curInfo.existingConv.splitEvents || {},
@@ -128241,16 +131357,20 @@ function openWorldConvergenceModal(opts) {
   async function addSecondaryByMotherId(motherId, switchToForge) {
     const meta = motherPacks.find((m) => m.id === motherId);
     if (!meta) return;
+    if (isMotherMetaMergedMultiWorld(meta)) {
+      notify("warning", t("m285_forbidMergedSubTip"));
+      return;
+    }
     if (isMetaDuplicateOfDrafts(meta)) {
       if (switchToForge) {
         activeTab = "forge";
         renderTabs();
       }
-      notify("info", tr3(`\u300C${meta.title}\u300D\u5DF2\u5728\u526F\u4E16\u754C\u69FD\u4F4D\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u6DFB\u52A0\u3002`, `"${meta.title}" is already in a secondary slot.`));
+      notify("info", tr4(`\u300C${meta.title}\u300D\u5DF2\u5728\u526F\u4E16\u754C\u69FD\u4F4D\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u6DFB\u52A0\u3002`, `"${meta.title}" is already in a secondary slot.`));
       return;
     }
     if (forgeMode === "midgame" && isMetaInCurrentCampaign(meta)) {
-      notify("warning", tr3(`\u300C${meta.title}\u300D\u5DF2\u5728\u672C\u5C40\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u4E16\u754C\u3002`, `"${meta.title}" is already active in this campaign and cannot be merged again.`));
+      notify("warning", tr4(`\u300C${meta.title}\u300D\u5DF2\u5728\u672C\u5C40\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u4E16\u754C\u3002`, `"${meta.title}" is already active in this campaign and cannot be merged again.`));
       return;
     }
     const maxSub = maxSecondaryAllowed();
@@ -128265,7 +131385,7 @@ function openWorldConvergenceModal(opts) {
         newPrimaryLabel = alt?.title || "";
         if (alt?.colorHex) newPrimaryColor = alt.colorHex;
       } else {
-        notify("warning", tr3("\u8BE5\u4E16\u754C\u5DF2\u88AB\u9009\u4E3A\u4E3B\u4E16\u754C\uFF0C\u4E0D\u80FD\u540C\u65F6\u4F5C\u4E3A\u526F\u4E16\u754C\u3002", "This pack is already selected as the main world."));
+        notify("warning", tr4("\u8BE5\u4E16\u754C\u5DF2\u88AB\u9009\u4E3A\u4E3B\u4E16\u754C\uFF0C\u4E0D\u80FD\u540C\u65F6\u4F5C\u4E3A\u526F\u4E16\u754C\u3002", "This pack is already selected as the main world."));
         return;
       }
     }
@@ -128308,9 +131428,10 @@ function openWorldConvergenceModal(opts) {
       omenEnabled: false,
       omenDays: 3,
       splitEnabled: false,
-      splitAtInput: formatTickClean(primaryBaseTickNow() + 60 * MINUTES_PER_DAY, primaryOriginNow()),
+      splitAtInput: formatTickClean(primaryBaseTickNow() + 60 * MINUTES_PER_DAY3, primaryOriginNow()),
       advOpen: false,
-      expanded: true
+      expanded: true,
+      segments: []
     };
     secondaryDrafts.push(draft);
     midGameReceipt = null;
@@ -128381,6 +131502,7 @@ function openWorldConvergenceModal(opts) {
   backdrop.addEventListener("click", async (ev) => {
     const target = ev.target;
     if (!target) return;
+    if (target.closest(".ce-ws-slot")) return;
     if (target === backdrop) {
       closeModal();
       return;
@@ -128528,10 +131650,11 @@ function openWorldConvergenceModal(opts) {
     }
     if (act === "import-st-lib") {
       if (busy) return;
+      const hash = actBtn.dataset.stHash || "";
       const idx = Number(actBtn.dataset.stIdx);
-      const entry2 = listLibrary()[idx];
-      if (!entry2) return;
-      const res = await importFromStLibrary(entry2);
+      const matched = (hash ? dedupedStLibCache.find((x) => x.entry.hash === hash)?.entry : void 0) ?? dedupedStLibCache[idx]?.entry;
+      if (!matched) return;
+      const res = await importFromStLibrary(matched);
       if (!res.ok) {
         notify("error", tf2("m26_libInvalidPack", { reason: res.errors.join("\uFF1B") }));
         return;
@@ -128589,7 +131712,7 @@ function openWorldConvergenceModal(opts) {
       const id2 = actBtn.dataset.id || "";
       const rec = await getMotherPack(id2);
       if (!rec) {
-        notify("error", tr3("\u672A\u627E\u5230\u8BE5\u6BCD\u4E16\u754C\u5305\u8BB0\u5F55\u3002", "Mother world pack not found."));
+        notify("error", tr4("\u672A\u627E\u5230\u8BE5\u6BCD\u4E16\u754C\u5305\u8BB0\u5F55\u3002", "Mother world pack not found."));
         return;
       }
       triggerDownload(exportMotherPackFilename(rec), rec.packText);
@@ -128677,6 +131800,80 @@ function openWorldConvergenceModal(opts) {
       }
       return;
     }
+    if (act === "open-pr-nle") {
+      const slotId = actBtn.dataset.slot || "";
+      const primaryLoaded = forgeMode === "midgame" ? curInfo.loaded : newPrimaryMotherId ? await ensureLoadedMotherPack(newPrimaryMotherId) : null;
+      if (!primaryLoaded) {
+        notify("warning", tr4("\u8BF7\u5148\u9009\u62E9\u6709\u6548\u7684\u4E3B\u4E16\u754C\u540E\u518D\u6253\u5F00\u5168\u5C4F PR \u5BF9\u8F68\u5DE5\u4F5C\u53F0\u3002", "Select a valid main world first."));
+        return;
+      }
+      const primaryOrigin = primaryOriginNow();
+      const clockTickVal = forgeMode === "midgame" ? curInfo.nowTick : primarySpanNow()?.denseStart ?? primaryBaseTickNow();
+      const secInputs = [];
+      for (const s of secondaryDrafts) {
+        const subLoaded = await ensureLoadedMotherPack(s.motherId);
+        if (!subLoaded) continue;
+        const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+        const spec2 = buildAlignSpec(s, primaryOrigin, subOrigin);
+        const offsetMin = computeCalendarOffsetMinutes(primaryLoaded.pack, subLoaded.pack, spec2);
+        const parsedMain = s.alignMode === "anchor_tick" ? parseFlexibleTickInput(s.anchorMainInput, primaryOrigin) : null;
+        const parsedSub = s.alignMode === "anchor_tick" ? parseFlexibleTickInput(s.anchorSubInput, subOrigin) : null;
+        const anchorMainTick = parsedMain ?? clockTickVal;
+        const anchorSubTick = parsedSub ?? anchorMainTick - offsetMin;
+        secInputs.push({
+          slotId: s.slotId,
+          label: s.label.trim() || subLoaded.pack.title,
+          colorHex: s.colorHex,
+          loaded: subLoaded,
+          linkKind: s.linkKind,
+          timeRate: computeEffectiveTimeRate(s.linkKind, s.timeRate),
+          anchorMainTick,
+          anchorSubTick,
+          segments: s.linkKind === "full_merge" ? [] : sanitizeTimeSegments(s.segments)
+        });
+      }
+      if (!secInputs.length) {
+        notify("warning", tr4("\u8BF7\u5148\u81F3\u5C11\u6DFB\u52A0 1 \u4E2A\u526F\u4E16\u754C\u3002", "Add at least one secondary world first."));
+        return;
+      }
+      const primaryLabel = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryLoaded.pack.title : newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || primaryLoaded.pack.title;
+      openWorldAlignerNle({
+        primaryLoaded,
+        primaryLabel,
+        ...forgeMode === "midgame" && curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? {
+          primaryWorldKey: curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || "main",
+          existingConvergence: curInfo.existingConv
+        } : {},
+        clockTick: clockTickVal,
+        mainSegments: sanitizeTimeSegments(mainSegments),
+        secondaries: secInputs,
+        initialSlotId: slotId,
+        onApply: (result) => {
+          mainSegments = sanitizeTimeSegments(result.mainSegments);
+          segmentClockTick = result.clockTick;
+          const pOrig = primaryOriginNow();
+          for (const out of result.secondaries) {
+            const draft = secondaryDrafts.find((d) => d.slotId === out.slotId);
+            if (!draft) continue;
+            const subLoaded = loadedPackCache.get(draft.motherId);
+            const sOrig = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
+            draft.linkKind = out.linkKind;
+            draft.timeRate = computeEffectiveTimeRate(out.linkKind, out.timeRate);
+            draft.alignMode = "anchor_tick";
+            draft.anchorMainInput = formatTickClean(out.anchorMainTick, pOrig);
+            draft.anchorSubInput = formatTickClean(out.anchorSubTick, sOrig);
+            draft.anchorMainTouched = true;
+            draft.anchorSubTouched = true;
+            draft.selectedEraClusterId = "";
+            draft.segments = out.linkKind === "full_merge" ? [] : sanitizeTimeSegments(out.segments);
+          }
+          renderForgeMain();
+          notify("success", t("m285_nleAppliedOk"));
+          schedulePreview(0);
+        }
+      });
+      return;
+    }
     if (act === "quick-align-mainplot") {
       const slotId = actBtn.dataset.slot;
       const draft = secondaryDrafts.find((s) => s.slotId === slotId);
@@ -128691,8 +131888,6 @@ function openWorldConvergenceModal(opts) {
         draft.anchorMainTouched = true;
         draft.anchorSubTouched = true;
         draft.selectedEraClusterId = "";
-        draft.dtViewMinTick = null;
-        draft.dtViewMaxTick = null;
         renderForgeMain();
         schedulePreview(0);
       }
@@ -128775,7 +131970,7 @@ function openWorldConvergenceModal(opts) {
           } catch {
           }
         }
-        const mergedLabels = secondaryDrafts.map((s) => s.label.trim() || motherPacks.find((m) => m.id === s.motherId)?.title || tr3("\u526F\u4E16\u754C", "Secondary world")).join(isEn() ? ", " : "\u3001");
+        const mergedLabels = secondaryDrafts.map((s) => s.label.trim() || motherPacks.find((m) => m.id === s.motherId)?.title || tr4("\u526F\u4E16\u754C", "Secondary world")).join(isEn2() ? ", " : "\u3001");
         const res = await engine2.applyConvergence(preview3.packText, preview3.config, {
           addedWorldKeys: preview3.addedWorldKeys,
           mergeTick: preview3.mergeTick
@@ -128888,8 +132083,6 @@ function openWorldConvergenceModal(opts) {
       draft.anchorSubInput = formatTickClean(repTick, subOrigin);
       draft.anchorSubTouched = true;
       draft.selectedEraClusterId = clusterId;
-      draft.dtViewMinTick = null;
-      draft.dtViewMaxTick = null;
       const ancInput = forgeRootEl.querySelector(
         `input[data-slot="${draft.slotId}"][data-sub-field="anchorSubInput"]`
       );
@@ -128962,8 +132155,8 @@ function openWorldConvergenceModal(opts) {
       if (titleEl) {
         const idx = secondaryDrafts.indexOf(draft);
         const meta = motherPacks.find((m) => m.id === draft.motherId);
-        const displayTitle = draft.label.trim() || meta?.title || tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`);
-        titleEl.textContent = `${tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary ${idx + 1}`)} \xB7 ${displayTitle}`;
+        const displayTitle = draft.label.trim() || meta?.title || tr4(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`);
+        titleEl.textContent = `${tr4(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary ${idx + 1}`)} \xB7 ${displayTitle}`;
       }
     } else if (field3 === "atInput") {
       draft.atInput = target.value;
@@ -128971,7 +132164,7 @@ function openWorldConvergenceModal(opts) {
       if (readoutEl) {
         const origin = primaryOriginNow();
         const parsed = parseFlexibleTickInput(draft.atInput, origin);
-        readoutEl.innerHTML = parsed !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable2(parsed, origin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
+        readoutEl.innerHTML = parsed !== null ? `<span class="m26-parse-ok">\u2713 ${esc21(formatTickReadable2(parsed, origin))}</span>` : `<span class="m26-parse-err">${esc21(tr4("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
       }
       updateDualTrackInPlace(draft);
     } else if (field3 === "dayOffset") {
@@ -129051,374 +132244,7 @@ function openWorldConvergenceModal(opts) {
     const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
     slot.innerHTML = renderDualTrackHtml(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
   }
-  function applyDualTrackZoom(draft, factor, anchorU = 0.5) {
-    const snap = dualTrackSnapshots.get(draft.slotId);
-    if (!snap) return;
-    const dt = snap.dt;
-    const curMin = dt.minTick;
-    const curMax = dt.maxTick;
-    const curSpan = Math.max(MINUTES_PER_DAY, curMax - curMin);
-    const fullSpan = Math.max(MINUTES_PER_DAY * 14, dt.fullMaxTick - dt.fullMinTick);
-    const maxAllowedSpan = Math.max(fullSpan * 1.35, curSpan * 1.5);
-    const minAllowedSpan = MINUTES_PER_DAY;
-    const nextSpan = Math.max(minAllowedSpan, Math.min(maxAllowedSpan, Math.round(curSpan * factor)));
-    const uClamped = Math.max(0, Math.min(1, anchorU));
-    const anchorTick = curMin + uClamped * curSpan;
-    draft.dtViewMinTick = Math.round(anchorTick - uClamped * nextSpan);
-    draft.dtViewMaxTick = draft.dtViewMinTick + nextSpan;
-    updateDualTrackInPlace(draft);
-  }
-  function updateDualTrackHoverAt(slotId, svg, clientX) {
-    const snap = dualTrackSnapshots.get(slotId);
-    if (!snap) return;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const u = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const dt = snap.dt;
-    const binIdx = Math.max(0, Math.min(dt.binCount - 1, Math.floor(u * dt.binCount)));
-    const bin = dt.bins[binIdx];
-    if (!bin) return;
-    const W2 = 480;
-    const step2 = W2 / dt.binCount;
-    const cx = (binIdx + 0.5) * step2;
-    const cross = svg.querySelector("[data-dt-crosshair]");
-    if (cross) {
-      cross.setAttribute("x1", cx.toFixed(2));
-      cross.setAttribute("x2", cx.toFixed(2));
-      cross.removeAttribute("hidden");
-    }
-    const hoverCol = svg.querySelector("[data-dt-hover-col]");
-    if (hoverCol) {
-      hoverCol.setAttribute("x", (binIdx * step2).toFixed(2));
-      hoverCol.setAttribute("width", step2.toFixed(2));
-      hoverCol.removeAttribute("hidden");
-    }
-    const readoutEl = forgeRootEl.querySelector(`[data-m27-dt-readout="${slotId}"]`);
-    if (readoutEl) {
-      const pDate = formatDualTrackHoverDate(bin.primarySamples[0]?.origTick ?? bin.midTick, snap.primaryOrigin);
-      const sDate = formatDualTrackHoverDate(bin.secondarySamples[0]?.origTick ?? bin.secondaryOrigMidTick, snap.subOrigin);
-      const pText = formatDualTrackBinSideText(t("m27_dualTrackPrimary"), pDate, bin.primaryCount, bin.primarySamples);
-      const sText = formatDualTrackBinSideText(tr3("\u526F\u4E16\u754C", "Secondary"), sDate, bin.secondaryCount, bin.secondarySamples);
-      readoutEl.textContent = `${pText} \uFF5C ${sText}`;
-      readoutEl.classList.add("is-hover");
-    }
-  }
-  function clearDualTrackHover(slotId, svg) {
-    const targetSvg = svg ?? forgeRootEl.querySelector(`[data-m27-dt-svg="${slotId}"]`);
-    targetSvg?.querySelector("[data-dt-crosshair]")?.setAttribute("hidden", "");
-    targetSvg?.querySelector("[data-dt-hover-col]")?.setAttribute("hidden", "");
-    const readoutEl = forgeRootEl.querySelector(`[data-m27-dt-readout="${slotId}"]`);
-    if (readoutEl) {
-      readoutEl.textContent = readoutEl.dataset.idleHint || t("m27_dtIdleHint");
-      readoutEl.classList.remove("is-hover", "is-dragging");
-    }
-  }
-  function refreshDualTrackDuringDrag(session2) {
-    const draft = secondaryDrafts.find((s) => s.slotId === session2.slotId);
-    const primaryLoaded = primaryLoadedNow();
-    const subLoaded = draft ? loadedPackCache.get(draft.motherId) ?? null : null;
-    if (!draft || !primaryLoaded || !subLoaded) return;
-    const primaryOrigin = primaryOriginNow();
-    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
-    const dt = computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin, {
-      minTick: session2.frozenMinTick,
-      maxTick: session2.frozenMaxTick
-    });
-    dualTrackSnapshots.set(draft.slotId, { dt, primaryOrigin, subOrigin });
-    session2.svg.innerHTML = renderDualTrackSvgInner(draft, dt);
-    const summaryWrap = forgeRootEl.querySelector(`[data-m27-dt-summary-wrap="${draft.slotId}"]`);
-    if (summaryWrap) summaryWrap.innerHTML = renderDualTrackSummaryHtml(dt);
-    const rateTag = forgeRootEl.querySelector(`[data-m27-dt-rate-tag="${draft.slotId}"]`);
-    if (rateTag) {
-      rateTag.hidden = dt.effectiveTimeRate === 1;
-      rateTag.textContent = formatTimeRateBadge(dt.effectiveTimeRate);
-    }
-    const alignChipEl = forgeRootEl.querySelector(`[data-slot-align-chip="${draft.slotId}"]`);
-    if (alignChipEl) alignChipEl.textContent = alignSummary(draft);
-    updateRateChipInPlace(draft);
-    updateAlignReadoutInPlace(draft);
-    const readoutEl = forgeRootEl.querySelector(`[data-m27-dt-readout="${draft.slotId}"]`);
-    if (readoutEl) {
-      const offsetStr = formatOffsetPlain(dt.offsetMinutes);
-      readoutEl.textContent = session2.kind === "rate" ? tr3(
-        `\u6B63\u5728\u62D6\u52A8\u8C03\u8282\u6D41\u901F\uFF1A${formatTimeRateBadge(dt.effectiveTimeRate)}\uFF08\u677E\u624B\u786E\u8BA4\uFF09`,
-        `Adjusting time rate: ${formatTimeRateBadge(dt.effectiveTimeRate)} (release to apply)`
-      ) : tr3(
-        `\u6B63\u5728\u62D6\u52A8\u5BF9\u9F50\uFF1A${offsetStr} \xB7 \u4E3B ${dt.overlapPrimaryEvents} \u6761 / \u526F ${dt.overlapSecondaryEvents} \u6761\u4EA4\u6C47`,
-        `Dragging alignment: ${offsetStr} \xB7 ${dt.overlapPrimaryEvents} main / ${dt.overlapSecondaryEvents} secondary overlap`
-      );
-      readoutEl.classList.add("is-dragging");
-    }
-  }
-  function applyDragFrame(session2) {
-    const draft = secondaryDrafts.find((s) => s.slotId === session2.slotId);
-    const primaryLoaded = primaryLoadedNow();
-    const subLoaded = draft ? loadedPackCache.get(draft.motherId) ?? null : null;
-    if (!draft || !primaryLoaded || !subLoaded) return;
-    const primaryOrigin = primaryOriginNow();
-    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
-    const dx = session2.lastClientX - session2.startClientX;
-    if (!session2.moved && Math.abs(dx) < 2) return;
-    session2.moved = true;
-    const frozenSpan = Math.max(MINUTES_PER_DAY, session2.frozenMaxTick - session2.frozenMinTick);
-    if (session2.kind === "shift") {
-      const deltaTicksRaw = dx / Math.max(1, session2.rectWidth) * frozenSpan;
-      const snapStep = frozenSpan >= 14 * MINUTES_PER_DAY ? MINUTES_PER_DAY : frozenSpan >= 2 * MINUTES_PER_DAY ? 60 : 15;
-      const deltaTicks = Math.round(deltaTicksRaw / snapStep) * snapStep;
-      if (session2.startAlignMode === "day_offset") {
-        const nextOffset = session2.startOffsetMin + Math.round(deltaTicks * session2.startRate);
-        draft.dayOffset = Math.round(nextOffset / MINUTES_PER_DAY);
-        const dayInput = forgeRootEl.querySelector(
-          `input[data-slot="${draft.slotId}"][data-sub-field="dayOffset"]`
-        );
-        if (dayInput) dayInput.value = String(draft.dayOffset);
-      } else {
-        if (draft.alignMode !== "anchor_tick") {
-          draft.alignMode = "anchor_tick";
-          session2.promotedFromSameOrigin = true;
-          const choiceBtns = forgeRootEl.querySelectorAll(
-            `[data-slot="${draft.slotId}"][data-sub-choice="alignMode"]`
-          );
-          for (const b of choiceBtns) {
-            const on = b.dataset.val === "anchor_tick";
-            b.classList.toggle("is-selected", on);
-            b.setAttribute("aria-pressed", String(on));
-          }
-          const warnEl = forgeRootEl.querySelector(`[data-m27-era-warn="${draft.slotId}"]`);
-          if (warnEl) warnEl.hidden = true;
-        }
-        const nextSubTick = session2.startAnchorSubTick - Math.round(deltaTicks * session2.startRate);
-        draft.anchorMainInput = formatTickClean(session2.startAnchorMainTick, primaryOrigin);
-        draft.anchorSubInput = formatTickClean(nextSubTick, subOrigin);
-        draft.anchorMainTouched = true;
-        draft.anchorSubTouched = true;
-        draft.selectedEraClusterId = "";
-        const ancMainEl = forgeRootEl.querySelector(
-          `input[data-slot="${draft.slotId}"][data-sub-field="anchorMainInput"]`
-        );
-        if (ancMainEl) ancMainEl.value = draft.anchorMainInput;
-        const ancSubEl = forgeRootEl.querySelector(
-          `input[data-slot="${draft.slotId}"][data-sub-field="anchorSubInput"]`
-        );
-        if (ancSubEl) ancSubEl.value = draft.anchorSubInput;
-        const clusterSel = forgeRootEl.querySelector(
-          `select[data-m26-act="pick-era-cluster"][data-slot="${draft.slotId}"]`
-        );
-        if (clusterSel) clusterSel.value = "";
-      }
-      refreshDualTrackDuringDrag(session2);
-      return;
-    }
-    if (draft.linkKind === "full_merge") return;
-    const uNow = (session2.lastClientX - session2.rectLeft) / Math.max(1, session2.rectWidth);
-    const targetRightTick = session2.frozenMinTick + uNow * frozenSpan;
-    const desiredSpan = targetRightTick - session2.startPivot;
-    const safeOrigSpan = Math.max(MINUTES_PER_DAY, session2.origSubRightSpan);
-    const minDesired = Math.max(60, safeOrigSpan / 10);
-    const clampedDesired = Math.max(minDesired, desiredSpan);
-    const rawRate = safeOrigSpan / clampedDesired;
-    const steppedRate = Math.round(Math.max(0.1, Math.min(10, rawRate)) * 10) / 10;
-    const effRate = computeEffectiveTimeRate(draft.linkKind, steppedRate);
-    draft.timeRate = effRate;
-    const rateInput = forgeRootEl.querySelector(
-      `input[data-slot="${draft.slotId}"][data-sub-field="timeRate"]`
-    );
-    if (rateInput) rateInput.value = String(effRate);
-    refreshDualTrackDuringDrag(session2);
-  }
-  function finishDualTrackDrag(session2) {
-    if (session2.rafId !== null) {
-      cancelAnimationFrame(session2.rafId);
-      session2.rafId = null;
-    }
-    applyDragFrame(session2);
-    session2.svg.classList.remove("is-dragging-shift", "is-dragging-rate");
-    try {
-      session2.svg.releasePointerCapture?.(session2.pointerId);
-    } catch {
-    }
-    activeDtDrag = null;
-    const draft = secondaryDrafts.find((s) => s.slotId === session2.slotId);
-    if (!draft) return;
-    if (!session2.moved) {
-      clearDualTrackHover(draft.slotId, session2.svg);
-      return;
-    }
-    if (session2.promotedFromSameOrigin) {
-      renderForgeMain();
-    } else {
-      updateDualTrackInPlace(draft);
-    }
-    schedulePreview(220);
-  }
-  forgeRootEl.addEventListener("click", (ev) => {
-    const target = ev.target;
-    if (!target) return;
-    const viewBtn = target.closest("[data-m27-dt-view]");
-    if (viewBtn) {
-      const slotId = viewBtn.dataset.slot;
-      const mode = viewBtn.dataset.m27DtView;
-      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
-      if (draft && (mode === "focus_mainline" || mode === "full_span")) {
-        draft.dtViewMode = mode;
-        draft.dtViewMinTick = null;
-        draft.dtViewMaxTick = null;
-        updateDualTrackInPlace(draft);
-      }
-      return;
-    }
-    const zoomBtn = target.closest("[data-m27-dt-zoom]");
-    if (zoomBtn) {
-      const slotId = zoomBtn.dataset.slot;
-      const act = zoomBtn.dataset.m27DtZoom;
-      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
-      if (!draft) return;
-      if (act === "reset") {
-        draft.dtViewMinTick = null;
-        draft.dtViewMaxTick = null;
-        updateDualTrackInPlace(draft);
-      } else if (act === "in") {
-        applyDualTrackZoom(draft, 0.65, 0.5);
-      } else if (act === "out") {
-        applyDualTrackZoom(draft, 1.5, 0.5);
-      }
-    }
-  });
-  forgeRootEl.addEventListener("wheel", (ev) => {
-    const target = ev.target;
-    const svg = target?.closest?.("[data-m27-dt-svg]");
-    if (!svg) return;
-    const slotId = svg.dataset.m27DtSvg;
-    const draft = slotId ? secondaryDrafts.find((s) => s.slotId === slotId) : void 0;
-    if (!draft) return;
-    ev.preventDefault();
-    const rect = svg.getBoundingClientRect();
-    const anchorU = rect.width > 0 ? Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) : 0.5;
-    applyDualTrackZoom(draft, ev.deltaY < 0 ? 0.78 : 1.28, anchorU);
-  }, { passive: false });
-  forgeRootEl.addEventListener("pointerdown", (ev) => {
-    if (ev.button !== 0) return;
-    const target = ev.target;
-    const dragEl = target?.closest?.("[data-dt-drag]");
-    if (!dragEl) return;
-    const kind = dragEl.getAttribute("data-dt-drag");
-    const slotId = dragEl.getAttribute("data-slot") || "";
-    if (kind !== "shift" && kind !== "rate" || !slotId) return;
-    const draft = secondaryDrafts.find((s) => s.slotId === slotId);
-    const svg = dragEl.closest("[data-m27-dt-svg]");
-    const snap = dualTrackSnapshots.get(slotId);
-    if (!draft || !svg || !snap) return;
-    if (kind === "rate" && draft.linkKind === "full_merge") return;
-    ev.preventDefault();
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const dt = snap.dt;
-    let startAnchorMainTick;
-    let startAnchorSubTick;
-    if (draft.alignMode === "anchor_tick") {
-      const parsedMain = parseFlexibleTickInput(draft.anchorMainInput, snap.primaryOrigin);
-      const parsedSub = parseFlexibleTickInput(draft.anchorSubInput, snap.subOrigin);
-      startAnchorMainTick = parsedMain ?? dt.anchorPivot;
-      startAnchorSubTick = parsedSub ?? startAnchorMainTick - dt.offsetMinutes;
-    } else {
-      const pSpan = primarySpanNow();
-      startAnchorMainTick = forgeMode === "midgame" ? curInfo.nowTick : pSpan?.denseStart ?? pSpan?.coverageStart ?? primaryBaseTickNow();
-      startAnchorSubTick = startAnchorMainTick - dt.offsetMinutes;
-    }
-    let origSubRightSpan = 0;
-    if (kind === "rate") {
-      const origEnd = dt.secondaryOrigDenseSpan?.[1] ?? null;
-      if (origEnd !== null) {
-        origSubRightSpan = origEnd + dt.offsetMinutes - dt.anchorPivot;
-      }
-      if (origSubRightSpan <= MINUTES_PER_DAY) {
-        const alignedRight = dt.secondaryDenseAlignedSpan?.[1] ?? dt.secondaryAlignedSpan?.[1] ?? dt.anchorPivot + 365 * MINUTES_PER_DAY;
-        origSubRightSpan = Math.max(
-          MINUTES_PER_DAY * 30,
-          Math.round((alignedRight - dt.anchorPivot) * dt.effectiveTimeRate)
-        );
-      }
-    }
-    const session2 = {
-      kind,
-      slotId,
-      pointerId: ev.pointerId,
-      svg,
-      rectLeft: rect.left,
-      rectWidth: rect.width,
-      startClientX: ev.clientX,
-      lastClientX: ev.clientX,
-      moved: false,
-      frozenMinTick: dt.minTick,
-      frozenMaxTick: dt.maxTick,
-      startOffsetMin: dt.offsetMinutes,
-      startRate: dt.effectiveTimeRate,
-      startPivot: dt.anchorPivot,
-      startAlignMode: draft.alignMode,
-      promotedFromSameOrigin: false,
-      startAnchorMainTick,
-      startAnchorSubTick,
-      origSubRightSpan,
-      rafId: null
-    };
-    activeDtDrag = session2;
-    svg.classList.add(kind === "rate" ? "is-dragging-rate" : "is-dragging-shift");
-    try {
-      svg.setPointerCapture?.(ev.pointerId);
-    } catch {
-    }
-  });
-  forgeRootEl.addEventListener("pointermove", (ev) => {
-    if (activeDtDrag) {
-      activeDtDrag.lastClientX = ev.clientX;
-      if (activeDtDrag.rafId === null) {
-        const s = activeDtDrag;
-        s.rafId = requestAnimationFrame(() => {
-          s.rafId = null;
-          if (activeDtDrag === s) applyDragFrame(s);
-        });
-      }
-      return;
-    }
-    const target = ev.target;
-    const svg = target?.closest?.("[data-m27-dt-svg]");
-    if (!svg) return;
-    const slotId = svg.dataset.m27DtSvg;
-    if (slotId) updateDualTrackHoverAt(slotId, svg, ev.clientX);
-  });
-  forgeRootEl.addEventListener("pointerleave", (ev) => {
-    if (activeDtDrag) return;
-    const target = ev.target;
-    const svg = target?.closest?.("[data-m27-dt-svg]");
-    if (!svg) return;
-    const slotId = svg.dataset.m27DtSvg;
-    if (slotId) clearDualTrackHover(slotId, svg);
-  }, true);
-  onWindowDtMove = (ev) => {
-    if (!activeDtDrag) return;
-    activeDtDrag.lastClientX = ev.clientX;
-    if (activeDtDrag.rafId === null) {
-      const s = activeDtDrag;
-      s.rafId = requestAnimationFrame(() => {
-        s.rafId = null;
-        if (activeDtDrag === s) applyDragFrame(s);
-      });
-    }
-  };
-  onWindowDtEnd = (ev) => {
-    if (!activeDtDrag) return;
-    activeDtDrag.lastClientX = ev.clientX;
-    finishDualTrackDrag(activeDtDrag);
-  };
-  cancelActiveDtDrag = () => {
-    if (activeDtDrag?.rafId !== null && activeDtDrag?.rafId !== void 0) {
-      cancelAnimationFrame(activeDtDrag.rafId);
-    }
-    activeDtDrag = null;
-  };
-  window.addEventListener("pointermove", onWindowDtMove);
-  window.addEventListener("pointerup", onWindowDtEnd);
-  window.addEventListener("pointercancel", onWindowDtEnd);
+  mountWorkspaceNav(backdrop.querySelector(".ce-ws-slot"), "convergence");
   document.body.appendChild(backdrop);
   promoteTopLayer(backdrop, { reappendFallback: true });
   renderTabs();
@@ -129458,7 +132284,7 @@ function openWorldConvergenceModal(opts) {
 var DIALOG_ID = "ce-vector-recall";
 var UNSUPPORTED_DIMS_NOTE = "\u5F53\u524D\u9884\u8BBE\u81EA\u52A8\u7701\u7565 dimensions \u5B57\u6BB5\uFF0C\u907F\u514D\u63A5\u53E3\u62A5 400";
 var activeLeave = null;
-function esc21(value) {
+function esc22(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function setHidden(el, hide) {
@@ -129601,10 +132427,10 @@ function renderTelemetryHtml(t2, apiKey) {
   if (clock) metaParts.push(clock);
   const cleanDetail = t2.detail ? sanitizeUiErrorDetail(t2.detail, apiKey) : "";
   return `<div class="vr-telemetry-head">
-    <span class="vr-telemetry-badge ${stateClass}">${esc21(stateLabel)}</span>
-    <strong>${esc21(t2.summary)}</strong>
+    <span class="vr-telemetry-badge ${stateClass}">${esc22(stateLabel)}</span>
+    <strong>${esc22(t2.summary)}</strong>
   </div>
-  <div class="vr-telemetry-meta">${esc21(metaParts.join(" \xB7 "))}</div>${cleanDetail ? `<small class="vr-telemetry-detail">${esc21(cleanDetail)}</small>` : ""}`;
+  <div class="vr-telemetry-meta">${esc22(metaParts.join(" \xB7 "))}</div>${cleanDetail ? `<small class="vr-telemetry-detail">${esc22(cleanDetail)}</small>` : ""}`;
 }
 function leaveVectorRecall() {
   cancelCampaignBackfill();
@@ -129636,7 +132462,7 @@ async function openVectorRecallDialog(deps) {
   );
   let activePreset = getVectorPreset(draft.presetId);
   const presetOptionsHtml = VECTOR_PRESETS.map(
-    (p) => `<option value="${esc21(p.id)}"${p.id === draft.presetId ? " selected" : ""}>${esc21(p.label)}</option>`
+    (p) => `<option value="${esc22(p.id)}"${p.id === draft.presetId ? " selected" : ""}>${esc22(p.label)}</option>`
   ).join("");
   const allowDimsInit = supportsPresetDimensions(activePreset);
   const dimsInitVal = allowDimsInit && draft.dimensions != null ? String(draft.dimensions) : "";
@@ -129662,7 +132488,7 @@ async function openVectorRecallDialog(deps) {
         <div class="vr-field">
           <label for="vr-preset">\u5411\u91CF\u670D\u52A1\u5546\u9884\u8BBE</label>
           <select id="vr-preset" aria-label="\u5411\u91CF\u670D\u52A1\u5546\u9884\u8BBE">${presetOptionsHtml}</select>
-          <small id="vr-preset-note">${esc21(activePreset.note)}</small>
+          <small id="vr-preset-note">${esc22(activePreset.note)}</small>
         </div>
         <div class="vr-field">
           <label for="vr-url">\u63A5\u53E3\u5730\u5740\uFF08Embeddings URL\uFF09</label>
@@ -130109,10 +132935,10 @@ async function openVectorRecallDialog(deps) {
             const info = describeProbeError(res.code);
             const safeHint = sanitizeUiErrorDetail(res.hint || info.fallbackHint, apiKey);
             const safeDetail = sanitizeUiErrorDetail(res.message, apiKey);
-            testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc21(res.code)}" role="alert">
-              <strong>${esc21(info.title)}</strong>
-              <p>${esc21(safeHint || info.fallbackHint)}</p>
-              <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc21(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
+            testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc22(res.code)}" role="alert">
+              <strong>${esc22(info.title)}</strong>
+              <p>${esc22(safeHint || info.fallbackHint)}</p>
+              <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc22(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
             </div>`;
           }
         } catch (err) {
@@ -130123,9 +132949,9 @@ async function openVectorRecallDialog(deps) {
             apiKey
           );
           testResultEl.innerHTML = `<div class="vr-err-card" data-err-code="cors_or_network" role="alert">
-            <strong>${esc21(info.title)}</strong>
-            <p>${esc21(info.fallbackHint)}</p>
-            <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc21(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
+            <strong>${esc22(info.title)}</strong>
+            <p>${esc22(info.fallbackHint)}</p>
+            <details><summary>\u67E5\u770B\u8131\u654F\u8BCA\u65AD\u8BE6\u60C5</summary><pre>${esc22(safeDetail || "\u65E0\u9644\u52A0\u8BCA\u65AD\u4FE1\u606F\u3002")}</pre></details>
           </div>`;
         } finally {
           if (probeAc === ac) {
@@ -130241,7 +133067,7 @@ async function openVectorRecallDialog(deps) {
 // src/hosts/sillytavern/task-preset-ui.ts
 var DIALOG_ID2 = "ce-task-preset";
 var activeLeave2 = null;
-function esc22(value) {
+function esc23(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function setHidden2(el, hide) {
@@ -130315,10 +133141,10 @@ function openTaskPresetDialog(host2) {
   const groupsHtml = TASK_PRESET_GROUPS.map((g) => {
     const info = TASK_PRESET_GROUP_LABELS[g];
     return `<label class="tp-group-item">
-      <input type="checkbox" data-tp-group="${esc22(g)}"${groups3.has(g) ? " checked" : ""}>
+      <input type="checkbox" data-tp-group="${esc23(g)}"${groups3.has(g) ? " checked" : ""}>
       <span class="tp-group-text">
-        <b>${esc22(info.label)}</b>
-        <small>${esc22(info.hint)}</small>
+        <b>${esc23(info.label)}</b>
+        <small>${esc23(info.hint)}</small>
       </span>
     </label>`;
   }).join("");
@@ -130361,7 +133187,7 @@ function openTaskPresetDialog(host2) {
       <input type="file" id="tp-file" accept=".json,application/json" hidden>
       <div class="tp-import-row">
         <button type="button" class="tp-btn" data-tp="import-json">\u5BFC\u5165\u9152\u9986\u9884\u8BBE\uFF08.json\uFF09</button>
-        <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc22(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
+        <span id="tp-source-badge" class="tp-source-badge"${sourceName2 ? "" : " hidden"}>${sourceName2 ? esc23(`\u6765\u6E90\uFF1A${sourceName2}`) : ""}</span>
       </div>
       <small class="tp-helper">\u7EAF\u672C\u5730\u8BFB\u53D6\uFF0C\u81EA\u52A8\u5FFD\u7565\u6269\u5C55\u914D\u7F6E\uFF08extensions\uFF09/ \u811A\u672C / \u5BC6\u94A5\u4E0E\u5185\u7F6E\u5360\u4F4D\u7B26\uFF0C\u52FE\u9009\u786E\u8BA4\u540E\u518D\u586B\u5165\u4E0B\u65B9\u3002</small>
       <div id="tp-import-preview" class="tp-import-preview" hidden>
@@ -130500,13 +133326,13 @@ function openTaskPresetDialog(host2) {
       entryListEl.innerHTML = parsed.entries.map((e) => {
         const riskyClass = e.risks.length ? " is-risky" : "";
         const disabledPill = !e.presetEnabled ? '<span class="tp-pill tp-disabled-pill">\u9884\u8BBE\u672A\u542F\u7528</span>' : "";
-        const riskBadges = e.risks.length ? `<span class="tp-entry-risks">${e.risks.map((r) => `<span class="tp-risk-badge">${esc22(r)}</span>`).join("")}</span>` : "";
+        const riskBadges = e.risks.length ? `<span class="tp-entry-risks">${e.risks.map((r) => `<span class="tp-risk-badge">${esc23(r)}</span>`).join("")}</span>` : "";
         return `<label class="tp-entry-row${riskyClass}">
-            <input type="checkbox" data-tp-entry="${esc22(e.identifier)}"${e.checkedByDefault ? " checked" : ""}>
+            <input type="checkbox" data-tp-entry="${esc23(e.identifier)}"${e.checkedByDefault ? " checked" : ""}>
             <span class="tp-entry-body">
               <span class="tp-entry-top">
-                <strong class="tp-entry-name">${esc22(e.name)}</strong>
-                <span class="tp-pill tp-role-pill">${esc22(e.role)}</span>
+                <strong class="tp-entry-name">${esc23(e.name)}</strong>
+                <span class="tp-pill tp-role-pill">${esc23(e.role)}</span>
                 <span class="tp-pill tp-chars-pill">${e.cleanedText.length} \u5B57</span>
                 ${disabledPill}
               </span>
@@ -131584,11 +134410,11 @@ var assetStyle = `
 `;
 
 // src/hosts/sillytavern/asset-ui.ts
-var esc23 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc24 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var types = { person: "\u4EBA\u7269", organization: "\u7EC4\u7EC7", place: "\u5730\u70B9" };
 var tabs = ["\u7269\u54C1", "\u88C5\u5907", "\u8D26\u6237", "\u501F\u8D37", "\u6D41\u6C34"];
-var btn6 = (code, text2, cls = "") => `<button type="button" class="${cls}" data-asset="${esc23(code)}">${esc23(text2)}</button>`;
-var option3 = (id2, label4, selected = false) => `<option value="${esc23(id2)}" ${selected ? "selected" : ""}>${esc23(label4)}</option>`;
+var btn6 = (code, text2, cls = "") => `<button type="button" class="${cls}" data-asset="${esc24(code)}">${esc24(text2)}</button>`;
+var option3 = (id2, label4, selected = false) => `<option value="${esc24(id2)}" ${selected ? "selected" : ""}>${esc24(label4)}</option>`;
 var title = (a) => a.name + " \xB7 " + (a.player ? "\u73A9\u5BB6" : (a.local ? "\u672C\u5C40" : "\u539F\u4F5C") + (types[a.kind] || ""));
 var MONEY_ONLY_OPS = [
   "open",
@@ -131742,8 +134568,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const source = draft.entries.find((e) => e.messageId === b.anchor.messageId && e.variantId === b.anchor.variantId);
     return source && source.contentHash !== b.anchor.contentHash ? [{ id: b.id, batch: i + 1, source }] : [];
   });
-  const warnings = () => s.issues.map((m) => '<div class="as-warn">' + esc23(m) + "</div>").join("") + rechecks.map(
-    ({ id: id2, batch, source }) => "<details><summary>\u6838\u5BF9\u7B2C " + batch + " \u6279 \xB7 #" + source.index + ' \u5F53\u524D\u539F\u6587</summary><article class="as-line">' + esc23(source.text) + "</article>" + btn6("recheck:" + id2, "\u9884\u6F14\u6062\u590D\u7B2C " + batch + " \u6279") + "</details>"
+  const warnings = () => s.issues.map((m) => '<div class="as-warn">' + esc24(m) + "</div>").join("") + rechecks.map(
+    ({ id: id2, batch, source }) => "<details><summary>\u6838\u5BF9\u7B2C " + batch + " \u6279 \xB7 #" + source.index + ' \u5F53\u524D\u539F\u6587</summary><article class="as-line">' + esc24(source.text) + "</article>" + btn6("recheck:" + id2, "\u9884\u6F14\u6062\u590D\u7B2C " + batch + " \u6279") + "</details>"
   ).join("") + (s.inactive ? '<div class="quiet">\u5176\u4ED6\u56DE\u590D\u6216\u5DF2\u79FB\u9664\u697C\u5C42\u7684 ' + s.inactive + " \u6279\u8BB0\u5F55\u672A\u8BA1\u5165\u3002</div>" : "");
   const rootEl = (q) => root.querySelector(q);
   const inv = () => s.items.filter((x) => [x.owner, x.holder].includes(view.actor));
@@ -131757,8 +134583,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
   const history2 = () => s.history.filter((x) => x.people.includes(view.actor)).reverse();
   const blocked2 = (action3, hid) => isActionBlockedByBridge(action3, s, bridge, view.actor, player, hid);
   const picker = (name4, label4, list2, optional = false) => `<label>${label4}<select name="${name4}" aria-label="${label4}" ${optional ? "" : "required"}>${list2 || '<option value="">\u6682\u65E0\u53EF\u9009\u9879</option>'}</select></label>`;
-  const input2 = (k, label4, placeholder2 = "", value = "", optional = false, mode = "text") => `<label>${label4}<input name="${k}" aria-label="${label4}" inputmode="${mode}" autocomplete="off" maxlength="${k === "note" ? 300 : k === "terms" ? 200 : 100}" placeholder="${placeholder2}" value="${esc23(value)}" ${optional ? "" : "required"}></label>`;
-  const record = (heading2, body2, action3 = "", tag3 = "") => `<article class="as-line"><div class="row spread"><b>${esc23(heading2)}</b><span class="accent as-num">${esc23(tag3)}</span></div><div class="as-sub">${esc23(body2)}</div>${action3 ? '<div class="row">' + action3 + "</div>" : ""}</article>`;
+  const input2 = (k, label4, placeholder2 = "", value = "", optional = false, mode = "text") => `<label>${label4}<input name="${k}" aria-label="${label4}" inputmode="${mode}" autocomplete="off" maxlength="${k === "note" ? 300 : k === "terms" ? 200 : 100}" placeholder="${placeholder2}" value="${esc24(value)}" ${optional ? "" : "required"}></label>`;
+  const record = (heading2, body2, action3 = "", tag3 = "") => `<article class="as-line"><div class="row spread"><b>${esc24(heading2)}</b><span class="accent as-num">${esc24(tag3)}</span></div><div class="as-sub">${esc24(body2)}</div>${action3 ? '<div class="row">' + action3 + "</div>" : ""}</article>`;
   const debtOptionLabel = (d) => {
     const p = debtParties(s, d, who);
     return `${p.borrowerName} \u6B20 ${p.lenderName}${p.isExternal ? "\uFF08\u5916\u90E8\uFF09" : ""} \xB7 \u5F85\u8FD8 ${amountText(d.remaining)}${p.currency ? " " + p.currency : ""}`;
@@ -131787,19 +134613,19 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const reasonText = h.reason ? `\u4E8B\u7531\uFF1A${h.reason}` : "";
     const subParts = [sourceText, reasonText].filter(Boolean);
     const canCancelInline = cancelHoldId === h.id;
-    const cancelInline = canCancelInline ? `<div class="as-hold-cancel-inline" data-hold-cancel-box="${esc23(h.id)}">
-          <input type="text" data-hold-cancel-reason="${esc23(h.id)}" maxlength="100" autocomplete="off" placeholder="\u9000\u56DE\u539F\u56E0\uFF08\u9009\u586B\uFF09" aria-label="\u9000\u56DE\u539F\u56E0">
+    const cancelInline = canCancelInline ? `<div class="as-hold-cancel-inline" data-hold-cancel-box="${esc24(h.id)}">
+          <input type="text" data-hold-cancel-reason="${esc24(h.id)}" maxlength="100" autocomplete="off" placeholder="\u9000\u56DE\u539F\u56E0\uFF08\u9009\u586B\uFF09" aria-label="\u9000\u56DE\u539F\u56E0">
           ${btn6("hold-cancel-go:" + h.id, "\u9884\u6F14\u9000\u56DE", "warm")}
           ${btn6("hold-cancel-close:" + h.id, "\u53D6\u6D88")}
         </div>` : "";
     const settleDisabled = blocked2("settle_hold", h.id);
     const cancelDisabled = blocked2("cancel_hold", h.id);
-    const settleBtn = `<button type="button" class="pill as-hold-settle" data-asset="${esc23("hold-settle:" + h.id)}" ${settleDisabled ? "disabled" : ""}>\u7B7E\u6536\u6210\u4EA4</button>`;
-    const rejectBtn = `<button type="button" class="pill as-caution" data-asset="${esc23("hold-cancel-toggle:" + h.id)}" ${cancelDisabled ? "disabled" : ""}>\u62D2\u6536\u9000\u56DE</button>`;
-    return `<article class="as-hold-card" data-hold-id="${esc23(h.id)}">
-      <div class="row spread"><div class="as-head-wrap">${badge}<strong class="as-num">${esc23(amount4)}</strong></div></div>
-      <div class="as-sub"><span class="as-head-wrap"><span>${esc23(who(h.owner))} \u2192 ${esc23(recip.label)}</span>${extBadge}</span></div>
-      ${subParts.length ? `<div class="as-sub">${esc23(subParts.join(" \xB7 "))}</div>` : ""}
+    const settleBtn = `<button type="button" class="pill as-hold-settle" data-asset="${esc24("hold-settle:" + h.id)}" ${settleDisabled ? "disabled" : ""}>\u7B7E\u6536\u6210\u4EA4</button>`;
+    const rejectBtn = `<button type="button" class="pill as-caution" data-asset="${esc24("hold-cancel-toggle:" + h.id)}" ${cancelDisabled ? "disabled" : ""}>\u62D2\u6536\u9000\u56DE</button>`;
+    return `<article class="as-hold-card" data-hold-id="${esc24(h.id)}">
+      <div class="row spread"><div class="as-head-wrap">${badge}<strong class="as-num">${esc24(amount4)}</strong></div></div>
+      <div class="as-sub"><span class="as-head-wrap"><span>${esc24(who(h.owner))} \u2192 ${esc24(recip.label)}</span>${extBadge}</span></div>
+      ${subParts.length ? `<div class="as-sub">${esc24(subParts.join(" \xB7 "))}</div>` : ""}
       <div class="row">${settleBtn}${rejectBtn}</div>
       ${cancelInline}
     </article>`;
@@ -131889,8 +134715,8 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const preview3 = selectInitVarOps(p.candidates, selected);
     const sources2 = [...new Set(p.candidates.map((c) => c.source))];
     const blockedCount = p.candidates.filter((c) => c.blockedByBridge).length;
-    const bridgeBanner = p.bridgeNotice || blockedCount > 0 ? `<div class="as-initvar-bridge" role="note"><b>\u7531\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4 \xB7 \u5DF2\u81EA\u52A8\u8DF3\u8FC7${blockedCount ? ` ${blockedCount} \u9879` : ""}</b><p>${esc23(p.bridgeNotice || "\u53D7\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4\u7684\u9879\u76EE\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u3002")}\u53EF\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p></div>` : "";
-    const warnHtml = p.warnings.length ? `<div class="as-warn">${p.warnings.map((w) => esc23(w)).join("<br>")}</div>` : "";
+    const bridgeBanner = p.bridgeNotice || blockedCount > 0 ? `<div class="as-initvar-bridge" role="note"><b>\u7531\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4 \xB7 \u5DF2\u81EA\u52A8\u8DF3\u8FC7${blockedCount ? ` ${blockedCount} \u9879` : ""}</b><p>${esc24(p.bridgeNotice || "\u53D7\u539F\u5361\u53D8\u91CF\u6865\u63A5\u7EF4\u62A4\u7684\u9879\u76EE\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u3002")}\u53EF\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p></div>` : "";
+    const warnHtml = p.warnings.length ? `<div class="as-warn">${p.warnings.map((w) => esc24(w)).join("<br>")}</div>` : "";
     const groupHtml = INITVAR_GROUPS.map(({ kind: kind2, label: label4 }) => {
       const items3 = p.candidates.filter((c) => c.kind === kind2);
       if (!items3.length) return "";
@@ -131905,25 +134731,25 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
           c.autoForDebt ? '<span class="as-pill-auto">\u503A\u52A1\u914D\u5957\u8D26\u6237</span>' : ""
         ].filter(Boolean).join("");
         return `<label class="as-initvar-item" data-blocked="${c.blockedByBridge ? "yes" : "no"}">
-              <input type="checkbox" data-initvar-id="${esc23(c.id)}" ${isChecked ? "checked" : ""} ${c.blockedByBridge ? "disabled" : ""}>
+              <input type="checkbox" data-initvar-id="${esc24(c.id)}" ${isChecked ? "checked" : ""} ${c.blockedByBridge ? "disabled" : ""}>
               <span class="as-initvar-item-main">
-                <span class="as-initvar-item-head"><b>${esc23(c.label)}</b>${pills}</span>
-                <span class="as-sub">${esc23(c.detail)}</span>
-                <span class="quiet">${esc23(c.source)}${c.warning ? " \xB7 " + esc23(c.warning) : ""}</span>
+                <span class="as-initvar-item-head"><b>${esc24(c.label)}</b>${pills}</span>
+                <span class="as-sub">${esc24(c.detail)}</span>
+                <span class="quiet">${esc24(c.source)}${c.warning ? " \xB7 " + esc24(c.warning) : ""}</span>
               </span>
             </label>`;
       }).join("")}
       </div>`;
     }).join("");
     const extraOpsNote = preview3.ops.length > preview3.selectedCandidateIds.length ? `\uFF08\u542B\u81EA\u52A8\u5F00\u6237\uFF0C\u5171 ${preview3.ops.length} \u7B14\uFF09` : "";
-    const capWarn = preview3.warnings.length ? `<div class="as-warn" data-initvar-warn>${esc23(preview3.warnings.join("\uFF1B"))}</div>` : '<div class="as-warn" data-initvar-warn hidden></div>';
+    const capWarn = preview3.warnings.length ? `<div class="as-warn" data-initvar-warn>${esc24(preview3.warnings.join("\uFF1B"))}</div>` : '<div class="as-warn" data-initvar-warn hidden></div>';
     return `<section class="as-initvar-panel" aria-label="\u4ECE InitVar \u5BFC\u5165\u5F00\u5C40\u521D\u59CB\u8D44\u4EA7">
       <div class="as-initvar-head">
         <div>
           <h3>\u4ECE [InitVar] \u5BFC\u5165\u5F00\u5C40\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\u9884\u6F14\uFF09</h3>
           <div class="as-initvar-meta">
-            <span class="as-badge-actor">${esc23(title(actor()))}</span>
-            <span>\u6765\u6E90\uFF1A${esc23(sources2.slice(0, 3).join(" \xB7 "))}${sources2.length > 3 ? ` \u7B49 ${sources2.length} \u5904` : ""}</span>
+            <span class="as-badge-actor">${esc24(title(actor()))}</span>
+            <span>\u6765\u6E90\uFF1A${esc24(sources2.slice(0, 3).join(" \xB7 "))}${sources2.length > 3 ? ` \u7B49 ${sources2.length} \u5904` : ""}</span>
           </div>
         </div>
         ${btn6("initvar-close", "\u8FD4\u56DE\u5217\u8868", "pill")}
@@ -131931,7 +134757,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       ${bridgeBanner}
       ${warnHtml}
       <div class="as-initvar-bar">
-        <span class="as-initvar-count" data-initvar-count>\u5DF2\u9009 ${preview3.selectedCandidateIds.length} / ${INITVAR_LIMITS.maxBatchOps} \u9879${esc23(extraOpsNote)}</span>
+        <span class="as-initvar-count" data-initvar-count>\u5DF2\u9009 ${preview3.selectedCandidateIds.length} / ${INITVAR_LIMITS.maxBatchOps} \u9879${esc24(extraOpsNote)}</span>
         <div class="row">
           ${btn6("initvar-preset:recommended", "\u63A8\u8350\u9879", "pill")}
           ${btn6("initvar-preset:all", "\u5168\u9009\u53EF\u5BFC\u5165", "pill")}
@@ -132029,10 +134855,10 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         const heading2 = isLender ? "\u501F\u51FA\u7ED9 " + p.borrowerName : "\u5411 " + p.lenderName + " \u501F\u5165";
         const accountLine = fromAcc && toAcc ? `${toAcc.name} \u2192 ${fromAcc.name}` : fromAcc ? `\u51FA\u501F\u8D26\u6237\uFF1A${fromAcc.name} \u2192 ${p.borrowerName}` : toAcc ? `\u5165\u8D26\u8D26\u6237\uFF1A${toAcc.name} \u2190 ${p.lenderName}` : `${p.borrowerName} \u2192 ${p.lenderName}`;
         const extBadge = p.isExternal ? '<span class="as-badge-ext">\u5916\u90E8\u5BF9\u8C61</span>' : "";
-        const termsHtml = d.terms ? `<div class="as-terms">${esc23(d.terms)}</div>` : "";
+        const termsHtml = d.terms ? `<div class="as-terms">${esc24(d.terms)}</div>` : "";
         const tag3 = "\u5F85\u8FD8 " + amountText(d.remaining) + (p.currency ? " " + p.currency : "");
         const acts = btn6("repay:" + d.id, "\u8FD8\u6B3E", "pill") + btn6("forgive:" + d.id, "\u51CF\u514D / \u6838\u9500", "pill as-caution");
-        return `<article class="as-line"><div class="row spread"><div class="as-head-wrap"><b>${esc23(heading2)}</b>${extBadge}</div><span class="accent as-num">${esc23(tag3)}</span></div><div class="as-sub">${esc23(accountLine)}</div>${termsHtml}<div class="row">${acts}</div></article>`;
+        return `<article class="as-line"><div class="row spread"><div class="as-head-wrap"><b>${esc24(heading2)}</b>${extBadge}</div><span class="accent as-num">${esc24(tag3)}</span></div><div class="as-sub">${esc24(accountLine)}</div>${termsHtml}<div class="row">${acts}</div></article>`;
       }).join("");
     }
     return history2().map((h) => record(h.text, [h.people.map(who).join(" \u2192 "), h.note].filter(Boolean).join(" \xB7 "), "", "#" + h.floor)).join("");
@@ -132049,7 +134875,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     if (!available.length) {
       const box = rootEl("form");
       box.onsubmit = (e) => e.preventDefault();
-      box.innerHTML = '<p class="quiet">' + esc23(authority(bridge)) + "\u8BF7\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p>";
+      box.innerHTML = '<p class="quiet">' + esc24(authority(bridge)) + "\u8BF7\u5728\u300C\u66F4\u591A \u2192 \u53D8\u91CF\u6865\u63A5\u300D\u8C03\u6574\u5206\u5DE5\u3002</p>";
       return;
     }
     if (blocked2(act, act === "settle_hold" || act === "cancel_hold" ? chosen : void 0)) {
@@ -132164,7 +134990,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       fields2 += picker("debt", "\u501F\u6B3E\u8BB0\u5F55", dList.map((d) => option3(d.id, debtOptionLabel(d), selectedDebt?.id === d.id)).join(""));
       if (selectedDebt) {
         const dp = debtParties(s, selectedDebt, who);
-        fields2 += `<div class="as-form-hint" data-debt-detail>\u5F85\u8FD8 ${esc23(amountText(selectedDebt.remaining))}${dp.currency ? " " + esc23(dp.currency) : ""}${dp.isExternal ? " \xB7 \u5916\u90E8\u5F80\u6765" : ""}${selectedDebt.terms ? "<br>\u6761\u6B3E\uFF1A" + esc23(selectedDebt.terms) : ""}${act === "forgive" ? "<br>\u51CF\u514D\u6838\u9500\u4EC5\u51CF\u5C11\u5F85\u8FD8\u91D1\u989D\uFF0C\u4E0D\u6539\u52A8\u8D26\u6237\u4F59\u989D\u3002" : ""}</div>`;
+        fields2 += `<div class="as-form-hint" data-debt-detail>\u5F85\u8FD8 ${esc24(amountText(selectedDebt.remaining))}${dp.currency ? " " + esc24(dp.currency) : ""}${dp.isExternal ? " \xB7 \u5916\u90E8\u5F80\u6765" : ""}${selectedDebt.terms ? "<br>\u6761\u6B3E\uFF1A" + esc24(selectedDebt.terms) : ""}${act === "forgive" ? "<br>\u51CF\u514D\u6838\u9500\u4EC5\u51CF\u5C11\u5F85\u8FD8\u91D1\u989D\uFF0C\u4E0D\u6539\u52A8\u8D26\u6237\u4F59\u989D\u3002" : ""}</div>`;
       } else {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u4E3B\u4F53\u6CA1\u6709\u672A\u7ED3\u6E05\u7684\u501F\u8D37\u8BB0\u5F55\u3002</div>';
@@ -132221,16 +135047,16 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u6CA1\u6709\u53EF\u7ED3\u7B97\u7684\u6682\u6263\u8BB0\u5F55\u3002</div>';
       } else if (selectedHold.kind === "money") {
-        fields2 += `<div class="as-form-hint">\u8D44\u91D1\u6682\u6263\uFF1A${esc23(amountText(selectedHold.cents))} ${esc23(selectedHold.currency)} \xB7 \u53D1\u8D77\u65B9 ${esc23(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc23(selectedHold.reason) : ""}</div>`;
+        fields2 += `<div class="as-form-hint">\u8D44\u91D1\u6682\u6263\uFF1A${esc24(amountText(selectedHold.cents))} ${esc24(selectedHold.currency)} \xB7 \u53D1\u8D77\u65B9 ${esc24(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc24(selectedHold.reason) : ""}</div>`;
         if (selectedHold.counterparty) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc23(selectedHold.counterparty)}</b>\uFF08\u7ED3\u7B97\u540E\u76F4\u63A5\u5B8C\u6210\u5916\u90E8\u4EA4\u4ED8\uFF09</div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc24(selectedHold.counterparty)}</b>\uFF08\u7ED3\u7B97\u540E\u76F4\u63A5\u5B8C\u6210\u5916\u90E8\u4EA4\u4ED8\uFF09</div>`;
         } else if (selectedHold.dest) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u6536\u6B3E\u8D26\u6237\uFF1A<b>${esc23(accTitle(selectedHold.dest))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u6536\u6B3E\u8D26\u6237\uFF1A<b>${esc24(accTitle(selectedHold.dest))}</b></div>`;
         } else if (selectedHold.target) {
           const matching = s.accounts.filter(
             (a) => a.owner === selectedHold.target && a.currency === selectedHold.currency && a.id !== selectedHold.account
           );
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4E3B\u4F53\uFF1A<b>${esc23(who(selectedHold.target))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4E3B\u4F53\uFF1A<b>${esc24(who(selectedHold.target))}</b></div>`;
           if (matching.length) {
             const allowExternal = selectedHold.target !== selectedHold.owner;
             fields2 += picker(
@@ -132241,9 +135067,9 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
             );
           } else if (selectedHold.target === selectedHold.owner) {
             submitDisabled = true;
-            fields2 += `<div class="as-warn">\u6536\u6B3E\u4E3B\u4F53\u4E3A\u539F\u8D26\u6237\u6301\u6709\u4EBA\uFF0C\u9700\u5148\u4E3A\u5176\u767B\u8BB0\u53E6\u4E00\u4E2A\u300C${esc23(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u6216\u6539\u7528\u300C\u62D2\u6536\u9000\u56DE\u300D\u3002</div>`;
+            fields2 += `<div class="as-warn">\u6536\u6B3E\u4E3B\u4F53\u4E3A\u539F\u8D26\u6237\u6301\u6709\u4EBA\uFF0C\u9700\u5148\u4E3A\u5176\u767B\u8BB0\u53E6\u4E00\u4E2A\u300C${esc24(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u6216\u6539\u7528\u300C\u62D2\u6536\u9000\u56DE\u300D\u3002</div>`;
           } else {
-            fields2 += `<div class="as-form-hint">${esc23(who(selectedHold.target))} \u6682\u65E0\u300C${esc23(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u76F4\u63A5\u63D0\u4EA4\u5C06\u6309\u5916\u90E8\u7ED3\u7B97\u5B8C\u6210\u3002</div>`;
+            fields2 += `<div class="as-form-hint">${esc24(who(selectedHold.target))} \u6682\u65E0\u300C${esc24(selectedHold.currency)}\u300D\u8D26\u6237\uFF0C\u76F4\u63A5\u63D0\u4EA4\u5C06\u6309\u5916\u90E8\u7ED3\u7B97\u5B8C\u6210\u3002</div>`;
           }
         } else {
           const effMode = recipMode === "external" ? "external" : "internal";
@@ -132265,11 +135091,11 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
         }
         fields2 += input2("reason", "\u7B7E\u6536 / \u7ED3\u7B97\u8BF4\u660E", "\u4F8B\u5982 \u5DF2\u7B7E\u6536\u3001\u9A8C\u8D27\u6210\u4EA4", "", true);
       } else {
-        fields2 += `<div class="as-form-hint">\u7269\u54C1\u6682\u6263\uFF1A${esc23(selectedHold.name)} \xD7 ${selectedHold.count} \xB7 \u53D1\u8D77\u65B9 ${esc23(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc23(selectedHold.reason) : ""}</div>`;
+        fields2 += `<div class="as-form-hint">\u7269\u54C1\u6682\u6263\uFF1A${esc24(selectedHold.name)} \xD7 ${selectedHold.count} \xB7 \u53D1\u8D77\u65B9 ${esc24(who(selectedHold.owner))}${selectedHold.reason ? " \xB7 " + esc24(selectedHold.reason) : ""}</div>`;
         if (selectedHold.counterparty) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc23(selectedHold.counterparty)}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u5916\u90E8\u63A5\u6536\u65B9\uFF1A<b>${esc24(selectedHold.counterparty)}</b></div>`;
         } else if (selectedHold.target) {
-          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4EBA\uFF1A<b>${esc23(who(selectedHold.target))}</b></div>`;
+          fields2 += `<div class="as-form-hint">\u5DF2\u9884\u8BBE\u63A5\u6536\u4EBA\uFF1A<b>${esc24(who(selectedHold.target))}</b></div>`;
         } else {
           const effMode = recipMode === "external" ? "external" : "internal";
           fields2 += `<div class="as-mode-toggle as-mode-2" role="group" aria-label="\u7269\u54C1\u7ED3\u7B97\u63A5\u6536\u65B9">
@@ -132290,7 +135116,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       fields2 += picker("hold", "\u6682\u6263\u8BB0\u5F55", actorHolds.map((h) => option3(h.id, holdOptionLabel(h), selectedHold?.id === h.id)).join(""));
       if (selectedHold) {
         const desc2 = selectedHold.kind === "money" ? `\u8D44\u91D1\u6682\u6263 ${amountText(selectedHold.cents)} ${selectedHold.currency} \u5C06\u5168\u989D\u9000\u56DE\u539F\u8D26\u6237\u3002` : `\u7269\u54C1\u6682\u6263 ${selectedHold.name} \xD7 ${selectedHold.count} \u5C06\u9000\u56DE\u7ED9 ${who(selectedHold.owner)}\u3002`;
-        fields2 += `<div class="as-form-hint">${esc23(desc2)}</div>`;
+        fields2 += `<div class="as-form-hint">${esc24(desc2)}</div>`;
       } else {
         submitDisabled = true;
         fields2 += '<div class="as-form-hint">\u5F53\u524D\u6CA1\u6709\u53EF\u9000\u56DE\u7684\u6682\u6263\u8BB0\u5F55\u3002</div>';
@@ -132334,7 +135160,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
       const list2 = g.ops.filter((k) => !blocked2(k));
       return list2.length ? '<optgroup label="' + g.label + '">' + list2.map((k) => option3(k, assetActions[k], k === act)).join("") + "</optgroup>" : "";
     }).join("");
-    rootEl("form").innerHTML = `<div class="title">\u767B\u8BB0\u4E0E\u7ED3\u7B97 <span class="quiet">${esc23(who(id2))}</span></div>` + picker("op", "\u64CD\u4F5C\u7C7B\u578B", opGroupsHtml) + fields2 + input2("note", "\u4F9D\u636E\u6216\u5907\u6CE8", "\u9009\u586B\uFF0C\u53EF\u6807\u6CE8\u5267\u60C5\u697C\u5C42", "", true) + `<button class="go" type="submit" ${submitDisabled ? "disabled" : ""}>\u9884\u6F14${assetActions[act]}</button><small>\u5173\u8054 ${anchor ? "#" + anchor.index + " \u5F53\u524D\u56DE\u590D" : "\u672C\u5C40"}\uFF0C\u786E\u8BA4\u540E\u624D\u8BB0\u8D26\u3002</small>`;
+    rootEl("form").innerHTML = `<div class="title">\u767B\u8BB0\u4E0E\u7ED3\u7B97 <span class="quiet">${esc24(who(id2))}</span></div>` + picker("op", "\u64CD\u4F5C\u7C7B\u578B", opGroupsHtml) + fields2 + input2("note", "\u4F9D\u636E\u6216\u5907\u6CE8", "\u9009\u586B\uFF0C\u53EF\u6807\u6CE8\u5267\u60C5\u697C\u5C42", "", true) + `<button class="go" type="submit" ${submitDisabled ? "disabled" : ""}>\u9884\u6F14${assetActions[act]}</button><small>\u5173\u8054 ${anchor ? "#" + anchor.index + " \u5F53\u524D\u56DE\u590D" : "\u672C\u5C40"}\uFF0C\u786E\u8BA4\u540E\u624D\u8BB0\u8D26\u3002</small>`;
     const query = (k) => root.querySelector('form [name="' + k + '"]');
     const opSelect = query("op");
     if (opSelect) {
@@ -132535,7 +135361,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     const holdsHtml = initVarOpen ? "" : holdsSectionHtml();
     const emptyActions = btn6("ask:init", "\u4ECE\u5F53\u524D\u72B6\u6001\u5EFA\u6863") + (hasInitVar ? " " + btn6("initvar", "\u4ECE [InitVar] \u5BFC\u5165\u521D\u59CB\u8D44\u4EA7\uFF080 \u8D39\u7528\uFF09", "pill") : "");
     const scrollBody = initVarOpen && proposal ? warnings() + initVarPanelHtml(proposal) : warnings() + holdsHtml + (rowsHtml || `<div class="as-empty"><b>${empty3}</b><p>${desc2}</p><div class="row as-empty-actions">${emptyActions}</div></div>`);
-    rootEl("[data-as-body]").innerHTML = `<div class="as-lead"><div><div class="quiet">${actor().player ? "\u73A9\u5BB6" : types[actor().kind] || "\u672C\u5C40"}</div><strong>${esc23(who(view.actor))}</strong></div><div class="row">${btn6("register", "\uFF0B \u767B\u8BB0\u7269\u54C1") + btn6("open", "\uFF0B \u767B\u8BB0\u8D26\u6237")}</div></div>
+    rootEl("[data-as-body]").innerHTML = `<div class="as-lead"><div><div class="quiet">${actor().player ? "\u73A9\u5BB6" : types[actor().kind] || "\u672C\u5C40"}</div><strong>${esc24(who(view.actor))}</strong></div><div class="row">${btn6("register", "\uFF0B \u767B\u8BB0\u7269\u54C1") + btn6("open", "\uFF0B \u767B\u8BB0\u8D26\u6237")}</div></div>
       <nav aria-label="\u8D44\u4EA7\u5206\u7C7B">${tabs.map((k, i) => btn6("tab:" + i, k + " " + count2(i), i === view.tab ? "as-active" : "")).join("")}</nav>
       <div class="as-scroll">${scrollBody}</div>`;
     if (!initVarOpen && ref && cardRows && !owned(view.tab)) {
@@ -132556,7 +135382,7 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
     }
     if (bridge && (!player || view.actor === player) && authority(bridge)) {
       const guard2 = bridge.items && view.tab < 2 || bridge.money && [2, 3].includes(view.tab);
-      const hint = '<p class="quiet">' + esc23(authority(bridge)) + "\u5207\u6362\u56DE\u590D\u540E\u8BF7\u5237\u65B0\u672C\u9762\u677F\u3002</p>";
+      const hint = '<p class="quiet">' + esc24(authority(bridge)) + "\u5207\u6362\u56DE\u590D\u540E\u8BF7\u5237\u65B0\u672C\u9762\u677F\u3002</p>";
       const box = rootEl(".as-scroll");
       if (!initVarOpen) {
         if (guard2) {
@@ -134856,7 +137682,7 @@ function atlasDraft(title3, units, cache, brief = [], origin, base2, aliasConfig
     return extra;
   };
   if (base2) {
-    if (!w.sandbox) throw Error("\u53EA\u652F\u6301\u8865\u5168\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u7684\u8349\u7A3F\u3002");
+    if (!w.sandbox) throw Error("\u53EA\u652F\u6301\u8865\u5168\u4E16\u754C\u4E66\u89E3\u6790\u7684\u8349\u7A3F\u3002");
     d.expand = true;
     const fixed = marks(w.calendar.origin_label).find((m) => m.axis === "date" && m.lo === m.hi);
     origin = fixed?.lo;
@@ -135478,8 +138304,8 @@ function atlasDraft(title3, units, cache, brief = [], origin, base2, aliasConfig
 }
 
 // src/hosts/sillytavern/workshop.ts
-var esc24 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-var button2 = (act, label4, kind = "", id2 = "") => `<button type="button" data-act="${act}" class="${kind}" data-id="${esc24(id2)}">${esc24(label4)}</button>`;
+var esc25 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var button2 = (act, label4, kind = "", id2 = "") => `<button type="button" data-act="${act}" class="${kind}" data-id="${esc25(id2)}">${esc25(label4)}</button>`;
 var link = (id2) => button2("open", id2, "pill", id2);
 function batchLabel(edits, undo = false) {
   if (edits.length === 1 && edits[0].id === "assets") {
@@ -135897,20 +138723,20 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       if (raw2 && s.group === "\u804A\u5929") return storyForRetainedReview(raw2, aliases, policy).replace(/\s+/g, " ").slice(0, 90);
       return (raw2 || s.values["\u7ECF\u8FC7"] || s.values["\u6458\u8981"] || s.values["\u672C\u5C40\u5185\u5BB9"] || Object.keys(s.values).join(" \xB7 ")).slice(0, 90);
     };
-    list2.innerHTML = rows.map((s) => `<button type="button" data-act="open" data-id="${esc24(s.id)}" data-active="${selected === s.id ? "yes" : "no"}" class="item">
-      <b>${esc24(s.group)}\u3000${esc24(s.id)}</b><span>${esc24(s.title)}</span>
-      <span class="quiet">${esc24(snippet(s))}</span></button>`).join("") + (rows.length < total ? button2("more", "\u67E5\u770B\u66F4\u591A", "choice") : "");
+    list2.innerHTML = rows.map((s) => `<button type="button" data-act="open" data-id="${esc25(s.id)}" data-active="${selected === s.id ? "yes" : "no"}" class="item">
+      <b>${esc25(s.group)}\u3000${esc25(s.id)}</b><span>${esc25(s.title)}</span>
+      <span class="quiet">${esc25(snippet(s))}</span></button>`).join("") + (rows.length < total ? button2("more", "\u67E5\u770B\u66F4\u591A", "choice") : "");
   }
   function drawThread() {
     const lines2 = active3().lines;
     drawHistory();
     const sqlCard = pendingSqlPack || pendingSqlSaveText ? `<div class="tile"><b class="accent">SQL \u8D44\u6599\u5E93\u5FEB\u6377\u540C\u6B65</b><div class="row" style="margin-top:8px">${pendingSqlSaveText ? button2("sqlSave", "\u4FDD\u5B58\u5DF2\u786E\u8BA4\u8D44\u6599\u5230 SQL \u6570\u636E\u5E93", "go") : ""}${pendingSqlPack && opts?.onSyncPack ? button2("sqlApply", "\u5907\u4EFD\u5E76\u540C\u6B65 SQL \u8D44\u6599\u5E93\u5230\u672C\u5C40", "go") : ""}</div></div>` : "";
-    const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc24(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc24(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc24(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
+    const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc25(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc25(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc25(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
     const errCard = renderThreadErrorCard();
     thread.innerHTML = `<div class="title">AI \u52A9\u624B <span class="quiet">\u5F53\u524D\u5BF9\u8BDD \xB7 \u672C\u673A\u5386\u53F2</span></div>` + sqlCard + sqlDowngradeCard + (lines2.length || errCard || sqlDowngradeCard ? "" : `<div class="tile"><b class="accent">\u60F3\u6838\u5BF9\u54EA\u6BB5\u5267\u60C5\uFF1F</b><div class="chattext">\u53EF\u4EE5\u76F4\u63A5\u63D0\u95EE\uFF0C\u4E5F\u53EF\u4EE5\u4ECE\u8D44\u6599\u5E93\u9009\u4E2D\u697C\u5C42\u3001\u4EBA\u7269\u6216\u4E8B\u4EF6\u3002\u6211\u4F1A\u5148\u67E5\u4F9D\u636E\uFF0C\u518D\u628A\u5EFA\u8BAE\u653E\u5230\u5F85\u786E\u8BA4\u533A\u3002</div>
        <p class="quiet">\u6309\u9700\u53D1\u9001\u95EE\u9898\u548C\u8D44\u6599\u7247\u6BB5\uFF0C\u53EF\u80FD\u5305\u542B\u5267\u900F\u548C\u79C1\u5BC6\u8BB0\u5FC6\uFF0C\u6309\u5B9E\u9645\u8BF7\u6C42\u8BA1\u8D39\u3002\u95EE\u7B54\u548C\u63D0\u6848\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668\u3002\u5207\u6362\u6A21\u578B\u4F1A\u5E26\u4E0A\u6700\u8FD1\u95EE\u7B54\uFF0C\u53E6\u8D77\u8BDD\u9898\u53EF\u70B9\u300C\u65B0\u5EFA\u300D\u3002\u5199\u5165\u524D\u7531\u4F60\u786E\u8BA4\u3002</p>
-       ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc24(l.who)}</b><div class="chattext">${esc24(l.body)}</div>
-        ${l.status ? '<p class="quiet">' + esc24(l.status) + "</p>" : ""}
+       ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc25(l.who)}</b><div class="chattext">${esc25(l.body)}</div>
+        ${l.status ? '<p class="quiet">' + esc25(l.status) + "</p>" : ""}
         ${l.sources?.length ? '<div class="quiet">\u672C\u6B21\u67E5\u9605</div><div class="row">' + l.sources.map(link).join("") + "</div>" : ""}</div>`).join("") + errCard;
     thread.scrollTop = lines2.length || errCard ? thread.scrollHeight : 0;
     el("[data-pins]").innerHTML = pins.map((id2) => button2("unpin", id2 + " \xD7", "pill", id2)).join("");
@@ -135920,11 +138746,11 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     if (e.id === "assets" && !plan3?.undo && session2) {
       try {
         const rows = proposedReceipts(session2.draft, e.after);
-        return '<div class="quiet">\u5F85\u8BB0\u8D26 \xB7 ' + rows.length + " \u7B14</div>" + rows.map((row2) => '<div class="diff add"><b>' + esc24(row2.people) + "</b><br>" + esc24(row2.text) + "<br><small>" + esc24(row2.note || "\u672A\u9644\u4F9D\u636E") + "</small></div>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc24(e.after) + "</div></details>";
+        return '<div class="quiet">\u5F85\u8BB0\u8D26 \xB7 ' + rows.length + " \u7B14</div>" + rows.map((row2) => '<div class="diff add"><b>' + esc25(row2.people) + "</b><br>" + esc25(row2.text) + "<br><small>" + esc25(row2.note || "\u672A\u9644\u4F9D\u636E") + "</small></div>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc25(e.after) + "</div></details>";
       } catch {
       }
     }
-    return '<div class="quiet">\u539F\u6587\u7247\u6BB5</div><div class="diff">' + esc24(e.before || "\uFF08\u7A7A\uFF09") + '</div><div class="quiet">\u4FEE\u6539\u540E</div><div class="diff add">' + esc24(e.after || "\uFF08\u6E05\u7A7A\uFF09") + "</div>";
+    return '<div class="quiet">\u539F\u6587\u7247\u6BB5</div><div class="diff">' + esc25(e.before || "\uFF08\u7A7A\uFF09") + '</div><div class="quiet">\u4FEE\u6539\u540E</div><div class="diff add">' + esc25(e.after || "\uFF08\u6E05\u7A7A\uFF09") + "</div>";
   }
   function approval(manual3 = false) {
     const n = batchLabel(edits, plan3?.undo);
@@ -135952,23 +138778,23 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     const s = session2?.draft.sheets.get(selected);
     const errCard = renderDetailsErrorCard();
     if (s) {
-      details.innerHTML = errCard + `<div class="title">${esc24(s.title)}</div><div class="row">${button2("back", "\u67E5\u770B\u63D0\u6848")}${button2("pin", "\u5F15\u7528\u7ED9 AI", "pill", s.id)}</div>
-        <p class="quiet">${esc24(s.group + " \xB7 " + s.id)}\u3000\u4FEE\u6539\u5B57\u6BB5\u540E\u70B9\u300C\u52A0\u5165\u672C\u6279\u300D\uFF0C\u539F\u6587\u4E0D\u4F1A\u7ACB\u5373\u53D8\u5316\u3002</p>` + Object.entries(s.values).map(([k, v]) => {
+      details.innerHTML = errCard + `<div class="title">${esc25(s.title)}</div><div class="row">${button2("back", "\u67E5\u770B\u63D0\u6848")}${button2("pin", "\u5F15\u7528\u7ED9 AI", "pill", s.id)}</div>
+        <p class="quiet">${esc25(s.group + " \xB7 " + s.id)}\u3000\u4FEE\u6539\u5B57\u6BB5\u540E\u70B9\u300C\u52A0\u5165\u672C\u6279\u300D\uFF0C\u539F\u6587\u4E0D\u4F1A\u7ACB\u5373\u53D8\u5316\u3002</p>` + Object.entries(s.values).map(([k, v]) => {
         const writable = s.edit.has(k);
-        return `<div class="editfield"><div class="row spread"><b>${esc24(k)}</b>${writable ? button2("stage", "\u52A0\u5165\u672C\u6279", "pill", k) : '<span class="quiet">\u4F9D\u636E \xB7 \u53EA\u8BFB</span>'}</div><textarea aria-label="${esc24(k)}" data-field="${esc24(k)}" ${writable ? "" : "readonly"} style="height:${v.length < 45 ? 45 : v.length < 200 ? 115 : 242}px">${esc24(v)}</textarea></div>`;
+        return `<div class="editfield"><div class="row spread"><b>${esc25(k)}</b>${writable ? button2("stage", "\u52A0\u5165\u672C\u6279", "pill", k) : '<span class="quiet">\u4F9D\u636E \xB7 \u53EA\u8BFB</span>'}</div><textarea aria-label="${esc25(k)}" data-field="${esc25(k)}" ${writable ? "" : "readonly"} style="height:${v.length < 45 ? 45 : v.length < 200 ? 115 : 242}px">${esc25(v)}</textarea></div>`;
       }).join("");
     } else {
       if (plan3 && edits.length === 1 && edits[0].id === "assets" && plan3.changes.length) {
-        details.innerHTML = errCard + `<div class="title">${plan3.undo ? "\u64A4\u9500\u660E\u7EC6" : "\u8BB0\u8D26\u660E\u7EC6"}<span class="quiet">${batchLabel(edits, plan3.undo)}</span></div>` + plan3.changes.map((v, i) => '<article class="receipt-row"><b>' + (i + 1) + "</b><span>" + esc24(v) + "</span></article>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc24(plan3.undo ? edits[0].before : edits[0].after) + "</div></details>";
-      } else details.innerHTML = errCard + `<div class="title">${edits.length ? "\u5F85\u786E\u8BA4\u6539\u52A8" : "\u7F16\u8F91\u4E0E\u786E\u8BA4"} <span class="quiet">${batchLabel(edits, plan3?.undo)}</span></div>` + (plan3 ? `<div class="tile"><b class="accent">${plan3.undo ? "\u64A4\u9500\u9884\u6F14" : "\u9884\u6F14\u901A\u8FC7"}</b><div class="chattext">${esc24(plan3.summary)}</div>
-        ${plan3.changes.length ? "<details " + (edits.some((e) => e.id === "assets") ? "open" : "") + '><summary>\u5C55\u5F00\u8D26\u672C\u53D8\u5316</summary><div class="chattext">' + esc24(plan3.changes.join("\n")) + "</div></details>" : ""}</div>` : "") + (edits.length ? edits.map((e, i) => `<div class="tile"><div class="row spread">${link(e.id)}<b>${esc24(e.field)}</b>${plan3?.undo ? "" : button2("remove", "\u79FB\u9664", "pill", String(i))}</div>
-          <div class="quiet">${esc24(session2?.draft.sheets.get(e.id)?.title)} \xB7 ${esc24(e.why || "\u624B\u52A8\u7F16\u8F91")}</div>
+        details.innerHTML = errCard + `<div class="title">${plan3.undo ? "\u64A4\u9500\u660E\u7EC6" : "\u8BB0\u8D26\u660E\u7EC6"}<span class="quiet">${batchLabel(edits, plan3.undo)}</span></div>` + plan3.changes.map((v, i) => '<article class="receipt-row"><b>' + (i + 1) + "</b><span>" + esc25(v) + "</span></article>").join("") + '<details><summary>\u67E5\u770B\u64CD\u4F5C\u539F\u6587</summary><div class="diff add">' + esc25(plan3.undo ? edits[0].before : edits[0].after) + "</div></details>";
+      } else details.innerHTML = errCard + `<div class="title">${edits.length ? "\u5F85\u786E\u8BA4\u6539\u52A8" : "\u7F16\u8F91\u4E0E\u786E\u8BA4"} <span class="quiet">${batchLabel(edits, plan3?.undo)}</span></div>` + (plan3 ? `<div class="tile"><b class="accent">${plan3.undo ? "\u64A4\u9500\u9884\u6F14" : "\u9884\u6F14\u901A\u8FC7"}</b><div class="chattext">${esc25(plan3.summary)}</div>
+        ${plan3.changes.length ? "<details " + (edits.some((e) => e.id === "assets") ? "open" : "") + '><summary>\u5C55\u5F00\u8D26\u672C\u53D8\u5316</summary><div class="chattext">' + esc25(plan3.changes.join("\n")) + "</div></details>" : ""}</div>` : "") + (edits.length ? edits.map((e, i) => `<div class="tile"><div class="row spread">${link(e.id)}<b>${esc25(e.field)}</b>${plan3?.undo ? "" : button2("remove", "\u79FB\u9664", "pill", String(i))}</div>
+          <div class="quiet">${esc25(session2?.draft.sheets.get(e.id)?.title)} \xB7 ${esc25(e.why || "\u624B\u52A8\u7F16\u8F91")}</div>
           ${diff(e)}</div>`).join("") : `<div class="tile"><b>\u8FD8\u6CA1\u6709\u5F85\u5199\u5165\u7684\u6539\u52A8</b><p>\u2460 \u4ECE\u8D44\u6599\u5E93\u7F16\u8F91\uFF0C\u6216\u8BF7 AI \u63D0\u51FA\u4FEE\u6539\u3002</p><p>\u2461 \u6838\u5BF9\u65B0\u65E7\u5185\u5BB9\uFF0C\u9884\u6F14\u5BF9\u540E\u7EED\u697C\u5C42\u548C\u8D26\u672C\u7684\u5F71\u54CD\u3002</p><p>\u2462 \u786E\u8BA4\u540E\u624D\u4F1A\u5199\u5165\u3002\u539F\u4F5C\u548C\u4E16\u754C\u4E66\u53EA\u5728\u672C\u5C40\u8986\u76D6\u3002</p>
           <div class="row">${button2("open", "\u672C\u5C40\u8BBE\u7F6E", "pill", "settings")}${button2("open", "\u65B0\u589E\u8BB0\u5FC6", "pill", "new")}</div></div>`);
     }
     details.scrollTop = 0;
     if (!selected && edits.length) {
-      if (paid) details.insertAdjacentHTML("afterbegin", '<p class="as-warn">\u65E7\u6D88\u606F\u9700\u91CD\u8BFB\u3002\u7EE7\u7EED\u5C06\u6309\u9700\u628A\u53D7\u5F71\u54CD\u7684\u697C\u5C42\u548C\u4E0A\u4E0B\u6587\u53D1\u9001\u81F3\u300C' + esc24(chosen()) + "\u300D\uFF0C\u6BCF\u6279\u6700\u591A 8 \u6B21\uFF0C\u6309\u91CF\u8BA1\u8D39\u3002</p>");
+      if (paid) details.insertAdjacentHTML("afterbegin", '<p class="as-warn">\u65E7\u6D88\u606F\u9700\u91CD\u8BFB\u3002\u7EE7\u7EED\u5C06\u6309\u9700\u628A\u53D7\u5F71\u54CD\u7684\u697C\u5C42\u548C\u4E0A\u4E0B\u6587\u53D1\u9001\u81F3\u300C' + esc25(chosen()) + "\u300D\uFF0C\u6BCF\u6279\u6700\u591A 8 \u6B21\uFF0C\u6309\u91CF\u8BA1\u8D39\u3002</p>");
       actions.innerHTML = approval();
       armConfirmation(actions);
     } else {
@@ -136037,8 +138863,8 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       review.hidden = false;
       el(".as-root").scrollTop = 0;
       const reviewHeading = undo ? "\u64A4\u9500\u4E0A\u4E00\u6279" : why === "\u624B\u52A8\u767B\u8BB0" ? "\u6838\u5BF9\u672C\u6B21\u8BB0\u8D26" : "\u6838\u5BF9 \xB7 " + why;
-      review.innerHTML = `<div class="scroll"><div class="as-review"><div class="title">${esc24(reviewHeading)}</div>
-        ${next.changes.map((v) => '<article class="as-line">' + esc24(v) + "</article>").join("")}
+      review.innerHTML = `<div class="scroll"><div class="as-review"><div class="title">${esc25(reviewHeading)}</div>
+        ${next.changes.map((v) => '<article class="as-line">' + esc25(v) + "</article>").join("")}
         <p class="quiet">\u786E\u8BA4\u540E\u5199\u5165\u5F53\u524D\u5B58\u6863\u5E76\u540C\u6B65\u6570\u636E\u5E93\u3002\u5267\u60C5\u7EE7\u7EED\u524D\uFF0C\u53EF\u4EE5\u5728\u672C\u6D4F\u89C8\u5668\u64A4\u9500\u6700\u8FD1\u4E00\u6279\u3002</p>
         </div></div>${approval(true)}`;
       armConfirmation(review);
@@ -136118,7 +138944,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
       if (a.id === "player" || b.id === "player") return Number(b.id === "player") - Number(a.id === "player");
       return 0;
     }));
-    group.innerHTML = '<option value="">\u5168\u90E8\u8D44\u6599</option>' + optionsByGroup.filter((g) => g.groups.length).map((g) => '<optgroup label="' + esc24(g.label) + '">' + g.groups.map((k) => '<option value="' + esc24(k) + '">' + esc24(k) + " \xB7 " + counts.get(k) + "</option>").join("") + "</optgroup>").join("");
+    group.innerHTML = '<option value="">\u5168\u90E8\u8D44\u6599</option>' + optionsByGroup.filter((g) => g.groups.length).map((g) => '<optgroup label="' + esc25(g.label) + '">' + g.groups.map((k) => '<option value="' + esc25(k) + '">' + esc25(k) + " \xB7 " + counts.get(k) + "</option>").join("") + "</optgroup>").join("");
     el("[data-version]").textContent = "\u672C\u5C40 \xB7 \u7248\u672C " + next.source.revision;
     showSyncIssue(syncWarningFor(next.source));
     q.value = "";
@@ -136234,7 +139060,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
             } else if (sameScale) {
               localSaveNote = `\u672C\u673A\u5DF2\u786E\u8BA4\u8D44\u6599\uFF08${localCounts}\uFF09\u4E0E PostgreSQL \u5DF2\u6709\u7248\u672C\u89C4\u6A21\u76F8\u540C\uFF0C\u65E0\u9700\u91CD\u590D\u5165\u5E93\u3002`;
             } else {
-              localSaveNote = `\u672C\u673A\u6D4F\u89C8\u5668\u5C40\u90E8\u7F13\u5B58\uFF08${localCounts}\uFF09\u5C11\u4E8E PostgreSQL \u5DF2\u6709\u7248\u672C\uFF08${dbCounts}\uFF09\uFF0C\u5DF2\u81EA\u52A8\u963B\u6B62\u8BEF\u8986\u76D6\uFF1B\u5982\u9700\u8865\u89E3\u6790\u8BF7\u5230\u300C\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u300D\u3002`;
+              localSaveNote = `\u672C\u673A\u6D4F\u89C8\u5668\u5C40\u90E8\u7F13\u5B58\uFF08${localCounts}\uFF09\u5C11\u4E8E PostgreSQL \u5DF2\u6709\u7248\u672C\uFF08${dbCounts}\uFF09\uFF0C\u5DF2\u81EA\u52A8\u963B\u6B62\u8BEF\u8986\u76D6\uFF1B\u5982\u9700\u8865\u89E3\u6790\u8BF7\u5230\u300C\u4E16\u754C\u4E66\u89E3\u6790\u300D\u3002`;
             }
           }
         }
@@ -136713,7 +139539,7 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
 }
 
 // src/hosts/sillytavern/atlas-line-editor.ts
-var esc25 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc26 = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var badges = { source: "\u539F\u6587\u65F6\u95F4", ai: "AI \u63A8\u5B9A", fallback: "\u81EA\u52A8\u8865\u6392", edited: "\u624B\u52A8\u4FEE\u6539" };
 var day = (n) => Math.floor(n / 1440);
 function referenceDraft(title3, book, entries) {
@@ -136821,7 +139647,7 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
     if (current && rank.has(current) && !seen.has(current)) {
       picked.unshift({ id: current, text: labelOf2(current, rank.get(current) - 1) });
     }
-    start2.innerHTML = picked.map(({ id: id2, text: text2 }) => '<option value="' + esc25(id2) + '">' + esc25(text2) + "</option>").join("");
+    start2.innerHTML = picked.map(({ id: id2, text: text2 }) => '<option value="' + esc26(id2) + '">' + esc26(text2) + "</option>").join("");
     startId ??= order.startId;
     if (!rank.has(startId)) {
       const redo = new Option("\u8BF7\u91CD\u65B0\u9009\u8D77\u70B9", "");
@@ -136888,7 +139714,7 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
     if (options2?.previous && JSON.stringify(order) !== JSON.stringify(options2.previous)) {
       container.querySelector("small").textContent += " \u63D0\u793A\uFF1A\u6539\u52A8\u672A\u6765\u672A\u6F14\u51FA\u7684\u5E55\u6B21\u4E0D\u4F1A\u4F5C\u5E9F\u5DF2\u5B8C\u6210\u7684 AI \u6838\u5BF9\uFF1B\u4EC5\u6539\u52A8\u8D77\u70B9\u524D\u3001\u5DF2\u6F14\u51FA\u6216\u5DF2\u88AB\u5F15\u7528\u7684\u5E55\u6B21\u4F1A\u5F71\u54CD\u5BF9\u5E94\u6838\u5BF9\u3002";
     }
-    list2.innerHTML = slice.map((e) => '<button type="button" data-entry="' + esc25(e.row.id) + '" aria-pressed="' + (e === active3) + '"><small>' + (order?.startId === e.row.id ? "\u8D77\u70B9 \xB7 " : "") + esc25(label4(e)) + " \xB7 " + (e.omit ? "\u4E0D\u91C7\u7528" : badges[e.state]) + "</small><b>" + esc25(e.row.title) + "</b></button>").join("") + (pages > 1 ? '<div class="ws-row"><button data-nav="-1" ' + (!page ? "disabled" : "") + ">\u4E0A\u4E00\u9875</button><span>" + (page + 1) + " / " + pages + '</span><button data-nav="1" ' + (page + 1 >= pages ? "disabled" : "") + ">\u4E0B\u4E00\u9875</button></div>" : "");
+    list2.innerHTML = slice.map((e) => '<button type="button" data-entry="' + esc26(e.row.id) + '" aria-pressed="' + (e === active3) + '"><small>' + (order?.startId === e.row.id ? "\u8D77\u70B9 \xB7 " : "") + esc26(label4(e)) + " \xB7 " + (e.omit ? "\u4E0D\u91C7\u7528" : badges[e.state]) + "</small><b>" + esc26(e.row.title) + "</b></button>").join("") + (pages > 1 ? '<div class="ws-row"><button data-nav="-1" ' + (!page ? "disabled" : "") + ">\u4E0A\u4E00\u9875</button><span>" + (page + 1) + " / " + pages + '</span><button data-nav="1" ' + (page + 1 >= pages ? "disabled" : "") + ">\u4E0B\u4E00\u9875</button></div>" : "");
     if (reset) list2.scrollTop = 0;
   }
   function edit() {
@@ -136913,12 +139739,12 @@ function lineEditor(root, yes, book, entries, bound, alignment2, options2) {
       let extra = "";
       if (r.causeId && !seen.has(r.causeId)) {
         const found = prior.find((v) => v.row.id === r.causeId);
-        extra = found ? '<option selected value="' + esc25(found.row.id) + '">' + esc25(label4(found) + " \xB7 " + found.row.title) + "</option>" : '<option selected value="' + esc25(r.causeId) + '">' + (invalidCause(e) ? "\u65F6\u95F4\u51B2\u7A81\u6216\u524D\u56E0\u5DF2\u6392\u9664\uFF0C\u5C06\u89E3\u9664\u8FDE\u7EBF" : esc25(index.get(r.causeId)?.row.title || "\u5DF2\u4FDD\u7559\u672C\u6B21\u8303\u56F4\u5916\u7684\u524D\u56E0")) + "</option>";
+        extra = found ? '<option selected value="' + esc26(found.row.id) + '">' + esc26(label4(found) + " \xB7 " + found.row.title) + "</option>" : '<option selected value="' + esc26(r.causeId) + '">' + (invalidCause(e) ? "\u65F6\u95F4\u51B2\u7A81\u6216\u524D\u56E0\u5DF2\u6392\u9664\uFF0C\u5C06\u89E3\u9664\u8FDE\u7EBF" : esc26(index.get(r.causeId)?.row.title || "\u5DF2\u4FDD\u7559\u672C\u6B21\u8303\u56F4\u5916\u7684\u524D\u56E0")) + "</option>";
       }
-      return '<option value="">\u6CA1\u6709\u76F4\u63A5\u524D\u56E0</option>' + extra + matched.map((v) => '<option value="' + esc25(v.row.id) + '" ' + (r.causeId === v.row.id ? "selected" : "") + ">" + esc25(label4(v) + " \xB7 " + v.row.title) + "</option>").join("");
+      return '<option value="">\u6CA1\u6709\u76F4\u63A5\u524D\u56E0</option>' + extra + matched.map((v) => '<option value="' + esc26(v.row.id) + '" ' + (r.causeId === v.row.id ? "selected" : "") + ">" + esc26(label4(v) + " \xB7 " + v.row.title) + "</option>").join("");
     }
     const dayLabel2 = calendar(e).split(" ")[0];
-    editor.innerHTML = '<button type="button" class="al-return">\u8FD4\u56DE\u5217\u8868</button><div class="al-badge">' + esc25(r.timeNote) + "</div><small>" + esc25(e.reason) + "</small>" + (r.story ? '<label>\u5267\u60C5\u5206\u7C7B<select data-f="kind">' + kinds2.map((k) => '<option value="' + k + '" ' + (k === r.story.kind ? "selected" : "") + ">" + storyLabels[k] + "</option>").join("") + '</select></label><small class="al-kind">' + esc25(r.story.reason) + "</small><small>\u53EA\u6709\u4E3B\u7EBF\u53C2\u4E0E\u81EA\u52A8\u63A8\u8FDB\u3002\u652F\u7EBF\u3001\u5F80\u4E8B\u3001\u4F5C\u54C1\u5185\u60C5\u8282\u548C\u5F85\u786E\u8BA4\u9879\u4FDD\u7559\u4E3A\u53C2\u8003\u3002\u6539\u5206\u7C7B\u540E\u70B9\u5E94\u7528\u624D\u4FDD\u5B58\u3002</small>" : "") + '<label>\u4E8B\u4EF6\u6807\u9898<input data-f="title" required maxlength="180" value="' + esc25(r.title) + '"></label>' + (ordered ? "<small>\u8865\u6392\u7684\u65E5\u671F\u53EA\u4F9B\u5BF9\u7167\u3002\u624B\u52A8\u6539\u65E5\u671F\u4F1A\u628A\u8FD9\u6761\u56FA\u5B9A\u5728\u65E5\u5386\u4E0A\uFF0C\u9000\u51FA\u987A\u4F4D\u3002</small>" : "") + '<div class="ws-pair"><label>' + (book.origin ? "\u65E5\u671F\u6216\u76F8\u5BF9\u5929\u6570" : "\u76F8\u5BF9\u7B2C 0 \u5929") + '<input data-f="day" required value="' + esc25(book.origin && /^\d{3,6}-/.test(dayLabel2) ? dayLabel2 : "D" + day(r.tick)) + '"></label><label>\u65F6\u523B<input type="time" data-f="time" required value="' + stamp3(r.tick) + '"></label></div>' + (!ordered && alignment2?.canAnchor(e) ? '<button class="al-open" title="\u6309\u7AE0\u8282\u987A\u5E8F\u4E00\u8D77\u5E73\u79FB\u672C\u4E66\u7684\u63A8\u5B9A\u65E5\u671F\u3002\u539F\u6587\u65E5\u671F\u3001\u65E7\u4E8B\u548C\u624B\u52A8\u4FEE\u6539\u4FDD\u6301\u4E0D\u52A8\u3002">\u4EE5\u8FD9\u5E55\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5</button><small role="status" class="al-moved">' + (r.openingDay != null ? "\u8FD9\u5E55\u5DF2\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5\u3002" : "\u4EC5\u8C03\u6574\u672C\u4E66\u6709\u7AE0\u8282\u7F16\u53F7\u7684\u63A8\u5B9A\u65E5\u671F\uFF0C\u8FD4\u56DE\u53EF\u653E\u5F03\u3002") + "</small>" : "") + '<label>\u5267\u60C5\u548C\u7ED3\u679C<textarea data-f="story" rows="4" required maxlength="4000">' + esc25(r.summary) + '</textarea></label><label>\u76F4\u63A5\u524D\u56E0\uFF08\u53EA\u80FD\u9009\u62E9\u8F83\u65E9\u7684\u4E8B\u4EF6\uFF09<input type="search" class="al-cause-find" placeholder="\u7B5B\u9009\u524D\u56E0\uFF08\u6700\u591A 40 \u9879\uFF09" aria-label="\u7B5B\u9009\u76F4\u63A5\u524D\u56E0"><select data-f="cause">' + causes() + '</select></label><small class="al-cause">' + esc25(r.causeNote || "") + '</small><label class="at-tick"><input type="checkbox" data-f="omit" ' + (e.omit ? "checked" : "") + ">\u4E0D\u91C7\u7528\u8FD9\u6761\u4E8B\u4EF6</label><details><summary>\u67E5\u770B\u539F\u6587\u548C\u65E7\u7248\u6838\u5BF9\u610F\u89C1</summary><small>" + esc25(r.source) + "</small><p>" + esc25(e.cue.quote) + "</p><small>" + esc25(e.cue.issues || "\u672A\u8BB0\u5F55\u5176\u4ED6\u610F\u89C1") + '</small></details><button type="button" class="al-reset">\u64A4\u9500\u672C\u6B21\u5BF9\u8FD9\u4E00\u6761\u7684\u4FEE\u6539</button>';
+    editor.innerHTML = '<button type="button" class="al-return">\u8FD4\u56DE\u5217\u8868</button><div class="al-badge">' + esc26(r.timeNote) + "</div><small>" + esc26(e.reason) + "</small>" + (r.story ? '<label>\u5267\u60C5\u5206\u7C7B<select data-f="kind">' + kinds2.map((k) => '<option value="' + k + '" ' + (k === r.story.kind ? "selected" : "") + ">" + storyLabels[k] + "</option>").join("") + '</select></label><small class="al-kind">' + esc26(r.story.reason) + "</small><small>\u53EA\u6709\u4E3B\u7EBF\u53C2\u4E0E\u81EA\u52A8\u63A8\u8FDB\u3002\u652F\u7EBF\u3001\u5F80\u4E8B\u3001\u4F5C\u54C1\u5185\u60C5\u8282\u548C\u5F85\u786E\u8BA4\u9879\u4FDD\u7559\u4E3A\u53C2\u8003\u3002\u6539\u5206\u7C7B\u540E\u70B9\u5E94\u7528\u624D\u4FDD\u5B58\u3002</small>" : "") + '<label>\u4E8B\u4EF6\u6807\u9898<input data-f="title" required maxlength="180" value="' + esc26(r.title) + '"></label>' + (ordered ? "<small>\u8865\u6392\u7684\u65E5\u671F\u53EA\u4F9B\u5BF9\u7167\u3002\u624B\u52A8\u6539\u65E5\u671F\u4F1A\u628A\u8FD9\u6761\u56FA\u5B9A\u5728\u65E5\u5386\u4E0A\uFF0C\u9000\u51FA\u987A\u4F4D\u3002</small>" : "") + '<div class="ws-pair"><label>' + (book.origin ? "\u65E5\u671F\u6216\u76F8\u5BF9\u5929\u6570" : "\u76F8\u5BF9\u7B2C 0 \u5929") + '<input data-f="day" required value="' + esc26(book.origin && /^\d{3,6}-/.test(dayLabel2) ? dayLabel2 : "D" + day(r.tick)) + '"></label><label>\u65F6\u523B<input type="time" data-f="time" required value="' + stamp3(r.tick) + '"></label></div>' + (!ordered && alignment2?.canAnchor(e) ? '<button class="al-open" title="\u6309\u7AE0\u8282\u987A\u5E8F\u4E00\u8D77\u5E73\u79FB\u672C\u4E66\u7684\u63A8\u5B9A\u65E5\u671F\u3002\u539F\u6587\u65E5\u671F\u3001\u65E7\u4E8B\u548C\u624B\u52A8\u4FEE\u6539\u4FDD\u6301\u4E0D\u52A8\u3002">\u4EE5\u8FD9\u5E55\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5</button><small role="status" class="al-moved">' + (r.openingDay != null ? "\u8FD9\u5E55\u5DF2\u5BF9\u9F50\u672C\u5C40\u5F00\u573A\u65E5\u3002" : "\u4EC5\u8C03\u6574\u672C\u4E66\u6709\u7AE0\u8282\u7F16\u53F7\u7684\u63A8\u5B9A\u65E5\u671F\uFF0C\u8FD4\u56DE\u53EF\u653E\u5F03\u3002") + "</small>" : "") + '<label>\u5267\u60C5\u548C\u7ED3\u679C<textarea data-f="story" rows="4" required maxlength="4000">' + esc26(r.summary) + '</textarea></label><label>\u76F4\u63A5\u524D\u56E0\uFF08\u53EA\u80FD\u9009\u62E9\u8F83\u65E9\u7684\u4E8B\u4EF6\uFF09<input type="search" class="al-cause-find" placeholder="\u7B5B\u9009\u524D\u56E0\uFF08\u6700\u591A 40 \u9879\uFF09" aria-label="\u7B5B\u9009\u76F4\u63A5\u524D\u56E0"><select data-f="cause">' + causes() + '</select></label><small class="al-cause">' + esc26(r.causeNote || "") + '</small><label class="at-tick"><input type="checkbox" data-f="omit" ' + (e.omit ? "checked" : "") + ">\u4E0D\u91C7\u7528\u8FD9\u6761\u4E8B\u4EF6</label><details><summary>\u67E5\u770B\u539F\u6587\u548C\u65E7\u7248\u6838\u5BF9\u610F\u89C1</summary><small>" + esc26(r.source) + "</small><p>" + esc26(e.cue.quote) + "</p><small>" + esc26(e.cue.issues || "\u672A\u8BB0\u5F55\u5176\u4ED6\u610F\u89C1") + '</small></details><button type="button" class="al-reset">\u64A4\u9500\u672C\u6B21\u5BF9\u8FD9\u4E00\u6761\u7684\u4FEE\u6539</button>';
     const field3 = (name4) => editor.querySelector("[data-f=" + name4 + "]");
     const when2 = field3("day"), clock = field3("time"), cause = field3("cause"), title3 = field3("title"), story = field3("story");
     const causeFind = editor.querySelector(".al-cause-find");
@@ -137403,7 +140229,7 @@ var errors = {
   invalid: "\u4EFB\u52A1\u5185\u5BB9\u6821\u9A8C\u672A\u901A\u8FC7\uFF0C\u8BF7\u5237\u65B0\u8FDB\u5EA6\u540E\u91CD\u65B0\u626B\u63CF\u3002",
   credential: "\u8D44\u6599\u4E2D\u53EF\u80FD\u5305\u542B\u5BC6\u94A5\uFF0C\u8BF7\u68C0\u67E5\u524D\u7F6E\u6587\u5B57\u3002",
   budget: "\u5DF2\u5230\u4FDD\u62A4\u7EBF\uFF0C\u8BF7\u5148\u6838\u5BF9\u8D39\u7528\u3002",
-  host_unsupported: "\u5F53\u524D\u4E3A\u539F\u7248 SillyTavern\uFF0C\u6682\u4E0D\u652F\u6301 Luker \u670D\u52A1\u7AEF\u540E\u53F0\u4EFB\u52A1\u3002\u8BF7\u53D6\u6D88\u52FE\u9009\u4E0A\u65B9\u300C\u4EA4\u7ED9\u9152\u9986\u670D\u52A1\u5668\u8FD0\u884C\u300D\uFF0C\u6539\u7528\u7F51\u9875\u7AEF\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3\u7EE7\u7EED\u5904\u7406\u3002"
+  host_unsupported: "\u5F53\u524D\u4E3A\u539F\u7248 SillyTavern\uFF0C\u6682\u4E0D\u652F\u6301 Luker \u670D\u52A1\u7AEF\u540E\u53F0\u4EFB\u52A1\u3002\u8BF7\u53D6\u6D88\u52FE\u9009\u4E0A\u65B9\u300C\u4EA4\u7ED9\u9152\u9986\u670D\u52A1\u5668\u8FD0\u884C\u300D\uFF0C\u6539\u7528\u7F51\u9875\u7AEF\u4E16\u754C\u4E66\u89E3\u6790\u7EE7\u7EED\u5904\u7406\u3002"
 };
 var offline2 = "\u65E0\u6CD5\u786E\u8BA4\u670D\u52A1\u5668\u72B6\u6001\u3002\u4EFB\u52A1\u53EF\u80FD\u4ECD\u5728\u8FD0\u884C\uFF0C\u8BF7\u5148\u67E5\u770B\u670D\u52A1\u5668\u8FDB\u5EA6\uFF0C\u907F\u514D\u91CD\u590D\u53D1\u9001\u3002";
 var backgroundNotice = "\u670D\u52A1\u5668\u5C06\u6682\u5B58\u672C\u8F6E\u9009\u4E2D\u7684\u539F\u6587\u548C\u89E3\u6790\u6307\u4EE4\uFF0C\u4EFB\u52A1\u7ED3\u675F\u540E\u79FB\u9664\u4EFB\u52A1\u539F\u6587\uFF0C\u4FDD\u7559\u7ED3\u679C\u548C\u5F15\u6587\u3002\u6536\u5230\u63A5\u5355\u63D0\u793A\u540E\u53EF\u5173\u95ED\u7F51\u9875\u3002\u5DF2\u53D1\u8BF7\u6C42\u53EF\u80FD\u8BA1\u8D39\u3002";
@@ -137789,7 +140615,7 @@ var hints = {
   pause: "\u505C\u6B62\u5B89\u6392\u65B0\u8BF7\u6C42\uFF0C\u7B49\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u5B8C\u6210\u5E76\u4FDD\u5B58\u3002\u4E4B\u540E\u53EF\u8C03\u6574\u53C2\u6570\uFF0C\u518D\u6B21\u5F00\u59CB\u3002",
   fold: "\u6536\u8D77\u7A97\u53E3\uFF0C\u7559\u5728\u8FD9\u9875\u7EE7\u7EED\u5904\u7406\u3002\u8BF7\u52FF\u5237\u65B0\u3001\u5173\u95ED\u7F51\u9875\u6216\u5207\u6362\u804A\u5929\u3002",
   report: "\u67E5\u770B\u8FD9\u8F6E\u6210\u529F\u3001\u5931\u8D25\u3001\u8D39\u7528\u548C\u81EA\u52A8\u8865\u6551\u8BB0\u5F55\u3002",
-  close: "\u8FD0\u884C\u65F6\u6536\u8D77\u5E76\u7EE7\u7EED\u5904\u7406\uFF0C\u7A7A\u95F2\u65F6\u9000\u51FA\u89E3\u6790\u4E2D\u5FC3\u3002",
+  close: "\u8FD0\u884C\u65F6\u6536\u8D77\u5E76\u7EE7\u7EED\u5904\u7406\uFF0C\u7A7A\u95F2\u65F6\u9000\u51FA\u4E16\u754C\u4E66\u89E3\u6790\u3002",
   size: "\u4E00\u7EC4\u6700\u591A\u5408\u5E76\u591A\u5C11\u6BB5\u539F\u6587\u3002\u7EC4\u8D8A\u5927\uFF0C\u8BF7\u6C42\u8D8A\u5C11\uFF0C\u4F46\u66F4\u5BB9\u6613\u5199\u4E0D\u5B8C\u3002\u5BC6\u96C6\u4EBA\u7269\u6863\u6848\u5148\u9009\u5C0F\u7EC4\u3002",
   model: "\u8D1F\u8D23\u8BFB\u539F\u6587\u3001\u63D0\u53D6\u4EBA\u7269\u548C\u4E8B\u4EF6\u7684\u6A21\u578B\u3002\u4E13\u9879\u6CA1\u6709\u53E6\u9009\u65F6\u90FD\u7528\u5B83\u3002",
   review: "\u8D1F\u8D23\u6838\u5BF9\u63D0\u53D6\u7ED3\u679C\u7684\u6A21\u578B\u3002\u5B83\u53EF\u4EE5\u548C\u63D0\u53D6\u6A21\u578B\u4E0D\u540C\uFF0C\u4E5F\u53EF\u4EE5\u4F7F\u7528\u540C\u4E00\u8FDE\u63A5\u3002",
@@ -138260,7 +141086,7 @@ function dashboard(d, valid) {
   };
   async function copy() {
     if (!queue) return;
-    const report2 = clean(["\u4E16\u754C\u7EC7\u673A " + ENGINE_RELEASE + " \xB7 \u4E16\u754C\u89E3\u6790\u4E2D\u5FC3 \xB7 " + (/* @__PURE__ */ new Date()).toISOString(), stamp5(), summary, counts(), info(), queue.reason, latest2, running2 ? queue.merging : "", ...queue.activity(), ...queue.log, ...queue.receipts.length ? ["\u9010\u6B21\u8FD4\u56DE\uFF08\u6309\u5B8C\u6210\u987A\u5E8F\uFF0C? \u8868\u793A\u672A\u62A5\u544A\uFF09", ...queue.receipts] : [], ...queue.audits.length ? ["\u7EC8\u5BA1\u5206\u6279\u8BB0\u5F55", ...queue.audits] : []].filter(Boolean).join("\n"));
+    const report2 = clean(["\u4E16\u754C\u7EC7\u673A " + ENGINE_RELEASE + " \xB7 \u4E16\u754C\u4E66\u89E3\u6790 \xB7 " + (/* @__PURE__ */ new Date()).toISOString(), stamp5(), summary, counts(), info(), queue.reason, latest2, running2 ? queue.merging : "", ...queue.activity(), ...queue.log, ...queue.receipts.length ? ["\u9010\u6B21\u8FD4\u56DE\uFF08\u6309\u5B8C\u6210\u987A\u5E8F\uFF0C? \u8868\u793A\u672A\u62A5\u544A\uFF09", ...queue.receipts] : [], ...queue.audits.length ? ["\u7EC8\u5BA1\u5206\u6279\u8BB0\u5F55", ...queue.audits] : []].filter(Boolean).join("\n"));
     try {
       await navigator.clipboard.writeText(report2);
       button3("copyLog").textContent = "\u5DF2\u590D\u5236";
@@ -139604,7 +142430,7 @@ function groupWorldbookEntries(entries, opts) {
 }
 
 // src/hosts/sillytavern/atlas-ui.ts
-var esc26 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc27 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var OFF_PEAK_UTC = /* @__PURE__ */ new Date("2026-01-04T00:00:00Z");
 var PEAK_UTC = /* @__PURE__ */ new Date("2026-01-05T02:00:00Z");
 function estimateRunCost(modelName2, chars, rounds) {
@@ -139738,7 +142564,7 @@ function planBulkAuto(units, cache, opts = {}) {
   const touched = [...toApprove, ...emptySkip];
   return { clean: clean3, soft, partial, emptySkip, reviewIssues, allBad, gated, toApprove, touched, keptItems, droppedItems, softHistoryFilled };
 }
-var opt = (id2, title3, active3 = "") => `<option value="${esc26(id2)}"${id2 === active3 ? " selected" : ""}>${esc26(title3)}</option>`;
+var opt = (id2, title3, active3 = "") => `<option value="${esc27(id2)}"${id2 === active3 ? " selected" : ""}>${esc27(title3)}</option>`;
 var choices2 = (active3 = "") => Object.entries(kinds).map(([k, v]) => opt(k, v, active3)).join("");
 var selectModel = (label4, key2, optional = false) => `<label>${label4}<select id="at-${key2}">
 ${optional ? opt("", "\u4F7F\u7528\u63D0\u53D6\u6A21\u578B") : ""}${modelChoices().map((m) => opt(m.id, m.label)).join("")}</select></label>`;
@@ -139764,7 +142590,7 @@ function renderRelationMeta(r) {
   if (!timing2 && !views3.length && !together) return "";
   const people = Array.isArray(r.people) ? r.people.map((p) => String(p || "").trim()).filter(Boolean) : [];
   const normPeople = people.map(normalizeName);
-  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc26(RELATION_TIMING_LABELS[timing2])}</span>` : "";
+  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc27(RELATION_TIMING_LABELS[timing2])}</span>` : "";
   const viewRows = views3.map((v) => {
     const who = String(v.who || "").trim();
     const whoNorm = normalizeName(who);
@@ -139779,9 +142605,9 @@ function renderRelationMeta(r) {
       return detail ? `\u300C${term}\u300D\uFF08${detail}\uFF09` : `\u300C${term}\u300D`;
     }).filter(Boolean);
     const sees = String(v.sees || "").trim();
-    return `<div class="at-rel-view"><strong class="at-rel-who">${esc26(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc26(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc26(sees)}</span>` : "") + "</div>";
+    return `<div class="at-rel-view"><strong class="at-rel-who">${esc27(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc27(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc27(sees)}</span>` : "") + "</div>";
   }).join("");
-  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc26(together)}</span></div>` : "";
+  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc27(together)}</span></div>` : "";
   return `<div class="at-rel-meta" role="region" aria-label="\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282"><div class="at-rel-meta-head"><span class="at-rel-meta-title">\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282</span>${timingBadge}</div>` + (viewRows ? `<div class="at-rel-views">${viewRows}</div>` : "") + togetherRow + `<small class="at-rel-note">\u7F16\u8F91\u4E0A\u65B9\u540D\u79F0\u3001\u5185\u5BB9\u6216\u5F15\u6587\u5E76\u4FDD\u5B58\u65F6\uFF0C\u4F1A\u81EA\u52A8\u4FDD\u7559\u4EE5\u4E0A\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282\u3002</small></div>`;
 }
 function withPreservedRelationMeta(raw2, orig) {
@@ -139809,7 +142635,7 @@ function withPreservedRelationMeta(raw2, orig) {
 }
 function renderAliasesField(r) {
   if (r.kind !== "person" && r.kind !== "org" && r.kind !== "place" || !r.aliases?.length) return "";
-  const v = esc26(r.aliases.join("\u3001"));
+  const v = esc27(r.aliases.join("\u3001"));
   return `<label class="at-alias-field"><span>\u516C\u5F00\u522B\u540D \xB7 \u987F\u53F7\u5206\u9694\uFF08\u4E0D\u542B\u4FDD\u5BC6\u8EAB\u4EFD\uFF0C\u6E05\u7A7A\u53EF\u79FB\u9664\uFF09</span><input data-key="aliases" value="${v}" placeholder="\u4F8B\u5982\uFF1A\u7B80\u79F0\u3001\u516C\u5F00\u4EE3\u53F7"></label>`;
 }
 function withPreservedItemMeta(raw2, orig) {
@@ -139914,7 +142740,7 @@ function collectSourceIdentityLinks(units, cache, aliases) {
 var fields = (r, i) => {
   const control = (key2, label4, area = false, required = false) => {
     const val = r[key2];
-    const v = esc26(Array.isArray(val) ? val.join("\u3001") : val);
+    const v = esc27(Array.isArray(val) ? val.join("\u3001") : val);
     const req = required ? '<span class="at-req" aria-hidden="true">*</span>' : "";
     return `<label><span>${label4}${req}</span>${area ? `<textarea data-key="${key2}" rows="3"${required ? " required" : ""}>${v}</textarea>` : `<input data-key="${key2}" value="${v}"${required ? " required" : ""}>`}</label>`;
   };
@@ -139960,14 +142786,14 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   ensureFeedbackStyle();
   const dialog = document.createElement("dialog");
   dialog.id = "ce-atlas";
-  dialog.setAttribute("aria-label", "\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3");
+  dialog.setAttribute("aria-label", "\u4E16\u754C\u4E66\u89E3\u6790");
   const noBooksHtml = renderEmptyState({
     title: "\u6CA1\u6709\u627E\u5230\u53EF\u8BFB\u53D6\u7684\u4E16\u754C\u4E66",
     desc: "\u8BF7\u5148\u5728\u89D2\u8272\u5361\u7ED1\u5B9A\u4E16\u754C\u4E66\uFF0C\u6216\u4ECE\u8D44\u6599\u5E93\u8F7D\u5165\u540E\u91CD\u65B0\u626B\u63CF\u3002",
     icon: "recall"
   });
-  dialog.innerHTML = `<header><b>${symbol("graph")} \u4E16\u754C\u89E3\u6790\u4E2D\u5FC3</b>
-  <span id="at-scope-label">${esc26(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
+  dialog.innerHTML = `<header><b>${symbol("graph")} \u4E16\u754C\u4E66\u89E3\u6790</b>
+  <span id="at-scope-label">${esc27(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
   <button data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
   <div id="at-rules-mismatch" class="ws-audit ws-error" role="alert"${serverRulesMismatch() ? "" : " hidden"}>\u63D0\u793A\uFF1A\u540E\u53F0\u89E3\u6790\u63D2\u4EF6\u4E0E\u5F53\u524D\u7F51\u9875\u63D2\u4EF6\u7248\u672C\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u540C\u6B65\u91CD\u65B0\u6253\u5305\u540E\u53F0\u63D2\u4EF6\u5E76\u91CD\u542F\u9152\u9986\u540E\u518D\u8FD0\u884C\u540E\u53F0\u4EFB\u52A1\u3002</div>
   <div id="at-help-text" hidden role="status"></div>
@@ -139994,7 +142820,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       <p>\u2461 \u5728\u300C\u5BA1\u6838\u4E0E\u6279\u91CF\u300D\u91CC\u9009\u4E00\u6BB5\u5267\u60C5\uFF0C\u6253\u5F00\u300C\u6838\u5BF9\u539F\u6587\u300D\uFF0C\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\u3002\u770B\u6E05\u53D1\u9001\u5185\u5BB9\u3001\u6A21\u578B\u548C\u8BF7\u6C42\u6B21\u6570\u518D\u786E\u8BA4\u3002\u8FD9\u4E00\u6B65\u53EF\u80FD\u6536\u8D39\u3002</p>
       <p>\u2462 \u5BF9\u7167\u5F15\u6587\uFF0C\u70B9\u300C\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5\u300D\u3002\u6EE1\u610F\u540E\u518D\u9010\u7EC4\u5904\u7406\u3002\u6240\u9009\u8303\u56F4\u5904\u7406\u5B8C\u540E\uFF0C\u70B9\u300C\u751F\u6210\u4E16\u754C\u7EBF\u8349\u7A3F\u300D\uFF0C\u8FD4\u56DE\u5DE5\u4F5C\u53F0\u68C0\u67E5\u5E76\u5BFC\u51FA\u3002</p>
     </details>
-    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc26(b.name)}<small>${esc26(b.role)}</small></span></label>`).join("") || noBooksHtml}
+    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc27(b.name)}<small>${esc27(b.role)}</small></span></label>`).join("") || noBooksHtml}
     <label class="at-tick"><input type="checkbox" id="at-include-disabled"><span>\u626B\u63CF\u65F6\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE<small>\u53EA\u8BFB\u539F\u4E66\u5185\u5BB9\uFF0C\u4E0D\u6539\u539F\u4E16\u754C\u4E66\u5F00\u5173</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-extract-initvar"><span>\u4ECE [InitVar] \u63D0\u70BC\u9759\u6001\u8BBE\u5B9A\uFF08\u4EC5\u8BFB\u7EAF\u6587\u672C\uFF09<small>\u53EA\u63D0\u53D6\u4EBA\u7269/\u4E16\u754C\u63CF\u8FF0\uFF0C\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u72EC\u7ACB\u6807\u8BC6\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7F13\u5B58</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>\u626B\u63CF\u65F6\u5305\u542B\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE<small>\u9759\u6001\u8BC6\u522B\u4E16\u754C\u4E66\u52A8\u6001\u8BFB\u53D6\uFF08\u5982 getwi\uFF09\u7B49\u5F15\u7528\uFF0C\u4E0D\u6267\u884C\u811A\u672C\u3001\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7F13\u5B58\u54C8\u5E0C</small></span></label>
@@ -140441,7 +143267,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   }
   function check3() {
     ac.signal.throwIfAborted();
-    if (!live()) throw Error("\u8BF7\u91CD\u65B0\u6253\u5F00\u5F53\u524D\u89D2\u8272\u7684\u89E3\u6790\u4E2D\u5FC3\u3002");
+    if (!live()) throw Error("\u8BF7\u91CD\u65B0\u6253\u5F00\u5F53\u524D\u89D2\u8272\u7684\u4E16\u754C\u4E66\u89E3\u6790\u3002");
   }
   let revised = /* @__PURE__ */ new Set();
   let currentDiff;
@@ -140565,17 +143391,17 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const modN = currentDiff.modified.length;
     const remN = currentDiff.disabledOrRemoved.length;
     const summaryLine = `+${addedN} \u65B0\u589E/\u65B0\u5F00\u542F \xB7 ~${modN} \u5185\u5BB9\u4FEE\u6539 \xB7 -${remN} \u505C\u7528/\u79FB\u9664`;
-    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc26(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
-    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc26(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
+    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc27(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
+    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc27(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
     if (currentDiff.suspectedWorldSwap && !swapConfirmed) {
       banner.classList.add("at-diff-swap");
       const pct = Math.min(100, Math.round(currentDiff.changeRatio * 100));
       const restoreHtml = swapRestorePlan ? `<div class="at-swap-restore-dialog" role="alertdialog" aria-label="\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173">
         <strong>\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5199\u5165\u524D\u81EA\u52A8\u5BFC\u51FA\u539F\u4E66 JSON \u5907\u4EFD\uFF09</strong>
         <p class="at-diff-summary">\u5C06\u5F00\u542F ${swapRestorePlan.totalEnable} \u6761 \xB7 \u5C06\u5173\u95ED ${swapRestorePlan.totalDisable} \u6761 \xB7 \u4FDD\u6301\u505C\u7528 ${swapRestorePlan.totalKeptDisabled} \u6761 \xB7 \u8DF3\u8FC7\u672A\u8BB0\u5F55 ${swapRestorePlan.totalSkippedUnrecorded} \u6761</p>
-        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc26(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc26(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc26(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc27(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc27(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc27(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
         ${!swapRestorePlan.hasChanges ? "<small>\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\u4E2D\u6CA1\u6709\u9700\u8981\u5207\u6362\u7684\u6761\u76EE\u5F00\u5173\u3002</small>" : ""}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestoreConfirm"${swapRestorePlan.hasChanges ? "" : " disabled"}>\u5BFC\u51FA\u5907\u4EFD\u5E76\u786E\u8BA4\u6062\u590D</button>
@@ -140583,7 +143409,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         </div>
       </div>` : "";
       banner.innerHTML = `<div class="at-diff-head"><strong>\u26A0 \u7591\u4F3C\u5207\u6362\u4E86\u5176\u4ED6\u4E16\u754C\u89C2\u6216\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5DF2\u6682\u505C\u76F4\u63A5\u589E\u91CF\u540C\u6B65\uFF09</strong></div>
-        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc26(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
+        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc27(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
         ${missingLine}${unreadableLine}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestore">\u4E00\u952E\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173</button>
@@ -140596,8 +143422,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     banner.classList.remove("at-diff-swap");
     const { deltaUnits, unapprovedDelta } = computeIncrementalDelta();
     const costHint = deltaUnits.length > 0 ? `\u4EC5\u589E\u91CF\u89E3\u6790 ${deltaUnits.length} \u6BB5\u65B0\u589E/\u4FEE\u6539\u7247\u6BB5\uFF08\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF09\u3002` : unapprovedDelta.length > 0 ? `\u65B0\u589E/\u4FEE\u6539\u7684 ${unapprovedDelta.length} \u6BB5\u5DF2\u7EC8\u5BA1\uFF0C\u8BF7\u786E\u8BA4\u540E\u5373\u53EF 0 \u8D39\u7528\u5B8C\u6210\u5165\u5E93\u4E0E\u70ED\u66F4\u65B0\u3002` : "\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF08\u65E0\u9700\u8C03\u7528\u6A21\u578B\uFF09\uFF0C\u53EF\u76F4\u63A5\u6E05\u7406\u79FB\u9664\u9879\u5E76\u70ED\u66F4\u65B0\u672C\u5C40\u3002";
-    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc26(summaryLine)}</span></div>
-      <small class="at-diff-summary">${esc26(costHint)}</small>
+    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc27(summaryLine)}</span></div>
+      <small class="at-diff-summary">${esc27(costHint)}</small>
       ${missingLine}${unreadableLine}
       <div class="at-diff-actions"><button type="button" class="ws-primary" data-do="incrementalSync">\u4EC5\u89E3\u6790\u53D8\u52A8\u5E76\u70ED\u66F4\u65B0\u672C\u5C40</button></div>`;
   }
@@ -140615,8 +143441,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const includeDisabled = !!dialog.querySelector("#at-include-disabled")?.checked;
     const headText = ejsRefs.count > 0 ? `\u53D1\u73B0 <b>${ejsRefs.count}</b> \u6761\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE${included2 ? "\uFF08\u5DF2\u7EB3\u5165\u672C\u6B21\u626B\u63CF\uFF09" : includeDisabled ? "\uFF08\u5DF2\u968F\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u7EB3\u5165\uFF09" : "\uFF08\u5F53\u524D\u672A\u7EB3\u5165\uFF09"}` : "\u68C0\u6D4B\u5230\u811A\u672C\u52A8\u6001\u5F15\u7528\u4E16\u754C\u4E66\u6761\u76EE";
     const actionsHtml = ejsRefs.count > 0 ? `<div class="at-ejs-actions"><button type="button" data-do="toggleEjsInclude">${included2 ? "\u5173\u95ED\u811A\u672C\u5F15\u7528\u5305\u542B" : "\u4E00\u952E\u5305\u542B\u811A\u672C\u5F15\u7528\u6761\u76EE"}</button><button type="button" data-do="selectEjsOnly">\u4EC5\u9009\u811A\u672C\u5F15\u7528\u6761\u76EE</button></div>` : "";
-    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc26(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
-    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc26(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
+    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc27(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
+    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc27(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
     barEl.innerHTML = `<div class="at-ejs-head"><span>${headText}</span>${actionsHtml}</div>${unselectedHint}${dynamicHint}`;
   }
   function renderGroupsBar() {
@@ -140645,7 +143471,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     chipsEl.innerHTML = visible.map((g) => {
       const isSel = groupSelectedKeys === null || groupSelectedKeys.has(g.key);
-      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc26(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc26(g.label)} (${g.enabled}/${g.total})</button>`;
+      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc27(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc27(g.label)} (${g.enabled}/${g.total})</button>`;
     }).join("");
     btn7("groupsAll").disabled = groupSelectedKeys === null;
     btn7("groupsNone").disabled = groupSelectedKeys !== null && groupSelectedKeys.size === 0;
@@ -140690,7 +143516,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const curRpm = Number(value("rpm")) || 0;
     const speedBase = preset.label() + " \xB7 " + (find("#at-size").selectedOptions?.[0]?.textContent || "") + " \xB7 \u63D0\u53D6 " + value("parallel") + " \u8DEF \xB7 \u7EC8\u5BA1 " + value("audit") + " \u8DEF" + (curRpm > 0 ? " \xB7 \u9650\u901F " + curRpm + " \u6B21/\u5206" : "");
     const protectNotice = describeFastProtectionNotice({ usdLimit: curUsd, parallel: curParallel, audit: curAudit, isOnceScope: preset.label() === "\u4EC5\u672C\u8F6E" });
-    speedEl.innerHTML = `<span>${esc26(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc26(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc26(protectNotice)}</span>` : "");
+    speedEl.innerHTML = `<span>${esc27(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc27(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc27(protectNotice)}</span>` : "");
     find("#at-estimate").textContent = (current.length ? "\u5E38\u89C4\u7EED\u8DD1 \xB7 " + find("#at-cost").textContent : "\u5E38\u89C4\u89E3\u6790\u5DF2\u5B8C\u6210\u3002\u53EF\u4EE5\u5BA1\u6838\u7ED3\u679C\u6216\u5E94\u7528\u5230\u672C\u5C40\u3002") + (job ? "\n\u91CD\u8BFB\u53E6\u8BA1 \xB7 \u6700\u591A " + Math.min(units.filter(refreshable).length, config.limit("limit")) + " \u6BB5\u3002\u672A\u786E\u8BA4\u7684\u65E7\u7ED3\u679C\u4F1A\u91CD\u65B0\u63D0\u53D6\u3002" : "");
     return pending2;
   }
@@ -140704,7 +143530,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     tick2("linked").checked = focus2.linked;
     tick2("important").checked = focus2.important;
     tick2("uncertain").checked = focus2.uncertain;
-    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc26(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
+    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc27(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
     const counts = /* @__PURE__ */ new Map();
     for (const v of reasons.values()) counts.set(v, (counts.get(v) || 0) + 1);
     const unknown = all.filter((u) => !outline.get(u.hash)?.length && !inside(u) && !cache[u.hash]?.omitted).length;
@@ -140765,13 +143591,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   function annotations(u) {
     const h = note2(u), c = pool?.get(u.hash);
     if (!h || !c) return scoutErrors.has(u.hash) ? renderErrorCard(scoutErrors.get(u.hash), { titlePrefix: "\u7C97\u8BFB\u672C\u6BB5\u5931\u8D25", compact: true }) : "";
-    return `<div class="ws-audit"><strong>${esc26(summary(u))}</strong>
-      <span>${esc26(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc26(h.quote)}\u300D</small>
+    return `<div class="ws-audit"><strong>${esc27(summary(u))}</strong>
+      <span>${esc27(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc27(h.quote)}\u300D</small>
       ${h.links.map((l) => {
       const { unit: unit2, mark: mark2 } = c.anchors[l.id - 1], ref = unit2.refs[0];
-      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc26(mark2.label)} \xB7 ${esc26(ref.title || ref.book)} #${esc26(ref.uid)}<br>\u300C${esc26(l.quote)}\u300D</button>`;
+      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc27(mark2.label)} \xB7 ${esc27(ref.title || ref.book)} #${esc27(ref.uid)}<br>\u300C${esc27(l.quote)}\u300D</button>`;
     }).join("")}
-      <small>${esc26(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
+      <small>${esc27(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
   }
   function showFilter(k) {
     picked.clear();
@@ -140890,7 +143716,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     const names5 = uncheckedChat.map((b) => b.name).slice(0, 3).join("\u3001") + (uncheckedChat.length > 3 ? " \u7B49 " + uncheckedChat.length + " \u672C" : "");
     hint.hidden = false;
-    hint.innerHTML = "<span>" + esc26("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
+    hint.innerHTML = "<span>" + esc27("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
   }
   function flushFind() {
     if (findTimer === void 0) return;
@@ -141069,12 +143895,12 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const b = cache[u.hash], ref = u.refs[0], bad = flagged(u);
       const initVarBadge = u.initVar ? '<span class="at-badge-initvar">InitVar \u63D0\u70BC</span>' : "";
       const ejsBadge = u.ejsReferencedBy?.length ? '<span class="at-badge-ejs">\u811A\u672C\u5F15\u7528</span>' : "";
-      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc26(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
-        <strong>${esc26(ref.title || ref.book)}</strong><span>${esc26(m.line)}</span></button>`;
+      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc27(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
+        <strong>${esc27(ref.title || ref.book)}</strong><span>${esc27(m.line)}</span></button>`;
       const state3 = heldBack(u) ? "\u7591\u4F3C\u6539\u7248 \xB7 \u6682\u505C" : b?.omitted ? "\u5DF2\u6392\u9664" : !inside(u) ? "\u8303\u56F4\u5916" : errors2.has(u.hash) ? "\u5931\u8D25" : b?.approved ? "\u5DF2\u786E\u8BA4" : bad ? "\u9700\u8981\u6838\u5BF9" : b?.reviewed ? "\u5F85\u786E\u8BA4" : b ? "\u5F85\u7EC8\u5BA1" : "\u5F85\u63D0\u53D6";
-      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc26(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc26(reasons.get(u.hash) || u.lane)}  \xB7 #${esc26(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
-      <strong>${esc26(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc26(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc26(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
-      <span>${esc26(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
+      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc27(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc27(reasons.get(u.hash) || u.lane)}  \xB7 #${esc27(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
+      <strong>${esc27(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc27(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc27(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
+      <span>${esc27(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
     }).join("") || renderListEmpty();
   }
   function drawEditor() {
@@ -141095,18 +143921,18 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     } catch {
     }
     editor.innerHTML = `<h3>\u6838\u5BF9\u539F\u6587</h3>
-    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc26(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
+    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc27(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
     ${u.initVar ? `<div class="ws-audit at-initvar-note"><strong>InitVar \u9759\u6001\u8BBE\u5B9A\u63D0\u70BC\uFF080 \u8D39\u7528\u672C\u5730\u63D0\u53D6\uFF09</strong><p>\u672C\u6BB5\u4ECE [InitVar] \u6761\u76EE\u672C\u5730\u7EAF\u6587\u672C\u767D\u540D\u5355\u63D0\u70BC\uFF0C\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u4F7F\u7528\u72EC\u7ACB\u54C8\u5E0C\u4E0E\u7F13\u5B58\u952E\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7684\u65E2\u6709\u89E3\u6790\u7F13\u5B58\u3002</p></div>` : ""}
-    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc26(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
-    <small>${u.refs.map((x) => esc26(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
-    ${focus2.enabled ? `<div class="ws-audit">${esc26(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
-    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc26(reasons.get(u.hash))}</div>` : ""}
+    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc27(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
+    <small>${u.refs.map((x) => esc27(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
+    ${focus2.enabled ? `<div class="ws-audit">${esc27(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
+    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc27(reasons.get(u.hash))}</div>` : ""}
     ${annotations(u)}
     ${heldBack(u) ? '<div class="ws-audit">\u591A\u6761\u5F15\u6587\u4E0E\u65E7\u7F13\u5B58\u76F8\u540C\uFF0C\u4F46\u672C\u6BB5\u6807\u8BC6\u5DF2\u53D8\u5316\u3002\u6279\u91CF\u89E3\u6790\u4F1A\u8DF3\u8FC7\u6B64\u6BB5\u3002\u8BF7\u5148\u6838\u5BF9\u539F\u6587\uFF0C\u786E\u9700\u91CD\u505A\u65F6\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\uFF0C\u4F1A\u91CD\u65B0\u8BA1\u8D39\u3002\u65E7\u7F13\u5B58\u4FDD\u7559\u3002</div>' : ""}
-    <div class="at-source">${esc26(u.body)}</div>
+    <div class="at-source">${esc27(u.body)}</div>
     ${errors2.has(u.hash) ? renderErrorCard(errors2.get(u.hash), { titlePrefix: "\u672C\u6BB5\u89E3\u6790\u5F02\u5E38", compact: true, actions: inside(u) && !scan?.errors.length ? [{ label: "\u91CD\u65B0\u89E3\u6790\u672C\u6BB5", attr: 'data-do="singleRetry"', primary: true }] : [] }) : ""}
-    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc26(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc26(b.reviewer || "\u672A\u5B8C\u6210")}</small>
-    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc26).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc26).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
+    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc27(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc27(b.reviewer || "\u672A\u5B8C\u6210")}</small>
+    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc27).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc27).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
     <div id="at-items">${b.items.map(fields).join("")}</div>
     <button data-do="add">\uFF0B \u624B\u52A8\u8865\u5145\u8D44\u6599</button>
     <button class="ws-primary" data-do="approve">\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5</button>` : "<p>\u8BF7\u7EE7\u7EED\u89E3\u6790\uFF0C\u8865\u505A\u7EC8\u5BA1\u3002</p>"}
@@ -141169,7 +143995,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const glance = find("#at-glance");
     if (scan) {
       const pct = scan.total ? Math.round(scan.accepted / scan.total * 100) : 0;
-      glance.innerHTML = "<span>" + esc26("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
+      glance.innerHTML = "<span>" + esc27("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
     } else {
       glance.textContent = "\u8BF7\u5148\u626B\u63CF\u6240\u9009\u4E16\u754C\u4E66";
     }
@@ -141817,15 +144643,15 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         missingCandidates.push({ id: boundProfileId, source: "\u672C\u5C40\u5DF2\u7ED1\u5B9A" });
       }
       const missingHtml = missingCandidates.map((mc) => `
-        <div class="at-prof-missing ws-audit" data-missing-id="${esc26(mc.id)}">
-          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc26(mc.source)}\uFF1A${esc26(mc.id)}\uFF09</strong>
+        <div class="at-prof-missing ws-audit" data-missing-id="${esc27(mc.id)}">
+          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc27(mc.source)}\uFF1A${esc27(mc.id)}\uFF09</strong>
           <small>\u53EF\u80FD\u662F\u4ECE\u5176\u4ED6\u8BBE\u5907\u540C\u6B65\u6216\u5386\u53F2\u5B58\u6863\u5E26\u5165\u7684\u6863\u6848\u6807\u8BC6\u3002\u53EF\u4E00\u952E\u8865\u5F55\u5230\u672C\u673A\u6CE8\u518C\u8868\u5E76\u4E3A\u5176\u547D\u540D\uFF08\u4E0D\u6539\u53D8\u539F\u6807\u8BC6\u4E0E\u6570\u636E\u5E93\u7A7A\u95F4\uFF09\u3002</small>
           <div class="at-prof-missing-row">
-            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc26(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
-            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc26(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
+            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc27(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
+            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc27(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
           </div>
         </div>`).join("");
-      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc26(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
+      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc27(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
       const listHtml = profiles.map((p) => {
         const isActive = p.id === activeProfileId;
         const isChatBound = isBound && boundProfileId === p.id;
@@ -141835,13 +144661,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
           p.isDefault ? '<span class="at-prof-badge">\u9ED8\u8BA4</span>' : ""
         ].filter(Boolean).join("");
         if (renamingId === p.id && !p.isDefault) {
-          return `<div class="at-prof-card is-editing" data-prof-row="${esc26(p.id)}">
+          return `<div class="at-prof-card is-editing" data-prof-row="${esc27(p.id)}">
             <div class="at-prof-rename">
-              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc26(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
-              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc26(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc27(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
+              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc27(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
             </div>
             <div class="at-prof-actions">
-              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc26(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
+              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc27(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
               <button type="button" data-prof-act="cancelRename"${dis}>\u53D6\u6D88</button>
             </div>
           </div>`;
@@ -141849,28 +144675,28 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const deleteBlockedReason = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : isChatBound ? "\u5F53\u524D\u5BF9\u8BDD\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u4E0D\u53EF\u5220\u9664" : "";
         const deleteConfirmHtml = confirmDeleteId === p.id && !deleteBlockedReason ? `
           <div class="at-prof-confirm" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc26(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
+            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc27(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
             <div class="at-prof-actions">
-              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc26(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
+              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc27(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
               <button type="button" data-prof-act="cancelDelete"${dis}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc26(p.id)}">
+        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc27(p.id)}">
           <div class="at-prof-head">
-            <div class="at-prof-title"><strong>${esc26(p.name)}</strong>${badges2}</div>
-            ${p.note ? `<small class="at-prof-note">${esc26(p.note)}</small>` : ""}
+            <div class="at-prof-title"><strong>${esc27(p.name)}</strong>${badges2}</div>
+            ${p.note ? `<small class="at-prof-note">${esc27(p.note)}</small>` : ""}
           </div>
           <div class="at-prof-actions">
-            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc26(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
-            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc26(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
-            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc26(p.id)}"${deleteBlockedReason ? ` disabled title="${esc26(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
+            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc27(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
+            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc27(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
+            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc27(p.id)}"${deleteBlockedReason ? ` disabled title="${esc27(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
           </div>
           ${deleteConfirmHtml}
         </div>`;
       }).join("");
       wrap.innerHTML = `
         ${boundNoteHtml}
-        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc26(feedbackText)}</div>
+        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc27(feedbackText)}</div>
         ${missingHtml}
         <section class="at-prof-create">
           <h4>\u65B0\u5EFA\u72EC\u7ACB\u4E16\u754C\u89C2\u6863\u6848</h4>
@@ -142417,7 +145243,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     btn7("yes").hidden = true;
     const wrap = document.createElement("div");
     wrap.className = "at-coverage-panel";
-    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc26(c) + '">' + esc26(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
+    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc27(c) + '">' + esc27(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
     find(".ws-message").replaceChildren(wrap);
     const storyOnly2 = wrap.querySelector("#at-cov-story-only");
     const dropFilter = wrap.querySelector("#at-cov-drop-filter");
@@ -142431,7 +145257,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const e = entryByKey.get(JSON.stringify([w.book, w.uid]));
         return !!e && e.storyLike && e.chars >= 1500;
       }) : sum.warnings;
-      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc26(w.title || "#" + w.uid) + "</b><small>" + esc26(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
+      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc27(w.title || "#" + w.uid) + "</b><small>" + esc27(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
     };
     const renderDrops = (reset2 = false) => {
       if (reset2) dPage = 0;
@@ -142440,7 +145266,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const pages = Math.max(1, Math.ceil(records.length / 40));
       dPage = Math.max(0, Math.min(dPage, pages - 1));
       const slice = records.slice(dPage * 40, dPage * 40 + 40);
-      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc26(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc26(dropLabels[d.code] || d.code) + "] " + esc26(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
+      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc27(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc27(dropLabels[d.code] || d.code) + "] " + esc27(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
       pageLabel.textContent = dPage + 1 + " / " + pages + " \u9875 \xB7 " + records.length + " \u6761";
       prevBtn.disabled = dPage <= 0;
       nextBtn.disabled = dPage + 1 >= pages;
@@ -142510,11 +145336,11 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-confirm" role="region" aria-label="\u786E\u8BA4 AI \u91CD\u540D\u6574\u7406">
           <strong>\u786E\u8BA4\u53D1\u9001\u4EBA\u7269\u6E05\u5355\u7ED9 AI \u81EA\u52A8\u6574\u7406\u91CD\u540D</strong>
           <ul class="at-alias-confirm-meta">
-            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc26(aiPending.modelLabel)}</b>\uFF08${esc26(aiPending.modelSource)}\uFF09</li>
+            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc27(aiPending.modelLabel)}</b>\uFF08${esc27(aiPending.modelSource)}\uFF09</li>
             <li><span>\u5F85\u5BA1\u4EBA\u7269\u603B\u6570\uFF1A</span><b>${aiPending.plan.personCount} \u4F4D</b>\uFF08\u4EC5\u53D1\u9001\u4EBA\u540D\u3001\u7CBE\u7B80\u7B80\u4ECB \u226480 \u5B57\u4E0E\u524D 5 \u4F4D\u5173\u7CFB\u5BF9\u8C61\uFF09</li>
             <li><span>\u9884\u8BA1\u8BF7\u6C42\u6B21\u6570\uFF1A</span><b>${aiPending.plan.batchCount} \u6B21</b>\uFF08\u5171\u7EA6 ${aiPending.plan.totalChars.toLocaleString("en-US")} \u5B57\uFF09</li>
           </ul>
-          <small class="at-alias-confirm-cost">${esc26(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
+          <small class="at-alias-confirm-cost">${esc27(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
           <small class="at-alias-confirm-note">\u5B89\u5168\u62A4\u680F\uFF1A\u4EC5\u81EA\u52A8\u5408\u5E76\u9AD8\u7F6E\u4FE1\u516C\u5F00\u91CD\u540D/\u4EE3\u53F7\uFF1B\u539F\u6587\u6807\u660E\u7684\u4FDD\u5BC6\u8868\u91CC\u8EAB\u4EFD\u3001\u4EB2\u5C5E\u4E0E\u76F4\u63A5\u5173\u7CFB\u4F1A\u81EA\u52A8\u8DF3\u8FC7\u6216\u62E6\u622A\uFF0C\u7EDD\u4E0D\u8986\u76D6\u4F60\u7684\u624B\u52A8\u89C4\u5219\uFF0C\u5B8C\u6210\u540E\u53EF\u4E00\u952E\u64A4\u9500\u3002</small>
           <div class="at-alias-actions">
             <button type="button" class="ws-primary" data-alias-act="aiConfirm">\u786E\u8BA4\u5F00\u59CB AI \u6574\u7406</button>
@@ -142524,7 +145350,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const progressHtml = aiRunning && aiProgress ? `
         <div class="at-alias-progress" role="status">
           <div class="at-alias-progress-top">
-            <span>${esc26(aiProgress.text)}</span>
+            <span>${esc27(aiProgress.text)}</span>
             <button type="button" class="ws-danger" data-alias-act="aiAbort">\u53D6\u6D88\u5206\u6790</button>
           </div>
           <progress max="${Math.max(1, aiProgress.total)}" value="${Math.min(aiProgress.step, aiProgress.total)}"></progress>
@@ -142539,37 +145365,37 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const isHigh = isHighConfidenceAliasCandidate(c);
         return `<div class="at-alias-card${c.directRelationWarning ? " has-warn" : ""}" data-cand-idx="${idx}">
             <div class="at-alias-card-head">
-              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc26(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc26(toName)}</b> \u7684\u522B\u540D</div>
-              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc26(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
+              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc27(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc27(toName)}</b> \u7684\u522B\u540D</div>
+              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc27(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
             </div>
-            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc26(c.directRelationWarning)}</div>` : ""}
-            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc26(r)}</span>`).join("")}</div>
-            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc26(c.evidenceQuote)}</div>` : ""}
+            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc27(c.directRelationWarning)}</div>` : ""}
+            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc27(r)}</span>`).join("")}</div>
+            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc27(c.evidenceQuote)}</div>` : ""}
             <div class="at-alias-descs">
-              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc26(toName)}</small><p>${esc26(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
-              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc26(fromName)}</small><p>${esc26(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc27(toName)}</small><p>${esc27(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc27(fromName)}</small><p>${esc27(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
             </div>
             <div class="at-alias-actions">
-              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc26(fromName)}" data-to="${esc26(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
-              <button type="button" data-alias-act="dismissCand" data-a="${esc26(c.from)}" data-b="${esc26(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
+              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc27(fromName)}" data-to="${esc27(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
+              <button type="button" data-alias-act="dismissCand" data-a="${esc27(c.from)}" data-b="${esc27(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
             </div>
           </div>`;
       }).join("") : '<div class="at-alias-empty">\u5F53\u524D\u672A\u53D1\u73B0\u672C\u5730\u9AD8\u7591\u4F3C\u91CD\u590D\u4EBA\u7269\u3002\u5982\u9700\u6392\u67E5\u5B57\u9762\u5B8C\u5168\u4E0D\u540C\u7684\u4EE3\u53F7\u4E0E\u771F\u540D\uFF0C\u53EF\u4F7F\u7528\u4E0A\u65B9\u300CAI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D\u300D\u6216\u4E0B\u65B9\u300C\u624B\u52A8\u5408\u5E76\u300D\u3002</div>';
-      const personOptions = scanRes.persons.map((p) => `<option value="${esc26(p.name)}">${esc26(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
+      const personOptions = scanRes.persons.map((p) => `<option value="${esc27(p.name)}">${esc27(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
       const sourceAutoMerges = lastSourceAuto.autoMerges;
       const savedRulesRows = aliases.merges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc26(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc26(m.from)}</b> \u2192 <b>${esc26(m.to)}</b></span>
-              ${m.reason ? `<small class="at-alias-reason">${esc26(m.reason)}</small>` : ""}
+              <span><small class="at-alias-kind">${esc27(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc27(m.from)}</b> \u2192 <b>${esc27(m.to)}</b></span>
+              ${m.reason ? `<small class="at-alias-reason">${esc27(m.reason)}</small>` : ""}
             </div>
-            <button type="button" data-alias-act="undoMerge" data-kind="${esc26(m.kind)}" data-from="${esc26(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
+            <button type="button" data-alias-act="undoMerge" data-kind="${esc27(m.kind)}" data-from="${esc27(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
           </div>`);
       const sourceAutoRows = sourceAutoMerges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc26(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc26(m.from)}</b> \u2192 <b>${esc26(m.to)}</b></span>
-              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc26(m.sourceQuote.slice(0, 48)) : ""}</small>
+              <span><small class="at-alias-kind">${esc27(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc27(m.from)}</b> \u2192 <b>${esc27(m.to)}</b></span>
+              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc27(m.sourceQuote.slice(0, 48)) : ""}</small>
             </div>
-            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc26(m.kind)}" data-from="${esc26(m.from)}" data-to="${esc26(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
+            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc27(m.kind)}" data-from="${esc27(m.from)}" data-to="${esc27(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
           </div>`);
       const totalEffectiveMerges = aliases.merges.length + sourceAutoMerges.length;
       const rulesHtml = totalEffectiveMerges ? [...savedRulesRows, ...sourceAutoRows].join("") : '<div class="at-alias-empty">\u5C1A\u672A\u6DFB\u52A0\u4EFB\u4F55\u5408\u5E76\u89C4\u5219\u3002</div>';
@@ -142579,13 +145405,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       ];
       const idLinkRowsHtml = allIdLinks.length ? allIdLinks.map((l) => {
         const pk = idPairKey(l.a, l.b);
-        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc26(modeLabels[l.mode])}</small>`;
-        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc26(secrecyLabels[l.secrecy])}</small>`;
+        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc27(modeLabels[l.mode])}</small>`;
+        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc27(secrecyLabels[l.secrecy])}</small>`;
         const originTag = l.origin === "auto" ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : l.origin === "source" ? '<small class="at-alias-source-badge">\u6E90\u5934\u63D0\u53D6</small>' : '<small class="at-idlink-badge at-idlink-manual-badge">\u624B\u52A8</small>';
         if (editingLinkKey === pk) {
           const isPub = l.secrecy === "public";
-          return `<div class="at-idlink-row is-editing" data-pair-key="${esc26(pk)}">
-              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc26(l.a)}</b> \u21C4 <b>${esc26(l.b)}</b></span></div>
+          return `<div class="at-idlink-row is-editing" data-pair-key="${esc27(pk)}">
+              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc27(l.a)}</b> \u21C4 <b>${esc27(l.b)}</b></span></div>
               <div class="at-idlink-edit-grid">
                 <label><span>\u6A21\u5F0F</span><select class="at-idlink-edit-mode"${dis}>
                   <option value="same_body"${l.mode === "same_body" ? " selected" : ""}>\u8868\u91CC\u540C\u8EAB\uFF08\u540C\u8089\u8EAB\u5207\u6362\uFF09</option>
@@ -142596,25 +145422,25 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
                   <option value="restricted"${l.secrecy === "restricted" ? " selected" : ""}>\u9650\u77E5\uFF08\u6307\u5B9A\u77E5\u60C5\u4EBA\uFF09</option>
                   <option value="public"${l.secrecy === "public" ? " selected" : ""}>\u516C\u5F00\uFF08\u5468\u77E5\uFF09</option>
                 </select></label>
-                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc26((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
-                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc26(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc27((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
+                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc27(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
               </div>
               <div class="at-idlink-edit-actions">
-                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc26(l.a)}" data-b="${esc26(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
+                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc27(l.a)}" data-b="${esc27(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
                 <button type="button" data-alias-act="cancelEditIdLink"${dis}>\u53D6\u6D88</button>
               </div>
             </div>`;
         }
         const knowerSummary = l.secrecy === "public" ? "\u516C\u5F00\u5468\u77E5" : l.knowers?.length ? "\u77E5\u60C5\u4EBA\uFF1A" + l.knowers.join("\u3001") : "\u4EC5\u5F53\u4E8B\u4EBA\u77E5\u6653";
         const metaParts = [knowerSummary, l.note ? "\u5907\u6CE8\uFF1A" + l.note : ""].filter(Boolean).join(" \xB7 ");
-        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc26(l.a)}" data-b="${esc26(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc26(l.origin)}" data-a="${esc26(l.a)}" data-b="${esc26(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
-        return `<div class="at-idlink-row" data-pair-key="${esc26(pk)}">
+        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc27(l.a)}" data-b="${esc27(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc27(l.origin)}" data-a="${esc27(l.a)}" data-b="${esc27(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
+        return `<div class="at-idlink-row" data-pair-key="${esc27(pk)}">
             <div class="at-alias-rule-main">
-              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc26(l.a)}</b> \u21C4 <b>${esc26(l.b)}</b></span>
-              <small class="at-alias-reason">${esc26(metaParts)}</small>
+              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc27(l.a)}</b> \u21C4 <b>${esc27(l.b)}</b></span>
+              <small class="at-alias-reason">${esc27(metaParts)}</small>
             </div>
             <div class="at-idlink-row-btns">
-              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc26(pk)}"${dis}>\u7F16\u8F91</button>
+              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc27(pk)}"${dis}>\u7F16\u8F91</button>
               ${rmBtn}
             </div>
           </div>`;
@@ -142623,10 +145449,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
             <small class="at-alias-reason">\u5DF2\u5FFD\u7565\u7684\u8EAB\u4EFD\u8FDE\u7EBF\uFF08${rejectedIdLinks.length} \u7EC4 \xB7 AI \u4E0E\u6E90\u5934\u63D0\u53D6\u5C06\u81EA\u52A8\u8DF3\u8FC7\uFF09\uFF1A</small>
             ${rejectedIdLinks.map((r) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${esc26(r.a)} \u21CE ${esc26(r.b)}</span>
-                ${r.reason ? `<small class="at-alias-reason">${esc26(r.reason)}</small>` : ""}
+                <span>${esc27(r.a)} \u21CE ${esc27(r.b)}</span>
+                ${r.reason ? `<small class="at-alias-reason">${esc27(r.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc26(r.a)}" data-b="${esc26(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc27(r.a)}" data-b="${esc27(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </div>` : "";
       const idLinksPanelHtml = `
@@ -142663,10 +145489,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const dismissedHtml = aliases.dismissed.length ? `<details class="at-alias-dismissed"><summary>\u5DF2\u5FFD\u7565\u7684\u975E\u540C\u4EBA/\u4FDD\u5BC6\u8EAB\u4EFD\u914D\u5BF9\uFF08${aliases.dismissed.length} \u7EC4${autoDismissCount ? " \xB7 \u542B AI \u81EA\u52A8 " + autoDismissCount + " \u7EC4" : ""}\uFF09</summary>
             ${aliases.dismissed.map((d) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc26(d.a)} \u2260 ${esc26(d.b)}</span>
-                ${d.reason ? `<small class="at-alias-reason">${esc26(d.reason)}</small>` : ""}
+                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc27(d.a)} \u2260 ${esc27(d.b)}</span>
+                ${d.reason ? `<small class="at-alias-reason">${esc27(d.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="undismiss" data-kind="${esc26(d.kind)}" data-a="${esc26(d.a)}" data-b="${esc26(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="undismiss" data-kind="${esc27(d.kind)}" data-a="${esc27(d.a)}" data-b="${esc27(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </details>` : "";
       const canSaveNow = !supplement && (totalEffectiveMerges > 0 || totalEffectiveIdentityLinks > 0) && approvedUnits().length > 0;
@@ -142681,14 +145507,14 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-hero">
           <div class="at-alias-hero-text">
             <strong>AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u5168\u5361\u91CD\u540D\u4E0E\u4EE3\u53F7</strong>
-            <small>${esc26(heroModelText)}</small>
+            <small>${esc27(heroModelText)}</small>
           </div>
           <button type="button" class="ws-primary at-alias-ai-btn" data-alias-act="aiAuto"${dis}>${aiRunning ? "AI \u6574\u7406\u8FDB\u884C\u4E2D\u2026" : "AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D"}</button>
         </div>
         ${confirmHtml}
         ${progressHtml}
         <div id="at-alias-feedback" class="at-alias-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>
-          <span>${esc26(feedbackText)}</span>
+          <span>${esc27(feedbackText)}</span>
           ${aiJustFinished && canSaveNow && !feedbackErr ? '<button type="button" class="ws-primary at-alias-inline-cta" data-alias-act="gotoSave">\u89C4\u5219\u5DF2\u5C31\u7EEA \xB7 \u5173\u95ED\u5E76\u53BB\u4FDD\u5B58\u5165\u5E93</button>' : ""}
         </div>
         <div class="ws-audit at-alias-intro">
@@ -142713,7 +145539,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <section class="at-alias-section">
           <div class="at-alias-sec-head">
             <h4>\u5DF2\u751F\u6548\u7684\u5408\u5E76\u89C4\u5219\uFF08${totalEffectiveMerges} \u6761${autoMergeCount ? " \xB7 AI \u81EA\u52A8 " + autoMergeCount + " \u6761" : ""}${sourceAutoMerges.length ? " \xB7 \u6E90\u5934\u81EA\u52A8 " + sourceAutoMerges.length + " \u6761" : ""}\uFF09</h4>
-            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc26(undoAutoLabel)}</button>` : ""}
+            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc27(undoAutoLabel)}</button>` : ""}
           </div>
           <div class="at-alias-rules">${rulesHtml}</div>
           ${idLinksPanelHtml}
@@ -143103,7 +145929,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const slice = matchedIdx.slice(origPage * 50, origPage * 50 + 50);
         items3.innerHTML = slice.map((i) => {
           const { row: row2, quote: quote2, when: when2, issues: issues2 } = list3[i], id2 = row2.id;
-          return '<label><input type="checkbox" data-oid="' + esc26(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc26(when2) + " \xB7 " + esc26(row2.title) + "</b><small>" + esc26(row2.timeNote) + " \xB7 " + esc26(row2.source) + "</small>" + esc26(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc26(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc26(issues2) + "</strong>" : "") + "</span></label>";
+          return '<label><input type="checkbox" data-oid="' + esc27(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc27(when2) + " \xB7 " + esc27(row2.title) + "</b><small>" + esc27(row2.timeNote) + " \xB7 " + esc27(row2.source) + "</small>" + esc27(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc27(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc27(issues2) + "</strong>" : "") + "</span></label>";
         }).join("") || "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u6CA1\u6709\u5339\u914D\u7684\u539F\u4F5C\u4E8B\u4EF6\u3002</small>";
         syncCounter();
         pageInfo.textContent = origPage + 1 + " / " + pages + " \u9875 \xB7 " + matchedIdx.length + " \u6761";
@@ -143947,8 +146773,8 @@ async function runBatch(d, items3, signal, ask, progress) {
 }
 
 // src/hosts/sillytavern/world-studio.ts
-var esc27 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-var option5 = (id2, name4) => `<option value="${esc27(id2)}">${esc27(name4)}</option>`;
+var esc28 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var option5 = (id2, name4) => `<option value="${esc28(id2)}">${esc28(name4)}</option>`;
 var labels4 = { precedes: "\u5148\u4E8E", motivates: "\u4FC3\u6210", enables: "\u4F7F\u4E4B\u6210\u4E3A\u53EF\u80FD", related: "\u5173\u8054" };
 var state2 = { ready: "\u5F85\u5904\u7406", failed: "\u5931\u8D25", done: "\u5B8C\u6210" };
 var referenceLabels = [storyLabels.side, storyLabels.past, storyLabels.fiction, storyLabels.rule, storyLabels.unknown];
@@ -143991,7 +146817,7 @@ var shell = () => `<header><b>${symbol("graph")} \u4E16\u754C\u7EBF\u5DE5\u4F5C\
 <button data-do="brief" hidden>\u7B80\u7565\u65F6\u95F4\u7EBF \xB7 \u9009\u62E9\u8865\u5168</button>
 <button data-do="readings" hidden>\u4EC5\u4F5C\u8D44\u6599</button>
 <h3>\u5BFC\u5165\u7D20\u6750</h3>
-<button class="ws-file" data-do="atlas">\u4E16\u754C\u89E3\u6790\u4E2D\u5FC3<small>\u8BFB\u53D6\u5F53\u524D\u89D2\u8272\u5361\u7684\u4E16\u754C\u4E66</small></button>
+<button class="ws-file" data-do="atlas">\u4E16\u754C\u4E66\u89E3\u6790<small>\u8BFB\u53D6\u5F53\u524D\u89D2\u8272\u5361\u7684\u4E16\u754C\u4E66</small></button>
 <label>\u6574\u7406\u65B9\u5F0F<select id="ws-method"><option value="read">\u63D0\u53D6\u539F\u6587\u4E8B\u4EF6</option><option value="write">\u6309\u8BBE\u60F3\u521B\u4F5C</option></select></label>
 <button class="ws-file" data-do="choose">\uFF0B \u9009\u62E9\u4E66\u7A3F\u6216\u5C0F\u8BF4<small>TXT \xB7 Markdown \xB7 EPUB \xB7 \u6587\u5B57 PDF</small></button>
 <input type="file" id="ws-file" accept=".txt,.md,.markdown,.epub,.pdf,.json" hidden>
@@ -144064,7 +146890,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
     find(".ws-layer h3").textContent = title3;
     find(".ws-message").textContent = message;
     choices3 = options2;
-    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc27(name4)}</button>`).join("");
+    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc28(name4)}</button>`).join("");
     layer.hidden = false;
     lock2();
     find("article").scrollTop = 0;
@@ -144177,8 +147003,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
       page = Math.min(pages - 1, Math.max(0, page));
       command("review").hidden = true;
       find("#ws-stats").textContent = reading ? lines2.length + " \u6761\u53EA\u8BFB\u8D44\u6599 \xB7 \u5C55\u5F00\u67E5\u770B\uFF0C\u4E0D\u8BA1\u5165\u4E8B\u4EF6" : lines2.length + " \u6761\u539F\u6587\u7EBF\u7D22 \xB7 \u672A\u4F5C\u4E3A\u5DF2\u53D1\u751F\u4E8B\u4EF6 \xB7 \u70B9\u51FB\u8865\u5168";
-      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc27(s.title)}</summary><small>${esc27(s.locator)}</small><p>${esc27(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
-        <small>${esc27(s.locator)} <em>\u8865\u5168</em></small><strong>${esc27(s.title)}</strong><span>${esc27(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
+      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc28(s.title)}</summary><small>${esc28(s.locator)}</small><p>${esc28(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
+        <small>${esc28(s.locator)} <em>\u8865\u5168</em></small><strong>${esc28(s.title)}</strong><span>${esc28(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
       return;
     }
     const all = d.world.events, items3 = visible(), per = 80;
@@ -144189,8 +147015,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
     list2.innerHTML = items3.length ? items3.slice(page * per, (page + 1) * per).map((e) => {
       const details = entities([...e.entity_ids, ...e.location_ids]);
       const label4 = !e.when.earliest && e.when.label !== "\u65F6\u95F4\u5F85\u5B9A" ? " \xB7 " + e.when.label : "";
-      return `<button class="ws-node" data-id="${esc27(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc27(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
-        <strong>${esc27(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc27(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc27(details || e.when.label)}</span></button>`;
+      return `<button class="ws-node" data-id="${esc28(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc28(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
+        <strong>${esc28(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc28(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc28(details || e.when.label)}</span></button>`;
     }).join("") + (items3.length > per ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${Math.ceil(items3.length / per)}<button data-do="next" ${(page + 1) * per < items3.length ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "") : `<div class="ws-empty">${symbol("graph")}<strong>${all.length ? "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u4E8B\u4EF6" : "\u4ECE\u7B2C\u4E00\u4E2A\u4E8B\u4EF6\u5F00\u59CB"}</strong>
     <p>${all.length ? "\u6362\u4E2A\u641C\u7D22\u8BCD\u6216\u7B5B\u9009\u6761\u4EF6\u3002" : "\u5BFC\u5165\u4E66\u7A3F\u4EA4\u7ED9 AI \u6574\u7406\uFF0C\u6216\u4EB2\u624B\u5199\u4E0B\u4E00\u4E2A\u6545\u4E8B\u8282\u70B9\u3002"}</p>${!all.length ? '<button data-do="add" class="ws-primary">\u624B\u52A8\u521B\u5EFA\u4E8B\u4EF6</button>' : ""}</div>`;
   }
@@ -144209,7 +147035,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u672C\u6B21\u8BF7\u6C42\u4E0A\u9650<select id="ws-count">${limits2.map((x) => option5(String(x), x + " \u6BB5" + (x > 8 ? " \xB7 \u8FDE\u7EED\u6574\u7406" : ""))).join("")}</select></label>
       <button class="ws-primary" data-do="extract" ${n ? "" : "disabled"}>${n ? "AI \u6574\u7406\u63A5\u4E0B\u6765\u7684 " + n + " \u6BB5" : "\u6CA1\u6709\u5F85\u5904\u7406\u6BB5\u843D"}</button>
       ${errors2.length ? `<button data-do="retry">\u91CD\u8BD5\u5931\u8D25\u6BB5 \xB7 ${Math.min(errors2.length, count2)}</button>` : ""}
-      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc27(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
+      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc28(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
     selectModelId(find("#ws-model"), model);
     field3("count").value = String(count2);
   }
@@ -144223,20 +147049,20 @@ function openWorldStudio(host2, engine2, actions, initial) {
     const s = e.summary, a = e.when.earliest, b = e.when.latest, exact = e.when.precision === "minute", whole = e.when.precision === "day";
     const proof = d.proof[e.id], src = d.world.sources.filter((x) => e.source_refs.includes(x.id));
     const marks2 = d.checks?.[e.id];
-    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc27(text2)}" placeholder="${esc27(placeholder2)}"></label>`;
-    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc27(text2)}</textarea></label>`;
+    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc28(text2)}" placeholder="${esc28(placeholder2)}"></label>`;
+    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc28(text2)}</textarea></label>`;
     const people = e.entity_ids.filter((id2) => d.world.entities.find((x) => x.id === id2)?.kind === "person");
     const other = d.world.events.filter((x) => x !== e);
     const links = d.world.edges.filter((x) => x.to === e.id || x.from === e.id);
     const title3 = (id2) => d.world.events.find((x) => x.id === id2)?.title || id2;
     editor.innerHTML = `<div class="ws-row"><h3>${adding ? "\u65B0\u4E8B\u4EF6" : "\u7F16\u8F91\u4E8B\u4EF6"}</h3>${adding ? "" : '<button class="ws-remove" data-do="delete">\u5220\u9664</button>'}</div>
       ${!adding ? `<details class="ws-proof" ${d.pending.includes(e.id) ? "open" : ""}><summary>${proof?.creative ? "\u521B\u4F5C\u63D0\u6848" : proof && proof.offset < 0 ? "\u5F15\u6587\u672A\u5339\u914D \xB7 \u9700\u6838\u5BF9" : "\u6765\u6E90\u4E0E\u4F9D\u636E"}</summary>
-        <small>${esc27(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc27(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc27(proof.quote)}</blockquote>` : ""}
+        <small>${esc28(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc28(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc28(proof.quote)}</blockquote>` : ""}
         ${proof ? '<button data-do="source">\u67E5\u770B\u7D20\u6750\u4E0A\u4E0B\u6587</button>' : ""}</details>` : ""}
       ${input2("event", "\u4E8B\u4EF6\u6807\u9898 *", e.title)}
       ${marks2 ? `<div class="ws-clock ws-audit" data-estimate="${hasEstimate(marks2)}">
-        <strong>${esc27(checkLabel(marks2))}</strong>
-        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc27(marks2.wording) + "</small>" : ""}
+        <strong>${esc28(checkLabel(marks2))}</strong>
+        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc28(marks2.wording) + "</small>" : ""}
         <small>\u6765\u6E90\u6807\u8BB0\u4EC5\u4F9B\u4F60\u548C\u65F6\u95F4\u68C0\u4FEE AI \u67E5\u770B\u3002\u5267\u60C5\u4F7F\u7528\u4E0B\u65B9\u7684\u5B9E\u9645\u65F6\u95F4\u3002</small>
         ${hasEstimate(marks2) ? '<button data-do="audit">AI \u68C0\u4FEE\u65F6\u95F4</button>' : ""}
       </div>` : ""}
@@ -144253,7 +147079,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u77E5\u60C5\u8303\u56F4<select id="ws-visibility"><option value="secret">\u4FDD\u5BC6</option><option value="restricted">\u6307\u5B9A\u4EBA\u7269</option><option value="public">\u516C\u5F00</option></select></label></div>
       ${input2("know", "\u77E5\u60C5\u4EBA\u7269", entities(e.visibility.knower_ids))}
       <div class="ws-row ws-apply"><button data-do="cancel">\u53D6\u6D88</button><button class="ws-primary" data-do="apply">${adding ? "\u6DFB\u52A0\u5230\u65F6\u95F4\u7EBF" : d.pending.includes(e.id) ? "\u786E\u8BA4\u5E76\u5E94\u7528" : "\u5E94\u7528\u4FEE\u6539"}</button></div>
-      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc27(l.id)}">${esc27(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc27(title3(l.to))}\u3000\xD7</button>`).join("")}
+      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc28(l.id)}">${esc28(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc28(title3(l.to))}\u3000\xD7</button>`).join("")}
       <label>\u4ECE\u8FD9\u4E2A\u4E8B\u4EF6\u51FA\u53D1<select id="ws-from">${other.map((x) => option5(x.id, x.title)).join("")}</select></label>
       <label>\u4E0E\u5F53\u524D\u4E8B\u4EF6\u7684\u5173\u7CFB<select id="ws-rel">${Object.entries(labels4).map(([k, v]) => option5(k, v)).join("")}</select></label>
       ${input2("why", "\u8054\u7CFB\u8BF4\u660E", "")}<button data-do="link">\u6DFB\u52A0\u8054\u7CFB</button>` : ""}`;
@@ -144812,7 +147638,7 @@ var wandObserverTarget = null;
 var unsubVectorTelemetry2;
 var resumeStudio;
 var packPreview = null;
-var esc28 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc29 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function parseCssChannel(token) {
   const raw2 = token.trim();
   if (!raw2) return null;
@@ -145077,11 +147903,11 @@ var LIVING_WORLD_META = {
 function currentLivingWorldMode() {
   return normalizeLivingWorldMode(E?.livingWorldMode?.() ?? getSettings?.()?.livingWorldMode ?? DEFAULT_LIVING_WORLD_MODE);
 }
-function livingWorldOptionsHtml(selected, isEn2) {
+function livingWorldOptionsHtml(selected, isEn3) {
   return LIVING_WORLD_MODES.map((mode) => {
     const meta = LIVING_WORLD_META[mode];
-    const label4 = isEn2 ? `${meta.en}${mode === "auto" ? " (recommended)" : ""}` : `${meta.zh}${mode === "auto" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc28(label4)}</option>`;
+    const label4 = isEn3 ? `${meta.en}${mode === "auto" ? " (recommended)" : ""}` : `${meta.zh}${mode === "auto" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
+    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc29(label4)}</option>`;
   }).join("");
 }
 function livingWorldUnreadCount() {
@@ -145092,26 +147918,26 @@ function livingWorldUnreadCount() {
   }
 }
 function livingWorldModelHint() {
-  const isEn2 = getLang() === "en";
+  const isEn3 = getLang() === "en";
   const pid = getSettings?.()?.taskProfileId || "";
-  if (!pid) return isEn2 ? "Analysis model \xB7 1 call" : "\u5206\u6790\u6A21\u578B \xB7 1 \u6B21\u8C03\u7528";
-  if (pid === CHAT_PROFILE) return isEn2 ? "Chat connection \xB7 1 call" : "\u5F53\u524D\u804A\u5929\u8FDE\u63A5 \xB7 1 \u6B21\u8C03\u7528";
+  if (!pid) return isEn3 ? "Analysis model \xB7 1 call" : "\u5206\u6790\u6A21\u578B \xB7 1 \u6B21\u8C03\u7528";
+  if (pid === CHAT_PROFILE) return isEn3 ? "Chat connection \xB7 1 call" : "\u5F53\u524D\u804A\u5929\u8FDE\u63A5 \xB7 1 \u6B21\u8C03\u7528";
   try {
     const profiles = ctx().ConnectionManagerRequestService?.getSupportedProfiles?.() || [];
     const hit2 = profiles.find((p) => p.id === pid);
     if (hit2?.name) {
       const shortName = [...hit2.name].length > 16 ? [...hit2.name].slice(0, 15).join("") + "\u2026" : hit2.name;
-      return isEn2 ? `${shortName} \xB7 1 call` : `${shortName} \xB7 1 \u6B21\u8C03\u7528`;
+      return isEn3 ? `${shortName} \xB7 1 call` : `${shortName} \xB7 1 \u6B21\u8C03\u7528`;
     }
   } catch {
   }
-  return isEn2 ? "Analysis model \xB7 1 call" : "\u5206\u6790\u6A21\u578B \xB7 1 \u6B21\u8C03\u7528";
+  return isEn3 ? "Analysis model \xB7 1 call" : "\u5206\u6790\u6A21\u578B \xB7 1 \u6B21\u8C03\u7528";
 }
-function pacingOptionsHtml(selected, isEn2) {
+function pacingOptionsHtml(selected, isEn3) {
   return NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
-    const label4 = isEn2 ? `${meta.en}${tier === "episodic" ? " (recommended)" : ""}` : `${meta.zh}${tier === "episodic" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc28(label4)}</option>`;
+    const label4 = isEn3 ? `${meta.en}${tier === "episodic" ? " (recommended)" : ""}` : `${meta.zh}${tier === "episodic" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
+    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc29(label4)}</option>`;
   }).join("");
 }
 var HARD_ANCHOR_POLICIES2 = ["causal", "strict", "sandbox"];
@@ -145153,11 +147979,11 @@ function anchorPolicyDesc(policy) {
   );
 }
 function anchorPolicyOptionsHtml(selected) {
-  const isEn2 = getLang() === "en";
+  const isEn3 = getLang() === "en";
   return HARD_ANCHOR_POLICIES2.map((policy) => {
     const base2 = anchorPolicyLabel(policy);
-    const label4 = policy === "causal" ? `${base2}${isEn2 ? " (recommended)" : "\uFF08\u63A8\u8350\uFF09"}` : base2;
-    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc28(label4)}</option>`;
+    const label4 = policy === "causal" ? `${base2}${isEn3 ? " (recommended)" : "\uFF08\u63A8\u8350\uFF09"}` : base2;
+    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc29(label4)}</option>`;
   }).join("");
 }
 var backfillDialogSeq = 0;
@@ -145168,7 +147994,7 @@ function openCausalBackfillDialog(preview3) {
   }
   const dialog = document.createElement("dialog");
   if (typeof dialog.showModal !== "function") return Promise.resolve("cancel");
-  const isEn2 = getLang() === "en";
+  const isEn3 = getLang() === "en";
   const headingId = `ce-erosion-title-${++backfillDialogSeq}`;
   dialog.className = "ce-confirm-dialog ce-erosion-dialog";
   dialog.setAttribute("aria-modal", "true");
@@ -145186,28 +148012,28 @@ function openCausalBackfillDialog(preview3) {
     "No unsettled HARD anchors need recalculation."
   );
   const hitsHtml = preview3.deterministicHits.length > 0 ? `<ul class="ce-erosion-hits">${preview3.deterministicHits.map((hit2) => {
-    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc28(hit2.reasons[0])}</small>` : "";
-    return `<li><div class="ce-erosion-hit-row"><b>${esc28(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc28(hit2.tier)}">HARD \u2192 ${esc28(hit2.effective)}</span></div>${reason}</li>`;
+    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc29(hit2.reasons[0])}</small>` : "";
+    return `<li><div class="ce-erosion-hit-row"><b>${esc29(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc29(hit2.tier)}">HARD \u2192 ${esc29(hit2.effective)}</span></div>${reason}</li>`;
   }).join("")}</ul>` : "";
-  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc28(noneLabel)}</p>` : "";
-  dialog.innerHTML = `<header><h3 id="${headingId}">${esc28(title3)}</h3></header>
+  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc29(noneLabel)}</p>` : "";
+  dialog.innerHTML = `<header><h3 id="${headingId}">${esc29(title3)}</h3></header>
     <div class="ce-confirm-body">
       <div class="ce-erosion-summary">
         <div class="ce-erosion-meta">
-          <div><span>${isEn2 ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc28(anchorPolicyLabel(preview3.policy))}</b></div>
-          <div><span>${isEn2 ? "Layer-1 rule hits" : "\u7B2C\u4E00\u5C42\u89C4\u5219\u5DF2\u547D\u4E2D"}</span><b>${preview3.deterministicHits.length}</b></div>
-          <div><span>${isEn2 ? "Pending HARD for AI check" : "\u5F85\u8BED\u4E49\u8865\u7B97\u672A\u7ED3\u7B97 HARD"}</span><b>${preview3.candidateHardCount}</b></div>
-          <div><span>${isEn2 ? "Matched story occurrences" : "\u5339\u914D\u672C\u5C40\u5386\u53F2\u4E8B\u4EF6"}</span><b>${preview3.matchedOccurrenceCount}</b></div>
-          <div><span>${isEn2 ? "Estimated batches / input tokens" : "\u9884\u8BA1\u5206\u6279\u8C03\u7528 / \u4F30\u7B97\u8F93\u5165 Token"}</span><b>${preview3.batchCount} ${isEn2 ? "batches" : "\u6279"} \xB7 ~${preview3.estimatedInputTokens.toLocaleString()} tok</b></div>
+          <div><span>${isEn3 ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc29(anchorPolicyLabel(preview3.policy))}</b></div>
+          <div><span>${isEn3 ? "Layer-1 rule hits" : "\u7B2C\u4E00\u5C42\u89C4\u5219\u5DF2\u547D\u4E2D"}</span><b>${preview3.deterministicHits.length}</b></div>
+          <div><span>${isEn3 ? "Pending HARD for AI check" : "\u5F85\u8BED\u4E49\u8865\u7B97\u672A\u7ED3\u7B97 HARD"}</span><b>${preview3.candidateHardCount}</b></div>
+          <div><span>${isEn3 ? "Matched story occurrences" : "\u5339\u914D\u672C\u5C40\u5386\u53F2\u4E8B\u4EF6"}</span><b>${preview3.matchedOccurrenceCount}</b></div>
+          <div><span>${isEn3 ? "Estimated batches / input tokens" : "\u9884\u8BA1\u5206\u6279\u8C03\u7528 / \u4F30\u7B97\u8F93\u5165 Token"}</span><b>${preview3.batchCount} ${isEn3 ? "batches" : "\u6279"} \xB7 ~${preview3.estimatedInputTokens.toLocaleString()} tok</b></div>
         </div>
         ${hitsHtml}
         ${emptyHint}
       </div>
     </div>
     <footer class="ce-erosion-btns">
-      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc28(t("cancel"))}</button>
-      <button type="button" data-backfill="rules">${esc28(rulesOnlyLabel)}</button>
-      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc28(runModelLabel)}</button>
+      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc29(t("cancel"))}</button>
+      <button type="button" data-backfill="rules">${esc29(rulesOnlyLabel)}</button>
+      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc29(runModelLabel)}</button>
     </footer>`;
   const active3 = document.activeElement;
   const prior = active3 && typeof active3.focus === "function" ? active3 : null;
@@ -145966,25 +148792,25 @@ function isNonSingleCardChat() {
   return false;
 }
 function wandMenuBadge() {
-  const isEn2 = getLang() === "en";
+  const isEn3 = getLang() === "en";
   if (isMultiCardGroupChat()) {
-    return { state: "group", text: isEn2 ? "Group N/A" : "\u7FA4\u804A\u4E0D\u652F\u6301" };
+    return { state: "group", text: isEn3 ? "Group N/A" : "\u7FA4\u804A\u4E0D\u652F\u6301" };
   }
   const camp = E?.campaign?.();
   const st = E?.status;
   const busy = !!(E?.isBusy?.() || st?.canCancel || st?.phase === "reconciling");
   const pendingBackfill = !busy && (st?.errorKind === "pending_backfill" || camp?.recoveryState?.errorKind === "pending_backfill");
   if (!camp || !camp.enabled) {
-    if (pendingBackfill) return { state: "paused", text: isEn2 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
-    return { state: "unbound", text: isEn2 ? "Not enabled" : "\u672A\u542F\u7528" };
+    if (pendingBackfill) return { state: "paused", text: isEn3 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
+    return { state: "unbound", text: isEn3 ? "Not enabled" : "\u672A\u542F\u7528" };
   }
   const conflict = !busy && camp.recoveryState?.status === "conflict";
   const err = st?.phase === "error" || !busy && (camp.recoveryState?.status === "error" || camp.recoveryState?.status === "unsaved");
-  if (pendingBackfill) return { state: "paused", text: isEn2 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
-  if (conflict || err) return { state: "error", text: isEn2 ? "Attention" : "\u9700\u5904\u7406" };
-  if (E?.nsfwMode?.() ?? camp.nsfwMode) return { state: "nsfw", text: isEn2 ? "NSFW Quiet" : "NSFW\u514D\u6253\u6270" };
-  if (busy) return { state: "busy", text: isEn2 ? "Working" : "\u8FD0\u884C\u4E2D" };
-  return { state: "ready", text: isEn2 ? "Ready" : "\u5DF2\u5C31\u7EEA" };
+  if (pendingBackfill) return { state: "paused", text: isEn3 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4" };
+  if (conflict || err) return { state: "error", text: isEn3 ? "Attention" : "\u9700\u5904\u7406" };
+  if (E?.nsfwMode?.() ?? camp.nsfwMode) return { state: "nsfw", text: isEn3 ? "NSFW Quiet" : "NSFW\u514D\u6253\u6270" };
+  if (busy) return { state: "busy", text: isEn3 ? "Working" : "\u8FD0\u884C\u4E2D" };
+  return { state: "ready", text: isEn3 ? "Ready" : "\u5DF2\u5C31\u7EEA" };
 }
 function collapseExtensionsMenu() {
   const menu = document.getElementById("extensionsMenu");
@@ -146030,7 +148856,7 @@ function mountWandMenuItem() {
   }
   const badge = wandMenuBadge();
   item3.dataset.state = badge.state;
-  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc28(badge.state)}">${esc28(badge.text)}</span>`;
+  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc29(badge.state)}">${esc29(badge.text)}</span>`;
   if (item3.innerHTML !== nextHtml) item3.innerHTML = nextHtml;
   if (typeof MutationObserver === "function" && wandObserverTarget !== menu) {
     wandObserver?.disconnect();
@@ -146180,79 +149006,79 @@ function renderHubContent(dialog) {
   const orderDesc = camp?.originalOrder ? nextRank ? "\u4E0B\u4E00\u5E55 \u7B2C " + nextRank + " \u5E55 \xB7 \u542B\u5267\u900F" : "\u987A\u4F4D\u5DF2\u8D70\u5B8C \xB7 \u542B\u5267\u900F" : "\u6309\u65E5\u5386\u53C2\u8003 \xB7 \u542B\u5267\u900F";
   const monWarn = !!monitor?.needsAttention;
   const monRun = !!(monitor?.latest && !monitor.latest.ended);
-  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc28(label4)}${desc2 ? "<small>" + esc28(desc2) + "</small>" : ""}</span></button>`;
+  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc29(label4)}${desc2 ? "<small>" + esc29(desc2) + "</small>" : ""}</span></button>`;
   const mutedCount = (camp?.worldSettings?.overrides || []).filter((o) => o.kind === "lore" && o.action === "disable").length;
-  const isEn2 = getLang() === "en";
+  const isEn3 = getLang() === "en";
   const activePacing = currentPacing();
   const blockedTopics = camp?.enabled ? topicBlockCount() : 0;
   const lwMode = currentLivingWorldMode();
   const lwNsfw = !!(E.nsfwMode?.() ?? camp?.nsfwMode);
   const lwUnread = camp?.enabled && !lwNsfw && lwMode !== "off" ? livingWorldUnreadCount() : 0;
-  const lwModeLabel = isEn2 ? LIVING_WORLD_META[lwMode].en : LIVING_WORLD_META[lwMode].zh;
+  const lwModeLabel = isEn3 ? LIVING_WORLD_META[lwMode].en : LIVING_WORLD_META[lwMode].zh;
   const baseCard = baseCardKey();
   const wpReg = baseCard ? getCardProfileRegistry(baseCard, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const wpActiveId = baseCard ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
   const wpLabel = baseCard ? formatProfileLabel(baseCard, wpActiveId, getSettings().worldProfiles) : null;
-  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc28(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
-  const nsfwBar = camp?.enabled ? `<section class="ch-nsfw-row${lwNsfw ? " is-on" : ""}" aria-label="${isEn2 ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}">
+  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc29(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
+  const nsfwBar = camp?.enabled ? `<section class="ch-nsfw-row${lwNsfw ? " is-on" : ""}" aria-label="${isEn3 ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}">
         <div class="ch-nsfw-copy">
-          <span class="ch-nsfw-title">${isEn2 ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}</span>
-          <small class="ch-nsfw-desc">${isEn2 ? "Pause Living World nudges & extra review during intimate scenes; click again anytime to turn off" : "\u4EB2\u5BC6\u573A\u666F\u6682\u6B62\u6D3B\u4E16\u754C\u6253\u6270\u4E0E\u591A\u4F59\u5BA1\u7A3F\uFF0C\u968F\u65F6\u518D\u70B9\u5373\u5173"}</small>
+          <span class="ch-nsfw-title">${isEn3 ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}</span>
+          <small class="ch-nsfw-desc">${isEn3 ? "Pause Living World nudges & extra review during intimate scenes; click again anytime to turn off" : "\u4EB2\u5BC6\u573A\u666F\u6682\u6B62\u6D3B\u4E16\u754C\u6253\u6270\u4E0E\u591A\u4F59\u5BA1\u7A3F\uFF0C\u968F\u65F6\u518D\u70B9\u5373\u5173"}</small>
         </div>
         <button type="button" class="ch-nsfw-toggle${lwNsfw ? " is-on" : ""}" data-act="toggle-nsfw" role="switch" aria-checked="${lwNsfw}" aria-pressed="${lwNsfw}">
-          <span class="ch-nsfw-state">${lwNsfw ? isEn2 ? "On" : "\u5DF2\u5F00\u542F" : isEn2 ? "Off" : "\u5DF2\u5173\u95ED"}</span>
+          <span class="ch-nsfw-state">${lwNsfw ? isEn3 ? "On" : "\u5DF2\u5F00\u542F" : isEn3 ? "Off" : "\u5DF2\u5173\u95ED"}</span>
         </button>
       </section>` : "";
-  const pacingBar = camp?.enabled ? `<section class="ch-pacing" aria-label="${isEn2 ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
-        <span class="ch-pacing-lbl">${isEn2 ? "Pacing" : "\u53D9\u4E8B\u8282\u594F"}</span>
-        <div class="ch-pacing-seg" role="group" aria-label="${isEn2 ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
+  const pacingBar = camp?.enabled ? `<section class="ch-pacing" aria-label="${isEn3 ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
+        <span class="ch-pacing-lbl">${isEn3 ? "Pacing" : "\u53D9\u4E8B\u8282\u594F"}</span>
+        <div class="ch-pacing-seg" role="group" aria-label="${isEn3 ? "Narrative pacing" : "\u53D9\u4E8B\u8282\u594F"}">
           ${NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
     const on = activePacing === tier;
-    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc28(isEn2 ? meta.descEn : meta.descZh)}">${esc28(isEn2 ? meta.en : meta.zh)}</button>`;
+    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc29(isEn3 ? meta.descEn : meta.descZh)}">${esc29(isEn3 ? meta.en : meta.zh)}</button>`;
   }).join("")}
         </div>
       </section>` : "";
   const activeAnchorPolicy = currentHardAnchorPolicy();
   const anchorPolicyLabelText = tOr("anchorPolicy_label", "\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Anchor policy");
-  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc28(anchorPolicyLabelText)}">
-        <span class="ch-anchor-lbl">${esc28(anchorPolicyLabelText)}</span>
-        <div class="ch-anchor-seg" role="group" aria-label="${esc28(anchorPolicyLabelText)}">
+  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc29(anchorPolicyLabelText)}">
+        <span class="ch-anchor-lbl">${esc29(anchorPolicyLabelText)}</span>
+        <div class="ch-anchor-seg" role="group" aria-label="${esc29(anchorPolicyLabelText)}">
           ${HARD_ANCHOR_POLICIES2.map((policy) => {
     const on = activeAnchorPolicy === policy;
-    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc28(anchorPolicyDesc(policy))}">${esc28(anchorPolicyLabel(policy))}</button>`;
+    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc29(anchorPolicyDesc(policy))}">${esc29(anchorPolicyLabel(policy))}</button>`;
   }).join("")}
         </div>
       </section>` : "";
-  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn2 ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc28(lwModeLabel)} \xB7 ${isEn2 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn2 ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn2 ? `World Pulse \xB7 Living World: ${esc28(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc28(lwModeLabel)}`}</span><span>${isEn2 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
-  const topicHint = blockedTopics > 0 ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn2 ? `<b>${blockedTopics}</b> blocked topic${blockedTopics > 1 ? "s" : ""}` : `\u5DF2\u5C4F\u853D <b>${blockedTopics}</b> \u4E2A\u8BDD\u9898`}</span><span>${isEn2 ? "Manage \u203A" : "\u7BA1\u7406 \u203A"}</span></button>` : "";
-  const setupButtons = `${act("graph", "\u89E3\u6790\u4E16\u754C\u4E66", "atlas", "\u914D\u7F6E \u2192 \u89E3\u6790 \u2192 \u5BA1\u6838 \u2192 \u5E94\u7528\u5165\u5E93")}
+  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn3 ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc29(lwModeLabel)} \xB7 ${isEn3 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn3 ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn3 ? `World Pulse \xB7 Living World: ${esc29(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc29(lwModeLabel)}`}</span><span>${isEn3 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
+  const topicHint = blockedTopics > 0 ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn3 ? `<b>${blockedTopics}</b> blocked topic${blockedTopics > 1 ? "s" : ""}` : `\u5DF2\u5C4F\u853D <b>${blockedTopics}</b> \u4E2A\u8BDD\u9898`}</span><span>${isEn3 ? "Manage \u203A" : "\u7BA1\u7406 \u203A"}</span></button>` : "";
+  const setupButtons = `${act("graph", "\u4E16\u754C\u4E66\u89E3\u6790", "atlas", "\u914D\u7F6E \u2192 \u89E3\u6790 \u2192 \u5BA1\u6838 \u2192 \u5E94\u7528\u5165\u5E93")}
       ${!camp?.enabled ? act("recall", "\u7BA1\u7406\u4E16\u754C\u4E66\u6761\u76EE", "lore-manager", "\u5206\u7C7B\u67E5\u770B\u4E0E\u9759\u9ED8\u5C4F\u853D\uFF08\u4E0D\u6539\u539F\u4E66\uFF09") : ""}
       ${act("graph", "\u7F16\u8F91\u4E16\u754C\u7EBF\u8349\u7A3F", "studio", "\u5BFC\u5165\u3001\u6838\u5BF9\u6216\u5BFC\u51FA\u4E16\u754C\u7EBF\u8D44\u6599\u5305")}
       ${act("workshop", camp ? "\u67E5\u770B\u4F7F\u7528\u6559\u7A0B" : "\u542F\u52A8\u672C\u5C40\u5411\u5BFC", "guide", "\u65B0\u624B\u914D\u7F6E\u6D41\u7A0B\u4E0E\u5206\u6790\u6A21\u578B\u8FDE\u63A5")}`;
-  const playButtons = camp ? `${act("graph", isEn2 ? t("wlTitle") : "\u67E5\u770B\u4E16\u754C\u7EBF\u4E0E\u56E0\u679C\u56FE", "graph", "\u65F6\u95F4\u8F74\u3001\u56E0\u679C\u56FE\u3001\u4EBA\u7269\u6863\u6848\u4E0E\u5173\u7CFB\u7F51")}
+  const playButtons = camp ? `${act("graph", isEn3 ? t("wlTitle") : "\u67E5\u770B\u4E16\u754C\u7EBF\u4E0E\u56E0\u679C\u56FE", "graph", "\u65F6\u95F4\u8F74\u3001\u56E0\u679C\u56FE\u3001\u4EBA\u7269\u6863\u6848\u4E0E\u5173\u7CFB\u7F51")}
     ${camp.enabled ? act("inspect", "\u6267\u884C\u672C\u5C40\u4F53\u68C0", "checkup", "\u67E5\u6807\u7B7E\u3001SQL \u540C\u6B65\u4E0E\u4E66\u6E90\u51B2\u7A81") + act("recall", "\u7BA1\u7406\u4E16\u754C\u4E66\u5C4F\u853D", "lore-manager", mutedCount ? `\u5DF2\u672C\u5C40\u9759\u9ED8\u5C4F\u853D ${mutedCount} \u6761\uFF08\u4E0D\u6539\u539F\u4E66\uFF09` : "\u672C\u5C40\u9759\u9ED8\u5C4F\u853D\u5197\u4F59\u5267\u60C5\u4E0E\u51B2\u7A81") + act("clock", "\u8C03\u6574\u539F\u4F5C\u987A\u4F4D", "original-order", orderDesc) + act("inspect", "\u6838\u5BF9\u73A9\u5BB6\u8EAB\u4EFD", "player-identity", piMatches ? "\u6709 " + piMatches + " \u4F4D\u540C\u540D\u4EBA\u7269\u5F85\u6838\u5BF9" : camp.playerIdentity ? "\u5DF2\u5173\u8054 \xB7 \u67E5\u770B\u6216\u89E3\u9664\u7ED1\u5B9A" : "\u6838\u5BF9\u672C\u5C40\u4E0E\u5386\u53F2\u540C\u540D\u4EBA\u7269", piMatches ? 'data-attention="yes"' : "") : ""}
-    ${monitor ? act("monitor", monWarn ? "\u6392\u67E5\u8FD0\u884C\u5F02\u5E38" : monRun ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7 \xB7 \u8FD0\u884C\u4E2D" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7", "monitor", monWarn ? "\u67E5\u770B\u62E6\u622A\u539F\u56E0\u4E0E\u4FEE\u590D\u5EFA\u8BAE" : "\u8BF7\u6C42\u8017\u65F6\u3001\u9636\u6BB5\u65E5\u5FD7\u4E0E\u8BCA\u65AD", monWarn ? 'data-attention="yes"' : "") + act("assets", "\u7BA1\u7406\u89D2\u8272\u8D44\u4EA7", "assets", "\u4F59\u989D\u3001\u968F\u8EAB\u7269\u54C1\u4E0E\u6536\u652F\u6D41\u6C34") + act("workshop", "\u6253\u5F00 AI \u5DE5\u4F5C\u53F0", "workshop", "\u8BA9 AI \u67E5\u5267\u60C5\u5E76\u63D0\u6848\u4FEE\u6539\u72B6\u6001") + act("recall", isEn2 ? recallLabel() : "\u914D\u7F6E\u8BB0\u5FC6\u53EC\u56DE", "recall", `${recallLabel()} \xB7 \u6D4B\u8BD5\u67E5\u5E93\u4E0E\u4E13\u9879\u53EC\u56DE`) : ""}
-    ${act("inspect", isEn2 ? t("inspect") : "\u68C0\u67E5\u672C\u5C40\u72B6\u6001", "inspect", blockedTopics > 0 ? `\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9 \xB7 \u5DF2\u5C4F\u853D ${blockedTopics} \u4E2A\u8BDD\u9898` : "\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9\u4E0E\u8C03\u8BD5")}
-    ${!E.isBusy() && camp.enabled && (getLock()?.isOwner() ?? true) ? (E.pendingLeap() ? act("leap", isEn2 ? t("leapNext") : "\u7EE7\u7EED\u65F6\u95F4\u8DF3\u8DC3", "leap-next", "\u7EE7\u7EED\u4E0B\u4E00\u6BB5\u6545\u4E8B\u8DF3\u8DC3") : "") + act("leap", isEn2 ? t("leap") : "\u53D1\u8D77\u65F6\u95F4\u8DF3\u8DC3", "leap", t("m28_leapHubSub")) : ""}` : "";
+    ${monitor ? act("monitor", monWarn ? "\u6392\u67E5\u8FD0\u884C\u5F02\u5E38" : monRun ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7 \xB7 \u8FD0\u884C\u4E2D" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7", "monitor", monWarn ? "\u67E5\u770B\u62E6\u622A\u539F\u56E0\u4E0E\u4FEE\u590D\u5EFA\u8BAE" : "\u8BF7\u6C42\u8017\u65F6\u3001\u9636\u6BB5\u65E5\u5FD7\u4E0E\u8BCA\u65AD", monWarn ? 'data-attention="yes"' : "") + act("assets", "\u7BA1\u7406\u89D2\u8272\u8D44\u4EA7", "assets", "\u4F59\u989D\u3001\u968F\u8EAB\u7269\u54C1\u4E0E\u6536\u652F\u6D41\u6C34") + act("workshop", "\u6253\u5F00 AI \u5DE5\u4F5C\u53F0", "workshop", "\u8BA9 AI \u67E5\u5267\u60C5\u5E76\u63D0\u6848\u4FEE\u6539\u72B6\u6001") + act("recall", isEn3 ? recallLabel() : "\u914D\u7F6E\u8BB0\u5FC6\u53EC\u56DE", "recall", `${recallLabel()} \xB7 \u6D4B\u8BD5\u67E5\u5E93\u4E0E\u4E13\u9879\u53EC\u56DE`) : ""}
+    ${act("inspect", isEn3 ? t("inspect") : "\u68C0\u67E5\u672C\u5C40\u72B6\u6001", "inspect", blockedTopics > 0 ? `\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9 \xB7 \u5DF2\u5C4F\u853D ${blockedTopics} \u4E2A\u8BDD\u9898` : "\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9\u4E0E\u8C03\u8BD5")}
+    ${!E.isBusy() && camp.enabled && (getLock()?.isOwner() ?? true) ? (E.pendingLeap() ? act("leap", isEn3 ? t("leapNext") : "\u7EE7\u7EED\u65F6\u95F4\u8DF3\u8DC3", "leap-next", "\u7EE7\u7EED\u4E0B\u4E00\u6BB5\u6545\u4E8B\u8DF3\u8DC3") : "") + act("leap", isEn3 ? t("leap") : "\u53D1\u8D77\u65F6\u95F4\u8DF3\u8DC3", "leap", t("m28_leapHubSub")) : ""}` : "";
   const vecCfg = normalizeVectorSettings(getSettings().vectorRecall);
   const prefsButtons = `${act("prompts", "\u7BA1\u7406\u63D0\u793A\u8BCD\u4E0E\u6807\u7B7E", "prompts", "\u53D9\u4E8B\u65B9\u6848\u4E0E\u9884\u8BBE\u6B63\u6587/\u72B6\u6001\u6807\u7B7E")}
     ${act("graph", "\u914D\u7F6E\u53D8\u91CF\u6865\u63A5", "bridge", "\u8BFB\u53D6\u539F\u5361\u72B6\u6001\u680F\u4E0E MVU \u53D8\u91CF")}
-    ${baseCard ? act("graph", isEn2 ? "World Profiles" : "\u4E16\u754C\u89C2\u6863\u6848", "world-profiles", wpLabel ? isEn2 ? `Current: ${wpLabel.name} \xB7 create or switch` : `\u5F53\u524D\uFF1A${wpLabel.name} \xB7 \u65B0\u5EFA\u6216\u5207\u6362` : isEn2 ? "Create or switch parallel worlds" : "\u65B0\u5EFA\u6216\u5207\u6362\u5E73\u884C\u4E16\u754C\u6863\u6848", 'class="ch-world-profiles-btn"') : ""}
-    ${act("recall", isEn2 ? "Semantic Vector Recall" : "\u8BED\u4E49\u5411\u91CF\u53EC\u56DE", "vector-recall", vecCfg.enabled ? isEn2 ? "Enabled \xB7 presets, backfill & cache" : `\u5DF2\u5F00\u542F \xB7 ${vecCfg.model || "\u5411\u91CF\u53EC\u56DE\u4E0E\u7F13\u5B58"}` : isEn2 ? "Optional \xB7 SiliconFlow / Ollama semantic recall" : "\u53EF\u9009 \xB7 \u7845\u57FA\u6D41\u52A8 / Ollama \u8BED\u4E49\u53EC\u56DE")}
+    ${baseCard ? act("graph", isEn3 ? "World Profiles" : "\u4E16\u754C\u89C2\u6863\u6848", "world-profiles", wpLabel ? isEn3 ? `Current: ${wpLabel.name} \xB7 create or switch` : `\u5F53\u524D\uFF1A${wpLabel.name} \xB7 \u65B0\u5EFA\u6216\u5207\u6362` : isEn3 ? "Create or switch parallel worlds" : "\u65B0\u5EFA\u6216\u5207\u6362\u5E73\u884C\u4E16\u754C\u6863\u6848", 'class="ch-world-profiles-btn"') : ""}
+    ${act("recall", isEn3 ? "Semantic Vector Recall" : "\u8BED\u4E49\u5411\u91CF\u53EC\u56DE", "vector-recall", vecCfg.enabled ? isEn3 ? "Enabled \xB7 presets, backfill & cache" : `\u5DF2\u5F00\u542F \xB7 ${vecCfg.model || "\u5411\u91CF\u53EC\u56DE\u4E0E\u7F13\u5B58"}` : isEn3 ? "Optional \xB7 SiliconFlow / Ollama semantic recall" : "\u53EF\u9009 \xB7 \u7845\u57FA\u6D41\u52A8 / Ollama \u8BED\u4E49\u53EC\u56DE")}
     ${monitor ? act("overview", "\u5C55\u5F00\u672C\u5C40\u901F\u89C8", "overview", "\u67E5\u770B\u65F6\u95F4\u3001\u5728\u573A\u4EBA\u7269\u4E0E\u968F\u8EAB\u80CC\u5305") + act("power", overview?.enabled ? "\u5173\u95ED\u60AC\u6D6E\u901F\u89C8\u7A97" : "\u5F00\u542F\u60AC\u6D6E\u901F\u89C8\u7A97", "overview-switch", overview?.enabled ? "\u5F53\u524D\u5DF2\u5E38\u9A7B\u663E\u793A\u5728\u5C4F\u5E55\u4FA7\u8FB9" : "\u6253\u5F00\u5E38\u9A7B\u4FA7\u8FB9\u60AC\u6D6E\u901F\u89C8") : ""}`;
   const isPendingBackfill = !!camp && !E.isBusy() && (E.status.errorKind === "pending_backfill" || camp.recoveryState.errorKind === "pending_backfill");
   const pendingCount = E.status.pendingBackfillCount;
-  const pendingBackfillBanner = isPendingBackfill ? `<section class="ch-backfill-guard" role="region" aria-label="${isEn2 ? "Pending historical backfill" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C"}">
+  const pendingBackfillBanner = isPendingBackfill ? `<section class="ch-backfill-guard" role="region" aria-label="${isEn3 ? "Pending historical backfill" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C"}">
         <div class="ch-backfill-head">
-          <strong>${isEn2 ? "Auto-backfill paused" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C\uFF08\u9632\u8BEF\u6D88\u8017\uFF09"}</strong>
-          ${typeof pendingCount === "number" && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn2 ? `${pendingCount} pending` : `${pendingCount} \u6761\u5F85\u89E3\u6790`}</span>` : ""}
+          <strong>${isEn3 ? "Auto-backfill paused" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C\uFF08\u9632\u8BEF\u6D88\u8017\uFF09"}</strong>
+          ${typeof pendingCount === "number" && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn3 ? `${pendingCount} pending` : `${pendingCount} \u6761\u5F85\u89E3\u6790`}</span>` : ""}
         </div>
-        <p class="ch-backfill-msg">${esc28(camp?.recoveryState?.reason || E.status.message || "")}</p>
+        <p class="ch-backfill-msg">${esc29(camp?.recoveryState?.reason || E.status.message || "")}</p>
         <div class="ch-backfill-actions">
-          <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn2 ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
-          <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn2 ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
-          <button type="button" class="ch-backfill-btn is-caution" data-act="retry">${isEn2 ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
+          <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn3 ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
+          <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn3 ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
+          <button type="button" class="ch-backfill-btn is-caution" data-act="retry">${isEn3 ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
         </div>
       </section>` : "";
   dialog.innerHTML = `<header><b>\u4E16\u754C\u7EC7\u673A</b><span>${camp?.enabled ? "\u5DF2\u542F\u7528 \xB7 \u672C\u5C40" : "\u672A\u542F\u7528"}</span><button type="button" data-act="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
@@ -146454,7 +149280,7 @@ function openLeapDialog(prefill) {
   const st = E.current?.replay.state;
   if (!camp || !st) return;
   const initialTab = prefill?.initialTab === "rewind" || prefill?.initialTab === "loop" ? prefill.initialTab : "future";
-  const isEn2 = getLang() === "en";
+  const isEn3 = getLang() === "en";
   const origin = camp.binding.originDate || null;
   const now = E.storyNow() ?? st.clock.lo;
   const spoilers = !!camp.uiPreferences?.spoilers;
@@ -146477,18 +149303,18 @@ function openLeapDialog(prefill) {
   const dockHtml = dock ? `<div class="canon-dock-card" data-m28-pane="future"${futureHidden}>
       <div class="canon-dock-head">
         <strong class="canon-dock-title">\u23E9 \u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F</strong>
-        <span class="canon-dock-badge">${esc28(dock.primary.label)}</span>
-        <span class="canon-dock-time">${esc28(formatTick(dock.primary.tick, origin))}</span>
-        <span class="canon-dock-delta">${esc28(formatDockDelta(dock.primary.deltaMin))}</span>
+        <span class="canon-dock-badge">${esc29(dock.primary.label)}</span>
+        <span class="canon-dock-time">${esc29(formatTick(dock.primary.tick, origin))}</span>
+        <span class="canon-dock-delta">${esc29(formatDockDelta(dock.primary.deltaMin))}</span>
       </div>
-      <div class="canon-dock-meta">${esc28(dock.primary.reason)}</div>
-      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc28(dock.currentActiveHint)}</div>` : ""}
+      <div class="canon-dock-meta">${esc29(dock.primary.reason)}</div>
+      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc29(dock.currentActiveHint)}</div>` : ""}
       <div class="canon-dock-actions">
         <button type="button" class="menu_button" data-dock-pick="${dock.primary.tick}">\u9009\u7528\u6B64\u65F6\u523B</button>
         <button type="button" class="menu_button canon-dock-fill" data-dock-fill="${dock.primary.tick}">\u23E9 \u4E00\u952E\u586B\u5165\u56DE\u590D\u6846</button>
       </div>
       ${dock.alternatives.length ? `<div class="canon-dock-chips">${dock.alternatives.map(
-    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc28(alt.reason)}">${esc28(shortDockLabel(alt.label))} \xB7 ${esc28(shortTick(alt.tick))} (${esc28(formatDockDelta(alt.deltaMin))})</button>`
+    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc29(alt.reason)}">${esc29(shortDockLabel(alt.label))} \xB7 ${esc29(shortTick(alt.tick))} (${esc29(formatDockDelta(alt.deltaMin))})</button>`
   ).join("")}</div>` : ""}
     </div>` : "";
   const renderTravelersBox = (group, opts) => {
@@ -146500,35 +149326,35 @@ function openLeapDialog(prefill) {
     const badgeText = isTeam ? t("m28_travelersTeamBadge").replace("{n}", String(checkedCount)) : t("m28_travelersSoloBadge");
     const chipsHtml = candidates3.length ? `<div class="m28-traveler-list">${candidates3.map((c) => {
       const on = isChecked(c);
-      const roleTag = c.isPlayer ? isEn2 ? "You" : "\u4F60" : c.inScene ? isEn2 ? "Here" : "\u5728\u573A" : "";
-      return `<label class="m28-traveler-chip${on ? " is-checked" : ""}" data-traveler-chip="${group}" data-entity-id="${esc28(c.entityId)}">
-            <input type="checkbox" class="m28-traveler-cb" data-traveler-cb="${group}" value="${esc28(c.entityId)}"${on ? " checked" : ""}>
-            <span class="m28-traveler-name">${esc28(c.name)}</span>
-            ${roleTag ? `<small class="m28-traveler-tag">${esc28(roleTag)}</small>` : ""}
+      const roleTag = c.isPlayer ? isEn3 ? "You" : "\u4F60" : c.inScene ? isEn3 ? "Here" : "\u5728\u573A" : "";
+      return `<label class="m28-traveler-chip${on ? " is-checked" : ""}" data-traveler-chip="${group}" data-entity-id="${esc29(c.entityId)}">
+            <input type="checkbox" class="m28-traveler-cb" data-traveler-cb="${group}" value="${esc29(c.entityId)}"${on ? " checked" : ""}>
+            <span class="m28-traveler-name">${esc29(c.name)}</span>
+            ${roleTag ? `<small class="m28-traveler-tag">${esc29(roleTag)}</small>` : ""}
           </label>`;
     }).join("")}</div>` : "";
     return `<div class="m28-travelers-box" data-traveler-group="${group}"${opts?.hidden ? " hidden" : ""}>
       <div class="m28-travelers-head">
-        <span class="m28-travelers-title">${esc28(t("m28_travelersTitle"))}</span>
-        <span class="m28-travelers-badge${isTeam ? " is-team" : ""}" data-traveler-badge="${group}">${esc28(badgeText)}</span>
+        <span class="m28-travelers-title">${esc29(t("m28_travelersTitle"))}</span>
+        <span class="m28-travelers-badge${isTeam ? " is-team" : ""}" data-traveler-badge="${group}">${esc29(badgeText)}</span>
       </div>
       ${chipsHtml}
-      <div class="canon-hint m28-travelers-hint">${esc28(t("m28_travelersHint"))}</div>
+      <div class="canon-hint m28-travelers-hint">${esc29(t("m28_travelersHint"))}</div>
     </div>`;
   };
   const activeExcursion = summary.activeExcursion;
   const excursionBannerHtml = activeExcursion ? `<div class="m28-excursion-banner">
-        <div class="m28-excursion-copy">${esc28(t("m28_excursionActiveBanner").replace("{t}", label4(activeExcursion.departTick)).replace("{label}", activeExcursion.label || label4(activeExcursion.targetTick)))}</div>
-        <div class="canon-row"><button type="button" class="menu_button m28-excursion-exit-btn" data-m28-act="exit-excursion">\u{1F300} ${esc28(t("m28_excursionExitBtn"))}</button></div>
+        <div class="m28-excursion-copy">${esc29(t("m28_excursionActiveBanner").replace("{t}", label4(activeExcursion.departTick)).replace("{label}", activeExcursion.label || label4(activeExcursion.targetTick)))}</div>
+        <div class="canon-row"><button type="button" class="menu_button m28-excursion-exit-btn" data-m28-act="exit-excursion">\u{1F300} ${esc29(t("m28_excursionExitBtn"))}</button></div>
       </div>` : "";
   const pastMilestones = summary.recentMilestones || [];
   const defaultRewindMilestone = pastMilestones.find((m) => m.tick < now) ?? pastMilestones[0] ?? null;
   const milestonesHtml = pastMilestones.length ? `<div class="m28-field-group">
-        <div class="m28-section-label">${esc28(t("m28_rewindQuickMilestones"))}</div>
+        <div class="m28-section-label">${esc29(t("m28_rewindQuickMilestones"))}</div>
         <div class="m28-milestone-chips">${pastMilestones.map((m, idx) => {
     const shortTitle = [...m.title].length > 18 ? [...m.title].slice(0, 17).join("") + "\u2026" : m.title;
     const isDef = defaultRewindMilestone === m;
-    return `<button type="button" class="m28-milestone-chip${isDef ? " is-selected" : ""}" data-milestone-idx="${idx}" data-milestone-tick="${m.tick}" data-milestone-msg="${esc28(m.messageId ?? "")}" data-milestone-kind="${esc28(m.kind)}" aria-pressed="${isDef}" title="${esc28(`${m.label} \xB7 ${m.title}`)}">${esc28(shortTick(m.tick))} \xB7 ${esc28(shortTitle)}</button>`;
+    return `<button type="button" class="m28-milestone-chip${isDef ? " is-selected" : ""}" data-milestone-idx="${idx}" data-milestone-tick="${m.tick}" data-milestone-msg="${esc29(m.messageId ?? "")}" data-milestone-kind="${esc29(m.kind)}" aria-pressed="${isDef}" title="${esc29(`${m.label} \xB7 ${m.title}`)}">${esc29(shortTick(m.tick))} \xB7 ${esc29(shortTitle)}</button>`;
   }).join("")}</div>
       </div>` : "";
   const defaultLoopMilestone = pastMilestones.find((m) => m.tick < now) ?? null;
@@ -146538,29 +149364,29 @@ function openLeapDialog(prefill) {
     const initialTickVal = anchor ? label4(anchor.tick) : defaultLoopMilestone ? label4(defaultLoopMilestone.tick) : label4(now);
     const initialLabelVal = anchor ? anchor.label : defaultLoopMilestone ? defaultLoopMilestone.title : "";
     const loopMilestonesHtml = pastMilestones.length ? `<div class="m28-field-group m28-loop-milestones">
-          <div class="m28-section-label">${esc28(t("m28_loopQuickMilestones"))}</div>
+          <div class="m28-section-label">${esc29(t("m28_loopQuickMilestones"))}</div>
           <div class="m28-milestone-chips">${pastMilestones.map((m, idx) => {
       const shortTitle = [...m.title].length > 18 ? [...m.title].slice(0, 17).join("") + "\u2026" : m.title;
       const isSel = anchor ? m.tick === anchor.tick : defaultLoopMilestone === m;
-      return `<button type="button" class="m28-milestone-chip m28-loop-milestone-chip${isSel ? " is-selected" : ""}" data-loop-milestone-idx="${idx}" data-loop-milestone-tick="${m.tick}" data-loop-milestone-msg="${esc28(m.messageId ?? "")}" data-loop-milestone-kind="${esc28(m.kind)}" data-loop-milestone-title="${esc28(m.title)}" aria-pressed="${isSel}" title="${esc28(`${m.label} \xB7 ${m.title}`)}"${disableSet ? " disabled" : ""}>${esc28(shortTick(m.tick))} \xB7 ${esc28(shortTitle)}</button>`;
+      return `<button type="button" class="m28-milestone-chip m28-loop-milestone-chip${isSel ? " is-selected" : ""}" data-loop-milestone-idx="${idx}" data-loop-milestone-tick="${m.tick}" data-loop-milestone-msg="${esc29(m.messageId ?? "")}" data-loop-milestone-kind="${esc29(m.kind)}" data-loop-milestone-title="${esc29(m.title)}" aria-pressed="${isSel}" title="${esc29(`${m.label} \xB7 ${m.title}`)}"${disableSet ? " disabled" : ""}>${esc29(shortTick(m.tick))} \xB7 ${esc29(shortTitle)}</button>`;
     }).join("")}</div>
         </div>` : "";
     const statusText = anchor ? t("m28_loopAnchorActive").replace("{label}", anchor.label).replace("{t}", label4(anchor.tick)).replace("{n}", String(loops)) : t("m28_loopAnchorNone");
     const saveBtnLabel = anchor ? t("m28_loopUpdateAnchorBtn") : t("m28_loopSetAnchorBtn");
-    return `<div class="m28-anchor-title">${anchor ? "\u2605" : "\u{1F4CC}"} ${esc28(t("m28_loopAnchorTitle"))}</div>
-      <div class="m28-anchor-status">${esc28(statusText)}</div>
+    return `<div class="m28-anchor-title">${anchor ? "\u2605" : "\u{1F4CC}"} ${esc29(t("m28_loopAnchorTitle"))}</div>
+      <div class="m28-anchor-status">${esc29(statusText)}</div>
       ${loopMilestonesHtml}
       <div class="m28-anchor-time-row">
         <label class="m28-anchor-time-field">
-          <span>${esc28(t("m28_loopAnchorTimeLabel"))}</span>
-          <input type="text" class="text_pole m28-anchor-time" value="${esc28(initialTickVal)}" placeholder="${esc28(t("leapToPh"))}"${disableSet ? " disabled" : ""}>
+          <span>${esc29(t("m28_loopAnchorTimeLabel"))}</span>
+          <input type="text" class="text_pole m28-anchor-time" value="${esc29(initialTickVal)}" placeholder="${esc29(t("leapToPh"))}"${disableSet ? " disabled" : ""}>
         </label>
-        <button type="button" class="menu_button m28-pin-now-btn" data-m28-act="set-anchor-now"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc28(t("m28_loopPinNowBtn"))}</button>
+        <button type="button" class="menu_button m28-pin-now-btn" data-m28-act="set-anchor-now"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc29(t("m28_loopPinNowBtn"))}</button>
       </div>
       <div class="m28-anchor-time-check canon-hint"></div>
       <div class="m28-anchor-controls">
-        <input type="text" class="text_pole m28-anchor-label" value="${esc28(initialLabelVal)}" placeholder="${esc28(t("m28_loopAnchorLabelPh"))}"${disableSet ? " disabled" : ""}>
-        <button type="button" class="menu_button m28-set-anchor-btn" data-m28-act="set-anchor"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc28(saveBtnLabel)}</button>
+        <input type="text" class="text_pole m28-anchor-label" value="${esc29(initialLabelVal)}" placeholder="${esc29(t("m28_loopAnchorLabelPh"))}"${disableSet ? " disabled" : ""}>
+        <button type="button" class="menu_button m28-set-anchor-btn" data-m28-act="set-anchor"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc29(saveBtnLabel)}</button>
       </div>`;
   };
   let currentAnchor = summary.saveAnchor;
@@ -146570,62 +149396,62 @@ function openLeapDialog(prefill) {
   const deadlockInitial = Boolean(currentAnchor && currentAnchor.tick >= now);
   const hasLeapPrefill = typeof prefill?.final === "number" || typeof prefill?.description === "string";
   const heading2 = prefill?.title ?? t(hasLeapPrefill ? "leapNextTitle" : "leapTitle");
-  const el = modal(`<h3>${esc28(heading2)}</h3>
-    <div class="m28-leap-tabs" role="tablist" aria-label="${esc28(heading2)}">
-      <button type="button" class="m28-leap-tab${initialTab === "future" ? " is-active" : ""}" role="tab" data-m28-tab="future" aria-selected="${initialTab === "future"}">\u23E9 ${esc28(t("m28_tabFuture"))}</button>
-      <button type="button" class="m28-leap-tab${initialTab === "rewind" ? " is-active" : ""}" role="tab" data-m28-tab="rewind" aria-selected="${initialTab === "rewind"}">\u23EA ${esc28(t("m28_tabRewind"))}</button>
-      <button type="button" class="m28-leap-tab${initialTab === "loop" ? " is-active" : ""}" role="tab" data-m28-tab="loop" aria-selected="${initialTab === "loop"}">\u21BB ${esc28(t("m28_tabLoop"))}</button>
+  const el = modal(`<h3>${esc29(heading2)}</h3>
+    <div class="m28-leap-tabs" role="tablist" aria-label="${esc29(heading2)}">
+      <button type="button" class="m28-leap-tab${initialTab === "future" ? " is-active" : ""}" role="tab" data-m28-tab="future" aria-selected="${initialTab === "future"}">\u23E9 ${esc29(t("m28_tabFuture"))}</button>
+      <button type="button" class="m28-leap-tab${initialTab === "rewind" ? " is-active" : ""}" role="tab" data-m28-tab="rewind" aria-selected="${initialTab === "rewind"}">\u23EA ${esc29(t("m28_tabRewind"))}</button>
+      <button type="button" class="m28-leap-tab${initialTab === "loop" ? " is-active" : ""}" role="tab" data-m28-tab="loop" aria-selected="${initialTab === "loop"}">\u21BB ${esc29(t("m28_tabLoop"))}</button>
     </div>
-    <div class="m28-leap-now">${t("leapNow")}: <b>${esc28(label4(now))}</b></div>
+    <div class="m28-leap-now">${t("leapNow")}: <b>${esc29(label4(now))}</b></div>
     ${dockHtml}
-    <label data-m28-pane="future"${futureHidden}>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc28(label4(prefill?.final ?? now))}" placeholder="${esc28(t("leapToPh"))}"></label>
+    <label data-m28-pane="future"${futureHidden}>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc29(label4(prefill?.final ?? now))}" placeholder="${esc29(t("leapToPh"))}"></label>
     <div class="m28-leap-pane" data-m28-pane="future"${futureHidden}>
       <div class="canon-leap-check canon-hint"></div>
       <div class="canon-leap-chapters"></div>
-      <div class="m28-mode-grid" role="group" aria-label="${esc28(t("m28_tabFuture"))}">
+      <div class="m28-mode-grid" role="group" aria-label="${esc29(t("m28_tabFuture"))}">
         <button type="button" class="m28-mode-card is-selected" data-future-mode="normal" aria-pressed="true">
-          <strong>${esc28(t("m28_futureModeNormal"))}</strong>
-          <small>${esc28(t("m28_futureModeNormalDesc"))}</small>
+          <strong>${esc29(t("m28_futureModeNormal"))}</strong>
+          <small>${esc29(t("m28_futureModeNormalDesc"))}</small>
         </button>
         <button type="button" class="m28-mode-card" data-future-mode="absence_jump" aria-pressed="false">
-          <strong>\u26A1 ${esc28(t("m28_futureModeJump"))}</strong>
-          <small>${esc28(t("m28_futureModeJumpDesc"))}</small>
+          <strong>\u26A1 ${esc29(t("m28_futureModeJump"))}</strong>
+          <small>${esc29(t("m28_futureModeJumpDesc"))}</small>
         </button>
       </div>
       ${renderTravelersBox("future", { hidden: true })}
-      <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="4" placeholder="${esc28(t("leapDescPh"))}">${esc28(prefill?.description || "")}</textarea></label>
-      <div class="canon-hint">${esc28(t("leapHint"))}</div>
+      <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="4" placeholder="${esc29(t("leapDescPh"))}">${esc29(prefill?.description || "")}</textarea></label>
+      <div class="canon-hint">${esc29(t("leapHint"))}</div>
     </div>
     <div class="m28-leap-pane" data-m28-pane="rewind"${rewindHidden}>
       ${excursionBannerHtml}
       ${milestonesHtml}
-      <label>${esc28(t("m28_rewindTargetLabel"))} <input type="text" class="text_pole m28-rewind-to" value="${esc28(defaultRewindMilestone ? label4(defaultRewindMilestone.tick) : "")}" placeholder="${esc28(t("leapToPh"))}"></label>
+      <label>${esc29(t("m28_rewindTargetLabel"))} <input type="text" class="text_pole m28-rewind-to" value="${esc29(defaultRewindMilestone ? label4(defaultRewindMilestone.tick) : "")}" placeholder="${esc29(t("leapToPh"))}"></label>
       <div class="m28-rewind-check canon-hint"></div>
-      <div class="m28-mode-grid" role="group" aria-label="${esc28(t("m28_tabRewind"))}">
+      <div class="m28-mode-grid" role="group" aria-label="${esc29(t("m28_tabRewind"))}">
         <button type="button" class="m28-mode-card is-selected" data-rewind-mode="fork_ghost" aria-pressed="true">
-          <strong>${esc28(t("m28_rewindModeFork"))}</strong>
-          <small>${esc28(t("m28_rewindModeForkDesc"))}</small>
+          <strong>${esc29(t("m28_rewindModeFork"))}</strong>
+          <small>${esc29(t("m28_rewindModeForkDesc"))}</small>
         </button>
         <button type="button" class="m28-mode-card" data-rewind-mode="past_excursion" aria-pressed="false">
-          <strong>${esc28(t("m28_rewindModeExcursion"))}</strong>
-          <small>${esc28(t("m28_rewindModeExcursionDesc"))}</small>
+          <strong>${esc29(t("m28_rewindModeExcursion"))}</strong>
+          <small>${esc29(t("m28_rewindModeExcursionDesc"))}</small>
         </button>
       </div>
       ${renderTravelersBox("rewind")}
-      <label>${esc28(t("m28_rewindSummaryLabel"))} <input type="text" class="text_pole m28-rewind-summary" placeholder="${esc28(t("m28_rewindSummaryPh"))}"></label>
+      <label>${esc29(t("m28_rewindSummaryLabel"))} <input type="text" class="text_pole m28-rewind-summary" placeholder="${esc29(t("m28_rewindSummaryPh"))}"></label>
     </div>
     <div class="m28-leap-pane" data-m28-pane="loop"${loopHidden}>
       <div class="m28-anchor-card${hasAnchorInitial ? "" : " m28-anchor-empty"}" data-m28-anchor-card>${renderAnchorCardHtml(currentAnchor, currentTrialStubs)}</div>
-      <div class="m28-loop-deadlock-warn" data-m28-loop-deadlock role="alert"${deadlockInitial ? "" : " hidden"}>\u26A0\uFE0F ${esc28(t("m28_loopSameTimeDeadlock"))}</div>
-      <label>${esc28(t("m28_loopCauseLabel"))} <input type="text" class="text_pole m28-loop-cause" placeholder="${esc28(t("m28_loopCausePh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
-      <label>${esc28(t("m28_loopIntelLabel"))} <input type="text" class="text_pole m28-loop-intel" placeholder="${esc28(t("m28_loopIntelPh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
+      <div class="m28-loop-deadlock-warn" data-m28-loop-deadlock role="alert"${deadlockInitial ? "" : " hidden"}>\u26A0\uFE0F ${esc29(t("m28_loopSameTimeDeadlock"))}</div>
+      <label>${esc29(t("m28_loopCauseLabel"))} <input type="text" class="text_pole m28-loop-cause" placeholder="${esc29(t("m28_loopCausePh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
+      <label>${esc29(t("m28_loopIntelLabel"))} <input type="text" class="text_pole m28-loop-intel" placeholder="${esc29(t("m28_loopIntelPh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
       ${renderTravelersBox("loop", { presetIds: currentAnchor?.travelerEntityIds })}
-      <div class="canon-hint m28-loop-safe-hint">${esc28(t("m28_loopSafeHint"))}</div>
+      <div class="canon-hint m28-loop-safe-hint">${esc29(t("m28_loopSafeHint"))}</div>
     </div>
     <div class="canon-row">
       <button type="button" class="menu_button canon-leap-ok" data-m28-pane="future"${futureHidden} disabled>${t("leapInsert")}</button>
-      <button type="button" class="menu_button m28-rewind-ok" data-m28-pane="rewind"${rewindHidden} disabled>\u23EA ${esc28(t("m28_rewindSubmit"))}</button>
-      <button type="button" class="menu_button m28-loop-ok" data-m28-pane="loop" data-m28-act="trigger-loop"${loopHidden}${canTriggerLoopInitial ? "" : " disabled"}>\u21BB ${esc28(t("m28_loopTriggerBtn"))}</button>
+      <button type="button" class="menu_button m28-rewind-ok" data-m28-pane="rewind"${rewindHidden} disabled>\u23EA ${esc29(t("m28_rewindSubmit"))}</button>
+      <button type="button" class="menu_button m28-loop-ok" data-m28-pane="loop" data-m28-act="trigger-loop"${loopHidden}${canTriggerLoopInitial ? "" : " disabled"}>\u21BB ${esc29(t("m28_loopTriggerBtn"))}</button>
       <button type="button" class="menu_button" data-close>${t("close")}</button>
     </div>`);
   const span = (m) => {
@@ -146710,8 +149536,8 @@ function openLeapDialog(prefill) {
     syncDockChips(bad ? null : tick2);
     const was = chapters.length > 1 ? split() : true;
     chapters = bad ? [] : E.leapPlan(tick2)?.chapters || [];
-    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc28(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
-        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc28(label4(c.to))}${c.after ? ` <small>\uFF08${esc28(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
+    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc29(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
+        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc29(label4(c.to))}${c.after ? ` <small>\uFF08${esc29(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
   };
   const applyDockTick = (tick2) => {
     to.value = label4(tick2);
@@ -146785,13 +149611,13 @@ ${old}` : text2;
     const tick2 = raw2 ? parseLeapTime(raw2, origin) : null;
     let bad = "";
     if (rewindMode === "past_excursion" && activeExcursion) {
-      bad = isEn2 ? "End the current past visit before starting another." : "\u8BF7\u5148\u7ED3\u675F\u5F53\u524D\u8FC7\u53BB\u6E38\u5386\uFF0C\u518D\u5F00\u542F\u65B0\u7684\u6E38\u5386\u3002";
+      bad = isEn3 ? "End the current past visit before starting another." : "\u8BF7\u5148\u7ED3\u675F\u5F53\u524D\u8FC7\u53BB\u6E38\u5386\uFF0C\u518D\u5F00\u542F\u65B0\u7684\u6E38\u5386\u3002";
     } else if (!raw2) {
-      bad = isEn2 ? "Pick a past milestone or enter a past time." : "\u8BF7\u70B9\u9009\u5386\u53F2\u8282\u70B9\u6216\u8F93\u5165\u8981\u56DE\u5230\u7684\u8FC7\u5F80\u65F6\u523B\u3002";
+      bad = isEn3 ? "Pick a past milestone or enter a past time." : "\u8BF7\u70B9\u9009\u5386\u53F2\u8282\u70B9\u6216\u8F93\u5165\u8981\u56DE\u5230\u7684\u8FC7\u5F80\u65F6\u523B\u3002";
     } else if (tick2 === null) {
       bad = t("leapBad");
     } else if (tick2 > now) {
-      bad = isEn2 ? "Target time cannot be after the current story time." : "\u56DE\u6EAF\u76EE\u6807\u65F6\u523B\u4E0D\u80FD\u665A\u4E8E\u5F53\u524D\u6545\u4E8B\u65F6\u95F4\u3002";
+      bad = isEn3 ? "Target time cannot be after the current story time." : "\u56DE\u6EAF\u76EE\u6807\u65F6\u523B\u4E0D\u80FD\u665A\u4E8E\u5F53\u524D\u6545\u4E8B\u65F6\u95F4\u3002";
     }
     const delta = tick2 !== null ? Math.max(0, now - tick2) : 0;
     rewindCheck.textContent = bad || (delta > 0 ? `\u2190 ${formatTick(tick2, origin)} \xB7 -${span(delta)}` : `\u2190 ${formatTick(tick2, origin)}`);
@@ -146830,7 +149656,7 @@ ${old}` : text2;
     if (typeof E.exitPastExcursion !== "function") return;
     exitExcBtn.disabled = true;
     void E.exitPastExcursion().then(() => {
-      toast("info", isEn2 ? "Ended past visit and returned to the main timeline." : "\u5DF2\u7ED3\u675F\u8FC7\u53BB\u6E38\u5386\uFF0C\u987A\u5229\u5F52\u8FD4\u4E3B\u65F6\u95F4\u7EBF\u3002");
+      toast("info", isEn3 ? "Ended past visit and returned to the main timeline." : "\u5DF2\u7ED3\u675F\u8FC7\u53BB\u6E38\u5386\uFF0C\u987A\u5229\u5F52\u8FD4\u4E3B\u65F6\u95F4\u7EBF\u3002");
       graphPanel?.refresh?.();
       refreshUi();
       el.remove();
@@ -146854,7 +149680,7 @@ ${old}` : text2;
       travelerEntityIds: travelers,
       ...selectedAnchorMessageId !== void 0 ? { anchorMessageId: selectedAnchorMessageId } : {}
     }).then(() => {
-      const msg = rewindMode === "fork_ghost" ? isEn2 ? `Rewound to ${label4(tick2)}. The abandoned stretch is archived as a read-only past branch.` : `\u5DF2\u56DE\u6EAF\u81F3 ${label4(tick2)}\uFF0C\u65E7\u7EBF\u7ECF\u8FC7\u5DF2\u6536\u8FDB\u53EA\u8BFB\u6B8B\u5F71\u6863\u6848\uFF0C\u7A7F\u8D8A\u8005\u5DF2\u643A\u8BB0\u5FC6\u62B5\u8FBE\u3002` : isEn2 ? `Started past visit at ${label4(tick2)}. Your main timeline is safely preserved.` : `\u5DF2\u524D\u5F80 ${label4(tick2)} \u5F00\u542F\u8FC7\u53BB\u6E38\u5386\uFF0C\u4E3B\u65F6\u95F4\u7EBF\u8FDB\u5EA6\u5DF2\u5B89\u5168\u4FDD\u7559\u3002`;
+      const msg = rewindMode === "fork_ghost" ? isEn3 ? `Rewound to ${label4(tick2)}. The abandoned stretch is archived as a read-only past branch.` : `\u5DF2\u56DE\u6EAF\u81F3 ${label4(tick2)}\uFF0C\u65E7\u7EBF\u7ECF\u8FC7\u5DF2\u6536\u8FDB\u53EA\u8BFB\u6B8B\u5F71\u6863\u6848\uFF0C\u7A7F\u8D8A\u8005\u5DF2\u643A\u8BB0\u5FC6\u62B5\u8FBE\u3002` : isEn3 ? `Started past visit at ${label4(tick2)}. Your main timeline is safely preserved.` : `\u5DF2\u524D\u5F80 ${label4(tick2)} \u5F00\u542F\u8FC7\u53BB\u6E38\u5386\uFF0C\u4E3B\u65F6\u95F4\u7EBF\u8FDB\u5EA6\u5DF2\u5B89\u5168\u4FDD\u7559\u3002`;
       toast("info", msg);
       graphPanel?.refresh?.();
       refreshUi();
@@ -146897,7 +149723,7 @@ ${old}` : text2;
       anchorCardEl.innerHTML = renderAnchorCardHtml(currentAnchor, currentTrialStubs);
       bindAnchorCardControls();
       syncLoopTriggerGate();
-      toast("info", isEn2 ? `Safe checkpoint saved: ${saved.label} (${label4(saved.tick)}).` : `\u5DF2\u8BBE\u5B89\u5168\u5B58\u6863\u70B9\uFF1A${saved.label}\uFF08${label4(saved.tick)}\uFF09\u3002`);
+      toast("info", isEn3 ? `Safe checkpoint saved: ${saved.label} (${label4(saved.tick)}).` : `\u5DF2\u8BBE\u5B89\u5168\u5B58\u6863\u70B9\uFF1A${saved.label}\uFF08${label4(saved.tick)}\uFF09\u3002`);
       graphPanel?.refresh?.();
       refreshUi();
     }).catch((err) => {
@@ -146925,16 +149751,16 @@ ${old}` : text2;
       const tick2 = raw2 ? parseLeapTime(raw2, origin) : null;
       let bad = "";
       if (activeExcursion) {
-        bad = isEn2 ? "Exit the active past visit before updating the main anchor." : "\u5F53\u524D\u5904\u4E8E\u8FC7\u53BB\u6E38\u5386\u4E2D\uFF0C\u8BF7\u5148\u8FD4\u56DE\u4E3B\u65F6\u95F4\u7EBF\u518D\u4FEE\u6539\u5B58\u6863\u70B9\u3002";
+        bad = isEn3 ? "Exit the active past visit before updating the main anchor." : "\u5F53\u524D\u5904\u4E8E\u8FC7\u53BB\u6E38\u5386\u4E2D\uFF0C\u8BF7\u5148\u8FD4\u56DE\u4E3B\u65F6\u95F4\u7EBF\u518D\u4FEE\u6539\u5B58\u6863\u70B9\u3002";
       } else if (!raw2) {
-        bad = isEn2 ? "Pick a historical milestone or enter a checkpoint time." : "\u8BF7\u70B9\u9009\u5386\u53F2\u8282\u70B9\u6216\u8F93\u5165\u5B58\u6863\u70B9\u65F6\u523B\u3002";
+        bad = isEn3 ? "Pick a historical milestone or enter a checkpoint time." : "\u8BF7\u70B9\u9009\u5386\u53F2\u8282\u70B9\u6216\u8F93\u5165\u5B58\u6863\u70B9\u65F6\u523B\u3002";
       } else if (tick2 === null) {
         bad = t("leapBad");
       } else if (tick2 > now) {
-        bad = isEn2 ? "Checkpoint time cannot be later than current story time." : "\u5B89\u5168\u5B58\u6863\u70B9\u65F6\u523B\u4E0D\u80FD\u665A\u4E8E\u5F53\u524D\u6545\u4E8B\u65F6\u95F4\u3002";
+        bad = isEn3 ? "Checkpoint time cannot be later than current story time." : "\u5B89\u5168\u5B58\u6863\u70B9\u65F6\u523B\u4E0D\u80FD\u665A\u4E8E\u5F53\u524D\u6545\u4E8B\u65F6\u95F4\u3002";
       }
       const delta = tick2 !== null ? Math.max(0, now - tick2) : 0;
-      timeCheck.textContent = bad || (delta > 0 ? isEn2 ? `\u2713 ${formatTick(tick2, origin)} \xB7 ${span(delta)} earlier (ready for immediate death loop)` : `\u2713 ${formatTick(tick2, origin)} \xB7 \u8DDD\u4ECA ${span(delta)}\uFF08\u4FDD\u5B58\u540E\u53EF\u7ACB\u5373\u56DE\u5F52\uFF09` : isEn2 ? `\u2713 ${formatTick(tick2, origin)} \xB7 current moment (play forward before looping)` : `\u2713 ${formatTick(tick2, origin)} \xB7 \u6B64\u523B\uFF08\u9002\u5408\u5F00\u6218\u524D\u63D2\u65D7\uFF0C\u63A8\u8FDB\u540E\u518D\u56DE\u5F52\uFF09`);
+      timeCheck.textContent = bad || (delta > 0 ? isEn3 ? `\u2713 ${formatTick(tick2, origin)} \xB7 ${span(delta)} earlier (ready for immediate death loop)` : `\u2713 ${formatTick(tick2, origin)} \xB7 \u8DDD\u4ECA ${span(delta)}\uFF08\u4FDD\u5B58\u540E\u53EF\u7ACB\u5373\u56DE\u5F52\uFF09` : isEn3 ? `\u2713 ${formatTick(tick2, origin)} \xB7 current moment (play forward before looping)` : `\u2713 ${formatTick(tick2, origin)} \xB7 \u6B64\u523B\uFF08\u9002\u5408\u5F00\u6218\u524D\u63D2\u65D7\uFF0C\u63A8\u8FDB\u540E\u518D\u56DE\u5F52\uFF09`);
       timeCheck.classList.toggle("err", !!bad);
       setBtn.disabled = !!bad || typeof E.setSaveAnchor !== "function";
       syncLoopChips(bad ? null : tick2);
@@ -146987,7 +149813,7 @@ ${old}` : text2;
       ...intelGained ? { intelGained } : {},
       travelerEntityIds: travelers
     }).then((stub) => {
-      toast("info", isEn2 ? `Death loop #${stub.attemptNo} complete: rewound to "${anchorLabel}" with memories preserved.` : `\u5DF2\u89E6\u53D1\u7B2C ${stub.attemptNo} \u6B21\u6B7B\u4EA1\u56DE\u5F52\uFF0C\u4E16\u754C\u5DF2\u9000\u56DE\u300C${anchorLabel}\u300D\uFF0C\u8BB0\u5FC6\u4E0E\u7834\u5C40\u60C5\u62A5\u5DF2\u5E26\u56DE\u3002`);
+      toast("info", isEn3 ? `Death loop #${stub.attemptNo} complete: rewound to "${anchorLabel}" with memories preserved.` : `\u5DF2\u89E6\u53D1\u7B2C ${stub.attemptNo} \u6B21\u6B7B\u4EA1\u56DE\u5F52\uFF0C\u4E16\u754C\u5DF2\u9000\u56DE\u300C${anchorLabel}\u300D\uFF0C\u8BB0\u5FC6\u4E0E\u7834\u5C40\u60C5\u62A5\u5DF2\u5E26\u56DE\u3002`);
       graphPanel?.refresh?.();
       refreshUi();
       el.remove();
@@ -147027,7 +149853,7 @@ function renderStatus() {
     return;
   }
   const st = E.status;
-  const isEn2 = getLang() === "en";
+  const isEn3 = getLang() === "en";
   const phase = camp.enabled ? H2.isGroup() ? "disabled" : st.phase : "disabled";
   const busy = E.isBusy() || !!st.canCancel || st.phase === "reconciling";
   const lockOk = getLock()?.isOwner() ?? true;
@@ -147055,26 +149881,26 @@ function renderStatus() {
     rp.outputTokens ? `${t("outTokens")} ${rp.outputTokens}${rp.reasoningTokens ? ` (${t("thinking")} ${rp.reasoningTokens})` : ""}${rp.maxTokens ? ` / ${t("limit")} ${rp.maxTokens}` : ""}` : "",
     rp.finish ? `finish_reason: ${rp.finish}` : ""
   ].filter(Boolean).join("\n") : "";
-  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc28(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
+  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc29(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
   const tk = tm?.tokens;
-  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc28([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
-  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc28(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc28(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
+  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc29([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
+  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc29(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc29(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
   const vecEnabled = normalizeVectorSettings(getSettings?.()?.vectorRecall).enabled;
   const vt = vecEnabled ? getLastVectorTelemetry() : null;
-  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc28(vt.detail || vt.summary)}">${esc28(vt.summary)}</span>` : "";
+  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc29(vt.detail || vt.summary)}">${esc29(vt.summary)}</span>` : "";
   const monitor = monitorCenter(H2);
   if (monitor) monitor.onOpenPrompts = () => openPrompts(H2, E, getSettings);
-  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc28([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc28(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc28(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
+  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc29([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc29(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc29(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
   el.dataset.phase = conflict ? "conflict" : pendingBackfill ? "paused-guard" : phase;
   if (pendingBackfill) el.dataset.errorKind = "pending_backfill";
   else delete el.dataset.errorKind;
   overview?.update(monitor);
-  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc28(label4)}</span></button>`;
+  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc29(label4)}</span></button>`;
   let quickPills = "";
   if (camp.enabled && !busy && !conflict && !err && E.current) {
     const now = E.storyNow() ?? E.current.replay.state.clock.lo;
     const clockText = formatTick(now, camp.binding.originDate).split(" ").slice(0, 2).join(" ");
-    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc28(clockText)}</span></button>`;
+    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc29(clockText)}</span></button>`;
     const tempState = safeTemporalState();
     const activeExcursion = tempState?.activeExcursion ?? null;
     const trialCount = tempState?.trialStubs?.length ?? 0;
@@ -147102,7 +149928,7 @@ function renderStatus() {
         pillTitle = `${rawLabel} \xB7 ${formatTick(saveAnchor.tick, camp.binding.originDate)}`;
         pillTab = "loop";
       }
-      quickPills += `<button type="button" class="${pillClass}" data-act="temporal-pill" data-temporal-tab="${pillTab}" title="${esc28(pillTitle)}"><span>${esc28(pillText)}</span></button>`;
+      quickPills += `<button type="button" class="${pillClass}" data-act="temporal-pill" data-temporal-tab="${pillTab}" title="${esc29(pillTitle)}"><span>${esc29(pillText)}</span></button>`;
     }
     if (camp.originalOrder) {
       const prog = E.originalProgress();
@@ -147110,33 +149936,33 @@ function renderStatus() {
       const nextRow = nextIdx >= 0 ? camp.originalLine?.find((r) => r.id === camp.originalOrder.ids[nextIdx]) : void 0;
       if (nextRow) {
         const shortTitle = [...nextRow.title].length > 11 ? [...nextRow.title].slice(0, 10).join("") + "\u2026" : nextRow.title;
-        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc28("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc28("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
+        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc29("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc29("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
       }
     }
   }
   const actions = `${busy && st.canCancel !== false ? act("close", t("cancel"), "", "cancel") : ""}
-    ${!busy && pendingBackfill ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? "" : " disabled"}>${isEn2 ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
-        <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? "" : " disabled"}>${isEn2 ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
-        <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? "" : " disabled"}>${isEn2 ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
-        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc28(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
-          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc28(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
+    ${!busy && pendingBackfill ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? "" : " disabled"}>${isEn3 ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
+        <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? "" : " disabled"}>${isEn3 ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
+        <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? "" : " disabled"}>${isEn3 ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
+        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc29(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
+          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc29(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
     ${monitor ? `<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention ? "inline-flex" : "none"}">\u590D\u5236\u8BCA\u65AD</button>` : ""}`;
   const focus2 = el.contains(document.activeElement) ? document.activeElement.dataset.act : void 0;
   const rawPausedGuard = t("phase_paused_guard");
-  const pausedGuardLabel = rawPausedGuard !== "phase_paused_guard" ? rawPausedGuard : isEn2 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4";
+  const pausedGuardLabel = rawPausedGuard !== "phase_paused_guard" ? rawPausedGuard : isEn3 ? "Paused (guard)" : "\u5DF2\u6682\u505C\u4FDD\u62A4";
   const phaseLabel = conflict ? t("phase_conflict") : pendingBackfill ? pausedGuardLabel : t("phase_" + phase);
   const nsfwOn = !!(camp.enabled && (E.nsfwMode?.() ?? camp.nsfwMode));
-  const nsfwPill = nsfwOn ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn2 ? "Click to turn off NSFW Quiet Mode" : "\u70B9\u51FB\u5173\u95ED NSFW \u514D\u6253\u6270"}">${isEn2 ? "NSFW Quiet \xD7" : "NSFW \u514D\u6253\u6270 \xD7"}</button>` : "";
+  const nsfwPill = nsfwOn ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn3 ? "Click to turn off NSFW Quiet Mode" : "\u70B9\u51FB\u5173\u95ED NSFW \u514D\u6253\u6270"}">${isEn3 ? "NSFW Quiet \xD7" : "NSFW \u514D\u6253\u6270 \xD7"}</button>` : "";
   el.innerHTML = `${launch}<div class="canon-line">
-    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc28(phaseLabel)}</span></span>
+    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc29(phaseLabel)}</span></span>
     ${quickPills}${nsfwPill}
-    <span class="canon-msg" role="status" title="${esc28(msg)}"><span data-stage>${esc28(monitor?.liveLabel() || "")}</span><span>${esc28(msg)}</span></span>
+    <span class="canon-msg" role="status" title="${esc29(msg)}"><span data-stage>${esc29(monitor?.liveLabel() || "")}</span><span>${esc29(msg)}</span></span>
     ${!camp.enabled ? '<small class="ce-welcome"></small>' : ""}
     ${timing2 && tm ? `<details class="canon-stats" ${el.querySelector(".canon-stats[open]") ? "open" : ""}><summary title="${t("wlDuration")}">${t("lastTurn")} ${dur(tm.totalMs)}${rp?.finish === "length" ? " \xB7 " + t("cutOff") : ""}</summary>${timing2}</details>` : ""}
     ${actions}
       ${!busy && (err && camp.recoveryState.details || conflict && camp.recoveryState.reason || E.settings.debug && E.lastReport) ? `<button class="menu_button canon-btn" data-act="details">${t("details")}</button>` : ""}
       ${conflict ? `<button class="menu_button canon-btn" data-act="goto">${t("editIt")}</button><button class="menu_button canon-btn" data-act="branch">${t("branchRegen")}</button>` : ""}
-      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc28(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
+      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc29(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
     </div>
     ${monitor ? '<div class="canon-track" aria-label="\u672C\u8F6E\u751F\u6210\u9636\u6BB5">' + monitor.stages() + "</div>" : ""}
     `;
@@ -147176,11 +150002,11 @@ function renderSettings() {
   const out = [];
   if (H2.isGroup()) out.push(`<div class="canon-note warn">${t("groupUnsupported")}</div>`);
   const comp = detectCompetingLore();
-  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc28).join(", ")} ${tip("competingHint")}</div>`);
+  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc29).join(", ")} ${tip("competingHint")}</div>`);
   if (comp.gmRule) out.push(`<div class="canon-note warn">${t("gmConflictShort")} ${tip("gmConflict")}</div>`);
-  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc28(hd.missing.join(", "))}</div>`);
+  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc29(hd.missing.join(", "))}</div>`);
   const lib = listLibrary();
-  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc28(e.file)}"><b>${esc28(e.title)}</b> v${esc28(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
+  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc29(e.file)}"><b>${esc29(e.title)}</b> v${esc29(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
       <button class="menu_button canon-btn" data-act="lib-view" data-i="${i}" title="${t("libViewTip")}">${t("libView")}</button>
       ${mode === "update" ? `<button class="menu_button canon-btn" data-act="lib-update" data-i="${i}">${t("libUpdate")}</button>` : ""}
       ${mode === "enable" ? `<button class="menu_button canon-btn" data-act="lib-enable" data-i="${i}" ${profileOk ? "" : "disabled"}>${t("libEnable")}</button>` : ""}
@@ -147189,14 +150015,14 @@ function renderSettings() {
   chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H2) ? "" : "disabled"}>\u65B0\u624B\u6559\u7A0B</button>
     <label><input type="checkbox" data-set="guideOff" ${s.guideOff ? "checked" : ""}> \u5173\u95ED\u6240\u6709\u804A\u5929\u7684\u6559\u7A0B\u81EA\u52A8\u63D0\u793A</label></div>`);
   chat.push(check2("showBarWhenUnbound", !!s.showBarWhenUnbound, t("showBarWhenUnbound"), "showBarWhenUnboundTip"));
-  chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0</button><button type="button" class="menu_button canon-btn" data-act="bridge">\u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</button><button type="button" class="menu_button canon-btn" data-act="convergence" title="${esc28(t("m26_entryTip"))}">${esc28(getLang() === "en" ? "Multi-World / Library" : "\u591A\u4E16\u754C\u5408\u6210 / \u6BCD\u4E16\u754C\u5E93")}</button></div>`);
+  chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0</button><button type="button" class="menu_button canon-btn" data-act="bridge">\u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</button><button type="button" class="menu_button canon-btn" data-act="convergence" title="${esc29(t("m26_entryTip"))}">${esc29(getLang() === "en" ? "Multi-World / Library" : "\u591A\u4E16\u754C\u5408\u6210 / \u6BCD\u4E16\u754C\u5E93")}</button></div>`);
   const wpBase = baseCardKey();
   if (wpBase) {
     const wpReg = getCardProfileRegistry(wpBase, s.worldProfiles);
     const wpActiveId = activeWorldProfileId();
     const wpLabel = formatProfileLabel(wpBase, wpActiveId, s.worldProfiles);
     const wpMulti = wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID;
-    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc28(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
+    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc29(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
   }
   if (!H2.chatId()) {
     chat.push(`<div class="canon-hint">${t("noChat")}</div>`);
@@ -147207,34 +150033,34 @@ function renderSettings() {
     chat.push(`<div class="canon-lib"><div class="canon-lib-head">${t("library")} ${tip("libraryTip")}</div>${lib.length ? libRows("enable") : `<div class="canon-hint">${t("libEmpty")}</div>`}</div>`);
     chat.push(`<div class="canon-btns"><button class="menu_button" data-act="enable" ${profileOk ? "" : "disabled"}>${t("enable")}</button></div>`);
   } else {
-    chat.push(`<div class="canon-pack"><b>${esc28(E.packInfo()?.title || "")}</b> <span>v${esc28(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
+    chat.push(`<div class="canon-pack"><b>${esc29(E.packInfo()?.title || "")}</b> <span>v${esc29(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
     if (!profileOk) chat.push(`<div class="canon-note warn">${t("needProfileTurns")}</div>`);
     if (E.packMissing()) chat.push(`<div class="canon-note err">${t("packMissing")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("packRelink")}</button></div>`);
     else if (E.packOutdated()) chat.push(`<div class="canon-note err">${t("packOutdated")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("updatePack")}</button></div>`);
     const curPacing = currentPacing();
     const curLwMode = currentLivingWorldMode();
-    const isEn2 = getLang() === "en";
+    const isEn3 = getLang() === "en";
     chat.push(field2(
-      isEn2 ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F",
+      isEn3 ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F",
       "",
-      `<select class="text_pole" data-campaign-pacing aria-label="${isEn2 ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(curPacing, isEn2)}</select>`,
-      esc28(isEn2 ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
+      `<select class="text_pole" data-campaign-pacing aria-label="${isEn3 ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(curPacing, isEn3)}</select>`,
+      esc29(isEn3 ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
     ));
     chat.push(field2(
-      isEn2 ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316",
+      isEn3 ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316",
       "",
-      `<select class="text_pole" data-campaign-living-world aria-label="${isEn2 ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(curLwMode, isEn2)}</select>`,
-      esc28(isEn2 ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
+      `<select class="text_pole" data-campaign-living-world aria-label="${isEn3 ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(curLwMode, isEn3)}</select>`,
+      esc29(isEn3 ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
     ));
     const curAnchorPolicy = currentHardAnchorPolicy();
     const campAnchorLabel = tOr("anchorPolicy_campaignLabel", "\u672C\u5C40\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Current chat anchor policy");
     chat.push(field2(
       campAnchorLabel,
       "",
-      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc28(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
-      esc28(anchorPolicyDesc(curAnchorPolicy))
+      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc29(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
+      esc29(anchorPolicyDesc(curAnchorPolicy))
     ));
-    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc28(t(tipKey))}">${label4}</button>`;
+    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc29(t(tipKey))}">${label4}</button>`;
     chat.push(`<div class="canon-btns">
       ${btn7("graph", t("wlTitle"), "graphCurrentNote")}${btn7("inspect", t("inspect"), "inspectTip")}</div>
       <div class="canon-btns">${btn7("retry", t("retry"), "retryTip")}${btn7("rebuild", t("rebuild"), "rebuildTip")}</div>
@@ -147252,30 +150078,30 @@ function renderSettings() {
   const settingsEn = getLang() === "en";
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
   const vecModelLabel = vecCfg.model || getVectorPreset(vecCfg.presetId).label;
-  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc28(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
+  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc29(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
   const tp = taskPresetSummary(s.taskPrePrompt);
-  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc28(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
+  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc29(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
   out.push(sectionCard("secModel", "", profileField(s.taskProfileId || "") + '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3</button></div>' + vecRow + presetRow + field2(
     settingsEn ? "Default narrative pacing (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F",
     "",
     `<select class="text_pole" data-set="narrativePacing" aria-label="${settingsEn ? "Default narrative pacing" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(defPacing, settingsEn)}</select>`,
-    esc28(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
+    esc29(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
   ) + field2(
     settingsEn ? "Default Living World mode (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316",
     "",
     `<select class="text_pole" data-set="livingWorldMode" aria-label="${settingsEn ? "Default Living World mode" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(defLwMode, settingsEn)}</select>`,
-    esc28(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
+    esc29(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
   ) + field2(
     defAnchorLabel,
     "",
-    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc28(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
-    esc28(anchorPolicyDesc(defAnchorPolicy))
-  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc28(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc28(String(s.replyLength || ""))}" placeholder="${esc28(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc28(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc28(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
+    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc29(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
+    esc29(anchorPolicyDesc(defAnchorPolicy))
+  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc29(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc29(String(s.replyLength || ""))}" placeholder="${esc29(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc29(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc29(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
   out.push(sectionCard("cpTitle", "cpCardTip", copilotFields()));
   category("\u4EBA\u7269\u4E0E\u5267\u60C5", "Characters & story");
   out.push(sectionCard("secPersona", "", check2("ignorePersonaSections", !!s.ignorePersonaSections, t("ignorePersonaSections"), "ignorePersonaSectionsTip") + check2("quietDayJobs", s.quietDayJobs !== false, t("quietDayJobs"), "quietDayJobsTip") + check2("dangers", s.dangers !== false, t("hoDangers"), "hoDangersTip")));
   const pv = playerVoice(s.playerVoice);
-  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc28(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
+  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc29(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
   out.push(sectionCard("secEvents", "", check2("ignoreFirstMessage", !!s.ignoreFirstMessage, t("ignoreFirstMessage"), "ignoreFirstMessageTip") + check2("sceneGrouping", !!s.sceneGrouping, t("sceneGrouping"), "sceneGroupingTip") + check2("followTrackerTime", s.followTrackerTime !== false, t("followHoraeTime"), "followHoraeTimeTip")));
   const adv = [
     num2("maxRepairs", s.maxRepairs),
@@ -147310,7 +150136,7 @@ function renderSettings() {
   if (libOpen) body2.querySelector("details.canon-lib")?.setAttribute("open", "");
 }
 function tip(key2) {
-  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc28(t(key2))}" data-tip="${esc28(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
+  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc29(t(key2))}" data-tip="${esc29(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
 }
 function sectionCard(key2, tipKey, inner) {
   return `<details class="canon-card" data-section="${key2}"><summary class="canon-card-title">${t(key2)} ${tip(tipKey)}</summary>${inner}</details>`;
@@ -147324,10 +150150,10 @@ function field2(label4, tipKey, control, hint = "") {
 var CHROME_FLAG = "chrome://flags/#unsafely-treat-insecure-origin-as-secure";
 function notifyNote() {
   if (!systemNotificationsAvailable()) {
-    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc28(label4)}</span><code>${esc28(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc28(value)}">${t("copy")}</button></div>`;
-    return `<div class="canon-note">${esc28(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
+    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc29(label4)}</span><code>${esc29(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc29(value)}">${t("copy")}</button></div>`;
+    return `<div class="canon-note">${esc29(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
   }
-  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc28(t("notifyBlocked"))}</div>`;
+  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc29(t("notifyBlocked"))}</div>`;
   return "";
 }
 function check2(key2, on, label4, tipKey) {
@@ -147344,7 +150170,7 @@ function profileOptions(current) {
     profiles = [];
   }
   const missing = current && current !== CHAT_PROFILE && !profiles.some((p) => p.id === current);
-  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc28(p.id)}" ${p.id === current ? "selected" : ""}>${esc28(p.name)}${p.model ? ` \xB7 ${esc28(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc28(current)}" selected>\u26A0 ${esc28(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
+  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc29(p.id)}" ${p.id === current ? "selected" : ""}>${esc29(p.name)}${p.model ? ` \xB7 ${esc29(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc29(current)}" selected>\u26A0 ${esc29(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
   return { profiles, opts: opts.join("") };
 }
 function profileField(current) {
@@ -147355,7 +150181,7 @@ function profileField(current) {
   const reqBadge = !current ? ` <span class="canon-req-badge">${getLang() === "en" ? "Required" : "\u9996\u6B21\u5FC5\u9009"}</span>` : "";
   return `<div class="canon-field canon-profile${current ? "" : " canon-required"}"><div class="canon-lbl">${t("taskProfile")}${reqBadge} ${tip("taskProfileTip")}</div>
     <select class="text_pole" data-set="taskProfileId">${opts}</select>${hint}</div>
-    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc28(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
+    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc29(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
     ${current ? backupField(profiles, current) : ""}`;
 }
 function mindField() {
@@ -147367,15 +150193,15 @@ function mindField() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc28(p.id)}" ${p.id === cur ? "selected" : ""}>${esc28(p.name)}${p.model ? ` \xB7 ${esc28(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc28(cur)}" selected>\u26A0 ${esc28(cur)}</option>`] : []);
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc29(p.id)}" ${p.id === cur ? "selected" : ""}>${esc29(p.name)}${p.model ? ` \xB7 ${esc29(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc29(cur)}" selected>\u26A0 ${esc29(cur)}</option>`] : []);
   return field2(t("mindProfile"), "mindProfileTip", `<select class="text_pole" data-set="mindProfileId">${opts.join("")}</select>`, t("mindProfileShort"));
 }
 function backupField(profiles, main) {
   const s = getSettings();
   const cur = String(s.taskBackupProfileId || "");
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc28(p.id)}" ${p.id === cur ? "selected" : ""}>${esc28(p.name)}${p.model ? ` \xB7 ${esc28(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc28(cur)}" selected>\u26A0 ${esc28(cur)}</option>`] : []);
-  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc28(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc29(p.id)}" ${p.id === cur ? "selected" : ""}>${esc29(p.name)}${p.model ? ` \xB7 ${esc29(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc29(cur)}" selected>\u26A0 ${esc29(cur)}</option>`] : []);
+  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc29(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
 }
 var tipEl = null;
 var tipFor = null;
@@ -147759,13 +150585,13 @@ function openBindWizard(text2, bindOpts) {
   const chatLen = chatSize();
   const existing = chatLen > 1;
   const showTakeover = shouldShowTakeoverScope(chatLen);
-  const isEn2 = getLang() === "en";
+  const isEn3 = getLang() === "en";
   const maxRecent = Math.max(1, chatLen - 1);
   const defaultRecent = Math.min(20, maxRecent);
   const fullEst = estimateLegacyBackfillCalls(chatLen);
   const formatCallRange = (floors) => {
     const est = estimateLegacyBackfillCalls(floors);
-    return isEn2 ? `~${est.min}\u2013${est.typical} model calls` : `\u7EA6 ${est.min}\u2013${est.typical} \u6B21\u6A21\u578B\u8C03\u7528`;
+    return isEn3 ? `~${est.min}\u2013${est.typical} model calls` : `\u7EA6 ${est.min}\u2013${est.typical} \u6B21\u6A21\u578B\u8C03\u7528`;
   };
   const clampRecent = (raw2) => {
     const str3 = String(raw2 ?? "").trim();
@@ -147776,17 +150602,17 @@ function openBindWizard(text2, bindOpts) {
   };
   const renderTakeoverNotice = (scope2, recentN) => {
     if (scope2 === "latest") {
-      return isEn2 ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u4ECE\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\u300D\uFF1A\u786E\u8BA4\u7ED1\u5B9A\u65F6 0 \u5386\u53F2\u56DE\u586B\u6A21\u578B\u8C03\u7528\uFF0C\u79D2\u7EA7\u5C31\u7EEA\uFF08\u4E0D\u4F1A\u91CD\u7F6E\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09\u3001\u7269\u54C1\u6216\u65F6\u95F4\u8FFD\u8E2A\uFF08Horae\uFF09\u72B6\u6001\uFF09\u3002`;
+      return isEn3 ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Start from latest floor only": 0 historical backfill model calls on bind, ready in seconds (Persona, items, and Horae state remain untouched).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u4ECE\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\u300D\uFF1A\u786E\u8BA4\u7ED1\u5B9A\u65F6 0 \u5386\u53F2\u56DE\u586B\u6A21\u578B\u8C03\u7528\uFF0C\u79D2\u7EA7\u5C31\u7EEA\uFF08\u4E0D\u4F1A\u91CD\u7F6E\u73A9\u5BB6\u4EBA\u8BBE\uFF08Persona\uFF09\u3001\u7269\u54C1\u6216\u65F6\u95F4\u8FFD\u8E2A\uFF08Horae\uFF09\u72B6\u6001\uFF09\u3002`;
     }
     if (scope2 === "recent") {
       const skipped = Math.max(0, chatLen - recentN);
-      return isEn2 ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Backfill recent ${recentN} floors": skipping ${skipped} earlier messages, analyzing last ${recentN} messages (${formatCallRange(recentN)}).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u56DE\u586B\u6700\u8FD1 ${recentN} \u697C\u300D\uFF1A\u8DF3\u8FC7\u66F4\u65E9 ${skipped} \u697C\uFF0C\u53EA\u5206\u6790\u6700\u8FD1 ${recentN} \u6761\u6D88\u606F\uFF08${formatCallRange(recentN)}\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u4E00\u5E76\u8BFB\u53D6\uFF09\u3002`;
+      return isEn3 ? `${intendedChat} \xB7 ${chatLen} messages. Selected "Backfill recent ${recentN} floors": skipping ${skipped} earlier messages, analyzing last ${recentN} messages (${formatCallRange(recentN)}).` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u5F53\u524D\u9009\u62E9\u300C\u4EC5\u56DE\u586B\u6700\u8FD1 ${recentN} \u697C\u300D\uFF1A\u8DF3\u8FC7\u66F4\u65E9 ${skipped} \u697C\uFF0C\u53EA\u5206\u6790\u6700\u8FD1 ${recentN} \u6761\u6D88\u606F\uFF08${formatCallRange(recentN)}\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u4E00\u5E76\u8BFB\u53D6\uFF09\u3002`;
     }
-    return isEn2 ? `${intendedChat} \xB7 ${chatLen} messages. High-call warning: "Full backfill from floor 1" will analyze all ${chatLen} messages (${formatCallRange(chatLen)}, slower). Click "Cancel & Stop" or press Esc anytime to abort.` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u9AD8\u8C03\u7528\u8B66\u793A\uFF1A\u5F53\u524D\u9009\u62E9\u300C\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\u300D\uFF0C\u5C06\u9010\u6761\u5206\u6790\u5168\u90E8 ${chatLen} \u6761\u65E7\u6D88\u606F\uFF08${formatCallRange(chatLen)}\uFF0C\u8017\u65F6\u8F83\u957F\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u5148\u8BFB\u53D6\uFF09\u3002\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002`;
+    return isEn3 ? `${intendedChat} \xB7 ${chatLen} messages. High-call warning: "Full backfill from floor 1" will analyze all ${chatLen} messages (${formatCallRange(chatLen)}, slower). Click "Cancel & Stop" or press Esc anytime to abort.` : `${intendedChat} \xB7 \u5171 ${chatLen} \u6761\u6D88\u606F\u3002\u9AD8\u8C03\u7528\u8B66\u793A\uFF1A\u5F53\u524D\u9009\u62E9\u300C\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\u300D\uFF0C\u5C06\u9010\u6761\u5206\u6790\u5168\u90E8 ${chatLen} \u6761\u65E7\u6D88\u606F\uFF08${formatCallRange(chatLen)}\uFF0C\u8017\u65F6\u8F83\u957F\uFF1B\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\u4E5F\u4F1A\u5148\u8BFB\u53D6\uFF09\u3002\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002`;
   };
   const horae = H2.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
-    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc28(e.path)}</code> ${esc28(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc29(e.path)}</code> ${esc29(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const S = p.summary;
@@ -147854,7 +150680,7 @@ function openBindWizard(text2, bindOpts) {
   };
   const renderBindClockHint = (resolved, detected) => {
     if (!resolved.autoDetected || !detected) return "";
-    if (isEn2) {
+    if (isEn3) {
       return resolved.realignedOrigin ? `Auto-detected from current chat/status bar: ${resolved.startLabel} (Day 0 aligned to ${resolved.originLabel}; editable)` : `Auto-detected from current chat/status bar: ${resolved.startLabel} (editable)`;
     }
     return resolved.realignedOrigin ? `\u5DF2\u4ECE\u5F53\u524D\u804A\u5929/\u72B6\u6001\u680F\u8BC6\u522B\u5230\u65F6\u95F4\uFF1A${resolved.startLabel}\uFF08\u5DF2\u540C\u6B65\u5BF9\u9F50\u7B2C 0 \u5929\u57FA\u51C6\u65E5\uFF0C\u53EF\u6309\u9700\u624B\u52A8\u4FEE\u6539\uFF09` : `\u5DF2\u4ECE\u5F53\u524D\u804A\u5929/\u72B6\u6001\u680F\u8BC6\u522B\u5230\u65F6\u95F4\uFF1A${resolved.startLabel}\uFF08\u53EF\u6309\u9700\u624B\u52A8\u4FEE\u6539\uFF09`;
@@ -147864,7 +150690,7 @@ function openBindWizard(text2, bindOpts) {
   const startDefault = initialClock.resolved.startLabel;
   const originDefault = initialClock.resolved.originLabel;
   const initialClockHint = renderBindClockHint(initialClock.resolved, initialClock.detected);
-  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc28(e.title)} (${esc28(formatTick(e.lo, origin0))})</option>`).join("");
+  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc29(e.title)} (${esc29(formatTick(e.lo, origin0))})</option>`).join("");
   const wpBase = baseCardKey();
   const initialReg = wpBase ? getCardProfileRegistry(wpBase, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const initialActiveWpId = wpBase ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
@@ -147883,60 +150709,60 @@ function openBindWizard(text2, bindOpts) {
     refreshUi();
   };
   const takeoverBoxHtml = showTakeover ? `<fieldset class="ce-takeover-box">
-      <legend class="ce-takeover-legend">${isEn2 ? `Legacy Long-Chat Takeover Scope (${chatLen} messages)` : `\u65E7\u957F\u804A\u63A5\u624B\u8303\u56F4\uFF08\u5F53\u524D\u5171 ${chatLen} \u697C\uFF09`}</legend>
+      <legend class="ce-takeover-legend">${isEn3 ? `Legacy Long-Chat Takeover Scope (${chatLen} messages)` : `\u65E7\u957F\u804A\u63A5\u624B\u8303\u56F4\uFF08\u5F53\u524D\u5171 ${chatLen} \u697C\uFF09`}</legend>
       <div class="ce-takeover-opt is-selected" data-takeover-card="latest">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="latest" checked>
-          <span class="ce-takeover-title">${isEn2 ? "Start from latest floor only" : "\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1"}</span>
-          <span class="ce-takeover-badge ce-takeover-rec">${isEn2 ? "Recommended \xB7 0 backfill calls" : "\u63A8\u8350 \xB7 0 \u5386\u53F2\u56DE\u586B\u8C03\u7528"}</span>
+          <span class="ce-takeover-title">${isEn3 ? "Start from latest floor only" : "\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1"}</span>
+          <span class="ce-takeover-badge ce-takeover-rec">${isEn3 ? "Recommended \xB7 0 backfill calls" : "\u63A8\u8350 \xB7 0 \u5386\u53F2\u56DE\u586B\u8C03\u7528"}</span>
         </label>
-        <div class="ce-takeover-desc">${isEn2 ? `Mark existing ${chatLen} floors as pre-takeover baseline (0 model calls) and start tracking, auditing, and evolving from the next turn; deleting, swiping, and branching continue working normally.` : `\u628A\u73B0\u6709 ${chatLen} \u697C\u8BB0\u4E3A\u63A5\u7BA1\u524D\u5386\u53F2\u57FA\u7EBF\uFF08\u4E0D\u6D88\u8017\u6A21\u578B\uFF09\uFF0C\u4ECE\u4E0B\u4E00\u8F6E\u53D1\u8A00\u8D77\u6B63\u5E38\u8BB0\u5F55\u3001\u5BA1\u6838\u4E0E\u6F14\u5316\uFF1B\u540E\u7EED\u5220\u697C\u3001\u7FFB\u9875\u4E0E\u5EFA\u5206\u652F\u5747\u6B63\u5E38\u53EF\u7528\u3002`}</div>
+        <div class="ce-takeover-desc">${isEn3 ? `Mark existing ${chatLen} floors as pre-takeover baseline (0 model calls) and start tracking, auditing, and evolving from the next turn; deleting, swiping, and branching continue working normally.` : `\u628A\u73B0\u6709 ${chatLen} \u697C\u8BB0\u4E3A\u63A5\u7BA1\u524D\u5386\u53F2\u57FA\u7EBF\uFF08\u4E0D\u6D88\u8017\u6A21\u578B\uFF09\uFF0C\u4ECE\u4E0B\u4E00\u8F6E\u53D1\u8A00\u8D77\u6B63\u5E38\u8BB0\u5F55\u3001\u5BA1\u6838\u4E0E\u6F14\u5316\uFF1B\u540E\u7EED\u5220\u697C\u3001\u7FFB\u9875\u4E0E\u5EFA\u5206\u652F\u5747\u6B63\u5E38\u53EF\u7528\u3002`}</div>
       </div>
       <div class="ce-takeover-opt" data-takeover-card="recent">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="recent">
-          <span class="ce-takeover-title">${isEn2 ? "Backfill recent messages only" : "\u4EC5\u56DE\u586B\u6700\u8FD1\u4E00\u6BB5\u5BF9\u8BDD"}</span>
+          <span class="ce-takeover-title">${isEn3 ? "Backfill recent messages only" : "\u4EC5\u56DE\u586B\u6700\u8FD1\u4E00\u6BB5\u5BF9\u8BDD"}</span>
         </label>
         <div class="ce-takeover-recent-ctrl" data-takeover-recent-ctrl>
-          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="10" aria-pressed="false">${isEn2 ? "Last 10" : "\u6700\u8FD1 10 \u697C"}</button>
-          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="20" aria-pressed="false">${isEn2 ? "Last 20" : "\u6700\u8FD1 20 \u697C"}</button>
+          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="10" aria-pressed="false">${isEn3 ? "Last 10" : "\u6700\u8FD1 10 \u697C"}</button>
+          <button type="button" class="menu_button ce-takeover-preset" data-takeover-preset="20" aria-pressed="false">${isEn3 ? "Last 20" : "\u6700\u8FD1 20 \u697C"}</button>
           <span class="ce-takeover-num-wrap">
-            <span>${isEn2 ? "Custom" : "\u81EA\u5B9A\u4E49"}</span>
-            <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn2 ? "Recent floors to backfill" : "\u56DE\u586B\u6700\u8FD1\u697C\u5C42\u6570"}">
-            <span>${isEn2 ? "floors" : "\u697C"}</span>
+            <span>${isEn3 ? "Custom" : "\u81EA\u5B9A\u4E49"}</span>
+            <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn3 ? "Recent floors to backfill" : "\u56DE\u586B\u6700\u8FD1\u697C\u5C42\u6570"}">
+            <span>${isEn3 ? "floors" : "\u697C"}</span>
           </span>
-          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc28(formatCallRange(defaultRecent))}</span>
+          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc29(formatCallRange(defaultRecent))}</span>
         </div>
-        <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn2 ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.` : `\u8DF3\u8FC7\u66F4\u65E9\u697C\u5C42\uFF0C\u53EA\u63D0\u53D6\u6700\u8FD1 <b data-takeover-recent-n>${defaultRecent}</b> \u697C\u5EFA\u7ACB\u8FD1\u671F\u8BB0\u5FC6\u4E0A\u4E0B\u6587\u3002`}</div>
+        <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn3 ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.` : `\u8DF3\u8FC7\u66F4\u65E9\u697C\u5C42\uFF0C\u53EA\u63D0\u53D6\u6700\u8FD1 <b data-takeover-recent-n>${defaultRecent}</b> \u697C\u5EFA\u7ACB\u8FD1\u671F\u8BB0\u5FC6\u4E0A\u4E0B\u6587\u3002`}</div>
       </div>
       <div class="ce-takeover-opt" data-takeover-card="full">
         <label class="ce-takeover-head">
           <input type="radio" name="ce-takeover-scope" value="full">
-          <span class="ce-takeover-title">${isEn2 ? "Full backfill from floor 1 (legacy mode)" : "\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\uFF08\u539F\u6709\u6A21\u5F0F\uFF09"}</span>
-          <span class="ce-takeover-badge ce-takeover-warn">${isEn2 ? `High-call warning \xB7 ~${fullEst.min}\u2013${fullEst.typical} model calls, slower` : `\u9AD8\u8C03\u7528\u8B66\u793A \xB7 \u7EA6 ${fullEst.min}\u2013${fullEst.typical} \u6B21\u6A21\u578B\u8C03\u7528\uFF0C\u8017\u65F6\u8F83\u957F`}</span>
+          <span class="ce-takeover-title">${isEn3 ? "Full backfill from floor 1 (legacy mode)" : "\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B\uFF08\u539F\u6709\u6A21\u5F0F\uFF09"}</span>
+          <span class="ce-takeover-badge ce-takeover-warn">${isEn3 ? `High-call warning \xB7 ~${fullEst.min}\u2013${fullEst.typical} model calls, slower` : `\u9AD8\u8C03\u7528\u8B66\u793A \xB7 \u7EA6 ${fullEst.min}\u2013${fullEst.typical} \u6B21\u6A21\u578B\u8C03\u7528\uFF0C\u8017\u65F6\u8F83\u957F`}</span>
         </label>
-        <div class="ce-takeover-desc">${isEn2 ? 'Read the full history from floor 1; click "Cancel & Stop" or press Esc anytime while binding to abort immediately.' : "\u4ECE\u7B2C 1 \u697C\u9010\u6761\u8BFB\u53D6\u5B8C\u6574\u65E7\u53F2\uFF1B\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002"}</div>
+        <div class="ce-takeover-desc">${isEn3 ? 'Read the full history from floor 1; click "Cancel & Stop" or press Esc anytime while binding to abort immediately.' : "\u4ECE\u7B2C 1 \u697C\u9010\u6761\u8BFB\u53D6\u5B8C\u6574\u65E7\u53F2\uFF1B\u7ED1\u5B9A\u8FDB\u884C\u4E2D\u53EF\u968F\u65F6\u70B9\u300C\u53D6\u6D88\u5E76\u505C\u6B62\u300D\u6216\u6309 Esc \u7ACB\u523B\u4E2D\u6B62\u3002"}</div>
       </div>
     </fieldset>` : "";
   const initialNoticeClass = showTakeover ? "canon-note canon-bind-notice is-safe" : "canon-note warn canon-bind-notice";
   const initialNoticeText = showTakeover ? renderTakeoverNotice("latest", defaultRecent) : `${intendedChat} \xB7 ${chatLen} \u6761\u6D88\u606F\u3002\u786E\u8BA4\u540E\u4F1A\u5199\u5165\u672C\u5C40\u3002${existing ? "\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\uFF0C\u5C06\u5148\u8BA9\u6A21\u578B\u8BFB\u53D6\u4EBA\u8BBE\uFF0C\u518D\u5206\u6790\u65E7\u6D88\u606F\uFF0C\u53EF\u80FD\u4EA7\u751F\u591A\u6B21\u6A21\u578B\u8D39\u7528\u3002" : ""}\u5F00\u5C40\u65F6\u95F4\u6309\u7B2C\u4E00\u6BB5\u5267\u60C5\u586B\u5199\u3002`;
-  const convBanner = bindOpts?.convergence && bindOpts.convergence.worlds.length > 1 ? `<div class="canon-note">${esc28(isEn2 ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}. Worlds stay isolated before convergence.` : `\u591A\u4E16\u754C\u5408\u5305\uFF08\u5171 ${bindOpts.convergence.worlds.length} \u4E2A\u4E16\u754C\uFF09\uFF1A${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}\uFF1B\u6C47\u6D41\u524D\u5404\u81EA\u72EC\u7ACB\uFF0C\u4E0D\u4E32\u53F0\u3002`)}</div>` : "";
+  const convBanner = bindOpts?.convergence && bindOpts.convergence.worlds.length > 1 ? `<div class="canon-note">${esc29(isEn3 ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}. Worlds stay isolated before convergence.` : `\u591A\u4E16\u754C\u5408\u5305\uFF08\u5171 ${bindOpts.convergence.worlds.length} \u4E2A\u4E16\u754C\uFF09\uFF1A${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}\uFF1B\u6C47\u6D41\u524D\u5404\u81EA\u72EC\u7ACB\uFF0C\u4E0D\u4E32\u53F0\u3002`)}</div>` : "";
   const el = modal(`<h3>${t("wizardTitle")}</h3>
-    <div><b>${esc28(S.title)}</b> v${esc28(S.version)} <small>(${esc28(S.packId)}, ${esc28(S.hash.slice(0, 12))})</small></div>
-    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc28(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
+    <div><b>${esc29(S.title)}</b> v${esc29(S.version)} <small>(${esc29(S.packId)}, ${esc29(S.hash.slice(0, 12))})</small></div>
+    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc29(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
     ${convBanner}
-    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc28(initialWpLabel.name)}</b>` : ""}</div>
-    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc28(w.path)} ${esc28(w.message)}</li>`).join("")}</ul></details>` : ""}
-    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc28(horae.date || "")} ${esc28(horae.time || "")} ${esc28(horae.location || "")}</div>` : ""}
+    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc29(initialWpLabel.name)}</b>` : ""}</div>
+    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc29(w.path)} ${esc29(w.message)}</li>`).join("")}</ul></details>` : ""}
+    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc29(horae.date || "")} ${esc29(horae.time || "")} ${esc29(horae.location || "")}</div>` : ""}
     ${existing && !showTakeover ? `<div class="canon-note">${t("existingChat")}</div>` : ""}
     ${takeoverBoxHtml}
-    <div class="${initialNoticeClass}" data-bind-notice>${esc28(initialNoticeText)}</div>
+    <div class="${initialNoticeClass}" data-bind-notice>${esc29(initialNoticeText)}</div>
     <div class="canon-note warn canon-multiworld-hint" hidden></div>
-    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc28(startDefault)}" placeholder="${esc28(t("startPlaceholder"))}"></label>
-    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc28(initialClockHint)}</div>
+    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc29(startDefault)}" placeholder="${esc29(t("startPlaceholder"))}"></label>
+    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc29(initialClockHint)}</div>
     <label>${t("startBefore")} <select class="canon-start-ev"><option value="">\u2014</option>${evOptions}</select></label>
-    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc28(originDefault)}"></label>
-    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc28(S.originLabel)}</div>` : ""}
+    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc29(originDefault)}"></label>
+    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc29(S.originLabel)}</div>` : ""}
     <div class="canon-row"><button type="button" class="menu_button canon-confirm">${t("confirmBind")}</button><button type="button" class="menu_button canon-bind-close" data-close>${t("close")}</button></div>
     <div class="canon-wizard-status"></div>`, {
     onDismiss: cancelInFlightBinding
@@ -148072,7 +150898,7 @@ function openBindWizard(text2, bindOpts) {
     const activeNow = activeWorldProfileId();
     const labelNow = formatProfileLabel(baseNow, activeNow, getSettings().worldProfiles);
     if (regNow.profiles.length > 0 || activeNow !== DEFAULT_WORLD_PROFILE_ID) {
-      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc28(labelNow.name)}</b>`;
+      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc29(labelNow.name)}</b>`;
       bindProfileEl.hidden = false;
     } else {
       bindProfileEl.innerHTML = "";
@@ -148140,7 +150966,7 @@ function openBindWizard(text2, bindOpts) {
       syncTakeoverUi();
       if (confirmBtn) confirmBtn.disabled = true;
       if (closeBtn) closeBtn.textContent = stopLabel;
-      status2.textContent = showTakeover && selectedScope === "latest" ? isEn2 ? "Recording baseline (0 backfill calls)\u2026" : "\u6B63\u5728\u5199\u5165\u57FA\u7EBF\u5E76\u5B8C\u6210\u7ED1\u5B9A\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u2026" : t("rebuilding");
+      status2.textContent = showTakeover && selectedScope === "latest" ? isEn3 ? "Recording baseline (0 backfill calls)\u2026" : "\u6B63\u5728\u5199\u5165\u57FA\u7EBF\u5E76\u5B8C\u6210\u7ED1\u5B9A\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u2026" : t("rebuilding");
       const resolvedProfileId = activeWorldProfileId();
       let worldBaseline;
       try {
@@ -148206,13 +151032,13 @@ function openBindWizard(text2, bindOpts) {
       if (userCancelled || !el.isConnected || H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard) return;
       const insp = E.inspector(false);
       const camp = E.campaign();
-      const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn2 ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn2 ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn2 ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
+      const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn3 ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn3 ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn3 ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
       el.querySelector(".canon-modal").innerHTML = `<h3>${t("bindingSummary")}</h3>
-        <div>${t("startTime")}: ${esc28(camp.binding.startLabel)} \xB7 ${esc28(E.packInfo()?.packId || "")}@${esc28(camp.packVersion)}</div>
+        <div>${t("startTime")}: ${esc29(camp.binding.startLabel)} \xB7 ${esc29(E.packInfo()?.packId || "")}@${esc29(camp.packVersion)}</div>
         ${takeoverSummaryLine}
         <div>${t("examined")}: ${camp.manifest.length} / ${res.examined}</div>
-        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc28(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
-        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc28).join("; ") || "\u2014"}</div>
+        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc29(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
+        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc29).join("; ") || "\u2014"}</div>
         <div class="canon-row">${E.playerIdentityView()?.candidates.some((p2) => p2.matched) ? '<button class="menu_button canon-identify">\u6838\u5BF9\u4E0E\u73A9\u5BB6\u540C\u540D\u7684\u4EBA\u7269</button>' : ""}<button class="menu_button" data-close>${t("keep")}</button><button class="menu_button canon-follow">\u4FDD\u7559\u5E76\u7EE7\u7EED\u6559\u7A0B</button><button class="menu_button canon-undo">${t("undoBind")}</button></div>`;
       el.querySelector(".canon-identify")?.addEventListener("click", () => {
         if (E.campaign() === camp) openPlayerIdentity(E);
@@ -148233,7 +151059,7 @@ function openBindWizard(text2, bindOpts) {
       syncTakeoverUi();
       if (confirmBtn && !H2.getCampaign()) confirmBtn.disabled = false;
       if (closeBtn) closeBtn.textContent = t("close");
-      status2.innerHTML = `<div class="canon-note err">${esc28(e.message)}</div>`;
+      status2.innerHTML = `<div class="canon-note err">${esc29(e.message)}</div>`;
     } finally {
       bindingInFlight = false;
       refreshUi();
@@ -148299,7 +151125,7 @@ async function updateOrRelink(text2, meta) {
 function openUpdateWizard(text2, meta) {
   const d = E.diffPack(text2);
   if (!d.ok) {
-    modal(`<div class="canon-note err">${d.errors.map((e) => esc28(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<div class="canon-note err">${d.errors.map((e) => esc29(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const entityLine = d.entityDelta ? `<div>\u5B9E\u4F53\uFF1A${d.entityDelta.before} \u2192 ${d.entityDelta.after}\uFF08+${d.entityDelta.added} / -${d.entityDelta.removed}\uFF09</div>` : "";
@@ -148307,8 +151133,8 @@ function openUpdateWizard(text2, meta) {
   const el = modal(`<h3>${t("updatePack")}</h3><div class="canon-note">${t("updatePreview")}</div>
     <div class="canon-note">\u672A\u53D8\u697C\u5C42 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF1B\u4EC5\u5F53\u6539\u7248\u63A8\u7FFB\u4E86\u5DF2\u53D1\u751F\u697C\u5C42\u5F15\u7528\u7684\u4E8B\u5B9E\u65F6\u53EF\u80FD\u89E6\u53D1\u5C40\u90E8\u5B9A\u5411\u590D\u6838\u3002</div>
     ${entityLine}${relationLine}
-    <div>changed: ${esc28(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc28(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc28(d.added.join(", ") || "\u2014")}</div>
-    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc28(d.hardChanged.join(", ") || "\u2014")}</div>
+    <div>changed: ${esc29(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc29(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc29(d.added.join(", ") || "\u2014")}</div>
+    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc29(d.hardChanged.join(", ") || "\u2014")}</div>
     <div class="canon-row"><button class="menu_button canon-exp">${t("exportBackup")}</button><button class="menu_button canon-apply" disabled>${t("applyUpdate")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   el.querySelector(".canon-exp").addEventListener("click", () => {
     download2(`canon-backup-before-update-${Date.now()}.json`, E.exportBackup());
@@ -148412,7 +151238,7 @@ async function openWorldProfilesDialog(opts) {
     ${symbol("graph")}
     <div class="wp-head-title">
       <b id="wp-title">\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406</b>
-      ${cardTitle ? `<small class="wp-card-sub">${esc28(cardTitle)}</small>` : ""}
+      ${cardTitle ? `<small class="wp-card-sub">${esc29(cardTitle)}</small>` : ""}
     </div>
     <button type="button" class="wp-close" data-wp="close" aria-label="\u5173\u95ED\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406">${symbol("close")}</button>
   </header>
@@ -148486,11 +151312,11 @@ async function openWorldProfilesDialog(opts) {
     const missingHtml = rawBoundId && boundLabel?.missingFromRegistry ? `<section class="wp-missing-banner" role="alert">
           <div class="wp-missing-text">
             <strong>\u672C\u5C40\u7ED1\u5B9A\u4E86\u5C1A\u672A\u6536\u5F55\u7684\u4E16\u754C\u89C2\u6863\u6848</strong>
-            <p>\u6863\u6848\u6807\u8BC6 <code>${esc28(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
+            <p>\u6863\u6848\u6807\u8BC6 <code>${esc29(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
           </div>
           <div class="wp-missing-form">
-            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc28(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
-            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc28(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
+            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc29(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
+            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc29(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
           </div>
         </section>` : "";
     const listHtml = profiles.map((p) => {
@@ -148503,44 +151329,44 @@ async function openWorldProfilesDialog(opts) {
       const deleteDisabled = p.isDefault || deleteBlockedBound || busy;
       const deleteTitle = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : deleteBlockedBound ? "\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u65E0\u6CD5\u5220\u9664" : "\u4EC5\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u6570\u636E";
       const renameBox = isRenaming ? `<div class="wp-inline-box wp-rename-box">
-            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc28(renameDraftName)}" autocomplete="off"></label>
-            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc28(renameDraftNote)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc29(renameDraftName)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc29(renameDraftNote)}" autocomplete="off"></label>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
               <button type="button" class="wp-btn" data-wp="rename-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const switchConfirmBox = isConfirmSwitch ? `<div class="wp-inline-box wp-confirm-box" role="alertdialog" aria-label="\u786E\u8BA4\u5207\u6362\u4E16\u754C\u89C2\u6863\u6848">
             <p>\u5207\u6362\u672C\u5C40\u5173\u8054\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF0C\u4E0D\u4F1A\u6E05\u7A7A\u672C\u5C40\u5267\u60C5\u8BB0\u5F55\uFF0C\u786E\u5B9A\u5207\u6362\uFF1F</p>
-            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc28(inlineErr.message) : ""}</span>
+            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc29(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
               <button type="button" class="wp-btn" data-wp="switch-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const deleteConfirmBox = isConfirmDelete ? `<div class="wp-inline-box wp-confirm-box is-danger" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc28(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
-            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc28(inlineErr.message) : ""}</span>
+            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc29(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
+            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc29(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
+              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
               <button type="button" class="wp-btn" data-wp="delete-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc28(p.id)}">
+      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc29(p.id)}">
         <div class="wp-card-head">
           <div class="wp-card-name">
-            <strong>${esc28(p.name)}</strong>
+            <strong>${esc29(p.name)}</strong>
             ${isActive ? '<span class="wp-badge is-active">\u5F53\u524D\u4F7F\u7528</span>' : ""}
             ${isBound ? '<span class="wp-badge is-bound">\u672C\u5C40\u5DF2\u7ED1\u5B9A</span>' : ""}
             ${p.isDefault ? '<span class="wp-badge is-default">\u9ED8\u8BA4</span>' : ""}
           </div>
           <div class="wp-card-actions">
-            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
-            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc28(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
-            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc28(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc28(deleteTitle)}">\u5220\u9664</button>
+            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
+            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
+            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc29(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc29(deleteTitle)}">\u5220\u9664</button>
           </div>
         </div>
-        ${p.note ? `<p class="wp-note">${esc28(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
+        ${p.note ? `<p class="wp-note">${esc29(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
         ${!p.isDefault && deleteBlockedBound ? '<small class="wp-hint">\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u6682\u4E0D\u53EF\u5220\u9664\uFF1B\u5982\u9700\u79FB\u9664\u8BF7\u5148\u5207\u6362\u672C\u5C40\u5173\u8054\u6863\u6848\u3002</small>' : ""}
         ${renameBox}${switchConfirmBox}${deleteConfirmBox}
       </article>`;
@@ -148552,11 +151378,11 @@ async function openWorldProfilesDialog(opts) {
         <div class="wp-create-fields">
           <label class="wp-field">
             <span>\u6863\u6848\u540D\u79F0</span>
-            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc28(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
+            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc29(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
           </label>
           <label class="wp-field">
             <span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span>
-            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc28(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
+            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc29(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
           </label>
         </div>
         <div class="wp-create-foot">
@@ -148937,11 +151763,11 @@ function reportError(action3, error) {
   toast("error", reason, () => diagnosticReport({ status: "error", errorKind: kind, reason, at }, action3));
 }
 function toast(level, msg, report2) {
-  const tr4 = globalThis.toastr;
+  const tr5 = globalThis.toastr;
   const at = Date.now();
   const open = () => showFailureReport(report2?.() ?? diagnosticReport({ status: "error", reason: msg, at }, "ui"), true);
   const opts = level === "error" ? { timeOut: 0, extendedTimeOut: 0, closeButton: true, tapToDismiss: false, onclick: open, escapeHtml: true } : level === "warning" ? { timeOut: 15e3, closeButton: true } : {};
-  if (tr4) tr4[level === "error" ? "error" : level === "warning" ? "warning" : "info"](level === "error" ? msg + "\n" + t("reportHint") : msg, "\u4E16\u754C\u7EC7\u673A", opts);
+  if (tr5) tr5[level === "error" ? "error" : level === "warning" ? "warning" : "info"](level === "error" ? msg + "\n" + t("reportHint") : msg, "\u4E16\u754C\u7EC7\u673A", opts);
   else if (level === "error") open();
   else console.log("[CanonEngine]", msg);
 }
@@ -149051,29 +151877,29 @@ function renderCopilot() {
   if (sig === copilotSig) return;
   const wish = box.querySelector(".canon-wish")?.value ?? "";
   copilotSig = sig;
-  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc28(x)}</li>`).join("")}</ul>`;
+  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc29(x)}</li>`).join("")}</ul>`;
   const parts2 = [];
   if (st) parts2.push(`<div class="canon-cp-sec"><b>${t("cpProblem")}</b>${st.kind === "conflict" ? ` <span class="canon-hint">${t("conflictAt")} #${st.index}</span>` : ""}${li(st.reasons.slice(0, 4).map((x) => x.slice(0, 500)))}</div>`);
   if (v.phase === "working") {
-    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc28(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
+    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc29(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
   } else if (v.phase === "pending" && v.proposal) {
     const p = v.proposal;
     parts2.push(`<div class="canon-cp-sec canon-cp-ok"><b>${t("cpVerified")}</b> <span class="canon-hint">${t(p.kind === "turn" ? "cpVerifiedTurn" : "cpVerifiedCopy")}</span></div>`);
-    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc28(p.diagnosis)}</div></div>`);
-    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc28(p.statement)}</div>` : ""}</div>`);
+    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc29(p.diagnosis)}</div></div>`);
+    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc29(p.statement)}</div>` : ""}</div>`);
     if (p.accept) parts2.push(`<div class="canon-cp-sec"><b>${t(p.kind === "turn" ? "cpAcceptTurn" : "cpAcceptMsg").replace("{n}", String(p.messageIndex ?? ""))}</b>${p.waived.length ? `<div class="canon-hint">${t("cpWaived")}</div>${li(p.waived.map((x) => x.slice(0, 400)))}` : ""}</div>`);
     if (p.reply) parts2.push(`<div class="canon-cp-sec"><b>${t("cpReply")}</b><pre class="canon-report-text canon-cp-reply"></pre></div>`);
     parts2.push(`<div class="canon-hint">${t("cpWhole")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="approve">${t("cpApprove")}</button><button class="menu_button canon-btn" data-c="refuse">${t("cpRefuse")}</button></div>`);
   } else {
-    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc28(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
+    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc29(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
     if (st && !E.isBusy()) {
-      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc28(t("cpWishPlaceholder"))}"></textarea>
+      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc29(t("cpWishPlaceholder"))}"></textarea>
         <div class="canon-hint">${t("cpHow")}</div></div>
-        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc28(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
+        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc29(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
     } else if (!st) parts2.push(`<div class="canon-cp-sec canon-hint">${t("cpNotStuck")}</div>`);
   }
-  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc28(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc28(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc28(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
-  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc28(t("ciClose"))}" title="${esc28(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
+  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc29(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc29(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc29(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
+  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc29(t("ciClose"))}" title="${esc29(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
   const ta = box.querySelector(".canon-wish");
   if (ta) ta.value = wish;
   const rp = box.querySelector(".canon-cp-reply");
@@ -149113,8 +151939,8 @@ function copilotFields() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc28(p.id)}" ${p.id === cur ? "selected" : ""}>${esc28(p.name)}${p.model ? ` \xB7 ${esc28(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc28(cur)}" selected>\u26A0 ${esc28(cur)}</option>`] : []);
-  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc28(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc28(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc29(p.id)}" ${p.id === cur ? "selected" : ""}>${esc29(p.name)}${p.model ? ` \xB7 ${esc29(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc29(cur)}" selected>\u26A0 ${esc29(cur)}</option>`] : []);
+  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc29(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc29(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
 }
 function conflictReport(rs) {
   const nl = String.fromCharCode(10);
@@ -149140,7 +151966,7 @@ function showFailureReport(text2, diagnostic = false) {
   box.innerHTML = `<div class="canon-report-card" role="dialog" aria-modal="true" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? "diagnostic" : "details")}</b>
     <span><button type="button" class="menu_button canon-btn" data-r="copy">${t(diagnostic ? "reportCopy" : "copy")}</button>
       ${diagnostic ? `<button type="button" class="menu_button canon-btn" data-r="download">${t("reportDownload")}</button>` : ""}
-      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc28(t("ciClose"))}" title="${esc28(t("ciClose"))}">${symbol("close")}</button></span></div>
+      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc29(t("ciClose"))}" title="${esc29(t("ciClose"))}">${symbol("close")}</button></span></div>
     ${diagnostic ? `<div class="canon-report-note">${t("reportPrivacy")}</div>` : ""}
     <div class="canon-report-feedback" role="status"></div>
     <div class="canon-report-summary"></div>

@@ -6554,7 +6554,7 @@ export class CanonEngine {
   }
 
   async setOriginalOrder(order:OriginalOrder|null,expected:CampaignData){
-    if(!expected.originalLine?.length)throw Error('请先在世界解析中心保存原作参考。');
+    if(!expected.originalLine?.length)throw Error('请先在世界书解析保存原作参考。');
     await this.setOriginalLine(expected.originalLine,expected,undefined,order);
   }
 

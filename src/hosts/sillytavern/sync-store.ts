@@ -10,7 +10,7 @@ type Row={name:string;value:any};
 const cardId=/^[a-f0-9]{64}$/;
 const digest=(v:unknown)=>sha256(JSON.stringify(v));
 const size=(v:unknown)=>new TextEncoder().encode(JSON.stringify(v)).length;
-export const stale='另一台设备已更新进度，请重新打开解析中心同步。没有覆盖任何版本。';
+export const stale='另一台设备已更新进度，请重新打开世界书解析同步。没有覆盖任何版本。';
 export const offline='无法核对数据库进度。已停止派发，请检查酒馆连接后重新同步。';
 const messages:Record<string,string>={stale,busy:'另一台设备正在解析这张卡，请等待任务结束。',expired:'本机的任务锁已失效，停止派发。请重新同步。',uncertain:'有上次未收到回执的请求，请先核实。',credential:'设置中可能有密钥，已停止上传。请移除后再试。',size:'单个同步项目过大，已保留本机数据。',invalid:'数据库未接受这一项，原件仍在本机。'};
 function check(owner:string){

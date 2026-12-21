@@ -28,7 +28,7 @@ export const PRIMARY_WORKSPACE_ITEMS: readonly WorkspaceNavItem[] = [
   { id: 'inspector', zh: '检查面板', en: 'Inspector', requiresEnabled: true },
   { id: 'assets', zh: '资产账本', en: 'Assets', requiresEnabled: true },
   { id: 'monitor', zh: '运行监控', en: 'Monitor', requiresEnabled: false },
-  { id: 'atlas', zh: '解析中心', en: 'Atlas', requiresEnabled: false },
+  { id: 'atlas', zh: '世界书解析', en: 'Worldbook Atlas', requiresEnabled: false },
 ];
 
 export const MORE_WORKSPACE_ITEMS: readonly WorkspaceNavItem[] = [

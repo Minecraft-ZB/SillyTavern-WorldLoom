@@ -225,7 +225,7 @@ function sideLinesView(pane: HTMLElement, rows: OriginalEvent[], campaign: { sid
         })
       : renderEmptyState({
           title: '本局暂未拆分出独立支线',
-          desc: '若世界书包含同伴任务、活动或支线剧情，可在「世界解析中心 → AI 编排原作线」归类为支线，或回到生效队列将指定幕次移入独立支线。',
+          desc: '若世界书包含同伴任务、活动或支线剧情，可在「世界书解析 → AI 编排原作线」归类为支线，或回到生效队列将指定幕次移入独立支线。',
           icon: 'clock',
           actions: onBack ? [{ label: '返回生效队列', attr: 'data-oo-side="backToQueue"', primary: true }] : [],
         }));
@@ -298,7 +298,7 @@ export function openOriginalOrder(engine: CanonEngine, openWorldline?: (query?: 
     if (!camp?.enabled || !rows?.length) {
       main.innerHTML = `<section class="oo-review">${renderEmptyState({
         title: '本局尚未编排世界书原作线',
-        desc: '请先在「世界解析中心 → 第 4 步应用与入库」中执行「AI 编排原作线」或「手选原作时间线」，核对后应用到本局，再来选择剧情起点。聊天记录和历史包不会被改写。',
+        desc: '请先在「世界书解析 → 第 4 步应用与入库」中执行「AI 编排原作线」或「手选原作时间线」，核对后应用到本局，再来选择剧情起点。聊天记录和历史包不会被改写。',
         icon: 'clock',
         actions: [{ label: '关闭并返回主菜单', attr: 'data-oo-act="close"', primary: true }],
       })}</section>`;

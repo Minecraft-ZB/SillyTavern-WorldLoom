@@ -147,7 +147,7 @@ export function mountComparison(canvas:HTMLElement, tracks:GraphLayout[], draw:t
   const rail = (i:number) => {
     const title = i ? '本局经历' : isOrderFlow ? '原作顺位因果流' : ordered?'原作':'原作参考';
     const count = tracks[i].g.nodes.length;
-    const empty = actions.searching ? '没有匹配的事件' : i ? '本局暂无已发生的事件' : isOrderFlow ? '暂无可展示的主线顺位幕次。' : ordered?'暂无固定日期或明确对应。其余剧情见总览。':'尚未加载原作事件，请在世界解析中心加入原作时间线。';
+    const empty = actions.searching ? '没有匹配的事件' : i ? '本局暂无已发生的事件' : isOrderFlow ? '暂无可展示的主线顺位幕次。' : ordered?'暂无固定日期或明确对应。其余剧情见总览。':'尚未加载原作事件，请在世界书解析加入原作时间线。';
     const showGuide = !i && !!sg;
     const overlay = showGuide
       ? (count ? '<button type="button" class="cg-nearest" hidden>定位最近事件</button>' : '') + sparseGuideHtml()

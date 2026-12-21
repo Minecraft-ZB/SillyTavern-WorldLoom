@@ -9,10 +9,16 @@ import {
   worldKeyOfId,
 } from '../domain/world-convergence-keys';
 import type { Id } from '../domain/types';
-import type {
-  ConvergenceConfig,
-  ConvergenceLink,
-  ConvergenceWorld,
+import {
+  computeEffectiveTimeRate,
+  mainToStage,
+  realToVirtTick,
+  sanitizeTimeSegments,
+  subToStage,
+  type ConvergenceConfig,
+  type ConvergenceLink,
+  type ConvergenceTimeSegment,
+  type ConvergenceWorld,
 } from '../domain/world-convergence';
 import type { CrossWorldRipple } from '../domain/world-ripples';
 import type {
@@ -36,6 +42,7 @@ import type {
   SpacetimeSaveAnchorMarker,
   SpacetimeSceneModel,
   SpacetimeSpineFrame,
+  SpacetimeTimeSegmentVisual,
   SpacetimeTransitCorridor,
   SpacetimeTravelerMemory,
   SpacetimeTrialStub,
@@ -983,6 +990,188 @@ function buildSecondaryConduit(
   };
 }
 
+function formatOmegaDurationZh(days: number): string {
+  const d = Math.max(1, Math.round(days));
+  if (d >= 730) {
+    const yrs = Math.round((d / 365.25) * 10) / 10;
+    return `${yrs} 年`;
+  }
+  if (d >= 60) {
+    const mos = Math.round((d / 30.4) * 10) / 10;
+    return `${mos} 个月`;
+  }
+  return `${d} 天`;
+}
+
+/**
+ * M28.5: Deform a conduit's 3D spine into genuine smooth Ω detour arches for `omega` segments
+ * and attach `timeSegments` visual metadata for both `omega` folds and local `rate` segments.
+ * Strictly skipped for `full_merge` secondary worlds.
+ */
+function applyConduitTimeSegments(
+  conduit: SpacetimeConduit,
+  rawSegments: readonly ConvergenceTimeSegment[] | undefined,
+  opts: {
+    archDir: 'up' | 'out';
+    slot?: number;
+    toStage: (origTick: number) => number;
+    stageToU: (stageTick: number) => number;
+  },
+): void {
+  const segs = sanitizeTimeSegments(rawSegments);
+  if (!segs.length || conduit.spinePoints.length < 2) return;
+
+  const uLoBound = conduit.spinePoints[0].u;
+  const uHiBound = conduit.spinePoints[conduit.spinePoints.length - 1].u;
+  const uTotal = uHiBound - uLoBound;
+  if (uTotal <= 0.04) return;
+
+  // Determine outward normal/binormal direction for Ω arches (primary: +b upward; secondary: radially outward)
+  let dirN = 0;
+  let dirB = 1;
+  if (opts.archDir === 'out' && typeof opts.slot === 'number' && opts.slot >= 1) {
+    const off = lateralSlotOffset(opts.slot);
+    const len = Math.max(1e-4, Math.hypot(off.dn, off.db));
+    dirN = off.dn / len;
+    dirB = off.db / len;
+  }
+
+  // Snapshot base smooth spine BEFORE deforming so multiple segments never compound on each other
+  const baseConduit: SpacetimeConduit = {
+    ...conduit,
+    spinePoints: conduit.spinePoints.map((p) => ({ ...p })),
+  };
+
+  interface MappedSeg {
+    seg: ConvergenceTimeSegment;
+    startU: number;
+    endU: number;
+    durationDays: number;
+    archHeight: number;
+  }
+  const mapped: MappedSeg[] = [];
+  const margin = Math.min(0.015, uTotal * 0.05);
+  for (const seg of segs) {
+    const st0 = opts.toStage(seg.startTick);
+    const st1 = opts.toStage(seg.endTick);
+    let u0 = clampNum(opts.stageToU(Math.min(st0, st1)), uLoBound + margin, uHiBound - margin);
+    let u1 = clampNum(opts.stageToU(Math.max(st0, st1)), uLoBound + margin, uHiBound - margin);
+    const minVisualWidth = seg.kind === 'omega' ? Math.min(0.042, uTotal * 0.14) : Math.min(0.024, uTotal * 0.08);
+    if (u1 - u0 < minVisualWidth) {
+      const mid = (u0 + u1) * 0.5;
+      u0 = clampNum(mid - minVisualWidth * 0.5, uLoBound + margin, uHiBound - margin - minVisualWidth);
+      u1 = clampNum(u0 + minVisualWidth, uLoBound + margin, uHiBound - margin);
+    }
+    if (u1 - u0 <= 0.005) continue;
+    // Prevent visual overlap with already-placed segments on the same conduit
+    if (mapped.length > 0 && u0 < mapped[mapped.length - 1].endU + 0.004) {
+      u0 = mapped[mapped.length - 1].endU + 0.004;
+      if (u1 - u0 <= 0.006) continue;
+    }
+    const durationDays = Math.max(1, Math.round((seg.endTick - seg.startTick) / 1440));
+    const archHeight = seg.kind === 'omega'
+      ? clampNum(ST3D_BASE_RADIUS * 1.9 + Math.log1p(durationDays / 180) * 0.48, 2.6, 4.8)
+      : 0;
+    mapped.push({ seg, startU: u0, endU: u1, durationDays, archHeight });
+  }
+  if (!mapped.length) return;
+
+  const omegaSegs = mapped.filter((m) => m.seg.kind === 'omega');
+  if (omegaSegs.length > 0) {
+    // Build merged sorted u-sample set containing base spine points outside omega intervals + 17 dense points per omega arch
+    const sampleUs: number[] = [];
+    for (const p of baseConduit.spinePoints) {
+      const insideAny = omegaSegs.some((m) => p.u > m.startU - 1e-4 && p.u < m.endU + 1e-4);
+      if (!insideAny) sampleUs.push(p.u);
+    }
+    const ARCH_STEPS = 16;
+    for (const m of omegaSegs) {
+      for (let k = 0; k <= ARCH_STEPS; k++) {
+        sampleUs.push(m.startU + (k / ARCH_STEPS) * (m.endU - m.startU));
+      }
+    }
+    sampleUs.sort((a, b) => a - b);
+    const dedupUs: number[] = [];
+    for (const u of sampleUs) {
+      if (!dedupUs.length || u - dedupUs[dedupUs.length - 1] > 1e-5) {
+        dedupUs.push(u);
+      }
+    }
+
+    const nextSpine: SpacetimeConduitSpinePoint[] = [];
+    for (const u of dedupUs) {
+      const baseP = spinePointAt(u, baseConduit);
+      const baseRad = tubeRadiusAt(u, baseConduit);
+      const hitOmega = omegaSegs.find((m) => u >= m.startU - 1e-5 && u <= m.endU + 1e-5);
+      if (!hitOmega) {
+        nextSpine.push({ u, x: baseP.x, y: baseP.y, z: baseP.z, radius: baseRad });
+      } else {
+        const f = clampNum((u - hitOmega.startU) / Math.max(1e-5, hitOmega.endU - hitOmega.startU), 0, 1);
+        const frame = spineFrameAt(u, baseConduit);
+        const s = Math.sin(f * Math.PI);
+        const lift = Math.pow(Math.max(0, s), 1.35) * hitOmega.archHeight;
+        const ox = (frame.n.x * dirN + frame.b.x * dirB) * lift;
+        const oy = (frame.n.y * dirN + frame.b.y * dirB) * lift;
+        const oz = (frame.n.z * dirN + frame.b.z * dirB) * lift;
+        const radScale = 1 - 0.14 * s;
+        nextSpine.push({
+          u,
+          x: baseP.x + ox,
+          y: baseP.y + oy,
+          z: baseP.z + oz,
+          radius: baseRad * radScale,
+        });
+      }
+    }
+    conduit.spinePoints = nextSpine;
+  }
+
+  // Emit visual descriptors computed against the FINAL deformed spine so apex/collars match geometry 1:1
+  const visuals: SpacetimeTimeSegmentVisual[] = mapped.map((m) => {
+    const midU = (m.startU + m.endU) * 0.5;
+    const entryPos = spinePointAt(m.startU, conduit);
+    const exitPos = spinePointAt(m.endU, conduit);
+    const apexPos = spinePointAt(midU, conduit);
+    if (m.seg.kind === 'omega') {
+      const colorHex = opts.archDir === 'up' ? '#22d3ee' : '#fbbf24';
+      return {
+        id: m.seg.id,
+        kind: 'omega',
+        startU: m.startU,
+        endU: m.endU,
+        origStartTick: m.seg.startTick,
+        origEndTick: m.seg.endTick,
+        durationDays: m.durationDays,
+        label: `Ω 绕行 ${formatOmegaDurationZh(m.durationDays)}（历史完整保留）`,
+        colorHex,
+        archDir: opts.archDir,
+        apexPos,
+        entryPos,
+        exitPos,
+      };
+    }
+    const r = Math.round((m.seg.rate ?? 1) * 100) / 100;
+    const isFast = r > 1;
+    return {
+      id: m.seg.id,
+      kind: 'rate',
+      startU: m.startU,
+      endU: m.endU,
+      origStartTick: m.seg.startTick,
+      origEndTick: m.seg.endTick,
+      durationDays: m.durationDays,
+      rate: r,
+      label: isFast ? `⚡ 局部加速 ${r}×` : `🐢 局部慢放 ${r}×`,
+      colorHex: isFast ? '#fb923c' : '#a78bfa',
+      archDir: opts.archDir,
+      apexPos,
+      entryPos,
+      exitPos,
+    };
+  });
+  conduit.timeSegments = visuals;
+}
+
 function computeTemporalLateralOffset(opts: {
   isMultiWorld: boolean;
   parentSlot: number | null;
@@ -1847,6 +2036,44 @@ export function buildSpacetimeSceneModel(
       }
     }
 
+    // M28.5: Apply true 3D Ω detour arches & local-speed segment visuals AFTER all base secondary spines are generated
+    // (so secondary conduits never inherit primary Ω bumps, and full_merge conduits strictly skip all segments).
+    const cleanMainSegs = sanitizeTimeSegments(convergence.mainSegments);
+    const segClockTick = convergence.segmentClockTick ?? (nowTick ?? minTick);
+    const stageToU = (tk: number) => clampNum(tickToUInternal(events, minTick, maxTick, tk), 0.015, 0.985);
+    if (cleanMainSegs.length > 0) {
+      applyConduitTimeSegments(mainConduit, cleanMainSegs, {
+        archDir: 'up',
+        toStage: (orig) => mainToStage(orig, cleanMainSegs, segClockTick),
+        stageToU,
+      });
+    }
+    for (const plan of secondaryPlans) {
+      const w = plan.world;
+      // Physical redline: full_merge is strictly 1x single tube — skip all omega & rate segments!
+      if (plan.mergeU !== undefined || plan.primaryLink?.kind === 'full_merge') continue;
+      const cleanSubSegs = sanitizeTimeSegments(w.segments);
+      if (!cleanSubSegs.length) continue;
+      const secConduit = conduits.find((c) => c.id === w.worldKey);
+      if (!secConduit) continue;
+      const effRate = computeEffectiveTimeRate(plan.primaryLink?.kind ?? 'bridge_portal', w.timeRate);
+      const anchorPivot =
+        typeof w.calendarAlign?.anchorPrimaryTick === 'number' && Number.isFinite(w.calendarAlign.anchorPrimaryTick)
+          ? w.calendarAlign.anchorPrimaryTick
+          : (plan.primaryLink ? plan.primaryLink.atTick : segClockTick);
+      const anchorStage = cleanMainSegs.length
+        ? mainToStage(anchorPivot, cleanMainSegs, segClockTick)
+        : anchorPivot;
+      const anchorSubOrig = anchorPivot - (w.offsetMinutes || 0);
+      const anchorSubVirt = realToVirtTick(anchorSubOrig, cleanSubSegs, effRate);
+      applyConduitTimeSegments(secConduit, cleanSubSegs, {
+        archDir: 'out',
+        slot: plan.slot,
+        toStage: (orig) => subToStage(orig, cleanSubSegs, effRate, anchorStage, anchorSubVirt),
+        stageToU,
+      });
+    }
+
     // Build portalLinks for every ConvergenceLink & every splitAtTick
     const validConduitIds = new Set(conduits.map((c) => c.id));
     resolveLiveConduitIdForWorldAtU = (wk: string, u: number): string => {
@@ -2038,7 +2265,17 @@ export function buildSpacetimeSceneModel(
       }
     }
   } else {
-    conduits = [buildPrimaryConduit(conduitLabel, events)];
+    const mainConduit = buildPrimaryConduit(conduitLabel, events);
+    const cleanMainSegs = sanitizeTimeSegments(convergence?.mainSegments);
+    if (cleanMainSegs.length > 0) {
+      const segClockTick = convergence?.segmentClockTick ?? (nowTick ?? minTick);
+      applyConduitTimeSegments(mainConduit, cleanMainSegs, {
+        archDir: 'up',
+        toStage: (orig) => mainToStage(orig, cleanMainSegs, segClockTick),
+        stageToU: (tk) => clampNum(tickToUInternal(events, minTick, maxTick, tk), 0.015, 0.985),
+      });
+    }
+    conduits = [mainConduit];
   }
 
   // M28 Temporal Navigation 3D Geometry Models:

@@ -28,6 +28,24 @@ export interface SpacetimeConduitSpinePoint {
   radius: number;
 }
 
+/** M28.5: 3D visual descriptor for an omega blank-fold detour arch or local-speed tube segment. */
+export interface SpacetimeTimeSegmentVisual {
+  id: string;
+  kind: 'omega' | 'rate';
+  startU: number;
+  endU: number;
+  origStartTick: number;
+  origEndTick: number;
+  durationDays: number;
+  rate?: number;
+  label: string;
+  colorHex: string;
+  archDir: 'up' | 'out';
+  apexPos: SpacetimeVec3;
+  entryPos: SpacetimeVec3;
+  exitPos: SpacetimeVec3;
+}
+
 export interface SpacetimeConduit {
   id: string;
   label: string;
@@ -63,6 +81,8 @@ export interface SpacetimeConduit {
   anchorTick?: number;
   /** M28: terminal tick where this temporal branch ended or returned. */
   endTick?: number;
+  /** M28.5: omega detour arches and local-speed segments rendered along this conduit. */
+  timeSegments?: SpacetimeTimeSegmentVisual[];
   spinePoints: SpacetimeConduitSpinePoint[];
 }
 

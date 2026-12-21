@@ -33,7 +33,7 @@ export function chatOnlyWorld(){
   d.fresh=false;
   d.world.pack_id='ce_chat_only_v1';
   d.world.title='本局自由探索';
-  d.world.description='只记录本局实际经历。可从世界解析中心附加原作时间线。';
+  d.world.description='只记录本局实际经历。可从世界书解析附加原作时间线。';
   d.world.sandbox={hints:[]};
   d.world.coverage.end.day=3650;
   return encodeWorld(d);

@@ -1,12 +1,15 @@
 // Global account-isolated Mother World Pack library stored in a dedicated IndexedDB database.
 // Never writes to localStorage (packs can be multi-MB) and never touches canon-world-studio-v1.
 import {
+  CONVERGENCE_WORLD_PREFIX_RE,
   DEFAULT_WORLD_COLORS,
-  formatTick,
+  getLang,
   newId,
   parseOriginLabel,
   validatePackText,
+  type CanonPack,
   type LintIssue,
+  type LoadedPack,
 } from '../../core';
 import { loadFromLibrary, type LibraryEntry } from './library';
 import { account } from './world-files';
@@ -42,6 +45,8 @@ export interface MotherWorldPackMeta {
   colorHex: string;
   tags: string[];
   sourceKind: MotherPackSourceKind;
+  isMergedMultiWorld?: boolean;
+  worldCount?: number;
   savedAt: number;
   updatedAt: number;
 }
@@ -102,15 +107,242 @@ function sanitizeTags(tags: unknown): string[] {
   return out;
 }
 
-function formatCoverageLabel(start: number, end: number, originLabel: string): string {
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return '';
-  const origin = parseOriginLabel(originLabel);
-  const lo = formatTick(start, origin);
-  const hi = formatTick(end, origin);
-  return start === end ? lo : `${lo} – ${hi}`;
+const MINUTES_PER_DAY = 1440;
+
+function tickToUtcDateParts(tick: number, origin: { y: number; m: number; d: number }): { y: number; m: number; d: number } {
+  const day = Math.floor(tick / MINUTES_PER_DAY);
+  const dt = new Date(0);
+  dt.setUTCFullYear(origin.y, origin.m - 1, origin.d);
+  dt.setUTCHours(0, 0, 0, 0);
+  dt.setUTCDate(dt.getUTCDate() + day);
+  return {
+    y: dt.getUTCFullYear(),
+    m: dt.getUTCMonth() + 1,
+    d: dt.getUTCDate(),
+  };
+}
+
+function pad4Year(y: number): string {
+  return y < 0 ? `-${String(-y).padStart(4, '0')}` : String(y).padStart(4, '0');
+}
+
+function pad2Num(n: number): string {
+  return String(Math.abs(Math.trunc(n))).padStart(2, '0');
+}
+
+function formatReadableEndpoint(
+  tick: number,
+  origin: { y: number; m: number; d: number },
+  spanDays: number,
+  en: boolean,
+): string {
+  const p = tickToUtcDateParts(tick, origin);
+  // Ancient early-calendar points (year <= 99, e.g. AD 1) are clearest as "0001年" / "Year 0001"
+  if (p.y >= 1 && p.y <= 99 && spanDays >= 365 * 5) {
+    return en ? `Year ${pad4Year(p.y)}` : `${pad4Year(p.y)}年`;
+  }
+  if (p.y <= 0) {
+    // Handle -1-minute coverage padding that wrapped AD 0001-01-01 00:00 back to Year 0 Dec 31
+    const nextDay = tickToUtcDateParts(tick + MINUTES_PER_DAY, origin);
+    if (nextDay.y === 1 && nextDay.m === 1 && nextDay.d === 1) {
+      return en ? 'Year 0001' : '0001年';
+    }
+    const bceYear = 1 - p.y;
+    return en ? `${bceYear} BCE` : `公元前${bceYear}年`;
+  }
+  if (spanDays >= 60) {
+    return `${pad4Year(p.y)}-${pad2Num(p.m)}`;
+  }
+  return `${pad4Year(p.y)}-${pad2Num(p.m)}-${pad2Num(p.d)}`;
+}
+
+/**
+ * Format a human-readable time-range label for mother-world library cards (never raw machine codes
+ * like `0-12-31 00:00 (D-737625)` or `D-1 23:59 – D1 23:59`).
+ */
+export function formatHumanCoverageLabel(input: {
+  start: number;
+  end: number;
+  originLabel?: string | null;
+  eventCount?: number;
+  eventStart?: number | null;
+  eventEnd?: number | null;
+  en?: boolean;
+}): string {
+  const en = input.en ?? (getLang() === 'en');
+  const sandboxText = en ? 'No preset timeline (sandbox)' : '无预设时间线（纯沙盒）';
+  const eventCount = typeof input.eventCount === 'number' && Number.isFinite(input.eventCount) ? input.eventCount : -1;
+
+  // Prefer actual dated event bounds when available (eliminates artificial `minEventLo - 1` Dec-31 wrap!)
+  const hasEventBounds =
+    typeof input.eventStart === 'number'
+    && typeof input.eventEnd === 'number'
+    && Number.isFinite(input.eventStart)
+    && Number.isFinite(input.eventEnd);
+  let lo = hasEventBounds ? Math.min(input.eventStart!, input.eventEnd!) : input.start;
+  let hi = hasEventBounds ? Math.max(input.eventStart!, input.eventEnd!) : input.end;
+
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return sandboxText;
+  if (lo > hi) [lo, hi] = [hi, lo];
+  const origin = parseOriginLabel(input.originLabel || undefined);
+  const spanMinutes = hi - lo;
+  const spanDays = spanMinutes / MINUTES_PER_DAY;
+
+  if (eventCount === 0) {
+    // 0 dated/authored events: pure sandbox unless a substantial real calendar coverage (> 7 days) was explicitly authored
+    if (!origin || spanDays <= 7) return sandboxText;
+  }
+
+  if (!origin) {
+    // Relative-day packs with <= 2 days span and very few events (e.g. D-1 23:59 – D1 23:59 sandbox shells)
+    if (spanDays <= 2 && eventCount <= 1) return sandboxText;
+    const d0 = Math.floor(lo / MINUTES_PER_DAY);
+    const d1 = Math.floor(hi / MINUTES_PER_DAY);
+    if (d0 === d1) return en ? `Day ${d0}` : `第 ${d0} 天`;
+    return en ? `Day ${d0} – Day ${d1}` : `第 ${d0} 天 ～ 第 ${d1} 天`;
+  }
+
+  // Compensate for legacy `minEventLo - 1` padding on Year-0 Dec-31 when stored without eventStart
+  const loParts = tickToUtcDateParts(lo, origin);
+  if (loParts.y === 0 && loParts.m === 12 && loParts.d === 31 && hi - lo > MINUTES_PER_DAY) {
+    lo += MINUTES_PER_DAY;
+  }
+  const a = formatReadableEndpoint(lo, origin, spanDays, en);
+  const b = formatReadableEndpoint(hi, origin, spanDays, en);
+  return a === b ? a : `${a} ～ ${b}`;
+}
+
+/** Detect whether a CanonPack JSON is already a merged multi-world convergence pack. */
+export function detectMergedMultiWorldPack(pack: CanonPack | null | undefined, rawJson?: string): {
+  isMergedMultiWorld: boolean;
+  worldCount: number;
+} {
+  if (!pack || typeof pack !== 'object') {
+    return { isMergedMultiWorld: false, worldCount: 1 };
+  }
+  const worldKeys = new Set<string>();
+  const scanId = (id: unknown) => {
+    if (typeof id !== 'string') return;
+    const m = CONVERGENCE_WORLD_PREFIX_RE.exec(id);
+    if (m && m[1] && m[1] !== 'conv' && m[1] !== 'cross') {
+      worldKeys.add(m[1]);
+    }
+  };
+  for (const e of pack.entities || []) scanId(e.id);
+  for (const ev of pack.events || []) scanId(ev.id);
+
+  // Also check optional embedded convergence metadata if present in raw JSON
+  let embeddedWorlds = 0;
+  const maybeConv = (pack as unknown as { convergence?: { worlds?: unknown[] } }).convergence;
+  if (maybeConv && Array.isArray(maybeConv.worlds) && maybeConv.worlds.length >= 2) {
+    embeddedWorlds = maybeConv.worlds.length;
+  } else if (rawJson && rawJson.includes('"convergence"')) {
+    try {
+      const parsed = JSON.parse(rawJson) as { convergence?: { worlds?: unknown[] } };
+      if (parsed?.convergence && Array.isArray(parsed.convergence.worlds) && parsed.convergence.worlds.length >= 2) {
+        embeddedWorlds = parsed.convergence.worlds.length;
+      }
+    } catch {
+      // ignore parse fallback
+    }
+  }
+
+  const pid = String(pack.pack_id || '');
+  const convMatch = /(?:__|_)conv_([a-z0-9_]+)/.exec(pid);
+  const hasConvPackId = Boolean(convMatch);
+  let idCount = 1;
+  if (convMatch) {
+    const tail = convMatch[1] || '';
+    const keys = tail.split('_').filter((k) => k.length >= 2);
+    idCount = Math.max(2, 1 + keys.length);
+  }
+  const prefixedCount = worldKeys.size > 0 ? 1 + worldKeys.size : 1;
+  const worldCount = Math.max(embeddedWorlds, prefixedCount, hasConvPackId ? idCount : 1);
+  const isMergedMultiWorld = worldCount >= 2 || hasConvPackId;
+  return { isMergedMultiWorld, worldCount };
+}
+
+/** Check whether a MotherWorldPackMeta represents an already-merged multi-world pack (legacy IDB safe). */
+export function isMotherMetaMergedMultiWorld(meta: Pick<MotherWorldPackMeta, 'packId' | 'isMergedMultiWorld' | 'worldCount'>): boolean {
+  if (meta.isMergedMultiWorld === true) return true;
+  if (typeof meta.worldCount === 'number' && meta.worldCount >= 2) return true;
+  return /(?:__|_)conv_[a-z0-9_]+/.test(String(meta.packId || ''));
+}
+
+export interface DeduplicatedStLibraryEntry {
+  entry: LibraryEntry;
+  duplicateCount: number;
+  isMergedMultiWorld: boolean;
+}
+
+/** Deduplicate ST pack library entries by content hash (keeping the newest `added` entry) and tag merged packs. */
+export function deduplicateStLibraryEntries(entries: readonly LibraryEntry[]): DeduplicatedStLibraryEntry[] {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+  const byKey = new Map<string, { entry: LibraryEntry; count: number }>();
+  for (const item of entries) {
+    if (!item || typeof item !== 'object') continue;
+    const hashKey = typeof item.hash === 'string' && item.hash.trim()
+      ? `h:${item.hash.trim().toLowerCase()}`
+      : `f:${String(item.packId || item.title || item.file || '').trim().toLowerCase()}:${item.size || 0}`;
+    const existing = byKey.get(hashKey);
+    if (!existing) {
+      byKey.set(hashKey, { entry: item, count: 1 });
+    } else {
+      existing.count++;
+      const curAdded = Number(item.added || 0);
+      const prevAdded = Number(existing.entry.added || 0);
+      if (curAdded > prevAdded) {
+        existing.entry = item;
+      }
+    }
+  }
+  return [...byKey.values()]
+    .sort((a, b) => (Number(b.entry.added || 0) - Number(a.entry.added || 0)) || String(a.entry.title || '').localeCompare(String(b.entry.title || '')))
+    .map(({ entry, count }) => ({
+      entry,
+      duplicateCount: count,
+      isMergedMultiWorld: /(?:__|_)conv_[a-z0-9_]+/.test(String(entry.packId || '')) || /\s×\s/.test(String(entry.title || '')),
+    }));
+}
+
+function formatCoverageLabelFromLoaded(loaded: LoadedPack, originLabel: string): string {
+  let evStart: number | null = null;
+  let evEnd: number | null = null;
+  for (const te of loaded.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (evStart === null || te.lo < evStart) evStart = te.lo;
+    const hi = Number.isFinite(te.hi) ? te.hi : te.lo;
+    if (evEnd === null || hi > evEnd) evEnd = hi;
+  }
+  return formatHumanCoverageLabel({
+    start: loaded.coverage.start,
+    end: loaded.coverage.end,
+    originLabel,
+    eventCount: loaded.pack.events.length,
+    eventStart: evStart,
+    eventEnd: evEnd,
+  });
+}
+
+function normalizeStoredCoverageLabel(rec: Pick<MotherWorldPackMeta, 'coverageStart' | 'coverageEnd' | 'coverageLabel' | 'originLabel' | 'eventCount'>): string {
+  const raw = String(rec.coverageLabel || '').trim();
+  const looksMachine =
+    !raw
+    || /\(D-?\d+\)/.test(raw)
+    || /\bD-?\d+\s+\d{2}:\d{2}/.test(raw)
+    || /^0-12-31\b/.test(raw)
+    || /^\d{1,4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s*[–-]\s*\d{1,4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(raw);
+  if (!looksMachine) return raw;
+  return formatHumanCoverageLabel({
+    start: rec.coverageStart,
+    end: rec.coverageEnd,
+    originLabel: rec.originLabel,
+    eventCount: rec.eventCount,
+  });
 }
 
 function toMeta(rec: StoredMotherPackRecord | MotherWorldPackRecord): MotherWorldPackMeta {
+  const isMerged = isMotherMetaMergedMultiWorld(rec);
   return {
     id: rec.id,
     owner: rec.owner,
@@ -124,11 +356,13 @@ function toMeta(rec: StoredMotherPackRecord | MotherWorldPackRecord): MotherWorl
     eventCount: rec.eventCount,
     coverageStart: rec.coverageStart,
     coverageEnd: rec.coverageEnd,
-    coverageLabel: rec.coverageLabel,
+    coverageLabel: normalizeStoredCoverageLabel(rec),
     originLabel: rec.originLabel,
     colorHex: rec.colorHex,
     tags: [...rec.tags],
     sourceKind: rec.sourceKind,
+    ...(isMerged ? { isMergedMultiWorld: true } : {}),
+    ...(typeof rec.worldCount === 'number' && rec.worldCount >= 2 ? { worldCount: rec.worldCount } : {}),
     savedAt: rec.savedAt,
     updatedAt: rec.updatedAt,
   };
@@ -153,7 +387,7 @@ function localizeValidationIssue(issue: LintIssue): string {
     return detail ? `JSON 格式无效，无法解析：${detail}` : 'JSON 格式无效，无法解析。';
   }
   if (/World Info\s*\(lorebook\)/i.test(msg)) {
-    return '这是 SillyTavern 世界书（Lorebook）导出文件，并非 .canon.json 历史包；请先在世界解析中心构建历史包。';
+    return '这是 SillyTavern 世界书（Lorebook）导出文件，并非 .canon.json 历史包；请先在世界书解析构建历史包。';
   }
   if (/schema_version\s*1\.0\.0/i.test(msg)) {
     return '该历史包为旧版格式（schema_version 1.0.0），请重新构建为 2.0.0 版本后再收录。';
@@ -600,7 +834,8 @@ export async function saveMotherPack(
   const originLabel = String(pack.calendar?.origin_label ?? '').trim();
   const coverageStart = loaded.coverage.start;
   const coverageEnd = loaded.coverage.end;
-  const coverageLabel = formatCoverageLabel(coverageStart, coverageEnd, originLabel);
+  const coverageLabel = formatCoverageLabelFromLoaded(loaded, originLabel);
+  const multiInfo = detectMergedMultiWorldPack(pack, packText);
   const size = utf8ByteLength(packText);
   const defaultTitle = String(pack.title || '').trim() || String(pack.pack_id || '').trim() || '未命名世界';
   const explicitTitle = typeof opts?.title === 'string' && opts.title.trim() ? opts.title.trim() : undefined;
@@ -627,6 +862,7 @@ export async function saveMotherPack(
     colorHex: explicitColor ?? existing.colorHex,
     tags: explicitTags ?? [...existing.tags],
     sourceKind: existing.sourceKind || sourceKind,
+    ...(multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 }),
     savedAt: existing.savedAt,
     updatedAt: Math.max(now, existing.updatedAt),
     packText,
@@ -651,6 +887,7 @@ export async function saveMotherPack(
     colorHex: explicitColor ?? DEFAULT_WORLD_COLORS[existingCount % DEFAULT_WORLD_COLORS.length],
     tags: explicitTags ?? [],
     sourceKind,
+    ...(multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 }),
     savedAt: now,
     updatedAt: now,
     packText,

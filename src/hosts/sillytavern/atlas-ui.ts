@@ -487,13 +487,13 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   if(owner!==account()||chat!==host.chatId()||set.card!==cardKey(openOpts?.profileId))return;
   ensureFeedbackStyle();
   const dialog=document.createElement('dialog');
-  dialog.id='ce-atlas';dialog.setAttribute('aria-label','世界解析中心');
+  dialog.id='ce-atlas';dialog.setAttribute('aria-label','世界书解析');
   const noBooksHtml=renderEmptyState({
     title:'没有找到可读取的世界书',
     desc:'请先在角色卡绑定世界书，或从资料库载入后重新扫描。',
     icon:'recall',
   });
-  dialog.innerHTML=`<header><b>${symbol('graph')} 世界解析中心</b>
+  dialog.innerHTML=`<header><b>${symbol('graph')} 世界书解析</b>
   <span id="at-scope-label">${esc(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">档案：默认 ▾</button><button data-do="help" aria-pressed="false">用法说明</button>
   <button data-do="close" aria-label="关闭">${symbol('close')}</button></header>
   <div id="at-rules-mismatch" class="ws-audit ws-error" role="alert"${serverRulesMismatch()?'':' hidden'}>提示：后台解析插件与当前网页插件版本不一致，请同步重新打包后台插件并重启酒馆后再运行后台任务。</div>
@@ -912,7 +912,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   }
   function check(){
     ac!.signal.throwIfAborted();
-    if(!live())throw Error('请重新打开当前角色的解析中心。');
+    if(!live())throw Error('请重新打开当前角色的世界书解析。');
   }
   let revised=new Set<string>();
   let currentDiff:WorldbookDiff|undefined;

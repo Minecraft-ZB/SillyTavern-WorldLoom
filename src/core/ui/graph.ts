@@ -1155,7 +1155,7 @@ export function compareLines(pack:GraphData,current:GraphData,query:string,limit
   }
   const more=shown<total?'<div class="cg-compare-more-wrap"><button type="button" class="menu_button cg-compare-more" data-act="compare-more">显示更多（已显示 '+shown+' / '+total+' 组）</button></div>':'';
   return '<div class="cg-comparison"><p>按同一天并排查看。时间接近不代表两件事相同。点标题查看详情。</p>'+
-    (pack.order?'<p>顺位剧情请看上方，日期不会推动它们。</p>':!pack.nodes.length?'<p>本局未载入原作事件。请到世界解析中心打开「原作时间线」，核对后加入本局。</p>':'')+
+    (pack.order?'<p>顺位剧情请看上方，日期不会推动它们。</p>':!pack.nodes.length?'<p>本局未载入原作事件。请到世界书解析打开「原作时间线」，核对后加入本局。</p>':'')+
     parts.join('')+more+
     (days.size?'':'<p>没有匹配的记录</p>')+'</div>';
 }
@@ -3245,7 +3245,7 @@ export class GraphPanel {
       }
     }
     else if (!view || !view.nodes.length) {
-      canvas.innerHTML = `<div class="cg-empty">${this.mode==='pack'&&g&&!g.nodes.length?g.order?'原作剧情见上方顺位，当前没有单独按日期排列的事件。':'原作事件为空。请在世界解析中心打开「原作时间线」，核对后加入本局。':t(view ? 'wlEmpty' : 'graphNoData')}
+      canvas.innerHTML = `<div class="cg-empty">${this.mode==='pack'&&g&&!g.nodes.length?g.order?'原作剧情见上方顺位，当前没有单独按日期排列的事件。':'原作事件为空。请在世界书解析打开「原作时间线」，核对后加入本局。':t(view ? 'wlEmpty' : 'graphNoData')}
         ${view && (this.activeFilters || this.filter.q) ? `<button data-act="reset">${t('wlReset')}</button>` : ''}</div>`;
       if (this.web && this.panel === 'map') {
         const w = Math.max(300, canvas.clientWidth - (this.netSettings.fold || this.narrow() ? 0 : 216));

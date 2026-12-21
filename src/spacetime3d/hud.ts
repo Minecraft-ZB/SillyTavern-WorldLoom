@@ -579,6 +579,39 @@ export class SpacetimeHudOverlay {
       }
     }
 
+    // 1e. M28.5: Ω blank-fold detour arch & local-speed segment HUD badges (collision-checked)
+    if (m28HudAlpha > 0.14) {
+      const maxSegBadges = W < 540 ? 2 : 6;
+      let segBadgesShown = 0;
+      const segEntries: Array<{
+        conduitId: string;
+        seg: NonNullable<SpacetimeSceneModel['conduits'][number]['timeSegments']>[number];
+      }> = [];
+      for (const conduit of model.conduits) {
+        if (!conduit.timeSegments?.length) continue;
+        for (const seg of conduit.timeSegments) {
+          segEntries.push({ conduitId: conduit.id, seg });
+        }
+      }
+      // Prioritize Ω arches first, then local-speed segments
+      segEntries.sort((a, b) => (a.seg.kind === 'omega' ? 0 : 1) - (b.seg.kind === 'omega' ? 0 : 1));
+      for (const item of segEntries) {
+        if (segBadgesShown >= maxSegBadges) break;
+        const { seg } = item;
+        _v.set(seg.apexPos.x, seg.apexPos.y, seg.apexPos.z);
+        const p = project(_v);
+        if (!p) continue;
+        const rect = drawPill(p.x, p.y, seg.label, {
+          accent: seg.colorHex || (seg.kind === 'omega' ? '#22d3ee' : '#fb923c'),
+          alpha: m28HudAlpha * (seg.kind === 'omega' ? 0.96 : 0.88),
+          bold: seg.kind === 'omega',
+          offsetY: seg.archDir === 'up' ? -28 : 18,
+          altOffsetY: seg.archDir === 'up' ? 18 : -28,
+        });
+        if (rect) segBadgesShown++;
+      }
+    }
+
     // 2. Top focal events near sliceU (max 4; strictly clipped outside windowHalfSpan * 1.15 in axial mode & isolated in multi-world!)
     const clipLimit = state.windowHalfSpan * 1.15;
     const axialOutFactor = axialBlend > 0.001 ? Math.max(0, 1 - axialBlend * 1.35) : 1.0;

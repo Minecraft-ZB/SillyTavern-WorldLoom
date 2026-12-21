@@ -1460,7 +1460,7 @@ function renderHubContent(dialog: HTMLDialogElement){
   const topicHint=blockedTopics>0
     ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn?`<b>${blockedTopics}</b> blocked topic${blockedTopics>1?'s':''}`:`已屏蔽 <b>${blockedTopics}</b> 个话题`}</span><span>${isEn?'Manage ›':'管理 ›'}</span></button>`
     : '';
-  const setupButtons=`${act('graph','解析世界书','atlas','配置 → 解析 → 审核 → 应用入库')}
+  const setupButtons=`${act('graph','世界书解析','atlas','配置 → 解析 → 审核 → 应用入库')}
       ${!camp?.enabled?act('recall','管理世界书条目','lore-manager','分类查看与静默屏蔽（不改原书）'):''}
       ${act('graph','编辑世界线草稿','studio','导入、核对或导出世界线资料包')}
       ${act('workshop',camp?'查看使用教程':'启动本局向导','guide','新手配置流程与分析模型连接')}`;

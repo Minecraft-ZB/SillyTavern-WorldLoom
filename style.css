@@ -1,5 +1,5 @@
 /* Canon Engine • shared palette, scoped to the extension. */
-:where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-vector-recall,#ce-task-preset){
+:where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset){
   --ce-bg:#101116; --ce-panel:#181a22; --ce-card:#1d202b; --ce-raised:#282b39;
   --ce-line:#353947; --ce-border:#484c60; --ce-ink:#f4f5fa; --ce-muted:#b0b5c9;
   --ce-accent:#b8b5ff; --ce-on:#201b46; --ce-selected:#333251; --ce-control:#13151d;
@@ -7,10 +7,10 @@
   --ce-backdrop:rgba(6,8,16,.68); --ce-shadow:rgba(0,0,0,.5); --ce-id-body:#e5a94c; --ce-id-mind:#d473b8; --ce-scheme:dark; --ce-font:system-ui,"Segoe UI","Microsoft YaHei",sans-serif;
   font-family:var(--ce-font); color-scheme:var(--ce-scheme, dark); text-shadow:none; accent-color:var(--ce-accent);
 }
-:is(.canon-status,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-vector-recall,#ce-task-preset) :is(button,summary,select,input,textarea,[tabindex]):focus-visible{
+:is(.canon-status,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset) :is(button,summary,select,input,textarea,[tabindex]):focus-visible{
   outline:2px solid var(--ce-accent);outline-offset:-2px;
 }
-:is(.canon-status,#canon-engine-settings,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-vector-recall,#ce-task-preset) :is(button,summary,select){
+:is(.canon-status,#canon-engine-settings,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset) :is(button,summary,select){
   touch-action:manipulation;cursor:pointer;
 }
 .ce-symbol{display:block;flex:none;width:18px;height:18px;pointer-events:none}
@@ -22,8 +22,8 @@
   font:13px/1.45 var(--ce-font);container:canon-strip / inline-size;min-width:0;max-width:100%;box-sizing:border-box;flex-shrink:0;
 }
 /* Automatic Light Theme palette (explicit [data-ce-theme="light"] / [data-theme="light"] or OS prefers-color-scheme: light). */
-:root[data-ce-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-vector-recall,#ce-task-preset),
-:root[data-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-vector-recall,#ce-task-preset){
+:root[data-ce-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset),
+:root[data-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset){
   --ce-bg:#f4f6fa; --ce-panel:#ffffff; --ce-card:#f7f9fc; --ce-raised:#ebeef5;
   --ce-line:#d3dae6; --ce-border:#b6c0d4; --ce-ink:#181c26; --ce-muted:#4d566b;
   --ce-accent:#4f46e5; --ce-on:#ffffff; --ce-selected:#e7e8fe; --ce-control:#ffffff;
@@ -32,7 +32,7 @@
   --ce-scheme:light; color-scheme:light;
 }
 @media (prefers-color-scheme: light){
-  :root:not([data-ce-theme="dark"]):not([data-theme="dark"]) :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-vector-recall,#ce-task-preset){
+  :root:not([data-ce-theme="dark"]):not([data-theme="dark"]) :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset){
     --ce-bg:#f4f6fa; --ce-panel:#ffffff; --ce-card:#f7f9fc; --ce-raised:#ebeef5;
     --ce-line:#d3dae6; --ce-border:#b6c0d4; --ce-ink:#181c26; --ce-muted:#4d566b;
     --ce-accent:#4f46e5; --ce-on:#ffffff; --ce-selected:#e7e8fe; --ce-control:#ffffff;
@@ -10261,7 +10261,8 @@ dialog#ce-task-preset {
 .canon-inspector .ci-headbar,
 #ce-atlas > header,
 #ce-checkup > header,
-#ce-bridge > header {
+#ce-bridge > header,
+#ce-convergence .m26-header {
   position: relative;
   z-index: 20;
   overflow: visible;
@@ -10349,7 +10350,7 @@ dialog#ce-task-preset {
   background: color-mix(in srgb, var(--ce-bg) 72%, var(--ce-panel));
   border: 1px solid var(--ce-line);
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-btn {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -10370,21 +10371,21 @@ dialog#ce-task-preset {
   box-shadow: none;
   transition: background-color .14s ease, color .14s ease, border-color .14s ease;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-btn:hover:not(:disabled) {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn:hover:not(:disabled) {
   background: var(--ce-raised);
   color: var(--ce-ink);
   border-color: var(--ce-line);
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-btn.is-active,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-btn[aria-current="page"],
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-more-btn.is-active {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn.is-active,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn[aria-current="page"],
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-btn.is-active {
   background: var(--ce-selected);
   color: var(--ce-accent);
   border-color: color-mix(in srgb, var(--ce-accent) 55%, var(--ce-line));
   font-weight: 700;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-btn.is-disabled,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-btn:disabled {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn.is-disabled,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn:disabled {
   opacity: .42;
   cursor: not-allowed;
 }
@@ -10414,7 +10415,7 @@ dialog#ce-task-preset {
   flex-direction: column;
   gap: 2px;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-more-item {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -10434,31 +10435,32 @@ dialog#ce-task-preset {
   cursor: pointer;
   box-shadow: none;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-more-item:hover:not(:disabled) {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item:hover:not(:disabled) {
   background: var(--ce-raised);
   border-color: var(--ce-line);
   color: var(--ce-ink);
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-more-item.is-active,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-more-item[aria-current="page"] {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item.is-active,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item[aria-current="page"] {
   background: var(--ce-selected);
   color: var(--ce-accent);
   border-color: color-mix(in srgb, var(--ce-accent) 45%, var(--ce-line));
   font-weight: 700;
 }
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-more-item.is-disabled,
-:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-more-item:disabled {
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item.is-disabled,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-more-item:disabled {
   opacity: .42;
   cursor: not-allowed;
 }
-.ce-ws-select {
+.ce-ws-select,
+:is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-select {
   display: none;
 }
 #ce-checkup .ce-ck-brand {
   margin-right: auto;
 }
 @media (max-width: 1120px) {
-  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-btn {
+  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-btn {
     padding: 0 7px;
     font-size: 12px;
   }
@@ -10467,7 +10469,7 @@ dialog#ce-task-preset {
   .ce-ws-desktop {
     display: none;
   }
-  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-select {
+  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-select {
     display: inline-flex;
     align-items: center;
     width: auto;
@@ -10531,7 +10533,7 @@ dialog#ce-task-preset {
   }
 }
 @media (max-width: 480px) {
-  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-select {
+  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-select {
     max-width: 118px;
     font-size: 12.5px;
     padding: 3px 18px 3px 7px;
@@ -10575,7 +10577,7 @@ dialog#ce-task-preset {
   }
 }
 @media (max-width: 360px) {
-  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge) .ce-ws-nav .ce-ws-select {
+  :is(.canon-graph-panel, .canon-inspector, #ce-atlas, #ce-checkup, #ce-bridge, #ce-convergence) .ce-ws-nav .ce-ws-select {
     max-width: 102px;
     font-size: 12px;
     padding: 3px 14px 3px 6px;
@@ -16138,5 +16140,713 @@ dialog.ce-confirm-dialog.ce-erosion-dialog footer.ce-erosion-btns button:disable
   #canon-engine-status .ce-temporal-pill {
     max-width: 100%;
     min-height: 34px;
+  }
+}
+
+/* ============================================================================
+ * M28.5: Convergence Header Nav, Pack Hygiene Badges & Fullscreen PR NLE Aligner
+ * Strictly 100% --ce-* semantic tokens + color-mix(in srgb, ...) (zero #hex / rgba)
+ * ============================================================================ */
+#ce-convergence .m26-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+#ce-convergence .m26-import-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#ce-convergence .m26-badge.is-warn {
+  background: color-mix(in srgb, var(--ce-caution) 18%, var(--ce-card));
+  border-color: color-mix(in srgb, var(--ce-caution) 52%, var(--ce-line));
+  color: var(--ce-caution);
+}
+#ce-convergence .m26-pack-card.is-merged-multi {
+  border-color: color-mix(in srgb, var(--ce-caution) 40%, var(--ce-line));
+}
+#ce-convergence .m26-pack-warn {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ce-caution);
+  background: color-mix(in srgb, var(--ce-caution) 12%, var(--ce-card));
+  border: 1px solid color-mix(in srgb, var(--ce-caution) 36%, var(--ce-line));
+}
+.m28-nle-launch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ce-accent) 8%, var(--ce-card));
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 42%, var(--ce-line));
+}
+.m28-nle-launch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.m28-nle-launch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.m28-nle-launch-text b {
+  font-size: 13.5px;
+  color: var(--ce-ink);
+}
+.m28-nle-launch-text small {
+  font-size: 12px;
+  color: var(--ce-muted);
+}
+.m28-nle-launch-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.m28-nle-launch-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.m28-nle-launch-chips:empty {
+  display: none;
+}
+
+/* Fullscreen PR Multi-World NLE Aligner Dialog (#ce-nle-aligner) */
+dialog#ce-nle-aligner {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--ce-bg);
+  color: var(--ce-ink);
+  overflow: hidden;
+  z-index: 2147483600;
+}
+dialog#ce-nle-aligner::backdrop {
+  background: var(--ce-backdrop);
+}
+#ce-nle-aligner,
+#ce-nle-aligner * {
+  box-sizing: border-box;
+}
+#ce-nle-aligner .nle-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--ce-bg);
+  color: var(--ce-ink);
+}
+#ce-nle-aligner .nle-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--ce-panel);
+  border-bottom: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+#ce-nle-aligner .nle-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+#ce-nle-aligner .nle-title {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#ce-nle-aligner .nle-sub-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#ce-nle-aligner .nle-sub-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  color: var(--ce-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+#ce-nle-aligner .nle-sub-tab.is-active {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+  color: var(--ce-accent);
+}
+#ce-nle-aligner .nle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+#ce-nle-aligner .nle-mode-group,
+#ce-nle-aligner .nle-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#ce-nle-aligner .nle-pill,
+#ce-nle-aligner .nle-btn,
+#ce-nle-aligner .nle-chip,
+#ce-nle-aligner .nle-era-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  color: var(--ce-ink);
+  font: 600 12px/1.2 var(--ce-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#ce-nle-aligner .nle-pill:hover:not(:disabled),
+#ce-nle-aligner .nle-btn:hover:not(:disabled),
+#ce-nle-aligner .nle-chip:hover:not(:disabled),
+#ce-nle-aligner .nle-era-chip:hover:not(:disabled) {
+  background: var(--ce-raised);
+  border-color: var(--ce-accent);
+}
+#ce-nle-aligner .nle-pill.is-active,
+#ce-nle-aligner .nle-chip.is-active,
+#ce-nle-aligner .nle-btn-cut.is-active {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+  color: var(--ce-accent);
+}
+#ce-nle-aligner .nle-btn-primary {
+  background: var(--ce-accent);
+  border-color: var(--ce-accent);
+  color: var(--ce-on);
+  font-weight: 700;
+}
+#ce-nle-aligner .nle-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-accent) 88%, var(--ce-ink));
+  color: var(--ce-on);
+}
+#ce-nle-aligner .nle-btn-omega {
+  background: color-mix(in srgb, var(--ce-good) 20%, var(--ce-card));
+  border-color: color-mix(in srgb, var(--ce-good) 58%, var(--ce-line));
+  color: var(--ce-good);
+}
+#ce-nle-aligner .nle-btn-icon {
+  width: 30px;
+  padding: 0;
+}
+#ce-nle-aligner :is(button):disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* Fixed 50% / 50% Dual Event Monitors (0px divider jitter, compact default yielding space to timeline) */
+#ce-nle-aligner .nle-monitors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  flex: 0 0 auto;
+  height: var(--nle-mon-h, clamp(160px, 31vh, 260px));
+  min-height: 88px;
+  max-height: 65vh;
+  border-bottom: 0;
+  overflow: hidden;
+}
+#ce-nle-aligner .nle-shell.is-monitors-collapsed .nle-monitors {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+}
+#ce-nle-aligner .nle-shell.is-monitors-collapsed .nle-mon-tools,
+#ce-nle-aligner .nle-shell.is-monitors-collapsed .nle-mon-banner,
+#ce-nle-aligner .nle-shell.is-monitors-collapsed .nle-mon-list {
+  display: none;
+}
+#ce-nle-aligner .nle-monitor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ce-bg);
+}
+#ce-nle-aligner .nle-monitor.is-main {
+  border-right: 1px solid var(--ce-border);
+}
+#ce-nle-aligner .nle-mon-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--ce-panel);
+  border-bottom: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+#ce-nle-aligner .nle-mon-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: color-mix(in srgb, var(--ce-panel) 65%, var(--ce-bg));
+  border-bottom: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+#ce-nle-aligner .nle-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+#ce-nle-aligner .nle-search-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 24px 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  color: var(--ce-ink);
+  font: 500 12px/1.2 var(--ce-font);
+  outline: none;
+}
+#ce-nle-aligner .nle-search-input::placeholder {
+  color: var(--ce-muted);
+}
+#ce-nle-aligner .nle-search-input:focus {
+  border-color: var(--ce-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-accent) 22%, transparent);
+}
+#ce-nle-aligner .nle-search-clear {
+  position: absolute;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ce-muted);
+  font: 700 13px/1 var(--ce-font);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+#ce-nle-aligner .nle-search-clear[hidden] {
+  display: none;
+}
+#ce-nle-aligner .nle-search-clear:hover {
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+}
+#ce-nle-aligner .nle-mon-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-muted);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-mon-home {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 55%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 14%, var(--ce-card));
+  color: var(--ce-accent);
+  font: 600 11px/1 var(--ce-font);
+  white-space: nowrap;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+#ce-nle-aligner .nle-mon-home[hidden] {
+  display: none;
+}
+#ce-nle-aligner .nle-mon-home:hover {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+}
+#ce-nle-aligner .nle-mon-sentinel {
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ce-muted);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ce-panel) 55%, transparent);
+  user-select: none;
+}
+#ce-nle-aligner .nle-ev-row.is-nearest {
+  border-color: color-mix(in srgb, var(--ce-accent) 45%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 10%, var(--ce-card));
+}
+
+/* Draggable Vertical Splitter between Monitors and Timeline */
+#ce-nle-aligner .nle-splitter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 24px;
+  padding: 0 14px;
+  background: var(--ce-panel);
+  border-top: 1px solid var(--ce-line);
+  border-bottom: 1px solid var(--ce-line);
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: none;
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-splitter:hover,
+#ce-nle-aligner .nle-splitter.is-dragging {
+  background: color-mix(in srgb, var(--ce-accent) 12%, var(--ce-panel));
+  border-top-color: color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  border-bottom-color: color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+}
+#ce-nle-aligner .nle-splitter-grip {
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ce-muted) 45%, var(--ce-line));
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-splitter-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  color: var(--ce-ink);
+  font: 600 11px/1 var(--ce-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#ce-nle-aligner .nle-splitter-toggle:hover,
+#ce-nle-aligner .nle-splitter-toggle[aria-pressed="true"] {
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+  color: var(--ce-accent);
+}
+#ce-nle-aligner .nle-mon-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-mon-badge.is-main {
+  background: color-mix(in srgb, var(--ce-accent) 20%, var(--ce-card));
+  color: var(--ce-accent);
+}
+#ce-nle-aligner .nle-mon-badge.is-sub {
+  background: color-mix(in srgb, var(--ce-id-mind) 22%, var(--ce-card));
+  color: var(--ce-id-mind);
+}
+#ce-nle-aligner .nle-mon-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#ce-nle-aligner .nle-mon-rate {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--ce-caution) 18%, var(--ce-card));
+  color: var(--ce-caution);
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-mon-time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-ink);
+  background: var(--ce-card);
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#ce-nle-aligner .nle-mon-banner {
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-mon-banner[hidden] {
+  display: none;
+}
+#ce-nle-aligner .nle-mon-banner.is-omega {
+  background: color-mix(in srgb, var(--ce-good) 14%, var(--ce-panel));
+  color: var(--ce-good);
+}
+#ce-nle-aligner .nle-mon-banner.is-fast {
+  background: color-mix(in srgb, var(--ce-caution) 16%, var(--ce-panel));
+  color: var(--ce-caution);
+}
+#ce-nle-aligner .nle-mon-banner.is-slow {
+  background: color-mix(in srgb, var(--ce-accent) 16%, var(--ce-panel));
+  color: var(--ce-accent);
+}
+#ce-nle-aligner .nle-mon-list {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#ce-nle-aligner .nle-mon-empty {
+  padding: 18px 12px;
+  color: var(--ce-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+#ce-nle-aligner .nle-ev-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: var(--ce-card);
+  color: var(--ce-ink);
+  font: 500 12.5px/1.3 var(--ce-font);
+  text-align: left;
+  cursor: pointer;
+}
+#ce-nle-aligner .nle-ev-row:hover {
+  background: var(--ce-raised);
+  border-color: var(--ce-line);
+}
+#ce-nle-aligner .nle-ev-row.is-current {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+  font-weight: 700;
+}
+#ce-nle-aligner .nle-ev-date {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-muted);
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#ce-nle-aligner .nle-ev-cls {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-ev-cls.is-hard {
+  background: color-mix(in srgb, var(--ce-bad) 22%, var(--ce-card));
+  color: var(--ce-bad);
+}
+#ce-nle-aligner .nle-ev-cls.is-soft {
+  background: color-mix(in srgb, var(--ce-accent) 20%, var(--ce-card));
+  color: var(--ce-accent);
+}
+#ce-nle-aligner .nle-ev-cls.is-free {
+  background: var(--ce-raised);
+  color: var(--ce-muted);
+}
+#ce-nle-aligner .nle-ev-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Timeline Toolbar, Era Strip & Persistent PR I/O Cut Bar */
+#ce-nle-aligner .nle-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 6px 14px;
+  background: var(--ce-panel);
+  border-bottom: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+#ce-nle-aligner .nle-tb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#ce-nle-aligner .nle-tb-label {
+  font-size: 11.5px;
+  color: var(--ce-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+#ce-nle-aligner .nle-era-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  background: var(--ce-bg);
+  border-bottom: 1px solid var(--ce-line);
+  overflow-x: auto;
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-era-strip[hidden] {
+  display: none;
+}
+#ce-nle-aligner .nle-era-chip {
+  height: 26px;
+  font-size: 11.5px;
+  padding: 0 8px;
+  flex: 0 0 auto;
+}
+#ce-nle-aligner .nle-cut-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--ce-caution) 14%, var(--ce-panel));
+  border-bottom: 1px solid color-mix(in srgb, var(--ce-caution) 52%, var(--ce-line));
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+#ce-nle-aligner .nle-cut-bar[hidden] {
+  display: none;
+}
+#ce-nle-aligner .nle-cut-info {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ce-ink);
+}
+#ce-nle-aligner .nle-cut-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#ce-nle-aligner .nle-cut-sep {
+  font-size: 11.5px;
+  color: var(--ce-muted);
+  margin-left: 4px;
+}
+
+/* Timeline Canvas + HScroll (receives primary vertical height) */
+#ce-nle-aligner .nle-timeline-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 198px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ce-line);
+}
+#ce-nle-aligner .nle-timeline-canvas {
+  display: block;
+  width: 100%;
+  flex: 1 1 0;
+  min-height: 184px;
+  height: 100%;
+  touch-action: none;
+}
+#ce-nle-aligner .nle-hscroll {
+  position: relative;
+  flex: 0 0 14px;
+  height: 14px;
+  background: var(--ce-panel);
+  border-top: 1px solid var(--ce-line);
+  cursor: pointer;
+}
+#ce-nle-aligner .nle-hscroll-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ce-accent) 52%, var(--ce-border));
+  min-width: 32px;
+}
+
+/* Live 3D Conduit Preview Strip */
+#ce-nle-aligner .nle-pipe-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  background: var(--ce-panel);
+}
+#ce-nle-aligner .nle-pipe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 14px;
+  font-size: 11.5px;
+  color: var(--ce-muted);
+  border-bottom: 1px solid var(--ce-line);
+}
+#ce-nle-aligner .nle-status {
+  color: var(--ce-good);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ce-nle-aligner .nle-pipe-canvas {
+  display: block;
+  width: 100%;
+  height: 104px;
+}
+
+@media (max-width: 760px) {
+  #ce-convergence .m26-header {
+    flex-wrap: wrap;
+  }
+  #ce-convergence .m26-header-right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  #ce-nle-aligner .nle-monitors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #ce-nle-aligner .nle-monitor.is-main {
+    border-right: 0;
+    border-bottom: 1px solid var(--ce-border);
   }
 }

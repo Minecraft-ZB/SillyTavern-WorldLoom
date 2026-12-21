@@ -29,7 +29,7 @@ const locked = '起点之前、已完成和当前下一幕均已锁定，只能�
 export function previewOverviewEdit(engine:CanonEngine, edits:readonly OverviewEdit[], base?:OverviewEditPreview):OverviewEditPreview {
   const c=engine.campaign(), {host,current}=engine;
   if(!c?.enabled || !c.chatId || host.chatId()!==c.chatId || host.isGroup()) throw Error(stale);
-  if(!c.originalLine?.length) throw Error('请先在世界解析中心保存原作线。');
+  if(!c.originalLine?.length) throw Error('请先在世界书解析保存原作线。');
   if(engine.isBusy() || engine.status.phase==='reconciling' || c.pendingTransaction || c.recoveryState.status==='unsaved')
     throw Error('请等本局处理和保存完毕再编辑。');
   if(!current || current.replay.issue || current.replay.fingerprint!==c.transcriptFingerprint || current.index.pack.hash!==c.packHash)

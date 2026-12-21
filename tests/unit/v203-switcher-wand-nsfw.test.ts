@@ -752,7 +752,7 @@ describe('Upgrade 1: Unified top-bar workspace switcher (workspace-nav.ts + 7 pa
 
     const desktopBtns = slot.querySelectorAll('.ce-ws-desktop > .ce-ws-btn[data-ws-target]');
     expect(desktopBtns.map((b) => b.dataset.wsTarget)).toEqual(PRIMARY_WORKSPACE_ITEMS.map((i) => i.id));
-    expect(desktopBtns.map((b) => b.textContent)).toEqual(['世界线', '检查面板', '资产账本', '运行监控', '解析中心']);
+    expect(desktopBtns.map((b) => b.textContent)).toEqual(['世界线', '检查面板', '资产账本', '运行监控', '世界书解析']);
 
     // Active panel has .is-active + aria-current="page"
     expect(desktopBtns[0].classList.contains('is-active')).toBe(true);

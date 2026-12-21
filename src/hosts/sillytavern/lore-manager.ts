@@ -517,7 +517,7 @@ export async function openLoreManager(
   d.id = 'ce-lore-manager';
   d.setAttribute('aria-label', '世界书批量管理');
   const bannerHtml = hostSupportsLocalMute()
-    ? '<strong>安全默认：仅在本局静默屏蔽</strong> —— 不会改写磁盘上的原世界书文件，不影响其他聊天、分支或世界解析中心（解析中心可勾选「临时包含已停用条目」）。'
+    ? '<strong>安全默认：仅在本局静默屏蔽</strong> —— 不会改写磁盘上的原世界书文件，不影响其他聊天、分支或世界书解析（世界书解析可勾选「临时包含已停用条目」）。'
     : '<strong>当前酒馆版本过旧，不支持本局静默屏蔽，请更新至最新版酒馆。</strong>仅可查看条目分类或谨慎使用下方高级原书开关。';
   d.innerHTML = `<header>
     <div class="ce-lm-brand">${symbol('recall')} 世界书批量管理 <small id="ce-lm-sub"></small></div>

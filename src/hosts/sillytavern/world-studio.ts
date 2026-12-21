@@ -64,7 +64,7 @@ const shell=()=>`<header><b>${symbol('graph')} 世界线工作台</b>
 <button data-do="brief" hidden>简略时间线 · 选择补全</button>
 <button data-do="readings" hidden>仅作资料</button>
 <h3>导入素材</h3>
-<button class="ws-file" data-do="atlas">世界解析中心<small>读取当前角色卡的世界书</small></button>
+<button class="ws-file" data-do="atlas">世界书解析<small>读取当前角色卡的世界书</small></button>
 <label>整理方式<select id="ws-method"><option value="read">提取原文事件</option><option value="write">按设想创作</option></select></label>
 <button class="ws-file" data-do="choose">＋ 选择书稿或小说<small>TXT · Markdown · EPUB · 文字 PDF</small></button>
 <input type="file" id="ws-file" accept=".txt,.md,.markdown,.epub,.pdf,.json" hidden>

@@ -771,6 +771,9 @@ export class SpacetimeSceneObjects {
   private ribPosAttr: BufferAttribute | null = null;
   private ribColAttr: BufferAttribute | null = null;
   private ribMaterial: LineBasicMaterial | null = null;
+  // M28.5: Single batched LineSegments for Ω detour collars/rails & local-speed hoops (+1 DC only when segments exist)
+  private timeSegLines: LineSegments | null = null;
+  private timeSegMat: LineBasicMaterial | null = null;
   private starMaterial: PointsMaterial | null = null;
   private chevronGeo: BufferGeometry | null = null;
   private chevronPosAttr: BufferAttribute | null = null;
@@ -1067,6 +1070,15 @@ export class SpacetimeSceneObjects {
       }
     }
 
+    this.timeSegLines = null;
+    this.timeSegMat = null;
+    const timeSegVerts: number[] = [];
+    const timeSegCols: number[] = [];
+    const pushTimeSeg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, col: Color) => {
+      timeSegVerts.push(ax, ay, az, bx, by, bz);
+      timeSegCols.push(col.r, col.g, col.b, col.r, col.g, col.b);
+    };
+
     const pushSeg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, uA: number, uB: number, col: Color) => {
       ribVerts.push(ax, ay, az, bx, by, bz);
       ribCols.push(col.r, col.g, col.b, col.r, col.g, col.b);
@@ -1086,7 +1098,10 @@ export class SpacetimeSceneObjects {
       const uSpan = Math.max(0.02, uEnd - uStart);
       const spanFrac = Math.max(0.25, Math.min(1, uSpan));
 
-      const tubeSegs = Math.max(24, Math.round(baseTubeSegs * spanFrac));
+      const hasOmega = Boolean(conduit.timeSegments?.some((s) => s.kind === 'omega'));
+      const tubeSegs = hasOmega
+        ? Math.min(280, Math.max(48, Math.round(baseTubeSegs * spanFrac), conduit.spinePoints.length * 2))
+        : Math.max(24, Math.round(baseTubeSegs * spanFrac));
       const ribSegs = Math.max(18, Math.round(baseRibSegs * spanFrac));
       const ringCount = Math.max(4, Math.round(baseRingCount * spanFrac));
       const spineSegs = Math.max(20, Math.round(baseSpineSegs * spanFrac));
@@ -1209,6 +1224,54 @@ export class SpacetimeSceneObjects {
         pushSeg(a.x, a.y, a.z, b.x, b.y, b.z, u0, u1, palette.rib);
       }
 
+      // M28.5: Batched glowing Ω arch collars/rails & local-speed hoops for this conduit (+1 DC TOTAL for entire scene)
+      if (conduit.timeSegments?.length) {
+        const segSides = 28;
+        const emitRingAt = (uRing: number, radMul: number, col: Color) => {
+          const uc = clampUOnConduit(uRing, conduit);
+          for (let s = 0; s < segSides; s++) {
+            const a0 = (s / segSides) * Math.PI * 2;
+            const a1 = ((s + 1) / segSides) * Math.PI * 2;
+            const p0 = offsetPointOnConduit(uc, a0, radMul, conduit);
+            const p1 = offsetPointOnConduit(uc, a1, radMul, conduit);
+            pushTimeSeg(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, col);
+          }
+        };
+        const emitRails = (uA: number, uB: number, steps: number, railCount: number, radMul: number, col: Color) => {
+          for (let r = 0; r < railCount; r++) {
+            const ang = (r / railCount) * Math.PI * 2;
+            for (let k = 0; k < steps; k++) {
+              const ua = uA + (k / steps) * (uB - uA);
+              const ub = uA + ((k + 1) / steps) * (uB - uA);
+              const p0 = offsetPointOnConduit(ua, ang, radMul, conduit);
+              const p1 = offsetPointOnConduit(ub, ang, radMul, conduit);
+              pushTimeSeg(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, col);
+            }
+          }
+        };
+        for (const seg of conduit.timeSegments) {
+          const col = safeColor(seg.colorHex, seg.kind === 'omega' ? '#22d3ee' : '#fb923c');
+          if (seg.kind === 'omega') {
+            emitRingAt(seg.startU, 1.14, col);
+            emitRingAt(seg.startU, 1.04, col);
+            emitRingAt(seg.endU, 1.14, col);
+            emitRingAt(seg.endU, 1.04, col);
+            const archRings = 7;
+            for (let k = 1; k < archRings; k++) {
+              emitRingAt(seg.startU + (k / archRings) * (seg.endU - seg.startU), 1.04, col);
+            }
+            emitRails(seg.startU, seg.endU, 14, 4, 1.05, col);
+          } else {
+            const isFast = (seg.rate ?? 1) > 1;
+            const hoopCount = isFast ? 12 : 5;
+            for (let k = 0; k <= hoopCount; k++) {
+              emitRingAt(seg.startU + (k / hoopCount) * (seg.endU - seg.startU), isFast ? 1.07 : 1.05, col);
+            }
+            emitRails(seg.startU, seg.endU, 8, 4, 1.03, col);
+          }
+        }
+      }
+
       const ribVertCount = (ribVerts.length / 3) - ribVertStart;
       this.conduitEntries.push({
         conduit,
@@ -1256,6 +1319,23 @@ export class SpacetimeSceneObjects {
       this.ribLines.frustumCulled = false;
       this.ribLines.renderOrder = 2;
       this.root.add(this.ribLines);
+    }
+
+    if (timeSegVerts.length) {
+      const tsGeo = this.track(new BufferGeometry());
+      tsGeo.setAttribute('position', new BufferAttribute(new Float32Array(timeSegVerts), 3));
+      tsGeo.setAttribute('color', new BufferAttribute(new Float32Array(timeSegCols), 3));
+      this.timeSegMat = this.track(new LineBasicMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+      }));
+      this.timeSegLines = new LineSegments(tsGeo, this.timeSegMat);
+      this.timeSegLines.frustumCulled = false;
+      this.timeSegLines.renderOrder = 3;
+      this.root.add(this.timeSegLines);
     }
   }
 

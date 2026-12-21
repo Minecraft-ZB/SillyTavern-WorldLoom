@@ -77,8 +77,38 @@ const MIN_CONVERGENCE_TIME_RATE = 0.1;
 const MAX_CONVERGENCE_TIME_RATE = 10;
 const YEAR_MINUTES = 365 * DAY;
 const TWO_YEARS_MINUTES = 2 * YEAR_MINUTES;
+const TEN_YEARS_MINUTES = 10 * YEAR_MINUTES;
+const FIFTY_YEARS_MINUTES = 50 * YEAR_MINUTES;
+const CENTURY_MINUTES = 100 * YEAR_MINUTES;
 const JUMP_GAP_STRONG_DAYS = 120 * DAY;
 const JUMP_GAP_SEASON_DAYS = 90 * DAY;
+
+export const DEFAULT_OMEGA_COMPRESSED_MINUTES = 18 * DAY;
+const MIN_OMEGA_COMPRESSED_MINUTES = DAY;
+const MAX_OMEGA_COMPRESSED_MINUTES = 365 * DAY;
+const MIN_TIME_SEGMENT_SPAN = 60;
+
+export type ConvergenceTimeSegmentKind = 'omega' | 'rate';
+
+export interface ConvergenceTimeSegment {
+  id: string;
+  kind: ConvergenceTimeSegmentKind;
+  /** Original world tick start. */
+  startTick: number;
+  /** Original world tick end (strictly > startTick). */
+  endTick: number;
+  /** Active when kind === 'rate', clamped to [0.1, 10]. */
+  rate?: number;
+  /** Collapsed seam width on the stage axis when kind === 'omega' (defaults to 18 * DAY). */
+  compressedMinutes?: number;
+  label?: string;
+}
+
+export interface StageTickMappingInfo {
+  realTick: number;
+  inSegment: ConvergenceTimeSegment | null;
+  segmentT: number;
+}
 
 /**
  * Resolve the effective secondary-world time rate for a convergence topology.
@@ -92,6 +122,222 @@ export function computeEffectiveTimeRate(
   if (topology !== 'bridge_portal' && topology !== 'high_tier_leak') return 1;
   if (typeof rawRate !== 'number' || !Number.isFinite(rawRate) || rawRate <= 0) return 1;
   return Math.min(MAX_CONVERGENCE_TIME_RATE, Math.max(MIN_CONVERGENCE_TIME_RATE, rawRate));
+}
+
+function clampSegmentRate(rawRate: number | undefined): number {
+  if (typeof rawRate !== 'number' || !Number.isFinite(rawRate) || rawRate <= 0) return 1;
+  return Math.min(MAX_CONVERGENCE_TIME_RATE, Math.max(MIN_CONVERGENCE_TIME_RATE, rawRate));
+}
+
+/**
+ * Validate, normalize, sort, and de-overlap optional TimeSegments (omega folds & local speed segments).
+ * Returns a strictly ordered, non-overlapping list with valid positive spans.
+ */
+export function sanitizeTimeSegments(raw: unknown): ConvergenceTimeSegment[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const cleaned: ConvergenceTimeSegment[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const kind = o.kind === 'omega' || o.kind === 'rate' ? o.kind : null;
+    if (!kind) continue;
+    const startRaw = typeof o.startTick === 'number' && Number.isFinite(o.startTick) ? Math.round(o.startTick) : NaN;
+    const endRaw = typeof o.endTick === 'number' && Number.isFinite(o.endTick) ? Math.round(o.endTick) : NaN;
+    if (!Number.isFinite(startRaw) || !Number.isFinite(endRaw)) continue;
+    if (endRaw - startRaw < MIN_TIME_SEGMENT_SPAN) continue;
+
+    const idBase = typeof o.id === 'string' && o.id.trim() ? o.id.trim().slice(0, 64) : `seg_${kind}_${i + 1}`;
+    const label = typeof o.label === 'string' && o.label.trim() ? o.label.trim().slice(0, 96) : undefined;
+    if (kind === 'omega') {
+      const rawSpan = endRaw - startRaw;
+      const reqComp = typeof o.compressedMinutes === 'number' && Number.isFinite(o.compressedMinutes) && o.compressedMinutes > 0
+        ? Math.round(o.compressedMinutes)
+        : DEFAULT_OMEGA_COMPRESSED_MINUTES;
+      const clampedComp = Math.min(MAX_OMEGA_COMPRESSED_MINUTES, Math.max(MIN_OMEGA_COMPRESSED_MINUTES, reqComp));
+      // Guarantee omega fold strictly compresses its own raw span while remaining > 0 for bijective invertibility.
+      const effComp = clampedComp < rawSpan ? clampedComp : Math.max(30, Math.round(rawSpan * 0.15));
+      cleaned.push({
+        id: idBase,
+        kind: 'omega',
+        startTick: startRaw,
+        endTick: endRaw,
+        compressedMinutes: effComp,
+        ...(label ? { label } : {}),
+      });
+    } else {
+      const rate = clampSegmentRate(typeof o.rate === 'number' ? o.rate : undefined);
+      // Drop no-op 1x rate segments cleanly.
+      if (Math.abs(rate - 1) < 1e-4) continue;
+      cleaned.push({
+        id: idBase,
+        kind: 'rate',
+        startTick: startRaw,
+        endTick: endRaw,
+        rate,
+        ...(label ? { label } : {}),
+      });
+    }
+  }
+  if (cleaned.length === 0) return [];
+  cleaned.sort((a, b) => a.startTick - b.startTick || a.endTick - b.endTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const out: ConvergenceTimeSegment[] = [];
+  const usedIds = new Set<string>();
+  for (const seg of cleaned) {
+    if (out.length > 0 && seg.startTick < out[out.length - 1].endTick) {
+      continue;
+    }
+    let id = seg.id;
+    let n = 2;
+    while (usedIds.has(id)) {
+      id = `${seg.id}_${n++}`;
+    }
+    usedIds.add(id);
+    out.push(id === seg.id ? seg : { ...seg, id });
+  }
+  return out;
+}
+
+function segmentTargetVirtSpan(seg: ConvergenceTimeSegment, baseRate: number): number {
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  const raw = seg.endTick - seg.startTick;
+  if (seg.kind === 'omega') {
+    const comp = typeof seg.compressedMinutes === 'number' && Number.isFinite(seg.compressedMinutes) && seg.compressedMinutes > 0
+      ? seg.compressedMinutes
+      : DEFAULT_OMEGA_COMPRESSED_MINUTES;
+    return Math.max(1, comp * safeBase);
+  }
+  const r = clampSegmentRate(seg.rate);
+  return Math.max(1, (raw / r) * safeBase);
+}
+
+/**
+ * Strictly monotonic piecewise-linear mapping from original world ticks to virtual ticks
+ * (accounting for sorted non-overlapping `omega` folds and local `rate` segments).
+ */
+export function realToVirtTick(
+  realTick: number,
+  segs: readonly ConvergenceTimeSegment[] | undefined,
+  baseRate = 1,
+): number {
+  if (!segs || segs.length === 0) return realTick;
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  let shift = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const raw = seg.endTick - seg.startTick;
+    if (raw <= 0) continue;
+    const target = segmentTargetVirtSpan(seg, safeBase);
+    if (realTick <= seg.startTick) break;
+    if (realTick >= seg.endTick) {
+      shift += raw - target;
+    } else {
+      const f = (realTick - seg.startTick) / raw;
+      return (seg.startTick - shift) + f * target;
+    }
+  }
+  return realTick - shift;
+}
+
+/**
+ * Exact inverse of `realToVirtTick`: recovers original `realTick` and reports whether
+ * the point falls inside an `omega` or local `rate` segment (`segmentT` in [0, 1]).
+ */
+export function virtToRealTickInfo(
+  virtTick: number,
+  segs: readonly ConvergenceTimeSegment[] | undefined,
+  baseRate = 1,
+): StageTickMappingInfo {
+  if (!segs || segs.length === 0) {
+    return { realTick: virtTick, inSegment: null, segmentT: 0 };
+  }
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  let shift = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const raw = seg.endTick - seg.startTick;
+    if (raw <= 0) continue;
+    const target = segmentTargetVirtSpan(seg, safeBase);
+    const vStart = seg.startTick - shift;
+    const vEnd = vStart + target;
+    if (virtTick <= vStart) {
+      return { realTick: virtTick + shift, inSegment: null, segmentT: 0 };
+    }
+    if (virtTick < vEnd) {
+      const f = (virtTick - vStart) / target;
+      return {
+        realTick: seg.startTick + f * raw,
+        inSegment: seg,
+        segmentT: f,
+      };
+    }
+    shift += raw - target;
+  }
+  return { realTick: virtTick + shift, inSegment: null, segmentT: 0 };
+}
+
+/**
+ * Map a primary-world original tick to the shared stage coordinate.
+ * Invariant: `mainToStage(clockTick, mainSegs, clockTick) === clockTick` (zero drift at current clock).
+ */
+export function mainToStage(
+  mainTick: number,
+  mainSegs: readonly ConvergenceTimeSegment[] | undefined,
+  clockTick: number,
+): number {
+  if (!mainSegs || mainSegs.length === 0) return mainTick;
+  const clockVirt = realToVirtTick(clockTick, mainSegs, 1);
+  return clockTick + (realToVirtTick(mainTick, mainSegs, 1) - clockVirt);
+}
+
+/**
+ * Exact inverse of `mainToStage`: maps a shared stage coordinate back to the primary world's
+ * original tick and segment hit metadata.
+ */
+export function stageToMain(
+  stageTick: number,
+  mainSegs: readonly ConvergenceTimeSegment[] | undefined,
+  clockTick: number,
+): StageTickMappingInfo {
+  if (!mainSegs || mainSegs.length === 0) {
+    return { realTick: stageTick, inSegment: null, segmentT: 0 };
+  }
+  const clockVirt = realToVirtTick(clockTick, mainSegs, 1);
+  const v = clockVirt + (stageTick - clockTick);
+  return virtToRealTickInfo(v, mainSegs, 1);
+}
+
+/**
+ * Map a secondary-world original tick to the shared stage coordinate using its global `baseRate`,
+ * local `subSegs`, and anchor pivot `(anchorStage, anchorSubVirt)`.
+ */
+export function subToStage(
+  subTick: number,
+  subSegs: readonly ConvergenceTimeSegment[] | undefined,
+  baseRate: number,
+  anchorStage: number,
+  anchorSubVirt: number,
+): number {
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  const v = realToVirtTick(subTick, subSegs, safeBase);
+  return anchorStage + (v - anchorSubVirt) / safeBase;
+}
+
+/**
+ * Exact inverse of `subToStage`: maps a shared stage coordinate back to the secondary world's
+ * original tick and segment hit metadata.
+ */
+export function stageToSub(
+  stageTick: number,
+  subSegs: readonly ConvergenceTimeSegment[] | undefined,
+  baseRate: number,
+  anchorStage: number,
+  anchorSubVirt: number,
+): StageTickMappingInfo {
+  const safeBase = Number.isFinite(baseRate) && baseRate > 0 ? baseRate : 1;
+  const v = anchorSubVirt + (stageTick - anchorStage) * safeBase;
+  return virtToRealTickInfo(v, subSegs, safeBase);
 }
 
 export interface CalendarAlignSpec {
@@ -114,6 +360,8 @@ export interface ConvergenceWorld {
   calendarAlign: CalendarAlignSpec;
   offsetMinutes: number;
   timeRate?: number;
+  /** M28.5: optional per-world bidirectional omega folds & local-speed segments (disabled for full_merge). */
+  segments?: ConvergenceTimeSegment[];
   enteredAtTick?: number;
   enteredAtMessageId?: string;
   splitAtTick?: number;
@@ -147,6 +395,10 @@ export interface ConvergenceConfig {
   version: 1;
   worlds: ConvergenceWorld[];
   links: ConvergenceLink[];
+  /** M28.5: optional primary-world omega folds & local-speed segments. */
+  mainSegments?: ConvergenceTimeSegment[];
+  /** M28.5: anchor clock tick pinned invariant when mainSegments are active. */
+  segmentClockTick?: number;
   splitEvents?: Record<string, Id>;
   wovenAtTick?: number;
   midGameMerged?: boolean;
@@ -162,6 +414,8 @@ export interface WeaveWorldInput {
   packFile?: string;
   calendarAlign?: CalendarAlignSpec;
   timeRate?: number;
+  /** M28.5: optional per-world omega folds & local-speed segments (ignored when linked via full_merge). */
+  segments?: ConvergenceTimeSegment[];
   enteredAtTick?: number;
   enteredAtMessageId?: string;
   splitAtTick?: number;
@@ -170,6 +424,10 @@ export interface WeaveWorldInput {
 export interface WeaveWorldOptions {
   /** Existing worlds already active in the campaign during incremental mid-game merges (used for strict duplicate rejection). */
   existingWorlds?: readonly ConvergenceWorld[];
+  /** M28.5: optional primary-world omega folds & local-speed segments. */
+  mainSegments?: readonly ConvergenceTimeSegment[];
+  /** M28.5: invariant clock tick for primary-world segment mapping (defaults to primary coverage.start). */
+  clockTick?: number;
 }
 
 export interface WorldIdRemapTable {
@@ -342,6 +600,25 @@ export interface WorldEraCluster {
   repEventTick: number;
 }
 
+export interface WorldSparseOutlier {
+  id: Id;
+  title: string;
+  tick: number;
+  classification: 'HARD' | 'SOFT' | 'FREE';
+}
+
+export interface WorldNaturalGap {
+  startTick: number;
+  endTick: number;
+  gapMinutes: number;
+}
+
+export interface WorldEraAnalysis {
+  clusters: WorldEraCluster[];
+  sparseOutliers: WorldSparseOutlier[];
+  naturalGaps: WorldNaturalGap[];
+}
+
 export interface ExtractWorldEraClustersOptions {
   maxClusters?: number;
   worldKey?: string;
@@ -441,14 +718,15 @@ function findSpanSubdivisionCut(
 }
 
 /**
- * Deterministically cluster a world pack's dated events into chronological era clusters (0 cost, 0 randomness).
- * Skips synthetic convergence events and picks one high-weight landmark event per cluster (`HARD > SOFT > FREE`,
- * boosted by participant entity count + causal edge count, ties broken by earliest event).
+ * Deterministically analyze a world pack's dated events into:
+ * - `clusters`: genuinely dense chronological era blocks (NEVER stretching isolated ancient dots into a 2,000-year fake bar)
+ * - `sparseOutliers`: isolated ancient / multi-century sparse entries emitted as discrete points
+ * - `naturalGaps`: long blank stretches (> 120 days) between consecutive dense era clusters suitable for one-click Ω folding
  */
-export function extractWorldEraClusters(
+export function analyzeWorldEraStructure(
   loaded: LoadedPack,
   opts?: ExtractWorldEraClustersOptions,
-): WorldEraCluster[] {
+): WorldEraAnalysis {
   const filterWorld = typeof opts?.worldKey === 'string' && opts.worldKey.trim()
     ? opts.worldKey.trim()
     : null;
@@ -468,7 +746,9 @@ export function extractWorldEraClusters(
       ev,
     });
   }
-  if (items.length === 0) return [];
+  if (items.length === 0) {
+    return { clusters: [], sparseOutliers: [], naturalGaps: [] };
+  }
 
   items.sort((a, b) => a.lo - b.lo || a.origIdx - b.origIdx);
 
@@ -477,10 +757,98 @@ export function extractWorldEraClusters(
     : 8;
   const maxClusters = Math.max(1, Math.min(items.length, rawMax));
 
-  const segments: { start: number; end: number }[] = [{ start: 0, end: items.length - 1 }];
+  // Step 1: Split strictly across multi-decade / 10-year voids first so isolated ancient points
+  // (e.g. AD 1, AD 829, 1955) are NEVER glued to dense modern eras or to each other into a 2,000-year bar.
+  const coarseIslands: { start: number; end: number }[] = [];
+  let islandStart = 0;
+  for (let i = 0; i < items.length - 1; i++) {
+    if (items[i + 1].lo - items[i].lo >= TEN_YEARS_MINUTES) {
+      coarseIslands.push({ start: islandStart, end: i });
+      islandStart = i + 1;
+    }
+  }
+  coarseIslands.push({ start: islandStart, end: items.length - 1 });
 
+  // Step 2: Classify sparse outlier islands vs genuinely dense eras (only when pack has >= 6 dated events
+  // and at least one dense era remains, so small test packs keep full coverage).
+  const sparseOutliers: WorldSparseOutlier[] = [];
+  const denseSegments: { start: number; end: number }[] = [];
+  const islandIsSparse: boolean[] = coarseIslands.map((seg, idx) => {
+    if (items.length < 6 || coarseIslands.length <= 1) return false;
+    const cnt = seg.end - seg.start + 1;
+    const span = items[seg.end].lo - items[seg.start].lo;
+    const prevGap = idx > 0 ? items[seg.start].lo - items[coarseIslands[idx - 1].end].lo : Infinity;
+    const nextGap = idx + 1 < coarseIslands.length ? items[coarseIslands[idx + 1].start].lo - items[seg.end].lo : Infinity;
+    const nearestGap = Math.min(prevGap, nextGap);
+    if (cnt === 1 && nearestGap >= TEN_YEARS_MINUTES) return true;
+    if (span >= TEN_YEARS_MINUTES && (cnt <= 5 || span / Math.max(1, cnt - 1) >= 5 * YEAR_MINUTES)) return true;
+    if (cnt <= 3 && cnt / items.length <= 0.03 && nearestGap >= FIFTY_YEARS_MINUTES) return true;
+    if (cnt <= 2 && span < YEAR_MINUTES && nearestGap >= CENTURY_MINUTES && items.length >= 10) return true;
+    return false;
+  });
+
+  const hasAnyDense = islandIsSparse.some((s) => !s);
+  for (let idx = 0; idx < coarseIslands.length; idx++) {
+    const seg = coarseIslands[idx];
+    if (hasAnyDense && islandIsSparse[idx]) {
+      for (let k = seg.start; k <= seg.end; k++) {
+        const it = items[k];
+        sparseOutliers.push({
+          id: it.id,
+          title: it.ev.title.trim(),
+          tick: it.lo,
+          classification: it.ev.classification,
+        });
+      }
+    } else {
+      denseSegments.push({ start: seg.start, end: seg.end });
+    }
+  }
+
+  // Step 3: If denseSegments already exceed maxClusters, merge ONLY close pairs (< 10 years);
+  // never glue across a multi-century void! Any excess tiny islands beyond maxClusters become outliers.
+  const segments: { start: number; end: number }[] = [...denseSegments];
+  while (segments.length > maxClusters) {
+    let bestMergeIdx = -1;
+    let bestMergeGap = Infinity;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const gap = items[segments[i + 1].start].lo - items[segments[i].end].lo;
+      if (gap < TEN_YEARS_MINUTES && gap < bestMergeGap) {
+        bestMergeGap = gap;
+        bestMergeIdx = i;
+      }
+    }
+    if (bestMergeIdx >= 0) {
+      segments.splice(bestMergeIdx, 2, {
+        start: segments[bestMergeIdx].start,
+        end: segments[bestMergeIdx + 1].end,
+      });
+    } else {
+      // Cannot merge without bridging >= 10-year void; demote smallest-count island to sparseOutliers.
+      let minIdx = 0;
+      let minCount = Infinity;
+      for (let i = 0; i < segments.length; i++) {
+        const c = segments[i].end - segments[i].start + 1;
+        if (c < minCount) {
+          minCount = c;
+          minIdx = i;
+        }
+      }
+      const [dropped] = segments.splice(minIdx, 1);
+      for (let k = dropped.start; k <= dropped.end; k++) {
+        const it = items[k];
+        sparseOutliers.push({
+          id: it.id,
+          title: it.ev.title.trim(),
+          tick: it.lo,
+          classification: it.ev.classification,
+        });
+      }
+    }
+  }
+
+  // Step 4: Subdivide remaining dense clusters cleanly up to maxClusters.
   while (segments.length < maxClusters) {
-    // Pass 1: prioritize genuine multi-year or significant hiatus gaps across any cluster.
     let bestJumpSeg = -1;
     let bestJumpCut = -1;
     let bestJumpGap = -1;
@@ -517,7 +885,6 @@ export function extractWorldEraClusters(
       continue;
     }
 
-    // Pass 2: if a cluster still spans > 2 years, subdivide cleanly near natural breaks / temporal midpoint.
     let bestSpanSeg = -1;
     let bestSpanCut = -1;
     let bestSpanVal = -1;
@@ -553,7 +920,10 @@ export function extractWorldEraClusters(
     break;
   }
 
-  return segments.map((seg, idx) => {
+  // Re-sort sparseOutliers chronologically for deterministic UI rendering
+  sparseOutliers.sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const clusters: WorldEraCluster[] = segments.map((seg, idx) => {
     let bestItem = items[seg.start];
     let bestScore = clusterEventScore(loaded, bestItem.id, bestItem.ev);
     for (let i = seg.start + 1; i <= seg.end; i++) {
@@ -574,6 +944,32 @@ export function extractWorldEraClusters(
       repEventTick: bestItem.lo,
     };
   });
+
+  const naturalGaps: WorldNaturalGap[] = [];
+  for (let i = 0; i < clusters.length - 1; i++) {
+    const gap = clusters[i + 1].startTick - clusters[i].endTick;
+    if (gap > JUMP_GAP_STRONG_DAYS) {
+      naturalGaps.push({
+        startTick: clusters[i].endTick,
+        endTick: clusters[i + 1].startTick,
+        gapMinutes: gap,
+      });
+    }
+  }
+
+  return { clusters, sparseOutliers, naturalGaps };
+}
+
+/**
+ * Deterministically cluster a world pack's dated events into chronological era clusters (0 cost, 0 randomness).
+ * Skips synthetic convergence events and isolated ancient sparse outliers (preventing fake 2,000-year solid bars),
+ * picking one high-weight landmark event per cluster (`HARD > SOFT > FREE`, boosted by entities + edges).
+ */
+export function extractWorldEraClusters(
+  loaded: LoadedPack,
+  opts?: ExtractWorldEraClustersOptions,
+): WorldEraCluster[] {
+  return analyzeWorldEraStructure(loaded, opts).clusters;
 }
 
 export type DualTrackViewMode = 'focus_mainline' | 'full_span';
@@ -1247,6 +1643,8 @@ export function sanitizeConvergenceConfig(raw: unknown): ConvergenceConfig | und
     if (typeof w.packHash === 'string' && w.packHash.trim()) entry.packHash = w.packHash.trim();
     if (typeof w.packFile === 'string' && w.packFile.trim()) entry.packFile = w.packFile.trim();
     if (typeof w.timeRate === 'number' && Number.isFinite(w.timeRate) && w.timeRate > 0) entry.timeRate = w.timeRate;
+    const cleanWorldSegs = !isPrimary ? sanitizeTimeSegments(w.segments) : [];
+    if (cleanWorldSegs.length) entry.segments = cleanWorldSegs;
     if (typeof w.enteredAtTick === 'number' && Number.isFinite(w.enteredAtTick)) entry.enteredAtTick = Math.round(w.enteredAtTick);
     if (typeof w.enteredAtMessageId === 'string' && w.enteredAtMessageId.trim()) entry.enteredAtMessageId = w.enteredAtMessageId.trim();
     if (typeof w.splitAtTick === 'number' && Number.isFinite(w.splitAtTick)) entry.splitAtTick = Math.round(w.splitAtTick);
@@ -1326,13 +1724,14 @@ export function sanitizeConvergenceConfig(raw: unknown): ConvergenceConfig | und
     }
   }
 
-  // Enforce topology-dependent timeRate invariants on persisted configs (full_merge locked to 1x; others [0.1, 10]).
+  // Enforce topology-dependent timeRate & segment invariants on persisted configs:
+  // full_merge physically locks to 1x and strips all per-world segments; others clamp to [0.1, 10].
   for (const w of worlds) {
     if (w.isPrimary) {
       if (w.timeRate !== undefined) w.timeRate = 1;
+      delete w.segments;
       continue;
     }
-    if (w.timeRate === undefined) continue;
     const touching = links.filter((l) => l.toWorldKey === w.worldKey || l.fromWorldKey === w.worldKey);
     const topo: ConvergenceTopology = touching.some((l) => l.kind === 'full_merge')
       ? 'full_merge'
@@ -1341,7 +1740,12 @@ export function sanitizeConvergenceConfig(raw: unknown): ConvergenceConfig | und
         : touching.some((l) => l.kind === 'high_tier_leak')
           ? 'high_tier_leak'
           : 'bridge_portal';
-    w.timeRate = computeEffectiveTimeRate(topo, w.timeRate);
+    if (w.timeRate !== undefined) {
+      w.timeRate = computeEffectiveTimeRate(topo, w.timeRate);
+    }
+    if (topo === 'full_merge') {
+      delete w.segments;
+    }
   }
 
   let splitEvents: Record<string, Id> | undefined;
@@ -1355,11 +1759,18 @@ export function sanitizeConvergenceConfig(raw: unknown): ConvergenceConfig | und
     if (entries.length) splitEvents = Object.fromEntries(entries);
   }
 
+  const mainSegments = sanitizeTimeSegments(obj.mainSegments);
   const result: ConvergenceConfig = {
     version: 1,
     worlds,
     links,
   };
+  if (mainSegments.length) {
+    result.mainSegments = mainSegments;
+    if (typeof obj.segmentClockTick === 'number' && Number.isFinite(obj.segmentClockTick)) {
+      result.segmentClockTick = Math.round(obj.segmentClockTick);
+    }
+  }
   if (splitEvents) result.splitEvents = splitEvents;
   if (typeof obj.wovenAtTick === 'number' && Number.isFinite(obj.wovenAtTick)) {
     result.wovenAtTick = Math.round(obj.wovenAtTick);
@@ -1615,6 +2026,8 @@ export function weaveWorldPacks(
     offsetMinutes: number;
     timeRate: number;
     anchorPivot: number;
+    linkTopology: ConvergenceTopology;
+    segments: ConvergenceTimeSegment[];
     mainFrameId?: Id;
   }[] = [];
 
@@ -1733,6 +2146,8 @@ export function weaveWorldPacks(
       offsetMinutes,
       timeRate,
       anchorPivot: 0,
+      linkTopology: 'bridge_portal',
+      segments: [],
       mainFrameId,
     });
   }
@@ -1755,12 +2170,21 @@ export function weaveWorldPacks(
     if (!worldByKey.has(toKey)) return err(`/links/${i}/toWorldKey`, `Unknown toWorldKey "${toKey}"`);
   }
 
-  // Resolve effective timeRate & alignment pivot per world using validated link topologies.
-  // full_merge physically locks secondary timeRate to 1x; bridge_portal / high_tier_leak clamp to [0.1, 10].
+  // Resolve effective timeRate, segments & alignment pivot per world using validated link topologies.
+  // Physical redline: full_merge strictly locks secondary timeRate to 1x and disables all omega/rate segments;
+  // only bridge_portal / high_tier_leak activate segmented time mapping & local speeds.
+  const sanitizedMainSegments = sanitizeTimeSegments(opts?.mainSegments);
+  const segClockTick =
+    typeof opts?.clockTick === 'number' && Number.isFinite(opts.clockTick)
+      ? Math.round(opts.clockTick)
+      : toTick(primaryPack.coverage.start);
+
   for (const w of resolvedWorlds) {
     if (w.isPrimary) {
       w.timeRate = 1;
       w.anchorPivot = toTick(primaryPack.coverage.start);
+      w.linkTopology = 'bridge_portal';
+      w.segments = sanitizedMainSegments;
       continue;
     }
     const touchingLinks = inputLinks.filter((l) => {
@@ -1775,7 +2199,9 @@ export function weaveWorldPacks(
         : touchingLinks.some((l) => l.kind === 'high_tier_leak')
           ? 'high_tier_leak'
           : 'bridge_portal';
+    w.linkTopology = linkTopology;
     w.timeRate = computeEffectiveTimeRate(linkTopology, w.input.timeRate);
+    w.segments = linkTopology === 'full_merge' ? [] : sanitizeTimeSegments(w.input.segments);
     const primaryTargetLink =
       touchingLinks.find((l) => l.toWorldKey.trim() === w.worldKey) ?? touchingLinks[0];
     const mergeAtTick = primaryTargetLink ? Math.round(primaryTargetLink.atTick) : w.input.enteredAtTick;
@@ -1821,9 +2247,18 @@ export function weaveWorldPacks(
     const wk = w.worldKey;
     const isP = w.isPrimary;
     const offset = w.offsetMinutes;
+    const hasMainSegs = sanitizedMainSegments.length > 0;
+    const hasSubSegs = !isP && w.segments.length > 0;
+    const anchorStage = hasMainSegs ? mainToStage(w.anchorPivot, sanitizedMainSegments, segClockTick) : w.anchorPivot;
+    const anchorSubOrig = w.anchorPivot - offset;
+    const anchorSubVirt = hasSubSegs ? realToVirtTick(anchorSubOrig, w.segments, w.timeRate) : anchorSubOrig;
     const mapTick = isP
-      ? (t: number) => t
-      : (t: number) => mapSecondaryTick(t, offset, w.anchorPivot, w.timeRate);
+      ? (hasMainSegs ? (t: number) => Math.round(mainToStage(t, sanitizedMainSegments, segClockTick)) : (t: number) => t)
+      : (!hasMainSegs && !hasSubSegs)
+        ? (t: number) => mapSecondaryTick(t, offset, w.anchorPivot, w.timeRate)
+        : w.linkTopology === 'full_merge'
+          ? (t: number) => Math.round(mainToStage(t + offset, sanitizedMainSegments, segClockTick))
+          : (t: number) => Math.round(subToStage(t, w.segments, w.timeRate, anchorStage, anchorSubVirt));
 
     allCoverageStarts.push(mapTick(toTick(pack.coverage.start)));
     allCoverageEnds.push(mapTick(toTick(pack.coverage.end)));
@@ -2696,6 +3131,9 @@ export function weaveWorldPacks(
       calendarAlign: w.calendarAlign,
       offsetMinutes: w.offsetMinutes,
       timeRate: w.timeRate,
+      ...(!w.isPrimary && w.linkTopology !== 'full_merge' && w.segments.length
+        ? { segments: w.segments.map((seg) => ({ ...seg })) }
+        : {}),
       ...(typeof w.input.enteredAtTick === 'number' && Number.isFinite(w.input.enteredAtTick)
         ? { enteredAtTick: Math.round(w.input.enteredAtTick) }
         : {}),
@@ -2710,6 +3148,12 @@ export function weaveWorldPacks(
       eventCount: w.input.pack.events.length,
     })),
     links: configLinks,
+    ...(sanitizedMainSegments.length
+      ? {
+          mainSegments: sanitizedMainSegments.map((seg) => ({ ...seg })),
+          segmentClockTick: segClockTick,
+        }
+      : {}),
     ...(Object.keys(splitEvents).length ? { splitEvents } : {}),
   };
 
