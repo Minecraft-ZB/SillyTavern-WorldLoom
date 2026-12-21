@@ -105358,6 +105358,334 @@ var Mirror = class {
   }
 };
 
+// src/hosts/sillytavern/auto-hide.ts
+var DEFAULT_AUTO_HIDE_KEEP_FLOORS = 6;
+function normalizeAutoHideKeepFloors(raw2) {
+  if (raw2 === "" || raw2 === null || raw2 === void 0) return DEFAULT_AUTO_HIDE_KEEP_FLOORS;
+  const n = typeof raw2 === "number" ? raw2 : Number(String(raw2).trim());
+  if (!Number.isFinite(n)) return DEFAULT_AUTO_HIDE_KEEP_FLOORS;
+  return Math.max(0, Math.floor(n));
+}
+function collectArchivedIndices(chat, campaign) {
+  const archivedIndices = /* @__PURE__ */ new Set();
+  let archivedBoundary = -1;
+  if (!campaign || !Array.isArray(chat) || chat.length === 0) {
+    return { archivedIndices, archivedBoundary };
+  }
+  const manifest = Array.isArray(campaign.manifest) ? campaign.manifest : [];
+  if (manifest.length === 0) return { archivedIndices, archivedBoundary };
+  const baselineSkip = new Set(campaign.binding?.takeoverBaselineIds ?? []);
+  const archivedMids = /* @__PURE__ */ new Set();
+  for (const entry2 of manifest) {
+    if (!entry2 || typeof entry2.messageId !== "string" || !entry2.messageId) continue;
+    if (entry2.role === "system") continue;
+    if (baselineSkip.has(entry2.messageId)) continue;
+    archivedMids.add(entry2.messageId);
+  }
+  if (archivedMids.size === 0) return { archivedIndices, archivedBoundary };
+  const claimedMids = /* @__PURE__ */ new Set();
+  for (let i = 0; i < chat.length; i++) {
+    const mid = chat[i]?.extra?.[NS]?.mid;
+    if (typeof mid === "string" && mid) claimedMids.add(mid);
+  }
+  for (let i = 0; i < chat.length; i++) {
+    const m = chat[i];
+    if (!m || isGenuineSystem(m)) continue;
+    const mid = m?.extra?.[NS]?.mid;
+    let matched = false;
+    if (typeof mid === "string" && mid) {
+      matched = archivedMids.has(mid);
+    } else if (i < manifest.length) {
+      const posEntry = manifest[i];
+      if (posEntry && posEntry.role !== "system" && typeof posEntry.messageId === "string" && archivedMids.has(posEntry.messageId) && !claimedMids.has(posEntry.messageId)) {
+        matched = true;
+      }
+    }
+    if (matched) {
+      archivedIndices.add(i);
+      if (i > archivedBoundary) archivedBoundary = i;
+    }
+  }
+  return { archivedIndices, archivedBoundary };
+}
+function computeAutoHidePlan(chat, campaign, keepVisibleCount = DEFAULT_AUTO_HIDE_KEEP_FLOORS) {
+  const keep = normalizeAutoHideKeepFloors(keepVisibleCount);
+  if (!campaign || campaign.enabled !== true || !Array.isArray(chat) || chat.length === 0) {
+    return {
+      active: false,
+      archivedBoundary: -1,
+      hiddenThrough: -1,
+      latestUserIndex: -1,
+      keepVisibleCount: keep,
+      toHide: [],
+      toUnhide: []
+    };
+  }
+  const { archivedIndices, archivedBoundary } = collectArchivedIndices(chat, campaign);
+  let latestUserIndex = -1;
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const m = chat[i];
+    if (m && m.is_user === true && !isGenuineSystem(m)) {
+      latestUserIndex = i;
+      break;
+    }
+  }
+  const hiddenThrough = archivedBoundary < 0 ? -1 : Math.max(-1, Math.min(archivedBoundary, chat.length - 1) - keep);
+  const toHide = [];
+  const toUnhide = [];
+  for (let i = 0; i < chat.length; i++) {
+    const m = chat[i];
+    if (!m || isGenuineSystem(m)) continue;
+    const isArchived = archivedIndices.has(i);
+    const wasAutoHidden = Boolean(m?.extra?.[NS]?.autoHidden);
+    if (isArchived && i <= hiddenThrough && i !== latestUserIndex) {
+      if (!m.is_system) toHide.push(i);
+    } else if (isArchived || wasAutoHidden) {
+      if (m.is_system === true) toUnhide.push(i);
+    }
+  }
+  return {
+    active: true,
+    archivedBoundary,
+    hiddenThrough,
+    latestUserIndex,
+    keepVisibleCount: keep,
+    toHide,
+    toUnhide
+  };
+}
+function computeUnbindRestoreIndices(chat, campaign) {
+  if (!Array.isArray(chat) || chat.length === 0) return [];
+  const { archivedIndices } = collectArchivedIndices(chat, campaign);
+  const out = [];
+  for (let i = 0; i < chat.length; i++) {
+    const m = chat[i];
+    if (!m || m.is_system !== true || isGenuineSystem(m)) continue;
+    const wasAutoHidden = Boolean(m?.extra?.[NS]?.autoHidden);
+    if (wasAutoHidden || archivedIndices.has(i)) {
+      out.push(i);
+    }
+  }
+  return out;
+}
+function groupContiguousRanges(indices) {
+  if (!indices.length) return [];
+  const sorted = [...indices].sort((a, b) => a - b);
+  const ranges2 = [];
+  let start2 = sorted[0];
+  let end = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i];
+    if (cur === end) continue;
+    if (cur === end + 1) {
+      end = cur;
+    } else {
+      ranges2.push([start2, end]);
+      start2 = cur;
+      end = cur;
+    }
+  }
+  ranges2.push([start2, end]);
+  return ranges2;
+}
+function syncMesDomFlag(index, hidden2) {
+  if (typeof document === "undefined") return;
+  try {
+    const el = document.querySelector(`#chat .mes[mesid="${index}"], .mes[mesid="${index}"]`);
+    if (el) el.setAttribute("is_system", hidden2 ? "true" : "false");
+  } catch {
+  }
+}
+var chatsModuleLoaded = false;
+var nativeHideRange = null;
+async function resolveNativeHideRange() {
+  try {
+    const c = ctx();
+    if (typeof c?.hideChatMessageRange === "function") {
+      return c.hideChatMessageRange;
+    }
+  } catch {
+  }
+  if (chatsModuleLoaded) return nativeHideRange;
+  chatsModuleLoaded = true;
+  if (typeof window === "undefined" || typeof location === "undefined" || !/^https?:$/i.test(location.protocol || "")) {
+    return null;
+  }
+  try {
+    const url = "/scripts/chats.js";
+    const mod = await import(
+      /* @vite-ignore */
+      url
+    );
+    if (typeof mod?.hideChatMessageRange === "function") {
+      nativeHideRange = mod.hideChatMessageRange;
+    }
+  } catch {
+    nativeHideRange = null;
+  }
+  return nativeHideRange;
+}
+async function syncAutoHide(opts) {
+  const emptyPlan = computeAutoHidePlan([], null, opts.keepVisibleCount);
+  let c;
+  try {
+    c = ctx();
+  } catch {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
+  }
+  if (!opts.host.chatId() || opts.host.isGroup()) {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
+  }
+  if (!opts.allowWhileBusy && opts.engine?.isBusy?.()) {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
+  }
+  const chat = Array.isArray(c?.chat) ? c.chat : [];
+  const camp = opts.engine?.campaign?.() ?? opts.host.getCampaign();
+  const plan3 = computeAutoHidePlan(chat, camp, opts.keepVisibleCount);
+  if (!plan3.active) {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: plan3 };
+  }
+  if (plan3.toHide.length === 0 && plan3.toUnhide.length === 0) {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: plan3 };
+  }
+  for (const idx of plan3.toHide) {
+    const m = chat[idx];
+    if (!m) continue;
+    if (!m.extra || typeof m.extra !== "object") m.extra = {};
+    if (!m.extra[NS] || typeof m.extra[NS] !== "object") m.extra[NS] = {};
+    m.extra[NS].autoHidden = true;
+  }
+  for (const idx of plan3.toUnhide) {
+    const m = chat[idx];
+    if (m?.extra?.[NS] && typeof m.extra[NS] === "object") {
+      delete m.extra[NS].autoHidden;
+    }
+  }
+  const hideRange = await resolveNativeHideRange();
+  let usedNative = false;
+  if (hideRange && !opts.skipSave) {
+    try {
+      for (const [start2, end] of groupContiguousRanges(plan3.toHide)) {
+        await hideRange(start2, end, false);
+      }
+      for (const [start2, end] of groupContiguousRanges(plan3.toUnhide)) {
+        await hideRange(start2, end, true);
+      }
+      usedNative = true;
+    } catch {
+      usedNative = false;
+    }
+  }
+  for (const idx of plan3.toHide) {
+    const m = chat[idx];
+    if (m && !isGenuineSystem(m)) m.is_system = true;
+    syncMesDomFlag(idx, true);
+  }
+  for (const idx of plan3.toUnhide) {
+    const m = chat[idx];
+    if (m && !isGenuineSystem(m)) m.is_system = false;
+    syncMesDomFlag(idx, false);
+  }
+  if (!opts.skipSave && !usedNative) {
+    try {
+      if (typeof c?.saveChatDebounced === "function") {
+        c.saveChatDebounced();
+      } else if (typeof c?.saveChat === "function") {
+        void Promise.resolve(c.saveChat()).catch(() => void 0);
+      }
+    } catch {
+    }
+  }
+  return {
+    changed: true,
+    hiddenCount: plan3.toHide.length,
+    unhiddenCount: plan3.toUnhide.length,
+    plan: plan3
+  };
+}
+function restoreAutoHideOnUnbind(opts) {
+  let c;
+  try {
+    c = ctx();
+  } catch {
+    return [];
+  }
+  const chat = Array.isArray(c?.chat) ? c.chat : [];
+  const indices = computeUnbindRestoreIndices(chat, opts.campaign);
+  if (!indices.length) return [];
+  for (const idx of indices) {
+    const m = chat[idx];
+    if (!m || isGenuineSystem(m)) continue;
+    m.is_system = false;
+    if (m.extra?.[NS] && typeof m.extra[NS] === "object") {
+      delete m.extra[NS].autoHidden;
+    }
+    syncMesDomFlag(idx, false);
+  }
+  if (opts.save !== false) {
+    try {
+      if (typeof c?.saveChatDebounced === "function") c.saveChatDebounced();
+      else if (typeof c?.saveChat === "function") void Promise.resolve(c.saveChat()).catch(() => void 0);
+    } catch {
+    }
+  }
+  return indices;
+}
+function syncAutoHideDomOnly() {
+  if (typeof document === "undefined") return;
+  let c;
+  try {
+    c = ctx();
+  } catch {
+    return;
+  }
+  const chat = Array.isArray(c?.chat) ? c.chat : [];
+  for (let i = 0; i < chat.length; i++) {
+    const m = chat[i];
+    if (!m || isGenuineSystem(m)) continue;
+    if (m.extra?.[NS]?.autoHidden) {
+      syncMesDomFlag(i, Boolean(m.is_system));
+    }
+  }
+}
+var syncInFlight = false;
+var syncPendingArgs = null;
+var syncTimer = null;
+async function drainAutoHideQueue() {
+  if (syncInFlight || !syncPendingArgs) return;
+  const args = syncPendingArgs;
+  syncPendingArgs = null;
+  syncInFlight = true;
+  try {
+    await syncAutoHide({
+      host: args.host,
+      engine: args.engine,
+      keepVisibleCount: args.getKeepCount(),
+      allowWhileBusy: args.allowWhileBusy
+    });
+  } catch {
+  } finally {
+    syncInFlight = false;
+    if (syncPendingArgs) void drainAutoHideQueue();
+  }
+}
+function scheduleAutoHideSync(host2, engine2, getKeepCount, opts) {
+  syncPendingArgs = { host: host2, engine: engine2, getKeepCount, allowWhileBusy: opts?.allowWhileBusy };
+  if (opts?.immediate) {
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+    void drainAutoHideQueue();
+    return;
+  }
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    void drainAutoHideQueue();
+  }, 80);
+}
+
 // src/hosts/sillytavern/settings.ts
 var ST_DEFAULTS = {
   ...DEFAULT_SETTINGS,
@@ -105375,7 +105703,8 @@ var ST_DEFAULTS = {
   mindProfileId: "",
   copilotProfileId: "",
   showBarWhenUnbound: false,
-  livingMode: LIVING_MODE_DEFAULT
+  livingMode: LIVING_MODE_DEFAULT,
+  autoHideKeepFloors: DEFAULT_AUTO_HIDE_KEEP_FLOORS
 };
 function accountSettings(es) {
   const saved = es.canonEngine ??= {};
@@ -105388,6 +105717,7 @@ function accountSettings(es) {
     else saved.taskPrePrompt = normalizeTaskPrePrompt(saved.taskPrePrompt);
   }
   saved.livingMode = normalizeLivingMode(saved.livingMode);
+  saved.autoHideKeepFloors = normalizeAutoHideKeepFloors(saved.autoHideKeepFloors);
   return saved;
 }
 function migrateSettings(s) {
@@ -110540,7 +110870,7 @@ function renderDbStatus() {
   const modeLabel = formatDbModeLabel(serverDbMode);
   return modeLabel && dbStatus.startsWith("PostgreSQL \u5DF2\u6838\u5BF9") ? `${dbStatus} \xB7 ${modeLabel}` : dbStatus;
 }
-var syncTimer;
+var syncTimer2;
 var syncedRevision;
 var unsynced;
 function syncWarningFor(c) {
@@ -110565,7 +110895,7 @@ function sourceMoved() {
   unsynced = void 0;
   syncedRevision = void 0;
   if (latest?.mode === "probe") inflight?.abort();
-  clearTimeout(syncTimer);
+  clearTimeout(syncTimer2);
   if (!inflight) {
     latest = void 0;
     activePlan = void 0;
@@ -110610,7 +110940,7 @@ function leaveCheckpoint() {
   center = void 0;
   syncing = void 0;
   generation++;
-  clearTimeout(syncTimer);
+  clearTimeout(syncTimer2);
   syncedRevision = void 0;
   enabled = true;
   connection = "";
@@ -110663,7 +110993,7 @@ async function syncSavedIndex(host2, c, work) {
   const epoch3 = generation, revision = c.revision, started = Date.now(), id2 = "sync-" + started;
   const own2 = work ? void 0 : monitorCenter(host2)?.begin({ id: id2, op: "db_sync", started, revision, messages: c.manifest.length, pack: c.packVersion });
   const done = (work ?? own2)?.begin("db_sync");
-  clearTimeout(syncTimer);
+  clearTimeout(syncTimer2);
   syncing = id2;
   dbStatus = "\u6B63\u5728\u6838\u5BF9\u6570\u636E\u5E93\u7D22\u5F15 \xB7 \u7248\u672C " + revision;
   try {
@@ -110690,9 +111020,9 @@ async function syncSavedIndex(host2, c, work) {
 }
 function scheduleSync(host2, engine2) {
   if (syncing || !matches(host2) || engine2.isBusy() || !engine2.current || host2.getCampaign()?.revision === syncedRevision) return;
-  clearTimeout(syncTimer);
+  clearTimeout(syncTimer2);
   const epoch3 = generation;
-  syncTimer = setTimeout(async () => {
+  syncTimer2 = setTimeout(async () => {
     if (epoch3 !== generation || !matches(host2) || engine2.isBusy()) return;
     const c = host2.getCampaign();
     if (c && !syncing && c.revision !== syncedRevision) await syncSavedIndex(host2, c);
@@ -110995,7 +111325,7 @@ function installCheckpoint(host2, engine2) {
       }
       const done = rec.begin("db_sync");
       syncing = start2.id;
-      clearTimeout(syncTimer);
+      clearTimeout(syncTimer2);
       void lookup(host2, []).then(() => done("ok", dbStatus)).catch((e) => {
         if (epoch3 === generation) dbStatus = "\u6570\u636E\u5E93\u6682\u672A\u5BF9\u9F50 \xB7 \u81EA\u52A8\u4FDD\u7559\u539F\u4E0A\u4E0B\u6587";
         done("fallback", dbError(e) + "\uFF0C\u804A\u5929\u5DF2\u4FDD\u5B58\u3002\u4E0B\u6B21\u68C0\u7D22\u5C06\u91CD\u65B0\u6838\u5BF9\u3002");
@@ -153109,7 +153439,12 @@ function renderSettingsBodyHtml() {
     "",
     `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc30(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
     esc30(anchorPolicyDesc(defAnchorPolicy))
-  ) + livingModeFieldHtml(defLivingMode, settingsEn, false) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc30(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc30(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
+  ) + livingModeFieldHtml(defLivingMode, settingsEn, false) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(
+    settingsEn ? "Recent original floors kept visible after auto-hide" : "\u81EA\u52A8\u9690\u85CF\u65E7\u697C\u540E\u4FDD\u7559\u7684\u6700\u8FD1\u539F\u6587\u697C\u5C42\u6570",
+    "",
+    `<input type="number" class="text_pole canon-small" data-set="autoHideKeepFloors" min="0" step="1" value="${normalizeAutoHideKeepFloors(s.autoHideKeepFloors)}" aria-label="${settingsEn ? "Recent original floors kept visible after auto-hide" : "\u81EA\u52A8\u9690\u85CF\u65E7\u697C\u540E\u4FDD\u7559\u7684\u6700\u8FD1\u539F\u6587\u697C\u5C42\u6570"}">`,
+    settingsEn ? "Enabled chats automatically hide earlier archived floors with SillyTavern\u2019s native eye toggle (earlier memory is handled by WorldLoom\u2019s ledger & vector recall). Raise this number to keep more or all floors visible (default 6, no upper limit)." : "\u5DF2\u542F\u7528\u672C\u5C40\u65F6\u81EA\u52A8\u7528\u9152\u9986\u539F\u751F\u5C0F\u773C\u775B\u9690\u85CF\u66F4\u65E9\u7684\u5DF2\u5F52\u6863\u697C\u5C42\uFF08\u66F4\u65E9\u8BB0\u5FC6\u7531\u4E16\u754C\u7EC7\u673A\u8D26\u672C\u4E0E\u5411\u91CF\u53EC\u56DE\u63A5\u7BA1\uFF09\uFF1B\u60F3\u4FDD\u7559\u66F4\u591A\u6216\u5168\u90E8\u663E\u793A\u65F6\u8C03\u5927\u6570\u5B57\u5373\u53EF\uFF08\u9ED8\u8BA4 6\uFF0C\u4E0D\u8BBE\u4E0A\u9650\uFF09\u3002"
+  ) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc30(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc30(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
   out.push(sectionCard("cpTitle", "cpCardTip", copilotFields()));
   category("\u4EBA\u7269\u4E0E\u5267\u60C5", "Characters & story");
   out.push(sectionCard("secPersona", "", check2("ignorePersonaSections", !!s.ignorePersonaSections, t("ignorePersonaSections"), "ignorePersonaSectionsTip") + check2("quietDayJobs", s.quietDayJobs !== false, t("quietDayJobs"), "quietDayJobsTip") + check2("dangers", s.dangers !== false, t("hoDangers"), "hoDangersTip")));
@@ -153544,16 +153879,23 @@ async function onSettingsClick(ev) {
       toggleInspector(true);
     } else if (act === "rebuild") {
       await E.reconcile("manual_rebuild");
+      scheduleAutoHideSync(H2, E, () => getSettings().autoHideKeepFloors);
       toast("info", "OK");
-    } else if (act === "retry") await E.retry();
-    else if (act === "export") {
+    } else if (act === "retry") {
+      await E.retry();
+      scheduleAutoHideSync(H2, E, () => getSettings().autoHideKeepFloors);
+    } else if (act === "export") {
       if (!await confirmDialog(t("backupWarning"), "\u5BFC\u51FA\u5907\u4EFD")) return;
       download2(`canon-backup-${(H2.chatId() || "chat").replace(/[^\w.-]+/g, "_")}.json`, E.exportBackup());
     } else if (act === "toggle") {
       const c = E.campaign();
-      if (c) await E.setEnabled(!c.enabled);
+      if (c) {
+        await E.setEnabled(!c.enabled);
+        if (E.campaign()?.enabled) scheduleAutoHideSync(H2, E, () => getSettings().autoHideKeepFloors);
+      }
     } else if (act === "unbind") {
       if (!await confirmDialog(t("unbind") + "?", t("unbind"))) return;
+      restoreAutoHideOnUnbind({ campaign: E.campaign(), save: false });
       H2.setCampaign(null);
       await H2.save();
     }
@@ -153623,13 +153965,17 @@ async function onSettingsChange(ev) {
     refreshUi();
     return;
   }
-  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : key2 === "livingMode" ? normalizeLivingMode(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
+  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : key2 === "livingMode" ? normalizeLivingMode(tgt.value) : key2 === "autoHideKeepFloors" ? normalizeAutoHideKeepFloors(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
+  if (key2 === "autoHideKeepFloors") tgt.value = String(s.autoHideKeepFloors);
   if (key2 === "livingMode" && s.livingMode !== "natural") void clearLivingPrompt();
   if (key2 === "uiLang") setLang(tgt.value === "en" ? "en" : "zh");
   if (key2 === "notifyDone" && tgt.checked) primeNotifications();
   applyLocal(E, H2, s);
   if (E.settings) E.settings.hardAnchorPolicy = normalizeHardAnchorPolicy2(s.hardAnchorPolicy);
   ctx().saveSettingsDebounced?.();
+  if (key2 === "autoHideKeepFloors" && E.campaign()?.enabled) {
+    scheduleAutoHideSync(H2, E, () => getSettings().autoHideKeepFloors, { immediate: true });
+  }
   if (key2 === "ignoreFirstMessage" && E.campaign()) {
     E.sourceChanged("settings");
     void E.reconcile("ignore_first_message").catch(() => {
@@ -153712,7 +154058,7 @@ function modal(html, opts) {
   };
   el.addEventListener("keydown", onKey);
   el.addEventListener("click", (ev) => {
-    if (ev.target === el || ev.target.closest?.("[data-close]")) {
+    if (ev.target === el || ev.target.closest?.("[data-close], [data-modal-x]")) {
       requestDismiss();
     }
   });
@@ -153769,6 +154115,54 @@ function closeTopLayerSetupDialogs() {
   }
   closeWorldConvergenceModal();
 }
+function formatBindDuration(ms, lang2 = "zh") {
+  const sec3 = Math.max(0, Math.round(ms / 1e3));
+  if (lang2 === "en") {
+    if (sec3 < 60) return `${sec3}s`;
+    const mins2 = Math.floor(sec3 / 60);
+    const rem2 = sec3 % 60;
+    return rem2 > 0 ? `${mins2}m ${rem2}s` : `${mins2}m`;
+  }
+  if (sec3 < 60) return `${sec3} \u79D2`;
+  const mins = Math.floor(sec3 / 60);
+  const rem = sec3 % 60;
+  return rem > 0 ? `${mins} \u5206 ${rem} \u79D2` : `${mins} \u5206\u949F`;
+}
+function renderBindBackfillProgressHtml(progress, opts) {
+  const isEn3 = opts.lang === "en";
+  const elapsedText = formatBindDuration(opts.elapsedMs, opts.lang);
+  if (!progress) {
+    const headline2 = isEn3 ? "Preparing legacy backfill\u2026 (click \xD7, Cancel & Stop, or press Esc anytime to abort)" : "\u6B63\u5728\u51C6\u5907\u8865\u8BFB\u65E7\u5B58\u6863\uFF08\u53EF\u968F\u65F6\u70B9\u53F3\u4E0A\u89D2 \xD7\u3001\u53D6\u6D88\u5E76\u505C\u6B62\u6216\u6309 Esc \u4E2D\u6B62\uFF09\u2026";
+    const meta = isEn3 ? `Elapsed ${elapsedText}` : `\u5DF2\u8017\u65F6 ${elapsedText}`;
+    return `<div class="ce-bind-progress is-indeterminate" data-bind-progress>
+      <div class="ce-bind-prog-head"><span class="ce-bind-prog-title">${esc30(headline2)}</span><span class="ce-bind-prog-pct">0%</span></div>
+      <div class="ce-bind-prog-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ce-bind-prog-fill" style="width:0%"></div></div>
+      <div class="ce-bind-prog-meta">${esc30(meta)}</div>
+    </div>`;
+  }
+  const pct = Math.min(100, Math.max(0, Math.round(progress.percent)));
+  const cpEvery = Math.max(1, Math.round(progress.checkpointEvery || 10));
+  const headline = isEn3 ? `Backfilling legacy save: ${progress.current} / ${progress.total} (${pct}%) \xB7 Auto-saves every ${cpEvery}, safe to cancel` : `\u6B63\u5728\u8865\u8BFB\u65E7\u5B58\u6863\uFF1A\u7B2C ${progress.current} / ${progress.total} \u6761\uFF08${pct}%\uFF09\xB7 \u6BCF ${cpEvery} \u697C\u81EA\u52A8\u5B58\u76D8\uFF0C\u4E2D\u9014\u53D6\u6D88\u4E0D\u4E22\u8FDB\u5EA6`;
+  const roleLabel = isEn3 ? progress.role === "user" ? "Player" : "GM" : progress.role === "user" ? "\u73A9\u5BB6\u6D88\u606F" : "AI \u56DE\u590D";
+  const parts2 = [];
+  if (progress.floor != null && progress.totalFloors != null) {
+    parts2.push(isEn3 ? `Floor #${progress.floor} / ${progress.totalFloors}` : `\u539F\u7B2C #${progress.floor} / ${progress.totalFloors} \u697C`);
+  }
+  parts2.push(roleLabel);
+  if (progress.task) parts2.push(progress.task);
+  parts2.push(isEn3 ? `Elapsed ${elapsedText}` : `\u5DF2\u8017\u65F6 ${elapsedText}`);
+  const sampleCount = Math.max(0, Math.floor(opts.completedSamples));
+  const remaining = Math.max(0, progress.total - progress.current);
+  if (sampleCount >= 3 && remaining > 0 && opts.elapsedMs >= 500) {
+    const etaMs = Math.round(opts.elapsedMs / sampleCount * remaining);
+    parts2.push(isEn3 ? `ETA ~${formatBindDuration(etaMs, "en")}` : `\u9884\u8BA1\u5269\u4F59\u7EA6 ${formatBindDuration(etaMs, "zh")}`);
+  }
+  return `<div class="ce-bind-progress" data-bind-progress data-bind-current="${progress.current}" data-bind-total="${progress.total}" data-bind-percent="${pct}">
+    <div class="ce-bind-prog-head"><span class="ce-bind-prog-title">${esc30(headline)}</span><span class="ce-bind-prog-pct">${pct}%</span></div>
+    <div class="ce-bind-prog-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc30(headline)}"><div class="ce-bind-prog-fill" style="width:${pct}%"></div></div>
+    <div class="ce-bind-prog-meta">${esc30(parts2.join(" \xB7 "))}</div>
+  </div>`;
+}
 function openBindWizard(text2, bindOpts) {
   guide?.cancel();
   closeTopLayerSetupDialogs();
@@ -153778,6 +154172,7 @@ function openBindWizard(text2, bindOpts) {
   const existing = chatLen > 1;
   const showTakeover = shouldShowTakeoverScope(chatLen);
   const isEn3 = getLang() === "en";
+  const modalHeader = (titleText) => `<div class="canon-modal-head"><h3>${titleText}</h3><button type="button" class="canon-modal-x" data-modal-x aria-label="${isEn3 ? "Close" : "\u5173\u95ED"}" title="${isEn3 ? "Close (Esc)" : "\u5173\u95ED\uFF08Esc\uFF09"}">${symbol("close")}</button></div>`;
   const maxRecent = Math.max(1, chatLen - 1);
   const defaultRecent = Math.min(20, maxRecent);
   const fullEst = estimateLegacyBackfillCalls(chatLen);
@@ -153804,7 +154199,8 @@ function openBindWizard(text2, bindOpts) {
   };
   const horae = H2.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
-    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc30(e.path)}</code> ${esc30(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
+    const errEl = modal(`${modalHeader(t("wizardTitle"))}<div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc30(e.path)}</code> ${esc30(e.message)}</li>`).join("")}</ul><div class="canon-row"><button type="button" class="menu_button" data-close>${t("close")}</button></div>`);
+    errEl.id = "ce-binding";
     return;
   }
   const S = p.summary;
@@ -153890,14 +154286,37 @@ function openBindWizard(text2, bindOpts) {
   const showInitialWp = !!wpBase && (initialReg.profiles.length > 0 || initialActiveWpId !== DEFAULT_WORLD_PROFILE_ID);
   let bindingInFlight = false;
   let userCancelled = false;
+  let unsubBackfill = null;
+  let elapsedTimer = null;
+  let lastObservedProgress;
+  const stopBackfillTracking = () => {
+    if (unsubBackfill) {
+      try {
+        unsubBackfill();
+      } catch {
+      }
+      unsubBackfill = null;
+    }
+    if (elapsedTimer) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+    }
+    lastObservedProgress = void 0;
+  };
+  let el = null;
   const cancelInFlightBinding = () => {
+    stopBackfillTracking();
     if (!bindingInFlight || userCancelled) return;
     userCancelled = true;
     bindingInFlight = false;
+    const statusBox = el?.querySelector(".canon-wizard-status");
+    const cancelMsg = isEn3 ? "Binding cancelled. Any checkpointed progress has been kept." : "\u5DF2\u4E2D\u6B62\u7ED1\u5B9A\uFF0C\u5DF2\u5B8C\u6210\u81EA\u52A8\u5B58\u76D8\u7684\u8FDB\u5EA6\u5DF2\u4FDD\u7559\u3002";
+    if (statusBox) statusBox.innerHTML = `<div class="canon-note warn">${esc30(cancelMsg)}</div>`;
     try {
       E.cancel();
     } catch {
     }
+    toast("info", cancelMsg);
     refreshUi();
   };
   const takeoverBoxHtml = showTakeover ? `<fieldset class="ce-takeover-box">
@@ -153939,7 +154358,7 @@ function openBindWizard(text2, bindOpts) {
   const initialNoticeClass = showTakeover ? "canon-note canon-bind-notice is-safe" : "canon-note warn canon-bind-notice";
   const initialNoticeText = showTakeover ? renderTakeoverNotice("latest", defaultRecent) : `${intendedChat} \xB7 ${chatLen} \u6761\u6D88\u606F\u3002\u786E\u8BA4\u540E\u4F1A\u5199\u5165\u672C\u5C40\u3002${existing ? "\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\uFF0C\u5C06\u5148\u8BA9\u6A21\u578B\u8BFB\u53D6\u4EBA\u8BBE\uFF0C\u518D\u5206\u6790\u65E7\u6D88\u606F\uFF0C\u53EF\u80FD\u4EA7\u751F\u591A\u6B21\u6A21\u578B\u8D39\u7528\u3002" : ""}\u5F00\u5C40\u65F6\u95F4\u6309\u7B2C\u4E00\u6BB5\u5267\u60C5\u586B\u5199\u3002`;
   const convBanner = bindOpts?.convergence && bindOpts.convergence.worlds.length > 1 ? `<div class="canon-note">${esc30(isEn3 ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}. Worlds stay isolated before convergence.` : `\u591A\u4E16\u754C\u5408\u5305\uFF08\u5171 ${bindOpts.convergence.worlds.length} \u4E2A\u4E16\u754C\uFF09\uFF1A${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}\uFF1B\u6C47\u6D41\u524D\u5404\u81EA\u72EC\u7ACB\uFF0C\u4E0D\u4E32\u53F0\u3002`)}</div>` : "";
-  const el = modal(`<h3>${t("wizardTitle")}</h3>
+  el = modal(`${modalHeader(t("wizardTitle"))}
     <div><b>${esc30(S.title)}</b> v${esc30(S.version)} <small>(${esc30(S.packId)}, ${esc30(S.hash.slice(0, 12))})</small></div>
     <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc30(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
     ${convBanner}
@@ -154158,7 +154577,41 @@ function openBindWizard(text2, bindOpts) {
       syncTakeoverUi();
       if (confirmBtn) confirmBtn.disabled = true;
       if (closeBtn) closeBtn.textContent = stopLabel;
-      status2.textContent = showTakeover && selectedScope === "latest" ? isEn3 ? "Recording baseline (0 backfill calls)\u2026" : "\u6B63\u5728\u5199\u5165\u57FA\u7EBF\u5E76\u5B8C\u6210\u7ED1\u5B9A\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u2026" : t("rebuilding");
+      const isZeroBackfill = showTakeover && selectedScope === "latest";
+      const backfillStartedAt = Date.now();
+      let firstObservedCurrent = null;
+      let completedSamples = 0;
+      const paintProgress = (bp) => {
+        if (!bindingInFlight || userCancelled || !el?.isConnected) return;
+        if (isZeroBackfill && !bp) {
+          status2.innerHTML = `<div class="canon-note">${esc30(isEn3 ? "Recording baseline (0 backfill calls)\u2026" : "\u6B63\u5728\u5199\u5165\u57FA\u7EBF\u5E76\u5B8C\u6210\u7ED1\u5B9A\uFF080 \u5386\u53F2\u56DE\u586B\u8C03\u7528\uFF09\u2026")}</div>`;
+          return;
+        }
+        if (bp) {
+          if (firstObservedCurrent === null) firstObservedCurrent = Math.max(0, bp.current - 1);
+          completedSamples = Math.max(completedSamples, Math.max(bp.current, bp.current - firstObservedCurrent));
+          lastObservedProgress = bp;
+        }
+        status2.innerHTML = renderBindBackfillProgressHtml(bp, {
+          lang: isEn3 ? "en" : "zh",
+          elapsedMs: Math.max(0, Date.now() - backfillStartedAt),
+          completedSamples
+        });
+      };
+      stopBackfillTracking();
+      unsubBackfill = subscribeBackfillProgress((bp) => {
+        if (bp) paintProgress(bp);
+      });
+      paintProgress(currentBackfillProgress());
+      if (!isZeroBackfill) {
+        elapsedTimer = setInterval(() => {
+          if (!bindingInFlight || userCancelled || !el?.isConnected) {
+            stopBackfillTracking();
+            return;
+          }
+          paintProgress(lastObservedProgress);
+        }, 1e3);
+      }
       const resolvedProfileId = activeWorldProfileId();
       let worldBaseline;
       try {
@@ -154220,12 +154673,14 @@ function openBindWizard(text2, bindOpts) {
       }
       getLock()?.setCampaign(E.campaign().sessionId);
       await E.reconcile("binding");
+      stopBackfillTracking();
       bindingInFlight = false;
       if (userCancelled || !el.isConnected || H2.chatId() !== intendedChat || guideKey(H2) !== intendedCard) return;
+      scheduleAutoHideSync(H2, E, () => getSettings().autoHideKeepFloors, { immediate: true });
       const insp = E.inspector(false);
       const camp = E.campaign();
       const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn3 ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn3 ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn3 ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
-      el.querySelector(".canon-modal").innerHTML = `<h3>${t("bindingSummary")}</h3>
+      el.querySelector(".canon-modal").innerHTML = `${modalHeader(t("bindingSummary"))}
         <div>${t("startTime")}: ${esc30(camp.binding.startLabel)} \xB7 ${esc30(E.packInfo()?.packId || "")}@${esc30(camp.packVersion)}</div>
         ${takeoverSummaryLine}
         <div>${t("examined")}: ${camp.manifest.length} / ${res.examined}</div>
@@ -154240,12 +154695,14 @@ function openBindWizard(text2, bindOpts) {
         guide?.open(4);
       });
       el.querySelector(".canon-undo").addEventListener("click", async () => {
+        restoreAutoHideOnUnbind({ campaign: E.campaign(), save: false });
         H2.setCampaign(null);
         await H2.save();
         el.remove();
         refreshUi();
       });
     } catch (e) {
+      stopBackfillTracking();
       bindingInFlight = false;
       if (userCancelled || !el.isConnected) return;
       syncTakeoverUi();
@@ -154253,6 +154710,7 @@ function openBindWizard(text2, bindOpts) {
       if (closeBtn) closeBtn.textContent = t("close");
       status2.innerHTML = `<div class="canon-note err">${esc30(e.message)}</div>`;
     } finally {
+      stopBackfillTracking();
       bindingInFlight = false;
       refreshUi();
     }
@@ -155473,6 +155931,7 @@ function scheduleReconcile(reason) {
     }
     engine.reconcile(reason).catch((e) => console.warn("[CanonEngine] reconcile failed", e)).finally(() => {
       abortBackfillIfFenceChanged(host?.chatId() ?? null, engine?.campaign()?.branchId ?? null);
+      if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
       refreshUi();
     });
   }, 400);
@@ -155561,6 +156020,7 @@ async function interceptor(chat, _contextSize, abort, type) {
           ctx().activateSendButtons?.();
         } catch {
         }
+        if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
         refreshUi();
       });
     }, 0);
@@ -155698,6 +156158,10 @@ async function init() {
   };
   host.onTurnCommitted = (ev) => {
     try {
+      if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
+    } catch {
+    }
+    try {
       const vecCfg = normalizeVectorSettings(globalSettings().vectorRecall);
       if (!vecCfg.enabled) return;
       void schedulePostCommitVectorIndex({
@@ -155824,6 +156288,7 @@ async function init() {
     }
     if (ticket !== loading) return;
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine.campaign()?.branchId ?? null);
+    if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
     refreshUi();
     suggestGuide();
   };
@@ -155840,8 +156305,19 @@ async function init() {
     });
   }
   for (const ev of [et.CHARACTER_MESSAGE_RENDERED, et.USER_MESSAGE_RENDERED, et.MORE_MESSAGES_LOADED, et.MESSAGE_SWIPED]) {
-    if (ev) es.on(ev, () => setTimeout(renderMessageDecorations, 50));
+    if (ev) es.on(ev, () => setTimeout(() => {
+      renderMessageDecorations();
+      syncAutoHideDomOnly();
+    }, 50));
   }
+  subscribeBackfillProgress((bp) => {
+    if (!host) return;
+    if (!bp) {
+      scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
+    } else if (bp.current > 0 && bp.current % Math.max(1, bp.checkpointEvery || 10) === 0) {
+      scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors, { allowWhileBusy: true });
+    }
+  });
   engine.onChange(() => {
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine?.campaign()?.branchId ?? null);
     refreshUi();

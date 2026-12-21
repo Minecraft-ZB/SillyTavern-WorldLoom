@@ -11328,7 +11328,14 @@ dialog.ce-confirm-dialog.ce-erosion-dialog footer.ce-erosion-btns button:disable
   max-width: none;
   max-height: none;
   margin: 0;
+  padding: 16px;
   border: none;
+  box-sizing: border-box;
+}
+.canon-modal-backdrop[popover]:popover-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .canon-tip[popover] {
   inset: auto;
@@ -17769,5 +17776,130 @@ dialog#ce-settings-panel[open] {
   }
   .canon-settings-body .canon-guide-check {
     white-space: normal;
+  }
+}
+
+/* === M28.9 Bind Modal Centered Card, Header Close Button & Live Backfill Progress === */
+#ce-binding.canon-modal-backdrop {
+  padding: 16px;
+  box-sizing: border-box;
+}
+#ce-binding .canon-modal {
+  width: min(760px, calc(100vw - 32px));
+  max-width: 760px;
+  max-height: min(88dvh, 860px);
+  margin: auto;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-panel);
+  color: var(--ce-ink);
+  box-sizing: border-box;
+}
+.canon-modal .canon-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+}
+.canon-modal .canon-modal-head h3 {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.canon-modal .canon-modal-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-raised);
+  color: var(--ce-muted);
+  cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+.canon-modal .canon-modal-x:hover {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+  color: var(--ce-ink);
+}
+.canon-modal .canon-modal-x svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+#ce-binding .ce-bind-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 42%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-selected) 36%, var(--ce-card));
+  box-sizing: border-box;
+}
+#ce-binding .ce-bind-prog-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+#ce-binding .ce-bind-prog-title {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--ce-ink);
+  overflow-wrap: anywhere;
+}
+#ce-binding .ce-bind-prog-pct {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-accent);
+}
+#ce-binding .ce-bind-prog-track {
+  position: relative;
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ce-line) 70%, var(--ce-control));
+}
+#ce-binding .ce-bind-prog-fill {
+  height: 100%;
+  min-width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ce-accent), color-mix(in srgb, var(--ce-good) 65%, var(--ce-accent)));
+  transition: width .22s ease;
+}
+#ce-binding .ce-bind-progress.is-indeterminate .ce-bind-prog-fill {
+  width: 28% !important;
+  opacity: .75;
+}
+#ce-binding .ce-bind-prog-meta {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ce-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .canon-modal .canon-modal-x {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
   }
 }

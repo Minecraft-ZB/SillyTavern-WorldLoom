@@ -14,11 +14,12 @@ import {createGuide,chatSize,guideKey} from './guide';
 import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 // Small persistent UI: status pill near the composer, settings drawer, binding wizard,
 // on-demand inspector (spoilers behind a toggle), per-variant banners and conflict markers.
-import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
+import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, currentBackfillProgress, subscribeBackfillProgress, type AnchorOverrideMode, type BackfillProgress, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
 import { ctx, NS, gen, isGenuineSystem, clearLivingPrompt } from './st';
 import { normalizeLivingMode, type LivingMode } from './living-impulse';
+import { normalizeAutoHideKeepFloors, restoreAutoHideOnUnbind, scheduleAutoHideSync } from './auto-hide';
 import { detectBindClock, resolveBindClockDefaults, type DetectedBindClock } from './bind-clock';
 import { HoraeAdapter } from './horae';
 import type { StSettings } from './settings';
@@ -2661,6 +2662,14 @@ export function renderSettingsBodyHtml(): string {
     check('factionBriefContext', s.factionBriefContext !== false, esc(t('settings.factionBriefContext')), 'settings.factionBriefContextHint') +
     check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindField() : '') +
     field(t('replyLength'), 'replyLengthTip', `<input type="text" class="text_pole" data-set="replyLength" value="${esc(String(s.replyLength || ''))}" placeholder="${esc(t('replyLengthPlaceholder'))}">`, t('replyLengthShort')) +
+    field(
+      settingsEn ? 'Recent original floors kept visible after auto-hide' : '自动隐藏旧楼后保留的最近原文楼层数',
+      '',
+      `<input type="number" class="text_pole canon-small" data-set="autoHideKeepFloors" min="0" step="1" value="${normalizeAutoHideKeepFloors(s.autoHideKeepFloors)}" aria-label="${settingsEn ? 'Recent original floors kept visible after auto-hide' : '自动隐藏旧楼后保留的最近原文楼层数'}">`,
+      settingsEn
+        ? 'Enabled chats automatically hide earlier archived floors with SillyTavern’s native eye toggle (earlier memory is handled by WorldLoom’s ledger & vector recall). Raise this number to keep more or all floors visible (default 6, no upper limit).'
+        : '已启用本局时自动用酒馆原生小眼睛隐藏更早的已归档楼层（更早记忆由世界织机账本与向量召回接管）；想保留更多或全部显示时调大数字即可（默认 6，不设上限）。',
+    ) +
     field(t('oocKeyword'), 'oocKeywordTip', `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc(String(s.oocKeyword ?? 'OOC'))}" placeholder="OOC">`, t('oocKeywordShort')) +
     check('recordPanelTies',s.recordPanelTies!==false,t('recordPanelTies'),'recordPanelTiesTip') +
     field(t('affinityTags'), 'affinityTagsTip', `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc(String(s.affinityTags ?? ''))}" placeholder="affinity">`, t('affinityTagsShort')) +
@@ -3069,14 +3078,20 @@ async function onSettingsClick(ev: Event) {
       await removeFromLibrary(e);
     } else if (act === 'graph') { closeSettingsPanel(); openGraph(); }
     else if (act === 'inspect') { closeSettingsPanel(); toggleInspector(true); }
-    else if (act === 'rebuild') { await E.reconcile('manual_rebuild'); toast('info', 'OK'); }
-    else if (act === 'retry') await E.retry();
+    else if (act === 'rebuild') { await E.reconcile('manual_rebuild'); scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors); toast('info', 'OK'); }
+    else if (act === 'retry') { await E.retry(); scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors); }
     else if (act === 'export') {
       if (!await confirmDialog(t('backupWarning'), '导出备份')) return;
       download(`canon-backup-${(H.chatId() || 'chat').replace(/[^\w.-]+/g, '_')}.json`, E.exportBackup());
-    } else if (act === 'toggle') { const c = E.campaign(); if (c) await E.setEnabled(!c.enabled); }
-    else if (act === 'unbind') {
+    } else if (act === 'toggle') {
+      const c = E.campaign();
+      if (c) {
+        await E.setEnabled(!c.enabled);
+        if (E.campaign()?.enabled) scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors);
+      }
+    } else if (act === 'unbind') {
       if (!await confirmDialog(t('unbind') + '?', t('unbind'))) return;
+      restoreAutoHideOnUnbind({ campaign: E.campaign(), save: false });
       H.setCampaign(null);
       await H.save();
     }
@@ -3155,13 +3170,19 @@ async function onSettingsChange(ev: Event) {
         ? normalizeHardAnchorPolicy(tgt.value)
         : key === 'livingMode'
           ? normalizeLivingMode(tgt.value)
-          : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
+          : key === 'autoHideKeepFloors'
+            ? normalizeAutoHideKeepFloors(tgt.value)
+            : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
+  if (key === 'autoHideKeepFloors') tgt.value = String(s.autoHideKeepFloors);
   if (key === 'livingMode' && s.livingMode !== 'natural') void clearLivingPrompt();
   if (key === 'uiLang') setLang(tgt.value === 'en' ? 'en' : 'zh');
   if (key === 'notifyDone' && tgt.checked) primeNotifications(); // the click is the user gesture permission prompts want
   applyLocal(E,H,s);
   if (E.settings) E.settings.hardAnchorPolicy = normalizeHardAnchorPolicy(s.hardAnchorPolicy);
   ctx().saveSettingsDebounced?.();
+  if (key === 'autoHideKeepFloors' && E.campaign()?.enabled) {
+    scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors, { immediate: true });
+  }
   // the first message counts as story again, or no longer: the bound chat is read again
   if (key === 'ignoreFirstMessage' && E.campaign()) { E.sourceChanged('settings'); void E.reconcile('ignore_first_message').catch(() => {}).finally(() => refreshUi()); }
   refreshUi();
@@ -3237,7 +3258,7 @@ function modal(html: string, opts?: { onDismiss?: () => void | boolean }): HTMLE
   };
   el.addEventListener('keydown', onKey);
   el.addEventListener('click', (ev) => {
-    if (ev.target === el || (ev.target as HTMLElement).closest?.('[data-close]')) {
+    if (ev.target === el || (ev.target as HTMLElement).closest?.('[data-close], [data-modal-x]')) {
       requestDismiss();
     }
   });
@@ -3296,6 +3317,65 @@ function closeTopLayerSetupDialogs() {
   closeWorldConvergenceModal();
 }
 
+export function formatBindDuration(ms: number, lang: 'zh' | 'en' = 'zh'): string {
+  const sec = Math.max(0, Math.round(ms / 1000));
+  if (lang === 'en') {
+    if (sec < 60) return `${sec}s`;
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+  }
+  if (sec < 60) return `${sec} 秒`;
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return rem > 0 ? `${mins} 分 ${rem} 秒` : `${mins} 分钟`;
+}
+
+export function renderBindBackfillProgressHtml(
+  progress: BackfillProgress | undefined,
+  opts: { lang: 'zh' | 'en'; elapsedMs: number; completedSamples: number },
+): string {
+  const isEn = opts.lang === 'en';
+  const elapsedText = formatBindDuration(opts.elapsedMs, opts.lang);
+  if (!progress) {
+    const headline = isEn
+      ? 'Preparing legacy backfill… (click ×, Cancel & Stop, or press Esc anytime to abort)'
+      : '正在准备补读旧存档（可随时点右上角 ×、取消并停止或按 Esc 中止）…';
+    const meta = isEn ? `Elapsed ${elapsedText}` : `已耗时 ${elapsedText}`;
+    return `<div class="ce-bind-progress is-indeterminate" data-bind-progress>
+      <div class="ce-bind-prog-head"><span class="ce-bind-prog-title">${esc(headline)}</span><span class="ce-bind-prog-pct">0%</span></div>
+      <div class="ce-bind-prog-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ce-bind-prog-fill" style="width:0%"></div></div>
+      <div class="ce-bind-prog-meta">${esc(meta)}</div>
+    </div>`;
+  }
+  const pct = Math.min(100, Math.max(0, Math.round(progress.percent)));
+  const cpEvery = Math.max(1, Math.round(progress.checkpointEvery || 10));
+  const headline = isEn
+    ? `Backfilling legacy save: ${progress.current} / ${progress.total} (${pct}%) · Auto-saves every ${cpEvery}, safe to cancel`
+    : `正在补读旧存档：第 ${progress.current} / ${progress.total} 条（${pct}%）· 每 ${cpEvery} 楼自动存盘，中途取消不丢进度`;
+  const roleLabel = isEn
+    ? (progress.role === 'user' ? 'Player' : 'GM')
+    : (progress.role === 'user' ? '玩家消息' : 'AI 回复');
+  const parts: string[] = [];
+  if (progress.floor != null && progress.totalFloors != null) {
+    parts.push(isEn ? `Floor #${progress.floor} / ${progress.totalFloors}` : `原第 #${progress.floor} / ${progress.totalFloors} 楼`);
+  }
+  parts.push(roleLabel);
+  if (progress.task) parts.push(progress.task);
+  parts.push(isEn ? `Elapsed ${elapsedText}` : `已耗时 ${elapsedText}`);
+  const sampleCount = Math.max(0, Math.floor(opts.completedSamples));
+  const remaining = Math.max(0, progress.total - progress.current);
+  if (sampleCount >= 3 && remaining > 0 && opts.elapsedMs >= 500) {
+    const etaMs = Math.round((opts.elapsedMs / sampleCount) * remaining);
+    parts.push(isEn ? `ETA ~${formatBindDuration(etaMs, 'en')}` : `预计剩余约 ${formatBindDuration(etaMs, 'zh')}`);
+  }
+  return `<div class="ce-bind-progress" data-bind-progress data-bind-current="${progress.current}" data-bind-total="${progress.total}" data-bind-percent="${pct}">
+    <div class="ce-bind-prog-head"><span class="ce-bind-prog-title">${esc(headline)}</span><span class="ce-bind-prog-pct">${pct}%</span></div>
+    <div class="ce-bind-prog-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(headline)}"><div class="ce-bind-prog-fill" style="width:${pct}%"></div></div>
+    <div class="ce-bind-prog-meta">${esc(parts.join(' · '))}</div>
+  </div>`;
+}
+
 export function openBindWizard(text: string, bindOpts?: { convergence?: ConvergenceConfig }) {
   guide?.cancel();
   closeTopLayerSetupDialogs();
@@ -3305,6 +3385,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   const existing = chatLen > 1;
   const showTakeover = shouldShowTakeoverScope(chatLen);
   const isEn = getLang() === 'en';
+  const modalHeader = (titleText: string) => `<div class="canon-modal-head"><h3>${titleText}</h3><button type="button" class="canon-modal-x" data-modal-x aria-label="${isEn ? 'Close' : '关闭'}" title="${isEn ? 'Close (Esc)' : '关闭（Esc）'}">${symbol('close')}</button></div>`;
   const maxRecent = Math.max(1, chatLen - 1);
   const defaultRecent = Math.min(20, maxRecent);
   const fullEst = estimateLegacyBackfillCalls(chatLen);
@@ -3337,7 +3418,8 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   };
   const horae = H.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
-    modal(`<h3>${t('wizardTitle')}</h3><div class="canon-note err">${t('validation')}: ${t('failed')}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc(e.path)}</code> ${esc(e.message)}</li>`).join('')}</ul><button class="menu_button" data-close>${t('close')}</button>`);
+    const errEl = modal(`${modalHeader(t('wizardTitle'))}<div class="canon-note err">${t('validation')}: ${t('failed')}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc(e.path)}</code> ${esc(e.message)}</li>`).join('')}</ul><div class="canon-row"><button type="button" class="menu_button" data-close>${t('close')}</button></div>`);
+    errEl.id = 'ce-binding';
     return;
   }
   const S = p.summary;
@@ -3427,11 +3509,31 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
   const showInitialWp = !!wpBase && (initialReg.profiles.length > 0 || initialActiveWpId !== DEFAULT_WORLD_PROFILE_ID);
   let bindingInFlight = false;
   let userCancelled = false;
+  let unsubBackfill: (() => void) | null = null;
+  let elapsedTimer: ReturnType<typeof setInterval> | null = null;
+  let lastObservedProgress: BackfillProgress | undefined;
+  const stopBackfillTracking = () => {
+    if (unsubBackfill) {
+      try { unsubBackfill(); } catch { /* ignore */ }
+      unsubBackfill = null;
+    }
+    if (elapsedTimer) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+    }
+    lastObservedProgress = undefined;
+  };
+  let el: HTMLElement | null = null;
   const cancelInFlightBinding = () => {
+    stopBackfillTracking();
     if (!bindingInFlight || userCancelled) return;
     userCancelled = true;
     bindingInFlight = false;
+    const statusBox = el?.querySelector<HTMLElement>('.canon-wizard-status');
+    const cancelMsg = isEn ? 'Binding cancelled. Any checkpointed progress has been kept.' : '已中止绑定，已完成自动存盘的进度已保留。';
+    if (statusBox) statusBox.innerHTML = `<div class="canon-note warn">${esc(cancelMsg)}</div>`;
     try { E.cancel(); } catch { /* ignore */ }
+    toast('info', cancelMsg);
     refreshUi();
   };
   const takeoverBoxHtml = showTakeover ? `<fieldset class="ce-takeover-box">
@@ -3487,7 +3589,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
         ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(' × ')}. Worlds stay isolated before convergence.`
         : `多世界合包（共 ${bindOpts.convergence.worlds.length} 个世界）：${bindOpts.convergence.worlds.map((w) => w.label).join(' × ')}；汇流前各自独立，不串台。`)}</div>`
     : '';
-  const el = modal(`<h3>${t('wizardTitle')}</h3>
+  el = modal(`${modalHeader(t('wizardTitle'))}
     <div><b>${esc(S.title)}</b> v${esc(S.version)} <small>(${esc(S.packId)}, ${esc(S.hash.slice(0, 12))})</small></div>
     <div>${t('validation')}: <b>${t('ok')}</b> · ${t('coverage')}: ${esc(S.coverage)} · ${t('hardCount')}: ${S.hardCount}</div>
     ${convBanner}
@@ -3699,9 +3801,41 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
       syncTakeoverUi();
       if (confirmBtn) confirmBtn.disabled = true;
       if (closeBtn) closeBtn.textContent = stopLabel;
-      status.textContent = showTakeover && selectedScope === 'latest'
-        ? (isEn ? 'Recording baseline (0 backfill calls)…' : '正在写入基线并完成绑定（0 历史回填调用）…')
-        : t('rebuilding');
+      const isZeroBackfill = showTakeover && selectedScope === 'latest';
+      const backfillStartedAt = Date.now();
+      let firstObservedCurrent: number | null = null;
+      let completedSamples = 0;
+      const paintProgress = (bp: BackfillProgress | undefined) => {
+        if (!bindingInFlight || userCancelled || !el?.isConnected) return;
+        if (isZeroBackfill && !bp) {
+          status.innerHTML = `<div class="canon-note">${esc(isEn ? 'Recording baseline (0 backfill calls)…' : '正在写入基线并完成绑定（0 历史回填调用）…')}</div>`;
+          return;
+        }
+        if (bp) {
+          if (firstObservedCurrent === null) firstObservedCurrent = Math.max(0, bp.current - 1);
+          completedSamples = Math.max(completedSamples, Math.max(bp.current, bp.current - firstObservedCurrent));
+          lastObservedProgress = bp;
+        }
+        status.innerHTML = renderBindBackfillProgressHtml(bp, {
+          lang: isEn ? 'en' : 'zh',
+          elapsedMs: Math.max(0, Date.now() - backfillStartedAt),
+          completedSamples,
+        });
+      };
+      stopBackfillTracking();
+      unsubBackfill = subscribeBackfillProgress((bp) => {
+        if (bp) paintProgress(bp);
+      });
+      paintProgress(currentBackfillProgress());
+      if (!isZeroBackfill) {
+        elapsedTimer = setInterval(() => {
+          if (!bindingInFlight || userCancelled || !el?.isConnected) {
+            stopBackfillTracking();
+            return;
+          }
+          paintProgress(lastObservedProgress);
+        }, 1000);
+      }
       const resolvedProfileId = activeWorldProfileId();
       let worldBaseline: WorldbookBaseline | undefined;
       try {
@@ -3766,8 +3900,10 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
       }
       getLock()?.setCampaign(E.campaign()!.sessionId);
       await E.reconcile('binding');
+      stopBackfillTracking();
       bindingInFlight = false;
       if (userCancelled || !el.isConnected || H.chatId()!==intendedChat || guideKey(H)!==intendedCard) return;
+      scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors, { immediate: true });
       const insp = E.inspector(false);
       const camp = E.campaign()!;
       const takeoverSummaryLine = showTakeover
@@ -3777,7 +3913,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
             ? `<div>${isEn ? `Takeover scope: Last ${clampedRecent} floors` : `接管范围：仅回填最近 ${clampedRecent} 楼`}</div>`
             : `<div>${isEn ? 'Takeover scope: Full backfill from floor 1' : '接管范围：完整从第 1 楼回填'}</div>`)
         : '';
-      el.querySelector('.canon-modal')!.innerHTML = `<h3>${t('bindingSummary')}</h3>
+      el.querySelector('.canon-modal')!.innerHTML = `${modalHeader(t('bindingSummary'))}
         <div>${t('startTime')}: ${esc(camp.binding.startLabel)} · ${esc(E.packInfo()?.packId || '')}@${esc(camp.packVersion)}</div>
         ${takeoverSummaryLine}
         <div>${t('examined')}: ${camp.manifest.length} / ${res.examined}</div>
@@ -3786,8 +3922,9 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
         <div class="canon-row">${E.playerIdentityView()?.candidates.some(p=>p.matched)?'<button class="menu_button canon-identify">核对与玩家同名的人物</button>':''}<button class="menu_button" data-close>${t('keep')}</button><button class="menu_button canon-follow">保留并继续教程</button><button class="menu_button canon-undo">${t('undoBind')}</button></div>`;
       el.querySelector('.canon-identify')?.addEventListener('click',()=>{if(E.campaign()===camp)openPlayerIdentity(E);});
       el.querySelector('.canon-follow')!.addEventListener('click',()=>{el.remove();guide?.open(4);});
-      el.querySelector('.canon-undo')!.addEventListener('click', async () => { H.setCampaign(null); await H.save(); el.remove(); refreshUi(); });
+      el.querySelector('.canon-undo')!.addEventListener('click', async () => { restoreAutoHideOnUnbind({ campaign: E.campaign(), save: false }); H.setCampaign(null); await H.save(); el.remove(); refreshUi(); });
     } catch (e) {
+      stopBackfillTracking();
       bindingInFlight = false;
       if (userCancelled || !el.isConnected) return;
       syncTakeoverUi();
@@ -3795,6 +3932,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
       if (closeBtn) closeBtn.textContent = t('close');
       status.innerHTML = `<div class="canon-note err">${esc((e as Error).message)}</div>`;
     } finally {
+      stopBackfillTracking();
       bindingInFlight = false;
       refreshUi();
     }

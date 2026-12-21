@@ -2,6 +2,7 @@
 import { DEFAULT_SETTINGS, type EngineSettings } from '../../core';
 import { normalizeTaskPrePrompt, type TaskPrePromptSettings } from './task-preset';
 import { LIVING_MODE_DEFAULT, normalizeLivingMode, type LivingMode } from './living-impulse';
+import { DEFAULT_AUTO_HIDE_KEEP_FLOORS, normalizeAutoHideKeepFloors } from './auto-hide';
 
 export interface StSettings extends EngineSettings {
   guideOff?:boolean;
@@ -45,12 +46,14 @@ export interface StSettings extends EngineSettings {
   showBarWhenUnbound?: boolean;
   /** Optional zero-style-intrusion roleplay impulse mode ('compliant' default off; 'natural' experimental). */
   livingMode?: LivingMode;
+  /** Number of recent archived original floors kept visible when native auto-hide runs (default 6, >= 0, no upper cap). */
+  autoHideKeepFloors?: number;
 }
 
 export const ST_DEFAULTS: StSettings = {
   ...DEFAULT_SETTINGS, recordPanelTies:true, inspectorOpen: false, ignorePersonaSections: false, notifyDone: true, notifySound: true, taskTemperature: 0.2,
   taskProfileId: '', taskExtraBody: '', taskBackupProfileId: '', taskBackupExtraBody: '', ignoreFirstMessage: false, mindProfileId: '', copilotProfileId: '',
-  showBarWhenUnbound: false, livingMode: LIVING_MODE_DEFAULT,
+  showBarWhenUnbound: false, livingMode: LIVING_MODE_DEFAULT, autoHideKeepFloors: DEFAULT_AUTO_HIDE_KEEP_FLOORS,
 };
 
 /** Keep the host-owned object stable even when validation calls getSettings() during a save. */
@@ -65,6 +68,7 @@ export function accountSettings(es:{canonEngine?:Partial<StSettings>}):StSetting
     else saved.taskPrePrompt = normalizeTaskPrePrompt(saved.taskPrePrompt);
   }
   saved.livingMode = normalizeLivingMode(saved.livingMode);
+  saved.autoHideKeepFloors = normalizeAutoHideKeepFloors(saved.autoHideKeepFloors);
   return saved as StSettings;
 }
 

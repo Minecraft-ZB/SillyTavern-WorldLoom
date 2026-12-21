@@ -2,8 +2,9 @@ import {bootSync} from './atlas-sync';
 import { forgetPrompts } from './prompt-samples';
 import { inheritCopy, rememberCopy, type NativeCopy, type PromptBook } from './prompt-book';
 // Canon Engine — SillyTavern extension entry point.
-import { CanonEngine, ENGINE_RELEASE, deepClone, storyOnly, type HostPort, type OpType } from '../../core';
+import { CanonEngine, ENGINE_RELEASE, deepClone, storyOnly, subscribeBackfillProgress, type HostPort, type OpType } from '../../core';
 import { accountSettings, type StSettings } from './settings';
+import { scheduleAutoHideSync, syncAutoHideDomOnly } from './auto-hide';
 import { StHost, StModel, clearLivingPrompt, ctx, gen, promptReadyFirst, promptReadyLast, loadStModule, NS, writeLivingPromptSync } from './st';
 import { extractLatestTurnTexts, getLastLivingImpulseDebug, normalizeLivingMode, sampleLivingImpulse } from './living-impulse';
 import { publicClock, installClockEvents } from './api';
@@ -120,6 +121,7 @@ function scheduleReconcile(reason: string) {
     if (!engine?.isActive()) { refreshUi(); return; }
     engine.reconcile(reason).catch((e) => console.warn('[CanonEngine] reconcile failed', e)).finally(() => {
       abortBackfillIfFenceChanged(host?.chatId() ?? null, engine?.campaign()?.branchId ?? null);
+      if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
       refreshUi();
     });
   }, 400);
@@ -213,6 +215,7 @@ async function interceptor(chat: any[], _contextSize: number, abort: (immediate:
       engine!.runOperation(op, prior).then((ok) => announceDone(ok)).catch(e => reportError('interceptor', e)).finally(() => {
         activeLivingRerollSalt = 0;
         try { ctx().activateSendButtons?.(); } catch { /* ignore */ }
+        if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
         refreshUi();
       });
     }, 0);
@@ -345,6 +348,11 @@ async function init() {
   };
   (host as HostPort).onTurnCommitted = (ev) => {
     try {
+      if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
+    } catch {
+      /* auto-hide scheduling must never break turn commit */
+    }
+    try {
       const vecCfg = normalizeVectorSettings(globalSettings().vectorRecall);
       if (!vecCfg.enabled) return;
       void schedulePostCommitVectorIndex({
@@ -444,6 +452,7 @@ async function init() {
     try { await engine.onChatLoaded(); } catch (e) { console.warn('[CanonEngine] chat load reconcile failed', e); }
     if(ticket!==loading)return;
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine.campaign()?.branchId ?? null);
+    if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
     refreshUi();
     suggestGuide();
   };
@@ -461,8 +470,16 @@ async function init() {
     });
   }
   for (const ev of [et.CHARACTER_MESSAGE_RENDERED, et.USER_MESSAGE_RENDERED, et.MORE_MESSAGES_LOADED, et.MESSAGE_SWIPED]) {
-    if (ev) es.on(ev, () => setTimeout(renderMessageDecorations, 50));
+    if (ev) es.on(ev, () => setTimeout(() => { renderMessageDecorations(); syncAutoHideDomOnly(); }, 50));
   }
+  subscribeBackfillProgress((bp) => {
+    if (!host) return;
+    if (!bp) {
+      scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
+    } else if (bp.current > 0 && bp.current % Math.max(1, bp.checkpointEvery || 10) === 0) {
+      scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors, { allowWhileBusy: true });
+    }
+  });
   engine.onChange(() => {
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine?.campaign()?.branchId ?? null);
     refreshUi();
