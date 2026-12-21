@@ -72629,12 +72629,12 @@ function extractJson(text2) {
   for (const c of candidates3) {
     const start2 = c.indexOf("{");
     if (start2 < 0) continue;
-    let depth = 0, inStr = false, esc30 = false;
+    let depth = 0, inStr = false, esc31 = false;
     for (let i = start2; i < c.length; i++) {
       const ch = c[i];
       if (inStr) {
-        if (esc30) esc30 = false;
-        else if (ch === "\\") esc30 = true;
+        if (esc31) esc31 = false;
+        else if (ch === "\\") esc31 = true;
         else if (ch === '"') inStr = false;
         continue;
       }
@@ -72659,13 +72659,13 @@ function salvageTruncatedJson(text2) {
   const start2 = s.indexOf("{");
   if (start2 < 0) return null;
   const stack = [];
-  let inStr = false, esc30 = false;
+  let inStr = false, esc31 = false;
   let cut = null;
   for (let i = start2; i < s.length; i++) {
     const ch = s[i];
     if (inStr) {
-      if (esc30) esc30 = false;
-      else if (ch === "\\") esc30 = true;
+      if (esc31) esc31 = false;
+      else if (ch === "\\") esc31 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -72922,12 +72922,12 @@ var taskDefaults = { callTimeoutMs: 0, observer: null, onDone: null, onReject: n
 function looksTruncated(text2) {
   const start2 = text2.indexOf("{");
   if (start2 < 0) return false;
-  let depth = 0, inStr = false, esc30 = false;
+  let depth = 0, inStr = false, esc31 = false;
   for (let i = start2; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc30) esc30 = false;
-      else if (ch === "\\") esc30 = true;
+      if (esc31) esc31 = false;
+      else if (ch === "\\") esc31 = true;
       else if (ch === '"') inStr = false;
       continue;
     }
@@ -111837,14 +111837,14 @@ function extractPayloads(raw2) {
 function checkBraceDepth(text2, maxDepth) {
   let depth = 0;
   let inStr = null;
-  let esc30 = false;
+  let esc31 = false;
   for (let i = 0; i < text2.length; i++) {
     const ch = text2[i];
     if (inStr) {
-      if (esc30) {
-        esc30 = false;
+      if (esc31) {
+        esc31 = false;
       } else if (ch === "\\") {
-        esc30 = true;
+        esc31 = true;
       } else if (ch === inStr) {
         inStr = null;
       }
@@ -111998,21 +111998,21 @@ var RelaxedJsonParser = class {
       if (ch === quote2) return out;
       if (ch === "\\") {
         if (this.pos >= this.len) return null;
-        const esc30 = this.src[this.pos++];
-        if (esc30 === '"' || esc30 === "'" || esc30 === "\\" || esc30 === "/") out += esc30;
-        else if (esc30 === "b") out += "\b";
-        else if (esc30 === "f") out += "\f";
-        else if (esc30 === "n") out += "\n";
-        else if (esc30 === "r") out += "\r";
-        else if (esc30 === "t") out += "	";
-        else if (esc30 === "u") {
+        const esc31 = this.src[this.pos++];
+        if (esc31 === '"' || esc31 === "'" || esc31 === "\\" || esc31 === "/") out += esc31;
+        else if (esc31 === "b") out += "\b";
+        else if (esc31 === "f") out += "\f";
+        else if (esc31 === "n") out += "\n";
+        else if (esc31 === "r") out += "\r";
+        else if (esc31 === "t") out += "	";
+        else if (esc31 === "u") {
           const hex = this.src.slice(this.pos, this.pos + 4);
           if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
           out += String.fromCharCode(parseInt(hex, 16));
           this.pos += 4;
-        } else if (esc30 === "\n") {
+        } else if (esc31 === "\n") {
         } else {
-          out += esc30;
+          out += esc31;
         }
       } else {
         if (ch === "\n" || ch === "\r") return null;
@@ -112216,16 +112216,16 @@ function tryParseRelaxedJson(text2, budget) {
 }
 function stripYamlComment(line2) {
   let quote2 = null;
-  let esc30 = false;
+  let esc31 = false;
   for (let i = 0; i < line2.length; i++) {
     const ch = line2[i];
     if (quote2) {
-      if (quote2 === '"' && esc30) {
-        esc30 = false;
+      if (quote2 === '"' && esc31) {
+        esc31 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc30 = true;
+        esc31 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -112249,16 +112249,16 @@ function hasYamlAnchorOrAlias(rawLines) {
   for (const rawLine of rawLines) {
     const line2 = stripYamlComment(rawLine);
     let quote2 = null;
-    let esc30 = false;
+    let esc31 = false;
     for (let i = 0; i < line2.length; i++) {
       const ch = line2[i];
       if (quote2) {
-        if (quote2 === '"' && esc30) {
-          esc30 = false;
+        if (quote2 === '"' && esc31) {
+          esc31 = false;
           continue;
         }
         if (quote2 === '"' && ch === "\\") {
-          esc30 = true;
+          esc31 = true;
           continue;
         }
         if (quote2 === "'" && ch === "'" && line2[i + 1] === "'") {
@@ -112291,17 +112291,17 @@ function hasYamlAnchorOrAlias(rawLines) {
 }
 function splitYamlKeyValue(segment) {
   let quote2 = null;
-  let esc30 = false;
+  let esc31 = false;
   let colonIdx = -1;
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i];
     if (quote2) {
-      if (quote2 === '"' && esc30) {
-        esc30 = false;
+      if (quote2 === '"' && esc31) {
+        esc31 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc30 = true;
+        esc31 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && segment[i + 1] === "'") {
@@ -112368,16 +112368,16 @@ function parseYamlScalar(raw2, budget) {
 function flowBalanceDelta(s) {
   let delta = 0;
   let quote2 = null;
-  let esc30 = false;
+  let esc31 = false;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (quote2) {
-      if (quote2 === '"' && esc30) {
-        esc30 = false;
+      if (quote2 === '"' && esc31) {
+        esc31 = false;
         continue;
       }
       if (quote2 === '"' && ch === "\\") {
-        esc30 = true;
+        esc31 = true;
         continue;
       }
       if (quote2 === "'" && ch === "'" && s[i + 1] === "'") {
@@ -114025,21 +114025,21 @@ function parseJsStringLiteral(src, start2, end) {
       return { kind: "dynamic", value: "", end: tmplEnd };
     }
     if (ch === 92 && i + 1 < end) {
-      const esc30 = src.charCodeAt(i + 1);
+      const esc31 = src.charCodeAt(i + 1);
       let decoded = "";
       let advance = 2;
-      if (esc30 === 110) decoded = "\n";
-      else if (esc30 === 114) decoded = "\r";
-      else if (esc30 === 116) decoded = "	";
-      else if (esc30 === 98) decoded = "\b";
-      else if (esc30 === 102) decoded = "\f";
-      else if (esc30 === 118) decoded = "\v";
-      else if (esc30 === 48) decoded = "\0";
-      else if (esc30 === 10) decoded = "";
-      else if (esc30 === 13) {
+      if (esc31 === 110) decoded = "\n";
+      else if (esc31 === 114) decoded = "\r";
+      else if (esc31 === 116) decoded = "	";
+      else if (esc31 === 98) decoded = "\b";
+      else if (esc31 === 102) decoded = "\f";
+      else if (esc31 === 118) decoded = "\v";
+      else if (esc31 === 48) decoded = "\0";
+      else if (esc31 === 10) decoded = "";
+      else if (esc31 === 13) {
         decoded = "";
         if (i + 2 < end && src.charCodeAt(i + 2) === 10) advance = 3;
-      } else if (esc30 === 120 && i + 3 < end) {
+      } else if (esc31 === 120 && i + 3 < end) {
         const h1 = src.charCodeAt(i + 2);
         const h2 = src.charCodeAt(i + 3);
         if (isHexDigit(h1) && isHexDigit(h2)) {
@@ -114048,7 +114048,7 @@ function parseJsStringLiteral(src, start2, end) {
         } else {
           decoded = "x";
         }
-      } else if (esc30 === 117) {
+      } else if (esc31 === 117) {
         if (i + 2 < end && src.charCodeAt(i + 2) === 123) {
           const closeBrace = src.indexOf("}", i + 3);
           if (closeBrace !== -1 && closeBrace < end && closeBrace - (i + 3) >= 1 && closeBrace - (i + 3) <= 6) {
@@ -126160,7 +126160,7 @@ var MOTHER_PACK_STORE_NAME = "packs";
 var MOTHER_PACK_DB_VERSION = 1;
 var INDEX_BY_OWNER = "byOwner";
 var INDEX_BY_OWNER_HASH = "byOwnerHash";
-var VALID_SOURCE_KINDS = /* @__PURE__ */ new Set(["current", "library", "upload", "studio"]);
+var VALID_SOURCE_KINDS = /* @__PURE__ */ new Set(["current", "library", "upload", "studio", "split"]);
 var HEX_COLOR_RE2 = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 var WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 var MAX_REPORTED_ERRORS = 20;
@@ -126377,6 +126377,8 @@ function toMeta(rec) {
     colorHex: rec.colorHex,
     tags: [...rec.tags],
     sourceKind: rec.sourceKind,
+    ...typeof rec.splitKey === "string" && rec.splitKey.trim() ? { splitKey: rec.splitKey.trim() } : {},
+    ...typeof rec.splitSourceBook === "string" && rec.splitSourceBook.trim() ? { splitSourceBook: rec.splitSourceBook.trim() } : {},
     ...isMerged ? { isMergedMultiWorld: true } : {},
     ...typeof rec.worldCount === "number" && rec.worldCount >= 2 ? { worldCount: rec.worldCount } : {},
     savedAt: rec.savedAt,
@@ -126558,6 +126560,41 @@ function findByOwnerHashInMemory(owner, hash) {
     if (rec.owner === owner && rec.hash === hash) return rec;
   }
   return null;
+}
+function findByOwnerSplitKeyInMemory(owner, splitKey2) {
+  if (!splitKey2) return null;
+  let best = null;
+  for (const rec of memoryFallback.values()) {
+    if (rec.owner === owner && rec.splitKey === splitKey2) {
+      if (!best || rec.updatedAt > best.updatedAt) best = rec;
+    }
+  }
+  return best;
+}
+function findByOwnerSplitKeyInStore(store, owner, splitKey2, onFound, onFail) {
+  if (!splitKey2) {
+    onFound(null);
+    return;
+  }
+  const req = store.indexNames.contains(INDEX_BY_OWNER) ? store.index(INDEX_BY_OWNER).openCursor(idbOnlyKey(owner)) : store.openCursor();
+  let best = null;
+  req.onerror = () => onFail(req.error ?? new Error("Cursor lookup by splitKey failed"));
+  req.onsuccess = () => {
+    try {
+      const cursor = req.result;
+      if (!cursor) {
+        onFound(best);
+        return;
+      }
+      const val = cursor.value;
+      if (val && val.owner === owner && val.splitKey === splitKey2) {
+        if (!best || val.updatedAt > best.updatedAt) best = val;
+      }
+      cursor.continue();
+    } catch (err) {
+      onFail(err);
+    }
+  };
 }
 function countByOwnerInMemory(owner) {
   let count2 = 0;
@@ -126754,30 +126791,39 @@ async function saveMotherPack(packText, opts) {
   const explicitColor = isValidColorHex(opts?.colorHex) ? opts.colorHex.trim() : void 0;
   const explicitTags = opts?.tags !== void 0 ? sanitizeTags(opts.tags) : void 0;
   const sourceKind = sanitizeSourceKind(opts?.sourceKind);
-  const buildUpdated = (existing) => ({
-    ...existing,
-    storageKey: makeStorageKey(effectiveOwner, existing.id),
-    owner: effectiveOwner,
-    hash: loaded.hash,
-    packId: String(pack2.pack_id || ""),
-    version: String(pack2.pack_version || ""),
-    title: explicitTitle ?? (existing.title || defaultTitle),
-    language: String(pack2.language || ""),
-    size: size2,
-    entityCount: pack2.entities.length,
-    eventCount: pack2.events.length,
-    coverageStart,
-    coverageEnd,
-    coverageLabel,
-    originLabel: originLabel3,
-    colorHex: explicitColor ?? existing.colorHex,
-    tags: explicitTags ?? [...existing.tags],
-    sourceKind: existing.sourceKind || sourceKind,
-    ...multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 },
-    savedAt: existing.savedAt,
-    updatedAt: Math.max(now, existing.updatedAt),
-    packText
-  });
+  const explicitSplitKey = typeof opts?.splitKey === "string" && opts.splitKey.trim() ? opts.splitKey.trim() : void 0;
+  const explicitSplitSourceBook = typeof opts?.splitSourceBook === "string" && opts.splitSourceBook.trim() ? opts.splitSourceBook.trim().slice(0, 120) : void 0;
+  const overwriteBySplitKey = Boolean(explicitSplitKey) && opts?.onSplitConflict !== "save_as";
+  const buildUpdated = (existing) => {
+    const nextSplitKey = explicitSplitKey ?? existing.splitKey;
+    const nextSplitSourceBook = explicitSplitSourceBook ?? existing.splitSourceBook;
+    return {
+      ...existing,
+      storageKey: makeStorageKey(effectiveOwner, existing.id),
+      owner: effectiveOwner,
+      hash: loaded.hash,
+      packId: String(pack2.pack_id || ""),
+      version: String(pack2.pack_version || ""),
+      title: explicitTitle ?? (existing.title || defaultTitle),
+      language: String(pack2.language || ""),
+      size: size2,
+      entityCount: pack2.entities.length,
+      eventCount: pack2.events.length,
+      coverageStart,
+      coverageEnd,
+      coverageLabel,
+      originLabel: originLabel3,
+      colorHex: explicitColor ?? existing.colorHex,
+      tags: explicitTags ?? [...existing.tags],
+      sourceKind: opts?.sourceKind ? sourceKind : existing.sourceKind || sourceKind,
+      ...nextSplitKey ? { splitKey: nextSplitKey } : {},
+      ...nextSplitSourceBook ? { splitSourceBook: nextSplitSourceBook } : {},
+      ...multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 },
+      savedAt: existing.savedAt,
+      updatedAt: Math.max(now, existing.updatedAt),
+      packText
+    };
+  };
   const buildCreated = (id2, existingCount) => ({
     storageKey: makeStorageKey(effectiveOwner, id2),
     id: id2,
@@ -126797,6 +126843,8 @@ async function saveMotherPack(packText, opts) {
     colorHex: explicitColor ?? DEFAULT_WORLD_COLORS[existingCount % DEFAULT_WORLD_COLORS.length],
     tags: explicitTags ?? [],
     sourceKind,
+    ...explicitSplitKey ? { splitKey: explicitSplitKey } : {},
+    ...explicitSplitSourceBook ? { splitSourceBook: explicitSplitSourceBook } : {},
     ...multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 },
     savedAt: now,
     updatedAt: now,
@@ -126805,55 +126853,97 @@ async function saveMotherPack(packText, opts) {
   const saved = await withStore(
     "readwrite",
     (store, done, fail2) => {
+      const createFresh = () => {
+        countByOwnerInStore(
+          store,
+          effectiveOwner,
+          (existingCount) => {
+            allocateUniqueIdInStore(
+              store,
+              effectiveOwner,
+              (id2) => {
+                const created = buildCreated(id2, existingCount);
+                const putReq = store.put(created);
+                putReq.onerror = () => fail2(putReq.error ?? new Error("Failed to save mother pack"));
+                putReq.onsuccess = () => done({ meta: toMeta(created), deduplicated: false, overwritten: false });
+              },
+              fail2
+            );
+          },
+          fail2
+        );
+      };
       findByOwnerHashInStore(
         store,
         effectiveOwner,
         loaded.hash,
-        (existing) => {
-          if (existing) {
-            const updated = buildUpdated(existing);
+        (existingByHash) => {
+          if (existingByHash) {
+            const updated = buildUpdated(existingByHash);
             const putReq = store.put(updated);
             putReq.onerror = () => fail2(putReq.error ?? new Error("Failed to update mother pack"));
-            putReq.onsuccess = () => done({ meta: toMeta(updated), deduplicated: true });
+            putReq.onsuccess = () => done({ meta: toMeta(updated), deduplicated: true, overwritten: false });
             return;
           }
-          countByOwnerInStore(
-            store,
-            effectiveOwner,
-            (existingCount) => {
-              allocateUniqueIdInStore(
-                store,
-                effectiveOwner,
-                (id2) => {
-                  const created = buildCreated(id2, existingCount);
-                  const putReq = store.put(created);
-                  putReq.onerror = () => fail2(putReq.error ?? new Error("Failed to save mother pack"));
-                  putReq.onsuccess = () => done({ meta: toMeta(created), deduplicated: false });
-                },
-                fail2
-              );
-            },
-            fail2
-          );
+          if (overwriteBySplitKey && explicitSplitKey) {
+            findByOwnerSplitKeyInStore(
+              store,
+              effectiveOwner,
+              explicitSplitKey,
+              (existingBySplit) => {
+                if (existingBySplit) {
+                  const updated = buildUpdated(existingBySplit);
+                  const putReq = store.put(updated);
+                  putReq.onerror = () => fail2(putReq.error ?? new Error("Failed to overwrite split mother pack"));
+                  putReq.onsuccess = () => done({ meta: toMeta(updated), deduplicated: true, overwritten: true });
+                  return;
+                }
+                createFresh();
+              },
+              fail2
+            );
+            return;
+          }
+          createFresh();
         },
         fail2
       );
     },
     () => {
-      const existing = findByOwnerHashInMemory(effectiveOwner, loaded.hash);
-      if (existing) {
-        const updated = buildUpdated(existing);
+      const existingByHash = findByOwnerHashInMemory(effectiveOwner, loaded.hash);
+      if (existingByHash) {
+        const updated = buildUpdated(existingByHash);
         memoryFallback.set(updated.storageKey, updated);
-        return { meta: toMeta(updated), deduplicated: true };
+        return { meta: toMeta(updated), deduplicated: true, overwritten: false };
+      }
+      if (overwriteBySplitKey && explicitSplitKey) {
+        const existingBySplit = findByOwnerSplitKeyInMemory(effectiveOwner, explicitSplitKey);
+        if (existingBySplit) {
+          const updated = buildUpdated(existingBySplit);
+          memoryFallback.set(updated.storageKey, updated);
+          return { meta: toMeta(updated), deduplicated: true, overwritten: true };
+        }
       }
       const existingCount = countByOwnerInMemory(effectiveOwner);
       const id2 = generateUniquePackIdInMemory(effectiveOwner);
       const created = buildCreated(id2, existingCount);
       memoryFallback.set(created.storageKey, created);
-      return { meta: toMeta(created), deduplicated: false };
+      return { meta: toMeta(created), deduplicated: false, overwritten: false };
     }
   );
-  return { ok: true, meta: saved.meta, deduplicated: saved.deduplicated };
+  return { ok: true, meta: saved.meta, deduplicated: saved.deduplicated, overwritten: saved.overwritten };
+}
+async function findMotherPacksBySplitKeys(splitKeys, owner) {
+  const wanted = new Set(splitKeys.map((k) => String(k || "").trim()).filter(Boolean));
+  const out = /* @__PURE__ */ new Map();
+  if (!wanted.size) return out;
+  const all = await listMotherPacks(owner);
+  for (const meta of all) {
+    if (meta.splitKey && wanted.has(meta.splitKey) && !out.has(meta.splitKey)) {
+      out.set(meta.splitKey, meta);
+    }
+  }
+  return out;
 }
 async function updateMotherPackMeta(id2, patch, owner) {
   if (typeof id2 !== "string" || !id2.trim()) return null;
@@ -129695,11 +129785,13 @@ function sourceKindLabel(kind) {
     if (kind === "current") return "Current chat";
     if (kind === "library") return "Pack library";
     if (kind === "studio") return "Forged / Studio";
+    if (kind === "split") return "Split by group";
     return "Local upload";
   }
   if (kind === "current") return "\u5F53\u524D\u5C40\u6536\u5F55";
   if (kind === "library") return "\u5386\u53F2\u5305\u5E93";
   if (kind === "studio") return "\u5DE5\u4F5C\u53F0\u5408\u6210";
+  if (kind === "split") return "\u6309\u5206\u7EC4\u62C6\u8F68";
   return "\u672C\u5730\u4E0A\u4F20";
 }
 function formatOffsetPlain(offsetMinutes) {
@@ -130312,7 +130404,7 @@ function openWorldConvergenceModal(opts) {
     }
     const q = libSearch.trim().toLowerCase();
     const filtered = q ? motherPacks.filter((m) => {
-      const hay = `${m.title} ${m.packId} ${m.coverageLabel} ${m.tags.join(" ")}`.toLowerCase();
+      const hay = `${m.title} ${m.packId} ${m.coverageLabel} ${m.splitSourceBook || ""} ${m.tags.join(" ")}`.toLowerCase();
       return hay.includes(q);
     }) : motherPacks;
     if (!motherPacks.length) {
@@ -130363,6 +130455,7 @@ function openWorldConvergenceModal(opts) {
           </div>
         </div>
         <div class="m26-pack-meta">${esc21(metaLine)}</div>
+        ${m.splitSourceBook ? `<div class="m26-pack-source-note">${esc21(tr4(`\u6765\u6E90\uFF1A\u6309\u5206\u7EC4\u62C6\u8F68 \xB7 ${m.splitSourceBook}`, `Source: Split by group \xB7 ${m.splitSourceBook}`))}</div>` : ""}
         ${isMerged ? `<div class="m26-pack-warn" role="note">${esc21(t("m285_forbidMergedSubTip"))}</div>` : ""}
         <div class="m26-pack-actions">
           <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc21(m.id)}" title="${esc21(setSubTitle)}" ${disableAddSub ? "disabled" : ""}>${esc21(setSubLabel)}</button>
@@ -131354,11 +131447,11 @@ function openWorldConvergenceModal(opts) {
     renderPreviewCard();
     renderExecCard();
   }
-  async function addSecondaryByMotherId(motherId, switchToForge) {
+  async function addSecondaryByMotherId(motherId, switchToForge, silent = false) {
     const meta = motherPacks.find((m) => m.id === motherId);
     if (!meta) return;
     if (isMotherMetaMergedMultiWorld(meta)) {
-      notify("warning", t("m285_forbidMergedSubTip"));
+      if (!silent) notify("warning", t("m285_forbidMergedSubTip"));
       return;
     }
     if (isMetaDuplicateOfDrafts(meta)) {
@@ -131366,16 +131459,16 @@ function openWorldConvergenceModal(opts) {
         activeTab = "forge";
         renderTabs();
       }
-      notify("info", tr4(`\u300C${meta.title}\u300D\u5DF2\u5728\u526F\u4E16\u754C\u69FD\u4F4D\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u6DFB\u52A0\u3002`, `"${meta.title}" is already in a secondary slot.`));
+      if (!silent) notify("info", tr4(`\u300C${meta.title}\u300D\u5DF2\u5728\u526F\u4E16\u754C\u69FD\u4F4D\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u6DFB\u52A0\u3002`, `"${meta.title}" is already in a secondary slot.`));
       return;
     }
     if (forgeMode === "midgame" && isMetaInCurrentCampaign(meta)) {
-      notify("warning", tr4(`\u300C${meta.title}\u300D\u5DF2\u5728\u672C\u5C40\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u4E16\u754C\u3002`, `"${meta.title}" is already active in this campaign and cannot be merged again.`));
+      if (!silent) notify("warning", tr4(`\u300C${meta.title}\u300D\u5DF2\u5728\u672C\u5C40\u4E2D\uFF0C\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u4E16\u754C\u3002`, `"${meta.title}" is already active in this campaign and cannot be merged again.`));
       return;
     }
     const maxSub = maxSecondaryAllowed();
     if (secondaryDrafts.length >= maxSub) {
-      notify("warning", t("m26_maxWorldsHint"));
+      if (!silent) notify("warning", t("m26_maxWorldsHint"));
       return;
     }
     if (forgeMode === "new" && isMetaDuplicateOfNewPrimary(meta)) {
@@ -131385,7 +131478,7 @@ function openWorldConvergenceModal(opts) {
         newPrimaryLabel = alt?.title || "";
         if (alt?.colorHex) newPrimaryColor = alt.colorHex;
       } else {
-        notify("warning", tr4("\u8BE5\u4E16\u754C\u5DF2\u88AB\u9009\u4E3A\u4E3B\u4E16\u754C\uFF0C\u4E0D\u80FD\u540C\u65F6\u4F5C\u4E3A\u526F\u4E16\u754C\u3002", "This pack is already selected as the main world."));
+        if (!silent) notify("warning", tr4("\u8BE5\u4E16\u754C\u5DF2\u88AB\u9009\u4E3A\u4E3B\u4E16\u754C\uFF0C\u4E0D\u80FD\u540C\u65F6\u4F5C\u4E3A\u526F\u4E16\u754C\u3002", "This pack is already selected as the main world."));
         return;
       }
     }
@@ -131439,8 +131532,80 @@ function openWorldConvergenceModal(opts) {
     renderTabs();
     renderLibraryCards();
     renderForgeMain();
-    notify("success", `${t("m26_libAddedSecondary")}\uFF1A${meta.title}`);
+    if (!silent) notify("success", `${t("m26_libAddedSecondary")}\uFF1A${meta.title}`);
     schedulePreview(0);
+  }
+  async function openPrNleAligner(initialSlotId = "") {
+    const primaryLoaded = forgeMode === "midgame" ? curInfo.loaded : newPrimaryMotherId ? await ensureLoadedMotherPack(newPrimaryMotherId) : null;
+    if (!primaryLoaded) {
+      notify("warning", tr4("\u8BF7\u5148\u9009\u62E9\u6709\u6548\u7684\u4E3B\u4E16\u754C\u540E\u518D\u6253\u5F00\u5168\u5C4F PR \u5BF9\u8F68\u5DE5\u4F5C\u53F0\u3002", "Select a valid main world first."));
+      return;
+    }
+    const primaryOrigin = primaryOriginNow();
+    const clockTickVal = forgeMode === "midgame" ? curInfo.nowTick : primarySpanNow()?.denseStart ?? primaryBaseTickNow();
+    const secInputs = [];
+    for (const s of secondaryDrafts) {
+      const subLoaded = await ensureLoadedMotherPack(s.motherId);
+      if (!subLoaded) continue;
+      const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+      const spec2 = buildAlignSpec(s, primaryOrigin, subOrigin);
+      const offsetMin = computeCalendarOffsetMinutes(primaryLoaded.pack, subLoaded.pack, spec2);
+      const parsedMain = s.alignMode === "anchor_tick" ? parseFlexibleTickInput(s.anchorMainInput, primaryOrigin) : null;
+      const parsedSub = s.alignMode === "anchor_tick" ? parseFlexibleTickInput(s.anchorSubInput, subOrigin) : null;
+      const anchorMainTick = parsedMain ?? clockTickVal;
+      const anchorSubTick = parsedSub ?? anchorMainTick - offsetMin;
+      secInputs.push({
+        slotId: s.slotId,
+        label: s.label.trim() || subLoaded.pack.title,
+        colorHex: s.colorHex,
+        loaded: subLoaded,
+        linkKind: s.linkKind,
+        timeRate: computeEffectiveTimeRate(s.linkKind, s.timeRate),
+        anchorMainTick,
+        anchorSubTick,
+        segments: s.linkKind === "full_merge" ? [] : sanitizeTimeSegments(s.segments)
+      });
+    }
+    if (!secInputs.length) {
+      notify("warning", tr4("\u8BF7\u5148\u81F3\u5C11\u6DFB\u52A0 1 \u4E2A\u526F\u4E16\u754C\u3002", "Add at least one secondary world first."));
+      return;
+    }
+    const primaryLabel = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryLoaded.pack.title : newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || primaryLoaded.pack.title;
+    openWorldAlignerNle({
+      primaryLoaded,
+      primaryLabel,
+      ...forgeMode === "midgame" && curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? {
+        primaryWorldKey: curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || "main",
+        existingConvergence: curInfo.existingConv
+      } : {},
+      clockTick: clockTickVal,
+      mainSegments: sanitizeTimeSegments(mainSegments),
+      secondaries: secInputs,
+      initialSlotId,
+      onApply: (result) => {
+        mainSegments = sanitizeTimeSegments(result.mainSegments);
+        segmentClockTick = result.clockTick;
+        const pOrig = primaryOriginNow();
+        for (const out of result.secondaries) {
+          const draft = secondaryDrafts.find((d) => d.slotId === out.slotId);
+          if (!draft) continue;
+          const subLoaded = loadedPackCache.get(draft.motherId);
+          const sOrig = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
+          draft.linkKind = out.linkKind;
+          draft.timeRate = computeEffectiveTimeRate(out.linkKind, out.timeRate);
+          draft.alignMode = "anchor_tick";
+          draft.anchorMainInput = formatTickClean(out.anchorMainTick, pOrig);
+          draft.anchorSubInput = formatTickClean(out.anchorSubTick, sOrig);
+          draft.anchorMainTouched = true;
+          draft.anchorSubTouched = true;
+          draft.selectedEraClusterId = "";
+          draft.segments = out.linkKind === "full_merge" ? [] : sanitizeTimeSegments(out.segments);
+        }
+        renderForgeMain();
+        notify("success", t("m285_nleAppliedOk"));
+        schedulePreview(0);
+      }
+    });
   }
   async function refreshMotherLibrary() {
     libraryLoading = true;
@@ -131801,77 +131966,7 @@ function openWorldConvergenceModal(opts) {
       return;
     }
     if (act === "open-pr-nle") {
-      const slotId = actBtn.dataset.slot || "";
-      const primaryLoaded = forgeMode === "midgame" ? curInfo.loaded : newPrimaryMotherId ? await ensureLoadedMotherPack(newPrimaryMotherId) : null;
-      if (!primaryLoaded) {
-        notify("warning", tr4("\u8BF7\u5148\u9009\u62E9\u6709\u6548\u7684\u4E3B\u4E16\u754C\u540E\u518D\u6253\u5F00\u5168\u5C4F PR \u5BF9\u8F68\u5DE5\u4F5C\u53F0\u3002", "Select a valid main world first."));
-        return;
-      }
-      const primaryOrigin = primaryOriginNow();
-      const clockTickVal = forgeMode === "midgame" ? curInfo.nowTick : primarySpanNow()?.denseStart ?? primaryBaseTickNow();
-      const secInputs = [];
-      for (const s of secondaryDrafts) {
-        const subLoaded = await ensureLoadedMotherPack(s.motherId);
-        if (!subLoaded) continue;
-        const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
-        const spec2 = buildAlignSpec(s, primaryOrigin, subOrigin);
-        const offsetMin = computeCalendarOffsetMinutes(primaryLoaded.pack, subLoaded.pack, spec2);
-        const parsedMain = s.alignMode === "anchor_tick" ? parseFlexibleTickInput(s.anchorMainInput, primaryOrigin) : null;
-        const parsedSub = s.alignMode === "anchor_tick" ? parseFlexibleTickInput(s.anchorSubInput, subOrigin) : null;
-        const anchorMainTick = parsedMain ?? clockTickVal;
-        const anchorSubTick = parsedSub ?? anchorMainTick - offsetMin;
-        secInputs.push({
-          slotId: s.slotId,
-          label: s.label.trim() || subLoaded.pack.title,
-          colorHex: s.colorHex,
-          loaded: subLoaded,
-          linkKind: s.linkKind,
-          timeRate: computeEffectiveTimeRate(s.linkKind, s.timeRate),
-          anchorMainTick,
-          anchorSubTick,
-          segments: s.linkKind === "full_merge" ? [] : sanitizeTimeSegments(s.segments)
-        });
-      }
-      if (!secInputs.length) {
-        notify("warning", tr4("\u8BF7\u5148\u81F3\u5C11\u6DFB\u52A0 1 \u4E2A\u526F\u4E16\u754C\u3002", "Add at least one secondary world first."));
-        return;
-      }
-      const primaryLabel = forgeMode === "midgame" ? curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryLoaded.pack.title : newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || primaryLoaded.pack.title;
-      openWorldAlignerNle({
-        primaryLoaded,
-        primaryLabel,
-        ...forgeMode === "midgame" && curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? {
-          primaryWorldKey: curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || "main",
-          existingConvergence: curInfo.existingConv
-        } : {},
-        clockTick: clockTickVal,
-        mainSegments: sanitizeTimeSegments(mainSegments),
-        secondaries: secInputs,
-        initialSlotId: slotId,
-        onApply: (result) => {
-          mainSegments = sanitizeTimeSegments(result.mainSegments);
-          segmentClockTick = result.clockTick;
-          const pOrig = primaryOriginNow();
-          for (const out of result.secondaries) {
-            const draft = secondaryDrafts.find((d) => d.slotId === out.slotId);
-            if (!draft) continue;
-            const subLoaded = loadedPackCache.get(draft.motherId);
-            const sOrig = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
-            draft.linkKind = out.linkKind;
-            draft.timeRate = computeEffectiveTimeRate(out.linkKind, out.timeRate);
-            draft.alignMode = "anchor_tick";
-            draft.anchorMainInput = formatTickClean(out.anchorMainTick, pOrig);
-            draft.anchorSubInput = formatTickClean(out.anchorSubTick, sOrig);
-            draft.anchorMainTouched = true;
-            draft.anchorSubTouched = true;
-            draft.selectedEraClusterId = "";
-            draft.segments = out.linkKind === "full_merge" ? [] : sanitizeTimeSegments(out.segments);
-          }
-          renderForgeMain();
-          notify("success", t("m285_nleAppliedOk"));
-          schedulePreview(0);
-        }
-      });
+      await openPrNleAligner(actBtn.dataset.slot || "");
       return;
     }
     if (act === "quick-align-mainplot") {
@@ -132275,6 +132370,41 @@ function openWorldConvergenceModal(opts) {
     }
     if (backdrop.isConnected) {
       await refreshMotherLibrary();
+      if (opts.presetHandoff && backdrop.isConnected) {
+        const handoff = opts.presetHandoff;
+        const primaryMeta = motherPacks.find((m) => m.id === handoff.primaryMotherId);
+        if (primaryMeta) {
+          forgeMode = "new";
+          activeTab = handoff.secondaryMotherIds.length >= 1 ? "forge" : "library";
+          userPickedNewPrimary = true;
+          newPrimaryMotherId = primaryMeta.id;
+          newPrimaryLabel = primaryMeta.title;
+          newPrimaryColor = primaryMeta.colorHex || DEFAULT_WORLD_COLORS[0];
+          secondaryDrafts = [];
+          await ensureLoadedMotherPack(primaryMeta.id);
+          for (const subId of handoff.secondaryMotherIds) {
+            if (!backdrop.isConnected) break;
+            if (!subId || subId === primaryMeta.id) continue;
+            await addSecondaryByMotherId(subId, false, true);
+          }
+          if (backdrop.isConnected) {
+            renderTabs();
+            renderLibraryCards();
+            renderForgeMain();
+            await runPreviewNow();
+            notify(
+              "success",
+              tr4(
+                `\u5DF2\u81EA\u52A8\u8F7D\u5165\u6309\u5206\u7EC4\u62C6\u51FA\u7684\u4E3B\u4E16\u754C\u4E0E ${secondaryDrafts.length} \u4E2A\u72EC\u7ACB\u526F\u4E16\u754C\u3002`,
+                `Loaded split main world + ${secondaryDrafts.length} secondary worlds.`
+              )
+            );
+            if (handoff.autoOpenNle && secondaryDrafts.length >= 1 && backdrop.isConnected) {
+              await openPrNleAligner(secondaryDrafts[0].slotId);
+            }
+          }
+        }
+      }
     }
   })();
   return backdrop;
@@ -142429,8 +142559,2490 @@ function groupWorldbookEntries(entries, opts) {
   };
 }
 
+// src/hosts/sillytavern/atlas-multiworld-split.ts
+var MAX_SPLIT_SECONDARY_WORLDS = MAX_CONVERGENCE_WORLDS - 1;
+var ANCHOR_GROUP_KEY = "__anchors__";
+var SYSTEM_SHARED_GROUP_KEY = "__sys_shared__";
+var SYSTEM_IGNORE_GROUP_KEY = "__sys_ignore__";
+var OTHER_GROUP_KEY2 = "__other__";
+var SYSTEM_ICON_LEAD_RE = /^[\s]*[\u2699\u{1F527}\u{1F6E0}]\uFE0F?/u;
+var LEADING_DECOR_RE2 = /^[\s*#•·\-_=~★☆◆◇■□●○▶▷📌📍⭐]+/u;
+var LEADING_LIST_NUM_RE2 = /^(?:\(?\d{1,3}\)?[\s.)、_-]+|0?\d{1,2}\s*[-_.]\s*)/;
+var PURE_NUMBER_OR_VERSION_RE2 = /^v?\d+(?:\.\d+)*(?:\s*(?:\/\s*\d+|条|项|段|版))?$/i;
+var HAS_LETTER_RE2 = /\p{L}/u;
+var BARE_CHAPTER_DAY_RE2 = /^(?:第[零一二三四五六七八九十百千万两\d]+[章节回天日卷篇幕]|Chapter\s*\d+|Day\s*\d+|Part\s*\d+|Act\s*\d+)$/i;
+var SPLIT_SEP_RE = /::|[\/\\|｜—–：]|\s+-\s+|\s+-(?=[\p{L}])|(?<=[\p{L}])-\s+|\s*:\s+/u;
+var TRAILING_BRACKET_RE2 = /(?:【([^【】]+)】|（([^（）]+)）|\(([^()]+)\)|\[([^\[\]]+)\]|《([^《》]+)》|「([^「」]+)」|『([^『』]+)』)\s*$/;
+var LEADING_BRACKET_RE2 = /^(?:【([^【】]+)】|\[([^\[\]]+)\]|《([^《》]+)》|〔([^〔〕]+)〕|「([^「」]+)」|『([^『』]+)』|（([^（）]+)）|\(([^()]+)\))/;
+var STRUCTURAL_ANCHOR_RE = /^(?:[\s\u2699\u{1F527}\u{1F6E0}\uFE0F★☆◆◇•·]*(?:[-=—–─_~*]{2,}\s*(?:\/|\\|\|)|[-=—–─_~*]{3,}|(?:分割线|分隔线|开始线|结束线|以下为|以上为))|.*(?:--\/|——\/|==\/).*|[\s\u2699\u{1F527}\u{1F6E0}\uFE0F]*[-=—–─_]{2,}[^a-zA-Z0-9\p{L}]*(?:开始|结束|起点|终点|start|end)\s*)$/iu;
+var ANCHOR_SUFFIX_RE = /(?:^|[\s\-\/—–_])(?:开始|结束|分割线|分隔线|起止标记|结构分隔|start|end|begin|finish)$/iu;
+var META_NOTE_BRACKET_RE = /(?:推荐预设|预设|可选|必开|必关|默认开|默认关|建议开|建议关|建议关闭|建议开启|哈基米|插画|绘图|画风|省\s*token|省字数|\btoken\b|关掉|关闭|勿开|别开|慎开|仅限|专用|适配|旧版|新版|重制|备用|备份|废案|测试|调试|待删|补充说明|说明|备注|注释|注意|警告|剧透|折叠|开关|触发|常驻|蓝灯|绿灯|不要开|不用开|可关|可开|按需|\boptional\b|\bpreset\b|\bdeprecated\b|\blegacy\b|\bold\b|\bnew\b|\bwip\b|\btest\b|\bdebug\b|\btoggle\b|\bnsfw\b|\bsfw\b)/i;
+var GENERIC_CATEGORY_LABEL_RE = /^(?:人物|角色|人物档案|角色档案|地点|地标|势力|组织|阵营|道具|装备|物品|事件|剧情|主线|支线|历史|年表|编年|设定|背景|世界观|地图|简介|概述|总览|目录|索引|合集|一览|列表|大全|附录|补充|序章|终章|尾声|番外|外传|开始|结束|上|下|中|前篇|后篇|characters?|locations?|places?|factions?|orgs?|items?|events?|history|lore|overview|summary|profiles?|index|misc|start|end)$/i;
+var DATA_ONLY_ENTRY_RE = /(?:地图静态资料|地图静态|地图加载|静态地图|静态数据|静态资料|坐标表|坐标数据|索引表|静态索引|\bstatic\s*map\b|\bmap\s*static\b|\bmap\s*data\b|\bstatic\s*data\b|\bmap\s*loader\b)/i;
+var IGNORE_LABEL_RE = /(?:结构分隔|起止标记|系统格式|正则|状态栏|输出格式|排版格式|标签规则|格式要求|额外思考|地图加载|地图静态|静态数据|静态资料|ui\s*样式|样式表|\bcss\b|脚本|废弃|弃用|待删|占位|调试|测试条目|变量初始化|initvar|\bregex\b|\bstatus\s*bar\b|\bformat\s*only\b|\bdeprecated\b|\bscript\b|\bdebug\b|\bmap\s*load(?:er|ing)?\b)/i;
+var SHARED_RULE_LABEL_RE = /(?:物价标尺|战力层级|舞台背景|怪物设定|委托生成|npc\s*生成|角色生成|基本设置|附加角色|世界观融合|创作文体|合理性审查|严酷世界|经验值|装备生成|自学技能|骰子|变量|模板|\bmvu\b|规则|通用|全局|共享|共用|系统|设置|设定总览|基础设定|世界观总览|判定|指令|文风|写作|叙事|指南|说明|目录|总览|机制|常识|手册|未标记|公共待核对|\bsystem\b|\brules?\b|\bsettings?\b|\bglobal\b|\bshared\b|\bcommon\b|\bdice\b|\btemplate\b|\bformat\b|\bprompt\b|\bstyle\b|\bguide\b|\bmeta\b|\bmechanics?\b|\bpricing\b|\bpower\s*tier\b)/i;
+var sessionSplitMemory = /* @__PURE__ */ new Map();
+function esc27(v) {
+  return String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+function charLength2(s) {
+  let count2 = 0;
+  for (const _ of s) count2++;
+  return count2;
+}
+function normalizeKeyPart(label4) {
+  return label4.trim().replace(/\s+/g, " ").toLowerCase();
+}
+function isStructuralAnchorTitle(rawTitle) {
+  const t2 = String(rawTitle || "").trim();
+  if (!t2) return false;
+  if (STRUCTURAL_ANCHOR_RE.test(t2)) return true;
+  if (/^[\s\u2699\u{1F527}\u{1F6E0}\uFE0F]*[-=—–─_]{2,}.*(?:开始|结束|起点|终点|start|end)\s*$/iu.test(t2)) return true;
+  if (/^[-=—–─_~*]{3,}\s*.+?\s*[-=—–─_~*]{3,}$/u.test(t2)) return true;
+  return false;
+}
+function isSystemIconPrefixedTitle(rawTitle) {
+  return SYSTEM_ICON_LEAD_RE.test(String(rawTitle || ""));
+}
+function isMetaNoteBracketLabel(raw2) {
+  const s = String(raw2 || "").trim();
+  if (!s) return true;
+  const len = charLength2(s);
+  if (len <= 1) return true;
+  if (PURE_NUMBER_OR_VERSION_RE2.test(s)) return true;
+  if (META_NOTE_BRACKET_RE.test(s)) return true;
+  if (len > 22 && /[，。！？；;,]/.test(s)) return true;
+  return false;
+}
+function peelTrailingMetaBrackets(rawTitle) {
+  let cur = String(rawTitle || "").trim();
+  for (let guard2 = 0; guard2 < 6; guard2++) {
+    const m = TRAILING_BRACKET_RE2.exec(cur);
+    if (!m || m.index <= 0) break;
+    const inner = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6] ?? m[7] ?? "").trim();
+    if (!isMetaNoteBracketLabel(inner)) break;
+    cur = cur.slice(0, m.index).trim();
+  }
+  return cur;
+}
+function cleanTitleForAxis(rawTitle) {
+  let s = peelTrailingMetaBrackets(rawTitle);
+  s = s.replace(SYSTEM_ICON_LEAD_RE, "").trim();
+  s = s.replace(LEADING_DECOR_RE2, "").trim();
+  s = s.replace(LEADING_LIST_NUM_RE2, "").trim();
+  s = s.replace(LEADING_DECOR_RE2, "").trim();
+  return s;
+}
+function isValidSplitLabel(raw2, rejectCategory = true) {
+  const label4 = raw2.trim();
+  if (!label4) return false;
+  const len = charLength2(label4);
+  if (len < 2 || len > 32) return false;
+  if (PURE_NUMBER_OR_VERSION_RE2.test(label4)) return false;
+  if (!HAS_LETTER_RE2.test(label4)) return false;
+  if (BARE_CHAPTER_DAY_RE2.test(label4)) return false;
+  if (ANCHOR_SUFFIX_RE.test(label4)) return false;
+  if (isMetaNoteBracketLabel(label4)) return false;
+  if (rejectCategory && GENERIC_CATEGORY_LABEL_RE.test(label4)) return false;
+  return true;
+}
+function isDataOnlyEntryTitle(rawTitle) {
+  const s = String(rawTitle || "").trim();
+  return Boolean(s) && DATA_ONLY_ENTRY_RE.test(s);
+}
+function isIgnoreGroupLabel(label4) {
+  const s = String(label4 || "").trim();
+  if (!s) return false;
+  if (isStructuralAnchorTitle(s)) return true;
+  return IGNORE_LABEL_RE.test(s);
+}
+function isSystemRuleGroupLabel(label4) {
+  const s = String(label4 || "").trim();
+  if (!s) return false;
+  if (isSystemIconPrefixedTitle(s)) return true;
+  if (isStructuralAnchorTitle(s)) return true;
+  return IGNORE_LABEL_RE.test(s) || SHARED_RULE_LABEL_RE.test(s);
+}
+function extractTrailingWorldTag(peeledTitle) {
+  if (!peeledTitle) return null;
+  const bm = TRAILING_BRACKET_RE2.exec(peeledTitle);
+  if (bm && bm.index > 0) {
+    const prefix4 = peeledTitle.slice(0, bm.index).trim();
+    const raw2 = (bm[1] ?? bm[2] ?? bm[3] ?? bm[4] ?? bm[5] ?? bm[6] ?? bm[7] ?? "").trim();
+    if (prefix4 && isValidSplitLabel(raw2, true)) {
+      return {
+        label: raw2,
+        normKey: normalizeKeyPart(raw2),
+        source: "bracket_trail",
+        isBracket: true
+      };
+    }
+  }
+  const re = new RegExp(SPLIT_SEP_RE.source, "gu");
+  let last2 = null;
+  let m;
+  while ((m = re.exec(peeledTitle)) !== null) {
+    last2 = m;
+  }
+  if (!last2 || last2.index <= 0) return null;
+  const prefix3 = peeledTitle.slice(0, last2.index).trim();
+  const suffix = peeledTitle.slice(last2.index + last2[0].length).trim();
+  if (!prefix3 || !suffix) return null;
+  if (!isValidSplitLabel(suffix, true)) return null;
+  return {
+    label: suffix,
+    normKey: normalizeKeyPart(suffix),
+    source: "separator_suffix",
+    isBracket: false
+  };
+}
+function extractLeadingWorldTag(peeledTitle) {
+  if (!peeledTitle) return null;
+  const bm = LEADING_BRACKET_RE2.exec(peeledTitle);
+  if (bm) {
+    const raw2 = (bm[1] ?? bm[2] ?? bm[3] ?? bm[4] ?? bm[5] ?? bm[6] ?? bm[7] ?? bm[8] ?? "").trim();
+    const rest2 = peeledTitle.slice(bm[0].length).trim();
+    if (rest2 && isValidSplitLabel(raw2, true)) {
+      return {
+        label: raw2,
+        normKey: normalizeKeyPart(raw2),
+        source: "bracket_lead",
+        isBracket: true
+      };
+    }
+  }
+  const sm = SPLIT_SEP_RE.exec(peeledTitle);
+  if (!sm || sm.index <= 0) return null;
+  const seg = peeledTitle.slice(0, sm.index).trim();
+  const rest = peeledTitle.slice(sm.index + sm[0].length).trim();
+  if (!seg || !rest) return null;
+  if (!isValidSplitLabel(seg, true)) return null;
+  return {
+    label: seg,
+    normKey: normalizeKeyPart(seg),
+    source: "separator",
+    isBracket: false
+  };
+}
+function deduplicateLogicalEntries(entries) {
+  const out = [];
+  const byKey = /* @__PURE__ */ new Map();
+  for (const e of entries) {
+    const lk = typeof e.rawEntryKey === "string" && e.rawEntryKey.trim() ? e.rawEntryKey.trim() : e.key;
+    const existing = byKey.get(lk);
+    if (existing) {
+      if (e.enabled) existing.enabled = true;
+      if (e.ejsReferenced) existing.ejsReferenced = true;
+      if (e.selected) existing.selected = true;
+      if (!existing.entryKeys.includes(e.key)) existing.entryKeys.push(e.key);
+      if (e.unitId && !existing.unitIds.includes(e.unitId)) existing.unitIds.push(e.unitId);
+    } else {
+      const rec = {
+        logicalKey: lk,
+        title: e.title || "",
+        enabled: Boolean(e.enabled),
+        ejsReferenced: Boolean(e.ejsReferenced),
+        selected: Boolean(e.selected),
+        isDataOnly: isDataOnlyEntryTitle(e.title || ""),
+        entryKeys: [e.key],
+        unitIds: e.unitId ? [e.unitId] : []
+      };
+      byKey.set(lk, rec);
+      out.push(rec);
+    }
+  }
+  return out;
+}
+function buildGroupFromLogicalIndices(logicalEntries, key2, label4, source, indices) {
+  let enabledEntryCount = 0;
+  let disabledEntryCount = 0;
+  let ejsReferenced = 0;
+  let selected = 0;
+  let allDataOnly = indices.length > 0;
+  const entryKeys = [];
+  const seenKeys = /* @__PURE__ */ new Set();
+  const unitIds = [];
+  const seenUnits = /* @__PURE__ */ new Set();
+  for (const idx of indices) {
+    const le = logicalEntries[idx];
+    if (le.enabled) enabledEntryCount++;
+    else disabledEntryCount++;
+    if (le.ejsReferenced) ejsReferenced++;
+    if (le.selected) selected++;
+    if (!le.isDataOnly) allDataOnly = false;
+    for (const k of le.entryKeys) {
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k);
+        entryKeys.push(k);
+      }
+    }
+    for (const uid of le.unitIds) {
+      if (!seenUnits.has(uid)) {
+        seenUnits.add(uid);
+        unitIds.push(uid);
+      }
+    }
+  }
+  const entryCount = indices.length;
+  const unitCount = Math.max(entryCount, unitIds.length || entryKeys.length);
+  return {
+    key: key2,
+    label: label4,
+    source,
+    total: entryCount,
+    enabled: enabledEntryCount,
+    disabled: disabledEntryCount,
+    entryCount,
+    enabledEntryCount,
+    disabledEntryCount,
+    unitCount,
+    ...allDataOnly ? { isDataOnly: true } : {},
+    ejsReferenced,
+    selected,
+    entryKeys,
+    unitIds
+  };
+}
+function scoreAxisBuckets(buckets, logicalEntries) {
+  let coveredEntries = 0;
+  let worldGroupCount = 0;
+  let largeGroupEntries = 0;
+  let bracketBonus = 0;
+  for (const b of buckets.values()) {
+    if (b.indices.length < 2) continue;
+    if (isSystemRuleGroupLabel(b.label)) continue;
+    if (b.indices.every((idx) => logicalEntries[idx].isDataOnly)) continue;
+    worldGroupCount++;
+    coveredEntries += b.indices.length;
+    if (b.indices.length >= 4) largeGroupEntries += b.indices.length;
+    bracketBonus += b.bracketHits;
+  }
+  if (worldGroupCount === 0 || coveredEntries === 0) return 0;
+  const avgGroupSize = coveredEntries / worldGroupCount;
+  const cohesionFactor = Math.min(2.2, 0.75 + Math.log2(Math.max(1, avgGroupSize)) * 0.28);
+  const fragmentationPenalty = worldGroupCount > 24 ? Math.max(0.55, 1 - (worldGroupCount - 24) * 0.015) : 1;
+  return (coveredEntries + largeGroupEntries * 0.35 + bracketBonus * 0.25) * cohesionFactor * fragmentationPenalty;
+}
+function groupEntriesForMultiWorldSplit(entries, opts) {
+  const totalUnitCount = entries.length;
+  const entryToGroup = /* @__PURE__ */ new Map();
+  if (totalUnitCount === 0) {
+    return {
+      groups: [],
+      meaningfulGroupCount: 0,
+      totalEntries: 0,
+      uniqueEntryCount: 0,
+      totalUnitCount: 0,
+      shouldShowBar: false,
+      entryToGroup,
+      detectedAxis: "leading",
+      axisScores: { trailing: 0, leading: 0 },
+      anchorCount: 0,
+      systemGroupCount: 0
+    };
+  }
+  const logicalEntries = deduplicateLogicalEntries(entries);
+  const uniqueEntryCount = logicalEntries.length;
+  const assigned = new Uint8Array(uniqueEntryCount);
+  const anchorIndices = [];
+  const sysIconIndices = [];
+  const standaloneSysSharedIndices = [];
+  const standaloneSysIgnoreIndices = [];
+  const eligibleIndices = [];
+  const cleanedTitles = new Array(uniqueEntryCount).fill("");
+  for (let i = 0; i < uniqueEntryCount; i++) {
+    const raw2 = String(logicalEntries[i].title || "").trim();
+    if (isStructuralAnchorTitle(raw2)) {
+      anchorIndices.push(i);
+      assigned[i] = 1;
+      continue;
+    }
+    if (isSystemIconPrefixedTitle(raw2)) {
+      sysIconIndices.push(i);
+      assigned[i] = 1;
+      continue;
+    }
+    const clean3 = cleanTitleForAxis(raw2);
+    cleanedTitles[i] = clean3;
+    const hasSep = SPLIT_SEP_RE.test(clean3);
+    const hasTrailBr = TRAILING_BRACKET_RE2.test(clean3);
+    const hasLeadBr = LEADING_BRACKET_RE2.test(clean3);
+    if (!hasSep && !hasTrailBr && !hasLeadBr && isSystemRuleGroupLabel(clean3)) {
+      if (isIgnoreGroupLabel(clean3)) standaloneSysIgnoreIndices.push(i);
+      else standaloneSysSharedIndices.push(i);
+      assigned[i] = 1;
+      continue;
+    }
+    eligibleIndices.push(i);
+  }
+  const collectAxis = (extractor) => {
+    const map = /* @__PURE__ */ new Map();
+    for (const idx of eligibleIndices) {
+      const hit2 = extractor(cleanedTitles[idx]);
+      if (!hit2) continue;
+      const existing = map.get(hit2.normKey);
+      if (existing) {
+        existing.indices.push(idx);
+        if (hit2.isBracket) {
+          existing.bracketHits++;
+          existing.source = hit2.source;
+        }
+      } else {
+        map.set(hit2.normKey, {
+          normKey: hit2.normKey,
+          label: hit2.label,
+          source: hit2.source,
+          indices: [idx],
+          bracketHits: hit2.isBracket ? 1 : 0,
+          firstIndex: idx
+        });
+      }
+    }
+    return map;
+  };
+  const trailingMap = collectAxis(extractTrailingWorldTag);
+  const leadingMap = collectAxis(extractLeadingWorldTag);
+  const trailingScore = scoreAxisBuckets(trailingMap, logicalEntries);
+  const leadingScore = scoreAxisBuckets(leadingMap, logicalEntries);
+  const detectedAxis = trailingScore > leadingScore ? "trailing" : "leading";
+  const builtGroups = [];
+  const usedLabels = /* @__PURE__ */ new Set();
+  const promoteMap = (axisPrefix, map, minCount, bracketsOnly = false) => {
+    const list2 = [...map.values()].sort((a, b) => b.indices.length - a.indices.length || a.firstIndex - b.firstIndex);
+    for (const b of list2) {
+      if (bracketsOnly && b.bracketHits === 0) continue;
+      const remaining = b.indices.filter((idx) => !assigned[idx]);
+      if (remaining.length < minCount) continue;
+      if (usedLabels.has(b.normKey)) continue;
+      for (const idx of remaining) assigned[idx] = 1;
+      usedLabels.add(b.normKey);
+      builtGroups.push(
+        buildGroupFromLogicalIndices(logicalEntries, `${axisPrefix}:${b.normKey}`, b.label, b.source, remaining)
+      );
+    }
+  };
+  if (detectedAxis === "trailing") {
+    promoteMap("trailing", trailingMap, 2, false);
+    const leadingList = [...leadingMap.values()].sort((a, b) => b.indices.length - a.indices.length || a.firstIndex - b.firstIndex);
+    for (const b of leadingList) {
+      const remaining = b.indices.filter((idx) => !assigned[idx]);
+      if (remaining.length < 2) continue;
+      if (usedLabels.has(b.normKey)) continue;
+      if (b.bracketHits > 0 || isSystemRuleGroupLabel(b.label)) {
+        for (const idx of remaining) assigned[idx] = 1;
+        usedLabels.add(b.normKey);
+        builtGroups.push(buildGroupFromLogicalIndices(logicalEntries, `leading:${b.normKey}`, b.label, b.source, remaining));
+      }
+    }
+  } else {
+    promoteMap("leading", leadingMap, 2, false);
+    const trailingList = [...trailingMap.values()].sort((a, b) => b.indices.length - a.indices.length || a.firstIndex - b.firstIndex);
+    for (const b of trailingList) {
+      const remaining = b.indices.filter((idx) => !assigned[idx]);
+      const needed = b.bracketHits > 0 ? 2 : 3;
+      if (remaining.length < needed) continue;
+      if (usedLabels.has(b.normKey)) continue;
+      for (const idx of remaining) assigned[idx] = 1;
+      usedLabels.add(b.normKey);
+      builtGroups.push(buildGroupFromLogicalIndices(logicalEntries, `trailing:${b.normKey}`, b.label, b.source, remaining));
+    }
+  }
+  const leftoverIndices = [];
+  for (const idx of eligibleIndices) {
+    if (assigned[idx]) continue;
+    const raw2 = String(logicalEntries[idx].title || "").trim();
+    const clean3 = cleanedTitles[idx];
+    if (logicalEntries[idx].isDataOnly || isIgnoreGroupLabel(raw2) || isIgnoreGroupLabel(clean3)) {
+      standaloneSysIgnoreIndices.push(idx);
+      assigned[idx] = 1;
+    } else if (isSystemRuleGroupLabel(raw2) || isSystemRuleGroupLabel(clean3)) {
+      standaloneSysSharedIndices.push(idx);
+      assigned[idx] = 1;
+    } else {
+      leftoverIndices.push(idx);
+    }
+  }
+  let systemGroupCount = builtGroups.filter((g) => isSystemRuleGroupLabel(g.label) || g.isDataOnly).length;
+  if (sysIconIndices.length > 0) {
+    const sysPrefixBuckets = /* @__PURE__ */ new Map();
+    const sysSingleShared = [];
+    const sysSingleIgnore = [];
+    for (const idx of sysIconIndices) {
+      const raw2 = String(logicalEntries[idx].title || "").trim();
+      const stripped = cleanTitleForAxis(raw2);
+      const lead = extractLeadingWorldTag(stripped);
+      if (lead) {
+        const k = lead.normKey;
+        const cur = sysPrefixBuckets.get(k);
+        if (cur) cur.indices.push(idx);
+        else sysPrefixBuckets.set(k, { label: `\u2699\uFE0F ${lead.label}`, indices: [idx] });
+      } else {
+        if (logicalEntries[idx].isDataOnly || isIgnoreGroupLabel(raw2) || isIgnoreGroupLabel(stripped)) sysSingleIgnore.push(idx);
+        else sysSingleShared.push(idx);
+      }
+    }
+    for (const [k, b] of sysPrefixBuckets) {
+      if (b.indices.length >= 2) {
+        builtGroups.push(buildGroupFromLogicalIndices(logicalEntries, `sys_icon:${k}`, b.label, "separator", b.indices));
+        systemGroupCount++;
+      } else {
+        for (const idx of b.indices) {
+          const raw2 = String(logicalEntries[idx].title || "").trim();
+          if (logicalEntries[idx].isDataOnly || isIgnoreGroupLabel(raw2)) sysSingleIgnore.push(idx);
+          else sysSingleShared.push(idx);
+        }
+      }
+    }
+    for (const idx of sysSingleShared) standaloneSysSharedIndices.push(idx);
+    for (const idx of sysSingleIgnore) standaloneSysIgnoreIndices.push(idx);
+  }
+  if (standaloneSysSharedIndices.length > 0) {
+    builtGroups.push(
+      buildGroupFromLogicalIndices(
+        logicalEntries,
+        SYSTEM_SHARED_GROUP_KEY,
+        opts?.isEn ? "\u2699\uFE0F System & global rules" : "\u2699\uFE0F \u7CFB\u7EDF\u4E0E\u901A\u7528\u89C4\u5219",
+        "other",
+        standaloneSysSharedIndices
+      )
+    );
+    systemGroupCount++;
+  }
+  if (standaloneSysIgnoreIndices.length > 0) {
+    builtGroups.push(
+      buildGroupFromLogicalIndices(
+        logicalEntries,
+        SYSTEM_IGNORE_GROUP_KEY,
+        opts?.isEn ? "\u2699\uFE0F System format / static data / UI" : "\u2699\uFE0F \u7CFB\u7EDF\u683C\u5F0F/\u9759\u6001\u6570\u636E/\u8F85\u52A9\u914D\u7F6E",
+        "other",
+        standaloneSysIgnoreIndices
+      )
+    );
+    systemGroupCount++;
+  }
+  builtGroups.sort((a, b) => {
+    const aSys = isSystemRuleGroupLabel(a.label) || a.isDataOnly ? 1 : 0;
+    const bSys = isSystemRuleGroupLabel(b.label) || b.isDataOnly ? 1 : 0;
+    if (aSys !== bSys) return aSys - bSys;
+    if (b.entryCount !== a.entryCount) return b.entryCount - a.entryCount;
+    if (b.enabledEntryCount !== a.enabledEntryCount) return b.enabledEntryCount - a.enabledEntryCount;
+    return a.label.localeCompare(b.label, "zh-Hans-CN");
+  });
+  const meaningfulGroupCount = builtGroups.filter(
+    (g) => g.key !== SYSTEM_SHARED_GROUP_KEY && g.key !== SYSTEM_IGNORE_GROUP_KEY && !isSystemRuleGroupLabel(g.label) && !g.isDataOnly
+  ).length;
+  if (leftoverIndices.length > 0) {
+    builtGroups.push(
+      buildGroupFromLogicalIndices(
+        logicalEntries,
+        OTHER_GROUP_KEY2,
+        opts?.isEn ? "Untagged / review" : "\u672A\u6807\u8BB0 / \u516C\u5171\u5F85\u6838\u5BF9",
+        "other",
+        leftoverIndices
+      )
+    );
+  }
+  if (anchorIndices.length > 0) {
+    builtGroups.push(
+      buildGroupFromLogicalIndices(
+        logicalEntries,
+        ANCHOR_GROUP_KEY,
+        opts?.isEn ? "Structural dividers / anchors" : "\u7ED3\u6784\u5206\u9694/\u8D77\u6B62\u6807\u8BB0",
+        "other",
+        anchorIndices
+      )
+    );
+  }
+  for (const g of builtGroups) {
+    for (const k of g.entryKeys) entryToGroup.set(k, g.key);
+  }
+  const totalNonOther = builtGroups.filter((g) => g.key !== OTHER_GROUP_KEY2 && g.key !== ANCHOR_GROUP_KEY).length;
+  return {
+    groups: builtGroups,
+    meaningfulGroupCount: Math.max(meaningfulGroupCount, totalNonOther >= 2 ? meaningfulGroupCount : 0),
+    totalEntries: uniqueEntryCount,
+    uniqueEntryCount,
+    totalUnitCount,
+    shouldShowBar: builtGroups.length >= 2 && (meaningfulGroupCount >= 2 || totalNonOther >= 2),
+    entryToGroup,
+    detectedAxis,
+    axisScores: {
+      trailing: Math.round(trailingScore * 100) / 100,
+      leading: Math.round(leadingScore * 100) / 100
+    },
+    anchorCount: anchorIndices.length,
+    systemGroupCount
+  };
+}
+function summarizeSkippedSplitEntries(scan, detectedAxis = "trailing") {
+  const empty3 = {
+    totalSkippedEntries: 0,
+    heldEntryCount: 0,
+    mechanismSkippedCount: 0,
+    droppedAnchorCount: 0,
+    byWorld: [],
+    noticeText: ""
+  };
+  if (!scan) return empty3;
+  const seenKeys = /* @__PURE__ */ new Map();
+  const seenDroppedAnchors = /* @__PURE__ */ new Set();
+  const dropped = scan.dropped || [];
+  for (const d of dropped) {
+    if (!d) continue;
+    if (d.code === "disabled" || d.code === "duplicate") continue;
+    const title3 = String(d.title || "").trim();
+    const ek = `${d.book || ""}\0${d.uid || title3}`;
+    if (isStructuralAnchorTitle(title3)) {
+      seenDroppedAnchors.add(ek);
+      continue;
+    }
+    if (d.code !== "held_all" && d.code !== "mechanism" && d.code !== "unsafe" && d.code !== "format") continue;
+    const kind = d.code === "held_all" ? "held" : d.code === "mechanism" ? "mechanism" : "other";
+    if (!seenKeys.has(ek)) {
+      seenKeys.set(ek, { title: title3, kind });
+    }
+  }
+  if (seenKeys.size === 0 && scan.held?.length) {
+    for (const h of scan.held) {
+      const rawLabel = String(h.label || "").trim();
+      if (!rawLabel) continue;
+      const parts2 = rawLabel.split(" \xB7 ");
+      const title3 = parts2.length > 1 ? parts2.slice(1).join(" \xB7 ").trim() : rawLabel;
+      if (isStructuralAnchorTitle(title3)) {
+        seenDroppedAnchors.add(rawLabel);
+        continue;
+      }
+      if (!seenKeys.has(rawLabel)) {
+        seenKeys.set(rawLabel, { title: title3, kind: "held" });
+      }
+    }
+  }
+  const droppedAnchorCount = seenDroppedAnchors.size;
+  const totalSkippedEntries = seenKeys.size;
+  if (totalSkippedEntries === 0) {
+    return {
+      ...empty3,
+      droppedAnchorCount
+    };
+  }
+  let heldEntryCount = 0;
+  let mechanismSkippedCount = 0;
+  const worldCounts = /* @__PURE__ */ new Map();
+  for (const rec of seenKeys.values()) {
+    if (rec.kind === "held") heldEntryCount++;
+    else if (rec.kind === "mechanism") mechanismSkippedCount++;
+    if (!rec.title || isSystemIconPrefixedTitle(rec.title)) continue;
+    const clean3 = cleanTitleForAxis(rec.title);
+    const hit2 = detectedAxis === "trailing" ? extractTrailingWorldTag(clean3) ?? extractLeadingWorldTag(clean3) : extractLeadingWorldTag(clean3) ?? extractTrailingWorldTag(clean3);
+    if (!hit2 || isSystemRuleGroupLabel(hit2.label)) continue;
+    const prev = worldCounts.get(hit2.normKey);
+    if (prev) prev.count++;
+    else worldCounts.set(hit2.normKey, { label: hit2.label, count: 1 });
+  }
+  const byWorld = [...worldCounts.values()].sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label, "zh-Hans-CN")
+  );
+  const topParts = byWorld.slice(0, 4).map((w) => `${w.label} ${w.count} \u6761`).join("\u3001");
+  const worldDetail = topParts ? `\uFF08\u5982\uFF1A${topParts}\uFF09` : "";
+  const noticeText = `\u6CE8\uFF1A\u539F\u4E66\u53E6\u6709 ${totalSkippedEntries} \u6761\u542B\u52A8\u6001\u811A\u672C\u6216\u88AB\u5B89\u5168\u8DF3\u8FC7\u7684\u6761\u76EE\u672A\u8FDB\u5165\u62C6\u8F68${worldDetail}\uFF0C\u907F\u514D\u8BEF\u4EE5\u4E3A\u6F0F\u626B\uFF1B\u53EF\u5728\u300C\u4E16\u754C\u4E66\u89E3\u6790\u300D\u539F\u4E66\u8BE6\u60C5\u4E0E\u672C\u673A\u6838\u5BF9\u4E2D\u67E5\u770B\u3002`;
+  return {
+    totalSkippedEntries,
+    heldEntryCount,
+    mechanismSkippedCount,
+    droppedAnchorCount,
+    byWorld,
+    noticeText
+  };
+}
+function computeSplitBookHash(bookTitle, unitOrEntryKeys) {
+  const sorted = [...new Set(unitOrEntryKeys.map((k) => String(k || "").trim()).filter(Boolean))].sort();
+  return sha256(JSON.stringify({ book: String(bookTitle || "").trim(), keys: sorted })).slice(0, 24);
+}
+function computeWorldSplitKey(sourceBookHash, groupKeys) {
+  const sorted = [...new Set(groupKeys.map((k) => String(k || "").trim()).filter(Boolean))].sort();
+  return "split_" + sha256(JSON.stringify([String(sourceBookHash || "").trim(), sorted])).slice(0, 24);
+}
+function sanitizeSplitWorldTitle(raw2, fallback2) {
+  let s = String(raw2 || "").replace(/\s*×\s*/g, " \xB7 ").replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  if (!s) s = String(fallback2 || "\u62C6\u5206\u4E16\u754C").replace(/\s*×\s*/g, " \xB7 ").trim() || "\u62C6\u5206\u4E16\u754C";
+  if (s.length > 80) s = s.slice(0, 79).trim() + "\u2026";
+  return s;
+}
+function makeCleanSplitPackId(sourceBookHash, groupKeys, title3) {
+  const digest4 = sha256(JSON.stringify([sourceBookHash, [...groupKeys].sort(), title3])).slice(0, 20);
+  return `world_split_${digest4}`;
+}
+function buildBucketWorldTitle(groups3, bookTitle, role2, hostGroup) {
+  if (hostGroup) {
+    return sanitizeSplitWorldTitle(hostGroup.label, bookTitle);
+  }
+  if (groups3.length === 1) {
+    return sanitizeSplitWorldTitle(groups3[0].label, bookTitle);
+  }
+  if (groups3.length === 2) {
+    return sanitizeSplitWorldTitle(`${groups3[0].label} \xB7 ${groups3[1].label}`, bookTitle);
+  }
+  if (groups3.length > 2) {
+    return sanitizeSplitWorldTitle(`${groups3[0].label} \u7B49 ${groups3.length} \u7EC4`, bookTitle);
+  }
+  return sanitizeSplitWorldTitle(bookTitle, role2 === "primary" ? "\u4E3B\u4E16\u754C" : "\u526F\u4E16\u754C");
+}
+function ensureUniqueWorldTitles(items3) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const item3 of items3) {
+    const base2 = item3.title;
+    const key2 = base2.toLowerCase();
+    const count2 = seen.get(key2) ?? 0;
+    if (count2 > 0) {
+      item3.title = sanitizeSplitWorldTitle(`${base2}\uFF08${count2 + 1}\uFF09`, base2);
+    }
+    seen.set(key2, count2 + 1);
+  }
+}
+function detectDisabledMultiWorldHint(scan, includeDisabled) {
+  const empty3 = {
+    shouldSuggest: false,
+    disabledCount: 0,
+    totalRawEntries: 0,
+    disabledGroupCount: 0,
+    totalMeaningfulGroups: 0,
+    message: ""
+  };
+  if (!scan || includeDisabled || !scan.disabled || !scan.rawEntries?.length) {
+    return empty3;
+  }
+  const rawGroupable = scan.rawEntries.map((r) => ({
+    key: entryCompositeKey(r.book, r.uid),
+    title: r.title || r.book || "",
+    enabled: Boolean(r.enabled)
+  }));
+  const rawSummary = groupEntriesForMultiWorldSplit(rawGroupable);
+  const meaningful = rawSummary.groups.filter(
+    (g) => g.key !== OTHER_GROUP_KEY2 && g.key !== ANCHOR_GROUP_KEY && g.key !== SYSTEM_SHARED_GROUP_KEY && g.key !== SYSTEM_IGNORE_GROUP_KEY && !isSystemRuleGroupLabel(g.label)
+  );
+  const groupsWithDisabled = meaningful.filter((g) => g.disabled > 0);
+  const pureDisabledWorldGroups = meaningful.filter((g) => g.disabled >= 2 && g.enabled === 0);
+  const disabledRatio = rawGroupable.length > 0 ? scan.disabled / rawGroupable.length : 0;
+  const shouldSuggest = meaningful.length >= 2 && (pureDisabledWorldGroups.length >= 1 || scan.disabled >= 4 && disabledRatio >= 0.2 && groupsWithDisabled.length >= 2);
+  if (!shouldSuggest) {
+    return {
+      shouldSuggest: false,
+      disabledCount: scan.disabled,
+      totalRawEntries: rawGroupable.length,
+      disabledGroupCount: groupsWithDisabled.length,
+      totalMeaningfulGroups: meaningful.length,
+      message: ""
+    };
+  }
+  return {
+    shouldSuggest: true,
+    disabledCount: scan.disabled,
+    totalRawEntries: rawGroupable.length,
+    disabledGroupCount: groupsWithDisabled.length,
+    totalMeaningfulGroups: meaningful.length,
+    message: `\u68C0\u6D4B\u5230\u8FD9\u672C\u4E66\u53EF\u80FD\u5305\u542B\u591A\u4E2A\u5B50\u4E16\u754C\u89C2\uFF08\u542B ${scan.disabled} \u6761\u5DF2\u505C\u7528\u5206\u652F\uFF0C\u6D89\u53CA ${Math.max(groupsWithDisabled.length, meaningful.length)} \u4E2A\u4E16\u754C\u5206\u7EC4\uFF09\uFF0C\u53EF\u70B9\u6B64\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u5E76\u6309\u5206\u7EC4\u62C6\u8F68`
+  };
+}
+function groupEntryCount(g) {
+  const mg = g;
+  return typeof mg.entryCount === "number" ? mg.entryCount : g.total;
+}
+function groupEnabledEntryCount(g) {
+  const mg = g;
+  return typeof mg.enabledEntryCount === "number" ? mg.enabledEntryCount : g.enabled;
+}
+function groupDisabledEntryCount(g) {
+  const mg = g;
+  return typeof mg.disabledEntryCount === "number" ? mg.disabledEntryCount : g.disabled;
+}
+function groupUnitCount(g) {
+  const mg = g;
+  if (typeof mg.unitCount === "number") return mg.unitCount;
+  return Math.max(g.total, g.unitIds.length || g.entryKeys.length);
+}
+function isDataOnlyGroup(g) {
+  return Boolean(g.isDataOnly);
+}
+function suggestDefaultGroupRoles(summary, opts) {
+  const maxSecondary = Math.max(0, Math.min(MAX_SPLIT_SECONDARY_WORLDS, opts?.maxSecondary ?? MAX_SPLIT_SECONDARY_WORLDS));
+  const roles = {};
+  const candidates3 = [];
+  for (const g of summary.groups) {
+    if (g.key === ANCHOR_GROUP_KEY || g.key === SYSTEM_IGNORE_GROUP_KEY) {
+      roles[g.key] = "ignore";
+      continue;
+    }
+    if (g.key === SYSTEM_SHARED_GROUP_KEY) {
+      roles[g.key] = "shared";
+      continue;
+    }
+    if (g.key === OTHER_GROUP_KEY2) {
+      roles[g.key] = groupEnabledEntryCount(g) > 0 ? "shared" : "ignore";
+      continue;
+    }
+    if (isDataOnlyGroup(g) || isIgnoreGroupLabel(g.label)) {
+      roles[g.key] = "ignore";
+      continue;
+    }
+    if (isSystemRuleGroupLabel(g.label)) {
+      roles[g.key] = "shared";
+      continue;
+    }
+    if (groupEntryCount(g) < 2) {
+      roles[g.key] = "ignore";
+      continue;
+    }
+    candidates3.push(g);
+  }
+  if (candidates3.length > 0) {
+    const activeSubstantial = candidates3.filter((g) => groupEnabledEntryCount(g) > 0 && groupEntryCount(g) >= 4);
+    let primary;
+    if (activeSubstantial.length > 0) {
+      activeSubstantial.sort(
+        (a, b) => groupEntryCount(b) - groupEntryCount(a) || groupEnabledEntryCount(b) - groupEnabledEntryCount(a) || a.label.localeCompare(b.label, "zh-Hans-CN")
+      );
+      primary = activeSubstantial[0];
+    } else {
+      const scored = [...candidates3].sort((a, b) => {
+        const aScore = groupEntryCount(a) + (groupEnabledEntryCount(a) > 0 ? 10 : 0);
+        const bScore = groupEntryCount(b) + (groupEnabledEntryCount(b) > 0 ? 10 : 0);
+        if (bScore !== aScore) return bScore - aScore;
+        if (groupEntryCount(b) !== groupEntryCount(a)) return groupEntryCount(b) - groupEntryCount(a);
+        if (groupEnabledEntryCount(b) !== groupEnabledEntryCount(a)) return groupEnabledEntryCount(b) - groupEnabledEntryCount(a);
+        return a.label.localeCompare(b.label, "zh-Hans-CN");
+      });
+      primary = scored[0];
+    }
+    roles[primary.key] = "primary";
+    const rest = candidates3.filter((g) => g.key !== primary.key).sort((a, b) => {
+      const aMajor = groupEntryCount(a) >= 4 ? 1 : 0;
+      const bMajor = groupEntryCount(b) >= 4 ? 1 : 0;
+      if (bMajor !== aMajor) return bMajor - aMajor;
+      if (groupEntryCount(b) !== groupEntryCount(a)) return groupEntryCount(b) - groupEntryCount(a);
+      const aEn = groupEnabledEntryCount(a) > 0 ? 1 : 0;
+      const bEn = groupEnabledEntryCount(b) > 0 ? 1 : 0;
+      if (bEn !== aEn) return bEn - aEn;
+      if (groupEnabledEntryCount(b) !== groupEnabledEntryCount(a)) return groupEnabledEntryCount(b) - groupEnabledEntryCount(a);
+      return a.label.localeCompare(b.label, "zh-Hans-CN");
+    });
+    let secCount = 0;
+    for (const g of rest) {
+      if (secCount < maxSecondary) {
+        roles[g.key] = "secondary";
+        secCount++;
+      } else {
+        roles[g.key] = "ignore";
+      }
+    }
+  } else if (summary.groups.length > 0) {
+    const nonAnchor = summary.groups.filter((g) => g.key !== ANCHOR_GROUP_KEY);
+    const pool = nonAnchor.length ? nonAnchor : summary.groups;
+    const largest = [...pool].sort((a, b) => groupEntryCount(b) - groupEntryCount(a) || a.label.localeCompare(b.label, "zh-Hans-CN"))[0];
+    roles[largest.key] = "primary";
+  }
+  return roles;
+}
+function detectShortFullNamePairs(summary, roles, mergeInto) {
+  const eligible2 = summary.groups.filter(
+    (g) => g.key !== OTHER_GROUP_KEY2 && g.key !== ANCHOR_GROUP_KEY && g.key !== SYSTEM_SHARED_GROUP_KEY && g.key !== SYSTEM_IGNORE_GROUP_KEY && !isDataOnlyGroup(g) && !isSystemRuleGroupLabel(g.label) && charLength2(g.label.trim()) >= 2
+  );
+  if (eligible2.length < 2) return [];
+  const normOf = (g) => normalizeKeyPart(g.label);
+  const pairs = [];
+  for (const full of eligible2) {
+    const fullNorm = normOf(full);
+    const fullLen = charLength2(fullNorm);
+    let bestShort = null;
+    let bestShortLen = 0;
+    for (const short of eligible2) {
+      if (short.key === full.key) continue;
+      const shortNorm = normOf(short);
+      const shortLen = charLength2(shortNorm);
+      if (shortLen < 2 || shortLen >= fullLen) continue;
+      if (!fullNorm.startsWith(shortNorm)) continue;
+      const lastChar = shortNorm.slice(-1);
+      const nextChar = fullNorm.slice(shortNorm.length, shortNorm.length + 1);
+      if (/^[a-z0-9]$/i.test(lastChar) && /^[a-z0-9]$/i.test(nextChar)) continue;
+      if (shortLen > bestShortLen) {
+        bestShort = short;
+        bestShortLen = shortLen;
+      }
+    }
+    if (!bestShort) continue;
+    if (mergeInto && (mergeInto[full.key] === bestShort.key || mergeInto[bestShort.key] === full.key)) {
+      continue;
+    }
+    const shortRole = roles?.[bestShort.key];
+    const fullRole = roles?.[full.key];
+    let host2 = bestShort;
+    let child = full;
+    if (fullRole === "primary" && shortRole !== "primary") {
+      host2 = full;
+      child = bestShort;
+    } else if (shortRole !== "primary" && groupEntryCount(full) > groupEntryCount(bestShort)) {
+      host2 = full;
+      child = bestShort;
+    }
+    pairs.push({
+      shortGroup: bestShort,
+      fullGroup: full,
+      recommendedHostKey: host2.key,
+      recommendedChildKey: child.key,
+      reason: `\u300C${bestShort.label}\u300D\u662F\u300C${full.label}\u300D\u7684\u524D\u7F00\u7B80\u79F0`
+    });
+  }
+  return pairs;
+}
+function resolveValidMergeMap(summary, roles, mergeInto) {
+  const out = /* @__PURE__ */ new Map();
+  if (!mergeInto) return out;
+  const knownKeys = new Set(summary.groups.map((g) => g.key));
+  for (const [childKey, rawTarget] of Object.entries(mergeInto)) {
+    const targetKey = String(rawTarget || "").trim();
+    if (!childKey || !targetKey || childKey === targetKey) continue;
+    if (!knownKeys.has(childKey) || !knownKeys.has(targetKey)) continue;
+    const targetRole = roles[targetKey];
+    if (targetRole !== "primary" && targetRole !== "secondary") continue;
+    const targetRedirect = String(mergeInto[targetKey] || "").trim();
+    if (targetRedirect && targetRedirect !== targetKey && knownKeys.has(targetRedirect)) {
+      const grandRole = roles[targetRedirect];
+      if (grandRole === "primary" || grandRole === "secondary") continue;
+    }
+    out.set(childKey, targetKey);
+  }
+  return out;
+}
+function sortGroupsForWizardDisplay(groups3, roles, mergeInto) {
+  const rankOf = (g) => {
+    if (mergeInto?.[g.key]) {
+      const hostRole = roles[mergeInto[g.key]];
+      if (hostRole === "primary") return 0;
+      if (hostRole === "secondary") return 1;
+    }
+    const r = roles[g.key] ?? "ignore";
+    if (r === "primary") return 0;
+    if (r === "secondary") return 1;
+    if (r === "shared") return 2;
+    return 3;
+  };
+  return [...groups3].sort((a, b) => {
+    const ra = rankOf(a);
+    const rb = rankOf(b);
+    if (ra !== rb) return ra - rb;
+    const aAnc = a.key === ANCHOR_GROUP_KEY ? 1 : 0;
+    const bAnc = b.key === ANCHOR_GROUP_KEY ? 1 : 0;
+    if (aAnc !== bAnc) return aAnc - bAnc;
+    const aMerged = mergeInto?.[a.key] ? 1 : 0;
+    const bMerged = mergeInto?.[b.key] ? 1 : 0;
+    if (aMerged !== bMerged) return aMerged - bMerged;
+    if (groupEntryCount(b) !== groupEntryCount(a)) return groupEntryCount(b) - groupEntryCount(a);
+    if (groupEnabledEntryCount(b) !== groupEnabledEntryCount(a)) return groupEnabledEntryCount(b) - groupEnabledEntryCount(a);
+    return a.label.localeCompare(b.label, "zh-Hans-CN");
+  });
+}
+function validateSplitPlan(summary, roles, mergeInto) {
+  const validMerges = resolveValidMergeMap(summary, roles, mergeInto);
+  const primaryGroups = [];
+  const secondaryGroups = [];
+  const mergedByHost = /* @__PURE__ */ new Map();
+  const sharedGroups = [];
+  const ignoredGroups = [];
+  for (const g of summary.groups) {
+    const targetHostKey = validMerges.get(g.key);
+    if (targetHostKey) {
+      const hostRole = roles[targetHostKey];
+      if (hostRole === "primary") {
+        primaryGroups.push(g);
+      } else {
+        const list2 = mergedByHost.get(targetHostKey);
+        if (list2) list2.push(g);
+        else mergedByHost.set(targetHostKey, [g]);
+      }
+      continue;
+    }
+    const role2 = roles[g.key] ?? "ignore";
+    if (role2 === "primary") primaryGroups.push(g);
+    else if (role2 === "secondary") secondaryGroups.push(g);
+    else if (role2 === "shared") sharedGroups.push(g);
+    else ignoredGroups.push(g);
+  }
+  const mergedGroupCount = validMerges.size;
+  const primaryTrackCount = primaryGroups.length > 0 ? 1 : 0;
+  const totalTracks = primaryTrackCount + secondaryGroups.length;
+  const errors2 = [];
+  const warnings = [];
+  if (primaryGroups.length === 0) {
+    errors2.push("\u8BF7\u81F3\u5C11\u5C06 1 \u4E2A\u5206\u7EC4\u6307\u5B9A\u4E3A\u300C\u4E3B\u4E16\u754C\u300D\uFF08\u53EF\u5C06\u591A\u4E2A\u5206\u7EC4\u5171\u540C\u5F52\u5165\u4E3B\u4E16\u754C\uFF09\u3002");
+  }
+  if (secondaryGroups.length > MAX_SPLIT_SECONDARY_WORLDS) {
+    errors2.push(
+      `\u72EC\u7ACB\u526F\u4E16\u754C\u6570\u91CF\u8D85\u51FA\u4E0A\u9650\uFF1A\u5F53\u524D\u5DF2\u9009 ${secondaryGroups.length} \u4E2A\uFF08\u52A0\u4E0A\u4E3B\u4E16\u754C\u5171 ${totalTracks} \u6839\u8F68\u9053\uFF09\uFF0C\u8D85\u8FC7\u4E86\u7CFB\u7EDF\u4E0A\u9650 ${MAX_CONVERGENCE_WORLDS} \u754C\uFF08\u6700\u591A 1 \u4E2A\u4E3B\u4E16\u754C + ${MAX_SPLIT_SECONDARY_WORLDS} \u4E2A\u72EC\u7ACB\u526F\u4E16\u754C\uFF09\u3002\u8BF7\u5C06\u591A\u4F59\u5206\u7EC4\u6539\u4E3A\u300C\u4E3B\u4E16\u754C\u300D\u300C\u5E76\u5165\u5DF2\u6709\u4E16\u754C\u300D\u300C\u5171\u4EAB\u89C4\u5219\u300D\u6216\u300C\u5FFD\u7565\u300D\u3002`
+    );
+  }
+  if (primaryGroups.length > 0 && secondaryGroups.length === 0) {
+    warnings.push("\u5F53\u524D\u672A\u6307\u5B9A\u72EC\u7ACB\u526F\u4E16\u754C\uFF0C\u62C6\u51FA\u540E\u4EC5\u751F\u6210 1 \u4EFD\u4E3B\u4E16\u754C\u6BCD\u5305\uFF1B\u5982\u9700\u591A\u4E16\u754C\u5BF9\u8F68\uFF0C\u8BF7\u81F3\u5C11\u518D\u5C06 1 \u4E2A\u5206\u7EC4\u8BBE\u4E3A\u300C\u72EC\u7ACB\u526F\u4E16\u754C\u300D\u3002");
+  }
+  const nonAnchorIgnoredCount = ignoredGroups.filter((g) => g.key !== ANCHOR_GROUP_KEY).length;
+  const mergeText = mergedGroupCount > 0 ? ` \xB7 \u5DF2\u5E76\u5165 ${mergedGroupCount} \u7EC4` : "";
+  const summaryText = `\u5DF2\u5206\u914D\uFF1A\u4E3B\u4E16\u754C ${primaryTrackCount} \u4E2A${primaryGroups.length > 1 ? `\uFF08\u542B ${primaryGroups.length} \u7EC4\uFF09` : ""} \xB7 \u526F\u4E16\u754C ${secondaryGroups.length} \u4E2A${mergeText} \xB7 \u5171\u4EAB ${sharedGroups.length} \u7EC4 \xB7 \u5FFD\u7565 ${nonAnchorIgnoredCount} \u7EC4\uFF08\u5171 ${totalTracks} / ${MAX_CONVERGENCE_WORLDS} \u6839\u8F68\u9053\uFF09`;
+  return {
+    valid: errors2.length === 0,
+    primaryGroups,
+    secondaryGroups,
+    mergedByHost,
+    mergedGroupCount,
+    sharedGroups,
+    ignoredGroups,
+    totalTracks,
+    maxTracks: MAX_CONVERGENCE_WORLDS,
+    errors: errors2,
+    warnings,
+    summaryText
+  };
+}
+function buildReadingScopeForBucket(summary, roles, targetBucket, mergeInto) {
+  const validMerges = resolveValidMergeMap(summary, roles, mergeInto);
+  const keys4 = /* @__PURE__ */ new Set();
+  const unitHashes = /* @__PURE__ */ new Set();
+  const targetLabels = [];
+  const addGroup = (g, recordLabel) => {
+    keys4.add(g.key);
+    const ids = g.unitIds.length ? g.unitIds : g.entryKeys;
+    for (const h of ids) unitHashes.add(h);
+    if (recordLabel) targetLabels.push(g.label);
+  };
+  for (const g of summary.groups) {
+    const mergedHost = validMerges.get(g.key);
+    if (mergedHost) {
+      const hostRole = roles[mergedHost];
+      if (targetBucket === "primary" && hostRole === "primary") {
+        addGroup(g, false);
+      } else if (targetBucket !== "primary" && mergedHost === targetBucket) {
+        addGroup(g, false);
+      }
+      continue;
+    }
+    const role2 = roles[g.key] ?? "ignore";
+    if (role2 === "shared") {
+      addGroup(g, false);
+      continue;
+    }
+    if (targetBucket === "primary" && role2 === "primary") {
+      addGroup(g, true);
+    } else if (targetBucket !== "primary" && g.key === targetBucket) {
+      addGroup(g, true);
+    }
+  }
+  const label4 = targetLabels.length ? targetLabels.join(" \xB7 ") : targetBucket === "primary" ? "\u4E3B\u4E16\u754C" : targetBucket;
+  return { keys: keys4, unitHashes, label: label4 };
+}
+function isApprovedCacheBlock(cache, hash) {
+  const b = cache[hash];
+  return Boolean(b && b.reviewed && b.approved && !b.omitted && b.items.some((it) => !it.exclude));
+}
+function stripSharedHistoryItems(cache, sharedUnits) {
+  const patchedCache = { ...cache };
+  const keptUnits = [];
+  for (const u of sharedUnits) {
+    const b = cache[u.hash];
+    if (!b || !b.reviewed || !b.approved || b.omitted) continue;
+    const nonHistoryItems = b.items.filter((it) => !it.exclude && it.kind !== "history");
+    if (!nonHistoryItems.length) continue;
+    patchedCache[u.hash] = {
+      ...b,
+      items: nonHistoryItems
+    };
+    keptUnits.push(u);
+  }
+  return { keptUnits, patchedCache };
+}
+function deriveOwnOrigin(ownUnits, cache, fallbackOrigin) {
+  const outline = readOutline([...ownUnits]);
+  const days = [...outline.values()].flat().filter((m) => m.axis === "date" && m.lo === m.hi);
+  const ownDate = days.reduce((acc, m) => acc === void 0 || m.lo < acc ? m.lo : acc, void 0);
+  if (ownDate !== void 0) return ownDate;
+  const hasHistory = ownUnits.some((u) => {
+    const b = cache[u.hash];
+    return Boolean(b?.approved && !b.omitted && b.items.some((it) => !it.exclude && it.kind === "history" && !it.condition));
+  });
+  return hasHistory ? fallbackOrigin : void 0;
+}
+function buildArtifactFromDraft(params) {
+  const { draft, role: role2, bucketKey, groupKeys, groupLabels, worldTitle, sourceBookTitle, sourceBookHash } = params;
+  draft.world.title = worldTitle;
+  draft.world.pack_id = makeCleanSplitPackId(sourceBookHash, groupKeys, worldTitle);
+  const packText = encodeWorld(draft);
+  const validated = validatePackText(packText);
+  if (!validated.ok || !validated.loaded) {
+    const detail = validated.errors.slice(0, 3).map((e) => `${e.path} ${e.message}`).join(" / ");
+    throw new Error(`\u4E16\u754C\u300C${worldTitle}\u300D\u62C6\u8F68\u6821\u9A8C\u5931\u8D25\uFF1A${detail}`);
+  }
+  const loaded = validated.loaded;
+  const pack2 = loaded.pack;
+  const multi = detectMergedMultiWorldPack(pack2, packText);
+  if (multi.isMergedMultiWorld) {
+    throw new Error(`\u4E16\u754C\u300C${worldTitle}\u300D\u88AB\u8BEF\u8BC6\u522B\u4E3A\u5DF2\u5408\u6210\u591A\u4E16\u754C\u5305\uFF0C\u5DF2\u963B\u65AD\u4FDD\u5B58\u3002`);
+  }
+  let evStart = null;
+  let evEnd = null;
+  for (const te of loaded.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (evStart === null || te.lo < evStart) evStart = te.lo;
+    const hi = Number.isFinite(te.hi) ? te.hi : te.lo;
+    if (evEnd === null || hi > evEnd) evEnd = hi;
+  }
+  const isPureSandbox = pack2.events.length === 0;
+  const coverageLabel = isPureSandbox ? "\u65E0\u9884\u8BBE\u65F6\u95F4\u7EBF\uFF08\u7EAF\u6C99\u76D2\uFF09" : formatHumanCoverageLabel({
+    start: loaded.coverage.start,
+    end: loaded.coverage.end,
+    originLabel: pack2.calendar?.origin_label,
+    eventCount: pack2.events.length,
+    eventStart: evStart,
+    eventEnd: evEnd
+  });
+  return {
+    role: role2,
+    bucketKey,
+    groupKeys: [...groupKeys],
+    groupLabels: [...groupLabels],
+    title: worldTitle,
+    packText,
+    pack: pack2,
+    loaded,
+    entityCount: pack2.entities.length,
+    eventCount: pack2.events.length,
+    hintCount: pack2.sandbox?.hints.length ?? 0,
+    sourceCount: pack2.sources.length,
+    isPureSandbox,
+    coverageLabel,
+    splitKey: computeWorldSplitKey(sourceBookHash, groupKeys),
+    splitSourceBook: sanitizeSplitWorldTitle(sourceBookTitle, "\u4E16\u754C\u4E66")
+  };
+}
+function splitAtlasCacheByGroups(opts) {
+  const sourceBookTitle = String(opts.bookTitle || "\u672A\u547D\u540D\u4E16\u754C\u4E66").trim() || "\u672A\u547D\u540D\u4E16\u754C\u4E66";
+  const sourceBookHash = opts.sourceBookHash?.trim() || computeSplitBookHash(sourceBookTitle, opts.units.map((u) => u.hash));
+  const plan3 = validateSplitPlan(opts.groupSummary, opts.roles, opts.mergeInto);
+  if (!plan3.valid) {
+    return {
+      ok: false,
+      sourceBookTitle,
+      sourceBookHash,
+      worlds: [],
+      skipped: [],
+      warnings: [...plan3.warnings],
+      errors: [...plan3.errors]
+    };
+  }
+  const unitByHash = /* @__PURE__ */ new Map();
+  for (const u of opts.units) unitByHash.set(u.hash, u);
+  const unitsInGroups = (groups3) => {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const g of groups3) {
+      const ids = g.unitIds.length ? g.unitIds : g.entryKeys;
+      for (const h of ids) {
+        if (seen.has(h)) continue;
+        const u = unitByHash.get(h);
+        if (u && isApprovedCacheBlock(opts.cache, u.hash)) {
+          seen.add(h);
+          out.push(u);
+        }
+      }
+    }
+    return out;
+  };
+  const sharedApprovedUnits = unitsInGroups(plan3.sharedGroups);
+  const { keptUnits: sharedSafeUnits, patchedCache: sharedPatchedCache } = stripSharedHistoryItems(
+    opts.cache,
+    sharedApprovedUnits
+  );
+  const primaryDirectGroups = plan3.primaryGroups.filter((g) => !opts.mergeInto?.[g.key]);
+  const primaryHost = primaryDirectGroups.length === 1 ? primaryDirectGroups[0] : void 0;
+  const buckets = [
+    {
+      role: "primary",
+      bucketKey: "primary",
+      groups: plan3.primaryGroups,
+      title: buildBucketWorldTitle(plan3.primaryGroups, sourceBookTitle, "primary", primaryHost)
+    },
+    ...plan3.secondaryGroups.map((g) => {
+      const mergedChildren = plan3.mergedByHost.get(g.key) || [];
+      return {
+        role: "secondary",
+        bucketKey: g.key,
+        groups: [g, ...mergedChildren],
+        title: buildBucketWorldTitle([g, ...mergedChildren], sourceBookTitle, "secondary", g)
+      };
+    })
+  ];
+  ensureUniqueWorldTitles(buckets);
+  const worlds = [];
+  const skipped = [];
+  const warnings = [...plan3.warnings];
+  const errors2 = [];
+  for (const bucket of buckets) {
+    const ownUnits = unitsInGroups(bucket.groups);
+    const groupKeys = bucket.groups.map((g) => g.key);
+    const groupLabels = bucket.groups.map((g) => g.label);
+    if (!ownUnits.length) {
+      skipped.push({
+        role: bucket.role,
+        label: bucket.title,
+        groupKeys,
+        reason: "\u8BE5\u5206\u7EC4\u5C1A\u65E0\u5DF2\u5BA1\u6838\u786E\u8BA4\u7684\u89E3\u6790\u7247\u6BB5\uFF1B\u53EF\u5148\u70B9\u51FB\u300C\u4EC5\u7CBE\u8BFB\u6B64\u754C\u300D\u89E3\u6790\u786E\u8BA4\u540E\u518D\u62C6\u8F68\u3002"
+      });
+      continue;
+    }
+    const ownHashes = new Set(ownUnits.map((u) => u.hash));
+    const bucketUnits = [...ownUnits];
+    for (const su of sharedSafeUnits) {
+      if (!ownHashes.has(su.hash)) bucketUnits.push(su);
+    }
+    const bucketCache = {};
+    for (const u of ownUnits) bucketCache[u.hash] = opts.cache[u.hash];
+    for (const su of sharedSafeUnits) {
+      if (!ownHashes.has(su.hash)) bucketCache[su.hash] = sharedPatchedCache[su.hash];
+    }
+    const bucketOrigin = deriveOwnOrigin(ownUnits, opts.cache, opts.fallbackOrigin);
+    try {
+      const draft = atlasDraft(
+        bucket.title,
+        bucketUnits,
+        bucketCache,
+        [],
+        bucketOrigin,
+        void 0,
+        opts.aliases
+      );
+      const artifact = buildArtifactFromDraft({
+        draft,
+        role: bucket.role,
+        bucketKey: bucket.bucketKey,
+        groupKeys,
+        groupLabels,
+        worldTitle: bucket.title,
+        sourceBookTitle,
+        sourceBookHash
+      });
+      worlds.push(artifact);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err ?? "\u672A\u77E5\u9519\u8BEF");
+      errors2.push(`\u62C6\u51FA\u300C${bucket.title}\u300D\u5931\u8D25\uFF1A${msg}`);
+    }
+  }
+  if (!worlds.length && !errors2.length) {
+    errors2.push("\u6240\u9009\u4E3B/\u526F\u4E16\u754C\u5206\u7EC4\u5747\u5C1A\u65E0\u5DF2\u5BA1\u6838\u786E\u8BA4\u7684\u89E3\u6790\u7247\u6BB5\uFF0C\u65E0\u6CD5\u62C6\u51FA\u5355\u4E16\u754C\u6BCD\u5305\uFF1B\u8BF7\u5148\u6309\u5206\u7EC4\u7CBE\u8BFB\u5E76\u786E\u8BA4\uFF0C\u6216\u4F7F\u7528\u300C\u4EC5\u7CBE\u8BFB\u6B64\u754C\u300D\u9010\u754C\u89E3\u6790\u3002");
+  }
+  return {
+    ok: errors2.length === 0 && worlds.length > 0,
+    sourceBookTitle,
+    sourceBookHash,
+    worlds,
+    skipped,
+    warnings,
+    errors: errors2
+  };
+}
+function buildSourceIdToGroupMap(pack2, groupSummary, units, explicitMap) {
+  const out = /* @__PURE__ */ new Map();
+  if (explicitMap) {
+    for (const [sid, gKey] of explicitMap) out.set(sid, gKey);
+  }
+  const hashPrefixToGroup = /* @__PURE__ */ new Map();
+  const titleToGroup = /* @__PURE__ */ new Map();
+  const bookUidToGroup = /* @__PURE__ */ new Map();
+  if (units?.length) {
+    for (const u of units) {
+      const gKey = groupSummary.entryToGroup.get(u.hash);
+      if (!gKey) continue;
+      hashPrefixToGroup.set(u.hash.slice(0, 24), gKey);
+      hashPrefixToGroup.set(u.hash, gKey);
+      for (const ref of u.refs) {
+        if (ref.title) titleToGroup.set(ref.title.trim(), gKey);
+        if (ref.book && ref.uid !== void 0) {
+          bookUidToGroup.set(`${ref.book}::${String(ref.uid)}`, gKey);
+        }
+      }
+    }
+  }
+  const unmatchedSources = pack2.sources.filter((s) => !out.has(s.id));
+  let fallbackSummary = null;
+  if (unmatchedSources.length) {
+    fallbackSummary = groupEntriesForMultiWorldSplit(
+      unmatchedSources.map((s) => ({
+        key: s.id,
+        title: s.title || "",
+        enabled: true
+      }))
+    );
+  }
+  const labelToKnownGroup = /* @__PURE__ */ new Map();
+  for (const g of groupSummary.groups) {
+    labelToKnownGroup.set(g.label.trim().toLowerCase(), g.key);
+  }
+  for (const src of pack2.sources) {
+    if (out.has(src.id)) continue;
+    let matched;
+    for (const [prefix3, gKey] of hashPrefixToGroup) {
+      if (prefix3.length >= 8 && src.id.includes(prefix3)) {
+        matched = gKey;
+        break;
+      }
+    }
+    if (!matched && src.locator) {
+      const m = src.locator.match(/^(.+?)\s*·\s*#([^\s·]+)/);
+      if (m) {
+        matched = bookUidToGroup.get(`${m[1].trim()}::${m[2].trim()}`);
+      }
+    }
+    if (!matched && src.title) {
+      matched = titleToGroup.get(src.title.trim());
+    }
+    if (!matched && fallbackSummary) {
+      const fgKey = fallbackSummary.entryToGroup.get(src.id);
+      if (fgKey) {
+        const fg = fallbackSummary.groups.find((g) => g.key === fgKey);
+        if (fg) {
+          matched = groupSummary.groups.some((g) => g.key === fg.key) ? fg.key : labelToKnownGroup.get(fg.label.trim().toLowerCase());
+        }
+      }
+    }
+    if (matched) out.set(src.id, matched);
+  }
+  return out;
+}
+function packWhenToMinutes(w) {
+  if (!w) return null;
+  const e = w.earliest;
+  const l = w.latest ?? e;
+  if (!e) return null;
+  const lo = e.day * 1440 + e.minute;
+  const hi = l ? l.day * 1440 + l.minute : lo;
+  return { lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
+}
+function splitCanonPackByGroups(opts) {
+  let basePack;
+  if (typeof opts.pack === "string") {
+    const v = validatePackText(opts.pack);
+    if (!v.ok || !v.loaded) {
+      return {
+        ok: false,
+        sourceBookTitle: opts.bookTitle || "\u672A\u547D\u540D\u4E16\u754C",
+        sourceBookHash: opts.sourceBookHash || "",
+        worlds: [],
+        skipped: [],
+        warnings: [],
+        errors: ["\u8F93\u5165\u7684\u5386\u53F2\u5305\u672A\u901A\u8FC7\u683C\u5F0F\u6821\u9A8C\uFF0C\u65E0\u6CD5\u62C6\u8F68\uFF1A" + v.errors.slice(0, 3).map((e) => e.message).join(" / ")]
+      };
+    }
+    basePack = v.loaded.pack;
+  } else {
+    basePack = opts.pack;
+  }
+  const sourceBookTitle = String(opts.bookTitle || basePack.title || "\u672A\u547D\u540D\u4E16\u754C\u4E66").trim() || "\u672A\u547D\u540D\u4E16\u754C\u4E66";
+  const sourceBookHash = opts.sourceBookHash?.trim() || computeSplitBookHash(
+    sourceBookTitle,
+    opts.units?.length ? opts.units.map((u) => u.hash) : basePack.sources.map((s) => s.id)
+  );
+  const plan3 = validateSplitPlan(opts.groupSummary, opts.roles, opts.mergeInto);
+  if (!plan3.valid) {
+    return {
+      ok: false,
+      sourceBookTitle,
+      sourceBookHash,
+      worlds: [],
+      skipped: [],
+      warnings: [...plan3.warnings],
+      errors: [...plan3.errors]
+    };
+  }
+  const sourceToGroup = buildSourceIdToGroupMap(basePack, opts.groupSummary, opts.units, opts.sourceToGroup);
+  const sharedGroupSet = new Set(plan3.sharedGroups.map((g) => g.key));
+  const ignoredGroupSet = new Set(plan3.ignoredGroups.map((g) => g.key));
+  const sharedSourceIds = /* @__PURE__ */ new Set();
+  const ignoredSourceIds = /* @__PURE__ */ new Set();
+  const unmappedSourceIds = /* @__PURE__ */ new Set();
+  for (const s of basePack.sources) {
+    const gKey = sourceToGroup.get(s.id);
+    if (!gKey) {
+      unmappedSourceIds.add(s.id);
+    } else if (sharedGroupSet.has(gKey)) {
+      sharedSourceIds.add(s.id);
+    } else if (ignoredGroupSet.has(gKey)) {
+      ignoredSourceIds.add(s.id);
+    }
+  }
+  const primaryDirectGroups = plan3.primaryGroups.filter((g) => !opts.mergeInto?.[g.key]);
+  const primaryHost = primaryDirectGroups.length === 1 ? primaryDirectGroups[0] : void 0;
+  const buckets = [
+    {
+      role: "primary",
+      bucketKey: "primary",
+      groups: plan3.primaryGroups,
+      title: buildBucketWorldTitle(plan3.primaryGroups, sourceBookTitle, "primary", primaryHost)
+    },
+    ...plan3.secondaryGroups.map((g) => {
+      const mergedChildren = plan3.mergedByHost.get(g.key) || [];
+      return {
+        role: "secondary",
+        bucketKey: g.key,
+        groups: [g, ...mergedChildren],
+        title: buildBucketWorldTitle([g, ...mergedChildren], sourceBookTitle, "secondary", g)
+      };
+    })
+  ];
+  ensureUniqueWorldTitles(buckets);
+  const worlds = [];
+  const skipped = [];
+  const warnings = [...plan3.warnings];
+  const errors2 = [];
+  for (const bucket of buckets) {
+    const groupKeys = bucket.groups.map((g) => g.key);
+    const groupLabels = bucket.groups.map((g) => g.label);
+    const ownGroupSet = new Set(groupKeys);
+    const ownSourceIds = /* @__PURE__ */ new Set();
+    for (const s of basePack.sources) {
+      const gKey = sourceToGroup.get(s.id);
+      if (gKey && ownGroupSet.has(gKey)) ownSourceIds.add(s.id);
+    }
+    const allowedSourceIds = /* @__PURE__ */ new Set([...ownSourceIds, ...sharedSourceIds]);
+    for (const uid of unmappedSourceIds) {
+      const src = basePack.sources.find((s) => s.id === uid);
+      if (src?.kind === "editorial" && /^(?:author|world|base|seed)$/i.test(src.id)) {
+        allowedSourceIds.add(uid);
+      }
+    }
+    const filterRefs = (refs, fallbackId) => {
+      const kept = (refs || []).filter((r) => allowedSourceIds.has(r) && !ignoredSourceIds.has(r));
+      return kept.length ? [...new Set(kept)] : [fallbackId];
+    };
+    const rawKeptEvents = basePack.events.filter((ev) => {
+      const refs = ev.source_refs || [];
+      return refs.some((r) => ownSourceIds.has(r)) && !refs.every((r) => ignoredSourceIds.has(r));
+    }).map((ev) => deepClone(ev));
+    const ownOrSharedEntityIds = /* @__PURE__ */ new Set(["world"]);
+    for (const ent of basePack.entities) {
+      if (ent.id === "world") continue;
+      const refs = ent.source_refs || [];
+      if (refs.some((r) => ownSourceIds.has(r) || sharedSourceIds.has(r))) {
+        ownOrSharedEntityIds.add(ent.id);
+      }
+    }
+    const entityById = new Map(basePack.entities.map((e) => [e.id, e]));
+    const isEntityIgnored = (eid) => {
+      const ent = entityById.get(eid);
+      if (!ent || ent.id === "world") return false;
+      const refs = ent.source_refs || [];
+      return refs.length > 0 && refs.every((r) => ignoredSourceIds.has(r));
+    };
+    for (const ev of rawKeptEvents) {
+      for (const eid of ev.entity_ids || []) {
+        if (entityById.has(eid) && !isEntityIgnored(eid)) ownOrSharedEntityIds.add(eid);
+      }
+      for (const lid of ev.location_ids || []) {
+        if (entityById.has(lid) && !isEntityIgnored(lid)) ownOrSharedEntityIds.add(lid);
+      }
+      for (const kid of ev.visibility?.knower_ids || []) {
+        if (entityById.has(kid) && !isEntityIgnored(kid)) ownOrSharedEntityIds.add(kid);
+      }
+    }
+    const hasOwnEntity = basePack.entities.some(
+      (e) => e.id !== "world" && (e.source_refs || []).some((r) => ownSourceIds.has(r))
+    );
+    const ownHints = (basePack.sandbox?.hints || []).filter(
+      (h) => (h.source_refs || []).some((r) => ownSourceIds.has(r))
+    );
+    if (!rawKeptEvents.length && !hasOwnEntity && !ownHints.length) {
+      skipped.push({
+        role: bucket.role,
+        label: bucket.title,
+        groupKeys,
+        reason: "\u8BE5\u5206\u7EC4\u5728\u5F53\u524D\u5386\u53F2\u5305\u4E2D\u6CA1\u6709\u5F52\u5C5E\u4E8B\u4EF6\u3001\u5B9E\u4F53\u6216\u8BBE\u5B9A\u6761\u76EE\uFF0C\u5DF2\u8DF3\u8FC7\u3002"
+      });
+      continue;
+    }
+    let fallbackSourceId = [...ownSourceIds][0] || [...allowedSourceIds][0] || "split_base";
+    const keptSources = basePack.sources.filter((s) => allowedSourceIds.has(s.id) && !ignoredSourceIds.has(s.id)).map((s) => deepClone(s));
+    if (!keptSources.length) {
+      fallbackSourceId = "split_base";
+      keptSources.push({
+        id: fallbackSourceId,
+        title: bucket.title,
+        locator: sourceBookTitle,
+        kind: "editorial",
+        notes: "\u6309\u5206\u7EC4\u62C6\u8F68\u751F\u6210"
+      });
+    }
+    const keptSourceIdSet = new Set(keptSources.map((s) => s.id));
+    if (!keptSourceIdSet.has(fallbackSourceId)) fallbackSourceId = keptSources[0].id;
+    const keptEntities = basePack.entities.filter((e) => ownOrSharedEntityIds.has(e.id)).map((e) => {
+      const clone = deepClone(e);
+      clone.source_refs = filterRefs(clone.source_refs, fallbackSourceId);
+      return clone;
+    });
+    if (!keptEntities.some((e) => e.id === "world")) {
+      keptEntities.unshift({
+        id: "world",
+        kind: "world",
+        name: bucket.title,
+        aliases: [],
+        static_description: `${bucket.title}\uFF08\u6309\u5206\u7EC4\u62C6\u8F68\uFF09`,
+        source_refs: [fallbackSourceId]
+      });
+    }
+    const keptEntityIds = new Set(keptEntities.map((e) => e.id));
+    const keptPersonIds = new Set(keptEntities.filter((e) => e.kind === "person").map((e) => e.id));
+    const keptEventIds = new Set(rawKeptEvents.map((e) => e.id));
+    const keptArcs = (basePack.arcs || []).map((arc) => {
+      const c = deepClone(arc);
+      c.event_ids = (c.event_ids || []).filter((eid) => keptEventIds.has(eid));
+      return c;
+    }).filter((arc) => arc.event_ids.length > 0);
+    const keptArcIds = new Set(keptArcs.map((a) => a.id));
+    const effectEntityId = (eff) => eff.op === "set" ? eff.fact.entity_id : eff.entity_id;
+    const sanitizeCondition = (cond) => {
+      if ("all" in cond) {
+        return { all: cond.all.map(sanitizeCondition).filter((c) => !("all" in c && c.all.length === 0)) };
+      }
+      if ("any" in cond) {
+        const items3 = cond.any.map(sanitizeCondition).filter((c) => !("all" in c && c.all.length === 0));
+        return items3.length ? { any: items3 } : { all: [] };
+      }
+      if ("not" in cond) {
+        const inner = sanitizeCondition(cond.not);
+        return "all" in inner && inner.all.length === 0 ? { all: [] } : { not: inner };
+      }
+      if ("occurred" in cond) {
+        return keptEventIds.has(cond.occurred) ? cond : { all: [] };
+      }
+      if ("fact" in cond) {
+        return keptEntityIds.has(cond.fact.entity_id) ? cond : { all: [] };
+      }
+      return { all: [] };
+    };
+    const keptEvents = rawKeptEvents.map((ev) => {
+      ev.entity_ids = (ev.entity_ids || []).filter((id2) => keptEntityIds.has(id2));
+      ev.location_ids = (ev.location_ids || []).filter((id2) => keptEntityIds.has(id2));
+      if (ev.arc_id && !keptArcIds.has(ev.arc_id)) ev.arc_id = null;
+      if (ev.visibility) {
+        ev.visibility.knower_ids = (ev.visibility.knower_ids || []).filter((id2) => keptEntityIds.has(id2));
+      }
+      if (Array.isArray(ev.cast)) {
+        ev.cast = ev.cast.filter((cm) => keptEntityIds.has(cm.entity_id));
+      }
+      if (Array.isArray(ev.canonical_effects)) {
+        ev.canonical_effects = ev.canonical_effects.filter((eff) => keptEntityIds.has(effectEntityId(eff)));
+      }
+      if (Array.isArray(ev.outcomes)) {
+        ev.outcomes = ev.outcomes.filter((oc) => keptEntityIds.has(oc.entity_id));
+      }
+      if (ev.canonical_preconditions) {
+        ev.canonical_preconditions = sanitizeCondition(ev.canonical_preconditions);
+      }
+      ev.source_refs = filterRefs(ev.source_refs, fallbackSourceId);
+      return ev;
+    });
+    const keptEdges = (basePack.edges || []).filter((ed) => keptEventIds.has(ed.from) && keptEventIds.has(ed.to)).map((ed) => {
+      const c = deepClone(ed);
+      if (c.source_refs?.length) c.source_refs = filterRefs(c.source_refs, fallbackSourceId);
+      return c;
+    });
+    const keptRelations = (basePack.relations || []).filter((rel) => {
+      if (!keptEntityIds.has(rel.people[0]) || !keptEntityIds.has(rel.people[1])) return false;
+      const refs = rel.source_refs || [];
+      if (refs.length > 0 && refs.every((r) => !allowedSourceIds.has(r) || ignoredSourceIds.has(r))) return false;
+      return true;
+    }).map((rel) => {
+      const c = deepClone(rel);
+      c.source_refs = filterRefs(c.source_refs, fallbackSourceId);
+      return c;
+    });
+    const keptIdentityLinks = (basePack.identity_links || []).filter((il) => {
+      if (!keptPersonIds.has(il.people[0]) || !keptPersonIds.has(il.people[1])) return false;
+      const refs = il.source_refs || [];
+      if (refs.length > 0 && refs.every((r) => !allowedSourceIds.has(r) || ignoredSourceIds.has(r))) return false;
+      return true;
+    }).map((il) => {
+      const c = deepClone(il);
+      c.knower_ids = c.secrecy === "public" ? [] : (c.knower_ids || []).filter((id2) => keptPersonIds.has(id2) && id2 !== c.people[0] && id2 !== c.people[1]);
+      if (c.secrecy === "restricted" && !c.knower_ids.length) c.secrecy = "secret";
+      if (c.source_refs?.length) c.source_refs = filterRefs(c.source_refs, fallbackSourceId);
+      return c;
+    });
+    const keptHints = (basePack.sandbox?.hints || []).filter((h) => {
+      const refs = h.source_refs || [];
+      return refs.some((r) => allowedSourceIds.has(r)) && !refs.every((r) => ignoredSourceIds.has(r));
+    }).map((h) => {
+      const c = deepClone(h);
+      c.source_refs = filterRefs(c.source_refs, fallbackSourceId);
+      return c;
+    });
+    const keptFacts = (basePack.initial_state?.facts || []).filter((f) => {
+      if (!keptEntityIds.has(f.fact.entity_id)) return false;
+      if (f.fact.entity_id === "world" && f.fact.predicate === "exists") return true;
+      const refs = f.source_refs || [];
+      if (refs.length > 0 && refs.every((r) => !allowedSourceIds.has(r) || ignoredSourceIds.has(r))) return false;
+      return true;
+    }).map((f) => {
+      const c = deepClone(f);
+      c.source_refs = filterRefs(c.source_refs, fallbackSourceId);
+      return c;
+    });
+    if (!keptFacts.some((f) => f.fact.entity_id === "world" && f.fact.predicate === "exists")) {
+      keptFacts.unshift({
+        fact: { entity_id: "world", predicate: "exists", value: true },
+        source_refs: [fallbackSourceId],
+        note: ""
+      });
+    }
+    let minDay = 0;
+    let maxDay = 1;
+    if (keptEvents.length > 0) {
+      let loMin = Infinity;
+      let hiMin = -Infinity;
+      for (const ev of keptEvents) {
+        const span = packWhenToMinutes(ev.when);
+        if (!span) continue;
+        if (span.lo < loMin) loMin = span.lo;
+        if (span.hi > hiMin) hiMin = span.hi;
+      }
+      if (Number.isFinite(loMin) && Number.isFinite(hiMin)) {
+        minDay = Math.floor(loMin / 1440);
+        maxDay = Math.max(minDay, Math.floor(hiMin / 1440));
+      }
+    }
+    const startClock = { day: minDay - 1, minute: 1439 };
+    const endClock = { day: maxDay, minute: 1439 };
+    const referencedSources = /* @__PURE__ */ new Set();
+    for (const e of keptEntities) for (const r of e.source_refs || []) referencedSources.add(r);
+    for (const ev of keptEvents) for (const r of ev.source_refs || []) referencedSources.add(r);
+    for (const ed of keptEdges) for (const r of ed.source_refs || []) referencedSources.add(r);
+    for (const rel of keptRelations) for (const r of rel.source_refs || []) referencedSources.add(r);
+    for (const il of keptIdentityLinks) for (const r of il.source_refs || []) referencedSources.add(r);
+    for (const h of keptHints) for (const r of h.source_refs || []) referencedSources.add(r);
+    for (const f of keptFacts) for (const r of f.source_refs || []) referencedSources.add(r);
+    const finalSources = keptSources.filter((s) => referencedSources.has(s.id));
+    if (!finalSources.length) finalSources.push(keptSources[0]);
+    const nextPack = {
+      schema_version: "2.0.0",
+      pack_id: makeCleanSplitPackId(sourceBookHash, groupKeys, bucket.title),
+      pack_version: basePack.pack_version || "1.0.0",
+      title: bucket.title,
+      language: basePack.language || "zh",
+      description: `${bucket.title}\uFF08\u6309\u5206\u7EC4\u62C6\u8F68 \xB7 \u6E90\u81EA\u300C${sourceBookTitle}\u300D\uFF09`,
+      calendar: keptEvents.length > 0 ? deepClone(basePack.calendar) : {
+        system: "relative_day",
+        origin_label: "\u6545\u4E8B\u8D77\u70B9",
+        day_length_minutes: basePack.calendar?.day_length_minutes || 1440,
+        time_zone_label: basePack.calendar?.time_zone_label || "\u6545\u4E8B\u5F53\u5730\u65F6\u95F4",
+        notes: "\u7EAF\u6C99\u76D2\u4E16\u754C\uFF08\u65E0\u9884\u8BBE\u65F6\u95F4\u7EBF\uFF09"
+      },
+      coverage: {
+        start: startClock,
+        end: endClock,
+        notes: basePack.coverage?.notes || ""
+      },
+      sources: finalSources,
+      predicates: deepClone(basePack.predicates?.length ? basePack.predicates : [{ id: "exists", description: "\u662F\u5426\u5B58\u5728", value_type: "boolean" }]),
+      entities: keptEntities,
+      initial_state: {
+        at: startClock,
+        facts: keptFacts
+      },
+      events: keptEvents,
+      arcs: keptArcs,
+      edges: keptEdges,
+      ...keptRelations.length ? { relations: keptRelations } : {},
+      ...keptIdentityLinks.length ? { identity_links: keptIdentityLinks } : {},
+      ...keptHints.length || keptEvents.length === 0 ? { sandbox: { hints: keptHints } } : {},
+      combat: deepClone(basePack.combat ?? { none: "\u6B64\u4E16\u754C\u7EBF\u53EA\u8BB0\u5F55\u53D9\u4E8B\u4E8B\u4EF6\uFF0C\u672A\u8BBE\u7F6E\u4E13\u7528\u5BF9\u6297\u89C4\u5219\u3002" })
+    };
+    try {
+      const packText = JSON.stringify(nextPack, null, 2);
+      const validated = validatePackText(packText);
+      if (!validated.ok || !validated.loaded) {
+        const detail = validated.errors.slice(0, 3).map((e) => `${e.path} ${e.message}`).join(" / ");
+        throw new Error(`\u5386\u53F2\u5305\u6821\u9A8C\u5931\u8D25\uFF1A${detail}`);
+      }
+      const loaded = validated.loaded;
+      const multi = detectMergedMultiWorldPack(loaded.pack, packText);
+      if (multi.isMergedMultiWorld) {
+        throw new Error("\u62C6\u5206\u4EA7\u7269\u88AB\u8BEF\u8BC6\u522B\u4E3A\u5DF2\u5408\u6210\u591A\u4E16\u754C\u5305\u3002");
+      }
+      let evStart = null;
+      let evEnd = null;
+      for (const te of loaded.timeIndex) {
+        if (!Number.isFinite(te.lo)) continue;
+        if (evStart === null || te.lo < evStart) evStart = te.lo;
+        const hi = Number.isFinite(te.hi) ? te.hi : te.lo;
+        if (evEnd === null || hi > evEnd) evEnd = hi;
+      }
+      const isPureSandbox = loaded.pack.events.length === 0;
+      const coverageLabel = isPureSandbox ? "\u65E0\u9884\u8BBE\u65F6\u95F4\u7EBF\uFF08\u7EAF\u6C99\u76D2\uFF09" : formatHumanCoverageLabel({
+        start: loaded.coverage.start,
+        end: loaded.coverage.end,
+        originLabel: loaded.pack.calendar?.origin_label,
+        eventCount: loaded.pack.events.length,
+        eventStart: evStart,
+        eventEnd: evEnd
+      });
+      worlds.push({
+        role: bucket.role,
+        bucketKey: bucket.bucketKey,
+        groupKeys,
+        groupLabels,
+        title: bucket.title,
+        packText,
+        pack: loaded.pack,
+        loaded,
+        entityCount: loaded.pack.entities.length,
+        eventCount: loaded.pack.events.length,
+        hintCount: loaded.pack.sandbox?.hints.length ?? 0,
+        sourceCount: loaded.pack.sources.length,
+        isPureSandbox,
+        coverageLabel,
+        splitKey: computeWorldSplitKey(sourceBookHash, groupKeys),
+        splitSourceBook: sanitizeSplitWorldTitle(sourceBookTitle, "\u4E16\u754C\u4E66")
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err ?? "\u672A\u77E5\u9519\u8BEF");
+      errors2.push(`\u62C6\u51FA\u300C${bucket.title}\u300D\u5931\u8D25\uFF1A${msg}`);
+    }
+  }
+  if (!worlds.length && !errors2.length) {
+    errors2.push("\u672A\u80FD\u4ECE\u5F53\u524D\u5386\u53F2\u5305\u4E2D\u62C6\u51FA\u4EFB\u4F55\u6709\u6548\u4E16\u754C\uFF0C\u8BF7\u68C0\u67E5\u5206\u7EC4\u5F52\u5C5E\u3002");
+  }
+  return {
+    ok: errors2.length === 0 && worlds.length > 0,
+    sourceBookTitle,
+    sourceBookHash,
+    worlds,
+    skipped,
+    warnings,
+    errors: errors2
+  };
+}
+async function executeSplitToMotherPacks(bundle, opts) {
+  if (!bundle.ok || !bundle.worlds.length) {
+    return {
+      ok: false,
+      sourceBookTitle: bundle.sourceBookTitle,
+      items: [],
+      skipped: [...bundle.skipped],
+      warnings: [...bundle.warnings],
+      errors: bundle.errors.length ? [...bundle.errors] : ["\u6CA1\u6709\u53EF\u4FDD\u5B58\u7684\u62C6\u8F68\u4E16\u754C\u3002"],
+      primaryMotherId: null,
+      secondaryMotherIds: []
+    };
+  }
+  const items3 = [];
+  const errors2 = [...bundle.errors];
+  let primaryMotherId = null;
+  const secondaryMotherIds = [];
+  for (let i = 0; i < bundle.worlds.length; i++) {
+    const artifact = bundle.worlds[i];
+    const colorHex = DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
+    const tags = [
+      "\u6309\u5206\u7EC4\u62C6\u8F68",
+      `\u6E90\u81EA:${artifact.splitSourceBook}`,
+      ...artifact.isPureSandbox ? ["\u7EAF\u6C99\u76D2"] : []
+    ];
+    const res = await saveMotherPack(artifact.packText, {
+      title: artifact.title,
+      colorHex,
+      tags,
+      sourceKind: "split",
+      splitKey: artifact.splitKey,
+      splitSourceBook: artifact.splitSourceBook,
+      onSplitConflict: opts?.onSplitConflict ?? "overwrite",
+      owner: opts?.owner
+    });
+    if (!res.ok) {
+      errors2.push(`\u4FDD\u5B58\u300C${artifact.title}\u300D\u5931\u8D25\uFF1A${res.errors.join("\uFF1B")}`);
+      continue;
+    }
+    items3.push({
+      artifact,
+      meta: res.meta,
+      deduplicated: res.deduplicated,
+      overwritten: Boolean(res.overwritten)
+    });
+    if (artifact.role === "primary" && !primaryMotherId) {
+      primaryMotherId = res.meta.id;
+    } else {
+      secondaryMotherIds.push(res.meta.id);
+    }
+  }
+  return {
+    ok: errors2.length === 0 && items3.length > 0,
+    sourceBookTitle: bundle.sourceBookTitle,
+    items: items3,
+    skipped: [...bundle.skipped],
+    warnings: [...bundle.warnings],
+    errors: errors2,
+    primaryMotherId,
+    secondaryMotherIds
+  };
+}
+function sourceKindChipText(src, groupKey2) {
+  if (groupKey2 === ANCHOR_GROUP_KEY) return "\u5206\u9694\u6807\u8BB0";
+  if (groupKey2 === SYSTEM_SHARED_GROUP_KEY || groupKey2 === SYSTEM_IGNORE_GROUP_KEY || groupKey2.startsWith("sys_icon:")) {
+    return "\u7CFB\u7EDF\u89C4\u5219";
+  }
+  switch (src) {
+    case "bracket_lead":
+      return "\u524D\u62EC\u53F7";
+    case "separator":
+      return "\u524D\u7F00";
+    case "bracket_trail":
+      return "\u672B\u5C3E\u6807\u7B7E";
+    case "separator_suffix":
+      return "\u672B\u5C3E\u540E\u7F00";
+    case "prefix":
+      return "\u516C\u5171\u8BCD\u5934";
+    default:
+      return "\u672A\u6807\u8BB0";
+  }
+}
+function openAtlasMultiWorldSplitWizard(opts) {
+  const existingDialog = document.getElementById("ce-atlas-split");
+  if (existingDialog) {
+    try {
+      existingDialog.close();
+    } catch {
+    }
+    existingDialog.remove();
+  }
+  const summary = opts.groupSummary;
+  const detectedAxis = "detectedAxis" in summary && (summary.detectedAxis === "trailing" || summary.detectedAxis === "leading") ? summary.detectedAxis : null;
+  const anchorGroup = summary.groups.find((g) => g.key === ANCHOR_GROUP_KEY) ?? null;
+  const interactiveGroups = summary.groups.filter((g) => g.key !== ANCHOR_GROUP_KEY);
+  const skippedSummary = summarizeSkippedSplitEntries(opts.scan, detectedAxis ?? "trailing");
+  const anchorSkippedCount = (anchorGroup ? groupEntryCount(anchorGroup) : 0) + skippedSummary.droppedAnchorCount;
+  const memoryKey = `${opts.owner || "default"}::${opts.sourceBookHash}`;
+  const remembered = sessionSplitMemory.get(memoryKey);
+  const roles = suggestDefaultGroupRoles(summary);
+  const seedRoles = opts.initialRoles ?? remembered?.roles;
+  if (seedRoles) {
+    for (const g of interactiveGroups) {
+      const r = seedRoles[g.key];
+      if (r === "primary" || r === "secondary" || r === "shared" || r === "ignore") {
+        roles[g.key] = r;
+      }
+    }
+  }
+  if (anchorGroup) roles[ANCHOR_GROUP_KEY] = "ignore";
+  const mergeInto = {};
+  const seedMerge = opts.initialMergeInto ?? remembered?.mergeInto;
+  if (seedMerge) {
+    for (const [k, v] of Object.entries(seedMerge)) {
+      if (k && v && k !== v && k !== ANCHOR_GROUP_KEY && v !== ANCHOR_GROUP_KEY) mergeInto[k] = v;
+    }
+  }
+  let orderedGroups = sortGroupsForWizardDisplay(interactiveGroups, roles, mergeInto);
+  const approvedByGroup = /* @__PURE__ */ new Map();
+  let totalApprovedUnits = 0;
+  let totalUniqueEntries = 0;
+  let totalUnits = 0;
+  for (const g of interactiveGroups) {
+    totalUniqueEntries += groupEntryCount(g);
+    totalUnits += groupUnitCount(g);
+    let approved = 0;
+    const ids = g.unitIds.length ? g.unitIds : g.entryKeys;
+    for (const h of ids) {
+      if (isApprovedCacheBlock(opts.cache, h)) approved++;
+    }
+    approvedByGroup.set(g.key, approved);
+    totalApprovedUnits += approved;
+  }
+  const hasPackFallback = Boolean(opts.existingPack);
+  let searchQuery = "";
+  let conflictMode = "overwrite";
+  let existingSplitMatches = /* @__PURE__ */ new Map();
+  let receipt = null;
+  let busy = false;
+  let statusText = "\u4E3A\u6BCF\u4E2A\u6807\u9898\u5206\u7EC4\u6307\u5B9A\u8F68\u9053\u89D2\u8272\uFF1A\u4E3B\u4E16\u754C\u3001\u72EC\u7ACB\u526F\u4E16\u754C\u3001\u5171\u4EAB\u89C4\u5219\u6216\u5FFD\u7565\uFF1B\u4E5F\u53EF\u7528\u300C\u5E76\u5165 \u2192\u300D\u628A\u7B80\u79F0/\u5B50\u5206\u7EC4\u5408\u5E76\u5230\u540C\u4E00\u4E16\u754C\uFF08\u5168\u7A0B\u672C\u673A 0 \u8D39\u7528\uFF0C\u4E0D\u6539\u539F\u4E66\uFF09\u3002";
+  let statusError = false;
+  const axisBadgeText = detectedAxis === "trailing" ? "\u4E3B\u8F74\uFF1A\u672B\u5C3E\u4E16\u754C\u6807\u7B7E" : detectedAxis === "leading" ? "\u4E3B\u8F74\uFF1A\u5F00\u5934\u524D\u7F00" : "";
+  const dialog = document.createElement("dialog");
+  dialog.id = "ce-atlas-split";
+  dialog.className = "ce-atlas-split-dialog";
+  dialog.setAttribute("aria-label", "\u4E00\u672C\u591A\u754C\u6309\u5206\u7EC4\u62C6\u8F68");
+  dialog.innerHTML = `<header class="as-header">
+    <div class="as-head-title">
+      <b>${symbol("graph")} \u4E00\u672C\u591A\u754C\u6309\u5206\u7EC4\u62C6\u8F68</b>
+      <span class="as-book-pill" title="${esc27(opts.bookTitle)}">${esc27(opts.bookTitle)}</span>
+      ${axisBadgeText ? `<span class="as-axis-pill">${esc27(axisBadgeText)}</span>` : ""}
+      <span class="as-free-pill">\u672C\u673A 0 \u8D39\u7528 \xB7 \u539F\u4E66\u96F6\u6539\u52A8</span>
+    </div>
+    <button type="button" class="as-close-btn" data-as-act="close" aria-label="\u5173\u95ED">${symbol("close")}</button>
+  </header>
+  <div class="as-body">
+    <div id="as-summary-bar" class="as-summary-bar"></div>
+    <div id="as-skipped-note" class="as-skipped-note" role="note" hidden></div>
+    <div id="as-alert-box" class="as-alert" role="alert" hidden></div>
+    <div id="as-warn-box" class="as-warn" role="status" hidden></div>
+    <div id="as-workspace-view" class="as-workspace-view">
+      <div class="as-toolbar">
+        <div class="as-search-box">
+          <input type="search" id="as-search" class="as-search-input" placeholder="\u641C\u7D22\u5206\u7EC4\u540D\u79F0\uFF08\u5171 ${interactiveGroups.length} \u7EC4\uFF0C\u652F\u6301\u5168\u90E8\u68C0\u7D22\uFF09\u2026" aria-label="\u641C\u7D22\u5206\u7EC4\u540D\u79F0">
+          <button type="button" id="as-search-clear" class="as-btn as-btn-sm" data-as-act="clear-search" hidden>\u6E05\u7A7A</button>
+        </div>
+        <div class="as-quick-actions">
+          <button type="button" class="as-btn as-btn-sm" data-as-act="smart-defaults">\u667A\u80FD\u9ED8\u8BA4</button>
+          <button type="button" class="as-btn as-btn-sm" data-as-act="all-primary">\u975E\u5171\u4EAB\u5F52\u4E3B\u4E16\u754C</button>
+          <button type="button" class="as-btn as-btn-sm" data-as-act="reset-ignore">\u5176\u4F59\u5168\u90E8\u5FFD\u7565</button>
+        </div>
+      </div>
+      <div id="as-alias-merge-bar" class="as-alias-merge-bar" hidden></div>
+      <div id="as-conflict-bar" class="as-conflict-bar" hidden></div>
+      <div class="as-list-wrap" id="as-list-wrap" role="region" aria-label="\u5206\u7EC4\u89D2\u8272\u5206\u914D\u5217\u8868"></div>
+    </div>
+    <div id="as-receipt-view" class="as-receipt-view" hidden></div>
+  </div>
+  <footer class="as-footer">
+    <span id="as-status" class="as-status" role="status"></span>
+    <div class="as-footer-actions">
+      <button type="button" id="as-btn-scope" class="as-btn" data-as-act="apply-primary-scope">\u5E94\u7528\u4E3B\u4E16\u754C\u7CBE\u8BFB\u8303\u56F4</button>
+      <button type="button" id="as-btn-split" class="as-btn as-btn-primary" data-as-act="execute-split">\u4E00\u952E\u62C6\u51FA\u5355\u4E16\u754C\u6BCD\u5305\uFF080 \u8D39\u7528\uFF09</button>
+      <button type="button" class="as-btn" data-as-act="close">\u5173\u95ED</button>
+    </div>
+  </footer>`;
+  const summaryBarEl = dialog.querySelector("#as-summary-bar");
+  const skippedNoteEl = dialog.querySelector("#as-skipped-note");
+  const alertBoxEl = dialog.querySelector("#as-alert-box");
+  const warnBoxEl = dialog.querySelector("#as-warn-box");
+  const workspaceViewEl = dialog.querySelector("#as-workspace-view");
+  const receiptViewEl = dialog.querySelector("#as-receipt-view");
+  const searchInputEl = dialog.querySelector("#as-search");
+  const searchClearBtn = dialog.querySelector("#as-search-clear");
+  const aliasMergeBarEl = dialog.querySelector("#as-alias-merge-bar");
+  const conflictBarEl = dialog.querySelector("#as-conflict-bar");
+  const listWrapEl = dialog.querySelector("#as-list-wrap");
+  const statusEl = dialog.querySelector("#as-status");
+  const applyScopeBtn = dialog.querySelector("#as-btn-scope");
+  const executeSplitBtn = dialog.querySelector("#as-btn-split");
+  function pruneInvalidMerges() {
+    const valid = resolveValidMergeMap(summary, roles, mergeInto);
+    for (const k of Object.keys(mergeInto)) {
+      if (!valid.has(k)) delete mergeInto[k];
+    }
+  }
+  function persistStateToSession() {
+    pruneInvalidMerges();
+    sessionSplitMemory.set(memoryKey, {
+      roles: { ...roles },
+      mergeInto: { ...mergeInto }
+    });
+  }
+  function plannedSplitKeys(plan3) {
+    const keys4 = [];
+    if (plan3.primaryGroups.length) {
+      keys4.push(computeWorldSplitKey(opts.sourceBookHash, plan3.primaryGroups.map((g) => g.key)));
+    }
+    for (const g of plan3.secondaryGroups) {
+      const children = plan3.mergedByHost.get(g.key) || [];
+      keys4.push(computeWorldSplitKey(opts.sourceBookHash, [g.key, ...children.map((c) => c.key)]));
+    }
+    return keys4;
+  }
+  let conflictCheckSeq = 0;
+  async function refreshConflictMatches() {
+    const seq = ++conflictCheckSeq;
+    const plan3 = validateSplitPlan(summary, roles, mergeInto);
+    const keys4 = plannedSplitKeys(plan3);
+    try {
+      const found = await findMotherPacksBySplitKeys(keys4, opts.owner);
+      if (seq !== conflictCheckSeq || !dialog.isConnected) return;
+      existingSplitMatches = found;
+      renderConflictBar();
+    } catch {
+    }
+  }
+  function filteredGroups() {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return orderedGroups;
+    return orderedGroups.filter((g) => g.label.toLowerCase().includes(q) || g.key.toLowerCase().includes(q));
+  }
+  function renderAliasMergeBar() {
+    if (receipt) {
+      aliasMergeBarEl.hidden = true;
+      aliasMergeBarEl.replaceChildren();
+      return;
+    }
+    const pairs = detectShortFullNamePairs(summary, roles, mergeInto);
+    if (!pairs.length) {
+      aliasMergeBarEl.hidden = true;
+      aliasMergeBarEl.replaceChildren();
+      return;
+    }
+    const preview3 = pairs.slice(0, 3).map((p) => `\u300C${p.shortGroup.label}\u300D\u2194\u300C${p.fullGroup.label}\u300D`).join("\u3001");
+    const suffix = pairs.length > 3 ? ` \u7B49 ${pairs.length} \u5BF9` : "";
+    aliasMergeBarEl.hidden = false;
+    aliasMergeBarEl.innerHTML = `<span class="as-alias-merge-text">\u68C0\u6D4B\u5230 <b>${pairs.length}</b> \u5BF9\u7B80\u79F0/\u5168\u79F0\u540C\u540D\u5206\u7EC4\u53EF\u5408\u5E76\uFF08${esc27(preview3)}${esc27(suffix)}\uFF09\uFF1A</span>
+      <button type="button" class="as-btn as-btn-sm as-btn-accent" data-as-act="merge-short-full">\u4E00\u952E\u5408\u5E76\u7B80\u79F0/\u5168\u79F0\u540C\u540D\u7EC4</button>`;
+  }
+  function renderConflictBar() {
+    if (receipt || existingSplitMatches.size === 0) {
+      conflictBarEl.hidden = true;
+      conflictBarEl.replaceChildren();
+      return;
+    }
+    conflictBarEl.hidden = false;
+    conflictBarEl.innerHTML = `<span class="as-conflict-text">\u6BCD\u4E16\u754C\u5305\u5E93\u5DF2\u6709 <b>${existingSplitMatches.size}</b> \u4EFD\u540C\u6E90\u62C6\u8F68\u6BCD\u5305\uFF1A</span>
+      <div class="as-conflict-toggle" role="group" aria-label="\u91CD\u590D\u62C6\u8F68\u7B56\u7565">
+        <button type="button" class="as-seg-btn${conflictMode === "overwrite" ? " is-on" : ""}" data-as-conflict="overwrite" aria-pressed="${conflictMode === "overwrite"}">\u8986\u76D6\u66F4\u65B0\u5DF2\u6709\u6BCD\u5305\uFF08\u63A8\u8350\uFF09</button>
+        <button type="button" class="as-seg-btn${conflictMode === "save_as" ? " is-on" : ""}" data-as-conflict="save_as" aria-pressed="${conflictMode === "save_as"}">\u53E6\u5B58\u4E3A\u65B0\u6BCD\u5305</button>
+      </div>`;
+  }
+  function buildMergeOptionsHtml(g, validMerges) {
+    const curTarget = validMerges.get(g.key) || "";
+    const hosts = orderedGroups.filter(
+      (h) => h.key !== g.key && !validMerges.has(h.key) && (roles[h.key] === "primary" || roles[h.key] === "secondary")
+    );
+    if (!hosts.length && !curTarget) return "";
+    const optionsHtml = [
+      `<option value="">\u5E76\u5165 \u2192 \u9009\u62E9\u76EE\u6807\u4E16\u754C\u2026</option>`,
+      ...hosts.map((h) => {
+        const tag3 = roles[h.key] === "primary" ? "\u4E3B\u4E16\u754C" : "\u526F\u4E16\u754C";
+        return `<option value="${esc27(h.key)}"${curTarget === h.key ? " selected" : ""}>\u5E76\u5165 \u2192 ${esc27(h.label)}\uFF08${tag3}\uFF09</option>`;
+      })
+    ].join("");
+    return `<select class="as-merge-select" data-as-merge-group="${esc27(g.key)}" aria-label="\u5C06\u300C${esc27(g.label)}\u300D\u5E76\u5165\u5DF2\u6709\u4E16\u754C" title="\u5C06\u6B64\u5206\u7EC4\u5408\u5E76\u5230\u4E3B\u4E16\u754C\u6216\u67D0\u4E2A\u72EC\u7ACB\u526F\u4E16\u754C\uFF0C\u5171\u4EAB\u540C\u4E00\u8F68\u9053">${optionsHtml}</select>`;
+  }
+  function renderGroupList() {
+    pruneInvalidMerges();
+    const validMerges = resolveValidMergeMap(summary, roles, mergeInto);
+    const groupByKey = new Map(summary.groups.map((g) => [g.key, g]));
+    const visible = filteredGroups();
+    searchClearBtn.hidden = !searchQuery.trim();
+    if (!visible.length) {
+      listWrapEl.innerHTML = `<div class="as-empty">\u6CA1\u6709\u627E\u5230\u5305\u542B\u300C${esc27(searchQuery.trim())}\u300D\u7684\u5206\u7EC4\u3002</div>`;
+      return;
+    }
+    const roleOptions = [
+      { val: "primary", label: "\u4E3B\u4E16\u754C", tip: "\u5F52\u5165\u4E3B\u4E16\u754C\u8F68\u9053\uFF08\u53EF\u591A\u7EC4\u5171\u7528\uFF09" },
+      { val: "secondary", label: "\u72EC\u7ACB\u526F\u4E16\u754C", tip: "\u5355\u72EC\u62C6\u51FA\u4E3A 1 \u4EFD\u72EC\u7ACB\u526F\u4E16\u754C\u6BCD\u5305" },
+      { val: "shared", label: "\u5171\u4EAB\u89C4\u5219", tip: "\u9644\u52A0\u5230\u6BCF\u4E2A\u62C6\u51FA\u4E16\u754C\uFF08\u4E0D\u91CD\u590D\u751F\u6210\u5267\u60C5\u4E8B\u4EF6\uFF09" },
+      { val: "ignore", label: "\u5FFD\u7565", tip: "\u5B8C\u5168\u8DF3\u8FC7\uFF0C\u4E0D\u5199\u5165\u4EFB\u4F55\u4E16\u754C" }
+    ];
+    const rowsHtml = visible.map((g) => {
+      const mergedHostKey = validMerges.get(g.key) || "";
+      const mergedHost = mergedHostKey ? groupByKey.get(mergedHostKey) : void 0;
+      const role2 = roles[g.key] ?? "ignore";
+      const approved = approvedByGroup.get(g.key) ?? 0;
+      const canScope = Boolean(opts.onApplyReadingScope) && !mergedHost && (role2 === "primary" || role2 === "secondary");
+      const scopeTarget = role2 === "primary" ? "primary" : g.key;
+      const ec = groupEntryCount(g);
+      const en = groupEnabledEntryCount(g);
+      const dis = groupDisabledEntryCount(g);
+      const uc = groupUnitCount(g);
+      const approvedBadge = approved > 0 ? `<span class="as-pill is-good">\u5DF2\u786E\u8BA4 ${approved} \u6BB5</span>` : `<span class="as-pill is-muted">${hasPackFallback ? "\u5386\u53F2\u5305\u53EF\u62C6" : "\u672A\u89E3\u6790"}</span>`;
+      const unitPill = uc > ec ? `<span class="as-pill is-muted" data-as-unit-pill="1" title="\u957F\u6587\u81EA\u52A8\u5207\u6BB5\u540E\u7684\u626B\u63CF\u5207\u7247\u6570\uFF0C\u4E0D\u53C2\u4E0E\u5206\u7EC4\u4F53\u91CF\u6392\u5E8F">\u5207 ${uc} \u6BB5</span>` : "";
+      const disabledPill = dis > 0 ? `<span class="as-pill is-caution">\u505C\u7528 ${dis}</span>` : "";
+      const dataOnlyPill = isDataOnlyGroup(g) ? `<span class="as-pill is-caution" data-as-dataonly-pill="1">\u7EAF\u6570\u636E\u5757\uFF08\u53EF\u5E76\u5165\u5BF9\u5E94\u4E16\u754C\uFF09</span>` : "";
+      const mergedBadge = mergedHost ? `<span class="as-pill is-accent" data-as-merged-badge="1">\u5DF2\u5E76\u5165 \u2192 ${esc27(mergedHost.label)}</span>` : "";
+      const mergeSelectHtml = buildMergeOptionsHtml(g, validMerges);
+      const rowRoleClass = mergedHost ? "is-role-merged" : `is-role-${role2}`;
+      return `<div class="as-group-row ${rowRoleClass}" data-group-key="${esc27(g.key)}" data-role="${mergedHost ? "merged" : role2}" data-merged-into="${esc27(mergedHostKey)}" data-entry-count="${ec}" data-unit-count="${uc}">
+        <div class="as-group-info">
+          <div class="as-group-title-line">
+            <b class="as-group-name" title="${esc27(g.label)}">${esc27(g.label)}</b>
+            <span class="as-pill">${esc27(sourceKindChipText(g.source, g.key))}</span>
+            ${mergedBadge}
+          </div>
+          <div class="as-group-meta">
+            <span class="as-pill" data-as-entry-pill="1">\u5171 ${ec} \u6761\uFF08\u542F\u7528 ${en}\uFF09</span>
+            ${unitPill}
+            ${disabledPill}
+            ${dataOnlyPill}
+            ${approvedBadge}
+            ${canScope ? `<button type="button" class="as-link-btn" data-as-scope="${esc27(scopeTarget)}" title="\u5207\u56DE\u89E3\u6790\u754C\u9762\uFF0C\u4EC5\u7CBE\u8BFB\u6B64\u4E16\u754C\u5206\u7EC4\u4E0E\u5171\u4EAB\u89C4\u5219">\u4EC5\u7CBE\u8BFB\u6B64\u754C</button>` : ""}
+            ${mergeSelectHtml}
+          </div>
+        </div>
+        <div class="as-role-seg" role="group" aria-label="${esc27(g.label)} \u8F68\u9053\u5F52\u5C5E">
+          ${roleOptions.map(
+        (o) => `<button type="button" class="as-seg-btn is-opt-${o.val}${!mergedHost && role2 === o.val ? " is-on" : ""}" data-as-role-group="${esc27(g.key)}" data-as-role-val="${o.val}" aria-pressed="${!mergedHost && role2 === o.val}" title="${esc27(o.tip)}">${esc27(o.label)}</button>`
+      ).join("")}
+        </div>
+      </div>`;
+    }).join("");
+    const anchorFootnoteHtml = anchorSkippedCount > 0 && !searchQuery.trim() ? `<div class="as-anchor-footnote" data-as-anchor-note="1">\u5DF2\u81EA\u52A8\u8DF3\u8FC7 ${anchorSkippedCount} \u6761\u7EAF\u6392\u7248\u5206\u9694\u6807\u8BB0\uFF08\u5982 --/\u5F00\u59CB\u3001--/\u7ED3\u675F\uFF09\uFF0C\u4E0D\u53C2\u4E0E\u62C6\u8F68\u3002</div>` : "";
+    listWrapEl.innerHTML = rowsHtml + anchorFootnoteHtml;
+  }
+  function renderReceiptView() {
+    if (!receipt) {
+      receiptViewEl.hidden = true;
+      receiptViewEl.replaceChildren();
+      return;
+    }
+    receiptViewEl.hidden = false;
+    const canJumpNle = Boolean(opts.onOpenConvergence && receipt.primaryMotherId && receipt.secondaryMotherIds.length >= 1);
+    const canJumpLib = Boolean(opts.onOpenConvergence && receipt.items.length > 0 && !canJumpNle);
+    let secOrdinal = 0;
+    const cardsHtml = receipt.items.map((item3) => {
+      const a = item3.artifact;
+      const roleTag = a.role === "primary" ? "\u4E3B\u4E16\u754C\u6BCD\u5305" : `\u526F\u4E16\u754C ${++secOrdinal}`;
+      const saveStatus = item3.overwritten ? "\u5DF2\u8986\u76D6\u66F4\u65B0" : item3.deduplicated ? "\u5185\u5BB9\u65E0\u53D8\u5316\uFF08\u590D\u7528\u5DF2\u6709\uFF09" : "\u5DF2\u65B0\u589E\u5165\u5E93";
+      return `<article class="as-receipt-card" data-mother-id="${esc27(item3.meta.id)}" data-world-role="${a.role}">
+        <div class="as-receipt-card-head">
+          <span class="as-color-dot" style="background-color:${esc27(item3.meta.colorHex)}"></span>
+          <b class="as-receipt-name">${esc27(item3.meta.title)}</b>
+          <span class="as-pill is-accent">${esc27(roleTag)}</span>
+          <span class="as-pill is-good">\u5355\u4E16\u754C\u6BCD\u5305</span>
+          <span class="as-pill">${esc27(saveStatus)}</span>
+        </div>
+        <div class="as-receipt-card-meta">
+          <span>\u5B9E\u4F53 ${a.entityCount} \xB7 \u4E8B\u4EF6 ${a.eventCount} \xB7 \u8BBE\u5B9A/\u6761\u4EF6 ${a.hintCount}</span>
+          ${a.isPureSandbox ? '<span class="as-pill is-caution">\u65E0\u9884\u8BBE\u65F6\u95F4\u7EBF\uFF08\u7EAF\u6C99\u76D2\uFF09</span>' : `<span class="as-pill">${esc27(a.coverageLabel)}</span>`}
+        </div>
+        <div class="as-receipt-card-src">\u6765\u6E90\uFF1A\u6309\u5206\u7EC4\u62C6\u8F68 \xB7 ${esc27(a.splitSourceBook)}\uFF08\u542B\u5206\u7EC4\uFF1A${esc27(a.groupLabels.join("\u3001"))}\uFF09</div>
+      </article>`;
+    }).join("");
+    const skippedHtml = receipt.skipped.length ? `<div class="as-receipt-skipped">
+          <b>\u5DF2\u8DF3\u8FC7 ${receipt.skipped.length} \u4E2A\u6682\u65E0\u786E\u8BA4\u5185\u5BB9\u7684\u5206\u7EC4\uFF1A</b>
+          <ul>${receipt.skipped.map((s) => `<li><b>${esc27(s.label)}</b>\uFF1A${esc27(s.reason)}</li>`).join("")}</ul>
+        </div>` : "";
+    receiptViewEl.innerHTML = `<div class="as-receipt-head">
+        <div>
+          <h4>\u62C6\u8F68\u5B8C\u6210 \xB7 \u5DF2\u4FDD\u5B58 ${receipt.items.length} \u4EFD\u72EC\u7ACB\u5355\u4E16\u754C\u6BCD\u5305</h4>
+          <p>\u5168\u90E8\u6BCD\u5305\u5DF2\u5B58\u5165\u5168\u5C40\u6BCD\u4E16\u754C\u5305\u5E93\uFF08\u4EC5\u9650\u672C\u8D26\u53F7\uFF09\uFF0C\u539F\u4E16\u754C\u4E66\u6587\u4EF6\u4E0E\u5F00\u5173\u4FDD\u6301 100% \u539F\u6837\u4E0D\u52A8\u3002</p>
+        </div>
+        <button type="button" class="as-btn as-btn-sm" data-as-act="back-to-assign">\u8FD4\u56DE\u8C03\u6574\u5206\u914D</button>
+      </div>
+      <div class="as-receipt-list">${cardsHtml}</div>
+      ${skippedHtml}
+      <div class="as-receipt-cta">
+        ${canJumpNle ? `<button type="button" class="as-btn as-btn-primary as-cta-big" data-as-act="goto-convergence-nle">\u524D\u5F80\u591A\u4E16\u754C\u5408\u6210\u5E76\u6253\u5F00 PR \u5BF9\u8F68</button>
+             <button type="button" class="as-btn" data-as-act="goto-convergence-only">\u4EC5\u6253\u5F00\u591A\u4E16\u754C\u5408\u6210\u53F0</button>` : canJumpLib ? `<button type="button" class="as-btn as-btn-primary" data-as-act="goto-convergence-only">\u524D\u5F80\u591A\u4E16\u754C\u5305\u5E93\u67E5\u770B</button>` : ""}
+      </div>`;
+  }
+  function updateRowRoleInPlace(row2, gKey, role2) {
+    if (!row2) return;
+    row2.dataset.role = role2;
+    row2.dataset.mergedInto = "";
+    row2.classList.remove("is-role-primary", "is-role-secondary", "is-role-shared", "is-role-ignore", "is-role-merged");
+    row2.classList.add(`is-role-${role2}`);
+    row2.querySelector("[data-as-merged-badge]")?.remove();
+    const sel = row2.querySelector("[data-as-merge-group]");
+    if (sel) sel.value = "";
+    for (const seg of row2.querySelectorAll("[data-as-role-val]")) {
+      const on = seg.dataset.asRoleVal === role2;
+      seg.classList.toggle("is-on", on);
+      seg.setAttribute("aria-pressed", String(on));
+    }
+    const metaEl = row2.querySelector(".as-group-meta");
+    if (metaEl) {
+      const existingBtn = metaEl.querySelector("[data-as-scope]");
+      const canScope = Boolean(opts.onApplyReadingScope) && (role2 === "primary" || role2 === "secondary");
+      const scopeTarget = role2 === "primary" ? "primary" : gKey;
+      if (canScope) {
+        if (existingBtn) {
+          existingBtn.dataset.asScope = scopeTarget;
+        } else {
+          const btn7 = document.createElement("button");
+          btn7.type = "button";
+          btn7.className = "as-link-btn";
+          btn7.dataset.asScope = scopeTarget;
+          btn7.title = "\u5207\u56DE\u89E3\u6790\u754C\u9762\uFF0C\u4EC5\u7CBE\u8BFB\u6B64\u4E16\u754C\u5206\u7EC4\u4E0E\u5171\u4EAB\u89C4\u5219";
+          btn7.textContent = "\u4EC5\u7CBE\u8BFB\u6B64\u754C";
+          if (sel) metaEl.insertBefore(btn7, sel);
+          else metaEl.appendChild(btn7);
+        }
+      } else if (existingBtn) {
+        existingBtn.remove();
+      }
+    }
+  }
+  function renderAll(preserveList = false) {
+    pruneInvalidMerges();
+    const plan3 = validateSplitPlan(summary, roles, mergeInto);
+    const unitHint = totalUnits > totalUniqueEntries ? `\uFF08\u5207 ${totalUnits} \u6BB5\uFF09` : "";
+    summaryBarEl.innerHTML = `<span class="as-summary-main">${esc27(plan3.summaryText)}</span>
+      <span class="as-summary-sub">\u5171 ${interactiveGroups.length} \u4E2A\u5206\u7EC4 \xB7 ${totalUniqueEntries} \u6761\u539F\u4E66\u6761\u76EE${unitHint} \xB7 \u5DF2\u786E\u8BA4 ${totalApprovedUnits} \u6BB5${hasPackFallback && totalApprovedUnits === 0 ? " \xB7 \u53EF\u76F4\u63A5\u62C6\u73B0\u6709\u5386\u53F2\u5305" : ""}</span>`;
+    if (!receipt && skippedSummary.totalSkippedEntries > 0 && skippedSummary.noticeText) {
+      skippedNoteEl.hidden = false;
+      skippedNoteEl.textContent = skippedSummary.noticeText;
+    } else {
+      skippedNoteEl.hidden = true;
+      skippedNoteEl.textContent = "";
+    }
+    const allErrors = [...plan3.errors, ...receipt && !receipt.ok ? receipt.errors : []];
+    if (allErrors.length) {
+      alertBoxEl.hidden = false;
+      alertBoxEl.textContent = allErrors.join(" ");
+    } else {
+      alertBoxEl.hidden = true;
+      alertBoxEl.textContent = "";
+    }
+    const allWarnings = [...plan3.warnings];
+    if (!totalApprovedUnits && !hasPackFallback) {
+      allWarnings.push("\u5F53\u524D\u8FD8\u6CA1\u6709\u5DF2\u5BA1\u6838\u786E\u8BA4\u7684\u89E3\u6790\u7247\u6BB5\uFF1A\u53EF\u5148\u70B9\u4EFB\u610F\u4E16\u754C\u884C\u65C1\u7684\u300C\u4EC5\u7CBE\u8BFB\u6B64\u754C\u300D\u9010\u754C\u89E3\u6790\uFF0C\u89E3\u6790\u786E\u8BA4\u540E\u518D\u4E00\u952E 0 \u8D39\u7528\u62C6\u51FA\u5355\u4E16\u754C\u6BCD\u5305\u3002");
+    }
+    if (allWarnings.length && !receipt) {
+      warnBoxEl.hidden = false;
+      warnBoxEl.textContent = allWarnings.join(" ");
+    } else {
+      warnBoxEl.hidden = true;
+      warnBoxEl.textContent = "";
+    }
+    workspaceViewEl.hidden = Boolean(receipt);
+    renderReceiptView();
+    if (!receipt) {
+      renderAliasMergeBar();
+      renderConflictBar();
+      if (!preserveList) renderGroupList();
+    }
+    applyScopeBtn.hidden = Boolean(receipt) || !opts.onApplyReadingScope;
+    applyScopeBtn.disabled = busy || plan3.primaryGroups.length === 0;
+    executeSplitBtn.hidden = Boolean(receipt);
+    executeSplitBtn.disabled = busy || !plan3.valid || !totalApprovedUnits && !hasPackFallback;
+    executeSplitBtn.textContent = busy ? "\u6B63\u5728\u672C\u673A\u62C6\u8F68\u5E76\u5165\u5E93\u2026" : "\u4E00\u952E\u62C6\u51FA\u5355\u4E16\u754C\u6BCD\u5305\uFF080 \u8D39\u7528\uFF09";
+    statusEl.textContent = statusText;
+    statusEl.classList.toggle("is-error", statusError);
+  }
+  async function runModeASplit() {
+    if (busy) return;
+    pruneInvalidMerges();
+    const plan3 = validateSplitPlan(summary, roles, mergeInto);
+    if (!plan3.valid) {
+      statusText = plan3.errors[0] || "\u5206\u7EC4\u5206\u914D\u672A\u901A\u8FC7\u6821\u9A8C\u3002";
+      statusError = true;
+      renderAll();
+      return;
+    }
+    busy = true;
+    statusText = "\u6B63\u5728\u6309\u5206\u7EC4\u62C6\u5206\u5355\u4E16\u754C\u6BCD\u5305\uFF08\u672C\u673A 0 \u8D39\u7528\uFF09\u2026";
+    statusError = false;
+    renderAll();
+    try {
+      const bundle = totalApprovedUnits > 0 ? splitAtlasCacheByGroups({
+        bookTitle: opts.bookTitle,
+        sourceBookHash: opts.sourceBookHash,
+        units: opts.units,
+        cache: opts.cache,
+        groupSummary: summary,
+        roles,
+        mergeInto,
+        aliases: opts.aliases,
+        fallbackOrigin: opts.fallbackOrigin
+      }) : opts.existingPack ? splitCanonPackByGroups({
+        pack: opts.existingPack,
+        bookTitle: opts.bookTitle,
+        sourceBookHash: opts.sourceBookHash,
+        groupSummary: summary,
+        roles,
+        mergeInto,
+        units: opts.units
+      }) : {
+        ok: false,
+        sourceBookTitle: opts.bookTitle,
+        sourceBookHash: opts.sourceBookHash,
+        worlds: [],
+        skipped: [],
+        warnings: [],
+        errors: ["\u5C1A\u65E0\u5DF2\u5BA1\u6838\u786E\u8BA4\u7684\u89E3\u6790\u7247\u6BB5\uFF0C\u8BF7\u5148\u89E3\u6790\u5E76\u786E\u8BA4\u540E\u518D\u62C6\u8F68\u3002"]
+      };
+      if (!bundle.ok) {
+        statusText = bundle.errors[0] || "\u62C6\u8F68\u672A\u80FD\u5B8C\u6210\u3002";
+        statusError = true;
+        busy = false;
+        alertBoxEl.hidden = false;
+        alertBoxEl.textContent = bundle.errors.join(" ");
+        renderAll();
+        return;
+      }
+      const saved = await executeSplitToMotherPacks(bundle, {
+        owner: opts.owner,
+        onSplitConflict: conflictMode
+      });
+      busy = false;
+      if (!saved.ok) {
+        receipt = saved;
+        statusText = saved.errors[0] || "\u4FDD\u5B58\u5355\u4E16\u754C\u6BCD\u5305\u5931\u8D25\u3002";
+        statusError = true;
+        renderAll();
+        return;
+      }
+      receipt = saved;
+      persistStateToSession();
+      statusText = `\u5DF2\u6210\u529F\u62C6\u51FA\u5E76\u5165\u5E93 ${saved.items.length} \u4EFD\u5355\u4E16\u754C\u6BCD\u5305\uFF080 \u8D39\u7528\uFF09\u3002`;
+      statusError = false;
+      opts.onSplitSaved?.(saved);
+      renderAll();
+    } catch (err) {
+      busy = false;
+      const msg = err instanceof Error ? err.message : String(err ?? "\u672A\u77E5\u9519\u8BEF");
+      statusText = `\u62C6\u8F68\u5931\u8D25\uFF1A${msg}`;
+      statusError = true;
+      renderAll();
+    }
+  }
+  function closeWizard() {
+    persistStateToSession();
+    try {
+      if (dialog.open) dialog.close();
+    } catch {
+    }
+    dialog.remove();
+  }
+  searchInputEl.addEventListener("input", () => {
+    searchQuery = searchInputEl.value;
+    renderGroupList();
+  });
+  dialog.addEventListener("change", (ev) => {
+    const target = ev.target;
+    if (!target || !target.matches("[data-as-merge-group]")) return;
+    const gKey = target.dataset.asMergeGroup || "";
+    const hostKey = target.value.trim();
+    if (!gKey) return;
+    if (hostKey && hostKey !== gKey) {
+      mergeInto[gKey] = hostKey;
+      const host2 = summary.groups.find((x) => x.key === hostKey);
+      const child = summary.groups.find((x) => x.key === gKey);
+      statusText = `\u5DF2\u5C06\u300C${child?.label || gKey}\u300D\u5E76\u5165\u300C${host2?.label || hostKey}\u300D\uFF08\u5171\u4EAB\u540C\u4E00\u6839\u8F68\u9053\uFF09\u3002`;
+    } else {
+      delete mergeInto[gKey];
+      const child = summary.groups.find((x) => x.key === gKey);
+      statusText = `\u5DF2\u53D6\u6D88\u300C${child?.label || gKey}\u300D\u7684\u5E76\u5165\u8BBE\u7F6E\u3002`;
+    }
+    statusError = false;
+    persistStateToSession();
+    const prevScroll = listWrapEl.scrollTop;
+    renderAll(false);
+    listWrapEl.scrollTop = prevScroll;
+    void refreshConflictMatches();
+  });
+  dialog.addEventListener("click", (ev) => {
+    const target = ev.target;
+    if (!target) return;
+    const roleBtn = target.closest("[data-as-role-group]");
+    if (roleBtn) {
+      const gKey = roleBtn.dataset.asRoleGroup || "";
+      const val = roleBtn.dataset.asRoleVal;
+      if (gKey && (val === "primary" || val === "secondary" || val === "shared" || val === "ignore")) {
+        if (roles[gKey] === val && !mergeInto[gKey]) return;
+        const detachesDependents = Object.values(mergeInto).includes(gKey) && val !== "primary" && val !== "secondary";
+        const hadOwnMerge = Boolean(mergeInto[gKey]);
+        delete mergeInto[gKey];
+        roles[gKey] = val;
+        persistStateToSession();
+        statusError = false;
+        if (detachesDependents || hadOwnMerge) {
+          const prevScroll = listWrapEl.scrollTop;
+          renderAll(false);
+          listWrapEl.scrollTop = prevScroll;
+        } else {
+          updateRowRoleInPlace(roleBtn.closest(".as-group-row"), gKey, val);
+          const validMerges = resolveValidMergeMap(summary, roles, mergeInto);
+          for (const rowEl of listWrapEl.querySelectorAll(".as-group-row")) {
+            const rk = rowEl.dataset.groupKey || "";
+            const grp = summary.groups.find((x) => x.key === rk);
+            const selEl = rowEl.querySelector("[data-as-merge-group]");
+            if (!grp || !selEl) continue;
+            const curVal = validMerges.get(rk) || "";
+            const hosts = orderedGroups.filter(
+              (h) => h.key !== rk && !validMerges.has(h.key) && (roles[h.key] === "primary" || roles[h.key] === "secondary")
+            );
+            selEl.innerHTML = [
+              '<option value="">\u5E76\u5165 \u2192 \u9009\u62E9\u76EE\u6807\u4E16\u754C\u2026</option>',
+              ...hosts.map((h) => {
+                const tag3 = roles[h.key] === "primary" ? "\u4E3B\u4E16\u754C" : "\u526F\u4E16\u754C";
+                return `<option value="${esc27(h.key)}"${curVal === h.key ? " selected" : ""}>\u5E76\u5165 \u2192 ${esc27(h.label)}\uFF08${tag3}\uFF09</option>`;
+              })
+            ].join("");
+          }
+          renderAll(true);
+        }
+        void refreshConflictMatches();
+      }
+      return;
+    }
+    const scopeBtn = target.closest("[data-as-scope]");
+    if (scopeBtn && opts.onApplyReadingScope) {
+      const bucket = scopeBtn.dataset.asScope || "primary";
+      const { keys: keys4, unitHashes, label: label4 } = buildReadingScopeForBucket(summary, roles, bucket, mergeInto);
+      persistStateToSession();
+      closeWizard();
+      opts.onApplyReadingScope(keys4, label4, unitHashes);
+      return;
+    }
+    const conflictBtn = target.closest("[data-as-conflict]");
+    if (conflictBtn) {
+      const mode = conflictBtn.dataset.asConflict;
+      if (mode === "overwrite" || mode === "save_as") {
+        conflictMode = mode;
+        renderConflictBar();
+      }
+      return;
+    }
+    const actBtn = target.closest("[data-as-act]");
+    if (!actBtn) return;
+    const act = actBtn.dataset.asAct;
+    if (act === "close") {
+      closeWizard();
+      return;
+    }
+    if (act === "clear-search") {
+      searchQuery = "";
+      searchInputEl.value = "";
+      renderGroupList();
+      searchInputEl.focus();
+      return;
+    }
+    if (act === "merge-short-full") {
+      const pairs = detectShortFullNamePairs(summary, roles, mergeInto);
+      let mergedNow = 0;
+      for (const p of pairs) {
+        if (roles[p.recommendedHostKey] !== "primary" && roles[p.recommendedHostKey] !== "secondary") {
+          roles[p.recommendedHostKey] = "secondary";
+        }
+        mergeInto[p.recommendedChildKey] = p.recommendedHostKey;
+        mergedNow++;
+      }
+      pruneInvalidMerges();
+      orderedGroups = sortGroupsForWizardDisplay(interactiveGroups, roles, mergeInto);
+      persistStateToSession();
+      statusText = mergedNow > 0 ? `\u5DF2\u5C06 ${mergedNow} \u7EC4\u7B80\u79F0/\u5168\u79F0\u540C\u540D\u5206\u7EC4\u5408\u5E76\u5230\u5BF9\u5E94\u4E16\u754C\u8F68\u9053\uFF08\u53EF\u968F\u65F6\u901A\u8FC7\u300C\u5E76\u5165 \u2192\u300D\u4E0B\u62C9\u53D6\u6D88\uFF09\u3002` : "\u5F53\u524D\u6CA1\u6709\u5F85\u5408\u5E76\u7684\u7B80\u79F0/\u5168\u79F0\u540C\u540D\u5206\u7EC4\u3002";
+      statusError = false;
+      renderAll(false);
+      listWrapEl.scrollTop = 0;
+      void refreshConflictMatches();
+      return;
+    }
+    if (act === "smart-defaults") {
+      const suggested = suggestDefaultGroupRoles(summary);
+      for (const k of Object.keys(mergeInto)) delete mergeInto[k];
+      for (const g of summary.groups) roles[g.key] = suggested[g.key] ?? "ignore";
+      if (anchorGroup) roles[ANCHOR_GROUP_KEY] = "ignore";
+      orderedGroups = sortGroupsForWizardDisplay(interactiveGroups, roles, mergeInto);
+      persistStateToSession();
+      statusText = "\u5DF2\u6309\u667A\u80FD\u89C4\u5219\u6062\u590D\u9ED8\u8BA4\u5206\u7EC4\u89D2\u8272\uFF08\u5927\u4E16\u754C\u6309\u4F53\u91CF\u7F6E\u9876\uFF0C\u7CFB\u7EDF/\u89C4\u5219\u7EC4\u81EA\u52A8\u5F52\u5165\u5171\u4EAB\u6216\u5FFD\u7565\uFF09\u3002";
+      statusError = false;
+      renderAll(false);
+      listWrapEl.scrollTop = 0;
+      void refreshConflictMatches();
+      return;
+    }
+    if (act === "all-primary") {
+      for (const k of Object.keys(mergeInto)) delete mergeInto[k];
+      for (const g of interactiveGroups) {
+        if (roles[g.key] !== "shared" && roles[g.key] !== "ignore") {
+          roles[g.key] = "primary";
+        }
+      }
+      orderedGroups = sortGroupsForWizardDisplay(interactiveGroups, roles, mergeInto);
+      persistStateToSession();
+      statusText = "\u5DF2\u5C06\u6240\u6709\u975E\u5171\u4EAB\u3001\u975E\u5FFD\u7565\u5206\u7EC4\u7EDF\u4E00\u5F52\u5165\u4E3B\u4E16\u754C\u3002";
+      statusError = false;
+      renderAll(false);
+      listWrapEl.scrollTop = 0;
+      void refreshConflictMatches();
+      return;
+    }
+    if (act === "reset-ignore") {
+      for (const k of Object.keys(mergeInto)) delete mergeInto[k];
+      let keptPrimary = false;
+      for (const g of orderedGroups) {
+        if (!keptPrimary && roles[g.key] === "primary") {
+          keptPrimary = true;
+          continue;
+        }
+        if (roles[g.key] !== "shared") {
+          roles[g.key] = "ignore";
+        }
+      }
+      orderedGroups = sortGroupsForWizardDisplay(interactiveGroups, roles, mergeInto);
+      persistStateToSession();
+      statusText = "\u5DF2\u4FDD\u7559 1 \u4E2A\u4E3B\u4E16\u754C\u4E0E\u5171\u4EAB\u89C4\u5219\u7EC4\uFF0C\u5176\u4F59\u5206\u7EC4\u91CD\u7F6E\u4E3A\u5FFD\u7565\u3002";
+      statusError = false;
+      renderAll(false);
+      listWrapEl.scrollTop = 0;
+      void refreshConflictMatches();
+      return;
+    }
+    if (act === "apply-primary-scope" && opts.onApplyReadingScope) {
+      const { keys: keys4, unitHashes, label: label4 } = buildReadingScopeForBucket(summary, roles, "primary", mergeInto);
+      persistStateToSession();
+      closeWizard();
+      opts.onApplyReadingScope(keys4, label4, unitHashes);
+      return;
+    }
+    if (act === "execute-split") {
+      void runModeASplit();
+      return;
+    }
+    if (act === "back-to-assign") {
+      receipt = null;
+      renderAll(false);
+      void refreshConflictMatches();
+      return;
+    }
+    if (act === "goto-convergence-nle" || act === "goto-convergence-only") {
+      if (!receipt?.primaryMotherId || !opts.onOpenConvergence) return;
+      const handoff = {
+        primaryMotherId: receipt.primaryMotherId,
+        secondaryMotherIds: [...receipt.secondaryMotherIds],
+        autoOpenNle: act === "goto-convergence-nle" && receipt.secondaryMotherIds.length >= 1
+      };
+      closeWizard();
+      opts.onOpenConvergence(handoff);
+      return;
+    }
+  });
+  dialog.addEventListener("cancel", (ev) => {
+    ev.preventDefault();
+    if (!busy) closeWizard();
+  });
+  dialog.__splitDebug = () => {
+    const plan3 = validateSplitPlan(summary, roles, mergeInto);
+    const validMerges = resolveValidMergeMap(summary, roles, mergeInto);
+    return {
+      groupCount: interactiveGroups.length,
+      visibleGroupCount: filteredGroups().length,
+      detectedAxis,
+      searchQuery,
+      roles: { ...roles },
+      mergeInto: { ...mergeInto },
+      shortFullPairCount: detectShortFullNamePairs(summary, roles, mergeInto).length,
+      orderedLabels: orderedGroups.map((g) => g.label),
+      topRows: orderedGroups.slice(0, 12).map((g) => ({
+        label: g.label,
+        role: validMerges.has(g.key) ? "merged" : roles[g.key] ?? "ignore",
+        entryCount: groupEntryCount(g),
+        unitCount: groupUnitCount(g)
+      })),
+      skippedTotal: skippedSummary.totalSkippedEntries,
+      skippedNotice: skippedSummary.noticeText,
+      anchorSkippedCount,
+      plan: plan3,
+      conflictMode,
+      conflictCount: existingSplitMatches.size,
+      hasReceipt: Boolean(receipt),
+      receipt
+    };
+  };
+  document.body.appendChild(dialog);
+  if (typeof dialog.showModal === "function") {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+  renderAll(false);
+  listWrapEl.scrollTop = 0;
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => {
+      if (dialog.isConnected) listWrapEl.scrollTop = 0;
+    });
+  }
+  void refreshConflictMatches();
+  return dialog;
+}
+
 // src/hosts/sillytavern/atlas-ui.ts
-var esc27 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var esc28 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 var OFF_PEAK_UTC = /* @__PURE__ */ new Date("2026-01-04T00:00:00Z");
 var PEAK_UTC = /* @__PURE__ */ new Date("2026-01-05T02:00:00Z");
 function estimateRunCost(modelName2, chars, rounds) {
@@ -142564,7 +145176,7 @@ function planBulkAuto(units, cache, opts = {}) {
   const touched = [...toApprove, ...emptySkip];
   return { clean: clean3, soft, partial, emptySkip, reviewIssues, allBad, gated, toApprove, touched, keptItems, droppedItems, softHistoryFilled };
 }
-var opt = (id2, title3, active3 = "") => `<option value="${esc27(id2)}"${id2 === active3 ? " selected" : ""}>${esc27(title3)}</option>`;
+var opt = (id2, title3, active3 = "") => `<option value="${esc28(id2)}"${id2 === active3 ? " selected" : ""}>${esc28(title3)}</option>`;
 var choices2 = (active3 = "") => Object.entries(kinds).map(([k, v]) => opt(k, v, active3)).join("");
 var selectModel = (label4, key2, optional = false) => `<label>${label4}<select id="at-${key2}">
 ${optional ? opt("", "\u4F7F\u7528\u63D0\u53D6\u6A21\u578B") : ""}${modelChoices().map((m) => opt(m.id, m.label)).join("")}</select></label>`;
@@ -142590,7 +145202,7 @@ function renderRelationMeta(r) {
   if (!timing2 && !views3.length && !together) return "";
   const people = Array.isArray(r.people) ? r.people.map((p) => String(p || "").trim()).filter(Boolean) : [];
   const normPeople = people.map(normalizeName);
-  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc27(RELATION_TIMING_LABELS[timing2])}</span>` : "";
+  const timingBadge = timing2 ? `<span class="at-rel-timing ${timing2 === "after_event" ? "is-after" : "is-initial"}">${esc28(RELATION_TIMING_LABELS[timing2])}</span>` : "";
   const viewRows = views3.map((v) => {
     const who = String(v.who || "").trim();
     const whoNorm = normalizeName(who);
@@ -142605,9 +145217,9 @@ function renderRelationMeta(r) {
       return detail ? `\u300C${term}\u300D\uFF08${detail}\uFF09` : `\u300C${term}\u300D`;
     }).filter(Boolean);
     const sees = String(v.sees || "").trim();
-    return `<div class="at-rel-view"><strong class="at-rel-who">${esc27(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc27(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc27(sees)}</span>` : "") + "</div>";
+    return `<div class="at-rel-view"><strong class="at-rel-who">${esc28(dir)}</strong>` + (addrs.length ? `<span class="at-rel-addr">\u79F0\u547C\uFF1A${esc28(addrs.join("\uFF1B"))}</span>` : "") + (sees ? `<span class="at-rel-sees">${esc28(sees)}</span>` : "") + "</div>";
   }).join("");
-  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc27(together)}</span></div>` : "";
+  const togetherRow = together ? `<div class="at-rel-together"><b>\u76F8\u5904\u6A21\u5F0F\uFF1A</b><span>${esc28(together)}</span></div>` : "";
   return `<div class="at-rel-meta" role="region" aria-label="\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282"><div class="at-rel-meta-head"><span class="at-rel-meta-title">\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282</span>${timingBadge}</div>` + (viewRows ? `<div class="at-rel-views">${viewRows}</div>` : "") + togetherRow + `<small class="at-rel-note">\u7F16\u8F91\u4E0A\u65B9\u540D\u79F0\u3001\u5185\u5BB9\u6216\u5F15\u6587\u5E76\u4FDD\u5B58\u65F6\uFF0C\u4F1A\u81EA\u52A8\u4FDD\u7559\u4EE5\u4E0A\u7ACB\u4F53\u5173\u7CFB\u7EC6\u8282\u3002</small></div>`;
 }
 function withPreservedRelationMeta(raw2, orig) {
@@ -142635,7 +145247,7 @@ function withPreservedRelationMeta(raw2, orig) {
 }
 function renderAliasesField(r) {
   if (r.kind !== "person" && r.kind !== "org" && r.kind !== "place" || !r.aliases?.length) return "";
-  const v = esc27(r.aliases.join("\u3001"));
+  const v = esc28(r.aliases.join("\u3001"));
   return `<label class="at-alias-field"><span>\u516C\u5F00\u522B\u540D \xB7 \u987F\u53F7\u5206\u9694\uFF08\u4E0D\u542B\u4FDD\u5BC6\u8EAB\u4EFD\uFF0C\u6E05\u7A7A\u53EF\u79FB\u9664\uFF09</span><input data-key="aliases" value="${v}" placeholder="\u4F8B\u5982\uFF1A\u7B80\u79F0\u3001\u516C\u5F00\u4EE3\u53F7"></label>`;
 }
 function withPreservedItemMeta(raw2, orig) {
@@ -142740,7 +145352,7 @@ function collectSourceIdentityLinks(units, cache, aliases) {
 var fields = (r, i) => {
   const control = (key2, label4, area = false, required = false) => {
     const val = r[key2];
-    const v = esc27(Array.isArray(val) ? val.join("\u3001") : val);
+    const v = esc28(Array.isArray(val) ? val.join("\u3001") : val);
     const req = required ? '<span class="at-req" aria-hidden="true">*</span>' : "";
     return `<label><span>${label4}${req}</span>${area ? `<textarea data-key="${key2}" rows="3"${required ? " required" : ""}>${v}</textarea>` : `<input data-key="${key2}" value="${v}"${required ? " required" : ""}>`}</label>`;
   };
@@ -142793,7 +145405,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     icon: "recall"
   });
   dialog.innerHTML = `<header><b>${symbol("graph")} \u4E16\u754C\u4E66\u89E3\u6790</b>
-  <span id="at-scope-label">${esc27(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
+  <span id="at-scope-label">${esc28(set.title)}</span><div class="ce-ws-slot"></div><button type="button" id="at-profile-btn" class="at-profile-btn" data-do="profiles" data-multi-profile="0">\u6863\u6848\uFF1A\u9ED8\u8BA4 \u25BE</button><button data-do="help" aria-pressed="false">\u7528\u6CD5\u8BF4\u660E</button>
   <button data-do="close" aria-label="\u5173\u95ED">${symbol("close")}</button></header>
   <div id="at-rules-mismatch" class="ws-audit ws-error" role="alert"${serverRulesMismatch() ? "" : " hidden"}>\u63D0\u793A\uFF1A\u540E\u53F0\u89E3\u6790\u63D2\u4EF6\u4E0E\u5F53\u524D\u7F51\u9875\u63D2\u4EF6\u7248\u672C\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u540C\u6B65\u91CD\u65B0\u6253\u5305\u540E\u53F0\u63D2\u4EF6\u5E76\u91CD\u542F\u9152\u9986\u540E\u518D\u8FD0\u884C\u540E\u53F0\u4EFB\u52A1\u3002</div>
   <div id="at-help-text" hidden role="status"></div>
@@ -142812,7 +145424,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     <div id="at-glance"></div>
     <div id="at-diff-banner" class="at-diff-banner" hidden></div>
     <div id="at-ejs-bar" class="at-ejs-bar" hidden></div>
-    <details id="at-groups-wrap" class="at-groups" hidden><summary id="at-groups-summary">\u6309\u6807\u9898\u5206\u7EC4\u7B5B\u9009</summary><div class="at-groups-actions"><button type="button" data-do="groupsAll">\u5168\u9009\u5206\u7EC4</button><button type="button" data-do="groupsNone">\u6E05\u7A7A\u5206\u7EC4</button><button type="button" id="at-groups-more" data-do="groupsMore" hidden></button></div><div id="at-groups-chips" class="at-group-chips"></div></details>
+    <div id="at-multiworld-hint" class="at-multiworld-hint" hidden></div>
+    <details id="at-groups-wrap" class="at-groups" hidden><summary id="at-groups-summary">\u6309\u6807\u9898\u5206\u7EC4\u7B5B\u9009</summary><div class="at-groups-actions"><button type="button" data-do="groupsAll">\u5168\u9009\u5206\u7EC4</button><button type="button" data-do="groupsNone">\u6E05\u7A7A\u5206\u7EC4</button><button type="button" id="at-groups-more" data-do="groupsMore" hidden></button><button type="button" id="at-groups-split" class="ws-primary" data-do="openMultiSplit" hidden>\u4E00\u672C\u591A\u754C\u62C6\u8F68</button></div><div id="at-groups-chips" class="at-group-chips"></div></details>
     <details class="at-books"><summary id="at-books-summary">\u9009\u62E9\u6765\u6E90\u4E0E\u626B\u63CF\u8BE6\u60C5</summary>
     <small>\u53EA\u5728\u672C\u673A\u626B\u63CF\u3002\u989D\u5916\u52FE\u9009\u7684\u6765\u6E90\u4E5F\u4F1A\u8FDB\u5165\u672C\u6B21\u89E3\u6790\u3002</small>
     <details><summary>\u7B2C\u4E00\u6B21\u7528\u5927\u4E16\u754C\u5361\uFF1F\u6309\u8FD9\u4E09\u6B65\u8BD5\u8BFB</summary>
@@ -142820,7 +145433,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       <p>\u2461 \u5728\u300C\u5BA1\u6838\u4E0E\u6279\u91CF\u300D\u91CC\u9009\u4E00\u6BB5\u5267\u60C5\uFF0C\u6253\u5F00\u300C\u6838\u5BF9\u539F\u6587\u300D\uFF0C\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\u3002\u770B\u6E05\u53D1\u9001\u5185\u5BB9\u3001\u6A21\u578B\u548C\u8BF7\u6C42\u6B21\u6570\u518D\u786E\u8BA4\u3002\u8FD9\u4E00\u6B65\u53EF\u80FD\u6536\u8D39\u3002</p>
       <p>\u2462 \u5BF9\u7167\u5F15\u6587\uFF0C\u70B9\u300C\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5\u300D\u3002\u6EE1\u610F\u540E\u518D\u9010\u7EC4\u5904\u7406\u3002\u6240\u9009\u8303\u56F4\u5904\u7406\u5B8C\u540E\uFF0C\u70B9\u300C\u751F\u6210\u4E16\u754C\u7EBF\u8349\u7A3F\u300D\uFF0C\u8FD4\u56DE\u5DE5\u4F5C\u53F0\u68C0\u67E5\u5E76\u5BFC\u51FA\u3002</p>
     </details>
-    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc27(b.name)}<small>${esc27(b.role)}</small></span></label>`).join("") || noBooksHtml}
+    ${set.books.map((b, i) => `<label class="at-tick"><input type="checkbox" data-book="${i}" ${b.selected ? "checked" : ""}><span>${esc28(b.name)}<small>${esc28(b.role)}</small></span></label>`).join("") || noBooksHtml}
     <label class="at-tick"><input type="checkbox" id="at-include-disabled"><span>\u626B\u63CF\u65F6\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE<small>\u53EA\u8BFB\u539F\u4E66\u5185\u5BB9\uFF0C\u4E0D\u6539\u539F\u4E16\u754C\u4E66\u5F00\u5173</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-extract-initvar"><span>\u4ECE [InitVar] \u63D0\u70BC\u9759\u6001\u8BBE\u5B9A\uFF08\u4EC5\u8BFB\u7EAF\u6587\u672C\uFF09<small>\u53EA\u63D0\u53D6\u4EBA\u7269/\u4E16\u754C\u63CF\u8FF0\uFF0C\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u72EC\u7ACB\u6807\u8BC6\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7F13\u5B58</small></span></label>
     <label class="at-tick"><input type="checkbox" id="at-include-ejs"><span>\u626B\u63CF\u65F6\u5305\u542B\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE<small>\u9759\u6001\u8BC6\u522B\u4E16\u754C\u4E66\u52A8\u6001\u8BFB\u53D6\uFF08\u5982 getwi\uFF09\u7B49\u5F15\u7528\uFF0C\u4E0D\u6267\u884C\u811A\u672C\u3001\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7F13\u5B58\u54C8\u5E0C</small></span></label>
@@ -143275,11 +145888,15 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   let swapRestorePlan = null;
   let modifiedBypassHashes = /* @__PURE__ */ new Set();
   let groupSummary;
+  let splitGroupSummary;
   let groupSelectedKeys = null;
+  let splitScopeUnitHashes = null;
+  let splitScopeLabel = "";
   let groupsExpanded = false;
-  const isGroupFilterActive = () => !!groupSummary?.shouldShowBar && groupSelectedKeys !== null;
+  const isGroupFilterActive = () => splitScopeUnitHashes !== null || !!groupSummary?.shouldShowBar && groupSelectedKeys !== null;
   const scopedScanUnits = () => {
     const all = scan?.units || [];
+    if (splitScopeUnitHashes !== null) return all.filter((u) => splitScopeUnitHashes.has(u.hash));
     if (!isGroupFilterActive()) return all;
     return all.filter((u) => {
       const gk = groupSummary?.entryToGroup.get(u.hash);
@@ -143391,17 +146008,17 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const modN = currentDiff.modified.length;
     const remN = currentDiff.disabledOrRemoved.length;
     const summaryLine = `+${addedN} \u65B0\u589E/\u65B0\u5F00\u542F \xB7 ~${modN} \u5185\u5BB9\u4FEE\u6539 \xB7 -${remN} \u505C\u7528/\u79FB\u9664`;
-    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc27(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
-    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc27(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
+    const missingLine = currentDiff.missingBooks.length ? `<small class="at-diff-warn">\u7F3A\u5931\u539F\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc28(currentDiff.missingBooks.join("\u3001"))}</small>` : "";
+    const unreadableLine = currentDiff.unreadableBooks.length ? `<small class="at-diff-warn">\u6682\u672A\u8BFB\u5230\uFF1A${esc28(currentDiff.unreadableBooks.join("\u3001"))}</small>` : "";
     if (currentDiff.suspectedWorldSwap && !swapConfirmed) {
       banner.classList.add("at-diff-swap");
       const pct = Math.min(100, Math.round(currentDiff.changeRatio * 100));
       const restoreHtml = swapRestorePlan ? `<div class="at-swap-restore-dialog" role="alertdialog" aria-label="\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173">
         <strong>\u786E\u8BA4\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5199\u5165\u524D\u81EA\u52A8\u5BFC\u51FA\u539F\u4E66 JSON \u5907\u4EFD\uFF09</strong>
         <p class="at-diff-summary">\u5C06\u5F00\u542F ${swapRestorePlan.totalEnable} \u6761 \xB7 \u5C06\u5173\u95ED ${swapRestorePlan.totalDisable} \u6761 \xB7 \u4FDD\u6301\u505C\u7528 ${swapRestorePlan.totalKeptDisabled} \u6761 \xB7 \u8DF3\u8FC7\u672A\u8BB0\u5F55 ${swapRestorePlan.totalSkippedUnrecorded} \u6761</p>
-        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc27(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc27(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
-        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc27(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.editableBooks.length ? `<small>\u6D89\u53CA\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\uFF1A${esc28(swapRestorePlan.editableBooks.map((b) => `${b.book}\uFF08+${b.enableCount}/-${b.disableCount}\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.uneditableBooks.length ? `<small class="ws-error">\u53EA\u8BFB\u5185\u5D4C\u4E66\u65E0\u6CD5\u81EA\u52A8\u6539\u5199\uFF1A${esc28(swapRestorePlan.uneditableBooks.map((b) => `${b.book}\uFF08${b.changeCount} \u9879\uFF09`).join("\u3001"))}</small>` : ""}
+        ${swapRestorePlan.missingBooks.length ? `<small class="ws-error">\u672A\u6302\u8F7D\u7684\u57FA\u7EBF\u4E16\u754C\u4E66\uFF1A${esc28(swapRestorePlan.missingBooks.join("\u3001"))}</small>` : ""}
         ${!swapRestorePlan.hasChanges ? "<small>\u53EF\u7F16\u8F91\u4E16\u754C\u4E66\u4E2D\u6CA1\u6709\u9700\u8981\u5207\u6362\u7684\u6761\u76EE\u5F00\u5173\u3002</small>" : ""}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestoreConfirm"${swapRestorePlan.hasChanges ? "" : " disabled"}>\u5BFC\u51FA\u5907\u4EFD\u5E76\u786E\u8BA4\u6062\u590D</button>
@@ -143409,7 +146026,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         </div>
       </div>` : "";
       banner.innerHTML = `<div class="at-diff-head"><strong>\u26A0 \u7591\u4F3C\u5207\u6362\u4E86\u5176\u4ED6\u4E16\u754C\u89C2\u6216\u4E16\u754C\u4E66\u5F00\u5173\uFF08\u5DF2\u6682\u505C\u76F4\u63A5\u589E\u91CF\u540C\u6B65\uFF09</strong></div>
-        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc27(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
+        <div class="at-diff-summary">\u76F8\u5BF9\u57FA\u7EBF\uFF08${currentDiff.baselineActiveCount} \u6761\u542F\u7528\uFF09\u68C0\u6D4B\u5230 ${esc28(summaryLine)}\uFF08\u7EA6 ${pct}% \u53D8\u52A8\uFF09\u3002\u4E3A\u9632\u6B62\u8BEF\u6DF7\u5165\u53E6\u4E00\u5957\u4E16\u754C\u89C2\uFF0C\u8BF7\u5148\u9009\u62E9\uFF1A</div>
         ${missingLine}${unreadableLine}
         <div class="at-diff-actions">
           <button type="button" class="ws-primary" data-do="swapRestore">\u4E00\u952E\u6062\u590D\u672C\u5C40\u4E16\u754C\u4E66\u5F00\u5173</button>
@@ -143422,8 +146039,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     banner.classList.remove("at-diff-swap");
     const { deltaUnits, unapprovedDelta } = computeIncrementalDelta();
     const costHint = deltaUnits.length > 0 ? `\u4EC5\u589E\u91CF\u89E3\u6790 ${deltaUnits.length} \u6BB5\u65B0\u589E/\u4FEE\u6539\u7247\u6BB5\uFF08\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF09\u3002` : unapprovedDelta.length > 0 ? `\u65B0\u589E/\u4FEE\u6539\u7684 ${unapprovedDelta.length} \u6BB5\u5DF2\u7EC8\u5BA1\uFF0C\u8BF7\u786E\u8BA4\u540E\u5373\u53EF 0 \u8D39\u7528\u5B8C\u6210\u5165\u5E93\u4E0E\u70ED\u66F4\u65B0\u3002` : "\u672A\u53D8\u6761\u76EE 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF08\u65E0\u9700\u8C03\u7528\u6A21\u578B\uFF09\uFF0C\u53EF\u76F4\u63A5\u6E05\u7406\u79FB\u9664\u9879\u5E76\u70ED\u66F4\u65B0\u672C\u5C40\u3002";
-    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc27(summaryLine)}</span></div>
-      <small class="at-diff-summary">${esc27(costHint)}</small>
+    banner.innerHTML = `<div class="at-diff-head"><strong>\u4E16\u754C\u4E66\u53D8\u52A8\u68C0\u6D4B\uFF080 \u8D39\u7528\u57FA\u7EBF\u5BF9\u6BD4\uFF09</strong><span>${esc28(summaryLine)}</span></div>
+      <small class="at-diff-summary">${esc28(costHint)}</small>
       ${missingLine}${unreadableLine}
       <div class="at-diff-actions"><button type="button" class="ws-primary" data-do="incrementalSync">\u4EC5\u89E3\u6790\u53D8\u52A8\u5E76\u70ED\u66F4\u65B0\u672C\u5C40</button></div>`;
   }
@@ -143441,26 +146058,46 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const includeDisabled = !!dialog.querySelector("#at-include-disabled")?.checked;
     const headText = ejsRefs.count > 0 ? `\u53D1\u73B0 <b>${ejsRefs.count}</b> \u6761\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE${included2 ? "\uFF08\u5DF2\u7EB3\u5165\u672C\u6B21\u626B\u63CF\uFF09" : includeDisabled ? "\uFF08\u5DF2\u968F\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u7EB3\u5165\uFF09" : "\uFF08\u5F53\u524D\u672A\u7EB3\u5165\uFF09"}` : "\u68C0\u6D4B\u5230\u811A\u672C\u52A8\u6001\u5F15\u7528\u4E16\u754C\u4E66\u6761\u76EE";
     const actionsHtml = ejsRefs.count > 0 ? `<div class="at-ejs-actions"><button type="button" data-do="toggleEjsInclude">${included2 ? "\u5173\u95ED\u811A\u672C\u5F15\u7528\u5305\u542B" : "\u4E00\u952E\u5305\u542B\u811A\u672C\u5F15\u7528\u6761\u76EE"}</button><button type="button" data-do="selectEjsOnly">\u4EC5\u9009\u811A\u672C\u5F15\u7528\u6761\u76EE</button></div>` : "";
-    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc27(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
-    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc27(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
+    const unselectedHint = ejsRefs.unselectedBooks.length ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u811A\u672C\u8FD8\u5F15\u7528\u4E86\u672A\u52FE\u9009\u7684\u4E16\u754C\u4E66\uFF08${esc28(ejsRefs.unselectedBooks.join("\u3001"))}\uFF09\uFF0C\u5982\u9700\u89E3\u6790\u8BF7\u5728\u4E66\u6E90\u4E2D\u52FE\u9009\u5E76\u91CD\u626B\u3002</small>` : "";
+    const dynamicHint = ejsRefs.hasDynamicRefs ? `<small class="at-ejs-hint">\u63D0\u793A\uFF1A\u68C0\u6D4B\u5230\u52A8\u6001\u8868\u8FBE\u5F0F\u5F15\u7528${ejsRefs.dynamicCallers.length ? "\uFF08" + esc28(ejsRefs.dynamicCallers.join("\u3001")) + "\uFF09" : ""}\uFF0C\u9759\u6001\u626B\u63CF\u4E0D\u6267\u884C\u811A\u672C\u3001\u65E0\u6CD5\u7A77\u4E3E\u8FD0\u884C\u65F6\u53D8\u91CF\u503C\uFF0C\u5FC5\u8981\u65F6\u53EF\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002</small>` : "";
     barEl.innerHTML = `<div class="at-ejs-head"><span>${headText}</span>${actionsHtml}</div>${unselectedHint}${dynamicHint}`;
   }
+  function renderMultiWorldHintBanner() {
+    const hintEl = dialog.querySelector("#at-multiworld-hint");
+    if (!hintEl) return;
+    const includeDisabled = !!dialog.querySelector("#at-include-disabled")?.checked;
+    const hint = detectDisabledMultiWorldHint(scan, includeDisabled);
+    if (!hint.shouldSuggest) {
+      hintEl.hidden = true;
+      hintEl.replaceChildren();
+      return;
+    }
+    hintEl.hidden = false;
+    hintEl.innerHTML = `<div class="at-mw-hint-head"><strong>\u53D1\u73B0\u591A\u4E16\u754C\u89C2\u505C\u7528\u5206\u652F\uFF080 \u8D39\u7528\u68C0\u6D4B\uFF09</strong><span>${esc28(hint.message)}</span></div>
+      <div class="at-mw-hint-actions"><button type="button" class="ws-primary" data-do="enableDisabledAndSplit">\u52FE\u9009\u5305\u542B\u505C\u7528\u6761\u76EE\u5E76\u6309\u5206\u7EC4\u62C6\u8F68</button></div>`;
+  }
   function renderGroupsBar() {
+    renderMultiWorldHintBanner();
     const wrapEl = dialog.querySelector("#at-groups-wrap");
     const summaryEl = dialog.querySelector("#at-groups-summary");
     const chipsEl = dialog.querySelector("#at-groups-chips");
     const moreBtn = dialog.querySelector("#at-groups-more");
+    const splitBtn = dialog.querySelector("#at-groups-split");
     if (!wrapEl || !summaryEl || !chipsEl || !moreBtn) return;
-    if (!scan || !groupSummary || !groupSummary.shouldShowBar) {
+    const canSplit = Boolean(splitGroupSummary && splitGroupSummary.meaningfulGroupCount >= 2 || groupSummary && groupSummary.meaningfulGroupCount >= 2);
+    if (!scan || !groupSummary?.shouldShowBar && !canSplit) {
       wrapEl.hidden = true;
+      if (splitBtn) splitBtn.hidden = true;
       chipsEl.replaceChildren();
       return;
     }
     wrapEl.hidden = false;
-    const totalGroups = groupSummary.groups.length;
-    summaryEl.textContent = groupSelectedKeys === null ? `\u6309\u6807\u9898\u5206\u7EC4\u7B5B\u9009\uFF08\u5171 ${totalGroups} \u7EC4 \xB7 \u5DF2\u5168\u9009\uFF09` : `\u6309\u6807\u9898\u5206\u7EC4\u7B5B\u9009\uFF08\u5DF2\u9009 ${groupSelectedKeys.size} / ${totalGroups} \u7EC4 \xB7 ${units.length} \u6BB5\uFF09`;
+    if (splitBtn) splitBtn.hidden = !canSplit;
+    const totalGroups = groupSummary?.groups.length || 0;
+    summaryEl.textContent = splitScopeUnitHashes !== null ? `\u6309\u6807\u9898\u5206\u7EC4\u7B5B\u9009\uFF08\u62C6\u8F68\u7CBE\u8BFB\u8303\u56F4\uFF1A${splitScopeLabel || "\u6307\u5B9A\u4E16\u754C"} \xB7 ${units.length} \u6BB5\uFF09` : groupSelectedKeys === null ? `\u6309\u6807\u9898\u5206\u7EC4\u7B5B\u9009\uFF08\u5171 ${totalGroups} \u7EC4 \xB7 \u5DF2\u5168\u9009\uFF09` : `\u6309\u6807\u9898\u5206\u7EC4\u7B5B\u9009\uFF08\u5DF2\u9009 ${groupSelectedKeys.size} / ${totalGroups} \u7EC4 \xB7 ${units.length} \u6BB5\uFF09`;
     const MAX_CHIPS = 8;
-    const visible = groupsExpanded ? groupSummary.groups : groupSummary.groups.slice(0, MAX_CHIPS);
+    const groupsList = groupSummary?.groups || [];
+    const visible = groupsExpanded ? groupsList : groupsList.slice(0, MAX_CHIPS);
     const hiddenCount = totalGroups - visible.length;
     if (totalGroups <= MAX_CHIPS) {
       moreBtn.hidden = true;
@@ -143471,10 +146108,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     chipsEl.innerHTML = visible.map((g) => {
       const isSel = groupSelectedKeys === null || groupSelectedKeys.has(g.key);
-      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc27(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc27(g.label)} (${g.enabled}/${g.total})</button>`;
+      return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc28(g.key)}" aria-pressed="${isSel ? "true" : "false"}">${esc28(g.label)} (${g.enabled}/${g.total})</button>`;
     }).join("");
-    btn7("groupsAll").disabled = groupSelectedKeys === null;
-    btn7("groupsNone").disabled = groupSelectedKeys !== null && groupSelectedKeys.size === 0;
+    btn7("groupsAll").disabled = groupSelectedKeys === null && splitScopeUnitHashes === null;
+    btn7("groupsNone").disabled = splitScopeUnitHashes === null && groupSelectedKeys !== null && groupSelectedKeys.size === 0;
   }
   function applyGroupSelection() {
     picked.clear();
@@ -143486,6 +146123,8 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   }
   function toggleGroupFilter(gKey) {
     if (!groupSummary?.shouldShowBar) return;
+    splitScopeUnitHashes = null;
+    splitScopeLabel = "";
     const validKeys = new Set(groupSummary.groups.map((g) => g.key));
     if (!validKeys.has(gKey)) return;
     if (groupSelectedKeys === null) {
@@ -143516,7 +146155,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const curRpm = Number(value("rpm")) || 0;
     const speedBase = preset.label() + " \xB7 " + (find("#at-size").selectedOptions?.[0]?.textContent || "") + " \xB7 \u63D0\u53D6 " + value("parallel") + " \u8DEF \xB7 \u7EC8\u5BA1 " + value("audit") + " \u8DEF" + (curRpm > 0 ? " \xB7 \u9650\u901F " + curRpm + " \u6B21/\u5206" : "");
     const protectNotice = describeFastProtectionNotice({ usdLimit: curUsd, parallel: curParallel, audit: curAudit, isOnceScope: preset.label() === "\u4EC5\u672C\u8F6E" });
-    speedEl.innerHTML = `<span>${esc27(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc27(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc27(protectNotice)}</span>` : "");
+    speedEl.innerHTML = `<span>${esc28(speedBase)}</span> \xB7 <strong class="at-model-badge">\u5F53\u524D\u6A21\u578B\uFF1A${esc28(currentModelSummary())}</strong>` + (protectNotice ? ` <span class="ws-error">${esc28(protectNotice)}</span>` : "");
     find("#at-estimate").textContent = (current.length ? "\u5E38\u89C4\u7EED\u8DD1 \xB7 " + find("#at-cost").textContent : "\u5E38\u89C4\u89E3\u6790\u5DF2\u5B8C\u6210\u3002\u53EF\u4EE5\u5BA1\u6838\u7ED3\u679C\u6216\u5E94\u7528\u5230\u672C\u5C40\u3002") + (job ? "\n\u91CD\u8BFB\u53E6\u8BA1 \xB7 \u6700\u591A " + Math.min(units.filter(refreshable).length, config.limit("limit")) + " \u6BB5\u3002\u672A\u786E\u8BA4\u7684\u65E7\u7ED3\u679C\u4F1A\u91CD\u65B0\u63D0\u53D6\u3002" : "");
     return pending2;
   }
@@ -143530,7 +146169,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     tick2("linked").checked = focus2.linked;
     tick2("important").checked = focus2.important;
     tick2("uncertain").checked = focus2.uncertain;
-    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc27(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
+    find("#at-ranges").innerHTML = focus2.ranges.map((r, i) => `<button data-drop="${i}">${esc28(formatRange(r))}\u3000\xD7</button>`).join("") + (focus2.pins.length ? `<button data-do="unpin">\u53D6\u6D88\u624B\u52A8\u6307\u5B9A\u7684 ${focus2.pins.length} \u6BB5</button>` : "") + (focus2.adopted?.length ? `<button data-do="unadopt">\u53D6\u6D88\u91C7\u7EB3\u7684 ${focus2.adopted.length} \u6BB5</button>` : "");
     const counts = /* @__PURE__ */ new Map();
     for (const v of reasons.values()) counts.set(v, (counts.get(v) || 0) + 1);
     const unknown = all.filter((u) => !outline.get(u.hash)?.length && !inside(u) && !cache[u.hash]?.omitted).length;
@@ -143591,13 +146230,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
   function annotations(u) {
     const h = note2(u), c = pool?.get(u.hash);
     if (!h || !c) return scoutErrors.has(u.hash) ? renderErrorCard(scoutErrors.get(u.hash), { titlePrefix: "\u7C97\u8BFB\u672C\u6BB5\u5931\u8D25", compact: true }) : "";
-    return `<div class="ws-audit"><strong>${esc27(summary(u))}</strong>
-      <span>${esc27(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc27(h.quote)}\u300D</small>
+    return `<div class="ws-audit"><strong>${esc28(summary(u))}</strong>
+      <span>${esc28(h.why)}</span><small>\u672C\u6BB5\u5F15\u6587\u300C${esc28(h.quote)}\u300D</small>
       ${h.links.map((l) => {
       const { unit: unit2, mark: mark2 } = c.anchors[l.id - 1], ref = unit2.refs[0];
-      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc27(mark2.label)} \xB7 ${esc27(ref.title || ref.book)} #${esc27(ref.uid)}<br>\u300C${esc27(l.quote)}\u300D</button>`;
+      return `<button data-unit="${unit2.hash}">\u5173\u8054\u539F\u6587 \xB7 ${esc28(mark2.label)} \xB7 ${esc28(ref.title || ref.book)} #${esc28(ref.uid)}<br>\u300C${esc28(l.quote)}\u300D</button>`;
     }).join("")}
-      <small>${esc27(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
+      <small>${esc28(h.model)} \xB7 \u4EC5\u4F5C\u9009\u6BB5\u4F9D\u636E\uFF0C\u4E0D\u4F5C\u4E3A\u4E8B\u4EF6\u65E5\u671F\u3002</small></div>`;
   }
   function showFilter(k) {
     picked.clear();
@@ -143716,7 +146355,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     }
     const names5 = uncheckedChat.map((b) => b.name).slice(0, 3).join("\u3001") + (uncheckedChat.length > 3 ? " \u7B49 " + uncheckedChat.length + " \u672C" : "");
     hint.hidden = false;
-    hint.innerHTML = "<span>" + esc27("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
+    hint.innerHTML = "<span>" + esc28("\u63D0\u793A\uFF1A\u5F53\u524D\u804A\u5929\u53E6\u6709 " + uncheckedChat.length + " \u672C\u4E16\u754C\u4E66\u672A\u52FE\u9009\uFF08" + names5 + "\uFF09\uFF0C\u52FE\u9009\u540E\u4F1A\u4E00\u5E76\u7EB3\u5165\u89E3\u6790\u3002") + '</span> <button type="button" data-do="includeChatBooks">\u52FE\u9009\u5E76\u91CD\u626B</button>';
   }
   function flushFind() {
     if (findTimer === void 0) return;
@@ -143895,12 +146534,12 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const b = cache[u.hash], ref = u.refs[0], bad = flagged(u);
       const initVarBadge = u.initVar ? '<span class="at-badge-initvar">InitVar \u63D0\u70BC</span>' : "";
       const ejsBadge = u.ejsReferencedBy?.length ? '<span class="at-badge-ejs">\u811A\u672C\u5F15\u7528</span>' : "";
-      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc27(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
-        <strong>${esc27(ref.title || ref.book)}</strong><span>${esc27(m.line)}</span></button>`;
+      if (m) return `<button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc28(m.label)}<em>\u7B80\u7EBF \xB7 \u53EF\u8865\u5168</em></small>
+        <strong>${esc28(ref.title || ref.book)}</strong><span>${esc28(m.line)}</span></button>`;
       const state3 = heldBack(u) ? "\u7591\u4F3C\u6539\u7248 \xB7 \u6682\u505C" : b?.omitted ? "\u5DF2\u6392\u9664" : !inside(u) ? "\u8303\u56F4\u5916" : errors2.has(u.hash) ? "\u5931\u8D25" : b?.approved ? "\u5DF2\u786E\u8BA4" : bad ? "\u9700\u8981\u6838\u5BF9" : b?.reviewed ? "\u5F85\u786E\u8BA4" : b ? "\u5F85\u7EC8\u5BA1" : "\u5F85\u63D0\u53D6";
-      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc27(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc27(reasons.get(u.hash) || u.lane)}  \xB7 #${esc27(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
-      <strong>${esc27(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc27(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc27(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
-      <span>${esc27(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
+      return `<div class="at-select"><label><input type="checkbox" data-pick="${u.hash}" aria-label="\u9009\u62E9 #${esc28(ref.uid)} \u7B2C ${ref.part} \u6BB5" ${choices3.has(u.hash) ? "" : "disabled"} ${picked.has(u.hash) ? "checked" : ""}></label><button data-unit="${u.hash}" aria-pressed="${selected === u}"><small>${initVarBadge}${ejsBadge}${esc28(reasons.get(u.hash) || u.lane)}  \xB7 #${esc28(ref.uid)} / ${ref.part}<em class="${bad ? "ws-error" : ""}">${state3}</em></small>
+      <strong>${esc28(ref.title || ref.book)}</strong>${u.gate ? `<small class="at-gate">\u89E3\u9501\u6761\u4EF6 \xB7 ${esc28(gateLabel(u.gate))}</small>` : ""}${note2(u) ? `<small>${esc28(summary(u))}</small>` : scoutErrors.has(u.hash) ? '<small class="ws-error">\u7C97\u8BFB\u5931\u8D25 \xB7 \u53EF\u91CD\u8BD5</small>' : ""}
+      <span>${esc28(scoutFilter && note2(u)?.why || b?.items.map((r) => (r.exclude ? "\u5DF2\u6392\u9664 \xB7 " : "") + kinds[r.kind] + " " + r.name).join(" / ") || b?.skip || u.body.slice(0, 90))}</span></button></div>`;
     }).join("") || renderListEmpty();
   }
   function drawEditor() {
@@ -143921,18 +146560,18 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     } catch {
     }
     editor.innerHTML = `<h3>\u6838\u5BF9\u539F\u6587</h3>
-    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc27(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
+    ${u.gate ? `<div class="ws-audit at-gate"><strong>${open ? "\u5F53\u524D\u56DE\u590D\u6EE1\u8DB3\u6761\u4EF6" : "\u5F53\u524D\u9501\u5B9A \xB7 \u672A\u6EE1\u8DB3\u6216\u7F3A\u5C11\u5171\u4EAB\u53D8\u91CF"}</strong><p>${esc28(gateLabel(u.gate))}</p>\u8FD9\u662F\u4F5C\u8005\u6838\u5BF9\u9875\u3002\u6E38\u73A9\u65F6\u53EA\u4F7F\u7528\u300C\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3\u300D\u5DF2\u5171\u4EAB\u7684 MVU \u5B57\u6BB5\u5224\u65AD\uFF0C\u6EE1\u8DB3\u6761\u4EF6\u4E14\u547D\u4E2D\u5173\u952E\u8BCD\u624D\u53EF\u80FD\u5F15\u7528\uFF0C\u4E0D\u5199\u5165\u5E38\u9A7B\u4EBA\u8BBE\u548C\u5DF2\u53D1\u751F\u4E8B\u4EF6\u3002</div>` : ""}
     ${u.initVar ? `<div class="ws-audit at-initvar-note"><strong>InitVar \u9759\u6001\u8BBE\u5B9A\u63D0\u70BC\uFF080 \u8D39\u7528\u672C\u5730\u63D0\u53D6\uFF09</strong><p>\u672C\u6BB5\u4ECE [InitVar] \u6761\u76EE\u672C\u5730\u7EAF\u6587\u672C\u767D\u540D\u5355\u63D0\u70BC\uFF0C\u5DF2\u81EA\u52A8\u8DF3\u8FC7\u6570\u503C\u3001\u4EE3\u7801\u4E0E\u811A\u672C\uFF1B\u4F7F\u7528\u72EC\u7ACB\u54C8\u5E0C\u4E0E\u7F13\u5B58\u952E\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u4E16\u754C\u4E66\u7684\u65E2\u6709\u89E3\u6790\u7F13\u5B58\u3002</p></div>` : ""}
-    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc27(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
-    <small>${u.refs.map((x) => esc27(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
-    ${focus2.enabled ? `<div class="ws-audit">${esc27(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
-    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc27(reasons.get(u.hash))}</div>` : ""}
+    ${u.ejsReferencedBy?.length ? `<div class="ws-audit at-ejs-note"><strong>\u7531\u811A\u672C\u5F15\u7528\uFF1A${esc28(u.ejsReferencedBy.join("\u3001"))}</strong><p>\u672C\u6BB5\u5728\u539F\u4E16\u754C\u4E66\u4E2D\u4E3A\u505C\u7528\u72B6\u6001\uFF0C\u7531\u9759\u6001\u626B\u63CF\u53D1\u73B0\u88AB\u811A\u672C\u5F15\u7528\u800C\u7EB3\u5165\uFF1B\u672A\u6267\u884C\u4EFB\u4F55\u811A\u672C\uFF0C\u4E0D\u5F71\u54CD\u5E38\u89C4\u6761\u76EE\u7684\u7F13\u5B58\u54C8\u5E0C\u3002</p></div>` : ""}
+    <small>${u.refs.map((x) => esc28(x.book + " \xB7 #" + x.uid + " \xB7 " + x.title + " \xB7 \u7B2C " + x.part + " \u6BB5")).join("<br>")}</small>
+    ${focus2.enabled ? `<div class="ws-audit">${esc28(outline.get(u.hash)?.map((m) => m.label).join("\u3001") || "\u65F6\u95F4\u672A\u660E")}
+    ${focus2.adopted?.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u91C7\u7EB3\u6B64\u6BB5</button>' : focus2.pins.includes(u.hash) ? '<button data-do="pin">\u53D6\u6D88\u6307\u5B9A\u6B64\u6BB5</button>' : !inside(u) ? '<button class="ws-primary" data-do="pin">\u52A0\u5165\u7CBE\u8BFB\u5E76\u8865\u5168</button>' : esc28(reasons.get(u.hash))}</div>` : ""}
     ${annotations(u)}
     ${heldBack(u) ? '<div class="ws-audit">\u591A\u6761\u5F15\u6587\u4E0E\u65E7\u7F13\u5B58\u76F8\u540C\uFF0C\u4F46\u672C\u6BB5\u6807\u8BC6\u5DF2\u53D8\u5316\u3002\u6279\u91CF\u89E3\u6790\u4F1A\u8DF3\u8FC7\u6B64\u6BB5\u3002\u8BF7\u5148\u6838\u5BF9\u539F\u6587\uFF0C\u786E\u9700\u91CD\u505A\u65F6\u70B9\u300C\u4EC5\u5904\u7406\u6B64\u6BB5\u300D\uFF0C\u4F1A\u91CD\u65B0\u8BA1\u8D39\u3002\u65E7\u7F13\u5B58\u4FDD\u7559\u3002</div>' : ""}
-    <div class="at-source">${esc27(u.body)}</div>
+    <div class="at-source">${esc28(u.body)}</div>
     ${errors2.has(u.hash) ? renderErrorCard(errors2.get(u.hash), { titlePrefix: "\u672C\u6BB5\u89E3\u6790\u5F02\u5E38", compact: true, actions: inside(u) && !scan?.errors.length ? [{ label: "\u91CD\u65B0\u89E3\u6790\u672C\u6BB5", attr: 'data-do="singleRetry"', primary: true }] : [] }) : ""}
-    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc27(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc27(b.reviewer || "\u672A\u5B8C\u6210")}</small>
-    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc27).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc27).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
+    ${!inside(u) ? "<small>\u672C\u6BB5\u672A\u8FDB\u5165\u7CBE\u8BFB\uFF0C\u53EF\u5355\u72EC\u52A0\u5165\u540E\u7EE7\u7EED\u3002</small>" : b ? `<small>\u63D0\u53D6 \xB7 ${esc28(b.model)}<br>\u7EC8\u5BA1 \xB7 ${esc28(b.reviewer || "\u672A\u5B8C\u6210")}</small>
+    ${b.omitted ? "<p>\u5DF2\u6392\u9664\u6B64\u6BB5\uFF0C\u4E0D\u4F1A\u5199\u5165\u8D44\u6599\u3002</p>" : b.reviewed ? `${b.approved ? `<details class="ws-audit-fold"><summary>\u5C55\u5F00\u67E5\u770B\u7EC8\u5BA1\u610F\u89C1\uFF08\u672C\u6BB5\u5DF2\u786E\u8BA4${issues(u).length ? " \xB7 " + issues(u).length + " \u6761\u8BF4\u660E" : ""}\uFF09</summary><div class="ws-audit">${issues(u).map(esc28).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div></details>` : `<div class="ws-audit">${issues(u).map(esc28).join("<br>") || "\u5F15\u6587\u4E0E\u683C\u5F0F\u901A\u8FC7\u68C0\u67E5\uFF0C\u7EC8\u5BA1\u672A\u62A5\u544A\u7591\u70B9\u3002"}</div>`}
     <div id="at-items">${b.items.map(fields).join("")}</div>
     <button data-do="add">\uFF0B \u624B\u52A8\u8865\u5145\u8D44\u6599</button>
     <button class="ws-primary" data-do="approve">\u4FDD\u5B58\u5E76\u786E\u8BA4\u672C\u6BB5</button>` : "<p>\u8BF7\u7EE7\u7EED\u89E3\u6790\uFF0C\u8865\u505A\u7EC8\u5BA1\u3002</p>"}
@@ -143995,7 +146634,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     const glance = find("#at-glance");
     if (scan) {
       const pct = scan.total ? Math.round(scan.accepted / scan.total * 100) : 0;
-      glance.innerHTML = "<span>" + esc27("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
+      glance.innerHTML = "<span>" + esc28("\u603B " + scan.total + " \u2192 \u7EB3\u5165 " + scan.accepted + "\uFF08" + pct + "%\uFF09\u2192 \u7EC8\u5BA1 " + reviewedCount + " \u2192 \u786E\u8BA4 " + ok) + '</span> <button type="button" data-do="coverageCheck">\u8986\u76D6\u68C0\u67E5</button>';
     } else {
       glance.textContent = "\u8BF7\u5148\u626B\u63CF\u6240\u9009\u4E16\u754C\u4E66";
     }
@@ -144034,7 +146673,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     swapRestorePlan = null;
     modifiedBypassHashes = /* @__PURE__ */ new Set();
     groupSummary = void 0;
+    splitGroupSummary = void 0;
     groupSelectedKeys = null;
+    splitScopeUnitHashes = null;
+    splitScopeLabel = "";
     groupsExpanded = false;
     picked.clear();
     scan = void 0;
@@ -144078,14 +146720,20 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     for (const r of scan.rawEntries ?? []) rawEnabledByKey.set(entryCompositeKey(r.book, r.uid), r.enabled);
     const groupEntries = scan.units.map((u) => ({
       key: u.hash,
+      rawEntryKey: u.refs[0] ? entryCompositeKey(u.refs[0].book, u.refs[0].uid) : u.hash,
       title: u.refs[0]?.title || u.refs[0]?.book || "",
       enabled: u.refs.some((r) => rawEnabledByKey.get(entryCompositeKey(r.book, r.uid)) !== false),
       ejsReferenced: !!u.ejsReferencedBy?.length,
       unitId: u.hash
     }));
     groupSummary = groupWorldbookEntries(groupEntries);
+    splitGroupSummary = groupEntriesForMultiWorldSplit(groupEntries);
     groupSelectedKeys = null;
+    splitScopeUnitHashes = null;
+    splitScopeLabel = "";
     groupsExpanded = false;
+    const groupsDetails = dialog.querySelector("#at-groups-wrap");
+    if (groupsDetails && (splitGroupSummary.meaningfulGroupCount >= 2 || groupSummary.meaningfulGroupCount >= 2)) groupsDetails.open = true;
     swapConfirmed = false;
     swapRestorePlan = null;
     computeDiffForCurrentScan();
@@ -144643,15 +147291,15 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         missingCandidates.push({ id: boundProfileId, source: "\u672C\u5C40\u5DF2\u7ED1\u5B9A" });
       }
       const missingHtml = missingCandidates.map((mc) => `
-        <div class="at-prof-missing ws-audit" data-missing-id="${esc27(mc.id)}">
-          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc27(mc.source)}\uFF1A${esc27(mc.id)}\uFF09</strong>
+        <div class="at-prof-missing ws-audit" data-missing-id="${esc28(mc.id)}">
+          <strong>\u68C0\u6D4B\u5230\u672A\u767B\u8BB0\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF08${esc28(mc.source)}\uFF1A${esc28(mc.id)}\uFF09</strong>
           <small>\u53EF\u80FD\u662F\u4ECE\u5176\u4ED6\u8BBE\u5907\u540C\u6B65\u6216\u5386\u53F2\u5B58\u6863\u5E26\u5165\u7684\u6863\u6848\u6807\u8BC6\u3002\u53EF\u4E00\u952E\u8865\u5F55\u5230\u672C\u673A\u6CE8\u518C\u8868\u5E76\u4E3A\u5176\u547D\u540D\uFF08\u4E0D\u6539\u53D8\u539F\u6807\u8BC6\u4E0E\u6570\u636E\u5E93\u7A7A\u95F4\uFF09\u3002</small>
           <div class="at-prof-missing-row">
-            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc27(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
-            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc27(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
+            <input type="text" class="at-prof-missing-name" maxlength="48" value="${esc28(`\u4E16\u754C\u89C2 ${mc.id.slice(0, 8)}`)}" placeholder="\u586B\u5199\u6863\u6848\u540D\u79F0"${dis}>
+            <button type="button" class="ws-primary" data-prof-act="registerMissing" data-prof-id="${esc28(mc.id)}"${dis}>\u8865\u5F55\u5230\u6CE8\u518C\u8868</button>
           </div>
         </div>`).join("");
-      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc27(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
+      const boundNoteHtml = isBound ? `<div class="ws-audit at-prof-bound-note">\u5F53\u524D\u804A\u5929\u5DF2\u7ED1\u5B9A\u6863\u6848\u300C<b>${esc28(boundLabel?.name || "\u9ED8\u8BA4\u4E16\u754C\u89C2")}</b>\u300D\u3002\u5728\u6B64\u70B9\u51FB\u300C\u5207\u6362\u5DE5\u4F5C\u533A\u300D\u4EC5\u6253\u5F00\u5BF9\u5E94\u6863\u6848\u7684\u89E3\u6790\u5DE5\u4F5C\u533A\uFF0C<b>\u4E0D\u4F1A\u9759\u9ED8\u4FEE\u6539\u5F53\u524D\u804A\u5929\u7684\u7ED1\u5B9A\u6863\u6848</b>\uFF1B\u4FDD\u5B58\u5165\u5E93\u540E\u5728\u540C\u6B65\u786E\u8BA4\u4E2D\u53EF\u660E\u786E\u66F4\u65B0\u672C\u5C40\u3002</div>` : '<div class="ws-audit at-prof-bound-note">\u540C\u4E00\u5F20\u591A\u4E16\u754C\u89C2\u6216 MOD \u89D2\u8272\u5361\u53EF\u5EFA\u7ACB\u591A\u4E2A\u72EC\u7ACB\u6863\u6848\uFF0C\u5404\u6863\u6848\u7684\u89E3\u6790\u7F13\u5B58\u3001\u522B\u540D\u89C4\u5219\u3001\u57FA\u7EBF\u5FEB\u7167\u4E0E PostgreSQL \u8D44\u6599\u5E93\u4E92\u4E0D\u5E72\u6270\u3002</div>';
       const listHtml = profiles.map((p) => {
         const isActive = p.id === activeProfileId;
         const isChatBound = isBound && boundProfileId === p.id;
@@ -144661,13 +147309,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
           p.isDefault ? '<span class="at-prof-badge">\u9ED8\u8BA4</span>' : ""
         ].filter(Boolean).join("");
         if (renamingId === p.id && !p.isDefault) {
-          return `<div class="at-prof-card is-editing" data-prof-row="${esc27(p.id)}">
+          return `<div class="at-prof-card is-editing" data-prof-row="${esc28(p.id)}">
             <div class="at-prof-rename">
-              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc27(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
-              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc27(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+              <label><span>\u6863\u6848\u540D\u79F0</span><input type="text" class="at-prof-rename-name" maxlength="48" value="${esc28(p.name)}" placeholder="\u8F93\u5165\u65B0\u540D\u79F0"${dis}></label>
+              <label><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" class="at-prof-rename-note" maxlength="160" value="${esc28(p.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
             </div>
             <div class="at-prof-actions">
-              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc27(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
+              <button type="button" class="ws-primary" data-prof-act="saveRename" data-prof-id="${esc28(p.id)}"${dis}>\u4FDD\u5B58\u540D\u79F0</button>
               <button type="button" data-prof-act="cancelRename"${dis}>\u53D6\u6D88</button>
             </div>
           </div>`;
@@ -144675,28 +147323,28 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const deleteBlockedReason = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : isChatBound ? "\u5F53\u524D\u5BF9\u8BDD\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u4E0D\u53EF\u5220\u9664" : "";
         const deleteConfirmHtml = confirmDeleteId === p.id && !deleteBlockedReason ? `
           <div class="at-prof-confirm" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc27(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
+            <small>\u786E\u5B9A\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\u300C<b>${esc28(p.name)}</b>\u300D\uFF1F\u4EC5\u79FB\u9664\u6CE8\u518C\u8868\u8BB0\u5F55\uFF0C<b>\u4E0D\u4F1A\u5220\u9664</b> PostgreSQL \u4E2D\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u5305\u4E0E\u89E3\u6790\u7F13\u5B58\u3002</small>
             <div class="at-prof-actions">
-              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc27(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
+              <button type="button" class="ws-danger" data-prof-act="confirmDelete" data-prof-id="${esc28(p.id)}"${dis}>\u786E\u8BA4\u79FB\u9664\u6863\u6848</button>
               <button type="button" data-prof-act="cancelDelete"${dis}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc27(p.id)}">
+        return `<div class="at-prof-card${isActive ? " is-active" : ""}" data-prof-row="${esc28(p.id)}">
           <div class="at-prof-head">
-            <div class="at-prof-title"><strong>${esc27(p.name)}</strong>${badges2}</div>
-            ${p.note ? `<small class="at-prof-note">${esc27(p.note)}</small>` : ""}
+            <div class="at-prof-title"><strong>${esc28(p.name)}</strong>${badges2}</div>
+            ${p.note ? `<small class="at-prof-note">${esc28(p.note)}</small>` : ""}
           </div>
           <div class="at-prof-actions">
-            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc27(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
-            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc27(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
-            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc27(p.id)}"${deleteBlockedReason ? ` disabled title="${esc27(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
+            ${isActive ? "" : `<button type="button" class="ws-primary" data-prof-act="switch" data-prof-id="${esc28(p.id)}"${dis}>${isBound ? "\u5207\u6362\u5DE5\u4F5C\u533A" : "\u5207\u6362\u81F3\u6B64\u6863\u6848"}</button>`}
+            ${p.isDefault ? "" : `<button type="button" data-prof-act="startRename" data-prof-id="${esc28(p.id)}"${dis}>\u91CD\u547D\u540D</button>`}
+            <button type="button" class="ws-danger" data-prof-act="armDelete" data-prof-id="${esc28(p.id)}"${deleteBlockedReason ? ` disabled title="${esc28(deleteBlockedReason)}"` : dis}>\u5220\u9664</button>
           </div>
           ${deleteConfirmHtml}
         </div>`;
       }).join("");
       wrap.innerHTML = `
         ${boundNoteHtml}
-        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc27(feedbackText)}</div>
+        <div id="at-prof-feedback" class="at-prof-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>${esc28(feedbackText)}</div>
         ${missingHtml}
         <section class="at-prof-create">
           <h4>\u65B0\u5EFA\u72EC\u7ACB\u4E16\u754C\u89C2\u6863\u6848</h4>
@@ -145243,7 +147891,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     btn7("yes").hidden = true;
     const wrap = document.createElement("div");
     wrap.className = "at-coverage-panel";
-    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc27(c) + '">' + esc27(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
+    wrap.innerHTML = '<div class="ws-audit" style="display:flex;flex-wrap:wrap;gap:8px"><span>\u603B\u542F\u7528 <b>' + sum.totalEntries + "</b></span><span>\u5267\u60C5\u6761\u76EE <b>" + sum.storyEntries + "</b></span><span>\u5DF2\u5165\u987A\u4F4D <b>" + sum.ordered + "</b></span><span>\u5DF2\u5165\u652F\u7EBF <b>" + sum.side + "</b></span>" + (sum.pending > 0 ? "<span>\u5F85\u89E3\u6790 <b>" + sum.pending + "</b></span><span>\u6761\u4EF6\u6682\u5B58 <b>" + (sum.held - sum.pending) + "</b></span>" : "<span>\u6682\u5B58 <b>" + sum.held + "</b></span>") + "<span>\u8DF3\u8FC7 <b>" + sum.dropped + "</b></span><span>\u544A\u8B66 <b>" + sum.warningCount + '</b></span></div><label class="at-tick" style="margin:8px 0"><input type="checkbox" id="at-cov-story-only" checked>\u4EC5\u770B\u5267\u60C5\u7AE0\u8282\u544A\u8B66\uFF08\u9690\u85CF\u7EAF\u5730\u70B9/\u77ED\u6761\u76EE\uFF09</label><div id="at-cov-warnings"></div><hr style="margin:10px 0"><div class="ws-row"><strong>\u8DF3\u8FC7/\u6682\u5B58\u6E05\u5355\uFF08' + sum.totalDrops + ' \u6761\uFF09</strong><select id="at-cov-drop-filter" aria-label="\u6309\u8DF3\u8FC7\u539F\u56E0\u7B5B\u9009">' + dropCodes.map((c) => '<option value="' + esc28(c) + '">' + esc28(dropLabels[c] || c) + "</option>").join("") + '</select></div><small>\u4EC5\u663E\u793A\u6761\u76EE\u6807\u9898\u4E0E\u539F\u56E0\uFF0C\u4E0D\u5C55\u793A\u6B63\u6587\u3002</small><div id="at-cov-drops"></div><div class="ws-row" id="at-cov-pages"><button type="button" data-cnav="-1">\u4E0A\u4E00\u9875</button><small id="at-cov-page"></small><button type="button" data-cnav="1">\u4E0B\u4E00\u9875</button></div>';
     find(".ws-message").replaceChildren(wrap);
     const storyOnly2 = wrap.querySelector("#at-cov-story-only");
     const dropFilter = wrap.querySelector("#at-cov-drop-filter");
@@ -145257,7 +147905,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const e = entryByKey.get(JSON.stringify([w.book, w.uid]));
         return !!e && e.storyLike && e.chars >= 1500;
       }) : sum.warnings;
-      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc27(w.title || "#" + w.uid) + "</b><small>" + esc27(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
+      warnBox.innerHTML = shown.length ? shown.slice(0, 200).map((w) => '<div class="ws-audit" style="margin:4px 0"><b>' + esc28(w.title || "#" + w.uid) + "</b><small>" + esc28(w.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0 0 \u5165\u987A\u4F4D\u544A\u8B66\u3002</small>";
     };
     const renderDrops = (reset2 = false) => {
       if (reset2) dPage = 0;
@@ -145266,7 +147914,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const pages = Math.max(1, Math.ceil(records.length / 40));
       dPage = Math.max(0, Math.min(dPage, pages - 1));
       const slice = records.slice(dPage * 40, dPage * 40 + 40);
-      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc27(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc27(dropLabels[d.code] || d.code) + "] " + esc27(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
+      dropBox.innerHTML = slice.length ? slice.map((d) => '<div style="padding:3px 0;border-bottom:1px solid var(--ce-line)"><b>' + esc28(d.title || (d.uid ? "#" + d.uid : "\u672A\u547D\u540D\u6761\u76EE")) + "</b> <small>[" + esc28(dropLabels[d.code] || d.code) + "] " + esc28(d.detail) + "</small></div>").join("") : "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u65E0\u8DF3\u8FC7/\u6682\u5B58\u8BB0\u5F55\u3002</small>";
       pageLabel.textContent = dPage + 1 + " / " + pages + " \u9875 \xB7 " + records.length + " \u6761";
       prevBtn.disabled = dPage <= 0;
       nextBtn.disabled = dPage + 1 >= pages;
@@ -145336,11 +147984,11 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-confirm" role="region" aria-label="\u786E\u8BA4 AI \u91CD\u540D\u6574\u7406">
           <strong>\u786E\u8BA4\u53D1\u9001\u4EBA\u7269\u6E05\u5355\u7ED9 AI \u81EA\u52A8\u6574\u7406\u91CD\u540D</strong>
           <ul class="at-alias-confirm-meta">
-            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc27(aiPending.modelLabel)}</b>\uFF08${esc27(aiPending.modelSource)}\uFF09</li>
+            <li><span>\u5B9E\u9645\u8C03\u7528\u6A21\u578B\uFF1A</span><b>${esc28(aiPending.modelLabel)}</b>\uFF08${esc28(aiPending.modelSource)}\uFF09</li>
             <li><span>\u5F85\u5BA1\u4EBA\u7269\u603B\u6570\uFF1A</span><b>${aiPending.plan.personCount} \u4F4D</b>\uFF08\u4EC5\u53D1\u9001\u4EBA\u540D\u3001\u7CBE\u7B80\u7B80\u4ECB \u226480 \u5B57\u4E0E\u524D 5 \u4F4D\u5173\u7CFB\u5BF9\u8C61\uFF09</li>
             <li><span>\u9884\u8BA1\u8BF7\u6C42\u6B21\u6570\uFF1A</span><b>${aiPending.plan.batchCount} \u6B21</b>\uFF08\u5171\u7EA6 ${aiPending.plan.totalChars.toLocaleString("en-US")} \u5B57\uFF09</li>
           </ul>
-          <small class="at-alias-confirm-cost">${esc27(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
+          <small class="at-alias-confirm-cost">${esc28(estimateRunCost(aiPending.modelLabel, aiPending.plan.totalChars, aiPending.plan.batchCount).note)}</small>
           <small class="at-alias-confirm-note">\u5B89\u5168\u62A4\u680F\uFF1A\u4EC5\u81EA\u52A8\u5408\u5E76\u9AD8\u7F6E\u4FE1\u516C\u5F00\u91CD\u540D/\u4EE3\u53F7\uFF1B\u539F\u6587\u6807\u660E\u7684\u4FDD\u5BC6\u8868\u91CC\u8EAB\u4EFD\u3001\u4EB2\u5C5E\u4E0E\u76F4\u63A5\u5173\u7CFB\u4F1A\u81EA\u52A8\u8DF3\u8FC7\u6216\u62E6\u622A\uFF0C\u7EDD\u4E0D\u8986\u76D6\u4F60\u7684\u624B\u52A8\u89C4\u5219\uFF0C\u5B8C\u6210\u540E\u53EF\u4E00\u952E\u64A4\u9500\u3002</small>
           <div class="at-alias-actions">
             <button type="button" class="ws-primary" data-alias-act="aiConfirm">\u786E\u8BA4\u5F00\u59CB AI \u6574\u7406</button>
@@ -145350,7 +147998,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const progressHtml = aiRunning && aiProgress ? `
         <div class="at-alias-progress" role="status">
           <div class="at-alias-progress-top">
-            <span>${esc27(aiProgress.text)}</span>
+            <span>${esc28(aiProgress.text)}</span>
             <button type="button" class="ws-danger" data-alias-act="aiAbort">\u53D6\u6D88\u5206\u6790</button>
           </div>
           <progress max="${Math.max(1, aiProgress.total)}" value="${Math.min(aiProgress.step, aiProgress.total)}"></progress>
@@ -145365,37 +148013,37 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const isHigh = isHighConfidenceAliasCandidate(c);
         return `<div class="at-alias-card${c.directRelationWarning ? " has-warn" : ""}" data-cand-idx="${idx}">
             <div class="at-alias-card-head">
-              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc27(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc27(toName)}</b> \u7684\u522B\u540D</div>
-              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc27(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
+              <div class="at-alias-pair">${isHigh ? '<small class="at-alias-high-tag">\u9AD8\u7F6E\u4FE1</small> ' : ""}\u5C06 <b>${esc28(fromName)}</b> \u5408\u5E76\u4E3A <b>${esc28(toName)}</b> \u7684\u522B\u540D</div>
+              <button type="button" class="at-alias-swap" data-alias-act="swap" data-pair-id="${esc28(pairId)}"${dis}>\u5BF9\u8C03\u4E3B\u526F</button>
             </div>
-            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc27(c.directRelationWarning)}</div>` : ""}
-            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc27(r)}</span>`).join("")}</div>
-            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc27(c.evidenceQuote)}</div>` : ""}
+            ${c.directRelationWarning ? `<div class="at-alias-warn" role="alert">\u26A0 ${esc28(c.directRelationWarning)}</div>` : ""}
+            <div class="at-alias-reasons">${c.reasons.map((r) => `<span>${esc28(r)}</span>`).join("")}</div>
+            ${c.evidenceQuote ? `<div class="at-alias-quote">\u539F\u6587\u4F9D\u636E\uFF1A${esc28(c.evidenceQuote)}</div>` : ""}
             <div class="at-alias-descs">
-              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc27(toName)}</small><p>${esc27(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
-              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc27(fromName)}</small><p>${esc27(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u4FDD\u7559\u4E3B\u540D \xB7 ${esc28(toName)}</small><p>${esc28(toDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
+              <div><small>\u5E76\u5165\u522B\u540D \xB7 ${esc28(fromName)}</small><p>${esc28(fromDesc || "\uFF08\u6682\u65E0\u72EC\u7ACB\u7B80\u4ECB\uFF0C\u6765\u81EA\u4E8B\u4EF6\u6216\u5173\u7CFB\u5F15\u7528\uFF09")}</p></div>
             </div>
             <div class="at-alias-actions">
-              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc27(fromName)}" data-to="${esc27(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
-              <button type="button" data-alias-act="dismissCand" data-a="${esc27(c.from)}" data-b="${esc27(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
+              <button type="button" class="ws-primary" data-alias-act="mergeCand" data-from="${esc28(fromName)}" data-to="${esc28(toName)}"${dis}>\u786E\u8BA4\u5408\u5E76</button>
+              <button type="button" data-alias-act="dismissCand" data-a="${esc28(c.from)}" data-b="${esc28(c.to)}"${dis}>\u4E0D\u662F\u540C\u4E00\u4EBA</button>
             </div>
           </div>`;
       }).join("") : '<div class="at-alias-empty">\u5F53\u524D\u672A\u53D1\u73B0\u672C\u5730\u9AD8\u7591\u4F3C\u91CD\u590D\u4EBA\u7269\u3002\u5982\u9700\u6392\u67E5\u5B57\u9762\u5B8C\u5168\u4E0D\u540C\u7684\u4EE3\u53F7\u4E0E\u771F\u540D\uFF0C\u53EF\u4F7F\u7528\u4E0A\u65B9\u300CAI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D\u300D\u6216\u4E0B\u65B9\u300C\u624B\u52A8\u5408\u5E76\u300D\u3002</div>';
-      const personOptions = scanRes.persons.map((p) => `<option value="${esc27(p.name)}">${esc27(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
+      const personOptions = scanRes.persons.map((p) => `<option value="${esc28(p.name)}">${esc28(p.name)}${p.relations ? " \xB7 \u5173\u7CFB " + p.relations : ""}</option>`).join("");
       const sourceAutoMerges = lastSourceAuto.autoMerges;
       const savedRulesRows = aliases.merges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc27(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc27(m.from)}</b> \u2192 <b>${esc27(m.to)}</b></span>
-              ${m.reason ? `<small class="at-alias-reason">${esc27(m.reason)}</small>` : ""}
+              <span><small class="at-alias-kind">${esc28(kindLabels[m.kind] || m.kind)}</small>${m.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : ""} <b>${esc28(m.from)}</b> \u2192 <b>${esc28(m.to)}</b></span>
+              ${m.reason ? `<small class="at-alias-reason">${esc28(m.reason)}</small>` : ""}
             </div>
-            <button type="button" data-alias-act="undoMerge" data-kind="${esc27(m.kind)}" data-from="${esc27(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
+            <button type="button" data-alias-act="undoMerge" data-kind="${esc28(m.kind)}" data-from="${esc28(m.from)}"${dis}>\u64A4\u9500\u62C6\u5206</button>
           </div>`);
       const sourceAutoRows = sourceAutoMerges.map((m) => `<div class="at-alias-rule-row">
             <div class="at-alias-rule-main">
-              <span><small class="at-alias-kind">${esc27(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc27(m.from)}</b> \u2192 <b>${esc27(m.to)}</b></span>
-              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc27(m.sourceQuote.slice(0, 48)) : ""}</small>
+              <span><small class="at-alias-kind">${esc28(kindLabels[m.kind] || m.kind)}</small><small class="at-alias-source-badge">\u6E90\u5934\u81EA\u52A8</small> <b>${esc28(m.from)}</b> \u2192 <b>${esc28(m.to)}</b></span>
+              <small class="at-alias-reason">\u6E90\u5934\u63D0\u53D6\u516C\u5F00\u522B\u540D\uFF08\u552F\u4E00\u5F52\u5C5E\u3001\u65E0\u76F4\u63A5\u5173\u7CFB\u51B2\u7A81\uFF09${m.sourceQuote ? " \xB7 \u5F15\u6587\uFF1A" + esc28(m.sourceQuote.slice(0, 48)) : ""}</small>
             </div>
-            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc27(m.kind)}" data-from="${esc27(m.from)}" data-to="${esc27(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
+            <button type="button" data-alias-act="dismissSourceAuto" data-kind="${esc28(m.kind)}" data-from="${esc28(m.from)}" data-to="${esc28(m.to)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>
           </div>`);
       const totalEffectiveMerges = aliases.merges.length + sourceAutoMerges.length;
       const rulesHtml = totalEffectiveMerges ? [...savedRulesRows, ...sourceAutoRows].join("") : '<div class="at-alias-empty">\u5C1A\u672A\u6DFB\u52A0\u4EFB\u4F55\u5408\u5E76\u89C4\u5219\u3002</div>';
@@ -145405,13 +148053,13 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       ];
       const idLinkRowsHtml = allIdLinks.length ? allIdLinks.map((l) => {
         const pk = idPairKey(l.a, l.b);
-        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc27(modeLabels[l.mode])}</small>`;
-        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc27(secrecyLabels[l.secrecy])}</small>`;
+        const modeTag = `<small class="at-idlink-badge at-idlink-mode-${l.mode}">${esc28(modeLabels[l.mode])}</small>`;
+        const secTag = `<small class="at-idlink-badge at-idlink-sec-${l.secrecy}">${esc28(secrecyLabels[l.secrecy])}</small>`;
         const originTag = l.origin === "auto" ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small>' : l.origin === "source" ? '<small class="at-alias-source-badge">\u6E90\u5934\u63D0\u53D6</small>' : '<small class="at-idlink-badge at-idlink-manual-badge">\u624B\u52A8</small>';
         if (editingLinkKey === pk) {
           const isPub = l.secrecy === "public";
-          return `<div class="at-idlink-row is-editing" data-pair-key="${esc27(pk)}">
-              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc27(l.a)}</b> \u21C4 <b>${esc27(l.b)}</b></span></div>
+          return `<div class="at-idlink-row is-editing" data-pair-key="${esc28(pk)}">
+              <div class="at-idlink-edit-head"><span>${originTag}<b>${esc28(l.a)}</b> \u21C4 <b>${esc28(l.b)}</b></span></div>
               <div class="at-idlink-edit-grid">
                 <label><span>\u6A21\u5F0F</span><select class="at-idlink-edit-mode"${dis}>
                   <option value="same_body"${l.mode === "same_body" ? " selected" : ""}>\u8868\u91CC\u540C\u8EAB\uFF08\u540C\u8089\u8EAB\u5207\u6362\uFF09</option>
@@ -145422,25 +148070,25 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
                   <option value="restricted"${l.secrecy === "restricted" ? " selected" : ""}>\u9650\u77E5\uFF08\u6307\u5B9A\u77E5\u60C5\u4EBA\uFF09</option>
                   <option value="public"${l.secrecy === "public" ? " selected" : ""}>\u516C\u5F00\uFF08\u5468\u77E5\uFF09</option>
                 </select></label>
-                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc27((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
-                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc27(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
+                <label><span>\u77E5\u60C5\u4EBA\uFF08\u987F\u53F7\u5206\u9694\uFF09</span><input type="text" class="at-idlink-edit-knowers" list="at-alias-persons" value="${esc28((l.knowers || []).join("\u3001"))}" placeholder="${isPub ? "\u516C\u5F00\u65F6\u65E0\u9700\u586B\u5199\u77E5\u60C5\u4EBA" : "\u4F8B\u5982\uFF1A\u7532\u3001\u4E59\uFF08\u4EC5\u9650\u77E5/\u9690\u79D8\u53EF\u586B\uFF09"}"${isPub || aiRunning ? " disabled" : ""}></label>
+                <label><span>\u7B80\u77ED\u5907\u6CE8\uFF08\u2264100 \u5B57\uFF09</span><input type="text" class="at-idlink-edit-note" maxlength="100" value="${esc28(l.note || "")}" placeholder="\u53EF\u9009\u8BF4\u660E"${dis}></label>
               </div>
               <div class="at-idlink-edit-actions">
-                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc27(l.a)}" data-b="${esc27(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
+                <button type="button" class="ws-primary" data-alias-act="saveEditIdLink" data-a="${esc28(l.a)}" data-b="${esc28(l.b)}"${dis}>\u4FDD\u5B58\u4FEE\u6539</button>
                 <button type="button" data-alias-act="cancelEditIdLink"${dis}>\u53D6\u6D88</button>
               </div>
             </div>`;
         }
         const knowerSummary = l.secrecy === "public" ? "\u516C\u5F00\u5468\u77E5" : l.knowers?.length ? "\u77E5\u60C5\u4EBA\uFF1A" + l.knowers.join("\u3001") : "\u4EC5\u5F53\u4E8B\u4EBA\u77E5\u6653";
         const metaParts = [knowerSummary, l.note ? "\u5907\u6CE8\uFF1A" + l.note : ""].filter(Boolean).join(" \xB7 ");
-        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc27(l.a)}" data-b="${esc27(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc27(l.origin)}" data-a="${esc27(l.a)}" data-b="${esc27(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
-        return `<div class="at-idlink-row" data-pair-key="${esc27(pk)}">
+        const rmBtn = l.origin === "manual" ? `<button type="button" data-alias-act="deleteIdLink" data-a="${esc28(l.a)}" data-b="${esc28(l.b)}"${dis}>\u5220\u9664</button>` : `<button type="button" data-alias-act="rejectIdLink" data-origin="${esc28(l.origin)}" data-a="${esc28(l.a)}" data-b="${esc28(l.b)}"${dis}>\u62C6\u56DE\u5E76\u5FFD\u7565</button>`;
+        return `<div class="at-idlink-row" data-pair-key="${esc28(pk)}">
             <div class="at-alias-rule-main">
-              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc27(l.a)}</b> \u21C4 <b>${esc27(l.b)}</b></span>
-              <small class="at-alias-reason">${esc27(metaParts)}</small>
+              <span class="at-idlink-pair">${modeTag}${secTag}${originTag}<b>${esc28(l.a)}</b> \u21C4 <b>${esc28(l.b)}</b></span>
+              <small class="at-alias-reason">${esc28(metaParts)}</small>
             </div>
             <div class="at-idlink-row-btns">
-              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc27(pk)}"${dis}>\u7F16\u8F91</button>
+              <button type="button" data-alias-act="editIdLink" data-pair-key="${esc28(pk)}"${dis}>\u7F16\u8F91</button>
               ${rmBtn}
             </div>
           </div>`;
@@ -145449,10 +148097,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
             <small class="at-alias-reason">\u5DF2\u5FFD\u7565\u7684\u8EAB\u4EFD\u8FDE\u7EBF\uFF08${rejectedIdLinks.length} \u7EC4 \xB7 AI \u4E0E\u6E90\u5934\u63D0\u53D6\u5C06\u81EA\u52A8\u8DF3\u8FC7\uFF09\uFF1A</small>
             ${rejectedIdLinks.map((r) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${esc27(r.a)} \u21CE ${esc27(r.b)}</span>
-                ${r.reason ? `<small class="at-alias-reason">${esc27(r.reason)}</small>` : ""}
+                <span>${esc28(r.a)} \u21CE ${esc28(r.b)}</span>
+                ${r.reason ? `<small class="at-alias-reason">${esc28(r.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc27(r.a)}" data-b="${esc27(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="unrejectIdLink" data-a="${esc28(r.a)}" data-b="${esc28(r.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </div>` : "";
       const idLinksPanelHtml = `
@@ -145489,10 +148137,10 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       const dismissedHtml = aliases.dismissed.length ? `<details class="at-alias-dismissed"><summary>\u5DF2\u5FFD\u7565\u7684\u975E\u540C\u4EBA/\u4FDD\u5BC6\u8EAB\u4EFD\u914D\u5BF9\uFF08${aliases.dismissed.length} \u7EC4${autoDismissCount ? " \xB7 \u542B AI \u81EA\u52A8 " + autoDismissCount + " \u7EC4" : ""}\uFF09</summary>
             ${aliases.dismissed.map((d) => `<div class="at-alias-rule-row">
               <div class="at-alias-rule-main">
-                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc27(d.a)} \u2260 ${esc27(d.b)}</span>
-                ${d.reason ? `<small class="at-alias-reason">${esc27(d.reason)}</small>` : ""}
+                <span>${d.auto ? '<small class="at-alias-auto-badge">AI \u81EA\u52A8</small> ' : ""}${esc28(d.a)} \u2260 ${esc28(d.b)}</span>
+                ${d.reason ? `<small class="at-alias-reason">${esc28(d.reason)}</small>` : ""}
               </div>
-              <button type="button" data-alias-act="undismiss" data-kind="${esc27(d.kind)}" data-a="${esc27(d.a)}" data-b="${esc27(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
+              <button type="button" data-alias-act="undismiss" data-kind="${esc28(d.kind)}" data-a="${esc28(d.a)}" data-b="${esc28(d.b)}"${dis}>\u6062\u590D\u68C0\u6D4B</button>
             </div>`).join("")}
           </details>` : "";
       const canSaveNow = !supplement && (totalEffectiveMerges > 0 || totalEffectiveIdentityLinks > 0) && approvedUnits().length > 0;
@@ -145507,14 +148155,14 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <div class="at-alias-hero">
           <div class="at-alias-hero-text">
             <strong>AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u5168\u5361\u91CD\u540D\u4E0E\u4EE3\u53F7</strong>
-            <small>${esc27(heroModelText)}</small>
+            <small>${esc28(heroModelText)}</small>
           </div>
           <button type="button" class="ws-primary at-alias-ai-btn" data-alias-act="aiAuto"${dis}>${aiRunning ? "AI \u6574\u7406\u8FDB\u884C\u4E2D\u2026" : "AI \u4E00\u952E\u81EA\u52A8\u6574\u7406\u91CD\u540D"}</button>
         </div>
         ${confirmHtml}
         ${progressHtml}
         <div id="at-alias-feedback" class="at-alias-feedback${feedbackErr ? " ws-error" : ""}" role="status"${feedbackText ? "" : " hidden"}>
-          <span>${esc27(feedbackText)}</span>
+          <span>${esc28(feedbackText)}</span>
           ${aiJustFinished && canSaveNow && !feedbackErr ? '<button type="button" class="ws-primary at-alias-inline-cta" data-alias-act="gotoSave">\u89C4\u5219\u5DF2\u5C31\u7EEA \xB7 \u5173\u95ED\u5E76\u53BB\u4FDD\u5B58\u5165\u5E93</button>' : ""}
         </div>
         <div class="ws-audit at-alias-intro">
@@ -145539,7 +148187,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         <section class="at-alias-section">
           <div class="at-alias-sec-head">
             <h4>\u5DF2\u751F\u6548\u7684\u5408\u5E76\u89C4\u5219\uFF08${totalEffectiveMerges} \u6761${autoMergeCount ? " \xB7 AI \u81EA\u52A8 " + autoMergeCount + " \u6761" : ""}${sourceAutoMerges.length ? " \xB7 \u6E90\u5934\u81EA\u52A8 " + sourceAutoMerges.length + " \u6761" : ""}\uFF09</h4>
-            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc27(undoAutoLabel)}</button>` : ""}
+            ${hasAutoRules ? `<button type="button" class="at-alias-undo-auto" data-alias-act="undoAllAuto" title="\u4EC5\u64A4\u9500\u5E26\u300CAI \u81EA\u52A8\u300D\u6807\u8BB0\u7684\u5408\u5E76\u3001\u8EAB\u4EFD\u8FDE\u7EBF\u4E0E\u81EA\u52A8\u8DF3\u8FC7\uFF0C\u5B8C\u6574\u4FDD\u7559\u4F60\u624B\u52A8\u6DFB\u52A0\u7684\u89C4\u5219\u4E0E\u5FFD\u7565\u9879\u3002"${dis}>${esc28(undoAutoLabel)}</button>` : ""}
           </div>
           <div class="at-alias-rules">${rulesHtml}</div>
           ${idLinksPanelHtml}
@@ -145929,7 +148577,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
         const slice = matchedIdx.slice(origPage * 50, origPage * 50 + 50);
         items3.innerHTML = slice.map((i) => {
           const { row: row2, quote: quote2, when: when2, issues: issues2 } = list3[i], id2 = row2.id;
-          return '<label><input type="checkbox" data-oid="' + esc27(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc27(when2) + " \xB7 " + esc27(row2.title) + "</b><small>" + esc27(row2.timeNote) + " \xB7 " + esc27(row2.source) + "</small>" + esc27(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc27(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc27(issues2) + "</strong>" : "") + "</span></label>";
+          return '<label><input type="checkbox" data-oid="' + esc28(id2) + '"' + (selectedIds.has(id2) ? " checked" : "") + (lockedIds.has(id2) ? " disabled" : "") + "><span><b>" + (row2.story ? storyLabels[row2.story.kind] + " \xB7 " : "") + esc28(when2) + " \xB7 " + esc28(row2.title) + "</b><small>" + esc28(row2.timeNote) + " \xB7 " + esc28(row2.source) + "</small>" + esc28(row2.summary) + "<small>\u539F\u6587 \xB7 " + esc28(quote2) + "</small>" + (issues2 ? "<strong>\u5F85\u6838\u5BF9 \xB7 " + esc28(issues2) + "</strong>" : "") + "</span></label>";
         }).join("") || "<small>\u5F53\u524D\u7B5B\u9009\u4E0B\u6CA1\u6709\u5339\u914D\u7684\u539F\u4F5C\u4E8B\u4EF6\u3002</small>";
         syncCounter();
         pageInfo.textContent = origPage + 1 + " / " + pages + " \u9875 \xB7 " + matchedIdx.length + " \u6761";
@@ -146211,13 +148859,17 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       status2(lastShownCount ? `\u5DF2\u7B5B\u9009\u811A\u672C\u5F15\u7528\u6761\u76EE\uFF08\u5171 ${lastShownCount} \u6BB5${filtered.length ? "\uFF0C\u5DF2\u52FE\u9009 " + filtered.length + " \u6BB5\u53EF\u6279\u91CF\u64CD\u4F5C\u7247\u6BB5" : ""}\uFF09\u3002` : disBox?.checked && scan?.ejsRefs?.count ? "\u5F53\u524D\u5DF2\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\uFF0C\u811A\u672C\u5F15\u7528\u6761\u76EE\u5DF2\u5168\u90E8\u5E76\u5165\u5E38\u89C4\u5217\u8868\uFF1B\u5982\u9700\u5355\u72EC\u7B5B\u9009\uFF0C\u8BF7\u5148\u53D6\u6D88\u52FE\u9009\u300C\u4E34\u65F6\u5305\u542B\u5DF2\u505C\u7528\u6761\u76EE\u300D\u3002" : "\u5F53\u524D\u626B\u63CF\u7ED3\u679C\u4E2D\u6CA1\u6709\u6807\u8BB0\u4E3A\u811A\u672C\u5F15\u7528\u7684\u505C\u7528\u6761\u76EE\u3002");
     },
     groupsAll: () => {
-      if (!groupSummary?.shouldShowBar) return;
+      if (!groupSummary?.shouldShowBar && splitScopeUnitHashes === null) return;
       groupSelectedKeys = null;
+      splitScopeUnitHashes = null;
+      splitScopeLabel = "";
       applyGroupSelection();
-      status2("\u5DF2\u5168\u9009\u5168\u90E8 " + groupSummary.groups.length + " \u4E2A\u6807\u9898\u5206\u7EC4\uFF08\u5171 " + units.length + " \u6BB5\uFF09\u3002");
+      status2("\u5DF2\u5168\u9009\u5168\u90E8 " + (groupSummary?.groups.length || 0) + " \u4E2A\u6807\u9898\u5206\u7EC4\uFF08\u5171 " + units.length + " \u6BB5\uFF09\u3002");
     },
     groupsNone: () => {
       if (!groupSummary?.shouldShowBar) return;
+      splitScopeUnitHashes = null;
+      splitScopeLabel = "";
       groupSelectedKeys = /* @__PURE__ */ new Set();
       applyGroupSelection();
       status2("\u5DF2\u6E05\u7A7A\u6807\u9898\u5206\u7EC4\u9009\u62E9\uFF1B\u70B9\u9009\u4EFB\u610F\u5206\u7EC4\u82AF\u7247\u5373\u53EF\u6309\u7EC4\u89E3\u6790\u3002");
@@ -146225,6 +148877,67 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
     groupsMore: () => {
       groupsExpanded = !groupsExpanded;
       renderGroupsBar();
+    },
+    openMultiSplit: () => {
+      const activeSplitSummary = splitGroupSummary && splitGroupSummary.meaningfulGroupCount >= 2 ? splitGroupSummary : groupSummary && groupSummary.meaningfulGroupCount >= 2 ? groupSummary : void 0;
+      if (!scan || !activeSplitSummary) {
+        status2("\u5F53\u524D\u4E16\u754C\u4E66\u81F3\u5C11\u9700\u8981 2 \u4E2A\u6709\u6548\u4E16\u754C\u5206\u7EC4\u624D\u80FD\u6309\u5206\u7EC4\u62C6\u8F68\u3002", true);
+        return;
+      }
+      const selectedBooks = set.books.filter((b) => b.selected).map((b) => b.name).sort();
+      const sourceBookHash = computeSplitBookHash(
+        selectedBooks.join(" + ") || set.title,
+        scan.units.map((u) => u.hash)
+      );
+      openAtlasMultiWorldSplitWizard({
+        bookTitle: set.title,
+        sourceBookHash,
+        units: scan.units,
+        scan,
+        cache,
+        groupSummary: activeSplitSummary,
+        aliases,
+        owner,
+        fallbackOrigin: origin,
+        existingPack: supplement?.base?.world,
+        onApplyReadingScope: (keys4, scopeLabel, selectedUnitHashes) => {
+          if (selectedUnitHashes.size > 0 && activeSplitSummary !== groupSummary) {
+            groupSelectedKeys = null;
+            splitScopeUnitHashes = new Set(selectedUnitHashes);
+            splitScopeLabel = scopeLabel;
+          } else {
+            splitScopeUnitHashes = null;
+            splitScopeLabel = "";
+            const validKeys = new Set((groupSummary?.groups || []).map((g) => g.key));
+            const next = new Set([...keys4].filter((k) => validKeys.has(k)));
+            groupSelectedKeys = next.size >= validKeys.size ? null : next;
+          }
+          applyGroupSelection();
+          status2(`\u5DF2\u5207\u6362\u7CBE\u8BFB\u8303\u56F4\u81F3\u300C${scopeLabel}\u300D\uFF08\u542B\u5171\u4EAB\u89C4\u5219\u3001\u5DF2\u8DF3\u8FC7\u5FFD\u7565\u5206\u7EC4\uFF0C\u5171 ${units.length} \u6BB5\uFF09\u3002`);
+        },
+        onOpenConvergence: (handoff) => {
+          close();
+          openOpts?.onOpenConvergence?.(handoff);
+        },
+        onSplitSaved: (saved) => {
+          status2(`\u6309\u5206\u7EC4\u62C6\u8F68\u5B8C\u6210\uFF1A\u5DF2\u4FDD\u5B58 ${saved.items.length} \u4EFD\u72EC\u7ACB\u5355\u4E16\u754C\u6BCD\u5305\uFF080 \u8D39\u7528\uFF0C\u539F\u4E16\u754C\u4E66\u96F6\u6539\u52A8\uFF09\u3002`);
+        }
+      });
+    },
+    enableDisabledAndSplit: async () => {
+      const disBox = dialog.querySelector("#at-include-disabled");
+      if (disBox && !disBox.checked) {
+        disBox.checked = true;
+        syncBookSummary();
+        reset();
+        await rescan();
+      }
+      if (!live()) return;
+      if (splitGroupSummary && splitGroupSummary.meaningfulGroupCount >= 2 || groupSummary && groupSummary.meaningfulGroupCount >= 2) {
+        actions.openMultiSplit();
+      } else {
+        status2("\u5DF2\u5F00\u542F\u5305\u542B\u505C\u7528\u6761\u76EE\u5E76\u5B8C\u6210\u91CD\u626B\uFF0C\u4F46\u672A\u68C0\u6D4B\u5230 2 \u4E2A\u4EE5\u4E0A\u6709\u6548\u4E16\u754C\u5206\u7EC4\u3002", true);
+      }
     },
     includeChatBooks: () => guard2(async () => {
       let changed2 = false;
@@ -146603,7 +149316,7 @@ async function openAtlas(host2, engine2, receive, supplement, preserveBooks, onS
       if (gKey) void run2(() => guard2(() => toggleGroupFilter(gKey)));
       return;
     }
-    if (op && actions[op]) void run2(() => ["approve", "add", "next", "prev", "saveChannel", "exportPrefs", "resetPrefs", "coverageCheck", "aliases", "profiles", "swapProfile", "swapRestore", "swapRestoreCancel", "groupsMore", "dismissError", "clearFilter", "selectPeopleOrg", "gotoApply", "gotoStep1", "showDone", "reportQuick"].includes(op) ? actions[op]() : guard2(actions[op]));
+    if (op && actions[op]) void run2(() => ["approve", "add", "next", "prev", "saveChannel", "exportPrefs", "resetPrefs", "coverageCheck", "aliases", "profiles", "swapProfile", "swapRestore", "swapRestoreCancel", "groupsMore", "openMultiSplit", "dismissError", "clearFilter", "selectPeopleOrg", "gotoApply", "gotoStep1", "showDone", "reportQuick"].includes(op) ? actions[op]() : guard2(actions[op]));
   };
   dialog.oncancel = (e) => {
     e.preventDefault();
@@ -146773,8 +149486,8 @@ async function runBatch(d, items3, signal, ask, progress) {
 }
 
 // src/hosts/sillytavern/world-studio.ts
-var esc28 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-var option5 = (id2, name4) => `<option value="${esc28(id2)}">${esc28(name4)}</option>`;
+var esc29 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+var option5 = (id2, name4) => `<option value="${esc29(id2)}">${esc29(name4)}</option>`;
 var labels4 = { precedes: "\u5148\u4E8E", motivates: "\u4FC3\u6210", enables: "\u4F7F\u4E4B\u6210\u4E3A\u53EF\u80FD", related: "\u5173\u8054" };
 var state2 = { ready: "\u5F85\u5904\u7406", failed: "\u5931\u8D25", done: "\u5B8C\u6210" };
 var referenceLabels = [storyLabels.side, storyLabels.past, storyLabels.fiction, storyLabels.rule, storyLabels.unknown];
@@ -146890,7 +149603,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
     find(".ws-layer h3").textContent = title3;
     find(".ws-message").textContent = message;
     choices3 = options2;
-    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc28(name4)}</button>`).join("");
+    find(".ws-options").innerHTML = '<button data-action="back">\u8FD4\u56DE</button>' + options2.map(([name4], i) => `<button data-action="${i}" class="${i === options2.length - 1 ? "ws-primary" : ""}">${esc29(name4)}</button>`).join("");
     layer.hidden = false;
     lock2();
     find("article").scrollTop = 0;
@@ -147003,8 +149716,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
       page = Math.min(pages - 1, Math.max(0, page));
       command("review").hidden = true;
       find("#ws-stats").textContent = reading ? lines2.length + " \u6761\u53EA\u8BFB\u8D44\u6599 \xB7 \u5C55\u5F00\u67E5\u770B\uFF0C\u4E0D\u8BA1\u5165\u4E8B\u4EF6" : lines2.length + " \u6761\u539F\u6587\u7EBF\u7D22 \xB7 \u672A\u4F5C\u4E3A\u5DF2\u53D1\u751F\u4E8B\u4EF6 \xB7 \u70B9\u51FB\u8865\u5168";
-      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc28(s.title)}</summary><small>${esc28(s.locator)}</small><p>${esc28(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
-        <small>${esc28(s.locator)} <em>\u8865\u5168</em></small><strong>${esc28(s.title)}</strong><span>${esc28(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
+      list2.innerHTML = lines2.slice(page * 80, page * 80 + 80).map((s) => reading ? `<details class="ws-proof" style="overflow-wrap:anywhere;margin-bottom:10px"><summary>${esc29(s.title)}</summary><small>${esc29(s.locator)}</small><p>${esc29(s.notes)}</p></details>` : `<button class="ws-node" data-expand="${briefId(s)}">
+        <small>${esc29(s.locator)} <em>\u8865\u5168</em></small><strong>${esc29(s.title)}</strong><span>${esc29(s.notes)}</span></button>`).join("") + (pages > 1 ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${pages}<button data-do="next" ${page + 1 < pages ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "");
       return;
     }
     const all = d.world.events, items3 = visible(), per = 80;
@@ -147015,8 +149728,8 @@ function openWorldStudio(host2, engine2, actions, initial) {
     list2.innerHTML = items3.length ? items3.slice(page * per, (page + 1) * per).map((e) => {
       const details = entities([...e.entity_ids, ...e.location_ids]);
       const label4 = !e.when.earliest && e.when.label !== "\u65F6\u95F4\u5F85\u5B9A" ? " \xB7 " + e.when.label : "";
-      return `<button class="ws-node" data-id="${esc28(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc28(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
-        <strong>${esc28(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc28(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc28(details || e.when.label)}</span></button>`;
+      return `<button class="ws-node" data-id="${esc29(e.id)}" aria-pressed="${!adding && e.id === selected}"><small>${esc29(sceneTime(e) + label4)} ${d.pending.includes(e.id) ? "<em>\u5F85\u6838\u5BF9</em>" : ""}</small>
+        <strong>${esc29(e.title)}</strong>${d.checks?.[e.id] ? '<span class="ws-clock" data-estimate="' + hasEstimate(d.checks[e.id]) + '">' + esc29(checkLabel(d.checks[e.id])) + "</span>" : ""}<span>${esc29(details || e.when.label)}</span></button>`;
     }).join("") + (items3.length > per ? `<div class="ws-row"><button data-do="prev" ${page ? "" : "disabled"}>\u4E0A\u4E00\u9875</button>${page + 1} / ${Math.ceil(items3.length / per)}<button data-do="next" ${(page + 1) * per < items3.length ? "" : "disabled"}>\u4E0B\u4E00\u9875</button></div>` : "") : `<div class="ws-empty">${symbol("graph")}<strong>${all.length ? "\u6CA1\u6709\u7B26\u5408\u6761\u4EF6\u7684\u4E8B\u4EF6" : "\u4ECE\u7B2C\u4E00\u4E2A\u4E8B\u4EF6\u5F00\u59CB"}</strong>
     <p>${all.length ? "\u6362\u4E2A\u641C\u7D22\u8BCD\u6216\u7B5B\u9009\u6761\u4EF6\u3002" : "\u5BFC\u5165\u4E66\u7A3F\u4EA4\u7ED9 AI \u6574\u7406\uFF0C\u6216\u4EB2\u624B\u5199\u4E0B\u4E00\u4E2A\u6545\u4E8B\u8282\u70B9\u3002"}</p>${!all.length ? '<button data-do="add" class="ws-primary">\u624B\u52A8\u521B\u5EFA\u4E8B\u4EF6</button>' : ""}</div>`;
   }
@@ -147035,7 +149748,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u672C\u6B21\u8BF7\u6C42\u4E0A\u9650<select id="ws-count">${limits2.map((x) => option5(String(x), x + " \u6BB5" + (x > 8 ? " \xB7 \u8FDE\u7EED\u6574\u7406" : ""))).join("")}</select></label>
       <button class="ws-primary" data-do="extract" ${n ? "" : "disabled"}>${n ? "AI \u6574\u7406\u63A5\u4E0B\u6765\u7684 " + n + " \u6BB5" : "\u6CA1\u6709\u5F85\u5904\u7406\u6BB5\u843D"}</button>
       ${errors2.length ? `<button data-do="retry">\u91CD\u8BD5\u5931\u8D25\u6BB5 \xB7 ${Math.min(errors2.length, count2)}</button>` : ""}
-      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc28(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
+      <details><summary>\u67E5\u770B\u5404\u6BB5\u4E0E\u539F\u6587</summary><div class="ws-parts">${ps.map((p, i) => `<button data-part="${i}">${i + 1} \xB7 ${esc29(p.chapter)} \xB7 ${state2[p.status]} ${p.count != null ? p.count + " \u9879" : ""}</button>`).join("")}</div></details>`;
     selectModelId(find("#ws-model"), model);
     field3("count").value = String(count2);
   }
@@ -147049,20 +149762,20 @@ function openWorldStudio(host2, engine2, actions, initial) {
     const s = e.summary, a = e.when.earliest, b = e.when.latest, exact = e.when.precision === "minute", whole = e.when.precision === "day";
     const proof = d.proof[e.id], src = d.world.sources.filter((x) => e.source_refs.includes(x.id));
     const marks2 = d.checks?.[e.id];
-    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc28(text2)}" placeholder="${esc28(placeholder2)}"></label>`;
-    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc28(text2)}</textarea></label>`;
+    const input2 = (id2, title4, text2, kind = "text", placeholder2 = "") => `<label>${title4}<input id="ws-${id2}" type="${kind}" value="${esc29(text2)}" placeholder="${esc29(placeholder2)}"></label>`;
+    const area = (id2, title4, text2, rows = 2) => `<label>${title4}<textarea id="ws-${id2}" rows="${rows}">${esc29(text2)}</textarea></label>`;
     const people = e.entity_ids.filter((id2) => d.world.entities.find((x) => x.id === id2)?.kind === "person");
     const other = d.world.events.filter((x) => x !== e);
     const links = d.world.edges.filter((x) => x.to === e.id || x.from === e.id);
     const title3 = (id2) => d.world.events.find((x) => x.id === id2)?.title || id2;
     editor.innerHTML = `<div class="ws-row"><h3>${adding ? "\u65B0\u4E8B\u4EF6" : "\u7F16\u8F91\u4E8B\u4EF6"}</h3>${adding ? "" : '<button class="ws-remove" data-do="delete">\u5220\u9664</button>'}</div>
       ${!adding ? `<details class="ws-proof" ${d.pending.includes(e.id) ? "open" : ""}><summary>${proof?.creative ? "\u521B\u4F5C\u63D0\u6848" : proof && proof.offset < 0 ? "\u5F15\u6587\u672A\u5339\u914D \xB7 \u9700\u6838\u5BF9" : "\u6765\u6E90\u4E0E\u4F9D\u636E"}</summary>
-        <small>${esc28(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc28(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc28(proof.quote)}</blockquote>` : ""}
+        <small>${esc29(src.map((x) => x.title + " \xB7 " + x.locator).join(" / "))}</small>${proof?.editorial ? `<small>${esc29(proof.editorial)}</small>` : ""}${proof?.quote ? `<blockquote>${esc29(proof.quote)}</blockquote>` : ""}
         ${proof ? '<button data-do="source">\u67E5\u770B\u7D20\u6750\u4E0A\u4E0B\u6587</button>' : ""}</details>` : ""}
       ${input2("event", "\u4E8B\u4EF6\u6807\u9898 *", e.title)}
       ${marks2 ? `<div class="ws-clock ws-audit" data-estimate="${hasEstimate(marks2)}">
-        <strong>${esc28(checkLabel(marks2))}</strong>
-        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc28(marks2.wording) + "</small>" : ""}
+        <strong>${esc29(checkLabel(marks2))}</strong>
+        ${marks2.wording ? "<small>\u539F\u6587\u6458\u5F55\u3000" + esc29(marks2.wording) + "</small>" : ""}
         <small>\u6765\u6E90\u6807\u8BB0\u4EC5\u4F9B\u4F60\u548C\u65F6\u95F4\u68C0\u4FEE AI \u67E5\u770B\u3002\u5267\u60C5\u4F7F\u7528\u4E0B\u65B9\u7684\u5B9E\u9645\u65F6\u95F4\u3002</small>
         ${hasEstimate(marks2) ? '<button data-do="audit">AI \u68C0\u4FEE\u65F6\u95F4</button>' : ""}
       </div>` : ""}
@@ -147079,7 +149792,7 @@ function openWorldStudio(host2, engine2, actions, initial) {
       <label>\u77E5\u60C5\u8303\u56F4<select id="ws-visibility"><option value="secret">\u4FDD\u5BC6</option><option value="restricted">\u6307\u5B9A\u4EBA\u7269</option><option value="public">\u516C\u5F00</option></select></label></div>
       ${input2("know", "\u77E5\u60C5\u4EBA\u7269", entities(e.visibility.knower_ids))}
       <div class="ws-row ws-apply"><button data-do="cancel">\u53D6\u6D88</button><button class="ws-primary" data-do="apply">${adding ? "\u6DFB\u52A0\u5230\u65F6\u95F4\u7EBF" : d.pending.includes(e.id) ? "\u786E\u8BA4\u5E76\u5E94\u7528" : "\u5E94\u7528\u4FEE\u6539"}</button></div>
-      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc28(l.id)}">${esc28(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc28(title3(l.to))}\u3000\xD7</button>`).join("")}
+      ${!adding && other.length ? `<h3>\u4E8B\u4EF6\u8054\u7CFB</h3>${links.map((l) => `<button class="ws-link" data-unlink="${esc29(l.id)}">${esc29(title3(l.from))} \u2192 ${labels4[l.relation]} \u2192 ${esc29(title3(l.to))}\u3000\xD7</button>`).join("")}
       <label>\u4ECE\u8FD9\u4E2A\u4E8B\u4EF6\u51FA\u53D1<select id="ws-from">${other.map((x) => option5(x.id, x.title)).join("")}</select></label>
       <label>\u4E0E\u5F53\u524D\u4E8B\u4EF6\u7684\u5173\u7CFB<select id="ws-rel">${Object.entries(labels4).map(([k, v]) => option5(k, v)).join("")}</select></label>
       ${input2("why", "\u8054\u7CFB\u8BF4\u660E", "")}<button data-do="link">\u6DFB\u52A0\u8054\u7CFB</button>` : ""}`;
@@ -147638,7 +150351,7 @@ var wandObserverTarget = null;
 var unsubVectorTelemetry2;
 var resumeStudio;
 var packPreview = null;
-var esc29 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc30 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function parseCssChannel(token) {
   const raw2 = token.trim();
   if (!raw2) return null;
@@ -147907,7 +150620,7 @@ function livingWorldOptionsHtml(selected, isEn3) {
   return LIVING_WORLD_MODES.map((mode) => {
     const meta = LIVING_WORLD_META[mode];
     const label4 = isEn3 ? `${meta.en}${mode === "auto" ? " (recommended)" : ""}` : `${meta.zh}${mode === "auto" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc29(label4)}</option>`;
+    return `<option value="${mode}" ${selected === mode ? "selected" : ""}>${esc30(label4)}</option>`;
   }).join("");
 }
 function livingWorldUnreadCount() {
@@ -147937,7 +150650,7 @@ function pacingOptionsHtml(selected, isEn3) {
   return NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
     const label4 = isEn3 ? `${meta.en}${tier === "episodic" ? " (recommended)" : ""}` : `${meta.zh}${tier === "episodic" ? "\uFF08\u63A8\u8350\uFF09" : ""}`;
-    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc29(label4)}</option>`;
+    return `<option value="${tier}" ${selected === tier ? "selected" : ""}>${esc30(label4)}</option>`;
   }).join("");
 }
 var HARD_ANCHOR_POLICIES2 = ["causal", "strict", "sandbox"];
@@ -147983,7 +150696,7 @@ function anchorPolicyOptionsHtml(selected) {
   return HARD_ANCHOR_POLICIES2.map((policy) => {
     const base2 = anchorPolicyLabel(policy);
     const label4 = policy === "causal" ? `${base2}${isEn3 ? " (recommended)" : "\uFF08\u63A8\u8350\uFF09"}` : base2;
-    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc29(label4)}</option>`;
+    return `<option value="${policy}" ${selected === policy ? "selected" : ""}>${esc30(label4)}</option>`;
   }).join("");
 }
 var backfillDialogSeq = 0;
@@ -148012,15 +150725,15 @@ function openCausalBackfillDialog(preview3) {
     "No unsettled HARD anchors need recalculation."
   );
   const hitsHtml = preview3.deterministicHits.length > 0 ? `<ul class="ce-erosion-hits">${preview3.deterministicHits.map((hit2) => {
-    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc29(hit2.reasons[0])}</small>` : "";
-    return `<li><div class="ce-erosion-hit-row"><b>${esc29(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc29(hit2.tier)}">HARD \u2192 ${esc29(hit2.effective)}</span></div>${reason}</li>`;
+    const reason = hit2.reasons[0] ? `<small class="ce-erosion-hit-reason">${esc30(hit2.reasons[0])}</small>` : "";
+    return `<li><div class="ce-erosion-hit-row"><b>${esc30(hit2.title)}</b><span class="ce-erosion-shift" data-tier="${esc30(hit2.tier)}">HARD \u2192 ${esc30(hit2.effective)}</span></div>${reason}</li>`;
   }).join("")}</ul>` : "";
-  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc29(noneLabel)}</p>` : "";
-  dialog.innerHTML = `<header><h3 id="${headingId}">${esc29(title3)}</h3></header>
+  const emptyHint = preview3.deterministicHits.length === 0 && preview3.batchCount === 0 ? `<p class="ce-erosion-empty">${esc30(noneLabel)}</p>` : "";
+  dialog.innerHTML = `<header><h3 id="${headingId}">${esc30(title3)}</h3></header>
     <div class="ce-confirm-body">
       <div class="ce-erosion-summary">
         <div class="ce-erosion-meta">
-          <div><span>${isEn3 ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc29(anchorPolicyLabel(preview3.policy))}</b></div>
+          <div><span>${isEn3 ? "Current policy" : "\u5F53\u524D\u4E3B\u7EBF\u7B56\u7565"}</span><b>${esc30(anchorPolicyLabel(preview3.policy))}</b></div>
           <div><span>${isEn3 ? "Layer-1 rule hits" : "\u7B2C\u4E00\u5C42\u89C4\u5219\u5DF2\u547D\u4E2D"}</span><b>${preview3.deterministicHits.length}</b></div>
           <div><span>${isEn3 ? "Pending HARD for AI check" : "\u5F85\u8BED\u4E49\u8865\u7B97\u672A\u7ED3\u7B97 HARD"}</span><b>${preview3.candidateHardCount}</b></div>
           <div><span>${isEn3 ? "Matched story occurrences" : "\u5339\u914D\u672C\u5C40\u5386\u53F2\u4E8B\u4EF6"}</span><b>${preview3.matchedOccurrenceCount}</b></div>
@@ -148031,9 +150744,9 @@ function openCausalBackfillDialog(preview3) {
       </div>
     </div>
     <footer class="ce-erosion-btns">
-      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc29(t("cancel"))}</button>
-      <button type="button" data-backfill="rules">${esc29(rulesOnlyLabel)}</button>
-      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc29(runModelLabel)}</button>
+      <button type="button" class="ce-confirm-cancel" data-backfill="cancel">${esc30(t("cancel"))}</button>
+      <button type="button" data-backfill="rules">${esc30(rulesOnlyLabel)}</button>
+      <button type="button" class="ce-confirm-ok" data-backfill="model"${preview3.batchCount > 0 ? "" : " disabled"}>${esc30(runModelLabel)}</button>
     </footer>`;
   const active3 = document.activeElement;
   const prior = active3 && typeof active3.focus === "function" ? active3 : null;
@@ -148603,6 +151316,7 @@ function openConvergencePanel(opts) {
   openWorldConvergenceModal({
     engine: E,
     initialTab: opts?.initialTab,
+    presetHandoff: opts?.presetHandoff,
     onMerged: () => {
       graphPanel?.refresh?.();
       refreshUi();
@@ -148856,7 +151570,7 @@ function mountWandMenuItem() {
   }
   const badge = wandMenuBadge();
   item3.dataset.state = badge.state;
-  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc29(badge.state)}">${esc29(badge.text)}</span>`;
+  const nextHtml = `<span class="ce-wand-icon" aria-hidden="true">${symbol("graph")}</span><span class="ce-wand-label">\u4E16\u754C\u7EC7\u673A</span><span class="ce-wand-badge" data-state="${esc30(badge.state)}">${esc30(badge.text)}</span>`;
   if (item3.innerHTML !== nextHtml) item3.innerHTML = nextHtml;
   if (typeof MutationObserver === "function" && wandObserverTarget !== menu) {
     wandObserver?.disconnect();
@@ -148914,6 +151628,12 @@ function openAtlasPanel(openOpts) {
         const hub = document.querySelector("#ce-hub");
         if (hub?.open) renderHubContent(hub);
         refreshUi();
+      },
+      onOpenConvergence: (handoff) => {
+        openConvergencePanel({
+          initialTab: handoff.secondaryMotherIds.length >= 1 ? "forge" : "library",
+          presetHandoff: handoff
+        });
       }
     }
   ).catch((e) => reportError("atlas", e));
@@ -149006,7 +151726,7 @@ function renderHubContent(dialog) {
   const orderDesc = camp?.originalOrder ? nextRank ? "\u4E0B\u4E00\u5E55 \u7B2C " + nextRank + " \u5E55 \xB7 \u542B\u5267\u900F" : "\u987A\u4F4D\u5DF2\u8D70\u5B8C \xB7 \u542B\u5267\u900F" : "\u6309\u65E5\u5386\u53C2\u8003 \xB7 \u542B\u5267\u900F";
   const monWarn = !!monitor?.needsAttention;
   const monRun = !!(monitor?.latest && !monitor.latest.ended);
-  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc29(label4)}${desc2 ? "<small>" + esc29(desc2) + "</small>" : ""}</span></button>`;
+  const act = (key2, label4, action3 = key2, desc2 = "", extra = "") => `<button type="button" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc30(label4)}${desc2 ? "<small>" + esc30(desc2) + "</small>" : ""}</span></button>`;
   const mutedCount = (camp?.worldSettings?.overrides || []).filter((o) => o.kind === "lore" && o.action === "disable").length;
   const isEn3 = getLang() === "en";
   const activePacing = currentPacing();
@@ -149019,7 +151739,7 @@ function renderHubContent(dialog) {
   const wpReg = baseCard ? getCardProfileRegistry(baseCard, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const wpActiveId = baseCard ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
   const wpLabel = baseCard ? formatProfileLabel(baseCard, wpActiveId, getSettings().worldProfiles) : null;
-  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc29(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
+  const profileHint = baseCard && (wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID) && wpLabel ? `<button type="button" class="ch-profile-hint" data-jump="profiles"><span>\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc30(wpLabel.name)}</b></span> <span>\xB7 \u5207\u6362 / \u7BA1\u7406</span></button>` : "";
   const nsfwBar = camp?.enabled ? `<section class="ch-nsfw-row${lwNsfw ? " is-on" : ""}" aria-label="${isEn3 ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}">
         <div class="ch-nsfw-copy">
           <span class="ch-nsfw-title">${isEn3 ? "NSFW Quiet Mode" : "NSFW \u514D\u6253\u6270"}</span>
@@ -149035,22 +151755,22 @@ function renderHubContent(dialog) {
           ${NARRATIVE_PACINGS.map((tier) => {
     const meta = PACING_META[tier];
     const on = activePacing === tier;
-    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc29(isEn3 ? meta.descEn : meta.descZh)}">${esc29(isEn3 ? meta.en : meta.zh)}</button>`;
+    return `<button type="button" class="ch-pacing-btn${on ? " is-on" : ""}" data-pacing="${tier}" aria-pressed="${on}" title="${esc30(isEn3 ? meta.descEn : meta.descZh)}">${esc30(isEn3 ? meta.en : meta.zh)}</button>`;
   }).join("")}
         </div>
       </section>` : "";
   const activeAnchorPolicy = currentHardAnchorPolicy();
   const anchorPolicyLabelText = tOr("anchorPolicy_label", "\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Anchor policy");
-  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc29(anchorPolicyLabelText)}">
-        <span class="ch-anchor-lbl">${esc29(anchorPolicyLabelText)}</span>
-        <div class="ch-anchor-seg" role="group" aria-label="${esc29(anchorPolicyLabelText)}">
+  const anchorPolicyBar = camp?.enabled ? `<section class="ch-anchor-policy" aria-label="${esc30(anchorPolicyLabelText)}">
+        <span class="ch-anchor-lbl">${esc30(anchorPolicyLabelText)}</span>
+        <div class="ch-anchor-seg" role="group" aria-label="${esc30(anchorPolicyLabelText)}">
           ${HARD_ANCHOR_POLICIES2.map((policy) => {
     const on = activeAnchorPolicy === policy;
-    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc29(anchorPolicyDesc(policy))}">${esc29(anchorPolicyLabel(policy))}</button>`;
+    return `<button type="button" class="ch-anchor-btn${on ? " is-active" : ""}" data-policy="${policy}" aria-pressed="${on}" title="${esc30(anchorPolicyDesc(policy))}">${esc30(anchorPolicyLabel(policy))}</button>`;
   }).join("")}
         </div>
       </section>` : "";
-  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn3 ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc29(lwModeLabel)} \xB7 ${isEn3 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn3 ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn3 ? `World Pulse \xB7 Living World: ${esc29(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc29(lwModeLabel)}`}</span><span>${isEn3 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
+  const pulseHint = camp?.enabled ? !lwNsfw && lwUnread > 0 && lwMode !== "off" ? `<button type="button" class="ch-pulse-hint" data-act="pulses"><span>${isEn3 ? `Pulse \xB7 <b>${lwUnread}</b> new` : `\u98CE\u95FB \xB7 <b>${lwUnread}</b> \u6761\u65B0\u52A8\u6001`}</span><span>${esc30(lwModeLabel)} \xB7 ${isEn3 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : `<button type="button" class="ch-pulse-hint is-quiet" data-act="pulses"><span>${lwNsfw ? isEn3 ? "World Pulse \xB7 NSFW silenced" : "\u98CE\u95FB\u52A8\u6001 \xB7 NSFW \u9759\u9ED8\u4E2D" : isEn3 ? `World Pulse \xB7 Living World: ${esc30(lwModeLabel)}` : `\u98CE\u95FB\u52A8\u6001 \xB7 \u6D3B\u4E16\u754C\uFF1A${esc30(lwModeLabel)}`}</span><span>${isEn3 ? "View \u203A" : "\u67E5\u770B \u203A"}</span></button>` : "";
   const topicHint = blockedTopics > 0 ? `<button type="button" class="ch-topic-hint" data-act="inspect-decisions"><span>${isEn3 ? `<b>${blockedTopics}</b> blocked topic${blockedTopics > 1 ? "s" : ""}` : `\u5DF2\u5C4F\u853D <b>${blockedTopics}</b> \u4E2A\u8BDD\u9898`}</span><span>${isEn3 ? "Manage \u203A" : "\u7BA1\u7406 \u203A"}</span></button>` : "";
   const setupButtons = `${act("graph", "\u4E16\u754C\u4E66\u89E3\u6790", "atlas", "\u914D\u7F6E \u2192 \u89E3\u6790 \u2192 \u5BA1\u6838 \u2192 \u5E94\u7528\u5165\u5E93")}
       ${!camp?.enabled ? act("recall", "\u7BA1\u7406\u4E16\u754C\u4E66\u6761\u76EE", "lore-manager", "\u5206\u7C7B\u67E5\u770B\u4E0E\u9759\u9ED8\u5C4F\u853D\uFF08\u4E0D\u6539\u539F\u4E66\uFF09") : ""}
@@ -149074,7 +151794,7 @@ function renderHubContent(dialog) {
           <strong>${isEn3 ? "Auto-backfill paused" : "\u5386\u53F2\u56DE\u586B\u5DF2\u6682\u505C\uFF08\u9632\u8BEF\u6D88\u8017\uFF09"}</strong>
           ${typeof pendingCount === "number" && pendingCount > 0 ? `<span class="ch-backfill-count">${isEn3 ? `${pendingCount} pending` : `${pendingCount} \u6761\u5F85\u89E3\u6790`}</span>` : ""}
         </div>
-        <p class="ch-backfill-msg">${esc29(camp?.recoveryState?.reason || E.status.message || "")}</p>
+        <p class="ch-backfill-msg">${esc30(camp?.recoveryState?.reason || E.status.message || "")}</p>
         <div class="ch-backfill-actions">
           <button type="button" class="ch-backfill-btn is-primary" data-act="adopt-latest">${isEn3 ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
           <button type="button" class="ch-backfill-btn is-recent" data-act="adopt-recent">${isEn3 ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
@@ -149303,18 +152023,18 @@ function openLeapDialog(prefill) {
   const dockHtml = dock ? `<div class="canon-dock-card" data-m28-pane="future"${futureHidden}>
       <div class="canon-dock-head">
         <strong class="canon-dock-title">\u23E9 \u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F</strong>
-        <span class="canon-dock-badge">${esc29(dock.primary.label)}</span>
-        <span class="canon-dock-time">${esc29(formatTick(dock.primary.tick, origin))}</span>
-        <span class="canon-dock-delta">${esc29(formatDockDelta(dock.primary.deltaMin))}</span>
+        <span class="canon-dock-badge">${esc30(dock.primary.label)}</span>
+        <span class="canon-dock-time">${esc30(formatTick(dock.primary.tick, origin))}</span>
+        <span class="canon-dock-delta">${esc30(formatDockDelta(dock.primary.deltaMin))}</span>
       </div>
-      <div class="canon-dock-meta">${esc29(dock.primary.reason)}</div>
-      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc29(dock.currentActiveHint)}</div>` : ""}
+      <div class="canon-dock-meta">${esc30(dock.primary.reason)}</div>
+      ${dock.currentActiveHint ? `<div class="canon-dock-hint">${esc30(dock.currentActiveHint)}</div>` : ""}
       <div class="canon-dock-actions">
         <button type="button" class="menu_button" data-dock-pick="${dock.primary.tick}">\u9009\u7528\u6B64\u65F6\u523B</button>
         <button type="button" class="menu_button canon-dock-fill" data-dock-fill="${dock.primary.tick}">\u23E9 \u4E00\u952E\u586B\u5165\u56DE\u590D\u6846</button>
       </div>
       ${dock.alternatives.length ? `<div class="canon-dock-chips">${dock.alternatives.map(
-    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc29(alt.reason)}">${esc29(shortDockLabel(alt.label))} \xB7 ${esc29(shortTick(alt.tick))} (${esc29(formatDockDelta(alt.deltaMin))})</button>`
+    (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc30(alt.reason)}">${esc30(shortDockLabel(alt.label))} \xB7 ${esc30(shortTick(alt.tick))} (${esc30(formatDockDelta(alt.deltaMin))})</button>`
   ).join("")}</div>` : ""}
     </div>` : "";
   const renderTravelersBox = (group, opts) => {
@@ -149327,34 +152047,34 @@ function openLeapDialog(prefill) {
     const chipsHtml = candidates3.length ? `<div class="m28-traveler-list">${candidates3.map((c) => {
       const on = isChecked(c);
       const roleTag = c.isPlayer ? isEn3 ? "You" : "\u4F60" : c.inScene ? isEn3 ? "Here" : "\u5728\u573A" : "";
-      return `<label class="m28-traveler-chip${on ? " is-checked" : ""}" data-traveler-chip="${group}" data-entity-id="${esc29(c.entityId)}">
-            <input type="checkbox" class="m28-traveler-cb" data-traveler-cb="${group}" value="${esc29(c.entityId)}"${on ? " checked" : ""}>
-            <span class="m28-traveler-name">${esc29(c.name)}</span>
-            ${roleTag ? `<small class="m28-traveler-tag">${esc29(roleTag)}</small>` : ""}
+      return `<label class="m28-traveler-chip${on ? " is-checked" : ""}" data-traveler-chip="${group}" data-entity-id="${esc30(c.entityId)}">
+            <input type="checkbox" class="m28-traveler-cb" data-traveler-cb="${group}" value="${esc30(c.entityId)}"${on ? " checked" : ""}>
+            <span class="m28-traveler-name">${esc30(c.name)}</span>
+            ${roleTag ? `<small class="m28-traveler-tag">${esc30(roleTag)}</small>` : ""}
           </label>`;
     }).join("")}</div>` : "";
     return `<div class="m28-travelers-box" data-traveler-group="${group}"${opts?.hidden ? " hidden" : ""}>
       <div class="m28-travelers-head">
-        <span class="m28-travelers-title">${esc29(t("m28_travelersTitle"))}</span>
-        <span class="m28-travelers-badge${isTeam ? " is-team" : ""}" data-traveler-badge="${group}">${esc29(badgeText)}</span>
+        <span class="m28-travelers-title">${esc30(t("m28_travelersTitle"))}</span>
+        <span class="m28-travelers-badge${isTeam ? " is-team" : ""}" data-traveler-badge="${group}">${esc30(badgeText)}</span>
       </div>
       ${chipsHtml}
-      <div class="canon-hint m28-travelers-hint">${esc29(t("m28_travelersHint"))}</div>
+      <div class="canon-hint m28-travelers-hint">${esc30(t("m28_travelersHint"))}</div>
     </div>`;
   };
   const activeExcursion = summary.activeExcursion;
   const excursionBannerHtml = activeExcursion ? `<div class="m28-excursion-banner">
-        <div class="m28-excursion-copy">${esc29(t("m28_excursionActiveBanner").replace("{t}", label4(activeExcursion.departTick)).replace("{label}", activeExcursion.label || label4(activeExcursion.targetTick)))}</div>
-        <div class="canon-row"><button type="button" class="menu_button m28-excursion-exit-btn" data-m28-act="exit-excursion">\u{1F300} ${esc29(t("m28_excursionExitBtn"))}</button></div>
+        <div class="m28-excursion-copy">${esc30(t("m28_excursionActiveBanner").replace("{t}", label4(activeExcursion.departTick)).replace("{label}", activeExcursion.label || label4(activeExcursion.targetTick)))}</div>
+        <div class="canon-row"><button type="button" class="menu_button m28-excursion-exit-btn" data-m28-act="exit-excursion">\u{1F300} ${esc30(t("m28_excursionExitBtn"))}</button></div>
       </div>` : "";
   const pastMilestones = summary.recentMilestones || [];
   const defaultRewindMilestone = pastMilestones.find((m) => m.tick < now) ?? pastMilestones[0] ?? null;
   const milestonesHtml = pastMilestones.length ? `<div class="m28-field-group">
-        <div class="m28-section-label">${esc29(t("m28_rewindQuickMilestones"))}</div>
+        <div class="m28-section-label">${esc30(t("m28_rewindQuickMilestones"))}</div>
         <div class="m28-milestone-chips">${pastMilestones.map((m, idx) => {
     const shortTitle = [...m.title].length > 18 ? [...m.title].slice(0, 17).join("") + "\u2026" : m.title;
     const isDef = defaultRewindMilestone === m;
-    return `<button type="button" class="m28-milestone-chip${isDef ? " is-selected" : ""}" data-milestone-idx="${idx}" data-milestone-tick="${m.tick}" data-milestone-msg="${esc29(m.messageId ?? "")}" data-milestone-kind="${esc29(m.kind)}" aria-pressed="${isDef}" title="${esc29(`${m.label} \xB7 ${m.title}`)}">${esc29(shortTick(m.tick))} \xB7 ${esc29(shortTitle)}</button>`;
+    return `<button type="button" class="m28-milestone-chip${isDef ? " is-selected" : ""}" data-milestone-idx="${idx}" data-milestone-tick="${m.tick}" data-milestone-msg="${esc30(m.messageId ?? "")}" data-milestone-kind="${esc30(m.kind)}" aria-pressed="${isDef}" title="${esc30(`${m.label} \xB7 ${m.title}`)}">${esc30(shortTick(m.tick))} \xB7 ${esc30(shortTitle)}</button>`;
   }).join("")}</div>
       </div>` : "";
   const defaultLoopMilestone = pastMilestones.find((m) => m.tick < now) ?? null;
@@ -149364,29 +152084,29 @@ function openLeapDialog(prefill) {
     const initialTickVal = anchor ? label4(anchor.tick) : defaultLoopMilestone ? label4(defaultLoopMilestone.tick) : label4(now);
     const initialLabelVal = anchor ? anchor.label : defaultLoopMilestone ? defaultLoopMilestone.title : "";
     const loopMilestonesHtml = pastMilestones.length ? `<div class="m28-field-group m28-loop-milestones">
-          <div class="m28-section-label">${esc29(t("m28_loopQuickMilestones"))}</div>
+          <div class="m28-section-label">${esc30(t("m28_loopQuickMilestones"))}</div>
           <div class="m28-milestone-chips">${pastMilestones.map((m, idx) => {
       const shortTitle = [...m.title].length > 18 ? [...m.title].slice(0, 17).join("") + "\u2026" : m.title;
       const isSel = anchor ? m.tick === anchor.tick : defaultLoopMilestone === m;
-      return `<button type="button" class="m28-milestone-chip m28-loop-milestone-chip${isSel ? " is-selected" : ""}" data-loop-milestone-idx="${idx}" data-loop-milestone-tick="${m.tick}" data-loop-milestone-msg="${esc29(m.messageId ?? "")}" data-loop-milestone-kind="${esc29(m.kind)}" data-loop-milestone-title="${esc29(m.title)}" aria-pressed="${isSel}" title="${esc29(`${m.label} \xB7 ${m.title}`)}"${disableSet ? " disabled" : ""}>${esc29(shortTick(m.tick))} \xB7 ${esc29(shortTitle)}</button>`;
+      return `<button type="button" class="m28-milestone-chip m28-loop-milestone-chip${isSel ? " is-selected" : ""}" data-loop-milestone-idx="${idx}" data-loop-milestone-tick="${m.tick}" data-loop-milestone-msg="${esc30(m.messageId ?? "")}" data-loop-milestone-kind="${esc30(m.kind)}" data-loop-milestone-title="${esc30(m.title)}" aria-pressed="${isSel}" title="${esc30(`${m.label} \xB7 ${m.title}`)}"${disableSet ? " disabled" : ""}>${esc30(shortTick(m.tick))} \xB7 ${esc30(shortTitle)}</button>`;
     }).join("")}</div>
         </div>` : "";
     const statusText = anchor ? t("m28_loopAnchorActive").replace("{label}", anchor.label).replace("{t}", label4(anchor.tick)).replace("{n}", String(loops)) : t("m28_loopAnchorNone");
     const saveBtnLabel = anchor ? t("m28_loopUpdateAnchorBtn") : t("m28_loopSetAnchorBtn");
-    return `<div class="m28-anchor-title">${anchor ? "\u2605" : "\u{1F4CC}"} ${esc29(t("m28_loopAnchorTitle"))}</div>
-      <div class="m28-anchor-status">${esc29(statusText)}</div>
+    return `<div class="m28-anchor-title">${anchor ? "\u2605" : "\u{1F4CC}"} ${esc30(t("m28_loopAnchorTitle"))}</div>
+      <div class="m28-anchor-status">${esc30(statusText)}</div>
       ${loopMilestonesHtml}
       <div class="m28-anchor-time-row">
         <label class="m28-anchor-time-field">
-          <span>${esc29(t("m28_loopAnchorTimeLabel"))}</span>
-          <input type="text" class="text_pole m28-anchor-time" value="${esc29(initialTickVal)}" placeholder="${esc29(t("leapToPh"))}"${disableSet ? " disabled" : ""}>
+          <span>${esc30(t("m28_loopAnchorTimeLabel"))}</span>
+          <input type="text" class="text_pole m28-anchor-time" value="${esc30(initialTickVal)}" placeholder="${esc30(t("leapToPh"))}"${disableSet ? " disabled" : ""}>
         </label>
-        <button type="button" class="menu_button m28-pin-now-btn" data-m28-act="set-anchor-now"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc29(t("m28_loopPinNowBtn"))}</button>
+        <button type="button" class="menu_button m28-pin-now-btn" data-m28-act="set-anchor-now"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc30(t("m28_loopPinNowBtn"))}</button>
       </div>
       <div class="m28-anchor-time-check canon-hint"></div>
       <div class="m28-anchor-controls">
-        <input type="text" class="text_pole m28-anchor-label" value="${esc29(initialLabelVal)}" placeholder="${esc29(t("m28_loopAnchorLabelPh"))}"${disableSet ? " disabled" : ""}>
-        <button type="button" class="menu_button m28-set-anchor-btn" data-m28-act="set-anchor"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc29(saveBtnLabel)}</button>
+        <input type="text" class="text_pole m28-anchor-label" value="${esc30(initialLabelVal)}" placeholder="${esc30(t("m28_loopAnchorLabelPh"))}"${disableSet ? " disabled" : ""}>
+        <button type="button" class="menu_button m28-set-anchor-btn" data-m28-act="set-anchor"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc30(saveBtnLabel)}</button>
       </div>`;
   };
   let currentAnchor = summary.saveAnchor;
@@ -149396,62 +152116,62 @@ function openLeapDialog(prefill) {
   const deadlockInitial = Boolean(currentAnchor && currentAnchor.tick >= now);
   const hasLeapPrefill = typeof prefill?.final === "number" || typeof prefill?.description === "string";
   const heading2 = prefill?.title ?? t(hasLeapPrefill ? "leapNextTitle" : "leapTitle");
-  const el = modal(`<h3>${esc29(heading2)}</h3>
-    <div class="m28-leap-tabs" role="tablist" aria-label="${esc29(heading2)}">
-      <button type="button" class="m28-leap-tab${initialTab === "future" ? " is-active" : ""}" role="tab" data-m28-tab="future" aria-selected="${initialTab === "future"}">\u23E9 ${esc29(t("m28_tabFuture"))}</button>
-      <button type="button" class="m28-leap-tab${initialTab === "rewind" ? " is-active" : ""}" role="tab" data-m28-tab="rewind" aria-selected="${initialTab === "rewind"}">\u23EA ${esc29(t("m28_tabRewind"))}</button>
-      <button type="button" class="m28-leap-tab${initialTab === "loop" ? " is-active" : ""}" role="tab" data-m28-tab="loop" aria-selected="${initialTab === "loop"}">\u21BB ${esc29(t("m28_tabLoop"))}</button>
+  const el = modal(`<h3>${esc30(heading2)}</h3>
+    <div class="m28-leap-tabs" role="tablist" aria-label="${esc30(heading2)}">
+      <button type="button" class="m28-leap-tab${initialTab === "future" ? " is-active" : ""}" role="tab" data-m28-tab="future" aria-selected="${initialTab === "future"}">\u23E9 ${esc30(t("m28_tabFuture"))}</button>
+      <button type="button" class="m28-leap-tab${initialTab === "rewind" ? " is-active" : ""}" role="tab" data-m28-tab="rewind" aria-selected="${initialTab === "rewind"}">\u23EA ${esc30(t("m28_tabRewind"))}</button>
+      <button type="button" class="m28-leap-tab${initialTab === "loop" ? " is-active" : ""}" role="tab" data-m28-tab="loop" aria-selected="${initialTab === "loop"}">\u21BB ${esc30(t("m28_tabLoop"))}</button>
     </div>
-    <div class="m28-leap-now">${t("leapNow")}: <b>${esc29(label4(now))}</b></div>
+    <div class="m28-leap-now">${t("leapNow")}: <b>${esc30(label4(now))}</b></div>
     ${dockHtml}
-    <label data-m28-pane="future"${futureHidden}>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc29(label4(prefill?.final ?? now))}" placeholder="${esc29(t("leapToPh"))}"></label>
+    <label data-m28-pane="future"${futureHidden}>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc30(label4(prefill?.final ?? now))}" placeholder="${esc30(t("leapToPh"))}"></label>
     <div class="m28-leap-pane" data-m28-pane="future"${futureHidden}>
       <div class="canon-leap-check canon-hint"></div>
       <div class="canon-leap-chapters"></div>
-      <div class="m28-mode-grid" role="group" aria-label="${esc29(t("m28_tabFuture"))}">
+      <div class="m28-mode-grid" role="group" aria-label="${esc30(t("m28_tabFuture"))}">
         <button type="button" class="m28-mode-card is-selected" data-future-mode="normal" aria-pressed="true">
-          <strong>${esc29(t("m28_futureModeNormal"))}</strong>
-          <small>${esc29(t("m28_futureModeNormalDesc"))}</small>
+          <strong>${esc30(t("m28_futureModeNormal"))}</strong>
+          <small>${esc30(t("m28_futureModeNormalDesc"))}</small>
         </button>
         <button type="button" class="m28-mode-card" data-future-mode="absence_jump" aria-pressed="false">
-          <strong>\u26A1 ${esc29(t("m28_futureModeJump"))}</strong>
-          <small>${esc29(t("m28_futureModeJumpDesc"))}</small>
+          <strong>\u26A1 ${esc30(t("m28_futureModeJump"))}</strong>
+          <small>${esc30(t("m28_futureModeJumpDesc"))}</small>
         </button>
       </div>
       ${renderTravelersBox("future", { hidden: true })}
-      <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="4" placeholder="${esc29(t("leapDescPh"))}">${esc29(prefill?.description || "")}</textarea></label>
-      <div class="canon-hint">${esc29(t("leapHint"))}</div>
+      <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="4" placeholder="${esc30(t("leapDescPh"))}">${esc30(prefill?.description || "")}</textarea></label>
+      <div class="canon-hint">${esc30(t("leapHint"))}</div>
     </div>
     <div class="m28-leap-pane" data-m28-pane="rewind"${rewindHidden}>
       ${excursionBannerHtml}
       ${milestonesHtml}
-      <label>${esc29(t("m28_rewindTargetLabel"))} <input type="text" class="text_pole m28-rewind-to" value="${esc29(defaultRewindMilestone ? label4(defaultRewindMilestone.tick) : "")}" placeholder="${esc29(t("leapToPh"))}"></label>
+      <label>${esc30(t("m28_rewindTargetLabel"))} <input type="text" class="text_pole m28-rewind-to" value="${esc30(defaultRewindMilestone ? label4(defaultRewindMilestone.tick) : "")}" placeholder="${esc30(t("leapToPh"))}"></label>
       <div class="m28-rewind-check canon-hint"></div>
-      <div class="m28-mode-grid" role="group" aria-label="${esc29(t("m28_tabRewind"))}">
+      <div class="m28-mode-grid" role="group" aria-label="${esc30(t("m28_tabRewind"))}">
         <button type="button" class="m28-mode-card is-selected" data-rewind-mode="fork_ghost" aria-pressed="true">
-          <strong>${esc29(t("m28_rewindModeFork"))}</strong>
-          <small>${esc29(t("m28_rewindModeForkDesc"))}</small>
+          <strong>${esc30(t("m28_rewindModeFork"))}</strong>
+          <small>${esc30(t("m28_rewindModeForkDesc"))}</small>
         </button>
         <button type="button" class="m28-mode-card" data-rewind-mode="past_excursion" aria-pressed="false">
-          <strong>${esc29(t("m28_rewindModeExcursion"))}</strong>
-          <small>${esc29(t("m28_rewindModeExcursionDesc"))}</small>
+          <strong>${esc30(t("m28_rewindModeExcursion"))}</strong>
+          <small>${esc30(t("m28_rewindModeExcursionDesc"))}</small>
         </button>
       </div>
       ${renderTravelersBox("rewind")}
-      <label>${esc29(t("m28_rewindSummaryLabel"))} <input type="text" class="text_pole m28-rewind-summary" placeholder="${esc29(t("m28_rewindSummaryPh"))}"></label>
+      <label>${esc30(t("m28_rewindSummaryLabel"))} <input type="text" class="text_pole m28-rewind-summary" placeholder="${esc30(t("m28_rewindSummaryPh"))}"></label>
     </div>
     <div class="m28-leap-pane" data-m28-pane="loop"${loopHidden}>
       <div class="m28-anchor-card${hasAnchorInitial ? "" : " m28-anchor-empty"}" data-m28-anchor-card>${renderAnchorCardHtml(currentAnchor, currentTrialStubs)}</div>
-      <div class="m28-loop-deadlock-warn" data-m28-loop-deadlock role="alert"${deadlockInitial ? "" : " hidden"}>\u26A0\uFE0F ${esc29(t("m28_loopSameTimeDeadlock"))}</div>
-      <label>${esc29(t("m28_loopCauseLabel"))} <input type="text" class="text_pole m28-loop-cause" placeholder="${esc29(t("m28_loopCausePh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
-      <label>${esc29(t("m28_loopIntelLabel"))} <input type="text" class="text_pole m28-loop-intel" placeholder="${esc29(t("m28_loopIntelPh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
+      <div class="m28-loop-deadlock-warn" data-m28-loop-deadlock role="alert"${deadlockInitial ? "" : " hidden"}>\u26A0\uFE0F ${esc30(t("m28_loopSameTimeDeadlock"))}</div>
+      <label>${esc30(t("m28_loopCauseLabel"))} <input type="text" class="text_pole m28-loop-cause" placeholder="${esc30(t("m28_loopCausePh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
+      <label>${esc30(t("m28_loopIntelLabel"))} <input type="text" class="text_pole m28-loop-intel" placeholder="${esc30(t("m28_loopIntelPh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
       ${renderTravelersBox("loop", { presetIds: currentAnchor?.travelerEntityIds })}
-      <div class="canon-hint m28-loop-safe-hint">${esc29(t("m28_loopSafeHint"))}</div>
+      <div class="canon-hint m28-loop-safe-hint">${esc30(t("m28_loopSafeHint"))}</div>
     </div>
     <div class="canon-row">
       <button type="button" class="menu_button canon-leap-ok" data-m28-pane="future"${futureHidden} disabled>${t("leapInsert")}</button>
-      <button type="button" class="menu_button m28-rewind-ok" data-m28-pane="rewind"${rewindHidden} disabled>\u23EA ${esc29(t("m28_rewindSubmit"))}</button>
-      <button type="button" class="menu_button m28-loop-ok" data-m28-pane="loop" data-m28-act="trigger-loop"${loopHidden}${canTriggerLoopInitial ? "" : " disabled"}>\u21BB ${esc29(t("m28_loopTriggerBtn"))}</button>
+      <button type="button" class="menu_button m28-rewind-ok" data-m28-pane="rewind"${rewindHidden} disabled>\u23EA ${esc30(t("m28_rewindSubmit"))}</button>
+      <button type="button" class="menu_button m28-loop-ok" data-m28-pane="loop" data-m28-act="trigger-loop"${loopHidden}${canTriggerLoopInitial ? "" : " disabled"}>\u21BB ${esc30(t("m28_loopTriggerBtn"))}</button>
       <button type="button" class="menu_button" data-close>${t("close")}</button>
     </div>`);
   const span = (m) => {
@@ -149536,8 +152256,8 @@ function openLeapDialog(prefill) {
     syncDockChips(bad ? null : tick2);
     const was = chapters.length > 1 ? split() : true;
     chapters = bad ? [] : E.leapPlan(tick2)?.chapters || [];
-    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc29(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
-        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc29(label4(c.to))}${c.after ? ` <small>\uFF08${esc29(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
+    chEl.innerHTML = chapters.length > 1 ? `<label class="checkbox_label"><input type="checkbox" class="canon-leap-split" ${was ? "checked" : ""}> ${esc30(t("leapSplit").replace("{n}", String(chapters.length)))}</label>
+        <ol class="canon-list">${chapters.map((c) => `<li>\u2192 ${esc30(label4(c.to))}${c.after ? ` <small>\uFF08${esc30(t("leapAfter").replace("{x}", c.after))}\uFF09</small>` : ""}</li>`).join("")}</ol>` : "";
   };
   const applyDockTick = (tick2) => {
     to.value = label4(tick2);
@@ -149881,26 +152601,26 @@ function renderStatus() {
     rp.outputTokens ? `${t("outTokens")} ${rp.outputTokens}${rp.reasoningTokens ? ` (${t("thinking")} ${rp.reasoningTokens})` : ""}${rp.maxTokens ? ` / ${t("limit")} ${rp.maxTokens}` : ""}` : "",
     rp.finish ? `finish_reason: ${rp.finish}` : ""
   ].filter(Boolean).join("\n") : "";
-  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc29(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
+  const replyPart = rp ? ` \xB7 <span class="canon-reply${rp.finish === "length" ? " cut" : ""}" title="${esc30(replyBits)}">${t("replyLen")} ${rp.chars}${t("charsUnit")}${rp.finish === "length" ? ` ${t("cutOff")}` : ""}</span>` : "";
   const tk = tm?.tokens;
-  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc29([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
-  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc29(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc29(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
+  const tokenPart = tk && tk.calls && tk.input + tk.output > 0 ? ` \xB7 <span class="canon-tokens" title="${esc30([`${t("tokIn")} ${tk.input.toLocaleString()} \xB7 ${t("tokOut")} ${tk.output.toLocaleString()} \xB7 ${tk.calls} ${t("tokCalls")}`, ...tk.storyInput !== void 0 ? [`${t("tokStory")} ${((tk.storyInput || 0) + (tk.storyOutput || 0)).toLocaleString()} \xB7 ${t("tokAnalysis")} ${(tk.input + tk.output - (tk.storyInput || 0) - (tk.storyOutput || 0)).toLocaleString()}`] : [], ...tk.unreported ? [t("tokUnreported").replace("{n}", String(tk.unreported))] : [], ...costLines(tk), ...tk.backup?.length ? [t("backupUsed").replace("{n}", String(tk.backup.length)), ...tk.backup] : [], t("tokNote")].join("\n"))}">${t("tokUsed")} ${(tk.input + tk.output).toLocaleString()} Token${tk.unreported ? "+" : ""}${costPart(tk)}${tk.backup?.length ? ` \xB7 ${t("backupShort").replace("{n}", String(tk.backup.length))}` : ""}</span>` : "";
+  const memoPart = (tm?.memo ? ` \xB7 <span class="canon-memo" title="${esc30(t("memoNote"))}">${t("memoUsed").replace("{n}", String(tm.memo))}</span>` : "") + (tm?.memoStale?.length ? ` \xB7 <span class="canon-memo" title="${esc30(t("memoStaleNote"))}">${t("memoStale").replace("{steps}", tm.memoStale.map((s) => t("step_" + s)).join("\u3001"))}</span>` : "");
   const vecEnabled = normalizeVectorSettings(getSettings?.()?.vectorRecall).enabled;
   const vt = vecEnabled ? getLastVectorTelemetry() : null;
-  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc29(vt.detail || vt.summary)}">${esc29(vt.summary)}</span>` : "";
+  const vecPart = vt ? ` \xB7 <span class="canon-vector${vt.state === "fallback" ? " is-warn" : ""}" title="${esc30(vt.detail || vt.summary)}">${esc30(vt.summary)}</span>` : "";
   const monitor = monitorCenter(H2);
   if (monitor) monitor.onOpenPrompts = () => openPrompts(H2, E, getSettings);
-  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc29([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc29(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc29(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
+  const timing2 = !busy && !conflict && tm && tm.steps.length ? `<span class="canon-timing" title="${esc30([...tm.steps.map((s) => `${t("step_" + s.step)}: ${dur(s.ms)}${s.count > 1 ? ` \xD7${s.count}` : ""}${s.retries ? ` (${t("resent")} ${s.retries})` : ""}`), ...E.settings.debug && tm.repairs?.length ? tm.repairs.flatMap((v, i) => ["", `${t("repairWhy").replace("{n}", String(i + 1))}:`, ...v.map((x) => `- ${x}`)]) : [], ...tm.rejects?.length ? ["", `${t("resentWhy")}:`, ...tm.rejects] : [], ...tm.fixes?.length ? ["", `${t("fixedWhy")}:`, ...tm.fixes] : []].join("\n"))}"><span class="canon-timing-title">${getLang() === "en" ? "By first start \xB7 repeated steps combined" : "\u6309\u9996\u6B21\u5F00\u59CB\u6392\u5E8F \xB7 \u540C\u4E00\u6B65\u9AA4\u5408\u5E76\u663E\u793A"}</span>${tm.steps.map((s, i) => `<span class="canon-time-row"><small>${String(i + 1).padStart(2, "0")}</small><span>${esc30(t("step_" + s.step))}${s.count > 1 ? " \xD7" + s.count : ""}${s.retries ? " \xB7 " + esc30(t("resent")) + " " + s.retries : ""}</span><b>${dur(s.ms)}</b></span>`).join("")}${replyPart}${tokenPart}${memoPart}${vecPart}${monitor ? `<div class="canon-timing-foot"><button type="button" class="canon-btn" data-act="monitor">${symbol("monitor")}<span>${monitor.needsAttention ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\uFF08\u6709\u5F02\u5E38\uFF09" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7\u8BE6\u60C5"}</span></button></div>` : ""}</span>` : "";
   el.dataset.phase = conflict ? "conflict" : pendingBackfill ? "paused-guard" : phase;
   if (pendingBackfill) el.dataset.errorKind = "pending_backfill";
   else delete el.dataset.errorKind;
   overview?.update(monitor);
-  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc29(label4)}</span></button>`;
+  const act = (key2, label4, extra = "", action3 = key2) => `<button type="button" class="canon-btn" data-act="${action3}" ${extra}>${symbol(key2)}<span>${esc30(label4)}</span></button>`;
   let quickPills = "";
   if (camp.enabled && !busy && !conflict && !err && E.current) {
     const now = E.storyNow() ?? E.current.replay.state.clock.lo;
     const clockText = formatTick(now, camp.binding.originDate).split(" ").slice(0, 2).join(" ");
-    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc29(clockText)}</span></button>`;
+    quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc30(clockText)}</span></button>`;
     const tempState = safeTemporalState();
     const activeExcursion = tempState?.activeExcursion ?? null;
     const trialCount = tempState?.trialStubs?.length ?? 0;
@@ -149928,7 +152648,7 @@ function renderStatus() {
         pillTitle = `${rawLabel} \xB7 ${formatTick(saveAnchor.tick, camp.binding.originDate)}`;
         pillTab = "loop";
       }
-      quickPills += `<button type="button" class="${pillClass}" data-act="temporal-pill" data-temporal-tab="${pillTab}" title="${esc29(pillTitle)}"><span>${esc29(pillText)}</span></button>`;
+      quickPills += `<button type="button" class="${pillClass}" data-act="temporal-pill" data-temporal-tab="${pillTab}" title="${esc30(pillTitle)}"><span>${esc30(pillText)}</span></button>`;
     }
     if (camp.originalOrder) {
       const prog = E.originalProgress();
@@ -149936,7 +152656,7 @@ function renderStatus() {
       const nextRow = nextIdx >= 0 ? camp.originalLine?.find((r) => r.id === camp.originalOrder.ids[nextIdx]) : void 0;
       if (nextRow) {
         const shortTitle = [...nextRow.title].length > 11 ? [...nextRow.title].slice(0, 10).join("") + "\u2026" : nextRow.title;
-        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc29("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc29("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
+        quickPills += `<button type="button" class="canon-btn canon-quick-pill canon-next-pill" data-act="original-order" title="${esc30("\u4E0B\u4E00\u5E55\uFF1A\u7B2C " + (nextIdx + 1) + " \u5E55 " + nextRow.title)}"><span>${esc30("\u7B2C " + (nextIdx + 1) + " \u5E55 \xB7 " + shortTitle)}</span></button>`;
       }
     }
   }
@@ -149944,8 +152664,8 @@ function renderStatus() {
     ${!busy && pendingBackfill ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? "" : " disabled"}>${isEn3 ? "Start from latest (0 calls)" : "\u4ECE\u6700\u65B0\u8D77\u8DD1\uFF080 \u8C03\u7528\uFF09"}</button>
         <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? "" : " disabled"}>${isEn3 ? "Backfill last 20 only" : "\u4EC5\u8865\u6700\u8FD1 20 \u697C"}</button>
         <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? "" : " disabled"}>${isEn3 ? "Continue full backfill" : "\u7EE7\u7EED\u8865\u5168\u65E7\u697C\u5C42"}</button>
-        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc29(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
-          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc29(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
+        <button type="button" class="canon-btn" data-act="diagnostic" title="${esc30(t("diagnostic"))}">${t("reportOpen")}</button>` : !busy && (err || conflict) ? `<button type="button" class="canon-btn" data-act="retry">${t("retry")}</button>
+          <button type="button" class="canon-btn" data-act="diagnostic" title="${esc30(t("diagnostic"))}">${t("reportOpen")}</button>` : ""}
     ${monitor ? `<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention ? "inline-flex" : "none"}">\u590D\u5236\u8BCA\u65AD</button>` : ""}`;
   const focus2 = el.contains(document.activeElement) ? document.activeElement.dataset.act : void 0;
   const rawPausedGuard = t("phase_paused_guard");
@@ -149954,15 +152674,15 @@ function renderStatus() {
   const nsfwOn = !!(camp.enabled && (E.nsfwMode?.() ?? camp.nsfwMode));
   const nsfwPill = nsfwOn ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn3 ? "Click to turn off NSFW Quiet Mode" : "\u70B9\u51FB\u5173\u95ED NSFW \u514D\u6253\u6270"}">${isEn3 ? "NSFW Quiet \xD7" : "NSFW \u514D\u6253\u6270 \xD7"}</button>` : "";
   el.innerHTML = `${launch}<div class="canon-line">
-    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc29(phaseLabel)}</span></span>
+    <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc30(phaseLabel)}</span></span>
     ${quickPills}${nsfwPill}
-    <span class="canon-msg" role="status" title="${esc29(msg)}"><span data-stage>${esc29(monitor?.liveLabel() || "")}</span><span>${esc29(msg)}</span></span>
+    <span class="canon-msg" role="status" title="${esc30(msg)}"><span data-stage>${esc30(monitor?.liveLabel() || "")}</span><span>${esc30(msg)}</span></span>
     ${!camp.enabled ? '<small class="ce-welcome"></small>' : ""}
     ${timing2 && tm ? `<details class="canon-stats" ${el.querySelector(".canon-stats[open]") ? "open" : ""}><summary title="${t("wlDuration")}">${t("lastTurn")} ${dur(tm.totalMs)}${rp?.finish === "length" ? " \xB7 " + t("cutOff") : ""}</summary>${timing2}</details>` : ""}
     ${actions}
       ${!busy && (err && camp.recoveryState.details || conflict && camp.recoveryState.reason || E.settings.debug && E.lastReport) ? `<button class="menu_button canon-btn" data-act="details">${t("details")}</button>` : ""}
       ${conflict ? `<button class="menu_button canon-btn" data-act="goto">${t("editIt")}</button><button class="menu_button canon-btn" data-act="branch">${t("branchRegen")}</button>` : ""}
-      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc29(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
+      ${E.copilot.phase !== "idle" || !busy && E.stuck() ? `<button class="menu_button canon-btn${E.copilot.phase === "pending" ? " canon-cp-wait" : ""}" data-act="copilot" title="${esc30(t("cpTip"))}">${t(E.copilot.phase === "pending" ? "cpPendingBtn" : "cpBtn")}</button>` : ""}
     </div>
     ${monitor ? '<div class="canon-track" aria-label="\u672C\u8F6E\u751F\u6210\u9636\u6BB5">' + monitor.stages() + "</div>" : ""}
     `;
@@ -150002,11 +152722,11 @@ function renderSettings() {
   const out = [];
   if (H2.isGroup()) out.push(`<div class="canon-note warn">${t("groupUnsupported")}</div>`);
   const comp = detectCompetingLore();
-  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc29).join(", ")} ${tip("competingHint")}</div>`);
+  if (comp.books.length) out.push(`<div class="canon-note warn">${t("competing")} ${comp.books.map(esc30).join(", ")} ${tip("competingHint")}</div>`);
   if (comp.gmRule) out.push(`<div class="canon-note warn">${t("gmConflictShort")} ${tip("gmConflict")}</div>`);
-  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc29(hd.missing.join(", "))}</div>`);
+  if (hd.version && !hd.ok) out.push(`<div class="canon-note warn">${t("unsupportedHorae")}: ${esc30(hd.missing.join(", "))}</div>`);
   const lib = listLibrary();
-  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc29(e.file)}"><b>${esc29(e.title)}</b> v${esc29(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
+  const libRows = (mode) => lib.map((e, i) => `<div class="canon-lib-row"><span class="canon-lib-name" title="${esc30(e.file)}"><b>${esc30(e.title)}</b> v${esc30(e.version)} \xB7 ${Math.round(e.size / 1024)} KB</span>
       <button class="menu_button canon-btn" data-act="lib-view" data-i="${i}" title="${t("libViewTip")}">${t("libView")}</button>
       ${mode === "update" ? `<button class="menu_button canon-btn" data-act="lib-update" data-i="${i}">${t("libUpdate")}</button>` : ""}
       ${mode === "enable" ? `<button class="menu_button canon-btn" data-act="lib-enable" data-i="${i}" ${profileOk ? "" : "disabled"}>${t("libEnable")}</button>` : ""}
@@ -150015,14 +152735,14 @@ function renderSettings() {
   chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H2) ? "" : "disabled"}>\u65B0\u624B\u6559\u7A0B</button>
     <label><input type="checkbox" data-set="guideOff" ${s.guideOff ? "checked" : ""}> \u5173\u95ED\u6240\u6709\u804A\u5929\u7684\u6559\u7A0B\u81EA\u52A8\u63D0\u793A</label></div>`);
   chat.push(check2("showBarWhenUnbound", !!s.showBarWhenUnbound, t("showBarWhenUnbound"), "showBarWhenUnboundTip"));
-  chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0</button><button type="button" class="menu_button canon-btn" data-act="bridge">\u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</button><button type="button" class="menu_button canon-btn" data-act="convergence" title="${esc29(t("m26_entryTip"))}">${esc29(getLang() === "en" ? "Multi-World / Library" : "\u591A\u4E16\u754C\u5408\u6210 / \u6BCD\u4E16\u754C\u5E93")}</button></div>`);
+  chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0</button><button type="button" class="menu_button canon-btn" data-act="bridge">\u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</button><button type="button" class="menu_button canon-btn" data-act="convergence" title="${esc30(t("m26_entryTip"))}">${esc30(getLang() === "en" ? "Multi-World / Library" : "\u591A\u4E16\u754C\u5408\u6210 / \u6BCD\u4E16\u754C\u5E93")}</button></div>`);
   const wpBase = baseCardKey();
   if (wpBase) {
     const wpReg = getCardProfileRegistry(wpBase, s.worldProfiles);
     const wpActiveId = activeWorldProfileId();
     const wpLabel = formatProfileLabel(wpBase, wpActiveId, s.worldProfiles);
     const wpMulti = wpReg.profiles.length > 0 || wpActiveId !== DEFAULT_WORLD_PROFILE_ID;
-    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc29(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
+    chat.push(`<div class="canon-frow canon-wp-row${wpMulti ? " is-multi" : ""}"><span class="canon-lbl">\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b class="canon-wp-name">${esc30(wpLabel.name)}</b></span><button type="button" class="menu_button canon-btn canon-wp-btn" data-jump="profiles">\u7BA1\u7406 / \u5207\u6362\u6863\u6848</button></div>`);
   }
   if (!H2.chatId()) {
     chat.push(`<div class="canon-hint">${t("noChat")}</div>`);
@@ -150033,7 +152753,7 @@ function renderSettings() {
     chat.push(`<div class="canon-lib"><div class="canon-lib-head">${t("library")} ${tip("libraryTip")}</div>${lib.length ? libRows("enable") : `<div class="canon-hint">${t("libEmpty")}</div>`}</div>`);
     chat.push(`<div class="canon-btns"><button class="menu_button" data-act="enable" ${profileOk ? "" : "disabled"}>${t("enable")}</button></div>`);
   } else {
-    chat.push(`<div class="canon-pack"><b>${esc29(E.packInfo()?.title || "")}</b> <span>v${esc29(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
+    chat.push(`<div class="canon-pack"><b>${esc30(E.packInfo()?.title || "")}</b> <span>v${esc30(camp.packVersion)}</span>${camp.enabled ? "" : ` <span class="canon-tag">${t("phase_disabled")}</span>`}</div>`);
     if (!profileOk) chat.push(`<div class="canon-note warn">${t("needProfileTurns")}</div>`);
     if (E.packMissing()) chat.push(`<div class="canon-note err">${t("packMissing")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("packRelink")}</button></div>`);
     else if (E.packOutdated()) chat.push(`<div class="canon-note err">${t("packOutdated")}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t("updatePack")}</button></div>`);
@@ -150044,23 +152764,23 @@ function renderSettings() {
       isEn3 ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F",
       "",
       `<select class="text_pole" data-campaign-pacing aria-label="${isEn3 ? "Current chat narrative pacing" : "\u5F53\u524D\u5C40\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(curPacing, isEn3)}</select>`,
-      esc29(isEn3 ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
+      esc30(isEn3 ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh)
     ));
     chat.push(field2(
       isEn3 ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316",
       "",
       `<select class="text_pole" data-campaign-living-world aria-label="${isEn3 ? "Current chat Living World" : "\u5F53\u524D\u5C40\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(curLwMode, isEn3)}</select>`,
-      esc29(isEn3 ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
+      esc30(isEn3 ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh)
     ));
     const curAnchorPolicy = currentHardAnchorPolicy();
     const campAnchorLabel = tOr("anchorPolicy_campaignLabel", "\u672C\u5C40\u4E3B\u7EBF\u6536\u675F\u7B56\u7565", "Current chat anchor policy");
     chat.push(field2(
       campAnchorLabel,
       "",
-      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc29(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
-      esc29(anchorPolicyDesc(curAnchorPolicy))
+      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc30(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
+      esc30(anchorPolicyDesc(curAnchorPolicy))
     ));
-    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc29(t(tipKey))}">${label4}</button>`;
+    const btn7 = (act, label4, tipKey, cls = "") => `<button class="menu_button ${cls}" data-act="${act}" title="${esc30(t(tipKey))}">${label4}</button>`;
     chat.push(`<div class="canon-btns">
       ${btn7("graph", t("wlTitle"), "graphCurrentNote")}${btn7("inspect", t("inspect"), "inspectTip")}</div>
       <div class="canon-btns">${btn7("retry", t("retry"), "retryTip")}${btn7("rebuild", t("rebuild"), "rebuildTip")}</div>
@@ -150078,30 +152798,30 @@ function renderSettings() {
   const settingsEn = getLang() === "en";
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
   const vecModelLabel = vecCfg.model || getVectorPreset(vecCfg.presetId).label;
-  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc29(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
+  const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? " is-on" : ""}"><span class="canon-lbl">${vecCfg.enabled ? `\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF1A<b class="canon-vec-model">${esc30(vecModelLabel)}</b>` : "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE\uFF08\u53EF\u9009\uFF09\uFF1A<b>\u5DF2\u5173\u95ED</b>"}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">\u914D\u7F6E</button></div>`;
   const tp = taskPresetSummary(s.taskPrePrompt);
-  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc29(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
+  const presetRow = `<div class="canon-frow canon-preset-row${tp.enabled ? " is-on" : ""}"><span class="canon-lbl canon-preset-label">\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09\uFF1A<b data-tp-summary>${esc30(tp.text)}</b></span><button type="button" class="menu_button canon-btn canon-preset-btn" data-act="task-preset">\u914D\u7F6E</button></div>`;
   out.push(sectionCard("secModel", "", profileField(s.taskProfileId || "") + '<div class="canon-btns"><button class="menu_button canon-btn" type="button" data-act="prompts">\u63D0\u793A\u8BCD\u7BA1\u7406\u4E2D\u5FC3</button></div>' + vecRow + presetRow + field2(
     settingsEn ? "Default narrative pacing (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F",
     "",
     `<select class="text_pole" data-set="narrativePacing" aria-label="${settingsEn ? "Default narrative pacing" : "\u65B0\u5C40\u9ED8\u8BA4\u53D9\u4E8B\u8282\u594F"}">${pacingOptionsHtml(defPacing, settingsEn)}</select>`,
-    esc29(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
+    esc30(settingsEn ? PACING_META[defPacing].descEn : PACING_META[defPacing].descZh)
   ) + field2(
     settingsEn ? "Default Living World mode (new chats)" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316",
     "",
     `<select class="text_pole" data-set="livingWorldMode" aria-label="${settingsEn ? "Default Living World mode" : "\u65B0\u5C40\u9ED8\u8BA4\u6D3B\u4E16\u754C\u6F14\u5316"}">${livingWorldOptionsHtml(defLwMode, settingsEn)}</select>`,
-    esc29(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
+    esc30(settingsEn ? LIVING_WORLD_META[defLwMode].descEn : LIVING_WORLD_META[defLwMode].descZh)
   ) + field2(
     defAnchorLabel,
     "",
-    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc29(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
-    esc29(anchorPolicyDesc(defAnchorPolicy))
-  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc29(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc29(String(s.replyLength || ""))}" placeholder="${esc29(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc29(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc29(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
+    `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc30(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
+    esc30(anchorPolicyDesc(defAnchorPolicy))
+  ) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(t("oocKeyword"), "oocKeywordTip", `<input type="text" class="text_pole" data-set="oocKeyword" value="${esc30(String(s.oocKeyword ?? "OOC"))}" placeholder="OOC">`, t("oocKeywordShort")) + check2("recordPanelTies", s.recordPanelTies !== false, t("recordPanelTies"), "recordPanelTiesTip") + field2(t("affinityTags"), "affinityTagsTip", `<input type="text" class="text_pole" data-set="affinityTags" maxlength="320" value="${esc30(String(s.affinityTags ?? ""))}" placeholder="affinity">`, t("affinityTagsShort")) + check2("notifyDone", s.notifyDone !== false, t("notifyDone"), "notifyDoneTip") + (s.notifyDone !== false ? check2("notifySound", s.notifySound !== false, t("notifySound"), "notifySoundTip") + notifyNote() : "")));
   out.push(sectionCard("cpTitle", "cpCardTip", copilotFields()));
   category("\u4EBA\u7269\u4E0E\u5267\u60C5", "Characters & story");
   out.push(sectionCard("secPersona", "", check2("ignorePersonaSections", !!s.ignorePersonaSections, t("ignorePersonaSections"), "ignorePersonaSectionsTip") + check2("quietDayJobs", s.quietDayJobs !== false, t("quietDayJobs"), "quietDayJobsTip") + check2("dangers", s.dangers !== false, t("hoDangers"), "hoDangersTip")));
   const pv = playerVoice(s.playerVoice);
-  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc29(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
+  out.push(`<details class="canon-card canon-voice"${s.voiceOpen ? " open" : ""}><summary class="canon-card-title">${t("secVoice")} ${tip("secVoiceTip")} <span class="canon-sub">${esc30(VOICE_KINDS.filter((k) => pv[k]).map((k) => t("voice_" + k)).join("\u3001") || t("voiceNone"))}</span></summary>` + VOICE_KINDS.map((k) => check2("voice:" + k, pv[k], t("voice_" + k), "voice_" + k + "Tip")).join("") + `<div class="canon-hint">${t("voiceHint")}</div>` + check2("secretsReadable", s.secretsReadable !== false, t("secretsReadable"), "secretsReadableTip") + `</details>`);
   out.push(sectionCard("secEvents", "", check2("ignoreFirstMessage", !!s.ignoreFirstMessage, t("ignoreFirstMessage"), "ignoreFirstMessageTip") + check2("sceneGrouping", !!s.sceneGrouping, t("sceneGrouping"), "sceneGroupingTip") + check2("followTrackerTime", s.followTrackerTime !== false, t("followHoraeTime"), "followHoraeTimeTip")));
   const adv = [
     num2("maxRepairs", s.maxRepairs),
@@ -150136,7 +152856,7 @@ function renderSettings() {
   if (libOpen) body2.querySelector("details.canon-lib")?.setAttribute("open", "");
 }
 function tip(key2) {
-  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc29(t(key2))}" data-tip="${esc29(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
+  return key2 ? `<span class="canon-info" tabindex="0" role="button" aria-label="${esc30(t(key2))}" data-tip="${esc30(t(key2))}"><i class="fa-solid fa-circle-info"></i></span>` : "";
 }
 function sectionCard(key2, tipKey, inner) {
   return `<details class="canon-card" data-section="${key2}"><summary class="canon-card-title">${t(key2)} ${tip(tipKey)}</summary>${inner}</details>`;
@@ -150150,10 +152870,10 @@ function field2(label4, tipKey, control, hint = "") {
 var CHROME_FLAG = "chrome://flags/#unsafely-treat-insecure-origin-as-secure";
 function notifyNote() {
   if (!systemNotificationsAvailable()) {
-    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc29(label4)}</span><code>${esc29(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc29(value)}">${t("copy")}</button></div>`;
-    return `<div class="canon-note">${esc29(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
+    const row2 = (label4, value) => `<div class="canon-copyrow"><span>${esc30(label4)}</span><code>${esc30(value)}</code><button class="menu_button canon-btn" data-act="copyValue" data-value="${esc30(value)}">${t("copy")}</button></div>`;
+    return `<div class="canon-note">${esc30(t("notifyInsecure"))}${row2(t("notifyFlagPage"), CHROME_FLAG)}${row2(t("notifyFlagValue"), location.origin)}</div>`;
   }
-  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc29(t("notifyBlocked"))}</div>`;
+  if (Notification.permission === "denied") return `<div class="canon-note warn">${esc30(t("notifyBlocked"))}</div>`;
   return "";
 }
 function check2(key2, on, label4, tipKey) {
@@ -150170,7 +152890,7 @@ function profileOptions(current) {
     profiles = [];
   }
   const missing = current && current !== CHAT_PROFILE && !profiles.some((p) => p.id === current);
-  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc29(p.id)}" ${p.id === current ? "selected" : ""}>${esc29(p.name)}${p.model ? ` \xB7 ${esc29(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc29(current)}" selected>\u26A0 ${esc29(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
+  const opts = [`<option value="" ${current ? "" : "selected"} disabled>${t("taskProfilePick")}</option>`].concat(profiles.map((p) => `<option value="${esc30(p.id)}" ${p.id === current ? "selected" : ""}>${esc30(p.name)}${p.model ? ` \xB7 ${esc30(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc30(current)}" selected>\u26A0 ${esc30(current)}</option>`] : []).concat([`<option value="${CHAT_PROFILE}" ${current === CHAT_PROFILE ? "selected" : ""}>${t("taskProfileSame")}</option>`]);
   return { profiles, opts: opts.join("") };
 }
 function profileField(current) {
@@ -150181,7 +152901,7 @@ function profileField(current) {
   const reqBadge = !current ? ` <span class="canon-req-badge">${getLang() === "en" ? "Required" : "\u9996\u6B21\u5FC5\u9009"}</span>` : "";
   return `<div class="canon-field canon-profile${current ? "" : " canon-required"}"><div class="canon-lbl">${t("taskProfile")}${reqBadge} ${tip("taskProfileTip")}</div>
     <select class="text_pole" data-set="taskProfileId">${opts}</select>${hint}</div>
-    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc29(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
+    ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc30(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
     ${current ? backupField(profiles, current) : ""}`;
 }
 function mindField() {
@@ -150193,15 +152913,15 @@ function mindField() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc29(p.id)}" ${p.id === cur ? "selected" : ""}>${esc29(p.name)}${p.model ? ` \xB7 ${esc29(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc29(cur)}" selected>\u26A0 ${esc29(cur)}</option>`] : []);
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc30(p.id)}" ${p.id === cur ? "selected" : ""}>${esc30(p.name)}${p.model ? ` \xB7 ${esc30(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc30(cur)}" selected>\u26A0 ${esc30(cur)}</option>`] : []);
   return field2(t("mindProfile"), "mindProfileTip", `<select class="text_pole" data-set="mindProfileId">${opts.join("")}</select>`, t("mindProfileShort"));
 }
 function backupField(profiles, main) {
   const s = getSettings();
   const cur = String(s.taskBackupProfileId || "");
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc29(p.id)}" ${p.id === cur ? "selected" : ""}>${esc29(p.name)}${p.model ? ` \xB7 ${esc29(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc29(cur)}" selected>\u26A0 ${esc29(cur)}</option>`] : []);
-  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc29(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("taskBackupNone")}</option>`].concat(profiles.filter((p) => p.id !== main).map((p) => `<option value="${esc30(p.id)}" ${p.id === cur ? "selected" : ""}>${esc30(p.name)}${p.model ? ` \xB7 ${esc30(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc30(cur)}" selected>\u26A0 ${esc30(cur)}</option>`] : []);
+  return field2(t("taskBackup"), "taskBackupTip", `<select class="text_pole" data-set="taskBackupProfileId">${opts.join("")}</select>`, t("taskBackupShort")) + (cur ? field2(t("taskBackupExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskBackupExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc30(String(s.taskBackupExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
 }
 var tipEl = null;
 var tipFor = null;
@@ -150612,7 +153332,7 @@ function openBindWizard(text2, bindOpts) {
   };
   const horae = H2.sceneTracker?.status().scene;
   if (!p.ok || !p.summary) {
-    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc29(e.path)}</code> ${esc29(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<h3>${t("wizardTitle")}</h3><div class="canon-note err">${t("validation")}: ${t("failed")}</div><ul class="canon-list">${p.errors.slice(0, 40).map((e) => `<li><code>${esc30(e.path)}</code> ${esc30(e.message)}</li>`).join("")}</ul><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const S = p.summary;
@@ -150690,7 +153410,7 @@ function openBindWizard(text2, bindOpts) {
   const startDefault = initialClock.resolved.startLabel;
   const originDefault = initialClock.resolved.originLabel;
   const initialClockHint = renderBindClockHint(initialClock.resolved, initialClock.detected);
-  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc29(e.title)} (${esc29(formatTick(e.lo, origin0))})</option>`).join("");
+  const evOptions = E.previewEvents(text2).map((e) => `<option value="${e.lo - 1}">${esc30(e.title)} (${esc30(formatTick(e.lo, origin0))})</option>`).join("");
   const wpBase = baseCardKey();
   const initialReg = wpBase ? getCardProfileRegistry(wpBase, getSettings().worldProfiles) : { version: 1, profiles: [] };
   const initialActiveWpId = wpBase ? activeWorldProfileId() : DEFAULT_WORLD_PROFILE_ID;
@@ -150731,7 +153451,7 @@ function openBindWizard(text2, bindOpts) {
             <input type="number" class="text_pole ce-takeover-recent-input" data-takeover-recent min="1" max="${maxRecent}" step="1" value="${defaultRecent}" disabled aria-label="${isEn3 ? "Recent floors to backfill" : "\u56DE\u586B\u6700\u8FD1\u697C\u5C42\u6570"}">
             <span>${isEn3 ? "floors" : "\u697C"}</span>
           </span>
-          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc29(formatCallRange(defaultRecent))}</span>
+          <span class="ce-takeover-badge ce-takeover-est" data-takeover-recent-est>${esc30(formatCallRange(defaultRecent))}</span>
         </div>
         <div class="ce-takeover-desc" data-takeover-recent-desc>${isEn3 ? `Skip earlier floors and extract only the last <b data-takeover-recent-n>${defaultRecent}</b> floors for recent memory context.` : `\u8DF3\u8FC7\u66F4\u65E9\u697C\u5C42\uFF0C\u53EA\u63D0\u53D6\u6700\u8FD1 <b data-takeover-recent-n>${defaultRecent}</b> \u697C\u5EFA\u7ACB\u8FD1\u671F\u8BB0\u5FC6\u4E0A\u4E0B\u6587\u3002`}</div>
       </div>
@@ -150746,23 +153466,23 @@ function openBindWizard(text2, bindOpts) {
     </fieldset>` : "";
   const initialNoticeClass = showTakeover ? "canon-note canon-bind-notice is-safe" : "canon-note warn canon-bind-notice";
   const initialNoticeText = showTakeover ? renderTakeoverNotice("latest", defaultRecent) : `${intendedChat} \xB7 ${chatLen} \u6761\u6D88\u606F\u3002\u786E\u8BA4\u540E\u4F1A\u5199\u5165\u672C\u5C40\u3002${existing ? "\u5982\u6709\u73A9\u5BB6\u4EBA\u8BBE\uFF0C\u5C06\u5148\u8BA9\u6A21\u578B\u8BFB\u53D6\u4EBA\u8BBE\uFF0C\u518D\u5206\u6790\u65E7\u6D88\u606F\uFF0C\u53EF\u80FD\u4EA7\u751F\u591A\u6B21\u6A21\u578B\u8D39\u7528\u3002" : ""}\u5F00\u5C40\u65F6\u95F4\u6309\u7B2C\u4E00\u6BB5\u5267\u60C5\u586B\u5199\u3002`;
-  const convBanner = bindOpts?.convergence && bindOpts.convergence.worlds.length > 1 ? `<div class="canon-note">${esc29(isEn3 ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}. Worlds stay isolated before convergence.` : `\u591A\u4E16\u754C\u5408\u5305\uFF08\u5171 ${bindOpts.convergence.worlds.length} \u4E2A\u4E16\u754C\uFF09\uFF1A${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}\uFF1B\u6C47\u6D41\u524D\u5404\u81EA\u72EC\u7ACB\uFF0C\u4E0D\u4E32\u53F0\u3002`)}</div>` : "";
+  const convBanner = bindOpts?.convergence && bindOpts.convergence.worlds.length > 1 ? `<div class="canon-note">${esc30(isEn3 ? `Multi-world pack (${bindOpts.convergence.worlds.length} worlds): ${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}. Worlds stay isolated before convergence.` : `\u591A\u4E16\u754C\u5408\u5305\uFF08\u5171 ${bindOpts.convergence.worlds.length} \u4E2A\u4E16\u754C\uFF09\uFF1A${bindOpts.convergence.worlds.map((w) => w.label).join(" \xD7 ")}\uFF1B\u6C47\u6D41\u524D\u5404\u81EA\u72EC\u7ACB\uFF0C\u4E0D\u4E32\u53F0\u3002`)}</div>` : "";
   const el = modal(`<h3>${t("wizardTitle")}</h3>
-    <div><b>${esc29(S.title)}</b> v${esc29(S.version)} <small>(${esc29(S.packId)}, ${esc29(S.hash.slice(0, 12))})</small></div>
-    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc29(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
+    <div><b>${esc30(S.title)}</b> v${esc30(S.version)} <small>(${esc30(S.packId)}, ${esc30(S.hash.slice(0, 12))})</small></div>
+    <div>${t("validation")}: <b>${t("ok")}</b> \xB7 ${t("coverage")}: ${esc30(S.coverage)} \xB7 ${t("hardCount")}: ${S.hardCount}</div>
     ${convBanner}
-    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc29(initialWpLabel.name)}</b>` : ""}</div>
-    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc29(w.path)} ${esc29(w.message)}</li>`).join("")}</ul></details>` : ""}
-    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc29(horae.date || "")} ${esc29(horae.time || "")} ${esc29(horae.location || "")}</div>` : ""}
+    <div class="canon-note canon-bind-profile"${showInitialWp && initialWpLabel ? "" : " hidden"}>${showInitialWp && initialWpLabel ? `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc30(initialWpLabel.name)}</b>` : ""}</div>
+    ${p.warnings.length ? `<details><summary>${t("warnings")} (${p.warnings.length})</summary><ul class="canon-list">${p.warnings.map((w) => `<li>${esc30(w.path)} ${esc30(w.message)}</li>`).join("")}</ul></details>` : ""}
+    ${horae && (horae.date || horae.time) ? `<div class="canon-note">${t("horaeDetected")}: ${esc30(horae.date || "")} ${esc30(horae.time || "")} ${esc30(horae.location || "")}</div>` : ""}
     ${existing && !showTakeover ? `<div class="canon-note">${t("existingChat")}</div>` : ""}
     ${takeoverBoxHtml}
-    <div class="${initialNoticeClass}" data-bind-notice>${esc29(initialNoticeText)}</div>
+    <div class="${initialNoticeClass}" data-bind-notice>${esc30(initialNoticeText)}</div>
     <div class="canon-note warn canon-multiworld-hint" hidden></div>
-    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc29(startDefault)}" placeholder="${esc29(t("startPlaceholder"))}"></label>
-    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc29(initialClockHint)}</div>
+    <label>${t("startTime")} <input class="text_pole canon-start" value="${esc30(startDefault)}" placeholder="${esc30(t("startPlaceholder"))}"></label>
+    <div class="canon-note canon-bind-clock-hint"${initialClockHint ? "" : " hidden"}>${esc30(initialClockHint)}</div>
     <label>${t("startBefore")} <select class="canon-start-ev"><option value="">\u2014</option>${evOptions}</select></label>
-    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc29(originDefault)}"></label>
-    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc29(S.originLabel)}</div>` : ""}
+    <label>${t("originDate")} <input class="text_pole canon-origin" placeholder="YYYY-MM-DD" value="${esc30(originDefault)}"></label>
+    ${S.originLabel ? `<div class="canon-note">${t("packOrigin")}: ${esc30(S.originLabel)}</div>` : ""}
     <div class="canon-row"><button type="button" class="menu_button canon-confirm">${t("confirmBind")}</button><button type="button" class="menu_button canon-bind-close" data-close>${t("close")}</button></div>
     <div class="canon-wizard-status"></div>`, {
     onDismiss: cancelInFlightBinding
@@ -150898,7 +153618,7 @@ function openBindWizard(text2, bindOpts) {
     const activeNow = activeWorldProfileId();
     const labelNow = formatProfileLabel(baseNow, activeNow, getSettings().worldProfiles);
     if (regNow.profiles.length > 0 || activeNow !== DEFAULT_WORLD_PROFILE_ID) {
-      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc29(labelNow.name)}</b>`;
+      bindProfileEl.innerHTML = `\u5F53\u524D\u4E16\u754C\u89C2\u6863\u6848\uFF1A<b>${esc30(labelNow.name)}</b>`;
       bindProfileEl.hidden = false;
     } else {
       bindProfileEl.innerHTML = "";
@@ -151034,11 +153754,11 @@ function openBindWizard(text2, bindOpts) {
       const camp = E.campaign();
       const takeoverSummaryLine = showTakeover ? selectedScope === "latest" ? `<div>${isEn3 ? `Takeover scope: Latest floor only (${chatLen} baseline floors skipped, 0 backfill calls)` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u4ECE\u5F53\u524D\u6700\u65B0\u697C\u5C42\u8D77\u8DD1\uFF08\u5DF2\u8DF3\u8FC7\u524D ${chatLen} \u697C\u5386\u53F2\u57FA\u7EBF\uFF0C0 \u56DE\u586B\u8C03\u7528\uFF09`}</div>` : selectedScope === "recent" ? `<div>${isEn3 ? `Takeover scope: Last ${clampedRecent} floors` : `\u63A5\u7BA1\u8303\u56F4\uFF1A\u4EC5\u56DE\u586B\u6700\u8FD1 ${clampedRecent} \u697C`}</div>` : `<div>${isEn3 ? "Takeover scope: Full backfill from floor 1" : "\u63A5\u7BA1\u8303\u56F4\uFF1A\u5B8C\u6574\u4ECE\u7B2C 1 \u697C\u56DE\u586B"}</div>` : "";
       el.querySelector(".canon-modal").innerHTML = `<h3>${t("bindingSummary")}</h3>
-        <div>${t("startTime")}: ${esc29(camp.binding.startLabel)} \xB7 ${esc29(E.packInfo()?.packId || "")}@${esc29(camp.packVersion)}</div>
+        <div>${t("startTime")}: ${esc30(camp.binding.startLabel)} \xB7 ${esc30(E.packInfo()?.packId || "")}@${esc30(camp.packVersion)}</div>
         ${takeoverSummaryLine}
         <div>${t("examined")}: ${camp.manifest.length} / ${res.examined}</div>
-        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc29(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
-        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc29).join("; ") || "\u2014"}</div>
+        <div>${t("deviations")}: ${insp?.deviations.length ? insp.deviations.map((d) => esc30(`${d.title}: ${d.disposition}`)).join("; ") : "\u2014"}</div>
+        <div>${t("unresolved")}: ${[...res.unresolved, camp.recoveryState.status !== "ok" ? camp.recoveryState.reason : ""].filter(Boolean).map(esc30).join("; ") || "\u2014"}</div>
         <div class="canon-row">${E.playerIdentityView()?.candidates.some((p2) => p2.matched) ? '<button class="menu_button canon-identify">\u6838\u5BF9\u4E0E\u73A9\u5BB6\u540C\u540D\u7684\u4EBA\u7269</button>' : ""}<button class="menu_button" data-close>${t("keep")}</button><button class="menu_button canon-follow">\u4FDD\u7559\u5E76\u7EE7\u7EED\u6559\u7A0B</button><button class="menu_button canon-undo">${t("undoBind")}</button></div>`;
       el.querySelector(".canon-identify")?.addEventListener("click", () => {
         if (E.campaign() === camp) openPlayerIdentity(E);
@@ -151059,7 +153779,7 @@ function openBindWizard(text2, bindOpts) {
       syncTakeoverUi();
       if (confirmBtn && !H2.getCampaign()) confirmBtn.disabled = false;
       if (closeBtn) closeBtn.textContent = t("close");
-      status2.innerHTML = `<div class="canon-note err">${esc29(e.message)}</div>`;
+      status2.innerHTML = `<div class="canon-note err">${esc30(e.message)}</div>`;
     } finally {
       bindingInFlight = false;
       refreshUi();
@@ -151125,7 +153845,7 @@ async function updateOrRelink(text2, meta) {
 function openUpdateWizard(text2, meta) {
   const d = E.diffPack(text2);
   if (!d.ok) {
-    modal(`<div class="canon-note err">${d.errors.map((e) => esc29(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
+    modal(`<div class="canon-note err">${d.errors.map((e) => esc30(e.message)).join("<br>")}</div><button class="menu_button" data-close>${t("close")}</button>`);
     return;
   }
   const entityLine = d.entityDelta ? `<div>\u5B9E\u4F53\uFF1A${d.entityDelta.before} \u2192 ${d.entityDelta.after}\uFF08+${d.entityDelta.added} / -${d.entityDelta.removed}\uFF09</div>` : "";
@@ -151133,8 +153853,8 @@ function openUpdateWizard(text2, meta) {
   const el = modal(`<h3>${t("updatePack")}</h3><div class="canon-note">${t("updatePreview")}</div>
     <div class="canon-note">\u672A\u53D8\u697C\u5C42 0 \u8D39\u7528\u547D\u4E2D\u7F13\u5B58\uFF1B\u4EC5\u5F53\u6539\u7248\u63A8\u7FFB\u4E86\u5DF2\u53D1\u751F\u697C\u5C42\u5F15\u7528\u7684\u4E8B\u5B9E\u65F6\u53EF\u80FD\u89E6\u53D1\u5C40\u90E8\u5B9A\u5411\u590D\u6838\u3002</div>
     ${entityLine}${relationLine}
-    <div>changed: ${esc29(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc29(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc29(d.added.join(", ") || "\u2014")}</div>
-    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc29(d.hardChanged.join(", ") || "\u2014")}</div>
+    <div>changed: ${esc30(d.changed.join(", ") || "\u2014")}</div><div>deleted: ${esc30(d.deleted.join(", ") || "\u2014")}</div><div>added: ${esc30(d.added.join(", ") || "\u2014")}</div>
+    <div><b>${getLang() === "en" ? "HARD contract changes:" : "\u5FC5\u8FBE\u4E3B\u7EBF\u8282\u70B9\uFF08HARD\uFF09\u53D8\u66F4\uFF1A"}</b> ${esc30(d.hardChanged.join(", ") || "\u2014")}</div>
     <div class="canon-row"><button class="menu_button canon-exp">${t("exportBackup")}</button><button class="menu_button canon-apply" disabled>${t("applyUpdate")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
   el.querySelector(".canon-exp").addEventListener("click", () => {
     download2(`canon-backup-before-update-${Date.now()}.json`, E.exportBackup());
@@ -151238,7 +153958,7 @@ async function openWorldProfilesDialog(opts) {
     ${symbol("graph")}
     <div class="wp-head-title">
       <b id="wp-title">\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406</b>
-      ${cardTitle ? `<small class="wp-card-sub">${esc29(cardTitle)}</small>` : ""}
+      ${cardTitle ? `<small class="wp-card-sub">${esc30(cardTitle)}</small>` : ""}
     </div>
     <button type="button" class="wp-close" data-wp="close" aria-label="\u5173\u95ED\u4E16\u754C\u89C2\u6863\u6848\u7BA1\u7406">${symbol("close")}</button>
   </header>
@@ -151312,11 +154032,11 @@ async function openWorldProfilesDialog(opts) {
     const missingHtml = rawBoundId && boundLabel?.missingFromRegistry ? `<section class="wp-missing-banner" role="alert">
           <div class="wp-missing-text">
             <strong>\u672C\u5C40\u7ED1\u5B9A\u4E86\u5C1A\u672A\u6536\u5F55\u7684\u4E16\u754C\u89C2\u6863\u6848</strong>
-            <p>\u6863\u6848\u6807\u8BC6 <code>${esc29(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
+            <p>\u6863\u6848\u6807\u8BC6 <code>${esc30(rawBoundId)}</code> \u672A\u51FA\u73B0\u5728\u672C\u673A\u6863\u6848\u8868\uFF08\u53EF\u80FD\u6765\u81EA\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u8865\u5F55\u540E\u53EF\u6B63\u5E38\u547D\u540D\u3001\u5207\u6362\u4E0E\u7BA1\u7406\u3002</p>
           </div>
           <div class="wp-missing-form">
-            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc29(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
-            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc29(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
+            <input type="text" id="wp-recover-name" class="wp-input" maxlength="48" value="${esc30(recoverDraftName)}" placeholder="\u8F93\u5165\u8865\u5F55\u540E\u7684\u6863\u6848\u540D\u79F0" aria-label="\u8865\u5F55\u6863\u6848\u540D\u79F0">
+            <button type="button" class="wp-btn wp-primary" data-wp="recover" data-id="${esc30(rawBoundId)}" ${busy ? "disabled" : ""}>\u8865\u5F55\u5230\u672C\u673A\u6863\u6848\u8868</button>
           </div>
         </section>` : "";
     const listHtml = profiles.map((p) => {
@@ -151329,44 +154049,44 @@ async function openWorldProfilesDialog(opts) {
       const deleteDisabled = p.isDefault || deleteBlockedBound || busy;
       const deleteTitle = p.isDefault ? "\u9ED8\u8BA4\u4E16\u754C\u89C2\u6863\u6848\u4E0D\u53EF\u5220\u9664" : deleteBlockedBound ? "\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u65E0\u6CD5\u5220\u9664" : "\u4EC5\u4ECE\u6863\u6848\u5217\u8868\u79FB\u9664\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u6570\u636E";
       const renameBox = isRenaming ? `<div class="wp-inline-box wp-rename-box">
-            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc29(renameDraftName)}" autocomplete="off"></label>
-            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc29(renameDraftNote)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u65B0\u540D\u79F0</span><input type="text" id="wp-rename-name" class="wp-input wp-rename-name" maxlength="48" value="${esc30(renameDraftName)}" autocomplete="off"></label>
+            <label class="wp-field"><span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span><input type="text" id="wp-rename-note" class="wp-input wp-rename-note" maxlength="160" value="${esc30(renameDraftNote)}" autocomplete="off"></label>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="rename-save" data-id="${esc30(p.id)}" ${busy ? "disabled" : ""}>\u4FDD\u5B58</button>
               <button type="button" class="wp-btn" data-wp="rename-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const switchConfirmBox = isConfirmSwitch ? `<div class="wp-inline-box wp-confirm-box" role="alertdialog" aria-label="\u786E\u8BA4\u5207\u6362\u4E16\u754C\u89C2\u6863\u6848">
             <p>\u5207\u6362\u672C\u5C40\u5173\u8054\u7684\u4E16\u754C\u89C2\u6863\u6848\uFF0C\u4E0D\u4F1A\u6E05\u7A7A\u672C\u5C40\u5267\u60C5\u8BB0\u5F55\uFF0C\u786E\u5B9A\u5207\u6362\uFF1F</p>
-            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc29(inlineErr.message) : ""}</span>
+            <span class="wp-err" data-wp-err="switch" role="alert"${inlineErr?.scope === "switch" ? "" : " hidden"}>${inlineErr?.scope === "switch" ? esc30(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
+              <button type="button" class="wp-btn wp-primary" data-wp="switch-confirm" data-id="${esc30(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u5207\u6362</button>
               <button type="button" class="wp-btn" data-wp="switch-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
       const deleteConfirmBox = isConfirmDelete ? `<div class="wp-inline-box wp-confirm-box is-danger" role="alertdialog" aria-label="\u786E\u8BA4\u79FB\u9664\u4E16\u754C\u89C2\u6863\u6848">
-            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc29(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
-            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc29(inlineErr.message) : ""}</span>
+            <p>\u4EC5\u4ECE\u672C\u673A\u53CA\u540C\u6B65\u6863\u6848\u8868\u4E2D\u79FB\u9664\u300C${esc30(p.name)}\u300D\uFF0C\u4E0D\u4F1A\u5220\u9664 PostgreSQL \u8D44\u6599\u5E93\u4E2D\u7684\u5DF2\u89E3\u6790\u6570\u636E\u3002\u786E\u5B9A\u79FB\u9664\uFF1F</p>
+            <span class="wp-err" data-wp-err="delete" role="alert"${inlineErr?.scope === "delete" ? "" : " hidden"}>${inlineErr?.scope === "delete" ? esc30(inlineErr.message) : ""}</span>
             <div class="wp-inline-actions">
-              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
+              <button type="button" class="wp-btn wp-danger" data-wp="delete-confirm" data-id="${esc30(p.id)}" ${busy ? "disabled" : ""}>\u786E\u8BA4\u79FB\u9664</button>
               <button type="button" class="wp-btn" data-wp="delete-cancel" ${busy ? "disabled" : ""}>\u53D6\u6D88</button>
             </div>
           </div>` : "";
-      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc29(p.id)}">
+      return `<article class="wp-card${isActive ? " is-active" : ""}${isBound ? " is-bound" : ""}" data-profile-id="${esc30(p.id)}">
         <div class="wp-card-head">
           <div class="wp-card-name">
-            <strong>${esc29(p.name)}</strong>
+            <strong>${esc30(p.name)}</strong>
             ${isActive ? '<span class="wp-badge is-active">\u5F53\u524D\u4F7F\u7528</span>' : ""}
             ${isBound ? '<span class="wp-badge is-bound">\u672C\u5C40\u5DF2\u7ED1\u5B9A</span>' : ""}
             ${p.isDefault ? '<span class="wp-badge is-default">\u9ED8\u8BA4</span>' : ""}
           </div>
           <div class="wp-card-actions">
-            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
-            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc29(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
-            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc29(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc29(deleteTitle)}">\u5220\u9664</button>
+            ${isActive ? '<button type="button" class="wp-btn" disabled>\u5F53\u524D\u4F7F\u7528</button>' : `<button type="button" class="wp-btn wp-primary" data-wp="switch" data-id="${esc30(p.id)}" ${busy ? "disabled" : ""}>\u5207\u6362</button>`}
+            ${!p.isDefault ? `<button type="button" class="wp-btn" data-wp="rename-start" data-id="${esc30(p.id)}" ${busy ? "disabled" : ""}>\u91CD\u547D\u540D</button>` : ""}
+            <button type="button" class="wp-btn wp-danger" data-wp="delete-start" data-id="${esc30(p.id)}" ${deleteDisabled ? "disabled" : ""} title="${esc30(deleteTitle)}">\u5220\u9664</button>
           </div>
         </div>
-        ${p.note ? `<p class="wp-note">${esc29(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
+        ${p.note ? `<p class="wp-note">${esc30(p.note)}</p>` : p.isDefault ? '<p class="wp-note">\u5185\u7F6E\u9ED8\u8BA4\u6863\u6848\uFF0C\u4E0E\u5355\u4E16\u754C\u89C2\u89D2\u8272\u5361\u53CA\u5386\u53F2\u5B58\u6863 100% \u517C\u5BB9\u3002</p>' : ""}
         ${!p.isDefault && deleteBlockedBound ? '<small class="wp-hint">\u5F53\u524D\u672C\u5C40\u5DF2\u7ED1\u5B9A\u6B64\u6863\u6848\uFF0C\u6682\u4E0D\u53EF\u5220\u9664\uFF1B\u5982\u9700\u79FB\u9664\u8BF7\u5148\u5207\u6362\u672C\u5C40\u5173\u8054\u6863\u6848\u3002</small>' : ""}
         ${renameBox}${switchConfirmBox}${deleteConfirmBox}
       </article>`;
@@ -151378,11 +154098,11 @@ async function openWorldProfilesDialog(opts) {
         <div class="wp-create-fields">
           <label class="wp-field">
             <span>\u6863\u6848\u540D\u79F0</span>
-            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc29(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
+            <input type="text" id="wp-create-name" class="wp-input" maxlength="48" value="${esc30(createDraftName)}" placeholder="\u4F8B\u5982\uFF1A\u4E3B\u7EBF\u7BC7 / \u67B6\u7A7A\u5206\u652F MOD" autocomplete="off">
           </label>
           <label class="wp-field">
             <span>\u5907\u6CE8\uFF08\u53EF\u9009\uFF09</span>
-            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc29(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
+            <input type="text" id="wp-create-note" class="wp-input" maxlength="160" value="${esc30(createDraftNote)}" placeholder="\u9009\u586B\uFF1A\u5BF9\u5E94\u7684\u4E16\u754C\u4E66\u7EC4\u5408\u6216\u5206\u652F\u8BF4\u660E" autocomplete="off">
           </label>
         </div>
         <div class="wp-create-foot">
@@ -151877,29 +154597,29 @@ function renderCopilot() {
   if (sig === copilotSig) return;
   const wish = box.querySelector(".canon-wish")?.value ?? "";
   copilotSig = sig;
-  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc29(x)}</li>`).join("")}</ul>`;
+  const li = (xs) => `<ul class="canon-cp-list">${xs.map((x) => `<li>${esc30(x)}</li>`).join("")}</ul>`;
   const parts2 = [];
   if (st) parts2.push(`<div class="canon-cp-sec"><b>${t("cpProblem")}</b>${st.kind === "conflict" ? ` <span class="canon-hint">${t("conflictAt")} #${st.index}</span>` : ""}${li(st.reasons.slice(0, 4).map((x) => x.slice(0, 500)))}</div>`);
   if (v.phase === "working") {
-    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc29(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
+    parts2.push(`<div class="canon-cp-sec"><i class="fa-solid fa-spinner fa-spin"></i> ${esc30(v.message || "")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="stop">${t("cancel")}</button></div>`);
   } else if (v.phase === "pending" && v.proposal) {
     const p = v.proposal;
     parts2.push(`<div class="canon-cp-sec canon-cp-ok"><b>${t("cpVerified")}</b> <span class="canon-hint">${t(p.kind === "turn" ? "cpVerifiedTurn" : "cpVerifiedCopy")}</span></div>`);
-    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc29(p.diagnosis)}</div></div>`);
-    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc29(p.statement)}</div>` : ""}</div>`);
+    if (p.diagnosis) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDiagnosis")}</b><div>${esc30(p.diagnosis)}</div></div>`);
+    if (p.lines.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpChanges")}</b>${li(p.lines.map((l) => `${l.name} \xB7 ${l.predicate}\uFF1A ${l.from} \u2192 ${l.to}${l.why ? `\uFF08${l.why}\uFF09` : ""}`))}${p.statement ? `<div class="canon-hint">${t("cpStatement")} ${esc30(p.statement)}</div>` : ""}</div>`);
     if (p.accept) parts2.push(`<div class="canon-cp-sec"><b>${t(p.kind === "turn" ? "cpAcceptTurn" : "cpAcceptMsg").replace("{n}", String(p.messageIndex ?? ""))}</b>${p.waived.length ? `<div class="canon-hint">${t("cpWaived")}</div>${li(p.waived.map((x) => x.slice(0, 400)))}` : ""}</div>`);
     if (p.reply) parts2.push(`<div class="canon-cp-sec"><b>${t("cpReply")}</b><pre class="canon-report-text canon-cp-reply"></pre></div>`);
     parts2.push(`<div class="canon-hint">${t("cpWhole")}</div><div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="approve">${t("cpApprove")}</button><button class="menu_button canon-btn" data-c="refuse">${t("cpRefuse")}</button></div>`);
   } else {
-    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc29(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
+    if (v.message) parts2.push(`<div class="canon-cp-sec${v.phase === "failed" ? " canon-cp-bad" : ""}">${esc30(v.message)}${v.refusals?.length ? `<div class="canon-hint">${t("cpRefusals")}</div>${li(v.refusals)}` : ""}</div>`);
     if (st && !E.isBusy()) {
-      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc29(t("cpWishPlaceholder"))}"></textarea>
+      parts2.push(`<div class="canon-cp-sec"><b>${t("cpWish")}</b><textarea class="text_pole canon-wish" rows="3" placeholder="${esc30(t("cpWishPlaceholder"))}"></textarea>
         <div class="canon-hint">${t("cpHow")}</div></div>
-        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc29(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
+        <div class="canon-cp-actions"><button class="menu_button canon-btn" data-c="wish">${t("cpAsk")}</button><button class="menu_button canon-btn" data-c="accept" title="${esc30(t("cpAcceptTip"))}">${t("cpAcceptOnly")}</button></div>`);
     } else if (!st) parts2.push(`<div class="canon-cp-sec canon-hint">${t("cpNotStuck")}</div>`);
   }
-  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc29(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc29(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc29(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
-  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc29(t("ciClose"))}" title="${esc29(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
+  if (fixes.length) parts2.push(`<div class="canon-cp-sec"><b>${t("cpDone")}</b>${fixes.map((f) => `<div class="canon-cp-fix"><span>${esc30(f.statement || f.changes.join("; "))}<span class="canon-hint"> ${esc30(f.changes.join("; "))}</span></span><button class="menu_button canon-btn" data-c="undo" data-id="${esc30(f.id)}" ${v.phase === "working" || v.phase === "pending" || E.isBusy() ? "disabled" : ""}>${t("cpUndo")}</button></div>`).join("")}</div>`);
+  box.innerHTML = `<div class="canon-report-card canon-cp" role="dialog" aria-modal="true" aria-labelledby="canon-cp-title"><div class="canon-report-head"><b id="canon-cp-title">${t("cpTitle")}</b><span><button type="button" class="menu_button canon-btn" data-c="close" data-act="close" aria-label="${esc30(t("ciClose"))}" title="${esc30(t("ciClose"))}">${symbol("close")}</button></span></div><div class="canon-cp-body">${parts2.join("")}</div></div>`;
   const ta = box.querySelector(".canon-wish");
   if (ta) ta.value = wish;
   const rp = box.querySelector(".canon-cp-reply");
@@ -151939,8 +154659,8 @@ function copilotFields() {
     profiles = [];
   }
   const missing = cur && !profiles.some((p) => p.id === cur);
-  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc29(p.id)}" ${p.id === cur ? "selected" : ""}>${esc29(p.name)}${p.model ? ` \xB7 ${esc29(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc29(cur)}" selected>\u26A0 ${esc29(cur)}</option>`] : []);
-  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc29(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc29(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc30(p.id)}" ${p.id === cur ? "selected" : ""}>${esc30(p.name)}${p.model ? ` \xB7 ${esc30(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc30(cur)}" selected>\u26A0 ${esc30(cur)}</option>`] : []);
+  return field2(t("cpProfile"), "cpProfileTip", `<select class="text_pole" data-set="copilotProfileId">${opts.join("")}</select>`, t("mindProfileShort")) + field2(t("cpPrompt"), "cpPromptTip", `<textarea class="text_pole canon-cp-prompt" rows="5" data-set="copilotPrompt" placeholder="${esc30(getLang() === "en" ? COPILOT_GUIDE_EN : COPILOT_GUIDE_ZH)}">${esc30(String(s.copilotPrompt || ""))}</textarea>`, t("cpPromptShort")) + `<div class="canon-frow"><button class="menu_button canon-btn" data-act="copilot-open">${t("cpOpen")}</button></div>`;
 }
 function conflictReport(rs) {
   const nl = String.fromCharCode(10);
@@ -151966,7 +154686,7 @@ function showFailureReport(text2, diagnostic = false) {
   box.innerHTML = `<div class="canon-report-card" role="dialog" aria-modal="true" aria-labelledby="canon-report-title"><div class="canon-report-head"><b id="canon-report-title">${t(diagnostic ? "diagnostic" : "details")}</b>
     <span><button type="button" class="menu_button canon-btn" data-r="copy">${t(diagnostic ? "reportCopy" : "copy")}</button>
       ${diagnostic ? `<button type="button" class="menu_button canon-btn" data-r="download">${t("reportDownload")}</button>` : ""}
-      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc29(t("ciClose"))}" title="${esc29(t("ciClose"))}">${symbol("close")}</button></span></div>
+      <button type="button" class="menu_button canon-btn" data-r="close" data-act="close" aria-label="${esc30(t("ciClose"))}" title="${esc30(t("ciClose"))}">${symbol("close")}</button></span></div>
     ${diagnostic ? `<div class="canon-report-note">${t("reportPrivacy")}</div>` : ""}
     <div class="canon-report-feedback" role="status"></div>
     <div class="canon-report-summary"></div>

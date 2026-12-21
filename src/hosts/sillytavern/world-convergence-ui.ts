@@ -63,6 +63,7 @@ import {
 import { listLibrary, loadFromLibrary } from './library';
 import { mountWorkspaceNav } from './workspace-nav';
 import { closeWorldAlignerNle, openWorldAlignerNle, type NleSecondaryInput } from './world-aligner-nle';
+import type { AtlasSplitConvergenceHandoff } from './atlas-multiworld-split';
 
 export interface WorldConvergenceModalOptions {
   engine: CanonEngine;
@@ -73,6 +74,7 @@ export interface WorldConvergenceModalOptions {
   onUnbindCampaign?: () => void | Promise<void>;
   toast?: (kind: 'info' | 'success' | 'warning' | 'error', msg: string) => void;
   initialTab?: 'library' | 'forge';
+  presetHandoff?: AtlasSplitConvergenceHandoff;
 }
 
 const MODAL_ID = 'ce-convergence';
@@ -347,11 +349,13 @@ function sourceKindLabel(kind: MotherPackSourceKind): string {
     if (kind === 'current') return 'Current chat';
     if (kind === 'library') return 'Pack library';
     if (kind === 'studio') return 'Forged / Studio';
+    if (kind === 'split') return 'Split by group';
     return 'Local upload';
   }
   if (kind === 'current') return '当前局收录';
   if (kind === 'library') return '历史包库';
   if (kind === 'studio') return '工作台合成';
+  if (kind === 'split') return '按分组拆轨';
   return '本地上传';
 }
 
@@ -1055,7 +1059,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     const q = libSearch.trim().toLowerCase();
     const filtered = q
       ? motherPacks.filter((m) => {
-          const hay = `${m.title} ${m.packId} ${m.coverageLabel} ${m.tags.join(' ')}`.toLowerCase();
+          const hay = `${m.title} ${m.packId} ${m.coverageLabel} ${m.splitSourceBook || ''} ${m.tags.join(' ')}`.toLowerCase();
           return hay.includes(q);
         })
       : motherPacks;
@@ -1115,6 +1119,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           </div>
         </div>
         <div class="m26-pack-meta">${esc(metaLine)}</div>
+        ${m.splitSourceBook ? `<div class="m26-pack-source-note">${esc(tr(`来源：按分组拆轨 · ${m.splitSourceBook}`, `Source: Split by group · ${m.splitSourceBook}`))}</div>` : ''}
         ${isMerged ? `<div class="m26-pack-warn" role="note">${esc(t('m285_forbidMergedSubTip'))}</div>` : ''}
         <div class="m26-pack-actions">
           <button type="button" class="m26-btn m26-btn-sm m26-btn-primary" data-m26-act="set-secondary" data-id="${esc(m.id)}" title="${esc(setSubTitle)}" ${disableAddSub ? 'disabled' : ''}>${esc(setSubLabel)}</button>
@@ -2327,12 +2332,12 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     renderExecCard();
   }
 
-  async function addSecondaryByMotherId(motherId: string, switchToForge: boolean): Promise<void> {
+  async function addSecondaryByMotherId(motherId: string, switchToForge: boolean, silent = false): Promise<void> {
     const meta = motherPacks.find((m) => m.id === motherId);
     if (!meta) return;
 
     if (isMotherMetaMergedMultiWorld(meta)) {
-      notify('warning', t('m285_forbidMergedSubTip'));
+      if (!silent) notify('warning', t('m285_forbidMergedSubTip'));
       return;
     }
 
@@ -2341,18 +2346,18 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         activeTab = 'forge';
         renderTabs();
       }
-      notify('info', tr(`「${meta.title}」已在副世界槽位中，不能重复添加。`, `"${meta.title}" is already in a secondary slot.`));
+      if (!silent) notify('info', tr(`「${meta.title}」已在副世界槽位中，不能重复添加。`, `"${meta.title}" is already in a secondary slot.`));
       return;
     }
 
     if (forgeMode === 'midgame' && isMetaInCurrentCampaign(meta)) {
-      notify('warning', tr(`「${meta.title}」已在本局中，不能重复并入同一个世界。`, `"${meta.title}" is already active in this campaign and cannot be merged again.`));
+      if (!silent) notify('warning', tr(`「${meta.title}」已在本局中，不能重复并入同一个世界。`, `"${meta.title}" is already active in this campaign and cannot be merged again.`));
       return;
     }
 
     const maxSub = maxSecondaryAllowed();
     if (secondaryDrafts.length >= maxSub) {
-      notify('warning', t('m26_maxWorldsHint'));
+      if (!silent) notify('warning', t('m26_maxWorldsHint'));
       return;
     }
 
@@ -2363,7 +2368,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         newPrimaryLabel = alt?.title || '';
         if (alt?.colorHex) newPrimaryColor = alt.colorHex;
       } else {
-        notify('warning', tr('该世界已被选为主世界，不能同时作为副世界。', 'This pack is already selected as the main world.'));
+        if (!silent) notify('warning', tr('该世界已被选为主世界，不能同时作为副世界。', 'This pack is already selected as the main world.'));
         return;
       }
     }
@@ -2427,8 +2432,89 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     renderTabs();
     renderLibraryCards();
     renderForgeMain();
-    notify('success', `${t('m26_libAddedSecondary')}：${meta.title}`);
+    if (!silent) notify('success', `${t('m26_libAddedSecondary')}：${meta.title}`);
     schedulePreview(0);
+  }
+
+  async function openPrNleAligner(initialSlotId = ''): Promise<void> {
+    const primaryLoaded = forgeMode === 'midgame'
+      ? curInfo.loaded
+      : (newPrimaryMotherId ? await ensureLoadedMotherPack(newPrimaryMotherId) : null);
+    if (!primaryLoaded) {
+      notify('warning', tr('请先选择有效的主世界后再打开全屏 PR 对轨工作台。', 'Select a valid main world first.'));
+      return;
+    }
+    const primaryOrigin = primaryOriginNow();
+    const clockTickVal = forgeMode === 'midgame'
+      ? curInfo.nowTick
+      : (primarySpanNow()?.denseStart ?? primaryBaseTickNow());
+    const secInputs: NleSecondaryInput[] = [];
+    for (const s of secondaryDrafts) {
+      const subLoaded = await ensureLoadedMotherPack(s.motherId);
+      if (!subLoaded) continue;
+      const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+      const spec = buildAlignSpec(s, primaryOrigin, subOrigin);
+      const offsetMin = computeCalendarOffsetMinutes(primaryLoaded.pack, subLoaded.pack, spec);
+      const parsedMain = s.alignMode === 'anchor_tick' ? parseFlexibleTickInput(s.anchorMainInput, primaryOrigin) : null;
+      const parsedSub = s.alignMode === 'anchor_tick' ? parseFlexibleTickInput(s.anchorSubInput, subOrigin) : null;
+      const anchorMainTick = parsedMain ?? clockTickVal;
+      const anchorSubTick = parsedSub ?? (anchorMainTick - offsetMin);
+      secInputs.push({
+        slotId: s.slotId,
+        label: s.label.trim() || subLoaded.pack.title,
+        colorHex: s.colorHex,
+        loaded: subLoaded,
+        linkKind: s.linkKind,
+        timeRate: computeEffectiveTimeRate(s.linkKind, s.timeRate),
+        anchorMainTick,
+        anchorSubTick,
+        segments: s.linkKind === 'full_merge' ? [] : sanitizeTimeSegments(s.segments),
+      });
+    }
+    if (!secInputs.length) {
+      notify('warning', tr('请先至少添加 1 个副世界。', 'Add at least one secondary world first.'));
+      return;
+    }
+    const primaryLabel = forgeMode === 'midgame'
+      ? (curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryLoaded.pack.title)
+      : (newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || primaryLoaded.pack.title);
+    openWorldAlignerNle({
+      primaryLoaded,
+      primaryLabel,
+      ...(forgeMode === 'midgame' && curInfo.existingConv && curInfo.existingConv.worlds.length > 1
+        ? {
+            primaryWorldKey: curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || 'main',
+            existingConvergence: curInfo.existingConv,
+          }
+        : {}),
+      clockTick: clockTickVal,
+      mainSegments: sanitizeTimeSegments(mainSegments),
+      secondaries: secInputs,
+      initialSlotId,
+      onApply: (result) => {
+        mainSegments = sanitizeTimeSegments(result.mainSegments);
+        segmentClockTick = result.clockTick;
+        const pOrig = primaryOriginNow();
+        for (const out of result.secondaries) {
+          const draft = secondaryDrafts.find((d) => d.slotId === out.slotId);
+          if (!draft) continue;
+          const subLoaded = loadedPackCache.get(draft.motherId);
+          const sOrig = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
+          draft.linkKind = out.linkKind;
+          draft.timeRate = computeEffectiveTimeRate(out.linkKind, out.timeRate);
+          draft.alignMode = 'anchor_tick';
+          draft.anchorMainInput = formatTickClean(out.anchorMainTick, pOrig);
+          draft.anchorSubInput = formatTickClean(out.anchorSubTick, sOrig);
+          draft.anchorMainTouched = true;
+          draft.anchorSubTouched = true;
+          draft.selectedEraClusterId = '';
+          draft.segments = out.linkKind === 'full_merge' ? [] : sanitizeTimeSegments(out.segments);
+        }
+        renderForgeMain();
+        notify('success', t('m285_nleAppliedOk'));
+        schedulePreview(0);
+      },
+    });
   }
 
   async function refreshMotherLibrary(): Promise<void> {
@@ -2840,85 +2926,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     }
 
     if (act === 'open-pr-nle') {
-      const slotId = actBtn.dataset.slot || '';
-      const primaryLoaded = forgeMode === 'midgame'
-        ? curInfo.loaded
-        : (newPrimaryMotherId ? await ensureLoadedMotherPack(newPrimaryMotherId) : null);
-      if (!primaryLoaded) {
-        notify('warning', tr('请先选择有效的主世界后再打开全屏 PR 对轨工作台。', 'Select a valid main world first.'));
-        return;
-      }
-      const primaryOrigin = primaryOriginNow();
-      const clockTickVal = forgeMode === 'midgame'
-        ? curInfo.nowTick
-        : (primarySpanNow()?.denseStart ?? primaryBaseTickNow());
-      const secInputs: NleSecondaryInput[] = [];
-      for (const s of secondaryDrafts) {
-        const subLoaded = await ensureLoadedMotherPack(s.motherId);
-        if (!subLoaded) continue;
-        const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
-        const spec = buildAlignSpec(s, primaryOrigin, subOrigin);
-        const offsetMin = computeCalendarOffsetMinutes(primaryLoaded.pack, subLoaded.pack, spec);
-        const parsedMain = s.alignMode === 'anchor_tick' ? parseFlexibleTickInput(s.anchorMainInput, primaryOrigin) : null;
-        const parsedSub = s.alignMode === 'anchor_tick' ? parseFlexibleTickInput(s.anchorSubInput, subOrigin) : null;
-        const anchorMainTick = parsedMain ?? clockTickVal;
-        const anchorSubTick = parsedSub ?? (anchorMainTick - offsetMin);
-        secInputs.push({
-          slotId: s.slotId,
-          label: s.label.trim() || subLoaded.pack.title,
-          colorHex: s.colorHex,
-          loaded: subLoaded,
-          linkKind: s.linkKind,
-          timeRate: computeEffectiveTimeRate(s.linkKind, s.timeRate),
-          anchorMainTick,
-          anchorSubTick,
-          segments: s.linkKind === 'full_merge' ? [] : sanitizeTimeSegments(s.segments),
-        });
-      }
-      if (!secInputs.length) {
-        notify('warning', tr('请先至少添加 1 个副世界。', 'Add at least one secondary world first.'));
-        return;
-      }
-      const primaryLabel = forgeMode === 'midgame'
-        ? (curInfo.existingConv?.worlds.find((w) => w.isPrimary)?.label || primaryLoaded.pack.title)
-        : (newPrimaryLabel.trim() || motherPacks.find((m) => m.id === newPrimaryMotherId)?.title || primaryLoaded.pack.title);
-      openWorldAlignerNle({
-        primaryLoaded,
-        primaryLabel,
-        ...(forgeMode === 'midgame' && curInfo.existingConv && curInfo.existingConv.worlds.length > 1
-          ? {
-              primaryWorldKey: curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || 'main',
-              existingConvergence: curInfo.existingConv,
-            }
-          : {}),
-        clockTick: clockTickVal,
-        mainSegments: sanitizeTimeSegments(mainSegments),
-        secondaries: secInputs,
-        initialSlotId: slotId,
-        onApply: (result) => {
-          mainSegments = sanitizeTimeSegments(result.mainSegments);
-          segmentClockTick = result.clockTick;
-          const pOrig = primaryOriginNow();
-          for (const out of result.secondaries) {
-            const draft = secondaryDrafts.find((d) => d.slotId === out.slotId);
-            if (!draft) continue;
-            const subLoaded = loadedPackCache.get(draft.motherId);
-            const sOrig = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
-            draft.linkKind = out.linkKind;
-            draft.timeRate = computeEffectiveTimeRate(out.linkKind, out.timeRate);
-            draft.alignMode = 'anchor_tick';
-            draft.anchorMainInput = formatTickClean(out.anchorMainTick, pOrig);
-            draft.anchorSubInput = formatTickClean(out.anchorSubTick, sOrig);
-            draft.anchorMainTouched = true;
-            draft.anchorSubTouched = true;
-            draft.selectedEraClusterId = '';
-            draft.segments = out.linkKind === 'full_merge' ? [] : sanitizeTimeSegments(out.segments);
-          }
-          renderForgeMain();
-          notify('success', t('m285_nleAppliedOk'));
-          schedulePreview(0);
-        },
-      });
+      await openPrNleAligner(actBtn.dataset.slot || '');
       return;
     }
 
@@ -3366,6 +3374,41 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     }
     if (backdrop.isConnected) {
       await refreshMotherLibrary();
+      if (opts.presetHandoff && backdrop.isConnected) {
+        const handoff = opts.presetHandoff;
+        const primaryMeta = motherPacks.find((m) => m.id === handoff.primaryMotherId);
+        if (primaryMeta) {
+          forgeMode = 'new';
+          activeTab = handoff.secondaryMotherIds.length >= 1 ? 'forge' : 'library';
+          userPickedNewPrimary = true;
+          newPrimaryMotherId = primaryMeta.id;
+          newPrimaryLabel = primaryMeta.title;
+          newPrimaryColor = primaryMeta.colorHex || DEFAULT_WORLD_COLORS[0];
+          secondaryDrafts = [];
+          await ensureLoadedMotherPack(primaryMeta.id);
+          for (const subId of handoff.secondaryMotherIds) {
+            if (!backdrop.isConnected) break;
+            if (!subId || subId === primaryMeta.id) continue;
+            await addSecondaryByMotherId(subId, false, true);
+          }
+          if (backdrop.isConnected) {
+            renderTabs();
+            renderLibraryCards();
+            renderForgeMain();
+            await runPreviewNow();
+            notify(
+              'success',
+              tr(
+                `已自动载入按分组拆出的主世界与 ${secondaryDrafts.length} 个独立副世界。`,
+                `Loaded split main world + ${secondaryDrafts.length} secondary worlds.`,
+              ),
+            );
+            if (handoff.autoOpenNle && secondaryDrafts.length >= 1 && backdrop.isConnected) {
+              await openPrNleAligner(secondaryDrafts[0].slotId);
+            }
+          }
+        }
+      }
     }
   })();
 

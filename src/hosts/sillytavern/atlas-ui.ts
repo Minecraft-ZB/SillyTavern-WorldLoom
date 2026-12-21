@@ -33,6 +33,7 @@ import {aliasReviewMessages,applyAliasReviewDecisions,buildAliasReviewBatches,fo
 import {candidates,hintFor,recommend,scopes,strengths,scoutPlan,scout,type Candidate,type Notebook} from './atlas-triage';
 import {DEFAULT_WORLD_PROFILE_ID,createProfileInRegistry,deriveProfileCardKey,formatProfileLabel,getCardProfileRegistry,listCardProfiles,normalizeWorldProfileId,registerMissingProfileInRegistry,removeProfileFromRegistry,renameProfileInRegistry,saveCardProfileRegistry,setLastSelectedProfile,type CardWorldProfileRegistry} from './world-profiles';
 import {groupWorldbookEntries,type GroupableEntry,type WorldbookGroupSummary} from './atlas-groups';
+import {computeSplitBookHash,detectDisabledMultiWorldHint,groupEntriesForMultiWorldSplit,openAtlasMultiWorldSplitWizard,type AtlasSplitConvergenceHandoff,type MultiWorldSplitGroupSummary} from './atlas-multiworld-split';
 import {restoreBooksFromBaselinePlan} from './lore-manager';
 
 const esc=(v:unknown)=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -457,7 +458,7 @@ const fields=(r:Item,i:number)=>{
   <small>缺失的时间在生成草稿时补全，只在工作台内标记来源。</small></details></div>`;
 };
 
-export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)=>void,supplement?:{hash:string;base:Draft},preserveBooks?:Set<string>,onSavedToDb?:(text:string,meta?:{profileId?:string;baseline?:WorldbookBaseline})=>void,openOpts?:{initialView?:'aliases'|'profiles';profileId?:string;autoIncremental?:boolean;onProfilesChanged?:()=>void}){
+export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)=>void,supplement?:{hash:string;base:Draft},preserveBooks?:Set<string>,onSavedToDb?:(text:string,meta?:{profileId?:string;baseline?:WorldbookBaseline})=>void,openOpts?:{initialView?:'aliases'|'profiles';profileId?:string;autoIncremental?:boolean;onProfilesChanged?:()=>void;onOpenConvergence?:(handoff:AtlasSplitConvergenceHandoff)=>void}){
   if(document.getElementById('ce-atlas'))return;
   const owner=account(),chat=host.chatId(),set=await booksForCard(openOpts?.profileId);
   const activeProfileId=normalizeWorldProfileId(set.profileId||openOpts?.profileId||DEFAULT_WORLD_PROFILE_ID);
@@ -513,7 +514,8 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     <div id="at-glance"></div>
     <div id="at-diff-banner" class="at-diff-banner" hidden></div>
     <div id="at-ejs-bar" class="at-ejs-bar" hidden></div>
-    <details id="at-groups-wrap" class="at-groups" hidden><summary id="at-groups-summary">按标题分组筛选</summary><div class="at-groups-actions"><button type="button" data-do="groupsAll">全选分组</button><button type="button" data-do="groupsNone">清空分组</button><button type="button" id="at-groups-more" data-do="groupsMore" hidden></button></div><div id="at-groups-chips" class="at-group-chips"></div></details>
+    <div id="at-multiworld-hint" class="at-multiworld-hint" hidden></div>
+    <details id="at-groups-wrap" class="at-groups" hidden><summary id="at-groups-summary">按标题分组筛选</summary><div class="at-groups-actions"><button type="button" data-do="groupsAll">全选分组</button><button type="button" data-do="groupsNone">清空分组</button><button type="button" id="at-groups-more" data-do="groupsMore" hidden></button><button type="button" id="at-groups-split" class="ws-primary" data-do="openMultiSplit" hidden>一本多界拆轨</button></div><div id="at-groups-chips" class="at-group-chips"></div></details>
     <details class="at-books"><summary id="at-books-summary">选择来源与扫描详情</summary>
     <small>只在本机扫描。额外勾选的来源也会进入本次解析。</small>
     <details><summary>第一次用大世界卡？按这三步试读</summary>
@@ -920,11 +922,15 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   let swapRestorePlan:BaselineRestorePlan|null=null;
   let modifiedBypassHashes=new Set<string>();
   let groupSummary:WorldbookGroupSummary|undefined;
+  let splitGroupSummary:MultiWorldSplitGroupSummary|undefined;
   let groupSelectedKeys:Set<string>|null=null;
+  let splitScopeUnitHashes:Set<string>|null=null;
+  let splitScopeLabel='';
   let groupsExpanded=false;
-  const isGroupFilterActive=()=>!!groupSummary?.shouldShowBar&&groupSelectedKeys!==null;
+  const isGroupFilterActive=()=>splitScopeUnitHashes!==null||(!!groupSummary?.shouldShowBar&&groupSelectedKeys!==null);
   const scopedScanUnits=():Unit[]=>{
     const all=scan?.units||[];
+    if(splitScopeUnitHashes!==null)return all.filter(u=>splitScopeUnitHashes!.has(u.hash));
     if(!isGroupFilterActive())return all;
     return all.filter(u=>{
       const gk=groupSummary?.entryToGroup.get(u.hash);
@@ -1108,24 +1114,46 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       :'';
     barEl.innerHTML=`<div class="at-ejs-head"><span>${headText}</span>${actionsHtml}</div>${unselectedHint}${dynamicHint}`;
   }
+  function renderMultiWorldHintBanner(){
+    const hintEl=dialog.querySelector<HTMLElement>('#at-multiworld-hint');
+    if(!hintEl)return;
+    const includeDisabled=!!dialog.querySelector<HTMLInputElement>('#at-include-disabled')?.checked;
+    const hint=detectDisabledMultiWorldHint(scan,includeDisabled);
+    if(!hint.shouldSuggest){
+      hintEl.hidden=true;
+      hintEl.replaceChildren();
+      return;
+    }
+    hintEl.hidden=false;
+    hintEl.innerHTML=`<div class="at-mw-hint-head"><strong>发现多世界观停用分支（0 费用检测）</strong><span>${esc(hint.message)}</span></div>
+      <div class="at-mw-hint-actions"><button type="button" class="ws-primary" data-do="enableDisabledAndSplit">勾选包含停用条目并按分组拆轨</button></div>`;
+  }
   function renderGroupsBar(){
+    renderMultiWorldHintBanner();
     const wrapEl=dialog.querySelector<HTMLDetailsElement>('#at-groups-wrap');
     const summaryEl=dialog.querySelector<HTMLElement>('#at-groups-summary');
     const chipsEl=dialog.querySelector<HTMLElement>('#at-groups-chips');
     const moreBtn=dialog.querySelector<HTMLButtonElement>('#at-groups-more');
+    const splitBtn=dialog.querySelector<HTMLButtonElement>('#at-groups-split');
     if(!wrapEl||!summaryEl||!chipsEl||!moreBtn)return;
-    if(!scan||!groupSummary||!groupSummary.shouldShowBar){
+    const canSplit=Boolean((splitGroupSummary&&splitGroupSummary.meaningfulGroupCount>=2)||(groupSummary&&groupSummary.meaningfulGroupCount>=2));
+    if(!scan||(!groupSummary?.shouldShowBar&&!canSplit)){
       wrapEl.hidden=true;
+      if(splitBtn)splitBtn.hidden=true;
       chipsEl.replaceChildren();
       return;
     }
     wrapEl.hidden=false;
-    const totalGroups=groupSummary.groups.length;
-    summaryEl.textContent=groupSelectedKeys===null
-      ?`按标题分组筛选（共 ${totalGroups} 组 · 已全选）`
-      :`按标题分组筛选（已选 ${groupSelectedKeys.size} / ${totalGroups} 组 · ${units.length} 段）`;
+    if(splitBtn)splitBtn.hidden=!canSplit;
+    const totalGroups=groupSummary?.groups.length||0;
+    summaryEl.textContent=splitScopeUnitHashes!==null
+      ?`按标题分组筛选（拆轨精读范围：${splitScopeLabel||'指定世界'} · ${units.length} 段）`
+      :groupSelectedKeys===null
+        ?`按标题分组筛选（共 ${totalGroups} 组 · 已全选）`
+        :`按标题分组筛选（已选 ${groupSelectedKeys.size} / ${totalGroups} 组 · ${units.length} 段）`;
     const MAX_CHIPS=8;
-    const visible=groupsExpanded?groupSummary.groups:groupSummary.groups.slice(0,MAX_CHIPS);
+    const groupsList=groupSummary?.groups||[];
+    const visible=groupsExpanded?groupsList:groupsList.slice(0,MAX_CHIPS);
     const hiddenCount=totalGroups-visible.length;
     if(totalGroups<=MAX_CHIPS){
       moreBtn.hidden=true;
@@ -1138,8 +1166,8 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       const isSel=groupSelectedKeys===null||groupSelectedKeys.has(g.key);
       return `<button type="button" class="at-group-chip" data-do="toggleGroup" data-group-key="${esc(g.key)}" aria-pressed="${isSel?'true':'false'}">${esc(g.label)} (${g.enabled}/${g.total})</button>`;
     }).join('');
-    btn('groupsAll').disabled=groupSelectedKeys===null;
-    btn('groupsNone').disabled=groupSelectedKeys!==null&&groupSelectedKeys.size===0;
+    btn('groupsAll').disabled=groupSelectedKeys===null&&splitScopeUnitHashes===null;
+    btn('groupsNone').disabled=splitScopeUnitHashes===null&&groupSelectedKeys!==null&&groupSelectedKeys.size===0;
   }
   function applyGroupSelection(){
     picked.clear();
@@ -1151,6 +1179,8 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   }
   function toggleGroupFilter(gKey:string){
     if(!groupSummary?.shouldShowBar)return;
+    splitScopeUnitHashes=null;
+    splitScopeLabel='';
     const validKeys=new Set(groupSummary.groups.map(g=>g.key));
     if(!validKeys.has(gKey))return;
     if(groupSelectedKeys===null){
@@ -1649,7 +1679,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
   function reset(){
     find('#at-isolated').hidden=true;find('#at-held').replaceChildren();find('#at-warnings').textContent='';
     currentDiff=undefined;swapConfirmed=false;swapRestorePlan=null;modifiedBypassHashes=new Set();
-    groupSummary=undefined;groupSelectedKeys=null;groupsExpanded=false;
+    groupSummary=undefined;splitGroupSummary=undefined;groupSelectedKeys=null;splitScopeUnitHashes=null;splitScopeLabel='';groupsExpanded=false;
     picked.clear();scan=undefined;selected=undefined;units=[];page=0;pool=undefined;scoutErrors.clear();
     outline.clear();groups=[];origin=undefined;find('#at-period').innerHTML='';showRange();
     find<HTMLInputElement>('#at-find').value=find<HTMLSelectElement>('#at-filter').value='';
@@ -1675,14 +1705,20 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     for(const r of scan.rawEntries??[])rawEnabledByKey.set(entryCompositeKey(r.book,r.uid),r.enabled);
     const groupEntries:GroupableEntry[]=scan.units.map(u=>({
       key:u.hash,
+      rawEntryKey:u.refs[0]?entryCompositeKey(u.refs[0].book,u.refs[0].uid):u.hash,
       title:u.refs[0]?.title||u.refs[0]?.book||'',
       enabled:u.refs.some(r=>rawEnabledByKey.get(entryCompositeKey(r.book,r.uid))!==false),
       ejsReferenced:!!u.ejsReferencedBy?.length,
       unitId:u.hash,
     }));
     groupSummary=groupWorldbookEntries(groupEntries);
+    splitGroupSummary=groupEntriesForMultiWorldSplit(groupEntries);
     groupSelectedKeys=null;
+    splitScopeUnitHashes=null;
+    splitScopeLabel='';
     groupsExpanded=false;
+    const groupsDetails=dialog.querySelector<HTMLDetailsElement>('#at-groups-wrap');
+    if(groupsDetails&&(splitGroupSummary.meaningfulGroupCount>=2||groupSummary.meaningfulGroupCount>=2))groupsDetails.open=true;
     swapConfirmed=false;
     swapRestorePlan=null;
     computeDiffForCurrentScan();
@@ -3615,13 +3651,17 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
           :'当前扫描结果中没有标记为脚本引用的停用条目。');
     },
     groupsAll:()=>{
-      if(!groupSummary?.shouldShowBar)return;
+      if(!groupSummary?.shouldShowBar&&splitScopeUnitHashes===null)return;
       groupSelectedKeys=null;
+      splitScopeUnitHashes=null;
+      splitScopeLabel='';
       applyGroupSelection();
-      status('已全选全部 '+groupSummary.groups.length+' 个标题分组（共 '+units.length+' 段）。');
+      status('已全选全部 '+(groupSummary?.groups.length||0)+' 个标题分组（共 '+units.length+' 段）。');
     },
     groupsNone:()=>{
       if(!groupSummary?.shouldShowBar)return;
+      splitScopeUnitHashes=null;
+      splitScopeLabel='';
       groupSelectedKeys=new Set();
       applyGroupSelection();
       status('已清空标题分组选择；点选任意分组芯片即可按组解析。');
@@ -3629,6 +3669,67 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
     groupsMore:()=>{
       groupsExpanded=!groupsExpanded;
       renderGroupsBar();
+    },
+    openMultiSplit:()=>{
+      const activeSplitSummary=splitGroupSummary&&splitGroupSummary.meaningfulGroupCount>=2
+        ?splitGroupSummary
+        :(groupSummary&&groupSummary.meaningfulGroupCount>=2?groupSummary:undefined);
+      if(!scan||!activeSplitSummary){
+        status('当前世界书至少需要 2 个有效世界分组才能按分组拆轨。',true);
+        return;
+      }
+      const selectedBooks=set.books.filter(b=>b.selected).map(b=>b.name).sort();
+      const sourceBookHash=computeSplitBookHash(
+        selectedBooks.join(' + ')||set.title,
+        scan.units.map(u=>u.hash),
+      );
+      openAtlasMultiWorldSplitWizard({
+        bookTitle:set.title,
+        sourceBookHash,
+        units:scan.units,
+        scan,
+        cache,
+        groupSummary:activeSplitSummary,
+        aliases,
+        owner,
+        fallbackOrigin:origin,
+        existingPack:supplement?.base?.world as unknown as import('../../core').CanonPack|undefined,
+        onApplyReadingScope:(keys,scopeLabel,selectedUnitHashes)=>{
+          if(selectedUnitHashes.size>0&&activeSplitSummary!==groupSummary){
+            groupSelectedKeys=null;
+            splitScopeUnitHashes=new Set(selectedUnitHashes);
+            splitScopeLabel=scopeLabel;
+          }else{
+            splitScopeUnitHashes=null;
+            splitScopeLabel='';
+            const validKeys=new Set((groupSummary?.groups||[]).map(g=>g.key));
+            const next=new Set([...keys].filter(k=>validKeys.has(k)));
+            groupSelectedKeys=next.size>=validKeys.size?null:next;
+          }
+          applyGroupSelection();
+          status(`已切换精读范围至「${scopeLabel}」（含共享规则、已跳过忽略分组，共 ${units.length} 段）。`);
+        },
+        onOpenConvergence:(handoff)=>{
+          close();
+          openOpts?.onOpenConvergence?.(handoff);
+        },
+        onSplitSaved:(saved)=>{
+          status(`按分组拆轨完成：已保存 ${saved.items.length} 份独立单世界母包（0 费用，原世界书零改动）。`);
+        },
+      });
+    },
+    enableDisabledAndSplit:async()=>{
+      const disBox=dialog.querySelector<HTMLInputElement>('#at-include-disabled');
+      if(disBox&&!disBox.checked){
+        disBox.checked=true;
+        syncBookSummary();reset();await rescan();
+      }
+      if(!live())return;
+      if((splitGroupSummary&&splitGroupSummary.meaningfulGroupCount>=2)||(groupSummary&&groupSummary.meaningfulGroupCount>=2)){
+        actions.openMultiSplit();
+      }else{
+        status('已开启包含停用条目并完成重扫，但未检测到 2 个以上有效世界分组。',true);
+      }
     },
     includeChatBooks:()=>guard(async()=>{
       let changed=false;
@@ -3825,7 +3926,7 @@ export async function openAtlas(host:StHost,engine:CanonEngine,receive:(d:Draft)
       if(gKey)void run(()=>guard(()=>toggleGroupFilter(gKey)));
       return;
     }
-    if(op&&actions[op])void run(()=>['approve','add','next','prev','saveChannel','exportPrefs','resetPrefs','coverageCheck','aliases','profiles','swapProfile','swapRestore','swapRestoreCancel','groupsMore','dismissError','clearFilter','selectPeopleOrg','gotoApply','gotoStep1','showDone','reportQuick'].includes(op)?actions[op]():guard(actions[op]));
+    if(op&&actions[op])void run(()=>['approve','add','next','prev','saveChannel','exportPrefs','resetPrefs','coverageCheck','aliases','profiles','swapProfile','swapRestore','swapRestoreCancel','groupsMore','openMultiSplit','dismissError','clearFilter','selectPeopleOrg','gotoApply','gotoStep1','showDone','reportQuick'].includes(op)?actions[op]():guard(actions[op]));
   };
   dialog.oncancel=e=>{e.preventDefault();if(task.running)task.fold();else if(ac)ac.abort();else if(!layer.hidden)dismiss();else void run(()=>guard(close));};
   dialog.onclose=()=>{if(!task.folded&&!dialog.open){onLayerDismiss?.();onLayerDismiss=undefined;ac?.abort();}};

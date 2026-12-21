@@ -20,12 +20,12 @@ export const MOTHER_PACK_STORE_NAME = 'packs';
 const MOTHER_PACK_DB_VERSION = 1;
 const INDEX_BY_OWNER = 'byOwner';
 const INDEX_BY_OWNER_HASH = 'byOwnerHash';
-const VALID_SOURCE_KINDS = new Set<MotherPackSourceKind>(['current', 'library', 'upload', 'studio']);
+const VALID_SOURCE_KINDS = new Set<MotherPackSourceKind>(['current', 'library', 'upload', 'studio', 'split']);
 const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const MAX_REPORTED_ERRORS = 20;
 
-export type MotherPackSourceKind = 'current' | 'library' | 'upload' | 'studio';
+export type MotherPackSourceKind = 'current' | 'library' | 'upload' | 'studio' | 'split';
 
 export interface MotherWorldPackMeta {
   id: string;
@@ -45,6 +45,8 @@ export interface MotherWorldPackMeta {
   colorHex: string;
   tags: string[];
   sourceKind: MotherPackSourceKind;
+  splitKey?: string;
+  splitSourceBook?: string;
   isMergedMultiWorld?: boolean;
   worldCount?: number;
   savedAt: number;
@@ -60,11 +62,14 @@ export interface MotherPackSaveOptions {
   colorHex?: string;
   tags?: string[];
   sourceKind?: MotherPackSourceKind;
+  splitKey?: string;
+  splitSourceBook?: string;
+  onSplitConflict?: 'overwrite' | 'save_as';
   owner?: string;
 }
 
 export type MotherPackSaveResult =
-  | { ok: true; meta: MotherWorldPackMeta; deduplicated: boolean }
+  | { ok: true; meta: MotherWorldPackMeta; deduplicated: boolean; overwritten?: boolean }
   | { ok: false; errors: string[] };
 
 interface StoredMotherPackRecord extends MotherWorldPackRecord {
@@ -361,6 +366,8 @@ function toMeta(rec: StoredMotherPackRecord | MotherWorldPackRecord): MotherWorl
     colorHex: rec.colorHex,
     tags: [...rec.tags],
     sourceKind: rec.sourceKind,
+    ...(typeof rec.splitKey === 'string' && rec.splitKey.trim() ? { splitKey: rec.splitKey.trim() } : {}),
+    ...(typeof rec.splitSourceBook === 'string' && rec.splitSourceBook.trim() ? { splitSourceBook: rec.splitSourceBook.trim() } : {}),
     ...(isMerged ? { isMergedMultiWorld: true } : {}),
     ...(typeof rec.worldCount === 'number' && rec.worldCount >= 2 ? { worldCount: rec.worldCount } : {}),
     savedAt: rec.savedAt,
@@ -578,6 +585,51 @@ function findByOwnerHashInMemory(owner: string, hash: string): StoredMotherPackR
     if (rec.owner === owner && rec.hash === hash) return rec;
   }
   return null;
+}
+
+function findByOwnerSplitKeyInMemory(owner: string, splitKey: string): StoredMotherPackRecord | null {
+  if (!splitKey) return null;
+  let best: StoredMotherPackRecord | null = null;
+  for (const rec of memoryFallback.values()) {
+    if (rec.owner === owner && rec.splitKey === splitKey) {
+      if (!best || rec.updatedAt > best.updatedAt) best = rec;
+    }
+  }
+  return best;
+}
+
+function findByOwnerSplitKeyInStore(
+  store: IDBObjectStore,
+  owner: string,
+  splitKey: string,
+  onFound: (rec: StoredMotherPackRecord | null) => void,
+  onFail: (err: unknown) => void,
+): void {
+  if (!splitKey) {
+    onFound(null);
+    return;
+  }
+  const req = store.indexNames.contains(INDEX_BY_OWNER)
+    ? store.index(INDEX_BY_OWNER).openCursor(idbOnlyKey(owner))
+    : store.openCursor();
+  let best: StoredMotherPackRecord | null = null;
+  req.onerror = () => onFail(req.error ?? new Error('Cursor lookup by splitKey failed'));
+  req.onsuccess = () => {
+    try {
+      const cursor = req.result;
+      if (!cursor) {
+        onFound(best);
+        return;
+      }
+      const val = cursor.value as StoredMotherPackRecord | undefined;
+      if (val && val.owner === owner && val.splitKey === splitKey) {
+        if (!best || val.updatedAt > best.updatedAt) best = val;
+      }
+      cursor.continue();
+    } catch (err) {
+      onFail(err);
+    }
+  };
 }
 
 function countByOwnerInMemory(owner: string): number {
@@ -842,31 +894,42 @@ export async function saveMotherPack(
   const explicitColor = isValidColorHex(opts?.colorHex) ? opts.colorHex.trim() : undefined;
   const explicitTags = opts?.tags !== undefined ? sanitizeTags(opts.tags) : undefined;
   const sourceKind = sanitizeSourceKind(opts?.sourceKind);
+  const explicitSplitKey = typeof opts?.splitKey === 'string' && opts.splitKey.trim() ? opts.splitKey.trim() : undefined;
+  const explicitSplitSourceBook = typeof opts?.splitSourceBook === 'string' && opts.splitSourceBook.trim()
+    ? opts.splitSourceBook.trim().slice(0, 120)
+    : undefined;
+  const overwriteBySplitKey = Boolean(explicitSplitKey) && opts?.onSplitConflict !== 'save_as';
 
-  const buildUpdated = (existing: StoredMotherPackRecord): StoredMotherPackRecord => ({
-    ...existing,
-    storageKey: makeStorageKey(effectiveOwner, existing.id),
-    owner: effectiveOwner,
-    hash: loaded.hash,
-    packId: String(pack.pack_id || ''),
-    version: String(pack.pack_version || ''),
-    title: explicitTitle ?? (existing.title || defaultTitle),
-    language: String(pack.language || ''),
-    size,
-    entityCount: pack.entities.length,
-    eventCount: pack.events.length,
-    coverageStart,
-    coverageEnd,
-    coverageLabel,
-    originLabel,
-    colorHex: explicitColor ?? existing.colorHex,
-    tags: explicitTags ?? [...existing.tags],
-    sourceKind: existing.sourceKind || sourceKind,
-    ...(multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 }),
-    savedAt: existing.savedAt,
-    updatedAt: Math.max(now, existing.updatedAt),
-    packText,
-  });
+  const buildUpdated = (existing: StoredMotherPackRecord): StoredMotherPackRecord => {
+    const nextSplitKey = explicitSplitKey ?? existing.splitKey;
+    const nextSplitSourceBook = explicitSplitSourceBook ?? existing.splitSourceBook;
+    return {
+      ...existing,
+      storageKey: makeStorageKey(effectiveOwner, existing.id),
+      owner: effectiveOwner,
+      hash: loaded.hash,
+      packId: String(pack.pack_id || ''),
+      version: String(pack.pack_version || ''),
+      title: explicitTitle ?? (existing.title || defaultTitle),
+      language: String(pack.language || ''),
+      size,
+      entityCount: pack.entities.length,
+      eventCount: pack.events.length,
+      coverageStart,
+      coverageEnd,
+      coverageLabel,
+      originLabel,
+      colorHex: explicitColor ?? existing.colorHex,
+      tags: explicitTags ?? [...existing.tags],
+      sourceKind: opts?.sourceKind ? sourceKind : (existing.sourceKind || sourceKind),
+      ...(nextSplitKey ? { splitKey: nextSplitKey } : {}),
+      ...(nextSplitSourceBook ? { splitSourceBook: nextSplitSourceBook } : {}),
+      ...(multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 }),
+      savedAt: existing.savedAt,
+      updatedAt: Math.max(now, existing.updatedAt),
+      packText,
+    };
+  };
 
   const buildCreated = (id: string, existingCount: number): StoredMotherPackRecord => ({
     storageKey: makeStorageKey(effectiveOwner, id),
@@ -887,65 +950,115 @@ export async function saveMotherPack(
     colorHex: explicitColor ?? DEFAULT_WORLD_COLORS[existingCount % DEFAULT_WORLD_COLORS.length],
     tags: explicitTags ?? [],
     sourceKind,
+    ...(explicitSplitKey ? { splitKey: explicitSplitKey } : {}),
+    ...(explicitSplitSourceBook ? { splitSourceBook: explicitSplitSourceBook } : {}),
     ...(multiInfo.isMergedMultiWorld ? { isMergedMultiWorld: true, worldCount: multiInfo.worldCount } : { isMergedMultiWorld: false, worldCount: 1 }),
     savedAt: now,
     updatedAt: now,
     packText,
   });
 
-  const saved = await withStore<{ meta: MotherWorldPackMeta; deduplicated: boolean }>(
+  const saved = await withStore<{ meta: MotherWorldPackMeta; deduplicated: boolean; overwritten: boolean }>(
     'readwrite',
     (store, done, fail) => {
+      const createFresh = () => {
+        countByOwnerInStore(
+          store,
+          effectiveOwner,
+          (existingCount) => {
+            allocateUniqueIdInStore(
+              store,
+              effectiveOwner,
+              (id) => {
+                const created = buildCreated(id, existingCount);
+                const putReq = store.put(created);
+                putReq.onerror = () => fail(putReq.error ?? new Error('Failed to save mother pack'));
+                putReq.onsuccess = () => done({ meta: toMeta(created), deduplicated: false, overwritten: false });
+              },
+              fail,
+            );
+          },
+          fail,
+        );
+      };
+
       findByOwnerHashInStore(
         store,
         effectiveOwner,
         loaded.hash,
-        (existing) => {
-          if (existing) {
-            const updated = buildUpdated(existing);
+        (existingByHash) => {
+          if (existingByHash) {
+            const updated = buildUpdated(existingByHash);
             const putReq = store.put(updated);
             putReq.onerror = () => fail(putReq.error ?? new Error('Failed to update mother pack'));
-            putReq.onsuccess = () => done({ meta: toMeta(updated), deduplicated: true });
+            putReq.onsuccess = () => done({ meta: toMeta(updated), deduplicated: true, overwritten: false });
             return;
           }
-          countByOwnerInStore(
-            store,
-            effectiveOwner,
-            (existingCount) => {
-              allocateUniqueIdInStore(
-                store,
-                effectiveOwner,
-                (id) => {
-                  const created = buildCreated(id, existingCount);
-                  const putReq = store.put(created);
-                  putReq.onerror = () => fail(putReq.error ?? new Error('Failed to save mother pack'));
-                  putReq.onsuccess = () => done({ meta: toMeta(created), deduplicated: false });
-                },
-                fail,
-              );
-            },
-            fail,
-          );
+          if (overwriteBySplitKey && explicitSplitKey) {
+            findByOwnerSplitKeyInStore(
+              store,
+              effectiveOwner,
+              explicitSplitKey,
+              (existingBySplit) => {
+                if (existingBySplit) {
+                  const updated = buildUpdated(existingBySplit);
+                  const putReq = store.put(updated);
+                  putReq.onerror = () => fail(putReq.error ?? new Error('Failed to overwrite split mother pack'));
+                  putReq.onsuccess = () => done({ meta: toMeta(updated), deduplicated: true, overwritten: true });
+                  return;
+                }
+                createFresh();
+              },
+              fail,
+            );
+            return;
+          }
+          createFresh();
         },
         fail,
       );
     },
     () => {
-      const existing = findByOwnerHashInMemory(effectiveOwner, loaded.hash);
-      if (existing) {
-        const updated = buildUpdated(existing);
+      const existingByHash = findByOwnerHashInMemory(effectiveOwner, loaded.hash);
+      if (existingByHash) {
+        const updated = buildUpdated(existingByHash);
         memoryFallback.set(updated.storageKey, updated);
-        return { meta: toMeta(updated), deduplicated: true };
+        return { meta: toMeta(updated), deduplicated: true, overwritten: false };
+      }
+      if (overwriteBySplitKey && explicitSplitKey) {
+        const existingBySplit = findByOwnerSplitKeyInMemory(effectiveOwner, explicitSplitKey);
+        if (existingBySplit) {
+          const updated = buildUpdated(existingBySplit);
+          memoryFallback.set(updated.storageKey, updated);
+          return { meta: toMeta(updated), deduplicated: true, overwritten: true };
+        }
       }
       const existingCount = countByOwnerInMemory(effectiveOwner);
       const id = generateUniquePackIdInMemory(effectiveOwner);
       const created = buildCreated(id, existingCount);
       memoryFallback.set(created.storageKey, created);
-      return { meta: toMeta(created), deduplicated: false };
+      return { meta: toMeta(created), deduplicated: false, overwritten: false };
     },
   );
 
-  return { ok: true, meta: saved.meta, deduplicated: saved.deduplicated };
+  return { ok: true, meta: saved.meta, deduplicated: saved.deduplicated, overwritten: saved.overwritten };
+}
+
+/** Find existing mother packs owned by the resolved owner that match any of the given deterministic `splitKey`s. */
+export async function findMotherPacksBySplitKeys(
+  splitKeys: readonly string[],
+  owner?: string,
+): Promise<Map<string, MotherWorldPackMeta>> {
+  const wanted = new Set(splitKeys.map((k) => String(k || '').trim()).filter(Boolean));
+  const out = new Map<string, MotherWorldPackMeta>();
+  if (!wanted.size) return out;
+  const all = await listMotherPacks(owner);
+  for (const meta of all) {
+    if (meta.splitKey && wanted.has(meta.splitKey) && !out.has(meta.splitKey)) {
+      out.set(meta.splitKey, meta);
+    }
+  }
+  return out;
 }
 
 /** Update mutable display metadata (`title`, `colorHex`, `tags`) for a mother pack owned by the resolved owner. */

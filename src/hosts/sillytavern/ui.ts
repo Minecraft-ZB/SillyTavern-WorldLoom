@@ -1003,11 +1003,12 @@ function mountTopButton() {
   syncHostTheme();
 }
 
-function openConvergencePanel(opts?: { initialTab?: 'library' | 'forge' }) {
+function openConvergencePanel(opts?: { initialTab?: 'library' | 'forge'; presetHandoff?: Parameters<typeof openWorldConvergenceModal>[0]['presetHandoff'] }) {
   syncHostTheme();
   openWorldConvergenceModal({
     engine: E,
     initialTab: opts?.initialTab,
+    presetHandoff: opts?.presetHandoff,
     onMerged: () => {
       graphPanel?.refresh?.();
       refreshUi();
@@ -1306,6 +1307,12 @@ function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
         const hub=document.querySelector<HTMLDialogElement>('#ce-hub');
         if(hub?.open)renderHubContent(hub);
         refreshUi();
+      },
+      onOpenConvergence:(handoff)=>{
+        openConvergencePanel({
+          initialTab:handoff.secondaryMotherIds.length>=1?'forge':'library',
+          presetHandoff:handoff,
+        });
       },
     },
   ).catch(e=>reportError('atlas',e));

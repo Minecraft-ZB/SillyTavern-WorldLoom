@@ -7,6 +7,8 @@
 
 export interface GroupableEntry {
   key: string; // unique entry or unit key
+  /** Optional unique original worldbook entry key (`book + '\0' + uid`) so multi-chunk sliced entries count as 1 logical entry. */
+  rawEntryKey?: string;
   title: string;
   enabled: boolean;
   ejsReferenced?: boolean;

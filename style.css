@@ -1,5 +1,5 @@
 /* Canon Engine • shared palette, scoped to the extension. */
-:where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset){
+:where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset){
   --ce-bg:#101116; --ce-panel:#181a22; --ce-card:#1d202b; --ce-raised:#282b39;
   --ce-line:#353947; --ce-border:#484c60; --ce-ink:#f4f5fa; --ce-muted:#b0b5c9;
   --ce-accent:#b8b5ff; --ce-on:#201b46; --ce-selected:#333251; --ce-control:#13151d;
@@ -7,10 +7,10 @@
   --ce-backdrop:rgba(6,8,16,.68); --ce-shadow:rgba(0,0,0,.5); --ce-id-body:#e5a94c; --ce-id-mind:#d473b8; --ce-scheme:dark; --ce-font:system-ui,"Segoe UI","Microsoft YaHei",sans-serif;
   font-family:var(--ce-font); color-scheme:var(--ce-scheme, dark); text-shadow:none; accent-color:var(--ce-accent);
 }
-:is(.canon-status,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset) :is(button,summary,select,input,textarea,[tabindex]):focus-visible{
+:is(.canon-status,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset) :is(button,summary,select,input,textarea,[tabindex]):focus-visible{
   outline:2px solid var(--ce-accent);outline-offset:-2px;
 }
-:is(.canon-status,#canon-engine-settings,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset) :is(button,summary,select){
+:is(.canon-status,#canon-engine-settings,.canon-inspector,.canon-report,.canon-modal-backdrop,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-lore-manager,#ce-checkup,.ci-big,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset) :is(button,summary,select){
   touch-action:manipulation;cursor:pointer;
 }
 .ce-symbol{display:block;flex:none;width:18px;height:18px;pointer-events:none}
@@ -22,8 +22,8 @@
   font:13px/1.45 var(--ce-font);container:canon-strip / inline-size;min-width:0;max-width:100%;box-sizing:border-box;flex-shrink:0;
 }
 /* Automatic Light Theme palette (explicit [data-ce-theme="light"] / [data-theme="light"] or OS prefers-color-scheme: light). */
-:root[data-ce-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset),
-:root[data-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset){
+:root[data-ce-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset),
+:root[data-theme="light"] :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset){
   --ce-bg:#f4f6fa; --ce-panel:#ffffff; --ce-card:#f7f9fc; --ce-raised:#ebeef5;
   --ce-line:#d3dae6; --ce-border:#b6c0d4; --ce-ink:#181c26; --ce-muted:#4d566b;
   --ce-accent:#4f46e5; --ce-on:#ffffff; --ce-selected:#e7e8fe; --ce-control:#ffffff;
@@ -32,7 +32,7 @@
   --ce-scheme:light; color-scheme:light;
 }
 @media (prefers-color-scheme: light){
-  :root:not([data-ce-theme="dark"]):not([data-theme="dark"]) :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-vector-recall,#ce-task-preset){
+  :root:not([data-ce-theme="dark"]):not([data-theme="dark"]) :where(.canon-status,#ce-wand-menu-item,#canon-engine-settings,.canon-graph-panel,.canon-inspector,.ci-big,.canon-report,.canon-modal-backdrop,.canon-tip,dialog.ce-confirm-dialog,#ce-atlas-resume,#ce-guide,#ce-bridge,#ce-workshop,#ce-monitor,#ce-recall,#ce-overview,#ce-prompts,#ce-lore-manager,#ce-checkup,:is(#ce-studio,#ce-atlas),#ce-atlas,#ce-world-profiles,#ce-nle-aligner,#ce-atlas-split,#ce-vector-recall,#ce-task-preset){
     --ce-bg:#f4f6fa; --ce-panel:#ffffff; --ce-card:#f7f9fc; --ce-raised:#ebeef5;
     --ce-line:#d3dae6; --ce-border:#b6c0d4; --ce-ink:#181c26; --ce-muted:#4d566b;
     --ce-accent:#4f46e5; --ce-on:#ffffff; --ce-selected:#e7e8fe; --ce-control:#ffffff;
@@ -5254,8 +5254,10 @@ button.ce-lm-primary,button.ce-ck-primary{background:var(--ce-accent)!important;
 
 #ce-atlas #at-diff-banner[hidden],
 #ce-atlas #at-ejs-bar[hidden],
+#ce-atlas #at-multiworld-hint[hidden],
 #ce-atlas #at-groups-wrap[hidden],
-#ce-atlas #at-groups-more[hidden] {
+#ce-atlas #at-groups-more[hidden],
+#ce-atlas #at-groups-split[hidden] {
   display: none !important;
 }
 
@@ -16848,5 +16850,671 @@ dialog#ce-nle-aligner::backdrop {
   #ce-nle-aligner .nle-monitor.is-main {
     border-right: 0;
     border-bottom: 1px solid var(--ce-border);
+  }
+}
+
+/* ============================================================================
+ * M28.6 One-Book Multi-World Group Split Banner & Top-Layer Wizard (#ce-atlas-split)
+ * 100% semantic tokens + color-mix (zero hex / zero rgb / zero color-scheme: dark)
+ * ============================================================================ */
+#ce-atlas #at-multiworld-hint,
+#ce-atlas .at-multiworld-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  border-left: 3.5px solid var(--ce-accent);
+  background: color-mix(in srgb, var(--ce-selected) 52%, var(--ce-card));
+  color: var(--ce-ink);
+  font-size: 12.5px;
+  line-height: 1.5;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#ce-atlas .at-mw-hint-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#ce-atlas .at-mw-hint-head strong {
+  font-size: 13px;
+  color: var(--ce-accent);
+}
+#ce-atlas .at-mw-hint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+#ce-atlas .at-mw-hint-actions button {
+  width: auto;
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+
+#ce-convergence .m26-pack-source-note {
+  font-size: 11.5px;
+  color: var(--ce-muted);
+  margin-top: -2px;
+  overflow-wrap: anywhere;
+}
+
+dialog#ce-atlas-split {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(960px, calc(100vw - 28px));
+  height: min(676px, calc(100vh - 28px));
+  max-width: calc(100vw - 28px);
+  max-height: calc(100vh - 28px);
+  padding: 0;
+  border: 1px solid var(--ce-border);
+  border-radius: 14px;
+  background: var(--ce-panel);
+  color: var(--ce-ink);
+  box-shadow: 0 22px 54px var(--ce-shadow);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+dialog#ce-atlas-split[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog#ce-atlas-split::backdrop {
+  background: var(--ce-backdrop);
+  backdrop-filter: blur(4px);
+}
+#ce-atlas-split *,
+#ce-atlas-split *::before,
+#ce-atlas-split *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+#ce-atlas-split [hidden] {
+  display: none !important;
+}
+
+#ce-atlas-split .as-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--ce-card);
+  border-bottom: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-head-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+#ce-atlas-split .as-head-title b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--ce-ink);
+}
+#ce-atlas-split .as-book-pill {
+  max-width: 280px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--ce-raised);
+  border: 1px solid var(--ce-line);
+  color: var(--ce-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ce-atlas-split .as-free-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ce-good) 14%, var(--ce-card));
+  border: 1px solid color-mix(in srgb, var(--ce-good) 42%, var(--ce-line));
+  color: var(--ce-good);
+  white-space: nowrap;
+}
+#ce-atlas-split .as-axis-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ce-selected) 56%, var(--ce-card));
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  color: var(--ce-accent);
+  white-space: nowrap;
+}
+#ce-atlas-split .as-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-close-btn:hover {
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+}
+
+#ce-atlas-split .as-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+#ce-atlas-split .as-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 36%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-selected) 40%, var(--ce-card));
+  font-size: 12.5px;
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-summary-main {
+  font-weight: 650;
+  color: var(--ce-ink);
+}
+#ce-atlas-split .as-summary-sub {
+  color: var(--ce-muted);
+  font-size: 12px;
+}
+#ce-atlas-split .as-alert {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ce-bad) 58%, var(--ce-line));
+  background: var(--ce-error);
+  color: var(--ce-bad);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-warn {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ce-caution) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 12%, var(--ce-card));
+  color: var(--ce-caution);
+  font-size: 12px;
+  line-height: 1.45;
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-skipped-note {
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ce-border) 68%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-raised) 70%, var(--ce-card));
+  color: var(--ce-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-anchor-footnote {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--ce-line);
+  background: color-mix(in srgb, var(--ce-card) 85%, var(--ce-bg));
+  color: var(--ce-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  flex: 0 0 auto;
+}
+
+#ce-atlas-split .as-workspace-view {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#ce-atlas-split .as-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 260px;
+}
+#ce-atlas-split .as-search-input {
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-control);
+  color: var(--ce-ink);
+  font-size: 13px;
+}
+#ce-atlas-split .as-search-input::placeholder {
+  color: var(--ce-muted);
+}
+#ce-atlas-split .as-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#ce-atlas-split .as-alias-merge-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 46%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-selected) 44%, var(--ce-card));
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-alias-merge-text {
+  color: var(--ce-ink);
+  line-height: 1.4;
+}
+#ce-atlas-split .as-btn-accent {
+  border-color: var(--ce-accent);
+  background: color-mix(in srgb, var(--ce-selected) 68%, var(--ce-card));
+  color: var(--ce-accent);
+}
+#ce-atlas-split .as-btn-accent:hover:not(:disabled) {
+  background: var(--ce-accent);
+  color: var(--ce-on);
+}
+#ce-atlas-split .as-conflict-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ce-caution) 44%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 10%, var(--ce-card));
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-conflict-text {
+  color: var(--ce-ink);
+}
+#ce-atlas-split .as-conflict-toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+
+#ce-atlas-split .as-list-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 2px 4px 4px 0;
+}
+#ce-atlas-split .as-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--ce-muted);
+  border: 1px dashed var(--ce-line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+#ce-atlas-split .as-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ce-line);
+  border-left: 3.5px solid var(--ce-border);
+  background: var(--ce-card);
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-group-row.is-role-primary {
+  border-left-color: var(--ce-accent);
+  background: color-mix(in srgb, var(--ce-selected) 36%, var(--ce-card));
+}
+#ce-atlas-split .as-group-row.is-role-secondary {
+  border-left-color: var(--ce-good);
+  background: color-mix(in srgb, var(--ce-good) 8%, var(--ce-card));
+}
+#ce-atlas-split .as-group-row.is-role-shared {
+  border-left-color: var(--ce-caution);
+  background: color-mix(in srgb, var(--ce-caution) 7%, var(--ce-card));
+}
+#ce-atlas-split .as-group-row.is-role-merged {
+  border-left-color: color-mix(in srgb, var(--ce-accent) 70%, var(--ce-good));
+  background: color-mix(in srgb, var(--ce-selected) 26%, var(--ce-card));
+}
+#ce-atlas-split .as-group-row.is-role-ignore {
+  opacity: 0.72;
+}
+#ce-atlas-split .as-merge-select {
+  max-width: 196px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-control);
+  color: var(--ce-ink);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+#ce-atlas-split .as-merge-select:focus-visible {
+  outline: 2px solid var(--ce-accent);
+  outline-offset: -1px;
+}
+#ce-atlas-split .as-group-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#ce-atlas-split .as-group-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#ce-atlas-split .as-group-name {
+  font-size: 13.5px;
+  color: var(--ce-ink);
+  overflow-wrap: anywhere;
+}
+#ce-atlas-split .as-group-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#ce-atlas-split .as-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-raised);
+  color: var(--ce-muted);
+  white-space: nowrap;
+}
+#ce-atlas-split .as-pill.is-good {
+  color: var(--ce-good);
+  border-color: color-mix(in srgb, var(--ce-good) 44%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-good) 12%, var(--ce-card));
+}
+#ce-atlas-split .as-pill.is-caution {
+  color: var(--ce-caution);
+  border-color: color-mix(in srgb, var(--ce-caution) 46%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 12%, var(--ce-card));
+}
+#ce-atlas-split .as-pill.is-accent {
+  color: var(--ce-accent);
+  border-color: color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-selected) 56%, var(--ce-card));
+}
+#ce-atlas-split .as-pill.is-muted {
+  color: var(--ce-muted);
+}
+#ce-atlas-split .as-link-btn {
+  padding: 1px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 44%, var(--ce-line));
+  background: transparent;
+  color: var(--ce-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+#ce-atlas-split .as-link-btn:hover {
+  background: var(--ce-selected);
+}
+
+#ce-atlas-split .as-role-seg {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-seg-btn {
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-control);
+  color: var(--ce-muted);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+#ce-atlas-split .as-seg-btn:hover {
+  border-color: var(--ce-border);
+  color: var(--ce-ink);
+}
+#ce-atlas-split .as-seg-btn.is-on {
+  color: var(--ce-ink);
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+  font-weight: 650;
+}
+#ce-atlas-split .as-seg-btn.is-opt-primary.is-on {
+  background: var(--ce-accent);
+  border-color: var(--ce-accent);
+  color: var(--ce-on);
+}
+#ce-atlas-split .as-seg-btn.is-opt-secondary.is-on {
+  background: color-mix(in srgb, var(--ce-good) 24%, var(--ce-card));
+  border-color: var(--ce-good);
+  color: var(--ce-good);
+}
+#ce-atlas-split .as-seg-btn.is-opt-shared.is-on {
+  background: color-mix(in srgb, var(--ce-caution) 22%, var(--ce-card));
+  border-color: var(--ce-caution);
+  color: var(--ce-caution);
+}
+
+#ce-atlas-split .as-receipt-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+#ce-atlas-split .as-receipt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ce-good) 46%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-good) 12%, var(--ce-card));
+}
+#ce-atlas-split .as-receipt-head h4 {
+  margin: 0 0 3px;
+  font-size: 14px;
+  color: var(--ce-good);
+}
+#ce-atlas-split .as-receipt-head p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ce-muted);
+}
+#ce-atlas-split .as-receipt-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 9px;
+}
+#ce-atlas-split .as-receipt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+}
+#ce-atlas-split .as-receipt-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#ce-atlas-split .as-color-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  border: 1px solid var(--ce-border);
+}
+#ce-atlas-split .as-receipt-name {
+  font-size: 13.5px;
+  color: var(--ce-ink);
+}
+#ce-atlas-split .as-receipt-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ce-ink);
+}
+#ce-atlas-split .as-receipt-card-src {
+  font-size: 11.5px;
+  color: var(--ce-muted);
+  overflow-wrap: anywhere;
+}
+#ce-atlas-split .as-receipt-skipped {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ce-caution) 42%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 10%, var(--ce-card));
+  font-size: 12px;
+  color: var(--ce-ink);
+}
+#ce-atlas-split .as-receipt-skipped ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+#ce-atlas-split .as-receipt-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+#ce-atlas-split .as-cta-big {
+  padding: 9px 18px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+#ce-atlas-split .as-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--ce-card);
+  border-top: 1px solid var(--ce-line);
+  flex: 0 0 auto;
+}
+#ce-atlas-split .as-status {
+  flex: 1 1 260px;
+  font-size: 12px;
+  color: var(--ce-muted);
+  line-height: 1.4;
+}
+#ce-atlas-split .as-status.is-error {
+  color: var(--ce-bad);
+  font-weight: 600;
+}
+#ce-atlas-split .as-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+#ce-atlas-split .as-btn {
+  padding: 6px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#ce-atlas-split .as-btn:hover:not(:disabled) {
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+}
+#ce-atlas-split .as-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+#ce-atlas-split .as-btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+#ce-atlas-split .as-btn-primary {
+  background: var(--ce-accent);
+  border-color: var(--ce-accent);
+  color: var(--ce-on);
+}
+#ce-atlas-split .as-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-accent) 86%, var(--ce-ink));
+  border-color: var(--ce-accent);
+}
+
+@media (max-width: 760px) {
+  dialog#ce-atlas-split {
+    width: calc(100vw - 14px);
+    height: calc(100vh - 14px);
+    max-width: calc(100vw - 14px);
+    max-height: calc(100vh - 14px);
+  }
+  #ce-atlas-split .as-group-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #ce-atlas-split .as-role-seg {
+    flex-wrap: wrap;
+  }
+  #ce-atlas-split .as-receipt-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
