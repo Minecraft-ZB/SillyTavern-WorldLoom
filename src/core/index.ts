@@ -3,7 +3,7 @@
 // own as dist/canon-core.mjs.
 
 // the engine and what a host gives it
-export { CanonEngine, DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, labelForError, formatUsd, currentBackfillProgress, subscribeBackfillProgress, computeBackfillProgress, formatBackfillProgressBase, taskStatusLabel, type BackfillProgress, type StatusInfo, type EngineSettings, type EngineLivingWorldView, type CopilotProposal, type CopilotView, type CausalBackfillBatch, type CausalBackfillPreview, type CausalBackfillResult } from './runtime/engine';
+export { CanonEngine, DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, labelForError, formatUsd, currentBackfillProgress, subscribeBackfillProgress, computeBackfillProgress, formatBackfillProgressBase, taskStatusLabel, type BackfillProgress, type StatusInfo, type EngineSettings, type EngineLivingWorldView, type CopilotProposal, type CopilotView, type CausalBackfillBatch, type CausalBackfillPreview, type CausalBackfillResult, type TemporalMilestoneOption, type TemporalCandidateTraveler, type TemporalSummaryView } from './runtime/engine';
 export { COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH } from './copilot';
 export type { HostPort, PanelRelation, Persona, PublishRequest, LorePort, SceneTrackerPort, SceneTrackerStatus } from './runtime/host';
 export { TASK_TAG, isTransient, type ChatMsg, type DraftRequest, type ModelPort, type TaskName, type TokenUsage, type DraftInfo } from './runtime/model';
@@ -53,6 +53,7 @@ export {
   selectVisibleRumorsForContext,
   selectSceneAgendasForContext,
   selectLivingWorldDockBeats,
+  detectFogDiscoveriesInText,
   type LivingWorldMode,
   type PulseStage,
   type PulseVisibilityTier,
@@ -85,7 +86,7 @@ export {
 export { WORLD_RUMORS_MAX, ACQUAINTANCE_AGENDAS_MAX, MACRO_FACTION_BRIEF_MAX, MACRO_FACTION_BRIEF_MULTIWORLD_MAX, type WorldRumorNote, type AcquaintanceAgendaNote, type LivingWorldReviewBg } from './runtime/context';
 export { isStrongDismissal, type TopicBlockView, type BindingReason } from './runtime/integration';
 export { storyOnly } from './runtime/ooc';
-export { parseLeapTime, suggestNextDock, MIN_DOCK_GAP_MIN, type DockOption, type DockOptionKind, type NextDockResult } from './runtime/leap';
+export { parseLeap, parseLeapTime, formatLeapTag, suggestNextDock, MIN_DOCK_GAP_MIN, type LeapMode, type DockOption, type DockOptionKind, type NextDockResult } from './runtime/leap';
 export { interpretationsFor, baseKey } from './runtime/replay';
 export { membershipView, visibleOrgMemberships, natureView, playerVisible, identityLinkVisible, identityLinksView, entityDirectory, type MembershipView, type VisibleOrgMembership, type NatureViewData, type IdentityLinkViewRow } from './runtime/views';
 
@@ -96,7 +97,44 @@ export { identityLinkPairKey, resolveIdentityLinks, mindClusterOf, bodyClusterOf
 export { evaluateCausalErosion, effectiveClassification, effectivePendingHard, evaluateAllHardErosions, validateSemanticErosions, TERMINAL_UNAVAILABLE_RE, CONTROLLED_UNAVAILABLE_RE, type CausalErosionReport, type RawSemanticErosionInput } from './domain/causal-erosion';
 export { cleanAddress, mergeAddress, ADDRESS_USES } from './domain/address';
 export { buildBootstrap } from './domain/schedule';
-export { reduce, type WorldState, type OrgGrowthEntry } from './domain/reducer';
+export { reduce, activeTimelineRecords, cloneWorldState, mergePreservedTemporalIntoBase, type WorldState, type OrgGrowthEntry } from './domain/reducer';
+export {
+  emptyTemporalState,
+  cloneTemporalState,
+  captureTravelerCarryBundle,
+  collectArchivedEvents,
+  isTravelerEntity,
+  isTickInFutureFog,
+  isRecordFogVeiled,
+  temporalStateSignature,
+  cloneTravelerAssetItem,
+  cloneTravelerCarryEntity,
+  cloneTravelerMemoryEntry,
+  cloneTravelerCarryBundle,
+  cloneGhostArchivedEvent,
+  mergeTravelerCarryEntity,
+  type TravelerAssetItem,
+  type TravelerCarryEntity,
+  type TravelerMemoryEntry,
+  type TravelerCarryBundle,
+  type GhostArchivedEvent,
+  type GhostConduitArchive,
+  type TrialStubArchive,
+  type SafeSaveAnchor,
+  type FutureFogSegment,
+  type TransitCorridorRecord,
+  type ActiveExcursionState,
+  type TemporalState,
+  type TimelineResetPayload,
+  type LoopResetPayload,
+  type SaveAnchorPayload,
+  type ExcursionEnterPayload,
+  type ExcursionExitPayload,
+  type FutureJumpPayload,
+  type FogRevealPayload,
+  type TemporalRecordPayload,
+  type CaptureCarryOptions,
+} from './domain/time-travel';
 export { WorldIndex } from './domain/world-query';
 export { aspectReader, aspectWritten, remapEntityAspects, ASPECTS, type Ability, type Aspects, type AspectKey, type SettingLink, type Fighting, type AspectRemapOps } from './domain/aspects';
 export {
@@ -111,12 +149,16 @@ export {
   isSyntheticConvergenceId,
   worldKeyOfId,
   computeCalendarOffsetMinutes,
+  computeEffectiveTimeRate,
   summarizeWorldTimeSpan,
   detectCrossEraMismatch,
+  extractWorldEraClusters,
+  computeDualTrackAlignmentPreview,
   sanitizeConvergenceConfig,
   weaveWorldPacks,
   planMidGamePreMergeRecords,
   type ConvergenceLinkKind,
+  type ConvergenceTopology,
   type ConvergenceTiming,
   type CalendarAlignMode,
   type CalendarAlignSpec,
@@ -128,6 +170,13 @@ export {
   type WeaveWorldOptions,
   type WorldTimeSpanSummary,
   type EraMismatchAssessment,
+  type WorldEraCluster,
+  type ExtractWorldEraClustersOptions,
+  type DualTrackPreview,
+  type DualTrackViewMode,
+  type DualTrackBinSample,
+  type DualTrackBinDetail,
+  type DualTrackAlignmentPreviewInput,
   type WorldIdRemapTable,
   type WeaveResult,
 } from './domain/world-convergence';
@@ -287,6 +336,11 @@ export type {
   SpacetimeConduit,
   SpacetimePortalLink,
   SpacetimeRippleArc,
+  SpacetimeTransitCorridor,
+  SpacetimeTrialStub,
+  SpacetimeFogSegment,
+  SpacetimeSaveAnchorMarker,
+  SpacetimeTravelerMemory,
   SpacetimeEventNode,
   SpacetimeEdge,
   SpacetimeEntityStage,

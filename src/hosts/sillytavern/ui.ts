@@ -14,7 +14,7 @@ import {createGuide,chatSize,guideKey} from './guide';
 import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 // Small persistent UI: status pill near the composer, settings drawer, binding wizard,
 // on-demand inspector (spoilers behind a toggle), per-variant banners and conflict markers.
-import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type WorldbookBaseline, timelineData } from '../../core';
+import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, type AnchorOverrideMode, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
 import { ctx, NS, gen, isGenuineSystem } from './st';
@@ -979,6 +979,26 @@ function mountTopButton() {
     }
   };
   graphPanel.onOpenConvergence = () => openConvergencePanel({ initialTab: 'forge' });
+  graphPanel.getTemporalState = () => {
+    if (packPreview) return null;
+    try {
+      return E.temporalState?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  graphPanel.onRevealFogEntry = async (opts: { fogSegmentId?: string; targetId: string; pulseId?: string }) => {
+    try {
+      if (typeof E.revealFogEntry === 'function') {
+        await E.revealFogEntry(opts);
+        graphPanel?.refresh?.();
+        refreshUi();
+      }
+    } catch (err) {
+      reportError('reveal-fog', err);
+    }
+  };
+  graphPanel.onOpenTimeTravel = (opts?: { initialTab?: 'future' | 'rewind' | 'loop' }) => openLeapDialog({ initialTab: opts?.initialTab });
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, 'graph'));
   syncHostTheme();
 }
@@ -1454,7 +1474,7 @@ function renderHubContent(dialog: HTMLDialogElement){
       +act('workshop','打开 AI 工作台','workshop','让 AI 查剧情并提案修改状态')
       +act('recall',isEn?recallLabel():'配置记忆召回','recall',`${recallLabel()} · 测试查库与专项召回`):''}
     ${act('inspect',isEn?t('inspect'):'检查本局状态','inspect',blockedTopics>0?`玩家档案、事实、敌对 · 已屏蔽 ${blockedTopics} 个话题`:'玩家档案、事实、敌对与调试')}
-    ${!E.isBusy()&&camp.enabled&&(getLock()?.isOwner()??true)?(E.pendingLeap()?act('leap',isEn?t('leapNext'):'继续时间跳跃','leap-next','继续下一段故事跳跃'):'')+act('leap',isEn?t('leap'):'发起时间跳跃','leap',isEn?'Auto-dock next beat or pick time':'一键停靠下一事件，或手动选时刻'):''}`:'';
+    ${!E.isBusy()&&camp.enabled&&(getLock()?.isOwner()??true)?(E.pendingLeap()?act('leap',isEn?t('leapNext'):'继续时间跳跃','leap-next','继续下一段故事跳跃'):'')+act('leap',isEn?t('leap'):'发起时间跳跃','leap',t('m28_leapHubSub')):''}`:'';
   const vecCfg=normalizeVectorSettings(getSettings().vectorRecall);
   const prefsButtons=`${act('prompts','管理提示词与标签','prompts','叙事方案与预设正文/状态标签')}
     ${act('graph','配置变量桥接','bridge','读取原卡状态栏与 MVU 变量')}
@@ -1607,18 +1627,56 @@ function mountStatus() {
     if (act === 'branch') void branchFromConflict();
     if (act === 'leap') openLeapDialog();
     if (act === 'leap-next') { const p = E.pendingLeap(); openLeapDialog(p ? { final: p.final, description: p.description } : undefined); }
+    if (act === 'temporal-pill') {
+      const tab = b.dataset.temporalTab === 'rewind' ? 'rewind' : 'loop';
+      openLeapDialog({ initialTab: tab });
+    }
   }
 }
 
-/** 时间跳跃: a target time and what the character does meanwhile, written into the reply box as {{time_leap:…}} plus the
- *  description (the player checks it and sends it as usual; the directive is part of the message). */
-export function openLeapDialog(prefill?: { final: number; description: string; title?: string }) {
+function safeTemporalState() {
+  try {
+    return E?.temporalState?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function safeTemporalSummary(): TemporalSummaryView {
+  try {
+    const s = E?.temporalSummary?.();
+    if (s) return s;
+  } catch {
+    /* ignore in mock harnesses */
+  }
+  return {
+    epoch: 0,
+    saveAnchor: null,
+    activeExcursion: null,
+    ghostConduits: [],
+    trialStubs: [],
+    fogSegments: [],
+    transitCorridors: [],
+    travelerMemories: [],
+    recentMilestones: [],
+    candidateTravelers: [],
+  };
+}
+
+/** 时间跳跃与时空操作: 3-tab dialog covering future leap/jump ({{time_leap:…}}), past rewind/excursion, and save anchor / death loop. */
+export function openLeapDialog(prefill?: { final?: number; description?: string; title?: string; initialTab?: 'future' | 'rewind' | 'loop' }) {
   const camp = E.campaign();
   const st = E.current?.replay.state;
   if (!camp || !st) return;
+  type LeapDialogTab = 'future' | 'rewind' | 'loop';
+  const initialTab: LeapDialogTab = prefill?.initialTab === 'rewind' || prefill?.initialTab === 'loop'
+    ? prefill.initialTab
+    : 'future';
+  const isEn = getLang() === 'en';
   const origin = camp.binding.originDate || null;
   const now = E.storyNow() ?? st.clock.lo;
   const spoilers = !!camp.uiPreferences?.spoilers;
+  const summary = safeTemporalSummary();
   const label = (tick: number) => formatTick(tick, origin).replace(/ \(D-?\d+\)$/, '');
   const shortTick = (tick: number) => {
     const full = label(tick);
@@ -1627,7 +1685,10 @@ export function openLeapDialog(prefill?: { final: number; description: string; t
   const shortDockLabel = (s: string) => s.replace(/^下一个自然时段（(.+)）$/, '$1');
   let dock: NextDockResult | null = null;
   try { dock = E.nextDock?.(spoilers) ?? null; } catch { dock = null; }
-  const dockHtml = dock ? `<div class="canon-dock-card">
+  const futureHidden = initialTab === 'future' ? '' : ' hidden';
+  const rewindHidden = initialTab === 'rewind' ? '' : ' hidden';
+  const loopHidden = initialTab === 'loop' ? '' : ' hidden';
+  const dockHtml = dock ? `<div class="canon-dock-card" data-m28-pane="future"${futureHidden}>
       <div class="canon-dock-head">
         <strong class="canon-dock-title">⏩ 推进到下一件有事发生</strong>
         <span class="canon-dock-badge">${esc(dock.primary.label)}</span>
@@ -1644,23 +1705,250 @@ export function openLeapDialog(prefill?: { final: number; description: string; t
         `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc(alt.reason)}">${esc(shortDockLabel(alt.label))} · ${esc(shortTick(alt.tick))} (${esc(formatDockDelta(alt.deltaMin))})</button>`
       ).join('')}</div>` : ''}
     </div>` : '';
-  const heading = prefill?.title ?? t(prefill ? 'leapNextTitle' : 'leapTitle');
+
+  const renderTravelersBox = (group: 'future' | 'rewind' | 'loop', opts?: { hidden?: boolean; presetIds?: string[] }) => {
+    const candidates = summary.candidateTravelers || [];
+    const presetSet = opts?.presetIds?.length ? new Set(opts.presetIds) : null;
+    const isChecked = (c: (typeof candidates)[number]) => Boolean(c.defaultChecked || (presetSet && presetSet.has(c.entityId)));
+    const checkedCount = candidates.filter(isChecked).length;
+    const isTeam = checkedCount >= 2;
+    const badgeText = isTeam
+      ? t('m28_travelersTeamBadge').replace('{n}', String(checkedCount))
+      : t('m28_travelersSoloBadge');
+    const chipsHtml = candidates.length
+      ? `<div class="m28-traveler-list">${candidates.map((c) => {
+          const on = isChecked(c);
+          const roleTag = c.isPlayer ? (isEn ? 'You' : '你') : (c.inScene ? (isEn ? 'Here' : '在场') : '');
+          return `<label class="m28-traveler-chip${on ? ' is-checked' : ''}" data-traveler-chip="${group}" data-entity-id="${esc(c.entityId)}">
+            <input type="checkbox" class="m28-traveler-cb" data-traveler-cb="${group}" value="${esc(c.entityId)}"${on ? ' checked' : ''}>
+            <span class="m28-traveler-name">${esc(c.name)}</span>
+            ${roleTag ? `<small class="m28-traveler-tag">${esc(roleTag)}</small>` : ''}
+          </label>`;
+        }).join('')}</div>`
+      : '';
+    return `<div class="m28-travelers-box" data-traveler-group="${group}"${opts?.hidden ? ' hidden' : ''}>
+      <div class="m28-travelers-head">
+        <span class="m28-travelers-title">${esc(t('m28_travelersTitle'))}</span>
+        <span class="m28-travelers-badge${isTeam ? ' is-team' : ''}" data-traveler-badge="${group}">${esc(badgeText)}</span>
+      </div>
+      ${chipsHtml}
+      <div class="canon-hint m28-travelers-hint">${esc(t('m28_travelersHint'))}</div>
+    </div>`;
+  };
+
+  const activeExcursion = summary.activeExcursion;
+  const excursionBannerHtml = activeExcursion
+    ? `<div class="m28-excursion-banner">
+        <div class="m28-excursion-copy">${esc(t('m28_excursionActiveBanner')
+          .replace('{t}', label(activeExcursion.departTick))
+          .replace('{label}', activeExcursion.label || label(activeExcursion.targetTick)))}</div>
+        <div class="canon-row"><button type="button" class="menu_button m28-excursion-exit-btn" data-m28-act="exit-excursion">🌀 ${esc(t('m28_excursionExitBtn'))}</button></div>
+      </div>`
+    : '';
+
+  const pastMilestones = summary.recentMilestones || [];
+  const defaultRewindMilestone = pastMilestones.find((m) => m.tick < now) ?? pastMilestones[0] ?? null;
+  const milestonesHtml = pastMilestones.length
+    ? `<div class="m28-field-group">
+        <div class="m28-section-label">${esc(t('m28_rewindQuickMilestones'))}</div>
+        <div class="m28-milestone-chips">${pastMilestones.map((m, idx) => {
+          const shortTitle = [...m.title].length > 18 ? [...m.title].slice(0, 17).join('') + '…' : m.title;
+          const isDef = defaultRewindMilestone === m;
+          return `<button type="button" class="m28-milestone-chip${isDef ? ' is-selected' : ''}" data-milestone-idx="${idx}" data-milestone-tick="${m.tick}" data-milestone-msg="${esc(m.messageId ?? '')}" data-milestone-kind="${esc(m.kind)}" aria-pressed="${isDef}" title="${esc(`${m.label} · ${m.title}`)}">${esc(shortTick(m.tick))} · ${esc(shortTitle)}</button>`;
+        }).join('')}</div>
+      </div>`
+    : '';
+
+  const defaultLoopMilestone = pastMilestones.find((m) => m.tick < now) ?? null;
+
+  const renderAnchorCardHtml = (anchor: TemporalSummaryView['saveAnchor'], stubs: TemporalSummaryView['trialStubs']) => {
+    const loops = anchor ? stubs.filter((s) => s.anchorId === anchor.id).length : 0;
+    const disableSet = Boolean(activeExcursion);
+    const initialTickVal = anchor
+      ? label(anchor.tick)
+      : (defaultLoopMilestone ? label(defaultLoopMilestone.tick) : label(now));
+    const initialLabelVal = anchor
+      ? anchor.label
+      : (defaultLoopMilestone ? defaultLoopMilestone.title : '');
+    const loopMilestonesHtml = pastMilestones.length
+      ? `<div class="m28-field-group m28-loop-milestones">
+          <div class="m28-section-label">${esc(t('m28_loopQuickMilestones'))}</div>
+          <div class="m28-milestone-chips">${pastMilestones.map((m, idx) => {
+            const shortTitle = [...m.title].length > 18 ? [...m.title].slice(0, 17).join('') + '…' : m.title;
+            const isSel = anchor
+              ? m.tick === anchor.tick
+              : defaultLoopMilestone === m;
+            return `<button type="button" class="m28-milestone-chip m28-loop-milestone-chip${isSel ? ' is-selected' : ''}" data-loop-milestone-idx="${idx}" data-loop-milestone-tick="${m.tick}" data-loop-milestone-msg="${esc(m.messageId ?? '')}" data-loop-milestone-kind="${esc(m.kind)}" data-loop-milestone-title="${esc(m.title)}" aria-pressed="${isSel}" title="${esc(`${m.label} · ${m.title}`)}"${disableSet ? ' disabled' : ''}>${esc(shortTick(m.tick))} · ${esc(shortTitle)}</button>`;
+          }).join('')}</div>
+        </div>`
+      : '';
+    const statusText = anchor
+      ? t('m28_loopAnchorActive')
+          .replace('{label}', anchor.label)
+          .replace('{t}', label(anchor.tick))
+          .replace('{n}', String(loops))
+      : t('m28_loopAnchorNone');
+    const saveBtnLabel = anchor ? t('m28_loopUpdateAnchorBtn') : t('m28_loopSetAnchorBtn');
+
+    return `<div class="m28-anchor-title">${anchor ? '★' : '📌'} ${esc(t('m28_loopAnchorTitle'))}</div>
+      <div class="m28-anchor-status">${esc(statusText)}</div>
+      ${loopMilestonesHtml}
+      <div class="m28-anchor-time-row">
+        <label class="m28-anchor-time-field">
+          <span>${esc(t('m28_loopAnchorTimeLabel'))}</span>
+          <input type="text" class="text_pole m28-anchor-time" value="${esc(initialTickVal)}" placeholder="${esc(t('leapToPh'))}"${disableSet ? ' disabled' : ''}>
+        </label>
+        <button type="button" class="menu_button m28-pin-now-btn" data-m28-act="set-anchor-now"${disableSet ? ' disabled' : ''}>📌 ${esc(t('m28_loopPinNowBtn'))}</button>
+      </div>
+      <div class="m28-anchor-time-check canon-hint"></div>
+      <div class="m28-anchor-controls">
+        <input type="text" class="text_pole m28-anchor-label" value="${esc(initialLabelVal)}" placeholder="${esc(t('m28_loopAnchorLabelPh'))}"${disableSet ? ' disabled' : ''}>
+        <button type="button" class="menu_button m28-set-anchor-btn" data-m28-act="set-anchor"${disableSet ? ' disabled' : ''}>📌 ${esc(saveBtnLabel)}</button>
+      </div>`;
+  };
+
+  let currentAnchor = summary.saveAnchor;
+  let currentTrialStubs = summary.trialStubs;
+  const hasAnchorInitial = Boolean(currentAnchor);
+  const canTriggerLoopInitial = Boolean(currentAnchor && currentAnchor.tick < now);
+  const deadlockInitial = Boolean(currentAnchor && currentAnchor.tick >= now);
+
+  const hasLeapPrefill = typeof prefill?.final === 'number' || typeof prefill?.description === 'string';
+  const heading = prefill?.title ?? t(hasLeapPrefill ? 'leapNextTitle' : 'leapTitle');
   const el = modal(`<h3>${esc(heading)}</h3>
-    <div>${t('leapNow')}: <b>${esc(label(now))}</b></div>
+    <div class="m28-leap-tabs" role="tablist" aria-label="${esc(heading)}">
+      <button type="button" class="m28-leap-tab${initialTab === 'future' ? ' is-active' : ''}" role="tab" data-m28-tab="future" aria-selected="${initialTab === 'future'}">⏩ ${esc(t('m28_tabFuture'))}</button>
+      <button type="button" class="m28-leap-tab${initialTab === 'rewind' ? ' is-active' : ''}" role="tab" data-m28-tab="rewind" aria-selected="${initialTab === 'rewind'}">⏪ ${esc(t('m28_tabRewind'))}</button>
+      <button type="button" class="m28-leap-tab${initialTab === 'loop' ? ' is-active' : ''}" role="tab" data-m28-tab="loop" aria-selected="${initialTab === 'loop'}">↻ ${esc(t('m28_tabLoop'))}</button>
+    </div>
+    <div class="m28-leap-now">${t('leapNow')}: <b>${esc(label(now))}</b></div>
     ${dockHtml}
-    <label>${t('leapTo')} <input class="text_pole canon-leap-to" value="${esc(label(prefill?.final ?? now))}" placeholder="${esc(t('leapToPh'))}"></label>
-    <div class="canon-leap-check canon-hint"></div>
-    <div class="canon-leap-chapters"></div>
-    <label>${t('leapDesc')} <textarea class="text_pole canon-leap-desc" rows="5" placeholder="${esc(t('leapDescPh'))}">${esc(prefill?.description || '')}</textarea></label>
-    <div class="canon-hint">${esc(t('leapHint'))}</div>
-    <div class="canon-row"><button class="menu_button canon-leap-ok" disabled>${t('leapInsert')}</button><button class="menu_button" data-close>${t('close')}</button></div>`);
+    <label data-m28-pane="future"${futureHidden}>${t('leapTo')} <input class="text_pole canon-leap-to" value="${esc(label(prefill?.final ?? now))}" placeholder="${esc(t('leapToPh'))}"></label>
+    <div class="m28-leap-pane" data-m28-pane="future"${futureHidden}>
+      <div class="canon-leap-check canon-hint"></div>
+      <div class="canon-leap-chapters"></div>
+      <div class="m28-mode-grid" role="group" aria-label="${esc(t('m28_tabFuture'))}">
+        <button type="button" class="m28-mode-card is-selected" data-future-mode="normal" aria-pressed="true">
+          <strong>${esc(t('m28_futureModeNormal'))}</strong>
+          <small>${esc(t('m28_futureModeNormalDesc'))}</small>
+        </button>
+        <button type="button" class="m28-mode-card" data-future-mode="absence_jump" aria-pressed="false">
+          <strong>⚡ ${esc(t('m28_futureModeJump'))}</strong>
+          <small>${esc(t('m28_futureModeJumpDesc'))}</small>
+        </button>
+      </div>
+      ${renderTravelersBox('future', { hidden: true })}
+      <label>${t('leapDesc')} <textarea class="text_pole canon-leap-desc" rows="4" placeholder="${esc(t('leapDescPh'))}">${esc(prefill?.description || '')}</textarea></label>
+      <div class="canon-hint">${esc(t('leapHint'))}</div>
+    </div>
+    <div class="m28-leap-pane" data-m28-pane="rewind"${rewindHidden}>
+      ${excursionBannerHtml}
+      ${milestonesHtml}
+      <label>${esc(t('m28_rewindTargetLabel'))} <input type="text" class="text_pole m28-rewind-to" value="${esc(defaultRewindMilestone ? label(defaultRewindMilestone.tick) : '')}" placeholder="${esc(t('leapToPh'))}"></label>
+      <div class="m28-rewind-check canon-hint"></div>
+      <div class="m28-mode-grid" role="group" aria-label="${esc(t('m28_tabRewind'))}">
+        <button type="button" class="m28-mode-card is-selected" data-rewind-mode="fork_ghost" aria-pressed="true">
+          <strong>${esc(t('m28_rewindModeFork'))}</strong>
+          <small>${esc(t('m28_rewindModeForkDesc'))}</small>
+        </button>
+        <button type="button" class="m28-mode-card" data-rewind-mode="past_excursion" aria-pressed="false">
+          <strong>${esc(t('m28_rewindModeExcursion'))}</strong>
+          <small>${esc(t('m28_rewindModeExcursionDesc'))}</small>
+        </button>
+      </div>
+      ${renderTravelersBox('rewind')}
+      <label>${esc(t('m28_rewindSummaryLabel'))} <input type="text" class="text_pole m28-rewind-summary" placeholder="${esc(t('m28_rewindSummaryPh'))}"></label>
+    </div>
+    <div class="m28-leap-pane" data-m28-pane="loop"${loopHidden}>
+      <div class="m28-anchor-card${hasAnchorInitial ? '' : ' m28-anchor-empty'}" data-m28-anchor-card>${renderAnchorCardHtml(currentAnchor, currentTrialStubs)}</div>
+      <div class="m28-loop-deadlock-warn" data-m28-loop-deadlock role="alert"${deadlockInitial ? '' : ' hidden'}>⚠️ ${esc(t('m28_loopSameTimeDeadlock'))}</div>
+      <label>${esc(t('m28_loopCauseLabel'))} <input type="text" class="text_pole m28-loop-cause" placeholder="${esc(t('m28_loopCausePh'))}"${canTriggerLoopInitial ? '' : ' disabled'}></label>
+      <label>${esc(t('m28_loopIntelLabel'))} <input type="text" class="text_pole m28-loop-intel" placeholder="${esc(t('m28_loopIntelPh'))}"${canTriggerLoopInitial ? '' : ' disabled'}></label>
+      ${renderTravelersBox('loop', { presetIds: currentAnchor?.travelerEntityIds })}
+      <div class="canon-hint m28-loop-safe-hint">${esc(t('m28_loopSafeHint'))}</div>
+    </div>
+    <div class="canon-row">
+      <button type="button" class="menu_button canon-leap-ok" data-m28-pane="future"${futureHidden} disabled>${t('leapInsert')}</button>
+      <button type="button" class="menu_button m28-rewind-ok" data-m28-pane="rewind"${rewindHidden} disabled>⏪ ${esc(t('m28_rewindSubmit'))}</button>
+      <button type="button" class="menu_button m28-loop-ok" data-m28-pane="loop" data-m28-act="trigger-loop"${loopHidden}${canTriggerLoopInitial ? '' : ' disabled'}>↻ ${esc(t('m28_loopTriggerBtn'))}</button>
+      <button type="button" class="menu_button" data-close>${t('close')}</button>
+    </div>`);
+
+  const span = (m: number) => { const d = Math.round(m / 1440); return d >= 730 ? `≈${Math.round(d / 365)} ${t('years')}` : d >= 60 ? `≈${Math.round(d / 30)} ${t('months')}` : d >= 1 ? `${d} ${t('days')}` : `${Math.round(m / 60)} ${t('hours')}`; };
+
+  // Tab switching
+  const tabBtns = Array.from(el.querySelectorAll<HTMLButtonElement>('[data-m28-tab]'));
+  const paneNodes = Array.from(el.querySelectorAll<HTMLElement>('[data-m28-pane]'));
+  const switchTab = (next: LeapDialogTab) => {
+    for (const btn of tabBtns) {
+      const on = btn.dataset.m28Tab === next;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    }
+    for (const node of paneNodes) {
+      node.hidden = node.dataset.m28Pane !== next;
+    }
+  };
+  for (const btn of tabBtns) {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.m28Tab;
+      if (next === 'future' || next === 'rewind' || next === 'loop') switchTab(next);
+    });
+  }
+
+  // Traveler pickers (shared across all 3 tabs)
+  const selectedTravelerIds = (group: 'future' | 'rewind' | 'loop'): string[] =>
+    Array.from(el.querySelectorAll<HTMLInputElement>(`.m28-traveler-cb[data-traveler-cb="${group}"]`))
+      .filter((cb) => cb.checked)
+      .map((cb) => cb.value)
+      .filter(Boolean);
+  const syncTravelerGroup = (group: 'future' | 'rewind' | 'loop') => {
+    const cbs = Array.from(el.querySelectorAll<HTMLInputElement>(`.m28-traveler-cb[data-traveler-cb="${group}"]`));
+    let count = 0;
+    for (const cb of cbs) {
+      if (cb.checked) count++;
+      cb.closest('.m28-traveler-chip')?.classList.toggle('is-checked', cb.checked);
+    }
+    const badge = el.querySelector<HTMLElement>(`[data-traveler-badge="${group}"]`);
+    if (badge) {
+      const isTeam = count >= 2;
+      badge.classList.toggle('is-team', isTeam);
+      badge.textContent = isTeam
+        ? t('m28_travelersTeamBadge').replace('{n}', String(count))
+        : t('m28_travelersSoloBadge');
+    }
+  };
+  for (const cb of Array.from(el.querySelectorAll<HTMLInputElement>('.m28-traveler-cb'))) {
+    cb.addEventListener('change', () => {
+      const group = cb.dataset.travelerCb;
+      if (group === 'future' || group === 'rewind' || group === 'loop') syncTravelerGroup(group);
+    });
+  }
+
+  // --- Tab 1: Future leap & direct absence jump ---
   const to = el.querySelector('.canon-leap-to') as HTMLInputElement;
   const check = el.querySelector('.canon-leap-check') as HTMLElement;
   const ok = el.querySelector('.canon-leap-ok') as HTMLButtonElement;
-  const span = (m: number) => { const d = Math.round(m / 1440); return d >= 730 ? `≈${Math.round(d / 365)} ${t('years')}` : d >= 60 ? `≈${Math.round(d / 30)} ${t('months')}` : d >= 1 ? `${d} ${t('days')}` : `${Math.round(m / 60)} ${t('hours')}`; };
   const chEl = el.querySelector('.canon-leap-chapters') as HTMLElement;
+  const futureTravelersBox = el.querySelector<HTMLElement>('[data-traveler-group="future"]');
+  const futureModeCards = Array.from(el.querySelectorAll<HTMLButtonElement>('[data-future-mode]'));
+  let futureMode: LeapMode = 'normal';
   let chapters: { to: number; after: string | null }[] = [];
   const split = () => !!(el.querySelector('.canon-leap-split') as HTMLInputElement | null)?.checked;
+  const setFutureMode = (next: LeapMode) => {
+    futureMode = next;
+    for (const card of futureModeCards) {
+      const on = card.dataset.futureMode === next;
+      card.classList.toggle('is-selected', on);
+      card.setAttribute('aria-pressed', String(on));
+    }
+    if (futureTravelersBox) futureTravelersBox.hidden = next !== 'absence_jump';
+  };
+  for (const card of futureModeCards) {
+    card.addEventListener('click', () => {
+      setFutureMode(card.dataset.futureMode === 'absence_jump' ? 'absence_jump' : 'normal');
+    });
+  }
   const syncDockChips = (tick: number | null) => {
     for (const chip of Array.from(el.querySelectorAll<HTMLButtonElement>('.canon-dock-chip'))) {
       const on = tick !== null && Number(chip.dataset.dockTick) === tick;
@@ -1693,7 +1981,16 @@ export function openLeapDialog(prefill?: { final: number; description: string; t
     const box = document.getElementById('send_textarea') as HTMLTextAreaElement | null;
     const final = parseLeapTime(to.value, origin);
     if (final === null || final <= now) return;
-    const head = chapters.length > 1 && split() ? `{{time_leap:${label(chapters[0].to)} → ${label(final)}}}` : `{{time_leap:${to.value.trim()}}}`;
+    const useSplit = chapters.length > 1 && split();
+    const targetStr = useSplit ? label(chapters[0].to) : to.value.trim();
+    const finalStr = useSplit ? label(final) : undefined;
+    const travelerEntityIds = futureMode === 'absence_jump' ? selectedTravelerIds('future') : undefined;
+    const head = formatLeapTag({
+      target: targetStr,
+      ...(finalStr ? { final: finalStr } : {}),
+      mode: futureMode,
+      ...(travelerEntityIds?.length ? { travelerEntityIds } : {}),
+    });
     const text = `${head}${desc ? '\n' + desc : ''}`;
     if (box) {
       // a directive already in the box is replaced; the rest of what is there is kept after the description
@@ -1723,6 +2020,285 @@ export function openLeapDialog(prefill?: { final: number; description: string; t
     });
   }
   ok.addEventListener('click', insertDirectiveAndClose);
+
+  // --- Tab 2: Past rewind & excursion ---
+  const rewindTo = el.querySelector('.m28-rewind-to') as HTMLInputElement;
+  const rewindCheck = el.querySelector('.m28-rewind-check') as HTMLElement;
+  const rewindOk = el.querySelector('.m28-rewind-ok') as HTMLButtonElement;
+  const rewindSummaryInput = el.querySelector('.m28-rewind-summary') as HTMLInputElement;
+  const rewindModeCards = Array.from(el.querySelectorAll<HTMLButtonElement>('[data-rewind-mode]'));
+  const milestoneChips = Array.from(el.querySelectorAll<HTMLButtonElement>('.m28-milestone-chip'));
+  let rewindMode: 'fork_ghost' | 'past_excursion' = 'fork_ghost';
+  let selectedAnchorMessageId: string | null | undefined = defaultRewindMilestone
+    ? (defaultRewindMilestone.messageId ?? (defaultRewindMilestone.kind === 'start' ? null : undefined))
+    : undefined;
+  const syncMilestoneChips = (tick: number | null) => {
+    for (const chip of milestoneChips) {
+      const on = tick !== null && Number(chip.dataset.milestoneTick) === tick;
+      chip.classList.toggle('is-selected', on);
+      chip.setAttribute('aria-pressed', String(on));
+    }
+  };
+  const updateRewind = () => {
+    const raw = rewindTo.value.trim();
+    const tick = raw ? parseLeapTime(raw, origin) : null;
+    let bad = '';
+    if (rewindMode === 'past_excursion' && activeExcursion) {
+      bad = isEn ? 'End the current past visit before starting another.' : '请先结束当前过去游历，再开启新的游历。';
+    } else if (!raw) {
+      bad = isEn ? 'Pick a past milestone or enter a past time.' : '请点选历史节点或输入要回到的过往时刻。';
+    } else if (tick === null) {
+      bad = t('leapBad');
+    } else if (tick > now) {
+      bad = isEn ? 'Target time cannot be after the current story time.' : '回溯目标时刻不能晚于当前故事时间。';
+    }
+    const delta = tick !== null ? Math.max(0, now - tick) : 0;
+    rewindCheck.textContent = bad || (delta > 0
+      ? `← ${formatTick(tick!, origin)} · -${span(delta)}`
+      : `← ${formatTick(tick!, origin)}`);
+    rewindCheck.classList.toggle('err', !!bad);
+    rewindOk.disabled = !!bad || typeof E.rewindTimeline !== 'function';
+    syncMilestoneChips(bad ? null : tick);
+  };
+  for (const card of rewindModeCards) {
+    card.addEventListener('click', () => {
+      rewindMode = card.dataset.rewindMode === 'past_excursion' ? 'past_excursion' : 'fork_ghost';
+      for (const c of rewindModeCards) {
+        const on = c.dataset.rewindMode === rewindMode;
+        c.classList.toggle('is-selected', on);
+        c.setAttribute('aria-pressed', String(on));
+      }
+      updateRewind();
+    });
+  }
+  for (const chip of milestoneChips) {
+    chip.addEventListener('click', () => {
+      const tick = Number(chip.dataset.milestoneTick);
+      if (!Number.isFinite(tick)) return;
+      rewindTo.value = label(tick);
+      const msg = chip.dataset.milestoneMsg || '';
+      selectedAnchorMessageId = msg ? msg : (chip.dataset.milestoneKind === 'start' ? null : undefined);
+      updateRewind();
+    });
+  }
+  rewindTo.addEventListener('input', () => {
+    selectedAnchorMessageId = undefined;
+    updateRewind();
+  });
+  updateRewind();
+
+  const exitExcBtn = el.querySelector<HTMLButtonElement>('[data-m28-act="exit-excursion"]');
+  exitExcBtn?.addEventListener('click', () => {
+    if (typeof E.exitPastExcursion !== 'function') return;
+    exitExcBtn.disabled = true;
+    void E.exitPastExcursion()
+      .then(() => {
+        toast('info', isEn ? 'Ended past visit and returned to the main timeline.' : '已结束过去游历，顺利归返主时间线。');
+        graphPanel?.refresh?.();
+        refreshUi();
+        el.remove();
+      })
+      .catch((err) => {
+        exitExcBtn.disabled = false;
+        reportError('exit-excursion', err);
+      });
+  });
+
+  rewindOk.addEventListener('click', () => {
+    if (typeof E.rewindTimeline !== 'function') return;
+    const tick = parseLeapTime(rewindTo.value, origin);
+    if (tick === null || tick > now) return;
+    if (rewindMode === 'past_excursion' && activeExcursion) return;
+    const sumText = rewindSummaryInput.value.trim();
+    const travelers = selectedTravelerIds('rewind');
+    rewindOk.disabled = true;
+    void E.rewindTimeline({
+      targetTick: tick,
+      mode: rewindMode,
+      ...(sumText ? { summary: sumText } : {}),
+      travelerEntityIds: travelers,
+      ...(selectedAnchorMessageId !== undefined ? { anchorMessageId: selectedAnchorMessageId } : {}),
+    })
+      .then(() => {
+        const msg = rewindMode === 'fork_ghost'
+          ? (isEn
+            ? `Rewound to ${label(tick)}. The abandoned stretch is archived as a read-only past branch.`
+            : `已回溯至 ${label(tick)}，旧线经过已收进只读残影档案，穿越者已携记忆抵达。`)
+          : (isEn
+            ? `Started past visit at ${label(tick)}. Your main timeline is safely preserved.`
+            : `已前往 ${label(tick)} 开启过去游历，主时间线进度已安全保留。`);
+        toast('info', msg);
+        graphPanel?.refresh?.();
+        refreshUi();
+        el.remove();
+      })
+      .catch((err) => {
+        rewindOk.disabled = false;
+        reportError('rewind-timeline', err);
+      });
+  });
+
+  // --- Tab 3: Safe save anchor & death loop ---
+  const anchorCardEl = el.querySelector('[data-m28-anchor-card]') as HTMLElement;
+  const deadlockWarnEl = el.querySelector('[data-m28-loop-deadlock]') as HTMLElement | null;
+  const loopCauseInput = el.querySelector('.m28-loop-cause') as HTMLInputElement;
+  const loopIntelInput = el.querySelector('.m28-loop-intel') as HTMLInputElement;
+  const loopOkBtn = el.querySelector('.m28-loop-ok') as HTMLButtonElement;
+  let selectedLoopAnchorMsgId: string | null | undefined = currentAnchor
+    ? currentAnchor.anchorMessageId
+    : defaultLoopMilestone
+      ? (defaultLoopMilestone.messageId ?? (defaultLoopMilestone.kind === 'start' ? null : undefined))
+      : undefined;
+
+  const syncLoopTriggerGate = () => {
+    const hasAnchor = Boolean(currentAnchor);
+    const isSameTimeDeadlock = Boolean(currentAnchor && currentAnchor.tick >= now);
+    const canTrigger = hasAnchor && !isSameTimeDeadlock && typeof E.triggerDeathLoop === 'function';
+    if (deadlockWarnEl) deadlockWarnEl.hidden = !isSameTimeDeadlock;
+    loopCauseInput.disabled = !canTrigger;
+    loopIntelInput.disabled = !canTrigger;
+    loopOkBtn.disabled = !canTrigger;
+  };
+
+  const saveAnchorWithOptions = (
+    optsToSave: { tick: number; label: string; anchorMessageId?: string | null },
+    busyBtn?: HTMLButtonElement | null,
+  ) => {
+    if (typeof E.setSaveAnchor !== 'function') return;
+    const travelers = selectedTravelerIds('loop');
+    if (busyBtn) busyBtn.disabled = true;
+    void E.setSaveAnchor({
+      ...(optsToSave.label ? { label: optsToSave.label } : {}),
+      tick: optsToSave.tick,
+      ...(optsToSave.anchorMessageId !== undefined ? { anchorMessageId: optsToSave.anchorMessageId } : {}),
+      travelerEntityIds: travelers,
+    })
+      .then((saved) => {
+        currentAnchor = saved;
+        selectedLoopAnchorMsgId = saved.anchorMessageId;
+        const fresh = safeTemporalSummary();
+        currentTrialStubs = fresh.trialStubs;
+        anchorCardEl.classList.remove('m28-anchor-empty');
+        anchorCardEl.innerHTML = renderAnchorCardHtml(currentAnchor, currentTrialStubs);
+        bindAnchorCardControls();
+        syncLoopTriggerGate();
+        toast('info', isEn
+          ? `Safe checkpoint saved: ${saved.label} (${label(saved.tick)}).`
+          : `已设安全存档点：${saved.label}（${label(saved.tick)}）。`);
+        graphPanel?.refresh?.();
+        refreshUi();
+      })
+      .catch((err) => {
+        if (busyBtn) busyBtn.disabled = false;
+        reportError('set-save-anchor', err);
+      });
+  };
+
+  const bindAnchorCardControls = () => {
+    const timeInput = anchorCardEl.querySelector<HTMLInputElement>('.m28-anchor-time');
+    const timeCheck = anchorCardEl.querySelector<HTMLElement>('.m28-anchor-time-check');
+    const lblInput = anchorCardEl.querySelector<HTMLInputElement>('.m28-anchor-label');
+    const setBtn = anchorCardEl.querySelector<HTMLButtonElement>('[data-m28-act="set-anchor"]');
+    const pinNowBtn = anchorCardEl.querySelector<HTMLButtonElement>('[data-m28-act="set-anchor-now"]');
+    const loopChips = Array.from(anchorCardEl.querySelectorAll<HTMLButtonElement>('.m28-loop-milestone-chip'));
+
+    const syncLoopChips = (tick: number | null) => {
+      for (const chip of loopChips) {
+        const on = tick !== null && Number(chip.dataset.loopMilestoneTick) === tick;
+        chip.classList.toggle('is-selected', on);
+        chip.setAttribute('aria-pressed', String(on));
+      }
+    };
+
+    const validateAnchorTime = () => {
+      if (!timeInput || !timeCheck || !setBtn) return;
+      const raw = timeInput.value.trim();
+      const tick = raw ? parseLeapTime(raw, origin) : null;
+      let bad = '';
+      if (activeExcursion) {
+        bad = isEn ? 'Exit the active past visit before updating the main anchor.' : '当前处于过去游历中，请先返回主时间线再修改存档点。';
+      } else if (!raw) {
+        bad = isEn ? 'Pick a historical milestone or enter a checkpoint time.' : '请点选历史节点或输入存档点时刻。';
+      } else if (tick === null) {
+        bad = t('leapBad');
+      } else if (tick > now) {
+        bad = isEn ? 'Checkpoint time cannot be later than current story time.' : '安全存档点时刻不能晚于当前故事时间。';
+      }
+      const delta = tick !== null ? Math.max(0, now - tick) : 0;
+      timeCheck.textContent = bad || (delta > 0
+        ? (isEn ? `✓ ${formatTick(tick!, origin)} · ${span(delta)} earlier (ready for immediate death loop)` : `✓ ${formatTick(tick!, origin)} · 距今 ${span(delta)}（保存后可立即回归）`)
+        : (isEn ? `✓ ${formatTick(tick!, origin)} · current moment (play forward before looping)` : `✓ ${formatTick(tick!, origin)} · 此刻（适合开战前插旗，推进后再回归）`));
+      timeCheck.classList.toggle('err', !!bad);
+      setBtn.disabled = !!bad || typeof E.setSaveAnchor !== 'function';
+      syncLoopChips(bad ? null : tick);
+    };
+
+    for (const chip of loopChips) {
+      chip.addEventListener('click', () => {
+        const tick = Number(chip.dataset.loopMilestoneTick);
+        if (!Number.isFinite(tick) || !timeInput) return;
+        timeInput.value = label(tick);
+        const msg = chip.dataset.loopMilestoneMsg || '';
+        selectedLoopAnchorMsgId = msg ? msg : (chip.dataset.loopMilestoneKind === 'start' ? null : undefined);
+        const mTitle = chip.dataset.loopMilestoneTitle || '';
+        if (lblInput && mTitle) lblInput.value = mTitle;
+        validateAnchorTime();
+      });
+    }
+
+    timeInput?.addEventListener('input', () => {
+      selectedLoopAnchorMsgId = undefined;
+      validateAnchorTime();
+    });
+
+    setBtn?.addEventListener('click', () => {
+      if (!timeInput) return;
+      const tick = parseLeapTime(timeInput.value.trim(), origin);
+      if (tick === null || tick > now) return;
+      const lbl = lblInput?.value.trim() || '';
+      saveAnchorWithOptions({
+        tick,
+        label: lbl,
+        ...(selectedLoopAnchorMsgId !== undefined ? { anchorMessageId: selectedLoopAnchorMsgId } : {}),
+      }, setBtn);
+    });
+
+    pinNowBtn?.addEventListener('click', () => {
+      const lbl = lblInput?.value.trim() || '';
+      selectedLoopAnchorMsgId = undefined;
+      saveAnchorWithOptions({ tick: now, label: lbl }, pinNowBtn);
+    });
+
+    validateAnchorTime();
+  };
+  bindAnchorCardControls();
+  syncLoopTriggerGate();
+
+  loopOkBtn.addEventListener('click', () => {
+    if (!currentAnchor || currentAnchor.tick >= now || typeof E.triggerDeathLoop !== 'function') return;
+    const cause = loopCauseInput.value.trim();
+    const intelGained = loopIntelInput.value.trim();
+    const travelers = selectedTravelerIds('loop');
+    const anchorLabel = currentAnchor.label;
+    loopOkBtn.disabled = true;
+    void E.triggerDeathLoop({
+      ...(cause ? { cause } : {}),
+      ...(intelGained ? { intelGained } : {}),
+      travelerEntityIds: travelers,
+    })
+      .then((stub) => {
+        toast('info', isEn
+          ? `Death loop #${stub.attemptNo} complete: rewound to "${anchorLabel}" with memories preserved.`
+          : `已触发第 ${stub.attemptNo} 次死亡回归，世界已退回「${anchorLabel}」，记忆与破局情报已带回。`);
+        graphPanel?.refresh?.();
+        refreshUi();
+        el.remove();
+      })
+      .catch((err) => {
+        loopOkBtn.disabled = false;
+        reportError('trigger-death-loop', err);
+      });
+  });
 }
 
 /** " · $0.0352" when the provider reported what the turn cost ("+" when some calls reported nothing). */
@@ -1815,6 +2391,35 @@ function renderStatus() {
     const now=E.storyNow()??E.current.replay.state.clock.lo;
     const clockText=formatTick(now,camp.binding.originDate).split(' ').slice(0,2).join(' ');
     quickPills+=`<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="打开世界线">${symbol('clock')}<span>${esc(clockText)}</span></button>`;
+    const tempState = safeTemporalState();
+    const activeExcursion = tempState?.activeExcursion ?? null;
+    const trialCount = tempState?.trialStubs?.length ?? 0;
+    const saveAnchor = tempState?.saveAnchor ?? null;
+    if (activeExcursion || trialCount > 0 || saveAnchor) {
+      let pillClass = 'ce-temporal-pill';
+      let pillText = '';
+      let pillTitle = '';
+      let pillTab: 'rewind' | 'loop' = 'loop';
+      if (activeExcursion) {
+        const excTime = formatTick(activeExcursion.currentLocalTick ?? activeExcursion.targetTick, camp.binding.originDate).replace(/ \(D-?\d+\)$/, '');
+        pillClass += ' is-excursion';
+        pillText = `🌀 ${t('m28_statusExcursionPill').replace('{t}', excTime)}`;
+        pillTitle = activeExcursion.label || pillText;
+        pillTab = 'rewind';
+      } else if (trialCount > 0) {
+        pillClass += ' is-loop';
+        pillText = `↻ ${t('m28_statusLoopPill').replace('{n}', String(trialCount))}`;
+        pillTitle = saveAnchor ? `${saveAnchor.label} · ${pillText}` : pillText;
+        pillTab = 'loop';
+      } else if (saveAnchor) {
+        const rawLabel = saveAnchor.label || formatTick(saveAnchor.tick, camp.binding.originDate).replace(/ \(D-?\d+\)$/, '');
+        const shortAnchor = [...rawLabel].length > 10 ? [...rawLabel].slice(0, 9).join('') + '…' : rawLabel;
+        pillText = `⚓ ${t('m28_statusAnchorPill').replace('{label}', shortAnchor)}`;
+        pillTitle = `${rawLabel} · ${formatTick(saveAnchor.tick, camp.binding.originDate)}`;
+        pillTab = 'loop';
+      }
+      quickPills += `<button type="button" class="${pillClass}" data-act="temporal-pill" data-temporal-tab="${pillTab}" title="${esc(pillTitle)}"><span>${esc(pillText)}</span></button>`;
+    }
     if(camp.originalOrder){
       const prog=E.originalProgress();
       const nextIdx=prog&&prog.at<camp.originalOrder.ids.length?prog.at:-1;
@@ -3990,7 +4595,7 @@ export function refreshUi() {
   // a proposal that waits for the player is put in front of them
   if (E.copilot.phase === 'pending' && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) { copilotShown = E.copilot.proposal?.id || ''; showCopilot(); }
   renderCopilot();
-  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })(); const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ''}:${(() => { try { return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0; } catch { return 0; } })()}` : ''; graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}`); }
+  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })(); const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ''}:${(() => { try { return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0; } catch { return 0; } })()}` : ''; const tempRev = (() => { try { return temporalStateSignature(E.temporalState?.()); } catch { return ''; } })(); graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}${tempRev ? `|${tempRev}` : ''}`); }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);
     for (const n of E.notices.slice(-fresh)) {

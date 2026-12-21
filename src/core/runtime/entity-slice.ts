@@ -14,8 +14,17 @@ import type {
   PackEntity,
 } from '../domain/types';
 import type { LoadedPack } from '../domain/pack';
+import { normalizeName } from '../domain/pack';
 import type { Checkpoint, Disposition, OrgGrowthEntry, Transition, WorldState } from '../domain/reducer';
 import { factAt, factKey } from '../domain/reducer';
+import {
+  isRecordFogVeiled,
+  isTravelerEntity,
+  type TemporalState,
+  type TravelerAssetItem,
+  type TravelerMemoryEntry,
+} from '../domain/time-travel';
+import { parseWorldPrefix, worldKeyOfId } from '../domain/world-convergence-keys';
 import type { AspectsNow } from '../domain/aspects';
 import type { NameNow } from '../domain/names';
 import type { WorldIndex } from '../domain/world-query';
@@ -106,10 +115,20 @@ export interface EntityAssetDebt {
   terms?: string;
 }
 
+export interface CarriedHolding extends Holding {
+  readonly temporalSource?: 'carried';
+  readonly carriedFromTick?: number;
+}
+
+export interface CarriedPurse extends Purse {
+  readonly temporalSource?: 'carried';
+  readonly carriedFromTick?: number;
+}
+
 export interface EntityAssetSlice {
-  accounts: Purse[];
+  accounts: CarriedPurse[];
   accountsRedacted: boolean;
-  items: Holding[];
+  items: CarriedHolding[];
   debts: EntityAssetDebt[];
   holds: Hold[];
   propertyCount: number;
@@ -133,6 +152,8 @@ export interface SliceAssetsInput {
   cp: SliceCheckpoint;
   allowedEntityIds?: ReadonlySet<Id> | null;
   nameOf?: (id: Id) => string;
+  /** Optional pre-projected domain slice for overlaying M28 traveler carried items/purses without modifying assets.ts. */
+  domainSlice?: Pick<DomainEntitySlice, 'isTimeTraveler' | 'carriedFromTick' | 'carriedItems'> | null;
 }
 
 export interface EntityOrganizationSnapshot extends DomainOrganizationSlice {
@@ -170,6 +191,11 @@ export interface EntitySnapshot {
   organization: EntityOrganizationSnapshot | null;
   occurrences: DomainOccurrenceSlice[];
   assets: EntityAssetSlice | null;
+  /** M28 temporal navigation traveler overlay metadata (passed through from DomainEntitySlice; omitted for native entities). */
+  isTimeTraveler?: boolean;
+  carriedFromTick?: number;
+  carriedMemories?: TravelerMemoryEntry[];
+  carriedItems?: TravelerAssetItem[];
 }
 
 export type EntitySnapshotDiff = EntityTimelineSnapshotDiff;
@@ -269,9 +295,85 @@ function recordKeyOf(messageId: string, variantId: string, contentHash: string):
   return `${messageId}|${variantId}|${contentHash}`;
 }
 
+function isTemporalResetRec(r: LedgerRecord): boolean {
+  return r.kind === 'timeline_reset'
+    || r.kind === 'loop_reset'
+    || r.temporal?.kind === 'timeline_reset'
+    || r.temporal?.kind === 'loop_reset';
+}
+
+function resetTargetTickOf(r: LedgerRecord): number {
+  const tp = r.temporal;
+  if (tp?.kind === 'timeline_reset' && typeof tp.targetTick === 'number' && Number.isFinite(tp.targetTick)) {
+    return tp.targetTick;
+  }
+  if (tp?.kind === 'loop_reset' && typeof tp.targetTick === 'number' && Number.isFinite(tp.targetTick)) {
+    return tp.targetTick;
+  }
+  return Math.max(r.storyTime.lo, r.storyTime.hi);
+}
+
+function recordWorldKey(rec: LedgerRecord): string {
+  if (rec.temporal && 'worldKey' in rec.temporal && typeof rec.temporal.worldKey === 'string' && rec.temporal.worldKey.trim()) {
+    return rec.temporal.worldKey.trim();
+  }
+  if (rec.packEventId) return worldKeyOfId(rec.packEventId);
+  for (const occ of rec.occurrences || []) {
+    if (occ.packEventId) return worldKeyOfId(occ.packEventId);
+    for (const id of [...occ.locations, ...occ.actors, ...occ.affected]) {
+      const parsed = parseWorldPrefix(id);
+      if (parsed) return parsed.synthetic ? 'cross' : parsed.worldKey;
+    }
+  }
+  for (const d of rec.factsSetOrUnset || []) {
+    const parsed = parseWorldPrefix(d.entity_id);
+    if (parsed) return parsed.synthetic ? 'cross' : parsed.worldKey;
+  }
+  for (const og of rec.orgGrowth || []) {
+    const parsed = parseWorldPrefix(og.orgId);
+    if (parsed) return parsed.synthetic ? 'cross' : parsed.worldKey;
+  }
+  for (const re of rec.runtimeEntities || []) {
+    const parsed = parseWorldPrefix(re.id);
+    if (parsed) return parsed.synthetic ? 'cross' : parsed.worldKey;
+  }
+  return 'main';
+}
+
+function occurrenceWorldKeyArg(occ: { packEventId?: Id; locations: Id[]; actors: Id[]; affected: Id[] }): string | undefined {
+  if (occ.packEventId) {
+    const wk = worldKeyOfId(occ.packEventId);
+    return wk === 'cross' ? undefined : wk;
+  }
+  for (const id of [...occ.locations, ...occ.actors, ...occ.affected]) {
+    const parsed = parseWorldPrefix(id);
+    if (parsed) return parsed.synthetic ? undefined : parsed.worldKey;
+  }
+  return 'main';
+}
+
+function isLedgerRecordFogVeiled(state: WorldState, rec: LedgerRecord): boolean {
+  const temporal = state.temporal;
+  if (!temporal || !temporal.fogSegments.length) return false;
+  const wk = recordWorldKey(rec);
+  const worldArg = wk === 'cross' ? undefined : wk;
+  if (!isRecordFogVeiled(temporal, rec.recordId, rec.storyTime.lo, worldArg)) {
+    return false;
+  }
+  const altIds: string[] = [];
+  if (rec.packEventId) altIds.push(rec.packEventId);
+  for (const oid of rec.eventOccurrenceIds || []) altIds.push(oid);
+  for (const occ of rec.occurrences || []) altIds.push(occ.occurrenceId);
+  if (altIds.length > 0 && altIds.some((id) => !isRecordFogVeiled(temporal, id, rec.storyTime.lo, worldArg))) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * Build a deterministic, WeakMap-cached mapping from transcript manifest floor -> (floorTick, floorSeq, flashback).
  * - Flashback floors inherit the previous floor's (floorTick, floorSeq) so historical flashback timestamps never pull assets backward.
+ * - Temporal reset barriers (`timeline_reset` / `loop_reset`) allow `floorTick` to fall back to the new epoch's target tick instead of deadlocking at the old epoch's high watermark.
  * - Non-flashback floors take the max storyTime.hi (including time_advance) and max sequence among records committed for that floor.
  * - Empty or baseline floors monotonically inherit the previous floor's (floorTick, floorSeq).
  */
@@ -292,10 +394,12 @@ export function buildFloorClockMap(
     floorClockCache.set(state, perState);
   }
 
+  const allRecords: readonly LedgerRecord[] = replay?.ledger?.length ? replay.ledger : state.records;
+
   // Determine initial baseline tick/seq from startTick or bootstrap records
   let prevTick = typeof startTick === 'number' && Number.isFinite(startTick) ? startTick : Infinity;
   let prevSeq = 0;
-  for (const r of state.records) {
+  for (const r of allRecords) {
     if (r.kind === 'initial_bootstrap') {
       const bt = Math.max(r.storyTime.lo, r.storyTime.hi);
       if (!Number.isFinite(prevTick)) prevTick = bt;
@@ -303,7 +407,7 @@ export function buildFloorClockMap(
     }
   }
   if (!Number.isFinite(prevTick)) {
-    prevTick = state.records.length ? state.records[0].storyTime.lo : state.clock.lo;
+    prevTick = allRecords.length ? allRecords[0].storyTime.lo : state.clock.lo;
   }
 
   // Index replay.applied by (messageId, variantId, contentHash)
@@ -315,10 +419,12 @@ export function buildFloorClockMap(
     }
   }
 
-  // Index state.records by sourceRef tuple AND by commitId
+  // Index ledger records by sourceRef tuple AND by commitId
   const recsBySource = new Map<string, LedgerRecord[]>();
   const recsByCommit = new Map<string, LedgerRecord[]>();
-  for (const r of state.records) {
+  let hasAnyReset = false;
+  for (const r of allRecords) {
+    if (isTemporalResetRec(r)) hasAnyReset = true;
     if (r.commitId) {
       let cList = recsByCommit.get(r.commitId);
       if (!cList) {
@@ -338,16 +444,17 @@ export function buildFloorClockMap(
     }
   }
 
-  const entries: FloorClockEntry[] = [];
-  const byMessageId = new Map<string, FloorClockEntry>();
+  // Pre-collect per-floor records so unattributed manual reset barriers (empty sourceRefs) can also be interleaved by sequence
+  const floorRecsList: LedgerRecord[][] = new Array(manifest.length);
+  const floorFlashbacks: boolean[] = new Array(manifest.length);
+  const attributedRecIds = hasAnyReset ? new Set<string>() : null;
 
   for (let i = 0; i < manifest.length; i++) {
     const m = manifest[i];
     const k = recordKeyOf(m.messageId, m.variantId, m.contentHash);
     const interp = interpByKey.get(k);
-    const flashback = interp?.flashback === true;
+    floorFlashbacks[i] = interp?.flashback === true;
 
-    // Collect deduplicated records committed for this floor
     const floorRecs: LedgerRecord[] = [];
     const seenRecIds = new Set<string>();
     const addRecs = (list?: LedgerRecord[]) => {
@@ -356,24 +463,94 @@ export function buildFloorClockMap(
         if (seenRecIds.has(r.recordId)) continue;
         seenRecIds.add(r.recordId);
         floorRecs.push(r);
+        if (attributedRecIds) attributedRecIds.add(r.recordId);
       }
     };
     addRecs(recsBySource.get(k));
     if (interp?.commitId) addRecs(recsByCommit.get(interp.commitId));
+    if (hasAnyReset && floorRecs.length > 1) {
+      floorRecs.sort((a, b) => a.sequence - b.sequence);
+    }
+    floorRecsList[i] = floorRecs;
+  }
+
+  const unattributedResets: LedgerRecord[] =
+    hasAnyReset && attributedRecIds
+      ? allRecords
+          .filter((r) => isTemporalResetRec(r) && !attributedRecIds.has(r.recordId))
+          .sort((a, b) => a.sequence - b.sequence)
+      : [];
+  let unattrIdx = 0;
+
+  // Next non-empty floor minimum sequence lookup (only computed when unattributed reset barriers exist)
+  const nextFloorMinSeq: Array<number | undefined> | null = unattributedResets.length
+    ? new Array(manifest.length)
+    : null;
+  if (nextFloorMinSeq) {
+    let runningMin: number | undefined;
+    for (let i = manifest.length - 1; i >= 0; i--) {
+      const list = floorRecsList[i];
+      if (list.length > 0) runningMin = list[0].sequence;
+      nextFloorMinSeq[i] = runningMin;
+    }
+  }
+
+  const entries: FloorClockEntry[] = [];
+  const byMessageId = new Map<string, FloorClockEntry>();
+
+  for (let i = 0; i < manifest.length; i++) {
+    const m = manifest[i];
+    const flashback = floorFlashbacks[i];
+    const floorRecs = floorRecsList[i];
+
+    // Apply any unattributed reset barrier whose sequence falls strictly between the previous floor and this floor
+    if (unattributedResets.length && unattrIdx < unattributedResets.length) {
+      const upperSeq = floorRecs.length ? floorRecs[0].sequence : nextFloorMinSeq?.[i];
+      while (unattrIdx < unattributedResets.length) {
+        const tr = unattributedResets[unattrIdx];
+        if (tr.sequence <= prevSeq) {
+          unattrIdx++;
+          continue;
+        }
+        if (upperSeq !== undefined && tr.sequence >= upperSeq) break;
+        prevTick = resetTargetTickOf(tr);
+        prevSeq = tr.sequence;
+        unattrIdx++;
+      }
+    }
 
     let floorTick = prevTick;
     let floorSeq = prevSeq;
 
-    if (!flashback && floorRecs.length > 0) {
-      let maxTick = prevTick;
-      let maxSeq = prevSeq;
-      for (const r of floorRecs) {
-        const recTick = Math.max(r.storyTime.lo, r.storyTime.hi);
-        if (recTick > maxTick) maxTick = recTick;
-        if (r.sequence > maxSeq) maxSeq = r.sequence;
+    if (floorRecs.length > 0) {
+      if (!hasAnyReset) {
+        if (!flashback) {
+          let maxTick = prevTick;
+          let maxSeq = prevSeq;
+          for (const r of floorRecs) {
+            const recTick = Math.max(r.storyTime.lo, r.storyTime.hi);
+            if (recTick > maxTick) maxTick = recTick;
+            if (r.sequence > maxSeq) maxSeq = r.sequence;
+          }
+          floorTick = maxTick;
+          floorSeq = maxSeq;
+        }
+      } else {
+        let curTick = prevTick;
+        let curSeq = prevSeq;
+        for (const r of floorRecs) {
+          if (isTemporalResetRec(r)) {
+            curTick = resetTargetTickOf(r);
+            if (r.sequence > curSeq) curSeq = r.sequence;
+          } else if (!flashback) {
+            const recTick = Math.max(r.storyTime.lo, r.storyTime.hi);
+            if (recTick > curTick) curTick = recTick;
+            if (r.sequence > curSeq) curSeq = r.sequence;
+          }
+        }
+        floorTick = curTick;
+        floorSeq = curSeq;
       }
-      floorTick = maxTick;
-      floorSeq = maxSeq;
     }
 
     prevTick = floorTick;
@@ -475,7 +652,7 @@ function floorIsAllPrivate(
     const rec = state.recordById.get(rid);
     if (!rec) continue;
     foundAny = true;
-    if (recordIsPlayerVisible(idx, state, rec, playerIds, playerId)) return false;
+    if (!isLedgerRecordFogVeiled(state, rec) && recordIsPlayerVisible(idx, state, rec, playerIds, playerId)) return false;
   }
   return foundAny;
 }
@@ -542,28 +719,213 @@ function getSlicedLedger(
   return visible;
 }
 
+function resolveTravelerCarriedForAssetSlice(
+  input: SliceAssetsInput,
+  targetNorm: Id,
+): { items: readonly TravelerAssetItem[]; carriedFromTick?: number } | null {
+  if (input.domainSlice) {
+    if (input.domainSlice.isTimeTraveler && input.domainSlice.carriedItems?.length) {
+      return {
+        items: input.domainSlice.carriedItems,
+        carriedFromTick: input.domainSlice.carriedFromTick,
+      };
+    }
+    return null;
+  }
+  const temporal = input.state.temporal;
+  if (!temporal || !temporal.travelerOverlays.size) return null;
+  const cpSeq = input.cp.seq;
+  if (cpSeq !== undefined && temporal.lastResetSeq > 0 && cpSeq < temporal.lastResetSeq) {
+    return null;
+  }
+  const overlay = temporal.travelerOverlays.get(input.entityId) ?? temporal.travelerOverlays.get(targetNorm);
+  if (!overlay?.carriedItems?.length) return null;
+  return {
+    items: overlay.carriedItems,
+    carriedFromTick: overlay.carriedFromTick,
+  };
+}
+
+function overlayTravelerCarriedIntoAssets(
+  baseOwnedAccounts: readonly Purse[],
+  baseVisibleItems: readonly Holding[],
+  carried: { items: readonly TravelerAssetItem[]; carriedFromTick?: number },
+  opts: {
+    entityId: Id;
+    spoilers: boolean;
+    isPlayerEntity: boolean;
+    effectivePlayer: Id | null;
+    isPlayerTraveler: boolean;
+  },
+): { ownedAccounts: CarriedPurse[]; visibleItems: CarriedHolding[] } {
+  const { entityId, spoilers, isPlayerEntity, effectivePlayer, isPlayerTraveler } = opts;
+  const ownedAccounts: CarriedPurse[] = baseOwnedAccounts.map((a) => ({ ...a }));
+  const visibleItems: CarriedHolding[] = baseVisibleItems.map((x) => ({ ...x, known: [...x.known] }));
+
+  const purseIndexByKey = new Map<string, number>();
+  for (let i = 0; i < ownedAccounts.length; i++) {
+    const a = ownedAccounts[i];
+    purseIndexByKey.set(`${normalizeName(a.name)}|${normalizeName(a.currency)}`, i);
+  }
+
+  const itemIndexByName = new Map<string, number>();
+  for (let i = 0; i < visibleItems.length; i++) {
+    itemIndexByName.set(normalizeName(visibleItems[i].name), i);
+  }
+
+  const allowCarriedItems = spoilers || isPlayerEntity || isPlayerTraveler;
+  const knownIds = effectivePlayer && (isPlayerEntity || isPlayerTraveler) && effectivePlayer !== entityId
+    ? [entityId, effectivePlayer]
+    : [entityId];
+
+  let purseSeq = 0;
+  let itemSeq = 0;
+
+  for (const ci of carried.items) {
+    const cleanName = String(ci?.name || '').trim();
+    if (!cleanName) continue;
+
+    if (ci.kind === 'currency' || ci.kind === 'account') {
+      const currency = String(ci.currency || ci.unit || '').trim();
+      const rawAmt = typeof ci.amount === 'number' && Number.isFinite(ci.amount)
+        ? ci.amount
+        : (typeof ci.qty === 'number' && Number.isFinite(ci.qty) ? ci.qty : 0);
+      const carriedCents = Math.max(0, Math.round(rawAmt * 100));
+      const pKey = `${normalizeName(cleanName)}|${normalizeName(currency)}`;
+      const existingIdx = purseIndexByKey.get(pKey);
+      if (existingIdx !== undefined) {
+        const existing = ownedAccounts[existingIdx];
+        if (carriedCents > existing.cents) {
+          ownedAccounts[existingIdx] = {
+            ...existing,
+            cents: carriedCents,
+            temporalSource: 'carried',
+            ...(carried.carriedFromTick !== undefined ? { carriedFromTick: carried.carriedFromTick } : {}),
+          };
+        }
+      } else {
+        purseIndexByKey.set(pKey, ownedAccounts.length);
+        ownedAccounts.push({
+          id: `temporal_carry_purse_${entityId}_${purseSeq++}`,
+          name: cleanName,
+          owner: entityId,
+          currency,
+          cents: carriedCents,
+          temporalSource: 'carried',
+          ...(carried.carriedFromTick !== undefined ? { carriedFromTick: carried.carriedFromTick } : {}),
+        });
+      }
+      continue;
+    }
+
+    if (!allowCarriedItems) continue;
+    const carriedCount =
+      typeof ci.qty === 'number' && Number.isFinite(ci.qty) && ci.qty > 0
+        ? Math.max(1, Math.round(ci.qty))
+        : 1;
+    const iKey = normalizeName(cleanName);
+    const existingIdx = itemIndexByName.get(iKey);
+    if (existingIdx !== undefined) {
+      const existing = visibleItems[existingIdx];
+      if (carriedCount > existing.count) {
+        visibleItems[existingIdx] = {
+          ...existing,
+          count: carriedCount,
+          temporalSource: 'carried',
+          ...(carried.carriedFromTick !== undefined ? { carriedFromTick: carried.carriedFromTick } : {}),
+        };
+      }
+    } else {
+      itemIndexByName.set(iKey, visibleItems.length);
+      visibleItems.push({
+        id: `temporal_carry_item_${entityId}_${itemSeq++}`,
+        name: cleanName,
+        kind: 'item',
+        count: carriedCount,
+        owner: entityId,
+        holder: entityId,
+        location: '随身',
+        inside: '',
+        slot: '',
+        condition: ci.notes ? `${ci.notes}（回溯随身）` : '回溯随身',
+        known: knownIds,
+        unique: '',
+        temporalSource: 'carried',
+        ...(carried.carriedFromTick !== undefined ? { carriedFromTick: carried.carriedFromTick } : {}),
+      });
+    }
+  }
+
+  return { ownedAccounts, visibleItems };
+}
+
 /**
  * Temporal asset slicer over CampaignData['assetJournal'] without modifying assets.ts.
  * - Uses WeakMap floor clock map + step cache (O(1) hits when scrubbing slider between asset mutations).
  * - Strict single-entity projection (never merges across M15 alter-egos).
- * - Enforces blind-play privacy: filters all-private floors, redacts non-player account balances
- *   (accountsRedacted: true), filters items by player knowledge, and filters debts/holds by player participation/knowledge.
+ * - Overlays M28 traveler carried items/purses on top of the frozen assets.ts read model.
+ * - Enforces blind-play privacy: filters all-private/fog-veiled floors, skips abandoned-epoch floors,
+ *   redacts non-player account balances (accountsRedacted: true), filters items by player knowledge,
+ *   and filters debts/holds by player participation/knowledge.
  */
 export function sliceAssetsAt(input: SliceAssetsInput): EntityAssetSlice {
   const { manifest, assetJournal, state, replay, idx, startTick, cardBridge, spoilers, entityId, cp } = input;
-  if (!assetJournal || !assetJournal.length || !manifest.length) {
-    return emptyAssetSlice();
-  }
-
   const effectivePlayer = input.playerId ?? idx?.playerId ?? null;
   const effectiveSource = input.playerSourceId ?? (idx ? playerIdentitySource(idx) : null) ?? null;
   const playerIds = buildPlayerIdSet(idx, effectivePlayer, effectiveSource);
+  const normActor = (id: Id): Id => (idx ? canonicalEntityId(idx, id) : id);
+  const targetNorm = normActor(entityId);
+  const isPlayerEntity = playerIds.has(entityId) || playerIds.has(targetNorm);
+  const isPlayerTraveler = Boolean(effectivePlayer && state.temporal && isTravelerEntity(state.temporal, effectivePlayer, playerIds));
+  const carried = resolveTravelerCarriedForAssetSlice(input, targetNorm);
+
+  const buildCarriedOnlySlice = (): EntityAssetSlice => {
+    if (!carried) return emptyAssetSlice();
+    const overlaid = overlayTravelerCarriedIntoAssets([], [], carried, {
+      entityId,
+      spoilers,
+      isPlayerEntity,
+      effectivePlayer,
+      isPlayerTraveler,
+    });
+    const exposeFinancials = spoilers || isPlayerEntity;
+    const redactAccounts = !spoilers && !isPlayerEntity && overlaid.ownedAccounts.length > 0;
+    const visibleAccounts = redactAccounts ? [] : overlaid.ownedAccounts;
+    const totalAccountCents = exposeFinancials
+      ? overlaid.ownedAccounts.reduce((acc, a) => acc + a.cents, 0)
+      : 0;
+    const distinctItemNames = new Set(overlaid.visibleItems.filter((x) => x.kind !== 'property').map((x) => x.name));
+    return {
+      accounts: visibleAccounts,
+      accountsRedacted: redactAccounts,
+      items: overlaid.visibleItems,
+      debts: [],
+      holds: [],
+      propertyCount: 0,
+      propertyLocationIds: [],
+      orgSignal: {
+        accountCount: exposeFinancials ? overlaid.ownedAccounts.length : 0,
+        netMajorAmount: exposeFinancials ? Math.max(0, Math.round(totalAccountCents / 100)) : 0,
+        distinctItems: distinctItemNames.size,
+        propertyCount: 0,
+      },
+      lastIncludedFloor: -1,
+    };
+  };
+
+  if (!assetJournal || !assetJournal.length || !manifest.length) {
+    return buildCarriedOnlySlice();
+  }
+
   const floorMap = buildFloorClockMap(manifest, state, replay, startTick);
+  const excludedIds = replay?.excludedMessageIds && replay.excludedMessageIds.size > 0
+    ? replay.excludedMessageIds
+    : null;
 
   const effectiveTick = !spoilers ? Math.min(cp.tick, state.clock.hi) : cp.tick;
   const effectiveSeq = cp.seq;
 
-  // Determine whether any floor in the manifest is an all-private floor under blind play
+  // Determine whether any floor in the manifest is an all-private/fog-veiled floor under blind play
   let privateFloors: Set<string> | null = null;
   if (!spoilers) {
     for (const fl of floorMap.entries) {
@@ -580,6 +942,7 @@ export function sliceAssetsAt(input: SliceAssetsInput): EntityAssetSlice {
 
   const canFastPath =
     (!privateFloors || privateFloors.size === 0)
+    && !excludedIds
     && effectiveTick >= state.clock.hi
     && effectiveSeq === undefined;
 
@@ -598,6 +961,10 @@ export function sliceAssetsAt(input: SliceAssetsInput): EntityAssetSlice {
       const b = assetJournal[i];
       const fl = floorMap.byMessageId.get(b.anchor.messageId);
       if (!fl) continue;
+      if (excludedIds && excludedIds.has(fl.messageId)) {
+        skippedIndices.push(i);
+        continue;
+      }
       if (fl.tick > effectiveTick) continue;
       if (effectiveSeq !== undefined && fl.seq > effectiveSeq) continue;
       if (privateFloors && privateFloors.has(fl.messageId)) {
@@ -613,7 +980,7 @@ export function sliceAssetsAt(input: SliceAssetsInput): EntityAssetSlice {
   }
 
   if (!slicedJournal.length) {
-    return emptyAssetSlice();
+    return buildCarriedOnlySlice();
   }
 
   const ledger = getSlicedLedger(
@@ -627,21 +994,16 @@ export function sliceAssetsAt(input: SliceAssetsInput): EntityAssetSlice {
     effectiveSource,
   );
 
-  const normActor = (id: Id): Id => (idx ? canonicalEntityId(idx, id) : id);
-  const targetNorm = normActor(entityId);
   const matchesEntity = (id?: Id | null): boolean => Boolean(id && (id === entityId || normActor(id) === targetNorm));
-  const isPlayerEntity = playerIds.has(entityId) || playerIds.has(targetNorm);
   const isPlayerActor = (id?: Id | null): boolean => Boolean(id && (playerIds.has(id) || playerIds.has(normActor(id))));
   const nameOf = input.nameOf ?? ((id: Id) => (idx ? idx.entityName(id) : id));
 
   // Accounts (strict single-entity; redact balances for non-player entities in blind play)
-  const ownedAccounts = ledger.accounts.filter((a) => matchesEntity(a.owner));
-  const redactAccounts = !spoilers && !isPlayerEntity && ownedAccounts.length > 0;
-  const visibleAccounts = redactAccounts ? [] : ownedAccounts;
+  let ownedAccounts: CarriedPurse[] = ledger.accounts.filter((a) => matchesEntity(a.owner));
 
   // Items (strict single-entity; blind play requires player knowledge or participation)
   const rawEntityItems = ledger.items.filter((x) => matchesEntity(x.owner) || matchesEntity(x.holder));
-  const visibleItems =
+  let visibleItems: CarriedHolding[] =
     spoilers || isPlayerEntity
       ? rawEntityItems
       : rawEntityItems.filter(
@@ -650,6 +1012,22 @@ export function sliceAssetsAt(input: SliceAssetsInput): EntityAssetSlice {
             || isPlayerActor(x.holder)
             || x.known.some((k) => isPlayerActor(k)),
         );
+
+  // M28 traveler carried-item / currency overlay above frozen assets.ts (never mutates cached ledger objects)
+  if (carried) {
+    const overlaid = overlayTravelerCarriedIntoAssets(ownedAccounts, visibleItems, carried, {
+      entityId,
+      spoilers,
+      isPlayerEntity,
+      effectivePlayer,
+      isPlayerTraveler,
+    });
+    ownedAccounts = overlaid.ownedAccounts;
+    visibleItems = overlaid.visibleItems;
+  }
+
+  const redactAccounts = !spoilers && !isPlayerEntity && ownedAccounts.length > 0;
+  const visibleAccounts = redactAccounts ? [] : ownedAccounts;
 
   // Active debts (remaining > 0; strict single-entity; blind play requires player participation)
   const visibleDebts: EntityAssetDebt[] = [];
@@ -793,23 +1171,25 @@ function buildVisibilityContext(
 
   const roster = idx ? entityDirectory(idx, false, playerId ?? undefined) : null;
 
-  // Allowed records: must pass playerVisible (and not have all occurrences hidden)
+  // Allowed records: must pass playerVisible (and not be veiled by unrevealed M28 future fog in blind play)
   const allowedRecordIds = new Set<string>();
   for (const rec of state.records) {
+    if (isLedgerRecordFogVeiled(state, rec)) continue;
     if (recordIsPlayerVisible(idx, state, rec, playerIds, playerId)) {
       allowedRecordIds.add(rec.recordId);
     }
   }
 
-  // Allowed entities: reuse views.ts entityDirectory gate (blocks gate_* pack entities & private/unseen runtime entities)
+  // Allowed entities: reuse views.ts entityDirectory gate (blocks gate_* pack entities & private/unseen/fog-veiled runtime entities)
   const allowedEntityIds = new Set<Id>();
   const checkEntityAllowed = (id: Id): boolean => {
-    if (roster) return roster.allowed(id);
     const live = state.runtimeEntities.get(id);
     if (live) {
       const rec = state.recordById.get(live.recordId);
-      return Boolean(rec && allowedRecordIds.has(rec.recordId));
+      if (rec && isLedgerRecordFogVeiled(state, rec)) return false;
+      if (!roster) return Boolean(rec && allowedRecordIds.has(rec.recordId));
     }
+    if (roster) return roster.allowed(id);
     const pe = pack.entities.get(id);
     return Boolean(pe && !pe.source_refs.some((ref) => ref.startsWith('gate_')));
   };
@@ -914,6 +1294,7 @@ function activePulsesForOrg(
   orgId: Id,
   effectiveTick: number,
   spoilers: boolean,
+  temporal?: TemporalState | null,
 ): number {
   if (!livingWorld?.pulses?.length) return 0;
   let count = 0;
@@ -921,6 +1302,9 @@ function activePulsesForOrg(
     if (p.stage === 'archived' || p.stage === 'resolved') continue;
     if (p.createdTick > effectiveTick) continue;
     if (!p.orgIds.includes(orgId)) continue;
+    const fp = p as typeof p & { fogVeiled?: boolean; fogSegmentId?: string };
+    if (!spoilers && fp.fogVeiled && !p.discoveredByPlayer) continue;
+    if (!spoilers && !p.discoveredByPlayer && isRecordFogVeiled(temporal, p.id, p.createdTick, p.sourceWorldKey)) continue;
     if (!spoilers && !p.publicOpen && !p.discoveredByPlayer) continue;
     count++;
   }
@@ -1044,7 +1428,7 @@ function evaluateOrgScaleAtSlice(args: OrgEvalHelperArgs): {
 
   const activePulses =
     mode === 'current'
-      ? activePulsesForOrg(input.livingWorld, entityId, effectiveTick, spoilers)
+      ? activePulsesForOrg(input.livingWorld, entityId, effectiveTick, spoilers, targetState.temporal)
       : 0;
 
   // Blind-safe lore text: never leak hidden pack static_description or private-commit runtime descriptions in blind play
@@ -1400,11 +1784,20 @@ export function entitySnapshotAt(
   // Destructure `aspects` cleanly to satisfy scripts/check-boundary.mjs (zero `.aspects` reads!)
   const { aspects: sliceAspects } = domainSlice;
 
-  // Post-filter occurrences for mixed-visibility records & double-enforce anonymous actor concealment (Iron Gate #2 & #4)
+  // Post-filter occurrences for mixed-visibility records, M28 future fog & anonymous actor concealment (Iron Gate #2 & #4)
   const safeOccurrences = vis.blind
     ? domainSlice.occurrences.filter((o) => {
         const rawOcc = targetState.occurrences.get(o.occurrenceId);
         if (!rawOcc) return true;
+        if (targetState.temporal?.fogSegments.length) {
+          const wk = occurrenceWorldKeyArg(rawOcc);
+          if (
+            isRecordFogVeiled(targetState.temporal, rawOcc.occurrenceId, rawOcc.time.lo, wk)
+            && isRecordFogVeiled(targetState.temporal, rawOcc.recordId, rawOcc.time.lo, wk)
+          ) {
+            return false;
+          }
+        }
         if (idx && !playerVisible(idx, rawOcc.visibility, vis.playerId)) return false;
         if (!idx && rawOcc.visibility.mode !== 'public' && !(rawOcc.visibility.knower_ids || []).some((k) => vis.playerIds.has(k))) {
           return false;
@@ -1424,11 +1817,16 @@ export function entitySnapshotAt(
     }
   }
 
-  // Iron Gate #5: zero-modification temporal asset slicing
+  // Iron Gate #5: zero-modification temporal asset slicing + M28 traveler carried-item overlay
   let assetSlice: EntityAssetSlice | null = null;
-  if (includeAssets && mode === 'current' && input.manifest?.length && input.assetJournal?.length) {
+  const hasTravelerCarriedItems = Boolean(domainSlice.isTimeTraveler && domainSlice.carriedItems?.length);
+  if (
+    includeAssets
+    && mode === 'current'
+    && ((input.manifest?.length && input.assetJournal?.length) || hasTravelerCarriedItems)
+  ) {
     assetSlice = sliceAssetsAt({
-      manifest: input.manifest,
+      manifest: input.manifest || [],
       assetJournal: input.assetJournal,
       state: targetState,
       replay: input.replay,
@@ -1442,6 +1840,7 @@ export function entitySnapshotAt(
       cp: effectiveCp,
       allowedEntityIds: vis.allowedEntityIds,
       nameOf: vis.nameOf,
+      domainSlice,
     });
   }
 
@@ -1503,6 +1902,10 @@ export function entitySnapshotAt(
     organization,
     occurrences: safeOccurrences,
     assets: assetSlice,
+    ...(domainSlice.isTimeTraveler ? { isTimeTraveler: true } : {}),
+    ...(domainSlice.carriedFromTick !== undefined ? { carriedFromTick: domainSlice.carriedFromTick } : {}),
+    ...(domainSlice.carriedMemories?.length ? { carriedMemories: domainSlice.carriedMemories } : {}),
+    ...(domainSlice.carriedItems?.length ? { carriedItems: domainSlice.carriedItems } : {}),
   };
 }
 
@@ -1686,10 +2089,14 @@ export function entityMilestones(
     const isPlayerActor = (id?: Id | null): boolean => Boolean(id && (vis.playerIds.has(id) || vis.playerIds.has(normActor(id))));
 
     const assetLimitTick = maxTick ?? targetState.clock.hi;
+    const excludedIds = input.replay?.excludedMessageIds && input.replay.excludedMessageIds.size > 0
+      ? input.replay.excludedMessageIds
+      : null;
     const prefixBatches: AssetBatch[] = [];
     for (const b of input.assetJournal) {
       const fl = floorMap.byMessageId.get(b.anchor.messageId);
       if (!fl || fl.tick > assetLimitTick) continue;
+      if (excludedIds && excludedIds.has(fl.messageId)) continue;
       if (vis.blind && floorIsAllPrivate(fl, targetState, idx, vis.playerIds, vis.playerId)) continue;
       prefixBatches.push(b);
     }
@@ -1699,7 +2106,7 @@ export function entityMilestones(
         input.assetJournal,
         prefixBatches,
         floorMap.manifestFingerprint,
-        vis.blind ? 'ms-blind' : 'ms-all',
+        `${vis.blind ? 'ms-blind' : 'ms-all'}${excludedIds ? `|ex:${excludedIds.size}` : ''}`,
         input.cardBridge,
         vis.playerId,
         vis.playerSourceId,
@@ -2127,6 +2534,15 @@ export function sampleEntityTrack(
         ? domainSlice.occurrences.filter((o) => {
             const rawOcc = targetState.occurrences.get(o.occurrenceId);
             if (!rawOcc) return true;
+            if (targetState.temporal?.fogSegments.length) {
+              const wk = occurrenceWorldKeyArg(rawOcc);
+              if (
+                isRecordFogVeiled(targetState.temporal, rawOcc.occurrenceId, rawOcc.time.lo, wk)
+                && isRecordFogVeiled(targetState.temporal, rawOcc.recordId, rawOcc.time.lo, wk)
+              ) {
+                return false;
+              }
+            }
             if (idx) return playerVisible(idx, rawOcc.visibility, vis.playerId);
             return rawOcc.visibility.mode === 'public' || (rawOcc.visibility.knower_ids || []).some((k) => vis.playerIds.has(k));
           }).length
@@ -2582,6 +2998,15 @@ export function batchEvaluateOrgScalesAt(
   for (const occ of targetState.occurrences.values()) {
     if (occ.time.lo > effectiveTick || !seqAllowed(occ.seq) || !recAllowed(occ.recordId)) continue;
     if (vis.blind) {
+      if (targetState.temporal?.fogSegments.length) {
+        const wk = occurrenceWorldKeyArg(occ);
+        if (
+          isRecordFogVeiled(targetState.temporal, occ.occurrenceId, occ.time.lo, wk)
+          && isRecordFogVeiled(targetState.temporal, occ.recordId, occ.time.lo, wk)
+        ) {
+          continue;
+        }
+      }
       if (idx) {
         if (!playerVisible(idx, occ.visibility, vis.playerId)) continue;
       } else if (
@@ -2617,12 +3042,15 @@ export function batchEvaluateOrgScalesAt(
     }
   }
 
-  // Shared pass #5: single pass over Living World pulses
+  // Shared pass #5: single pass over Living World pulses (blind-play blocks unrevealed fog-veiled pulses)
   const pulsesByOrg = new Map<Id, number>();
   if (mode === 'current' && input.livingWorld?.pulses?.length) {
     for (const p of input.livingWorld.pulses) {
       if (p.stage === 'archived' || p.stage === 'resolved') continue;
       if (p.createdTick > effectiveTick) continue;
+      const fp = p as typeof p & { fogVeiled?: boolean; fogSegmentId?: string };
+      if (!spoilers && fp.fogVeiled && !p.discoveredByPlayer) continue;
+      if (!spoilers && !p.discoveredByPlayer && isRecordFogVeiled(targetState.temporal, p.id, p.createdTick, p.sourceWorldKey)) continue;
       if (!spoilers && !p.publicOpen && !p.discoveredByPlayer) continue;
       const seenPulseOrg = new Set<Id>();
       for (const oid of p.orgIds) {
@@ -2638,6 +3066,9 @@ export function batchEvaluateOrgScalesAt(
   const orgAssetSignalByNorm = new Map<Id, OrgAssetSignal>();
   if (includeAssets && mode === 'current' && input.manifest?.length && input.assetJournal?.length) {
     const floorMap = buildFloorClockMap(input.manifest, targetState, input.replay, input.startTick);
+    const excludedIds = input.replay?.excludedMessageIds && input.replay.excludedMessageIds.size > 0
+      ? input.replay.excludedMessageIds
+      : null;
     let privateFloors: Set<string> | null = null;
     if (!spoilers) {
       for (const fl of floorMap.entries) {
@@ -2651,6 +3082,7 @@ export function batchEvaluateOrgScalesAt(
     let privateSkipSig = '';
     const canFastPath =
       (!privateFloors || privateFloors.size === 0)
+      && !excludedIds
       && effectiveTick >= targetState.clock.hi
       && effectiveSeq === undefined;
     if (canFastPath) {
@@ -2662,6 +3094,10 @@ export function batchEvaluateOrgScalesAt(
         const b = input.assetJournal[i];
         const fl = floorMap.byMessageId.get(b.anchor.messageId);
         if (!fl) continue;
+        if (excludedIds && excludedIds.has(fl.messageId)) {
+          skippedIndices.push(i);
+          continue;
+        }
         if (fl.tick > effectiveTick) continue;
         if (effectiveSeq !== undefined && fl.seq > effectiveSeq) continue;
         if (privateFloors && privateFloors.has(fl.messageId)) {

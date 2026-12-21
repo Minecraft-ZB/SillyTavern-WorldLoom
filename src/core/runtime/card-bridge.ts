@@ -1,3 +1,4 @@
+import type {TravelerAssetItem} from '../domain/time-travel';
 import {amountText,assetActions,assetContext,assetState,debtParties,type Assets,type Receipt} from './assets';
 import type {CampaignData} from './types';
 
@@ -107,9 +108,45 @@ export function guardLedger(before:Assets,after:Assets,b?:CardBridge,player?:str
   if(locked(before)!==locked(after))throw Error(authority(b)+'请在「变量桥接」核对维护方。整批未写入。');
 }
 
-export function ledgerContext(c:Save,query:string,player:string|undefined,scene:string[],name:(id:string)=>string,b?:CardBridge,sourceId?:string){
+export type TravelerCarriedEntry={name:string;items:TravelerAssetItem[]};
+export type LedgerContextExtra=readonly TravelerCarriedEntry[]|{travelerCarried?:readonly TravelerCarriedEntry[]};
+
+function formatTravelerCarriedLine(extra?:LedgerContextExtra):string{
+  if(!extra)return '';
+  const entries:readonly TravelerCarriedEntry[]|undefined=Array.isArray(extra)
+    ?extra
+    :(extra as {travelerCarried?:readonly TravelerCarriedEntry[]}).travelerCarried;
+  if(!entries||!entries.length)return '';
+  const segments:string[]=[];
+  for(const entry of entries){
+    const ownerName=String(entry?.name||'').trim();
+    const items=(entry?.items||[]).filter((it)=>it&&String(it.name||'').trim());
+    if(!ownerName||!items.length)continue;
+    const labels=items.map((it)=>{
+      const clean=String(it.name).trim();
+      if(it.kind==='currency'||it.kind==='account'){
+        const amt=typeof it.amount==='number'&&Number.isFinite(it.amount)
+          ?it.amount
+          :(typeof it.qty==='number'&&Number.isFinite(it.qty)?it.qty:undefined);
+        const cur=(it.currency||it.unit||'').trim();
+        return amt!==undefined?`${clean} ${amt}${cur}`:(cur?`${clean}（${cur}）`:clean);
+      }
+      const qty=typeof it.qty==='number'&&Number.isFinite(it.qty)&&it.qty>1?`×${it.qty}`:'';
+      const unit=it.unit&&qty?it.unit:'';
+      return `${clean}${qty}${unit}`;
+    });
+    if(labels.length)segments.push(`${ownerName}：${labels.join('、')}`);
+  }
+  return segments.length?`【回溯随身携带物】${segments.join('；')}`:'';
+}
+
+export function ledgerContext(c:Save,query:string,player:string|undefined,scene:string[],name:(id:string)=>string,b?:CardBridge,sourceId?:string,travelerCarried?:LedgerContextExtra){
   if(sourceId&&player)scene=[...scene,sourceId];
-  if(!b||!authority(b))return assetContext(c,query,player,scene,name)+(b?.context||'');
+  const carriedLine=formatTravelerCarriedLine(travelerCarried);
+  if(!b||!authority(b)){
+    const base=assetContext(c,query,player,scene,name)+(b?.context||'');
+    return carriedLine?(base?`${base}\n${carriedLine}`:`\n\n${carriedLine}`):base;
+  }
   const s=visibleLedger(assetState(c),b,player,sourceId);
   const seen=new Set([player,...scene]);
   const relevant=(id:string)=>seen.has(id)||!!name(id)&&query.includes(name(id));
@@ -142,5 +179,6 @@ export function ledgerContext(c:Save,query:string,player:string|undefined,scene:
     }
   }
   if(s.issues.length)parts.push('部分账目待核对，不能自行补全。');
-  return '\n\n【本局资产分工】'+parts.join('\n')+b.context;
+  const base='\n\n【本局资产分工】'+parts.join('\n')+b.context;
+  return carriedLine?`${base}\n${carriedLine}`:base;
 }

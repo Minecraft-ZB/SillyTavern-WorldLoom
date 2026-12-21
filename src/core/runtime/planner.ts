@@ -31,6 +31,8 @@ export interface PlanOutput {
 }
 
 const ESCAPE_RE = /(parallel world|alternate (timeline|world|worldline)|another worldline|different timeline|drop(ped)? (the )?anchor|cancel (the )?anchor|平行世界|另一条世界线|世界线变动|取消锚点|放弃锚点)/i;
+/** M28: when temporal rewind/loop mechanics are active, allow legitimate timeline/worldline phrasing while still blocking HARD anchor cancellation or parallel-world dodging. */
+const ESCAPE_TEMPORAL_RE = /(parallel world|alternate world|drop(ped)? (the )?anchor|cancel (the )?anchor|平行世界|取消锚点|放弃锚点)/i;
 
 export interface PlanScope { detailed: Id[]; register: Id[] }
 
@@ -104,12 +106,13 @@ export function normalizePlanEffects(out: PlanOutput, pack: LoadedPack, scope: P
   return notes;
 }
 
-export function validatePlan(out: PlanOutput, pack: LoadedPack, index: WorldIndex, scope: PlanScope, clockTick: number, allowForced: boolean, policy: HardAnchorPolicy = 'causal'): string[] {
+export function validatePlan(out: PlanOutput, pack: LoadedPack, index: WorldIndex, scope: PlanScope, clockTick: number, allowForced: boolean, policy: HardAnchorPolicy = 'causal', allowTemporalTimeline = false): string[] {
   const errs: string[] = [];
   if (out.mode === 'FORCED_CONVERGENCE' && !allowForced) errs.push('forced convergence was not authorized by the controller');
   for (const d of scope.detailed) if (!out.protected_anchor_ids.includes(d)) errs.push(`plan does not protect HARD anchor ${d}`);
   for (const a of out.protected_anchor_ids) if (!pack.events.has(a) || effectiveClassification(pack, index.state, a, policy, clockTick) !== 'HARD') errs.push(`unknown or non-HARD protected anchor ${a}`);
-  if (ESCAPE_RE.test(out.rationale + ' ' + (out.inadequacy_note || '') + ' ' + out.steps.map((s) => s.action).join(' '))) errs.push('plan attempts to escape an anchor via an alternate world/cancellation');
+  const escapeRe = allowTemporalTimeline ? ESCAPE_TEMPORAL_RE : ESCAPE_RE;
+  if (escapeRe.test(out.rationale + ' ' + (out.inadequacy_note || '') + ' ' + out.steps.map((s) => s.action).join(' '))) errs.push('plan attempts to escape an anchor via an alternate world/cancellation');
   const ids = new Set<string>();
   for (const s of out.steps) {
     if (ids.has(s.step_id)) errs.push(`duplicate step id ${s.step_id}`);
@@ -232,6 +235,8 @@ export async function runPlanning(args: {
   /** Player-focused (关注) events: the planner may add steps that give the player a chance to be there when they start. */
   interests?: { id: string; title: string; window: string; original_route: string }[];
   policy?: HardAnchorPolicy;
+  /** M28: relax ESCAPE_RE for legitimate temporal rewind/loop timelines without feeding meta-terms to the planner. */
+  allowTemporalTimeline?: boolean;
 }): Promise<PlanningResult> {
   const { pack, index, state, clockTick } = args;
   const policy: HardAnchorPolicy = args.policy ?? 'causal';
@@ -280,7 +285,7 @@ export async function runPlanning(args: {
     const out = await callStructured<PlanOutput>(args.port, 'plan', PROMPTS.plan, input, { signal: args.signal, operationId: args.operationId, log: args.log });
     const fixed = [...dropImpossibleSteps(out, pack, clockTick, state, policy), ...normalizePlanEffects(out, pack, scope)];
     if (fixed.length) args.log?.({ kind: 'plan_effects_normalized', notes: fixed });
-    const errs = validatePlan(out, pack, index, scope, clockTick, mode === 'FORCED_CONVERGENCE', policy);
+    const errs = validatePlan(out, pack, index, scope, clockTick, mode === 'FORCED_CONVERGENCE', policy, !!args.allowTemporalTimeline);
     if (errs.length) { errors.push(...errs); return null; }
     return toPlanRevision(out, args.worldRevision, args.prefixHash, clockTick, args.readyWindow);
   };

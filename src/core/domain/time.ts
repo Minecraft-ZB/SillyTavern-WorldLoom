@@ -28,13 +28,20 @@ export function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+function utcDateMs(y: number, m: number, d: number): number {
+  const dt = new Date(0);
+  dt.setUTCFullYear(y, m - 1, d);
+  dt.setUTCHours(0, 0, 0, 0);
+  return dt.getTime();
+}
+
 /** "Day 3 16:00" style label. When an origin calendar date is bound, the date is shown too. */
 export function formatTick(tick: number, origin?: { y: number; m: number; d: number } | null): string {
   const t = fromTick(tick);
   const hhmm = `${pad2(Math.floor(t.minute / 60))}:${pad2(t.minute % 60)}`;
   if (origin) {
-    // Pure proleptic Gregorian arithmetic in UTC: independent of the host timezone.
-    const base = Date.UTC(origin.y, origin.m - 1, origin.d);
+    // Pure proleptic Gregorian arithmetic in UTC: independent of host timezone and safe for years 0..99 (e.g. 0001-01-01).
+    const base = utcDateMs(origin.y, origin.m, origin.d);
     const d = new Date(base + t.day * 86400000);
     return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${hhmm} (D${t.day})`;
   }
@@ -112,7 +119,7 @@ export function parseDateLabel(s: string, origin: { y: number; m: number; d: num
   if (!origin) return null;
   const m = String(s).trim().match(/^(\d{1,6})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/);
   if (!m) return null;
-  const day = Math.round((Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - Date.UTC(origin.y, origin.m - 1, origin.d)) / 86400000);
+  const day = Math.round((utcDateMs(Number(m[1]), Number(m[2]), Number(m[3])) - utcDateMs(origin.y, origin.m, origin.d)) / 86400000);
   const hh = m[4] ? Number(m[4]) : 0, mm = m[5] ? Number(m[5]) : 0;
   if (hh > 23 || mm > 59) return null;
   return day * DAY + hh * 60 + mm;

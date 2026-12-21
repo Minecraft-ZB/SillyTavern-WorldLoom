@@ -19,6 +19,7 @@ import type { CoverageEntry, PlanRevision } from './types';
 import { MAIN_FRAME, conversionText, frameName, localTime } from '../domain/frames';
 import type { WorldState } from '../domain/reducer';
 import type { ConvergenceConfig } from '../domain/world-convergence';
+import { worldKeyOfId } from '../domain/world-convergence';
 import { isEventAllowedAtTick, prioritizeMultiWorldItems, type WorldSchedulePlan } from './world-scheduler';
 
 /** Whether the pack gives an event's time (not only the day or part of the day it falls in). */
@@ -280,6 +281,16 @@ export interface PacketInput {
   convergence?: ConvergenceConfig | null;
   /** M27 multi-world hot/warm/cold/pre_merge tier schedule for this turn (omitted on single-world campaigns). */
   worldSchedule?: WorldSchedulePlan | null;
+  /** M28: true when building context for NPC private mind planning (physically excludes travelerMemory & absenceFog). */
+  forNpcMindPlan?: boolean;
+  /** M28: traveler private memory carry-over block (appended to tail of required[] in GM mode only). */
+  travelerMemory?: string;
+  /** M28: future-jump absence fog block (appended to tail of required[] in GM mode only). */
+  absenceFog?: string;
+  /** M28: read-only review echo of travelerMemory actually injected into the GM packet (review only). */
+  travelerMemoryReview?: string;
+  /** M28: read-only review echo of absenceFog actually injected into the GM packet (review only). */
+  absenceFogReview?: string;
 }
 
 export interface Packet {
@@ -291,6 +302,10 @@ export interface Packet {
   truncatedOptional: boolean;
   /** Trimmed macro faction brief body that actually fit in `optional[]` and was appended to `text` (undefined if omitted or dropped by budgetChars). */
   includedMacroFactionBrief?: string;
+  /** M28: traveler memory block actually injected into required[] (undefined if omitted, review, or forNpcMindPlan). */
+  includedTravelerMemory?: string;
+  /** M28: absence fog block actually injected into required[] (undefined if omitted, review, or forNpcMindPlan). */
+  includedAbsenceFog?: string;
 }
 
 const clip = (s: string) => (s.length > 160 ? s.slice(0, 157) + '…' : s);
@@ -853,9 +868,45 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   const cpLabel = formatTick(checkpointTick, inp.origin);
   const required: string[] = [];
   const optional: string[] = [];
+  // M28: In GM draft mode (!inp.review), hide occurrences & canon outcomes strictly inside unrevealed
+  // future-jump absence fog intervals so skipped offscreen history never leaks before discovery.
+  const temporalFog = !inp.review && index.state.temporal?.fogSegments.length ? index.state.temporal : null;
+  const isOccVeiledInFog = (occId: string): boolean => {
+    if (!temporalFog) return false;
+    const occ = index.state.occurrences.get(occId);
+    if (!occ) return false;
+    const wk = worldKeyOfId(occ.packEventId || occId);
+    const ids = [occ.recordId, occId, occ.packEventId].filter((x): x is string => Boolean(x));
+    for (const seg of temporalFog.fogSegments) {
+      if (wk && seg.worldKey !== wk) continue;
+      if (!(occ.time.lo > seg.fromTick && occ.time.lo < seg.toTick)) continue;
+      if (seg.allRevealed) continue;
+      if (ids.some((x) => seg.revealedIds.includes(x))) continue;
+      return true;
+    }
+    return false;
+  };
+  const isCanonEventVeiledInFog = (eventId: Id): boolean => {
+    if (!temporalFog) return false;
+    const wk = worldKeyOfId(eventId);
+    const disp = index.state.dispositions.get(eventId);
+    const occ = disp?.occurrenceId ? index.state.occurrences.get(disp.occurrenceId) : undefined;
+    const ti = pack.timeIndex.find((x) => x.id === eventId);
+    const tick = occ ? occ.time.lo : (ti ? ti.lo : NaN);
+    if (!Number.isFinite(tick)) return false;
+    const ids = [eventId, disp?.recordId, disp?.occurrenceId, occ?.recordId].filter((x): x is string => Boolean(x));
+    for (const seg of temporalFog.fogSegments) {
+      if (wk && seg.worldKey !== wk) continue;
+      if (!(tick > seg.fromTick && tick < seg.toTick)) continue;
+      if (seg.allRevealed) continue;
+      if (ids.some((x) => seg.revealedIds.includes(x))) continue;
+      return true;
+    }
+    return false;
+  };
   // Prepare history projection up front so quasi-static decisions (deduped if projected) can sit
   // in the stable prefix ahead of turn-varying sections for higher upstream KV / Prompt Cache hits.
-  const occIds = [...retrieval.occurrences.keys()].filter((id) => index.state.occurrences.has(id));
+  const occIds = [...retrieval.occurrences.keys()].filter((id) => index.state.occurrences.has(id) && !isOccVeiledInFog(id));
   occIds.sort((a, b) => index.state.occurrences.get(a)!.time.lo - index.state.occurrences.get(b)!.time.lo);
   const groups = new Map<string, string[]>();
   for (const id of occIds) { const root = sceneRoot(index.state.occurrences, id); groups.set(root, [...(groups.get(root) || []), id]); }
@@ -910,7 +961,7 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   const macroMaxChars = inp.worldSchedule?.isMultiWorld ? MACRO_FACTION_BRIEF_MULTIWORLD_MAX : MACRO_FACTION_BRIEF_MAX;
   // Explicit canon statuses for referenced canonical events (non-occurrence distinctions)
   const canon = [...retrieval.canonEvents]
-    .filter((id) => !mwConv || isEventAllowedAtTick(id, mwConv, checkpointTick))
+    .filter((id) => (!mwConv || isEventAllowedAtTick(id, mwConv, checkpointTick)) && !isCanonEventVeiledInFog(id))
     .map((id) => index.canonStatus(id, checkpointTick, policy))
     .filter(Boolean) as CanonStatusView[];
   if (canon.length) required.push('REFERENCED CANON EVENTS — status in THIS branch (pending/future/omitted are NOT accomplished):\n' + canon.map(canonLine).join('\n'));
@@ -1054,6 +1105,22 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   const frames = framesSection(pack, index.state, checkpointTick, inp.origin, [...starting.map((u) => u.event.id), ...underWay.map((u) => u.id), ...dueSoon.map((h) => h.event.id), ...openEvents.map((t) => t.id), ...canon.map((c) => c.packEventId)]);
   const clockIdx = required.indexOf(clockSection);
   if (frames && clockIdx >= 0) required.splice(clockIdx + 1, 0, frames);
+  // M28 tail injection: strictly after dynamic CLOCK & SCENE and CAST_RULE (0-byte KV-cache impact on static prefix),
+  // never masked by privateScene, never dropped by budgetChars, and physically excluded for NPC mind planning.
+  let includedTravelerMemory: string | undefined;
+  let includedAbsenceFog: string | undefined;
+  if (!inp.review && !inp.forNpcMindPlan) {
+    const tm = inp.travelerMemory?.trim();
+    if (tm) {
+      required.push(tm);
+      includedTravelerMemory = tm;
+    }
+    const af = inp.absenceFog?.trim();
+    if (af) {
+      required.push(af);
+      includedAbsenceFog = af;
+    }
+  }
   if (inp.review && inp.verifiedAssets) required.push(inp.verifiedAssets);
   if (inp.review && inp.livingWorldBackground) {
     const lwBg = livingWorldReviewSection(inp.livingWorldBackground);
@@ -1061,6 +1128,12 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   }
   if (inp.review && inp.macroFactionReviewBrief?.trim()) {
     required.push(`${MACRO_FACTION_REVIEW_HEAD}\n${clampMacroBrief(inp.macroFactionReviewBrief, macroMaxChars)}`);
+  }
+  if (inp.review && inp.travelerMemoryReview?.trim()) {
+    required.push(inp.travelerMemoryReview.trim());
+  }
+  if (inp.review && inp.absenceFogReview?.trim()) {
+    required.push(inp.absenceFogReview.trim());
   }
   optional.unshift(...sandboxHints(inp));
   if (inp.review) optional.length = 0;
@@ -1091,5 +1164,7 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
     optional: optionalSize,
     truncatedOptional: truncated,
     ...(includedMacroFactionBrief ? { includedMacroFactionBrief } : {}),
+    ...(includedTravelerMemory ? { includedTravelerMemory } : {}),
+    ...(includedAbsenceFog ? { includedAbsenceFog } : {}),
   };
 }

@@ -15,6 +15,7 @@ import { applyPrompt, analysisPrompt, narrativePrompt } from './prompt-policy';
 import { identityCandidates, playerIdentityId, playerIdentitySource, projectPlayerIdentity } from './player-identity';
 import { canonicalEntityId, canonicalEntityMap, projectCanonicalEntities, resolveUpdatedPlayerIdentity, unprojectedState } from './canonical-entities';
 import { ledgerContext } from './card-bridge';
+import { assetState } from './assets';
 import { loreFor, type LoreBackground, type LoreEntry } from './lore';
 import type { Persona } from './host';
 import { latestPanel, recordPanelRelations, relationshipMap, type RelationshipScope } from './relationship-map';
@@ -41,7 +42,7 @@ import { checkProposal, copilotSystem, correctionRecord, COPILOT_GUIDE_EN, COPIL
 import { callStructured, taskDefaults, taskMessages, type ChatMsg, type TaskName } from './model';
 import { TurnLog, turnLog, redactDiagnostic } from './diagnostics';
 import { askEnds, needsUntil, readUntil, withUntil, type EndAsk } from './ends';
-import { checkLeapPlan, leapBatches, leapChapters, mergeLeapPlans, leapEventInput, leapEvents, leapNotes, leapProblem, leapRecord, leapSection, leapText, parseLeap, suggestNextDock, LEAP_VOICE, type CheckedLeapPlan, type LeapPlanOut, type NextDockResult } from './leap';
+import { checkLeapPlan, leapBatches, leapChapters, mergeLeapPlans, leapEventInput, leapEvents, leapNotes, leapProblem, leapRecord, leapSection, leapText, parseLeap, suggestNextDock, LEAP_VOICE, type CheckedLeapPlan, type LeapMode, type LeapPlanOut, type NextDockResult } from './leap';
 import { CONTINUE_INSTRUCTION, EVAL_ORDER_NOTE, EVAL_SIDE_NOTE, EVAL_FRAMES_NOTE, EVAL_GROUPS_NOTE, EVAL_CHANCE_NOTE, EVAL_LEAP_NOTE, EXTRACT_GROUPS_NOTE, HARD_LAST_RESORT_INSTRUCTION, PROMPTS, REPAIR_INSTRUCTION, replyLengthNote } from './prompts';
 import { baseKey, draftToRecord, earliestChange, fingerprintPrefix, interpretationEntities, interpretationsFor, replay, sameBasis, scopeHolds, scopeOf, stateHash, validateAgainstPrefix, validateDependencies, type ReplayResult } from './replay';
 import { buildPacket, DELIBERATION_TEXT, MACRO_FACTION_BRIEF_MULTIWORLD_MAX, MIND_FIELDS, MIND_PLAN_MAX, mindsSection, relationSectionPairKeys, relationSectionPeople, retrieve, sceneFrameOf, type AcquaintanceAgendaNote, type ClaimInput, type LivingWorldReviewBg, type MindOut, type RefInput, type Retrieval, type WorldRumorNote } from './context';
@@ -69,6 +70,7 @@ import {
   PULSE_ACTIVE_MIN,
   basisHashForAnchor,
   computePlayerAccess,
+  detectFogDiscoveriesInText,
   dormantCatchupCacheKey,
   emptyLivingWorldPrefs,
   emptyLivingWorldState,
@@ -94,6 +96,7 @@ import {
   type LivingWorldCacheEntry,
   type LivingWorldDockBeat,
   type LivingWorldMode,
+  type LivingWorldOp,
   type LivingWorldPrefs,
   type LivingWorldState,
   type LivingWorldView,
@@ -102,6 +105,7 @@ import {
   type RawLivingWorldOutput,
   type ReducedLivingWorld,
   type ValidatedCrossWorldRelation,
+  type WorldPulse,
 } from './living-world';
 import { ENGINE_RELEASE, STORAGE_VERSION } from './types';
 import type { VectorLivingWorldSource } from './vector-whitelist';
@@ -121,6 +125,27 @@ import {
 import type { EntityTimelineData } from '../ui/entity-timeline-card';
 import type { SpacetimeOrgScalePoint } from '../ui/spacetime-contract';
 import { planMidGamePreMergeRecords, sanitizeConvergenceConfig, type ConvergenceConfig } from '../domain/world-convergence';
+import { parseWorldPrefix } from '../domain/world-convergence-keys';
+import {
+  captureTravelerCarryBundle,
+  collectArchivedEvents,
+  type ActiveExcursionState,
+  type ExcursionEnterPayload,
+  type ExcursionExitPayload,
+  type FogRevealPayload,
+  type FutureFogSegment,
+  type FutureJumpPayload,
+  type GhostConduitArchive,
+  type LoopResetPayload,
+  type SafeSaveAnchor,
+  type SaveAnchorPayload,
+  type TemporalState,
+  type TimelineResetPayload,
+  type TransitCorridorRecord,
+  type TravelerAssetItem,
+  type TravelerMemoryEntry,
+  type TrialStubArchive,
+} from '../domain/time-travel';
 import {
   collectRippleExposedHardAnchors,
   propagateCrossWorldRipples,
@@ -306,6 +331,39 @@ export interface EngineLivingWorldView extends LivingWorldView {
   busy: boolean;
   nowTick: number;
   originDate: { y: number; m: number; d: number } | null;
+}
+
+/** Rewindable recent floor/event milestone returned in `CanonEngine.temporalSummary()`. */
+export interface TemporalMilestoneOption {
+  tick: number;
+  label: string;
+  title: string;
+  messageId: string | null;
+  floorIndex?: number;
+  kind: 'floor' | 'occurrence' | 'start';
+}
+
+/** Selectable companion/traveler entry returned in `CanonEngine.temporalSummary()`. */
+export interface TemporalCandidateTraveler {
+  entityId: Id;
+  name: string;
+  isPlayer: boolean;
+  defaultChecked: boolean;
+  inScene: boolean;
+}
+
+/** Read-only M28 temporal summary view returned by `CanonEngine.temporalSummary()`. */
+export interface TemporalSummaryView {
+  epoch: number;
+  saveAnchor: SafeSaveAnchor | null;
+  activeExcursion: ActiveExcursionState | null;
+  ghostConduits: GhostConduitArchive[];
+  trialStubs: TrialStubArchive[];
+  fogSegments: FutureFogSegment[];
+  transitCorridors: TransitCorridorRecord[];
+  travelerMemories: TravelerMemoryEntry[];
+  recentMilestones: TemporalMilestoneOption[];
+  candidateTravelers: TemporalCandidateTraveler[];
 }
 
 /** Output budget for analysis of a text: structured output grows with the analyzed text (~3 tokens per CJK character). */
@@ -1854,7 +1912,19 @@ export class CanonEngine {
     const refs: RefInput[] = out.references.map((r, i) => ({ id: `u${i + 1}`, quote: r.quote, phrase: r.phrase, kind: r.kind, assertion: 'user_input', temporal: r.kind === 'event' ? 'past' : 'present', candidates: r.candidates }));
     const interp: Interpretation = {
       key: baseKey(entry), messageId: entry.messageId, variantId: entry.variantId, contentHash: entry.contentHash, role: 'user', commitId: newId('cmt'),
-      createdAt: this.host.now(), origin: 'extraction', records, intents, ...(leap?.target ? { leapTo: leap.target, timeJumpTo: leap.target, ...(leap.final ? { leapFinal: leap.final } : {}) } : timeJumpTo != null ? { timeJumpTo } : {}), stateClaims: [], playerActions: [], dependsOn: [], sceneEnd: null, flashback: false,
+      createdAt: this.host.now(), origin: 'extraction', records, intents,
+      ...(leap?.target
+        ? {
+            leapTo: leap.target,
+            timeJumpTo: leap.target,
+            ...(leap.final ? { leapFinal: leap.final } : {}),
+            ...(leap.mode ? { leapKind: leap.mode } : {}),
+            ...(leap.travelerEntityIds?.length ? { travelerEntityIds: leap.travelerEntityIds } : {}),
+          }
+        : timeJumpTo != null
+          ? { timeJumpTo }
+          : {}),
+      stateClaims: [], playerActions: [], dependsOn: [], sceneEnd: null, flashback: false,
       sceneEntities: uniq([...(out.scene_entities || []).filter((x) => index.entityExists(x)), ...out.statements.flatMap((s) => (s.entities || []).filter((x) => index.entityExists(x)))]),
       offscreenBasis: [], warnings, configRequests, declines, basisStateHash: undefined,
       ...(groups.length && out.scene_groups !== undefined ? { sceneGroups: groupNames(groups, out.scene_groups) } : {}),
@@ -1867,9 +1937,10 @@ export class CanonEngine {
   private presentBefore(entry: SourceEntry, index: WorldIndex): Id[] {
     const c = this.campaign();
     if (!c) return [];
+    const excluded = this.excludedEpochMessageIds();
     const tr = this.host.readTranscript().filter((e) => e.role !== 'system');
     const i = tr.findIndex((e) => e.messageId === entry.messageId);
-    const prev = (i < 0 ? tr : tr.slice(0, i)).reverse().find((e) => e.role === 'gm');
+    const prev = (i < 0 ? tr : tr.slice(0, i)).reverse().find((e) => e.role === 'gm' && (!excluded || !excluded.has(e.messageId)));
     return prev ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prev))[0], index)?.present?.filter(id => index.entityExists(id)) || [] : [];
   }
 
@@ -1899,12 +1970,16 @@ export class CanonEngine {
     // the reply to a time leap is checked with the leap staged again (its plan and the canon events it crosses)
     const uInterp = userEntry ? interpretationsFor(this.campaign()!.interpretations, baseKey(userEntry)).find((x) => x.role === 'user') : null;
     const leapTo = uInterp?.leapTo && uInterp.leapTo > r.state.clock.lo && entries[idx - 1]?.role === 'user' ? uInterp.leapTo : null;
-    const lp = leapTo ? await this.stageLeap(index, userEntry!, leapTo, uInterp?.leapFinal ?? null, signal, 'reconcile') : null;
+    const lp = leapTo ? await this.stageLeap(index, userEntry!, leapTo, uInterp?.leapFinal ?? null, signal, 'reconcile', { leapKind: uInterp?.leapKind, travelerEntityIds: uInterp?.travelerEntityIds }) : null;
     const rIndex = lp ? lp.index : index;
+    const retTemporalCtx = this.buildTemporalContext(rIndex, this.campaign()?.binding.originDate || null);
     const review = await this.reviewCandidate({
       retainedFloor:idx,text: entry.text, index: rIndex, userEntry, operationId: 'reconcile', signal, mode: 'retained', plan: null, forced: false,
       sceneSeeds: prevGm ? (interpretationsFor(this.campaign()!.interpretations, baseKey(prevGm))[0]?.sceneEntities || []) : [], reevalReasons,
       stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, leapTo, accept,
+      travelerMemoryReview: retTemporalCtx.travelerMemoryReview,
+      absenceFogReview: retTemporalCtx.absenceFogReview,
+      allowBackwardClock: Boolean(rIndex.state.temporal?.activeExcursion),
     });
     const gate = review.gate;
     // Deterministic agency check after a source edit: narrated player actions must still be
@@ -1935,6 +2010,10 @@ export class CanonEngine {
     if (conflict) {
       interp.conflict = { reason: (gate.violations[0] || 'The message cannot follow the edited prefix and describes no separate credible cause.').slice(0, 500), quote: undefined };
       interp.records = [];
+    } else if (r.state.temporal?.activeExcursion) {
+      if (interp.sceneEnd && !interp.flashback && interp.sceneEnd.lo > r.state.temporal.activeExcursion.currentLocalTick) {
+        interp.records.push(this.timeAdvance(interp.sceneEnd, interp.commitId));
+      }
     } else if (interp.sceneEnd && interp.sceneEnd.lo > r.state.clock.lo) {
       // GM time advance: adjudicate crossed events (deterministic/model) committed with this message.
       const adj = await adjudicateInterval({
@@ -1970,10 +2049,48 @@ export class CanonEngine {
     return changes.length ? { ...rec, relations: [...(rec.relations || []), ...changes] } : rec;
   }
 
+  /** M28: manifest index of the most recent timeline_reset / loop_reset barrier (> 0 when a reset occurred after floor 0,
+   *  or >= 0 when an explicit epoch barrier exists). Returns -1 when no epoch barrier is active. */
+  private activeEpochBarrierIndex(): number {
+    const r = this.current?.replay;
+    if (!r || typeof r.activeEpochStartIndex !== 'number') return -1;
+    if (r.activeEpochStartIndex > 0) return r.activeEpochStartIndex;
+    return (r.state.temporal?.epoch ?? 0) > 0 ? r.activeEpochStartIndex : -1;
+  }
+
+  /** M28: messageIds excluded because they lie inside an abandoned (anchor..reset] epoch interval. */
+  private excludedEpochMessageIds(): ReadonlySet<string> | null {
+    const excluded = this.current?.replay.excludedMessageIds;
+    return excluded && excluded.size > 0 ? excluded : null;
+  }
+
+  /** M28: GM reply floor indices strictly after `barrierIdx` in the current active epoch (newest first). */
+  private currentEpochGmIndexes(barrierIdx: number): number[] {
+    const applied = this.current?.replay.applied;
+    if (!applied?.length) return [];
+    const excluded = this.excludedEpochMessageIds();
+    const out: number[] = [];
+    for (let i = applied.length - 1; i >= 0; i--) {
+      const a = applied[i];
+      if (a.index <= barrierIdx) break;
+      if (a.interp.role === 'gm' && (!excluded || !excluded.has(a.interp.messageId))) {
+        out.push(a.index);
+      }
+    }
+    return out;
+  }
+
+  /** M28: true when host sceneTracker (Horae) reflects a GM reply from the current active epoch (never a pre-reset future). */
+  private trackerInActiveEpoch(): boolean {
+    const barrier = this.activeEpochBarrierIndex();
+    if (barrier < 0) return true;
+    return this.currentEpochGmIndexes(barrier).length > 0;
+  }
+
   /** Horae's story time at the end of the previous reply as a tick, when it is usable: a new reply (not a
    *  swipe/regenerate/continue), Horae fresh, a calendar date, later than the engine clock and at most 3 days ahead. */
   private horaeTick(clock: number): number | null {
-    if (!this.settings.followTrackerTime || this.inOtherFrame()) return null;
+    if (!this.settings.followTrackerTime || this.inOtherFrame() || !this.trackerInActiveEpoch()) return null;
     const h = this.horaeTimeHint().horae_time;
     const origin = this.campaign()?.binding.originDate || null;
     if (!h || !origin) return null;
@@ -1987,7 +2104,8 @@ export class CanonEngine {
    *  phone said 八点二十出头 — the story model's state block ran ahead of its prose): not followed. The bound is what the
    *  checked time evidence of that reply accounts for, kept with it (scenetime.ts). */
   private againstLatestClock(t: number): boolean {
-    const last = this.current?.replay.applied.filter((x) => x.interp.role === 'gm').slice(-1)[0]?.interp;
+    const barrier = this.activeEpochBarrierIndex();
+    const last = this.current?.replay.applied.filter((x) => x.interp.role === 'gm' && (barrier < 0 || x.index > barrier)).slice(-1)[0]?.interp;
     return typeof last?.timeBound === 'number' && t > last.timeBound;
   }
 
@@ -1997,6 +2115,21 @@ export class CanonEngine {
   cardTick(floor?:number):number|null{
     const c=this.campaign(),origin=c?.binding.originDate;
     if(!origin||!this.host.cardDate)return null;
+    const barrier = this.activeEpochBarrierIndex();
+    if (barrier >= 0) {
+      if (floor !== undefined) {
+        if (floor <= barrier) return null;
+        const date = this.host.cardDate(floor);
+        return date ? parseDateLabel(date, origin) : null;
+      }
+      for (const idx of this.currentEpochGmIndexes(barrier)) {
+        const date = this.host.cardDate(idx);
+        if (!date) continue;
+        const parsed = parseDateLabel(date, origin);
+        if (parsed !== null) return parsed;
+      }
+      return null;
+    }
     const date=this.host.cardDate(floor);
     return date?parseDateLabel(date,origin):null;
   }
@@ -2011,7 +2144,7 @@ export class CanonEngine {
     if(this.inOtherFrame())return clock;
     const actual=this.advancingDate(clock);
     if(actual!==null)return actual;
-    if (!this.settings.followTrackerTime) return clock;
+    if (!this.settings.followTrackerTime || !this.trackerInActiveEpoch()) return clock;
     try {
       const h = this.host.sceneTracker?.status();
       const origin = this.campaign()?.binding.originDate || null;
@@ -2028,7 +2161,7 @@ export class CanonEngine {
     try {
       const st = this.host.sceneTracker?.status();
       // swipe/regenerate/continue: Horae's latest state already includes the reply being replaced
-      if (this.opActive?.op !== 'normal' || this.inOtherFrame()) return {};
+      if (this.opActive?.op !== 'normal' || this.inOtherFrame() || !this.trackerInActiveEpoch()) return {};
       if (!st?.available || st.busy || st.staleIndexes.length || !st.scene?.time) return {};
       const hint = [st.scene.date, st.scene.time].filter(Boolean).join(' ');
       const clock = this.current?.replay.state.clock.lo;
@@ -2196,21 +2329,42 @@ export class CanonEngine {
 
   /** Time leap: the leap plan (what the player's description changes; one model call), then every crossed canon event
    *  settled in time order — the planned ones as planned, the rest by the ordinary offscreen adjudication. The result
-   *  is staged for the reply (committed with it). A HARD event the description rules out sends the message back. */
-  private async stageLeap(index: WorldIndex, userEntry: SourceEntry, leapTo: number, leapFinal: number | null, signal: AbortSignal | undefined, operationId: string): Promise<{
-    records: RecordDraft[]; stagedHard: Map<Id, import('../domain/types').Occurrence>; notes: string[]; section: string; index: WorldIndex; plan: CheckedLeapPlan;
+   *  is staged for the reply (committed with it). A HARD event the description rules out sends the message back.
+   *  Under M28 `leapKind === 'absence_jump'`, travelers skip instantaneously without intervening in `(from, to]`:
+   *  crossed canon events settle offscreen along their original routes tagged with `fogInterval`, and a `future_jump`
+   *  record establishes a `FutureFogSegment`. */
+  private async stageLeap(
+    index: WorldIndex,
+    userEntry: SourceEntry,
+    leapTo: number,
+    leapFinal: number | null,
+    signal: AbortSignal | undefined,
+    operationId: string,
+    opts?: { leapKind?: LeapMode; travelerEntityIds?: Id[] },
+  ): Promise<{
+    records: RecordDraft[];
+    stagedHard: Map<Id, import('../domain/types').Occurrence>;
+    notes: string[];
+    section: string;
+    index: WorldIndex;
+    plan: CheckedLeapPlan;
+    fogSegmentId?: string;
+    fogInterval?: [number, number];
+    travelerEntityIds?: Id[];
   }> {
     const pack = index.pack;
     const clock = index.state.clock.lo;
-    const origin = this.campaign()?.binding.originDate || null;
+    const c = this.campaign();
+    const origin = c?.binding.originDate || null;
     const policy = this.hardAnchorPolicy();
     const list = leapEvents(pack, index.state, clock, leapTo, policy);
-    const prof = this.campaign()?.integration ? this.profileFor(userEntry) : null;
+    const prof = c?.integration ? this.profileFor(userEntry) : null;
+    const isAbsenceJump = opts?.leapKind === 'absence_jump';
     let plan: CheckedLeapPlan = { decisions: new Map(), mention: [], impossible: [], landing: '', life: [], dropped: [] };
-    if (list.length) {
+    if (!isAbsenceJump && list.length) {
       const persona = prof ? { name: prof.profile.personaName, description: prof.profile.personaText } : this.persona();
       const parts = this.ooc(userEntry.text);
-      const eng = engagementView(index.state, pack, { sideLines: this.campaign()?.sideLines });
+      const eng = engagementView(index.state, pack, { sideLines: c?.sideLines });
       const focus = new Set([...index.scanEntities(parts.story).map((m) => m.id), ...(prof ? [prof.profile.playerId, ...playedProfile(index, prof.profile).relationships.filter((r) => !r.ended).map((r) => r.entityId), ...prof.profile.affiliations.map((a) => a.entityId)].filter(Boolean) as Id[] : [])]);
       // the events go to the planner in batches it can read in full (each with its summary), planned side by side;
       // what one batch's decisions do to a later event is worked out by the adjudication below (its preconditions)
@@ -2239,8 +2393,77 @@ export class CanonEngine {
     const decided = new Map([...plan.decisions].map(([id, d]) => [id, (s: WorldState) => leapRecord(pack, s, byId.get(id)!, d, playerId, policy)] as const));
     const adj = await adjudicateInterval({
       pack, state: index.state, fromExclusive: clock, toInclusive: leapTo, exclude: new Set(), port: this.host.model, plan: this.activePlan(), forcedAllowed: true,
-      signal, operationId, facts: this.recentSituation(index), log: (l) => this.debugLog('task', l), leap: { decided }, policy,
+      signal, operationId, facts: this.recentSituation(index), log: (l) => this.debugLog('task', l), ...(isAbsenceJump ? {} : { leap: { decided } }), policy,
     });
+    if (isAbsenceJump) {
+      const fogInterval: [number, number] = [clock, leapTo];
+      const taggedRecords: RecordDraft[] = adj.records.map((r) => ({ ...r, fogInterval }));
+      const travelers = this.resolveTravelerIds(index, opts?.travelerEntityIds);
+      const travelerNames = travelers.map((id) => index.entityName(id));
+      const worldKey = this.activeWorldKey(index.state);
+      const jumpRecId = newId('rec');
+      const fogSegmentId = `fog_${jumpRecId}`;
+      const extraItemsByEntity = c ? this.captureExtraItemsForTravelers(c, index, travelers) : undefined;
+      const carryBundle = travelers.length
+        ? captureTravelerCarryBundle(pack, index.state, travelers, clock, {
+            ...(extraItemsByEntity ? { extraItemsByEntity } : {}),
+            worldKey,
+          })
+        : undefined;
+      const jumpSummary = leapText(this.ooc(userEntry.text).story).slice(0, 300);
+      const futureJumpPayload: FutureJumpPayload = {
+        kind: 'future_jump',
+        id: fogSegmentId,
+        worldKey,
+        fromTick: clock,
+        toTick: leapTo,
+        label: `${formatTick(clock, origin)} → ${formatTick(leapTo, origin)}`,
+        ...(jumpSummary ? { summary: jumpSummary } : {}),
+        travelerEntityIds: travelers,
+        ...(carryBundle ? { carryBundle } : {}),
+      };
+      const settled = taggedRecords.filter((r) => r.packEventId).length;
+      const futureJumpRecord: RecordDraft = {
+        recordId: jumpRecId,
+        kind: 'future_jump',
+        storyTime: { lo: leapTo, hi: leapTo, precision: 'minute' },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: 'secret', knower_ids: travelers },
+        summary: `Future absence jump ${formatTick(clock, origin)} → ${formatTick(leapTo, origin)} (${settled} offscreen canon event(s) veiled)`.slice(0, 300),
+        evidenceKind: 'direct',
+        temporal: futureJumpPayload,
+      };
+      const allRecords = [...taggedRecords, futureJumpRecord];
+      const leapIndex = this.readIndex(pack, this.overlay(index.state, allRecords));
+      return {
+        records: allRecords,
+        stagedHard: adj.stagedHard,
+        index: leapIndex,
+        plan,
+        fogSegmentId,
+        fogInterval,
+        travelerEntityIds: travelers,
+        notes: [
+          `Absence jump: travelers skipped instantaneously from ${formatTick(clock, origin)} to ${formatTick(leapTo, origin)}; ${settled} offscreen canon event(s) are veiled behind absence fog and must NOT be spontaneously spoiled.`,
+          ...leapNotes(leapIndex, plan, list, taggedRecords, origin),
+        ],
+        section: leapSection({
+          index: leapIndex,
+          from: clock,
+          to: leapTo,
+          final: leapFinal,
+          origin,
+          plan,
+          list,
+          settled,
+          voice: playerVoice(this.settings.playerVoice),
+          mode: 'absence_jump',
+          travelerNames,
+        }),
+      };
+    }
     const leapIndex = this.readIndex(pack, this.overlay(index.state, adj.records));
     const settled = adj.records.filter((r) => r.packEventId && !plan.decisions.has(r.packEventId)).length;
     return {
@@ -2406,13 +2629,19 @@ export class CanonEngine {
     /** M27 multi-world convergence & tier schedule (omitted on single-world campaigns). */
     convergence?: ConvergenceConfig | null;
     worldSchedule?: WorldSchedulePlan | null;
+    /** M28 read-only echo of traveler private memory ACTUALLY injected into GM packet (review only). */
+    travelerMemoryReview?: string;
+    /** M28 read-only echo of absence fog ACTUALLY injected into GM packet (review only). */
+    absenceFogReview?: string;
+    /** M28 allow sceneEnd < clockTick on epoch reset / active excursion turns. */
+    allowBackwardClock?: boolean;
   }): Promise<ReviewResult> {
     // Keep the original for identity and publication. The gate, discovery, retrieval and
     // evaluator must all see the same narrative, even when staged events cause a second pass.
     const a = { ...input, text: this.host.reviewText?.(input.text, input.mode) ?? input.text };
     const { index } = a;
     const pack = index.pack;
-    const tick = index.state.clock.lo;
+    const tick = index.state.temporal?.activeExcursion?.currentLocalTick ?? index.state.clock.lo;
     const cpTick = Math.max(tick, a.expectedEnd ?? tick, a.leapTo ?? tick);
     const prof = this.campaign()?.integration ? this.profileFor(a.userEntry) : null;
     const eng = engagementView(index.state, pack, { sideLines: this.campaign()?.sideLines });
@@ -2491,6 +2720,8 @@ export class CanonEngine {
       states: statesSection(index, uniq([...(prof ? [prof.profile.playerId] : []), ...a.sceneSeeds, ...retrieval.entities.keys()]), (id) => this.fighterName(index, prof?.profile ?? null, id), tick) || undefined,
       livingWorldBackground: a.livingWorldBackground ?? undefined,
       macroFactionReviewBrief: a.macroFactionReviewBrief || undefined,
+      travelerMemoryReview: a.travelerMemoryReview || undefined,
+      absenceFogReview: a.absenceFogReview || undefined,
       policy: this.hardAnchorPolicy(),
       ...(reviewConv && reviewWorldSchedule?.isMultiWorld
         ? { convergence: reviewConv, worldSchedule: reviewWorldSchedule }
@@ -2604,6 +2835,8 @@ export class CanonEngine {
       combat: combatReview(pack, { leap: !!a.leapTo, draft: a.mode === 'draft', ruling: a.ruling ?? null, failed: !!a.combatFailed }),
       hostility: { due: a.mode === 'draft' ? a.hostile ?? null : null, playerId: prof?.profile.playerId || null }, names, accept: !!a.accept,
       policy: this.hardAnchorPolicy(),
+      allowBackwardClock: Boolean(a.allowBackwardClock || index.state.temporal?.activeExcursion),
+      travelerMemoryReview: a.travelerMemoryReview || undefined,
     });
     gate.warnings.push(...told.warnings);
     gate.timeBound = settled.bound;
@@ -2687,10 +2920,122 @@ export class CanonEngine {
     return { current_frame: { name: f.name, local_now: localTime(f, tick), conversion: conversionText(f, tick, this.campaign()?.binding.originDate || null), rule: 'The scene is in this frame. A time the player names in its local terms ("tomorrow morning", a local clock time) converts to the main clock (current_time, time) this way.' } };
   }
 
-  /** Whether the scene is in a frame other than the main one (Horae then reads local dates: its time is not used). */
+  /** Whether the scene is in a frame other than the main one (Horae then reads local dates: its time is not used).
+   *  M28: an active past/distant excursion also suspends Horae, Living World auto-ticks, and main-trunk cues without
+   *  mutating `state.sceneFrame`. */
   private inOtherFrame(): boolean {
     const st = this.current?.replay.state;
-    return !!st && sceneFrameOf(st) !== MAIN_FRAME;
+    return !!st && (sceneFrameOf(st) !== MAIN_FRAME || Boolean(st.temporal?.activeExcursion));
+  }
+
+  /** M28: build concise GM tail-injection blocks & matching read-only review echoes for traveler private memory and
+   *  future-jump absence fog. Returns `{}` on zero-time-travel games (0 bytes added, 100% KV-cache invariant). */
+  private buildTemporalContext(
+    index: WorldIndex,
+    origin: { y: number; m: number; d: number } | null,
+  ): {
+    travelerMemory?: string;
+    travelerMemoryReview?: string;
+    absenceFog?: string;
+    absenceFogReview?: string;
+  } {
+    const temporal = index.state.temporal;
+    if (!temporal) return {};
+    const out: {
+      travelerMemory?: string;
+      travelerMemoryReview?: string;
+      absenceFog?: string;
+      absenceFogReview?: string;
+    } = {};
+
+    // 1. Traveler Private Memory & Carry-Over (ONLY when memories, overlays, or an active excursion exist)
+    const hasMemoryData = temporal.privateMemories.length > 0
+      || temporal.travelerOverlays.size > 0
+      || Boolean(temporal.activeExcursion);
+    if (hasMemoryData) {
+      const travelerIds = uniq([
+        ...temporal.travelerOverlays.keys(),
+        ...temporal.privateMemories.flatMap((m) => m.travelerEntityIds),
+        ...(temporal.activeExcursion?.travelerEntityIds || []),
+      ]).filter(Boolean);
+      const travelerLabels = travelerIds.map((id) => `${index.entityName(id)} [${id}]`);
+      const bodyLines: string[] = [];
+
+      if (temporal.activeExcursion) {
+        const exc = temporal.activeExcursion;
+        bodyLines.push(
+          `- Active excursion "${exc.label}": departed main timeline at ${formatTick(exc.departTick, origin)}, currently at local time ${formatTick(exc.currentLocalTick, origin)}. Local natives know only this era.`,
+        );
+      }
+
+      for (const m of temporal.privateMemories.slice(-8)) {
+        const carriers = m.travelerEntityIds.map((id) => index.entityName(id)).join(', ') || 'traveler';
+        const kindTag = m.sourceKind === 'trial'
+          ? `Loop #${m.attemptNo ?? '?'}`
+          : m.sourceKind === 'excursion'
+            ? 'Excursion'
+            : 'Prior timeline';
+        const span = `${formatTick(m.fromTick, origin)} → ${formatTick(m.toTick, origin)}`;
+        const details: string[] = [];
+        if (m.summary?.trim()) details.push(m.summary.trim().slice(0, 220));
+        if (m.cause?.trim() && m.cause.trim() !== m.summary?.trim()) details.push(`cause: ${m.cause.trim().slice(0, 140)}`);
+        if (m.intelGained?.trim() && m.intelGained.trim() !== m.summary?.trim()) details.push(`intel: ${m.intelGained.trim().slice(0, 180)}`);
+        bodyLines.push(`- [${kindTag} | ${span} | carriers: ${carriers}] ${details.join(' ; ') || '(remembered prior run)'}`);
+      }
+
+      for (const [eid, ov] of temporal.travelerOverlays) {
+        const bits: string[] = [];
+        if (ov.carriedItems?.length) {
+          bits.push(`carried items: ${ov.carriedItems.slice(0, 6).map((it) => it.kind === 'account' && it.amount !== undefined ? `${it.name} (${it.amount}${it.currency || ''})` : `${it.name}${it.qty && it.qty > 1 ? ` ×${it.qty}` : ''}`).join(', ')}`);
+        }
+        if (ov.abilities?.length) bits.push(`carried abilities: ${ov.abilities.slice(0, 4).join('; ')}`);
+        if (ov.lastingStatuses?.length) bits.push(`carried states: ${ov.lastingStatuses.slice(0, 4).join('; ')}`);
+        if (ov.relationSees?.length) {
+          bits.push(`unilateral impressions: ${ov.relationSees.slice(0, 4).map((r) => `${index.entityName(r.otherId)} (${r.summary.slice(0, 80)})`).join('; ')}`);
+        }
+        if (bits.length) {
+          bodyLines.push(`- Carry-over for ${index.entityName(eid)} [${eid}] (from ${formatTick(ov.carriedFromTick, origin)}): ${bits.join(' | ')}`);
+        }
+      }
+
+      if (bodyLines.length) {
+        const authLine = `- Authorized time travelers ONLY: ${travelerLabels.join(', ') || '(none)'}.`;
+        out.travelerMemory = [
+          'TRAVELER PRIVATE MEMORY (TEMPORAL CARRY-OVER — STRICT OOC ISOLATION):',
+          authLine,
+          '- STRICT EPISTEMIC ISOLATION: Every character NOT listed as an authorized time traveler above is a NATIVE of the current timeline with ZERO memory or awareness of prior loops, rewound timelines, or future knowledge. Native NPCs must NEVER act on, allude to, or suspect prior-timeline events unless an authorized traveler explicitly reveals or demonstrates something in the current scene (violation code: timeline_leak / loop_leak).',
+          ...bodyLines,
+        ].join('\n');
+        out.travelerMemoryReview = [
+          'TRAVELER PRIVATE MEMORY (REVIEW ECHO — READ-ONLY):',
+          authLine,
+          '- Claims or precautions by authorized travelers based on the private memories below are VALID prior-timeline foreknowledge: mark claim_checks verdict as "prior_timeline_memory" (non-blocking) and do NOT record prior-timeline events as current-timeline occurrences.',
+          '- If any NATIVE character (not in the authorized traveler list) knows, hints at, or reacts to prior-timeline/loop events without in-scene disclosure, flag a blocking violation with code "timeline_leak" or "loop_leak".',
+          ...bodyLines,
+        ].join('\n');
+      }
+    }
+
+    // 2. Future-Jump Absence Fog (ONLY when at least one unrevealed fog segment exists)
+    const unrevealedSegs = temporal.fogSegments.filter((f) => !f.allRevealed);
+    if (unrevealedSegs.length) {
+      const segLines = unrevealedSegs.slice(-4).map((seg) => {
+        const who = seg.travelerEntityIds.map((id) => index.entityName(id)).join(', ') || 'player character';
+        return `- Travelers (${who}) jumped from ${formatTick(seg.fromTick, origin)} directly to ${formatTick(seg.toTick, origin)}: subjective memory stops at ${formatTick(seg.fromTick, origin)}; completely ABSENT during (${formatTick(seg.fromTick, origin)}, ${formatTick(seg.toTick, origin)}] (${seg.revealedIds.length} gap detail(s) discovered so far).`;
+      });
+      out.absenceFog = [
+        'ABSENCE FOG (FUTURE JUMP GAP — STRICT SPOILER ISOLATION):',
+        ...segLines,
+        '- STRICT ABSENCE-FOG RULE: Travelers do NOT know what happened during their skipped absence. Never narrate, summarize, or spontaneously spoil undisclosed offscreen events from the skipped interval. Show only immediately observable scene aftermath, or reveal specific skipped-gap events organically when the travelers explicitly ask NPCs, check records/news, or investigate (violation code: absence_fog_leak).',
+      ].join('\n');
+      out.absenceFogReview = [
+        'ABSENCE FOG (REVIEW ECHO — READ-ONLY):',
+        ...segLines,
+        '- If the candidate reply spontaneously narrates or spoils undisclosed skipped-gap events to the travelers without in-scene physical observation, inquiry, or discovery, flag a blocking violation with code "absence_fog_leak".',
+      ].join('\n');
+    }
+
+    return out;
   }
 
   /** The scene's frame now, for the timeline: null for a pack without frames. */
@@ -2886,7 +3231,7 @@ export class CanonEngine {
         const pack = this.pack();
         const committedState = this.current!.replay.state;
         let index = this.current!.index;
-        const clock = committedState.clock.lo;
+        const clock = committedState.temporal?.activeExcursion?.currentLocalTick ?? committedState.clock.lo;
 
         if (pack.events.size > 0 && !c.originalLine?.length && clock > pack.coverage.end && !this.coverageNoticeShown) {
           this.coverageNoticeShown = true;
@@ -2934,7 +3279,13 @@ export class CanonEngine {
         // the time in between, and the landing scene starts fresh)
         const leapTo = fresh && userInterp?.leapTo && userInterp.leapTo > clock ? userInterp.leapTo : null;
         const prof = c.integration ? this.profileFor(null) : null;
-        const previous = (() => { for (let k = entries.length - (continuing ? 2 : 1); k >= 0; k--) if (entries[k].role === 'gm') return entries[k]; return null; })();
+        const excludedIds = this.excludedEpochMessageIds();
+        const previous = (() => {
+          for (let k = entries.length - (continuing ? 2 : 1); k >= 0; k--) {
+            if (entries[k].role === 'gm' && (!excludedIds || !excludedIds.has(entries[k].messageId))) return entries[k];
+          }
+          return null;
+        })();
         const prevGm = previous && this.host.reviewText ? { ...previous, text: this.host.reviewText(previous.text) } : previous;
         const prevGmInterp = prevGm ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prevGm))[0], index) : null;
         // NSFW 模式 (nsfw/index.ts, turned on by the player): the world does not reach out to the player in this reply —
@@ -2957,7 +3308,12 @@ export class CanonEngine {
         // the leap's plan and the canon events it crosses, staged for this reply: the GM and the reviewer see the world
         // as it is where the leap lands
         if (leapTo) { log.stage = 'leap'; this.setStatus('planning', 'Planning the time leap…'); }
-        const lp = leapTo ? await this.stageLeap(index, userEntry!, leapTo, userInterp?.leapFinal ?? null, abort.signal, operationId) : null;
+        const lp = leapTo
+          ? await this.stageLeap(index, userEntry!, leapTo, userInterp?.leapFinal ?? null, abort.signal, operationId, {
+              leapKind: userInterp?.leapKind,
+              travelerEntityIds: userInterp?.travelerEntityIds,
+            })
+          : null;
         if (lp) this.checkFences(fences, excludeLast);
         const rIndex = lp ? lp.index : carriedIndex || index;
         const cp = leapTo ?? ctxClock;
@@ -2971,7 +3327,7 @@ export class CanonEngine {
 
         // Pre-generation retrieval: user references + scene + causal seeds + semantic expansion
         const retrieved=log.watch('retrieve');
-        const horaeScene = this.host.sceneTracker?.status().scene;
+        const horaeScene = this.trackerInActiveEpoch() ? this.host.sceneTracker?.status().scene : null;
         const horaeSceneIds = horaeScene ? uniq([horaeScene.location || '', ...(horaeScene.characters || [])].flatMap((n) => (n ? index.whoIs(n) : []))) : [];
         const userRefs = ((userInterp as Interpretation & { refs?: RefInput[] })?.refs) || [];
         const sceneSeeds = uniq([...(prevGmInterp?.sceneEntities || []), ...horaeSceneIds, ...(userInterp?.sceneEntities || [])]);
@@ -3065,7 +3421,125 @@ export class CanonEngine {
           && b.basisStateHash === lwBasisHash,
         );
         const lwTimeoutMs = Math.min(this.settings.taskTimeoutMs, 60_000);
-        if (lwAllowed && shouldTriggerLivingWorldTick(lwMode, {
+        const isAbsenceJump = leapTo !== null && userInterp?.leapKind === 'absence_jump';
+        if (isAbsenceJump && lwAllowed && lp?.fogSegmentId && lp?.fogInterval && !hasActiveEvolveAtAnchor) {
+          // M28 future absence jump: bounded 1–2 batch Living World evolution covering (fromTick, toTick],
+          // tagging all generated pulses & agendas with fogVeiled + fogSegmentId + fogInterval (kept in fogChronicle).
+          const [fogFrom, fogTo] = lp.fogInterval;
+          const fogTicks = (fogTo - fogFrom) >= 14 * 1440
+            ? [Math.round((fogFrom + fogTo) / 2), fogTo]
+            : [fogTo];
+          let stepPrevTick = lwLastTick;
+          for (let stepIdx = 0; stepIdx < fogTicks.length; stepIdx++) {
+            const stepTick = fogTicks[stepIdx];
+            const stepLwState: LivingWorldState = {
+              batches: [...(c.livingWorld?.batches || []), ...stagedLivingBatches],
+              prefs: c.livingWorld?.prefs || emptyLivingWorldPrefs(),
+            };
+            const stepReduced = reduceLivingWorld(stepLwState, manifestWithUser, this.current!.replay, stepTick);
+            const acquaintances = selectActiveAcquaintances(rIndex, prof?.profile ?? null, stepReduced, {
+              presentIds: lwPresentIds,
+              playerId: lwPlayerId,
+              tick: stepTick,
+              limit: AGENDA_ACTIVE_MAX,
+            });
+            const stepInput = this.buildLivingWorldInput({
+              mode: 'tick',
+              index: rIndex,
+              pack,
+              c,
+              reduced: stepReduced,
+              acquaintances,
+              targetTick: stepTick,
+              lastTick: stepPrevTick,
+              presentIds: lwPresentIds,
+              playerId: lwPlayerId,
+              ...(lwIsMultiWorld
+                ? {
+                    activeRipples: lwActiveRipples,
+                    worldSchedule: lwWorldSchedule ?? undefined,
+                    sceneEntityIds: lwAllSceneIds,
+                    userMentionedEntityIds: lwAllMentionedIds,
+                  }
+                : {}),
+            });
+            try {
+              const raw = await this.withTimeout(
+                callStructured<RawLivingWorldOutput>(
+                  this.host.model,
+                  'living_world',
+                  PROMPTS.living_world,
+                  stepInput,
+                  { signal: abort.signal, operationId, maxTokens: 2400, maxAttempts: 2, callTimeoutMs: lwTimeoutMs, log: (l) => this.debugLog('task', l) },
+                ),
+                lwTimeoutMs,
+                abort.signal,
+              );
+              this.checkFences(fences, excludeLast);
+              const filtered = filterLivingWorldOutput(raw, rIndex, pack, rIndex.state, stepTick, stepReduced, {
+                sideLines: c.sideLines,
+                avoidedScopes: c.avoidedScopes,
+                presentIds: lwPresentIds,
+                playerId: lwPlayerId,
+                mode: 'tick',
+                startTick: c.binding.startTick,
+                lastTick: stepReduced.lastTick,
+                followedIds: c.livingWorld?.prefs?.followedIds,
+                hardAnchorPolicy: this.hardAnchorPolicy(),
+                ...(lwIsMultiWorld
+                  ? {
+                      convergence: lwConv,
+                      activeRipples: lwActiveRipples,
+                      allowedWorlds: lwWorldSchedule?.isMultiWorld ? lwWorldSchedule.allowedWorlds : undefined,
+                    }
+                  : {}),
+              });
+              if (filtered.crossRelations?.length) {
+                stagedCrossRelations = [...stagedCrossRelations, ...filtered.crossRelations];
+              }
+              const veiledOps: LivingWorldOp[] = filtered.ops.map((opItem) => {
+                if (opItem.kind === 'upsert_pulse') {
+                  return {
+                    ...opItem,
+                    pulse: {
+                      ...opItem.pulse,
+                      fogVeiled: true,
+                      fogSegmentId: lp.fogSegmentId,
+                      fogInterval: [fogFrom, fogTo] as [number, number],
+                    },
+                  };
+                }
+                if (opItem.kind === 'upsert_agenda') {
+                  return {
+                    ...opItem,
+                    agenda: {
+                      ...opItem.agenda,
+                      fogVeiled: true,
+                      fogSegmentId: lp.fogSegmentId,
+                      fogInterval: [fogFrom, fogTo] as [number, number],
+                    },
+                  };
+                }
+                return opItem;
+              });
+              stagedLivingBatches.push({
+                id: newId('lwb'),
+                at: this.host.now(),
+                kind: 'evolve',
+                tick: stepTick,
+                anchor: lwAnchor,
+                basisStateHash: lwBasisHash,
+                ops: veiledOps,
+              });
+              stepPrevTick = stepTick;
+            } catch (e) {
+              if (e instanceof EngineError && (e.kind === 'cancelled' || e.kind === 'stale_response')) throw e;
+              this.rejects.push(`living_world: absence-jump batch ${stepIdx + 1} skipped (${(e as Error).message.slice(0, 160)})`);
+              this.host.log('warn', 'living_world absence-jump fallback: ' + (e as Error).message);
+              break;
+            }
+          }
+        } else if (lwAllowed && shouldTriggerLivingWorldTick(lwMode, {
           nsfwMode: !!c.nsfwMode,
           inOtherFrame: this.inOtherFrame(),
           continuing,
@@ -3421,6 +3895,7 @@ export class CanonEngine {
                   userMentionedEntityIds: lwAllMentionedIds,
                 }))
           : null;
+        const temporalCtx = this.buildTemporalContext(rIndex, c.binding.originDate);
         const packetArgs = {
           pack, index: rIndex, retrieval, checkpointTick: cp, origin: c.binding.originDate, sceneLabel, sharedMvu:bridge?.sharedMvu, hasOriginalLine: !!c.originalLine?.length,
           playerScope: fresh ? [this.ooc(userEntry!.text).story, ...(userInterp?.intents || []).map((i) => `intent: ${i.summary}`)] : [],
@@ -3447,6 +3922,8 @@ export class CanonEngine {
           worldRumors: turnWorldRumors,
           acquaintanceAgendas: turnAcquaintanceAgendas,
           macroFactionBrief: undefined as string | undefined,
+          travelerMemory: temporalCtx.travelerMemory,
+          absenceFog: temporalCtx.absenceFog,
           policy: this.hardAnchorPolicy(),
           ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld
             ? { convergence: lwConv, worldSchedule: turnWorldSchedule }
@@ -3472,8 +3949,16 @@ export class CanonEngine {
           dangers: { on: this.settings.dangers !== false, level: this.settings.dangerLevel || 'medium' }, seed: c.sessionId,
         }) : null;
         (packetArgs as { hostile?: string }).hostile = hostile ? hostileSection(rIndex, hostile, { name: prof!.profile.personaName || rIndex.entityName(prof!.profile.playerId), looks: [prof!.profile.publicIdentity, prof!.profile.summary].filter(Boolean).join('; ').slice(0, 400) }) : undefined;
+        const travelerCarried = rIndex.state.temporal?.travelerOverlays.size
+          ? [...rIndex.state.temporal.travelerOverlays.entries()]
+              .filter(([, ov]) => Boolean(ov.carriedItems?.length))
+              .map(([eid, ov]) => ({
+                name: rIndex.entityName(playerIdentityId(rIndex, eid)),
+                items: ov.carriedItems!,
+              }))
+          : undefined;
         const verifiedAssets=ledgerContext({manifest:entries,assetJournal:c.assetJournal},this.ooc(userEntry?.text||'').story,
-          prof?.profile.playerId||rIndex.playerId||undefined,uniq([...(userInterp?.sceneEntities||[]),...(prevGmInterp?.present||[]),...sceneSeeds]),id=>rIndex.entityName(playerIdentityId(rIndex,id)),bridge,playerIdentitySource(rIndex));
+          prof?.profile.playerId||rIndex.playerId||undefined,uniq([...(userInterp?.sceneEntities||[]),...(prevGmInterp?.present||[]),...sceneSeeds]),id=>rIndex.entityName(playerIdentityId(rIndex,id)),bridge,playerIdentitySource(rIndex),travelerCarried?.length?travelerCarried:undefined);
         if(bridge)log.watch('card_bridge')('ok','选中回复 #'+bridge.floor+' · 映射 '+bridge.rows.length+' 项 · 共享 '+bridge.rows.filter(x=>x.shared&&x.value!==undefined).length+' 项 · 缺失 '+bridge.rows.filter(x=>x.value===undefined).length+' 项');
         if(c.assetJournal?.length)log.watch('assets')('ok',verifiedAssets?'按当前回复核对并合并资产 · '+verifiedAssets.length+' 字':'本轮没有相关资产');
         if(verifiedAssets.length>=packetArgs.budgetChars)throw new EngineError('capacity','本轮资产明细超过记忆包预算。请缩小盘点范围或调大上下文预算。未截断或发送正文。');
@@ -3659,12 +4144,23 @@ export class CanonEngine {
         }
         packed('ok','基础记忆包 '+packet.text.length+' 字符 · 检索、资产及原作补充 '+recallNote.length+' 字符');
         // 角色盘算: the people here who think before they act get this reply's moves worked out first (in a judged
-        // fight the ruling has the fighters' moves)
+        // fight the ruling has the fighters' moves). M28 OOC firewall: when state.temporal exists (or travelerMemory /
+        // absenceFog is present), ALWAYS rebuild with `forNpcMindPlan: true` so native NPC planning never sees them.
         if (fresh && !leapTo && !continuing && !ruling && this.settings.mindPlans !== false) {
           // who the player's message involves: named in it, referred to (one candidate), or in the scene it sets
           const involved = uniq([...(userInterp?.sceneEntities || []), ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates![0])]);
           const plan=this.host.historyPlan?.(operationId);
-          const mindText=()=>plan?.excerpts?.size ? buildPacket({...packetArgs,storyRecall:undefined,historyPlan:{...plan,report:()=>{}}}).text : packet.text;
+          const isolateTemporal = Boolean(rIndex.state.temporal || packetArgs.travelerMemory || packetArgs.absenceFog);
+          const mindText = () => (plan?.excerpts?.size || isolateTemporal)
+            ? buildPacket({
+                ...packetArgs,
+                forNpcMindPlan: true,
+                travelerMemory: undefined,
+                absenceFog: undefined,
+                storyRecall: undefined,
+                ...(plan?.excerpts?.size ? { historyPlan: { ...plan, report: () => {} } } : {}),
+              }).text
+            : packet.text;
           const minds = await this.planMinds(rIndex, retrieval, mindText, userEntry!, prevGm, prof?.profile.personaName || '', involved, abort.signal, operationId, lwAllowed ? turnLwReduced.agendas : undefined);
           this.checkFences(fences, excludeLast);
           if (minds) { packetArgs.minds = minds; packet = buildPacket(packetArgs); }
@@ -3704,7 +4200,10 @@ export class CanonEngine {
           log.stage = 'evaluate';
           this.setStatus('validating', attempt > this.settings.maxRepairs ? 'Re-checking final HARD repair…' : attempt ? `Re-checking repaired draft (${attempt}/${this.settings.maxRepairs})…` : 'Validating…');
           const actualMacroBrief = packet.includedMacroFactionBrief;
-          let review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
+          const actualTravelerMemoryReview = packet.includedTravelerMemory ? temporalCtx.travelerMemoryReview : undefined;
+          const actualAbsenceFogReview = packet.includedAbsenceFog ? temporalCtx.absenceFogReview : undefined;
+          const allowBackwardClock = Boolean(rIndex.state.temporal?.activeExcursion);
+          let review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
           this.checkFences(fences, excludeLast);
           // Interval adjudication for the proposed advance. The review that sees the staged results may place the
           // reply's end later: then the events whose windows close in the extra time are settled too (live finding:
@@ -3713,7 +4212,7 @@ export class CanonEngine {
           let adjTo = clock;
           for (let round = 0; round < 3; round++) {
             const end = review.gate.sceneEnd;
-            if (!end || review.gate.flashback || end.lo <= adjTo) break;
+            if (!end || review.gate.flashback || end.lo <= adjTo || allowBackwardClock) break;
             log.stage = 'adjudicate';
             const more = await adjudicateInterval({
               pack, state: this.overlay(rIndex.state, [...review.gate.records, ...(adj?.records || [])]), fromExclusive: clock, toInclusive: end.lo,
@@ -3731,7 +4230,7 @@ export class CanonEngine {
             log.stage = 'evaluate';
             const stagedIndex = this.readIndex(pack, this.overlay(rIndex.state, adj.records.filter((r) => r.storyTime.lo <= end.lo)));
             const stagedHard = new Map([...(lp?.stagedHard || []), ...adj.stagedHard]);
-            review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...(lp?.notes || []), ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
+            review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...(lp?.notes || []), ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
             const stagedTimeBound = review.gate.timeBound;
             // Gate HARD crossing with staged offscreen occurrences against the committed clock
             review.gate = runGate({
@@ -3742,6 +4241,8 @@ export class CanonEngine {
               combat: combatReview(pack, { leap: !!leapTo, draft: true, ruling, failed: combatFailed }),
               hostility: { due: hostile, playerId: prof?.profile.playerId || null }, names: review.names, accept: !!turn?.accept,
               policy: this.hardAnchorPolicy(),
+              allowBackwardClock,
+              travelerMemoryReview: actualTravelerMemoryReview,
             });
             if (review.timeWarnings?.length) review.gate.warnings.push(...review.timeWarnings);
             review.gate.timeBound = stagedTimeBound;
@@ -3868,6 +4369,7 @@ export class CanonEngine {
         log.stage = 'publish';
         const done = await this.commit(c, {
           op, interp, fences, candidate, commitId, messageId, variantId, contentHash,
+          userText: userEntry ? this.ooc(userEntry.text).story : '',
           livingWorldBatches: stagedLivingBatches,
           livingWorldTickCache: stagedTickCache,
           livingWorldCatchupCaches: stagedCatchupCaches,
@@ -4005,6 +4507,7 @@ export class CanonEngine {
    *  two: recoverPending applies the same rule after a reload. */
   private async commit(c: CampaignData, a: {
     op: OpType; interp: Interpretation; fences: Fences; candidate: string; commitId: string; messageId: string; variantId: string; contentHash: string;
+    userText?: string;
     livingWorldBatches?: LivingWorldBatch[];
     livingWorldTickCache?: LivingWorldCacheEntry;
     livingWorldCatchupCaches?: LivingWorldCacheEntry[];
@@ -4052,7 +4555,7 @@ export class CanonEngine {
     }
     // Deterministic rebuild with the new interpretation (no model calls).
     const entries = this.host.readTranscript();
-    const r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
+    let r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log('warn', 'post-commit replay issue: ' + r.issue.reasons.join('; '));
     this.current = { replay: r, index: this.readIndex(pack, r.state) };
     if (!r.issue) { this.pruneFocus(c, pack, r.state); this.prunePreferred(c, pack, r.state); }
@@ -4074,6 +4577,92 @@ export class CanonEngine {
       const lw = this.ensureLivingWorldState(c);
       for (const batch of a.livingWorldBatches) {
         if (!lw.batches.some((b) => b.id === batch.id)) lw.batches.push(batch);
+      }
+    }
+    // M28 automatic item-by-item absence-fog reveal: if unrevealed fog segments exist and this turn's dialogue
+    // inquires about / mentions a veiled fog pulse, attach floor-anchored fog_reveal + discover_pulse batches so
+    // deleting/swiping this floor cleanly re-veils the fog entry.
+    const unrevealedFogSegs = (r.state.temporal?.fogSegments || []).filter((s) => !s.allRevealed);
+    if (!r.issue && unrevealedFogSegs.length > 0 && c.livingWorld?.batches?.length) {
+      const lwNowTick = r.state.clock.lo;
+      const postLw = reduceLivingWorld(c.livingWorld, c.manifest, r, lwNowTick);
+      const veiledPulses = [
+        ...postLw.pulses,
+        ...postLw.archivedPulses,
+        ...(postLw.fogChronicle || []),
+      ].filter((p) => p.fogVeiled && !p.discoveredByPlayer);
+      if (veiledPulses.length > 0) {
+        const probeText = `${leapText(a.userText || '')}\n${a.candidate}`.trim();
+        const fogHits = detectFogDiscoveriesInText(probeText, veiledPulses, unrevealedFogSegs);
+        if (fogHits.length > 0) {
+          const revealTick = r.state.clock.lo;
+          const revealAnchor: LivingWorldAnchor = {
+            messageId: a.interp.messageId,
+            variantId: a.interp.variantId,
+            contentHash: a.interp.contentHash,
+          };
+          const revealBasisHash = basisHashForAnchor(c.manifest, r, a.interp.messageId);
+          const revealOps: LivingWorldOp[] = [];
+          const bySeg = new Map<string, string[]>();
+          for (const hit of fogHits) {
+            const ids = uniq([hit.targetId, hit.pulseId || ''].filter(Boolean));
+            const segKey = hit.fogSegmentId || '';
+            bySeg.set(segKey, uniq([...(bySeg.get(segKey) || []), ...ids]));
+            revealOps.push({
+              kind: 'reveal_fog',
+              targetId: hit.targetId,
+              ...(hit.fogSegmentId ? { fogSegmentId: hit.fogSegmentId } : {}),
+              tick: revealTick,
+            });
+            if (hit.pulseId) {
+              revealOps.push({ kind: 'discover_pulse', pulseId: hit.pulseId, tick: revealTick });
+            }
+          }
+          const lw = this.ensureLivingWorldState(c);
+          lw.batches.push({
+            id: newId('lwb'),
+            at: this.host.now(),
+            kind: 'evolve',
+            tick: revealTick,
+            anchor: revealAnchor,
+            basisStateHash: revealBasisHash,
+            ops: revealOps,
+          });
+          const addedManuals: ManualRecord[] = [];
+          for (const [segId, revealedIds] of bySeg) {
+            if (!revealedIds.length) continue;
+            const fogPayload: FogRevealPayload = {
+              kind: 'fog_reveal',
+              ...(segId ? { segmentId: segId } : {}),
+              revealedIds,
+            };
+            const rec: RecordDraft = {
+              recordId: newId('rec'),
+              kind: 'fog_reveal',
+              storyTime: { lo: revealTick, hi: revealTick, precision: 'minute' },
+              sourceRefs: [],
+              factsSetOrUnset: [],
+              eventOccurrenceIds: [],
+              visibility: { mode: 'public', knower_ids: [] },
+              summary: `Auto-revealed absence fog entry: ${revealedIds.join(', ')}`.slice(0, 300),
+              evidenceKind: 'direct',
+              temporal: fogPayload,
+            };
+            addedManuals.push({
+              afterMessageId: a.interp.messageId,
+              afterVariantId: a.interp.variantId,
+              afterContentHash: a.interp.contentHash,
+              record: rec,
+              at: this.host.now(),
+            });
+          }
+          if (addedManuals.length) {
+            c.manualRecords = [...(c.manualRecords || []), ...addedManuals];
+            r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
+            this.current = { replay: r, index: this.readIndex(pack, r.state) };
+            c.ledgerRecords = r.ledger;
+          }
+        }
       }
     }
     if (a.livingWorldTickCache || a.livingWorldCatchupCaches?.length) {
@@ -4958,6 +5547,10 @@ export class CanonEngine {
       interests: c.integration ? [] : focusedLive(pack, state, c.focusEvents || [], clock, 24 * 60, policy).filter((f) => !engagementView(state, pack, { sideLines: c.sideLines }).blockedBy({ eventId: f.event.id }, clock)).map((f) => ({ id: f.event.id, title: f.event.title, window: `${formatTick(f.lo)} – ${formatTick(f.hi)}`, original_route: f.event.summary })),
       impactForced: !!(c as CampaignData & { _impactForced?: boolean })._impactForced,
       policy,
+      allowTemporalTimeline: Boolean(
+        state.temporal
+        && (state.temporal.epoch > 0 || state.temporal.activeExcursion || state.temporal.ghostConduits.length > 0 || state.temporal.trialStubs.length > 0),
+      ),
     });
     // While HARD events are ahead, a turn never goes on without a plan for them: no valid plan (or no valid JSON,
     // thrown by the call itself) fails the turn, and Retry plans again.
@@ -6970,8 +7563,9 @@ export class CanonEngine {
     const followed = new Set(prefs?.followedIds || []);
     const seen = new Set<string>();
     const hits: { pulseId: string; medium: string; headline: string; summary: string; line: string; score: number; updatedTick: number }[] = [];
-    for (const p of [...reduced.pulses, ...reduced.archivedPulses]) {
+    for (const p of [...reduced.pulses, ...reduced.archivedPulses, ...(reduced.fogChronicle || [])]) {
       if (seen.has(p.id) || excludeIds.has(p.id) || dismissed.has(p.id)) continue;
+      if (p.fogVeiled && !p.discoveredByPlayer) continue;
       seen.add(p.id);
       const validPublic = p.publicOpen && isValidPublicOpen(p.publicOpen, index) ? p.publicOpen : null;
       const circleRes = evaluateCircleAccess(p.circleScoped, access, index, playerId);
@@ -7129,6 +7723,7 @@ export class CanonEngine {
     return {
       pulses: reduced.pulses,
       archivedPulses: reduced.archivedPulses,
+      ...(reduced.fogChronicle?.length ? { fogChronicle: reduced.fogChronicle } : {}),
       dismissedIds: new Set(c.livingWorld?.prefs?.dismissedIds || []),
       mode,
       nsfwMode,
@@ -8552,6 +9147,734 @@ export class CanonEngine {
     c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
     await this.host.save();
     await this.reconcile('identity_link_edited');
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // M28 Temporal Navigation & Time-Travel API (Fork & Ghost, Death-Loop Save Anchor, Past Excursion, Absence Fog)
+
+  private makeAnchoredManualRecord(record: RecordDraft): ManualRecord {
+    const anchor = this.manualAnchorRef();
+    return {
+      afterMessageId: anchor.messageId,
+      ...(anchor.messageId !== null
+        ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash }
+        : {}),
+      record,
+      at: this.host.now(),
+    };
+  }
+
+  private activeWorldKey(state: WorldState): string {
+    const frameId = sceneFrameOf(state);
+    if (frameId && frameId !== MAIN_FRAME) {
+      const parsed = parseWorldPrefix(frameId);
+      if (parsed && !parsed.synthetic) return parsed.worldKey;
+    }
+    return 'main';
+  }
+
+  private resolveTravelerIds(index: WorldIndex, requested?: readonly Id[]): Id[] {
+    const clean = uniq((requested || []).map((x) => String(x || '').trim()).filter(Boolean));
+    if (clean.length) return clean;
+    const playerId = this.playerProfile()?.profile.playerId ?? index.playerId ?? null;
+    return playerId ? [playerId] : [];
+  }
+
+  private captureExtraItemsForTravelers(
+    c: CampaignData,
+    index: WorldIndex,
+    travelerEntityIds: readonly Id[],
+  ): Map<Id, TravelerAssetItem[]> {
+    const out = new Map<Id, TravelerAssetItem[]>();
+    if (!c.assetJournal?.length || !travelerEntityIds.length) return out;
+    const assets = assetState({ manifest: c.manifest, assetJournal: c.assetJournal });
+    const byId = new Map(assets.items.map((it) => [it.id, it]));
+    const isPortableCarried = (it: (typeof assets.items)[number]): boolean => {
+      if (it.kind === 'property') return false;
+      let cur = it;
+      const seen = new Set<string>();
+      while (cur.inside && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        const parent = byId.get(cur.inside);
+        if (!parent) break;
+        cur = parent;
+      }
+      return Boolean(cur.slot) || cur.location === '随身' || cur.location === '';
+    };
+    for (const tid of travelerEntityIds) {
+      const idCluster = new Set<Id>([
+        tid,
+        ...index.bodyClusterOf(tid),
+        playerIdentityId(index, tid),
+      ].filter(Boolean));
+      const items: TravelerAssetItem[] = [];
+      for (const h of assets.items) {
+        if (!idCluster.has(h.holder) || !isPortableCarried(h)) continue;
+        const notes = [h.slot ? `装备:${h.slot}` : '', h.condition].filter(Boolean).join(' · ');
+        items.push({
+          name: h.name,
+          qty: h.count,
+          kind: 'item',
+          ...(notes ? { notes } : {}),
+        });
+      }
+      for (const acc of assets.accounts) {
+        if (!idCluster.has(acc.owner) || acc.cents <= 0) continue;
+        items.push({
+          name: acc.name,
+          kind: 'account',
+          amount: acc.cents / 100,
+          currency: acc.currency,
+        });
+      }
+      if (items.length) out.set(tid, items);
+    }
+    return out;
+  }
+
+  private findAnchorMessageIdForTick(replayRes: ReplayResult, targetTick: number): string | undefined {
+    const barrier = typeof replayRes.activeEpochStartIndex === 'number' && (replayRes.activeEpochStartIndex > 0 || (replayRes.state.temporal?.epoch ?? 0) > 0)
+      ? replayRes.activeEpochStartIndex
+      : -1;
+    const excluded = replayRes.excludedMessageIds;
+    let lastMatchingMsgId: string | undefined;
+    for (const a of replayRes.applied) {
+      if (barrier >= 0 && a.index <= barrier) continue;
+      if (excluded?.has(a.interp.messageId)) continue;
+      if (a.interp.role !== 'gm') continue;
+      let msgTick: number | null = a.interp.sceneEnd && !a.interp.flashback ? a.interp.sceneEnd.lo : null;
+      for (const r of a.interp.records) {
+        if (r.kind === 'time_advance' && (msgTick === null || r.storyTime.lo > msgTick)) {
+          msgTick = r.storyTime.lo;
+        }
+      }
+      if (msgTick === null) continue;
+      if (msgTick <= targetTick) lastMatchingMsgId = a.interp.messageId;
+      else break;
+    }
+    return lastMatchingMsgId;
+  }
+
+  /** Read-only current M28 TemporalState (undefined on zero-time-travel games). */
+  temporalState(): TemporalState | undefined {
+    return this.current?.replay.state.temporal;
+  }
+
+  /** Read-only M28 temporal overview for UI dialogs, timeline & 3D constellation. */
+  temporalSummary(): TemporalSummaryView {
+    const c = this.campaign();
+    const cur = this.current;
+    if (!c || !cur) {
+      return {
+        epoch: 0,
+        saveAnchor: null,
+        activeExcursion: null,
+        ghostConduits: [],
+        trialStubs: [],
+        fogSegments: [],
+        transitCorridors: [],
+        travelerMemories: [],
+        recentMilestones: [],
+        candidateTravelers: [],
+      };
+    }
+    const index = cur.index;
+    const replayRes = cur.replay;
+    const state = replayRes.state;
+    const t = state.temporal;
+    const origin = c.binding.originDate || null;
+    const nowTick = state.clock.lo;
+    const barrier = this.activeEpochBarrierIndex();
+    const excluded = this.excludedEpochMessageIds();
+
+    // Up to 8 recent rewindable historical floor / event milestones
+    const recentMilestones: TemporalMilestoneOption[] = [];
+    const seenMilestoneKey = new Set<string>();
+    const pushMilestone = (m: TemporalMilestoneOption) => {
+      if (recentMilestones.length >= 8) return;
+      const key = `${m.tick}|${m.messageId ?? ''}`;
+      if (seenMilestoneKey.has(key)) return;
+      seenMilestoneKey.add(key);
+      recentMilestones.push(m);
+    };
+    for (let i = replayRes.applied.length - 1; i >= 0 && recentMilestones.length < 8; i--) {
+      const a = replayRes.applied[i];
+      if (barrier >= 0 && a.index <= barrier) break;
+      if (excluded?.has(a.interp.messageId)) continue;
+      if (a.interp.role !== 'gm' || a.interp.flashback) continue;
+      const tick = a.interp.sceneEnd?.lo
+        ?? a.interp.records.find((r) => r.kind === 'time_advance')?.storyTime.lo
+        ?? a.interp.records[0]?.storyTime.lo;
+      if (tick === undefined || !Number.isFinite(tick)) continue;
+      const firstOcc = a.interp.records.flatMap((r) => r.occurrences || []).find((o) => !o.undated);
+      const title = firstOcc?.title?.trim() || this.tr(`第 #${a.index} 楼`, `Floor #${a.index}`);
+      pushMilestone({
+        tick,
+        label: formatTick(tick, origin),
+        title: title.slice(0, 80),
+        messageId: a.interp.messageId,
+        floorIndex: a.index,
+        kind: 'floor',
+      });
+    }
+    if (recentMilestones.length < 8) {
+      const occs = [...state.occurrences.values()]
+        .filter((o) => o.origin !== 'bootstrap' && !o.undated && o.time.lo <= nowTick)
+        .sort((a, b) => b.time.lo - a.time.lo || b.seq - a.seq);
+      for (const o of occs) {
+        if (recentMilestones.length >= 8) break;
+        if (recentMilestones.some((m) => m.tick === o.time.lo)) continue;
+        pushMilestone({
+          tick: o.time.lo,
+          label: formatTick(o.time.lo, origin),
+          title: o.title.slice(0, 80),
+          messageId: o.sourceMessageIds[0] ?? null,
+          kind: 'occurrence',
+        });
+      }
+    }
+    if (recentMilestones.length < 8 && !recentMilestones.some((m) => m.tick === c.binding.startTick)) {
+      pushMilestone({
+        tick: c.binding.startTick,
+        label: formatTick(c.binding.startTick, origin),
+        title: this.tr('开局起点', 'Campaign start'),
+        messageId: null,
+        kind: 'start',
+      });
+    }
+    recentMilestones.sort((a, b) => b.tick - a.tick || (b.floorIndex ?? -1) - (a.floorIndex ?? -1));
+
+    // Candidate travelers: player first (defaultChecked: true), then present scene NPCs, then related/recent NPCs
+    const prof = this.playerProfile();
+    const playerId = prof?.profile.playerId ?? index.playerId ?? null;
+    const lastActiveGm = [...replayRes.applied]
+      .reverse()
+      .find((a) => a.interp.role === 'gm' && !a.interp.flashback && (barrier < 0 || a.index > barrier) && (!excluded || !excluded.has(a.interp.messageId)))
+      ?.interp;
+    const presentSet = new Set<Id>((lastActiveGm?.present || []).filter((id) => index.entityExists(id) && index.entityKind(id) === 'person'));
+    const candidateTravelers: TemporalCandidateTraveler[] = [];
+    const seenTraveler = new Set<Id>();
+    const addCandidate = (id: Id, isPlayer: boolean) => {
+      if (!id || seenTraveler.has(id) || candidateTravelers.length >= 16) return;
+      const canonical = playerIdentityId(index, id);
+      if (seenTraveler.has(canonical)) return;
+      if (!isPlayer) {
+        if (!index.entityExists(id) || index.entityKind(id) !== 'person') return;
+        const alive = factAt(state, id, 'alive', { tick: nowTick });
+        if (alive.known && alive.value === false) return;
+      }
+      seenTraveler.add(id);
+      seenTraveler.add(canonical);
+      candidateTravelers.push({
+        entityId: id,
+        name: isPlayer && prof?.profile.personaName ? prof.profile.personaName : index.entityName(id),
+        isPlayer,
+        defaultChecked: isPlayer,
+        inScene: isPlayer || presentSet.has(id),
+      });
+    };
+    if (playerId) addCandidate(playerId, true);
+    for (const id of presentSet) addCandidate(id, false);
+    for (const id of t?.saveAnchor?.travelerEntityIds || []) addCandidate(id, false);
+    for (const id of t?.activeExcursion?.travelerEntityIds || []) addCandidate(id, false);
+    for (const id of lastActiveGm?.sceneEntities || []) addCandidate(id, false);
+    if (prof) {
+      for (const rel of playedProfile(index, prof.profile).relationships) {
+        if (!rel.ended && rel.entityId) addCandidate(rel.entityId, false);
+      }
+    }
+    const recentPeople = [...state.occurrences.values()]
+      .sort((a, b) => b.seq - a.seq)
+      .slice(0, 12)
+      .flatMap((o) => [...o.actors, ...o.affected]);
+    for (const id of recentPeople) addCandidate(id, false);
+    if (candidateTravelers.length < 8) {
+      for (const ent of index.pack.entities.values()) {
+        if (ent.kind === 'person') addCandidate(ent.id, false);
+      }
+    }
+
+    return {
+      epoch: t?.epoch ?? 0,
+      saveAnchor: t?.saveAnchor ? { ...t.saveAnchor, travelerEntityIds: [...t.saveAnchor.travelerEntityIds] } : null,
+      activeExcursion: t?.activeExcursion
+        ? { ...t.activeExcursion, travelerEntityIds: [...t.activeExcursion.travelerEntityIds] }
+        : null,
+      ghostConduits: t ? [...t.ghostConduits] : [],
+      trialStubs: t ? [...t.trialStubs] : [],
+      fogSegments: t ? [...t.fogSegments] : [],
+      transitCorridors: t ? [...t.transitCorridors] : [],
+      travelerMemories: t ? [...t.privateMemories] : [],
+      recentMilestones,
+      candidateTravelers,
+    };
+  }
+
+  /** Set or update the death-loop safe save anchor at the current moment or any earlier historical moment (anchored via full manualAnchorRef tuple). */
+  async setSaveAnchor(opts?: {
+    label?: string;
+    travelerEntityIds?: Id[];
+    tick?: number;
+    anchorMessageId?: string | null;
+  }): Promise<SafeSaveAnchor> {
+    if (this.opActive) throw new EngineError('busy', this.tr('世界织机正在工作，稍后再试。', '世界织机 is working; try again when it is done.'));
+    const c = this.campaign();
+    if (!c || !this.current) throw new EngineError('incompatible_adapter', 'engine state unavailable');
+    const state = this.current.replay.state;
+    if (state.temporal?.activeExcursion) {
+      throw new EngineError('invalid_input', this.tr('当前处于过去游历中，请先返回主时间线再设置存档锚点。', 'Exit the active past excursion before setting a main-timeline save anchor.'));
+    }
+    const index = this.current.index;
+    const anchorRef = this.manualAnchorRef();
+    const nowTick = Math.max(state.clock.lo, state.clock.hi);
+    const tick = typeof opts?.tick === 'number' && Number.isFinite(opts.tick)
+      ? Math.round(opts.tick)
+      : state.clock.lo;
+    if (tick > nowTick) {
+      throw new EngineError('invalid_input', this.tr('安全存档点时刻不能晚于当前故事时间。', 'Save anchor time cannot be later than current story time.'));
+    }
+    const isHistorical = tick < state.clock.lo;
+    const resolvedAnchorMsgId = opts?.anchorMessageId !== undefined
+      ? opts.anchorMessageId
+      : isHistorical
+        ? (this.findAnchorMessageIdForTick(this.current.replay, tick) ?? null)
+        : anchorRef.messageId;
+    const origin = c.binding.originDate || null;
+    const travelers = this.resolveTravelerIds(index, opts?.travelerEntityIds);
+    const worldKey = this.activeWorldKey(state);
+    const anchorId = newId('anc');
+    const label = String(opts?.label || '').trim().slice(0, 120) || formatTick(tick, origin);
+    const payload: SaveAnchorPayload = {
+      kind: 'save_anchor',
+      id: anchorId,
+      worldKey,
+      tick,
+      label,
+      anchorMessageId: resolvedAnchorMsgId,
+      travelerEntityIds: travelers,
+    };
+    const rec: RecordDraft = {
+      recordId: newId('rec'),
+      kind: 'save_anchor',
+      storyTime: { lo: tick, hi: tick, precision: 'minute' },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: 'secret', knower_ids: travelers },
+      summary: `Save anchor set at ${formatTick(tick, origin)}: ${label}`.slice(0, 300),
+      evidenceKind: 'direct',
+      temporal: payload,
+    };
+    c.manualRecords = [...(c.manualRecords || []), this.makeAnchoredManualRecord(rec)];
+    c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+    await this.host.save();
+    await this.reconcile('temporal_save_anchor', { allowModel: false });
+    return this.current!.replay.state.temporal!.saveAnchor!;
+  }
+
+  /** Trigger a death-loop return to the active saveAnchor, archiving the failed attempt as a TrialStubArchive
+   *  and carrying back traveler overlays, assets, and private intel memory. */
+  async triggerDeathLoop(opts?: { cause?: string; intelGained?: string; travelerEntityIds?: Id[] }): Promise<TrialStubArchive> {
+    if (this.opActive) throw new EngineError('busy', this.tr('世界织机正在工作，稍后再试。', '世界织机 is working; try again when it is done.'));
+    const c = this.campaign();
+    if (!c || !this.current) throw new EngineError('incompatible_adapter', 'engine state unavailable');
+    const state = this.current.replay.state;
+    const index = this.current.index;
+    const saveAnchor = state.temporal?.saveAnchor;
+    if (!saveAnchor) {
+      throw new EngineError('invalid_input', this.tr('尚未设置存档锚点，无法触发死亡回归。请先设置存档锚点。', 'No save anchor is set; set a save anchor before triggering a death loop.'));
+    }
+    const nowTick = Math.max(state.clock.lo, state.clock.hi);
+    const targetTick = saveAnchor.tick;
+    const worldKey = saveAnchor.worldKey || this.activeWorldKey(state);
+    const origin = c.binding.originDate || null;
+    const travelers = this.resolveTravelerIds(
+      index,
+      opts?.travelerEntityIds?.length ? opts.travelerEntityIds : saveAnchor.travelerEntityIds,
+    );
+    let attemptNo = 1;
+    for (const s of state.temporal?.trialStubs || []) {
+      if (s.anchorId === saveAnchor.id && s.attemptNo >= attemptNo) attemptNo = s.attemptNo + 1;
+    }
+    const stubId = newId('trial');
+    const cause = String(opts?.cause || '').trim().slice(0, 400) || this.tr('死亡回归触发', 'Death loop triggered');
+    const intelGained = String(opts?.intelGained || '').trim().slice(0, 600);
+    const newMemory: TravelerMemoryEntry = {
+      id: `mem_${stubId}`,
+      sourceKind: 'trial',
+      sourceBranchId: stubId,
+      attemptNo,
+      fromTick: targetTick,
+      toTick: Math.max(targetTick, nowTick),
+      summary: intelGained || cause,
+      cause,
+      ...(intelGained ? { intelGained } : {}),
+      travelerEntityIds: [...travelers],
+    };
+    const extraItemsByEntity = this.captureExtraItemsForTravelers(c, index, travelers);
+    const carryBundle = captureTravelerCarryBundle(index.pack, state, travelers, nowTick, {
+      extraItemsByEntity,
+      newMemory,
+      worldKey,
+    });
+    const postAnchorEvents = collectArchivedEvents(
+      state,
+      targetTick - 1,
+      Math.max(targetTick, nowTick),
+      worldKey,
+      saveAnchor.setAtSeq + 1,
+    );
+    // Support retroactive historical anchors set after the failed stretch already occurred:
+    // when no post-anchor events exist yet and targetTick < nowTick, collect events from targetTick..nowTick.
+    const isRetroactiveAnchor = postAnchorEvents.length === 0 && targetTick < nowTick;
+    const archivedEvents = isRetroactiveAnchor
+      ? collectArchivedEvents(state, targetTick, nowTick, worldKey)
+      : postAnchorEvents;
+    const loopPayload: LoopResetPayload & { anchorMessageId?: string | null } = {
+      kind: 'loop_reset',
+      anchorId: saveAnchor.id,
+      ...(isRetroactiveAnchor ? {} : { anchorSeq: saveAnchor.setAtSeq }),
+      anchorMessageId: saveAnchor.anchorMessageId,
+      targetTick,
+      worldKey,
+      stubId,
+      attemptNo,
+      cause,
+      intelGained,
+      label: `Loop #${attemptNo}: ${cause}`.slice(0, 140),
+      travelerEntityIds: travelers,
+      carryBundle,
+      archivedEvents,
+    };
+    const rec: RecordDraft = {
+      recordId: newId('rec'),
+      kind: 'loop_reset',
+      storyTime: { lo: targetTick, hi: targetTick, precision: 'minute' },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: 'secret', knower_ids: travelers },
+      summary: `Death loop #${attemptNo} → ${formatTick(targetTick, origin)}: ${cause}`.slice(0, 300),
+      evidenceKind: 'direct',
+      temporal: loopPayload,
+    };
+    c.manualRecords = [...(c.manualRecords || []), this.makeAnchoredManualRecord(rec)];
+    const plan = this.activePlan();
+    if (plan && plan.status === 'active') plan.status = 'stale';
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+    await this.host.save();
+    await this.reconcile('temporal_loop_reset', { allowModel: false });
+    const archived = this.current!.replay.state.temporal?.trialStubs.find((s) => s.id === stubId)
+      ?? this.current!.replay.state.temporal?.trialStubs.slice(-1)[0];
+    if (!archived) throw new EngineError('incompatible_adapter', 'failed to archive death loop trial stub');
+    return archived;
+  }
+
+  /** Rewind the timeline via Fork & Ghost (`timeline_reset`) or enter a temporary Past Excursion (`excursion_enter`). */
+  async rewindTimeline(opts: {
+    targetTick: number;
+    mode: 'fork_ghost' | 'past_excursion';
+    label?: string;
+    summary?: string;
+    travelerEntityIds?: Id[];
+    anchorMessageId?: string | null;
+  }): Promise<GhostConduitArchive> {
+    if (this.opActive) throw new EngineError('busy', this.tr('世界织机正在工作，稍后再试。', '世界织机 is working; try again when it is done.'));
+    const c = this.campaign();
+    if (!c || !this.current) throw new EngineError('incompatible_adapter', 'engine state unavailable');
+    if (typeof opts?.targetTick !== 'number' || !Number.isFinite(opts.targetTick)) {
+      throw new EngineError('invalid_input', this.tr('回溯目标时刻无效。', 'Invalid target time for timeline rewind.'));
+    }
+    const state = this.current.replay.state;
+    const index = this.current.index;
+    const nowTick = Math.max(state.clock.lo, state.clock.hi);
+    const targetTick = Math.round(opts.targetTick);
+    const origin = c.binding.originDate || null;
+    if (opts.mode === 'fork_ghost' && targetTick > nowTick) {
+      throw new EngineError('invalid_input', this.tr('回溯目标时刻不能晚于当前故事时间。', 'Rewind target time cannot be after current story time.'));
+    }
+    if (opts.mode === 'past_excursion' && state.temporal?.activeExcursion) {
+      throw new EngineError('invalid_input', this.tr('当前已处于过去游历中，请先结束当前游历返回主时间线。', 'Already inside an active past excursion; exit it before starting another.'));
+    }
+    const travelers = this.resolveTravelerIds(index, opts.travelerEntityIds);
+    const worldKey = this.activeWorldKey(state);
+    const branchId = newId(opts.mode === 'fork_ghost' ? 'ghost' : 'exc');
+    const label = String(opts.label || '').trim().slice(0, 120)
+      || (opts.mode === 'fork_ghost'
+        ? `${this.tr('回溯至', 'Rewind to')} ${formatTick(targetTick, origin)}`
+        : `${this.tr('过去游历', 'Excursion')} ${formatTick(targetTick, origin)}`);
+    const rawSummary = String(opts.summary || '').trim().slice(0, 600);
+    const extraItemsByEntity = this.captureExtraItemsForTravelers(c, index, travelers);
+
+    let rec: RecordDraft;
+    if (opts.mode === 'fork_ghost') {
+      const archivedEvents = collectArchivedEvents(state, targetTick, nowTick, worldKey);
+      const summary = rawSummary
+        || (archivedEvents.length
+          ? archivedEvents.slice(-4).map((e) => e.title).join('；')
+          : `${this.tr('自', 'From')} ${formatTick(nowTick, origin)} ${this.tr('回溯至', 'rewound to')} ${formatTick(targetTick, origin)}`);
+      const newMemory: TravelerMemoryEntry = {
+        id: `mem_${branchId}`,
+        sourceKind: 'ghost',
+        sourceBranchId: branchId,
+        fromTick: targetTick,
+        toTick: Math.max(targetTick, nowTick),
+        summary,
+        travelerEntityIds: [...travelers],
+      };
+      const carryBundle = captureTravelerCarryBundle(index.pack, state, travelers, nowTick, {
+        extraItemsByEntity,
+        newMemory,
+        worldKey,
+      });
+      const resolvedAnchorMsgId = opts.anchorMessageId !== undefined
+        ? opts.anchorMessageId
+        : this.findAnchorMessageIdForTick(this.current.replay, targetTick);
+      const payload: TimelineResetPayload = {
+        kind: 'timeline_reset',
+        targetTick,
+        worldKey,
+        conduitId: branchId,
+        label,
+        summary,
+        travelerEntityIds: travelers,
+        carryBundle,
+        archivedEvents,
+        ...(resolvedAnchorMsgId !== undefined ? { anchorMessageId: resolvedAnchorMsgId } : {}),
+      };
+      rec = {
+        recordId: newId('rec'),
+        kind: 'timeline_reset',
+        storyTime: { lo: targetTick, hi: targetTick, precision: 'minute' },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: 'secret', knower_ids: travelers },
+        summary: `Timeline rewind → ${formatTick(targetTick, origin)}: ${label}`.slice(0, 300),
+        evidenceKind: 'direct',
+        temporal: payload,
+      };
+    } else {
+      const carryBundle = captureTravelerCarryBundle(index.pack, state, travelers, nowTick, {
+        extraItemsByEntity,
+        worldKey,
+      });
+      const payload: ExcursionEnterPayload = {
+        kind: 'excursion_enter',
+        id: branchId,
+        worldKey,
+        departTick: nowTick,
+        targetTick,
+        label,
+        ...(rawSummary ? { summary: rawSummary } : {}),
+        travelerEntityIds: travelers,
+        carryBundle,
+      };
+      rec = {
+        recordId: newId('rec'),
+        kind: 'excursion_enter',
+        storyTime: { lo: nowTick, hi: nowTick, precision: 'minute' },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: 'secret', knower_ids: travelers },
+        summary: `Past excursion enter → ${formatTick(targetTick, origin)}: ${label}`.slice(0, 300),
+        evidenceKind: 'direct',
+        temporal: payload,
+      };
+    }
+
+    c.manualRecords = [...(c.manualRecords || []), this.makeAnchoredManualRecord(rec)];
+    const plan = this.activePlan();
+    if (plan && plan.status === 'active') plan.status = 'stale';
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+    await this.host.save();
+    await this.reconcile('temporal_rewind', { allowModel: false });
+    const conduit = this.current!.replay.state.temporal?.ghostConduits.find((g) => g.id === branchId)
+      ?? this.current!.replay.state.temporal?.ghostConduits.slice(-1)[0];
+    if (!conduit) throw new EngineError('incompatible_adapter', 'failed to create temporal archive');
+    return conduit;
+  }
+
+  /** Exit the active Past Excursion, return to the main trunk, and optionally record a settled causal impact. */
+  async exitPastExcursion(opts?: { summary?: string; causalImpact?: string }): Promise<GhostConduitArchive | null> {
+    if (this.opActive) throw new EngineError('busy', this.tr('世界织机正在工作，稍后再试。', '世界织机 is working; try again when it is done.'));
+    const c = this.campaign();
+    if (!c || !this.current) return null;
+    const state = this.current.replay.state;
+    const index = this.current.index;
+    const active = state.temporal?.activeExcursion;
+    if (!active) return null;
+    const travelers = active.travelerEntityIds.length ? active.travelerEntityIds : this.resolveTravelerIds(index);
+    const rawSummary = String(opts?.summary || '').trim().slice(0, 600);
+    const causalImpact = String(opts?.causalImpact || '').trim().slice(0, 600);
+    const combinedSummary = [rawSummary, causalImpact ? `${this.tr('因果影响', 'Causal impact')}: ${causalImpact}` : '']
+      .filter(Boolean)
+      .join(' | ') || active.label;
+    const newMemory: TravelerMemoryEntry = {
+      id: `mem_${active.id}`,
+      sourceKind: 'excursion',
+      sourceBranchId: active.id,
+      fromTick: active.targetTick,
+      toTick: Math.max(active.targetTick, active.currentLocalTick),
+      summary: combinedSummary,
+      ...(causalImpact ? { intelGained: causalImpact } : {}),
+      travelerEntityIds: [...travelers],
+    };
+    const extraItemsByEntity = this.captureExtraItemsForTravelers(c, index, travelers);
+    const carryBundle = captureTravelerCarryBundle(index.pack, state, travelers, active.currentLocalTick, {
+      extraItemsByEntity,
+      newMemory,
+      worldKey: active.worldKey,
+    });
+    const payload: ExcursionExitPayload = {
+      kind: 'excursion_exit',
+      excursionId: active.id,
+      worldKey: active.worldKey,
+      returnTick: active.departTick,
+      endLocalTick: active.currentLocalTick,
+      label: active.label,
+      summary: combinedSummary,
+      travelerEntityIds: travelers,
+      carryBundle,
+    };
+    const returnTime: StoryTime = { lo: active.departTick, hi: active.departTick, precision: 'minute' };
+    const impactOccId = causalImpact ? newId('occ') : undefined;
+    const impactOcc: Occurrence | undefined = impactOccId ? {
+      occurrenceId: impactOccId,
+      title: `${this.tr('游历因果回响', 'Excursion causal ripple')}: ${active.label}`.slice(0, 120),
+      account: causalImpact,
+      actors: travelers,
+      affected: travelers,
+      locations: [],
+      time: returnTime,
+      outcome: [],
+      causes: [],
+      refPhrases: [active.label],
+      origin: 'intervention',
+      visibility: { mode: 'restricted', knower_ids: travelers },
+    } : undefined;
+    const rec: RecordDraft = {
+      recordId: newId('rec'),
+      kind: 'excursion_exit',
+      storyTime: returnTime,
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: impactOccId ? [impactOccId] : [],
+      ...(impactOcc ? { occurrences: [impactOcc] } : {}),
+      visibility: { mode: 'secret', knower_ids: travelers },
+      summary: `Past excursion exit (${active.label}): ${combinedSummary}`.slice(0, 300),
+      evidenceKind: 'direct',
+      temporal: payload,
+    };
+    c.manualRecords = [...(c.manualRecords || []), this.makeAnchoredManualRecord(rec)];
+    const plan = this.activePlan();
+    if (plan && plan.status === 'active') plan.status = 'stale';
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+    await this.host.save();
+    await this.reconcile('temporal_excursion_exit', { allowModel: false });
+    return this.current!.replay.state.temporal?.ghostConduits.find((g) => g.id === active.id) ?? null;
+  }
+
+  /** Reveal a single absence-fog entry (writes both a triple-anchored `fog_reveal` ManualRecord and, when a matching
+   *  pulse/agenda exists, a floor-anchored Living World `reveal_fog`/`discover_pulse` batch so deleting the floor re-veils it). */
+  async revealFogEntry(opts: { fogSegmentId?: string; targetId: string; pulseId?: string }): Promise<boolean> {
+    if (this.opActive) return false;
+    const c = this.campaign();
+    if (!c || !this.current) return false;
+    const targetId = String(opts?.targetId || '').trim();
+    const pulseId = opts?.pulseId ? String(opts.pulseId).trim() : '';
+    if (!targetId && !pulseId) return false;
+
+    const state = this.current.replay.state;
+    const tick = state.clock.lo;
+    const temporal = state.temporal;
+    const reducedLw = reduceLivingWorld(c.livingWorld, c.manifest, this.current.replay, tick);
+    const allPulses: WorldPulse[] = [
+      ...reducedLw.pulses,
+      ...reducedLw.archivedPulses,
+      ...(reducedLw.fogChronicle || []),
+    ];
+    const matchedPulse = allPulses.find((p) => p.id === (pulseId || targetId))
+      ?? (pulseId ? allPulses.find((p) => p.id === targetId) : undefined);
+    const matchedAgenda = reducedLw.agendas.find((a) => a.clusterKey === targetId || a.entityId === targetId);
+    const resolvedSegId = opts.fogSegmentId || matchedPulse?.fogSegmentId || matchedAgenda?.fogSegmentId;
+    const revealIds = uniq([targetId, pulseId, matchedPulse?.id || ''].filter(Boolean));
+
+    const matchingSegs = (temporal?.fogSegments || []).filter((seg) =>
+      resolvedSegId ? seg.id === resolvedSegId : true,
+    );
+    const needsManualReveal = matchingSegs.some(
+      (seg) => !seg.allRevealed && revealIds.some((id) => !seg.revealedIds.includes(id)),
+    );
+    const needsLwReveal = Boolean(
+      (matchedPulse && !matchedPulse.discoveredByPlayer)
+      || (matchedAgenda && matchedAgenda.fogVeiled && !matchedAgenda.discoveredByPlayer)
+      || (pulseId && !matchedPulse),
+    );
+    if (!needsManualReveal && !needsLwReveal) return false;
+
+    const anchorRef = this.manualAnchorRef();
+    if (needsManualReveal) {
+      const payload: FogRevealPayload = {
+        kind: 'fog_reveal',
+        ...(resolvedSegId ? { segmentId: resolvedSegId } : {}),
+        revealedIds: revealIds,
+      };
+      const rec: RecordDraft = {
+        recordId: newId('rec'),
+        kind: 'fog_reveal',
+        storyTime: { lo: tick, hi: tick, precision: 'minute' },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: 'public', knower_ids: [] },
+        summary: `Fog revealed: ${revealIds.join(', ')}`.slice(0, 300),
+        evidenceKind: 'direct',
+        temporal: payload,
+      };
+      c.manualRecords = [...(c.manualRecords || []), this.makeAnchoredManualRecord(rec)];
+      c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+      await this.reconcile('temporal_fog_reveal', { allowModel: false });
+    }
+
+    if (needsLwReveal && this.current) {
+      const lwAnchor: LivingWorldAnchor = {
+        messageId: anchorRef.messageId,
+        variantId: anchorRef.variantId ?? '',
+        contentHash: anchorRef.contentHash ?? '',
+      };
+      const basisStateHash = basisHashForAnchor(c.manifest, this.current.replay, lwAnchor.messageId);
+      const ops: LivingWorldOp[] = [
+        {
+          kind: 'reveal_fog',
+          targetId: targetId || pulseId,
+          ...(resolvedSegId ? { fogSegmentId: resolvedSegId } : {}),
+          tick,
+        },
+      ];
+      const effectivePulseId = matchedPulse?.id || pulseId;
+      if (effectivePulseId) {
+        ops.push({ kind: 'discover_pulse', pulseId: effectivePulseId, tick });
+      }
+      const lw = this.ensureLivingWorldState(c);
+      lw.batches.push({
+        id: newId('lwb'),
+        at: this.host.now(),
+        kind: 'evolve',
+        tick,
+        anchor: lwAnchor,
+        basisStateHash,
+        ops,
+      });
+    }
+
+    await this.host.save();
+    this.emit();
     return true;
   }
 

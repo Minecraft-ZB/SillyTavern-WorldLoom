@@ -14882,3 +14882,1261 @@ dialog.ce-confirm-dialog.ce-erosion-dialog footer.ce-erosion-btns button:disable
     font-size: 11.5px;
   }
 }
+
+/* ============================================================================
+ * M27 Dual-Track Alignment Preview, Rate Lock & Era Cluster Picker (.m27-*)
+ * M28 3D Temporal Bar & Inspect Drawer (.st3d-temporal-*)
+ * M28 3-Tab Time Travel Dialog (.m28-*) & Conditional Status Pill (.ce-temporal-pill)
+ * 100% semantic tokens + color-mix (zero hex, zero rgb/rgba, zero dark lock).
+ * ========================================================================== */
+
+/* --- M27: Parallel Time Rate Row & Full-Merge 1x Lock --- */
+.m27-rate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.m27-rate-row.is-locked {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ce-accent) 34%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-panel) 84%, var(--ce-card));
+}
+
+.m27-rate-field {
+  flex: 0 1 180px;
+  min-width: 0;
+}
+
+.m27-rate-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.m27-rate-input {
+  width: 108px;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.m27-rate-row.is-locked .m27-rate-input {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.m27-rate-unit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-panel);
+  color: var(--ce-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.m27-rate-locked-note {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 32%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 10%, var(--ce-panel));
+  color: var(--ce-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* --- M27: Secondary World Era Cluster Quick Picker --- */
+.m27-era-cluster-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.m27-era-cluster-row > label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ce-muted);
+  line-height: 1.4;
+}
+
+.m27-era-cluster-select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* --- M27: 0-Cost Live Dual-Track Alignment Preview --- */
+.m27-dual-track-slot {
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 4px;
+}
+
+.m27-dual-track-slot:empty {
+  display: none;
+}
+
+.m27-dual-track {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.m27-dt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.m27-dt-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.m27-dt-seg-group,
+.m27-dt-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-bg);
+}
+
+.m27-dt-seg,
+.m27-dt-zbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ce-muted);
+  font: 600 11px/1.2 var(--ce-font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.m27-dt-zbtn {
+  min-width: 24px;
+  padding: 2px 6px;
+}
+
+.m27-dt-zbtn.is-reset {
+  padding: 2px 7px;
+}
+
+.m27-dt-seg:hover:not(.is-active),
+.m27-dt-zbtn:hover {
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+}
+
+.m27-dt-seg.is-active {
+  background: var(--ce-selected);
+  border-color: color-mix(in srgb, var(--ce-accent) 52%, var(--ce-line));
+  color: var(--ce-accent);
+}
+
+.m27-dt-readout {
+  min-height: 24px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--ce-line);
+  background: color-mix(in srgb, var(--ce-control) 75%, var(--ce-panel));
+  color: var(--ce-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.m27-dt-readout.is-hover {
+  border-color: color-mix(in srgb, var(--ce-accent) 46%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-selected) 58%, var(--ce-panel));
+  color: var(--ce-ink);
+  font-weight: 550;
+}
+
+.m27-dt-readout.is-dragging {
+  border-color: color-mix(in srgb, var(--ce-id-mind) 60%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-id-mind) 14%, var(--ce-panel));
+  color: var(--ce-ink);
+  font-weight: 600;
+}
+
+.m27-dt-outlier-note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ce-muted);
+}
+
+.m27-dt-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ce-ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.m27-dt-legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  min-width: 0;
+}
+
+.m27-dt-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ce-muted);
+  white-space: nowrap;
+}
+
+.m27-dt-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+  background: var(--ce-muted);
+}
+
+.m27-dt-swatch.is-primary {
+  background: var(--ce-accent);
+}
+
+.m27-dt-swatch.is-secondary {
+  background: var(--ce-id-mind);
+}
+
+.m27-dt-swatch.is-clock {
+  width: 3px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--ce-good);
+}
+
+.m27-dt-swatch.is-merge {
+  width: 3px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--ce-caution);
+}
+
+.m27-dt-rate-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 44%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 14%, var(--ce-panel));
+  color: var(--ce-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.m27-dt-svg {
+  display: block;
+  width: 100%;
+  height: 88px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-control);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.m27-dt-svg.is-dragging-shift,
+.m27-dt-svg.is-dragging-shift .m27-dt-sub-drag {
+  cursor: grabbing !important;
+}
+
+.m27-dt-svg.is-dragging-rate,
+.m27-dt-svg.is-dragging-rate .m27-dt-rate-handle {
+  cursor: ew-resize !important;
+}
+
+.m27-dt-sub-drag {
+  fill: transparent;
+  cursor: grab;
+}
+
+.m27-dt-sub-drag:hover {
+  fill: color-mix(in srgb, var(--ce-id-mind) 6%, transparent);
+}
+
+.m27-dt-hover-col {
+  fill: color-mix(in srgb, var(--ce-accent) 16%, transparent);
+  pointer-events: none;
+}
+
+.m27-dt-crosshair {
+  stroke: var(--ce-ink);
+  stroke-width: 1.25;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.m27-dt-rate-handle {
+  cursor: ew-resize;
+}
+
+.m27-dt-rate-hit {
+  fill: transparent;
+}
+
+.m27-dt-rate-grip {
+  fill: var(--ce-id-mind);
+  stroke: var(--ce-panel);
+  stroke-width: 1;
+  transition: fill 0.12s ease;
+}
+
+.m27-dt-rate-handle:hover .m27-dt-rate-grip,
+.m27-dt-svg.is-dragging-rate .m27-dt-rate-grip {
+  fill: var(--ce-accent);
+}
+
+.m27-dt-rate-bar {
+  stroke: white;
+  stroke-width: 1.1;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.m27-dt-lane-bg {
+  fill: var(--ce-card);
+}
+
+.m27-dt-lane-bg.is-primary {
+  fill: color-mix(in srgb, var(--ce-accent) 7%, var(--ce-control));
+}
+
+.m27-dt-lane-bg.is-secondary {
+  fill: color-mix(in srgb, var(--ce-id-mind) 7%, var(--ce-control));
+}
+
+.m27-dt-midline {
+  stroke: var(--ce-line);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.m27-dt-overlap {
+  fill: color-mix(in srgb, var(--ce-good) 15%, transparent);
+  stroke: color-mix(in srgb, var(--ce-good) 46%, transparent);
+  stroke-width: 1;
+}
+
+.m27-dt-bar-primary {
+  fill: var(--ce-accent);
+  opacity: 0.92;
+}
+
+.m27-dt-bar-secondary {
+  fill: var(--ce-id-mind);
+  opacity: 0.92;
+}
+
+.m27-dt-clock {
+  stroke: var(--ce-good);
+  stroke-width: 1.75;
+  stroke-dasharray: 3 2;
+}
+
+.m27-dt-merge {
+  stroke: var(--ce-caution);
+  stroke-width: 1.75;
+}
+
+.m27-dt-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ce-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.m27-dt-tick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.m27-dt-tick.is-start {
+  text-align: left;
+}
+
+.m27-dt-tick.is-mid {
+  text-align: center;
+}
+
+.m27-dt-tick.is-end {
+  text-align: right;
+}
+
+.m27-dt-summary {
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-panel);
+  color: var(--ce-ink);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.m27-dt-summary.is-good {
+  border-color: color-mix(in srgb, var(--ce-good) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-ok) 72%, var(--ce-panel));
+  color: var(--ce-good);
+}
+
+.m27-dt-summary.is-warn {
+  border-color: color-mix(in srgb, var(--ce-caution) 54%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 13%, var(--ce-panel));
+  color: var(--ce-caution);
+}
+
+.m27-dt-summary.is-muted {
+  color: var(--ce-muted);
+  background: color-mix(in srgb, var(--ce-card) 80%, var(--ce-panel));
+}
+
+/* --- M28: 3D Spacetime Temporal Top Bar & Inspect Drawer (.st3d-temporal-*) --- */
+.canon-graph-panel .st3d-temporal-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  padding: 4px 0 2px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.canon-graph-panel .st3d-temporal-bar[hidden] {
+  display: none !important;
+}
+
+.canon-graph-panel .st3d-temporal-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.canon-graph-panel .st3d-temporal-pill,
+.canon-graph-panel button.st3d-temporal-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--wl-line, var(--ce-line));
+  background: var(--wl-soft, var(--ce-card));
+  color: var(--wl-text, var(--ce-ink));
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: 100%;
+  flex: 0 1 auto;
+  cursor: default;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.canon-graph-panel button.st3d-temporal-pill {
+  cursor: pointer;
+}
+
+.canon-graph-panel .st3d-pill-dot {
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.canon-graph-panel .st3d-temporal-pill:hover:not(:disabled),
+.canon-graph-panel button.st3d-temporal-pill:hover:not(:disabled) {
+  border-color: var(--ce-accent);
+  color: var(--ce-accent);
+  background: color-mix(in srgb, var(--ce-accent) 12%, var(--wl-soft, var(--ce-card)));
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-active,
+.canon-graph-panel .st3d-temporal-pill[aria-pressed="true"],
+.canon-graph-panel button.st3d-temporal-pill.is-active,
+.canon-graph-panel button.st3d-temporal-pill[aria-pressed="true"] {
+  border-color: var(--ce-accent);
+  background: color-mix(in srgb, var(--ce-accent) 22%, var(--ce-control, var(--wl-pane)));
+  color: var(--ce-accent);
+  font-weight: 650;
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-ghost,
+.canon-graph-panel button.st3d-temporal-pill.is-ghost {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ce-id-mind) 52%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-id-mind) 11%, var(--wl-pane, var(--ce-panel)));
+  color: var(--ce-id-mind);
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-ghost.is-active,
+.canon-graph-panel button.st3d-temporal-pill.is-ghost.is-active {
+  border-style: solid;
+  border-color: var(--ce-id-mind);
+  background: color-mix(in srgb, var(--ce-id-mind) 22%, var(--ce-control, var(--wl-pane)));
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-excursion,
+.canon-graph-panel button.st3d-temporal-pill.is-excursion {
+  border-color: color-mix(in srgb, var(--ce-good) 52%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-ok) 72%, var(--wl-pane, var(--ce-panel)));
+  color: var(--ce-good);
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-excursion.is-active,
+.canon-graph-panel button.st3d-temporal-pill.is-excursion.is-active {
+  border-color: var(--ce-good);
+  background: color-mix(in srgb, var(--ce-good) 20%, var(--ce-control, var(--wl-pane)));
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-trial,
+.canon-graph-panel button.st3d-temporal-pill.is-trial {
+  border-color: color-mix(in srgb, var(--ce-bad) 50%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-error) 62%, var(--wl-pane, var(--ce-panel)));
+  color: var(--ce-bad);
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-trial.is-active,
+.canon-graph-panel button.st3d-temporal-pill.is-trial.is-active {
+  border-color: var(--ce-bad);
+  background: color-mix(in srgb, var(--ce-bad) 20%, var(--ce-control, var(--wl-pane)));
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-fog,
+.canon-graph-panel button.st3d-temporal-pill.is-fog {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ce-muted) 58%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-muted) 12%, var(--wl-pane, var(--ce-panel)));
+  color: var(--wl-sub, var(--ce-muted));
+}
+
+.canon-graph-panel .st3d-temporal-pill.is-god,
+.canon-graph-panel button.st3d-temporal-pill.is-god {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--ce-caution) 58%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-caution) 16%, var(--wl-pane, var(--ce-panel)));
+  color: var(--ce-caution);
+}
+
+.canon-graph-panel .st3d-temporal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--wl-line, var(--ce-line));
+  background: var(--wl-soft, var(--ce-card));
+  color: var(--wl-text, var(--ce-ink));
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.canon-graph-panel .st3d-temporal-card.is-ghost {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ce-id-mind) 52%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-id-mind) 9%, var(--wl-soft, var(--ce-card)));
+}
+
+.canon-graph-panel .st3d-temporal-card.is-trial {
+  border-color: color-mix(in srgb, var(--ce-bad) 52%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-bad) 9%, var(--wl-soft, var(--ce-card)));
+}
+
+.canon-graph-panel .st3d-temporal-card.is-fog {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ce-muted) 56%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-muted) 10%, var(--wl-soft, var(--ce-card)));
+}
+
+.canon-graph-panel .st3d-temporal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 11.5px;
+  color: var(--wl-sub, var(--ce-muted));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.canon-graph-panel .st3d-temporal-carriers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 32%, var(--wl-line, var(--ce-line)));
+  background: color-mix(in srgb, var(--ce-accent) 8%, var(--wl-pane, var(--ce-panel)));
+  font-size: 11.5px;
+  color: var(--wl-text, var(--ce-ink));
+  line-height: 1.4;
+}
+
+.canon-graph-panel .st3d-temporal-carriers > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 40%, var(--wl-line, var(--ce-line)));
+  background: var(--wl-pane, var(--ce-panel));
+  color: var(--wl-text, var(--ce-ink));
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.canon-graph-panel .st3d-temporal-native-note {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border-left: 3px solid var(--ce-good);
+  background: color-mix(in srgb, var(--ce-ok) 65%, var(--wl-pane, var(--ce-panel)));
+  color: var(--ce-good);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.canon-graph-panel .st3d-temporal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* --- M28: 3-Tab Time Travel Dialog (.m28-*) --- */
+.canon-modal [hidden] {
+  display: none !important;
+}
+
+.canon-modal .m28-leap-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  margin: 2px 0 4px;
+  border-radius: 10px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-bg);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.canon-modal .m28-leap-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 10px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ce-muted);
+  font: 600 13px/1.3 var(--ce-font);
+  text-align: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.canon-modal .m28-leap-tab:hover:not(.is-active) {
+  background: var(--ce-raised);
+  color: var(--ce-ink);
+}
+
+.canon-modal .m28-leap-tab.is-active {
+  background: var(--ce-selected);
+  border-color: color-mix(in srgb, var(--ce-accent) 55%, var(--ce-line));
+  color: var(--ce-accent);
+  font-weight: 700;
+}
+
+.canon-modal .m28-leap-now {
+  font-size: 13px;
+  color: var(--ce-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.canon-modal .m28-leap-now b {
+  color: var(--ce-ink);
+}
+
+.canon-modal .m28-leap-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.canon-modal .m28-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.canon-modal .m28-section-label {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ce-muted);
+}
+
+.canon-modal .m28-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.canon-modal .m28-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 11px;
+  margin: 0;
+  border-radius: 10px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-card);
+  color: var(--ce-ink);
+  text-align: left;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.canon-modal .m28-mode-card strong {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ce-ink);
+  overflow-wrap: anywhere;
+}
+
+.canon-modal .m28-mode-card small {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ce-muted);
+  overflow-wrap: anywhere;
+}
+
+.canon-modal .m28-mode-card:hover {
+  border-color: color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 8%, var(--ce-card));
+}
+
+.canon-modal .m28-mode-card.is-selected {
+  border-color: var(--ce-accent);
+  background: color-mix(in srgb, var(--ce-selected) 68%, var(--ce-card));
+}
+
+.canon-modal .m28-mode-card.is-selected strong {
+  color: var(--ce-accent);
+}
+
+.canon-modal .m28-travelers-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 34%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-accent) 7%, var(--ce-card));
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.canon-modal .m28-travelers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.canon-modal .m28-travelers-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ce-ink);
+}
+
+.canon-modal .m28-travelers-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-panel);
+  color: var(--ce-muted);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.canon-modal .m28-travelers-badge.is-team {
+  border-color: color-mix(in srgb, var(--ce-id-mind) 55%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-id-mind) 16%, var(--ce-panel));
+  color: var(--ce-id-mind);
+}
+
+.canon-modal .m28-traveler-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.canon-modal label.m28-traveler-chip,
+.canon-modal .m28-traveler-chip {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  min-height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-control);
+  color: var(--ce-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  max-width: 100%;
+  box-sizing: border-box;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.canon-modal .m28-traveler-chip input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--ce-accent);
+}
+
+.canon-modal .m28-traveler-chip.is-checked {
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+  color: var(--ce-accent);
+  font-weight: 650;
+}
+
+.canon-modal .m28-traveler-name {
+  overflow-wrap: anywhere;
+}
+
+.canon-modal .m28-traveler-tag {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ce-accent) 14%, var(--ce-panel));
+  color: var(--ce-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.canon-modal .m28-traveler-chip.is-checked .m28-traveler-tag {
+  color: var(--ce-accent);
+}
+
+.canon-modal .m28-travelers-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ce-muted);
+}
+
+.canon-modal .m28-milestone-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.canon-modal .m28-milestone-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-control);
+  color: var(--ce-ink);
+  font: 500 12px/1.35 var(--ce-font);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.canon-modal .m28-milestone-chip:hover {
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+  color: var(--ce-accent);
+}
+
+.canon-modal .m28-milestone-chip.is-selected,
+.canon-modal .m28-milestone-chip[aria-pressed="true"] {
+  border-color: var(--ce-accent);
+  background: var(--ce-selected);
+  color: var(--ce-accent);
+  font-weight: 650;
+}
+
+.canon-modal .m28-excursion-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ce-good) 52%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-ok) 75%, var(--ce-card));
+  color: var(--ce-ink);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.canon-modal .m28-excursion-copy {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ce-good);
+  overflow-wrap: anywhere;
+}
+
+.canon-modal .m28-anchor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ce-id-body) 54%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-id-body) 12%, var(--ce-card));
+  color: var(--ce-ink);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.canon-modal .m28-anchor-card.m28-anchor-empty {
+  border-style: dashed;
+  border-color: var(--ce-border);
+  background: var(--ce-card);
+}
+
+.canon-modal .m28-anchor-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ce-id-body);
+}
+
+.canon-modal .m28-anchor-card.m28-anchor-empty .m28-anchor-title {
+  color: var(--ce-ink);
+}
+
+.canon-modal .m28-anchor-status {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ce-ink);
+  overflow-wrap: anywhere;
+}
+
+.canon-modal .m28-anchor-card.m28-anchor-empty .m28-anchor-status {
+  color: var(--ce-muted);
+}
+
+.canon-modal .m28-anchor-time-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.canon-modal .m28-anchor-time-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+}
+
+.canon-modal .m28-anchor-time-field span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ce-muted);
+}
+
+.canon-modal .m28-pin-now-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.canon-modal .m28-anchor-time-check {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.canon-modal .m28-loop-deadlock-warn {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ce-caution) 55%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-caution) 14%, var(--ce-card));
+  color: var(--ce-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.canon-modal .m28-anchor-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.canon-modal .m28-anchor-controls .m28-anchor-label {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.canon-modal .m28-loop-ok:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ce-bad) 52%, var(--ce-line));
+  background: var(--ce-error);
+  color: var(--ce-bad);
+  font-weight: 700;
+}
+
+.canon-modal .m28-loop-ok:hover:not(:disabled) {
+  border-color: var(--ce-bad);
+  background: color-mix(in srgb, var(--ce-bad) 22%, var(--ce-error));
+}
+
+/* --- M28: Conditional Status Bar Temporal Pill (#canon-engine-status .ce-temporal-pill) --- */
+#canon-engine-status .ce-temporal-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 3px 10px;
+  margin: 0;
+  border-radius: 999px;
+  font: 650 12px/1.3 var(--ce-font);
+  white-space: nowrap;
+  flex: 0 1 auto;
+  max-width: 220px;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--ce-id-body) 16%, var(--ce-panel));
+  color: var(--ce-id-body);
+  border: 1px solid color-mix(in srgb, var(--ce-id-body) 52%, var(--ce-line));
+  box-shadow: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+#canon-engine-status .ce-temporal-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+#canon-engine-status .ce-temporal-pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-id-body) 26%, var(--ce-panel));
+  border-color: var(--ce-id-body);
+}
+
+#canon-engine-status .ce-temporal-pill.is-loop {
+  background: color-mix(in srgb, var(--ce-bad) 15%, var(--ce-panel));
+  color: var(--ce-bad);
+  border-color: color-mix(in srgb, var(--ce-bad) 52%, var(--ce-line));
+}
+
+#canon-engine-status .ce-temporal-pill.is-loop:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-bad) 24%, var(--ce-panel));
+  border-color: var(--ce-bad);
+}
+
+#canon-engine-status .ce-temporal-pill.is-excursion {
+  background: color-mix(in srgb, var(--ce-ok) 82%, var(--ce-panel));
+  color: var(--ce-good);
+  border-color: color-mix(in srgb, var(--ce-good) 52%, var(--ce-line));
+}
+
+#canon-engine-status .ce-temporal-pill.is-excursion:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-good) 22%, var(--ce-panel));
+  border-color: var(--ce-good);
+}
+
+/* --- M27 / M28 Responsive Hardening (<=640px & 390px narrow mobile, 0 horizontal overflow) --- */
+@media (max-width: 640px) {
+  .canon-modal .m28-mode-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .canon-modal .m28-leap-tabs {
+    gap: 4px;
+    padding: 3px;
+  }
+
+  .canon-modal .m28-leap-tab {
+    min-height: 40px;
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+
+  .canon-modal .m28-anchor-time-row,
+  .canon-modal .m28-anchor-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .canon-modal .m28-anchor-time-field,
+  .canon-modal .m28-anchor-controls .m28-anchor-label {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .canon-modal .m28-traveler-chip,
+  .canon-modal .m28-milestone-chip {
+    min-height: 36px;
+  }
+
+  .m27-rate-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .m27-rate-field {
+    flex: 1 1 auto;
+  }
+
+  .m27-dt-head {
+    flex-direction: column;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .m27-dt-legend {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .m27-dt-foot {
+    font-size: 10.5px;
+  }
+
+  .canon-graph-panel .st3d-temporal-bar {
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .canon-graph-panel .st3d-temporal-group {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .canon-graph-panel .st3d-temporal-pill,
+  .canon-graph-panel button.st3d-temporal-pill {
+    min-height: 30px;
+    padding: 3px 9px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #canon-engine-status .ce-temporal-pill {
+    max-width: 100%;
+    min-height: 34px;
+  }
+}

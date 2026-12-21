@@ -286,7 +286,14 @@ export type RecordKind =
   | 'naming'
   | 'identity_link'
   | 'causal_erosion'
-  | 'org_growth';
+  | 'org_growth'
+  | 'timeline_reset'
+  | 'loop_reset'
+  | 'save_anchor'
+  | 'excursion_enter'
+  | 'excursion_exit'
+  | 'future_jump'
+  | 'fog_reveal';
 
 export type OrgScaleTier = 'nascent' | 'local' | 'regional' | 'continental' | 'transcendent';
 export type OrgGrowthSource = 'ui' | 'living_world' | 'convergence';
@@ -519,6 +526,10 @@ export interface LedgerRecord {
   causalErosions?: CausalErosionChange[];
   /** Organization scale / growth overrides, deltas, dissolutions, restorations, and territory slots. */
   orgGrowth?: OrgGrowthChange[];
+  /** M28 temporal navigation / time-travel payload (timeline_reset, loop_reset, save_anchor, excursion, future_jump, fog_reveal). */
+  temporal?: import('./time-travel').TemporalRecordPayload;
+  /** M28 absence-jump fog interval `[fromTick, toTick]` when this record belongs to a skipped future-jump gap. */
+  fogInterval?: [number, number];
 }
 
 /** 称呼: whom some words of the story mean — a description (「金发混混」, "the woman with the hook") or another name —

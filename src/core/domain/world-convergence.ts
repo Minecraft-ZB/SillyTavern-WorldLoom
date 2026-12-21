@@ -69,8 +69,30 @@ const SYNTH_NEXUS_ID: Id = `${CONVERGENCE_SYNTH_PREFIX}nexus`;
 const SYNTH_CONVERGED_PRED: Id = `${CONVERGENCE_SYNTH_PREFIX}converged`;
 
 export type ConvergenceLinkKind = 'full_merge' | 'bridge_portal' | 'high_tier_leak';
+export type ConvergenceTopology = ConvergenceLinkKind;
 export type ConvergenceTiming = 'past' | 'present' | 'future';
 export type CalendarAlignMode = 'same_origin' | 'anchor_tick' | 'day_offset';
+
+const MIN_CONVERGENCE_TIME_RATE = 0.1;
+const MAX_CONVERGENCE_TIME_RATE = 10;
+const YEAR_MINUTES = 365 * DAY;
+const TWO_YEARS_MINUTES = 2 * YEAR_MINUTES;
+const JUMP_GAP_STRONG_DAYS = 120 * DAY;
+const JUMP_GAP_SEASON_DAYS = 90 * DAY;
+
+/**
+ * Resolve the effective secondary-world time rate for a convergence topology.
+ * - `full_merge`: physically locked to 1x (merged worlds share one timeline and clock speed).
+ * - `bridge_portal` / `high_tier_leak`: finite positive rate clamped to [0.1, 10], defaulting to 1.
+ */
+export function computeEffectiveTimeRate(
+  topology: ConvergenceTopology,
+  rawRate?: number,
+): number {
+  if (topology !== 'bridge_portal' && topology !== 'high_tier_leak') return 1;
+  if (typeof rawRate !== 'number' || !Number.isFinite(rawRate) || rawRate <= 0) return 1;
+  return Math.min(MAX_CONVERGENCE_TIME_RATE, Math.max(MIN_CONVERGENCE_TIME_RATE, rawRate));
+}
 
 export interface CalendarAlignSpec {
   mode: CalendarAlignMode;
@@ -269,6 +291,676 @@ export function computeCalendarOffsetMinutes(
     return Math.round(align.offsetMinutes);
   }
   return 0;
+}
+
+function resolveAlignmentPivot(
+  primary: CanonPack,
+  secondary: CanonPack,
+  align: CalendarAlignSpec,
+  offsetMinutes: number,
+  mergeAtTick?: number,
+  primaryClockTick?: number,
+): number {
+  const mode: CalendarAlignMode = align?.mode || 'same_origin';
+  if (mode === 'anchor_tick') {
+    if (typeof align.anchorPrimaryTick === 'number' && Number.isFinite(align.anchorPrimaryTick)) {
+      return Math.round(align.anchorPrimaryTick);
+    }
+    if (typeof align.anchorSecondaryTick === 'number' && Number.isFinite(align.anchorSecondaryTick)) {
+      return toTick(primary.coverage.start);
+    }
+  }
+  if (typeof mergeAtTick === 'number' && Number.isFinite(mergeAtTick)) {
+    return Math.round(mergeAtTick);
+  }
+  if (typeof primaryClockTick === 'number' && Number.isFinite(primaryClockTick)) {
+    return Math.round(primaryClockTick);
+  }
+  return toTick(secondary.coverage.start) + offsetMinutes;
+}
+
+function mapSecondaryTick(
+  tSub: number,
+  offsetMinutes: number,
+  anchorPivot: number,
+  effectiveRate: number,
+): number {
+  if (effectiveRate === 1) return Math.round(tSub + offsetMinutes);
+  return Math.round(anchorPivot + (tSub + offsetMinutes - anchorPivot) / effectiveRate);
+}
+
+// ---------------------------------------------------------------------------------------------
+// World Era Clustering & Dual-Track Alignment Preview (0-Cost Deterministic)
+
+export interface WorldEraCluster {
+  id: string;
+  startTick: number;
+  endTick: number;
+  eventCount: number;
+  repEventId: Id;
+  repEventTitle: string;
+  repEventTick: number;
+}
+
+export interface ExtractWorldEraClustersOptions {
+  maxClusters?: number;
+  worldKey?: string;
+  convergence?: ConvergenceConfig | null;
+}
+
+interface EraEventItem {
+  id: Id;
+  lo: number;
+  hi: number;
+  origIdx: number;
+  ev: PackEvent;
+}
+
+function clusterEventScore(loaded: LoadedPack, id: Id, ev: PackEvent): number {
+  const clsScore =
+    ev.classification === 'HARD' ? 1_000_000 : ev.classification === 'SOFT' ? 100_000 : 0;
+  const entityWeight = ev.entity_ids.length;
+  const edgeWeight =
+    (loaded.edgesFrom.get(id)?.length ?? 0) + (loaded.edgesTo.get(id)?.length ?? 0);
+  return clsScore + entityWeight + edgeWeight;
+}
+
+function findJumpGapCut(
+  items: readonly EraEventItem[],
+  start: number,
+  end: number,
+): { cutIdx: number; gap: number } | null {
+  if (end <= start) return null;
+  const spanStart = items[start].lo;
+  const spanEnd = items[end].lo;
+  const span = spanEnd - spanStart;
+  if (span <= 0) return null;
+
+  const positiveGaps: number[] = [];
+  let maxGap = 0;
+  for (let i = start; i < end; i++) {
+    const g = items[i + 1].lo - items[i].lo;
+    if (g > 0) {
+      positiveGaps.push(g);
+      if (g > maxGap) maxGap = g;
+    }
+  }
+  if (maxGap <= 0 || positiveGaps.length === 0) return null;
+
+  positiveGaps.sort((a, b) => a - b);
+  const refGap = positiveGaps[Math.floor((positiveGaps.length - 1) * 0.5)];
+  const isJump =
+    maxGap >= YEAR_MINUTES
+    || (maxGap >= JUMP_GAP_STRONG_DAYS && maxGap >= refGap * 3)
+    || (maxGap >= JUMP_GAP_SEASON_DAYS && maxGap >= refGap * 4);
+  if (!isJump) return null;
+
+  let bestIdx = -1;
+  let bestCentrality = -1;
+  const tieFloor = maxGap * 0.999;
+  for (let i = start; i < end; i++) {
+    const g = items[i + 1].lo - items[i].lo;
+    if (g < tieFloor) continue;
+    const mid = (items[i].lo + items[i + 1].lo) / 2;
+    const pos = (mid - spanStart) / span;
+    const centrality = Math.min(pos, 1 - pos);
+    if (centrality > bestCentrality) {
+      bestCentrality = centrality;
+      bestIdx = i;
+    }
+  }
+  return bestIdx >= start ? { cutIdx: bestIdx, gap: maxGap } : null;
+}
+
+function findSpanSubdivisionCut(
+  items: readonly EraEventItem[],
+  start: number,
+  end: number,
+): { cutIdx: number; span: number } | null {
+  if (end <= start) return null;
+  const spanStart = items[start].lo;
+  const spanEnd = items[end].lo;
+  const span = spanEnd - spanStart;
+  if (span <= TWO_YEARS_MINUTES) return null;
+
+  let bestIdx = -1;
+  let bestScore = -1;
+  for (let i = start; i < end; i++) {
+    const g = items[i + 1].lo - items[i].lo;
+    if (g <= 0) continue;
+    const mid = (items[i].lo + items[i + 1].lo) / 2;
+    const pos = (mid - spanStart) / span;
+    const centrality = Math.min(pos, 1 - pos);
+    const score = g * (0.35 + 1.3 * centrality);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return bestIdx >= start ? { cutIdx: bestIdx, span } : null;
+}
+
+/**
+ * Deterministically cluster a world pack's dated events into chronological era clusters (0 cost, 0 randomness).
+ * Skips synthetic convergence events and picks one high-weight landmark event per cluster (`HARD > SOFT > FREE`,
+ * boosted by participant entity count + causal edge count, ties broken by earliest event).
+ */
+export function extractWorldEraClusters(
+  loaded: LoadedPack,
+  opts?: ExtractWorldEraClustersOptions,
+): WorldEraCluster[] {
+  const filterWorld = typeof opts?.worldKey === 'string' && opts.worldKey.trim()
+    ? opts.worldKey.trim()
+    : null;
+  const items: EraEventItem[] = [];
+  for (let idx = 0; idx < loaded.timeIndex.length; idx++) {
+    const te = loaded.timeIndex[idx];
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (filterWorld && worldKeyOfId(te.id, opts?.convergence) !== filterWorld) continue;
+    const ev = loaded.events.get(te.id);
+    if (!ev) continue;
+    items.push({
+      id: te.id,
+      lo: te.lo,
+      hi: Number.isFinite(te.hi) ? te.hi : te.lo,
+      origIdx: idx,
+      ev,
+    });
+  }
+  if (items.length === 0) return [];
+
+  items.sort((a, b) => a.lo - b.lo || a.origIdx - b.origIdx);
+
+  const rawMax = typeof opts?.maxClusters === 'number' && Number.isFinite(opts.maxClusters)
+    ? Math.floor(opts.maxClusters)
+    : 8;
+  const maxClusters = Math.max(1, Math.min(items.length, rawMax));
+
+  const segments: { start: number; end: number }[] = [{ start: 0, end: items.length - 1 }];
+
+  while (segments.length < maxClusters) {
+    // Pass 1: prioritize genuine multi-year or significant hiatus gaps across any cluster.
+    let bestJumpSeg = -1;
+    let bestJumpCut = -1;
+    let bestJumpGap = -1;
+    let bestJumpSpan = -1;
+    let bestJumpCount = -1;
+
+    for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+      const seg = segments[sIdx];
+      const found = findJumpGapCut(items, seg.start, seg.end);
+      if (!found) continue;
+      const segSpan = items[seg.end].lo - items[seg.start].lo;
+      const segCount = seg.end - seg.start + 1;
+      if (
+        found.gap > bestJumpGap
+        || (found.gap === bestJumpGap && segSpan > bestJumpSpan)
+        || (found.gap === bestJumpGap && segSpan === bestJumpSpan && segCount > bestJumpCount)
+      ) {
+        bestJumpSeg = sIdx;
+        bestJumpCut = found.cutIdx;
+        bestJumpGap = found.gap;
+        bestJumpSpan = segSpan;
+        bestJumpCount = segCount;
+      }
+    }
+
+    if (bestJumpSeg >= 0) {
+      const seg = segments[bestJumpSeg];
+      segments.splice(
+        bestJumpSeg,
+        1,
+        { start: seg.start, end: bestJumpCut },
+        { start: bestJumpCut + 1, end: seg.end },
+      );
+      continue;
+    }
+
+    // Pass 2: if a cluster still spans > 2 years, subdivide cleanly near natural breaks / temporal midpoint.
+    let bestSpanSeg = -1;
+    let bestSpanCut = -1;
+    let bestSpanVal = -1;
+    let bestSpanCount = -1;
+
+    for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+      const seg = segments[sIdx];
+      const found = findSpanSubdivisionCut(items, seg.start, seg.end);
+      if (!found) continue;
+      const segCount = seg.end - seg.start + 1;
+      if (
+        found.span > bestSpanVal
+        || (found.span === bestSpanVal && segCount > bestSpanCount)
+      ) {
+        bestSpanSeg = sIdx;
+        bestSpanCut = found.cutIdx;
+        bestSpanVal = found.span;
+        bestSpanCount = segCount;
+      }
+    }
+
+    if (bestSpanSeg >= 0) {
+      const seg = segments[bestSpanSeg];
+      segments.splice(
+        bestSpanSeg,
+        1,
+        { start: seg.start, end: bestSpanCut },
+        { start: bestSpanCut + 1, end: seg.end },
+      );
+      continue;
+    }
+
+    break;
+  }
+
+  return segments.map((seg, idx) => {
+    let bestItem = items[seg.start];
+    let bestScore = clusterEventScore(loaded, bestItem.id, bestItem.ev);
+    for (let i = seg.start + 1; i <= seg.end; i++) {
+      const cand = items[i];
+      const score = clusterEventScore(loaded, cand.id, cand.ev);
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = cand;
+      }
+    }
+    return {
+      id: `era_${idx + 1}`,
+      startTick: items[seg.start].lo,
+      endTick: items[seg.end].lo,
+      eventCount: seg.end - seg.start + 1,
+      repEventId: bestItem.id,
+      repEventTitle: bestItem.ev.title.trim(),
+      repEventTick: bestItem.lo,
+    };
+  });
+}
+
+export type DualTrackViewMode = 'focus_mainline' | 'full_span';
+
+export interface DualTrackBinSample {
+  id: Id;
+  title: string;
+  /** Original tick in this world's own calendar (for secondary, unaligned original tick). */
+  origTick: number;
+  /** Aligned tick on the primary timeline axis. */
+  alignedTick: number;
+}
+
+export interface DualTrackBinDetail {
+  binIndex: number;
+  startTick: number;
+  endTick: number;
+  midTick: number;
+  primaryCount: number;
+  primarySamples: DualTrackBinSample[];
+  secondaryCount: number;
+  secondarySamples: DualTrackBinSample[];
+  /** Original secondary-calendar tick corresponding to midTick (useful for hover date readout on empty bins). */
+  secondaryOrigMidTick: number;
+}
+
+export interface DualTrackPreview {
+  binCount: number;
+  viewMode: DualTrackViewMode;
+  minTick: number;
+  maxTick: number;
+  fullMinTick: number;
+  fullMaxTick: number;
+  focusMinTick: number;
+  focusMaxTick: number;
+  primaryBins: number[];
+  secondaryBins: number[];
+  bins: DualTrackBinDetail[];
+  primaryCount: number;
+  secondaryCount: number;
+  outOfViewPrimaryCount: number;
+  outOfViewSecondaryCount: number;
+  primarySpan: [number, number] | null;
+  primaryDenseSpan: [number, number] | null;
+  primaryDenseU: [number, number] | null;
+  secondaryAlignedSpan: [number, number] | null;
+  secondaryDenseAlignedSpan: [number, number] | null;
+  secondaryDenseAlignedU: [number, number] | null;
+  secondaryOrigDenseSpan: [number, number] | null;
+  overlapU: [number, number] | null;
+  overlapPrimaryEvents: number;
+  overlapSecondaryEvents: number;
+  clockU: number | null;
+  mergeU: number | null;
+  effectiveTimeRate: number;
+  offsetMinutes: number;
+  anchorPivot: number;
+}
+
+export interface DualTrackAlignmentPreviewInput {
+  mode: CalendarAlignMode;
+  anchorPrimaryTick?: number;
+  anchorSecondaryTick?: number;
+  dayOffset?: number;
+  offsetMinutes?: number;
+  topology?: ConvergenceTopology;
+  timeRate?: number;
+  mergeAtTick?: number;
+  primaryClockTick?: number;
+  primaryWorldKey?: string;
+  convergence?: ConvergenceConfig | null;
+  binCount?: number;
+  viewMode?: DualTrackViewMode;
+  /** Optional explicit viewport bounds (e.g. user zoom/pan override) in primary timeline ticks. */
+  viewMinTick?: number;
+  viewMaxTick?: number;
+}
+
+interface DualTrackIndexedEvent {
+  id: Id;
+  title: string;
+  origTick: number;
+  alignedTick: number;
+  weight: number;
+}
+
+/**
+ * Compute a 0-cost deterministic dual-track event density, per-bin representative events & overlap preview
+ * after aligning `secondary` onto `primary` using the exact same calendar offset, pivot, and effective
+ * time-rate mapping as `weaveWorldPacks`.
+ */
+export function computeDualTrackAlignmentPreview(
+  primary: LoadedPack,
+  secondary: LoadedPack,
+  align: DualTrackAlignmentPreviewInput,
+): DualTrackPreview {
+  const binCount =
+    typeof align?.binCount === 'number' && Number.isFinite(align.binCount)
+      ? Math.max(1, Math.min(512, Math.floor(align.binCount)))
+      : 48;
+  const viewMode: DualTrackViewMode =
+    align?.viewMode === 'full_span' ? 'full_span' : 'focus_mainline';
+  const topology: ConvergenceTopology = align?.topology ?? 'full_merge';
+  const effectiveTimeRate = computeEffectiveTimeRate(topology, align?.timeRate);
+  const offsetMinutes = computeCalendarOffsetMinutes(primary.pack, secondary.pack, align);
+  const anchorPivot = resolveAlignmentPivot(
+    primary.pack,
+    secondary.pack,
+    align,
+    offsetMinutes,
+    align?.mergeAtTick,
+    align?.primaryClockTick,
+  );
+
+  const primaryFilter =
+    typeof align?.primaryWorldKey === 'string' && align.primaryWorldKey.trim()
+      ? align.primaryWorldKey.trim()
+      : null;
+
+  const primaryEvents: DualTrackIndexedEvent[] = [];
+  for (const te of primary.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (primaryFilter && worldKeyOfId(te.id, align?.convergence) !== primaryFilter) continue;
+    const ev = primary.events.get(te.id);
+    primaryEvents.push({
+      id: te.id,
+      title: (ev?.title || te.id).trim(),
+      origTick: te.lo,
+      alignedTick: te.lo,
+      weight: ev ? clusterEventScore(primary, te.id, ev) : 0,
+    });
+  }
+  primaryEvents.sort((a, b) => a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const secondaryEvents: DualTrackIndexedEvent[] = [];
+  for (const te of secondary.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    const ev = secondary.events.get(te.id);
+    const alignedTick = mapSecondaryTick(te.lo, offsetMinutes, anchorPivot, effectiveTimeRate);
+    secondaryEvents.push({
+      id: te.id,
+      title: (ev?.title || te.id).trim(),
+      origTick: te.lo,
+      alignedTick,
+      weight: ev ? clusterEventScore(secondary, te.id, ev) : 0,
+    });
+  }
+  secondaryEvents.sort((a, b) => a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const primaryCount = primaryEvents.length;
+  const secondaryCount = secondaryEvents.length;
+  const primarySpan: [number, number] | null =
+    primaryCount > 0 ? [primaryEvents[0].alignedTick, primaryEvents[primaryCount - 1].alignedTick] : null;
+  const secondaryAlignedSpan: [number, number] | null =
+    secondaryCount > 0
+      ? [secondaryEvents[0].alignedTick, secondaryEvents[secondaryCount - 1].alignedTick]
+      : null;
+
+  const pSummary = summarizeWorldTimeSpan(primary, {
+    ...(primaryFilter ? { worldKey: primaryFilter, convergence: align?.convergence } : {}),
+  });
+  const sSummary = summarizeWorldTimeSpan(secondary);
+
+  const primaryDenseSpan: [number, number] | null =
+    pSummary.denseStart !== null && pSummary.denseEnd !== null
+      ? [pSummary.denseStart, pSummary.denseEnd]
+      : primarySpan;
+  const secondaryOrigDenseSpan: [number, number] | null =
+    sSummary.denseStart !== null && sSummary.denseEnd !== null
+      ? [sSummary.denseStart, sSummary.denseEnd]
+      : (secondaryCount > 0
+        ? [
+            Math.min(...secondaryEvents.map((e) => e.origTick)),
+            Math.max(...secondaryEvents.map((e) => e.origTick)),
+          ]
+        : null);
+  const secondaryDenseAlignedSpan: [number, number] | null = secondaryOrigDenseSpan
+    ? (() => {
+        const a = mapSecondaryTick(secondaryOrigDenseSpan[0], offsetMinutes, anchorPivot, effectiveTimeRate);
+        const b = mapSecondaryTick(secondaryOrigDenseSpan[1], offsetMinutes, anchorPivot, effectiveTimeRate);
+        return a <= b ? [a, b] : [b, a];
+      })()
+    : secondaryAlignedSpan;
+
+  const clockTick =
+    typeof align?.primaryClockTick === 'number' && Number.isFinite(align.primaryClockTick)
+      ? Math.round(align.primaryClockTick)
+      : null;
+  const mergeTick =
+    typeof align?.mergeAtTick === 'number' && Number.isFinite(align.mergeAtTick)
+      ? Math.round(align.mergeAtTick)
+      : null;
+
+  const fullBounds: number[] = [];
+  if (primarySpan) fullBounds.push(primarySpan[0], primarySpan[1]);
+  if (secondaryAlignedSpan) fullBounds.push(secondaryAlignedSpan[0], secondaryAlignedSpan[1]);
+  if (clockTick !== null) fullBounds.push(clockTick);
+  if (mergeTick !== null) fullBounds.push(mergeTick);
+  if (fullBounds.length === 0) {
+    const fallbackStart = Number.isFinite(primary.coverage.start) ? primary.coverage.start : 0;
+    const fallbackEnd = Number.isFinite(primary.coverage.end) ? primary.coverage.end : fallbackStart;
+    fullBounds.push(fallbackStart, fallbackEnd);
+  }
+  const fullMinTick = Math.min(...fullBounds);
+  const fullMaxTick = Math.max(...fullBounds);
+
+  // Focus-mainline viewport: primary dense mainline (with current clock) ∪ aligned secondary dense mainline
+  // plus ~15% breathing margin on each side, stripping out ancient/far-future empty voids.
+  const focusBounds: number[] = [];
+  if (primaryDenseSpan) focusBounds.push(primaryDenseSpan[0], primaryDenseSpan[1]);
+  if (secondaryDenseAlignedSpan) focusBounds.push(secondaryDenseAlignedSpan[0], secondaryDenseAlignedSpan[1]);
+  if (clockTick !== null) focusBounds.push(clockTick);
+  if (mergeTick !== null) {
+    if (focusBounds.length === 0) {
+      focusBounds.push(mergeTick);
+    } else {
+      const fLo = Math.min(...focusBounds);
+      const fHi = Math.max(...focusBounds);
+      const fSpan = Math.max(30 * DAY, fHi - fLo);
+      if (mergeTick >= fLo - fSpan * 1.5 && mergeTick <= fHi + fSpan * 1.5) {
+        focusBounds.push(mergeTick);
+      }
+    }
+  }
+  if (focusBounds.length === 0) {
+    focusBounds.push(fullMinTick, fullMaxTick);
+  }
+  const focusRawLo = Math.min(...focusBounds);
+  const focusRawHi = Math.max(...focusBounds);
+  const focusRawSpan = Math.max(14 * DAY, focusRawHi - focusRawLo);
+  const focusPad = Math.max(7 * DAY, Math.round(focusRawSpan * 0.15));
+  const focusMinTick = focusRawLo - focusPad;
+  const focusMaxTick = focusRawHi + focusPad;
+
+  const hasExplicitView =
+    typeof align?.viewMinTick === 'number'
+    && typeof align?.viewMaxTick === 'number'
+    && Number.isFinite(align.viewMinTick)
+    && Number.isFinite(align.viewMaxTick)
+    && align.viewMaxTick > align.viewMinTick;
+
+  const minTick = hasExplicitView
+    ? Math.round(align.viewMinTick!)
+    : (viewMode === 'focus_mainline' ? focusMinTick : fullMinTick);
+  const maxTick = hasExplicitView
+    ? Math.round(align.viewMaxTick!)
+    : (viewMode === 'focus_mainline' ? focusMaxTick : fullMaxTick);
+
+  const span = maxTick - minTick;
+  const toU = (t: number): number => {
+    if (span <= 0) return 0.5;
+    return Math.max(0, Math.min(1, (t - minTick) / span));
+  };
+  const toUOptional = (t: number): number | null => {
+    if (span <= 0) return 0.5;
+    if (t < minTick || t > maxTick) return null;
+    return Math.max(0, Math.min(1, (t - minTick) / span));
+  };
+  const toURange = (lo: number, hi: number): [number, number] | null => {
+    if (hi < minTick || lo > maxTick) return null;
+    return [toU(Math.max(minTick, lo)), toU(Math.min(maxTick, hi))];
+  };
+
+  const primaryRaw = new Array<number>(binCount).fill(0);
+  const secondaryRaw = new Array<number>(binCount).fill(0);
+  const primaryBuckets: DualTrackIndexedEvent[][] = Array.from({ length: binCount }, () => []);
+  const secondaryBuckets: DualTrackIndexedEvent[][] = Array.from({ length: binCount }, () => []);
+  let outOfViewPrimaryCount = 0;
+  let outOfViewSecondaryCount = 0;
+
+  let primaryPeak = 0;
+  for (const item of primaryEvents) {
+    if (item.alignedTick < minTick || item.alignedTick > maxTick) {
+      outOfViewPrimaryCount++;
+      continue;
+    }
+    const u = toU(item.alignedTick);
+    const idx = Math.max(0, Math.min(binCount - 1, Math.floor(u * binCount)));
+    const next = ++primaryRaw[idx];
+    if (next > primaryPeak) primaryPeak = next;
+    primaryBuckets[idx].push(item);
+  }
+
+  let secondaryPeak = 0;
+  for (const item of secondaryEvents) {
+    if (item.alignedTick < minTick || item.alignedTick > maxTick) {
+      outOfViewSecondaryCount++;
+      continue;
+    }
+    const u = toU(item.alignedTick);
+    const idx = Math.max(0, Math.min(binCount - 1, Math.floor(u * binCount)));
+    const next = ++secondaryRaw[idx];
+    if (next > secondaryPeak) secondaryPeak = next;
+    secondaryBuckets[idx].push(item);
+  }
+
+  const primaryBins = primaryPeak > 0 ? primaryRaw.map((v) => v / primaryPeak) : primaryRaw;
+  const secondaryBins = secondaryPeak > 0 ? secondaryRaw.map((v) => v / secondaryPeak) : secondaryRaw;
+
+  const pickSamples = (bucket: DualTrackIndexedEvent[]): DualTrackBinSample[] => {
+    if (bucket.length === 0) return [];
+    const ranked = [...bucket].sort(
+      (a, b) => b.weight - a.weight || a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+    return ranked.slice(0, 3).map((e) => ({
+      id: e.id,
+      title: e.title,
+      origTick: e.origTick,
+      alignedTick: e.alignedTick,
+    }));
+  };
+
+  const bins: DualTrackBinDetail[] = [];
+  for (let i = 0; i < binCount; i++) {
+    const startTick = Math.round(minTick + (span * i) / binCount);
+    const endTick = Math.round(minTick + (span * (i + 1)) / binCount);
+    const midTick = Math.round((startTick + endTick) / 2);
+    const secondaryOrigMidTick = Math.round(
+      anchorPivot + (midTick - anchorPivot) * effectiveTimeRate - offsetMinutes,
+    );
+    bins.push({
+      binIndex: i,
+      startTick,
+      endTick,
+      midTick,
+      primaryCount: primaryRaw[i],
+      primarySamples: pickSamples(primaryBuckets[i]),
+      secondaryCount: secondaryRaw[i],
+      secondarySamples: pickSamples(secondaryBuckets[i]),
+      secondaryOrigMidTick,
+    });
+  }
+
+  let overlapU: [number, number] | null = null;
+  let overlapPrimaryEvents = 0;
+  let overlapSecondaryEvents = 0;
+
+  if (primarySpan && secondaryAlignedSpan) {
+    const overlapLo = Math.max(primarySpan[0], secondaryAlignedSpan[0]);
+    const overlapHi = Math.min(primarySpan[1], secondaryAlignedSpan[1]);
+    if (overlapLo <= overlapHi) {
+      overlapU = toURange(overlapLo, overlapHi);
+      for (const item of primaryEvents) {
+        if (item.alignedTick >= overlapLo && item.alignedTick <= overlapHi) overlapPrimaryEvents++;
+      }
+      for (const item of secondaryEvents) {
+        if (item.alignedTick >= overlapLo && item.alignedTick <= overlapHi) overlapSecondaryEvents++;
+      }
+    }
+  }
+
+  return {
+    binCount,
+    viewMode,
+    minTick,
+    maxTick,
+    fullMinTick,
+    fullMaxTick,
+    focusMinTick,
+    focusMaxTick,
+    primaryBins,
+    secondaryBins,
+    bins,
+    primaryCount,
+    secondaryCount,
+    outOfViewPrimaryCount,
+    outOfViewSecondaryCount,
+    primarySpan,
+    primaryDenseSpan,
+    primaryDenseU: primaryDenseSpan ? toURange(primaryDenseSpan[0], primaryDenseSpan[1]) : null,
+    secondaryAlignedSpan,
+    secondaryDenseAlignedSpan,
+    secondaryDenseAlignedU: secondaryDenseAlignedSpan
+      ? toURange(secondaryDenseAlignedSpan[0], secondaryDenseAlignedSpan[1])
+      : null,
+    secondaryOrigDenseSpan,
+    overlapU,
+    overlapPrimaryEvents,
+    overlapSecondaryEvents,
+    clockU: clockTick !== null ? toUOptional(clockTick) : null,
+    mergeU: mergeTick !== null ? toUOptional(mergeTick) : null,
+    effectiveTimeRate,
+    offsetMinutes,
+    anchorPivot,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -634,6 +1326,24 @@ export function sanitizeConvergenceConfig(raw: unknown): ConvergenceConfig | und
     }
   }
 
+  // Enforce topology-dependent timeRate invariants on persisted configs (full_merge locked to 1x; others [0.1, 10]).
+  for (const w of worlds) {
+    if (w.isPrimary) {
+      if (w.timeRate !== undefined) w.timeRate = 1;
+      continue;
+    }
+    if (w.timeRate === undefined) continue;
+    const touching = links.filter((l) => l.toWorldKey === w.worldKey || l.fromWorldKey === w.worldKey);
+    const topo: ConvergenceTopology = touching.some((l) => l.kind === 'full_merge')
+      ? 'full_merge'
+      : touching.some((l) => l.kind === 'bridge_portal')
+        ? 'bridge_portal'
+        : touching.some((l) => l.kind === 'high_tier_leak')
+          ? 'high_tier_leak'
+          : 'bridge_portal';
+    w.timeRate = computeEffectiveTimeRate(topo, w.timeRate);
+  }
+
   let splitEvents: Record<string, Id> | undefined;
   if (obj.splitEvents && typeof obj.splitEvents === 'object' && !Array.isArray(obj.splitEvents)) {
     const entries: [string, Id][] = [];
@@ -675,27 +1385,46 @@ function cleanSlug(raw: string, fallback: string): string {
   return s || fallback;
 }
 
-function shiftPackTime(t: PackTime, offsetMinutes: number): PackTime {
-  if (!offsetMinutes) return { day: t.day, minute: t.minute };
-  return fromTick(toTick(t) + offsetMinutes);
+function mapPackTime(t: PackTime, mapTick: (tick: number) => number): PackTime {
+  const orig = toTick(t);
+  const mapped = mapTick(orig);
+  return mapped === orig ? { day: t.day, minute: t.minute } : fromTick(mapped);
 }
 
-function shiftPackWhen(w: PackWhen, offsetMinutes: number): PackWhen {
+function mapPackWhen(w: PackWhen, mapTick: (tick: number) => number): PackWhen {
   if (w.precision === 'unknown' || !w.earliest || !w.latest) {
     return {
-      earliest: w.earliest ? shiftPackTime(w.earliest, offsetMinutes) : null,
-      latest: w.latest ? shiftPackTime(w.latest, offsetMinutes) : null,
+      earliest: w.earliest ? mapPackTime(w.earliest, mapTick) : null,
+      latest: w.latest ? mapPackTime(w.latest, mapTick) : null,
       precision: w.precision,
       label: w.label,
       basis: w.basis,
       notes: w.notes,
     };
   }
-  const earliest = shiftPackTime(w.earliest, offsetMinutes);
-  const latest = shiftPackTime(w.latest, offsetMinutes);
+  const lo = mapTick(toTick(w.earliest));
+  const hi = Math.max(lo, mapTick(toTick(w.latest)));
+  const earliest = fromTick(lo);
+  const latest = fromTick(hi);
+  const span = hi - lo;
   let precision = w.precision;
-  // Lint requires 'day' precision to stay on one calendar day [0, 1439]; sub-day shift downgrades cleanly to 'range'.
-  if (precision === 'day' && (earliest.day !== latest.day || earliest.minute !== 0 || latest.minute !== 1439)) {
+  // Preserve pack lint precision invariants under shift and time-rate scaling.
+  if (span === 0) {
+    precision = 'minute';
+  } else if (precision === 'minute') {
+    precision = 'range';
+  } else if (
+    precision === 'day'
+    && (earliest.day !== latest.day || earliest.minute !== 0 || latest.minute !== 1439)
+  ) {
+    precision = 'range';
+  } else if (precision === 'part_of_day' && !(span > 0 && span < DAY)) {
+    precision = 'range';
+  } else if (precision === 'days' && span < DAY) {
+    precision = 'range';
+  } else if (precision === 'month' && span < 27 * DAY) {
+    precision = 'range';
+  } else if (precision === 'year' && span < 364 * DAY) {
     precision = 'range';
   }
   return {
@@ -885,6 +1614,7 @@ export function weaveWorldPacks(
     calendarAlign: CalendarAlignSpec;
     offsetMinutes: number;
     timeRate: number;
+    anchorPivot: number;
     mainFrameId?: Id;
   }[] = [];
 
@@ -948,9 +1678,7 @@ export function weaveWorldPacks(
       ? { mode: 'same_origin', offsetMinutes: 0 }
       : (inp.calendarAlign ? { ...inp.calendarAlign } : { mode: 'same_origin' });
     const offsetMinutes = isPrimary ? 0 : computeCalendarOffsetMinutes(primaryPack, inp.pack, alignInput);
-    const timeRate = typeof inp.timeRate === 'number' && Number.isFinite(inp.timeRate) && inp.timeRate > 0
-      ? inp.timeRate
-      : 1;
+    const timeRate = 1;
     const colorHex = inp.colorHex && HEX_COLOR_RE.test(inp.colorHex.trim())
       ? inp.colorHex.trim()
       : DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
@@ -1004,6 +1732,7 @@ export function weaveWorldPacks(
       calendarAlign: { ...alignInput, offsetMinutes },
       offsetMinutes,
       timeRate,
+      anchorPivot: 0,
       mainFrameId,
     });
   }
@@ -1024,6 +1753,39 @@ export function weaveWorldPacks(
     const toKey = l.toWorldKey?.trim() || '';
     if (!worldByKey.has(fromKey)) return err(`/links/${i}/fromWorldKey`, `Unknown fromWorldKey "${fromKey}"`);
     if (!worldByKey.has(toKey)) return err(`/links/${i}/toWorldKey`, `Unknown toWorldKey "${toKey}"`);
+  }
+
+  // Resolve effective timeRate & alignment pivot per world using validated link topologies.
+  // full_merge physically locks secondary timeRate to 1x; bridge_portal / high_tier_leak clamp to [0.1, 10].
+  for (const w of resolvedWorlds) {
+    if (w.isPrimary) {
+      w.timeRate = 1;
+      w.anchorPivot = toTick(primaryPack.coverage.start);
+      continue;
+    }
+    const touchingLinks = inputLinks.filter((l) => {
+      const fk = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+      const tk = l.toWorldKey.trim();
+      return tk === w.worldKey || fk === w.worldKey;
+    });
+    const linkTopology: ConvergenceTopology = touchingLinks.some((l) => l.kind === 'full_merge')
+      ? 'full_merge'
+      : touchingLinks.some((l) => l.kind === 'bridge_portal')
+        ? 'bridge_portal'
+        : touchingLinks.some((l) => l.kind === 'high_tier_leak')
+          ? 'high_tier_leak'
+          : 'bridge_portal';
+    w.timeRate = computeEffectiveTimeRate(linkTopology, w.input.timeRate);
+    const primaryTargetLink =
+      touchingLinks.find((l) => l.toWorldKey.trim() === w.worldKey) ?? touchingLinks[0];
+    const mergeAtTick = primaryTargetLink ? Math.round(primaryTargetLink.atTick) : w.input.enteredAtTick;
+    w.anchorPivot = resolveAlignmentPivot(
+      primaryPack,
+      w.input.pack,
+      w.calendarAlign,
+      w.offsetMinutes,
+      mergeAtTick,
+    );
   }
 
   // Determine merged combat mode: discard `none` if ANY world defines real combat.
@@ -1059,9 +1821,12 @@ export function weaveWorldPacks(
     const wk = w.worldKey;
     const isP = w.isPrimary;
     const offset = w.offsetMinutes;
+    const mapTick = isP
+      ? (t: number) => t
+      : (t: number) => mapSecondaryTick(t, offset, w.anchorPivot, w.timeRate);
 
-    allCoverageStarts.push(toTick(pack.coverage.start) + offset);
-    allCoverageEnds.push(toTick(pack.coverage.end) + offset);
+    allCoverageStarts.push(mapTick(toTick(pack.coverage.start)));
+    allCoverageEnds.push(mapTick(toTick(pack.coverage.end)));
 
     // Build remap tables for this world.
     const table: WorldIdRemapTable = {
@@ -1202,7 +1967,10 @@ export function weaveWorldPacks(
     });
     const remapUntil = (u: Until): Until => {
       if (u === 'lasting') return 'lasting';
-      if ('minutes' in u) return { minutes: u.minutes };
+      if ('minutes' in u) {
+        const scaled = isP || w.timeRate === 1 ? u.minutes : Math.max(1, Math.round(u.minutes / w.timeRate));
+        return { minutes: scaled };
+      }
       return { event: mapEventId(u.event) };
     };
     const remapEffect = (ef: Effect): Effect => {
@@ -1238,7 +2006,7 @@ export function weaveWorldPacks(
 
     // 3. Time frames (register secondary main frame + remap secondary sub-frames)
     if (!isP && w.mainFrameId) {
-      const atTime = fromTick(offset);
+      const atTime = fromTick(mapTick(0));
       const localDate =
         originToLocalString(parseOriginLabel(pack.calendar?.origin_label), atTime.minute) ||
         originToLocalString(parseOriginLabel(primaryPack.calendar?.origin_label), atTime.minute) ||
@@ -1271,7 +2039,7 @@ export function weaveWorldPacks(
           description: f.description,
           clock: {
             kind: 'linked',
-            at: shiftPackTime(f.clock.at, offset),
+            at: mapPackTime(f.clock.at, mapTick),
             local: f.clock.local,
             ...(effectiveRate !== undefined ? { rate: effectiveRate } : {}),
           },
@@ -1354,13 +2122,16 @@ export function weaveWorldPacks(
         const placeFrames = uniq(locIds.map((l) => remappedPlaceFrame.get(l)).filter((x): x is Id => Boolean(x)));
         frameId = placeFrames.length ? placeFrames[0] : w.mainFrameId;
       }
+      const mappedWhen = mapPackWhen(ev.when, mapTick);
+      const mappedLo = mappedWhen.earliest ? toTick(mappedWhen.earliest) : null;
+      const mappedHi = mappedWhen.latest ? toTick(mappedWhen.latest) : null;
       const nextEv: AuthoredEvent = {
         id: evId,
         title: ev.title,
         summary: remapEventSummary(ev, mapEntityId),
         classification: ev.classification,
         required_description: ev.required_description,
-        when: shiftPackWhen(ev.when, offset),
+        when: mappedWhen,
         entity_ids: uniq(ev.entity_ids.map(mapEntityId)),
         location_ids: locIds,
         arc_id: ev.arc_id ? mapArcId(ev.arc_id) : null,
@@ -1373,11 +2144,16 @@ export function weaveWorldPacks(
         author_note: ev.author_note,
         ...(ev.cast !== undefined
           ? {
-              cast: ev.cast.map((c) => ({
-                entity_id: mapEntityId(c.entity_id),
-                at: shiftPackTime(c.at, offset),
-                role: c.role,
-              })),
+              cast: ev.cast.map((c) => {
+                let cTick = mapTick(toTick(c.at));
+                if (mappedLo !== null && cTick < mappedLo) cTick = mappedLo;
+                if (mappedHi !== null && cTick > mappedHi) cTick = mappedHi;
+                return {
+                  entity_id: mapEntityId(c.entity_id),
+                  at: fromTick(cTick),
+                  role: c.role,
+                };
+              }),
             }
           : {}),
         ...(frameId !== undefined ? { frame_id: frameId } : {}),
@@ -1919,7 +2695,7 @@ export function weaveWorldPacks(
       colorHex: w.colorHex,
       calendarAlign: w.calendarAlign,
       offsetMinutes: w.offsetMinutes,
-      ...(w.timeRate !== 1 ? { timeRate: w.timeRate } : {}),
+      timeRate: w.timeRate,
       ...(typeof w.input.enteredAtTick === 'number' && Number.isFinite(w.input.enteredAtTick)
         ? { enteredAtTick: Math.round(w.input.enteredAtTick) }
         : {}),

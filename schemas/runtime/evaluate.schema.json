@@ -179,7 +179,8 @@
               "unsupported",
               "belief_ok",
               "new_detail",
-              "not_applicable"
+              "not_applicable",
+              "prior_timeline_memory"
             ]
           },
           "record_ids": {

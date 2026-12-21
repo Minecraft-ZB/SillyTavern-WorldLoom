@@ -2,8 +2,10 @@
 // formatter for M20 semantic vector recall.
 // Never imports from src/hosts/* or node:crypto, never touches DOM or RNG, never hardcodes franchises.
 import { formatTick } from '../domain/time';
+import { isRecordFogVeiled } from '../domain/time-travel';
 import type { Id, LedgerRecord, Occurrence } from '../domain/types';
 import { epistemicRecallTag, sha256 } from '../domain/util';
+import { parseWorldPrefix, worldKeyOfId } from '../domain/world-convergence-keys';
 import type { WorldIndex } from '../domain/world-query';
 import { canonicalEntityId } from './canonical-entities';
 import {
@@ -31,6 +33,7 @@ export interface VectorEligibleItem {
 export interface VectorLivingWorldSource {
   pulses: readonly WorldPulse[];
   archivedPulses: readonly WorldPulse[];
+  fogChronicle?: readonly WorldPulse[];
   dismissedIds: ReadonlySet<string>;
   mode: LivingWorldMode;
   nsfwMode: boolean;
@@ -127,6 +130,33 @@ function lookupParentRecord(o: Occurrence, index: WorldIndex): LedgerRecord | un
   return entry?.recordId ? index.state.recordById.get(entry.recordId) : undefined;
 }
 
+function deriveOccurrenceWorldKey(o: Occurrence, rec?: LedgerRecord): string | undefined {
+  const peId = o.packEventId || rec?.packEventId;
+  if (peId) {
+    const wk = worldKeyOfId(peId);
+    return wk === 'cross' ? undefined : wk;
+  }
+  for (const id of [...(o.locations || []), ...(o.actors || []), ...(o.affected || [])]) {
+    const parsed = parseWorldPrefix(id);
+    if (parsed) return parsed.synthetic ? undefined : parsed.worldKey;
+  }
+  return 'main';
+}
+
+function isOccurrenceFogVeiledInWhitelist(o: Occurrence, rec: LedgerRecord | undefined, index: WorldIndex): boolean {
+  const temporal = index.state.temporal;
+  if (!temporal?.fogSegments?.length) return false;
+  const worldKey = deriveOccurrenceWorldKey(o, rec);
+  const tick = o.time.lo;
+  const directId = (o as { recordId?: unknown }).recordId;
+  const recId = rec?.recordId ?? (typeof directId === 'string' && directId ? directId : '');
+  const candidateIds = [recId, o.occurrenceId, o.packEventId].filter(
+    (x): x is string => typeof x === 'string' && x.length > 0,
+  );
+  if (!candidateIds.length) return isRecordFogVeiled(temporal, '', tick, worldKey);
+  return candidateIds.every((cid) => isRecordFogVeiled(temporal, cid, tick, worldKey));
+}
+
 /**
  * Five strict anti-spoiler gates deciding whether a single `Occurrence` may be embedded:
  * 1. Temporal & content fence (`o.time.lo <= clock.lo`, non-empty title & account).
@@ -149,8 +179,9 @@ export function isOccurrenceVectorEligible(
   const rawAccount = String(o.account ?? '').trim();
   if (!rawTitle || !rawAccount) return { ok: false };
 
-  // Gate 2: Origin fence
+  // Gate 2: Origin fence + M28 absence-fog fence
   const rec = lookupParentRecord(o, index);
+  if (isOccurrenceFogVeiledInWhitelist(o, rec, index)) return { ok: false };
   const allowedOrigin =
     o.origin === 'player'
     || o.origin === 'gm'
@@ -209,6 +240,8 @@ function evaluatePulseVectorItem(
   index: WorldIndex,
   primaryPlayerId: Id | undefined,
 ): VectorEligibleItem | null {
+  // M28 absence-fog fence: never index veiled pulses until explicitly discovered by the player.
+  if (p.fogVeiled && !p.discoveredByPlayer) return null;
   // Strictly NEVER reads p.secretTruth and NEVER reads PersonalAgenda.
   let medium = '';
   let headline = '';
@@ -291,10 +324,16 @@ export function collectVectorEligibleItems(input: VectorWhitelistInput): VectorE
   if (lw && lw.mode !== 'off' && !lw.nsfwMode) {
     const playerAccess = computePlayerAccess(input.index, primaryPlayerId ?? null, null, null);
     const seen = new Set<string>();
-    for (const p of [...(lw.pulses || []), ...(lw.archivedPulses || [])]) {
+    const pulseList: Array<{ p: WorldPulse; fromFog: boolean }> = [
+      ...(lw.pulses || []).map((p) => ({ p, fromFog: false })),
+      ...(lw.archivedPulses || []).map((p) => ({ p, fromFog: false })),
+      ...(lw.fogChronicle || []).map((p) => ({ p, fromFog: true })),
+    ];
+    for (const { p, fromFog } of pulseList) {
       if (!p || !p.id || seen.has(p.id) || lw.dismissedIds?.has(p.id)) continue;
       seen.add(p.id);
-      const item = evaluatePulseVectorItem(p, playerAccess, input.index, primaryPlayerId);
+      const effective = fromFog && !p.fogVeiled ? { ...p, fogVeiled: true } : p;
+      const item = evaluatePulseVectorItem(effective, playerAccess, input.index, primaryPlayerId);
       if (item) out.push(item);
     }
   }
@@ -337,10 +376,16 @@ export function collectVectorEligibleByIds(
   if (pulseIds.size > 0 && lw && lw.mode !== 'off' && !lw.nsfwMode) {
     const playerAccess = computePlayerAccess(input.index, primaryPlayerId ?? null, null, null);
     const seen = new Set<string>();
-    for (const p of [...(lw.pulses || []), ...(lw.archivedPulses || [])]) {
+    const pulseList: Array<{ p: WorldPulse; fromFog: boolean }> = [
+      ...(lw.pulses || []).map((p) => ({ p, fromFog: false })),
+      ...(lw.archivedPulses || []).map((p) => ({ p, fromFog: false })),
+      ...(lw.fogChronicle || []).map((p) => ({ p, fromFog: true })),
+    ];
+    for (const { p, fromFog } of pulseList) {
       if (!p || !p.id || !pulseIds.has(p.id) || seen.has(p.id) || lw.dismissedIds?.has(p.id)) continue;
       seen.add(p.id);
-      const item = evaluatePulseVectorItem(p, playerAccess, input.index, primaryPlayerId);
+      const effective = fromFog && !p.fogVeiled ? { ...p, fogVeiled: true } : p;
+      const item = evaluatePulseVectorItem(effective, playerAccess, input.index, primaryPlayerId);
       if (item) out.push(item);
     }
   }

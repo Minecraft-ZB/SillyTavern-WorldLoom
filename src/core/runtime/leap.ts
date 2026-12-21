@@ -23,23 +23,77 @@ import type { LivingWorldDockBeat } from './living-world';
 export type { LivingWorldDockBeat } from './living-world';
 
 /** {{time_leap:2004-10-10 08:00}} / {{time_leap:D1500 08:00}} (also with a full-width colon); one chapter of a longer
- *  leap: {{time_leap:2020-10-01 08:00 → 2024-10-10 08:00}} (this reply goes to the first time, the leap to the second). */
+ *  leap: {{time_leap:2020-10-01 08:00 → 2024-10-10 08:00}} (this reply goes to the first time, the leap to the second);
+ *  optional M28 parameters: {{time_leap:D50 | mode=absence_jump | travelers=hero,ally}}. */
 export const LEAP_RE = /\{\{\s*time_leap\s*[:：]\s*([^}]*?)\s*\}\}/i;
 
 /** A leap to a date without a clock time lands at this time of day. */
 export const LEAP_DEFAULT_MINUTE = 8 * 60;
 
-export interface LeapDirective { raw: string; label: string; target: number | null; final: number | null }
+export type LeapMode = 'normal' | 'absence_jump';
+
+export interface LeapDirective {
+  raw: string;
+  label: string;
+  target: number | null;
+  final: number | null;
+  mode?: LeapMode;
+  travelerEntityIds?: Id[];
+}
+
+/** Format a {{time_leap:...}} directive tag. When `mode !== 'absence_jump'`, outputs the exact legacy format. */
+export function formatLeapTag(opts: {
+  target: string;
+  final?: string;
+  mode?: LeapMode;
+  travelerEntityIds?: Id[];
+}): string {
+  const target = String(opts.target || '').trim();
+  const final = opts.final ? String(opts.final).trim() : '';
+  const base = final && final !== target ? `${target} → ${final}` : target;
+  if (opts.mode !== 'absence_jump') {
+    return `{{time_leap:${base}}}`;
+  }
+  const parts = [base, 'mode=absence_jump'];
+  const travelers = uniq((opts.travelerEntityIds || []).map((id) => String(id || '').trim()).filter(Boolean));
+  if (travelers.length) parts.push(`travelers=${travelers.join(',')}`);
+  return `{{time_leap:${parts.join(' | ')}}}`;
+}
 
 /** The directive in a message (the first one), with its target time and, for a chapter, the whole leap's; null when
  *  the message has none. */
 export function parseLeap(text: string, origin: { y: number; m: number; d: number } | null): LeapDirective | null {
   const m = String(text || '').match(LEAP_RE);
   if (!m) return null;
-  const [a, b] = m[1].split(/\s*(?:→|->|＞)\s*/);
+  const [head = '', ...params] = m[1].split(/\s*[|｜]\s*/);
+  const label = head.trim();
+  const [a, b] = label.split(/\s*(?:→|->|＞)\s*/);
   const target = parseLeapTime(a, origin);
   const final = b !== undefined ? parseLeapTime(b, origin) : null;
-  return { raw: m[0], label: m[1], target, final: final !== null && target !== null && final > target ? final : null };
+  let mode: LeapMode | undefined;
+  let travelerEntityIds: Id[] | undefined;
+  for (const rawParam of params) {
+    const p = rawParam.trim();
+    if (!p) continue;
+    const mm = p.match(/^mode\s*[=＝]\s*(normal|absence_jump)$/i);
+    if (mm) {
+      mode = mm[1].toLowerCase() as LeapMode;
+      continue;
+    }
+    const tm = p.match(/^travelers?\s*[=＝]\s*(.+)$/i);
+    if (tm) {
+      const ids = uniq(tm[1].split(/[,，]+/).map((s) => s.trim()).filter(Boolean));
+      if (ids.length) travelerEntityIds = ids;
+    }
+  }
+  return {
+    raw: m[0],
+    label,
+    target,
+    final: final !== null && target !== null && final > target ? final : null,
+    ...(mode ? { mode } : {}),
+    ...(travelerEntityIds?.length ? { travelerEntityIds } : {}),
+  };
 }
 
 /** The time formats of the start-time field: "D1500 08:00" or "2004-10-10 08:00" (also 2004年10月10日 08:00); a date
@@ -288,6 +342,9 @@ export function leapSection(a: {
   settled: number; voice: PlayerVoice;
   /** One chapter of a leap to this time: the next chapter is a later reply. */
   final?: number | null;
+  /** M28 leap mode: 'absence_jump' lands instantaneously without narrating or spoiling skipped offscreen events. */
+  mode?: LeapMode;
+  travelerNames?: string[];
 }): string {
   const { index, origin, plan } = a;
   const pack = index.pack;
@@ -295,10 +352,19 @@ export function leapSection(a: {
   const line = (id: Id) => { const x = at(id)!; const ev = pack.events.get(id)!; return `${formatTick(x.lo, origin).replace(/ \(D-?\d+\)$/, '')} ${ev.title}`; };
   const days = Math.round((a.to - a.from) / DAY);
   const span = days >= 730 ? `about ${Math.round(days / 365)} years` : days >= 60 ? `about ${Math.round(days / 30)} months` : days >= 2 ? `${days} days` : `${Math.round((a.to - a.from) / 60)} hours`;
+  const limits = VOICE_KINDS.filter((k) => !a.voice[k]);
+  if (a.mode === 'absence_jump') {
+    const who = a.travelerNames?.length ? a.travelerNames.join(', ') : 'the player character';
+    return [
+      `TIME LEAP (this reply — INSTANT FUTURE JUMP): ${who} vanish at ${formatTick(a.from, origin)} and instantaneously arrive at ${formatTick(a.to, origin)} (${span} later). They were completely ABSENT during the skipped interval and did NOT live through it.`,
+      `- Their subjective memory and awareness stop at ${formatTick(a.from, origin)}. Do NOT narrate a montage of the skipped period and do NOT summarize, explain, or spontaneously spoil undisclosed offscreen events (${a.settled} canon event(s) settled offscreen while they were gone).`,
+      `- Land directly in one concrete scene at ${formatTick(a.to, origin)}: depict only what is immediately observable at the arrival spot (environment, physical aftermath, unfamiliar sights, atmosphere) and leave investigating what happened during their absence to the player.`,
+      `- The landing scene follows the player's usual limits again${limits.length ? `: leave these to the player there — ${limits.map((k) => VOICE_TEXT[k]).join('; ')}` : ''}.`,
+    ].join('\n');
+  }
   const own = [...plan.decisions].sort((x, y) => at(x[0])!.lo - at(y[0])!.lo)
     .map(([id, d]) => `- ${line(id)} — ${d.decision === 'occurred' ? 'happens' : d.decision === 'diverged' ? 'happens differently' : 'does not happen'}: ${d.account}${d.part ? ` (the player character: ${d.part})` : ''}`);
   const mention = plan.mention.slice().sort((x, y) => at(x)!.lo - at(y)!.lo).map((id) => `- ${line(id)}: ${causeOf(pack.events.get(id)!)}`);
-  const limits = VOICE_KINDS.filter((k) => !a.voice[k]);
   const chapter = a.final && a.final > a.to;
   return [
     `TIME LEAP (this reply): the player's message leaps story time from ${formatTick(a.from, origin)} to ${formatTick(a.to, origin)} (${span})${chapter ? `; this reply is one chapter of their leap to ${formatTick(a.final!, origin)}, and the next chapter is a later reply (what their message says about the time after ${formatTick(a.to, origin)} belongs to it)` : ''}. Write this reply as a time skip with the length of a full reply: tell the time in between in time order — the player character's life as the player's message describes it, and the world's main events — with its main episodes as short scenes (a few exchanges of dialogue where they matter), not a bare list of happenings; ${chapter ? `then end at ${formatTick(a.to, origin)} with a short moment that leads on into the next chapter (it does not wait for a decision of the player).` : `then land in one concrete scene at ${formatTick(a.to, origin)} and end there, leaving the next move to the player.`}`,

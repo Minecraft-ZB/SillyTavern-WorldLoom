@@ -119,16 +119,37 @@ export function mountSpacetime3D(
   hud.resize(width, height);
 
   const activeConduit = () => {
-    const wf = state.worldFilter;
-    const focusId = wf && wf !== 'all' && wf !== 'cross'
-      ? (model.conduits.find((c) => c.id === wf || c.worldKey === wf)?.id ?? state.focusedConduitId)
-      : state.focusedConduitId;
+    let focusId = state.focusedConduitId;
+    const explicitFocused = focusId ? model.conduits.find((c) => c.id === focusId) : undefined;
+    if (!explicitFocused || (explicitFocused.kind !== 'ghost' && explicitFocused.kind !== 'trial')) {
+      const wf = state.worldFilter;
+      if (wf && wf !== 'all' && wf !== 'cross') {
+        focusId = model.conduits.find((c) => c.id === wf || c.worldKey === wf)?.id ?? state.focusedConduitId;
+      }
+    }
     return (
       activeConduitAtU(model, state.sliceU, focusId)
       ?? model.conduits.find((c) => c.id === focusId)
       ?? model.conduits[0]
       ?? null
     );
+  };
+
+  const pickAtScreen = (px: number, py: number, rectW: number, rectH: number, curAxial: number): PickedTarget | null => {
+    const hudHit = hud.pickAt(px, py);
+    if (hudHit) {
+      return {
+        kind: hudHit.kind,
+        id: hudHit.id,
+        title: hudHit.title,
+        subtitle: hudHit.subtitle,
+        u: hudHit.u,
+        tick: hudHit.tick,
+        stageIdx: 0,
+        conduitId: hudHit.conduitId,
+      };
+    }
+    return objects.pickAt(px, py, rectW, rectH, camera, state, curAxial);
   };
 
   const camCtrl = new SpacetimeCameraController(camera, renderer.domElement, {
@@ -149,7 +170,7 @@ export function mountSpacetime3D(
       const rect = renderer.domElement.getBoundingClientRect();
       const px = clientX - rect.left;
       const py = clientY - rect.top;
-      const hit: PickedTarget | null = objects.pickAt(px, py, rect.width || width, rect.height || height, camera, state, camCtrl.getAxialBlend());
+      const hit: PickedTarget | null = pickAtScreen(px, py, rect.width || width, rect.height || height, camCtrl.getAxialBlend());
       const nextKey = hit ? `${hit.kind}:${hit.id}:${hit.stageIdx}` : '';
       renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
       if (nextKey !== lastHoverKey) {
@@ -197,24 +218,70 @@ export function mountSpacetime3D(
       const px = clientX - rect.left;
       const py = clientY - rect.top;
       const curAxial = camCtrl.getAxialBlend();
-      const hit = objects.pickAt(px, py, rect.width || width, rect.height || height, camera, state, curAxial);
+      const hit = pickAtScreen(px, py, rect.width || width, rect.height || height, curAxial);
       if (!hit) {
-        if (state.selectedEntityId || state.selectedEventId) {
-          state = { ...state, selectedEntityId: null, selectedEventId: null };
+        if (state.selectedEntityId || state.selectedEventId || state.selectedTrialStubId) {
+          const hadTrialStub = Boolean(state.selectedTrialStubId);
+          state = { ...state, selectedEntityId: null, selectedEventId: null, selectedTrialStubId: null };
           lastAppliedAxialBlend = curAxial;
           objects.applyVisualState(state, curAxial);
           dirty = true;
+          if (hadTrialStub) callbacks.onSelectTrialStub?.(null);
           callbacks.onSelectEntity(null, 0, state.sliceU, uToTick(model, state.sliceU));
         }
         return;
       }
+      if (hit.kind === 'loop_anchor') {
+        const nextExpanded = !objects.isTrialStubsExpanded(state);
+        state = {
+          ...state,
+          trialStubsExpanded: nextExpanded,
+          ...(nextExpanded ? {} : { selectedTrialStubId: null }),
+        };
+        lastAppliedAxialBlend = curAxial;
+        objects.applyVisualState(state, curAxial);
+        dirty = true;
+        callbacks.onToggleTrialStubsExpanded?.();
+        return;
+      }
+      if (hit.kind === 'trial_stub') {
+        state = {
+          ...state,
+          selectedTrialStubId: hit.id,
+          trialStubsExpanded: true,
+        };
+        lastAppliedAxialBlend = curAxial;
+        objects.applyVisualState(state, curAxial);
+        dirty = true;
+        callbacks.onSelectTrialStub?.(hit.id);
+        return;
+      }
+      if (hit.kind === 'conduit') {
+        const switchedConduit = hit.id !== state.focusedConduitId;
+        state = {
+          ...state,
+          focusedConduitId: hit.id,
+          selectedTrialStubId: null,
+        };
+        lastAppliedAxialBlend = curAxial;
+        objects.applyVisualState(state, curAxial);
+        if (switchedConduit) {
+          camCtrl.focusConduit(state.sliceU, activeConduit(), false);
+        }
+        dirty = true;
+        callbacks.onFocusConduit?.(hit.id);
+        return;
+      }
       if (hit.kind === 'event') {
-        const nextConduitId = (model.isMultiWorld && hit.conduitId) ? hit.conduitId : state.focusedConduitId;
+        const allowConduitSwitch = (model.isMultiWorld || model.conduits.length > 1) && Boolean(hit.conduitId);
+        const nextConduitId = allowConduitSwitch && hit.conduitId ? hit.conduitId : state.focusedConduitId;
         const switchedConduit = nextConduitId !== state.focusedConduitId;
+        const hadTrialStub = Boolean(state.selectedTrialStubId);
         state = {
           ...state,
           sliceU: hit.u,
           selectedEventId: hit.id,
+          selectedTrialStubId: null,
           focusedConduitId: nextConduitId,
         };
         lastAppliedAxialBlend = curAxial;
@@ -223,15 +290,19 @@ export function mountSpacetime3D(
           camCtrl.focusConduit(state.sliceU, activeConduit(), false);
         }
         dirty = true;
+        if (hadTrialStub) callbacks.onSelectTrialStub?.(null);
         callbacks.onSelectEvent(hit.id, hit.u, hit.tick);
       } else {
-        const nextConduitId = (model.isMultiWorld && hit.conduitId) ? hit.conduitId : state.focusedConduitId;
+        const allowConduitSwitch = (model.isMultiWorld || model.conduits.length > 1) && Boolean(hit.conduitId);
+        const nextConduitId = allowConduitSwitch && hit.conduitId ? hit.conduitId : state.focusedConduitId;
         const switchedConduit = nextConduitId !== state.focusedConduitId;
+        const hadTrialStub = Boolean(state.selectedTrialStubId);
         state = {
           ...state,
           sliceU: hit.u,
           selectedEntityId: hit.id,
           selectedStageIdx: hit.stageIdx,
+          selectedTrialStubId: null,
           focusedConduitId: nextConduitId,
         };
         lastAppliedAxialBlend = curAxial;
@@ -240,6 +311,7 @@ export function mountSpacetime3D(
           camCtrl.focusConduit(state.sliceU, activeConduit(), false);
         }
         dirty = true;
+        if (hadTrialStub) callbacks.onSelectTrialStub?.(null);
         callbacks.onSelectEntity(hit.id, hit.stageIdx, hit.u, hit.tick);
       }
     },
@@ -290,12 +362,15 @@ export function mountSpacetime3D(
     && objects.hasActiveRipples(state),
   );
 
+  const hasActiveTemporal = () => objects.hasActiveTemporalAnims(state);
+
   const renderFrame = (nowTs: number, force = false, fixedRippleTimeSec?: number) => {
     if (destroyed || contextLost) return;
     const dtSec = Math.min(0.05, Math.max(0.001, (nowTs - lastTickTs) / 1000));
     lastTickTs = nowTs;
     const elapsedSec = (nowTs - startTs) / 1000;
     const ripplesAnimating = hasActiveRipples();
+    const temporalAnimating = hasActiveTemporal();
     const rippleTimeSec = fixedRippleTimeSec !== undefined
       ? fixedRippleTimeSec
       : (ST3D_DETERMINISTIC_RIPPLE_TIME + elapsedSec);
@@ -321,8 +396,16 @@ export function mountSpacetime3D(
       dirty = true;
     }
     objects.updateFlow(elapsedSec, curAxialBlend, rippleTimeSec);
+    if (temporalAnimating || force || dirty || camMoved) {
+      objects.updateTemporalFlow(
+        fixedRippleTimeSec !== undefined ? fixedRippleTimeSec : elapsedSec,
+        curAxialBlend,
+        state,
+        fixedRippleTimeSec !== undefined,
+      );
+    }
 
-    if (force || dirty || camMoved || state.playing || ripplesAnimating || (renderCount % 2 === 0)) {
+    if (force || dirty || camMoved || state.playing || ripplesAnimating || temporalAnimating || (renderCount % 2 === 0)) {
       const t0 = performance.now();
       renderer.render(scene, camera);
       hud.render(camera, model, objects, state, curAxialBlend);
@@ -351,6 +434,9 @@ export function mountSpacetime3D(
       if (!model.conduits.some((c) => c.id === state.focusedConduitId)) {
         state = { ...state, focusedConduitId: model.conduits[0]?.id ?? 'main' };
       }
+      if (state.selectedTrialStubId && !model.trialStubs?.some((s) => s.id === state.selectedTrialStubId)) {
+        state = { ...state, selectedTrialStubId: null };
+      }
       lengthScale = conduitLengthScaleForCount(model.events.length);
       camera.far = Math.max(1200, lengthScale * 180);
       camera.updateProjectionMatrix();
@@ -362,6 +448,7 @@ export function mountSpacetime3D(
       scene.add(objects.root);
       lastAppliedAxialBlend = camCtrl.getAxialBlend();
       objects.applyVisualState(state, lastAppliedAxialBlend, ST3D_DETERMINISTIC_RIPPLE_TIME);
+      objects.updateTemporalFlow(ST3D_DETERMINISTIC_RIPPLE_TIME, lastAppliedAxialBlend, state, true);
       camCtrl.focusSlice(state.sliceU, activeConduit(), false);
       dirty = true;
     },
@@ -372,7 +459,13 @@ export function mountSpacetime3D(
       const prevWorldFilter = state.worldFilter;
       const prevSliceU = state.sliceU;
       const themeChanged = patch.canvasTheme !== undefined && patch.canvasTheme !== state.canvasTheme;
-      state = { ...state, ...patch };
+      state = {
+        ...state,
+        ...patch,
+        ...(patch.spoilers !== undefined ? { spoilers: patch.spoilers } : {}),
+        ...(patch.trialStubsExpanded !== undefined ? { trialStubsExpanded: patch.trialStubsExpanded } : {}),
+        ...(patch.selectedTrialStubId !== undefined ? { selectedTrialStubId: patch.selectedTrialStubId } : {}),
+      };
       if (themeChanged) {
         applySceneBackdrop(state.canvasTheme);
         objects.applyTheme(state.canvasTheme);
@@ -448,6 +541,7 @@ export function mountSpacetime3D(
         renderedPersonCount: counts.renderedPersonCount,
         renderedOrgCount: counts.renderedOrgCount,
         hudBoxes: hud.getPlacedBoxes(),
+        hudLabels: hud.getPlacedLabels(),
       };
     },
 

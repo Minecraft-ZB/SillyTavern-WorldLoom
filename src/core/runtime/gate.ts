@@ -156,6 +156,10 @@ export interface GateInput {
    *  fact to be otherwise, its version is recorded; everything else held against it is returned in `waived`. */
   accept?: boolean;
   policy?: HardAnchorPolicy;
+  /** M28: allow sceneEnd < clockTick on turns containing an epoch reset or past excursion transition. */
+  allowBackwardClock?: boolean;
+  /** M28: read-only review echo of traveler private memory actually injected this turn (non-blocking exemption in claim_checks). */
+  travelerMemoryReview?: string;
 }
 
 export interface GateResult {
@@ -190,7 +194,22 @@ const DESTRUCTIVE = /(destroy|ruin|demolish|collaps|dead|dissolv|gone|burn|毁|�
 const GUISE_SWITCH_CUE_RE = /换装|变身|易容|卸妆|摘下(?:面具|兜帽|假发|眼镜)|戴上(?:面具|兜帽|假发|眼镜)|切换(?:身份|马甲|形态)|现出真身|显露真身|揭开身份|暴露身份|撕下面具|卸下伪装|disguis|transform|unmask|switch\w*\s+(?:identit|guise|persona|form)|shed\w*\s+(?:the\s+|their\s+|his\s+|her\s+)?(?:guise|disguise|mask)|reveal\w*\s+(?:their\s+|his\s+|her\s+|true\s+)?identit/i;
 const ILLUSION_IMPOSTOR_CUE_RE = /幻象|幻影|投影|全息|替身|假扮|冒充|傀儡|镜像|假货|伪造|仿造|illusion|hologram|projection|impostor|imposter|body\s+double|decoy|fake|doppelganger|mirage/i;
 const SECRECY_RANK: Record<IdentityLinkSecrecy, number> = { secret: 0, restricted: 1, public: 2 };
-const REDLINE_VIOLATION_CODE_RE = /identity[_ ]?leak|same[_ ]?body|secret|knowledge[_ ]?leak|contradict|unsupported|dead|unavailable|rumor|unverified|ooc|engagement[_ ]?pressure|scaffold|engine[_ ]?leak|combat|ruling|\bhard\b|hard[_ ]/i;
+const REDLINE_VIOLATION_CODE_RE = /identity[_ ]?leak|same[_ ]?body|secret|knowledge[_ ]?leak|timeline[_ ]?leak|loop[_ ]?leak|absence[_ ]?fog[_ ]?leak|contradict|unsupported|dead|unavailable|rumor|unverified|ooc|engagement[_ ]?pressure|scaffold|engine[_ ]?leak|combat|ruling|\bhard\b|hard[_ ]/i;
+const PRIOR_TIMELINE_MEM_NOTE_RE = /prior[_ ]?timeline|previous[_ ]?(?:timeline|loop|run|attempt|epoch)|traveler[_ ]?(?:private[_ ]?)?memory|time[_ ]?(?:loop|travel|rewind)|上[一]?周目|前[一]?周目|旧周目|旧时间线|上一条时间线|前世|回溯(?:者)?(?:私有)?记忆|死亡回归|循环记忆|轮回记忆/i;
+
+function isPriorTimelineMemoryCheck(
+  chk: { verdict: string; note?: string; reason?: string } | undefined,
+  travelerMemoryReview?: string,
+): boolean {
+  if (!chk || !travelerMemoryReview?.trim()) return false;
+  const v = String(chk.verdict || '').trim().toLowerCase();
+  if (v === 'prior_timeline_memory') return true;
+  if (v === 'unsupported') {
+    const detail = `${chk.note || ''} ${chk.reason || ''}`.trim();
+    if (detail && PRIOR_TIMELINE_MEM_NOTE_RE.test(detail)) return true;
+  }
+  return false;
+}
 const STRAY_TIME_CODE_RE = /(?:^|[_ -])(time|clock|pacing|duration|skip|timeskip|timejump|scene[_ -]?end)(?:$|[_ -])/i;
 const STRAY_FORMAT_CODE_RE = /(?:^|[_ -])(format|formatting|panel|length|word[_ -]?count|style|tone|prose|verbosity)(?:$|[_ -])/i;
 const RED_AGENCY_DETAIL_RE = /决定|决策|承诺|答应|接受|拒绝|战斗|攻击|秘密|重要物品|大额|技能|能力|施法|干预|打断|\b(?:decision|commit|combat|weapon|secret|skill|ability|intervention)\b/i;
@@ -348,7 +367,7 @@ export function runGate(g: GateInput): GateResult {
   // ---- time --------------------------------------------------------------------------------
   let sceneEnd = toStoryTime(ev.scene_end);
   const flashback = !!ev.flashback;
-  if (sceneEnd && !flashback && sceneEnd.hi < g.clockTick) {
+  if (sceneEnd && !flashback && !g.allowBackwardClock && sceneEnd.hi < g.clockTick) {
     const drift = g.clockTick - sceneEnd.hi;
     const hasExplicitEarlierTime = (ev.time_evidence || []).some((te) => {
       if (!te || te.kind !== 'now' || !te.at?.hi || !hasQuote(te.quote)) return false;
@@ -367,7 +386,7 @@ export function runGate(g: GateInput): GateResult {
 
   // ---- HARD invariants ------------------------------------------------------------------------
   const policy: HardAnchorPolicy = g.policy ?? 'causal';
-  const hardTick = Math.max(sceneEnd.lo, g.clockTick);
+  const hardTick = g.allowBackwardClock ? sceneEnd.lo : Math.max(sceneEnd.lo, g.clockTick);
   const isEffectiveHard = (eventId: Id) => effectiveClassification(pack, index.state, eventId, policy, hardTick) === 'HARD';
   const pendingHardMap = new Map(pendingHard(pack, index.state, policy, hardTick).map((c) => [c.event.id, c]));
   const hardOutcomeKeys = new Map<string, Id[]>();
@@ -441,6 +460,16 @@ export function runGate(g: GateInput): GateResult {
     warnings.push(`occurrence "${o.title}" sets the required outcome of HARD "${pendingHardMap.get(hid)!.event.title}" within its window: taken as that event occurring`);
   }
   const isPerson = (id: Id) => (index.entityExists(id) ? index.entityKind(id) : runtimeEntities.find((r) => r.id === id)?.kind) === 'person';
+  const priorTimelineClaimQuotes: string[] = [];
+  if (g.travelerMemoryReview?.trim()) {
+    const checkMap = new Map(ev.claim_checks.map((c) => [c.claim_id, c]));
+    for (const c of g.claims) {
+      const chk = checkMap.get(c.id) as { verdict: string; note?: string; reason?: string } | undefined;
+      if (isPriorTimelineMemoryCheck(chk, g.travelerMemoryReview) && c.quote) {
+        priorTimelineClaimQuotes.push(c.quote);
+      }
+    }
+  }
   const cleanChannel = (raw?: string | null): OccurrenceChannel | undefined =>
     raw === 'direct_message' || raw === 'group_channel' || raw === 'public_media' ? raw : undefined;
   const cleanChannelNote = (raw?: string | null): string | undefined => {
@@ -449,6 +478,16 @@ export function runGate(g: GateInput): GateResult {
   };
   for (const o of ev.occurrences) {
     if (!hasQuote(o.quote)) { warnings.push(`occurrence "${o.title}" dropped: evidence quote not found in text`); continue; }
+    if (
+      priorTimelineClaimQuotes.length > 0
+      && !o.pack_event_id
+      && priorTimelineClaimQuotes.some((q) => quoteInText(o.quote, q) || quoteInText(q, o.quote))
+      && (o.backstory || (!(transitionsByRef.get(o.ref)?.length) && PRIOR_TIMELINE_MEM_NOTE_RE.test(`${o.title} ${o.account}`)))
+    ) {
+      warnings.push(`occurrence "${o.title}" skipped: prior-timeline traveler memory is not recorded as a current-timeline occurrence`);
+      transitionsByRef.delete(o.ref);
+      continue;
+    }
     const actors = uniq(o.actors.map(resolveId).filter(Boolean) as Id[]);
     const affected = uniq((o.affected || []).map(resolveId).filter(Boolean) as Id[]);
     const locations = uniq((o.locations || []).map(resolveId).filter(Boolean) as Id[]);
@@ -631,8 +670,8 @@ export function runGate(g: GateInput): GateResult {
   // HARD deadlines crossed by this reply must be realized (onscreen or by staged offscreen adjudication).
   for (const [id, c] of pendingHardMap) {
     if (hardFulfilled.includes(id) || g.stagedHard.has(id)) continue;
-    if (isDue(c, sceneEnd.lo) || isDue(c, g.clockTick)) {
-      violations.push(`HARD "${c.event.title}" is due by ${formatTick(c.hi)} and this reply reaches ${formatTick(Math.max(sceneEnd.lo, g.clockTick))}, but the event is not realized: ${c.event.required_description}`);
+    if (isDue(c, sceneEnd.lo) || (!g.allowBackwardClock && isDue(c, g.clockTick))) {
+      violations.push(`HARD "${c.event.title}" is due by ${formatTick(c.hi)} and this reply reaches ${formatTick(hardTick)}, but the event is not realized: ${c.event.required_description}`);
     } else if (!flashback && c.hi <= sceneEnd.hi) {
       // The end time's range reaches a HARD checkpoint the reply does not depict. lo is the least time the depicted events
       // need and the clock moves to lo; the rest of the range is unstated slack. So the scene ends before the checkpoint,
@@ -645,7 +684,7 @@ export function runGate(g: GateInput): GateResult {
   // Reviewer-reported contradictions of HARD contracts
   // HARD events not yet due at the end of this reply (and not depicted in it): see the reviewer-violation filter below.
   const depicted = new Set(ev.occurrences.map((o) => o.pack_event_id).filter(Boolean));
-  const notDue = [...pendingHardMap.values()].filter((c) => !depicted.has(c.event.id) && !hardFulfilled.includes(c.event.id) && !g.stagedHard.has(c.event.id) && c.hi > Math.max(sceneEnd.lo, g.clockTick) && !(!flashback && c.hi <= sceneEnd.hi));
+  const notDue = [...pendingHardMap.values()].filter((c) => !depicted.has(c.event.id) && !hardFulfilled.includes(c.event.id) && !g.stagedHard.has(c.event.id) && c.hi > hardTick && !(!flashback && c.hi <= sceneEnd.hi));
   for (const h of ev.hard_checks) {
     if (h.status !== 'contradicted') continue;
     if (pack.events.has(h.event_id) && !isEffectiveHard(h.event_id)) continue;
@@ -808,6 +847,10 @@ export function runGate(g: GateInput): GateResult {
       else warnings.push(`unreviewed ${c.synthetic ? 'synthetic' : `${c.assertion}/${c.kind}`} claim ${c.id} ("${c.quote.slice(0, 80)}") downgraded to warning`);
       continue;
     }
+    if (isPriorTimelineMemoryCheck(chk as { verdict: string; note?: string; reason?: string }, g.travelerMemoryReview)) {
+      warnings.push(`prior-timeline traveler memory (accepted as non-blocking): "${c.quote.slice(0, 80)}"${chk.note ? ` — ${chk.note}` : ''}`);
+      continue;
+    }
     if (chk.verdict === 'contradiction') violations.push(`Contradiction with actual history/state: "${c.quote}"${chk.note ? ` — ${chk.note}` : ''}`);
     // Only claims about what HAPPENED (recollections, causes) need an actual record. Present-scene
     // details without a record are compatible new details unless they contradict something.
@@ -824,8 +867,12 @@ export function runGate(g: GateInput): GateResult {
     if (!looked) coverageGaps.push(`reference ${e.refId} has no lookup`);
     if (e.disposition === 'unresolved' && e.kind === 'event' && ['narrator'].includes(e.assertion) && e.quote && quoteInText(e.quote, text)) {
       // an asserted past event with no actual record must be reviewed explicitly
-      const chk = [...checks.values()].find((c) => c.claim_id === e.refId);
-      if (chk && chk.verdict === 'unsupported') violations.push(`The reply asserts a past event with no actual record: "${e.quote}"`);
+      const chk = [...checks.values()].find((c) => c.claim_id === e.refId) as { verdict: string; note?: string; reason?: string } | undefined;
+      if (isPriorTimelineMemoryCheck(chk, g.travelerMemoryReview)) {
+        warnings.push(`prior-timeline traveler event reference (accepted as non-blocking): "${e.quote.slice(0, 80)}"`);
+      } else if (chk && chk.verdict === 'unsupported') {
+        violations.push(`The reply asserts a past event with no actual record: "${e.quote}"`);
+      }
     }
   }
   // A HARD event that is not yet due is never a violation: the scene may end before it, and the world
@@ -896,7 +943,7 @@ export function runGate(g: GateInput): GateResult {
     if (about && !/without a credible cause/.test(v.detail)) { warnings.push(`reviewer violation restating HARD "${about.event.title}" ignored (${hardFulfilled.includes(about.event.id) ? 'fulfilled in this reply' : 'not yet due'}): ${v.detail.slice(0, 160)}`); continue; }
     violations.push(`Reviewer: ${v.detail}${v.quote ? ` ("${v.quote}")` : ''}`);
   }
-  if (/\[CANON[ _]ENGINE|ACTUAL HISTORY|FUTURE OBLIGATIONS|"entity_id"|<\/?canon/i.test(text)) violations.push('The reply leaks internal engine labels/JSON into the narrative.');
+  if (/\[CANON[ _]ENGINE|ACTUAL HISTORY|FUTURE OBLIGATIONS|TRAVELER PRIVATE MEMORY|ABSENCE FOG|TEMPORAL CARRY-OVER|"entity_id"|<\/?canon/i.test(text)) violations.push('The reply leaks internal engine labels/JSON into the narrative.');
 
   // ---- plan transitions ------------------------------------------------------------------------
   const enactedSteps: string[] = [];

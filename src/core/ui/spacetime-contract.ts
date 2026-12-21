@@ -1,6 +1,7 @@
 // Pure TypeScript contracts for WorldLoom M25 3D Spacetime Conduit View & 2D Cross-Section Disc.
 // Zero third-party imports; designed with native multi-conduit (M26), time-travel/trial-branch (M28),
 // and map-projection tick callback (M29) extension slots.
+import type { Id } from '../domain/types';
 import type { TimelineOrgScaleTier } from './entity-timeline-card';
 
 export type SpacetimeConduitKind = 'primary' | 'branch' | 'ghost' | 'trial';
@@ -44,6 +45,24 @@ export interface SpacetimeConduit {
   linkKind?: 'full_merge' | 'bridge_portal' | 'high_tier_leak' | 'split';
   /** M26: normalized axial position where this secondary world enters/converges into the scene. */
   enteredAtU?: number;
+  /** M28: temporal branch subtype for ghost/excursion/trial conduits. */
+  subKind?: 'excursion' | 'rewind_ghost' | 'trial_stub';
+  /** M28: parent world key owning this temporal branch. */
+  parentWorldKey?: string;
+  /** M28: attempt index for death-loop trial branches. */
+  attemptNo?: number;
+  /** M28: failure or death cause recorded for a trial branch. */
+  deathCause?: string;
+  /** M28: key intel carried back from a trial branch. */
+  intelGained?: string;
+  /** M28: entities carrying cross-timeline memories along this branch. */
+  travelerEntityIds?: Id[];
+  /** M28: display names corresponding to travelerEntityIds. */
+  travelerNames?: string[];
+  /** M28: anchor/fork tick where this temporal branch originated. */
+  anchorTick?: number;
+  /** M28: terminal tick where this temporal branch ended or returned. */
+  endTick?: number;
   spinePoints: SpacetimeConduitSpinePoint[];
 }
 
@@ -103,6 +122,91 @@ export interface SpacetimeEventNode {
   floor?: number;
   worldKey?: string;
   isCrossWorld?: boolean;
+  /** M28: true when this event occurred inside a future-jump absence fog interval. */
+  fogSkipped?: boolean;
+  /** M28: true when a fog-veiled event has been revealed to the traveler/player. */
+  fogUnlocked?: boolean;
+  /** M28: owning future-jump fog segment id. */
+  fogSegmentId?: string;
+  /** M28: temporal branch archive id owning this event (ghost/excursion/trial). */
+  temporalBranchId?: string;
+}
+
+export interface SpacetimeTransitCorridor {
+  id: string;
+  kind: 'rewind' | 'future_jump' | 'excursion';
+  worldKey: string;
+  fromConduitId: string;
+  toConduitId: string;
+  fromU: number;
+  toU: number;
+  fromTick: number;
+  toTick: number;
+  travelerEntityIds: Id[];
+  travelerNames: string[];
+  travelerColors: string[];
+  isTeam: boolean;
+  label: string;
+  colorHex: string;
+}
+
+export interface SpacetimeTrialStub {
+  id: string;
+  conduitId: string;
+  worldKey: string;
+  parentConduitId: string;
+  anchorId: string;
+  attemptNo: number;
+  anchorU: number;
+  endU: number;
+  anchorTick: number;
+  endTick: number;
+  cause: string;
+  intelGained: string;
+  travelerEntityIds: Id[];
+  travelerNames: string[];
+  colorHex: string;
+  label: string;
+  events: Array<{ id: string; title: string; tick: number; summary: string }>;
+}
+
+export interface SpacetimeFogSegment {
+  id: string;
+  conduitId: string;
+  worldKey: string;
+  fromU: number;
+  toU: number;
+  fromTick: number;
+  toTick: number;
+  totalEvents: number;
+  revealedCount: number;
+  travelerEntityIds: Id[];
+  travelerNames: string[];
+  summary?: string;
+}
+
+export interface SpacetimeSaveAnchorMarker {
+  id: string;
+  conduitId: string;
+  worldKey: string;
+  u: number;
+  tick: number;
+  label: string;
+  loopCount: number;
+}
+
+export interface SpacetimeTravelerMemory {
+  id: string;
+  sourceKind: 'ghost' | 'trial' | 'excursion';
+  sourceBranchId: string;
+  attemptNo?: number;
+  fromTick: number;
+  toTick: number;
+  summary: string;
+  cause?: string;
+  intelGained?: string;
+  travelerEntityIds: Id[];
+  travelerNames: string[];
 }
 
 /** Pure causal edge: strictly Event -> Event (never entity cross-time links). */
@@ -163,6 +267,13 @@ export interface SpacetimeSceneModel {
   portalLinks?: SpacetimePortalLink[];
   rippleArcs?: SpacetimeRippleArc[];
   isMultiWorld?: boolean;
+  /** M28: true when temporal branches/corridors/fog/anchors exist (strictly separate from isMultiWorld). */
+  hasTemporalBranches?: boolean;
+  transitCorridors?: SpacetimeTransitCorridor[];
+  trialStubs?: SpacetimeTrialStub[];
+  fogSegments?: SpacetimeFogSegment[];
+  saveAnchors?: SpacetimeSaveAnchorMarker[];
+  travelerMemories?: SpacetimeTravelerMemory[];
 }
 
 export interface SpacetimeCameraSnapshot {
@@ -187,10 +298,14 @@ export interface Spacetime3DState {
   focusedConduitId: string;
   worldFilter?: 'all' | 'cross' | string;
   showRipples?: boolean;
+  trialStubsExpanded?: boolean;
+  selectedTrialStubId?: string | null;
+  /** M28: mirrors Worldline spoilers checkbox for 0-rebuild god-view fog toggle. */
+  spoilers?: boolean;
 }
 
 export interface SpacetimeHoverInfo {
-  kind: 'event' | 'person' | 'organization';
+  kind: 'event' | 'person' | 'organization' | 'trial_stub' | 'conduit' | 'loop_anchor';
   id: string;
   title: string;
   subtitle: string;
@@ -205,6 +320,12 @@ export interface Spacetime3DCallbacks {
   onCameraStatus?: (zoom: number, modeLabel: string, axial: boolean) => void;
   onContextLost?: (reason: string) => void;
   onHoverChange?: (hover: SpacetimeHoverInfo | null) => void;
+  /** M28: clicked a progressive trial stub or its death-tip X marker. */
+  onSelectTrialStub?: (stubId: string | null) => void;
+  /** M28: clicked a ghost/excursion conduit spine to switch focus. */
+  onFocusConduit?: (conduitId: string) => void;
+  /** M28: clicked the collapsed save-anchor loop badge to toggle expand/collapse. */
+  onToggleTrialStubsExpanded?: () => void;
 }
 
 export interface Spacetime3DStats {
@@ -223,6 +344,7 @@ export interface Spacetime3DStats {
   renderedPersonCount?: number;
   renderedOrgCount?: number;
   hudBoxes?: readonly { x0: number; y0: number; x1: number; y1: number }[];
+  hudLabels?: readonly { text: string; box: { x0: number; y0: number; x1: number; y1: number } }[];
 }
 
 export interface Spacetime3DController {

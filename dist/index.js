@@ -581,11 +581,17 @@ function whenToStoryTime(w) {
 function pad2(n) {
   return String(n).padStart(2, "0");
 }
+function utcDateMs(y, m, d) {
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(y, m - 1, d);
+  dt.setUTCHours(0, 0, 0, 0);
+  return dt.getTime();
+}
 function formatTick(tick2, origin) {
   const t2 = fromTick(tick2);
   const hhmm = `${pad2(Math.floor(t2.minute / 60))}:${pad2(t2.minute % 60)}`;
   if (origin) {
-    const base2 = Date.UTC(origin.y, origin.m - 1, origin.d);
+    const base2 = utcDateMs(origin.y, origin.m, origin.d);
     const d = new Date(base2 + t2.day * 864e5);
     return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${hhmm} (D${t2.day})`;
   }
@@ -637,7 +643,7 @@ function parseDateLabel(s, origin) {
   if (!origin) return null;
   const m = String(s).trim().match(/^(\d{1,6})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/);
   if (!m) return null;
-  const day3 = Math.round((Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - Date.UTC(origin.y, origin.m - 1, origin.d)) / 864e5);
+  const day3 = Math.round((utcDateMs(Number(m[1]), Number(m[2]), Number(m[3])) - utcDateMs(origin.y, origin.m, origin.d)) / 864e5);
   const hh = m[4] ? Number(m[4]) : 0, mm = m[5] ? Number(m[5]) : 0;
   if (hh > 23 || mm > 59) return null;
   return day3 * DAY + hh * 60 + mm;
@@ -16250,7 +16256,7 @@ function validate92(data, { instancePath = "", parentData, parentDataProperty, r
 }
 validate92.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var evaluate = validate93;
-var schema137 = { "type": "object", "properties": { "decision": { "enum": ["retain", "repair", "conflict"] }, "scene_end": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "flashback": { "type": "boolean" }, "time_evidence": { "type": "array", "maxItems": 40, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "kind": { "enum": ["now", "elapsed", "mentioned"] }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false } }, "required": ["lo", "hi"], "additionalProperties": false }] }, "minutes": { "oneOf": [{ "type": "null" }, { "type": "number", "minimum": 0 }] } }, "required": ["quote", "kind"], "additionalProperties": false } }, "claim_checks": { "type": "array", "items": { "type": "object", "properties": { "claim_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "verdict": { "enum": ["consistent", "contradiction", "unsupported", "belief_ok", "new_detail", "not_applicable"] }, "record_ids": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "note": { "type": "string" } }, "required": ["claim_id", "verdict"], "additionalProperties": false }, "maxItems": 400 }, "transitions": { "type": "array", "items": { "type": "object", "properties": { "op": { "enum": ["set", "unset", "add", "remove"] }, "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "occurrence_ref": { "type": ["string", "null"] }, "until": { "description": 'how long the new value holds: "lasting", {"minutes": n} or {"event": id} (read by code; a missing or unreadable one is asked again)' } }, "required": ["op", "entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "occurrences": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "title": { "type": "string" }, "account": { "type": "string" }, "actors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "locations": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "causes": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "quote": { "type": "string" }, "pack_event_id": { "type": ["string", "null"] }, "disposition": { "enum": ["occurred", "diverged", "ongoing", null] }, "ref_phrases": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "continues": { "type": ["string", "null"], "maxLength": 200 }, "backstory": { "type": "boolean" }, "visibility": { "oneOf": [{ "enum": ["public", "restricted", "secret"] }, { "type": "null" }] }, "knowers": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "channel": { "oneOf": [{ "enum": ["in_person", "direct_message", "group_channel", "public_media"] }, { "type": "null" }] }, "channel_note": { "type": ["string", "null"], "maxLength": 48 }, "anonymous": { "type": ["boolean", "null"] }, "unverified": { "type": ["boolean", "null"] }, "origin": { "enum": ["player", "gm", "intervention"] } }, "required": ["ref", "title", "account", "actors", "quote"], "additionalProperties": false }, "maxItems": 200 }, "state_claims": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["entity_id", "predicate", "value", "quote"], "additionalProperties": false }, "maxItems": 200 }, "player_actions": { "type": "array", "items": { "type": "object", "properties": { "quote": { "type": "string" }, "authorized_by_quote": { "type": ["string", "null"] }, "category": { "type": ["string", "null"], "enum": ["dialogue", "reactions", "actions", "trivial", "movement", "items", "skills", "combat", "decisions", "secrets", "intervention", null] } }, "required": ["quote", "authorized_by_quote"], "additionalProperties": false }, "maxItems": 200 }, "step_enactments": { "type": "array", "items": { "type": "object", "properties": { "step_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "occurrence_ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "quote": { "type": "string" } }, "required": ["step_id", "occurrence_ref", "quote"], "additionalProperties": false }, "maxItems": 200 }, "new_entities": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "name": { "type": "string" }, "kind": { "enum": ["person", "organization", "place", "object", "world", "other"] }, "description": { "type": "string" }, "quote": { "type": "string" }, "same_as": { "anyOf": [{ "type": "null" }, { "type": "string" }] } }, "required": ["ref", "name", "kind", "description", "quote"], "additionalProperties": false }, "maxItems": 200 }, "violations": { "type": "array", "items": { "type": "object", "properties": { "code": { "type": "string" }, "quote": { "type": "string" }, "detail": { "type": "string" }, "blocking": { "type": "boolean" } }, "required": ["code", "detail"], "additionalProperties": false }, "maxItems": 200 }, "hard_checks": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["fulfilled", "not_due", "missing", "contradicted"] }, "occurrence_ref": { "type": ["string", "null"] }, "quote": { "type": ["string", "null"] } }, "required": ["event_id", "status"], "additionalProperties": false }, "maxItems": 200 }, "scene_entities": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scene_frame": { "type": ["string", "null"], "maxLength": 200 }, "summary": { "type": "string" }, "contacts": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 600 }, "actors": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 }, "kind": { "enum": ["invitation", "request", "information", "probe", "hostile", "consequence", "encounter"] }, "scope_kind": { "enum": ["event", "arc", "faction", "contact", "storyline"] }, "scope_ref": { "type": "string", "maxLength": 200 }, "scope_label": { "type": "string", "maxLength": 300 }, "opportunity_id": { "type": ["string", "null"], "maxLength": 200 } }, "required": ["quote", "kind", "scope_kind", "scope_ref"], "additionalProperties": false } }, "relations": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "bond": { "type": "string", "maxLength": 400 }, "views": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "sees": { "type": "string", "maxLength": 400 } }, "required": ["who", "sees"], "additionalProperties": false } }, "address": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "by": { "type": "string", "maxLength": 200 }, "to": { "type": "string", "maxLength": 200 }, "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes", "dropped"] }, "when": { "type": "string", "maxLength": 200 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["by", "to", "term", "use", "quote"], "additionalProperties": false } }, "together": { "type": "string", "maxLength": 400 }, "ended": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["people", "bond", "quote"], "additionalProperties": false } }, "present": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 200 } }, "player_knowers": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "level": { "enum": ["exists", "identity", "secrets"] }, "about": { "type": "string", "maxLength": 400 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["who", "level", "quote"], "additionalProperties": false } }, "scene_groups": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 20 }, "statuses": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 120 }, "text": { "type": "string", "maxLength": 120 }, "count": { "anyOf": [{ "type": "number" }, { "type": "null" }] }, "until": { "anyOf": [{ "const": "lasting" }, { "type": "object", "properties": { "minutes": { "type": "number" } }, "required": ["minutes"], "additionalProperties": false }, { "type": "object", "properties": { "event": { "type": "string" } }, "required": ["event"], "additionalProperties": false }, { "type": "null" }] }, "removed": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["who", "text", "quote"], "additionalProperties": false } }, "fight": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "starts": { "type": "boolean" }, "participants": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 120 } }, "resolved_unruled": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["starts", "resolved_unruled"], "additionalProperties": false }] }, "ruling_conflicts": { "type": "array", "maxItems": 10, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "why": { "type": "string", "maxLength": 300 } }, "required": ["quote", "why"], "additionalProperties": false } }, "grudges": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "target": { "type": ["string", "null"], "maxLength": 200 }, "why": { "type": "string" }, "quote": { "type": "string" }, "comes": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["who", "why", "quote"], "additionalProperties": false } }, "grudges_ended": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "quote": { "type": "string" } }, "required": ["who", "quote"], "additionalProperties": false } }, "player_places": { "type": "array", "maxItems": 6, "items": { "type": "string" } }, "attackers": { "type": "array", "maxItems": 12, "items": { "type": "string" } }, "identity_links": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "action": { "enum": ["reveal", "create"] }, "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "link_mode": { "oneOf": [{ "enum": ["same_body", "linked_mind"] }, { "type": "null" }] }, "secrecy": { "oneOf": [{ "enum": ["secret", "restricted", "public"] }, { "type": "null" }] }, "knowers": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 } }, "note": { "type": ["string", "null"], "maxLength": 200 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["action", "people", "quote"], "additionalProperties": false } } }, "required": ["decision", "scene_end", "claim_checks", "transitions", "occurrences", "state_claims", "player_actions", "violations", "hard_checks"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:evaluate", "title": "Canon Engine task output: evaluate" };
+var schema137 = { "type": "object", "properties": { "decision": { "enum": ["retain", "repair", "conflict"] }, "scene_end": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "flashback": { "type": "boolean" }, "time_evidence": { "type": "array", "maxItems": 40, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "kind": { "enum": ["now", "elapsed", "mentioned"] }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false } }, "required": ["lo", "hi"], "additionalProperties": false }] }, "minutes": { "oneOf": [{ "type": "null" }, { "type": "number", "minimum": 0 }] } }, "required": ["quote", "kind"], "additionalProperties": false } }, "claim_checks": { "type": "array", "items": { "type": "object", "properties": { "claim_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "verdict": { "enum": ["consistent", "contradiction", "unsupported", "belief_ok", "new_detail", "not_applicable", "prior_timeline_memory"] }, "record_ids": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "note": { "type": "string" } }, "required": ["claim_id", "verdict"], "additionalProperties": false }, "maxItems": 400 }, "transitions": { "type": "array", "items": { "type": "object", "properties": { "op": { "enum": ["set", "unset", "add", "remove"] }, "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "occurrence_ref": { "type": ["string", "null"] }, "until": { "description": 'how long the new value holds: "lasting", {"minutes": n} or {"event": id} (read by code; a missing or unreadable one is asked again)' } }, "required": ["op", "entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "occurrences": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "title": { "type": "string" }, "account": { "type": "string" }, "actors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "locations": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "causes": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "quote": { "type": "string" }, "pack_event_id": { "type": ["string", "null"] }, "disposition": { "enum": ["occurred", "diverged", "ongoing", null] }, "ref_phrases": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "continues": { "type": ["string", "null"], "maxLength": 200 }, "backstory": { "type": "boolean" }, "visibility": { "oneOf": [{ "enum": ["public", "restricted", "secret"] }, { "type": "null" }] }, "knowers": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "channel": { "oneOf": [{ "enum": ["in_person", "direct_message", "group_channel", "public_media"] }, { "type": "null" }] }, "channel_note": { "type": ["string", "null"], "maxLength": 48 }, "anonymous": { "type": ["boolean", "null"] }, "unverified": { "type": ["boolean", "null"] }, "origin": { "enum": ["player", "gm", "intervention"] } }, "required": ["ref", "title", "account", "actors", "quote"], "additionalProperties": false }, "maxItems": 200 }, "state_claims": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["entity_id", "predicate", "value", "quote"], "additionalProperties": false }, "maxItems": 200 }, "player_actions": { "type": "array", "items": { "type": "object", "properties": { "quote": { "type": "string" }, "authorized_by_quote": { "type": ["string", "null"] }, "category": { "type": ["string", "null"], "enum": ["dialogue", "reactions", "actions", "trivial", "movement", "items", "skills", "combat", "decisions", "secrets", "intervention", null] } }, "required": ["quote", "authorized_by_quote"], "additionalProperties": false }, "maxItems": 200 }, "step_enactments": { "type": "array", "items": { "type": "object", "properties": { "step_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "occurrence_ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "quote": { "type": "string" } }, "required": ["step_id", "occurrence_ref", "quote"], "additionalProperties": false }, "maxItems": 200 }, "new_entities": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "name": { "type": "string" }, "kind": { "enum": ["person", "organization", "place", "object", "world", "other"] }, "description": { "type": "string" }, "quote": { "type": "string" }, "same_as": { "anyOf": [{ "type": "null" }, { "type": "string" }] } }, "required": ["ref", "name", "kind", "description", "quote"], "additionalProperties": false }, "maxItems": 200 }, "violations": { "type": "array", "items": { "type": "object", "properties": { "code": { "type": "string" }, "quote": { "type": "string" }, "detail": { "type": "string" }, "blocking": { "type": "boolean" } }, "required": ["code", "detail"], "additionalProperties": false }, "maxItems": 200 }, "hard_checks": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["fulfilled", "not_due", "missing", "contradicted"] }, "occurrence_ref": { "type": ["string", "null"] }, "quote": { "type": ["string", "null"] } }, "required": ["event_id", "status"], "additionalProperties": false }, "maxItems": 200 }, "scene_entities": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scene_frame": { "type": ["string", "null"], "maxLength": 200 }, "summary": { "type": "string" }, "contacts": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 600 }, "actors": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 }, "kind": { "enum": ["invitation", "request", "information", "probe", "hostile", "consequence", "encounter"] }, "scope_kind": { "enum": ["event", "arc", "faction", "contact", "storyline"] }, "scope_ref": { "type": "string", "maxLength": 200 }, "scope_label": { "type": "string", "maxLength": 300 }, "opportunity_id": { "type": ["string", "null"], "maxLength": 200 } }, "required": ["quote", "kind", "scope_kind", "scope_ref"], "additionalProperties": false } }, "relations": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "bond": { "type": "string", "maxLength": 400 }, "views": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "sees": { "type": "string", "maxLength": 400 } }, "required": ["who", "sees"], "additionalProperties": false } }, "address": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "by": { "type": "string", "maxLength": 200 }, "to": { "type": "string", "maxLength": 200 }, "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes", "dropped"] }, "when": { "type": "string", "maxLength": 200 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["by", "to", "term", "use", "quote"], "additionalProperties": false } }, "together": { "type": "string", "maxLength": 400 }, "ended": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["people", "bond", "quote"], "additionalProperties": false } }, "present": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 200 } }, "player_knowers": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "level": { "enum": ["exists", "identity", "secrets"] }, "about": { "type": "string", "maxLength": 400 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["who", "level", "quote"], "additionalProperties": false } }, "scene_groups": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 20 }, "statuses": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 120 }, "text": { "type": "string", "maxLength": 120 }, "count": { "anyOf": [{ "type": "number" }, { "type": "null" }] }, "until": { "anyOf": [{ "const": "lasting" }, { "type": "object", "properties": { "minutes": { "type": "number" } }, "required": ["minutes"], "additionalProperties": false }, { "type": "object", "properties": { "event": { "type": "string" } }, "required": ["event"], "additionalProperties": false }, { "type": "null" }] }, "removed": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["who", "text", "quote"], "additionalProperties": false } }, "fight": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "starts": { "type": "boolean" }, "participants": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 120 } }, "resolved_unruled": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["starts", "resolved_unruled"], "additionalProperties": false }] }, "ruling_conflicts": { "type": "array", "maxItems": 10, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "why": { "type": "string", "maxLength": 300 } }, "required": ["quote", "why"], "additionalProperties": false } }, "grudges": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "target": { "type": ["string", "null"], "maxLength": 200 }, "why": { "type": "string" }, "quote": { "type": "string" }, "comes": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["who", "why", "quote"], "additionalProperties": false } }, "grudges_ended": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "quote": { "type": "string" } }, "required": ["who", "quote"], "additionalProperties": false } }, "player_places": { "type": "array", "maxItems": 6, "items": { "type": "string" } }, "attackers": { "type": "array", "maxItems": 12, "items": { "type": "string" } }, "identity_links": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "action": { "enum": ["reveal", "create"] }, "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "link_mode": { "oneOf": [{ "enum": ["same_body", "linked_mind"] }, { "type": "null" }] }, "secrecy": { "oneOf": [{ "enum": ["secret", "restricted", "public"] }, { "type": "null" }] }, "knowers": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 } }, "note": { "type": ["string", "null"], "maxLength": 200 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["action", "people", "quote"], "additionalProperties": false } } }, "required": ["decision", "scene_end", "claim_checks", "transitions", "occurrences", "state_claims", "player_actions", "violations", "hard_checks"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:evaluate", "title": "Canon Engine task output: evaluate" };
 function validate93(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
@@ -17167,7 +17173,7 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
             }
             if (data23.verdict !== void 0) {
               let data25 = data23.verdict;
-              if (!(data25 === "consistent" || data25 === "contradiction" || data25 === "unsupported" || data25 === "belief_ok" || data25 === "new_detail" || data25 === "not_applicable")) {
+              if (!(data25 === "consistent" || data25 === "contradiction" || data25 === "unsupported" || data25 === "belief_ok" || data25 === "new_detail" || data25 === "not_applicable" || data25 === "prior_timeline_memory")) {
                 const err78 = { instancePath: instancePath + "/claim_checks/" + i1 + "/verdict", schemaPath: "#/properties/claim_checks/items/properties/verdict/enum", keyword: "enum", params: { allowedValues: schema137.properties.claim_checks.items.properties.verdict.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err78];
@@ -35722,6 +35728,1116 @@ function bindingFrom(words4, id2, quote2, source, why) {
   return { words: w, id: id2, quote: String(quote2 || w).slice(0, 200), source, ...why ? { why: why.slice(0, 300) } : {} };
 }
 
+// src/core/domain/world-query.ts
+function mergeRelation(base2, c) {
+  if (c.removed) return null;
+  if (c.source === "persona" || c.source === "ui" || !base2) {
+    const views4 = c.views.map((v) => {
+      const address = mergeAddress([], v.address);
+      return { who: v.who, ...address.length ? { address } : {}, sees: v.sees };
+    });
+    return { bond: c.bond, views: views4, ...c.together ? { together: c.together } : {}, ...c.ended ? { ended: true } : {} };
+  }
+  const views3 = base2.views.map((v) => ({ ...v }));
+  for (const v of c.views) {
+    const i = views3.findIndex((x) => x.who === v.who);
+    const address = mergeAddress(views3[i]?.address, v.address);
+    const merged = { who: v.who, ...address.length ? { address } : {}, sees: v.sees || views3[i]?.sees || "" };
+    if (i < 0) views3.push(merged);
+    else views3[i] = merged;
+  }
+  const together = c.together || base2.together;
+  return { bond: c.bond || base2.bond, views: views3, ...together ? { together } : {}, ...c.ended ? { ended: true } : {} };
+}
+function addressDelta(prev, next) {
+  const k = (t2) => normalizeName(t2);
+  return next.views.map((v) => {
+    const old = prev?.views.find((x) => x.who === v.who)?.address || [];
+    const now = v.address || [];
+    const changed2 = now.filter((f) => !old.some((o) => k(o.term) === k(f.term) && o.use === f.use && (o.when || "") === (f.when || "")));
+    const dropped = old.filter((o) => !now.some((f) => k(f.term) === k(o.term))).map((o) => ({ term: o.term, use: "dropped" }));
+    return { who: v.who, address: [...changed2, ...dropped] };
+  }).filter((x) => x.address.length);
+}
+var PLAYER_PREFIX = "rt.player.";
+var CONTAINMENT_RE = /(located|location|parent|part.?of|within|inside|contain|district|area|region|位于|所在|属于|内)/i;
+function tokens(text2) {
+  const s = String(text2 || "").normalize("NFKC").toLowerCase();
+  const out = [];
+  for (const w of s.match(/[a-z0-9]+/g) || []) if (w.length > 1 && !STOP.has(w)) out.push(w);
+  const cjk = s.replace(/[^㐀-鿿぀-ヿ]/g, " ");
+  for (const seg of cjk.split(/\s+/)) {
+    if (!seg) continue;
+    if (seg.length === 1) out.push(seg);
+    for (let i = 0; i + 1 < seg.length; i++) out.push(seg.slice(i, i + 2));
+  }
+  return out;
+}
+var STOP = /* @__PURE__ */ new Set(["the", "a", "an", "of", "to", "and", "or", "in", "on", "at", "by", "for", "with", "is", "was", "were", "be", "it", "that", "this", "as", "from", "his", "her", "their", "you", "your", "i", "my", "me", "we", "our"]);
+var ENTITY_NOTE_CHARS = 160;
+var WorldIndex = class _WorldIndex {
+  /** Display origin (calendar date of day 0) of the active binding; affects labels only. */
+  static displayOrigin = null;
+  pack;
+  state;
+  byEntity = /* @__PURE__ */ new Map();
+  reverseCauses = /* @__PURE__ */ new Map();
+  phraseIndex = /* @__PURE__ */ new Map();
+  docTokens = /* @__PURE__ */ new Map();
+  df = /* @__PURE__ */ new Map();
+  runtimeAlias = /* @__PURE__ */ new Map();
+  /** The player character (the latest Persona read's), or null before one. */
+  playerId;
+  names;
+  resolvedIdentityLinks = null;
+  constructor(pack2, state3) {
+    this.pack = pack2;
+    this.state = state3;
+    for (const o of state3.occurrences.values()) this.indexOccurrence(o);
+    for (const re of state3.runtimeEntities.values()) {
+      for (const a of [re.name, re.id, ...re.aliases]) {
+        const k = normalizeName(a);
+        if (!k) continue;
+        this.runtimeAlias.set(k, [...this.runtimeAlias.get(k) || [], re.id]);
+      }
+    }
+    const seed = [...state3.records].reverse().find((r) => r.kind === "persona_seed" && (r.runtimeEntities || []).some((e) => e.id.startsWith(PLAYER_PREFIX)));
+    this.playerId = seed ? seed.runtimeEntities.find((e) => e.id.startsWith(PLAYER_PREFIX)).id : null;
+    this.names = namesAt(this.namedOnly(), state3.clock.lo);
+  }
+  /** The 称呼 entries of the kinds the table holds (names.ts NAMED_KINDS). */
+  namedOnly() {
+    return (this.state.names || []).filter((n) => NAMED_KINDS.has(this.entityKind(n.id)));
+  }
+  indexOccurrence(o) {
+    for (const e of [...o.actors, ...o.affected, ...o.locations]) {
+      if (!this.byEntity.has(e)) this.byEntity.set(e, /* @__PURE__ */ new Set());
+      this.byEntity.get(e).add(o.occurrenceId);
+    }
+    for (const c of o.causes) {
+      if (!this.reverseCauses.has(c)) this.reverseCauses.set(c, /* @__PURE__ */ new Set());
+      this.reverseCauses.get(c).add(o.occurrenceId);
+    }
+    for (const p of [o.title, ...o.refPhrases]) {
+      const k = normalizeName(p);
+      if (!k) continue;
+      if (!this.phraseIndex.has(k)) this.phraseIndex.set(k, /* @__PURE__ */ new Set());
+      this.phraseIndex.get(k).add(o.occurrenceId);
+    }
+    const names5 = [...o.actors, ...o.affected, ...o.locations].map((id2) => this.allNames(id2).join(" ")).join(" ");
+    const tf3 = /* @__PURE__ */ new Map();
+    for (const t2 of tokens(`${o.title} ${o.account} ${o.refPhrases.join(" ")} ${names5}`)) tf3.set(t2, (tf3.get(t2) || 0) + 1);
+    this.docTokens.set(o.occurrenceId, tf3);
+    for (const t2 of tf3.keys()) this.df.set(t2, (this.df.get(t2) || 0) + 1);
+  }
+  entityName(id2) {
+    return this.pack.entities.get(id2)?.name || this.state.runtimeEntities.get(id2)?.name || id2;
+  }
+  /** The short description of an entity (the pack's static description, or a runtime entity's), for analysis
+   *  inputs; '' when there is none. */
+  entityNote(id2) {
+    const d = this.pack.entities.get(id2)?.static_description ?? this.state.runtimeEntities.get(id2)?.description ?? "";
+    const t2 = String(d).replace(/\s+/g, " ").trim();
+    return t2.length > ENTITY_NOTE_CHARS ? `${t2.slice(0, ENTITY_NOTE_CHARS - 1)}\u2026` : t2;
+  }
+  allNames(id2) {
+    const e = this.pack.entities.get(id2);
+    if (e) return [e.name, ...e.aliases];
+    const r = this.state.runtimeEntities.get(id2);
+    return r ? [r.name, ...r.aliases] : [id2];
+  }
+  /** How far a pair follows the original story's stages in this branch (records before sequence `beforeSeq` only;
+   *  none: all): the stages in order, each once its from_event has occurred (the first, from_event null, from the
+   *  start). An event of a stage that went differently or did not happen breaks the line: the original stages after
+   *  it no longer simply follow (broken). index -1: no stage reached. */
+  canonLine(k, beforeSeq = Infinity) {
+    const r = this.pack.relations.get(k);
+    let index = -1, since = null;
+    if (!r) return { index, since, broken: false };
+    for (let i = 0; i < r.stages.length; i++) {
+      const s = r.stages[i];
+      if (s.from_event === null) {
+        if (i === 0) index = 0;
+        continue;
+      }
+      const d = this.state.dispositions.get(s.from_event);
+      if (!d || d.seq >= beforeSeq) continue;
+      if (d.disposition !== "occurred") return { index, since, broken: true };
+      index = i;
+      since = d.tick;
+    }
+    return { index, since, broken: false };
+  }
+  /** This game's changes of a pair, in record order (one that answered an event whose result was since replaced is
+   *  no longer one). */
+  relationChanges(k) {
+    return this.state.relations.filter((c) => pairKey(c.people[0], c.people[1]) === k && (!c.event || this.state.dispositions.get(c.event)?.recordId === c.eventRecord));
+  }
+  /** The relation in force between two people in this branch. It starts as the original story has it (the pack's
+   *  stages, as far as they follow here: canonLine) and, from this game's first change of the pair on, is that stage
+   *  with each change merged into it (mergeRelation) — the original stages after that no longer apply by themselves
+   *  (what an event of theirs does to the pair is worked out then: relationsDue). null: they do not know each other.
+   *  since: the story time of the last change (null: the story start). */
+  relationNow(a, b) {
+    const k = pairKey(a, b);
+    const r = this.pack.relations.get(k);
+    const stage = (i) => r && i >= 0 ? { bond: r.stages[i].bond, views: r.stages[i].views, ...r.stages[i].together ? { together: r.stages[i].together } : {} } : null;
+    const changes = this.relationChanges(k);
+    if (!changes.length) {
+      const line3 = this.canonLine(k);
+      const body3 = stage(line3.index);
+      return body3 ? { people: r.people, ...body3, since: line3.since, source: "pack" } : null;
+    }
+    const line2 = this.canonLine(k, changes[0].seq);
+    let body2 = stage(line2.index);
+    for (const c of changes) body2 = mergeRelation(body2, c);
+    const last2 = changes[changes.length - 1];
+    return body2 ? { people: r?.people || last2.people, ...body2, since: last2.tick, source: last2.source } : null;
+  }
+  /** The pairs whose relation these settled events of the pack change in a way this game has to work out: an event
+   *  where a pair's original stage starts went differently, or it happened but the pair no longer follows the original
+   *  stages (this game changed them, or an earlier stage's event went otherwise). Where the pair still follows them,
+   *  the stage simply holds (relationNow); an event that did not happen changes nothing. */
+  relationsDue(eventIds) {
+    const out = [];
+    for (const e of new Set(eventIds)) {
+      const d = this.state.dispositions.get(e);
+      if (!d || d.disposition === "omitted") continue;
+      for (const k of this.pack.relationsAt.get(e) || []) {
+        const r = this.pack.relations.get(k);
+        const i = r.stages.findIndex((s2) => s2.from_event === e);
+        const changes = this.relationChanges(k);
+        if (changes.some((c) => c.event === e)) continue;
+        if (d.disposition === "occurred" && !changes.length && !this.canonLine(k).broken) continue;
+        const now = this.relationNow(r.people[0], r.people[1]);
+        const s = r.stages[i];
+        out.push({ people: r.people, eventId: e, eventRecordId: d.recordId, change: s.why?.trim() || `they come to know each other: ${s.bond}`, address: addressDelta(i > 0 ? r.stages[i - 1] : null, s), now: now ? { bond: now.bond, views: now.views, ...now.together ? { together: now.together } : {}, ...now.ended ? { ended: true } : {} } : null });
+      }
+    }
+    return out;
+  }
+  /** Everyone someone has a relation with now (pack pairs and the changes play made), by id. */
+  relationsOf(id2) {
+    const others = /* @__PURE__ */ new Set();
+    for (const k of this.pack.relationsOf.get(id2) || []) {
+      const [x, y] = k.split("|");
+      others.add(x === id2 ? y : x);
+    }
+    for (const c of this.state.relations) if (c.people.includes(id2)) others.add(c.people[0] === id2 ? c.people[1] : c.people[0]);
+    return [...others].map((other) => ({ other, rel: this.relationNow(id2, other) })).filter((x) => !!x.rel);
+  }
+  /** Read-time ID projection hook overridden by CanonicalIndex and PlayerIndex. */
+  mapIdentityId(id2) {
+    return id2;
+  }
+  /** Active resolved identity links (pack + runtime deltas) with read-time ID projections applied. */
+  identityLinksNow() {
+    if (!this.resolvedIdentityLinks) {
+      this.resolvedIdentityLinks = resolveIdentityLinks(
+        this.pack.identityLinks.values(),
+        this.state.identityLinks || [],
+        (id2) => this.mapIdentityId(id2)
+      );
+    }
+    return this.resolvedIdentityLinks;
+  }
+  /** Active identity links directly touching `id`. */
+  identityLinksOf(id2) {
+    const target = this.mapIdentityId(id2);
+    return this.identityLinksNow().filter((l) => l.a === target || l.b === target);
+  }
+  /** All entities sharing one mind with `id` (connected component over same_body ∪ linked_mind, including `id`). */
+  mindClusterOf(id2) {
+    return mindClusterOf(this.identityLinksNow(), this.mapIdentityId(id2));
+  }
+  /** All entities sharing one physical body with `id` (connected component over same_body only, including `id`). */
+  bodyClusterOf(id2) {
+    return bodyClusterOf(this.identityLinksNow(), this.mapIdentityId(id2));
+  }
+  /** Other entities sharing the same physical body as `id`. */
+  sameBodyPeers(id2) {
+    return sameBodyPeers(this.identityLinksNow(), this.mapIdentityId(id2));
+  }
+  /** Other entities sharing the same mind as `id`. */
+  sameMindPeers(id2) {
+    return sameMindPeers(this.identityLinksNow(), this.mapIdentityId(id2));
+  }
+  /** Whether `viewer` knows that `a` and `b` share an identity via links visible to `viewer`. */
+  knowsIdentityLink(viewer, a, b) {
+    const v = viewer ? this.mapIdentityId(viewer) : null;
+    return knowsIdentityLink(this.identityLinksNow(), v, this.mapIdentityId(a), this.mapIdentityId(b));
+  }
+  entityExists(id2) {
+    return this.pack.entities.has(id2) || this.state.runtimeEntities.has(id2);
+  }
+  entityKind(id2) {
+    return this.pack.entities.get(id2)?.kind || this.state.runtimeEntities.get(id2)?.kind || "other";
+  }
+  /** Exact identity resolution through names/aliases/ids; collisions are reported as ambiguous. */
+  resolveEntity(phrase) {
+    const k = normalizeName(phrase);
+    const ids = [.../* @__PURE__ */ new Set([...this.pack.aliasIndex.get(k) || [], ...this.runtimeAlias.get(k) || []])];
+    if (ids.length) return { ids, ambiguous: ids.length > 1 };
+    const hits = [];
+    const all = [...this.pack.entities.values()].map((e) => ({ id: e.id, names: [e.name, ...e.aliases] })).concat([...this.state.runtimeEntities.values()].map((e) => ({ id: e.id, names: [e.name, ...e.aliases] })));
+    for (const e of all) {
+      if (e.names.some((n) => {
+        const nn = normalizeName(n);
+        return nn.length >= 2 && (k.includes(nn) || k.length >= 3 && nn.includes(k));
+      })) hits.push(e.id);
+    }
+    return { ids: hits, ambiguous: hits.length > 1 };
+  }
+  /** Find entity mentions inside free text (deterministic name/alias scan, and the words of 称呼 in force). A mention
+   *  by a name the player character shares with someone (playerByName) is the player character. */
+  scanEntities(text2) {
+    const norm3 = normalizeName(text2);
+    const found = /* @__PURE__ */ new Map();
+    const consider = (id2, names5) => {
+      for (const n of names5) {
+        const nn = normalizeName(n);
+        if (nn.length >= 2 && norm3.includes(nn)) {
+          const to = this.playerByName(id2, norm3) ? this.playerId : id2;
+          if (!found.has(to)) found.set(to, n);
+          return;
+        }
+      }
+    };
+    for (const e of this.pack.entities.values()) consider(e.id, [e.name, ...e.aliases]);
+    for (const e of this.state.runtimeEntities.values()) consider(e.id, [e.name, ...e.aliases]);
+    for (const n of this.names.now.values()) if (n.key.length >= 2 && norm3.includes(n.key) && this.entityExists(n.id) && !found.has(n.id)) found.set(n.id, n.words);
+    return [...found].map(([id2, phrase]) => ({ id: id2, phrase }));
+  }
+  /** 称呼 as they stand at a story time (now, or later: a text that moves time on). */
+  namesTable(at) {
+    if (at === void 0 || at <= this.state.clock.lo) return this.names;
+    if (this.namesLater?.at !== at) this.namesLater = { at, table: namesAt(this.namedOnly(), at) };
+    return this.namesLater.table;
+  }
+  namesLater = null;
+  /** 称呼 in force now (names.ts): whom words of the story mean, the newest first. */
+  namesNow() {
+    return [...this.names.now.values()].sort((a, b) => b.last - a.last);
+  }
+  /** The words the player said are not someone (and the text may not give them back). */
+  namesDenied() {
+    return [...this.names.denied.values()];
+  }
+  /** Whether the words are a name of theirs (as written: their name or an alias). */
+  isNameOf(words4, id2) {
+    const k = normalizeName(words4);
+    return !!k && this.allNames(id2).some((n) => normalizeName(n) === k);
+  }
+  /** Whether the player said these words are not this one. */
+  nameDenied(words4, id2) {
+    return this.names.denied.has(`${nameKey(words4)}|${id2}`);
+  }
+  /** Whether a name of someone is one the player character shares (神光爱丽丝 and 爱丽丝·异典 are both 「爱丽丝」) and the
+   *  text names them by none of their own: then the text means the player character (live: 「爱丽丝低头看了看手里的
+   *  枪」 was filed on 爱丽丝·异典). text: normalized. */
+  playerByName(id2, text2) {
+    const p = this.playerId;
+    if (!p || id2 === p || !this.entityExists(p)) return false;
+    if (this.sameMindPeers(p).includes(this.mapIdentityId(id2))) return false;
+    const parts2 = (n) => [n, ...n.split(/[·・\s]/)].map(normalizeName).filter((k) => k.length >= 2);
+    const mine = new Set(this.allNames(p).flatMap(parts2));
+    const theirs = this.allNames(id2).flatMap(parts2);
+    return theirs.some((k) => mine.has(k)) && !theirs.some((k) => !mine.has(k) && text2.includes(k));
+  }
+  /** Whom some words of the story mean: the one place a step looks them up (an id, a reference, a name a model wrote).
+   *  - an id is itself (a runtime id cut short, the one it starts);
+   *  - words of 称呼 in force (this turn's own first: `extra`, what the steps before found in the same text) are whom
+   *    they were found to mean;
+   *  - else by name (resolveEntity; exact: names only, no containment), leaving out whom the player said the words are
+   *    not, and with a name the player character shares read as the player character (playerByName, on the text the
+   *    words are from and the words themselves).
+   *  kind: only entities of that kind. readIds: an id a model gave for words of the text is read like a name (one of
+   *  someone who shares a name with the player character, which the text does not name them by, is the player
+   *  character): for the analysis of a text, never for a closed list of ids. at: the story time the text is at, when
+   *  later than now (a reply or message that moves time on: words of the table unused since then are over). More than
+   *  one id: the words fit several. */
+  whoIs(words4, o = {}) {
+    const w = String(words4 ?? "").trim();
+    if (!w) return [];
+    const fit = (id2) => !o.kind || this.entityKind(id2) === o.kind;
+    if (this.entityExists(w)) {
+      const id2 = o.readIds && this.playerByName(w, normalizeName(o.text || "")) ? this.playerId : w;
+      return fit(id2) ? [id2] : [];
+    }
+    if (/^rt\.\S{6,}$/.test(w)) {
+      const cut = [...this.state.runtimeEntities.keys()].filter((id2) => id2.startsWith(w));
+      if (cut.length === 1) return fit(cut[0]) ? cut : [];
+    }
+    const k = normalizeName(w);
+    if (!k) return [];
+    const table = this.namesTable(o.at);
+    const extra = (o.extra || []).filter((n) => !n.removed && nameKey(n.words) === k && !table.denied.has(`${k}|${n.id}`));
+    const bound = table.now.get(k);
+    const byWords = bound?.source === "ui" ? bound.id : extra.length ? extra[extra.length - 1].id : bound?.id;
+    if (byWords) return fit(byWords) ? [byWords] : [];
+    const plain = normalizeName(`${o.text || ""} ${w}`);
+    const named2 = o.exact ? [.../* @__PURE__ */ new Set([...this.pack.aliasIndex.get(k) || [], ...this.runtimeAlias.get(k) || []])] : this.resolveEntity(w).ids;
+    const notPlayer = !!this.playerId && table.denied.has(`${k}|${this.playerId}`);
+    const ids = [...new Set(named2.map((id2) => !notPlayer && this.playerByName(id2, plain) ? this.playerId : id2))];
+    return ids.filter((id2) => fit(id2) && !table.denied.has(`${k}|${id2}`));
+  }
+  /** The one entity the words mean, or null (none, or several). */
+  whoOne(words4, o = {}) {
+    const ids = this.whoIs(words4, o);
+    return ids.length === 1 ? ids[0] : null;
+  }
+  /** Lexical-semantic candidate search over occurrence accounts/evidence (CJK bigrams + words, IDF). */
+  semanticSearch(text2, k = 5, minScore = 1.2) {
+    const q = new Set(tokens(text2));
+    const N = Math.max(1, this.docTokens.size);
+    const scores = [];
+    for (const [id2, tf3] of this.docTokens) {
+      let s = 0;
+      for (const t2 of q) if (tf3.has(t2)) s += Math.log(1 + N / (this.df.get(t2) || 1));
+      if (s >= minScore) scores.push({ occurrenceId: id2, score: s });
+    }
+    return scores.sort((a, b) => b.score - a.score).slice(0, k);
+  }
+  resolveEventPhrase(phrase) {
+    const k = normalizeName(phrase);
+    const occ = new Set(this.phraseIndex.get(k) || []);
+    const packEventIds = [...this.pack.eventTitleIndex.get(k) || []];
+    if (!occ.size) for (const h of this.semanticSearch(phrase, 3, 2)) occ.add(h.occurrenceId);
+    for (const pe of packEventIds) for (const o of this.state.occurrences.values()) if (o.packEventId === pe) occ.add(o.occurrenceId);
+    return { occurrenceIds: [...occ], packEventIds };
+  }
+  occurrencesForEntity(id2) {
+    return [...this.byEntity.get(id2) || []];
+  }
+  /** Transitive supported causes (and optionally consequences) of the given occurrences. */
+  causalClosure(ids, { consequences = false, maxNodes = 200, maxDepth = Infinity } = {}) {
+    const seen = /* @__PURE__ */ new Set();
+    let level = [...new Set(ids)].slice(0, maxNodes);
+    const queued = new Set(level);
+    for (let depth = 0; level.length && seen.size < maxNodes && depth <= maxDepth; depth++) {
+      const next = [];
+      const enqueue = (c) => {
+        if (queued.has(c) || queued.size >= maxNodes) return;
+        queued.add(c);
+        next.push(c);
+      };
+      for (const id2 of level) {
+        if (seen.has(id2) || seen.size >= maxNodes) continue;
+        seen.add(id2);
+        const o = this.state.occurrences.get(id2);
+        if (!o || depth >= maxDepth || queued.size >= maxNodes) continue;
+        for (const c of o.causes) {
+          enqueue(c);
+          if (queued.size >= maxNodes) break;
+        }
+        if (consequences) for (const c of this.reverseCauses.get(id2) || []) {
+          enqueue(c);
+          if (queued.size >= maxNodes) break;
+        }
+      }
+      level = next;
+    }
+    return [...seen];
+  }
+  /** Records that established the current values of an entity's facts (state-support causal history). */
+  supportingOccurrences(entityId, cp) {
+    const out = /* @__PURE__ */ new Set();
+    for (const k of this.state.facts.keys()) {
+      if (!k.startsWith(entityId + "|")) continue;
+      const pred = k.slice(entityId.length + 1);
+      const f = factAt(this.state, entityId, pred, cp);
+      if (!f.supportRecordId) continue;
+      const rec = this.state.recordById.get(f.supportRecordId);
+      for (const oid of rec?.eventOccurrenceIds || []) out.add(oid);
+    }
+    return [...out];
+  }
+  historyView(id2, origin = _WorldIndex.displayOrigin) {
+    const o = this.state.occurrences.get(id2);
+    if (!o) return null;
+    const rec = this.state.recordById.get(o.recordId);
+    const later = [];
+    for (const d of o.outcome) {
+      const after = factHistory(this.state, d.entity_id, d.predicate).filter((t3) => t3.seq > o.seq);
+      const t2 = after[after.length - 1];
+      if (!t2) continue;
+      const r = this.state.recordById.get(t2.recordId);
+      const earlier = after.length > 1 ? ` [after ${after.length - 1} earlier change${after.length > 2 ? "s" : ""}]` : "";
+      later.push(`${this.entityName(d.entity_id)}.${d.predicate} -> ${t2.op === "set" ? JSON.stringify(t2.value) : "UNKNOWN"} at ${formatTick(t2.tick, origin)} (${r?.summary || t2.recordId})${earlier}`);
+    }
+    return {
+      occurrenceId: o.occurrenceId,
+      title: o.title,
+      status: "occurred",
+      account: o.account,
+      time: occurrenceTime(o, origin),
+      timeTicks: o.time,
+      origin: o.origin,
+      actors: o.actors.map((x) => this.entityName(x)),
+      affected: o.affected.map((x) => this.entityName(x)),
+      locations: o.locations.map((x) => this.entityName(x)),
+      outcome: o.outcome.map((d) => deltaText(d, (x) => this.entityExists(x) ? this.entityName(x) : x)),
+      causes: o.causes.map((c) => ({ occurrenceId: c, title: this.state.occurrences.get(c)?.title || c })),
+      consequences: [...this.reverseCauses.get(id2) || []].map((c) => ({ occurrenceId: c, title: this.state.occurrences.get(c)?.title || c })),
+      laterChanges: later,
+      visibility: o.visibility.mode + (o.visibility.knower_ids.length ? ` (known to: ${o.visibility.knower_ids.map((x) => this.entityName(x)).join(", ")})` : ""),
+      ...o.channel ? { channel: o.channel } : {},
+      ...o.channelNote ? { channelNote: o.channelNote } : {},
+      ...o.anonymous ? { anonymous: o.anonymous } : {},
+      ...o.unverified ? { unverified: o.unverified } : {},
+      evidence: (rec?.sourceRefs || []).flatMap((s) => s.spans.map((sp) => ({ messageId: s.messageId, quote: sp.quote }))),
+      packEventId: o.packEventId
+    };
+  }
+  /** Beats that show a canonical event under way without settling its result. */
+  inProgressBeats(eventId) {
+    if (this.state.dispositions.has(eventId)) return [];
+    return [...this.state.occurrences.values()].filter((o) => o.inProgressOf === eventId).sort((a, b) => a.time.lo - b.time.lo);
+  }
+  /** After story: later developments of a settled event that its result does not include yet (重新分析 merges them). */
+  afterStory(eventId) {
+    const d = this.state.dispositions.get(eventId);
+    if (!d) return [];
+    const merged = new Set(d.occurrenceId && this.state.occurrences.get(d.occurrenceId)?.linkedFrom || []);
+    return [...this.state.occurrences.values()].filter((o) => o.afterOf === eventId && !merged.has(o.occurrenceId)).sort((a, b) => a.time.lo - b.time.lo);
+  }
+  canonStatus(eventId, nowTick, policy = "causal") {
+    const ev = this.pack.events.get(eventId);
+    if (!ev) return null;
+    const d = this.state.dispositions.get(eventId);
+    const t2 = this.pack.timeIndex.find((x) => x.id === eventId);
+    let status2;
+    let note2 = "";
+    if (d) {
+      status2 = d.disposition;
+      note2 = d.reason || "";
+      const after = this.afterStory(eventId);
+      if (after.length) note2 = `${note2}${note2 ? "; " : ""}after story (later developments): ${after.map((o) => o.title).join("; ")}`.slice(0, 600);
+    } else if (!t2) {
+      status2 = "unscheduled";
+      note2 = "unknown-time background reference; never automatically scheduled or treated as accomplished";
+    } else if (t2.lo > nowTick) {
+      status2 = "future";
+      note2 = "not yet due; NOT accomplished history";
+    } else if (t2.hi >= nowTick) {
+      status2 = "pending";
+      const beats = this.inProgressBeats(eventId);
+      note2 = beats.length ? `UNDER WAY in this branch (${beats.map((o) => o.title).join("; ")}); its result is not settled yet` : "window open; not yet occurred in this branch";
+    } else {
+      status2 = "unresolved";
+      note2 = "window passed without a recorded disposition; it is closed from actual play at the next story-time advance";
+    }
+    const erosion = ev.classification === "HARD" ? evaluateCausalErosion(this.pack, this.state, eventId, policy, nowTick) : void 0;
+    const classification = erosion ? erosion.effective : ev.classification;
+    return {
+      packEventId: eventId,
+      title: ev.title,
+      classification,
+      originalClassification: ev.classification,
+      ...erosion ? { erosion } : {},
+      status: status2,
+      note: note2
+    };
+  }
+  entityState(entityId, cp, depth = 0) {
+    const facts = [];
+    const uncertain2 = [];
+    const seenPreds = /* @__PURE__ */ new Set();
+    for (const k of this.state.facts.keys()) {
+      if (!k.startsWith(entityId + "|")) continue;
+      const pred = k.slice(entityId.length + 1);
+      seenPreds.add(pred);
+      const f = factAt(this.state, entityId, pred, cp);
+      for (const u of f.uncertain) uncertain2.push(`${pred} may change to ${JSON.stringify(u.value)} within ${formatTick(u.tick, _WorldIndex.displayOrigin)}\u2013${formatTick(u.tickHi, _WorldIndex.displayOrigin)}`);
+      if (!f.known) continue;
+      const rec = f.supportRecordId ? this.state.recordById.get(f.supportRecordId) : void 0;
+      facts.push({
+        predicate: pred,
+        value: f.value,
+        display: Array.isArray(f.value) ? f.value.map((x) => this.entityName(x)).join(", ") : this.pack.predicates.get(pred)?.value_type === "entity_ref" ? this.entityName(String(f.value)) : String(f.value),
+        since: formatTick(f.validFrom, _WorldIndex.displayOrigin),
+        supportRecordId: f.supportRecordId,
+        support: rec ? rec.summary : ""
+      });
+    }
+    const unknown = [];
+    const kind = this.entityKind(entityId);
+    for (const p of this.pack.predicates.values()) {
+      if (seenPreds.has(p.id)) continue;
+      if (this.predicateRelevantForKind(p.id, kind)) unknown.push(p.id);
+    }
+    const parents = [];
+    if (depth < 3) {
+      for (const f of facts) {
+        const pd = this.pack.predicates.get(f.predicate);
+        if (pd?.value_type === "entity_ref" && CONTAINMENT_RE.test(pd.id + " " + pd.description) && typeof f.value === "string" && this.entityExists(f.value)) {
+          const ps = this.entityState(f.value, cp, depth + 1);
+          parents.push({ predicate: f.predicate, parentId: f.value, parentName: ps.name, parentFacts: ps.facts.map((x) => `${x.predicate}=${x.display}`) });
+        }
+      }
+    }
+    return {
+      entityId,
+      name: this.entityName(entityId),
+      kind,
+      facts,
+      unknown,
+      uncertain: uncertain2,
+      parents,
+      historyOccurrenceIds: this.occurrencesForEntity(entityId)
+    };
+  }
+  predicateRelevantForKind(pred, kind) {
+    for (const [k] of this.state.facts) {
+      const ent = k.slice(0, k.indexOf("|"));
+      const p = k.slice(k.indexOf("|") + 1);
+      if (p === pred && this.entityKind(ent) === kind) return true;
+    }
+    return false;
+  }
+  factKeyExists(entity, predicate) {
+    return this.state.facts.has(factKey(entity, predicate));
+  }
+};
+
+// src/core/domain/world-convergence-keys.ts
+var CONVERGENCE_WORLD_PREFIX_RE = /^w_([a-z0-9]{2,12})__(.+)$/;
+var CONVERGENCE_SYNTH_PREFIX = "w_conv__";
+var MAX_CONVERGENCE_WORLDS = 8;
+var DEFAULT_WORLD_COLORS = [
+  "#38bdf8",
+  "#fb923c",
+  "#a78bfa",
+  "#34d399",
+  "#f472b6",
+  "#facc15",
+  "#22d3ee",
+  "#fb7185"
+];
+function parseWorldPrefix(id2) {
+  if (typeof id2 !== "string") return null;
+  const m = CONVERGENCE_WORLD_PREFIX_RE.exec(id2);
+  if (!m) return null;
+  return { worldKey: m[1], origId: m[2], synthetic: m[1] === "conv" };
+}
+function isSyntheticConvergenceId(id2) {
+  return typeof id2 === "string" && id2.startsWith(CONVERGENCE_SYNTH_PREFIX);
+}
+function worldKeyOfId(id2, config) {
+  const primaryKey = config?.worlds?.find((w) => w.isPrimary)?.worldKey || "main";
+  const parsed = parseWorldPrefix(id2);
+  if (!parsed) return primaryKey;
+  if (parsed.synthetic) return "cross";
+  if (config?.worlds?.length) {
+    const known2 = config.worlds.some((w) => !w.isPrimary && w.worldKey === parsed.worldKey);
+    if (!known2) return primaryKey;
+  }
+  return parsed.worldKey;
+}
+
+// src/core/domain/time-travel.ts
+var READ_TRAVELER_ASPECTS = aspectReader([
+  "nature",
+  "mind",
+  "combat_style",
+  "abilities",
+  "setting",
+  "fighting"
+]);
+var NON_CARRY_FACT_PREDICATES = /* @__PURE__ */ new Set([
+  "alive",
+  "exists",
+  "location",
+  "located_at",
+  "at",
+  "holder",
+  "members",
+  "leader"
+]);
+var cmpStr = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+function cloneTravelerAssetItem(item3) {
+  return {
+    name: item3.name,
+    ...item3.qty !== void 0 ? { qty: item3.qty } : {},
+    ...item3.kind !== void 0 ? { kind: item3.kind } : {},
+    ...item3.unit !== void 0 ? { unit: item3.unit } : {},
+    ...item3.amount !== void 0 ? { amount: item3.amount } : {},
+    ...item3.currency !== void 0 ? { currency: item3.currency } : {},
+    ...item3.notes !== void 0 ? { notes: item3.notes } : {}
+  };
+}
+function cloneTravelerCarryEntity(e) {
+  return {
+    entityId: e.entityId,
+    carriedFromTick: e.carriedFromTick,
+    ...e.abilities ? { abilities: [...e.abilities] } : {},
+    ...e.aspectsSummary ? { aspectsSummary: [...e.aspectsSummary] } : {},
+    ...e.combatStyle !== void 0 ? { combatStyle: e.combatStyle } : {},
+    ...e.lastingStatuses ? { lastingStatuses: [...e.lastingStatuses] } : {},
+    ...e.personalFacts ? { personalFacts: e.personalFacts.map((f) => ({ predicate: f.predicate, value: deepClone(f.value) })) } : {},
+    ...e.relationSees ? {
+      relationSees: e.relationSees.map((r) => ({
+        otherId: r.otherId,
+        summary: r.summary,
+        ...r.warmth !== void 0 ? { warmth: r.warmth } : {}
+      }))
+    } : {},
+    ...e.carriedItems ? { carriedItems: e.carriedItems.map(cloneTravelerAssetItem) } : {}
+  };
+}
+function cloneTravelerMemoryEntry(m) {
+  return {
+    id: m.id,
+    sourceKind: m.sourceKind,
+    sourceBranchId: m.sourceBranchId,
+    ...m.attemptNo !== void 0 ? { attemptNo: m.attemptNo } : {},
+    fromTick: m.fromTick,
+    toTick: m.toTick,
+    summary: m.summary,
+    ...m.cause !== void 0 ? { cause: m.cause } : {},
+    ...m.intelGained !== void 0 ? { intelGained: m.intelGained } : {},
+    travelerEntityIds: [...m.travelerEntityIds],
+    ...m.createdAtSeq !== void 0 ? { createdAtSeq: m.createdAtSeq } : {}
+  };
+}
+function cloneTravelerCarryBundle(b) {
+  return {
+    travelerEntityIds: [...b.travelerEntityIds],
+    carriedFromTick: b.carriedFromTick,
+    entities: b.entities.map(cloneTravelerCarryEntity),
+    memories: b.memories.map(cloneTravelerMemoryEntry)
+  };
+}
+function cloneGhostArchivedEvent(ev) {
+  return {
+    id: ev.id,
+    title: ev.title,
+    tick: ev.tick,
+    summary: ev.summary,
+    ...ev.packEventId !== void 0 ? { packEventId: ev.packEventId } : {},
+    ...ev.participants ? { participants: [...ev.participants] } : {},
+    ...ev.worldKey !== void 0 ? { worldKey: ev.worldKey } : {}
+  };
+}
+function assetItemKey(it) {
+  return `${it.kind || "item"}|${normalizeName(it.name)}|${it.currency || ""}`;
+}
+function dedupeAssetItems(items3) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const raw2 of items3) {
+    const name4 = String(raw2?.name || "").trim();
+    if (!name4) continue;
+    byKey.set(assetItemKey(raw2), cloneTravelerAssetItem({ ...raw2, name: name4 }));
+  }
+  return [...byKey.values()];
+}
+function dedupeStringList(list2) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const s of list2) {
+    const t2 = String(s || "").trim();
+    if (!t2) continue;
+    const k = normalizeName(t2) || t2;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(t2);
+  }
+  return out;
+}
+function mergeTravelerCarryEntity(prev, next) {
+  if (!prev) return cloneTravelerCarryEntity(next);
+  const abilities = dedupeStringList([...prev.abilities || [], ...next.abilities || []]);
+  const aspectsSummary = dedupeStringList([...prev.aspectsSummary || [], ...next.aspectsSummary || []]);
+  const lastingStatuses = dedupeStringList([...prev.lastingStatuses || [], ...next.lastingStatuses || []]);
+  const factMap = /* @__PURE__ */ new Map();
+  for (const f of prev.personalFacts || []) factMap.set(f.predicate, { predicate: f.predicate, value: deepClone(f.value) });
+  for (const f of next.personalFacts || []) factMap.set(f.predicate, { predicate: f.predicate, value: deepClone(f.value) });
+  const personalFacts = [...factMap.values()];
+  const relMap = /* @__PURE__ */ new Map();
+  for (const r of prev.relationSees || []) relMap.set(r.otherId, { ...r });
+  for (const r of next.relationSees || []) relMap.set(r.otherId, { ...r });
+  const relationSees = [...relMap.values()];
+  const carriedItems = dedupeAssetItems([...prev.carriedItems || [], ...next.carriedItems || []]);
+  const combatStyle = next.combatStyle !== void 0 ? next.combatStyle : prev.combatStyle;
+  return {
+    entityId: next.entityId,
+    carriedFromTick: next.carriedFromTick,
+    ...abilities.length ? { abilities } : {},
+    ...aspectsSummary.length ? { aspectsSummary } : {},
+    ...combatStyle !== void 0 ? { combatStyle } : {},
+    ...lastingStatuses.length ? { lastingStatuses } : {},
+    ...personalFacts.length ? { personalFacts } : {},
+    ...relationSees.length ? { relationSees } : {},
+    ...carriedItems.length ? { carriedItems } : {}
+  };
+}
+function emptyTemporalState() {
+  return {
+    epoch: 0,
+    lastResetTick: null,
+    lastResetSeq: 0,
+    saveAnchor: null,
+    activeExcursion: null,
+    ghostConduits: [],
+    trialStubs: [],
+    transitCorridors: [],
+    fogSegments: [],
+    travelerOverlays: /* @__PURE__ */ new Map(),
+    privateMemories: []
+  };
+}
+function cloneTemporalState(t2) {
+  if (!t2) return void 0;
+  const overlays = /* @__PURE__ */ new Map();
+  for (const [id2, ent] of t2.travelerOverlays) {
+    overlays.set(id2, cloneTravelerCarryEntity(ent));
+  }
+  return {
+    epoch: t2.epoch,
+    lastResetTick: t2.lastResetTick,
+    lastResetSeq: t2.lastResetSeq,
+    saveAnchor: t2.saveAnchor ? { ...t2.saveAnchor, travelerEntityIds: [...t2.saveAnchor.travelerEntityIds] } : null,
+    activeExcursion: t2.activeExcursion ? {
+      ...t2.activeExcursion,
+      travelerEntityIds: [...t2.activeExcursion.travelerEntityIds],
+      carryBundle: cloneTravelerCarryBundle(t2.activeExcursion.carryBundle)
+    } : null,
+    ghostConduits: t2.ghostConduits.map((g) => ({
+      ...g,
+      travelerEntityIds: [...g.travelerEntityIds],
+      events: g.events.map(cloneGhostArchivedEvent),
+      ...g.carryBundle ? { carryBundle: cloneTravelerCarryBundle(g.carryBundle) } : {}
+    })),
+    trialStubs: t2.trialStubs.map((s) => ({
+      ...s,
+      travelerEntityIds: [...s.travelerEntityIds],
+      events: s.events.map(cloneGhostArchivedEvent)
+    })),
+    transitCorridors: t2.transitCorridors.map((c) => ({
+      ...c,
+      travelerEntityIds: [...c.travelerEntityIds]
+    })),
+    fogSegments: t2.fogSegments.map((f) => ({
+      ...f,
+      travelerEntityIds: [...f.travelerEntityIds],
+      revealedIds: [...f.revealedIds]
+    })),
+    travelerOverlays: overlays,
+    privateMemories: t2.privateMemories.map(cloneTravelerMemoryEntry)
+  };
+}
+function isTemporalStateEmpty(t2) {
+  if (!t2) return true;
+  return t2.epoch === 0 && t2.lastResetTick === null && t2.lastResetSeq === 0 && t2.saveAnchor === null && t2.activeExcursion === null && t2.ghostConduits.length === 0 && t2.trialStubs.length === 0 && t2.transitCorridors.length === 0 && t2.fogSegments.length === 0 && t2.travelerOverlays.size === 0 && t2.privateMemories.length === 0;
+}
+function entityDisplayName(pack2, state3, id2) {
+  return pack2.entities.get(id2)?.name || state3.runtimeEntities.get(id2)?.name || id2;
+}
+function captureEntityRelationSees(pack2, state3, entityId, fromTick2) {
+  const others = /* @__PURE__ */ new Set();
+  for (const k of pack2.relationsOf.get(entityId) || []) {
+    const [a, b] = k.split("|");
+    const other = a === entityId ? b : a;
+    if (other) others.add(other);
+  }
+  for (const c of state3.relations) {
+    if (c.tick > fromTick2) continue;
+    if (!c.people.includes(entityId)) continue;
+    const other = c.people[0] === entityId ? c.people[1] : c.people[0];
+    if (other) others.add(other);
+  }
+  const out = [];
+  for (const otherId of [...others].sort(cmpStr)) {
+    const k = pairKey(entityId, otherId);
+    const pr = pack2.relations.get(k);
+    const stageBody = (i) => pr && i >= 0 ? {
+      bond: pr.stages[i].bond,
+      views: pr.stages[i].views,
+      ...pr.stages[i].together ? { together: pr.stages[i].together } : {}
+    } : null;
+    const changes = state3.relations.filter(
+      (c) => pairKey(c.people[0], c.people[1]) === k && c.tick <= fromTick2 && (!c.event || state3.dispositions.get(c.event)?.recordId === c.eventRecord)
+    ).sort((a, b) => a.seq - b.seq);
+    const beforeSeq = changes.length ? changes[0].seq : Infinity;
+    let stageIdx = -1;
+    if (pr) {
+      for (let i = 0; i < pr.stages.length; i++) {
+        const stg = pr.stages[i];
+        if (stg.from_event === null) {
+          if (i === 0) stageIdx = 0;
+          continue;
+        }
+        const d = state3.dispositions.get(stg.from_event);
+        if (!d || d.tick > fromTick2 || d.seq >= beforeSeq) continue;
+        if (d.disposition !== "occurred") break;
+        stageIdx = i;
+      }
+    }
+    let body2 = stageBody(stageIdx);
+    for (const c of changes) body2 = mergeRelation(body2, c);
+    if (!body2) continue;
+    const ownView = body2.views.find((v) => v.who === entityId);
+    const parts2 = [body2.bond?.trim(), ownView?.sees?.trim()].filter(Boolean);
+    if (!parts2.length) continue;
+    out.push({ otherId, summary: parts2.join(": ") });
+  }
+  return out;
+}
+function extraItemsForEntity(extra, entityId) {
+  if (!extra) return [];
+  if (extra instanceof Map) return extra.get(entityId) || [];
+  return extra[entityId] || [];
+}
+function captureTravelerCarryBundle(pack2, state3, travelerEntityIds, fromTick2, opts) {
+  const uniqueIds = uniq((travelerEntityIds || []).filter(Boolean));
+  const idSet = new Set(uniqueIds);
+  const nodes = combatNodes(pack2, state3);
+  const factAllow = opts?.includePersonalFacts ? new Set(opts.includePersonalFacts) : null;
+  const heldByEntity = /* @__PURE__ */ new Map();
+  for (const k of state3.facts.keys()) {
+    const sep = k.indexOf("|");
+    if (sep < 0) continue;
+    const objId = k.slice(0, sep);
+    const pred = k.slice(sep + 1);
+    if (pred !== "holder") continue;
+    const f = factAt(state3, objId, "holder", { tick: fromTick2 });
+    if (!f.known || f.value === void 0) continue;
+    const holders = Array.isArray(f.value) ? f.value : [f.value];
+    for (const h of holders) {
+      if (typeof h !== "string" || !idSet.has(h)) continue;
+      const list2 = heldByEntity.get(h) || [];
+      list2.push({
+        name: entityDisplayName(pack2, state3, objId),
+        qty: 1,
+        kind: "item",
+        notes: objId
+      });
+      heldByEntity.set(h, list2);
+    }
+  }
+  const entities = [];
+  for (const entityId of uniqueIds) {
+    const asp = READ_TRAVELER_ASPECTS({ pack: pack2, state: state3 }, entityId);
+    const abilityList = [];
+    for (const ab of asp.abilities) {
+      abilityList.push(ab.gist ? `${ab.name} \u2014 ${ab.gist}` : ab.name);
+    }
+    for (const l of linksOf(pack2, state3, entityId, fromTick2)) {
+      if (l.source === "pack" || l.source === "fill") continue;
+      const node = nodes.get(l.node);
+      if (!node || node.kind !== "ability") continue;
+      abilityList.push(node.gist ? `${node.name} \u2014 ${node.gist}` : node.name);
+    }
+    const abilities = dedupeStringList(abilityList);
+    const aspectsSummaryRaw = [];
+    if (asp.nature?.version) {
+      const nv = asp.nature.version;
+      const parts2 = [nv.habits, nv.uses, nv.limits].map((x) => x?.trim()).filter(Boolean);
+      if (parts2.length) aspectsSummaryRaw.push(`nature: ${parts2.join("; ")}`);
+    }
+    if (asp.mind?.approach?.trim()) {
+      aspectsSummaryRaw.push(`mind: ${asp.mind.approach.trim()}`);
+    }
+    for (const sl of asp.setting) {
+      const nodeName = nodes.get(sl.node)?.name || sl.node;
+      aspectsSummaryRaw.push(`${sl.label}: ${nodeName}`);
+    }
+    if (asp.fighting?.gist?.trim()) {
+      aspectsSummaryRaw.push(`fighting: ${asp.fighting.gist.trim()}`);
+    }
+    const aspectsSummary = dedupeStringList(aspectsSummaryRaw);
+    const stInfo = styleOf(pack2, state3, entityId);
+    let combatStyle;
+    if (stInfo?.style) {
+      const s = stInfo.style;
+      const parts2 = [
+        s.start ? `start: ${s.start}` : "",
+        s.force ? `force: ${s.force}` : "",
+        s.response ? `response: ${s.response}` : "",
+        s.limit ? `limit: ${s.limit}` : "",
+        s.stop ? `stop: ${s.stop}` : ""
+      ].filter(Boolean);
+      if (parts2.length) combatStyle = parts2.join(" | ");
+    }
+    const lastingStatuses = dedupeStringList(
+      statusesOf(state3, entityId, fromTick2).filter((s) => !s.until || s.until === "lasting").map((s) => s.count != null ? `${s.text} \xD7${s.count}` : s.text)
+    );
+    const personalFacts = [];
+    const prefix3 = `${entityId}|`;
+    const predList = [];
+    for (const k of state3.facts.keys()) {
+      if (!k.startsWith(prefix3)) continue;
+      predList.push(k.slice(prefix3.length));
+    }
+    predList.sort(cmpStr);
+    for (const pred of predList) {
+      if (factAllow ? !factAllow.has(pred) : NON_CARRY_FACT_PREDICATES.has(pred)) continue;
+      const f = factAt(state3, entityId, pred, { tick: fromTick2 });
+      if (!f.known || f.value === void 0) continue;
+      personalFacts.push({ predicate: pred, value: deepClone(f.value) });
+    }
+    const relationSees = captureEntityRelationSees(pack2, state3, entityId, fromTick2);
+    const carriedItems = dedupeAssetItems([
+      ...heldByEntity.get(entityId) || [],
+      ...extraItemsForEntity(opts?.extraItemsByEntity, entityId)
+    ]);
+    const fresh2 = {
+      entityId,
+      carriedFromTick: fromTick2,
+      ...abilities.length ? { abilities } : {},
+      ...aspectsSummary.length ? { aspectsSummary } : {},
+      ...combatStyle !== void 0 ? { combatStyle } : {},
+      ...lastingStatuses.length ? { lastingStatuses } : {},
+      ...personalFacts.length ? { personalFacts } : {},
+      ...relationSees.length ? { relationSees } : {},
+      ...carriedItems.length ? { carriedItems } : {}
+    };
+    const priorOverlay = state3.temporal?.travelerOverlays.get(entityId);
+    entities.push(mergeTravelerCarryEntity(priorOverlay, fresh2));
+  }
+  const memoryById = /* @__PURE__ */ new Map();
+  const addMemory = (m) => {
+    if (!m?.id || memoryById.has(m.id)) return;
+    memoryById.set(m.id, cloneTravelerMemoryEntry(m));
+  };
+  for (const m of state3.temporal?.privateMemories || []) {
+    if (m.travelerEntityIds.some((tid) => idSet.has(tid))) addMemory(m);
+  }
+  for (const m of opts?.existingMemories || []) addMemory(m);
+  if (opts?.newMemory) addMemory(opts.newMemory);
+  return {
+    travelerEntityIds: uniqueIds,
+    carriedFromTick: fromTick2,
+    entities,
+    memories: [...memoryById.values()]
+  };
+}
+function occurrenceWorldKey(occ) {
+  if (occ.packEventId) return worldKeyOfId(occ.packEventId);
+  for (const id2 of [...occ.locations, ...occ.actors, ...occ.affected]) {
+    const parsed = parseWorldPrefix(id2);
+    if (parsed) return parsed.synthetic ? "cross" : parsed.worldKey;
+  }
+  return "main";
+}
+function collectArchivedEvents(state3, fromExclusiveTick, toInclusiveTick, worldKey, minSeq) {
+  if (!Number.isFinite(fromExclusiveTick) || !Number.isFinite(toInclusiveTick) || toInclusiveTick < fromExclusiveTick) {
+    return [];
+  }
+  const wkFilter = typeof worldKey === "string" && worldKey.trim() ? worldKey.trim() : void 0;
+  const rows = [];
+  for (const occ of state3.occurrences.values()) {
+    if (occ.time.lo <= fromExclusiveTick || occ.time.lo > toInclusiveTick) continue;
+    if (minSeq !== void 0 && occ.seq < minSeq) continue;
+    const evWorld = occurrenceWorldKey(occ);
+    if (wkFilter && evWorld !== wkFilter && evWorld !== "cross") continue;
+    const participants = uniq([...occ.actors, ...occ.affected].filter(Boolean));
+    rows.push({
+      seq: occ.seq,
+      ev: {
+        id: occ.occurrenceId,
+        title: occ.title,
+        tick: occ.time.lo,
+        summary: occ.account,
+        ...occ.packEventId ? { packEventId: occ.packEventId } : {},
+        ...participants.length ? { participants } : {},
+        worldKey: evWorld
+      }
+    });
+  }
+  rows.sort((a, b) => a.ev.tick - b.ev.tick || a.seq - b.seq || cmpStr(a.ev.id, b.ev.id));
+  return rows.map((r) => r.ev);
+}
+function isTravelerEntity(temporal, entityId, linkedIds) {
+  if (!temporal || !entityId) return false;
+  const candidates3 = /* @__PURE__ */ new Set([entityId]);
+  if (linkedIds) {
+    for (const id2 of linkedIds) {
+      if (id2) candidates3.add(id2);
+    }
+  }
+  for (const id2 of candidates3) {
+    if (temporal.travelerOverlays.has(id2)) return true;
+  }
+  if (temporal.activeExcursion?.travelerEntityIds.some((tid) => candidates3.has(tid))) {
+    return true;
+  }
+  if (temporal.privateMemories.some((m) => m.travelerEntityIds.some((tid) => candidates3.has(tid)))) {
+    return true;
+  }
+  if (temporal.fogSegments.some((f) => f.travelerEntityIds.some((tid) => candidates3.has(tid)))) {
+    return true;
+  }
+  return false;
+}
+function isRecordFogVeiled(temporal, recordId, tick2, worldKey) {
+  if (!temporal || !temporal.fogSegments.length || !Number.isFinite(tick2)) return false;
+  const wk = typeof worldKey === "string" && worldKey.trim() ? worldKey.trim() : void 0;
+  let veiled = false;
+  for (const seg of temporal.fogSegments) {
+    if (wk && seg.worldKey !== wk) continue;
+    if (!(tick2 > seg.fromTick && tick2 < seg.toTick)) continue;
+    if (seg.allRevealed) continue;
+    if (recordId && seg.revealedIds.includes(recordId)) continue;
+    veiled = true;
+    break;
+  }
+  return veiled;
+}
+function temporalStateSignature(temporal) {
+  if (isTemporalStateEmpty(temporal)) return "";
+  const t2 = temporal;
+  const sortedOverlays = [...t2.travelerOverlays.entries()].sort((a, b) => cmpStr(a[0], b[0])).map(([id2, ent]) => [
+    id2,
+    {
+      entityId: ent.entityId,
+      carriedFromTick: ent.carriedFromTick,
+      abilities: ent.abilities ? [...ent.abilities] : void 0,
+      aspectsSummary: ent.aspectsSummary ? [...ent.aspectsSummary] : void 0,
+      combatStyle: ent.combatStyle,
+      lastingStatuses: ent.lastingStatuses ? [...ent.lastingStatuses] : void 0,
+      personalFacts: ent.personalFacts ? [...ent.personalFacts].sort((a, b) => cmpStr(a.predicate, b.predicate)) : void 0,
+      relationSees: ent.relationSees ? [...ent.relationSees].sort((a, b) => cmpStr(a.otherId, b.otherId)) : void 0,
+      carriedItems: ent.carriedItems ? [...ent.carriedItems] : void 0
+    }
+  ]);
+  return hashObject({
+    epoch: t2.epoch,
+    lastResetTick: t2.lastResetTick,
+    lastResetSeq: t2.lastResetSeq,
+    saveAnchor: t2.saveAnchor ? {
+      ...t2.saveAnchor,
+      travelerEntityIds: [...t2.saveAnchor.travelerEntityIds].sort(cmpStr)
+    } : null,
+    activeExcursion: t2.activeExcursion ? {
+      ...t2.activeExcursion,
+      travelerEntityIds: [...t2.activeExcursion.travelerEntityIds].sort(cmpStr)
+    } : null,
+    ghostConduits: t2.ghostConduits.map((g) => ({
+      ...g,
+      travelerEntityIds: [...g.travelerEntityIds].sort(cmpStr)
+    })),
+    trialStubs: t2.trialStubs.map((s) => ({
+      ...s,
+      travelerEntityIds: [...s.travelerEntityIds].sort(cmpStr)
+    })),
+    transitCorridors: t2.transitCorridors.map((c) => ({
+      ...c,
+      travelerEntityIds: [...c.travelerEntityIds].sort(cmpStr)
+    })),
+    fogSegments: t2.fogSegments.map((f) => ({
+      ...f,
+      travelerEntityIds: [...f.travelerEntityIds].sort(cmpStr),
+      revealedIds: [...f.revealedIds].sort(cmpStr)
+    })),
+    travelerOverlays: sortedOverlays,
+    privateMemories: t2.privateMemories.map((m) => ({
+      ...m,
+      travelerEntityIds: [...m.travelerEntityIds].sort(cmpStr)
+    }))
+  });
+}
+
 // src/core/domain/reducer.ts
 var factKey = (entity, predicate) => `${entity}|${predicate}`;
 var splitKey = (k) => {
@@ -35762,6 +36878,26 @@ function applyRecord(state3, rec) {
   state3.recordById.set(rec.recordId, rec);
   state3.records.push(rec);
   state3.lastSeq = Math.max(state3.lastSeq, rec.sequence);
+  const tp = rec.temporal;
+  if (tp && (tp.kind === "timeline_reset" || tp.kind === "loop_reset")) {
+    applyTemporalResetInPlace(state3, rec, tp);
+    applyRecordCoreFields(state3, rec);
+    return;
+  }
+  applyRecordCoreFields(state3, rec);
+  if (tp) {
+    applyTemporalNonReset(state3, rec, tp);
+  }
+  if (rec.kind === "time_advance" && state3.temporal?.activeExcursion) {
+    state3.temporal.activeExcursion.currentLocalTick = Math.max(
+      state3.temporal.activeExcursion.currentLocalTick,
+      rec.storyTime.lo
+    );
+  } else if ((rec.kind === "time_advance" || rec.kind === "initial_bootstrap") && rec.storyTime.lo >= state3.clock.lo) {
+    state3.clock = { ...rec.storyTime };
+  }
+}
+function applyRecordCoreFields(state3, rec) {
   const tick2 = rec.storyTime.lo;
   for (const d of rec.factsSetOrUnset) applyDelta(state3, d, rec, tick2);
   for (const occ of rec.occurrences || []) {
@@ -35803,9 +36939,631 @@ function applyRecord(state3, rec) {
   applyNames(state3.names, rec, tick2);
   for (const s of rec.enactedStepIds || []) if (!state3.enactedSteps.has(s)) state3.enactedSteps.set(s, rec.recordId);
   if (rec.kind === "scene_frame" && rec.frameId) state3.sceneFrame = { frameId: rec.frameId, since: tick2, recordId: rec.recordId };
-  if ((rec.kind === "time_advance" || rec.kind === "initial_bootstrap") && rec.storyTime.lo >= state3.clock.lo) {
-    state3.clock = { ...rec.storyTime };
+}
+function ensureTemporal(state3) {
+  if (!state3.temporal) state3.temporal = emptyTemporalState();
+  return state3.temporal;
+}
+function activeTimelineRecords(records) {
+  let active3 = [];
+  let saveAnchor = null;
+  for (const r of records) {
+    const tp = r.temporal;
+    if (tp?.kind === "save_anchor") {
+      saveAnchor = { id: tp.id || `anchor_${r.recordId}`, tick: tp.tick, seq: r.sequence };
+    } else if (tp && (tp.kind === "timeline_reset" || tp.kind === "loop_reset")) {
+      const tTick = tp.kind === "timeline_reset" ? tp.targetTick : tp.targetTick ?? saveAnchor?.tick ?? r.storyTime.lo;
+      const aSeq = tp.kind === "timeline_reset" ? tp.targetSeq : tp.anchorSeq ?? (saveAnchor && (!tp.anchorId || tp.anchorId === saveAnchor.id) ? saveAnchor.seq : void 0);
+      active3 = active3.filter((x) => {
+        if (x.storyTime.lo > tTick) return false;
+        if (aSeq !== void 0 && x.sequence > aSeq) return false;
+        return true;
+      });
+    }
+    active3.push(r);
   }
+  return active3;
+}
+function appendUniqueMemory(list2, entry2, fallbackTravelers) {
+  if (!entry2?.id || list2.some((m) => m.id === entry2.id)) return;
+  const copy = cloneTravelerMemoryEntry(entry2);
+  if (!copy.travelerEntityIds.length && fallbackTravelers.length) {
+    copy.travelerEntityIds = [...fallbackTravelers];
+  }
+  list2.push(copy);
+}
+function appendUniqueCorridor(list2, corridor) {
+  if (!corridor?.id || list2.some((c) => c.id === corridor.id)) return;
+  list2.push({ ...corridor, travelerEntityIds: [...corridor.travelerEntityIds] });
+}
+function mergeCarryBundleIntoTemporal(temporal, bundle, fallbackTravelers) {
+  if (!bundle) return;
+  for (const ent of bundle.entities || []) {
+    if (!ent?.entityId) continue;
+    temporal.travelerOverlays.set(
+      ent.entityId,
+      mergeTravelerCarryEntity(temporal.travelerOverlays.get(ent.entityId), ent)
+    );
+  }
+  for (const mem of bundle.memories || []) {
+    appendUniqueMemory(temporal.privateMemories, mem, fallbackTravelers);
+  }
+}
+function applyTemporalResetMeta(temporal, rec, payload2, abandonedState) {
+  const prevClock = Math.max(abandonedState.clock.lo, abandonedState.clock.hi);
+  if (payload2.kind === "timeline_reset") {
+    const targetTick2 = payload2.targetTick;
+    const anchorSeq2 = payload2.targetSeq;
+    const worldKey2 = payload2.worldKey || "main";
+    const travelerEntityIds2 = uniq((payload2.travelerEntityIds || []).filter(Boolean));
+    const events2 = payload2.archivedEvents ? payload2.archivedEvents.map(cloneGhostArchivedEvent) : collectArchivedEvents(abandonedState, targetTick2, prevClock, payload2.worldKey);
+    const conduitId = payload2.conduitId || `ghost_${rec.recordId}`;
+    if (!temporal.ghostConduits.some((g) => g.id === conduitId)) {
+      const conduit = {
+        id: conduitId,
+        kind: "ghost",
+        worldKey: worldKey2,
+        label: payload2.label || rec.summary || `Timeline rewind #${temporal.epoch + 1}`,
+        forkTick: targetTick2,
+        endTick: Math.max(targetTick2, prevClock),
+        travelerEntityIds: travelerEntityIds2,
+        summary: payload2.summary || rec.summary || "",
+        events: events2,
+        ...payload2.carryBundle ? { carryBundle: cloneTravelerCarryBundle(payload2.carryBundle) } : {}
+      };
+      temporal.ghostConduits.push(conduit);
+    }
+    temporal.epoch += 1;
+    temporal.lastResetTick = targetTick2;
+    temporal.lastResetSeq = rec.sequence;
+    temporal.activeExcursion = null;
+    mergeCarryBundleIntoTemporal(temporal, payload2.carryBundle, travelerEntityIds2);
+    appendUniqueCorridor(temporal.transitCorridors, {
+      id: payload2.corridorId || `corridor_${rec.recordId}`,
+      kind: "rewind",
+      worldKey: worldKey2,
+      fromTick: prevClock,
+      toTick: targetTick2,
+      fromConduitId: conduitId,
+      travelerEntityIds: travelerEntityIds2,
+      label: payload2.label || rec.summary || `Rewind #${temporal.epoch}`
+    });
+    return { targetTick: targetTick2, anchorSeq: anchorSeq2, travelerEntityIds: travelerEntityIds2 };
+  }
+  const anchor = temporal.saveAnchor;
+  const anchorId = payload2.anchorId || anchor?.id || "default_anchor";
+  const targetTick = payload2.targetTick ?? anchor?.tick ?? rec.storyTime.lo;
+  const anchorSeq = payload2.anchorSeq ?? (anchor && anchor.id === anchorId ? anchor.setAtSeq : void 0);
+  const worldKey = payload2.worldKey || anchor?.worldKey || "main";
+  const travelerEntityIds = uniq(
+    (payload2.travelerEntityIds?.length ? payload2.travelerEntityIds : anchor?.travelerEntityIds || []).filter(Boolean)
+  );
+  let nextAttempt = 1;
+  if (typeof payload2.attemptNo === "number" && Number.isFinite(payload2.attemptNo) && payload2.attemptNo >= 1) {
+    nextAttempt = Math.floor(payload2.attemptNo);
+  } else {
+    for (const s of temporal.trialStubs) {
+      if (s.anchorId === anchorId && s.attemptNo >= nextAttempt) {
+        nextAttempt = s.attemptNo + 1;
+      }
+    }
+  }
+  const events = payload2.archivedEvents ? payload2.archivedEvents.map(cloneGhostArchivedEvent) : collectArchivedEvents(abandonedState, targetTick, prevClock, payload2.worldKey || anchor?.worldKey);
+  const stubId = payload2.stubId || `trial_${anchorId}_${nextAttempt}_${rec.recordId}`;
+  const cause = payload2.cause || rec.summary || "";
+  const intelGained = payload2.intelGained || "";
+  if (!temporal.trialStubs.some((s) => s.id === stubId)) {
+    const stub = {
+      id: stubId,
+      worldKey,
+      anchorId,
+      attemptNo: nextAttempt,
+      anchorTick: targetTick,
+      endTick: Math.max(targetTick, prevClock),
+      cause,
+      intelGained,
+      travelerEntityIds,
+      events
+    };
+    temporal.trialStubs.push(stub);
+  }
+  temporal.epoch += 1;
+  temporal.lastResetTick = targetTick;
+  temporal.lastResetSeq = rec.sequence;
+  temporal.activeExcursion = null;
+  if (payload2.carryBundle) {
+    mergeCarryBundleIntoTemporal(temporal, payload2.carryBundle, travelerEntityIds);
+  } else if (travelerEntityIds.length && (intelGained || cause)) {
+    appendUniqueMemory(
+      temporal.privateMemories,
+      {
+        id: `mem_${stubId}`,
+        sourceKind: "trial",
+        sourceBranchId: stubId,
+        attemptNo: nextAttempt,
+        fromTick: targetTick,
+        toTick: Math.max(targetTick, prevClock),
+        summary: intelGained || cause,
+        ...cause ? { cause } : {},
+        ...intelGained ? { intelGained } : {},
+        travelerEntityIds: [...travelerEntityIds],
+        createdAtSeq: rec.sequence
+      },
+      travelerEntityIds
+    );
+  }
+  appendUniqueCorridor(temporal.transitCorridors, {
+    id: payload2.corridorId || `corridor_${rec.recordId}`,
+    kind: "rewind",
+    worldKey,
+    fromTick: prevClock,
+    toTick: targetTick,
+    fromConduitId: stubId,
+    travelerEntityIds,
+    label: payload2.label || `Loop #${nextAttempt}: ${cause || rec.summary || "reset"}`
+  });
+  return { targetTick, anchorSeq, travelerEntityIds };
+}
+function pruneWorldStateToTarget(state3, targetTick, anchorSeq, currentResetRec, travelerEntityIds) {
+  const isAfter = (entryTick, entrySeq, recordId) => {
+    const rec = recordId ? state3.recordById.get(recordId) : void 0;
+    const t2 = entryTick !== void 0 ? entryTick : rec?.storyTime.lo;
+    const s = entrySeq !== void 0 ? entrySeq : rec?.sequence;
+    if (t2 !== void 0 && t2 > targetTick) return true;
+    if (anchorSeq !== void 0 && s !== void 0 && s > anchorSeq) return true;
+    return false;
+  };
+  const survivingPrefix = activeTimelineRecords(state3.records).filter((r) => r.recordId !== currentResetRec.recordId);
+  for (const map of [state3.facts, state3.idleChanges]) {
+    for (const [k, list2] of [...map.entries()]) {
+      const kept = list2.filter((tr4) => !isAfter(tr4.tick, tr4.seq, tr4.recordId));
+      if (kept.length) map.set(k, kept);
+      else map.delete(k);
+    }
+  }
+  for (const [occId, occ] of [...state3.occurrences.entries()]) {
+    if (isAfter(occ.time.lo, occ.seq, occ.recordId)) state3.occurrences.delete(occId);
+  }
+  const prunedDispositions = /* @__PURE__ */ new Set();
+  for (const [evId, d] of [...state3.dispositions.entries()]) {
+    if (isAfter(d.tick, d.seq, d.recordId)) {
+      state3.dispositions.delete(evId);
+      prunedDispositions.add(evId);
+    }
+  }
+  if (prunedDispositions.size) {
+    for (const r of survivingPrefix) {
+      if (!r.packEventId || !r.disposition || !prunedDispositions.has(r.packEventId)) continue;
+      if (r.override || !state3.dispositions.has(r.packEventId)) {
+        state3.dispositions.set(r.packEventId, {
+          disposition: r.disposition,
+          recordId: r.recordId,
+          occurrenceId: r.eventOccurrenceIds[0],
+          tick: r.storyTime.lo,
+          reason: r.dispositionReason,
+          seq: r.sequence
+        });
+      }
+    }
+  }
+  const prunedDeclines = /* @__PURE__ */ new Set();
+  for (const [evId, recId] of [...state3.declines.entries()]) {
+    if (isAfter(void 0, void 0, recId)) {
+      state3.declines.delete(evId);
+      prunedDeclines.add(evId);
+    }
+  }
+  if (prunedDeclines.size) {
+    for (const r of survivingPrefix) {
+      if (r.kind === "participation_decline" && r.declinedEventId && prunedDeclines.has(r.declinedEventId)) {
+        state3.declines.set(r.declinedEventId, r.recordId);
+      }
+    }
+  }
+  state3.engagements = state3.engagements.filter((e) => !isAfter(e.tick, e.seq, e.recordId));
+  state3.contacts = state3.contacts.filter((c) => !isAfter(c.tick, c.seq, c.recordId));
+  state3.ties = state3.ties.filter((t2) => !isAfter(t2.tick, t2.seq, t2.recordId));
+  state3.relations = state3.relations.filter((r) => !isAfter(r.tick, r.seq, r.recordId));
+  state3.identityLinks = state3.identityLinks.filter((l) => !isAfter(l.tick, l.seq, l.recordId));
+  if (state3.causalErosions.size) {
+    state3.causalErosions.clear();
+    for (const r of survivingPrefix) {
+      for (const ce of r.causalErosions || []) applyCausalErosionChange(state3.causalErosions, ce, r.sequence);
+    }
+  }
+  for (const [orgId, list2] of [...state3.orgGrowth.entries()]) {
+    const kept = list2.filter((e) => !isAfter(e.tick, e.seq, e.recordId));
+    if (kept.length) state3.orgGrowth.set(orgId, kept);
+    else state3.orgGrowth.delete(orgId);
+  }
+  state3.combat.links = state3.combat.links.filter((x) => !isAfter(x.tick, x.seq, x.recordId));
+  state3.combat.statuses = state3.combat.statuses.filter((x) => !isAfter(x.tick, x.seq, x.recordId));
+  state3.combat.styles = state3.combat.styles.filter((x) => !isAfter(x.tick, x.seq, x.recordId));
+  state3.combat.fights = state3.combat.fights.filter((x) => !isAfter(x.tick, x.seq, x.recordId));
+  state3.combat.witnessed = state3.combat.witnessed.filter((x) => !isAfter(x.tick, x.seq, x.recordId));
+  state3.hostility.grudges = state3.hostility.grudges.filter((g) => !isAfter(g.tick, g.seq, g.recordId));
+  state3.hostility.dangers = state3.hostility.dangers.filter((d) => !isAfter(d.tick, d.seq, d.recordId));
+  state3.names = state3.names.filter((n) => !isAfter(n.tick, n.seq, n.recordId));
+  const prunedSteps = /* @__PURE__ */ new Set();
+  for (const [stepId, recId] of [...state3.enactedSteps.entries()]) {
+    if (isAfter(void 0, void 0, recId)) {
+      state3.enactedSteps.delete(stepId);
+      prunedSteps.add(stepId);
+    }
+  }
+  if (prunedSteps.size) {
+    for (const r of survivingPrefix) {
+      for (const s of r.enactedStepIds || []) {
+        if (prunedSteps.has(s) && !state3.enactedSteps.has(s)) state3.enactedSteps.set(s, r.recordId);
+      }
+    }
+  }
+  const travelerSet = new Set(travelerEntityIds);
+  const keptTravelerEntities = /* @__PURE__ */ new Map();
+  for (const [id2, re] of state3.runtimeEntities) {
+    if (travelerSet.has(id2)) keptTravelerEntities.set(id2, re);
+  }
+  const rebuiltEntities = /* @__PURE__ */ new Map();
+  for (const r of survivingPrefix) {
+    for (const re of r.runtimeEntities || []) {
+      if (!rebuiltEntities.has(re.id) || r.kind === "persona_seed") {
+        rebuiltEntities.set(re.id, { ...re, recordId: r.recordId });
+      }
+    }
+    for (const rn of r.renames || []) {
+      const cur = rebuiltEntities.get(rn.id);
+      if (cur && cur.name !== rn.name) {
+        rebuiltEntities.set(rn.id, {
+          ...cur,
+          name: rn.name,
+          aliases: [.../* @__PURE__ */ new Set([...cur.aliases || [], cur.name])].filter((x) => x !== rn.name)
+        });
+      }
+    }
+  }
+  for (const [id2, re] of keptTravelerEntities) {
+    if (!rebuiltEntities.has(id2)) rebuiltEntities.set(id2, re);
+  }
+  state3.runtimeEntities = rebuiltEntities;
+  if (state3.sceneFrame && isAfter(state3.sceneFrame.since, void 0, state3.sceneFrame.recordId)) {
+    let restored = null;
+    for (const r of survivingPrefix) {
+      if (r.kind === "scene_frame" && r.frameId) {
+        restored = { frameId: r.frameId, since: r.storyTime.lo, recordId: r.recordId };
+      }
+    }
+    state3.sceneFrame = restored;
+  }
+  state3.clock = { lo: targetTick, hi: targetTick, precision: "minute" };
+}
+function applyTemporalResetInPlace(state3, rec, payload2) {
+  const temporal = ensureTemporal(state3);
+  const { targetTick, anchorSeq, travelerEntityIds } = applyTemporalResetMeta(temporal, rec, payload2, state3);
+  pruneWorldStateToTarget(state3, targetTick, anchorSeq, rec, travelerEntityIds);
+}
+function applyTemporalNonReset(state3, rec, payload2) {
+  const temporal = ensureTemporal(state3);
+  if (payload2.kind === "save_anchor") {
+    temporal.saveAnchor = {
+      id: payload2.id || `anchor_${rec.recordId}`,
+      worldKey: payload2.worldKey || "main",
+      tick: payload2.tick,
+      label: payload2.label || rec.summary || "",
+      anchorMessageId: payload2.anchorMessageId ?? null,
+      travelerEntityIds: uniq((payload2.travelerEntityIds || []).filter(Boolean)),
+      setAtSeq: rec.sequence
+    };
+    return;
+  }
+  if (payload2.kind === "excursion_enter") {
+    const worldKey = payload2.worldKey || "main";
+    const departTick = payload2.departTick ?? state3.clock.lo;
+    const targetTick = payload2.targetTick;
+    const travelerEntityIds = uniq((payload2.travelerEntityIds || []).filter(Boolean));
+    const excursionId = payload2.id || `exc_${rec.recordId}`;
+    const carryBundle = payload2.carryBundle ? cloneTravelerCarryBundle(payload2.carryBundle) : { travelerEntityIds: [...travelerEntityIds], carriedFromTick: departTick, entities: [], memories: [] };
+    temporal.activeExcursion = {
+      id: excursionId,
+      worldKey,
+      departTick,
+      targetTick,
+      currentLocalTick: targetTick,
+      label: payload2.label || rec.summary || "",
+      travelerEntityIds,
+      carryBundle
+    };
+    mergeCarryBundleIntoTemporal(temporal, carryBundle, travelerEntityIds);
+    const existingIdx = temporal.ghostConduits.findIndex((g) => g.id === excursionId);
+    const activeConduit = {
+      id: excursionId,
+      kind: "excursion",
+      worldKey,
+      label: payload2.label || rec.summary || "Excursion",
+      forkTick: departTick,
+      targetTick,
+      endTick: targetTick,
+      travelerEntityIds,
+      summary: payload2.summary || rec.summary || "",
+      events: [],
+      carryBundle: cloneTravelerCarryBundle(carryBundle),
+      active: true
+    };
+    if (existingIdx >= 0) temporal.ghostConduits[existingIdx] = activeConduit;
+    else temporal.ghostConduits.push(activeConduit);
+    appendUniqueCorridor(temporal.transitCorridors, {
+      id: payload2.corridorId || `corridor_${rec.recordId}`,
+      kind: "excursion",
+      worldKey,
+      fromTick: departTick,
+      toTick: targetTick,
+      toConduitId: excursionId,
+      travelerEntityIds,
+      label: payload2.label || rec.summary || "Excursion depart"
+    });
+    return;
+  }
+  if (payload2.kind === "excursion_exit") {
+    const active3 = temporal.activeExcursion;
+    const excursionId = payload2.excursionId || active3?.id || `exc_${rec.recordId}`;
+    const worldKey = payload2.worldKey || active3?.worldKey || "main";
+    const departTick = active3?.departTick ?? rec.storyTime.lo;
+    const targetTick = active3?.targetTick ?? rec.storyTime.lo;
+    const endLocalTick = payload2.endLocalTick ?? active3?.currentLocalTick ?? targetTick;
+    const returnTick = payload2.returnTick ?? departTick;
+    const travelerEntityIds = uniq(
+      (payload2.travelerEntityIds?.length ? payload2.travelerEntityIds : active3?.travelerEntityIds || []).filter(Boolean)
+    );
+    let enterSeq;
+    for (let i = state3.records.length - 1; i >= 0; i--) {
+      const r = state3.records[i];
+      if (r.temporal?.kind === "excursion_enter" && (r.temporal.id || `exc_${r.recordId}`) === excursionId) {
+        enterSeq = r.sequence;
+        break;
+      }
+    }
+    const loTick = Math.min(targetTick, endLocalTick);
+    const hiTick = Math.max(targetTick, endLocalTick);
+    const events = payload2.archivedEvents ? payload2.archivedEvents.map(cloneGhostArchivedEvent) : collectArchivedEvents(state3, loTick - 1, hiTick, payload2.worldKey || active3?.worldKey, enterSeq);
+    const effectiveBundle = payload2.carryBundle ? cloneTravelerCarryBundle(payload2.carryBundle) : active3?.carryBundle ? cloneTravelerCarryBundle(active3.carryBundle) : void 0;
+    const archived = {
+      id: excursionId,
+      kind: "excursion",
+      worldKey,
+      label: payload2.label || active3?.label || rec.summary || "Excursion",
+      forkTick: departTick,
+      targetTick,
+      endTick: endLocalTick,
+      returnTick,
+      travelerEntityIds,
+      summary: payload2.summary || rec.summary || "",
+      events,
+      ...effectiveBundle ? { carryBundle: effectiveBundle } : {},
+      active: false
+    };
+    const idx = temporal.ghostConduits.findIndex((g) => g.id === excursionId);
+    if (idx >= 0) temporal.ghostConduits[idx] = archived;
+    else temporal.ghostConduits.push(archived);
+    if (payload2.carryBundle) {
+      mergeCarryBundleIntoTemporal(temporal, payload2.carryBundle, travelerEntityIds);
+    }
+    temporal.activeExcursion = null;
+    appendUniqueCorridor(temporal.transitCorridors, {
+      id: payload2.corridorId || `corridor_${rec.recordId}`,
+      kind: "excursion",
+      worldKey,
+      fromTick: endLocalTick,
+      toTick: returnTick,
+      fromConduitId: excursionId,
+      travelerEntityIds,
+      label: payload2.label || `Return: ${archived.label}`
+    });
+    if (returnTick > state3.clock.lo) {
+      state3.clock = { lo: returnTick, hi: returnTick, precision: "minute" };
+    }
+    return;
+  }
+  if (payload2.kind === "future_jump") {
+    const worldKey = payload2.worldKey || "main";
+    const fromTick2 = payload2.fromTick ?? state3.clock.lo;
+    const toTick2 = payload2.toTick;
+    const travelerEntityIds = uniq((payload2.travelerEntityIds || []).filter(Boolean));
+    const segId = payload2.id || `fog_${rec.recordId}`;
+    if (!temporal.fogSegments.some((f) => f.id === segId)) {
+      temporal.fogSegments.push({
+        id: segId,
+        worldKey,
+        fromTick: fromTick2,
+        toTick: toTick2,
+        travelerEntityIds,
+        ...payload2.summary ? { summary: payload2.summary } : {},
+        revealedIds: []
+      });
+    }
+    appendUniqueCorridor(temporal.transitCorridors, {
+      id: payload2.corridorId || `corridor_${rec.recordId}`,
+      kind: "future_jump",
+      worldKey,
+      fromTick: fromTick2,
+      toTick: toTick2,
+      toConduitId: segId,
+      travelerEntityIds,
+      label: payload2.label || rec.summary || "Future jump"
+    });
+    if (payload2.carryBundle) {
+      mergeCarryBundleIntoTemporal(temporal, payload2.carryBundle, travelerEntityIds);
+    }
+    if (toTick2 > state3.clock.lo) {
+      state3.clock = { lo: toTick2, hi: toTick2, precision: "minute" };
+    }
+    return;
+  }
+  if (payload2.kind === "fog_reveal") {
+    const targets = temporal.fogSegments.filter((seg) => {
+      if (payload2.segmentId) return seg.id === payload2.segmentId;
+      if (payload2.worldKey) return seg.worldKey === payload2.worldKey;
+      return true;
+    });
+    const toAdd = (payload2.revealedIds || []).filter(Boolean);
+    for (const seg of targets) {
+      if (toAdd.length) {
+        seg.revealedIds = uniq([...seg.revealedIds, ...toAdd]);
+      }
+      if (payload2.allRevealed === true) {
+        seg.allRevealed = true;
+      }
+      if (payload2.summary !== void 0) {
+        seg.summary = payload2.summary;
+      }
+    }
+  }
+}
+function cloneFactValue(v) {
+  return Array.isArray(v) ? [...v] : v;
+}
+function cloneTransitionsMap(src) {
+  const out = /* @__PURE__ */ new Map();
+  for (const [k, list2] of src) {
+    out.set(
+      k,
+      list2.map((t2) => ({
+        ...t2,
+        ...t2.value !== void 0 ? { value: cloneFactValue(t2.value) } : {},
+        ...t2.change ? { change: { op: t2.change.op, value: cloneFactValue(t2.change.value) } } : {}
+      }))
+    );
+  }
+  return out;
+}
+function cloneWorldState(s) {
+  const occurrences = /* @__PURE__ */ new Map();
+  for (const [id2, o] of s.occurrences) {
+    occurrences.set(id2, {
+      ...o,
+      actors: [...o.actors],
+      affected: [...o.affected],
+      locations: [...o.locations],
+      time: { ...o.time },
+      outcome: o.outcome.map((d) => ({ ...d, ..."value" in d ? { value: cloneFactValue(d.value) } : {} })),
+      causes: [...o.causes],
+      refPhrases: [...o.refPhrases],
+      ...o.linkedFrom ? { linkedFrom: [...o.linkedFrom] } : {},
+      visibility: { mode: o.visibility.mode, knower_ids: [...o.visibility.knower_ids] },
+      sourceMessageIds: [...o.sourceMessageIds]
+    });
+  }
+  const dispositions = /* @__PURE__ */ new Map();
+  for (const [id2, d] of s.dispositions) dispositions.set(id2, { ...d });
+  const causalErosions = /* @__PURE__ */ new Map();
+  for (const [id2, ce] of s.causalErosions) {
+    causalErosions.set(id2, {
+      ...ce,
+      ...ce.semantic ? { semantic: { ...ce.semantic, citedOccurrenceIds: [...ce.semantic.citedOccurrenceIds] } } : {}
+    });
+  }
+  const orgGrowth = /* @__PURE__ */ new Map();
+  for (const [id2, list2] of s.orgGrowth) {
+    orgGrowth.set(
+      id2,
+      list2.map((e) => ({ ...e, ...e.territoryIds ? { territoryIds: [...e.territoryIds] } : {} }))
+    );
+  }
+  const runtimeEntities = /* @__PURE__ */ new Map();
+  for (const [id2, re] of s.runtimeEntities) {
+    runtimeEntities.set(id2, { ...re, aliases: [...re.aliases] });
+  }
+  const clonedTemporal = cloneTemporalState(s.temporal);
+  return {
+    packHash: s.packHash,
+    facts: cloneTransitionsMap(s.facts),
+    idleChanges: cloneTransitionsMap(s.idleChanges),
+    occurrences,
+    dispositions,
+    declines: new Map(s.declines),
+    engagements: s.engagements.map((e) => ({
+      ...e,
+      ...e.linkedEvents ? { linkedEvents: [...e.linkedEvents] } : {},
+      ...e.linkedEntities ? { linkedEntities: [...e.linkedEntities] } : {},
+      ...e.linkedSideLines ? { linkedSideLines: [...e.linkedSideLines] } : {}
+    })),
+    contacts: s.contacts.map((c) => ({ ...c, actors: [...c.actors] })),
+    ties: s.ties.map((t2) => ({ ...t2 })),
+    relations: s.relations.map((r) => ({
+      ...r,
+      people: [r.people[0], r.people[1]],
+      views: r.views.map((v) => ({
+        ...v,
+        ...v.address ? { address: v.address.map((a) => ({ ...a })) } : {}
+      }))
+    })),
+    identityLinks: s.identityLinks.map((l) => ({
+      ...l,
+      ...l.addKnowers ? { addKnowers: [...l.addKnowers] } : {},
+      ...l.removeKnowers ? { removeKnowers: [...l.removeKnowers] } : {}
+    })),
+    causalErosions,
+    orgGrowth,
+    combat: {
+      links: s.combat.links.map((x) => ({ ...x })),
+      statuses: s.combat.statuses.map((x) => ({ ...x })),
+      styles: s.combat.styles.map((x) => ({ ...x, style: { ...x.style } })),
+      fights: s.combat.fights.map((x) => ({
+        ...x,
+        participants: [...x.participants],
+        ...x.things ? { things: x.things.map((th) => ({ ...th })) } : {},
+        ...x.ended ? { ended: [...x.ended] } : {}
+      })),
+      witnessed: s.combat.witnessed.map((x) => ({ ...x, who: [...x.who] }))
+    },
+    hostility: {
+      grudges: s.hostility.grudges.map((g) => ({ ...g })),
+      dangers: s.hostility.dangers.map((d) => ({ ...d }))
+    },
+    runtimeEntities,
+    names: s.names.map((n) => ({ ...n })),
+    enactedSteps: new Map(s.enactedSteps),
+    clock: { ...s.clock },
+    sceneFrame: s.sceneFrame ? { ...s.sceneFrame } : null,
+    told: new Map(s.told),
+    eventEnds: new Map(s.eventEnds),
+    records: [...s.records],
+    recordById: new Map(s.recordById),
+    lastSeq: s.lastSeq,
+    ...clonedTemporal ? { temporal: clonedTemporal } : {}
+  };
+}
+function mergePreservedTemporalIntoBase(baseState, priorTemporal, resetRecord, abandonedState) {
+  const next = cloneWorldState(baseState);
+  const temporal = cloneTemporalState(priorTemporal ?? abandonedState?.temporal ?? baseState.temporal) ?? emptyTemporalState();
+  next.temporal = temporal;
+  if (abandonedState) {
+    next.records = [...abandonedState.records];
+    next.recordById = new Map(abandonedState.recordById);
+    next.lastSeq = Math.max(next.lastSeq, abandonedState.lastSeq);
+  }
+  if (!next.recordById.has(resetRecord.recordId)) {
+    next.recordById.set(resetRecord.recordId, resetRecord);
+    next.records.push(resetRecord);
+  }
+  next.lastSeq = Math.max(next.lastSeq, resetRecord.sequence);
+  const tp = resetRecord.temporal;
+  if (tp && (tp.kind === "timeline_reset" || tp.kind === "loop_reset")) {
+    const sourceForArchive = abandonedState ?? next;
+    const { targetTick, travelerEntityIds } = applyTemporalResetMeta(temporal, resetRecord, tp, sourceForArchive);
+    if (abandonedState) {
+      for (const tid of travelerEntityIds) {
+        if (!next.runtimeEntities.has(tid) && abandonedState.runtimeEntities.has(tid)) {
+          const re = abandonedState.runtimeEntities.get(tid);
+          next.runtimeEntities.set(tid, { ...re, aliases: [...re.aliases] });
+        }
+      }
+    }
+    next.clock = { lo: targetTick, hi: targetTick, precision: "minute" };
+    applyRecordCoreFields(next, resetRecord);
+  } else {
+    applyRecordCoreFields(next, resetRecord);
+    if (tp) applyTemporalNonReset(next, resetRecord, tp);
+  }
+  return next;
 }
 function applyCausalErosionChange(map, ce, seq) {
   if (!ce?.eventId) return;
@@ -36019,7 +37777,7 @@ function escapeRegExp(s) {
 function entityKind(pack2, state3, id2) {
   return pack2.entities.get(id2)?.kind ?? state3.runtimeEntities?.get(id2)?.kind ?? "other";
 }
-function entityDisplayName(pack2, state3, id2) {
+function entityDisplayName2(pack2, state3, id2) {
   return pack2.entities.get(id2)?.name ?? state3.runtimeEntities?.get(id2)?.name ?? id2;
 }
 function entityAllNames(pack2, state3, id2) {
@@ -36344,8 +38102,8 @@ function evaluateLayer1(pack2, state3, ev, checkTick) {
   };
 }
 function formatClusterHit(pack2, state3, primary, viaMember, detail) {
-  const pName = entityDisplayName(pack2, state3, primary);
-  const via = viaMember && viaMember !== primary ? `\uFF08\u540C\u8EAB\u9A6C\u7532 ${entityDisplayName(pack2, state3, viaMember)}\uFF09` : "";
+  const pName = entityDisplayName2(pack2, state3, primary);
+  const via = viaMember && viaMember !== primary ? `\uFF08\u540C\u8EAB\u9A6C\u7532 ${entityDisplayName2(pack2, state3, viaMember)}\uFF09` : "";
   return `${pName}${via}${detail ? `[${detail}]` : ""}`;
 }
 function cloneSemantic(sem) {
@@ -37121,6 +38879,7 @@ function stateHash(s) {
     facts.push([k, last2 ? last2.op === "set" ? last2.value : null : null]);
   }
   facts.sort((a, b) => a[0] < b[0] ? -1 : 1);
+  const ttSig = temporalStateSignature(s.temporal);
   return hashObject({
     facts,
     d: [...s.dispositions].map(([k, v]) => [k, v.disposition]).sort(),
@@ -37171,7 +38930,9 @@ function stateHash(s) {
           ...e.territoryIds?.length ? [[...e.territoryIds].sort()] : []
         ])
       ])
-    } : {}
+    } : {},
+    // M28 temporal state: only hashed when non-empty (zero stateHash drift on non-time-travel / legacy saves)
+    ...ttSig ? { tt: ttSig } : {}
   });
 }
 function entryIdentity(e) {
@@ -37244,7 +39005,37 @@ function validateDependencies(interp, entries, uptoIndex, priorById) {
   }
   return reasons;
 }
-function validateAgainstPrefix(interp, state3, pack2, entries, uptoIndex, priorById) {
+function isTemporalResetDraft(r) {
+  return r.kind === "timeline_reset" || r.kind === "loop_reset" || r.temporal?.kind === "timeline_reset" || r.temporal?.kind === "loop_reset";
+}
+function isBackwardClockAllowedDraft(r) {
+  return isTemporalResetDraft(r) || r.kind === "excursion_enter" || r.temporal?.kind === "excursion_enter";
+}
+function hasTrailingManualTemporalTransit(state3) {
+  for (let k = state3.records.length - 1; k >= 0; k--) {
+    const r = state3.records[k];
+    if (r.commitId !== "manual") break;
+    if (isBackwardClockAllowedDraft(r)) return true;
+  }
+  return false;
+}
+function resolveResetAnchorMessageId(rec, currentState) {
+  const tp = rec.temporal;
+  if (!tp) return void 0;
+  if (tp.kind === "timeline_reset") {
+    return tp.anchorMessageId;
+  }
+  if (tp.kind === "loop_reset") {
+    const explicit = tp.anchorMessageId;
+    if (explicit !== void 0) return explicit;
+    const anchor = currentState.temporal?.saveAnchor;
+    if (anchor && (!tp.anchorId || anchor.id === tp.anchorId)) {
+      return anchor.anchorMessageId;
+    }
+  }
+  return void 0;
+}
+function validateAgainstPrefix(interp, state3, pack2, entries, uptoIndex, priorById, allowBackwardClock) {
   const reasons = validateDependencies(interp, entries, uptoIndex, priorById);
   const now = state3.clock.lo;
   for (const c of interp.stateClaims) {
@@ -37267,7 +39058,12 @@ function validateAgainstPrefix(interp, state3, pack2, entries, uptoIndex, priorB
     const v = triLabel(evalCondition(ev.canonical_preconditions, state3, pack2, { tick: tick2 }));
     if (v !== b.precondition) reasons.push(`offscreen adjudication of ${b.eventId} assumed preconditions ${b.precondition} but they are now ${v}`);
   }
-  if (interp.sceneEnd && !interp.flashback && interp.sceneEnd.hi < now) reasons.push("scene ends before the current committed story time");
+  const bypassBackwardClock = Boolean(
+    allowBackwardClock || state3.temporal?.activeExcursion || interp.records.some(isBackwardClockAllowedDraft) || hasTrailingManualTemporalTransit(state3)
+  );
+  if (interp.sceneEnd && !interp.flashback && !bypassBackwardClock && interp.sceneEnd.hi < now) {
+    reasons.push("scene ends before the current committed story time");
+  }
   return reasons;
 }
 function draftToRecord(d, seq, branchId, commitId) {
@@ -37276,25 +39072,117 @@ function draftToRecord(d, seq, branchId, commitId) {
 function replay(input2) {
   const { pack: pack2, branchId, bootstrap, entries, store } = input2;
   const skippedIds = input2.skipMessageIds ? input2.skipMessageIds instanceof Set ? input2.skipMessageIds : new Set(input2.skipMessageIds) : null;
-  const state3 = emptyState(pack2);
+  const manual3 = input2.manual || [];
+  let hasTemporalReset = bootstrap.some(isTemporalResetDraft) || manual3.some((m) => isTemporalResetDraft(m.record));
+  if (!hasTemporalReset) {
+    for (const e of entries) {
+      if (e.role === "system" || skippedIds && skippedIds.has(e.messageId)) continue;
+      const cands = interpretationsFor(store, baseKey(e));
+      if (cands.some((c) => c.records.some(isTemporalResetDraft))) {
+        hasTemporalReset = true;
+        break;
+      }
+    }
+  }
+  let state3 = emptyState(pack2);
   let seq = 0;
   const ledger = [];
-  for (const b of bootstrap) {
-    const rec = draftToRecord(b, ++seq, branchId, "bootstrap");
-    applyRecord(state3, rec);
-    ledger.push(rec);
-  }
-  const manual3 = input2.manual || [];
-  const present = new Set(entries.filter((e) => e.role !== "system").map((e) => e.messageId));
-  const applyManual = (pred) => {
-    for (const m of manual3) if (pred(m)) {
-      const rec = draftToRecord(m.record, ++seq, branchId, "manual");
-      applyRecord(state3, rec);
-      ledger.push(rec);
+  const prefixStateByMsgId = hasTemporalReset ? /* @__PURE__ */ new Map() : null;
+  const prefixMsgIndexById = hasTemporalReset ? /* @__PURE__ */ new Map() : null;
+  const msgEndMeta = hasTemporalReset ? [] : null;
+  let bootstrapSnapshot = null;
+  let hasEpochBarrier = false;
+  let activeEpochStartIndex = 0;
+  let excludedMessageIds = null;
+  const markExcludedRange = (fromExclusiveIdx, toInclusiveIdx) => {
+    if (toInclusiveIdx < 0) return;
+    const start2 = Math.max(0, fromExclusiveIdx + 1);
+    const end = Math.min(entries.length - 1, toInclusiveIdx);
+    if (start2 > end) return;
+    if (!excludedMessageIds) excludedMessageIds = /* @__PURE__ */ new Set();
+    for (let k = start2; k <= end; k++) {
+      excludedMessageIds.add(entries[k].messageId);
     }
   };
+  const commitRecord = (rec, currentMsgIdx, isManualAfterEntry = false) => {
+    if (state3.recordById.has(rec.recordId)) {
+      ledger.push(rec);
+      return;
+    }
+    const tp = rec.temporal;
+    if (tp && (tp.kind === "timeline_reset" || tp.kind === "loop_reset")) {
+      const preResetClock = state3.clock.lo;
+      const anchorMessageId = resolveResetAnchorMessageId(rec, state3);
+      const anchorSeq = tp.kind === "timeline_reset" ? tp.targetSeq : tp.anchorSeq ?? (state3.temporal?.saveAnchor && (!tp.anchorId || state3.temporal.saveAnchor.id === tp.anchorId) ? state3.temporal.saveAnchor.setAtSeq : void 0);
+      const targetTickHint = tp.kind === "timeline_reset" ? tp.targetTick : tp.targetTick ?? state3.temporal?.saveAnchor?.tick ?? rec.storyTime.lo;
+      let baseSnapshot;
+      let anchorMsgIdx;
+      if (typeof anchorMessageId === "string" && anchorMessageId.length > 0 && prefixStateByMsgId && prefixMsgIndexById) {
+        const snap = prefixStateByMsgId.get(anchorMessageId);
+        const idx = prefixMsgIndexById.get(anchorMessageId);
+        if (snap && idx !== void 0) {
+          baseSnapshot = snap;
+          anchorMsgIdx = idx;
+        } else if (currentMsgIdx >= 0 && entries[currentMsgIdx]?.messageId === anchorMessageId) {
+          baseSnapshot = state3;
+          anchorMsgIdx = currentMsgIdx;
+        }
+      } else if (anchorMessageId === null && bootstrapSnapshot && (tp.kind === "loop_reset" || targetTickHint <= bootstrapSnapshot.clock.lo)) {
+        baseSnapshot = bootstrapSnapshot;
+        anchorMsgIdx = -1;
+      }
+      if (baseSnapshot && anchorMsgIdx !== void 0) {
+        state3 = mergePreservedTemporalIntoBase(baseSnapshot, state3.temporal, rec, state3);
+        markExcludedRange(anchorMsgIdx, currentMsgIdx);
+      } else {
+        applyRecord(state3, rec);
+        if (currentMsgIdx >= 0 && msgEndMeta) {
+          const postResetTick = state3.clock.lo;
+          for (let k = 0; k <= currentMsgIdx && k < entries.length; k++) {
+            const meta = msgEndMeta[k];
+            if (meta && (meta.tick > postResetTick || anchorSeq !== void 0 && meta.seq > anchorSeq)) {
+              if (!excludedMessageIds) excludedMessageIds = /* @__PURE__ */ new Set();
+              excludedMessageIds.add(entries[k].messageId);
+            }
+          }
+          if (isManualAfterEntry && postResetTick < preResetClock && currentMsgIdx < entries.length) {
+            if (!excludedMessageIds) excludedMessageIds = /* @__PURE__ */ new Set();
+            excludedMessageIds.add(entries[currentMsgIdx].messageId);
+          }
+        }
+      }
+      if (currentMsgIdx >= 0) {
+        hasEpochBarrier = true;
+        activeEpochStartIndex = currentMsgIdx;
+      }
+      ledger.push(rec);
+      return;
+    }
+    applyRecord(state3, rec);
+    ledger.push(rec);
+  };
+  for (const b of bootstrap) {
+    const rec = draftToRecord(b, ++seq, branchId, "bootstrap");
+    commitRecord(rec, -1, false);
+  }
+  const present = new Set(entries.filter((e) => e.role !== "system").map((e) => e.messageId));
+  const applyManual = (pred, currentMsgIdx, anchorEntry) => {
+    let hadTemporalTransit = false;
+    for (const m of manual3) if (pred(m)) {
+      const rec = draftToRecord(m.record, ++seq, branchId, "manual");
+      if (anchorEntry && !rec.sourceRefs.length && isTemporalResetDraft(rec)) {
+        rec.sourceRefs = [{ messageId: anchorEntry.messageId, variantId: anchorEntry.variantId, contentHash: anchorEntry.contentHash, spans: [] }];
+      }
+      if (isBackwardClockAllowedDraft(rec)) hadTemporalTransit = true;
+      commitRecord(rec, currentMsgIdx, Boolean(anchorEntry));
+    }
+    return hadTemporalTransit;
+  };
   const matchesManualAnchor = (m, e) => m.afterMessageId === e.messageId && (m.afterVariantId === void 0 || m.afterVariantId === e.variantId) && (m.afterContentHash === void 0 || m.afterContentHash === e.contentHash);
-  applyManual((m) => m.afterMessageId === null);
+  let prevHadTemporalTransit = applyManual((m) => m.afterMessageId === null, -1);
+  if (hasTemporalReset) {
+    bootstrapSnapshot = cloneWorldState(state3);
+  }
   const prefixHashes = fingerprintPrefix(entries);
   const stateHashes = [];
   const applied = [];
@@ -37305,7 +39193,16 @@ function replay(input2) {
     stateHashes.push(sh);
     if (e.role === "system" || skippedIds && skippedIds.has(e.messageId)) {
       if (e.role !== "system") {
-        applyManual((m) => matchesManualAnchor(m, e));
+        if (msgEndMeta) msgEndMeta[i] = { tick: state3.clock.lo, seq };
+        const manualTransit2 = applyManual((m) => matchesManualAnchor(m, e), i, e);
+        if (manualTransit2) prevHadTemporalTransit = true;
+        if (msgEndMeta && !manualTransit2) msgEndMeta[i] = { tick: state3.clock.lo, seq };
+      } else if (msgEndMeta) {
+        msgEndMeta[i] = { tick: state3.clock.lo, seq };
+      }
+      if (prefixStateByMsgId && prefixMsgIndexById) {
+        prefixStateByMsgId.set(e.messageId, cloneWorldState(state3));
+        prefixMsgIndexById.set(e.messageId, i);
       }
       seenById.set(e.messageId, e);
       continue;
@@ -37323,7 +39220,7 @@ function replay(input2) {
       const reasons = [];
       for (const c of cands) {
         if (c.conflict) continue;
-        const r = validateAgainstPrefix(c, state3, pack2, entries, i, seenById);
+        const r = validateAgainstPrefix(c, state3, pack2, entries, i, seenById, prevHadTemporalTransit);
         if (!scopeHolds(state3, c)) r.push("references entities whose history changed earlier in the transcript");
         if (!r.length) {
           chosen = c;
@@ -37336,16 +39233,25 @@ function replay(input2) {
     for (const d of chosen.records) {
       const rec = draftToRecord(d, ++seq, branchId, chosen.commitId);
       rec.sourceRefs = rec.sourceRefs.length ? rec.sourceRefs : [{ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, spans: [] }];
-      applyRecord(state3, rec);
-      ledger.push(rec);
+      commitRecord(rec, i, false);
     }
     if (chosen.role === "gm" && !chosen.basisScope) chosen.basisScope = scopeOf(state3, chosen);
     for (const x of interpretationEntities(chosen)) state3.told.set(x, quickHash((state3.told.get(x) || "") + "\n" + e.contentHash));
     applied.push({ index: i, key: key2, interp: chosen });
-    applyManual((m) => matchesManualAnchor(m, e));
+    if (msgEndMeta) msgEndMeta[i] = { tick: state3.clock.lo, seq };
+    const manualTransit = applyManual((m) => matchesManualAnchor(m, e), i, e);
+    prevHadTemporalTransit = manualTransit;
+    if (prefixStateByMsgId && prefixMsgIndexById) {
+      prefixStateByMsgId.set(e.messageId, cloneWorldState(state3));
+      prefixMsgIndexById.set(e.messageId, i);
+      if (msgEndMeta && !manualTransit) msgEndMeta[i] = { tick: state3.clock.lo, seq };
+    }
     seenById.set(e.messageId, e);
   }
-  applyManual((m) => m.afterVariantId === void 0 && m.afterContentHash === void 0 && m.afterMessageId !== null && !present.has(m.afterMessageId));
+  applyManual(
+    (m) => m.afterVariantId === void 0 && m.afterContentHash === void 0 && m.afterMessageId !== null && !present.has(m.afterMessageId),
+    entries.length - 1
+  );
   return finish(null);
   function finish(issue2) {
     return {
@@ -37355,7 +39261,9 @@ function replay(input2) {
       stateHashes,
       applied,
       issue: issue2,
-      fingerprint: prefixHashes[prefixHashes.length - 1] || "root"
+      fingerprint: prefixHashes[prefixHashes.length - 1] || "root",
+      ...hasEpochBarrier ? { activeEpochStartIndex } : {},
+      ...excludedMessageIds && excludedMessageIds.size > 0 ? { excludedMessageIds } : {}
     };
   }
 }
@@ -39086,7 +40994,96 @@ Also [OOC \u2026], \u3010OOC\uFF1A\u2026\u3011, or a line starting with "OOC:".
   m27_tierPreMerge: { zh: "\u672A\u6C47\u6D41\u9694\u79BB", en: "Pre-merge isolated" },
   m27_secondaryCollapseHint: { zh: "\u70B9\u51FB\u5C55\u5F00\u914D\u7F6E", en: "Expand settings" },
   m27_secondaryFilterPlaceholder: { zh: "\u6309\u4E16\u754C\u540D\u79F0\u5FEB\u901F\u7B5B\u9009\u2026", en: "Filter worlds by name\u2026" },
-  m27_crossRelationTag: { zh: "\u8DE8\u754C\u5173\u7CFB", en: "Cross-world tie" }
+  m27_crossRelationTag: { zh: "\u8DE8\u754C\u5173\u7CFB", en: "Cross-world tie" },
+  // M27/M28 workbench bundle: full-merge 1x rate lock, era cluster quick-pick & dual-track preview
+  m27_fullMergeRateLocked: { zh: "\u5168\u9762\u5408\u6D41\u540E\u4E24\u754C\u5171\u7528\u540C\u4E00\u65F6\u7A7A\uFF0C\u65F6\u95F4\u6D41\u901F\u56FA\u5B9A\u4E3A 1 \u500D\u540C\u6B65\u3002", en: "Under full convergence both worlds share one spacetime; time rate is locked at 1x." },
+  m27_eraClusterSelect: { zh: "\u6309\u526F\u4E16\u754C\u4EE3\u8868\u5E74\u4EE3 / \u6807\u5FD7\u5927\u4E8B\u4EF6\u5FEB\u9009", en: "Quick-pick by secondary world era / landmark event" },
+  m27_eraClusterPlaceholder: { zh: "\u2014 \u9009\u62E9\u4EE3\u8868\u5E74\u4EE3\u6216\u5927\u4E8B\u4EF6\u81EA\u52A8\u586B\u5165 \u2014", en: "\u2014 Pick a representative era or landmark event \u2014" },
+  m27_eraClusterEventsCount: { zh: "{n} \u6761\u4E8B\u4EF6", en: "{n} events" },
+  m27_dualTrackTitle: { zh: "\u53CC\u8F68\u65F6\u95F4\u8F74\u5B9E\u65F6\u9884\u89C8\uFF080 \u8D39\u7528\uFF09", en: "Live dual-track timeline preview (0 cost)" },
+  m27_dualTrackPrimary: { zh: "\u4E3B\u4E16\u754C", en: "Main world" },
+  m27_dualTrackSecondary: { zh: "\u526F\u4E16\u754C\uFF08\u5BF9\u9F50\u540E\uFF09", en: "Secondary world (aligned)" },
+  m27_dualTrackOverlap: { zh: "\u5F53\u524D\u5BF9\u9F50\u4E0B\uFF0C\u4E24\u754C\u540C\u53F0\u91CD\u5408\u671F\u5185\u5171\u6709\u4E3B\u4E16\u754C {p} \u6761 / \u526F\u4E16\u754C {s} \u6761\u4E8B\u4EF6\u4EA4\u6C47\u3002", en: "With this alignment, {p} main-world and {s} secondary-world events overlap on stage." },
+  m27_dualTrackNoOverlap: { zh: "\u5F53\u524D\u5BF9\u9F50\u4E0B\u4E24\u754C\u9884\u8BBE\u4E8B\u4EF6\u6CA1\u6709\u540C\u53F0\u91CD\u5408\u671F\uFF0C\u5EFA\u8BAE\u6539\u7528\u300C\u5BF9\u9F50\u6307\u5B9A\u65F6\u95F4\u70B9\u300D\u3001\u6311\u4E00\u4E2A\u526F\u4E16\u754C\u4EE3\u8868\u5E74\u4EE3\uFF0C\u6216\u8C03\u6574\u5E73\u884C\u4E16\u754C\u6D41\u901F\u3002", en: 'No preset events overlap under this alignment. Try "Align two moments", pick a secondary-world era, or adjust the parallel time rate.' },
+  m27_dualTrackClock: { zh: "\u5F53\u524D\u65F6\u949F", en: "Current clock" },
+  m27_dualTrackMerge: { zh: "\u6C47\u6D41\u70B9", en: "Convergence" },
+  m27_dtViewFocus: { zh: "\u805A\u7126\u4E3B\u7EBF", en: "Focus main plot" },
+  m27_dtViewFull: { zh: "\u5168\u8DE8\u5EA6", en: "Full span" },
+  m27_dtZoomIn: { zh: "\u653E\u5927\u65F6\u95F4\u8F74", en: "Zoom in" },
+  m27_dtZoomOut: { zh: "\u7F29\u5C0F\u65F6\u95F4\u8F74", en: "Zoom out" },
+  m27_dtZoomReset: { zh: "\u91CD\u7F6E", en: "Reset" },
+  m27_dtIdleHint: { zh: "\u6309\u4F4F\u4E0B\u8F68\u5DE6\u53F3\u62D6\u52A8\u5BF9\u9F50 \xB7 \u60AC\u505C\u67E5\u770B\u5BF9\u5E94\u4E8B\u4EF6", en: "Drag lower track to align \xB7 Hover to inspect matching events" },
+  m27_dtIdleHintRate: { zh: "\u6309\u4F4F\u4E0B\u8F68\u5DE6\u53F3\u62D6\u52A8\u5BF9\u9F50 \xB7 \u62D6\u53F3\u7AEF\u624B\u67C4\u8C03\u6D41\u901F \xB7 \u60AC\u505C\u67E5\u770B\u5BF9\u5E94\u4E8B\u4EF6", en: "Drag lower track to align \xB7 Drag right handle for rate \xB7 Hover to inspect" },
+  m27_dtRateHandleTip: { zh: "\u5DE6\u53F3\u62D6\u52A8\u8C03\u8282\u526F\u4E16\u754C\u6D41\u901F\uFF080.1\xD7\uFF5E10\xD7\uFF09", en: "Drag horizontally to adjust secondary time rate (0.1x\u201310x)" },
+  m27_dtOutOfViewNote: { zh: "\u5DF2\u81EA\u52A8\u805A\u7126\u4E3B\u7EBF\u533A\uFF08\u89C6\u91CE\u5916\u53E6\u6709\u8FDC\u53E4/\u96F6\u661F\u4E8B\u4EF6\uFF1A\u4E3B {p} \u6761 / \u526F {s} \u6761\uFF0C\u5207\u300C\u5168\u8DE8\u5EA6\u300D\u53EF\u603B\u89C8\uFF09", en: "Focused on main-plot window ({p} main / {s} secondary outlier events outside; switch to Full span to view all)" },
+  // M28: Spacetime travel hub (3 tabs: future jump / rewind / death loop) & status bar pills
+  m28_tabFuture: { zh: "\u5FEB\u8FDB\u672A\u6765", en: "Jump to future" },
+  m28_tabRewind: { zh: "\u56DE\u5230\u8FC7\u53BB", en: "Return to past" },
+  m28_tabLoop: { zh: "\u6B7B\u4EA1\u56DE\u5F52", en: "Death loop" },
+  m28_leapHubSub: { zh: "\u5FEB\u8FDB\u672A\u6765 \xB7 \u56DE\u5230\u8FC7\u53BB \xB7 \u6B7B\u4EA1\u56DE\u5F52", en: "Jump to future \xB7 Return to past \xB7 Death loop" },
+  m28_futureModeNormal: { zh: "\u7167\u5E38\u63A8\u8FDB\uFF08\u89D2\u8272\u7559\u5728\u6B64\u95F4\u751F\u6D3B\uFF09", en: "Normal leap (character lives through the gap)" },
+  m28_futureModeNormalDesc: { zh: "\u6309\u539F\u65B9\u5F0F\u5FEB\u8FDB\u5230\u672A\u6765\u65F6\u523B\uFF0C\u671F\u95F4\u7531 GM \u6309\u4EBA\u8BBE\u66FF\u4F60\u8D70\u8FC7\u8FD9\u6BB5\u65F6\u5149\u3002", en: "Fast-forward normally while the GM narrates how your character lives through the intervening time." },
+  m28_futureModeJump: { zh: "\u76F4\u63A5\u8DC3\u8FC1\uFF08\u7A7F\u8D8A\u8005\u4E2D\u9014\u7F3A\u5E2D\uFF09", en: "Direct time jump (travelers absent in between)" },
+  m28_futureModeJumpDesc: { zh: "\u6240\u9009\u7A7F\u8D8A\u8005\u4ECE\u6B64\u523B\u77AC\u95F4\u6D88\u5931\u3001\u76F4\u63A5\u73B0\u8EAB\u76EE\u6807\u65F6\u523B\uFF1B\u4E2D\u95F4\u4E16\u754C\u7167\u5E38\u8FD0\u8F6C\u5E76\u81EA\u52A8\u8986\u4E0A\u5386\u53F2\u8FF7\u96FE\uFF0C\u5230\u8FBE\u540E\u9700\u4EB2\u81EA\u6253\u542C\u6216\u624B\u52A8\u63ED\u5F00\u3002", en: "Selected travelers vanish now and reappear at the target moment; the intervening world keeps turning under a history fog until you inquire or reveal it." },
+  m28_travelersTitle: { zh: "\u672C\u6B21\u643A\u5E26\u8BB0\u5FC6\u7684\u540C\u884C\u7A7F\u8D8A\u8005", en: "Time travelers carrying memories" },
+  m28_travelersHint: { zh: "\u53EA\u6709\u52FE\u9009\u7684\u4EBA\u4F1A\u4FDD\u7559\u8DE8\u65F6\u7A7A\u8BB0\u5FC6\u4E0E\u968F\u8EAB\u72B6\u6001\uFF1B\u672A\u52FE\u9009\u7684\u672C\u571F\u4EBA\u7269\u6BEB\u65E0\u5BDF\u89C9\uFF0C\u4ECD\u505C\u7559\u5728\u76EE\u6807\u65F6\u523B\u539F\u672C\u7684\u72B6\u6001\u3002", en: "Only checked characters retain cross-time memories and carried states; everyone else stays native to the target moment with zero memory of it." },
+  m28_travelersSoloBadge: { zh: "\u5355\u4EBA\u7A7F\u8D8A", en: "Solo travel" },
+  m28_travelersTeamBadge: { zh: "\u5C0F\u961F\u7A7F\u8D8A\uFF08{n} \u4EBA\uFF09", en: "Team travel ({n})" },
+  m28_rewindTargetLabel: { zh: "\u56DE\u5230\u54EA\u4E2A\u65F6\u523B", en: "Return to which moment" },
+  m28_rewindQuickMilestones: { zh: "\u5FEB\u6377\u56DE\u5230\u5386\u53F2\u8282\u70B9", en: "Quick jump to past milestones" },
+  m28_rewindModeFork: { zh: "\u5F00\u542F\u65B0\u5206\u652F\u5E76\u6539\u5199\u5386\u53F2", en: "Start a new branch & rewrite history" },
+  m28_rewindModeForkDesc: { zh: "\u4E16\u754C\u6574\u4F53\u9000\u56DE\u76EE\u6807\u65F6\u523B\u91CD\u65B0\u6F14\u8FDB\uFF0C\u88AB\u653E\u5F03\u7684\u90A3\u6BB5\u65E7\u7ECF\u5386\u6536\u8FDB\u53EA\u8BFB\u65E7\u7EBF\u6863\u6848\uFF1B\u53EA\u6709\u7A7F\u8D8A\u8005\u5E26\u7740\u8BB0\u5FC6\u4E0E\u968F\u8EAB\u7269\u54C1\u56DE\u5230\u8FC7\u53BB\u3002", en: "Rewind the world to the target moment and archive the abandoned stretch as a read-only past branch; only travelers retain memories and carried items." },
+  m28_rewindModeExcursion: { zh: "\u77ED\u6682\u6E38\u5386\u8FC7\u53BB\uFF08\u4E4B\u540E\u8FD4\u56DE\u539F\u70B9\uFF09", en: "Short visit to the past (return later)" },
+  m28_rewindModeExcursionDesc: { zh: "\u4FDD\u7559\u5F53\u524D\u4E3B\u7EBF\u8FDB\u5EA6\uFF0C\u4E34\u65F6\u524D\u5F80\u8FC7\u53BB\u67D0\u523B\u63A2\u8BBF\u6216\u53D6\u8BC1\uFF1B\u968F\u65F6\u53EF\u70B9\u51FB\u8FD4\u56DE\u51FA\u53D1\u65F6\u523B\u3002", en: "Keep your main timeline intact while temporarily visiting an earlier moment; return to your departure time anytime." },
+  m28_rewindSummaryLabel: { zh: "\u5E26\u56DE\u8FC7\u53BB\u7684\u8BB0\u5FC6\u4E0E\u7F18\u7531\uFF08\u53EF\u9009\uFF09", en: "Memories & reason brought back (optional)" },
+  m28_rewindSummaryPh: { zh: "\u4F8B\u5982\uFF1A\u5E26\u7740\u51B3\u6218\u5931\u5229\u7684\u8BB0\u5FC6\u56DE\u5230\u4E09\u5929\u524D\uFF0C\u51C6\u5907\u63D0\u524D\u963B\u6B62\u5185\u9B3C\u6CC4\u5BC6\u2026", en: "e.g. Returning three days earlier with memories of the failed raid to stop the leak in time\u2026" },
+  m28_rewindSubmit: { zh: "\u786E\u8BA4\u56DE\u5230\u8FC7\u53BB", en: "Confirm return to past" },
+  m28_excursionActiveBanner: { zh: "\u5F53\u524D\u6B63\u5904\u4E8E\u8FC7\u53BB\u6E38\u5386\u4E2D\uFF08\u51FA\u53D1\u4E8E {t} \xB7 \u6E38\u5386\u76EE\u6807\uFF1A{label}\uFF09\uFF0C\u4E3B\u7EBF\u8FDB\u5EA6\u5DF2\u5B89\u5168\u4FDD\u7559\u3002", en: "Currently on a past visit (departed {t} \xB7 target: {label}); main timeline safely preserved." },
+  m28_excursionExitBtn: { zh: "\u7ED3\u675F\u6E38\u5386\uFF0C\u8FD4\u56DE\u51FA\u53D1\u65F6\u523B", en: "End visit & return to present" },
+  m28_loopAnchorTitle: { zh: "\u5B89\u5168\u5B58\u6863\u70B9\uFF08\u6B7B\u4EA1\u56DE\u5F52\u951A\u70B9\uFF09", en: "Safe checkpoint (loop anchor)" },
+  m28_loopAnchorNone: { zh: "\u5C1A\u672A\u8BBE\u7F6E\u5B89\u5168\u5B58\u6863\u70B9\u3002\u53EF\u76F4\u63A5\u9009\u4E00\u4E2A\u66F4\u65E9\u7684\u5386\u53F2\u8282\u70B9\u5F53\u5B58\u6863\u70B9\uFF0C\u4E5F\u53EF\u628A\u6B64\u523B\u5B9A\u4E3A\u5B58\u6863\u70B9\u3002", en: "No safe checkpoint set yet. Pick an earlier historical milestone or pin the current moment." },
+  m28_loopAnchorActive: { zh: "\u5F53\u524D\u5B89\u5168\u5B58\u6863\u70B9\uFF1A{label}\uFF08{t}\uFF09\xB7 \u5DF2\u56DE\u5F52 {n} \u6B21", en: "Active safe anchor: {label} ({t}) \xB7 {n} loop(s)" },
+  m28_loopQuickMilestones: { zh: "\u4ECE\u5386\u53F2\u8282\u70B9\u5FEB\u9009\u5B58\u6863\u70B9", en: "Quick-pick checkpoint from past milestones" },
+  m28_loopAnchorTimeLabel: { zh: "\u5B58\u6863\u70B9\u65F6\u523B", en: "Checkpoint time" },
+  m28_loopSetAnchorBtn: { zh: "\u4FDD\u5B58\u6B64\u5386\u53F2\u65F6\u523B\u4E3A\u5B58\u6863\u70B9", en: "Save checkpoint time" },
+  m28_loopUpdateAnchorBtn: { zh: "\u66F4\u65B0\u5B89\u5168\u5B58\u6863\u70B9", en: "Update safe checkpoint" },
+  m28_loopPinNowBtn: { zh: "\u8BBE\u4E3A\u6B64\u523B", en: "Pin now" },
+  m28_loopSameTimeDeadlock: { zh: "\u5F53\u524D\u5B89\u5168\u5B58\u6863\u70B9\u5C31\u662F\u6B64\u523B\uFF0C\u8BF7\u5148\u5728\u4E0A\u65B9\u9009\u4E00\u4E2A\u66F4\u65E9\u7684\u5386\u53F2\u65F6\u523B\u4F5C\u4E3A\u5B58\u6863\u70B9\uFF0C\u6216\u7EE7\u7EED\u6E38\u73A9\u63A8\u8FDB\u540E\u518D\u89E6\u53D1\u56DE\u5F52\u3002", en: "The active checkpoint is the current moment. Pick an earlier historical moment above as your checkpoint, or play forward before triggering a death loop." },
+  m28_loopAnchorLabelPh: { zh: "\u7ED9\u8FD9\u4E2A\u5B58\u6863\u70B9\u8D77\u4E2A\u540D\u5B57\uFF0C\u4F8B\u5982\uFF1A\u9152\u9986\u591C\u8C08\u524D\u3001\u8FDB\u57CE\u95E8\u524D\u2026", en: "Name this checkpoint, e.g. Before entering the city gate\u2026" },
+  m28_loopTriggerBtn: { zh: "\u89E6\u53D1\u6B7B\u4EA1\u56DE\u5F52\uFF08\u9000\u56DE\u5B58\u6863\u70B9\uFF09", en: "Trigger death loop (rewind to anchor)" },
+  m28_loopCauseLabel: { zh: "\u672C\u6B21\u5931\u5229 / \u6B7B\u4EA1\u539F\u56E0", en: "Cause of failure / death" },
+  m28_loopCausePh: { zh: "\u4F8B\u5982\uFF1A\u8BEF\u89E6\u5730\u4E0B\u5BA4\u673A\u5173\u88AB\u4F0F\u51FB\u8EAB\u4EA1\u2026", en: "e.g. Ambushed after triggering a cellar trap\u2026" },
+  m28_loopIntelLabel: { zh: "\u8FD9\u4E00\u5468\u76EE\u6362\u6765\u7684\u5173\u952E\u60C5\u62A5\uFF08\u5E26\u56DE\u4E0B\u4E00\u6B21\u5C1D\u8BD5\uFF09", en: "Key intel gained (carried into the next attempt)" },
+  m28_loopIntelPh: { zh: "\u4F8B\u5982\uFF1A\u4E1C\u4FA7\u6697\u95E8\u5BC6\u7801\u662F\u4E09\u58F0\u77ED\u6572\uFF0C\u5185\u9B3C\u85CF\u5728\u4E8C\u697C\u4E66\u623F\u2026", en: "e.g. The east hidden door opens with three short knocks; the mole hides upstairs\u2026" },
+  m28_loopSafeHint: { zh: "\u56DE\u5F52\u540E\u672C\u5C40\u4E16\u754C\u4F1A\u5E72\u51C0\u9000\u56DE\u5B58\u6863\u70B9\uFF0C\u5931\u5229\u7ECF\u8FC7\u6536\u8FDB\u8BD5\u9519\u5468\u76EE\u8BB0\u5F55\uFF0C\u53EA\u6709\u6240\u9009\u7A7F\u8D8A\u8005\u8BB0\u5F97\u6B7B\u56E0\u4E0E\u60C5\u62A5\uFF1B\u5220\u697C\u6216\u5207\u5206\u652F\u4E5F\u4F1A\u81EA\u52A8\u540C\u6B65\u56DE\u9000\u3002", en: "The world cleanly resets to the anchor while archiving this attempt; only selected travelers keep the cause and intel. Deleting floors or branching rolls back cleanly." },
+  m28_statusAnchorPill: { zh: "\u5B58\u6863\u70B9\uFF1A{label}", en: "Anchor: {label}" },
+  m28_statusLoopPill: { zh: "\u7B2C {n} \u6B21\u56DE\u5F52", en: "Loop #{n}" },
+  m28_statusExcursionPill: { zh: "\u8FC7\u53BB\u6E38\u5386\u4E2D \xB7 {t}", en: "Past visit \xB7 {t}" },
+  // M28: 3D spacetime top bar, legend, HUD & detail drawer
+  st3d_temporalMainTrunk: { zh: "\u5F53\u524D\u4E3B\u65F6\u95F4\u7EBF", en: "Main timeline" },
+  st3d_temporalGhostPrefix: { zh: "\u56DE\u6EAF\u65E7\u7EBF", en: "Past branch" },
+  st3d_temporalExcursionPrefix: { zh: "\u8FC7\u53BB\u6E38\u5386", en: "Past visit" },
+  st3d_temporalStubsToggleFold: { zh: "\u6536\u8D77\u8BD5\u9519\u5468\u76EE", en: "Fold trial loops" },
+  st3d_temporalStubsToggleExpand: { zh: "\u5C55\u5F00\u8BD5\u9519\u5468\u76EE", en: "Expand trial loops" },
+  st3d_temporalLoopBadge: { zh: "\u7B2C {n} \u6B21\u56DE\u5F52", en: "Loop #{n}" },
+  st3d_temporalLoopBadgeCollapsed: { zh: "\u5DF2\u6298\u53E0 {n} \u6B21\u56DE\u5F52\u8BD5\u9519", en: "{n} collapsed trial loop(s)" },
+  st3d_temporalFogBlind: { zh: "\u8FF7\u96FE\u9632\u5267\u900F", en: "Blind fog" },
+  st3d_temporalFogGod: { zh: "\u4E0A\u5E1D\u900F\u89C6", en: "Omniscient" },
+  st3d_temporalFogToGod: { zh: "\u5207\u5230\u4E0A\u5E1D\u900F\u89C6", en: "Switch to omniscient" },
+  st3d_temporalFogToBlind: { zh: "\u56DE\u5230\u8FF7\u96FE\u9632\u5267\u900F", en: "Back to blind fog" },
+  st3d_temporalFogMaskedTitle: { zh: "\uFF3B\u8FF7\u96FE\u672A\u6253\u542C \xB7 \u5DF2\u5165\u8D26\uFF3D", en: "[Unheard in fog \xB7 Recorded]" },
+  st3d_temporalFogReassure: { zh: "\u7F3A\u5E2D\u671F\u95F4\u4E16\u754C\u5DF2\u7167\u5E38\u8FD0\u8F6C\u5E76\u5B8C\u6574\u5165\u8D26\uFF0C\u5F53\u524D\u4EC5\u4E3A\u9632\u5267\u900F\u906E\u7F69\uFF1B\u5728\u5267\u60C5\u4E2D\u6253\u542C\u6D88\u606F\u6216\u70B9\u4E0B\u65B9\u6309\u94AE\u5373\u53EF\u63ED\u5F00\u67E5\u770B\u3002", en: "The world kept turning and recorded everything while you were away; this veil only prevents spoilers. Ask around in-story or click below to reveal." },
+  st3d_temporalFogUnlockBtn: { zh: "\u7ACB\u5373\u63ED\u5F00\u8FF7\u96FE\u67E5\u770B", en: "Reveal fog record" },
+  st3d_temporalFogUnlockedTag: { zh: "\u5DF2\u6253\u542C\u63ED\u5F00", en: "Revealed" },
+  st3d_temporalBackMain: { zh: "\u56DE\u5230\u5F53\u524D\u4E3B\u7EBF", en: "Back to main timeline" },
+  st3d_temporalCarriers: { zh: "\u643A\u5E26\u8BB0\u5FC6\u7684\u7A7F\u8D8A\u8005", en: "Memory carriers" },
+  st3d_temporalNativeZero: { zh: "\u5176\u4F59\u672C\u571F\u4EBA\u7269\u6BEB\u4E0D\u77E5\u60C5\uFF08\u96F6\u8DE8\u7EBF\u5267\u900F\uFF09", en: "Native characters hold zero cross-timeline memory" },
+  st3d_temporalCause: { zh: "\u5931\u5229\u539F\u56E0", en: "Cause of failure" },
+  st3d_temporalIntel: { zh: "\u5E26\u56DE\u7684\u60C5\u62A5", en: "Intel carried back" },
+  st3d_temporalLegendGhost: { zh: "\u56DE\u6EAF\u65E7\u7EBF", en: "Past branch" },
+  st3d_temporalLegendCorridor: { zh: "\u65F6\u7A7A\u901A\u9053", en: "Transit corridor" },
+  st3d_temporalLegendTrial: { zh: "\u56DE\u5F52\u8BD5\u9519", en: "Trial loop" },
+  st3d_temporalLegendFog: { zh: "\u7F3A\u5E2D\u8FF7\u96FE\u6BB5", en: "Absence fog" }
 };
 function t(key2) {
   const e = D[key2];
@@ -40251,578 +42248,6 @@ function buildOverview(pack2, current, mode) {
   const edges = [...above?.edges || [], ...below?.edges || []].filter((e) => ids.has(e.from) && ids.has(e.to));
   return { lanes: lanes3, edges };
 }
-
-// src/core/domain/world-query.ts
-function mergeRelation(base2, c) {
-  if (c.removed) return null;
-  if (c.source === "persona" || c.source === "ui" || !base2) {
-    const views4 = c.views.map((v) => {
-      const address = mergeAddress([], v.address);
-      return { who: v.who, ...address.length ? { address } : {}, sees: v.sees };
-    });
-    return { bond: c.bond, views: views4, ...c.together ? { together: c.together } : {}, ...c.ended ? { ended: true } : {} };
-  }
-  const views3 = base2.views.map((v) => ({ ...v }));
-  for (const v of c.views) {
-    const i = views3.findIndex((x) => x.who === v.who);
-    const address = mergeAddress(views3[i]?.address, v.address);
-    const merged = { who: v.who, ...address.length ? { address } : {}, sees: v.sees || views3[i]?.sees || "" };
-    if (i < 0) views3.push(merged);
-    else views3[i] = merged;
-  }
-  const together = c.together || base2.together;
-  return { bond: c.bond || base2.bond, views: views3, ...together ? { together } : {}, ...c.ended ? { ended: true } : {} };
-}
-function addressDelta(prev, next) {
-  const k = (t2) => normalizeName(t2);
-  return next.views.map((v) => {
-    const old = prev?.views.find((x) => x.who === v.who)?.address || [];
-    const now = v.address || [];
-    const changed2 = now.filter((f) => !old.some((o) => k(o.term) === k(f.term) && o.use === f.use && (o.when || "") === (f.when || "")));
-    const dropped = old.filter((o) => !now.some((f) => k(f.term) === k(o.term))).map((o) => ({ term: o.term, use: "dropped" }));
-    return { who: v.who, address: [...changed2, ...dropped] };
-  }).filter((x) => x.address.length);
-}
-var PLAYER_PREFIX = "rt.player.";
-var CONTAINMENT_RE = /(located|location|parent|part.?of|within|inside|contain|district|area|region|位于|所在|属于|内)/i;
-function tokens(text2) {
-  const s = String(text2 || "").normalize("NFKC").toLowerCase();
-  const out = [];
-  for (const w of s.match(/[a-z0-9]+/g) || []) if (w.length > 1 && !STOP.has(w)) out.push(w);
-  const cjk = s.replace(/[^㐀-鿿぀-ヿ]/g, " ");
-  for (const seg of cjk.split(/\s+/)) {
-    if (!seg) continue;
-    if (seg.length === 1) out.push(seg);
-    for (let i = 0; i + 1 < seg.length; i++) out.push(seg.slice(i, i + 2));
-  }
-  return out;
-}
-var STOP = /* @__PURE__ */ new Set(["the", "a", "an", "of", "to", "and", "or", "in", "on", "at", "by", "for", "with", "is", "was", "were", "be", "it", "that", "this", "as", "from", "his", "her", "their", "you", "your", "i", "my", "me", "we", "our"]);
-var ENTITY_NOTE_CHARS = 160;
-var WorldIndex = class _WorldIndex {
-  /** Display origin (calendar date of day 0) of the active binding; affects labels only. */
-  static displayOrigin = null;
-  pack;
-  state;
-  byEntity = /* @__PURE__ */ new Map();
-  reverseCauses = /* @__PURE__ */ new Map();
-  phraseIndex = /* @__PURE__ */ new Map();
-  docTokens = /* @__PURE__ */ new Map();
-  df = /* @__PURE__ */ new Map();
-  runtimeAlias = /* @__PURE__ */ new Map();
-  /** The player character (the latest Persona read's), or null before one. */
-  playerId;
-  names;
-  resolvedIdentityLinks = null;
-  constructor(pack2, state3) {
-    this.pack = pack2;
-    this.state = state3;
-    for (const o of state3.occurrences.values()) this.indexOccurrence(o);
-    for (const re of state3.runtimeEntities.values()) {
-      for (const a of [re.name, re.id, ...re.aliases]) {
-        const k = normalizeName(a);
-        if (!k) continue;
-        this.runtimeAlias.set(k, [...this.runtimeAlias.get(k) || [], re.id]);
-      }
-    }
-    const seed = [...state3.records].reverse().find((r) => r.kind === "persona_seed" && (r.runtimeEntities || []).some((e) => e.id.startsWith(PLAYER_PREFIX)));
-    this.playerId = seed ? seed.runtimeEntities.find((e) => e.id.startsWith(PLAYER_PREFIX)).id : null;
-    this.names = namesAt(this.namedOnly(), state3.clock.lo);
-  }
-  /** The 称呼 entries of the kinds the table holds (names.ts NAMED_KINDS). */
-  namedOnly() {
-    return (this.state.names || []).filter((n) => NAMED_KINDS.has(this.entityKind(n.id)));
-  }
-  indexOccurrence(o) {
-    for (const e of [...o.actors, ...o.affected, ...o.locations]) {
-      if (!this.byEntity.has(e)) this.byEntity.set(e, /* @__PURE__ */ new Set());
-      this.byEntity.get(e).add(o.occurrenceId);
-    }
-    for (const c of o.causes) {
-      if (!this.reverseCauses.has(c)) this.reverseCauses.set(c, /* @__PURE__ */ new Set());
-      this.reverseCauses.get(c).add(o.occurrenceId);
-    }
-    for (const p of [o.title, ...o.refPhrases]) {
-      const k = normalizeName(p);
-      if (!k) continue;
-      if (!this.phraseIndex.has(k)) this.phraseIndex.set(k, /* @__PURE__ */ new Set());
-      this.phraseIndex.get(k).add(o.occurrenceId);
-    }
-    const names5 = [...o.actors, ...o.affected, ...o.locations].map((id2) => this.allNames(id2).join(" ")).join(" ");
-    const tf3 = /* @__PURE__ */ new Map();
-    for (const t2 of tokens(`${o.title} ${o.account} ${o.refPhrases.join(" ")} ${names5}`)) tf3.set(t2, (tf3.get(t2) || 0) + 1);
-    this.docTokens.set(o.occurrenceId, tf3);
-    for (const t2 of tf3.keys()) this.df.set(t2, (this.df.get(t2) || 0) + 1);
-  }
-  entityName(id2) {
-    return this.pack.entities.get(id2)?.name || this.state.runtimeEntities.get(id2)?.name || id2;
-  }
-  /** The short description of an entity (the pack's static description, or a runtime entity's), for analysis
-   *  inputs; '' when there is none. */
-  entityNote(id2) {
-    const d = this.pack.entities.get(id2)?.static_description ?? this.state.runtimeEntities.get(id2)?.description ?? "";
-    const t2 = String(d).replace(/\s+/g, " ").trim();
-    return t2.length > ENTITY_NOTE_CHARS ? `${t2.slice(0, ENTITY_NOTE_CHARS - 1)}\u2026` : t2;
-  }
-  allNames(id2) {
-    const e = this.pack.entities.get(id2);
-    if (e) return [e.name, ...e.aliases];
-    const r = this.state.runtimeEntities.get(id2);
-    return r ? [r.name, ...r.aliases] : [id2];
-  }
-  /** How far a pair follows the original story's stages in this branch (records before sequence `beforeSeq` only;
-   *  none: all): the stages in order, each once its from_event has occurred (the first, from_event null, from the
-   *  start). An event of a stage that went differently or did not happen breaks the line: the original stages after
-   *  it no longer simply follow (broken). index -1: no stage reached. */
-  canonLine(k, beforeSeq = Infinity) {
-    const r = this.pack.relations.get(k);
-    let index = -1, since = null;
-    if (!r) return { index, since, broken: false };
-    for (let i = 0; i < r.stages.length; i++) {
-      const s = r.stages[i];
-      if (s.from_event === null) {
-        if (i === 0) index = 0;
-        continue;
-      }
-      const d = this.state.dispositions.get(s.from_event);
-      if (!d || d.seq >= beforeSeq) continue;
-      if (d.disposition !== "occurred") return { index, since, broken: true };
-      index = i;
-      since = d.tick;
-    }
-    return { index, since, broken: false };
-  }
-  /** This game's changes of a pair, in record order (one that answered an event whose result was since replaced is
-   *  no longer one). */
-  relationChanges(k) {
-    return this.state.relations.filter((c) => pairKey(c.people[0], c.people[1]) === k && (!c.event || this.state.dispositions.get(c.event)?.recordId === c.eventRecord));
-  }
-  /** The relation in force between two people in this branch. It starts as the original story has it (the pack's
-   *  stages, as far as they follow here: canonLine) and, from this game's first change of the pair on, is that stage
-   *  with each change merged into it (mergeRelation) — the original stages after that no longer apply by themselves
-   *  (what an event of theirs does to the pair is worked out then: relationsDue). null: they do not know each other.
-   *  since: the story time of the last change (null: the story start). */
-  relationNow(a, b) {
-    const k = pairKey(a, b);
-    const r = this.pack.relations.get(k);
-    const stage = (i) => r && i >= 0 ? { bond: r.stages[i].bond, views: r.stages[i].views, ...r.stages[i].together ? { together: r.stages[i].together } : {} } : null;
-    const changes = this.relationChanges(k);
-    if (!changes.length) {
-      const line3 = this.canonLine(k);
-      const body3 = stage(line3.index);
-      return body3 ? { people: r.people, ...body3, since: line3.since, source: "pack" } : null;
-    }
-    const line2 = this.canonLine(k, changes[0].seq);
-    let body2 = stage(line2.index);
-    for (const c of changes) body2 = mergeRelation(body2, c);
-    const last2 = changes[changes.length - 1];
-    return body2 ? { people: r?.people || last2.people, ...body2, since: last2.tick, source: last2.source } : null;
-  }
-  /** The pairs whose relation these settled events of the pack change in a way this game has to work out: an event
-   *  where a pair's original stage starts went differently, or it happened but the pair no longer follows the original
-   *  stages (this game changed them, or an earlier stage's event went otherwise). Where the pair still follows them,
-   *  the stage simply holds (relationNow); an event that did not happen changes nothing. */
-  relationsDue(eventIds) {
-    const out = [];
-    for (const e of new Set(eventIds)) {
-      const d = this.state.dispositions.get(e);
-      if (!d || d.disposition === "omitted") continue;
-      for (const k of this.pack.relationsAt.get(e) || []) {
-        const r = this.pack.relations.get(k);
-        const i = r.stages.findIndex((s2) => s2.from_event === e);
-        const changes = this.relationChanges(k);
-        if (changes.some((c) => c.event === e)) continue;
-        if (d.disposition === "occurred" && !changes.length && !this.canonLine(k).broken) continue;
-        const now = this.relationNow(r.people[0], r.people[1]);
-        const s = r.stages[i];
-        out.push({ people: r.people, eventId: e, eventRecordId: d.recordId, change: s.why?.trim() || `they come to know each other: ${s.bond}`, address: addressDelta(i > 0 ? r.stages[i - 1] : null, s), now: now ? { bond: now.bond, views: now.views, ...now.together ? { together: now.together } : {}, ...now.ended ? { ended: true } : {} } : null });
-      }
-    }
-    return out;
-  }
-  /** Everyone someone has a relation with now (pack pairs and the changes play made), by id. */
-  relationsOf(id2) {
-    const others = /* @__PURE__ */ new Set();
-    for (const k of this.pack.relationsOf.get(id2) || []) {
-      const [x, y] = k.split("|");
-      others.add(x === id2 ? y : x);
-    }
-    for (const c of this.state.relations) if (c.people.includes(id2)) others.add(c.people[0] === id2 ? c.people[1] : c.people[0]);
-    return [...others].map((other) => ({ other, rel: this.relationNow(id2, other) })).filter((x) => !!x.rel);
-  }
-  /** Read-time ID projection hook overridden by CanonicalIndex and PlayerIndex. */
-  mapIdentityId(id2) {
-    return id2;
-  }
-  /** Active resolved identity links (pack + runtime deltas) with read-time ID projections applied. */
-  identityLinksNow() {
-    if (!this.resolvedIdentityLinks) {
-      this.resolvedIdentityLinks = resolveIdentityLinks(
-        this.pack.identityLinks.values(),
-        this.state.identityLinks || [],
-        (id2) => this.mapIdentityId(id2)
-      );
-    }
-    return this.resolvedIdentityLinks;
-  }
-  /** Active identity links directly touching `id`. */
-  identityLinksOf(id2) {
-    const target = this.mapIdentityId(id2);
-    return this.identityLinksNow().filter((l) => l.a === target || l.b === target);
-  }
-  /** All entities sharing one mind with `id` (connected component over same_body ∪ linked_mind, including `id`). */
-  mindClusterOf(id2) {
-    return mindClusterOf(this.identityLinksNow(), this.mapIdentityId(id2));
-  }
-  /** All entities sharing one physical body with `id` (connected component over same_body only, including `id`). */
-  bodyClusterOf(id2) {
-    return bodyClusterOf(this.identityLinksNow(), this.mapIdentityId(id2));
-  }
-  /** Other entities sharing the same physical body as `id`. */
-  sameBodyPeers(id2) {
-    return sameBodyPeers(this.identityLinksNow(), this.mapIdentityId(id2));
-  }
-  /** Other entities sharing the same mind as `id`. */
-  sameMindPeers(id2) {
-    return sameMindPeers(this.identityLinksNow(), this.mapIdentityId(id2));
-  }
-  /** Whether `viewer` knows that `a` and `b` share an identity via links visible to `viewer`. */
-  knowsIdentityLink(viewer, a, b) {
-    const v = viewer ? this.mapIdentityId(viewer) : null;
-    return knowsIdentityLink(this.identityLinksNow(), v, this.mapIdentityId(a), this.mapIdentityId(b));
-  }
-  entityExists(id2) {
-    return this.pack.entities.has(id2) || this.state.runtimeEntities.has(id2);
-  }
-  entityKind(id2) {
-    return this.pack.entities.get(id2)?.kind || this.state.runtimeEntities.get(id2)?.kind || "other";
-  }
-  /** Exact identity resolution through names/aliases/ids; collisions are reported as ambiguous. */
-  resolveEntity(phrase) {
-    const k = normalizeName(phrase);
-    const ids = [.../* @__PURE__ */ new Set([...this.pack.aliasIndex.get(k) || [], ...this.runtimeAlias.get(k) || []])];
-    if (ids.length) return { ids, ambiguous: ids.length > 1 };
-    const hits = [];
-    const all = [...this.pack.entities.values()].map((e) => ({ id: e.id, names: [e.name, ...e.aliases] })).concat([...this.state.runtimeEntities.values()].map((e) => ({ id: e.id, names: [e.name, ...e.aliases] })));
-    for (const e of all) {
-      if (e.names.some((n) => {
-        const nn = normalizeName(n);
-        return nn.length >= 2 && (k.includes(nn) || k.length >= 3 && nn.includes(k));
-      })) hits.push(e.id);
-    }
-    return { ids: hits, ambiguous: hits.length > 1 };
-  }
-  /** Find entity mentions inside free text (deterministic name/alias scan, and the words of 称呼 in force). A mention
-   *  by a name the player character shares with someone (playerByName) is the player character. */
-  scanEntities(text2) {
-    const norm3 = normalizeName(text2);
-    const found = /* @__PURE__ */ new Map();
-    const consider = (id2, names5) => {
-      for (const n of names5) {
-        const nn = normalizeName(n);
-        if (nn.length >= 2 && norm3.includes(nn)) {
-          const to = this.playerByName(id2, norm3) ? this.playerId : id2;
-          if (!found.has(to)) found.set(to, n);
-          return;
-        }
-      }
-    };
-    for (const e of this.pack.entities.values()) consider(e.id, [e.name, ...e.aliases]);
-    for (const e of this.state.runtimeEntities.values()) consider(e.id, [e.name, ...e.aliases]);
-    for (const n of this.names.now.values()) if (n.key.length >= 2 && norm3.includes(n.key) && this.entityExists(n.id) && !found.has(n.id)) found.set(n.id, n.words);
-    return [...found].map(([id2, phrase]) => ({ id: id2, phrase }));
-  }
-  /** 称呼 as they stand at a story time (now, or later: a text that moves time on). */
-  namesTable(at) {
-    if (at === void 0 || at <= this.state.clock.lo) return this.names;
-    if (this.namesLater?.at !== at) this.namesLater = { at, table: namesAt(this.namedOnly(), at) };
-    return this.namesLater.table;
-  }
-  namesLater = null;
-  /** 称呼 in force now (names.ts): whom words of the story mean, the newest first. */
-  namesNow() {
-    return [...this.names.now.values()].sort((a, b) => b.last - a.last);
-  }
-  /** The words the player said are not someone (and the text may not give them back). */
-  namesDenied() {
-    return [...this.names.denied.values()];
-  }
-  /** Whether the words are a name of theirs (as written: their name or an alias). */
-  isNameOf(words4, id2) {
-    const k = normalizeName(words4);
-    return !!k && this.allNames(id2).some((n) => normalizeName(n) === k);
-  }
-  /** Whether the player said these words are not this one. */
-  nameDenied(words4, id2) {
-    return this.names.denied.has(`${nameKey(words4)}|${id2}`);
-  }
-  /** Whether a name of someone is one the player character shares (神光爱丽丝 and 爱丽丝·异典 are both 「爱丽丝」) and the
-   *  text names them by none of their own: then the text means the player character (live: 「爱丽丝低头看了看手里的
-   *  枪」 was filed on 爱丽丝·异典). text: normalized. */
-  playerByName(id2, text2) {
-    const p = this.playerId;
-    if (!p || id2 === p || !this.entityExists(p)) return false;
-    if (this.sameMindPeers(p).includes(this.mapIdentityId(id2))) return false;
-    const parts2 = (n) => [n, ...n.split(/[·・\s]/)].map(normalizeName).filter((k) => k.length >= 2);
-    const mine = new Set(this.allNames(p).flatMap(parts2));
-    const theirs = this.allNames(id2).flatMap(parts2);
-    return theirs.some((k) => mine.has(k)) && !theirs.some((k) => !mine.has(k) && text2.includes(k));
-  }
-  /** Whom some words of the story mean: the one place a step looks them up (an id, a reference, a name a model wrote).
-   *  - an id is itself (a runtime id cut short, the one it starts);
-   *  - words of 称呼 in force (this turn's own first: `extra`, what the steps before found in the same text) are whom
-   *    they were found to mean;
-   *  - else by name (resolveEntity; exact: names only, no containment), leaving out whom the player said the words are
-   *    not, and with a name the player character shares read as the player character (playerByName, on the text the
-   *    words are from and the words themselves).
-   *  kind: only entities of that kind. readIds: an id a model gave for words of the text is read like a name (one of
-   *  someone who shares a name with the player character, which the text does not name them by, is the player
-   *  character): for the analysis of a text, never for a closed list of ids. at: the story time the text is at, when
-   *  later than now (a reply or message that moves time on: words of the table unused since then are over). More than
-   *  one id: the words fit several. */
-  whoIs(words4, o = {}) {
-    const w = String(words4 ?? "").trim();
-    if (!w) return [];
-    const fit = (id2) => !o.kind || this.entityKind(id2) === o.kind;
-    if (this.entityExists(w)) {
-      const id2 = o.readIds && this.playerByName(w, normalizeName(o.text || "")) ? this.playerId : w;
-      return fit(id2) ? [id2] : [];
-    }
-    if (/^rt\.\S{6,}$/.test(w)) {
-      const cut = [...this.state.runtimeEntities.keys()].filter((id2) => id2.startsWith(w));
-      if (cut.length === 1) return fit(cut[0]) ? cut : [];
-    }
-    const k = normalizeName(w);
-    if (!k) return [];
-    const table = this.namesTable(o.at);
-    const extra = (o.extra || []).filter((n) => !n.removed && nameKey(n.words) === k && !table.denied.has(`${k}|${n.id}`));
-    const bound = table.now.get(k);
-    const byWords = bound?.source === "ui" ? bound.id : extra.length ? extra[extra.length - 1].id : bound?.id;
-    if (byWords) return fit(byWords) ? [byWords] : [];
-    const plain = normalizeName(`${o.text || ""} ${w}`);
-    const named2 = o.exact ? [.../* @__PURE__ */ new Set([...this.pack.aliasIndex.get(k) || [], ...this.runtimeAlias.get(k) || []])] : this.resolveEntity(w).ids;
-    const notPlayer = !!this.playerId && table.denied.has(`${k}|${this.playerId}`);
-    const ids = [...new Set(named2.map((id2) => !notPlayer && this.playerByName(id2, plain) ? this.playerId : id2))];
-    return ids.filter((id2) => fit(id2) && !table.denied.has(`${k}|${id2}`));
-  }
-  /** The one entity the words mean, or null (none, or several). */
-  whoOne(words4, o = {}) {
-    const ids = this.whoIs(words4, o);
-    return ids.length === 1 ? ids[0] : null;
-  }
-  /** Lexical-semantic candidate search over occurrence accounts/evidence (CJK bigrams + words, IDF). */
-  semanticSearch(text2, k = 5, minScore = 1.2) {
-    const q = new Set(tokens(text2));
-    const N = Math.max(1, this.docTokens.size);
-    const scores = [];
-    for (const [id2, tf3] of this.docTokens) {
-      let s = 0;
-      for (const t2 of q) if (tf3.has(t2)) s += Math.log(1 + N / (this.df.get(t2) || 1));
-      if (s >= minScore) scores.push({ occurrenceId: id2, score: s });
-    }
-    return scores.sort((a, b) => b.score - a.score).slice(0, k);
-  }
-  resolveEventPhrase(phrase) {
-    const k = normalizeName(phrase);
-    const occ = new Set(this.phraseIndex.get(k) || []);
-    const packEventIds = [...this.pack.eventTitleIndex.get(k) || []];
-    if (!occ.size) for (const h of this.semanticSearch(phrase, 3, 2)) occ.add(h.occurrenceId);
-    for (const pe of packEventIds) for (const o of this.state.occurrences.values()) if (o.packEventId === pe) occ.add(o.occurrenceId);
-    return { occurrenceIds: [...occ], packEventIds };
-  }
-  occurrencesForEntity(id2) {
-    return [...this.byEntity.get(id2) || []];
-  }
-  /** Transitive supported causes (and optionally consequences) of the given occurrences. */
-  causalClosure(ids, { consequences = false, maxNodes = 200, maxDepth = Infinity } = {}) {
-    const seen = /* @__PURE__ */ new Set();
-    let level = [...new Set(ids)].slice(0, maxNodes);
-    const queued = new Set(level);
-    for (let depth = 0; level.length && seen.size < maxNodes && depth <= maxDepth; depth++) {
-      const next = [];
-      const enqueue = (c) => {
-        if (queued.has(c) || queued.size >= maxNodes) return;
-        queued.add(c);
-        next.push(c);
-      };
-      for (const id2 of level) {
-        if (seen.has(id2) || seen.size >= maxNodes) continue;
-        seen.add(id2);
-        const o = this.state.occurrences.get(id2);
-        if (!o || depth >= maxDepth || queued.size >= maxNodes) continue;
-        for (const c of o.causes) {
-          enqueue(c);
-          if (queued.size >= maxNodes) break;
-        }
-        if (consequences) for (const c of this.reverseCauses.get(id2) || []) {
-          enqueue(c);
-          if (queued.size >= maxNodes) break;
-        }
-      }
-      level = next;
-    }
-    return [...seen];
-  }
-  /** Records that established the current values of an entity's facts (state-support causal history). */
-  supportingOccurrences(entityId, cp) {
-    const out = /* @__PURE__ */ new Set();
-    for (const k of this.state.facts.keys()) {
-      if (!k.startsWith(entityId + "|")) continue;
-      const pred = k.slice(entityId.length + 1);
-      const f = factAt(this.state, entityId, pred, cp);
-      if (!f.supportRecordId) continue;
-      const rec = this.state.recordById.get(f.supportRecordId);
-      for (const oid of rec?.eventOccurrenceIds || []) out.add(oid);
-    }
-    return [...out];
-  }
-  historyView(id2, origin = _WorldIndex.displayOrigin) {
-    const o = this.state.occurrences.get(id2);
-    if (!o) return null;
-    const rec = this.state.recordById.get(o.recordId);
-    const later = [];
-    for (const d of o.outcome) {
-      const after = factHistory(this.state, d.entity_id, d.predicate).filter((t3) => t3.seq > o.seq);
-      const t2 = after[after.length - 1];
-      if (!t2) continue;
-      const r = this.state.recordById.get(t2.recordId);
-      const earlier = after.length > 1 ? ` [after ${after.length - 1} earlier change${after.length > 2 ? "s" : ""}]` : "";
-      later.push(`${this.entityName(d.entity_id)}.${d.predicate} -> ${t2.op === "set" ? JSON.stringify(t2.value) : "UNKNOWN"} at ${formatTick(t2.tick, origin)} (${r?.summary || t2.recordId})${earlier}`);
-    }
-    return {
-      occurrenceId: o.occurrenceId,
-      title: o.title,
-      status: "occurred",
-      account: o.account,
-      time: occurrenceTime(o, origin),
-      timeTicks: o.time,
-      origin: o.origin,
-      actors: o.actors.map((x) => this.entityName(x)),
-      affected: o.affected.map((x) => this.entityName(x)),
-      locations: o.locations.map((x) => this.entityName(x)),
-      outcome: o.outcome.map((d) => deltaText(d, (x) => this.entityExists(x) ? this.entityName(x) : x)),
-      causes: o.causes.map((c) => ({ occurrenceId: c, title: this.state.occurrences.get(c)?.title || c })),
-      consequences: [...this.reverseCauses.get(id2) || []].map((c) => ({ occurrenceId: c, title: this.state.occurrences.get(c)?.title || c })),
-      laterChanges: later,
-      visibility: o.visibility.mode + (o.visibility.knower_ids.length ? ` (known to: ${o.visibility.knower_ids.map((x) => this.entityName(x)).join(", ")})` : ""),
-      ...o.channel ? { channel: o.channel } : {},
-      ...o.channelNote ? { channelNote: o.channelNote } : {},
-      ...o.anonymous ? { anonymous: o.anonymous } : {},
-      ...o.unverified ? { unverified: o.unverified } : {},
-      evidence: (rec?.sourceRefs || []).flatMap((s) => s.spans.map((sp) => ({ messageId: s.messageId, quote: sp.quote }))),
-      packEventId: o.packEventId
-    };
-  }
-  /** Beats that show a canonical event under way without settling its result. */
-  inProgressBeats(eventId) {
-    if (this.state.dispositions.has(eventId)) return [];
-    return [...this.state.occurrences.values()].filter((o) => o.inProgressOf === eventId).sort((a, b) => a.time.lo - b.time.lo);
-  }
-  /** After story: later developments of a settled event that its result does not include yet (重新分析 merges them). */
-  afterStory(eventId) {
-    const d = this.state.dispositions.get(eventId);
-    if (!d) return [];
-    const merged = new Set(d.occurrenceId && this.state.occurrences.get(d.occurrenceId)?.linkedFrom || []);
-    return [...this.state.occurrences.values()].filter((o) => o.afterOf === eventId && !merged.has(o.occurrenceId)).sort((a, b) => a.time.lo - b.time.lo);
-  }
-  canonStatus(eventId, nowTick, policy = "causal") {
-    const ev = this.pack.events.get(eventId);
-    if (!ev) return null;
-    const d = this.state.dispositions.get(eventId);
-    const t2 = this.pack.timeIndex.find((x) => x.id === eventId);
-    let status2;
-    let note2 = "";
-    if (d) {
-      status2 = d.disposition;
-      note2 = d.reason || "";
-      const after = this.afterStory(eventId);
-      if (after.length) note2 = `${note2}${note2 ? "; " : ""}after story (later developments): ${after.map((o) => o.title).join("; ")}`.slice(0, 600);
-    } else if (!t2) {
-      status2 = "unscheduled";
-      note2 = "unknown-time background reference; never automatically scheduled or treated as accomplished";
-    } else if (t2.lo > nowTick) {
-      status2 = "future";
-      note2 = "not yet due; NOT accomplished history";
-    } else if (t2.hi >= nowTick) {
-      status2 = "pending";
-      const beats = this.inProgressBeats(eventId);
-      note2 = beats.length ? `UNDER WAY in this branch (${beats.map((o) => o.title).join("; ")}); its result is not settled yet` : "window open; not yet occurred in this branch";
-    } else {
-      status2 = "unresolved";
-      note2 = "window passed without a recorded disposition; it is closed from actual play at the next story-time advance";
-    }
-    const erosion = ev.classification === "HARD" ? evaluateCausalErosion(this.pack, this.state, eventId, policy, nowTick) : void 0;
-    const classification = erosion ? erosion.effective : ev.classification;
-    return {
-      packEventId: eventId,
-      title: ev.title,
-      classification,
-      originalClassification: ev.classification,
-      ...erosion ? { erosion } : {},
-      status: status2,
-      note: note2
-    };
-  }
-  entityState(entityId, cp, depth = 0) {
-    const facts = [];
-    const uncertain2 = [];
-    const seenPreds = /* @__PURE__ */ new Set();
-    for (const k of this.state.facts.keys()) {
-      if (!k.startsWith(entityId + "|")) continue;
-      const pred = k.slice(entityId.length + 1);
-      seenPreds.add(pred);
-      const f = factAt(this.state, entityId, pred, cp);
-      for (const u of f.uncertain) uncertain2.push(`${pred} may change to ${JSON.stringify(u.value)} within ${formatTick(u.tick, _WorldIndex.displayOrigin)}\u2013${formatTick(u.tickHi, _WorldIndex.displayOrigin)}`);
-      if (!f.known) continue;
-      const rec = f.supportRecordId ? this.state.recordById.get(f.supportRecordId) : void 0;
-      facts.push({
-        predicate: pred,
-        value: f.value,
-        display: Array.isArray(f.value) ? f.value.map((x) => this.entityName(x)).join(", ") : this.pack.predicates.get(pred)?.value_type === "entity_ref" ? this.entityName(String(f.value)) : String(f.value),
-        since: formatTick(f.validFrom, _WorldIndex.displayOrigin),
-        supportRecordId: f.supportRecordId,
-        support: rec ? rec.summary : ""
-      });
-    }
-    const unknown = [];
-    const kind = this.entityKind(entityId);
-    for (const p of this.pack.predicates.values()) {
-      if (seenPreds.has(p.id)) continue;
-      if (this.predicateRelevantForKind(p.id, kind)) unknown.push(p.id);
-    }
-    const parents = [];
-    if (depth < 3) {
-      for (const f of facts) {
-        const pd = this.pack.predicates.get(f.predicate);
-        if (pd?.value_type === "entity_ref" && CONTAINMENT_RE.test(pd.id + " " + pd.description) && typeof f.value === "string" && this.entityExists(f.value)) {
-          const ps = this.entityState(f.value, cp, depth + 1);
-          parents.push({ predicate: f.predicate, parentId: f.value, parentName: ps.name, parentFacts: ps.facts.map((x) => `${x.predicate}=${x.display}`) });
-        }
-      }
-    }
-    return {
-      entityId,
-      name: this.entityName(entityId),
-      kind,
-      facts,
-      unknown,
-      uncertain: uncertain2,
-      parents,
-      historyOccurrenceIds: this.occurrencesForEntity(entityId)
-    };
-  }
-  predicateRelevantForKind(pred, kind) {
-    for (const [k] of this.state.facts) {
-      const ent = k.slice(0, k.indexOf("|"));
-      const p = k.slice(k.indexOf("|") + 1);
-      if (p === pred && this.entityKind(ent) === kind) return true;
-    }
-    return false;
-  }
-  factKeyExists(entity, predicate) {
-    return this.state.facts.has(factKey(entity, predicate));
-  }
-};
 
 // src/core/domain/org-growth.ts
 var ORG_SCALE_TIERS = [
@@ -47140,41 +48565,6 @@ function mountNetworkCanvas(canvas, workEl, net, initialState, callbacks) {
   };
 }
 
-// src/core/domain/world-convergence-keys.ts
-var CONVERGENCE_WORLD_PREFIX_RE = /^w_([a-z0-9]{2,12})__(.+)$/;
-var CONVERGENCE_SYNTH_PREFIX = "w_conv__";
-var MAX_CONVERGENCE_WORLDS = 8;
-var DEFAULT_WORLD_COLORS = [
-  "#38bdf8",
-  "#fb923c",
-  "#a78bfa",
-  "#34d399",
-  "#f472b6",
-  "#facc15",
-  "#22d3ee",
-  "#fb7185"
-];
-function parseWorldPrefix(id2) {
-  if (typeof id2 !== "string") return null;
-  const m = CONVERGENCE_WORLD_PREFIX_RE.exec(id2);
-  if (!m) return null;
-  return { worldKey: m[1], origId: m[2], synthetic: m[1] === "conv" };
-}
-function isSyntheticConvergenceId(id2) {
-  return typeof id2 === "string" && id2.startsWith(CONVERGENCE_SYNTH_PREFIX);
-}
-function worldKeyOfId(id2, config) {
-  const primaryKey = config?.worlds?.find((w) => w.isPrimary)?.worldKey || "main";
-  const parsed = parseWorldPrefix(id2);
-  if (!parsed) return primaryKey;
-  if (parsed.synthetic) return "cross";
-  if (config?.worlds?.length) {
-    const known2 = config.worlds.some((w) => !w.isPrimary && w.worldKey === parsed.worldKey);
-    if (!known2) return primaryKey;
-  }
-  return parsed.worldKey;
-}
-
 // src/core/ui/spacetime-model.ts
 var ST3D_COLOR_EVENT_DARK = "#38bdf8";
 var ST3D_COLOR_EVENT_LIGHT = "#0284c7";
@@ -47185,6 +48575,11 @@ var ST3D_COLOR_ORG = "#2dd4bf";
 var ST3D_COLOR_PERSON_ACTIVE = "#fde68a";
 var ST3D_COLOR_ORG_ACTIVE = "#a5f3fc";
 var ST3D_BASE_RADIUS = 1.55;
+var ST3D_GHOST_COLORS = ["#a78bfa", "#c084fc", "#818cf8", "#a5b4fc"];
+var ST3D_EXCURSION_COLORS = ["#22d3ee", "#38bdf8", "#2dd4bf"];
+var ST3D_TRIAL_STUB_COLORS = ["#fb7185", "#fb923c", "#c084fc", "#f472b6", "#a78bfa"];
+var ST3D_TRAVELER_ORB_COLORS = ["#fbbf24", "#c084fc", "#fb923c", "#38bdf8", "#34d399"];
+var ST3D_FOG_MASKED_TITLE = "\uFF3B\u8FF7\u96FE\u672A\u6253\u542C \xB7 \u5DF2\u5165\u8D26\uFF3D";
 var CAUSAL_EDGE_KINDS = /* @__PURE__ */ new Set(["cause", "enables", "motivates", "precedes", "triggers", "cross"]);
 var DEFAULT_MAX_ENTITIES_PER_EVENT = 12;
 var SPINE_SAMPLES = 64;
@@ -47231,6 +48626,26 @@ function spinePointAt(u, conduit) {
     y: -1.55 + uc * 3.55 + Math.cos(uc * Math.PI * 1.15) * 0.15,
     z: 2.75 - uc * 5.85 + Math.sin(uc * Math.PI * 1.9) * 0.2
   };
+}
+function tubeRadiusAt(u, conduit) {
+  const uc = Math.max(0, Math.min(1, u));
+  if (conduit && conduit.spinePoints.length >= 2) {
+    const pts = conduit.spinePoints;
+    if (uc <= pts[0].u) return pts[0].radius;
+    if (uc >= pts[pts.length - 1].u) return pts[pts.length - 1].radius;
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (hi - lo > 1) {
+      const mid = lo + hi >>> 1;
+      if (pts[mid].u <= uc) lo = mid;
+      else hi = mid;
+    }
+    const a = pts[lo];
+    const b = pts[hi];
+    const f = (uc - a.u) / Math.max(1e-6, b.u - a.u);
+    return a.radius + (b.radius - a.radius) * f;
+  }
+  return ST3D_BASE_RADIUS;
 }
 function spineFrameAt(u, conduit) {
   const eps = 4e-3;
@@ -47306,10 +48721,13 @@ function getIsolationIndex(model) {
   modelIsolationCache.set(model, next);
   return next;
 }
+function isTemporalConduit(c) {
+  return Boolean(c && (c.kind === "ghost" || c.kind === "trial"));
+}
 function findConduitByIdOrWorld(model, idOrWorld, u) {
   const direct = getIsolationIndex(model).conduitById.get(idOrWorld);
   if (direct) return direct;
-  const byWorld = model.conduits.filter((c) => c.worldKey === idOrWorld);
+  const byWorld = model.conduits.filter((c) => !isTemporalConduit(c) && c.worldKey === idOrWorld);
   if (!byWorld.length) return null;
   const covering = byWorld.find((c) => u >= c.startU - 1e-6 && u <= c.endU + 1e-6);
   return covering ?? byWorld[0];
@@ -47317,12 +48735,12 @@ function findConduitByIdOrWorld(model, idOrWorld, u) {
 function findSplitConduitForWorld(model, worldKey) {
   if (!worldKey) return null;
   return model.conduits.find(
-    (c) => c.worldKey === worldKey && Boolean(c.forkFrom) && (c.linkKind === "split" || c.id === `${worldKey}_split`)
+    (c) => !isTemporalConduit(c) && c.worldKey === worldKey && Boolean(c.forkFrom) && (c.linkKind === "split" || c.id === `${worldKey}_split`)
   ) ?? null;
 }
 function findPreMergeConduitForWorld(model, worldKey) {
   if (!worldKey) return null;
-  return model.conduits.find((c) => c.worldKey === worldKey && Boolean(c.mergeTo)) ?? null;
+  return model.conduits.find((c) => !isTemporalConduit(c) && c.worldKey === worldKey && Boolean(c.mergeTo)) ?? null;
 }
 function isPortalCrossEventForConduit(ev, conduit, model) {
   if (!ev.isCrossWorld) return false;
@@ -47343,11 +48761,15 @@ function isAnyPortalEvent(ev, model) {
   return getIsolationIndex(model).crossEventIds.has(ev.id);
 }
 function effectiveFocusForFilter(model, focusedConduitId, worldFilter) {
+  const idx = getIsolationIndex(model);
+  if (focusedConduitId) {
+    const focused = idx.conduitById.get(focusedConduitId);
+    if (isTemporalConduit(focused)) return focused.id;
+  }
   if (worldFilter && worldFilter !== "all" && worldFilter !== "cross") {
-    const idx = getIsolationIndex(model);
     const direct = idx.conduitById.get(worldFilter);
     if (direct) return direct.id;
-    const byWorld = model.conduits.find((c) => c.worldKey === worldFilter);
+    const byWorld = model.conduits.find((c) => !isTemporalConduit(c) && c.worldKey === worldFilter);
     if (byWorld) return byWorld.id;
   }
   return focusedConduitId;
@@ -47356,10 +48778,16 @@ function activeConduitAtU(model, u, focusedConduitId) {
   if (!model.conduits.length) return null;
   const idx = getIsolationIndex(model);
   const main = idx.conduitById.get("main") ?? model.conduits[0];
-  if (!model.isMultiWorld || model.conduits.length <= 1) return main;
+  if (model.conduits.length <= 1) return main;
   if (!focusedConduitId) return main;
   const focused = findConduitByIdOrWorld(model, focusedConduitId, u);
   if (!focused) return main;
+  if (focused.forkFrom && focused.mergeTo) {
+    const lo = Math.min(focused.forkFrom.atU, focused.mergeTo.atU);
+    const hi = Math.max(focused.forkFrom.atU, focused.mergeTo.atU);
+    if (u >= lo - 1e-6 && u <= hi + 1e-6) return focused;
+    return idx.conduitById.get(focused.forkFrom.conduitId) ?? idx.conduitById.get(focused.mergeTo.conduitId) ?? main;
+  }
   if (focused.mergeTo) {
     if (u < focused.mergeTo.atU) return focused;
     const splitBranch = findSplitConduitForWorld(model, focused.worldKey);
@@ -47367,9 +48795,14 @@ function activeConduitAtU(model, u, focusedConduitId) {
     return idx.conduitById.get(focused.mergeTo.conduitId) ?? main;
   }
   if (focused.forkFrom) {
-    if (u > focused.forkFrom.atU) return focused;
-    const preMerge = findPreMergeConduitForWorld(model, focused.worldKey);
-    if (preMerge?.mergeTo && u < preMerge.mergeTo.atU) return preMerge;
+    const temporalBranch = isTemporalConduit(focused);
+    if (temporalBranch ? u >= focused.forkFrom.atU - 1e-6 : u > focused.forkFrom.atU) {
+      return focused;
+    }
+    if (!temporalBranch) {
+      const preMerge = findPreMergeConduitForWorld(model, focused.worldKey);
+      if (preMerge?.mergeTo && u < preMerge.mergeTo.atU) return preMerge;
+    }
     return idx.conduitById.get(focused.forkFrom.conduitId) ?? main;
   }
   if (focused.id !== "main") {
@@ -47379,13 +48812,16 @@ function activeConduitAtU(model, u, focusedConduitId) {
   return focused;
 }
 function isEventInActiveConduit(ev, model, sliceU, focusedConduitId, worldFilter) {
-  if (!model.isMultiWorld || model.conduits.length <= 1) return true;
+  if (model.conduits.length <= 1) return true;
   if (worldFilter === "cross") {
     return isAnyPortalEvent(ev, model);
   }
   const focusId = effectiveFocusForFilter(model, focusedConduitId, worldFilter);
   const active3 = activeConduitAtU(model, sliceU, focusId);
   if (!active3) return true;
+  if (isTemporalConduit(active3)) {
+    return ev.conduitId === active3.id;
+  }
   if (active3.id === "main") {
     if (ev.conduitId === "main") return true;
     return isPortalCrossEventForConduit(ev, active3, model);
@@ -47414,7 +48850,7 @@ function isEventInActiveConduit(ev, model, sliceU, focusedConduitId, worldFilter
   return isPortalCrossEventForConduit(ev, active3, model);
 }
 function isEntityInActiveConduit(ent, model, sliceU, focusedConduitId, worldFilter) {
-  if (!model.isMultiWorld || model.conduits.length <= 1) return true;
+  if (model.conduits.length <= 1) return true;
   if (!ent.stages.length) return false;
   const idx = getIsolationIndex(model);
   if (worldFilter === "cross") {
@@ -47424,6 +48860,11 @@ function isEntityInActiveConduit(ent, model, sliceU, focusedConduitId, worldFilt
   const focusId = effectiveFocusForFilter(model, focusedConduitId, worldFilter);
   const active3 = activeConduitAtU(model, sliceU, focusId);
   if (!active3) return true;
+  if (isTemporalConduit(active3)) {
+    return ent.stages.some((st) => st.conduitId === active3.id);
+  }
+  const liveStages = ent.stages.filter((st) => !isTemporalConduit(idx.conduitById.get(st.conduitId)));
+  if (!liveStages.length) return false;
   const ownMergeConduit = findPreMergeConduitForWorld(model, ent.worldKey);
   let scanLimit = sliceU + ENTITY_DEBUT_BUFFER;
   if (active3.mergeTo && sliceU < active3.mergeTo.atU) {
@@ -47433,8 +48874,8 @@ function isEntityInActiveConduit(ent, model, sliceU, focusedConduitId, worldFilt
     scanLimit = Math.min(scanLimit, ownMergeConduit.mergeTo.atU - 1e-6);
   }
   let activeStage = null;
-  for (let i = 0; i < ent.stages.length; i++) {
-    if (ent.stages[i].u <= scanLimit) activeStage = ent.stages[i];
+  for (let i = 0; i < liveStages.length; i++) {
+    if (liveStages[i].u <= scanLimit) activeStage = liveStages[i];
     else break;
   }
   const stageMatchesPortal = (st) => {
@@ -47454,7 +48895,7 @@ function isEntityInActiveConduit(ent, model, sliceU, focusedConduitId, worldFilt
     }
     return stageMatchesPortal(activeStage);
   }
-  const firstStage = ent.stages[0];
+  const firstStage = liveStages[0];
   if (ownMergeConduit?.mergeTo && sliceU < ownMergeConduit.mergeTo.atU && active3.id !== ownMergeConduit.id) {
     return false;
   }
@@ -47750,11 +49191,123 @@ function buildSecondaryConduit(mainConduit, world, slot, opts) {
     spinePoints
   };
 }
+function computeTemporalLateralOffset(opts) {
+  const { isMultiWorld, parentSlot, branchKind, indexInGroup: k } = opts;
+  if (!isMultiWorld) {
+    if (branchKind === "rewind_ghost") {
+      return { dn: -0.25 - k * 0.65, db: 3.1 + k * 0.45 };
+    }
+    if (branchKind === "excursion") {
+      return { dn: 2.2 + k * 0.65, db: 2.3 + k * 0.45 };
+    }
+    const sign = k % 2 === 0 ? -1 : 1;
+    return {
+      dn: sign * 0.45 * (1 + Math.floor(k / 2) * 0.35),
+      db: -(2.45 + k * 0.62)
+    };
+  }
+  if (parentSlot === null) {
+    if (branchKind === "rewind_ghost") {
+      const deg2 = 60 + k % 3 * 11;
+      const rad2 = deg2 * Math.PI / 180;
+      const r2 = clampNum(2.75 + k * 0.24, 2.4, 3.4);
+      return { dn: Math.cos(rad2) * r2, db: Math.sin(rad2) * r2 };
+    }
+    if (branchKind === "excursion") {
+      const deg2 = 28 + k % 3 * 10;
+      const rad2 = deg2 * Math.PI / 180;
+      const r2 = clampNum(2.65 + k * 0.22, 2.4, 3.35);
+      return { dn: Math.cos(rad2) * r2, db: Math.sin(rad2) * r2 };
+    }
+    const sign = k % 2 === 0 ? -1 : 1;
+    const deg = -85 + sign * (7 + Math.floor(k / 2) * 6);
+    const rad = deg * Math.PI / 180;
+    const r = clampNum(2.45 + k * 0.24, 2.4, 3.4);
+    return { dn: Math.cos(rad) * r, db: Math.sin(rad) * r };
+  }
+  const slotIdx = Math.max(1, Math.floor(parentSlot)) - 1;
+  const spec2 = slotIdx < DUAL_RING_SLOTS.length ? DUAL_RING_SLOTS[slotIdx] : {
+    deg: ((slotIdx - DUAL_RING_SLOTS.length) * 51.43 + 15) % 360,
+    radius: 14.5 + Math.floor((slotIdx - DUAL_RING_SLOTS.length) / 7) * 4.5
+  };
+  const theta = spec2.deg * Math.PI / 180;
+  const urN = Math.cos(theta);
+  const urB = Math.sin(theta);
+  const utN = -urB;
+  const utB = urN;
+  if (branchKind === "rewind_ghost") {
+    const out2 = 2.65 + k * 0.45;
+    const tan2 = (k % 2 === 0 ? 1 : -1) * 0.42;
+    return { dn: urN * out2 + utN * tan2, db: urB * out2 + utB * tan2 };
+  }
+  if (branchKind === "excursion") {
+    const out2 = 2.55 + k * 0.45;
+    const tan2 = (k % 2 === 0 ? -1 : 1) * 0.68;
+    return { dn: urN * out2 + utN * tan2, db: urB * out2 + utB * tan2 };
+  }
+  const out = 2.25 + k * 0.44;
+  const tan = (k % 2 === 0 ? -1 : 1) * 0.45;
+  return { dn: urN * out + utN * tan, db: urB * out + utB * tan };
+}
+function buildTemporalBranchSpine(parentConduit, frameRefConduit, opts) {
+  const uSpan = Math.max(1e-4, opts.endU - opts.startU);
+  const sampleCount = opts.shape === "trial_stub" ? Math.max(16, Math.round(38 * uSpan)) : Math.max(20, Math.round(52 * uSpan));
+  const spinePoints = [];
+  for (let i = 0; i <= sampleCount; i++) {
+    const frac = i / sampleCount;
+    const u = i === 0 ? opts.startU : i === sampleCount ? opts.endU : opts.startU + frac * uSpan;
+    const p = spinePointAt(u, parentConduit);
+    const f = spineFrameAt(u, frameRefConduit);
+    let offsetFactor = 1;
+    let radius = 0.88;
+    if (opts.shape === "excursion") {
+      const rampIn = smoothstep(Math.min(1, frac / 0.28));
+      const rampOut = smoothstep(Math.min(1, (1 - frac) / 0.28));
+      offsetFactor = rampIn * rampOut;
+      radius = 0.66 + 0.24 * offsetFactor;
+      spinePoints.push({
+        u,
+        x: p.x + (f.n.x * opts.dn + f.b.x * opts.db) * offsetFactor,
+        y: p.y + (f.n.y * opts.dn + f.b.y * opts.db) * offsetFactor,
+        z: p.z + (f.n.z * opts.dn + f.b.z * opts.db) * offsetFactor,
+        radius
+      });
+    } else if (opts.shape === "rewind_ghost") {
+      const targetDist = Math.max(1e-3, Math.hypot(opts.dn, opts.db));
+      const parentRad = tubeRadiusAt(u, parentConduit);
+      const wallStartFrac = Math.min(0.68, parentRad * 0.94 / targetDist);
+      const t2 = Math.min(1, frac / 0.44);
+      const quintic = t2 * t2 * t2 * (t2 * (t2 * 6 - 15) + 10);
+      offsetFactor = wallStartFrac + (1 - wallStartFrac) * quintic;
+      const collarT = Math.min(1, frac / 0.24);
+      const collarEase = collarT * collarT * (3 - 2 * collarT);
+      radius = 0.44 + (0.88 - 0.44) * collarEase;
+      spinePoints.push({
+        u,
+        x: p.x + (f.n.x * opts.dn + f.b.x * opts.db) * offsetFactor,
+        y: p.y + (f.n.y * opts.dn + f.b.y * opts.db) * offsetFactor,
+        z: p.z + (f.n.z * opts.dn + f.b.z * opts.db) * offsetFactor,
+        radius
+      });
+    } else {
+      offsetFactor = smoothstep(Math.min(1, frac / 0.36));
+      radius = 0.33 + 0.05 * (1 - frac * 0.5);
+      spinePoints.push({
+        u,
+        x: p.x + (f.n.x * opts.dn + f.b.x * opts.db) * offsetFactor,
+        y: p.y + (f.n.y * opts.dn + f.b.y * opts.db) * offsetFactor,
+        z: p.z + (f.n.z * opts.dn + f.b.z * opts.db) * offsetFactor,
+        radius
+      });
+    }
+  }
+  return spinePoints;
+}
 function computeLogCompressedAxis(sortedTicks) {
   const n = sortedTicks.length;
   const pad4 = 0.03;
   const usable = 1 - pad4 * 2;
-  if (n <= 1) return { uOf: () => 0.5, nextGapOf: () => 0 };
+  if (n <= 1) return { uOf: () => 0.5, nextGapOf: () => 0, mapTick: () => 0.5 };
   const uniqueTicks = [];
   const counts = [];
   for (const t2 of sortedTicks) {
@@ -47769,7 +49322,8 @@ function computeLogCompressedAxis(sortedTicks) {
   if (m <= 1) {
     return {
       uOf: (_t, idx) => pad4 + idx / Math.max(1, n - 1) * usable,
-      nextGapOf: () => usable / Math.max(1, n - 1)
+      nextGapOf: () => usable / Math.max(1, n - 1),
+      mapTick: () => 0.5
     };
   }
   const posGaps = [];
@@ -47800,9 +49354,30 @@ function computeLogCompressedAxis(sortedTicks) {
     const nextU = i + 1 < m ? pad4 + cum[i + 1] / totalW * usable : 1 - pad4;
     gapByTick.set(uniqueTicks[i], Math.max(0, nextU - ui));
   }
+  const mapTick = (tick2) => {
+    const exact = uByTick.get(tick2);
+    if (exact !== void 0) return exact;
+    if (tick2 <= uniqueTicks[0]) return uByTick.get(uniqueTicks[0]) ?? pad4;
+    const lastTk = uniqueTicks[m - 1];
+    if (tick2 >= lastTk) return uByTick.get(lastTk) ?? 1 - pad4;
+    let lo = 0;
+    let hi = m - 1;
+    while (hi - lo > 1) {
+      const mid = lo + hi >>> 1;
+      if (uniqueTicks[mid] <= tick2) lo = mid;
+      else hi = mid;
+    }
+    const ta = uniqueTicks[lo];
+    const tb = uniqueTicks[hi];
+    const ua = uByTick.get(ta) ?? pad4;
+    const ub = uByTick.get(tb) ?? 1 - pad4;
+    const f = (tick2 - ta) / Math.max(1e-6, tb - ta);
+    return clampNum(ua + (ub - ua) * f, pad4, 1 - pad4);
+  };
   return {
     uOf: (tick2, idx) => uByTick.get(tick2) ?? pad4 + idx / Math.max(1, n - 1) * usable,
-    nextGapOf: (tick2) => gapByTick.get(tick2) ?? 0
+    nextGapOf: (tick2) => gapByTick.get(tick2) ?? 0,
+    mapTick
   };
 }
 function shortDateLabel(tick2, origin) {
@@ -47919,7 +49494,9 @@ function buildSpacetimeSceneModel(graph, opts) {
       totalEventCount: 0
     };
   }
-  const isCalendar = distinctFiniteTicks.size >= 2;
+  const temporal = opts.temporal ?? null;
+  const convergence = opts.convergence ?? null;
+  const hasMultiWorld = Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
   const sortedNodes = [...rawNodes].sort((a, b) => {
     const ta = Number.isFinite(a.tick) ? a.tick : 0;
     const tb = Number.isFinite(b.tick) ? b.tick : 0;
@@ -47930,26 +49507,134 @@ function buildSpacetimeSceneModel(graph, opts) {
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
   const sortedTicks = sortedNodes.map((n, i) => Number.isFinite(n.tick) ? n.tick : i);
-  const minTick = sortedTicks[0];
-  const maxTick = sortedTicks[sortedTicks.length - 1];
-  const axis = isCalendar ? computeLogCompressedAxis(sortedTicks) : {
+  const temporalAxisTicks = [];
+  if (temporal) {
+    const pushTk = (v) => {
+      if (typeof v === "number" && Number.isFinite(v)) temporalAxisTicks.push(v);
+    };
+    if (temporal.saveAnchor) pushTk(temporal.saveAnchor.tick);
+    if (temporal.activeExcursion) {
+      pushTk(temporal.activeExcursion.departTick);
+      pushTk(temporal.activeExcursion.targetTick);
+      pushTk(temporal.activeExcursion.currentLocalTick);
+    }
+    for (const g of temporal.ghostConduits || []) {
+      pushTk(g.forkTick);
+      pushTk(g.endTick);
+      pushTk(g.returnTick);
+      pushTk(g.targetTick);
+      for (const ae of g.events || []) pushTk(ae.tick);
+    }
+    for (const s of temporal.trialStubs || []) {
+      pushTk(s.anchorTick);
+      pushTk(s.endTick);
+      for (const ae of s.events || []) pushTk(ae.tick);
+    }
+    for (const tc of temporal.transitCorridors || []) {
+      pushTk(tc.fromTick);
+      pushTk(tc.toTick);
+    }
+    for (const fg of temporal.fogSegments || []) {
+      pushTk(fg.fromTick);
+      pushTk(fg.toTick);
+    }
+  }
+  const axisTicks2 = temporalAxisTicks.length ? [...sortedTicks, ...temporalAxisTicks].sort((a, b) => a - b) : sortedTicks;
+  const distinctAxisTicks = temporalAxisTicks.length ? new Set(axisTicks2) : distinctFiniteTicks;
+  const isCalendar = distinctAxisTicks.size >= 2;
+  const minTick = axisTicks2[0];
+  const maxTick = axisTicks2[axisTicks2.length - 1];
+  const axis = isCalendar ? computeLogCompressedAxis(axisTicks2) : {
     uOf: (_t, idx) => 0.04 + idx / Math.max(1, sortedNodes.length - 1) * 0.92,
-    nextGapOf: () => 0.92 / Math.max(1, sortedNodes.length - 1)
+    nextGapOf: () => 0.92 / Math.max(1, sortedNodes.length - 1),
+    mapTick: (tk) => {
+      const span = maxTick - minTick;
+      return span > 0 ? clampNum(0.04 + (tk - minTick) / span * 0.92, 0.04, 0.96) : 0.5;
+    }
   };
+  const rawFogSegments = temporal?.fogSegments || [];
+  const findCoveringFog = (evId, evTick, evWorldKey) => {
+    if (!rawFogSegments.length || !Number.isFinite(evTick)) return null;
+    const bareId = evId.startsWith("play:") ? evId.slice(5) : evId;
+    let matched = null;
+    for (const seg of rawFogSegments) {
+      if (!Number.isFinite(seg.fromTick) || !Number.isFinite(seg.toTick)) continue;
+      const lo = Math.min(seg.fromTick, seg.toTick);
+      const hi = Math.max(seg.fromTick, seg.toTick);
+      if (evTick < lo || evTick > hi) continue;
+      if (hasMultiWorld && seg.worldKey && evWorldKey && evWorldKey !== "cross" && seg.worldKey !== evWorldKey) {
+        continue;
+      }
+      const unlocked2 = Boolean(seg.allRevealed) || seg.revealedIds.includes(evId) || bareId !== evId && seg.revealedIds.includes(bareId);
+      if (!matched) {
+        matched = { seg, unlocked: unlocked2 };
+      } else if (!unlocked2 && matched.unlocked) {
+        matched = { seg, unlocked: false };
+      }
+    }
+    return matched;
+  };
+  const nodeFogInfo = /* @__PURE__ */ new Map();
+  if (rawFogSegments.length) {
+    for (let i = 0; i < sortedNodes.length; i++) {
+      const n = sortedNodes[i];
+      const tk = sortedTicks[i];
+      const wk = hasMultiWorld && convergence ? isSyntheticConvergenceId(n.id) ? "cross" : worldKeyOfId(n.id, convergence) : "main";
+      const hit2 = findCoveringFog(n.id, tk, wk);
+      if (hit2) {
+        nodeFogInfo.set(n.id, {
+          seg: hit2.seg,
+          unlocked: hit2.unlocked,
+          fogMasked: !opts.spoilers && !hit2.unlocked
+        });
+      }
+    }
+  }
+  const entityDisplayNames = /* @__PURE__ */ new Map();
+  if (graph?.entityNames) {
+    for (const [id2, nm] of Object.entries(graph.entityNames)) {
+      if (id2 && nm) entityDisplayNames.set(id2, nm);
+    }
+  }
+  if (opts.entityNames) {
+    for (const [id2, nm] of opts.entityNames) {
+      if (id2 && nm) entityDisplayNames.set(id2, nm);
+    }
+  }
   const entityMeta = /* @__PURE__ */ new Map();
   for (const n of sortedNodes) {
-    if (n.masked || !n.refs?.length) continue;
+    const fogInfo = nodeFogInfo.get(n.id);
+    if (n.masked || fogInfo?.fogMasked || !n.refs?.length) continue;
     for (const r of n.refs) {
       if (r.type !== "Person" && r.type !== "Organization" || !r.id) continue;
+      if (r.name && !entityDisplayNames.has(r.id)) entityDisplayNames.set(r.id, r.name);
       const kind = r.type === "Organization" ? "organization" : "person";
       const existing = entityMeta.get(r.id);
       if (existing) {
         existing.count++;
         if (!existing.name && r.name) existing.name = r.name;
       } else {
-        entityMeta.set(r.id, { id: r.id, name: r.name || r.id, kind, count: 1 });
+        entityMeta.set(r.id, { id: r.id, name: r.name || entityDisplayNames.get(r.id) || r.id, kind, count: 1 });
       }
     }
+  }
+  if (temporal) {
+    const registerTemporalParticipants = (evs) => {
+      for (const ae of evs || []) {
+        for (const pid of ae.participants || []) {
+          if (!pid) continue;
+          const existing = entityMeta.get(pid);
+          if (existing) {
+            existing.count++;
+          } else {
+            const kind = /^organization_/i.test(pid) ? "organization" : "person";
+            entityMeta.set(pid, { id: pid, name: entityDisplayNames.get(pid) || pid, kind, count: 1 });
+          }
+        }
+      }
+    };
+    for (const g of temporal.ghostConduits || []) registerTemporalParticipants(g.events);
+    for (const s of temporal.trialStubs || []) registerTemporalParticipants(s.events);
   }
   const orderedEntities = [...entityMeta.values()].sort(
     (a, b) => deterministicHash01(a.id) - deterministicHash01(b.id) || (a.id < b.id ? -1 : 1)
@@ -47975,6 +49660,9 @@ function buildSpacetimeSceneModel(graph, opts) {
   for (let i = 0; i < sortedNodes.length; i++) {
     const n = sortedNodes[i];
     const tick2 = sortedTicks[i];
+    const fogInfo = nodeFogInfo.get(n.id);
+    const fogMasked = Boolean(fogInfo?.fogMasked);
+    const effectiveMasked = Boolean(n.masked || fogMasked);
     const baseU = axis.uOf(tick2, i);
     const sameIdx = sameTickCounter.get(tick2) || 0;
     const sameTotal = sameTickTotal.get(tick2) || 1;
@@ -47990,7 +49678,7 @@ function buildSpacetimeSceneModel(graph, opts) {
     const rad = importance === "global" ? 0.18 + burstLayer * 0.65 + h * 0.08 : Math.min(0.62, 0.2 + burstLayer + h * 0.08);
     const rawParticipants = [];
     const seenEnt = /* @__PURE__ */ new Set();
-    if (!n.masked && n.refs?.length) {
+    if (!effectiveMasked && n.refs?.length) {
       for (const r of n.refs) {
         if (r.type !== "Person" && r.type !== "Organization" || !r.id || seenEnt.has(r.id)) continue;
         seenEnt.add(r.id);
@@ -48006,18 +49694,23 @@ function buildSpacetimeSceneModel(graph, opts) {
     const entityIds = capped.map((p) => p.id);
     const evNode = {
       id: n.id,
-      title: n.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : n.title,
+      title: fogMasked ? ST3D_FOG_MASKED_TITLE : n.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : n.title,
       conduitId: "main",
       u,
       tick: tick2,
       ...n.tickHi !== void 0 ? { tickHi: n.tickHi } : {},
-      when: n.masked ? n.short || n.when : n.when,
+      when: effectiveMasked ? n.short || n.when : n.when,
       short: n.short || n.when,
-      summary: n.masked ? "" : n.summary,
-      ...n.account && !n.masked ? { account: n.account } : {},
+      summary: effectiveMasked ? "" : n.summary,
+      ...n.account && !effectiveMasked ? { account: n.account } : {},
       lane: n.lane,
       ...n.status ? { status: n.status } : {},
-      ...n.masked ? { masked: true } : {},
+      ...effectiveMasked ? { masked: true } : {},
+      ...fogInfo ? {
+        fogSkipped: true,
+        fogUnlocked: fogInfo.unlocked,
+        fogSegmentId: fogInfo.seg.id
+      } : {},
       importance,
       angle,
       rad,
@@ -48056,13 +49749,15 @@ function buildSpacetimeSceneModel(graph, opts) {
     }
   }
   const nowTick = graph?.nowTick ?? null;
-  const convergence = opts.convergence ?? null;
-  const hasMultiWorld = Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
   let conduits = [];
   const portalLinks = [];
   const rippleArcs = [];
+  const slotByWorldKey = /* @__PURE__ */ new Map();
+  let primaryWorldKey = "main";
+  let resolveLiveConduitIdForWorldAtU = (_wk, _u) => "main";
   if (hasMultiWorld && convergence) {
     const primaryWorld = convergence.worlds.find((w) => w.isPrimary) ?? convergence.worlds[0];
+    primaryWorldKey = primaryWorld.worldKey;
     const secondaryWorlds = convergence.worlds.filter((w) => w !== primaryWorld).slice(0, MAX_CONVERGENCE_WORLDS - 1);
     const worldByKey = new Map([
       [primaryWorld.worldKey, primaryWorld],
@@ -48098,6 +49793,7 @@ function buildSpacetimeSceneModel(graph, opts) {
       const plan3 = { world: w, slot, primaryLink, mergeU, splitU, enteredAtU };
       secondaryPlans.push(plan3);
       planByKey.set(w.worldKey, plan3);
+      slotByWorldKey.set(w.worldKey, slot);
     }
     for (const ev of events) {
       const isSynth = isSyntheticConvergenceId(ev.id) || syntheticEventIds.has(ev.id);
@@ -48188,6 +49884,17 @@ function buildSpacetimeSceneModel(graph, opts) {
       }
     }
     const validConduitIds = new Set(conduits.map((c) => c.id));
+    resolveLiveConduitIdForWorldAtU = (wk, u) => {
+      if (wk === primaryWorld.worldKey || !planByKey.has(wk)) return "main";
+      const plan3 = planByKey.get(wk);
+      if (plan3.splitU !== void 0 && u > plan3.splitU && validConduitIds.has(`${wk}_split`)) {
+        return `${wk}_split`;
+      }
+      if (plan3.mergeU !== void 0) {
+        return u < plan3.mergeU && validConduitIds.has(wk) ? wk : "main";
+      }
+      return validConduitIds.has(wk) ? wk : "main";
+    };
     for (let idx = 0; idx < (convergence.links || []).length; idx++) {
       const l = convergence.links[idx];
       const fromC = conduitIdForWorld(l.fromWorldKey);
@@ -48315,6 +50022,394 @@ function buildSpacetimeSceneModel(graph, opts) {
   } else {
     conduits = [buildPrimaryConduit(conduitLabel, events)];
   }
+  const transitCorridors = [];
+  const trialStubs = [];
+  const fogSegments = [];
+  const saveAnchors = [];
+  const travelerMemories = [];
+  let ghostConduitCount = 0;
+  if (temporal) {
+    const mainConduit = conduits.find((c) => c.id === "main") ?? conduits[0];
+    const conduitByIdLive = new Map(conduits.map((c) => [c.id, c]));
+    const resolveNames2 = (ids) => (ids || []).map((id2) => entityDisplayNames.get(id2) || entityMeta.get(id2)?.name || id2);
+    const mapTemporalU = (tk) => clampNum(axis.mapTick(tk), 0.015, 0.985);
+    const resolveParentForWorldAtU = (worldKey, u) => {
+      const wk = worldKey && worldKey.trim() ? worldKey.trim() : primaryWorldKey;
+      if (!hasMultiWorld || wk === primaryWorldKey || wk === "main") {
+        return { conduit: mainConduit, slot: null };
+      }
+      const cid = resolveLiveConduitIdForWorldAtU(wk, u);
+      const conduit = conduitByIdLive.get(cid) ?? mainConduit;
+      const slot = conduit.id === "main" ? null : slotByWorldKey.get(wk) ?? null;
+      return { conduit, slot };
+    };
+    const appendBranchEvents = (branchId, branchConduitId, branchWorldKey, startU, endU, archivedEvents) => {
+      if (!archivedEvents?.length) return;
+      const sortedArch = [...archivedEvents].sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const nArch = sortedArch.length;
+      const uSpan = Math.max(1e-4, endU - startU);
+      for (let j = 0; j < nArch; j++) {
+        const ae = sortedArch[j];
+        const rawU = clampNum(mapTemporalU(ae.tick), startU, endU);
+        const sameTickTie = j > 0 && sortedArch[j - 1].tick === ae.tick ? Math.min(uSpan * 0.08, 15e-4) * j : 0;
+        const evU = clampNum(rawU + sameTickTie, startU, endU);
+        const evId = eventById.has(ae.id) ? `${branchId}::${ae.id}` : ae.id;
+        const h = deterministicHash01(`tev:${evId}`);
+        const h2 = deterministicHash01(`tevR:${evId}`);
+        const angle = (h * TWO_PI + j * 2.399963) % TWO_PI - Math.PI;
+        const rad = Math.min(0.56, 0.22 + h2 * 0.3);
+        const whenStr = isCalendar ? formatTick(ae.tick, origin).replace(/ \(D-?\d+\)$/, "") : `D${Math.floor(ae.tick / 1440)}`;
+        const shortStr = isCalendar ? shortDateLabel(ae.tick, origin) : whenStr;
+        const participants = (ae.participants || []).filter(Boolean).slice(0, maxEntsPerEv);
+        const evNode = {
+          id: evId,
+          title: ae.title || "\u8FC7\u5F80\u7247\u6BB5",
+          conduitId: branchConduitId,
+          u: evU,
+          tick: ae.tick,
+          when: whenStr,
+          short: shortStr,
+          summary: ae.summary || "",
+          lane: "RUNTIME",
+          status: "occurred",
+          importance: "major",
+          angle,
+          rad,
+          entityIds: participants,
+          worldKey: ae.worldKey || branchWorldKey,
+          temporalBranchId: branchId
+        };
+        events.push(evNode);
+        eventById.set(evNode.id, evNode);
+        for (const pid of participants) {
+          const meta = entityMeta.get(pid);
+          if (!meta) continue;
+          const baseAng = entityBaseAngle.get(pid) ?? 0;
+          const jitter = (deterministicHash01(`${pid}@${evId}`) - 0.5) * 0.24;
+          const stRad = meta.kind === "organization" ? 0.82 + deterministicHash01(`r:${pid}@${evId}`) * 0.08 : 0.74 + deterministicHash01(`r:${pid}@${evId}`) * 0.1;
+          const stage = {
+            eventId: evNode.id,
+            conduitId: branchConduitId,
+            u: evU,
+            tick: ae.tick,
+            when: evNode.when,
+            angle: baseAng + jitter,
+            rad: stRad,
+            ...meta.kind === "organization" ? { scaleWeight: 26, tier: "local", dissolved: false } : {}
+          };
+          let list2 = stagesByEntity.get(pid);
+          if (!list2) {
+            list2 = [];
+            stagesByEntity.set(pid, list2);
+          }
+          list2.push(stage);
+        }
+      }
+    };
+    const ghostIndexByParent = /* @__PURE__ */ new Map();
+    const excursionIndexByParent = /* @__PURE__ */ new Map();
+    for (const g of temporal.ghostConduits || []) {
+      if (!g || !g.id) continue;
+      const wk = g.worldKey || primaryWorldKey;
+      if (g.kind === "excursion") {
+        const loTick = Math.min(g.forkTick, g.targetTick ?? g.forkTick, g.endTick);
+        const hiTick = Math.max(g.forkTick, g.returnTick ?? g.forkTick, g.endTick);
+        const departU = clampNum(mapTemporalU(loTick), 0.02, 0.91);
+        const returnU = Math.min(0.985, Math.max(departU + 0.07, clampNum(mapTemporalU(hiTick), departU, 0.985)));
+        const { conduit: parentConduit, slot: parentSlot } = resolveParentForWorldAtU(wk, (departU + returnU) * 0.5);
+        const groupKey2 = parentConduit.id;
+        const idxInGroup = excursionIndexByParent.get(groupKey2) || 0;
+        excursionIndexByParent.set(groupKey2, idxInGroup + 1);
+        const { dn, db } = computeTemporalLateralOffset({
+          isMultiWorld: hasMultiWorld,
+          parentSlot,
+          branchKind: "excursion",
+          indexInGroup: idxInGroup
+        });
+        const spinePoints = buildTemporalBranchSpine(parentConduit, mainConduit, {
+          startU: departU,
+          endU: returnU,
+          dn,
+          db,
+          shape: "excursion"
+        });
+        const colorHex = ST3D_EXCURSION_COLORS[idxInGroup % ST3D_EXCURSION_COLORS.length];
+        const conduit = {
+          id: g.id,
+          label: g.label || `\u8FC7\u53BB\u6E38\u5386 #${idxInGroup + 1}`,
+          kind: "ghost",
+          subKind: "excursion",
+          colorHex,
+          startU: departU,
+          endU: returnU,
+          forkFrom: { conduitId: parentConduit.id, atU: departU },
+          mergeTo: { conduitId: parentConduit.id, atU: returnU },
+          worldKey: wk,
+          parentWorldKey: wk,
+          travelerEntityIds: [...g.travelerEntityIds || []],
+          travelerNames: resolveNames2(g.travelerEntityIds),
+          anchorTick: loTick,
+          endTick: hiTick,
+          spinePoints
+        };
+        conduits.push(conduit);
+        conduitByIdLive.set(conduit.id, conduit);
+        ghostConduitCount++;
+        appendBranchEvents(g.id, conduit.id, wk, departU, returnU, g.events);
+      } else {
+        const forkTick = g.forkTick;
+        const endTick = Math.max(g.forkTick, g.endTick);
+        const forkU = clampNum(mapTemporalU(forkTick), 0.02, 0.92);
+        const endU = Math.min(0.985, Math.max(forkU + 0.06, clampNum(mapTemporalU(endTick), forkU, 0.985)));
+        const { conduit: parentConduit, slot: parentSlot } = resolveParentForWorldAtU(wk, forkU);
+        const groupKey2 = parentConduit.id;
+        const idxInGroup = ghostIndexByParent.get(groupKey2) || 0;
+        ghostIndexByParent.set(groupKey2, idxInGroup + 1);
+        const { dn, db } = computeTemporalLateralOffset({
+          isMultiWorld: hasMultiWorld,
+          parentSlot,
+          branchKind: "rewind_ghost",
+          indexInGroup: idxInGroup
+        });
+        const spinePoints = buildTemporalBranchSpine(parentConduit, mainConduit, {
+          startU: forkU,
+          endU,
+          dn,
+          db,
+          shape: "rewind_ghost"
+        });
+        const colorHex = ST3D_GHOST_COLORS[idxInGroup % ST3D_GHOST_COLORS.length];
+        const conduit = {
+          id: g.id,
+          label: g.label || `\u56DE\u6EAF\u65E7\u7EBF #${idxInGroup + 1}`,
+          kind: "ghost",
+          subKind: "rewind_ghost",
+          colorHex,
+          startU: forkU,
+          endU,
+          forkFrom: { conduitId: parentConduit.id, atU: forkU },
+          worldKey: wk,
+          parentWorldKey: wk,
+          travelerEntityIds: [...g.travelerEntityIds || []],
+          travelerNames: resolveNames2(g.travelerEntityIds),
+          anchorTick: forkTick,
+          endTick,
+          spinePoints
+        };
+        conduits.push(conduit);
+        conduitByIdLive.set(conduit.id, conduit);
+        ghostConduitCount++;
+        appendBranchEvents(g.id, conduit.id, wk, forkU, endU, g.events);
+      }
+    }
+    const sortedStubs = [...temporal.trialStubs || []].sort(
+      (a, b) => a.attemptNo - b.attemptNo || a.anchorTick - b.anchorTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    );
+    const trialIndexByParent = /* @__PURE__ */ new Map();
+    const loopCountByAnchor = /* @__PURE__ */ new Map();
+    const anchorInfoById = /* @__PURE__ */ new Map();
+    for (let i = 0; i < sortedStubs.length; i++) {
+      const stub = sortedStubs[i];
+      if (!stub || !stub.id) continue;
+      const wk = stub.worldKey || primaryWorldKey;
+      const anchorU = clampNum(mapTemporalU(stub.anchorTick), 0.02, 0.93);
+      const rawEndU = clampNum(mapTemporalU(Math.max(stub.anchorTick, stub.endTick)), anchorU, 0.985);
+      const endU = Math.min(0.985, Math.max(anchorU + 0.045, rawEndU));
+      const { conduit: parentConduit, slot: parentSlot } = resolveParentForWorldAtU(wk, anchorU);
+      const groupKey2 = parentConduit.id;
+      const idxInGroup = trialIndexByParent.get(groupKey2) || 0;
+      trialIndexByParent.set(groupKey2, idxInGroup + 1);
+      loopCountByAnchor.set(stub.anchorId, (loopCountByAnchor.get(stub.anchorId) || 0) + 1);
+      if (!anchorInfoById.has(stub.anchorId)) {
+        anchorInfoById.set(stub.anchorId, {
+          worldKey: wk,
+          tick: stub.anchorTick,
+          conduitId: parentConduit.id,
+          u: anchorU,
+          label: shortDateLabel(stub.anchorTick, origin)
+        });
+      }
+      const { dn, db } = computeTemporalLateralOffset({
+        isMultiWorld: hasMultiWorld,
+        parentSlot,
+        branchKind: "trial_stub",
+        indexInGroup: idxInGroup
+      });
+      const spinePoints = buildTemporalBranchSpine(parentConduit, mainConduit, {
+        startU: anchorU,
+        endU,
+        dn,
+        db,
+        shape: "trial_stub"
+      });
+      const colorHex = ST3D_TRIAL_STUB_COLORS[i % ST3D_TRIAL_STUB_COLORS.length];
+      const travelerIds = [...stub.travelerEntityIds || []];
+      const travelerNames = resolveNames2(travelerIds);
+      const endShort = shortDateLabel(stub.endTick, origin);
+      const conduit = {
+        id: stub.id,
+        label: `#${stub.attemptNo} ${endShort}`,
+        kind: "trial",
+        subKind: "trial_stub",
+        colorHex,
+        startU: anchorU,
+        endU,
+        forkFrom: { conduitId: parentConduit.id, atU: anchorU },
+        worldKey: wk,
+        parentWorldKey: wk,
+        attemptNo: stub.attemptNo,
+        deathCause: stub.cause || "",
+        intelGained: stub.intelGained || "",
+        travelerEntityIds: travelerIds,
+        travelerNames,
+        anchorTick: stub.anchorTick,
+        endTick: stub.endTick,
+        spinePoints
+      };
+      conduits.push(conduit);
+      conduitByIdLive.set(conduit.id, conduit);
+      trialStubs.push({
+        id: stub.id,
+        conduitId: conduit.id,
+        worldKey: wk,
+        parentConduitId: parentConduit.id,
+        anchorId: stub.anchorId,
+        attemptNo: stub.attemptNo,
+        anchorU,
+        endU,
+        anchorTick: stub.anchorTick,
+        endTick: stub.endTick,
+        cause: stub.cause || "",
+        intelGained: stub.intelGained || "",
+        travelerEntityIds: travelerIds,
+        travelerNames,
+        colorHex,
+        label: `#${stub.attemptNo} ${endShort}`,
+        events: (stub.events || []).map((ae) => ({
+          id: ae.id,
+          title: ae.title,
+          tick: ae.tick,
+          summary: ae.summary || ""
+        }))
+      });
+      appendBranchEvents(stub.id, conduit.id, wk, anchorU, endU, stub.events);
+    }
+    const emittedAnchorIds = /* @__PURE__ */ new Set();
+    if (temporal.saveAnchor) {
+      const sa = temporal.saveAnchor;
+      const wk = sa.worldKey || primaryWorldKey;
+      const u = mapTemporalU(sa.tick);
+      const { conduit: parentConduit } = resolveParentForWorldAtU(wk, u);
+      saveAnchors.push({
+        id: sa.id,
+        conduitId: parentConduit.id,
+        worldKey: wk,
+        u,
+        tick: sa.tick,
+        label: sa.label || shortDateLabel(sa.tick, origin),
+        loopCount: loopCountByAnchor.get(sa.id) || 0
+      });
+      emittedAnchorIds.add(sa.id);
+    }
+    for (const [aid, info] of anchorInfoById) {
+      if (emittedAnchorIds.has(aid)) continue;
+      saveAnchors.push({
+        id: aid,
+        conduitId: info.conduitId,
+        worldKey: info.worldKey,
+        u: info.u,
+        tick: info.tick,
+        label: info.label,
+        loopCount: loopCountByAnchor.get(aid) || 0
+      });
+    }
+    for (const tc of temporal.transitCorridors || []) {
+      if (!tc || !tc.id) continue;
+      const wk = tc.worldKey || primaryWorldKey;
+      const fromU = mapTemporalU(tc.fromTick);
+      const toU = mapTemporalU(tc.toTick);
+      const fromConduitId = tc.fromConduitId && conduitByIdLive.has(tc.fromConduitId) ? tc.fromConduitId : resolveParentForWorldAtU(wk, fromU).conduit.id;
+      const toConduitId = tc.toConduitId && conduitByIdLive.has(tc.toConduitId) ? tc.toConduitId : resolveParentForWorldAtU(wk, toU).conduit.id;
+      const travelerIds = [...tc.travelerEntityIds || []];
+      const travelerNames = resolveNames2(travelerIds);
+      const travelerColors = travelerIds.map((_, idx) => ST3D_TRAVELER_ORB_COLORS[idx % ST3D_TRAVELER_ORB_COLORS.length]);
+      const isTeam = travelerIds.length > 1;
+      const colorHex = tc.kind === "future_jump" ? "#fbbf24" : tc.kind === "excursion" ? "#22d3ee" : "#c084fc";
+      transitCorridors.push({
+        id: tc.id,
+        kind: tc.kind,
+        worldKey: wk,
+        fromConduitId,
+        toConduitId,
+        fromU,
+        toU,
+        fromTick: tc.fromTick,
+        toTick: tc.toTick,
+        travelerEntityIds: travelerIds,
+        travelerNames,
+        travelerColors,
+        isTeam,
+        label: tc.label || (tc.kind === "future_jump" ? "\u672A\u6765\u8DC3\u8FC1" : tc.kind === "excursion" ? "\u8FC7\u53BB\u6E38\u5386" : "\u65F6\u7A7A\u56DE\u6EAF"),
+        colorHex
+      });
+    }
+    for (const seg of rawFogSegments) {
+      if (!seg || !seg.id || !Number.isFinite(seg.fromTick) || !Number.isFinite(seg.toTick)) continue;
+      const wk = seg.worldKey || primaryWorldKey;
+      const loTick = Math.min(seg.fromTick, seg.toTick);
+      const hiTick = Math.max(seg.fromTick, seg.toTick);
+      const fromU = mapTemporalU(loTick);
+      const toU = Math.max(fromU, mapTemporalU(hiTick));
+      const { conduit: parentConduit } = resolveParentForWorldAtU(wk, (fromU + toU) * 0.5);
+      let totalEvents = 0;
+      let revealedCount = 0;
+      for (const ev of events) {
+        if (ev.temporalBranchId) continue;
+        if (ev.tick < loTick || ev.tick > hiTick) continue;
+        if (hasMultiWorld && wk && ev.worldKey && ev.worldKey !== "cross" && ev.worldKey !== wk) continue;
+        totalEvents++;
+        const bareId = ev.id.startsWith("play:") ? ev.id.slice(5) : ev.id;
+        const unlocked2 = Boolean(seg.allRevealed) || seg.revealedIds.includes(ev.id) || bareId !== ev.id && seg.revealedIds.includes(bareId);
+        if (unlocked2) revealedCount++;
+      }
+      fogSegments.push({
+        id: seg.id,
+        conduitId: parentConduit.id,
+        worldKey: wk,
+        fromU,
+        toU,
+        fromTick: loTick,
+        toTick: hiTick,
+        totalEvents,
+        revealedCount,
+        travelerEntityIds: [...seg.travelerEntityIds || []],
+        travelerNames: resolveNames2(seg.travelerEntityIds),
+        ...seg.summary ? { summary: seg.summary } : {}
+      });
+    }
+    for (const mem of temporal.privateMemories || []) {
+      if (!mem || !mem.id) continue;
+      travelerMemories.push({
+        id: mem.id,
+        sourceKind: mem.sourceKind,
+        sourceBranchId: mem.sourceBranchId,
+        ...mem.attemptNo !== void 0 ? { attemptNo: mem.attemptNo } : {},
+        fromTick: mem.fromTick,
+        toTick: mem.toTick,
+        summary: mem.summary,
+        ...mem.cause ? { cause: mem.cause } : {},
+        ...mem.intelGained ? { intelGained: mem.intelGained } : {},
+        travelerEntityIds: [...mem.travelerEntityIds || []],
+        travelerNames: resolveNames2(mem.travelerEntityIds)
+      });
+    }
+    if (ghostConduitCount > 0 || trialStubs.length > 0) {
+      events.sort((a, b) => a.u - b.u || a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    }
+  }
+  const hasTemporalBranches = Boolean(
+    ghostConduitCount > 0 || trialStubs.length > 0 || transitCorridors.length > 0 || fogSegments.length > 0 || saveAnchors.length > 0
+  );
   const causalEdges = [];
   const seenEdge = /* @__PURE__ */ new Set();
   for (const e of graph?.edges || []) {
@@ -48387,9 +50482,15 @@ function buildSpacetimeSceneModel(graph, opts) {
     causalEdges,
     entities,
     totalEventCount: events.length,
-    isMultiWorld: conduits.length > 1,
+    isMultiWorld: hasMultiWorld,
+    hasTemporalBranches,
     portalLinks,
     ...rippleArcs.length ? { rippleArcs } : {},
+    ...transitCorridors.length ? { transitCorridors } : {},
+    ...trialStubs.length ? { trialStubs } : {},
+    ...fogSegments.length ? { fogSegments } : {},
+    ...saveAnchors.length ? { saveAnchors } : {},
+    ...travelerMemories.length ? { travelerMemories } : {},
     ...overflowNote ? { overflowNote } : {}
   };
 }
@@ -49341,8 +51442,16 @@ function hexToRgbString(hex) {
   return null;
 }
 function resolveEffectiveFocusId(model, state3) {
+  if (state3.focusedConduitId) {
+    const focused = model.conduits.find((c) => c.id === state3.focusedConduitId);
+    if (focused && (focused.kind === "ghost" || focused.kind === "trial")) {
+      return focused.id;
+    }
+  }
   if (state3.worldFilter && state3.worldFilter !== "all" && state3.worldFilter !== "cross") {
-    const matched = model.conduits.find((c) => c.id === state3.worldFilter || c.worldKey === state3.worldFilter);
+    const matched = model.conduits.find(
+      (c) => (c.kind === "primary" || c.kind === "branch") && (c.id === state3.worldFilter || c.worldKey === state3.worldFilter)
+    );
     if (matched) return matched.id;
   }
   return state3.focusedConduitId;
@@ -49352,12 +51461,14 @@ function computeDiscProjection(model, state3, width, height) {
   const cy = height * 0.5;
   const R = Math.min(width, height) * 0.42;
   const sigma = Math.max(3e-3, state3.windowHalfSpan * 1.12);
-  const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
-  const effectiveFocus = isMulti ? resolveEffectiveFocusId(model, state3) : state3.focusedConduitId;
-  const activeConduit = isMulti ? activeConduitAtU(model, state3.sliceU, effectiveFocus) : null;
-  const conduitById = isMulti ? new Map(model.conduits.map((c) => [c.id, c])) : null;
-  const mergeConduitByWorld = isMulti ? new Map(model.conduits.filter((c) => c.worldKey && c.mergeTo).map((c) => [c.worldKey, c])) : null;
-  const eventByIdMap = isMulti ? new Map(model.events.map((e) => [e.id, e])) : null;
+  const hasMultiConduit = model.conduits.length > 1;
+  const isMultiWorld = Boolean(model.isMultiWorld && hasMultiConduit);
+  const effectiveFocus = hasMultiConduit ? resolveEffectiveFocusId(model, state3) : state3.focusedConduitId;
+  const activeConduit = hasMultiConduit ? activeConduitAtU(model, state3.sliceU, effectiveFocus) : null;
+  const isTemporalActive = Boolean(activeConduit && (activeConduit.kind === "ghost" || activeConduit.kind === "trial"));
+  const conduitById = hasMultiConduit ? new Map(model.conduits.map((c) => [c.id, c])) : null;
+  const mergeConduitByWorld = isMultiWorld ? new Map(model.conduits.filter((c) => c.kind === "branch" && c.worldKey && c.mergeTo).map((c) => [c.worldKey, c])) : null;
+  const eventByIdMap = hasMultiConduit ? new Map(model.events.map((e) => [e.id, e])) : null;
   const isCrossEventForConduit = (ev, conduit) => {
     if (!ev.isCrossWorld) return false;
     const links = model.portalLinks || [];
@@ -49371,11 +51482,11 @@ function computeDiscProjection(model, state3, width, height) {
   };
   const rawEvents = [];
   for (const ev of model.events) {
-    if (isMulti) {
+    if (hasMultiConduit) {
       if (!isEventInActiveConduit(ev, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter)) {
         continue;
       }
-      if (state3.worldFilter !== "cross" && activeConduit) {
+      if (isMultiWorld && !isTemporalActive && state3.worldFilter !== "cross" && activeConduit) {
         if (activeConduit.mergeTo && state3.sliceU < activeConduit.mergeTo.atU) {
           if (ev.u >= activeConduit.mergeTo.atU) {
             continue;
@@ -49423,10 +51534,12 @@ function computeDiscProjection(model, state3, width, height) {
   const fadeMargin = Math.max(0.075, state3.windowHalfSpan * 0.85);
   const candidates3 = [];
   for (const ent of model.entities) {
-    if (isMulti && !isEntityInActiveConduit(ent, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter)) {
+    if (hasMultiConduit && !isEntityInActiveConduit(ent, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter)) {
       continue;
     }
-    const stages3 = !isMulti ? ent.stages : ent.stages.filter((s) => {
+    const stages3 = !hasMultiConduit ? ent.stages : isTemporalActive && activeConduit ? ent.stages.filter((s) => s.conduitId === activeConduit.id) : ent.stages.filter((s) => {
+      const srcConduit = conduitById?.get(s.conduitId);
+      if (srcConduit && (srcConduit.kind === "ghost" || srcConduit.kind === "trial")) return false;
       if (state3.worldFilter === "cross") {
         const ev2 = eventByIdMap?.get(s.eventId);
         return Boolean(ev2?.isCrossWorld);
@@ -49439,8 +51552,7 @@ function computeDiscProjection(model, state3, width, height) {
         return Boolean(ev2 && isCrossEventForConduit(ev2, activeConduit));
       }
       if (activeConduit.id === "main") {
-        const src = conduitById?.get(s.conduitId);
-        if (src?.mergeTo && src.mergeTo.conduitId === "main" && state3.sliceU >= src.mergeTo.atU) {
+        if (srcConduit?.kind === "branch" && srcConduit.mergeTo && srcConduit.mergeTo.conduitId === "main" && state3.sliceU >= srcConduit.mergeTo.atU) {
           return true;
         }
         const ev2 = eventByIdMap?.get(s.eventId);
@@ -49507,7 +51619,7 @@ function computeDiscProjection(model, state3, width, height) {
     const nearBoost = Math.exp(-0.5 * Math.pow(nearestDist / Math.max(0.06, sigma * 1.25), 2));
     const relevance = (isSelected ? 100 : 0) + (touchesVisible ? 10 : 0) + nearBoost * 5 + Math.min(2, stages3.length * 0.1);
     if (!isSelected && !touchesVisible && nearBoost < 0.08) continue;
-    const realStageIdx = isMulti ? Math.max(0, ent.stages.indexOf(prev)) : activeIdx;
+    const realStageIdx = hasMultiConduit ? Math.max(0, ent.stages.indexOf(prev)) : activeIdx;
     candidates3.push({
       ent,
       stageIdx: realStageIdx,
@@ -49575,9 +51687,11 @@ function mountSpacetimeDisc(canvas, initialModel, initialState, callbacks) {
     const cx = W2 / 2;
     const cy = H3 / 2;
     const R = Math.min(W2, H3) * 0.42;
-    const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
-    const activeConduit = isMulti ? activeConduitAtU(model, state3.sliceU, resolveEffectiveFocusId(model, state3)) : null;
-    const worldRingRgb = isMulti && activeConduit?.colorHex ? hexToRgbString(activeConduit.colorHex) : null;
+    const hasMultiConduit = model.conduits.length > 1;
+    const activeConduit = hasMultiConduit ? activeConduitAtU(model, state3.sliceU, resolveEffectiveFocusId(model, state3)) : null;
+    const isTemporalActive = Boolean(activeConduit && (activeConduit.kind === "ghost" || activeConduit.kind === "trial"));
+    const tintByConduit = Boolean(hasMultiConduit && activeConduit && (model.isMultiWorld || isTemporalActive));
+    const worldRingRgb = tintByConduit && activeConduit?.colorHex ? hexToRgbString(activeConduit.colorHex) : null;
     ctx2.strokeStyle = worldRingRgb ? `rgba(${worldRingRgb}, ${isLight ? "0.24" : "0.20"})` : isLight ? "rgba(37, 99, 235, 0.22)" : "rgba(56, 189, 248, 0.16)";
     ctx2.setLineDash([3, 4]);
     ctx2.lineWidth = 1;
@@ -49617,18 +51731,20 @@ function mountSpacetimeDisc(canvas, initialModel, initialState, callbacks) {
         ctx2.restore();
       }
     }
+    const fogMaskedLabel = t("st3d_temporalFogMaskedTitle");
     for (const v of proj.visibleEvents) {
       const lum = v.lum;
+      const isFogVeiled = Boolean(v.ev.fogSkipped && !v.ev.fogUnlocked && v.ev.masked);
       const isHard = !v.ev.masked && v.ev.lane === "HARD";
-      const rgb = v.ev.masked ? isLight ? "148, 163, 184" : "100, 116, 139" : isHard ? isLight ? "217, 119, 6" : "245, 158, 11" : isLight ? "2, 132, 199" : "56, 189, 248";
+      const rgb = isFogVeiled ? isLight ? "148, 163, 184" : "125, 138, 158" : v.ev.masked ? isLight ? "148, 163, 184" : "100, 116, 139" : isHard ? isLight ? "217, 119, 6" : "245, 158, 11" : isLight ? "2, 132, 199" : "56, 189, 248";
       if (lum > 0.04) {
-        const glowR = v.isPeak ? 10 + lum * 10 : 5 + lum * 5;
+        const glowR = isFogVeiled ? v.isPeak ? 8 + lum * 6 : 4 + lum * 4 : v.isPeak ? 10 + lum * 10 : 5 + lum * 5;
         const gr = ctx2.createRadialGradient(v.x, v.y, 0.5, v.x, v.y, glowR);
         gr.addColorStop(
           0,
-          v.isPeak ? isLight ? `rgba(37, 99, 235, ${(lum * 0.6).toFixed(3)})` : `rgba(240, 249, 255, ${(lum * 0.72).toFixed(3)})` : `rgba(${rgb}, ${(lum * 0.42).toFixed(3)})`
+          isFogVeiled ? `rgba(${rgb}, ${(lum * 0.34).toFixed(3)})` : v.isPeak ? isLight ? `rgba(37, 99, 235, ${(lum * 0.6).toFixed(3)})` : `rgba(240, 249, 255, ${(lum * 0.72).toFixed(3)})` : `rgba(${rgb}, ${(lum * 0.42).toFixed(3)})`
         );
-        gr.addColorStop(0.48, `rgba(${rgb}, ${(lum * 0.34).toFixed(3)})`);
+        gr.addColorStop(0.48, `rgba(${rgb}, ${(lum * (isFogVeiled ? 0.22 : 0.34)).toFixed(3)})`);
         gr.addColorStop(1, `rgba(${rgb}, 0)`);
         ctx2.fillStyle = gr;
         ctx2.beginPath();
@@ -49636,25 +51752,37 @@ function mountSpacetimeDisc(canvas, initialModel, initialState, callbacks) {
         ctx2.fill();
       }
       if (v.isPeak) {
-        const arm = 7.5 + lum * 4;
-        ctx2.strokeStyle = isLight ? `rgba(30, 64, 175, ${(lum * 0.78).toFixed(3)})` : `rgba(224, 242, 254, ${(lum * 0.78).toFixed(3)})`;
-        ctx2.lineWidth = 1;
-        ctx2.beginPath();
-        ctx2.moveTo(v.x - arm, v.y);
-        ctx2.lineTo(v.x + arm, v.y);
-        ctx2.moveTo(v.x, v.y - arm);
-        ctx2.lineTo(v.x, v.y + arm);
-        ctx2.stroke();
+        if (isFogVeiled) {
+          ctx2.save();
+          ctx2.strokeStyle = `rgba(${rgb}, ${(0.45 + lum * 0.35).toFixed(3)})`;
+          ctx2.setLineDash([2, 3]);
+          ctx2.lineWidth = 1.1;
+          ctx2.beginPath();
+          ctx2.arc(v.x, v.y, 6.5 + lum * 2.5, 0, Math.PI * 2);
+          ctx2.stroke();
+          ctx2.restore();
+        } else {
+          const arm = 7.5 + lum * 4;
+          ctx2.strokeStyle = isLight ? `rgba(30, 64, 175, ${(lum * 0.78).toFixed(3)})` : `rgba(224, 242, 254, ${(lum * 0.78).toFixed(3)})`;
+          ctx2.lineWidth = 1;
+          ctx2.beginPath();
+          ctx2.moveTo(v.x - arm, v.y);
+          ctx2.lineTo(v.x + arm, v.y);
+          ctx2.moveTo(v.x, v.y - arm);
+          ctx2.lineTo(v.x, v.y + arm);
+          ctx2.stroke();
+        }
       }
-      const dotAlpha = v.isPeak ? 0.48 + lum * 0.52 : Math.max(0.16, Math.min(0.36, v.focus * 0.38));
-      ctx2.fillStyle = v.isPeak ? isLight ? `rgba(29, 78, 216, ${dotAlpha.toFixed(3)})` : `rgba(255, 255, 255, ${dotAlpha.toFixed(3)})` : `rgba(${rgb}, ${dotAlpha.toFixed(3)})`;
+      const dotAlpha = isFogVeiled ? v.isPeak ? 0.42 + lum * 0.36 : Math.max(0.16, Math.min(0.32, v.focus * 0.34)) : v.isPeak ? 0.48 + lum * 0.52 : Math.max(0.16, Math.min(0.36, v.focus * 0.38));
+      ctx2.fillStyle = v.isPeak && !isFogVeiled ? isLight ? `rgba(29, 78, 216, ${dotAlpha.toFixed(3)})` : `rgba(255, 255, 255, ${dotAlpha.toFixed(3)})` : `rgba(${rgb}, ${dotAlpha.toFixed(3)})`;
       ctx2.beginPath();
-      ctx2.arc(v.x, v.y, v.isPeak ? 3 + lum * 1.4 : 2 + v.focus * 0.8, 0, Math.PI * 2);
+      ctx2.arc(v.x, v.y, v.isPeak ? isFogVeiled ? 2.8 + lum * 1 : 3 + lum * 1.4 : 2 + v.focus * 0.8, 0, Math.PI * 2);
       ctx2.fill();
       if (v.isPeak) {
         const labelAlpha = Math.min(1, (v.focus - 0.6) * 2.8);
-        const title3 = v.ev.title.length > 14 ? `${v.ev.title.slice(0, 13)}\u2026` : v.ev.title;
-        const txt = `\u2726 ${title3}`;
+        const rawTitle = isFogVeiled ? fogMaskedLabel : v.ev.title;
+        const title3 = isFogVeiled ? rawTitle : rawTitle.length > 14 ? `${rawTitle.slice(0, 13)}\u2026` : rawTitle;
+        const txt = isFogVeiled ? `\u2601 ${title3}` : `\u2726 ${title3}`;
         ctx2.save();
         ctx2.font = "12px system-ui, -apple-system, sans-serif";
         const tw = ctx2.measureText(txt).width + 10;
@@ -49664,16 +51792,17 @@ function mountSpacetimeDisc(canvas, initialModel, initialState, callbacks) {
         ctx2.beginPath();
         drawRoundedRect(ctx2, bx, by, tw, 18, 5);
         ctx2.fill();
-        ctx2.fillStyle = isLight ? `rgba(15, 23, 42, ${labelAlpha.toFixed(3)})` : `rgba(240, 249, 255, ${labelAlpha.toFixed(3)})`;
+        ctx2.fillStyle = isFogVeiled ? isLight ? `rgba(71, 85, 105, ${labelAlpha.toFixed(3)})` : `rgba(203, 213, 225, ${labelAlpha.toFixed(3)})` : isLight ? `rgba(15, 23, 42, ${labelAlpha.toFixed(3)})` : `rgba(240, 249, 255, ${labelAlpha.toFixed(3)})`;
         ctx2.textAlign = "center";
         ctx2.textBaseline = "middle";
         ctx2.fillText(txt, bx + tw / 2, by + 9.5);
         ctx2.restore();
       }
+      const displayTitle = isFogVeiled ? fogMaskedLabel : v.ev.title;
       hits.push({
         kind: "event",
         id: v.ev.id,
-        title: `${v.isPeak ? "\u2726 \u5F53\u524D" : v.du < 0 ? "\u25C0 \u524D\u56E0" : "\u540E\u7EED \u25B6"} \xB7 ${v.ev.title}`,
+        title: `${v.isPeak ? isFogVeiled ? "\u2601 \u5F53\u524D" : "\u2726 \u5F53\u524D" : v.du < 0 ? "\u25C0 \u524D\u56E0" : "\u540E\u7EED \u25B6"} \xB7 ${displayTitle}`,
         subtitle: `${v.ev.short}\uFF08\u70B9\u51FB\u8DF3\u5207\uFF09`,
         x: v.x,
         y: v.y,
@@ -49867,6 +51996,12 @@ function formatReadoutTime(model, u, near2) {
   const tk = uToTick(model, u);
   return formatTick(tk, model.origin).replace(/ \(D-?\d+\)$/, "");
 }
+function formatTickReadable(model, tick2) {
+  if (model.timeAxisKind === "order") {
+    return `\u7B2C ${Math.max(1, Math.round(tick2) + 1)} \u5E55`;
+  }
+  return formatTick(tick2, model.origin).replace(/ \(D-?\d+\)$/, "");
+}
 function formatRippleDelay(delayMinutes) {
   const mins = Math.max(0, Math.round(Number.isFinite(delayMinutes) ? delayMinutes : 0));
   const isEn2 = getLang() === "en";
@@ -49899,11 +52034,25 @@ function mountSpacetimePanel(hostEl, opts) {
   const model = opts.model;
   const session2 = opts.initialSession ?? null;
   const isMultiWorld = Boolean(model.isMultiWorld && model.conduits.length > 1);
+  const hasTemporalBranches = Boolean(model.hasTemporalBranches);
+  const hasMultiConduit = model.conduits.length > 1;
   const hasRippleArcs = isMultiWorld && Boolean(model.rippleArcs?.length);
-  const worldConduits = model.conduits.filter((c) => c.linkKind !== "split");
+  const worldConduits = model.conduits.filter((c) => (c.kind === "primary" || c.kind === "branch") && c.linkKind !== "split");
+  const ghostConduits = model.conduits.filter((c) => c.kind === "ghost");
+  const trialStubs = model.trialStubs ?? [];
+  const transitCorridors = model.transitCorridors ?? [];
+  const fogSegments = model.fogSegments ?? [];
+  const saveAnchors = model.saveAnchors ?? [];
+  const travelerMemories = model.travelerMemories ?? [];
+  const isTemporalConduitObj = (c) => Boolean(c && (c.kind === "ghost" || c.kind === "trial"));
   const resolveBaseWorldConduitId = (conduitId) => {
     const c = model.conduits.find((x) => x.id === conduitId);
     if (!c) return "main";
+    if (isTemporalConduitObj(c)) {
+      const parentWk = c.parentWorldKey || c.worldKey;
+      const parentBase = parentWk ? worldConduits.find((w) => w.worldKey === parentWk) : void 0;
+      return parentBase ? parentBase.id : "main";
+    }
     if (c.linkKind === "split" && c.worldKey) {
       const base2 = worldConduits.find((w) => w.worldKey === c.worldKey);
       if (base2) return base2.id;
@@ -49917,16 +52066,25 @@ function mountSpacetimePanel(hostEl, opts) {
     if (rawWf === "all" || rawWf === "cross") {
       initialWorldFilter = rawWf;
     } else {
-      const matched = model.conduits.find((c) => c.id === rawWf || c.worldKey === rawWf);
+      const matched = model.conduits.find(
+        (c) => !isTemporalConduitObj(c) && (c.id === rawWf || c.worldKey === rawWf)
+      );
       initialWorldFilter = matched ? resolveBaseWorldConduitId(matched.id) : "all";
     }
     if (session2?.focusedConduitId && model.conduits.some((c) => c.id === session2.focusedConduitId)) {
       initialFocusedConduitId = session2.focusedConduitId;
     } else if (initialWorldFilter && initialWorldFilter !== "all" && initialWorldFilter !== "cross") {
-      const matched = model.conduits.find((c) => c.id === initialWorldFilter || c.worldKey === initialWorldFilter);
+      const matched = model.conduits.find(
+        (c) => !isTemporalConduitObj(c) && (c.id === initialWorldFilter || c.worldKey === initialWorldFilter)
+      );
       if (matched) initialFocusedConduitId = matched.id;
     }
+  } else if (hasMultiConduit && session2?.focusedConduitId && model.conduits.some((c) => c.id === session2.focusedConduitId)) {
+    initialFocusedConduitId = session2.focusedConduitId;
   }
+  let trialStubsExpandedUserSet = typeof session2?.trialStubsExpandedUserSet === "boolean" ? session2.trialStubsExpandedUserSet : typeof opts.initialTrialStubsExpandedUserSet === "boolean" ? opts.initialTrialStubsExpandedUserSet : void 0;
+  const initialTrialStubsExpanded = trialStubsExpandedUserSet !== void 0 ? trialStubsExpandedUserSet : trialStubs.length <= 3;
+  const initialSelectedTrialStubId = session2?.selectedTrialStubId && trialStubs.some((s) => s.id === session2.selectedTrialStubId) ? session2.selectedTrialStubId : null;
   const defaultU = model.nowU ?? (model.events.length ? model.events[Math.floor(model.events.length * 0.5)].u : 0.5);
   const initialU = session2 && Number.isFinite(session2.sliceTick) && model.events.length ? Math.max(5e-3, Math.min(0.995, tickToU(model, session2.sliceTick))) : defaultU;
   const restoredEntity = session2?.selectedEntityId ? model.entities.find((e) => e.entityId === session2.selectedEntityId) ?? null : null;
@@ -49946,7 +52104,12 @@ function mountSpacetimePanel(hostEl, opts) {
     canvasTheme: opts.initialCanvasTheme ?? "deep",
     focusedConduitId: initialFocusedConduitId,
     showRipples: session2?.showRipples !== void 0 ? session2.showRipples : true,
-    ...isMultiWorld ? { worldFilter: initialWorldFilter ?? "all" } : {}
+    ...isMultiWorld ? { worldFilter: initialWorldFilter ?? "all" } : {},
+    ...hasTemporalBranches ? {
+      trialStubsExpanded: initialTrialStubsExpanded,
+      selectedTrialStubId: initialSelectedTrialStubId
+    } : {},
+    ...opts.spoilers !== void 0 || hasTemporalBranches ? { spoilers: Boolean(opts.spoilers) } : {}
   };
   let destroyed = false;
   let loadSeq = 0;
@@ -49991,6 +52154,62 @@ function mountSpacetimePanel(hostEl, opts) {
         <span class="st3d-iso-badge" data-st3d-iso-badge></span>
         ${opts.onOpenConvergence ? `<button type="button" class="st3d-btn st3d-world-forge-btn" data-st3d-act="open-convergence">${escHtml2(t("m26_entryBtn"))}</button>` : ""}
       </div>` : "";
+  const temporalBarHtml = (() => {
+    if (!hasTemporalBranches) return "";
+    const groups3 = [];
+    if (ghostConduits.length > 0) {
+      const branchPills = ghostConduits.map((c) => {
+        const isExc = c.subKind === "excursion";
+        const cls = isExc ? "is-excursion" : "is-ghost";
+        const icon = isExc ? "\u{1F300}" : "\u{1F47B}";
+        const prefix3 = t(isExc ? "st3d_temporalExcursionPrefix" : "st3d_temporalGhostPrefix");
+        return `<button type="button" class="st3d-temporal-pill ${cls}" data-st3d-temporal-conduit="${escHtml2(c.id)}" aria-pressed="false"><i class="st3d-pill-dot" style="color:${escHtml2(c.colorHex)}" aria-hidden="true">${icon}</i><span>${escHtml2(`${prefix3} \xB7 ${c.label}`)}</span></button>`;
+      }).join("");
+      groups3.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="branches"><button type="button" class="st3d-temporal-pill" data-st3d-temporal-conduit="main" aria-pressed="false">${escHtml2(t("st3d_temporalMainTrunk"))}</button>` + branchPills + `</div>`
+      );
+    }
+    if (trialStubs.length > 0) {
+      const expanded = Boolean(state3.trialStubsExpanded);
+      const toggleLabel = `\u21BB ${t(expanded ? "st3d_temporalStubsToggleFold" : "st3d_temporalStubsToggleExpand")} \xD7${trialStubs.length}`;
+      const stubPills = trialStubs.map(
+        (stub) => `<button type="button" class="st3d-temporal-pill is-trial" data-st3d-trial-stub="${escHtml2(stub.id)}" aria-pressed="false"${expanded ? "" : " hidden"}><i class="st3d-pill-dot" style="color:${escHtml2(stub.colorHex)}" aria-hidden="true">\u25CF</i><span>${escHtml2(`${stub.label} \u2715`)}</span></button>`
+      ).join("");
+      groups3.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="trials"><button type="button" class="st3d-temporal-pill is-trial${expanded ? " is-active" : ""}" data-st3d-act="toggle-trial-stubs" aria-expanded="${expanded}">${escHtml2(toggleLabel)}</button>` + stubPills + `</div>`
+      );
+    } else if (saveAnchors.length > 0) {
+      const anchor = saveAnchors[0];
+      const anchorText = t("m28_statusAnchorPill").replace("{label}", anchor.label);
+      groups3.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="anchors"><button type="button" class="st3d-temporal-pill is-trial" data-st3d-jump-anchor="${escHtml2(anchor.id)}">\u2605 ${escHtml2(anchorText)}</button></div>`
+      );
+    }
+    if (fogSegments.length > 0) {
+      const isGod = Boolean(opts.spoilers);
+      const totalFogEvs = fogSegments.reduce((sum, seg) => sum + seg.totalEvents, 0);
+      const revealedFogEvs = fogSegments.reduce((sum, seg) => sum + seg.revealedCount, 0);
+      const countSuffix = totalFogEvs > 0 ? ` (${revealedFogEvs}/${totalFogEvs})` : "";
+      const fogLabel = isGod ? `\u{1F441} ${t("st3d_temporalFogGod")}` : `\u2601 ${t("st3d_temporalFogBlind")}${countSuffix}`;
+      const fogTip = t(isGod ? "st3d_temporalFogToBlind" : "st3d_temporalFogToGod");
+      groups3.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="fog"><button type="button" class="st3d-temporal-pill is-fog${isGod ? " is-god is-active" : ""}" data-st3d-act="toggle-spoilers" aria-pressed="${isGod}" title="${escHtml2(fogTip)}">${escHtml2(fogLabel)}</button></div>`
+      );
+    }
+    if (!groups3.length && transitCorridors.length > 0) {
+      const c0 = transitCorridors[0];
+      groups3.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="corridors"><button type="button" class="st3d-temporal-pill is-ghost" data-st3d-jump-corridor="${escHtml2(c0.id)}">\u2726 ${escHtml2(c0.label)}</button></div>`
+      );
+    }
+    return `<div class="st3d-temporal-bar" role="group" aria-label="${escHtml2(t("st3d_temporalMainTrunk"))}">${groups3.join("")}</div>`;
+  })();
+  const temporalLegendHtml = [
+    ghostConduits.length > 0 ? `<span class="st3d-leg-item"><i class="st3d-leg-dot is-ghost" style="background:#a78bfa"></i>${escHtml2(t("st3d_temporalLegendGhost"))}</span>` : "",
+    transitCorridors.length > 0 ? `<span class="st3d-leg-item"><i class="st3d-leg-dot is-corridor" style="background:#fbbf24"></i>${escHtml2(t("st3d_temporalLegendCorridor"))}</span>` : "",
+    trialStubs.length > 0 ? `<span class="st3d-leg-item"><i class="st3d-leg-dot is-trial" style="background:#fb7185"></i>${escHtml2(t("st3d_temporalLegendTrial"))}</span>` : "",
+    fogSegments.length > 0 ? `<span class="st3d-leg-item"><i class="st3d-leg-dot is-fog" style="background:#94a3b8"></i>${escHtml2(t("st3d_temporalLegendFog"))}</span>` : ""
+  ].filter(Boolean).join("");
   shell2.innerHTML = `
     <div class="st3d-toolbar">
       <div class="st3d-controls">
@@ -50002,6 +52221,7 @@ function mountSpacetimePanel(hostEl, opts) {
         <button type="button" class="st3d-btn" data-st3d-act="toggle-disc" aria-expanded="${!discCollapsed}">${escHtml2(t(discCollapsed ? "st3d_showDisc" : "st3d_hideDisc"))}</button>
       </div>
       ${worldBarHtml}
+      ${temporalBarHtml}
       ${entityPillsHtml ? `<div class="st3d-pills" role="group" aria-label="${escHtml2(t("st3d_participants"))}">
         <button type="button" class="st3d-pill is-on" data-st3d-entity="" aria-pressed="true">${escHtml2(t("st3d_allOverview"))}</button>
         ${entityPillsHtml}
@@ -50022,6 +52242,7 @@ function mountSpacetimePanel(hostEl, opts) {
           <span class="st3d-leg-item"><i class="st3d-leg-dot is-person" style="background:${ST3D_COLOR_PERSON}"></i>${escHtml2(t("st3d_legendPerson"))}</span>
           <span class="st3d-leg-item"><i class="st3d-leg-dot is-org" style="background:${ST3D_COLOR_ORG}"></i>${escHtml2(t("st3d_legendOrg"))}</span>
           <span class="st3d-leg-item"><i class="st3d-leg-arrow" data-st3d-leg="arrow" style="color:${initEvColor}">\u25B8</i>${escHtml2(t("st3d_legendCausal"))}</span>
+          ${temporalLegendHtml}
         </div>
         <div class="st3d-tooltip" hidden></div>
         <div class="st3d-scrub-bar">
@@ -50091,10 +52312,47 @@ function mountSpacetimePanel(hostEl, opts) {
     if (!id2) return null;
     return model.entities.find((e) => e.entityId === id2) ?? null;
   };
+  const expandSideIfCollapsed = () => {
+    if (!discCollapsed) return;
+    discCollapsed = false;
+    sideEl.hidden = false;
+    shell2.classList.remove("is-disc-collapsed");
+    toggleDiscBtnEl.setAttribute("aria-expanded", "true");
+    toggleDiscBtnEl.textContent = t("st3d_hideDisc");
+    opts.onDiscCollapsedChange?.(false);
+    discCtrl?.resize();
+    glCtrl?.resize();
+  };
+  const syncTemporalBar = () => {
+    if (!hasTemporalBranches) return;
+    const focusedObj = model.conduits.find((c) => c.id === state3.focusedConduitId) ?? null;
+    const focusedIsGhost = focusedObj?.kind === "ghost";
+    const focusedIsTrial = Boolean(state3.selectedTrialStubId) || focusedObj?.kind === "trial";
+    shell2.querySelectorAll("[data-st3d-temporal-conduit]").forEach((btn7) => {
+      const cid = btn7.dataset.st3dTemporalConduit || "";
+      const active3 = cid === "main" ? !focusedIsGhost && !focusedIsTrial : state3.focusedConduitId === cid;
+      btn7.classList.toggle("is-active", active3);
+      btn7.setAttribute("aria-pressed", String(active3));
+    });
+    const toggleStubsBtn = shell2.querySelector('[data-st3d-act="toggle-trial-stubs"]');
+    if (toggleStubsBtn) {
+      const expanded = Boolean(state3.trialStubsExpanded);
+      toggleStubsBtn.classList.toggle("is-active", expanded);
+      toggleStubsBtn.setAttribute("aria-expanded", String(expanded));
+      toggleStubsBtn.textContent = `\u21BB ${t(expanded ? "st3d_temporalStubsToggleFold" : "st3d_temporalStubsToggleExpand")} \xD7${trialStubs.length}`;
+    }
+    shell2.querySelectorAll("[data-st3d-trial-stub]").forEach((btn7) => {
+      const sid = btn7.dataset.st3dTrialStub || "";
+      btn7.hidden = !state3.trialStubsExpanded;
+      const active3 = Boolean(state3.selectedTrialStubId && state3.selectedTrialStubId === sid);
+      btn7.classList.toggle("is-active", active3);
+      btn7.setAttribute("aria-pressed", String(active3));
+    });
+  };
   const syncWorldBar = () => {
     if (!isMultiWorld) return;
     const activePillKey = state3.worldFilter === "cross" ? "cross" : state3.worldFilter && state3.worldFilter !== "all" ? resolveBaseWorldConduitId(
-      model.conduits.find((c) => c.id === state3.worldFilter || c.worldKey === state3.worldFilter)?.id ?? state3.focusedConduitId
+      model.conduits.find((c) => !isTemporalConduitObj(c) && (c.id === state3.worldFilter || c.worldKey === state3.worldFilter))?.id ?? state3.focusedConduitId
     ) : state3.focusedConduitId && state3.focusedConduitId !== "main" ? resolveBaseWorldConduitId(state3.focusedConduitId) : "all";
     shell2.querySelectorAll(".st3d-world-pill").forEach((btn7) => {
       const key2 = btn7.dataset.st3dWorld || "";
@@ -50109,8 +52367,8 @@ function mountSpacetimePanel(hostEl, opts) {
         isoBadgeEl.classList.add("is-cross");
       } else {
         const active3 = activeConduitAtU(model, state3.sliceU, state3.focusedConduitId);
-        const mergeConduits = model.conduits.filter((c) => Boolean(c.mergeTo));
-        const isSplit = Boolean(active3?.forkFrom && state3.sliceU > active3.forkFrom.atU);
+        const mergeConduits = model.conduits.filter((c) => c.kind === "branch" && Boolean(c.mergeTo));
+        const isSplit = Boolean(active3?.kind === "branch" && active3?.forkFrom && state3.sliceU > active3.forkFrom.atU);
         const isMerged = Boolean(
           !isSplit && active3?.id === "main" && mergeConduits.some((c) => state3.sliceU >= c.mergeTo.atU)
         );
@@ -50124,10 +52382,16 @@ function mountSpacetimePanel(hostEl, opts) {
     }
   };
   const switchConduitForConduitId = (conduitId, isCrossEv) => {
-    if (!isMultiWorld || !conduitId) return;
-    if (conduitId !== state3.focusedConduitId && model.conduits.some((c) => c.id === conduitId)) {
+    if (!hasMultiConduit || !conduitId) return;
+    const target = model.conduits.find((c) => c.id === conduitId);
+    if (!target) return;
+    if (conduitId !== state3.focusedConduitId) {
       state3.focusedConduitId = conduitId;
     }
+    if (target.kind !== "trial" && state3.selectedTrialStubId) {
+      state3.selectedTrialStubId = null;
+    }
+    if (!isMultiWorld || isTemporalConduitObj(target)) return;
     if (state3.worldFilter === "cross" && !isCrossEv) {
       state3.worldFilter = resolveBaseWorldConduitId(state3.focusedConduitId);
       opts.onWorldFilterChange?.(state3.worldFilter);
@@ -50150,11 +52414,12 @@ function mountSpacetimePanel(hostEl, opts) {
   const syncReadout = () => {
     const near2 = nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, state3.worldFilter);
     const timeStr = formatReadoutTime(model, state3.sliceU, near2);
-    const evTitle = near2 ? near2.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : near2.title : "";
+    const isFogVeiled = Boolean(near2?.fogSkipped && !near2.fogUnlocked && near2.masked);
+    const evTitle = near2 ? isFogVeiled ? t("st3d_temporalFogMaskedTitle") : near2.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : near2.title : "";
     readoutEl.textContent = evTitle ? `${timeStr} \xB7 ${evTitle}` : timeStr;
-    if (isMultiWorld) {
+    if (hasMultiConduit) {
       const active3 = activeConduitAtU(model, state3.sliceU, state3.focusedConduitId);
-      discSubEl.textContent = active3 ? `${active3.label} \xB7 ${timeStr}` : timeStr;
+      discSubEl.textContent = active3 && (isMultiWorld || isTemporalConduitObj(active3)) ? `${active3.label} \xB7 ${timeStr}` : timeStr;
     } else {
       discSubEl.textContent = timeStr;
     }
@@ -50209,12 +52474,99 @@ function mountSpacetimePanel(hostEl, opts) {
       return;
     }
     disposeEntityCard();
+    let activeTrialStub = null;
+    if (state3.selectedTrialStubId) {
+      activeTrialStub = trialStubs.find((s) => s.id === state3.selectedTrialStubId) ?? null;
+    }
+    if (!activeTrialStub) {
+      activeTrialStub = trialStubs.find((s) => s.conduitId === state3.focusedConduitId) ?? null;
+    }
+    if (activeTrialStub) {
+      const anchorTime = formatTickReadable(model, activeTrialStub.anchorTick);
+      const endTime = formatTickReadable(model, activeTrialStub.endTick);
+      const loopTitle = t("st3d_temporalLoopBadge").replace("{n}", String(activeTrialStub.attemptNo));
+      const carriersHtml = activeTrialStub.travelerNames.length ? `<div class="st3d-temporal-carriers"><b>${escHtml2(t("st3d_temporalCarriers"))}\uFF1A</b>${activeTrialStub.travelerNames.map((nm) => `<span>${escHtml2(nm)}</span>`).join("")}</div>` : "";
+      const stubEvNodes = model.events.filter((e) => e.conduitId === activeTrialStub.conduitId);
+      const stubEvListHtml = stubEvNodes.length ? `<div class="st3d-stage-list">${stubEvNodes.map(
+        (se) => `<button type="button" class="st3d-stage-row${se.id === state3.selectedEventId ? " is-on" : ""}" data-st3d-branch-event="${escHtml2(se.id)}"><span>${escHtml2(`${se.short} \xB7 ${se.title}`)}</span></button>`
+      ).join("")}</div>` : "";
+      inspectEl.innerHTML = `
+        <article class="st3d-temporal-card is-trial" data-st3d-trial-card="${escHtml2(activeTrialStub.id)}">
+          <div class="st3d-temporal-meta">
+            <span class="st3d-temporal-pill is-trial is-active"><i class="st3d-pill-dot" style="color:${escHtml2(activeTrialStub.colorHex)}" aria-hidden="true">\u25CF</i>${escHtml2(loopTitle)}</span>
+            <time>${escHtml2(`${anchorTime} \u2192 ${endTime} \u2715 \u21E2 ${anchorTime}`)}</time>
+          </div>
+          <h4 class="st3d-ev-title">${escHtml2(loopTitle)}</h4>
+          ${activeTrialStub.cause ? `<p class="st3d-ev-sum"><b>${escHtml2(t("st3d_temporalCause"))}\uFF1A</b>${escHtml2(activeTrialStub.cause)}</p>` : ""}
+          ${activeTrialStub.intelGained ? `<p class="st3d-ev-sum"><b>${escHtml2(t("st3d_temporalIntel"))}\uFF1A</b>${escHtml2(activeTrialStub.intelGained)}</p>` : ""}
+          ${carriersHtml}
+          <div class="st3d-temporal-native-note">${escHtml2(t("st3d_temporalNativeZero"))}</div>
+          ${stubEvListHtml}
+          <div class="st3d-temporal-actions">
+            <button type="button" class="st3d-btn" data-st3d-act="back-main">${escHtml2(t("st3d_temporalBackMain"))}</button>
+          </div>
+        </article>
+      `;
+      return;
+    }
+    const focusedConduitObj = model.conduits.find((c) => c.id === state3.focusedConduitId) ?? null;
+    if (focusedConduitObj && focusedConduitObj.kind === "ghost") {
+      const isExc = focusedConduitObj.subKind === "excursion";
+      const prefix3 = t(isExc ? "st3d_temporalExcursionPrefix" : "st3d_temporalGhostPrefix");
+      const spanText = focusedConduitObj.anchorTick !== void 0 && focusedConduitObj.endTick !== void 0 ? `${formatTickReadable(model, focusedConduitObj.anchorTick)} \u2192 ${formatTickReadable(model, focusedConduitObj.endTick)}` : "";
+      const branchMemories = travelerMemories.filter((m) => m.sourceBranchId === focusedConduitObj.id);
+      const branchSummary = branchMemories.map((m) => m.summary).filter(Boolean).join("\uFF1B");
+      const branchEvents = model.events.filter((e) => e.conduitId === focusedConduitObj.id);
+      const activeBranchEv = branchEvents.find((e) => e.id === state3.selectedEventId) ?? (branchEvents.length ? branchEvents.reduce((best, cur) => Math.abs(cur.u - state3.sliceU) < Math.abs(best.u - state3.sliceU) ? cur : best, branchEvents[0]) : null);
+      const carriers = focusedConduitObj.travelerNames ?? [];
+      const carriersHtml = carriers.length ? `<div class="st3d-temporal-carriers"><b>${escHtml2(t("st3d_temporalCarriers"))}\uFF1A</b>${carriers.map((nm) => `<span>${escHtml2(nm)}</span>`).join("")}</div>` : "";
+      const eventsListHtml = branchEvents.length ? `<div class="st3d-stage-list">${branchEvents.map(
+        (be) => `<button type="button" class="st3d-stage-row${activeBranchEv?.id === be.id ? " is-on" : ""}" data-st3d-branch-event="${escHtml2(be.id)}"><span>${escHtml2(`${be.short} \xB7 ${be.title}`)}</span></button>`
+      ).join("")}</div>` : "";
+      const activeEvDetailHtml = activeBranchEv ? `<div class="st3d-ev-card"><div class="st3d-ev-meta"><time>${escHtml2(activeBranchEv.when)}</time></div><h4 class="st3d-ev-title">${escHtml2(activeBranchEv.title)}</h4>${activeBranchEv.summary ? `<p class="st3d-ev-sum">${escHtml2(activeBranchEv.summary.slice(0, 260))}${activeBranchEv.summary.length > 260 ? "\u2026" : ""}</p>` : ""}</div>` : "";
+      inspectEl.innerHTML = `
+        <article class="st3d-temporal-card is-ghost" data-st3d-ghost-card="${escHtml2(focusedConduitObj.id)}">
+          <div class="st3d-temporal-meta">
+            <span class="st3d-temporal-pill ${isExc ? "is-excursion" : "is-ghost"} is-active">${isExc ? "\u{1F300}" : "\u{1F47B}"} ${escHtml2(prefix3)}</span>
+            ${spanText ? `<time>${escHtml2(spanText)}</time>` : ""}
+          </div>
+          <h4 class="st3d-ev-title">${escHtml2(focusedConduitObj.label)}</h4>
+          ${branchSummary ? `<p class="st3d-ev-sum">${escHtml2(branchSummary.slice(0, 260))}${branchSummary.length > 260 ? "\u2026" : ""}</p>` : ""}
+          ${carriersHtml}
+          <div class="st3d-temporal-native-note">${escHtml2(t("st3d_temporalNativeZero"))}</div>
+          ${activeEvDetailHtml}
+          ${eventsListHtml}
+          <div class="st3d-temporal-actions">
+            <button type="button" class="st3d-btn" data-st3d-act="back-main">${escHtml2(t("st3d_temporalBackMain"))}</button>
+          </div>
+        </article>
+      `;
+      return;
+    }
     const selectedEv = state3.selectedEventId ? model.events.find((e) => e.id === state3.selectedEventId) : null;
     const validSelected = selectedEv && isEventInActiveConduit(selectedEv, model, state3.sliceU, state3.focusedConduitId, state3.worldFilter) ? selectedEv : null;
     const ev = validSelected ?? nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, state3.worldFilter);
     if (!ev) {
       const emptyKey = isMultiWorld && state3.worldFilter && state3.worldFilter !== "all" ? "st3d_worldEmptyFilter" : "st3d_emptySection";
       inspectEl.innerHTML = `<div class="st3d-empty-hint">${escHtml2(t(emptyKey))}</div>`;
+      return;
+    }
+    if (ev.fogSkipped && !ev.fogUnlocked && ev.masked) {
+      const fogActions = [
+        opts.onRevealFogEntry ? `<button type="button" class="st3d-btn is-primary" data-st3d-reveal-fog="${escHtml2(ev.id)}" data-st3d-fog-seg="${escHtml2(ev.fogSegmentId || "")}">\u{1F4A1} ${escHtml2(t("st3d_temporalFogUnlockBtn"))}</button>` : "",
+        opts.onToggleSpoilers ? `<button type="button" class="st3d-btn" data-st3d-act="toggle-spoilers">\u{1F441} ${escHtml2(t("st3d_temporalFogToGod"))}</button>` : ""
+      ].filter(Boolean).join("");
+      inspectEl.innerHTML = `
+        <article class="st3d-temporal-card is-fog" data-st3d-fog-card="${escHtml2(ev.id)}">
+          <div class="st3d-temporal-meta">
+            <span class="st3d-temporal-pill is-fog">\u2601 ${escHtml2(t("st3d_temporalFogBlind"))}</span>
+            <time>${escHtml2(ev.when)}</time>
+          </div>
+          <h4 class="st3d-ev-title">${escHtml2(t("st3d_temporalFogMaskedTitle"))}</h4>
+          <p class="st3d-ev-sum">${escHtml2(t("st3d_temporalFogReassure"))}</p>
+          ${fogActions ? `<div class="st3d-temporal-actions">${fogActions}</div>` : ""}
+        </article>
+      `;
       return;
     }
     const participants = ev.entityIds.map((id2) => model.entities.find((e) => e.entityId === id2)).filter((e) => Boolean(e));
@@ -50234,12 +52586,14 @@ function mountSpacetimePanel(hostEl, opts) {
     }).join("") + `</div>` : "";
     const actionsHtml = [
       ev.floor !== void 0 && opts.onJumpFloor ? `<button type="button" class="st3d-btn" data-st3d-jump-floor="${ev.floor}">${escHtml2(t("st3d_jumpFloor").replace("{n}", String(ev.floor)))}</button>` : "",
-      !ev.id.startsWith("order:") && opts.onOpenEventDetail ? `<button type="button" class="st3d-btn" data-st3d-open-event="${escHtml2(ev.id)}">${escHtml2(t("st3d_openDetail"))}</button>` : ""
+      !ev.id.startsWith("order:") && !ev.temporalBranchId && opts.onOpenEventDetail ? `<button type="button" class="st3d-btn" data-st3d-open-event="${escHtml2(ev.id)}">${escHtml2(t("st3d_openDetail"))}</button>` : ""
     ].filter(Boolean).join("");
+    const fogUnlockedTag = ev.fogSkipped && ev.fogUnlocked ? `<span class="st3d-temporal-pill is-fog">${escHtml2(t("st3d_temporalFogUnlockedTag"))}</span>` : "";
     inspectEl.innerHTML = `
       <article class="st3d-ev-card">
         <div class="st3d-ev-meta">
           <span class="st3d-ev-lane is-${escHtml2(ev.lane.toLowerCase())}">${escHtml2(ev.lane)}</span>
+          ${fogUnlockedTag}
           <time>${escHtml2(ev.when)}</time>
         </div>
         <h4 class="st3d-ev-title">${escHtml2(ev.masked ? "\u672A\u6765\u4E8B\u4EF6\u5DF2\u9690\u85CF" : ev.title)}</h4>
@@ -50253,6 +52607,7 @@ function mountSpacetimePanel(hostEl, opts) {
   };
   const broadcastState = (focusCamera = false) => {
     syncWorldBar();
+    syncTemporalBar();
     syncPills();
     syncReadout();
     renderInspector2();
@@ -50271,6 +52626,76 @@ function mountSpacetimePanel(hostEl, opts) {
     const tk = uToTick(model, state3.sliceU);
     const activeConduitId = activeConduitAtU(model, state3.sliceU, state3.focusedConduitId)?.id ?? state3.focusedConduitId;
     opts.onSliceTickChange?.(tk, state3.sliceU, activeConduitId);
+  };
+  const stopAutoPlay = () => {
+    if (!state3.playing) return;
+    state3.playing = false;
+    playBtnEl.setAttribute("aria-pressed", "false");
+    playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
+  };
+  const selectTrialStub = (stubId) => {
+    stopAutoPlay();
+    if (!stubId) {
+      state3.selectedTrialStubId = null;
+      const curConduit = model.conduits.find((c) => c.id === state3.focusedConduitId);
+      if (curConduit?.kind === "trial") {
+        state3.focusedConduitId = curConduit.forkFrom?.conduitId ?? "main";
+      }
+      broadcastState(false);
+      return;
+    }
+    const stub = trialStubs.find((s) => s.id === stubId || s.conduitId === stubId);
+    if (!stub) return;
+    state3.selectedTrialStubId = stub.id;
+    state3.selectedEntityId = null;
+    state3.focusedConduitId = stub.conduitId;
+    state3.sliceU = Math.max(5e-3, Math.min(0.995, stub.endU));
+    const stubEvs = model.events.filter((e) => e.conduitId === stub.conduitId);
+    state3.selectedEventId = stubEvs.length ? stubEvs[stubEvs.length - 1].id : null;
+    expandSideIfCollapsed();
+    broadcastState(true);
+  };
+  const focusTemporalConduit = (conduitId) => {
+    stopAutoPlay();
+    if (conduitId === "main") {
+      state3.selectedTrialStubId = null;
+      state3.selectedEntityId = null;
+      state3.focusedConduitId = "main";
+      const near2 = nearestEventInActiveConduit(model, state3.sliceU, "main", state3.worldFilter);
+      state3.selectedEventId = near2?.id ?? null;
+      broadcastState(true);
+      return;
+    }
+    const target = model.conduits.find((c) => c.id === conduitId);
+    if (!target) return;
+    if (target.kind === "trial") {
+      selectTrialStub(target.id);
+      return;
+    }
+    state3.selectedTrialStubId = null;
+    state3.selectedEntityId = null;
+    state3.focusedConduitId = target.id;
+    if (target.kind === "ghost") {
+      const branchEvents = model.events.filter((e) => e.conduitId === target.id);
+      if (state3.sliceU < target.startU || state3.sliceU > target.endU) {
+        const targetU = branchEvents.length ? branchEvents[0].u : (target.startU + target.endU) * 0.5;
+        state3.sliceU = Math.max(5e-3, Math.min(0.995, targetU));
+      }
+      const nearBranch = branchEvents.length ? branchEvents.reduce((best, cur) => Math.abs(cur.u - state3.sliceU) < Math.abs(best.u - state3.sliceU) ? cur : best, branchEvents[0]) : null;
+      state3.selectedEventId = nearBranch?.id ?? null;
+      expandSideIfCollapsed();
+    } else {
+      const near2 = nearestEventInActiveConduit(model, state3.sliceU, state3.focusedConduitId, state3.worldFilter);
+      state3.selectedEventId = near2?.id ?? null;
+    }
+    broadcastState(true);
+  };
+  const toggleTrialStubsExpanded = () => {
+    const next = !state3.trialStubsExpanded;
+    state3.trialStubsExpanded = next;
+    trialStubsExpandedUserSet = next;
+    syncTemporalBar();
+    glCtrl?.updateState({ trialStubsExpanded: next });
   };
   const setSliceU = (u, options2) => {
     state3.sliceU = Math.max(5e-3, Math.min(0.995, u));
@@ -50420,6 +52845,7 @@ function mountSpacetimePanel(hostEl, opts) {
             state3.sliceU = u;
             state3.selectedEventId = nearestEventId;
             syncWorldBar();
+            syncTemporalBar();
             syncReadout();
             discCtrl?.updateState({
               sliceU: u,
@@ -50453,6 +52879,18 @@ function mountSpacetimePanel(hostEl, opts) {
           onHoverChange: (hover) => {
             if (destroyed) return;
             updateTooltip(hover);
+          },
+          onSelectTrialStub: (stubId) => {
+            if (destroyed) return;
+            selectTrialStub(stubId);
+          },
+          onFocusConduit: (conduitId) => {
+            if (destroyed) return;
+            focusTemporalConduit(conduitId);
+          },
+          onToggleTrialStubsExpanded: () => {
+            if (destroyed) return;
+            toggleTrialStubsExpanded();
           }
         });
         if (pendingCameraSnap) {
@@ -50532,6 +52970,81 @@ function mountSpacetimePanel(hostEl, opts) {
         glCtrl?.updateState({ showRipples: state3.showRipples });
       } else if (act === "open-convergence") {
         opts.onOpenConvergence?.();
+      } else if (act === "toggle-trial-stubs") {
+        toggleTrialStubsExpanded();
+      } else if (act === "toggle-spoilers") {
+        opts.onToggleSpoilers?.();
+      } else if (act === "back-main") {
+        focusTemporalConduit("main");
+      }
+      return;
+    }
+    const temporalConduitBtn = tg.closest("[data-st3d-temporal-conduit]");
+    if (temporalConduitBtn) {
+      ev.stopPropagation();
+      const cid = temporalConduitBtn.dataset.st3dTemporalConduit || "main";
+      focusTemporalConduit(cid);
+      return;
+    }
+    const trialStubBtn = tg.closest("[data-st3d-trial-stub]");
+    if (trialStubBtn) {
+      ev.stopPropagation();
+      const sid = trialStubBtn.dataset.st3dTrialStub || "";
+      if (sid) {
+        if (state3.selectedTrialStubId === sid) selectTrialStub(null);
+        else selectTrialStub(sid);
+      }
+      return;
+    }
+    const jumpAnchorBtn = tg.closest("[data-st3d-jump-anchor]");
+    if (jumpAnchorBtn) {
+      ev.stopPropagation();
+      const aid = jumpAnchorBtn.dataset.st3dJumpAnchor || "";
+      const anchor = saveAnchors.find((a) => a.id === aid);
+      if (anchor) {
+        stopAutoPlay();
+        state3.selectedTrialStubId = null;
+        state3.selectedEntityId = null;
+        state3.focusedConduitId = anchor.conduitId;
+        setSliceU(anchor.u, { focusCamera: true });
+      }
+      return;
+    }
+    const jumpCorridorBtn = tg.closest("[data-st3d-jump-corridor]");
+    if (jumpCorridorBtn) {
+      ev.stopPropagation();
+      const cid = jumpCorridorBtn.dataset.st3dJumpCorridor || "";
+      const corridor = transitCorridors.find((c) => c.id === cid);
+      if (corridor) {
+        stopAutoPlay();
+        state3.selectedTrialStubId = null;
+        state3.selectedEntityId = null;
+        state3.focusedConduitId = corridor.toConduitId;
+        setSliceU(corridor.toU, { focusCamera: true });
+      }
+      return;
+    }
+    const branchEvBtn = tg.closest("[data-st3d-branch-event]");
+    if (branchEvBtn) {
+      ev.stopPropagation();
+      const eid = branchEvBtn.dataset.st3dBranchEvent || "";
+      const targetEv = model.events.find((e) => e.id === eid);
+      if (targetEv) {
+        stopAutoPlay();
+        setSliceU(targetEv.u, { eventId: targetEv.id, entityId: null, focusCamera: true });
+      }
+      return;
+    }
+    const revealFogBtn = tg.closest("[data-st3d-reveal-fog]");
+    if (revealFogBtn && opts.onRevealFogEntry) {
+      ev.stopPropagation();
+      const targetId = revealFogBtn.dataset.st3dRevealFog || "";
+      const fogSegmentId = revealFogBtn.dataset.st3dFogSeg || void 0;
+      if (targetId && !revealFogBtn.disabled) {
+        revealFogBtn.disabled = true;
+        void Promise.resolve(opts.onRevealFogEntry({ fogSegmentId, targetId })).finally(() => {
+          if (!destroyed && revealFogBtn.isConnected) revealFogBtn.disabled = false;
+        });
       }
       return;
     }
@@ -50539,6 +53052,7 @@ function mountSpacetimePanel(hostEl, opts) {
     if (worldBtn && isMultiWorld) {
       ev.stopPropagation();
       const targetVal = worldBtn.dataset.st3dWorld || "all";
+      state3.selectedTrialStubId = null;
       state3.playing = false;
       playBtnEl.setAttribute("aria-pressed", "false");
       playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
@@ -50566,7 +53080,9 @@ function mountSpacetimePanel(hostEl, opts) {
         }
         return;
       }
-      const targetConduit = model.conduits.find((c) => c.id === targetVal || c.worldKey === targetVal);
+      const targetConduit = model.conduits.find(
+        (c) => !isTemporalConduitObj(c) && (c.id === targetVal || c.worldKey === targetVal)
+      );
       if (targetConduit) {
         state3.focusedConduitId = targetConduit.id;
         state3.worldFilter = targetConduit.id;
@@ -50680,9 +53196,9 @@ function mountSpacetimePanel(hostEl, opts) {
     playBtnEl.setAttribute("aria-pressed", "false");
     playBtnEl.textContent = `\u25B6 ${t("st3d_play")}`;
     let evs;
-    if (isMultiWorld) {
+    if (hasMultiConduit) {
       const focusedObj = model.conduits.find((c) => c.id === state3.focusedConduitId);
-      const evalU = state3.worldFilter !== "cross" && focusedObj?.mergeTo ? 0 : state3.sliceU;
+      const evalU = state3.worldFilter !== "cross" && focusedObj?.kind === "branch" && focusedObj?.mergeTo ? 0 : state3.sliceU;
       evs = model.events.filter((ev) => isEventInActiveConduit(ev, model, evalU, state3.focusedConduitId, state3.worldFilter)).sort((a, b) => a.u - b.u || a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     } else {
       evs = model.events;
@@ -50721,6 +53237,7 @@ function mountSpacetimePanel(hostEl, opts) {
   };
   mountDisc();
   syncWorldBar();
+  syncTemporalBar();
   syncPills();
   syncReadout();
   renderInspector2();
@@ -50740,7 +53257,9 @@ function mountSpacetimePanel(hostEl, opts) {
       camera: glCtrl?.getCameraSnapshot?.() ?? pendingCameraSnap,
       focusedConduitId: state3.focusedConduitId,
       ...isMultiWorld && state3.worldFilter ? { worldFilter: state3.worldFilter } : {},
-      ...hasRippleArcs ? { showRipples: state3.showRipples } : {}
+      ...hasRippleArcs ? { showRipples: state3.showRipples } : {},
+      ...trialStubsExpandedUserSet !== void 0 ? { trialStubsExpandedUserSet } : {},
+      ...state3.selectedTrialStubId ? { selectedTrialStubId: state3.selectedTrialStubId } : {}
     }),
     destroy: () => {
       if (destroyed) return;
@@ -55611,6 +58130,9 @@ var GraphPanel = class {
   getConvergence;
   getCrossWorldRipples;
   onOpenConvergence;
+  getTemporalState;
+  onRevealFogEntry;
+  onOpenTimeTravel;
   timelineCards = [];
   timelineSlotMap;
   expandedOrgIds;
@@ -56806,8 +59328,10 @@ var GraphPanel = class {
     const time = g && g.nowTick !== null ? formatTick(g.nowTick, g.origin).split(" ").slice(0, 2).join(" ") : "";
     const choices3 = ["wlAll", "wlStory", "wlDiverged", "wlPending", "wlFollowing"];
     const backfillBtn = d.spoilers && !!this.onCausalBackfill ? tool2("causal-backfill", esc5(t("erosion_backfillBtn")), 'class="cg-causal-backfill"') : "";
+    const timeTravelBtn = this.onOpenTimeTravel ? tool2("open-time-travel", esc5(t("m28_leapHubSub")), 'class="cg-time-travel-btn"') : "";
     const tools2 = !this.comparing && this.acts() && d.current && this.events ? `<details class="cg-popup cg-tools"><summary>${t("wlTools")}</summary><div class="cg-options">
         ${d.current.frames?.now ? this.frameSelect(d.current) : ""}
+        ${timeTravelBtn}
         ${backfillBtn}
         ${tool2("digest", t("digest"), 'class="cg-digest"')}<small>${esc5(t("digestTip"))}</small>
         ${d.digested ? tool2("undigest", t("undigest")) : ""}</div></details>` : "";
@@ -56871,6 +59395,70 @@ var GraphPanel = class {
       convergence.wovenAtTick ?? ""
     ].join("#");
   }
+  readSpacetimeTemporalState() {
+    if (this.preview || this.mode !== "current" || !this.getTemporalState) return null;
+    try {
+      return this.getTemporalState() ?? null;
+    } catch {
+      return null;
+    }
+  }
+  /** Structural temporal signature for spacetimeSession persistence (excludes fog revealedIds so single-item manual reveal keeps sliceU/selection/camera intact). */
+  temporalStructureSig(temporal) {
+    if (!temporal) return "";
+    const ghosts = temporal.ghostConduits.map((g) => `${g.id}:${g.forkTick}-${g.endTick}:${g.returnTick ?? ""}`).join(",");
+    const stubs = temporal.trialStubs.map((s) => `${s.id}:${s.attemptNo}:${s.anchorTick}-${s.endTick}`).join(",");
+    const corridors = temporal.transitCorridors.map((c) => `${c.id}:${c.fromTick}-${c.toTick}`).join(",");
+    const fogs = temporal.fogSegments.map((f) => `${f.id}:${f.fromTick}-${f.toTick}`).join(",");
+    if (!temporal.epoch && !temporal.saveAnchor && !temporal.activeExcursion && !ghosts && !stubs && !corridors && !fogs) {
+      return "";
+    }
+    return [
+      temporal.epoch,
+      temporal.lastResetTick ?? "",
+      temporal.saveAnchor?.id ?? "",
+      temporal.activeExcursion?.id ?? "",
+      ghosts,
+      stubs,
+      corridors,
+      fogs
+    ].join("#");
+  }
+  buildSpacetimeEntityNames(sourceGraph) {
+    const names5 = /* @__PURE__ */ new Map();
+    const addRecord = (rec) => {
+      if (!rec) return;
+      for (const [id2, nm] of Object.entries(rec)) {
+        if (id2 && nm && !names5.has(id2)) names5.set(id2, nm);
+      }
+    };
+    addRecord(sourceGraph.entityNames);
+    addRecord(this.data.current?.entityNames);
+    addRecord(this.data.pack?.entityNames);
+    for (const g of [sourceGraph, this.data.current, this.data.pack]) {
+      for (const n of g?.nodes || []) {
+        for (const r of n.refs || []) {
+          if (r.id && r.name && !names5.has(r.id)) names5.set(r.id, r.name);
+        }
+      }
+    }
+    return names5;
+  }
+  toggleSpoilersFromSpacetime() {
+    const next = !this.loaded?.spoilers;
+    const chk = this.el.querySelector(".cg-spoil");
+    if (chk) chk.checked = next;
+    if (!next) {
+      this.revealedSpoilers.clear();
+      this.filter.erodedOnly = false;
+      if (this.pulseFilter === "underground" || this.pulseFilter === "agendas") {
+        this.pulseFilter = "all";
+      }
+    }
+    this.setSpoilers(next);
+    this.keepView = true;
+    this.refresh();
+  }
   getSpacetimeSceneModel(sourceGraph, spoilers) {
     const convergence = this.preview ? null : this.getConvergence?.() ?? null;
     let ripples = null;
@@ -56881,9 +59469,11 @@ var GraphPanel = class {
         ripples = null;
       }
     }
+    const temporal = this.readSpacetimeTemporalState();
     const convSig = this.convergenceSig(convergence);
     const previewCount = ripples?.length ? ripples.filter((r) => r.isPreview).length : 0;
     const rippleSig = ripples?.length ? `${ripples.length}:${previewCount}:${ripples[0]?.id ?? ""}:${ripples[ripples.length - 1]?.id ?? ""}` : "0";
+    const temporalSig = temporalStateSignature(temporal ?? void 0);
     const filterSig = [
       this.mode,
       spoilers ? "1" : "0",
@@ -56894,7 +59484,8 @@ var GraphPanel = class {
       this.filter.erodedOnly ? "1" : "0",
       this.filter.q.trim().toLowerCase(),
       convSig,
-      rippleSig
+      rippleSig,
+      temporalSig
     ].join("|");
     const cached = this.spacetimeModelCache?.get(filterSig);
     if (cached) return cached;
@@ -56910,12 +59501,15 @@ var GraphPanel = class {
         }
       }
     }
+    const entityNames = temporal ? this.buildSpacetimeEntityNames(sourceGraph) : void 0;
     const built = buildSpacetimeSceneModel(sourceGraph, {
       mode: this.mode,
       spoilers,
       orgScaleTracks,
       convergence,
-      ripples
+      ripples,
+      temporal,
+      entityNames
     });
     if (!this.spacetimeModelCache) this.spacetimeModelCache = /* @__PURE__ */ new Map();
     this.spacetimeModelCache.set(filterSig, built);
@@ -57187,6 +59781,7 @@ var GraphPanel = class {
       } else {
         const sceneModel = this.getSpacetimeSceneModel(mapSource, d.spoilers);
         const convSessionSig = this.convergenceSig(this.preview ? null : this.getConvergence?.() ?? null);
+        const temporalSessionSig = this.temporalStructureSig(this.readSpacetimeTemporalState());
         const sessionKey = [
           this.mode,
           this.preview ? this.loaded?.preview || "preview" : "live",
@@ -57196,7 +59791,8 @@ var GraphPanel = class {
           sceneModel.events.length,
           sceneModel.events[0]?.id || "",
           sceneModel.events[sceneModel.events.length - 1]?.id || "",
-          convSessionSig
+          convSessionSig,
+          temporalSessionSig
         ].join("|");
         this.activeSpacetimeSessionKey = sessionKey;
         const initialSession = this.spacetimeSession?.key === sessionKey ? this.spacetimeSession : null;
@@ -57245,6 +59841,14 @@ var GraphPanel = class {
             this.saveView?.({ st3dWorldFilter: clean3 });
           },
           onOpenConvergence: this.onOpenConvergence,
+          spoilers: Boolean(d.spoilers),
+          onToggleSpoilers: !this.comparing && d.current && this.mode === "current" ? () => this.toggleSpoilersFromSpacetime() : void 0,
+          onRevealFogEntry: this.onRevealFogEntry ? async (req) => {
+            await this.onRevealFogEntry(req);
+            this.keepView = true;
+            this.refresh();
+          } : void 0,
+          initialTrialStubsExpandedUserSet: this.spacetimeSession?.trialStubsExpandedUserSet,
           initialSession,
           narrow: this.narrow()
         });
@@ -58850,6 +61454,10 @@ var GraphPanel = class {
           this.refresh();
         });
       }
+      return;
+    }
+    if (act === "open-time-travel") {
+      this.onOpenTimeTravel?.();
       return;
     }
     if (act === "open-atlas") {
@@ -61734,7 +64342,8 @@ var evaluate_schema_default = {
               "unsupported",
               "belief_ok",
               "new_detail",
-              "not_applicable"
+              "not_applicable",
+              "prior_timeline_memory"
             ]
           },
           record_ids: {
@@ -66956,9 +69565,40 @@ function guardLedger(before, after, b, player, sourceId) {
   };
   if (locked2(before) !== locked2(after)) throw Error(authority(b) + "\u8BF7\u5728\u300C\u53D8\u91CF\u6865\u63A5\u300D\u6838\u5BF9\u7EF4\u62A4\u65B9\u3002\u6574\u6279\u672A\u5199\u5165\u3002");
 }
-function ledgerContext(c, query, player, scene, name4, b, sourceId) {
+function formatTravelerCarriedLine(extra) {
+  if (!extra) return "";
+  const entries = Array.isArray(extra) ? extra : extra.travelerCarried;
+  if (!entries || !entries.length) return "";
+  const segments2 = [];
+  for (const entry2 of entries) {
+    const ownerName = String(entry2?.name || "").trim();
+    const items3 = (entry2?.items || []).filter((it) => it && String(it.name || "").trim());
+    if (!ownerName || !items3.length) continue;
+    const labels5 = items3.map((it) => {
+      const clean3 = String(it.name).trim();
+      if (it.kind === "currency" || it.kind === "account") {
+        const amt = typeof it.amount === "number" && Number.isFinite(it.amount) ? it.amount : typeof it.qty === "number" && Number.isFinite(it.qty) ? it.qty : void 0;
+        const cur = (it.currency || it.unit || "").trim();
+        return amt !== void 0 ? `${clean3} ${amt}${cur}` : cur ? `${clean3}\uFF08${cur}\uFF09` : clean3;
+      }
+      const qty = typeof it.qty === "number" && Number.isFinite(it.qty) && it.qty > 1 ? `\xD7${it.qty}` : "";
+      const unit2 = it.unit && qty ? it.unit : "";
+      return `${clean3}${qty}${unit2}`;
+    });
+    if (labels5.length) segments2.push(`${ownerName}\uFF1A${labels5.join("\u3001")}`);
+  }
+  return segments2.length ? `\u3010\u56DE\u6EAF\u968F\u8EAB\u643A\u5E26\u7269\u3011${segments2.join("\uFF1B")}` : "";
+}
+function ledgerContext(c, query, player, scene, name4, b, sourceId, travelerCarried) {
   if (sourceId && player) scene = [...scene, sourceId];
-  if (!b || !authority(b)) return assetContext(c, query, player, scene, name4) + (b?.context || "");
+  const carriedLine = formatTravelerCarriedLine(travelerCarried);
+  if (!b || !authority(b)) {
+    const base3 = assetContext(c, query, player, scene, name4) + (b?.context || "");
+    return carriedLine ? base3 ? `${base3}
+${carriedLine}` : `
+
+${carriedLine}` : base3;
+  }
   const s = visibleLedger(assetState(c), b, player, sourceId);
   const seen = /* @__PURE__ */ new Set([player, ...scene]);
   const relevant = (id2) => seen.has(id2) || !!name4(id2) && query.includes(name4(id2));
@@ -66990,7 +69630,9 @@ function ledgerContext(c, query, player, scene, name4, b, sourceId) {
     }
   }
   if (s.issues.length) parts2.push("\u90E8\u5206\u8D26\u76EE\u5F85\u6838\u5BF9\uFF0C\u4E0D\u80FD\u81EA\u884C\u8865\u5168\u3002");
-  return "\n\n\u3010\u672C\u5C40\u8D44\u4EA7\u5206\u5DE5\u3011" + parts2.join("\n") + b.context;
+  const base2 = "\n\n\u3010\u672C\u5C40\u8D44\u4EA7\u5206\u5DE5\u3011" + parts2.join("\n") + b.context;
+  return carriedLine ? `${base2}
+${carriedLine}` : base2;
 }
 
 // src/core/copilot/index.ts
@@ -69094,8 +71736,9 @@ function panelRecord(idx, change, tick2, player) {
 var DANGER_CHANCE = { common: 0.35, occasional: 0.12, rare: 0.03 };
 var LEVEL_FACTOR = { low: 0.5, medium: 1, high: 2 };
 var DANGER_STRETCH = 180;
-function roll(seed, node, tick2) {
-  return parseInt(sha256(`${seed}|${node}|${Math.floor(tick2 / DANGER_STRETCH)}`).slice(0, 8), 16) / 4294967296;
+function roll(seed, node, tick2, epoch3) {
+  const saltedSeed = typeof epoch3 === "number" && Number.isFinite(epoch3) && epoch3 > 0 ? `${seed}|ep${Math.floor(epoch3)}` : seed;
+  return parseInt(sha256(`${saltedSeed}|${node}|${Math.floor(tick2 / DANGER_STRETCH)}`).slice(0, 8), 16) / 4294967296;
 }
 function hostileDue(a) {
   const st = a.index.state;
@@ -69118,9 +71761,10 @@ function hostileDue(a) {
   if (!a.dangers.on) return null;
   const day3 = Math.floor(a.tick / 1440);
   if (st.hostility.dangers.some((d) => Math.floor(d.tick / 1440) === day3)) return null;
+  const epoch3 = a.epoch ?? st.temporal?.epoch;
   for (const d of dangersAt(a.index.pack, st, [...a.places, ...a.orgs], a.tick)) {
     const p = Math.min(0.9, DANGER_CHANCE[d.node.frequency || "rare"] * LEVEL_FACTOR[a.dangers.level]);
-    if (roll(a.seed, d.node.id, a.tick) < p) return { kind: "danger", node: d.node, from: d.from };
+    if (roll(a.seed, d.node.id, a.tick, epoch3) < p) return { kind: "danger", node: d.node, from: d.from };
   }
   return null;
 }
@@ -69306,13 +71950,50 @@ function hostilityPanelRecord(idx, change, tick2, player) {
 // src/core/runtime/leap.ts
 var LEAP_RE = /\{\{\s*time_leap\s*[:：]\s*([^}]*?)\s*\}\}/i;
 var LEAP_DEFAULT_MINUTE = 8 * 60;
+function formatLeapTag(opts) {
+  const target = String(opts.target || "").trim();
+  const final = opts.final ? String(opts.final).trim() : "";
+  const base2 = final && final !== target ? `${target} \u2192 ${final}` : target;
+  if (opts.mode !== "absence_jump") {
+    return `{{time_leap:${base2}}}`;
+  }
+  const parts2 = [base2, "mode=absence_jump"];
+  const travelers = uniq((opts.travelerEntityIds || []).map((id2) => String(id2 || "").trim()).filter(Boolean));
+  if (travelers.length) parts2.push(`travelers=${travelers.join(",")}`);
+  return `{{time_leap:${parts2.join(" | ")}}}`;
+}
 function parseLeap(text2, origin) {
   const m = String(text2 || "").match(LEAP_RE);
   if (!m) return null;
-  const [a, b] = m[1].split(/\s*(?:→|->|＞)\s*/);
+  const [head = "", ...params] = m[1].split(/\s*[|｜]\s*/);
+  const label4 = head.trim();
+  const [a, b] = label4.split(/\s*(?:→|->|＞)\s*/);
   const target = parseLeapTime(a, origin);
   const final = b !== void 0 ? parseLeapTime(b, origin) : null;
-  return { raw: m[0], label: m[1], target, final: final !== null && target !== null && final > target ? final : null };
+  let mode;
+  let travelerEntityIds;
+  for (const rawParam of params) {
+    const p = rawParam.trim();
+    if (!p) continue;
+    const mm = p.match(/^mode\s*[=＝]\s*(normal|absence_jump)$/i);
+    if (mm) {
+      mode = mm[1].toLowerCase();
+      continue;
+    }
+    const tm = p.match(/^travelers?\s*[=＝]\s*(.+)$/i);
+    if (tm) {
+      const ids = uniq(tm[1].split(/[,，]+/).map((s) => s.trim()).filter(Boolean));
+      if (ids.length) travelerEntityIds = ids;
+    }
+  }
+  return {
+    raw: m[0],
+    label: label4,
+    target,
+    final: final !== null && target !== null && final > target ? final : null,
+    ...mode ? { mode } : {},
+    ...travelerEntityIds?.length ? { travelerEntityIds } : {}
+  };
 }
 function parseLeapTime(s, origin) {
   const t2 = String(s || "").trim().replace(/[：]/g, ":").replace(/\s+/g, " ");
@@ -69532,9 +72213,18 @@ function leapSection(a) {
   };
   const days = Math.round((a.to - a.from) / DAY);
   const span = days >= 730 ? `about ${Math.round(days / 365)} years` : days >= 60 ? `about ${Math.round(days / 30)} months` : days >= 2 ? `${days} days` : `${Math.round((a.to - a.from) / 60)} hours`;
+  const limits2 = VOICE_KINDS.filter((k) => !a.voice[k]);
+  if (a.mode === "absence_jump") {
+    const who = a.travelerNames?.length ? a.travelerNames.join(", ") : "the player character";
+    return [
+      `TIME LEAP (this reply \u2014 INSTANT FUTURE JUMP): ${who} vanish at ${formatTick(a.from, origin)} and instantaneously arrive at ${formatTick(a.to, origin)} (${span} later). They were completely ABSENT during the skipped interval and did NOT live through it.`,
+      `- Their subjective memory and awareness stop at ${formatTick(a.from, origin)}. Do NOT narrate a montage of the skipped period and do NOT summarize, explain, or spontaneously spoil undisclosed offscreen events (${a.settled} canon event(s) settled offscreen while they were gone).`,
+      `- Land directly in one concrete scene at ${formatTick(a.to, origin)}: depict only what is immediately observable at the arrival spot (environment, physical aftermath, unfamiliar sights, atmosphere) and leave investigating what happened during their absence to the player.`,
+      `- The landing scene follows the player's usual limits again${limits2.length ? `: leave these to the player there \u2014 ${limits2.map((k) => VOICE_TEXT[k]).join("; ")}` : ""}.`
+    ].join("\n");
+  }
   const own2 = [...plan3.decisions].sort((x, y) => at(x[0]).lo - at(y[0]).lo).map(([id2, d]) => `- ${line2(id2)} \u2014 ${d.decision === "occurred" ? "happens" : d.decision === "diverged" ? "happens differently" : "does not happen"}: ${d.account}${d.part ? ` (the player character: ${d.part})` : ""}`);
   const mention = plan3.mention.slice().sort((x, y) => at(x).lo - at(y).lo).map((id2) => `- ${line2(id2)}: ${causeOf(pack2.events.get(id2))}`);
-  const limits2 = VOICE_KINDS.filter((k) => !a.voice[k]);
   const chapter2 = a.final && a.final > a.to;
   return [
     `TIME LEAP (this reply): the player's message leaps story time from ${formatTick(a.from, origin)} to ${formatTick(a.to, origin)} (${span})${chapter2 ? `; this reply is one chapter of their leap to ${formatTick(a.final, origin)}, and the next chapter is a later reply (what their message says about the time after ${formatTick(a.to, origin)} belongs to it)` : ""}. Write this reply as a time skip with the length of a full reply: tell the time in between in time order \u2014 the player character's life as the player's message describes it, and the world's main events \u2014 with its main episodes as short scenes (a few exchanges of dialogue where they matter), not a bare list of happenings; ${chapter2 ? `then end at ${formatTick(a.to, origin)} with a short moment that leads on into the next chapter (it does not wait for a decision of the player).` : `then land in one concrete scene at ${formatTick(a.to, origin)} and end there, leaving the next move to the player.`}`,
@@ -69796,6 +72486,2037 @@ function suggestNextDock(input2) {
     alternatives,
     ...hasUnanswered ? { currentActiveHint: "\u5F53\u524D\u65F6\u6BB5\u4ECD\u6709\u672A\u56DE\u5E94\u63A5\u89E6\uFF0C\u4E5F\u53EF\u76F4\u63A5\u53D1\u6D88\u606F\u7EE7\u7EED" } : {}
   };
+}
+
+// src/core/domain/world-convergence.ts
+var WORLD_KEY_RE = /^[a-z0-9]{2,12}$/;
+var PACK_ID_RE = /^[a-z][a-z0-9_.-]*$/;
+var HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+var RESERVED_SECONDARY_KEYS = /* @__PURE__ */ new Set(["main", "conv", "cross"]);
+var RESERVED_PRIMARY_KEYS = /* @__PURE__ */ new Set(["conv", "cross"]);
+var MAX_SANDBOX_HINTS = 2e4;
+var SYNTH_SOURCE_ID = `${CONVERGENCE_SYNTH_PREFIX}src`;
+var SYNTH_NEXUS_ID = `${CONVERGENCE_SYNTH_PREFIX}nexus`;
+var SYNTH_CONVERGED_PRED = `${CONVERGENCE_SYNTH_PREFIX}converged`;
+var MIN_CONVERGENCE_TIME_RATE = 0.1;
+var MAX_CONVERGENCE_TIME_RATE = 10;
+var YEAR_MINUTES = 365 * DAY;
+var TWO_YEARS_MINUTES = 2 * YEAR_MINUTES;
+var JUMP_GAP_STRONG_DAYS = 120 * DAY;
+var JUMP_GAP_SEASON_DAYS = 90 * DAY;
+function computeEffectiveTimeRate(topology, rawRate) {
+  if (topology !== "bridge_portal" && topology !== "high_tier_leak") return 1;
+  if (typeof rawRate !== "number" || !Number.isFinite(rawRate) || rawRate <= 0) return 1;
+  return Math.min(MAX_CONVERGENCE_TIME_RATE, Math.max(MIN_CONVERGENCE_TIME_RATE, rawRate));
+}
+function normalizeWorldTitle(raw2) {
+  return String(raw2 || "").normalize("NFKC").trim().toLowerCase().replace(/[\s·・•\-_—–]+/g, " ");
+}
+function normalizeWorldKey(raw2, fallbackIdx) {
+  const idx = Number.isFinite(fallbackIdx) ? Math.max(0, Math.floor(fallbackIdx)) : 1;
+  const fallback2 = `w${idx}`.slice(0, 12);
+  let cleaned = String(raw2 || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+  if (cleaned.length === 1) {
+    cleaned = `${cleaned}${idx}`.slice(0, 12);
+  }
+  if (cleaned.length < 2 || RESERVED_SECONDARY_KEYS.has(cleaned)) {
+    return fallback2.length >= 2 && !RESERVED_SECONDARY_KEYS.has(fallback2) ? fallback2 : "w1";
+  }
+  return cleaned;
+}
+function prefixId(worldKey, id2, isPrimary) {
+  if (isPrimary) return id2;
+  const wk = WORLD_KEY_RE.test(worldKey) && !RESERVED_SECONDARY_KEYS.has(worldKey) ? worldKey : normalizeWorldKey(worldKey, 1);
+  const raw2 = String(id2 || "x").toLowerCase();
+  const safe4 = PACK_ID_RE.test(raw2) ? raw2 : raw2.replace(/[^a-z0-9_.-]/g, "_").replace(/^_+/, "") || "x";
+  return `w_${wk}__${safe4}`;
+}
+function utcEpochDay(o) {
+  const dt = /* @__PURE__ */ new Date(0);
+  dt.setUTCFullYear(o.y, o.m - 1, o.d);
+  dt.setUTCHours(0, 0, 0, 0);
+  return Math.round(dt.getTime() / 864e5);
+}
+function computeCalendarOffsetMinutes(primary, secondary, align) {
+  const mode = align?.mode || "same_origin";
+  if (mode === "anchor_tick") {
+    const hasP = typeof align.anchorPrimaryTick === "number" && Number.isFinite(align.anchorPrimaryTick);
+    const hasS = typeof align.anchorSecondaryTick === "number" && Number.isFinite(align.anchorSecondaryTick);
+    if (hasP || hasS) {
+      const pTick = hasP ? align.anchorPrimaryTick : toTick(primary.coverage.start);
+      const sTick = hasS ? align.anchorSecondaryTick : toTick(secondary.coverage.start);
+      return Math.round(pTick - sTick);
+    }
+    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+      return Math.round(align.offsetMinutes);
+    }
+    return Math.round(toTick(primary.coverage.start) - toTick(secondary.coverage.start));
+  }
+  if (mode === "day_offset") {
+    if (typeof align.dayOffset === "number" && Number.isFinite(align.dayOffset)) {
+      return Math.round(align.dayOffset * DAY);
+    }
+    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+      return Math.round(align.offsetMinutes);
+    }
+    return 0;
+  }
+  const po = parseOriginLabel(primary.calendar?.origin_label);
+  const so = parseOriginLabel(secondary.calendar?.origin_label);
+  if (po && so) {
+    return (utcEpochDay(so) - utcEpochDay(po)) * DAY;
+  }
+  if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
+    return Math.round(align.offsetMinutes);
+  }
+  return 0;
+}
+function resolveAlignmentPivot(primary, secondary, align, offsetMinutes, mergeAtTick, primaryClockTick) {
+  const mode = align?.mode || "same_origin";
+  if (mode === "anchor_tick") {
+    if (typeof align.anchorPrimaryTick === "number" && Number.isFinite(align.anchorPrimaryTick)) {
+      return Math.round(align.anchorPrimaryTick);
+    }
+    if (typeof align.anchorSecondaryTick === "number" && Number.isFinite(align.anchorSecondaryTick)) {
+      return toTick(primary.coverage.start);
+    }
+  }
+  if (typeof mergeAtTick === "number" && Number.isFinite(mergeAtTick)) {
+    return Math.round(mergeAtTick);
+  }
+  if (typeof primaryClockTick === "number" && Number.isFinite(primaryClockTick)) {
+    return Math.round(primaryClockTick);
+  }
+  return toTick(secondary.coverage.start) + offsetMinutes;
+}
+function mapSecondaryTick(tSub, offsetMinutes, anchorPivot, effectiveRate) {
+  if (effectiveRate === 1) return Math.round(tSub + offsetMinutes);
+  return Math.round(anchorPivot + (tSub + offsetMinutes - anchorPivot) / effectiveRate);
+}
+function clusterEventScore(loaded, id2, ev) {
+  const clsScore = ev.classification === "HARD" ? 1e6 : ev.classification === "SOFT" ? 1e5 : 0;
+  const entityWeight = ev.entity_ids.length;
+  const edgeWeight = (loaded.edgesFrom.get(id2)?.length ?? 0) + (loaded.edgesTo.get(id2)?.length ?? 0);
+  return clsScore + entityWeight + edgeWeight;
+}
+function findJumpGapCut(items3, start2, end) {
+  if (end <= start2) return null;
+  const spanStart = items3[start2].lo;
+  const spanEnd = items3[end].lo;
+  const span = spanEnd - spanStart;
+  if (span <= 0) return null;
+  const positiveGaps = [];
+  let maxGap = 0;
+  for (let i = start2; i < end; i++) {
+    const g = items3[i + 1].lo - items3[i].lo;
+    if (g > 0) {
+      positiveGaps.push(g);
+      if (g > maxGap) maxGap = g;
+    }
+  }
+  if (maxGap <= 0 || positiveGaps.length === 0) return null;
+  positiveGaps.sort((a, b) => a - b);
+  const refGap = positiveGaps[Math.floor((positiveGaps.length - 1) * 0.5)];
+  const isJump = maxGap >= YEAR_MINUTES || maxGap >= JUMP_GAP_STRONG_DAYS && maxGap >= refGap * 3 || maxGap >= JUMP_GAP_SEASON_DAYS && maxGap >= refGap * 4;
+  if (!isJump) return null;
+  let bestIdx = -1;
+  let bestCentrality = -1;
+  const tieFloor = maxGap * 0.999;
+  for (let i = start2; i < end; i++) {
+    const g = items3[i + 1].lo - items3[i].lo;
+    if (g < tieFloor) continue;
+    const mid = (items3[i].lo + items3[i + 1].lo) / 2;
+    const pos = (mid - spanStart) / span;
+    const centrality = Math.min(pos, 1 - pos);
+    if (centrality > bestCentrality) {
+      bestCentrality = centrality;
+      bestIdx = i;
+    }
+  }
+  return bestIdx >= start2 ? { cutIdx: bestIdx, gap: maxGap } : null;
+}
+function findSpanSubdivisionCut(items3, start2, end) {
+  if (end <= start2) return null;
+  const spanStart = items3[start2].lo;
+  const spanEnd = items3[end].lo;
+  const span = spanEnd - spanStart;
+  if (span <= TWO_YEARS_MINUTES) return null;
+  let bestIdx = -1;
+  let bestScore = -1;
+  for (let i = start2; i < end; i++) {
+    const g = items3[i + 1].lo - items3[i].lo;
+    if (g <= 0) continue;
+    const mid = (items3[i].lo + items3[i + 1].lo) / 2;
+    const pos = (mid - spanStart) / span;
+    const centrality = Math.min(pos, 1 - pos);
+    const score = g * (0.35 + 1.3 * centrality);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return bestIdx >= start2 ? { cutIdx: bestIdx, span } : null;
+}
+function extractWorldEraClusters(loaded, opts) {
+  const filterWorld = typeof opts?.worldKey === "string" && opts.worldKey.trim() ? opts.worldKey.trim() : null;
+  const items3 = [];
+  for (let idx = 0; idx < loaded.timeIndex.length; idx++) {
+    const te = loaded.timeIndex[idx];
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (filterWorld && worldKeyOfId(te.id, opts?.convergence) !== filterWorld) continue;
+    const ev = loaded.events.get(te.id);
+    if (!ev) continue;
+    items3.push({
+      id: te.id,
+      lo: te.lo,
+      hi: Number.isFinite(te.hi) ? te.hi : te.lo,
+      origIdx: idx,
+      ev
+    });
+  }
+  if (items3.length === 0) return [];
+  items3.sort((a, b) => a.lo - b.lo || a.origIdx - b.origIdx);
+  const rawMax = typeof opts?.maxClusters === "number" && Number.isFinite(opts.maxClusters) ? Math.floor(opts.maxClusters) : 8;
+  const maxClusters = Math.max(1, Math.min(items3.length, rawMax));
+  const segments2 = [{ start: 0, end: items3.length - 1 }];
+  while (segments2.length < maxClusters) {
+    let bestJumpSeg = -1;
+    let bestJumpCut = -1;
+    let bestJumpGap = -1;
+    let bestJumpSpan = -1;
+    let bestJumpCount = -1;
+    for (let sIdx = 0; sIdx < segments2.length; sIdx++) {
+      const seg = segments2[sIdx];
+      const found = findJumpGapCut(items3, seg.start, seg.end);
+      if (!found) continue;
+      const segSpan = items3[seg.end].lo - items3[seg.start].lo;
+      const segCount = seg.end - seg.start + 1;
+      if (found.gap > bestJumpGap || found.gap === bestJumpGap && segSpan > bestJumpSpan || found.gap === bestJumpGap && segSpan === bestJumpSpan && segCount > bestJumpCount) {
+        bestJumpSeg = sIdx;
+        bestJumpCut = found.cutIdx;
+        bestJumpGap = found.gap;
+        bestJumpSpan = segSpan;
+        bestJumpCount = segCount;
+      }
+    }
+    if (bestJumpSeg >= 0) {
+      const seg = segments2[bestJumpSeg];
+      segments2.splice(
+        bestJumpSeg,
+        1,
+        { start: seg.start, end: bestJumpCut },
+        { start: bestJumpCut + 1, end: seg.end }
+      );
+      continue;
+    }
+    let bestSpanSeg = -1;
+    let bestSpanCut = -1;
+    let bestSpanVal = -1;
+    let bestSpanCount = -1;
+    for (let sIdx = 0; sIdx < segments2.length; sIdx++) {
+      const seg = segments2[sIdx];
+      const found = findSpanSubdivisionCut(items3, seg.start, seg.end);
+      if (!found) continue;
+      const segCount = seg.end - seg.start + 1;
+      if (found.span > bestSpanVal || found.span === bestSpanVal && segCount > bestSpanCount) {
+        bestSpanSeg = sIdx;
+        bestSpanCut = found.cutIdx;
+        bestSpanVal = found.span;
+        bestSpanCount = segCount;
+      }
+    }
+    if (bestSpanSeg >= 0) {
+      const seg = segments2[bestSpanSeg];
+      segments2.splice(
+        bestSpanSeg,
+        1,
+        { start: seg.start, end: bestSpanCut },
+        { start: bestSpanCut + 1, end: seg.end }
+      );
+      continue;
+    }
+    break;
+  }
+  return segments2.map((seg, idx) => {
+    let bestItem = items3[seg.start];
+    let bestScore = clusterEventScore(loaded, bestItem.id, bestItem.ev);
+    for (let i = seg.start + 1; i <= seg.end; i++) {
+      const cand = items3[i];
+      const score = clusterEventScore(loaded, cand.id, cand.ev);
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = cand;
+      }
+    }
+    return {
+      id: `era_${idx + 1}`,
+      startTick: items3[seg.start].lo,
+      endTick: items3[seg.end].lo,
+      eventCount: seg.end - seg.start + 1,
+      repEventId: bestItem.id,
+      repEventTitle: bestItem.ev.title.trim(),
+      repEventTick: bestItem.lo
+    };
+  });
+}
+function computeDualTrackAlignmentPreview(primary, secondary, align) {
+  const binCount = typeof align?.binCount === "number" && Number.isFinite(align.binCount) ? Math.max(1, Math.min(512, Math.floor(align.binCount))) : 48;
+  const viewMode = align?.viewMode === "full_span" ? "full_span" : "focus_mainline";
+  const topology = align?.topology ?? "full_merge";
+  const effectiveTimeRate = computeEffectiveTimeRate(topology, align?.timeRate);
+  const offsetMinutes = computeCalendarOffsetMinutes(primary.pack, secondary.pack, align);
+  const anchorPivot = resolveAlignmentPivot(
+    primary.pack,
+    secondary.pack,
+    align,
+    offsetMinutes,
+    align?.mergeAtTick,
+    align?.primaryClockTick
+  );
+  const primaryFilter = typeof align?.primaryWorldKey === "string" && align.primaryWorldKey.trim() ? align.primaryWorldKey.trim() : null;
+  const primaryEvents = [];
+  for (const te of primary.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (primaryFilter && worldKeyOfId(te.id, align?.convergence) !== primaryFilter) continue;
+    const ev = primary.events.get(te.id);
+    primaryEvents.push({
+      id: te.id,
+      title: (ev?.title || te.id).trim(),
+      origTick: te.lo,
+      alignedTick: te.lo,
+      weight: ev ? clusterEventScore(primary, te.id, ev) : 0
+    });
+  }
+  primaryEvents.sort((a, b) => a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const secondaryEvents = [];
+  for (const te of secondary.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    const ev = secondary.events.get(te.id);
+    const alignedTick = mapSecondaryTick(te.lo, offsetMinutes, anchorPivot, effectiveTimeRate);
+    secondaryEvents.push({
+      id: te.id,
+      title: (ev?.title || te.id).trim(),
+      origTick: te.lo,
+      alignedTick,
+      weight: ev ? clusterEventScore(secondary, te.id, ev) : 0
+    });
+  }
+  secondaryEvents.sort((a, b) => a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const primaryCount = primaryEvents.length;
+  const secondaryCount = secondaryEvents.length;
+  const primarySpan = primaryCount > 0 ? [primaryEvents[0].alignedTick, primaryEvents[primaryCount - 1].alignedTick] : null;
+  const secondaryAlignedSpan = secondaryCount > 0 ? [secondaryEvents[0].alignedTick, secondaryEvents[secondaryCount - 1].alignedTick] : null;
+  const pSummary = summarizeWorldTimeSpan(primary, {
+    ...primaryFilter ? { worldKey: primaryFilter, convergence: align?.convergence } : {}
+  });
+  const sSummary = summarizeWorldTimeSpan(secondary);
+  const primaryDenseSpan = pSummary.denseStart !== null && pSummary.denseEnd !== null ? [pSummary.denseStart, pSummary.denseEnd] : primarySpan;
+  const secondaryOrigDenseSpan = sSummary.denseStart !== null && sSummary.denseEnd !== null ? [sSummary.denseStart, sSummary.denseEnd] : secondaryCount > 0 ? [
+    Math.min(...secondaryEvents.map((e) => e.origTick)),
+    Math.max(...secondaryEvents.map((e) => e.origTick))
+  ] : null;
+  const secondaryDenseAlignedSpan = secondaryOrigDenseSpan ? (() => {
+    const a = mapSecondaryTick(secondaryOrigDenseSpan[0], offsetMinutes, anchorPivot, effectiveTimeRate);
+    const b = mapSecondaryTick(secondaryOrigDenseSpan[1], offsetMinutes, anchorPivot, effectiveTimeRate);
+    return a <= b ? [a, b] : [b, a];
+  })() : secondaryAlignedSpan;
+  const clockTick = typeof align?.primaryClockTick === "number" && Number.isFinite(align.primaryClockTick) ? Math.round(align.primaryClockTick) : null;
+  const mergeTick = typeof align?.mergeAtTick === "number" && Number.isFinite(align.mergeAtTick) ? Math.round(align.mergeAtTick) : null;
+  const fullBounds = [];
+  if (primarySpan) fullBounds.push(primarySpan[0], primarySpan[1]);
+  if (secondaryAlignedSpan) fullBounds.push(secondaryAlignedSpan[0], secondaryAlignedSpan[1]);
+  if (clockTick !== null) fullBounds.push(clockTick);
+  if (mergeTick !== null) fullBounds.push(mergeTick);
+  if (fullBounds.length === 0) {
+    const fallbackStart = Number.isFinite(primary.coverage.start) ? primary.coverage.start : 0;
+    const fallbackEnd = Number.isFinite(primary.coverage.end) ? primary.coverage.end : fallbackStart;
+    fullBounds.push(fallbackStart, fallbackEnd);
+  }
+  const fullMinTick = Math.min(...fullBounds);
+  const fullMaxTick = Math.max(...fullBounds);
+  const focusBounds = [];
+  if (primaryDenseSpan) focusBounds.push(primaryDenseSpan[0], primaryDenseSpan[1]);
+  if (secondaryDenseAlignedSpan) focusBounds.push(secondaryDenseAlignedSpan[0], secondaryDenseAlignedSpan[1]);
+  if (clockTick !== null) focusBounds.push(clockTick);
+  if (mergeTick !== null) {
+    if (focusBounds.length === 0) {
+      focusBounds.push(mergeTick);
+    } else {
+      const fLo = Math.min(...focusBounds);
+      const fHi = Math.max(...focusBounds);
+      const fSpan = Math.max(30 * DAY, fHi - fLo);
+      if (mergeTick >= fLo - fSpan * 1.5 && mergeTick <= fHi + fSpan * 1.5) {
+        focusBounds.push(mergeTick);
+      }
+    }
+  }
+  if (focusBounds.length === 0) {
+    focusBounds.push(fullMinTick, fullMaxTick);
+  }
+  const focusRawLo = Math.min(...focusBounds);
+  const focusRawHi = Math.max(...focusBounds);
+  const focusRawSpan = Math.max(14 * DAY, focusRawHi - focusRawLo);
+  const focusPad = Math.max(7 * DAY, Math.round(focusRawSpan * 0.15));
+  const focusMinTick = focusRawLo - focusPad;
+  const focusMaxTick = focusRawHi + focusPad;
+  const hasExplicitView = typeof align?.viewMinTick === "number" && typeof align?.viewMaxTick === "number" && Number.isFinite(align.viewMinTick) && Number.isFinite(align.viewMaxTick) && align.viewMaxTick > align.viewMinTick;
+  const minTick = hasExplicitView ? Math.round(align.viewMinTick) : viewMode === "focus_mainline" ? focusMinTick : fullMinTick;
+  const maxTick = hasExplicitView ? Math.round(align.viewMaxTick) : viewMode === "focus_mainline" ? focusMaxTick : fullMaxTick;
+  const span = maxTick - minTick;
+  const toU = (t2) => {
+    if (span <= 0) return 0.5;
+    return Math.max(0, Math.min(1, (t2 - minTick) / span));
+  };
+  const toUOptional = (t2) => {
+    if (span <= 0) return 0.5;
+    if (t2 < minTick || t2 > maxTick) return null;
+    return Math.max(0, Math.min(1, (t2 - minTick) / span));
+  };
+  const toURange = (lo, hi) => {
+    if (hi < minTick || lo > maxTick) return null;
+    return [toU(Math.max(minTick, lo)), toU(Math.min(maxTick, hi))];
+  };
+  const primaryRaw = new Array(binCount).fill(0);
+  const secondaryRaw = new Array(binCount).fill(0);
+  const primaryBuckets = Array.from({ length: binCount }, () => []);
+  const secondaryBuckets = Array.from({ length: binCount }, () => []);
+  let outOfViewPrimaryCount = 0;
+  let outOfViewSecondaryCount = 0;
+  let primaryPeak = 0;
+  for (const item3 of primaryEvents) {
+    if (item3.alignedTick < minTick || item3.alignedTick > maxTick) {
+      outOfViewPrimaryCount++;
+      continue;
+    }
+    const u = toU(item3.alignedTick);
+    const idx = Math.max(0, Math.min(binCount - 1, Math.floor(u * binCount)));
+    const next = ++primaryRaw[idx];
+    if (next > primaryPeak) primaryPeak = next;
+    primaryBuckets[idx].push(item3);
+  }
+  let secondaryPeak = 0;
+  for (const item3 of secondaryEvents) {
+    if (item3.alignedTick < minTick || item3.alignedTick > maxTick) {
+      outOfViewSecondaryCount++;
+      continue;
+    }
+    const u = toU(item3.alignedTick);
+    const idx = Math.max(0, Math.min(binCount - 1, Math.floor(u * binCount)));
+    const next = ++secondaryRaw[idx];
+    if (next > secondaryPeak) secondaryPeak = next;
+    secondaryBuckets[idx].push(item3);
+  }
+  const primaryBins = primaryPeak > 0 ? primaryRaw.map((v) => v / primaryPeak) : primaryRaw;
+  const secondaryBins = secondaryPeak > 0 ? secondaryRaw.map((v) => v / secondaryPeak) : secondaryRaw;
+  const pickSamples = (bucket) => {
+    if (bucket.length === 0) return [];
+    const ranked2 = [...bucket].sort(
+      (a, b) => b.weight - a.weight || a.alignedTick - b.alignedTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    );
+    return ranked2.slice(0, 3).map((e) => ({
+      id: e.id,
+      title: e.title,
+      origTick: e.origTick,
+      alignedTick: e.alignedTick
+    }));
+  };
+  const bins = [];
+  for (let i = 0; i < binCount; i++) {
+    const startTick = Math.round(minTick + span * i / binCount);
+    const endTick = Math.round(minTick + span * (i + 1) / binCount);
+    const midTick = Math.round((startTick + endTick) / 2);
+    const secondaryOrigMidTick = Math.round(
+      anchorPivot + (midTick - anchorPivot) * effectiveTimeRate - offsetMinutes
+    );
+    bins.push({
+      binIndex: i,
+      startTick,
+      endTick,
+      midTick,
+      primaryCount: primaryRaw[i],
+      primarySamples: pickSamples(primaryBuckets[i]),
+      secondaryCount: secondaryRaw[i],
+      secondarySamples: pickSamples(secondaryBuckets[i]),
+      secondaryOrigMidTick
+    });
+  }
+  let overlapU = null;
+  let overlapPrimaryEvents = 0;
+  let overlapSecondaryEvents = 0;
+  if (primarySpan && secondaryAlignedSpan) {
+    const overlapLo = Math.max(primarySpan[0], secondaryAlignedSpan[0]);
+    const overlapHi = Math.min(primarySpan[1], secondaryAlignedSpan[1]);
+    if (overlapLo <= overlapHi) {
+      overlapU = toURange(overlapLo, overlapHi);
+      for (const item3 of primaryEvents) {
+        if (item3.alignedTick >= overlapLo && item3.alignedTick <= overlapHi) overlapPrimaryEvents++;
+      }
+      for (const item3 of secondaryEvents) {
+        if (item3.alignedTick >= overlapLo && item3.alignedTick <= overlapHi) overlapSecondaryEvents++;
+      }
+    }
+  }
+  return {
+    binCount,
+    viewMode,
+    minTick,
+    maxTick,
+    fullMinTick,
+    fullMaxTick,
+    focusMinTick,
+    focusMaxTick,
+    primaryBins,
+    secondaryBins,
+    bins,
+    primaryCount,
+    secondaryCount,
+    outOfViewPrimaryCount,
+    outOfViewSecondaryCount,
+    primarySpan,
+    primaryDenseSpan,
+    primaryDenseU: primaryDenseSpan ? toURange(primaryDenseSpan[0], primaryDenseSpan[1]) : null,
+    secondaryAlignedSpan,
+    secondaryDenseAlignedSpan,
+    secondaryDenseAlignedU: secondaryDenseAlignedSpan ? toURange(secondaryDenseAlignedSpan[0], secondaryDenseAlignedSpan[1]) : null,
+    secondaryOrigDenseSpan,
+    overlapU,
+    overlapPrimaryEvents,
+    overlapSecondaryEvents,
+    clockU: clockTick !== null ? toUOptional(clockTick) : null,
+    mergeU: mergeTick !== null ? toUOptional(mergeTick) : null,
+    effectiveTimeRate,
+    offsetMinutes,
+    anchorPivot
+  };
+}
+function summarizeWorldTimeSpan(loaded, opts) {
+  const origin = parseOriginLabel(loaded.pack.calendar?.origin_label);
+  const coverageStart = Number.isFinite(loaded.coverage.start) ? loaded.coverage.start : 0;
+  const coverageEnd = Number.isFinite(loaded.coverage.end) ? loaded.coverage.end : coverageStart;
+  const filterWorld = opts?.worldKey && opts?.convergence ? opts.worldKey : null;
+  const ticks = [];
+  for (const te of loaded.timeIndex) {
+    if (!Number.isFinite(te.lo)) continue;
+    if (isSyntheticConvergenceId(te.id)) continue;
+    if (filterWorld && worldKeyOfId(te.id, opts.convergence) !== filterWorld) continue;
+    ticks.push(te.lo);
+  }
+  ticks.sort((a, b) => a - b);
+  if (ticks.length === 0) {
+    return {
+      origin,
+      coverageStart,
+      coverageEnd,
+      eventCount: 0,
+      denseStart: null,
+      denseEnd: null,
+      denseCenter: null
+    };
+  }
+  if (ticks.length <= 2) {
+    const lo = ticks[0];
+    const hi = ticks[ticks.length - 1];
+    return {
+      origin,
+      coverageStart,
+      coverageEnd,
+      eventCount: ticks.length,
+      denseStart: lo,
+      denseEnd: hi,
+      denseCenter: Math.round((lo + hi) / 2)
+    };
+  }
+  const winSize = Math.max(2, Math.ceil(ticks.length * 0.75));
+  let bestLoIdx = 0;
+  let bestHiIdx = winSize - 1;
+  let bestSpan = ticks[bestHiIdx] - ticks[bestLoIdx];
+  for (let i = 1; i + winSize - 1 < ticks.length; i++) {
+    const j = i + winSize - 1;
+    const span = ticks[j] - ticks[i];
+    if (span <= bestSpan) {
+      bestSpan = span;
+      bestLoIdx = i;
+      bestHiIdx = j;
+    }
+  }
+  const gapLimit = Math.max(90 * DAY, Math.min(365 * DAY, Math.round(bestSpan * 0.35)));
+  while (bestLoIdx > 0 && ticks[bestLoIdx] - ticks[bestLoIdx - 1] <= gapLimit) {
+    bestLoIdx--;
+  }
+  while (bestHiIdx + 1 < ticks.length && ticks[bestHiIdx + 1] - ticks[bestHiIdx] <= gapLimit) {
+    bestHiIdx++;
+  }
+  const denseStart = ticks[bestLoIdx];
+  const denseEnd = ticks[bestHiIdx];
+  return {
+    origin,
+    coverageStart,
+    coverageEnd,
+    eventCount: ticks.length,
+    denseStart,
+    denseEnd,
+    denseCenter: Math.round((denseStart + denseEnd) / 2)
+  };
+}
+function detectCrossEraMismatch(primaryPack, secondaryPack, primarySpan, secondarySpan, opts) {
+  const thresholdDays = typeof opts?.thresholdDays === "number" && Number.isFinite(opts.thresholdDays) && opts.thresholdDays > 0 ? opts.thresholdDays : 365;
+  const hasClock = typeof opts?.primaryClockTick === "number" && Number.isFinite(opts.primaryClockTick);
+  const suggestedPrimaryTick = hasClock ? Math.round(opts.primaryClockTick) : primarySpan.denseStart ?? primarySpan.coverageStart;
+  const suggestedSecondaryTick = secondarySpan.denseStart ?? secondarySpan.coverageStart;
+  if (secondarySpan.denseStart === null || secondarySpan.denseEnd === null || secondarySpan.denseCenter === null) {
+    return {
+      mismatch: false,
+      gapDays: 0,
+      gapYears: 0,
+      suggestedPrimaryTick,
+      suggestedSecondaryTick
+    };
+  }
+  const sameOriginOffset = computeCalendarOffsetMinutes(primaryPack, secondaryPack, { mode: "same_origin" });
+  const mappedSubStart = secondarySpan.denseStart + sameOriginOffset;
+  const mappedSubEnd = secondarySpan.denseEnd + sameOriginOffset;
+  const mappedSubCenter = secondarySpan.denseCenter + sameOriginOffset;
+  let intervalDistDays;
+  let centerGapDays;
+  if (hasClock) {
+    const refTick = Math.round(opts.primaryClockTick);
+    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
+  } else if (primarySpan.denseStart !== null && primarySpan.denseEnd !== null && primarySpan.denseCenter !== null) {
+    intervalDistDays = primarySpan.denseEnd < mappedSubStart ? (mappedSubStart - primarySpan.denseEnd) / DAY : mappedSubEnd < primarySpan.denseStart ? (primarySpan.denseStart - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - primarySpan.denseCenter) / DAY;
+  } else {
+    const refTick = primarySpan.coverageStart;
+    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
+    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
+  }
+  const mismatch = intervalDistDays > thresholdDays;
+  const gapDays = Math.round(centerGapDays);
+  const rawYears = centerGapDays / 365.25;
+  const gapYears = rawYears >= 10 ? Math.round(rawYears) : Math.round(rawYears * 10) / 10;
+  return {
+    mismatch,
+    gapDays,
+    gapYears,
+    suggestedPrimaryTick,
+    suggestedSecondaryTick
+  };
+}
+var LINK_KINDS = /* @__PURE__ */ new Set(["full_merge", "bridge_portal", "high_tier_leak"]);
+var TIMINGS = /* @__PURE__ */ new Set(["past", "present", "future"]);
+var ALIGN_MODES = /* @__PURE__ */ new Set(["same_origin", "anchor_tick", "day_offset"]);
+function sanitizeCalendarAlign(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return { mode: "same_origin" };
+  const o = raw2;
+  const mode = ALIGN_MODES.has(o.mode) ? o.mode : "same_origin";
+  const out = { mode };
+  if (typeof o.anchorPrimaryTick === "number" && Number.isFinite(o.anchorPrimaryTick)) {
+    out.anchorPrimaryTick = Math.round(o.anchorPrimaryTick);
+  }
+  if (typeof o.anchorSecondaryTick === "number" && Number.isFinite(o.anchorSecondaryTick)) {
+    out.anchorSecondaryTick = Math.round(o.anchorSecondaryTick);
+  }
+  if (typeof o.dayOffset === "number" && Number.isFinite(o.dayOffset)) {
+    out.dayOffset = o.dayOffset;
+  }
+  if (typeof o.offsetMinutes === "number" && Number.isFinite(o.offsetMinutes)) {
+    out.offsetMinutes = Math.round(o.offsetMinutes);
+  }
+  return out;
+}
+function sanitizeConvergenceConfig(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return void 0;
+  const obj = raw2;
+  if (!Array.isArray(obj.worlds) || !obj.worlds.length) return void 0;
+  const usedKeys = /* @__PURE__ */ new Set();
+  const worlds = [];
+  let sawPrimary = false;
+  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_CONVERGENCE_WORLDS; i++) {
+    const item3 = obj.worlds[i];
+    if (!item3 || typeof item3 !== "object") continue;
+    const w = item3;
+    let isPrimary = Boolean(w.isPrimary);
+    if (isPrimary) {
+      if (sawPrimary) isPrimary = false;
+      else sawPrimary = true;
+    }
+    const rawKey = typeof w.worldKey === "string" ? w.worldKey.trim().toLowerCase() : "";
+    let worldKey;
+    if (isPrimary) {
+      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_PRIMARY_KEYS.has(rawKey) ? rawKey : "main";
+    } else {
+      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_SECONDARY_KEYS.has(rawKey) ? rawKey : normalizeWorldKey(rawKey || (typeof w.packId === "string" ? w.packId : ""), worlds.length + 1);
+    }
+    if (usedKeys.has(worldKey)) {
+      let n = worlds.length + 1;
+      let candidate2 = normalizeWorldKey(`w${n}`, n);
+      while (usedKeys.has(candidate2)) {
+        n++;
+        candidate2 = normalizeWorldKey(`w${n}`, n);
+      }
+      worldKey = candidate2;
+    }
+    usedKeys.add(worldKey);
+    const colorHex = typeof w.colorHex === "string" && HEX_COLOR_RE.test(w.colorHex.trim()) ? w.colorHex.trim() : DEFAULT_WORLD_COLORS[worlds.length % DEFAULT_WORLD_COLORS.length];
+    const label4 = typeof w.label === "string" && w.label.trim() ? w.label.trim() : worldKey;
+    const packId = typeof w.packId === "string" && w.packId.trim() ? w.packId.trim() : worldKey;
+    const packVersion = typeof w.packVersion === "string" && w.packVersion.trim() ? w.packVersion.trim() : "1.0.0";
+    const offsetMinutes = isPrimary ? 0 : typeof w.offsetMinutes === "number" && Number.isFinite(w.offsetMinutes) ? Math.round(w.offsetMinutes) : 0;
+    const calendarAlign = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : sanitizeCalendarAlign(w.calendarAlign);
+    const entry2 = {
+      worldKey,
+      isPrimary,
+      label: label4,
+      packId,
+      packVersion,
+      colorHex,
+      calendarAlign,
+      offsetMinutes
+    };
+    if (typeof w.packHash === "string" && w.packHash.trim()) entry2.packHash = w.packHash.trim();
+    if (typeof w.packFile === "string" && w.packFile.trim()) entry2.packFile = w.packFile.trim();
+    if (typeof w.timeRate === "number" && Number.isFinite(w.timeRate) && w.timeRate > 0) entry2.timeRate = w.timeRate;
+    if (typeof w.enteredAtTick === "number" && Number.isFinite(w.enteredAtTick)) entry2.enteredAtTick = Math.round(w.enteredAtTick);
+    if (typeof w.enteredAtMessageId === "string" && w.enteredAtMessageId.trim()) entry2.enteredAtMessageId = w.enteredAtMessageId.trim();
+    if (typeof w.splitAtTick === "number" && Number.isFinite(w.splitAtTick)) entry2.splitAtTick = Math.round(w.splitAtTick);
+    if (typeof w.mainFrameId === "string" && w.mainFrameId.trim()) entry2.mainFrameId = w.mainFrameId.trim();
+    if (typeof w.entityCount === "number" && Number.isFinite(w.entityCount) && w.entityCount >= 0) entry2.entityCount = Math.floor(w.entityCount);
+    if (typeof w.eventCount === "number" && Number.isFinite(w.eventCount) && w.eventCount >= 0) entry2.eventCount = Math.floor(w.eventCount);
+    worlds.push(entry2);
+  }
+  if (!worlds.length) return void 0;
+  if (!sawPrimary) {
+    worlds[0].isPrimary = true;
+    worlds[0].offsetMinutes = 0;
+  }
+  const pIdx = worlds.findIndex((w) => w.isPrimary);
+  if (pIdx > 0) {
+    const [p] = worlds.splice(pIdx, 1);
+    worlds.unshift(p);
+  }
+  const validWorldKeys = new Set(worlds.map((w) => w.worldKey));
+  const primaryKey = worlds[0].worldKey;
+  const links = [];
+  const seenLinkIds = /* @__PURE__ */ new Set();
+  if (Array.isArray(obj.links)) {
+    for (let i = 0; i < obj.links.length; i++) {
+      const item3 = obj.links[i];
+      if (!item3 || typeof item3 !== "object") continue;
+      const l = item3;
+      if (!LINK_KINDS.has(l.kind)) continue;
+      if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) continue;
+      const toWorldKey = typeof l.toWorldKey === "string" ? l.toWorldKey.trim() : "";
+      if (!toWorldKey || !validWorldKeys.has(toWorldKey)) continue;
+      const fromCandidate = typeof l.fromWorldKey === "string" && l.fromWorldKey.trim() ? l.fromWorldKey.trim() : primaryKey;
+      const fromWorldKey = validWorldKeys.has(fromCandidate) ? fromCandidate : primaryKey;
+      let id2 = typeof l.id === "string" && l.id.trim() ? l.id.trim() : `link_${i + 1}`;
+      if (seenLinkIds.has(id2)) id2 = `${id2}_${i + 1}`;
+      seenLinkIds.add(id2);
+      const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
+      const cleaned = {
+        id: id2,
+        kind: l.kind,
+        fromWorldKey,
+        toWorldKey,
+        timing: timing2,
+        atTick: Math.round(l.atTick)
+      };
+      if (typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0) {
+        cleaned.omenSpanMinutes = Math.round(l.omenSpanMinutes);
+      }
+      if (typeof l.title === "string" && l.title.trim()) cleaned.title = l.title.trim();
+      if (typeof l.description === "string" && l.description.trim()) cleaned.description = l.description.trim();
+      if (typeof l.eventId === "string" && l.eventId.trim()) cleaned.eventId = l.eventId.trim();
+      if (typeof l.omenEventId === "string" && l.omenEventId.trim()) cleaned.omenEventId = l.omenEventId.trim();
+      if (Array.isArray(l.anchors)) {
+        const anchors = [];
+        for (const a of l.anchors) {
+          if (!a || typeof a !== "object") continue;
+          const ao = a;
+          if (typeof ao.entityId !== "string" || !ao.entityId.trim()) continue;
+          const wk = typeof ao.worldKey === "string" && validWorldKeys.has(ao.worldKey.trim()) ? ao.worldKey.trim() : worldKeyOfId(ao.entityId.trim());
+          anchors.push({
+            worldKey: wk,
+            entityId: ao.entityId.trim(),
+            ...typeof ao.label === "string" && ao.label.trim() ? { label: ao.label.trim() } : {}
+          });
+        }
+        if (anchors.length) cleaned.anchors = anchors;
+      }
+      links.push(cleaned);
+    }
+  }
+  for (const w of worlds) {
+    if (w.isPrimary) {
+      if (w.timeRate !== void 0) w.timeRate = 1;
+      continue;
+    }
+    if (w.timeRate === void 0) continue;
+    const touching = links.filter((l) => l.toWorldKey === w.worldKey || l.fromWorldKey === w.worldKey);
+    const topo = touching.some((l) => l.kind === "full_merge") ? "full_merge" : touching.some((l) => l.kind === "bridge_portal") ? "bridge_portal" : touching.some((l) => l.kind === "high_tier_leak") ? "high_tier_leak" : "bridge_portal";
+    w.timeRate = computeEffectiveTimeRate(topo, w.timeRate);
+  }
+  let splitEvents;
+  if (obj.splitEvents && typeof obj.splitEvents === "object" && !Array.isArray(obj.splitEvents)) {
+    const entries = [];
+    for (const [k, v] of Object.entries(obj.splitEvents)) {
+      if (validWorldKeys.has(k) && typeof v === "string" && v.trim()) {
+        entries.push([k, v.trim()]);
+      }
+    }
+    if (entries.length) splitEvents = Object.fromEntries(entries);
+  }
+  const result = {
+    version: 1,
+    worlds,
+    links
+  };
+  if (splitEvents) result.splitEvents = splitEvents;
+  if (typeof obj.wovenAtTick === "number" && Number.isFinite(obj.wovenAtTick)) {
+    result.wovenAtTick = Math.round(obj.wovenAtTick);
+  }
+  if (typeof obj.midGameMerged === "boolean") {
+    result.midGameMerged = obj.midGameMerged;
+  }
+  return result;
+}
+function cleanSlug(raw2, fallback2) {
+  const s = String(raw2 || "").toLowerCase().replace(/[^a-z0-9_.-]/g, "_").replace(/_+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "");
+  return s || fallback2;
+}
+function mapPackTime(t2, mapTick) {
+  const orig = toTick(t2);
+  const mapped = mapTick(orig);
+  return mapped === orig ? { day: t2.day, minute: t2.minute } : fromTick(mapped);
+}
+function mapPackWhen(w, mapTick) {
+  if (w.precision === "unknown" || !w.earliest || !w.latest) {
+    return {
+      earliest: w.earliest ? mapPackTime(w.earliest, mapTick) : null,
+      latest: w.latest ? mapPackTime(w.latest, mapTick) : null,
+      precision: w.precision,
+      label: w.label,
+      basis: w.basis,
+      notes: w.notes
+    };
+  }
+  const lo = mapTick(toTick(w.earliest));
+  const hi = Math.max(lo, mapTick(toTick(w.latest)));
+  const earliest = fromTick(lo);
+  const latest2 = fromTick(hi);
+  const span = hi - lo;
+  let precision2 = w.precision;
+  if (span === 0) {
+    precision2 = "minute";
+  } else if (precision2 === "minute") {
+    precision2 = "range";
+  } else if (precision2 === "day" && (earliest.day !== latest2.day || earliest.minute !== 0 || latest2.minute !== 1439)) {
+    precision2 = "range";
+  } else if (precision2 === "part_of_day" && !(span > 0 && span < DAY)) {
+    precision2 = "range";
+  } else if (precision2 === "days" && span < DAY) {
+    precision2 = "range";
+  } else if (precision2 === "month" && span < 27 * DAY) {
+    precision2 = "range";
+  } else if (precision2 === "year" && span < 364 * DAY) {
+    precision2 = "range";
+  }
+  return {
+    earliest,
+    latest: latest2,
+    precision: precision2,
+    label: w.label,
+    basis: w.basis,
+    notes: w.notes
+  };
+}
+function remapVisibility2(v, mapEntityId2) {
+  if (!v) return void 0;
+  return {
+    mode: v.mode,
+    knower_ids: uniq(v.knower_ids.map(mapEntityId2))
+  };
+}
+function remapFactValueByType(valueType, val, mapEntityId2) {
+  if (valueType === "entity_ref") {
+    return typeof val === "string" ? mapEntityId2(val) : val;
+  }
+  if (valueType === "entity_set") {
+    if (Array.isArray(val)) return uniq(val.map((x) => typeof x === "string" ? mapEntityId2(x) : x));
+    return typeof val === "string" ? mapEntityId2(val) : val;
+  }
+  return Array.isArray(val) ? [...val] : val;
+}
+function remapEventSummary(ev, mapEntityId2) {
+  const rawSummary = ev.summary;
+  const structured = ev.sections && typeof ev.sections === "object" ? ev.sections : rawSummary && typeof rawSummary === "object" ? rawSummary : null;
+  if (!structured) {
+    return typeof ev.summary === "string" ? ev.summary : "";
+  }
+  const out = {};
+  if (structured.background !== void 0) out.background = structured.background;
+  if (structured.trigger !== void 0) out.trigger = structured.trigger;
+  if (structured.motives !== void 0) {
+    out.motives = structured.motives.map((m) => ({
+      who: m.who,
+      entity_ids: m.entity_ids.map(mapEntityId2),
+      motive: m.motive
+    }));
+  }
+  if (structured.course !== void 0) out.course = structured.course;
+  if (structured.result !== void 0) out.result = structured.result;
+  if (structured.aftermath !== void 0) out.aftermath = structured.aftermath;
+  if (structured.impact !== void 0) out.impact = structured.impact;
+  if (structured.note !== void 0) out.note = structured.note;
+  return out;
+}
+function originToLocalString(origin, atMinute) {
+  if (!origin) return null;
+  const yStr = origin.y < 0 ? `-${String(-origin.y).padStart(4, "0")}` : String(origin.y).padStart(4, "0");
+  const candidate2 = `${yStr}-${pad2(origin.m)}-${pad2(origin.d)} 00:00`;
+  return parseLocal(candidate2, atMinute) !== null ? candidate2 : null;
+}
+function hasRealCombat(pack2) {
+  return Boolean(pack2.combat && pack2.combat.none === void 0 && (pack2.combat.basis || pack2.combat.nodes?.length));
+}
+function defaultLinkTitle(kind, fromLabel, toLabel, zh) {
+  if (zh) {
+    if (kind === "full_merge") return `${fromLabel}\u4E0E${toLabel}\u5168\u9762\u5408\u6D41`;
+    if (kind === "bridge_portal") return `\u901A\u5F80${toLabel}\u7684\u8DE8\u754C\u901A\u9053\u5F00\u542F`;
+    return `\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u5F02\u8C61\u6E17\u900F`;
+  }
+  if (kind === "full_merge") return `Full convergence of ${fromLabel} and ${toLabel}`;
+  if (kind === "bridge_portal") return `Bridge portal opens to ${toLabel}`;
+  return `High-tier leak from ${toLabel}`;
+}
+function defaultLinkSummary(kind, fromLabel, toLabel, description, zh) {
+  const extra = description?.trim() ? zh ? ` ${description.trim()}` : ` ${description.trim()}` : "";
+  if (zh) {
+    if (kind === "full_merge") {
+      return {
+        trigger: `${fromLabel}\u4E0E${toLabel}\u7684\u65F6\u7A7A\u8FB9\u754C\u5230\u8FBE\u4E34\u754C\u70B9\u3002`,
+        course: `\u4E24\u65B9\u4E16\u754C\u7684\u5730\u7406\u3001\u4EBA\u7269\u4E0E\u6CD5\u5219\u53D1\u751F\u5168\u9762\u5408\u6D41\uFF0C\u539F\u672C\u5404\u81EA\u72EC\u7ACB\u7684\u5386\u53F2\u4ECE\u6B64\u5171\u4EAB\u540C\u4E00\u6761\u4E3B\u5E72\u3002${extra}`.trim(),
+        result: `${fromLabel}\u4E0E${toLabel}\u5B8C\u6210\u5408\u6D41\uFF0C\u8DE8\u754C\u5F80\u6765\u4E0E\u56E0\u679C\u76F8\u4E92\u4EA4\u7EC7\u3002`
+      };
+    }
+    if (kind === "bridge_portal") {
+      return {
+        trigger: `${fromLabel}\u4E0E${toLabel}\u4E4B\u95F4\u51FA\u73B0\u53EF\u901A\u884C\u7684\u754C\u57DF\u8282\u70B9\u3002`,
+        course: `\u4E00\u6761\u7A33\u5B9A\u7684\u8DE8\u754C\u901A\u9053\u5728\u4E24\u65B9\u4E16\u754C\u95F4\u67B6\u8BBE\u6210\u5F62\uFF0C\u53CC\u65B9\u4EBA\u7269\u4E0E\u60C5\u62A5\u53EF\u7ECF\u6B64\u5F80\u6765\u3002${extra}`.trim(),
+        result: `${fromLabel}\u4E0E${toLabel}\u5EFA\u7ACB\u8D77\u8DE8\u754C\u901A\u9053\uFF0C\u53CC\u65B9\u4E16\u754C\u4ECD\u4FDD\u6709\u5404\u81EA\u672C\u571F\u79E9\u5E8F\u3002`
+      };
+    }
+    return {
+      trigger: `${toLabel}\u7684\u9AD8\u4F4D\u529B\u91CF\u6CE2\u52A8\u7A7F\u900F\u4E86\u4E16\u754C\u5C4F\u969C\u3002`,
+      course: `\u5C11\u91CF\u9AD8\u9636\u5F02\u5E38\u73B0\u8C61\u3001\u7269\u4EF6\u6216\u4FE1\u606F\u4ECE${toLabel}\u6E17\u6F0F\u81F3${fromLabel}\uFF0C\u672A\u5F15\u53D1\u5168\u9762\u516C\u5F00\u5408\u6D41\u3002${extra}`.trim(),
+      result: `${fromLabel}\u51FA\u73B0\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u6E17\u900F\u75D5\u8FF9\uFF0C\u5C40\u90E8\u77E5\u60C5\u8005\u5F00\u59CB\u5BDF\u89C9\u5F02\u6837\u3002`
+    };
+  }
+  if (kind === "full_merge") {
+    return {
+      trigger: `The boundary between ${fromLabel} and ${toLabel} reaches its convergence threshold.`,
+      course: `Both worlds merge into one shared timeline, linking their places, people, and laws.${extra}`.trim(),
+      result: `${fromLabel} and ${toLabel} now run along a single combined worldline.`
+    };
+  }
+  if (kind === "bridge_portal") {
+    return {
+      trigger: `A navigable dimensional junction stabilizes between ${fromLabel} and ${toLabel}.`,
+      course: `A bridge portal connects ${fromLabel} and ${toLabel}, allowing crossing while each world keeps its local realm.${extra}`.trim(),
+      result: `Travel and contact between ${fromLabel} and ${toLabel} become possible through the portal.`
+    };
+  }
+  return {
+    trigger: `High-tier ripples from ${toLabel} bleed across the barrier into ${fromLabel}.`,
+    course: `Isolated high-tier anomalies, artifacts, or echoes leak from ${toLabel} into ${fromLabel} without a full merge.${extra}`.trim(),
+    result: `Subtle cross-world traces from ${toLabel} take root in ${fromLabel}.`
+  };
+}
+function weaveWorldPacks(inputs, links = [], opts) {
+  const err = (path2, message) => ({
+    ok: false,
+    errors: [{ level: "error", path: path2, message }],
+    warnings: []
+  });
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_CONVERGENCE_WORLDS) {
+    return err("/worlds", `Expected 1 to ${MAX_CONVERGENCE_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
+  }
+  for (let i = 0; i < inputs.length; i++) {
+    if (!inputs[i] || !inputs[i].pack || typeof inputs[i].pack !== "object") {
+      return err(`/worlds/${i}/pack`, "Missing pack object");
+    }
+  }
+  const primaries = inputs.filter((w) => w.isPrimary);
+  if (primaries.length !== 1) {
+    return err("/worlds", `Expected exactly 1 primary world (isPrimary: true), found ${primaries.length}`);
+  }
+  const orderedInputs = [
+    primaries[0],
+    ...inputs.filter((w) => !w.isPrimary)
+  ];
+  const usedWorldKeys = /* @__PURE__ */ new Set();
+  const resolvedWorlds = [];
+  const primaryPack = orderedInputs[0].pack;
+  const zh = /^zh/i.test(primaryPack.language || "zh-CN");
+  const seenHashes = /* @__PURE__ */ new Set();
+  const seenSourcePackIds = /* @__PURE__ */ new Set();
+  const seenNormLabels = /* @__PURE__ */ new Map();
+  const isMergedPackId = (pid) => pid.includes("__conv_");
+  if (opts?.existingWorlds?.length) {
+    for (const ew of opts.existingWorlds) {
+      if (!ew) continue;
+      const h = typeof ew.packHash === "string" ? ew.packHash.trim() : "";
+      if (h) seenHashes.add(h);
+      const pid = typeof ew.packId === "string" ? ew.packId.trim().toLowerCase() : "";
+      if (pid && !isMergedPackId(pid)) seenSourcePackIds.add(pid);
+      const nl = normalizeWorldTitle(ew.label || "");
+      if (nl && !seenNormLabels.has(nl)) seenNormLabels.set(nl, ew.label || ew.worldKey);
+    }
+  }
+  for (let i = 0; i < orderedInputs.length; i++) {
+    const inp = orderedInputs[i];
+    const isPrimary = i === 0;
+    const rawKey = typeof inp.worldKey === "string" ? inp.worldKey.trim() : "";
+    let worldKey;
+    if (isPrimary) {
+      if (!rawKey) {
+        worldKey = "main";
+      } else {
+        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_PRIMARY_KEYS.has(rawKey)) {
+          return err(`/worlds/${i}/worldKey`, `Invalid primary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "conv" or "cross"`);
+        }
+        worldKey = rawKey;
+      }
+    } else {
+      if (rawKey) {
+        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_SECONDARY_KEYS.has(rawKey)) {
+          return err(`/worlds/${i}/worldKey`, `Invalid secondary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "main", "conv" or "cross"`);
+        }
+        worldKey = rawKey;
+      } else {
+        let candidate2 = normalizeWorldKey(inp.pack.pack_id || inp.label || "", i + 1);
+        let suffix = i + 1;
+        while (usedWorldKeys.has(candidate2)) {
+          suffix++;
+          candidate2 = normalizeWorldKey(`w${suffix}`, suffix);
+        }
+        worldKey = candidate2;
+      }
+    }
+    if (usedWorldKeys.has(worldKey)) {
+      return err(`/worlds/${i}/worldKey`, `Duplicate worldKey "${worldKey}"`);
+    }
+    usedWorldKeys.add(worldKey);
+    const alignInput = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : inp.calendarAlign ? { ...inp.calendarAlign } : { mode: "same_origin" };
+    const offsetMinutes = isPrimary ? 0 : computeCalendarOffsetMinutes(primaryPack, inp.pack, alignInput);
+    const timeRate = 1;
+    const colorHex = inp.colorHex && HEX_COLOR_RE.test(inp.colorHex.trim()) ? inp.colorHex.trim() : DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
+    const label4 = (inp.label || inp.pack.title || worldKey).trim();
+    const normLabel = normalizeWorldTitle(label4);
+    const packHashTrim = typeof inp.packHash === "string" ? inp.packHash.trim() : "";
+    const sourcePackId = typeof inp.pack.pack_id === "string" ? inp.pack.pack_id.trim().toLowerCase() : "";
+    if (isPrimary) {
+      if (packHashTrim) seenHashes.add(packHashTrim);
+      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
+      if (normLabel && !seenNormLabels.has(normLabel)) seenNormLabels.set(normLabel, label4);
+    } else {
+      if (packHashTrim && seenHashes.has(packHashTrim)) {
+        return err(
+          `/worlds/${i}/packHash`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u76F8\u540C\u7684\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08\u8BE5\u4E16\u754C\u5305\u5DF2\u5B58\u5728\u4E8E\u672C\u5C40\u6216\u5DF2\u9009\u69FD\u4F4D\u4E2D\uFF09\u3002` : `Duplicate world pack "${label4}": this pack is already included.`
+        );
+      }
+      if (sourcePackId && !isMergedPackId(sourcePackId) && seenSourcePackIds.has(sourcePackId)) {
+        return err(
+          `/worlds/${i}/pack`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u6BCD\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08pack_id \u91CD\u590D\uFF1A${inp.pack.pack_id}\uFF09\u3002` : `Duplicate world pack_id "${inp.pack.pack_id}" for "${label4}".`
+        );
+      }
+      if (normLabel && seenNormLabels.has(normLabel)) {
+        return err(
+          `/worlds/${i}/label`,
+          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u540D\u4E16\u754C\u300C${label4}\u300D\uFF0C\u8BF7\u79FB\u9664\u91CD\u590D\u9879\u6216\u66F4\u6362\u5176\u4ED6\u4E16\u754C\u3002` : `Duplicate world title "${label4}": remove the duplicate or choose another world.`
+        );
+      }
+      if (packHashTrim) seenHashes.add(packHashTrim);
+      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
+      if (normLabel) seenNormLabels.set(normLabel, label4);
+    }
+    const mainFrameId = isPrimary ? void 0 : `w_${worldKey}__main_frame`;
+    resolvedWorlds.push({
+      input: inp,
+      worldKey,
+      isPrimary,
+      label: label4,
+      colorHex,
+      calendarAlign: { ...alignInput, offsetMinutes },
+      offsetMinutes,
+      timeRate,
+      anchorPivot: 0,
+      mainFrameId
+    });
+  }
+  const worldByKey = new Map(resolvedWorlds.map((w) => [w.worldKey, w]));
+  const primaryWorld = resolvedWorlds[0];
+  const inputLinks = Array.isArray(links) ? links : [];
+  for (let i = 0; i < inputLinks.length; i++) {
+    const l = inputLinks[i];
+    if (!l || typeof l !== "object") return err(`/links/${i}`, "Invalid convergence link entry");
+    if (!LINK_KINDS.has(l.kind)) return err(`/links/${i}/kind`, `Unknown convergence link kind "${String(l.kind)}"`);
+    if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) {
+      return err(`/links/${i}/atTick`, "Convergence link atTick must be a finite number");
+    }
+    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+    const toKey = l.toWorldKey?.trim() || "";
+    if (!worldByKey.has(fromKey)) return err(`/links/${i}/fromWorldKey`, `Unknown fromWorldKey "${fromKey}"`);
+    if (!worldByKey.has(toKey)) return err(`/links/${i}/toWorldKey`, `Unknown toWorldKey "${toKey}"`);
+  }
+  for (const w of resolvedWorlds) {
+    if (w.isPrimary) {
+      w.timeRate = 1;
+      w.anchorPivot = toTick(primaryPack.coverage.start);
+      continue;
+    }
+    const touchingLinks = inputLinks.filter((l) => {
+      const fk = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+      const tk = l.toWorldKey.trim();
+      return tk === w.worldKey || fk === w.worldKey;
+    });
+    const linkTopology = touchingLinks.some((l) => l.kind === "full_merge") ? "full_merge" : touchingLinks.some((l) => l.kind === "bridge_portal") ? "bridge_portal" : touchingLinks.some((l) => l.kind === "high_tier_leak") ? "high_tier_leak" : "bridge_portal";
+    w.timeRate = computeEffectiveTimeRate(linkTopology, w.input.timeRate);
+    const primaryTargetLink = touchingLinks.find((l) => l.toWorldKey.trim() === w.worldKey) ?? touchingLinks[0];
+    const mergeAtTick = primaryTargetLink ? Math.round(primaryTargetLink.atTick) : w.input.enteredAtTick;
+    w.anchorPivot = resolveAlignmentPivot(
+      primaryPack,
+      w.input.pack,
+      w.calendarAlign,
+      w.offsetMinutes,
+      mergeAtTick
+    );
+  }
+  const combatWorlds = resolvedWorlds.filter((w) => hasRealCombat(w.input.pack));
+  const mergedHasCombat = combatWorlds.length > 0;
+  const mergedSources = [];
+  const mergedSourceIds = /* @__PURE__ */ new Set();
+  const mergedPredicates = [];
+  const mergedPredById = /* @__PURE__ */ new Map();
+  const mergedEntities = [];
+  const mergedEntityById = /* @__PURE__ */ new Map();
+  const mergedInitialFacts = [];
+  const mergedArcs = [];
+  const mergedEvents = [];
+  const mergedEventIds = /* @__PURE__ */ new Set();
+  const mergedEdges = [];
+  const mergedEdgeIds = /* @__PURE__ */ new Set();
+  const mergedRelations = [];
+  const mergedIdentityLinks = [];
+  const mergedFrames = [];
+  const mergedSandboxHints = [];
+  let sawSandbox = false;
+  const mergedCombatNodes = [];
+  const mergedCombatLinks = [];
+  const idMaps = {};
+  const allCoverageStarts = [];
+  const allCoverageEnds = [];
+  for (const w of resolvedWorlds) {
+    const pack2 = w.input.pack;
+    const wk = w.worldKey;
+    const isP = w.isPrimary;
+    const offset2 = w.offsetMinutes;
+    const mapTick = isP ? (t2) => t2 : (t2) => mapSecondaryTick(t2, offset2, w.anchorPivot, w.timeRate);
+    allCoverageStarts.push(mapTick(toTick(pack2.coverage.start)));
+    allCoverageEnds.push(mapTick(toTick(pack2.coverage.end)));
+    const table = {
+      entities: {},
+      events: {},
+      predicates: {},
+      sources: {},
+      arcs: {},
+      frames: {},
+      combatNodes: {},
+      abilities: {}
+    };
+    const mapSourceId = (id2) => {
+      if (isP) return id2;
+      if (!table.sources[id2]) table.sources[id2] = prefixId(wk, id2, false);
+      return table.sources[id2];
+    };
+    const mapEntityId2 = (id2) => {
+      if (isP) return id2;
+      if (!table.entities[id2]) table.entities[id2] = prefixId(wk, id2, false);
+      return table.entities[id2];
+    };
+    const mapEventId = (id2) => {
+      if (isP) return id2;
+      if (!table.events[id2]) table.events[id2] = prefixId(wk, id2, false);
+      return table.events[id2];
+    };
+    const mapArcId = (id2) => {
+      if (isP) return id2;
+      if (!table.arcs[id2]) table.arcs[id2] = prefixId(wk, id2, false);
+      return table.arcs[id2];
+    };
+    const mapFrameId = (id2) => {
+      if (isP) return id2;
+      if (id2 === MAIN_FRAME) return w.mainFrameId;
+      if (!table.frames[id2]) table.frames[id2] = prefixId(wk, id2, false);
+      return table.frames[id2];
+    };
+    const mapCombatNodeId = (id2) => {
+      if (isP) return id2;
+      if (!table.combatNodes[id2]) table.combatNodes[id2] = prefixId(wk, id2, false);
+      return table.combatNodes[id2];
+    };
+    const mapAbilityId = (id2) => {
+      if (isP) return id2;
+      if (!table.abilities[id2]) table.abilities[id2] = prefixId(wk, id2, false);
+      return table.abilities[id2];
+    };
+    const secCombatNodeIds = new Set((pack2.combat?.nodes || []).map((n) => n.id));
+    const secAbilityIds = new Set(packAbilities(pack2).map((x) => x.ability.id));
+    const secFightingIds = new Set(packSetting(pack2).filter((x) => x.fighting).map((x) => x.owner));
+    const secEntityIdSet = new Set(pack2.entities.map((e) => e.id));
+    const mapCombatRef = (id2) => {
+      if (isP) return id2;
+      if (secCombatNodeIds.has(id2)) return mapCombatNodeId(id2);
+      if (secAbilityIds.has(id2)) return mapAbilityId(id2);
+      if (secFightingIds.has(id2)) return mapEntityId2(id2);
+      return mapCombatNodeId(id2);
+    };
+    for (const s of pack2.sources) {
+      const nid = mapSourceId(s.id);
+      if (!mergedSourceIds.has(nid)) {
+        mergedSourceIds.add(nid);
+        mergedSources.push({
+          id: nid,
+          title: s.title,
+          locator: s.locator,
+          kind: s.kind,
+          notes: s.notes
+        });
+      }
+    }
+    const predTypeByOrig = /* @__PURE__ */ new Map();
+    for (const p of pack2.predicates) {
+      predTypeByOrig.set(p.id, p.value_type);
+      const remappedAllowed = p.allowed_values ? p.allowed_values.map((v) => remapFactValueByType(p.value_type, v, mapEntityId2)) : void 0;
+      const existing = mergedPredById.get(p.id);
+      if (!existing) {
+        const cloned = {
+          id: p.id,
+          description: p.description,
+          value_type: p.value_type,
+          ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
+        };
+        mergedPredicates.push(cloned);
+        mergedPredById.set(cloned.id, cloned);
+        if (!isP) table.predicates[p.id] = p.id;
+      } else {
+        const sameType = existing.value_type === p.value_type;
+        const bothUnrestricted = !existing.allowed_values && !remappedAllowed;
+        const bothRestricted = Boolean(existing.allowed_values && remappedAllowed);
+        if (sameType && (bothUnrestricted || bothRestricted)) {
+          if (bothRestricted) {
+            const combined = [...existing.allowed_values];
+            for (const v of remappedAllowed) {
+              if (!combined.some((x) => valuesEqual(x, v))) combined.push(v);
+            }
+            existing.allowed_values = combined;
+          }
+          if (!isP) table.predicates[p.id] = existing.id;
+        } else {
+          const nid = prefixId(wk, p.id, false);
+          const namespaced = {
+            id: nid,
+            description: p.description,
+            value_type: p.value_type,
+            ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
+          };
+          mergedPredicates.push(namespaced);
+          mergedPredById.set(nid, namespaced);
+          table.predicates[p.id] = nid;
+        }
+      }
+    }
+    const mapPredId = (id2) => isP ? id2 : table.predicates[id2] ?? id2;
+    const remapFact = (f) => ({
+      entity_id: mapEntityId2(f.entity_id),
+      predicate: mapPredId(f.predicate),
+      value: remapFactValueByType(predTypeByOrig.get(f.predicate), f.value, mapEntityId2)
+    });
+    const remapOutcome = (o) => ({
+      ...o.op !== void 0 ? { op: o.op } : {},
+      entity_id: mapEntityId2(o.entity_id),
+      predicate: mapPredId(o.predicate),
+      value: remapFactValueByType(predTypeByOrig.get(o.predicate), o.value, mapEntityId2)
+    });
+    const remapUntil = (u) => {
+      if (u === "lasting") return "lasting";
+      if ("minutes" in u) {
+        const scaled = isP || w.timeRate === 1 ? u.minutes : Math.max(1, Math.round(u.minutes / w.timeRate));
+        return { minutes: scaled };
+      }
+      return { event: mapEventId(u.event) };
+    };
+    const remapEffect = (ef) => {
+      if (ef.op === "set") {
+        return {
+          op: "set",
+          fact: remapFact(ef.fact),
+          ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
+        };
+      }
+      if (ef.op === "unset") {
+        return {
+          op: "unset",
+          entity_id: mapEntityId2(ef.entity_id),
+          predicate: mapPredId(ef.predicate)
+        };
+      }
+      return {
+        op: ef.op,
+        entity_id: mapEntityId2(ef.entity_id),
+        predicate: mapPredId(ef.predicate),
+        value: remapFactValueByType(predTypeByOrig.get(ef.predicate), ef.value, mapEntityId2),
+        ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
+      };
+    };
+    const remapCondition = (c) => {
+      if ("all" in c) return { all: c.all.map(remapCondition) };
+      if ("any" in c) return { any: c.any.map(remapCondition) };
+      if ("not" in c) return { not: remapCondition(c.not) };
+      if ("fact" in c) return { fact: remapFact(c.fact) };
+      return { occurred: mapEventId(c.occurred) };
+    };
+    if (!isP && w.mainFrameId) {
+      const atTime = fromTick(mapTick(0));
+      const localDate = originToLocalString(parseOriginLabel(pack2.calendar?.origin_label), atTime.minute) || originToLocalString(parseOriginLabel(primaryPack.calendar?.origin_label), atTime.minute) || "2000-01-01 00:00";
+      const frameDisplayName = (pack2.calendar?.main_frame_name || w.label || pack2.title || wk).trim();
+      const origOriginLabel = pack2.calendar?.origin_label?.trim() || "";
+      mergedFrames.push({
+        id: w.mainFrameId,
+        name: frameDisplayName,
+        description: origOriginLabel ? zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\uFF08\u539F\u7EAA\u5E74\uFF1A${origOriginLabel}\uFF09\u3002` : `Local time frame of ${w.label} (origin: ${origOriginLabel}).` : zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\u3002` : `Local time frame of ${w.label}.`,
+        clock: {
+          kind: "linked",
+          at: atTime,
+          local: localDate,
+          rate: w.timeRate
+        },
+        ...pack2.calendar?.notes ? { notes: pack2.calendar.notes } : {}
+      });
+    }
+    for (const f of pack2.frames || []) {
+      const fid = isP ? f.id : mapFrameId(f.id);
+      if (f.clock.kind === "linked") {
+        const baseRate = f.clock.rate ?? 1;
+        const effectiveRate = isP ? f.clock.rate : baseRate * w.timeRate;
+        mergedFrames.push({
+          id: fid,
+          name: f.name,
+          description: f.description,
+          clock: {
+            kind: "linked",
+            at: mapPackTime(f.clock.at, mapTick),
+            local: f.clock.local,
+            ...effectiveRate !== void 0 ? { rate: effectiveRate } : {}
+          },
+          ...f.notes !== void 0 ? { notes: f.notes } : {}
+        });
+      } else {
+        mergedFrames.push({
+          id: fid,
+          name: f.name,
+          description: f.description,
+          clock: { kind: "unlinked", label: f.clock.label },
+          ...f.notes !== void 0 ? { notes: f.notes } : {}
+        });
+      }
+    }
+    const aspectOps = {
+      mapEventId,
+      mapEntityId: mapEntityId2,
+      mapSourceId,
+      mapCombatNodeId: mapCombatRef,
+      mapAbilityId,
+      ensureCombatStyleForPerson: mergedHasCombat
+    };
+    const remappedPlaceFrame = /* @__PURE__ */ new Map();
+    for (const e of pack2.entities) {
+      const eid = mapEntityId2(e.id);
+      let frameId;
+      if (e.frame_id !== void 0) {
+        frameId = mapFrameId(e.frame_id);
+      } else if (!isP && e.kind === "place" && w.mainFrameId) {
+        frameId = w.mainFrameId;
+      }
+      if (e.kind === "place" && frameId) {
+        remappedPlaceFrame.set(eid, frameId);
+      }
+      const remappedAspects = remapEntityAspects(e, aspectOps);
+      const nextEntity = {
+        id: eid,
+        name: e.name,
+        aliases: [...e.aliases],
+        kind: e.kind,
+        static_description: e.static_description,
+        source_refs: uniq(e.source_refs.map(mapSourceId)),
+        ...frameId !== void 0 ? { frame_id: frameId } : {},
+        ...remappedAspects ? { aspects: remappedAspects } : {}
+      };
+      mergedEntities.push(nextEntity);
+      mergedEntityById.set(eid, nextEntity);
+    }
+    for (const item3 of pack2.initial_state.facts) {
+      mergedInitialFacts.push({
+        fact: remapFact(item3.fact),
+        source_refs: uniq(item3.source_refs.map(mapSourceId)),
+        note: item3.note
+      });
+    }
+    for (const a of pack2.arcs) {
+      mergedArcs.push({
+        id: mapArcId(a.id),
+        title: a.title,
+        summary: a.summary,
+        event_ids: uniq(a.event_ids.map(mapEventId))
+      });
+    }
+    for (const ev of pack2.events) {
+      const evId = mapEventId(ev.id);
+      const locIds = uniq(ev.location_ids.map(mapEntityId2));
+      let frameId;
+      if (ev.frame_id !== void 0) {
+        frameId = mapFrameId(ev.frame_id);
+      } else if (!isP && w.mainFrameId) {
+        const placeFrames = uniq(locIds.map((l) => remappedPlaceFrame.get(l)).filter((x) => Boolean(x)));
+        frameId = placeFrames.length ? placeFrames[0] : w.mainFrameId;
+      }
+      const mappedWhen = mapPackWhen(ev.when, mapTick);
+      const mappedLo = mappedWhen.earliest ? toTick(mappedWhen.earliest) : null;
+      const mappedHi = mappedWhen.latest ? toTick(mappedWhen.latest) : null;
+      const nextEv = {
+        id: evId,
+        title: ev.title,
+        summary: remapEventSummary(ev, mapEntityId2),
+        classification: ev.classification,
+        required_description: ev.required_description,
+        when: mappedWhen,
+        entity_ids: uniq(ev.entity_ids.map(mapEntityId2)),
+        location_ids: locIds,
+        arc_id: ev.arc_id ? mapArcId(ev.arc_id) : null,
+        canonical_preconditions: remapCondition(ev.canonical_preconditions),
+        outcomes: ev.outcomes.map(remapOutcome),
+        canonical_effects: ev.canonical_effects.map(remapEffect),
+        visibility: remapVisibility2(ev.visibility, mapEntityId2),
+        participation: { offer: ev.participation.offer, hook: ev.participation.hook },
+        source_refs: uniq(ev.source_refs.map(mapSourceId)),
+        author_note: ev.author_note,
+        ...ev.cast !== void 0 ? {
+          cast: ev.cast.map((c) => {
+            let cTick = mapTick(toTick(c.at));
+            if (mappedLo !== null && cTick < mappedLo) cTick = mappedLo;
+            if (mappedHi !== null && cTick > mappedHi) cTick = mappedHi;
+            return {
+              entity_id: mapEntityId2(c.entity_id),
+              at: fromTick(cTick),
+              role: c.role
+            };
+          })
+        } : {},
+        ...frameId !== void 0 ? { frame_id: frameId } : {},
+        ...ev.review !== void 0 ? { review: ev.review } : {}
+      };
+      mergedEvents.push(nextEv);
+      mergedEventIds.add(evId);
+    }
+    for (const ed of pack2.edges) {
+      const edId = isP ? ed.id : prefixId(wk, ed.id, false);
+      mergedEdges.push({
+        id: edId,
+        from: mapEventId(ed.from),
+        to: mapEventId(ed.to),
+        relation: ed.relation,
+        basis: ed.basis,
+        source_refs: uniq(ed.source_refs.map(mapSourceId)),
+        note: ed.note
+      });
+      mergedEdgeIds.add(edId);
+    }
+    for (const r of pack2.relations || []) {
+      mergedRelations.push({
+        people: [mapEntityId2(r.people[0]), mapEntityId2(r.people[1])],
+        stages: r.stages.map((st) => ({
+          from_event: st.from_event ? mapEventId(st.from_event) : null,
+          ...st.why !== void 0 ? { why: st.why } : {},
+          bond: st.bond,
+          views: st.views.map((v) => ({
+            who: mapEntityId2(v.who),
+            ...v.address !== void 0 ? { address: deepClone(v.address) } : {},
+            sees: v.sees
+          })),
+          ...st.together !== void 0 ? { together: st.together } : {}
+        })),
+        source_refs: uniq(r.source_refs.map(mapSourceId))
+      });
+    }
+    for (const il of pack2.identity_links || []) {
+      mergedIdentityLinks.push({
+        people: [mapEntityId2(il.people[0]), mapEntityId2(il.people[1])],
+        mode: il.mode,
+        secrecy: il.secrecy,
+        knower_ids: uniq(il.knower_ids.map(mapEntityId2)),
+        ...il.note !== void 0 ? { note: il.note } : {},
+        ...il.source_refs !== void 0 ? { source_refs: uniq(il.source_refs.map(mapSourceId)) } : {}
+      });
+    }
+    if (pack2.sandbox) {
+      sawSandbox = true;
+      for (const h of pack2.sandbox.hints) {
+        if (mergedSandboxHints.length >= MAX_SANDBOX_HINTS) break;
+        mergedSandboxHints.push({
+          kind: h.kind,
+          title: h.title,
+          text: h.text,
+          condition: h.condition,
+          keys: [...h.keys],
+          knowers: h.knowers.map((k) => !isP && secEntityIdSet.has(k) ? mapEntityId2(k).slice(0, 120) : k),
+          source_refs: uniq(h.source_refs.map(mapSourceId))
+        });
+      }
+    }
+    if (hasRealCombat(pack2)) {
+      for (const n of pack2.combat.nodes || []) {
+        const vis = remapVisibility2(n.visibility, mapEntityId2);
+        const mappedNode = {
+          id: mapCombatNodeId(n.id),
+          kind: n.kind,
+          name: n.name,
+          gist: n.gist,
+          text: n.text,
+          ...n.parts !== void 0 ? {
+            parts: n.parts.map((p) => {
+              const pVis = remapVisibility2(p.visibility, mapEntityId2);
+              return {
+                part: p.part,
+                text: p.text,
+                ...pVis ? { visibility: pVis } : {}
+              };
+            })
+          } : {},
+          ...n.who !== void 0 ? { who: uniq(n.who.map(mapEntityId2)) } : {},
+          ...n.event_id !== void 0 ? { event_id: mapEventId(n.event_id) } : {},
+          ...n.hours !== void 0 ? { hours: { from: n.hours.from, to: n.hours.to } } : {},
+          ...n.frequency !== void 0 ? { frequency: n.frequency } : {},
+          ...vis ? { visibility: vis } : {},
+          source_refs: uniq(n.source_refs.map(mapSourceId)),
+          ...n.generated !== void 0 ? { generated: n.generated } : {}
+        };
+        mergedCombatNodes.push(mappedNode);
+      }
+      for (const cl of pack2.combat.links || []) {
+        const mappedLink = {
+          from: mapCombatRef(cl.from),
+          to: mapCombatRef(cl.to),
+          label: cl.label
+        };
+        mergedCombatLinks.push(mappedLink);
+      }
+    }
+    if (!isP) {
+      idMaps[wk] = table;
+    }
+  }
+  const splitWorlds = resolvedWorlds.filter(
+    (w) => typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick)
+  );
+  const needSynthTopology = inputLinks.length > 0 || splitWorlds.length > 0;
+  const ensureSynthSource = () => {
+    if (!mergedSourceIds.has(SYNTH_SOURCE_ID)) {
+      mergedSourceIds.add(SYNTH_SOURCE_ID);
+      mergedSources.push({
+        id: SYNTH_SOURCE_ID,
+        title: zh ? "\u591A\u4E16\u754C\u5408\u6210\u62D3\u6251" : "Multi-world convergence topology",
+        locator: "world-convergence",
+        kind: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u786E\u5B9A\u6027\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u6765\u6E90\u3002" : "Deterministically generated cross-world topology source."
+      });
+    }
+  };
+  const ensureSynthNexus = () => {
+    ensureSynthSource();
+    if (!mergedEntityById.has(SYNTH_NEXUS_ID)) {
+      const nexus = {
+        id: SYNTH_NEXUS_ID,
+        name: zh ? "\u8DE8\u754C\u6C47\u6D41\u67A2\u7EBD" : "Convergence Nexus",
+        aliases: [],
+        kind: "world",
+        static_description: zh ? "\u591A\u4E16\u754C\u4EA4\u6C47\u3001\u8DE8\u754C\u901A\u9053\u4E0E\u9AD8\u9636\u6E17\u900F\u7684\u62D3\u6251\u951A\u70B9\u3002" : "Topological anchor for multi-world junctions, portals, and leaks.",
+        source_refs: [SYNTH_SOURCE_ID]
+      };
+      mergedEntities.push(nexus);
+      mergedEntityById.set(SYNTH_NEXUS_ID, nexus);
+    }
+  };
+  const ensureSynthPredicate = () => {
+    if (!mergedPredById.has(SYNTH_CONVERGED_PRED)) {
+      const pred = {
+        id: SYNTH_CONVERGED_PRED,
+        description: zh ? "\u8DE8\u754C\u4EA4\u6C47\u8282\u70B9\u662F\u5426\u5DF2\u89E6\u53D1\u3002" : "Whether a cross-world convergence junction has activated.",
+        value_type: "boolean"
+      };
+      mergedPredicates.push(pred);
+      mergedPredById.set(SYNTH_CONVERGED_PRED, pred);
+    }
+  };
+  if (needSynthTopology) {
+    ensureSynthNexus();
+  }
+  const usedTitles = new Set(mergedEvents.map((e) => e.title.trim().toLowerCase()));
+  const uniqueTitle = (base2) => {
+    let candidate2 = base2.trim() || (zh ? "\u8DE8\u754C\u4EA4\u6C47" : "Convergence");
+    let n = 2;
+    while (usedTitles.has(candidate2.toLowerCase())) {
+      candidate2 = `${base2.trim()} #${n++}`;
+    }
+    usedTitles.add(candidate2.toLowerCase());
+    return candidate2;
+  };
+  const uniqueEventId = (base2) => {
+    let candidate2 = base2;
+    let n = 2;
+    while (mergedEventIds.has(candidate2)) {
+      candidate2 = `${base2}_${n++}`;
+    }
+    mergedEventIds.add(candidate2);
+    return candidate2;
+  };
+  const uniqueEdgeId = (base2) => {
+    let candidate2 = base2;
+    let n = 2;
+    while (mergedEdgeIds.has(candidate2)) {
+      candidate2 = `${base2}_${n++}`;
+    }
+    mergedEdgeIds.add(candidate2);
+    return candidate2;
+  };
+  const resolveAnchorEntity = (a) => {
+    if (mergedEntityById.has(a.entityId)) return a.entityId;
+    const w = worldByKey.get(a.worldKey);
+    if (w && !w.isPrimary) {
+      const prefixed = prefixId(w.worldKey, a.entityId, false);
+      if (mergedEntityById.has(prefixed)) return prefixed;
+    }
+    return null;
+  };
+  const configLinks = [];
+  const usedCleanLinkIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < inputLinks.length; i++) {
+    const l = inputLinks[i];
+    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
+    const toKey = l.toWorldKey.trim();
+    const fromWorld = worldByKey.get(fromKey);
+    const toWorld = worldByKey.get(toKey);
+    const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
+    const atTick = Math.round(l.atTick);
+    let cleanId = cleanSlug(l.id, `l${i + 1}`);
+    if (usedCleanLinkIds.has(cleanId)) {
+      cleanId = `${cleanId}_${i + 1}`;
+    }
+    usedCleanLinkIds.add(cleanId);
+    const resolvedAnchors = [];
+    const anchorEntityIds = [];
+    const anchorPlaceIds = [];
+    for (const a of l.anchors || []) {
+      const rid = resolveAnchorEntity(a);
+      if (!rid) continue;
+      resolvedAnchors.push({ worldKey: a.worldKey, entityId: rid, ...a.label ? { label: a.label } : {} });
+      anchorEntityIds.push(rid);
+      if (mergedEntityById.get(rid)?.kind === "place") anchorPlaceIds.push(rid);
+    }
+    const baseTitle2 = l.title?.trim() || defaultLinkTitle(l.kind, fromWorld.label, toWorld.label, zh);
+    const linkTitle = uniqueTitle(baseTitle2);
+    const linkEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}link_${cleanId}`);
+    const cls = l.kind === "full_merge" ? "HARD" : l.kind === "bridge_portal" ? timing2 === "past" || timing2 === "present" ? "HARD" : "SOFT" : "SOFT";
+    let omenEventId;
+    const omenSpan = typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0 ? Math.max(1, Math.round(l.omenSpanMinutes)) : 0;
+    if (omenSpan > 0) {
+      omenEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}omen_${cleanId}`);
+      const omenLo = atTick - omenSpan;
+      const omenHi = atTick;
+      const omenTitle = uniqueTitle(zh ? `${baseTitle2}\uFF08\u524D\u5146\uFF09` : `${baseTitle2} (Omen)`);
+      const omenEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
+      const omenLocations = uniq(anchorPlaceIds);
+      const omenSummary = zh ? {
+        trigger: `${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u754C\u57DF\u5C4F\u969C\u5F00\u59CB\u51FA\u73B0\u5F02\u52A8\u3002`,
+        course: `\u5728\u6B63\u5F0F\u4EA4\u6C47\u4E4B\u524D\uFF0C\u4E24\u65B9\u4E16\u754C\u4EA4\u754C\u5904\u6301\u7EED\u51FA\u73B0\u5F02\u5E38\u6CE2\u52A8\u4E0E\u524D\u5146\u666F\u8C61\uFF0C\u654F\u611F\u8005\u5DF2\u9690\u7EA6\u5BDF\u89C9\u3002`,
+        result: `\u5F02\u8C61\u9010\u6B65\u51DD\u805A\uFF0C\u6307\u5411\u5373\u5C06\u5230\u6765\u7684\u300C${linkTitle}\u300D\u3002`
+      } : {
+        trigger: `Dimensional stress builds between ${fromWorld.label} and ${toWorld.label}.`,
+        course: `Anomalies and early omens ripple across the boundary prior to "${linkTitle}".`,
+        result: `The signs converge toward the imminent junction.`
+      };
+      mergedEvents.push({
+        id: omenEventId,
+        title: omenTitle,
+        summary: omenSummary,
+        classification: "SOFT",
+        required_description: null,
+        when: {
+          earliest: fromTick(omenLo),
+          latest: fromTick(omenHi),
+          precision: "range",
+          label: zh ? `${baseTitle2}\u524D\u5146\u671F` : `Omen window before ${baseTitle2}`,
+          basis: "editorial",
+          notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u5F81\u5146\u7A97\u53E3\u3002" : "Omen window generated by world-convergence weaver."
+        },
+        entity_ids: omenEntities,
+        location_ids: omenLocations,
+        arc_id: null,
+        canonical_preconditions: { all: [] },
+        outcomes: [],
+        canonical_effects: [],
+        visibility: { mode: "public", knower_ids: [] },
+        participation: {
+          offer: "when_relevant",
+          hook: zh ? `\u7559\u610F${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u5F02\u8C61\u524D\u5146\u3002` : `Notice the early omens between ${fromWorld.label} and ${toWorld.label}.`
+        },
+        source_refs: [SYNTH_SOURCE_ID],
+        author_note: `convergence:omen:${l.kind}:${fromKey}->${toKey}`,
+        ...mergedFrames.length > 0 && omenLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
+      });
+      const edgeId = uniqueEdgeId(`${CONVERGENCE_SYNTH_PREFIX}edge_omen_${cleanId}`);
+      mergedEdges.push({
+        id: edgeId,
+        from: omenEventId,
+        to: linkEventId,
+        relation: "precedes",
+        basis: "editorial",
+        source_refs: [SYNTH_SOURCE_ID],
+        note: zh ? `\u524D\u5146\u7A97\u53E3\u9884\u793A\u5E76\u5BFC\u5F15\u300C${linkTitle}\u300D\u3002` : `Omen window precedes and foreshadows "${linkTitle}".`
+      });
+    }
+    const linkEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
+    const linkLocations = uniq(anchorPlaceIds);
+    const linkOutcomes = [];
+    const linkEffects = [];
+    let requiredDesc = null;
+    if (cls === "HARD") {
+      ensureSynthPredicate();
+      linkOutcomes.push({ entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true });
+      linkEffects.push({
+        op: "set",
+        fact: { entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true },
+        until: "lasting"
+      });
+      requiredDesc = zh ? `${linkTitle}\uFF08${fromWorld.label} \xD7 ${toWorld.label}\uFF09\u5728\u6B64\u523B\u6210\u4E3A\u65E2\u5B9A\u8DE8\u754C\u4E8B\u5B9E\u3002` : `${linkTitle} (${fromWorld.label} x ${toWorld.label}) activates as a fixed cross-world junction.`;
+    }
+    mergedEvents.push({
+      id: linkEventId,
+      title: linkTitle,
+      summary: defaultLinkSummary(l.kind, fromWorld.label, toWorld.label, l.description, zh),
+      classification: cls,
+      required_description: requiredDesc,
+      when: {
+        earliest: fromTick(atTick),
+        latest: fromTick(atTick),
+        precision: "minute",
+        label: linkTitle,
+        basis: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u3002" : "Cross-world junction generated by world-convergence weaver."
+      },
+      entity_ids: linkEntities,
+      location_ids: linkLocations,
+      arc_id: null,
+      canonical_preconditions: { all: [] },
+      outcomes: linkOutcomes,
+      canonical_effects: linkEffects,
+      visibility: { mode: "public", knower_ids: [] },
+      participation: {
+        offer: "when_relevant",
+        hook: zh ? `\u4EB2\u5386\u6216\u5E94\u5BF9\u300C${linkTitle}\u300D\u3002` : `Witness or respond to "${linkTitle}".`
+      },
+      source_refs: [SYNTH_SOURCE_ID],
+      author_note: `convergence:link:${l.kind}:${timing2}:${fromKey}->${toKey}`,
+      ...mergedFrames.length > 0 && linkLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
+    });
+    configLinks.push({
+      id: l.id?.trim() || cleanId,
+      kind: l.kind,
+      fromWorldKey: fromKey,
+      toWorldKey: toKey,
+      timing: timing2,
+      atTick,
+      ...omenSpan > 0 ? { omenSpanMinutes: omenSpan } : {},
+      title: linkTitle,
+      ...l.description?.trim() ? { description: l.description.trim() } : {},
+      ...resolvedAnchors.length ? { anchors: resolvedAnchors } : {},
+      eventId: linkEventId,
+      ...omenEventId ? { omenEventId } : {}
+    });
+  }
+  const splitEvents = {};
+  for (const w of splitWorlds) {
+    const atTick = Math.round(w.input.splitAtTick);
+    const splitId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}split_${w.worldKey}`);
+    const splitTitle = uniqueTitle(zh ? `${w.label}\u4E16\u754C\u5206\u53C9\u5206\u79BB` : `${w.label} world split`);
+    mergedEvents.push({
+      id: splitId,
+      title: splitTitle,
+      summary: zh ? {
+        trigger: `${w.label}\u4E0E\u4E3B\u5E72\u4E4B\u95F4\u7684\u8DE8\u754C\u8FDE\u63A5\u5F00\u59CB\u677E\u52A8\u6536\u7F29\u3002`,
+        course: `${w.label}\u7684\u65F6\u7A7A\u8F68\u8FF9\u5728\u6B64\u523B\u4E0E\u5171\u4EAB\u4E3B\u5E72\u5206\u53C9\uFF0C\u5404\u81EA\u6062\u590D\u76F8\u5BF9\u72EC\u7ACB\u6F14\u8FDB\u3002`,
+        result: `${w.label}\u5F62\u6210\u72EC\u7ACB\u5206\u53C9\u70B9\uFF0C\u65E2\u6709\u8DE8\u754C\u5F71\u54CD\u4ECD\u4FDD\u7559\u5728\u53CC\u65B9\u5386\u53F2\u4E2D\u3002`
+      } : {
+        trigger: `The cross-world bond holding ${w.label} to the shared trunk weakens.`,
+        course: `${w.label} diverges from the combined timeline at this junction.`,
+        result: `${w.label} branches onto its own path while prior cross-world consequences remain.`
+      },
+      classification: "SOFT",
+      required_description: null,
+      when: {
+        earliest: fromTick(atTick),
+        latest: fromTick(atTick),
+        precision: "minute",
+        label: splitTitle,
+        basis: "editorial",
+        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u4E16\u754C\u5206\u53C9\u70B9\u3002" : "World split point generated by world-convergence weaver."
+      },
+      entity_ids: [SYNTH_NEXUS_ID],
+      location_ids: [],
+      arc_id: null,
+      canonical_preconditions: { all: [] },
+      outcomes: [],
+      canonical_effects: [],
+      visibility: { mode: "public", knower_ids: [] },
+      participation: {
+        offer: "when_relevant",
+        hook: zh ? `\u5728${w.label}\u5206\u53C9\u5206\u79BB\u524D\u505A\u51FA\u6289\u62E9\u3002` : `Act before ${w.label} splits away.`
+      },
+      source_refs: [SYNTH_SOURCE_ID],
+      author_note: `convergence:split:${w.worldKey}`
+    });
+    splitEvents[w.worldKey] = splitId;
+  }
+  let minEventLo = Infinity;
+  let maxEventHi = -Infinity;
+  for (const ev of mergedEvents) {
+    if (ev.when.earliest && ev.when.latest) {
+      const lo = toTick(ev.when.earliest);
+      const hi = toTick(ev.when.latest);
+      if (lo < minEventLo) minEventLo = lo;
+      if (hi > maxEventHi) maxEventHi = hi;
+    }
+  }
+  const covStartTick = Math.min(
+    ...allCoverageStarts,
+    ...Number.isFinite(minEventLo) ? [minEventLo - 1] : []
+  );
+  const covEndTick = Math.max(
+    ...allCoverageEnds,
+    ...Number.isFinite(maxEventHi) ? [maxEventHi] : [],
+    covStartTick
+  );
+  const unifiedStart = fromTick(covStartTick);
+  const unifiedEnd = fromTick(covEndTick);
+  let mergedCombat;
+  if (!mergedHasCombat) {
+    const reasons = uniq(resolvedWorlds.map((w) => w.input.pack.combat?.none?.trim()).filter((x) => Boolean(x)));
+    mergedCombat = {
+      none: reasons.join(" / ") || (zh ? "\u672C\u4E16\u754C\u5408\u96C6\u65E0\u9700\u8981\u88C1\u5B9A\u7684\u6218\u6597\u3002" : "No combat requiring adjudication in this woven pack.")
+    };
+  } else {
+    const basisList = uniq(
+      combatWorlds.map((w) => {
+        const b = w.input.pack.combat.basis?.trim() || "";
+        return combatWorlds.length > 1 && b ? `[${w.label}] ${b}` : b;
+      }).filter(Boolean)
+    );
+    mergedCombat = {
+      basis: basisList.join(zh ? "\uFF1B" : "; ") || (zh ? "\u6309\u5404\u53C2\u4E0E\u4E16\u754C\u65E2\u6709\u89C4\u5219\u5171\u540C\u88C1\u5B9A\u3002" : "Judged under the combined combat rules of participating worlds."),
+      nodes: mergedCombatNodes,
+      ...mergedCombatLinks.length ? { links: mergedCombatLinks } : {}
+    };
+  }
+  const secondaryWorlds = resolvedWorlds.slice(1);
+  const basePackId = primaryPack.pack_id.replace(/__conv_[a-z0-9_]+$/, "");
+  const mergedPackId = secondaryWorlds.length ? cleanSlug(`${basePackId}__conv_${secondaryWorlds.map((w) => w.worldKey).join("_")}`, primaryPack.pack_id) : primaryPack.pack_id;
+  const safePackId = PACK_ID_RE.test(mergedPackId) ? mergedPackId : `w_${mergedPackId}`;
+  const mergedTitle = secondaryWorlds.length ? `${primaryWorld.label} \xD7 ${secondaryWorlds.map((w) => w.label).join(" \xD7 ")}` : primaryPack.title;
+  const mergedDescription = secondaryWorlds.length ? zh ? `${primaryPack.description}\uFF08\u591A\u4E16\u754C\u5408\u6210\uFF1A${resolvedWorlds.map((w) => w.label).join(" + ")}\uFF09` : `${primaryPack.description} (Multi-world convergence: ${resolvedWorlds.map((w) => w.label).join(" + ")})` : primaryPack.description;
+  const calendar = {
+    system: "relative_day",
+    origin_label: primaryPack.calendar.origin_label,
+    day_length_minutes: 1440,
+    time_zone_label: primaryPack.calendar.time_zone_label,
+    notes: primaryPack.calendar.notes,
+    ...primaryPack.calendar.main_frame_name ? { main_frame_name: primaryPack.calendar.main_frame_name } : mergedFrames.length > 0 && primaryWorld.label ? { main_frame_name: primaryWorld.label } : {}
+  };
+  const authoredPack = {
+    ...primaryPack.$schema ? { $schema: primaryPack.$schema } : {},
+    schema_version: "2.0.0",
+    pack_id: safePackId,
+    pack_version: primaryPack.pack_version || "1.0.0",
+    title: mergedTitle,
+    language: primaryPack.language || "zh-CN",
+    description: mergedDescription,
+    calendar,
+    ...mergedFrames.length ? { frames: mergedFrames } : {},
+    coverage: {
+      start: unifiedStart,
+      end: unifiedEnd,
+      notes: primaryPack.coverage.notes || ""
+    },
+    sources: mergedSources,
+    predicates: mergedPredicates,
+    entities: mergedEntities,
+    initial_state: {
+      at: { ...unifiedStart },
+      facts: mergedInitialFacts
+    },
+    arcs: mergedArcs,
+    events: mergedEvents,
+    edges: mergedEdges,
+    ...mergedRelations.length ? { relations: mergedRelations } : {},
+    ...mergedIdentityLinks.length ? { identity_links: mergedIdentityLinks } : {},
+    ...sawSandbox ? { sandbox: { hints: mergedSandboxHints } } : {},
+    combat: mergedCombat
+  };
+  const config = {
+    version: 1,
+    worlds: resolvedWorlds.map((w) => ({
+      worldKey: w.worldKey,
+      isPrimary: w.isPrimary,
+      label: w.label,
+      packId: w.input.pack.pack_id,
+      packVersion: w.input.pack.pack_version,
+      ...w.input.packHash ? { packHash: w.input.packHash } : {},
+      ...w.input.packFile ? { packFile: w.input.packFile } : {},
+      colorHex: w.colorHex,
+      calendarAlign: w.calendarAlign,
+      offsetMinutes: w.offsetMinutes,
+      timeRate: w.timeRate,
+      ...typeof w.input.enteredAtTick === "number" && Number.isFinite(w.input.enteredAtTick) ? { enteredAtTick: Math.round(w.input.enteredAtTick) } : {},
+      ...typeof w.input.enteredAtMessageId === "string" && w.input.enteredAtMessageId.trim() ? { enteredAtMessageId: w.input.enteredAtMessageId.trim() } : {},
+      ...typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick) ? { splitAtTick: Math.round(w.input.splitAtTick) } : {},
+      ...w.mainFrameId ? { mainFrameId: w.mainFrameId } : {},
+      entityCount: w.input.pack.entities.length,
+      eventCount: w.input.pack.events.length
+    })),
+    links: configLinks,
+    ...Object.keys(splitEvents).length ? { splitEvents } : {}
+  };
+  const packText = JSON.stringify(authoredPack);
+  const validation = validatePackText(packText);
+  if (!validation.ok || !validation.loaded) {
+    return {
+      ok: false,
+      packText,
+      config,
+      errors: validation.errors,
+      warnings: validation.warnings,
+      idMaps
+    };
+  }
+  return {
+    ok: true,
+    pack: validation.loaded.pack,
+    packText,
+    loaded: validation.loaded,
+    config,
+    errors: [],
+    warnings: validation.warnings,
+    idMaps
+  };
+}
+function planMidGamePreMergeRecords(mergedLoaded, worldKey, startTick, mergeTick) {
+  if (!worldKey || RESERVED_SECONDARY_KEYS.has(worldKey)) return [];
+  if (!Number.isFinite(startTick) || !Number.isFinite(mergeTick) || mergeTick <= startTick) return [];
+  const boot = buildBootstrap(mergedLoaded, startTick);
+  const scratch = reduce(
+    mergedLoaded,
+    boot.records.map((r, i) => ({
+      ...r,
+      sequence: i + 1,
+      branchId: "premerge",
+      commitId: "premerge"
+    }))
+  );
+  let seq = boot.records.length;
+  const out = [];
+  for (const t2 of mergedLoaded.timeIndex) {
+    const parsed = parseWorldPrefix(t2.id);
+    if (!parsed || parsed.synthetic || parsed.worldKey !== worldKey) continue;
+    if (isDue(t2, startTick) || !isDue(t2, mergeTick)) continue;
+    if (scratch.dispositions.has(t2.id)) continue;
+    const ev = mergedLoaded.events.get(t2.id);
+    if (!ev) continue;
+    const when2 = {
+      lo: t2.lo,
+      hi: t2.hi,
+      precision: t2.lo === t2.hi ? "minute" : "range"
+    };
+    const prop = adjudicateDefault(mergedLoaded, scratch, { event: ev, lo: t2.lo, hi: t2.hi }, when2, "bootstrap", "strict");
+    let rec = prop.record;
+    const detRecId = `rec_conv_${worldKey}_${ev.id}`;
+    const detOccId = `occ_conv_${worldKey}_${ev.id}`;
+    if (!rec && ev.classification === "HARD") {
+      const deltas = effectsToDeltas(ev.canonical_effects);
+      rec = {
+        recordId: detRecId,
+        kind: "canon_occurrence",
+        storyTime: when2,
+        sourceRefs: [],
+        factsSetOrUnset: deltas,
+        eventOccurrenceIds: [detOccId],
+        occurrences: [
+          {
+            occurrenceId: detOccId,
+            title: ev.title,
+            account: ev.summary,
+            actors: ev.entity_ids,
+            affected: ev.entity_ids,
+            locations: ev.location_ids,
+            time: when2,
+            outcome: deltas,
+            causes: [],
+            refPhrases: [ev.title],
+            packEventId: ev.id,
+            origin: "bootstrap",
+            visibility: ev.visibility
+          }
+        ],
+        visibility: ev.visibility,
+        summary: `${ev.title}: HARD baseline occurrence prior to merge`,
+        evidenceKind: "bootstrap",
+        packEventId: ev.id,
+        disposition: "occurred",
+        dispositionReason: "HARD secondary-world event due prior to mid-game merge (deterministic pre-merge)"
+      };
+    }
+    if (!rec) continue;
+    rec.recordId = detRecId;
+    if (rec.occurrences?.length) {
+      rec.occurrences = rec.occurrences.map((o, idx) => ({
+        ...o,
+        occurrenceId: idx === 0 ? detOccId : `${detOccId}_${idx}`
+      }));
+      rec.eventOccurrenceIds = rec.occurrences.map((o) => o.occurrenceId);
+    }
+    rec.evidenceKind = "bootstrap";
+    rec.summary = "[pre-merge] " + rec.summary;
+    out.push(rec);
+    applyRecord(scratch, {
+      ...rec,
+      sequence: ++seq,
+      branchId: "premerge",
+      commitId: "premerge"
+    });
+  }
+  return out;
 }
 
 // src/core/domain/world-ripples.ts
@@ -72226,7 +76947,41 @@ function buildPacket(inp, compact = false) {
   const cpLabel = formatTick(checkpointTick, inp.origin);
   const required = [];
   const optional = [];
-  const occIds = [...retrieval.occurrences.keys()].filter((id2) => index.state.occurrences.has(id2));
+  const temporalFog = !inp.review && index.state.temporal?.fogSegments.length ? index.state.temporal : null;
+  const isOccVeiledInFog = (occId) => {
+    if (!temporalFog) return false;
+    const occ = index.state.occurrences.get(occId);
+    if (!occ) return false;
+    const wk = worldKeyOfId(occ.packEventId || occId);
+    const ids = [occ.recordId, occId, occ.packEventId].filter((x) => Boolean(x));
+    for (const seg of temporalFog.fogSegments) {
+      if (wk && seg.worldKey !== wk) continue;
+      if (!(occ.time.lo > seg.fromTick && occ.time.lo < seg.toTick)) continue;
+      if (seg.allRevealed) continue;
+      if (ids.some((x) => seg.revealedIds.includes(x))) continue;
+      return true;
+    }
+    return false;
+  };
+  const isCanonEventVeiledInFog = (eventId) => {
+    if (!temporalFog) return false;
+    const wk = worldKeyOfId(eventId);
+    const disp = index.state.dispositions.get(eventId);
+    const occ = disp?.occurrenceId ? index.state.occurrences.get(disp.occurrenceId) : void 0;
+    const ti = pack2.timeIndex.find((x) => x.id === eventId);
+    const tick2 = occ ? occ.time.lo : ti ? ti.lo : NaN;
+    if (!Number.isFinite(tick2)) return false;
+    const ids = [eventId, disp?.recordId, disp?.occurrenceId, occ?.recordId].filter((x) => Boolean(x));
+    for (const seg of temporalFog.fogSegments) {
+      if (wk && seg.worldKey !== wk) continue;
+      if (!(tick2 > seg.fromTick && tick2 < seg.toTick)) continue;
+      if (seg.allRevealed) continue;
+      if (ids.some((x) => seg.revealedIds.includes(x))) continue;
+      return true;
+    }
+    return false;
+  };
+  const occIds = [...retrieval.occurrences.keys()].filter((id2) => index.state.occurrences.has(id2) && !isOccVeiledInFog(id2));
   occIds.sort((a, b) => index.state.occurrences.get(a).time.lo - index.state.occurrences.get(b).time.lo);
   const groups3 = /* @__PURE__ */ new Map();
   for (const id2 of occIds) {
@@ -72271,7 +77026,7 @@ function buildPacket(inp, compact = false) {
   const mwPlan = inp.worldSchedule?.isMultiWorld && inp.convergence ? inp.worldSchedule : null;
   const mwConv = mwPlan ? inp.convergence : null;
   const macroMaxChars = inp.worldSchedule?.isMultiWorld ? MACRO_FACTION_BRIEF_MULTIWORLD_MAX : MACRO_FACTION_BRIEF_MAX;
-  const canon = [...retrieval.canonEvents].filter((id2) => !mwConv || isEventAllowedAtTick(id2, mwConv, checkpointTick)).map((id2) => index.canonStatus(id2, checkpointTick, policy)).filter(Boolean);
+  const canon = [...retrieval.canonEvents].filter((id2) => (!mwConv || isEventAllowedAtTick(id2, mwConv, checkpointTick)) && !isCanonEventVeiledInFog(id2)).map((id2) => index.canonStatus(id2, checkpointTick, policy)).filter(Boolean);
   if (canon.length) required.push("REFERENCED CANON EVENTS \u2014 status in THIS branch (pending/future/omitted are NOT accomplished):\n" + canon.map(canonLine).join("\n"));
   const jump = Math.max(0, (inp.timeJumpTo ?? checkpointTick) - checkpointTick);
   const startingCap = jump > START_SOON_MINUTES ? 10 : 6;
@@ -72385,6 +77140,20 @@ ${macroFactionBody}`;
   const frames = framesSection(pack2, index.state, checkpointTick, inp.origin, [...starting.map((u) => u.event.id), ...underWay.map((u) => u.id), ...dueSoon.map((h) => h.event.id), ...openEvents.map((t2) => t2.id), ...canon.map((c) => c.packEventId)]);
   const clockIdx = required.indexOf(clockSection);
   if (frames && clockIdx >= 0) required.splice(clockIdx + 1, 0, frames);
+  let includedTravelerMemory;
+  let includedAbsenceFog;
+  if (!inp.review && !inp.forNpcMindPlan) {
+    const tm = inp.travelerMemory?.trim();
+    if (tm) {
+      required.push(tm);
+      includedTravelerMemory = tm;
+    }
+    const af = inp.absenceFog?.trim();
+    if (af) {
+      required.push(af);
+      includedAbsenceFog = af;
+    }
+  }
   if (inp.review && inp.verifiedAssets) required.push(inp.verifiedAssets);
   if (inp.review && inp.livingWorldBackground) {
     const lwBg = livingWorldReviewSection(inp.livingWorldBackground);
@@ -72393,6 +77162,12 @@ ${macroFactionBody}`;
   if (inp.review && inp.macroFactionReviewBrief?.trim()) {
     required.push(`${MACRO_FACTION_REVIEW_HEAD}
 ${clampMacroBrief(inp.macroFactionReviewBrief, macroMaxChars)}`);
+  }
+  if (inp.review && inp.travelerMemoryReview?.trim()) {
+    required.push(inp.travelerMemoryReview.trim());
+  }
+  if (inp.review && inp.absenceFogReview?.trim()) {
+    required.push(inp.absenceFogReview.trim());
   }
   optional.unshift(...sandboxHints(inp));
   if (inp.review) optional.length = 0;
@@ -72429,7 +77204,9 @@ ${clampMacroBrief(inp.macroFactionReviewBrief, macroMaxChars)}`);
     required: text2.length - optionalSize,
     optional: optionalSize,
     truncatedOptional: truncated2,
-    ...includedMacroFactionBrief ? { includedMacroFactionBrief } : {}
+    ...includedMacroFactionBrief ? { includedMacroFactionBrief } : {},
+    ...includedTravelerMemory ? { includedTravelerMemory } : {},
+    ...includedAbsenceFog ? { includedAbsenceFog } : {}
   };
 }
 
@@ -72458,6 +77235,171 @@ var ORG_INTERNAL_DOC_RE = /内部便笺|内部通告|内部通函|内部通知|�
 var TOPIC_FILLER_ZH_RE2 = /(?:关于|有关|这个|那个|这件事|那件事|此事|话题|事情|问题|计划|委托|请求|提议|邀请|任务|事件|剧情|主线|支线|方面|相关|一下|一点|这里|那里)/g;
 var TOPIC_STOP_22 = /* @__PURE__ */ new Set(["\u8FD9\u4E2A", "\u90A3\u4E2A", "\u4E8B\u60C5", "\u95EE\u9898", "\u76F8\u5173", "\u65B9\u9762", "\u4E00\u4E0B", "\u5DF2\u7ECF", "\u6B63\u5728", "\u76EE\u524D", "\u53EF\u80FD", "\u4F3C\u4E4E", "\u5927\u5BB6", "\u4EBA\u4EEC", "\u6700\u8FD1", "\u4ECA\u5929", "\u660E\u5929", "\u6628\u5929"]);
 var TOPIC_STOP_EN2 = /* @__PURE__ */ new Set(["the", "and", "for", "with", "about", "from", "that", "this", "have", "been", "will", "into", "over", "after", "before", "their", "there", "they", "them", "some", "more", "other", "event", "story", "plan", "topic", "issue", "rumor"]);
+var FOG_DISCOVERY_MAX = 5;
+var FOG_STOP_ZH = /* @__PURE__ */ new Set([
+  "\u5173\u4E8E",
+  "\u6709\u5173",
+  "\u8FD9\u4E2A",
+  "\u90A3\u4E2A",
+  "\u4E8B\u60C5",
+  "\u95EE\u9898",
+  "\u65B9\u9762",
+  "\u76F8\u5173",
+  "\u4E00\u4E0B",
+  "\u4E00\u70B9",
+  "\u8FD9\u91CC",
+  "\u90A3\u91CC",
+  "\u5DF2\u7ECF",
+  "\u6B63\u5728",
+  "\u76EE\u524D",
+  "\u53EF\u80FD",
+  "\u4F3C\u4E4E",
+  "\u5927\u5BB6",
+  "\u4EBA\u4EEC",
+  "\u6700\u8FD1",
+  "\u4ECA\u5929",
+  "\u660E\u5929",
+  "\u6628\u5929",
+  "\u524D\u5929",
+  "\u540E\u6765",
+  "\u4E4B\u524D",
+  "\u4E4B\u540E",
+  "\u671F\u95F4",
+  "\u5F53\u65F6",
+  "\u73B0\u5728",
+  "\u7A81\u7136",
+  "\u5FFD\u7136",
+  "\u6D88\u606F",
+  "\u4F20\u95FB",
+  "\u4F20\u8A00",
+  "\u98CE\u58F0",
+  "\u901A\u77E5",
+  "\u516C\u544A",
+  "\u9884\u544A",
+  "\u4E8B\u4EF6",
+  "\u53D8\u52A8",
+  "\u5F02\u5E38",
+  "\u60C5\u51B5",
+  "\u52A8\u6001",
+  "\u542C\u8BF4",
+  "\u636E\u79F0",
+  "\u636E\u8BF4",
+  "\u6709\u4EBA",
+  "\u4F17\u4EBA",
+  "\u6211\u4EEC",
+  "\u4F60\u4EEC",
+  "\u4ED6\u4EEC",
+  "\u5979\u4EEC",
+  "\u81EA\u5DF1",
+  "\u4EC0\u4E48",
+  "\u600E\u4E48",
+  "\u54EA\u91CC",
+  "\u4E0D\u77E5",
+  "\u77E5\u9053",
+  "\u53D1\u73B0",
+  "\u51FA\u73B0",
+  "\u53D1\u751F",
+  "\u8FDB\u884C",
+  "\u5F00\u59CB",
+  "\u7ED3\u675F",
+  "\u7EE7\u7EED",
+  "\u5B8C\u6210",
+  "\u6539\u53D8",
+  "\u53D8\u5316",
+  "\u5F71\u54CD",
+  "\u51B3\u5B9A",
+  "\u8BA1\u5212",
+  "\u5B89\u6392",
+  "\u51C6\u5907",
+  "\u884C\u52A8",
+  "\u5185\u90E8",
+  "\u516C\u5F00",
+  "\u79D8\u5BC6",
+  "\u4E34\u65F6",
+  "\u7D27\u6025",
+  "\u91CD\u8981",
+  "\u91CD\u5927",
+  "\u6700\u65B0",
+  "\u4E00\u4E9B",
+  "\u8BB8\u591A",
+  "\u5F88\u591A",
+  "\u6240\u6709",
+  "\u5168\u90E8",
+  "\u4E00\u5207",
+  "\u6CA1\u6709",
+  "\u4E0D\u662F",
+  "\u53EF\u4EE5",
+  "\u5E94\u8BE5",
+  "\u9700\u8981",
+  "\u60F3\u8981",
+  "\u5E0C\u671B",
+  "\u8BA4\u4E3A",
+  "\u89C9\u5F97",
+  "\u8FD1\u671F",
+  "\u65E5\u524D",
+  "\u8FD1\u65E5",
+  "\u6628\u591C",
+  "\u4ECA\u665A",
+  "\u660E\u665A",
+  "\u6628\u665A",
+  "\u4ECA\u65E9",
+  "\u660E\u65E9"
+]);
+var FOG_STOP_EN = /* @__PURE__ */ new Set([
+  ...TOPIC_STOP_EN2,
+  "of",
+  "in",
+  "to",
+  "at",
+  "on",
+  "by",
+  "as",
+  "is",
+  "it",
+  "an",
+  "or",
+  "no",
+  "so",
+  "up",
+  "do",
+  "go",
+  "we",
+  "he",
+  "me",
+  "my",
+  "us",
+  "be",
+  "if",
+  "am",
+  "are",
+  "was",
+  "were",
+  "has",
+  "had",
+  "not",
+  "but",
+  "what",
+  "when",
+  "where",
+  "which",
+  "while",
+  "would",
+  "could",
+  "should",
+  "rumour",
+  "news",
+  "update",
+  "report",
+  "change",
+  "recent",
+  "during",
+  "happened",
+  "notice",
+  "public",
+  "secret",
+  "local",
+  "today"
+]);
 var ACTIVE_STAGES = /* @__PURE__ */ new Set(["brewing", "foreshadowed", "escalating"]);
 var STAGE_PRIORITY = {
   escalating: 3,
@@ -72578,6 +77520,10 @@ function basisHashForAnchor(manifest, replay2, anchorMessageId) {
   return replay2.stateHashes[idx] ?? "";
 }
 function reduceLivingWorld(lw, manifest, replay2, nowTick) {
+  const replayMeta = replay2;
+  const excludedMessageIds = replayMeta.excludedMessageIds;
+  const activeEpochStartIndex = typeof replayMeta.activeEpochStartIndex === "number" && Number.isFinite(replayMeta.activeEpochStartIndex) && replayMeta.activeEpochStartIndex > 0 ? replayMeta.activeEpochStartIndex : 0;
+  const lastResetTick = typeof replayMeta.state?.temporal?.lastResetTick === "number" && Number.isFinite(replayMeta.state.temporal.lastResetTick) ? replayMeta.state.temporal.lastResetTick : null;
   const manifestMap = /* @__PURE__ */ new Map();
   for (let i = 0; i < manifest.length; i++) {
     manifestMap.set(manifest[i].messageId, { entry: manifest[i], floor: i });
@@ -72595,6 +77541,7 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
         if (batch.basisStateHash !== expected) continue;
       }
     } else {
+      if (excludedMessageIds?.has(anchor.messageId)) continue;
       const hit2 = manifestMap.get(anchor.messageId);
       if (!hit2) continue;
       if (hit2.entry.variantId !== anchor.variantId || hit2.entry.contentHash !== anchor.contentHash) continue;
@@ -72603,6 +77550,9 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
         if (batch.basisStateHash !== expected) continue;
       }
       floor = hit2.floor;
+      if ((!excludedMessageIds || excludedMessageIds.size === 0) && activeEpochStartIndex > 0 && floor >= 0 && floor < activeEpochStartIndex && lastResetTick !== null && batch.tick > lastResetTick) {
+        continue;
+      }
     }
     surviving.push({ batch, floor, order: i });
   }
@@ -72619,12 +77569,18 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
     for (const op of batch.ops || []) {
       if (op.kind === "upsert_pulse") {
         const prev = pulseMap.get(op.pulse.id);
+        const fogVeiled = op.pulse.fogVeiled !== void 0 ? op.pulse.fogVeiled : prev?.fogVeiled;
+        const fogSegmentId = op.pulse.fogSegmentId !== void 0 ? op.pulse.fogSegmentId : prev?.fogSegmentId;
+        const rawFogInterval = op.pulse.fogInterval ?? prev?.fogInterval;
         const next = {
           ...op.pulse,
           entityIds: [...op.pulse.entityIds],
           placeIds: [...op.pulse.placeIds],
           orgIds: [...op.pulse.orgIds || []],
           ...op.pulse.targetWorldKeys ? { targetWorldKeys: [...op.pulse.targetWorldKeys] } : {},
+          ...fogVeiled !== void 0 ? { fogVeiled } : {},
+          ...fogSegmentId !== void 0 ? { fogSegmentId } : {},
+          ...rawFogInterval ? { fogInterval: [rawFogInterval[0], rawFogInterval[1]] } : {},
           circleScoped: op.pulse.circleScoped ? {
             ...op.pulse.circleScoped,
             access: {
@@ -72659,9 +77615,107 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
             discoveredByPlayer: true,
             discoveredAtTick: prev.discoveredAtTick ?? op.tick
           });
+        } else if (op.pulseId) {
+          const prevAg = agendaMap.get(op.pulseId);
+          if (prevAg) {
+            agendaMap.set(op.pulseId, {
+              ...prevAg,
+              discoveredByPlayer: true,
+              discoveredAtTick: prevAg.discoveredAtTick ?? op.tick
+            });
+          } else {
+            for (const [pid, p] of pulseMap) {
+              if (p.fogSegmentId === op.pulseId) {
+                pulseMap.set(pid, {
+                  ...p,
+                  discoveredByPlayer: true,
+                  discoveredAtTick: p.discoveredAtTick ?? op.tick
+                });
+              }
+            }
+            for (const [ck, ag] of agendaMap) {
+              if (ag.fogSegmentId === op.pulseId) {
+                agendaMap.set(ck, {
+                  ...ag,
+                  discoveredByPlayer: true,
+                  discoveredAtTick: ag.discoveredAtTick ?? op.tick
+                });
+              }
+            }
+          }
+        }
+      } else if (op.kind === "reveal_fog") {
+        const targetId = String(op.targetId || "").trim();
+        const segId = String(op.fogSegmentId || "").trim();
+        let matchedSpecific = false;
+        if (targetId && targetId !== "*" && targetId !== "all") {
+          const prevPulse = pulseMap.get(targetId);
+          if (prevPulse) {
+            pulseMap.set(targetId, {
+              ...prevPulse,
+              discoveredByPlayer: true,
+              discoveredAtTick: prevPulse.discoveredAtTick ?? op.tick
+            });
+            matchedSpecific = true;
+          }
+          const prevAgenda = agendaMap.get(targetId);
+          if (prevAgenda) {
+            agendaMap.set(targetId, {
+              ...prevAgenda,
+              discoveredByPlayer: true,
+              discoveredAtTick: prevAgenda.discoveredAtTick ?? op.tick
+            });
+            matchedSpecific = true;
+          } else {
+            for (const [ck, ag] of agendaMap) {
+              if (ag.entityId === targetId && (!segId || ag.fogSegmentId === segId)) {
+                agendaMap.set(ck, {
+                  ...ag,
+                  discoveredByPlayer: true,
+                  discoveredAtTick: ag.discoveredAtTick ?? op.tick
+                });
+                matchedSpecific = true;
+              }
+            }
+          }
+        }
+        const segmentMatchKey = !matchedSpecific ? segId && (!targetId || targetId === "*" || targetId === "all" || targetId === segId) ? segId : targetId && targetId !== "*" && targetId !== "all" ? targetId : "" : "";
+        if (segmentMatchKey) {
+          for (const [pid, p] of pulseMap) {
+            if (p.fogSegmentId === segmentMatchKey) {
+              pulseMap.set(pid, {
+                ...p,
+                discoveredByPlayer: true,
+                discoveredAtTick: p.discoveredAtTick ?? op.tick
+              });
+            }
+          }
+          for (const [ck, ag] of agendaMap) {
+            if (ag.fogSegmentId === segmentMatchKey) {
+              agendaMap.set(ck, {
+                ...ag,
+                discoveredByPlayer: true,
+                discoveredAtTick: ag.discoveredAtTick ?? op.tick
+              });
+            }
+          }
         }
       } else if (op.kind === "upsert_agenda") {
-        agendaMap.set(op.agenda.clusterKey, { ...op.agenda });
+        const prevAg = agendaMap.get(op.agenda.clusterKey);
+        const fogVeiled = op.agenda.fogVeiled !== void 0 ? op.agenda.fogVeiled : prevAg?.fogVeiled;
+        const fogSegmentId = op.agenda.fogSegmentId !== void 0 ? op.agenda.fogSegmentId : prevAg?.fogSegmentId;
+        const rawFogInterval = op.agenda.fogInterval ?? prevAg?.fogInterval;
+        const nextAg = {
+          ...op.agenda,
+          ...fogVeiled !== void 0 ? { fogVeiled } : {},
+          ...fogSegmentId !== void 0 ? { fogSegmentId } : {},
+          ...rawFogInterval ? { fogInterval: [rawFogInterval[0], rawFogInterval[1]] } : {}
+        };
+        if (prevAg?.discoveredByPlayer && !nextAg.discoveredByPlayer) {
+          nextAg.discoveredByPlayer = true;
+          nextAg.discoveredAtTick = prevAg.discoveredAtTick;
+        }
+        agendaMap.set(nextAg.clusterKey, nextAg);
       } else if (op.kind === "retire_agenda") {
         const prev = agendaMap.get(op.clusterKey);
         if (prev) {
@@ -72670,10 +77724,19 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
       }
     }
   }
+  if (lastResetTick !== null && (lastTick === null || lastTick < lastResetTick)) {
+    lastTick = lastResetTick;
+  }
   const followedSet = new Set(lw?.prefs?.followedIds || []);
   const activeCandidates = [];
   const archivedPulses = [];
+  const fogChronicle = [];
   for (const p of pulseMap.values()) {
+    if (p.fogVeiled) {
+      fogChronicle.push(p);
+      archivedPulses.push(ACTIVE_STAGES.has(p.stage) ? { ...p, stage: "archived" } : p);
+      continue;
+    }
     const expired = p.expiresTick != null && nowTick != null && p.expiresTick <= nowTick;
     if (!ACTIVE_STAGES.has(p.stage)) {
       archivedPulses.push(p);
@@ -72698,11 +77761,13 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
   }
   pulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
   archivedPulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
+  fogChronicle.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
   const agendas = [...agendaMap.values()].filter((a) => a.active).sort((a, b) => b.lastTick - a.lastTick || a.clusterKey.localeCompare(b.clusterKey)).slice(0, AGENDA_ACTIVE_MAX);
   const revision = shortHash(hashObject({
     batches: [...activeBatchIds],
     pulses: pulses.map((p) => p.sourceRippleId ? [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null, p.sourceRippleId] : [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null]),
     archived: archivedPulses.map((p) => [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer]),
+    ...fogChronicle.length ? { fog: fogChronicle.map((p) => [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.fogSegmentId ?? ""]) } : {},
     agendas: agendas.map((a) => [a.clusterKey, a.entityId, a.lastTick, a.source]),
     prefs: lw?.prefs ? {
       f: [...lw.prefs.followedIds || []].sort(),
@@ -72710,7 +77775,7 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
       d: [...lw.prefs.dismissedIds || []].sort()
     } : null
   }));
-  return { pulses, archivedPulses, agendas, lastTick, activeBatchIds, revision };
+  return { pulses, archivedPulses, fogChronicle, agendas, lastTick, activeBatchIds, revision };
 }
 function pruneLivingWorldForBranch(lw, keptMessageIds) {
   if (!lw) return void 0;
@@ -73732,6 +78797,7 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
   return { ops, dropped, crossRelations };
 }
 function projectSinglePulse(pulse, access, index, opts, followedSet, readSet, dismissedSet) {
+  if (!opts.spoilers && pulse.fogVeiled && !pulse.discoveredByPlayer) return null;
   const viewerId = opts.playerId ?? access.playerId;
   const validPublic = pulse.publicOpen && isValidPublicOpen(pulse.publicOpen, index) ? pulse.publicOpen : null;
   const circleRes = evaluateCircleAccess(pulse.circleScoped, access, index, viewerId);
@@ -73776,7 +78842,7 @@ function projectSinglePulse(pulse, access, index, opts, followedSet, readSet, di
     if (visibilityTier === "silent" && pulse.discoveredByPlayer) {
       headline = pulse.topicLabel;
       summary = pulse.secretTruth;
-      accessLabel = "\u4EB2\u5386\u771F\u76F8";
+      accessLabel = pulse.fogVeiled ? "\u5DF2\u6253\u542C\u89E3\u96FE" : "\u4EB2\u5386\u771F\u76F8";
     }
   } else {
     if (visibilityTier === "silent") {
@@ -73810,7 +78876,9 @@ function projectSinglePulse(pulse, access, index, opts, followedSet, readSet, di
     covertToActiveGuise,
     followed: followedSet.has(pulse.id),
     read: readSet.has(pulse.id),
-    dismissed
+    dismissed,
+    ...pulse.fogVeiled ? { fogVeiled: true, fogUnlocked: Boolean(pulse.discoveredByPlayer) } : {},
+    ...pulse.fogSegmentId ? { fogSegmentId: pulse.fogSegmentId } : {}
   };
   if (opts.spoilers || pulse.discoveredByPlayer) {
     out.secretTruth = pulse.secretTruth;
@@ -73837,19 +78905,40 @@ function projectLivingWorldView(reduced, access, index, opts) {
   const followedSet = new Set(opts.prefs?.followedIds || []);
   const readSet = new Set(opts.prefs?.readIds || []);
   const dismissedSet = new Set(opts.prefs?.dismissedIds || []);
+  const seenIds = /* @__PURE__ */ new Set();
   const pulses = [];
   for (const p of reduced.pulses) {
+    if (!p?.id || seenIds.has(p.id)) continue;
+    seenIds.add(p.id);
     const view = projectSinglePulse(p, access, index, opts, followedSet, readSet, dismissedSet);
     if (view) pulses.push(view);
   }
+  const fogById = /* @__PURE__ */ new Map();
+  for (const fp of reduced.fogChronicle || []) {
+    if (!fp?.id || seenIds.has(fp.id)) continue;
+    fogById.set(fp.id, fp.fogVeiled ? fp : { ...fp, fogVeiled: true });
+  }
   const archivedPulses = [];
   for (const p of reduced.archivedPulses) {
-    const view = projectSinglePulse(p, access, index, opts, followedSet, readSet, dismissedSet);
+    if (!p?.id || seenIds.has(p.id)) continue;
+    seenIds.add(p.id);
+    const effective = fogById.get(p.id) ?? p;
+    const view = projectSinglePulse(effective, access, index, opts, followedSet, readSet, dismissedSet);
     if (view) archivedPulses.push(view);
+  }
+  for (const fp of fogById.values()) {
+    if (seenIds.has(fp.id)) continue;
+    seenIds.add(fp.id);
+    const view = projectSinglePulse(fp, access, index, opts, followedSet, readSet, dismissedSet);
+    if (view) archivedPulses.push(view);
+  }
+  if (fogById.size > 0 && archivedPulses.length > 1) {
+    archivedPulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
   }
   const unreadCount = pulses.filter((p) => !p.read && !p.dismissed).length;
   const agendas = [];
   for (const a of reduced.agendas) {
+    if (!opts.spoilers && a.fogVeiled && !a.discoveredByPlayer) continue;
     const entityName = index.entityExists(a.entityId) ? index.entityName(a.entityId) : a.entityId;
     const safePublicSummary = a.publicSummary && !leaksSecretIdentity(a.publicSummary, index, null) ? a.publicSummary : null;
     if (!opts.spoilers) {
@@ -73904,6 +78993,7 @@ function selectVisibleRumorsForContext(reduced, access, index, opts = {}) {
   const candidates3 = [];
   for (const p of reduced.pulses) {
     if (!ACTIVE_STAGES.has(p.stage)) continue;
+    if (p.fogVeiled && !p.discoveredByPlayer) continue;
     if (dismissedSet.has(p.id)) continue;
     if (isTopicBlocked(p.topicLabel, `${p.secretTruth} ${p.publicOpen?.headline || ""} ${p.circleScoped?.headline || ""}`, p.entityIds, p.orgIds, p.id)) {
       continue;
@@ -74009,6 +79099,7 @@ function selectLivingWorldDockBeats(reduced, access, index, opts = {}) {
   const beats = [];
   for (const p of reduced.pulses) {
     if (!ACTIVE_STAGES.has(p.stage)) continue;
+    if (p.fogVeiled && !p.discoveredByPlayer) continue;
     if (dismissedSet.has(p.id)) continue;
     if (!p.publicOpen || p.publicOpen.scheduledTick == null) continue;
     if (!isValidPublicOpen(p.publicOpen, index)) continue;
@@ -74183,6 +79274,219 @@ function selectDormantCatchupTargets(index, profile3, existingReduced, opts) {
     prevAgenda: c.prevAgenda
   }));
 }
+function escapeRegExpLocal(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function isPureAsciiPhrase(s) {
+  return /^[a-z0-9\s]+$/.test(s);
+}
+function matchesFogTerm(term, normText, compactText) {
+  if (term.length < 2) return false;
+  if (isPureAsciiPhrase(term)) {
+    const pattern = escapeRegExpLocal(term.trim()).replace(/\s+/g, "[\\s_-]+");
+    if (!pattern) return false;
+    const re = new RegExp(`(?:^|[^a-z0-9])${pattern}(?:$|[^a-z0-9])`);
+    return re.test(normText);
+  }
+  const compactTerm = term.replace(/[\p{P}\p{S}\s]+/gu, "");
+  if (compactTerm.length < 2) return false;
+  return normText.includes(term) || compactText.includes(compactTerm);
+}
+function isFogStopTerm(term) {
+  if (term.length < 2) return true;
+  if (isPureAsciiPhrase(term)) return FOG_STOP_EN.has(term.trim());
+  return FOG_STOP_ZH.has(term);
+}
+function extractFogEntitySlotTerms(rawId) {
+  const raw2 = String(rawId || "").trim();
+  if (!raw2) return [];
+  let stripped = raw2.replace(/^w_[a-z0-9]{2,12}__/i, "").replace(/^rt\.(?:player|npc|entity|org|place)\./i, "");
+  if (/^rt\./i.test(raw2) && /^[a-f0-9-]{8,}$/i.test(stripped)) return [];
+  stripped = stripped.replace(/^(?:ent|evt|org|loc|plc|npc|char|place)[_-]+/i, "");
+  const norm3 = stripped.normalize("NFKC").toLowerCase().trim();
+  if (!norm3 || norm3.length < 2) return [];
+  if (/^[0-9]+$/.test(norm3) || /^[a-f0-9-]{8,}$/.test(norm3) && /\d/.test(norm3) && /[a-f]/.test(norm3)) {
+    return [];
+  }
+  const out = [];
+  const spaced = norm3.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  if (spaced.length >= 2 && !isFogStopTerm(spaced)) {
+    out.push(spaced);
+  }
+  const parts2 = spaced.split(/\s+/).filter((p) => p.length >= 2 && !isFogStopTerm(p) && !/^[0-9]+$/.test(p));
+  if (parts2.length === 1 && !out.includes(parts2[0])) {
+    out.push(parts2[0]);
+  } else if (parts2.length > 1) {
+    const joined = parts2.join("");
+    if (!isPureAsciiPhrase(joined) && joined.length >= 2 && !isFogStopTerm(joined) && !out.includes(joined)) {
+      out.push(joined);
+    }
+  }
+  return out;
+}
+function scoreTitleClauseMatch(rawClause, normText, compactText, entityExactSet) {
+  const cleaned = String(rawClause || "").normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}]+/gu, " ").replace(TOPIC_FILLER_ZH_RE2, " ").replace(/\s+/g, " ").trim();
+  if (cleaned.length < 2) return 0;
+  const compactClause = cleaned.replace(/\s+/g, "");
+  const isSingleAsciiWord = /^[a-z0-9]+$/.test(cleaned);
+  const directEligible = compactClause.length >= 2 && !isFogStopTerm(cleaned) && !isFogStopTerm(compactClause) && !entityExactSet.has(cleaned) && !entityExactSet.has(compactClause) && (!isSingleAsciiWord || cleaned.length >= 4);
+  if (directEligible && matchesFogTerm(cleaned, normText, compactText)) {
+    return 3;
+  }
+  let matchedChunks = 0;
+  const matchedTokens = /* @__PURE__ */ new Set();
+  let residual = cleaned;
+  const sortedEntityTerms = [...entityExactSet].filter((t2) => t2.length >= 2).sort((a, b) => b.length - a.length);
+  for (const ent of sortedEntityTerms) {
+    if (!residual.includes(ent)) continue;
+    residual = residual.split(ent).join(" ");
+    if (!matchedTokens.has(`ent:${ent}`) && matchesFogTerm(ent, normText, compactText)) {
+      matchedTokens.add(`ent:${ent}`);
+      matchedChunks++;
+    }
+  }
+  const hanRuns = residual.match(/[\p{Script=Han}]{2,}/gu) || [];
+  for (const run2 of hanRuns) {
+    let i = 0;
+    while (i + 2 <= run2.length) {
+      const bi = run2.slice(i, i + 2);
+      if (!FOG_STOP_ZH.has(bi) && !matchedTokens.has(bi) && compactText.includes(bi)) {
+        matchedTokens.add(bi);
+        matchedChunks++;
+        i += 2;
+      } else {
+        i += 1;
+      }
+    }
+  }
+  const kanaRuns = residual.match(/[\p{Script=Katakana}\p{Script=Hiragana}]{2,}/gu) || [];
+  for (const k of kanaRuns) {
+    if (!matchedTokens.has(k) && compactText.includes(k)) {
+      matchedTokens.add(k);
+      matchedChunks++;
+    }
+  }
+  const latinWords = residual.match(/[a-z0-9]{2,}/g) || [];
+  for (const w of latinWords) {
+    if (FOG_STOP_EN.has(w) || /^[0-9]+$/.test(w) || matchedTokens.has(w)) continue;
+    if (matchesFogTerm(w, normText, compactText)) {
+      matchedTokens.add(w);
+      matchedChunks++;
+    }
+  }
+  return matchedChunks >= 2 ? 2 : 0;
+}
+function detectFogDiscoveriesInText(text2, fogPulses, fogSegments) {
+  const rawText = String(text2 || "").trim();
+  if (!rawText || !fogPulses?.length) return [];
+  const normText = rawText.normalize("NFKC").toLowerCase();
+  const compactText = normText.replace(/[\p{P}\p{S}\s]+/gu, "");
+  if (compactText.length < 2) return [];
+  const segById = /* @__PURE__ */ new Map();
+  for (const seg of fogSegments || []) {
+    if (seg?.id) segById.set(seg.id, seg);
+  }
+  const resolveSegment = (p) => {
+    if (p.fogSegmentId) return segById.get(p.fogSegmentId);
+    if (!fogSegments?.length) return void 0;
+    for (const seg of fogSegments) {
+      if (p.fogInterval && seg.fromTick === p.fogInterval[0] && seg.toTick === p.fogInterval[1]) {
+        return seg;
+      }
+    }
+    for (const seg of fogSegments) {
+      if (p.updatedTick > seg.fromTick && p.updatedTick < seg.toTick || p.createdTick > seg.fromTick && p.createdTick < seg.toTick) {
+        return seg;
+      }
+    }
+    return void 0;
+  };
+  const seenPulseIds = /* @__PURE__ */ new Set();
+  const hits = [];
+  for (const p of fogPulses) {
+    if (!p || !p.id || seenPulseIds.has(p.id)) continue;
+    seenPulseIds.add(p.id);
+    if (!p.fogVeiled || p.discoveredByPlayer) continue;
+    const seg = resolveSegment(p);
+    if (seg) {
+      if (seg.allRevealed) continue;
+      if (seg.revealedIds?.includes(p.id)) continue;
+    }
+    const slotMap = /* @__PURE__ */ new Map();
+    const addSlot = (rawId) => {
+      const terms3 = extractFogEntitySlotTerms(rawId);
+      if (!terms3.length) return;
+      const slotKey = terms3[0];
+      if (!slotMap.has(slotKey)) slotMap.set(slotKey, terms3);
+    };
+    for (const id2 of p.entityIds || []) addSlot(id2);
+    for (const id2 of p.placeIds || []) addSlot(id2);
+    for (const id2 of p.orgIds || []) addSlot(id2);
+    if (p.circleScoped?.access) {
+      for (const id2 of p.circleScoped.access.orgIds || []) addSlot(id2);
+      for (const id2 of p.circleScoped.access.placeIds || []) addSlot(id2);
+      for (const id2 of p.circleScoped.access.contactIds || []) addSlot(id2);
+    }
+    const quotedSources = [
+      p.topicLabel,
+      p.publicOpen?.headline || "",
+      p.publicOpen?.summary || "",
+      p.circleScoped?.headline || "",
+      p.circleScoped?.summary || ""
+    ];
+    for (const src of quotedSources) {
+      for (const m of src.matchAll(/[「『《]([^」』》]{2,20})[」』》]/g)) {
+        const q = m[1].normalize("NFKC").toLowerCase().trim();
+        if (q.length >= 2 && !isFogStopTerm(q) && !slotMap.has(q)) {
+          slotMap.set(q, [q]);
+        }
+      }
+    }
+    const entityExactSet = /* @__PURE__ */ new Set();
+    for (const terms3 of slotMap.values()) {
+      for (const t2 of terms3) {
+        entityExactSet.add(t2);
+        entityExactSet.add(t2.replace(/\s+/g, ""));
+      }
+    }
+    let titleScore = 0;
+    const rawTitles = [p.topicLabel, p.publicOpen?.headline || "", p.circleScoped?.headline || ""];
+    for (const rawTitle of rawTitles) {
+      if (!rawTitle.trim()) continue;
+      const clauses = rawTitle.split(/[，,。；;：:！？!?\n|｜\/]+/).filter((c) => c.trim().length >= 2);
+      for (const clause of clauses) {
+        const s = scoreTitleClauseMatch(clause, normText, compactText, entityExactSet);
+        if (s > titleScore) titleScore = s;
+      }
+      if (clauses.length > 1) {
+        const wholeScore = scoreTitleClauseMatch(rawTitle, normText, compactText, entityExactSet);
+        if (wholeScore > titleScore) titleScore = wholeScore;
+      }
+    }
+    let entitySlotHits = 0;
+    for (const terms3 of slotMap.values()) {
+      if (terms3.some((t2) => matchesFogTerm(t2, normText, compactText))) {
+        entitySlotHits++;
+      }
+    }
+    const totalScore = titleScore > 0 ? titleScore * 10 + entitySlotHits : entitySlotHits >= 2 ? entitySlotHits : 0;
+    if (totalScore <= 0) continue;
+    const resolvedSegId = p.fogSegmentId || seg?.id;
+    hits.push({
+      targetId: p.id,
+      pulseId: p.id,
+      ...resolvedSegId ? { fogSegmentId: resolvedSegId } : {},
+      score: totalScore,
+      updatedTick: p.updatedTick
+    });
+  }
+  hits.sort((a, b) => b.score - a.score || b.updatedTick - a.updatedTick || a.pulseId.localeCompare(b.pulseId));
+  return hits.slice(0, FOG_DISCOVERY_MAX).map(({ targetId, pulseId, fogSegmentId }) => ({
+    targetId,
+    pulseId,
+    ...fogSegmentId ? { fogSegmentId } : {}
+  }));
+}
 
 // src/core/runtime/vector-whitelist.ts
 var NON_WS_CONTROL_RE = /[\u0000-\u0008\u000e-\u001f\u007f]/g;
@@ -74243,6 +79547,31 @@ function lookupParentRecord(o, index) {
   const entry2 = index.state.occurrences.get(o.occurrenceId);
   return entry2?.recordId ? index.state.recordById.get(entry2.recordId) : void 0;
 }
+function deriveOccurrenceWorldKey(o, rec) {
+  const peId = o.packEventId || rec?.packEventId;
+  if (peId) {
+    const wk = worldKeyOfId(peId);
+    return wk === "cross" ? void 0 : wk;
+  }
+  for (const id2 of [...o.locations || [], ...o.actors || [], ...o.affected || []]) {
+    const parsed = parseWorldPrefix(id2);
+    if (parsed) return parsed.synthetic ? void 0 : parsed.worldKey;
+  }
+  return "main";
+}
+function isOccurrenceFogVeiledInWhitelist(o, rec, index) {
+  const temporal = index.state.temporal;
+  if (!temporal?.fogSegments?.length) return false;
+  const worldKey = deriveOccurrenceWorldKey(o, rec);
+  const tick2 = o.time.lo;
+  const directId = o.recordId;
+  const recId = rec?.recordId ?? (typeof directId === "string" && directId ? directId : "");
+  const candidateIds = [recId, o.occurrenceId, o.packEventId].filter(
+    (x) => typeof x === "string" && x.length > 0
+  );
+  if (!candidateIds.length) return isRecordFogVeiled(temporal, "", tick2, worldKey);
+  return candidateIds.every((cid) => isRecordFogVeiled(temporal, cid, tick2, worldKey));
+}
 function isOccurrenceVectorEligible(o, index, playerIdSet2, primaryPlayerId) {
   if (!o || !o.time || !Number.isFinite(o.time.lo) || o.time.lo > index.state.clock.lo) {
     return { ok: false };
@@ -74251,6 +79580,7 @@ function isOccurrenceVectorEligible(o, index, playerIdSet2, primaryPlayerId) {
   const rawAccount = String(o.account ?? "").trim();
   if (!rawTitle || !rawAccount) return { ok: false };
   const rec = lookupParentRecord(o, index);
+  if (isOccurrenceFogVeiledInWhitelist(o, rec, index)) return { ok: false };
   const allowedOrigin = o.origin === "player" || o.origin === "gm" || o.origin === "intervention" && rec?.kind === "authored_intervention";
   if (!allowedOrigin) return { ok: false };
   const oMode = o.visibility?.mode;
@@ -74291,6 +79621,7 @@ function isOccurrenceVectorEligible(o, index, playerIdSet2, primaryPlayerId) {
   };
 }
 function evaluatePulseVectorItem(p, playerAccess, index, primaryPlayerId) {
+  if (p.fogVeiled && !p.discoveredByPlayer) return null;
   let medium = "";
   let headline = "";
   let summary = "";
@@ -74359,10 +79690,16 @@ function collectVectorEligibleItems(input2) {
   if (lw && lw.mode !== "off" && !lw.nsfwMode) {
     const playerAccess = computePlayerAccess(input2.index, primaryPlayerId ?? null, null, null);
     const seen = /* @__PURE__ */ new Set();
-    for (const p of [...lw.pulses || [], ...lw.archivedPulses || []]) {
+    const pulseList = [
+      ...(lw.pulses || []).map((p) => ({ p, fromFog: false })),
+      ...(lw.archivedPulses || []).map((p) => ({ p, fromFog: false })),
+      ...(lw.fogChronicle || []).map((p) => ({ p, fromFog: true }))
+    ];
+    for (const { p, fromFog } of pulseList) {
       if (!p || !p.id || seen.has(p.id) || lw.dismissedIds?.has(p.id)) continue;
       seen.add(p.id);
-      const item3 = evaluatePulseVectorItem(p, playerAccess, input2.index, primaryPlayerId);
+      const effective = fromFog && !p.fogVeiled ? { ...p, fogVeiled: true } : p;
+      const item3 = evaluatePulseVectorItem(effective, playerAccess, input2.index, primaryPlayerId);
       if (item3) out.push(item3);
     }
   }
@@ -74394,10 +79731,16 @@ function collectVectorEligibleByIds(input2, occIds, pulseIds) {
   if (pulseIds.size > 0 && lw && lw.mode !== "off" && !lw.nsfwMode) {
     const playerAccess = computePlayerAccess(input2.index, primaryPlayerId ?? null, null, null);
     const seen = /* @__PURE__ */ new Set();
-    for (const p of [...lw.pulses || [], ...lw.archivedPulses || []]) {
+    const pulseList = [
+      ...(lw.pulses || []).map((p) => ({ p, fromFog: false })),
+      ...(lw.archivedPulses || []).map((p) => ({ p, fromFog: false })),
+      ...(lw.fogChronicle || []).map((p) => ({ p, fromFog: true }))
+    ];
+    for (const { p, fromFog } of pulseList) {
       if (!p || !p.id || !pulseIds.has(p.id) || seen.has(p.id) || lw.dismissedIds?.has(p.id)) continue;
       seen.add(p.id);
-      const item3 = evaluatePulseVectorItem(p, playerAccess, input2.index, primaryPlayerId);
+      const effective = fromFog && !p.fogVeiled ? { ...p, fogVeiled: true } : p;
+      const item3 = evaluatePulseVectorItem(effective, playerAccess, input2.index, primaryPlayerId);
       if (item3) out.push(item3);
     }
   }
@@ -76601,7 +81944,18 @@ var DESTRUCTIVE = /(destroy|ruin|demolish|collaps|dead|dissolv|gone|burn|毁|废
 var GUISE_SWITCH_CUE_RE = /换装|变身|易容|卸妆|摘下(?:面具|兜帽|假发|眼镜)|戴上(?:面具|兜帽|假发|眼镜)|切换(?:身份|马甲|形态)|现出真身|显露真身|揭开身份|暴露身份|撕下面具|卸下伪装|disguis|transform|unmask|switch\w*\s+(?:identit|guise|persona|form)|shed\w*\s+(?:the\s+|their\s+|his\s+|her\s+)?(?:guise|disguise|mask)|reveal\w*\s+(?:their\s+|his\s+|her\s+|true\s+)?identit/i;
 var ILLUSION_IMPOSTOR_CUE_RE = /幻象|幻影|投影|全息|替身|假扮|冒充|傀儡|镜像|假货|伪造|仿造|illusion|hologram|projection|impostor|imposter|body\s+double|decoy|fake|doppelganger|mirage/i;
 var SECRECY_RANK2 = { secret: 0, restricted: 1, public: 2 };
-var REDLINE_VIOLATION_CODE_RE = /identity[_ ]?leak|same[_ ]?body|secret|knowledge[_ ]?leak|contradict|unsupported|dead|unavailable|rumor|unverified|ooc|engagement[_ ]?pressure|scaffold|engine[_ ]?leak|combat|ruling|\bhard\b|hard[_ ]/i;
+var REDLINE_VIOLATION_CODE_RE = /identity[_ ]?leak|same[_ ]?body|secret|knowledge[_ ]?leak|timeline[_ ]?leak|loop[_ ]?leak|absence[_ ]?fog[_ ]?leak|contradict|unsupported|dead|unavailable|rumor|unverified|ooc|engagement[_ ]?pressure|scaffold|engine[_ ]?leak|combat|ruling|\bhard\b|hard[_ ]/i;
+var PRIOR_TIMELINE_MEM_NOTE_RE = /prior[_ ]?timeline|previous[_ ]?(?:timeline|loop|run|attempt|epoch)|traveler[_ ]?(?:private[_ ]?)?memory|time[_ ]?(?:loop|travel|rewind)|上[一]?周目|前[一]?周目|旧周目|旧时间线|上一条时间线|前世|回溯(?:者)?(?:私有)?记忆|死亡回归|循环记忆|轮回记忆/i;
+function isPriorTimelineMemoryCheck(chk, travelerMemoryReview) {
+  if (!chk || !travelerMemoryReview?.trim()) return false;
+  const v = String(chk.verdict || "").trim().toLowerCase();
+  if (v === "prior_timeline_memory") return true;
+  if (v === "unsupported") {
+    const detail = `${chk.note || ""} ${chk.reason || ""}`.trim();
+    if (detail && PRIOR_TIMELINE_MEM_NOTE_RE.test(detail)) return true;
+  }
+  return false;
+}
 var STRAY_TIME_CODE_RE = /(?:^|[_ -])(time|clock|pacing|duration|skip|timeskip|timejump|scene[_ -]?end)(?:$|[_ -])/i;
 var STRAY_FORMAT_CODE_RE = /(?:^|[_ -])(format|formatting|panel|length|word[_ -]?count|style|tone|prose|verbosity)(?:$|[_ -])/i;
 var RED_AGENCY_DETAIL_RE = /决定|决策|承诺|答应|接受|拒绝|战斗|攻击|秘密|重要物品|大额|技能|能力|施法|干预|打断|\b(?:decision|commit|combat|weapon|secret|skill|ability|intervention)\b/i;
@@ -76754,7 +82108,7 @@ function runGate(g) {
   };
   let sceneEnd = toStoryTime(ev.scene_end);
   const flashback = !!ev.flashback;
-  if (sceneEnd && !flashback && sceneEnd.hi < g.clockTick) {
+  if (sceneEnd && !flashback && !g.allowBackwardClock && sceneEnd.hi < g.clockTick) {
     const drift = g.clockTick - sceneEnd.hi;
     const hasExplicitEarlierTime = (ev.time_evidence || []).some((te) => {
       if (!te || te.kind !== "now" || !te.at?.hi || !hasQuote(te.quote)) return false;
@@ -76771,7 +82125,7 @@ function runGate(g) {
   }
   if (!sceneEnd) sceneEnd = { lo: g.clockTick, hi: g.clockTick, precision: "approx" };
   const policy = g.policy ?? "causal";
-  const hardTick = Math.max(sceneEnd.lo, g.clockTick);
+  const hardTick = g.allowBackwardClock ? sceneEnd.lo : Math.max(sceneEnd.lo, g.clockTick);
   const isEffectiveHard = (eventId) => effectiveClassification(pack2, index.state, eventId, policy, hardTick) === "HARD";
   const pendingHardMap = new Map(pendingHard(pack2, index.state, policy, hardTick).map((c) => [c.event.id, c]));
   const hardOutcomeKeys = /* @__PURE__ */ new Map();
@@ -76841,6 +82195,16 @@ function runGate(g) {
     warnings.push(`occurrence "${o.title}" sets the required outcome of HARD "${pendingHardMap.get(hid).event.title}" within its window: taken as that event occurring`);
   }
   const isPerson = (id2) => (index.entityExists(id2) ? index.entityKind(id2) : runtimeEntities.find((r) => r.id === id2)?.kind) === "person";
+  const priorTimelineClaimQuotes = [];
+  if (g.travelerMemoryReview?.trim()) {
+    const checkMap = new Map(ev.claim_checks.map((c) => [c.claim_id, c]));
+    for (const c of g.claims) {
+      const chk = checkMap.get(c.id);
+      if (isPriorTimelineMemoryCheck(chk, g.travelerMemoryReview) && c.quote) {
+        priorTimelineClaimQuotes.push(c.quote);
+      }
+    }
+  }
   const cleanChannel = (raw2) => raw2 === "direct_message" || raw2 === "group_channel" || raw2 === "public_media" ? raw2 : void 0;
   const cleanChannelNote = (raw2) => {
     const s = String(raw2 || "").replace(/[\x00-\x1f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 24);
@@ -76849,6 +82213,11 @@ function runGate(g) {
   for (const o of ev.occurrences) {
     if (!hasQuote(o.quote)) {
       warnings.push(`occurrence "${o.title}" dropped: evidence quote not found in text`);
+      continue;
+    }
+    if (priorTimelineClaimQuotes.length > 0 && !o.pack_event_id && priorTimelineClaimQuotes.some((q) => quoteInText(o.quote, q) || quoteInText(q, o.quote)) && (o.backstory || !transitionsByRef.get(o.ref)?.length && PRIOR_TIMELINE_MEM_NOTE_RE.test(`${o.title} ${o.account}`))) {
+      warnings.push(`occurrence "${o.title}" skipped: prior-timeline traveler memory is not recorded as a current-timeline occurrence`);
+      transitionsByRef.delete(o.ref);
       continue;
     }
     const actors = uniq(o.actors.map(resolveId).filter(Boolean));
@@ -77024,15 +82393,15 @@ function runGate(g) {
   }
   for (const [id2, c] of pendingHardMap) {
     if (hardFulfilled.includes(id2) || g.stagedHard.has(id2)) continue;
-    if (isDue(c, sceneEnd.lo) || isDue(c, g.clockTick)) {
-      violations.push(`HARD "${c.event.title}" is due by ${formatTick(c.hi)} and this reply reaches ${formatTick(Math.max(sceneEnd.lo, g.clockTick))}, but the event is not realized: ${c.event.required_description}`);
+    if (isDue(c, sceneEnd.lo) || !g.allowBackwardClock && isDue(c, g.clockTick)) {
+      violations.push(`HARD "${c.event.title}" is due by ${formatTick(c.hi)} and this reply reaches ${formatTick(hardTick)}, but the event is not realized: ${c.event.required_description}`);
     } else if (!flashback && c.hi <= sceneEnd.hi) {
       warnings.push(`scene end ${formatTick(sceneEnd.lo)}\u2013${formatTick(sceneEnd.hi)} reaches the HARD checkpoint "${c.event.title}" at ${formatTick(c.hi)} without depicting it: taken as ending before it`);
       sceneEnd = { ...sceneEnd, hi: Math.max(sceneEnd.lo, c.hi - 1) };
     }
   }
   const depicted = new Set(ev.occurrences.map((o) => o.pack_event_id).filter(Boolean));
-  const notDue = [...pendingHardMap.values()].filter((c) => !depicted.has(c.event.id) && !hardFulfilled.includes(c.event.id) && !g.stagedHard.has(c.event.id) && c.hi > Math.max(sceneEnd.lo, g.clockTick) && !(!flashback && c.hi <= sceneEnd.hi));
+  const notDue = [...pendingHardMap.values()].filter((c) => !depicted.has(c.event.id) && !hardFulfilled.includes(c.event.id) && !g.stagedHard.has(c.event.id) && c.hi > hardTick && !(!flashback && c.hi <= sceneEnd.hi));
   for (const h of ev.hard_checks) {
     if (h.status !== "contradicted") continue;
     if (pack2.events.has(h.event_id) && !isEffectiveHard(h.event_id)) continue;
@@ -77164,6 +82533,10 @@ function runGate(g) {
       else warnings.push(`unreviewed ${c.synthetic ? "synthetic" : `${c.assertion}/${c.kind}`} claim ${c.id} ("${c.quote.slice(0, 80)}") downgraded to warning`);
       continue;
     }
+    if (isPriorTimelineMemoryCheck(chk, g.travelerMemoryReview)) {
+      warnings.push(`prior-timeline traveler memory (accepted as non-blocking): "${c.quote.slice(0, 80)}"${chk.note ? ` \u2014 ${chk.note}` : ""}`);
+      continue;
+    }
     if (chk.verdict === "contradiction") violations.push(`Contradiction with actual history/state: "${c.quote}"${chk.note ? ` \u2014 ${chk.note}` : ""}`);
     if (chk.verdict === "unsupported" && ["recollection", "causal"].includes(c.kind) && ["narrator", "new_event"].includes(c.assertion)) {
       violations.push(`Unsupported historical claim (no actual record): "${c.quote}"${chk.note ? ` \u2014 ${chk.note}` : ""}`);
@@ -77178,7 +82551,11 @@ function runGate(g) {
     if (!looked) coverageGaps.push(`reference ${e.refId} has no lookup`);
     if (e.disposition === "unresolved" && e.kind === "event" && ["narrator"].includes(e.assertion) && e.quote && quoteInText(e.quote, text2)) {
       const chk = [...checks.values()].find((c) => c.claim_id === e.refId);
-      if (chk && chk.verdict === "unsupported") violations.push(`The reply asserts a past event with no actual record: "${e.quote}"`);
+      if (isPriorTimelineMemoryCheck(chk, g.travelerMemoryReview)) {
+        warnings.push(`prior-timeline traveler event reference (accepted as non-blocking): "${e.quote.slice(0, 80)}"`);
+      } else if (chk && chk.verdict === "unsupported") {
+        violations.push(`The reply asserts a past event with no actual record: "${e.quote}"`);
+      }
     }
   }
   for (const v of ev.violations) {
@@ -77264,7 +82641,7 @@ function runGate(g) {
     }
     violations.push(`Reviewer: ${v.detail}${v.quote ? ` ("${v.quote}")` : ""}`);
   }
-  if (/\[CANON[ _]ENGINE|ACTUAL HISTORY|FUTURE OBLIGATIONS|"entity_id"|<\/?canon/i.test(text2)) violations.push("The reply leaks internal engine labels/JSON into the narrative.");
+  if (/\[CANON[ _]ENGINE|ACTUAL HISTORY|FUTURE OBLIGATIONS|TRAVELER PRIVATE MEMORY|ABSENCE FOG|TEMPORAL CARRY-OVER|"entity_id"|<\/?canon/i.test(text2)) violations.push("The reply leaks internal engine labels/JSON into the narrative.");
   const enactedSteps = [];
   const eligibleOrder = g.orderStepIds?.length ? new Set(g.orderStepIds) : null;
   const eligibleSide = g.sideStepIds?.length ? new Set(g.sideStepIds) : null;
@@ -78728,6 +84105,7 @@ var NSFW_SECTION = "PRIVATE SCENE: the player character is in an intimate scene.
 
 // src/core/runtime/planner.ts
 var ESCAPE_RE = /(parallel world|alternate (timeline|world|worldline)|another worldline|different timeline|drop(ped)? (the )?anchor|cancel (the )?anchor|平行世界|另一条世界线|世界线变动|取消锚点|放弃锚点)/i;
+var ESCAPE_TEMPORAL_RE = /(parallel world|alternate world|drop(ped)? (the )?anchor|cancel (the )?anchor|平行世界|取消锚点|放弃锚点)/i;
 function planScope(pack2, state3, affected = [], policy = "causal") {
   const pend = pendingHard(pack2, state3, policy).map((c) => c.event.id);
   const detailed = [.../* @__PURE__ */ new Set([...pend.slice(0, 2), ...affected.filter((a) => pend.includes(a))])];
@@ -78801,12 +84179,13 @@ function normalizePlanEffects(out, pack2, scope2) {
   }
   return notes;
 }
-function validatePlan(out, pack2, index, scope2, clockTick, allowForced, policy = "causal") {
+function validatePlan(out, pack2, index, scope2, clockTick, allowForced, policy = "causal", allowTemporalTimeline = false) {
   const errs = [];
   if (out.mode === "FORCED_CONVERGENCE" && !allowForced) errs.push("forced convergence was not authorized by the controller");
   for (const d of scope2.detailed) if (!out.protected_anchor_ids.includes(d)) errs.push(`plan does not protect HARD anchor ${d}`);
   for (const a of out.protected_anchor_ids) if (!pack2.events.has(a) || effectiveClassification(pack2, index.state, a, policy, clockTick) !== "HARD") errs.push(`unknown or non-HARD protected anchor ${a}`);
-  if (ESCAPE_RE.test(out.rationale + " " + (out.inadequacy_note || "") + " " + out.steps.map((s) => s.action).join(" "))) errs.push("plan attempts to escape an anchor via an alternate world/cancellation");
+  const escapeRe = allowTemporalTimeline ? ESCAPE_TEMPORAL_RE : ESCAPE_RE;
+  if (escapeRe.test(out.rationale + " " + (out.inadequacy_note || "") + " " + out.steps.map((s) => s.action).join(" "))) errs.push("plan attempts to escape an anchor via an alternate world/cancellation");
   const ids = /* @__PURE__ */ new Set();
   for (const s of out.steps) {
     if (ids.has(s.step_id)) errs.push(`duplicate step id ${s.step_id}`);
@@ -78973,7 +84352,7 @@ async function runPlanning(args) {
     const out = await callStructured(args.port, "plan", PROMPTS.plan, input2, { signal: args.signal, operationId: args.operationId, log: args.log });
     const fixed = [...dropImpossibleSteps(out, pack2, clockTick, state3, policy), ...normalizePlanEffects(out, pack2, scope2)];
     if (fixed.length) args.log?.({ kind: "plan_effects_normalized", notes: fixed });
-    const errs = validatePlan(out, pack2, index, scope2, clockTick, mode === "FORCED_CONVERGENCE", policy);
+    const errs = validatePlan(out, pack2, index, scope2, clockTick, mode === "FORCED_CONVERGENCE", policy, !!args.allowTemporalTimeline);
     if (errs.length) {
       errors2.push(...errs);
       return null;
@@ -79978,7 +85357,7 @@ var MILESTONE_KIND_ORDER = {
   relation: 4,
   combat: 5
 };
-var cmpStr = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var cmpStr2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var packTimelineCache = /* @__PURE__ */ new WeakMap();
 function getPackTimeline(pack2) {
   const cached = packTimelineCache.get(pack2);
@@ -80086,8 +85465,10 @@ function getPackTimeline(pack2) {
 }
 var stateIndexCache = /* @__PURE__ */ new WeakMap();
 function getStateIndex(pack2, state3) {
+  const curEpoch = state3.temporal?.epoch ?? 0;
+  const curTemporalSig = temporalStateSignature(state3.temporal);
   const existing = stateIndexCache.get(state3);
-  if (existing && existing.sigRecords === state3.records.length && existing.sigLastSeq === state3.lastSeq && existing.sigFacts === state3.facts.size && existing.sigOccurrences === state3.occurrences.size) {
+  if (existing && existing.sigRecords === state3.records.length && existing.sigLastSeq === state3.lastSeq && existing.sigFacts === state3.facts.size && existing.sigOccurrences === state3.occurrences.size && existing.sigEpoch === curEpoch && existing.sigTemporal === curTemporalSig) {
     return existing;
   }
   const predsByEntity = /* @__PURE__ */ new Map();
@@ -80115,7 +85496,7 @@ function getStateIndex(pack2, state3) {
       controlFactKeys.push({ entity, predicate: pred });
     }
   }
-  for (const list2 of predsByEntity.values()) list2.sort(cmpStr);
+  for (const list2 of predsByEntity.values()) list2.sort(cmpStr2);
   const occurrencesByEntity = /* @__PURE__ */ new Map();
   const addOccFor = (id2, occ, seen) => {
     if (seen.has(id2)) return;
@@ -80143,13 +85524,16 @@ function getStateIndex(pack2, state3) {
     }
   }
   for (const list2 of occurrencesByEntity.values()) {
-    list2.sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq || cmpStr(a.occurrenceId, b.occurrenceId));
+    list2.sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq || cmpStr2(a.occurrenceId, b.occurrenceId));
   }
   const built = {
     sigRecords: state3.records.length,
     sigLastSeq: state3.lastSeq,
     sigFacts: state3.facts.size,
     sigOccurrences: state3.occurrences.size,
+    sigEpoch: curEpoch,
+    sigTemporal: curTemporalSig,
+    activeRecords: curEpoch > 0 ? activeTimelineRecords(state3.records) : state3.records,
     predsByEntity,
     holderEntities,
     membersEntities,
@@ -80204,7 +85588,7 @@ function resolveEntityIdentityAt(ctx2, id2) {
     return { name: id2, aliases: [], description: "", kind: "other" };
   }
   let cur = null;
-  for (const rec of ctx2.state.records) {
+  for (const rec of ctx2.index.activeRecords) {
     if (rec.storyTime.lo > ctx2.tick || !seqAllowed(ctx2, rec.sequence) || !recordAllowed(ctx2, rec.recordId)) continue;
     for (const re of rec.runtimeEntities || []) {
       if (re.id !== id2) continue;
@@ -80260,7 +85644,7 @@ function dispositionAt(ctx2, eventId) {
     return head;
   }
   let found = null;
-  for (const rec of ctx2.state.records) {
+  for (const rec of ctx2.index.activeRecords) {
     if (rec.packEventId !== eventId || !rec.disposition) continue;
     if (rec.storyTime.lo > ctx2.tick || !seqAllowed(ctx2, rec.sequence) || !recordAllowed(ctx2, rec.recordId)) continue;
     if (rec.override || !found) {
@@ -80552,7 +85936,7 @@ function relationsAt(ctx2, entityId) {
     return { index, since, broken: false };
   };
   const out = [];
-  for (const other of [...others].sort(cmpStr)) {
+  for (const other of [...others].sort(cmpStr2)) {
     const k = pairKey(entityId, other);
     const r = ctx2.pack.relations.get(k);
     const stageBody = (i) => r && i >= 0 ? {
@@ -80693,7 +86077,7 @@ function organizationAt(ctx2, entityId, entityFacts) {
     if (!entityAllowed(ctx2, id2)) return false;
     const aliveF = factAtSlice(ctx2, id2, "alive");
     return !(aliveF.known && aliveF.value === false);
-  }).sort(cmpStr);
+  }).sort(cmpStr2);
   const memberNames = memberIds.map((id2) => entityNameAt(ctx2, id2));
   const existsFact = factAtSlice(ctx2, entityId, "exists");
   const exists = existsFact.known && typeof existsFact.value === "boolean" ? existsFact.value : null;
@@ -80786,9 +86170,9 @@ function organizationAt(ctx2, entityId, entityFacts) {
     }
   }
   territories.sort(
-    (a, b) => cmpStr(a.direction, b.direction) || cmpStr(a.predicate, b.predicate) || cmpStr(a.targetId ?? String(a.value), b.targetId ?? String(b.value))
+    (a, b) => cmpStr2(a.direction, b.direction) || cmpStr2(a.predicate, b.predicate) || cmpStr2(a.targetId ?? String(a.value), b.targetId ?? String(b.value))
   );
-  const subOrgIds = [...subOrgSet].sort(cmpStr);
+  const subOrgIds = [...subOrgSet].sort(cmpStr2);
   const resources = entityFacts.filter((f) => ORG_RESOURCE_RE.test(f.predicate));
   return {
     leaderId,
@@ -80845,6 +86229,155 @@ function occurrencesAt(ctx2, entityId) {
   }
   return out;
 }
+function isFactValue(v) {
+  if (typeof v === "boolean" || typeof v === "number" || typeof v === "string") return true;
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+function parseCarriedCombatStyle(raw2, base2) {
+  const trimmed = raw2.trim();
+  const parsed = {};
+  let matched = false;
+  for (const part of trimmed.split("|")) {
+    const m = /^\s*(start|force|response|limit|stop)\s*:\s*(.+?)\s*$/i.exec(part);
+    if (!m) continue;
+    const key2 = m[1].toLowerCase();
+    parsed[key2] = m[2];
+    matched = true;
+  }
+  if (matched) {
+    return {
+      start: parsed.start ?? base2?.start ?? "",
+      force: parsed.force ?? base2?.force ?? "",
+      response: parsed.response ?? base2?.response ?? "",
+      limit: parsed.limit ?? base2?.limit ?? "",
+      stop: parsed.stop ?? base2?.stop ?? ""
+    };
+  }
+  return {
+    start: base2?.start ? `${base2.start} (${trimmed})` : trimmed,
+    force: base2?.force || trimmed,
+    response: base2?.response || trimmed,
+    limit: base2?.limit || trimmed,
+    stop: base2?.stop || trimmed
+  };
+}
+function mergeCarriedAbilities(ctx2, entityId, clusterIds, baseAbilities, carried2) {
+  if (!carried2.length) return [...baseAbilities];
+  const out = [...baseAbilities];
+  const existingKeys = /* @__PURE__ */ new Set();
+  for (const a of out) {
+    existingKeys.add(a.id);
+    const nk = normalizeName(a.name);
+    if (nk) existingKeys.add(nk);
+  }
+  const writtenPool = [];
+  for (const cid of clusterIds) {
+    const w = READ_WRITTEN({ pack: ctx2.pack, state: ctx2.state }, cid);
+    for (const a of w.abilities || []) writtenPool.push(a);
+  }
+  let synthIdx = 0;
+  for (const rawEntry of carried2) {
+    const entry2 = String(rawEntry || "").trim();
+    if (!entry2) continue;
+    const sepMatch = /^(.+?)\s*(?:—|:)\s*(.+)$/.exec(entry2);
+    const namePart = sepMatch ? sepMatch[1].trim() : entry2;
+    const gistPart = sepMatch ? sepMatch[2].trim() : entry2;
+    const nameKey2 = normalizeName(namePart) || namePart;
+    const entryKey2 = normalizeName(entry2) || entry2;
+    if (existingKeys.has(entry2) || existingKeys.has(namePart) || existingKeys.has(nameKey2) || existingKeys.has(entryKey2)) {
+      continue;
+    }
+    const foundWritten = writtenPool.find(
+      (a) => a.id === entry2 || a.id === namePart || normalizeName(a.name) === nameKey2 || normalizeName(a.name) === entryKey2
+    );
+    if (foundWritten) {
+      out.push(stripFutureUntil(ctx2, foundWritten));
+      existingKeys.add(foundWritten.id);
+      const fk = normalizeName(foundWritten.name);
+      if (fk) existingKeys.add(fk);
+      continue;
+    }
+    const synthId = `carried_ab_${entityId}_${synthIdx++}`;
+    out.push({
+      id: synthId,
+      name: namePart,
+      gist: gistPart,
+      text: gistPart,
+      parts: [{ part: "effect", text: gistPart }],
+      source_refs: [],
+      generated: true
+    });
+    existingKeys.add(synthId);
+    existingKeys.add(nameKey2);
+  }
+  return out;
+}
+function mergeCarriedStatuses(entityId, baseStatuses, overlay, resetSeq) {
+  const carried2 = overlay.lastingStatuses || [];
+  if (!carried2.length) return [...baseStatuses];
+  const out = [...baseStatuses];
+  const seen = new Set(out.map((s) => normalizeName(s.text)));
+  for (const raw2 of carried2) {
+    const trimmed = String(raw2 || "").trim();
+    if (!trimmed) continue;
+    const countMatch = /^(.+?)\s*×\s*(\d+)\s*$/.exec(trimmed);
+    const text2 = countMatch ? countMatch[1].trim() : trimmed;
+    const count2 = countMatch ? Number(countMatch[2]) : void 0;
+    const key2 = normalizeName(text2);
+    if (!key2 || seen.has(key2)) continue;
+    seen.add(key2);
+    out.push({
+      entity: entityId,
+      text: text2,
+      ...count2 !== void 0 ? { count: count2 } : {},
+      until: "lasting",
+      source: "play",
+      recordId: `temporal_carry_${overlay.entityId}`,
+      seq: resetSeq,
+      tick: overlay.carriedFromTick
+    });
+  }
+  return out;
+}
+function mergeCarriedRelations(ctx2, entityId, baseRelations, overlay) {
+  const carried2 = overlay.relationSees || [];
+  if (!carried2.length) return [...baseRelations];
+  const out = baseRelations.map((r) => ({
+    ...r,
+    rel: {
+      ...r.rel,
+      views: r.rel.views.map((v) => ({ ...v, ...v.address ? { address: v.address.map((a) => ({ ...a })) } : {} }))
+    }
+  }));
+  for (const rs of carried2) {
+    if (!rs.otherId || rs.otherId === entityId || !entityAllowed(ctx2, rs.otherId)) continue;
+    const summary = String(rs.summary || "").trim();
+    if (!summary) continue;
+    const existing = out.find((r) => r.other === rs.otherId);
+    if (existing) {
+      const myIdx = existing.rel.views.findIndex((v) => v.who === entityId);
+      if (myIdx >= 0) {
+        existing.rel.views[myIdx] = { ...existing.rel.views[myIdx], sees: summary };
+      } else {
+        existing.rel.views.push({ who: entityId, sees: summary });
+      }
+    } else {
+      out.push({
+        other: rs.otherId,
+        otherName: entityNameAt(ctx2, rs.otherId),
+        rel: {
+          people: [entityId, rs.otherId],
+          bond: summary,
+          views: [{ who: entityId, sees: summary }],
+          since: overlay.carriedFromTick,
+          source: "play"
+        }
+      });
+    }
+  }
+  out.sort((a, b) => cmpStr2(a.other, b.other));
+  return out;
+}
 function projectEntityDomainSlice(pack2, state3, entityId, cp, opts) {
   let packCache = null;
   let targetState;
@@ -80857,7 +86390,39 @@ function projectEntityDomainSlice(pack2, state3, entityId, cp, opts) {
   }
   if (opts.allowedEntityIds && !opts.allowedEntityIds.has(entityId)) return null;
   if (!entityExistsIn(pack2, targetState, entityId)) return null;
-  const effectiveTick = cp.tick;
+  const temporal = opts.mode === "current" ? targetState.temporal : void 0;
+  const excursion = temporal?.activeExcursion ?? null;
+  let excursionEnterSeq;
+  if (excursion) {
+    for (let i = targetState.records.length - 1; i >= 0; i--) {
+      const r = targetState.records[i];
+      if (r.temporal?.kind === "excursion_enter" && (r.temporal.id || `exc_${r.recordId}`) === excursion.id) {
+        excursionEnterSeq = r.sequence;
+        break;
+      }
+    }
+  }
+  let effectiveTick = cp.tick;
+  if (excursion) {
+    const inExcursionCp = (cp.tick >= excursion.departTick || cp.tick === targetState.clock.lo || cp.tick === targetState.clock.hi) && (cp.seq === void 0 || excursionEnterSeq === void 0 || cp.seq >= excursionEnterSeq);
+    if (inExcursionCp) {
+      const preLinks = opts.visibleIdentityLinks ?? resolveIdentityLinks(
+        pack2.identityLinks.values(),
+        (targetState.identityLinks || []).filter(
+          (l) => (cp.seq === void 0 || l.seq <= cp.seq) && (!opts.allowedRecordIds || opts.allowedRecordIds.has(l.recordId))
+        ),
+        void 0,
+        cp.tick
+      );
+      const preCluster = mindClusterOf(preLinks, entityId);
+      const isExcursionTraveler = preCluster.some(
+        (id2) => excursion.travelerEntityIds.includes(id2) || Boolean(temporal?.travelerOverlays.has(id2))
+      );
+      if (!isExcursionTraveler) {
+        effectiveTick = excursion.targetTick;
+      }
+    }
+  }
   let effectiveSeq = cp.seq;
   if (effectiveSeq === void 0 && cp.eventId) {
     if (opts.mode === "pack" && packCache) {
@@ -80888,7 +86453,7 @@ function projectEntityDomainSlice(pack2, state3, entityId, cp, opts) {
     (n) => n.tick <= effectiveTick && seqAllowed(ctx2, n.seq) && recordAllowed(ctx2, n.recordId) && NAMED_KINDS.has(entityKindOf(pack2, targetState, n.id))
   );
   const nameTable = namesAt(filteredNames, effectiveTick);
-  const activeNames = [...nameTable.now.values()].filter((n) => n.id === entityId).sort((a, b) => b.last - a.last || cmpStr(a.words, b.words));
+  const activeNames = [...nameTable.now.values()].filter((n) => n.id === entityId).sort((a, b) => b.last - a.last || cmpStr2(a.words, b.words));
   const preds = ctx2.index.predsByEntity.get(entityId) || [];
   const facts = [];
   const factByPred = /* @__PURE__ */ new Map();
@@ -80963,6 +86528,89 @@ function projectEntityDomainSlice(pack2, state3, entityId, cp, opts) {
   const grudges = grudgesAt(ctx2, entityId, allLinksAtCp);
   const organization = kind === "organization" ? organizationAt(ctx2, entityId, facts) : null;
   const occurrences = occurrencesAt(ctx2, entityId);
+  const temporalActiveAtCp = Boolean(
+    temporal && (effectiveSeq === void 0 || temporal.lastResetSeq === 0 || effectiveSeq >= temporal.lastResetSeq || excursion !== null && (excursionEnterSeq === void 0 || effectiveSeq >= excursionEnterSeq))
+  );
+  let finalFacts = facts;
+  let finalAspects = entityAspects;
+  let finalStatuses = statuses;
+  let finalStyle = style2;
+  let finalRelations = relations;
+  let temporalFields = {};
+  if (temporal && temporalActiveAtCp) {
+    const linksForTraveler = ctx2.visibleIdentityLinks ?? allLinksAtCp;
+    const clusterIds = mindClusterOf(linksForTraveler, entityId);
+    const clusterSet = new Set(clusterIds);
+    let matchedOverlay = temporal.travelerOverlays.get(entityId);
+    if (!matchedOverlay) {
+      for (const peer of clusterIds) {
+        const candidate2 = temporal.travelerOverlays.get(peer);
+        if (candidate2) {
+          matchedOverlay = candidate2;
+          break;
+        }
+      }
+    }
+    const isTraveler = Boolean(matchedOverlay) || isTravelerEntity(temporal, entityId, clusterIds);
+    if (isTraveler) {
+      const carriedMemories = temporal.privateMemories.filter((m) => m.travelerEntityIds.some((tid) => clusterSet.has(tid))).map(cloneTravelerMemoryEntry);
+      let carriedFromTick = matchedOverlay?.carriedFromTick;
+      if (carriedFromTick === void 0 && excursion && excursion.travelerEntityIds.some((tid) => clusterSet.has(tid))) {
+        carriedFromTick = excursion.departTick;
+      }
+      const carriedItems = matchedOverlay?.carriedItems?.length ? matchedOverlay.carriedItems.map(cloneTravelerAssetItem) : void 0;
+      if (matchedOverlay) {
+        if (matchedOverlay.abilities?.length) {
+          finalAspects = {
+            ...finalAspects,
+            abilities: mergeCarriedAbilities(ctx2, entityId, clusterIds, finalAspects.abilities, matchedOverlay.abilities)
+          };
+        }
+        if (matchedOverlay.combatStyle?.trim()) {
+          finalStyle = {
+            style: parseCarriedCombatStyle(matchedOverlay.combatStyle, finalStyle?.style ?? null),
+            source: "play"
+          };
+        }
+        if (matchedOverlay.lastingStatuses?.length) {
+          finalStatuses = mergeCarriedStatuses(entityId, finalStatuses, matchedOverlay, temporal.lastResetSeq);
+        }
+        if (matchedOverlay.relationSees?.length) {
+          finalRelations = mergeCarriedRelations(ctx2, entityId, finalRelations, matchedOverlay);
+        }
+        if (matchedOverlay.personalFacts?.length) {
+          const mergedFacts = [...finalFacts];
+          const byPred = new Map(mergedFacts.map((f, i) => [f.predicate, i]));
+          for (const pf of matchedOverlay.personalFacts) {
+            if (!pf?.predicate || !isFactValue(pf.value)) continue;
+            const filtered = filterFactValueByAllowedEntities(ctx2, pf.predicate, pf.value);
+            if (!filtered.keep) continue;
+            const item3 = {
+              predicate: pf.predicate,
+              value: filtered.value,
+              validFrom: matchedOverlay.carriedFromTick,
+              supportRecordId: `temporal_carry_${matchedOverlay.entityId}`,
+              uncertain: false
+            };
+            const idx = byPred.get(pf.predicate);
+            if (idx !== void 0) mergedFacts[idx] = item3;
+            else {
+              byPred.set(pf.predicate, mergedFacts.length);
+              mergedFacts.push(item3);
+            }
+          }
+          mergedFacts.sort((a, b) => cmpStr2(a.predicate, b.predicate));
+          finalFacts = mergedFacts;
+        }
+      }
+      temporalFields = {
+        isTimeTraveler: true,
+        ...carriedFromTick !== void 0 ? { carriedFromTick } : {},
+        ...carriedMemories.length ? { carriedMemories } : {},
+        ...carriedItems ? { carriedItems } : {}
+      };
+    }
+  }
   return {
     entityId,
     kind,
@@ -80977,14 +86625,15 @@ function projectEntityDomainSlice(pack2, state3, entityId, cp, opts) {
     status: status2,
     locationId,
     locationName,
-    facts,
-    aspects: entityAspects,
-    combat: { statuses, links, style: style2 },
-    relations,
+    facts: finalFacts,
+    aspects: finalAspects,
+    combat: { statuses: finalStatuses, links, style: finalStyle },
+    relations: finalRelations,
     grudges,
     identityLinks,
     organization,
-    occurrences
+    occurrences,
+    ...temporalFields
   };
 }
 function collectDomainMilestoneTicks(pack2, state3, entityId, opts) {
@@ -81156,7 +86805,7 @@ function collectDomainMilestoneTicks(pack2, state3, entityId, opts) {
     });
   }
   raw2.sort(
-    (a, b) => a.tick - b.tick || (a.seq ?? -1) - (b.seq ?? -1) || MILESTONE_KIND_ORDER[a.kind] - MILESTONE_KIND_ORDER[b.kind] || cmpStr(a.eventId || "", b.eventId || "") || cmpStr(a.title, b.title)
+    (a, b) => a.tick - b.tick || (a.seq ?? -1) - (b.seq ?? -1) || MILESTONE_KIND_ORDER[a.kind] - MILESTONE_KIND_ORDER[b.kind] || cmpStr2(a.eventId || "", b.eventId || "") || cmpStr2(a.title, b.title)
   );
   const merged = [];
   const byKey = /* @__PURE__ */ new Map();
@@ -81182,7 +86831,7 @@ var floorClockCache = /* @__PURE__ */ new WeakMap();
 var stepLedgerCache = /* @__PURE__ */ new WeakMap();
 var MAX_FLOOR_CACHE_PER_STATE = 8;
 var MAX_STEP_CACHE_PER_JOURNAL = 64;
-var cmpStr2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var cmpStr3 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function manifestFingerprintOf(manifest) {
   if (!manifest.length) return "empty";
   let out = `${manifest.length}:`;
@@ -81195,6 +86844,73 @@ function manifestFingerprintOf(manifest) {
 function recordKeyOf(messageId, variantId, contentHash) {
   return `${messageId}|${variantId}|${contentHash}`;
 }
+function isTemporalResetRec(r) {
+  return r.kind === "timeline_reset" || r.kind === "loop_reset" || r.temporal?.kind === "timeline_reset" || r.temporal?.kind === "loop_reset";
+}
+function resetTargetTickOf(r) {
+  const tp = r.temporal;
+  if (tp?.kind === "timeline_reset" && typeof tp.targetTick === "number" && Number.isFinite(tp.targetTick)) {
+    return tp.targetTick;
+  }
+  if (tp?.kind === "loop_reset" && typeof tp.targetTick === "number" && Number.isFinite(tp.targetTick)) {
+    return tp.targetTick;
+  }
+  return Math.max(r.storyTime.lo, r.storyTime.hi);
+}
+function recordWorldKey(rec) {
+  if (rec.temporal && "worldKey" in rec.temporal && typeof rec.temporal.worldKey === "string" && rec.temporal.worldKey.trim()) {
+    return rec.temporal.worldKey.trim();
+  }
+  if (rec.packEventId) return worldKeyOfId(rec.packEventId);
+  for (const occ of rec.occurrences || []) {
+    if (occ.packEventId) return worldKeyOfId(occ.packEventId);
+    for (const id2 of [...occ.locations, ...occ.actors, ...occ.affected]) {
+      const parsed = parseWorldPrefix(id2);
+      if (parsed) return parsed.synthetic ? "cross" : parsed.worldKey;
+    }
+  }
+  for (const d of rec.factsSetOrUnset || []) {
+    const parsed = parseWorldPrefix(d.entity_id);
+    if (parsed) return parsed.synthetic ? "cross" : parsed.worldKey;
+  }
+  for (const og of rec.orgGrowth || []) {
+    const parsed = parseWorldPrefix(og.orgId);
+    if (parsed) return parsed.synthetic ? "cross" : parsed.worldKey;
+  }
+  for (const re of rec.runtimeEntities || []) {
+    const parsed = parseWorldPrefix(re.id);
+    if (parsed) return parsed.synthetic ? "cross" : parsed.worldKey;
+  }
+  return "main";
+}
+function occurrenceWorldKeyArg(occ) {
+  if (occ.packEventId) {
+    const wk = worldKeyOfId(occ.packEventId);
+    return wk === "cross" ? void 0 : wk;
+  }
+  for (const id2 of [...occ.locations, ...occ.actors, ...occ.affected]) {
+    const parsed = parseWorldPrefix(id2);
+    if (parsed) return parsed.synthetic ? void 0 : parsed.worldKey;
+  }
+  return "main";
+}
+function isLedgerRecordFogVeiled(state3, rec) {
+  const temporal = state3.temporal;
+  if (!temporal || !temporal.fogSegments.length) return false;
+  const wk = recordWorldKey(rec);
+  const worldArg = wk === "cross" ? void 0 : wk;
+  if (!isRecordFogVeiled(temporal, rec.recordId, rec.storyTime.lo, worldArg)) {
+    return false;
+  }
+  const altIds = [];
+  if (rec.packEventId) altIds.push(rec.packEventId);
+  for (const oid of rec.eventOccurrenceIds || []) altIds.push(oid);
+  for (const occ of rec.occurrences || []) altIds.push(occ.occurrenceId);
+  if (altIds.length > 0 && altIds.some((id2) => !isRecordFogVeiled(temporal, id2, rec.storyTime.lo, worldArg))) {
+    return false;
+  }
+  return true;
+}
 function buildFloorClockMap(manifest, state3, replay2, startTick) {
   const fp = manifestFingerprintOf(manifest);
   const cacheKey = `${fp}#${startTick ?? "auto"}`;
@@ -81206,9 +86922,10 @@ function buildFloorClockMap(manifest, state3, replay2, startTick) {
     perState = /* @__PURE__ */ new Map();
     floorClockCache.set(state3, perState);
   }
+  const allRecords = replay2?.ledger?.length ? replay2.ledger : state3.records;
   let prevTick = typeof startTick === "number" && Number.isFinite(startTick) ? startTick : Infinity;
   let prevSeq = 0;
-  for (const r of state3.records) {
+  for (const r of allRecords) {
     if (r.kind === "initial_bootstrap") {
       const bt = Math.max(r.storyTime.lo, r.storyTime.hi);
       if (!Number.isFinite(prevTick)) prevTick = bt;
@@ -81216,7 +86933,7 @@ function buildFloorClockMap(manifest, state3, replay2, startTick) {
     }
   }
   if (!Number.isFinite(prevTick)) {
-    prevTick = state3.records.length ? state3.records[0].storyTime.lo : state3.clock.lo;
+    prevTick = allRecords.length ? allRecords[0].storyTime.lo : state3.clock.lo;
   }
   const interpByKey = /* @__PURE__ */ new Map();
   if (replay2?.applied) {
@@ -81227,7 +86944,9 @@ function buildFloorClockMap(manifest, state3, replay2, startTick) {
   }
   const recsBySource = /* @__PURE__ */ new Map();
   const recsByCommit = /* @__PURE__ */ new Map();
-  for (const r of state3.records) {
+  let hasAnyReset = false;
+  for (const r of allRecords) {
+    if (isTemporalResetRec(r)) hasAnyReset = true;
     if (r.commitId) {
       let cList = recsByCommit.get(r.commitId);
       if (!cList) {
@@ -81246,13 +86965,14 @@ function buildFloorClockMap(manifest, state3, replay2, startTick) {
       sList.push(r);
     }
   }
-  const entries = [];
-  const byMessageId = /* @__PURE__ */ new Map();
+  const floorRecsList = new Array(manifest.length);
+  const floorFlashbacks = new Array(manifest.length);
+  const attributedRecIds = hasAnyReset ? /* @__PURE__ */ new Set() : null;
   for (let i = 0; i < manifest.length; i++) {
     const m = manifest[i];
     const k = recordKeyOf(m.messageId, m.variantId, m.contentHash);
     const interp = interpByKey.get(k);
-    const flashback = interp?.flashback === true;
+    floorFlashbacks[i] = interp?.flashback === true;
     const floorRecs = [];
     const seenRecIds = /* @__PURE__ */ new Set();
     const addRecs = (list2) => {
@@ -81261,22 +86981,78 @@ function buildFloorClockMap(manifest, state3, replay2, startTick) {
         if (seenRecIds.has(r.recordId)) continue;
         seenRecIds.add(r.recordId);
         floorRecs.push(r);
+        if (attributedRecIds) attributedRecIds.add(r.recordId);
       }
     };
     addRecs(recsBySource.get(k));
     if (interp?.commitId) addRecs(recsByCommit.get(interp.commitId));
+    if (hasAnyReset && floorRecs.length > 1) {
+      floorRecs.sort((a, b) => a.sequence - b.sequence);
+    }
+    floorRecsList[i] = floorRecs;
+  }
+  const unattributedResets = hasAnyReset && attributedRecIds ? allRecords.filter((r) => isTemporalResetRec(r) && !attributedRecIds.has(r.recordId)).sort((a, b) => a.sequence - b.sequence) : [];
+  let unattrIdx = 0;
+  const nextFloorMinSeq = unattributedResets.length ? new Array(manifest.length) : null;
+  if (nextFloorMinSeq) {
+    let runningMin;
+    for (let i = manifest.length - 1; i >= 0; i--) {
+      const list2 = floorRecsList[i];
+      if (list2.length > 0) runningMin = list2[0].sequence;
+      nextFloorMinSeq[i] = runningMin;
+    }
+  }
+  const entries = [];
+  const byMessageId = /* @__PURE__ */ new Map();
+  for (let i = 0; i < manifest.length; i++) {
+    const m = manifest[i];
+    const flashback = floorFlashbacks[i];
+    const floorRecs = floorRecsList[i];
+    if (unattributedResets.length && unattrIdx < unattributedResets.length) {
+      const upperSeq = floorRecs.length ? floorRecs[0].sequence : nextFloorMinSeq?.[i];
+      while (unattrIdx < unattributedResets.length) {
+        const tr4 = unattributedResets[unattrIdx];
+        if (tr4.sequence <= prevSeq) {
+          unattrIdx++;
+          continue;
+        }
+        if (upperSeq !== void 0 && tr4.sequence >= upperSeq) break;
+        prevTick = resetTargetTickOf(tr4);
+        prevSeq = tr4.sequence;
+        unattrIdx++;
+      }
+    }
     let floorTick = prevTick;
     let floorSeq = prevSeq;
-    if (!flashback && floorRecs.length > 0) {
-      let maxTick = prevTick;
-      let maxSeq = prevSeq;
-      for (const r of floorRecs) {
-        const recTick = Math.max(r.storyTime.lo, r.storyTime.hi);
-        if (recTick > maxTick) maxTick = recTick;
-        if (r.sequence > maxSeq) maxSeq = r.sequence;
+    if (floorRecs.length > 0) {
+      if (!hasAnyReset) {
+        if (!flashback) {
+          let maxTick = prevTick;
+          let maxSeq = prevSeq;
+          for (const r of floorRecs) {
+            const recTick = Math.max(r.storyTime.lo, r.storyTime.hi);
+            if (recTick > maxTick) maxTick = recTick;
+            if (r.sequence > maxSeq) maxSeq = r.sequence;
+          }
+          floorTick = maxTick;
+          floorSeq = maxSeq;
+        }
+      } else {
+        let curTick = prevTick;
+        let curSeq = prevSeq;
+        for (const r of floorRecs) {
+          if (isTemporalResetRec(r)) {
+            curTick = resetTargetTickOf(r);
+            if (r.sequence > curSeq) curSeq = r.sequence;
+          } else if (!flashback) {
+            const recTick = Math.max(r.storyTime.lo, r.storyTime.hi);
+            if (recTick > curTick) curTick = recTick;
+            if (r.sequence > curSeq) curSeq = r.sequence;
+          }
+        }
+        floorTick = curTick;
+        floorSeq = curSeq;
       }
-      floorTick = maxTick;
-      floorSeq = maxSeq;
     }
     prevTick = floorTick;
     prevSeq = floorSeq;
@@ -81352,7 +87128,7 @@ function floorIsAllPrivate(entry2, state3, idx, playerIds2, playerId) {
     const rec = state3.recordById.get(rid);
     if (!rec) continue;
     foundAny = true;
-    if (recordIsPlayerVisible(idx, state3, rec, playerIds2, playerId)) return false;
+    if (!isLedgerRecordFogVeiled(state3, rec) && recordIsPlayerVisible(idx, state3, rec, playerIds2, playerId)) return false;
   }
   return foundAny;
 }
@@ -81401,15 +87177,161 @@ function getSlicedLedger(manifest, assetJournal, slicedJournal, manifestFingerpr
   perJournal.set(stepKey2, visible);
   return visible;
 }
+function resolveTravelerCarriedForAssetSlice(input2, targetNorm) {
+  if (input2.domainSlice) {
+    if (input2.domainSlice.isTimeTraveler && input2.domainSlice.carriedItems?.length) {
+      return {
+        items: input2.domainSlice.carriedItems,
+        carriedFromTick: input2.domainSlice.carriedFromTick
+      };
+    }
+    return null;
+  }
+  const temporal = input2.state.temporal;
+  if (!temporal || !temporal.travelerOverlays.size) return null;
+  const cpSeq = input2.cp.seq;
+  if (cpSeq !== void 0 && temporal.lastResetSeq > 0 && cpSeq < temporal.lastResetSeq) {
+    return null;
+  }
+  const overlay = temporal.travelerOverlays.get(input2.entityId) ?? temporal.travelerOverlays.get(targetNorm);
+  if (!overlay?.carriedItems?.length) return null;
+  return {
+    items: overlay.carriedItems,
+    carriedFromTick: overlay.carriedFromTick
+  };
+}
+function overlayTravelerCarriedIntoAssets(baseOwnedAccounts, baseVisibleItems, carried2, opts) {
+  const { entityId, spoilers, isPlayerEntity, effectivePlayer, isPlayerTraveler } = opts;
+  const ownedAccounts = baseOwnedAccounts.map((a) => ({ ...a }));
+  const visibleItems = baseVisibleItems.map((x) => ({ ...x, known: [...x.known] }));
+  const purseIndexByKey = /* @__PURE__ */ new Map();
+  for (let i = 0; i < ownedAccounts.length; i++) {
+    const a = ownedAccounts[i];
+    purseIndexByKey.set(`${normalizeName(a.name)}|${normalizeName(a.currency)}`, i);
+  }
+  const itemIndexByName = /* @__PURE__ */ new Map();
+  for (let i = 0; i < visibleItems.length; i++) {
+    itemIndexByName.set(normalizeName(visibleItems[i].name), i);
+  }
+  const allowCarriedItems = spoilers || isPlayerEntity || isPlayerTraveler;
+  const knownIds = effectivePlayer && (isPlayerEntity || isPlayerTraveler) && effectivePlayer !== entityId ? [entityId, effectivePlayer] : [entityId];
+  let purseSeq = 0;
+  let itemSeq = 0;
+  for (const ci of carried2.items) {
+    const cleanName = String(ci?.name || "").trim();
+    if (!cleanName) continue;
+    if (ci.kind === "currency" || ci.kind === "account") {
+      const currency = String(ci.currency || ci.unit || "").trim();
+      const rawAmt = typeof ci.amount === "number" && Number.isFinite(ci.amount) ? ci.amount : typeof ci.qty === "number" && Number.isFinite(ci.qty) ? ci.qty : 0;
+      const carriedCents = Math.max(0, Math.round(rawAmt * 100));
+      const pKey = `${normalizeName(cleanName)}|${normalizeName(currency)}`;
+      const existingIdx2 = purseIndexByKey.get(pKey);
+      if (existingIdx2 !== void 0) {
+        const existing = ownedAccounts[existingIdx2];
+        if (carriedCents > existing.cents) {
+          ownedAccounts[existingIdx2] = {
+            ...existing,
+            cents: carriedCents,
+            temporalSource: "carried",
+            ...carried2.carriedFromTick !== void 0 ? { carriedFromTick: carried2.carriedFromTick } : {}
+          };
+        }
+      } else {
+        purseIndexByKey.set(pKey, ownedAccounts.length);
+        ownedAccounts.push({
+          id: `temporal_carry_purse_${entityId}_${purseSeq++}`,
+          name: cleanName,
+          owner: entityId,
+          currency,
+          cents: carriedCents,
+          temporalSource: "carried",
+          ...carried2.carriedFromTick !== void 0 ? { carriedFromTick: carried2.carriedFromTick } : {}
+        });
+      }
+      continue;
+    }
+    if (!allowCarriedItems) continue;
+    const carriedCount = typeof ci.qty === "number" && Number.isFinite(ci.qty) && ci.qty > 0 ? Math.max(1, Math.round(ci.qty)) : 1;
+    const iKey = normalizeName(cleanName);
+    const existingIdx = itemIndexByName.get(iKey);
+    if (existingIdx !== void 0) {
+      const existing = visibleItems[existingIdx];
+      if (carriedCount > existing.count) {
+        visibleItems[existingIdx] = {
+          ...existing,
+          count: carriedCount,
+          temporalSource: "carried",
+          ...carried2.carriedFromTick !== void 0 ? { carriedFromTick: carried2.carriedFromTick } : {}
+        };
+      }
+    } else {
+      itemIndexByName.set(iKey, visibleItems.length);
+      visibleItems.push({
+        id: `temporal_carry_item_${entityId}_${itemSeq++}`,
+        name: cleanName,
+        kind: "item",
+        count: carriedCount,
+        owner: entityId,
+        holder: entityId,
+        location: "\u968F\u8EAB",
+        inside: "",
+        slot: "",
+        condition: ci.notes ? `${ci.notes}\uFF08\u56DE\u6EAF\u968F\u8EAB\uFF09` : "\u56DE\u6EAF\u968F\u8EAB",
+        known: knownIds,
+        unique: "",
+        temporalSource: "carried",
+        ...carried2.carriedFromTick !== void 0 ? { carriedFromTick: carried2.carriedFromTick } : {}
+      });
+    }
+  }
+  return { ownedAccounts, visibleItems };
+}
 function sliceAssetsAt(input2) {
   const { manifest, assetJournal, state: state3, replay: replay2, idx, startTick, cardBridge, spoilers, entityId, cp } = input2;
-  if (!assetJournal || !assetJournal.length || !manifest.length) {
-    return emptyAssetSlice();
-  }
   const effectivePlayer = input2.playerId ?? idx?.playerId ?? null;
   const effectiveSource = input2.playerSourceId ?? (idx ? playerIdentitySource(idx) : null) ?? null;
   const playerIds2 = buildPlayerIdSet2(idx, effectivePlayer, effectiveSource);
+  const normActor = (id2) => idx ? canonicalEntityId(idx, id2) : id2;
+  const targetNorm = normActor(entityId);
+  const isPlayerEntity = playerIds2.has(entityId) || playerIds2.has(targetNorm);
+  const isPlayerTraveler = Boolean(effectivePlayer && state3.temporal && isTravelerEntity(state3.temporal, effectivePlayer, playerIds2));
+  const carried2 = resolveTravelerCarriedForAssetSlice(input2, targetNorm);
+  const buildCarriedOnlySlice = () => {
+    if (!carried2) return emptyAssetSlice();
+    const overlaid = overlayTravelerCarriedIntoAssets([], [], carried2, {
+      entityId,
+      spoilers,
+      isPlayerEntity,
+      effectivePlayer,
+      isPlayerTraveler
+    });
+    const exposeFinancials2 = spoilers || isPlayerEntity;
+    const redactAccounts2 = !spoilers && !isPlayerEntity && overlaid.ownedAccounts.length > 0;
+    const visibleAccounts2 = redactAccounts2 ? [] : overlaid.ownedAccounts;
+    const totalAccountCents = exposeFinancials2 ? overlaid.ownedAccounts.reduce((acc, a) => acc + a.cents, 0) : 0;
+    const distinctItemNames2 = new Set(overlaid.visibleItems.filter((x) => x.kind !== "property").map((x) => x.name));
+    return {
+      accounts: visibleAccounts2,
+      accountsRedacted: redactAccounts2,
+      items: overlaid.visibleItems,
+      debts: [],
+      holds: [],
+      propertyCount: 0,
+      propertyLocationIds: [],
+      orgSignal: {
+        accountCount: exposeFinancials2 ? overlaid.ownedAccounts.length : 0,
+        netMajorAmount: exposeFinancials2 ? Math.max(0, Math.round(totalAccountCents / 100)) : 0,
+        distinctItems: distinctItemNames2.size,
+        propertyCount: 0
+      },
+      lastIncludedFloor: -1
+    };
+  };
+  if (!assetJournal || !assetJournal.length || !manifest.length) {
+    return buildCarriedOnlySlice();
+  }
   const floorMap = buildFloorClockMap(manifest, state3, replay2, startTick);
+  const excludedIds = replay2?.excludedMessageIds && replay2.excludedMessageIds.size > 0 ? replay2.excludedMessageIds : null;
   const effectiveTick = !spoilers ? Math.min(cp.tick, state3.clock.hi) : cp.tick;
   const effectiveSeq = cp.seq;
   let privateFloors = null;
@@ -81424,7 +87346,7 @@ function sliceAssetsAt(input2) {
   let slicedJournal;
   let privateSkipSig = "";
   let lastIncludedFloor = -1;
-  const canFastPath = (!privateFloors || privateFloors.size === 0) && effectiveTick >= state3.clock.hi && effectiveSeq === void 0;
+  const canFastPath = (!privateFloors || privateFloors.size === 0) && !excludedIds && effectiveTick >= state3.clock.hi && effectiveSeq === void 0;
   if (canFastPath) {
     slicedJournal = assetJournal;
     for (const b of slicedJournal) {
@@ -81440,6 +87362,10 @@ function sliceAssetsAt(input2) {
       const b = assetJournal[i];
       const fl = floorMap.byMessageId.get(b.anchor.messageId);
       if (!fl) continue;
+      if (excludedIds && excludedIds.has(fl.messageId)) {
+        skippedIndices.push(i);
+        continue;
+      }
       if (fl.tick > effectiveTick) continue;
       if (effectiveSeq !== void 0 && fl.seq > effectiveSeq) continue;
       if (privateFloors && privateFloors.has(fl.messageId)) {
@@ -81454,7 +87380,7 @@ function sliceAssetsAt(input2) {
     if (skippedIndices.length) privateSkipSig = skippedIndices.join(",");
   }
   if (!slicedJournal.length) {
-    return emptyAssetSlice();
+    return buildCarriedOnlySlice();
   }
   const ledger = getSlicedLedger(
     manifest,
@@ -81466,19 +87392,27 @@ function sliceAssetsAt(input2) {
     effectivePlayer,
     effectiveSource
   );
-  const normActor = (id2) => idx ? canonicalEntityId(idx, id2) : id2;
-  const targetNorm = normActor(entityId);
   const matchesEntity = (id2) => Boolean(id2 && (id2 === entityId || normActor(id2) === targetNorm));
-  const isPlayerEntity = playerIds2.has(entityId) || playerIds2.has(targetNorm);
   const isPlayerActor = (id2) => Boolean(id2 && (playerIds2.has(id2) || playerIds2.has(normActor(id2))));
   const nameOf2 = input2.nameOf ?? ((id2) => idx ? idx.entityName(id2) : id2);
-  const ownedAccounts = ledger.accounts.filter((a) => matchesEntity(a.owner));
-  const redactAccounts = !spoilers && !isPlayerEntity && ownedAccounts.length > 0;
-  const visibleAccounts = redactAccounts ? [] : ownedAccounts;
+  let ownedAccounts = ledger.accounts.filter((a) => matchesEntity(a.owner));
   const rawEntityItems = ledger.items.filter((x) => matchesEntity(x.owner) || matchesEntity(x.holder));
-  const visibleItems = spoilers || isPlayerEntity ? rawEntityItems : rawEntityItems.filter(
+  let visibleItems = spoilers || isPlayerEntity ? rawEntityItems : rawEntityItems.filter(
     (x) => isPlayerActor(x.owner) || isPlayerActor(x.holder) || x.known.some((k) => isPlayerActor(k))
   );
+  if (carried2) {
+    const overlaid = overlayTravelerCarriedIntoAssets(ownedAccounts, visibleItems, carried2, {
+      entityId,
+      spoilers,
+      isPlayerEntity,
+      effectivePlayer,
+      isPlayerTraveler
+    });
+    ownedAccounts = overlaid.ownedAccounts;
+    visibleItems = overlaid.visibleItems;
+  }
+  const redactAccounts = !spoilers && !isPlayerEntity && ownedAccounts.length > 0;
+  const visibleAccounts = redactAccounts ? [] : ownedAccounts;
   const visibleDebts = [];
   let rawReceivableCents = 0;
   let rawPayableCents = 0;
@@ -81548,7 +87482,7 @@ function sliceAssetsAt(input2) {
     debts: visibleDebts,
     holds: visibleHolds,
     propertyCount: propertyItems.length,
-    propertyLocationIds: [...propertyLocationSet].sort(cmpStr2),
+    propertyLocationIds: [...propertyLocationSet].sort(cmpStr3),
     orgSignal: {
       accountCount: exposeFinancials ? ownedAccounts.length : 0,
       netMajorAmount,
@@ -81585,18 +87519,20 @@ function buildVisibilityContext(input2, mode, spoilers) {
   const roster = idx ? entityDirectory(idx, false, playerId ?? void 0) : null;
   const allowedRecordIds = /* @__PURE__ */ new Set();
   for (const rec of state3.records) {
+    if (isLedgerRecordFogVeiled(state3, rec)) continue;
     if (recordIsPlayerVisible(idx, state3, rec, playerIds2, playerId)) {
       allowedRecordIds.add(rec.recordId);
     }
   }
   const allowedEntityIds = /* @__PURE__ */ new Set();
   const checkEntityAllowed = (id2) => {
-    if (roster) return roster.allowed(id2);
     const live = state3.runtimeEntities.get(id2);
     if (live) {
       const rec = state3.recordById.get(live.recordId);
-      return Boolean(rec && allowedRecordIds.has(rec.recordId));
+      if (rec && isLedgerRecordFogVeiled(state3, rec)) return false;
+      if (!roster) return Boolean(rec && allowedRecordIds.has(rec.recordId));
     }
+    if (roster) return roster.allowed(id2);
     const pe = pack2.entities.get(id2);
     return Boolean(pe && !pe.source_refs.some((ref) => ref.startsWith("gate_")));
   };
@@ -81669,13 +87605,16 @@ function hasHistoricalMembersAt(state3, orgId, effectiveTick, effectiveSeq, allo
   }
   return false;
 }
-function activePulsesForOrg(livingWorld, orgId, effectiveTick, spoilers) {
+function activePulsesForOrg(livingWorld, orgId, effectiveTick, spoilers, temporal) {
   if (!livingWorld?.pulses?.length) return 0;
   let count2 = 0;
   for (const p of livingWorld.pulses) {
     if (p.stage === "archived" || p.stage === "resolved") continue;
     if (p.createdTick > effectiveTick) continue;
     if (!p.orgIds.includes(orgId)) continue;
+    const fp = p;
+    if (!spoilers && fp.fogVeiled && !p.discoveredByPlayer) continue;
+    if (!spoilers && !p.discoveredByPlayer && isRecordFogVeiled(temporal, p.id, p.createdTick, p.sourceWorldKey)) continue;
     if (!spoilers && !p.publicOpen && !p.discoveredByPlayer) continue;
     count2++;
   }
@@ -81746,7 +87685,7 @@ function evaluateOrgScaleAtSlice(args) {
   for (const occ of domainSlice.occurrences) {
     if (occ.time.hi >= recentThreshold) recentEvents++;
   }
-  const activePulses = mode === "current" ? activePulsesForOrg(input2.livingWorld, entityId, effectiveTick, spoilers) : 0;
+  const activePulses = mode === "current" ? activePulsesForOrg(input2.livingWorld, entityId, effectiveTick, spoilers, targetState.temporal) : 0;
   let visibleLoreText = "";
   if (spoilers || mode === "pack") {
     visibleLoreText = domainSlice.description || "";
@@ -82001,7 +87940,7 @@ function evaluateOrgScaleAtSlice(args) {
     activeMemberCount,
     scale,
     mergedTerritories,
-    territoryIds: [...mergedTerritoryIdSet].sort(cmpStr2)
+    territoryIds: [...mergedTerritoryIdSet].sort(cmpStr3)
   };
 }
 function entitySnapshotAt(input2, entityId, cp, opts) {
@@ -82049,6 +87988,12 @@ function entitySnapshotAt(input2, entityId, cp, opts) {
   const safeOccurrences = vis.blind ? domainSlice.occurrences.filter((o) => {
     const rawOcc = targetState.occurrences.get(o.occurrenceId);
     if (!rawOcc) return true;
+    if (targetState.temporal?.fogSegments.length) {
+      const wk = occurrenceWorldKeyArg(rawOcc);
+      if (isRecordFogVeiled(targetState.temporal, rawOcc.occurrenceId, rawOcc.time.lo, wk) && isRecordFogVeiled(targetState.temporal, rawOcc.recordId, rawOcc.time.lo, wk)) {
+        return false;
+      }
+    }
     if (idx && !playerVisible(idx, rawOcc.visibility, vis.playerId)) return false;
     if (!idx && rawOcc.visibility.mode !== "public" && !(rawOcc.visibility.knower_ids || []).some((k) => vis.playerIds.has(k))) {
       return false;
@@ -82065,9 +88010,10 @@ function entitySnapshotAt(input2, entityId, cp, opts) {
     }
   }
   let assetSlice = null;
-  if (includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length) {
+  const hasTravelerCarriedItems = Boolean(domainSlice.isTimeTraveler && domainSlice.carriedItems?.length);
+  if (includeAssets && mode === "current" && (input2.manifest?.length && input2.assetJournal?.length || hasTravelerCarriedItems)) {
     assetSlice = sliceAssetsAt({
-      manifest: input2.manifest,
+      manifest: input2.manifest || [],
       assetJournal: input2.assetJournal,
       state: targetState,
       replay: input2.replay,
@@ -82080,7 +88026,8 @@ function entitySnapshotAt(input2, entityId, cp, opts) {
       entityId,
       cp: effectiveCp,
       allowedEntityIds: vis.allowedEntityIds,
-      nameOf: vis.nameOf
+      nameOf: vis.nameOf,
+      domainSlice
     });
   }
   let organization = null;
@@ -82138,7 +88085,11 @@ function entitySnapshotAt(input2, entityId, cp, opts) {
     identityLinks: domainSlice.identityLinks,
     organization,
     occurrences: safeOccurrences,
-    assets: assetSlice
+    assets: assetSlice,
+    ...domainSlice.isTimeTraveler ? { isTimeTraveler: true } : {},
+    ...domainSlice.carriedFromTick !== void 0 ? { carriedFromTick: domainSlice.carriedFromTick } : {},
+    ...domainSlice.carriedMemories?.length ? { carriedMemories: domainSlice.carriedMemories } : {},
+    ...domainSlice.carriedItems?.length ? { carriedItems: domainSlice.carriedItems } : {}
   };
 }
 var FACT_PRED_LABEL_ZH = {
@@ -82270,10 +88221,12 @@ function entityMilestones(input2, entityId, opts) {
     const isPlayerEntity = vis.playerIds.has(entityId) || vis.playerIds.has(targetNorm);
     const isPlayerActor = (id2) => Boolean(id2 && (vis.playerIds.has(id2) || vis.playerIds.has(normActor(id2))));
     const assetLimitTick = maxTick ?? targetState.clock.hi;
+    const excludedIds = input2.replay?.excludedMessageIds && input2.replay.excludedMessageIds.size > 0 ? input2.replay.excludedMessageIds : null;
     const prefixBatches = [];
     for (const b of input2.assetJournal) {
       const fl = floorMap.byMessageId.get(b.anchor.messageId);
       if (!fl || fl.tick > assetLimitTick) continue;
+      if (excludedIds && excludedIds.has(fl.messageId)) continue;
       if (vis.blind && floorIsAllPrivate(fl, targetState, idx, vis.playerIds, vis.playerId)) continue;
       prefixBatches.push(b);
     }
@@ -82283,7 +88236,7 @@ function entityMilestones(input2, entityId, opts) {
         input2.assetJournal,
         prefixBatches,
         floorMap.manifestFingerprint,
-        vis.blind ? "ms-blind" : "ms-all",
+        `${vis.blind ? "ms-blind" : "ms-all"}${excludedIds ? `|ex:${excludedIds.size}` : ""}`,
         input2.cardBridge,
         vis.playerId,
         vis.playerSourceId
@@ -82359,7 +88312,7 @@ function entityMilestones(input2, entityId, opts) {
     future_event: 9
   };
   raw2.sort(
-    (a, b) => a.tick - b.tick || (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) || KIND_PRI[a.kind] - KIND_PRI[b.kind] || cmpStr2(a.eventId || "", b.eventId || "") || cmpStr2(a.label, b.label)
+    (a, b) => a.tick - b.tick || (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) || KIND_PRI[a.kind] - KIND_PRI[b.kind] || cmpStr3(a.eventId || "", b.eventId || "") || cmpStr3(a.label, b.label)
   );
   const grouped = [];
   const byGroup = /* @__PURE__ */ new Map();
@@ -82599,6 +88552,12 @@ function sampleEntityTrack(input2, entityIds, ticks, opts) {
       const safeOccCount = vis.blind ? domainSlice.occurrences.filter((o) => {
         const rawOcc = targetState.occurrences.get(o.occurrenceId);
         if (!rawOcc) return true;
+        if (targetState.temporal?.fogSegments.length) {
+          const wk = occurrenceWorldKeyArg(rawOcc);
+          if (isRecordFogVeiled(targetState.temporal, rawOcc.occurrenceId, rawOcc.time.lo, wk) && isRecordFogVeiled(targetState.temporal, rawOcc.recordId, rawOcc.time.lo, wk)) {
+            return false;
+          }
+        }
         if (idx) return playerVisible(idx, rawOcc.visibility, vis.playerId);
         return rawOcc.visibility.mode === "public" || (rawOcc.visibility.knower_ids || []).some((k) => vis.playerIds.has(k));
       }).length : domainSlice.occurrences.length;
@@ -82988,6 +88947,12 @@ function batchEvaluateOrgScalesAt(input2, orgIds, cp, opts) {
   for (const occ of targetState.occurrences.values()) {
     if (occ.time.lo > effectiveTick || !seqAllowed2(occ.seq) || !recAllowed(occ.recordId)) continue;
     if (vis.blind) {
+      if (targetState.temporal?.fogSegments.length) {
+        const wk = occurrenceWorldKeyArg(occ);
+        if (isRecordFogVeiled(targetState.temporal, occ.occurrenceId, occ.time.lo, wk) && isRecordFogVeiled(targetState.temporal, occ.recordId, occ.time.lo, wk)) {
+          continue;
+        }
+      }
       if (idx) {
         if (!playerVisible(idx, occ.visibility, vis.playerId)) continue;
       } else if (occ.visibility.mode !== "public" && !(occ.visibility.knower_ids || []).some((k) => vis.playerIds.has(k))) {
@@ -83024,6 +88989,9 @@ function batchEvaluateOrgScalesAt(input2, orgIds, cp, opts) {
     for (const p of input2.livingWorld.pulses) {
       if (p.stage === "archived" || p.stage === "resolved") continue;
       if (p.createdTick > effectiveTick) continue;
+      const fp = p;
+      if (!spoilers && fp.fogVeiled && !p.discoveredByPlayer) continue;
+      if (!spoilers && !p.discoveredByPlayer && isRecordFogVeiled(targetState.temporal, p.id, p.createdTick, p.sourceWorldKey)) continue;
       if (!spoilers && !p.publicOpen && !p.discoveredByPlayer) continue;
       const seenPulseOrg = /* @__PURE__ */ new Set();
       for (const oid of p.orgIds) {
@@ -83037,6 +89005,7 @@ function batchEvaluateOrgScalesAt(input2, orgIds, cp, opts) {
   const orgAssetSignalByNorm = /* @__PURE__ */ new Map();
   if (includeAssets && mode === "current" && input2.manifest?.length && input2.assetJournal?.length) {
     const floorMap = buildFloorClockMap(input2.manifest, targetState, input2.replay, input2.startTick);
+    const excludedIds = input2.replay?.excludedMessageIds && input2.replay.excludedMessageIds.size > 0 ? input2.replay.excludedMessageIds : null;
     let privateFloors = null;
     if (!spoilers) {
       for (const fl of floorMap.entries) {
@@ -83048,7 +89017,7 @@ function batchEvaluateOrgScalesAt(input2, orgIds, cp, opts) {
     }
     let slicedJournal;
     let privateSkipSig = "";
-    const canFastPath = (!privateFloors || privateFloors.size === 0) && effectiveTick >= targetState.clock.hi && effectiveSeq === void 0;
+    const canFastPath = (!privateFloors || privateFloors.size === 0) && !excludedIds && effectiveTick >= targetState.clock.hi && effectiveSeq === void 0;
     if (canFastPath) {
       slicedJournal = input2.assetJournal;
     } else {
@@ -83058,6 +89027,10 @@ function batchEvaluateOrgScalesAt(input2, orgIds, cp, opts) {
         const b = input2.assetJournal[i];
         const fl = floorMap.byMessageId.get(b.anchor.messageId);
         if (!fl) continue;
+        if (excludedIds && excludedIds.has(fl.messageId)) {
+          skippedIndices.push(i);
+          continue;
+        }
         if (fl.tick > effectiveTick) continue;
         if (effectiveSeq !== void 0 && fl.seq > effectiveSeq) continue;
         if (privateFloors && privateFloors.has(fl.messageId)) {
@@ -83358,1543 +89331,6 @@ function batchEvaluateOrgScalesAt(input2, orgIds, cp, opts) {
     result.set(orgId, scale);
   }
   return result;
-}
-
-// src/core/domain/world-convergence.ts
-var WORLD_KEY_RE = /^[a-z0-9]{2,12}$/;
-var PACK_ID_RE = /^[a-z][a-z0-9_.-]*$/;
-var HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
-var RESERVED_SECONDARY_KEYS = /* @__PURE__ */ new Set(["main", "conv", "cross"]);
-var RESERVED_PRIMARY_KEYS = /* @__PURE__ */ new Set(["conv", "cross"]);
-var MAX_SANDBOX_HINTS = 2e4;
-var SYNTH_SOURCE_ID = `${CONVERGENCE_SYNTH_PREFIX}src`;
-var SYNTH_NEXUS_ID = `${CONVERGENCE_SYNTH_PREFIX}nexus`;
-var SYNTH_CONVERGED_PRED = `${CONVERGENCE_SYNTH_PREFIX}converged`;
-function normalizeWorldTitle(raw2) {
-  return String(raw2 || "").normalize("NFKC").trim().toLowerCase().replace(/[\s·・•\-_—–]+/g, " ");
-}
-function normalizeWorldKey(raw2, fallbackIdx) {
-  const idx = Number.isFinite(fallbackIdx) ? Math.max(0, Math.floor(fallbackIdx)) : 1;
-  const fallback2 = `w${idx}`.slice(0, 12);
-  let cleaned = String(raw2 || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
-  if (cleaned.length === 1) {
-    cleaned = `${cleaned}${idx}`.slice(0, 12);
-  }
-  if (cleaned.length < 2 || RESERVED_SECONDARY_KEYS.has(cleaned)) {
-    return fallback2.length >= 2 && !RESERVED_SECONDARY_KEYS.has(fallback2) ? fallback2 : "w1";
-  }
-  return cleaned;
-}
-function prefixId(worldKey, id2, isPrimary) {
-  if (isPrimary) return id2;
-  const wk = WORLD_KEY_RE.test(worldKey) && !RESERVED_SECONDARY_KEYS.has(worldKey) ? worldKey : normalizeWorldKey(worldKey, 1);
-  const raw2 = String(id2 || "x").toLowerCase();
-  const safe4 = PACK_ID_RE.test(raw2) ? raw2 : raw2.replace(/[^a-z0-9_.-]/g, "_").replace(/^_+/, "") || "x";
-  return `w_${wk}__${safe4}`;
-}
-function utcEpochDay(o) {
-  const dt = /* @__PURE__ */ new Date(0);
-  dt.setUTCFullYear(o.y, o.m - 1, o.d);
-  dt.setUTCHours(0, 0, 0, 0);
-  return Math.round(dt.getTime() / 864e5);
-}
-function computeCalendarOffsetMinutes(primary, secondary, align) {
-  const mode = align?.mode || "same_origin";
-  if (mode === "anchor_tick") {
-    const hasP = typeof align.anchorPrimaryTick === "number" && Number.isFinite(align.anchorPrimaryTick);
-    const hasS = typeof align.anchorSecondaryTick === "number" && Number.isFinite(align.anchorSecondaryTick);
-    if (hasP || hasS) {
-      const pTick = hasP ? align.anchorPrimaryTick : toTick(primary.coverage.start);
-      const sTick = hasS ? align.anchorSecondaryTick : toTick(secondary.coverage.start);
-      return Math.round(pTick - sTick);
-    }
-    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
-      return Math.round(align.offsetMinutes);
-    }
-    return Math.round(toTick(primary.coverage.start) - toTick(secondary.coverage.start));
-  }
-  if (mode === "day_offset") {
-    if (typeof align.dayOffset === "number" && Number.isFinite(align.dayOffset)) {
-      return Math.round(align.dayOffset * DAY);
-    }
-    if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
-      return Math.round(align.offsetMinutes);
-    }
-    return 0;
-  }
-  const po = parseOriginLabel(primary.calendar?.origin_label);
-  const so = parseOriginLabel(secondary.calendar?.origin_label);
-  if (po && so) {
-    return (utcEpochDay(so) - utcEpochDay(po)) * DAY;
-  }
-  if (typeof align.offsetMinutes === "number" && Number.isFinite(align.offsetMinutes)) {
-    return Math.round(align.offsetMinutes);
-  }
-  return 0;
-}
-function summarizeWorldTimeSpan(loaded, opts) {
-  const origin = parseOriginLabel(loaded.pack.calendar?.origin_label);
-  const coverageStart = Number.isFinite(loaded.coverage.start) ? loaded.coverage.start : 0;
-  const coverageEnd = Number.isFinite(loaded.coverage.end) ? loaded.coverage.end : coverageStart;
-  const filterWorld = opts?.worldKey && opts?.convergence ? opts.worldKey : null;
-  const ticks = [];
-  for (const te of loaded.timeIndex) {
-    if (!Number.isFinite(te.lo)) continue;
-    if (isSyntheticConvergenceId(te.id)) continue;
-    if (filterWorld && worldKeyOfId(te.id, opts.convergence) !== filterWorld) continue;
-    ticks.push(te.lo);
-  }
-  ticks.sort((a, b) => a - b);
-  if (ticks.length === 0) {
-    return {
-      origin,
-      coverageStart,
-      coverageEnd,
-      eventCount: 0,
-      denseStart: null,
-      denseEnd: null,
-      denseCenter: null
-    };
-  }
-  if (ticks.length <= 2) {
-    const lo = ticks[0];
-    const hi = ticks[ticks.length - 1];
-    return {
-      origin,
-      coverageStart,
-      coverageEnd,
-      eventCount: ticks.length,
-      denseStart: lo,
-      denseEnd: hi,
-      denseCenter: Math.round((lo + hi) / 2)
-    };
-  }
-  const winSize = Math.max(2, Math.ceil(ticks.length * 0.75));
-  let bestLoIdx = 0;
-  let bestHiIdx = winSize - 1;
-  let bestSpan = ticks[bestHiIdx] - ticks[bestLoIdx];
-  for (let i = 1; i + winSize - 1 < ticks.length; i++) {
-    const j = i + winSize - 1;
-    const span = ticks[j] - ticks[i];
-    if (span <= bestSpan) {
-      bestSpan = span;
-      bestLoIdx = i;
-      bestHiIdx = j;
-    }
-  }
-  const gapLimit = Math.max(90 * DAY, Math.min(365 * DAY, Math.round(bestSpan * 0.35)));
-  while (bestLoIdx > 0 && ticks[bestLoIdx] - ticks[bestLoIdx - 1] <= gapLimit) {
-    bestLoIdx--;
-  }
-  while (bestHiIdx + 1 < ticks.length && ticks[bestHiIdx + 1] - ticks[bestHiIdx] <= gapLimit) {
-    bestHiIdx++;
-  }
-  const denseStart = ticks[bestLoIdx];
-  const denseEnd = ticks[bestHiIdx];
-  return {
-    origin,
-    coverageStart,
-    coverageEnd,
-    eventCount: ticks.length,
-    denseStart,
-    denseEnd,
-    denseCenter: Math.round((denseStart + denseEnd) / 2)
-  };
-}
-function detectCrossEraMismatch(primaryPack, secondaryPack, primarySpan, secondarySpan, opts) {
-  const thresholdDays = typeof opts?.thresholdDays === "number" && Number.isFinite(opts.thresholdDays) && opts.thresholdDays > 0 ? opts.thresholdDays : 365;
-  const hasClock = typeof opts?.primaryClockTick === "number" && Number.isFinite(opts.primaryClockTick);
-  const suggestedPrimaryTick = hasClock ? Math.round(opts.primaryClockTick) : primarySpan.denseStart ?? primarySpan.coverageStart;
-  const suggestedSecondaryTick = secondarySpan.denseStart ?? secondarySpan.coverageStart;
-  if (secondarySpan.denseStart === null || secondarySpan.denseEnd === null || secondarySpan.denseCenter === null) {
-    return {
-      mismatch: false,
-      gapDays: 0,
-      gapYears: 0,
-      suggestedPrimaryTick,
-      suggestedSecondaryTick
-    };
-  }
-  const sameOriginOffset = computeCalendarOffsetMinutes(primaryPack, secondaryPack, { mode: "same_origin" });
-  const mappedSubStart = secondarySpan.denseStart + sameOriginOffset;
-  const mappedSubEnd = secondarySpan.denseEnd + sameOriginOffset;
-  const mappedSubCenter = secondarySpan.denseCenter + sameOriginOffset;
-  let intervalDistDays;
-  let centerGapDays;
-  if (hasClock) {
-    const refTick = Math.round(opts.primaryClockTick);
-    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
-    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
-  } else if (primarySpan.denseStart !== null && primarySpan.denseEnd !== null && primarySpan.denseCenter !== null) {
-    intervalDistDays = primarySpan.denseEnd < mappedSubStart ? (mappedSubStart - primarySpan.denseEnd) / DAY : mappedSubEnd < primarySpan.denseStart ? (primarySpan.denseStart - mappedSubEnd) / DAY : 0;
-    centerGapDays = Math.abs(mappedSubCenter - primarySpan.denseCenter) / DAY;
-  } else {
-    const refTick = primarySpan.coverageStart;
-    intervalDistDays = refTick < mappedSubStart ? (mappedSubStart - refTick) / DAY : refTick > mappedSubEnd ? (refTick - mappedSubEnd) / DAY : 0;
-    centerGapDays = Math.abs(mappedSubCenter - refTick) / DAY;
-  }
-  const mismatch = intervalDistDays > thresholdDays;
-  const gapDays = Math.round(centerGapDays);
-  const rawYears = centerGapDays / 365.25;
-  const gapYears = rawYears >= 10 ? Math.round(rawYears) : Math.round(rawYears * 10) / 10;
-  return {
-    mismatch,
-    gapDays,
-    gapYears,
-    suggestedPrimaryTick,
-    suggestedSecondaryTick
-  };
-}
-var LINK_KINDS = /* @__PURE__ */ new Set(["full_merge", "bridge_portal", "high_tier_leak"]);
-var TIMINGS = /* @__PURE__ */ new Set(["past", "present", "future"]);
-var ALIGN_MODES = /* @__PURE__ */ new Set(["same_origin", "anchor_tick", "day_offset"]);
-function sanitizeCalendarAlign(raw2) {
-  if (!raw2 || typeof raw2 !== "object") return { mode: "same_origin" };
-  const o = raw2;
-  const mode = ALIGN_MODES.has(o.mode) ? o.mode : "same_origin";
-  const out = { mode };
-  if (typeof o.anchorPrimaryTick === "number" && Number.isFinite(o.anchorPrimaryTick)) {
-    out.anchorPrimaryTick = Math.round(o.anchorPrimaryTick);
-  }
-  if (typeof o.anchorSecondaryTick === "number" && Number.isFinite(o.anchorSecondaryTick)) {
-    out.anchorSecondaryTick = Math.round(o.anchorSecondaryTick);
-  }
-  if (typeof o.dayOffset === "number" && Number.isFinite(o.dayOffset)) {
-    out.dayOffset = o.dayOffset;
-  }
-  if (typeof o.offsetMinutes === "number" && Number.isFinite(o.offsetMinutes)) {
-    out.offsetMinutes = Math.round(o.offsetMinutes);
-  }
-  return out;
-}
-function sanitizeConvergenceConfig(raw2) {
-  if (!raw2 || typeof raw2 !== "object") return void 0;
-  const obj = raw2;
-  if (!Array.isArray(obj.worlds) || !obj.worlds.length) return void 0;
-  const usedKeys = /* @__PURE__ */ new Set();
-  const worlds = [];
-  let sawPrimary = false;
-  for (let i = 0; i < obj.worlds.length && worlds.length < MAX_CONVERGENCE_WORLDS; i++) {
-    const item3 = obj.worlds[i];
-    if (!item3 || typeof item3 !== "object") continue;
-    const w = item3;
-    let isPrimary = Boolean(w.isPrimary);
-    if (isPrimary) {
-      if (sawPrimary) isPrimary = false;
-      else sawPrimary = true;
-    }
-    const rawKey = typeof w.worldKey === "string" ? w.worldKey.trim().toLowerCase() : "";
-    let worldKey;
-    if (isPrimary) {
-      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_PRIMARY_KEYS.has(rawKey) ? rawKey : "main";
-    } else {
-      worldKey = rawKey && WORLD_KEY_RE.test(rawKey) && !RESERVED_SECONDARY_KEYS.has(rawKey) ? rawKey : normalizeWorldKey(rawKey || (typeof w.packId === "string" ? w.packId : ""), worlds.length + 1);
-    }
-    if (usedKeys.has(worldKey)) {
-      let n = worlds.length + 1;
-      let candidate2 = normalizeWorldKey(`w${n}`, n);
-      while (usedKeys.has(candidate2)) {
-        n++;
-        candidate2 = normalizeWorldKey(`w${n}`, n);
-      }
-      worldKey = candidate2;
-    }
-    usedKeys.add(worldKey);
-    const colorHex = typeof w.colorHex === "string" && HEX_COLOR_RE.test(w.colorHex.trim()) ? w.colorHex.trim() : DEFAULT_WORLD_COLORS[worlds.length % DEFAULT_WORLD_COLORS.length];
-    const label4 = typeof w.label === "string" && w.label.trim() ? w.label.trim() : worldKey;
-    const packId = typeof w.packId === "string" && w.packId.trim() ? w.packId.trim() : worldKey;
-    const packVersion = typeof w.packVersion === "string" && w.packVersion.trim() ? w.packVersion.trim() : "1.0.0";
-    const offsetMinutes = isPrimary ? 0 : typeof w.offsetMinutes === "number" && Number.isFinite(w.offsetMinutes) ? Math.round(w.offsetMinutes) : 0;
-    const calendarAlign = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : sanitizeCalendarAlign(w.calendarAlign);
-    const entry2 = {
-      worldKey,
-      isPrimary,
-      label: label4,
-      packId,
-      packVersion,
-      colorHex,
-      calendarAlign,
-      offsetMinutes
-    };
-    if (typeof w.packHash === "string" && w.packHash.trim()) entry2.packHash = w.packHash.trim();
-    if (typeof w.packFile === "string" && w.packFile.trim()) entry2.packFile = w.packFile.trim();
-    if (typeof w.timeRate === "number" && Number.isFinite(w.timeRate) && w.timeRate > 0) entry2.timeRate = w.timeRate;
-    if (typeof w.enteredAtTick === "number" && Number.isFinite(w.enteredAtTick)) entry2.enteredAtTick = Math.round(w.enteredAtTick);
-    if (typeof w.enteredAtMessageId === "string" && w.enteredAtMessageId.trim()) entry2.enteredAtMessageId = w.enteredAtMessageId.trim();
-    if (typeof w.splitAtTick === "number" && Number.isFinite(w.splitAtTick)) entry2.splitAtTick = Math.round(w.splitAtTick);
-    if (typeof w.mainFrameId === "string" && w.mainFrameId.trim()) entry2.mainFrameId = w.mainFrameId.trim();
-    if (typeof w.entityCount === "number" && Number.isFinite(w.entityCount) && w.entityCount >= 0) entry2.entityCount = Math.floor(w.entityCount);
-    if (typeof w.eventCount === "number" && Number.isFinite(w.eventCount) && w.eventCount >= 0) entry2.eventCount = Math.floor(w.eventCount);
-    worlds.push(entry2);
-  }
-  if (!worlds.length) return void 0;
-  if (!sawPrimary) {
-    worlds[0].isPrimary = true;
-    worlds[0].offsetMinutes = 0;
-  }
-  const pIdx = worlds.findIndex((w) => w.isPrimary);
-  if (pIdx > 0) {
-    const [p] = worlds.splice(pIdx, 1);
-    worlds.unshift(p);
-  }
-  const validWorldKeys = new Set(worlds.map((w) => w.worldKey));
-  const primaryKey = worlds[0].worldKey;
-  const links = [];
-  const seenLinkIds = /* @__PURE__ */ new Set();
-  if (Array.isArray(obj.links)) {
-    for (let i = 0; i < obj.links.length; i++) {
-      const item3 = obj.links[i];
-      if (!item3 || typeof item3 !== "object") continue;
-      const l = item3;
-      if (!LINK_KINDS.has(l.kind)) continue;
-      if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) continue;
-      const toWorldKey = typeof l.toWorldKey === "string" ? l.toWorldKey.trim() : "";
-      if (!toWorldKey || !validWorldKeys.has(toWorldKey)) continue;
-      const fromCandidate = typeof l.fromWorldKey === "string" && l.fromWorldKey.trim() ? l.fromWorldKey.trim() : primaryKey;
-      const fromWorldKey = validWorldKeys.has(fromCandidate) ? fromCandidate : primaryKey;
-      let id2 = typeof l.id === "string" && l.id.trim() ? l.id.trim() : `link_${i + 1}`;
-      if (seenLinkIds.has(id2)) id2 = `${id2}_${i + 1}`;
-      seenLinkIds.add(id2);
-      const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
-      const cleaned = {
-        id: id2,
-        kind: l.kind,
-        fromWorldKey,
-        toWorldKey,
-        timing: timing2,
-        atTick: Math.round(l.atTick)
-      };
-      if (typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0) {
-        cleaned.omenSpanMinutes = Math.round(l.omenSpanMinutes);
-      }
-      if (typeof l.title === "string" && l.title.trim()) cleaned.title = l.title.trim();
-      if (typeof l.description === "string" && l.description.trim()) cleaned.description = l.description.trim();
-      if (typeof l.eventId === "string" && l.eventId.trim()) cleaned.eventId = l.eventId.trim();
-      if (typeof l.omenEventId === "string" && l.omenEventId.trim()) cleaned.omenEventId = l.omenEventId.trim();
-      if (Array.isArray(l.anchors)) {
-        const anchors = [];
-        for (const a of l.anchors) {
-          if (!a || typeof a !== "object") continue;
-          const ao = a;
-          if (typeof ao.entityId !== "string" || !ao.entityId.trim()) continue;
-          const wk = typeof ao.worldKey === "string" && validWorldKeys.has(ao.worldKey.trim()) ? ao.worldKey.trim() : worldKeyOfId(ao.entityId.trim());
-          anchors.push({
-            worldKey: wk,
-            entityId: ao.entityId.trim(),
-            ...typeof ao.label === "string" && ao.label.trim() ? { label: ao.label.trim() } : {}
-          });
-        }
-        if (anchors.length) cleaned.anchors = anchors;
-      }
-      links.push(cleaned);
-    }
-  }
-  let splitEvents;
-  if (obj.splitEvents && typeof obj.splitEvents === "object" && !Array.isArray(obj.splitEvents)) {
-    const entries = [];
-    for (const [k, v] of Object.entries(obj.splitEvents)) {
-      if (validWorldKeys.has(k) && typeof v === "string" && v.trim()) {
-        entries.push([k, v.trim()]);
-      }
-    }
-    if (entries.length) splitEvents = Object.fromEntries(entries);
-  }
-  const result = {
-    version: 1,
-    worlds,
-    links
-  };
-  if (splitEvents) result.splitEvents = splitEvents;
-  if (typeof obj.wovenAtTick === "number" && Number.isFinite(obj.wovenAtTick)) {
-    result.wovenAtTick = Math.round(obj.wovenAtTick);
-  }
-  if (typeof obj.midGameMerged === "boolean") {
-    result.midGameMerged = obj.midGameMerged;
-  }
-  return result;
-}
-function cleanSlug(raw2, fallback2) {
-  const s = String(raw2 || "").toLowerCase().replace(/[^a-z0-9_.-]/g, "_").replace(/_+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "");
-  return s || fallback2;
-}
-function shiftPackTime(t2, offsetMinutes) {
-  if (!offsetMinutes) return { day: t2.day, minute: t2.minute };
-  return fromTick(toTick(t2) + offsetMinutes);
-}
-function shiftPackWhen(w, offsetMinutes) {
-  if (w.precision === "unknown" || !w.earliest || !w.latest) {
-    return {
-      earliest: w.earliest ? shiftPackTime(w.earliest, offsetMinutes) : null,
-      latest: w.latest ? shiftPackTime(w.latest, offsetMinutes) : null,
-      precision: w.precision,
-      label: w.label,
-      basis: w.basis,
-      notes: w.notes
-    };
-  }
-  const earliest = shiftPackTime(w.earliest, offsetMinutes);
-  const latest2 = shiftPackTime(w.latest, offsetMinutes);
-  let precision2 = w.precision;
-  if (precision2 === "day" && (earliest.day !== latest2.day || earliest.minute !== 0 || latest2.minute !== 1439)) {
-    precision2 = "range";
-  }
-  return {
-    earliest,
-    latest: latest2,
-    precision: precision2,
-    label: w.label,
-    basis: w.basis,
-    notes: w.notes
-  };
-}
-function remapVisibility2(v, mapEntityId2) {
-  if (!v) return void 0;
-  return {
-    mode: v.mode,
-    knower_ids: uniq(v.knower_ids.map(mapEntityId2))
-  };
-}
-function remapFactValueByType(valueType, val, mapEntityId2) {
-  if (valueType === "entity_ref") {
-    return typeof val === "string" ? mapEntityId2(val) : val;
-  }
-  if (valueType === "entity_set") {
-    if (Array.isArray(val)) return uniq(val.map((x) => typeof x === "string" ? mapEntityId2(x) : x));
-    return typeof val === "string" ? mapEntityId2(val) : val;
-  }
-  return Array.isArray(val) ? [...val] : val;
-}
-function remapEventSummary(ev, mapEntityId2) {
-  const rawSummary = ev.summary;
-  const structured = ev.sections && typeof ev.sections === "object" ? ev.sections : rawSummary && typeof rawSummary === "object" ? rawSummary : null;
-  if (!structured) {
-    return typeof ev.summary === "string" ? ev.summary : "";
-  }
-  const out = {};
-  if (structured.background !== void 0) out.background = structured.background;
-  if (structured.trigger !== void 0) out.trigger = structured.trigger;
-  if (structured.motives !== void 0) {
-    out.motives = structured.motives.map((m) => ({
-      who: m.who,
-      entity_ids: m.entity_ids.map(mapEntityId2),
-      motive: m.motive
-    }));
-  }
-  if (structured.course !== void 0) out.course = structured.course;
-  if (structured.result !== void 0) out.result = structured.result;
-  if (structured.aftermath !== void 0) out.aftermath = structured.aftermath;
-  if (structured.impact !== void 0) out.impact = structured.impact;
-  if (structured.note !== void 0) out.note = structured.note;
-  return out;
-}
-function originToLocalString(origin, atMinute) {
-  if (!origin) return null;
-  const yStr = origin.y < 0 ? `-${String(-origin.y).padStart(4, "0")}` : String(origin.y).padStart(4, "0");
-  const candidate2 = `${yStr}-${pad2(origin.m)}-${pad2(origin.d)} 00:00`;
-  return parseLocal(candidate2, atMinute) !== null ? candidate2 : null;
-}
-function hasRealCombat(pack2) {
-  return Boolean(pack2.combat && pack2.combat.none === void 0 && (pack2.combat.basis || pack2.combat.nodes?.length));
-}
-function defaultLinkTitle(kind, fromLabel, toLabel, zh) {
-  if (zh) {
-    if (kind === "full_merge") return `${fromLabel}\u4E0E${toLabel}\u5168\u9762\u5408\u6D41`;
-    if (kind === "bridge_portal") return `\u901A\u5F80${toLabel}\u7684\u8DE8\u754C\u901A\u9053\u5F00\u542F`;
-    return `\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u5F02\u8C61\u6E17\u900F`;
-  }
-  if (kind === "full_merge") return `Full convergence of ${fromLabel} and ${toLabel}`;
-  if (kind === "bridge_portal") return `Bridge portal opens to ${toLabel}`;
-  return `High-tier leak from ${toLabel}`;
-}
-function defaultLinkSummary(kind, fromLabel, toLabel, description, zh) {
-  const extra = description?.trim() ? zh ? ` ${description.trim()}` : ` ${description.trim()}` : "";
-  if (zh) {
-    if (kind === "full_merge") {
-      return {
-        trigger: `${fromLabel}\u4E0E${toLabel}\u7684\u65F6\u7A7A\u8FB9\u754C\u5230\u8FBE\u4E34\u754C\u70B9\u3002`,
-        course: `\u4E24\u65B9\u4E16\u754C\u7684\u5730\u7406\u3001\u4EBA\u7269\u4E0E\u6CD5\u5219\u53D1\u751F\u5168\u9762\u5408\u6D41\uFF0C\u539F\u672C\u5404\u81EA\u72EC\u7ACB\u7684\u5386\u53F2\u4ECE\u6B64\u5171\u4EAB\u540C\u4E00\u6761\u4E3B\u5E72\u3002${extra}`.trim(),
-        result: `${fromLabel}\u4E0E${toLabel}\u5B8C\u6210\u5408\u6D41\uFF0C\u8DE8\u754C\u5F80\u6765\u4E0E\u56E0\u679C\u76F8\u4E92\u4EA4\u7EC7\u3002`
-      };
-    }
-    if (kind === "bridge_portal") {
-      return {
-        trigger: `${fromLabel}\u4E0E${toLabel}\u4E4B\u95F4\u51FA\u73B0\u53EF\u901A\u884C\u7684\u754C\u57DF\u8282\u70B9\u3002`,
-        course: `\u4E00\u6761\u7A33\u5B9A\u7684\u8DE8\u754C\u901A\u9053\u5728\u4E24\u65B9\u4E16\u754C\u95F4\u67B6\u8BBE\u6210\u5F62\uFF0C\u53CC\u65B9\u4EBA\u7269\u4E0E\u60C5\u62A5\u53EF\u7ECF\u6B64\u5F80\u6765\u3002${extra}`.trim(),
-        result: `${fromLabel}\u4E0E${toLabel}\u5EFA\u7ACB\u8D77\u8DE8\u754C\u901A\u9053\uFF0C\u53CC\u65B9\u4E16\u754C\u4ECD\u4FDD\u6709\u5404\u81EA\u672C\u571F\u79E9\u5E8F\u3002`
-      };
-    }
-    return {
-      trigger: `${toLabel}\u7684\u9AD8\u4F4D\u529B\u91CF\u6CE2\u52A8\u7A7F\u900F\u4E86\u4E16\u754C\u5C4F\u969C\u3002`,
-      course: `\u5C11\u91CF\u9AD8\u9636\u5F02\u5E38\u73B0\u8C61\u3001\u7269\u4EF6\u6216\u4FE1\u606F\u4ECE${toLabel}\u6E17\u6F0F\u81F3${fromLabel}\uFF0C\u672A\u5F15\u53D1\u5168\u9762\u516C\u5F00\u5408\u6D41\u3002${extra}`.trim(),
-      result: `${fromLabel}\u51FA\u73B0\u6765\u81EA${toLabel}\u7684\u9AD8\u9636\u6E17\u900F\u75D5\u8FF9\uFF0C\u5C40\u90E8\u77E5\u60C5\u8005\u5F00\u59CB\u5BDF\u89C9\u5F02\u6837\u3002`
-    };
-  }
-  if (kind === "full_merge") {
-    return {
-      trigger: `The boundary between ${fromLabel} and ${toLabel} reaches its convergence threshold.`,
-      course: `Both worlds merge into one shared timeline, linking their places, people, and laws.${extra}`.trim(),
-      result: `${fromLabel} and ${toLabel} now run along a single combined worldline.`
-    };
-  }
-  if (kind === "bridge_portal") {
-    return {
-      trigger: `A navigable dimensional junction stabilizes between ${fromLabel} and ${toLabel}.`,
-      course: `A bridge portal connects ${fromLabel} and ${toLabel}, allowing crossing while each world keeps its local realm.${extra}`.trim(),
-      result: `Travel and contact between ${fromLabel} and ${toLabel} become possible through the portal.`
-    };
-  }
-  return {
-    trigger: `High-tier ripples from ${toLabel} bleed across the barrier into ${fromLabel}.`,
-    course: `Isolated high-tier anomalies, artifacts, or echoes leak from ${toLabel} into ${fromLabel} without a full merge.${extra}`.trim(),
-    result: `Subtle cross-world traces from ${toLabel} take root in ${fromLabel}.`
-  };
-}
-function weaveWorldPacks(inputs, links = [], opts) {
-  const err = (path2, message) => ({
-    ok: false,
-    errors: [{ level: "error", path: path2, message }],
-    warnings: []
-  });
-  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > MAX_CONVERGENCE_WORLDS) {
-    return err("/worlds", `Expected 1 to ${MAX_CONVERGENCE_WORLDS} worlds, received ${Array.isArray(inputs) ? inputs.length : 0}`);
-  }
-  for (let i = 0; i < inputs.length; i++) {
-    if (!inputs[i] || !inputs[i].pack || typeof inputs[i].pack !== "object") {
-      return err(`/worlds/${i}/pack`, "Missing pack object");
-    }
-  }
-  const primaries = inputs.filter((w) => w.isPrimary);
-  if (primaries.length !== 1) {
-    return err("/worlds", `Expected exactly 1 primary world (isPrimary: true), found ${primaries.length}`);
-  }
-  const orderedInputs = [
-    primaries[0],
-    ...inputs.filter((w) => !w.isPrimary)
-  ];
-  const usedWorldKeys = /* @__PURE__ */ new Set();
-  const resolvedWorlds = [];
-  const primaryPack = orderedInputs[0].pack;
-  const zh = /^zh/i.test(primaryPack.language || "zh-CN");
-  const seenHashes = /* @__PURE__ */ new Set();
-  const seenSourcePackIds = /* @__PURE__ */ new Set();
-  const seenNormLabels = /* @__PURE__ */ new Map();
-  const isMergedPackId = (pid) => pid.includes("__conv_");
-  if (opts?.existingWorlds?.length) {
-    for (const ew of opts.existingWorlds) {
-      if (!ew) continue;
-      const h = typeof ew.packHash === "string" ? ew.packHash.trim() : "";
-      if (h) seenHashes.add(h);
-      const pid = typeof ew.packId === "string" ? ew.packId.trim().toLowerCase() : "";
-      if (pid && !isMergedPackId(pid)) seenSourcePackIds.add(pid);
-      const nl = normalizeWorldTitle(ew.label || "");
-      if (nl && !seenNormLabels.has(nl)) seenNormLabels.set(nl, ew.label || ew.worldKey);
-    }
-  }
-  for (let i = 0; i < orderedInputs.length; i++) {
-    const inp = orderedInputs[i];
-    const isPrimary = i === 0;
-    const rawKey = typeof inp.worldKey === "string" ? inp.worldKey.trim() : "";
-    let worldKey;
-    if (isPrimary) {
-      if (!rawKey) {
-        worldKey = "main";
-      } else {
-        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_PRIMARY_KEYS.has(rawKey)) {
-          return err(`/worlds/${i}/worldKey`, `Invalid primary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "conv" or "cross"`);
-        }
-        worldKey = rawKey;
-      }
-    } else {
-      if (rawKey) {
-        if (!WORLD_KEY_RE.test(rawKey) || RESERVED_SECONDARY_KEYS.has(rawKey)) {
-          return err(`/worlds/${i}/worldKey`, `Invalid secondary worldKey "${rawKey}": must match ^[a-z0-9]{2,12}$ and not be "main", "conv" or "cross"`);
-        }
-        worldKey = rawKey;
-      } else {
-        let candidate2 = normalizeWorldKey(inp.pack.pack_id || inp.label || "", i + 1);
-        let suffix = i + 1;
-        while (usedWorldKeys.has(candidate2)) {
-          suffix++;
-          candidate2 = normalizeWorldKey(`w${suffix}`, suffix);
-        }
-        worldKey = candidate2;
-      }
-    }
-    if (usedWorldKeys.has(worldKey)) {
-      return err(`/worlds/${i}/worldKey`, `Duplicate worldKey "${worldKey}"`);
-    }
-    usedWorldKeys.add(worldKey);
-    const alignInput = isPrimary ? { mode: "same_origin", offsetMinutes: 0 } : inp.calendarAlign ? { ...inp.calendarAlign } : { mode: "same_origin" };
-    const offsetMinutes = isPrimary ? 0 : computeCalendarOffsetMinutes(primaryPack, inp.pack, alignInput);
-    const timeRate = typeof inp.timeRate === "number" && Number.isFinite(inp.timeRate) && inp.timeRate > 0 ? inp.timeRate : 1;
-    const colorHex = inp.colorHex && HEX_COLOR_RE.test(inp.colorHex.trim()) ? inp.colorHex.trim() : DEFAULT_WORLD_COLORS[i % DEFAULT_WORLD_COLORS.length];
-    const label4 = (inp.label || inp.pack.title || worldKey).trim();
-    const normLabel = normalizeWorldTitle(label4);
-    const packHashTrim = typeof inp.packHash === "string" ? inp.packHash.trim() : "";
-    const sourcePackId = typeof inp.pack.pack_id === "string" ? inp.pack.pack_id.trim().toLowerCase() : "";
-    if (isPrimary) {
-      if (packHashTrim) seenHashes.add(packHashTrim);
-      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
-      if (normLabel && !seenNormLabels.has(normLabel)) seenNormLabels.set(normLabel, label4);
-    } else {
-      if (packHashTrim && seenHashes.has(packHashTrim)) {
-        return err(
-          `/worlds/${i}/packHash`,
-          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u76F8\u540C\u7684\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08\u8BE5\u4E16\u754C\u5305\u5DF2\u5B58\u5728\u4E8E\u672C\u5C40\u6216\u5DF2\u9009\u69FD\u4F4D\u4E2D\uFF09\u3002` : `Duplicate world pack "${label4}": this pack is already included.`
-        );
-      }
-      if (sourcePackId && !isMergedPackId(sourcePackId) && seenSourcePackIds.has(sourcePackId)) {
-        return err(
-          `/worlds/${i}/pack`,
-          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u4E00\u4E2A\u6BCD\u4E16\u754C\u5305\u300C${label4}\u300D\uFF08pack_id \u91CD\u590D\uFF1A${inp.pack.pack_id}\uFF09\u3002` : `Duplicate world pack_id "${inp.pack.pack_id}" for "${label4}".`
-        );
-      }
-      if (normLabel && seenNormLabels.has(normLabel)) {
-        return err(
-          `/worlds/${i}/label`,
-          zh ? `\u4E0D\u80FD\u91CD\u590D\u5E76\u5165\u540C\u540D\u4E16\u754C\u300C${label4}\u300D\uFF0C\u8BF7\u79FB\u9664\u91CD\u590D\u9879\u6216\u66F4\u6362\u5176\u4ED6\u4E16\u754C\u3002` : `Duplicate world title "${label4}": remove the duplicate or choose another world.`
-        );
-      }
-      if (packHashTrim) seenHashes.add(packHashTrim);
-      if (sourcePackId && !isMergedPackId(sourcePackId)) seenSourcePackIds.add(sourcePackId);
-      if (normLabel) seenNormLabels.set(normLabel, label4);
-    }
-    const mainFrameId = isPrimary ? void 0 : `w_${worldKey}__main_frame`;
-    resolvedWorlds.push({
-      input: inp,
-      worldKey,
-      isPrimary,
-      label: label4,
-      colorHex,
-      calendarAlign: { ...alignInput, offsetMinutes },
-      offsetMinutes,
-      timeRate,
-      mainFrameId
-    });
-  }
-  const worldByKey = new Map(resolvedWorlds.map((w) => [w.worldKey, w]));
-  const primaryWorld = resolvedWorlds[0];
-  const inputLinks = Array.isArray(links) ? links : [];
-  for (let i = 0; i < inputLinks.length; i++) {
-    const l = inputLinks[i];
-    if (!l || typeof l !== "object") return err(`/links/${i}`, "Invalid convergence link entry");
-    if (!LINK_KINDS.has(l.kind)) return err(`/links/${i}/kind`, `Unknown convergence link kind "${String(l.kind)}"`);
-    if (typeof l.atTick !== "number" || !Number.isFinite(l.atTick)) {
-      return err(`/links/${i}/atTick`, "Convergence link atTick must be a finite number");
-    }
-    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
-    const toKey = l.toWorldKey?.trim() || "";
-    if (!worldByKey.has(fromKey)) return err(`/links/${i}/fromWorldKey`, `Unknown fromWorldKey "${fromKey}"`);
-    if (!worldByKey.has(toKey)) return err(`/links/${i}/toWorldKey`, `Unknown toWorldKey "${toKey}"`);
-  }
-  const combatWorlds = resolvedWorlds.filter((w) => hasRealCombat(w.input.pack));
-  const mergedHasCombat = combatWorlds.length > 0;
-  const mergedSources = [];
-  const mergedSourceIds = /* @__PURE__ */ new Set();
-  const mergedPredicates = [];
-  const mergedPredById = /* @__PURE__ */ new Map();
-  const mergedEntities = [];
-  const mergedEntityById = /* @__PURE__ */ new Map();
-  const mergedInitialFacts = [];
-  const mergedArcs = [];
-  const mergedEvents = [];
-  const mergedEventIds = /* @__PURE__ */ new Set();
-  const mergedEdges = [];
-  const mergedEdgeIds = /* @__PURE__ */ new Set();
-  const mergedRelations = [];
-  const mergedIdentityLinks = [];
-  const mergedFrames = [];
-  const mergedSandboxHints = [];
-  let sawSandbox = false;
-  const mergedCombatNodes = [];
-  const mergedCombatLinks = [];
-  const idMaps = {};
-  const allCoverageStarts = [];
-  const allCoverageEnds = [];
-  for (const w of resolvedWorlds) {
-    const pack2 = w.input.pack;
-    const wk = w.worldKey;
-    const isP = w.isPrimary;
-    const offset2 = w.offsetMinutes;
-    allCoverageStarts.push(toTick(pack2.coverage.start) + offset2);
-    allCoverageEnds.push(toTick(pack2.coverage.end) + offset2);
-    const table = {
-      entities: {},
-      events: {},
-      predicates: {},
-      sources: {},
-      arcs: {},
-      frames: {},
-      combatNodes: {},
-      abilities: {}
-    };
-    const mapSourceId = (id2) => {
-      if (isP) return id2;
-      if (!table.sources[id2]) table.sources[id2] = prefixId(wk, id2, false);
-      return table.sources[id2];
-    };
-    const mapEntityId2 = (id2) => {
-      if (isP) return id2;
-      if (!table.entities[id2]) table.entities[id2] = prefixId(wk, id2, false);
-      return table.entities[id2];
-    };
-    const mapEventId = (id2) => {
-      if (isP) return id2;
-      if (!table.events[id2]) table.events[id2] = prefixId(wk, id2, false);
-      return table.events[id2];
-    };
-    const mapArcId = (id2) => {
-      if (isP) return id2;
-      if (!table.arcs[id2]) table.arcs[id2] = prefixId(wk, id2, false);
-      return table.arcs[id2];
-    };
-    const mapFrameId = (id2) => {
-      if (isP) return id2;
-      if (id2 === MAIN_FRAME) return w.mainFrameId;
-      if (!table.frames[id2]) table.frames[id2] = prefixId(wk, id2, false);
-      return table.frames[id2];
-    };
-    const mapCombatNodeId = (id2) => {
-      if (isP) return id2;
-      if (!table.combatNodes[id2]) table.combatNodes[id2] = prefixId(wk, id2, false);
-      return table.combatNodes[id2];
-    };
-    const mapAbilityId = (id2) => {
-      if (isP) return id2;
-      if (!table.abilities[id2]) table.abilities[id2] = prefixId(wk, id2, false);
-      return table.abilities[id2];
-    };
-    const secCombatNodeIds = new Set((pack2.combat?.nodes || []).map((n) => n.id));
-    const secAbilityIds = new Set(packAbilities(pack2).map((x) => x.ability.id));
-    const secFightingIds = new Set(packSetting(pack2).filter((x) => x.fighting).map((x) => x.owner));
-    const secEntityIdSet = new Set(pack2.entities.map((e) => e.id));
-    const mapCombatRef = (id2) => {
-      if (isP) return id2;
-      if (secCombatNodeIds.has(id2)) return mapCombatNodeId(id2);
-      if (secAbilityIds.has(id2)) return mapAbilityId(id2);
-      if (secFightingIds.has(id2)) return mapEntityId2(id2);
-      return mapCombatNodeId(id2);
-    };
-    for (const s of pack2.sources) {
-      const nid = mapSourceId(s.id);
-      if (!mergedSourceIds.has(nid)) {
-        mergedSourceIds.add(nid);
-        mergedSources.push({
-          id: nid,
-          title: s.title,
-          locator: s.locator,
-          kind: s.kind,
-          notes: s.notes
-        });
-      }
-    }
-    const predTypeByOrig = /* @__PURE__ */ new Map();
-    for (const p of pack2.predicates) {
-      predTypeByOrig.set(p.id, p.value_type);
-      const remappedAllowed = p.allowed_values ? p.allowed_values.map((v) => remapFactValueByType(p.value_type, v, mapEntityId2)) : void 0;
-      const existing = mergedPredById.get(p.id);
-      if (!existing) {
-        const cloned = {
-          id: p.id,
-          description: p.description,
-          value_type: p.value_type,
-          ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
-        };
-        mergedPredicates.push(cloned);
-        mergedPredById.set(cloned.id, cloned);
-        if (!isP) table.predicates[p.id] = p.id;
-      } else {
-        const sameType = existing.value_type === p.value_type;
-        const bothUnrestricted = !existing.allowed_values && !remappedAllowed;
-        const bothRestricted = Boolean(existing.allowed_values && remappedAllowed);
-        if (sameType && (bothUnrestricted || bothRestricted)) {
-          if (bothRestricted) {
-            const combined = [...existing.allowed_values];
-            for (const v of remappedAllowed) {
-              if (!combined.some((x) => valuesEqual(x, v))) combined.push(v);
-            }
-            existing.allowed_values = combined;
-          }
-          if (!isP) table.predicates[p.id] = existing.id;
-        } else {
-          const nid = prefixId(wk, p.id, false);
-          const namespaced = {
-            id: nid,
-            description: p.description,
-            value_type: p.value_type,
-            ...remappedAllowed ? { allowed_values: remappedAllowed } : {}
-          };
-          mergedPredicates.push(namespaced);
-          mergedPredById.set(nid, namespaced);
-          table.predicates[p.id] = nid;
-        }
-      }
-    }
-    const mapPredId = (id2) => isP ? id2 : table.predicates[id2] ?? id2;
-    const remapFact = (f) => ({
-      entity_id: mapEntityId2(f.entity_id),
-      predicate: mapPredId(f.predicate),
-      value: remapFactValueByType(predTypeByOrig.get(f.predicate), f.value, mapEntityId2)
-    });
-    const remapOutcome = (o) => ({
-      ...o.op !== void 0 ? { op: o.op } : {},
-      entity_id: mapEntityId2(o.entity_id),
-      predicate: mapPredId(o.predicate),
-      value: remapFactValueByType(predTypeByOrig.get(o.predicate), o.value, mapEntityId2)
-    });
-    const remapUntil = (u) => {
-      if (u === "lasting") return "lasting";
-      if ("minutes" in u) return { minutes: u.minutes };
-      return { event: mapEventId(u.event) };
-    };
-    const remapEffect = (ef) => {
-      if (ef.op === "set") {
-        return {
-          op: "set",
-          fact: remapFact(ef.fact),
-          ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
-        };
-      }
-      if (ef.op === "unset") {
-        return {
-          op: "unset",
-          entity_id: mapEntityId2(ef.entity_id),
-          predicate: mapPredId(ef.predicate)
-        };
-      }
-      return {
-        op: ef.op,
-        entity_id: mapEntityId2(ef.entity_id),
-        predicate: mapPredId(ef.predicate),
-        value: remapFactValueByType(predTypeByOrig.get(ef.predicate), ef.value, mapEntityId2),
-        ...ef.until !== void 0 ? { until: remapUntil(ef.until) } : {}
-      };
-    };
-    const remapCondition = (c) => {
-      if ("all" in c) return { all: c.all.map(remapCondition) };
-      if ("any" in c) return { any: c.any.map(remapCondition) };
-      if ("not" in c) return { not: remapCondition(c.not) };
-      if ("fact" in c) return { fact: remapFact(c.fact) };
-      return { occurred: mapEventId(c.occurred) };
-    };
-    if (!isP && w.mainFrameId) {
-      const atTime = fromTick(offset2);
-      const localDate = originToLocalString(parseOriginLabel(pack2.calendar?.origin_label), atTime.minute) || originToLocalString(parseOriginLabel(primaryPack.calendar?.origin_label), atTime.minute) || "2000-01-01 00:00";
-      const frameDisplayName = (pack2.calendar?.main_frame_name || w.label || pack2.title || wk).trim();
-      const origOriginLabel = pack2.calendar?.origin_label?.trim() || "";
-      mergedFrames.push({
-        id: w.mainFrameId,
-        name: frameDisplayName,
-        description: origOriginLabel ? zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\uFF08\u539F\u7EAA\u5E74\uFF1A${origOriginLabel}\uFF09\u3002` : `Local time frame of ${w.label} (origin: ${origOriginLabel}).` : zh ? `${w.label}\u7684\u672C\u571F\u65F6\u95F4\u6846\u67B6\u3002` : `Local time frame of ${w.label}.`,
-        clock: {
-          kind: "linked",
-          at: atTime,
-          local: localDate,
-          rate: w.timeRate
-        },
-        ...pack2.calendar?.notes ? { notes: pack2.calendar.notes } : {}
-      });
-    }
-    for (const f of pack2.frames || []) {
-      const fid = isP ? f.id : mapFrameId(f.id);
-      if (f.clock.kind === "linked") {
-        const baseRate = f.clock.rate ?? 1;
-        const effectiveRate = isP ? f.clock.rate : baseRate * w.timeRate;
-        mergedFrames.push({
-          id: fid,
-          name: f.name,
-          description: f.description,
-          clock: {
-            kind: "linked",
-            at: shiftPackTime(f.clock.at, offset2),
-            local: f.clock.local,
-            ...effectiveRate !== void 0 ? { rate: effectiveRate } : {}
-          },
-          ...f.notes !== void 0 ? { notes: f.notes } : {}
-        });
-      } else {
-        mergedFrames.push({
-          id: fid,
-          name: f.name,
-          description: f.description,
-          clock: { kind: "unlinked", label: f.clock.label },
-          ...f.notes !== void 0 ? { notes: f.notes } : {}
-        });
-      }
-    }
-    const aspectOps = {
-      mapEventId,
-      mapEntityId: mapEntityId2,
-      mapSourceId,
-      mapCombatNodeId: mapCombatRef,
-      mapAbilityId,
-      ensureCombatStyleForPerson: mergedHasCombat
-    };
-    const remappedPlaceFrame = /* @__PURE__ */ new Map();
-    for (const e of pack2.entities) {
-      const eid = mapEntityId2(e.id);
-      let frameId;
-      if (e.frame_id !== void 0) {
-        frameId = mapFrameId(e.frame_id);
-      } else if (!isP && e.kind === "place" && w.mainFrameId) {
-        frameId = w.mainFrameId;
-      }
-      if (e.kind === "place" && frameId) {
-        remappedPlaceFrame.set(eid, frameId);
-      }
-      const remappedAspects = remapEntityAspects(e, aspectOps);
-      const nextEntity = {
-        id: eid,
-        name: e.name,
-        aliases: [...e.aliases],
-        kind: e.kind,
-        static_description: e.static_description,
-        source_refs: uniq(e.source_refs.map(mapSourceId)),
-        ...frameId !== void 0 ? { frame_id: frameId } : {},
-        ...remappedAspects ? { aspects: remappedAspects } : {}
-      };
-      mergedEntities.push(nextEntity);
-      mergedEntityById.set(eid, nextEntity);
-    }
-    for (const item3 of pack2.initial_state.facts) {
-      mergedInitialFacts.push({
-        fact: remapFact(item3.fact),
-        source_refs: uniq(item3.source_refs.map(mapSourceId)),
-        note: item3.note
-      });
-    }
-    for (const a of pack2.arcs) {
-      mergedArcs.push({
-        id: mapArcId(a.id),
-        title: a.title,
-        summary: a.summary,
-        event_ids: uniq(a.event_ids.map(mapEventId))
-      });
-    }
-    for (const ev of pack2.events) {
-      const evId = mapEventId(ev.id);
-      const locIds = uniq(ev.location_ids.map(mapEntityId2));
-      let frameId;
-      if (ev.frame_id !== void 0) {
-        frameId = mapFrameId(ev.frame_id);
-      } else if (!isP && w.mainFrameId) {
-        const placeFrames = uniq(locIds.map((l) => remappedPlaceFrame.get(l)).filter((x) => Boolean(x)));
-        frameId = placeFrames.length ? placeFrames[0] : w.mainFrameId;
-      }
-      const nextEv = {
-        id: evId,
-        title: ev.title,
-        summary: remapEventSummary(ev, mapEntityId2),
-        classification: ev.classification,
-        required_description: ev.required_description,
-        when: shiftPackWhen(ev.when, offset2),
-        entity_ids: uniq(ev.entity_ids.map(mapEntityId2)),
-        location_ids: locIds,
-        arc_id: ev.arc_id ? mapArcId(ev.arc_id) : null,
-        canonical_preconditions: remapCondition(ev.canonical_preconditions),
-        outcomes: ev.outcomes.map(remapOutcome),
-        canonical_effects: ev.canonical_effects.map(remapEffect),
-        visibility: remapVisibility2(ev.visibility, mapEntityId2),
-        participation: { offer: ev.participation.offer, hook: ev.participation.hook },
-        source_refs: uniq(ev.source_refs.map(mapSourceId)),
-        author_note: ev.author_note,
-        ...ev.cast !== void 0 ? {
-          cast: ev.cast.map((c) => ({
-            entity_id: mapEntityId2(c.entity_id),
-            at: shiftPackTime(c.at, offset2),
-            role: c.role
-          }))
-        } : {},
-        ...frameId !== void 0 ? { frame_id: frameId } : {},
-        ...ev.review !== void 0 ? { review: ev.review } : {}
-      };
-      mergedEvents.push(nextEv);
-      mergedEventIds.add(evId);
-    }
-    for (const ed of pack2.edges) {
-      const edId = isP ? ed.id : prefixId(wk, ed.id, false);
-      mergedEdges.push({
-        id: edId,
-        from: mapEventId(ed.from),
-        to: mapEventId(ed.to),
-        relation: ed.relation,
-        basis: ed.basis,
-        source_refs: uniq(ed.source_refs.map(mapSourceId)),
-        note: ed.note
-      });
-      mergedEdgeIds.add(edId);
-    }
-    for (const r of pack2.relations || []) {
-      mergedRelations.push({
-        people: [mapEntityId2(r.people[0]), mapEntityId2(r.people[1])],
-        stages: r.stages.map((st) => ({
-          from_event: st.from_event ? mapEventId(st.from_event) : null,
-          ...st.why !== void 0 ? { why: st.why } : {},
-          bond: st.bond,
-          views: st.views.map((v) => ({
-            who: mapEntityId2(v.who),
-            ...v.address !== void 0 ? { address: deepClone(v.address) } : {},
-            sees: v.sees
-          })),
-          ...st.together !== void 0 ? { together: st.together } : {}
-        })),
-        source_refs: uniq(r.source_refs.map(mapSourceId))
-      });
-    }
-    for (const il of pack2.identity_links || []) {
-      mergedIdentityLinks.push({
-        people: [mapEntityId2(il.people[0]), mapEntityId2(il.people[1])],
-        mode: il.mode,
-        secrecy: il.secrecy,
-        knower_ids: uniq(il.knower_ids.map(mapEntityId2)),
-        ...il.note !== void 0 ? { note: il.note } : {},
-        ...il.source_refs !== void 0 ? { source_refs: uniq(il.source_refs.map(mapSourceId)) } : {}
-      });
-    }
-    if (pack2.sandbox) {
-      sawSandbox = true;
-      for (const h of pack2.sandbox.hints) {
-        if (mergedSandboxHints.length >= MAX_SANDBOX_HINTS) break;
-        mergedSandboxHints.push({
-          kind: h.kind,
-          title: h.title,
-          text: h.text,
-          condition: h.condition,
-          keys: [...h.keys],
-          knowers: h.knowers.map((k) => !isP && secEntityIdSet.has(k) ? mapEntityId2(k).slice(0, 120) : k),
-          source_refs: uniq(h.source_refs.map(mapSourceId))
-        });
-      }
-    }
-    if (hasRealCombat(pack2)) {
-      for (const n of pack2.combat.nodes || []) {
-        const vis = remapVisibility2(n.visibility, mapEntityId2);
-        const mappedNode = {
-          id: mapCombatNodeId(n.id),
-          kind: n.kind,
-          name: n.name,
-          gist: n.gist,
-          text: n.text,
-          ...n.parts !== void 0 ? {
-            parts: n.parts.map((p) => {
-              const pVis = remapVisibility2(p.visibility, mapEntityId2);
-              return {
-                part: p.part,
-                text: p.text,
-                ...pVis ? { visibility: pVis } : {}
-              };
-            })
-          } : {},
-          ...n.who !== void 0 ? { who: uniq(n.who.map(mapEntityId2)) } : {},
-          ...n.event_id !== void 0 ? { event_id: mapEventId(n.event_id) } : {},
-          ...n.hours !== void 0 ? { hours: { from: n.hours.from, to: n.hours.to } } : {},
-          ...n.frequency !== void 0 ? { frequency: n.frequency } : {},
-          ...vis ? { visibility: vis } : {},
-          source_refs: uniq(n.source_refs.map(mapSourceId)),
-          ...n.generated !== void 0 ? { generated: n.generated } : {}
-        };
-        mergedCombatNodes.push(mappedNode);
-      }
-      for (const cl of pack2.combat.links || []) {
-        const mappedLink = {
-          from: mapCombatRef(cl.from),
-          to: mapCombatRef(cl.to),
-          label: cl.label
-        };
-        mergedCombatLinks.push(mappedLink);
-      }
-    }
-    if (!isP) {
-      idMaps[wk] = table;
-    }
-  }
-  const splitWorlds = resolvedWorlds.filter(
-    (w) => typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick)
-  );
-  const needSynthTopology = inputLinks.length > 0 || splitWorlds.length > 0;
-  const ensureSynthSource = () => {
-    if (!mergedSourceIds.has(SYNTH_SOURCE_ID)) {
-      mergedSourceIds.add(SYNTH_SOURCE_ID);
-      mergedSources.push({
-        id: SYNTH_SOURCE_ID,
-        title: zh ? "\u591A\u4E16\u754C\u5408\u6210\u62D3\u6251" : "Multi-world convergence topology",
-        locator: "world-convergence",
-        kind: "editorial",
-        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u786E\u5B9A\u6027\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u6765\u6E90\u3002" : "Deterministically generated cross-world topology source."
-      });
-    }
-  };
-  const ensureSynthNexus = () => {
-    ensureSynthSource();
-    if (!mergedEntityById.has(SYNTH_NEXUS_ID)) {
-      const nexus = {
-        id: SYNTH_NEXUS_ID,
-        name: zh ? "\u8DE8\u754C\u6C47\u6D41\u67A2\u7EBD" : "Convergence Nexus",
-        aliases: [],
-        kind: "world",
-        static_description: zh ? "\u591A\u4E16\u754C\u4EA4\u6C47\u3001\u8DE8\u754C\u901A\u9053\u4E0E\u9AD8\u9636\u6E17\u900F\u7684\u62D3\u6251\u951A\u70B9\u3002" : "Topological anchor for multi-world junctions, portals, and leaks.",
-        source_refs: [SYNTH_SOURCE_ID]
-      };
-      mergedEntities.push(nexus);
-      mergedEntityById.set(SYNTH_NEXUS_ID, nexus);
-    }
-  };
-  const ensureSynthPredicate = () => {
-    if (!mergedPredById.has(SYNTH_CONVERGED_PRED)) {
-      const pred = {
-        id: SYNTH_CONVERGED_PRED,
-        description: zh ? "\u8DE8\u754C\u4EA4\u6C47\u8282\u70B9\u662F\u5426\u5DF2\u89E6\u53D1\u3002" : "Whether a cross-world convergence junction has activated.",
-        value_type: "boolean"
-      };
-      mergedPredicates.push(pred);
-      mergedPredById.set(SYNTH_CONVERGED_PRED, pred);
-    }
-  };
-  if (needSynthTopology) {
-    ensureSynthNexus();
-  }
-  const usedTitles = new Set(mergedEvents.map((e) => e.title.trim().toLowerCase()));
-  const uniqueTitle = (base2) => {
-    let candidate2 = base2.trim() || (zh ? "\u8DE8\u754C\u4EA4\u6C47" : "Convergence");
-    let n = 2;
-    while (usedTitles.has(candidate2.toLowerCase())) {
-      candidate2 = `${base2.trim()} #${n++}`;
-    }
-    usedTitles.add(candidate2.toLowerCase());
-    return candidate2;
-  };
-  const uniqueEventId = (base2) => {
-    let candidate2 = base2;
-    let n = 2;
-    while (mergedEventIds.has(candidate2)) {
-      candidate2 = `${base2}_${n++}`;
-    }
-    mergedEventIds.add(candidate2);
-    return candidate2;
-  };
-  const uniqueEdgeId = (base2) => {
-    let candidate2 = base2;
-    let n = 2;
-    while (mergedEdgeIds.has(candidate2)) {
-      candidate2 = `${base2}_${n++}`;
-    }
-    mergedEdgeIds.add(candidate2);
-    return candidate2;
-  };
-  const resolveAnchorEntity = (a) => {
-    if (mergedEntityById.has(a.entityId)) return a.entityId;
-    const w = worldByKey.get(a.worldKey);
-    if (w && !w.isPrimary) {
-      const prefixed = prefixId(w.worldKey, a.entityId, false);
-      if (mergedEntityById.has(prefixed)) return prefixed;
-    }
-    return null;
-  };
-  const configLinks = [];
-  const usedCleanLinkIds = /* @__PURE__ */ new Set();
-  for (let i = 0; i < inputLinks.length; i++) {
-    const l = inputLinks[i];
-    const fromKey = l.fromWorldKey?.trim() || primaryWorld.worldKey;
-    const toKey = l.toWorldKey.trim();
-    const fromWorld = worldByKey.get(fromKey);
-    const toWorld = worldByKey.get(toKey);
-    const timing2 = TIMINGS.has(l.timing) ? l.timing : "present";
-    const atTick = Math.round(l.atTick);
-    let cleanId = cleanSlug(l.id, `l${i + 1}`);
-    if (usedCleanLinkIds.has(cleanId)) {
-      cleanId = `${cleanId}_${i + 1}`;
-    }
-    usedCleanLinkIds.add(cleanId);
-    const resolvedAnchors = [];
-    const anchorEntityIds = [];
-    const anchorPlaceIds = [];
-    for (const a of l.anchors || []) {
-      const rid = resolveAnchorEntity(a);
-      if (!rid) continue;
-      resolvedAnchors.push({ worldKey: a.worldKey, entityId: rid, ...a.label ? { label: a.label } : {} });
-      anchorEntityIds.push(rid);
-      if (mergedEntityById.get(rid)?.kind === "place") anchorPlaceIds.push(rid);
-    }
-    const baseTitle2 = l.title?.trim() || defaultLinkTitle(l.kind, fromWorld.label, toWorld.label, zh);
-    const linkTitle = uniqueTitle(baseTitle2);
-    const linkEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}link_${cleanId}`);
-    const cls = l.kind === "full_merge" ? "HARD" : l.kind === "bridge_portal" ? timing2 === "past" || timing2 === "present" ? "HARD" : "SOFT" : "SOFT";
-    let omenEventId;
-    const omenSpan = typeof l.omenSpanMinutes === "number" && Number.isFinite(l.omenSpanMinutes) && l.omenSpanMinutes > 0 ? Math.max(1, Math.round(l.omenSpanMinutes)) : 0;
-    if (omenSpan > 0) {
-      omenEventId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}omen_${cleanId}`);
-      const omenLo = atTick - omenSpan;
-      const omenHi = atTick;
-      const omenTitle = uniqueTitle(zh ? `${baseTitle2}\uFF08\u524D\u5146\uFF09` : `${baseTitle2} (Omen)`);
-      const omenEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
-      const omenLocations = uniq(anchorPlaceIds);
-      const omenSummary = zh ? {
-        trigger: `${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u754C\u57DF\u5C4F\u969C\u5F00\u59CB\u51FA\u73B0\u5F02\u52A8\u3002`,
-        course: `\u5728\u6B63\u5F0F\u4EA4\u6C47\u4E4B\u524D\uFF0C\u4E24\u65B9\u4E16\u754C\u4EA4\u754C\u5904\u6301\u7EED\u51FA\u73B0\u5F02\u5E38\u6CE2\u52A8\u4E0E\u524D\u5146\u666F\u8C61\uFF0C\u654F\u611F\u8005\u5DF2\u9690\u7EA6\u5BDF\u89C9\u3002`,
-        result: `\u5F02\u8C61\u9010\u6B65\u51DD\u805A\uFF0C\u6307\u5411\u5373\u5C06\u5230\u6765\u7684\u300C${linkTitle}\u300D\u3002`
-      } : {
-        trigger: `Dimensional stress builds between ${fromWorld.label} and ${toWorld.label}.`,
-        course: `Anomalies and early omens ripple across the boundary prior to "${linkTitle}".`,
-        result: `The signs converge toward the imminent junction.`
-      };
-      mergedEvents.push({
-        id: omenEventId,
-        title: omenTitle,
-        summary: omenSummary,
-        classification: "SOFT",
-        required_description: null,
-        when: {
-          earliest: fromTick(omenLo),
-          latest: fromTick(omenHi),
-          precision: "range",
-          label: zh ? `${baseTitle2}\u524D\u5146\u671F` : `Omen window before ${baseTitle2}`,
-          basis: "editorial",
-          notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u5F81\u5146\u7A97\u53E3\u3002" : "Omen window generated by world-convergence weaver."
-        },
-        entity_ids: omenEntities,
-        location_ids: omenLocations,
-        arc_id: null,
-        canonical_preconditions: { all: [] },
-        outcomes: [],
-        canonical_effects: [],
-        visibility: { mode: "public", knower_ids: [] },
-        participation: {
-          offer: "when_relevant",
-          hook: zh ? `\u7559\u610F${fromWorld.label}\u4E0E${toWorld.label}\u4E4B\u95F4\u7684\u5F02\u8C61\u524D\u5146\u3002` : `Notice the early omens between ${fromWorld.label} and ${toWorld.label}.`
-        },
-        source_refs: [SYNTH_SOURCE_ID],
-        author_note: `convergence:omen:${l.kind}:${fromKey}->${toKey}`,
-        ...mergedFrames.length > 0 && omenLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
-      });
-      const edgeId = uniqueEdgeId(`${CONVERGENCE_SYNTH_PREFIX}edge_omen_${cleanId}`);
-      mergedEdges.push({
-        id: edgeId,
-        from: omenEventId,
-        to: linkEventId,
-        relation: "precedes",
-        basis: "editorial",
-        source_refs: [SYNTH_SOURCE_ID],
-        note: zh ? `\u524D\u5146\u7A97\u53E3\u9884\u793A\u5E76\u5BFC\u5F15\u300C${linkTitle}\u300D\u3002` : `Omen window precedes and foreshadows "${linkTitle}".`
-      });
-    }
-    const linkEntities = uniq([SYNTH_NEXUS_ID, ...anchorEntityIds]);
-    const linkLocations = uniq(anchorPlaceIds);
-    const linkOutcomes = [];
-    const linkEffects = [];
-    let requiredDesc = null;
-    if (cls === "HARD") {
-      ensureSynthPredicate();
-      linkOutcomes.push({ entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true });
-      linkEffects.push({
-        op: "set",
-        fact: { entity_id: SYNTH_NEXUS_ID, predicate: SYNTH_CONVERGED_PRED, value: true },
-        until: "lasting"
-      });
-      requiredDesc = zh ? `${linkTitle}\uFF08${fromWorld.label} \xD7 ${toWorld.label}\uFF09\u5728\u6B64\u523B\u6210\u4E3A\u65E2\u5B9A\u8DE8\u754C\u4E8B\u5B9E\u3002` : `${linkTitle} (${fromWorld.label} x ${toWorld.label}) activates as a fixed cross-world junction.`;
-    }
-    mergedEvents.push({
-      id: linkEventId,
-      title: linkTitle,
-      summary: defaultLinkSummary(l.kind, fromWorld.label, toWorld.label, l.description, zh),
-      classification: cls,
-      required_description: requiredDesc,
-      when: {
-        earliest: fromTick(atTick),
-        latest: fromTick(atTick),
-        precision: "minute",
-        label: linkTitle,
-        basis: "editorial",
-        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u8DE8\u754C\u8282\u70B9\u3002" : "Cross-world junction generated by world-convergence weaver."
-      },
-      entity_ids: linkEntities,
-      location_ids: linkLocations,
-      arc_id: null,
-      canonical_preconditions: { all: [] },
-      outcomes: linkOutcomes,
-      canonical_effects: linkEffects,
-      visibility: { mode: "public", knower_ids: [] },
-      participation: {
-        offer: "when_relevant",
-        hook: zh ? `\u4EB2\u5386\u6216\u5E94\u5BF9\u300C${linkTitle}\u300D\u3002` : `Witness or respond to "${linkTitle}".`
-      },
-      source_refs: [SYNTH_SOURCE_ID],
-      author_note: `convergence:link:${l.kind}:${timing2}:${fromKey}->${toKey}`,
-      ...mergedFrames.length > 0 && linkLocations.length > 0 ? { frame_id: MAIN_FRAME } : {}
-    });
-    configLinks.push({
-      id: l.id?.trim() || cleanId,
-      kind: l.kind,
-      fromWorldKey: fromKey,
-      toWorldKey: toKey,
-      timing: timing2,
-      atTick,
-      ...omenSpan > 0 ? { omenSpanMinutes: omenSpan } : {},
-      title: linkTitle,
-      ...l.description?.trim() ? { description: l.description.trim() } : {},
-      ...resolvedAnchors.length ? { anchors: resolvedAnchors } : {},
-      eventId: linkEventId,
-      ...omenEventId ? { omenEventId } : {}
-    });
-  }
-  const splitEvents = {};
-  for (const w of splitWorlds) {
-    const atTick = Math.round(w.input.splitAtTick);
-    const splitId = uniqueEventId(`${CONVERGENCE_SYNTH_PREFIX}split_${w.worldKey}`);
-    const splitTitle = uniqueTitle(zh ? `${w.label}\u4E16\u754C\u5206\u53C9\u5206\u79BB` : `${w.label} world split`);
-    mergedEvents.push({
-      id: splitId,
-      title: splitTitle,
-      summary: zh ? {
-        trigger: `${w.label}\u4E0E\u4E3B\u5E72\u4E4B\u95F4\u7684\u8DE8\u754C\u8FDE\u63A5\u5F00\u59CB\u677E\u52A8\u6536\u7F29\u3002`,
-        course: `${w.label}\u7684\u65F6\u7A7A\u8F68\u8FF9\u5728\u6B64\u523B\u4E0E\u5171\u4EAB\u4E3B\u5E72\u5206\u53C9\uFF0C\u5404\u81EA\u6062\u590D\u76F8\u5BF9\u72EC\u7ACB\u6F14\u8FDB\u3002`,
-        result: `${w.label}\u5F62\u6210\u72EC\u7ACB\u5206\u53C9\u70B9\uFF0C\u65E2\u6709\u8DE8\u754C\u5F71\u54CD\u4ECD\u4FDD\u7559\u5728\u53CC\u65B9\u5386\u53F2\u4E2D\u3002`
-      } : {
-        trigger: `The cross-world bond holding ${w.label} to the shared trunk weakens.`,
-        course: `${w.label} diverges from the combined timeline at this junction.`,
-        result: `${w.label} branches onto its own path while prior cross-world consequences remain.`
-      },
-      classification: "SOFT",
-      required_description: null,
-      when: {
-        earliest: fromTick(atTick),
-        latest: fromTick(atTick),
-        precision: "minute",
-        label: splitTitle,
-        basis: "editorial",
-        notes: zh ? "\u7531\u591A\u4E16\u754C\u5408\u6210\u7F16\u7EC7\u5668\u751F\u6210\u7684\u4E16\u754C\u5206\u53C9\u70B9\u3002" : "World split point generated by world-convergence weaver."
-      },
-      entity_ids: [SYNTH_NEXUS_ID],
-      location_ids: [],
-      arc_id: null,
-      canonical_preconditions: { all: [] },
-      outcomes: [],
-      canonical_effects: [],
-      visibility: { mode: "public", knower_ids: [] },
-      participation: {
-        offer: "when_relevant",
-        hook: zh ? `\u5728${w.label}\u5206\u53C9\u5206\u79BB\u524D\u505A\u51FA\u6289\u62E9\u3002` : `Act before ${w.label} splits away.`
-      },
-      source_refs: [SYNTH_SOURCE_ID],
-      author_note: `convergence:split:${w.worldKey}`
-    });
-    splitEvents[w.worldKey] = splitId;
-  }
-  let minEventLo = Infinity;
-  let maxEventHi = -Infinity;
-  for (const ev of mergedEvents) {
-    if (ev.when.earliest && ev.when.latest) {
-      const lo = toTick(ev.when.earliest);
-      const hi = toTick(ev.when.latest);
-      if (lo < minEventLo) minEventLo = lo;
-      if (hi > maxEventHi) maxEventHi = hi;
-    }
-  }
-  const covStartTick = Math.min(
-    ...allCoverageStarts,
-    ...Number.isFinite(minEventLo) ? [minEventLo - 1] : []
-  );
-  const covEndTick = Math.max(
-    ...allCoverageEnds,
-    ...Number.isFinite(maxEventHi) ? [maxEventHi] : [],
-    covStartTick
-  );
-  const unifiedStart = fromTick(covStartTick);
-  const unifiedEnd = fromTick(covEndTick);
-  let mergedCombat;
-  if (!mergedHasCombat) {
-    const reasons = uniq(resolvedWorlds.map((w) => w.input.pack.combat?.none?.trim()).filter((x) => Boolean(x)));
-    mergedCombat = {
-      none: reasons.join(" / ") || (zh ? "\u672C\u4E16\u754C\u5408\u96C6\u65E0\u9700\u8981\u88C1\u5B9A\u7684\u6218\u6597\u3002" : "No combat requiring adjudication in this woven pack.")
-    };
-  } else {
-    const basisList = uniq(
-      combatWorlds.map((w) => {
-        const b = w.input.pack.combat.basis?.trim() || "";
-        return combatWorlds.length > 1 && b ? `[${w.label}] ${b}` : b;
-      }).filter(Boolean)
-    );
-    mergedCombat = {
-      basis: basisList.join(zh ? "\uFF1B" : "; ") || (zh ? "\u6309\u5404\u53C2\u4E0E\u4E16\u754C\u65E2\u6709\u89C4\u5219\u5171\u540C\u88C1\u5B9A\u3002" : "Judged under the combined combat rules of participating worlds."),
-      nodes: mergedCombatNodes,
-      ...mergedCombatLinks.length ? { links: mergedCombatLinks } : {}
-    };
-  }
-  const secondaryWorlds = resolvedWorlds.slice(1);
-  const basePackId = primaryPack.pack_id.replace(/__conv_[a-z0-9_]+$/, "");
-  const mergedPackId = secondaryWorlds.length ? cleanSlug(`${basePackId}__conv_${secondaryWorlds.map((w) => w.worldKey).join("_")}`, primaryPack.pack_id) : primaryPack.pack_id;
-  const safePackId = PACK_ID_RE.test(mergedPackId) ? mergedPackId : `w_${mergedPackId}`;
-  const mergedTitle = secondaryWorlds.length ? `${primaryWorld.label} \xD7 ${secondaryWorlds.map((w) => w.label).join(" \xD7 ")}` : primaryPack.title;
-  const mergedDescription = secondaryWorlds.length ? zh ? `${primaryPack.description}\uFF08\u591A\u4E16\u754C\u5408\u6210\uFF1A${resolvedWorlds.map((w) => w.label).join(" + ")}\uFF09` : `${primaryPack.description} (Multi-world convergence: ${resolvedWorlds.map((w) => w.label).join(" + ")})` : primaryPack.description;
-  const calendar = {
-    system: "relative_day",
-    origin_label: primaryPack.calendar.origin_label,
-    day_length_minutes: 1440,
-    time_zone_label: primaryPack.calendar.time_zone_label,
-    notes: primaryPack.calendar.notes,
-    ...primaryPack.calendar.main_frame_name ? { main_frame_name: primaryPack.calendar.main_frame_name } : mergedFrames.length > 0 && primaryWorld.label ? { main_frame_name: primaryWorld.label } : {}
-  };
-  const authoredPack = {
-    ...primaryPack.$schema ? { $schema: primaryPack.$schema } : {},
-    schema_version: "2.0.0",
-    pack_id: safePackId,
-    pack_version: primaryPack.pack_version || "1.0.0",
-    title: mergedTitle,
-    language: primaryPack.language || "zh-CN",
-    description: mergedDescription,
-    calendar,
-    ...mergedFrames.length ? { frames: mergedFrames } : {},
-    coverage: {
-      start: unifiedStart,
-      end: unifiedEnd,
-      notes: primaryPack.coverage.notes || ""
-    },
-    sources: mergedSources,
-    predicates: mergedPredicates,
-    entities: mergedEntities,
-    initial_state: {
-      at: { ...unifiedStart },
-      facts: mergedInitialFacts
-    },
-    arcs: mergedArcs,
-    events: mergedEvents,
-    edges: mergedEdges,
-    ...mergedRelations.length ? { relations: mergedRelations } : {},
-    ...mergedIdentityLinks.length ? { identity_links: mergedIdentityLinks } : {},
-    ...sawSandbox ? { sandbox: { hints: mergedSandboxHints } } : {},
-    combat: mergedCombat
-  };
-  const config = {
-    version: 1,
-    worlds: resolvedWorlds.map((w) => ({
-      worldKey: w.worldKey,
-      isPrimary: w.isPrimary,
-      label: w.label,
-      packId: w.input.pack.pack_id,
-      packVersion: w.input.pack.pack_version,
-      ...w.input.packHash ? { packHash: w.input.packHash } : {},
-      ...w.input.packFile ? { packFile: w.input.packFile } : {},
-      colorHex: w.colorHex,
-      calendarAlign: w.calendarAlign,
-      offsetMinutes: w.offsetMinutes,
-      ...w.timeRate !== 1 ? { timeRate: w.timeRate } : {},
-      ...typeof w.input.enteredAtTick === "number" && Number.isFinite(w.input.enteredAtTick) ? { enteredAtTick: Math.round(w.input.enteredAtTick) } : {},
-      ...typeof w.input.enteredAtMessageId === "string" && w.input.enteredAtMessageId.trim() ? { enteredAtMessageId: w.input.enteredAtMessageId.trim() } : {},
-      ...typeof w.input.splitAtTick === "number" && Number.isFinite(w.input.splitAtTick) ? { splitAtTick: Math.round(w.input.splitAtTick) } : {},
-      ...w.mainFrameId ? { mainFrameId: w.mainFrameId } : {},
-      entityCount: w.input.pack.entities.length,
-      eventCount: w.input.pack.events.length
-    })),
-    links: configLinks,
-    ...Object.keys(splitEvents).length ? { splitEvents } : {}
-  };
-  const packText = JSON.stringify(authoredPack);
-  const validation = validatePackText(packText);
-  if (!validation.ok || !validation.loaded) {
-    return {
-      ok: false,
-      packText,
-      config,
-      errors: validation.errors,
-      warnings: validation.warnings,
-      idMaps
-    };
-  }
-  return {
-    ok: true,
-    pack: validation.loaded.pack,
-    packText,
-    loaded: validation.loaded,
-    config,
-    errors: [],
-    warnings: validation.warnings,
-    idMaps
-  };
-}
-function planMidGamePreMergeRecords(mergedLoaded, worldKey, startTick, mergeTick) {
-  if (!worldKey || RESERVED_SECONDARY_KEYS.has(worldKey)) return [];
-  if (!Number.isFinite(startTick) || !Number.isFinite(mergeTick) || mergeTick <= startTick) return [];
-  const boot = buildBootstrap(mergedLoaded, startTick);
-  const scratch = reduce(
-    mergedLoaded,
-    boot.records.map((r, i) => ({
-      ...r,
-      sequence: i + 1,
-      branchId: "premerge",
-      commitId: "premerge"
-    }))
-  );
-  let seq = boot.records.length;
-  const out = [];
-  for (const t2 of mergedLoaded.timeIndex) {
-    const parsed = parseWorldPrefix(t2.id);
-    if (!parsed || parsed.synthetic || parsed.worldKey !== worldKey) continue;
-    if (isDue(t2, startTick) || !isDue(t2, mergeTick)) continue;
-    if (scratch.dispositions.has(t2.id)) continue;
-    const ev = mergedLoaded.events.get(t2.id);
-    if (!ev) continue;
-    const when2 = {
-      lo: t2.lo,
-      hi: t2.hi,
-      precision: t2.lo === t2.hi ? "minute" : "range"
-    };
-    const prop = adjudicateDefault(mergedLoaded, scratch, { event: ev, lo: t2.lo, hi: t2.hi }, when2, "bootstrap", "strict");
-    let rec = prop.record;
-    const detRecId = `rec_conv_${worldKey}_${ev.id}`;
-    const detOccId = `occ_conv_${worldKey}_${ev.id}`;
-    if (!rec && ev.classification === "HARD") {
-      const deltas = effectsToDeltas(ev.canonical_effects);
-      rec = {
-        recordId: detRecId,
-        kind: "canon_occurrence",
-        storyTime: when2,
-        sourceRefs: [],
-        factsSetOrUnset: deltas,
-        eventOccurrenceIds: [detOccId],
-        occurrences: [
-          {
-            occurrenceId: detOccId,
-            title: ev.title,
-            account: ev.summary,
-            actors: ev.entity_ids,
-            affected: ev.entity_ids,
-            locations: ev.location_ids,
-            time: when2,
-            outcome: deltas,
-            causes: [],
-            refPhrases: [ev.title],
-            packEventId: ev.id,
-            origin: "bootstrap",
-            visibility: ev.visibility
-          }
-        ],
-        visibility: ev.visibility,
-        summary: `${ev.title}: HARD baseline occurrence prior to merge`,
-        evidenceKind: "bootstrap",
-        packEventId: ev.id,
-        disposition: "occurred",
-        dispositionReason: "HARD secondary-world event due prior to mid-game merge (deterministic pre-merge)"
-      };
-    }
-    if (!rec) continue;
-    rec.recordId = detRecId;
-    if (rec.occurrences?.length) {
-      rec.occurrences = rec.occurrences.map((o, idx) => ({
-        ...o,
-        occurrenceId: idx === 0 ? detOccId : `${detOccId}_${idx}`
-      }));
-      rec.eventOccurrenceIds = rec.occurrences.map((o) => o.occurrenceId);
-    }
-    rec.evidenceKind = "bootstrap";
-    rec.summary = "[pre-merge] " + rec.summary;
-    out.push(rec);
-    applyRecord(scratch, {
-      ...rec,
-      sequence: ++seq,
-      branchId: "premerge",
-      commitId: "premerge"
-    });
-  }
-  return out;
 }
 
 // src/core/runtime/engine.ts
@@ -86461,7 +90897,13 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       origin: "extraction",
       records,
       intents,
-      ...leap2?.target ? { leapTo: leap2.target, timeJumpTo: leap2.target, ...leap2.final ? { leapFinal: leap2.final } : {} } : timeJumpTo != null ? { timeJumpTo } : {},
+      ...leap2?.target ? {
+        leapTo: leap2.target,
+        timeJumpTo: leap2.target,
+        ...leap2.final ? { leapFinal: leap2.final } : {},
+        ...leap2.mode ? { leapKind: leap2.mode } : {},
+        ...leap2.travelerEntityIds?.length ? { travelerEntityIds: leap2.travelerEntityIds } : {}
+      } : timeJumpTo != null ? { timeJumpTo } : {},
       stateClaims: [],
       playerActions: [],
       dependsOn: [],
@@ -86482,9 +90924,10 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
   presentBefore(entry2, index) {
     const c = this.campaign();
     if (!c) return [];
+    const excluded = this.excludedEpochMessageIds();
     const tr4 = this.host.readTranscript().filter((e) => e.role !== "system");
     const i = tr4.findIndex((e) => e.messageId === entry2.messageId);
-    const prev = (i < 0 ? tr4 : tr4.slice(0, i)).reverse().find((e) => e.role === "gm");
+    const prev = (i < 0 ? tr4 : tr4.slice(0, i)).reverse().find((e) => e.role === "gm" && (!excluded || !excluded.has(e.messageId)));
     return prev ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prev))[0], index)?.present?.filter((id2) => index.entityExists(id2)) || [] : [];
   }
   /** What an interpretation was validated against: the state before its message, and what the earlier messages had
@@ -86516,8 +90959,9 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const prevPresent = prevGm ? this.sceneView(interpretationsFor(this.campaign().interpretations, baseKey(prevGm))[0], index)?.present || [] : [];
     const uInterp = userEntry ? interpretationsFor(this.campaign().interpretations, baseKey(userEntry)).find((x) => x.role === "user") : null;
     const leapTo = uInterp?.leapTo && uInterp.leapTo > r.state.clock.lo && entries[idx - 1]?.role === "user" ? uInterp.leapTo : null;
-    const lp = leapTo ? await this.stageLeap(index, userEntry, leapTo, uInterp?.leapFinal ?? null, signal, "reconcile") : null;
+    const lp = leapTo ? await this.stageLeap(index, userEntry, leapTo, uInterp?.leapFinal ?? null, signal, "reconcile", { leapKind: uInterp?.leapKind, travelerEntityIds: uInterp?.travelerEntityIds }) : null;
     const rIndex = lp ? lp.index : index;
+    const retTemporalCtx = this.buildTemporalContext(rIndex, this.campaign()?.binding.originDate || null);
     const review = await this.reviewCandidate({
       retainedFloor: idx,
       text: entry2.text,
@@ -86533,7 +90977,10 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       stagedNotes: lp?.notes || [],
       stagedHard: lp?.stagedHard,
       leapTo,
-      accept
+      accept,
+      travelerMemoryReview: retTemporalCtx.travelerMemoryReview,
+      absenceFogReview: retTemporalCtx.absenceFogReview,
+      allowBackwardClock: Boolean(rIndex.state.temporal?.activeExcursion)
     });
     const gate = review.gate;
     const sourceChanged = (reevalReasons || []).some((x) => /authorized|content changed|no longer in the selected transcript/.test(x));
@@ -86555,6 +91002,10 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     if (conflict) {
       interp.conflict = { reason: (gate.violations[0] || "The message cannot follow the edited prefix and describes no separate credible cause.").slice(0, 500), quote: void 0 };
       interp.records = [];
+    } else if (r.state.temporal?.activeExcursion) {
+      if (interp.sceneEnd && !interp.flashback && interp.sceneEnd.lo > r.state.temporal.activeExcursion.currentLocalTick) {
+        interp.records.push(this.timeAdvance(interp.sceneEnd, interp.commitId));
+      }
     } else if (interp.sceneEnd && interp.sceneEnd.lo > r.state.clock.lo) {
       const adj = await adjudicateInterval({
         pack: pack2,
@@ -86602,10 +91053,44 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const changes = (await this.relationRecords(this.current.replay.state, [rec], void 0, operationId)).flatMap((r) => r.relations || []);
     return changes.length ? { ...rec, relations: [...rec.relations || [], ...changes] } : rec;
   }
+  /** M28: manifest index of the most recent timeline_reset / loop_reset barrier (> 0 when a reset occurred after floor 0,
+   *  or >= 0 when an explicit epoch barrier exists). Returns -1 when no epoch barrier is active. */
+  activeEpochBarrierIndex() {
+    const r = this.current?.replay;
+    if (!r || typeof r.activeEpochStartIndex !== "number") return -1;
+    if (r.activeEpochStartIndex > 0) return r.activeEpochStartIndex;
+    return (r.state.temporal?.epoch ?? 0) > 0 ? r.activeEpochStartIndex : -1;
+  }
+  /** M28: messageIds excluded because they lie inside an abandoned (anchor..reset] epoch interval. */
+  excludedEpochMessageIds() {
+    const excluded = this.current?.replay.excludedMessageIds;
+    return excluded && excluded.size > 0 ? excluded : null;
+  }
+  /** M28: GM reply floor indices strictly after `barrierIdx` in the current active epoch (newest first). */
+  currentEpochGmIndexes(barrierIdx) {
+    const applied = this.current?.replay.applied;
+    if (!applied?.length) return [];
+    const excluded = this.excludedEpochMessageIds();
+    const out = [];
+    for (let i = applied.length - 1; i >= 0; i--) {
+      const a = applied[i];
+      if (a.index <= barrierIdx) break;
+      if (a.interp.role === "gm" && (!excluded || !excluded.has(a.interp.messageId))) {
+        out.push(a.index);
+      }
+    }
+    return out;
+  }
+  /** M28: true when host sceneTracker (Horae) reflects a GM reply from the current active epoch (never a pre-reset future). */
+  trackerInActiveEpoch() {
+    const barrier = this.activeEpochBarrierIndex();
+    if (barrier < 0) return true;
+    return this.currentEpochGmIndexes(barrier).length > 0;
+  }
   /** Horae's story time at the end of the previous reply as a tick, when it is usable: a new reply (not a
    *  swipe/regenerate/continue), Horae fresh, a calendar date, later than the engine clock and at most 3 days ahead. */
   horaeTick(clock) {
-    if (!this.settings.followTrackerTime || this.inOtherFrame()) return null;
+    if (!this.settings.followTrackerTime || this.inOtherFrame() || !this.trackerInActiveEpoch()) return null;
     const h = this.horaeTimeHint().horae_time;
     const origin = this.campaign()?.binding.originDate || null;
     if (!h || !origin) return null;
@@ -86618,7 +91103,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
    *  phone said 八点二十出头 — the story model's state block ran ahead of its prose): not followed. The bound is what the
    *  checked time evidence of that reply accounts for, kept with it (scenetime.ts). */
   againstLatestClock(t2) {
-    const last2 = this.current?.replay.applied.filter((x) => x.interp.role === "gm").slice(-1)[0]?.interp;
+    const barrier = this.activeEpochBarrierIndex();
+    const last2 = this.current?.replay.applied.filter((x) => x.interp.role === "gm" && (barrier < 0 || x.index > barrier)).slice(-1)[0]?.interp;
     return typeof last2?.timeBound === "number" && t2 > last2.timeBound;
   }
   /** Story time as the player sees it: the engine clock, or Horae's time for the latest reply when Horae is fresh
@@ -86627,6 +91113,21 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
   cardTick(floor) {
     const c = this.campaign(), origin = c?.binding.originDate;
     if (!origin || !this.host.cardDate) return null;
+    const barrier = this.activeEpochBarrierIndex();
+    if (barrier >= 0) {
+      if (floor !== void 0) {
+        if (floor <= barrier) return null;
+        const date4 = this.host.cardDate(floor);
+        return date4 ? parseDateLabel(date4, origin) : null;
+      }
+      for (const idx of this.currentEpochGmIndexes(barrier)) {
+        const date4 = this.host.cardDate(idx);
+        if (!date4) continue;
+        const parsed = parseDateLabel(date4, origin);
+        if (parsed !== null) return parsed;
+      }
+      return null;
+    }
     const date3 = this.host.cardDate(floor);
     return date3 ? parseDateLabel(date3, origin) : null;
   }
@@ -86641,7 +91142,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     if (this.inOtherFrame()) return clock;
     const actual = this.advancingDate(clock);
     if (actual !== null) return actual;
-    if (!this.settings.followTrackerTime) return clock;
+    if (!this.settings.followTrackerTime || !this.trackerInActiveEpoch()) return clock;
     try {
       const h = this.host.sceneTracker?.status();
       const origin = this.campaign()?.binding.originDate || null;
@@ -86658,7 +91159,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
   horaeTimeHint() {
     try {
       const st = this.host.sceneTracker?.status();
-      if (this.opActive?.op !== "normal" || this.inOtherFrame()) return {};
+      if (this.opActive?.op !== "normal" || this.inOtherFrame() || !this.trackerInActiveEpoch()) return {};
       if (!st?.available || st.busy || st.staleIndexes.length || !st.scene?.time) return {};
       const hint = [st.scene.date, st.scene.time].filter(Boolean).join(" ");
       const clock = this.current?.replay.state.clock.lo;
@@ -86826,19 +91327,24 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
   }
   /** Time leap: the leap plan (what the player's description changes; one model call), then every crossed canon event
    *  settled in time order — the planned ones as planned, the rest by the ordinary offscreen adjudication. The result
-   *  is staged for the reply (committed with it). A HARD event the description rules out sends the message back. */
-  async stageLeap(index, userEntry, leapTo, leapFinal, signal, operationId) {
+   *  is staged for the reply (committed with it). A HARD event the description rules out sends the message back.
+   *  Under M28 `leapKind === 'absence_jump'`, travelers skip instantaneously without intervening in `(from, to]`:
+   *  crossed canon events settle offscreen along their original routes tagged with `fogInterval`, and a `future_jump`
+   *  record establishes a `FutureFogSegment`. */
+  async stageLeap(index, userEntry, leapTo, leapFinal, signal, operationId, opts) {
     const pack2 = index.pack;
     const clock = index.state.clock.lo;
-    const origin = this.campaign()?.binding.originDate || null;
+    const c = this.campaign();
+    const origin = c?.binding.originDate || null;
     const policy = this.hardAnchorPolicy();
     const list2 = leapEvents(pack2, index.state, clock, leapTo, policy);
-    const prof = this.campaign()?.integration ? this.profileFor(userEntry) : null;
+    const prof = c?.integration ? this.profileFor(userEntry) : null;
+    const isAbsenceJump = opts?.leapKind === "absence_jump";
     let plan3 = { decisions: /* @__PURE__ */ new Map(), mention: [], impossible: [], landing: "", life: [], dropped: [] };
-    if (list2.length) {
+    if (!isAbsenceJump && list2.length) {
       const persona = prof ? { name: prof.profile.personaName, description: prof.profile.personaText } : this.persona();
       const parts2 = this.ooc(userEntry.text);
-      const eng = engagementView(index.state, pack2, { sideLines: this.campaign()?.sideLines });
+      const eng = engagementView(index.state, pack2, { sideLines: c?.sideLines });
       const focus2 = /* @__PURE__ */ new Set([...index.scanEntities(parts2.story).map((m) => m.id), ...prof ? [prof.profile.playerId, ...playedProfile(index, prof.profile).relationships.filter((r) => !r.ended).map((r) => r.entityId), ...prof.profile.affiliations.map((a) => a.entityId)].filter(Boolean) : []]);
       const batches2 = leapBatches(list2);
       const outs = await Promise.all(batches2.map((b, i) => this.withTimeout(callStructured(this.host.model, "leap", PROMPTS.leap, {
@@ -86877,9 +91383,76 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       operationId,
       facts: this.recentSituation(index),
       log: (l) => this.debugLog("task", l),
-      leap: { decided },
+      ...isAbsenceJump ? {} : { leap: { decided } },
       policy
     });
+    if (isAbsenceJump) {
+      const fogInterval = [clock, leapTo];
+      const taggedRecords = adj.records.map((r) => ({ ...r, fogInterval }));
+      const travelers = this.resolveTravelerIds(index, opts?.travelerEntityIds);
+      const travelerNames = travelers.map((id2) => index.entityName(id2));
+      const worldKey = this.activeWorldKey(index.state);
+      const jumpRecId = newId("rec");
+      const fogSegmentId = `fog_${jumpRecId}`;
+      const extraItemsByEntity = c ? this.captureExtraItemsForTravelers(c, index, travelers) : void 0;
+      const carryBundle = travelers.length ? captureTravelerCarryBundle(pack2, index.state, travelers, clock, {
+        ...extraItemsByEntity ? { extraItemsByEntity } : {},
+        worldKey
+      }) : void 0;
+      const jumpSummary = leapText(this.ooc(userEntry.text).story).slice(0, 300);
+      const futureJumpPayload = {
+        kind: "future_jump",
+        id: fogSegmentId,
+        worldKey,
+        fromTick: clock,
+        toTick: leapTo,
+        label: `${formatTick(clock, origin)} \u2192 ${formatTick(leapTo, origin)}`,
+        ...jumpSummary ? { summary: jumpSummary } : {},
+        travelerEntityIds: travelers,
+        ...carryBundle ? { carryBundle } : {}
+      };
+      const settled2 = taggedRecords.filter((r) => r.packEventId).length;
+      const futureJumpRecord = {
+        recordId: jumpRecId,
+        kind: "future_jump",
+        storyTime: { lo: leapTo, hi: leapTo, precision: "minute" },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: "secret", knower_ids: travelers },
+        summary: `Future absence jump ${formatTick(clock, origin)} \u2192 ${formatTick(leapTo, origin)} (${settled2} offscreen canon event(s) veiled)`.slice(0, 300),
+        evidenceKind: "direct",
+        temporal: futureJumpPayload
+      };
+      const allRecords = [...taggedRecords, futureJumpRecord];
+      const leapIndex2 = this.readIndex(pack2, this.overlay(index.state, allRecords));
+      return {
+        records: allRecords,
+        stagedHard: adj.stagedHard,
+        index: leapIndex2,
+        plan: plan3,
+        fogSegmentId,
+        fogInterval,
+        travelerEntityIds: travelers,
+        notes: [
+          `Absence jump: travelers skipped instantaneously from ${formatTick(clock, origin)} to ${formatTick(leapTo, origin)}; ${settled2} offscreen canon event(s) are veiled behind absence fog and must NOT be spontaneously spoiled.`,
+          ...leapNotes(leapIndex2, plan3, list2, taggedRecords, origin)
+        ],
+        section: leapSection({
+          index: leapIndex2,
+          from: clock,
+          to: leapTo,
+          final: leapFinal,
+          origin,
+          plan: plan3,
+          list: list2,
+          settled: settled2,
+          voice: playerVoice(this.settings.playerVoice),
+          mode: "absence_jump",
+          travelerNames
+        })
+      };
+    }
     const leapIndex = this.readIndex(pack2, this.overlay(index.state, adj.records));
     const settled = adj.records.filter((r) => r.packEventId && !plan3.decisions.has(r.packEventId)).length;
     return {
@@ -87022,7 +91595,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const a = { ...input2, text: this.host.reviewText?.(input2.text, input2.mode) ?? input2.text };
     const { index } = a;
     const pack2 = index.pack;
-    const tick2 = index.state.clock.lo;
+    const tick2 = index.state.temporal?.activeExcursion?.currentLocalTick ?? index.state.clock.lo;
     const cpTick = Math.max(tick2, a.expectedEnd ?? tick2, a.leapTo ?? tick2);
     const prof = this.campaign()?.integration ? this.profileFor(a.userEntry) : null;
     const eng = engagementView(index.state, pack2, { sideLines: this.campaign()?.sideLines });
@@ -87104,6 +91677,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       states: statesSection(index, uniq([...prof ? [prof.profile.playerId] : [], ...a.sceneSeeds, ...retrieval.entities.keys()]), (id2) => this.fighterName(index, prof?.profile ?? null, id2), tick2) || void 0,
       livingWorldBackground: a.livingWorldBackground ?? void 0,
       macroFactionReviewBrief: a.macroFactionReviewBrief || void 0,
+      travelerMemoryReview: a.travelerMemoryReview || void 0,
+      absenceFogReview: a.absenceFogReview || void 0,
       policy: this.hardAnchorPolicy(),
       ...reviewConv && reviewWorldSchedule?.isMultiWorld ? { convergence: reviewConv, worldSchedule: reviewWorldSchedule } : {}
     });
@@ -87251,7 +91826,9 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       hostility: { due: a.mode === "draft" ? a.hostile ?? null : null, playerId: prof?.profile.playerId || null },
       names: names5,
       accept: !!a.accept,
-      policy: this.hardAnchorPolicy()
+      policy: this.hardAnchorPolicy(),
+      allowBackwardClock: Boolean(a.allowBackwardClock || index.state.temporal?.activeExcursion),
+      travelerMemoryReview: a.travelerMemoryReview || void 0
     });
     gate.warnings.push(...told.warnings);
     gate.timeBound = settled.bound;
@@ -87353,10 +91930,93 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     if (!f) return {};
     return { current_frame: { name: f.name, local_now: localTime(f, tick2), conversion: conversionText(f, tick2, this.campaign()?.binding.originDate || null), rule: 'The scene is in this frame. A time the player names in its local terms ("tomorrow morning", a local clock time) converts to the main clock (current_time, time) this way.' } };
   }
-  /** Whether the scene is in a frame other than the main one (Horae then reads local dates: its time is not used). */
+  /** Whether the scene is in a frame other than the main one (Horae then reads local dates: its time is not used).
+   *  M28: an active past/distant excursion also suspends Horae, Living World auto-ticks, and main-trunk cues without
+   *  mutating `state.sceneFrame`. */
   inOtherFrame() {
     const st = this.current?.replay.state;
-    return !!st && sceneFrameOf(st) !== MAIN_FRAME;
+    return !!st && (sceneFrameOf(st) !== MAIN_FRAME || Boolean(st.temporal?.activeExcursion));
+  }
+  /** M28: build concise GM tail-injection blocks & matching read-only review echoes for traveler private memory and
+   *  future-jump absence fog. Returns `{}` on zero-time-travel games (0 bytes added, 100% KV-cache invariant). */
+  buildTemporalContext(index, origin) {
+    const temporal = index.state.temporal;
+    if (!temporal) return {};
+    const out = {};
+    const hasMemoryData = temporal.privateMemories.length > 0 || temporal.travelerOverlays.size > 0 || Boolean(temporal.activeExcursion);
+    if (hasMemoryData) {
+      const travelerIds = uniq([
+        ...temporal.travelerOverlays.keys(),
+        ...temporal.privateMemories.flatMap((m) => m.travelerEntityIds),
+        ...temporal.activeExcursion?.travelerEntityIds || []
+      ]).filter(Boolean);
+      const travelerLabels = travelerIds.map((id2) => `${index.entityName(id2)} [${id2}]`);
+      const bodyLines = [];
+      if (temporal.activeExcursion) {
+        const exc = temporal.activeExcursion;
+        bodyLines.push(
+          `- Active excursion "${exc.label}": departed main timeline at ${formatTick(exc.departTick, origin)}, currently at local time ${formatTick(exc.currentLocalTick, origin)}. Local natives know only this era.`
+        );
+      }
+      for (const m of temporal.privateMemories.slice(-8)) {
+        const carriers = m.travelerEntityIds.map((id2) => index.entityName(id2)).join(", ") || "traveler";
+        const kindTag = m.sourceKind === "trial" ? `Loop #${m.attemptNo ?? "?"}` : m.sourceKind === "excursion" ? "Excursion" : "Prior timeline";
+        const span = `${formatTick(m.fromTick, origin)} \u2192 ${formatTick(m.toTick, origin)}`;
+        const details = [];
+        if (m.summary?.trim()) details.push(m.summary.trim().slice(0, 220));
+        if (m.cause?.trim() && m.cause.trim() !== m.summary?.trim()) details.push(`cause: ${m.cause.trim().slice(0, 140)}`);
+        if (m.intelGained?.trim() && m.intelGained.trim() !== m.summary?.trim()) details.push(`intel: ${m.intelGained.trim().slice(0, 180)}`);
+        bodyLines.push(`- [${kindTag} | ${span} | carriers: ${carriers}] ${details.join(" ; ") || "(remembered prior run)"}`);
+      }
+      for (const [eid, ov] of temporal.travelerOverlays) {
+        const bits = [];
+        if (ov.carriedItems?.length) {
+          bits.push(`carried items: ${ov.carriedItems.slice(0, 6).map((it) => it.kind === "account" && it.amount !== void 0 ? `${it.name} (${it.amount}${it.currency || ""})` : `${it.name}${it.qty && it.qty > 1 ? ` \xD7${it.qty}` : ""}`).join(", ")}`);
+        }
+        if (ov.abilities?.length) bits.push(`carried abilities: ${ov.abilities.slice(0, 4).join("; ")}`);
+        if (ov.lastingStatuses?.length) bits.push(`carried states: ${ov.lastingStatuses.slice(0, 4).join("; ")}`);
+        if (ov.relationSees?.length) {
+          bits.push(`unilateral impressions: ${ov.relationSees.slice(0, 4).map((r) => `${index.entityName(r.otherId)} (${r.summary.slice(0, 80)})`).join("; ")}`);
+        }
+        if (bits.length) {
+          bodyLines.push(`- Carry-over for ${index.entityName(eid)} [${eid}] (from ${formatTick(ov.carriedFromTick, origin)}): ${bits.join(" | ")}`);
+        }
+      }
+      if (bodyLines.length) {
+        const authLine = `- Authorized time travelers ONLY: ${travelerLabels.join(", ") || "(none)"}.`;
+        out.travelerMemory = [
+          "TRAVELER PRIVATE MEMORY (TEMPORAL CARRY-OVER \u2014 STRICT OOC ISOLATION):",
+          authLine,
+          "- STRICT EPISTEMIC ISOLATION: Every character NOT listed as an authorized time traveler above is a NATIVE of the current timeline with ZERO memory or awareness of prior loops, rewound timelines, or future knowledge. Native NPCs must NEVER act on, allude to, or suspect prior-timeline events unless an authorized traveler explicitly reveals or demonstrates something in the current scene (violation code: timeline_leak / loop_leak).",
+          ...bodyLines
+        ].join("\n");
+        out.travelerMemoryReview = [
+          "TRAVELER PRIVATE MEMORY (REVIEW ECHO \u2014 READ-ONLY):",
+          authLine,
+          '- Claims or precautions by authorized travelers based on the private memories below are VALID prior-timeline foreknowledge: mark claim_checks verdict as "prior_timeline_memory" (non-blocking) and do NOT record prior-timeline events as current-timeline occurrences.',
+          '- If any NATIVE character (not in the authorized traveler list) knows, hints at, or reacts to prior-timeline/loop events without in-scene disclosure, flag a blocking violation with code "timeline_leak" or "loop_leak".',
+          ...bodyLines
+        ].join("\n");
+      }
+    }
+    const unrevealedSegs = temporal.fogSegments.filter((f) => !f.allRevealed);
+    if (unrevealedSegs.length) {
+      const segLines = unrevealedSegs.slice(-4).map((seg) => {
+        const who = seg.travelerEntityIds.map((id2) => index.entityName(id2)).join(", ") || "player character";
+        return `- Travelers (${who}) jumped from ${formatTick(seg.fromTick, origin)} directly to ${formatTick(seg.toTick, origin)}: subjective memory stops at ${formatTick(seg.fromTick, origin)}; completely ABSENT during (${formatTick(seg.fromTick, origin)}, ${formatTick(seg.toTick, origin)}] (${seg.revealedIds.length} gap detail(s) discovered so far).`;
+      });
+      out.absenceFog = [
+        "ABSENCE FOG (FUTURE JUMP GAP \u2014 STRICT SPOILER ISOLATION):",
+        ...segLines,
+        "- STRICT ABSENCE-FOG RULE: Travelers do NOT know what happened during their skipped absence. Never narrate, summarize, or spontaneously spoil undisclosed offscreen events from the skipped interval. Show only immediately observable scene aftermath, or reveal specific skipped-gap events organically when the travelers explicitly ask NPCs, check records/news, or investigate (violation code: absence_fog_leak)."
+      ].join("\n");
+      out.absenceFogReview = [
+        "ABSENCE FOG (REVIEW ECHO \u2014 READ-ONLY):",
+        ...segLines,
+        '- If the candidate reply spontaneously narrates or spoils undisclosed skipped-gap events to the travelers without in-scene physical observation, inquiry, or discovery, flag a blocking violation with code "absence_fog_leak".'
+      ].join("\n");
+    }
+    return out;
   }
   /** The scene's frame now, for the timeline: null for a pack without frames. */
   sceneFrameNow() {
@@ -87571,7 +92231,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         const pack2 = this.pack();
         const committedState = this.current.replay.state;
         let index = this.current.index;
-        const clock = committedState.clock.lo;
+        const clock = committedState.temporal?.activeExcursion?.currentLocalTick ?? committedState.clock.lo;
         if (pack2.events.size > 0 && !c.originalLine?.length && clock > pack2.coverage.end && !this.coverageNoticeShown) {
           this.coverageNoticeShown = true;
           this.notice("warn", `Pack coverage ended at ${formatTick(pack2.coverage.end, c.binding.originDate)}. No further canon is scheduled; bind an updated pack to continue with authored history.`);
@@ -87608,8 +92268,11 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         const jumpTo = fresh2 && userInterp?.timeJumpTo != null && userInterp.timeJumpTo > clock ? userInterp.timeJumpTo : null;
         const leapTo = fresh2 && userInterp?.leapTo && userInterp.leapTo > clock ? userInterp.leapTo : null;
         const prof = c.integration ? this.profileFor(null) : null;
+        const excludedIds = this.excludedEpochMessageIds();
         const previous = (() => {
-          for (let k = entries.length - (continuing ? 2 : 1); k >= 0; k--) if (entries[k].role === "gm") return entries[k];
+          for (let k = entries.length - (continuing ? 2 : 1); k >= 0; k--) {
+            if (entries[k].role === "gm" && (!excludedIds || !excludedIds.has(entries[k].messageId))) return entries[k];
+          }
           return null;
         })();
         const prevGm = previous && this.host.reviewText ? { ...previous, text: this.host.reviewText(previous.text) } : previous;
@@ -87631,7 +92294,10 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           log.stage = "leap";
           this.setStatus("planning", "Planning the time leap\u2026");
         }
-        const lp = leapTo ? await this.stageLeap(index, userEntry, leapTo, userInterp?.leapFinal ?? null, abort.signal, operationId) : null;
+        const lp = leapTo ? await this.stageLeap(index, userEntry, leapTo, userInterp?.leapFinal ?? null, abort.signal, operationId, {
+          leapKind: userInterp?.leapKind,
+          travelerEntityIds: userInterp?.travelerEntityIds
+        }) : null;
         if (lp) this.checkFences(fences, excludeLast);
         const rIndex = lp ? lp.index : carriedIndex || index;
         const cp = leapTo ?? ctxClock;
@@ -87640,7 +92306,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         const offered = prof && !leapTo && !privateScene ? selectOpportunity(integ, index, jumpTo ?? clock, busy, new Set(c.preferredScopes || []), new Set(c.avoidedScopes || [])) : null;
         const required = prof && !leapTo && !privateScene ? dueRequired(integ, index, clock, jumpTo, new Set(c.avoidedScopes || [])) : [];
         const retrieved = log.watch("retrieve");
-        const horaeScene = this.host.sceneTracker?.status().scene;
+        const horaeScene = this.trackerInActiveEpoch() ? this.host.sceneTracker?.status().scene : null;
         const horaeSceneIds = horaeScene ? uniq([horaeScene.location || "", ...horaeScene.characters || []].flatMap((n) => n ? index.whoIs(n) : [])) : [];
         const userRefs = userInterp?.refs || [];
         const sceneSeeds = uniq([...prevGmInterp?.sceneEntities || [], ...horaeSceneIds, ...userInterp?.sceneEntities || []]);
@@ -87715,7 +92381,117 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           (b) => baseLwReduced.activeBatchIds.has(b.id) && b.kind === "evolve" && sameAnchor(b.anchor, lwAnchor) && b.basisStateHash === lwBasisHash
         );
         const lwTimeoutMs = Math.min(this.settings.taskTimeoutMs, 6e4);
-        if (lwAllowed && shouldTriggerLivingWorldTick(lwMode, {
+        const isAbsenceJump = leapTo !== null && userInterp?.leapKind === "absence_jump";
+        if (isAbsenceJump && lwAllowed && lp?.fogSegmentId && lp?.fogInterval && !hasActiveEvolveAtAnchor) {
+          const [fogFrom, fogTo] = lp.fogInterval;
+          const fogTicks = fogTo - fogFrom >= 14 * 1440 ? [Math.round((fogFrom + fogTo) / 2), fogTo] : [fogTo];
+          let stepPrevTick = lwLastTick;
+          for (let stepIdx = 0; stepIdx < fogTicks.length; stepIdx++) {
+            const stepTick = fogTicks[stepIdx];
+            const stepLwState = {
+              batches: [...c.livingWorld?.batches || [], ...stagedLivingBatches],
+              prefs: c.livingWorld?.prefs || emptyLivingWorldPrefs()
+            };
+            const stepReduced = reduceLivingWorld(stepLwState, manifestWithUser, this.current.replay, stepTick);
+            const acquaintances = selectActiveAcquaintances(rIndex, prof?.profile ?? null, stepReduced, {
+              presentIds: lwPresentIds,
+              playerId: lwPlayerId,
+              tick: stepTick,
+              limit: AGENDA_ACTIVE_MAX
+            });
+            const stepInput = this.buildLivingWorldInput({
+              mode: "tick",
+              index: rIndex,
+              pack: pack2,
+              c,
+              reduced: stepReduced,
+              acquaintances,
+              targetTick: stepTick,
+              lastTick: stepPrevTick,
+              presentIds: lwPresentIds,
+              playerId: lwPlayerId,
+              ...lwIsMultiWorld ? {
+                activeRipples: lwActiveRipples,
+                worldSchedule: lwWorldSchedule ?? void 0,
+                sceneEntityIds: lwAllSceneIds,
+                userMentionedEntityIds: lwAllMentionedIds
+              } : {}
+            });
+            try {
+              const raw2 = await this.withTimeout(
+                callStructured(
+                  this.host.model,
+                  "living_world",
+                  PROMPTS.living_world,
+                  stepInput,
+                  { signal: abort.signal, operationId, maxTokens: 2400, maxAttempts: 2, callTimeoutMs: lwTimeoutMs, log: (l) => this.debugLog("task", l) }
+                ),
+                lwTimeoutMs,
+                abort.signal
+              );
+              this.checkFences(fences, excludeLast);
+              const filtered = filterLivingWorldOutput(raw2, rIndex, pack2, rIndex.state, stepTick, stepReduced, {
+                sideLines: c.sideLines,
+                avoidedScopes: c.avoidedScopes,
+                presentIds: lwPresentIds,
+                playerId: lwPlayerId,
+                mode: "tick",
+                startTick: c.binding.startTick,
+                lastTick: stepReduced.lastTick,
+                followedIds: c.livingWorld?.prefs?.followedIds,
+                hardAnchorPolicy: this.hardAnchorPolicy(),
+                ...lwIsMultiWorld ? {
+                  convergence: lwConv,
+                  activeRipples: lwActiveRipples,
+                  allowedWorlds: lwWorldSchedule?.isMultiWorld ? lwWorldSchedule.allowedWorlds : void 0
+                } : {}
+              });
+              if (filtered.crossRelations?.length) {
+                stagedCrossRelations = [...stagedCrossRelations, ...filtered.crossRelations];
+              }
+              const veiledOps = filtered.ops.map((opItem) => {
+                if (opItem.kind === "upsert_pulse") {
+                  return {
+                    ...opItem,
+                    pulse: {
+                      ...opItem.pulse,
+                      fogVeiled: true,
+                      fogSegmentId: lp.fogSegmentId,
+                      fogInterval: [fogFrom, fogTo]
+                    }
+                  };
+                }
+                if (opItem.kind === "upsert_agenda") {
+                  return {
+                    ...opItem,
+                    agenda: {
+                      ...opItem.agenda,
+                      fogVeiled: true,
+                      fogSegmentId: lp.fogSegmentId,
+                      fogInterval: [fogFrom, fogTo]
+                    }
+                  };
+                }
+                return opItem;
+              });
+              stagedLivingBatches.push({
+                id: newId("lwb"),
+                at: this.host.now(),
+                kind: "evolve",
+                tick: stepTick,
+                anchor: lwAnchor,
+                basisStateHash: lwBasisHash,
+                ops: veiledOps
+              });
+              stepPrevTick = stepTick;
+            } catch (e) {
+              if (e instanceof EngineError && (e.kind === "cancelled" || e.kind === "stale_response")) throw e;
+              this.rejects.push(`living_world: absence-jump batch ${stepIdx + 1} skipped (${e.message.slice(0, 160)})`);
+              this.host.log("warn", "living_world absence-jump fallback: " + e.message);
+              break;
+            }
+          }
+        } else if (lwAllowed && shouldTriggerLivingWorldTick(lwMode, {
           nsfwMode: !!c.nsfwMode,
           inOtherFrame: this.inOtherFrame(),
           continuing,
@@ -88046,6 +92822,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           activeRipples: propagateCrossWorldRipples(pack2, rIndex.state, lwConv, cp, { policy: this.hardAnchorPolicy() }),
           userMentionedEntityIds: lwAllMentionedIds
         }) : null;
+        const temporalCtx = this.buildTemporalContext(rIndex, c.binding.originDate);
         const packetArgs = {
           pack: pack2,
           index: rIndex,
@@ -88090,6 +92867,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           worldRumors: turnWorldRumors,
           acquaintanceAgendas: turnAcquaintanceAgendas,
           macroFactionBrief: void 0,
+          travelerMemory: temporalCtx.travelerMemory,
+          absenceFog: temporalCtx.absenceFog,
           policy: this.hardAnchorPolicy(),
           ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}
         };
@@ -88114,6 +92893,10 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           seed: c.sessionId
         }) : null;
         packetArgs.hostile = hostile ? hostileSection(rIndex, hostile, { name: prof.profile.personaName || rIndex.entityName(prof.profile.playerId), looks: [prof.profile.publicIdentity, prof.profile.summary].filter(Boolean).join("; ").slice(0, 400) }) : void 0;
+        const travelerCarried = rIndex.state.temporal?.travelerOverlays.size ? [...rIndex.state.temporal.travelerOverlays.entries()].filter(([, ov]) => Boolean(ov.carriedItems?.length)).map(([eid, ov]) => ({
+          name: rIndex.entityName(playerIdentityId(rIndex, eid)),
+          items: ov.carriedItems
+        })) : void 0;
         const verifiedAssets = ledgerContext(
           { manifest: entries, assetJournal: c.assetJournal },
           this.ooc(userEntry?.text || "").story,
@@ -88121,7 +92904,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           uniq([...userInterp?.sceneEntities || [], ...prevGmInterp?.present || [], ...sceneSeeds]),
           (id2) => rIndex.entityName(playerIdentityId(rIndex, id2)),
           bridge,
-          playerIdentitySource(rIndex)
+          playerIdentitySource(rIndex),
+          travelerCarried?.length ? travelerCarried : void 0
         );
         if (bridge) log.watch("card_bridge")("ok", "\u9009\u4E2D\u56DE\u590D #" + bridge.floor + " \xB7 \u6620\u5C04 " + bridge.rows.length + " \u9879 \xB7 \u5171\u4EAB " + bridge.rows.filter((x) => x.shared && x.value !== void 0).length + " \u9879 \xB7 \u7F3A\u5931 " + bridge.rows.filter((x) => x.value === void 0).length + " \u9879");
         if (c.assetJournal?.length) log.watch("assets")("ok", verifiedAssets ? "\u6309\u5F53\u524D\u56DE\u590D\u6838\u5BF9\u5E76\u5408\u5E76\u8D44\u4EA7 \xB7 " + verifiedAssets.length + " \u5B57" : "\u672C\u8F6E\u6CA1\u6709\u76F8\u5173\u8D44\u4EA7");
@@ -88308,8 +93092,16 @@ ${coldLine}`;
         if (fresh2 && !leapTo && !continuing && !ruling && this.settings.mindPlans !== false) {
           const involved = uniq([...userInterp?.sceneEntities || [], ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates[0])]);
           const plan4 = this.host.historyPlan?.(operationId);
-          const mindText = () => plan4?.excerpts?.size ? buildPacket({ ...packetArgs, storyRecall: void 0, historyPlan: { ...plan4, report: () => {
-          } } }).text : packet.text;
+          const isolateTemporal = Boolean(rIndex.state.temporal || packetArgs.travelerMemory || packetArgs.absenceFog);
+          const mindText = () => plan4?.excerpts?.size || isolateTemporal ? buildPacket({
+            ...packetArgs,
+            forNpcMindPlan: true,
+            travelerMemory: void 0,
+            absenceFog: void 0,
+            storyRecall: void 0,
+            ...plan4?.excerpts?.size ? { historyPlan: { ...plan4, report: () => {
+            } } } : {}
+          }).text : packet.text;
           const minds = await this.planMinds(rIndex, retrieval, mindText, userEntry, prevGm, prof?.profile.personaName || "", involved, abort.signal, operationId, lwAllowed ? turnLwReduced.agendas : void 0);
           this.checkFences(fences, excludeLast);
           if (minds) {
@@ -88345,13 +93137,16 @@ ${coldLine}`;
           log.stage = "evaluate";
           this.setStatus("validating", attempt > this.settings.maxRepairs ? "Re-checking final HARD repair\u2026" : attempt ? `Re-checking repaired draft (${attempt}/${this.settings.maxRepairs})\u2026` : "Validating\u2026");
           const actualMacroBrief = packet.includedMacroFactionBrief;
-          let review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
+          const actualTravelerMemoryReview = packet.includedTravelerMemory ? temporalCtx.travelerMemoryReview : void 0;
+          const actualAbsenceFogReview = packet.includedAbsenceFog ? temporalCtx.absenceFogReview : void 0;
+          const allowBackwardClock = Boolean(rIndex.state.temporal?.activeExcursion);
+          let review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
           this.checkFences(fences, excludeLast);
           let adj = null;
           let adjTo = clock;
           for (let round = 0; round < 3; round++) {
             const end = review.gate.sceneEnd;
-            if (!end || review.gate.flashback || end.lo <= adjTo) break;
+            if (!end || review.gate.flashback || end.lo <= adjTo || allowBackwardClock) break;
             log.stage = "adjudicate";
             const more = await adjudicateInterval({
               pack: pack2,
@@ -88377,7 +93172,7 @@ ${coldLine}`;
             log.stage = "evaluate";
             const stagedIndex = this.readIndex(pack2, this.overlay(rIndex.state, adj.records.filter((r) => r.storyTime.lo <= end.lo)));
             const stagedHard = new Map([...lp?.stagedHard || [], ...adj.stagedHard]);
-            review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...lp?.notes || [], ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
+            review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...lp?.notes || [], ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
             const stagedTimeBound = review.gate.timeBound;
             review.gate = runGate({
               orderStepIds: orderSteps.length ? orderSteps.map((s) => s.step_id) : void 0,
@@ -88410,7 +93205,9 @@ ${coldLine}`;
               hostility: { due: hostile, playerId: prof?.profile.playerId || null },
               names: review.names,
               accept: !!turn?.accept,
-              policy: this.hardAnchorPolicy()
+              policy: this.hardAnchorPolicy(),
+              allowBackwardClock,
+              travelerMemoryReview: actualTravelerMemoryReview
             });
             if (review.timeWarnings?.length) review.gate.warnings.push(...review.timeWarnings);
             review.gate.timeBound = stagedTimeBound;
@@ -88556,6 +93353,7 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
           messageId,
           variantId,
           contentHash,
+          userText: userEntry ? this.ooc(userEntry.text).story : "",
           livingWorldBatches: stagedLivingBatches,
           livingWorldTickCache: stagedTickCache,
           livingWorldCatchupCaches: stagedCatchupCaches,
@@ -88753,7 +93551,7 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
       );
     }
     const entries = this.host.readTranscript();
-    const r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
+    let r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log("warn", "post-commit replay issue: " + r.issue.reasons.join("; "));
     this.current = { replay: r, index: this.readIndex(pack2, r.state) };
     if (!r.issue) {
@@ -88775,6 +93573,90 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
       const lw = this.ensureLivingWorldState(c);
       for (const batch of a.livingWorldBatches) {
         if (!lw.batches.some((b) => b.id === batch.id)) lw.batches.push(batch);
+      }
+    }
+    const unrevealedFogSegs = (r.state.temporal?.fogSegments || []).filter((s) => !s.allRevealed);
+    if (!r.issue && unrevealedFogSegs.length > 0 && c.livingWorld?.batches?.length) {
+      const lwNowTick = r.state.clock.lo;
+      const postLw = reduceLivingWorld(c.livingWorld, c.manifest, r, lwNowTick);
+      const veiledPulses = [
+        ...postLw.pulses,
+        ...postLw.archivedPulses,
+        ...postLw.fogChronicle || []
+      ].filter((p) => p.fogVeiled && !p.discoveredByPlayer);
+      if (veiledPulses.length > 0) {
+        const probeText = `${leapText(a.userText || "")}
+${a.candidate}`.trim();
+        const fogHits = detectFogDiscoveriesInText(probeText, veiledPulses, unrevealedFogSegs);
+        if (fogHits.length > 0) {
+          const revealTick = r.state.clock.lo;
+          const revealAnchor = {
+            messageId: a.interp.messageId,
+            variantId: a.interp.variantId,
+            contentHash: a.interp.contentHash
+          };
+          const revealBasisHash = basisHashForAnchor(c.manifest, r, a.interp.messageId);
+          const revealOps = [];
+          const bySeg = /* @__PURE__ */ new Map();
+          for (const hit2 of fogHits) {
+            const ids = uniq([hit2.targetId, hit2.pulseId || ""].filter(Boolean));
+            const segKey = hit2.fogSegmentId || "";
+            bySeg.set(segKey, uniq([...bySeg.get(segKey) || [], ...ids]));
+            revealOps.push({
+              kind: "reveal_fog",
+              targetId: hit2.targetId,
+              ...hit2.fogSegmentId ? { fogSegmentId: hit2.fogSegmentId } : {},
+              tick: revealTick
+            });
+            if (hit2.pulseId) {
+              revealOps.push({ kind: "discover_pulse", pulseId: hit2.pulseId, tick: revealTick });
+            }
+          }
+          const lw = this.ensureLivingWorldState(c);
+          lw.batches.push({
+            id: newId("lwb"),
+            at: this.host.now(),
+            kind: "evolve",
+            tick: revealTick,
+            anchor: revealAnchor,
+            basisStateHash: revealBasisHash,
+            ops: revealOps
+          });
+          const addedManuals = [];
+          for (const [segId, revealedIds] of bySeg) {
+            if (!revealedIds.length) continue;
+            const fogPayload = {
+              kind: "fog_reveal",
+              ...segId ? { segmentId: segId } : {},
+              revealedIds
+            };
+            const rec = {
+              recordId: newId("rec"),
+              kind: "fog_reveal",
+              storyTime: { lo: revealTick, hi: revealTick, precision: "minute" },
+              sourceRefs: [],
+              factsSetOrUnset: [],
+              eventOccurrenceIds: [],
+              visibility: { mode: "public", knower_ids: [] },
+              summary: `Auto-revealed absence fog entry: ${revealedIds.join(", ")}`.slice(0, 300),
+              evidenceKind: "direct",
+              temporal: fogPayload
+            };
+            addedManuals.push({
+              afterMessageId: a.interp.messageId,
+              afterVariantId: a.interp.variantId,
+              afterContentHash: a.interp.contentHash,
+              record: rec,
+              at: this.host.now()
+            });
+          }
+          if (addedManuals.length) {
+            c.manualRecords = [...c.manualRecords || [], ...addedManuals];
+            r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
+            this.current = { replay: r, index: this.readIndex(pack2, r.state) };
+            c.ledgerRecords = r.ledger;
+          }
+        }
       }
     }
     if (a.livingWorldTickCache || a.livingWorldCatchupCaches?.length) {
@@ -89716,7 +94598,10 @@ ${lines2.join("\n")}`;
       // HARD planner only plans world obligations.
       interests: c.integration ? [] : focusedLive(pack2, state3, c.focusEvents || [], clock, 24 * 60, policy).filter((f) => !engagementView(state3, pack2, { sideLines: c.sideLines }).blockedBy({ eventId: f.event.id }, clock)).map((f) => ({ id: f.event.id, title: f.event.title, window: `${formatTick(f.lo)} \u2013 ${formatTick(f.hi)}`, original_route: f.event.summary })),
       impactForced: !!c._impactForced,
-      policy
+      policy,
+      allowTemporalTimeline: Boolean(
+        state3.temporal && (state3.temporal.epoch > 0 || state3.temporal.activeExcursion || state3.temporal.ghostConduits.length > 0 || state3.temporal.trialStubs.length > 0)
+      )
     });
     if (!res.plan) throw new EngineError("narrative_validation_failure", `The planner produced no valid plan (${res.errors.slice(-2).join(" | ") || "no output"}). The turn does not go on without one; use Retry.`);
     for (const p of c.planRevisions) if (p.status === "active" || p.status === "stale") p.status = "superseded";
@@ -91496,8 +96381,9 @@ ${lines2.join("\n")}`;
     const followed = new Set(prefs?.followedIds || []);
     const seen = /* @__PURE__ */ new Set();
     const hits = [];
-    for (const p of [...reduced.pulses, ...reduced.archivedPulses]) {
+    for (const p of [...reduced.pulses, ...reduced.archivedPulses, ...reduced.fogChronicle || []]) {
       if (seen.has(p.id) || excludeIds.has(p.id) || dismissed.has(p.id)) continue;
+      if (p.fogVeiled && !p.discoveredByPlayer) continue;
       seen.add(p.id);
       const validPublic = p.publicOpen && isValidPublicOpen(p.publicOpen, index) ? p.publicOpen : null;
       const circleRes = evaluateCircleAccess(p.circleScoped, access, index, playerId);
@@ -91645,6 +96531,7 @@ ${lines2.join("\n")}`;
     return {
       pulses: reduced.pulses,
       archivedPulses: reduced.archivedPulses,
+      ...reduced.fogChronicle?.length ? { fogChronicle: reduced.fogChronicle } : {},
       dismissedIds: new Set(c.livingWorld?.prefs?.dismissedIds || []),
       mode,
       nsfwMode
@@ -93016,6 +97903,652 @@ ${lines2.join("\n")}`;
     c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
     await this.host.save();
     await this.reconcile("identity_link_edited");
+    return true;
+  }
+  // ---------------------------------------------------------------------------------------------
+  // M28 Temporal Navigation & Time-Travel API (Fork & Ghost, Death-Loop Save Anchor, Past Excursion, Absence Fog)
+  makeAnchoredManualRecord(record) {
+    const anchor = this.manualAnchorRef();
+    return {
+      afterMessageId: anchor.messageId,
+      ...anchor.messageId !== null ? { afterVariantId: anchor.variantId, afterContentHash: anchor.contentHash } : {},
+      record,
+      at: this.host.now()
+    };
+  }
+  activeWorldKey(state3) {
+    const frameId = sceneFrameOf(state3);
+    if (frameId && frameId !== MAIN_FRAME) {
+      const parsed = parseWorldPrefix(frameId);
+      if (parsed && !parsed.synthetic) return parsed.worldKey;
+    }
+    return "main";
+  }
+  resolveTravelerIds(index, requested) {
+    const clean3 = uniq((requested || []).map((x) => String(x || "").trim()).filter(Boolean));
+    if (clean3.length) return clean3;
+    const playerId = this.playerProfile()?.profile.playerId ?? index.playerId ?? null;
+    return playerId ? [playerId] : [];
+  }
+  captureExtraItemsForTravelers(c, index, travelerEntityIds) {
+    const out = /* @__PURE__ */ new Map();
+    if (!c.assetJournal?.length || !travelerEntityIds.length) return out;
+    const assets = assetState({ manifest: c.manifest, assetJournal: c.assetJournal });
+    const byId = new Map(assets.items.map((it) => [it.id, it]));
+    const isPortableCarried = (it) => {
+      if (it.kind === "property") return false;
+      let cur = it;
+      const seen = /* @__PURE__ */ new Set();
+      while (cur.inside && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        const parent = byId.get(cur.inside);
+        if (!parent) break;
+        cur = parent;
+      }
+      return Boolean(cur.slot) || cur.location === "\u968F\u8EAB" || cur.location === "";
+    };
+    for (const tid of travelerEntityIds) {
+      const idCluster = new Set([
+        tid,
+        ...index.bodyClusterOf(tid),
+        playerIdentityId(index, tid)
+      ].filter(Boolean));
+      const items3 = [];
+      for (const h of assets.items) {
+        if (!idCluster.has(h.holder) || !isPortableCarried(h)) continue;
+        const notes = [h.slot ? `\u88C5\u5907:${h.slot}` : "", h.condition].filter(Boolean).join(" \xB7 ");
+        items3.push({
+          name: h.name,
+          qty: h.count,
+          kind: "item",
+          ...notes ? { notes } : {}
+        });
+      }
+      for (const acc of assets.accounts) {
+        if (!idCluster.has(acc.owner) || acc.cents <= 0) continue;
+        items3.push({
+          name: acc.name,
+          kind: "account",
+          amount: acc.cents / 100,
+          currency: acc.currency
+        });
+      }
+      if (items3.length) out.set(tid, items3);
+    }
+    return out;
+  }
+  findAnchorMessageIdForTick(replayRes, targetTick) {
+    const barrier = typeof replayRes.activeEpochStartIndex === "number" && (replayRes.activeEpochStartIndex > 0 || (replayRes.state.temporal?.epoch ?? 0) > 0) ? replayRes.activeEpochStartIndex : -1;
+    const excluded = replayRes.excludedMessageIds;
+    let lastMatchingMsgId;
+    for (const a of replayRes.applied) {
+      if (barrier >= 0 && a.index <= barrier) continue;
+      if (excluded?.has(a.interp.messageId)) continue;
+      if (a.interp.role !== "gm") continue;
+      let msgTick = a.interp.sceneEnd && !a.interp.flashback ? a.interp.sceneEnd.lo : null;
+      for (const r of a.interp.records) {
+        if (r.kind === "time_advance" && (msgTick === null || r.storyTime.lo > msgTick)) {
+          msgTick = r.storyTime.lo;
+        }
+      }
+      if (msgTick === null) continue;
+      if (msgTick <= targetTick) lastMatchingMsgId = a.interp.messageId;
+      else break;
+    }
+    return lastMatchingMsgId;
+  }
+  /** Read-only current M28 TemporalState (undefined on zero-time-travel games). */
+  temporalState() {
+    return this.current?.replay.state.temporal;
+  }
+  /** Read-only M28 temporal overview for UI dialogs, timeline & 3D constellation. */
+  temporalSummary() {
+    const c = this.campaign();
+    const cur = this.current;
+    if (!c || !cur) {
+      return {
+        epoch: 0,
+        saveAnchor: null,
+        activeExcursion: null,
+        ghostConduits: [],
+        trialStubs: [],
+        fogSegments: [],
+        transitCorridors: [],
+        travelerMemories: [],
+        recentMilestones: [],
+        candidateTravelers: []
+      };
+    }
+    const index = cur.index;
+    const replayRes = cur.replay;
+    const state3 = replayRes.state;
+    const t2 = state3.temporal;
+    const origin = c.binding.originDate || null;
+    const nowTick = state3.clock.lo;
+    const barrier = this.activeEpochBarrierIndex();
+    const excluded = this.excludedEpochMessageIds();
+    const recentMilestones = [];
+    const seenMilestoneKey = /* @__PURE__ */ new Set();
+    const pushMilestone = (m) => {
+      if (recentMilestones.length >= 8) return;
+      const key2 = `${m.tick}|${m.messageId ?? ""}`;
+      if (seenMilestoneKey.has(key2)) return;
+      seenMilestoneKey.add(key2);
+      recentMilestones.push(m);
+    };
+    for (let i = replayRes.applied.length - 1; i >= 0 && recentMilestones.length < 8; i--) {
+      const a = replayRes.applied[i];
+      if (barrier >= 0 && a.index <= barrier) break;
+      if (excluded?.has(a.interp.messageId)) continue;
+      if (a.interp.role !== "gm" || a.interp.flashback) continue;
+      const tick2 = a.interp.sceneEnd?.lo ?? a.interp.records.find((r) => r.kind === "time_advance")?.storyTime.lo ?? a.interp.records[0]?.storyTime.lo;
+      if (tick2 === void 0 || !Number.isFinite(tick2)) continue;
+      const firstOcc = a.interp.records.flatMap((r) => r.occurrences || []).find((o) => !o.undated);
+      const title3 = firstOcc?.title?.trim() || this.tr(`\u7B2C #${a.index} \u697C`, `Floor #${a.index}`);
+      pushMilestone({
+        tick: tick2,
+        label: formatTick(tick2, origin),
+        title: title3.slice(0, 80),
+        messageId: a.interp.messageId,
+        floorIndex: a.index,
+        kind: "floor"
+      });
+    }
+    if (recentMilestones.length < 8) {
+      const occs = [...state3.occurrences.values()].filter((o) => o.origin !== "bootstrap" && !o.undated && o.time.lo <= nowTick).sort((a, b) => b.time.lo - a.time.lo || b.seq - a.seq);
+      for (const o of occs) {
+        if (recentMilestones.length >= 8) break;
+        if (recentMilestones.some((m) => m.tick === o.time.lo)) continue;
+        pushMilestone({
+          tick: o.time.lo,
+          label: formatTick(o.time.lo, origin),
+          title: o.title.slice(0, 80),
+          messageId: o.sourceMessageIds[0] ?? null,
+          kind: "occurrence"
+        });
+      }
+    }
+    if (recentMilestones.length < 8 && !recentMilestones.some((m) => m.tick === c.binding.startTick)) {
+      pushMilestone({
+        tick: c.binding.startTick,
+        label: formatTick(c.binding.startTick, origin),
+        title: this.tr("\u5F00\u5C40\u8D77\u70B9", "Campaign start"),
+        messageId: null,
+        kind: "start"
+      });
+    }
+    recentMilestones.sort((a, b) => b.tick - a.tick || (b.floorIndex ?? -1) - (a.floorIndex ?? -1));
+    const prof = this.playerProfile();
+    const playerId = prof?.profile.playerId ?? index.playerId ?? null;
+    const lastActiveGm = [...replayRes.applied].reverse().find((a) => a.interp.role === "gm" && !a.interp.flashback && (barrier < 0 || a.index > barrier) && (!excluded || !excluded.has(a.interp.messageId)))?.interp;
+    const presentSet = new Set((lastActiveGm?.present || []).filter((id2) => index.entityExists(id2) && index.entityKind(id2) === "person"));
+    const candidateTravelers = [];
+    const seenTraveler = /* @__PURE__ */ new Set();
+    const addCandidate = (id2, isPlayer) => {
+      if (!id2 || seenTraveler.has(id2) || candidateTravelers.length >= 16) return;
+      const canonical = playerIdentityId(index, id2);
+      if (seenTraveler.has(canonical)) return;
+      if (!isPlayer) {
+        if (!index.entityExists(id2) || index.entityKind(id2) !== "person") return;
+        const alive = factAt(state3, id2, "alive", { tick: nowTick });
+        if (alive.known && alive.value === false) return;
+      }
+      seenTraveler.add(id2);
+      seenTraveler.add(canonical);
+      candidateTravelers.push({
+        entityId: id2,
+        name: isPlayer && prof?.profile.personaName ? prof.profile.personaName : index.entityName(id2),
+        isPlayer,
+        defaultChecked: isPlayer,
+        inScene: isPlayer || presentSet.has(id2)
+      });
+    };
+    if (playerId) addCandidate(playerId, true);
+    for (const id2 of presentSet) addCandidate(id2, false);
+    for (const id2 of t2?.saveAnchor?.travelerEntityIds || []) addCandidate(id2, false);
+    for (const id2 of t2?.activeExcursion?.travelerEntityIds || []) addCandidate(id2, false);
+    for (const id2 of lastActiveGm?.sceneEntities || []) addCandidate(id2, false);
+    if (prof) {
+      for (const rel of playedProfile(index, prof.profile).relationships) {
+        if (!rel.ended && rel.entityId) addCandidate(rel.entityId, false);
+      }
+    }
+    const recentPeople = [...state3.occurrences.values()].sort((a, b) => b.seq - a.seq).slice(0, 12).flatMap((o) => [...o.actors, ...o.affected]);
+    for (const id2 of recentPeople) addCandidate(id2, false);
+    if (candidateTravelers.length < 8) {
+      for (const ent of index.pack.entities.values()) {
+        if (ent.kind === "person") addCandidate(ent.id, false);
+      }
+    }
+    return {
+      epoch: t2?.epoch ?? 0,
+      saveAnchor: t2?.saveAnchor ? { ...t2.saveAnchor, travelerEntityIds: [...t2.saveAnchor.travelerEntityIds] } : null,
+      activeExcursion: t2?.activeExcursion ? { ...t2.activeExcursion, travelerEntityIds: [...t2.activeExcursion.travelerEntityIds] } : null,
+      ghostConduits: t2 ? [...t2.ghostConduits] : [],
+      trialStubs: t2 ? [...t2.trialStubs] : [],
+      fogSegments: t2 ? [...t2.fogSegments] : [],
+      transitCorridors: t2 ? [...t2.transitCorridors] : [],
+      travelerMemories: t2 ? [...t2.privateMemories] : [],
+      recentMilestones,
+      candidateTravelers
+    };
+  }
+  /** Set or update the death-loop safe save anchor at the current moment or any earlier historical moment (anchored via full manualAnchorRef tuple). */
+  async setSaveAnchor(opts) {
+    if (this.opActive) throw new EngineError("busy", this.tr("\u4E16\u754C\u7EC7\u673A\u6B63\u5728\u5DE5\u4F5C\uFF0C\u7A0D\u540E\u518D\u8BD5\u3002", "\u4E16\u754C\u7EC7\u673A is working; try again when it is done."));
+    const c = this.campaign();
+    if (!c || !this.current) throw new EngineError("incompatible_adapter", "engine state unavailable");
+    const state3 = this.current.replay.state;
+    if (state3.temporal?.activeExcursion) {
+      throw new EngineError("invalid_input", this.tr("\u5F53\u524D\u5904\u4E8E\u8FC7\u53BB\u6E38\u5386\u4E2D\uFF0C\u8BF7\u5148\u8FD4\u56DE\u4E3B\u65F6\u95F4\u7EBF\u518D\u8BBE\u7F6E\u5B58\u6863\u951A\u70B9\u3002", "Exit the active past excursion before setting a main-timeline save anchor."));
+    }
+    const index = this.current.index;
+    const anchorRef = this.manualAnchorRef();
+    const nowTick = Math.max(state3.clock.lo, state3.clock.hi);
+    const tick2 = typeof opts?.tick === "number" && Number.isFinite(opts.tick) ? Math.round(opts.tick) : state3.clock.lo;
+    if (tick2 > nowTick) {
+      throw new EngineError("invalid_input", this.tr("\u5B89\u5168\u5B58\u6863\u70B9\u65F6\u523B\u4E0D\u80FD\u665A\u4E8E\u5F53\u524D\u6545\u4E8B\u65F6\u95F4\u3002", "Save anchor time cannot be later than current story time."));
+    }
+    const isHistorical = tick2 < state3.clock.lo;
+    const resolvedAnchorMsgId = opts?.anchorMessageId !== void 0 ? opts.anchorMessageId : isHistorical ? this.findAnchorMessageIdForTick(this.current.replay, tick2) ?? null : anchorRef.messageId;
+    const origin = c.binding.originDate || null;
+    const travelers = this.resolveTravelerIds(index, opts?.travelerEntityIds);
+    const worldKey = this.activeWorldKey(state3);
+    const anchorId = newId("anc");
+    const label4 = String(opts?.label || "").trim().slice(0, 120) || formatTick(tick2, origin);
+    const payload2 = {
+      kind: "save_anchor",
+      id: anchorId,
+      worldKey,
+      tick: tick2,
+      label: label4,
+      anchorMessageId: resolvedAnchorMsgId,
+      travelerEntityIds: travelers
+    };
+    const rec = {
+      recordId: newId("rec"),
+      kind: "save_anchor",
+      storyTime: { lo: tick2, hi: tick2, precision: "minute" },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: "secret", knower_ids: travelers },
+      summary: `Save anchor set at ${formatTick(tick2, origin)}: ${label4}`.slice(0, 300),
+      evidenceKind: "direct",
+      temporal: payload2
+    };
+    c.manualRecords = [...c.manualRecords || [], this.makeAnchoredManualRecord(rec)];
+    c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+    await this.host.save();
+    await this.reconcile("temporal_save_anchor", { allowModel: false });
+    return this.current.replay.state.temporal.saveAnchor;
+  }
+  /** Trigger a death-loop return to the active saveAnchor, archiving the failed attempt as a TrialStubArchive
+   *  and carrying back traveler overlays, assets, and private intel memory. */
+  async triggerDeathLoop(opts) {
+    if (this.opActive) throw new EngineError("busy", this.tr("\u4E16\u754C\u7EC7\u673A\u6B63\u5728\u5DE5\u4F5C\uFF0C\u7A0D\u540E\u518D\u8BD5\u3002", "\u4E16\u754C\u7EC7\u673A is working; try again when it is done."));
+    const c = this.campaign();
+    if (!c || !this.current) throw new EngineError("incompatible_adapter", "engine state unavailable");
+    const state3 = this.current.replay.state;
+    const index = this.current.index;
+    const saveAnchor = state3.temporal?.saveAnchor;
+    if (!saveAnchor) {
+      throw new EngineError("invalid_input", this.tr("\u5C1A\u672A\u8BBE\u7F6E\u5B58\u6863\u951A\u70B9\uFF0C\u65E0\u6CD5\u89E6\u53D1\u6B7B\u4EA1\u56DE\u5F52\u3002\u8BF7\u5148\u8BBE\u7F6E\u5B58\u6863\u951A\u70B9\u3002", "No save anchor is set; set a save anchor before triggering a death loop."));
+    }
+    const nowTick = Math.max(state3.clock.lo, state3.clock.hi);
+    const targetTick = saveAnchor.tick;
+    const worldKey = saveAnchor.worldKey || this.activeWorldKey(state3);
+    const origin = c.binding.originDate || null;
+    const travelers = this.resolveTravelerIds(
+      index,
+      opts?.travelerEntityIds?.length ? opts.travelerEntityIds : saveAnchor.travelerEntityIds
+    );
+    let attemptNo = 1;
+    for (const s of state3.temporal?.trialStubs || []) {
+      if (s.anchorId === saveAnchor.id && s.attemptNo >= attemptNo) attemptNo = s.attemptNo + 1;
+    }
+    const stubId = newId("trial");
+    const cause = String(opts?.cause || "").trim().slice(0, 400) || this.tr("\u6B7B\u4EA1\u56DE\u5F52\u89E6\u53D1", "Death loop triggered");
+    const intelGained = String(opts?.intelGained || "").trim().slice(0, 600);
+    const newMemory = {
+      id: `mem_${stubId}`,
+      sourceKind: "trial",
+      sourceBranchId: stubId,
+      attemptNo,
+      fromTick: targetTick,
+      toTick: Math.max(targetTick, nowTick),
+      summary: intelGained || cause,
+      cause,
+      ...intelGained ? { intelGained } : {},
+      travelerEntityIds: [...travelers]
+    };
+    const extraItemsByEntity = this.captureExtraItemsForTravelers(c, index, travelers);
+    const carryBundle = captureTravelerCarryBundle(index.pack, state3, travelers, nowTick, {
+      extraItemsByEntity,
+      newMemory,
+      worldKey
+    });
+    const postAnchorEvents = collectArchivedEvents(
+      state3,
+      targetTick - 1,
+      Math.max(targetTick, nowTick),
+      worldKey,
+      saveAnchor.setAtSeq + 1
+    );
+    const isRetroactiveAnchor = postAnchorEvents.length === 0 && targetTick < nowTick;
+    const archivedEvents = isRetroactiveAnchor ? collectArchivedEvents(state3, targetTick, nowTick, worldKey) : postAnchorEvents;
+    const loopPayload = {
+      kind: "loop_reset",
+      anchorId: saveAnchor.id,
+      ...isRetroactiveAnchor ? {} : { anchorSeq: saveAnchor.setAtSeq },
+      anchorMessageId: saveAnchor.anchorMessageId,
+      targetTick,
+      worldKey,
+      stubId,
+      attemptNo,
+      cause,
+      intelGained,
+      label: `Loop #${attemptNo}: ${cause}`.slice(0, 140),
+      travelerEntityIds: travelers,
+      carryBundle,
+      archivedEvents
+    };
+    const rec = {
+      recordId: newId("rec"),
+      kind: "loop_reset",
+      storyTime: { lo: targetTick, hi: targetTick, precision: "minute" },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: "secret", knower_ids: travelers },
+      summary: `Death loop #${attemptNo} \u2192 ${formatTick(targetTick, origin)}: ${cause}`.slice(0, 300),
+      evidenceKind: "direct",
+      temporal: loopPayload
+    };
+    c.manualRecords = [...c.manualRecords || [], this.makeAnchoredManualRecord(rec)];
+    const plan3 = this.activePlan();
+    if (plan3 && plan3.status === "active") plan3.status = "stale";
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+    await this.host.save();
+    await this.reconcile("temporal_loop_reset", { allowModel: false });
+    const archived = this.current.replay.state.temporal?.trialStubs.find((s) => s.id === stubId) ?? this.current.replay.state.temporal?.trialStubs.slice(-1)[0];
+    if (!archived) throw new EngineError("incompatible_adapter", "failed to archive death loop trial stub");
+    return archived;
+  }
+  /** Rewind the timeline via Fork & Ghost (`timeline_reset`) or enter a temporary Past Excursion (`excursion_enter`). */
+  async rewindTimeline(opts) {
+    if (this.opActive) throw new EngineError("busy", this.tr("\u4E16\u754C\u7EC7\u673A\u6B63\u5728\u5DE5\u4F5C\uFF0C\u7A0D\u540E\u518D\u8BD5\u3002", "\u4E16\u754C\u7EC7\u673A is working; try again when it is done."));
+    const c = this.campaign();
+    if (!c || !this.current) throw new EngineError("incompatible_adapter", "engine state unavailable");
+    if (typeof opts?.targetTick !== "number" || !Number.isFinite(opts.targetTick)) {
+      throw new EngineError("invalid_input", this.tr("\u56DE\u6EAF\u76EE\u6807\u65F6\u523B\u65E0\u6548\u3002", "Invalid target time for timeline rewind."));
+    }
+    const state3 = this.current.replay.state;
+    const index = this.current.index;
+    const nowTick = Math.max(state3.clock.lo, state3.clock.hi);
+    const targetTick = Math.round(opts.targetTick);
+    const origin = c.binding.originDate || null;
+    if (opts.mode === "fork_ghost" && targetTick > nowTick) {
+      throw new EngineError("invalid_input", this.tr("\u56DE\u6EAF\u76EE\u6807\u65F6\u523B\u4E0D\u80FD\u665A\u4E8E\u5F53\u524D\u6545\u4E8B\u65F6\u95F4\u3002", "Rewind target time cannot be after current story time."));
+    }
+    if (opts.mode === "past_excursion" && state3.temporal?.activeExcursion) {
+      throw new EngineError("invalid_input", this.tr("\u5F53\u524D\u5DF2\u5904\u4E8E\u8FC7\u53BB\u6E38\u5386\u4E2D\uFF0C\u8BF7\u5148\u7ED3\u675F\u5F53\u524D\u6E38\u5386\u8FD4\u56DE\u4E3B\u65F6\u95F4\u7EBF\u3002", "Already inside an active past excursion; exit it before starting another."));
+    }
+    const travelers = this.resolveTravelerIds(index, opts.travelerEntityIds);
+    const worldKey = this.activeWorldKey(state3);
+    const branchId = newId(opts.mode === "fork_ghost" ? "ghost" : "exc");
+    const label4 = String(opts.label || "").trim().slice(0, 120) || (opts.mode === "fork_ghost" ? `${this.tr("\u56DE\u6EAF\u81F3", "Rewind to")} ${formatTick(targetTick, origin)}` : `${this.tr("\u8FC7\u53BB\u6E38\u5386", "Excursion")} ${formatTick(targetTick, origin)}`);
+    const rawSummary = String(opts.summary || "").trim().slice(0, 600);
+    const extraItemsByEntity = this.captureExtraItemsForTravelers(c, index, travelers);
+    let rec;
+    if (opts.mode === "fork_ghost") {
+      const archivedEvents = collectArchivedEvents(state3, targetTick, nowTick, worldKey);
+      const summary = rawSummary || (archivedEvents.length ? archivedEvents.slice(-4).map((e) => e.title).join("\uFF1B") : `${this.tr("\u81EA", "From")} ${formatTick(nowTick, origin)} ${this.tr("\u56DE\u6EAF\u81F3", "rewound to")} ${formatTick(targetTick, origin)}`);
+      const newMemory = {
+        id: `mem_${branchId}`,
+        sourceKind: "ghost",
+        sourceBranchId: branchId,
+        fromTick: targetTick,
+        toTick: Math.max(targetTick, nowTick),
+        summary,
+        travelerEntityIds: [...travelers]
+      };
+      const carryBundle = captureTravelerCarryBundle(index.pack, state3, travelers, nowTick, {
+        extraItemsByEntity,
+        newMemory,
+        worldKey
+      });
+      const resolvedAnchorMsgId = opts.anchorMessageId !== void 0 ? opts.anchorMessageId : this.findAnchorMessageIdForTick(this.current.replay, targetTick);
+      const payload2 = {
+        kind: "timeline_reset",
+        targetTick,
+        worldKey,
+        conduitId: branchId,
+        label: label4,
+        summary,
+        travelerEntityIds: travelers,
+        carryBundle,
+        archivedEvents,
+        ...resolvedAnchorMsgId !== void 0 ? { anchorMessageId: resolvedAnchorMsgId } : {}
+      };
+      rec = {
+        recordId: newId("rec"),
+        kind: "timeline_reset",
+        storyTime: { lo: targetTick, hi: targetTick, precision: "minute" },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: "secret", knower_ids: travelers },
+        summary: `Timeline rewind \u2192 ${formatTick(targetTick, origin)}: ${label4}`.slice(0, 300),
+        evidenceKind: "direct",
+        temporal: payload2
+      };
+    } else {
+      const carryBundle = captureTravelerCarryBundle(index.pack, state3, travelers, nowTick, {
+        extraItemsByEntity,
+        worldKey
+      });
+      const payload2 = {
+        kind: "excursion_enter",
+        id: branchId,
+        worldKey,
+        departTick: nowTick,
+        targetTick,
+        label: label4,
+        ...rawSummary ? { summary: rawSummary } : {},
+        travelerEntityIds: travelers,
+        carryBundle
+      };
+      rec = {
+        recordId: newId("rec"),
+        kind: "excursion_enter",
+        storyTime: { lo: nowTick, hi: nowTick, precision: "minute" },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: "secret", knower_ids: travelers },
+        summary: `Past excursion enter \u2192 ${formatTick(targetTick, origin)}: ${label4}`.slice(0, 300),
+        evidenceKind: "direct",
+        temporal: payload2
+      };
+    }
+    c.manualRecords = [...c.manualRecords || [], this.makeAnchoredManualRecord(rec)];
+    const plan3 = this.activePlan();
+    if (plan3 && plan3.status === "active") plan3.status = "stale";
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+    await this.host.save();
+    await this.reconcile("temporal_rewind", { allowModel: false });
+    const conduit = this.current.replay.state.temporal?.ghostConduits.find((g) => g.id === branchId) ?? this.current.replay.state.temporal?.ghostConduits.slice(-1)[0];
+    if (!conduit) throw new EngineError("incompatible_adapter", "failed to create temporal archive");
+    return conduit;
+  }
+  /** Exit the active Past Excursion, return to the main trunk, and optionally record a settled causal impact. */
+  async exitPastExcursion(opts) {
+    if (this.opActive) throw new EngineError("busy", this.tr("\u4E16\u754C\u7EC7\u673A\u6B63\u5728\u5DE5\u4F5C\uFF0C\u7A0D\u540E\u518D\u8BD5\u3002", "\u4E16\u754C\u7EC7\u673A is working; try again when it is done."));
+    const c = this.campaign();
+    if (!c || !this.current) return null;
+    const state3 = this.current.replay.state;
+    const index = this.current.index;
+    const active3 = state3.temporal?.activeExcursion;
+    if (!active3) return null;
+    const travelers = active3.travelerEntityIds.length ? active3.travelerEntityIds : this.resolveTravelerIds(index);
+    const rawSummary = String(opts?.summary || "").trim().slice(0, 600);
+    const causalImpact = String(opts?.causalImpact || "").trim().slice(0, 600);
+    const combinedSummary = [rawSummary, causalImpact ? `${this.tr("\u56E0\u679C\u5F71\u54CD", "Causal impact")}: ${causalImpact}` : ""].filter(Boolean).join(" | ") || active3.label;
+    const newMemory = {
+      id: `mem_${active3.id}`,
+      sourceKind: "excursion",
+      sourceBranchId: active3.id,
+      fromTick: active3.targetTick,
+      toTick: Math.max(active3.targetTick, active3.currentLocalTick),
+      summary: combinedSummary,
+      ...causalImpact ? { intelGained: causalImpact } : {},
+      travelerEntityIds: [...travelers]
+    };
+    const extraItemsByEntity = this.captureExtraItemsForTravelers(c, index, travelers);
+    const carryBundle = captureTravelerCarryBundle(index.pack, state3, travelers, active3.currentLocalTick, {
+      extraItemsByEntity,
+      newMemory,
+      worldKey: active3.worldKey
+    });
+    const payload2 = {
+      kind: "excursion_exit",
+      excursionId: active3.id,
+      worldKey: active3.worldKey,
+      returnTick: active3.departTick,
+      endLocalTick: active3.currentLocalTick,
+      label: active3.label,
+      summary: combinedSummary,
+      travelerEntityIds: travelers,
+      carryBundle
+    };
+    const returnTime = { lo: active3.departTick, hi: active3.departTick, precision: "minute" };
+    const impactOccId = causalImpact ? newId("occ") : void 0;
+    const impactOcc = impactOccId ? {
+      occurrenceId: impactOccId,
+      title: `${this.tr("\u6E38\u5386\u56E0\u679C\u56DE\u54CD", "Excursion causal ripple")}: ${active3.label}`.slice(0, 120),
+      account: causalImpact,
+      actors: travelers,
+      affected: travelers,
+      locations: [],
+      time: returnTime,
+      outcome: [],
+      causes: [],
+      refPhrases: [active3.label],
+      origin: "intervention",
+      visibility: { mode: "restricted", knower_ids: travelers }
+    } : void 0;
+    const rec = {
+      recordId: newId("rec"),
+      kind: "excursion_exit",
+      storyTime: returnTime,
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: impactOccId ? [impactOccId] : [],
+      ...impactOcc ? { occurrences: [impactOcc] } : {},
+      visibility: { mode: "secret", knower_ids: travelers },
+      summary: `Past excursion exit (${active3.label}): ${combinedSummary}`.slice(0, 300),
+      evidenceKind: "direct",
+      temporal: payload2
+    };
+    c.manualRecords = [...c.manualRecords || [], this.makeAnchoredManualRecord(rec)];
+    const plan3 = this.activePlan();
+    if (plan3 && plan3.status === "active") plan3.status = "stale";
+    delete c.integrationCache;
+    c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+    await this.host.save();
+    await this.reconcile("temporal_excursion_exit", { allowModel: false });
+    return this.current.replay.state.temporal?.ghostConduits.find((g) => g.id === active3.id) ?? null;
+  }
+  /** Reveal a single absence-fog entry (writes both a triple-anchored `fog_reveal` ManualRecord and, when a matching
+   *  pulse/agenda exists, a floor-anchored Living World `reveal_fog`/`discover_pulse` batch so deleting the floor re-veils it). */
+  async revealFogEntry(opts) {
+    if (this.opActive) return false;
+    const c = this.campaign();
+    if (!c || !this.current) return false;
+    const targetId = String(opts?.targetId || "").trim();
+    const pulseId = opts?.pulseId ? String(opts.pulseId).trim() : "";
+    if (!targetId && !pulseId) return false;
+    const state3 = this.current.replay.state;
+    const tick2 = state3.clock.lo;
+    const temporal = state3.temporal;
+    const reducedLw = reduceLivingWorld(c.livingWorld, c.manifest, this.current.replay, tick2);
+    const allPulses = [
+      ...reducedLw.pulses,
+      ...reducedLw.archivedPulses,
+      ...reducedLw.fogChronicle || []
+    ];
+    const matchedPulse = allPulses.find((p) => p.id === (pulseId || targetId)) ?? (pulseId ? allPulses.find((p) => p.id === targetId) : void 0);
+    const matchedAgenda = reducedLw.agendas.find((a) => a.clusterKey === targetId || a.entityId === targetId);
+    const resolvedSegId = opts.fogSegmentId || matchedPulse?.fogSegmentId || matchedAgenda?.fogSegmentId;
+    const revealIds = uniq([targetId, pulseId, matchedPulse?.id || ""].filter(Boolean));
+    const matchingSegs = (temporal?.fogSegments || []).filter(
+      (seg) => resolvedSegId ? seg.id === resolvedSegId : true
+    );
+    const needsManualReveal = matchingSegs.some(
+      (seg) => !seg.allRevealed && revealIds.some((id2) => !seg.revealedIds.includes(id2))
+    );
+    const needsLwReveal = Boolean(
+      matchedPulse && !matchedPulse.discoveredByPlayer || matchedAgenda && matchedAgenda.fogVeiled && !matchedAgenda.discoveredByPlayer || pulseId && !matchedPulse
+    );
+    if (!needsManualReveal && !needsLwReveal) return false;
+    const anchorRef = this.manualAnchorRef();
+    if (needsManualReveal) {
+      const payload2 = {
+        kind: "fog_reveal",
+        ...resolvedSegId ? { segmentId: resolvedSegId } : {},
+        revealedIds: revealIds
+      };
+      const rec = {
+        recordId: newId("rec"),
+        kind: "fog_reveal",
+        storyTime: { lo: tick2, hi: tick2, precision: "minute" },
+        sourceRefs: [],
+        factsSetOrUnset: [],
+        eventOccurrenceIds: [],
+        visibility: { mode: "public", knower_ids: [] },
+        summary: `Fog revealed: ${revealIds.join(", ")}`.slice(0, 300),
+        evidenceKind: "direct",
+        temporal: payload2
+      };
+      c.manualRecords = [...c.manualRecords || [], this.makeAnchoredManualRecord(rec)];
+      c.configRevisions.push({ at: this.host.now(), summary: rec.summary });
+      await this.reconcile("temporal_fog_reveal", { allowModel: false });
+    }
+    if (needsLwReveal && this.current) {
+      const lwAnchor = {
+        messageId: anchorRef.messageId,
+        variantId: anchorRef.variantId ?? "",
+        contentHash: anchorRef.contentHash ?? ""
+      };
+      const basisStateHash = basisHashForAnchor(c.manifest, this.current.replay, lwAnchor.messageId);
+      const ops = [
+        {
+          kind: "reveal_fog",
+          targetId: targetId || pulseId,
+          ...resolvedSegId ? { fogSegmentId: resolvedSegId } : {},
+          tick: tick2
+        }
+      ];
+      const effectivePulseId = matchedPulse?.id || pulseId;
+      if (effectivePulseId) {
+        ops.push({ kind: "discover_pulse", pulseId: effectivePulseId, tick: tick2 });
+      }
+      const lw = this.ensureLivingWorldState(c);
+      lw.batches.push({
+        id: newId("lwb"),
+        at: this.host.now(),
+        kind: "evolve",
+        tick: tick2,
+        anchor: lwAnchor,
+        basisStateHash,
+        ops
+      });
+    }
+    await this.host.save();
+    this.emit();
     return true;
   }
   // ---------------------------------------------------------------------------------------------
@@ -102403,6 +107936,156 @@ var topics = [
 function mapPersonId(index, id2) {
   return playerIdentityId(index, canonicalEntityId(index, id2));
 }
+function occurrenceWorldKey2(e, rec) {
+  const peId = e.packEventId || rec?.packEventId;
+  if (peId) {
+    const wk = worldKeyOfId(peId);
+    return wk === "cross" ? void 0 : wk;
+  }
+  for (const id2 of [...e.locations || [], ...e.actors || [], ...e.affected || []]) {
+    const parsed = parseWorldPrefix(id2);
+    if (parsed) return parsed.synthetic ? void 0 : parsed.worldKey;
+  }
+  return "main";
+}
+function isOccurrenceFogVeiled(index, e) {
+  const temporal = index.state.temporal;
+  if (!temporal?.fogSegments?.length) return false;
+  const rec = e.recordId ? index.state.recordById?.get(e.recordId) : void 0;
+  const wk = occurrenceWorldKey2(e, rec);
+  const tick2 = e.time.lo;
+  const candidateIds = [e.recordId, rec?.recordId, e.occurrenceId, e.packEventId].filter(
+    (x) => typeof x === "string" && x.length > 0
+  );
+  if (!candidateIds.length) return isRecordFogVeiled(temporal, "", tick2, wk);
+  return candidateIds.every((cid) => isRecordFogVeiled(temporal, cid, tick2, wk));
+}
+var TEMPORAL_LOOKBACK_RE = /上一(?:周目|世|次循环|条时间线)|前世|死因|回溯前|旧时间线|带回的情报|周目记忆|previous\s+(?:loop|timeline)|prior\s+timeline/i;
+function formatTravelerMemoryTag(m) {
+  if (m.sourceKind === "trial") {
+    return m.attemptNo != null ? `[\u7B2C${m.attemptNo}\u5468\u76EE\u8BD5\u9519\u8BB0\u5FC6]` : "[\u5468\u76EE\u8BD5\u9519\u8BB0\u5FC6]";
+  }
+  if (m.sourceKind === "excursion") return "[\u6614\u65E5\u6E38\u5386\u79C1\u6709\u8BB0\u5FC6]";
+  return "[\u65E7\u65F6\u95F4\u7EBF\u79C1\u6709\u8BB0\u5FC6]";
+}
+function formatTravelerMemoryTitle(m) {
+  const parts2 = [];
+  const summary = String(m.summary || "").trim();
+  const cause = String(m.cause || "").trim();
+  const intel = String(m.intelGained || "").trim();
+  if (summary) parts2.push(summary);
+  if (cause && !summary.includes(cause)) parts2.push(`\u6B7B\u56E0\uFF1A${cause}`);
+  if (intel && !summary.includes(intel)) parts2.push(`\u60C5\u62A5\uFF1A${intel}`);
+  return clean2(parts2.join("\uFF1B"), 120);
+}
+function recallTravelerPrivateMemories(index, text2, opts = {}) {
+  const playerRows = [];
+  const byActor = /* @__PURE__ */ new Map();
+  const temporal = index.state.temporal;
+  const memories = temporal?.privateMemories;
+  if (!temporal || !memories?.length || !String(text2 || "").trim()) {
+    return { playerRows, byActor };
+  }
+  const limit2 = Math.max(1, opts.limitPerOwner ?? 4);
+  const now = index.state.clock.lo;
+  const mindCluster = (id2) => (typeof index.mindClusterOf === "function" ? index.mindClusterOf(id2) : [id2]).map((x) => mapPersonId(index, x));
+  const bodyCluster = (id2) => (typeof index.bodyClusterOf === "function" ? index.bodyClusterOf(id2) : [id2]).map((x) => mapPersonId(index, x));
+  const effectivePlayer = opts.player || index.playerId || void 0;
+  const playerNorm = effectivePlayer ? mapPersonId(index, effectivePlayer) : void 0;
+  const playerSrc = playerIdentitySource(index);
+  const playerIds2 = /* @__PURE__ */ new Set();
+  const playerBody = /* @__PURE__ */ new Set();
+  for (const pid of [effectivePlayer, playerNorm, playerSrc]) {
+    if (!pid) continue;
+    playerIds2.add(pid);
+    playerBody.add(pid);
+    for (const m of mindCluster(pid)) playerIds2.add(m);
+    for (const b of bodyCluster(pid)) playerBody.add(b);
+  }
+  const playerIsTraveler = playerIds2.size > 0 && [...playerIds2].some((pid) => isTravelerEntity(temporal, pid, playerIds2));
+  const searchable = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const keywords = termsFor2(index, text2);
+  const mentions2 = typeof index.scanEntities === "function" ? index.scanEntities(text2) : [];
+  const nameOf2 = (id2) => typeof index.entityName === "function" ? index.entityName(id2) : "";
+  const mentionedNames = [...new Set(
+    mentions2.flatMap((m) => [m?.phrase, m?.id ? nameOf2(m.id) : ""]).filter(Boolean).map(searchable).filter((n) => n.length >= 2)
+  )];
+  const explicitTemporalCue = TEMPORAL_LOOKBACK_RE.test(text2);
+  const candidateActorSet = opts.candidateActors ? new Set(opts.candidateActors.map((id2) => mapPersonId(index, id2)).filter(Boolean)) : null;
+  for (const m of memories) {
+    if (!m || !m.id || !m.travelerEntityIds?.length) continue;
+    const title3 = formatTravelerMemoryTitle(m);
+    if (!title3) continue;
+    const memText = searchable(`${m.summary || ""} ${m.cause || ""} ${m.intelGained || ""}`);
+    const kwHits = keywords.filter((t2) => memText.includes(t2));
+    const namedHits = mentionedNames.filter((n) => memText.includes(n)).length;
+    if (kwHits.length === 0 && namedHits === 0 && !explicitTemporalCue) continue;
+    const directOwners = /* @__PURE__ */ new Set();
+    for (const rawTid of m.travelerEntityIds) {
+      if (!rawTid) continue;
+      directOwners.add(rawTid);
+      const mapped = mapPersonId(index, rawTid);
+      if (mapped) directOwners.add(mapped);
+    }
+    const ownerMindSet = /* @__PURE__ */ new Set();
+    for (const oid of directOwners) {
+      ownerMindSet.add(oid);
+      for (const peer of mindCluster(oid)) ownerMindSet.add(peer);
+    }
+    const age = Math.max(0, now - m.toTick);
+    const score = kwHits.length * 5 + namedHits * 4 + (explicitTemporalCue ? 3 : 0) + 4 / (1 + age / 360);
+    const epistemic = formatTravelerMemoryTag(m);
+    const cue = kwHits.length ? `\u56DE\u6EAF\u8BB0\u5FC6 ${kwHits.slice(0, 4).join("\u3001")}` : explicitTemporalCue ? "\u56DE\u6EAF\u79C1\u6709\u8BB0\u5FC6" : "\u56DE\u6EAF\u5173\u8054\u4EBA\u7269";
+    const ownsForPlayer = playerIsTraveler && [...playerIds2].some((pid) => ownerMindSet.has(pid));
+    if (ownsForPlayer) {
+      playerRows.push({
+        id: `tm:${m.id}`,
+        title: title3,
+        detail: "",
+        seq: m.createdAtSeq ?? 0,
+        age,
+        score,
+        cue,
+        epistemic,
+        travelerOnly: true
+      });
+    }
+    for (const ownerId of ownerMindSet) {
+      if (!ownerId || ownerId.startsWith("rt.player.")) continue;
+      if (ownerId === effectivePlayer || ownerId === playerNorm || ownerId === playerSrc) continue;
+      if (playerBody.has(ownerId)) continue;
+      if (typeof index.entityKind === "function" && index.entityKind(ownerId) !== "person") continue;
+      if (candidateActorSet && !candidateActorSet.has(ownerId)) continue;
+      const rawCluster = typeof index.mindClusterOf === "function" ? index.mindClusterOf(ownerId) : [ownerId];
+      const cluster = mindCluster(ownerId);
+      if (!isTravelerEntity(temporal, ownerId, [...rawCluster, ...cluster])) continue;
+      const isDirect = directOwners.has(ownerId);
+      const sharedSource = !isDirect ? [...directOwners].find((d) => d !== ownerId && cluster.includes(d)) : void 0;
+      const sharedFrom = sharedSource && nameOf2(sharedSource) ? nameOf2(sharedSource) : void 0;
+      const bucket = byActor.get(ownerId) || [];
+      bucket.push({
+        id: `tm:${m.id}`,
+        title: title3,
+        detail: "",
+        seq: m.createdAtSeq ?? 0,
+        age,
+        score,
+        cue,
+        epistemic,
+        ...sharedFrom ? { sharedFrom } : {},
+        isSecret: true,
+        travelerOnly: true
+      });
+      byActor.set(ownerId, bucket);
+    }
+  }
+  const sortRows = (rows) => rows.sort((a, b) => b.score - a.score || b.seq - a.seq || a.id.localeCompare(b.id)).slice(0, limit2);
+  const sortedPlayerRows = sortRows(playerRows);
+  for (const [actorId, rows] of byActor) {
+    byActor.set(actorId, sortRows(rows));
+  }
+  return { playerRows: sortedPlayerRows, byActor };
+}
 function directKnowers(index, e) {
   const out = /* @__PURE__ */ new Set();
   for (const raw2 of e.visibility.knower_ids || []) {
@@ -102422,7 +108105,11 @@ function directKnowers(index, e) {
 function recallLivingWorldRumors(index, text2, scene, lw, semanticPulses) {
   const limit2 = Math.min(2, Math.max(0, lw.limit ?? 2));
   if (limit2 === 0 || !String(text2 || "").trim()) return [];
-  const allPulses = [...lw.reduced?.pulses || [], ...lw.reduced?.archivedPulses || []];
+  const allPulses = [
+    ...(lw.reduced?.pulses || []).map((p) => ({ p, fromFog: false })),
+    ...(lw.reduced?.archivedPulses || []).map((p) => ({ p, fromFog: false })),
+    ...(lw.reduced?.fogChronicle || []).map((p) => ({ p, fromFog: true }))
+  ];
   if (!allPulses.length) return [];
   const now = index.state.clock.lo;
   const viewerId = lw.playerId ?? lw.access.playerId ?? index.playerId ?? null;
@@ -102442,8 +108129,12 @@ function recallLivingWorldRumors(index, text2, scene, lw, semanticPulses) {
   const activeSem = semanticPulses && semanticPulses.size > 0 ? semanticPulses : void 0;
   const seen = /* @__PURE__ */ new Set();
   const matched = [];
-  for (const p of allPulses) {
-    if (seen.has(p.id) || dismissedSet.has(p.id)) continue;
+  for (const { p, fromFog } of allPulses) {
+    if (!p || !p.id || seen.has(p.id) || dismissedSet.has(p.id)) continue;
+    if ((p.fogVeiled || fromFog) && !p.discoveredByPlayer) {
+      seen.add(p.id);
+      continue;
+    }
     seen.add(p.id);
     const validPublic = p.publicOpen && isValidPublicOpen(p.publicOpen, index) ? p.publicOpen : null;
     const circleRes = evaluateCircleAccess(p.circleScoped, lw.access, index, viewerId);
@@ -102511,7 +108202,7 @@ function planLanes(index, text2, scene, player, db, livingWorld, semantic) {
   const bodyCluster = (id2) => typeof index.bodyClusterOf === "function" ? index.bodyClusterOf(id2) : [id2];
   const isSecretShared = (dk) => dk.some((k) => mindCluster(k).length > 1);
   scene = [...new Set(scene.map((id2) => mapPersonId(index, id2)))];
-  const events = [...index.state.occurrences.values()].filter((e) => e.time.lo <= now && (["player", "gm"].includes(e.origin) || e.origin === "intervention" && e.kind === "authored_intervention" && e.visibility.mode === "restricted") && e.title && e.account);
+  const events = [...index.state.occurrences.values()].filter((e) => e.time.lo <= now && !isOccurrenceFogVeiled(index, e) && (["player", "gm"].includes(e.origin) || e.origin === "intervention" && e.kind === "authored_intervention" && e.visibility.mode === "restricted") && e.title && e.account);
   const playerNorm = player ? mapPersonId(index, player) : void 0;
   const playerSrc = playerIdentitySource(index);
   const playerBody = new Set(playerNorm ? bodyCluster(playerNorm) : []);
@@ -102536,8 +108227,13 @@ function planLanes(index, text2, scene, player, db, livingWorld, semantic) {
   }
   const mentions2 = index.scanEntities(text2);
   const mentioned = mentions2.map((e) => mapPersonId(index, e.id));
-  const actors = [.../* @__PURE__ */ new Set([...mentioned, ...scene])].filter((id2) => eligiblePeople.has(id2));
-  const perActor = new Map(actors.map((id2) => [id2, []]));
+  const presentOrMentioned = [.../* @__PURE__ */ new Set([...mentioned, ...scene])];
+  const travelerRecalls = index.state.temporal?.privateMemories?.length ? recallTravelerPrivateMemories(index, text2, { player, candidateActors: presentOrMentioned }) : { playerRows: [], byActor: /* @__PURE__ */ new Map() };
+  for (const travelerActorId of travelerRecalls.byActor.keys()) {
+    eligiblePeople.add(travelerActorId);
+  }
+  const actors = presentOrMentioned.filter((id2) => eligiblePeople.has(id2));
+  const perActor = new Map(actors.map((id2) => [id2, [...travelerRecalls.byActor.get(id2) || []]]));
   const world = [];
   const specialists = topics.filter(([, signal]) => signal.test(text2)).map(([role2, signal]) => ({ role: role2, signal, rows: [] }));
   const focus2 = new Set(mentioned), around = new Set(scene.slice(0, 10));
@@ -102658,7 +108354,7 @@ function planLanes(index, text2, scene, player, db, livingWorld, semantic) {
   const ranked2 = (rows, limit2) => {
     const direct = rows.filter((r) => {
       const content = searchable(r.original || r.title + " " + r.detail);
-      return r.cue === "\u77ED\u8BED" || important.test(content) || keywords.some((t2) => content.includes(t2));
+      return r.travelerOnly || r.cue === "\u77ED\u8BED" || important.test(content) || keywords.some((t2) => content.includes(t2));
     });
     const directSet = new Set(direct);
     let pool2 = direct.length >= 2 ? rows.filter((r) => directSet.has(r) || semMeta.has(r)) : [...rows];
@@ -102672,7 +108368,7 @@ function planLanes(index, text2, scene, player, db, livingWorld, semantic) {
         const counts = /* @__PURE__ */ new Map();
         for (const r of pool2) if (r.age > 120 && (semMeta.get(r)?.hasLex ?? true)) for (const k of matched(r)) counts.set(k, (counts.get(k) || 0) + 1);
         pool2 = pool2.filter((r) => {
-          if (semMeta.has(r)) return true;
+          if (r.travelerOnly || semMeta.has(r)) return true;
           const clues = matched(r);
           return r.age <= 120 || r.cue === "\u77ED\u8BED" || important.test(r.title + " " + r.detail) || clues.length > 3 || clues.some((k) => specific(k) || (counts.get(k) || 0) < 2);
         });
@@ -102699,6 +108395,11 @@ function planLanes(index, text2, scene, player, db, livingWorld, semantic) {
   }
   const pool = ranked2(world.filter((r) => !used.has(r.id)), 18);
   const memories = actors.filter((id2) => perActor.get(id2).length).map((id2) => ({ role: "memory", actor: index.entityName(id2), rows: ranked2(perActor.get(id2), 8) }));
+  if (travelerRecalls.playerRows.length) {
+    const effectivePlayer = player || index.playerId || void 0;
+    const playerLabel = effectivePlayer && typeof index.entityName === "function" && index.entityExists?.(effectivePlayer) ? index.entityName(effectivePlayer) : "\u73A9\u5BB6";
+    memories.unshift({ role: "memory", actor: playerLabel, rows: travelerRecalls.playerRows });
+  }
   const lwRows = livingWorld ? recallLivingWorldRumors(index, text2, scene, livingWorld, activeSemPulses) : [];
   const worldCap = Math.max(0, 10 - lwRows.length);
   const primary = { role: "world", rows: lwRows.length ? [...pool.slice(0, worldCap), ...lwRows] : pool.slice(0, 10) };
@@ -102707,7 +108408,8 @@ function planLanes(index, text2, scene, player, db, livingWorld, semantic) {
   return [special[0], ...memories.slice(0, 1), ...special.slice(1), primary, ...memories.slice(1), ...memories.length ? [] : [archive2]];
 }
 function recallMessages(lane2, query, canRead = false, policy) {
-  const instruction3 = lane2.actor ? "\u4F60\u662F\u4EBA\u7269\u8BB0\u5FC6\u68C0\u7D22\u5458\u3002\u53EA\u5728\u8BE5\u4EBA\u7269\u7684\u5DF2\u77E5\u8BB0\u5F55\u91CC\u6311\u9009\u5F53\u524D\u80FD\u8054\u60F3\u5230\u7684\u7ECF\u5386\uFF08\u542B\u6807\u660E sharedFrom \u7684\u540C\u8111\u5171\u4EAB\u8BB0\u5FC6\uFF0C\u4EC5\u9650\u5185\u90E8\u77E5\u6653\uFF0C\u7EDD\u4E0D\u5411\u975E\u77E5\u60C5\u7B2C\u4E09\u65B9\u6CC4\u5BC6\uFF09\u3002\u6CA1\u6709\u8BC1\u636E\u5C31\u4E0D\u9009\u3002" : {
+  const hasTravelerPrivate = lane2.rows.some((r) => r.travelerOnly);
+  const instruction3 = lane2.actor ? hasTravelerPrivate ? "\u4F60\u662F\u4EBA\u7269\u8BB0\u5FC6\u68C0\u7D22\u5458\u3002\u53EA\u5728\u8BE5\u4EBA\u7269\u7684\u5DF2\u77E5\u8BB0\u5F55\uFF08\u542B\u4EC5\u9650\u8BE5\u56DE\u6EAF\u8005\u7684\u79C1\u6709\u524D\u4E16/\u5468\u76EE\u8BB0\u5FC6\u53CA\u6807\u660E sharedFrom \u7684\u540C\u8111\u5171\u4EAB\u8BB0\u5FC6\uFF09\u91CC\u6311\u9009\u5F53\u524D\u80FD\u8054\u60F3\u5230\u7684\u7ECF\u5386\uFF0C\u7EDD\u4E0D\u5411\u4EFB\u4F55\u672C\u571F\u975E\u56DE\u6EAF\u4EBA\u7269\u6216\u975E\u77E5\u60C5\u7B2C\u4E09\u65B9\u6CC4\u5BC6\u3002\u6CA1\u6709\u8BC1\u636E\u5C31\u4E0D\u9009\u3002" : "\u4F60\u662F\u4EBA\u7269\u8BB0\u5FC6\u68C0\u7D22\u5458\u3002\u53EA\u5728\u8BE5\u4EBA\u7269\u7684\u5DF2\u77E5\u8BB0\u5F55\u91CC\u6311\u9009\u5F53\u524D\u80FD\u8054\u60F3\u5230\u7684\u7ECF\u5386\uFF08\u542B\u6807\u660E sharedFrom \u7684\u540C\u8111\u5171\u4EAB\u8BB0\u5FC6\uFF0C\u4EC5\u9650\u5185\u90E8\u77E5\u6653\uFF0C\u7EDD\u4E0D\u5411\u975E\u77E5\u60C5\u7B2C\u4E09\u65B9\u6CC4\u5BC6\uFF09\u3002\u6CA1\u6709\u8BC1\u636E\u5C31\u4E0D\u9009\u3002" : {
     world: "\u67E5\u627E\u5DF2\u53D1\u751F\u3001\u6784\u6210\u524D\u56E0\u6216\u5F71\u54CD\u5F53\u4E0B\u72B6\u6001\u7684\u672C\u5C40\u4E8B\u4EF6\u3002",
     memory: "\u67E5\u627E\u4E0E\u5F53\u524D\u884C\u52A8\u95F4\u63A5\u76F8\u5173\u7684\u65E7\u4E8B\u3002\u516C\u5F00\u8BB0\u5F55\u4E0D\u80FD\u8BC1\u660E\u4EFB\u4F55\u4EBA\u77E5\u60C5\u3002",
     assets: "\u6838\u5BF9\u7269\u54C1\u6765\u6E90\u3001\u8F6C\u4EA4\u3001\u501F\u8FD8\u548C\u4EA4\u6613\u7684\u7ECF\u8FC7\u3002\u610F\u56FE\u4E0D\u7B49\u4E8E\u6210\u4EA4\u3002\u4F59\u989D\u3001\u4EA7\u6743\u548C\u5E93\u5B58\u4EE5\u7A0B\u5E8F\u8BA1\u7B97\u4E3A\u51C6\u3002",
@@ -102891,7 +108593,7 @@ function directParents(results, lookup3) {
         break;
       }
       const root = events.get(row2.id);
-      if (!root || !indexed.has(row2.id) || root.visibility.mode !== "public" || root.time.lo > now || !["gm", "player"].includes(root.origin)) {
+      if (!root || !indexed.has(row2.id) || root.visibility.mode !== "public" || root.time.lo > now || isOccurrenceFogVeiled(index, root) || !["gm", "player"].includes(root.origin)) {
         dropped++;
         continue;
       }
@@ -102908,7 +108610,7 @@ function directParents(results, lookup3) {
         }
         seen.add(id2);
         const e = events.get(id2);
-        if (!e || e.occurrenceId !== id2 || e.visibility.mode !== "public" || e.time.lo > Math.min(now, root.time.hi) || !["player", "gm"].includes(e.origin) || !e.title || !e.account) {
+        if (!e || e.occurrenceId !== id2 || e.visibility.mode !== "public" || e.time.lo > Math.min(now, root.time.hi) || isOccurrenceFogVeiled(index, e) || !["player", "gm"].includes(e.origin) || !e.title || !e.account) {
           dropped++;
           continue;
         }
@@ -103031,7 +108733,8 @@ async function parallel(run2, lanes3, query, secretId, signal, send, observe, op
       if (included2.has(key2)) continue;
       included2.add(key2);
       if (r.actor) {
-        if (row2.sharedFrom) lines2.push("\u4EC5\u9650" + r.actor + "\u7684\u5185\u90E8\u5171\u4EAB\u8BB0\u5FC6\uFF08\u6765\u81EA\u540C\u8111\u8EAB\u4EFD\u300C" + row2.sharedFrom + "\u300D\uFF0C\u5916\u4EBA\u4E0D\u77E5\u6B64\u5173\u8054\uFF0C\u7EDD\u4E0D\u5411\u975E\u77E5\u60C5\u7B2C\u4E09\u65B9\u6CC4\u5BC6\u6216\u4E3B\u52A8\u8BF4\u51FA\u53E3\uFF09" + (row2.epistemic ? " " + row2.epistemic : "") + " \xB7 " + row2.title);
+        if (row2.travelerOnly) lines2.push("\u4EC5\u9650\u56DE\u6EAF\u8005" + r.actor + "\u7684\u79C1\u6709\u524D\u4E16/\u5468\u76EE\u8BB0\u5FC6\uFF08\u672C\u571F\u975E\u56DE\u6EAF\u4EBA\u7269\u7EDD\u4E0D\u77E5\u60C5\uFF0C\u4E25\u7981\u6DF7\u5165\u4ED6\u4EBA\u8BA4\u77E5\u6216\u65E0\u6839\u636E\u6CC4\u5BC6\uFF09" + (row2.epistemic ? " " + row2.epistemic : "") + " \xB7 " + row2.title);
+        else if (row2.sharedFrom) lines2.push("\u4EC5\u9650" + r.actor + "\u7684\u5185\u90E8\u5171\u4EAB\u8BB0\u5FC6\uFF08\u6765\u81EA\u540C\u8111\u8EAB\u4EFD\u300C" + row2.sharedFrom + "\u300D\uFF0C\u5916\u4EBA\u4E0D\u77E5\u6B64\u5173\u8054\uFF0C\u7EDD\u4E0D\u5411\u975E\u77E5\u60C5\u7B2C\u4E09\u65B9\u6CC4\u5BC6\u6216\u4E3B\u52A8\u8BF4\u51FA\u53E3\uFF09" + (row2.epistemic ? " " + row2.epistemic : "") + " \xB7 " + row2.title);
         else lines2.push("\u4EC5\u9650" + r.actor + "\u7684\u5DF2\u77E5\u5F80\u4E8B\uFF08\u4E0D\u81EA\u52A8\u8BF4\u51FA\u53E3\uFF09" + (row2.epistemic ? " " + row2.epistemic : "") + " \xB7 " + row2.title);
       } else appendPublic(row2, laneName(r) + "\uFF08\u672C\u5C40\u5386\u53F2\uFF0C\u4E0D\u80FD\u636E\u6B64\u63A8\u65AD\u4EBA\u7269\u77E5\u60C5\uFF09");
     }
@@ -120734,7 +126437,34 @@ function formatEraGapPlain(assessment) {
   }
   return isEn() ? `${assessment.gapDays} days` : `${assessment.gapDays} \u5929`;
 }
-function formatTickReadable(tick2, origin) {
+function formatEraClusterRange(startTick, endTick, origin) {
+  if (origin) {
+    const a2 = formatSpanEndpoint(startTick, origin, true);
+    const b2 = formatSpanEndpoint(endTick, origin, true);
+    return a2 === b2 ? a2 : `${a2} \uFF5E ${b2}`;
+  }
+  const a = formatSpanEndpoint(startTick, null);
+  const b = formatSpanEndpoint(endTick, null);
+  return a === b ? a : `${a} \uFF5E ${b}`;
+}
+function truncateEraTitle(title3, maxChars = 28) {
+  const clean3 = String(title3 ?? "").trim();
+  const chars = Array.from(clean3);
+  if (chars.length <= maxChars) return clean3;
+  return `${chars.slice(0, Math.max(1, maxChars - 1)).join("")}\u2026`;
+}
+function formatDualTrackTickLabel(tick2, spanMinutes, origin) {
+  if (origin) {
+    const spanDays = Math.abs(spanMinutes) / MINUTES_PER_DAY;
+    return formatSpanEndpoint(tick2, origin, spanDays >= 90);
+  }
+  return formatSpanEndpoint(tick2, null);
+}
+function formatTimeRateBadge(rate) {
+  const clean3 = Number.isInteger(rate) ? String(rate) : String(Math.round(rate * 100) / 100);
+  return `${clean3}\xD7`;
+}
+function formatTickReadable2(tick2, origin) {
   if (origin) return formatTick(tick2, origin);
   const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
   const rem = tick2 - day3 * MINUTES_PER_DAY;
@@ -120974,12 +126704,21 @@ function openWorldConvergenceModal(opts) {
   const execSlotEl = backdrop.querySelector("[data-m26-exec-slot]");
   let cleaned = false;
   const origRemove = backdrop.remove.bind(backdrop);
+  let onWindowDtMove = null;
+  let onWindowDtEnd = null;
+  let cancelActiveDtDrag = null;
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
     if (previewTimer) {
       clearTimeout(previewTimer);
       previewTimer = null;
+    }
+    cancelActiveDtDrag?.();
+    if (onWindowDtMove) window.removeEventListener("pointermove", onWindowDtMove);
+    if (onWindowDtEnd) {
+      window.removeEventListener("pointerup", onWindowDtEnd);
+      window.removeEventListener("pointercancel", onWindowDtEnd);
     }
     document.removeEventListener("keydown", onKeyDown);
     if (activeCloseFn === closeModal) activeCloseFn = null;
@@ -121472,7 +127211,7 @@ function openWorldConvergenceModal(opts) {
         <div class="m26-primary-summary">
           <b>${esc20(pPack.title)}</b>
           <span>v${esc20(pPack.pack_version)} \xB7 ${pPack.events.length} ${esc20(tr3("\u4E8B\u4EF6", "events"))} \xB7 ${pPack.entities.length} ${esc20(tr3("\u6761\u76EE", "entries"))}</span>
-          <span>${esc20(tr3("\u5F53\u524D\u5267\u60C5\u65F6\u949F\uFF1A", "Story clock: "))}<b>${esc20(formatTickReadable(curInfo.nowTick, curInfo.origin))}</b></span>
+          <span>${esc20(tr3("\u5F53\u524D\u5267\u60C5\u65F6\u949F\uFF1A", "Story clock: "))}<b>${esc20(formatTickReadable2(curInfo.nowTick, curInfo.origin))}</b></span>
         </div>
         <div class="m26-note-good">${esc20(tr3("\u4E3B\u4E16\u754C\u4FDD\u7559\u539F\u7F16\u53F7\uFF0C\u5DF2\u6709\u697C\u5C42 0 \u8D39\u7528\u590D\u9A8C\u3001\u4E0D\u4F1A\u91CD\u8DD1\u6A21\u578B\uFF1B\u65B0\u589E\u526F\u4E16\u754C\u5728\u4EA4\u6C47\u65F6\u523B\u5230\u8FBE\u524D\u4E25\u683C\u9694\u79BB\u4E0D\u4E32\u53F0\u3002", "Main world retains its original IDs with 0-cost verification of existing floors; added worlds stay isolated until convergence."))}</div>
         ${existingWorldsHtml}
@@ -121631,6 +127370,11 @@ function openWorldConvergenceModal(opts) {
     const meta = motherPacks.find((m) => m.id === s.motherId);
     const displayTitle = s.label.trim() || meta?.title || tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary world ${idx + 1}`);
     const slotPrefix = tr3(`\u526F\u4E16\u754C ${idx + 1}`, `Secondary ${idx + 1}`);
+    const isRateLocked = s.linkKind === "full_merge";
+    if (isRateLocked && s.timeRate !== 1) {
+      s.timeRate = 1;
+    }
+    const effectiveRate = computeEffectiveTimeRate(s.linkKind, s.timeRate);
     const headerHtml = `<div class="m27-sub-header">
         <button type="button" class="m27-sub-summary" data-m26-act="toggle-sub" data-slot="${esc20(s.slotId)}" aria-expanded="${s.expanded}" title="${esc20(s.expanded ? tr3("\u70B9\u51FB\u6298\u53E0\u914D\u7F6E", "Collapse settings") : t("m27_secondaryCollapseHint"))}">
           <span class="m27-sub-chevron" aria-hidden="true">${s.expanded ? "\u25BE" : "\u25B8"}</span>
@@ -121640,6 +127384,7 @@ function openWorldConvergenceModal(opts) {
             <span class="m27-sub-chip is-kind">${esc20(linkKindSummary(s.linkKind))}</span>
             <span class="m27-sub-chip">${esc20(timingSummary(s.timing))}</span>
             <span class="m27-sub-chip" data-slot-align-chip="${esc20(s.slotId)}">${esc20(alignSummary(s))}</span>
+            <span class="m27-sub-chip" data-slot-rate-chip="${esc20(s.slotId)}"${effectiveRate === 1 ? " hidden" : ""}>${esc20(formatTimeRateBadge(effectiveRate))}</span>
           </span>
           <span class="m27-sub-hint">${esc20(s.expanded ? tr3("\u6536\u8D77", "Collapse") : t("m27_secondaryCollapseHint"))}</span>
         </button>
@@ -121651,7 +127396,7 @@ function openWorldConvergenceModal(opts) {
     const subLoaded = loadedPackCache.get(s.motherId) ?? null;
     const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : meta ? parseOriginLabel(meta.originLabel) : null;
     const parsedAt = parseFlexibleTickInput(s.atInput, primaryOrigin);
-    const atReadout = parsedAt !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable(parsedAt, primaryOrigin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
+    const atReadout = parsedAt !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable2(parsedAt, primaryOrigin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
     let alignReadout = "";
     const primaryLoaded = primaryLoadedNow();
     const primaryPack = primaryLoaded?.pack ?? null;
@@ -121660,15 +127405,13 @@ function openWorldConvergenceModal(opts) {
     const primaryClockOpt = forgeMode === "midgame" ? { primaryClockTick: curInfo.nowTick } : void 0;
     const eraCheck = primaryPack && subLoaded && primarySpan && subSpan ? detectCrossEraMismatch(primaryPack, subLoaded.pack, primarySpan, subSpan, primaryClockOpt) : null;
     if (primaryPack && subLoaded) {
-      const spec2 = buildAlignSpec(s, primaryOrigin, subOrigin);
-      const offsetMin = computeCalendarOffsetMinutes(primaryPack, subLoaded.pack, spec2);
-      alignReadout = formatOffsetPlain(offsetMin);
+      alignReadout = formatAlignReadout(primaryPack, subLoaded.pack, s, primaryOrigin, subOrigin);
     }
     const renderSpanBox = (sideTitle, worldName, span, fallbackOrigin, fallbackStart, fallbackEnd, clockTick) => {
       const effOrigin = span?.origin ?? fallbackOrigin;
       const covStr = span ? formatSpanRange(span.coverageStart, span.coverageEnd, effOrigin, false) : fallbackStart !== null && fallbackEnd !== null ? formatSpanRange(fallbackStart, fallbackEnd, effOrigin, false) : "\u2014";
       const denseStr = span ? span.denseStart !== null && span.denseEnd !== null ? formatSpanRange(span.denseStart, span.denseEnd, effOrigin, true) : t("m27_eraSandboxEmpty") : "\u2014";
-      const clockRow = clockTick !== void 0 && Number.isFinite(clockTick) ? `<div class="m27-era-row"><span>${esc20(t("m27_eraCurrentClock"))}</span><b>${esc20(formatTickReadable(clockTick, effOrigin))}</b></div>` : "";
+      const clockRow = clockTick !== void 0 && Number.isFinite(clockTick) ? `<div class="m27-era-row"><span>${esc20(t("m27_eraCurrentClock"))}</span><b>${esc20(formatTickReadable2(clockTick, effOrigin))}</b></div>` : "";
       return `<div class="m27-era-box">
         <div class="m27-era-head"><b>${esc20(sideTitle)}</b><span>${esc20(worldName)}</span></div>
         <div class="m27-era-row"><span>${esc20(t("m27_eraTotalSpan"))}</span><code>${esc20(covStr)}</code></div>
@@ -121699,7 +127442,7 @@ function openWorldConvergenceModal(opts) {
     </div>`;
     let eraWarnHtml = "";
     if (s.alignMode === "same_origin" && eraCheck?.mismatch && primarySpan && subSpan) {
-      const mainRangeStr = forgeMode === "midgame" ? primarySpan.denseStart !== null && primarySpan.denseEnd !== null ? formatSpanRange(primarySpan.denseStart, primarySpan.denseEnd, primarySpan.origin, true) : formatTickReadable(curInfo.nowTick, primaryOrigin) : primarySpan.denseStart !== null && primarySpan.denseEnd !== null ? formatSpanRange(primarySpan.denseStart, primarySpan.denseEnd, primarySpan.origin, true) : formatSpanRange(primarySpan.coverageStart, primarySpan.coverageEnd, primarySpan.origin, true);
+      const mainRangeStr = forgeMode === "midgame" ? primarySpan.denseStart !== null && primarySpan.denseEnd !== null ? formatSpanRange(primarySpan.denseStart, primarySpan.denseEnd, primarySpan.origin, true) : formatTickReadable2(curInfo.nowTick, primaryOrigin) : primarySpan.denseStart !== null && primarySpan.denseEnd !== null ? formatSpanRange(primarySpan.denseStart, primarySpan.denseEnd, primarySpan.origin, true) : formatSpanRange(primarySpan.coverageStart, primarySpan.coverageEnd, primarySpan.origin, true);
       const subRangeStr = subSpan.denseStart !== null && subSpan.denseEnd !== null ? formatSpanRange(subSpan.denseStart, subSpan.denseEnd, subSpan.origin, true) : formatSpanRange(subSpan.coverageStart, subSpan.coverageEnd, subSpan.origin, true);
       const warnText = tf2("m27_eraMismatchWarn", {
         gap: formatEraGapPlain(eraCheck),
@@ -121739,21 +127482,52 @@ function openWorldConvergenceModal(opts) {
       { mode: "day_offset", title: t("m26_align_day_offset"), desc: t("m26_align_day_offsetDesc") },
       { mode: "anchor_tick", title: t("m26_align_anchor_tick"), desc: t("m26_align_anchor_tickDesc") }
     ];
+    const eraClusters = s.alignMode === "anchor_tick" && subLoaded ? extractWorldEraClusters(subLoaded, { maxClusters: 8 }) : [];
+    const eraClusterHtml = eraClusters.length > 0 ? `<div class="m27-era-cluster-row">
+          <label for="m27-era-cluster-${esc20(s.slotId)}">${esc20(t("m27_eraClusterSelect"))}</label>
+          <select id="m27-era-cluster-${esc20(s.slotId)}" class="m26-select m27-era-cluster-select" data-m26-act="pick-era-cluster" data-m26-idx="${idx}" data-slot="${esc20(s.slotId)}">
+            <option value="">${esc20(t("m27_eraClusterPlaceholder"))}</option>
+            ${eraClusters.map((c) => {
+      const rangeText = formatEraClusterRange(c.startTick, c.endTick, subOrigin);
+      const countText = tf2("m27_eraClusterEventsCount", { n: c.eventCount });
+      const fullTitle = c.repEventTitle || tr3("\u4EE3\u8868\u4E8B\u4EF6", "Landmark event");
+      const shortTitle = truncateEraTitle(fullTitle, 28);
+      const labelText = `${rangeText} \xB7 ${countText} \xB7 ${shortTitle}`;
+      const fullLabel = `${rangeText} \xB7 ${countText} \xB7 ${fullTitle}`;
+      const isSel = s.selectedEraClusterId === c.id;
+      return `<option value="${esc20(c.id)}" data-rep-tick="${esc20(String(c.repEventTick))}" title="${esc20(fullLabel)}"${isSel ? " selected" : ""}>${esc20(labelText)}</option>`;
+    }).join("")}
+          </select>
+        </div>` : "";
     const alignExtraHtml = s.alignMode === "day_offset" ? `<label class="m26-field m26-align-extra">
           <span>${esc20(t("m26_alignDayOffsetInput"))}</span>
           <input type="number" class="m26-input" step="1" data-slot="${esc20(s.slotId)}" data-sub-field="dayOffset" value="${esc20(String(s.dayOffset))}">
-        </label>` : s.alignMode === "anchor_tick" ? `<div class="m26-grid-2 m26-align-extra">
-            <div class="m26-field">
-              <label for="m26-anc-main-${esc20(s.slotId)}">${esc20(t("m26_alignMainAnchor"))}</label>
-              <input id="m26-anc-main-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorMainInput" value="${esc20(s.anchorMainInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
-              ${mainQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="main">${mainQuickBtns}</div>` : ""}
+        </label>` : s.alignMode === "anchor_tick" ? `<div class="m26-align-extra">
+            <div class="m26-grid-2">
+              <div class="m26-field">
+                <label for="m26-anc-main-${esc20(s.slotId)}">${esc20(t("m26_alignMainAnchor"))}</label>
+                <input id="m26-anc-main-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorMainInput" value="${esc20(s.anchorMainInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+                ${mainQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="main">${mainQuickBtns}</div>` : ""}
+              </div>
+              <div class="m26-field">
+                <label for="m26-anc-sub-${esc20(s.slotId)}">${esc20(t("m26_alignSubAnchor"))}</label>
+                <input id="m26-anc-sub-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorSubInput" value="${esc20(s.anchorSubInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
+                ${subQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="sub">${subQuickBtns}</div>` : ""}
+              </div>
             </div>
-            <div class="m26-field">
-              <label for="m26-anc-sub-${esc20(s.slotId)}">${esc20(t("m26_alignSubAnchor"))}</label>
-              <input id="m26-anc-sub-${esc20(s.slotId)}" type="text" class="m26-input" data-slot="${esc20(s.slotId)}" data-sub-field="anchorSubInput" value="${esc20(s.anchorSubInput)}" placeholder="${esc20(t("m26_convergeAtPlaceholder"))}">
-              ${subQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="sub">${subQuickBtns}</div>` : ""}
-            </div>
+            ${eraClusterHtml}
           </div>` : "";
+    const rateRowHtml = `<div class="m27-rate-row${isRateLocked ? " is-locked" : ""}" data-m27-rate-row="${esc20(s.slotId)}">
+      <div class="m26-field m27-rate-field">
+        <label for="m27-rate-${esc20(s.slotId)}">${esc20(t("m26_timeRateLabel"))}</label>
+        <div class="m27-rate-control">
+          <input id="m27-rate-${esc20(s.slotId)}" type="number" class="m26-input m27-rate-input" min="0.1" max="10" step="0.1" data-slot="${esc20(s.slotId)}" data-sub-field="timeRate" value="${esc20(String(effectiveRate))}"${isRateLocked ? " disabled" : ""}>
+          <span class="m27-rate-unit" aria-hidden="true">\xD7</span>
+        </div>
+      </div>
+      ${isRateLocked ? `<div class="m27-rate-locked-note">${esc20(t("m27_fullMergeRateLocked"))}</div>` : ""}
+    </div>`;
+    const dualTrackHtml = renderDualTrackHtml(s, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
     const metaLineHtml = meta ? `<p class="m27-sub-meta">v${esc20(meta.version)} \xB7 ${meta.eventCount} ${esc20(tr3("\u4E8B\u4EF6", "events"))} \xB7 ${meta.entityCount} ${esc20(tr3("\u6761\u76EE", "entries"))}${meta.coverageLabel ? ` \xB7 ${esc20(meta.coverageLabel)}` : ""}</p>` : "";
     return `<article class="m26-card m26-sub-card is-expanded" data-slot-card="${esc20(s.slotId)}">
       ${headerHtml}
@@ -121810,7 +127584,9 @@ function openWorldConvergenceModal(opts) {
           </div>
           ${eraWarnHtml}
           ${alignExtraHtml}
-          ${alignReadout ? `<div class="m26-field-readout" data-align-readout="${esc20(s.slotId)}">${esc20(alignReadout)}</div>` : ""}
+          ${rateRowHtml}
+          <div class="m26-field-readout" data-align-readout="${esc20(s.slotId)}"${alignReadout ? "" : " hidden"}>${esc20(alignReadout)}</div>
+          <div class="m27-dual-track-slot" data-m27-dt-slot="${esc20(s.slotId)}">${dualTrackHtml}</div>
         </div>
 
         <details class="m26-adv" data-slot-adv="${esc20(s.slotId)}"${s.advOpen ? " open" : ""}>
@@ -121866,6 +127642,197 @@ function openWorldConvergenceModal(opts) {
       };
     }
     return { mode: "same_origin" };
+  }
+  function formatAlignReadout(primaryPack, subPack, draft, primaryOrigin, subOrigin) {
+    const spec2 = buildAlignSpec(draft, primaryOrigin, subOrigin);
+    const offsetMin = computeCalendarOffsetMinutes(primaryPack, subPack, spec2);
+    const base2 = formatOffsetPlain(offsetMin);
+    const effRate = computeEffectiveTimeRate(draft.linkKind, draft.timeRate);
+    if (effRate !== 1) {
+      return `${base2} \xB7 ${tr3(`\u5E73\u884C\u6D41\u901F ${formatTimeRateBadge(effRate)}`, `Time rate ${formatTimeRateBadge(effRate)}`)}`;
+    }
+    return base2;
+  }
+  const DUAL_TRACK_BINS = 64;
+  const dualTrackSnapshots = /* @__PURE__ */ new Map();
+  let activeDtDrag = null;
+  function formatDualTrackHoverDate(tick2, origin) {
+    if (origin) {
+      const s = formatTick(tick2, origin).replace(/ \(D-?\d+\)$/, "");
+      return s.split(" ")[0] || s;
+    }
+    const day3 = Math.floor(tick2 / MINUTES_PER_DAY);
+    return isEn() ? `D${day3}` : `\u7B2C ${day3} \u5929`;
+  }
+  function formatDualTrackBinSideText(sideLabel, dateStr, count2, samples2) {
+    if (count2 <= 0 || samples2.length === 0) {
+      return `${sideLabel} ${dateStr}\uFF1A${tr3("\u65E0\u9884\u8BBE\u4E8B\u4EF6", "No preset events")}`;
+    }
+    const maxTitles = count2 > 2 ? 2 : samples2.length;
+    const titles4 = samples2.slice(0, maxTitles).map((item3) => truncateEraTitle(item3.title, 14)).join(isEn() ? ", " : "\u3001");
+    if (count2 > maxTitles) {
+      return isEn() ? `${sideLabel} ${dateStr}: ${titles4} (+${count2 - maxTitles} more, ${count2} total)` : `${sideLabel} ${dateStr}\uFF1A${titles4} \u7B49 ${count2} \u6761`;
+    }
+    return isEn() ? `${sideLabel} ${dateStr}: ${titles4}` : `${sideLabel} ${dateStr}\uFF1A${titles4}`;
+  }
+  function computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin, overrideView) {
+    const spec2 = buildAlignSpec(draft, primaryOrigin, subOrigin);
+    const mergeAtTick = parseFlexibleTickInput(draft.atInput, primaryOrigin);
+    const primaryClockTick = forgeMode === "midgame" ? curInfo.nowTick : void 0;
+    const primaryWorldKey = forgeMode === "midgame" && curInfo.existingConv && curInfo.existingConv.worlds.length > 1 ? curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || "main" : void 0;
+    const topology = draft.linkKind;
+    const effectiveRate = computeEffectiveTimeRate(topology, draft.timeRate);
+    const viewMode = draft.dtViewMode === "full_span" ? "full_span" : "focus_mainline";
+    const hasCustomView = !overrideView && typeof draft.dtViewMinTick === "number" && typeof draft.dtViewMaxTick === "number" && Number.isFinite(draft.dtViewMinTick) && Number.isFinite(draft.dtViewMaxTick) && draft.dtViewMaxTick > draft.dtViewMinTick;
+    return computeDualTrackAlignmentPreview(primaryLoaded, subLoaded, {
+      mode: spec2.mode,
+      ...spec2.anchorPrimaryTick !== void 0 ? { anchorPrimaryTick: spec2.anchorPrimaryTick } : {},
+      ...spec2.anchorSecondaryTick !== void 0 ? { anchorSecondaryTick: spec2.anchorSecondaryTick } : {},
+      ...spec2.dayOffset !== void 0 ? { dayOffset: spec2.dayOffset } : {},
+      topology,
+      timeRate: effectiveRate,
+      ...mergeAtTick !== null ? { mergeAtTick } : {},
+      ...primaryClockTick !== void 0 ? { primaryClockTick } : {},
+      ...primaryWorldKey ? { primaryWorldKey, convergence: curInfo.existingConv } : {},
+      binCount: DUAL_TRACK_BINS,
+      viewMode,
+      ...overrideView ? { viewMinTick: overrideView.minTick, viewMaxTick: overrideView.maxTick } : hasCustomView ? { viewMinTick: draft.dtViewMinTick, viewMaxTick: draft.dtViewMaxTick } : {}
+    });
+  }
+  function renderDualTrackSvgInner(draft, dt) {
+    const W2 = 480;
+    const step2 = W2 / dt.binCount;
+    const barW = Math.max(2, step2 - 1.5);
+    const padX = (step2 - barW) / 2;
+    const maxBarH = 29;
+    const upperBaseY = 38;
+    const lowerBaseY = 46;
+    let overlapRect = "";
+    if (dt.overlapU) {
+      const ox = Math.max(0, Math.min(W2 - 2, dt.overlapU[0] * W2));
+      const ow = Math.max(2, Math.min(W2 - ox, (dt.overlapU[1] - dt.overlapU[0]) * W2));
+      overlapRect = `<rect class="m27-dt-overlap" x="${ox.toFixed(2)}" y="2" width="${ow.toFixed(2)}" height="80" rx="2" />`;
+    }
+    const primaryBars = dt.primaryBins.map((v, i) => {
+      const h = v > 0 ? Math.max(2, v * maxBarH) : 0;
+      const x = i * step2 + padX;
+      const y = upperBaseY - h;
+      return `<rect class="m27-dt-bar-primary" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="1" data-bin="${i}" />`;
+    }).join("");
+    const secondaryBars = dt.secondaryBins.map((v, i) => {
+      const h = v > 0 ? Math.max(2, v * maxBarH) : 0;
+      const x = i * step2 + padX;
+      return `<rect class="m27-dt-bar-secondary" x="${x.toFixed(2)}" y="${lowerBaseY}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="1" data-bin="${i}" />`;
+    }).join("");
+    const clampMarkerX = (u) => Math.max(1.5, Math.min(W2 - 1.5, u * W2)).toFixed(2);
+    const clockLine = dt.clockU !== null ? `<line class="m27-dt-clock" x1="${clampMarkerX(dt.clockU)}" y1="2" x2="${clampMarkerX(dt.clockU)}" y2="82" vector-effect="non-scaling-stroke" />` : "";
+    const mergeLine = dt.mergeU !== null ? `<line class="m27-dt-merge" x1="${clampMarkerX(dt.mergeU)}" y1="2" x2="${clampMarkerX(dt.mergeU)}" y2="82" vector-effect="non-scaling-stroke" />` : "";
+    let rateHandleSvg = "";
+    if (draft.linkKind !== "full_merge" && dt.secondaryCount > 0) {
+      const span = Math.max(1, dt.maxTick - dt.minTick);
+      const subRightTick = dt.secondaryDenseAlignedSpan?.[1] ?? dt.secondaryAlignedSpan?.[1] ?? null;
+      if (subRightTick !== null) {
+        const rawU = (subRightTick - dt.minTick) / span;
+        const clampedU = Math.max(0.05, Math.min(0.975, rawU));
+        const hx = clampedU * W2;
+        const gripX = Math.max(4, Math.min(W2 - 10, hx - 3.5));
+        const hitX = Math.max(0, Math.min(W2 - 18, hx - 9));
+        rateHandleSvg = `<g class="m27-dt-rate-handle" data-dt-drag="rate" data-slot="${esc20(draft.slotId)}" role="slider" aria-label="${esc20(t("m27_dtRateHandleTip"))}" aria-valuemin="0.1" aria-valuemax="10" aria-valuenow="${esc20(String(dt.effectiveTimeRate))}">
+          <title>${esc20(t("m27_dtRateHandleTip"))}</title>
+          <rect class="m27-dt-rate-hit" x="${hitX.toFixed(2)}" y="44" width="18" height="38" rx="3" />
+          <rect class="m27-dt-rate-grip" x="${gripX.toFixed(2)}" y="48" width="7" height="30" rx="3" />
+          <line class="m27-dt-rate-bar" x1="${(gripX + 2.4).toFixed(2)}" y1="56" x2="${(gripX + 2.4).toFixed(2)}" y2="70" vector-effect="non-scaling-stroke" />
+          <line class="m27-dt-rate-bar" x1="${(gripX + 4.6).toFixed(2)}" y1="56" x2="${(gripX + 4.6).toFixed(2)}" y2="70" vector-effect="non-scaling-stroke" />
+        </g>`;
+      }
+    }
+    return `<rect class="m27-dt-lane-bg is-primary" x="0" y="4" width="480" height="34" rx="3" />
+      <rect class="m27-dt-lane-bg is-secondary" x="0" y="46" width="480" height="34" rx="3" />
+      <line class="m27-dt-midline" x1="0" y1="42" x2="480" y2="42" vector-effect="non-scaling-stroke" />
+      ${overlapRect}
+      ${primaryBars}
+      ${secondaryBars}
+      ${clockLine}
+      ${mergeLine}
+      <rect class="m27-dt-hover-col" data-dt-hover-col x="0" y="2" width="${step2.toFixed(2)}" height="80" hidden />
+      <line class="m27-dt-crosshair" data-dt-crosshair x1="0" y1="2" x2="0" y2="82" vector-effect="non-scaling-stroke" hidden />
+      <rect class="m27-dt-sub-drag" data-dt-drag="shift" data-slot="${esc20(draft.slotId)}" x="0" y="42" width="480" height="42" />
+      ${rateHandleSvg}`;
+  }
+  function renderDualTrackSummaryHtml(dt) {
+    if (dt.overlapPrimaryEvents > 0 || dt.overlapSecondaryEvents > 0) {
+      return `<div class="m27-dt-summary is-good">${esc20(tf2("m27_dualTrackOverlap", {
+        p: dt.overlapPrimaryEvents,
+        s: dt.overlapSecondaryEvents
+      }))}</div>`;
+    }
+    if (dt.primaryCount > 0 && dt.secondaryCount > 0) {
+      return `<div class="m27-dt-summary is-warn" role="status">${esc20(t("m27_dualTrackNoOverlap"))}</div>`;
+    }
+    return `<div class="m27-dt-summary is-muted">${esc20(tr3(
+      "\u5176\u4E2D\u81F3\u5C11\u4E00\u65B9\u4E3A\u65E0\u9884\u8BBE\u5E74\u8868\u7684\u6C99\u76D2\u4E16\u754C\uFF0C\u4EA4\u6C47\u540E\u5C06\u6309\u81EA\u7531\u5267\u60C5\u81EA\u7136\u6F14\u8FDB\u3002",
+      "At least one world is an open sandbox without a preset chronology; events will unfold naturally after convergence."
+    ))}</div>`;
+  }
+  function dualTrackIdleHint(draft) {
+    return draft.linkKind !== "full_merge" ? t("m27_dtIdleHintRate") : t("m27_dtIdleHint");
+  }
+  function renderDualTrackHtml(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin) {
+    if (!primaryLoaded || !subLoaded) {
+      dualTrackSnapshots.delete(draft.slotId);
+      return "";
+    }
+    const dt = computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
+    dualTrackSnapshots.set(draft.slotId, { dt, primaryOrigin, subOrigin });
+    const viewMode = dt.viewMode;
+    const baseSpan = Math.max(1, viewMode === "focus_mainline" ? dt.focusMaxTick - dt.focusMinTick : dt.fullMaxTick - dt.fullMinTick);
+    const curSpan = Math.max(1, dt.maxTick - dt.minTick);
+    const hasCustomZoom = typeof draft.dtViewMinTick === "number" && typeof draft.dtViewMaxTick === "number" && Number.isFinite(draft.dtViewMinTick) && Number.isFinite(draft.dtViewMaxTick) && draft.dtViewMaxTick > draft.dtViewMinTick;
+    const zoomRatio = baseSpan / curSpan;
+    const zoomLabel = hasCustomZoom && Math.abs(zoomRatio - 1) >= 0.08 ? `${zoomRatio >= 10 ? Math.round(zoomRatio) : Math.round(zoomRatio * 10) / 10}\xD7 ${t("m27_dtZoomReset")}` : t("m27_dtZoomReset");
+    const spanMinutes = dt.maxTick - dt.minTick;
+    const midTick = Math.round((dt.minTick + dt.maxTick) / 2);
+    const leftLabel = formatDualTrackTickLabel(dt.minTick, spanMinutes, primaryOrigin);
+    const midLabel = formatDualTrackTickLabel(midTick, spanMinutes, primaryOrigin);
+    const rightLabel = formatDualTrackTickLabel(dt.maxTick, spanMinutes, primaryOrigin);
+    const legendItems = [
+      `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-primary" aria-hidden="true"></i>${esc20(t("m27_dualTrackPrimary"))}</span>`,
+      `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-secondary" aria-hidden="true"></i>${esc20(t("m27_dualTrackSecondary"))}</span>`,
+      dt.clockU !== null ? `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-clock" aria-hidden="true"></i>${esc20(t("m27_dualTrackClock"))}</span>` : "",
+      dt.mergeU !== null ? `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-merge" aria-hidden="true"></i>${esc20(t("m27_dualTrackMerge"))}</span>` : "",
+      dt.effectiveTimeRate !== 1 ? `<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc20(draft.slotId)}">${esc20(formatTimeRateBadge(dt.effectiveTimeRate))}</span>` : `<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc20(draft.slotId)}" hidden>1\xD7</span>`
+    ].filter(Boolean).join("");
+    const outOfViewHtml = viewMode === "focus_mainline" && (dt.outOfViewPrimaryCount > 0 || dt.outOfViewSecondaryCount > 0) ? `<div class="m27-dt-outlier-note">${esc20(tf2("m27_dtOutOfViewNote", { p: dt.outOfViewPrimaryCount, s: dt.outOfViewSecondaryCount }))}</div>` : "";
+    const primarySpanPct = dt.primaryDenseU ? Math.round((dt.primaryDenseU[1] - dt.primaryDenseU[0]) * 100) : 0;
+    const secondarySpanPct = dt.secondaryDenseAlignedU ? Math.round((dt.secondaryDenseAlignedU[1] - dt.secondaryDenseAlignedU[0]) * 100) : 0;
+    return `<div class="m27-dual-track" data-m27-dual-track="${esc20(draft.slotId)}" data-dt-view-mode="${esc20(viewMode)}" data-dt-primary-dense-pct="${primarySpanPct}" data-dt-secondary-dense-pct="${secondarySpanPct}">
+      <div class="m27-dt-head">
+        <span class="m27-dt-title">${esc20(t("m27_dualTrackTitle"))}</span>
+        <div class="m27-dt-controls">
+          <div class="m27-dt-seg-group" role="group" aria-label="${esc20(t("m27_dualTrackTitle"))}">
+            <button type="button" class="m27-dt-seg${viewMode === "focus_mainline" ? " is-active" : ""}" data-m27-dt-view="focus_mainline" data-slot="${esc20(draft.slotId)}" aria-pressed="${viewMode === "focus_mainline"}">${esc20(t("m27_dtViewFocus"))}</button>
+            <button type="button" class="m27-dt-seg${viewMode === "full_span" ? " is-active" : ""}" data-m27-dt-view="full_span" data-slot="${esc20(draft.slotId)}" aria-pressed="${viewMode === "full_span"}">${esc20(t("m27_dtViewFull"))}</button>
+          </div>
+          <div class="m27-dt-zoom-group" role="group">
+            <button type="button" class="m27-dt-zbtn" data-m27-dt-zoom="out" data-slot="${esc20(draft.slotId)}" title="${esc20(t("m27_dtZoomOut"))}" aria-label="${esc20(t("m27_dtZoomOut"))}">\u2212</button>
+            <button type="button" class="m27-dt-zbtn" data-m27-dt-zoom="in" data-slot="${esc20(draft.slotId)}" title="${esc20(t("m27_dtZoomIn"))}" aria-label="${esc20(t("m27_dtZoomIn"))}">+</button>
+            <button type="button" class="m27-dt-zbtn is-reset" data-m27-dt-zoom="reset" data-slot="${esc20(draft.slotId)}">${esc20(zoomLabel)}</button>
+          </div>
+        </div>
+      </div>
+      <div class="m27-dt-legend">${legendItems}</div>
+      <div class="m27-dt-readout" data-m27-dt-readout="${esc20(draft.slotId)}" data-idle-hint="${esc20(dualTrackIdleHint(draft))}">${esc20(dualTrackIdleHint(draft))}</div>
+      <svg class="m27-dt-svg${draft.linkKind !== "full_merge" ? " has-rate-handle" : ""}" data-m27-dt-svg="${esc20(draft.slotId)}" viewBox="0 0 480 84" preserveAspectRatio="none" role="img" aria-label="${esc20(t("m27_dualTrackTitle"))}">
+        ${renderDualTrackSvgInner(draft, dt)}
+      </svg>
+      <div class="m27-dt-foot">
+        <span class="m27-dt-tick is-start" data-dt-tick="start">${esc20(leftLabel)}</span>
+        <span class="m27-dt-tick is-mid" data-dt-tick="mid">${esc20(midLabel)}</span>
+        <span class="m27-dt-tick is-end" data-dt-tick="end">${esc20(rightLabel)}</span>
+      </div>
+      ${outOfViewHtml}
+      <div data-m27-dt-summary-wrap="${esc20(draft.slotId)}">${renderDualTrackSummaryHtml(dt)}</div>
+    </div>`;
   }
   function renderPreviewCard() {
     const hasPrimary = forgeMode === "midgame" ? Boolean(curInfo.loaded) : Boolean(newPrimaryMotherId);
@@ -122080,6 +128047,11 @@ function openWorldConvergenceModal(opts) {
           validationErrors.push(tr3(`\u65E0\u6CD5\u8BFB\u53D6\u526F\u4E16\u754C\u300C${s.label}\u300D\u7684\u5386\u53F2\u5305\u5185\u5BB9\u3002`, `Could not load pack for "${s.label}".`));
           continue;
         }
+        const dtSlot = forgeRootEl.querySelector(`[data-m27-dt-slot="${s.slotId}"]`);
+        if (dtSlot && !dtSlot.querySelector(".m27-dual-track")) {
+          updateAlignReadoutInPlace(s);
+          updateDualTrackInPlace(s);
+        }
         const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
         const atTick = parseFlexibleTickInput(s.atInput, primaryOrigin);
         if (atTick === null) {
@@ -122107,6 +128079,7 @@ function openWorldConvergenceModal(opts) {
           }
         }
         const omenSpanMinutes = s.omenEnabled && Number.isFinite(s.omenDays) && s.omenDays > 0 ? Math.round(s.omenDays * MINUTES_PER_DAY) : void 0;
+        const effectiveTimeRate = computeEffectiveTimeRate(s.linkKind, s.timeRate);
         worldInputs.push({
           worldKey: s.worldKey,
           isPrimary: false,
@@ -122115,6 +128088,7 @@ function openWorldConvergenceModal(opts) {
           colorHex: s.colorHex,
           packHash: subLoaded.hash,
           calendarAlign: alignSpec,
+          timeRate: effectiveTimeRate,
           ...forgeMode === "midgame" ? { enteredAtTick: curInfo.nowTick } : {},
           ...splitAtTick !== void 0 ? { splitAtTick } : {}
         });
@@ -122238,8 +128212,8 @@ function openWorldConvergenceModal(opts) {
         synthCount,
         preMergeCount,
         mergeTick: effectiveMergeTick,
-        timeSpanStart: formatTickReadable(finalLoaded.coverage.start, mergedOrigin),
-        timeSpanEnd: formatTickReadable(finalLoaded.coverage.end, mergedOrigin),
+        timeSpanStart: formatTickReadable2(finalLoaded.coverage.start, mergedOrigin),
+        timeSpanEnd: formatTickReadable2(finalLoaded.coverage.end, mergedOrigin),
         errors: [],
         warnings: woven.warnings.map(localizeWeaveIssue)
       };
@@ -122295,6 +128269,9 @@ function openWorldConvergenceModal(opts) {
         return;
       }
     }
+    if (forgeMode === "new" && newPrimaryMotherId && !loadedPackCache.has(newPrimaryMotherId)) {
+      await ensureLoadedMotherPack(newPrimaryMotherId);
+    }
     const subLoaded = await ensureLoadedMotherPack(motherId);
     const usedKeys = usedWorldKeysSet();
     const worldKey = allocateWorldKey(meta.packId || meta.title, usedKeys, secondaryDrafts.length + 1);
@@ -122316,6 +128293,7 @@ function openWorldConvergenceModal(opts) {
       label: meta.title,
       colorHex,
       linkKind: "full_merge",
+      timeRate: 1,
       timing: defaultTiming,
       atInput: defaultAtInputForTiming(defaultTiming),
       alignMode: "same_origin",
@@ -122324,6 +128302,7 @@ function openWorldConvergenceModal(opts) {
       anchorSubInput: formatTickClean(subDefaultAnchorTick, subOrigin),
       anchorMainTouched: false,
       anchorSubTouched: false,
+      selectedEraClusterId: "",
       linkTitle: "",
       linkDescription: "",
       omenEnabled: false,
@@ -122360,6 +128339,9 @@ function openWorldConvergenceModal(opts) {
       }
       const validIds = new Set(motherPacks.map((m) => m.id));
       secondaryDrafts = secondaryDrafts.filter((s) => validIds.has(s.motherId));
+      for (const s of secondaryDrafts) {
+        await ensureLoadedMotherPack(s.motherId);
+      }
     } catch (err) {
       notify("error", formatErrorMessage(err));
     } finally {
@@ -122468,7 +128450,13 @@ function openWorldConvergenceModal(opts) {
       const draft = secondaryDrafts.find((s) => s.slotId === slotId);
       if (draft && field3 && val) {
         if (field3 === "linkKind") {
-          draft.linkKind = val;
+          const nextKind = val;
+          draft.linkKind = nextKind;
+          if (nextKind === "full_merge") {
+            draft.timeRate = 1;
+          } else {
+            draft.timeRate = computeEffectiveTimeRate(nextKind, draft.timeRate);
+          }
         } else if (field3 === "timing") {
           const nextTiming = val;
           draft.timing = nextTiming;
@@ -122500,6 +128488,9 @@ function openWorldConvergenceModal(opts) {
     const actBtn = target.closest("[data-m26-act]");
     if (!actBtn) return;
     const act = actBtn.dataset.m26Act;
+    if (act === "pick-era-cluster") {
+      return;
+    }
     if (act === "close") {
       closeModal();
       return;
@@ -122699,6 +128690,9 @@ function openWorldConvergenceModal(opts) {
         draft.anchorSubInput = formatTickClean(sTick, sSpan?.origin ?? null);
         draft.anchorMainTouched = true;
         draft.anchorSubTouched = true;
+        draft.selectedEraClusterId = "";
+        draft.dtViewMinTick = null;
+        draft.dtViewMaxTick = null;
         renderForgeMain();
         schedulePreview(0);
       }
@@ -122733,6 +128727,7 @@ function openWorldConvergenceModal(opts) {
           if (targetTick !== null) {
             draft.anchorSubInput = formatTickClean(targetTick, sOrigin);
             draft.anchorSubTouched = true;
+            draft.selectedEraClusterId = "";
             renderForgeMain();
             schedulePreview(0);
           }
@@ -122873,6 +128868,51 @@ function openWorldConvergenceModal(opts) {
       schedulePreview(0);
       return;
     }
+    if (target.matches('[data-m26-act="pick-era-cluster"]')) {
+      const sel = target;
+      const slotId = sel.dataset.slot;
+      const idx = Number(sel.dataset.m26Idx);
+      const draft = (slotId ? secondaryDrafts.find((s) => s.slotId === slotId) : void 0) ?? (Number.isInteger(idx) ? secondaryDrafts[idx] : void 0);
+      if (!draft) return;
+      const clusterId = sel.value;
+      const opt2 = sel.selectedOptions?.[0] ?? sel.options?.[sel.selectedIndex] ?? Array.from(sel.options || []).find((o) => o.value === clusterId);
+      if (!clusterId || !opt2) {
+        draft.selectedEraClusterId = "";
+        return;
+      }
+      const repTick = Number(opt2.dataset.repTick ?? clusterId);
+      if (!Number.isFinite(repTick)) return;
+      const subLoaded = loadedPackCache.get(draft.motherId) ?? null;
+      const meta = motherPacks.find((m) => m.id === draft.motherId);
+      const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : meta ? parseOriginLabel(meta.originLabel) : null;
+      draft.anchorSubInput = formatTickClean(repTick, subOrigin);
+      draft.anchorSubTouched = true;
+      draft.selectedEraClusterId = clusterId;
+      draft.dtViewMinTick = null;
+      draft.dtViewMaxTick = null;
+      const ancInput = forgeRootEl.querySelector(
+        `input[data-slot="${draft.slotId}"][data-sub-field="anchorSubInput"]`
+      );
+      if (ancInput) ancInput.value = draft.anchorSubInput;
+      updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
+      schedulePreview(0);
+      return;
+    }
+    if (target.matches('[data-sub-field="timeRate"]')) {
+      const inp = target;
+      const slotId = inp.dataset.slot;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft) {
+        draft.timeRate = computeEffectiveTimeRate(draft.linkKind, Number(inp.value));
+        inp.value = String(draft.timeRate);
+        updateRateChipInPlace(draft);
+        updateAlignReadoutInPlace(draft);
+        updateDualTrackInPlace(draft);
+        schedulePreview(0);
+      }
+      return;
+    }
     if (target.matches("[data-sub-check]")) {
       const chk = target;
       const slotId = chk.dataset.slot;
@@ -122931,22 +128971,42 @@ function openWorldConvergenceModal(opts) {
       if (readoutEl) {
         const origin = primaryOriginNow();
         const parsed = parseFlexibleTickInput(draft.atInput, origin);
-        readoutEl.innerHTML = parsed !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable(parsed, origin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
+        readoutEl.innerHTML = parsed !== null ? `<span class="m26-parse-ok">\u2713 ${esc20(formatTickReadable2(parsed, origin))}</span>` : `<span class="m26-parse-err">${esc20(tr3("\u8BF7\u8F93\u5165\u6709\u6548\u65E5\u671F\uFF08\u5982 2021-06-01\uFF09\u6216\u5929\u6570\uFF08\u5982 \u7B2C 30 \u5929 / D30\uFF09", "Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)"))}</span>`;
       }
+      updateDualTrackInPlace(draft);
     } else if (field3 === "dayOffset") {
       const n = Number(target.value);
       draft.dayOffset = Number.isFinite(n) ? n : 0;
       const alignChipEl = forgeRootEl.querySelector(`[data-slot-align-chip="${slotId}"]`);
       if (alignChipEl) alignChipEl.textContent = alignSummary(draft);
       updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
     } else if (field3 === "anchorMainInput") {
       draft.anchorMainInput = target.value;
       draft.anchorMainTouched = true;
       updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
     } else if (field3 === "anchorSubInput") {
       draft.anchorSubInput = target.value;
       draft.anchorSubTouched = true;
+      draft.selectedEraClusterId = "";
+      const clusterSel = forgeRootEl.querySelector(
+        `select[data-m26-act="pick-era-cluster"][data-slot="${slotId}"]`
+      );
+      if (clusterSel) clusterSel.value = "";
       updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
+    } else if (field3 === "timeRate") {
+      if (draft.linkKind === "full_merge") {
+        draft.timeRate = 1;
+        target.value = "1";
+      } else {
+        const n = Number(target.value);
+        draft.timeRate = computeEffectiveTimeRate(draft.linkKind, n);
+      }
+      updateRateChipInPlace(draft);
+      updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
     } else if (field3 === "linkTitle") {
       draft.linkTitle = target.value;
     } else if (field3 === "linkDescription") {
@@ -122959,18 +129019,406 @@ function openWorldConvergenceModal(opts) {
     }
     schedulePreview(180);
   });
+  function updateRateChipInPlace(draft) {
+    const chip5 = forgeRootEl.querySelector(`[data-slot-rate-chip="${draft.slotId}"]`);
+    if (!chip5) return;
+    const effRate = computeEffectiveTimeRate(draft.linkKind, draft.timeRate);
+    chip5.hidden = effRate === 1;
+    chip5.textContent = formatTimeRateBadge(effRate);
+  }
   function updateAlignReadoutInPlace(draft) {
     const el = forgeRootEl.querySelector(`[data-align-readout="${draft.slotId}"]`);
     if (!el) return;
-    const primaryPack = forgeMode === "midgame" ? curInfo.loaded?.pack ?? null : newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId)?.pack ?? null : null;
+    const primaryPack = primaryLoadedNow()?.pack ?? null;
     const subLoaded = loadedPackCache.get(draft.motherId);
-    if (!primaryPack || !subLoaded) return;
+    if (!primaryPack || !subLoaded) {
+      el.textContent = "";
+      el.hidden = true;
+      return;
+    }
     const primaryOrigin = primaryOriginNow();
     const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
-    const spec2 = buildAlignSpec(draft, primaryOrigin, subOrigin);
-    const offset2 = computeCalendarOffsetMinutes(primaryPack, subLoaded.pack, spec2);
-    el.textContent = formatOffsetPlain(offset2);
+    const text2 = formatAlignReadout(primaryPack, subLoaded.pack, draft, primaryOrigin, subOrigin);
+    el.textContent = text2;
+    el.hidden = !text2;
   }
+  function updateDualTrackInPlace(draft) {
+    const slot = forgeRootEl.querySelector(`[data-m27-dt-slot="${draft.slotId}"]`);
+    if (!slot) return;
+    const primaryLoaded = primaryLoadedNow();
+    const subLoaded = loadedPackCache.get(draft.motherId) ?? null;
+    const primaryOrigin = primaryOriginNow();
+    const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
+    slot.innerHTML = renderDualTrackHtml(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
+  }
+  function applyDualTrackZoom(draft, factor, anchorU = 0.5) {
+    const snap = dualTrackSnapshots.get(draft.slotId);
+    if (!snap) return;
+    const dt = snap.dt;
+    const curMin = dt.minTick;
+    const curMax = dt.maxTick;
+    const curSpan = Math.max(MINUTES_PER_DAY, curMax - curMin);
+    const fullSpan = Math.max(MINUTES_PER_DAY * 14, dt.fullMaxTick - dt.fullMinTick);
+    const maxAllowedSpan = Math.max(fullSpan * 1.35, curSpan * 1.5);
+    const minAllowedSpan = MINUTES_PER_DAY;
+    const nextSpan = Math.max(minAllowedSpan, Math.min(maxAllowedSpan, Math.round(curSpan * factor)));
+    const uClamped = Math.max(0, Math.min(1, anchorU));
+    const anchorTick = curMin + uClamped * curSpan;
+    draft.dtViewMinTick = Math.round(anchorTick - uClamped * nextSpan);
+    draft.dtViewMaxTick = draft.dtViewMinTick + nextSpan;
+    updateDualTrackInPlace(draft);
+  }
+  function updateDualTrackHoverAt(slotId, svg, clientX) {
+    const snap = dualTrackSnapshots.get(slotId);
+    if (!snap) return;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const u = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const dt = snap.dt;
+    const binIdx = Math.max(0, Math.min(dt.binCount - 1, Math.floor(u * dt.binCount)));
+    const bin = dt.bins[binIdx];
+    if (!bin) return;
+    const W2 = 480;
+    const step2 = W2 / dt.binCount;
+    const cx = (binIdx + 0.5) * step2;
+    const cross = svg.querySelector("[data-dt-crosshair]");
+    if (cross) {
+      cross.setAttribute("x1", cx.toFixed(2));
+      cross.setAttribute("x2", cx.toFixed(2));
+      cross.removeAttribute("hidden");
+    }
+    const hoverCol = svg.querySelector("[data-dt-hover-col]");
+    if (hoverCol) {
+      hoverCol.setAttribute("x", (binIdx * step2).toFixed(2));
+      hoverCol.setAttribute("width", step2.toFixed(2));
+      hoverCol.removeAttribute("hidden");
+    }
+    const readoutEl = forgeRootEl.querySelector(`[data-m27-dt-readout="${slotId}"]`);
+    if (readoutEl) {
+      const pDate = formatDualTrackHoverDate(bin.primarySamples[0]?.origTick ?? bin.midTick, snap.primaryOrigin);
+      const sDate = formatDualTrackHoverDate(bin.secondarySamples[0]?.origTick ?? bin.secondaryOrigMidTick, snap.subOrigin);
+      const pText = formatDualTrackBinSideText(t("m27_dualTrackPrimary"), pDate, bin.primaryCount, bin.primarySamples);
+      const sText = formatDualTrackBinSideText(tr3("\u526F\u4E16\u754C", "Secondary"), sDate, bin.secondaryCount, bin.secondarySamples);
+      readoutEl.textContent = `${pText} \uFF5C ${sText}`;
+      readoutEl.classList.add("is-hover");
+    }
+  }
+  function clearDualTrackHover(slotId, svg) {
+    const targetSvg = svg ?? forgeRootEl.querySelector(`[data-m27-dt-svg="${slotId}"]`);
+    targetSvg?.querySelector("[data-dt-crosshair]")?.setAttribute("hidden", "");
+    targetSvg?.querySelector("[data-dt-hover-col]")?.setAttribute("hidden", "");
+    const readoutEl = forgeRootEl.querySelector(`[data-m27-dt-readout="${slotId}"]`);
+    if (readoutEl) {
+      readoutEl.textContent = readoutEl.dataset.idleHint || t("m27_dtIdleHint");
+      readoutEl.classList.remove("is-hover", "is-dragging");
+    }
+  }
+  function refreshDualTrackDuringDrag(session2) {
+    const draft = secondaryDrafts.find((s) => s.slotId === session2.slotId);
+    const primaryLoaded = primaryLoadedNow();
+    const subLoaded = draft ? loadedPackCache.get(draft.motherId) ?? null : null;
+    if (!draft || !primaryLoaded || !subLoaded) return;
+    const primaryOrigin = primaryOriginNow();
+    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+    const dt = computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin, {
+      minTick: session2.frozenMinTick,
+      maxTick: session2.frozenMaxTick
+    });
+    dualTrackSnapshots.set(draft.slotId, { dt, primaryOrigin, subOrigin });
+    session2.svg.innerHTML = renderDualTrackSvgInner(draft, dt);
+    const summaryWrap = forgeRootEl.querySelector(`[data-m27-dt-summary-wrap="${draft.slotId}"]`);
+    if (summaryWrap) summaryWrap.innerHTML = renderDualTrackSummaryHtml(dt);
+    const rateTag = forgeRootEl.querySelector(`[data-m27-dt-rate-tag="${draft.slotId}"]`);
+    if (rateTag) {
+      rateTag.hidden = dt.effectiveTimeRate === 1;
+      rateTag.textContent = formatTimeRateBadge(dt.effectiveTimeRate);
+    }
+    const alignChipEl = forgeRootEl.querySelector(`[data-slot-align-chip="${draft.slotId}"]`);
+    if (alignChipEl) alignChipEl.textContent = alignSummary(draft);
+    updateRateChipInPlace(draft);
+    updateAlignReadoutInPlace(draft);
+    const readoutEl = forgeRootEl.querySelector(`[data-m27-dt-readout="${draft.slotId}"]`);
+    if (readoutEl) {
+      const offsetStr = formatOffsetPlain(dt.offsetMinutes);
+      readoutEl.textContent = session2.kind === "rate" ? tr3(
+        `\u6B63\u5728\u62D6\u52A8\u8C03\u8282\u6D41\u901F\uFF1A${formatTimeRateBadge(dt.effectiveTimeRate)}\uFF08\u677E\u624B\u786E\u8BA4\uFF09`,
+        `Adjusting time rate: ${formatTimeRateBadge(dt.effectiveTimeRate)} (release to apply)`
+      ) : tr3(
+        `\u6B63\u5728\u62D6\u52A8\u5BF9\u9F50\uFF1A${offsetStr} \xB7 \u4E3B ${dt.overlapPrimaryEvents} \u6761 / \u526F ${dt.overlapSecondaryEvents} \u6761\u4EA4\u6C47`,
+        `Dragging alignment: ${offsetStr} \xB7 ${dt.overlapPrimaryEvents} main / ${dt.overlapSecondaryEvents} secondary overlap`
+      );
+      readoutEl.classList.add("is-dragging");
+    }
+  }
+  function applyDragFrame(session2) {
+    const draft = secondaryDrafts.find((s) => s.slotId === session2.slotId);
+    const primaryLoaded = primaryLoadedNow();
+    const subLoaded = draft ? loadedPackCache.get(draft.motherId) ?? null : null;
+    if (!draft || !primaryLoaded || !subLoaded) return;
+    const primaryOrigin = primaryOriginNow();
+    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+    const dx = session2.lastClientX - session2.startClientX;
+    if (!session2.moved && Math.abs(dx) < 2) return;
+    session2.moved = true;
+    const frozenSpan = Math.max(MINUTES_PER_DAY, session2.frozenMaxTick - session2.frozenMinTick);
+    if (session2.kind === "shift") {
+      const deltaTicksRaw = dx / Math.max(1, session2.rectWidth) * frozenSpan;
+      const snapStep = frozenSpan >= 14 * MINUTES_PER_DAY ? MINUTES_PER_DAY : frozenSpan >= 2 * MINUTES_PER_DAY ? 60 : 15;
+      const deltaTicks = Math.round(deltaTicksRaw / snapStep) * snapStep;
+      if (session2.startAlignMode === "day_offset") {
+        const nextOffset = session2.startOffsetMin + Math.round(deltaTicks * session2.startRate);
+        draft.dayOffset = Math.round(nextOffset / MINUTES_PER_DAY);
+        const dayInput = forgeRootEl.querySelector(
+          `input[data-slot="${draft.slotId}"][data-sub-field="dayOffset"]`
+        );
+        if (dayInput) dayInput.value = String(draft.dayOffset);
+      } else {
+        if (draft.alignMode !== "anchor_tick") {
+          draft.alignMode = "anchor_tick";
+          session2.promotedFromSameOrigin = true;
+          const choiceBtns = forgeRootEl.querySelectorAll(
+            `[data-slot="${draft.slotId}"][data-sub-choice="alignMode"]`
+          );
+          for (const b of choiceBtns) {
+            const on = b.dataset.val === "anchor_tick";
+            b.classList.toggle("is-selected", on);
+            b.setAttribute("aria-pressed", String(on));
+          }
+          const warnEl = forgeRootEl.querySelector(`[data-m27-era-warn="${draft.slotId}"]`);
+          if (warnEl) warnEl.hidden = true;
+        }
+        const nextSubTick = session2.startAnchorSubTick - Math.round(deltaTicks * session2.startRate);
+        draft.anchorMainInput = formatTickClean(session2.startAnchorMainTick, primaryOrigin);
+        draft.anchorSubInput = formatTickClean(nextSubTick, subOrigin);
+        draft.anchorMainTouched = true;
+        draft.anchorSubTouched = true;
+        draft.selectedEraClusterId = "";
+        const ancMainEl = forgeRootEl.querySelector(
+          `input[data-slot="${draft.slotId}"][data-sub-field="anchorMainInput"]`
+        );
+        if (ancMainEl) ancMainEl.value = draft.anchorMainInput;
+        const ancSubEl = forgeRootEl.querySelector(
+          `input[data-slot="${draft.slotId}"][data-sub-field="anchorSubInput"]`
+        );
+        if (ancSubEl) ancSubEl.value = draft.anchorSubInput;
+        const clusterSel = forgeRootEl.querySelector(
+          `select[data-m26-act="pick-era-cluster"][data-slot="${draft.slotId}"]`
+        );
+        if (clusterSel) clusterSel.value = "";
+      }
+      refreshDualTrackDuringDrag(session2);
+      return;
+    }
+    if (draft.linkKind === "full_merge") return;
+    const uNow = (session2.lastClientX - session2.rectLeft) / Math.max(1, session2.rectWidth);
+    const targetRightTick = session2.frozenMinTick + uNow * frozenSpan;
+    const desiredSpan = targetRightTick - session2.startPivot;
+    const safeOrigSpan = Math.max(MINUTES_PER_DAY, session2.origSubRightSpan);
+    const minDesired = Math.max(60, safeOrigSpan / 10);
+    const clampedDesired = Math.max(minDesired, desiredSpan);
+    const rawRate = safeOrigSpan / clampedDesired;
+    const steppedRate = Math.round(Math.max(0.1, Math.min(10, rawRate)) * 10) / 10;
+    const effRate = computeEffectiveTimeRate(draft.linkKind, steppedRate);
+    draft.timeRate = effRate;
+    const rateInput = forgeRootEl.querySelector(
+      `input[data-slot="${draft.slotId}"][data-sub-field="timeRate"]`
+    );
+    if (rateInput) rateInput.value = String(effRate);
+    refreshDualTrackDuringDrag(session2);
+  }
+  function finishDualTrackDrag(session2) {
+    if (session2.rafId !== null) {
+      cancelAnimationFrame(session2.rafId);
+      session2.rafId = null;
+    }
+    applyDragFrame(session2);
+    session2.svg.classList.remove("is-dragging-shift", "is-dragging-rate");
+    try {
+      session2.svg.releasePointerCapture?.(session2.pointerId);
+    } catch {
+    }
+    activeDtDrag = null;
+    const draft = secondaryDrafts.find((s) => s.slotId === session2.slotId);
+    if (!draft) return;
+    if (!session2.moved) {
+      clearDualTrackHover(draft.slotId, session2.svg);
+      return;
+    }
+    if (session2.promotedFromSameOrigin) {
+      renderForgeMain();
+    } else {
+      updateDualTrackInPlace(draft);
+    }
+    schedulePreview(220);
+  }
+  forgeRootEl.addEventListener("click", (ev) => {
+    const target = ev.target;
+    if (!target) return;
+    const viewBtn = target.closest("[data-m27-dt-view]");
+    if (viewBtn) {
+      const slotId = viewBtn.dataset.slot;
+      const mode = viewBtn.dataset.m27DtView;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft && (mode === "focus_mainline" || mode === "full_span")) {
+        draft.dtViewMode = mode;
+        draft.dtViewMinTick = null;
+        draft.dtViewMaxTick = null;
+        updateDualTrackInPlace(draft);
+      }
+      return;
+    }
+    const zoomBtn = target.closest("[data-m27-dt-zoom]");
+    if (zoomBtn) {
+      const slotId = zoomBtn.dataset.slot;
+      const act = zoomBtn.dataset.m27DtZoom;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (!draft) return;
+      if (act === "reset") {
+        draft.dtViewMinTick = null;
+        draft.dtViewMaxTick = null;
+        updateDualTrackInPlace(draft);
+      } else if (act === "in") {
+        applyDualTrackZoom(draft, 0.65, 0.5);
+      } else if (act === "out") {
+        applyDualTrackZoom(draft, 1.5, 0.5);
+      }
+    }
+  });
+  forgeRootEl.addEventListener("wheel", (ev) => {
+    const target = ev.target;
+    const svg = target?.closest?.("[data-m27-dt-svg]");
+    if (!svg) return;
+    const slotId = svg.dataset.m27DtSvg;
+    const draft = slotId ? secondaryDrafts.find((s) => s.slotId === slotId) : void 0;
+    if (!draft) return;
+    ev.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    const anchorU = rect.width > 0 ? Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) : 0.5;
+    applyDualTrackZoom(draft, ev.deltaY < 0 ? 0.78 : 1.28, anchorU);
+  }, { passive: false });
+  forgeRootEl.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    const target = ev.target;
+    const dragEl = target?.closest?.("[data-dt-drag]");
+    if (!dragEl) return;
+    const kind = dragEl.getAttribute("data-dt-drag");
+    const slotId = dragEl.getAttribute("data-slot") || "";
+    if (kind !== "shift" && kind !== "rate" || !slotId) return;
+    const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+    const svg = dragEl.closest("[data-m27-dt-svg]");
+    const snap = dualTrackSnapshots.get(slotId);
+    if (!draft || !svg || !snap) return;
+    if (kind === "rate" && draft.linkKind === "full_merge") return;
+    ev.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const dt = snap.dt;
+    let startAnchorMainTick;
+    let startAnchorSubTick;
+    if (draft.alignMode === "anchor_tick") {
+      const parsedMain = parseFlexibleTickInput(draft.anchorMainInput, snap.primaryOrigin);
+      const parsedSub = parseFlexibleTickInput(draft.anchorSubInput, snap.subOrigin);
+      startAnchorMainTick = parsedMain ?? dt.anchorPivot;
+      startAnchorSubTick = parsedSub ?? startAnchorMainTick - dt.offsetMinutes;
+    } else {
+      const pSpan = primarySpanNow();
+      startAnchorMainTick = forgeMode === "midgame" ? curInfo.nowTick : pSpan?.denseStart ?? pSpan?.coverageStart ?? primaryBaseTickNow();
+      startAnchorSubTick = startAnchorMainTick - dt.offsetMinutes;
+    }
+    let origSubRightSpan = 0;
+    if (kind === "rate") {
+      const origEnd = dt.secondaryOrigDenseSpan?.[1] ?? null;
+      if (origEnd !== null) {
+        origSubRightSpan = origEnd + dt.offsetMinutes - dt.anchorPivot;
+      }
+      if (origSubRightSpan <= MINUTES_PER_DAY) {
+        const alignedRight = dt.secondaryDenseAlignedSpan?.[1] ?? dt.secondaryAlignedSpan?.[1] ?? dt.anchorPivot + 365 * MINUTES_PER_DAY;
+        origSubRightSpan = Math.max(
+          MINUTES_PER_DAY * 30,
+          Math.round((alignedRight - dt.anchorPivot) * dt.effectiveTimeRate)
+        );
+      }
+    }
+    const session2 = {
+      kind,
+      slotId,
+      pointerId: ev.pointerId,
+      svg,
+      rectLeft: rect.left,
+      rectWidth: rect.width,
+      startClientX: ev.clientX,
+      lastClientX: ev.clientX,
+      moved: false,
+      frozenMinTick: dt.minTick,
+      frozenMaxTick: dt.maxTick,
+      startOffsetMin: dt.offsetMinutes,
+      startRate: dt.effectiveTimeRate,
+      startPivot: dt.anchorPivot,
+      startAlignMode: draft.alignMode,
+      promotedFromSameOrigin: false,
+      startAnchorMainTick,
+      startAnchorSubTick,
+      origSubRightSpan,
+      rafId: null
+    };
+    activeDtDrag = session2;
+    svg.classList.add(kind === "rate" ? "is-dragging-rate" : "is-dragging-shift");
+    try {
+      svg.setPointerCapture?.(ev.pointerId);
+    } catch {
+    }
+  });
+  forgeRootEl.addEventListener("pointermove", (ev) => {
+    if (activeDtDrag) {
+      activeDtDrag.lastClientX = ev.clientX;
+      if (activeDtDrag.rafId === null) {
+        const s = activeDtDrag;
+        s.rafId = requestAnimationFrame(() => {
+          s.rafId = null;
+          if (activeDtDrag === s) applyDragFrame(s);
+        });
+      }
+      return;
+    }
+    const target = ev.target;
+    const svg = target?.closest?.("[data-m27-dt-svg]");
+    if (!svg) return;
+    const slotId = svg.dataset.m27DtSvg;
+    if (slotId) updateDualTrackHoverAt(slotId, svg, ev.clientX);
+  });
+  forgeRootEl.addEventListener("pointerleave", (ev) => {
+    if (activeDtDrag) return;
+    const target = ev.target;
+    const svg = target?.closest?.("[data-m27-dt-svg]");
+    if (!svg) return;
+    const slotId = svg.dataset.m27DtSvg;
+    if (slotId) clearDualTrackHover(slotId, svg);
+  }, true);
+  onWindowDtMove = (ev) => {
+    if (!activeDtDrag) return;
+    activeDtDrag.lastClientX = ev.clientX;
+    if (activeDtDrag.rafId === null) {
+      const s = activeDtDrag;
+      s.rafId = requestAnimationFrame(() => {
+        s.rafId = null;
+        if (activeDtDrag === s) applyDragFrame(s);
+      });
+    }
+  };
+  onWindowDtEnd = (ev) => {
+    if (!activeDtDrag) return;
+    activeDtDrag.lastClientX = ev.clientX;
+    finishDualTrackDrag(activeDtDrag);
+  };
+  cancelActiveDtDrag = () => {
+    if (activeDtDrag?.rafId !== null && activeDtDrag?.rafId !== void 0) {
+      cancelAnimationFrame(activeDtDrag.rafId);
+    }
+    activeDtDrag = null;
+  };
+  window.addEventListener("pointermove", onWindowDtMove);
+  window.addEventListener("pointerup", onWindowDtEnd);
+  window.addEventListener("pointercancel", onWindowDtEnd);
   document.body.appendChild(backdrop);
   promoteTopLayer(backdrop, { reappendFallback: true });
   renderTabs();
@@ -139301,6 +145749,26 @@ function mountTopButton() {
     }
   };
   graphPanel.onOpenConvergence = () => openConvergencePanel({ initialTab: "forge" });
+  graphPanel.getTemporalState = () => {
+    if (packPreview) return null;
+    try {
+      return E.temporalState?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  graphPanel.onRevealFogEntry = async (opts) => {
+    try {
+      if (typeof E.revealFogEntry === "function") {
+        await E.revealFogEntry(opts);
+        graphPanel?.refresh?.();
+        refreshUi();
+      }
+    } catch (err) {
+      reportError("reveal-fog", err);
+    }
+  };
+  graphPanel.onOpenTimeTravel = (opts) => openLeapDialog({ initialTab: opts?.initialTab });
   graphPanel.setHeaderAddon((slot) => mountWorkspaceNav(slot, "graph"));
   syncHostTheme();
 }
@@ -139766,7 +146234,7 @@ function renderHubContent(dialog) {
     ${camp.enabled ? act("inspect", "\u6267\u884C\u672C\u5C40\u4F53\u68C0", "checkup", "\u67E5\u6807\u7B7E\u3001SQL \u540C\u6B65\u4E0E\u4E66\u6E90\u51B2\u7A81") + act("recall", "\u7BA1\u7406\u4E16\u754C\u4E66\u5C4F\u853D", "lore-manager", mutedCount ? `\u5DF2\u672C\u5C40\u9759\u9ED8\u5C4F\u853D ${mutedCount} \u6761\uFF08\u4E0D\u6539\u539F\u4E66\uFF09` : "\u672C\u5C40\u9759\u9ED8\u5C4F\u853D\u5197\u4F59\u5267\u60C5\u4E0E\u51B2\u7A81") + act("clock", "\u8C03\u6574\u539F\u4F5C\u987A\u4F4D", "original-order", orderDesc) + act("inspect", "\u6838\u5BF9\u73A9\u5BB6\u8EAB\u4EFD", "player-identity", piMatches ? "\u6709 " + piMatches + " \u4F4D\u540C\u540D\u4EBA\u7269\u5F85\u6838\u5BF9" : camp.playerIdentity ? "\u5DF2\u5173\u8054 \xB7 \u67E5\u770B\u6216\u89E3\u9664\u7ED1\u5B9A" : "\u6838\u5BF9\u672C\u5C40\u4E0E\u5386\u53F2\u540C\u540D\u4EBA\u7269", piMatches ? 'data-attention="yes"' : "") : ""}
     ${monitor ? act("monitor", monWarn ? "\u6392\u67E5\u8FD0\u884C\u5F02\u5E38" : monRun ? "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7 \xB7 \u8FD0\u884C\u4E2D" : "\u67E5\u770B\u8FD0\u884C\u76D1\u63A7", "monitor", monWarn ? "\u67E5\u770B\u62E6\u622A\u539F\u56E0\u4E0E\u4FEE\u590D\u5EFA\u8BAE" : "\u8BF7\u6C42\u8017\u65F6\u3001\u9636\u6BB5\u65E5\u5FD7\u4E0E\u8BCA\u65AD", monWarn ? 'data-attention="yes"' : "") + act("assets", "\u7BA1\u7406\u89D2\u8272\u8D44\u4EA7", "assets", "\u4F59\u989D\u3001\u968F\u8EAB\u7269\u54C1\u4E0E\u6536\u652F\u6D41\u6C34") + act("workshop", "\u6253\u5F00 AI \u5DE5\u4F5C\u53F0", "workshop", "\u8BA9 AI \u67E5\u5267\u60C5\u5E76\u63D0\u6848\u4FEE\u6539\u72B6\u6001") + act("recall", isEn2 ? recallLabel() : "\u914D\u7F6E\u8BB0\u5FC6\u53EC\u56DE", "recall", `${recallLabel()} \xB7 \u6D4B\u8BD5\u67E5\u5E93\u4E0E\u4E13\u9879\u53EC\u56DE`) : ""}
     ${act("inspect", isEn2 ? t("inspect") : "\u68C0\u67E5\u672C\u5C40\u72B6\u6001", "inspect", blockedTopics > 0 ? `\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9 \xB7 \u5DF2\u5C4F\u853D ${blockedTopics} \u4E2A\u8BDD\u9898` : "\u73A9\u5BB6\u6863\u6848\u3001\u4E8B\u5B9E\u3001\u654C\u5BF9\u4E0E\u8C03\u8BD5")}
-    ${!E.isBusy() && camp.enabled && (getLock()?.isOwner() ?? true) ? (E.pendingLeap() ? act("leap", isEn2 ? t("leapNext") : "\u7EE7\u7EED\u65F6\u95F4\u8DF3\u8DC3", "leap-next", "\u7EE7\u7EED\u4E0B\u4E00\u6BB5\u6545\u4E8B\u8DF3\u8DC3") : "") + act("leap", isEn2 ? t("leap") : "\u53D1\u8D77\u65F6\u95F4\u8DF3\u8DC3", "leap", isEn2 ? "Auto-dock next beat or pick time" : "\u4E00\u952E\u505C\u9760\u4E0B\u4E00\u4E8B\u4EF6\uFF0C\u6216\u624B\u52A8\u9009\u65F6\u523B") : ""}` : "";
+    ${!E.isBusy() && camp.enabled && (getLock()?.isOwner() ?? true) ? (E.pendingLeap() ? act("leap", isEn2 ? t("leapNext") : "\u7EE7\u7EED\u65F6\u95F4\u8DF3\u8DC3", "leap-next", "\u7EE7\u7EED\u4E0B\u4E00\u6BB5\u6545\u4E8B\u8DF3\u8DC3") : "") + act("leap", isEn2 ? t("leap") : "\u53D1\u8D77\u65F6\u95F4\u8DF3\u8DC3", "leap", t("m28_leapHubSub")) : ""}` : "";
   const vecCfg = normalizeVectorSettings(getSettings().vectorRecall);
   const prefsButtons = `${act("prompts", "\u7BA1\u7406\u63D0\u793A\u8BCD\u4E0E\u6807\u7B7E", "prompts", "\u53D9\u4E8B\u65B9\u6848\u4E0E\u9884\u8BBE\u6B63\u6587/\u72B6\u6001\u6807\u7B7E")}
     ${act("graph", "\u914D\u7F6E\u53D8\u91CF\u6865\u63A5", "bridge", "\u8BFB\u53D6\u539F\u5361\u72B6\u6001\u680F\u4E0E MVU \u53D8\u91CF")}
@@ -139949,15 +146417,48 @@ function mountStatus() {
       const p = E.pendingLeap();
       openLeapDialog(p ? { final: p.final, description: p.description } : void 0);
     }
+    if (act === "temporal-pill") {
+      const tab = b.dataset.temporalTab === "rewind" ? "rewind" : "loop";
+      openLeapDialog({ initialTab: tab });
+    }
   }
+}
+function safeTemporalState() {
+  try {
+    return E?.temporalState?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+function safeTemporalSummary() {
+  try {
+    const s = E?.temporalSummary?.();
+    if (s) return s;
+  } catch {
+  }
+  return {
+    epoch: 0,
+    saveAnchor: null,
+    activeExcursion: null,
+    ghostConduits: [],
+    trialStubs: [],
+    fogSegments: [],
+    transitCorridors: [],
+    travelerMemories: [],
+    recentMilestones: [],
+    candidateTravelers: []
+  };
 }
 function openLeapDialog(prefill) {
   const camp = E.campaign();
   const st = E.current?.replay.state;
   if (!camp || !st) return;
+  const initialTab = prefill?.initialTab === "rewind" || prefill?.initialTab === "loop" ? prefill.initialTab : "future";
+  const isEn2 = getLang() === "en";
   const origin = camp.binding.originDate || null;
   const now = E.storyNow() ?? st.clock.lo;
   const spoilers = !!camp.uiPreferences?.spoilers;
+  const summary = safeTemporalSummary();
   const label4 = (tick2) => formatTick(tick2, origin).replace(/ \(D-?\d+\)$/, "");
   const shortTick = (tick2) => {
     const full = label4(tick2);
@@ -139970,7 +146471,10 @@ function openLeapDialog(prefill) {
   } catch {
     dock = null;
   }
-  const dockHtml = dock ? `<div class="canon-dock-card">
+  const futureHidden = initialTab === "future" ? "" : " hidden";
+  const rewindHidden = initialTab === "rewind" ? "" : " hidden";
+  const loopHidden = initialTab === "loop" ? "" : " hidden";
+  const dockHtml = dock ? `<div class="canon-dock-card" data-m28-pane="future"${futureHidden}>
       <div class="canon-dock-head">
         <strong class="canon-dock-title">\u23E9 \u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F</strong>
         <span class="canon-dock-badge">${esc28(dock.primary.label)}</span>
@@ -139987,26 +146491,209 @@ function openLeapDialog(prefill) {
     (alt) => `<button type="button" class="canon-dock-chip" data-dock-tick="${alt.tick}" aria-pressed="false" title="${esc28(alt.reason)}">${esc28(shortDockLabel(alt.label))} \xB7 ${esc28(shortTick(alt.tick))} (${esc28(formatDockDelta(alt.deltaMin))})</button>`
   ).join("")}</div>` : ""}
     </div>` : "";
-  const heading2 = prefill?.title ?? t(prefill ? "leapNextTitle" : "leapTitle");
+  const renderTravelersBox = (group, opts) => {
+    const candidates3 = summary.candidateTravelers || [];
+    const presetSet = opts?.presetIds?.length ? new Set(opts.presetIds) : null;
+    const isChecked = (c) => Boolean(c.defaultChecked || presetSet && presetSet.has(c.entityId));
+    const checkedCount = candidates3.filter(isChecked).length;
+    const isTeam = checkedCount >= 2;
+    const badgeText = isTeam ? t("m28_travelersTeamBadge").replace("{n}", String(checkedCount)) : t("m28_travelersSoloBadge");
+    const chipsHtml = candidates3.length ? `<div class="m28-traveler-list">${candidates3.map((c) => {
+      const on = isChecked(c);
+      const roleTag = c.isPlayer ? isEn2 ? "You" : "\u4F60" : c.inScene ? isEn2 ? "Here" : "\u5728\u573A" : "";
+      return `<label class="m28-traveler-chip${on ? " is-checked" : ""}" data-traveler-chip="${group}" data-entity-id="${esc28(c.entityId)}">
+            <input type="checkbox" class="m28-traveler-cb" data-traveler-cb="${group}" value="${esc28(c.entityId)}"${on ? " checked" : ""}>
+            <span class="m28-traveler-name">${esc28(c.name)}</span>
+            ${roleTag ? `<small class="m28-traveler-tag">${esc28(roleTag)}</small>` : ""}
+          </label>`;
+    }).join("")}</div>` : "";
+    return `<div class="m28-travelers-box" data-traveler-group="${group}"${opts?.hidden ? " hidden" : ""}>
+      <div class="m28-travelers-head">
+        <span class="m28-travelers-title">${esc28(t("m28_travelersTitle"))}</span>
+        <span class="m28-travelers-badge${isTeam ? " is-team" : ""}" data-traveler-badge="${group}">${esc28(badgeText)}</span>
+      </div>
+      ${chipsHtml}
+      <div class="canon-hint m28-travelers-hint">${esc28(t("m28_travelersHint"))}</div>
+    </div>`;
+  };
+  const activeExcursion = summary.activeExcursion;
+  const excursionBannerHtml = activeExcursion ? `<div class="m28-excursion-banner">
+        <div class="m28-excursion-copy">${esc28(t("m28_excursionActiveBanner").replace("{t}", label4(activeExcursion.departTick)).replace("{label}", activeExcursion.label || label4(activeExcursion.targetTick)))}</div>
+        <div class="canon-row"><button type="button" class="menu_button m28-excursion-exit-btn" data-m28-act="exit-excursion">\u{1F300} ${esc28(t("m28_excursionExitBtn"))}</button></div>
+      </div>` : "";
+  const pastMilestones = summary.recentMilestones || [];
+  const defaultRewindMilestone = pastMilestones.find((m) => m.tick < now) ?? pastMilestones[0] ?? null;
+  const milestonesHtml = pastMilestones.length ? `<div class="m28-field-group">
+        <div class="m28-section-label">${esc28(t("m28_rewindQuickMilestones"))}</div>
+        <div class="m28-milestone-chips">${pastMilestones.map((m, idx) => {
+    const shortTitle = [...m.title].length > 18 ? [...m.title].slice(0, 17).join("") + "\u2026" : m.title;
+    const isDef = defaultRewindMilestone === m;
+    return `<button type="button" class="m28-milestone-chip${isDef ? " is-selected" : ""}" data-milestone-idx="${idx}" data-milestone-tick="${m.tick}" data-milestone-msg="${esc28(m.messageId ?? "")}" data-milestone-kind="${esc28(m.kind)}" aria-pressed="${isDef}" title="${esc28(`${m.label} \xB7 ${m.title}`)}">${esc28(shortTick(m.tick))} \xB7 ${esc28(shortTitle)}</button>`;
+  }).join("")}</div>
+      </div>` : "";
+  const defaultLoopMilestone = pastMilestones.find((m) => m.tick < now) ?? null;
+  const renderAnchorCardHtml = (anchor, stubs) => {
+    const loops = anchor ? stubs.filter((s) => s.anchorId === anchor.id).length : 0;
+    const disableSet = Boolean(activeExcursion);
+    const initialTickVal = anchor ? label4(anchor.tick) : defaultLoopMilestone ? label4(defaultLoopMilestone.tick) : label4(now);
+    const initialLabelVal = anchor ? anchor.label : defaultLoopMilestone ? defaultLoopMilestone.title : "";
+    const loopMilestonesHtml = pastMilestones.length ? `<div class="m28-field-group m28-loop-milestones">
+          <div class="m28-section-label">${esc28(t("m28_loopQuickMilestones"))}</div>
+          <div class="m28-milestone-chips">${pastMilestones.map((m, idx) => {
+      const shortTitle = [...m.title].length > 18 ? [...m.title].slice(0, 17).join("") + "\u2026" : m.title;
+      const isSel = anchor ? m.tick === anchor.tick : defaultLoopMilestone === m;
+      return `<button type="button" class="m28-milestone-chip m28-loop-milestone-chip${isSel ? " is-selected" : ""}" data-loop-milestone-idx="${idx}" data-loop-milestone-tick="${m.tick}" data-loop-milestone-msg="${esc28(m.messageId ?? "")}" data-loop-milestone-kind="${esc28(m.kind)}" data-loop-milestone-title="${esc28(m.title)}" aria-pressed="${isSel}" title="${esc28(`${m.label} \xB7 ${m.title}`)}"${disableSet ? " disabled" : ""}>${esc28(shortTick(m.tick))} \xB7 ${esc28(shortTitle)}</button>`;
+    }).join("")}</div>
+        </div>` : "";
+    const statusText = anchor ? t("m28_loopAnchorActive").replace("{label}", anchor.label).replace("{t}", label4(anchor.tick)).replace("{n}", String(loops)) : t("m28_loopAnchorNone");
+    const saveBtnLabel = anchor ? t("m28_loopUpdateAnchorBtn") : t("m28_loopSetAnchorBtn");
+    return `<div class="m28-anchor-title">${anchor ? "\u2605" : "\u{1F4CC}"} ${esc28(t("m28_loopAnchorTitle"))}</div>
+      <div class="m28-anchor-status">${esc28(statusText)}</div>
+      ${loopMilestonesHtml}
+      <div class="m28-anchor-time-row">
+        <label class="m28-anchor-time-field">
+          <span>${esc28(t("m28_loopAnchorTimeLabel"))}</span>
+          <input type="text" class="text_pole m28-anchor-time" value="${esc28(initialTickVal)}" placeholder="${esc28(t("leapToPh"))}"${disableSet ? " disabled" : ""}>
+        </label>
+        <button type="button" class="menu_button m28-pin-now-btn" data-m28-act="set-anchor-now"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc28(t("m28_loopPinNowBtn"))}</button>
+      </div>
+      <div class="m28-anchor-time-check canon-hint"></div>
+      <div class="m28-anchor-controls">
+        <input type="text" class="text_pole m28-anchor-label" value="${esc28(initialLabelVal)}" placeholder="${esc28(t("m28_loopAnchorLabelPh"))}"${disableSet ? " disabled" : ""}>
+        <button type="button" class="menu_button m28-set-anchor-btn" data-m28-act="set-anchor"${disableSet ? " disabled" : ""}>\u{1F4CC} ${esc28(saveBtnLabel)}</button>
+      </div>`;
+  };
+  let currentAnchor = summary.saveAnchor;
+  let currentTrialStubs = summary.trialStubs;
+  const hasAnchorInitial = Boolean(currentAnchor);
+  const canTriggerLoopInitial = Boolean(currentAnchor && currentAnchor.tick < now);
+  const deadlockInitial = Boolean(currentAnchor && currentAnchor.tick >= now);
+  const hasLeapPrefill = typeof prefill?.final === "number" || typeof prefill?.description === "string";
+  const heading2 = prefill?.title ?? t(hasLeapPrefill ? "leapNextTitle" : "leapTitle");
   const el = modal(`<h3>${esc28(heading2)}</h3>
-    <div>${t("leapNow")}: <b>${esc28(label4(now))}</b></div>
+    <div class="m28-leap-tabs" role="tablist" aria-label="${esc28(heading2)}">
+      <button type="button" class="m28-leap-tab${initialTab === "future" ? " is-active" : ""}" role="tab" data-m28-tab="future" aria-selected="${initialTab === "future"}">\u23E9 ${esc28(t("m28_tabFuture"))}</button>
+      <button type="button" class="m28-leap-tab${initialTab === "rewind" ? " is-active" : ""}" role="tab" data-m28-tab="rewind" aria-selected="${initialTab === "rewind"}">\u23EA ${esc28(t("m28_tabRewind"))}</button>
+      <button type="button" class="m28-leap-tab${initialTab === "loop" ? " is-active" : ""}" role="tab" data-m28-tab="loop" aria-selected="${initialTab === "loop"}">\u21BB ${esc28(t("m28_tabLoop"))}</button>
+    </div>
+    <div class="m28-leap-now">${t("leapNow")}: <b>${esc28(label4(now))}</b></div>
     ${dockHtml}
-    <label>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc28(label4(prefill?.final ?? now))}" placeholder="${esc28(t("leapToPh"))}"></label>
-    <div class="canon-leap-check canon-hint"></div>
-    <div class="canon-leap-chapters"></div>
-    <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="5" placeholder="${esc28(t("leapDescPh"))}">${esc28(prefill?.description || "")}</textarea></label>
-    <div class="canon-hint">${esc28(t("leapHint"))}</div>
-    <div class="canon-row"><button class="menu_button canon-leap-ok" disabled>${t("leapInsert")}</button><button class="menu_button" data-close>${t("close")}</button></div>`);
-  const to = el.querySelector(".canon-leap-to");
-  const check3 = el.querySelector(".canon-leap-check");
-  const ok = el.querySelector(".canon-leap-ok");
+    <label data-m28-pane="future"${futureHidden}>${t("leapTo")} <input class="text_pole canon-leap-to" value="${esc28(label4(prefill?.final ?? now))}" placeholder="${esc28(t("leapToPh"))}"></label>
+    <div class="m28-leap-pane" data-m28-pane="future"${futureHidden}>
+      <div class="canon-leap-check canon-hint"></div>
+      <div class="canon-leap-chapters"></div>
+      <div class="m28-mode-grid" role="group" aria-label="${esc28(t("m28_tabFuture"))}">
+        <button type="button" class="m28-mode-card is-selected" data-future-mode="normal" aria-pressed="true">
+          <strong>${esc28(t("m28_futureModeNormal"))}</strong>
+          <small>${esc28(t("m28_futureModeNormalDesc"))}</small>
+        </button>
+        <button type="button" class="m28-mode-card" data-future-mode="absence_jump" aria-pressed="false">
+          <strong>\u26A1 ${esc28(t("m28_futureModeJump"))}</strong>
+          <small>${esc28(t("m28_futureModeJumpDesc"))}</small>
+        </button>
+      </div>
+      ${renderTravelersBox("future", { hidden: true })}
+      <label>${t("leapDesc")} <textarea class="text_pole canon-leap-desc" rows="4" placeholder="${esc28(t("leapDescPh"))}">${esc28(prefill?.description || "")}</textarea></label>
+      <div class="canon-hint">${esc28(t("leapHint"))}</div>
+    </div>
+    <div class="m28-leap-pane" data-m28-pane="rewind"${rewindHidden}>
+      ${excursionBannerHtml}
+      ${milestonesHtml}
+      <label>${esc28(t("m28_rewindTargetLabel"))} <input type="text" class="text_pole m28-rewind-to" value="${esc28(defaultRewindMilestone ? label4(defaultRewindMilestone.tick) : "")}" placeholder="${esc28(t("leapToPh"))}"></label>
+      <div class="m28-rewind-check canon-hint"></div>
+      <div class="m28-mode-grid" role="group" aria-label="${esc28(t("m28_tabRewind"))}">
+        <button type="button" class="m28-mode-card is-selected" data-rewind-mode="fork_ghost" aria-pressed="true">
+          <strong>${esc28(t("m28_rewindModeFork"))}</strong>
+          <small>${esc28(t("m28_rewindModeForkDesc"))}</small>
+        </button>
+        <button type="button" class="m28-mode-card" data-rewind-mode="past_excursion" aria-pressed="false">
+          <strong>${esc28(t("m28_rewindModeExcursion"))}</strong>
+          <small>${esc28(t("m28_rewindModeExcursionDesc"))}</small>
+        </button>
+      </div>
+      ${renderTravelersBox("rewind")}
+      <label>${esc28(t("m28_rewindSummaryLabel"))} <input type="text" class="text_pole m28-rewind-summary" placeholder="${esc28(t("m28_rewindSummaryPh"))}"></label>
+    </div>
+    <div class="m28-leap-pane" data-m28-pane="loop"${loopHidden}>
+      <div class="m28-anchor-card${hasAnchorInitial ? "" : " m28-anchor-empty"}" data-m28-anchor-card>${renderAnchorCardHtml(currentAnchor, currentTrialStubs)}</div>
+      <div class="m28-loop-deadlock-warn" data-m28-loop-deadlock role="alert"${deadlockInitial ? "" : " hidden"}>\u26A0\uFE0F ${esc28(t("m28_loopSameTimeDeadlock"))}</div>
+      <label>${esc28(t("m28_loopCauseLabel"))} <input type="text" class="text_pole m28-loop-cause" placeholder="${esc28(t("m28_loopCausePh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
+      <label>${esc28(t("m28_loopIntelLabel"))} <input type="text" class="text_pole m28-loop-intel" placeholder="${esc28(t("m28_loopIntelPh"))}"${canTriggerLoopInitial ? "" : " disabled"}></label>
+      ${renderTravelersBox("loop", { presetIds: currentAnchor?.travelerEntityIds })}
+      <div class="canon-hint m28-loop-safe-hint">${esc28(t("m28_loopSafeHint"))}</div>
+    </div>
+    <div class="canon-row">
+      <button type="button" class="menu_button canon-leap-ok" data-m28-pane="future"${futureHidden} disabled>${t("leapInsert")}</button>
+      <button type="button" class="menu_button m28-rewind-ok" data-m28-pane="rewind"${rewindHidden} disabled>\u23EA ${esc28(t("m28_rewindSubmit"))}</button>
+      <button type="button" class="menu_button m28-loop-ok" data-m28-pane="loop" data-m28-act="trigger-loop"${loopHidden}${canTriggerLoopInitial ? "" : " disabled"}>\u21BB ${esc28(t("m28_loopTriggerBtn"))}</button>
+      <button type="button" class="menu_button" data-close>${t("close")}</button>
+    </div>`);
   const span = (m) => {
     const d = Math.round(m / 1440);
     return d >= 730 ? `\u2248${Math.round(d / 365)} ${t("years")}` : d >= 60 ? `\u2248${Math.round(d / 30)} ${t("months")}` : d >= 1 ? `${d} ${t("days")}` : `${Math.round(m / 60)} ${t("hours")}`;
   };
+  const tabBtns = Array.from(el.querySelectorAll("[data-m28-tab]"));
+  const paneNodes = Array.from(el.querySelectorAll("[data-m28-pane]"));
+  const switchTab = (next) => {
+    for (const btn7 of tabBtns) {
+      const on = btn7.dataset.m28Tab === next;
+      btn7.classList.toggle("is-active", on);
+      btn7.setAttribute("aria-selected", String(on));
+    }
+    for (const node of paneNodes) {
+      node.hidden = node.dataset.m28Pane !== next;
+    }
+  };
+  for (const btn7 of tabBtns) {
+    btn7.addEventListener("click", () => {
+      const next = btn7.dataset.m28Tab;
+      if (next === "future" || next === "rewind" || next === "loop") switchTab(next);
+    });
+  }
+  const selectedTravelerIds = (group) => Array.from(el.querySelectorAll(`.m28-traveler-cb[data-traveler-cb="${group}"]`)).filter((cb) => cb.checked).map((cb) => cb.value).filter(Boolean);
+  const syncTravelerGroup = (group) => {
+    const cbs = Array.from(el.querySelectorAll(`.m28-traveler-cb[data-traveler-cb="${group}"]`));
+    let count2 = 0;
+    for (const cb of cbs) {
+      if (cb.checked) count2++;
+      cb.closest(".m28-traveler-chip")?.classList.toggle("is-checked", cb.checked);
+    }
+    const badge = el.querySelector(`[data-traveler-badge="${group}"]`);
+    if (badge) {
+      const isTeam = count2 >= 2;
+      badge.classList.toggle("is-team", isTeam);
+      badge.textContent = isTeam ? t("m28_travelersTeamBadge").replace("{n}", String(count2)) : t("m28_travelersSoloBadge");
+    }
+  };
+  for (const cb of Array.from(el.querySelectorAll(".m28-traveler-cb"))) {
+    cb.addEventListener("change", () => {
+      const group = cb.dataset.travelerCb;
+      if (group === "future" || group === "rewind" || group === "loop") syncTravelerGroup(group);
+    });
+  }
+  const to = el.querySelector(".canon-leap-to");
+  const check3 = el.querySelector(".canon-leap-check");
+  const ok = el.querySelector(".canon-leap-ok");
   const chEl = el.querySelector(".canon-leap-chapters");
+  const futureTravelersBox = el.querySelector('[data-traveler-group="future"]');
+  const futureModeCards = Array.from(el.querySelectorAll("[data-future-mode]"));
+  let futureMode = "normal";
   let chapters = [];
   const split = () => !!el.querySelector(".canon-leap-split")?.checked;
+  const setFutureMode = (next) => {
+    futureMode = next;
+    for (const card3 of futureModeCards) {
+      const on = card3.dataset.futureMode === next;
+      card3.classList.toggle("is-selected", on);
+      card3.setAttribute("aria-pressed", String(on));
+    }
+    if (futureTravelersBox) futureTravelersBox.hidden = next !== "absence_jump";
+  };
+  for (const card3 of futureModeCards) {
+    card3.addEventListener("click", () => {
+      setFutureMode(card3.dataset.futureMode === "absence_jump" ? "absence_jump" : "normal");
+    });
+  }
   const syncDockChips = (tick2) => {
     for (const chip5 of Array.from(el.querySelectorAll(".canon-dock-chip"))) {
       const on = tick2 !== null && Number(chip5.dataset.dockTick) === tick2;
@@ -140039,7 +146726,16 @@ function openLeapDialog(prefill) {
     const box = document.getElementById("send_textarea");
     const final = parseLeapTime(to.value, origin);
     if (final === null || final <= now) return;
-    const head = chapters.length > 1 && split() ? `{{time_leap:${label4(chapters[0].to)} \u2192 ${label4(final)}}}` : `{{time_leap:${to.value.trim()}}}`;
+    const useSplit = chapters.length > 1 && split();
+    const targetStr = useSplit ? label4(chapters[0].to) : to.value.trim();
+    const finalStr = useSplit ? label4(final) : void 0;
+    const travelerEntityIds = futureMode === "absence_jump" ? selectedTravelerIds("future") : void 0;
+    const head = formatLeapTag({
+      target: targetStr,
+      ...finalStr ? { final: finalStr } : {},
+      mode: futureMode,
+      ...travelerEntityIds?.length ? { travelerEntityIds } : {}
+    });
     const text2 = `${head}${desc2 ? "\n" + desc2 : ""}`;
     if (box) {
       const old = box.value.replace(/\{\{\s*time_leap\s*[:：][^}]*\}\}\s*/i, "").trim();
@@ -140069,6 +146765,237 @@ ${old}` : text2;
     });
   }
   ok.addEventListener("click", insertDirectiveAndClose);
+  const rewindTo = el.querySelector(".m28-rewind-to");
+  const rewindCheck = el.querySelector(".m28-rewind-check");
+  const rewindOk = el.querySelector(".m28-rewind-ok");
+  const rewindSummaryInput = el.querySelector(".m28-rewind-summary");
+  const rewindModeCards = Array.from(el.querySelectorAll("[data-rewind-mode]"));
+  const milestoneChips = Array.from(el.querySelectorAll(".m28-milestone-chip"));
+  let rewindMode = "fork_ghost";
+  let selectedAnchorMessageId = defaultRewindMilestone ? defaultRewindMilestone.messageId ?? (defaultRewindMilestone.kind === "start" ? null : void 0) : void 0;
+  const syncMilestoneChips = (tick2) => {
+    for (const chip5 of milestoneChips) {
+      const on = tick2 !== null && Number(chip5.dataset.milestoneTick) === tick2;
+      chip5.classList.toggle("is-selected", on);
+      chip5.setAttribute("aria-pressed", String(on));
+    }
+  };
+  const updateRewind = () => {
+    const raw2 = rewindTo.value.trim();
+    const tick2 = raw2 ? parseLeapTime(raw2, origin) : null;
+    let bad = "";
+    if (rewindMode === "past_excursion" && activeExcursion) {
+      bad = isEn2 ? "End the current past visit before starting another." : "\u8BF7\u5148\u7ED3\u675F\u5F53\u524D\u8FC7\u53BB\u6E38\u5386\uFF0C\u518D\u5F00\u542F\u65B0\u7684\u6E38\u5386\u3002";
+    } else if (!raw2) {
+      bad = isEn2 ? "Pick a past milestone or enter a past time." : "\u8BF7\u70B9\u9009\u5386\u53F2\u8282\u70B9\u6216\u8F93\u5165\u8981\u56DE\u5230\u7684\u8FC7\u5F80\u65F6\u523B\u3002";
+    } else if (tick2 === null) {
+      bad = t("leapBad");
+    } else if (tick2 > now) {
+      bad = isEn2 ? "Target time cannot be after the current story time." : "\u56DE\u6EAF\u76EE\u6807\u65F6\u523B\u4E0D\u80FD\u665A\u4E8E\u5F53\u524D\u6545\u4E8B\u65F6\u95F4\u3002";
+    }
+    const delta = tick2 !== null ? Math.max(0, now - tick2) : 0;
+    rewindCheck.textContent = bad || (delta > 0 ? `\u2190 ${formatTick(tick2, origin)} \xB7 -${span(delta)}` : `\u2190 ${formatTick(tick2, origin)}`);
+    rewindCheck.classList.toggle("err", !!bad);
+    rewindOk.disabled = !!bad || typeof E.rewindTimeline !== "function";
+    syncMilestoneChips(bad ? null : tick2);
+  };
+  for (const card3 of rewindModeCards) {
+    card3.addEventListener("click", () => {
+      rewindMode = card3.dataset.rewindMode === "past_excursion" ? "past_excursion" : "fork_ghost";
+      for (const c of rewindModeCards) {
+        const on = c.dataset.rewindMode === rewindMode;
+        c.classList.toggle("is-selected", on);
+        c.setAttribute("aria-pressed", String(on));
+      }
+      updateRewind();
+    });
+  }
+  for (const chip5 of milestoneChips) {
+    chip5.addEventListener("click", () => {
+      const tick2 = Number(chip5.dataset.milestoneTick);
+      if (!Number.isFinite(tick2)) return;
+      rewindTo.value = label4(tick2);
+      const msg = chip5.dataset.milestoneMsg || "";
+      selectedAnchorMessageId = msg ? msg : chip5.dataset.milestoneKind === "start" ? null : void 0;
+      updateRewind();
+    });
+  }
+  rewindTo.addEventListener("input", () => {
+    selectedAnchorMessageId = void 0;
+    updateRewind();
+  });
+  updateRewind();
+  const exitExcBtn = el.querySelector('[data-m28-act="exit-excursion"]');
+  exitExcBtn?.addEventListener("click", () => {
+    if (typeof E.exitPastExcursion !== "function") return;
+    exitExcBtn.disabled = true;
+    void E.exitPastExcursion().then(() => {
+      toast("info", isEn2 ? "Ended past visit and returned to the main timeline." : "\u5DF2\u7ED3\u675F\u8FC7\u53BB\u6E38\u5386\uFF0C\u987A\u5229\u5F52\u8FD4\u4E3B\u65F6\u95F4\u7EBF\u3002");
+      graphPanel?.refresh?.();
+      refreshUi();
+      el.remove();
+    }).catch((err) => {
+      exitExcBtn.disabled = false;
+      reportError("exit-excursion", err);
+    });
+  });
+  rewindOk.addEventListener("click", () => {
+    if (typeof E.rewindTimeline !== "function") return;
+    const tick2 = parseLeapTime(rewindTo.value, origin);
+    if (tick2 === null || tick2 > now) return;
+    if (rewindMode === "past_excursion" && activeExcursion) return;
+    const sumText = rewindSummaryInput.value.trim();
+    const travelers = selectedTravelerIds("rewind");
+    rewindOk.disabled = true;
+    void E.rewindTimeline({
+      targetTick: tick2,
+      mode: rewindMode,
+      ...sumText ? { summary: sumText } : {},
+      travelerEntityIds: travelers,
+      ...selectedAnchorMessageId !== void 0 ? { anchorMessageId: selectedAnchorMessageId } : {}
+    }).then(() => {
+      const msg = rewindMode === "fork_ghost" ? isEn2 ? `Rewound to ${label4(tick2)}. The abandoned stretch is archived as a read-only past branch.` : `\u5DF2\u56DE\u6EAF\u81F3 ${label4(tick2)}\uFF0C\u65E7\u7EBF\u7ECF\u8FC7\u5DF2\u6536\u8FDB\u53EA\u8BFB\u6B8B\u5F71\u6863\u6848\uFF0C\u7A7F\u8D8A\u8005\u5DF2\u643A\u8BB0\u5FC6\u62B5\u8FBE\u3002` : isEn2 ? `Started past visit at ${label4(tick2)}. Your main timeline is safely preserved.` : `\u5DF2\u524D\u5F80 ${label4(tick2)} \u5F00\u542F\u8FC7\u53BB\u6E38\u5386\uFF0C\u4E3B\u65F6\u95F4\u7EBF\u8FDB\u5EA6\u5DF2\u5B89\u5168\u4FDD\u7559\u3002`;
+      toast("info", msg);
+      graphPanel?.refresh?.();
+      refreshUi();
+      el.remove();
+    }).catch((err) => {
+      rewindOk.disabled = false;
+      reportError("rewind-timeline", err);
+    });
+  });
+  const anchorCardEl = el.querySelector("[data-m28-anchor-card]");
+  const deadlockWarnEl = el.querySelector("[data-m28-loop-deadlock]");
+  const loopCauseInput = el.querySelector(".m28-loop-cause");
+  const loopIntelInput = el.querySelector(".m28-loop-intel");
+  const loopOkBtn = el.querySelector(".m28-loop-ok");
+  let selectedLoopAnchorMsgId = currentAnchor ? currentAnchor.anchorMessageId : defaultLoopMilestone ? defaultLoopMilestone.messageId ?? (defaultLoopMilestone.kind === "start" ? null : void 0) : void 0;
+  const syncLoopTriggerGate = () => {
+    const hasAnchor = Boolean(currentAnchor);
+    const isSameTimeDeadlock = Boolean(currentAnchor && currentAnchor.tick >= now);
+    const canTrigger = hasAnchor && !isSameTimeDeadlock && typeof E.triggerDeathLoop === "function";
+    if (deadlockWarnEl) deadlockWarnEl.hidden = !isSameTimeDeadlock;
+    loopCauseInput.disabled = !canTrigger;
+    loopIntelInput.disabled = !canTrigger;
+    loopOkBtn.disabled = !canTrigger;
+  };
+  const saveAnchorWithOptions = (optsToSave, busyBtn) => {
+    if (typeof E.setSaveAnchor !== "function") return;
+    const travelers = selectedTravelerIds("loop");
+    if (busyBtn) busyBtn.disabled = true;
+    void E.setSaveAnchor({
+      ...optsToSave.label ? { label: optsToSave.label } : {},
+      tick: optsToSave.tick,
+      ...optsToSave.anchorMessageId !== void 0 ? { anchorMessageId: optsToSave.anchorMessageId } : {},
+      travelerEntityIds: travelers
+    }).then((saved) => {
+      currentAnchor = saved;
+      selectedLoopAnchorMsgId = saved.anchorMessageId;
+      const fresh2 = safeTemporalSummary();
+      currentTrialStubs = fresh2.trialStubs;
+      anchorCardEl.classList.remove("m28-anchor-empty");
+      anchorCardEl.innerHTML = renderAnchorCardHtml(currentAnchor, currentTrialStubs);
+      bindAnchorCardControls();
+      syncLoopTriggerGate();
+      toast("info", isEn2 ? `Safe checkpoint saved: ${saved.label} (${label4(saved.tick)}).` : `\u5DF2\u8BBE\u5B89\u5168\u5B58\u6863\u70B9\uFF1A${saved.label}\uFF08${label4(saved.tick)}\uFF09\u3002`);
+      graphPanel?.refresh?.();
+      refreshUi();
+    }).catch((err) => {
+      if (busyBtn) busyBtn.disabled = false;
+      reportError("set-save-anchor", err);
+    });
+  };
+  const bindAnchorCardControls = () => {
+    const timeInput = anchorCardEl.querySelector(".m28-anchor-time");
+    const timeCheck = anchorCardEl.querySelector(".m28-anchor-time-check");
+    const lblInput = anchorCardEl.querySelector(".m28-anchor-label");
+    const setBtn = anchorCardEl.querySelector('[data-m28-act="set-anchor"]');
+    const pinNowBtn = anchorCardEl.querySelector('[data-m28-act="set-anchor-now"]');
+    const loopChips = Array.from(anchorCardEl.querySelectorAll(".m28-loop-milestone-chip"));
+    const syncLoopChips = (tick2) => {
+      for (const chip5 of loopChips) {
+        const on = tick2 !== null && Number(chip5.dataset.loopMilestoneTick) === tick2;
+        chip5.classList.toggle("is-selected", on);
+        chip5.setAttribute("aria-pressed", String(on));
+      }
+    };
+    const validateAnchorTime = () => {
+      if (!timeInput || !timeCheck || !setBtn) return;
+      const raw2 = timeInput.value.trim();
+      const tick2 = raw2 ? parseLeapTime(raw2, origin) : null;
+      let bad = "";
+      if (activeExcursion) {
+        bad = isEn2 ? "Exit the active past visit before updating the main anchor." : "\u5F53\u524D\u5904\u4E8E\u8FC7\u53BB\u6E38\u5386\u4E2D\uFF0C\u8BF7\u5148\u8FD4\u56DE\u4E3B\u65F6\u95F4\u7EBF\u518D\u4FEE\u6539\u5B58\u6863\u70B9\u3002";
+      } else if (!raw2) {
+        bad = isEn2 ? "Pick a historical milestone or enter a checkpoint time." : "\u8BF7\u70B9\u9009\u5386\u53F2\u8282\u70B9\u6216\u8F93\u5165\u5B58\u6863\u70B9\u65F6\u523B\u3002";
+      } else if (tick2 === null) {
+        bad = t("leapBad");
+      } else if (tick2 > now) {
+        bad = isEn2 ? "Checkpoint time cannot be later than current story time." : "\u5B89\u5168\u5B58\u6863\u70B9\u65F6\u523B\u4E0D\u80FD\u665A\u4E8E\u5F53\u524D\u6545\u4E8B\u65F6\u95F4\u3002";
+      }
+      const delta = tick2 !== null ? Math.max(0, now - tick2) : 0;
+      timeCheck.textContent = bad || (delta > 0 ? isEn2 ? `\u2713 ${formatTick(tick2, origin)} \xB7 ${span(delta)} earlier (ready for immediate death loop)` : `\u2713 ${formatTick(tick2, origin)} \xB7 \u8DDD\u4ECA ${span(delta)}\uFF08\u4FDD\u5B58\u540E\u53EF\u7ACB\u5373\u56DE\u5F52\uFF09` : isEn2 ? `\u2713 ${formatTick(tick2, origin)} \xB7 current moment (play forward before looping)` : `\u2713 ${formatTick(tick2, origin)} \xB7 \u6B64\u523B\uFF08\u9002\u5408\u5F00\u6218\u524D\u63D2\u65D7\uFF0C\u63A8\u8FDB\u540E\u518D\u56DE\u5F52\uFF09`);
+      timeCheck.classList.toggle("err", !!bad);
+      setBtn.disabled = !!bad || typeof E.setSaveAnchor !== "function";
+      syncLoopChips(bad ? null : tick2);
+    };
+    for (const chip5 of loopChips) {
+      chip5.addEventListener("click", () => {
+        const tick2 = Number(chip5.dataset.loopMilestoneTick);
+        if (!Number.isFinite(tick2) || !timeInput) return;
+        timeInput.value = label4(tick2);
+        const msg = chip5.dataset.loopMilestoneMsg || "";
+        selectedLoopAnchorMsgId = msg ? msg : chip5.dataset.loopMilestoneKind === "start" ? null : void 0;
+        const mTitle = chip5.dataset.loopMilestoneTitle || "";
+        if (lblInput && mTitle) lblInput.value = mTitle;
+        validateAnchorTime();
+      });
+    }
+    timeInput?.addEventListener("input", () => {
+      selectedLoopAnchorMsgId = void 0;
+      validateAnchorTime();
+    });
+    setBtn?.addEventListener("click", () => {
+      if (!timeInput) return;
+      const tick2 = parseLeapTime(timeInput.value.trim(), origin);
+      if (tick2 === null || tick2 > now) return;
+      const lbl = lblInput?.value.trim() || "";
+      saveAnchorWithOptions({
+        tick: tick2,
+        label: lbl,
+        ...selectedLoopAnchorMsgId !== void 0 ? { anchorMessageId: selectedLoopAnchorMsgId } : {}
+      }, setBtn);
+    });
+    pinNowBtn?.addEventListener("click", () => {
+      const lbl = lblInput?.value.trim() || "";
+      selectedLoopAnchorMsgId = void 0;
+      saveAnchorWithOptions({ tick: now, label: lbl }, pinNowBtn);
+    });
+    validateAnchorTime();
+  };
+  bindAnchorCardControls();
+  syncLoopTriggerGate();
+  loopOkBtn.addEventListener("click", () => {
+    if (!currentAnchor || currentAnchor.tick >= now || typeof E.triggerDeathLoop !== "function") return;
+    const cause = loopCauseInput.value.trim();
+    const intelGained = loopIntelInput.value.trim();
+    const travelers = selectedTravelerIds("loop");
+    const anchorLabel = currentAnchor.label;
+    loopOkBtn.disabled = true;
+    void E.triggerDeathLoop({
+      ...cause ? { cause } : {},
+      ...intelGained ? { intelGained } : {},
+      travelerEntityIds: travelers
+    }).then((stub) => {
+      toast("info", isEn2 ? `Death loop #${stub.attemptNo} complete: rewound to "${anchorLabel}" with memories preserved.` : `\u5DF2\u89E6\u53D1\u7B2C ${stub.attemptNo} \u6B21\u6B7B\u4EA1\u56DE\u5F52\uFF0C\u4E16\u754C\u5DF2\u9000\u56DE\u300C${anchorLabel}\u300D\uFF0C\u8BB0\u5FC6\u4E0E\u7834\u5C40\u60C5\u62A5\u5DF2\u5E26\u56DE\u3002`);
+      graphPanel?.refresh?.();
+      refreshUi();
+      el.remove();
+    }).catch((err) => {
+      loopOkBtn.disabled = false;
+      reportError("trigger-death-loop", err);
+    });
+  });
 }
 function costPart(tk) {
   if (!tk.costUsd && !tk.diem) return "";
@@ -140148,6 +147075,35 @@ function renderStatus() {
     const now = E.storyNow() ?? E.current.replay.state.clock.lo;
     const clockText = formatTick(now, camp.binding.originDate).split(" ").slice(0, 2).join(" ");
     quickPills += `<button type="button" class="canon-btn canon-quick-pill" data-act="graph" title="\u6253\u5F00\u4E16\u754C\u7EBF">${symbol("clock")}<span>${esc28(clockText)}</span></button>`;
+    const tempState = safeTemporalState();
+    const activeExcursion = tempState?.activeExcursion ?? null;
+    const trialCount = tempState?.trialStubs?.length ?? 0;
+    const saveAnchor = tempState?.saveAnchor ?? null;
+    if (activeExcursion || trialCount > 0 || saveAnchor) {
+      let pillClass = "ce-temporal-pill";
+      let pillText = "";
+      let pillTitle = "";
+      let pillTab = "loop";
+      if (activeExcursion) {
+        const excTime = formatTick(activeExcursion.currentLocalTick ?? activeExcursion.targetTick, camp.binding.originDate).replace(/ \(D-?\d+\)$/, "");
+        pillClass += " is-excursion";
+        pillText = `\u{1F300} ${t("m28_statusExcursionPill").replace("{t}", excTime)}`;
+        pillTitle = activeExcursion.label || pillText;
+        pillTab = "rewind";
+      } else if (trialCount > 0) {
+        pillClass += " is-loop";
+        pillText = `\u21BB ${t("m28_statusLoopPill").replace("{n}", String(trialCount))}`;
+        pillTitle = saveAnchor ? `${saveAnchor.label} \xB7 ${pillText}` : pillText;
+        pillTab = "loop";
+      } else if (saveAnchor) {
+        const rawLabel = saveAnchor.label || formatTick(saveAnchor.tick, camp.binding.originDate).replace(/ \(D-?\d+\)$/, "");
+        const shortAnchor = [...rawLabel].length > 10 ? [...rawLabel].slice(0, 9).join("") + "\u2026" : rawLabel;
+        pillText = `\u2693 ${t("m28_statusAnchorPill").replace("{label}", shortAnchor)}`;
+        pillTitle = `${rawLabel} \xB7 ${formatTick(saveAnchor.tick, camp.binding.originDate)}`;
+        pillTab = "loop";
+      }
+      quickPills += `<button type="button" class="${pillClass}" data-act="temporal-pill" data-temporal-tab="${pillTab}" title="${esc28(pillTitle)}"><span>${esc28(pillText)}</span></button>`;
+    }
     if (camp.originalOrder) {
       const prog = E.originalProgress();
       const nextIdx = prog && prog.at < camp.originalOrder.ids.length ? prog.at : -1;
@@ -142317,7 +149273,14 @@ function refreshUi() {
         return 0;
       }
     })()}` : "";
-    graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ""}`);
+    const tempRev = (() => {
+      try {
+        return temporalStateSignature(E.temporalState?.());
+      } catch {
+        return "";
+      }
+    })();
+    graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ""}${tempRev ? `|${tempRev}` : ""}`);
   }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh2 = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);

@@ -1960,6 +1960,105 @@ const harnessBuild = await build({
         };
       }
 
+      // SCENARIO E2: 2,000-Year Span (AD 0001..2021) x Ancient Chronicle (1038..1102)
+      // Editor-Style Dual-Track: Focus Mainline (>=50% width), Hover Crosshair + Event Comparison,
+      // Lower-Track Drag Alignment & Reverse Form Sync, Bridge Portal Rate-Handle Drag vs Full Merge 0 Handles.
+      async function setupScenarioE2TwoMillenniaDualTrack() {
+        destroyPanel();
+        closeWorldConvergenceModal();
+
+        const modern2kEvents = [
+          { id: 'm2k_ancient', title: '公元元年星历石碑', day: 10, hour: 8, classification: 'FREE', summary: '公元1年远古起算碑记。', entityIds: ['p_m2k'] },
+          { id: 'm2k_1', title: '学园都市初夏启幕', day: 737180, hour: 9, classification: 'SOFT', summary: '2019年5月主线开篇。', entityIds: ['p_m2k'] },
+          { id: 'm2k_2', title: '环轨粒子演习冲突', day: 737300, hour: 10, classification: 'HARD', summary: '2019年9月核心实验风波。', entityIds: ['p_m2k'], outcomePred: 'milestone_done' },
+          { id: 'm2k_3', title: '冬港防卫联席会议', day: 737420, hour: 11, classification: 'SOFT', summary: '2020年1月各区代表会商。', entityIds: ['p_m2k'] },
+          { id: 'm2k_4', title: '深空频段校准异常', day: 737540, hour: 14, classification: 'SOFT', summary: '2020年5月监测站警报。', entityIds: ['p_m2k'] },
+          { id: 'm2k_5', title: '大霸星祭仲秋开幕', day: 737669, hour: 9, classification: 'SOFT', summary: '2020年9月大型盛典开幕。', entityIds: ['p_m2k'] },
+          { id: 'm2k_6', title: '冬至暗潮协定签署', day: 737740, hour: 16, classification: 'SOFT', summary: '2020年11月紧急协定。', entityIds: ['p_m2k'] },
+          { id: 'm2k_7', title: '新年轨塔合龙仪式', day: 737800, hour: 10, classification: 'FREE', summary: '2021年1月轨道塔合龙。', entityIds: ['p_m2k'] },
+        ];
+        const packModern2k = makeWorldPack({
+          packId: 'era-2000yr-primary-e2e',
+          title: '双千年星穹学都',
+          description: '总跨度公元0001–2021、主线密集在 2019–2021 的大跨度世界。',
+          originLabel: '0001-01-01',
+          sourceId: 'src_modern_2k',
+          worldEntityId: 'world_modern_2k',
+          worldName: '星穹学都域',
+          placeId: 'loc_modern_2k',
+          placeName: '中央星轨站',
+          persons: [{ id: 'p_m2k', name: '澄空', desc: '观测员。' }],
+          orgs: [{ id: 'org_m2k', name: '星穹观测会', desc: '都市观测机构。' }],
+          arcId: 'arc_modern_2k',
+          arcTitle: '星穹近世主线',
+          eventsSpec: modern2kEvents,
+          coverageEndDay: 737850,
+        });
+
+        const ancientEvents = [
+          { id: 'a2k_ancient', title: '旧历奠基碑刻', day: 10, hour: 8, classification: 'FREE', summary: '1038年远古旧史开端。', entityIds: ['p_a2k'] },
+          { id: 'a2k_1', title: '泰岳冬盟初立', day: 21520, hour: 9, classification: 'SOFT', summary: '1096年12月主线正式开篇。', entityIds: ['p_a2k'] },
+          { id: 'a2k_2', title: '铁轨移动城启程', day: 21820, hour: 10, classification: 'HARD', summary: '1097年移动城邦跨越荒原。', entityIds: ['p_a2k'], outcomePred: 'milestone_done' },
+          { id: 'a2k_3', title: '矿脉风暴应急令', day: 22120, hour: 12, classification: 'SOFT', summary: '1098年矿区发布防灾令。', entityIds: ['p_a2k'] },
+          { id: 'a2k_4', title: '霜岭商路复通', day: 22450, hour: 11, classification: 'SOFT', summary: '1099年北境商路恢复。', entityIds: ['p_a2k'] },
+          { id: 'a2k_5', title: '高塔议会表决', day: 22780, hour: 15, classification: 'SOFT', summary: '1100年各方城邦代表集会。', entityIds: ['p_a2k'] },
+          { id: 'a2k_6', title: '边境灯塔合鸣', day: 23080, hour: 14, classification: 'SOFT', summary: '1101年荒原灯塔全线贯通。', entityIds: ['p_a2k'] },
+          { id: 'a2k_7', title: '岁末星火大典', day: 23345, hour: 18, classification: 'FREE', summary: '1101年12月主线阶段收官。', entityIds: ['p_a2k'] },
+        ];
+        const packAncient2k = makeWorldPack({
+          packId: 'era-2000yr-secondary-e2e',
+          title: '泰岳纪年',
+          description: '总跨度 1038–1102、主线密集在 1096–1101 的移动城邦世界。',
+          originLabel: '1038-01-01',
+          sourceId: 'src_ancient_2k',
+          worldEntityId: 'world_ancient_2k',
+          worldName: '泰岳原野域',
+          placeId: 'loc_ancient_2k',
+          placeName: '泰岳中枢站',
+          persons: [{ id: 'p_a2k', name: '岩岚', desc: '领队。' }],
+          orgs: [{ id: 'org_a2k', name: '泰岳行者盟', desc: '商盟。' }],
+          arcId: 'arc_ancient_2k',
+          arcTitle: '泰岳正篇',
+          eventsSpec: ancientEvents,
+          coverageEndDay: 23400,
+        });
+
+        await new Promise((res) => {
+          try {
+            const req = indexedDB.deleteDatabase(MOTHER_PACK_DB_NAME);
+            req.onsuccess = () => res();
+            req.onerror = () => res();
+            req.onblocked = () => res();
+          } catch {
+            res();
+          }
+        });
+        await saveMotherPack(JSON.stringify(packModern2k), { sourceKind: 'current', colorHex: DEFAULT_WORLD_COLORS[0] });
+        const savedAncient = await saveMotherPack(JSON.stringify(packAncient2k), { sourceKind: 'upload', colorHex: DEFAULT_WORLD_COLORS[1] });
+        if (!savedAncient.ok) throw new Error('Failed saving Scenario E2 secondary pack');
+
+        const model = new DeterministicM27Model();
+        const host = new MemoryHost(model, 'm27-2000yr-dualtrack-e2e');
+        const engine = new CanonEngine(host, { taskTimeoutMs: 5000, draftTimeoutMs: 5000 });
+        await engine.bind(JSON.stringify(packModern2k), {
+          startTick: tickOf(737669, 9),
+          mode: 'new',
+          originDate: { y: 1, m: 1, d: 1 },
+        });
+        await engine.reconcile('init');
+
+        openWorldConvergenceModal({
+          engine,
+          initialTab: 'forge',
+          onMerged: () => {},
+        });
+
+        return {
+          secondaryMotherId: savedAncient.meta.id,
+          getLlmCalls: () => model.calls.length,
+        };
+      }
+
       window.__M27 = {
         runScenarioASetupAndCataclysm,
         runScenarioALivingWorldAndIdempotency,
@@ -1969,6 +2068,7 @@ const harnessBuild = await build({
         setupEightWorldComposerModal,
         setupScenarioDZeroFloorPreview,
         setupScenarioECrossEraAlignment,
+        setupScenarioE2TwoMillenniaDualTrack,
         setScenarioDSpoilers(val) {
           scenarioDCtx?.setSpoilers(val);
         },
@@ -2161,8 +2261,10 @@ const pageErrors = [];
 const FORBIDDEN_INTERNAL_RE = /\b(full_merge|bridge_portal|high_tier_leak|deltaTick|anchor_tick)\b|w_1__|w_[a-z0-9]{2,12}__/;
 
 const shotsTaken = [];
+const ONLY_SCENARIO_E_SHOT = process.env.M27_ONLY_SCENARIO_E_SHOT === '1';
 async function takeShot(page, filename) {
   if (!SHOTS_DIR) return;
+  if (ONLY_SCENARIO_E_SHOT && filename !== '05-composer-dualtrack-fullmerge-lock-dark-1280.png') return;
   const fullPath = resolve(SHOTS_DIR, filename);
   await page.screenshot({ path: fullPath });
   shotsTaken.push(fullPath);
@@ -2824,8 +2926,8 @@ try {
     return {
       total: cards.length,
       allCollapsed: cards.every((c) => c.classList.contains('is-collapsed')),
-      chipsPerCard: cards.map((c) => c.querySelectorAll('.m27-sub-chip').length),
-      sampleChips: [...(cards[1]?.querySelectorAll('.m27-sub-chip') || [])].map((e) => (e.textContent || '').trim()),
+      chipsPerCard: cards.map((c) => c.querySelectorAll('.m27-sub-chip:not([hidden])').length),
+      sampleChips: [...(cards[1]?.querySelectorAll('.m27-sub-chip:not([hidden])') || [])].map((e) => (e.textContent || '').trim()),
     };
   });
   assert.equal(collapsedCheck.total, 7, 'All 7 secondary cards must remain rendered when collapsed');
@@ -3215,6 +3317,331 @@ try {
   assert.ok(afterQuickFill.subAnchorVal.startsWith('1102-01'), `Clicking sub 总跨度终点 must fill 1102-01, got "${afterQuickFill.subAnchorVal}"`);
   assert.equal(afterQuickFill.previewReady, true, 'Preview must stay .is-ready after quick-fill preset clicks');
 
+  // --- M28 Workbench Extension: full_merge 1x rate lock, bridge_portal unlock & custom rate,
+  //     representative era/event cluster dropdown, and 48-bar live dual-track SVG preview ---
+  // Restore clean overlap alignment (main current clock 2020-09-01 <-> sub dense main plot 1096-12) under full_merge
+  await page.click('[data-anchor-quick="main"] [data-anchor-preset="clock"]');
+  await page.click('[data-anchor-quick="sub"] [data-anchor-preset="dense_start"]');
+  await page.click('[data-sub-choice="linkKind"][data-val="full_merge"]');
+  await page.waitForSelector('.m27-dual-track .m27-dt-svg', { timeout: 6000 });
+  await page.waitForTimeout(180);
+
+  const fullMergeDualTrack = await page.evaluate(() => {
+    const rateInput = document.querySelector('[data-sub-field="timeRate"]');
+    const lockNote = document.querySelector('.m27-rate-locked-note');
+    const dt = document.querySelector('.m27-dual-track');
+    const svg = dt?.querySelector('.m27-dt-svg');
+    const primaryBars = svg ? [...svg.querySelectorAll('.m27-dt-bar-primary')] : [];
+    const secondaryBars = svg ? [...svg.querySelectorAll('.m27-dt-bar-secondary')] : [];
+    const nonZeroPrimary = primaryBars.filter((r) => Number(r.getAttribute('height') || 0) > 0).length;
+    const nonZeroSecondary = secondaryBars.filter((r) => Number(r.getAttribute('height') || 0) > 0).length;
+    const summaryText = (dt?.querySelector('.m27-dt-summary')?.textContent || '').trim();
+    const sel = document.querySelector('select[data-m26-act="pick-era-cluster"]');
+    const clusterOptions = sel
+      ? [...sel.options].filter((o) => o.value).map((o) => ({
+          value: o.value,
+          repTick: Number(o.dataset.repTick || NaN),
+          text: (o.textContent || '').trim(),
+        }))
+      : [];
+    // Scroll composer body so anchor inputs, era cluster dropdown, 1x rate lock & dual-track SVG frame cleanly
+    const body = document.querySelector('.m26-body');
+    const alignExtra = document.querySelector('.m26-align-extra');
+    if (body && alignExtra) {
+      const br = body.getBoundingClientRect();
+      const ar = alignExtra.getBoundingClientRect();
+      body.scrollTop = Math.max(0, ar.top - br.top + body.scrollTop - 22);
+    }
+    return {
+      rateDisabled: Boolean(rateInput?.disabled),
+      rateValue: rateInput?.value || '',
+      hasLockNote: Boolean(lockNote && lockNote.offsetHeight > 0),
+      lockNoteText: (lockNote?.textContent || '').trim(),
+      primaryBarCount: primaryBars.length,
+      secondaryBarCount: secondaryBars.length,
+      nonZeroPrimary,
+      nonZeroSecondary,
+      hasOverlapRect: Boolean(svg?.querySelector('.m27-dt-overlap')),
+      hasClockLine: Boolean(svg?.querySelector('.m27-dt-clock')),
+      summaryText,
+      svgHtml: svg?.innerHTML || '',
+      clusterOptions,
+      docScrollW: document.documentElement.scrollWidth,
+      innerW: window.innerWidth,
+    };
+  });
+  await page.waitForTimeout(160);
+
+  assert.equal(fullMergeDualTrack.rateDisabled, true, 'full_merge MUST disable timeRate input');
+  assert.equal(fullMergeDualTrack.rateValue, '1', `full_merge MUST lock timeRate to "1", got "${fullMergeDualTrack.rateValue}"`);
+  assert.equal(fullMergeDualTrack.hasLockNote, true, 'full_merge MUST render visible .m27-rate-locked-note');
+  assert.ok(fullMergeDualTrack.lockNoteText.includes('全面合流') && fullMergeDualTrack.lockNoteText.includes('1'), `Unexpected lock note text: "${fullMergeDualTrack.lockNoteText}"`);
+  assert.equal(fullMergeDualTrack.primaryBarCount, 64, `Dual-track SVG must render strictly 64 primary density bars, got ${fullMergeDualTrack.primaryBarCount}`);
+  assert.equal(fullMergeDualTrack.secondaryBarCount, 64, `Dual-track SVG must render strictly 64 secondary density bars, got ${fullMergeDualTrack.secondaryBarCount}`);
+  assert.ok(fullMergeDualTrack.nonZeroPrimary > 0 && fullMergeDualTrack.nonZeroSecondary > 0, `Dual-track SVG must display non-zero density bars on both tracks: ${JSON.stringify({ p: fullMergeDualTrack.nonZeroPrimary, s: fullMergeDualTrack.nonZeroSecondary })}`);
+  assert.equal(fullMergeDualTrack.hasOverlapRect, true, 'Aligned dual-track SVG must render overlap highlight band');
+  assert.ok(/主世界\s*\d+\s*条\s*\/\s*副世界\s*\d+\s*条/.test(fullMergeDualTrack.summaryText), `Expected live dual-track overlap counts, got "${fullMergeDualTrack.summaryText}"`);
+  assert.ok(fullMergeDualTrack.clusterOptions.length >= 2, `Expected >= 2 representative era cluster options, got ${JSON.stringify(fullMergeDualTrack.clusterOptions)}`);
+  assert.ok(fullMergeDualTrack.docScrollW <= fullMergeDualTrack.innerW + 1, 'Dual-track composer view must have 0 horizontal overflow');
+
+  // Shot 05 (M28 workbench): 05-composer-dualtrack-fullmerge-lock-dark-1280.png
+  await takeShot(page, '05-composer-dualtrack-fullmerge-lock-dark-1280.png');
+
+  // Switch to bridge_portal -> timeRate input unlocks, accepts custom rate 2x, dual-track SVG redraws live!
+  await page.click('[data-sub-choice="linkKind"][data-val="bridge_portal"]');
+  await page.waitForTimeout(140);
+  const unlockedRateCheck = await page.evaluate(() => ({
+    rateDisabled: Boolean(document.querySelector('[data-sub-field="timeRate"]')?.disabled),
+    hasLockNote: Boolean(document.querySelector('.m27-rate-locked-note')),
+    svgBeforeRate: document.querySelector('.m27-dual-track .m27-dt-svg')?.innerHTML || '',
+  }));
+  assert.equal(unlockedRateCheck.rateDisabled, false, 'Switching to bridge_portal MUST unlock timeRate input');
+  assert.equal(unlockedRateCheck.hasLockNote, false, 'Switching to bridge_portal MUST hide .m27-rate-locked-note');
+
+  await page.fill('[data-sub-field="timeRate"]', '2');
+  await page.dispatchEvent('[data-sub-field="timeRate"]', 'change');
+  await page.waitForTimeout(160);
+  const customRateCheck = await page.evaluate(() => ({
+    rateValue: document.querySelector('[data-sub-field="timeRate"]')?.value || '',
+    rateTagText: (document.querySelector('.m27-dt-rate-tag')?.textContent || '').trim(),
+    alignReadout: (document.querySelector('[data-align-readout]')?.textContent || '').trim(),
+    primaryBars: document.querySelectorAll('.m27-dual-track .m27-dt-bar-primary').length,
+    secondaryBars: document.querySelectorAll('.m27-dual-track .m27-dt-bar-secondary').length,
+    svgAfterRate: document.querySelector('.m27-dual-track .m27-dt-svg')?.innerHTML || '',
+    summaryText: (document.querySelector('.m27-dual-track .m27-dt-summary')?.textContent || '').trim(),
+  }));
+  assert.equal(customRateCheck.rateValue, '2', `Custom bridge_portal timeRate must stay "2", got "${customRateCheck.rateValue}"`);
+  assert.equal(customRateCheck.rateTagText, '2×', `Dual-track legend must display 2× rate badge, got "${customRateCheck.rateTagText}"`);
+  assert.ok(customRateCheck.alignReadout.includes('2×'), `Align readout must reflect 2× rate, got "${customRateCheck.alignReadout}"`);
+  assert.equal(customRateCheck.primaryBars, 64, 'Dual-track must keep 64 primary bars after rate redraw');
+  assert.equal(customRateCheck.secondaryBars, 64, 'Dual-track must keep 64 secondary bars after rate redraw');
+  assert.notEqual(customRateCheck.svgAfterRate, unlockedRateCheck.svgBeforeRate, 'Changing bridge_portal timeRate to 2× MUST redraw dual-track SVG live');
+
+  // Test representative era/landmark event dropdown: pick early 1038 cluster -> anchorSubInput auto-fills & overlap count refreshes!
+  const earlyCluster = fullMergeDualTrack.clusterOptions.find((o) => o.text.includes('1038')) || fullMergeDualTrack.clusterOptions[0];
+  const mainCluster = fullMergeDualTrack.clusterOptions.find((o) => /109[6-9]|110[0-2]/.test(o.text)) || fullMergeDualTrack.clusterOptions[fullMergeDualTrack.clusterOptions.length - 1];
+  assert.ok(earlyCluster && mainCluster && earlyCluster.value !== mainCluster.value, `Need two distinct era clusters to test switching, got ${JSON.stringify(fullMergeDualTrack.clusterOptions)}`);
+
+  await page.selectOption('select[data-m26-act="pick-era-cluster"]', earlyCluster.value);
+  await page.waitForTimeout(160);
+  const afterEarlyCluster = await page.evaluate(() => ({
+    subAnchorVal: document.querySelector('[data-sub-field="anchorSubInput"]')?.value || '',
+    summaryText: (document.querySelector('.m27-dual-track .m27-dt-summary')?.textContent || '').trim(),
+    svgHtml: document.querySelector('.m27-dual-track .m27-dt-svg')?.innerHTML || '',
+  }));
+  assert.ok(afterEarlyCluster.subAnchorVal.startsWith('1038-'), `Picking 1038 era cluster must auto-fill anchorSubInput to 1038-*, got "${afterEarlyCluster.subAnchorVal}"`);
+  assert.notEqual(afterEarlyCluster.summaryText, customRateCheck.summaryText, `Picking early 1038 era cluster must refresh dual-track overlap summary (before="${customRateCheck.summaryText}", after="${afterEarlyCluster.summaryText}")`);
+
+  await page.selectOption('select[data-m26-act="pick-era-cluster"]', mainCluster.value);
+  await page.waitForTimeout(160);
+  const afterMainCluster = await page.evaluate(() => ({
+    subAnchorVal: document.querySelector('[data-sub-field="anchorSubInput"]')?.value || '',
+    summaryText: (document.querySelector('.m27-dual-track .m27-dt-summary')?.textContent || '').trim(),
+  }));
+  assert.ok(/^109[6-9]-|^110[0-2]-/.test(afterMainCluster.subAnchorVal), `Picking main-plot era cluster must auto-fill anchorSubInput to 1096..1102, got "${afterMainCluster.subAnchorVal}"`);
+  assert.notEqual(afterMainCluster.summaryText, afterEarlyCluster.summaryText, `Switching back to main-plot era cluster must refresh overlap summary again`);
+  assert.ok(/主世界\s*\d+\s*条\s*\/\s*副世界\s*\d+\s*条/.test(afterMainCluster.summaryText), `Main-plot era cluster must restore positive overlap summary, got "${afterMainCluster.summaryText}"`);
+
+  // Switch back to full_merge -> timeRate MUST snap back to locked 1x!
+  await page.click('[data-sub-choice="linkKind"][data-val="full_merge"]');
+  await page.waitForTimeout(140);
+  const relockedCheck = await page.evaluate(() => ({
+    rateDisabled: Boolean(document.querySelector('[data-sub-field="timeRate"]')?.disabled),
+    rateValue: document.querySelector('[data-sub-field="timeRate"]')?.value || '',
+    hasLockNote: Boolean(document.querySelector('.m27-rate-locked-note')),
+    modalText: document.querySelector('.m26-modal')?.innerText || '',
+  }));
+  assert.equal(relockedCheck.rateDisabled, true, 'Returning to full_merge must re-disable timeRate');
+  assert.equal(relockedCheck.rateValue, '1', 'Returning to full_merge must reset timeRate to 1');
+  assert.equal(relockedCheck.hasLockNote, true, 'Returning to full_merge must show .m27-rate-locked-note again');
+  assert.equal(FORBIDDEN_INTERNAL_RE.test(relockedCheck.modalText), false, `Scenario E composer DOM leaked internal token: ${relockedCheck.modalText.match(FORBIDDEN_INTERNAL_RE)?.[0]}`);
+
+  // ============================================================================================
+  // SCENARIO E2: 2,000-Year (AD 0001..2021) x Ancient (1038..1102) Editor-Style Dual-Track
+  //              Focus Mainline (>=50% width), Hover Crosshair + Event Comparison,
+  //              Lower-Track Drag Alignment + Reverse Sync, Bridge Portal Rate-Handle Drag
+  // ============================================================================================
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => window.__M27.setTheme('dark'));
+  const scenE2 = await page.evaluate(() => window.__M27.setupScenarioE2TwoMillenniaDualTrack());
+  await page.waitForSelector('.m26-modal', { timeout: 5000 });
+  await page.waitForFunction(
+    () => (document.querySelector('[data-m26-lib-count]')?.textContent || '').trim() === '2',
+    { timeout: 6000 },
+  );
+  await page.selectOption('[data-m26-add-sub-select]', scenE2.secondaryMotherId);
+  await page.click('[data-m26-act="add-sub-from-select"]');
+  await page.waitForSelector('[data-m26-act="quick-align-mainplot"]', { timeout: 6000 });
+  await page.click('[data-m26-act="quick-align-mainplot"]');
+  await page.waitForSelector('.m27-dual-track .m27-dt-svg', { timeout: 6000 });
+  await page.waitForSelector('.m26-preview-card.is-ready', { timeout: 8000 });
+  await page.waitForTimeout(180);
+
+  // Scroll dual-track editor cleanly into view
+  const e2FocusState = await page.evaluate(() => {
+    const dt = document.querySelector('.m27-dual-track');
+    const body = document.querySelector('.m26-body');
+    if (body && dt) {
+      const br = body.getBoundingClientRect();
+      const dr = dt.getBoundingClientRect();
+      body.scrollTop = Math.max(0, dr.top - br.top + body.scrollTop - 60);
+    }
+    const pBars = [...document.querySelectorAll('.m27-dt-bar-primary')].filter((r) => Number(r.getAttribute('height') || 0) > 0);
+    const sBars = [...document.querySelectorAll('.m27-dt-bar-secondary')].filter((r) => Number(r.getAttribute('height') || 0) > 0);
+    const allPopulated = [...pBars, ...sBars];
+    const minX = allPopulated.length ? Math.min(...allPopulated.map((r) => Number(r.getAttribute('x') || 0))) : 0;
+    const maxX = allPopulated.length ? Math.max(...allPopulated.map((r) => Number(r.getAttribute('x') || 0) + Number(r.getAttribute('width') || 0))) : 0;
+    return {
+      viewMode: dt?.getAttribute('data-dt-view-mode') || '',
+      primaryDensePct: Number(dt?.getAttribute('data-dt-primary-dense-pct') || 0),
+      secondaryDensePct: Number(dt?.getAttribute('data-dt-secondary-dense-pct') || 0),
+      visualCoveragePct: Math.round(((maxX - minX) / 480) * 100),
+      rateHandleCountFullMerge: document.querySelectorAll('.m27-dt-rate-handle').length,
+      outlierNote: (document.querySelector('.m27-dt-outlier-note')?.textContent || '').trim(),
+      startTick: (document.querySelector('[data-dt-tick="start"]')?.textContent || '').trim(),
+      endTick: (document.querySelector('[data-dt-tick="end"]')?.textContent || '').trim(),
+    };
+  });
+  await page.waitForTimeout(160);
+  assert.equal(e2FocusState.viewMode, 'focus_mainline', 'Default dual-track view must be focus_mainline');
+  assert.ok(e2FocusState.visualCoveragePct >= 50, `2,000-year focus_mainline must spread mainlines across >=50% width, got ${e2FocusState.visualCoveragePct}%`);
+  assert.ok(e2FocusState.secondaryDensePct >= 50, `Aligned secondary mainline must fill >=50% width in focus_mainline, got ${e2FocusState.secondaryDensePct}%`);
+  assert.equal(e2FocusState.rateHandleCountFullMerge, 0, 'full_merge MUST render 0 .m27-dt-rate-handle elements');
+  assert.ok(e2FocusState.outlierNote.includes('视野外'), `Expected out-of-view ancient outlier note, got "${e2FocusState.outlierNote}"`);
+
+  // Hover over a populated overlap bin on SVG -> crosshair visible & readout shows BOTH worlds' dates + titles!
+  const hoverTarget = await page.evaluate(() => {
+    const svg = document.querySelector('.m27-dt-svg');
+    const pBars = [...document.querySelectorAll('.m27-dt-bar-primary')].filter((r) => Number(r.getAttribute('height') || 0) > 0);
+    const sBars = [...document.querySelectorAll('.m27-dt-bar-secondary')].filter((r) => Number(r.getAttribute('height') || 0) > 0);
+    const sSet = new Set(sBars.map((r) => r.getAttribute('data-bin')));
+    const shared = pBars.find((r) => sSet.has(r.getAttribute('data-bin'))) || pBars[Math.floor(pBars.length / 2)];
+    const rect = svg.getBoundingClientRect();
+    const binIdx = Number(shared?.getAttribute('data-bin') || 20);
+    return {
+      x: rect.left + ((binIdx + 0.5) / 64) * rect.width,
+      y: rect.top + rect.height * 0.35,
+      svgRect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    };
+  });
+  await page.mouse.move(hoverTarget.x, hoverTarget.y);
+  await page.waitForTimeout(160);
+  const hoverCheck = await page.evaluate(() => {
+    const readout = (document.querySelector('[data-m27-dt-readout]')?.textContent || '').trim();
+    const crosshair = document.querySelector('[data-dt-crosshair]');
+    const hoverCol = document.querySelector('[data-dt-hover-col]');
+    return {
+      readout,
+      crosshairVisible: Boolean(crosshair && !crosshair.hasAttribute('hidden')),
+      hoverColVisible: Boolean(hoverCol && !hoverCol.hasAttribute('hidden')),
+    };
+  });
+  assert.equal(hoverCheck.crosshairVisible, true, 'Hovering SVG must display vertical crosshair');
+  assert.equal(hoverCheck.hoverColVisible, true, 'Hovering SVG must highlight hovered bin column');
+  assert.ok(
+    hoverCheck.readout.includes('主世界') && hoverCheck.readout.includes('副世界') && /20(19|20|21)-/.test(hoverCheck.readout) && /109[6-9]-|110[0-2]-/.test(hoverCheck.readout),
+    `Hover readout must display BOTH worlds' original dates & event titles, got "${hoverCheck.readout}"`,
+  );
+
+  // Shot 05a: 05a-dualtrack-2000yr-focus-hover-dark-1280.png (2000-yr focus_mainline + hover crosshair + live comparison bar!)
+  await takeShot(page, '05a-dualtrack-2000yr-focus-hover-dark-1280.png');
+
+  // Toggle 全跨度 -> ancient outlier appears & mainline compresses to < 5%; toggle back to 聚焦主线 -> restores >= 50%!
+  await page.click('[data-m27-dt-view="full_span"]');
+  await page.waitForTimeout(140);
+  const fullSpanCheck = await page.evaluate(() => ({
+    viewMode: document.querySelector('.m27-dual-track')?.getAttribute('data-dt-view-mode') || '',
+    primaryDensePct: Number(document.querySelector('.m27-dual-track')?.getAttribute('data-dt-primary-dense-pct') || 0),
+    startTick: (document.querySelector('[data-dt-tick="start"]')?.textContent || '').trim(),
+  }));
+  assert.equal(fullSpanCheck.viewMode, 'full_span', 'Clicking 全跨度 must switch viewMode to full_span');
+  assert.ok(fullSpanCheck.primaryDensePct <= 5, `Under full_span, 2000-yr primary dense pct should be <=5%, got ${fullSpanCheck.primaryDensePct}%`);
+  await page.click('[data-m27-dt-view="focus_mainline"]');
+  await page.waitForTimeout(140);
+
+  // Test compact zoom + / reset buttons
+  const beforeZoomFoot = await page.evaluate(() => (document.querySelector('[data-dt-tick="start"]')?.textContent || '') + '|' + (document.querySelector('[data-dt-tick="end"]')?.textContent || ''));
+  await page.click('[data-m27-dt-zoom="in"]');
+  await page.waitForTimeout(120);
+  const afterZoomInFoot = await page.evaluate(() => (document.querySelector('[data-dt-tick="start"]')?.textContent || '') + '|' + (document.querySelector('[data-dt-tick="end"]')?.textContent || ''));
+  assert.notEqual(afterZoomInFoot, beforeZoomFoot, `Clicking + zoom button must narrow visible tick bounds (${beforeZoomFoot} -> ${afterZoomInFoot})`);
+  await page.click('[data-m27-dt-zoom="reset"]');
+  await page.waitForTimeout(120);
+
+  // Real mouse drag on lower track ([data-dt-drag="shift"]) -> shifts alignment & reverse-syncs anchorSubInput!
+  const beforeDrag = await page.evaluate(() => {
+    const svg = document.querySelector('.m27-dt-svg');
+    const r = svg.getBoundingClientRect();
+    return {
+      subAnchorVal: document.querySelector('[data-sub-field="anchorSubInput"]')?.value || '',
+      alignReadout: (document.querySelector('[data-align-readout]')?.textContent || '').trim(),
+      startX: r.left + r.width * 0.45,
+      startY: r.top + r.height * 0.74,
+      endX: r.left + r.width * 0.72,
+    };
+  });
+  await page.mouse.move(beforeDrag.startX, beforeDrag.startY);
+  await page.mouse.down();
+  await page.mouse.move(beforeDrag.endX, beforeDrag.startY, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(320);
+  const afterDrag = await page.evaluate(() => ({
+    subAnchorVal: document.querySelector('[data-sub-field="anchorSubInput"]')?.value || '',
+    alignReadout: (document.querySelector('[data-align-readout]')?.textContent || '').trim(),
+    previewReady: Boolean(document.querySelector('.m26-preview-card.is-ready')),
+  }));
+  assert.notEqual(afterDrag.subAnchorVal, beforeDrag.subAnchorVal, `Dragging lower track MUST reverse-sync anchorSubInput (before="${beforeDrag.subAnchorVal}", after="${afterDrag.subAnchorVal}")`);
+  assert.notEqual(afterDrag.alignReadout, beforeDrag.alignReadout, 'Dragging lower track MUST update align readout live');
+  assert.equal(afterDrag.previewReady, true, 'After releasing drag, debounced 0-cost weave preview must stay .is-ready');
+
+  // Switch to bridge_portal -> verify right-edge rate handle appears, drag it -> reverse-syncs timeRate!
+  await page.click('[data-anchor-quick="main"] [data-anchor-preset="clock"]');
+  await page.click('[data-anchor-quick="sub"] [data-anchor-preset="dense_start"]');
+  await page.click('[data-sub-choice="linkKind"][data-val="bridge_portal"]');
+  await page.waitForSelector('.m27-dt-rate-handle', { timeout: 5000 });
+  await page.evaluate(() => {
+    const dt = document.querySelector('.m27-dual-track');
+    const body = document.querySelector('.m26-body');
+    if (body && dt) {
+      const br = body.getBoundingClientRect();
+      const dr = dt.getBoundingClientRect();
+      body.scrollTop = Math.max(0, dr.top - br.top + body.scrollTop - 80);
+    }
+  });
+  await page.waitForTimeout(160);
+  const rateDragTarget = await page.evaluate(() => {
+    const grip = document.querySelector('.m27-dt-rate-handle .m27-dt-rate-grip');
+    const svg = document.querySelector('.m27-dt-svg');
+    const gr = grip.getBoundingClientRect();
+    const sr = svg.getBoundingClientRect();
+    return {
+      handleCount: document.querySelectorAll('.m27-dt-rate-handle').length,
+      rateBefore: document.querySelector('[data-sub-field="timeRate"]')?.value || '',
+      inViewport: gr.top >= 0 && gr.bottom <= window.innerHeight,
+      startX: gr.left + gr.width / 2,
+      startY: gr.top + gr.height / 2,
+      endX: Math.max(sr.left + 40, gr.left - sr.width * 0.28),
+    };
+  });
+  assert.equal(rateDragTarget.handleCount, 1, 'bridge_portal MUST render exactly 1 right-edge rate drag handle');
+  assert.equal(rateDragTarget.inViewport, true, 'Rate handle must be scrolled into visible viewport before dragging');
+  await page.mouse.move(rateDragTarget.startX, rateDragTarget.startY);
+  await page.mouse.down();
+  await page.mouse.move(rateDragTarget.endX, rateDragTarget.startY, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(320);
+  const afterRateDrag = await page.evaluate(() => ({
+    rateAfter: document.querySelector('[data-sub-field="timeRate"]')?.value || '',
+    rateTag: (document.querySelector('.m27-dt-rate-tag')?.textContent || '').trim(),
+    previewReady: Boolean(document.querySelector('.m26-preview-card.is-ready')),
+  }));
+  assert.notEqual(afterRateDrag.rateAfter, rateDragTarget.rateBefore, `Dragging right-edge rate handle MUST reverse-sync timeRate input (before=${rateDragTarget.rateBefore}, after=${afterRateDrag.rateAfter})`);
+  assert.ok(Number(afterRateDrag.rateAfter) > 1.1, `Dragging right-edge handle left must increase rate > 1.1x, got ${afterRateDrag.rateAfter}`);
+  assert.equal(afterRateDrag.previewReady, true, 'Preview must remain .is-ready after rate handle drag');
+
+  // Shot 05b: 05b-dualtrack-bridge-rate-drag-dark-1280.png (bridge_portal with visible right-edge rate handle & synced rate!)
+  await takeShot(page, '05b-dualtrack-bridge-rate-drag-dark-1280.png');
+
   // Final zero-error gate
   assert.equal(consoleErrors.length, 0, `Unexpected console errors: ${consoleErrors.join(' | ')}`);
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join(' | ')}`);
@@ -3281,6 +3708,16 @@ try {
       quickFilledMain: afterQuickFill.mainAnchorVal,
       quickFilledSub: afterQuickFill.subAnchorVal,
       previewReady: afterQuickFill.previewReady,
+      fullMergeRateLocked: fullMergeDualTrack.rateDisabled && fullMergeDualTrack.rateValue === '1' && fullMergeDualTrack.hasLockNote,
+      bridgePortalRateUnlocked: !unlockedRateCheck.rateDisabled && customRateCheck.rateValue === '2',
+      fullMergeRelocked: relockedCheck.rateDisabled && relockedCheck.rateValue === '1',
+      dualTrackBars: [fullMergeDualTrack.primaryBarCount, fullMergeDualTrack.secondaryBarCount],
+      eraClusterCount: fullMergeDualTrack.clusterOptions.length,
+      earlyClusterAnchor: afterEarlyCluster.subAnchorVal,
+      mainClusterAnchor: afterMainCluster.subAnchorVal,
+      overlapFullMerge: fullMergeDualTrack.summaryText,
+      overlapEarlyCluster: afterEarlyCluster.summaryText,
+      overlapMainCluster: afterMainCluster.summaryText,
     },
     shotsDir: SHOTS_DIR || null,
     shotsTaken,

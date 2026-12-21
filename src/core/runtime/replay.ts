@@ -4,7 +4,8 @@ import type { LoadedPack } from '../domain/pack';
 import { claimComparable, claimMatches, valuesEqual, coerceClaimValue } from '../domain/pack';
 import type { LedgerRecord } from '../domain/types';
 import type { WorldState } from '../domain/reducer';
-import { applyRecord, emptyState, evalCondition, factAt, triLabel } from '../domain/reducer';
+import { applyRecord, cloneWorldState, emptyState, evalCondition, factAt, mergePreservedTemporalIntoBase, triLabel } from '../domain/reducer';
+import { temporalStateSignature } from '../domain/time-travel';
 import { hashObject, quickHash, quoteInText, sha256, stableStringify } from '../domain/util';
 import type { Interpretation, ManualRecord, RecordDraft, SourceEntry } from './types';
 
@@ -38,6 +39,10 @@ export interface ReplayResult {
   applied: { index: number; key: string; interp: Interpretation }[];
   issue: ReplayIssue | null;
   fingerprint: string;
+  /** Index in manifest of the most recent effective timeline_reset / loop_reset barrier (omitted when none). */
+  activeEpochStartIndex?: number;
+  /** Message IDs inside abandoned epochs (anchorMessageId .. resetMessageId] excluded by temporal reset barriers. */
+  excludedMessageIds?: Set<string>;
 }
 
 /** Compact hash of the projected state (current facts, dispositions, occurrences, clock). */
@@ -48,6 +53,7 @@ export function stateHash(s: WorldState): string {
     facts.push([k, last ? (last.op === 'set' ? last.value : null) : null]);
   }
   facts.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const ttSig = temporalStateSignature(s.temporal);
   return hashObject({
     facts,
     d: [...s.dispositions].map(([k, v]) => [k, v.disposition]).sort(),
@@ -103,6 +109,8 @@ export function stateHash(s: WorldState): string {
           ]),
         ]),
     } : {}),
+    // M28 temporal state: only hashed when non-empty (zero stateHash drift on non-time-travel / legacy saves)
+    ...(ttSig ? { tt: ttSig } : {}),
   });
 }
 
@@ -207,6 +215,45 @@ export function validateDependencies(
   return reasons;
 }
 
+function isTemporalResetDraft(r: Pick<RecordDraft, 'kind' | 'temporal'>): boolean {
+  return r.kind === 'timeline_reset'
+    || r.kind === 'loop_reset'
+    || r.temporal?.kind === 'timeline_reset'
+    || r.temporal?.kind === 'loop_reset';
+}
+
+function isBackwardClockAllowedDraft(r: Pick<RecordDraft, 'kind' | 'temporal'>): boolean {
+  return isTemporalResetDraft(r)
+    || r.kind === 'excursion_enter'
+    || r.temporal?.kind === 'excursion_enter';
+}
+
+function hasTrailingManualTemporalTransit(state: WorldState): boolean {
+  for (let k = state.records.length - 1; k >= 0; k--) {
+    const r = state.records[k];
+    if (r.commitId !== 'manual') break;
+    if (isBackwardClockAllowedDraft(r)) return true;
+  }
+  return false;
+}
+
+function resolveResetAnchorMessageId(rec: LedgerRecord, currentState: WorldState): string | null | undefined {
+  const tp = rec.temporal;
+  if (!tp) return undefined;
+  if (tp.kind === 'timeline_reset') {
+    return tp.anchorMessageId;
+  }
+  if (tp.kind === 'loop_reset') {
+    const explicit = (tp as { anchorMessageId?: string | null }).anchorMessageId;
+    if (explicit !== undefined) return explicit;
+    const anchor = currentState.temporal?.saveAnchor;
+    if (anchor && (!tp.anchorId || anchor.id === tp.anchorId)) {
+      return anchor.anchorMessageId;
+    }
+  }
+  return undefined;
+}
+
 /** Deterministic validity check of a stored interpretation against the replayed prefix. */
 export function validateAgainstPrefix(
   interp: Interpretation,
@@ -215,6 +262,7 @@ export function validateAgainstPrefix(
   entries: SourceEntry[],
   uptoIndex: number,
   priorById?: ReadonlyMap<string, SourceEntry>,
+  allowBackwardClock?: boolean,
 ): string[] {
   const reasons = validateDependencies(interp, entries, uptoIndex, priorById);
   const now = state.clock.lo;
@@ -235,7 +283,15 @@ export function validateAgainstPrefix(
     const v = triLabel(evalCondition(ev.canonical_preconditions, state, pack, { tick }));
     if (v !== b.precondition) reasons.push(`offscreen adjudication of ${b.eventId} assumed preconditions ${b.precondition} but they are now ${v}`);
   }
-  if (interp.sceneEnd && !interp.flashback && interp.sceneEnd.hi < now) reasons.push('scene ends before the current committed story time');
+  const bypassBackwardClock = Boolean(
+    allowBackwardClock
+    || state.temporal?.activeExcursion
+    || interp.records.some(isBackwardClockAllowedDraft)
+    || hasTrailingManualTemporalTransit(state),
+  );
+  if (interp.sceneEnd && !interp.flashback && !bypassBackwardClock && interp.sceneEnd.hi < now) {
+    reasons.push('scene ends before the current committed story time');
+  }
   return reasons;
 }
 
@@ -248,28 +304,143 @@ export function replay(input: ReplayInput): ReplayResult {
   const skippedIds: ReadonlySet<string> | null = input.skipMessageIds
     ? (input.skipMessageIds instanceof Set ? input.skipMessageIds : new Set(input.skipMessageIds))
     : null;
-  const state = emptyState(pack);
+  const manual = input.manual || [];
+
+  // Only capture per-message prefix snapshots when a timeline_reset / loop_reset record exists (zero cloning overhead otherwise).
+  let hasTemporalReset =
+    bootstrap.some(isTemporalResetDraft)
+    || manual.some((m) => isTemporalResetDraft(m.record));
+  if (!hasTemporalReset) {
+    for (const e of entries) {
+      if (e.role === 'system' || (skippedIds && skippedIds.has(e.messageId))) continue;
+      const cands = interpretationsFor(store, baseKey(e));
+      if (cands.some((c) => c.records.some(isTemporalResetDraft))) {
+        hasTemporalReset = true;
+        break;
+      }
+    }
+  }
+
+  let state = emptyState(pack);
   let seq = 0;
   const ledger: LedgerRecord[] = [];
-  for (const b of bootstrap) {
-    const rec = draftToRecord(b, ++seq, branchId, 'bootstrap');
+  const prefixStateByMsgId: Map<string, WorldState> | null = hasTemporalReset ? new Map() : null;
+  const prefixMsgIndexById: Map<string, number> | null = hasTemporalReset ? new Map() : null;
+  const msgEndMeta: Array<{ tick: number; seq: number } | undefined> | null = hasTemporalReset ? [] : null;
+  let bootstrapSnapshot: WorldState | null = null;
+  let hasEpochBarrier = false;
+  let activeEpochStartIndex = 0;
+  let excludedMessageIds: Set<string> | null = null;
+
+  const markExcludedRange = (fromExclusiveIdx: number, toInclusiveIdx: number) => {
+    if (toInclusiveIdx < 0) return;
+    const start = Math.max(0, fromExclusiveIdx + 1);
+    const end = Math.min(entries.length - 1, toInclusiveIdx);
+    if (start > end) return;
+    if (!excludedMessageIds) excludedMessageIds = new Set<string>();
+    for (let k = start; k <= end; k++) {
+      excludedMessageIds.add(entries[k].messageId);
+    }
+  };
+
+  const commitRecord = (rec: LedgerRecord, currentMsgIdx: number, isManualAfterEntry = false) => {
+    if (state.recordById.has(rec.recordId)) {
+      ledger.push(rec);
+      return;
+    }
+    const tp = rec.temporal;
+    if (tp && (tp.kind === 'timeline_reset' || tp.kind === 'loop_reset')) {
+      const preResetClock = state.clock.lo;
+      const anchorMessageId = resolveResetAnchorMessageId(rec, state);
+      const anchorSeq = tp.kind === 'timeline_reset'
+        ? tp.targetSeq
+        : (tp.anchorSeq ?? (state.temporal?.saveAnchor && (!tp.anchorId || state.temporal.saveAnchor.id === tp.anchorId)
+            ? state.temporal.saveAnchor.setAtSeq
+            : undefined));
+      const targetTickHint = tp.kind === 'timeline_reset'
+        ? tp.targetTick
+        : (tp.targetTick ?? state.temporal?.saveAnchor?.tick ?? rec.storyTime.lo);
+
+      let baseSnapshot: WorldState | undefined;
+      let anchorMsgIdx: number | undefined;
+
+      if (typeof anchorMessageId === 'string' && anchorMessageId.length > 0 && prefixStateByMsgId && prefixMsgIndexById) {
+        const snap = prefixStateByMsgId.get(anchorMessageId);
+        const idx = prefixMsgIndexById.get(anchorMessageId);
+        if (snap && idx !== undefined) {
+          baseSnapshot = snap;
+          anchorMsgIdx = idx;
+        } else if (currentMsgIdx >= 0 && entries[currentMsgIdx]?.messageId === anchorMessageId) {
+          baseSnapshot = state;
+          anchorMsgIdx = currentMsgIdx;
+        }
+      } else if (
+        anchorMessageId === null
+        && bootstrapSnapshot
+        && (tp.kind === 'loop_reset' || targetTickHint <= bootstrapSnapshot.clock.lo)
+      ) {
+        baseSnapshot = bootstrapSnapshot;
+        anchorMsgIdx = -1;
+      }
+
+      if (baseSnapshot && anchorMsgIdx !== undefined) {
+        state = mergePreservedTemporalIntoBase(baseSnapshot, state.temporal, rec, state);
+        markExcludedRange(anchorMsgIdx, currentMsgIdx);
+      } else {
+        applyRecord(state, rec);
+        if (currentMsgIdx >= 0 && msgEndMeta) {
+          const postResetTick = state.clock.lo;
+          for (let k = 0; k <= currentMsgIdx && k < entries.length; k++) {
+            const meta = msgEndMeta[k];
+            if (meta && (meta.tick > postResetTick || (anchorSeq !== undefined && meta.seq > anchorSeq))) {
+              if (!excludedMessageIds) excludedMessageIds = new Set<string>();
+              excludedMessageIds.add(entries[k].messageId);
+            }
+          }
+          if (isManualAfterEntry && postResetTick < preResetClock && currentMsgIdx < entries.length) {
+            if (!excludedMessageIds) excludedMessageIds = new Set<string>();
+            excludedMessageIds.add(entries[currentMsgIdx].messageId);
+          }
+        }
+      }
+
+      if (currentMsgIdx >= 0) {
+        hasEpochBarrier = true;
+        activeEpochStartIndex = currentMsgIdx;
+      }
+      ledger.push(rec);
+      return;
+    }
+
     applyRecord(state, rec);
     ledger.push(rec);
+  };
+
+  for (const b of bootstrap) {
+    const rec = draftToRecord(b, ++seq, branchId, 'bootstrap');
+    commitRecord(rec, -1, false);
   }
-  const manual = input.manual || [];
   const present = new Set(entries.filter((e) => e.role !== 'system').map((e) => e.messageId));
-  const applyManual = (pred: (m: ManualRecord) => boolean) => {
+  const applyManual = (pred: (m: ManualRecord) => boolean, currentMsgIdx: number, anchorEntry?: SourceEntry): boolean => {
+    let hadTemporalTransit = false;
     for (const m of manual) if (pred(m)) {
       const rec = draftToRecord(m.record, ++seq, branchId, 'manual');
-      applyRecord(state, rec);
-      ledger.push(rec);
+      if (anchorEntry && !rec.sourceRefs.length && isTemporalResetDraft(rec)) {
+        rec.sourceRefs = [{ messageId: anchorEntry.messageId, variantId: anchorEntry.variantId, contentHash: anchorEntry.contentHash, spans: [] }];
+      }
+      if (isBackwardClockAllowedDraft(rec)) hadTemporalTransit = true;
+      commitRecord(rec, currentMsgIdx, Boolean(anchorEntry));
     }
+    return hadTemporalTransit;
   };
   const matchesManualAnchor = (m: ManualRecord, e: SourceEntry): boolean =>
     m.afterMessageId === e.messageId
     && (m.afterVariantId === undefined || m.afterVariantId === e.variantId)
     && (m.afterContentHash === undefined || m.afterContentHash === e.contentHash);
-  applyManual((m) => m.afterMessageId === null);
+  let prevHadTemporalTransit = applyManual((m) => m.afterMessageId === null, -1);
+  if (hasTemporalReset) {
+    bootstrapSnapshot = cloneWorldState(state);
+  }
   const prefixHashes = fingerprintPrefix(entries);
   const stateHashes: string[] = [];
   const applied: ReplayResult['applied'] = [];
@@ -280,7 +451,16 @@ export function replay(input: ReplayInput): ReplayResult {
     stateHashes.push(sh);
     if (e.role === 'system' || (skippedIds && skippedIds.has(e.messageId))) {
       if (e.role !== 'system') {
-        applyManual((m) => matchesManualAnchor(m, e));
+        if (msgEndMeta) msgEndMeta[i] = { tick: state.clock.lo, seq };
+        const manualTransit = applyManual((m) => matchesManualAnchor(m, e), i, e);
+        if (manualTransit) prevHadTemporalTransit = true;
+        if (msgEndMeta && !manualTransit) msgEndMeta[i] = { tick: state.clock.lo, seq };
+      } else if (msgEndMeta) {
+        msgEndMeta[i] = { tick: state.clock.lo, seq };
+      }
+      if (prefixStateByMsgId && prefixMsgIndexById) {
+        prefixStateByMsgId.set(e.messageId, cloneWorldState(state));
+        prefixMsgIndexById.set(e.messageId, i);
       }
       seenById.set(e.messageId, e);
       continue;
@@ -299,7 +479,7 @@ export function replay(input: ReplayInput): ReplayResult {
       const reasons: string[] = [];
       for (const c of cands) {
         if ((c as Interpretation & { conflict?: unknown }).conflict) continue;
-        const r = validateAgainstPrefix(c, state, pack, entries, i, seenById);
+        const r = validateAgainstPrefix(c, state, pack, entries, i, seenById, prevHadTemporalTransit);
         if (!scopeHolds(state, c)) r.push('references entities whose history changed earlier in the transcript');
         if (!r.length) { chosen = c; break; }
         reasons.push(...r);
@@ -309,18 +489,27 @@ export function replay(input: ReplayInput): ReplayResult {
     for (const d of chosen.records) {
       const rec = draftToRecord(d, ++seq, branchId, chosen.commitId);
       rec.sourceRefs = rec.sourceRefs.length ? rec.sourceRefs : [{ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, spans: [] }];
-      applyRecord(state, rec);
-      ledger.push(rec);
+      commitRecord(rec, i, false);
     }
     // written without a scope (an older version, an import): nothing is known of what it was examined with; from
     // now on it is this
     if (chosen.role === 'gm' && !chosen.basisScope) chosen.basisScope = scopeOf(state, chosen);
     for (const x of interpretationEntities(chosen)) state.told.set(x, quickHash((state.told.get(x) || '') + '\n' + e.contentHash));
     applied.push({ index: i, key, interp: chosen });
-    applyManual((m) => matchesManualAnchor(m, e));
+    if (msgEndMeta) msgEndMeta[i] = { tick: state.clock.lo, seq };
+    const manualTransit = applyManual((m) => matchesManualAnchor(m, e), i, e);
+    prevHadTemporalTransit = manualTransit;
+    if (prefixStateByMsgId && prefixMsgIndexById) {
+      prefixStateByMsgId.set(e.messageId, cloneWorldState(state));
+      prefixMsgIndexById.set(e.messageId, i);
+      if (msgEndMeta && !manualTransit) msgEndMeta[i] = { tick: state.clock.lo, seq };
+    }
     seenById.set(e.messageId, e);
   }
-  applyManual((m) => m.afterVariantId === undefined && m.afterContentHash === undefined && m.afterMessageId !== null && !present.has(m.afterMessageId));
+  applyManual(
+    (m) => m.afterVariantId === undefined && m.afterContentHash === undefined && m.afterMessageId !== null && !present.has(m.afterMessageId),
+    entries.length - 1,
+  );
   return finish(null);
 
   function finish(issue: ReplayIssue | null): ReplayResult {
@@ -332,6 +521,8 @@ export function replay(input: ReplayInput): ReplayResult {
       applied,
       issue,
       fingerprint: prefixHashes[prefixHashes.length - 1] || 'root',
+      ...(hasEpochBarrier ? { activeEpochStartIndex } : {}),
+      ...(excludedMessageIds && excludedMessageIds.size > 0 ? { excludedMessageIds } : {}),
     };
   }
 }

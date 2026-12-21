@@ -3,26 +3,31 @@ import {
   canonicalEntityId,
   epistemicRecallTag,
   evaluateCircleAccess,
+  isRecordFogVeiled,
+  isTravelerEntity,
   isValidPublicOpen,
+  parseWorldPrefix,
   playerIdentityId,
   playerIdentitySource,
   applyPrompt,
   rrfFuseScores,
+  worldKeyOfId,
   type LivingWorldPrefs,
   type PlayerAccess,
   type PromptPolicy,
   type ReducedLivingWorld,
+  type TravelerMemoryEntry,
   sha256,
   type HostPort,
   type WorldIndex,
-} from '../../core';
+} from '../../core/index';
 import { recallRange } from '../../v2/memory';
 import type { Category } from '../../v2/contracts';
 import { normalize as norm, tokens, searchRows, type IndexResponse, type SearchRecord } from '../../v2/search-index';
 import { extractUsage, extractVisibleText, stripInlineThinking, unpackJsonTaskReply } from './protocol-unpack';
 
 export type LiveInput=Parameters<NonNullable<HostPort['recallForTurn']>>[0];
-export interface Row { id:string; title:string; detail:string; seq:number; age:number; score:number; cue:string; original?:string; epistemic?:string; sharedFrom?:string; isSecret?:boolean }
+export interface Row { id:string; title:string; detail:string; seq:number; age:number; score:number; cue:string; original?:string; epistemic?:string; sharedFrom?:string; isSecret?:boolean; travelerOnly?:boolean }
 export type RecallRow = Row;
 export type RecallMessage = { role: 'system' | 'user'; content: string };
 export type Role='world'|'memory'|'assets'|'promise'|'relation'|'scene';
@@ -99,6 +104,218 @@ const topics=[
 function mapPersonId(index:WorldIndex, id:string):string {
   return playerIdentityId(index, canonicalEntityId(index, id));
 }
+function occurrenceWorldKey(
+  e: { packEventId?: string; locations?: readonly string[]; actors?: readonly string[]; affected?: readonly string[] },
+  rec?: { packEventId?: string },
+): string | undefined {
+  const peId = e.packEventId || rec?.packEventId;
+  if (peId) {
+    const wk = worldKeyOfId(peId);
+    return wk === 'cross' ? undefined : wk;
+  }
+  for (const id of [...(e.locations || []), ...(e.actors || []), ...(e.affected || [])]) {
+    const parsed = parseWorldPrefix(id);
+    if (parsed) return parsed.synthetic ? undefined : parsed.worldKey;
+  }
+  return 'main';
+}
+function isOccurrenceFogVeiled(
+  index: WorldIndex,
+  e: {
+    occurrenceId: string;
+    recordId?: string;
+    packEventId?: string;
+    time: { lo: number };
+    locations?: readonly string[];
+    actors?: readonly string[];
+    affected?: readonly string[];
+  },
+): boolean {
+  const temporal = index.state.temporal;
+  if (!temporal?.fogSegments?.length) return false;
+  const rec = e.recordId ? index.state.recordById?.get(e.recordId) : undefined;
+  const wk = occurrenceWorldKey(e, rec);
+  const tick = e.time.lo;
+  const candidateIds = [e.recordId, rec?.recordId, e.occurrenceId, e.packEventId].filter(
+    (x): x is string => typeof x === 'string' && x.length > 0,
+  );
+  if (!candidateIds.length) return isRecordFogVeiled(temporal, '', tick, wk);
+  return candidateIds.every((cid) => isRecordFogVeiled(temporal, cid, tick, wk));
+}
+const TEMPORAL_LOOKBACK_RE = /上一(?:周目|世|次循环|条时间线)|前世|死因|回溯前|旧时间线|带回的情报|周目记忆|previous\s+(?:loop|timeline)|prior\s+timeline/i;
+function formatTravelerMemoryTag(m: TravelerMemoryEntry): string {
+  if (m.sourceKind === 'trial') {
+    return m.attemptNo != null ? `[第${m.attemptNo}周目试错记忆]` : '[周目试错记忆]';
+  }
+  if (m.sourceKind === 'excursion') return '[昔日游历私有记忆]';
+  return '[旧时间线私有记忆]';
+}
+function formatTravelerMemoryTitle(m: TravelerMemoryEntry): string {
+  const parts: string[] = [];
+  const summary = String(m.summary || '').trim();
+  const cause = String(m.cause || '').trim();
+  const intel = String(m.intelGained || '').trim();
+  if (summary) parts.push(summary);
+  if (cause && !summary.includes(cause)) parts.push(`死因：${cause}`);
+  if (intel && !summary.includes(intel)) parts.push(`情报：${intel}`);
+  return clean(parts.join('；'), 120);
+}
+
+/**
+ * Isolated traveler private-memory recall (M28):
+ * Routes `state.temporal.privateMemories` strictly to the owning traveler(s) — player or co-traveler NPCs —
+ * and NEVER leaks any prior-timeline/loop memory into any native non-traveler NPC memory channel.
+ */
+export function recallTravelerPrivateMemories(
+  index: WorldIndex,
+  text: string,
+  opts: {
+    player?: string;
+    candidateActors?: readonly string[];
+    limitPerOwner?: number;
+  } = {},
+): { playerRows: Row[]; byActor: Map<string, Row[]> } {
+  const playerRows: Row[] = [];
+  const byActor = new Map<string, Row[]>();
+  const temporal = index.state.temporal;
+  const memories = temporal?.privateMemories;
+  if (!temporal || !memories?.length || !String(text || '').trim()) {
+    return { playerRows, byActor };
+  }
+
+  const limit = Math.max(1, opts.limitPerOwner ?? 4);
+  const now = index.state.clock.lo;
+  const mindCluster = (id: string): string[] =>
+    (typeof index.mindClusterOf === 'function' ? index.mindClusterOf(id) : [id]).map((x) => mapPersonId(index, x));
+  const bodyCluster = (id: string): string[] =>
+    (typeof index.bodyClusterOf === 'function' ? index.bodyClusterOf(id) : [id]).map((x) => mapPersonId(index, x));
+
+  const effectivePlayer = opts.player || index.playerId || undefined;
+  const playerNorm = effectivePlayer ? mapPersonId(index, effectivePlayer) : undefined;
+  const playerSrc = playerIdentitySource(index);
+  const playerIds = new Set<string>();
+  const playerBody = new Set<string>();
+  for (const pid of [effectivePlayer, playerNorm, playerSrc]) {
+    if (!pid) continue;
+    playerIds.add(pid);
+    playerBody.add(pid);
+    for (const m of mindCluster(pid)) playerIds.add(m);
+    for (const b of bodyCluster(pid)) playerBody.add(b);
+  }
+  const playerIsTraveler = playerIds.size > 0
+    && [...playerIds].some((pid) => isTravelerEntity(temporal, pid, playerIds));
+
+  const searchable = (s: unknown) => String(s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const keywords = termsFor(index, text);
+  const mentions = typeof index.scanEntities === 'function' ? index.scanEntities(text) : [];
+  const nameOf = (id: string) => (typeof index.entityName === 'function' ? index.entityName(id) : '');
+  const mentionedNames = [...new Set(
+    mentions.flatMap((m) => [m?.phrase, m?.id ? nameOf(m.id) : '']).filter(Boolean).map(searchable).filter((n) => n.length >= 2),
+  )];
+  const explicitTemporalCue = TEMPORAL_LOOKBACK_RE.test(text);
+
+  const candidateActorSet = opts.candidateActors
+    ? new Set(opts.candidateActors.map((id) => mapPersonId(index, id)).filter(Boolean))
+    : null;
+
+  for (const m of memories) {
+    if (!m || !m.id || !m.travelerEntityIds?.length) continue;
+    const title = formatTravelerMemoryTitle(m);
+    if (!title) continue;
+    const memText = searchable(`${m.summary || ''} ${m.cause || ''} ${m.intelGained || ''}`);
+    const kwHits = keywords.filter((t) => memText.includes(t));
+    const namedHits = mentionedNames.filter((n) => memText.includes(n)).length;
+    if (kwHits.length === 0 && namedHits === 0 && !explicitTemporalCue) continue;
+
+    // Resolve exact owning traveler cluster(s) strictly from m.travelerEntityIds.
+    const directOwners = new Set<string>();
+    for (const rawTid of m.travelerEntityIds) {
+      if (!rawTid) continue;
+      directOwners.add(rawTid);
+      const mapped = mapPersonId(index, rawTid);
+      if (mapped) directOwners.add(mapped);
+    }
+
+    const ownerMindSet = new Set<string>();
+    for (const oid of directOwners) {
+      ownerMindSet.add(oid);
+      for (const peer of mindCluster(oid)) ownerMindSet.add(peer);
+    }
+
+    const age = Math.max(0, now - m.toTick);
+    const score = kwHits.length * 5
+      + namedHits * 4
+      + (explicitTemporalCue ? 3 : 0)
+      + 4 / (1 + age / 360);
+    const epistemic = formatTravelerMemoryTag(m);
+    const cue = kwHits.length
+      ? `回溯记忆 ${kwHits.slice(0, 4).join('、')}`
+      : explicitTemporalCue
+        ? '回溯私有记忆'
+        : '回溯关联人物';
+
+    // 1. Player-visible traveler memory (ONLY if player is an explicit owner and active traveler).
+    const ownsForPlayer = playerIsTraveler && [...playerIds].some((pid) => ownerMindSet.has(pid));
+    if (ownsForPlayer) {
+      playerRows.push({
+        id: `tm:${m.id}`,
+        title,
+        detail: '',
+        seq: m.createdAtSeq ?? 0,
+        age,
+        score,
+        cue,
+        epistemic,
+        travelerOnly: true,
+      });
+    }
+
+    // 2. Co-traveler NPC memory channels (STRICTLY never leaks to any native non-traveler NPC).
+    for (const ownerId of ownerMindSet) {
+      if (!ownerId || ownerId.startsWith('rt.player.')) continue;
+      if (ownerId === effectivePlayer || ownerId === playerNorm || ownerId === playerSrc) continue;
+      if (playerBody.has(ownerId)) continue;
+      if (typeof index.entityKind === 'function' && index.entityKind(ownerId) !== 'person') continue;
+      if (candidateActorSet && !candidateActorSet.has(ownerId)) continue;
+      const rawCluster = typeof index.mindClusterOf === 'function' ? index.mindClusterOf(ownerId) : [ownerId];
+      const cluster = mindCluster(ownerId);
+      if (!isTravelerEntity(temporal, ownerId, [...rawCluster, ...cluster])) continue;
+
+      const isDirect = directOwners.has(ownerId);
+      const sharedSource = !isDirect
+        ? [...directOwners].find((d) => d !== ownerId && cluster.includes(d))
+        : undefined;
+      const sharedFrom = sharedSource && nameOf(sharedSource) ? nameOf(sharedSource) : undefined;
+
+      const bucket = byActor.get(ownerId) || [];
+      bucket.push({
+        id: `tm:${m.id}`,
+        title,
+        detail: '',
+        seq: m.createdAtSeq ?? 0,
+        age,
+        score,
+        cue,
+        epistemic,
+        ...(sharedFrom ? { sharedFrom } : {}),
+        isSecret: true,
+        travelerOnly: true,
+      });
+      byActor.set(ownerId, bucket);
+    }
+  }
+
+  const sortRows = (rows: Row[]) =>
+    rows
+      .sort((a, b) => b.score - a.score || b.seq - a.seq || a.id.localeCompare(b.id))
+      .slice(0, limit);
+
+  const sortedPlayerRows = sortRows(playerRows);
+  for (const [actorId, rows] of byActor) {
+    byActor.set(actorId, sortRows(rows));
+  }
+  return { playerRows: sortedPlayerRows, byActor };
+}
 function directKnowers(index:WorldIndex, e:{ visibility:{ mode:string; knower_ids:string[] }; anonymous?:true; actors:string[] }):string[] {
   const out=new Set<string>();
   for(const raw of e.visibility.knower_ids||[]){
@@ -138,7 +355,11 @@ export function recallLivingWorldRumors(
 ): Row[] {
   const limit = Math.min(2, Math.max(0, lw.limit ?? 2));
   if (limit === 0 || !String(text || '').trim()) return [];
-  const allPulses = [...(lw.reduced?.pulses || []), ...(lw.reduced?.archivedPulses || [])];
+  const allPulses = [
+    ...(lw.reduced?.pulses || []).map((p) => ({ p, fromFog: false })),
+    ...(lw.reduced?.archivedPulses || []).map((p) => ({ p, fromFog: false })),
+    ...(lw.reduced?.fogChronicle || []).map((p) => ({ p, fromFog: true })),
+  ];
   if (!allPulses.length) return [];
   const now = index.state.clock.lo;
   const viewerId = lw.playerId ?? lw.access.playerId ?? index.playerId ?? null;
@@ -161,8 +382,13 @@ export function recallLivingWorldRumors(
   const activeSem = semanticPulses && semanticPulses.size > 0 ? semanticPulses : undefined;
   const seen = new Set<string>();
   const matched: { row: Row; lexOk: boolean; semRank: number | null }[] = [];
-  for (const p of allPulses) {
-    if (seen.has(p.id) || dismissedSet.has(p.id)) continue;
+  for (const { p, fromFog } of allPulses) {
+    if (!p || !p.id || seen.has(p.id) || dismissedSet.has(p.id)) continue;
+    // M28 absence-fog fence: never recall unrevealed fog-veiled pulses (unlocked ones pass cleanly).
+    if ((p.fogVeiled || fromFog) && !p.discoveredByPlayer) {
+      seen.add(p.id);
+      continue;
+    }
     seen.add(p.id);
 
     const validPublic = p.publicOpen && isValidPublicOpen(p.publicOpen, index) ? p.publicOpen : null;
@@ -271,7 +497,7 @@ export function planLanes(
   const isSecretShared=(dk:string[])=>dk.some(k=>mindCluster(k).length>1);
   scene=[...new Set(scene.map(id=>mapPersonId(index,id)))];
   const events=[...index.state.occurrences.values()].filter(e=>
-    e.time.lo<=now && (['player','gm'].includes(e.origin)||(e.origin==='intervention'&&e.kind==='authored_intervention'&&e.visibility.mode==='restricted')) && e.title && e.account);
+    e.time.lo<=now && !isOccurrenceFogVeiled(index, e) && (['player','gm'].includes(e.origin)||(e.origin==='intervention'&&e.kind==='authored_intervention'&&e.visibility.mode==='restricted')) && e.title && e.account);
   const playerNorm=player?mapPersonId(index,player):undefined;
   const playerSrc=playerIdentitySource(index);
   const playerBody=new Set<string>(playerNorm?bodyCluster(playerNorm):[]);
@@ -296,8 +522,15 @@ export function planLanes(
   }
   const mentions=index.scanEntities(text);
   const mentioned=mentions.map(e=>mapPersonId(index,e.id));
-  const actors=[...new Set([...mentioned,...scene])].filter(id=>eligiblePeople.has(id));
-  const perActor=new Map(actors.map(id=>[id,[] as Row[]]));
+  const presentOrMentioned = [...new Set([...mentioned, ...scene])];
+  const travelerRecalls = index.state.temporal?.privateMemories?.length
+    ? recallTravelerPrivateMemories(index, text, { player, candidateActors: presentOrMentioned })
+    : { playerRows: [] as Row[], byActor: new Map<string, Row[]>() };
+  for (const travelerActorId of travelerRecalls.byActor.keys()) {
+    eligiblePeople.add(travelerActorId);
+  }
+  const actors=presentOrMentioned.filter(id=>eligiblePeople.has(id));
+  const perActor=new Map(actors.map(id=>[id, [...(travelerRecalls.byActor.get(id) || [])] as Row[]]));
   const world:Row[]=[];
   const specialists=topics.filter(([,signal])=>signal.test(text)).map(([role,signal])=>({role,signal,rows:[] as Row[]}));
   const focus=new Set(mentioned), around=new Set(scene.slice(0,10));
@@ -401,7 +634,7 @@ export function planLanes(
   const ranked=(rows:Row[],limit:number)=>{
     const direct=rows.filter(r=>{
       const content=searchable(r.original||r.title+' '+r.detail);
-      return r.cue==='短语'||important.test(content)||keywords.some(t=>content.includes(t));
+      return r.travelerOnly||r.cue==='短语'||important.test(content)||keywords.some(t=>content.includes(t));
     });
     const directSet=new Set(direct);
     let pool=direct.length>=2?rows.filter(r=>directSet.has(r)||semMeta.has(r)):[...rows];
@@ -417,7 +650,7 @@ export function planLanes(
         const counts=new Map<string,number>();
         for(const r of pool)if(r.age>120&&(semMeta.get(r)?.hasLex??true))for(const k of matched(r))counts.set(k,(counts.get(k)||0)+1);
         pool=pool.filter(r=>{
-          if(semMeta.has(r))return true;
+          if(r.travelerOnly||semMeta.has(r))return true;
           const clues=matched(r);
           return r.age<=120||r.cue==='短语'||important.test(r.title+' '+r.detail)||clues.length>3||
             clues.some(k=>specific(k)||(counts.get(k)||0)<2);
@@ -449,6 +682,13 @@ export function planLanes(
   const pool=ranked(world.filter(r=>!used.has(r.id)),18);
   const memories:Lane[]=actors.filter(id=>perActor.get(id)!.length)
     .map(id=>({role:'memory',actor:index.entityName(id),rows:ranked(perActor.get(id)!,8)}));
+  if (travelerRecalls.playerRows.length) {
+    const effectivePlayer = player || index.playerId || undefined;
+    const playerLabel = effectivePlayer && typeof index.entityName === 'function' && index.entityExists?.(effectivePlayer)
+      ? index.entityName(effectivePlayer)
+      : '玩家';
+    memories.unshift({ role: 'memory', actor: playerLabel, rows: travelerRecalls.playerRows });
+  }
   const lwRows = livingWorld ? recallLivingWorldRumors(index, text, scene, livingWorld, activeSemPulses) : [];
   const worldCap = Math.max(0, 10 - lwRows.length);
   const primary:Lane={role:'world',rows:lwRows.length ? [...pool.slice(0,worldCap),...lwRows] : pool.slice(0,10)};
@@ -459,8 +699,11 @@ export function planLanes(
 }
 
 export function recallMessages(lane:Lane, query:string, canRead=false, policy?:PromptPolicy): RecallMessage[] {
+  const hasTravelerPrivate = lane.rows.some((r) => r.travelerOnly);
   const instruction=lane.actor
-    ? '你是人物记忆检索员。只在该人物的已知记录里挑选当前能联想到的经历（含标明 sharedFrom 的同脑共享记忆，仅限内部知晓，绝不向非知情第三方泄密）。没有证据就不选。'
+    ? (hasTravelerPrivate
+      ? '你是人物记忆检索员。只在该人物的已知记录（含仅限该回溯者的私有前世/周目记忆及标明 sharedFrom 的同脑共享记忆）里挑选当前能联想到的经历，绝不向任何本土非回溯人物或非知情第三方泄密。没有证据就不选。'
+      : '你是人物记忆检索员。只在该人物的已知记录里挑选当前能联想到的经历（含标明 sharedFrom 的同脑共享记忆，仅限内部知晓，绝不向非知情第三方泄密）。没有证据就不选。')
     : ({
         world:'查找已发生、构成前因或影响当下状态的本局事件。',
         memory:'查找与当前行动间接相关的旧事。公开记录不能证明任何人知情。',
@@ -655,7 +898,7 @@ export function directParents(results:Result[],lookup:NonNullable<Options['looku
       if(!lane.selected.some(r=>r.id===row.id)||roots.has(row.id)){dropped++;continue;}
       if(roots.size>=MAX_SOURCES){limited=true;break;}
       const root=events.get(row.id);
-      if(!root||!indexed.has(row.id)||root.visibility.mode!=='public'||root.time.lo>now||!['gm','player'].includes(root.origin)){dropped++;continue;}
+      if(!root||!indexed.has(row.id)||root.visibility.mode!=='public'||root.time.lo>now||isOccurrenceFogVeiled(index,root)||!['gm','player'].includes(root.origin)){dropped++;continue;}
       roots.add(row.id);
       for(const id of root.causes||[]){
         if(examined>=48||rows.length>=MAX_PARENTS){limited=true;break;}
@@ -664,7 +907,7 @@ export function directParents(results:Result[],lookup:NonNullable<Options['looku
         seen.add(id);
         const e=events.get(id);
         if(!e||e.occurrenceId!==id||e.visibility.mode!=='public'||e.time.lo>Math.min(now,root.time.hi)||
-          !['player','gm'].includes(e.origin)||!e.title||!e.account){dropped++;continue;}
+          isOccurrenceFogVeiled(index,e)||!['player','gm'].includes(e.origin)||!e.title||!e.account){dropped++;continue;}
         const epistemic=epistemicRecallTag(e)||undefined;
         rows.push({id,title:clean(e.title,72),detail:clean(e.account,148),seq:e.seq,age:Math.max(0,now-e.time.hi),
           original:clean(e.title+' — '+e.account,e.title.length+e.account.length+4),score:0,cue:'直接前因',...(epistemic?{epistemic}:{})});
@@ -759,7 +1002,8 @@ export async function parallel(run:Run,lanes:Lane[],query:string,secretId:string
       if(included.has(key))continue;
       included.add(key);
       if(r.actor){
-        if(row.sharedFrom) lines.push('仅限'+r.actor+'的内部共享记忆（来自同脑身份「'+row.sharedFrom+'」，外人不知此关联，绝不向非知情第三方泄密或主动说出口）'+(row.epistemic?' '+row.epistemic:'')+' · '+row.title);
+        if(row.travelerOnly) lines.push('仅限回溯者'+r.actor+'的私有前世/周目记忆（本土非回溯人物绝不知情，严禁混入他人认知或无根据泄密）'+(row.epistemic?' '+row.epistemic:'')+' · '+row.title);
+        else if(row.sharedFrom) lines.push('仅限'+r.actor+'的内部共享记忆（来自同脑身份「'+row.sharedFrom+'」，外人不知此关联，绝不向非知情第三方泄密或主动说出口）'+(row.epistemic?' '+row.epistemic:'')+' · '+row.title);
         else lines.push('仅限'+r.actor+'的已知往事（不自动说出口）'+(row.epistemic?' '+row.epistemic:'')+' · '+row.title);
       }
       else appendPublic(row,laneName(r)+'（本局历史，不能据此推断人物知情）');

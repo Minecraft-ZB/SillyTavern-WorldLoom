@@ -10,6 +10,7 @@ import { normalizeName, pairKey, type LoadedPack } from '../domain/pack';
 import { factAt, type WorldState } from '../domain/reducer';
 import { pendingHard } from '../domain/schedule';
 import { DAY, toTick } from '../domain/time';
+import type { FutureFogSegment } from '../domain/time-travel';
 import type { HardAnchorPolicy, Id, RelationView } from '../domain/types';
 import { hashObject, sha256, shortHash, uniq } from '../domain/util';
 import type { ConvergenceConfig } from '../domain/world-convergence';
@@ -99,6 +100,9 @@ export interface WorldPulse {
   sourceRippleId?: string;
   sourceWorldKey?: string;
   targetWorldKeys?: string[];
+  fogVeiled?: boolean;
+  fogSegmentId?: string;
+  fogInterval?: [number, number];
 }
 
 export interface PersonalAgenda {
@@ -114,12 +118,18 @@ export interface PersonalAgenda {
   lastTick: number;
   active: boolean;
   source: 'evolve' | 'catchup';
+  fogVeiled?: boolean;
+  fogSegmentId?: string;
+  fogInterval?: [number, number];
+  discoveredByPlayer?: boolean;
+  discoveredAtTick?: number;
 }
 
 export type LivingWorldOp =
   | { kind: 'upsert_pulse'; pulse: WorldPulse }
   | { kind: 'archive_pulse'; pulseId: string; reason?: string }
   | { kind: 'discover_pulse'; pulseId: string; tick: number }
+  | { kind: 'reveal_fog'; targetId: string; fogSegmentId?: string; tick: number }
   | { kind: 'upsert_agenda'; agenda: PersonalAgenda }
   | { kind: 'retire_agenda'; clusterKey: string; reason?: string };
 
@@ -167,6 +177,7 @@ export interface LivingWorldCache {
 export interface ReducedLivingWorld {
   pulses: WorldPulse[];
   archivedPulses: WorldPulse[];
+  fogChronicle?: WorldPulse[];
   agendas: PersonalAgenda[];
   lastTick: number | null;
   activeBatchIds: Set<string>;
@@ -317,6 +328,9 @@ export interface LivingWorldPulseView {
   /** Strictly omitted in blind mode unless `discoveredByPlayer === true`. */
   secretTruth?: string;
   discoveredByPlayer?: boolean;
+  fogVeiled?: boolean;
+  fogUnlocked?: boolean;
+  fogSegmentId?: string;
   /** Strictly omitted in blind mode; populated only when `spoilers === true`. */
   circleScoped?: PulseCircleLayer | null;
   publicOpen?: PulsePublicLayer | null;
@@ -447,6 +461,26 @@ export const ORG_INTERNAL_DOC_RE = /内部便笺|内部通告|内部通函|内�
 const TOPIC_FILLER_ZH_RE = /(?:关于|有关|这个|那个|这件事|那件事|此事|话题|事情|问题|计划|委托|请求|提议|邀请|任务|事件|剧情|主线|支线|方面|相关|一下|一点|这里|那里)/g;
 const TOPIC_STOP_2 = new Set(['这个', '那个', '事情', '问题', '相关', '方面', '一下', '已经', '正在', '目前', '可能', '似乎', '大家', '人们', '最近', '今天', '明天', '昨天']);
 const TOPIC_STOP_EN = new Set(['the', 'and', 'for', 'with', 'about', 'from', 'that', 'this', 'have', 'been', 'will', 'into', 'over', 'after', 'before', 'their', 'there', 'they', 'them', 'some', 'more', 'other', 'event', 'story', 'plan', 'topic', 'issue', 'rumor']);
+
+const FOG_DISCOVERY_MAX = 5;
+const FOG_STOP_ZH = new Set([
+  '关于', '有关', '这个', '那个', '事情', '问题', '方面', '相关', '一下', '一点', '这里', '那里',
+  '已经', '正在', '目前', '可能', '似乎', '大家', '人们', '最近', '今天', '明天', '昨天', '前天',
+  '后来', '之前', '之后', '期间', '当时', '现在', '突然', '忽然', '消息', '传闻', '传言', '风声',
+  '通知', '公告', '预告', '事件', '变动', '异常', '情况', '动态', '听说', '据称', '据说', '有人',
+  '众人', '我们', '你们', '他们', '她们', '自己', '什么', '怎么', '哪里', '不知', '知道', '发现',
+  '出现', '发生', '进行', '开始', '结束', '继续', '完成', '改变', '变化', '影响', '决定', '计划',
+  '安排', '准备', '行动', '内部', '公开', '秘密', '临时', '紧急', '重要', '重大', '最新', '一些',
+  '许多', '很多', '所有', '全部', '一切', '没有', '不是', '可以', '应该', '需要', '想要', '希望',
+  '认为', '觉得', '近期', '日前', '近日', '昨夜', '今晚', '明晚', '昨晚', '今早', '明早',
+]);
+const FOG_STOP_EN = new Set([
+  ...TOPIC_STOP_EN,
+  'of', 'in', 'to', 'at', 'on', 'by', 'as', 'is', 'it', 'an', 'or', 'no', 'so', 'up', 'do', 'go',
+  'we', 'he', 'me', 'my', 'us', 'be', 'if', 'am', 'are', 'was', 'were', 'has', 'had', 'not', 'but',
+  'what', 'when', 'where', 'which', 'while', 'would', 'could', 'should', 'rumour', 'news', 'update',
+  'report', 'change', 'recent', 'during', 'happened', 'notice', 'public', 'secret', 'local', 'today',
+]);
 
 const ACTIVE_STAGES: ReadonlySet<PulseStage> = new Set(['brewing', 'foreshadowed', 'escalating']);
 const STAGE_PRIORITY: Record<PulseStage, number> = {
@@ -666,6 +700,22 @@ export function reduceLivingWorld(
   replay: Pick<ReplayResult, 'stateHashes' | 'applied'>,
   nowTick?: number,
 ): ReducedLivingWorld {
+  const replayMeta = replay as Pick<ReplayResult, 'stateHashes' | 'applied'> & {
+    excludedMessageIds?: ReadonlySet<string>;
+    activeEpochStartIndex?: number;
+    state?: { temporal?: { lastResetTick?: number | null; epoch?: number } };
+  };
+  const excludedMessageIds = replayMeta.excludedMessageIds;
+  const activeEpochStartIndex = typeof replayMeta.activeEpochStartIndex === 'number'
+    && Number.isFinite(replayMeta.activeEpochStartIndex)
+    && replayMeta.activeEpochStartIndex > 0
+    ? replayMeta.activeEpochStartIndex
+    : 0;
+  const lastResetTick = typeof replayMeta.state?.temporal?.lastResetTick === 'number'
+    && Number.isFinite(replayMeta.state.temporal.lastResetTick)
+    ? replayMeta.state.temporal.lastResetTick
+    : null;
+
   const manifestMap = new Map<string, { entry: ManifestEntry; floor: number }>();
   for (let i = 0; i < manifest.length; i++) {
     manifestMap.set(manifest[i].messageId, { entry: manifest[i], floor: i });
@@ -684,6 +734,8 @@ export function reduceLivingWorld(
         if (batch.basisStateHash !== expected) continue;
       }
     } else {
+      // M28 epoch barrier isolation: skip any batch anchored in a rolled-back discarded timeline range.
+      if (excludedMessageIds?.has(anchor.messageId)) continue;
       const hit = manifestMap.get(anchor.messageId);
       if (!hit) continue;
       if (hit.entry.variantId !== anchor.variantId || hit.entry.contentHash !== anchor.contentHash) continue;
@@ -692,6 +744,17 @@ export function reduceLivingWorld(
         if (batch.basisStateHash !== expected) continue;
       }
       floor = hit.floor;
+      // Fallback epoch barrier when a reset pruned by tick without an anchorMessageId snapshot.
+      if (
+        (!excludedMessageIds || excludedMessageIds.size === 0)
+        && activeEpochStartIndex > 0
+        && floor >= 0
+        && floor < activeEpochStartIndex
+        && lastResetTick !== null
+        && batch.tick > lastResetTick
+      ) {
+        continue;
+      }
     }
     surviving.push({ batch, floor, order: i });
   }
@@ -711,12 +774,18 @@ export function reduceLivingWorld(
     for (const op of batch.ops || []) {
       if (op.kind === 'upsert_pulse') {
         const prev = pulseMap.get(op.pulse.id);
+        const fogVeiled = op.pulse.fogVeiled !== undefined ? op.pulse.fogVeiled : prev?.fogVeiled;
+        const fogSegmentId = op.pulse.fogSegmentId !== undefined ? op.pulse.fogSegmentId : prev?.fogSegmentId;
+        const rawFogInterval = op.pulse.fogInterval ?? prev?.fogInterval;
         const next: WorldPulse = {
           ...op.pulse,
           entityIds: [...op.pulse.entityIds],
           placeIds: [...op.pulse.placeIds],
           orgIds: [...(op.pulse.orgIds || [])],
           ...(op.pulse.targetWorldKeys ? { targetWorldKeys: [...op.pulse.targetWorldKeys] } : {}),
+          ...(fogVeiled !== undefined ? { fogVeiled } : {}),
+          ...(fogSegmentId !== undefined ? { fogSegmentId } : {}),
+          ...(rawFogInterval ? { fogInterval: [rawFogInterval[0], rawFogInterval[1]] as [number, number] } : {}),
           circleScoped: op.pulse.circleScoped
             ? {
                 ...op.pulse.circleScoped,
@@ -753,9 +822,113 @@ export function reduceLivingWorld(
             discoveredByPlayer: true,
             discoveredAtTick: prev.discoveredAtTick ?? op.tick,
           });
+        } else if (op.pulseId) {
+          const prevAg = agendaMap.get(op.pulseId);
+          if (prevAg) {
+            agendaMap.set(op.pulseId, {
+              ...prevAg,
+              discoveredByPlayer: true,
+              discoveredAtTick: prevAg.discoveredAtTick ?? op.tick,
+            });
+          } else {
+            for (const [pid, p] of pulseMap) {
+              if (p.fogSegmentId === op.pulseId) {
+                pulseMap.set(pid, {
+                  ...p,
+                  discoveredByPlayer: true,
+                  discoveredAtTick: p.discoveredAtTick ?? op.tick,
+                });
+              }
+            }
+            for (const [ck, ag] of agendaMap) {
+              if (ag.fogSegmentId === op.pulseId) {
+                agendaMap.set(ck, {
+                  ...ag,
+                  discoveredByPlayer: true,
+                  discoveredAtTick: ag.discoveredAtTick ?? op.tick,
+                });
+              }
+            }
+          }
+        }
+      } else if (op.kind === 'reveal_fog') {
+        const targetId = String(op.targetId || '').trim();
+        const segId = String(op.fogSegmentId || '').trim();
+        let matchedSpecific = false;
+        if (targetId && targetId !== '*' && targetId !== 'all') {
+          const prevPulse = pulseMap.get(targetId);
+          if (prevPulse) {
+            pulseMap.set(targetId, {
+              ...prevPulse,
+              discoveredByPlayer: true,
+              discoveredAtTick: prevPulse.discoveredAtTick ?? op.tick,
+            });
+            matchedSpecific = true;
+          }
+          const prevAgenda = agendaMap.get(targetId);
+          if (prevAgenda) {
+            agendaMap.set(targetId, {
+              ...prevAgenda,
+              discoveredByPlayer: true,
+              discoveredAtTick: prevAgenda.discoveredAtTick ?? op.tick,
+            });
+            matchedSpecific = true;
+          } else {
+            for (const [ck, ag] of agendaMap) {
+              if (ag.entityId === targetId && (!segId || ag.fogSegmentId === segId)) {
+                agendaMap.set(ck, {
+                  ...ag,
+                  discoveredByPlayer: true,
+                  discoveredAtTick: ag.discoveredAtTick ?? op.tick,
+                });
+                matchedSpecific = true;
+              }
+            }
+          }
+        }
+        const segmentMatchKey = !matchedSpecific
+          ? (segId && (!targetId || targetId === '*' || targetId === 'all' || targetId === segId)
+              ? segId
+              : targetId && targetId !== '*' && targetId !== 'all'
+                ? targetId
+                : '')
+          : '';
+        if (segmentMatchKey) {
+          for (const [pid, p] of pulseMap) {
+            if (p.fogSegmentId === segmentMatchKey) {
+              pulseMap.set(pid, {
+                ...p,
+                discoveredByPlayer: true,
+                discoveredAtTick: p.discoveredAtTick ?? op.tick,
+              });
+            }
+          }
+          for (const [ck, ag] of agendaMap) {
+            if (ag.fogSegmentId === segmentMatchKey) {
+              agendaMap.set(ck, {
+                ...ag,
+                discoveredByPlayer: true,
+                discoveredAtTick: ag.discoveredAtTick ?? op.tick,
+              });
+            }
+          }
         }
       } else if (op.kind === 'upsert_agenda') {
-        agendaMap.set(op.agenda.clusterKey, { ...op.agenda });
+        const prevAg = agendaMap.get(op.agenda.clusterKey);
+        const fogVeiled = op.agenda.fogVeiled !== undefined ? op.agenda.fogVeiled : prevAg?.fogVeiled;
+        const fogSegmentId = op.agenda.fogSegmentId !== undefined ? op.agenda.fogSegmentId : prevAg?.fogSegmentId;
+        const rawFogInterval = op.agenda.fogInterval ?? prevAg?.fogInterval;
+        const nextAg: PersonalAgenda = {
+          ...op.agenda,
+          ...(fogVeiled !== undefined ? { fogVeiled } : {}),
+          ...(fogSegmentId !== undefined ? { fogSegmentId } : {}),
+          ...(rawFogInterval ? { fogInterval: [rawFogInterval[0], rawFogInterval[1]] as [number, number] } : {}),
+        };
+        if (prevAg?.discoveredByPlayer && !nextAg.discoveredByPlayer) {
+          nextAg.discoveredByPlayer = true;
+          nextAg.discoveredAtTick = prevAg.discoveredAtTick;
+        }
+        agendaMap.set(nextAg.clusterKey, nextAg);
       } else if (op.kind === 'retire_agenda') {
         const prev = agendaMap.get(op.clusterKey);
         if (prev) {
@@ -765,11 +938,24 @@ export function reduceLivingWorld(
     }
   }
 
+  // Maintain current-epoch lastTick cleanly after a timeline/loop reset so living world never stalls or back-fires.
+  if (lastResetTick !== null && (lastTick === null || lastTick < lastResetTick)) {
+    lastTick = lastResetTick;
+  }
+
   const followedSet = new Set(lw?.prefs?.followedIds || []);
   const activeCandidates: WorldPulse[] = [];
   const archivedPulses: WorldPulse[] = [];
+  const fogChronicle: WorldPulse[] = [];
 
   for (const p of pulseMap.values()) {
+    // M28 future-jump absence fog pulses live in fogChronicle (100% exempt from PULSE_ACTIVE_MAX = 5 eviction)
+    // and are preserved in archivedPulses without consuming active pulse slots.
+    if (p.fogVeiled) {
+      fogChronicle.push(p);
+      archivedPulses.push(ACTIVE_STAGES.has(p.stage) ? { ...p, stage: 'archived' } : p);
+      continue;
+    }
     const expired = p.expiresTick != null && nowTick != null && p.expiresTick <= nowTick;
     if (!ACTIVE_STAGES.has(p.stage)) {
       archivedPulses.push(p);
@@ -800,6 +986,7 @@ export function reduceLivingWorld(
 
   pulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
   archivedPulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
+  fogChronicle.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
 
   const agendas = [...agendaMap.values()]
     .filter((a) => a.active)
@@ -814,6 +1001,9 @@ export function reduceLivingWorld(
         : [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null]
     )),
     archived: archivedPulses.map((p) => [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer]),
+    ...(fogChronicle.length
+      ? { fog: fogChronicle.map((p) => [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.fogSegmentId ?? '']) }
+      : {}),
     agendas: agendas.map((a) => [a.clusterKey, a.entityId, a.lastTick, a.source]),
     prefs: lw?.prefs ? {
       f: [...(lw.prefs.followedIds || [])].sort(),
@@ -822,7 +1012,7 @@ export function reduceLivingWorld(
     } : null,
   }));
 
-  return { pulses, archivedPulses, agendas, lastTick, activeBatchIds, revision };
+  return { pulses, archivedPulses, fogChronicle, agendas, lastTick, activeBatchIds, revision };
 }
 
 /** Unconditional branch pruning helper for `engine.ts` (`chatLoadedNow`). */
@@ -2128,6 +2318,9 @@ function projectSinglePulse(
   readSet: ReadonlySet<string>,
   dismissedSet: ReadonlySet<string>,
 ): LivingWorldPulseView | null {
+  // M28 blind-mode absence fog mask: strictly hide unrevealed fog-veiled pulses when !spoilers.
+  if (!opts.spoilers && pulse.fogVeiled && !pulse.discoveredByPlayer) return null;
+
   const viewerId = opts.playerId ?? access.playerId;
   const validPublic = pulse.publicOpen && isValidPublicOpen(pulse.publicOpen, index) ? pulse.publicOpen : null;
   const circleRes = evaluateCircleAccess(pulse.circleScoped, access, index, viewerId);
@@ -2175,7 +2368,7 @@ function projectSinglePulse(
     if (visibilityTier === 'silent' && pulse.discoveredByPlayer) {
       headline = pulse.topicLabel;
       summary = pulse.secretTruth;
-      accessLabel = '亲历真相';
+      accessLabel = pulse.fogVeiled ? '已打听解雾' : '亲历真相';
     }
   } else {
     if (visibilityTier === 'silent') {
@@ -2211,6 +2404,8 @@ function projectSinglePulse(
     followed: followedSet.has(pulse.id),
     read: readSet.has(pulse.id),
     dismissed,
+    ...(pulse.fogVeiled ? { fogVeiled: true, fogUnlocked: Boolean(pulse.discoveredByPlayer) } : {}),
+    ...(pulse.fogSegmentId ? { fogSegmentId: pulse.fogSegmentId } : {}),
   };
 
   if (opts.spoilers || pulse.discoveredByPlayer) {
@@ -2229,9 +2424,9 @@ function projectSinglePulse(
  * Blind-safe / spoiler-aware projection for UI & Engine.
  * Blind mode (`!spoilers`):
  * - Strictly strips `secretTruth` unless `discoveredByPlayer`.
- * - Strictly omits silent / unmet pulses with ZERO hidden counts.
- * - Keeps ONLY agendas with non-null `publicSummary`, strictly stripping `privatePlan`, `goal`,
- *   `progress`, `nextMove`, `expectedBeat`, and private `locationId`.
+ * - Strictly omits silent / unmet pulses and unrevealed `fogVeiled` pulses with ZERO hidden counts.
+ * - Keeps ONLY agendas with non-null `publicSummary` (and not unrevealed `fogVeiled`), strictly stripping
+ *   `privatePlan`, `goal`, `progress`, `nextMove`, `expectedBeat`, and private `locationId`.
  */
 export function projectLivingWorldView(
   reduced: ReducedLivingWorld,
@@ -2255,22 +2450,46 @@ export function projectLivingWorldView(
   const readSet = new Set(opts.prefs?.readIds || []);
   const dismissedSet = new Set(opts.prefs?.dismissedIds || []);
 
+  const seenIds = new Set<string>();
   const pulses: LivingWorldPulseView[] = [];
   for (const p of reduced.pulses) {
+    if (!p?.id || seenIds.has(p.id)) continue;
+    seenIds.add(p.id);
     const view = projectSinglePulse(p, access, index, opts, followedSet, readSet, dismissedSet);
     if (view) pulses.push(view);
   }
 
+  const fogById = new Map<string, WorldPulse>();
+  for (const fp of reduced.fogChronicle || []) {
+    if (!fp?.id || seenIds.has(fp.id)) continue;
+    fogById.set(fp.id, fp.fogVeiled ? fp : { ...fp, fogVeiled: true });
+  }
+
   const archivedPulses: LivingWorldPulseView[] = [];
   for (const p of reduced.archivedPulses) {
-    const view = projectSinglePulse(p, access, index, opts, followedSet, readSet, dismissedSet);
+    if (!p?.id || seenIds.has(p.id)) continue;
+    seenIds.add(p.id);
+    const effective = fogById.get(p.id) ?? p;
+    const view = projectSinglePulse(effective, access, index, opts, followedSet, readSet, dismissedSet);
     if (view) archivedPulses.push(view);
+  }
+
+  for (const fp of fogById.values()) {
+    if (seenIds.has(fp.id)) continue;
+    seenIds.add(fp.id);
+    const view = projectSinglePulse(fp, access, index, opts, followedSet, readSet, dismissedSet);
+    if (view) archivedPulses.push(view);
+  }
+
+  if (fogById.size > 0 && archivedPulses.length > 1) {
+    archivedPulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
   }
 
   const unreadCount = pulses.filter((p) => !p.read && !p.dismissed).length;
 
   const agendas: LivingWorldAgendaView[] = [];
   for (const a of reduced.agendas) {
+    if (!opts.spoilers && a.fogVeiled && !a.discoveredByPlayer) continue;
     const entityName = index.entityExists(a.entityId) ? index.entityName(a.entityId) : a.entityId;
     const safePublicSummary = a.publicSummary && !leaksSecretIdentity(a.publicSummary, index, null)
       ? a.publicSummary
@@ -2349,6 +2568,7 @@ export function selectVisibleRumorsForContext(
   const candidates: (ContextRumorItem & { _updatedTick: number })[] = [];
   for (const p of reduced.pulses) {
     if (!ACTIVE_STAGES.has(p.stage)) continue;
+    if (p.fogVeiled && !p.discoveredByPlayer) continue;
     if (dismissedSet.has(p.id)) continue;
     if (isTopicBlocked(p.topicLabel, `${p.secretTruth} ${p.publicOpen?.headline || ''} ${p.circleScoped?.headline || ''}`, p.entityIds, p.orgIds, p.id)) {
       continue;
@@ -2504,6 +2724,7 @@ export function selectLivingWorldDockBeats(
   const beats: LivingWorldDockBeat[] = [];
   for (const p of reduced.pulses) {
     if (!ACTIVE_STAGES.has(p.stage)) continue;
+    if (p.fogVeiled && !p.discoveredByPlayer) continue;
     if (dismissedSet.has(p.id)) continue;
     if (!p.publicOpen || p.publicOpen.scheduledTick == null) continue;
     if (!isValidPublicOpen(p.publicOpen, index)) continue;
@@ -2771,5 +2992,302 @@ export function selectDormantCatchupTargets(
     lastSeenTick: c.lastSeenTick,
     absentMinutes: c.absentMin,
     prevAgenda: c.prevAgenda,
+  }));
+}
+
+// -------------------------------------------------------------------------------------------------
+// M28 Zero-Cost Deterministic Absence-Fog Auto-Discovery Matcher
+
+function escapeRegExpLocal(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isPureAsciiPhrase(s: string): boolean {
+  return /^[a-z0-9\s]+$/.test(s);
+}
+
+function matchesFogTerm(term: string, normText: string, compactText: string): boolean {
+  if (term.length < 2) return false;
+  if (isPureAsciiPhrase(term)) {
+    const pattern = escapeRegExpLocal(term.trim()).replace(/\s+/g, '[\\s_-]+');
+    if (!pattern) return false;
+    const re = new RegExp(`(?:^|[^a-z0-9])${pattern}(?:$|[^a-z0-9])`);
+    return re.test(normText);
+  }
+  const compactTerm = term.replace(/[\p{P}\p{S}\s]+/gu, '');
+  if (compactTerm.length < 2) return false;
+  return normText.includes(term) || compactText.includes(compactTerm);
+}
+
+function isFogStopTerm(term: string): boolean {
+  if (term.length < 2) return true;
+  if (isPureAsciiPhrase(term)) return FOG_STOP_EN.has(term.trim());
+  return FOG_STOP_ZH.has(term);
+}
+
+function extractFogEntitySlotTerms(rawId: string): string[] {
+  const raw = String(rawId || '').trim();
+  if (!raw) return [];
+  // Strip convergence prefix `w_<key>__` and common internal entity/runtime prefixes.
+  let stripped = raw
+    .replace(/^w_[a-z0-9]{2,12}__/i, '')
+    .replace(/^rt\.(?:player|npc|entity|org|place)\./i, '');
+  if (/^rt\./i.test(raw) && /^[a-f0-9-]{8,}$/i.test(stripped)) return [];
+  stripped = stripped.replace(/^(?:ent|evt|org|loc|plc|npc|char|place)[_-]+/i, '');
+  const norm = stripped.normalize('NFKC').toLowerCase().trim();
+  if (!norm || norm.length < 2) return [];
+  // Skip pure numbers or opaque hex/UUID-like tokens.
+  if (/^[0-9]+$/.test(norm) || (/^[a-f0-9-]{8,}$/.test(norm) && /\d/.test(norm) && /[a-f]/.test(norm))) {
+    return [];
+  }
+  const out: string[] = [];
+  const spaced = norm.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (spaced.length >= 2 && !isFogStopTerm(spaced)) {
+    out.push(spaced);
+  }
+  const parts = spaced.split(/\s+/).filter((p) => p.length >= 2 && !isFogStopTerm(p) && !/^[0-9]+$/.test(p));
+  if (parts.length === 1 && !out.includes(parts[0])) {
+    out.push(parts[0]);
+  } else if (parts.length > 1) {
+    // Allow multi-word IDs to match their spaced phrase or joined non-ASCII form, not random 2-letter fragments.
+    const joined = parts.join('');
+    if (!isPureAsciiPhrase(joined) && joined.length >= 2 && !isFogStopTerm(joined) && !out.includes(joined)) {
+      out.push(joined);
+    }
+  }
+  return out;
+}
+
+function scoreTitleClauseMatch(
+  rawClause: string,
+  normText: string,
+  compactText: string,
+  entityExactSet: ReadonlySet<string>,
+): number {
+  const cleaned = String(rawClause || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(TOPIC_FILLER_ZH_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length < 2) return 0;
+
+  // 1. Direct full-clause match (must not be a stopword, single char, or purely a single entity/place name).
+  const compactClause = cleaned.replace(/\s+/g, '');
+  const isSingleAsciiWord = /^[a-z0-9]+$/.test(cleaned);
+  const directEligible = compactClause.length >= 2
+    && !isFogStopTerm(cleaned)
+    && !isFogStopTerm(compactClause)
+    && !entityExactSet.has(cleaned)
+    && !entityExactSet.has(compactClause)
+    && (!isSingleAsciiWord || cleaned.length >= 4);
+
+  if (directEligible && matchesFogTerm(cleaned, normText, compactText)) {
+    return 3;
+  }
+
+  // 2. Multi-chunk non-overlapping core match within the same title clause:
+  //    Collapse any embedded entity/place/org name into at most 1 chunk so a long single entity name
+  //    (e.g. a 4-5 char org/place name) never counts as 2 chunks on its own.
+  let matchedChunks = 0;
+  const matchedTokens = new Set<string>();
+  let residual = cleaned;
+
+  const sortedEntityTerms = [...entityExactSet].filter((t) => t.length >= 2).sort((a, b) => b.length - a.length);
+  for (const ent of sortedEntityTerms) {
+    if (!residual.includes(ent)) continue;
+    residual = residual.split(ent).join(' ');
+    if (!matchedTokens.has(`ent:${ent}`) && matchesFogTerm(ent, normText, compactText)) {
+      matchedTokens.add(`ent:${ent}`);
+      matchedChunks++;
+    }
+  }
+
+  const hanRuns = residual.match(/[\p{Script=Han}]{2,}/gu) || [];
+  for (const run of hanRuns) {
+    let i = 0;
+    while (i + 2 <= run.length) {
+      const bi = run.slice(i, i + 2);
+      if (!FOG_STOP_ZH.has(bi) && !matchedTokens.has(bi) && compactText.includes(bi)) {
+        matchedTokens.add(bi);
+        matchedChunks++;
+        i += 2; // non-overlapping advance prevents overlapping bigrams on a 3-char word from double counting
+      } else {
+        i += 1;
+      }
+    }
+  }
+
+  const kanaRuns = residual.match(/[\p{Script=Katakana}\p{Script=Hiragana}]{2,}/gu) || [];
+  for (const k of kanaRuns) {
+    if (!matchedTokens.has(k) && compactText.includes(k)) {
+      matchedTokens.add(k);
+      matchedChunks++;
+    }
+  }
+
+  const latinWords = residual.match(/[a-z0-9]{2,}/g) || [];
+  for (const w of latinWords) {
+    if (FOG_STOP_EN.has(w) || /^[0-9]+$/.test(w) || matchedTokens.has(w)) continue;
+    if (matchesFogTerm(w, normText, compactText)) {
+      matchedTokens.add(w);
+      matchedChunks++;
+    }
+  }
+
+  return matchedChunks >= 2 ? 2 : 0;
+}
+
+/**
+ * Zero-cost deterministic matcher detecting veiled `fogVeiled` pulses mentioned in player/GM chat text
+ * for automatic item-by-item fog reveal (`reveal_fog` / `discover_pulse`).
+ *
+ * Matching rules:
+ * - Evaluates ONLY `fogVeiled === true && !discoveredByPlayer` pulses not already revealed in `fogSegments`.
+ * - Excludes stopwords and single-character noise (all matched terms have length >= 2).
+ * - Triggers when text hits a title core phrase/multi-chunk core OR >= 2 distinct associated entity/place/org terms.
+ * - Deduplicated and capped at 5 results per call to avoid false-positive bursts.
+ */
+export function detectFogDiscoveriesInText(
+  text: string,
+  fogPulses: readonly WorldPulse[],
+  fogSegments?: readonly FutureFogSegment[],
+): Array<{ targetId: string; pulseId?: string; fogSegmentId?: string }> {
+  const rawText = String(text || '').trim();
+  if (!rawText || !fogPulses?.length) return [];
+
+  const normText = rawText.normalize('NFKC').toLowerCase();
+  const compactText = normText.replace(/[\p{P}\p{S}\s]+/gu, '');
+  if (compactText.length < 2) return [];
+
+  const segById = new Map<string, FutureFogSegment>();
+  for (const seg of fogSegments || []) {
+    if (seg?.id) segById.set(seg.id, seg);
+  }
+
+  const resolveSegment = (p: WorldPulse): FutureFogSegment | undefined => {
+    if (p.fogSegmentId) return segById.get(p.fogSegmentId);
+    if (!fogSegments?.length) return undefined;
+    for (const seg of fogSegments) {
+      if (p.fogInterval && seg.fromTick === p.fogInterval[0] && seg.toTick === p.fogInterval[1]) {
+        return seg;
+      }
+    }
+    for (const seg of fogSegments) {
+      if ((p.updatedTick > seg.fromTick && p.updatedTick < seg.toTick)
+        || (p.createdTick > seg.fromTick && p.createdTick < seg.toTick)) {
+        return seg;
+      }
+    }
+    return undefined;
+  };
+
+  const seenPulseIds = new Set<string>();
+  const hits: Array<{
+    targetId: string;
+    pulseId: string;
+    fogSegmentId?: string;
+    score: number;
+    updatedTick: number;
+  }> = [];
+
+  for (const p of fogPulses) {
+    if (!p || !p.id || seenPulseIds.has(p.id)) continue;
+    seenPulseIds.add(p.id);
+    if (!p.fogVeiled || p.discoveredByPlayer) continue;
+
+    const seg = resolveSegment(p);
+    if (seg) {
+      if (seg.allRevealed) continue;
+      if (seg.revealedIds?.includes(p.id)) continue;
+    }
+
+    // Build distinct associated entity / place / org slots (each entity counts at most once).
+    const slotMap = new Map<string, string[]>();
+    const addSlot = (rawId: string) => {
+      const terms = extractFogEntitySlotTerms(rawId);
+      if (!terms.length) return;
+      const slotKey = terms[0];
+      if (!slotMap.has(slotKey)) slotMap.set(slotKey, terms);
+    };
+    for (const id of p.entityIds || []) addSlot(id);
+    for (const id of p.placeIds || []) addSlot(id);
+    for (const id of p.orgIds || []) addSlot(id);
+    if (p.circleScoped?.access) {
+      for (const id of p.circleScoped.access.orgIds || []) addSlot(id);
+      for (const id of p.circleScoped.access.placeIds || []) addSlot(id);
+      for (const id of p.circleScoped.access.contactIds || []) addSlot(id);
+    }
+
+    // Also harvest explicitly quoted proper nouns (`「...」`, `『...』`, `《...》`) in pulse titles/summaries.
+    const quotedSources = [
+      p.topicLabel,
+      p.publicOpen?.headline || '',
+      p.publicOpen?.summary || '',
+      p.circleScoped?.headline || '',
+      p.circleScoped?.summary || '',
+    ];
+    for (const src of quotedSources) {
+      for (const m of src.matchAll(/[「『《]([^」』》]{2,20})[」』》]/g)) {
+        const q = m[1].normalize('NFKC').toLowerCase().trim();
+        if (q.length >= 2 && !isFogStopTerm(q) && !slotMap.has(q)) {
+          slotMap.set(q, [q]);
+        }
+      }
+    }
+
+    const entityExactSet = new Set<string>();
+    for (const terms of slotMap.values()) {
+      for (const t of terms) {
+        entityExactSet.add(t);
+        entityExactSet.add(t.replace(/\s+/g, ''));
+      }
+    }
+
+    // Channel A: Title core phrase / multi-chunk match across topicLabel and layer headlines.
+    let titleScore = 0;
+    const rawTitles = [p.topicLabel, p.publicOpen?.headline || '', p.circleScoped?.headline || ''];
+    for (const rawTitle of rawTitles) {
+      if (!rawTitle.trim()) continue;
+      const clauses = rawTitle.split(/[，,。；;：:！？!?\n|｜\/]+/).filter((c) => c.trim().length >= 2);
+      for (const clause of clauses) {
+        const s = scoreTitleClauseMatch(clause, normText, compactText, entityExactSet);
+        if (s > titleScore) titleScore = s;
+      }
+      if (clauses.length > 1) {
+        const wholeScore = scoreTitleClauseMatch(rawTitle, normText, compactText, entityExactSet);
+        if (wholeScore > titleScore) titleScore = wholeScore;
+      }
+    }
+
+    // Channel B: >= 2 distinct associated entity / place / org slots matched in chat text.
+    let entitySlotHits = 0;
+    for (const terms of slotMap.values()) {
+      if (terms.some((t) => matchesFogTerm(t, normText, compactText))) {
+        entitySlotHits++;
+      }
+    }
+
+    const totalScore = titleScore > 0
+      ? titleScore * 10 + entitySlotHits
+      : (entitySlotHits >= 2 ? entitySlotHits : 0);
+    if (totalScore <= 0) continue;
+
+    const resolvedSegId = p.fogSegmentId || seg?.id;
+    hits.push({
+      targetId: p.id,
+      pulseId: p.id,
+      ...(resolvedSegId ? { fogSegmentId: resolvedSegId } : {}),
+      score: totalScore,
+      updatedTick: p.updatedTick,
+    });
+  }
+
+  hits.sort((a, b) => b.score - a.score || b.updatedTick - a.updatedTick || a.pulseId.localeCompare(b.pulseId));
+  return hits.slice(0, FOG_DISCOVERY_MAX).map(({ targetId, pulseId, fogSegmentId }) => ({
+    targetId,
+    pulseId,
+    ...(fogSegmentId ? { fogSegmentId } : {}),
   }));
 }

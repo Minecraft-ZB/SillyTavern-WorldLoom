@@ -72,6 +72,7 @@ import { deltaText } from '../domain/delta';
 import type { AnchorOverrideMode, ErosionTier, FactDelta, HardAnchorPolicy, Id, Occurrence } from '../domain/types';
 import type { ConvergenceConfig } from '../domain/world-convergence';
 import type { CrossWorldRipple } from '../domain/world-ripples';
+import { temporalStateSignature, type TemporalState } from '../domain/time-travel';
 import { promoteTopLayer, demoteTopLayer } from './top-layer';
 import { comparisonData, filterComparison, mountComparison, type SparseGuideMeta } from './comparison';
 import {
@@ -1404,6 +1405,9 @@ export class GraphPanel {
   getConvergence?: () => ConvergenceConfig | null;
   getCrossWorldRipples?: (spoilers: boolean, playedOnly?: boolean) => CrossWorldRipple[];
   onOpenConvergence?: () => void;
+  getTemporalState?: () => TemporalState | null;
+  onRevealFogEntry?: (opts: { fogSegmentId?: string; targetId: string; pulseId?: string }) => void | Promise<void>;
+  onOpenTimeTravel?: (opts?: { initialTab?: 'future' | 'rewind' | 'loop' }) => void;
   private timelineCards: EntityTimelineCardController[] = [];
   private timelineSlotMap?: Map<HTMLElement, EntityTimelineCardController>;
   private expandedOrgIds?: Set<string>;
@@ -2698,9 +2702,13 @@ export class GraphPanel {
     const backfillBtn = d.spoilers && !!this.onCausalBackfill
       ? tool('causal-backfill', esc(t('erosion_backfillBtn')), 'class="cg-causal-backfill"')
       : '';
+    const timeTravelBtn = this.onOpenTimeTravel
+      ? tool('open-time-travel', esc(t('m28_leapHubSub')), 'class="cg-time-travel-btn"')
+      : '';
     const tools = !this.comparing && this.acts() && d.current && this.events
       ? `<details class="cg-popup cg-tools"><summary>${t('wlTools')}</summary><div class="cg-options">
         ${d.current.frames?.now ? this.frameSelect(d.current) : ''}
+        ${timeTravelBtn}
         ${backfillBtn}
         ${tool('digest', t('digest'), 'class="cg-digest"')}<small>${esc(t('digestTip'))}</small>
         ${d.digested ? tool('undigest', t('undigest')) : ''}</div></details>` : '';
@@ -2775,6 +2783,74 @@ export class GraphPanel {
     ].join('#');
   }
 
+  private readSpacetimeTemporalState(): TemporalState | null {
+    if (this.preview || this.mode !== 'current' || !this.getTemporalState) return null;
+    try {
+      return this.getTemporalState() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Structural temporal signature for spacetimeSession persistence (excludes fog revealedIds so single-item manual reveal keeps sliceU/selection/camera intact). */
+  private temporalStructureSig(temporal: TemporalState | null): string {
+    if (!temporal) return '';
+    const ghosts = temporal.ghostConduits.map((g) => `${g.id}:${g.forkTick}-${g.endTick}:${g.returnTick ?? ''}`).join(',');
+    const stubs = temporal.trialStubs.map((s) => `${s.id}:${s.attemptNo}:${s.anchorTick}-${s.endTick}`).join(',');
+    const corridors = temporal.transitCorridors.map((c) => `${c.id}:${c.fromTick}-${c.toTick}`).join(',');
+    const fogs = temporal.fogSegments.map((f) => `${f.id}:${f.fromTick}-${f.toTick}`).join(',');
+    if (!temporal.epoch && !temporal.saveAnchor && !temporal.activeExcursion && !ghosts && !stubs && !corridors && !fogs) {
+      return '';
+    }
+    return [
+      temporal.epoch,
+      temporal.lastResetTick ?? '',
+      temporal.saveAnchor?.id ?? '',
+      temporal.activeExcursion?.id ?? '',
+      ghosts,
+      stubs,
+      corridors,
+      fogs,
+    ].join('#');
+  }
+
+  private buildSpacetimeEntityNames(sourceGraph: GraphData): Map<Id, string> {
+    const names = new Map<Id, string>();
+    const addRecord = (rec?: Record<string, string>) => {
+      if (!rec) return;
+      for (const [id, nm] of Object.entries(rec)) {
+        if (id && nm && !names.has(id)) names.set(id, nm);
+      }
+    };
+    addRecord(sourceGraph.entityNames);
+    addRecord(this.data.current?.entityNames);
+    addRecord(this.data.pack?.entityNames);
+    for (const g of [sourceGraph, this.data.current, this.data.pack]) {
+      for (const n of g?.nodes || []) {
+        for (const r of n.refs || []) {
+          if (r.id && r.name && !names.has(r.id)) names.set(r.id, r.name);
+        }
+      }
+    }
+    return names;
+  }
+
+  private toggleSpoilersFromSpacetime() {
+    const next = !this.loaded?.spoilers;
+    const chk = this.el.querySelector<HTMLInputElement>('.cg-spoil');
+    if (chk) chk.checked = next;
+    if (!next) {
+      this.revealedSpoilers.clear();
+      this.filter.erodedOnly = false;
+      if (this.pulseFilter === 'underground' || this.pulseFilter === 'agendas') {
+        this.pulseFilter = 'all';
+      }
+    }
+    this.setSpoilers(next);
+    this.keepView = true;
+    this.refresh();
+  }
+
   private getSpacetimeSceneModel(sourceGraph: GraphData, spoilers: boolean): SpacetimeSceneModel {
     const convergence = this.preview ? null : (this.getConvergence?.() ?? null);
     let ripples: readonly CrossWorldRipple[] | null = null;
@@ -2785,11 +2861,13 @@ export class GraphPanel {
         ripples = null;
       }
     }
+    const temporal = this.readSpacetimeTemporalState();
     const convSig = this.convergenceSig(convergence);
     const previewCount = ripples?.length ? ripples.filter((r) => r.isPreview).length : 0;
     const rippleSig = ripples?.length
       ? `${ripples.length}:${previewCount}:${ripples[0]?.id ?? ''}:${ripples[ripples.length - 1]?.id ?? ''}`
       : '0';
+    const temporalSig = temporalStateSignature(temporal ?? undefined);
     const filterSig = [
       this.mode,
       spoilers ? '1' : '0',
@@ -2801,6 +2879,7 @@ export class GraphPanel {
       this.filter.q.trim().toLowerCase(),
       convSig,
       rippleSig,
+      temporalSig,
     ].join('|');
     const cached = this.spacetimeModelCache?.get(filterSig);
     if (cached) return cached;
@@ -2816,12 +2895,15 @@ export class GraphPanel {
         }
       }
     }
+    const entityNames = temporal ? this.buildSpacetimeEntityNames(sourceGraph) : undefined;
     const built = buildSpacetimeSceneModel(sourceGraph, {
       mode: this.mode,
       spoilers,
       orgScaleTracks,
       convergence,
       ripples,
+      temporal,
+      entityNames,
     });
     if (!this.spacetimeModelCache) this.spacetimeModelCache = new Map();
     this.spacetimeModelCache.set(filterSig, built);
@@ -3082,6 +3164,7 @@ export class GraphPanel {
       } else {
         const sceneModel = this.getSpacetimeSceneModel(mapSource, d.spoilers);
         const convSessionSig = this.convergenceSig(this.preview ? null : (this.getConvergence?.() ?? null));
+        const temporalSessionSig = this.temporalStructureSig(this.readSpacetimeTemporalState());
         const sessionKey = [
           this.mode,
           this.preview ? (this.loaded?.preview || 'preview') : 'live',
@@ -3092,6 +3175,7 @@ export class GraphPanel {
           sceneModel.events[0]?.id || '',
           sceneModel.events[sceneModel.events.length - 1]?.id || '',
           convSessionSig,
+          temporalSessionSig,
         ].join('|');
         this.activeSpacetimeSessionKey = sessionKey;
         const initialSession = this.spacetimeSession?.key === sessionKey ? this.spacetimeSession : null;
@@ -3143,6 +3227,18 @@ export class GraphPanel {
             this.saveView?.({ st3dWorldFilter: clean });
           },
           onOpenConvergence: this.onOpenConvergence,
+          spoilers: Boolean(d.spoilers),
+          onToggleSpoilers: !this.comparing && d.current && this.mode === 'current'
+            ? () => this.toggleSpoilersFromSpacetime()
+            : undefined,
+          onRevealFogEntry: this.onRevealFogEntry
+            ? async (req) => {
+                await this.onRevealFogEntry!(req);
+                this.keepView = true;
+                this.refresh();
+              }
+            : undefined,
+          initialTrialStubsExpandedUserSet: this.spacetimeSession?.trialStubsExpandedUserSet,
           initialSession,
           narrow: this.narrow(),
         });
@@ -4884,6 +4980,7 @@ export class GraphPanel {
       }
       return;
     }
+    if (act === 'open-time-travel') { this.onOpenTimeTravel?.(); return; }
     if (act === 'open-atlas') { this.onOpenAtlas?.(); return; }
     if (act === 'open-atlas-aliases') { this.onOpenAtlas?.({ view: 'aliases' }); return; }
     if (act === 'open-checkup') { this.onOpenCheckup?.(); return; }

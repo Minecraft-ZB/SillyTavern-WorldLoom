@@ -20,6 +20,14 @@ import {
 import { lintCombat } from '../../src/core/combat/graph';
 import { factAt, reduce } from '../../src/core/domain/reducer';
 import { DAY, fromTick, toTick } from '../../src/core/domain/time';
+import {
+  computeDualTrackAlignmentPreview,
+  computeEffectiveTimeRate,
+  extractWorldEraClusters,
+  type ConvergenceTopology,
+  type DualTrackPreview,
+  type WorldEraCluster,
+} from '../../src/core/domain/world-convergence';
 import { stateHash } from '../../src/core/runtime/replay';
 import { D, makeEngine, occ, tick } from './fake';
 import { demoRaw } from './helpers';
@@ -1395,5 +1403,706 @@ describe('M26 CanonEngine convergence integration, backup sanitization & mid-gam
     // Sandbox secondary (0 events) -> strictly NO false mismatch alert
     const sbCheck = detectCrossEraMismatch(primaryPack, sandboxPack, pSpan, sbSpan, { primaryClockTick: midClock });
     expect(sbCheck.mismatch).toBe(false);
+  });
+});
+
+// -------------------------------------------------------------------------------------------------
+// 5. M28 Convergence Upgrade: full_merge 1x Lock, Era Clustering & Dual-Track Density Preview
+
+describe('M28 world-convergence time-rate lock, era clustering & dual-track density preview', () => {
+  function makeCustomTimelinePack(opts: {
+    packId: string;
+    title: string;
+    originLabel: string;
+    endDay: number;
+    events: {
+      id: string;
+      title: string;
+      day: number;
+      minute?: number;
+      classification: 'HARD' | 'SOFT' | 'FREE';
+      entityIds?: string[];
+    }[];
+    edges?: { id: string; from: string; to: string; relation: 'enables' | 'precedes' | 'related' }[];
+  }): CanonPack {
+    const base = makeWorldPack({
+      packId: opts.packId,
+      title: opts.title,
+      originLabel: opts.originLabel,
+      startDay: 0,
+      endDay: opts.endDay,
+    });
+    const srcId = base.sources[0].id;
+    const arcId = base.arcs[0].id;
+    base.events = opts.events.map((ev) => {
+      const m = ev.minute ?? 540;
+      const entities = ev.entityIds ?? ['hero'];
+      const isHard = ev.classification === 'HARD';
+      return {
+        id: ev.id,
+        title: ev.title,
+        summary: `Chronicle record for ${ev.title}.`,
+        classification: ev.classification,
+        required_description: isHard ? `${ev.title} must occur as scheduled.` : null,
+        when: {
+          earliest: { day: ev.day, minute: m },
+          latest: { day: ev.day, minute: m },
+          precision: 'minute',
+          label: `Day ${ev.day}`,
+          basis: 'editorial',
+          notes: '',
+        },
+        entity_ids: isHard ? Array.from(new Set([...entities, 'guild'])) : entities,
+        location_ids: ['citadel'],
+        arc_id: arcId,
+        canonical_preconditions: { all: [{ fact: { entity_id: 'realm', predicate: 'exists', value: true } }] },
+        outcomes: isHard ? [{ entity_id: 'guild', predicate: 'active', value: true }] : [],
+        canonical_effects: isHard
+          ? [{ op: 'set', fact: { entity_id: 'guild', predicate: 'active', value: true }, until: 'lasting' }]
+          : [],
+        visibility: { mode: 'public', knower_ids: [] },
+        participation: { offer: 'when_relevant', hook: `Observe ${ev.title}.` },
+        source_refs: [srcId],
+        author_note: '',
+      };
+    });
+    if (base.events.length === 0) {
+      base.arcs = [];
+      base.sandbox = { hints: [] };
+    } else {
+      base.arcs[0].event_ids = base.events.map((e) => e.id);
+    }
+    base.edges = (opts.edges || []).map((ed) => ({
+      id: ed.id,
+      from: ed.from,
+      to: ed.to,
+      relation: ed.relation,
+      basis: 'editorial',
+      source_refs: [srcId],
+      note: `Causal link ${ed.from} -> ${ed.to}.`,
+    }));
+    base.relations = [];
+
+    const check = validatePackText(JSON.stringify(base));
+    if (!check.ok) {
+      throw new Error(`Invalid custom timeline pack ${opts.packId}: ${JSON.stringify(check.errors)}`);
+    }
+    return base;
+  }
+
+  it('locks full_merge timeRate to 1x in domain API, weaveWorldPacks, and sanitizeConvergenceConfig while preserving bridge_portal / high_tier_leak custom rates', () => {
+    // 1. Direct pure helper assertions
+    const topologies: ConvergenceTopology[] = ['full_merge', 'bridge_portal', 'high_tier_leak'];
+    expect(topologies).toHaveLength(3);
+    expect(computeEffectiveTimeRate('full_merge', 3)).toBe(1);
+    expect(computeEffectiveTimeRate('full_merge', 0.25)).toBe(1);
+    expect(computeEffectiveTimeRate('full_merge', undefined)).toBe(1);
+    expect(computeEffectiveTimeRate('bridge_portal', 3)).toBe(3);
+    expect(computeEffectiveTimeRate('bridge_portal', 0.5)).toBe(0.5);
+    expect(computeEffectiveTimeRate('bridge_portal', 0.01)).toBe(0.1);
+    expect(computeEffectiveTimeRate('bridge_portal', 42)).toBe(10);
+    expect(computeEffectiveTimeRate('bridge_portal', undefined)).toBe(1);
+    expect(computeEffectiveTimeRate('bridge_portal', 0)).toBe(1);
+    expect(computeEffectiveTimeRate('bridge_portal', -2)).toBe(1);
+    expect(computeEffectiveTimeRate('bridge_portal', Number.NaN)).toBe(1);
+    expect(computeEffectiveTimeRate('high_tier_leak', 2.5)).toBe(2.5);
+    expect(computeEffectiveTimeRate('high_tier_leak', 0.05)).toBe(0.1);
+    expect(computeEffectiveTimeRate('high_tier_leak', 100)).toBe(10);
+
+    // 2. weaveWorldPacks with full_merge + timeRate: 3 MUST physically lock to 1x everywhere
+    const primary = demoRaw();
+    const secondary = makeWorldPack({
+      packId: 'rate-spire',
+      title: 'Chrono Spire',
+      withSubFrame: true,
+      withCast: true,
+    });
+    const anchorP = tick(2, 12);
+    const anchorS = tick(1, 12); // ev_pre_hard_oath
+    const origBeaconTick = toTick(secondary.events.find((e) => e.id === 'ev_future_beacon')!.when.earliest!);
+    const origOffset = anchorP - anchorS;
+
+    const fullMergeRes = weaveWorldPacks(
+      [
+        { isPrimary: true, pack: primary, label: 'Harbor' },
+        {
+          worldKey: 'spire',
+          isPrimary: false,
+          pack: secondary,
+          label: 'Spire',
+          calendarAlign: { mode: 'anchor_tick', anchorPrimaryTick: anchorP, anchorSecondaryTick: anchorS },
+          timeRate: 3,
+        },
+      ],
+      [
+        {
+          id: 'link_full_locked',
+          kind: 'full_merge',
+          fromWorldKey: 'main',
+          toWorldKey: 'spire',
+          timing: 'present',
+          atTick: anchorP,
+        },
+      ],
+    );
+    expect(fullMergeRes.ok).toBe(true);
+    expect(validatePackText(fullMergeRes.packText!).ok).toBe(true);
+    expect(fullMergeRes.config!.worlds[0].timeRate).toBe(1);
+    expect(fullMergeRes.config!.worlds[1].timeRate).toBe(1);
+    const fullMainFrame = fullMergeRes.pack!.frames!.find((f) => f.id === 'w_spire__main_frame')!;
+    expect(fullMainFrame.clock.kind === 'linked' ? fullMainFrame.clock.rate : -1).toBe(1);
+    const fullBeacon = fullMergeRes.pack!.events.find((e) => e.id === 'w_spire__ev_future_beacon')!;
+    // Unscaled: exact pure offset shift
+    expect(toTick(fullBeacon.when.earliest!)).toBe(origBeaconTick + origOffset);
+
+    // 3. weaveWorldPacks with bridge_portal + timeRate: 3 preserves 3x and compresses event span by 1/3 around anchor
+    const portalRes = weaveWorldPacks(
+      [
+        { isPrimary: true, pack: primary, label: 'Harbor' },
+        {
+          worldKey: 'spire',
+          isPrimary: false,
+          pack: secondary,
+          label: 'Spire',
+          calendarAlign: { mode: 'anchor_tick', anchorPrimaryTick: anchorP, anchorSecondaryTick: anchorS },
+          timeRate: 3,
+        },
+      ],
+      [
+        {
+          id: 'link_portal_3x',
+          kind: 'bridge_portal',
+          fromWorldKey: 'main',
+          toWorldKey: 'spire',
+          timing: 'present',
+          atTick: anchorP,
+        },
+      ],
+    );
+    expect(portalRes.ok).toBe(true);
+    expect(validatePackText(portalRes.packText!).ok).toBe(true);
+    expect(portalRes.config!.worlds[1].timeRate).toBe(3);
+    const portalMainFrame = portalRes.pack!.frames!.find((f) => f.id === 'w_spire__main_frame')!;
+    expect(portalMainFrame.clock.kind === 'linked' ? portalMainFrame.clock.rate : -1).toBe(3);
+    const portalOath = portalRes.pack!.events.find((e) => e.id === 'w_spire__ev_pre_hard_oath')!;
+    const portalBeacon = portalRes.pack!.events.find((e) => e.id === 'w_spire__ev_future_beacon')!;
+    // Anchor event stays pinned at anchorP; future beacon compresses to anchorP + (origBeaconTick - anchorS) / 3
+    expect(toTick(portalOath.when.earliest!)).toBe(anchorP);
+    expect(toTick(portalBeacon.when.earliest!)).toBe(Math.round(anchorP + (origBeaconTick - anchorS) / 3));
+
+    // 4. weaveWorldPacks with high_tier_leak + timeRate: 0.5 preserves 0.5x and stretches span by 2x
+    const leakRes = weaveWorldPacks(
+      [
+        { isPrimary: true, pack: primary, label: 'Harbor' },
+        {
+          worldKey: 'spire',
+          isPrimary: false,
+          pack: secondary,
+          label: 'Spire',
+          calendarAlign: { mode: 'anchor_tick', anchorPrimaryTick: anchorP, anchorSecondaryTick: anchorS },
+          timeRate: 0.5,
+        },
+      ],
+      [
+        {
+          id: 'link_leak_half',
+          kind: 'high_tier_leak',
+          fromWorldKey: 'main',
+          toWorldKey: 'spire',
+          timing: 'future',
+          atTick: anchorP,
+        },
+      ],
+    );
+    expect(leakRes.ok).toBe(true);
+    expect(validatePackText(leakRes.packText!).ok).toBe(true);
+    expect(leakRes.config!.worlds[1].timeRate).toBe(0.5);
+    const leakBeacon = leakRes.pack!.events.find((e) => e.id === 'w_spire__ev_future_beacon')!;
+    expect(toTick(leakBeacon.when.earliest!)).toBe(Math.round(anchorP + (origBeaconTick - anchorS) / 0.5));
+
+    // 5. sanitizeConvergenceConfig strips dirty full_merge timeRate back to 1 and clamps bridge_portal rate
+    const dirtyFull = structuredClone(fullMergeRes.config!);
+    dirtyFull.worlds[1].timeRate = 4;
+    const cleanedFull = sanitizeConvergenceConfig(dirtyFull);
+    expect(cleanedFull?.worlds[1].timeRate).toBe(1);
+
+    const dirtyPortal = structuredClone(portalRes.config!);
+    dirtyPortal.worlds[1].timeRate = 50;
+    const cleanedPortal = sanitizeConvergenceConfig(dirtyPortal);
+    expect(cleanedPortal?.worlds[1].timeRate).toBe(10);
+  });
+
+  it('extractWorldEraClusters partitions 60-year multi-era packs cleanly (<= 8), picks HARD/high-weight landmarks, avoids fragmenting same-year arcs, and returns [] on 0-event sandboxes', () => {
+    // 60-year epic:
+    // - Era 1 (Year 0, prequel): 3 events over 120d; 1 HARD landmark
+    // - Era 2 (Year 28, mid-backstory): 2 events over 30d; 1 SOFT high-entity/edge landmark
+    // - Era 3 (Year 55, Main Arc 1): 4 dense events over 40d; 1 HARD landmark
+    // - Era 4 (Year 56.5, Main Arc 2): 4 dense events over 45d; 2 SOFT events where higher entity+edge wins
+    // - Era 5 (Year 58.5, Main Climax): 4 dense events over 35d; 1 HARD landmark
+    const epic60 = makeCustomTimelinePack({
+      packId: 'epic-60yr-chronicle',
+      title: '苍穹六十载编年',
+      originLabel: '1040-01-01',
+      endDay: 22000,
+      events: [
+        // Era 1: Year 0 prequel
+        { id: 'ev_pre_1', title: '星港奠基前夜', day: 10, classification: 'FREE', entityIds: ['hero'] },
+        { id: 'ev_pre_hard', title: '开元铁誓立约', day: 55, classification: 'HARD', entityIds: ['hero', 'envoy', 'guild'] },
+        { id: 'ev_pre_3', title: '初冬巡境记事', day: 120, classification: 'SOFT', entityIds: ['hero', 'envoy'] },
+        // Era 2: Year 28 mid-backstory (28-year gap)
+        { id: 'ev_mid_1', title: '北境信使来访', day: 10220, classification: 'FREE', entityIds: ['envoy'] },
+        { id: 'ev_mid_2', title: '旧盟议会重组', day: 10250, classification: 'SOFT', entityIds: ['hero', 'envoy', 'guild'] },
+        // Era 3: Year 55 Main Arc 1 (27-year gap)
+        { id: 'ev_m1_1', title: '主线序幕·烽火初燃', day: 20100, classification: 'SOFT', entityIds: ['hero'] },
+        { id: 'ev_m1_hard', title: '白塔决断之夜', day: 20115, classification: 'HARD', entityIds: ['hero', 'envoy', 'guild'] },
+        { id: 'ev_m1_3', title: '城防整编简报', day: 20128, classification: 'FREE', entityIds: ['guild'] },
+        { id: 'ev_m1_4', title: '商路封锁通告', day: 20140, classification: 'SOFT', entityIds: ['envoy', 'guild'] },
+        // Era 4: Year 56.5 Main Arc 2 (~520-day gap)
+        { id: 'ev_m2_1', title: '秋潮谈判启程', day: 20660, classification: 'SOFT', entityIds: ['hero'] },
+        { id: 'ev_m2_peak', title: '三城联合条约签署', day: 20675, classification: 'SOFT', entityIds: ['hero', 'envoy', 'guild'] },
+        { id: 'ev_m2_3', title: '使团返航纪行', day: 20690, classification: 'FREE', entityIds: ['envoy'] },
+        { id: 'ev_m2_4', title: '港口灯火庆典', day: 20705, classification: 'FREE', entityIds: ['hero', 'envoy'] },
+        // Era 5: Year 58.5 Main Climax (~650-day gap)
+        { id: 'ev_m3_1', title: '裂隙警钟长鸣', day: 21355, classification: 'SOFT', entityIds: ['hero', 'envoy'] },
+        { id: 'ev_m3_2', title: '远征舰队集结', day: 21368, classification: 'SOFT', entityIds: ['hero', 'guild'] },
+        { id: 'ev_m3_hard', title: '终局黎明之战', day: 21380, classification: 'HARD', entityIds: ['hero', 'envoy', 'guild'] },
+        { id: 'ev_m3_4', title: '新纪元钟声余韵', day: 21390, classification: 'FREE', entityIds: ['hero'] },
+      ],
+      edges: [
+        { id: 'ed_1', from: 'ev_pre_hard', to: 'ev_mid_2', relation: 'precedes' },
+        { id: 'ed_2', from: 'ev_m1_hard', to: 'ev_m2_peak', relation: 'enables' },
+        { id: 'ed_3', from: 'ev_m2_peak', to: 'ev_m3_hard', relation: 'precedes' },
+      ],
+    });
+    const epicLoaded = validatePackText(JSON.stringify(epic60)).loaded!;
+
+    const clusters: WorldEraCluster[] = extractWorldEraClusters(epicLoaded);
+    const clustersRepeat = extractWorldEraClusters(epicLoaded);
+    // 100% deterministic
+    expect(clustersRepeat).toEqual(clusters);
+    // Split into 5 clean era clusters (1 prequel + 1 mid + 3 dense main arcs), <= 8
+    expect(clusters.length).toBe(5);
+    expect(clusters.length).toBeLessThanOrEqual(8);
+    // Chronologically ordered and covering all 17 events without overlap
+    let totalCount = 0;
+    for (let i = 0; i < clusters.length; i++) {
+      const c = clusters[i];
+      expect(c.startTick).toBeLessThanOrEqual(c.repEventTick);
+      expect(c.repEventTick).toBeLessThanOrEqual(c.endTick);
+      if (i > 0) expect(c.startTick).toBeGreaterThan(clusters[i - 1].endTick);
+      totalCount += c.eventCount;
+    }
+    expect(totalCount).toBe(17);
+
+    // Representative landmark events match HARD / highest entity+edge weights with clean titles
+    expect(clusters[0].repEventId).toBe('ev_pre_hard');
+    expect(clusters[0].repEventTitle).toBe('开元铁誓立约');
+    expect(clusters[0].eventCount).toBe(3);
+
+    expect(clusters[1].repEventId).toBe('ev_mid_2');
+    expect(clusters[1].eventCount).toBe(2);
+
+    expect(clusters[2].repEventId).toBe('ev_m1_hard');
+    expect(clusters[2].repEventTitle).toBe('白塔决断之夜');
+    expect(clusters[2].eventCount).toBe(4);
+
+    expect(clusters[3].repEventId).toBe('ev_m2_peak');
+    expect(clusters[3].repEventTitle).toBe('三城联合条约签署');
+    expect(clusters[3].eventCount).toBe(4);
+
+    expect(clusters[4].repEventId).toBe('ev_m3_hard');
+    expect(clusters[4].repEventTitle).toBe('终局黎明之战');
+    expect(clusters[4].eventCount).toBe(4);
+
+    // Respect custom maxClusters cap
+    const capped = extractWorldEraClusters(epicLoaded, { maxClusters: 3 });
+    expect(capped.length).toBe(3);
+
+    // Continuous 5-year main plot behind a 55-year prequel (no internal hiatus) still subdivides main plot
+    const continuous60 = makeCustomTimelinePack({
+      packId: 'continuous-60yr',
+      title: '连绵六十载',
+      originLabel: '1040-01-01',
+      endDay: 22200,
+      events: [
+        { id: 'c_pre_1', title: '古纪序言', day: 20, classification: 'HARD', entityIds: ['hero', 'guild'] },
+        { id: 'c_pre_2', title: '古纪余波', day: 80, classification: 'FREE', entityIds: ['hero'] },
+        ...Array.from({ length: 16 }, (_, idx) => ({
+          id: `c_main_${idx}`,
+          title: `主线纪事 #${idx + 1}`,
+          day: 20000 + idx * 115, // spans ~5 years steadily
+          classification: (idx % 5 === 0 ? 'HARD' : 'SOFT') as 'HARD' | 'SOFT',
+          entityIds: ['hero', 'envoy'],
+        })),
+      ],
+    });
+    const contClusters = extractWorldEraClusters(validatePackText(JSON.stringify(continuous60)).loaded!);
+    expect(contClusters.length).toBeGreaterThanOrEqual(3);
+    expect(contClusters.length).toBeLessThanOrEqual(8);
+    expect(contClusters[0].eventCount).toBe(2); // prequel isolated cleanly
+
+    // Dense continuous single-year pack MUST NOT be shattered into fragments
+    const sameYearPack = makeCustomTimelinePack({
+      packId: 'dense-one-year',
+      title: '单年度密集故事',
+      originLabel: '2026-01-01',
+      endDay: 300,
+      events: Array.from({ length: 12 }, (_, idx) => ({
+        id: `sy_${idx}`,
+        title: `日常篇章 #${idx + 1}`,
+        day: 10 + idx * 22,
+        classification: idx === 5 ? 'HARD' : 'SOFT',
+        entityIds: ['hero', 'envoy'],
+      })),
+    });
+    const syClusters = extractWorldEraClusters(validatePackText(JSON.stringify(sameYearPack)).loaded!);
+    expect(syClusters).toHaveLength(1);
+    expect(syClusters[0].eventCount).toBe(12);
+    expect(syClusters[0].repEventId).toBe('sy_5');
+
+    // 0-event sandbox returns []
+    const emptySandbox = makeCustomTimelinePack({
+      packId: 'empty-era-sandbox',
+      title: '空白沙盒',
+      originLabel: '2026-01-01',
+      endDay: 30,
+      events: [],
+    });
+    expect(extractWorldEraClusters(validatePackText(JSON.stringify(emptySandbox)).loaded!)).toEqual([]);
+
+    // Multi-world woven pack: skips synthetic w_conv__* events and supports worldKey filtering
+    const woven = weaveWorldPacks(
+      [
+        { isPrimary: true, pack: sameYearPack, label: '单年度主世界' },
+        { worldKey: 'spire', isPrimary: false, pack: epic60, label: '六十载副世界' },
+      ],
+      [
+        {
+          id: 'link_era_filter',
+          kind: 'bridge_portal',
+          fromWorldKey: 'main',
+          toWorldKey: 'spire',
+          timing: 'present',
+          atTick: tick(100, 12),
+          omenSpanMinutes: 1440,
+        },
+      ],
+    );
+    expect(woven.ok).toBe(true);
+    const mainOnly = extractWorldEraClusters(woven.loaded!, { worldKey: 'main' });
+    const spireOnly = extractWorldEraClusters(woven.loaded!, { worldKey: 'spire' });
+    expect(mainOnly.reduce((s, c) => s + c.eventCount, 0)).toBe(12);
+    expect(spireOnly.reduce((s, c) => s + c.eventCount, 0)).toBe(17);
+    expect(mainOnly.every((c) => !isSyntheticConvergenceId(c.repEventId))).toBe(true);
+    expect(spireOnly.every((c) => !isSyntheticConvergenceId(c.repEventId))).toBe(true);
+  });
+
+  it('computeDualTrackAlignmentPreview detects 0 overlap on 921-year same_origin mismatch, jumps to >0 on anchor_tick alignment, and scales secondary span/overlap with bridge_portal timeRate', () => {
+    // Primary: 2000-01-01 origin, main plot dense in 2019-05..2021-01 (days 7060..7680, 9 events)
+    const primaryPack = makeCustomTimelinePack({
+      packId: 'preview-primary-modern',
+      title: '现代主世界',
+      originLabel: '2000-01-01',
+      endDay: 7800,
+      events: [10, 7060, 7140, 7220, 7300, 7380, 7460, 7540, 7680].map((d, i) => ({
+        id: `p_ev_${i}`,
+        title: `主世界节点 #${i + 1}`,
+        day: d,
+        classification: i === 4 ? 'HARD' : 'SOFT',
+        entityIds: ['hero', 'envoy'],
+      })),
+    });
+
+    // Secondary: 1038-01-01 origin (~921 years earlier), dense main plot in days 21520..23345 (~5 years, 13 events)
+    const secDays = [
+      21520, 21670, 21820, 21970, 22120, 22270, 22420,
+      22570, 22720, 22870, 23020, 23170, 23345,
+    ];
+    const secondaryPack = makeCustomTimelinePack({
+      packId: 'preview-secondary-ancient',
+      title: '古纪副世界',
+      originLabel: '1038-01-01',
+      endDay: 23500,
+      events: secDays.map((d, i) => ({
+        id: `s_ev_${i}`,
+        title: `副世界节点 #${i + 1}`,
+        day: d,
+        classification: i === 0 || i === 6 ? 'HARD' : 'SOFT',
+        entityIds: ['hero', 'envoy'],
+      })),
+    });
+
+    const pLoaded = validatePackText(JSON.stringify(primaryPack)).loaded!;
+    const sLoaded = validatePackText(JSON.stringify(secondaryPack)).loaded!;
+    const pSpan = summarizeWorldTimeSpan(pLoaded);
+    const sSpan = summarizeWorldTimeSpan(sLoaded);
+    const clockTick = tick(7380, 9);
+
+    // 1. 921-year mismatch under same_origin => strictly 0 overlap!
+    const misPreview: DualTrackPreview = computeDualTrackAlignmentPreview(pLoaded, sLoaded, {
+      mode: 'same_origin',
+      topology: 'full_merge',
+      primaryClockTick: clockTick,
+      mergeAtTick: clockTick,
+    });
+    expect(misPreview.binCount).toBe(48);
+    expect(misPreview.primaryBins).toHaveLength(48);
+    expect(misPreview.secondaryBins).toHaveLength(48);
+    expect(misPreview.primaryCount).toBe(9);
+    expect(misPreview.secondaryCount).toBe(13);
+    expect(misPreview.overlapU).toBeNull();
+    expect(misPreview.overlapPrimaryEvents).toBe(0);
+    expect(misPreview.overlapSecondaryEvents).toBe(0);
+    expect(misPreview.effectiveTimeRate).toBe(1);
+    expect(Math.max(...misPreview.primaryBins)).toBe(1);
+    expect(Math.max(...misPreview.secondaryBins)).toBe(1);
+    expect(misPreview.primaryBins.every((v) => v >= 0 && v <= 1)).toBe(true);
+    expect(misPreview.secondaryBins.every((v) => v >= 0 && v <= 1)).toBe(true);
+    expect(misPreview.clockU).not.toBeNull();
+    expect(misPreview.mergeU).not.toBeNull();
+
+    // 2. Switch to anchor_tick aligning secondary main-plot start onto primary main-plot start => overlap > 0!
+    const anchorPrimaryTick = pSpan.denseStart!; // day 7060
+    const anchorSecondaryTick = sSpan.denseStart!; // day 21520
+
+    const aligned1x = computeDualTrackAlignmentPreview(pLoaded, sLoaded, {
+      mode: 'anchor_tick',
+      anchorPrimaryTick,
+      anchorSecondaryTick,
+      topology: 'bridge_portal',
+      timeRate: 1,
+      primaryClockTick: clockTick,
+      mergeAtTick: clockTick,
+    });
+    expect(aligned1x.effectiveTimeRate).toBe(1);
+    expect(aligned1x.overlapU).not.toBeNull();
+    expect(aligned1x.overlapU![0]).toBeGreaterThanOrEqual(0);
+    expect(aligned1x.overlapU![1]).toBeLessThanOrEqual(1);
+    expect(aligned1x.overlapU![0]).toBeLessThanOrEqual(aligned1x.overlapU![1]);
+    expect(aligned1x.overlapPrimaryEvents).toBeGreaterThan(0);
+    expect(aligned1x.overlapSecondaryEvents).toBeGreaterThan(0);
+
+    // full_merge with timeRate: 3 locks effectiveTimeRate to 1 and keeps identical aligned span
+    const alignedFullLocked = computeDualTrackAlignmentPreview(pLoaded, sLoaded, {
+      mode: 'anchor_tick',
+      anchorPrimaryTick,
+      anchorSecondaryTick,
+      topology: 'full_merge',
+      timeRate: 3,
+      primaryClockTick: clockTick,
+      mergeAtTick: clockTick,
+    });
+    expect(alignedFullLocked.effectiveTimeRate).toBe(1);
+    expect(alignedFullLocked.secondaryAlignedSpan).toEqual(aligned1x.secondaryAlignedSpan);
+    expect(alignedFullLocked.overlapSecondaryEvents).toBe(aligned1x.overlapSecondaryEvents);
+
+    // 3. Adjusting bridge_portal timeRate genuinely compresses/stretches secondary span and alters overlap counts!
+    // Secondary covers 1825 days (~5 yrs) starting at day 7060; primary dense plot covers 620 days (7060..7680).
+    // - At 1x: aligned secondary spans [7060..8885], only the first ~5 secondary events fall inside [7060..7680].
+    // - At 3x: aligned secondary compresses to [7060..7668] (1/3 span!), pulling ALL 13 secondary events inside primary!
+    // - At 0.5x: aligned secondary stretches to [7060..10710] (2x span!), leaving even fewer secondary events inside!
+    const aligned3x = computeDualTrackAlignmentPreview(pLoaded, sLoaded, {
+      mode: 'anchor_tick',
+      anchorPrimaryTick,
+      anchorSecondaryTick,
+      topology: 'bridge_portal',
+      timeRate: 3,
+      primaryClockTick: clockTick,
+      mergeAtTick: clockTick,
+    });
+    const alignedHalf = computeDualTrackAlignmentPreview(pLoaded, sLoaded, {
+      mode: 'anchor_tick',
+      anchorPrimaryTick,
+      anchorSecondaryTick,
+      topology: 'bridge_portal',
+      timeRate: 0.5,
+      primaryClockTick: clockTick,
+      mergeAtTick: clockTick,
+    });
+
+    const span1x = aligned1x.secondaryAlignedSpan![1] - aligned1x.secondaryAlignedSpan![0];
+    const span3x = aligned3x.secondaryAlignedSpan![1] - aligned3x.secondaryAlignedSpan![0];
+    const spanHalf = alignedHalf.secondaryAlignedSpan![1] - alignedHalf.secondaryAlignedSpan![0];
+
+    expect(aligned3x.effectiveTimeRate).toBe(3);
+    expect(alignedHalf.effectiveTimeRate).toBe(0.5);
+    expect(Math.abs(span3x - span1x / 3)).toBeLessThanOrEqual(2);
+    expect(Math.abs(spanHalf - span1x * 2)).toBeLessThanOrEqual(2);
+    expect(aligned3x.overlapSecondaryEvents).toBeGreaterThan(aligned1x.overlapSecondaryEvents);
+    expect(aligned1x.overlapSecondaryEvents).toBeGreaterThan(alignedHalf.overlapSecondaryEvents);
+    expect(aligned3x.overlapSecondaryEvents).toBe(13);
+
+    // 4. Exact formula parity between computeDualTrackAlignmentPreview and weaveWorldPacks under bridge_portal 3x!
+    const woven3x = weaveWorldPacks(
+      [
+        { isPrimary: true, pack: primaryPack, label: '现代主世界' },
+        {
+          worldKey: 'ancient',
+          isPrimary: false,
+          pack: secondaryPack,
+          label: '古纪副世界',
+          calendarAlign: { mode: 'anchor_tick', anchorPrimaryTick, anchorSecondaryTick },
+          timeRate: 3,
+        },
+      ],
+      [
+        {
+          id: 'link_parity_3x',
+          kind: 'bridge_portal',
+          fromWorldKey: 'main',
+          toWorldKey: 'ancient',
+          timing: 'present',
+          atTick: clockTick,
+        },
+      ],
+    );
+    expect(woven3x.ok).toBe(true);
+    const wovenSecTicks = woven3x.loaded!.timeIndex
+      .filter((t) => worldKeyOfId(t.id, woven3x.config) === 'ancient')
+      .map((t) => t.lo)
+      .sort((a, b) => a - b);
+    expect([wovenSecTicks[0], wovenSecTicks[wovenSecTicks.length - 1]]).toEqual(aligned3x.secondaryAlignedSpan);
+
+    // 5. 0-event sandbox secondary stays cleanly empty without NaN/crash
+    const emptySecondary = makeCustomTimelinePack({
+      packId: 'preview-empty-sandbox',
+      title: '空沙盒副世界',
+      originLabel: '2020-01-01',
+      endDay: 30,
+      events: [],
+    });
+    const sbPreview = computeDualTrackAlignmentPreview(
+      pLoaded,
+      validatePackText(JSON.stringify(emptySecondary)).loaded!,
+      { mode: 'same_origin', topology: 'bridge_portal', timeRate: 2, binCount: 24 },
+    );
+    expect(sbPreview.binCount).toBe(24);
+    expect(sbPreview.secondaryCount).toBe(0);
+    expect(sbPreview.secondaryAlignedSpan).toBeNull();
+    expect(sbPreview.overlapU).toBeNull();
+    expect(sbPreview.overlapPrimaryEvents).toBe(0);
+    expect(sbPreview.overlapSecondaryEvents).toBe(0);
+    expect(sbPreview.secondaryBins).toEqual(new Array(24).fill(0));
+  });
+
+  it('computeDualTrackAlignmentPreview focus_mainline strips 2000-year ancient outliers so mainlines fill >=50% width, populates per-bin event samples with original calendar dates, and supports zoom override', () => {
+    // Primary: origin 0001-01-01, ancient outlier at day 10 (AD 0001) + dense mainline in 2019-05..2021-01 (~day 737180..737800)
+    const primaryDays = [10, 737180, 737260, 737340, 737420, 737500, 737580, 737669, 737800];
+    const primaryPack = makeCustomTimelinePack({
+      packId: 'preview-2000yr-primary',
+      title: '双千年主世界',
+      originLabel: '0001-01-01',
+      endDay: 737850,
+      events: primaryDays.map((d, i) => ({
+        id: `p2k_ev_${i}`,
+        title: i === 0 ? '公元元年远古石碑' : `现代主线事件 #${i}`,
+        day: d,
+        classification: i === 4 ? 'HARD' : 'SOFT',
+        entityIds: ['hero', 'envoy'],
+      })),
+    });
+
+    // Secondary: origin 1038-01-01, ancient outlier at day 10 + dense mainline in 1096-12..1101-12 (days 21520..23345)
+    const secondaryDays = [10, 21520, 21820, 22120, 22420, 22720, 23020, 23345];
+    const secondaryPack = makeCustomTimelinePack({
+      packId: 'preview-2000yr-secondary',
+      title: '古纪城邦副世界',
+      originLabel: '1038-01-01',
+      endDay: 23400,
+      events: secondaryDays.map((d, i) => ({
+        id: `s2k_ev_${i}`,
+        title: i === 0 ? '千年前城邦奠基' : `城邦正篇事件 #${i}`,
+        day: d,
+        classification: i === 2 ? 'HARD' : 'SOFT',
+        entityIds: ['hero', 'envoy'],
+      })),
+    });
+
+    const pLoaded = validatePackText(JSON.stringify(primaryPack)).loaded!;
+    const sLoaded = validatePackText(JSON.stringify(secondaryPack)).loaded!;
+    const pSpan = summarizeWorldTimeSpan(pLoaded);
+    const sSpan = summarizeWorldTimeSpan(sLoaded);
+    const clockTick = tick(737669, 9);
+
+    // 1. Default viewMode = 'focus_mainline' with 64 bins: strips AD 0001 & 1038 ancient outliers!
+    const focused = computeDualTrackAlignmentPreview(pLoaded, sLoaded, {
+      mode: 'anchor_tick',
+      anchorPrimaryTick: pSpan.denseStart!,
+      anchorSecondaryTick: sSpan.denseStart!,
+      topology: 'full_merge',
+      primaryClockTick: clockTick,
+      mergeAtTick: clockTick,
+      binCount: 64,
+    });
+    expect(focused.viewMode).toBe('focus_mainline');
+    expect(focused.binCount).toBe(64);
+    expect(focused.bins).toHaveLength(64);
+    expect(focused.outOfViewPrimaryCount).toBe(1);
+    expect(focused.outOfViewSecondaryCount).toBe(1);
+    expect(focused.primaryDenseU).not.toBeNull();
+    expect(focused.secondaryDenseAlignedU).not.toBeNull();
+    // Mainlines occupy a generous readable width (not squished to 1% on the far right!)
+    const unionMainSpanU =
+      Math.max(focused.primaryDenseU![1], focused.secondaryDenseAlignedU![1])
+      - Math.min(focused.primaryDenseU![0], focused.secondaryDenseAlignedU![0]);
+    expect(unionMainSpanU).toBeGreaterThanOrEqual(0.5);
+    expect(focused.secondaryDenseAlignedU![1] - focused.secondaryDenseAlignedU![0]).toBeGreaterThanOrEqual(0.5);
+    expect(focused.overlapPrimaryEvents).toBeGreaterThan(0);
+    expect(focused.overlapSecondaryEvents).toBeGreaterThan(0);
+
+    // Per-bin samples carry representative titles (<=3) and each world's own calendar dates
+    const populatedPrimaryBins = focused.bins.filter((b) => b.primaryCount > 0);
+    const populatedSecondaryBins = focused.bins.filter((b) => b.secondaryCount > 0);
+    expect(populatedPrimaryBins.length).toBeGreaterThanOrEqual(4);
+    expect(populatedSecondaryBins.length).toBeGreaterThanOrEqual(4);
+    for (const b of populatedPrimaryBins) {
+      expect(b.primarySamples.length).toBeGreaterThan(0);
+      expect(b.primarySamples.length).toBeLessThanOrEqual(3);
+      expect(b.primarySamples[0].title).toContain('现代主线事件');
+      expect(b.primarySamples[0].origTick).toBeGreaterThanOrEqual(tick(737180, 0));
+      expect(b.primarySamples[0].alignedTick).toBe(b.primarySamples[0].origTick);
+    }
+    for (const b of populatedSecondaryBins) {
+      expect(b.secondarySamples.length).toBeGreaterThan(0);
+      expect(b.secondarySamples.length).toBeLessThanOrEqual(3);
+      expect(b.secondarySamples[0].title).toContain('城邦正篇事件');
+      expect(b.secondarySamples[0].origTick).toBeGreaterThanOrEqual(tick(21520, 0));
+      expect(b.secondarySamples[0].origTick).toBeLessThanOrEqual(tick(23400, 0));
+      expect(b.secondarySamples[0].alignedTick).toBeGreaterThanOrEqual(tick(737180, 0));
+      expect(Number.isFinite(b.secondaryOrigMidTick)).toBe(true);
+    }
+
+    // 2. Switching to viewMode = 'full_span' reveals all ancient outliers (0 out-of-view) and shows why focus_mainline was needed
+    const full = computeDualTrackAlignmentPreview(pLoaded, sLoaded, {
+      mode: 'anchor_tick',
+      anchorPrimaryTick: pSpan.denseStart!,
+      anchorSecondaryTick: sSpan.denseStart!,
+      topology: 'full_merge',
+      primaryClockTick: clockTick,
+      mergeAtTick: clockTick,
+      binCount: 64,
+      viewMode: 'full_span',
+    });
+    expect(full.viewMode).toBe('full_span');
+    expect(full.outOfViewPrimaryCount).toBe(0);
+    expect(full.outOfViewSecondaryCount).toBe(0);
+    expect(full.primaryDenseU![1] - full.primaryDenseU![0]).toBeLessThan(0.05);
+
+    // 3. Explicit viewMinTick/viewMaxTick zoom override narrows viewport cleanly around overlap
+    const zLo = pSpan.denseStart!;
+    const zHi = pSpan.denseEnd!;
+    const zoomed = computeDualTrackAlignmentPreview(pLoaded, sLoaded, {
+      mode: 'anchor_tick',
+      anchorPrimaryTick: pSpan.denseStart!,
+      anchorSecondaryTick: sSpan.denseStart!,
+      topology: 'full_merge',
+      binCount: 64,
+      viewMode: 'focus_mainline',
+      viewMinTick: zLo,
+      viewMaxTick: zHi,
+    });
+    expect(zoomed.minTick).toBe(zLo);
+    expect(zoomed.maxTick).toBe(zHi);
+    expect(zoomed.bins.some((b) => b.primaryCount > 0 && b.secondaryCount > 0)).toBe(true);
   });
 });

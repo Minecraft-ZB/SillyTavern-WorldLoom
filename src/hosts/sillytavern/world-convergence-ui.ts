@@ -6,8 +6,11 @@ import {
   DEFAULT_WORLD_COLORS,
   MAX_CONVERGENCE_WORLDS,
   computeCalendarOffsetMinutes,
+  computeDualTrackAlignmentPreview,
+  computeEffectiveTimeRate,
   demoteTopLayer,
   detectCrossEraMismatch,
+  extractWorldEraClusters,
   formatTick,
   getLang,
   normalizeWorldKey,
@@ -29,14 +32,19 @@ import {
   type ConvergenceLink,
   type ConvergenceLinkKind,
   type ConvergenceTiming,
+  type ConvergenceTopology,
   type ConvergenceWorld,
+  type DualTrackBinDetail,
+  type DualTrackPreview,
+  type DualTrackViewMode,
   type EraMismatchAssessment,
   type LintIssue,
   type LoadedPack,
   type WeaveResult,
   type WeaveWorldInput,
+  type WorldEraCluster,
   type WorldTimeSpanSummary,
-} from '../../core';
+} from '../../core/index';
 import {
   exportMotherPackFilename,
   getMotherPack,
@@ -82,7 +90,8 @@ interface SecondaryDraft {
   worldKey: string;
   label: string;
   colorHex: string;
-  linkKind: ConvergenceLinkKind;
+  linkKind: ConvergenceTopology;
+  timeRate: number;
   timing: ConvergenceTiming;
   atInput: string;
   alignMode: CalendarAlignMode;
@@ -91,6 +100,7 @@ interface SecondaryDraft {
   anchorSubInput: string;
   anchorMainTouched?: boolean;
   anchorSubTouched?: boolean;
+  selectedEraClusterId?: string;
   linkTitle: string;
   linkDescription: string;
   omenEnabled: boolean;
@@ -99,6 +109,9 @@ interface SecondaryDraft {
   splitAtInput: string;
   advOpen: boolean;
   expanded: boolean;
+  dtViewMode?: DualTrackViewMode;
+  dtViewMinTick?: number | null;
+  dtViewMaxTick?: number | null;
 }
 
 interface PreviewSnapshot {
@@ -241,6 +254,37 @@ function formatEraGapPlain(assessment: EraMismatchAssessment): string {
     return isEn() ? `${assessment.gapYears} years` : `${assessment.gapYears} 年`;
   }
   return isEn() ? `${assessment.gapDays} days` : `${assessment.gapDays} 天`;
+}
+
+function formatEraClusterRange(startTick: number, endTick: number, origin: OriginDate | null): string {
+  if (origin) {
+    const a = formatSpanEndpoint(startTick, origin, true);
+    const b = formatSpanEndpoint(endTick, origin, true);
+    return a === b ? a : `${a} ～ ${b}`;
+  }
+  const a = formatSpanEndpoint(startTick, null);
+  const b = formatSpanEndpoint(endTick, null);
+  return a === b ? a : `${a} ～ ${b}`;
+}
+
+function truncateEraTitle(title: string, maxChars = 28): string {
+  const clean = String(title ?? '').trim();
+  const chars = Array.from(clean);
+  if (chars.length <= maxChars) return clean;
+  return `${chars.slice(0, Math.max(1, maxChars - 1)).join('')}…`;
+}
+
+function formatDualTrackTickLabel(tick: number, spanMinutes: number, origin: OriginDate | null): string {
+  if (origin) {
+    const spanDays = Math.abs(spanMinutes) / MINUTES_PER_DAY;
+    return formatSpanEndpoint(tick, origin, spanDays >= 90);
+  }
+  return formatSpanEndpoint(tick, null);
+}
+
+function formatTimeRateBadge(rate: number): string {
+  const clean = Number.isInteger(rate) ? String(rate) : String(Math.round(rate * 100) / 100);
+  return `${clean}×`;
 }
 
 function formatTickReadable(tick: number, origin: OriginDate | null): string {
@@ -531,12 +575,22 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
   let cleaned = false;
   const origRemove = backdrop.remove.bind(backdrop);
 
+  let onWindowDtMove: ((ev: PointerEvent) => void) | null = null;
+  let onWindowDtEnd: ((ev: PointerEvent) => void) | null = null;
+  let cancelActiveDtDrag: (() => void) | null = null;
+
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
     if (previewTimer) {
       clearTimeout(previewTimer);
       previewTimer = null;
+    }
+    cancelActiveDtDrag?.();
+    if (onWindowDtMove) window.removeEventListener('pointermove', onWindowDtMove);
+    if (onWindowDtEnd) {
+      window.removeEventListener('pointerup', onWindowDtEnd);
+      window.removeEventListener('pointercancel', onWindowDtEnd);
     }
     document.removeEventListener('keydown', onKeyDown);
     if (activeCloseFn === closeModal) activeCloseFn = null;
@@ -1286,6 +1340,11 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     const meta = motherPacks.find((m) => m.id === s.motherId);
     const displayTitle = s.label.trim() || meta?.title || tr(`副世界 ${idx + 1}`, `Secondary world ${idx + 1}`);
     const slotPrefix = tr(`副世界 ${idx + 1}`, `Secondary ${idx + 1}`);
+    const isRateLocked = s.linkKind === 'full_merge';
+    if (isRateLocked && s.timeRate !== 1) {
+      s.timeRate = 1;
+    }
+    const effectiveRate = computeEffectiveTimeRate(s.linkKind, s.timeRate);
     const headerHtml = `<div class="m27-sub-header">
         <button type="button" class="m27-sub-summary" data-m26-act="toggle-sub" data-slot="${esc(s.slotId)}" aria-expanded="${s.expanded}" title="${esc(s.expanded ? tr('点击折叠配置', 'Collapse settings') : t('m27_secondaryCollapseHint'))}">
           <span class="m27-sub-chevron" aria-hidden="true">${s.expanded ? '▾' : '▸'}</span>
@@ -1295,6 +1354,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
             <span class="m27-sub-chip is-kind">${esc(linkKindSummary(s.linkKind))}</span>
             <span class="m27-sub-chip">${esc(timingSummary(s.timing))}</span>
             <span class="m27-sub-chip" data-slot-align-chip="${esc(s.slotId)}">${esc(alignSummary(s))}</span>
+            <span class="m27-sub-chip" data-slot-rate-chip="${esc(s.slotId)}"${effectiveRate === 1 ? ' hidden' : ''}>${esc(formatTimeRateBadge(effectiveRate))}</span>
           </span>
           <span class="m27-sub-hint">${esc(s.expanded ? tr('收起', 'Collapse') : t('m27_secondaryCollapseHint'))}</span>
         </button>
@@ -1325,9 +1385,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       : null;
 
     if (primaryPack && subLoaded) {
-      const spec = buildAlignSpec(s, primaryOrigin, subOrigin);
-      const offsetMin = computeCalendarOffsetMinutes(primaryPack, subLoaded.pack, spec);
-      alignReadout = formatOffsetPlain(offsetMin);
+      alignReadout = formatAlignReadout(primaryPack, subLoaded.pack, s, primaryOrigin, subOrigin);
     }
 
     const renderSpanBox = (
@@ -1454,25 +1512,63 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       { mode: 'anchor_tick', title: t('m26_align_anchor_tick'), desc: t('m26_align_anchor_tickDesc') },
     ];
 
+    const eraClusters: WorldEraCluster[] = s.alignMode === 'anchor_tick' && subLoaded
+      ? extractWorldEraClusters(subLoaded, { maxClusters: 8 })
+      : [];
+    const eraClusterHtml = eraClusters.length > 0
+      ? `<div class="m27-era-cluster-row">
+          <label for="m27-era-cluster-${esc(s.slotId)}">${esc(t('m27_eraClusterSelect'))}</label>
+          <select id="m27-era-cluster-${esc(s.slotId)}" class="m26-select m27-era-cluster-select" data-m26-act="pick-era-cluster" data-m26-idx="${idx}" data-slot="${esc(s.slotId)}">
+            <option value="">${esc(t('m27_eraClusterPlaceholder'))}</option>
+            ${eraClusters.map((c) => {
+              const rangeText = formatEraClusterRange(c.startTick, c.endTick, subOrigin);
+              const countText = tf('m27_eraClusterEventsCount', { n: c.eventCount });
+              const fullTitle = c.repEventTitle || tr('代表事件', 'Landmark event');
+              const shortTitle = truncateEraTitle(fullTitle, 28);
+              const labelText = `${rangeText} · ${countText} · ${shortTitle}`;
+              const fullLabel = `${rangeText} · ${countText} · ${fullTitle}`;
+              const isSel = s.selectedEraClusterId === c.id;
+              return `<option value="${esc(c.id)}" data-rep-tick="${esc(String(c.repEventTick))}" title="${esc(fullLabel)}"${isSel ? ' selected' : ''}>${esc(labelText)}</option>`;
+            }).join('')}
+          </select>
+        </div>`
+      : '';
+
     const alignExtraHtml = s.alignMode === 'day_offset'
       ? `<label class="m26-field m26-align-extra">
           <span>${esc(t('m26_alignDayOffsetInput'))}</span>
           <input type="number" class="m26-input" step="1" data-slot="${esc(s.slotId)}" data-sub-field="dayOffset" value="${esc(String(s.dayOffset))}">
         </label>`
       : s.alignMode === 'anchor_tick'
-        ? `<div class="m26-grid-2 m26-align-extra">
-            <div class="m26-field">
-              <label for="m26-anc-main-${esc(s.slotId)}">${esc(t('m26_alignMainAnchor'))}</label>
-              <input id="m26-anc-main-${esc(s.slotId)}" type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="anchorMainInput" value="${esc(s.anchorMainInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
-              ${mainQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="main">${mainQuickBtns}</div>` : ''}
+        ? `<div class="m26-align-extra">
+            <div class="m26-grid-2">
+              <div class="m26-field">
+                <label for="m26-anc-main-${esc(s.slotId)}">${esc(t('m26_alignMainAnchor'))}</label>
+                <input id="m26-anc-main-${esc(s.slotId)}" type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="anchorMainInput" value="${esc(s.anchorMainInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
+                ${mainQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="main">${mainQuickBtns}</div>` : ''}
+              </div>
+              <div class="m26-field">
+                <label for="m26-anc-sub-${esc(s.slotId)}">${esc(t('m26_alignSubAnchor'))}</label>
+                <input id="m26-anc-sub-${esc(s.slotId)}" type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="anchorSubInput" value="${esc(s.anchorSubInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
+                ${subQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="sub">${subQuickBtns}</div>` : ''}
+              </div>
             </div>
-            <div class="m26-field">
-              <label for="m26-anc-sub-${esc(s.slotId)}">${esc(t('m26_alignSubAnchor'))}</label>
-              <input id="m26-anc-sub-${esc(s.slotId)}" type="text" class="m26-input" data-slot="${esc(s.slotId)}" data-sub-field="anchorSubInput" value="${esc(s.anchorSubInput)}" placeholder="${esc(t('m26_convergeAtPlaceholder'))}">
-              ${subQuickBtns ? `<div class="m27-anchor-quick" data-anchor-quick="sub">${subQuickBtns}</div>` : ''}
-            </div>
+            ${eraClusterHtml}
           </div>`
         : '';
+
+    const rateRowHtml = `<div class="m27-rate-row${isRateLocked ? ' is-locked' : ''}" data-m27-rate-row="${esc(s.slotId)}">
+      <div class="m26-field m27-rate-field">
+        <label for="m27-rate-${esc(s.slotId)}">${esc(t('m26_timeRateLabel'))}</label>
+        <div class="m27-rate-control">
+          <input id="m27-rate-${esc(s.slotId)}" type="number" class="m26-input m27-rate-input" min="0.1" max="10" step="0.1" data-slot="${esc(s.slotId)}" data-sub-field="timeRate" value="${esc(String(effectiveRate))}"${isRateLocked ? ' disabled' : ''}>
+          <span class="m27-rate-unit" aria-hidden="true">×</span>
+        </div>
+      </div>
+      ${isRateLocked ? `<div class="m27-rate-locked-note">${esc(t('m27_fullMergeRateLocked'))}</div>` : ''}
+    </div>`;
+
+    const dualTrackHtml = renderDualTrackHtml(s, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
 
     const metaLineHtml = meta
       ? `<p class="m27-sub-meta">v${esc(meta.version)} · ${meta.eventCount} ${esc(tr('事件', 'events'))} · ${meta.entityCount} ${esc(tr('条目', 'entries'))}${meta.coverageLabel ? ` · ${esc(meta.coverageLabel)}` : ''}</p>`
@@ -1533,7 +1629,9 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           </div>
           ${eraWarnHtml}
           ${alignExtraHtml}
-          ${alignReadout ? `<div class="m26-field-readout" data-align-readout="${esc(s.slotId)}">${esc(alignReadout)}</div>` : ''}
+          ${rateRowHtml}
+          <div class="m26-field-readout" data-align-readout="${esc(s.slotId)}"${alignReadout ? '' : ' hidden'}>${esc(alignReadout)}</div>
+          <div class="m27-dual-track-slot" data-m27-dt-slot="${esc(s.slotId)}">${dualTrackHtml}</div>
         </div>
 
         <details class="m26-adv" data-slot-adv="${esc(s.slotId)}"${s.advOpen ? ' open' : ''}>
@@ -1590,6 +1688,312 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       };
     }
     return { mode: 'same_origin' };
+  }
+
+  function formatAlignReadout(
+    primaryPack: CanonPack,
+    subPack: CanonPack,
+    draft: SecondaryDraft,
+    primaryOrigin: OriginDate | null,
+    subOrigin: OriginDate | null,
+  ): string {
+    const spec = buildAlignSpec(draft, primaryOrigin, subOrigin);
+    const offsetMin = computeCalendarOffsetMinutes(primaryPack, subPack, spec);
+    const base = formatOffsetPlain(offsetMin);
+    const effRate = computeEffectiveTimeRate(draft.linkKind, draft.timeRate);
+    if (effRate !== 1) {
+      return `${base} · ${tr(`平行流速 ${formatTimeRateBadge(effRate)}`, `Time rate ${formatTimeRateBadge(effRate)}`)}`;
+    }
+    return base;
+  }
+
+  const DUAL_TRACK_BINS = 64;
+  interface DualTrackSnapshot {
+    dt: DualTrackPreview;
+    primaryOrigin: OriginDate | null;
+    subOrigin: OriginDate | null;
+  }
+  const dualTrackSnapshots = new Map<string, DualTrackSnapshot>();
+
+  interface DualTrackDragSession {
+    kind: 'shift' | 'rate';
+    slotId: string;
+    pointerId: number;
+    svg: SVGSVGElement;
+    rectLeft: number;
+    rectWidth: number;
+    startClientX: number;
+    lastClientX: number;
+    moved: boolean;
+    frozenMinTick: number;
+    frozenMaxTick: number;
+    startOffsetMin: number;
+    startRate: number;
+    startPivot: number;
+    startAlignMode: CalendarAlignMode;
+    promotedFromSameOrigin: boolean;
+    startAnchorMainTick: number;
+    startAnchorSubTick: number;
+    origSubRightSpan: number;
+    rafId: number | null;
+  }
+  let activeDtDrag: DualTrackDragSession | null = null;
+
+  function formatDualTrackHoverDate(tick: number, origin: OriginDate | null): string {
+    if (origin) {
+      const s = formatTick(tick, origin).replace(/ \(D-?\d+\)$/, '');
+      return s.split(' ')[0] || s;
+    }
+    const day = Math.floor(tick / MINUTES_PER_DAY);
+    return isEn() ? `D${day}` : `第 ${day} 天`;
+  }
+
+  function formatDualTrackBinSideText(
+    sideLabel: string,
+    dateStr: string,
+    count: number,
+    samples: DualTrackBinDetail['primarySamples'],
+  ): string {
+    if (count <= 0 || samples.length === 0) {
+      return `${sideLabel} ${dateStr}：${tr('无预设事件', 'No preset events')}`;
+    }
+    const maxTitles = count > 2 ? 2 : samples.length;
+    const titles = samples
+      .slice(0, maxTitles)
+      .map((item) => truncateEraTitle(item.title, 14))
+      .join(isEn() ? ', ' : '、');
+    if (count > maxTitles) {
+      return isEn()
+        ? `${sideLabel} ${dateStr}: ${titles} (+${count - maxTitles} more, ${count} total)`
+        : `${sideLabel} ${dateStr}：${titles} 等 ${count} 条`;
+    }
+    return isEn()
+      ? `${sideLabel} ${dateStr}: ${titles}`
+      : `${sideLabel} ${dateStr}：${titles}`;
+  }
+
+  function computeDualTrackForDraft(
+    draft: SecondaryDraft,
+    primaryLoaded: LoadedPack,
+    subLoaded: LoadedPack,
+    primaryOrigin: OriginDate | null,
+    subOrigin: OriginDate | null,
+    overrideView?: { minTick: number; maxTick: number },
+  ): DualTrackPreview {
+    const spec = buildAlignSpec(draft, primaryOrigin, subOrigin);
+    const mergeAtTick = parseFlexibleTickInput(draft.atInput, primaryOrigin);
+    const primaryClockTick = forgeMode === 'midgame' ? curInfo.nowTick : undefined;
+    const primaryWorldKey =
+      forgeMode === 'midgame' && curInfo.existingConv && curInfo.existingConv.worlds.length > 1
+        ? (curInfo.existingConv.worlds.find((w) => w.isPrimary)?.worldKey || 'main')
+        : undefined;
+    const topology: ConvergenceTopology = draft.linkKind;
+    const effectiveRate = computeEffectiveTimeRate(topology, draft.timeRate);
+    const viewMode: DualTrackViewMode = draft.dtViewMode === 'full_span' ? 'full_span' : 'focus_mainline';
+    const hasCustomView =
+      !overrideView
+      && typeof draft.dtViewMinTick === 'number'
+      && typeof draft.dtViewMaxTick === 'number'
+      && Number.isFinite(draft.dtViewMinTick)
+      && Number.isFinite(draft.dtViewMaxTick)
+      && draft.dtViewMaxTick > draft.dtViewMinTick;
+
+    return computeDualTrackAlignmentPreview(primaryLoaded, subLoaded, {
+      mode: spec.mode,
+      ...(spec.anchorPrimaryTick !== undefined ? { anchorPrimaryTick: spec.anchorPrimaryTick } : {}),
+      ...(spec.anchorSecondaryTick !== undefined ? { anchorSecondaryTick: spec.anchorSecondaryTick } : {}),
+      ...(spec.dayOffset !== undefined ? { dayOffset: spec.dayOffset } : {}),
+      topology,
+      timeRate: effectiveRate,
+      ...(mergeAtTick !== null ? { mergeAtTick } : {}),
+      ...(primaryClockTick !== undefined ? { primaryClockTick } : {}),
+      ...(primaryWorldKey ? { primaryWorldKey, convergence: curInfo.existingConv } : {}),
+      binCount: DUAL_TRACK_BINS,
+      viewMode,
+      ...(overrideView
+        ? { viewMinTick: overrideView.minTick, viewMaxTick: overrideView.maxTick }
+        : hasCustomView
+          ? { viewMinTick: draft.dtViewMinTick!, viewMaxTick: draft.dtViewMaxTick! }
+          : {}),
+    });
+  }
+
+  function renderDualTrackSvgInner(draft: SecondaryDraft, dt: DualTrackPreview): string {
+    const W = 480;
+    const step = W / dt.binCount;
+    const barW = Math.max(2, step - 1.5);
+    const padX = (step - barW) / 2;
+    const maxBarH = 29;
+    const upperBaseY = 38;
+    const lowerBaseY = 46;
+
+    let overlapRect = '';
+    if (dt.overlapU) {
+      const ox = Math.max(0, Math.min(W - 2, dt.overlapU[0] * W));
+      const ow = Math.max(2, Math.min(W - ox, (dt.overlapU[1] - dt.overlapU[0]) * W));
+      overlapRect = `<rect class="m27-dt-overlap" x="${ox.toFixed(2)}" y="2" width="${ow.toFixed(2)}" height="80" rx="2" />`;
+    }
+
+    const primaryBars = dt.primaryBins.map((v, i) => {
+      const h = v > 0 ? Math.max(2, v * maxBarH) : 0;
+      const x = i * step + padX;
+      const y = upperBaseY - h;
+      return `<rect class="m27-dt-bar-primary" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="1" data-bin="${i}" />`;
+    }).join('');
+
+    const secondaryBars = dt.secondaryBins.map((v, i) => {
+      const h = v > 0 ? Math.max(2, v * maxBarH) : 0;
+      const x = i * step + padX;
+      return `<rect class="m27-dt-bar-secondary" x="${x.toFixed(2)}" y="${lowerBaseY}" width="${barW.toFixed(2)}" height="${h.toFixed(2)}" rx="1" data-bin="${i}" />`;
+    }).join('');
+
+    const clampMarkerX = (u: number): string => Math.max(1.5, Math.min(W - 1.5, u * W)).toFixed(2);
+    const clockLine = dt.clockU !== null
+      ? `<line class="m27-dt-clock" x1="${clampMarkerX(dt.clockU)}" y1="2" x2="${clampMarkerX(dt.clockU)}" y2="82" vector-effect="non-scaling-stroke" />`
+      : '';
+    const mergeLine = dt.mergeU !== null
+      ? `<line class="m27-dt-merge" x1="${clampMarkerX(dt.mergeU)}" y1="2" x2="${clampMarkerX(dt.mergeU)}" y2="82" vector-effect="non-scaling-stroke" />`
+      : '';
+
+    // P1: Parallel-world right-edge rate stretch handle ONLY for bridge_portal / high_tier_leak (NEVER full_merge!)
+    let rateHandleSvg = '';
+    if (draft.linkKind !== 'full_merge' && dt.secondaryCount > 0) {
+      const span = Math.max(1, dt.maxTick - dt.minTick);
+      const subRightTick = dt.secondaryDenseAlignedSpan?.[1] ?? dt.secondaryAlignedSpan?.[1] ?? null;
+      if (subRightTick !== null) {
+        const rawU = (subRightTick - dt.minTick) / span;
+        const clampedU = Math.max(0.05, Math.min(0.975, rawU));
+        const hx = clampedU * W;
+        const gripX = Math.max(4, Math.min(W - 10, hx - 3.5));
+        const hitX = Math.max(0, Math.min(W - 18, hx - 9));
+        rateHandleSvg = `<g class="m27-dt-rate-handle" data-dt-drag="rate" data-slot="${esc(draft.slotId)}" role="slider" aria-label="${esc(t('m27_dtRateHandleTip'))}" aria-valuemin="0.1" aria-valuemax="10" aria-valuenow="${esc(String(dt.effectiveTimeRate))}">
+          <title>${esc(t('m27_dtRateHandleTip'))}</title>
+          <rect class="m27-dt-rate-hit" x="${hitX.toFixed(2)}" y="44" width="18" height="38" rx="3" />
+          <rect class="m27-dt-rate-grip" x="${gripX.toFixed(2)}" y="48" width="7" height="30" rx="3" />
+          <line class="m27-dt-rate-bar" x1="${(gripX + 2.4).toFixed(2)}" y1="56" x2="${(gripX + 2.4).toFixed(2)}" y2="70" vector-effect="non-scaling-stroke" />
+          <line class="m27-dt-rate-bar" x1="${(gripX + 4.6).toFixed(2)}" y1="56" x2="${(gripX + 4.6).toFixed(2)}" y2="70" vector-effect="non-scaling-stroke" />
+        </g>`;
+      }
+    }
+
+    return `<rect class="m27-dt-lane-bg is-primary" x="0" y="4" width="480" height="34" rx="3" />
+      <rect class="m27-dt-lane-bg is-secondary" x="0" y="46" width="480" height="34" rx="3" />
+      <line class="m27-dt-midline" x1="0" y1="42" x2="480" y2="42" vector-effect="non-scaling-stroke" />
+      ${overlapRect}
+      ${primaryBars}
+      ${secondaryBars}
+      ${clockLine}
+      ${mergeLine}
+      <rect class="m27-dt-hover-col" data-dt-hover-col x="0" y="2" width="${step.toFixed(2)}" height="80" hidden />
+      <line class="m27-dt-crosshair" data-dt-crosshair x1="0" y1="2" x2="0" y2="82" vector-effect="non-scaling-stroke" hidden />
+      <rect class="m27-dt-sub-drag" data-dt-drag="shift" data-slot="${esc(draft.slotId)}" x="0" y="42" width="480" height="42" />
+      ${rateHandleSvg}`;
+  }
+
+  function renderDualTrackSummaryHtml(dt: DualTrackPreview): string {
+    if (dt.overlapPrimaryEvents > 0 || dt.overlapSecondaryEvents > 0) {
+      return `<div class="m27-dt-summary is-good">${esc(tf('m27_dualTrackOverlap', {
+        p: dt.overlapPrimaryEvents,
+        s: dt.overlapSecondaryEvents,
+      }))}</div>`;
+    }
+    if (dt.primaryCount > 0 && dt.secondaryCount > 0) {
+      return `<div class="m27-dt-summary is-warn" role="status">${esc(t('m27_dualTrackNoOverlap'))}</div>`;
+    }
+    return `<div class="m27-dt-summary is-muted">${esc(tr(
+      '其中至少一方为无预设年表的沙盒世界，交汇后将按自由剧情自然演进。',
+      'At least one world is an open sandbox without a preset chronology; events will unfold naturally after convergence.',
+    ))}</div>`;
+  }
+
+  function dualTrackIdleHint(draft: SecondaryDraft): string {
+    return draft.linkKind !== 'full_merge' ? t('m27_dtIdleHintRate') : t('m27_dtIdleHint');
+  }
+
+  function renderDualTrackHtml(
+    draft: SecondaryDraft,
+    primaryLoaded: LoadedPack | null,
+    subLoaded: LoadedPack | null,
+    primaryOrigin: OriginDate | null,
+    subOrigin: OriginDate | null,
+  ): string {
+    if (!primaryLoaded || !subLoaded) {
+      dualTrackSnapshots.delete(draft.slotId);
+      return '';
+    }
+    const dt = computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
+    dualTrackSnapshots.set(draft.slotId, { dt, primaryOrigin, subOrigin });
+
+    const viewMode: DualTrackViewMode = dt.viewMode;
+    const baseSpan = Math.max(1, viewMode === 'focus_mainline' ? (dt.focusMaxTick - dt.focusMinTick) : (dt.fullMaxTick - dt.fullMinTick));
+    const curSpan = Math.max(1, dt.maxTick - dt.minTick);
+    const hasCustomZoom =
+      typeof draft.dtViewMinTick === 'number'
+      && typeof draft.dtViewMaxTick === 'number'
+      && Number.isFinite(draft.dtViewMinTick)
+      && Number.isFinite(draft.dtViewMaxTick)
+      && draft.dtViewMaxTick > draft.dtViewMinTick;
+    const zoomRatio = baseSpan / curSpan;
+    const zoomLabel = hasCustomZoom && Math.abs(zoomRatio - 1) >= 0.08
+      ? `${zoomRatio >= 10 ? Math.round(zoomRatio) : Math.round(zoomRatio * 10) / 10}× ${t('m27_dtZoomReset')}`
+      : t('m27_dtZoomReset');
+
+    const spanMinutes = dt.maxTick - dt.minTick;
+    const midTick = Math.round((dt.minTick + dt.maxTick) / 2);
+    const leftLabel = formatDualTrackTickLabel(dt.minTick, spanMinutes, primaryOrigin);
+    const midLabel = formatDualTrackTickLabel(midTick, spanMinutes, primaryOrigin);
+    const rightLabel = formatDualTrackTickLabel(dt.maxTick, spanMinutes, primaryOrigin);
+
+    const legendItems = [
+      `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-primary" aria-hidden="true"></i>${esc(t('m27_dualTrackPrimary'))}</span>`,
+      `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-secondary" aria-hidden="true"></i>${esc(t('m27_dualTrackSecondary'))}</span>`,
+      dt.clockU !== null
+        ? `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-clock" aria-hidden="true"></i>${esc(t('m27_dualTrackClock'))}</span>`
+        : '',
+      dt.mergeU !== null
+        ? `<span class="m27-dt-legend-item"><i class="m27-dt-swatch is-merge" aria-hidden="true"></i>${esc(t('m27_dualTrackMerge'))}</span>`
+        : '',
+      dt.effectiveTimeRate !== 1
+        ? `<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc(draft.slotId)}">${esc(formatTimeRateBadge(dt.effectiveTimeRate))}</span>`
+        : `<span class="m27-dt-rate-tag" data-m27-dt-rate-tag="${esc(draft.slotId)}" hidden>1×</span>`,
+    ].filter(Boolean).join('');
+
+    const outOfViewHtml =
+      viewMode === 'focus_mainline' && (dt.outOfViewPrimaryCount > 0 || dt.outOfViewSecondaryCount > 0)
+        ? `<div class="m27-dt-outlier-note">${esc(tf('m27_dtOutOfViewNote', { p: dt.outOfViewPrimaryCount, s: dt.outOfViewSecondaryCount }))}</div>`
+        : '';
+
+    const primarySpanPct = dt.primaryDenseU ? Math.round((dt.primaryDenseU[1] - dt.primaryDenseU[0]) * 100) : 0;
+    const secondarySpanPct = dt.secondaryDenseAlignedU ? Math.round((dt.secondaryDenseAlignedU[1] - dt.secondaryDenseAlignedU[0]) * 100) : 0;
+
+    return `<div class="m27-dual-track" data-m27-dual-track="${esc(draft.slotId)}" data-dt-view-mode="${esc(viewMode)}" data-dt-primary-dense-pct="${primarySpanPct}" data-dt-secondary-dense-pct="${secondarySpanPct}">
+      <div class="m27-dt-head">
+        <span class="m27-dt-title">${esc(t('m27_dualTrackTitle'))}</span>
+        <div class="m27-dt-controls">
+          <div class="m27-dt-seg-group" role="group" aria-label="${esc(t('m27_dualTrackTitle'))}">
+            <button type="button" class="m27-dt-seg${viewMode === 'focus_mainline' ? ' is-active' : ''}" data-m27-dt-view="focus_mainline" data-slot="${esc(draft.slotId)}" aria-pressed="${viewMode === 'focus_mainline'}">${esc(t('m27_dtViewFocus'))}</button>
+            <button type="button" class="m27-dt-seg${viewMode === 'full_span' ? ' is-active' : ''}" data-m27-dt-view="full_span" data-slot="${esc(draft.slotId)}" aria-pressed="${viewMode === 'full_span'}">${esc(t('m27_dtViewFull'))}</button>
+          </div>
+          <div class="m27-dt-zoom-group" role="group">
+            <button type="button" class="m27-dt-zbtn" data-m27-dt-zoom="out" data-slot="${esc(draft.slotId)}" title="${esc(t('m27_dtZoomOut'))}" aria-label="${esc(t('m27_dtZoomOut'))}">−</button>
+            <button type="button" class="m27-dt-zbtn" data-m27-dt-zoom="in" data-slot="${esc(draft.slotId)}" title="${esc(t('m27_dtZoomIn'))}" aria-label="${esc(t('m27_dtZoomIn'))}">+</button>
+            <button type="button" class="m27-dt-zbtn is-reset" data-m27-dt-zoom="reset" data-slot="${esc(draft.slotId)}">${esc(zoomLabel)}</button>
+          </div>
+        </div>
+      </div>
+      <div class="m27-dt-legend">${legendItems}</div>
+      <div class="m27-dt-readout" data-m27-dt-readout="${esc(draft.slotId)}" data-idle-hint="${esc(dualTrackIdleHint(draft))}">${esc(dualTrackIdleHint(draft))}</div>
+      <svg class="m27-dt-svg${draft.linkKind !== 'full_merge' ? ' has-rate-handle' : ''}" data-m27-dt-svg="${esc(draft.slotId)}" viewBox="0 0 480 84" preserveAspectRatio="none" role="img" aria-label="${esc(t('m27_dualTrackTitle'))}">
+        ${renderDualTrackSvgInner(draft, dt)}
+      </svg>
+      <div class="m27-dt-foot">
+        <span class="m27-dt-tick is-start" data-dt-tick="start">${esc(leftLabel)}</span>
+        <span class="m27-dt-tick is-mid" data-dt-tick="mid">${esc(midLabel)}</span>
+        <span class="m27-dt-tick is-end" data-dt-tick="end">${esc(rightLabel)}</span>
+      </div>
+      ${outOfViewHtml}
+      <div data-m27-dt-summary-wrap="${esc(draft.slotId)}">${renderDualTrackSummaryHtml(dt)}</div>
+    </div>`;
   }
 
   function renderPreviewCard(): void {
@@ -1846,6 +2250,11 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           validationErrors.push(tr(`无法读取副世界「${s.label}」的历史包内容。`, `Could not load pack for "${s.label}".`));
           continue;
         }
+        const dtSlot = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-slot="${s.slotId}"]`);
+        if (dtSlot && !dtSlot.querySelector('.m27-dual-track')) {
+          updateAlignReadoutInPlace(s);
+          updateDualTrackInPlace(s);
+        }
         const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
         const atTick = parseFlexibleTickInput(s.atInput, primaryOrigin);
         if (atTick === null) {
@@ -1879,6 +2288,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           ? Math.round(s.omenDays * MINUTES_PER_DAY)
           : undefined;
 
+        const effectiveTimeRate = computeEffectiveTimeRate(s.linkKind, s.timeRate);
         worldInputs.push({
           worldKey: s.worldKey,
           isPrimary: false,
@@ -1887,6 +2297,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           colorHex: s.colorHex,
           packHash: subLoaded.hash,
           calendarAlign: alignSpec,
+          timeRate: effectiveTimeRate,
           ...(forgeMode === 'midgame' ? { enteredAtTick: curInfo.nowTick } : {}),
           ...(splitAtTick !== undefined ? { splitAtTick } : {}),
         });
@@ -2094,6 +2505,9 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       }
     }
 
+    if (forgeMode === 'new' && newPrimaryMotherId && !loadedPackCache.has(newPrimaryMotherId)) {
+      await ensureLoadedMotherPack(newPrimaryMotherId);
+    }
     const subLoaded = await ensureLoadedMotherPack(motherId);
     const usedKeys = usedWorldKeysSet();
     const worldKey = allocateWorldKey(meta.packId || meta.title, usedKeys, secondaryDrafts.length + 1);
@@ -2123,6 +2537,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       label: meta.title,
       colorHex,
       linkKind: 'full_merge',
+      timeRate: 1,
       timing: defaultTiming,
       atInput: defaultAtInputForTiming(defaultTiming),
       alignMode: 'same_origin',
@@ -2131,6 +2546,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       anchorSubInput: formatTickClean(subDefaultAnchorTick, subOrigin),
       anchorMainTouched: false,
       anchorSubTouched: false,
+      selectedEraClusterId: '',
       linkTitle: '',
       linkDescription: '',
       omenEnabled: false,
@@ -2167,9 +2583,12 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       if (newPrimaryMotherId) {
         await ensureLoadedMotherPack(newPrimaryMotherId);
       }
-      // Drop any secondary slot whose pack was deleted
+      // Drop any secondary slot whose pack was deleted and warm remaining secondary packs
       const validIds = new Set(motherPacks.map((m) => m.id));
       secondaryDrafts = secondaryDrafts.filter((s) => validIds.has(s.motherId));
+      for (const s of secondaryDrafts) {
+        await ensureLoadedMotherPack(s.motherId);
+      }
     } catch (err) {
       notify('error', formatErrorMessage(err));
     } finally {
@@ -2296,7 +2715,13 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       const draft = secondaryDrafts.find((s) => s.slotId === slotId);
       if (draft && field && val) {
         if (field === 'linkKind') {
-          draft.linkKind = val as ConvergenceLinkKind;
+          const nextKind = val as ConvergenceTopology;
+          draft.linkKind = nextKind;
+          if (nextKind === 'full_merge') {
+            draft.timeRate = 1;
+          } else {
+            draft.timeRate = computeEffectiveTimeRate(nextKind, draft.timeRate);
+          }
         } else if (field === 'timing') {
           const nextTiming = val as ConvergenceTiming;
           draft.timing = nextTiming;
@@ -2331,6 +2756,10 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     const actBtn = target.closest<HTMLElement>('[data-m26-act]');
     if (!actBtn) return;
     const act = actBtn.dataset.m26Act;
+
+    if (act === 'pick-era-cluster') {
+      return;
+    }
 
     if (act === 'close') {
       closeModal();
@@ -2558,6 +2987,9 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
         draft.anchorSubInput = formatTickClean(sTick, sSpan?.origin ?? null);
         draft.anchorMainTouched = true;
         draft.anchorSubTouched = true;
+        draft.selectedEraClusterId = '';
+        draft.dtViewMinTick = null;
+        draft.dtViewMaxTick = null;
         renderForgeMain();
         schedulePreview(0);
       }
@@ -2593,6 +3025,7 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           if (targetTick !== null) {
             draft.anchorSubInput = formatTickClean(targetTick, sOrigin);
             draft.anchorSubTouched = true;
+            draft.selectedEraClusterId = '';
             renderForgeMain();
             schedulePreview(0);
           }
@@ -2750,6 +3183,58 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
       return;
     }
 
+    if (target.matches('[data-m26-act="pick-era-cluster"]')) {
+      const sel = target as HTMLSelectElement;
+      const slotId = sel.dataset.slot;
+      const idx = Number(sel.dataset.m26Idx);
+      const draft = (slotId ? secondaryDrafts.find((s) => s.slotId === slotId) : undefined)
+        ?? (Number.isInteger(idx) ? secondaryDrafts[idx] : undefined);
+      if (!draft) return;
+      const clusterId = sel.value;
+      const opt = sel.selectedOptions?.[0]
+        ?? sel.options?.[sel.selectedIndex]
+        ?? Array.from(sel.options || []).find((o) => o.value === clusterId);
+      if (!clusterId || !opt) {
+        draft.selectedEraClusterId = '';
+        return;
+      }
+      const repTick = Number(opt.dataset.repTick ?? clusterId);
+      if (!Number.isFinite(repTick)) return;
+      const subLoaded = loadedPackCache.get(draft.motherId) ?? null;
+      const meta = motherPacks.find((m) => m.id === draft.motherId);
+      const subOrigin = subLoaded
+        ? parseOriginLabel(subLoaded.pack.calendar?.origin_label)
+        : (meta ? parseOriginLabel(meta.originLabel) : null);
+      draft.anchorSubInput = formatTickClean(repTick, subOrigin);
+      draft.anchorSubTouched = true;
+      draft.selectedEraClusterId = clusterId;
+      draft.dtViewMinTick = null;
+      draft.dtViewMaxTick = null;
+      const ancInput = forgeRootEl.querySelector<HTMLInputElement>(
+        `input[data-slot="${draft.slotId}"][data-sub-field="anchorSubInput"]`,
+      );
+      if (ancInput) ancInput.value = draft.anchorSubInput;
+      updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
+      schedulePreview(0);
+      return;
+    }
+
+    if (target.matches('[data-sub-field="timeRate"]')) {
+      const inp = target as HTMLInputElement;
+      const slotId = inp.dataset.slot;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft) {
+        draft.timeRate = computeEffectiveTimeRate(draft.linkKind, Number(inp.value));
+        inp.value = String(draft.timeRate);
+        updateRateChipInPlace(draft);
+        updateAlignReadoutInPlace(draft);
+        updateDualTrackInPlace(draft);
+        schedulePreview(0);
+      }
+      return;
+    }
+
     if (target.matches('[data-sub-check]')) {
       const chk = target as HTMLInputElement;
       const slotId = chk.dataset.slot;
@@ -2817,20 +3302,40 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
           ? `<span class="m26-parse-ok">✓ ${esc(formatTickReadable(parsed, origin))}</span>`
           : `<span class="m26-parse-err">${esc(tr('请输入有效日期（如 2021-06-01）或天数（如 第 30 天 / D30）', 'Enter a valid date (YYYY-MM-DD) or day (e.g. D30 08:00)'))}</span>`;
       }
+      updateDualTrackInPlace(draft);
     } else if (field === 'dayOffset') {
       const n = Number(target.value);
       draft.dayOffset = Number.isFinite(n) ? n : 0;
       const alignChipEl = forgeRootEl.querySelector<HTMLElement>(`[data-slot-align-chip="${slotId}"]`);
       if (alignChipEl) alignChipEl.textContent = alignSummary(draft);
       updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
     } else if (field === 'anchorMainInput') {
       draft.anchorMainInput = target.value;
       draft.anchorMainTouched = true;
       updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
     } else if (field === 'anchorSubInput') {
       draft.anchorSubInput = target.value;
       draft.anchorSubTouched = true;
+      draft.selectedEraClusterId = '';
+      const clusterSel = forgeRootEl.querySelector<HTMLSelectElement>(
+        `select[data-m26-act="pick-era-cluster"][data-slot="${slotId}"]`,
+      );
+      if (clusterSel) clusterSel.value = '';
       updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
+    } else if (field === 'timeRate') {
+      if (draft.linkKind === 'full_merge') {
+        draft.timeRate = 1;
+        target.value = '1';
+      } else {
+        const n = Number(target.value);
+        draft.timeRate = computeEffectiveTimeRate(draft.linkKind, n);
+      }
+      updateRateChipInPlace(draft);
+      updateAlignReadoutInPlace(draft);
+      updateDualTrackInPlace(draft);
     } else if (field === 'linkTitle') {
       draft.linkTitle = target.value;
     } else if (field === 'linkDescription') {
@@ -2845,20 +3350,455 @@ export function openWorldConvergenceModal(opts: WorldConvergenceModalOptions): H
     schedulePreview(180);
   });
 
+  function updateRateChipInPlace(draft: SecondaryDraft): void {
+    const chip = forgeRootEl.querySelector<HTMLElement>(`[data-slot-rate-chip="${draft.slotId}"]`);
+    if (!chip) return;
+    const effRate = computeEffectiveTimeRate(draft.linkKind, draft.timeRate);
+    chip.hidden = effRate === 1;
+    chip.textContent = formatTimeRateBadge(effRate);
+  }
+
   function updateAlignReadoutInPlace(draft: SecondaryDraft): void {
     const el = forgeRootEl.querySelector<HTMLElement>(`[data-align-readout="${draft.slotId}"]`);
     if (!el) return;
-    const primaryPack = forgeMode === 'midgame'
-      ? curInfo.loaded?.pack ?? null
-      : (newPrimaryMotherId ? loadedPackCache.get(newPrimaryMotherId)?.pack ?? null : null);
+    const primaryPack = primaryLoadedNow()?.pack ?? null;
     const subLoaded = loadedPackCache.get(draft.motherId);
-    if (!primaryPack || !subLoaded) return;
+    if (!primaryPack || !subLoaded) {
+      el.textContent = '';
+      el.hidden = true;
+      return;
+    }
     const primaryOrigin = primaryOriginNow();
     const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
-    const spec = buildAlignSpec(draft, primaryOrigin, subOrigin);
-    const offset = computeCalendarOffsetMinutes(primaryPack, subLoaded.pack, spec);
-    el.textContent = formatOffsetPlain(offset);
+    const text = formatAlignReadout(primaryPack, subLoaded.pack, draft, primaryOrigin, subOrigin);
+    el.textContent = text;
+    el.hidden = !text;
   }
+
+  function updateDualTrackInPlace(draft: SecondaryDraft): void {
+    const slot = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-slot="${draft.slotId}"]`);
+    if (!slot) return;
+    const primaryLoaded = primaryLoadedNow();
+    const subLoaded = loadedPackCache.get(draft.motherId) ?? null;
+    const primaryOrigin = primaryOriginNow();
+    const subOrigin = subLoaded ? parseOriginLabel(subLoaded.pack.calendar?.origin_label) : null;
+    slot.innerHTML = renderDualTrackHtml(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin);
+  }
+
+  function applyDualTrackZoom(draft: SecondaryDraft, factor: number, anchorU = 0.5): void {
+    const snap = dualTrackSnapshots.get(draft.slotId);
+    if (!snap) return;
+    const dt = snap.dt;
+    const curMin = dt.minTick;
+    const curMax = dt.maxTick;
+    const curSpan = Math.max(MINUTES_PER_DAY, curMax - curMin);
+    const fullSpan = Math.max(MINUTES_PER_DAY * 14, dt.fullMaxTick - dt.fullMinTick);
+    const maxAllowedSpan = Math.max(fullSpan * 1.35, curSpan * 1.5);
+    const minAllowedSpan = MINUTES_PER_DAY;
+    const nextSpan = Math.max(minAllowedSpan, Math.min(maxAllowedSpan, Math.round(curSpan * factor)));
+    const uClamped = Math.max(0, Math.min(1, anchorU));
+    const anchorTick = curMin + uClamped * curSpan;
+    draft.dtViewMinTick = Math.round(anchorTick - uClamped * nextSpan);
+    draft.dtViewMaxTick = draft.dtViewMinTick + nextSpan;
+    updateDualTrackInPlace(draft);
+  }
+
+  function updateDualTrackHoverAt(slotId: string, svg: SVGSVGElement, clientX: number): void {
+    const snap = dualTrackSnapshots.get(slotId);
+    if (!snap) return;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const u = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const dt = snap.dt;
+    const binIdx = Math.max(0, Math.min(dt.binCount - 1, Math.floor(u * dt.binCount)));
+    const bin = dt.bins[binIdx];
+    if (!bin) return;
+
+    const W = 480;
+    const step = W / dt.binCount;
+    const cx = (binIdx + 0.5) * step;
+    const cross = svg.querySelector<SVGLineElement>('[data-dt-crosshair]');
+    if (cross) {
+      cross.setAttribute('x1', cx.toFixed(2));
+      cross.setAttribute('x2', cx.toFixed(2));
+      cross.removeAttribute('hidden');
+    }
+    const hoverCol = svg.querySelector<SVGRectElement>('[data-dt-hover-col]');
+    if (hoverCol) {
+      hoverCol.setAttribute('x', (binIdx * step).toFixed(2));
+      hoverCol.setAttribute('width', step.toFixed(2));
+      hoverCol.removeAttribute('hidden');
+    }
+
+    const readoutEl = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-readout="${slotId}"]`);
+    if (readoutEl) {
+      const pDate = formatDualTrackHoverDate(bin.primarySamples[0]?.origTick ?? bin.midTick, snap.primaryOrigin);
+      const sDate = formatDualTrackHoverDate(bin.secondarySamples[0]?.origTick ?? bin.secondaryOrigMidTick, snap.subOrigin);
+      const pText = formatDualTrackBinSideText(t('m27_dualTrackPrimary'), pDate, bin.primaryCount, bin.primarySamples);
+      const sText = formatDualTrackBinSideText(tr('副世界', 'Secondary'), sDate, bin.secondaryCount, bin.secondarySamples);
+      readoutEl.textContent = `${pText} ｜ ${sText}`;
+      readoutEl.classList.add('is-hover');
+    }
+  }
+
+  function clearDualTrackHover(slotId: string, svg?: SVGSVGElement | null): void {
+    const targetSvg = svg ?? forgeRootEl.querySelector<SVGSVGElement>(`[data-m27-dt-svg="${slotId}"]`);
+    targetSvg?.querySelector('[data-dt-crosshair]')?.setAttribute('hidden', '');
+    targetSvg?.querySelector('[data-dt-hover-col]')?.setAttribute('hidden', '');
+    const readoutEl = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-readout="${slotId}"]`);
+    if (readoutEl) {
+      readoutEl.textContent = readoutEl.dataset.idleHint || t('m27_dtIdleHint');
+      readoutEl.classList.remove('is-hover', 'is-dragging');
+    }
+  }
+
+  function refreshDualTrackDuringDrag(session: DualTrackDragSession): void {
+    const draft = secondaryDrafts.find((s) => s.slotId === session.slotId);
+    const primaryLoaded = primaryLoadedNow();
+    const subLoaded = draft ? (loadedPackCache.get(draft.motherId) ?? null) : null;
+    if (!draft || !primaryLoaded || !subLoaded) return;
+    const primaryOrigin = primaryOriginNow();
+    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+    const dt = computeDualTrackForDraft(draft, primaryLoaded, subLoaded, primaryOrigin, subOrigin, {
+      minTick: session.frozenMinTick,
+      maxTick: session.frozenMaxTick,
+    });
+    dualTrackSnapshots.set(draft.slotId, { dt, primaryOrigin, subOrigin });
+
+    // Update SVG inner bars & overlap live WITHOUT destroying the SVG element holding pointer capture!
+    session.svg.innerHTML = renderDualTrackSvgInner(draft, dt);
+
+    const summaryWrap = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-summary-wrap="${draft.slotId}"]`);
+    if (summaryWrap) summaryWrap.innerHTML = renderDualTrackSummaryHtml(dt);
+
+    const rateTag = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-rate-tag="${draft.slotId}"]`);
+    if (rateTag) {
+      rateTag.hidden = dt.effectiveTimeRate === 1;
+      rateTag.textContent = formatTimeRateBadge(dt.effectiveTimeRate);
+    }
+
+    const alignChipEl = forgeRootEl.querySelector<HTMLElement>(`[data-slot-align-chip="${draft.slotId}"]`);
+    if (alignChipEl) alignChipEl.textContent = alignSummary(draft);
+
+    updateRateChipInPlace(draft);
+    updateAlignReadoutInPlace(draft);
+
+    const readoutEl = forgeRootEl.querySelector<HTMLElement>(`[data-m27-dt-readout="${draft.slotId}"]`);
+    if (readoutEl) {
+      const offsetStr = formatOffsetPlain(dt.offsetMinutes);
+      readoutEl.textContent = session.kind === 'rate'
+        ? tr(
+            `正在拖动调节流速：${formatTimeRateBadge(dt.effectiveTimeRate)}（松手确认）`,
+            `Adjusting time rate: ${formatTimeRateBadge(dt.effectiveTimeRate)} (release to apply)`,
+          )
+        : tr(
+            `正在拖动对齐：${offsetStr} · 主 ${dt.overlapPrimaryEvents} 条 / 副 ${dt.overlapSecondaryEvents} 条交汇`,
+            `Dragging alignment: ${offsetStr} · ${dt.overlapPrimaryEvents} main / ${dt.overlapSecondaryEvents} secondary overlap`,
+          );
+      readoutEl.classList.add('is-dragging');
+    }
+  }
+
+  function applyDragFrame(session: DualTrackDragSession): void {
+    const draft = secondaryDrafts.find((s) => s.slotId === session.slotId);
+    const primaryLoaded = primaryLoadedNow();
+    const subLoaded = draft ? (loadedPackCache.get(draft.motherId) ?? null) : null;
+    if (!draft || !primaryLoaded || !subLoaded) return;
+    const primaryOrigin = primaryOriginNow();
+    const subOrigin = parseOriginLabel(subLoaded.pack.calendar?.origin_label);
+    const dx = session.lastClientX - session.startClientX;
+    if (!session.moved && Math.abs(dx) < 2) return;
+    session.moved = true;
+
+    const frozenSpan = Math.max(MINUTES_PER_DAY, session.frozenMaxTick - session.frozenMinTick);
+
+    if (session.kind === 'shift') {
+      const deltaTicksRaw = (dx / Math.max(1, session.rectWidth)) * frozenSpan;
+      const snapStep =
+        frozenSpan >= 14 * MINUTES_PER_DAY
+          ? MINUTES_PER_DAY
+          : frozenSpan >= 2 * MINUTES_PER_DAY
+            ? 60
+            : 15;
+      const deltaTicks = Math.round(deltaTicksRaw / snapStep) * snapStep;
+
+      if (session.startAlignMode === 'day_offset') {
+        const nextOffset = session.startOffsetMin + Math.round(deltaTicks * session.startRate);
+        draft.dayOffset = Math.round(nextOffset / MINUTES_PER_DAY);
+        const dayInput = forgeRootEl.querySelector<HTMLInputElement>(
+          `input[data-slot="${draft.slotId}"][data-sub-field="dayOffset"]`,
+        );
+        if (dayInput) dayInput.value = String(draft.dayOffset);
+      } else {
+        if (draft.alignMode !== 'anchor_tick') {
+          draft.alignMode = 'anchor_tick';
+          session.promotedFromSameOrigin = true;
+          const choiceBtns = forgeRootEl.querySelectorAll<HTMLButtonElement>(
+            `[data-slot="${draft.slotId}"][data-sub-choice="alignMode"]`,
+          );
+          for (const b of choiceBtns) {
+            const on = b.dataset.val === 'anchor_tick';
+            b.classList.toggle('is-selected', on);
+            b.setAttribute('aria-pressed', String(on));
+          }
+          const warnEl = forgeRootEl.querySelector<HTMLElement>(`[data-m27-era-warn="${draft.slotId}"]`);
+          if (warnEl) warnEl.hidden = true;
+        }
+        const nextSubTick = session.startAnchorSubTick - Math.round(deltaTicks * session.startRate);
+        draft.anchorMainInput = formatTickClean(session.startAnchorMainTick, primaryOrigin);
+        draft.anchorSubInput = formatTickClean(nextSubTick, subOrigin);
+        draft.anchorMainTouched = true;
+        draft.anchorSubTouched = true;
+        draft.selectedEraClusterId = '';
+        const ancMainEl = forgeRootEl.querySelector<HTMLInputElement>(
+          `input[data-slot="${draft.slotId}"][data-sub-field="anchorMainInput"]`,
+        );
+        if (ancMainEl) ancMainEl.value = draft.anchorMainInput;
+        const ancSubEl = forgeRootEl.querySelector<HTMLInputElement>(
+          `input[data-slot="${draft.slotId}"][data-sub-field="anchorSubInput"]`,
+        );
+        if (ancSubEl) ancSubEl.value = draft.anchorSubInput;
+        const clusterSel = forgeRootEl.querySelector<HTMLSelectElement>(
+          `select[data-m26-act="pick-era-cluster"][data-slot="${draft.slotId}"]`,
+        );
+        if (clusterSel) clusterSel.value = '';
+      }
+      refreshDualTrackDuringDrag(session);
+      return;
+    }
+
+    // kind === 'rate' (strictly bridge_portal / high_tier_leak only!)
+    if (draft.linkKind === 'full_merge') return;
+    const uNow = (session.lastClientX - session.rectLeft) / Math.max(1, session.rectWidth);
+    const targetRightTick = session.frozenMinTick + uNow * frozenSpan;
+    const desiredSpan = targetRightTick - session.startPivot;
+    const safeOrigSpan = Math.max(MINUTES_PER_DAY, session.origSubRightSpan);
+    const minDesired = Math.max(60, safeOrigSpan / 10);
+    const clampedDesired = Math.max(minDesired, desiredSpan);
+    const rawRate = safeOrigSpan / clampedDesired;
+    const steppedRate = Math.round(Math.max(0.1, Math.min(10, rawRate)) * 10) / 10;
+    const effRate = computeEffectiveTimeRate(draft.linkKind, steppedRate);
+    draft.timeRate = effRate;
+    const rateInput = forgeRootEl.querySelector<HTMLInputElement>(
+      `input[data-slot="${draft.slotId}"][data-sub-field="timeRate"]`,
+    );
+    if (rateInput) rateInput.value = String(effRate);
+    refreshDualTrackDuringDrag(session);
+  }
+
+  function finishDualTrackDrag(session: DualTrackDragSession): void {
+    if (session.rafId !== null) {
+      cancelAnimationFrame(session.rafId);
+      session.rafId = null;
+    }
+    // Flush final pointer coordinate synchronously so fast flicks & E2E drags never lose the final delta.
+    applyDragFrame(session);
+    session.svg.classList.remove('is-dragging-shift', 'is-dragging-rate');
+    try {
+      session.svg.releasePointerCapture?.(session.pointerId);
+    } catch {
+      // ignore synthetic events without active pointer capture
+    }
+    activeDtDrag = null;
+
+    const draft = secondaryDrafts.find((s) => s.slotId === session.slotId);
+    if (!draft) return;
+    if (!session.moved) {
+      clearDualTrackHover(draft.slotId, session.svg);
+      return;
+    }
+    if (session.promotedFromSameOrigin) {
+      renderForgeMain();
+    } else {
+      updateDualTrackInPlace(draft);
+    }
+    schedulePreview(220);
+  }
+
+  // Delegated Dual-Track Editor Interactions: View Toggle, Zoom Buttons, Wheel Zoom, Hover & Drag
+  forgeRootEl.addEventListener('click', (ev) => {
+    const target = ev.target as HTMLElement | null;
+    if (!target) return;
+
+    const viewBtn = target.closest<HTMLButtonElement>('[data-m27-dt-view]');
+    if (viewBtn) {
+      const slotId = viewBtn.dataset.slot;
+      const mode = viewBtn.dataset.m27DtView as DualTrackViewMode;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (draft && (mode === 'focus_mainline' || mode === 'full_span')) {
+        draft.dtViewMode = mode;
+        draft.dtViewMinTick = null;
+        draft.dtViewMaxTick = null;
+        updateDualTrackInPlace(draft);
+      }
+      return;
+    }
+
+    const zoomBtn = target.closest<HTMLButtonElement>('[data-m27-dt-zoom]');
+    if (zoomBtn) {
+      const slotId = zoomBtn.dataset.slot;
+      const act = zoomBtn.dataset.m27DtZoom;
+      const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+      if (!draft) return;
+      if (act === 'reset') {
+        draft.dtViewMinTick = null;
+        draft.dtViewMaxTick = null;
+        updateDualTrackInPlace(draft);
+      } else if (act === 'in') {
+        applyDualTrackZoom(draft, 0.65, 0.5);
+      } else if (act === 'out') {
+        applyDualTrackZoom(draft, 1.5, 0.5);
+      }
+    }
+  });
+
+  forgeRootEl.addEventListener('wheel', (ev) => {
+    const target = ev.target as Element | null;
+    const svg = target?.closest?.('[data-m27-dt-svg]') as SVGSVGElement | null;
+    if (!svg) return;
+    const slotId = svg.dataset.m27DtSvg;
+    const draft = slotId ? secondaryDrafts.find((s) => s.slotId === slotId) : undefined;
+    if (!draft) return;
+    ev.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    const anchorU = rect.width > 0 ? Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) : 0.5;
+    applyDualTrackZoom(draft, ev.deltaY < 0 ? 0.78 : 1.28, anchorU);
+  }, { passive: false });
+
+  forgeRootEl.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    const target = ev.target as Element | null;
+    const dragEl = target?.closest?.('[data-dt-drag]') as SVGElement | null;
+    if (!dragEl) return;
+    const kind = dragEl.getAttribute('data-dt-drag');
+    const slotId = dragEl.getAttribute('data-slot') || '';
+    if ((kind !== 'shift' && kind !== 'rate') || !slotId) return;
+    const draft = secondaryDrafts.find((s) => s.slotId === slotId);
+    const svg = dragEl.closest('[data-m27-dt-svg]') as SVGSVGElement | null;
+    const snap = dualTrackSnapshots.get(slotId);
+    if (!draft || !svg || !snap) return;
+    if (kind === 'rate' && draft.linkKind === 'full_merge') return;
+
+    ev.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
+
+    const dt = snap.dt;
+    let startAnchorMainTick: number;
+    let startAnchorSubTick: number;
+    if (draft.alignMode === 'anchor_tick') {
+      const parsedMain = parseFlexibleTickInput(draft.anchorMainInput, snap.primaryOrigin);
+      const parsedSub = parseFlexibleTickInput(draft.anchorSubInput, snap.subOrigin);
+      startAnchorMainTick = parsedMain ?? dt.anchorPivot;
+      startAnchorSubTick = parsedSub ?? (startAnchorMainTick - dt.offsetMinutes);
+    } else {
+      const pSpan = primarySpanNow();
+      startAnchorMainTick = forgeMode === 'midgame'
+        ? curInfo.nowTick
+        : (pSpan?.denseStart ?? pSpan?.coverageStart ?? primaryBaseTickNow());
+      startAnchorSubTick = startAnchorMainTick - dt.offsetMinutes;
+    }
+
+    let origSubRightSpan = 0;
+    if (kind === 'rate') {
+      const origEnd = dt.secondaryOrigDenseSpan?.[1] ?? null;
+      if (origEnd !== null) {
+        origSubRightSpan = origEnd + dt.offsetMinutes - dt.anchorPivot;
+      }
+      if (origSubRightSpan <= MINUTES_PER_DAY) {
+        // Fallback: use aligned span right of pivot scaled by current rate, or total dense duration
+        const alignedRight = dt.secondaryDenseAlignedSpan?.[1] ?? dt.secondaryAlignedSpan?.[1] ?? (dt.anchorPivot + 365 * MINUTES_PER_DAY);
+        origSubRightSpan = Math.max(
+          MINUTES_PER_DAY * 30,
+          Math.round((alignedRight - dt.anchorPivot) * dt.effectiveTimeRate),
+        );
+      }
+    }
+
+    const session: DualTrackDragSession = {
+      kind,
+      slotId,
+      pointerId: ev.pointerId,
+      svg,
+      rectLeft: rect.left,
+      rectWidth: rect.width,
+      startClientX: ev.clientX,
+      lastClientX: ev.clientX,
+      moved: false,
+      frozenMinTick: dt.minTick,
+      frozenMaxTick: dt.maxTick,
+      startOffsetMin: dt.offsetMinutes,
+      startRate: dt.effectiveTimeRate,
+      startPivot: dt.anchorPivot,
+      startAlignMode: draft.alignMode,
+      promotedFromSameOrigin: false,
+      startAnchorMainTick,
+      startAnchorSubTick,
+      origSubRightSpan,
+      rafId: null,
+    };
+    activeDtDrag = session;
+    svg.classList.add(kind === 'rate' ? 'is-dragging-rate' : 'is-dragging-shift');
+    try {
+      svg.setPointerCapture?.(ev.pointerId);
+    } catch {
+      // ignore synthetic events
+    }
+  });
+
+  forgeRootEl.addEventListener('pointermove', (ev) => {
+    if (activeDtDrag) {
+      activeDtDrag.lastClientX = ev.clientX;
+      if (activeDtDrag.rafId === null) {
+        const s = activeDtDrag;
+        s.rafId = requestAnimationFrame(() => {
+          s.rafId = null;
+          if (activeDtDrag === s) applyDragFrame(s);
+        });
+      }
+      return;
+    }
+    const target = ev.target as Element | null;
+    const svg = target?.closest?.('[data-m27-dt-svg]') as SVGSVGElement | null;
+    if (!svg) return;
+    const slotId = svg.dataset.m27DtSvg;
+    if (slotId) updateDualTrackHoverAt(slotId, svg, ev.clientX);
+  });
+
+  forgeRootEl.addEventListener('pointerleave', (ev) => {
+    if (activeDtDrag) return;
+    const target = ev.target as Element | null;
+    const svg = target?.closest?.('[data-m27-dt-svg]') as SVGSVGElement | null;
+    if (!svg) return;
+    const slotId = svg.dataset.m27DtSvg;
+    if (slotId) clearDualTrackHover(slotId, svg);
+  }, true);
+
+  onWindowDtMove = (ev: PointerEvent) => {
+    if (!activeDtDrag) return;
+    activeDtDrag.lastClientX = ev.clientX;
+    if (activeDtDrag.rafId === null) {
+      const s = activeDtDrag;
+      s.rafId = requestAnimationFrame(() => {
+        s.rafId = null;
+        if (activeDtDrag === s) applyDragFrame(s);
+      });
+    }
+  };
+  onWindowDtEnd = (ev: PointerEvent) => {
+    if (!activeDtDrag) return;
+    activeDtDrag.lastClientX = ev.clientX;
+    finishDualTrackDrag(activeDtDrag);
+  };
+  cancelActiveDtDrag = () => {
+    if (activeDtDrag?.rafId !== null && activeDtDrag?.rafId !== undefined) {
+      cancelAnimationFrame(activeDtDrag.rafId);
+    }
+    activeDtDrag = null;
+  };
+  window.addEventListener('pointermove', onWindowDtMove);
+  window.addEventListener('pointerup', onWindowDtEnd);
+  window.addEventListener('pointercancel', onWindowDtEnd);
 
   // Mount & promote to Top Layer
   document.body.appendChild(backdrop);

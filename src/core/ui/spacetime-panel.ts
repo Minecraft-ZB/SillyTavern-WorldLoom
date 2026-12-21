@@ -30,10 +30,12 @@ import type {
   Spacetime3DStats,
   SpacetimeCameraSnapshot,
   SpacetimeCanvasTheme,
+  SpacetimeConduit,
   SpacetimeEntityTrack,
   SpacetimeEventNode,
   SpacetimeHoverInfo,
   SpacetimeSceneModel,
+  SpacetimeTrialStub,
 } from './spacetime-contract';
 
 export interface SpacetimePanelSessionState {
@@ -45,6 +47,9 @@ export interface SpacetimePanelSessionState {
   focusedConduitId?: string;
   worldFilter?: string;
   showRipples?: boolean;
+  /** M28: user-selected trial stubs fold/expand override (undefined = automatic <=3 / >=4 threshold). */
+  trialStubsExpandedUserSet?: boolean;
+  selectedTrialStubId?: string | null;
 }
 
 export interface SpacetimePanelMountOptions {
@@ -73,6 +78,14 @@ export interface SpacetimePanelMountOptions {
   initialWorldFilter?: string;
   onWorldFilterChange?: (wf: string) => void;
   onOpenConvergence?: () => void;
+  /** M28: mirrors Worldline spoilers checkbox for blind-fog vs god-view sync. */
+  spoilers?: boolean;
+  /** M28: bidirectional callback toggling Worldline spoilers checkbox. */
+  onToggleSpoilers?: () => void;
+  /** M28: reveals a single fog-veiled entry in blind play. */
+  onRevealFogEntry?: (opts: { fogSegmentId?: string; targetId: string; pulseId?: string }) => void | Promise<void>;
+  /** M28: optional session-level persisted trial-stub fold/expand override across temporal cache refreshes. */
+  initialTrialStubsExpandedUserSet?: boolean;
 }
 
 export interface SpacetimePanelController {
@@ -99,6 +112,13 @@ function formatReadoutTime(model: SpacetimeSceneModel, u: number, near: Spacetim
   }
   const tk = uToTick(model, u);
   return formatTick(tk, model.origin).replace(/ \(D-?\d+\)$/, '');
+}
+
+function formatTickReadable(model: SpacetimeSceneModel, tick: number): string {
+  if (model.timeAxisKind === 'order') {
+    return `第 ${Math.max(1, Math.round(tick) + 1)} 幕`;
+  }
+  return formatTick(tick, model.origin).replace(/ \(D-?\d+\)$/, '');
 }
 
 function formatRippleDelay(delayMinutes: number): string {
@@ -141,12 +161,28 @@ export function mountSpacetimePanel(
   const model = opts.model;
   const session = opts.initialSession ?? null;
   const isMultiWorld = Boolean(model.isMultiWorld && model.conduits.length > 1);
+  const hasTemporalBranches = Boolean(model.hasTemporalBranches);
+  const hasMultiConduit = model.conduits.length > 1;
   const hasRippleArcs = isMultiWorld && Boolean(model.rippleArcs?.length);
-  const worldConduits = model.conduits.filter((c) => c.linkKind !== 'split');
+  const worldConduits = model.conduits.filter((c) => (c.kind === 'primary' || c.kind === 'branch') && c.linkKind !== 'split');
+  const ghostConduits = model.conduits.filter((c) => c.kind === 'ghost');
+  const trialStubs = model.trialStubs ?? [];
+  const transitCorridors = model.transitCorridors ?? [];
+  const fogSegments = model.fogSegments ?? [];
+  const saveAnchors = model.saveAnchors ?? [];
+  const travelerMemories = model.travelerMemories ?? [];
+
+  const isTemporalConduitObj = (c: SpacetimeConduit | undefined | null): boolean =>
+    Boolean(c && (c.kind === 'ghost' || c.kind === 'trial'));
 
   const resolveBaseWorldConduitId = (conduitId: string): string => {
     const c = model.conduits.find((x) => x.id === conduitId);
     if (!c) return 'main';
+    if (isTemporalConduitObj(c)) {
+      const parentWk = c.parentWorldKey || c.worldKey;
+      const parentBase = parentWk ? worldConduits.find((w) => w.worldKey === parentWk) : undefined;
+      return parentBase ? parentBase.id : 'main';
+    }
     if (c.linkKind === 'split' && c.worldKey) {
       const base = worldConduits.find((w) => w.worldKey === c.worldKey);
       if (base) return base.id;
@@ -161,16 +197,38 @@ export function mountSpacetimePanel(
     if (rawWf === 'all' || rawWf === 'cross') {
       initialWorldFilter = rawWf;
     } else {
-      const matched = model.conduits.find((c) => c.id === rawWf || c.worldKey === rawWf);
+      const matched = model.conduits.find(
+        (c) => !isTemporalConduitObj(c) && (c.id === rawWf || c.worldKey === rawWf),
+      );
       initialWorldFilter = matched ? resolveBaseWorldConduitId(matched.id) : 'all';
     }
     if (session?.focusedConduitId && model.conduits.some((c) => c.id === session.focusedConduitId)) {
       initialFocusedConduitId = session.focusedConduitId;
     } else if (initialWorldFilter && initialWorldFilter !== 'all' && initialWorldFilter !== 'cross') {
-      const matched = model.conduits.find((c) => c.id === initialWorldFilter || c.worldKey === initialWorldFilter);
+      const matched = model.conduits.find(
+        (c) => !isTemporalConduitObj(c) && (c.id === initialWorldFilter || c.worldKey === initialWorldFilter),
+      );
       if (matched) initialFocusedConduitId = matched.id;
     }
+  } else if (hasMultiConduit && session?.focusedConduitId && model.conduits.some((c) => c.id === session.focusedConduitId)) {
+    initialFocusedConduitId = session.focusedConduitId;
   }
+
+  // M28 trial stubs fold/expand preference: <= 3 default expanded, >= 4 default collapsed unless user toggled
+  let trialStubsExpandedUserSet: boolean | undefined =
+    typeof session?.trialStubsExpandedUserSet === 'boolean'
+      ? session.trialStubsExpandedUserSet
+      : typeof opts.initialTrialStubsExpandedUserSet === 'boolean'
+        ? opts.initialTrialStubsExpandedUserSet
+        : undefined;
+  const initialTrialStubsExpanded =
+    trialStubsExpandedUserSet !== undefined
+      ? trialStubsExpandedUserSet
+      : trialStubs.length <= 3;
+  const initialSelectedTrialStubId =
+    session?.selectedTrialStubId && trialStubs.some((s) => s.id === session.selectedTrialStubId)
+      ? session.selectedTrialStubId
+      : null;
 
   const defaultU = model.nowU ?? (model.events.length ? model.events[Math.floor(model.events.length * 0.5)].u : 0.5);
   const initialU = session && Number.isFinite(session.sliceTick) && model.events.length
@@ -203,6 +261,13 @@ export function mountSpacetimePanel(
     focusedConduitId: initialFocusedConduitId,
     showRipples: session?.showRipples !== undefined ? session.showRipples : true,
     ...(isMultiWorld ? { worldFilter: initialWorldFilter ?? 'all' } : {}),
+    ...(hasTemporalBranches
+      ? {
+          trialStubsExpanded: initialTrialStubsExpanded,
+          selectedTrialStubId: initialSelectedTrialStubId,
+        }
+      : {}),
+    ...(opts.spoilers !== undefined || hasTemporalBranches ? { spoilers: Boolean(opts.spoilers) } : {}),
   };
 
   let destroyed = false;
@@ -268,6 +333,102 @@ export function mountSpacetimePanel(
       </div>`
     : '';
 
+  // M28 temporal navigation bar (STRICTLY 0 DOM when !hasTemporalBranches)
+  const temporalBarHtml = (() => {
+    if (!hasTemporalBranches) return '';
+    const groups: string[] = [];
+
+    if (ghostConduits.length > 0) {
+      const branchPills = ghostConduits
+        .map((c) => {
+          const isExc = c.subKind === 'excursion';
+          const cls = isExc ? 'is-excursion' : 'is-ghost';
+          const icon = isExc ? '🌀' : '👻';
+          const prefix = t(isExc ? 'st3d_temporalExcursionPrefix' : 'st3d_temporalGhostPrefix');
+          return `<button type="button" class="st3d-temporal-pill ${cls}" data-st3d-temporal-conduit="${escHtml(c.id)}" aria-pressed="false">`
+            + `<i class="st3d-pill-dot" style="color:${escHtml(c.colorHex)}" aria-hidden="true">${icon}</i>`
+            + `<span>${escHtml(`${prefix} · ${c.label}`)}</span></button>`;
+        })
+        .join('');
+      groups.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="branches">`
+          + `<button type="button" class="st3d-temporal-pill" data-st3d-temporal-conduit="main" aria-pressed="false">${escHtml(t('st3d_temporalMainTrunk'))}</button>`
+          + branchPills
+          + `</div>`,
+      );
+    }
+
+    if (trialStubs.length > 0) {
+      const expanded = Boolean(state.trialStubsExpanded);
+      const toggleLabel = `↻ ${t(expanded ? 'st3d_temporalStubsToggleFold' : 'st3d_temporalStubsToggleExpand')} ×${trialStubs.length}`;
+      const stubPills = trialStubs
+        .map(
+          (stub) =>
+            `<button type="button" class="st3d-temporal-pill is-trial" data-st3d-trial-stub="${escHtml(stub.id)}" aria-pressed="false"${expanded ? '' : ' hidden'}>`
+            + `<i class="st3d-pill-dot" style="color:${escHtml(stub.colorHex)}" aria-hidden="true">●</i>`
+            + `<span>${escHtml(`${stub.label} ✕`)}</span></button>`,
+        )
+        .join('');
+      groups.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="trials">`
+          + `<button type="button" class="st3d-temporal-pill is-trial${expanded ? ' is-active' : ''}" data-st3d-act="toggle-trial-stubs" aria-expanded="${expanded}">${escHtml(toggleLabel)}</button>`
+          + stubPills
+          + `</div>`,
+      );
+    } else if (saveAnchors.length > 0) {
+      const anchor = saveAnchors[0];
+      const anchorText = t('m28_statusAnchorPill').replace('{label}', anchor.label);
+      groups.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="anchors">`
+          + `<button type="button" class="st3d-temporal-pill is-trial" data-st3d-jump-anchor="${escHtml(anchor.id)}">★ ${escHtml(anchorText)}</button>`
+          + `</div>`,
+      );
+    }
+
+    if (fogSegments.length > 0) {
+      const isGod = Boolean(opts.spoilers);
+      const totalFogEvs = fogSegments.reduce((sum, seg) => sum + seg.totalEvents, 0);
+      const revealedFogEvs = fogSegments.reduce((sum, seg) => sum + seg.revealedCount, 0);
+      const countSuffix = totalFogEvs > 0 ? ` (${revealedFogEvs}/${totalFogEvs})` : '';
+      const fogLabel = isGod
+        ? `👁 ${t('st3d_temporalFogGod')}`
+        : `☁ ${t('st3d_temporalFogBlind')}${countSuffix}`;
+      const fogTip = t(isGod ? 'st3d_temporalFogToBlind' : 'st3d_temporalFogToGod');
+      groups.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="fog">`
+          + `<button type="button" class="st3d-temporal-pill is-fog${isGod ? ' is-god is-active' : ''}" data-st3d-act="toggle-spoilers" aria-pressed="${isGod}" title="${escHtml(fogTip)}">${escHtml(fogLabel)}</button>`
+          + `</div>`,
+      );
+    }
+
+    if (!groups.length && transitCorridors.length > 0) {
+      const c0 = transitCorridors[0];
+      groups.push(
+        `<div class="st3d-temporal-group" data-st3d-temporal-group="corridors">`
+          + `<button type="button" class="st3d-temporal-pill is-ghost" data-st3d-jump-corridor="${escHtml(c0.id)}">✦ ${escHtml(c0.label)}</button>`
+          + `</div>`,
+      );
+    }
+
+    return `<div class="st3d-temporal-bar" role="group" aria-label="${escHtml(t('st3d_temporalMainTrunk'))}">${groups.join('')}</div>`;
+  })();
+
+  // M28 conditional legend items (0 extra DOM items when no corresponding M28 primitives exist)
+  const temporalLegendHtml = [
+    ghostConduits.length > 0
+      ? `<span class="st3d-leg-item"><i class="st3d-leg-dot is-ghost" style="background:#a78bfa"></i>${escHtml(t('st3d_temporalLegendGhost'))}</span>`
+      : '',
+    transitCorridors.length > 0
+      ? `<span class="st3d-leg-item"><i class="st3d-leg-dot is-corridor" style="background:#fbbf24"></i>${escHtml(t('st3d_temporalLegendCorridor'))}</span>`
+      : '',
+    trialStubs.length > 0
+      ? `<span class="st3d-leg-item"><i class="st3d-leg-dot is-trial" style="background:#fb7185"></i>${escHtml(t('st3d_temporalLegendTrial'))}</span>`
+      : '',
+    fogSegments.length > 0
+      ? `<span class="st3d-leg-item"><i class="st3d-leg-dot is-fog" style="background:#94a3b8"></i>${escHtml(t('st3d_temporalLegendFog'))}</span>`
+      : '',
+  ].filter(Boolean).join('');
+
   shell.innerHTML = `
     <div class="st3d-toolbar">
       <div class="st3d-controls">
@@ -279,6 +440,7 @@ export function mountSpacetimePanel(
         <button type="button" class="st3d-btn" data-st3d-act="toggle-disc" aria-expanded="${!discCollapsed}">${escHtml(t(discCollapsed ? 'st3d_showDisc' : 'st3d_hideDisc'))}</button>
       </div>
       ${worldBarHtml}
+      ${temporalBarHtml}
       ${entityPillsHtml ? `<div class="st3d-pills" role="group" aria-label="${escHtml(t('st3d_participants'))}">
         <button type="button" class="st3d-pill is-on" data-st3d-entity="" aria-pressed="true">${escHtml(t('st3d_allOverview'))}</button>
         ${entityPillsHtml}
@@ -299,6 +461,7 @@ export function mountSpacetimePanel(
           <span class="st3d-leg-item"><i class="st3d-leg-dot is-person" style="background:${ST3D_COLOR_PERSON}"></i>${escHtml(t('st3d_legendPerson'))}</span>
           <span class="st3d-leg-item"><i class="st3d-leg-dot is-org" style="background:${ST3D_COLOR_ORG}"></i>${escHtml(t('st3d_legendOrg'))}</span>
           <span class="st3d-leg-item"><i class="st3d-leg-arrow" data-st3d-leg="arrow" style="color:${initEvColor}">▸</i>${escHtml(t('st3d_legendCausal'))}</span>
+          ${temporalLegendHtml}
         </div>
         <div class="st3d-tooltip" hidden></div>
         <div class="st3d-scrub-bar">
@@ -370,6 +533,51 @@ export function mountSpacetimePanel(
     return model.entities.find((e) => e.entityId === id) ?? null;
   };
 
+  const expandSideIfCollapsed = () => {
+    if (!discCollapsed) return;
+    discCollapsed = false;
+    sideEl.hidden = false;
+    shell.classList.remove('is-disc-collapsed');
+    toggleDiscBtnEl.setAttribute('aria-expanded', 'true');
+    toggleDiscBtnEl.textContent = t('st3d_hideDisc');
+    opts.onDiscCollapsedChange?.(false);
+    discCtrl?.resize();
+    glCtrl?.resize();
+  };
+
+  const syncTemporalBar = () => {
+    if (!hasTemporalBranches) return;
+    const focusedObj = model.conduits.find((c) => c.id === state.focusedConduitId) ?? null;
+    const focusedIsGhost = focusedObj?.kind === 'ghost';
+    const focusedIsTrial = Boolean(state.selectedTrialStubId) || focusedObj?.kind === 'trial';
+
+    shell.querySelectorAll<HTMLButtonElement>('[data-st3d-temporal-conduit]').forEach((btn) => {
+      const cid = btn.dataset.st3dTemporalConduit || '';
+      const active =
+        cid === 'main'
+          ? (!focusedIsGhost && !focusedIsTrial)
+          : state.focusedConduitId === cid;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const toggleStubsBtn = shell.querySelector<HTMLButtonElement>('[data-st3d-act="toggle-trial-stubs"]');
+    if (toggleStubsBtn) {
+      const expanded = Boolean(state.trialStubsExpanded);
+      toggleStubsBtn.classList.toggle('is-active', expanded);
+      toggleStubsBtn.setAttribute('aria-expanded', String(expanded));
+      toggleStubsBtn.textContent = `↻ ${t(expanded ? 'st3d_temporalStubsToggleFold' : 'st3d_temporalStubsToggleExpand')} ×${trialStubs.length}`;
+    }
+
+    shell.querySelectorAll<HTMLButtonElement>('[data-st3d-trial-stub]').forEach((btn) => {
+      const sid = btn.dataset.st3dTrialStub || '';
+      btn.hidden = !state.trialStubsExpanded;
+      const active = Boolean(state.selectedTrialStubId && state.selectedTrialStubId === sid);
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  };
+
   const syncWorldBar = () => {
     if (!isMultiWorld) return;
     const activePillKey =
@@ -377,7 +585,7 @@ export function mountSpacetimePanel(
         ? 'cross'
         : state.worldFilter && state.worldFilter !== 'all'
           ? resolveBaseWorldConduitId(
-              model.conduits.find((c) => c.id === state.worldFilter || c.worldKey === state.worldFilter)?.id ?? state.focusedConduitId,
+              model.conduits.find((c) => !isTemporalConduitObj(c) && (c.id === state.worldFilter || c.worldKey === state.worldFilter))?.id ?? state.focusedConduitId,
             )
           : state.focusedConduitId && state.focusedConduitId !== 'main'
             ? resolveBaseWorldConduitId(state.focusedConduitId)
@@ -397,8 +605,8 @@ export function mountSpacetimePanel(
         isoBadgeEl.classList.add('is-cross');
       } else {
         const active = activeConduitAtU(model, state.sliceU, state.focusedConduitId);
-        const mergeConduits = model.conduits.filter((c) => Boolean(c.mergeTo));
-        const isSplit = Boolean(active?.forkFrom && state.sliceU > active.forkFrom.atU);
+        const mergeConduits = model.conduits.filter((c) => c.kind === 'branch' && Boolean(c.mergeTo));
+        const isSplit = Boolean(active?.kind === 'branch' && active?.forkFrom && state.sliceU > active.forkFrom.atU);
         const isMerged = Boolean(
           !isSplit && active?.id === 'main' && mergeConduits.some((c) => state.sliceU >= c.mergeTo!.atU),
         );
@@ -413,10 +621,16 @@ export function mountSpacetimePanel(
   };
 
   const switchConduitForConduitId = (conduitId: string | undefined, isCrossEv?: boolean) => {
-    if (!isMultiWorld || !conduitId) return;
-    if (conduitId !== state.focusedConduitId && model.conduits.some((c) => c.id === conduitId)) {
+    if (!hasMultiConduit || !conduitId) return;
+    const target = model.conduits.find((c) => c.id === conduitId);
+    if (!target) return;
+    if (conduitId !== state.focusedConduitId) {
       state.focusedConduitId = conduitId;
     }
+    if (target.kind !== 'trial' && state.selectedTrialStubId) {
+      state.selectedTrialStubId = null;
+    }
+    if (!isMultiWorld || isTemporalConduitObj(target)) return;
     if (state.worldFilter === 'cross' && !isCrossEv) {
       state.worldFilter = resolveBaseWorldConduitId(state.focusedConduitId);
       opts.onWorldFilterChange?.(state.worldFilter);
@@ -441,11 +655,16 @@ export function mountSpacetimePanel(
   const syncReadout = () => {
     const near = nearestEventInActiveConduit(model, state.sliceU, state.focusedConduitId, state.worldFilter);
     const timeStr = formatReadoutTime(model, state.sliceU, near);
-    const evTitle = near ? (near.masked ? '未来事件已隐藏' : near.title) : '';
+    const isFogVeiled = Boolean(near?.fogSkipped && !near.fogUnlocked && near.masked);
+    const evTitle = near
+      ? (isFogVeiled ? t('st3d_temporalFogMaskedTitle') : near.masked ? '未来事件已隐藏' : near.title)
+      : '';
     readoutEl.textContent = evTitle ? `${timeStr} · ${evTitle}` : timeStr;
-    if (isMultiWorld) {
+    if (hasMultiConduit) {
       const active = activeConduitAtU(model, state.sliceU, state.focusedConduitId);
-      discSubEl.textContent = active ? `${active.label} · ${timeStr}` : timeStr;
+      discSubEl.textContent = active && (isMultiWorld || isTemporalConduitObj(active))
+        ? `${active.label} · ${timeStr}`
+        : timeStr;
     } else {
       discSubEl.textContent = timeStr;
     }
@@ -504,6 +723,106 @@ export function mountSpacetimePanel(
     }
 
     disposeEntityCard();
+
+    // M28 Mode A: Selected Death-Loop Trial Stub card
+    let activeTrialStub: SpacetimeTrialStub | null = null;
+    if (state.selectedTrialStubId) {
+      activeTrialStub = trialStubs.find((s) => s.id === state.selectedTrialStubId) ?? null;
+    }
+    if (!activeTrialStub) {
+      activeTrialStub = trialStubs.find((s) => s.conduitId === state.focusedConduitId) ?? null;
+    }
+    if (activeTrialStub) {
+      const anchorTime = formatTickReadable(model, activeTrialStub.anchorTick);
+      const endTime = formatTickReadable(model, activeTrialStub.endTick);
+      const loopTitle = t('st3d_temporalLoopBadge').replace('{n}', String(activeTrialStub.attemptNo));
+      const carriersHtml = activeTrialStub.travelerNames.length
+        ? `<div class="st3d-temporal-carriers"><b>${escHtml(t('st3d_temporalCarriers'))}：</b>${activeTrialStub.travelerNames.map((nm) => `<span>${escHtml(nm)}</span>`).join('')}</div>`
+        : '';
+      const stubEvNodes = model.events.filter((e) => e.conduitId === activeTrialStub.conduitId);
+      const stubEvListHtml = stubEvNodes.length
+        ? `<div class="st3d-stage-list">${stubEvNodes
+            .map(
+              (se) =>
+                `<button type="button" class="st3d-stage-row${se.id === state.selectedEventId ? ' is-on' : ''}" data-st3d-branch-event="${escHtml(se.id)}">`
+                + `<span>${escHtml(`${se.short} · ${se.title}`)}</span></button>`,
+            )
+            .join('')}</div>`
+        : '';
+      inspectEl.innerHTML = `
+        <article class="st3d-temporal-card is-trial" data-st3d-trial-card="${escHtml(activeTrialStub.id)}">
+          <div class="st3d-temporal-meta">
+            <span class="st3d-temporal-pill is-trial is-active"><i class="st3d-pill-dot" style="color:${escHtml(activeTrialStub.colorHex)}" aria-hidden="true">●</i>${escHtml(loopTitle)}</span>
+            <time>${escHtml(`${anchorTime} → ${endTime} ✕ ⇢ ${anchorTime}`)}</time>
+          </div>
+          <h4 class="st3d-ev-title">${escHtml(loopTitle)}</h4>
+          ${activeTrialStub.cause ? `<p class="st3d-ev-sum"><b>${escHtml(t('st3d_temporalCause'))}：</b>${escHtml(activeTrialStub.cause)}</p>` : ''}
+          ${activeTrialStub.intelGained ? `<p class="st3d-ev-sum"><b>${escHtml(t('st3d_temporalIntel'))}：</b>${escHtml(activeTrialStub.intelGained)}</p>` : ''}
+          ${carriersHtml}
+          <div class="st3d-temporal-native-note">${escHtml(t('st3d_temporalNativeZero'))}</div>
+          ${stubEvListHtml}
+          <div class="st3d-temporal-actions">
+            <button type="button" class="st3d-btn" data-st3d-act="back-main">${escHtml(t('st3d_temporalBackMain'))}</button>
+          </div>
+        </article>
+      `;
+      return;
+    }
+
+    // M28 Mode B: Focused Ghost / Past Excursion conduit card
+    const focusedConduitObj = model.conduits.find((c) => c.id === state.focusedConduitId) ?? null;
+    if (focusedConduitObj && focusedConduitObj.kind === 'ghost') {
+      const isExc = focusedConduitObj.subKind === 'excursion';
+      const prefix = t(isExc ? 'st3d_temporalExcursionPrefix' : 'st3d_temporalGhostPrefix');
+      const spanText =
+        focusedConduitObj.anchorTick !== undefined && focusedConduitObj.endTick !== undefined
+          ? `${formatTickReadable(model, focusedConduitObj.anchorTick)} → ${formatTickReadable(model, focusedConduitObj.endTick)}`
+          : '';
+      const branchMemories = travelerMemories.filter((m) => m.sourceBranchId === focusedConduitObj.id);
+      const branchSummary = branchMemories.map((m) => m.summary).filter(Boolean).join('；');
+      const branchEvents = model.events.filter((e) => e.conduitId === focusedConduitObj.id);
+      const activeBranchEv =
+        branchEvents.find((e) => e.id === state.selectedEventId)
+        ?? (branchEvents.length
+          ? branchEvents.reduce((best, cur) => (Math.abs(cur.u - state.sliceU) < Math.abs(best.u - state.sliceU) ? cur : best), branchEvents[0])
+          : null);
+      const carriers = focusedConduitObj.travelerNames ?? [];
+      const carriersHtml = carriers.length
+        ? `<div class="st3d-temporal-carriers"><b>${escHtml(t('st3d_temporalCarriers'))}：</b>${carriers.map((nm) => `<span>${escHtml(nm)}</span>`).join('')}</div>`
+        : '';
+      const eventsListHtml = branchEvents.length
+        ? `<div class="st3d-stage-list">${branchEvents
+            .map(
+              (be) =>
+                `<button type="button" class="st3d-stage-row${activeBranchEv?.id === be.id ? ' is-on' : ''}" data-st3d-branch-event="${escHtml(be.id)}">`
+                + `<span>${escHtml(`${be.short} · ${be.title}`)}</span></button>`,
+            )
+            .join('')}</div>`
+        : '';
+      const activeEvDetailHtml = activeBranchEv
+        ? `<div class="st3d-ev-card"><div class="st3d-ev-meta"><time>${escHtml(activeBranchEv.when)}</time></div><h4 class="st3d-ev-title">${escHtml(activeBranchEv.title)}</h4>${activeBranchEv.summary ? `<p class="st3d-ev-sum">${escHtml(activeBranchEv.summary.slice(0, 260))}${activeBranchEv.summary.length > 260 ? '…' : ''}</p>` : ''}</div>`
+        : '';
+
+      inspectEl.innerHTML = `
+        <article class="st3d-temporal-card is-ghost" data-st3d-ghost-card="${escHtml(focusedConduitObj.id)}">
+          <div class="st3d-temporal-meta">
+            <span class="st3d-temporal-pill ${isExc ? 'is-excursion' : 'is-ghost'} is-active">${isExc ? '🌀' : '👻'} ${escHtml(prefix)}</span>
+            ${spanText ? `<time>${escHtml(spanText)}</time>` : ''}
+          </div>
+          <h4 class="st3d-ev-title">${escHtml(focusedConduitObj.label)}</h4>
+          ${branchSummary ? `<p class="st3d-ev-sum">${escHtml(branchSummary.slice(0, 260))}${branchSummary.length > 260 ? '…' : ''}</p>` : ''}
+          ${carriersHtml}
+          <div class="st3d-temporal-native-note">${escHtml(t('st3d_temporalNativeZero'))}</div>
+          ${activeEvDetailHtml}
+          ${eventsListHtml}
+          <div class="st3d-temporal-actions">
+            <button type="button" class="st3d-btn" data-st3d-act="back-main">${escHtml(t('st3d_temporalBackMain'))}</button>
+          </div>
+        </article>
+      `;
+      return;
+    }
+
     const selectedEv = state.selectedEventId ? model.events.find((e) => e.id === state.selectedEventId) : null;
     const validSelected =
       selectedEv && isEventInActiveConduit(selectedEv, model, state.sliceU, state.focusedConduitId, state.worldFilter)
@@ -518,6 +837,30 @@ export function mountSpacetimePanel(
         ? 'st3d_worldEmptyFilter'
         : 'st3d_emptySection';
       inspectEl.innerHTML = `<div class="st3d-empty-hint">${escHtml(t(emptyKey))}</div>`;
+      return;
+    }
+
+    // M28 Mode C: Fog-veiled unrevealed event in blind play (reassuring + manual reveal + god-view toggle)
+    if (ev.fogSkipped && !ev.fogUnlocked && ev.masked) {
+      const fogActions = [
+        opts.onRevealFogEntry
+          ? `<button type="button" class="st3d-btn is-primary" data-st3d-reveal-fog="${escHtml(ev.id)}" data-st3d-fog-seg="${escHtml(ev.fogSegmentId || '')}">💡 ${escHtml(t('st3d_temporalFogUnlockBtn'))}</button>`
+          : '',
+        opts.onToggleSpoilers
+          ? `<button type="button" class="st3d-btn" data-st3d-act="toggle-spoilers">👁 ${escHtml(t('st3d_temporalFogToGod'))}</button>`
+          : '',
+      ].filter(Boolean).join('');
+      inspectEl.innerHTML = `
+        <article class="st3d-temporal-card is-fog" data-st3d-fog-card="${escHtml(ev.id)}">
+          <div class="st3d-temporal-meta">
+            <span class="st3d-temporal-pill is-fog">☁ ${escHtml(t('st3d_temporalFogBlind'))}</span>
+            <time>${escHtml(ev.when)}</time>
+          </div>
+          <h4 class="st3d-ev-title">${escHtml(t('st3d_temporalFogMaskedTitle'))}</h4>
+          <p class="st3d-ev-sum">${escHtml(t('st3d_temporalFogReassure'))}</p>
+          ${fogActions ? `<div class="st3d-temporal-actions">${fogActions}</div>` : ''}
+        </article>
+      `;
       return;
     }
 
@@ -573,15 +916,20 @@ export function mountSpacetimePanel(
       ev.floor !== undefined && opts.onJumpFloor
         ? `<button type="button" class="st3d-btn" data-st3d-jump-floor="${ev.floor}">${escHtml(t('st3d_jumpFloor').replace('{n}', String(ev.floor)))}</button>`
         : '',
-      !ev.id.startsWith('order:') && opts.onOpenEventDetail
+      !ev.id.startsWith('order:') && !ev.temporalBranchId && opts.onOpenEventDetail
         ? `<button type="button" class="st3d-btn" data-st3d-open-event="${escHtml(ev.id)}">${escHtml(t('st3d_openDetail'))}</button>`
         : '',
     ].filter(Boolean).join('');
+
+    const fogUnlockedTag = ev.fogSkipped && ev.fogUnlocked
+      ? `<span class="st3d-temporal-pill is-fog">${escHtml(t('st3d_temporalFogUnlockedTag'))}</span>`
+      : '';
 
     inspectEl.innerHTML = `
       <article class="st3d-ev-card">
         <div class="st3d-ev-meta">
           <span class="st3d-ev-lane is-${escHtml(ev.lane.toLowerCase())}">${escHtml(ev.lane)}</span>
+          ${fogUnlockedTag}
           <time>${escHtml(ev.when)}</time>
         </div>
         <h4 class="st3d-ev-title">${escHtml(ev.masked ? '未来事件已隐藏' : ev.title)}</h4>
@@ -596,6 +944,7 @@ export function mountSpacetimePanel(
 
   const broadcastState = (focusCamera = false) => {
     syncWorldBar();
+    syncTemporalBar();
     syncPills();
     syncReadout();
     renderInspector();
@@ -614,6 +963,84 @@ export function mountSpacetimePanel(
     const tk = uToTick(model, state.sliceU);
     const activeConduitId = activeConduitAtU(model, state.sliceU, state.focusedConduitId)?.id ?? state.focusedConduitId;
     opts.onSliceTickChange?.(tk, state.sliceU, activeConduitId);
+  };
+
+  const stopAutoPlay = () => {
+    if (!state.playing) return;
+    state.playing = false;
+    playBtnEl.setAttribute('aria-pressed', 'false');
+    playBtnEl.textContent = `▶ ${t('st3d_play')}`;
+  };
+
+  const selectTrialStub = (stubId: string | null) => {
+    stopAutoPlay();
+    if (!stubId) {
+      state.selectedTrialStubId = null;
+      const curConduit = model.conduits.find((c) => c.id === state.focusedConduitId);
+      if (curConduit?.kind === 'trial') {
+        state.focusedConduitId = curConduit.forkFrom?.conduitId ?? 'main';
+      }
+      broadcastState(false);
+      return;
+    }
+    const stub = trialStubs.find((s) => s.id === stubId || s.conduitId === stubId);
+    if (!stub) return;
+    state.selectedTrialStubId = stub.id;
+    state.selectedEntityId = null;
+    state.focusedConduitId = stub.conduitId;
+    state.sliceU = Math.max(0.005, Math.min(0.995, stub.endU));
+    const stubEvs = model.events.filter((e) => e.conduitId === stub.conduitId);
+    state.selectedEventId = stubEvs.length ? stubEvs[stubEvs.length - 1].id : null;
+    expandSideIfCollapsed();
+    broadcastState(true);
+  };
+
+  const focusTemporalConduit = (conduitId: string) => {
+    stopAutoPlay();
+    if (conduitId === 'main') {
+      state.selectedTrialStubId = null;
+      state.selectedEntityId = null;
+      state.focusedConduitId = 'main';
+      const near = nearestEventInActiveConduit(model, state.sliceU, 'main', state.worldFilter);
+      state.selectedEventId = near?.id ?? null;
+      broadcastState(true);
+      return;
+    }
+    const target = model.conduits.find((c) => c.id === conduitId);
+    if (!target) return;
+    if (target.kind === 'trial') {
+      selectTrialStub(target.id);
+      return;
+    }
+    state.selectedTrialStubId = null;
+    state.selectedEntityId = null;
+    state.focusedConduitId = target.id;
+    if (target.kind === 'ghost') {
+      const branchEvents = model.events.filter((e) => e.conduitId === target.id);
+      if (state.sliceU < target.startU || state.sliceU > target.endU) {
+        const targetU = branchEvents.length
+          ? branchEvents[0].u
+          : (target.startU + target.endU) * 0.5;
+        state.sliceU = Math.max(0.005, Math.min(0.995, targetU));
+      }
+      const nearBranch = branchEvents.length
+        ? branchEvents.reduce((best, cur) => (Math.abs(cur.u - state.sliceU) < Math.abs(best.u - state.sliceU) ? cur : best), branchEvents[0])
+        : null;
+      state.selectedEventId = nearBranch?.id ?? null;
+      expandSideIfCollapsed();
+    } else {
+      const near = nearestEventInActiveConduit(model, state.sliceU, state.focusedConduitId, state.worldFilter);
+      state.selectedEventId = near?.id ?? null;
+    }
+    broadcastState(true);
+  };
+
+  const toggleTrialStubsExpanded = () => {
+    const next = !state.trialStubsExpanded;
+    state.trialStubsExpanded = next;
+    trialStubsExpandedUserSet = next;
+    syncTemporalBar();
+    glCtrl?.updateState({ trialStubsExpanded: next });
   };
 
   const setSliceU = (
@@ -775,6 +1202,7 @@ export function mountSpacetimePanel(
               state.sliceU = u;
               state.selectedEventId = nearestEventId;
               syncWorldBar();
+              syncTemporalBar();
               syncReadout();
               discCtrl?.updateState({
                 sliceU: u,
@@ -808,6 +1236,18 @@ export function mountSpacetimePanel(
             onHoverChange: (hover) => {
               if (destroyed) return;
               updateTooltip(hover);
+            },
+            onSelectTrialStub: (stubId) => {
+              if (destroyed) return;
+              selectTrialStub(stubId);
+            },
+            onFocusConduit: (conduitId) => {
+              if (destroyed) return;
+              focusTemporalConduit(conduitId);
+            },
+            onToggleTrialStubsExpanded: () => {
+              if (destroyed) return;
+              toggleTrialStubsExpanded();
             },
           });
           if (pendingCameraSnap) {
@@ -890,6 +1330,87 @@ export function mountSpacetimePanel(
         glCtrl?.updateState({ showRipples: state.showRipples });
       } else if (act === 'open-convergence') {
         opts.onOpenConvergence?.();
+      } else if (act === 'toggle-trial-stubs') {
+        toggleTrialStubsExpanded();
+      } else if (act === 'toggle-spoilers') {
+        opts.onToggleSpoilers?.();
+      } else if (act === 'back-main') {
+        focusTemporalConduit('main');
+      }
+      return;
+    }
+
+    const temporalConduitBtn = tg.closest<HTMLElement>('[data-st3d-temporal-conduit]');
+    if (temporalConduitBtn) {
+      ev.stopPropagation();
+      const cid = temporalConduitBtn.dataset.st3dTemporalConduit || 'main';
+      focusTemporalConduit(cid);
+      return;
+    }
+
+    const trialStubBtn = tg.closest<HTMLElement>('[data-st3d-trial-stub]');
+    if (trialStubBtn) {
+      ev.stopPropagation();
+      const sid = trialStubBtn.dataset.st3dTrialStub || '';
+      if (sid) {
+        if (state.selectedTrialStubId === sid) selectTrialStub(null);
+        else selectTrialStub(sid);
+      }
+      return;
+    }
+
+    const jumpAnchorBtn = tg.closest<HTMLElement>('[data-st3d-jump-anchor]');
+    if (jumpAnchorBtn) {
+      ev.stopPropagation();
+      const aid = jumpAnchorBtn.dataset.st3dJumpAnchor || '';
+      const anchor = saveAnchors.find((a) => a.id === aid);
+      if (anchor) {
+        stopAutoPlay();
+        state.selectedTrialStubId = null;
+        state.selectedEntityId = null;
+        state.focusedConduitId = anchor.conduitId;
+        setSliceU(anchor.u, { focusCamera: true });
+      }
+      return;
+    }
+
+    const jumpCorridorBtn = tg.closest<HTMLElement>('[data-st3d-jump-corridor]');
+    if (jumpCorridorBtn) {
+      ev.stopPropagation();
+      const cid = jumpCorridorBtn.dataset.st3dJumpCorridor || '';
+      const corridor = transitCorridors.find((c) => c.id === cid);
+      if (corridor) {
+        stopAutoPlay();
+        state.selectedTrialStubId = null;
+        state.selectedEntityId = null;
+        state.focusedConduitId = corridor.toConduitId;
+        setSliceU(corridor.toU, { focusCamera: true });
+      }
+      return;
+    }
+
+    const branchEvBtn = tg.closest<HTMLElement>('[data-st3d-branch-event]');
+    if (branchEvBtn) {
+      ev.stopPropagation();
+      const eid = branchEvBtn.dataset.st3dBranchEvent || '';
+      const targetEv = model.events.find((e) => e.id === eid);
+      if (targetEv) {
+        stopAutoPlay();
+        setSliceU(targetEv.u, { eventId: targetEv.id, entityId: null, focusCamera: true });
+      }
+      return;
+    }
+
+    const revealFogBtn = tg.closest<HTMLButtonElement>('[data-st3d-reveal-fog]');
+    if (revealFogBtn && opts.onRevealFogEntry) {
+      ev.stopPropagation();
+      const targetId = revealFogBtn.dataset.st3dRevealFog || '';
+      const fogSegmentId = revealFogBtn.dataset.st3dFogSeg || undefined;
+      if (targetId && !revealFogBtn.disabled) {
+        revealFogBtn.disabled = true;
+        void Promise.resolve(opts.onRevealFogEntry({ fogSegmentId, targetId })).finally(() => {
+          if (!destroyed && revealFogBtn.isConnected) revealFogBtn.disabled = false;
+        });
       }
       return;
     }
@@ -898,6 +1419,7 @@ export function mountSpacetimePanel(
     if (worldBtn && isMultiWorld) {
       ev.stopPropagation();
       const targetVal = worldBtn.dataset.st3dWorld || 'all';
+      state.selectedTrialStubId = null;
       state.playing = false;
       playBtnEl.setAttribute('aria-pressed', 'false');
       playBtnEl.textContent = `▶ ${t('st3d_play')}`;
@@ -928,7 +1450,9 @@ export function mountSpacetimePanel(
         return;
       }
 
-      const targetConduit = model.conduits.find((c) => c.id === targetVal || c.worldKey === targetVal);
+      const targetConduit = model.conduits.find(
+        (c) => !isTemporalConduitObj(c) && (c.id === targetVal || c.worldKey === targetVal),
+      );
       if (targetConduit) {
         state.focusedConduitId = targetConduit.id;
         state.worldFilter = targetConduit.id;
@@ -1053,11 +1577,11 @@ export function mountSpacetimePanel(
     playBtnEl.textContent = `▶ ${t('st3d_play')}`;
 
     let evs: SpacetimeEventNode[];
-    if (isMultiWorld) {
+    if (hasMultiConduit) {
       // If focused on a merging secondary world, keep its full coherent worldline (pre-merge branch -> post-merge trunk)
       // so stepping forward across mergeU enters the shared trunk and stepping back returns cleanly to its own branch.
       const focusedObj = model.conduits.find((c) => c.id === state.focusedConduitId);
-      const evalU = state.worldFilter !== 'cross' && focusedObj?.mergeTo ? 0 : state.sliceU;
+      const evalU = state.worldFilter !== 'cross' && focusedObj?.kind === 'branch' && focusedObj?.mergeTo ? 0 : state.sliceU;
       evs = model.events
         .filter((ev) => isEventInActiveConduit(ev, model, evalU, state.focusedConduitId, state.worldFilter))
         .sort((a, b) => a.u - b.u || a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -1102,6 +1626,7 @@ export function mountSpacetimePanel(
 
   mountDisc();
   syncWorldBar();
+  syncTemporalBar();
   syncPills();
   syncReadout();
   renderInspector();
@@ -1125,6 +1650,8 @@ export function mountSpacetimePanel(
       focusedConduitId: state.focusedConduitId,
       ...(isMultiWorld && state.worldFilter ? { worldFilter: state.worldFilter } : {}),
       ...(hasRippleArcs ? { showRipples: state.showRipples } : {}),
+      ...(trialStubsExpandedUserSet !== undefined ? { trialStubsExpandedUserSet } : {}),
+      ...(state.selectedTrialStubId ? { selectedTrialStubId: state.selectedTrialStubId } : {}),
     }),
     destroy: () => {
       if (destroyed) return;

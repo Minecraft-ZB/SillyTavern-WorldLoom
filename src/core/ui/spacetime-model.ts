@@ -8,12 +8,18 @@ import {
   isSyntheticConvergenceId,
   worldKeyOfId,
 } from '../domain/world-convergence-keys';
+import type { Id } from '../domain/types';
 import type {
   ConvergenceConfig,
   ConvergenceLink,
   ConvergenceWorld,
 } from '../domain/world-convergence';
 import type { CrossWorldRipple } from '../domain/world-ripples';
+import type {
+  FutureFogSegment,
+  GhostArchivedEvent,
+  TemporalState,
+} from '../domain/time-travel';
 import type { TimelineOrgScaleTier } from './entity-timeline-card';
 import type {
   SpacetimeConduit,
@@ -23,11 +29,16 @@ import type {
   SpacetimeEntityTrack,
   SpacetimeEventImportance,
   SpacetimeEventNode,
+  SpacetimeFogSegment,
   SpacetimeOrgScalePoint,
   SpacetimePortalLink,
   SpacetimeRippleArc,
+  SpacetimeSaveAnchorMarker,
   SpacetimeSceneModel,
   SpacetimeSpineFrame,
+  SpacetimeTransitCorridor,
+  SpacetimeTravelerMemory,
+  SpacetimeTrialStub,
   SpacetimeVec3,
 } from './spacetime-contract';
 
@@ -57,6 +68,8 @@ export interface SpacetimeGraphInput {
     at: number;
     scenes: Array<{ title: string; summary: string; source: string; cause?: string }>;
   };
+  /** Optional entity display name map (e.g. from GraphData.entityNames). */
+  entityNames?: Record<string, string>;
 }
 
 export interface BuildSpacetimeModelOptions {
@@ -72,6 +85,10 @@ export interface BuildSpacetimeModelOptions {
   convergence?: ConvergenceConfig | null;
   /** Optional M27 cross-world ripples for 3D pulse rings & cross-conduit arcs. */
   ripples?: readonly CrossWorldRipple[] | null;
+  /** Optional M28 temporal travel state (ghost/excursion conduits, trial stubs, corridors, fog, anchors). */
+  temporal?: TemporalState | null;
+  /** Optional entity display name map for resolving M28 travelerEntityIds. */
+  entityNames?: ReadonlyMap<Id, string>;
 }
 
 // Strictly unified semantic palette: 1 entity category = 1 color + 1 3D geometry
@@ -87,6 +104,12 @@ export const ST3D_COLOR_PERSON_ACTIVE = '#fde68a';
 export const ST3D_COLOR_ORG_ACTIVE = '#a5f3fc';
 
 export const ST3D_BASE_RADIUS = 1.55;
+
+const ST3D_GHOST_COLORS = ['#a78bfa', '#c084fc', '#818cf8', '#a5b4fc'] as const;
+const ST3D_EXCURSION_COLORS = ['#22d3ee', '#38bdf8', '#2dd4bf'] as const;
+const ST3D_TRIAL_STUB_COLORS = ['#fb7185', '#fb923c', '#c084fc', '#f472b6', '#a78bfa'] as const;
+const ST3D_TRAVELER_ORB_COLORS = ['#fbbf24', '#c084fc', '#fb923c', '#38bdf8', '#34d399'] as const;
+const ST3D_FOG_MASKED_TITLE = '［迷雾未打听 · 已入账］';
 
 const CAUSAL_EDGE_KINDS = new Set(['cause', 'enables', 'motivates', 'precedes', 'triggers', 'cross']);
 
@@ -311,6 +334,10 @@ function getIsolationIndex(model: SpacetimeSceneModel): ModelIsolationIndex {
   return next;
 }
 
+function isTemporalConduit(c: SpacetimeConduit | null | undefined): boolean {
+  return Boolean(c && (c.kind === 'ghost' || c.kind === 'trial'));
+}
+
 function findConduitByIdOrWorld(
   model: SpacetimeSceneModel,
   idOrWorld: string,
@@ -318,7 +345,7 @@ function findConduitByIdOrWorld(
 ): SpacetimeConduit | null {
   const direct = getIsolationIndex(model).conduitById.get(idOrWorld);
   if (direct) return direct;
-  const byWorld = model.conduits.filter((c) => c.worldKey === idOrWorld);
+  const byWorld = model.conduits.filter((c) => !isTemporalConduit(c) && c.worldKey === idOrWorld);
   if (!byWorld.length) return null;
   const covering = byWorld.find((c) => u >= c.startU - 1e-6 && u <= c.endU + 1e-6);
   return covering ?? byWorld[0];
@@ -331,7 +358,11 @@ function findSplitConduitForWorld(
   if (!worldKey) return null;
   return (
     model.conduits.find(
-      (c) => c.worldKey === worldKey && Boolean(c.forkFrom) && (c.linkKind === 'split' || c.id === `${worldKey}_split`),
+      (c) =>
+        !isTemporalConduit(c)
+        && c.worldKey === worldKey
+        && Boolean(c.forkFrom)
+        && (c.linkKind === 'split' || c.id === `${worldKey}_split`),
     ) ?? null
   );
 }
@@ -341,7 +372,7 @@ function findPreMergeConduitForWorld(
   worldKey: string | undefined,
 ): SpacetimeConduit | null {
   if (!worldKey) return null;
-  return model.conduits.find((c) => c.worldKey === worldKey && Boolean(c.mergeTo)) ?? null;
+  return model.conduits.find((c) => !isTemporalConduit(c) && c.worldKey === worldKey && Boolean(c.mergeTo)) ?? null;
 }
 
 function isPortalCrossEventForConduit(
@@ -373,11 +404,15 @@ function effectiveFocusForFilter(
   focusedConduitId?: string,
   worldFilter?: string,
 ): string | undefined {
+  const idx = getIsolationIndex(model);
+  if (focusedConduitId) {
+    const focused = idx.conduitById.get(focusedConduitId);
+    if (isTemporalConduit(focused)) return focused!.id;
+  }
   if (worldFilter && worldFilter !== 'all' && worldFilter !== 'cross') {
-    const idx = getIsolationIndex(model);
     const direct = idx.conduitById.get(worldFilter);
     if (direct) return direct.id;
-    const byWorld = model.conduits.find((c) => c.worldKey === worldFilter);
+    const byWorld = model.conduits.find((c) => !isTemporalConduit(c) && c.worldKey === worldFilter);
     if (byWorld) return byWorld.id;
   }
   return focusedConduitId;
@@ -385,7 +420,8 @@ function effectiveFocusForFilter(
 
 /**
  * Resolve which conduit owns the active cross-section at normalized slice coordinate `u`.
- * Handles seamless handoff across `mergeTo` junctions into the shared main trunk and into `forkFrom` splits.
+ * Handles dual-bounded temporal excursions (`forkFrom && mergeTo`), seamless handoff across `mergeTo`
+ * junctions into the shared main trunk, and `forkFrom` splits / ghost / trial branches.
  */
 export function activeConduitAtU(
   model: SpacetimeSceneModel,
@@ -395,11 +431,22 @@ export function activeConduitAtU(
   if (!model.conduits.length) return null;
   const idx = getIsolationIndex(model);
   const main = idx.conduitById.get('main') ?? model.conduits[0];
-  if (!model.isMultiWorld || model.conduits.length <= 1) return main;
+  if (model.conduits.length <= 1) return main;
   if (!focusedConduitId) return main;
 
   const focused = findConduitByIdOrWorld(model, focusedConduitId, u);
   if (!focused) return main;
+
+  // Dual-bounded branch (e.g. M28 past excursion): stays on excursion inside [forkFrom.atU, mergeTo.atU],
+  // automatically falls back to its parent trunk outside the interval.
+  if (focused.forkFrom && focused.mergeTo) {
+    const lo = Math.min(focused.forkFrom.atU, focused.mergeTo.atU);
+    const hi = Math.max(focused.forkFrom.atU, focused.mergeTo.atU);
+    if (u >= lo - 1e-6 && u <= hi + 1e-6) return focused;
+    return idx.conduitById.get(focused.forkFrom.conduitId)
+      ?? idx.conduitById.get(focused.mergeTo.conduitId)
+      ?? main;
+  }
 
   if (focused.mergeTo) {
     if (u < focused.mergeTo.atU) return focused;
@@ -409,9 +456,14 @@ export function activeConduitAtU(
   }
 
   if (focused.forkFrom) {
-    if (u > focused.forkFrom.atU) return focused;
-    const preMerge = findPreMergeConduitForWorld(model, focused.worldKey);
-    if (preMerge?.mergeTo && u < preMerge.mergeTo.atU) return preMerge;
+    const temporalBranch = isTemporalConduit(focused);
+    if (temporalBranch ? (u >= focused.forkFrom.atU - 1e-6) : (u > focused.forkFrom.atU)) {
+      return focused;
+    }
+    if (!temporalBranch) {
+      const preMerge = findPreMergeConduitForWorld(model, focused.worldKey);
+      if (preMerge?.mergeTo && u < preMerge.mergeTo.atU) return preMerge;
+    }
     return idx.conduitById.get(focused.forkFrom.conduitId) ?? main;
   }
 
@@ -424,8 +476,9 @@ export function activeConduitAtU(
 }
 
 /**
- * Strict multi-world isolation check for an event node at `sliceU`.
- * Single-world always returns `true`. Before a `full_merge`, primary & secondary worlds never bleed into each other.
+ * Strict multi-conduit isolation check for an event node at `sliceU`.
+ * Single-conduit always returns `true`. Before a `full_merge`, primary & secondary worlds never bleed into each other.
+ * Temporal branches (ghost / excursion / trial) strictly isolate their own events.
  */
 export function isEventInActiveConduit(
   ev: SpacetimeEventNode,
@@ -434,7 +487,7 @@ export function isEventInActiveConduit(
   focusedConduitId?: string,
   worldFilter?: string,
 ): boolean {
-  if (!model.isMultiWorld || model.conduits.length <= 1) return true;
+  if (model.conduits.length <= 1) return true;
   if (worldFilter === 'cross') {
     return isAnyPortalEvent(ev, model);
   }
@@ -442,6 +495,10 @@ export function isEventInActiveConduit(
   const focusId = effectiveFocusForFilter(model, focusedConduitId, worldFilter);
   const active = activeConduitAtU(model, sliceU, focusId);
   if (!active) return true;
+
+  if (isTemporalConduit(active)) {
+    return ev.conduitId === active.id;
+  }
 
   if (active.id === 'main') {
     if (ev.conduitId === 'main') return true;
@@ -480,9 +537,10 @@ export function isEventInActiveConduit(
 }
 
 /**
- * Strict multi-world isolation check for an entity track at `sliceU`.
+ * Strict multi-conduit isolation check for an entity track at `sliceU`.
  * Checks the entity's nearest active stage at `sliceU` (with a small pre-debut buffer, strictly clamped at merge barriers)
- * so post-merge stages never leak a character back across the pre-merge boundary into another world.
+ * so post-merge stages never leak a character back across the pre-merge boundary into another world,
+ * and temporal branch stages never bleed into main/world conduits.
  */
 export function isEntityInActiveConduit(
   ent: SpacetimeEntityTrack,
@@ -491,7 +549,7 @@ export function isEntityInActiveConduit(
   focusedConduitId?: string,
   worldFilter?: string,
 ): boolean {
-  if (!model.isMultiWorld || model.conduits.length <= 1) return true;
+  if (model.conduits.length <= 1) return true;
   if (!ent.stages.length) return false;
 
   const idx = getIsolationIndex(model);
@@ -505,6 +563,14 @@ export function isEntityInActiveConduit(
   const active = activeConduitAtU(model, sliceU, focusId);
   if (!active) return true;
 
+  if (isTemporalConduit(active)) {
+    return ent.stages.some((st) => st.conduitId === active.id);
+  }
+
+  // Exclude stages belonging to ghost/trial temporal branches when evaluating a live world conduit
+  const liveStages = ent.stages.filter((st) => !isTemporalConduit(idx.conduitById.get(st.conduitId)));
+  if (!liveStages.length) return false;
+
   const ownMergeConduit = findPreMergeConduitForWorld(model, ent.worldKey);
 
   // Clamp debut buffer strictly below merge barriers so post-merge stages never leak pre-merge
@@ -517,8 +583,8 @@ export function isEntityInActiveConduit(
   }
 
   let activeStage: SpacetimeEntityStage | null = null;
-  for (let i = 0; i < ent.stages.length; i++) {
-    if (ent.stages[i].u <= scanLimit) activeStage = ent.stages[i];
+  for (let i = 0; i < liveStages.length; i++) {
+    if (liveStages[i].u <= scanLimit) activeStage = liveStages[i];
     else break;
   }
 
@@ -547,7 +613,7 @@ export function isEntityInActiveConduit(
 
   // No stage <= scanLimit yet (entity has not debuted at sliceU).
   // Allow upcoming debut only if its first stage is natively on the active conduit (and not from an unmerged other world).
-  const firstStage = ent.stages[0];
+  const firstStage = liveStages[0];
   if (ownMergeConduit?.mergeTo && sliceU < ownMergeConduit.mergeTo.atU && active.id !== ownMergeConduit.id) {
     return false;
   }
@@ -917,6 +983,158 @@ function buildSecondaryConduit(
   };
 }
 
+function computeTemporalLateralOffset(opts: {
+  isMultiWorld: boolean;
+  parentSlot: number | null;
+  branchKind: 'rewind_ghost' | 'excursion' | 'trial_stub';
+  indexInGroup: number;
+}): { dn: number; db: number } {
+  const { isMultiWorld, parentSlot, branchKind, indexInGroup: k } = opts;
+
+  if (!isMultiWorld) {
+    // Single-world spatial offsets:
+    // - rewind_ghost: curves upper-left (-0.25n + 3.1b)
+    // - excursion: arches upper-right (+2.2n + 2.3b) and smoothly rejoins parent
+    // - trial_stub: fans downward along -b with alternating ±0.45n stagger
+    if (branchKind === 'rewind_ghost') {
+      return { dn: -0.25 - k * 0.65, db: 3.1 + k * 0.45 };
+    }
+    if (branchKind === 'excursion') {
+      return { dn: 2.2 + k * 0.65, db: 2.3 + k * 0.45 };
+    }
+    const sign = k % 2 === 0 ? -1 : 1;
+    return {
+      dn: sign * 0.45 * (1 + Math.floor(k / 2) * 0.35),
+      db: -(2.45 + k * 0.62),
+    };
+  }
+
+  if (parentSlot === null) {
+    // 2–8 worlds primary conduit: strictly inside inner-ring clearance (< 5.6 - 1.55 = 4.05)
+    // Uses +60° (ghost) / +30° (excursion) / -85° (trial_stub), radius 2.4..3.4
+    if (branchKind === 'rewind_ghost') {
+      const deg = 60 + (k % 3) * 11;
+      const rad = (deg * Math.PI) / 180;
+      const r = clampNum(2.75 + k * 0.24, 2.4, 3.4);
+      return { dn: Math.cos(rad) * r, db: Math.sin(rad) * r };
+    }
+    if (branchKind === 'excursion') {
+      const deg = 28 + (k % 3) * 10;
+      const rad = (deg * Math.PI) / 180;
+      const r = clampNum(2.65 + k * 0.22, 2.4, 3.35);
+      return { dn: Math.cos(rad) * r, db: Math.sin(rad) * r };
+    }
+    const sign = k % 2 === 0 ? -1 : 1;
+    const deg = -85 + sign * (7 + Math.floor(k / 2) * 6);
+    const rad = (deg * Math.PI) / 180;
+    const r = clampNum(2.45 + k * 0.24, 2.4, 3.4);
+    return { dn: Math.cos(rad) * r, db: Math.sin(rad) * r };
+  }
+
+  // Secondary world (slots 1..7): grow radially outward along (cos θ, sin θ) of its slot
+  const slotIdx = Math.max(1, Math.floor(parentSlot)) - 1;
+  const spec =
+    slotIdx < DUAL_RING_SLOTS.length
+      ? DUAL_RING_SLOTS[slotIdx]
+      : {
+          deg: ((slotIdx - DUAL_RING_SLOTS.length) * 51.43 + 15) % 360,
+          radius: 14.5 + Math.floor((slotIdx - DUAL_RING_SLOTS.length) / 7) * 4.5,
+        };
+  const theta = (spec.deg * Math.PI) / 180;
+  const urN = Math.cos(theta);
+  const urB = Math.sin(theta);
+  const utN = -urB;
+  const utB = urN;
+
+  if (branchKind === 'rewind_ghost') {
+    const out = 2.65 + k * 0.45;
+    const tan = (k % 2 === 0 ? 1 : -1) * 0.42;
+    return { dn: urN * out + utN * tan, db: urB * out + utB * tan };
+  }
+  if (branchKind === 'excursion') {
+    const out = 2.55 + k * 0.45;
+    const tan = (k % 2 === 0 ? -1 : 1) * 0.68;
+    return { dn: urN * out + utN * tan, db: urB * out + utB * tan };
+  }
+  const out = 2.25 + k * 0.44;
+  const tan = (k % 2 === 0 ? -1 : 1) * 0.45;
+  return { dn: urN * out + utN * tan, db: urB * out + utB * tan };
+}
+
+function buildTemporalBranchSpine(
+  parentConduit: SpacetimeConduit,
+  frameRefConduit: SpacetimeConduit,
+  opts: {
+    startU: number;
+    endU: number;
+    dn: number;
+    db: number;
+    shape: 'rewind_ghost' | 'excursion' | 'trial_stub';
+  },
+): SpacetimeConduitSpinePoint[] {
+  const uSpan = Math.max(1e-4, opts.endU - opts.startU);
+  const sampleCount =
+    opts.shape === 'trial_stub'
+      ? Math.max(16, Math.round(38 * uSpan))
+      : Math.max(20, Math.round(52 * uSpan));
+  const spinePoints: SpacetimeConduitSpinePoint[] = [];
+
+  for (let i = 0; i <= sampleCount; i++) {
+    const frac = i / sampleCount;
+    const u = i === 0 ? opts.startU : i === sampleCount ? opts.endU : opts.startU + frac * uSpan;
+    const p = spinePointAt(u, parentConduit);
+    const f = spineFrameAt(u, frameRefConduit);
+
+    let offsetFactor = 1.0;
+    let radius = 0.88;
+    if (opts.shape === 'excursion') {
+      const rampIn = smoothstep(Math.min(1, frac / 0.28));
+      const rampOut = smoothstep(Math.min(1, (1 - frac) / 0.28));
+      offsetFactor = rampIn * rampOut;
+      radius = 0.66 + 0.24 * offsetFactor;
+      spinePoints.push({
+        u,
+        x: p.x + (f.n.x * opts.dn + f.b.x * opts.db) * offsetFactor,
+        y: p.y + (f.n.y * opts.dn + f.b.y * opts.db) * offsetFactor,
+        z: p.z + (f.n.z * opts.dn + f.b.z * opts.db) * offsetFactor,
+        radius,
+      });
+    } else if (opts.shape === 'rewind_ghost') {
+      // Smooth wall-branching S-curve: begins tangentially flush on the outer wall of the main landing ring
+      // (never diagonally piercing inside the trunk!) and gracefully curves out to full (dn, db) offset.
+      const targetDist = Math.max(0.001, Math.hypot(opts.dn, opts.db));
+      const parentRad = tubeRadiusAt(u, parentConduit);
+      const wallStartFrac = Math.min(0.68, (parentRad * 0.94) / targetDist);
+      const t = Math.min(1, frac / 0.44);
+      // C2-continuous quintic ease (zero radial slope at departure => strictly tangent to trunk wall)
+      const quintic = t * t * t * (t * (t * 6 - 15) + 10);
+      offsetFactor = wallStartFrac + (1 - wallStartFrac) * quintic;
+      const collarT = Math.min(1, frac / 0.24);
+      const collarEase = collarT * collarT * (3 - 2 * collarT);
+      radius = 0.44 + (0.88 - 0.44) * collarEase;
+      spinePoints.push({
+        u,
+        x: p.x + (f.n.x * opts.dn + f.b.x * opts.db) * offsetFactor,
+        y: p.y + (f.n.y * opts.dn + f.b.y * opts.db) * offsetFactor,
+        z: p.z + (f.n.z * opts.dn + f.b.z * opts.db) * offsetFactor,
+        radius,
+      });
+    } else {
+      // Progressive death-loop trial stub: smoothly steps out from anchorU and grows forward to endU
+      offsetFactor = smoothstep(Math.min(1, frac / 0.36));
+      radius = 0.33 + 0.05 * (1 - frac * 0.5);
+      spinePoints.push({
+        u,
+        x: p.x + (f.n.x * opts.dn + f.b.x * opts.db) * offsetFactor,
+        y: p.y + (f.n.y * opts.dn + f.b.y * opts.db) * offsetFactor,
+        z: p.z + (f.n.z * opts.dn + f.b.z * opts.db) * offsetFactor,
+        radius,
+      });
+    }
+  }
+  return spinePoints;
+}
+
 /**
  * Logarithmic gap compression + event-volume floor monotonic axis in [0.03, 0.97].
  * Prevents multi-century ancient-history gaps from hogging the conduit while spreading dense
@@ -925,11 +1143,12 @@ function buildSecondaryConduit(
 function computeLogCompressedAxis(sortedTicks: readonly number[]): {
   uOf: (tick: number, index: number) => number;
   nextGapOf: (tick: number) => number;
+  mapTick: (tick: number) => number;
 } {
   const n = sortedTicks.length;
   const pad = 0.03;
   const usable = 1 - pad * 2;
-  if (n <= 1) return { uOf: () => 0.5, nextGapOf: () => 0 };
+  if (n <= 1) return { uOf: () => 0.5, nextGapOf: () => 0, mapTick: () => 0.5 };
 
   const uniqueTicks: number[] = [];
   const counts: number[] = [];
@@ -946,6 +1165,7 @@ function computeLogCompressedAxis(sortedTicks: readonly number[]): {
     return {
       uOf: (_t, idx) => pad + (idx / Math.max(1, n - 1)) * usable,
       nextGapOf: () => usable / Math.max(1, n - 1),
+      mapTick: () => 0.5,
     };
   }
 
@@ -983,9 +1203,31 @@ function computeLogCompressedAxis(sortedTicks: readonly number[]): {
     gapByTick.set(uniqueTicks[i], Math.max(0, nextU - ui));
   }
 
+  const mapTick = (tick: number): number => {
+    const exact = uByTick.get(tick);
+    if (exact !== undefined) return exact;
+    if (tick <= uniqueTicks[0]) return uByTick.get(uniqueTicks[0]) ?? pad;
+    const lastTk = uniqueTicks[m - 1];
+    if (tick >= lastTk) return uByTick.get(lastTk) ?? (1 - pad);
+    let lo = 0;
+    let hi = m - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >>> 1;
+      if (uniqueTicks[mid] <= tick) lo = mid;
+      else hi = mid;
+    }
+    const ta = uniqueTicks[lo];
+    const tb = uniqueTicks[hi];
+    const ua = uByTick.get(ta) ?? pad;
+    const ub = uByTick.get(tb) ?? (1 - pad);
+    const f = (tick - ta) / Math.max(1e-6, tb - ta);
+    return clampNum(ua + (ub - ua) * f, pad, 1 - pad);
+  };
+
   return {
     uOf: (tick: number, idx: number) => uByTick.get(tick) ?? (pad + (idx / Math.max(1, n - 1)) * usable),
     nextGapOf: (tick: number) => gapByTick.get(tick) ?? 0,
+    mapTick,
   };
 }
 
@@ -1127,7 +1369,10 @@ export function buildSpacetimeSceneModel(
   }
 
   // Standard chronological or same-tick sequence mode
-  const isCalendar = distinctFiniteTicks.size >= 2;
+  const temporal = opts.temporal ?? null;
+  const convergence = opts.convergence ?? null;
+  const hasMultiWorld = Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
+
   const sortedNodes = [...rawNodes].sort((a, b) => {
     const ta = Number.isFinite(a.tick) ? a.tick : 0;
     const tb = Number.isFinite(b.tick) ? b.tick : 0;
@@ -1139,30 +1384,158 @@ export function buildSpacetimeSceneModel(
   });
 
   const sortedTicks = sortedNodes.map((n, i) => (Number.isFinite(n.tick) ? n.tick : i));
-  const minTick = sortedTicks[0];
-  const maxTick = sortedTicks[sortedTicks.length - 1];
+
+  // Collect M28 temporal ticks (if any) so ghost/trial/fog/corridor spans never collapse at the axis boundary
+  const temporalAxisTicks: number[] = [];
+  if (temporal) {
+    const pushTk = (v: number | undefined | null) => {
+      if (typeof v === 'number' && Number.isFinite(v)) temporalAxisTicks.push(v);
+    };
+    if (temporal.saveAnchor) pushTk(temporal.saveAnchor.tick);
+    if (temporal.activeExcursion) {
+      pushTk(temporal.activeExcursion.departTick);
+      pushTk(temporal.activeExcursion.targetTick);
+      pushTk(temporal.activeExcursion.currentLocalTick);
+    }
+    for (const g of temporal.ghostConduits || []) {
+      pushTk(g.forkTick);
+      pushTk(g.endTick);
+      pushTk(g.returnTick);
+      pushTk(g.targetTick);
+      for (const ae of g.events || []) pushTk(ae.tick);
+    }
+    for (const s of temporal.trialStubs || []) {
+      pushTk(s.anchorTick);
+      pushTk(s.endTick);
+      for (const ae of s.events || []) pushTk(ae.tick);
+    }
+    for (const tc of temporal.transitCorridors || []) {
+      pushTk(tc.fromTick);
+      pushTk(tc.toTick);
+    }
+    for (const fg of temporal.fogSegments || []) {
+      pushTk(fg.fromTick);
+      pushTk(fg.toTick);
+    }
+  }
+
+  const axisTicks = temporalAxisTicks.length
+    ? [...sortedTicks, ...temporalAxisTicks].sort((a, b) => a - b)
+    : sortedTicks;
+  const distinctAxisTicks = temporalAxisTicks.length ? new Set(axisTicks) : distinctFiniteTicks;
+  const isCalendar = distinctAxisTicks.size >= 2;
+  const minTick = axisTicks[0];
+  const maxTick = axisTicks[axisTicks.length - 1];
   const axis = isCalendar
-    ? computeLogCompressedAxis(sortedTicks)
+    ? computeLogCompressedAxis(axisTicks)
     : {
         uOf: (_t: number, idx: number) => 0.04 + (idx / Math.max(1, sortedNodes.length - 1)) * 0.92,
         nextGapOf: () => 0.92 / Math.max(1, sortedNodes.length - 1),
+        mapTick: (tk: number) => {
+          const span = maxTick - minTick;
+          return span > 0 ? clampNum(0.04 + ((tk - minTick) / span) * 0.92, 0.04, 0.96) : 0.5;
+        },
       };
+
+  // M28 Future-Jump Fog matcher for main-trunk events (blind-play safe masking, 100% revealed under spoilers === true)
+  const rawFogSegments = temporal?.fogSegments || [];
+  const findCoveringFog = (
+    evId: string,
+    evTick: number,
+    evWorldKey: string | undefined,
+  ): { seg: FutureFogSegment; unlocked: boolean } | null => {
+    if (!rawFogSegments.length || !Number.isFinite(evTick)) return null;
+    const bareId = evId.startsWith('play:') ? evId.slice(5) : evId;
+    let matched: { seg: FutureFogSegment; unlocked: boolean } | null = null;
+    for (const seg of rawFogSegments) {
+      if (!Number.isFinite(seg.fromTick) || !Number.isFinite(seg.toTick)) continue;
+      const lo = Math.min(seg.fromTick, seg.toTick);
+      const hi = Math.max(seg.fromTick, seg.toTick);
+      if (evTick < lo || evTick > hi) continue;
+      if (hasMultiWorld && seg.worldKey && evWorldKey && evWorldKey !== 'cross' && seg.worldKey !== evWorldKey) {
+        continue;
+      }
+      const unlocked = Boolean(seg.allRevealed)
+        || seg.revealedIds.includes(evId)
+        || (bareId !== evId && seg.revealedIds.includes(bareId));
+      if (!matched) {
+        matched = { seg, unlocked };
+      } else if (!unlocked && matched.unlocked) {
+        matched = { seg, unlocked: false };
+      }
+    }
+    return matched;
+  };
+
+  const nodeFogInfo = new Map<string, { seg: FutureFogSegment; unlocked: boolean; fogMasked: boolean }>();
+  if (rawFogSegments.length) {
+    for (let i = 0; i < sortedNodes.length; i++) {
+      const n = sortedNodes[i];
+      const tk = sortedTicks[i];
+      const wk = hasMultiWorld && convergence
+        ? (isSyntheticConvergenceId(n.id) ? 'cross' : worldKeyOfId(n.id, convergence))
+        : 'main';
+      const hit = findCoveringFog(n.id, tk, wk);
+      if (hit) {
+        nodeFogInfo.set(n.id, {
+          seg: hit.seg,
+          unlocked: hit.unlocked,
+          fogMasked: !opts.spoilers && !hit.unlocked,
+        });
+      }
+    }
+  }
+
+  // Pre-collect entity display names (opts.entityNames + graph.entityNames + node refs)
+  const entityDisplayNames = new Map<string, string>();
+  if (graph?.entityNames) {
+    for (const [id, nm] of Object.entries(graph.entityNames)) {
+      if (id && nm) entityDisplayNames.set(id, nm);
+    }
+  }
+  if (opts.entityNames) {
+    for (const [id, nm] of opts.entityNames) {
+      if (id && nm) entityDisplayNames.set(id, nm);
+    }
+  }
 
   // Pre-collect entities across all visible events to assign stable non-colliding base polar angles
   const entityMeta = new Map<string, { id: string; name: string; kind: 'person' | 'organization'; count: number }>();
   for (const n of sortedNodes) {
-    if (n.masked || !n.refs?.length) continue;
+    const fogInfo = nodeFogInfo.get(n.id);
+    if (n.masked || fogInfo?.fogMasked || !n.refs?.length) continue;
     for (const r of n.refs) {
       if ((r.type !== 'Person' && r.type !== 'Organization') || !r.id) continue;
+      if (r.name && !entityDisplayNames.has(r.id)) entityDisplayNames.set(r.id, r.name);
       const kind = r.type === 'Organization' ? 'organization' : 'person';
       const existing = entityMeta.get(r.id);
       if (existing) {
         existing.count++;
         if (!existing.name && r.name) existing.name = r.name;
       } else {
-        entityMeta.set(r.id, { id: r.id, name: r.name || r.id, kind, count: 1 });
+        entityMeta.set(r.id, { id: r.id, name: r.name || entityDisplayNames.get(r.id) || r.id, kind, count: 1 });
       }
     }
+  }
+
+  // Also register known participants from archived temporal branches so branch-focused 2D disc displays them cleanly
+  if (temporal) {
+    const registerTemporalParticipants = (evs: readonly GhostArchivedEvent[] | undefined) => {
+      for (const ae of evs || []) {
+        for (const pid of ae.participants || []) {
+          if (!pid) continue;
+          const existing = entityMeta.get(pid);
+          if (existing) {
+            existing.count++;
+          } else {
+            const kind: 'person' | 'organization' = /^organization_/i.test(pid) ? 'organization' : 'person';
+            entityMeta.set(pid, { id: pid, name: entityDisplayNames.get(pid) || pid, kind, count: 1 });
+          }
+        }
+      }
+    };
+    for (const g of temporal.ghostConduits || []) registerTemporalParticipants(g.events);
+    for (const s of temporal.trialStubs || []) registerTemporalParticipants(s.events);
   }
 
   // Deterministic sector allocation sorted by hash so entities stay evenly distributed around the disc
@@ -1194,6 +1567,10 @@ export function buildSpacetimeSceneModel(
   for (let i = 0; i < sortedNodes.length; i++) {
     const n = sortedNodes[i];
     const tick = sortedTicks[i];
+    const fogInfo = nodeFogInfo.get(n.id);
+    const fogMasked = Boolean(fogInfo?.fogMasked);
+    const effectiveMasked = Boolean(n.masked || fogMasked);
+
     const baseU = axis.uOf(tick, i);
     const sameIdx = sameTickCounter.get(tick) || 0;
     const sameTotal = sameTickTotal.get(tick) || 1;
@@ -1218,7 +1595,7 @@ export function buildSpacetimeSceneModel(
     // Collect deduplicated person/organization participants for this event
     const rawParticipants: Array<{ id: string; kind: 'person' | 'organization'; prio: number }> = [];
     const seenEnt = new Set<string>();
-    if (!n.masked && n.refs?.length) {
+    if (!effectiveMasked && n.refs?.length) {
       for (const r of n.refs) {
         if ((r.type !== 'Person' && r.type !== 'Organization') || !r.id || seenEnt.has(r.id)) continue;
         seenEnt.add(r.id);
@@ -1235,18 +1612,25 @@ export function buildSpacetimeSceneModel(
     const entityIds = capped.map((p) => p.id);
     const evNode: SpacetimeEventNode = {
       id: n.id,
-      title: n.masked ? '未来事件已隐藏' : n.title,
+      title: fogMasked ? ST3D_FOG_MASKED_TITLE : (n.masked ? '未来事件已隐藏' : n.title),
       conduitId: 'main',
       u,
       tick,
       ...(n.tickHi !== undefined ? { tickHi: n.tickHi } : {}),
-      when: n.masked ? (n.short || n.when) : n.when,
+      when: effectiveMasked ? (n.short || n.when) : n.when,
       short: n.short || n.when,
-      summary: n.masked ? '' : n.summary,
-      ...(n.account && !n.masked ? { account: n.account } : {}),
+      summary: effectiveMasked ? '' : n.summary,
+      ...(n.account && !effectiveMasked ? { account: n.account } : {}),
       lane: n.lane,
       ...(n.status ? { status: n.status } : {}),
-      ...(n.masked ? { masked: true } : {}),
+      ...(effectiveMasked ? { masked: true } : {}),
+      ...(fogInfo
+        ? {
+            fogSkipped: true,
+            fogUnlocked: fogInfo.unlocked,
+            fogSegmentId: fogInfo.seg.id,
+          }
+        : {}),
       importance,
       angle,
       rad,
@@ -1298,14 +1682,16 @@ export function buildSpacetimeSceneModel(
 
   // M26/M27 multi-world conduit topology (up to 8 worlds), worldKey/conduitId assignment, portalLinks & rippleArcs
   const nowTick = graph?.nowTick ?? null;
-  const convergence = opts.convergence ?? null;
-  const hasMultiWorld = Boolean(convergence && Array.isArray(convergence.worlds) && convergence.worlds.length > 1);
   let conduits: SpacetimeConduit[] = [];
   const portalLinks: SpacetimePortalLink[] = [];
   const rippleArcs: SpacetimeRippleArc[] = [];
+  const slotByWorldKey = new Map<string, number>();
+  let primaryWorldKey = 'main';
+  let resolveLiveConduitIdForWorldAtU = (_wk: string, _u: number): string => 'main';
 
   if (hasMultiWorld && convergence) {
     const primaryWorld = convergence.worlds.find((w) => w.isPrimary) ?? convergence.worlds[0];
+    primaryWorldKey = primaryWorld.worldKey;
     const secondaryWorlds = convergence.worlds
       .filter((w) => w !== primaryWorld)
       .slice(0, MAX_CONVERGENCE_WORLDS - 1);
@@ -1361,6 +1747,7 @@ export function buildSpacetimeSceneModel(
       const plan: SecondaryPlan = { world: w, slot, primaryLink, mergeU, splitU, enteredAtU };
       secondaryPlans.push(plan);
       planByKey.set(w.worldKey, plan);
+      slotByWorldKey.set(w.worldKey, slot);
     }
 
     // Tag every event with worldKey, isCrossWorld & conduitId
@@ -1462,6 +1849,17 @@ export function buildSpacetimeSceneModel(
 
     // Build portalLinks for every ConvergenceLink & every splitAtTick
     const validConduitIds = new Set(conduits.map((c) => c.id));
+    resolveLiveConduitIdForWorldAtU = (wk: string, u: number): string => {
+      if (wk === primaryWorld.worldKey || !planByKey.has(wk)) return 'main';
+      const plan = planByKey.get(wk)!;
+      if (plan.splitU !== undefined && u > plan.splitU && validConduitIds.has(`${wk}_split`)) {
+        return `${wk}_split`;
+      }
+      if (plan.mergeU !== undefined) {
+        return u < plan.mergeU && validConduitIds.has(wk) ? wk : 'main';
+      }
+      return validConduitIds.has(wk) ? wk : 'main';
+    };
     for (let idx = 0; idx < (convergence.links || []).length; idx++) {
       const l = convergence.links[idx];
       const fromC = conduitIdForWorld(l.fromWorldKey);
@@ -1643,6 +2041,459 @@ export function buildSpacetimeSceneModel(
     conduits = [buildPrimaryConduit(conduitLabel, events)];
   }
 
+  // M28 Temporal Navigation 3D Geometry Models:
+  // ① Fork & Ghost rewind branches, ② Past Excursion dual-bounded loops,
+  // ③ Progressive Death-Loop Trial Stubs + Save Anchor Markers,
+  // ④ Solo / Team Transit Corridors, ⑤ Future-Jump Absence Fog Segments + Traveler Memories.
+  const transitCorridors: SpacetimeTransitCorridor[] = [];
+  const trialStubs: SpacetimeTrialStub[] = [];
+  const fogSegments: SpacetimeFogSegment[] = [];
+  const saveAnchors: SpacetimeSaveAnchorMarker[] = [];
+  const travelerMemories: SpacetimeTravelerMemory[] = [];
+  let ghostConduitCount = 0;
+
+  if (temporal) {
+    const mainConduit = conduits.find((c) => c.id === 'main') ?? conduits[0];
+    const conduitByIdLive = new Map<string, SpacetimeConduit>(conduits.map((c) => [c.id, c]));
+    const resolveNames = (ids: readonly Id[] | undefined): string[] =>
+      (ids || []).map((id) => entityDisplayNames.get(id) || entityMeta.get(id)?.name || id);
+    const mapTemporalU = (tk: number): number => clampNum(axis.mapTick(tk), 0.015, 0.985);
+    const resolveParentForWorldAtU = (worldKey: string | undefined, u: number): { conduit: SpacetimeConduit; slot: number | null } => {
+      const wk = worldKey && worldKey.trim() ? worldKey.trim() : primaryWorldKey;
+      if (!hasMultiWorld || wk === primaryWorldKey || wk === 'main') {
+        return { conduit: mainConduit, slot: null };
+      }
+      const cid = resolveLiveConduitIdForWorldAtU(wk, u);
+      const conduit = conduitByIdLive.get(cid) ?? mainConduit;
+      const slot = conduit.id === 'main' ? null : (slotByWorldKey.get(wk) ?? null);
+      return { conduit, slot };
+    };
+
+    const appendBranchEvents = (
+      branchId: string,
+      branchConduitId: string,
+      branchWorldKey: string,
+      startU: number,
+      endU: number,
+      archivedEvents: readonly GhostArchivedEvent[] | undefined,
+    ) => {
+      if (!archivedEvents?.length) return;
+      const sortedArch = [...archivedEvents].sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const nArch = sortedArch.length;
+      const uSpan = Math.max(1e-4, endU - startU);
+
+      for (let j = 0; j < nArch; j++) {
+        const ae = sortedArch[j];
+        const rawU = clampNum(mapTemporalU(ae.tick), startU, endU);
+        // Subtle monotonic tie-break only when multiple archived events share the same tick
+        const sameTickTie = j > 0 && sortedArch[j - 1].tick === ae.tick
+          ? Math.min(uSpan * 0.08, 0.0015) * j
+          : 0;
+        const evU = clampNum(rawU + sameTickTie, startU, endU);
+        const evId = eventById.has(ae.id) ? `${branchId}::${ae.id}` : ae.id;
+        const h = deterministicHash01(`tev:${evId}`);
+        const h2 = deterministicHash01(`tevR:${evId}`);
+        const angle = ((h * TWO_PI) + j * 2.399963) % TWO_PI - Math.PI;
+        const rad = Math.min(0.56, 0.22 + h2 * 0.30);
+        const whenStr = isCalendar ? formatTick(ae.tick, origin).replace(/ \(D-?\d+\)$/, '') : `D${Math.floor(ae.tick / 1440)}`;
+        const shortStr = isCalendar ? shortDateLabel(ae.tick, origin) : whenStr;
+        const participants = (ae.participants || []).filter(Boolean).slice(0, maxEntsPerEv);
+
+        const evNode: SpacetimeEventNode = {
+          id: evId,
+          title: ae.title || '过往片段',
+          conduitId: branchConduitId,
+          u: evU,
+          tick: ae.tick,
+          when: whenStr,
+          short: shortStr,
+          summary: ae.summary || '',
+          lane: 'RUNTIME',
+          status: 'occurred',
+          importance: 'major',
+          angle,
+          rad,
+          entityIds: participants,
+          worldKey: ae.worldKey || branchWorldKey,
+          temporalBranchId: branchId,
+        };
+        events.push(evNode);
+        eventById.set(evNode.id, evNode);
+
+        for (const pid of participants) {
+          const meta = entityMeta.get(pid);
+          if (!meta) continue;
+          const baseAng = entityBaseAngle.get(pid) ?? 0;
+          const jitter = (deterministicHash01(`${pid}@${evId}`) - 0.5) * 0.24;
+          const stRad = meta.kind === 'organization'
+            ? 0.82 + deterministicHash01(`r:${pid}@${evId}`) * 0.08
+            : 0.74 + deterministicHash01(`r:${pid}@${evId}`) * 0.10;
+          const stage: SpacetimeEntityStage = {
+            eventId: evNode.id,
+            conduitId: branchConduitId,
+            u: evU,
+            tick: ae.tick,
+            when: evNode.when,
+            angle: baseAng + jitter,
+            rad: stRad,
+            ...(meta.kind === 'organization' ? { scaleWeight: 26, tier: 'local', dissolved: false } : {}),
+          };
+          let list = stagesByEntity.get(pid);
+          if (!list) {
+            list = [];
+            stagesByEntity.set(pid, list);
+          }
+          list.push(stage);
+        }
+      }
+    };
+
+    // ① Fork & Ghost rewind conduits + ② Past Excursion dual-bounded conduits
+    const ghostIndexByParent = new Map<string, number>();
+    const excursionIndexByParent = new Map<string, number>();
+
+    for (const g of temporal.ghostConduits || []) {
+      if (!g || !g.id) continue;
+      const wk = g.worldKey || primaryWorldKey;
+
+      if (g.kind === 'excursion') {
+        const loTick = Math.min(g.forkTick, g.targetTick ?? g.forkTick, g.endTick);
+        const hiTick = Math.max(g.forkTick, g.returnTick ?? g.forkTick, g.endTick);
+        const departU = clampNum(mapTemporalU(loTick), 0.02, 0.91);
+        const returnU = Math.min(0.985, Math.max(departU + 0.07, clampNum(mapTemporalU(hiTick), departU, 0.985)));
+        const { conduit: parentConduit, slot: parentSlot } = resolveParentForWorldAtU(wk, (departU + returnU) * 0.5);
+        const groupKey = parentConduit.id;
+        const idxInGroup = excursionIndexByParent.get(groupKey) || 0;
+        excursionIndexByParent.set(groupKey, idxInGroup + 1);
+
+        const { dn, db } = computeTemporalLateralOffset({
+          isMultiWorld: hasMultiWorld,
+          parentSlot,
+          branchKind: 'excursion',
+          indexInGroup: idxInGroup,
+        });
+        const spinePoints = buildTemporalBranchSpine(parentConduit, mainConduit, {
+          startU: departU,
+          endU: returnU,
+          dn,
+          db,
+          shape: 'excursion',
+        });
+        const colorHex = ST3D_EXCURSION_COLORS[idxInGroup % ST3D_EXCURSION_COLORS.length];
+        const conduit: SpacetimeConduit = {
+          id: g.id,
+          label: g.label || `过去游历 #${idxInGroup + 1}`,
+          kind: 'ghost',
+          subKind: 'excursion',
+          colorHex,
+          startU: departU,
+          endU: returnU,
+          forkFrom: { conduitId: parentConduit.id, atU: departU },
+          mergeTo: { conduitId: parentConduit.id, atU: returnU },
+          worldKey: wk,
+          parentWorldKey: wk,
+          travelerEntityIds: [...(g.travelerEntityIds || [])],
+          travelerNames: resolveNames(g.travelerEntityIds),
+          anchorTick: loTick,
+          endTick: hiTick,
+          spinePoints,
+        };
+        conduits.push(conduit);
+        conduitByIdLive.set(conduit.id, conduit);
+        ghostConduitCount++;
+        appendBranchEvents(g.id, conduit.id, wk, departU, returnU, g.events);
+      } else {
+        const forkTick = g.forkTick;
+        const endTick = Math.max(g.forkTick, g.endTick);
+        const forkU = clampNum(mapTemporalU(forkTick), 0.02, 0.92);
+        const endU = Math.min(0.985, Math.max(forkU + 0.06, clampNum(mapTemporalU(endTick), forkU, 0.985)));
+        const { conduit: parentConduit, slot: parentSlot } = resolveParentForWorldAtU(wk, forkU);
+        const groupKey = parentConduit.id;
+        const idxInGroup = ghostIndexByParent.get(groupKey) || 0;
+        ghostIndexByParent.set(groupKey, idxInGroup + 1);
+
+        const { dn, db } = computeTemporalLateralOffset({
+          isMultiWorld: hasMultiWorld,
+          parentSlot,
+          branchKind: 'rewind_ghost',
+          indexInGroup: idxInGroup,
+        });
+        const spinePoints = buildTemporalBranchSpine(parentConduit, mainConduit, {
+          startU: forkU,
+          endU,
+          dn,
+          db,
+          shape: 'rewind_ghost',
+        });
+        const colorHex = ST3D_GHOST_COLORS[idxInGroup % ST3D_GHOST_COLORS.length];
+        const conduit: SpacetimeConduit = {
+          id: g.id,
+          label: g.label || `回溯旧线 #${idxInGroup + 1}`,
+          kind: 'ghost',
+          subKind: 'rewind_ghost',
+          colorHex,
+          startU: forkU,
+          endU,
+          forkFrom: { conduitId: parentConduit.id, atU: forkU },
+          worldKey: wk,
+          parentWorldKey: wk,
+          travelerEntityIds: [...(g.travelerEntityIds || [])],
+          travelerNames: resolveNames(g.travelerEntityIds),
+          anchorTick: forkTick,
+          endTick,
+          spinePoints,
+        };
+        conduits.push(conduit);
+        conduitByIdLive.set(conduit.id, conduit);
+        ghostConduitCount++;
+        appendBranchEvents(g.id, conduit.id, wk, forkU, endU, g.events);
+      }
+    }
+
+    // ③ Progressive Death-Loop Trial Stubs + Save Anchor Markers
+    const sortedStubs = [...(temporal.trialStubs || [])].sort(
+      (a, b) => a.attemptNo - b.attemptNo || a.anchorTick - b.anchorTick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+    const trialIndexByParent = new Map<string, number>();
+    const loopCountByAnchor = new Map<string, number>();
+    const anchorInfoById = new Map<string, { worldKey: string; tick: number; conduitId: string; u: number; label: string }>();
+
+    for (let i = 0; i < sortedStubs.length; i++) {
+      const stub = sortedStubs[i];
+      if (!stub || !stub.id) continue;
+      const wk = stub.worldKey || primaryWorldKey;
+      const anchorU = clampNum(mapTemporalU(stub.anchorTick), 0.02, 0.93);
+      const rawEndU = clampNum(mapTemporalU(Math.max(stub.anchorTick, stub.endTick)), anchorU, 0.985);
+      const endU = Math.min(0.985, Math.max(anchorU + 0.045, rawEndU));
+      const { conduit: parentConduit, slot: parentSlot } = resolveParentForWorldAtU(wk, anchorU);
+      const groupKey = parentConduit.id;
+      const idxInGroup = trialIndexByParent.get(groupKey) || 0;
+      trialIndexByParent.set(groupKey, idxInGroup + 1);
+      loopCountByAnchor.set(stub.anchorId, (loopCountByAnchor.get(stub.anchorId) || 0) + 1);
+
+      if (!anchorInfoById.has(stub.anchorId)) {
+        anchorInfoById.set(stub.anchorId, {
+          worldKey: wk,
+          tick: stub.anchorTick,
+          conduitId: parentConduit.id,
+          u: anchorU,
+          label: shortDateLabel(stub.anchorTick, origin),
+        });
+      }
+
+      const { dn, db } = computeTemporalLateralOffset({
+        isMultiWorld: hasMultiWorld,
+        parentSlot,
+        branchKind: 'trial_stub',
+        indexInGroup: idxInGroup,
+      });
+      const spinePoints = buildTemporalBranchSpine(parentConduit, mainConduit, {
+        startU: anchorU,
+        endU,
+        dn,
+        db,
+        shape: 'trial_stub',
+      });
+      const colorHex = ST3D_TRIAL_STUB_COLORS[i % ST3D_TRIAL_STUB_COLORS.length];
+      const travelerIds = [...(stub.travelerEntityIds || [])];
+      const travelerNames = resolveNames(travelerIds);
+      const endShort = shortDateLabel(stub.endTick, origin);
+
+      const conduit: SpacetimeConduit = {
+        id: stub.id,
+        label: `#${stub.attemptNo} ${endShort}`,
+        kind: 'trial',
+        subKind: 'trial_stub',
+        colorHex,
+        startU: anchorU,
+        endU,
+        forkFrom: { conduitId: parentConduit.id, atU: anchorU },
+        worldKey: wk,
+        parentWorldKey: wk,
+        attemptNo: stub.attemptNo,
+        deathCause: stub.cause || '',
+        intelGained: stub.intelGained || '',
+        travelerEntityIds: travelerIds,
+        travelerNames,
+        anchorTick: stub.anchorTick,
+        endTick: stub.endTick,
+        spinePoints,
+      };
+      conduits.push(conduit);
+      conduitByIdLive.set(conduit.id, conduit);
+
+      trialStubs.push({
+        id: stub.id,
+        conduitId: conduit.id,
+        worldKey: wk,
+        parentConduitId: parentConduit.id,
+        anchorId: stub.anchorId,
+        attemptNo: stub.attemptNo,
+        anchorU,
+        endU,
+        anchorTick: stub.anchorTick,
+        endTick: stub.endTick,
+        cause: stub.cause || '',
+        intelGained: stub.intelGained || '',
+        travelerEntityIds: travelerIds,
+        travelerNames,
+        colorHex,
+        label: `#${stub.attemptNo} ${endShort}`,
+        events: (stub.events || []).map((ae) => ({
+          id: ae.id,
+          title: ae.title,
+          tick: ae.tick,
+          summary: ae.summary || '',
+        })),
+      });
+
+      appendBranchEvents(stub.id, conduit.id, wk, anchorU, endU, stub.events);
+    }
+
+    // Save Anchor Markers (active saveAnchor + any historical anchor owning trialStubs)
+    const emittedAnchorIds = new Set<string>();
+    if (temporal.saveAnchor) {
+      const sa = temporal.saveAnchor;
+      const wk = sa.worldKey || primaryWorldKey;
+      const u = mapTemporalU(sa.tick);
+      const { conduit: parentConduit } = resolveParentForWorldAtU(wk, u);
+      saveAnchors.push({
+        id: sa.id,
+        conduitId: parentConduit.id,
+        worldKey: wk,
+        u,
+        tick: sa.tick,
+        label: sa.label || shortDateLabel(sa.tick, origin),
+        loopCount: loopCountByAnchor.get(sa.id) || 0,
+      });
+      emittedAnchorIds.add(sa.id);
+    }
+    for (const [aid, info] of anchorInfoById) {
+      if (emittedAnchorIds.has(aid)) continue;
+      saveAnchors.push({
+        id: aid,
+        conduitId: info.conduitId,
+        worldKey: info.worldKey,
+        u: info.u,
+        tick: info.tick,
+        label: info.label,
+        loopCount: loopCountByAnchor.get(aid) || 0,
+      });
+    }
+
+    // ④ Solo & Team Transit Corridors
+    for (const tc of temporal.transitCorridors || []) {
+      if (!tc || !tc.id) continue;
+      const wk = tc.worldKey || primaryWorldKey;
+      const fromU = mapTemporalU(tc.fromTick);
+      const toU = mapTemporalU(tc.toTick);
+      const fromConduitId =
+        tc.fromConduitId && conduitByIdLive.has(tc.fromConduitId)
+          ? tc.fromConduitId
+          : resolveParentForWorldAtU(wk, fromU).conduit.id;
+      const toConduitId =
+        tc.toConduitId && conduitByIdLive.has(tc.toConduitId)
+          ? tc.toConduitId
+          : resolveParentForWorldAtU(wk, toU).conduit.id;
+      const travelerIds = [...(tc.travelerEntityIds || [])];
+      const travelerNames = resolveNames(travelerIds);
+      const travelerColors = travelerIds.map((_, idx) => ST3D_TRAVELER_ORB_COLORS[idx % ST3D_TRAVELER_ORB_COLORS.length]);
+      const isTeam = travelerIds.length > 1;
+      const colorHex =
+        tc.kind === 'future_jump'
+          ? '#fbbf24'
+          : tc.kind === 'excursion'
+            ? '#22d3ee'
+            : '#c084fc';
+      transitCorridors.push({
+        id: tc.id,
+        kind: tc.kind,
+        worldKey: wk,
+        fromConduitId,
+        toConduitId,
+        fromU,
+        toU,
+        fromTick: tc.fromTick,
+        toTick: tc.toTick,
+        travelerEntityIds: travelerIds,
+        travelerNames,
+        travelerColors,
+        isTeam,
+        label: tc.label || (tc.kind === 'future_jump' ? '未来跃迁' : tc.kind === 'excursion' ? '过去游历' : '时空回溯'),
+        colorHex,
+      });
+    }
+
+    // ⑤ Future-Jump Absence Fog Segments
+    for (const seg of rawFogSegments) {
+      if (!seg || !seg.id || !Number.isFinite(seg.fromTick) || !Number.isFinite(seg.toTick)) continue;
+      const wk = seg.worldKey || primaryWorldKey;
+      const loTick = Math.min(seg.fromTick, seg.toTick);
+      const hiTick = Math.max(seg.fromTick, seg.toTick);
+      const fromU = mapTemporalU(loTick);
+      const toU = Math.max(fromU, mapTemporalU(hiTick));
+      const { conduit: parentConduit } = resolveParentForWorldAtU(wk, (fromU + toU) * 0.5);
+      let totalEvents = 0;
+      let revealedCount = 0;
+      for (const ev of events) {
+        if (ev.temporalBranchId) continue;
+        if (ev.tick < loTick || ev.tick > hiTick) continue;
+        if (hasMultiWorld && wk && ev.worldKey && ev.worldKey !== 'cross' && ev.worldKey !== wk) continue;
+        totalEvents++;
+        const bareId = ev.id.startsWith('play:') ? ev.id.slice(5) : ev.id;
+        const unlocked = Boolean(seg.allRevealed)
+          || seg.revealedIds.includes(ev.id)
+          || (bareId !== ev.id && seg.revealedIds.includes(bareId));
+        if (unlocked) revealedCount++;
+      }
+      fogSegments.push({
+        id: seg.id,
+        conduitId: parentConduit.id,
+        worldKey: wk,
+        fromU,
+        toU,
+        fromTick: loTick,
+        toTick: hiTick,
+        totalEvents,
+        revealedCount,
+        travelerEntityIds: [...(seg.travelerEntityIds || [])],
+        travelerNames: resolveNames(seg.travelerEntityIds),
+        ...(seg.summary ? { summary: seg.summary } : {}),
+      });
+    }
+
+    // ⑥ Normalized Private Traveler Memories
+    for (const mem of temporal.privateMemories || []) {
+      if (!mem || !mem.id) continue;
+      travelerMemories.push({
+        id: mem.id,
+        sourceKind: mem.sourceKind,
+        sourceBranchId: mem.sourceBranchId,
+        ...(mem.attemptNo !== undefined ? { attemptNo: mem.attemptNo } : {}),
+        fromTick: mem.fromTick,
+        toTick: mem.toTick,
+        summary: mem.summary,
+        ...(mem.cause ? { cause: mem.cause } : {}),
+        ...(mem.intelGained ? { intelGained: mem.intelGained } : {}),
+        travelerEntityIds: [...(mem.travelerEntityIds || [])],
+        travelerNames: resolveNames(mem.travelerEntityIds),
+      });
+    }
+
+    // Keep events strictly monotonically sorted in u for uToTick/tickToU binary searches
+    if (ghostConduitCount > 0 || trialStubs.length > 0) {
+      events.sort((a, b) => a.u - b.u || a.tick - b.tick || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    }
+  }
+
+  const hasTemporalBranches = Boolean(
+    ghostConduitCount > 0
+    || trialStubs.length > 0
+    || transitCorridors.length > 0
+    || fogSegments.length > 0
+    || saveAnchors.length > 0,
+  );
+
   // Pure causal edges: ONLY Event -> Event edges from the causal graph (never entity cross-time links!)
   const causalEdges: SpacetimeEdge[] = [];
   const seenEdge = new Set<string>();
@@ -1723,9 +2574,15 @@ export function buildSpacetimeSceneModel(
     causalEdges,
     entities,
     totalEventCount: events.length,
-    isMultiWorld: conduits.length > 1,
+    isMultiWorld: hasMultiWorld,
+    hasTemporalBranches,
     portalLinks,
     ...(rippleArcs.length ? { rippleArcs } : {}),
+    ...(transitCorridors.length ? { transitCorridors } : {}),
+    ...(trialStubs.length ? { trialStubs } : {}),
+    ...(fogSegments.length ? { fogSegments } : {}),
+    ...(saveAnchors.length ? { saveAnchors } : {}),
+    ...(travelerMemories.length ? { travelerMemories } : {}),
     ...(overflowNote ? { overflowNote } : {}),
   };
 }

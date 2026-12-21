@@ -18,11 +18,62 @@ import type {
 } from '../core/ui/spacetime-contract';
 import type { SpacetimeSceneObjects } from './geometry';
 
-interface PlacedBox {
+export interface PlacedBox {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
+}
+
+export interface HudHitRegion {
+  kind: 'loop_anchor' | 'trial_stub';
+  id: string;
+  title: string;
+  subtitle: string;
+  u: number;
+  tick: number;
+  conduitId: string;
+  box: PlacedBox;
+}
+
+function formatTemporalDayTag(tick: number, model: SpacetimeSceneModel): string {
+  if (model.timeAxisKind === 'order') {
+    return `第 ${Math.max(1, Math.round(tick) + 1)} 幕`;
+  }
+  const day = Math.floor((Number.isFinite(tick) ? tick : 0) / 1440);
+  return `D${day}`;
+}
+
+function formatTemporalLandmarkDate(tick: number | undefined, model: SpacetimeSceneModel): string {
+  const safeTick = Number.isFinite(tick) ? tick! : 0;
+  if (model.timeAxisKind === 'order') {
+    return `第 ${Math.max(1, Math.round(safeTick) + 1)} 幕`;
+  }
+  const day = Math.floor(safeTick / 1440);
+  const orig = model.origin;
+  if (orig && Number.isFinite(orig.y) && Number.isFinite(orig.m) && Number.isFinite(orig.d)) {
+    const dt = new Date(Date.UTC(orig.y, orig.m - 1, orig.d) + day * 86_400_000);
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return `D${day}`;
+}
+
+function resolveEffectiveFocusId(model: SpacetimeSceneModel, state: Spacetime3DState): string | undefined {
+  if (state.focusedConduitId) {
+    const focused = model.conduits.find((c) => c.id === state.focusedConduitId);
+    if (focused && (focused.kind === 'ghost' || focused.kind === 'trial')) {
+      return focused.id;
+    }
+  }
+  const wf = state.worldFilter;
+  if (wf && wf !== 'all' && wf !== 'cross') {
+    const match = model.conduits.find((c) => c.id === wf || c.worldKey === wf);
+    if (match) return match.id;
+  }
+  return state.focusedConduitId;
 }
 
 interface WorldBadge {
@@ -135,6 +186,8 @@ export class SpacetimeHudOverlay {
   private width = 1;
   private height = 1;
   private lastPlacedBoxes: PlacedBox[] = [];
+  private lastPlacedLabels: Array<{ text: string; box: PlacedBox }> = [];
+  private hitRegions: HudHitRegion[] = [];
 
   constructor(container: HTMLElement) {
     this.canvas = document.createElement('canvas');
@@ -146,6 +199,26 @@ export class SpacetimeHudOverlay {
 
   getPlacedBoxes(): readonly PlacedBox[] {
     return this.lastPlacedBoxes;
+  }
+
+  getPlacedLabels(): ReadonlyArray<{ text: string; box: PlacedBox }> {
+    return this.lastPlacedLabels;
+  }
+
+  getInteractiveRegions(): readonly HudHitRegion[] {
+    return this.hitRegions;
+  }
+
+  /** Hit-test clickable HUD badges (e.g., collapsed save-anchor expand badge & trial-stub tip pills). */
+  pickAt(px: number, py: number): HudHitRegion | null {
+    const pad = 3;
+    for (let i = 0; i < this.hitRegions.length; i++) {
+      const r = this.hitRegions[i];
+      if (px >= r.box.x0 - pad && px <= r.box.x1 + pad && py >= r.box.y0 - pad && py <= r.box.y1 + pad) {
+        return r;
+      }
+    }
+    return null;
   }
 
   resize(width: number, height: number): void {
@@ -174,9 +247,13 @@ export class SpacetimeHudOverlay {
     const H = this.height;
     ctx.clearRect(0, 0, W, H);
     this.lastPlacedBoxes = [];
+    this.lastPlacedLabels = [];
+    this.hitRegions = [];
 
     const isLight = state.canvasTheme === 'daylight';
     const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
+    const hasMultiConduit = isMulti || model.conduits.length > 1;
+    const focusId = resolveEffectiveFocusId(model, state);
     const safeTop = 44;
     const safeBottom = H - 58;
     const safeLeft = 14;
@@ -197,6 +274,7 @@ export class SpacetimeHudOverlay {
         isFocal?: boolean;
         worldBadge?: WorldBadge;
         rippleSummary?: RippleHudSummary;
+        clickable?: boolean;
       },
     ): PlacedBox | null => {
       if (opts.alpha <= 0.08) return null;
@@ -262,12 +340,13 @@ export class SpacetimeHudOverlay {
       if (!chosenBox || !actualRect) return null;
       placed.push(chosenBox);
       this.lastPlacedBoxes.push(actualRect);
+      this.lastPlacedLabels.push({ text, box: actualRect });
 
       ctx.save();
       ctx.globalAlpha = opts.alpha;
       ctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(11, 18, 34, 0.84)';
       ctx.strokeStyle = opts.accent;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = opts.clickable ? 1.35 : 1;
       ctx.beginPath();
       const r = 6;
       ctx.moveTo(bx + r, by);
@@ -353,16 +432,163 @@ export class SpacetimeHudOverlay {
       }
     }
 
+    const m28HudAlpha = Math.max(0, 1 - axialBlend * 1.55);
+
+    // 1b. M28 Selected trial stub death-tip focal badge (highest temporal priority)
+    if (state.selectedTrialStubId && model.trialStubs?.length && m28HudAlpha > 0.12) {
+      const selStub = model.trialStubs.find((s) => s.id === state.selectedTrialStubId);
+      if (selStub && objects.getTrialStubTipPosition(selStub.id, _v)) {
+        const p = project(_v);
+        if (p) {
+          const dayTag = formatTemporalDayTag(selStub.endTick, model);
+          const rect = drawPill(p.x, p.y, `#${selStub.attemptNo} 阵亡于 ${dayTag} ✕（瞬回锚点）`, {
+            accent: selStub.colorHex || '#fb7185',
+            alpha: Math.min(0.98, m28HudAlpha * 1.15),
+            bold: true,
+            isFocal: true,
+            offsetY: -28,
+            altOffsetY: 16,
+            clickable: true,
+          });
+          if (rect) {
+            this.hitRegions.push({
+              kind: 'trial_stub',
+              id: selStub.id,
+              title: selStub.label || `第 ${selStub.attemptNo} 周目`,
+              subtitle: selStub.cause || '止步点 ✕ → 瞬回安全锚点',
+              u: selStub.endU,
+              tick: selStub.endTick,
+              conduitId: selStub.conduitId,
+              box: rect,
+            });
+          }
+        }
+      }
+    }
+
+    // 1c. M28 Save-anchor collapse/expand clickable badge (collapsed: "★ 安全锚点 · ×N 次回归（点此展开）")
+    if (model.saveAnchors?.length && m28HudAlpha > 0.14) {
+      const expanded = objects.isTrialStubsExpanded(state);
+      const anchorAccent = isLight ? '#d97706' : '#fbbf24';
+      const maxAnchors = W < 540 ? 1 : 2;
+      let anchorsShown = 0;
+      for (const anchor of model.saveAnchors) {
+        if (anchorsShown >= maxAnchors) break;
+        if (!objects.getSaveAnchorPosition(anchor.id, _v)) continue;
+        const p = project(_v);
+        if (!p) continue;
+        const matchingStubCount = model.trialStubs
+          ? model.trialStubs.filter((s) => s.anchorId === anchor.id).length
+          : 0;
+        const loopCount = Math.max(anchor.loopCount || 0, matchingStubCount, model.saveAnchors.length === 1 ? (model.trialStubs?.length ?? 0) : 0);
+        if (!expanded && loopCount > 0) {
+          const rect = drawPill(p.x, p.y, `★ 安全锚点 · ×${loopCount} 次回归（点此展开）`, {
+            accent: anchorAccent,
+            alpha: m28HudAlpha * 0.96,
+            bold: true,
+            offsetY: 20,
+            altOffsetY: -30,
+            clickable: true,
+          });
+          if (rect) {
+            anchorsShown++;
+            this.hitRegions.push({
+              kind: 'loop_anchor',
+              id: anchor.id,
+              title: `★ ${anchor.label || '安全存档锚点'}`,
+              subtitle: `已试错 ${loopCount} 次 · 点击展开试错残枝`,
+              u: anchor.u,
+              tick: anchor.tick,
+              conduitId: anchor.conduitId,
+              box: rect,
+            });
+          }
+        } else if (expanded && loopCount > 0 && !state.selectedTrialStubId) {
+          const rect = drawPill(p.x, p.y, `★ 安全锚点 · ×${loopCount} 次回归（点此折叠）`, {
+            accent: anchorAccent,
+            alpha: m28HudAlpha * 0.86,
+            offsetY: 22,
+            altOffsetY: -30,
+            clickable: true,
+          });
+          if (rect) {
+            anchorsShown++;
+            this.hitRegions.push({
+              kind: 'loop_anchor',
+              id: anchor.id,
+              title: `★ ${anchor.label || '安全存档锚点'}`,
+              subtitle: `已试错 ${loopCount} 次 · 点击折叠试错残枝`,
+              u: anchor.u,
+              tick: anchor.tick,
+              conduitId: anchor.conduitId,
+              box: rect,
+            });
+          }
+        } else if (loopCount === 0) {
+          const rect = drawPill(p.x, p.y, `★ ${trunc(anchor.label || '安全锚点', 12)}`, {
+            accent: anchorAccent,
+            alpha: m28HudAlpha * 0.86,
+            offsetY: 20,
+            altOffsetY: -28,
+          });
+          if (rect) anchorsShown++;
+        }
+      }
+    }
+
+    // 1d. M28 Ghost rewind start/landing landmarks:
+    //     - Ghost branch far tip -> "旧线出发点 · <日期>（已封存）"
+    //     - Main timeline fork point -> "★ 新线重启落点 · <日期>"
+    if (m28HudAlpha > 0.14 && model.hasTemporalBranches) {
+      const ghostRewinds = model.conduits.filter((c) => c.kind === 'ghost' && c.subKind !== 'excursion');
+      const maxGhosts = W < 540 ? 1 : 2;
+      let ghostsLabeled = 0;
+      for (const ghost of ghostRewinds) {
+        if (ghostsLabeled >= maxGhosts) break;
+        const isGhostFocused = focusId === ghost.id;
+        const ghostTipAlpha = m28HudAlpha * (isGhostFocused ? 0.98 : 0.90);
+        const landingAlpha = m28HudAlpha * (isGhostFocused ? 0.90 : 0.96);
+        const departDate = formatTemporalLandmarkDate(ghost.endTick, model);
+        const landDate = formatTemporalLandmarkDate(ghost.anchorTick, model);
+
+        if (objects.getConduitEndCapPosition(ghost.id, _v)) {
+          const gp = project(_v);
+          if (gp) {
+            drawPill(gp.x, gp.y, `旧线出发点 · ${departDate}（已封存）`, {
+              accent: isLight ? '#7e22ce' : '#c084fc',
+              alpha: ghostTipAlpha,
+              bold: true,
+              offsetY: -30,
+              altOffsetY: 16,
+            });
+          }
+        }
+        if (objects.getConduitForkLandingPosition(ghost.id, _v)) {
+          const lp = project(_v);
+          if (lp) {
+            drawPill(lp.x, lp.y, `★ 新线重启落点 · ${landDate}`, {
+              accent: isLight ? '#0284c7' : '#38bdf8',
+              alpha: landingAlpha,
+              bold: true,
+              offsetY: 22,
+              altOffsetY: -32,
+            });
+          }
+        }
+        ghostsLabeled++;
+      }
+    }
+
     // 2. Top focal events near sliceU (max 4; strictly clipped outside windowHalfSpan * 1.15 in axial mode & isolated in multi-world!)
     const clipLimit = state.windowHalfSpan * 1.15;
     const axialOutFactor = axialBlend > 0.001 ? Math.max(0, 1 - axialBlend * 1.35) : 1.0;
-    const inAxialIsolation = isMulti && axialBlend > 0.35;
+    const inAxialIsolation = hasMultiConduit && axialBlend > 0.35;
     const focalCandidates: Array<{ idx: number; focus: number; selected: boolean; outFactor: number; inActive: boolean }> = [];
     for (let i = 0; i < model.events.length; i++) {
       const ev = model.events[i];
       const selected = state.selectedEventId === ev.id;
-      const inActive = !isMulti || isEventInActiveConduit(ev, model, state.sliceU, state.focusedConduitId, state.worldFilter);
-      if (isMulti && !inActive) {
+      const inActive = !hasMultiConduit || isEventInActiveConduit(ev, model, state.sliceU, focusId, state.worldFilter);
+      if (hasMultiConduit && !inActive) {
         if (inAxialIsolation) continue;
         if (!selected) continue;
       }
@@ -413,15 +639,22 @@ export class SpacetimeHudOverlay {
         const dy = Math.abs(p.y - focalCenter.y);
         if (dx < 122 && dy < 76) continue;
       }
-      const accent = ev.masked
-        ? '#64748b'
-        : ev.lane === 'HARD'
-          ? '#f59e0b'
-          : '#38bdf8';
-      const label = ev.masked ? '未来事件已隐藏' : trunc(ev.title, 16);
+      const isFogBlindEvent = Boolean(ev.fogSkipped && !ev.fogUnlocked && !state.spoilers);
+      const accent = isFogBlindEvent
+        ? (isLight ? '#64748b' : '#94a3b8')
+        : ev.masked
+          ? '#64748b'
+          : ev.lane === 'HARD'
+            ? '#f59e0b'
+            : '#38bdf8';
+      const label = isFogBlindEvent
+        ? '［迷雾未打听 · 已入账］'
+        : ev.masked
+          ? '未来事件已隐藏'
+          : trunc(ev.title, 16);
       const baseAlpha = item.selected ? 0.96 : Math.min(0.92, (item.focus - 0.35) * 1.45);
       const worldBadge = isMulti ? resolveWorldBadge(ev, model, isLight) : undefined;
-      const outgoingRipples = isPrimaryFocal && !ev.masked && rippleArcsBySource
+      const outgoingRipples = isPrimaryFocal && !ev.masked && !isFogBlindEvent && rippleArcsBySource
         ? rippleArcsBySource.get(ev.id)
         : undefined;
       const rippleSummary = outgoingRipples?.length
@@ -452,16 +685,102 @@ export class SpacetimeHudOverlay {
       }
     }
 
-    // 3. Conduit start & end cap badges (fade cleanly away before axial view settles)
+    // 2b. M28 Transit corridor midpoint badges (team wormhole corridor & solo transit arc)
+    if (model.transitCorridors?.length && m28HudAlpha > 0.14) {
+      let shownCorr = 0;
+      const maxCorr = W < 540 ? 1 : 2;
+      for (const corr of model.transitCorridors) {
+        if (shownCorr >= maxCorr) break;
+        if (!objects.getTransitCorridorMidpoint(corr.id, _v)) continue;
+        const p = project(_v);
+        if (!p) continue;
+        const teamCount = Math.max(corr.travelerEntityIds?.length || 0, corr.travelerNames?.length || 0, corr.travelerColors?.length || 0);
+        let text: string;
+        if (corr.kind === 'future_jump') {
+          text = corr.isTeam && teamCount > 1 ? `前向跃迁光廊（${teamCount} 人） ▸` : '前向跃迁光廊 ▸';
+        } else if (corr.kind === 'excursion') {
+          text = corr.isTeam && teamCount > 1 ? `🌀 团队游历光廊（${teamCount} 人）` : '🌀 过往游历弧';
+        } else {
+          text = corr.isTeam && teamCount > 1 ? `◀ 团队跃迁光廊（${teamCount} 人）` : '◀ 单人逆流弧';
+        }
+        const accent = corr.colorHex || (corr.kind === 'future_jump' ? '#f59e0b' : corr.kind === 'excursion' ? '#06b6d4' : '#c084fc');
+        const rect = drawPill(p.x, p.y, text, {
+          accent,
+          alpha: m28HudAlpha * 0.92,
+          offsetY: -22,
+          altOffsetY: 16,
+        });
+        if (rect) shownCorr++;
+      }
+    }
+
+    // 2c. M28 Expanded trial-stub death-tip labels ("#1 D22 ✕")
+    if (model.trialStubs?.length && objects.isTrialStubsExpanded(state) && m28HudAlpha > 0.14) {
+      const maxStubLabels = W < 540 ? 2 : 5;
+      let stubsShown = 0;
+      for (const stub of model.trialStubs) {
+        if (stubsShown >= maxStubLabels) break;
+        if (stub.id === state.selectedTrialStubId) continue;
+        if (!objects.getTrialStubTipPosition(stub.id, _v)) continue;
+        const p = project(_v);
+        if (!p) continue;
+        const dayTag = formatTemporalDayTag(stub.endTick, model);
+        const rect = drawPill(p.x, p.y, `#${stub.attemptNo} ${dayTag} ✕`, {
+          accent: stub.colorHex || '#fb7185',
+          alpha: (state.selectedTrialStubId ? 0.45 : 0.90) * m28HudAlpha,
+          offsetY: -18,
+          altOffsetY: 14,
+          clickable: true,
+        });
+        if (rect) {
+          stubsShown++;
+          this.hitRegions.push({
+            kind: 'trial_stub',
+            id: stub.id,
+            title: stub.label || `第 ${stub.attemptNo} 周目`,
+            subtitle: stub.cause || '止步点 ✕ → 瞬回安全锚点',
+            u: stub.endU,
+            tick: stub.endTick,
+            conduitId: stub.conduitId,
+            box: rect,
+          });
+        }
+      }
+    }
+
+    // 2d. M28 Future-jump absence fog midpoint hint (blind-play mode only; lifts immediately in god view!)
+    if (!state.spoilers && model.fogSegments?.length && m28HudAlpha > 0.14) {
+      const fogAccent = isLight ? '#64748b' : '#94a3b8';
+      let fogShown = 0;
+      const maxFog = W < 540 ? 1 : 2;
+      for (const seg of model.fogSegments) {
+        if (fogShown >= maxFog) break;
+        if (seg.totalEvents > 0 && seg.revealedCount >= seg.totalEvents) continue;
+        if (!objects.getFogSegmentMidpoint(seg.id, _v)) continue;
+        const p = project(_v);
+        if (!p) continue;
+        const rect = drawPill(p.x, p.y, '缺席段已完整入账（盲玩迷雾中）', {
+          accent: fogAccent,
+          alpha: m28HudAlpha * 0.88,
+          offsetY: 22,
+          altOffsetY: -24,
+        });
+        if (rect) fogShown++;
+      }
+    }
+
+    // 3. Conduit start & end cap badges (fade cleanly away before axial view settles).
+    //    Always anchor "未来 ▶" to the live/main world timeline, NEVER onto an archived ghost/trial branch!
     const capAlpha = Math.max(0, 1 - axialBlend * 1.6) * 0.82;
     if (capAlpha > 0.12 && model.events.length > 0) {
-      const wf = state.worldFilter;
-      const focusId = wf && wf !== 'all' && wf !== 'cross'
-        ? (model.conduits.find((c) => c.id === wf || c.worldKey === wf)?.id ?? state.focusedConduitId)
-        : state.focusedConduitId;
-      const activeConduit = isMulti
+      let activeConduit = hasMultiConduit
         ? (activeConduitAtU(model, state.sliceU, focusId) ?? model.conduits[0])
         : model.conduits[0];
+      if (activeConduit && (activeConduit.kind === 'ghost' || activeConduit.kind === 'trial')) {
+        const parentId = activeConduit.forkFrom?.conduitId ?? activeConduit.mergeTo?.conduitId ?? 'main';
+        const parent = model.conduits.find((c) => c.id === parentId && c.kind !== 'ghost' && c.kind !== 'trial');
+        activeConduit = parent ?? model.conduits.find((c) => c.kind !== 'ghost' && c.kind !== 'trial') ?? model.conduits[0];
+      }
       const capAccent = isMulti && activeConduit?.colorHex
         ? activeConduit.colorHex
         : (isLight ? '#0284c7' : '#38bdf8');
@@ -483,11 +802,11 @@ export class SpacetimeHudOverlay {
         });
       }
 
-      // In multi-world free orbit, place subtle non-overlapping start badges on secondary conduits
+      // In multi-world free orbit, place subtle non-overlapping start badges on secondary world conduits
       if (isMulti && W >= 480) {
         const activeId = activeConduit?.id ?? 'main';
         for (const c of model.conduits) {
-          if (c.id === activeId || c.forkFrom) continue;
+          if (c.id === activeId || c.forkFrom || c.kind === 'ghost' || c.kind === 'trial') continue;
           if (!objects.getConduitStartCapPosition(c.id, _v)) continue;
           const cp = project(_v);
           if (!cp) continue;

@@ -43,6 +43,7 @@ import {
   SphereGeometry,
   TorusGeometry,
   TubeGeometry,
+  Vector2,
   Vector3,
 } from 'three';
 import {
@@ -70,6 +71,7 @@ import {
   spineFrameAt,
   spinePointAt,
   tubeRadiusAt,
+  uToTick,
 } from '../core/ui/spacetime-model';
 import type {
   Spacetime3DState,
@@ -78,9 +80,13 @@ import type {
   SpacetimeEntityStage,
   SpacetimeEntityTrack,
   SpacetimeEventNode,
+  SpacetimeFogSegment,
   SpacetimePortalLink,
   SpacetimeRippleArc,
+  SpacetimeSaveAnchorMarker,
   SpacetimeSceneModel,
+  SpacetimeTransitCorridor,
+  SpacetimeTrialStub,
 } from '../core/ui/spacetime-contract';
 
 const HARD_SHEEN_GOLD = new Color('#fef08a');
@@ -107,8 +113,27 @@ const RIPPLE_BEAM_SEGS = 24;
 const RIPPLE_WAVE_TILT_RAD = 0.42;
 export const ST3D_DETERMINISTIC_RIPPLE_TIME = 1.15;
 
+const MAX_FOG_RANGES = 8;
+const MAX_AUX_SLOTS = 32;
+const LOOP_EXPAND_COLLAPSED = 0.22;
+const LOOP_EXPAND_OPEN = 1.0;
+const FOG_MIST_DARK = new Color('#64748b');
+const FOG_MIST_LIGHT = new Color('#94a3b8');
+const SAVE_ANCHOR_GOLD_DARK = new Color('#fbbf24');
+const SAVE_ANCHOR_GOLD_LIGHT = new Color('#d97706');
+const SAVE_ANCHOR_SHEEN = new Color('#fef08a');
+const SOLO_TRANSIT_DASHES = 28;
+const SOLO_TRANSIT_STRANDS = 3;
+const TRANSIT_CHEVRON_FRACS = [0.22, 0.42, 0.62, 0.82] as const;
+const SNAPBACK_DASHES = 18;
+const ANCHOR_RING_SIDES = 32;
+const TEAM_ORB_SPEED = 0.22;
+const SOLO_ORB_SPEED = 0.22;
+const SNAPBACK_ORB_SPEED = 0.28;
+const TRIAL_FALLBACK_COLORS = ['#fb7185', '#fb923c', '#c084fc', '#f472b6', '#a78bfa'];
+
 export interface PickedTarget {
-  kind: 'event' | 'person' | 'organization';
+  kind: 'event' | 'person' | 'organization' | 'trial_stub' | 'conduit' | 'loop_anchor';
   id: string;
   title: string;
   subtitle: string;
@@ -133,11 +158,88 @@ interface ConduitRenderMeta {
   rimColor: Color;
   ribColor: Color;
   chevronColor: Color;
+  fogRanges: Array<{ fromU: number; toU: number }>;
+}
+
+interface AuxTubeSlotMeta {
+  slot: number;
+  category: 'rewind_ghost' | 'excursion' | 'team_corridor' | 'trial_stub';
+  id: string;
+  conduitId?: string;
+  parentConduitId: string;
+  worldKey?: string;
+  label: string;
+  startU: number;
+  endU: number;
+  defaultDash: number;
+  baseColor: Color;
+  isTrial: boolean;
+  trialStub?: SpacetimeTrialStub;
+  pickSamples: Array<{ u: number; x: number; y: number; z: number; dx: number; dy: number; dz: number }>;
+}
+
+interface AuxRibMeta {
+  slot: number;
+  vertStart: number;
+  vertCount: number;
+  isTrial: boolean;
+  color: Color;
+  collapseDeltas?: Float32Array;
+}
+
+interface TransitCorridorMeta {
+  corridor: SpacetimeTransitCorridor;
+  parentConduitId: string;
+  p0: Vector3;
+  p1: Vector3;
+  upVec: Vector3;
+  sideVec: Vector3;
+  archHeight: number;
+  sideOffset: number;
+  color: Color;
+  auxSlot: number; // >= 0 for team corridors in temporalAuxTubeMesh, -1 for solo
+  arcVertStart: number; // >= 0 for solo corridors in temporalArcLines
+  arcVertCount: number;
+  orbStart: number;
+  orbCount: number;
+  travelerColors: Color[];
+}
+
+interface TrialStubMeta {
+  stub: SpacetimeTrialStub;
+  idx: number;
+  parentConduitId: string;
+  auxSlot: number;
+  color: Color;
+  anchorPos: Vector3;
+  tipExpandedPos: Vector3;
+  tipParentPos: Vector3;
+  tipQuat: Quaternion;
+  dropVec: Vector3;
+  sideVec: Vector3;
+  dropHeight: number;
+  sideBow: number;
+  snapVertStart: number;
+  snapVertCount: number;
+  orbStart: number;
+  orbCount: number;
+  markerIdx: number;
+}
+
+interface SaveAnchorMeta {
+  anchor: SpacetimeSaveAnchorMarker;
+  parentConduitId: string;
+  pos: Vector3;
+  quat: Quaternion;
+  tubeRadius: number;
+  markerStartIdx: number; // 2 instances in temporalMarkerMesh (0 deg + 45 deg = 8-pt gilded star)
+  ringVertStart: number; // >= 0 when ring is batched in temporalArcLines (single-world)
+  ringVertCount: number;
 }
 
 interface PortalRingMeta {
   linkId: string;
-  kind: SpacetimePortalLink['kind'];
+  kind: SpacetimePortalLink['kind'] | 'save_anchor';
   conduitId: string;
   otherConduitId: string;
   u: number;
@@ -273,13 +375,18 @@ const _proj = new Vector3();
 const _basisN = new Vector3();
 const _basisB = new Vector3();
 const _basisT = new Vector3();
+const _rotZ45 = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI * 0.25);
 
 const CONDUIT_VERTEX = `
+uniform float uStartU;
+uniform float uEndU;
 varying vec3 vNormalW;
 varying vec3 vViewDirW;
 varying float vU;
+varying float vWorldU;
 void main() {
   vU = uv.x;
+  vWorldU = mix(uStartU, uEndU, uv.x);
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vNormalW = normalize(mat3(modelMatrix) * normal);
   vViewDirW = normalize(cameraPosition - wp.xyz);
@@ -295,19 +402,22 @@ uniform float uRimAlpha;
 uniform float uSliceU;
 uniform float uTime;
 uniform float uOpacityScale;
-uniform float uStartU;
-uniform float uEndU;
 uniform float uClipMinU;
 uniform float uClipMaxU;
 uniform float uDimBeforeU;
 uniform float uDimAfterU;
 uniform float uDimFactor;
 uniform float uSliceGlowScale;
+uniform vec2 uFogRanges[8];
+uniform int uFogCount;
+uniform vec3 uFogColor;
+uniform float uFogBlind;
 varying vec3 vNormalW;
 varying vec3 vViewDirW;
 varying float vU;
+varying float vWorldU;
 void main() {
-  float worldU = mix(uStartU, uEndU, vU);
+  float worldU = vWorldU;
   if (worldU < uClipMinU || worldU > uClipMaxU) discard;
   float segDim = 1.0;
   if (uDimBeforeU > 0.0 && worldU < uDimBeforeU) {
@@ -318,15 +428,111 @@ void main() {
     float t = smoothstep(uDimAfterU, uDimAfterU + 0.025, worldU);
     segDim = min(segDim, mix(1.0, uDimFactor, t));
   }
+  float fogMask = 0.0;
+  if (uFogBlind > 0.01 && uFogCount > 0) {
+    for (int i = 0; i < 8; i++) {
+      if (i >= uFogCount) break;
+      vec2 rng = uFogRanges[i];
+      float edgeIn = smoothstep(rng.x - 0.008, rng.x + 0.008, worldU);
+      float edgeOut = 1.0 - smoothstep(rng.y - 0.008, rng.y + 0.008, worldU);
+      fogMask = max(fogMask, edgeIn * edgeOut);
+    }
+    fogMask *= uFogBlind;
+  }
   float ndotv = abs(dot(normalize(vNormalW), normalize(vViewDirW)));
   float fresnel = pow(1.0 - ndotv, 2.35);
   float sliceDist = abs(worldU - uSliceU);
-  float sliceGlow = exp(-sliceDist * sliceDist * 55.0) * 0.24 * uSliceGlowScale;
+  float sliceGlow = exp(-sliceDist * sliceDist * 55.0) * 0.24 * uSliceGlowScale * mix(1.0, 0.42, fogMask);
   float shimmer = 0.04 * sin(worldU * 42.0 - uTime * 1.4);
   float endCap = smoothstep(0.0, 0.04, vU) * smoothstep(1.0, 0.96, vU);
   float capBoost = (1.0 - endCap) * 0.28;
   vec3 col = mix(uBaseColor, uRimColor, clamp(fresnel * 0.85 + sliceGlow + capBoost, 0.0, 1.0));
-  float alpha = clamp(uBaseAlpha + fresnel * uRimAlpha + sliceGlow * 0.55 + capBoost * 0.35 + shimmer, 0.02, 0.62) * uOpacityScale * segDim;
+  float fogAlphaMul = 1.0;
+  if (fogMask > 0.001) {
+    col = mix(col, uFogColor, fogMask * 0.78);
+    float dashWave = 0.56 + 0.44 * smoothstep(-0.15, 0.25, sin(worldU * 150.0));
+    fogAlphaMul = mix(1.0, 0.62 * dashWave, fogMask);
+  }
+  float alpha = clamp(uBaseAlpha + fresnel * uRimAlpha + sliceGlow * 0.55 + capBoost * 0.35 + shimmer, 0.02, 0.62) * uOpacityScale * segDim * fogAlphaMul;
+  if (alpha < 0.004) discard;
+  gl_FragColor = vec4(col, alpha);
+}
+`;
+
+const AUX_TUBE_VERTEX = `
+attribute vec3 aColor;
+attribute float aSlot;
+attribute float aWorldU;
+attribute vec3 aCollapseDelta;
+attribute float aIsTrial;
+uniform float uSlotAlpha[32];
+uniform float uSlotDash[32];
+uniform float uLoopExpand;
+varying vec3 vNormalW;
+varying vec3 vViewDirW;
+varying vec3 vColor;
+varying float vUvX;
+varying float vWorldU;
+varying float vSlotAlpha;
+varying float vSlotDash;
+void main() {
+  float slotAlpha = 0.0;
+  float slotDash = 0.0;
+  int targetSlot = int(aSlot + 0.5);
+  for (int i = 0; i < 32; i++) {
+    if (i == targetSlot) {
+      slotAlpha = uSlotAlpha[i];
+      slotDash = uSlotDash[i];
+    }
+  }
+  vSlotAlpha = slotAlpha;
+  vSlotDash = slotDash;
+  vColor = aColor;
+  vUvX = uv.x;
+  vWorldU = aWorldU;
+  if (slotAlpha <= 0.004) {
+    vNormalW = vec3(0.0, 1.0, 0.0);
+    vViewDirW = vec3(0.0, 0.0, 1.0);
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  vec3 pos = position;
+  if (aIsTrial > 0.5) {
+    pos -= aCollapseDelta * (1.0 - uLoopExpand);
+  }
+  vec4 wp = modelMatrix * vec4(pos, 1.0);
+  vNormalW = normalize(mat3(modelMatrix) * normal);
+  vViewDirW = normalize(cameraPosition - wp.xyz);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const AUX_TUBE_FRAGMENT = `
+uniform float uTime;
+uniform float uBaseAlpha;
+uniform float uRimAlpha;
+varying vec3 vNormalW;
+varying vec3 vViewDirW;
+varying vec3 vColor;
+varying float vUvX;
+varying float vWorldU;
+varying float vSlotAlpha;
+varying float vSlotDash;
+void main() {
+  if (vSlotAlpha <= 0.004) discard;
+  float ndotv = abs(dot(normalize(vNormalW), normalize(vViewDirW)));
+  float fresnel = pow(1.0 - ndotv, 2.05);
+  float endCap = smoothstep(0.0, 0.05, vUvX) * smoothstep(1.0, 0.95, vUvX);
+  float capBoost = (1.0 - endCap) * 0.28;
+  float shimmer = 0.045 * sin(vUvX * 36.0 - uTime * 2.2);
+  float dashMul = 1.0;
+  if (vSlotDash > 0.01) {
+    float dashPat = 0.36 + 0.64 * smoothstep(-0.12, 0.22, sin(vUvX * 92.0 - uTime * 0.7));
+    dashMul = mix(1.0, dashPat, clamp(vSlotDash, 0.0, 1.0));
+  }
+  vec3 rimCol = mix(vColor, vec3(1.0), 0.34);
+  vec3 col = mix(vColor * 0.76, rimCol, clamp(fresnel * 0.88 + capBoost, 0.0, 1.0));
+  float alpha = clamp((uBaseAlpha + fresnel * uRimAlpha + capBoost * 0.24 + shimmer) * dashMul, 0.02, 0.74) * vSlotAlpha;
   if (alpha < 0.004) discard;
   gl_FragColor = vec4(col, alpha);
 }
@@ -441,12 +647,111 @@ function safeFrameUOnConduit(u: number, conduit: SpacetimeConduit | null): numbe
 }
 
 function effectiveFocusedId(model: SpacetimeSceneModel, state: Spacetime3DState): string | undefined {
+  if (state.focusedConduitId) {
+    const focused = model.conduits.find((c) => c.id === state.focusedConduitId);
+    if (focused && (focused.kind === 'ghost' || focused.kind === 'trial')) {
+      return focused.id;
+    }
+  }
   const wf = state.worldFilter;
   if (wf && wf !== 'all' && wf !== 'cross') {
     const match = model.conduits.find((c) => c.id === wf || c.worldKey === wf);
     if (match) return match.id;
   }
   return state.focusedConduitId;
+}
+
+function isAuxConduitKind(kind: SpacetimeConduit['kind']): boolean {
+  return kind === 'ghost' || kind === 'trial';
+}
+
+function isUInFogRanges(u: number, ranges: ReadonlyArray<{ fromU: number; toU: number }>): boolean {
+  for (let i = 0; i < ranges.length; i++) {
+    if (u >= ranges[i].fromU && u <= ranges[i].toU) return true;
+  }
+  return false;
+}
+
+/** Build a lightweight 24-triangle 3D solid crossed-bar "X" BufferGeometry (immune to Windows ANGLE 1px lineWidth clamp). */
+function buildCrossedXGeometry(armHalfLen = 0.24, barHalfThick = 0.046, barHalfDepth = 0.046): BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+
+  const addRotatedBox = (hx: number, hy: number, hz: number, angleZ: number) => {
+    const c = Math.cos(angleZ);
+    const s = Math.sin(angleZ);
+    const rotPos = (x: number, y: number, z: number): [number, number, number] => [
+      x * c - y * s,
+      x * s + y * c,
+      z,
+    ];
+    const rotNorm = (nx: number, ny: number, nz: number): [number, number, number] => [
+      nx * c - ny * s,
+      nx * s + ny * c,
+      nz,
+    ];
+    const faces: Array<{ n: [number, number, number]; verts: Array<[number, number, number]> }> = [
+      { n: [0, 0, 1], verts: [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]] },
+      { n: [0, 0, -1], verts: [[hx, -hy, -hz], [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz]] },
+      { n: [0, 1, 0], verts: [[-hx, hy, hz], [hx, hy, hz], [hx, hy, -hz], [-hx, hy, -hz]] },
+      { n: [0, -1, 0], verts: [[-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz]] },
+      { n: [1, 0, 0], verts: [[hx, -hy, hz], [hx, -hy, -hz], [hx, hy, -hz], [hx, hy, hz]] },
+      { n: [-1, 0, 0], verts: [[-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz]] },
+    ];
+    for (const face of faces) {
+      const base = positions.length / 3;
+      const rn = rotNorm(face.n[0], face.n[1], face.n[2]);
+      for (const v of face.verts) {
+        const rp = rotPos(v[0], v[1], v[2]);
+        positions.push(rp[0], rp[1], rp[2]);
+        normals.push(rn[0], rn[1], rn[2]);
+      }
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
+
+  addRotatedBox(armHalfLen, barHalfThick, barHalfDepth, Math.PI * 0.25);
+  addRotatedBox(armHalfLen, barHalfThick, barHalfDepth, -Math.PI * 0.25);
+
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geo.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+function evalTransitCurvePoint(meta: TransitCorridorMeta, t: number, out: Vector3): Vector3 {
+  const tc = Math.max(0, Math.min(1, t));
+  const lift = Math.sin(tc * Math.PI);
+  return out.set(
+    meta.p0.x + (meta.p1.x - meta.p0.x) * tc + meta.upVec.x * lift * meta.archHeight + meta.sideVec.x * lift * meta.sideOffset,
+    meta.p0.y + (meta.p1.y - meta.p0.y) * tc + meta.upVec.y * lift * meta.archHeight + meta.sideVec.y * lift * meta.sideOffset,
+    meta.p0.z + (meta.p1.z - meta.p0.z) * tc + meta.upVec.z * lift * meta.archHeight + meta.sideVec.z * lift * meta.sideOffset,
+  );
+}
+
+function evalTrialTipPosition(meta: TrialStubMeta, loopExpand: number, out: Vector3): Vector3 {
+  return out.set(
+    meta.tipParentPos.x + (meta.tipExpandedPos.x - meta.tipParentPos.x) * loopExpand,
+    meta.tipParentPos.y + (meta.tipExpandedPos.y - meta.tipParentPos.y) * loopExpand,
+    meta.tipParentPos.z + (meta.tipExpandedPos.z - meta.tipParentPos.z) * loopExpand,
+  );
+}
+
+function evalSnapbackCurvePoint(meta: TrialStubMeta, t: number, loopExpand: number, out: Vector3): Vector3 {
+  const tc = Math.max(0, Math.min(1, t));
+  const drop = Math.sin(tc * Math.PI);
+  const tipX = meta.tipParentPos.x + (meta.tipExpandedPos.x - meta.tipParentPos.x) * loopExpand;
+  const tipY = meta.tipParentPos.y + (meta.tipExpandedPos.y - meta.tipParentPos.y) * loopExpand;
+  const tipZ = meta.tipParentPos.z + (meta.tipExpandedPos.z - meta.tipParentPos.z) * loopExpand;
+  const dropScale = meta.dropHeight * (0.45 + 0.55 * loopExpand);
+  const bowScale = meta.sideBow * (0.45 + 0.55 * loopExpand);
+  return out.set(
+    tipX + (meta.anchorPos.x - tipX) * tc + meta.dropVec.x * drop * dropScale + meta.sideVec.x * drop * bowScale,
+    tipY + (meta.anchorPos.y - tipY) * tc + meta.dropVec.y * drop * dropScale + meta.sideVec.y * drop * bowScale,
+    tipZ + (meta.anchorPos.z - tipZ) * tc + meta.dropVec.z * drop * dropScale + meta.sideVec.z * drop * bowScale,
+  );
 }
 
 export class SpacetimeSceneObjects {
@@ -537,8 +842,39 @@ export class SpacetimeSceneObjects {
   private causalArrowMesh: InstancedMesh | null = null;
   private causalArrowMat: MeshStandardMaterial | null = null;
 
+  // M28 Temporal branch visuals (+0 DC when no M28 data; strictly <= +4 DC when all 4 primitives active)
+  private hasTemporalVisuals = false;
+  private saveAnchorRingsInPortalMesh = false;
+  private auxTubeMetas: AuxTubeSlotMeta[] = [];
+  private auxRibMetas: AuxRibMeta[] = [];
+  private transitCorridorMetas: TransitCorridorMeta[] = [];
+  private trialStubMetas: TrialStubMeta[] = [];
+  private saveAnchorMetas: SaveAnchorMeta[] = [];
+  private fogSegmentConduitMap = new Map<string, SpacetimeFogSegment>();
+  private temporalAuxTubeMesh: Mesh | null = null;
+  private temporalAuxTubeMat: ShaderMaterial | null = null;
+  private auxSlotAlphas = new Float32Array(MAX_AUX_SLOTS);
+  private auxSlotDashes = new Float32Array(MAX_AUX_SLOTS);
+  private temporalArcLines: LineSegments | null = null;
+  private temporalArcBasePos = new Float32Array(0);
+  private temporalArcPosAttr: BufferAttribute | null = null;
+  private temporalArcColAttr: BufferAttribute | null = null;
+  private temporalArcMat: LineBasicMaterial | null = null;
+  private temporalOrbMesh: InstancedMesh | null = null;
+  private temporalOrbMat: MeshStandardMaterial | null = null;
+  private temporalOrbCount = 0;
+  private temporalOrbBaseIdx = 0;
+  private temporalOrbScaleMul = 1.0;
+  private temporalMarkerMesh: InstancedMesh | null = null;
+  private temporalMarkerMat: MeshStandardMaterial | null = null;
+  private loopExpandCurrent = LOOP_EXPAND_OPEN;
+  private loopExpandTarget = LOOP_EXPAND_OPEN;
+  private loopExpandInitialized = false;
+  private lastTemporalFlowSec = -1;
+  private lastRibLoopExpand = -1;
+
   // Optional live hover target for crisp 3D luminous highlight
-  private hoverTarget: { kind: 'event' | 'person' | 'organization'; id: string; stageIdx: number } | null = null;
+  private hoverTarget: { kind: PickedTarget['kind']; id: string; stageIdx: number } | null = null;
 
   private partMetas: PartEdgeMeta[] = [];
   private partLines: LineSegments | null = null;
@@ -571,6 +907,21 @@ export class SpacetimeSceneObjects {
 
   private isMultiWorldScene(): boolean {
     return Boolean(this.model.isMultiWorld && this.model.conduits.length > 1);
+  }
+
+  private hasMultipleConduits(): boolean {
+    return this.isMultiWorldScene() || this.model.conduits.length > 1;
+  }
+
+  private detectTemporalData(): boolean {
+    return Boolean(
+      this.model.hasTemporalBranches
+      || this.model.conduits.some((c) => isAuxConduitKind(c.kind))
+      || (this.model.transitCorridors && this.model.transitCorridors.length > 0)
+      || (this.model.trialStubs && this.model.trialStubs.length > 0)
+      || (this.model.fogSegments && this.model.fogSegments.length > 0)
+      || (this.model.saveAnchors && this.model.saveAnchors.length > 0),
+    );
   }
 
   getConduitMesh(conduitId: string): Mesh | undefined {
@@ -643,10 +994,12 @@ export class SpacetimeSceneObjects {
 
   private buildAll(): void {
     this.lengthScale = conduitLengthScaleForCount(this.model.events.length);
+    this.hasTemporalVisuals = this.detectTemporalData();
     this.buildStarfield();
     this.buildConduitsAndRibs();
     this.buildFlowChevrons();
     this.buildPortalsAndLinks();
+    this.buildTemporalArcsOrbsMarkers();
     this.buildSliceLens();
     this.buildEventsAndEntities();
     this.buildEdges();
@@ -655,7 +1008,7 @@ export class SpacetimeSceneObjects {
     this.applyTheme(this.theme);
   }
 
-  setHoverTarget(target: { kind: 'event' | 'person' | 'organization'; id: string; stageIdx: number } | null): void {
+  setHoverTarget(target: { kind: PickedTarget['kind']; id: string; stageIdx: number } | null): void {
     this.hoverTarget = target;
   }
 
@@ -702,6 +1055,17 @@ export class SpacetimeSceneObjects {
     this.conduitMeshes.clear();
     this.conduitMats.clear();
     this.conduitEntries = [];
+    this.auxTubeMetas = [];
+    this.auxRibMetas = [];
+    this.transitCorridorMetas = [];
+    this.trialStubMetas = [];
+    this.saveAnchorMetas = [];
+    this.fogSegmentConduitMap.clear();
+    if (this.model.fogSegments?.length) {
+      for (const seg of this.model.fogSegments) {
+        this.fogSegmentConduitMap.set(seg.id, seg);
+      }
+    }
 
     const pushSeg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, uA: number, uB: number, col: Color) => {
       ribVerts.push(ax, ay, az, bx, by, bz);
@@ -709,7 +1073,11 @@ export class SpacetimeSceneObjects {
       ribUs.push(uA, uB);
     };
 
+    const fogSegsAll = this.model.fogSegments || [];
+    const fogColorInit = this.theme === 'daylight' ? FOG_MIST_LIGHT : FOG_MIST_DARK;
+
     for (const conduit of this.model.conduits) {
+      if (isAuxConduitKind(conduit.kind)) continue;
       const pts = conduit.spinePoints.map((p) => new Vector3(p.x, p.y, p.z));
       if (pts.length < 2) continue;
 
@@ -744,6 +1112,25 @@ export class SpacetimeSceneObjects {
       posAttr.needsUpdate = true;
       tubeGeo.computeVertexNormals();
 
+      // Collect M28 future-jump absence fog intervals covering this conduit (+0 DC shader uniform!)
+      const fogRanges: Array<{ fromU: number; toU: number }> = [];
+      for (const seg of fogSegsAll) {
+        if (fogRanges.length >= MAX_FOG_RANGES) break;
+        if (seg.totalEvents > 0 && seg.revealedCount >= seg.totalEvents) continue;
+        const matchesConduit = seg.conduitId === conduit.id
+          || (!seg.conduitId && conduit.id === 'main')
+          || (Boolean(seg.worldKey) && conduit.worldKey === seg.worldKey && seg.toU >= uStart && seg.fromU <= uEnd);
+        if (!matchesConduit) continue;
+        const lo = Math.max(uStart, Math.min(seg.fromU, seg.toU));
+        const hi = Math.min(uEnd, Math.max(seg.fromU, seg.toU));
+        if (hi - lo > 0.002) {
+          fogRanges.push({ fromU: lo, toU: hi });
+        }
+      }
+      const fogUniformVecs: Vector2[] = Array.from({ length: MAX_FOG_RANGES }, (_, idx) =>
+        idx < fogRanges.length ? new Vector2(fogRanges[idx].fromU, fogRanges[idx].toU) : new Vector2(-1, -1),
+      );
+
       const palette = deriveConduitColors(conduit.colorHex, this.theme, !isMulti);
       const mat = this.track(new ShaderMaterial({
         vertexShader: CONDUIT_VERTEX,
@@ -767,6 +1154,10 @@ export class SpacetimeSceneObjects {
           uDimAfterU: { value: 2.0 },
           uDimFactor: { value: 1.0 },
           uSliceGlowScale: { value: 1.0 },
+          uFogRanges: { value: fogUniformVecs },
+          uFogCount: { value: fogRanges.length },
+          uFogColor: { value: fogColorInit.clone() },
+          uFogBlind: { value: 0.0 },
         },
       }));
       const mesh = new Mesh(tubeGeo, mat);
@@ -832,7 +1223,14 @@ export class SpacetimeSceneObjects {
         rimColor: palette.rim,
         ribColor: palette.rib,
         chevronColor: palette.chevron,
+        fogRanges,
       });
+    }
+
+    // M28 Primitive (a)+(b)+(c): Merge ghost, excursion, team corridor & trial stub tubes into ONE Mesh (+1 DC TOTAL)
+    // and fold their structural ribs/rings directly into this.ribLines (+0 DC!).
+    if (this.hasTemporalVisuals) {
+      this.buildTemporalAuxTubesAndRibs(ribVerts, ribCols, ribUs);
     }
 
     if (ribVerts.length) {
@@ -840,11 +1238,11 @@ export class SpacetimeSceneObjects {
       this.ribVertU = new Float32Array(ribUs);
       const ribGeo = this.track(new BufferGeometry());
       this.ribPosAttr = new BufferAttribute(new Float32Array(ribVerts), 3);
-      if (isMulti) this.ribPosAttr.setUsage(DynamicDrawUsage);
+      if (isMulti || this.hasTemporalVisuals) this.ribPosAttr.setUsage(DynamicDrawUsage);
       ribGeo.setAttribute('position', this.ribPosAttr);
 
       this.ribColAttr = new BufferAttribute(new Float32Array(ribCols), 3);
-      if (isMulti) this.ribColAttr.setUsage(DynamicDrawUsage);
+      if (isMulti || this.hasTemporalVisuals) this.ribColAttr.setUsage(DynamicDrawUsage);
       ribGeo.setAttribute('color', this.ribColAttr);
 
       this.ribMaterial = this.track(new LineBasicMaterial({
@@ -858,6 +1256,608 @@ export class SpacetimeSceneObjects {
       this.ribLines.frustumCulled = false;
       this.ribLines.renderOrder = 2;
       this.root.add(this.ribLines);
+    }
+  }
+
+  private buildTemporalAuxTubesAndRibs(ribVerts: number[], ribCols: number[], ribUs: number[]): void {
+    const mergedPos: number[] = [];
+    const mergedNorm: number[] = [];
+    const mergedUv: number[] = [];
+    const mergedCol: number[] = [];
+    const mergedSlot: number[] = [];
+    const mergedWorldU: number[] = [];
+    const mergedCollapse: number[] = [];
+    const mergedIsTrial: number[] = [];
+    const mergedIndices: number[] = [];
+
+    const appendTubeGeo = (
+      geo: BufferGeometry,
+      slot: number,
+      col: Color,
+      uStart: number,
+      uEnd: number,
+      isTrial: boolean,
+      collapseFn?: (vx: number, vy: number, vz: number, uLocal: number, uWorld: number) => [number, number, number],
+    ) => {
+      const posAttr = geo.getAttribute('position') as BufferAttribute;
+      const normAttr = geo.getAttribute('normal') as BufferAttribute;
+      const uvAttr = geo.getAttribute('uv') as BufferAttribute;
+      const idxAttr = geo.getIndex();
+      const baseVertex = mergedPos.length / 3;
+      const uSpan = uEnd - uStart;
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vy = posAttr.getY(i);
+        const vz = posAttr.getZ(i);
+        const uLocal = Math.max(0, Math.min(1, uvAttr.getX(i)));
+        const vLocal = uvAttr.getY(i);
+        const uWorld = uStart + uLocal * uSpan;
+        mergedPos.push(vx, vy, vz);
+        mergedNorm.push(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i));
+        mergedUv.push(uLocal, vLocal);
+        mergedCol.push(col.r, col.g, col.b);
+        mergedSlot.push(slot);
+        mergedWorldU.push(uWorld);
+        if (isTrial && collapseFn) {
+          const [dx, dy, dz] = collapseFn(vx, vy, vz, uLocal, uWorld);
+          mergedCollapse.push(dx, dy, dz);
+        } else {
+          mergedCollapse.push(0, 0, 0);
+        }
+        mergedIsTrial.push(isTrial ? 1.0 : 0.0);
+      }
+
+      if (idxAttr) {
+        for (let j = 0; j < idxAttr.count; j++) {
+          mergedIndices.push(idxAttr.getX(j) + baseVertex);
+        }
+      } else {
+        for (let j = 0; j < posAttr.count; j++) {
+          mergedIndices.push(baseVertex + j);
+        }
+      }
+    };
+
+    const pushAuxRibSeg = (
+      ax: number, ay: number, az: number,
+      bx: number, by: number, bz: number,
+      uA: number, uB: number,
+      col: Color,
+      deltas?: number[],
+      dAx = 0, dAy = 0, dAz = 0,
+      dBx = 0, dBy = 0, dBz = 0,
+    ) => {
+      ribVerts.push(ax, ay, az, bx, by, bz);
+      ribCols.push(col.r, col.g, col.b, col.r, col.g, col.b);
+      ribUs.push(uA, uB);
+      if (deltas) {
+        deltas.push(dAx, dAy, dAz, dBx, dBy, dBz);
+      }
+    };
+
+    const allocSlot = (): number => Math.min(MAX_AUX_SLOTS - 1, this.auxTubeMetas.length);
+
+    // 1 & 2. Ghost (rewind_ghost) & Past Excursion (excursion) conduits
+    for (const conduit of this.model.conduits) {
+      if (conduit.kind !== 'ghost' || conduit.spinePoints.length < 2) continue;
+      if (this.auxTubeMetas.length >= MAX_AUX_SLOTS) break;
+      const pts = conduit.spinePoints.map((p) => new Vector3(p.x, p.y, p.z));
+      const uStart = conduit.spinePoints[0].u;
+      const uEnd = conduit.spinePoints[conduit.spinePoints.length - 1].u;
+      const uSpan = Math.max(0.015, uEnd - uStart);
+      const isExcursion = conduit.subKind === 'excursion';
+      const baseColor = safeColor(conduit.colorHex, isExcursion ? '#22d3ee' : '#c4b5fd');
+      const slot = allocSlot();
+
+      const segs = Math.max(20, Math.min(72, Math.round(44 * Math.max(0.35, uSpan))));
+      const curve = new CatmullRomCurve3(pts);
+      const meanRad = Math.max(0.24, conduit.spinePoints.reduce((s, p) => s + p.radius, 0) / conduit.spinePoints.length);
+      const tubeGeo = new TubeGeometry(curve, segs, meanRad, 18, false);
+      const posAttr = tubeGeo.getAttribute('position') as BufferAttribute;
+      const uvAttr = tubeGeo.getAttribute('uv') as BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        const uLocal = Math.max(0, Math.min(1, uvAttr.getX(i)));
+        const uWorld = uStart + uLocal * uSpan;
+        curve.getPointAt(uLocal, _pos);
+        const targetRad = Math.max(0.24, tubeRadiusAt(uWorld, conduit));
+        const ratio = targetRad / Math.max(0.1, meanRad);
+        posAttr.setXYZ(
+          i,
+          _pos.x + (posAttr.getX(i) - _pos.x) * ratio,
+          _pos.y + (posAttr.getY(i) - _pos.y) * ratio,
+          _pos.z + (posAttr.getZ(i) - _pos.z) * ratio,
+        );
+      }
+      posAttr.needsUpdate = true;
+      tubeGeo.computeVertexNormals();
+
+      appendTubeGeo(tubeGeo, slot, baseColor, uStart, uEnd, false);
+      tubeGeo.dispose();
+
+      // Merge structural ribs & rings into this.ribLines (+0 DC)
+      const ribVertStart = ribVerts.length / 3;
+      const ribSegs = Math.max(12, Math.round(28 * Math.max(0.35, uSpan)));
+      for (let r = 0; r < 4; r++) {
+        const ang = (r / 4) * Math.PI * 2;
+        for (let s = 0; s < ribSegs; s++) {
+          const u0 = uStart + (s / ribSegs) * uSpan;
+          const u1 = uStart + ((s + 1) / ribSegs) * uSpan;
+          const a = offsetPointOnConduit(u0, ang, 1.01, conduit);
+          const b = offsetPointOnConduit(u1, ang, 1.01, conduit);
+          pushAuxRibSeg(a.x, a.y, a.z, b.x, b.y, b.z, u0, u1, baseColor);
+        }
+      }
+      const ringCount = Math.max(4, Math.round(9 * Math.max(0.35, uSpan)));
+      const ringSides = 20;
+      for (let k = 0; k < ringCount; k++) {
+        const u = ringCount <= 1 ? uStart : uStart + (k / (ringCount - 1)) * uSpan;
+        for (let s = 0; s < ringSides; s++) {
+          const a0 = (s / ringSides) * Math.PI * 2;
+          const a1 = ((s + 1) / ringSides) * Math.PI * 2;
+          const p0 = offsetPointOnConduit(u, a0, 1.012, conduit);
+          const p1 = offsetPointOnConduit(u, a1, 1.012, conduit);
+          pushAuxRibSeg(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, u, u, baseColor);
+        }
+      }
+      const ribVertCount = (ribVerts.length / 3) - ribVertStart;
+      if (ribVertCount > 0) {
+        this.auxRibMetas.push({
+          slot,
+          vertStart: ribVertStart,
+          vertCount: ribVertCount,
+          isTrial: false,
+          color: baseColor.clone(),
+        });
+      }
+
+      // Spine pick samples for low-priority click-to-focus
+      const pickSamples: AuxTubeSlotMeta['pickSamples'] = [];
+      const sampleN = 10;
+      for (let k = 1; k < sampleN; k++) {
+        const u = uStart + (k / sampleN) * uSpan;
+        const sp = spinePointAt(u, conduit);
+        pickSamples.push({ u, x: sp.x, y: sp.y, z: sp.z, dx: 0, dy: 0, dz: 0 });
+      }
+
+      this.auxTubeMetas.push({
+        slot,
+        category: isExcursion ? 'excursion' : 'rewind_ghost',
+        id: conduit.id,
+        conduitId: conduit.id,
+        parentConduitId: conduit.forkFrom?.conduitId ?? conduit.mergeTo?.conduitId ?? 'main',
+        worldKey: conduit.parentWorldKey ?? conduit.worldKey,
+        label: conduit.label || (isExcursion ? '过往游历支管' : '旧线残影管'),
+        startU: uStart,
+        endU: uEnd,
+        defaultDash: isExcursion ? 0.25 : 1.0,
+        baseColor,
+        isTrial: false,
+        pickSamples,
+      });
+    }
+
+    // 3. Transit Corridors (build metadata for ALL corridors; merge isTeam === true glass corridors into temporalAuxTubeMesh!)
+    const corridors = this.model.transitCorridors || [];
+    for (let cIdx = 0; cIdx < corridors.length; cIdx++) {
+      const corridor = corridors[cIdx];
+      const fromC = this.conduitById(corridor.fromConduitId);
+      const toC = this.conduitById(corridor.toConduitId);
+      if (!fromC || !toC) continue;
+      const uFrom = clampUOnConduit(corridor.fromU, fromC);
+      const uTo = clampUOnConduit(corridor.toU, toC);
+      const sp0 = spinePointAt(uFrom, fromC);
+      const sp1 = spinePointAt(uTo, toC);
+      const p0 = new Vector3(sp0.x, sp0.y, sp0.z);
+      const p1 = new Vector3(sp1.x, sp1.y, sp1.z);
+
+      const uMid = (uFrom + uTo) * 0.5;
+      const frMid = spineFrameAt(safeFrameUOnConduit(uMid, fromC), fromC);
+      const upVec = new Vector3(frMid.b.x, frMid.b.y, frMid.b.z);
+      if (upVec.y < 0) upVec.negate();
+      if (upVec.lengthSq() < 1e-4) upVec.set(0, 1, 0);
+      upVec.normalize();
+      const sideVec = new Vector3(frMid.n.x, frMid.n.y, frMid.n.z);
+      if (sideVec.lengthSq() < 1e-4) sideVec.set(1, 0, 0);
+      sideVec.normalize();
+
+      // Anchor rewind arrival right onto the outer rim of the landing ring rather than buried inside the trunk centerline
+      if (corridor.kind === 'rewind' && !isAuxConduitKind(toC.kind)) {
+        const landRad = tubeRadiusAt(uTo, toC) * 0.92;
+        p1.addScaledVector(upVec, landRad);
+      }
+
+      const baseRad = Math.max(tubeRadiusAt(uFrom, fromC), tubeRadiusAt(uTo, toC), ST3D_BASE_RADIUS);
+      const chord = p0.distanceTo(p1);
+      const archHeight = Math.max(baseRad * 1.95, Math.min(baseRad * 3.35, chord * 0.34)) + (cIdx % 3) * 0.38;
+      const sideOffset = (cIdx === 0 ? 0 : ((cIdx % 2 === 1 ? 1 : -1) * Math.ceil(cIdx / 2) * 0.42));
+
+      const defaultColor = corridor.kind === 'future_jump'
+        ? '#fbbf24'
+        : corridor.kind === 'excursion'
+          ? '#22d3ee'
+          : '#c084fc';
+      const color = safeColor(corridor.colorHex, defaultColor);
+      const travelerColors = (corridor.travelerColors && corridor.travelerColors.length > 0
+        ? corridor.travelerColors
+        : [corridor.colorHex || defaultColor]
+      ).slice(0, 8).map((hex) => safeColor(hex, defaultColor));
+
+      const meta: TransitCorridorMeta = {
+        corridor,
+        parentConduitId: fromC.id,
+        p0,
+        p1,
+        upVec,
+        sideVec,
+        archHeight,
+        sideOffset,
+        color,
+        auxSlot: -1,
+        arcVertStart: -1,
+        arcVertCount: 0,
+        orbStart: -1,
+        orbCount: 0,
+        travelerColors,
+      };
+
+      if (corridor.isTeam && this.auxTubeMetas.length < MAX_AUX_SLOTS) {
+        const slot = allocSlot();
+        meta.auxSlot = slot;
+        const curvePts: Vector3[] = [];
+        const samples = 20;
+        for (let s = 0; s <= samples; s++) {
+          curvePts.push(evalTransitCurvePoint(meta, s / samples, new Vector3()));
+        }
+        const curve = new CatmullRomCurve3(curvePts);
+        const corrRadius = 0.40;
+        const tubeGeo = new TubeGeometry(curve, 32, corrRadius, 14, false);
+        appendTubeGeo(tubeGeo, slot, color, 0, 1, false);
+        tubeGeo.dispose();
+
+        // 7 subtle cross-section rings along the team wormhole corridor in this.ribLines (+0 DC)
+        const ribVertStart = ribVerts.length / 3;
+        const ringCount = 7;
+        const ringSides = 16;
+        const tan = new Vector3();
+        const nVec = new Vector3();
+        const bVec = new Vector3();
+        for (let k = 1; k <= ringCount; k++) {
+          const t = k / (ringCount + 1);
+          evalTransitCurvePoint(meta, t, _pos);
+          evalTransitCurvePoint(meta, Math.max(0, t - 0.01), _pos2);
+          evalTransitCurvePoint(meta, Math.min(1, t + 0.01), _pos3);
+          tan.subVectors(_pos3, _pos2);
+          if (tan.lengthSq() < 1e-6) tan.set(1, 0, 0);
+          else tan.normalize();
+          nVec.crossVectors(tan, _up);
+          if (nVec.lengthSq() < 1e-4) nVec.crossVectors(tan, sideVec);
+          nVec.normalize();
+          bVec.crossVectors(nVec, tan).normalize();
+          for (let s = 0; s < ringSides; s++) {
+            const a0 = (s / ringSides) * Math.PI * 2;
+            const a1 = ((s + 1) / ringSides) * Math.PI * 2;
+            const c0 = Math.cos(a0) * corrRadius * 1.02;
+            const s0 = Math.sin(a0) * corrRadius * 1.02;
+            const c1 = Math.cos(a1) * corrRadius * 1.02;
+            const s1 = Math.sin(a1) * corrRadius * 1.02;
+            pushAuxRibSeg(
+              _pos.x + nVec.x * c0 + bVec.x * s0,
+              _pos.y + nVec.y * c0 + bVec.y * s0,
+              _pos.z + nVec.z * c0 + bVec.z * s0,
+              _pos.x + nVec.x * c1 + bVec.x * s1,
+              _pos.y + nVec.y * c1 + bVec.y * s1,
+              _pos.z + nVec.z * c1 + bVec.z * s1,
+              t, t, color,
+            );
+          }
+        }
+        const ribVertCount = (ribVerts.length / 3) - ribVertStart;
+        if (ribVertCount > 0) {
+          this.auxRibMetas.push({
+            slot,
+            vertStart: ribVertStart,
+            vertCount: ribVertCount,
+            isTrial: false,
+            color: color.clone(),
+          });
+        }
+
+        this.auxTubeMetas.push({
+          slot,
+          category: 'team_corridor',
+          id: corridor.id,
+          parentConduitId: fromC.id,
+          worldKey: corridor.worldKey,
+          label: corridor.label || '团队跃迁光廊',
+          startU: Math.min(uFrom, uTo),
+          endU: Math.max(uFrom, uTo),
+          defaultDash: 0.0,
+          baseColor: color,
+          isTrial: false,
+          pickSamples: [],
+        });
+      }
+
+      this.transitCorridorMetas.push(meta);
+    }
+
+    // 4. Progressive Death-Loop Trial Stubs (each grows forward from safe anchorU -> death endU)
+    const stubs = this.model.trialStubs || [];
+    const coveredTrialConduits = new Set<string>();
+    for (let tIdx = 0; tIdx < stubs.length; tIdx++) {
+      if (this.auxTubeMetas.length >= MAX_AUX_SLOTS) break;
+      const stub = stubs[tIdx];
+      const parentC = this.conduitById(stub.parentConduitId);
+      if (!parentC) continue;
+
+      const stubConduit = this.conduitByIdExact(stub.conduitId);
+      if (stubConduit) coveredTrialConduits.add(stubConduit.id);
+
+      const uAnchor = clampUOnConduit(stub.anchorU, parentC);
+      const rawEndU = clampUOnConduit(stub.endU, parentC);
+      const effEndU = rawEndU > uAnchor + 0.012
+        ? rawEndU
+        : Math.min(parentC.spinePoints[parentC.spinePoints.length - 1]?.u ?? 1, uAnchor + 0.04);
+      const uSpan = Math.max(0.015, effEndU - uAnchor);
+
+      const color = safeColor(stub.colorHex, TRIAL_FALLBACK_COLORS[tIdx % TRIAL_FALLBACK_COLORS.length]);
+      const stubRadius = Math.min(0.38, Math.max(0.32, 0.32 + Math.min(0.06, tIdx * 0.014)));
+      const slot = allocSlot();
+
+      // Prefer exact spinePoints from model.conduits (respecting 1..8 world anti-collision), else synthesize downward stepped fan
+      const spinePts: Vector3[] = [];
+      const spineUs: number[] = [];
+      if (stubConduit && stubConduit.spinePoints.length >= 2) {
+        for (const pt of stubConduit.spinePoints) {
+          spinePts.push(new Vector3(pt.x, pt.y, pt.z));
+          spineUs.push(pt.u);
+        }
+      } else {
+        const samples = 14;
+        const latDrop = 2.05 + tIdx * 0.72;
+        const latSide = (tIdx % 2 === 0 ? 1 : -1) * (0.45 + Math.floor(tIdx / 2) * 0.25);
+        for (let s = 0; s <= samples; s++) {
+          const frac = s / samples;
+          const u = uAnchor + frac * uSpan;
+          const sp = spinePointAt(u, parentC);
+          const fr = spineFrameAt(safeFrameUOnConduit(u, parentC), parentC);
+          const bend = Math.sin(Math.min(1, frac * 1.25) * Math.PI * 0.5);
+          const upSign = fr.b.y >= 0 ? 1 : -1;
+          spinePts.push(new Vector3(
+            sp.x + (fr.n.x * latSide - fr.b.x * upSign * latDrop) * bend,
+            sp.y + (fr.n.y * latSide - fr.b.y * upSign * latDrop) * bend,
+            sp.z + (fr.n.z * latSide - fr.b.z * upSign * latDrop) * bend,
+          ));
+          spineUs.push(u);
+        }
+      }
+      // Guarantee non-degenerate curve endpoints
+      if (spinePts.length < 2 || spinePts[0].distanceToSquared(spinePts[spinePts.length - 1]) < 1e-6) {
+        const pEnd = spinePts[spinePts.length - 1] ?? new Vector3();
+        spinePts.push(pEnd.clone().add(new Vector3(0.4, -1.2, 0.2)));
+      }
+
+      const curve = new CatmullRomCurve3(spinePts);
+      const uMin = spineUs[0] ?? uAnchor;
+      const uMax = spineUs[spineUs.length - 1] ?? effEndU;
+      const tubeGeo = new TubeGeometry(curve, 22, stubRadius, 14, false);
+
+      appendTubeGeo(tubeGeo, slot, color, uMin, uMax, true, (vx, vy, vz, uLocal, uWorld) => {
+        curve.getPointAt(uLocal, _pos);
+        const parentSp = spinePointAt(clampUOnConduit(uWorld, parentC), parentC);
+        const rx = vx - _pos.x;
+        const ry = vy - _pos.y;
+        const rz = vz - _pos.z;
+        const baseX = parentSp.x + rx * 0.30;
+        const baseY = parentSp.y + ry * 0.30;
+        const baseZ = parentSp.z + rz * 0.30;
+        return [vx - baseX, vy - baseY, vz - baseZ];
+      });
+      tubeGeo.dispose();
+
+      // Merge lightweight trial stub ribs & 4 rings into this.ribLines with collapse deltas (+0 DC!)
+      const ribVertStart = ribVerts.length / 3;
+      const ribDeltas: number[] = [];
+      const tan = new Vector3();
+      const nVec = new Vector3();
+      const bVec = new Vector3();
+      const evalStubFrame = (sFrac: number, outC: Vector3) => {
+        curve.getPointAt(sFrac, outC);
+        curve.getPointAt(Math.max(0, sFrac - 0.02), _pos2);
+        curve.getPointAt(Math.min(1, sFrac + 0.02), _pos3);
+        tan.subVectors(_pos3, _pos2);
+        if (tan.lengthSq() < 1e-6) tan.set(1, 0, 0);
+        else tan.normalize();
+        nVec.crossVectors(tan, _up);
+        if (nVec.lengthSq() < 1e-4) nVec.set(1, 0, 0);
+        else nVec.normalize();
+        bVec.crossVectors(nVec, tan).normalize();
+      };
+
+      const ringCount = 4;
+      const ringSides = 14;
+      for (let k = 1; k <= ringCount; k++) {
+        const sFrac = k / ringCount;
+        const uW = uMin + sFrac * (uMax - uMin);
+        const pSp = spinePointAt(clampUOnConduit(uW, parentC), parentC);
+        evalStubFrame(sFrac, _pos);
+        for (let s = 0; s < ringSides; s++) {
+          const a0 = (s / ringSides) * Math.PI * 2;
+          const a1 = ((s + 1) / ringSides) * Math.PI * 2;
+          const r0x = (nVec.x * Math.cos(a0) + bVec.x * Math.sin(a0)) * stubRadius * 1.02;
+          const r0y = (nVec.y * Math.cos(a0) + bVec.y * Math.sin(a0)) * stubRadius * 1.02;
+          const r0z = (nVec.z * Math.cos(a0) + bVec.z * Math.sin(a0)) * stubRadius * 1.02;
+          const r1x = (nVec.x * Math.cos(a1) + bVec.x * Math.sin(a1)) * stubRadius * 1.02;
+          const r1y = (nVec.y * Math.cos(a1) + bVec.y * Math.sin(a1)) * stubRadius * 1.02;
+          const r1z = (nVec.z * Math.cos(a1) + bVec.z * Math.sin(a1)) * stubRadius * 1.02;
+          const ax = _pos.x + r0x, ay = _pos.y + r0y, az = _pos.z + r0z;
+          const bx = _pos.x + r1x, by = _pos.y + r1y, bz = _pos.z + r1z;
+          pushAuxRibSeg(
+            ax, ay, az, bx, by, bz, uW, uW, color, ribDeltas,
+            ax - (pSp.x + r0x * 0.30), ay - (pSp.y + r0y * 0.30), az - (pSp.z + r0z * 0.30),
+            bx - (pSp.x + r1x * 0.30), by - (pSp.y + r1y * 0.30), bz - (pSp.z + r1z * 0.30),
+          );
+        }
+      }
+      const ribVertCount = (ribVerts.length / 3) - ribVertStart;
+      if (ribVertCount > 0) {
+        this.auxRibMetas.push({
+          slot,
+          vertStart: ribVertStart,
+          vertCount: ribVertCount,
+          isTrial: true,
+          color: color.clone(),
+          collapseDeltas: new Float32Array(ribDeltas),
+        });
+      }
+
+      // Compute exact tip & snapback geometry
+      const anchorSp = spinePointAt(uAnchor, parentC);
+      const anchorPos = new Vector3(anchorSp.x, anchorSp.y, anchorSp.z);
+      const tipExpandedPos = curve.getPointAt(1, new Vector3());
+      const tipParentSp = spinePointAt(clampUOnConduit(uMax, parentC), parentC);
+      const tipParentPos = new Vector3(tipParentSp.x, tipParentSp.y, tipParentSp.z);
+
+      evalStubFrame(1.0, _pos);
+      _mat4.makeBasis(nVec, bVec, tan);
+      const tipQuat = new Quaternion().setFromRotationMatrix(_mat4);
+
+      // Compute outward/downward drop vector so the snapback arc loops cleanly UNDERNEATH the trial stub (never tangled!)
+      const dropVec = new Vector3().subVectors(tipExpandedPos, tipParentPos);
+      if (dropVec.lengthSq() < 1e-4) {
+        const frEnd = spineFrameAt(safeFrameUOnConduit(uMax, parentC), parentC);
+        dropVec.set(-frEnd.b.x, -frEnd.b.y, -frEnd.b.z);
+      }
+      if (dropVec.lengthSq() < 1e-4) dropVec.set(0, -1, 0);
+      dropVec.normalize();
+      const chordVec = new Vector3().subVectors(anchorPos, tipExpandedPos);
+      const sideVec = new Vector3().crossVectors(chordVec, dropVec);
+      if (sideVec.lengthSq() < 1e-4) sideVec.set(0, 0, 1);
+      else sideVec.normalize();
+
+      // Sample points along the trial stub for easy clicking (stores base + collapse delta)
+      const pickSamples: AuxTubeSlotMeta['pickSamples'] = [];
+      for (let k = 1; k <= 5; k++) {
+        const sFrac = k / 6;
+        const uW = uMin + sFrac * (uMax - uMin);
+        const expP = curve.getPointAt(sFrac, new Vector3());
+        const parSp = spinePointAt(clampUOnConduit(uW, parentC), parentC);
+        pickSamples.push({
+          u: uW,
+          x: expP.x,
+          y: expP.y,
+          z: expP.z,
+          dx: expP.x - parSp.x,
+          dy: expP.y - parSp.y,
+          dz: expP.z - parSp.z,
+        });
+      }
+
+      this.auxTubeMetas.push({
+        slot,
+        category: 'trial_stub',
+        id: stub.id,
+        conduitId: stub.conduitId,
+        parentConduitId: parentC.id,
+        worldKey: stub.worldKey,
+        label: stub.label || `第 ${stub.attemptNo} 周目`,
+        startU: uMin,
+        endU: uMax,
+        defaultDash: 0.9,
+        baseColor: color,
+        isTrial: true,
+        trialStub: stub,
+        pickSamples,
+      });
+
+      this.trialStubMetas.push({
+        stub,
+        idx: tIdx,
+        parentConduitId: parentC.id,
+        auxSlot: slot,
+        color,
+        anchorPos,
+        tipExpandedPos,
+        tipParentPos,
+        tipQuat,
+        dropVec,
+        sideVec,
+        dropHeight: 1.05 + Math.min(1.6, tIdx * 0.24),
+        sideBow: (tIdx % 2 === 0 ? 1 : -1) * 0.34,
+        snapVertStart: -1,
+        snapVertCount: 0,
+        orbStart: -1,
+        orbCount: 0,
+        markerIdx: -1,
+      });
+    }
+
+    // Fallback for any standalone kind==='trial' conduit not listed in model.trialStubs
+    for (const conduit of this.model.conduits) {
+      if (conduit.kind !== 'trial' || coveredTrialConduits.has(conduit.id) || conduit.spinePoints.length < 2) continue;
+      if (this.auxTubeMetas.length >= MAX_AUX_SLOTS) break;
+      const pts = conduit.spinePoints.map((p) => new Vector3(p.x, p.y, p.z));
+      const uStart = conduit.spinePoints[0].u;
+      const uEnd = conduit.spinePoints[conduit.spinePoints.length - 1].u;
+      const baseColor = safeColor(conduit.colorHex, '#fb7185');
+      const slot = allocSlot();
+      const curve = new CatmullRomCurve3(pts);
+      const tubeGeo = new TubeGeometry(curve, 20, 0.34, 14, false);
+      appendTubeGeo(tubeGeo, slot, baseColor, uStart, uEnd, false);
+      tubeGeo.dispose();
+      this.auxTubeMetas.push({
+        slot,
+        category: 'trial_stub',
+        id: conduit.id,
+        conduitId: conduit.id,
+        parentConduitId: conduit.forkFrom?.conduitId ?? 'main',
+        worldKey: conduit.parentWorldKey ?? conduit.worldKey,
+        label: conduit.label || '试错短管',
+        startU: uStart,
+        endU: uEnd,
+        defaultDash: 0.9,
+        baseColor,
+        isTrial: false,
+        pickSamples: [],
+      });
+    }
+
+    // Finalize the single batched temporalAuxTubeMesh (+1 DC TOTAL; 0 DC if no aux tubes!)
+    if (mergedPos.length > 0) {
+      const geo = this.track(new BufferGeometry());
+      geo.setAttribute('position', new BufferAttribute(new Float32Array(mergedPos), 3));
+      geo.setAttribute('normal', new BufferAttribute(new Float32Array(mergedNorm), 3));
+      geo.setAttribute('uv', new BufferAttribute(new Float32Array(mergedUv), 2));
+      geo.setAttribute('aColor', new BufferAttribute(new Float32Array(mergedCol), 3));
+      geo.setAttribute('aSlot', new BufferAttribute(new Float32Array(mergedSlot), 1));
+      geo.setAttribute('aWorldU', new BufferAttribute(new Float32Array(mergedWorldU), 1));
+      geo.setAttribute('aCollapseDelta', new BufferAttribute(new Float32Array(mergedCollapse), 3));
+      geo.setAttribute('aIsTrial', new BufferAttribute(new Float32Array(mergedIsTrial), 1));
+      geo.setIndex(mergedIndices);
+
+      this.auxSlotAlphas.fill(0);
+      this.auxSlotDashes.fill(0);
+      const isLight = this.theme === 'daylight';
+      this.temporalAuxTubeMat = this.track(new ShaderMaterial({
+        vertexShader: AUX_TUBE_VERTEX,
+        fragmentShader: AUX_TUBE_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        uniforms: {
+          uSlotAlpha: { value: this.auxSlotAlphas },
+          uSlotDash: { value: this.auxSlotDashes },
+          uLoopExpand: { value: this.loopExpandCurrent },
+          uTime: { value: 0.0 },
+          uBaseAlpha: { value: isLight ? 0.11 : 0.08 },
+          uRimAlpha: { value: isLight ? 0.48 : 0.44 },
+        },
+      }));
+      this.temporalAuxTubeMesh = new Mesh(geo, this.temporalAuxTubeMat);
+      this.temporalAuxTubeMesh.frustumCulled = false;
+      this.temporalAuxTubeMesh.renderOrder = 2;
+      this.root.add(this.temporalAuxTubeMesh);
     }
   }
 
@@ -1075,6 +2075,40 @@ export class SpacetimeSceneObjects {
       }
     }
 
+    // M28: When multi-world portalRingMesh already exists, fold gilded save-anchor torus rings into it (+0 DC!)
+    this.saveAnchorRingsInPortalMesh = false;
+    if (this.portalRingMetas.length > 0 && this.model.saveAnchors?.length) {
+      const goldBase = this.theme === 'daylight' ? SAVE_ANCHOR_GOLD_LIGHT : SAVE_ANCHOR_GOLD_DARK;
+      for (const anchor of this.model.saveAnchors) {
+        const target = this.conduitById(anchor.conduitId);
+        if (!target) continue;
+        const u = clampUOnConduit(anchor.u, target);
+        const sp = spinePointAt(u, target);
+        const fr = spineFrameAt(safeFrameUOnConduit(u, target), target);
+        const rad = tubeRadiusAt(u, target) * 1.10;
+        _basisN.set(fr.n.x, fr.n.y, fr.n.z);
+        _basisB.set(fr.b.x, fr.b.y, fr.b.z);
+        _basisT.set(fr.t.x, fr.t.y, fr.t.z);
+        _mat4.makeBasis(_basisN, _basisB, _basisT);
+        const quat = new Quaternion().setFromRotationMatrix(_mat4);
+        this.portalRingMetas.push({
+          linkId: `save_anchor:${anchor.id}`,
+          kind: 'save_anchor',
+          conduitId: target.id,
+          otherConduitId: target.id,
+          u,
+          x: sp.x,
+          y: sp.y,
+          z: sp.z,
+          quat,
+          radius: rad,
+          thicknessScale: 1.55,
+          baseColor: goldBase.clone().lerp(SAVE_ANCHOR_SHEEN, 0.35),
+        });
+      }
+      this.saveAnchorRingsInPortalMesh = true;
+    }
+
     // 1. Batched Portal Rings InstancedMesh (1 DC total)
     if (this.portalRingMetas.length > 0) {
       const torusGeo = this.track(new TorusGeometry(1.0, 0.044, 12, 48));
@@ -1120,6 +2154,236 @@ export class SpacetimeSceneObjects {
     }
   }
 
+  private buildTemporalArcsOrbsMarkers(): void {
+    if (!this.hasTemporalVisuals) return;
+
+    const isLight = this.theme === 'daylight';
+    const arcVerts: number[] = [];
+    const arcCols: number[] = [];
+
+    // Collect save-anchor metadata first
+    const anchors = this.model.saveAnchors || [];
+    let markerCursor = 0;
+    for (const stubMeta of this.trialStubMetas) {
+      stubMeta.markerIdx = markerCursor++;
+    }
+    for (const anchor of anchors) {
+      const parentC = this.conduitById(anchor.conduitId);
+      if (!parentC) continue;
+      const u = clampUOnConduit(anchor.u, parentC);
+      const sp = spinePointAt(u, parentC);
+      const fr = spineFrameAt(safeFrameUOnConduit(u, parentC), parentC);
+      const rad = tubeRadiusAt(u, parentC);
+      _basisN.set(fr.n.x, fr.n.y, fr.n.z);
+      _basisB.set(fr.b.x, fr.b.y, fr.b.z);
+      _basisT.set(fr.t.x, fr.t.y, fr.t.z);
+      _mat4.makeBasis(_basisN, _basisB, _basisT);
+      const quat = new Quaternion().setFromRotationMatrix(_mat4);
+      const markerStartIdx = markerCursor;
+      markerCursor += 2; // 2 crossed instances (0 deg + 45 deg = gleaming 8-point gilded star)
+
+      let ringVertStart = -1;
+      let ringVertCount = 0;
+      if (!this.saveAnchorRingsInPortalMesh) {
+        // Single-world gilded double-ring halo batched inside temporalArcLines (+0 extra DC!)
+        ringVertStart = arcVerts.length / 3;
+        const goldCol = (isLight ? SAVE_ANCHOR_GOLD_LIGHT : SAVE_ANCHOR_GOLD_DARK).clone().lerp(SAVE_ANCHOR_SHEEN, 0.28);
+        for (const rMul of [1.07, 1.12]) {
+          for (let s = 0; s < ANCHOR_RING_SIDES; s++) {
+            const a0 = (s / ANCHOR_RING_SIDES) * Math.PI * 2;
+            const a1 = ((s + 1) / ANCHOR_RING_SIDES) * Math.PI * 2;
+            const p0 = offsetPointOnConduit(u, a0, rMul, parentC);
+            const p1 = offsetPointOnConduit(u, a1, rMul, parentC);
+            arcVerts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+            arcCols.push(goldCol.r, goldCol.g, goldCol.b, goldCol.r, goldCol.g, goldCol.b);
+          }
+        }
+        ringVertCount = (arcVerts.length / 3) - ringVertStart;
+      }
+
+      this.saveAnchorMetas.push({
+        anchor,
+        parentConduitId: parentC.id,
+        pos: new Vector3(sp.x, sp.y, sp.z),
+        quat,
+        tubeRadius: rad,
+        markerStartIdx,
+        ringVertStart,
+        ringVertCount,
+      });
+    }
+
+    // 1. Batched temporalArcLines (+1 DC TOTAL): luminous 3-strand solo transit ribbons + directional chevrons
+    //    (for BOTH solo & team corridors!) + death-loop snapback dashed arcs (+ single-world gilded anchor rings)
+    const pushDirectionalChevrons = (cMeta: TransitCorridorMeta, wingLen: number, spread: number) => {
+      const tan = new Vector3();
+      const wingBasis = new Vector3();
+      for (const tf of TRANSIT_CHEVRON_FRACS) {
+        evalTransitCurvePoint(cMeta, tf, _pos);
+        evalTransitCurvePoint(cMeta, Math.max(0, tf - 0.015), _pos2);
+        evalTransitCurvePoint(cMeta, Math.min(1, tf + 0.015), _pos3);
+        tan.subVectors(_pos3, _pos2);
+        if (tan.lengthSq() < 1e-6) continue;
+        tan.normalize();
+        wingBasis.crossVectors(tan, cMeta.upVec);
+        if (wingBasis.lengthSq() < 1e-4) wingBasis.crossVectors(tan, cMeta.sideVec);
+        wingBasis.normalize();
+        const tipX = _pos.x + tan.x * (wingLen * 0.55);
+        const tipY = _pos.y + tan.y * (wingLen * 0.55);
+        const tipZ = _pos.z + tan.z * (wingLen * 0.55);
+        const backX = _pos.x - tan.x * (wingLen * 0.75);
+        const backY = _pos.y - tan.y * (wingLen * 0.75);
+        const backZ = _pos.z - tan.z * (wingLen * 0.75);
+        for (const axis of [wingBasis, cMeta.upVec]) {
+          for (const sgn of [-1, 1]) {
+            const wx = backX + axis.x * spread * sgn;
+            const wy = backY + axis.y * spread * sgn;
+            const wz = backZ + axis.z * spread * sgn;
+            arcVerts.push(tipX, tipY, tipZ, wx, wy, wz);
+            arcCols.push(cMeta.color.r, cMeta.color.g, cMeta.color.b, cMeta.color.r, cMeta.color.g, cMeta.color.b);
+          }
+        }
+      }
+    };
+
+    for (const cMeta of this.transitCorridorMetas) {
+      cMeta.arcVertStart = arcVerts.length / 3;
+      if (!cMeta.corridor.isTeam) {
+        // 3-strand luminous ribbon bundle immune to Windows ANGLE 1px lineWidth clamp
+        const strandOffsets: Array<[number, number]> = [
+          [0, 0],
+          [0.044, 0.022],
+          [-0.044, -0.022],
+        ];
+        for (let sIdx = 0; sIdx < SOLO_TRANSIT_STRANDS; sIdx++) {
+          const [upOff, sideOff] = strandOffsets[sIdx];
+          for (let d = 0; d < SOLO_TRANSIT_DASHES; d++) {
+            const t0 = (d + 0.04) / SOLO_TRANSIT_DASHES;
+            const t1 = (d + 0.82) / SOLO_TRANSIT_DASHES;
+            evalTransitCurvePoint(cMeta, t0, _pos);
+            evalTransitCurvePoint(cMeta, t1, _pos2);
+            _pos.addScaledVector(cMeta.upVec, upOff).addScaledVector(cMeta.sideVec, sideOff);
+            _pos2.addScaledVector(cMeta.upVec, upOff).addScaledVector(cMeta.sideVec, sideOff);
+            arcVerts.push(_pos.x, _pos.y, _pos.z, _pos2.x, _pos2.y, _pos2.z);
+            arcCols.push(cMeta.color.r, cMeta.color.g, cMeta.color.b, cMeta.color.r, cMeta.color.g, cMeta.color.b);
+          }
+        }
+        pushDirectionalChevrons(cMeta, 0.44, 0.25);
+      } else {
+        // Team wormhole corridor also gets crisp directional chevrons pointing p0 -> p1!
+        pushDirectionalChevrons(cMeta, 0.56, 0.34);
+      }
+      cMeta.arcVertCount = (arcVerts.length / 3) - cMeta.arcVertStart;
+    }
+
+    for (const stubMeta of this.trialStubMetas) {
+      stubMeta.snapVertStart = arcVerts.length / 3;
+      for (let d = 0; d < SNAPBACK_DASHES; d++) {
+        const t0 = (d + 0.10) / SNAPBACK_DASHES;
+        const t1 = (d + 0.62) / SNAPBACK_DASHES;
+        evalSnapbackCurvePoint(stubMeta, t0, this.loopExpandCurrent, _pos);
+        evalSnapbackCurvePoint(stubMeta, t1, this.loopExpandCurrent, _pos2);
+        arcVerts.push(_pos.x, _pos.y, _pos.z, _pos2.x, _pos2.y, _pos2.z);
+        arcCols.push(stubMeta.color.r, stubMeta.color.g, stubMeta.color.b, stubMeta.color.r, stubMeta.color.g, stubMeta.color.b);
+      }
+      stubMeta.snapVertCount = (arcVerts.length / 3) - stubMeta.snapVertStart;
+    }
+
+    if (arcVerts.length > 0) {
+      this.temporalArcBasePos = new Float32Array(arcVerts);
+      const arcGeo = this.track(new BufferGeometry());
+      this.temporalArcPosAttr = new BufferAttribute(new Float32Array(arcVerts), 3);
+      this.temporalArcPosAttr.setUsage(DynamicDrawUsage);
+      arcGeo.setAttribute('position', this.temporalArcPosAttr);
+      this.temporalArcColAttr = new BufferAttribute(new Float32Array(arcCols), 3);
+      this.temporalArcColAttr.setUsage(DynamicDrawUsage);
+      arcGeo.setAttribute('color', this.temporalArcColAttr);
+      this.temporalArcMat = this.track(new LineBasicMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        transparent: true,
+        opacity: isLight ? 0.98 : 0.96,
+        depthWrite: false,
+      }));
+      this.temporalArcLines = new LineSegments(arcGeo, this.temporalArcMat);
+      this.temporalArcLines.frustumCulled = false;
+      this.temporalArcLines.renderOrder = 6;
+      this.root.add(this.temporalArcLines);
+    }
+
+    // 2. Batched temporal orbs: fold directly into eventCoreMesh tail when events exist (+0 DC!), standalone InstancedMesh only if 0 events
+    let orbCursor = 0;
+    for (const cMeta of this.transitCorridorMetas) {
+      cMeta.orbStart = orbCursor;
+      cMeta.orbCount = cMeta.corridor.isTeam ? cMeta.travelerColors.length : 5;
+      orbCursor += cMeta.orbCount;
+    }
+    for (const stubMeta of this.trialStubMetas) {
+      stubMeta.orbStart = orbCursor;
+      stubMeta.orbCount = 2;
+      orbCursor += stubMeta.orbCount;
+    }
+    this.temporalOrbCount = orbCursor;
+    this.temporalOrbBaseIdx = 0;
+    this.temporalOrbScaleMul = 1.0;
+
+    if (orbCursor > 0 && this.model.events.length === 0) {
+      const orbGeo = this.track(new SphereGeometry(0.088, 12, 10));
+      this.temporalOrbMat = this.track(new MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.18,
+        metalness: 0.08,
+        emissive: new Color('#334155'),
+        emissiveIntensity: isLight ? 0.24 : 0.62,
+      }));
+      this.temporalOrbMesh = new InstancedMesh(orbGeo, this.temporalOrbMat, orbCursor);
+      this.temporalOrbMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      this.temporalOrbMesh.frustumCulled = false;
+      this.temporalOrbMesh.renderOrder = 8;
+      _pos.set(0, 0, 0);
+      _quat.identity();
+      _scale.set(0, 0, 0);
+      _mat4.compose(_pos, _quat, _scale);
+      _col.setRGB(1, 1, 1);
+      for (let i = 0; i < orbCursor; i++) {
+        this.temporalOrbMesh.setMatrixAt(i, _mat4);
+        this.temporalOrbMesh.setColorAt(i, _col);
+      }
+      this.temporalOrbMesh.instanceMatrix.needsUpdate = true;
+      if (this.temporalOrbMesh.instanceColor) this.temporalOrbMesh.instanceColor.needsUpdate = true;
+      this.root.add(this.temporalOrbMesh);
+    }
+
+    // 3. Batched temporalMarkerMesh (+1 DC TOTAL): Windows ANGLE-safe 24-tri 3D crossed-bar "X" death tips + gilded save-anchor star
+    if (markerCursor > 0) {
+      const xGeo = this.track(buildCrossedXGeometry(0.24, 0.046, 0.046));
+      this.temporalMarkerMat = this.track(new MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.22,
+        metalness: 0.24,
+        flatShading: true,
+        emissive: new Color('#334155'),
+        emissiveIntensity: isLight ? 0.20 : 0.52,
+      }));
+      this.temporalMarkerMesh = new InstancedMesh(xGeo, this.temporalMarkerMat, markerCursor);
+      this.temporalMarkerMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      this.temporalMarkerMesh.frustumCulled = false;
+      this.temporalMarkerMesh.renderOrder = 8;
+      _pos.set(0, 0, 0);
+      _quat.identity();
+      _scale.set(0, 0, 0);
+      _mat4.compose(_pos, _quat, _scale);
+      _col.setRGB(1, 1, 1);
+      for (let i = 0; i < markerCursor; i++) {
+        this.temporalMarkerMesh.setMatrixAt(i, _mat4);
+        this.temporalMarkerMesh.setColorAt(i, _col);
+      }
+      this.temporalMarkerMesh.instanceMatrix.needsUpdate = true;
+      if (this.temporalMarkerMesh.instanceColor) this.temporalMarkerMesh.instanceColor.needsUpdate = true;
+      this.root.add(this.temporalMarkerMesh);
+    }
+  }
+
   private buildSliceLens(): void {
     // Translucent optical disc + bright primary ring + 2 subtle Gaussian falloff rings
     const discGeo = this.track(new RingGeometry(0.02, 1.0, 48));
@@ -1128,6 +2392,7 @@ export class SpacetimeSceneObjects {
       transparent: true,
       opacity: 0.085,
       side: DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
     }));
     const disc = new Mesh(discGeo, this.sliceDiscMat);
@@ -1197,10 +2462,26 @@ export class SpacetimeSceneObjects {
         emissive: new Color('#1a2438'),
         emissiveIntensity: 0.26,
       }));
-      this.eventCoreMesh = new InstancedMesh(coreGeo, this.eventCoreMat, evCount);
+      this.eventCoreMesh = new InstancedMesh(coreGeo, this.eventCoreMat, evCount + this.temporalOrbCount);
       this.eventCoreMesh.instanceMatrix.setUsage(DynamicDrawUsage);
       this.eventCoreMesh.frustumCulled = false;
       this.eventCoreMesh.renderOrder = 7;
+      if (this.temporalOrbCount > 0) {
+        this.temporalOrbMesh = this.eventCoreMesh;
+        this.temporalOrbBaseIdx = evCount;
+        this.temporalOrbScaleMul = 0.088 / 0.068;
+        _pos.set(0, 0, 0);
+        _quat.identity();
+        _scale.set(0, 0, 0);
+        _mat4.compose(_pos, _quat, _scale);
+        _col.setRGB(1, 1, 1);
+        for (let i = 0; i < this.temporalOrbCount; i++) {
+          this.eventCoreMesh.setMatrixAt(evCount + i, _mat4);
+          this.eventCoreMesh.setColorAt(evCount + i, _col);
+        }
+        this.eventCoreMesh.instanceMatrix.needsUpdate = true;
+        if (this.eventCoreMesh.instanceColor) this.eventCoreMesh.instanceColor.needsUpdate = true;
+      }
       this.root.add(this.eventCoreMesh);
 
       // Soft billboard star flare for focal events only (eliminates blinding dots on dense scenes)
@@ -1777,6 +3058,7 @@ export class SpacetimeSceneObjects {
     const isMulti = this.isMultiWorldScene();
     this.lastDimBg.set(isLight ? '#cbd5e1' : '#0f1d36');
 
+    const fogMistCol = isLight ? FOG_MIST_LIGHT : FOG_MIST_DARK;
     for (const entry of this.conduitEntries) {
       const palette = deriveConduitColors(entry.conduit.colorHex, theme, !isMulti);
       entry.rimColor.copy(palette.rim);
@@ -1786,12 +3068,15 @@ export class SpacetimeSceneObjects {
       entry.mat.uniforms.uRimColor.value.copy(palette.rim);
       entry.mat.uniforms.uBaseAlpha.value = isLight ? (isMulti ? 0.055 : 0.06) : (isMulti ? 0.042 : 0.045);
       entry.mat.uniforms.uRimAlpha.value = isLight ? (isMulti ? 0.27 : 0.28) : (isMulti ? 0.24 : 0.25);
+      if (entry.mat.uniforms.uFogColor) {
+        entry.mat.uniforms.uFogColor.value.copy(fogMistCol);
+      }
     }
 
     if (this.ribMaterial) {
       this.ribMaterial.opacity = isLight ? 0.22 : 0.16;
     }
-    if (this.ribColAttr && !isMulti) {
+    if (this.ribColAttr && !isMulti && !this.hasTemporalVisuals) {
       const ribCol = new Color(isLight ? '#0284c7' : '#38bdf8');
       const arr = this.ribColAttr.array as Float32Array;
       for (let i = 0; i < arr.length; i += 3) {
@@ -1846,23 +3131,46 @@ export class SpacetimeSceneObjects {
     if (this.orgMat) {
       this.orgMat.emissiveIntensity = isLight ? 0.10 : 0.26;
     }
+    if (this.temporalAuxTubeMat) {
+      this.temporalAuxTubeMat.uniforms.uBaseAlpha.value = isLight ? 0.11 : 0.08;
+      this.temporalAuxTubeMat.uniforms.uRimAlpha.value = isLight ? 0.48 : 0.44;
+    }
+    if (this.temporalArcMat) {
+      this.temporalArcMat.opacity = isLight ? 0.98 : 0.96;
+    }
+    if (this.temporalOrbMat) {
+      this.temporalOrbMat.emissiveIntensity = isLight ? 0.24 : 0.62;
+    }
+    if (this.temporalMarkerMat) {
+      this.temporalMarkerMat.emissiveIntensity = isLight ? 0.20 : 0.52;
+    }
 
     if (this.lastStateSnapshot) {
       this.refreshRibsVisual();
       this.updateRipples(this.lastRippleTimeSec, this.lastAxialBlend);
+      if (this.hasTemporalVisuals) {
+        this.updateTemporalFlow(
+          this.lastTemporalFlowSec >= 0 ? this.lastTemporalFlowSec : ST3D_DETERMINISTIC_RIPPLE_TIME,
+          this.lastAxialBlend,
+          this.lastStateSnapshot,
+          true,
+        );
+      }
     }
   }
 
   private refreshRibsVisual(): void {
     if (!this.ribPosAttr || !this.ribColAttr || !this.ribBasePos.length) return;
     const isMulti = this.isMultiWorldScene();
-    if (!isMulti) return;
+    if (!isMulti && !this.hasTemporalVisuals) return;
 
     const posArr = this.ribPosAttr.array as Float32Array;
     const colArr = this.ribColAttr.array as Float32Array;
     const basePos = this.ribBasePos;
     const vertU = this.ribVertU;
     const dimBg = this.lastDimBg;
+    const isFogBlindGlobal = !this.lastStateSnapshot?.spoilers;
+    const fogMist = this.theme === 'daylight' ? FOG_MIST_LIGHT : FOG_MIST_DARK;
 
     let anyVisible = false;
     for (const entry of this.conduitEntries) {
@@ -1875,6 +3183,7 @@ export class SpacetimeSceneObjects {
       const dimFactor = this.conduitDimFactorMap.get(cid) ?? 1.0;
       const vStart = entry.ribVertStart;
       const vEnd = vStart + entry.ribVertCount;
+      const hasFog = isFogBlindGlobal && entry.fogRanges.length > 0;
 
       if (vis <= 0.008) {
         posArr.fill(0, vStart * 3, vEnd * 3);
@@ -1903,12 +3212,57 @@ export class SpacetimeSceneObjects {
         let segFactor = vis;
         if (dimBefore > 0 && uMid < dimBefore) segFactor *= dimFactor;
         if (dimAfter < 1 && uMid > dimAfter) segFactor *= dimFactor;
-        _col.copy(dimBg).lerp(entry.ribColor, Math.min(1, segFactor));
+        if (hasFog && isUInFogRanges(uMid, entry.fogRanges)) {
+          const dashDim = ((v >> 1) & 1) === 1 ? 0.34 : 0.62;
+          _col.copy(dimBg).lerp(fogMist, Math.min(1, segFactor * dashDim));
+        } else {
+          _col.copy(dimBg).lerp(entry.ribColor, Math.min(1, segFactor));
+        }
         colArr[o0] = _col.r; colArr[o0 + 1] = _col.g; colArr[o0 + 2] = _col.b;
         colArr[o1] = _col.r; colArr[o1 + 1] = _col.g; colArr[o1 + 2] = _col.b;
       }
     }
 
+    // M28: Update ghost/excursion/team-corridor/trial-stub structural ribs folded into this.ribLines (+0 DC!)
+    if (this.auxRibMetas.length > 0) {
+      const invExpand = 1.0 - this.loopExpandCurrent;
+      for (const aux of this.auxRibMetas) {
+        const alpha = this.auxSlotAlphas[aux.slot] ?? 0;
+        const dash = this.auxSlotDashes[aux.slot] ?? 0;
+        const vStart = aux.vertStart;
+        const vEnd = vStart + aux.vertCount;
+        if (alpha <= 0.01) {
+          posArr.fill(0, vStart * 3, vEnd * 3);
+          colArr.fill(0, vStart * 3, vEnd * 3);
+          continue;
+        }
+        anyVisible = true;
+        const deltas = aux.isTrial ? aux.collapseDeltas : undefined;
+        for (let v = vStart; v < vEnd; v += 2) {
+          const o0 = v * 3;
+          const o1 = (v + 1) * 3;
+          if (deltas) {
+            const d0 = (v - vStart) * 3;
+            const d1 = d0 + 3;
+            posArr[o0] = basePos[o0] - deltas[d0] * invExpand;
+            posArr[o0 + 1] = basePos[o0 + 1] - deltas[d0 + 1] * invExpand;
+            posArr[o0 + 2] = basePos[o0 + 2] - deltas[d0 + 2] * invExpand;
+            posArr[o1] = basePos[o1] - deltas[d1] * invExpand;
+            posArr[o1 + 1] = basePos[o1 + 1] - deltas[d1 + 1] * invExpand;
+            posArr[o1 + 2] = basePos[o1 + 2] - deltas[d1 + 2] * invExpand;
+          } else {
+            posArr[o0] = basePos[o0]; posArr[o0 + 1] = basePos[o0 + 1]; posArr[o0 + 2] = basePos[o0 + 2];
+            posArr[o1] = basePos[o1]; posArr[o1 + 1] = basePos[o1 + 1]; posArr[o1 + 2] = basePos[o1 + 2];
+          }
+          const segMod = dash > 0.5 && (((v - vStart) >> 1) & 1) === 1 ? 0.36 : 1.0;
+          _col.copy(dimBg).lerp(aux.color, Math.min(1, alpha * segMod));
+          colArr[o0] = _col.r; colArr[o0 + 1] = _col.g; colArr[o0 + 2] = _col.b;
+          colArr[o1] = _col.r; colArr[o1 + 1] = _col.g; colArr[o1 + 2] = _col.b;
+        }
+      }
+    }
+
+    this.lastRibLoopExpand = this.loopExpandCurrent;
     this.ribPosAttr.needsUpdate = true;
     this.ribColAttr.needsUpdate = true;
     if (this.ribLines) this.ribLines.visible = anyVisible;
@@ -1918,6 +3272,9 @@ export class SpacetimeSceneObjects {
   updateFlow(timeSec: number, axialBlend = this.lastAxialBlend, rippleTimeSec = timeSec): void {
     if (!this.chevronPosAttr || !this.chevronColAttr) return;
     const isMulti = this.isMultiWorldScene();
+    const useDynamicVis = isMulti || this.hasTemporalVisuals;
+    const isFogBlindGlobal = !this.lastStateSnapshot?.spoilers;
+    const fogMist = this.theme === 'daylight' ? FOG_MIST_LIGHT : FOG_MIST_DARK;
     if (this.chevronMat) {
       const baseOp = this.theme === 'daylight' ? 0.56 : 0.44;
       this.chevronMat.opacity = baseOp * Math.max(0.04, 1 - Math.max(0, Math.min(1, axialBlend)) * 0.92);
@@ -1933,14 +3290,15 @@ export class SpacetimeSceneObjects {
     for (const entry of this.conduitEntries) {
       const conduit = entry.conduit;
       const cid = conduit.id;
-      const vis = isMulti ? (this.conduitVisMap.get(cid) ?? 1.0) : 1.0;
-      const clipMin = isMulti ? (this.conduitClipMinMap.get(cid) ?? -1.0) : -1.0;
-      const clipMax = isMulti ? (this.conduitClipMaxMap.get(cid) ?? 2.0) : 2.0;
-      const dimBefore = isMulti ? (this.conduitDimBeforeMap.get(cid) ?? -1.0) : -1.0;
-      const dimAfter = isMulti ? (this.conduitDimAfterMap.get(cid) ?? 2.0) : 2.0;
-      const dimFactor = isMulti ? (this.conduitDimFactorMap.get(cid) ?? 1.0) : 1.0;
+      const vis = useDynamicVis ? (this.conduitVisMap.get(cid) ?? 1.0) : 1.0;
+      const clipMin = useDynamicVis ? (this.conduitClipMinMap.get(cid) ?? -1.0) : -1.0;
+      const clipMax = useDynamicVis ? (this.conduitClipMaxMap.get(cid) ?? 2.0) : 2.0;
+      const dimBefore = useDynamicVis ? (this.conduitDimBeforeMap.get(cid) ?? -1.0) : -1.0;
+      const dimAfter = useDynamicVis ? (this.conduitDimAfterMap.get(cid) ?? 2.0) : 2.0;
+      const dimFactor = useDynamicVis ? (this.conduitDimFactorMap.get(cid) ?? 1.0) : 1.0;
       const uSpan = Math.max(0.02, entry.uEnd - entry.uStart);
       const chevronCol = entry.chevronColor;
+      const hasFog = isFogBlindGlobal && entry.fogRanges.length > 0;
 
       for (let i = 0; i < entry.chevronCount; i++) {
         const globalIdx = entry.chevronStart + i;
@@ -1980,7 +3338,9 @@ export class SpacetimeSceneObjects {
         let segFactor = vis;
         if (dimBefore > 0 && u < dimBefore) segFactor *= dimFactor;
         if (dimAfter < 1 && u > dimAfter) segFactor *= dimFactor;
-        if (isMulti && segFactor < 0.999) {
+        if (hasFog && isUInFogRanges(u, entry.fogRanges)) {
+          _col.copy(dimBg).lerp(fogMist, Math.min(1, segFactor * 0.58));
+        } else if (useDynamicVis && segFactor < 0.999) {
           _col.copy(dimBg).lerp(chevronCol, Math.min(1, segFactor));
         } else {
           _col.copy(chevronCol);
@@ -2035,10 +3395,417 @@ export class SpacetimeSceneObjects {
     return st ? st.showRipples !== false : true;
   }
 
+  isTrialStubsExpanded(state?: Spacetime3DState): boolean {
+    const st = state ?? this.lastStateSnapshot;
+    if (st?.trialStubsExpanded !== undefined) return st.trialStubsExpanded;
+    if (st?.selectedTrialStubId) return true;
+    return this.trialStubMetas.length <= 3;
+  }
+
+  /** True when M28 temporal flow animations (team orbs, transit pulses, snapback pulses, or GPU expand/collapse spring) need 60 FPS rAF. */
+  hasActiveTemporalAnims(state?: Spacetime3DState): boolean {
+    if (!this.hasTemporalVisuals) return false;
+    if (Math.abs(this.loopExpandCurrent - this.loopExpandTarget) > 0.002) return true;
+    if (this.lastAxialBlend > 0.35) return false;
+    if (this.transitCorridorMetas.length > 0) return true;
+    if (this.trialStubMetas.length > 0) {
+      const st = state ?? this.lastStateSnapshot ?? undefined;
+      if (this.isTrialStubsExpanded(st) || Boolean(st?.selectedTrialStubId)) return true;
+    }
+    return false;
+  }
+
+  /** Advance 60 FPS GPU collapse/expand spring, team wormhole orbs, solo transit pulses, snapback dashed arcs & 3D X/anchor markers. */
+  updateTemporalFlow(
+    elapsedSec: number,
+    axialBlend = this.lastAxialBlend,
+    state?: Spacetime3DState,
+    snapLoop = false,
+  ): void {
+    if (!this.hasTemporalVisuals) return;
+    const st = state ?? this.lastStateSnapshot;
+    if (!st) return;
+
+    if (snapLoop || !this.loopExpandInitialized || this.lastTemporalFlowSec < 0) {
+      this.loopExpandCurrent = this.loopExpandTarget;
+      this.loopExpandInitialized = true;
+    } else {
+      const dt = Math.min(0.05, Math.max(0.001, elapsedSec - this.lastTemporalFlowSec));
+      const alpha = 1 - Math.exp(-11.0 * dt);
+      this.loopExpandCurrent += (this.loopExpandTarget - this.loopExpandCurrent) * alpha;
+      if (Math.abs(this.loopExpandTarget - this.loopExpandCurrent) < 0.0015) {
+        this.loopExpandCurrent = this.loopExpandTarget;
+      }
+    }
+    this.lastTemporalFlowSec = elapsedSec;
+
+    if (this.temporalAuxTubeMat) {
+      this.temporalAuxTubeMat.uniforms.uTime.value = elapsedSec;
+      this.temporalAuxTubeMat.uniforms.uLoopExpand.value = this.loopExpandCurrent;
+    }
+
+    if (Math.abs(this.loopExpandCurrent - this.lastRibLoopExpand) > 0.0005 && this.auxRibMetas.length > 0) {
+      this.refreshRibsVisual();
+    }
+
+    const isMulti = this.isMultiWorldScene();
+    const isLight = st.canvasTheme === 'daylight';
+    const dimBg = this.lastDimBg;
+    const axialClip = Math.max(0, Math.min(1, Number.isFinite(axialBlend) ? axialBlend : 0));
+    const inAxialIsolation = axialClip > 0.35;
+    const alienTransition = !isMulti
+      ? 1.0
+      : axialClip <= 0.15
+        ? 1.0
+        : axialClip > 0.35
+          ? 0.0
+          : 1.0 - smoothstep((axialClip - 0.15) / 0.20);
+    const focusId = effectiveFocusedId(this.model, st);
+    const activeConduit = activeConduitAtU(this.model, st.sliceU, focusId)
+      ?? this.conduitById(focusId ?? st.focusedConduitId);
+    const activeId = activeConduit?.id ?? this.primaryConduit()?.id ?? 'main';
+    const activeWorldKey = activeConduit?.parentWorldKey ?? activeConduit?.worldKey;
+    const expanded = this.isTrialStubsExpanded(st);
+    const selStubId = st.selectedTrialStubId ?? null;
+    const clipLimit = st.windowHalfSpan * 1.15;
+    const axialSight = Math.max(clipLimit * 1.65, 0.10);
+
+    const belongsToActive = (parentConduitId: string, worldKey?: string): boolean => {
+      if (!isMulti) return true;
+      if (parentConduitId === activeId) return true;
+      if (activeConduit?.forkFrom?.conduitId === parentConduitId) return true;
+      if (activeConduit?.mergeTo?.conduitId === parentConduitId) return true;
+      if (activeWorldKey && worldKey && activeWorldKey === worldKey) return true;
+      return false;
+    };
+
+    // 1. Dynamic LineSegments: solo transit arcs + death-loop snapback dashed arcs + single-world gilded anchor rings
+    if (this.temporalArcLines && this.temporalArcPosAttr && this.temporalArcColAttr) {
+      const posArr = this.temporalArcPosAttr.array as Float32Array;
+      const colArr = this.temporalArcColAttr.array as Float32Array;
+      const basePos = this.temporalArcBasePos;
+      let visibleGroups = 0;
+
+      // 1a. Single-world gilded save-anchor rings (when portalRingMesh is absent)
+      for (const aMeta of this.saveAnchorMetas) {
+        if (aMeta.ringVertStart < 0 || aMeta.ringVertCount <= 0) continue;
+        const fStart = aMeta.ringVertStart * 3;
+        const fEnd = (aMeta.ringVertStart + aMeta.ringVertCount) * 3;
+        const onActive = belongsToActive(aMeta.parentConduitId, aMeta.anchor.worldKey);
+        const visibleInView = !inAxialIsolation || (onActive && Math.abs(aMeta.anchor.u - st.sliceU) <= axialSight);
+        if (!visibleInView) {
+          posArr.fill(0, fStart, fEnd);
+          colArr.fill(0, fStart, fEnd);
+          continue;
+        }
+        visibleGroups++;
+        const isHov = this.hoverTarget?.kind === 'loop_anchor' && this.hoverTarget.id === aMeta.anchor.id;
+        const goldBase = isLight ? SAVE_ANCHOR_GOLD_LIGHT : SAVE_ANCHOR_GOLD_DARK;
+        const pulse = 0.86 + 0.14 * Math.sin(elapsedSec * 2.2);
+        _col.copy(goldBase).lerp(SAVE_ANCHOR_SHEEN, isHov ? 0.55 : 0.28 * pulse);
+        for (let k = fStart; k < fEnd; k += 3) {
+          posArr[k] = basePos[k];
+          posArr[k + 1] = basePos[k + 1];
+          posArr[k + 2] = basePos[k + 2];
+          colArr[k] = _col.r;
+          colArr[k + 1] = _col.g;
+          colArr[k + 2] = _col.b;
+        }
+      }
+
+      // 1b. Luminous 3-strand solo transit ribbons & directional chevrons for ALL transit corridors (hidden in axial tunnel)
+      for (const cMeta of this.transitCorridorMetas) {
+        if (cMeta.arcVertStart < 0 || cMeta.arcVertCount <= 0) continue;
+        const fStart = cMeta.arcVertStart * 3;
+        const fEnd = (cMeta.arcVertStart + cMeta.arcVertCount) * 3;
+        const onActive = belongsToActive(cMeta.parentConduitId, cMeta.corridor.worldKey);
+        const factor = inAxialIsolation ? 0 : (onActive ? 1.0 : 0.34 * alienTransition);
+        if (factor <= 0.02) {
+          posArr.fill(0, fStart, fEnd);
+          colArr.fill(0, fStart, fEnd);
+          continue;
+        }
+        visibleGroups++;
+        const headT = (((elapsedSec * SOLO_ORB_SPEED) % 1) + 1) % 1;
+        let vCursor = cMeta.arcVertStart;
+        if (!cMeta.corridor.isTeam) {
+          for (let sIdx = 0; sIdx < SOLO_TRANSIT_STRANDS; sIdx++) {
+            const strandBoost = sIdx === 0 ? 1.0 : 0.86;
+            for (let d = 0; d < SOLO_TRANSIT_DASHES; d++) {
+              const o0 = vCursor * 3;
+              const o1 = o0 + 3;
+              vCursor += 2;
+              posArr[o0] = basePos[o0]; posArr[o0 + 1] = basePos[o0 + 1]; posArr[o0 + 2] = basePos[o0 + 2];
+              posArr[o1] = basePos[o1]; posArr[o1 + 1] = basePos[o1 + 1]; posArr[o1 + 2] = basePos[o1 + 2];
+              const tMid = (d + 0.43) / SOLO_TRANSIT_DASHES;
+              const rawDist = Math.abs(tMid - headT);
+              const wrapDist = Math.min(rawDist, 1 - rawDist);
+              const pulse = Math.exp(-wrapDist * wrapDist * 26.0);
+              _col.copy(cMeta.color);
+              if (!isLight) _col.lerp(PORTAL_CREST_WHITE, 0.30 + pulse * 0.56);
+              else _col.lerp(PORTAL_CREST_WHITE, pulse * 0.22);
+              _col3.copy(dimBg).lerp(_col, Math.min(1, (0.86 + pulse * 0.14) * strandBoost * factor));
+              colArr[o0] = _col3.r; colArr[o0 + 1] = _col3.g; colArr[o0 + 2] = _col3.b;
+              colArr[o1] = _col3.r; colArr[o1 + 1] = _col3.g; colArr[o1 + 2] = _col3.b;
+            }
+          }
+        }
+        for (let ci = 0; ci < TRANSIT_CHEVRON_FRACS.length && vCursor < cMeta.arcVertStart + cMeta.arcVertCount; ci++) {
+          const tf = TRANSIT_CHEVRON_FRACS[ci];
+          const rawDist = Math.abs(tf - headT);
+          const wrapDist = Math.min(rawDist, 1 - rawDist);
+          const pulse = Math.exp(-wrapDist * wrapDist * 22.0);
+          _col.copy(cMeta.color);
+          if (!isLight) _col.lerp(PORTAL_CREST_WHITE, 0.50 + pulse * 0.45);
+          else _col.lerp(PORTAL_CREST_WHITE, pulse * 0.28);
+          _col3.copy(dimBg).lerp(_col, Math.min(1, (0.94 + pulse * 0.06) * factor));
+          for (let w = 0; w < 4 && vCursor < cMeta.arcVertStart + cMeta.arcVertCount; w++) {
+            const o0 = vCursor * 3;
+            const o1 = o0 + 3;
+            vCursor += 2;
+            posArr[o0] = basePos[o0]; posArr[o0 + 1] = basePos[o0 + 1]; posArr[o0 + 2] = basePos[o0 + 2];
+            posArr[o1] = basePos[o1]; posArr[o1 + 1] = basePos[o1 + 1]; posArr[o1 + 2] = basePos[o1 + 2];
+            colArr[o0] = _col3.r; colArr[o0 + 1] = _col3.g; colArr[o0 + 2] = _col3.b;
+            colArr[o1] = _col3.r; colArr[o1 + 1] = _col3.g; colArr[o1 + 2] = _col3.b;
+          }
+        }
+      }
+
+      // 1c. Death-loop snapback dashed arcs (cleanly underneath from endU X -> anchorU; hidden when collapsed & unselected)
+      for (const sMeta of this.trialStubMetas) {
+        if (sMeta.snapVertStart < 0 || sMeta.snapVertCount <= 0) continue;
+        const fStart = sMeta.snapVertStart * 3;
+        const fEnd = (sMeta.snapVertStart + sMeta.snapVertCount) * 3;
+        const isSel = selStubId === sMeta.stub.id;
+        const onActive = belongsToActive(sMeta.parentConduitId, sMeta.stub.worldKey);
+        const showSnap = !inAxialIsolation && (expanded || isSel);
+        const baseVis = !showSnap
+          ? 0
+          : isSel
+            ? 1.0
+            : selStubId
+              ? 0.16
+              : 0.64;
+        const factor = baseVis * (onActive ? 1.0 : 0.26 * alienTransition);
+        if (factor <= 0.02) {
+          posArr.fill(0, fStart, fEnd);
+          colArr.fill(0, fStart, fEnd);
+          continue;
+        }
+        visibleGroups++;
+        const headT = (((elapsedSec * SNAPBACK_ORB_SPEED + sMeta.idx * 0.19) % 1) + 1) % 1;
+        for (let d = 0; d < SNAPBACK_DASHES; d++) {
+          const t0 = (d + 0.10) / SNAPBACK_DASHES;
+          const t1 = (d + 0.62) / SNAPBACK_DASHES;
+          evalSnapbackCurvePoint(sMeta, t0, this.loopExpandCurrent, _pos);
+          evalSnapbackCurvePoint(sMeta, t1, this.loopExpandCurrent, _pos2);
+          const v0 = sMeta.snapVertStart + d * 2;
+          const o0 = v0 * 3;
+          const o1 = o0 + 3;
+          posArr[o0] = _pos.x; posArr[o0 + 1] = _pos.y; posArr[o0 + 2] = _pos.z;
+          posArr[o1] = _pos2.x; posArr[o1 + 1] = _pos2.y; posArr[o1 + 2] = _pos2.z;
+          const tMid = (t0 + t1) * 0.5;
+          const rawDist = Math.abs(tMid - headT);
+          const wrapDist = Math.min(rawDist, 1 - rawDist);
+          const pulse = Math.exp(-wrapDist * wrapDist * 28.0);
+          _col.copy(sMeta.color);
+          if (isSel && !isLight) _col.lerp(PORTAL_CREST_WHITE, pulse * 0.55);
+          _col3.copy(dimBg).lerp(_col, Math.min(1, (0.58 + pulse * 0.42) * factor));
+          colArr[o0] = _col3.r; colArr[o0 + 1] = _col3.g; colArr[o0 + 2] = _col3.b;
+          colArr[o1] = _col3.r; colArr[o1 + 1] = _col3.g; colArr[o1 + 2] = _col3.b;
+        }
+      }
+
+      this.temporalArcLines.visible = visibleGroups > 0;
+      this.temporalArcPosAttr.needsUpdate = true;
+      this.temporalArcColAttr.needsUpdate = true;
+    }
+
+    // 2. Dynamic InstancedMesh: parallel team traveler orbs + solo transit beads + snapback return beads
+    if (this.temporalOrbMesh && this.temporalOrbCount > 0) {
+      let visibleOrbs = 0;
+      const orbBase = this.temporalOrbBaseIdx;
+      const orbMul = this.temporalOrbScaleMul;
+      _quat.identity();
+
+      for (const cMeta of this.transitCorridorMetas) {
+        if (cMeta.orbStart < 0 || cMeta.orbCount <= 0) continue;
+        const onActive = belongsToActive(cMeta.parentConduitId, cMeta.corridor.worldKey);
+        const worldMul = inAxialIsolation ? 0 : (onActive ? 1.0 : 0.30 * alienTransition);
+        if (worldMul <= 0.02) {
+          _pos.set(0, 0, 0);
+          _scale.set(0, 0, 0);
+          _mat4.compose(_pos, _quat, _scale);
+          for (let k = 0; k < cMeta.orbCount; k++) {
+            this.temporalOrbMesh.setMatrixAt(orbBase + cMeta.orbStart + k, _mat4);
+          }
+          continue;
+        }
+
+        if (cMeta.corridor.isTeam) {
+          const count = cMeta.orbCount;
+          for (let k = 0; k < count; k++) {
+            const rawPhase = (elapsedSec * TEAM_ORB_SPEED + k * 0.11) % 0.86;
+            const t = (rawPhase < 0 ? rawPhase + 0.86 : rawPhase) + 0.07;
+            evalTransitCurvePoint(cMeta, t, _pos);
+            evalTransitCurvePoint(cMeta, Math.max(0, t - 0.01), _pos2);
+            evalTransitCurvePoint(cMeta, Math.min(1, t + 0.01), _pos3);
+            _basisT.subVectors(_pos3, _pos2);
+            if (_basisT.lengthSq() < 1e-6) _basisT.set(1, 0, 0);
+            else _basisT.normalize();
+            _basisN.crossVectors(_basisT, _up);
+            if (_basisN.lengthSq() < 1e-4) _basisN.crossVectors(_basisT, cMeta.sideVec);
+            _basisN.normalize();
+            _basisB.crossVectors(_basisN, _basisT).normalize();
+            const ang = 0.4 + k * ((Math.PI * 2) / Math.max(1, count));
+            const rOff = count > 1 ? 0.145 : 0.0;
+            const ca = Math.cos(ang) * rOff;
+            const sa = Math.sin(ang) * rOff;
+            _pos.x += _basisN.x * ca + _basisB.x * sa;
+            _pos.y += _basisN.y * ca + _basisB.y * sa;
+            _pos.z += _basisN.z * ca + _basisB.z * sa;
+            const sc = 1.20 * orbMul * (0.72 + 0.28 * worldMul);
+            _scale.set(sc, sc, sc);
+            _mat4.compose(_pos, _quat, _scale);
+            this.temporalOrbMesh.setMatrixAt(orbBase + cMeta.orbStart + k, _mat4);
+            const trCol = cMeta.travelerColors[k] ?? cMeta.color;
+            _col.copy(dimBg).lerp(trCol, Math.min(1, worldMul));
+            this.temporalOrbMesh.setColorAt(orbBase + cMeta.orbStart + k, _col);
+            visibleOrbs++;
+          }
+        } else {
+          for (let k = 0; k < cMeta.orbCount; k++) {
+            const rawT = (k / cMeta.orbCount + elapsedSec * SOLO_ORB_SPEED) % 1;
+            const t = rawT < 0 ? rawT + 1 : rawT;
+            evalTransitCurvePoint(cMeta, t, _pos);
+            const env = 0.78 + 0.28 * Math.sin(t * Math.PI);
+            const leadBoost = k === 0 ? 1.18 : 1.0;
+            const sc = 1.22 * leadBoost * orbMul * env * (0.76 + 0.24 * worldMul);
+            _scale.set(sc, sc, sc);
+            _mat4.compose(_pos, _quat, _scale);
+            this.temporalOrbMesh.setMatrixAt(orbBase + cMeta.orbStart + k, _mat4);
+            _col.copy(cMeta.color).lerp(PORTAL_CREST_WHITE, isLight ? 0.28 : 0.54);
+            _col3.copy(dimBg).lerp(_col, Math.min(1, worldMul));
+            this.temporalOrbMesh.setColorAt(orbBase + cMeta.orbStart + k, _col3);
+            visibleOrbs++;
+          }
+        }
+      }
+
+      for (const sMeta of this.trialStubMetas) {
+        if (sMeta.orbStart < 0 || sMeta.orbCount <= 0) continue;
+        const isSel = selStubId === sMeta.stub.id;
+        const onActive = belongsToActive(sMeta.parentConduitId, sMeta.stub.worldKey);
+        const showOrbs = !inAxialIsolation && (expanded || isSel);
+        const worldMul = !showOrbs ? 0 : (onActive ? 1.0 : 0.28 * alienTransition);
+        if (worldMul <= 0.02) {
+          _pos.set(0, 0, 0);
+          _scale.set(0, 0, 0);
+          _mat4.compose(_pos, _quat, _scale);
+          for (let k = 0; k < sMeta.orbCount; k++) {
+            this.temporalOrbMesh.setMatrixAt(orbBase + sMeta.orbStart + k, _mat4);
+          }
+          continue;
+        }
+        const scBase = isSel ? 0.94 : selStubId ? 0.40 : 0.64;
+        const lum = isSel ? 1.0 : selStubId ? 0.28 : 0.84;
+        for (let k = 0; k < sMeta.orbCount; k++) {
+          const rawT = (k / sMeta.orbCount + elapsedSec * SNAPBACK_ORB_SPEED + sMeta.idx * 0.19) % 1;
+          const t = rawT < 0 ? rawT + 1 : rawT;
+          evalSnapbackCurvePoint(sMeta, t, this.loopExpandCurrent, _pos);
+          const sc = scBase * orbMul * (0.76 + 0.24 * Math.sin(t * Math.PI)) * worldMul;
+          _scale.set(sc, sc, sc);
+          _mat4.compose(_pos, _quat, _scale);
+          this.temporalOrbMesh.setMatrixAt(orbBase + sMeta.orbStart + k, _mat4);
+          _col.copy(sMeta.color);
+          if (isSel) _col.lerp(PORTAL_CREST_WHITE, 0.30);
+          _col3.copy(dimBg).lerp(_col, Math.min(1, lum * worldMul));
+          this.temporalOrbMesh.setColorAt(orbBase + sMeta.orbStart + k, _col3);
+          visibleOrbs++;
+        }
+      }
+
+      if (this.temporalOrbMesh !== this.eventCoreMesh) {
+        this.temporalOrbMesh.visible = visibleOrbs > 0;
+      }
+      this.temporalOrbMesh.instanceMatrix.needsUpdate = true;
+      if (this.temporalOrbMesh.instanceColor) this.temporalOrbMesh.instanceColor.needsUpdate = true;
+    }
+
+    // 3. Dynamic InstancedMesh: 3D solid crossed-bar "X" death markers + 8-point gilded save-anchor star
+    if (this.temporalMarkerMesh) {
+      let visibleMarkers = 0;
+      for (const sMeta of this.trialStubMetas) {
+        if (sMeta.markerIdx < 0) continue;
+        const isSel = selStubId === sMeta.stub.id;
+        const isHov = this.hoverTarget?.kind === 'trial_stub' && this.hoverTarget.id === sMeta.stub.id;
+        const onActive = belongsToActive(sMeta.parentConduitId, sMeta.stub.worldKey);
+        const worldMul = inAxialIsolation ? 0 : (onActive ? 1.0 : 0.30 * alienTransition);
+        if (worldMul <= 0.02) {
+          _pos.set(0, 0, 0);
+          _quat.identity();
+          _scale.set(0, 0, 0);
+          _mat4.compose(_pos, _quat, _scale);
+          this.temporalMarkerMesh.setMatrixAt(sMeta.markerIdx, _mat4);
+          continue;
+        }
+        evalTrialTipPosition(sMeta, this.loopExpandCurrent, _pos);
+        const scBase = isSel ? 1.42 : isHov ? 1.24 : selStubId ? 0.72 : (expanded ? 1.06 : 0.78);
+        const sc = scBase * (0.72 + 0.28 * worldMul);
+        _scale.set(sc, sc, sc);
+        _mat4.compose(_pos, sMeta.tipQuat, _scale);
+        this.temporalMarkerMesh.setMatrixAt(sMeta.markerIdx, _mat4);
+        const lum = isSel || isHov ? 1.0 : selStubId ? 0.32 : (expanded ? 0.96 : 0.64);
+        _col.copy(sMeta.color);
+        if (isSel || isHov) _col.lerp(PORTAL_CREST_WHITE, 0.32);
+        _col3.copy(dimBg).lerp(_col, Math.min(1, lum * worldMul));
+        this.temporalMarkerMesh.setColorAt(sMeta.markerIdx, _col3);
+        visibleMarkers++;
+      }
+
+      const goldCol = isLight ? SAVE_ANCHOR_GOLD_LIGHT : SAVE_ANCHOR_GOLD_DARK;
+      for (const aMeta of this.saveAnchorMetas) {
+        if (aMeta.markerStartIdx < 0) continue;
+        const isHov = this.hoverTarget?.kind === 'loop_anchor' && this.hoverTarget.id === aMeta.anchor.id;
+        const onActive = belongsToActive(aMeta.parentConduitId, aMeta.anchor.worldKey);
+        const showAnchor = !inAxialIsolation || (onActive && Math.abs(aMeta.anchor.u - st.sliceU) <= axialSight);
+        const worldMul = !showAnchor ? 0 : (onActive ? 1.0 : 0.35 * alienTransition);
+        if (worldMul <= 0.02) {
+          _pos.set(0, 0, 0);
+          _quat.identity();
+          _scale.set(0, 0, 0);
+          _mat4.compose(_pos, _quat, _scale);
+          this.temporalMarkerMesh.setMatrixAt(aMeta.markerStartIdx, _mat4);
+          this.temporalMarkerMesh.setMatrixAt(aMeta.markerStartIdx + 1, _mat4);
+          continue;
+        }
+        const sc = (isHov ? 1.24 : 0.96) * (0.74 + 0.26 * worldMul);
+        _scale.set(sc, sc, sc * 0.85);
+        _col.copy(goldCol).lerp(SAVE_ANCHOR_SHEEN, isHov ? 0.50 : 0.28);
+        _col3.copy(dimBg).lerp(_col, Math.min(1, worldMul));
+
+        _mat4.compose(aMeta.pos, aMeta.quat, _scale);
+        this.temporalMarkerMesh.setMatrixAt(aMeta.markerStartIdx, _mat4);
+        this.temporalMarkerMesh.setColorAt(aMeta.markerStartIdx, _col3);
+
+        _quat.copy(aMeta.quat).multiply(_rotZ45);
+        _mat4.compose(aMeta.pos, _quat, _scale);
+        this.temporalMarkerMesh.setMatrixAt(aMeta.markerStartIdx + 1, _mat4);
+        this.temporalMarkerMesh.setColorAt(aMeta.markerStartIdx + 1, _col3);
+        visibleMarkers += 2;
+      }
+
+      this.temporalMarkerMesh.visible = visibleMarkers > 0;
+      this.temporalMarkerMesh.instanceMatrix.needsUpdate = true;
+      if (this.temporalMarkerMesh.instanceColor) this.temporalMarkerMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
   /** Apply C+D Gaussian focus, multi-world isolation, axial clean clipping, anti-grape dedup, entity highlight, and M24 org scaling. */
   applyVisualState(state: Spacetime3DState, axialBlend = this.lastAxialBlend, timeSec = this.lastRippleTimeSec): void {
     this.lastRippleTimeSec = timeSec;
     const isMulti = this.isMultiWorldScene();
+    const hasMultiConduit = this.hasMultipleConduits();
     const focusId = effectiveFocusedId(this.model, state);
     const activeConduit = activeConduitAtU(this.model, state.sliceU, focusId)
       ?? this.conduitById(focusId ?? state.focusedConduitId);
@@ -2052,11 +3819,11 @@ export class SpacetimeSceneObjects {
     const outFactor = axialClip > 0.001 ? Math.max(0, 1 - axialClip * 1.35) : 1.0;
     const hardClipped = outFactor <= 0.001;
 
-    // Multi-world axial isolation kicks in cleanly at axialBlend > 0.35 (with smooth ramp across 0.15..0.35)
+    // Multi-world / multi-conduit axial isolation kicks in cleanly at axialBlend > 0.35 (with smooth ramp across 0.15..0.35)
     const worldFilter = state.worldFilter;
     const isCrossFilter = isMulti && worldFilter === 'cross';
-    const inAxialIsolation = isMulti && axialClip > 0.35;
-    const alienTransition = !isMulti
+    const inAxialIsolation = hasMultiConduit && axialClip > 0.35;
+    const alienTransition = !hasMultiConduit
       ? 1.0
       : axialClip <= 0.15
         ? 1.0
@@ -2084,35 +3851,50 @@ export class SpacetimeSceneObjects {
     this.sliceGroup.scale.set(rad, rad, 1);
 
     if (this.sliceRingMat && this.sliceDiscMat) {
-      const activeEntry = isMulti && activeConduit
-        ? this.conduitEntries.find((e) => e.conduit.id === activeConduit.id)
-        : null;
-      if (activeEntry) {
-        this.sliceRingMat.color.copy(activeEntry.rimColor);
-        this.sliceDiscMat.color.copy(activeEntry.rimColor);
+      if (activeConduit && isAuxConduitKind(activeConduit.kind)) {
+        const auxCol = safeColor(activeConduit.colorHex, activeConduit.subKind === 'excursion' ? '#22d3ee' : '#c084fc');
+        this.sliceRingMat.color.copy(auxCol);
+        this.sliceDiscMat.color.copy(auxCol);
       } else {
-        this.sliceRingMat.color.set(isLight ? '#0284c7' : '#38bdf8');
-        this.sliceDiscMat.color.set(isLight ? '#0284c7' : '#38bdf8');
+        const activeEntry = isMulti && activeConduit
+          ? this.conduitEntries.find((e) => e.conduit.id === activeConduit.id)
+          : null;
+        if (activeEntry) {
+          this.sliceRingMat.color.copy(activeEntry.rimColor);
+          this.sliceDiscMat.color.copy(activeEntry.rimColor);
+        } else {
+          this.sliceRingMat.color.set(isLight ? '#0284c7' : '#38bdf8');
+          this.sliceDiscMat.color.set(isLight ? '#0284c7' : '#38bdf8');
+        }
       }
     }
 
-    // 1b. Update per-conduit Fresnel glass shell opacity, axial isolation & pre-merge dimming
+    // 1b. Update per-conduit Fresnel glass shell opacity, axial isolation, pre-merge dimming & M28 0-DC absence fog uniform
     const activeId = activeConduit?.id ?? this.primaryConduit()?.id ?? 'main';
+    const fogBlindVal = !state.spoilers ? 1.0 : 0.0;
+    const selTrialMeta = state.selectedTrialStubId
+      ? this.trialStubMetas.find((m) => m.stub.id === state.selectedTrialStubId) ?? null
+      : null;
+
     for (const entry of this.conduitEntries) {
       const c = entry.conduit;
       const mat = entry.mat;
       mat.uniforms.uSliceU.value = state.sliceU;
+      if (mat.uniforms.uFogBlind) {
+        mat.uniforms.uFogBlind.value = entry.fogRanges.length > 0 ? fogBlindVal : 0.0;
+      }
 
-      if (!isMulti) {
-        mat.uniforms.uOpacityScale.value = 1.0;
+      if (!hasMultiConduit) {
+        const dimForTrial = selTrialMeta && selTrialMeta.parentConduitId === c.id && axialClip <= 0.35 ? 0.45 : 1.0;
+        mat.uniforms.uOpacityScale.value = dimForTrial;
         mat.uniforms.uClipMinU.value = -1.0;
         mat.uniforms.uClipMaxU.value = 2.0;
         mat.uniforms.uDimBeforeU.value = -1.0;
         mat.uniforms.uDimAfterU.value = 2.0;
         mat.uniforms.uDimFactor.value = 1.0;
-        mat.uniforms.uSliceGlowScale.value = 1.0;
+        mat.uniforms.uSliceGlowScale.value = dimForTrial < 0.9 ? 0.5 : 1.0;
         entry.mesh.visible = true;
-        this.conduitVisMap.set(c.id, 1.0);
+        this.conduitVisMap.set(c.id, dimForTrial);
         this.conduitClipMinMap.set(c.id, -1.0);
         this.conduitClipMaxMap.set(c.id, 2.0);
         this.conduitDimBeforeMap.set(c.id, -1.0);
@@ -2122,10 +3904,17 @@ export class SpacetimeSceneObjects {
       }
 
       const isActive = c.id === activeId;
-      const isMergeTrunk = Boolean(activeConduit?.mergeTo && c.id === activeConduit.mergeTo.conduitId);
-      const isForkSource = Boolean(activeConduit?.forkFrom && c.id === activeConduit.forkFrom.conduitId);
+      const activeIsAux = Boolean(activeConduit && isAuxConduitKind(activeConduit.kind));
+      const isGhostParent = Boolean(
+        activeIsAux
+        && activeConduit
+        && (activeConduit.forkFrom?.conduitId === c.id || activeConduit.mergeTo?.conduitId === c.id),
+      );
+      const isMergeTrunk = Boolean(!activeIsAux && activeConduit?.mergeTo && c.id === activeConduit.mergeTo.conduitId);
+      const isForkSource = Boolean(!activeIsAux && activeConduit?.forkFrom && c.id === activeConduit.forkFrom.conduitId);
       const isSameWorldLineage = Boolean(
         !isActive
+        && !activeIsAux
         && activeConduit?.worldKey
         && c.worldKey === activeConduit.worldKey
         && (Boolean(c.forkFrom) || Boolean(c.mergeTo)),
@@ -2147,8 +3936,28 @@ export class SpacetimeSceneObjects {
         }
         sliceGlowScale = isActive ? 0.55 : 0.15;
       } else if (isActive) {
-        opScale = 1.0;
-        sliceGlowScale = 1.0;
+        opScale = selTrialMeta && selTrialMeta.parentConduitId === c.id && !inAxialIsolation ? 0.45 : 1.0;
+        sliceGlowScale = opScale < 0.9 ? 0.45 : 1.0;
+      } else if (isGhostParent && activeConduit) {
+        if (activeConduit.subKind === 'excursion') {
+          opScale = inAxialIsolation ? 0.0 : 0.52 * alienTransition;
+        } else if (activeConduit.forkFrom) {
+          const splitU = activeConduit.forkFrom.atU;
+          if (inAxialIsolation) {
+            if (state.sliceU - clipLimit * 1.6 <= splitU) {
+              opScale = 1.0;
+              clipMax = splitU + 0.004;
+            } else {
+              opScale = 0.0;
+            }
+          } else {
+            opScale = 1.0;
+            dimAfter = splitU;
+            dimFactor = 0.38 * alienTransition;
+          }
+        } else {
+          opScale = inAxialIsolation ? 0.0 : 0.38 * alienTransition;
+        }
       } else if (isMergeTrunk && activeConduit?.mergeTo) {
         const mergeU = activeConduit.mergeTo.atU;
         if (inAxialIsolation) {
@@ -2210,6 +4019,81 @@ export class SpacetimeSceneObjects {
       this.conduitDimAfterMap.set(c.id, dimAfter);
       this.conduitDimFactorMap.set(c.id, dimFactor);
     }
+
+    // 1b-M28. Update batched temporalAuxTubeMesh slot alpha/dash & GPU collapse target before refreshing ribs
+    if (this.hasTemporalVisuals) {
+      const expanded = this.isTrialStubsExpanded(state);
+      this.loopExpandTarget = expanded ? LOOP_EXPAND_OPEN : LOOP_EXPAND_COLLAPSED;
+      if (!this.loopExpandInitialized) {
+        this.loopExpandCurrent = this.loopExpandTarget;
+        this.loopExpandInitialized = true;
+      }
+      const activeWorldKey = activeConduit?.parentWorldKey ?? activeConduit?.worldKey;
+      const selStubId = state.selectedTrialStubId ?? null;
+      this.auxSlotAlphas.fill(0);
+      this.auxSlotDashes.fill(0);
+      let anyAuxVisible = false;
+
+      for (const meta of this.auxTubeMetas) {
+        const onActiveWorld = !isMulti
+          || meta.parentConduitId === activeId
+          || meta.conduitId === activeId
+          || (activeConduit?.forkFrom?.conduitId === meta.parentConduitId)
+          || (activeConduit?.mergeTo?.conduitId === meta.parentConduitId)
+          || Boolean(activeWorldKey && meta.worldKey && activeWorldKey === meta.worldKey);
+        const worldMul = onActiveWorld ? 1.0 : 0.26 * alienTransition;
+
+        let slotAlpha = 0;
+        let slotDash = meta.defaultDash;
+
+        if (meta.category === 'rewind_ghost' || meta.category === 'excursion') {
+          const isFocusedAux = meta.conduitId === activeId;
+          const isHovAux = this.hoverTarget?.kind === 'conduit' && this.hoverTarget.id === meta.conduitId;
+          if (inAxialIsolation) {
+            slotAlpha = isFocusedAux ? 1.0 : 0.0;
+            slotDash = isFocusedAux ? 0.0 : meta.defaultDash;
+          } else if (isFocusedAux) {
+            slotAlpha = 1.0;
+            slotDash = 0.0;
+          } else {
+            const base = meta.category === 'excursion' ? 0.72 : 0.65;
+            slotAlpha = Math.min(1.0, (base + (isHovAux ? 0.18 : 0)) * worldMul);
+            slotDash = meta.defaultDash;
+          }
+        } else if (meta.category === 'team_corridor') {
+          slotAlpha = inAxialIsolation ? 0.0 : 0.88 * worldMul;
+          slotDash = 0.0;
+        } else {
+          // trial_stub
+          const isSelStub = selStubId === meta.id;
+          const isHovStub = this.hoverTarget?.kind === 'trial_stub' && this.hoverTarget.id === meta.id;
+          if (inAxialIsolation) {
+            slotAlpha = 0.0;
+          } else if (isSelStub) {
+            slotAlpha = 1.0;
+            slotDash = 0.0;
+          } else if (selStubId) {
+            slotAlpha = (isHovStub ? 0.45 : 0.24) * worldMul;
+            slotDash = 1.0;
+          } else {
+            slotAlpha = Math.min(1.0, ((expanded ? 0.88 : 0.42) + (isHovStub ? 0.14 : 0)) * worldMul);
+            slotDash = isHovStub ? 0.25 : 0.9;
+          }
+        }
+
+        this.auxSlotAlphas[meta.slot] = slotAlpha;
+        this.auxSlotDashes[meta.slot] = slotDash;
+        if (slotAlpha > 0.008) anyAuxVisible = true;
+      }
+
+      if (this.temporalAuxTubeMesh) {
+        this.temporalAuxTubeMesh.visible = anyAuxVisible;
+      }
+      if (this.temporalAuxTubeMat) {
+        this.temporalAuxTubeMat.uniforms.uLoopExpand.value = this.loopExpandCurrent;
+      }
+    }
+
     this.refreshRibsVisual();
 
     // 1c. Update Portal Rings & Cross-Conduit Bridge/Leak Lines
@@ -2221,7 +4105,7 @@ export class SpacetimeSceneObjects {
     let selTrack: SpacetimeEntityTrack | null = null;
     for (let eIdx = 0; eIdx < this.model.entities.length; eIdx++) {
       const ent = this.model.entities[eIdx];
-      this.entityInActiveMask[eIdx] = (!isMulti || isEntityInActiveConduit(ent, this.model, state.sliceU, state.focusedConduitId, worldFilter))
+      this.entityInActiveMask[eIdx] = (!hasMultiConduit || isEntityInActiveConduit(ent, this.model, state.sliceU, focusId, worldFilter))
         ? 1
         : 0;
       if (selEntId && ent.entityId === selEntId) {
@@ -2238,7 +4122,7 @@ export class SpacetimeSceneObjects {
     const spotlightCut = Math.max(clipLimit, state.windowHalfSpan * 1.45);
 
     for (let i = 0; i < evCount; i++) {
-      this.eventInActiveMask[i] = (!isMulti || isEventInActiveConduit(events[i], this.model, state.sliceU, state.focusedConduitId, worldFilter))
+      this.eventInActiveMask[i] = (!hasMultiConduit || isEventInActiveConduit(events[i], this.model, state.sliceU, focusId, worldFilter))
         ? 1
         : 0;
     }
@@ -2252,7 +4136,7 @@ export class SpacetimeSceneObjects {
     let top1Idx = -1, top1Dist = Infinity;
     let top2Idx = -1, top2Dist = Infinity;
     for (let i = 0; i < evCount; i++) {
-      if (isMulti && this.eventInActiveMask[i] === 0) continue;
+      if (hasMultiConduit && this.eventInActiveMask[i] === 0) continue;
       const ev = events[i];
       const d = Math.abs(ev.u - state.sliceU);
       if (state.selectedEventId && ev.id === state.selectedEventId && (axialClip <= 0.15 || d <= clipLimit)) {
@@ -2277,6 +4161,10 @@ export class SpacetimeSceneObjects {
     if (this.eventCoreMesh && this.eventFlareMesh) {
       const focalCoreScale = Math.max(0.64, densityScale);
       const flareBaseScale = Math.max(0.64, densityScale);
+      const trialExpanded = this.hasTemporalVisuals ? this.isTrialStubsExpanded(state) : false;
+      const trialConduitIds = this.trialStubMetas.length > 0
+        ? new Set(this.trialStubMetas.map((m) => m.stub.conduitId))
+        : null;
       for (let i = 0; i < evCount; i++) {
         const ev = events[i];
         const evInActive = this.eventInActiveMask[i] === 1;
@@ -2286,7 +4174,26 @@ export class SpacetimeSceneObjects {
 
         let worldLumMul = 1.0;
         let worldScaleMul = 1.0;
-        if (isMulti && !evInActive) {
+        const isTrialEv = Boolean(trialConduitIds && trialConduitIds.has(ev.conduitId));
+        if (isTrialEv) {
+          const isSelStubEv = Boolean(
+            state.selectedTrialStubId
+            && (ev.conduitId === state.selectedTrialStubId || ev.temporalBranchId === state.selectedTrialStubId),
+          );
+          if (inAxialIsolation || (!trialExpanded && !isSelStubEv)) {
+            worldLumMul = 0;
+            worldScaleMul = 0;
+          } else if (isSelStubEv) {
+            worldLumMul = 1.0;
+            worldScaleMul = 1.0;
+          } else if (state.selectedTrialStubId) {
+            worldLumMul = 0.20 * alienTransition;
+            worldScaleMul = 0.56 * alienTransition;
+          } else {
+            worldLumMul = 0.72 * alienTransition;
+            worldScaleMul = 0.82 * alienTransition;
+          }
+        } else if (hasMultiConduit && !evInActive) {
           if (inAxialIsolation) {
             worldLumMul = 0;
             worldScaleMul = 0;
@@ -2319,20 +4226,24 @@ export class SpacetimeSceneObjects {
         const sharp = Math.pow(normFocus, 2.6);
         const isSelEv = state.selectedEventId === ev.id;
         const onSelTrack = selEventSet ? selEventSet.has(ev.id) : false;
+        const isFogVeiled = Boolean(ev.fogSkipped && !ev.fogUnlocked && !state.spoilers);
 
         let lum = (evCount > 120 ? 0.12 : 0.16) + sharp * 0.84;
         if (selEntId) {
           lum = onSelTrack ? Math.max(0.75, lum) : lum * 0.20;
         }
         if (isSelEv) lum = 1.0;
-        if (isMulti && ev.isCrossWorld && evInActive) {
+        if (isMulti && ev.isCrossWorld && evInActive && !isFogVeiled) {
           lum = Math.max(isCrossFilter ? 0.96 : 0.78, lum);
+        }
+        if (isFogVeiled) {
+          lum = Math.min(lum, isSelEv ? 0.68 : 0.44);
         }
         if (evOut) lum *= evKeep;
         lum *= worldLumMul;
 
         const impScale = ev.importance === 'global' ? 1.22 : ev.importance === 'major' ? 1.0 : 0.78;
-        const crossBoost = isMulti && ev.isCrossWorld && evInActive ? (isCrossFilter ? 1.28 : 1.14) : 1.0;
+        const crossBoost = isMulti && ev.isCrossWorld && evInActive && !isFogVeiled ? (isCrossFilter ? 1.28 : 1.14) : 1.0;
         const rawCore = (isSelEv
           ? impScale * (1.28 * focalCoreScale)
           : onSelTrack
@@ -2345,20 +4256,22 @@ export class SpacetimeSceneObjects {
         _mat4.compose(_pos, _quat, _scale);
         this.eventCoreMesh.setMatrixAt(i, _mat4);
 
-        const baseCol = laneColor(ev.lane, ev.masked, state.canvasTheme);
+        const baseCol = isFogVeiled
+          ? (isLight ? FOG_MIST_LIGHT : FOG_MIST_DARK)
+          : laneColor(ev.lane, ev.masked, state.canvasTheme);
         _col.copy(dimBg).lerp(baseCol, Math.min(1, lum));
-        if (ev.lane === 'HARD' && !ev.masked && lum > 0.55) {
+        if (ev.lane === 'HARD' && !ev.masked && !isFogVeiled && lum > 0.55) {
           _col.lerp(HARD_SHEEN_GOLD, isLight ? 0.34 : 0.24);
         }
-        if (isMulti && ev.isCrossWorld && !ev.masked && evInActive) {
+        if (isMulti && ev.isCrossWorld && !ev.masked && !isFogVeiled && evInActive) {
           _col.lerp(CROSS_WORLD_SHEEN, isLight ? 0.28 : 0.34);
         }
         this.eventCoreMesh.setColorAt(i, _col);
 
-        // Strictly cap additive flares to selectedEventId + top-3 nearest active focal events (eliminates blinding white blobs!)
-        const allowFlare = this.flareAllowed.has(i) && evInActive;
+        // Strictly cap additive flares to selectedEventId + top-3 nearest active focal events (suppress glare on fogged blind events!)
+        const allowFlare = this.flareAllowed.has(i) && evInActive && (!isFogVeiled || isSelEv);
         const flareStrength = allowFlare
-          ? (isSelEv ? 0.92 : Math.max(0.28, sharp)) * evKeep
+          ? (isSelEv ? 0.92 : Math.max(0.28, sharp)) * evKeep * (isFogVeiled ? 0.34 : 1.0)
           : 0;
         const flareSize = flareStrength > 0.02
           ? (0.14 + flareStrength * 0.19) * impScale * flareBaseScale * crossBoost
@@ -2377,7 +4290,7 @@ export class SpacetimeSceneObjects {
 
     // Helper: stage-level active conduit membership (ensures pre-merge isolation even for multi-stage entities)
     const isStageInActive = (entityIdx: number, eventIdx: number): boolean => {
-      if (!isMulti) return true;
+      if (!hasMultiConduit) return true;
       if (this.entityInActiveMask[entityIdx] === 0) return false;
       if (eventIdx >= 0 && this.eventInActiveMask[eventIdx] === 0) return false;
       return true;
@@ -2397,7 +4310,7 @@ export class SpacetimeSceneObjects {
       for (let i = 0; i < this.personMetas.length; i++) {
         const m = this.personMetas[i];
         const inActive = isStageInActive(m.entityIdx, m.eventIdx);
-        if (isMulti && !inActive && (inAxialIsolation || isCrossFilter)) continue;
+        if (hasMultiConduit && !inActive && (inAxialIsolation || isCrossFilter)) continue;
         const d = Math.abs(m.u - state.sliceU);
         if (d <= entityWindow) pCands.push({ idx: i, d, inActive });
       }
@@ -2430,7 +4343,7 @@ export class SpacetimeSceneObjects {
       for (let i = 0; i < this.orgMetas.length; i++) {
         const m = this.orgMetas[i];
         const inActive = isStageInActive(m.entityIdx, m.eventIdx);
-        if (isMulti && !inActive && (inAxialIsolation || isCrossFilter)) continue;
+        if (hasMultiConduit && !inActive && (inAxialIsolation || isCrossFilter)) continue;
         const d = Math.abs(m.u - state.sliceU);
         if (d <= entityWindow) oCands.push({ idx: i, d, inActive });
       }
@@ -2474,7 +4387,7 @@ export class SpacetimeSceneObjects {
 
         let worldLumMul = 1.0;
         let worldScaleMul = 1.0;
-        if (isMulti && !stageInActive) {
+        if (hasMultiConduit && !stageInActive) {
           if (inAxialIsolation) {
             worldLumMul = 0;
             worldScaleMul = 0;
@@ -2535,7 +4448,7 @@ export class SpacetimeSceneObjects {
 
         let worldLumMul = 1.0;
         let worldScaleMul = 1.0;
-        if (isMulti && !stageInActive) {
+        if (hasMultiConduit && !stageInActive) {
           if (inAxialIsolation) {
             worldLumMul = 0;
             worldScaleMul = 0;
@@ -2600,15 +4513,15 @@ export class SpacetimeSceneObjects {
 
       for (let i = 0; i < this.causalMetas.length; i++) {
         const m = this.causalMetas[i];
-        const fromIn = !isMulti || this.eventInActiveMask[m.fromIdx] === 1;
-        const toIn = !isMulti || this.eventInActiveMask[m.toIdx] === 1;
+        const fromIn = !hasMultiConduit || this.eventInActiveMask[m.fromIdx] === 1;
+        const toIn = !hasMultiConduit || this.eventInActiveMask[m.toIdx] === 1;
         const duFrom = Math.abs(events[m.fromIdx].u - state.sliceU);
         const duTo = Math.abs(events[m.toIdx].u - state.sliceU);
         const edgeOut = duFrom > clipLimit || duTo > clipLimit;
         const edgeKeep = edgeOut ? outFactor : 1.0;
 
         let edgeWorldKeep = 1.0;
-        if (isMulti) {
+        if (hasMultiConduit) {
           if (fromIn && toIn) {
             edgeWorldKeep = 1.0;
           } else if (inAxialIsolation) {
@@ -2702,13 +4615,13 @@ export class SpacetimeSceneObjects {
       for (let i = 0; i < this.partMetas.length; i++) {
         const m = this.partMetas[i];
         const isSel = selEntId === m.entityId;
-        const evInActive = !isMulti || this.eventInActiveMask[m.eventIdx] === 1;
+        const evInActive = !hasMultiConduit || this.eventInActiveMask[m.eventIdx] === 1;
         const evRendered = this.eventRenderedMask[m.eventIdx] === 1;
         const evOut = Math.abs(events[m.eventIdx].u - state.sliceU) > clipLimit;
         const entOut = Math.abs(m.u - state.sliceU) > clipLimit;
         const lineOut = evOut || entOut;
         const lineKeep = lineOut ? outFactor : 1.0;
-        const worldMul = (!isMulti || evInActive)
+        const worldMul = (!hasMultiConduit || evInActive)
           ? 1.0
           : (inAxialIsolation || isCrossFilter ? 0 : 0.28 * alienTransition);
         const hiddenLine = !evRendered
@@ -2746,6 +4659,16 @@ export class SpacetimeSceneObjects {
     // 9. M27 Cross-world ripple pulse rings & transmission beams (0 DC in single-world / no ripples / showRipples=false)
     if (this.rippleArcMetas.length > 0) {
       this.updateRipplesVisual(state, activeId, clipLimit, isCrossFilter, inAxialIsolation, alienTransition, dimBg, timeSec);
+    }
+
+    // 10. M28 Temporal arcs, parallel team orbs, 3D X death tips & gilded save-anchor stars (0 DC when no M28 data)
+    if (this.hasTemporalVisuals) {
+      this.updateTemporalFlow(
+        this.lastTemporalFlowSec >= 0 ? this.lastTemporalFlowSec : timeSec,
+        axialClip,
+        state,
+        false,
+      );
     }
   }
 
@@ -3045,7 +4968,8 @@ export class SpacetimeSceneObjects {
         const touchesActive = m.conduitId === activeId
           || m.otherConduitId === activeId
           || (mergeTargetId !== null && m.conduitId === mergeTargetId && m.kind === 'full_merge')
-          || (forkSourceId !== null && m.conduitId === forkSourceId && m.kind === 'split');
+          || (forkSourceId !== null && m.conduitId === forkSourceId && m.kind === 'split')
+          || (m.kind === 'save_anchor' && forkSourceId !== null && m.conduitId === forkSourceId);
 
         let visScale = 1.0;
         let lum = 1.0;
@@ -3064,6 +4988,10 @@ export class SpacetimeSceneObjects {
         } else if (!touchesActive) {
           visScale = 0.90 * Math.max(0.25, alienTransition);
           lum = 0.36 * alienTransition;
+        }
+        if (m.kind === 'save_anchor' && visScale > 0.01 && this.hoverTarget?.kind === 'loop_anchor' && m.linkId === `save_anchor:${this.hoverTarget.id}`) {
+          visScale *= 1.08;
+          lum = 1.0;
         }
 
         _pos.set(m.x, m.y, m.z);
@@ -3211,7 +5139,9 @@ export class SpacetimeSceneObjects {
     const clipLimit = state.windowHalfSpan * 1.15;
     const axialClipActive = axialBlend > 0.25;
     const isMulti = this.isMultiWorldScene();
-    const inAxialIsolation = isMulti && axialBlend > 0.35;
+    const hasMultiConduit = this.hasMultipleConduits();
+    const inAxialIsolation = hasMultiConduit && axialBlend > 0.35;
+    const focusId = effectiveFocusedId(this.model, state);
 
     const consider = (
       wx: number,
@@ -3219,13 +5149,14 @@ export class SpacetimeSceneObjects {
       wz: number,
       priorityBias: number,
       factory: () => PickedTarget,
+      customRadiusPx = hitRadiusPx,
     ) => {
       _proj.set(wx, wy, wz).project(camera);
       if (_proj.z < -1 || _proj.z > 1) return;
       const sx = (_proj.x * 0.5 + 0.5) * width;
       const sy = (-_proj.y * 0.5 + 0.5) * height;
       const dist = Math.hypot(sx - px, sy - py);
-      if (dist > hitRadiusPx) return;
+      if (dist > customRadiusPx) return;
       const score = dist + _proj.z * 3.5 + priorityBias;
       if (score < bestScore) {
         bestScore = score;
@@ -3248,18 +5179,19 @@ export class SpacetimeSceneObjects {
       if (this.eventRenderedMask[i] === 0) continue;
       const ev = this.model.events[i];
       if (axialClipActive && Math.abs(ev.u - state.sliceU) > clipLimit) continue;
-      const inActive = !isMulti || isEventInActiveConduit(ev, this.model, state.sliceU, state.focusedConduitId, state.worldFilter);
+      const inActive = !hasMultiConduit || isEventInActiveConduit(ev, this.model, state.sliceU, focusId, state.worldFilter);
       if (inAxialIsolation && !inActive) continue;
       const fs = eventFocusScore(ev.u, state.sliceU, state.windowHalfSpan);
       const bias = (1 - fs) * 6 + (inActive ? 0 : 2.2);
       consider(this.eventPos[i * 3], this.eventPos[i * 3 + 1], this.eventPos[i * 3 + 2], bias, () => {
+        const isFogBlind = Boolean(ev.fogSkipped && !ev.fogUnlocked && !state.spoilers);
         const wLabel = isMulti
           ? (ev.isCrossWorld ? '跨界' : worldLabelForConduit(ev.conduitId, ev.worldKey))
           : '';
         return {
           kind: 'event',
           id: ev.id,
-          title: ev.title,
+          title: isFogBlind ? '［迷雾未打听 · 已入账］' : ev.title,
           subtitle: wLabel ? `${wLabel} · ${ev.when}` : ev.when,
           u: ev.u,
           tick: ev.tick,
@@ -3276,7 +5208,7 @@ export class SpacetimeSceneObjects {
       const m = this.personMetas[i];
       const isSel = state.selectedEntityId === m.entityId;
       if (axialClipActive && !isSel && Math.abs(m.u - state.sliceU) > clipLimit) continue;
-      const inActive = !isMulti || (this.entityInActiveMask[m.entityIdx] === 1 && (m.eventIdx < 0 || this.eventInActiveMask[m.eventIdx] === 1));
+      const inActive = !hasMultiConduit || (this.entityInActiveMask[m.entityIdx] === 1 && (m.eventIdx < 0 || this.eventInActiveMask[m.eventIdx] === 1));
       if (inAxialIsolation && !inActive) continue;
       const fs = eventFocusScore(m.u, state.sliceU, state.windowHalfSpan);
       if (!isSel && fs < 0.20) continue;
@@ -3300,7 +5232,7 @@ export class SpacetimeSceneObjects {
       const m = this.orgMetas[i];
       const isSel = state.selectedEntityId === m.entityId;
       if (axialClipActive && !isSel && Math.abs(m.u - state.sliceU) > clipLimit) continue;
-      const inActive = !isMulti || (this.entityInActiveMask[m.entityIdx] === 1 && (m.eventIdx < 0 || this.eventInActiveMask[m.eventIdx] === 1));
+      const inActive = !hasMultiConduit || (this.entityInActiveMask[m.entityIdx] === 1 && (m.eventIdx < 0 || this.eventInActiveMask[m.eventIdx] === 1));
       if (inAxialIsolation && !inActive) continue;
       const fs = eventFocusScore(m.u, state.sliceU, state.windowHalfSpan);
       if (!isSel && fs < 0.20) continue;
@@ -3316,6 +5248,77 @@ export class SpacetimeSceneObjects {
         entityIdx: m.entityIdx,
         conduitId: m.conduitId,
       }));
+    }
+
+    // 4. M28 Trial Stubs: death-tip "X" markers + stub spine samples (skipped in axial isolation)
+    if (this.hasTemporalVisuals && !inAxialIsolation) {
+      const expand = this.loopExpandCurrent;
+      const invExpand = 1.0 - expand;
+      for (const sMeta of this.trialStubMetas) {
+        if ((this.auxSlotAlphas[sMeta.auxSlot] ?? 0) <= 0.02) continue;
+        const isSel = state.selectedTrialStubId === sMeta.stub.id;
+        evalTrialTipPosition(sMeta, expand, _pos);
+        const makeTarget = (): PickedTarget => ({
+          kind: 'trial_stub',
+          id: sMeta.stub.id,
+          title: sMeta.stub.label || `第 ${sMeta.stub.attemptNo} 周目 · 试错残枝`,
+          subtitle: sMeta.stub.cause ? sMeta.stub.cause.slice(0, 48) : '止步点 ✕ → 瞬回安全锚点',
+          u: sMeta.stub.endU,
+          tick: sMeta.stub.endTick,
+          stageIdx: 0,
+          conduitId: sMeta.stub.conduitId,
+        });
+        consider(_pos.x, _pos.y, _pos.z, isSel ? -3.0 : -1.5, makeTarget, 22);
+
+        const auxMeta = this.auxTubeMetas.find((a) => a.slot === sMeta.auxSlot);
+        if (auxMeta) {
+          for (const sample of auxMeta.pickSamples) {
+            consider(
+              sample.x - sample.dx * invExpand,
+              sample.y - sample.dy * invExpand,
+              sample.z - sample.dz * invExpand,
+              1.8,
+              makeTarget,
+              18,
+            );
+          }
+        }
+      }
+
+      // 5. M28 Save Anchor markers (toggle collapse/expand trial stubs)
+      const expanded = this.isTrialStubsExpanded(state);
+      for (const aMeta of this.saveAnchorMetas) {
+        consider(aMeta.pos.x, aMeta.pos.y, aMeta.pos.z, 2.6, () => ({
+          kind: 'loop_anchor',
+          id: aMeta.anchor.id,
+          title: `★ ${aMeta.anchor.label || '安全存档锚点'}`,
+          subtitle: aMeta.anchor.loopCount > 0
+            ? `已试错 ${aMeta.anchor.loopCount} 次 · 点击${expanded ? '折叠' : '展开'}试错残枝`
+            : '安全存档锚点',
+          u: aMeta.anchor.u,
+          tick: aMeta.anchor.tick,
+          stageIdx: 0,
+          conduitId: aMeta.anchor.conduitId,
+        }), 22);
+      }
+
+      // 6. M28 Ghost / Excursion conduit spine samples (lowest priority: yields to events/entities/stubs)
+      for (const auxMeta of this.auxTubeMetas) {
+        if (auxMeta.category !== 'rewind_ghost' && auxMeta.category !== 'excursion') continue;
+        if (!auxMeta.conduitId || (this.auxSlotAlphas[auxMeta.slot] ?? 0) <= 0.04) continue;
+        for (const sample of auxMeta.pickSamples) {
+          consider(sample.x, sample.y, sample.z, 6.5, () => ({
+            kind: 'conduit',
+            id: auxMeta.conduitId!,
+            title: auxMeta.category === 'excursion' ? `🌀 ${auxMeta.label}` : `👻 ${auxMeta.label}`,
+            subtitle: auxMeta.category === 'excursion' ? '过往游历支管 · 点击切换聚焦' : '旧线残影管 · 点击切换聚焦',
+            u: sample.u,
+            tick: uToTick(this.model, sample.u),
+            stageIdx: 0,
+            conduitId: auxMeta.conduitId,
+          }), 18);
+        }
+      }
     }
 
     return best;
@@ -3347,9 +5350,15 @@ export class SpacetimeSceneObjects {
   }
 
   getEndCapPositions(startOut: Vector3, endOut: Vector3, state?: Spacetime3DState): void {
-    const conduit = state
+    let conduit = state
       ? (activeConduitAtU(this.model, state.sliceU, effectiveFocusedId(this.model, state)) ?? this.primaryConduit())
       : this.primaryConduit();
+    // Always pin "起点 / 未来 ▶" to the active live world's main timeline, NEVER onto an archived ghost or trial branch!
+    if (conduit && isAuxConduitKind(conduit.kind)) {
+      const parentId = conduit.forkFrom?.conduitId ?? conduit.mergeTo?.conduitId ?? 'main';
+      const parent = this.conduitByIdExact(parentId);
+      conduit = parent && !isAuxConduitKind(parent.kind) ? parent : this.primaryConduit();
+    }
     const uStart = conduit?.spinePoints[0]?.u ?? 0;
     const uEnd = conduit?.spinePoints[conduit.spinePoints.length - 1]?.u ?? 1;
     const s = spinePointAt(uStart, conduit);
@@ -3363,6 +5372,57 @@ export class SpacetimeSceneObjects {
     if (!c || c.spinePoints.length < 2) return false;
     const s = spinePointAt(c.spinePoints[0].u, c);
     out.set(s.x, s.y, s.z);
+    return true;
+  }
+
+  getConduitEndCapPosition(conduitId: string, out: Vector3): boolean {
+    const c = this.conduitByIdExact(conduitId);
+    if (!c || c.spinePoints.length < 2) return false;
+    const e = spinePointAt(c.spinePoints[c.spinePoints.length - 1].u, c);
+    out.set(e.x, e.y, e.z);
+    return true;
+  }
+
+  getConduitForkLandingPosition(conduitId: string, out: Vector3): boolean {
+    const c = this.conduitByIdExact(conduitId);
+    if (!c || !c.forkFrom) return false;
+    const parent = this.conduitByIdExact(c.forkFrom.conduitId) ?? this.primaryConduit();
+    if (!parent || parent.spinePoints.length < 2) return false;
+    const u = clampUOnConduit(c.forkFrom.atU, parent);
+    const sp = spinePointAt(u, parent);
+    out.set(sp.x, sp.y, sp.z);
+    return true;
+  }
+
+  getTransitCorridorMidpoint(corridorId: string, out: Vector3): boolean {
+    const meta = this.transitCorridorMetas.find((m) => m.corridor.id === corridorId);
+    if (!meta) return false;
+    evalTransitCurvePoint(meta, 0.5, out);
+    return true;
+  }
+
+  getTrialStubTipPosition(stubId: string, out: Vector3): boolean {
+    const meta = this.trialStubMetas.find((m) => m.stub.id === stubId);
+    if (!meta) return false;
+    evalTrialTipPosition(meta, this.loopExpandCurrent, out);
+    return true;
+  }
+
+  getSaveAnchorPosition(anchorId: string, out: Vector3): boolean {
+    const meta = this.saveAnchorMetas.find((m) => m.anchor.id === anchorId);
+    if (!meta) return false;
+    out.copy(meta.pos);
+    return true;
+  }
+
+  getFogSegmentMidpoint(segId: string, out: Vector3): boolean {
+    const seg = this.fogSegmentConduitMap.get(segId);
+    if (!seg) return false;
+    const c = this.conduitById(seg.conduitId);
+    if (!c) return false;
+    const midU = clampUOnConduit((seg.fromU + seg.toU) * 0.5, c);
+    const sp = spinePointAt(midU, c);
+    out.set(sp.x, sp.y, sp.z);
     return true;
   }
 
@@ -3381,6 +5441,23 @@ export class SpacetimeSceneObjects {
     this.conduitMeshes.clear();
     this.conduitMats.clear();
     this.conduitEntries.length = 0;
+    this.auxTubeMetas.length = 0;
+    this.auxRibMetas.length = 0;
+    this.transitCorridorMetas.length = 0;
+    this.trialStubMetas.length = 0;
+    this.saveAnchorMetas.length = 0;
+    this.fogSegmentConduitMap.clear();
+    this.temporalAuxTubeMesh = null;
+    this.temporalAuxTubeMat = null;
+    this.temporalArcLines = null;
+    this.temporalArcBasePos = new Float32Array(0);
+    this.temporalArcPosAttr = null;
+    this.temporalArcColAttr = null;
+    this.temporalArcMat = null;
+    this.temporalOrbMesh = null;
+    this.temporalOrbMat = null;
+    this.temporalMarkerMesh = null;
+    this.temporalMarkerMat = null;
     this.portalRingMetas.length = 0;
     this.portalLineMetas.length = 0;
     this.rippleArcMetas.length = 0;

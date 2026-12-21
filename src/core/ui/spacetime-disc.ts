@@ -4,6 +4,7 @@
 // - Enforces strict luminance hierarchy: only the focal event gets star flare + label, background events cut 80%;
 // - Smoothly interpolates entity polar position & org scaleWeight across slice scrubbing (zero flicker/teleport).
 import { orgScaleTierLabel } from './entity-timeline-card';
+import { t } from './i18n';
 import {
   ST3D_COLOR_ORG,
   ST3D_COLOR_ORG_ACTIVE,
@@ -111,8 +112,16 @@ function hexToRgbString(hex: string | undefined): string | null {
 }
 
 function resolveEffectiveFocusId(model: SpacetimeSceneModel, state: SpacetimeDiscState): string | undefined {
+  if (state.focusedConduitId) {
+    const focused = model.conduits.find((c) => c.id === state.focusedConduitId);
+    if (focused && (focused.kind === 'ghost' || focused.kind === 'trial')) {
+      return focused.id;
+    }
+  }
   if (state.worldFilter && state.worldFilter !== 'all' && state.worldFilter !== 'cross') {
-    const matched = model.conduits.find((c) => c.id === state.worldFilter || c.worldKey === state.worldFilter);
+    const matched = model.conduits.find(
+      (c) => (c.kind === 'primary' || c.kind === 'branch') && (c.id === state.worldFilter || c.worldKey === state.worldFilter),
+    );
     if (matched) return matched.id;
   }
   return state.focusedConduitId;
@@ -130,14 +139,16 @@ export function computeDiscProjection(
   const R = Math.min(width, height) * 0.42;
   const sigma = Math.max(0.003, state.windowHalfSpan * 1.12);
 
-  const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
-  const effectiveFocus = isMulti ? resolveEffectiveFocusId(model, state) : state.focusedConduitId;
-  const activeConduit = isMulti ? activeConduitAtU(model, state.sliceU, effectiveFocus) : null;
-  const conduitById = isMulti ? new Map(model.conduits.map((c) => [c.id, c])) : null;
-  const mergeConduitByWorld = isMulti
-    ? new Map(model.conduits.filter((c) => c.worldKey && c.mergeTo).map((c) => [c.worldKey!, c]))
+  const hasMultiConduit = model.conduits.length > 1;
+  const isMultiWorld = Boolean(model.isMultiWorld && hasMultiConduit);
+  const effectiveFocus = hasMultiConduit ? resolveEffectiveFocusId(model, state) : state.focusedConduitId;
+  const activeConduit = hasMultiConduit ? activeConduitAtU(model, state.sliceU, effectiveFocus) : null;
+  const isTemporalActive = Boolean(activeConduit && (activeConduit.kind === 'ghost' || activeConduit.kind === 'trial'));
+  const conduitById = hasMultiConduit ? new Map(model.conduits.map((c) => [c.id, c])) : null;
+  const mergeConduitByWorld = isMultiWorld
+    ? new Map(model.conduits.filter((c) => c.kind === 'branch' && c.worldKey && c.mergeTo).map((c) => [c.worldKey!, c]))
     : null;
-  const eventByIdMap = isMulti ? new Map(model.events.map((e) => [e.id, e])) : null;
+  const eventByIdMap = hasMultiConduit ? new Map(model.events.map((e) => [e.id, e])) : null;
   const isCrossEventForConduit = (ev: SpacetimeEventNode, conduit: { id: string; worldKey?: string }): boolean => {
     if (!ev.isCrossWorld) return false;
     const links = model.portalLinks || [];
@@ -150,14 +161,14 @@ export function computeDiscProjection(
     return false;
   };
 
-  // 1. Gather nearby events with Gaussian fade; enforce Top-N guardrail & M26 strict pre-merge isolation
+  // 1. Gather nearby events with Gaussian fade; enforce Top-N guardrail & M26/M28 strict conduit isolation
   const rawEvents: Array<{ ev: SpacetimeEventNode; du: number; focus: number }> = [];
   for (const ev of model.events) {
-    if (isMulti) {
+    if (hasMultiConduit) {
       if (!isEventInActiveConduit(ev, model, state.sliceU, state.focusedConduitId, state.worldFilter)) {
         continue;
       }
-      if (state.worldFilter !== 'cross' && activeConduit) {
+      if (isMultiWorld && !isTemporalActive && state.worldFilter !== 'cross' && activeConduit) {
         if (activeConduit.mergeTo && state.sliceU < activeConduit.mergeTo.atU) {
           // Strict pre-merge 2D cross-section barrier: never bleed events at/after mergeU
           // or unrelated foreign-world cross events into the isolated pre-merge disc.
@@ -218,45 +229,48 @@ export function computeDiscProjection(
   const fadeMargin = Math.max(0.075, state.windowHalfSpan * 0.85);
   const candidates: DiscInterpolatedEntity[] = [];
   for (const ent of model.entities) {
-    if (isMulti && !isEntityInActiveConduit(ent, model, state.sliceU, state.focusedConduitId, state.worldFilter)) {
+    if (hasMultiConduit && !isEntityInActiveConduit(ent, model, state.sliceU, state.focusedConduitId, state.worldFilter)) {
       continue;
     }
-    const stages = !isMulti
+    const stages = !hasMultiConduit
       ? ent.stages
-      : ent.stages.filter((s) => {
-          if (state.worldFilter === 'cross') {
-            const ev = eventByIdMap?.get(s.eventId);
-            return Boolean(ev?.isCrossWorld);
-          }
-          if (!activeConduit) return true;
-          if (s.conduitId === activeConduit.id) return true;
-          if (activeConduit.mergeTo && state.sliceU < activeConduit.mergeTo.atU) {
-            if (s.u >= activeConduit.mergeTo.atU) return false;
-            const ev = eventByIdMap?.get(s.eventId);
-            return Boolean(ev && isCrossEventForConduit(ev, activeConduit));
-          }
-          if (activeConduit.id === 'main') {
-            const src = conduitById?.get(s.conduitId);
-            if (src?.mergeTo && src.mergeTo.conduitId === 'main' && state.sliceU >= src.mergeTo.atU) {
-              return true;
+      : isTemporalActive && activeConduit
+        ? ent.stages.filter((s) => s.conduitId === activeConduit.id)
+        : ent.stages.filter((s) => {
+            const srcConduit = conduitById?.get(s.conduitId);
+            if (srcConduit && (srcConduit.kind === 'ghost' || srcConduit.kind === 'trial')) return false;
+            if (state.worldFilter === 'cross') {
+              const ev = eventByIdMap?.get(s.eventId);
+              return Boolean(ev?.isCrossWorld);
+            }
+            if (!activeConduit) return true;
+            if (s.conduitId === activeConduit.id) return true;
+            if (activeConduit.mergeTo && state.sliceU < activeConduit.mergeTo.atU) {
+              if (s.u >= activeConduit.mergeTo.atU) return false;
+              const ev = eventByIdMap?.get(s.eventId);
+              return Boolean(ev && isCrossEventForConduit(ev, activeConduit));
+            }
+            if (activeConduit.id === 'main') {
+              if (srcConduit?.kind === 'branch' && srcConduit.mergeTo && srcConduit.mergeTo.conduitId === 'main' && state.sliceU >= srcConduit.mergeTo.atU) {
+                return true;
+              }
+              const ev = eventByIdMap?.get(s.eventId);
+              return Boolean(
+                ev?.isCrossWorld
+                && isEventInActiveConduit(ev, model, state.sliceU, state.focusedConduitId, state.worldFilter),
+              );
+            }
+            if (activeConduit.forkFrom) {
+              if (s.conduitId === activeConduit.forkFrom.conduitId && s.u <= activeConduit.forkFrom.atU) return true;
+              const pre = activeConduit.worldKey ? mergeConduitByWorld?.get(activeConduit.worldKey) : undefined;
+              if (pre && s.conduitId === pre.id) return true;
             }
             const ev = eventByIdMap?.get(s.eventId);
             return Boolean(
               ev?.isCrossWorld
               && isEventInActiveConduit(ev, model, state.sliceU, state.focusedConduitId, state.worldFilter),
             );
-          }
-          if (activeConduit.forkFrom) {
-            if (s.conduitId === activeConduit.forkFrom.conduitId && s.u <= activeConduit.forkFrom.atU) return true;
-            const pre = activeConduit.worldKey ? mergeConduitByWorld?.get(activeConduit.worldKey) : undefined;
-            if (pre && s.conduitId === pre.id) return true;
-          }
-          const ev = eventByIdMap?.get(s.eventId);
-          return Boolean(
-            ev?.isCrossWorld
-            && isEventInActiveConduit(ev, model, state.sliceU, state.focusedConduitId, state.worldFilter),
-          );
-        });
+          });
     if (!stages.length) continue;
 
     const firstU = stages[0].u;
@@ -312,7 +326,7 @@ export function computeDiscProjection(
     const relevance = (isSelected ? 100 : 0) + (touchesVisible ? 10 : 0) + nearBoost * 5 + Math.min(2, stages.length * 0.1);
     if (!isSelected && !touchesVisible && nearBoost < 0.08) continue;
 
-    const realStageIdx = isMulti ? Math.max(0, ent.stages.indexOf(prev)) : activeIdx;
+    const realStageIdx = hasMultiConduit ? Math.max(0, ent.stages.indexOf(prev)) : activeIdx;
     candidates.push({
       ent,
       stageIdx: realStageIdx,
@@ -398,9 +412,11 @@ export function mountSpacetimeDisc(
     const cy = H / 2;
     const R = Math.min(W, H) * 0.42;
 
-    const isMulti = Boolean(model.isMultiWorld && model.conduits.length > 1);
-    const activeConduit = isMulti ? activeConduitAtU(model, state.sliceU, resolveEffectiveFocusId(model, state)) : null;
-    const worldRingRgb = isMulti && activeConduit?.colorHex ? hexToRgbString(activeConduit.colorHex) : null;
+    const hasMultiConduit = model.conduits.length > 1;
+    const activeConduit = hasMultiConduit ? activeConduitAtU(model, state.sliceU, resolveEffectiveFocusId(model, state)) : null;
+    const isTemporalActive = Boolean(activeConduit && (activeConduit.kind === 'ghost' || activeConduit.kind === 'trial'));
+    const tintByConduit = Boolean(hasMultiConduit && activeConduit && (model.isMultiWorld || isTemporalActive));
+    const worldRingRgb = tintByConduit && activeConduit?.colorHex ? hexToRgbString(activeConduit.colorHex) : null;
 
     // Outer dashed arrival/departure ring + inner sharp focus ring + subtle crosshair
     // (In multi-world mode, tint the contour ring with the active conduit's world color; single-world keeps classic blue.)
@@ -458,25 +474,33 @@ export function mountSpacetimeDisc(
     }
 
     // 2. Smooth fade-in / fade-out events with unified semantic colors & strict luminance hierarchy
+    const fogMaskedLabel = t('st3d_temporalFogMaskedTitle');
     for (const v of proj.visibleEvents) {
       const lum = v.lum;
+      const isFogVeiled = Boolean(v.ev.fogSkipped && !v.ev.fogUnlocked && v.ev.masked);
       const isHard = !v.ev.masked && v.ev.lane === 'HARD';
-      const rgb = v.ev.masked
-        ? (isLight ? '148, 163, 184' : '100, 116, 139')
-        : isHard
-          ? (isLight ? '217, 119, 6' : '245, 158, 11')
-          : (isLight ? '2, 132, 199' : '56, 189, 248');
+      const rgb = isFogVeiled
+        ? (isLight ? '148, 163, 184' : '125, 138, 158')
+        : v.ev.masked
+          ? (isLight ? '148, 163, 184' : '100, 116, 139')
+          : isHard
+            ? (isLight ? '217, 119, 6' : '245, 158, 11')
+            : (isLight ? '2, 132, 199' : '56, 189, 248');
 
       if (lum > 0.04) {
-        const glowR = v.isPeak ? (10 + lum * 10) : (5 + lum * 5);
+        const glowR = isFogVeiled
+          ? (v.isPeak ? (8 + lum * 6) : (4 + lum * 4))
+          : (v.isPeak ? (10 + lum * 10) : (5 + lum * 5));
         const gr = ctx.createRadialGradient(v.x, v.y, 0.5, v.x, v.y, glowR);
         gr.addColorStop(
           0,
-          v.isPeak
-            ? (isLight ? `rgba(37, 99, 235, ${(lum * 0.60).toFixed(3)})` : `rgba(240, 249, 255, ${(lum * 0.72).toFixed(3)})`)
-            : `rgba(${rgb}, ${(lum * 0.42).toFixed(3)})`,
+          isFogVeiled
+            ? `rgba(${rgb}, ${(lum * 0.34).toFixed(3)})`
+            : v.isPeak
+              ? (isLight ? `rgba(37, 99, 235, ${(lum * 0.60).toFixed(3)})` : `rgba(240, 249, 255, ${(lum * 0.72).toFixed(3)})`)
+              : `rgba(${rgb}, ${(lum * 0.42).toFixed(3)})`,
         );
-        gr.addColorStop(0.48, `rgba(${rgb}, ${(lum * 0.34).toFixed(3)})`);
+        gr.addColorStop(0.48, `rgba(${rgb}, ${(lum * (isFogVeiled ? 0.22 : 0.34)).toFixed(3)})`);
         gr.addColorStop(1, `rgba(${rgb}, 0)`);
         ctx.fillStyle = gr;
         ctx.beginPath();
@@ -485,29 +509,43 @@ export function mountSpacetimeDisc(
       }
 
       if (v.isPeak) {
-        const arm = 7.5 + lum * 4;
-        ctx.strokeStyle = isLight ? `rgba(30, 64, 175, ${(lum * 0.78).toFixed(3)})` : `rgba(224, 242, 254, ${(lum * 0.78).toFixed(3)})`;
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.moveTo(v.x - arm, v.y);
-        ctx.lineTo(v.x + arm, v.y);
-        ctx.moveTo(v.x, v.y - arm);
-        ctx.lineTo(v.x, v.y + arm);
-        ctx.stroke();
+        if (isFogVeiled) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(${rgb}, ${(0.45 + lum * 0.35).toFixed(3)})`;
+          ctx.setLineDash([2, 3]);
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(v.x, v.y, 6.5 + lum * 2.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          const arm = 7.5 + lum * 4;
+          ctx.strokeStyle = isLight ? `rgba(30, 64, 175, ${(lum * 0.78).toFixed(3)})` : `rgba(224, 242, 254, ${(lum * 0.78).toFixed(3)})`;
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(v.x - arm, v.y);
+          ctx.lineTo(v.x + arm, v.y);
+          ctx.moveTo(v.x, v.y - arm);
+          ctx.lineTo(v.x, v.y + arm);
+          ctx.stroke();
+        }
       }
 
-      const dotAlpha = v.isPeak ? (0.48 + lum * 0.52) : Math.max(0.16, Math.min(0.36, v.focus * 0.38));
-      ctx.fillStyle = v.isPeak
+      const dotAlpha = isFogVeiled
+        ? (v.isPeak ? (0.42 + lum * 0.36) : Math.max(0.16, Math.min(0.32, v.focus * 0.34)))
+        : (v.isPeak ? (0.48 + lum * 0.52) : Math.max(0.16, Math.min(0.36, v.focus * 0.38)));
+      ctx.fillStyle = v.isPeak && !isFogVeiled
         ? (isLight ? `rgba(29, 78, 216, ${dotAlpha.toFixed(3)})` : `rgba(255, 255, 255, ${dotAlpha.toFixed(3)})`)
         : `rgba(${rgb}, ${dotAlpha.toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(v.x, v.y, v.isPeak ? (3.0 + lum * 1.4) : (2.0 + v.focus * 0.8), 0, Math.PI * 2);
+      ctx.arc(v.x, v.y, v.isPeak ? (isFogVeiled ? (2.8 + lum * 1.0) : (3.0 + lum * 1.4)) : (2.0 + v.focus * 0.8), 0, Math.PI * 2);
       ctx.fill();
 
       if (v.isPeak) {
         const labelAlpha = Math.min(1, (v.focus - 0.60) * 2.8);
-        const title = v.ev.title.length > 14 ? `${v.ev.title.slice(0, 13)}…` : v.ev.title;
-        const txt = `✦ ${title}`;
+        const rawTitle = isFogVeiled ? fogMaskedLabel : v.ev.title;
+        const title = isFogVeiled ? rawTitle : (rawTitle.length > 14 ? `${rawTitle.slice(0, 13)}…` : rawTitle);
+        const txt = isFogVeiled ? `☁ ${title}` : `✦ ${title}`;
         ctx.save();
         ctx.font = '12px system-ui, -apple-system, sans-serif';
         const tw = ctx.measureText(txt).width + 10;
@@ -517,17 +555,20 @@ export function mountSpacetimeDisc(
         ctx.beginPath();
         drawRoundedRect(ctx, bx, by, tw, 18, 5);
         ctx.fill();
-        ctx.fillStyle = isLight ? `rgba(15, 23, 42, ${labelAlpha.toFixed(3)})` : `rgba(240, 249, 255, ${labelAlpha.toFixed(3)})`;
+        ctx.fillStyle = isFogVeiled
+          ? (isLight ? `rgba(71, 85, 105, ${labelAlpha.toFixed(3)})` : `rgba(203, 213, 225, ${labelAlpha.toFixed(3)})`)
+          : (isLight ? `rgba(15, 23, 42, ${labelAlpha.toFixed(3)})` : `rgba(240, 249, 255, ${labelAlpha.toFixed(3)})`);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(txt, bx + tw / 2, by + 9.5);
         ctx.restore();
       }
 
+      const displayTitle = isFogVeiled ? fogMaskedLabel : v.ev.title;
       hits.push({
         kind: 'event',
         id: v.ev.id,
-        title: `${v.isPeak ? '✦ 当前' : v.du < 0 ? '◀ 前因' : '后续 ▶'} · ${v.ev.title}`,
+        title: `${v.isPeak ? (isFogVeiled ? '☁ 当前' : '✦ 当前') : v.du < 0 ? '◀ 前因' : '后续 ▶'} · ${displayTitle}`,
         subtitle: `${v.ev.short}（点击跳切）`,
         x: v.x,
         y: v.y,

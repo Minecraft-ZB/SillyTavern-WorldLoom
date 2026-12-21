@@ -23,9 +23,13 @@ export type HostileDue =
   | { kind: 'danger'; node: CombatNode; from: Id };
 
 /** A roll in [0, 1) from fixed inputs: the same game, danger and stretch of story time always give the same answer
- *  (a swipe, a redo or a reload does not draw again). */
-export function roll(seed: string, node: Id, tick: number): number {
-  return parseInt(sha256(`${seed}|${node}|${Math.floor(tick / DANGER_STRETCH)}`).slice(0, 8), 16) / 0x100000000;
+ *  (a swipe, a redo or a reload does not draw again). When `epoch > 0` (after a temporal reset), the seed is salted
+ *  with `|ep${epoch}` so a new temporal epoch rolls fresh deterministic outcomes while epoch 0/undefined stays bit-identical. */
+export function roll(seed: string, node: Id, tick: number, epoch?: number): number {
+  const saltedSeed = typeof epoch === 'number' && Number.isFinite(epoch) && epoch > 0
+    ? `${seed}|ep${Math.floor(epoch)}`
+    : seed;
+  return parseInt(sha256(`${saltedSeed}|${node}|${Math.floor(tick / DANGER_STRETCH)}`).slice(0, 8), 16) / 0x100000000;
 }
 
 /** What comes for the player in this reply, at most one: a grudge whose time has come (the earliest), else a danger
@@ -40,6 +44,8 @@ export function hostileDue(a: {
   /** Active identity/guise the player is currently acting under (defaults to `playerId`). */
   activePlayerGuise?: Id;
   dangers: { on: boolean; level: DangerLevel }; seed: string;
+  /** Optional temporal epoch salt override (defaults to `index.state.temporal?.epoch`). */
+  epoch?: number;
 }): HostileDue | null {
   const st = a.index.state;
   if (a.index.pack.combat.none !== null) return null;
@@ -61,9 +67,10 @@ export function hostileDue(a: {
   if (!a.dangers.on) return null;
   const day = Math.floor(a.tick / 1440);
   if (st.hostility.dangers.some((d) => Math.floor(d.tick / 1440) === day)) return null;
+  const epoch = a.epoch ?? st.temporal?.epoch;
   for (const d of dangersAt(a.index.pack, st, [...a.places, ...a.orgs], a.tick)) {
     const p = Math.min(0.9, DANGER_CHANCE[d.node.frequency || 'rare'] * LEVEL_FACTOR[a.dangers.level]);
-    if (roll(a.seed, d.node.id, a.tick) < p) return { kind: 'danger', node: d.node, from: d.from };
+    if (roll(a.seed, d.node.id, a.tick, epoch) < p) return { kind: 'danger', node: d.node, from: d.from };
   }
   return null;
 }

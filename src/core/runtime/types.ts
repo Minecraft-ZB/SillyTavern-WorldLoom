@@ -45,6 +45,10 @@ export interface Interpretation {
   leapTo?: number;
   /** ...as one chapter of a leap to this time ({{time_leap:<chapter end> → <final>}}). */
   leapFinal?: number;
+  /** M28 leap kind: 'normal' (lived through the span) or 'absence_jump' (instant jump to future leaving a fog gap). */
+  leapKind?: 'normal' | 'absence_jump';
+  /** M28 traveler entity IDs carrying forward across a temporal transit / absence jump. */
+  travelerEntityIds?: Id[];
   stateClaims: StateClaim[];
   playerActions: PlayerAction[];
   /** Message ids (with hashes) whose content this interpretation depended on. */

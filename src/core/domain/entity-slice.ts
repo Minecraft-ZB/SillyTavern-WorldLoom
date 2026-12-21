@@ -20,16 +20,26 @@ import type {
 import type { LoadedPack } from './pack';
 import { normalizeName, pairKey } from './pack';
 import type { Checkpoint, Disposition, OccurrenceEntry, Transition, WorldState } from './reducer';
-import { applyRecord, emptyState, factAt, factKey } from './reducer';
-import { aspectWritten, holdsNow, versionNow, type AspectsNow } from './aspects';
+import { activeTimelineRecords, applyRecord, emptyState, factAt, factKey } from './reducer';
+import { aspectWritten, holdsNow, versionNow, type Ability, type AspectsNow } from './aspects';
 import { NAMED_KINDS, namesAt, type NameNow } from './names';
 import { mergeRelation, PLAYER_PREFIX, type RelationBody, type RelationNow } from './world-query';
 import {
   identityLinkPairKey,
+  mindClusterOf,
   resolveIdentityLinks,
   sameBodyPeers,
   type ResolvedIdentityLink,
 } from './identity-links';
+import {
+  cloneTravelerAssetItem,
+  cloneTravelerMemoryEntry,
+  isTravelerEntity,
+  temporalStateSignature,
+  type TravelerAssetItem,
+  type TravelerCarryEntity,
+  type TravelerMemoryEntry,
+} from './time-travel';
 import { effectToDelta, withOutcomes } from './delta';
 import { toTick } from './time';
 import { combatNodes, type LinkNow, type StatusNow, type Style } from '../combat/state';
@@ -163,6 +173,11 @@ export interface DomainEntitySlice {
   identityLinks: ResolvedIdentityLink[];
   organization: DomainOrganizationSlice | null;
   occurrences: DomainOccurrenceSlice[];
+  /** M28 temporal navigation traveler overlay metadata (strictly omitted for non-traveler native entities). */
+  isTimeTraveler?: boolean;
+  carriedFromTick?: number;
+  carriedMemories?: TravelerMemoryEntry[];
+  carriedItems?: TravelerAssetItem[];
 }
 
 export type DomainMilestoneKind = 'start' | 'fact' | 'aspect' | 'relation' | 'combat' | 'occurrence';
@@ -343,6 +358,9 @@ interface StateIndexCache {
   sigLastSeq: number;
   sigFacts: number;
   sigOccurrences: number;
+  sigEpoch: number;
+  sigTemporal: string;
+  activeRecords: LedgerRecord[];
   predsByEntity: Map<Id, Id[]>;
   holderEntities: Id[];
   membersEntities: Id[];
@@ -355,6 +373,8 @@ interface StateIndexCache {
 const stateIndexCache = new WeakMap<WorldState, StateIndexCache>();
 
 function getStateIndex(pack: LoadedPack, state: WorldState): StateIndexCache {
+  const curEpoch = state.temporal?.epoch ?? 0;
+  const curTemporalSig = temporalStateSignature(state.temporal);
   const existing = stateIndexCache.get(state);
   if (
     existing
@@ -362,6 +382,8 @@ function getStateIndex(pack: LoadedPack, state: WorldState): StateIndexCache {
     && existing.sigLastSeq === state.lastSeq
     && existing.sigFacts === state.facts.size
     && existing.sigOccurrences === state.occurrences.size
+    && existing.sigEpoch === curEpoch
+    && existing.sigTemporal === curTemporalSig
   ) {
     return existing;
   }
@@ -429,6 +451,9 @@ function getStateIndex(pack: LoadedPack, state: WorldState): StateIndexCache {
     sigLastSeq: state.lastSeq,
     sigFacts: state.facts.size,
     sigOccurrences: state.occurrences.size,
+    sigEpoch: curEpoch,
+    sigTemporal: curTemporalSig,
+    activeRecords: curEpoch > 0 ? activeTimelineRecords(state.records) : state.records,
     predsByEntity,
     holderEntities,
     membersEntities,
@@ -513,7 +538,7 @@ function resolveEntityIdentityAt(
   }
   // Reconstruct runtime entity name/aliases/description up to checkpoint so future renames do not bleed backwards.
   let cur: { name: string; aliases: string[]; description: string; kind: PackEntity['kind'] } | null = null;
-  for (const rec of ctx.state.records) {
+  for (const rec of ctx.index.activeRecords) {
     if (rec.storyTime.lo > ctx.tick || !seqAllowed(ctx, rec.sequence) || !recordAllowed(ctx, rec.recordId)) continue;
     for (const re of rec.runtimeEntities || []) {
       if (re.id !== id) continue;
@@ -575,7 +600,7 @@ function dispositionAt(ctx: SliceContext, eventId: Id): Disposition | null {
   }
   // Head disposition is after checkpoint or disallowed: check if an earlier disposition record existed before cp.
   let found: Disposition | null = null;
-  for (const rec of ctx.state.records) {
+  for (const rec of ctx.index.activeRecords) {
     if (rec.packEventId !== eventId || !rec.disposition) continue;
     if (rec.storyTime.lo > ctx.tick || !seqAllowed(ctx, rec.sequence) || !recordAllowed(ctx, rec.recordId)) continue;
     if (rec.override || !found) {
@@ -1302,6 +1327,189 @@ function occurrencesAt(ctx: SliceContext, entityId: Id): DomainOccurrenceSlice[]
 }
 
 // -------------------------------------------------------------------------------------------------
+// M28 Temporal Overlay Helpers (Traveler-only Isolation)
+
+function isFactValue(v: unknown): v is FactValue {
+  if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') return true;
+  return Array.isArray(v) && v.every((x) => typeof x === 'string');
+}
+
+function parseCarriedCombatStyle(raw: string, base: Style | null): Style {
+  const trimmed = raw.trim();
+  const parsed: Partial<Style> = {};
+  let matched = false;
+  for (const part of trimmed.split('|')) {
+    const m = /^\s*(start|force|response|limit|stop)\s*:\s*(.+?)\s*$/i.exec(part);
+    if (!m) continue;
+    const key = m[1].toLowerCase() as keyof Style;
+    parsed[key] = m[2];
+    matched = true;
+  }
+  if (matched) {
+    return {
+      start: parsed.start ?? base?.start ?? '',
+      force: parsed.force ?? base?.force ?? '',
+      response: parsed.response ?? base?.response ?? '',
+      limit: parsed.limit ?? base?.limit ?? '',
+      stop: parsed.stop ?? base?.stop ?? '',
+    };
+  }
+  return {
+    start: base?.start ? `${base.start} (${trimmed})` : trimmed,
+    force: base?.force || trimmed,
+    response: base?.response || trimmed,
+    limit: base?.limit || trimmed,
+    stop: base?.stop || trimmed,
+  };
+}
+
+function mergeCarriedAbilities(
+  ctx: SliceContext,
+  entityId: Id,
+  clusterIds: readonly Id[],
+  baseAbilities: readonly Ability[],
+  carried: readonly string[],
+): Ability[] {
+  if (!carried.length) return [...baseAbilities];
+  const out: Ability[] = [...baseAbilities];
+  const existingKeys = new Set<string>();
+  for (const a of out) {
+    existingKeys.add(a.id);
+    const nk = normalizeName(a.name);
+    if (nk) existingKeys.add(nk);
+  }
+
+  // Gather written pack/runtime abilities across the entity's identity cluster via READ_WRITTEN (0 raw `.aspects` reads)
+  const writtenPool: Ability[] = [];
+  for (const cid of clusterIds) {
+    const w = READ_WRITTEN({ pack: ctx.pack, state: ctx.state }, cid);
+    for (const a of w.abilities || []) writtenPool.push(a);
+  }
+
+  let synthIdx = 0;
+  for (const rawEntry of carried) {
+    const entry = String(rawEntry || '').trim();
+    if (!entry) continue;
+    const sepMatch = /^(.+?)\s*(?:—|:)\s*(.+)$/.exec(entry);
+    const namePart = sepMatch ? sepMatch[1].trim() : entry;
+    const gistPart = sepMatch ? sepMatch[2].trim() : entry;
+    const nameKey = normalizeName(namePart) || namePart;
+    const entryKey = normalizeName(entry) || entry;
+    if (existingKeys.has(entry) || existingKeys.has(namePart) || existingKeys.has(nameKey) || existingKeys.has(entryKey)) {
+      continue;
+    }
+
+    const foundWritten = writtenPool.find(
+      (a) =>
+        a.id === entry
+        || a.id === namePart
+        || normalizeName(a.name) === nameKey
+        || normalizeName(a.name) === entryKey,
+    );
+    if (foundWritten) {
+      out.push(stripFutureUntil(ctx, foundWritten));
+      existingKeys.add(foundWritten.id);
+      const fk = normalizeName(foundWritten.name);
+      if (fk) existingKeys.add(fk);
+      continue;
+    }
+
+    const synthId = `carried_ab_${entityId}_${synthIdx++}`;
+    out.push({
+      id: synthId,
+      name: namePart,
+      gist: gistPart,
+      text: gistPart,
+      parts: [{ part: 'effect', text: gistPart }],
+      source_refs: [],
+      generated: true,
+    });
+    existingKeys.add(synthId);
+    existingKeys.add(nameKey);
+  }
+  return out;
+}
+
+function mergeCarriedStatuses(
+  entityId: Id,
+  baseStatuses: readonly StatusNow[],
+  overlay: TravelerCarryEntity,
+  resetSeq: number,
+): StatusNow[] {
+  const carried = overlay.lastingStatuses || [];
+  if (!carried.length) return [...baseStatuses];
+  const out: StatusNow[] = [...baseStatuses];
+  const seen = new Set<string>(out.map((s) => normalizeName(s.text)));
+  for (const raw of carried) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) continue;
+    const countMatch = /^(.+?)\s*×\s*(\d+)\s*$/.exec(trimmed);
+    const text = countMatch ? countMatch[1].trim() : trimmed;
+    const count = countMatch ? Number(countMatch[2]) : undefined;
+    const key = normalizeName(text);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      entity: entityId,
+      text,
+      ...(count !== undefined ? { count } : {}),
+      until: 'lasting',
+      source: 'play',
+      recordId: `temporal_carry_${overlay.entityId}`,
+      seq: resetSeq,
+      tick: overlay.carriedFromTick,
+    });
+  }
+  return out;
+}
+
+function mergeCarriedRelations(
+  ctx: SliceContext,
+  entityId: Id,
+  baseRelations: readonly DomainRelationSlice[],
+  overlay: TravelerCarryEntity,
+): DomainRelationSlice[] {
+  const carried = overlay.relationSees || [];
+  if (!carried.length) return [...baseRelations];
+  const out: DomainRelationSlice[] = baseRelations.map((r) => ({
+    ...r,
+    rel: {
+      ...r.rel,
+      views: r.rel.views.map((v) => ({ ...v, ...(v.address ? { address: v.address.map((a) => ({ ...a })) } : {}) })),
+    },
+  }));
+  for (const rs of carried) {
+    if (!rs.otherId || rs.otherId === entityId || !entityAllowed(ctx, rs.otherId)) continue;
+    const summary = String(rs.summary || '').trim();
+    if (!summary) continue;
+    const existing = out.find((r) => r.other === rs.otherId);
+    if (existing) {
+      // Strictly asymmetric: update only the traveler's own view; never mutate the native NPC's view.
+      const myIdx = existing.rel.views.findIndex((v) => v.who === entityId);
+      if (myIdx >= 0) {
+        existing.rel.views[myIdx] = { ...existing.rel.views[myIdx], sees: summary };
+      } else {
+        existing.rel.views.push({ who: entityId, sees: summary });
+      }
+    } else {
+      out.push({
+        other: rs.otherId,
+        otherName: entityNameAt(ctx, rs.otherId),
+        rel: {
+          people: [entityId, rs.otherId],
+          bond: summary,
+          views: [{ who: entityId, sees: summary }],
+          since: overlay.carriedFromTick,
+          source: 'play',
+        },
+      });
+    }
+  }
+  out.sort((a, b) => cmpStr(a.other, b.other));
+  return out;
+}
+
+// -------------------------------------------------------------------------------------------------
 // Public Projection API
 
 /**
@@ -1329,7 +1537,46 @@ export function projectEntityDomainSlice(
   if (opts.allowedEntityIds && !opts.allowedEntityIds.has(entityId)) return null;
   if (!entityExistsIn(pack, targetState, entityId)) return null;
 
-  const effectiveTick = cp.tick;
+  const temporal = opts.mode === 'current' ? targetState.temporal : undefined;
+  const excursion = temporal?.activeExcursion ?? null;
+  let excursionEnterSeq: number | undefined;
+  if (excursion) {
+    for (let i = targetState.records.length - 1; i >= 0; i--) {
+      const r = targetState.records[i];
+      if (r.temporal?.kind === 'excursion_enter' && (r.temporal.id || `exc_${r.recordId}`) === excursion.id) {
+        excursionEnterSeq = r.sequence;
+        break;
+      }
+    }
+  }
+
+  let effectiveTick = cp.tick;
+  if (excursion) {
+    const inExcursionCp =
+      (cp.tick >= excursion.departTick || cp.tick === targetState.clock.lo || cp.tick === targetState.clock.hi)
+      && (cp.seq === undefined || excursionEnterSeq === undefined || cp.seq >= excursionEnterSeq);
+    if (inExcursionCp) {
+      const preLinks = opts.visibleIdentityLinks ?? resolveIdentityLinks(
+        pack.identityLinks.values(),
+        (targetState.identityLinks || []).filter(
+          (l) =>
+            (cp.seq === undefined || l.seq <= cp.seq)
+            && (!opts.allowedRecordIds || opts.allowedRecordIds.has(l.recordId)),
+        ),
+        undefined,
+        cp.tick,
+      );
+      const preCluster = mindClusterOf(preLinks, entityId);
+      const isExcursionTraveler = preCluster.some(
+        (id) => excursion.travelerEntityIds.includes(id) || Boolean(temporal?.travelerOverlays.has(id)),
+      );
+      if (!isExcursionTraveler) {
+        // Native entity during an active excursion: slice strictly at the excursion's target era tick.
+        effectiveTick = excursion.targetTick;
+      }
+    }
+  }
+
   let effectiveSeq = cp.seq;
   if (effectiveSeq === undefined && cp.eventId) {
     if (opts.mode === 'pack' && packCache) {
@@ -1474,6 +1721,114 @@ export function projectEntityDomainSlice(
   // Associated occurrences (anonymous occurrences never record actors)
   const occurrences = occurrencesAt(ctx, entityId);
 
+  // M28 Traveler-only temporal overlay merge (native NPCs receive zero leakage & unmodified target-tick slice)
+  const temporalActiveAtCp = Boolean(
+    temporal
+    && (
+      effectiveSeq === undefined
+      || temporal.lastResetSeq === 0
+      || effectiveSeq >= temporal.lastResetSeq
+      || (excursion !== null && (excursionEnterSeq === undefined || effectiveSeq >= excursionEnterSeq))
+    ),
+  );
+
+  let finalFacts = facts;
+  let finalAspects = entityAspects;
+  let finalStatuses = statuses;
+  let finalStyle = style;
+  let finalRelations = relations;
+  let temporalFields: {
+    isTimeTraveler?: boolean;
+    carriedFromTick?: number;
+    carriedMemories?: TravelerMemoryEntry[];
+    carriedItems?: TravelerAssetItem[];
+  } = {};
+
+  if (temporal && temporalActiveAtCp) {
+    const linksForTraveler = ctx.visibleIdentityLinks ?? allLinksAtCp;
+    const clusterIds = mindClusterOf(linksForTraveler, entityId);
+    const clusterSet = new Set<Id>(clusterIds);
+
+    let matchedOverlay: TravelerCarryEntity | undefined = temporal.travelerOverlays.get(entityId);
+    if (!matchedOverlay) {
+      for (const peer of clusterIds) {
+        const candidate = temporal.travelerOverlays.get(peer);
+        if (candidate) {
+          matchedOverlay = candidate;
+          break;
+        }
+      }
+    }
+
+    const isTraveler = Boolean(matchedOverlay) || isTravelerEntity(temporal, entityId, clusterIds);
+    if (isTraveler) {
+      const carriedMemories = temporal.privateMemories
+        .filter((m) => m.travelerEntityIds.some((tid) => clusterSet.has(tid)))
+        .map(cloneTravelerMemoryEntry);
+
+      let carriedFromTick: number | undefined = matchedOverlay?.carriedFromTick;
+      if (carriedFromTick === undefined && excursion && excursion.travelerEntityIds.some((tid) => clusterSet.has(tid))) {
+        carriedFromTick = excursion.departTick;
+      }
+
+      const carriedItems = matchedOverlay?.carriedItems?.length
+        ? matchedOverlay.carriedItems.map(cloneTravelerAssetItem)
+        : undefined;
+
+      if (matchedOverlay) {
+        if (matchedOverlay.abilities?.length) {
+          finalAspects = {
+            ...finalAspects,
+            abilities: mergeCarriedAbilities(ctx, entityId, clusterIds, finalAspects.abilities, matchedOverlay.abilities),
+          };
+        }
+        if (matchedOverlay.combatStyle?.trim()) {
+          finalStyle = {
+            style: parseCarriedCombatStyle(matchedOverlay.combatStyle, finalStyle?.style ?? null),
+            source: 'play',
+          };
+        }
+        if (matchedOverlay.lastingStatuses?.length) {
+          finalStatuses = mergeCarriedStatuses(entityId, finalStatuses, matchedOverlay, temporal.lastResetSeq);
+        }
+        if (matchedOverlay.relationSees?.length) {
+          finalRelations = mergeCarriedRelations(ctx, entityId, finalRelations, matchedOverlay);
+        }
+        if (matchedOverlay.personalFacts?.length) {
+          const mergedFacts = [...finalFacts];
+          const byPred = new Map<Id, number>(mergedFacts.map((f, i) => [f.predicate, i]));
+          for (const pf of matchedOverlay.personalFacts) {
+            if (!pf?.predicate || !isFactValue(pf.value)) continue;
+            const filtered = filterFactValueByAllowedEntities(ctx, pf.predicate, pf.value);
+            if (!filtered.keep) continue;
+            const item: DomainFactSlice = {
+              predicate: pf.predicate,
+              value: filtered.value,
+              validFrom: matchedOverlay.carriedFromTick,
+              supportRecordId: `temporal_carry_${matchedOverlay.entityId}`,
+              uncertain: false,
+            };
+            const idx = byPred.get(pf.predicate);
+            if (idx !== undefined) mergedFacts[idx] = item;
+            else {
+              byPred.set(pf.predicate, mergedFacts.length);
+              mergedFacts.push(item);
+            }
+          }
+          mergedFacts.sort((a, b) => cmpStr(a.predicate, b.predicate));
+          finalFacts = mergedFacts;
+        }
+      }
+
+      temporalFields = {
+        isTimeTraveler: true,
+        ...(carriedFromTick !== undefined ? { carriedFromTick } : {}),
+        ...(carriedMemories.length ? { carriedMemories } : {}),
+        ...(carriedItems ? { carriedItems } : {}),
+      };
+    }
+  }
+
   return {
     entityId,
     kind,
@@ -1488,14 +1843,15 @@ export function projectEntityDomainSlice(
     status,
     locationId,
     locationName,
-    facts,
-    aspects: entityAspects,
-    combat: { statuses, links, style },
-    relations,
+    facts: finalFacts,
+    aspects: finalAspects,
+    combat: { statuses: finalStatuses, links, style: finalStyle },
+    relations: finalRelations,
     grudges,
     identityLinks,
     organization,
     occurrences,
+    ...temporalFields,
   };
 }
 
