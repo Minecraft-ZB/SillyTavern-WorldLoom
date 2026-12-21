@@ -145,7 +145,7 @@ export function openTaskPresetDialog(host: TaskPresetDialogHost): void {
         <input type="checkbox" id="tp-enabled"${initial.enabled ? ' checked' : ''}>
         <span>启用后台分析前置预设（可选）</span>
       </label>
-      <p class="tp-subtext">仅在后台结构化分析（审核、意图、盘算、活世界、副驾等）前附加；绝不修改酒馆正文预设，也不写入存档或云同步。</p>
+      <p class="tp-subtext">仅在后台结构化分析（审核、意图、盘算、装束追踪、活世界、副驾等）前附加；绝不修改酒馆正文预设，也不写入存档或云同步。</p>
     </section>
 
     <section class="tp-card tp-scope-card">
@@ -156,7 +156,7 @@ export function openTaskPresetDialog(host: TaskPresetDialogHost): void {
       <div class="tp-scope-options" role="radiogroup" aria-label="生效范围">
         <label class="tp-scope-opt">
           <input type="radio" name="tp-scope" id="tp-scope-all" value="all" data-tp-scope="all"${scope === 'all' ? ' checked' : ''}>
-          <span>全部 24 类后台任务</span>
+          <span>全部 25 类后台任务</span>
         </label>
         <label class="tp-scope-opt">
           <input type="radio" name="tp-scope" id="tp-scope-selected" value="selected" data-tp-scope="selected"${scope === 'selected' ? ' checked' : ''}>

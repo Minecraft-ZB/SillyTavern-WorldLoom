@@ -23821,13 +23821,414 @@ function validate95(data, { instancePath = "", parentData, parentDataProperty, r
   return errors2 === 0;
 }
 validate95.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var impact = validate96;
-var schema140 = { "type": "object", "properties": { "changed": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 } }, "required": ["entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "affected_anchors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected_steps": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scope": { "enum": ["local", "global", "unknown"] }, "severity": { "enum": ["none", "minor", "major"] }, "replan": { "type": "boolean" }, "explanation": { "type": "string" }, "anchor_erosions": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["intact", "weakened", "severed", "restored"] }, "cited_occurrence_ids": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 20 }, "reason": { "type": "string", "maxLength": 500 } }, "required": ["event_id", "status", "cited_occurrence_ids", "reason"], "additionalProperties": false }, "maxItems": 40 } }, "required": ["changed", "affected_anchors", "affected_steps", "scope", "severity", "replan", "explanation"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:impact", "title": "Canon Engine task output: impact" };
+var gear = validate96;
+var schema140 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:gear", "title": "Canon Engine task output: gear", "type": "object", "properties": { "updates": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 120 }, "outfit": { "type": ["string", "null"], "maxLength": 400 }, "equipment": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 400 }, { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 120 } }] }, "carried": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 400 }, { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 120 } }] } }, "required": ["entity_id"], "additionalProperties": false } } }, "required": ["updates"], "additionalProperties": false };
 function validate96(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
   const evaluated0 = validate96.evaluated;
+  if (evaluated0.dynamicProps) {
+    evaluated0.props = void 0;
+  }
+  if (evaluated0.dynamicItems) {
+    evaluated0.items = void 0;
+  }
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.updates === void 0) {
+      const err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "updates" }, message: "must have required property 'updates'" };
+      if (vErrors === null) {
+        vErrors = [err0];
+      } else {
+        vErrors.push(err0);
+      }
+      errors2++;
+    }
+    for (const key0 in data) {
+      if (!(key0 === "updates")) {
+        const err1 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+        if (vErrors === null) {
+          vErrors = [err1];
+        } else {
+          vErrors.push(err1);
+        }
+        errors2++;
+      }
+    }
+    if (data.updates !== void 0) {
+      let data0 = data.updates;
+      if (Array.isArray(data0)) {
+        if (data0.length > 16) {
+          const err2 = { instancePath: instancePath + "/updates", schemaPath: "#/properties/updates/maxItems", keyword: "maxItems", params: { limit: 16 }, message: "must NOT have more than 16 items" };
+          if (vErrors === null) {
+            vErrors = [err2];
+          } else {
+            vErrors.push(err2);
+          }
+          errors2++;
+        }
+        const len0 = data0.length;
+        for (let i0 = 0; i0 < len0; i0++) {
+          let data1 = data0[i0];
+          if (data1 && typeof data1 == "object" && !Array.isArray(data1)) {
+            if (data1.entity_id === void 0) {
+              const err3 = { instancePath: instancePath + "/updates/" + i0, schemaPath: "#/properties/updates/items/required", keyword: "required", params: { missingProperty: "entity_id" }, message: "must have required property 'entity_id'" };
+              if (vErrors === null) {
+                vErrors = [err3];
+              } else {
+                vErrors.push(err3);
+              }
+              errors2++;
+            }
+            for (const key1 in data1) {
+              if (!(key1 === "entity_id" || key1 === "outfit" || key1 === "equipment" || key1 === "carried")) {
+                const err4 = { instancePath: instancePath + "/updates/" + i0, schemaPath: "#/properties/updates/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                  vErrors = [err4];
+                } else {
+                  vErrors.push(err4);
+                }
+                errors2++;
+              }
+            }
+            if (data1.entity_id !== void 0) {
+              let data2 = data1.entity_id;
+              if (typeof data2 === "string") {
+                if (func2(data2) > 120) {
+                  const err5 = { instancePath: instancePath + "/updates/" + i0 + "/entity_id", schemaPath: "#/properties/updates/items/properties/entity_id/maxLength", keyword: "maxLength", params: { limit: 120 }, message: "must NOT have more than 120 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err5];
+                  } else {
+                    vErrors.push(err5);
+                  }
+                  errors2++;
+                }
+                if (func2(data2) < 1) {
+                  const err6 = { instancePath: instancePath + "/updates/" + i0 + "/entity_id", schemaPath: "#/properties/updates/items/properties/entity_id/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err6];
+                  } else {
+                    vErrors.push(err6);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err7 = { instancePath: instancePath + "/updates/" + i0 + "/entity_id", schemaPath: "#/properties/updates/items/properties/entity_id/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err7];
+                } else {
+                  vErrors.push(err7);
+                }
+                errors2++;
+              }
+            }
+            if (data1.outfit !== void 0) {
+              let data3 = data1.outfit;
+              if (typeof data3 !== "string" && data3 !== null) {
+                const err8 = { instancePath: instancePath + "/updates/" + i0 + "/outfit", schemaPath: "#/properties/updates/items/properties/outfit/type", keyword: "type", params: { type: schema140.properties.updates.items.properties.outfit.type }, message: "must be string,null" };
+                if (vErrors === null) {
+                  vErrors = [err8];
+                } else {
+                  vErrors.push(err8);
+                }
+                errors2++;
+              }
+              if (typeof data3 === "string") {
+                if (func2(data3) > 400) {
+                  const err9 = { instancePath: instancePath + "/updates/" + i0 + "/outfit", schemaPath: "#/properties/updates/items/properties/outfit/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err9];
+                  } else {
+                    vErrors.push(err9);
+                  }
+                  errors2++;
+                }
+              }
+            }
+            if (data1.equipment !== void 0) {
+              let data4 = data1.equipment;
+              const _errs12 = errors2;
+              let valid4 = false;
+              let passing0 = null;
+              const _errs13 = errors2;
+              if (data4 !== null) {
+                const err10 = { instancePath: instancePath + "/updates/" + i0 + "/equipment", schemaPath: "#/properties/updates/items/properties/equipment/oneOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err10];
+                } else {
+                  vErrors.push(err10);
+                }
+                errors2++;
+              }
+              var _valid0 = _errs13 === errors2;
+              if (_valid0) {
+                valid4 = true;
+                passing0 = 0;
+              }
+              const _errs15 = errors2;
+              if (typeof data4 === "string") {
+                if (func2(data4) > 400) {
+                  const err11 = { instancePath: instancePath + "/updates/" + i0 + "/equipment", schemaPath: "#/properties/updates/items/properties/equipment/oneOf/1/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err11];
+                  } else {
+                    vErrors.push(err11);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err12 = { instancePath: instancePath + "/updates/" + i0 + "/equipment", schemaPath: "#/properties/updates/items/properties/equipment/oneOf/1/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err12];
+                } else {
+                  vErrors.push(err12);
+                }
+                errors2++;
+              }
+              var _valid0 = _errs15 === errors2;
+              if (_valid0 && valid4) {
+                valid4 = false;
+                passing0 = [passing0, 1];
+              } else {
+                if (_valid0) {
+                  valid4 = true;
+                  passing0 = 1;
+                }
+                const _errs17 = errors2;
+                if (Array.isArray(data4)) {
+                  if (data4.length > 16) {
+                    const err13 = { instancePath: instancePath + "/updates/" + i0 + "/equipment", schemaPath: "#/properties/updates/items/properties/equipment/oneOf/2/maxItems", keyword: "maxItems", params: { limit: 16 }, message: "must NOT have more than 16 items" };
+                    if (vErrors === null) {
+                      vErrors = [err13];
+                    } else {
+                      vErrors.push(err13);
+                    }
+                    errors2++;
+                  }
+                  const len1 = data4.length;
+                  for (let i1 = 0; i1 < len1; i1++) {
+                    let data5 = data4[i1];
+                    if (typeof data5 === "string") {
+                      if (func2(data5) > 120) {
+                        const err14 = { instancePath: instancePath + "/updates/" + i0 + "/equipment/" + i1, schemaPath: "#/properties/updates/items/properties/equipment/oneOf/2/items/maxLength", keyword: "maxLength", params: { limit: 120 }, message: "must NOT have more than 120 characters" };
+                        if (vErrors === null) {
+                          vErrors = [err14];
+                        } else {
+                          vErrors.push(err14);
+                        }
+                        errors2++;
+                      }
+                    } else {
+                      const err15 = { instancePath: instancePath + "/updates/" + i0 + "/equipment/" + i1, schemaPath: "#/properties/updates/items/properties/equipment/oneOf/2/items/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                      if (vErrors === null) {
+                        vErrors = [err15];
+                      } else {
+                        vErrors.push(err15);
+                      }
+                      errors2++;
+                    }
+                  }
+                } else {
+                  const err16 = { instancePath: instancePath + "/updates/" + i0 + "/equipment", schemaPath: "#/properties/updates/items/properties/equipment/oneOf/2/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                  if (vErrors === null) {
+                    vErrors = [err16];
+                  } else {
+                    vErrors.push(err16);
+                  }
+                  errors2++;
+                }
+                var _valid0 = _errs17 === errors2;
+                if (_valid0 && valid4) {
+                  valid4 = false;
+                  passing0 = [passing0, 2];
+                } else {
+                  if (_valid0) {
+                    valid4 = true;
+                    passing0 = 2;
+                  }
+                }
+              }
+              if (!valid4) {
+                const err17 = { instancePath: instancePath + "/updates/" + i0 + "/equipment", schemaPath: "#/properties/updates/items/properties/equipment/oneOf", keyword: "oneOf", params: { passingSchemas: passing0 }, message: "must match exactly one schema in oneOf" };
+                if (vErrors === null) {
+                  vErrors = [err17];
+                } else {
+                  vErrors.push(err17);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs12;
+                if (vErrors !== null) {
+                  if (_errs12) {
+                    vErrors.length = _errs12;
+                  } else {
+                    vErrors = null;
+                  }
+                }
+              }
+            }
+            if (data1.carried !== void 0) {
+              let data6 = data1.carried;
+              const _errs22 = errors2;
+              let valid7 = false;
+              let passing1 = null;
+              const _errs23 = errors2;
+              if (data6 !== null) {
+                const err18 = { instancePath: instancePath + "/updates/" + i0 + "/carried", schemaPath: "#/properties/updates/items/properties/carried/oneOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err18];
+                } else {
+                  vErrors.push(err18);
+                }
+                errors2++;
+              }
+              var _valid1 = _errs23 === errors2;
+              if (_valid1) {
+                valid7 = true;
+                passing1 = 0;
+              }
+              const _errs25 = errors2;
+              if (typeof data6 === "string") {
+                if (func2(data6) > 400) {
+                  const err19 = { instancePath: instancePath + "/updates/" + i0 + "/carried", schemaPath: "#/properties/updates/items/properties/carried/oneOf/1/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err19];
+                  } else {
+                    vErrors.push(err19);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err20 = { instancePath: instancePath + "/updates/" + i0 + "/carried", schemaPath: "#/properties/updates/items/properties/carried/oneOf/1/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err20];
+                } else {
+                  vErrors.push(err20);
+                }
+                errors2++;
+              }
+              var _valid1 = _errs25 === errors2;
+              if (_valid1 && valid7) {
+                valid7 = false;
+                passing1 = [passing1, 1];
+              } else {
+                if (_valid1) {
+                  valid7 = true;
+                  passing1 = 1;
+                }
+                const _errs27 = errors2;
+                if (Array.isArray(data6)) {
+                  if (data6.length > 20) {
+                    const err21 = { instancePath: instancePath + "/updates/" + i0 + "/carried", schemaPath: "#/properties/updates/items/properties/carried/oneOf/2/maxItems", keyword: "maxItems", params: { limit: 20 }, message: "must NOT have more than 20 items" };
+                    if (vErrors === null) {
+                      vErrors = [err21];
+                    } else {
+                      vErrors.push(err21);
+                    }
+                    errors2++;
+                  }
+                  const len2 = data6.length;
+                  for (let i2 = 0; i2 < len2; i2++) {
+                    let data7 = data6[i2];
+                    if (typeof data7 === "string") {
+                      if (func2(data7) > 120) {
+                        const err22 = { instancePath: instancePath + "/updates/" + i0 + "/carried/" + i2, schemaPath: "#/properties/updates/items/properties/carried/oneOf/2/items/maxLength", keyword: "maxLength", params: { limit: 120 }, message: "must NOT have more than 120 characters" };
+                        if (vErrors === null) {
+                          vErrors = [err22];
+                        } else {
+                          vErrors.push(err22);
+                        }
+                        errors2++;
+                      }
+                    } else {
+                      const err23 = { instancePath: instancePath + "/updates/" + i0 + "/carried/" + i2, schemaPath: "#/properties/updates/items/properties/carried/oneOf/2/items/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                      if (vErrors === null) {
+                        vErrors = [err23];
+                      } else {
+                        vErrors.push(err23);
+                      }
+                      errors2++;
+                    }
+                  }
+                } else {
+                  const err24 = { instancePath: instancePath + "/updates/" + i0 + "/carried", schemaPath: "#/properties/updates/items/properties/carried/oneOf/2/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                  if (vErrors === null) {
+                    vErrors = [err24];
+                  } else {
+                    vErrors.push(err24);
+                  }
+                  errors2++;
+                }
+                var _valid1 = _errs27 === errors2;
+                if (_valid1 && valid7) {
+                  valid7 = false;
+                  passing1 = [passing1, 2];
+                } else {
+                  if (_valid1) {
+                    valid7 = true;
+                    passing1 = 2;
+                  }
+                }
+              }
+              if (!valid7) {
+                const err25 = { instancePath: instancePath + "/updates/" + i0 + "/carried", schemaPath: "#/properties/updates/items/properties/carried/oneOf", keyword: "oneOf", params: { passingSchemas: passing1 }, message: "must match exactly one schema in oneOf" };
+                if (vErrors === null) {
+                  vErrors = [err25];
+                } else {
+                  vErrors.push(err25);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs22;
+                if (vErrors !== null) {
+                  if (_errs22) {
+                    vErrors.length = _errs22;
+                  } else {
+                    vErrors = null;
+                  }
+                }
+              }
+            }
+          } else {
+            const err26 = { instancePath: instancePath + "/updates/" + i0, schemaPath: "#/properties/updates/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            if (vErrors === null) {
+              vErrors = [err26];
+            } else {
+              vErrors.push(err26);
+            }
+            errors2++;
+          }
+        }
+      } else {
+        const err27 = { instancePath: instancePath + "/updates", schemaPath: "#/properties/updates/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        if (vErrors === null) {
+          vErrors = [err27];
+        } else {
+          vErrors.push(err27);
+        }
+        errors2++;
+      }
+    }
+  } else {
+    const err28 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    if (vErrors === null) {
+      vErrors = [err28];
+    } else {
+      vErrors.push(err28);
+    }
+    errors2++;
+  }
+  validate96.errors = vErrors;
+  return errors2 === 0;
+}
+validate96.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var impact = validate97;
+var schema141 = { "type": "object", "properties": { "changed": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 } }, "required": ["entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "affected_anchors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected_steps": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scope": { "enum": ["local", "global", "unknown"] }, "severity": { "enum": ["none", "minor", "major"] }, "replan": { "type": "boolean" }, "explanation": { "type": "string" }, "anchor_erosions": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["intact", "weakened", "severed", "restored"] }, "cited_occurrence_ids": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 20 }, "reason": { "type": "string", "maxLength": 500 } }, "required": ["event_id", "status", "cited_occurrence_ids", "reason"], "additionalProperties": false }, "maxItems": 40 } }, "required": ["changed", "affected_anchors", "affected_steps", "scope", "severity", "replan", "explanation"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:impact", "title": "Canon Engine task output: impact" };
+function validate97(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+  ;
+  let vErrors = null;
+  let errors2 = 0;
+  const evaluated0 = validate97.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -24107,7 +24508,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.scope !== void 0) {
       let data8 = data.scope;
       if (!(data8 === "local" || data8 === "global" || data8 === "unknown")) {
-        const err26 = { instancePath: instancePath + "/scope", schemaPath: "#/properties/scope/enum", keyword: "enum", params: { allowedValues: schema140.properties.scope.enum }, message: "must be equal to one of the allowed values" };
+        const err26 = { instancePath: instancePath + "/scope", schemaPath: "#/properties/scope/enum", keyword: "enum", params: { allowedValues: schema141.properties.scope.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err26];
         } else {
@@ -24119,7 +24520,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.severity !== void 0) {
       let data9 = data.severity;
       if (!(data9 === "none" || data9 === "minor" || data9 === "major")) {
-        const err27 = { instancePath: instancePath + "/severity", schemaPath: "#/properties/severity/enum", keyword: "enum", params: { allowedValues: schema140.properties.severity.enum }, message: "must be equal to one of the allowed values" };
+        const err27 = { instancePath: instancePath + "/severity", schemaPath: "#/properties/severity/enum", keyword: "enum", params: { allowedValues: schema141.properties.severity.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err27];
         } else {
@@ -24247,7 +24648,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
             if (data13.status !== void 0) {
               let data15 = data13.status;
               if (!(data15 === "intact" || data15 === "weakened" || data15 === "severed" || data15 === "restored")) {
-                const err39 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/status", schemaPath: "#/properties/anchor_erosions/items/properties/status/enum", keyword: "enum", params: { allowedValues: schema140.properties.anchor_erosions.items.properties.status.enum }, message: "must be equal to one of the allowed values" };
+                const err39 = { instancePath: instancePath + "/anchor_erosions/" + i3 + "/status", schemaPath: "#/properties/anchor_erosions/items/properties/status/enum", keyword: "enum", params: { allowedValues: schema141.properties.anchor_erosions.items.properties.status.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err39];
                 } else {
@@ -24361,17 +24762,17 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     }
     errors2++;
   }
-  validate96.errors = vErrors;
+  validate97.errors = vErrors;
   return errors2 === 0;
 }
-validate96.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var integrate = validate97;
-var schema141 = { "type": "object", "properties": { "assessments": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "target": { "type": "string", "maxLength": 300 }, "classification": { "enum": ["direct_impact", "opportunity", "no_connection"] }, "reason": { "type": "string", "maxLength": 800 } }, "required": ["target", "classification", "reason"], "additionalProperties": false } }, "opportunities": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "ref": { "type": "string", "maxLength": 60 }, "target_event_id": { "type": ["string", "null"], "maxLength": 200 }, "scope_kind": { "enum": ["event", "arc", "faction", "contact", "storyline"] }, "scope_ref": { "type": "string", "maxLength": 200 }, "scope_label": { "type": "string", "maxLength": 300 }, "kind": { "enum": ["invitation", "request", "information", "probe", "hostile", "consequence", "encounter"] }, "direct_impact": { "type": "boolean" }, "actors": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 }, "motivation": { "type": "string", "maxLength": 800 }, "knowledge": { "type": "string", "maxLength": 800 }, "contact": { "type": "string", "maxLength": 800 }, "establishes": { "type": "array", "items": { "type": "string", "maxLength": 400 }, "maxItems": 8 }, "earliest": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "latest": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "priority": { "type": "integer", "minimum": 1, "maximum": 3 }, "side_job": { "type": "boolean" }, "required": { "type": "boolean" }, "required_basis": { "type": "string", "maxLength": 400 }, "basis_refs": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 } }, "required": ["ref", "scope_kind", "scope_ref", "kind", "actors", "motivation", "knowledge", "contact"], "additionalProperties": false } } }, "required": ["assessments", "opportunities"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:integrate", "title": "Canon Engine task output: integrate" };
-function validate97(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate97.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var integrate = validate98;
+var schema142 = { "type": "object", "properties": { "assessments": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "target": { "type": "string", "maxLength": 300 }, "classification": { "enum": ["direct_impact", "opportunity", "no_connection"] }, "reason": { "type": "string", "maxLength": 800 } }, "required": ["target", "classification", "reason"], "additionalProperties": false } }, "opportunities": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "ref": { "type": "string", "maxLength": 60 }, "target_event_id": { "type": ["string", "null"], "maxLength": 200 }, "scope_kind": { "enum": ["event", "arc", "faction", "contact", "storyline"] }, "scope_ref": { "type": "string", "maxLength": 200 }, "scope_label": { "type": "string", "maxLength": 300 }, "kind": { "enum": ["invitation", "request", "information", "probe", "hostile", "consequence", "encounter"] }, "direct_impact": { "type": "boolean" }, "actors": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 }, "motivation": { "type": "string", "maxLength": 800 }, "knowledge": { "type": "string", "maxLength": 800 }, "contact": { "type": "string", "maxLength": 800 }, "establishes": { "type": "array", "items": { "type": "string", "maxLength": 400 }, "maxItems": 8 }, "earliest": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "latest": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "priority": { "type": "integer", "minimum": 1, "maximum": 3 }, "side_job": { "type": "boolean" }, "required": { "type": "boolean" }, "required_basis": { "type": "string", "maxLength": 400 }, "basis_refs": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 } }, "required": ["ref", "scope_kind", "scope_ref", "kind", "actors", "motivation", "knowledge", "contact"], "additionalProperties": false } } }, "required": ["assessments", "opportunities"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:integrate", "title": "Canon Engine task output: integrate" };
+function validate98(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate97.evaluated;
+  const evaluated0 = validate98.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -24487,7 +24888,7 @@ function validate97(data, { instancePath = "", parentData, parentDataProperty, r
             if (data1.classification !== void 0) {
               let data3 = data1.classification;
               if (!(data3 === "direct_impact" || data3 === "opportunity" || data3 === "no_connection")) {
-                const err10 = { instancePath: instancePath + "/assessments/" + i0 + "/classification", schemaPath: "#/properties/assessments/items/properties/classification/enum", keyword: "enum", params: { allowedValues: schema141.properties.assessments.items.properties.classification.enum }, message: "must be equal to one of the allowed values" };
+                const err10 = { instancePath: instancePath + "/assessments/" + i0 + "/classification", schemaPath: "#/properties/assessments/items/properties/classification/enum", keyword: "enum", params: { allowedValues: schema142.properties.assessments.items.properties.classification.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err10];
                 } else {
@@ -24627,7 +25028,7 @@ function validate97(data, { instancePath = "", parentData, parentDataProperty, r
               errors2++;
             }
             for (const key2 in data6) {
-              if (!func1.call(schema141.properties.opportunities.items.properties, key2)) {
+              if (!func1.call(schema142.properties.opportunities.items.properties, key2)) {
                 const err24 = { instancePath: instancePath + "/opportunities/" + i1, schemaPath: "#/properties/opportunities/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
                   vErrors = [err24];
@@ -24662,7 +25063,7 @@ function validate97(data, { instancePath = "", parentData, parentDataProperty, r
             if (data6.target_event_id !== void 0) {
               let data8 = data6.target_event_id;
               if (typeof data8 !== "string" && data8 !== null) {
-                const err27 = { instancePath: instancePath + "/opportunities/" + i1 + "/target_event_id", schemaPath: "#/properties/opportunities/items/properties/target_event_id/type", keyword: "type", params: { type: schema141.properties.opportunities.items.properties.target_event_id.type }, message: "must be string,null" };
+                const err27 = { instancePath: instancePath + "/opportunities/" + i1 + "/target_event_id", schemaPath: "#/properties/opportunities/items/properties/target_event_id/type", keyword: "type", params: { type: schema142.properties.opportunities.items.properties.target_event_id.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err27];
                 } else {
@@ -24685,7 +25086,7 @@ function validate97(data, { instancePath = "", parentData, parentDataProperty, r
             if (data6.scope_kind !== void 0) {
               let data9 = data6.scope_kind;
               if (!(data9 === "event" || data9 === "arc" || data9 === "faction" || data9 === "contact" || data9 === "storyline")) {
-                const err29 = { instancePath: instancePath + "/opportunities/" + i1 + "/scope_kind", schemaPath: "#/properties/opportunities/items/properties/scope_kind/enum", keyword: "enum", params: { allowedValues: schema141.properties.opportunities.items.properties.scope_kind.enum }, message: "must be equal to one of the allowed values" };
+                const err29 = { instancePath: instancePath + "/opportunities/" + i1 + "/scope_kind", schemaPath: "#/properties/opportunities/items/properties/scope_kind/enum", keyword: "enum", params: { allowedValues: schema142.properties.opportunities.items.properties.scope_kind.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err29];
                 } else {
@@ -24741,7 +25142,7 @@ function validate97(data, { instancePath = "", parentData, parentDataProperty, r
             if (data6.kind !== void 0) {
               let data12 = data6.kind;
               if (!(data12 === "invitation" || data12 === "request" || data12 === "information" || data12 === "probe" || data12 === "hostile" || data12 === "consequence" || data12 === "encounter")) {
-                const err34 = { instancePath: instancePath + "/opportunities/" + i1 + "/kind", schemaPath: "#/properties/opportunities/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema141.properties.opportunities.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+                const err34 = { instancePath: instancePath + "/opportunities/" + i1 + "/kind", schemaPath: "#/properties/opportunities/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema142.properties.opportunities.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err34];
                 } else {
@@ -25333,17 +25734,17 @@ function validate97(data, { instancePath = "", parentData, parentDataProperty, r
     }
     errors2++;
   }
-  validate97.errors = vErrors;
+  validate98.errors = vErrors;
   return errors2 === 0;
 }
-validate97.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var leap = validate98;
-var schema142 = { "type": "object", "properties": { "events": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "event_id": { "type": "string", "maxLength": 120 }, "decision": { "type": "string", "enum": ["occurred", "diverged", "omitted"] }, "player_part": { "type": "string", "maxLength": 800 }, "account": { "type": "string", "maxLength": 2e3 } }, "required": ["event_id", "decision", "player_part", "account"], "additionalProperties": false } }, "mention": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 120 } }, "impossible": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "event_id": { "type": "string", "maxLength": 120 }, "why": { "type": "string", "maxLength": 600 } }, "required": ["event_id", "why"], "additionalProperties": false } }, "life": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 400 } }, "landing": { "type": "string", "maxLength": 800 } }, "required": ["events", "mention", "impossible", "life", "landing"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:leap", "title": "Canon Engine task output: leap" };
-function validate98(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate98.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var leap = validate99;
+var schema143 = { "type": "object", "properties": { "events": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "event_id": { "type": "string", "maxLength": 120 }, "decision": { "type": "string", "enum": ["occurred", "diverged", "omitted"] }, "player_part": { "type": "string", "maxLength": 800 }, "account": { "type": "string", "maxLength": 2e3 } }, "required": ["event_id", "decision", "player_part", "account"], "additionalProperties": false } }, "mention": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 120 } }, "impossible": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "event_id": { "type": "string", "maxLength": 120 }, "why": { "type": "string", "maxLength": 600 } }, "required": ["event_id", "why"], "additionalProperties": false } }, "life": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 400 } }, "landing": { "type": "string", "maxLength": 800 } }, "required": ["events", "mention", "impossible", "life", "landing"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:leap", "title": "Canon Engine task output: leap" };
+function validate99(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate98.evaluated;
+  const evaluated0 = validate99.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -25504,7 +25905,7 @@ function validate98(data, { instancePath = "", parentData, parentDataProperty, r
                 errors2++;
               }
               if (!(data3 === "occurred" || data3 === "diverged" || data3 === "omitted")) {
-                const err15 = { instancePath: instancePath + "/events/" + i0 + "/decision", schemaPath: "#/properties/events/items/properties/decision/enum", keyword: "enum", params: { allowedValues: schema142.properties.events.items.properties.decision.enum }, message: "must be equal to one of the allowed values" };
+                const err15 = { instancePath: instancePath + "/events/" + i0 + "/decision", schemaPath: "#/properties/events/items/properties/decision/enum", keyword: "enum", params: { allowedValues: schema143.properties.events.items.properties.decision.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err15];
                 } else {
@@ -25807,17 +26208,17 @@ function validate98(data, { instancePath = "", parentData, parentDataProperty, r
     }
     errors2++;
   }
-  validate98.errors = vErrors;
+  validate99.errors = vErrors;
   return errors2 === 0;
 }
-validate98.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var living_world = validate99;
-var schema143 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:living_world", "title": "Canon Engine task output: living_world", "type": "object", "properties": { "pulses": { "type": "array", "maxItems": 7, "items": { "type": "object", "properties": { "op": { "enum": ["advance", "spawn", "resolve", "expire"] }, "id": { "type": "string", "minLength": 1, "maxLength": 64 }, "stage": { "enum": ["brewing", "foreshadowed", "escalating", "resolved", "archived"] }, "topic_label": { "type": "string", "minLength": 1, "maxLength": 80 }, "entity_ids": { "type": "array", "maxItems": 8, "items": { "type": "string" } }, "place_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "org_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "secret_truth": { "type": "string", "minLength": 1, "maxLength": 280 }, "circle_scoped": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "medium": { "type": "string", "minLength": 1, "maxLength": 32 }, "headline": { "type": "string", "minLength": 1, "maxLength": 80 }, "summary": { "type": "string", "minLength": 1, "maxLength": 220 }, "access": { "type": "object", "properties": { "org_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "place_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "contact_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "role_keywords": { "type": "array", "maxItems": 4, "items": { "type": "string" } } }, "additionalProperties": false }, "anonymous": { "type": "boolean" }, "unverified": { "type": "boolean" } }, "required": ["medium", "headline", "summary", "access"], "additionalProperties": false }] }, "public_open": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "medium": { "type": "string", "minLength": 1, "maxLength": 32 }, "public_basis": { "type": "string", "minLength": 1, "maxLength": 80 }, "headline": { "type": "string", "minLength": 1, "maxLength": 80 }, "summary": { "type": "string", "minLength": 1, "maxLength": 220 }, "scheduled_time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer", "minimum": 1 }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "anonymous": { "type": "boolean" }, "unverified": { "type": "boolean" } }, "required": ["medium", "public_basis", "headline", "summary", "scheduled_time"], "additionalProperties": false }] }, "expires_time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer", "minimum": 1 }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "source_ripple_id": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 80 }] } }, "required": ["op", "id", "stage", "topic_label", "entity_ids", "place_ids", "secret_truth", "circle_scoped", "public_open", "expires_time"], "additionalProperties": false } }, "agendas": { "type": "array", "maxItems": 5, "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1 }, "goal": { "type": "string", "minLength": 1, "maxLength": 140 }, "progress": { "type": "string", "minLength": 1, "maxLength": 160 }, "next_move": { "type": "string", "minLength": 1, "maxLength": 140 }, "expected_beat": { "type": "string", "minLength": 1, "maxLength": 140 }, "public_summary": { "type": ["string", "null"], "maxLength": 140 }, "private_plan": { "type": "string", "maxLength": 160 }, "location_id": { "type": ["string", "null"] } }, "required": ["entity_id", "goal", "progress", "next_move", "expected_beat", "public_summary", "private_plan", "location_id"], "additionalProperties": false } }, "cross_relations": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "a": { "type": "string", "minLength": 1, "maxLength": 80 }, "b": { "type": "string", "minLength": 1, "maxLength": 80 }, "relation": { "type": "string", "minLength": 1, "maxLength": 160 }, "view_a": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 160 }] }, "view_b": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 160 }] }, "source_ripple_id": { "type": "string", "minLength": 1, "maxLength": 80 } }, "required": ["a", "b", "relation", "source_ripple_id"], "additionalProperties": false } } }, "required": ["pulses", "agendas"], "additionalProperties": false };
-function validate99(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate99.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var living_world = validate100;
+var schema144 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:living_world", "title": "Canon Engine task output: living_world", "type": "object", "properties": { "pulses": { "type": "array", "maxItems": 7, "items": { "type": "object", "properties": { "op": { "enum": ["advance", "spawn", "resolve", "expire"] }, "id": { "type": "string", "minLength": 1, "maxLength": 64 }, "stage": { "enum": ["brewing", "foreshadowed", "escalating", "resolved", "archived"] }, "topic_label": { "type": "string", "minLength": 1, "maxLength": 80 }, "entity_ids": { "type": "array", "maxItems": 8, "items": { "type": "string" } }, "place_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "org_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "secret_truth": { "type": "string", "minLength": 1, "maxLength": 280 }, "circle_scoped": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "medium": { "type": "string", "minLength": 1, "maxLength": 32 }, "headline": { "type": "string", "minLength": 1, "maxLength": 80 }, "summary": { "type": "string", "minLength": 1, "maxLength": 220 }, "access": { "type": "object", "properties": { "org_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "place_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "contact_ids": { "type": "array", "maxItems": 4, "items": { "type": "string" } }, "role_keywords": { "type": "array", "maxItems": 4, "items": { "type": "string" } } }, "additionalProperties": false }, "anonymous": { "type": "boolean" }, "unverified": { "type": "boolean" } }, "required": ["medium", "headline", "summary", "access"], "additionalProperties": false }] }, "public_open": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "medium": { "type": "string", "minLength": 1, "maxLength": 32 }, "public_basis": { "type": "string", "minLength": 1, "maxLength": 80 }, "headline": { "type": "string", "minLength": 1, "maxLength": 80 }, "summary": { "type": "string", "minLength": 1, "maxLength": 220 }, "scheduled_time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer", "minimum": 1 }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "anonymous": { "type": "boolean" }, "unverified": { "type": "boolean" } }, "required": ["medium", "public_basis", "headline", "summary", "scheduled_time"], "additionalProperties": false }] }, "expires_time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer", "minimum": 1 }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "source_ripple_id": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 80 }] } }, "required": ["op", "id", "stage", "topic_label", "entity_ids", "place_ids", "secret_truth", "circle_scoped", "public_open", "expires_time"], "additionalProperties": false } }, "agendas": { "type": "array", "maxItems": 5, "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1 }, "goal": { "type": "string", "minLength": 1, "maxLength": 140 }, "progress": { "type": "string", "minLength": 1, "maxLength": 160 }, "next_move": { "type": "string", "minLength": 1, "maxLength": 140 }, "expected_beat": { "type": "string", "minLength": 1, "maxLength": 140 }, "public_summary": { "type": ["string", "null"], "maxLength": 140 }, "private_plan": { "type": "string", "maxLength": 160 }, "location_id": { "type": ["string", "null"] } }, "required": ["entity_id", "goal", "progress", "next_move", "expected_beat", "public_summary", "private_plan", "location_id"], "additionalProperties": false } }, "cross_relations": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "a": { "type": "string", "minLength": 1, "maxLength": 80 }, "b": { "type": "string", "minLength": 1, "maxLength": 80 }, "relation": { "type": "string", "minLength": 1, "maxLength": 160 }, "view_a": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 160 }] }, "view_b": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 160 }] }, "source_ripple_id": { "type": "string", "minLength": 1, "maxLength": 80 } }, "required": ["a", "b", "relation", "source_ripple_id"], "additionalProperties": false } } }, "required": ["pulses", "agendas"], "additionalProperties": false };
+function validate100(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate99.evaluated;
+  const evaluated0 = validate100.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -25961,7 +26362,7 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
               errors2++;
             }
             for (const key1 in data1) {
-              if (!func1.call(schema143.properties.pulses.items.properties, key1)) {
+              if (!func1.call(schema144.properties.pulses.items.properties, key1)) {
                 const err14 = { instancePath: instancePath + "/pulses/" + i0, schemaPath: "#/properties/pulses/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
                   vErrors = [err14];
@@ -25974,7 +26375,7 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
             if (data1.op !== void 0) {
               let data2 = data1.op;
               if (!(data2 === "advance" || data2 === "spawn" || data2 === "resolve" || data2 === "expire")) {
-                const err15 = { instancePath: instancePath + "/pulses/" + i0 + "/op", schemaPath: "#/properties/pulses/items/properties/op/enum", keyword: "enum", params: { allowedValues: schema143.properties.pulses.items.properties.op.enum }, message: "must be equal to one of the allowed values" };
+                const err15 = { instancePath: instancePath + "/pulses/" + i0 + "/op", schemaPath: "#/properties/pulses/items/properties/op/enum", keyword: "enum", params: { allowedValues: schema144.properties.pulses.items.properties.op.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err15];
                 } else {
@@ -26017,7 +26418,7 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
             if (data1.stage !== void 0) {
               let data4 = data1.stage;
               if (!(data4 === "brewing" || data4 === "foreshadowed" || data4 === "escalating" || data4 === "resolved" || data4 === "archived")) {
-                const err19 = { instancePath: instancePath + "/pulses/" + i0 + "/stage", schemaPath: "#/properties/pulses/items/properties/stage/enum", keyword: "enum", params: { allowedValues: schema143.properties.pulses.items.properties.stage.enum }, message: "must be equal to one of the allowed values" };
+                const err19 = { instancePath: instancePath + "/pulses/" + i0 + "/stage", schemaPath: "#/properties/pulses/items/properties/stage/enum", keyword: "enum", params: { allowedValues: schema144.properties.pulses.items.properties.stage.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err19];
                 } else {
@@ -27468,7 +27869,7 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
             if (data43.public_summary !== void 0) {
               let data49 = data43.public_summary;
               if (typeof data49 !== "string" && data49 !== null) {
-                const err144 = { instancePath: instancePath + "/agendas/" + i8 + "/public_summary", schemaPath: "#/properties/agendas/items/properties/public_summary/type", keyword: "type", params: { type: schema143.properties.agendas.items.properties.public_summary.type }, message: "must be string,null" };
+                const err144 = { instancePath: instancePath + "/agendas/" + i8 + "/public_summary", schemaPath: "#/properties/agendas/items/properties/public_summary/type", keyword: "type", params: { type: schema144.properties.agendas.items.properties.public_summary.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err144];
                 } else {
@@ -27513,7 +27914,7 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
             if (data43.location_id !== void 0) {
               let data51 = data43.location_id;
               if (typeof data51 !== "string" && data51 !== null) {
-                const err148 = { instancePath: instancePath + "/agendas/" + i8 + "/location_id", schemaPath: "#/properties/agendas/items/properties/location_id/type", keyword: "type", params: { type: schema143.properties.agendas.items.properties.location_id.type }, message: "must be string,null" };
+                const err148 = { instancePath: instancePath + "/agendas/" + i8 + "/location_id", schemaPath: "#/properties/agendas/items/properties/location_id/type", keyword: "type", params: { type: schema144.properties.agendas.items.properties.location_id.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err148];
                 } else {
@@ -27896,17 +28297,17 @@ function validate99(data, { instancePath = "", parentData, parentDataProperty, r
     }
     errors2++;
   }
-  validate99.errors = vErrors;
+  validate100.errors = vErrors;
   return errors2 === 0;
 }
-validate99.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var mind = validate100;
-var schema144 = { "type": "object", "properties": { "minds": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 120 }, "reads": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "what": { "type": "string", "maxLength": 400 }, "basis": { "type": "string", "maxLength": 400 }, "sure": { "enum": ["low", "mid", "high"] }, "surface": { "enum": ["say", "show", "keep"] }, "purpose": { "type": "string", "maxLength": 300 } }, "required": ["what", "surface"], "additionalProperties": false } }, "wants": { "type": "string", "maxLength": 400 }, "move": { "type": "string", "maxLength": 800 }, "next": { "type": "string", "maxLength": 600 } }, "required": ["id", "reads", "wants", "move"], "additionalProperties": false } } }, "required": ["minds"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:mind", "title": "Canon Engine task output: mind" };
-function validate100(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate100.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var mind = validate101;
+var schema145 = { "type": "object", "properties": { "minds": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 120 }, "reads": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "what": { "type": "string", "maxLength": 400 }, "basis": { "type": "string", "maxLength": 400 }, "sure": { "enum": ["low", "mid", "high"] }, "surface": { "enum": ["say", "show", "keep"] }, "purpose": { "type": "string", "maxLength": 300 } }, "required": ["what", "surface"], "additionalProperties": false } }, "wants": { "type": "string", "maxLength": 400 }, "move": { "type": "string", "maxLength": 800 }, "next": { "type": "string", "maxLength": 600 } }, "required": ["id", "reads", "wants", "move"], "additionalProperties": false } } }, "required": ["minds"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:mind", "title": "Canon Engine task output: mind" };
+function validate101(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate100.evaluated;
+  const evaluated0 = validate101.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -28111,7 +28512,7 @@ function validate100(data, { instancePath = "", parentData, parentDataProperty, 
                     if (data4.sure !== void 0) {
                       let data7 = data4.sure;
                       if (!(data7 === "low" || data7 === "mid" || data7 === "high")) {
-                        const err18 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/sure", schemaPath: "#/properties/minds/items/properties/reads/items/properties/sure/enum", keyword: "enum", params: { allowedValues: schema144.properties.minds.items.properties.reads.items.properties.sure.enum }, message: "must be equal to one of the allowed values" };
+                        const err18 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/sure", schemaPath: "#/properties/minds/items/properties/reads/items/properties/sure/enum", keyword: "enum", params: { allowedValues: schema145.properties.minds.items.properties.reads.items.properties.sure.enum }, message: "must be equal to one of the allowed values" };
                         if (vErrors === null) {
                           vErrors = [err18];
                         } else {
@@ -28123,7 +28524,7 @@ function validate100(data, { instancePath = "", parentData, parentDataProperty, 
                     if (data4.surface !== void 0) {
                       let data8 = data4.surface;
                       if (!(data8 === "say" || data8 === "show" || data8 === "keep")) {
-                        const err19 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/surface", schemaPath: "#/properties/minds/items/properties/reads/items/properties/surface/enum", keyword: "enum", params: { allowedValues: schema144.properties.minds.items.properties.reads.items.properties.surface.enum }, message: "must be equal to one of the allowed values" };
+                        const err19 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/surface", schemaPath: "#/properties/minds/items/properties/reads/items/properties/surface/enum", keyword: "enum", params: { allowedValues: schema145.properties.minds.items.properties.reads.items.properties.surface.enum }, message: "must be equal to one of the allowed values" };
                         if (vErrors === null) {
                           vErrors = [err19];
                         } else {
@@ -28269,17 +28670,17 @@ function validate100(data, { instancePath = "", parentData, parentDataProperty, 
     }
     errors2++;
   }
-  validate100.errors = vErrors;
+  validate101.errors = vErrors;
   return errors2 === 0;
 }
-validate100.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var persona_abilities = validate101;
-var schema145 = { "type": "object", "properties": { "abilities": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 80 }, "gist": { "type": "string", "maxLength": 300 }, "text": { "type": "string", "maxLength": 1200 }, "parts": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "part": { "enum": ["principle", "effect", "conditions", "cost", "limits", "counters"] }, "text": { "type": "string", "maxLength": 500 }, "secret": { "type": "boolean" } }, "required": ["part", "text"], "additionalProperties": false } }, "secret": { "type": "boolean" }, "links": { "type": "array", "maxItems": 4, "items": { "type": "object", "properties": { "to": { "type": "string", "maxLength": 120 }, "label": { "type": "string", "maxLength": 40 } }, "required": ["to", "label"], "additionalProperties": false } }, "of": { "type": ["string", "null"], "maxLength": 80 } }, "required": ["name", "gist", "parts"], "additionalProperties": false } }, "setting": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "node": { "type": "string", "maxLength": 120 }, "label": { "type": "string", "maxLength": 40 } }, "required": ["node", "label"], "additionalProperties": false } } }, "required": ["abilities"], "additionalProperties": false, "$id": "urn:canon-engine:persona_abilities" };
-function validate101(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate101.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var persona_abilities = validate102;
+var schema146 = { "type": "object", "properties": { "abilities": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 80 }, "gist": { "type": "string", "maxLength": 300 }, "text": { "type": "string", "maxLength": 1200 }, "parts": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "part": { "enum": ["principle", "effect", "conditions", "cost", "limits", "counters"] }, "text": { "type": "string", "maxLength": 500 }, "secret": { "type": "boolean" } }, "required": ["part", "text"], "additionalProperties": false } }, "secret": { "type": "boolean" }, "links": { "type": "array", "maxItems": 4, "items": { "type": "object", "properties": { "to": { "type": "string", "maxLength": 120 }, "label": { "type": "string", "maxLength": 40 } }, "required": ["to", "label"], "additionalProperties": false } }, "of": { "type": ["string", "null"], "maxLength": 80 } }, "required": ["name", "gist", "parts"], "additionalProperties": false } }, "setting": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "node": { "type": "string", "maxLength": 120 }, "label": { "type": "string", "maxLength": 40 } }, "required": ["node", "label"], "additionalProperties": false } } }, "required": ["abilities"], "additionalProperties": false, "$id": "urn:canon-engine:persona_abilities" };
+function validate102(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate101.evaluated;
+  const evaluated0 = validate102.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -28475,7 +28876,7 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                     if (data6.part !== void 0) {
                       let data7 = data6.part;
                       if (!(data7 === "principle" || data7 === "effect" || data7 === "conditions" || data7 === "cost" || data7 === "limits" || data7 === "counters")) {
-                        const err17 = { instancePath: instancePath + "/abilities/" + i0 + "/parts/" + i1 + "/part", schemaPath: "#/properties/abilities/items/properties/parts/items/properties/part/enum", keyword: "enum", params: { allowedValues: schema145.properties.abilities.items.properties.parts.items.properties.part.enum }, message: "must be equal to one of the allowed values" };
+                        const err17 = { instancePath: instancePath + "/abilities/" + i0 + "/parts/" + i1 + "/part", schemaPath: "#/properties/abilities/items/properties/parts/items/properties/part/enum", keyword: "enum", params: { allowedValues: schema146.properties.abilities.items.properties.parts.items.properties.part.enum }, message: "must be equal to one of the allowed values" };
                         if (vErrors === null) {
                           vErrors = [err17];
                         } else {
@@ -28660,7 +29061,7 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
             if (data1.of !== void 0) {
               let data15 = data1.of;
               if (typeof data15 !== "string" && data15 !== null) {
-                const err34 = { instancePath: instancePath + "/abilities/" + i0 + "/of", schemaPath: "#/properties/abilities/items/properties/of/type", keyword: "type", params: { type: schema145.properties.abilities.items.properties.of.type }, message: "must be string,null" };
+                const err34 = { instancePath: instancePath + "/abilities/" + i0 + "/of", schemaPath: "#/properties/abilities/items/properties/of/type", keyword: "type", params: { type: schema146.properties.abilities.items.properties.of.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err34];
                 } else {
@@ -28818,17 +29219,17 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
     }
     errors2++;
   }
-  validate101.errors = vErrors;
+  validate102.errors = vErrors;
   return errors2 === 0;
 }
-validate101.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var plan = validate102;
-var schema146 = { "type": "object", "properties": { "rationale": { "type": "string" }, "protected_anchor_ids": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "assumptions": { "type": "array", "items": { "type": "object", "properties": { "text": { "type": "string" }, "fact": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] } }, "required": ["entity_id", "predicate", "value"], "additionalProperties": false }] } }, "required": ["text", "fact"], "additionalProperties": false }, "maxItems": 200 }, "risks": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "mode": { "enum": ["NORMAL", "FORCED_CONVERGENCE"] }, "steps": { "type": "array", "items": { "type": "object", "properties": { "step_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "actors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "targets": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "earliest": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "latest": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "prerequisites": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "action": { "type": "string" }, "intended_effects": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] } }, "required": ["entity_id", "predicate", "value"], "additionalProperties": false }, "maxItems": 200 }, "visibility": { "enum": ["public", "restricted", "secret"] }, "knowers": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "depends_on": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "means": { "enum": ["ordinary", "extraordinary"] }, "serves_anchor": { "type": ["string", "null"] }, "requires_player_consent": { "type": "boolean" } }, "required": ["step_id", "actors", "earliest", "latest", "action", "intended_effects", "means", "serves_anchor", "requires_player_consent"], "additionalProperties": false }, "maxItems": 40 }, "inadequacy_note": { "type": "string" } }, "required": ["rationale", "protected_anchor_ids", "assumptions", "risks", "mode", "steps"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:plan", "title": "Canon Engine task output: plan" };
-function validate102(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate102.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var plan = validate103;
+var schema147 = { "type": "object", "properties": { "rationale": { "type": "string" }, "protected_anchor_ids": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "assumptions": { "type": "array", "items": { "type": "object", "properties": { "text": { "type": "string" }, "fact": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] } }, "required": ["entity_id", "predicate", "value"], "additionalProperties": false }] } }, "required": ["text", "fact"], "additionalProperties": false }, "maxItems": 200 }, "risks": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "mode": { "enum": ["NORMAL", "FORCED_CONVERGENCE"] }, "steps": { "type": "array", "items": { "type": "object", "properties": { "step_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "actors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "targets": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "earliest": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "latest": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "prerequisites": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "action": { "type": "string" }, "intended_effects": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] } }, "required": ["entity_id", "predicate", "value"], "additionalProperties": false }, "maxItems": 200 }, "visibility": { "enum": ["public", "restricted", "secret"] }, "knowers": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "depends_on": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "means": { "enum": ["ordinary", "extraordinary"] }, "serves_anchor": { "type": ["string", "null"] }, "requires_player_consent": { "type": "boolean" } }, "required": ["step_id", "actors", "earliest", "latest", "action", "intended_effects", "means", "serves_anchor", "requires_player_consent"], "additionalProperties": false }, "maxItems": 40 }, "inadequacy_note": { "type": "string" } }, "required": ["rationale", "protected_anchor_ids", "assumptions", "risks", "mode", "steps"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:plan", "title": "Canon Engine task output: plan" };
+function validate103(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate102.evaluated;
+  const evaluated0 = validate103.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -29331,7 +29732,7 @@ function validate102(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.mode !== void 0) {
       let data13 = data.mode;
       if (!(data13 === "NORMAL" || data13 === "FORCED_CONVERGENCE")) {
-        const err40 = { instancePath: instancePath + "/mode", schemaPath: "#/properties/mode/enum", keyword: "enum", params: { allowedValues: schema146.properties.mode.enum }, message: "must be equal to one of the allowed values" };
+        const err40 = { instancePath: instancePath + "/mode", schemaPath: "#/properties/mode/enum", keyword: "enum", params: { allowedValues: schema147.properties.mode.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err40];
         } else {
@@ -29438,7 +29839,7 @@ function validate102(data, { instancePath = "", parentData, parentDataProperty, 
               errors2++;
             }
             for (const key3 in data15) {
-              if (!func1.call(schema146.properties.steps.items.properties, key3)) {
+              if (!func1.call(schema147.properties.steps.items.properties, key3)) {
                 const err51 = { instancePath: instancePath + "/steps/" + i4, schemaPath: "#/properties/steps/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key3 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
                   vErrors = [err51];
@@ -30015,7 +30416,7 @@ function validate102(data, { instancePath = "", parentData, parentDataProperty, 
             if (data15.visibility !== void 0) {
               let data36 = data15.visibility;
               if (!(data36 === "public" || data36 === "restricted" || data36 === "secret")) {
-                const err100 = { instancePath: instancePath + "/steps/" + i4 + "/visibility", schemaPath: "#/properties/steps/items/properties/visibility/enum", keyword: "enum", params: { allowedValues: schema146.properties.steps.items.properties.visibility.enum }, message: "must be equal to one of the allowed values" };
+                const err100 = { instancePath: instancePath + "/steps/" + i4 + "/visibility", schemaPath: "#/properties/steps/items/properties/visibility/enum", keyword: "enum", params: { allowedValues: schema147.properties.steps.items.properties.visibility.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err100];
                 } else {
@@ -30095,7 +30496,7 @@ function validate102(data, { instancePath = "", parentData, parentDataProperty, 
             if (data15.means !== void 0) {
               let data41 = data15.means;
               if (!(data41 === "ordinary" || data41 === "extraordinary")) {
-                const err107 = { instancePath: instancePath + "/steps/" + i4 + "/means", schemaPath: "#/properties/steps/items/properties/means/enum", keyword: "enum", params: { allowedValues: schema146.properties.steps.items.properties.means.enum }, message: "must be equal to one of the allowed values" };
+                const err107 = { instancePath: instancePath + "/steps/" + i4 + "/means", schemaPath: "#/properties/steps/items/properties/means/enum", keyword: "enum", params: { allowedValues: schema147.properties.steps.items.properties.means.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err107];
                 } else {
@@ -30107,7 +30508,7 @@ function validate102(data, { instancePath = "", parentData, parentDataProperty, 
             if (data15.serves_anchor !== void 0) {
               let data42 = data15.serves_anchor;
               if (typeof data42 !== "string" && data42 !== null) {
-                const err108 = { instancePath: instancePath + "/steps/" + i4 + "/serves_anchor", schemaPath: "#/properties/steps/items/properties/serves_anchor/type", keyword: "type", params: { type: schema146.properties.steps.items.properties.serves_anchor.type }, message: "must be string,null" };
+                const err108 = { instancePath: instancePath + "/steps/" + i4 + "/serves_anchor", schemaPath: "#/properties/steps/items/properties/serves_anchor/type", keyword: "type", params: { type: schema147.properties.steps.items.properties.serves_anchor.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err108];
                 } else {
@@ -30167,17 +30568,17 @@ function validate102(data, { instancePath = "", parentData, parentDataProperty, 
     }
     errors2++;
   }
-  validate102.errors = vErrors;
+  validate103.errors = vErrors;
   return errors2 === 0;
 }
-validate102.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var profile2 = validate103;
-var schema147 = { "type": "object", "properties": { "player": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "aliases": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 10 }, "summary": { "type": "string", "maxLength": 1500 }, "public_identity": { "type": "string", "maxLength": 800 } }, "required": ["name", "summary"], "additionalProperties": false }, "affiliations": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "kind": { "enum": ["organization", "other"] }, "role": { "type": "string", "maxLength": 400 }, "status": { "enum": ["member", "joining", "former"] }, "leads": { "type": "boolean" }, "members": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 } }, "secrecy": { "enum": ["public", "restricted", "secret"] }, "description": { "type": "string", "maxLength": 800 } }, "required": ["name", "status"], "additionalProperties": false } }, "places": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "use": { "type": "string", "maxLength": 400 }, "description": { "type": "string", "maxLength": 800 } }, "required": ["name"], "additionalProperties": false } }, "resources": { "type": "array", "items": { "type": "string", "maxLength": 400 }, "maxItems": 20 }, "goals": { "type": "array", "items": { "type": "string", "maxLength": 400 }, "maxItems": 12 }, "relationships": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "relation": { "type": "string", "maxLength": 400 }, "basis": { "enum": ["persona_stated", "implied"] }, "they": { "anyOf": [{ "type": "object", "properties": { "address": { "type": ["array", "null"], "items": { "type": "object", "properties": { "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes"] }, "when": { "type": "string", "maxLength": 200 } }, "required": ["term", "use"], "additionalProperties": false } }, "sees": { "type": ["string", "null"], "maxLength": 400 } }, "additionalProperties": false }, { "type": "null" }] }, "player": { "anyOf": [{ "type": "object", "properties": { "address": { "type": ["array", "null"], "items": { "type": "object", "properties": { "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes"] }, "when": { "type": "string", "maxLength": 200 } }, "required": ["term", "use"], "additionalProperties": false } }, "sees": { "type": ["string", "null"], "maxLength": 400 } }, "additionalProperties": false }, { "type": "null" }] } }, "required": ["name"], "additionalProperties": false } }, "knowers": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 300 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "level": { "enum": ["exists", "identity", "secrets"] }, "about": { "type": "string", "maxLength": 400 }, "basis": { "enum": ["persona_stated", "implied"] }, "places": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 12 } }, "required": ["who", "level", "about", "basis"], "additionalProperties": false } }, "uncertain": { "type": "array", "items": { "type": "string", "maxLength": 400 }, "maxItems": 20 }, "roles": { "type": "array", "maxItems": 8, "items": { "type": "object", "required": ["role"], "additionalProperties": false, "properties": { "role": { "type": "string", "maxLength": 200 }, "brings": { "type": "array", "items": { "type": "string", "maxLength": 300 }, "maxItems": 10 }, "from": { "type": "array", "items": { "type": "string", "maxLength": 300 }, "maxItems": 8 }, "style": { "type": "string", "maxLength": 300 } } } }, "not_suited": { "type": "array", "items": { "type": "string", "maxLength": 300 }, "maxItems": 10 }, "voice": { "type": "string", "maxLength": 600 }, "recognized_by": { "type": "array", "maxItems": 10, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 300 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "places": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 12 }, "everywhere": { "type": "boolean" }, "as": { "type": "string", "maxLength": 400 } }, "required": ["who", "as"], "additionalProperties": false } }, "nature": { "type": "object", "properties": { "habits": { "type": "string", "maxLength": 500 }, "uses": { "type": "string", "maxLength": 500 }, "others": { "type": "string", "maxLength": 500 }, "limits": { "type": "string", "maxLength": 500 }, "perceives": { "type": ["object", "null"], "properties": { "kinds": { "type": "array", "uniqueItems": true, "items": { "enum": ["thoughts", "memories", "emotions", "hidden", "whereabouts", "lies", "past"] } }, "how": { "type": "string", "maxLength": 300 } }, "additionalProperties": false } }, "additionalProperties": false }, "defenses": { "type": "string", "maxLength": 500 } }, "required": ["player", "affiliations", "relationships", "knowers"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:profile", "title": "Canon Engine task output: profile" };
-function validate103(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate103.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var profile2 = validate104;
+var schema148 = { "type": "object", "properties": { "player": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "aliases": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 10 }, "summary": { "type": "string", "maxLength": 1500 }, "public_identity": { "type": "string", "maxLength": 800 } }, "required": ["name", "summary"], "additionalProperties": false }, "affiliations": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "kind": { "enum": ["organization", "other"] }, "role": { "type": "string", "maxLength": 400 }, "status": { "enum": ["member", "joining", "former"] }, "leads": { "type": "boolean" }, "members": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 } }, "secrecy": { "enum": ["public", "restricted", "secret"] }, "description": { "type": "string", "maxLength": 800 } }, "required": ["name", "status"], "additionalProperties": false } }, "places": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "use": { "type": "string", "maxLength": 400 }, "description": { "type": "string", "maxLength": 800 } }, "required": ["name"], "additionalProperties": false } }, "resources": { "type": "array", "items": { "type": "string", "maxLength": 400 }, "maxItems": 20 }, "goals": { "type": "array", "items": { "type": "string", "maxLength": 400 }, "maxItems": 12 }, "relationships": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "relation": { "type": "string", "maxLength": 400 }, "basis": { "enum": ["persona_stated", "implied"] }, "they": { "anyOf": [{ "type": "object", "properties": { "address": { "type": ["array", "null"], "items": { "type": "object", "properties": { "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes"] }, "when": { "type": "string", "maxLength": 200 } }, "required": ["term", "use"], "additionalProperties": false } }, "sees": { "type": ["string", "null"], "maxLength": 400 } }, "additionalProperties": false }, { "type": "null" }] }, "player": { "anyOf": [{ "type": "object", "properties": { "address": { "type": ["array", "null"], "items": { "type": "object", "properties": { "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes"] }, "when": { "type": "string", "maxLength": 200 } }, "required": ["term", "use"], "additionalProperties": false } }, "sees": { "type": ["string", "null"], "maxLength": 400 } }, "additionalProperties": false }, { "type": "null" }] } }, "required": ["name"], "additionalProperties": false } }, "knowers": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 300 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "level": { "enum": ["exists", "identity", "secrets"] }, "about": { "type": "string", "maxLength": 400 }, "basis": { "enum": ["persona_stated", "implied"] }, "places": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 12 } }, "required": ["who", "level", "about", "basis"], "additionalProperties": false } }, "uncertain": { "type": "array", "items": { "type": "string", "maxLength": 400 }, "maxItems": 20 }, "roles": { "type": "array", "maxItems": 8, "items": { "type": "object", "required": ["role"], "additionalProperties": false, "properties": { "role": { "type": "string", "maxLength": 200 }, "brings": { "type": "array", "items": { "type": "string", "maxLength": 300 }, "maxItems": 10 }, "from": { "type": "array", "items": { "type": "string", "maxLength": 300 }, "maxItems": 8 }, "style": { "type": "string", "maxLength": 300 } } } }, "not_suited": { "type": "array", "items": { "type": "string", "maxLength": 300 }, "maxItems": 10 }, "voice": { "type": "string", "maxLength": 600 }, "recognized_by": { "type": "array", "maxItems": 10, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 300 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "places": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 12 }, "everywhere": { "type": "boolean" }, "as": { "type": "string", "maxLength": 400 } }, "required": ["who", "as"], "additionalProperties": false } }, "nature": { "type": "object", "properties": { "habits": { "type": "string", "maxLength": 500 }, "uses": { "type": "string", "maxLength": 500 }, "others": { "type": "string", "maxLength": 500 }, "limits": { "type": "string", "maxLength": 500 }, "perceives": { "type": ["object", "null"], "properties": { "kinds": { "type": "array", "uniqueItems": true, "items": { "enum": ["thoughts", "memories", "emotions", "hidden", "whereabouts", "lies", "past"] } }, "how": { "type": "string", "maxLength": 300 } }, "additionalProperties": false } }, "additionalProperties": false }, "defenses": { "type": "string", "maxLength": 500 } }, "required": ["player", "affiliations", "relationships", "knowers"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:profile", "title": "Canon Engine task output: profile" };
+function validate104(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate103.evaluated;
+  const evaluated0 = validate104.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -30222,7 +30623,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
       errors2++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema147.properties, key0)) {
+      if (!func1.call(schema148.properties, key0)) {
         const err4 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err4];
@@ -30420,7 +30821,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
               errors2++;
             }
             for (const key2 in data7) {
-              if (!func1.call(schema147.properties.affiliations.items.properties, key2)) {
+              if (!func1.call(schema148.properties.affiliations.items.properties, key2)) {
                 const err22 = { instancePath: instancePath + "/affiliations/" + i1, schemaPath: "#/properties/affiliations/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
                   vErrors = [err22];
@@ -30455,7 +30856,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data7.existing_id !== void 0) {
               let data9 = data7.existing_id;
               if (typeof data9 !== "string" && data9 !== null) {
-                const err25 = { instancePath: instancePath + "/affiliations/" + i1 + "/existing_id", schemaPath: "#/properties/affiliations/items/properties/existing_id/type", keyword: "type", params: { type: schema147.properties.affiliations.items.properties.existing_id.type }, message: "must be string,null" };
+                const err25 = { instancePath: instancePath + "/affiliations/" + i1 + "/existing_id", schemaPath: "#/properties/affiliations/items/properties/existing_id/type", keyword: "type", params: { type: schema148.properties.affiliations.items.properties.existing_id.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err25];
                 } else {
@@ -30478,7 +30879,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data7.kind !== void 0) {
               let data10 = data7.kind;
               if (!(data10 === "organization" || data10 === "other")) {
-                const err27 = { instancePath: instancePath + "/affiliations/" + i1 + "/kind", schemaPath: "#/properties/affiliations/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema147.properties.affiliations.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+                const err27 = { instancePath: instancePath + "/affiliations/" + i1 + "/kind", schemaPath: "#/properties/affiliations/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema148.properties.affiliations.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err27];
                 } else {
@@ -30512,7 +30913,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data7.status !== void 0) {
               let data12 = data7.status;
               if (!(data12 === "member" || data12 === "joining" || data12 === "former")) {
-                const err30 = { instancePath: instancePath + "/affiliations/" + i1 + "/status", schemaPath: "#/properties/affiliations/items/properties/status/enum", keyword: "enum", params: { allowedValues: schema147.properties.affiliations.items.properties.status.enum }, message: "must be equal to one of the allowed values" };
+                const err30 = { instancePath: instancePath + "/affiliations/" + i1 + "/status", schemaPath: "#/properties/affiliations/items/properties/status/enum", keyword: "enum", params: { allowedValues: schema148.properties.affiliations.items.properties.status.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err30];
                 } else {
@@ -30580,7 +30981,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data7.secrecy !== void 0) {
               let data16 = data7.secrecy;
               if (!(data16 === "public" || data16 === "restricted" || data16 === "secret")) {
-                const err36 = { instancePath: instancePath + "/affiliations/" + i1 + "/secrecy", schemaPath: "#/properties/affiliations/items/properties/secrecy/enum", keyword: "enum", params: { allowedValues: schema147.properties.affiliations.items.properties.secrecy.enum }, message: "must be equal to one of the allowed values" };
+                const err36 = { instancePath: instancePath + "/affiliations/" + i1 + "/secrecy", schemaPath: "#/properties/affiliations/items/properties/secrecy/enum", keyword: "enum", params: { allowedValues: schema148.properties.affiliations.items.properties.secrecy.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err36];
                 } else {
@@ -30692,7 +31093,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data19.existing_id !== void 0) {
               let data21 = data19.existing_id;
               if (typeof data21 !== "string" && data21 !== null) {
-                const err46 = { instancePath: instancePath + "/places/" + i3 + "/existing_id", schemaPath: "#/properties/places/items/properties/existing_id/type", keyword: "type", params: { type: schema147.properties.places.items.properties.existing_id.type }, message: "must be string,null" };
+                const err46 = { instancePath: instancePath + "/places/" + i3 + "/existing_id", schemaPath: "#/properties/places/items/properties/existing_id/type", keyword: "type", params: { type: schema148.properties.places.items.properties.existing_id.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err46];
                 } else {
@@ -30927,7 +31328,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data29.existing_id !== void 0) {
               let data31 = data29.existing_id;
               if (typeof data31 !== "string" && data31 !== null) {
-                const err67 = { instancePath: instancePath + "/relationships/" + i6 + "/existing_id", schemaPath: "#/properties/relationships/items/properties/existing_id/type", keyword: "type", params: { type: schema147.properties.relationships.items.properties.existing_id.type }, message: "must be string,null" };
+                const err67 = { instancePath: instancePath + "/relationships/" + i6 + "/existing_id", schemaPath: "#/properties/relationships/items/properties/existing_id/type", keyword: "type", params: { type: schema148.properties.relationships.items.properties.existing_id.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err67];
                 } else {
@@ -30972,7 +31373,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data29.basis !== void 0) {
               let data33 = data29.basis;
               if (!(data33 === "persona_stated" || data33 === "implied")) {
-                const err71 = { instancePath: instancePath + "/relationships/" + i6 + "/basis", schemaPath: "#/properties/relationships/items/properties/basis/enum", keyword: "enum", params: { allowedValues: schema147.properties.relationships.items.properties.basis.enum }, message: "must be equal to one of the allowed values" };
+                const err71 = { instancePath: instancePath + "/relationships/" + i6 + "/basis", schemaPath: "#/properties/relationships/items/properties/basis/enum", keyword: "enum", params: { allowedValues: schema148.properties.relationships.items.properties.basis.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err71];
                 } else {
@@ -31001,7 +31402,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
                 if (data34.address !== void 0) {
                   let data35 = data34.address;
                   if (!Array.isArray(data35) && data35 !== null) {
-                    const err73 = { instancePath: instancePath + "/relationships/" + i6 + "/they/address", schemaPath: "#/properties/relationships/items/properties/they/anyOf/0/properties/address/type", keyword: "type", params: { type: schema147.properties.relationships.items.properties.they.anyOf[0].properties.address.type }, message: "must be array,null" };
+                    const err73 = { instancePath: instancePath + "/relationships/" + i6 + "/they/address", schemaPath: "#/properties/relationships/items/properties/they/anyOf/0/properties/address/type", keyword: "type", params: { type: schema148.properties.relationships.items.properties.they.anyOf[0].properties.address.type }, message: "must be array,null" };
                     if (vErrors === null) {
                       vErrors = [err73];
                     } else {
@@ -31068,7 +31469,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
                         if (data36.use !== void 0) {
                           let data38 = data36.use;
                           if (!(data38 === "always" || data38 === "usually" || data38 === "sometimes")) {
-                            const err79 = { instancePath: instancePath + "/relationships/" + i6 + "/they/address/" + i7 + "/use", schemaPath: "#/properties/relationships/items/properties/they/anyOf/0/properties/address/items/properties/use/enum", keyword: "enum", params: { allowedValues: schema147.properties.relationships.items.properties.they.anyOf[0].properties.address.items.properties.use.enum }, message: "must be equal to one of the allowed values" };
+                            const err79 = { instancePath: instancePath + "/relationships/" + i6 + "/they/address/" + i7 + "/use", schemaPath: "#/properties/relationships/items/properties/they/anyOf/0/properties/address/items/properties/use/enum", keyword: "enum", params: { allowedValues: schema148.properties.relationships.items.properties.they.anyOf[0].properties.address.items.properties.use.enum }, message: "must be equal to one of the allowed values" };
                             if (vErrors === null) {
                               vErrors = [err79];
                             } else {
@@ -31114,7 +31515,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
                 if (data34.sees !== void 0) {
                   let data40 = data34.sees;
                   if (typeof data40 !== "string" && data40 !== null) {
-                    const err83 = { instancePath: instancePath + "/relationships/" + i6 + "/they/sees", schemaPath: "#/properties/relationships/items/properties/they/anyOf/0/properties/sees/type", keyword: "type", params: { type: schema147.properties.relationships.items.properties.they.anyOf[0].properties.sees.type }, message: "must be string,null" };
+                    const err83 = { instancePath: instancePath + "/relationships/" + i6 + "/they/sees", schemaPath: "#/properties/relationships/items/properties/they/anyOf/0/properties/sees/type", keyword: "type", params: { type: schema148.properties.relationships.items.properties.they.anyOf[0].properties.sees.type }, message: "must be string,null" };
                     if (vErrors === null) {
                       vErrors = [err83];
                     } else {
@@ -31196,7 +31597,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
                 if (data41.address !== void 0) {
                   let data42 = data41.address;
                   if (!Array.isArray(data42) && data42 !== null) {
-                    const err89 = { instancePath: instancePath + "/relationships/" + i6 + "/player/address", schemaPath: "#/properties/relationships/items/properties/player/anyOf/0/properties/address/type", keyword: "type", params: { type: schema147.properties.relationships.items.properties.player.anyOf[0].properties.address.type }, message: "must be array,null" };
+                    const err89 = { instancePath: instancePath + "/relationships/" + i6 + "/player/address", schemaPath: "#/properties/relationships/items/properties/player/anyOf/0/properties/address/type", keyword: "type", params: { type: schema148.properties.relationships.items.properties.player.anyOf[0].properties.address.type }, message: "must be array,null" };
                     if (vErrors === null) {
                       vErrors = [err89];
                     } else {
@@ -31263,7 +31664,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
                         if (data43.use !== void 0) {
                           let data45 = data43.use;
                           if (!(data45 === "always" || data45 === "usually" || data45 === "sometimes")) {
-                            const err95 = { instancePath: instancePath + "/relationships/" + i6 + "/player/address/" + i8 + "/use", schemaPath: "#/properties/relationships/items/properties/player/anyOf/0/properties/address/items/properties/use/enum", keyword: "enum", params: { allowedValues: schema147.properties.relationships.items.properties.player.anyOf[0].properties.address.items.properties.use.enum }, message: "must be equal to one of the allowed values" };
+                            const err95 = { instancePath: instancePath + "/relationships/" + i6 + "/player/address/" + i8 + "/use", schemaPath: "#/properties/relationships/items/properties/player/anyOf/0/properties/address/items/properties/use/enum", keyword: "enum", params: { allowedValues: schema148.properties.relationships.items.properties.player.anyOf[0].properties.address.items.properties.use.enum }, message: "must be equal to one of the allowed values" };
                             if (vErrors === null) {
                               vErrors = [err95];
                             } else {
@@ -31309,7 +31710,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
                 if (data41.sees !== void 0) {
                   let data47 = data41.sees;
                   if (typeof data47 !== "string" && data47 !== null) {
-                    const err99 = { instancePath: instancePath + "/relationships/" + i6 + "/player/sees", schemaPath: "#/properties/relationships/items/properties/player/anyOf/0/properties/sees/type", keyword: "type", params: { type: schema147.properties.relationships.items.properties.player.anyOf[0].properties.sees.type }, message: "must be string,null" };
+                    const err99 = { instancePath: instancePath + "/relationships/" + i6 + "/player/sees", schemaPath: "#/properties/relationships/items/properties/player/anyOf/0/properties/sees/type", keyword: "type", params: { type: schema148.properties.relationships.items.properties.player.anyOf[0].properties.sees.type }, message: "must be string,null" };
                     if (vErrors === null) {
                       vErrors = [err99];
                     } else {
@@ -31479,7 +31880,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data49.existing_id !== void 0) {
               let data51 = data49.existing_id;
               if (typeof data51 !== "string" && data51 !== null) {
-                const err114 = { instancePath: instancePath + "/knowers/" + i9 + "/existing_id", schemaPath: "#/properties/knowers/items/properties/existing_id/type", keyword: "type", params: { type: schema147.properties.knowers.items.properties.existing_id.type }, message: "must be string,null" };
+                const err114 = { instancePath: instancePath + "/knowers/" + i9 + "/existing_id", schemaPath: "#/properties/knowers/items/properties/existing_id/type", keyword: "type", params: { type: schema148.properties.knowers.items.properties.existing_id.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err114];
                 } else {
@@ -31502,7 +31903,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data49.level !== void 0) {
               let data52 = data49.level;
               if (!(data52 === "exists" || data52 === "identity" || data52 === "secrets")) {
-                const err116 = { instancePath: instancePath + "/knowers/" + i9 + "/level", schemaPath: "#/properties/knowers/items/properties/level/enum", keyword: "enum", params: { allowedValues: schema147.properties.knowers.items.properties.level.enum }, message: "must be equal to one of the allowed values" };
+                const err116 = { instancePath: instancePath + "/knowers/" + i9 + "/level", schemaPath: "#/properties/knowers/items/properties/level/enum", keyword: "enum", params: { allowedValues: schema148.properties.knowers.items.properties.level.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err116];
                 } else {
@@ -31536,7 +31937,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data49.basis !== void 0) {
               let data54 = data49.basis;
               if (!(data54 === "persona_stated" || data54 === "implied")) {
-                const err119 = { instancePath: instancePath + "/knowers/" + i9 + "/basis", schemaPath: "#/properties/knowers/items/properties/basis/enum", keyword: "enum", params: { allowedValues: schema147.properties.knowers.items.properties.basis.enum }, message: "must be equal to one of the allowed values" };
+                const err119 = { instancePath: instancePath + "/knowers/" + i9 + "/basis", schemaPath: "#/properties/knowers/items/properties/basis/enum", keyword: "enum", params: { allowedValues: schema148.properties.knowers.items.properties.basis.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err119];
                 } else {
@@ -31982,7 +32383,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
             if (data71.existing_id !== void 0) {
               let data73 = data71.existing_id;
               if (typeof data73 !== "string" && data73 !== null) {
-                const err159 = { instancePath: instancePath + "/recognized_by/" + i16 + "/existing_id", schemaPath: "#/properties/recognized_by/items/properties/existing_id/type", keyword: "type", params: { type: schema147.properties.recognized_by.items.properties.existing_id.type }, message: "must be string,null" };
+                const err159 = { instancePath: instancePath + "/recognized_by/" + i16 + "/existing_id", schemaPath: "#/properties/recognized_by/items/properties/existing_id/type", keyword: "type", params: { type: schema148.properties.recognized_by.items.properties.existing_id.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err159];
                 } else {
@@ -32205,7 +32606,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
         if (data78.perceives !== void 0) {
           let data83 = data78.perceives;
           if (!(data83 && typeof data83 == "object" && !Array.isArray(data83)) && data83 !== null) {
-            const err179 = { instancePath: instancePath + "/nature/perceives", schemaPath: "#/properties/nature/properties/perceives/type", keyword: "type", params: { type: schema147.properties.nature.properties.perceives.type }, message: "must be object,null" };
+            const err179 = { instancePath: instancePath + "/nature/perceives", schemaPath: "#/properties/nature/properties/perceives/type", keyword: "type", params: { type: schema148.properties.nature.properties.perceives.type }, message: "must be object,null" };
             if (vErrors === null) {
               vErrors = [err179];
             } else {
@@ -32232,7 +32633,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
                 for (let i18 = 0; i18 < len18; i18++) {
                   let data85 = data84[i18];
                   if (!(data85 === "thoughts" || data85 === "memories" || data85 === "emotions" || data85 === "hidden" || data85 === "whereabouts" || data85 === "lies" || data85 === "past")) {
-                    const err181 = { instancePath: instancePath + "/nature/perceives/kinds/" + i18, schemaPath: "#/properties/nature/properties/perceives/properties/kinds/items/enum", keyword: "enum", params: { allowedValues: schema147.properties.nature.properties.perceives.properties.kinds.items.enum }, message: "must be equal to one of the allowed values" };
+                    const err181 = { instancePath: instancePath + "/nature/perceives/kinds/" + i18, schemaPath: "#/properties/nature/properties/perceives/properties/kinds/items/enum", keyword: "enum", params: { allowedValues: schema148.properties.nature.properties.perceives.properties.kinds.items.enum }, message: "must be equal to one of the allowed values" };
                     if (vErrors === null) {
                       vErrors = [err181];
                     } else {
@@ -32334,17 +32735,17 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
     }
     errors2++;
   }
-  validate103.errors = vErrors;
+  validate104.errors = vErrors;
   return errors2 === 0;
 }
-validate103.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var relate = validate104;
-var schema148 = { "type": "object", "properties": { "pairs": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "n": { "type": "integer" }, "changed": { "type": "boolean" }, "bond": { "type": "string", "maxLength": 400 }, "views": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 120 }, "address": { "type": "array", "items": { "type": "object", "properties": { "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes", "dropped"] }, "when": { "type": "string", "maxLength": 200 } }, "required": ["term", "use"], "additionalProperties": false } }, "sees": { "type": "string", "maxLength": 600 } }, "required": ["who"], "additionalProperties": false } }, "together": { "type": "string", "maxLength": 600 }, "ended": { "type": "boolean" } }, "required": ["n", "changed"], "additionalProperties": false } } }, "required": ["pairs"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:relate", "title": "Canon Engine task output: relate" };
-function validate104(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate104.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var relate = validate105;
+var schema149 = { "type": "object", "properties": { "pairs": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "n": { "type": "integer" }, "changed": { "type": "boolean" }, "bond": { "type": "string", "maxLength": 400 }, "views": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 120 }, "address": { "type": "array", "items": { "type": "object", "properties": { "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes", "dropped"] }, "when": { "type": "string", "maxLength": 200 } }, "required": ["term", "use"], "additionalProperties": false } }, "sees": { "type": "string", "maxLength": 600 } }, "required": ["who"], "additionalProperties": false } }, "together": { "type": "string", "maxLength": 600 }, "ended": { "type": "boolean" } }, "required": ["n", "changed"], "additionalProperties": false } } }, "required": ["pairs"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:relate", "title": "Canon Engine task output: relate" };
+function validate105(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate104.evaluated;
+  const evaluated0 = validate105.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -32581,7 +32982,7 @@ function validate104(data, { instancePath = "", parentData, parentDataProperty, 
                             if (data9.use !== void 0) {
                               let data11 = data9.use;
                               if (!(data11 === "always" || data11 === "usually" || data11 === "sometimes" || data11 === "dropped")) {
-                                const err20 = { instancePath: instancePath + "/pairs/" + i0 + "/views/" + i1 + "/address/" + i2 + "/use", schemaPath: "#/properties/pairs/items/properties/views/items/properties/address/items/properties/use/enum", keyword: "enum", params: { allowedValues: schema148.properties.pairs.items.properties.views.items.properties.address.items.properties.use.enum }, message: "must be equal to one of the allowed values" };
+                                const err20 = { instancePath: instancePath + "/pairs/" + i0 + "/views/" + i1 + "/address/" + i2 + "/use", schemaPath: "#/properties/pairs/items/properties/views/items/properties/address/items/properties/use/enum", keyword: "enum", params: { allowedValues: schema149.properties.pairs.items.properties.views.items.properties.address.items.properties.use.enum }, message: "must be equal to one of the allowed values" };
                                 if (vErrors === null) {
                                   vErrors = [err20];
                                 } else {
@@ -32736,16 +33137,16 @@ function validate104(data, { instancePath = "", parentData, parentDataProperty, 
     }
     errors2++;
   }
-  validate104.errors = vErrors;
+  validate105.errors = vErrors;
   return errors2 === 0;
 }
-validate104.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var world_changes = validate105;
-function validate105(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate105.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var world_changes = validate106;
+function validate106(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate105.evaluated;
+  const evaluated0 = validate106.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -32950,17 +33351,17 @@ function validate105(data, { instancePath = "", parentData, parentDataProperty, 
     }
     errors2++;
   }
-  validate105.errors = vErrors;
+  validate106.errors = vErrors;
   return errors2 === 0;
 }
-validate105.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var world_check = validate106;
-var schema150 = { "type": "object", "properties": { "items": { "type": "array", "maxItems": 80, "items": { "type": "object", "properties": { "ref": { "type": "string", "maxLength": 40 }, "action": { "type": "string", "enum": ["keep", "replace", "disable"] }, "content": { "type": "string", "maxLength": 2e4 }, "name": { "type": "string", "maxLength": 200 }, "untrue": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "reason": { "type": "string", "maxLength": 600 } }, "required": ["ref", "action"], "additionalProperties": false } }, "additions": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 }, "keys": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 100 } }, "content": { "type": "string", "maxLength": 4e3 }, "reason": { "type": "string", "maxLength": 600 } }, "required": ["title", "keys", "content"], "additionalProperties": false } } }, "required": ["items"], "additionalProperties": false, "$id": "urn:canon-engine:world_check" };
-function validate106(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate106.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var world_check = validate107;
+var schema151 = { "type": "object", "properties": { "items": { "type": "array", "maxItems": 80, "items": { "type": "object", "properties": { "ref": { "type": "string", "maxLength": 40 }, "action": { "type": "string", "enum": ["keep", "replace", "disable"] }, "content": { "type": "string", "maxLength": 2e4 }, "name": { "type": "string", "maxLength": 200 }, "untrue": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "reason": { "type": "string", "maxLength": 600 } }, "required": ["ref", "action"], "additionalProperties": false } }, "additions": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 }, "keys": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 100 } }, "content": { "type": "string", "maxLength": 4e3 }, "reason": { "type": "string", "maxLength": 600 } }, "required": ["title", "keys", "content"], "additionalProperties": false } } }, "required": ["items"], "additionalProperties": false, "$id": "urn:canon-engine:world_check" };
+function validate107(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate106.evaluated;
+  const evaluated0 = validate107.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -33067,7 +33468,7 @@ function validate106(data, { instancePath = "", parentData, parentDataProperty, 
                 errors2++;
               }
               if (!(data3 === "keep" || data3 === "replace" || data3 === "disable")) {
-                const err9 = { instancePath: instancePath + "/items/" + i0 + "/action", schemaPath: "#/properties/items/items/properties/action/enum", keyword: "enum", params: { allowedValues: schema150.properties.items.items.properties.action.enum }, message: "must be equal to one of the allowed values" };
+                const err9 = { instancePath: instancePath + "/items/" + i0 + "/action", schemaPath: "#/properties/items/items/properties/action/enum", keyword: "enum", params: { allowedValues: schema151.properties.items.items.properties.action.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err9];
                 } else {
@@ -33401,16 +33802,16 @@ function validate106(data, { instancePath = "", parentData, parentDataProperty, 
     }
     errors2++;
   }
-  validate106.errors = vErrors;
+  validate107.errors = vErrors;
   return errors2 === 0;
 }
-validate106.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var world_confirm = validate107;
-function validate107(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+validate107.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var world_confirm = validate108;
+function validate108(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
   let errors2 = 0;
-  const evaluated0 = validate107.evaluated;
+  const evaluated0 = validate108.evaluated;
   if (evaluated0.dynamicProps) {
     evaluated0.props = void 0;
   }
@@ -33524,10 +33925,10 @@ function validate107(data, { instancePath = "", parentData, parentDataProperty, 
     }
     errors2++;
   }
-  validate107.errors = vErrors;
+  validate108.errors = vErrors;
   return errors2 === 0;
 }
-validate107.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+validate108.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 
 // src/core/domain/types.ts
 var EXACT_PRECISIONS = ["minute", "range"];
@@ -40065,6 +40466,7 @@ var D = {
   step_publish: { zh: "\u628A\u56DE\u590D\u653E\u8FDB\u804A\u5929", en: "Publish reply" },
   step_save: { zh: "\u4FDD\u5B58\u804A\u5929", en: "Save chat" },
   step_mind: { zh: "\u89D2\u8272\u76D8\u7B97", en: "Character plans" },
+  step_gear: { zh: "\u66F4\u65B0\u88C5\u675F\u4E0E\u968F\u8EAB\u7269", en: "Track outfit & gear" },
   step_ends: { zh: "\u786E\u8BA4\u72B6\u6001\u6301\u7EED\u65F6\u95F4", en: "Check durations" },
   step_relate: { zh: "\u66F4\u65B0\u4EBA\u7269\u5173\u7CFB", en: "Update relationships" },
   step_fight: { zh: "\u5904\u7406\u6218\u6597\u7ED3\u679C", en: "Resolve fight" },
@@ -40354,11 +40756,21 @@ Affects later reads only: in a started chat, use "Update this game's identity" o
   niSecret: { zh: "\u79D8\u5BC6", en: "secret" },
   niDefenses: { zh: "\u9632\u62A4\uFF08Persona \u5199\u7684\u3001\u80FD\u6321\u4F4F\u522B\u4EBA\u80FD\u529B\u7684\u4E1C\u897F\uFF09", en: "Shields (what the Persona says protects you from others' powers)" },
   mindPlans: { zh: "\u89D2\u8272\u76D8\u7B97", en: "Character plans" },
-  mindPlansTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u6BCF\u56DE\u5408\u5199\u6B63\u6587\u4E4B\u524D\uFF0C\u5148\u66FF\u5728\u573A\u7684\u3001\u9047\u4E8B\u4F1A\u5148\u60F3\u518D\u505A\u7684\u4EBA\uFF08history pack \u91CC\u300C\u601D\u8003\u65B9\u5F0F\u300D\u662F\u300C\u770B\u60C5\u51B5\u300D\u6216\u300C\u603B\u5728\u60F3\u300D\u7684\u4EBA\uFF0C\u6700\u591A 3 \u4E2A\uFF09\u5355\u72EC\u60F3\u4E00\u904D\uFF1A\u4ED6\u4EEC\u4ECE\u773C\u4E0B\u770B\u51FA\u4E86\u4EC0\u4E48\u3001\u8FD9\u4E00\u573A\u8981\u4EC0\u4E48\u3001\u6253\u7B97\u600E\u4E48\u505A\u3001\u4EC0\u4E48\u8BF4\u51FA\u6765\u3001\u4EC0\u4E48\u53EA\u9732\u51FA\u4E00\u70B9\u3001\u4EC0\u4E48\u85CF\u7740\u3002GM \u7167\u8FD9\u4E2A\u5199\u4ED6\u4EEC\u7684\u8A00\u884C\u3002\u8FD9\u6837\u806A\u660E\u4EBA\u4E0D\u53EA\u662F\u8BED\u6C14\u50CF\u806A\u660E\u4EBA\u3002\u6BCF\u56DE\u5408\u591A\u4E00\u6B21\u8C03\u7528\uFF08\u6709\u8FD9\u6837\u7684\u4EBA\u5728\u573A\u65F6\uFF09\u3002", en: 'When ticked (default), before each reply the people in the scene who think before they act (those whose way of thinking in the history pack is "situational" or "habitual", at most 3) get a call of their own: what they make of the moment, what they want, their move, what they say, show or keep to themselves. The GM writes them by it, so a clever person is not clever in tone only. One more call per turn when such a person is there.' },
-  mindProfile: { zh: "\u76D8\u7B97\u7528\u7684\u6A21\u578B", en: "Model for character plans" },
-  mindProfileTip: { zh: "\u89D2\u8272\u76D8\u7B97\u7528\u54EA\u4E2A\u8FDE\u63A5\u914D\u7F6E\u3002\u9ED8\u8BA4\u548C\u5206\u6790\u7528\u540C\u4E00\u4E2A\u3002\u60F3\u8BA9\u76D8\u7B97\u66F4\u806A\u660E\uFF0C\u53EF\u4EE5\u5355\u72EC\u9009\u4E00\u4E2A\u66F4\u5F3A\u7684\u6A21\u578B\uFF1B\u5B83\u7528\u90A3\u4E2A\u914D\u7F6E\u81EA\u5DF1\u7684\u9884\u8BBE\u53C2\u6570\u3002", en: "Which connection profile character plans use. By default the analysis connection. Pick a stronger model here to make the plans sharper; it uses the preset parameters of that profile." },
-  mindProfileShort: { zh: "\u9ED8\u8BA4\u548C\u5206\u6790\u6A21\u578B\u76F8\u540C", en: "Default: the analysis model" },
-  mindProfileSame: { zh: "\u548C\u5206\u6790\u6A21\u578B\u76F8\u540C", en: "Same as analysis" },
+  mindPlansTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u6BCF\u56DE\u5408\u5199\u6B63\u6587\u4E4B\u524D\uFF0C\u5148\u66FF\u5728\u573A\u6216\u88AB\u4F60\u70B9\u540D\u7684\u5177\u540D\u4EBA\u7269\uFF08\u4F18\u5148\u5386\u53F2\u5305\u5DF2\u8BBE\u300C\u601D\u8003\u65B9\u5F0F\u300D\u7684\u89D2\u8272\uFF0C\u81EA\u7531\u63A2\u7D22\u5C40\u6216\u8FD0\u884C\u65F6\u65B0\u767B\u573A\u5177\u540D\u89D2\u8272\u4E5F\u4F1A\u81EA\u52A8\u515C\u5E95\u5F00\u542F\uFF0C\u81EA\u52A8\u8FC7\u6EE4\u6CDB\u6307\u6742\u5175\uFF0C\u6700\u591A 3 \u4E2A\uFF09\u5355\u72EC\u60F3\u4E00\u904D\uFF1A\u4ED6\u4EEC\u4ECE\u773C\u4E0B\u770B\u51FA\u4E86\u4EC0\u4E48\u3001\u8FD9\u4E00\u573A\u8981\u4EC0\u4E48\u3001\u6253\u7B97\u600E\u4E48\u505A\u3001\u4EC0\u4E48\u8BF4\u51FA\u6765\u3001\u4EC0\u4E48\u53EA\u9732\u51FA\u4E00\u70B9\u3001\u4EC0\u4E48\u85CF\u7740\u3002GM \u7167\u8FD9\u4E2A\u5199\u4ED6\u4EEC\u7684\u8A00\u884C\u3002\u6BCF\u56DE\u5408\u591A\u4E00\u6B21\u8C03\u7528\uFF08\u6709\u7B26\u5408\u6761\u4EF6\u7684\u89D2\u8272\u65F6\uFF09\u3002", en: "When ticked (default), before each reply named people in the scene or addressed by the player (preferring pack-authored minds and automatically falling back for free-exploration/runtime named characters while filtering generic mobs, at most 3) get a call of their own: what they make of the moment, what they want, their move, what they say, show or keep to themselves." },
+  mindProfile: { zh: "\u89D2\u8272\u76D8\u7B97\u4E13\u7528\u8FDE\u63A5", en: "Model for character plans" },
+  mindProfileTip: { zh: "\u89D2\u8272\u76D8\u7B97\u7528\u54EA\u4E2A\u8FDE\u63A5\u914D\u7F6E\u3002\u9ED8\u8BA4\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5\u3002\u60F3\u8BA9\u76D8\u7B97\u66F4\u806A\u660E\u6216\u907F\u514D\u8BEF\u62D2\uFF0C\u53EF\u4EE5\u5355\u72EC\u9009\u4E00\u4E2A\u8FDE\u63A5\u914D\u7F6E\uFF1B\u5B83\u4F1A\u6CBF\u7528\u8BE5\u914D\u7F6E\u81EA\u5E26\u7684\u9152\u9986\u9884\u8BBE\u53C2\u6570\u3002", en: "Which connection profile character plans use. Defaults to the main analysis connection. Pick a dedicated profile to make plans sharper or reduce refusals; it applies that profile's preset parameters." },
+  mindProfileShort: { zh: "\u9ED8\u8BA4\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5", en: "Default: follow main analysis connection" },
+  mindProfileSame: { zh: "\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5", en: "Follow main analysis connection" },
+  gearSyncEnabled: { zh: "\u6BCF\u56DE\u5408\u81EA\u52A8\u66F4\u65B0\u73A9\u5BB6\u4E0E\u5728\u573A\u89D2\u8272\u7684\u88C5\u675F\u3001\u88C5\u5907\u4E0E\u968F\u8EAB\u7269", en: "Auto-track outfit, equipment & carried items each turn" },
+  gearSyncEnabledTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u6BCF\u56DE\u5408\u6B63\u6587\u901A\u8FC7\u5BA1\u6838\u540E\uFF0C\u4F1A\u81EA\u52A8\u4ECE\u672C\u8F6E\u6B63\u6587\u4E0E\u73A9\u5BB6\u8F93\u5165\u91CC\u63D0\u53D6\u73A9\u5BB6\u53CA\u5728\u573A/\u95F4\u63A5\u4E92\u52A8\u89D2\u8272\u7684\u6700\u65B0\u7740\u88C5\u3001\u6B66\u5668\u88C5\u5907\u4E0E\u968F\u8EAB\u7269\u54C1\uFF0C\u5199\u5165\u5F53\u56DE\u5408\u6807\u51C6\u4E8B\u5B9E\uFF08\u5220\u697C\u3001\u5207\u5206\u652F\u3001\u65F6\u95F4\u56DE\u6EAF\u81EA\u52A8\u56DE\u9000\uFF0C\u4E0D\u78B0\u8D44\u4EA7\u89C4\u5219\uFF09\u3002\u5931\u8D25\u6216\u8D85\u65F6\u7EDD\u4E0D\u963B\u585E\u56DE\u5408\u3002", en: "When enabled (default), after each turn passes review, automatically extracts explicit outfit, equipment, and carried-item updates for the player and active cast as standard turn facts (rolls back cleanly on delete/branch/rewind; non-fatal on failure)." },
+  gearProfile: { zh: "\u88C5\u675F\u4E0E\u968F\u8EAB\u7269\u8FFD\u8E2A\u4E13\u7528\u8FDE\u63A5", en: "Connection for outfit & gear tracking" },
+  gearProfileTip: { zh: "\u4E3A\u6BCF\u56DE\u5408\u81EA\u52A8\u88C5\u675F/\u88C5\u5907/\u968F\u8EAB\u7269\u8FFD\u8E2A\u5355\u72EC\u6307\u5B9A\u4E00\u4E2A\u9152\u9986 Connection Manager \u8FDE\u63A5\u914D\u7F6E\uFF08\u4FDD\u7559\u8BE5\u8FDE\u63A5\u5173\u8054\u7684\u7834\u9650\u9884\u8BBE\uFF09\u3002\u7559\u7A7A\u5219\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5\u3002", en: "Optional dedicated SillyTavern Connection Manager profile for per-turn outfit/gear tracking (keeps the profile's linked preset). Leave default to follow the main analysis connection." },
+  gearProfileSame: { zh: "\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5\uFF08\u5F53\u524D\u9ED8\u8BA4 DeepSeek\uFF09", en: "Follow main analysis connection" },
+  gearProfileShort: { zh: "\u7559\u7A7A\u5219\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5\uFF1B\u6362\u88C5/\u6218\u635F\u6613\u89E6\u53D1\u5BA1\u67E5\u65F6\u53EF\u5355\u72EC\u9009\u7834\u9650\u8FDE\u63A5", en: "Follows main analysis connection when blank; pick a dedicated profile if attire/battle-damage triggers refusals" },
+  gearExtraBody: { zh: "\u88C5\u675F\u8FFD\u8E2A\u9644\u52A0\u8BF7\u6C42\u53C2\u6570\uFF08\u53EF\u9009\uFF09", en: "Extra body parameters for outfit & gear tracking (optional)" },
+  gearExtraBodyTip: { zh: "\u4EC5\u5728\u4E3A\u88C5\u675F\u8FFD\u8E2A\u9009\u62E9\u4E86\u72EC\u7ACB\u8FDE\u63A5\u914D\u7F6E\u65F6\u751F\u6548\uFF0C\u683C\u5F0F\u540C\u9152\u9986\u300CInclude Body Parameters\u300D\uFF08YAML \u6216 JSON\uFF09\uFF0C\u4F8B\u5982\u5173\u95ED\u601D\u8003\u6216\u4F20\u5165\u7279\u5B9A\u53C2\u6570\u3002", en: "Applied only when a dedicated profile is selected for outfit & gear tracking (YAML/JSON body overrides)." },
+  taskToolSubmit: { zh: "\u540E\u53F0\u654F\u611F\u4EFB\u52A1\u542F\u7528\u5DE5\u5177\u63D0\u4EA4\u8F85\u52A9\uFF08\u88C5\u675F\u8FFD\u8E2A / \u89D2\u8272\u76D8\u7B97\uFF09", en: "Enable structured tool-call submission for sensitive background tasks (gear / mind)" },
+  taskToolSubmitTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u5BF9\u300C\u88C5\u675F\u4E0E\u968F\u8EAB\u7269\u8FFD\u8E2A\uFF08gear\uFF09\u300D\u548C\u300C\u89D2\u8272\u76D8\u7B97\uFF08mind\uFF09\u300D\u542F\u7528\u4E00\u6B21\u6027\u7ED3\u6784\u5316\u7ED3\u679C\u63D0\u4EA4\u5DE5\u5177\uFF08\u4EC5\u6CE8\u518C\u7ED3\u679C\u63D0\u4EA4\u5DE5\u5177\uFF0C\u7EDD\u4E0D\u66B4\u9732\u5B58\u6863/\u6587\u4EF6/\u7F51\u7EDC\u5DE5\u5177\uFF09\uFF0C\u8F85\u52A9\u7ED5\u5F00\u7EAF\u6587\u672C JSON \u62D2\u7B54\uFF1B\u82E5\u670D\u52A1\u5546\u4E0D\u652F\u6301 tools \u53C2\u6570\u4F1A\u81EA\u52A8\u65E0\u611F\u9000\u56DE\u7EAF JSON\u3002", en: "When enabled (default), registers a single-use structured result submission tool for gear and mind tasks (never exposes chat/file/network tools) to reduce refusals; seamlessly falls back to plain JSON if a provider rejects tools." },
   secretsReadable: { zh: "\u5141\u8BB8 NPC \u7528\u80FD\u529B\u8BFB\u5230\u6211\u7684\u79D8\u5BC6", en: "Let NPCs' powers reach my secrets" },
   secretsReadableTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u8BFB\u5FC3\u3001\u900F\u89C6\u8FD9\u7C7B\u80FD\u529B\u5728\u6761\u4EF6\u6EE1\u8DB3\u65F6\u80FD\u5F97\u77E5\u4F60\u7684\u79D8\u5BC6\uFF08Persona \u91CC\u7684\u548C\u672C\u5C40\u91CC\u7684\uFF09\uFF0CGM \u4E0D\u4F1A\u4E3A\u4E86\u4FDD\u5BC6\u53BB\u64CD\u63A7\u4F60\u89D2\u8272\u5728\u60F3\u4EC0\u4E48\uFF1B\u8BFB\u5230\u4E86\uFF0C\u90A3\u4E2A\u4EBA\u5C31\u77E5\u9053\u4E86\uFF08\u8BB0\u8FDB\u300C\u8C01\u77E5\u9053\u4F60\u300D\uFF09\u3002\u8FD9\u7B97\u4E16\u754C\u53D1\u73B0\u4E86\u5B83\uFF0C\u4E0D\u7B97\u4F60\u900F\u9732\u79D8\u5BC6\u3002Persona \u91CC\u5199\u4E86\u9632\u62A4\uFF08\u6BD4\u5982\u4E0D\u80FD\u88AB\u8BFB\u5FC3\uFF09\u7684\uFF0C\u7167 Persona\u3002\u4E0D\u52FE\u65F6\uFF0C\u522B\u4EBA\u7684\u80FD\u529B\u78B0\u4E0D\u5230\u4F60\u7684\u79D8\u5BC6\uFF0C\u5176\u4ED6\u4E1C\u897F\u7167\u5E38\u80FD\u611F\u77E5\u3002", en: "When ticked (default), powers such as mind reading can learn your secrets (from the Persona and from play) when their conditions are met; the GM does not steer your character's thoughts to protect them, and whoever perceives one knows it (recorded under who knows you). That is the world finding out, not you revealing it. Shields your Persona states hold. When unticked, other people's powers never reach your secrets." },
   niNature: { zh: "\u89D2\u8272\u5E38\u6001\uFF08\u4F60\u7684\u80FD\u529B\u6216\u4F53\u8D28\u5E73\u65F6\u7684\u6837\u5B50\uFF1BGM \u7167\u8FD9\u4E2A\u5199\uFF0C\u4E3B\u52A8\u4F7F\u7528\u4ECD\u6309\u4E0A\u9762\u7684\u52FE\u9009\uFF09", en: "Your nature (how your power or condition shows; the GM writes it this way, deliberate use still as ticked above)" },
@@ -70977,6 +71389,60 @@ var living_world_schema_default = {
   additionalProperties: false
 };
 
+// schemas/runtime/gear.schema.json
+var gear_schema_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "urn:canon-engine:task:gear",
+  title: "Canon Engine task output: gear",
+  type: "object",
+  properties: {
+    updates: {
+      type: "array",
+      maxItems: 16,
+      items: {
+        type: "object",
+        properties: {
+          entity_id: {
+            type: "string",
+            minLength: 1,
+            maxLength: 120
+          },
+          outfit: {
+            type: ["string", "null"],
+            maxLength: 400
+          },
+          equipment: {
+            oneOf: [
+              { type: "null" },
+              { type: "string", maxLength: 400 },
+              {
+                type: "array",
+                maxItems: 16,
+                items: { type: "string", maxLength: 120 }
+              }
+            ]
+          },
+          carried: {
+            oneOf: [
+              { type: "null" },
+              { type: "string", maxLength: 400 },
+              {
+                type: "array",
+                maxItems: 20,
+                items: { type: "string", maxLength: 120 }
+              }
+            ]
+          }
+        },
+        required: ["entity_id"],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ["updates"],
+  additionalProperties: false
+};
+
 // src/core/runtime/prompts.ts
 var UNTIL_RULE = `"until" says how long the new value holds \u2014 "lasting": until a later change of it, however long (a death, a new home or post, joining or leaving, a lasting injury or disability, imprisonment, a new identity, something learned, a place destroyed); {"minutes": n}: over by itself after about n minutes, whatever happens (knocked out ~30, a short stay at a place or a scene's situation ~60\u2013180, exhaustion a few hours, a hospital stay or a healing injury some days: hours and days in minutes); {"event": "<id>"}: over when that canon event is over (only an id from the input). A state of the moment is never "lasting". Who holds an object ("holder") is always "lasting": it changes only when the object changes hands. Where someone is: "lasting" only for where they live, work or are based; a place they went to (an outing, a shop, a park, someone else's home, a trip, a hospital stay) holds the minutes until they would leave it.`;
 var GM_INTEGRATION_RULES = `[Canon Engine \u2014 scoped timeline integration. Active only while Canon Engine is enabled for this chat.]
@@ -71010,7 +71476,7 @@ SHAPE: {"statements":[{"kind":"asserted_fact|attempted_action|spoken_dialogue|be
 TASK: Reference and claim discovery over the COMPLETE candidate text. Find the references and claims worth checking (at most 40 references and 40 claims; when there are more, keep the ones a record could contradict: past events, known people/places/objects/organizations, possession, presence, causes):
 - reference to a person, place, object, organization or past event \u2014 direct names, aliases, indirect phrases ("that explosion", "our agreement"), pronouns with clear antecedents, new route stops, incidental NPCs, recollections in dialogue;
 - state-dependent claim, explicit or implicit: shopping/trading requires an operating venue; greeting someone in person requires them alive and present; using/holding an object requires its existence and possession; an organization acting requires it to exist/operate; recollections assert what happened; time statements.
-Skip generic scenery that no record could contradict (drinks, traffic lights, clothing, furniture, weather, unnamed passers-by): include an object only when its existence, possession or condition matters, and an unnamed person only when they act or speak. Group repeated mentions of the same thing into one reference. Ordinary dialogue (greetings, feelings, reactions, small talk) is not a claim unless it asserts a past event or the state of a known person/place/object. Keep quotes short (a few words).
+Skip generic scenery that no record could contradict (drinks, traffic lights, unnamed bystanders' clothing, furniture, weather, unnamed passers-by): do not treat incidental bystander clothing as a consistency contradiction, while NOT ignoring explicit outfit, armor, or equipment changes of the player or named characters; include an object only when its existence, possession or condition matters, and an unnamed person only when they act or speak. Group repeated mentions of the same thing into one reference. Ordinary dialogue (greetings, feelings, reactions, small talk) is not a claim unless it asserts a past event or the state of a known person/place/object. Keep quotes short (a few words).
 Label each with assertion: narrator (narration asserts truth), new_event (the text proposes something happening now), belief, rumor, lie, hypothetical, flashback, dialogue (a character's claim), plan.
 Give candidate_ids from the registry/occurrence catalogue when you can. When a claim maps to a typed fact give "expected" (e.g. {"entity_id":"old-market","predicate":"condition","value":"intact"} for "busy stalls of the Old Market"). For "holder", give "expected" only where the words say who has, carries, keeps or owns the object now \u2014 where a thing stands, lies or is stored (by the door, on a table, in a room, whoever's room it is) says nothing about its holder: leave "expected" null for that.
 SHAPE: {"references":[{"id":"r1","quote":"","phrase":"","ref_kind":"person|place|object|organization|event|other","mode":"direct|indirect|alias|pronoun","assertion":"narrator|new_event|belief|rumor|lie|hypothetical|flashback|dialogue|user_input|plan","temporal":"present|past|flashback|future","candidate_ids":[]}],"claims":[{"id":"c1","quote":"","kind":"state|capability|recollection|causal|location|presence|operation|time","entity_phrases":[],"assertion":"narrator|new_event|belief|rumor|lie|hypothetical|flashback|dialogue|user_input|plan","expected":null}]}
@@ -71211,7 +71677,18 @@ CROSS-WORLD RIPPLES (only when cross_world_ripples is present in input):
 - Derive at most 1\u20132 neighbor-world pulses triggered by arrived entries in cross_world_ripples, setting "source_ripple_id" to that ripple's exact id (null or omitted for ordinary pulses). Strictly obey each ripple's max_visibility: when max_visibility="circle", "public_open" MUST be null (and when "secret", both circle_scoped and public_open MUST be null).
 - Optionally emit up to 2 grounded cross-world NPC ties in "cross_relations" (distinct living non-player person ids from two connected worlds, citing the arrived "source_ripple_id", concise "relation" and optional "view_a"/"view_b", respecting identity_secrecy_guard and blocked_topics); omit or return [] when cross_world_ripples is absent. NEVER mention pre-merge worlds or fabricate entity ids outside registry.
 Note: circle_scoped and public_open are each null or the object shown; scheduled_time, expires_time, source_ripple_id, public_summary, location_id, view_a and view_b may be null; cross_relations is optional.
-SHAPE: {"pulses":[{"op":"advance","id":"","stage":"brewing","topic_label":"","entity_ids":[],"place_ids":[],"org_ids":[],"secret_truth":"","circle_scoped":{"medium":"","headline":"","summary":"","access":{"org_ids":[],"place_ids":[],"contact_ids":[],"role_keywords":[]},"anonymous":false,"unverified":false},"public_open":{"medium":"","public_basis":"","headline":"","summary":"","scheduled_time":null,"anonymous":false,"unverified":false},"expires_time":null,"source_ripple_id":null}],"agendas":[{"entity_id":"","goal":"","progress":"","next_move":"","expected_beat":"","public_summary":null,"private_plan":"","location_id":null}],"cross_relations":[{"a":"","b":"","relation":"","view_a":null,"view_b":null,"source_ripple_id":""}]}`
+SHAPE: {"pulses":[{"op":"advance","id":"","stage":"brewing","topic_label":"","entity_ids":[],"place_ids":[],"org_ids":[],"secret_truth":"","circle_scoped":{"medium":"","headline":"","summary":"","access":{"org_ids":[],"place_ids":[],"contact_ids":[],"role_keywords":[]},"anonymous":false,"unverified":false},"public_open":{"medium":"","public_basis":"","headline":"","summary":"","scheduled_time":null,"anonymous":false,"unverified":false},"expires_time":null,"source_ripple_id":null}],"agendas":[{"entity_id":"","goal":"","progress":"","next_move":"","expected_beat":"","public_summary":null,"private_plan":"","location_id":null}],"cross_relations":[{"a":"","b":"","relation":"","view_a":null,"view_b":null,"source_ripple_id":""}]}`,
+  gear: `${COMMON}
+TASK: Track current outfit, worn/held equipment, and notable carried items for the listed "targets" (the player character and active cast in this turn) strictly from "player_message", "reply" (including any status block inside the reply), and \u2014 ONLY when a target's "current_gear" is empty \u2014 "player_persona" for the player character.
+Rules:
+- Use ONLY exact "entity_id" values from "targets". NEVER invent entity IDs or update offscreen/unlisted characters.
+- STRICT EVIDENCE & BLIND-PLAY: extract ONLY attire, armor, weapons, gear, or carried items explicitly stated or clearly changed in the provided text (e.g., changing clothes, battle damage/torn outfit, equipping/unequipping/disarming, picking up, handing over, consuming, or initializing from explicit scene description / status bar / player_persona when current_gear is empty). NEVER guess or fabricate clothing, weapons, or belongings for anyone whose gear is not mentioned.
+- Fields per updated entity:
+  - "outfit": concise string summary of current clothing/attire/condition (including visible wear or battle damage) in the story's language; omit or null if unchanged/unmentioned; "" ONLY if explicitly stripped/unclothed.
+  - "equipment": array of concise item strings for currently worn gear/armor/accessories or held weapons/tools (full updated list for that character); omit or null if unchanged/unmentioned; [] ONLY if explicitly disarmed/removed all listed equipment.
+  - "carried": array of concise item strings for notable carried/pocket/bag personal items (full updated list for that character); omit or null if unchanged/unmentioned; [] ONLY if explicitly emptied/lost all listed carried items.
+- Omit entities with no new or changed gear. Return {"updates":[]} when nothing is established or changed.
+SHAPE: {"updates":[{"entity_id":"","outfit":null,"equipment":null,"carried":null}]}`
 };
 function enumsOf(schema) {
   const found = /* @__PURE__ */ new Map();
@@ -71265,7 +71742,8 @@ var SCHEMAS = {
   persona_abilities: persona_abilities_schema_default,
   world_changes: world_changes_schema_default,
   world_confirm: world_confirm_schema_default,
-  living_world: living_world_schema_default
+  living_world: living_world_schema_default,
+  gear: gear_schema_default
 };
 var EVAL_ORDER_NOTE = `ORDERED STORY. Entries in plan_steps with a step_id starting "order:" are optional reference outcomes. Never require them, alter the clock for them, flag their absence, or treat them as pack_event_ids. Return a step_enactments item only if this candidate actually resolves or completes that outcome in the present scene (including a diverged or player-driven completion shown by the narrator). Use its exact step_id, the unique occurrence_ref of that completed occurrence, and a contiguous verbatim evidence quote from the candidate text. Exclude plans, wishes, speech about events, mere mentions, attempts, interrupted actions, flashbacks, backstory, and predictions. Omit uncertain matches.`;
 var EVAL_SIDE_NOTE = `OPTIONAL SIDE LINES. Entries in plan_steps with a step_id starting "side:" are optional side-line objectives (independent of the main order). Never require them, alter the clock for them, flag their absence, or treat them as pack_event_ids. Return a step_enactments item only if this candidate actually resolves that objective in the present scene (including a diverged or player-driven completion shown by the narrator). Use its exact step_id, the unique occurrence_ref of that completed occurrence, and a contiguous verbatim evidence quote from the candidate text. Exclude plans, wishes, speech about events, attempts, interrupted actions, flashbacks, backstory, and predictions.`;
@@ -72187,8 +72665,8 @@ function guardLedger(before, after, b, player, sourceId) {
     before = linkedLedger(before, player, sourceId);
     after = linkedLedger(after, player, sourceId);
     const purses = (s) => s.accounts.filter((a) => a.owner === player).map((a) => JSON.stringify([a.name, a.currency]));
-    const gear = (s) => s.items.filter((x) => x.holder === player && x.slot).map((x) => x.slot);
-    if (moreDuplicates(purses(before), purses(after)) || moreDuplicates(gear(before), gear(after)))
+    const gear2 = (s) => s.items.filter((x) => x.holder === player && x.slot).map((x) => x.slot);
+    if (moreDuplicates(purses(before), purses(after)) || moreDuplicates(gear2(before), gear2(after)))
       throw Error("\u5173\u8054\u8EAB\u4EFD\u5DF2\u6709\u540C\u540D\u540C\u5E01\u79CD\u8D26\u6237\u6216\u540C\u4F4D\u7F6E\u88C5\u5907\uFF0C\u8BF7\u5148\u6838\u5BF9\u539F\u8D26\u3002");
   }
   if (!b || !authority(b)) return;
@@ -72728,7 +73206,8 @@ var TASK_SCHEMAS = {
   world_changes: world_changes_schema_default,
   world_confirm: world_confirm_schema_default,
   copilot: copilot_schema_default,
-  living_world: living_world_schema_default
+  living_world: living_world_schema_default,
+  gear: gear_schema_default
 };
 var TASK_TAG = (t2) => `[CANON_ENGINE_TASK:${t2}]`;
 var validators = {
@@ -72755,7 +73234,8 @@ var validators = {
   world_changes,
   world_confirm,
   copilot,
-  living_world
+  living_world,
+  gear
 };
 function extractJson(text2) {
   const s = String(text2 ?? "").replace(/^﻿/, "");
@@ -72926,7 +73406,7 @@ function repairItems(root, errors2) {
   return changed2;
 }
 var repairNotes = [];
-var DROPPABLE_ITEMS = /* @__PURE__ */ new Set(["step_enactments", "new_entities", "transitions", "occurrences", "references", "claims", "statements", "pulses", "agendas"]);
+var DROPPABLE_ITEMS = /* @__PURE__ */ new Set(["step_enactments", "new_entities", "transitions", "occurrences", "references", "claims", "statements", "pulses", "agendas", "updates"]);
 function dropBadItems(root, errors2, schema) {
   let changed2 = false;
   const dropping = /* @__PURE__ */ new Map();
@@ -89987,6 +90467,32 @@ var olderRelease = (a, b) => {
 };
 var READ_PEOPLE = aspectReader(["nature", "mind"]);
 var READ_PLAYER2 = aspectReader(["nature", "abilities", "setting"]);
+var GENERIC_ZH_MOB_RE = /(?:队员|成员|小队|分队|班组|暴徒|歹徒|混混|地痞|流氓|劫匪|强盗|海盗|盗贼|贼人|平民|流民|难民|市民|村民|镇民|居民|路人|过路人|行人|围观者|群众|众人|人群|民众|士兵|卫兵|守卫|门卫|保安|警卫|护卫|侍卫|亲卫|哨兵|骑兵|步兵|警员|警官|警察|巡警|治安官|佣兵|雇佣兵|武装分子|杂兵|小兵|杂鱼|喽啰|打手|杀手|刺客|特工|探员|研究员|技术人员|工作人员|职员|店员|服务员|侍者|侍女|女仆|司机|船员|工人|农民|小贩|黑衣人|蒙面人|神秘人|陌生人|无名者|匿名者|匿名发帖人|匿名发帖者|匿名人士|匿名消息者|人影|身影|黑影|轮廓|女人|男人|女子|男子|女性|男性|少女|少年|女孩|男孩|小孩|孩子|儿童|老人|老者|老妇|大叔|大妈|老头|老婆婆)(?:们|队|群|组|众|之一|头目|队长|小兵|成员)?\s*(?:[甲乙丙丁戊己庚辛壬癸]|[0-9#]+|[一二三四五六七八九十]+号?)?$/;
+var GENERIC_ZH_PREFIX_RE = /^(?:匿名|未知|不明|无名|某位|某个|一名|一位|几个|一群|若干)/;
+var GENERIC_EN_MOB_RE = /\b(?:anonymous|unknown|unnamed|stranger|passerby|bystander|civilian|crowd|mob|thug|bandit|guard|soldier|trooper|officer|mercenary|minion|grunt|worker|clerk|waiter|maid|silhouette|figure|man|woman|girl|boy|child|person|member)s?(?:\s*[#0-9a-z])?$/i;
+var ANON_ID_RE = /^anon(?:ymous)?(?:[_.-]|$)/i;
+function isGenericOrAnonymousPerson(index, entityId) {
+  if (!entityId) return true;
+  if (ANON_ID_RE.test(entityId)) return true;
+  const rawName = String(index.entityName(entityId) || "").trim();
+  if (!rawName || /^[\d\s#._-]+$/.test(rawName)) return true;
+  if (GENERIC_ZH_PREFIX_RE.test(rawName)) return true;
+  if (GENERIC_ZH_MOB_RE.test(rawName)) return true;
+  if (GENERIC_EN_MOB_RE.test(rawName)) return true;
+  if (!index.pack.entities.has(entityId) && index.state.occurrences.size > 0) {
+    let anonHits = 0;
+    let openHits = 0;
+    for (const occ of index.state.occurrences.values()) {
+      const involved = occ.actors.includes(entityId) || occ.affected.includes(entityId);
+      if (!involved) continue;
+      if (occ.anonymous) anonHits++;
+      else openHits++;
+    }
+    if (anonHits > 0 && openHits === 0) return true;
+  }
+  return false;
+}
+var FALLBACK_NAMED_MIND = { deliberation: "situational", sharpness: "sharp", approach: "" };
 function selectMindPlanTargets(index, retrieval, named2) {
   const inScene = (id2) => !!retrieval.entities.get(id2)?.has("scene");
   const activeCandidates = uniq([
@@ -90010,7 +90516,8 @@ function selectMindPlanTargets(index, retrieval, named2) {
       const sc = inScene(id2) ? 1 : 0;
       const nm = named2.has(id2) ? 1 : 0;
       const mr = delibRank(READ_PEOPLE(index, id2).mind);
-      return (sc && nm ? 30 : sc ? 20 : nm ? 10 : 0) + mr;
+      const nonGeneric = isGenericOrAnonymousPerson(index, id2) ? 0 : 4;
+      return (sc && nm ? 30 : sc ? 20 : nm ? 10 : 0) + mr + nonGeneric;
     };
     const repId = [...active3].sort((a, b) => repScore(b) - repScore(a) || a.localeCompare(b))[0];
     if (!repId) continue;
@@ -90019,11 +90526,110 @@ function selectMindPlanTargets(index, retrieval, named2) {
       const donors = members.map((m) => ({ m, mind: READ_PEOPLE(index, m).mind })).filter((x) => !!x.mind).sort((a, b) => delibRank(b.mind) - delibRank(a.mind) || a.m.localeCompare(b.m));
       mind2 = donors[0]?.mind;
     }
-    if (!mind2 || mind2.deliberation === "rarely") continue;
+    let authored = true;
+    if (mind2) {
+      if (mind2.deliberation === "rarely") continue;
+    } else {
+      if (isGenericOrAnonymousPerson(index, repId)) continue;
+      if (!inScene(repId) && !active3.some((id2) => named2.has(id2))) continue;
+      mind2 = { ...FALLBACK_NAMED_MIND };
+      authored = false;
+    }
     const namedHit = active3.some((id2) => named2.has(id2));
-    selected.push({ id: repId, mind: mind2, cluster: members, namedHit });
+    selected.push({ id: repId, mind: mind2, cluster: members, authored, namedHit });
   }
-  return selected.sort((a, b) => Number(b.namedHit) - Number(a.namedHit) || Number(b.mind.deliberation === "habitual") - Number(a.mind.deliberation === "habitual")).slice(0, MIND_PLAN_MAX).map(({ id: id2, mind: mind2, cluster }) => ({ id: id2, mind: mind2, cluster }));
+  const priorityTier = (x) => (x.authored ? 2 : 0) + (x.namedHit ? 1 : 0);
+  return selected.sort(
+    (a, b) => priorityTier(b) - priorityTier(a) || Number(b.mind.deliberation === "habitual") - Number(a.mind.deliberation === "habitual") || a.id.localeCompare(b.id)
+  ).slice(0, MIND_PLAN_MAX).map(({ id: id2, mind: mind2, cluster }) => ({ id: id2, mind: mind2, cluster }));
+}
+function cleanGearString(raw2, maxLen = 360) {
+  return String(raw2 ?? "").replace(/\s+/g, " ").trim().slice(0, maxLen);
+}
+function normalizeGearItemList(raw2, maxItems = 16) {
+  const parts2 = [];
+  if (Array.isArray(raw2)) {
+    for (const item3 of raw2) {
+      const s = cleanGearString(item3, 120);
+      if (s) parts2.push(s);
+    }
+  } else if (typeof raw2 === "string") {
+    const cleaned = raw2.trim();
+    if (cleaned) {
+      for (const seg of cleaned.split(/[、，,;；\n]+/)) {
+        const s = cleanGearString(seg, 120);
+        if (s) parts2.push(s);
+      }
+    }
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const s of parts2) {
+    const key2 = s.toLowerCase();
+    if (seen.has(key2)) continue;
+    seen.add(key2);
+    out.push(s);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+function sameStringList(a, b) {
+  if (a.length !== b.length) return false;
+  const sa = [...a].sort();
+  const sb = [...b].sort();
+  for (let i = 0; i < sa.length; i++) {
+    if (sa[i] !== sb[i]) return false;
+  }
+  return true;
+}
+function buildGearFactDeltas(updates, allowedTargetIds, currentByEntity, resolveId = (x) => x) {
+  const deltas = [];
+  const seenEntityPred = /* @__PURE__ */ new Set();
+  for (const item3 of updates || []) {
+    if (!item3 || typeof item3.entity_id !== "string") continue;
+    const rawId = item3.entity_id.trim();
+    if (!rawId) continue;
+    const entityId = allowedTargetIds.has(rawId) ? rawId : resolveId(rawId);
+    if (!allowedTargetIds.has(entityId)) continue;
+    const prev = currentByEntity.get(entityId) ?? { outfit: null, equipment: [], carried: [] };
+    if (item3.outfit !== void 0 && item3.outfit !== null) {
+      const key2 = `${entityId}|outfit`;
+      if (!seenEntityPred.has(key2)) {
+        seenEntityPred.add(key2);
+        const nextOutfit = cleanGearString(item3.outfit, 360);
+        if (!nextOutfit) {
+          if (prev.outfit) deltas.push({ op: "unset", entity_id: entityId, predicate: "outfit" });
+        } else if (nextOutfit !== prev.outfit) {
+          deltas.push({ op: "set", entity_id: entityId, predicate: "outfit", value: nextOutfit, until: "lasting" });
+        }
+      }
+    }
+    if (item3.equipment !== void 0 && item3.equipment !== null) {
+      const key2 = `${entityId}|equipment`;
+      if (!seenEntityPred.has(key2)) {
+        seenEntityPred.add(key2);
+        const nextEquip = normalizeGearItemList(item3.equipment, 16);
+        if (nextEquip.length === 0) {
+          if (prev.equipment.length > 0) deltas.push({ op: "unset", entity_id: entityId, predicate: "equipment" });
+        } else if (!sameStringList(nextEquip, prev.equipment)) {
+          deltas.push({ op: "set", entity_id: entityId, predicate: "equipment", value: nextEquip, until: "lasting" });
+        }
+      }
+    }
+    if (item3.carried !== void 0 && item3.carried !== null) {
+      const key2 = `${entityId}|carried`;
+      if (!seenEntityPred.has(key2)) {
+        seenEntityPred.add(key2);
+        const nextCarried = normalizeGearItemList(item3.carried, 20);
+        if (nextCarried.length === 0) {
+          if (prev.carried.length > 0) deltas.push({ op: "unset", entity_id: entityId, predicate: "carried" });
+        } else if (!sameStringList(nextCarried, prev.carried)) {
+          deltas.push({ op: "set", entity_id: entityId, predicate: "carried", value: nextCarried, until: "lasting" });
+        }
+      }
+    }
+  }
+  return deltas;
 }
 var HARD_ANCHOR_POLICIES = /* @__PURE__ */ new Set(["causal", "strict", "sandbox"]);
 function normalizeHardAnchorPolicy(v) {
@@ -90167,7 +90773,8 @@ var DEFAULT_SETTINGS = {
   narrativePacing: DEFAULT_NARRATIVE_PACING,
   livingWorldMode: DEFAULT_LIVING_WORLD_MODE,
   factionBriefContext: true,
-  hardAnchorPolicy: "causal"
+  hardAnchorPolicy: "causal",
+  gearSyncEnabled: true
 };
 var CORE_PREDICATES = [
   { id: "alive", description: "Whether a character is alive.", value_type: "boolean" },
@@ -91910,12 +92517,22 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
             };
           });
           const agenda = agendaByCluster.get(mindClusterKey(index, id2));
+          const hasAuthoredMind = !!READ_PEOPLE(index, id2).mind;
+          let relationToPlayer = "";
+          if (!hasAuthoredMind && index.playerId && typeof index.relationsOf === "function") {
+            const relHit = index.relationsOf(id2).find((r) => r.other === index.playerId);
+            if (relHit?.rel && !relHit.rel.ended) {
+              const myView = (relHit.rel.views || []).find((v) => v.who === id2);
+              relationToPlayer = [relHit.rel.bond, myView?.sees, relHit.rel.together].filter(Boolean).join(" \xB7 ").slice(0, 220);
+            }
+          }
           return {
             id: id2,
             name: index.entityName(id2),
             description: index.pack.entities.get(id2)?.static_description || index.state.runtimeEntities.get(id2)?.description || "",
             mind: { deliberation: DELIBERATION_TEXT[mind2.deliberation], sharpness: mind2.sharpness, ...Object.fromEntries(MIND_FIELDS.filter(([k]) => mind2[k]?.trim()).map(([k, label4]) => [label4, mind2[k].trim()])) },
             ...n ? { nature: [n.habits, n.uses, n.limits].filter(Boolean).join(" ") } : {},
+            ...relationToPlayer ? { relation_to_player: relationToPlayer } : {},
             ...otherIdentities.length ? { other_identities: otherIdentities } : {},
             ...agenda ? { offscreen_agenda: agenda } : {}
           };
@@ -91949,6 +92566,109 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       if (e instanceof EngineError && e.kind === "cancelled") throw e;
       this.rejects.push(`mind: no character plans this turn (${e.message.slice(0, 160)})`);
       return "";
+    }
+  }
+  /** M28.12: non-fatal per-turn automatic outfit / equipment / carried extraction for player + active cast.
+   *  Writes standard lasting FactDeltas into the turn's LedgerRecord so delete/swipe/branch/rewind rollback cleanly.
+   *  NEVER touches `assets.ts`, NEVER blocks or rolls back a turn on timeout, error, or refusal. */
+  async extractGearUpdates(opts) {
+    const c = this.campaign();
+    if (this.settings.gearSyncEnabled === false || c?.nsfwMode || opts.interp.flashback) return null;
+    if (!opts.candidate.trim()) return null;
+    const { index, interp } = opts;
+    const tick2 = interp.sceneEnd && !interp.flashback ? interp.sceneEnd.lo : opts.clock;
+    const targetRoles = /* @__PURE__ */ new Map();
+    const pushTarget = (rawId, role2) => {
+      if (!rawId) return;
+      const cid = playerIdentityId(index, canonicalEntityId(index, rawId));
+      if (!cid || targetRoles.has(cid)) return;
+      if (index.entityExists(cid) && index.entityKind(cid) !== "person") return;
+      targetRoles.set(cid, role2);
+    };
+    pushTarget(opts.playerId || index.playerId, "player");
+    for (const id2 of interp.present || []) pushTarget(id2, "present");
+    for (const item3 of interp.indirectPresent || []) pushTarget(item3.id, "indirect");
+    const targetIds = [...targetRoles.keys()].slice(0, 12);
+    if (!targetIds.length) return null;
+    const allowedSet = new Set(targetIds);
+    const currentByEntity = /* @__PURE__ */ new Map();
+    const readStrFact = (entityId, predicate) => {
+      const f = factAt(index.state, entityId, predicate, { tick: tick2 });
+      if (!f.known || f.value === void 0) return null;
+      const s = Array.isArray(f.value) ? f.value.map((x) => String(x || "").trim()).filter(Boolean).join("\u3001") : cleanGearString(f.value, 360);
+      return s || null;
+    };
+    const readListFact = (entityId, predicate) => {
+      const f = factAt(index.state, entityId, predicate, { tick: tick2 });
+      if (!f.known || f.value === void 0) return [];
+      return normalizeGearItemList(f.value, 20);
+    };
+    const targetsInput = targetIds.map((id2) => {
+      const snap = {
+        outfit: readStrFact(id2, "outfit"),
+        equipment: readListFact(id2, "equipment"),
+        carried: readListFact(id2, "carried")
+      };
+      currentByEntity.set(id2, snap);
+      return {
+        entity_id: id2,
+        name: index.entityName(id2),
+        role: targetRoles.get(id2) || "present",
+        current_gear: snap
+      };
+    });
+    const playerKey = targetIds.find((id2) => targetRoles.get(id2) === "player");
+    const playerSnap = playerKey ? currentByEntity.get(playerKey) : void 0;
+    const playerGearEmpty = !!playerSnap && !playerSnap.outfit && !playerSnap.equipment.length && !playerSnap.carried.length;
+    const personaTrim = playerGearEmpty ? opts.personaText.trim().slice(0, 1200) : "";
+    try {
+      const out = await this.withTimeout(
+        callStructured(
+          this.host.model,
+          "gear",
+          PROMPTS.gear,
+          {
+            targets: targetsInput,
+            ...personaTrim ? { player_persona: personaTrim } : {},
+            player_message: opts.userEntry ? this.ooc(opts.userEntry.text).story.slice(-1500) : "",
+            reply: opts.candidate.slice(-5e3)
+          },
+          {
+            signal: opts.signal,
+            operationId: opts.operationId,
+            log: (l) => this.debugLog("task", l),
+            maxTokens: 1600,
+            maxAttempts: 2
+          }
+        ),
+        Math.min(this.settings.taskTimeoutMs, 6e4),
+        opts.signal
+      );
+      const deltas = buildGearFactDeltas(
+        out.updates || [],
+        allowedSet,
+        currentByEntity,
+        (raw2) => playerIdentityId(index, canonicalEntityId(index, raw2))
+      );
+      if (!deltas.length) return null;
+      return {
+        recordId: newId("rec"),
+        kind: "enacted_action",
+        storyTime: interp.sceneEnd && !interp.flashback ? { lo: interp.sceneEnd.lo, hi: interp.sceneEnd.hi, precision: interp.sceneEnd.precision } : { lo: opts.clock, hi: opts.clock, precision: "minute" },
+        sourceRefs: [{ messageId: opts.messageId, variantId: opts.variantId, contentHash: opts.contentHash, spans: [] }],
+        factsSetOrUnset: deltas,
+        eventOccurrenceIds: [],
+        visibility: { mode: "public", knower_ids: [] },
+        summary: "\u81EA\u52A8\u66F4\u65B0\u88C5\u675F\u4E0E\u968F\u8EAB\u7269\u54C1",
+        evidenceKind: "direct",
+        triggerCommitId: opts.commitId
+      };
+    } catch (e) {
+      if (e instanceof EngineError && e.kind === "cancelled" && opts.signal.aborted) throw e;
+      const errMsg = redactDiagnostic(e?.message || String(e)).slice(0, 160);
+      this.rejects.push(`gear: skipped outfit/gear sync this turn (${errMsg})`);
+      this.host.log("warn", `gear sync skipped (non-fatal): ${errMsg}`);
+      return null;
     }
   }
   /** Whether the people with the player know their next canon events in advance: asked once per (event, person) and
@@ -93990,6 +94710,24 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
         if (prof && this.host.panelRelations) {
           recordPanelRelations(rIndex, interp, prof.profile.playerId, this.host.panelRelations(candidate2, true));
         }
+        const gearIndex = this.readIndex(pack2, this.overlay(rIndex.state, interp.records));
+        const gearRec = await this.extractGearUpdates({
+          index: gearIndex,
+          interp,
+          candidate: candidate2,
+          userEntry,
+          playerId: prof?.profile.playerId || gearIndex.playerId || null,
+          personaText: this.host.persona().description || "",
+          clock,
+          messageId,
+          variantId,
+          contentHash,
+          commitId,
+          signal: abort.signal,
+          operationId
+        });
+        if (gearRec) interp.records.push(gearRec);
+        this.checkFences(fences, excludeLast);
         this.stampBasis(interp, index, accepted.review.text);
         if (accepted.review.manifest) {
           c.manifests[accepted.review.manifest.manifestId] = accepted.review.manifest;
@@ -101445,7 +102183,8 @@ var labels2 = {
   backup: "\u5207\u6362\u5907\u7528\u8FDE\u63A5",
   verify_save: "\u9152\u9986\u5199\u5165\u4E0E\u8BFB\u56DE\u6821\u9A8C",
   vector_recall: "\u8BED\u4E49\u5411\u91CF\u53EC\u56DE",
-  vector_index: "\u8BED\u4E49\u5411\u91CF\u7D22\u5F15"
+  vector_index: "\u8BED\u4E49\u5411\u91CF\u7D22\u5F15",
+  gear: "\u66F4\u65B0\u88C5\u675F\u4E0E\u968F\u8EAB\u7269"
 };
 function label3(k) {
   const text2 = t("step_" + k);
@@ -101482,7 +102221,7 @@ function historyKind(op) {
 function generationStage(e) {
   if (!e || e.ended || historyKind(e.op) !== "\u5267\u60C5") return;
   const key2 = e.steps.filter((s) => s.state === "pending").at(-1)?.key || e.steps.at(-1)?.key || "";
-  if (/^(db_sync|post_commit|world_update|save|publish|phase_commit|verify_save)$/.test(key2)) return 4;
+  if (/^(db_sync|post_commit|world_update|save|publish|phase_commit|verify_save|gear)$/.test(key2)) return 4;
   if (/^(gate|evaluate|review_|phase_adjudicate|adjudicate)/.test(key2)) return 3;
   if (/^(draft|repair|delivery|reduce)$/.test(key2)) return 2;
   if (/^(phase_context|retrieve|assemble|recall|vector_recall|lane_|db_read|db_parents|terms|select|assets|card_bridge|protect|credential)/.test(key2)) return 1;
@@ -103252,6 +103991,7 @@ var TASK_PRESET_GROUPS = [
   "review",
   "extract_user",
   "mind",
+  "gear",
   "living_world",
   "copilot",
   "other"
@@ -103268,6 +104008,10 @@ var TASK_PRESET_GROUP_LABELS = {
   mind: {
     label: "\u89D2\u8272\u76D8\u7B97",
     hint: "\u8986\u76D6\u540E\u53F0\u89D2\u8272\u5FC3\u601D\u4E0E\u52A8\u673A\u63A8\u6F14\uFF08mind\uFF09\u3002"
+  },
+  gear: {
+    label: "\u88C5\u675F\u4E0E\u968F\u8EAB\u7269\u8FFD\u8E2A",
+    hint: "\u8986\u76D6\u6BCF\u56DE\u5408\u81EA\u52A8\u63D0\u53D6\u73A9\u5BB6\u4E0E\u5728\u573A\u89D2\u8272\u7684\u5F53\u524D\u7740\u88C5\u3001\u624B\u6301\u88C5\u5907\u4E0E\u968F\u8EAB\u7269\u54C1\uFF0C\u53EF\u5355\u72EC\u6302\u8F7D\u7834\u9650\u524D\u7F6E\u63D0\u793A\u8BCD\uFF08gear\uFF09\u3002"
   },
   living_world: {
     label: "\u6D3B\u4E16\u754C\u6F14\u5316",
@@ -103292,6 +104036,7 @@ var TASK_GROUP_MAP = {
   adjudicate: "review",
   extract_user: "extract_user",
   mind: "mind",
+  gear: "gear",
   living_world: "living_world",
   copilot: "copilot",
   plan: "other",
@@ -103816,6 +104561,402 @@ ${original}`;
     }
   }
   return cloned;
+}
+
+// src/hosts/sillytavern/task-tool-channel.ts
+var TOOL_SUBMIT_NAMES = {
+  gear: "submit_gear_updates",
+  mind: "submit_mind_plans"
+};
+var TOOL_GUIDANCE_MARKER = "[TOOL SUBMISSION]";
+var TOOL_UNSUPPORTED_PARAM_RE = /\b(?:tools?|tool_choice|function_call(?:ing)?|functions|function_calling_plain_text)\b/i;
+var TOOL_UNSUPPORTED_REASON_RE = /unsupported|disabled|not\s+(?:support|allow|enable|available|implement)|does\s+not\s+support|unrecognized|unknown\s+(?:field|param|parameter|property|argument)|invalid\s+(?:param|parameter|field|argument|tool)|cannot\s+use|disallowed|extra\s+inputs?\s+are\s+not\s+permitted|\b(?:400|422)\b/i;
+function isPlainObject2(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function isToolSubmitTask(task) {
+  return task === "gear" || task === "mind";
+}
+function buildTaskSubmitTool(task) {
+  if (task === "gear") {
+    return {
+      type: "function",
+      function: {
+        name: TOOL_SUBMIT_NAMES.gear,
+        description: "Submit the structured outfit, worn/held equipment, and carried-item updates observed in this turn.",
+        parameters: {
+          type: "object",
+          properties: {
+            updates: {
+              type: "array",
+              description: "Characters from targets with explicit outfit, equipment, or carried-item facts/changes in this turn. Use [] when nothing changed.",
+              items: {
+                type: "object",
+                properties: {
+                  entity_id: {
+                    type: "string",
+                    description: "Exact entity_id from input targets."
+                  },
+                  outfit: {
+                    type: "string",
+                    description: "Concise summary of current clothing/attire/condition when explicitly stated or changed. Omit if unchanged."
+                  },
+                  equipment: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Current worn armor/gear or held weapons/tools when explicitly stated or changed. Omit if unchanged."
+                  },
+                  carried: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Notable pocket/bag carried items when explicitly stated or changed. Omit if unchanged."
+                  }
+                },
+                required: ["entity_id"]
+              }
+            }
+          },
+          required: ["updates"]
+        }
+      }
+    };
+  }
+  return {
+    type: "function",
+    function: {
+      name: TOOL_SUBMIT_NAMES.mind,
+      description: "Submit the structured character mind plans (reads, wants, move, optional next) for this turn.",
+      parameters: {
+        type: "object",
+        properties: {
+          minds: {
+            type: "array",
+            description: "Mind plans for the characters listed in input people.",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "Exact entity id from input people." },
+                reads: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      what: { type: "string" },
+                      basis: { type: "string" },
+                      sure: { type: "string", enum: ["low", "mid", "high"] },
+                      surface: { type: "string", enum: ["say", "show", "keep"] },
+                      purpose: { type: "string" }
+                    },
+                    required: ["what", "surface"]
+                  }
+                },
+                wants: { type: "string" },
+                move: { type: "string" },
+                next: { type: "string" }
+              },
+              required: ["id", "reads", "wants", "move"]
+            }
+          }
+        },
+        required: ["minds"]
+      }
+    }
+  };
+}
+function buildTaskToolOverrides(task, opts) {
+  const extra = String(opts.extraBody || "").trim();
+  return {
+    temperature: opts.temperature,
+    ...extra ? { custom_include_body: extra } : {},
+    tools: [buildTaskSubmitTool(task)],
+    tool_choice: "auto",
+    function_calling_plain_text: false
+  };
+}
+function applyTaskToolGuidance(task, messages3) {
+  const cloned = messages3.map((m) => ({ ...m }));
+  if (!cloned.length) return cloned;
+  const toolName = TOOL_SUBMIT_NAMES[task];
+  const note2 = `
+${TOOL_GUIDANCE_MARKER} Prefer calling the "${toolName}" tool once to submit the structured JSON result matching SHAPE above. Only if tool calling is unavailable, output that exact single JSON object directly.`;
+  const idx = cloned[0].role === "system" ? 0 : cloned.length - 1;
+  if (!cloned[idx].content.includes(TOOL_GUIDANCE_MARKER)) {
+    cloned[idx].content += note2;
+  }
+  return cloned;
+}
+function profileSupportsNativeTools(context2, profileId) {
+  if (profileId) {
+    try {
+      const profile3 = context2?.ConnectionManagerRequestService?.getProfile?.(profileId);
+      if (!profile3) return false;
+      return profile3.mode !== "tc";
+    } catch {
+      return false;
+    }
+  }
+  return Boolean(
+    context2?.mainApi === "openai" && context2?.generateTaskSenders?.sendOpenAIRequest
+  );
+}
+function serializeToolArgs(rawArgs) {
+  if (rawArgs == null) return null;
+  if (typeof rawArgs === "string") {
+    const trimmed = rawArgs.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (isPlainObject2(parsed)) return JSON.stringify(parsed);
+      if (Array.isArray(parsed)) return JSON.stringify(parsed);
+    } catch {
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed;
+      return null;
+    }
+    return null;
+  }
+  if (isPlainObject2(rawArgs) || Array.isArray(rawArgs)) {
+    return JSON.stringify(rawArgs);
+  }
+  return null;
+}
+function extractBalancedJson(str3) {
+  for (let i = 0; i < str3.length; i++) {
+    if (str3[i] !== "{") continue;
+    let depth = 0;
+    let inStr = false;
+    let esc31 = false;
+    for (let j = i; j < str3.length; j++) {
+      const ch = str3[j];
+      if (inStr) {
+        if (esc31) esc31 = false;
+        else if (ch === "\\") esc31 = true;
+        else if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          const slice = str3.slice(i, j + 1);
+          try {
+            const parsed = JSON.parse(slice);
+            if (isPlainObject2(parsed)) return slice;
+          } catch {
+          }
+          break;
+        }
+      }
+    }
+  }
+  return null;
+}
+function extractTextFromPayload(data) {
+  if (typeof data === "string") return data;
+  if (!isPlainObject2(data)) return "";
+  const choice3 = Array.isArray(data.choices) ? data.choices[0] : void 0;
+  if (isPlainObject2(choice3)) {
+    const msg = choice3.message;
+    if (typeof msg?.content === "string" && msg.content.trim()) return msg.content;
+    if (Array.isArray(msg?.content)) {
+      const joined = msg.content.map((p) => {
+        if (typeof p === "string") return p;
+        if (!isPlainObject2(p)) return "";
+        if (p.type === "thinking" || p.type === "reasoning" || p.type === "tool_use") return "";
+        if (typeof p.text === "string") return p.text;
+        if (isPlainObject2(p.text) && typeof p.text.value === "string") return p.text.value;
+        return "";
+      }).join("");
+      if (joined.trim()) return joined;
+    }
+    if (typeof choice3.text === "string" && choice3.text.trim()) return choice3.text;
+  }
+  if (Array.isArray(data.content)) {
+    const joined = data.content.filter((b) => isPlainObject2(b) && b.type === "text" && typeof b.text === "string").map((b) => b.text).join("");
+    if (joined.trim()) return joined;
+  } else if (typeof data.content === "string" && data.content.trim()) {
+    return data.content;
+  }
+  const parts2 = Array.isArray(data.candidates?.[0]?.content?.parts) ? data.candidates[0].content.parts : [];
+  if (parts2.length) {
+    const joined = parts2.filter((p) => isPlainObject2(p) && typeof p.text === "string" && p.thought !== true).map((p) => p.text).join("");
+    if (joined.trim()) return joined;
+  }
+  if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text;
+  if (Array.isArray(data.output)) {
+    const chunks = [];
+    for (const item3 of data.output) {
+      if (!isPlainObject2(item3) || item3.type !== "message" || !Array.isArray(item3.content)) continue;
+      for (const p of item3.content) {
+        if (isPlainObject2(p) && typeof p.text === "string") chunks.push(p.text);
+      }
+    }
+    const joined = chunks.join("\n").trim();
+    if (joined) return joined;
+  }
+  if (typeof data.results?.[0]?.text === "string" && data.results[0].text.trim()) {
+    return data.results[0].text;
+  }
+  return "";
+}
+function extractTextEncodedToolCall(rawText, expectedName) {
+  if (!rawText) return null;
+  const tagRe = /<(tool_call|function_call|call)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
+  const matches3 = [];
+  for (const m of rawText.matchAll(tagRe)) {
+    const inner = String(m[2] ?? "").trim();
+    if (!inner) continue;
+    const jsonSlice = extractBalancedJson(inner);
+    if (!jsonSlice) continue;
+    try {
+      const parsed = JSON.parse(jsonSlice);
+      if (!isPlainObject2(parsed)) continue;
+      const callName = typeof parsed.name === "string" ? parsed.name : void 0;
+      const unwrapped = parsed.arguments ?? parsed.args ?? parsed.input ?? parsed.parameters ?? parsed;
+      const serialized = serializeToolArgs(unwrapped);
+      if (serialized) matches3.push({ payload: serialized, name: callName });
+    } catch {
+    }
+  }
+  if (!matches3.length) return null;
+  const preferred = matches3.find((m) => m.name === expectedName) ?? matches3[0];
+  return { text: preferred.payload, toolName: preferred.name };
+}
+function pickBestCall(calls2, expectedName) {
+  const ordered = [
+    ...calls2.filter((c) => c.name === expectedName),
+    ...calls2.filter((c) => c.name !== expectedName)
+  ];
+  for (const c of ordered) {
+    const serialized = serializeToolArgs(c.rawArgs);
+    if (serialized) return { text: serialized, name: c.name };
+  }
+  return null;
+}
+function unpackTaskToolResponse(raw2, task) {
+  const expectedName = TOOL_SUBMIT_NAMES[task];
+  let data = raw2;
+  if (typeof raw2 === "string") {
+    const trimmed = raw2.trim();
+    if (!trimmed) return { text: "", source: "empty" };
+    if (trimmed.startsWith("data:") || trimmed.startsWith("event:")) {
+      const parsed = parseResponsePayload(trimmed, "text/event-stream");
+      if (parsed && isPlainObject2(parsed)) data = parsed;
+    } else if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (isPlainObject2(parsed) && (Array.isArray(parsed.choices) || Array.isArray(parsed.candidates) || Array.isArray(parsed.content) || Array.isArray(parsed.output))) {
+          data = parsed;
+        }
+      } catch {
+      }
+    }
+  }
+  if (isPlainObject2(data)) {
+    const openAiCalls = [];
+    const msg = data.choices?.[0]?.message;
+    if (Array.isArray(msg?.tool_calls)) {
+      for (const tc of msg.tool_calls) {
+        if (!isPlainObject2(tc)) continue;
+        const name4 = typeof tc.function?.name === "string" ? tc.function.name : typeof tc.name === "string" ? tc.name : "";
+        const rawArgs = tc.function?.arguments ?? tc.arguments ?? tc.input;
+        openAiCalls.push({ name: name4, rawArgs });
+      }
+    }
+    if (isPlainObject2(msg?.function_call)) {
+      openAiCalls.push({
+        name: typeof msg.function_call.name === "string" ? msg.function_call.name : "",
+        rawArgs: msg.function_call.arguments
+      });
+    }
+    if (Array.isArray(data.output)) {
+      for (const item3 of data.output) {
+        if (!isPlainObject2(item3) || item3.type !== "function_call") continue;
+        openAiCalls.push({
+          name: typeof item3.name === "string" ? item3.name : "",
+          rawArgs: item3.arguments
+        });
+      }
+    }
+    if (openAiCalls.length) {
+      const picked = pickBestCall(openAiCalls, expectedName);
+      if (picked) {
+        return { text: picked.text, source: "openai_tool_calls", toolName: picked.name };
+      }
+    }
+    if (Array.isArray(data.content)) {
+      const claudeCalls = [];
+      for (const block of data.content) {
+        if (!isPlainObject2(block) || block.type !== "tool_use") continue;
+        claudeCalls.push({
+          name: typeof block.name === "string" ? block.name : "",
+          rawArgs: block.input
+        });
+      }
+      if (claudeCalls.length) {
+        const picked = pickBestCall(claudeCalls, expectedName);
+        if (picked) {
+          return { text: picked.text, source: "anthropic_tool_use", toolName: picked.name };
+        }
+      }
+    }
+    const geminiParts = Array.isArray(data.candidates?.[0]?.content?.parts) ? data.candidates[0].content.parts : [];
+    if (geminiParts.length) {
+      const geminiCalls = [];
+      for (const part of geminiParts) {
+        if (!isPlainObject2(part) || !isPlainObject2(part.functionCall)) continue;
+        geminiCalls.push({
+          name: typeof part.functionCall.name === "string" ? part.functionCall.name : "",
+          rawArgs: part.functionCall.args
+        });
+      }
+      if (geminiCalls.length) {
+        const picked = pickBestCall(geminiCalls, expectedName);
+        if (picked) {
+          return { text: picked.text, source: "gemini_function_call", toolName: picked.name };
+        }
+      }
+    }
+  }
+  const visible = extractTextFromPayload(data);
+  if (visible) {
+    const textTool = extractTextEncodedToolCall(visible, expectedName);
+    if (textTool) {
+      return { text: textTool.text, source: "text_tool_call", toolName: textTool.toolName };
+    }
+    const clean3 = stripInlineThinking(visible).text.trim();
+    if (clean3) {
+      return { text: clean3, source: "plain_text" };
+    }
+  }
+  return { text: "", source: "empty" };
+}
+function extractProviderErrorMessage(data) {
+  if (!isPlainObject2(data)) return null;
+  if (!data.error) return null;
+  if (typeof data.error === "string") return data.error.trim() || "provider error";
+  if (isPlainObject2(data.error)) {
+    const parts2 = [data.error.code, data.error.type, data.error.message].filter((x) => x !== void 0 && x !== null && String(x).trim() !== "").map((x) => String(x).trim());
+    return parts2.join(" ") || "provider error";
+  }
+  return String(data.error);
+}
+function isToolParamUnsupportedError(err) {
+  const parts2 = [];
+  if (typeof err === "string") {
+    parts2.push(err);
+  } else if (err && typeof err === "object") {
+    const e = err;
+    if (typeof e.message === "string") parts2.push(e.message);
+    if (typeof e.cause?.message === "string") parts2.push(e.cause.message);
+    if (typeof e.error === "string") parts2.push(e.error);
+    if (typeof e.error?.message === "string") parts2.push(e.error.message);
+    if (typeof e.status === "number") parts2.push(String(e.status));
+    if (typeof e.code === "string" || typeof e.code === "number") parts2.push(String(e.code));
+  }
+  const combined = parts2.join(" ");
+  if (!combined) return false;
+  return TOOL_UNSUPPORTED_PARAM_RE.test(combined) && TOOL_UNSUPPORTED_REASON_RE.test(combined);
 }
 
 // src/hosts/sillytavern/living-impulse.ts
@@ -104865,6 +106006,11 @@ var StModel = class {
   taskBackupExtraBody = () => "";
   /** Connection profile for 角色盘算 (the mind task; '' = the analysis connection). Its own preset's body parameters. */
   mindProfileId = () => "";
+  /** Connection profile for 装束与随身物追踪 (the gear task; '' = the analysis connection), plus optional extra body. */
+  gearProfileId = () => "";
+  gearExtraBody = () => "";
+  /** Enable one-shot structured submission tool calling for sensitive background tasks (`gear`, `mind`). */
+  taskToolSubmit = () => true;
   copilotProfileId = () => "";
   /** Optional custom pre-prompt injected into background tasks (never applied to story drafts). */
   taskPrePrompt;
@@ -104930,6 +106076,8 @@ var StModel = class {
       if (!payload2) return null;
       return unpackJsonTaskReply(payload2, keepKeys ? { keepKeys } : void 0);
     };
+    const canToolSubmit = this.taskToolSubmit() !== false && isToolSubmitTask(task);
+    const prevRawMsgs = gen.raw ? gen.raw.messages : null;
     try {
       if (profileId) {
         const svc = c.ConnectionManagerRequestService;
@@ -104940,8 +106088,9 @@ var StModel = class {
         } catch {
           throw new Error("the connection profile chosen for \u4E16\u754C\u7EC7\u673A analysis no longer exists; pick another one in the \u4E16\u754C\u7EC7\u673A settings");
         }
-        try {
-          const extra = extraBody.trim();
+        const extra = extraBody.trim();
+        const sendPlainProfile = async () => {
+          if (gen.raw && prevRawMsgs) gen.raw.messages = prevRawMsgs;
           const res = await svc.sendRequest(profileId, msgs, budget, { stream: false, signal: signal || null, extractData: true, includePreset: true }, { temperature: this.taskTemperature(), ...extra ? { custom_include_body: extra } : {} });
           const out = String(res?.content ?? "").trim();
           if (stripInlineThinking(out).text.trim()) return out;
@@ -104949,6 +106098,34 @@ var StModel = class {
           if (recovered !== null) return recovered;
           if (out) return out;
           throw new Error("No message generated");
+        };
+        try {
+          if (canToolSubmit && isToolSubmitTask(task) && profileSupportsNativeTools(c, profileId)) {
+            const toolMsgs = applyTaskToolGuidance(task, msgs);
+            if (gen.raw) gen.raw.messages = toolMsgs.map((m) => ({ ...m }));
+            const overrides = buildTaskToolOverrides(task, { temperature: this.taskTemperature(), extraBody: extra });
+            try {
+              const rawRes = await svc.sendRequest(profileId, toolMsgs, budget, { stream: false, signal: signal || null, extractData: false, includePreset: true }, overrides);
+              const payloadErr = extractProviderErrorMessage(rawRes);
+              if (payloadErr) {
+                if (!signal?.aborted && isToolParamUnsupportedError(payloadErr)) {
+                  return await sendPlainProfile();
+                }
+                throw new Error(payloadErr);
+              }
+              const unpacked = unpackTaskToolResponse(rawRes, task);
+              if (unpacked.text) return unpacked.text;
+              const recovered = await recoverFromCaptured();
+              if (recovered !== null) return recovered;
+              throw new Error("No message generated");
+            } catch (toolErr) {
+              if (!signal?.aborted && isToolParamUnsupportedError(toolErr)) {
+                return await sendPlainProfile();
+              }
+              throw toolErr;
+            }
+          }
+          return await sendPlainProfile();
         } catch (e) {
           if (!signal?.aborted && isEmptyContentError(e) && capturedPayload) {
             const recovered = await recoverFromCaptured();
@@ -104959,6 +106136,42 @@ var StModel = class {
           throw new Error(`analysis profile "${profile3?.name || profileId}": ${err.cause?.message || err.message}`);
         }
       }
+      if (canToolSubmit && isToolSubmitTask(task) && profileSupportsNativeTools(c, "")) {
+        const toolMsgs = applyTaskToolGuidance(task, msgs);
+        if (gen.raw) gen.raw.messages = toolMsgs.map((m) => ({ ...m }));
+        try {
+          const rawRes = await c.generateTaskSenders.sendOpenAIRequest("quiet", toolMsgs, signal, {
+            responseLength: budget,
+            requestScope: "extension_internal",
+            replaceTools: true,
+            tools: [buildTaskSubmitTool(task)],
+            allowStreamingForQuiet: false,
+            functionCallMode: "native"
+          });
+          const payloadErr = extractProviderErrorMessage(rawRes);
+          if (payloadErr) {
+            if (!signal?.aborted && isToolParamUnsupportedError(payloadErr)) {
+            } else {
+              throw new Error(payloadErr);
+            }
+          } else {
+            const unpacked = unpackTaskToolResponse(rawRes, task);
+            if (unpacked.text) return unpacked.text;
+            const recovered = await recoverFromCaptured();
+            if (recovered !== null) return recovered;
+            throw new Error("No message generated");
+          }
+        } catch (toolErr) {
+          if (signal?.aborted || !isToolParamUnsupportedError(toolErr)) {
+            if (!signal?.aborted && isEmptyContentError(toolErr) && capturedPayload) {
+              const recovered = await recoverFromCaptured();
+              if (recovered !== null) return recovered;
+            }
+            throw toolErr;
+          }
+        }
+      }
+      if (gen.raw && prevRawMsgs) gen.raw.messages = prevRawMsgs;
       const cs = c.chatCompletionSettings;
       const savedTemp = cs?.temp_openai;
       if (cs && savedTemp !== void 0) cs.temp_openai = Math.min(Number(savedTemp), this.taskTemperature());
@@ -104978,6 +106191,7 @@ var StModel = class {
         if (cs && savedTemp !== void 0) cs.temp_openai = savedTemp;
       }
     } finally {
+      if (gen.raw && prevRawMsgs) gen.raw.messages = prevRawMsgs;
       stopObserve();
     }
   }
@@ -105010,13 +106224,15 @@ var StModel = class {
       opts.signal?.addEventListener("abort", stopRaw, { once: true });
       try {
         let budget = opts.maxTokens || 4096;
+        const own2 = task === "mind" ? this.mindProfileId() : task === "gear" ? this.gearProfileId() : task === "copilot" ? this.copilotProfileId() : "";
+        const ownExtra = task === "gear" ? this.gearExtraBody() : "";
+        const effectiveMainId = own2 || this.taskProfileId();
         const backupId = this.taskBackupProfileId();
-        const hasBackup = !!backupId && backupId !== this.taskProfileId();
+        const hasBackup = !!backupId && backupId !== effectiveMainId;
         let why;
         for (let attempt = 1; ; attempt++) {
           try {
-            const own2 = task === "mind" ? this.mindProfileId() : task === "copilot" ? this.copilotProfileId() : "";
-            const out = own2 ? await this.complete(msgs, budget, opts.signal, own2, "", task) : await this.complete(msgs, budget, opts.signal, void 0, void 0, task);
+            const out = own2 ? await this.complete(msgs, budget, opts.signal, own2, ownExtra, task) : await this.complete(msgs, budget, opts.signal, void 0, void 0, task);
             if (!hasBackup || !looksRefused(out)) return out;
             why = `refused: "${out.replace(/\s+/g, " ").slice(0, 120)}"`;
             break;
@@ -105982,6 +107198,9 @@ var ST_DEFAULTS = {
   taskBackupExtraBody: "",
   ignoreFirstMessage: false,
   mindProfileId: "",
+  gearProfileId: "",
+  gearExtraBody: "",
+  taskToolSubmit: true,
   copilotProfileId: "",
   showBarWhenUnbound: false,
   livingMode: LIVING_MODE_DEFAULT,
@@ -123198,6 +124417,11 @@ function remember(key2, value) {
   } catch {
   }
 }
+var MOUSE_DRAG_THRESHOLD_PX = 5;
+var TOUCH_DRAG_THRESHOLD_PX = 12;
+function dragThresholdForPointer(pointerType) {
+  return pointerType === "touch" || pointerType === "pen" ? TOUCH_DRAG_THRESHOLD_PX : MOUSE_DRAG_THRESHOLD_PX;
+}
 function floatingPosition(root) {
   const vp = window.visualViewport;
   const positions = /* @__PURE__ */ new Map();
@@ -123210,6 +124434,7 @@ function floatingPosition(root) {
   }
   let drag;
   let swallow = false;
+  let swallowTimer;
   let left = 0, top = 0, dx = 0, dy = 0;
   function place(x, y) {
     root.style.left = left + limit(x, dx) + "px";
@@ -123219,13 +124444,18 @@ function floatingPosition(root) {
     if (!drag) return;
     if (drag.moved) {
       swallow = true;
+      if (swallowTimer) clearTimeout(swallowTimer);
+      swallowTimer = setTimeout(() => {
+        swallow = false;
+        swallowTimer = void 0;
+      }, 400);
       const name4 = drag.mode;
       try {
         localStorage.setItem(prefix2 + "pos." + name4, JSON.stringify(positions.get(name4)));
       } catch {
       }
     }
-    if (root.hasPointerCapture(drag.id)) root.releasePointerCapture(drag.id);
+    if (root.hasPointerCapture?.(drag.id)) root.releasePointerCapture?.(drag.id);
     drag = void 0;
     delete root.dataset.dragging;
   }
@@ -123238,11 +124468,18 @@ function floatingPosition(root) {
     if (drag && drag.mode !== mode) end();
     const css = getComputedStyle(root);
     const inset = (side2) => Math.max(8, parseFloat(css.getPropertyValue("--co-safe-" + side2)) || 0);
+    const vpWidth = vp?.width ?? document.documentElement.clientWidth;
+    const vpHeight = vp?.height ?? innerHeight;
+    const topBar = Math.max(0, parseFloat(css.getPropertyValue("--topBarBlockSize")) || 42);
+    const narrow = vpWidth < 1024;
+    const sendFormH = narrow && mode === "tab" ? document.getElementById("send_form")?.getBoundingClientRect?.().height || 0 : 0;
+    const safeTop = mode === "tab" && narrow ? Math.max(inset("top"), topBar + 8) : inset("top");
+    const safeBottom = mode === "tab" && narrow ? Math.max(inset("bottom"), sendFormH > 0 ? Math.min(Math.ceil(sendFormH) + 12, Math.floor(vpHeight * 0.35)) : 12) : inset("bottom");
     left = (vp?.offsetLeft ?? 0) + inset("left");
-    top = (vp?.offsetTop ?? 0) + inset("top");
-    const w = Math.max(1, (vp?.width ?? document.documentElement.clientWidth) - inset("left") - inset("right"));
-    const h = Math.max(1, (vp?.height ?? innerHeight) - inset("top") - inset("bottom"));
-    const first = mode === "dock" ? Math.max(0, (parseFloat(css.getPropertyValue("--topBarBlockSize")) || 42) + 8) : 0;
+    top = (vp?.offsetTop ?? 0) + safeTop;
+    const w = Math.max(1, vpWidth - inset("left") - inset("right"));
+    const h = Math.max(56, vpHeight - safeTop - safeBottom);
+    const first = mode === "dock" ? Math.max(0, topBar + 8) : 0;
     const maxHeight = mode === "float" ? Math.min(h, Math.max(190, h * 0.78)) : Math.min(h, Math.max(140, h - first - 12));
     root.style.maxHeight = maxHeight + "px";
     root.style.maxWidth = w + "px";
@@ -123258,18 +124495,22 @@ function floatingPosition(root) {
   root.addEventListener("pointerdown", (e) => {
     if (drag || !e.isPrimary || e.button !== 0) return;
     swallow = false;
+    if (swallowTimer) {
+      clearTimeout(swallowTimer);
+      swallowTimer = void 0;
+    }
     const target = e.target;
     if (!target.closest(".co-tab") && (!target.closest(".co-head") || target.closest("button"))) return;
     const r = root.getBoundingClientRect();
-    drag = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, origin: { x: r.left - left, y: r.top - top }, mode: root.dataset.mode, moved: false };
+    drag = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, origin: { x: r.left - left, y: r.top - top }, mode: root.dataset.mode, moved: false, threshold: dragThresholdForPointer(e.pointerType) };
   });
   function move(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const tx = e.clientX - drag.start.x, ty = e.clientY - drag.start.y;
     if (!drag.moved) {
-      if (Math.hypot(tx, ty) < 5) return;
+      if (Math.hypot(tx, ty) < drag.threshold) return;
       drag.moved = true;
-      root.setPointerCapture(e.pointerId);
+      root.setPointerCapture?.(e.pointerId);
       root.dataset.dragging = "yes";
     }
     const x = limit(drag.origin.x + tx, dx), y = limit(drag.origin.y + ty, dy);
@@ -123284,6 +124525,10 @@ function floatingPosition(root) {
       e.preventDefault();
       e.stopImmediatePropagation();
       swallow = false;
+      if (swallowTimer) {
+        clearTimeout(swallowTimer);
+        swallowTimer = void 0;
+      }
     }
   }, true);
   root.addEventListener("lostpointercapture", (e) => {
@@ -123307,6 +124552,10 @@ function floatingPosition(root) {
     fit();
   }, destroy() {
     end();
+    if (swallowTimer) {
+      clearTimeout(swallowTimer);
+      swallowTimer = void 0;
+    }
     size2.disconnect();
     vp?.removeEventListener("resize", fit);
     vp?.removeEventListener("scroll", fit);
@@ -123321,6 +124570,8 @@ function floatingPosition(root) {
 var OFFSCREEN_INITIAL_LIMIT = 24;
 var CLOTHING_OR_GEAR_RE = /(?:衣|服|裙|裤|鞋|靴|帽|外套|大衣|披风|斗篷|礼服|制服|校服|铠|甲|盔|袍|衫|袜|手套|围巾|腰带|眼镜|发饰|项链|戒指|耳环|腕表|手链|面具|饰品|装备|武器|佩剑|长剑|短刀|匕首|法杖|魔杖|手枪|步枪|护符|盾|outfit|cloth(?:es|ing)?|attire|dress|coat|jacket|shirt|blouse|pants|trousers|skirt|shoes|boots|hat|cap|cloak|cape|robe|uniform|armor|armour|helmet|gloves|scarf|belt|glasses|ring|necklace|earring|watch|mask|weapon|sword|dagger|staff|gun|shield|worn|equip)/i;
 var OUTFIT_FACT_PREDICATE_RE = /^(?:outfit|clothing|clothes|attire|wear|wearing|appearance|dress|costume|apparel|garment|服装|着装|衣着|穿搭|外貌|装扮|服饰|穿着)$/i;
+var EQUIPMENT_FACT_PREDICATE_RE = /^(?:equipment|equip|gear|weapon|weapons|armor|armour|equipped|装备|武器|佩饰|武装|手持装备)$/i;
+var CARRIED_FACT_PREDICATE_RE = /^(?:carried|carry|carrying|belongings|pocket|pockets|pouch|inventory|随身|随身物|随身物品|携带|携带物|背包)$/i;
 var STATUS_FACT_PREDICATE_RE = /^(?:status|condition|state|health|injury|mood|状态|伤势|处境|状况|健康|情绪|心境)$/i;
 var NEUTRAL_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
 function formatMoney(cents) {
@@ -123333,6 +124584,75 @@ function formatFactValue2(v) {
   if (typeof v === "number" || typeof v === "boolean") return String(v);
   if (Array.isArray(v)) return v.map(formatFactValue2).filter(Boolean).join("\u3001");
   return "";
+}
+function splitFactEntries(v, splitDelim = false) {
+  if (v === null || v === void 0) return [];
+  if (Array.isArray(v)) {
+    return v.flatMap((x) => splitFactEntries(x, false)).filter(Boolean);
+  }
+  if (typeof v === "string") {
+    const clean3 = v.replace(/\s+/g, " ").trim();
+    if (!clean3) return [];
+    if (!splitDelim) return [clean3];
+    return clean3.split(/[、，,;；\n]+/).map((s) => s.trim()).filter(Boolean);
+  }
+  if (typeof v === "number" || typeof v === "boolean") return [String(v)];
+  return [];
+}
+function normalizeGearDedupKey(s) {
+  return s.toLowerCase().replace(/[\s·\-—_()（）[\]【】「」『』,，、;；.:：]/g, "");
+}
+function isDuplicateOfExisting(candidate2, existingKeys) {
+  const key2 = normalizeGearDedupKey(candidate2);
+  if (!key2) return true;
+  return existingKeys.has(key2);
+}
+function collectVisibleFactValues(snap, replayState, index, entityId, predicates, nowTick, spoilers, player, splitDelim) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const push = (txt) => {
+    const clean3 = txt.replace(/\s+/g, " ").trim();
+    const key2 = normalizeGearDedupKey(clean3);
+    if (clean3 && key2 && !seen.has(key2)) {
+      seen.add(key2);
+      out.push(clean3);
+    }
+  };
+  for (const f of snap?.facts || []) {
+    if (predicates.test(f.predicate)) {
+      for (const item3 of splitFactEntries(f.value, splitDelim)) push(item3);
+    }
+  }
+  if (out.length) return out;
+  const factsMap = replayState?.facts;
+  if (!factsMap || typeof factsMap.entries !== "function") return out;
+  const prefix3 = `${entityId}|`;
+  const matched = [];
+  for (const [k, list2] of factsMap.entries()) {
+    if (!k.startsWith(prefix3) || !Array.isArray(list2) || !list2.length) continue;
+    const pred = k.slice(prefix3.length);
+    if (!predicates.test(pred)) continue;
+    for (let i = list2.length - 1; i >= 0; i--) {
+      const f = list2[i];
+      if (!f || f.op === "unset") break;
+      const tTick = typeof f.validFrom === "number" ? f.validFrom : typeof f.tick === "number" ? f.tick : 0;
+      if (tTick > nowTick && !spoilers) continue;
+      const endTick = typeof f.endsAt === "number" ? f.endsAt : typeof f.end === "number" ? f.end : void 0;
+      if (endTick !== void 0 && endTick <= nowTick) continue;
+      if (!spoilers && f.recordId) {
+        const rec = replayState.recordById?.get?.(f.recordId);
+        if (rec && !playerVisible(index, rec.visibility, player)) continue;
+      }
+      const entries = splitFactEntries(f.value, splitDelim);
+      if (entries.length) matched.push({ tick: tTick, entries });
+      break;
+    }
+  }
+  matched.sort((a, b) => b.tick - a.tick);
+  for (const m of matched) {
+    for (const item3 of m.entries) push(item3);
+  }
+  return out;
 }
 function compactText(s, maxLen = 22) {
   const clean3 = String(s ?? "").replace(/\s+/g, " ").trim();
@@ -123816,23 +125136,28 @@ function buildCharacterPeekData(opts) {
   }
   wornAndEquipped.sort((a, b) => Number(Boolean(b.badge && b.badge !== "\u7A7F\u6234")) - Number(Boolean(a.badge && a.badge !== "\u7A7F\u6234")) || a.name.localeCompare(b.name, "zh-Hans-CN"));
   carriedItems.sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"));
+  const wornKeys = new Set(wornAndEquipped.map((x) => normalizeGearDedupKey(x.name)).filter(Boolean));
   const outfitNotes = [];
-  const seenOutfit = /* @__PURE__ */ new Set();
-  const pushOutfit = (txt) => {
-    const clean3 = txt.replace(/\s+/g, " ").trim();
-    if (clean3 && !seenOutfit.has(clean3)) {
-      seenOutfit.add(clean3);
-      outfitNotes.push(clean3);
-    }
-  };
-  for (const f of snap?.facts || []) {
-    if (OUTFIT_FACT_PREDICATE_RE.test(f.predicate)) {
-      pushOutfit(formatFactValue2(f.value));
+  for (const note2 of collectVisibleFactValues(snap, replay2?.state, index, entityId, OUTFIT_FACT_PREDICATE_RE, nowTick, spoilers, player, false)) {
+    if (!isDuplicateOfExisting(note2, wornKeys)) {
+      wornKeys.add(normalizeGearDedupKey(note2));
+      outfitNotes.push(note2);
     }
   }
-  if (!outfitNotes.length) {
-    const extraOutfit = latestVisibleFact(replay2?.state, index, entityId, OUTFIT_FACT_PREDICATE_RE, nowTick, spoilers, player);
-    if (extraOutfit) pushOutfit(extraOutfit);
+  const equipmentNotes = [];
+  for (const item3 of collectVisibleFactValues(snap, replay2?.state, index, entityId, EQUIPMENT_FACT_PREDICATE_RE, nowTick, spoilers, player, true)) {
+    if (!isDuplicateOfExisting(item3, wornKeys)) {
+      wornKeys.add(normalizeGearDedupKey(item3));
+      equipmentNotes.push(item3);
+    }
+  }
+  const carriedKeys = new Set(carriedItems.map((x) => normalizeGearDedupKey(x.name)).filter(Boolean));
+  const carriedNotes = [];
+  for (const item3 of collectVisibleFactValues(snap, replay2?.state, index, entityId, CARRIED_FACT_PREDICATE_RE, nowTick, spoilers, player, true)) {
+    if (!isDuplicateOfExisting(item3, carriedKeys) && !isDuplicateOfExisting(item3, wornKeys)) {
+      carriedKeys.add(normalizeGearDedupKey(item3));
+      carriedNotes.push(item3);
+    }
   }
   const wallets = fullAssets.accounts.filter((a) => holdingMatchesEntity(index, a.owner, entityId)).map((a) => ({
     name: a.name,
@@ -123918,13 +125243,95 @@ function buildCharacterPeekData(opts) {
     statusSummary,
     wornAndEquipped,
     outfitNotes,
+    equipmentNotes,
     carriedItems,
+    carriedNotes,
     wallets,
     relationToPlayer,
     publicUpdate,
     innerThoughts,
     hasInnerThoughts
   };
+}
+function buildPlayerGearSummary(opts) {
+  const empty3 = { outfit: [], equipment: [], carried: [], hasAny: false };
+  if (!opts.playerId) return empty3;
+  const entityId = normalizePersonId(opts.index, opts.playerId);
+  if (!entityId) return empty3;
+  const snap = readEntitySnapshotSafe(opts.engine, entityId, opts.nowTick, opts.spoilers);
+  const outfit = collectVisibleFactValues(
+    snap,
+    opts.replay?.state,
+    opts.index,
+    entityId,
+    OUTFIT_FACT_PREDICATE_RE,
+    opts.nowTick,
+    opts.spoilers,
+    opts.playerId,
+    false
+  );
+  const outfitKeys = new Set(outfit.map(normalizeGearDedupKey).filter(Boolean));
+  const equipment = [];
+  const equipKeys = new Set(outfitKeys);
+  const pushEquip = (name4) => {
+    const clean3 = name4.replace(/\s+/g, " ").trim();
+    if (clean3 && !isDuplicateOfExisting(clean3, equipKeys)) {
+      equipKeys.add(normalizeGearDedupKey(clean3));
+      equipment.push(clean3);
+    }
+  };
+  for (const it of opts.bagItems || []) {
+    if (it.slot?.trim() || CLOTHING_OR_GEAR_RE.test(it.name || "")) {
+      pushEquip(it.slot?.trim() ? `${it.name}\uFF08${it.slot.trim()}\uFF09` : it.name);
+      const bare = normalizeGearDedupKey(it.name || "");
+      if (bare) equipKeys.add(bare);
+    }
+  }
+  for (const eq of collectVisibleFactValues(
+    snap,
+    opts.replay?.state,
+    opts.index,
+    entityId,
+    EQUIPMENT_FACT_PREDICATE_RE,
+    opts.nowTick,
+    opts.spoilers,
+    opts.playerId,
+    true
+  )) {
+    pushEquip(eq);
+  }
+  const carried2 = [];
+  const carriedKeys = new Set(equipKeys);
+  const bagCarriedBare = /* @__PURE__ */ new Set();
+  for (const it of opts.bagItems || []) {
+    if (!it.slot?.trim() && !CLOTHING_OR_GEAR_RE.test(it.name || "")) {
+      const bare = normalizeGearDedupKey(it.name || "");
+      if (bare) bagCarriedBare.add(bare);
+    }
+  }
+  const pushCarried = (name4) => {
+    const clean3 = name4.replace(/\s+/g, " ").trim();
+    const key2 = normalizeGearDedupKey(clean3);
+    if (clean3 && key2 && !carriedKeys.has(key2) && !bagCarriedBare.has(key2)) {
+      carriedKeys.add(key2);
+      carried2.push(clean3);
+    }
+  };
+  for (const item3 of collectVisibleFactValues(
+    snap,
+    opts.replay?.state,
+    opts.index,
+    entityId,
+    CARRIED_FACT_PREDICATE_RE,
+    opts.nowTick,
+    opts.spoilers,
+    opts.playerId,
+    true
+  )) {
+    pushCarried(item3);
+  }
+  const hasAny = outfit.length > 0 || equipment.length > 0 || carried2.length > 0;
+  return { outfit, equipment, carried: carried2, hasAny };
 }
 
 // src/hosts/sillytavern/overview.ts
@@ -124025,6 +125432,15 @@ function snapshot2(engine2, bridge, spoilers = false) {
   const nextRank = order && prog && prog.at < order.ids.length ? prog.at + 1 : void 0;
   const nextId2 = nextRank ? order.ids[nextRank - 1] : void 0;
   const nextTitle = nextId2 ? c.originalLine?.find((r) => r.id === nextId2)?.title : void 0;
+  const playerGear = buildPlayerGearSummary({
+    engine: engine2,
+    replay: replay2,
+    index,
+    playerId: player,
+    nowTick: now,
+    spoilers,
+    bagItems: bag
+  });
   return {
     date: date3,
     time: (now === clock.lo && clock.hi !== clock.lo ? "\u7EA6 " : "") + time,
@@ -124042,6 +125458,7 @@ function snapshot2(engine2, bridge, spoilers = false) {
     replay: replay2,
     index,
     bag,
+    playerGear,
     wallets: assets.accounts.filter((a) => a.owner === player),
     holds,
     debts: debts2,
@@ -124082,7 +125499,14 @@ function renderCharacterPeekHtml(peek, opts) {
         <em class="co-peek-tag">\u7740\u88C5</em>
       </div>
     </li>`).join("");
-  const hasWorn = Boolean(wornRows || outfitRows);
+  const equipFactRows = (peek.equipmentNotes || []).map((note2) => `
+    <li class="co-peek-item co-peek-equip-note">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc16(note2)}</span>
+        <em class="co-peek-tag is-equip">\u88C5\u5907</em>
+      </div>
+    </li>`).join("");
+  const hasWorn = Boolean(wornRows || outfitRows || equipFactRows);
   const carriedRows = peek.carriedItems.map((it) => `
     <li class="co-peek-item">
       <div class="co-peek-item-top">
@@ -124091,12 +125515,19 @@ function renderCharacterPeekHtml(peek, opts) {
       </div>
       ${it.detail ? `<div class="co-peek-item-meta">${esc16(it.detail)}</div>` : ""}
     </li>`).join("");
+  const carriedFactRows = (peek.carriedNotes || []).map((note2) => `
+    <li class="co-peek-item co-peek-carried-note">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc16(note2)}</span>
+        <em class="co-peek-tag is-carried">\u968F\u8EAB</em>
+      </div>
+    </li>`).join("");
   const walletRows = peek.wallets.map((w) => `
     <div class="co-peek-wallet">
       <span>${esc16(w.name)}</span>
       <strong>${esc16(w.amount)}${w.currency ? ` <small>${esc16(w.currency)}</small>` : ""}</strong>
     </div>`).join("");
-  const hasCarried = Boolean(carriedRows || walletRows);
+  const hasCarried = Boolean(carriedRows || carriedFactRows || walletRows);
   const rel = peek.relationToPlayer;
   const relHtml = rel ? `
     <div class="co-peek-rel">
@@ -124148,6 +125579,7 @@ function renderCharacterPeekHtml(peek, opts) {
         <strong data-peek-name>${esc16(peek.name)}</strong>
         <span class="co-peek-badge" data-present="${peek.present ? "1" : "0"}" data-presence="${esc16(peek.presenceStatus)}">${esc16(presenceBadgeText(peek.presenceStatus))}</span>
       </div>
+      <button type="button" class="co-peek-min" data-peek-minimize aria-label="\u6536\u8D77\u901F\u89C8\u6D6E\u7A97" title="\u4E00\u952E\u7F29\u56DE\u901F\u89C8\u5C0F\u7A97">${symbol("minimize")}<span>\u6536\u8D77</span></button>
       <button type="button" class="co-peek-x" data-peek-close aria-label="\u5173\u95ED\u89D2\u8272\u6863\u6848\u5361" title="\u5173\u95ED">${symbol("close")}</button>
     </div>
     <div class="co-peek-body">
@@ -124161,9 +125593,9 @@ function renderCharacterPeekHtml(peek, opts) {
       <div class="co-peek-sec">
         <div class="co-peek-sec-title">${symbol("assets")}\u670D\u88C5\u4E0E\u968F\u8EAB\u7269\u54C1</div>
         <div class="co-peek-subhead">\u7740\u88C5\u4E0E\u88C5\u5907</div>
-        ${hasWorn ? `<ul class="co-peek-list" data-peek-worn>${wornRows}${outfitRows}</ul>` : '<div class="co-peek-empty" data-peek-worn-empty>\u6682\u65E0\u8BB0\u5F55</div>'}
+        ${hasWorn ? `<ul class="co-peek-list" data-peek-worn>${wornRows}${outfitRows}${equipFactRows}</ul>` : '<div class="co-peek-empty" data-peek-worn-empty>\u6682\u65E0\u8BB0\u5F55</div>'}
         <div class="co-peek-subhead">\u968F\u8EAB\u7269\u54C1 / \u6301\u6709\u8D27\u5E01</div>
-        ${hasCarried ? `${carriedRows ? `<ul class="co-peek-list" data-peek-carried>${carriedRows}</ul>` : ""}${walletRows ? `<div class="co-peek-wallets" data-peek-wallets>${walletRows}</div>` : ""}` : '<div class="co-peek-empty" data-peek-carried-empty>\u6682\u65E0\u8BB0\u5F55</div>'}
+        ${hasCarried ? `${carriedRows || carriedFactRows ? `<ul class="co-peek-list" data-peek-carried>${carriedRows}${carriedFactRows}</ul>` : ""}${walletRows ? `<div class="co-peek-wallets" data-peek-wallets>${walletRows}</div>` : ""}` : '<div class="co-peek-empty" data-peek-carried-empty>\u6682\u65E0\u8BB0\u5F55</div>'}
       </div>
       <div class="co-peek-sec">
         <div class="co-peek-sec-title">${symbol("people")}\u5BF9\u4F60\u7684\u770B\u6CD5\u4E0E\u5FC3\u91CC\u8BDD</div>
@@ -124190,7 +125622,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     <button type="button" class="co-tab" data-open aria-label="\u5C55\u5F00\u672C\u5C40\u901F\u89C8" title="\u70B9\u51FB\u5C55\u5F00\uFF0C\u62D6\u52A8\u53EF\u79FB\u52A8">${symbol("overview")}\u901F\u89C8</button>
     <div class="co-head"><b title="\u62D6\u52A8\u6807\u9898\u680F\u79FB\u52A8">${symbol("grip")}\u672C\u5C40\u901F\u89C8</b>
       <button type="button" data-reset aria-label="\u590D\u4F4D\u60AC\u6D6E\u7A97" title="\u6062\u590D\u9ED8\u8BA4\u4F4D\u7F6E">${symbol("refresh")}</button>
-      <button type="button" data-hide aria-label="\u6536\u8D77\u672C\u5C40\u901F\u89C8" title="\u6536\u6210\u5C0F\u7A97">${symbol("minimize")}</button>
+      <button type="button" data-hide aria-label="\u6536\u8D77\u672C\u5C40\u901F\u89C8" title="\u6536\u6210\u5C0F\u7A97">${symbol("minimize")}<span class="co-hide-lbl">\u6536\u8D77</span></button>
       <button type="button" data-off aria-label="\u5173\u95ED\u60AC\u6D6E\u7A97" title="\u5B8C\u5168\u9690\u85CF\uFF0C\u53EF\u4ECE\u300C\u4E16\u754C\u7EC7\u673A\u300D\u91CD\u65B0\u5F00\u542F">${symbol("close")}</button></div>
     <div class="co-scroll">
       <section class="co-clock" role="button" tabindex="0" data-clock-jump title="\u70B9\u51FB\u6253\u5F00\u4E16\u754C\u7EBF">
@@ -124226,7 +125658,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       <section data-holds hidden><button type="button" class="co-link" data-holds-jump>${symbol("clock")}\u5F85\u6536 / \u6682\u6263<small data-holds-count></small>${symbol("arrow")}</button>
         <div class="co-holds"></div></section>
       <section><button type="button" class="co-link" data-assets>${symbol("assets")}\u73A9\u5BB6\u80CC\u5305<small>\u672C\u5C40\u8D44\u4EA7</small>${symbol("arrow")}</button>
-        <div class="co-owner"></div><div class="co-bag"></div></section>
+        <div class="co-owner"></div><div class="co-player-gear" data-player-gear hidden></div><div class="co-bag"></div></section>
     </div>
     <div class="co-peek" data-peek hidden role="region" aria-label="\u89D2\u8272\u901F\u89C8\u6863\u6848"></div>`;
   const el = (sel) => root.querySelector(sel);
@@ -124438,6 +125870,21 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     el(".co-holds").innerHTML = activeHolds.length ? activeHolds.slice(0, 3).map(
       (h) => `<div class="co-hold-row"><div class="co-hold-top"><span class="co-hold-pill">${esc16(h.pill)}</span><strong class="co-hold-val">${esc16(h.value)}${h.unit ? " <small>" + esc16(h.unit) + "</small>" : ""}</strong></div><div class="co-hold-route">${esc16(h.route)}</div>${h.reason ? '<small class="co-hold-reason">' + esc16(h.reason) + "</small>" : ""}</div>`
     ).join("") + (activeHolds.length > 3 ? `<div class="co-holds-more">\u5176\u4F59 ${activeHolds.length - 3} \u9879\uFF0C\u70B9\u6807\u9898\u5904\u7406</div>` : "") : "";
+    const renderPlayerGear = (g) => {
+      const box = el("[data-player-gear]");
+      if (!g || !g.hasAny) {
+        box.hidden = true;
+        box.replaceChildren();
+        return;
+      }
+      const rows = [];
+      if (g.outfit.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">\u7740\u88C5</span><span class="co-gear-v">${esc16(g.outfit.join("\uFF1B"))}</span></div>`);
+      if (g.equipment.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">\u88C5\u5907</span><span class="co-gear-v">${g.equipment.map((x) => `<em class="co-gear-pill is-equip">${esc16(x)}</em>`).join("")}</span></div>`);
+      if (g.carried.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">\u968F\u8EAB</span><span class="co-gear-v">${g.carried.map((x) => `<em class="co-gear-pill">${esc16(x)}</em>`).join("")}</span></div>`);
+      box.innerHTML = `<div class="co-gear-title">\u5F53\u524D\u88C5\u675F\u4E0E\u88C5\u5907</div>${rows.join("")}`;
+      box.hidden = false;
+    };
+    renderPlayerGear(data?.playerGear);
     const expanded = new Set([...root.querySelectorAll(".co-bag details[open]")].map((d) => d.dataset.item));
     el(".co-bag").innerHTML = data?.bag.length ? data.bag.map((x) => {
       const note2 = x.first?.note;
@@ -124454,7 +125901,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       return `<details data-item="${esc16(key2)}" ${expanded.has(key2) ? "open" : ""}>
         <summary>${symbol("arrow")}<span>${esc16(x.name)}</span><b>${esc16(x.tag)}</b></summary>
         <div>${esc16(x.detail || "\u539F\u5361\u672A\u63D0\u4F9B\u8BF4\u660E")}</div></details>`;
-    }).join("") : data?.player ? "\u6682\u65E0\u968F\u8EAB\u7269\u54C1" : "";
+    }).join("") : data?.player ? data.playerGear?.hasAny ? "" : "\u6682\u65E0\u968F\u8EAB\u7269\u54C1" : "";
     if (peekEntityId) {
       if (data) renderPeek();
       else closePeek();
@@ -124506,7 +125953,8 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     if (!center2) return;
     fold4(false);
     visible(true);
-    el("[data-hide]").focus({ preventScroll: true });
+    const focusTarget = (peekEntityId ? root.querySelector("[data-peek] [data-peek-close]") : null) || el("[data-hide]");
+    focusTarget?.focus?.({ preventScroll: true });
   }
   function minimize() {
     fold4(true);
@@ -124622,6 +126070,10 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
   };
   el("[data-peek]").onclick = (e) => {
     const target = e.target;
+    if (target.closest("[data-peek-minimize]")) {
+      minimize();
+      return;
+    }
     if (target.closest("[data-peek-close]")) {
       closePeek(true);
       return;
@@ -124663,6 +126115,8 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     el("[data-debts]").hidden = true;
     el("[data-holds]").hidden = true;
     el("[data-pulses-pill]").hidden = true;
+    el("[data-player-gear]").hidden = true;
+    el("[data-player-gear]").replaceChildren();
     const offDetails = el("[data-offscreen]");
     offDetails.hidden = true;
     offDetails.open = false;
@@ -124735,17 +126189,17 @@ function rowsFor(player, floor, swipe) {
     if (names5.length > 120) ref.limited = true;
     for (const k of names5.slice(0, 120)) fn(k, get(v, k));
   }
-  function inventory2(v, gear) {
-    const list2 = gear ? ref.equipment : ref.items;
+  function inventory2(v, gear2) {
+    const list2 = gear2 ? ref.equipment : ref.items;
     const append = (k, x) => {
       const label4 = keyLabel(k), qty = counted(x) ?? amount2(x);
       const value = qty === void 0 && typeof x === "string" ? simple2(x) : void 0;
-      const name4 = named(x) ?? (gear || !label4 ? value : void 0) ?? label4;
+      const name4 = named(x) ?? (gear2 || !label4 ? value : void 0) ?? label4;
       if (!name4 || x === false || x == null || x === "" || qty === "0") return;
       const type = simple2(read(x, /^(?:类别|类型|部位|位置|type|category|slot)$/i));
-      const detail = join(gear && label4 !== name4 ? label4 : void 0, type, describe3(x) ?? (value !== name4 ? value : void 0));
+      const detail = join(gear2 && label4 !== name4 ? label4 : void 0, type, describe3(x) ?? (value !== name4 ? value : void 0));
       if (!detail && !qty && !value && !named(x) && x !== true) return;
-      list2.push({ name: name4, detail, tag: qty !== void 0 ? "\xD7 " + qty : gear ? "\u539F\u5361\u88C5\u5907" : "\u539F\u5361\u7269\u54C1" });
+      list2.push({ name: name4, detail, tag: qty !== void 0 ? "\xD7 " + qty : gear2 ? "\u539F\u5361\u88C5\u5907" : "\u539F\u5361\u7269\u54C1" });
     };
     if (named(v) || typeof v === "string") append("0", v);
     else each(v, append);
@@ -136091,7 +137545,7 @@ function openTaskPresetDialog(host2) {
         <input type="checkbox" id="tp-enabled"${initial.enabled ? " checked" : ""}>
         <span>\u542F\u7528\u540E\u53F0\u5206\u6790\u524D\u7F6E\u9884\u8BBE\uFF08\u53EF\u9009\uFF09</span>
       </label>
-      <p class="tp-subtext">\u4EC5\u5728\u540E\u53F0\u7ED3\u6784\u5316\u5206\u6790\uFF08\u5BA1\u6838\u3001\u610F\u56FE\u3001\u76D8\u7B97\u3001\u6D3B\u4E16\u754C\u3001\u526F\u9A7E\u7B49\uFF09\u524D\u9644\u52A0\uFF1B\u7EDD\u4E0D\u4FEE\u6539\u9152\u9986\u6B63\u6587\u9884\u8BBE\uFF0C\u4E5F\u4E0D\u5199\u5165\u5B58\u6863\u6216\u4E91\u540C\u6B65\u3002</p>
+      <p class="tp-subtext">\u4EC5\u5728\u540E\u53F0\u7ED3\u6784\u5316\u5206\u6790\uFF08\u5BA1\u6838\u3001\u610F\u56FE\u3001\u76D8\u7B97\u3001\u88C5\u675F\u8FFD\u8E2A\u3001\u6D3B\u4E16\u754C\u3001\u526F\u9A7E\u7B49\uFF09\u524D\u9644\u52A0\uFF1B\u7EDD\u4E0D\u4FEE\u6539\u9152\u9986\u6B63\u6587\u9884\u8BBE\uFF0C\u4E5F\u4E0D\u5199\u5165\u5B58\u6863\u6216\u4E91\u540C\u6B65\u3002</p>
     </section>
 
     <section class="tp-card tp-scope-card">
@@ -136102,7 +137556,7 @@ function openTaskPresetDialog(host2) {
       <div class="tp-scope-options" role="radiogroup" aria-label="\u751F\u6548\u8303\u56F4">
         <label class="tp-scope-opt">
           <input type="radio" name="tp-scope" id="tp-scope-all" value="all" data-tp-scope="all"${scope2 === "all" ? " checked" : ""}>
-          <span>\u5168\u90E8 24 \u7C7B\u540E\u53F0\u4EFB\u52A1</span>
+          <span>\u5168\u90E8 25 \u7C7B\u540E\u53F0\u4EFB\u52A1</span>
         </label>
         <label class="tp-scope-opt">
           <input type="radio" name="tp-scope" id="tp-scope-selected" value="selected" data-tp-scope="selected"${scope2 === "selected" ? " checked" : ""}>
@@ -155644,7 +157098,7 @@ function renderSettingsBodyHtml() {
     "",
     `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc30(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
     esc30(anchorPolicyDesc(defAnchorPolicy))
-  ) + livingModeFieldHtml(defLivingMode, settingsEn, false) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(
+  ) + livingModeFieldHtml(defLivingMode, settingsEn, false) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + check2("gearSyncEnabled", s.gearSyncEnabled !== false, t("gearSyncEnabled"), "gearSyncEnabledTip") + (s.gearSyncEnabled !== false ? gearField() : "") + check2("taskToolSubmit", s.taskToolSubmit !== false, t("taskToolSubmit"), "taskToolSubmitTip") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(
     settingsEn ? "Recent original floors kept visible after auto-hide" : "\u81EA\u52A8\u9690\u85CF\u65E7\u697C\u540E\u4FDD\u7559\u7684\u6700\u8FD1\u539F\u6587\u697C\u5C42\u6570",
     "",
     `<input type="number" class="text_pole canon-small" data-set="autoHideKeepFloors" min="0" step="1" value="${normalizeAutoHideKeepFloors(s.autoHideKeepFloors)}" aria-label="${settingsEn ? "Recent original floors kept visible after auto-hide" : "\u81EA\u52A8\u9690\u85CF\u65E7\u697C\u540E\u4FDD\u7559\u7684\u6700\u8FD1\u539F\u6587\u697C\u5C42\u6570"}">`,
@@ -155899,6 +157353,19 @@ function mindField() {
   const missing = cur && !profiles.some((p) => p.id === cur);
   const opts = [`<option value="" ${cur ? "" : "selected"}>${t("mindProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc30(p.id)}" ${p.id === cur ? "selected" : ""}>${esc30(p.name)}${p.model ? ` \xB7 ${esc30(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc30(cur)}" selected>\u26A0 ${esc30(cur)}</option>`] : []);
   return field2(t("mindProfile"), "mindProfileTip", `<select class="text_pole" data-set="mindProfileId">${opts.join("")}</select>`, t("mindProfileShort"));
+}
+function gearField() {
+  const s = getSettings();
+  const cur = String(s.gearProfileId || "");
+  let profiles = [];
+  try {
+    profiles = ctx().ConnectionManagerRequestService?.getSupportedProfiles?.() || [];
+  } catch {
+    profiles = [];
+  }
+  const missing = cur && !profiles.some((p) => p.id === cur);
+  const opts = [`<option value="" ${cur ? "" : "selected"}>${t("gearProfileSame")}</option>`].concat(profiles.map((p) => `<option value="${esc30(p.id)}" ${p.id === cur ? "selected" : ""}>${esc30(p.name)}${p.model ? ` \xB7 ${esc30(p.model)}` : ""}</option>`)).concat(missing ? [`<option value="${esc30(cur)}" selected>\u26A0 ${esc30(cur)}</option>`] : []);
+  return field2(t("gearProfile"), "gearProfileTip", `<select class="text_pole" data-set="gearProfileId">${opts.join("")}</select>`, t("gearProfileShort")) + (cur ? field2(t("gearExtraBody"), "gearExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="gearExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc30(String(s.gearExtraBody || ""))}</textarea>`, t("taskExtraBodyShort")) : "");
 }
 function backupField(profiles, main) {
   const s = getSettings();
@@ -158397,6 +159864,12 @@ async function init() {
     const id2 = String(globalSettings().mindProfileId || "");
     return id2 === CHAT_PROFILE ? "" : id2;
   };
+  model.gearProfileId = () => {
+    const id2 = String(globalSettings().gearProfileId || "");
+    return id2 === CHAT_PROFILE ? "" : id2;
+  };
+  model.gearExtraBody = () => String(globalSettings().gearExtraBody || "");
+  model.taskToolSubmit = () => globalSettings().taskToolSubmit !== false;
   model.copilotProfileId = () => {
     const id2 = String(globalSettings().copilotProfileId || "");
     return id2 === CHAT_PROFILE ? "" : id2;

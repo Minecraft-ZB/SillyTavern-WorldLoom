@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:canon-engine:task:gear",
+  "title": "Canon Engine task output: gear",
+  "type": "object",
+  "properties": {
+    "updates": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "properties": {
+          "entity_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "outfit": {
+            "type": ["string", "null"],
+            "maxLength": 400
+          },
+          "equipment": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "string", "maxLength": 400 },
+              {
+                "type": "array",
+                "maxItems": 16,
+                "items": { "type": "string", "maxLength": 120 }
+              }
+            ]
+          },
+          "carried": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "string", "maxLength": 400 },
+              {
+                "type": "array",
+                "maxItems": 20,
+                "items": { "type": "string", "maxLength": 120 }
+              }
+            ]
+          }
+        },
+        "required": ["entity_id"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["updates"],
+  "additionalProperties": false
+}

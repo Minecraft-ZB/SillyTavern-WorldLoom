@@ -26,14 +26,15 @@ import worldChangesSchema from '../../../schemas/runtime/world-changes.schema.js
 import worldConfirmSchema from '../../../schemas/runtime/world-confirm.schema.json';
 import copilotSchema from '../../../schemas/runtime/copilot.schema.json';
 import livingWorldSchema from '../../../schemas/runtime/living-world.schema.json';
+import gearSchema from '../../../schemas/runtime/gear.schema.json';
 
 const TASK_SCHEMAS: Record<string, Record<string, any>> = {
-  extract_user: extractUserSchema, discover: discoverSchema, evaluate: evaluateSchema, adjudicate: adjudicateSchema, impact: impactSchema, plan: planSchema, digest: digestSchema, profile: profileSchema, integrate: integrateSchema, foreknow: foreknowSchema, leap: leapSchema, world_check: worldCheckSchema, mind: mindSchema, affiliations: affiliationsSchema, ends: endsSchema, relate: relateSchema, combat: combatSchema, combat_fill: combatFillSchema, combat_who: combatWhoSchema, persona_abilities: personaAbilitiesSchema, world_changes: worldChangesSchema, world_confirm: worldConfirmSchema, copilot: copilotSchema, living_world: livingWorldSchema,
+  extract_user: extractUserSchema, discover: discoverSchema, evaluate: evaluateSchema, adjudicate: adjudicateSchema, impact: impactSchema, plan: planSchema, digest: digestSchema, profile: profileSchema, integrate: integrateSchema, foreknow: foreknowSchema, leap: leapSchema, world_check: worldCheckSchema, mind: mindSchema, affiliations: affiliationsSchema, ends: endsSchema, relate: relateSchema, combat: combatSchema, combat_fill: combatFillSchema, combat_who: combatWhoSchema, persona_abilities: personaAbilitiesSchema, world_changes: worldChangesSchema, world_confirm: worldConfirmSchema, copilot: copilotSchema, living_world: livingWorldSchema, gear: gearSchema,
 };
 import { EngineError } from '../domain/util';
 import { turnLog } from './diagnostics';
 
-export type TaskName = 'extract_user' | 'discover' | 'evaluate' | 'adjudicate' | 'impact' | 'plan' | 'digest' | 'profile' | 'integrate' | 'foreknow' | 'leap' | 'world_check' | 'mind' | 'affiliations' | 'ends' | 'relate' | 'combat' | 'combat_fill' | 'combat_who' | 'persona_abilities' | 'world_changes' | 'world_confirm' | 'copilot' | 'living_world';
+export type TaskName = 'extract_user' | 'discover' | 'evaluate' | 'adjudicate' | 'impact' | 'plan' | 'digest' | 'profile' | 'integrate' | 'foreknow' | 'leap' | 'world_check' | 'mind' | 'affiliations' | 'ends' | 'relate' | 'combat' | 'combat_fill' | 'combat_who' | 'persona_abilities' | 'world_changes' | 'world_confirm' | 'copilot' | 'living_world' | 'gear';
 
 export interface ChatMsg { role: 'system' | 'user' | 'assistant'; content: string }
 
@@ -118,6 +119,7 @@ const validators: Record<TaskName, ((d: unknown) => boolean) & { errors?: { inst
   world_confirm: V.world_confirm,
   copilot: V.copilot,
   living_world: V.living_world,
+  gear: V.gear,
 };
 
 /** Extract the first balanced JSON object from model text (handles code fences / prose around it). */
@@ -244,7 +246,7 @@ function repairItems(root: unknown, errors: { keyword: string; instancePath: str
  *  Lists that are checks (player_actions, state_claims, claim_checks, violations, hard_checks) stay strict. */
 /** What the automatic repairs of the current call changed (reported to the user). */
 let repairNotes: string[] = [];
-const DROPPABLE_ITEMS = new Set(['step_enactments', 'new_entities', 'transitions', 'occurrences', 'references', 'claims', 'statements', 'pulses', 'agendas']);
+const DROPPABLE_ITEMS = new Set(['step_enactments', 'new_entities', 'transitions', 'occurrences', 'references', 'claims', 'statements', 'pulses', 'agendas', 'updates']);
 /** Last resort for items of record-only lists that still fail validation. The offending FIELD is
  *  neutralized first (nullable -> null, optional -> removed, a bad list element -> removed); the whole
  *  item is dropped only when a required field it cannot do without is broken. An occurrence that

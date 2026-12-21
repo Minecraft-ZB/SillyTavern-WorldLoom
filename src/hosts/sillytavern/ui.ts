@@ -2663,6 +2663,8 @@ export function renderSettingsBodyHtml(): string {
     livingModeFieldHtml(defLivingMode, settingsEn, false) +
     check('factionBriefContext', s.factionBriefContext !== false, esc(t('settings.factionBriefContext')), 'settings.factionBriefContextHint') +
     check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindField() : '') +
+    check('gearSyncEnabled', s.gearSyncEnabled !== false, t('gearSyncEnabled'), 'gearSyncEnabledTip') + (s.gearSyncEnabled !== false ? gearField() : '') +
+    check('taskToolSubmit', s.taskToolSubmit !== false, t('taskToolSubmit'), 'taskToolSubmitTip') +
     field(t('replyLength'), 'replyLengthTip', `<input type="text" class="text_pole" data-set="replyLength" value="${esc(String(s.replyLength || ''))}" placeholder="${esc(t('replyLengthPlaceholder'))}">`, t('replyLengthShort')) +
     field(
       settingsEn ? 'Recent original floors kept visible after auto-hide' : '自动隐藏旧楼后保留的最近原文楼层数',
@@ -2962,6 +2964,20 @@ function mindField(): string {
     .concat(profiles.map((p) => `<option value="${esc(p.id)}" ${p.id === cur ? 'selected' : ''}>${esc(p.name)}${p.model ? ` · ${esc(p.model)}` : ''}</option>`))
     .concat(missing ? [`<option value="${esc(cur)}" selected>⚠ ${esc(cur)}</option>`] : []);
   return field(t('mindProfile'), 'mindProfileTip', `<select class="text_pole" data-set="mindProfileId">${opts.join('')}</select>`, t('mindProfileShort'));
+}
+
+/** Connection for 装束与随身物追踪 ('' = the analysis connection), plus optional extra body parameters. */
+function gearField(): string {
+  const s = getSettings() as any;
+  const cur = String(s.gearProfileId || '');
+  let profiles: { id: string; name: string; model?: string }[] = [];
+  try { profiles = (ctx() as any).ConnectionManagerRequestService?.getSupportedProfiles?.() || []; } catch { profiles = []; }
+  const missing = cur && !profiles.some((p) => p.id === cur);
+  const opts = [`<option value="" ${cur ? '' : 'selected'}>${t('gearProfileSame')}</option>`]
+    .concat(profiles.map((p) => `<option value="${esc(p.id)}" ${p.id === cur ? 'selected' : ''}>${esc(p.name)}${p.model ? ` · ${esc(p.model)}` : ''}</option>`))
+    .concat(missing ? [`<option value="${esc(cur)}" selected>⚠ ${esc(cur)}</option>`] : []);
+  return field(t('gearProfile'), 'gearProfileTip', `<select class="text_pole" data-set="gearProfileId">${opts.join('')}</select>`, t('gearProfileShort')) +
+    (cur ? field(t('gearExtraBody'), 'gearExtraBodyTip', `<textarea class="text_pole canon-extra" rows="1" data-set="gearExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc(String(s.gearExtraBody || ''))}</textarea>`, t('taskExtraBodyShort')) : '');
 }
 
 /** Backup analysis connection: answers a task the main connection blocks, refuses or leaves empty. */

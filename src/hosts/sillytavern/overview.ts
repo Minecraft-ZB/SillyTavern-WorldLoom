@@ -8,11 +8,13 @@ import {
   OFFSCREEN_INITIAL_LIMIT,
   buildCharacterPeekData,
   buildOffscreenCast,
+  buildPlayerGearSummary,
   resolveCurrentLocation,
   resolveIndirectCast,
   resolvePresentCast,
   type CharacterPeekData,
   type CharacterPresenceStatus,
+  type PlayerGearSummary,
 } from './overview-cast';
 
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -111,10 +113,19 @@ function snapshot(engine:CanonEngine,bridge?:CardBridge,spoilers=false){
   const nextRank=order&&prog&&prog.at<order.ids.length?prog.at+1:undefined;
   const nextId=nextRank?order!.ids[nextRank-1]:undefined;
   const nextTitle=nextId?c.originalLine?.find(r=>r.id===nextId)?.title:undefined;
+  const playerGear=buildPlayerGearSummary({
+    engine,
+    replay,
+    index,
+    playerId:player,
+    nowTick:now,
+    spoilers,
+    bagItems:bag,
+  });
   return {date,time:(now===clock.lo&&clock.hi!==clock.lo?'约 ':'')+time,names,presentCast,indirectCast,location,offscreen,
     nextBeat:nextRank&&nextTitle?{rank:nextRank,total:order!.ids.length,title:nextTitle}:undefined,
     player:player&&playerName,playerId:player,now,rawAssets,campaign:c,replay,index,
-    bag,wallets:assets.accounts.filter(a=>a.owner===player),holds,debts,issues:assets.issues.length};
+    bag,playerGear,wallets:assets.accounts.filter(a=>a.owner===player),holds,debts,issues:assets.issues.length};
 }
 
 function indirectBadgeText(mode: 'comms' | 'shadow' | 'nearby'): string {
@@ -151,7 +162,14 @@ export function renderCharacterPeekHtml(
         <em class="co-peek-tag">着装</em>
       </div>
     </li>`).join('');
-  const hasWorn = Boolean(wornRows || outfitRows);
+  const equipFactRows = (peek.equipmentNotes || []).map((note) => `
+    <li class="co-peek-item co-peek-equip-note">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc(note)}</span>
+        <em class="co-peek-tag is-equip">装备</em>
+      </div>
+    </li>`).join('');
+  const hasWorn = Boolean(wornRows || outfitRows || equipFactRows);
 
   const carriedRows = peek.carriedItems.map((it) => `
     <li class="co-peek-item">
@@ -161,12 +179,19 @@ export function renderCharacterPeekHtml(
       </div>
       ${it.detail ? `<div class="co-peek-item-meta">${esc(it.detail)}</div>` : ''}
     </li>`).join('');
+  const carriedFactRows = (peek.carriedNotes || []).map((note) => `
+    <li class="co-peek-item co-peek-carried-note">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc(note)}</span>
+        <em class="co-peek-tag is-carried">随身</em>
+      </div>
+    </li>`).join('');
   const walletRows = peek.wallets.map((w) => `
     <div class="co-peek-wallet">
       <span>${esc(w.name)}</span>
       <strong>${esc(w.amount)}${w.currency ? ` <small>${esc(w.currency)}</small>` : ''}</strong>
     </div>`).join('');
-  const hasCarried = Boolean(carriedRows || walletRows);
+  const hasCarried = Boolean(carriedRows || carriedFactRows || walletRows);
 
   const rel = peek.relationToPlayer;
   const relHtml = rel ? `
@@ -222,6 +247,7 @@ export function renderCharacterPeekHtml(
         <strong data-peek-name>${esc(peek.name)}</strong>
         <span class="co-peek-badge" data-present="${peek.present ? '1' : '0'}" data-presence="${esc(peek.presenceStatus)}">${esc(presenceBadgeText(peek.presenceStatus))}</span>
       </div>
+      <button type="button" class="co-peek-min" data-peek-minimize aria-label="收起速览浮窗" title="一键缩回速览小窗">${symbol('minimize')}<span>收起</span></button>
       <button type="button" class="co-peek-x" data-peek-close aria-label="关闭角色档案卡" title="关闭">${symbol('close')}</button>
     </div>
     <div class="co-peek-body">
@@ -235,9 +261,9 @@ export function renderCharacterPeekHtml(
       <div class="co-peek-sec">
         <div class="co-peek-sec-title">${symbol('assets')}服装与随身物品</div>
         <div class="co-peek-subhead">着装与装备</div>
-        ${hasWorn ? `<ul class="co-peek-list" data-peek-worn>${wornRows}${outfitRows}</ul>` : '<div class="co-peek-empty" data-peek-worn-empty>暂无记录</div>'}
+        ${hasWorn ? `<ul class="co-peek-list" data-peek-worn>${wornRows}${outfitRows}${equipFactRows}</ul>` : '<div class="co-peek-empty" data-peek-worn-empty>暂无记录</div>'}
         <div class="co-peek-subhead">随身物品 / 持有货币</div>
-        ${hasCarried ? `${carriedRows ? `<ul class="co-peek-list" data-peek-carried>${carriedRows}</ul>` : ''}${walletRows ? `<div class="co-peek-wallets" data-peek-wallets>${walletRows}</div>` : ''}` : '<div class="co-peek-empty" data-peek-carried-empty>暂无记录</div>'}
+        ${hasCarried ? `${(carriedRows || carriedFactRows) ? `<ul class="co-peek-list" data-peek-carried>${carriedRows}${carriedFactRows}</ul>` : ''}${walletRows ? `<div class="co-peek-wallets" data-peek-wallets>${walletRows}</div>` : ''}` : '<div class="co-peek-empty" data-peek-carried-empty>暂无记录</div>'}
       </div>
       <div class="co-peek-sec">
         <div class="co-peek-sec-title">${symbol('people')}对你的看法与心里话</div>
@@ -276,7 +302,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     <button type="button" class="co-tab" data-open aria-label="展开本局速览" title="点击展开，拖动可移动">${symbol('overview')}速览</button>
     <div class="co-head"><b title="拖动标题栏移动">${symbol('grip')}本局速览</b>
       <button type="button" data-reset aria-label="复位悬浮窗" title="恢复默认位置">${symbol('refresh')}</button>
-      <button type="button" data-hide aria-label="收起本局速览" title="收成小窗">${symbol('minimize')}</button>
+      <button type="button" data-hide aria-label="收起本局速览" title="收成小窗">${symbol('minimize')}<span class="co-hide-lbl">收起</span></button>
       <button type="button" data-off aria-label="关闭悬浮窗" title="完全隐藏，可从「世界织机」重新开启">${symbol('close')}</button></div>
     <div class="co-scroll">
       <section class="co-clock" role="button" tabindex="0" data-clock-jump title="点击打开世界线">
@@ -312,7 +338,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       <section data-holds hidden><button type="button" class="co-link" data-holds-jump>${symbol('clock')}待收 / 暂扣<small data-holds-count></small>${symbol('arrow')}</button>
         <div class="co-holds"></div></section>
       <section><button type="button" class="co-link" data-assets>${symbol('assets')}玩家背包<small>本局资产</small>${symbol('arrow')}</button>
-        <div class="co-owner"></div><div class="co-bag"></div></section>
+        <div class="co-owner"></div><div class="co-player-gear" data-player-gear hidden></div><div class="co-bag"></div></section>
     </div>
     <div class="co-peek" data-peek hidden role="region" aria-label="角色速览档案"></div>`;
   const el=(sel:string)=>root.querySelector<HTMLElement>(sel)!;
@@ -513,6 +539,21 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     el('.co-holds').innerHTML=activeHolds.length?activeHolds.slice(0,3).map(h=>
       `<div class="co-hold-row"><div class="co-hold-top"><span class="co-hold-pill">${esc(h.pill)}</span><strong class="co-hold-val">${esc(h.value)}${h.unit?' <small>'+esc(h.unit)+'</small>':''}</strong></div><div class="co-hold-route">${esc(h.route)}</div>${h.reason?'<small class="co-hold-reason">'+esc(h.reason)+'</small>':''}</div>`
     ).join('')+(activeHolds.length>3?`<div class="co-holds-more">其余 ${activeHolds.length-3} 项，点标题处理</div>`:''):'';
+    const renderPlayerGear = (g?: PlayerGearSummary) => {
+      const box = el('[data-player-gear]');
+      if (!g || !g.hasAny) {
+        box.hidden = true;
+        box.replaceChildren();
+        return;
+      }
+      const rows: string[] = [];
+      if (g.outfit.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">着装</span><span class="co-gear-v">${esc(g.outfit.join('；'))}</span></div>`);
+      if (g.equipment.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">装备</span><span class="co-gear-v">${g.equipment.map((x) => `<em class="co-gear-pill is-equip">${esc(x)}</em>`).join('')}</span></div>`);
+      if (g.carried.length) rows.push(`<div class="co-gear-row"><span class="co-gear-k">随身</span><span class="co-gear-v">${g.carried.map((x) => `<em class="co-gear-pill">${esc(x)}</em>`).join('')}</span></div>`);
+      box.innerHTML = `<div class="co-gear-title">当前装束与装备</div>${rows.join('')}`;
+      box.hidden = false;
+    };
+    renderPlayerGear(data?.playerGear);
     const expanded=new Set([...root.querySelectorAll<HTMLDetailsElement>('.co-bag details[open]')].map(d=>d.dataset.item));
     el('.co-bag').innerHTML=data?.bag.length?data.bag.map(x=>{
       const note=x.first?.note;
@@ -529,7 +570,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       return `<details data-item="${esc(key)}" ${expanded.has(key)?'open':''}>
         <summary>${symbol('arrow')}<span>${esc(x.name)}</span><b>${esc(x.tag)}</b></summary>
         <div>${esc(x.detail||'原卡未提供说明')}</div></details>`;
-    }).join(''):data?.player?'暂无随身物品':'';
+    }).join(''):data?.player?(data.playerGear?.hasAny?'':'暂无随身物品'):'';
     if(peekEntityId){
       if(data)renderPeek();else closePeek();
     }
@@ -570,7 +611,8 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   function open(){
     if(!center)return;
     fold(false);visible(true);
-    el('[data-hide]').focus({preventScroll:true});
+    const focusTarget=(peekEntityId?root.querySelector<HTMLElement>('[data-peek] [data-peek-close]'):null)||el('[data-hide]');
+    focusTarget?.focus?.({preventScroll:true});
   }
   function minimize(){
     fold(true);layout();
@@ -655,6 +697,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   };
   el('[data-peek]').onclick=e=>{
     const target=e.target as Element;
+    if(target.closest<HTMLElement>('[data-peek-minimize]')){minimize();return;}
     if(target.closest<HTMLElement>('[data-peek-close]')){closePeek(true);return;}
     if(target.closest<HTMLElement>('[data-peek-reveal]')){peekThoughtsRevealed=true;renderPeek();el('[data-peek] [data-peek-thoughts-body]')?.scrollIntoView?.({block:'nearest'});el('[data-peek] [data-peek-hide-thoughts],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
     if(target.closest<HTMLElement>('[data-peek-hide-thoughts]')){peekThoughtsRevealed=false;renderPeek();el('[data-peek] [data-peek-reveal],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
@@ -673,6 +716,8 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     el('[data-debts]').hidden=true;
     el('[data-holds]').hidden=true;
     el('[data-pulses-pill]').hidden=true;
+    el('[data-player-gear]').hidden=true;
+    el('[data-player-gear]').replaceChildren();
     const offDetails=el('[data-offscreen]') as HTMLDetailsElement;
     offDetails.hidden=true;offDetails.open=false;
     el('[data-offscreen-label]').textContent='不在场角色（0 人）';

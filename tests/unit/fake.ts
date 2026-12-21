@@ -186,6 +186,7 @@ export function defaultTask(task: TaskName, input: any): any {
     case 'leap': return { events: [], mention: [], impossible: [], life: [], landing: '' };
     case 'world_check': return { items: [], additions: [] };
     case 'mind': return { minds: [] };
+    case 'gear': return { updates: [] };
     case 'affiliations': return { organizations: [] };
     case 'relate': return { pairs: [] };
     case 'combat': return { reasoning: 'scripted', player_outcomes: [], exchanges: [], statuses: [], witnessed: [], over: false, over_why: '', stop_at: '' };

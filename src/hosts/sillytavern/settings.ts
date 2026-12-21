@@ -36,6 +36,11 @@ export interface StSettings extends EngineSettings {
   recordPanelTies?: boolean;
   /** Connection profile for 角色盘算 ('' = the analysis connection). */
   mindProfileId: string;
+  /** Connection profile for 装束与随身物追踪 ('' = the analysis connection), and its optional extra body. */
+  gearProfileId: string;
+  gearExtraBody: string;
+  /** Enable one-shot structured submission tool calling for sensitive background tasks (`gear`, `mind`). */
+  taskToolSubmit: boolean;
   /** Connection profile for the copilot ('' = the analysis connection). */
   copilotProfileId: string;
   /** Optional semantic vector recall settings (non-secret; API keys stay local-only). */
@@ -52,7 +57,7 @@ export interface StSettings extends EngineSettings {
 
 export const ST_DEFAULTS: StSettings = {
   ...DEFAULT_SETTINGS, recordPanelTies:true, inspectorOpen: false, ignorePersonaSections: false, notifyDone: true, notifySound: true, taskTemperature: 0.2,
-  taskProfileId: '', taskExtraBody: '', taskBackupProfileId: '', taskBackupExtraBody: '', ignoreFirstMessage: false, mindProfileId: '', copilotProfileId: '',
+  taskProfileId: '', taskExtraBody: '', taskBackupProfileId: '', taskBackupExtraBody: '', ignoreFirstMessage: false, mindProfileId: '', gearProfileId: '', gearExtraBody: '', taskToolSubmit: true, copilotProfileId: '',
   showBarWhenUnbound: false, livingMode: LIVING_MODE_DEFAULT, autoHideKeepFloors: DEFAULT_AUTO_HIDE_KEEP_FLOORS,
 };
 

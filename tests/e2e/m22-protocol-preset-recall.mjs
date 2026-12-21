@@ -1440,7 +1440,7 @@ async function runS2(browser) {
           enabled: true,
           text: '待清空的示例前置提示词，用于验证两步内联确认与 Esc 逐层关闭。',
           scope: 'all',
-          groups: ['review', 'extract_user', 'mind', 'living_world', 'copilot', 'other'],
+          groups: ['review', 'extract_user', 'mind', 'gear', 'living_world', 'copilot', 'other'],
           sourceName: 'synthetic-study-preset.json',
         },
       });

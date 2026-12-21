@@ -22,6 +22,16 @@ import {
 } from './protocol-unpack';
 import { applyTaskPrePrompt, type TaskPrePromptSettings } from './task-preset';
 import {
+  applyTaskToolGuidance,
+  buildTaskSubmitTool,
+  buildTaskToolOverrides,
+  extractProviderErrorMessage,
+  isToolParamUnsupportedError,
+  isToolSubmitTask,
+  profileSupportsNativeTools,
+  unpackTaskToolResponse,
+} from './task-tool-channel';
+import {
   EXT_LIVING_KEY,
   extractLatestTurnTexts,
   normalizeLivingMode,
@@ -804,6 +814,11 @@ export class StModel implements ModelPort {
   taskBackupExtraBody: () => string = () => '';
   /** Connection profile for 角色盘算 (the mind task; '' = the analysis connection). Its own preset's body parameters. */
   mindProfileId: () => string = () => '';
+  /** Connection profile for 装束与随身物追踪 (the gear task; '' = the analysis connection), plus optional extra body. */
+  gearProfileId: () => string = () => '';
+  gearExtraBody: () => string = () => '';
+  /** Enable one-shot structured submission tool calling for sensitive background tasks (`gear`, `mind`). */
+  taskToolSubmit: () => boolean = () => true;
   copilotProfileId: () => string = () => '';
   /** Optional custom pre-prompt injected into background tasks (never applied to story drafts). */
   taskPrePrompt?: () => TaskPrePromptSettings | null | undefined;
@@ -877,17 +892,17 @@ export class StModel implements ModelPort {
       if (!payload) return null;
       return unpackJsonTaskReply(payload, keepKeys ? { keepKeys } : undefined);
     };
+    const canToolSubmit = this.taskToolSubmit() !== false && isToolSubmitTask(task);
+    const prevRawMsgs = gen.raw ? gen.raw.messages : null;
     try {
       if (profileId) {
         const svc = (c as any).ConnectionManagerRequestService;
         if (!svc) throw new Error('the analysis connection profile needs the SillyTavern Connection Manager (Connection Profiles), which is not available');
         let profile: any;
         try { profile = svc.getProfile(profileId); } catch { throw new Error('the connection profile chosen for 世界织机 analysis no longer exists; pick another one in the 世界织机 settings'); }
-        try {
-          // SillyTavern builds profile requests from the ACTIVE chat settings overlaid with the profile's
-          // preset, so "Include Body Parameters" (e.g. Venice's disable_thinking) would otherwise come
-          // from the story connection. taskExtraBody pins them for analysis requests.
-          const extra = extraBody.trim();
+        const extra = extraBody.trim();
+        const sendPlainProfile = async (): Promise<string> => {
+          if (gen.raw && prevRawMsgs) gen.raw.messages = prevRawMsgs;
           const res = await svc.sendRequest(profileId, msgs, budget, { stream: false, signal: signal || null, extractData: true, includePreset: true }, { temperature: this.taskTemperature(), ...(extra ? { custom_include_body: extra } : {}) });
           const out = String((res as { content?: string })?.content ?? '').trim();
           if (stripInlineThinking(out).text.trim()) return out;
@@ -895,6 +910,37 @@ export class StModel implements ModelPort {
           if (recovered !== null) return recovered;
           if (out) return out;
           throw new Error('No message generated');
+        };
+        try {
+          // SillyTavern builds profile requests from the ACTIVE chat settings overlaid with the profile's
+          // preset, so "Include Body Parameters" (e.g. Venice's disable_thinking) would otherwise come
+          // from the story connection. taskExtraBody pins them for analysis requests.
+          if (canToolSubmit && isToolSubmitTask(task) && profileSupportsNativeTools(c, profileId)) {
+            const toolMsgs = applyTaskToolGuidance(task, msgs);
+            if (gen.raw) gen.raw.messages = toolMsgs.map((m) => ({ ...m }));
+            const overrides = buildTaskToolOverrides(task, { temperature: this.taskTemperature(), extraBody: extra });
+            try {
+              const rawRes = await svc.sendRequest(profileId, toolMsgs, budget, { stream: false, signal: signal || null, extractData: false, includePreset: true }, overrides);
+              const payloadErr = extractProviderErrorMessage(rawRes);
+              if (payloadErr) {
+                if (!signal?.aborted && isToolParamUnsupportedError(payloadErr)) {
+                  return await sendPlainProfile();
+                }
+                throw new Error(payloadErr);
+              }
+              const unpacked = unpackTaskToolResponse(rawRes, task);
+              if (unpacked.text) return unpacked.text;
+              const recovered = await recoverFromCaptured();
+              if (recovered !== null) return recovered;
+              throw new Error('No message generated');
+            } catch (toolErr) {
+              if (!signal?.aborted && isToolParamUnsupportedError(toolErr)) {
+                return await sendPlainProfile();
+              }
+              throw toolErr;
+            }
+          }
+          return await sendPlainProfile();
         } catch (e) {
           if (!signal?.aborted && isEmptyContentError(e) && capturedPayload) {
             const recovered = await recoverFromCaptured();
@@ -905,7 +951,44 @@ export class StModel implements ModelPort {
           throw new Error(`analysis profile "${profile?.name || profileId}": ${err.cause?.message || err.message}`);
         }
       }
-      // Same connection as the chat: ST's generateRaw, at a temporarily lowered temperature.
+      // Same connection as the chat: prefer native tool-submit sender for sensitive tasks when available, else generateRaw.
+      if (canToolSubmit && isToolSubmitTask(task) && profileSupportsNativeTools(c, '')) {
+        const toolMsgs = applyTaskToolGuidance(task, msgs);
+        if (gen.raw) gen.raw.messages = toolMsgs.map((m) => ({ ...m }));
+        try {
+          const rawRes = await c.generateTaskSenders.sendOpenAIRequest('quiet', toolMsgs, signal, {
+            responseLength: budget,
+            requestScope: 'extension_internal',
+            replaceTools: true,
+            tools: [buildTaskSubmitTool(task)],
+            allowStreamingForQuiet: false,
+            functionCallMode: 'native',
+          });
+          const payloadErr = extractProviderErrorMessage(rawRes);
+          if (payloadErr) {
+            if (!signal?.aborted && isToolParamUnsupportedError(payloadErr)) {
+              // Seamless plain-JSON fallback below
+            } else {
+              throw new Error(payloadErr);
+            }
+          } else {
+            const unpacked = unpackTaskToolResponse(rawRes, task);
+            if (unpacked.text) return unpacked.text;
+            const recovered = await recoverFromCaptured();
+            if (recovered !== null) return recovered;
+            throw new Error('No message generated');
+          }
+        } catch (toolErr) {
+          if (signal?.aborted || !isToolParamUnsupportedError(toolErr)) {
+            if (!signal?.aborted && isEmptyContentError(toolErr) && capturedPayload) {
+              const recovered = await recoverFromCaptured();
+              if (recovered !== null) return recovered;
+            }
+            throw toolErr;
+          }
+        }
+      }
+      if (gen.raw && prevRawMsgs) gen.raw.messages = prevRawMsgs;
       const cs = c.chatCompletionSettings as Record<string, unknown> | undefined;
       const savedTemp = cs?.temp_openai;
       if (cs && savedTemp !== undefined) cs.temp_openai = Math.min(Number(savedTemp), this.taskTemperature());
@@ -925,6 +1008,7 @@ export class StModel implements ModelPort {
         if (cs && savedTemp !== undefined) cs.temp_openai = savedTemp;
       }
     } finally {
+      if (gen.raw && prevRawMsgs) gen.raw.messages = prevRawMsgs;
       stopObserve();
     }
   }
@@ -956,16 +1040,18 @@ export class StModel implements ModelPort {
         // Empty replies are common with reasoning models (thinking uses up the budget) and with
         // provider content filters. Retry with a larger budget before giving up.
         let budget = opts.maxTokens || 4096;
+        const own = task === 'mind' ? this.mindProfileId() : task === 'gear' ? this.gearProfileId() : task === 'copilot' ? this.copilotProfileId() : '';
+        const ownExtra = task === 'gear' ? this.gearExtraBody() : '';
+        const effectiveMainId = own || this.taskProfileId();
         const backupId = this.taskBackupProfileId();
-        const hasBackup = !!backupId && backupId !== this.taskProfileId();
+        const hasBackup = !!backupId && backupId !== effectiveMainId;
         // Internal analysis runs near-deterministically (taskTemperature): at a story temperature
         // such as 1.0, models drift and emit broken or truncated JSON.
         let why: string;
         for (let attempt = 1; ; attempt++) {
           try {
-            const own = task === 'mind' ? this.mindProfileId() : task === 'copilot' ? this.copilotProfileId() : '';
             const out = own
-              ? await this.complete(msgs, budget, opts.signal, own, '', task)
+              ? await this.complete(msgs, budget, opts.signal, own, ownExtra, task)
               : await this.complete(msgs, budget, opts.signal, undefined, undefined, task);
             if (!hasBackup || !looksRefused(out)) return out;
             why = `refused: "${out.replace(/\s+/g, ' ').slice(0, 120)}"`;

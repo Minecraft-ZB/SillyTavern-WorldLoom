@@ -1,6 +1,6 @@
 import { redactDiagnostic, type TaskName } from '../../core';
 
-export type TaskPresetGroup = 'review' | 'extract_user' | 'mind' | 'living_world' | 'copilot' | 'other';
+export type TaskPresetGroup = 'review' | 'extract_user' | 'mind' | 'gear' | 'living_world' | 'copilot' | 'other';
 
 export interface TaskPrePromptSettings {
   enabled: boolean;
@@ -11,7 +11,7 @@ export interface TaskPrePromptSettings {
 }
 
 export const TASK_PRESET_GROUPS: readonly TaskPresetGroup[] = [
-  'review', 'extract_user', 'mind', 'living_world', 'copilot', 'other',
+  'review', 'extract_user', 'mind', 'gear', 'living_world', 'copilot', 'other',
 ];
 
 export const TASK_PRESET_GROUP_LABELS: Readonly<Record<TaskPresetGroup, { label: string; hint: string }>> = {
@@ -26,6 +26,10 @@ export const TASK_PRESET_GROUP_LABELS: Readonly<Record<TaskPresetGroup, { label:
   mind: {
     label: '角色盘算',
     hint: '覆盖后台角色心思与动机推演（mind）。',
+  },
+  gear: {
+    label: '装束与随身物追踪',
+    hint: '覆盖每回合自动提取玩家与在场角色的当前着装、手持装备与随身物品，可单独挂载破限前置提示词（gear）。',
   },
   living_world: {
     label: '活世界演化',
@@ -67,6 +71,7 @@ const TASK_GROUP_MAP: Readonly<Record<TaskName, TaskPresetGroup>> = {
   adjudicate: 'review',
   extract_user: 'extract_user',
   mind: 'mind',
+  gear: 'gear',
   living_world: 'living_world',
   copilot: 'copilot',
   plan: 'other',

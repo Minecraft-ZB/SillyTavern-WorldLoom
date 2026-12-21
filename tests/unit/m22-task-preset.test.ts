@@ -49,7 +49,7 @@ describe('M22 background task pre-prompt preset', () => {
         enabled: false,
         text: '',
         scope: 'all',
-        groups: ['review', 'extract_user', 'mind', 'living_world', 'copilot', 'other'],
+        groups: ['review', 'extract_user', 'mind', 'gear', 'living_world', 'copilot', 'other'],
       });
       expect('sourceName' in def).toBe(false);
     });
@@ -82,7 +82,7 @@ describe('M22 background task pre-prompt preset', () => {
     });
   });
 
-  describe('exhaustive 24-task group mapping and scope filtering', () => {
+  describe('exhaustive 25-task group mapping and scope filtering', () => {
     const EXPECTED_GROUPS: Record<TaskName, TaskPresetGroup> = {
       discover: 'review',
       evaluate: 'review',
@@ -90,6 +90,7 @@ describe('M22 background task pre-prompt preset', () => {
       adjudicate: 'review',
       extract_user: 'extract_user',
       mind: 'mind',
+      gear: 'gear',
       living_world: 'living_world',
       copilot: 'copilot',
       plan: 'other',
@@ -110,11 +111,11 @@ describe('M22 background task pre-prompt preset', () => {
       world_changes: 'other',
     };
 
-    const ALL_24_TASKS = Object.keys(EXPECTED_GROUPS) as TaskName[];
+    const ALL_25_TASKS = Object.keys(EXPECTED_GROUPS) as TaskName[];
 
-    it('maps all 24 TaskName values to the exact 6 groups and labels every group', () => {
-      expect(ALL_24_TASKS).toHaveLength(24);
-      for (const task of ALL_24_TASKS) {
+    it('maps all 25 TaskName values to the exact 7 groups and labels every group', () => {
+      expect(ALL_25_TASKS).toHaveLength(25);
+      for (const task of ALL_25_TASKS) {
         expect(taskGroupFor(task)).toBe(EXPECTED_GROUPS[task]);
       }
       for (const g of TASK_PRESET_GROUPS) {
@@ -123,14 +124,14 @@ describe('M22 background task pre-prompt preset', () => {
       }
     });
 
-    it('applies to all 24 tasks when scope is "all"', () => {
+    it('applies to all 25 tasks when scope is "all"', () => {
       const cfg: TaskPrePromptSettings = {
         enabled: true,
         text: 'Stay analytical and calm.',
         scope: 'all',
         groups: [],
       };
-      for (const task of ALL_24_TASKS) {
+      for (const task of ALL_25_TASKS) {
         const out = applyTaskPrePrompt(task, sampleMessages(task), cfg);
         expect(out[0].content).toContain('[USER TASK PRE-PROMPT');
         expect(out[0].content).toContain('Stay analytical and calm.');
@@ -144,7 +145,7 @@ describe('M22 background task pre-prompt preset', () => {
         scope: 'selected',
         groups: ['mind', 'living_world'],
       };
-      for (const task of ALL_24_TASKS) {
+      for (const task of ALL_25_TASKS) {
         const orig = sampleMessages(task);
         const out = applyTaskPrePrompt(task, orig, cfg);
         if (task === 'mind' || task === 'living_world') {

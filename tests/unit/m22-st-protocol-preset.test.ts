@@ -94,6 +94,7 @@ function makeModel(profileId = 'analysis-p1'): StModel {
   m.taskBackupExtraBody = () => '';
   m.mindProfileId = () => '';
   m.copilotProfileId = () => '';
+  m.taskToolSubmit = () => false;
   m.taskTemperature = () => 0.2;
   m.horaePresent = false;
   return m;

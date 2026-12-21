@@ -31,6 +31,8 @@ export const OFFSCREEN_INITIAL_LIMIT = 24;
 
 const CLOTHING_OR_GEAR_RE = /(?:衣|服|裙|裤|鞋|靴|帽|外套|大衣|披风|斗篷|礼服|制服|校服|铠|甲|盔|袍|衫|袜|手套|围巾|腰带|眼镜|发饰|项链|戒指|耳环|腕表|手链|面具|饰品|装备|武器|佩剑|长剑|短刀|匕首|法杖|魔杖|手枪|步枪|护符|盾|outfit|cloth(?:es|ing)?|attire|dress|coat|jacket|shirt|blouse|pants|trousers|skirt|shoes|boots|hat|cap|cloak|cape|robe|uniform|armor|armour|helmet|gloves|scarf|belt|glasses|ring|necklace|earring|watch|mask|weapon|sword|dagger|staff|gun|shield|worn|equip)/i;
 const OUTFIT_FACT_PREDICATE_RE = /^(?:outfit|clothing|clothes|attire|wear|wearing|appearance|dress|costume|apparel|garment|服装|着装|衣着|穿搭|外貌|装扮|服饰|穿着)$/i;
+const EQUIPMENT_FACT_PREDICATE_RE = /^(?:equipment|equip|gear|weapon|weapons|armor|armour|equipped|装备|武器|佩饰|武装|手持装备)$/i;
+const CARRIED_FACT_PREDICATE_RE = /^(?:carried|carry|carrying|belongings|pocket|pockets|pouch|inventory|随身|随身物|随身物品|携带|携带物|背包)$/i;
 const STATUS_FACT_PREDICATE_RE = /^(?:status|condition|state|health|injury|mood|状态|伤势|处境|状况|健康|情绪|心境)$/i;
 const NEUTRAL_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
 
@@ -109,12 +111,21 @@ export interface CharacterPeekData {
   statusSummary: string;
   wornAndEquipped: CharacterPeekItem[];
   outfitNotes: string[];
+  equipmentNotes: string[];
   carriedItems: CharacterPeekItem[];
+  carriedNotes: string[];
   wallets: CharacterPeekWallet[];
   relationToPlayer: CharacterPeekRelation | null;
   publicUpdate: CharacterPeekPublicUpdate | null;
   innerThoughts: CharacterPeekInnerThoughts | null;
   hasInnerThoughts: boolean;
+}
+
+export interface PlayerGearSummary {
+  outfit: string[];
+  equipment: string[];
+  carried: string[];
+  hasAny: boolean;
 }
 
 function formatMoney(cents: number): string {
@@ -128,6 +139,90 @@ function formatFactValue(v: unknown): string {
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   if (Array.isArray(v)) return v.map(formatFactValue).filter(Boolean).join('、');
   return '';
+}
+
+function splitFactEntries(v: unknown, splitDelim = false): string[] {
+  if (v === null || v === undefined) return [];
+  if (Array.isArray(v)) {
+    return v.flatMap((x) => splitFactEntries(x, false)).filter(Boolean);
+  }
+  if (typeof v === 'string') {
+    const clean = v.replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    if (!splitDelim) return [clean];
+    return clean.split(/[、，,;；\n]+/).map((s) => s.trim()).filter(Boolean);
+  }
+  if (typeof v === 'number' || typeof v === 'boolean') return [String(v)];
+  return [];
+}
+
+function normalizeGearDedupKey(s: string): string {
+  return s.toLowerCase().replace(/[\s·\-—_()（）[\]【】「」『』,，、;；.:：]/g, '');
+}
+
+function isDuplicateOfExisting(candidate: string, existingKeys: ReadonlySet<string>): boolean {
+  const key = normalizeGearDedupKey(candidate);
+  if (!key) return true;
+  return existingKeys.has(key);
+}
+
+function collectVisibleFactValues(
+  snap: EntitySnapshot | null,
+  replayState: any,
+  index: any,
+  entityId: string,
+  predicates: RegExp,
+  nowTick: number,
+  spoilers: boolean,
+  player: string | null | undefined,
+  splitDelim: boolean,
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (txt: string) => {
+    const clean = txt.replace(/\s+/g, ' ').trim();
+    const key = normalizeGearDedupKey(clean);
+    if (clean && key && !seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  };
+  for (const f of snap?.facts || []) {
+    if (predicates.test(f.predicate)) {
+      for (const item of splitFactEntries(f.value, splitDelim)) push(item);
+    }
+  }
+  if (out.length) return out;
+
+  const factsMap: Map<string, any[]> | undefined = replayState?.facts;
+  if (!factsMap || typeof factsMap.entries !== 'function') return out;
+  const prefix = `${entityId}|`;
+  const matched: Array<{ tick: number; entries: string[] }> = [];
+  for (const [k, list] of factsMap.entries()) {
+    if (!k.startsWith(prefix) || !Array.isArray(list) || !list.length) continue;
+    const pred = k.slice(prefix.length);
+    if (!predicates.test(pred)) continue;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const f = list[i];
+      if (!f || f.op === 'unset') break;
+      const tTick = typeof f.validFrom === 'number' ? f.validFrom : (typeof f.tick === 'number' ? f.tick : 0);
+      if (tTick > nowTick && !spoilers) continue;
+      const endTick = typeof f.endsAt === 'number' ? f.endsAt : (typeof f.end === 'number' ? f.end : undefined);
+      if (endTick !== undefined && endTick <= nowTick) continue;
+      if (!spoilers && f.recordId) {
+        const rec = replayState.recordById?.get?.(f.recordId);
+        if (rec && !playerVisible(index, rec.visibility, player)) continue;
+      }
+      const entries = splitFactEntries(f.value, splitDelim);
+      if (entries.length) matched.push({ tick: tTick, entries });
+      break;
+    }
+  }
+  matched.sort((a, b) => b.tick - a.tick);
+  for (const m of matched) {
+    for (const item of m.entries) push(item);
+  }
+  return out;
 }
 
 function compactText(s: string | null | undefined, maxLen = 22): string {
@@ -808,24 +903,29 @@ export function buildCharacterPeekData(opts: {
   wornAndEquipped.sort((a, b) => Number(Boolean(b.badge && b.badge !== '穿戴')) - Number(Boolean(a.badge && a.badge !== '穿戴')) || a.name.localeCompare(b.name, 'zh-Hans-CN'));
   carriedItems.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
 
-  // Supplementary outfit/appearance facts from entitySnapshotAt or replay.state.facts
+  // Supplementary outfit / equipment / carried facts from entitySnapshotAt or replay.state.facts (deduped against assetJournal)
+  const wornKeys = new Set<string>(wornAndEquipped.map((x) => normalizeGearDedupKey(x.name)).filter(Boolean));
   const outfitNotes: string[] = [];
-  const seenOutfit = new Set<string>();
-  const pushOutfit = (txt: string) => {
-    const clean = txt.replace(/\s+/g, ' ').trim();
-    if (clean && !seenOutfit.has(clean)) {
-      seenOutfit.add(clean);
-      outfitNotes.push(clean);
-    }
-  };
-  for (const f of snap?.facts || []) {
-    if (OUTFIT_FACT_PREDICATE_RE.test(f.predicate)) {
-      pushOutfit(formatFactValue(f.value));
+  for (const note of collectVisibleFactValues(snap, replay?.state, index, entityId, OUTFIT_FACT_PREDICATE_RE, nowTick, spoilers, player, false)) {
+    if (!isDuplicateOfExisting(note, wornKeys)) {
+      wornKeys.add(normalizeGearDedupKey(note));
+      outfitNotes.push(note);
     }
   }
-  if (!outfitNotes.length) {
-    const extraOutfit = latestVisibleFact(replay?.state, index, entityId, OUTFIT_FACT_PREDICATE_RE, nowTick, spoilers, player);
-    if (extraOutfit) pushOutfit(extraOutfit);
+  const equipmentNotes: string[] = [];
+  for (const item of collectVisibleFactValues(snap, replay?.state, index, entityId, EQUIPMENT_FACT_PREDICATE_RE, nowTick, spoilers, player, true)) {
+    if (!isDuplicateOfExisting(item, wornKeys)) {
+      wornKeys.add(normalizeGearDedupKey(item));
+      equipmentNotes.push(item);
+    }
+  }
+  const carriedKeys = new Set<string>(carriedItems.map((x) => normalizeGearDedupKey(x.name)).filter(Boolean));
+  const carriedNotes: string[] = [];
+  for (const item of collectVisibleFactValues(snap, replay?.state, index, entityId, CARRIED_FACT_PREDICATE_RE, nowTick, spoilers, player, true)) {
+    if (!isDuplicateOfExisting(item, carriedKeys) && !isDuplicateOfExisting(item, wornKeys)) {
+      carriedKeys.add(normalizeGearDedupKey(item));
+      carriedNotes.push(item);
+    }
   }
 
   const wallets: CharacterPeekWallet[] = fullAssets.accounts
@@ -929,11 +1029,86 @@ export function buildCharacterPeekData(opts: {
     statusSummary,
     wornAndEquipped,
     outfitNotes,
+    equipmentNotes,
     carriedItems,
+    carriedNotes,
     wallets,
     relationToPlayer,
     publicUpdate,
     innerThoughts,
     hasInnerThoughts,
   };
+}
+
+/** Build the merged, deduplicated player "当前装束与装备" summary for the top of Player Bag in `#ce-overview`.
+ *  Reads player entity's `outfit` / `equipment` / `carried` facts and merges cleanly with manual `assetJournal` holdings
+ *  so players can see their attire & gear even when `assetJournal` has 0 items. */
+export function buildPlayerGearSummary(opts: {
+  engine: Pick<CanonEngine, 'entitySnapshotAt'>;
+  replay: any;
+  index: any;
+  playerId: string | null | undefined;
+  nowTick: number;
+  spoilers: boolean;
+  bagItems?: ReadonlyArray<Pick<Holding, 'name' | 'slot' | 'condition'>>;
+}): PlayerGearSummary {
+  const empty: PlayerGearSummary = { outfit: [], equipment: [], carried: [], hasAny: false };
+  if (!opts.playerId) return empty;
+  const entityId = normalizePersonId(opts.index, opts.playerId);
+  if (!entityId) return empty;
+  const snap = readEntitySnapshotSafe(opts.engine, entityId, opts.nowTick, opts.spoilers);
+
+  const outfit = collectVisibleFactValues(
+    snap, opts.replay?.state, opts.index, entityId, OUTFIT_FACT_PREDICATE_RE, opts.nowTick, opts.spoilers, opts.playerId, false,
+  );
+  const outfitKeys = new Set<string>(outfit.map(normalizeGearDedupKey).filter(Boolean));
+
+  const equipment: string[] = [];
+  const equipKeys = new Set<string>(outfitKeys);
+  const pushEquip = (name: string) => {
+    const clean = name.replace(/\s+/g, ' ').trim();
+    if (clean && !isDuplicateOfExisting(clean, equipKeys)) {
+      equipKeys.add(normalizeGearDedupKey(clean));
+      equipment.push(clean);
+    }
+  };
+  for (const it of opts.bagItems || []) {
+    if (it.slot?.trim() || CLOTHING_OR_GEAR_RE.test(it.name || '')) {
+      pushEquip(it.slot?.trim() ? `${it.name}（${it.slot.trim()}）` : it.name);
+      // Also register bare item name so auto-extracted `equipment` doesn't duplicate it
+      const bare = normalizeGearDedupKey(it.name || '');
+      if (bare) equipKeys.add(bare);
+    }
+  }
+  for (const eq of collectVisibleFactValues(
+    snap, opts.replay?.state, opts.index, entityId, EQUIPMENT_FACT_PREDICATE_RE, opts.nowTick, opts.spoilers, opts.playerId, true,
+  )) {
+    pushEquip(eq);
+  }
+
+  const carried: string[] = [];
+  const carriedKeys = new Set<string>(equipKeys);
+  const bagCarriedBare = new Set<string>();
+  for (const it of opts.bagItems || []) {
+    if (!it.slot?.trim() && !CLOTHING_OR_GEAR_RE.test(it.name || '')) {
+      const bare = normalizeGearDedupKey(it.name || '');
+      if (bare) bagCarriedBare.add(bare);
+    }
+  }
+  const pushCarried = (name: string) => {
+    const clean = name.replace(/\s+/g, ' ').trim();
+    const key = normalizeGearDedupKey(clean);
+    if (clean && key && !carriedKeys.has(key) && !bagCarriedBare.has(key)) {
+      carriedKeys.add(key);
+      carried.push(clean);
+    }
+  };
+  for (const item of collectVisibleFactValues(
+    snap, opts.replay?.state, opts.index, entityId, CARRIED_FACT_PREDICATE_RE, opts.nowTick, opts.spoilers, opts.playerId, true,
+  )) {
+    pushCarried(item);
+  }
+
+  const hasAny = outfit.length > 0 || equipment.length > 0 || carried.length > 0;
+  return { outfit, equipment, carried, hasAny };
 }

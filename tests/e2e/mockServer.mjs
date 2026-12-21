@@ -65,6 +65,7 @@ function defaultTask(task, input) {
     case 'affiliations': return { organizations: (input.organizations || []).filter((o) => o.read).map((o) => ({ ref: o.ref, status: o.read.status })) };
     case 'relate': return { pairs: (input.pairs || []).map((p) => ({ n: p.n, changed: false })) };
     case 'mind': return { minds: (input.people || []).map((p) => ({ id: p.id, reads: [{ what: 'mock read', surface: 'show' }], wants: 'mock want', move: 'mock move' })) };
+    case 'gear': return { updates: [] };
     case 'plan': {
       const now = input.now?.tick ?? 0;
       const steps = (input.protected_hard_detailed || []).map((h, i) => {

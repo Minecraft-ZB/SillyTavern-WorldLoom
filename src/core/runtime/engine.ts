@@ -179,8 +179,43 @@ const READ_PEOPLE = aspectReader(['nature', 'mind'] as const);
 // what the 身份 page shows of the player character as a person of the world: 常态, abilities, links into the setting
 const READ_PLAYER = aspectReader(['nature', 'abilities', 'setting'] as const);
 
+/** Generic / unnamed / anonymous person name patterns filtered out of automatic fallback mind planning
+ *  (explicitly authored `aspects.mind` always overrides this filter). Strictly genre-agnostic. */
+const GENERIC_ZH_MOB_RE = /(?:队员|成员|小队|分队|班组|暴徒|歹徒|混混|地痞|流氓|劫匪|强盗|海盗|盗贼|贼人|平民|流民|难民|市民|村民|镇民|居民|路人|过路人|行人|围观者|群众|众人|人群|民众|士兵|卫兵|守卫|门卫|保安|警卫|护卫|侍卫|亲卫|哨兵|骑兵|步兵|警员|警官|警察|巡警|治安官|佣兵|雇佣兵|武装分子|杂兵|小兵|杂鱼|喽啰|打手|杀手|刺客|特工|探员|研究员|技术人员|工作人员|职员|店员|服务员|侍者|侍女|女仆|司机|船员|工人|农民|小贩|黑衣人|蒙面人|神秘人|陌生人|无名者|匿名者|匿名发帖人|匿名发帖者|匿名人士|匿名消息者|人影|身影|黑影|轮廓|女人|男人|女子|男子|女性|男性|少女|少年|女孩|男孩|小孩|孩子|儿童|老人|老者|老妇|大叔|大妈|老头|老婆婆)(?:们|队|群|组|众|之一|头目|队长|小兵|成员)?\s*(?:[甲乙丙丁戊己庚辛壬癸]|[0-9#]+|[一二三四五六七八九十]+号?)?$/;
+const GENERIC_ZH_PREFIX_RE = /^(?:匿名|未知|不明|无名|某位|某个|一名|一位|几个|一群|若干)/;
+const GENERIC_EN_MOB_RE = /\b(?:anonymous|unknown|unnamed|stranger|passerby|bystander|civilian|crowd|mob|thug|bandit|guard|soldier|trooper|officer|mercenary|minion|grunt|worker|clerk|waiter|maid|silhouette|figure|man|woman|girl|boy|child|person|member)s?(?:\s*[#0-9a-z])?$/i;
+const ANON_ID_RE = /^anon(?:ymous)?(?:[_.-]|$)/i;
+
+/** Returns true when `entityId` looks like a generic mob, unnamed crowd/silhouette, or anonymous-only sender.
+ *  Only consulted when the character has NO explicit authored/inherited `aspects.mind`. */
+export function isGenericOrAnonymousPerson(index: WorldIndex, entityId: Id): boolean {
+  if (!entityId) return true;
+  if (ANON_ID_RE.test(entityId)) return true;
+  const rawName = String(index.entityName(entityId) || '').trim();
+  if (!rawName || /^[\d\s#._-]+$/.test(rawName)) return true;
+  if (GENERIC_ZH_PREFIX_RE.test(rawName)) return true;
+  if (GENERIC_ZH_MOB_RE.test(rawName)) return true;
+  if (GENERIC_EN_MOB_RE.test(rawName)) return true;
+  // Runtime-only entity appearing exclusively in anonymous occurrences (unmasked identity must not be probed)
+  if (!index.pack.entities.has(entityId) && index.state.occurrences.size > 0) {
+    let anonHits = 0;
+    let openHits = 0;
+    for (const occ of index.state.occurrences.values()) {
+      const involved = occ.actors.includes(entityId) || occ.affected.includes(entityId);
+      if (!involved) continue;
+      if (occ.anonymous) anonHits++;
+      else openHits++;
+    }
+    if (anonHits > 0 && openHits === 0) return true;
+  }
+  return false;
+}
+
+const FALLBACK_NAMED_MIND: MindProfile = { deliberation: 'situational', sharpness: 'sharp', approach: '' };
+
 /** Group mind-planning candidates by mind-cluster BEFORE slicing to MIND_PLAN_MAX (1 slot per cluster, skip player cluster,
- *  pick best active representative, and inherit MindProfile across the cluster when the representative lacks one). */
+ *  pick best active representative, inherit MindProfile across the cluster when the representative lacks one, and
+ *  automatically construct a fallback MindProfile for named in-scene/addressed characters in free-exploration or runtime play). */
 export function selectMindPlanTargets(
   index: WorldIndex,
   retrieval: Retrieval,
@@ -206,13 +241,14 @@ export function selectMindPlanTargets(
     clusters.set(key, entry);
   }
 
-  const selected: { id: Id; mind: MindProfile; cluster: Id[]; namedHit: boolean }[] = [];
+  const selected: { id: Id; mind: MindProfile; cluster: Id[]; authored: boolean; namedHit: boolean }[] = [];
   for (const { members, active } of clusters.values()) {
     const repScore = (id: Id) => {
       const sc = inScene(id) ? 1 : 0;
       const nm = named.has(id) ? 1 : 0;
       const mr = delibRank(READ_PEOPLE(index, id).mind);
-      return (sc && nm ? 30 : sc ? 20 : nm ? 10 : 0) + mr;
+      const nonGeneric = isGenericOrAnonymousPerson(index, id) ? 0 : 4;
+      return (sc && nm ? 30 : sc ? 20 : nm ? 10 : 0) + mr + nonGeneric;
     };
     const repId = [...active].sort((a, b) => repScore(b) - repScore(a) || a.localeCompare(b))[0];
     if (!repId) continue;
@@ -224,15 +260,150 @@ export function selectMindPlanTargets(
         .sort((a, b) => delibRank(b.mind) - delibRank(a.mind) || a.m.localeCompare(b.m));
       mind = donors[0]?.mind;
     }
-    if (!mind || mind.deliberation === 'rarely') continue;
+    let authored = true;
+    if (mind) {
+      if (mind.deliberation === 'rarely') continue;
+    } else {
+      // M28.12: free-exploration & runtime named cast fallback (filter generic mobs & anonymous entities)
+      if (isGenericOrAnonymousPerson(index, repId)) continue;
+      if (!inScene(repId) && !active.some((id) => named.has(id))) continue;
+      mind = { ...FALLBACK_NAMED_MIND };
+      authored = false;
+    }
     const namedHit = active.some((id) => named.has(id));
-    selected.push({ id: repId, mind, cluster: members, namedHit });
+    selected.push({ id: repId, mind, cluster: members, authored, namedHit });
   }
 
+  const priorityTier = (x: { authored: boolean; namedHit: boolean }) =>
+    (x.authored ? 2 : 0) + (x.namedHit ? 1 : 0);
+
   return selected
-    .sort((a, b) => Number(b.namedHit) - Number(a.namedHit) || Number(b.mind.deliberation === 'habitual') - Number(a.mind.deliberation === 'habitual'))
+    .sort((a, b) =>
+      priorityTier(b) - priorityTier(a)
+      || Number(b.mind.deliberation === 'habitual') - Number(a.mind.deliberation === 'habitual')
+      || a.id.localeCompare(b.id),
+    )
     .slice(0, MIND_PLAN_MAX)
     .map(({ id, mind, cluster }) => ({ id, mind, cluster }));
+}
+
+export interface GearUpdateItem {
+  entity_id: Id;
+  outfit?: string | null;
+  equipment?: string | string[] | null;
+  carried?: string | string[] | null;
+}
+
+export interface GearOut {
+  updates: GearUpdateItem[];
+}
+
+export interface CurrentGearSnapshot {
+  outfit: string | null;
+  equipment: string[];
+  carried: string[];
+}
+
+function cleanGearString(raw: unknown, maxLen = 360): string {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function normalizeGearItemList(raw: unknown, maxItems = 16): string[] {
+  const parts: string[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const s = cleanGearString(item, 120);
+      if (s) parts.push(s);
+    }
+  } else if (typeof raw === 'string') {
+    const cleaned = raw.trim();
+    if (cleaned) {
+      for (const seg of cleaned.split(/[、，,;；\n]+/)) {
+        const s = cleanGearString(seg, 120);
+        if (s) parts.push(s);
+      }
+    }
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of parts) {
+    const key = s.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const sa = [...a].sort();
+  const sb = [...b].sort();
+  for (let i = 0; i < sa.length; i++) {
+    if (sa[i] !== sb[i]) return false;
+  }
+  return true;
+}
+
+/** Convert validated `gear` task output into standard `FactDelta` entries (`outfit` / `equipment` / `carried`,
+ *  `until: 'lasting'`), strictly restricted to allowed `targetIds` and skipping redundant no-op writes. */
+export function buildGearFactDeltas(
+  updates: readonly GearUpdateItem[],
+  allowedTargetIds: ReadonlySet<Id>,
+  currentByEntity: ReadonlyMap<Id, CurrentGearSnapshot>,
+  resolveId: (rawId: Id) => Id = (x) => x,
+): FactDelta[] {
+  const deltas: FactDelta[] = [];
+  const seenEntityPred = new Set<string>();
+  for (const item of updates || []) {
+    if (!item || typeof item.entity_id !== 'string') continue;
+    const rawId = item.entity_id.trim();
+    if (!rawId) continue;
+    const entityId = allowedTargetIds.has(rawId) ? rawId : resolveId(rawId);
+    if (!allowedTargetIds.has(entityId)) continue;
+    const prev = currentByEntity.get(entityId) ?? { outfit: null, equipment: [], carried: [] };
+
+    if (item.outfit !== undefined && item.outfit !== null) {
+      const key = `${entityId}|outfit`;
+      if (!seenEntityPred.has(key)) {
+        seenEntityPred.add(key);
+        const nextOutfit = cleanGearString(item.outfit, 360);
+        if (!nextOutfit) {
+          if (prev.outfit) deltas.push({ op: 'unset', entity_id: entityId, predicate: 'outfit' });
+        } else if (nextOutfit !== prev.outfit) {
+          deltas.push({ op: 'set', entity_id: entityId, predicate: 'outfit', value: nextOutfit, until: 'lasting' });
+        }
+      }
+    }
+
+    if (item.equipment !== undefined && item.equipment !== null) {
+      const key = `${entityId}|equipment`;
+      if (!seenEntityPred.has(key)) {
+        seenEntityPred.add(key);
+        const nextEquip = normalizeGearItemList(item.equipment, 16);
+        if (nextEquip.length === 0) {
+          if (prev.equipment.length > 0) deltas.push({ op: 'unset', entity_id: entityId, predicate: 'equipment' });
+        } else if (!sameStringList(nextEquip, prev.equipment)) {
+          deltas.push({ op: 'set', entity_id: entityId, predicate: 'equipment', value: nextEquip, until: 'lasting' });
+        }
+      }
+    }
+
+    if (item.carried !== undefined && item.carried !== null) {
+      const key = `${entityId}|carried`;
+      if (!seenEntityPred.has(key)) {
+        seenEntityPred.add(key);
+        const nextCarried = normalizeGearItemList(item.carried, 20);
+        if (nextCarried.length === 0) {
+          if (prev.carried.length > 0) deltas.push({ op: 'unset', entity_id: entityId, predicate: 'carried' });
+        } else if (!sameStringList(nextCarried, prev.carried)) {
+          deltas.push({ op: 'set', entity_id: entityId, predicate: 'carried', value: nextCarried, until: 'lasting' });
+        }
+      }
+    }
+  }
+  return deltas;
 }
 
 export interface EngineSettings {
@@ -288,6 +459,8 @@ export interface EngineSettings {
   factionBriefContext?: boolean;
   /** Default policy for original HARD anchors ('causal' default | 'strict' | 'sandbox'). */
   hardAnchorPolicy?: HardAnchorPolicy;
+  /** M28.12: auto-track player & active cast outfit/equipment/carried facts at turn commit (default true; non-fatal). */
+  gearSyncEnabled?: boolean;
 }
 
 export interface CausalBackfillBatch {
@@ -560,6 +733,7 @@ export const DEFAULT_SETTINGS: Required<EngineSettings> = {
   livingWorldMode: DEFAULT_LIVING_WORLD_MODE,
   factionBriefContext: true,
   hardAnchorPolicy: 'causal',
+  gearSyncEnabled: true,
 };
 
 /** Standard state predicates overlaid in memory for eventless/original-line packs without altering packHash. */
@@ -2272,12 +2446,22 @@ export class CanonEngine {
             };
           });
           const agenda = agendaByCluster.get(mindClusterKey(index, id));
+          const hasAuthoredMind = !!READ_PEOPLE(index, id).mind;
+          let relationToPlayer = '';
+          if (!hasAuthoredMind && index.playerId && typeof index.relationsOf === 'function') {
+            const relHit = index.relationsOf(id).find((r) => r.other === index.playerId);
+            if (relHit?.rel && !relHit.rel.ended) {
+              const myView = (relHit.rel.views || []).find((v) => v.who === id);
+              relationToPlayer = [relHit.rel.bond, myView?.sees, relHit.rel.together].filter(Boolean).join(' · ').slice(0, 220);
+            }
+          }
           return {
             id,
             name: index.entityName(id),
             description: index.pack.entities.get(id)?.static_description || index.state.runtimeEntities.get(id)?.description || '',
             mind: { deliberation: DELIBERATION_TEXT[mind.deliberation], sharpness: mind.sharpness, ...Object.fromEntries(MIND_FIELDS.filter(([k]) => mind[k]?.trim()).map(([k, label]) => [label, mind[k]!.trim()])) },
             ...(n ? { nature: [n.habits, n.uses, n.limits].filter(Boolean).join(' ') } : {}),
+            ...(relationToPlayer ? { relation_to_player: relationToPlayer } : {}),
             ...(otherIdentities.length ? { other_identities: otherIdentities } : {}),
             ...(agenda ? { offscreen_agenda: agenda } : {}),
           };
@@ -2315,6 +2499,131 @@ export class CanonEngine {
       if (e instanceof EngineError && e.kind === 'cancelled') throw e;
       this.rejects.push(`mind: no character plans this turn (${(e as Error).message.slice(0, 160)})`);
       return '';
+    }
+  }
+
+  /** M28.12: non-fatal per-turn automatic outfit / equipment / carried extraction for player + active cast.
+   *  Writes standard lasting FactDeltas into the turn's LedgerRecord so delete/swipe/branch/rewind rollback cleanly.
+   *  NEVER touches `assets.ts`, NEVER blocks or rolls back a turn on timeout, error, or refusal. */
+  private async extractGearUpdates(opts: {
+    index: WorldIndex;
+    interp: Interpretation;
+    candidate: string;
+    userEntry: SourceEntry | null;
+    playerId: Id | null;
+    personaText: string;
+    clock: number;
+    messageId: string;
+    variantId: string;
+    contentHash: string;
+    commitId: string;
+    signal: AbortSignal;
+    operationId: string;
+  }): Promise<RecordDraft | null> {
+    const c = this.campaign();
+    if (this.settings.gearSyncEnabled === false || c?.nsfwMode || opts.interp.flashback) return null;
+    if (!opts.candidate.trim()) return null;
+
+    const { index, interp } = opts;
+    const tick = interp.sceneEnd && !interp.flashback ? interp.sceneEnd.lo : opts.clock;
+    const targetRoles = new Map<Id, 'player' | 'present' | 'indirect'>();
+    const pushTarget = (rawId: Id | null | undefined, role: 'player' | 'present' | 'indirect') => {
+      if (!rawId) return;
+      const cid = playerIdentityId(index, canonicalEntityId(index, rawId));
+      if (!cid || targetRoles.has(cid)) return;
+      if (index.entityExists(cid) && index.entityKind(cid) !== 'person') return;
+      targetRoles.set(cid, role);
+    };
+    pushTarget(opts.playerId || index.playerId, 'player');
+    for (const id of interp.present || []) pushTarget(id, 'present');
+    for (const item of interp.indirectPresent || []) pushTarget(item.id, 'indirect');
+    const targetIds = [...targetRoles.keys()].slice(0, 12);
+    if (!targetIds.length) return null;
+
+    const allowedSet = new Set<Id>(targetIds);
+    const currentByEntity = new Map<Id, CurrentGearSnapshot>();
+    const readStrFact = (entityId: Id, predicate: string): string | null => {
+      const f = factAt(index.state, entityId, predicate, { tick });
+      if (!f.known || f.value === undefined) return null;
+      const s = Array.isArray(f.value) ? f.value.map((x) => String(x || '').trim()).filter(Boolean).join('、') : cleanGearString(f.value, 360);
+      return s || null;
+    };
+    const readListFact = (entityId: Id, predicate: string): string[] => {
+      const f = factAt(index.state, entityId, predicate, { tick });
+      if (!f.known || f.value === undefined) return [];
+      return normalizeGearItemList(f.value, 20);
+    };
+
+    const targetsInput = targetIds.map((id) => {
+      const snap: CurrentGearSnapshot = {
+        outfit: readStrFact(id, 'outfit'),
+        equipment: readListFact(id, 'equipment'),
+        carried: readListFact(id, 'carried'),
+      };
+      currentByEntity.set(id, snap);
+      return {
+        entity_id: id,
+        name: index.entityName(id),
+        role: targetRoles.get(id) || 'present',
+        current_gear: snap,
+      };
+    });
+
+    const playerKey = targetIds.find((id) => targetRoles.get(id) === 'player');
+    const playerSnap = playerKey ? currentByEntity.get(playerKey) : undefined;
+    const playerGearEmpty = !!playerSnap && !playerSnap.outfit && !playerSnap.equipment.length && !playerSnap.carried.length;
+    const personaTrim = playerGearEmpty ? opts.personaText.trim().slice(0, 1200) : '';
+
+    try {
+      const out = await this.withTimeout(
+        callStructured<GearOut>(
+          this.host.model,
+          'gear',
+          PROMPTS.gear,
+          {
+            targets: targetsInput,
+            ...(personaTrim ? { player_persona: personaTrim } : {}),
+            player_message: opts.userEntry ? this.ooc(opts.userEntry.text).story.slice(-1500) : '',
+            reply: opts.candidate.slice(-5000),
+          },
+          {
+            signal: opts.signal,
+            operationId: opts.operationId,
+            log: (l) => this.debugLog('task', l),
+            maxTokens: 1600,
+            maxAttempts: 2,
+          },
+        ),
+        Math.min(this.settings.taskTimeoutMs, 60000),
+        opts.signal,
+      );
+      const deltas = buildGearFactDeltas(
+        out.updates || [],
+        allowedSet,
+        currentByEntity,
+        (raw) => playerIdentityId(index, canonicalEntityId(index, raw)),
+      );
+      if (!deltas.length) return null;
+      return {
+        recordId: newId('rec'),
+        kind: 'enacted_action',
+        storyTime: interp.sceneEnd && !interp.flashback
+          ? { lo: interp.sceneEnd.lo, hi: interp.sceneEnd.hi, precision: interp.sceneEnd.precision }
+          : { lo: opts.clock, hi: opts.clock, precision: 'minute' },
+        sourceRefs: [{ messageId: opts.messageId, variantId: opts.variantId, contentHash: opts.contentHash, spans: [] }],
+        factsSetOrUnset: deltas,
+        eventOccurrenceIds: [],
+        visibility: { mode: 'public', knower_ids: [] },
+        summary: '自动更新装束与随身物品',
+        evidenceKind: 'direct',
+        triggerCommitId: opts.commitId,
+      };
+    } catch (e) {
+      if (e instanceof EngineError && e.kind === 'cancelled' && opts.signal.aborted) throw e;
+      const errMsg = redactDiagnostic((e as Error)?.message || String(e)).slice(0, 160);
+      this.rejects.push(`gear: skipped outfit/gear sync this turn (${errMsg})`);
+      this.host.log('warn', `gear sync skipped (non-fatal): ${errMsg}`);
+      return null;
     }
   }
 
@@ -4381,6 +4690,25 @@ export class CanonEngine {
         if (prof && this.host.panelRelations) {
           recordPanelRelations(rIndex,interp,prof.profile.playerId,this.host.panelRelations(candidate,true));
         }
+        // M28.12: non-fatal automatic outfit/equipment/carried tracking (standard lasting turn facts; 0 touches to assets.ts)
+        const gearIndex = this.readIndex(pack, this.overlay(rIndex.state, interp.records));
+        const gearRec = await this.extractGearUpdates({
+          index: gearIndex,
+          interp,
+          candidate,
+          userEntry,
+          playerId: prof?.profile.playerId || gearIndex.playerId || null,
+          personaText: this.host.persona().description || '',
+          clock,
+          messageId,
+          variantId,
+          contentHash,
+          commitId,
+          signal: abort.signal,
+          operationId,
+        });
+        if (gearRec) interp.records.push(gearRec);
+        this.checkFences(fences, excludeLast);
         this.stampBasis(interp, index, accepted.review.text);
         // Only the accepted candidate's coverage manifest is retained (rejected drafts stay out of storage).
         if (accepted.review.manifest) { c.manifests[accepted.review.manifest.manifestId] = accepted.review.manifest; trimManifests(c); }
