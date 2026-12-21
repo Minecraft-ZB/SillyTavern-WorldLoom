@@ -2,7 +2,7 @@
 //   Scenario 1: Trailing-axis multi-world book (country prefixes + trailing 【World】 / - World +
 //               meta-note brackets + system rules like 物价标尺/⚙️舞台背景/怪物设定 + --/开始 anchors +
 //               short/full-name pairs):
-//               - Auto-detects Trailing Axis (`主轴：末尾世界标`)
+//               - Auto-detects Trailing Axis (`主轴：末尾世界标签`)
 //               - Top 6 rows are 100% pure major worlds (0 system rules or anchors in primary/secondary)
 //               - 1280x720 dark + light zero-overflow screenshots
 //               - 1-click `一键合并简称/全称同名组` merges short/full pairs onto host tracks

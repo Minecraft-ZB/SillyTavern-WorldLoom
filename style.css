@@ -17694,6 +17694,31 @@ dialog#ce-settings-panel[open] {
   overflow-x: hidden;
   padding: 14px 18px 20px;
 }
+#ce-settings-panel .sp-scroll:focus,
+#ce-settings-panel .sp-scroll:focus-visible {
+  outline: none;
+}
+.canon-settings-body .canon-guide-row {
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.canon-settings-body .canon-guide-row .menu_button {
+  flex: 0 0 auto;
+}
+.canon-settings-body .canon-guide-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.canon-settings-body .canon-guide-check input {
+  margin: 0;
+  flex: 0 0 auto;
+}
 #ce-settings-panel .sp-body {
   max-width: 860px;
   margin: 0 auto;
@@ -17733,5 +17758,8 @@ dialog#ce-settings-panel[open] {
   }
   #canon-engine-settings .canon-drawer-actions {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .canon-settings-body .canon-guide-check {
+    white-space: normal;
   }
 }

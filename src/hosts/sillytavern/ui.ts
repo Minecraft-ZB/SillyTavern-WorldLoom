@@ -2543,8 +2543,8 @@ export function renderSettingsBodyHtml(): string {
       ${mode === 'enable' ? `<button class="menu_button canon-btn" data-act="lib-enable" data-i="${i}" ${profileOk ? '' : 'disabled'}>${t('libEnable')}</button>` : ''}
       <button class="menu_button canon-btn" data-act="lib-del" data-i="${i}" title="${t('libDelete')}">✕</button></div>`).join('');
   const chat: string[] = [];
-  chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H)?'':'disabled'}>新手教程</button>
-    <label><input type="checkbox" data-set="guideOff" ${s.guideOff?'checked':''}> 关闭所有聊天的教程自动提示</label></div>`);
+  chat.push(`<div class="canon-btns canon-guide-row"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H)?'':'disabled'}>新手教程</button>
+    <label class="canon-guide-check"><input type="checkbox" data-set="guideOff" ${s.guideOff?'checked':''}><span>关闭所有聊天的教程自动提示</span></label></div>`);
   chat.push(check('showBarWhenUnbound', !!s.showBarWhenUnbound, t('showBarWhenUnbound'), 'showBarWhenUnboundTip'));
   chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">世界线工作台</button><button type="button" class="menu_button canon-btn" data-act="bridge">角色卡兼容与变量桥接中心</button><button type="button" class="menu_button canon-btn" data-act="convergence" title="${esc(t('m26_entryTip'))}">${esc(getLang() === 'en' ? 'Multi-World / Library' : '多世界合成 / 母世界库')}</button></div>`);
   const wpBase = baseCardKey();
@@ -2743,7 +2743,7 @@ export function openSettingsPanel(): HTMLDialogElement | null {
         <div class="ce-ws-slot sp-ws-slot"></div>
         <button type="button" class="sp-close" data-sp-act="close" aria-label="${esc(isEn ? 'Close' : '关闭')}">${symbol('close')}</button>
       </header>
-      <div class="sp-scroll">
+      <div class="sp-scroll" tabindex="-1">
         <div class="canon-settings-body sp-body"></div>
       </div>`;
     dlg.addEventListener('click', (ev) => {
@@ -2776,6 +2776,8 @@ export function openSettingsPanel(): HTMLDialogElement | null {
       dlg.setAttribute('open', '');
     }
   }
+  const scrollHost = dlg.querySelector<HTMLElement>('.sp-scroll');
+  try { scrollHost?.focus?.({ preventScroll: true }); } catch { /* ignore in stub DOM */ }
   return dlg;
 }
 

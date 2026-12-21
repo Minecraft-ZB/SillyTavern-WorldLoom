@@ -153008,8 +153008,8 @@ function renderSettingsBodyHtml() {
       ${mode === "enable" ? `<button class="menu_button canon-btn" data-act="lib-enable" data-i="${i}" ${profileOk ? "" : "disabled"}>${t("libEnable")}</button>` : ""}
       <button class="menu_button canon-btn" data-act="lib-del" data-i="${i}" title="${t("libDelete")}">\u2715</button></div>`).join("");
   const chat = [];
-  chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H2) ? "" : "disabled"}>\u65B0\u624B\u6559\u7A0B</button>
-    <label><input type="checkbox" data-set="guideOff" ${s.guideOff ? "checked" : ""}> \u5173\u95ED\u6240\u6709\u804A\u5929\u7684\u6559\u7A0B\u81EA\u52A8\u63D0\u793A</label></div>`);
+  chat.push(`<div class="canon-btns canon-guide-row"><button type="button" class="menu_button canon-btn" data-act="guide" ${guideKey(H2) ? "" : "disabled"}>\u65B0\u624B\u6559\u7A0B</button>
+    <label class="canon-guide-check"><input type="checkbox" data-set="guideOff" ${s.guideOff ? "checked" : ""}><span>\u5173\u95ED\u6240\u6709\u804A\u5929\u7684\u6559\u7A0B\u81EA\u52A8\u63D0\u793A</span></label></div>`);
   chat.push(check2("showBarWhenUnbound", !!s.showBarWhenUnbound, t("showBarWhenUnbound"), "showBarWhenUnboundTip"));
   chat.push(`<div class="canon-btns"><button type="button" class="menu_button canon-btn" data-act="studio">\u4E16\u754C\u7EBF\u5DE5\u4F5C\u53F0</button><button type="button" class="menu_button canon-btn" data-act="bridge">\u89D2\u8272\u5361\u517C\u5BB9\u4E0E\u53D8\u91CF\u6865\u63A5\u4E2D\u5FC3</button><button type="button" class="menu_button canon-btn" data-act="convergence" title="${esc30(t("m26_entryTip"))}">${esc30(getLang() === "en" ? "Multi-World / Library" : "\u591A\u4E16\u754C\u5408\u6210 / \u6BCD\u4E16\u754C\u5E93")}</button></div>`);
   const wpBase = baseCardKey();
@@ -153184,7 +153184,7 @@ function openSettingsPanel() {
         <div class="ce-ws-slot sp-ws-slot"></div>
         <button type="button" class="sp-close" data-sp-act="close" aria-label="${esc30(isEn3 ? "Close" : "\u5173\u95ED")}">${symbol("close")}</button>
       </header>
-      <div class="sp-scroll">
+      <div class="sp-scroll" tabindex="-1">
         <div class="canon-settings-body sp-body"></div>
       </div>`;
     dlg.addEventListener("click", (ev) => {
@@ -153220,6 +153220,11 @@ function openSettingsPanel() {
     } else {
       dlg.setAttribute("open", "");
     }
+  }
+  const scrollHost = dlg.querySelector(".sp-scroll");
+  try {
+    scrollHost?.focus?.({ preventScroll: true });
+  } catch {
   }
   return dlg;
 }

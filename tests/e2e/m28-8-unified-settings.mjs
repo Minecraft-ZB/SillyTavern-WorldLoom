@@ -232,19 +232,29 @@ try {
   await page.click('#mock-workspace-slot .ce-ws-more-item[data-ws-target="settings"]');
   await page.waitForSelector('dialog#ce-settings-panel[open]');
 
-  // Inspect layout: zero overflow, single clean scrollbar (no outer dialog scrollbar), livingMode immediately visible!
+  // Inspect layout: zero overflow, single clean scrollbar, guide row aligned inline, initial focus NOT on top-bar nav button!
   const panelCheck = await page.evaluate(() => {
     const dlg = document.getElementById('ce-settings-panel');
     const scroll = dlg.querySelector('.sp-scroll');
     const livingSel = dlg.querySelector('[data-set="livingMode"]');
+    const guideBtn = dlg.querySelector('[data-act="guide"]');
+    const guideLabel = dlg.querySelector('.canon-guide-check');
     const rect = dlg.getBoundingClientRect();
     const livingRect = livingSel ? livingSel.getBoundingClientRect() : null;
+    const guideBtnRect = guideBtn ? guideBtn.getBoundingClientRect() : null;
+    const guideLabelRect = guideLabel ? guideLabel.getBoundingClientRect() : null;
+    const activeEl = document.activeElement;
     return {
       fitsViewport: rect.left >= 0 && rect.top >= 0 && rect.right <= window.innerWidth + 1 && rect.bottom <= window.innerHeight + 1,
       dlgNoOuterScroll: dlg.scrollHeight <= dlg.clientHeight + 2 && dlg.scrollWidth <= dlg.clientWidth + 2,
       scrollNoHorizOverflow: scroll.scrollWidth <= scroll.clientWidth + 2,
       livingVisible: Boolean(livingRect && livingRect.height > 10 && livingRect.width > 60),
       livingVal: livingSel?.value,
+      guideBtnWidth: guideBtnRect ? Math.round(guideBtnRect.width) : 0,
+      guideSameRow: Boolean(guideBtnRect && guideLabelRect && Math.abs(guideBtnRect.top - guideLabelRect.top) < 16),
+      guideLabelHeight: guideLabelRect ? Math.round(guideLabelRect.height) : 0,
+      focusOnScrollHost: activeEl === scroll,
+      focusNotOnWsNav: !(activeEl && activeEl.closest && activeEl.closest('.ce-ws-nav')),
     };
   });
   assert.equal(panelCheck.fitsViewport, true, 'settings panel must fit 1440x900 viewport');
@@ -252,6 +262,11 @@ try {
   assert.equal(panelCheck.scrollNoHorizOverflow, true, 'settings scroll area must have 0 horizontal overflow');
   assert.equal(panelCheck.livingVisible, true, 'livingMode dropdown must be visible on panel open');
   assert.equal(panelCheck.livingVal, 'compliant');
+  assert.ok(panelCheck.guideBtnWidth > 40 && panelCheck.guideBtnWidth < 220, `guide button must stay compact, got ${panelCheck.guideBtnWidth}px`);
+  assert.equal(panelCheck.guideSameRow, true, 'guide button and guideOff checkbox must stay aligned on the same row');
+  assert.ok(panelCheck.guideLabelHeight > 12 && panelCheck.guideLabelHeight < 36, `guideOff checkbox+text must stay single-line on desktop, got ${panelCheck.guideLabelHeight}px`);
+  assert.equal(panelCheck.focusOnScrollHost, true, 'initial focus must land cleanly on .sp-scroll');
+  assert.equal(panelCheck.focusNotOnWsNav, true, 'initial focus must NOT jump onto top-bar workspace nav buttons');
 
   // Toggle livingMode -> 'natural' inside #ce-settings-panel & verify instant sync to drawer!
   await page.selectOption('#ce-settings-panel [data-set="livingMode"]', 'natural');
