@@ -19,6 +19,8 @@ import {
   type CanonEngine,
   type EntitySnapshot,
   type Holding,
+  type IndirectPresence,
+  type IndirectPresenceMode,
   type PersonalAgenda,
   type TurnMindPlanNote,
 } from '../../core';
@@ -46,6 +48,14 @@ export interface OverviewPersonChip {
   id: string;
   name: string;
 }
+
+export interface OverviewIndirectPersonChip {
+  id: string;
+  name: string;
+  mode: IndirectPresenceMode;
+}
+
+export type CharacterPresenceStatus = 'present' | IndirectPresenceMode | 'offscreen';
 
 export interface OverviewOffscreenPerson {
   id: string;
@@ -94,6 +104,7 @@ export interface CharacterPeekData {
   entityId: string;
   name: string;
   present: boolean;
+  presenceStatus: CharacterPresenceStatus;
   locationLabel: string;
   statusSummary: string;
   wornAndEquipped: CharacterPeekItem[];
@@ -271,6 +282,150 @@ export function resolvePresentCast(
   return out;
 }
 
+const INDIRECT_MODE_PRIORITY: Record<IndirectPresenceMode, number> = {
+  comms: 3,
+  shadow: 2,
+  nearby: 1,
+};
+
+/**
+ * Resolve characters explicitly depicted in the latest applied non-flashback GM reply
+ * as interacting indirectly with the player/scene (`comms` / `shadow` / `nearby`),
+ * strictly excluding physical `present`, player, anonymous unmasked senders, and
+ * background Living World activity not explicitly shown in this reply's text.
+ */
+export function resolveIndirectCast(
+  campaign: Pick<CampaignData, 'manifest'>,
+  replay: {
+    applied: ReadonlyArray<{
+      key: string;
+      interp: {
+        role?: string;
+        flashback?: boolean;
+        present?: string[];
+        indirectPresent?: IndirectPresence[];
+        records?: ReadonlyArray<{
+          recordId?: string;
+          kind?: string;
+          contact?: { actors?: string[] };
+          occurrences?: ReadonlyArray<{
+            channel?: string;
+            anonymous?: boolean;
+            backstory?: boolean;
+            undated?: boolean;
+            actors?: string[];
+            affected?: string[];
+          }>;
+        }>;
+        occurrences?: ReadonlyArray<{
+          recordId?: string;
+          channel?: string;
+          anonymous?: boolean;
+          backstory?: boolean;
+          undated?: boolean;
+          actors?: string[];
+          affected?: string[];
+        }>;
+      };
+    }>;
+    state?: { occurrences?: Map<string, any> };
+  },
+  index: any,
+  presentCast: readonly OverviewPersonChip[] | undefined,
+  player: string | null | undefined,
+): OverviewIndirectPersonChip[] {
+  const gm = (campaign.manifest || []).slice().reverse().find((m) => m.role === 'gm');
+  const key = gm && baseKey(gm);
+  const app = key ? replay.applied.find((a) => a.key === key) : undefined;
+  if (!app?.interp || app.interp.flashback) return [];
+
+  const pSet = playerIdSet(index, player);
+  const presentSet = new Set<string>((presentCast || []).map((p) => p.id));
+
+  // Collect occurrences strictly belonging to THIS latest GM reply (never background Living World!).
+  const replyOccs: Array<{
+    channel?: string;
+    anonymous?: boolean;
+    backstory?: boolean;
+    undated?: boolean;
+    actors?: string[];
+    affected?: string[];
+  }> = [];
+  const replyRecordIds = new Set<string>();
+  const contactActors = new Set<string>();
+  for (const rec of app.interp.records || []) {
+    if (rec?.recordId) replyRecordIds.add(rec.recordId);
+    if (rec?.kind === 'world_contact' && Array.isArray(rec.contact?.actors)) {
+      for (const a of rec.contact!.actors!) contactActors.add(normalizePersonId(index, a));
+    }
+    if (Array.isArray(rec?.occurrences)) {
+      for (const o of rec.occurrences) if (o) replyOccs.push(o);
+    }
+  }
+  if (Array.isArray(app.interp.occurrences)) {
+    for (const o of app.interp.occurrences) if (o) replyOccs.push(o);
+  }
+  if (!replyOccs.length && replyRecordIds.size > 0 && replay.state?.occurrences) {
+    for (const o of replay.state.occurrences.values()) {
+      if (o && replyRecordIds.has(o.recordId)) replyOccs.push(o);
+    }
+  }
+
+  // Never unmask real actors that ONLY appear in anonymous occurrences of this reply.
+  const nonAnonActors = new Set<string>();
+  const anonActors = new Set<string>();
+  for (const o of replyOccs) {
+    if (o.backstory || o.undated) continue;
+    if (o.anonymous) {
+      for (const a of o.actors || []) anonActors.add(normalizePersonId(index, a));
+    } else {
+      for (const a of [...(o.actors || []), ...(o.affected || [])]) {
+        nonAnonActors.add(normalizePersonId(index, a));
+      }
+    }
+  }
+  const anonymousOnly = new Set<string>([...anonActors].filter((id) => !nonAnonActors.has(id)));
+
+  const chosen = new Map<string, IndirectPresenceMode>();
+  const add = (rawId: string, mode: IndirectPresenceMode) => {
+    const id = normalizePersonId(index, rawId);
+    if (!id || pSet.has(id) || presentSet.has(id) || anonymousOnly.has(id)) return;
+    if (safeEntityKind(index, id) !== 'person') return;
+    const prev = chosen.get(id);
+    if (!prev || INDIRECT_MODE_PRIORITY[mode] > INDIRECT_MODE_PRIORITY[prev]) {
+      chosen.set(id, mode);
+    }
+  };
+
+  // 1) Explicit evaluator-validated `indirectPresent` from this latest GM reply
+  for (const item of app.interp.indirectPresent || []) {
+    if (!item?.id) continue;
+    if (item.mode === 'comms' || item.mode === 'shadow' || item.mode === 'nearby') {
+      add(item.id, item.mode);
+    }
+  }
+
+  // 2) Deterministic fallback for remote channel correspondents in this latest GM reply
+  for (const o of replyOccs) {
+    if (o.backstory || o.undated || o.anonymous) continue;
+    if (o.channel === 'direct_message' || o.channel === 'group_channel') {
+      for (const a of o.actors || []) add(a, 'comms');
+    } else if (o.channel === 'public_media') {
+      for (const a of o.actors || []) {
+        const cid = normalizePersonId(index, a);
+        if (contactActors.has(cid)) add(cid, 'comms');
+      }
+    }
+  }
+
+  return [...chosen.entries()]
+    .map(([id, mode]) => ({ id, name: safeEntityName(index, id), mode }))
+    .sort((a, b) =>
+      INDIRECT_MODE_PRIORITY[b.mode] - INDIRECT_MODE_PRIORITY[a.mode]
+      || a.name.localeCompare(b.name, 'zh-Hans-CN'),
+    );
+}
+
 function collectReducedAgendas(
   campaign: CampaignData,
   replay: any,
@@ -436,10 +591,14 @@ export function buildOffscreenCast(
   player: string | null | undefined,
   nowTick: number,
   spoilers: boolean,
+  indirectCast?: readonly OverviewIndirectPersonChip[],
 ): { items: OverviewOffscreenPerson[]; total: number; agendas: Map<string, PersonalAgenda> } {
   const agendas = collectReducedAgendas(campaign, replay, index, nowTick);
   const pSet = playerIdSet(index, player);
-  const presentSet = new Set<string>((presentCast || []).map((p) => p.id));
+  const presentSet = new Set<string>([
+    ...(presentCast || []).map((p) => p.id),
+    ...(indirectCast || []).map((p) => p.id),
+  ]);
 
   // Track candidate metadata: appearances, recency (floor index & tick), relation weight
   const candidates = new Map<string, {
@@ -601,6 +760,7 @@ export function buildCharacterPeekData(opts: {
   index: any;
   entityId: string;
   present: boolean;
+  presenceStatus?: CharacterPresenceStatus;
   currentLocation: OverviewLocation;
   player: string | null | undefined;
   nowTick: number;
@@ -609,17 +769,18 @@ export function buildCharacterPeekData(opts: {
   agendas?: Map<string, PersonalAgenda>;
 }): CharacterPeekData {
   const { engine, campaign, replay, index, present, currentLocation, player, nowTick, spoilers } = opts;
+  const presenceStatus: CharacterPresenceStatus = opts.presenceStatus ?? (present ? 'present' : 'offscreen');
   const entityId = normalizePersonId(index, opts.entityId);
   const name = safeEntityName(index, entityId);
   const agendas = opts.agendas ?? collectReducedAgendas(campaign, replay, index, nowTick);
   const agenda = findAgendaFor(agendas, index, entityId);
   const snap = readEntitySnapshotSafe(engine, entityId, nowTick, spoilers);
 
-  // 1) Location & status
+  // 1) Location & status (M28.11 fix: physically present cast ALWAYS prefers current scene location over stale old location facts)
   const ownLoc = extractCompactLocation(snap, replay?.state, index, entityId, agenda, nowTick, spoilers, player);
-  const locationLabel = (present && currentLocation.located && (!ownLoc || ownLoc === currentLocation.query))
+  const locationLabel = (present && currentLocation.located)
     ? currentLocation.label
-    : (ownLoc || (present && currentLocation.located ? currentLocation.label : '暂未定位'));
+    : (ownLoc || '暂未定位');
   const statusSummary = extractCompactStatus(snap, replay?.state, index, entityId, agenda, nowTick, spoilers, player) || '暂无异常状态记录';
 
   // 2) Clothing / equipment + carried items + wallets from assetState(campaign)
@@ -763,6 +924,7 @@ export function buildCharacterPeekData(opts: {
     entityId,
     name,
     present,
+    presenceStatus,
     locationLabel,
     statusSummary,
     wornAndEquipped,

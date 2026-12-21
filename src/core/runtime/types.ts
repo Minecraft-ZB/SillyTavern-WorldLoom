@@ -24,6 +24,31 @@ export interface PlayerAction { quote: string; authorizedBy: { messageId: string
 
 export interface Banner { severity: 'major'; text: string; commitId: string; reason: string }
 
+export type IndirectPresenceMode = 'comms' | 'shadow' | 'nearby';
+
+export interface IndirectPresence {
+  id: Id;
+  mode: IndirectPresenceMode;
+}
+
+/** Transient read-only summary of the latest turn's 角色盘算 (planMinds) for one entity (strictly fingerprint-scoped). */
+export interface TurnMindPlanNote {
+  entityId: Id;
+  wants: string;
+  move: string;
+  next?: string;
+  hiddenThoughts: string[];
+  shownCues: string[];
+}
+
+/** Lightweight 1-turn cache payload for persisting the latest turn's mind plans across browser refreshes. */
+export interface PersistedTurnMindPlans {
+  chatId: string;
+  branchId: string;
+  fingerprint: string;
+  plans: TurnMindPlanNote[];
+}
+
 /** Persisted interpretation of one message variant (keyed by messageId:variantId:contentHash). */
 export interface Interpretation {
   key: string;
@@ -62,8 +87,10 @@ export interface Interpretation {
   flashback: boolean;
   /** Ids of scene entities depicted (for the next turn's scene scope). */
   sceneEntities: Id[];
-  /** The people physically with the player character where a reply ends (missing: not known). */
+  /** The people physically in the same scene or active combat/interaction zone where a reply ends (missing: not known). */
   present?: Id[];
+  /** People explicitly depicted in this reply as interacting indirectly (comms / shadow / nearby) without being in physical `present`. */
+  indirectPresent?: IndirectPresence[];
   /** Where the player character is when a reply ends, from the most specific place out to its district or city
    *  (missing: not known). 主动敌对 takes the dangers of these places. */
   places?: Id[];

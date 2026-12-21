@@ -9,8 +9,10 @@ import {
   buildCharacterPeekData,
   buildOffscreenCast,
   resolveCurrentLocation,
+  resolveIndirectCast,
   resolvePresentCast,
   type CharacterPeekData,
+  type CharacterPresenceStatus,
 } from './overview-cast';
 
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -39,9 +41,10 @@ function snapshot(engine:CanonEngine,bridge?:CardBridge,spoilers=false){
   // Only use the chosen interpretation of the latest reply, never people merely mentioned.
   const location=resolveCurrentLocation(c,replay,index);
   const presentCast=resolvePresentCast(c,replay,index,player);
+  const indirectCast=resolveIndirectCast(c,replay,index,presentCast,player);
   const names=presentCast?.map(p=>p.name);
   const now=engine.storyNow()??clock.lo;
-  const offscreen=buildOffscreenCast(engine,c,replay,index,presentCast,player,now,spoilers);
+  const offscreen=buildOffscreenCast(engine,c,replay,index,presentCast,player,now,spoilers,indirectCast);
   const [date,time]=formatTick(now,c.binding.originDate).split(' ');
   const rawAssets=assetState(c);
   const assets=visibleLedger(rawAssets,bridge,player,playerIdentitySource(index));
@@ -108,10 +111,24 @@ function snapshot(engine:CanonEngine,bridge?:CardBridge,spoilers=false){
   const nextRank=order&&prog&&prog.at<order.ids.length?prog.at+1:undefined;
   const nextId=nextRank?order!.ids[nextRank-1]:undefined;
   const nextTitle=nextId?c.originalLine?.find(r=>r.id===nextId)?.title:undefined;
-  return {date,time:(now===clock.lo&&clock.hi!==clock.lo?'约 ':'')+time,names,presentCast,location,offscreen,
+  return {date,time:(now===clock.lo&&clock.hi!==clock.lo?'约 ':'')+time,names,presentCast,indirectCast,location,offscreen,
     nextBeat:nextRank&&nextTitle?{rank:nextRank,total:order!.ids.length,title:nextTitle}:undefined,
     player:player&&playerName,playerId:player,now,rawAssets,campaign:c,replay,index,
     bag,wallets:assets.accounts.filter(a=>a.owner===player),holds,debts,issues:assets.issues.length};
+}
+
+function indirectBadgeText(mode: 'comms' | 'shadow' | 'nearby'): string {
+  return mode === 'comms' ? '通讯' : mode === 'shadow' ? '暗处' : '外围';
+}
+
+function presenceBadgeText(status: CharacterPresenceStatus): string {
+  switch (status) {
+    case 'present': return '在场';
+    case 'comms': return '通讯中';
+    case 'shadow': return '暗处';
+    case 'nearby': return '外围';
+    default: return '不在场';
+  }
 }
 
 export function renderCharacterPeekHtml(
@@ -203,7 +220,7 @@ export function renderCharacterPeekHtml(
       <button type="button" class="co-peek-back" data-peek-close aria-label="返回本局速览" title="返回速览列表">${symbol('back')}<span>返回</span></button>
       <div class="co-peek-title">
         <strong data-peek-name>${esc(peek.name)}</strong>
-        <span class="co-peek-badge" data-present="${peek.present ? '1' : '0'}">${peek.present ? '在场' : '不在场'}</span>
+        <span class="co-peek-badge" data-present="${peek.present ? '1' : '0'}" data-presence="${esc(peek.presenceStatus)}">${esc(presenceBadgeText(peek.presenceStatus))}</span>
       </div>
       <button type="button" class="co-peek-x" data-peek-close aria-label="关闭角色档案卡" title="关闭">${symbol('close')}</button>
     </div>
@@ -354,6 +371,8 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     if(!peekEntityId||!latestSnap){closePeek();return;}
     const spoilers=!!latestSnap.campaign.uiPreferences?.spoilers;
     const present=Boolean(latestSnap.presentCast?.some(p=>p.id===peekEntityId));
+    const indirectHit=latestSnap.indirectCast?.find(p=>p.id===peekEntityId);
+    const presenceStatus:CharacterPresenceStatus=present?'present':indirectHit?indirectHit.mode:'offscreen';
     const peek=buildCharacterPeekData({
       engine,
       campaign:latestSnap.campaign,
@@ -361,6 +380,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       index:latestSnap.index,
       entityId:peekEntityId,
       present,
+      presenceStatus,
       currentLocation:latestSnap.location,
       player:latestSnap.playerId,
       nowTick:latestSnap.now,
@@ -441,9 +461,15 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       el('[data-beat-rank]').textContent='第 '+data.nextBeat.rank+' / '+data.nextBeat.total+' 幕';
       el('.co-beat-title').textContent=data.nextBeat.title;
     }
-    el('[data-count]').textContent=data?.presentCast?'同行 '+data.presentCast.length+' 人':'';
-    el('.co-cast').innerHTML=data?.presentCast?.length?data.presentCast.map(p=>'<button type="button" class="co-cast-chip" data-cast="'+esc(p.name)+'" data-cast-id="'+esc(p.id)+'" data-cast-present="1" title="点击查看 '+esc(p.name)+' 速览档案">'+esc(p.name)+'</button>').join(''):
-      data?.presentCast?'当前只有玩家':'本轮尚未确认';
+    const indirectList=data?.indirectCast??[];
+    const presentList=data?.presentCast;
+    el('[data-count]').textContent=indirectList.length
+      ?`在场 ${presentList?.length??0} · 间接 ${indirectList.length}`
+      :presentList?`同行 ${presentList.length} 人`:'';
+    const directChips=(presentList??[]).map(p=>'<button type="button" class="co-cast-chip" data-cast="'+esc(p.name)+'" data-cast-id="'+esc(p.id)+'" data-cast-present="1" title="点击查看 '+esc(p.name)+' 速览档案">'+esc(p.name)+'</button>');
+    const indirectChips=indirectList.map(p=>`<button type="button" class="co-cast-chip is-indirect" data-cast="${esc(p.name)}" data-cast-id="${esc(p.id)}" data-cast-present="0" data-cast-indirect="${esc(p.mode)}" title="点击查看 ${esc(p.name)} 速览档案（${esc(presenceBadgeText(p.mode))}）"><span>${esc(p.name)}</span><em class="co-cast-badge" data-indirect-mode="${esc(p.mode)}">${esc(indirectBadgeText(p.mode))}</em></button>`);
+    el('.co-cast').innerHTML=(directChips.length||indirectChips.length)?[...directChips,...indirectChips].join(''):
+      presentList?'当前只有玩家':'本轮尚未确认';
     const offDetails=el('[data-offscreen]') as HTMLDetailsElement;
     const offTotal=data?.offscreen.total??0;
     const offItems=data?.offscreen.items??[];

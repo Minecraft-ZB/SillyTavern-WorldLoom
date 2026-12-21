@@ -26,7 +26,7 @@ import { voiceAllows, type PlayerVoice } from './voice';
 import { DEFAULT_NARRATIVE_PACING, voiceAllowsForPacing, type NarrativePacing } from './pacing';
 import { MAIN_FRAME } from '../domain/frames';
 import { normalizeName } from '../domain/pack';
-import type { CoverageEntry, Opportunity, PlanRevision, PlayerAction, RecordDraft, StateClaim } from './types';
+import type { CoverageEntry, IndirectPresence, IndirectPresenceMode, Opportunity, PlanRevision, PlayerAction, RecordDraft, StateClaim } from './types';
 
 export interface EvalOutput extends CombatEvalOut, HostilityEvalOut {
   decision: 'retain' | 'repair' | 'conflict';
@@ -60,6 +60,8 @@ export interface EvalOutput extends CombatEvalOut, HostilityEvalOut {
   relations?: { people: string[]; bond: string; views?: { who: string; sees: string }[]; address?: { by: string; to: string; term: string; use: string; when?: string; quote: string }[]; together?: string; ended?: boolean; quote: string }[];
   /** The people physically with the player character where the reply ends. */
   present?: string[];
+  /** Optional indirect interactive people explicitly depicted in this reply (comms / shadow / nearby). */
+  indirect_present?: { id: string; mode: IndirectPresenceMode }[];
   /** Narrative integration: what people know about the player character, changed. */
   player_knowers?: { who: string; existing_id?: string | null; level?: 'exists' | 'identity' | 'secrets'; about?: string; quote: string }[];
   /** Multi-identity links (same_body / linked_mind) revealed or newly established in this reply. */
@@ -175,6 +177,8 @@ export interface GateResult {
   sceneEntities: Id[];
   /** The people with the player character where the reply ends (the reviewer's present). */
   present: Id[];
+  /** People explicitly depicted in this reply as interacting indirectly (comms / shadow / nearby). */
+  indirectPresent: IndirectPresence[];
   /** Where the player character is at the end (most specific first). */
   places: Id[];
   /** The frame the scene moved to in this reply (a known frame id or MAIN_FRAME), or null when it stays. */
@@ -1181,19 +1185,51 @@ export function runGate(g: GateInput): GateResult {
   }
   const sceneEntities = uniq((ev.scene_entities || []).map(resolveId).filter(Boolean) as Id[]);
   const entityLabel = (id: Id) => (index.entityExists(id) ? index.entityName(id) : runtimeEntities.find((r) => r.id === id)?.name || id);
-  const rawPresent = uniq((ev.present || []).map((x) => resolveId(String(x || '').trim())).filter((x): x is Id => !!x && (index.entityExists(x) ? index.entityKind(x) === 'person' : runtimeEntities.some((r) => r.id === x && r.kind === 'person'))));
+  const isPersonId = (x: Id) => (index.entityExists(x) ? index.entityKind(x) === 'person' : runtimeEntities.some((r) => r.id === x && r.kind === 'person'));
+  const rawPresent = uniq((ev.present || []).map((x) => resolveId(String(x || '').trim())).filter((x): x is Id => !!x && isPersonId(x)));
   // Strip remote-only entities from reply-end physical `present` (only appearing in remote channel occurrences in this reply).
   const nonBackstoryOccs = acceptedOccs.filter(({ raw, occ }) => !raw.backstory && !occ.undated);
   const inPersonActors = new Set<Id>(nonBackstoryOccs.filter(({ occ }) => !occ.unverified && (!occ.channel || occ.channel === 'in_person')).flatMap(({ occ }) => occ.actors));
   const remoteOnlyCandidates = new Set<Id>(nonBackstoryOccs.filter(({ occ }) => occ.channel === 'direct_message' || occ.channel === 'group_channel' || occ.channel === 'public_media').flatMap(({ occ }) => [...occ.actors, ...occ.affected]));
+  const anonymousOnlyActors = new Set<Id>(
+    nonBackstoryOccs
+      .filter(({ occ }) => occ.anonymous === true)
+      .flatMap(({ occ }) => occ.actors)
+      .filter((id) => !nonBackstoryOccs.some(({ occ }) => !occ.anonymous && (occ.actors.includes(id) || occ.affected.includes(id)))),
+  );
   const present: Id[] = [];
+  const strippedRemoteIds: Id[] = [];
   for (const id of rawPresent) {
     if (id !== g.playerId && remoteOnlyCandidates.has(id) && !inPersonActors.has(id)) {
       warnings.push(`present: "${entityLabel(id)}" only appeared in remote channel occurrences in this reply (stripped from physical present)`);
+      if (!anonymousOnlyActors.has(id)) strippedRemoteIds.push(id);
       continue;
     }
     present.push(id);
   }
+  const presentSet = new Set<Id>(present);
+  const indirectPriority: Record<IndirectPresenceMode, number> = { comms: 3, shadow: 2, nearby: 1 };
+  const indirectMap = new Map<Id, IndirectPresenceMode>();
+  const addIndirect = (rawId: Id, mode: IndirectPresenceMode) => {
+    if (!rawId || rawId === g.playerId || presentSet.has(rawId) || !isPersonId(rawId)) return;
+    if (anonymousOnlyActors.has(rawId)) return;
+    const prev = indirectMap.get(rawId);
+    if (!prev || indirectPriority[mode] > indirectPriority[prev]) {
+      indirectMap.set(rawId, mode);
+    }
+  };
+  if (!flashback) {
+    for (const item of ev.indirect_present || []) {
+      const mode = item?.mode;
+      if (mode !== 'comms' && mode !== 'shadow' && mode !== 'nearby') continue;
+      const rid = resolveId(String(item.id || '').trim());
+      if (rid) addIndirect(rid, mode);
+    }
+    for (const rid of strippedRemoteIds) {
+      addIndirect(rid, 'comms');
+    }
+  }
+  const indirectPresent: IndirectPresence[] = [...indirectMap.entries()].map(([id, mode]) => ({ id, mode }));
 
   // ---- dynamic identity_links validation (reveal & create) -------------------------------------
   const baseLinks = index.identityLinksNow();
@@ -1491,7 +1527,7 @@ export function runGate(g: GateInput): GateResult {
     });
   }
   const held = uniq(violations);
-  return { violations: g.accept ? [] : held, ...(g.accept ? { waived: [...held, ...coverageGaps.map((x) => `Coverage gap: ${x}`)] } : {}), warnings, records, stateClaims: g.accept ? [] : stateClaims, playerActions, sceneEnd, flashback, sceneEntities, present, places, sceneFrame: sceneFrame && sceneFrame !== frameNow ? sceneFrame : null, enactedSteps, hardFulfilled, coverage, coverageGaps: g.accept ? [] : coverageGaps, runtimeEntities };
+  return { violations: g.accept ? [] : held, ...(g.accept ? { waived: [...held, ...coverageGaps.map((x) => `Coverage gap: ${x}`)] } : {}), warnings, records, stateClaims: g.accept ? [] : stateClaims, playerActions, sceneEnd, flashback, sceneEntities, present, indirectPresent, places, sceneFrame: sceneFrame && sceneFrame !== frameNow ? sceneFrame : null, enactedSteps, hardFulfilled, coverage, coverageGaps: g.accept ? [] : coverageGaps, runtimeEntities };
 }
 
 /** A frame named by a model: its id, MAIN_FRAME, or its name (also the main frame's name); null for anything else. */

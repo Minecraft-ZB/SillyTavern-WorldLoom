@@ -18476,3 +18476,111 @@ dialog#ce-settings-panel[open] {
     display: none;
   }
 }
+
+/* === M28.11 Indirect Cast Chips + Luker Account Vector Preset UI === */
+#ce-overview .co-cast-chip.is-indirect {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ce-accent) 48%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-card) 82%, transparent);
+}
+#ce-overview .co-cast-chip.is-indirect:hover,
+#ce-overview .co-cast-chip.is-indirect:focus-visible {
+  background: var(--ce-selected);
+  border-color: var(--ce-accent);
+}
+#ce-overview .co-cast-badge {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ce-accent) 16%, var(--ce-card));
+  color: var(--ce-accent);
+  border: 1px solid color-mix(in srgb, var(--ce-accent) 36%, var(--ce-line));
+}
+#ce-overview .co-cast-badge[data-indirect-mode="shadow"] {
+  background: color-mix(in srgb, var(--ce-caution) 16%, var(--ce-card));
+  color: var(--ce-caution);
+  border-color: color-mix(in srgb, var(--ce-caution) 42%, var(--ce-line));
+}
+#ce-overview .co-cast-badge[data-indirect-mode="nearby"] {
+  background: color-mix(in srgb, var(--ce-good) 15%, var(--ce-card));
+  color: var(--ce-good);
+  border-color: color-mix(in srgb, var(--ce-good) 38%, var(--ce-line));
+}
+#ce-overview .co-peek-badge[data-presence="comms"] {
+  background: color-mix(in srgb, var(--ce-accent) 16%, var(--ce-card));
+  color: var(--ce-accent);
+  border-color: color-mix(in srgb, var(--ce-accent) 42%, var(--ce-line));
+}
+#ce-overview .co-peek-badge[data-presence="shadow"] {
+  background: color-mix(in srgb, var(--ce-caution) 16%, var(--ce-card));
+  color: var(--ce-caution);
+  border-color: color-mix(in srgb, var(--ce-caution) 44%, var(--ce-line));
+}
+#ce-overview .co-peek-badge[data-presence="nearby"] {
+  background: color-mix(in srgb, var(--ce-good) 15%, var(--ce-card));
+  color: var(--ce-good);
+  border-color: color-mix(in srgb, var(--ce-good) 38%, var(--ce-line));
+}
+
+#ce-vector-recall .vr-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+#ce-vector-recall .vr-mode-opt {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ce-line);
+  background: var(--ce-control);
+  cursor: pointer;
+  transition: border-color .14s ease, background-color .14s ease;
+}
+#ce-vector-recall .vr-mode-opt.is-active {
+  border-color: color-mix(in srgb, var(--ce-accent) 65%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-selected) 58%, var(--ce-card));
+}
+#ce-vector-recall .vr-mode-opt input[type="radio"] {
+  margin-top: 3px;
+  flex: none;
+}
+#ce-vector-recall .vr-mode-opt b {
+  display: block;
+  font-size: 13px;
+  color: var(--ce-ink);
+  line-height: 1.4;
+}
+#ce-vector-recall .vr-mode-opt small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--ce-muted);
+  line-height: 1.45;
+}
+#ce-vector-recall .vr-subcard {
+  margin-top: 10px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--ce-accent) 45%, var(--ce-line));
+  background: color-mix(in srgb, var(--ce-card) 84%, var(--ce-control));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#ce-vector-recall .vr-inline-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ce-ink);
+  cursor: pointer;
+}

@@ -57,7 +57,7 @@ import { dangerSources, grudgesForReview, grudgesNow, hostileDue, hostileSection
 import { DEFAULT_COMBAT, combatBeforeReply, combatReview, combatView, fightFromMessage, fightNow, fightNowInput, identifyInFight, judgeFight, panelRecord, rulingForReview, rulingRecord, statesSection, type CombatChange, type CombatViewData, type FightOut, type Ruling } from '../combat';
 import { assessImpact, diagnoseForced, eventBlindSpotText, impactCandidates, planScope, preconditionSignature, refreshPlan, runPlanning, safeMatchNames } from './planner';
 import type { ManualRecord, PackRef } from './types';
-import type { Banner, Binding, CampaignData, OriginalOrder, CoverageManifest, Fences, IntegrationCache, Interpretation, Opportunity, OpType, PlanRevision, PlayerProfile, ProfileRevision, RecordDraft, RecoveryErrorKind, SourceEntry, TakeoverScope } from './types';
+import type { Banner, Binding, CampaignData, OriginalOrder, CoverageManifest, Fences, IntegrationCache, Interpretation, Opportunity, OpType, PersistedTurnMindPlans, PlanRevision, PlayerProfile, ProfileRevision, RecordDraft, RecoveryErrorKind, SourceEntry, TakeoverScope, TurnMindPlanNote } from './types';
 import { answeredBy, contactDecision, playLinks, playedProfile, playerOrgs, nameIn, isIn, companionEvents, companionDue, companionSection, dueRequired, liveSuggestions, requiredSection, withRequired, foreknowKey, groupNames, recognitionGroups, presentGroups, recognitionSection, aboutUnderWay, underWayEvents, quietDay, jobLapsed, opportunityBy, buildProfile, applyPersonaAbilities, personaSettingMenu, type PersonaAbilitiesOut, candidateInput, checkOpportunities, decisionsSection, engagementRecord, engagementView, integrationCandidates, isBinding, resolveTopicKey, scopeKey, integrationKey, personaHash, memberships, playerContext, samePersona, playerContextHash, presenceSection, profileAt, seedRecord, selectOpportunity, unanswered, worldReactionSection, type BindingReason, type IntegrateOut, type ProfileOut, type TopicBlockView, type TopicStatus } from './integration';
 import { sharedDecisionRules } from './integration';
 import { DEFAULT_PLAYER_VOICE, playerVoice, voiceAllows, voiceInput, voiceTurnNote, type PlayerVoice } from './voice';
@@ -323,16 +323,6 @@ export interface CausalBackfillResult {
 const HARD_ANCHOR_POLICIES: ReadonlySet<string> = new Set<HardAnchorPolicy>(['causal', 'strict', 'sandbox']);
 function normalizeHardAnchorPolicy(v: unknown): HardAnchorPolicy {
   return typeof v === 'string' && HARD_ANCHOR_POLICIES.has(v) ? (v as HardAnchorPolicy) : 'causal';
-}
-
-/** Transient read-only summary of the latest turn's 角色盘算 (planMinds) for one entity (in-memory only, rollback-safe). */
-export interface TurnMindPlanNote {
-  entityId: Id;
-  wants: string;
-  move: string;
-  next?: string;
-  hiddenThoughts: string[];
-  shownCues: string[];
 }
 
 /** Enriched Living World view returned by `CanonEngine.livingWorldView()`. */
@@ -2625,6 +2615,7 @@ export class CanonEngine {
       // seed the next turn's retrieval, so including lookups made the set snowball to its cap.
       sceneEntities: uniq([...gate.sceneEntities, ...review.retrieval.entries.flatMap((e) => e.resolved.entityIds)].filter((x) => index.entityExists(x) || gate.runtimeEntities.some((r) => r.id === x))).slice(0, 24),
       ...(gate.present.length ? { present: gate.present } : {}),
+      ...(gate.indirectPresent.length ? { indirectPresent: gate.indirectPresent } : {}),
       ...(gate.places.length ? { places: gate.places } : {}),
       ...this.sceneGroupsOf(index, userEntry, review.evaluation.scene_groups || []),
       offscreenBasis: [], warnings: gate.warnings.slice(0, 20), manifestId: review.manifest?.manifestId,
@@ -4597,14 +4588,31 @@ export class CanonEngine {
     if (r.issue) this.host.log('warn', 'post-commit replay issue: ' + r.issue.reasons.join('; '));
     this.current = { replay: r, index: this.readIndex(pack, r.state) };
     if (this.pendingTurnMindPlans?.size && !r.issue) {
+      const plansMap = new Map(this.pendingTurnMindPlans);
       this.lastTurnMindPlans = {
         chatId: c.chatId,
         branchId: c.branchId,
         fingerprint: r.fingerprint,
-        plans: new Map(this.pendingTurnMindPlans),
+        plans: plansMap,
       };
+      try {
+        this.host.saveMindPlans?.({
+          chatId: c.chatId,
+          branchId: c.branchId,
+          fingerprint: r.fingerprint,
+          plans: [...plansMap.values()],
+        });
+      } catch { /* local cache failure must never disrupt commit */ }
     } else if (this.lastTurnMindPlans && this.lastTurnMindPlans.fingerprint !== r.fingerprint) {
       this.lastTurnMindPlans = null;
+      try { this.host.saveMindPlans?.(null); } catch { /* ignore */ }
+    } else if (!this.pendingTurnMindPlans?.size && !r.issue) {
+      try {
+        const cached = this.host.loadMindPlans?.();
+        if (cached && cached.chatId === c.chatId && cached.branchId === c.branchId && cached.fingerprint !== r.fingerprint) {
+          this.host.saveMindPlans?.(null);
+        }
+      } catch { /* ignore */ }
     }
     this.pendingTurnMindPlans = null;
     if (!r.issue) { this.pruneFocus(c, pack, r.state); this.prunePreferred(c, pack, r.state); }
@@ -4711,6 +4719,14 @@ export class CanonEngine {
             this.current = { replay: r, index: this.readIndex(pack, r.state) };
             if (this.lastTurnMindPlans && this.lastTurnMindPlans.chatId === c.chatId && this.lastTurnMindPlans.branchId === c.branchId) {
               this.lastTurnMindPlans.fingerprint = r.fingerprint;
+              try {
+                this.host.saveMindPlans?.({
+                  chatId: c.chatId,
+                  branchId: c.branchId,
+                  fingerprint: r.fingerprint,
+                  plans: [...this.lastTurnMindPlans.plans.values()],
+                });
+              } catch { /* ignore */ }
             }
             c.ledgerRecords = r.ledger;
           }
@@ -7695,15 +7711,55 @@ export class CanonEngine {
     return `${mode}:${nsfw ? 1 : 0}:${busy ? 1 : 0}:${c.revision}:${idSig}:${reduced.revision}:${sha256(prefsSig).slice(0, 12)}`;
   }
 
-  /** Read-only current-turn 角色盘算 note for an entity (valid strictly while branch & transcript fingerprint match). */
+  /** Read-only current-turn 角色盘算 note for an entity (valid strictly while chatId, branchId & transcript fingerprint match; lazily hydrates from host's lightweight 1-turn localStorage cache across refreshes). */
   mindPlanFor(entityId: Id): TurnMindPlanNote | null {
     const c = this.campaign();
     const cur = this.current;
-    const cache = this.lastTurnMindPlans;
-    if (!c || !cur || !cache) return null;
-    if (cache.chatId !== c.chatId || cache.branchId !== c.branchId || cache.fingerprint !== cur.replay.fingerprint) {
-      return null;
+    if (!c || !cur) return null;
+    let cache = this.lastTurnMindPlans;
+    if (
+      !cache ||
+      cache.chatId !== c.chatId ||
+      cache.branchId !== c.branchId ||
+      cache.fingerprint !== cur.replay.fingerprint
+    ) {
+      let persisted: PersistedTurnMindPlans | null = null;
+      try {
+        persisted = this.host.loadMindPlans?.() ?? null;
+      } catch {
+        persisted = null;
+      }
+      if (
+        persisted &&
+        persisted.chatId === c.chatId &&
+        persisted.branchId === c.branchId &&
+        persisted.fingerprint === cur.replay.fingerprint &&
+        Array.isArray(persisted.plans) &&
+        persisted.plans.length > 0
+      ) {
+        const hydrated = new Map<Id, TurnMindPlanNote>();
+        for (const p of persisted.plans) {
+          if (p && typeof p.entityId === 'string' && p.entityId) {
+            hydrated.set(p.entityId, {
+              entityId: p.entityId,
+              wants: String(p.wants || ''),
+              move: String(p.move || ''),
+              ...(p.next ? { next: String(p.next) } : {}),
+              hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
+              shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : [],
+            });
+          }
+        }
+        cache = hydrated.size
+          ? { chatId: c.chatId, branchId: c.branchId, fingerprint: cur.replay.fingerprint, plans: hydrated }
+          : null;
+        this.lastTurnMindPlans = cache;
+      } else {
+        if (cache) this.lastTurnMindPlans = null;
+        return null;
+      }
     }
+    if (!cache) return null;
     const idx = cur.index;
     const direct = cache.plans.get(entityId);
     if (direct) return { ...direct, hiddenThoughts: [...direct.hiddenThoughts], shownCues: [...direct.shownCues] };

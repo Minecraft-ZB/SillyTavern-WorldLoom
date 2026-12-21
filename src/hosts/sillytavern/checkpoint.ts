@@ -511,6 +511,7 @@ async function recall(host:StHost, engine:CanonEngine, input:LiveInput, mode:Run
     const vecTask = vecSettings.enabled
       ? runCollabSemanticLookup({
           engine,
+          host,
           index: input.index,
           query: input.query,
           player: input.player,

@@ -18,6 +18,7 @@ import { warnIfMain } from './channel';
 import { installCheckpoint, isCollabRecallActive, leaveCheckpoint, matches, monitorCenter, prepareCheckpoint, runCollabRecall, sourceMoved, discoverMemory, memoryBinding, liveBuild, checkpointScope, loadLocalBinding } from './checkpoint';
 import { normalizeVectorSettings, readEmbedApiKey } from './vector-config';
 import { abortBackfillIfFenceChanged, cancelVectorRecallActivity, getLastVectorTelemetry, runStandaloneSemanticRecall, schedulePostCommitVectorIndex } from './vector-recall';
+import { loadPersistedMindPlans, savePersistedMindPlans } from './mind-plan-cache';
 import { leaveWorkshop } from './workshop';
 import { applyLocal } from './workshop-session';
 import { leaveCheckup } from './checkup-ui';
@@ -346,6 +347,10 @@ async function init() {
       return '';
     }
   };
+  (host as HostPort).saveMindPlans = (snapshot) => {
+    savePersistedMindPlans(snapshot);
+  };
+  (host as HostPort).loadMindPlans = () => loadPersistedMindPlans();
   (host as HostPort).onTurnCommitted = (ev) => {
     try {
       if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);

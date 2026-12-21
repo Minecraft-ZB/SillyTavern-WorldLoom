@@ -934,6 +934,32 @@
         "maxLength": 200
       }
     },
+    "indirect_present": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "mode": {
+            "enum": [
+              "comms",
+              "shadow",
+              "nearby"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    },
     "player_knowers": {
       "type": "array",
       "maxItems": 12,

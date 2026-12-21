@@ -3,7 +3,7 @@
 // own as dist/canon-core.mjs.
 
 // the engine and what a host gives it
-export { CanonEngine, DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, labelForError, formatUsd, currentBackfillProgress, subscribeBackfillProgress, computeBackfillProgress, formatBackfillProgressBase, taskStatusLabel, type BackfillProgress, type StatusInfo, type EngineSettings, type EngineLivingWorldView, type TurnMindPlanNote, type CopilotProposal, type CopilotView, type CausalBackfillBatch, type CausalBackfillPreview, type CausalBackfillResult, type TemporalMilestoneOption, type TemporalCandidateTraveler, type TemporalSummaryView } from './runtime/engine';
+export { CanonEngine, DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, labelForError, formatUsd, currentBackfillProgress, subscribeBackfillProgress, computeBackfillProgress, formatBackfillProgressBase, taskStatusLabel, type BackfillProgress, type StatusInfo, type EngineSettings, type EngineLivingWorldView, type CopilotProposal, type CopilotView, type CausalBackfillBatch, type CausalBackfillPreview, type CausalBackfillResult, type TemporalMilestoneOption, type TemporalCandidateTraveler, type TemporalSummaryView } from './runtime/engine';
 export { COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH } from './copilot';
 export type { HostPort, PanelRelation, Persona, PublishRequest, LorePort, SceneTrackerPort, SceneTrackerStatus } from './runtime/host';
 export { TASK_TAG, isTransient, type ChatMsg, type DraftRequest, type ModelPort, type TaskName, type TokenUsage, type DraftInfo } from './runtime/model';
@@ -19,7 +19,7 @@ export { classifyStory, storyLabels, sameWorld, type StoryKind, type StoryClass,
 export type { OverviewEdit, OverviewEditPreview } from './runtime/overview-edit';
 export type { AlignmentMark, AlignmentChange } from './runtime/alignment-marks';
 export type { OverviewData } from './ui/overview-model';
-export { ENGINE_RELEASE, type OriginalOrder, type OriginalEvent, type StoryEdgeRelation, type StoryEdge, type SideLineCategory, type SideLineStatus, type SideLineObjective, type SideLineIntersection, type SideLine, type CampaignData, type Interpretation, type OpType, type SourceEntry } from './runtime/types';
+export { ENGINE_RELEASE, type OriginalOrder, type OriginalEvent, type StoryEdgeRelation, type StoryEdge, type SideLineCategory, type SideLineStatus, type SideLineObjective, type SideLineIntersection, type SideLine, type CampaignData, type Interpretation, type IndirectPresence, type IndirectPresenceMode, type OpType, type PersistedTurnMindPlans, type SourceEntry, type TurnMindPlanNote } from './runtime/types';
 export { diagnosticReport } from './ui/diagnostic-report';
 export {redactDiagnostic, type MonitorStart, type MonitorSink, type MonitorResult, type MonitorFinish} from './runtime/diagnostics';
 export type { LoreEntry } from './runtime/lore';

@@ -2633,7 +2633,9 @@ export function renderSettingsBodyHtml(): string {
   const defAnchorLabel = tOr('anchorPolicy_defaultLabel', '新局默认主线收束策略', 'Default anchor policy (new chats)');
   const settingsEn = getLang() === 'en';
   const vecCfg = normalizeVectorSettings(s.vectorRecall);
-  const vecModelLabel = vecCfg.model || getVectorPreset(vecCfg.presetId).label;
+  const vecModelLabel = vecCfg.transport === 'host_profile'
+    ? `酒馆账号预设${vecCfg.model ? ` · ${vecCfg.model}` : ''}`
+    : (vecCfg.model || getVectorPreset(vecCfg.presetId).label);
   const vecRow = `<div class="canon-frow canon-vec-row${vecCfg.enabled ? ' is-on' : ''}"><span class="canon-lbl">${vecCfg.enabled
     ? `语义向量辅助召回：<b class="canon-vec-model">${esc(vecModelLabel)}</b>`
     : '语义向量辅助召回（可选）：<b>已关闭</b>'}</span><button type="button" class="menu_button canon-btn canon-vec-btn" data-act="vector-recall">配置</button></div>`;

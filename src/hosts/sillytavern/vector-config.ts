@@ -89,6 +89,8 @@ const PRESET_MAP = new Map<VectorPresetId, VectorPreset>(
   VECTOR_PRESETS.map((preset) => [preset.id, preset]),
 );
 
+export type VectorTransport = 'host_profile' | 'direct';
+
 /** Non-secret persisted vector recall configuration (stored in StSettings.vectorRecall; NEVER stores API keys). */
 export interface VectorRecallSettings {
   enabled: boolean;
@@ -96,6 +98,8 @@ export interface VectorRecallSettings {
   baseUrl: string;
   model: string;
   dimensions: number | null;
+  transport?: VectorTransport;
+  hostEmbedProfileId?: string;
 }
 
 export const DEFAULT_VECTOR_RECALL_SETTINGS: VectorRecallSettings = {
@@ -185,13 +189,35 @@ export function normalizeVectorSettings(raw: unknown): VectorRecallSettings {
 
   const dimensions = normalizeDimensionsField(obj.dimensions, preset);
 
+  const transport: VectorTransport | undefined =
+    obj.transport === 'host_profile' || obj.transport === 'direct'
+      ? obj.transport
+      : undefined;
+  const hostEmbedProfileId =
+    typeof obj.hostEmbedProfileId === 'string' && obj.hostEmbedProfileId.trim()
+      ? obj.hostEmbedProfileId.trim()
+      : undefined;
+
   return {
     enabled: Boolean(obj.enabled),
     presetId,
     baseUrl,
     model,
     dimensions,
+    ...(transport ? { transport } : {}),
+    ...(hostEmbedProfileId ? { hostEmbedProfileId } : {}),
   };
+}
+
+/** Resolve effective transport mode: use Luker host_profile when available and requested (or auto-selected via bound profile), else direct. */
+export function resolveEffectiveTransport(
+  cfg: Pick<VectorRecallSettings, 'transport' | 'hostEmbedProfileId'>,
+  hostAvailable: boolean,
+): VectorTransport {
+  if (!hostAvailable) return 'direct';
+  if (cfg.transport === 'direct') return 'direct';
+  if (cfg.transport === 'host_profile') return 'host_profile';
+  return cfg.hostEmbedProfileId?.trim() ? 'host_profile' : 'direct';
 }
 
 export function resolveRequestDimensions(cfg: VectorRecallSettings): number | undefined {

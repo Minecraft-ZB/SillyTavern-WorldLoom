@@ -17,12 +17,23 @@ import {
   isQwen3EmbeddingModel,
   normalizeVectorSettings,
   readEmbedApiKey,
+  resolveEffectiveTransport,
   resolveRequestDimensions,
   sanitizeEndpointUrl,
   writeEmbedApiKey,
   type VectorPreset,
   type VectorRecallSettings,
+  type VectorTransport,
 } from './vector-config';
+import {
+  createCombinedTimeoutSignal,
+  loadVectorHostBridge,
+  mapHostVectorError,
+  peekVectorHostBridge,
+  saveSiliconFlowAccountProfile,
+  type HostEmbedProfile,
+  type VectorHostBridge,
+} from './vector-host-bridge';
 import {
   cancelCampaignBackfill,
   clearVectorCache,
@@ -46,6 +57,7 @@ export interface VectorRecallDialogDeps {
   onChanged?: () => void;
   fetchImpl?: typeof fetch;
   store?: VectorStore;
+  hostBridge?: VectorHostBridge;
   pageProtocol?: string;
 }
 
@@ -263,10 +275,13 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   ensureFeedbackStyle();
 
   const activeStore = deps.store ?? getSharedVectorStore();
+  let hostBridge = peekVectorHostBridge(deps.hostBridge);
   let draft: VectorRecallSettings = normalizeVectorSettings(
     deps.settings()?.vectorRecall ?? DEFAULT_VECTOR_RECALL_SETTINGS,
   );
+  let activeTransport: VectorTransport = resolveEffectiveTransport(draft, hostBridge.available);
   let activePreset = getVectorPreset(draft.presetId);
+  let hostProfiles: HostEmbedProfile[] = hostBridge.available ? hostBridge.listEmbeddingProfiles() : [];
 
   const presetOptionsHtml = VECTOR_PRESETS.map(
     (p) =>
@@ -276,6 +291,8 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   const allowDimsInit = supportsPresetDimensions(activePreset);
   const dimsInitVal =
     allowDimsInit && draft.dimensions != null ? String(draft.dimensions) : '';
+  const initialLocalKey = readEmbedApiKey();
+  const isHostMode = hostBridge.available && activeTransport === 'host_profile';
 
   const dialog = document.createElement('dialog');
   dialog.id = DIALOG_ID;
@@ -294,6 +311,80 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
     </label>
     <div id="vr-off-hint" class="vr-off-hint"${draft.enabled ? ' hidden' : ''}>勾选上方开关即可展开服务商与密钥配置（仅勾选不会联网，也不会产生任何费用）</div>
     <div id="vr-config-body" class="vr-body"${draft.enabled ? '' : ' hidden'}>
+      <section class="vr-card vr-transport-card" id="vr-transport-card"${hostBridge.available ? '' : ' hidden'}>
+        <h3>向量接入方式</h3>
+        <div class="vr-mode-grid" role="radiogroup" aria-label="向量接入方式">
+          <label class="vr-mode-opt${isHostMode ? ' is-active' : ''}" data-vr-mode-opt="host_profile">
+            <input type="radio" name="vr-transport" value="host_profile"${isHostMode ? ' checked' : ''}>
+            <span>
+              <b>酒馆账号向量预设（推荐 · 跟账号走，清缓存/换设备不丢）</b>
+              <small>复用当前酒馆账号 secrets.json 与服务端向量代理，密钥永久绑在账号上、浏览器不留明文。</small>
+            </span>
+          </label>
+          <label class="vr-mode-opt${!isHostMode ? ' is-active' : ''}" data-vr-mode-opt="direct">
+            <input type="radio" name="vr-transport" value="direct"${!isHostMode ? ' checked' : ''}>
+            <span>
+              <b>浏览器直连模式（兼容旧版酒馆 / 本地 Ollama）</b>
+              <small>由浏览器直连 /v1/embeddings 并将量化向量缓存在当前浏览器 IndexedDB。</small>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <section class="vr-card" id="vr-host-card"${isHostMode ? '' : ' hidden'}>
+        <h3>酒馆账号向量预设</h3>
+        <div class="vr-field">
+          <label for="vr-host-profile">选择当前账号的 Embedding 预设</label>
+          <select id="vr-host-profile" aria-label="酒馆账号向量预设"></select>
+          <small id="vr-host-profile-note"></small>
+        </div>
+        <div class="vr-actions">
+          <button type="button" class="vr-primary" data-vr="host-test">测试连通</button>
+          <button type="button" data-vr="host-create-toggle">一键创建/保存硅基流动账号预设</button>
+        </div>
+        <div id="vr-host-create-box" class="vr-subcard" hidden>
+          <div class="vr-field">
+            <label for="vr-host-sf-key">硅基流动 API 密钥（将直接写入当前酒馆账号 secrets.json）</label>
+            <input type="password" id="vr-host-sf-key" autocomplete="off" spellcheck="false" placeholder="粘贴 sk- / pk- 硅基流动密钥">
+            <small id="vr-host-sf-key-hint">${initialLocalKey ? '检测到当前浏览器已有旧密钥，已自动预填，点击下方按钮即可一键迁移到酒馆账号。' : '密钥写入酒馆账号加密存储区，不会写入扩展设置、聊天存档或浏览器缓存。'}</small>
+          </div>
+          <div class="vr-grid">
+            <div class="vr-field">
+              <label for="vr-host-sf-model">向量模型</label>
+              <input type="text" id="vr-host-sf-model" list="vr-host-sf-models" value="Qwen/Qwen3-Embedding-8B" autocomplete="off" spellcheck="false">
+              <datalist id="vr-host-sf-models">
+                <option value="Qwen/Qwen3-Embedding-8B"></option>
+                <option value="Qwen/Qwen3-Embedding-4B"></option>
+                <option value="Pro/BAAI/bge-m3"></option>
+                <option value="BAAI/bge-m3"></option>
+              </datalist>
+            </div>
+            <div class="vr-field">
+              <label for="vr-host-sf-region">接入节点</label>
+              <select id="vr-host-sf-region" aria-label="硅基流动接入节点">
+                <option value="cn" selected>中国大陆（api.siliconflow.cn · 推荐）</option>
+                <option value="">国际节点（api.siliconflow.com）</option>
+              </select>
+            </div>
+          </div>
+          <div class="vr-field">
+            <label for="vr-host-sf-name">账号预设名称</label>
+            <input type="text" id="vr-host-sf-name" value="WorldLoom 硅基流动" autocomplete="off" spellcheck="false">
+          </div>
+          <label class="vr-inline-check">
+            <input type="checkbox" id="vr-host-sf-clear-local" checked>
+            <span>写入账号并绑定后，自动清除浏览器 localStorage 旧密钥残留</span>
+          </label>
+          <div class="vr-actions">
+            <button type="button" class="vr-primary" data-vr="host-create-save">写入账号并绑定预设</button>
+            <button type="button" data-vr="host-create-cancel">取消</button>
+          </div>
+          <div id="vr-host-create-status" role="status" aria-live="polite"></div>
+        </div>
+        <div id="vr-host-test-result" role="status" aria-live="polite"></div>
+      </section>
+
+      <div id="vr-direct-wrap"${isHostMode ? ' hidden' : ''}>
       <section class="vr-card">
         <h3>服务商与模型配置</h3>
         <div class="vr-field">
@@ -332,9 +423,10 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
         </div>
         <div id="vr-test-result" role="status" aria-live="polite"></div>
       </section>
+      </div>
 
       <section class="vr-card">
-        <h3>本局语义索引与本地缓存</h3>
+        <h3 id="vr-cache-title">${isHostMode ? '本局语义索引与酒馆服务端缓存' : '本局语义索引与本地缓存'}</h3>
         <div id="vr-stats" class="vr-stats" role="status">当前局可索引 0 条 · 已缓存 0 条 · 待补建 0 条</div>
         <div id="vr-progress" class="vr-progress" hidden>
           <progress id="vr-progress-bar" max="1" value="0"></progress>
@@ -343,10 +435,10 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
         </div>
         <div class="vr-actions">
           <button type="button" data-vr="backfill" disabled>补建本局语义索引</button>
-          <button type="button" class="vr-danger" data-vr="clear-cache-start">清空本地向量缓存</button>
+          <button type="button" class="vr-danger" data-vr="clear-cache-start">${isHostMode ? '清空本局服务端向量缓存' : '清空本地向量缓存'}</button>
         </div>
-        <div id="vr-clear-confirm" class="vr-confirm" role="alertdialog" aria-label="确认清空本地向量缓存" hidden>
-          <p>确定要清空本机所有语义向量缓存吗？<strong>聊天记录、账本状态、历史包与世界观数据均不受影响</strong>；清空后可随时重新补建本局语义索引。</p>
+        <div id="vr-clear-confirm" class="vr-confirm" role="alertdialog" aria-label="确认清空向量缓存" hidden>
+          <p id="vr-clear-confirm-text">确定要清空所有语义向量缓存吗？<strong>聊天记录、账本状态、历史包与世界观数据均不受影响</strong>；清空后可随时重新补建本局语义索引。</p>
           <div class="vr-actions">
             <button type="button" class="vr-danger" data-vr="clear-cache-confirm">确认清空缓存</button>
             <button type="button" data-vr="clear-cache-cancel">取消</button>
@@ -361,13 +453,30 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
     </div>
   </main>
   <footer class="vr-footer">
-    <span class="vr-footer-note">修改即时自动保存 · 密钥仅存当前浏览器</span>
+    <span class="vr-footer-note" id="vr-footer-note">${isHostMode ? '修改即时自动保存 · 密钥随酒馆账号安全保存' : '修改即时自动保存 · 密钥仅存当前浏览器'}</span>
     <button type="button" class="vr-primary vr-done" data-act="vr-done">完成</button>
   </footer>`;
 
   const enabledInput = dialog.querySelector<HTMLInputElement>('#vr-enabled')!;
   const offHint = dialog.querySelector<HTMLElement>('#vr-off-hint')!;
   const configBody = dialog.querySelector<HTMLElement>('#vr-config-body')!;
+  const transportCard = dialog.querySelector<HTMLElement>('#vr-transport-card')!;
+  const hostCard = dialog.querySelector<HTMLElement>('#vr-host-card')!;
+  const directWrap = dialog.querySelector<HTMLElement>('#vr-direct-wrap')!;
+  const hostProfileSelect = dialog.querySelector<HTMLSelectElement>('#vr-host-profile')!;
+  const hostProfileNote = dialog.querySelector<HTMLElement>('#vr-host-profile-note')!;
+  const hostTestBtn = dialog.querySelector<HTMLButtonElement>('[data-vr="host-test"]')!;
+  const hostTestResultEl = dialog.querySelector<HTMLElement>('#vr-host-test-result')!;
+  const hostCreateBox = dialog.querySelector<HTMLElement>('#vr-host-create-box')!;
+  const hostSfKeyInput = dialog.querySelector<HTMLInputElement>('#vr-host-sf-key')!;
+  const hostSfModelInput = dialog.querySelector<HTMLInputElement>('#vr-host-sf-model')!;
+  const hostSfRegionSelect = dialog.querySelector<HTMLSelectElement>('#vr-host-sf-region')!;
+  const hostSfNameInput = dialog.querySelector<HTMLInputElement>('#vr-host-sf-name')!;
+  const hostSfClearLocalInput = dialog.querySelector<HTMLInputElement>('#vr-host-sf-clear-local')!;
+  const hostCreateSaveBtn = dialog.querySelector<HTMLButtonElement>('[data-vr="host-create-save"]')!;
+  const hostCreateStatusEl = dialog.querySelector<HTMLElement>('#vr-host-create-status')!;
+  const cacheTitleEl = dialog.querySelector<HTMLElement>('#vr-cache-title')!;
+  const footerNoteEl = dialog.querySelector<HTMLElement>('#vr-footer-note')!;
   const presetSelect = dialog.querySelector<HTMLSelectElement>('#vr-preset')!;
   const presetNote = dialog.querySelector<HTMLElement>('#vr-preset-note')!;
   const urlInput = dialog.querySelector<HTMLInputElement>('#vr-url')!;
@@ -394,17 +503,26 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   // Explicitly sync control properties (ensures MiniDOM & real DOM match identically).
   enabledInput.checked = draft.enabled;
   setHidden(configBody, !draft.enabled);
+  setHidden(transportCard, !hostBridge.available);
+  setHidden(hostCard, !isHostMode);
+  setHidden(directWrap, isHostMode);
   presetSelect.value = draft.presetId;
   urlInput.value = draft.baseUrl;
   modelInput.value = draft.model;
   dimsInput.value = dimsInitVal;
   setDisabled(dimsInput, !allowDimsInit);
-  apiKeyInput.value = readEmbedApiKey();
+  apiKeyInput.value = initialLocalKey;
   apiKeyInput.type = 'password';
   apiKeyInput.setAttribute('type', 'password');
+  hostSfKeyInput.value = initialLocalKey;
+  hostSfKeyInput.type = 'password';
+  hostSfKeyInput.setAttribute('type', 'password');
+  hostSfModelInput.value = draft.model || 'Qwen/Qwen3-Embedding-8B';
+  hostSfClearLocalInput.checked = true;
 
   let disposed = false;
   let probing = false;
+  let savingHostProfile = false;
   let clearing = false;
   let backfillRunning = getBackfillProgress().running;
   let probeAc: AbortController | null = null;
@@ -434,9 +552,53 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
       baseUrl: next.baseUrl,
       model: next.model,
       dimensions: next.dimensions,
+      ...(next.transport ? { transport: next.transport } : {}),
+      ...(next.hostEmbedProfileId ? { hostEmbedProfileId: next.hostEmbedProfileId } : {}),
     };
     deps.saveSettings();
     deps.onChanged?.();
+  };
+
+  const renderHostProfileSelect = () => {
+    if (!hostBridge.available) return;
+    hostProfiles = hostBridge.listEmbeddingProfiles();
+    const curId = draft.hostEmbedProfileId || '';
+    const options = [
+      `<option value="">${hostProfiles.length ? '请选择一个酒馆账号向量预设…' : '当前账号尚无向量预设（点击下方一键创建）'}</option>`,
+      ...hostProfiles.map((p) => {
+        const label = `${p.name} · ${p.source}${p.model ? ` / ${p.model}` : ''}`;
+        return `<option value="${esc(p.id)}"${p.id === curId ? ' selected' : ''}>${esc(label)}</option>`;
+      }),
+    ];
+    hostProfileSelect.innerHTML = options.join('');
+    hostProfileSelect.value = hostProfiles.some((p) => p.id === curId) ? curId : '';
+    const selected = hostProfiles.find((p) => p.id === hostProfileSelect.value) || null;
+    if (selected) {
+      const m = String(selected.model || draft.model || '').trim();
+      const th = defaultSimilarityThreshold(m);
+      const q3 = isQwen3EmbeddingModel(m) ? 'Qwen3 非对称查询前缀已启用' : '标准对称向量';
+      hostProfileNote.textContent = `已绑定账号预设「${selected.name}」（来源 ${selected.source}${m ? ` · 模型 ${m}` : ''} · 校准阈值 ${th.toFixed(2)} · ${q3}）。密钥保存在酒馆服务端账号中，清浏览器缓存或换设备均自动随账号同步。`;
+    } else {
+      hostProfileNote.textContent = '尚未选择酒馆账号向量预设。可从下拉菜单选择已有预设，或点击下方「一键创建/保存硅基流动账号预设」。';
+    }
+  };
+
+  const applyTransportView = () => {
+    const hostOn = hostBridge.available && activeTransport === 'host_profile';
+    setHidden(hostCard, !hostOn);
+    setHidden(directWrap, hostOn);
+    cacheTitleEl.textContent = hostOn ? '本局语义索引与酒馆服务端缓存' : '本局语义索引与本地缓存';
+    clearStartBtn.textContent = hostOn ? '清空本局服务端向量缓存' : '清空本地向量缓存';
+    footerNoteEl.textContent = hostOn
+      ? '修改即时自动保存 · 密钥随酒馆账号安全保存'
+      : '修改即时自动保存 · 密钥仅存当前浏览器';
+    for (const opt of dialog.querySelectorAll<HTMLElement>('[data-vr-mode-opt]')) {
+      const m = opt.dataset.vrModeOpt;
+      const on = m === (hostOn ? 'host_profile' : 'direct');
+      opt.classList.toggle('is-active', on);
+      const radio = opt.querySelector<HTMLInputElement>('input[type="radio"]');
+      if (radio) radio.checked = on;
+    }
   };
 
   const syncDimsControl = (preset: VectorPreset) => {
@@ -471,20 +633,27 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   };
 
   const syncActionButtons = () => {
+    const hostOn = hostBridge.available && activeTransport === 'host_profile';
+    const hostReady = !hostOn || Boolean(draft.hostEmbedProfileId && hostBridge.getEmbeddingProfileById(draft.hostEmbedProfileId));
     const canBackfill =
-      hasActiveBoundCampaign() && lastStats.pendingCount > 0 && !backfillRunning && !clearing;
+      hasActiveBoundCampaign() && hostReady && lastStats.pendingCount > 0 && !backfillRunning && !clearing;
     setDisabled(backfillBtn, !canBackfill);
     setDisabled(clearStartBtn, backfillRunning || clearing);
     setDisabled(clearConfirmBtn, clearing);
     setDisabled(testBtn, probing);
+    setDisabled(hostTestBtn, probing || !hostReady);
+    setDisabled(hostCreateSaveBtn, savingHostProfile);
   };
 
   const renderStats = (stats: CampaignVectorStats) => {
     lastStats = stats;
+    const hostOn = hostBridge.available && activeTransport === 'host_profile';
     if (hasActiveBoundCampaign()) {
       statsEl.textContent = `当前局可索引 ${stats.totalEligible} 条 · 已缓存 ${stats.cachedCount} 条 · 待补建 ${stats.pendingCount} 条`;
     } else {
-      statsEl.textContent = `当前未绑定活动剧情局 · 当前局可索引 0 条 · 已缓存 0 条 · 待补建 0 条（本地总缓存 ${stats.storeCount} 条）`;
+      statsEl.textContent = hostOn
+        ? '当前未绑定活动剧情局 · 当前局可索引 0 条 · 已缓存 0 条 · 待补建 0 条'
+        : `当前未绑定活动剧情局 · 当前局可索引 0 条 · 已缓存 0 条 · 待补建 0 条（本地总缓存 ${stats.storeCount} 条）`;
     }
     syncActionButtons();
   };
@@ -492,7 +661,10 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   const refreshStats = async (): Promise<void> => {
     const seq = ++statsSeq;
     try {
-      const stats = await inspectCampaignVectorStats(deps.engine, normalizedDraft(), activeStore);
+      const stats = await inspectCampaignVectorStats(deps.engine, normalizedDraft(), activeStore, {
+        host: deps.host,
+        hostBridge,
+      });
       if (disposed || !dialog.isConnected || seq !== statsSeq) return;
       renderStats(stats);
     } catch {
@@ -633,6 +805,8 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
   activeLeave = leaveSelf;
 
   // Initial sync of non-network UI notes, progress & telemetry.
+  renderHostProfileSelect();
+  applyTransportView();
   syncDimsControl(activePreset);
   renderModelSwitchNote();
   renderTelemetry(getLastVectorTelemetry());
@@ -641,6 +815,46 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
     renderBackfillProgress(initialProgress);
   }
   syncActionButtons();
+
+  // Transport mode switch (Luker host_profile <-> direct browser mode)
+  for (const radio of dialog.querySelectorAll<HTMLInputElement>('input[name="vr-transport"]')) {
+    radio.addEventListener('change', () => {
+      if (!radio.checked || !hostBridge.available) return;
+      abortProbe();
+      testBtn.textContent = '测试连通';
+      hostTestBtn.textContent = '测试连通';
+      testResultEl.innerHTML = '';
+      hostTestResultEl.innerHTML = '';
+      activeTransport = radio.value === 'host_profile' ? 'host_profile' : 'direct';
+      draft.transport = activeTransport;
+      if (activeTransport === 'host_profile' && !draft.hostEmbedProfileId && hostProfiles.length) {
+        const sf = hostProfiles.find((p) => p.source === 'siliconflow') || hostProfiles[0];
+        if (sf) {
+          draft.hostEmbedProfileId = sf.id;
+          if (sf.model) draft.model = sf.model;
+        }
+      }
+      renderHostProfileSelect();
+      applyTransportView();
+      persistNonSecretConfig();
+      syncActionButtons();
+      void refreshStats();
+    });
+  }
+
+  hostProfileSelect.addEventListener('change', () => {
+    abortProbe();
+    hostTestBtn.textContent = '测试连通';
+    hostTestResultEl.innerHTML = '';
+    const id = hostProfileSelect.value.trim();
+    draft.hostEmbedProfileId = id || undefined;
+    const hit = id ? hostBridge.getEmbeddingProfileById(id) : null;
+    if (hit?.model) draft.model = hit.model;
+    renderHostProfileSelect();
+    persistNonSecretConfig();
+    syncActionButtons();
+    void refreshStats();
+  });
 
   unsubTelemetry = subscribeVectorTelemetry((next) => {
     if (disposed || !dialog.isConnected) return;
@@ -832,14 +1046,142 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
       return;
     }
 
+    if (act === 'host-create-toggle') {
+      const nextHide = !hostCreateBox.hidden;
+      setHidden(hostCreateBox, nextHide);
+      if (!nextHide) {
+        if (!hostSfKeyInput.value.trim()) hostSfKeyInput.value = readEmbedApiKey();
+        hostCreateStatusEl.innerHTML = '';
+        hostSfKeyInput.focus?.();
+      }
+      return;
+    }
+
+    if (act === 'host-create-cancel') {
+      setHidden(hostCreateBox, true);
+      hostCreateStatusEl.innerHTML = '';
+      return;
+    }
+
+    if (act === 'host-create-save') {
+      if (savingHostProfile) return;
+      const rawKey = hostSfKeyInput.value.trim();
+      const rawModel = hostSfModelInput.value.trim() || 'Qwen/Qwen3-Embedding-8B';
+      const rawName = hostSfNameInput.value.trim() || 'WorldLoom 硅基流动';
+      const region: 'cn' | '' = hostSfRegionSelect.value === '' ? '' : 'cn';
+      const clearLocal = Boolean(hostSfClearLocalInput.checked);
+      if (!rawKey) {
+        hostCreateStatusEl.innerHTML = '<div class="vr-err-card" role="alert"><strong>请先填写硅基流动 API 密钥</strong><p>输入您的硅基流动密钥后，系统会自动存入当前酒馆账号并绑定向量预设。</p></div>';
+        hostSfKeyInput.focus?.();
+        return;
+      }
+      savingHostProfile = true;
+      hostCreateSaveBtn.textContent = '正在写入账号…';
+      syncActionButtons();
+      hostCreateStatusEl.innerHTML = '';
+      void (async () => {
+        try {
+          const saved = await saveSiliconFlowAccountProfile(hostBridge, {
+            apiKey: rawKey,
+            model: rawModel,
+            profileName: rawName,
+            endpointRegion: region,
+            existingProfileId: draft.hostEmbedProfileId,
+            clearLocalStorageKey: clearLocal,
+          });
+          if (disposed || !dialog.isConnected) return;
+          draft.transport = 'host_profile';
+          draft.hostEmbedProfileId = saved.profile.id;
+          draft.model = saved.profile.model || rawModel;
+          activeTransport = 'host_profile';
+          hostSfKeyInput.value = '';
+          if (saved.clearedLocalKey) {
+            apiKeyInput.value = '';
+          }
+          renderHostProfileSelect();
+          applyTransportView();
+          persistNonSecretConfig();
+          setHidden(hostCreateBox, true);
+          hostTestResultEl.innerHTML = `<div class="vr-ok-box">已将密钥存入酒馆账号并绑定预设「${esc(saved.profile.name)}」（${esc(draft.model)}）${saved.clearedLocalKey ? ' · 已清理浏览器旧密钥残留' : ''}。</div>`;
+          await refreshStats();
+        } catch (err) {
+          if (disposed || !dialog.isConnected) return;
+          const safeDetail = sanitizeUiErrorDetail(
+            err instanceof Error ? err.message : String(err),
+            rawKey,
+          );
+          hostCreateStatusEl.innerHTML = `<div class="vr-err-card" role="alert"><strong>保存账号向量预设失败</strong><p>${esc(safeDetail || '请确认当前酒馆账号已登录并支持保存密钥。')}</p></div>`;
+        } finally {
+          savingHostProfile = false;
+          if (!disposed && dialog.isConnected) {
+            hostCreateSaveBtn.textContent = '写入账号并绑定预设';
+            syncActionButtons();
+          }
+        }
+      })();
+      return;
+    }
+
+    if (act === 'host-test') {
+      if (probing) return;
+      const profileId = String(draft.hostEmbedProfileId || '').trim();
+      const profile = profileId ? hostBridge.getEmbeddingProfileById(profileId) : null;
+      if (!profile) {
+        hostTestResultEl.innerHTML = '<div class="vr-err-card" role="alert"><strong>请先选择或创建酒馆账号向量预设</strong></div>';
+        return;
+      }
+      persistNonSecretConfig();
+      abortProbe();
+      probing = true;
+      const ac = new AbortController();
+      probeAc = ac;
+      hostTestBtn.textContent = '正在测试…';
+      syncActionButtons();
+      hostTestResultEl.innerHTML = '';
+
+      void (async () => {
+        const started = Date.now();
+        const guard = createCombinedTimeoutSignal(ac.signal, 15000);
+        try {
+          const res = await hostBridge.testEmbedding({ profile, signal: guard.signal });
+          if (disposed || !dialog.isConnected || probeAc !== ac) return;
+          const ms = Math.max(0, Date.now() - started);
+          hostTestResultEl.innerHTML = `<div class="vr-ok-box">连通正常（酒馆账号代理） · 实测维度 ${res.dimensions || '未知'} · 耗时 ${ms} ms${res.model ? ` · ${esc(res.model)}` : ''}</div>`;
+        } catch (err) {
+          if (disposed || !dialog.isConnected || probeAc !== ac) return;
+          const mapped = mapHostVectorError(err, {
+            timedOut: guard.didTimeout(),
+            externalAborted: ac.signal.aborted,
+          });
+          const info = describeProbeError(mapped.code);
+          const safeDetail = sanitizeUiErrorDetail(mapped.message);
+          hostTestResultEl.innerHTML = `<div class="vr-err-card" data-err-code="${esc(mapped.code)}" role="alert">
+            <strong>${esc(info.title)}</strong>
+            <p>${esc(mapped.hint || info.fallbackHint)}</p>
+            <details><summary>查看脱敏诊断详情</summary><pre>${esc(safeDetail || '无附加诊断信息。')}</pre></details>
+          </div>`;
+        } finally {
+          guard.dispose();
+          if (probeAc === ac) probeAc = null;
+          probing = false;
+          if (!disposed && dialog.isConnected) {
+            hostTestBtn.textContent = '测试连通';
+            syncActionButtons();
+          }
+        }
+      })();
+      return;
+    }
+
     if (act === 'backfill') {
       if (backfillRunning || clearing) return;
       if (!hasActiveBoundCampaign() || lastStats.pendingCount <= 0) return;
-      if (!validateAllFields()) return;
+      const hostOn = hostBridge.available && activeTransport === 'host_profile';
+      if (!hostOn && !validateAllFields()) return;
 
       persistNonSecretConfig();
-      const apiKey = apiKeyInput.value.trim();
-      writeEmbedApiKey(apiKey);
+      const apiKey = hostOn ? '' : apiKeyInput.value.trim();
+      if (!hostOn) writeEmbedApiKey(apiKey);
       setHidden(clearConfirmBox, true);
 
       backfillRunning = true;
@@ -853,6 +1195,7 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
             settings: normalizedDraft(),
             apiKey,
             store: activeStore,
+            hostBridge,
             fetchImpl: deps.fetchImpl,
             pageProtocol: deps.pageProtocol,
             onProgress: (p) => {
@@ -899,7 +1242,12 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
       syncActionButtons();
       void (async () => {
         try {
-          await clearVectorCache(activeStore);
+          await clearVectorCache(activeStore, {
+            settings: normalizedDraft(),
+            engine: deps.engine,
+            host: deps.host,
+            hostBridge,
+          });
           if (disposed || !dialog.isConnected) return;
           setHidden(clearConfirmBox, true);
           if (!backfillRunning) {
@@ -936,6 +1284,18 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
     dialog.showModal();
   } else {
     dialog.open = true;
+  }
+
+  if (!hostBridge.available) {
+    const probed = await loadVectorHostBridge(deps.hostBridge);
+    if (!disposed && dialog.isConnected && probed.available) {
+      hostBridge = probed;
+      activeTransport = resolveEffectiveTransport(draft, hostBridge.available);
+      setHidden(transportCard, false);
+      renderHostProfileSelect();
+      applyTransportView();
+      syncActionButtons();
+    }
   }
 
   await refreshStats();

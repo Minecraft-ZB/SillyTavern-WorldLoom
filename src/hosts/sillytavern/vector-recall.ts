@@ -26,11 +26,22 @@ import {
 import {
   defaultSimilarityThreshold,
   endpointKeyOf,
+  formatQueryForEmbedding,
   normalizeVectorSettings,
   readEmbedApiKey,
+  resolveEffectiveTransport,
   resolveRequestDimensions,
   type VectorRecallSettings,
 } from './vector-config';
+import {
+  buildHostCollectionId,
+  createCombinedTimeoutSignal,
+  loadVectorHostBridge,
+  mapHostVectorError,
+  numericHashOfTextHash,
+  type HostEmbedProfile,
+  type VectorHostBridge,
+} from './vector-host-bridge';
 import {
   contentSpaceKey,
   cosineDotInt8,
@@ -45,7 +56,7 @@ export const STANDALONE_SEMANTIC_MAX_CHARS = 1100;
 export const COLLAB_OCCURRENCE_HINT_CAP = 16;
 export const COLLAB_PULSE_HINT_CAP = 6;
 export const POST_COMMIT_BATCH_CAP = 3;
-export const QUERY_TIMEOUT_MS = 2500;
+export const QUERY_TIMEOUT_MS = 8000;
 export const POST_COMMIT_TIMEOUT_MS = 8000;
 export const BACKFILL_TIMEOUT_MS = 15000;
 
@@ -102,6 +113,7 @@ export type VectorHostLike = Pick<HostPort, 'chatId' | 'getCampaign'>;
 
 export interface QuerySemanticCandidatesOptions {
   engine: VectorEngineLike;
+  host?: VectorHostLike;
   index: WorldIndex;
   query: string;
   player?: string;
@@ -111,6 +123,7 @@ export interface QuerySemanticCandidatesOptions {
   settings: VectorRecallSettings;
   apiKey?: string;
   store?: VectorStore;
+  hostBridge?: VectorHostBridge;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
   pageProtocol?: string;
@@ -124,6 +137,7 @@ export interface StandaloneRecallOptions {
   settings: VectorRecallSettings;
   apiKey?: string;
   store?: VectorStore;
+  hostBridge?: VectorHostBridge;
   fetchImpl?: typeof fetch;
   pageProtocol?: string;
   timeoutMs?: number;
@@ -132,6 +146,7 @@ export interface StandaloneRecallOptions {
 
 export interface CollabSemanticLookupOptions {
   engine: VectorEngineLike;
+  host?: VectorHostLike;
   index: WorldIndex;
   query: string;
   player?: string;
@@ -140,6 +155,7 @@ export interface CollabSemanticLookupOptions {
   settings: VectorRecallSettings;
   apiKey?: string;
   store?: VectorStore;
+  hostBridge?: VectorHostBridge;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
   pageProtocol?: string;
@@ -158,6 +174,7 @@ export interface PostCommitVectorIndexOptions {
   settings: VectorRecallSettings;
   apiKey?: string;
   store?: VectorStore;
+  hostBridge?: VectorHostBridge;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
   pageProtocol?: string;
@@ -170,6 +187,7 @@ export interface BackfillOptions {
   settings: VectorRecallSettings;
   apiKey?: string;
   store?: VectorStore;
+  hostBridge?: VectorHostBridge;
   fetchImpl?: typeof fetch;
   pageProtocol?: string;
   onProgress?: (progress: BackfillProgress) => void;
@@ -446,6 +464,44 @@ function filterPreMergeVectorItems(
   });
 }
 
+interface ResolvedHostVectorContext {
+  bridge: VectorHostBridge;
+  profile: HostEmbedProfile | null;
+  profileId: string;
+  model: string;
+  collectionId: string;
+}
+
+async function resolveHostVectorContext(opts: {
+  settings: VectorRecallSettings;
+  engine?: VectorEngineLike;
+  host?: VectorHostLike;
+  chatId?: string;
+  branchId?: string;
+  hostBridge?: VectorHostBridge;
+}): Promise<ResolvedHostVectorContext | null> {
+  const bridge = await loadVectorHostBridge(opts.hostBridge);
+  const transport = resolveEffectiveTransport(opts.settings, bridge.available);
+  if (transport !== 'host_profile') return null;
+
+  const profileId = String(opts.settings.hostEmbedProfileId || '').trim();
+  const profile = profileId ? bridge.getEmbeddingProfileById(profileId) : null;
+  const camp = opts.host?.getCampaign?.() ?? opts.engine?.campaign?.();
+  const chatId = String(opts.chatId ?? opts.host?.chatId?.() ?? camp?.chatId ?? '').trim();
+  const branchId = String(opts.branchId ?? camp?.branchId ?? 'main').trim() || 'main';
+  const model = String(profile?.model || opts.settings.model || '').trim();
+  const collectionId =
+    profile && chatId
+      ? buildHostCollectionId({
+          chatId,
+          branchId,
+          profileId: profile.id,
+          model,
+        })
+      : '';
+  return { bridge, profile, profileId, model, collectionId };
+}
+
 export async function querySemanticCandidates(
   opts: QuerySemanticCandidatesOptions,
 ): Promise<SemanticCandidateQueryResult> {
@@ -497,17 +553,143 @@ export async function querySemanticCandidates(
     };
   }
 
-  const apiKey = opts.apiKey !== undefined ? opts.apiKey : readEmbedApiKey();
-  const store = opts.store ?? getSharedVectorStore();
-  const epKey = endpointKeyOf(cfg.baseUrl);
-  const model = cfg.model.trim();
   const timeoutMs =
     typeof opts.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0
       ? opts.timeoutMs
       : QUERY_TIMEOUT_MS;
 
+  // Step 3b: Luker host account-level EmbeddingService path (when active).
+  const hostCtx = await resolveHostVectorContext({
+    settings: cfg,
+    engine: opts.engine,
+    host: opts.host,
+    hostBridge: opts.hostBridge,
+  });
+  if (hostCtx) {
+    if (!hostCtx.profile) {
+      const ms = Math.max(0, Date.now() - start);
+      return {
+        state: 'fallback',
+        hits: [],
+        ms,
+        code: 'config',
+        summary: formatFallbackSummary('config'),
+        detail: '未找到绑定的酒馆账号向量预设，请在「语义向量」面板重新选择或一键创建。',
+      };
+    }
+    if (!hostCtx.collectionId) {
+      return {
+        state: 'skipped',
+        hits: [],
+        ms: Math.max(0, Date.now() - start),
+        summary: '当前会话标识未就绪，跳过酒馆账号向量召回',
+      };
+    }
+
+    const threshold = defaultSimilarityThreshold(hostCtx.model);
+    const searchText = formatQueryForEmbedding(query, hostCtx.model);
+    const guard = createCombinedTimeoutSignal(opts.signal, timeoutMs);
+    try {
+      const res = await hostCtx.bridge.query({
+        profile: hostCtx.profile,
+        collectionId: hostCtx.collectionId,
+        searchText,
+        topK: 64,
+        threshold,
+        signal: guard.signal,
+      });
+
+      // Strictly filter host candidates through WorldLoom's live blind-play + M27 multi-world whitelist!
+      const eligibleByKindId = new Map<string, VectorEligibleItem>();
+      const eligibleById = new Map<string, VectorEligibleItem>();
+      const eligibleByNumHash = new Map<number, VectorEligibleItem[]>();
+      for (const item of eligible) {
+        eligibleByKindId.set(`${item.kind}:${item.id}`, item);
+        if (!eligibleById.has(item.id)) eligibleById.set(item.id, item);
+        const nh = numericHashOfTextHash(item.textHash);
+        const bucket = eligibleByNumHash.get(nh) ?? [];
+        bucket.push(item);
+        eligibleByNumHash.set(nh, bucket);
+      }
+
+      const bestByKey = new Map<string, SemanticHit>();
+      for (const rawHit of res?.metadata ?? []) {
+        if (!rawHit || typeof rawHit !== 'object') continue;
+        const sim = Number(rawHit.score);
+        if (!Number.isFinite(sim) || sim < threshold) continue;
+        const meta = (
+          rawHit.metadata && typeof rawHit.metadata === 'object' ? rawHit.metadata : rawHit
+        ) as Record<string, unknown>;
+        const hitItemId = typeof meta.itemId === 'string' ? meta.itemId.trim() : '';
+        const hitKind = typeof meta.kind === 'string' ? meta.kind.trim() : '';
+        const hitTextHash = typeof meta.textHash === 'string' ? meta.textHash.trim() : '';
+        const hitNumHash = Number(rawHit.hash);
+
+        let matched: VectorEligibleItem | undefined;
+        if (hitItemId) {
+          const cand =
+            (hitKind ? eligibleByKindId.get(`${hitKind}:${hitItemId}`) : undefined) ??
+            eligibleById.get(hitItemId);
+          if (cand && (!hitTextHash || cand.textHash === hitTextHash)) {
+            matched = cand;
+          }
+        }
+        if (!matched && Number.isFinite(hitNumHash)) {
+          const bucket = eligibleByNumHash.get(hitNumHash);
+          if (bucket?.length) {
+            matched = hitTextHash
+              ? bucket.find((c) => c.textHash === hitTextHash)
+              : bucket[0];
+          }
+        }
+        if (!matched) continue;
+
+        const key = `${matched.kind}:${matched.id}`;
+        const prev = bestByKey.get(key);
+        if (!prev || sim > prev.sim) {
+          bestByKey.set(key, { item: matched, sim });
+        }
+      }
+
+      const hits = [...bestByKey.values()].sort(
+        (a, b) =>
+          b.sim - a.sim ||
+          b.item.tick - a.item.tick ||
+          a.item.id.localeCompare(b.item.id),
+      );
+      const ms = Math.max(0, Date.now() - start);
+      return {
+        state: 'ok',
+        hits,
+        ms,
+        summary: `向量命中 ${hits.length} 条 · ${ms} ms`,
+      };
+    } catch (err) {
+      const mapped = mapHostVectorError(err, {
+        timedOut: guard.didTimeout(),
+        externalAborted: Boolean(opts.signal?.aborted),
+      });
+      const ms = Math.max(0, Date.now() - start);
+      return {
+        state: 'fallback',
+        hits: [],
+        ms,
+        code: mapped.code,
+        summary: formatFallbackSummary(mapped.code),
+        detail: sanitizeDetail(mapped.message) || undefined,
+      };
+    } finally {
+      guard.dispose();
+    }
+  }
+
+  const apiKey = opts.apiKey !== undefined ? opts.apiKey : readEmbedApiKey();
+  const store = opts.store ?? getSharedVectorStore();
+  const epKey = endpointKeyOf(cfg.baseUrl);
+  const model = cfg.model.trim();
+
   try {
-    // Step 4: embed query with hard 2.5s timeout; silent fail-open on ANY error.
+    // Step 4: embed query with hard timeout (default 8s); silent fail-open on ANY error.
     const embedRes = await embedTexts({
       settings: cfg,
       apiKey,
@@ -600,6 +782,7 @@ export async function runStandaloneSemanticRecall(
   try {
     const res = await querySemanticCandidates({
       engine: opts.engine,
+      host: opts.host,
       index: opts.input.index,
       query: opts.input.query,
       player: opts.input.player,
@@ -609,6 +792,7 @@ export async function runStandaloneSemanticRecall(
       settings: cfg,
       apiKey,
       store: opts.store,
+      hostBridge: opts.hostBridge,
       fetchImpl: opts.fetchImpl,
       signal: opts.input.signal,
       pageProtocol: opts.pageProtocol,
@@ -697,6 +881,7 @@ export async function runCollabSemanticLookup(
   try {
     const res = await querySemanticCandidates({
       engine: opts.engine,
+      host: opts.host,
       index: opts.index,
       query: opts.query,
       player: opts.player,
@@ -704,6 +889,7 @@ export async function runCollabSemanticLookup(
       settings: cfg,
       apiKey,
       store: opts.store,
+      hostBridge: opts.hostBridge,
       fetchImpl: opts.fetchImpl,
       signal: opts.signal,
       pageProtocol: opts.pageProtocol,
@@ -833,6 +1019,70 @@ export async function indexNewTurnItems(
       return { embedded: 0, skipped: 0, failed: 0 };
     }
 
+    const hostCtx = await resolveHostVectorContext({
+      settings: cfg,
+      engine: opts.engine,
+      host: opts.host,
+      chatId: opts.chatId,
+      branchId: opts.branchId,
+      hostBridge: opts.hostBridge,
+    });
+    if (hostCtx) {
+      if (!hostCtx.profile || !hostCtx.collectionId) {
+        return { embedded: 0, skipped: eligible.length, failed: 0 };
+      }
+      const timeoutMs =
+        typeof opts.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0
+          ? opts.timeoutMs
+          : POST_COMMIT_TIMEOUT_MS;
+      const guard = createCombinedTimeoutSignal(opts.signal, timeoutMs);
+      try {
+        const existingHashes = new Set(
+          await hostCtx.bridge.listHashes({
+            profile: hostCtx.profile,
+            collectionId: hostCtx.collectionId,
+            signal: guard.signal,
+          }),
+        );
+        if (!isCommitFenceIntact(opts)) return { embedded, skipped, failed };
+
+        const toInsert: Array<{ item: VectorEligibleItem; hash: number }> = [];
+        for (const item of eligible) {
+          if (toInsert.length >= POST_COMMIT_BATCH_CAP) {
+            skipped++;
+            continue;
+          }
+          const numHash = numericHashOfTextHash(item.textHash);
+          const spaceKey = `host:${hostCtx.collectionId}:${item.textHash}`;
+          if (existingHashes.has(numHash) || inflightHashes.has(spaceKey)) {
+            skipped++;
+            continue;
+          }
+          inflightHashes.add(spaceKey);
+          claimedSpaces.push(spaceKey);
+          toInsert.push({ item, hash: numHash });
+        }
+        if (!toInsert.length || !isCommitFenceIntact(opts)) {
+          return { embedded, skipped, failed };
+        }
+        await hostCtx.bridge.insert({
+          profile: hostCtx.profile,
+          collectionId: hostCtx.collectionId,
+          items: toInsert.map(({ item, hash }, idx) => ({
+            hash,
+            text: item.text,
+            index: idx,
+            metadata: { itemId: item.id, kind: item.kind, textHash: item.textHash },
+          })),
+          signal: guard.signal,
+        });
+        embedded += toInsert.length;
+      } finally {
+        guard.dispose();
+      }
+      return { embedded, skipped, failed };
+    }
+
     const store = opts.store ?? getSharedVectorStore();
     const epKey = endpointKeyOf(cfg.baseUrl);
     const model = cfg.model.trim();
@@ -927,11 +1177,65 @@ export async function inspectCampaignVectorStats(
   engine: VectorEngineLike,
   settings: VectorRecallSettings,
   store?: VectorStore,
+  hostOpts?: { host?: VectorHostLike; hostBridge?: VectorHostBridge },
 ): Promise<CampaignVectorStats> {
   const cfg = normalizeVectorSettings(settings);
+  const index = engine.current?.index;
+  const hostCtx = await resolveHostVectorContext({
+    settings: cfg,
+    engine,
+    host: hostOpts?.host,
+    hostBridge: hostOpts?.hostBridge,
+  });
+
+  if (hostCtx) {
+    if (!index) {
+      return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount: 0 };
+    }
+    const whitelistInput = buildVectorWhitelistInput(engine, index);
+    const eligible = filterPreMergeVectorItems(
+      collectVectorEligibleItems(whitelistInput),
+      engine,
+      index,
+      whitelistInput,
+    );
+    if (!hostCtx.profile || !hostCtx.collectionId) {
+      return {
+        totalEligible: eligible.length,
+        cachedCount: 0,
+        pendingCount: eligible.length,
+        storeCount: 0,
+      };
+    }
+    try {
+      const existingHashes = new Set(
+        await hostCtx.bridge.listHashes({
+          profile: hostCtx.profile,
+          collectionId: hostCtx.collectionId,
+        }),
+      );
+      let cachedCount = 0;
+      for (const item of eligible) {
+        if (existingHashes.has(numericHashOfTextHash(item.textHash))) cachedCount++;
+      }
+      return {
+        totalEligible: eligible.length,
+        cachedCount,
+        pendingCount: Math.max(0, eligible.length - cachedCount),
+        storeCount: existingHashes.size,
+      };
+    } catch {
+      return {
+        totalEligible: eligible.length,
+        cachedCount: 0,
+        pendingCount: eligible.length,
+        storeCount: 0,
+      };
+    }
+  }
+
   const activeStore = store ?? getSharedVectorStore();
   const storeCount = await activeStore.count();
-  const index = engine.current?.index;
   if (!index) {
     return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount };
   }
@@ -1058,6 +1362,145 @@ export async function runCampaignBackfill(
   emitProgress();
 
   try {
+    const hostCtx = await resolveHostVectorContext({
+      settings: cfg,
+      engine: opts.engine,
+      host: opts.host,
+      chatId: startChat,
+      branchId: startBranch,
+      hostBridge: opts.hostBridge,
+    });
+    if (hostCtx) {
+      if (!hostCtx.profile || !hostCtx.collectionId) {
+        progress.error = '未找到有效的酒馆账号向量预设或当前聊天未绑定。';
+        emitProgress();
+        return { ...progress, running: false };
+      }
+      const listGuard = createCombinedTimeoutSignal(ac.signal, timeoutMs);
+      let existingHashes = new Set<number>();
+      try {
+        existingHashes = new Set(
+          await hostCtx.bridge.listHashes({
+            profile: hostCtx.profile,
+            collectionId: hostCtx.collectionId,
+            signal: listGuard.signal,
+          }),
+        );
+      } catch (err) {
+        if (!isFenceIntact()) {
+          progress.cancelled = true;
+        } else {
+          const mapped = mapHostVectorError(err, {
+            timedOut: listGuard.didTimeout(),
+            externalAborted: ac.signal.aborted,
+          });
+          progress.error = sanitizeDetail(mapped.message) || '读取酒馆向量索引列表失败。';
+        }
+        emitProgress();
+        return { ...progress, running: false };
+      } finally {
+        listGuard.dispose();
+      }
+
+      const seenSpaces = new Set<string>();
+      const pendingHost: Array<{ item: VectorEligibleItem; hash: number; spaceKey: string }> = [];
+      for (const item of eligible) {
+        if (!isFenceIntact()) {
+          progress.cancelled = true;
+          break;
+        }
+        const numHash = numericHashOfTextHash(item.textHash);
+        const spaceKey = `host:${hostCtx.collectionId}:${item.textHash}`;
+        if (seenSpaces.has(spaceKey) || inflightHashes.has(spaceKey) || existingHashes.has(numHash)) {
+          progress.cachedSkipped++;
+          progress.done++;
+          continue;
+        }
+        seenSpaces.add(spaceKey);
+        pendingHost.push({ item, hash: numHash, spaceKey });
+      }
+      if (progress.cachedSkipped > 0 || progress.cancelled) emitProgress();
+
+      for (let offset = 0; offset < pendingHost.length; offset += batchSize) {
+        if (!isFenceIntact()) {
+          progress.cancelled = true;
+          break;
+        }
+        if (offset > 0 && delayMs > 0) {
+          await abortableDelay(delayMs, ac.signal);
+          if (!isFenceIntact()) {
+            progress.cancelled = true;
+            break;
+          }
+        }
+        const chunk = pendingHost.slice(offset, offset + batchSize);
+        const batch: Array<{ item: VectorEligibleItem; hash: number; spaceKey: string }> = [];
+        const claimedSpaces: string[] = [];
+        const batchGuard = createCombinedTimeoutSignal(ac.signal, timeoutMs);
+        try {
+          for (const entry of chunk) {
+            if (!isFenceIntact()) {
+              progress.cancelled = true;
+              break;
+            }
+            if (inflightHashes.has(entry.spaceKey)) {
+              progress.cachedSkipped++;
+              progress.done++;
+              continue;
+            }
+            inflightHashes.add(entry.spaceKey);
+            claimedSpaces.push(entry.spaceKey);
+            batch.push(entry);
+          }
+          if (progress.cancelled) break;
+          if (!batch.length) {
+            emitProgress();
+            continue;
+          }
+          await hostCtx.bridge.insert({
+            profile: hostCtx.profile,
+            collectionId: hostCtx.collectionId,
+            items: batch.map((b, idx) => ({
+              hash: b.hash,
+              text: b.item.text,
+              index: offset + idx,
+              metadata: { itemId: b.item.id, kind: b.item.kind, textHash: b.item.textHash },
+            })),
+            signal: batchGuard.signal,
+          });
+          if (!isFenceIntact()) {
+            progress.cancelled = true;
+            break;
+          }
+          progress.embedded += batch.length;
+          progress.done += batch.length;
+          emitProgress();
+        } catch (err) {
+          if (!isFenceIntact()) {
+            progress.cancelled = true;
+            break;
+          }
+          const mapped = mapHostVectorError(err, {
+            timedOut: batchGuard.didTimeout(),
+            externalAborted: ac.signal.aborted,
+          });
+          if (mapped.code === 'aborted') {
+            progress.cancelled = true;
+            break;
+          }
+          progress.failed += batch.length;
+          progress.done += batch.length;
+          progress.error = sanitizeDetail(mapped.message) || '写入酒馆账号向量索引失败。';
+          emitProgress();
+          break;
+        } finally {
+          batchGuard.dispose();
+          for (const key of claimedSpaces) inflightHashes.delete(key);
+        }
+      }
+      return { ...progress, running: false };
+    }
+
     const preferredDim =
       resolveRequestDimensions(cfg) ?? store.getLastKnownDim(epKey, model);
 
@@ -1231,7 +1674,33 @@ export async function runCampaignBackfill(
   return { ...progress };
 }
 
-export async function clearVectorCache(store?: VectorStore): Promise<void> {
+export async function clearVectorCache(
+  store?: VectorStore,
+  hostCleanup?: {
+    settings?: VectorRecallSettings;
+    engine?: VectorEngineLike;
+    host?: VectorHostLike;
+    hostBridge?: VectorHostBridge;
+  },
+): Promise<void> {
+  if (hostCleanup?.settings) {
+    const cfg = normalizeVectorSettings(hostCleanup.settings);
+    const hostCtx = await resolveHostVectorContext({
+      settings: cfg,
+      engine: hostCleanup.engine,
+      host: hostCleanup.host,
+      hostBridge: hostCleanup.hostBridge,
+    });
+    if (hostCtx) {
+      if (hostCtx.collectionId) {
+        await hostCtx.bridge.purgeCollection({ collectionId: hostCtx.collectionId });
+      }
+      if (lastTelemetry !== null) {
+        setLastTelemetry(null);
+      }
+      return;
+    }
+  }
   const activeStore = store ?? getSharedVectorStore();
   await activeStore.clear();
   if (lastTelemetry !== null) {
