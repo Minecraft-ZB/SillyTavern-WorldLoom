@@ -20,6 +20,9 @@ const lines={
   leap:'M12 7v5l3 2M4 6a10 10 0 1 1-1 10M4 2v5h5',
   refresh:'M4 7a9 9 0 0 1 16 2M4 3v5h5m11 9a9 9 0 0 1-16-2m16 6v-5h-5',
   copy:'M9 9h12v12H9zM15 6V3H3v12h3',
+  pin:'M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-12a2 2 0 1 0 0 4 2 2 0 1 0 0-4',
+  back:'m15 18-6-6 6-6',
+  eye:'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Zm10-2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5',
 };
 export function symbol(name:keyof typeof lines){
   return `<svg class="ce-symbol" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="${lines[name]}"/></svg>`;

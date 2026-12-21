@@ -79753,7 +79753,7 @@ function escapeRegExpLocal(s) {
 function isPureAsciiPhrase(s) {
   return /^[a-z0-9\s]+$/.test(s);
 }
-function matchesFogTerm(term, normText, compactText) {
+function matchesFogTerm(term, normText, compactText2) {
   if (term.length < 2) return false;
   if (isPureAsciiPhrase(term)) {
     const pattern = escapeRegExpLocal(term.trim()).replace(/\s+/g, "[\\s_-]+");
@@ -79763,7 +79763,7 @@ function matchesFogTerm(term, normText, compactText) {
   }
   const compactTerm = term.replace(/[\p{P}\p{S}\s]+/gu, "");
   if (compactTerm.length < 2) return false;
-  return normText.includes(term) || compactText.includes(compactTerm);
+  return normText.includes(term) || compactText2.includes(compactTerm);
 }
 function isFogStopTerm(term) {
   if (term.length < 2) return true;
@@ -79797,13 +79797,13 @@ function extractFogEntitySlotTerms(rawId) {
   }
   return out;
 }
-function scoreTitleClauseMatch(rawClause, normText, compactText, entityExactSet) {
+function scoreTitleClauseMatch(rawClause, normText, compactText2, entityExactSet) {
   const cleaned = String(rawClause || "").normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}]+/gu, " ").replace(TOPIC_FILLER_ZH_RE2, " ").replace(/\s+/g, " ").trim();
   if (cleaned.length < 2) return 0;
   const compactClause = cleaned.replace(/\s+/g, "");
   const isSingleAsciiWord = /^[a-z0-9]+$/.test(cleaned);
   const directEligible = compactClause.length >= 2 && !isFogStopTerm(cleaned) && !isFogStopTerm(compactClause) && !entityExactSet.has(cleaned) && !entityExactSet.has(compactClause) && (!isSingleAsciiWord || cleaned.length >= 4);
-  if (directEligible && matchesFogTerm(cleaned, normText, compactText)) {
+  if (directEligible && matchesFogTerm(cleaned, normText, compactText2)) {
     return 3;
   }
   let matchedChunks = 0;
@@ -79813,7 +79813,7 @@ function scoreTitleClauseMatch(rawClause, normText, compactText, entityExactSet)
   for (const ent of sortedEntityTerms) {
     if (!residual.includes(ent)) continue;
     residual = residual.split(ent).join(" ");
-    if (!matchedTokens.has(`ent:${ent}`) && matchesFogTerm(ent, normText, compactText)) {
+    if (!matchedTokens.has(`ent:${ent}`) && matchesFogTerm(ent, normText, compactText2)) {
       matchedTokens.add(`ent:${ent}`);
       matchedChunks++;
     }
@@ -79823,7 +79823,7 @@ function scoreTitleClauseMatch(rawClause, normText, compactText, entityExactSet)
     let i = 0;
     while (i + 2 <= run2.length) {
       const bi = run2.slice(i, i + 2);
-      if (!FOG_STOP_ZH.has(bi) && !matchedTokens.has(bi) && compactText.includes(bi)) {
+      if (!FOG_STOP_ZH.has(bi) && !matchedTokens.has(bi) && compactText2.includes(bi)) {
         matchedTokens.add(bi);
         matchedChunks++;
         i += 2;
@@ -79834,7 +79834,7 @@ function scoreTitleClauseMatch(rawClause, normText, compactText, entityExactSet)
   }
   const kanaRuns = residual.match(/[\p{Script=Katakana}\p{Script=Hiragana}]{2,}/gu) || [];
   for (const k of kanaRuns) {
-    if (!matchedTokens.has(k) && compactText.includes(k)) {
+    if (!matchedTokens.has(k) && compactText2.includes(k)) {
       matchedTokens.add(k);
       matchedChunks++;
     }
@@ -79842,7 +79842,7 @@ function scoreTitleClauseMatch(rawClause, normText, compactText, entityExactSet)
   const latinWords = residual.match(/[a-z0-9]{2,}/g) || [];
   for (const w of latinWords) {
     if (FOG_STOP_EN.has(w) || /^[0-9]+$/.test(w) || matchedTokens.has(w)) continue;
-    if (matchesFogTerm(w, normText, compactText)) {
+    if (matchesFogTerm(w, normText, compactText2)) {
       matchedTokens.add(w);
       matchedChunks++;
     }
@@ -79853,8 +79853,8 @@ function detectFogDiscoveriesInText(text2, fogPulses, fogSegments) {
   const rawText = String(text2 || "").trim();
   if (!rawText || !fogPulses?.length) return [];
   const normText = rawText.normalize("NFKC").toLowerCase();
-  const compactText = normText.replace(/[\p{P}\p{S}\s]+/gu, "");
-  if (compactText.length < 2) return [];
+  const compactText2 = normText.replace(/[\p{P}\p{S}\s]+/gu, "");
+  if (compactText2.length < 2) return [];
   const segById = /* @__PURE__ */ new Map();
   for (const seg of fogSegments || []) {
     if (seg?.id) segById.set(seg.id, seg);
@@ -79928,17 +79928,17 @@ function detectFogDiscoveriesInText(text2, fogPulses, fogSegments) {
       if (!rawTitle.trim()) continue;
       const clauses = rawTitle.split(/[，,。；;：:！？!?\n|｜\/]+/).filter((c) => c.trim().length >= 2);
       for (const clause of clauses) {
-        const s = scoreTitleClauseMatch(clause, normText, compactText, entityExactSet);
+        const s = scoreTitleClauseMatch(clause, normText, compactText2, entityExactSet);
         if (s > titleScore) titleScore = s;
       }
       if (clauses.length > 1) {
-        const wholeScore = scoreTitleClauseMatch(rawTitle, normText, compactText, entityExactSet);
+        const wholeScore = scoreTitleClauseMatch(rawTitle, normText, compactText2, entityExactSet);
         if (wholeScore > titleScore) titleScore = wholeScore;
       }
     }
     let entitySlotHits = 0;
     for (const terms3 of slotMap.values()) {
-      if (terms3.some((t2) => matchesFogTerm(t2, normText, compactText))) {
+      if (terms3.some((t2) => matchesFogTerm(t2, normText, compactText2))) {
         entitySlotHits++;
       }
     }
@@ -80000,15 +80000,15 @@ function buildPlayerIdSet(index, playerId) {
   }
   return out;
 }
-function knowerMatchesPlayer(index, knowerIds, playerIdSet2) {
-  if (!knowerIds?.length || playerIdSet2.size === 0) return false;
+function knowerMatchesPlayer(index, knowerIds, playerIdSet3) {
+  if (!knowerIds?.length || playerIdSet3.size === 0) return false;
   for (const k of knowerIds) {
     if (!k) continue;
-    if (playerIdSet2.has(k)) return true;
+    if (playerIdSet3.has(k)) return true;
     const canon = canonicalEntityId(index, k);
-    if (playerIdSet2.has(canon)) return true;
+    if (playerIdSet3.has(canon)) return true;
     const projected = playerIdentityId(index, canon);
-    if (playerIdSet2.has(projected)) return true;
+    if (playerIdSet3.has(projected)) return true;
   }
   return false;
 }
@@ -80045,7 +80045,7 @@ function isOccurrenceFogVeiledInWhitelist(o, rec, index) {
   if (!candidateIds.length) return isRecordFogVeiled(temporal, "", tick2, worldKey);
   return candidateIds.every((cid) => isRecordFogVeiled(temporal, cid, tick2, worldKey));
 }
-function isOccurrenceVectorEligible(o, index, playerIdSet2, primaryPlayerId) {
+function isOccurrenceVectorEligible(o, index, playerIdSet3, primaryPlayerId) {
   if (!o || !o.time || !Number.isFinite(o.time.lo) || o.time.lo > index.state.clock.lo) {
     return { ok: false };
   }
@@ -80063,11 +80063,11 @@ function isOccurrenceVectorEligible(o, index, playerIdSet2, primaryPlayerId) {
   const oRestricted = oMode === "restricted";
   const rRestricted = rMode === "restricted";
   if (oRestricted || rRestricted) {
-    if (playerIdSet2.size === 0 || o.anonymous) return { ok: false };
-    if (oRestricted && !knowerMatchesPlayer(index, o.visibility.knower_ids, playerIdSet2)) {
+    if (playerIdSet3.size === 0 || o.anonymous) return { ok: false };
+    if (oRestricted && !knowerMatchesPlayer(index, o.visibility.knower_ids, playerIdSet3)) {
       return { ok: false };
     }
-    if (rRestricted && !knowerMatchesPlayer(index, rec.visibility.knower_ids, playerIdSet2)) {
+    if (rRestricted && !knowerMatchesPlayer(index, rec.visibility.knower_ids, playerIdSet3)) {
       return { ok: false };
     }
   }
@@ -80080,7 +80080,7 @@ function isOccurrenceVectorEligible(o, index, playerIdSet2, primaryPlayerId) {
   const cleanJoined = tag3 ? `${tag3} ${cleanTitle} \u2014 ${cleanAccount}` : `${cleanTitle} \u2014 ${cleanAccount}`;
   const text2 = normalizeVectorText(cleanJoined);
   if (!text2) return { ok: false };
-  const viewerId = primaryPlayerId || (playerIdSet2.size > 0 ? index.playerId : null);
+  const viewerId = primaryPlayerId || (playerIdSet3.size > 0 ? index.playerId : null);
   if (leaksSecretIdentity(rawJoined, index, viewerId) || leaksSecretIdentity(text2, index, viewerId)) {
     return { ok: false };
   }
@@ -82009,7 +82009,7 @@ function buildFactionOverview(input2) {
     pulseAnchorsByComm.set(c.id, []);
   }
   if (tempComms.length > 0) {
-    const playerIdSet2 = buildPlayerIdSet(idx, primaryPlayerId);
+    const playerIdSet3 = buildPlayerIdSet(idx, primaryPlayerId);
     const sortedOccs = [...s.occurrences.values()].sort(
       (a, b) => b.time.lo - a.time.lo || b.seq - a.seq || cmpId(a.occurrenceId, b.occurrenceId)
     );
@@ -82026,7 +82026,7 @@ function buildFactionOverview(input2) {
           const occIds = [...o.actors || [], ...o.affected || [], ...o.locations || []];
           if (occIds.some((eid) => !worldFilter(eid))) continue;
         }
-        const res = isOccurrenceVectorEligible(o, idx, playerIdSet2, primaryPlayerId);
+        const res = isOccurrenceVectorEligible(o, idx, playerIdSet3, primaryPlayerId);
         if (!res.ok) continue;
         tag3 = res.tag;
         const cleanTitle = sanitizeVectorExcerpt(o.title);
@@ -90240,6 +90240,8 @@ var CanonEngine = class _CanonEngine {
   editingWorkshop = false;
   livingWorldBusy = false;
   turnLivingWorldRecall = null;
+  pendingTurnMindPlans = null;
+  lastTurnMindPlans = null;
   isBusy() {
     return !!this.opActive || this.editingWorkshop || this.livingWorldBusy;
   }
@@ -90792,6 +90794,8 @@ var CanonEngine = class _CanonEngine {
   async chatLoadedNow() {
     const c = this.campaign();
     this.current = null;
+    this.pendingTurnMindPlans = null;
+    this.lastTurnMindPlans = null;
     WorldIndex.displayOrigin = c?.binding.originDate || null;
     this.copilotAbort?.abort();
     this.copilotPending = null;
@@ -91705,6 +91709,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     });
   }
   async planMinds(index, retrieval, context2, userEntry, prevGm, playerName, involved, signal, operationId, offscreenAgendas) {
+    this.pendingTurnMindPlans = null;
     const userText = this.ooc(userEntry.text).story;
     const named2 = /* @__PURE__ */ new Set([...index.scanEntities(userText).map((m) => m.id), ...involved]);
     const people = selectMindPlanTargets(index, retrieval, named2);
@@ -91756,7 +91761,26 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         player_message: userText,
         player_character: playerName
       }, { signal, operationId, log: (l) => this.debugLog("task", l), maxTokens: 6e3 }), this.settings.taskTimeoutMs * 2, signal);
-      return mindsSection(index, people.map((p) => p.id), out);
+      const plannedIds = people.map((p) => p.id);
+      const mindMap = /* @__PURE__ */ new Map();
+      for (const m of out.minds || []) {
+        if (!plannedIds.includes(m.id)) continue;
+        const hiddenThoughts = (m.reads || []).filter((x) => x.surface === "keep" && x.what?.trim()).map((x) => x.what.trim());
+        const shownCues = (m.reads || []).filter((x) => (x.surface === "show" || x.surface === "say") && x.what?.trim()).map((x) => x.what.trim());
+        const note2 = {
+          entityId: m.id,
+          wants: (m.wants || "").trim(),
+          move: (m.move || "").trim(),
+          ...m.next?.trim() ? { next: m.next.trim() } : {},
+          hiddenThoughts,
+          shownCues
+        };
+        if (note2.wants || note2.move || note2.hiddenThoughts.length || note2.shownCues.length) {
+          mindMap.set(m.id, note2);
+        }
+      }
+      this.pendingTurnMindPlans = mindMap.size ? mindMap : null;
+      return mindsSection(index, plannedIds, out);
     } catch (e) {
       if (e instanceof EngineError && e.kind === "cancelled") throw e;
       this.rejects.push(`mind: no character plans this turn (${e.message.slice(0, 160)})`);
@@ -94027,6 +94051,17 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
     let r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log("warn", "post-commit replay issue: " + r.issue.reasons.join("; "));
     this.current = { replay: r, index: this.readIndex(pack2, r.state) };
+    if (this.pendingTurnMindPlans?.size && !r.issue) {
+      this.lastTurnMindPlans = {
+        chatId: c.chatId,
+        branchId: c.branchId,
+        fingerprint: r.fingerprint,
+        plans: new Map(this.pendingTurnMindPlans)
+      };
+    } else if (this.lastTurnMindPlans && this.lastTurnMindPlans.fingerprint !== r.fingerprint) {
+      this.lastTurnMindPlans = null;
+    }
+    this.pendingTurnMindPlans = null;
     if (!r.issue) {
       this.pruneFocus(c, pack2, r.state);
       this.prunePreferred(c, pack2, r.state);
@@ -94127,6 +94162,9 @@ ${a.candidate}`.trim();
             c.manualRecords = [...c.manualRecords || [], ...addedManuals];
             r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
             this.current = { replay: r, index: this.readIndex(pack2, r.state) };
+            if (this.lastTurnMindPlans && this.lastTurnMindPlans.chatId === c.chatId && this.lastTurnMindPlans.branchId === c.branchId) {
+              this.lastTurnMindPlans.fingerprint = r.fingerprint;
+            }
             c.ledgerRecords = r.ledger;
           }
         }
@@ -96927,6 +96965,27 @@ ${lines2.join("\n")}`;
     const prefsSig = p ? `${[...p.followedIds || []].sort().join(",")}|${[...p.readIds || []].sort().join(",")}|${[...p.dismissedIds || []].sort().join(",")}` : "";
     const idSig = `${this.playerProfile()?.rev ?? 0}:${c.playerIdentity?.sourceId ?? ""}`;
     return `${mode}:${nsfw ? 1 : 0}:${busy ? 1 : 0}:${c.revision}:${idSig}:${reduced.revision}:${sha256(prefsSig).slice(0, 12)}`;
+  }
+  /** Read-only current-turn 角色盘算 note for an entity (valid strictly while branch & transcript fingerprint match). */
+  mindPlanFor(entityId) {
+    const c = this.campaign();
+    const cur = this.current;
+    const cache = this.lastTurnMindPlans;
+    if (!c || !cur || !cache) return null;
+    if (cache.chatId !== c.chatId || cache.branchId !== c.branchId || cache.fingerprint !== cur.replay.fingerprint) {
+      return null;
+    }
+    const idx = cur.index;
+    const direct = cache.plans.get(entityId);
+    if (direct) return { ...direct, hiddenThoughts: [...direct.hiddenThoughts], shownCues: [...direct.shownCues] };
+    const canon = playerIdentityId(idx, canonicalEntityId(idx, entityId));
+    const viaCanon = cache.plans.get(canon);
+    if (viaCanon) return { ...viaCanon, hiddenThoughts: [...viaCanon.hiddenThoughts], shownCues: [...viaCanon.shownCues] };
+    for (const peer of idx.sameMindPeers(canon)) {
+      const viaPeer = cache.plans.get(peer);
+      if (viaPeer) return { ...viaPeer, hiddenThoughts: [...viaPeer.hiddenThoughts], shownCues: [...viaPeer.shownCues] };
+    }
+    return null;
   }
   /** Blind-safe / spoiler-aware Living World view for UI drawers & Overview. */
   livingWorldView(spoilers = false) {
@@ -109836,7 +109895,10 @@ var lines = {
   close: "M6 6l12 12M6 18 18 6",
   leap: "M12 7v5l3 2M4 6a10 10 0 1 1-1 10M4 2v5h5",
   refresh: "M4 7a9 9 0 0 1 16 2M4 3v5h5m11 9a9 9 0 0 1-16-2m16 6v-5h-5",
-  copy: "M9 9h12v12H9zM15 6V3H3v12h3"
+  copy: "M9 9h12v12H9zM15 6V3H3v12h3",
+  pin: "M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Zm0-12a2 2 0 1 0 0 4 2 2 0 1 0 0-4",
+  back: "m15 18-6-6 6-6",
+  eye: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Zm10-2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5"
 };
 function symbol(name4) {
   return `<svg class="ce-symbol" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="${lines[name4]}"/></svg>`;
@@ -122359,6 +122421,535 @@ function floatingPosition(root) {
   } };
 }
 
+// src/hosts/sillytavern/overview-cast.ts
+var OFFSCREEN_INITIAL_LIMIT = 24;
+var CLOTHING_OR_GEAR_RE = /(?:衣|服|裙|裤|鞋|靴|帽|外套|大衣|披风|斗篷|礼服|制服|校服|铠|甲|盔|袍|衫|袜|手套|围巾|腰带|眼镜|发饰|项链|戒指|耳环|腕表|手链|面具|饰品|装备|武器|佩剑|长剑|短刀|匕首|法杖|魔杖|手枪|步枪|护符|盾|outfit|cloth(?:es|ing)?|attire|dress|coat|jacket|shirt|blouse|pants|trousers|skirt|shoes|boots|hat|cap|cloak|cape|robe|uniform|armor|armour|helmet|gloves|scarf|belt|glasses|ring|necklace|earring|watch|mask|weapon|sword|dagger|staff|gun|shield|worn|equip)/i;
+var OUTFIT_FACT_PREDICATE_RE = /^(?:outfit|clothing|clothes|attire|wear|wearing|appearance|dress|costume|apparel|garment|服装|着装|衣着|穿搭|外貌|装扮|服饰|穿着)$/i;
+var STATUS_FACT_PREDICATE_RE = /^(?:status|condition|state|health|injury|mood|状态|伤势|处境|状况|健康|情绪|心境)$/i;
+var NEUTRAL_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
+function formatMoney(cents) {
+  const [units, fraction] = amountText(cents).split(".");
+  return units.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (fraction === "00" ? "" : "." + fraction);
+}
+function formatFactValue2(v) {
+  if (v === null || v === void 0) return "";
+  if (typeof v === "string") return v.trim();
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return v.map(formatFactValue2).filter(Boolean).join("\u3001");
+  return "";
+}
+function compactText(s, maxLen = 22) {
+  const clean3 = String(s ?? "").replace(/\s+/g, " ").trim();
+  if (!clean3) return "";
+  return clean3.length > maxLen ? clean3.slice(0, maxLen - 1) + "\u2026" : clean3;
+}
+function playerIdSet2(index, player) {
+  const set = /* @__PURE__ */ new Set();
+  const src = (() => {
+    try {
+      return playerIdentitySource(index);
+    } catch {
+      return void 0;
+    }
+  })();
+  for (const raw2 of [player, index?.playerId, src]) {
+    if (!raw2 || typeof raw2 !== "string") continue;
+    set.add(raw2);
+    try {
+      const c = canonicalEntityId(index, raw2);
+      if (c) set.add(c);
+      const p = playerIdentityId(index, c || raw2);
+      if (p) set.add(p);
+    } catch {
+    }
+  }
+  return set;
+}
+function normalizePersonId(index, rawId) {
+  try {
+    return playerIdentityId(index, canonicalEntityId(index, rawId));
+  } catch {
+    return rawId;
+  }
+}
+function safeEntityName(index, id2) {
+  try {
+    const n = index?.entityName?.(id2);
+    if (typeof n === "string" && n.trim()) return n.trim();
+  } catch {
+  }
+  return id2;
+}
+function safeEntityKind(index, id2) {
+  try {
+    return index?.entityKind?.(id2);
+  } catch {
+    return void 0;
+  }
+}
+function resolveCurrentLocation(campaign, replay2, index) {
+  const manifestKeys = new Set(
+    (campaign.manifest || []).filter((m) => m && m.role === "gm").map((m) => baseKey(m))
+  );
+  const appliedByKey = /* @__PURE__ */ new Map();
+  for (const a of replay2.applied || []) {
+    if (a?.key) appliedByKey.set(a.key, a);
+  }
+  const candidates3 = [];
+  const manifest = campaign.manifest || [];
+  for (let i = manifest.length - 1; i >= 0; i--) {
+    const m = manifest[i];
+    if (!m || m.role !== "gm") continue;
+    const app = appliedByKey.get(baseKey(m));
+    if (!app?.interp || app.interp.flashback) continue;
+    if (Array.isArray(app.interp.places) && app.interp.places.length > 0) {
+      candidates3.push(app.interp.places);
+      break;
+    }
+  }
+  if (candidates3.length === 0) {
+    const applied = replay2.applied || [];
+    for (let i = applied.length - 1; i >= 0; i--) {
+      const a = applied[i];
+      if (!a?.interp || a.interp.role !== "gm" || a.interp.flashback) continue;
+      if (manifestKeys.size > 0 && !manifestKeys.has(a.key)) continue;
+      if (Array.isArray(a.interp.places) && a.interp.places.length > 0) {
+        candidates3.push(a.interp.places);
+        break;
+      }
+    }
+  }
+  if (candidates3.length === 0) {
+    return { located: false, label: "\u6682\u672A\u5B9A\u4F4D", query: "", placeIds: [] };
+  }
+  const rawPlaces = candidates3[0];
+  const seenIds = /* @__PURE__ */ new Set();
+  const seenNames = /* @__PURE__ */ new Set();
+  const placeIds = [];
+  const specificToBroadNames = [];
+  for (const raw2 of rawPlaces) {
+    if (typeof raw2 !== "string") continue;
+    const trimmed = raw2.trim();
+    if (!trimmed) continue;
+    const cid = normalizePersonId(index, trimmed);
+    if (seenIds.has(cid)) continue;
+    seenIds.add(cid);
+    const resolved = safeEntityName(index, cid);
+    if (!resolved || seenNames.has(resolved)) continue;
+    seenNames.add(resolved);
+    placeIds.push(cid);
+    specificToBroadNames.push(resolved);
+  }
+  if (specificToBroadNames.length === 0) {
+    return { located: false, label: "\u6682\u672A\u5B9A\u4F4D", query: "", placeIds: [] };
+  }
+  const hierarchyLabel = [...specificToBroadNames].reverse().join(" \xB7 ");
+  const query = specificToBroadNames[0];
+  return {
+    located: true,
+    label: hierarchyLabel,
+    query,
+    placeIds
+  };
+}
+function resolvePresentCast(campaign, replay2, index, player) {
+  const gm = (campaign.manifest || []).slice().reverse().find((m) => m.role === "gm");
+  const key2 = gm && baseKey(gm);
+  const present = key2 ? replay2.applied.find((a) => a.key === key2)?.interp.present : void 0;
+  if (!present) return void 0;
+  const pSet = playerIdSet2(index, player);
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw2 of present) {
+    const id2 = normalizePersonId(index, raw2);
+    if (!id2 || seen.has(id2) || pSet.has(id2)) continue;
+    if (safeEntityKind(index, id2) !== "person") continue;
+    seen.add(id2);
+    out.push({ id: id2, name: safeEntityName(index, id2) });
+  }
+  return out;
+}
+function collectReducedAgendas(campaign, replay2, index, nowTick) {
+  const map = /* @__PURE__ */ new Map();
+  if (!campaign.livingWorld?.batches?.length) return map;
+  try {
+    const reduced = reduceLivingWorld(campaign.livingWorld, campaign.manifest, replay2, nowTick);
+    for (const a of reduced.agendas || []) {
+      if (!a || !a.active) continue;
+      const cid = normalizePersonId(index, a.entityId);
+      map.set(cid, a);
+      if (a.clusterKey) map.set(`cluster:${a.clusterKey}`, a);
+      try {
+        const ck = mindClusterKey(index, cid);
+        if (ck) map.set(`cluster:${ck}`, a);
+      } catch {
+      }
+    }
+  } catch {
+  }
+  return map;
+}
+function findAgendaFor(agendas, index, entityId) {
+  const direct = agendas.get(entityId);
+  if (direct) return direct;
+  try {
+    const ck = mindClusterKey(index, entityId);
+    if (ck) {
+      const byCluster = agendas.get(`cluster:${ck}`);
+      if (byCluster) return byCluster;
+    }
+  } catch {
+  }
+  return null;
+}
+function readEntitySnapshotSafe(engine2, entityId, nowTick, spoilers) {
+  if (typeof engine2.entitySnapshotAt !== "function") return null;
+  try {
+    return engine2.entitySnapshotAt(entityId, { tick: nowTick }, {
+      mode: "current",
+      spoilers,
+      includeAssets: false,
+      clampFuture: true
+    });
+  } catch {
+    return null;
+  }
+}
+function latestVisibleFact(replayState, index, entityId, predicates, nowTick, spoilers, player) {
+  const factsMap = replayState?.facts;
+  if (!factsMap || typeof factsMap.entries !== "function") return "";
+  let bestTick = -Infinity;
+  let bestVal = "";
+  const prefix3 = `${entityId}|`;
+  for (const [k, list2] of factsMap.entries()) {
+    if (!k.startsWith(prefix3) || !Array.isArray(list2) || !list2.length) continue;
+    const pred = k.slice(prefix3.length);
+    if (!predicates.test(pred)) continue;
+    for (let i = list2.length - 1; i >= 0; i--) {
+      const f = list2[i];
+      if (!f || f.op === "unset") break;
+      if (typeof f.validFrom === "number" && f.validFrom > nowTick && !spoilers) continue;
+      if (typeof f.endsAt === "number" && f.endsAt <= nowTick) continue;
+      if (!spoilers && f.recordId) {
+        const rec = replayState.recordById?.get?.(f.recordId);
+        if (rec && !playerVisible(index, rec.visibility, player)) continue;
+      }
+      const txt = formatFactValue2(f.value);
+      if (txt && (typeof f.validFrom === "number" ? f.validFrom : 0) >= bestTick) {
+        bestTick = typeof f.validFrom === "number" ? f.validFrom : 0;
+        bestVal = txt;
+      }
+      break;
+    }
+  }
+  return bestVal;
+}
+function extractCompactStatus(snap, replayState, index, entityId, agenda, nowTick, spoilers, player) {
+  if (snap) {
+    if (snap.alive === false) return "\u5DF2\u6545";
+    if (snap.status && snap.status.trim()) return compactText(snap.status, 18);
+    const combatStatus = snap.combat?.statuses?.[0]?.text;
+    if (combatStatus && combatStatus.trim()) return compactText(combatStatus, 18);
+    const condFact = snap.facts?.find((f) => STATUS_FACT_PREDICATE_RE.test(f.predicate));
+    const condTxt = condFact ? formatFactValue2(condFact.value) : "";
+    if (condTxt) return compactText(condTxt, 18);
+  }
+  const fallbackFact = latestVisibleFact(replayState, index, entityId, STATUS_FACT_PREDICATE_RE, nowTick, spoilers, player);
+  if (fallbackFact) return compactText(fallbackFact, 18);
+  if (agenda) {
+    const fogBlocked = Boolean(agenda.fogVeiled && !agenda.discoveredByPlayer && !spoilers);
+    if (!fogBlocked) {
+      if (agenda.publicSummary?.trim()) return compactText(agenda.publicSummary, 18);
+      if (spoilers && agenda.goal?.trim()) return compactText(agenda.goal, 18);
+    }
+  }
+  return "";
+}
+function extractCompactLocation(snap, replayState, index, entityId, agenda, nowTick, spoilers, player) {
+  if (snap?.locationName?.trim()) return compactText(snap.locationName, 20);
+  const locFact = latestVisibleFact(replayState, index, entityId, /^(?:location|place|whereabouts|地点|位置|所在)$/i, nowTick, spoilers, player);
+  if (locFact) {
+    const resolved = safeEntityName(index, locFact);
+    return compactText(resolved || locFact, 20);
+  }
+  if (agenda?.locationId) {
+    const fogBlocked = Boolean(agenda.fogVeiled && !agenda.discoveredByPlayer && !spoilers);
+    if (!fogBlocked && (spoilers || Boolean(agenda.publicSummary?.trim()))) {
+      return compactText(safeEntityName(index, agenda.locationId), 20);
+    }
+  }
+  return "";
+}
+function buildOffscreenCast(engine2, campaign, replay2, index, presentCast, player, nowTick, spoilers) {
+  const agendas = collectReducedAgendas(campaign, replay2, index, nowTick);
+  const pSet = playerIdSet2(index, player);
+  const presentSet = new Set((presentCast || []).map((p) => p.id));
+  const candidates3 = /* @__PURE__ */ new Map();
+  const touch = (rawId, patch) => {
+    const id2 = normalizePersonId(index, rawId);
+    if (!id2 || pSet.has(id2) || presentSet.has(id2)) return;
+    if (safeEntityKind(index, id2) !== "person") return;
+    const prev = candidates3.get(id2) ?? { appearances: 0, lastTick: -Infinity, lastFloor: -1, hasRelation: false, hasAgenda: false };
+    candidates3.set(id2, {
+      appearances: Math.max(prev.appearances, patch.appearances ?? 0),
+      lastTick: Math.max(prev.lastTick, patch.tick ?? -Infinity),
+      lastFloor: Math.max(prev.lastFloor, patch.floor ?? -1),
+      hasRelation: prev.hasRelation || Boolean(patch.hasRelation),
+      hasAgenda: prev.hasAgenda || Boolean(patch.hasAgenda)
+    });
+  };
+  let dir = null;
+  try {
+    dir = entityDirectory(index, spoilers, player);
+    if (dir?.appearances) {
+      for (const [id2, seen] of dir.appearances.entries()) {
+        if (!spoilers && !dir.allowed(id2)) continue;
+        if ((seen?.count ?? 0) > 0) touch(id2, { appearances: seen.count });
+      }
+    }
+    const runtimeEntities = replay2?.state?.runtimeEntities?.values?.() ?? [];
+    for (const e of runtimeEntities) {
+      if (!e || e.kind !== "person") continue;
+      if (!spoilers && dir && !dir.allowed(e.id)) continue;
+      const b = dir?.brief?.(e.id);
+      if (b && (b.source === "play" || b.appearances > 0)) {
+        touch(e.id, { appearances: Math.max(1, b.appearances) });
+      }
+    }
+  } catch {
+    dir = null;
+  }
+  const playerRelSet = /* @__PURE__ */ new Set();
+  if (player && typeof index?.relationsOf === "function") {
+    try {
+      for (const { other, rel } of index.relationsOf(player) || []) {
+        if (!other || rel?.ended) continue;
+        if (rel?.bond && NEUTRAL_BOND_RE.test(rel.bond) && !rel.views?.some((v) => v?.sees?.trim())) continue;
+        const cid = normalizePersonId(index, other);
+        if (!spoilers && dir && !dir.allowed(cid)) continue;
+        playerRelSet.add(cid);
+        touch(cid, { hasRelation: true, tick: rel?.since ?? -Infinity });
+      }
+    } catch {
+    }
+  }
+  const occs = replay2?.state?.occurrences?.values?.() ?? [];
+  for (const o of occs) {
+    if (!o) continue;
+    if (!spoilers) {
+      if (o.time?.lo != null && o.time.lo > nowTick) continue;
+      if (!playerVisible(index, o.visibility, player)) continue;
+      const rec = replay2.state.recordById?.get?.(o.recordId);
+      if (rec && !playerVisible(index, rec.visibility, player)) continue;
+    }
+    const ids = !spoilers && o.anonymous ? o.affected || [] : [...o.actors || [], ...o.affected || []];
+    const tick2 = typeof o.time?.lo === "number" ? o.time.lo : -Infinity;
+    for (const rawId of ids) {
+      const cid = normalizePersonId(index, rawId);
+      if (!spoilers && dir && !dir.allowed(cid)) continue;
+      touch(cid, { appearances: 1, tick: tick2 });
+    }
+  }
+  const manifestKeySet = new Set((campaign.manifest || []).map((m) => baseKey(m)));
+  const applied = replay2?.applied || [];
+  for (let i = 0; i < applied.length; i++) {
+    const a = applied[i];
+    if (!a?.interp || a.interp.flashback) continue;
+    if (manifestKeySet.size > 0 && a.key && !manifestKeySet.has(a.key)) continue;
+    const tick2 = typeof a.interp.sceneEnd?.lo === "number" ? a.interp.sceneEnd.lo : -Infinity;
+    for (const rawId of a.interp.present || []) {
+      const cid = normalizePersonId(index, rawId);
+      if (!spoilers && dir && !dir.allowed(cid)) continue;
+      touch(cid, { appearances: 1, floor: i, tick: tick2 });
+    }
+  }
+  for (const [k, a] of agendas.entries()) {
+    if (k.startsWith("cluster:")) continue;
+    const fogBlocked = Boolean(a.fogVeiled && !a.discoveredByPlayer && !spoilers);
+    if (fogBlocked) continue;
+    if (!spoilers && dir && !dir.allowed(k)) continue;
+    if (spoilers || candidates3.has(k) || playerRelSet.has(k) || Boolean(a.publicSummary?.trim())) {
+      touch(k, { hasAgenda: true, tick: a.lastTick });
+    }
+  }
+  const ranked2 = [...candidates3.entries()].map(([id2, meta]) => {
+    const recencyBoost = meta.lastFloor >= 0 ? Math.min(40, (meta.lastFloor + 1) * 2) : 0;
+    const relBoost = meta.hasRelation ? 35 : 0;
+    const agendaBoost = meta.hasAgenda ? 18 : 0;
+    const appBoost = Math.min(24, meta.appearances * 3);
+    return { id: id2, meta, score: recencyBoost + relBoost + agendaBoost + appBoost };
+  }).sort(
+    (a, b) => b.score - a.score || b.meta.lastTick - a.meta.lastTick || b.meta.lastFloor - a.meta.lastFloor || safeEntityName(index, a.id).localeCompare(safeEntityName(index, b.id), "zh-Hans-CN")
+  );
+  const capped = ranked2.slice(0, 48);
+  const items3 = capped.map(({ id: id2, meta, score }) => {
+    const agenda = findAgendaFor(agendas, index, id2);
+    const snap = readEntitySnapshotSafe(engine2, id2, nowTick, spoilers);
+    const location2 = extractCompactLocation(snap, replay2?.state, index, id2, agenda, nowTick, spoilers, player);
+    const status2 = extractCompactStatus(snap, replay2?.state, index, id2, agenda, nowTick, spoilers, player);
+    return {
+      id: id2,
+      name: safeEntityName(index, id2),
+      location: location2,
+      status: status2,
+      score,
+      lastSeenTick: Number.isFinite(meta.lastTick) ? meta.lastTick : -Infinity
+    };
+  });
+  return { items: items3, total: ranked2.length, agendas };
+}
+function isWornOrEquipment(h) {
+  if (h.slot && h.slot.trim()) return true;
+  if (CLOTHING_OR_GEAR_RE.test(h.name || "")) return true;
+  if (h.condition && CLOTHING_OR_GEAR_RE.test(h.condition)) return true;
+  return false;
+}
+function holdingMatchesEntity(index, holderId, targetId) {
+  if (!holderId) return false;
+  if (holderId === targetId) return true;
+  return normalizePersonId(index, holderId) === targetId;
+}
+function buildCharacterPeekData(opts) {
+  const { engine: engine2, campaign, replay: replay2, index, present, currentLocation, player, nowTick, spoilers } = opts;
+  const entityId = normalizePersonId(index, opts.entityId);
+  const name4 = safeEntityName(index, entityId);
+  const agendas = opts.agendas ?? collectReducedAgendas(campaign, replay2, index, nowTick);
+  const agenda = findAgendaFor(agendas, index, entityId);
+  const snap = readEntitySnapshotSafe(engine2, entityId, nowTick, spoilers);
+  const ownLoc = extractCompactLocation(snap, replay2?.state, index, entityId, agenda, nowTick, spoilers, player);
+  const locationLabel = present && currentLocation.located && (!ownLoc || ownLoc === currentLocation.query) ? currentLocation.label : ownLoc || (present && currentLocation.located ? currentLocation.label : "\u6682\u672A\u5B9A\u4F4D");
+  const statusSummary = extractCompactStatus(snap, replay2?.state, index, entityId, agenda, nowTick, spoilers, player) || "\u6682\u65E0\u5F02\u5E38\u72B6\u6001\u8BB0\u5F55";
+  const fullAssets = opts.assets ?? assetState(campaign);
+  const byId = new Map(fullAssets.items.map((x) => [x.id, x]));
+  const held = fullAssets.items.filter((x) => x.kind !== "property" && holdingMatchesEntity(index, x.holder, entityId));
+  const wornAndEquipped = [];
+  const carriedItems = [];
+  for (const x of held) {
+    const boxName = x.inside ? byId.get(x.inside)?.name : "";
+    const where = boxName ? `\u653E\u5728 ${boxName}` : x.slot ? `\u5DF2\u88C5\u5907 \xB7 ${x.slot}` : x.location && x.location !== "\u968F\u8EAB" ? x.location : "\u968F\u8EAB";
+    const detailParts = [where, x.condition || "", x.owner && !holdingMatchesEntity(index, x.owner, entityId) ? `\u6240\u5C5E ${safeEntityName(index, x.owner)}` : ""].filter(Boolean);
+    const entry2 = {
+      id: x.id,
+      name: x.name,
+      count: x.count,
+      badge: x.slot ? x.slot : isWornOrEquipment(x) ? "\u7A7F\u6234" : "",
+      detail: detailParts.join(" \xB7 ")
+    };
+    if (isWornOrEquipment(x)) wornAndEquipped.push(entry2);
+    else carriedItems.push(entry2);
+  }
+  wornAndEquipped.sort((a, b) => Number(Boolean(b.badge && b.badge !== "\u7A7F\u6234")) - Number(Boolean(a.badge && a.badge !== "\u7A7F\u6234")) || a.name.localeCompare(b.name, "zh-Hans-CN"));
+  carriedItems.sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"));
+  const outfitNotes = [];
+  const seenOutfit = /* @__PURE__ */ new Set();
+  const pushOutfit = (txt) => {
+    const clean3 = txt.replace(/\s+/g, " ").trim();
+    if (clean3 && !seenOutfit.has(clean3)) {
+      seenOutfit.add(clean3);
+      outfitNotes.push(clean3);
+    }
+  };
+  for (const f of snap?.facts || []) {
+    if (OUTFIT_FACT_PREDICATE_RE.test(f.predicate)) {
+      pushOutfit(formatFactValue2(f.value));
+    }
+  }
+  if (!outfitNotes.length) {
+    const extraOutfit = latestVisibleFact(replay2?.state, index, entityId, OUTFIT_FACT_PREDICATE_RE, nowTick, spoilers, player);
+    if (extraOutfit) pushOutfit(extraOutfit);
+  }
+  const wallets = fullAssets.accounts.filter((a) => holdingMatchesEntity(index, a.owner, entityId)).map((a) => ({
+    name: a.name,
+    amount: formatMoney(a.cents),
+    currency: a.currency
+  }));
+  let relationToPlayer = null;
+  const pSet = playerIdSet2(index, player);
+  if (pSet.size > 0) {
+    const relList = [];
+    if (typeof index?.relationsOf === "function") {
+      try {
+        relList.push(...index.relationsOf(entityId) || []);
+      } catch {
+      }
+    }
+    if (!relList.length && snap?.relations?.length) {
+      for (const r of snap.relations) relList.push({ other: r.other, rel: r.rel });
+    }
+    const match = relList.find((r) => pSet.has(r.other) || pSet.has(normalizePersonId(index, r.other)));
+    if (match?.rel) {
+      const rel = match.rel;
+      const myView = (rel.views || []).find((v) => v && (v.who === entityId || normalizePersonId(index, v.who) === entityId));
+      const addressList = Array.isArray(myView?.address) ? myView.address.map((a) => {
+        if (typeof a === "string") return a.trim();
+        const term = String(a?.term ?? a?.form ?? a?.text ?? "").trim();
+        if (!term) return "";
+        const when2 = typeof a?.when === "string" && a.when.trim() ? `\uFF08${a.when.trim()}\uFF09` : "";
+        return `\u300C${term}\u300D${when2}`;
+      }).filter(Boolean) : [];
+      const bond = String(rel.bond || "").trim();
+      const sees = String(myView?.sees || "").trim();
+      const together = String(rel.together || "").trim();
+      if (bond || sees || addressList.length || together) {
+        relationToPlayer = { bond, address: [...new Set(addressList)], sees, together };
+      }
+    }
+  }
+  const fogBlocked = Boolean(agenda && agenda.fogVeiled && !agenda.discoveredByPlayer && !spoilers);
+  let publicUpdate = null;
+  if (agenda && !fogBlocked) {
+    const publicSummary = (agenda.publicSummary || "").trim();
+    const goal = spoilers ? (agenda.goal || "").trim() : "";
+    const progress = spoilers ? (agenda.progress || "").trim() : "";
+    const nextMove = spoilers ? (agenda.nextMove || "").trim() : "";
+    if (publicSummary || goal || progress || nextMove) {
+      publicUpdate = { publicSummary, goal, progress, nextMove, recentScene: "" };
+    }
+  }
+  if (!publicUpdate) {
+    const occList = [...replay2?.state?.occurrences?.values?.() ?? []].filter((o) => {
+      if (!o) return false;
+      if (!spoilers) {
+        if (o.time?.lo != null && o.time.lo > nowTick) return false;
+        if (!playerVisible(index, o.visibility, player)) return false;
+        const rec = replay2.state.recordById?.get?.(o.recordId);
+        if (rec && !playerVisible(index, rec.visibility, player)) return false;
+      }
+      const ids = !spoilers && o.anonymous ? o.affected || [] : [...o.actors || [], ...o.affected || []];
+      return ids.some((raw2) => normalizePersonId(index, raw2) === entityId);
+    }).sort((a, b) => (b.time?.lo ?? 0) - (a.time?.lo ?? 0) || (b.seq ?? 0) - (a.seq ?? 0));
+    const latestOcc = occList[0];
+    if (latestOcc?.title) {
+      publicUpdate = {
+        publicSummary: "",
+        goal: "",
+        progress: "",
+        nextMove: "",
+        recentScene: compactText(latestOcc.title, 60)
+      };
+    }
+  }
+  const privatePlan = agenda && !fogBlocked ? (agenda.privatePlan || "").trim() : "";
+  const mindPlan = typeof engine2.mindPlanFor === "function" ? engine2.mindPlanFor(entityId) : null;
+  const hasInnerThoughts = Boolean(privatePlan || mindPlan);
+  const innerThoughts = hasInnerThoughts ? { privatePlan, mindPlan } : null;
+  return {
+    entityId,
+    name: name4,
+    present,
+    locationLabel,
+    statusSummary,
+    wornAndEquipped,
+    outfitNotes,
+    carriedItems,
+    wallets,
+    relationToPlayer,
+    publicUpdate,
+    innerThoughts,
+    hasInnerThoughts
+  };
+}
+
 // src/hosts/sillytavern/overview.ts
 var esc16 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function carried(items3, player) {
@@ -122374,19 +122965,20 @@ function carried(items3, player) {
     return root.location === "\u968F\u8EAB";
   }).sort((a, b) => Number(!!b.slot) - Number(!!a.slot));
 }
-function snapshot2(engine2, bridge) {
+function snapshot2(engine2, bridge, spoilers = false) {
   const c = engine2.campaign(), current = engine2.current;
   if (!c || !current || current.replay.issue || current.replay.fingerprint !== c.transcriptFingerprint) return;
   const { index, replay: replay2 } = current, clock = replay2.state.clock;
   const profile3 = c.playerProfiles?.slice().sort((a, b) => b.rev - a.rev)[0]?.profile;
   const player = profile3?.playerId || index.playerId;
-  const gm = c.manifest.slice().reverse().find((m) => m.role === "gm");
-  const key2 = gm && baseKey(gm);
-  const present = key2 ? replay2.applied.find((a) => a.key === key2)?.interp.present : void 0;
-  const names5 = present && [...new Set(present.map((id2) => playerIdentityId(index, id2)))].filter((id2) => id2 !== player && index.entityKind(id2) === "person").map((id2) => index.entityName(id2));
+  const location2 = resolveCurrentLocation(c, replay2, index);
+  const presentCast = resolvePresentCast(c, replay2, index, player);
+  const names5 = presentCast?.map((p) => p.name);
   const now = engine2.storyNow() ?? clock.lo;
+  const offscreen = buildOffscreenCast(engine2, c, replay2, index, presentCast, player, now, spoilers);
   const [date3, time] = formatTick(now, c.binding.originDate).split(" ");
-  const assets = visibleLedger(assetState(c), bridge, player, playerIdentitySource(index));
+  const rawAssets = assetState(c);
+  const assets = visibleLedger(rawAssets, bridge, player, playerIdentitySource(index));
   const receipts = /* @__PURE__ */ new Map();
   const items3 = new Map(assets.items.map((x) => [x.id, x]));
   for (const r of assets.history) for (const id2 of r.refs) {
@@ -122459,14 +123051,135 @@ function snapshot2(engine2, bridge) {
     date: date3,
     time: (now === clock.lo && clock.hi !== clock.lo ? "\u7EA6 " : "") + time,
     names: names5,
+    presentCast,
+    location: location2,
+    offscreen,
     nextBeat: nextRank && nextTitle ? { rank: nextRank, total: order.ids.length, title: nextTitle } : void 0,
     player: player && playerName,
+    playerId: player,
+    now,
+    rawAssets,
+    campaign: c,
+    replay: replay2,
+    index,
     bag,
     wallets: assets.accounts.filter((a) => a.owner === player),
     holds,
     debts: debts2,
     issues: assets.issues.length
   };
+}
+function renderCharacterPeekHtml(peek, opts) {
+  const wornRows = peek.wornAndEquipped.map((it) => `
+    <li class="co-peek-item">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc16(it.name)}</span>
+        ${it.badge ? `<em class="co-peek-tag">${esc16(it.badge)}</em>` : ""}
+        ${it.count > 1 ? `<b class="co-peek-qty">\xD7 ${it.count}</b>` : ""}
+      </div>
+      ${it.detail ? `<div class="co-peek-item-meta">${esc16(it.detail)}</div>` : ""}
+    </li>`).join("");
+  const outfitRows = peek.outfitNotes.map((note2) => `
+    <li class="co-peek-item co-peek-outfit-note">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc16(note2)}</span>
+        <em class="co-peek-tag">\u7740\u88C5</em>
+      </div>
+    </li>`).join("");
+  const hasWorn = Boolean(wornRows || outfitRows);
+  const carriedRows = peek.carriedItems.map((it) => `
+    <li class="co-peek-item">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc16(it.name)}</span>
+        <b class="co-peek-qty">\xD7 ${it.count}</b>
+      </div>
+      ${it.detail ? `<div class="co-peek-item-meta">${esc16(it.detail)}</div>` : ""}
+    </li>`).join("");
+  const walletRows = peek.wallets.map((w) => `
+    <div class="co-peek-wallet">
+      <span>${esc16(w.name)}</span>
+      <strong>${esc16(w.amount)}${w.currency ? ` <small>${esc16(w.currency)}</small>` : ""}</strong>
+    </div>`).join("");
+  const hasCarried = Boolean(carriedRows || walletRows);
+  const rel = peek.relationToPlayer;
+  const relHtml = rel ? `
+    <div class="co-peek-rel">
+      ${rel.address.length ? `<div class="co-peek-kv"><span>\u5BF9\u4F60\u7684\u79F0\u547C</span><b>${esc16(rel.address.join("\u3001"))}</b></div>` : ""}
+      ${rel.bond ? `<div class="co-peek-kv"><span>\u5173\u7CFB\u5B9A\u4F4D</span><b>${esc16(rel.bond)}</b></div>` : ""}
+      ${rel.sees ? `<p class="co-peek-prose">${esc16(rel.sees)}</p>` : ""}
+      ${rel.together ? `<p class="co-peek-sub">${esc16(rel.together)}</p>` : ""}
+    </div>` : '<div class="co-peek-empty">\u6682\u672A\u8BB0\u5F55\u5BF9\u4F60\u7684\u5177\u4F53\u5370\u8C61</div>';
+  const pub = peek.publicUpdate;
+  const pubHtml = pub ? `
+    <div class="co-peek-pub">
+      ${pub.publicSummary ? `<p class="co-peek-prose">${esc16(pub.publicSummary)}</p>` : ""}
+      ${!pub.publicSummary && pub.recentScene ? `<p class="co-peek-sub">\u8FD1\u671F\u516C\u5F00\u8BB0\u5F55\uFF1A${esc16(pub.recentScene)}</p>` : ""}
+      ${opts.spoilers && pub.goal ? `<div class="co-peek-kv"><span>\u5F53\u524D\u76EE\u6807</span><b>${esc16(pub.goal)}</b></div>` : ""}
+      ${opts.spoilers && pub.progress ? `<div class="co-peek-kv"><span>\u8FDB\u5C55</span><b>${esc16(pub.progress)}</b></div>` : ""}
+      ${opts.spoilers && pub.nextMove ? `<div class="co-peek-kv"><span>\u4E0B\u4E00\u6B65</span><b>${esc16(pub.nextMove)}</b></div>` : ""}
+    </div>` : "";
+  let thoughtsHtml = '<div class="co-peek-empty" data-peek-thoughts-empty>\u672C\u8F6E\u6682\u65E0\u8BB0\u5F55\u7684\u5FC3\u91CC\u8BDD</div>';
+  if (peek.hasInnerThoughts && peek.innerThoughts) {
+    if (!opts.spoilers && !opts.thoughtsRevealed) {
+      thoughtsHtml = `
+        <button type="button" class="co-peek-reveal-btn" data-peek-reveal>
+          ${symbol("eye")}<span>\u70B9\u51FB\u5077\u770B\u5FC3\u91CC\u8BDD\uFF08\u542B\u5185\u5FC3\u76D8\u7B97\uFF09</span>
+        </button>`;
+    } else {
+      const mp = peek.innerThoughts.mindPlan;
+      const pp = peek.innerThoughts.privatePlan;
+      thoughtsHtml = `
+        <div class="co-peek-thoughts-box" data-peek-thoughts-body>
+          <div class="co-peek-thoughts-head">
+            <span>\u5185\u5FC3\u76D8\u7B97${opts.spoilers ? " \xB7 \u5267\u900F\u76F4\u663E" : " \xB7 \u5DF2\u5077\u770B"}</span>
+            ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>\u6536\u8D77</button>' : ""}
+          </div>
+          ${mp ? `
+            ${mp.wants ? `<div class="co-peek-kv"><span>\u672C\u8F6E\u60F3\u8981</span><b>${esc16(mp.wants)}</b></div>` : ""}
+            ${mp.hiddenThoughts.length ? `<ul class="co-peek-thought-list">${mp.hiddenThoughts.map((x) => `<li>${esc16(x)}</li>`).join("")}</ul>` : ""}
+            ${mp.move ? `<div class="co-peek-kv"><span>\u6253\u7B97\u600E\u4E48\u5E94\u5BF9</span><b>${esc16(mp.move)}</b></div>` : ""}
+            ${mp.next ? `<div class="co-peek-kv"><span>\u540E\u7EED\u5FF5\u5934</span><b>${esc16(mp.next)}</b></div>` : ""}
+            ${mp.shownCues.length ? `<div class="co-peek-sub">\u5916\u663E\u7EC6\u8282\uFF1A${esc16(mp.shownCues.join("\uFF1B"))}</div>` : ""}
+          ` : ""}
+          ${pp ? `<div class="co-peek-kv"><span>\u6697\u4E2D\u76D8\u7B97</span><b>${esc16(pp)}</b></div>` : ""}
+        </div>`;
+    }
+  }
+  return `
+    <div class="co-peek-head">
+      <button type="button" class="co-peek-back" data-peek-close aria-label="\u8FD4\u56DE\u672C\u5C40\u901F\u89C8" title="\u8FD4\u56DE\u901F\u89C8\u5217\u8868">${symbol("back")}<span>\u8FD4\u56DE</span></button>
+      <div class="co-peek-title">
+        <strong data-peek-name>${esc16(peek.name)}</strong>
+        <span class="co-peek-badge" data-present="${peek.present ? "1" : "0"}">${peek.present ? "\u5728\u573A" : "\u4E0D\u5728\u573A"}</span>
+      </div>
+      <button type="button" class="co-peek-x" data-peek-close aria-label="\u5173\u95ED\u89D2\u8272\u6863\u6848\u5361" title="\u5173\u95ED">${symbol("close")}</button>
+    </div>
+    <div class="co-peek-body">
+      <div class="co-peek-sec">
+        <div class="co-peek-sec-title">${symbol("pin")}\u4F4D\u7F6E\u4E0E\u72B6\u6001</div>
+        <div class="co-peek-card">
+          <div class="co-peek-kv"><span>\u5F53\u524D\u4F4D\u7F6E</span><b data-peek-location>${esc16(peek.locationLabel)}</b></div>
+          <div class="co-peek-kv"><span>\u5F53\u524D\u72B6\u6001</span><b data-peek-status>${esc16(peek.statusSummary)}</b></div>
+        </div>
+      </div>
+      <div class="co-peek-sec">
+        <div class="co-peek-sec-title">${symbol("assets")}\u670D\u88C5\u4E0E\u968F\u8EAB\u7269\u54C1</div>
+        <div class="co-peek-subhead">\u7740\u88C5\u4E0E\u88C5\u5907</div>
+        ${hasWorn ? `<ul class="co-peek-list" data-peek-worn>${wornRows}${outfitRows}</ul>` : '<div class="co-peek-empty" data-peek-worn-empty>\u6682\u65E0\u8BB0\u5F55</div>'}
+        <div class="co-peek-subhead">\u968F\u8EAB\u7269\u54C1 / \u6301\u6709\u8D27\u5E01</div>
+        ${hasCarried ? `${carriedRows ? `<ul class="co-peek-list" data-peek-carried>${carriedRows}</ul>` : ""}${walletRows ? `<div class="co-peek-wallets" data-peek-wallets>${walletRows}</div>` : ""}` : '<div class="co-peek-empty" data-peek-carried-empty>\u6682\u65E0\u8BB0\u5F55</div>'}
+      </div>
+      <div class="co-peek-sec">
+        <div class="co-peek-sec-title">${symbol("people")}\u5BF9\u4F60\u7684\u770B\u6CD5\u4E0E\u5FC3\u91CC\u8BDD</div>
+        ${relHtml}
+        ${pubHtml}
+        <div class="co-peek-subhead">\u5FC3\u91CC\u8BDD\u4E0E\u6697\u4E2D\u76D8\u7B97</div>
+        ${thoughtsHtml}
+      </div>
+    </div>
+    <div class="co-peek-foot">
+      <button type="button" class="co-peek-worldline-btn" data-peek-worldline="${esc16(peek.name)}">\u5728\u4E16\u754C\u7EBF\u4E2D\u67E5\u770B\u5B8C\u6574\u6863\u6848 \u2197</button>
+    </div>`;
 }
 function balance(cents) {
   const [units, fraction] = amountText(cents).split(".");
@@ -122484,8 +123197,15 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       <button type="button" data-hide aria-label="\u6536\u8D77\u672C\u5C40\u901F\u89C8" title="\u6536\u6210\u5C0F\u7A97">${symbol("minimize")}</button>
       <button type="button" data-off aria-label="\u5173\u95ED\u60AC\u6D6E\u7A97" title="\u5B8C\u5168\u9690\u85CF\uFF0C\u53EF\u4ECE\u300C\u4E16\u754C\u7EC7\u673A\u300D\u91CD\u65B0\u5F00\u542F">${symbol("close")}</button></div>
     <div class="co-scroll">
-      <section class="co-clock" role="button" tabindex="0" data-clock-jump title="\u70B9\u51FB\u6253\u5F00\u4E16\u754C\u7EBF"><div><span>${symbol("clock")}\u5267\u60C5\u65F6\u95F4</span><strong data-time></strong></div>
-        <div><b data-date></b><small data-local></small></div></section>
+      <section class="co-clock" role="button" tabindex="0" data-clock-jump title="\u70B9\u51FB\u6253\u5F00\u4E16\u754C\u7EBF">
+        <div class="co-clock-top">
+          <div><span>${symbol("clock")}\u5267\u60C5\u65F6\u95F4</span><strong data-time></strong></div>
+          <div><b data-date></b><small data-local></small></div>
+        </div>
+        <div class="co-loc-row">
+          <button type="button" class="co-loc-btn" data-loc-jump title="\u5F53\u524D\u5C1A\u672A\u8BB0\u5F55\u573A\u666F\u5730\u70B9" disabled>${symbol("pin")}<span class="co-loc-label" data-location>\u6682\u672A\u5B9A\u4F4D</span>${symbol("arrow")}</button>
+        </div>
+      </section>
       <div class="co-quick-bar">
         <button type="button" class="co-dock-btn" data-act="quick-dock" title="\u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F">\u23E9 \u4E0B\u4E00\u4E8B\u4EF6</button>
         <select class="co-pacing-sel" data-act="pacing-select" aria-label="\u53D9\u4E8B\u8282\u594F" title="\u5207\u6362\u672C\u5C40\u53D9\u4E8B\u8282\u594F">
@@ -122500,7 +123220,8 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       <section><button type="button" class="co-link" data-monitor>${symbol("monitor")}\u6A21\u578B\u8BF7\u6C42<small>\u8FD0\u884C\u76D1\u63A7</small>${symbol("arrow")}</button>
         <div class="co-run"><div class="co-status"><b role="status"></b><time></time></div>
           <div class="co-phases"></div><div class="co-calls"></div></div></section>
-      <section><div class="co-label">${symbol("people")}\u5728\u573A\u89D2\u8272<small data-count></small></div><div class="co-cast"></div></section>
+      <section class="co-cast-sec"><div class="co-label">${symbol("people")}\u5728\u573A\u89D2\u8272<small data-count></small></div><div class="co-cast"></div>
+        <details class="co-offscreen" data-offscreen hidden><summary>${symbol("arrow")}<span data-offscreen-label>\u4E0D\u5728\u573A\u89D2\u8272\uFF080 \u4EBA\uFF09</span></summary><div class="co-offscreen-list"></div></details></section>
       <section data-card hidden><button type="button" class="co-link" data-bridge>${symbol("graph")}\u539F\u5361\u72B6\u6001<small></small>${symbol("arrow")}</button><div class="co-variables"></div></section>
       <section><button type="button" class="co-link" data-money>${symbol("wallet")}\u6301\u6709\u8D27\u5E01<small>\u8D26\u6237</small>${symbol("arrow")}</button>
         <div class="co-money"></div></section>
@@ -122510,7 +123231,8 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
         <div class="co-holds"></div></section>
       <section><button type="button" class="co-link" data-assets>${symbol("assets")}\u73A9\u5BB6\u80CC\u5305<small>\u672C\u5C40\u8D44\u4EA7</small>${symbol("arrow")}</button>
         <div class="co-owner"></div><div class="co-bag"></div></section>
-    </div>`;
+    </div>
+    <div class="co-peek" data-peek hidden role="region" aria-label="\u89D2\u8272\u901F\u89C8\u6863\u6848"></div>`;
   const el = (sel) => root.querySelector(sel);
   document.body.append(root);
   const position = floatingPosition(root);
@@ -122545,6 +123267,66 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     tick2();
   }
   let bridgeStamp;
+  let currentLocQuery = "";
+  let peekEntityId = null;
+  let peekThoughtsRevealed = false;
+  let offscreenExpandedAll = false;
+  let savedScrollTop = 0;
+  let latestSnap;
+  function closePeek(restoreFocus = false) {
+    if (!peekEntityId && !root.dataset.peekOpen) return;
+    peekEntityId = null;
+    peekThoughtsRevealed = false;
+    delete root.dataset.peekOpen;
+    root.removeAttribute?.("data-peek-open");
+    const peekEl = el("[data-peek]");
+    peekEl.hidden = true;
+    peekEl.replaceChildren();
+    el(".co-scroll").scrollTop = savedScrollTop;
+    if (restoreFocus) el("[data-hide]")?.focus?.({ preventScroll: true });
+  }
+  function renderPeek() {
+    if (!peekEntityId || !latestSnap) {
+      closePeek();
+      return;
+    }
+    const spoilers = !!latestSnap.campaign.uiPreferences?.spoilers;
+    const present = Boolean(latestSnap.presentCast?.some((p) => p.id === peekEntityId));
+    const peek = buildCharacterPeekData({
+      engine: engine2,
+      campaign: latestSnap.campaign,
+      replay: latestSnap.replay,
+      index: latestSnap.index,
+      entityId: peekEntityId,
+      present,
+      currentLocation: latestSnap.location,
+      player: latestSnap.playerId,
+      nowTick: latestSnap.now,
+      spoilers,
+      assets: latestSnap.rawAssets,
+      agendas: latestSnap.offscreen.agendas
+    });
+    const peekEl = el("[data-peek]");
+    const prevPeekScroll = peekEl.querySelector(".co-peek-body")?.scrollTop || 0;
+    peekEl.innerHTML = renderCharacterPeekHtml(peek, { spoilers, thoughtsRevealed: peekThoughtsRevealed });
+    peekEl.hidden = false;
+    root.dataset.peekOpen = "1";
+    root.setAttribute?.("data-peek-open", "1");
+    const nextPeekBody = peekEl.querySelector(".co-peek-body");
+    if (nextPeekBody && prevPeekScroll > 0) nextPeekBody.scrollTop = prevPeekScroll;
+  }
+  function openPeek(entityId) {
+    if (!entityId) return;
+    if (!peekEntityId) savedScrollTop = el(".co-scroll").scrollTop || 0;
+    peekEntityId = entityId;
+    peekThoughtsRevealed = false;
+    if (!latestSnap) {
+      dirty = true;
+      scene();
+    }
+    renderPeek();
+    el("[data-peek] [data-peek-close]")?.focus?.({ preventScroll: true });
+  }
   function scene() {
     const current = engine2.current, camp = engine2.campaign(), rev = camp?.revision;
     const bridge = read2?.();
@@ -122568,10 +123350,11 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
         return "";
       }
     })();
-    const stamp5 = JSON.stringify([bridge?.stamp, camp?.assetJournal?.length, ref?.floor, ref?.swipe, ref?.limited, ref?.wallets, ref?.items, pacing, spoilers, nowTick, camp?.enabled, lwRev, lwUnread, lwNsfw, lwMode]);
+    const stamp5 = JSON.stringify([bridge?.stamp, camp?.assetJournal?.length, ref?.floor, ref?.swipe, ref?.limited, ref?.wallets, ref?.items, pacing, spoilers, nowTick, camp?.enabled, lwRev, lwUnread, lwNsfw, lwMode, camp?.livingWorld?.batches?.length, current?.replay.fingerprint, offscreenExpandedAll]);
     if (!dirty && current === previous && rev === revision && bridgeStamp === stamp5) return;
     bridgeStamp = stamp5;
-    const data = snapshot2(engine2, bridge);
+    const data = snapshot2(engine2, bridge, spoilers);
+    latestSnap = data;
     const dockBtn2 = el(".co-dock-btn");
     let dockTip = "\u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F";
     try {
@@ -122600,14 +123383,35 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     dirty = false;
     el("[data-date]").textContent = data?.date || "\u6838\u5BF9\u4E2D";
     el("[data-time]").textContent = data?.time || "--:--";
+    const locBtn = el("[data-loc-jump]");
+    const loc = data?.location;
+    currentLocQuery = loc?.located ? loc.query : "";
+    el("[data-location]").textContent = loc ? loc.label : "\u6682\u672A\u5B9A\u4F4D";
+    locBtn.disabled = !loc?.located;
+    locBtn.title = loc?.located ? `\u70B9\u51FB\u5728\u4E16\u754C\u7EBF\u4E2D\u7B5B\u9009\u300C${loc.label}\u300D\u76F8\u5173\u4E8B\u4EF6` : "\u5F53\u524D\u5C1A\u672A\u8BB0\u5F55\u573A\u666F\u5730\u70B9";
     const beatBox = el("[data-next-beat]");
     beatBox.hidden = !data?.nextBeat;
     if (data?.nextBeat) {
       el("[data-beat-rank]").textContent = "\u7B2C " + data.nextBeat.rank + " / " + data.nextBeat.total + " \u5E55";
       el(".co-beat-title").textContent = data.nextBeat.title;
     }
-    el("[data-count]").textContent = data?.names ? "\u540C\u884C " + data.names.length + " \u4EBA" : "";
-    el(".co-cast").innerHTML = data?.names?.length ? data.names.map((n) => '<button type="button" class="co-cast-chip" data-cast="' + esc16(n) + '" title="\u70B9\u51FB\u5728\u4E16\u754C\u7EBF\u4E2D\u7B5B\u9009\u8BE5\u89D2\u8272">' + esc16(n) + "</button>").join("") : data?.names ? "\u5F53\u524D\u53EA\u6709\u73A9\u5BB6" : "\u672C\u8F6E\u5C1A\u672A\u786E\u8BA4";
+    el("[data-count]").textContent = data?.presentCast ? "\u540C\u884C " + data.presentCast.length + " \u4EBA" : "";
+    el(".co-cast").innerHTML = data?.presentCast?.length ? data.presentCast.map((p) => '<button type="button" class="co-cast-chip" data-cast="' + esc16(p.name) + '" data-cast-id="' + esc16(p.id) + '" data-cast-present="1" title="\u70B9\u51FB\u67E5\u770B ' + esc16(p.name) + ' \u901F\u89C8\u6863\u6848">' + esc16(p.name) + "</button>").join("") : data?.presentCast ? "\u5F53\u524D\u53EA\u6709\u73A9\u5BB6" : "\u672C\u8F6E\u5C1A\u672A\u786E\u8BA4";
+    const offDetails = el("[data-offscreen]");
+    const offTotal = data?.offscreen.total ?? 0;
+    const offItems = data?.offscreen.items ?? [];
+    offDetails.hidden = offTotal === 0;
+    el("[data-offscreen-label]").textContent = `\u4E0D\u5728\u573A\u89D2\u8272\uFF08${offTotal} \u4EBA\uFF09`;
+    if (offTotal > 0) {
+      const shown = offscreenExpandedAll ? offItems : offItems.slice(0, OFFSCREEN_INITIAL_LIMIT);
+      const restInList = offItems.length - shown.length;
+      const rowsHtml = shown.map((p) => `<button type="button" class="co-off-row" data-cast="${esc16(p.name)}" data-cast-id="${esc16(p.id)}" data-cast-present="0" title="\u70B9\u51FB\u67E5\u770B ${esc16(p.name)} \u901F\u89C8\u6863\u6848"><span class="co-off-name">${esc16(p.name)}</span>${p.location ? `<span class="co-off-loc">${esc16(p.location)}</span>` : ""}${p.status ? `<span class="co-off-stat">${esc16(p.status)}</span>` : ""}</button>`).join("");
+      const moreBtn = restInList > 0 ? `<button type="button" class="co-off-more" data-offscreen-more>\u5C55\u5F00\u5176\u4F59 ${restInList} \u4EBA</button>` : "";
+      const worldBtn = offTotal > shown.length || offscreenExpandedAll ? `<button type="button" class="co-off-more" data-offscreen-worldline>\u5728\u4E16\u754C\u7EBF\u67E5\u770B\u5168\u90E8 ${offTotal} \u4F4D\u89D2\u8272 \u2197</button>` : "";
+      el(".co-offscreen-list").innerHTML = rowsHtml + (moreBtn || worldBtn ? `<div class="co-off-actions">${moreBtn}${worldBtn}</div>` : "");
+    } else {
+      el(".co-offscreen-list").replaceChildren();
+    }
     const cardMoney = data?.player && !bridge?.money && !data.wallets.length && ref?.wallets.length;
     const cardItems = data?.player && !bridge?.items && !data.bag.length && ref?.items.length;
     const source = "\u539F\u5361\u53EA\u8BFB \xB7 #" + ref?.floor;
@@ -122648,6 +123452,10 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
         <summary>${symbol("arrow")}<span>${esc16(x.name)}</span><b>${esc16(x.tag)}</b></summary>
         <div>${esc16(x.detail || "\u539F\u5361\u672A\u63D0\u4F9B\u8BF4\u660E")}</div></details>`;
     }).join("") : data?.player ? "\u6682\u65E0\u968F\u8EAB\u7269\u54C1" : "";
+    if (peekEntityId) {
+      if (data) renderPeek();
+      else closePeek();
+    }
   }
   function paint2() {
     frame2 = 0;
@@ -122708,8 +123516,9 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
   el("[data-off]").onclick = () => visible(false);
   root.onkeydown = (e) => {
     if (e.key === "Escape" && root.dataset.mode !== "tab") {
-      e.stopPropagation();
-      minimize();
+      e.stopPropagation?.();
+      if (peekEntityId) closePeek(true);
+      else minimize();
     }
   };
   el("[data-assets]").onclick = () => {
@@ -122751,12 +123560,20 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
   el("[data-bridge]").onclick = () => openBridge?.();
   el("[data-order]").onclick = () => nav?.order?.();
   const clockBox = el("[data-clock-jump]");
-  clockBox.onclick = () => nav?.graph?.();
+  clockBox.onclick = (e) => {
+    if (e.target?.closest?.("[data-loc-jump]")) return;
+    nav?.graph?.();
+  };
   clockBox.onkeydown = (e) => {
+    if (e.target !== clockBox) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       nav?.graph?.();
     }
+  };
+  el("[data-loc-jump]").onclick = (e) => {
+    e.stopPropagation?.();
+    if (currentLocQuery) nav?.graph?.({ mode: "current", panel: "list", query: currentLocQuery });
   };
   const dockBtn = el(".co-dock-btn");
   dockBtn.onclick = () => {
@@ -122780,8 +123597,47 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     });
   };
   el(".co-cast").onclick = (e) => {
-    const chip5 = e.target.closest("[data-cast]");
-    if (chip5?.dataset.cast) nav?.graph?.({ panel: "list", query: chip5.dataset.cast });
+    const chip5 = e.target.closest("[data-cast-id],[data-cast]");
+    const id2 = chip5?.dataset.castId || chip5?.dataset.cast;
+    if (id2) openPeek(id2);
+  };
+  el(".co-offscreen-list").onclick = (e) => {
+    const target = e.target;
+    if (target.closest("[data-offscreen-more]")) {
+      offscreenExpandedAll = true;
+      dirty = true;
+      scene();
+      return;
+    }
+    if (target.closest("[data-offscreen-worldline]")) {
+      nav?.graph?.({ mode: "current", panel: "nature" });
+      return;
+    }
+    const row2 = target.closest("[data-cast-id],[data-cast]");
+    const id2 = row2?.dataset.castId || row2?.dataset.cast;
+    if (id2) openPeek(id2);
+  };
+  el("[data-peek]").onclick = (e) => {
+    const target = e.target;
+    if (target.closest("[data-peek-close]")) {
+      closePeek(true);
+      return;
+    }
+    if (target.closest("[data-peek-reveal]")) {
+      peekThoughtsRevealed = true;
+      renderPeek();
+      el("[data-peek] [data-peek-thoughts-body]")?.scrollIntoView?.({ block: "nearest" });
+      el("[data-peek] [data-peek-hide-thoughts],[data-peek] [data-peek-close]")?.focus?.({ preventScroll: true });
+      return;
+    }
+    if (target.closest("[data-peek-hide-thoughts]")) {
+      peekThoughtsRevealed = false;
+      renderPeek();
+      el("[data-peek] [data-peek-reveal],[data-peek] [data-peek-close]")?.focus?.({ preventScroll: true });
+      return;
+    }
+    const wl = target.closest("[data-peek-worldline]");
+    if (wl?.dataset.peekWorldline) nav?.graph?.({ mode: "current", panel: "nature", query: wl.dataset.peekWorldline });
   };
   function update(next) {
     if (center2 === next) {
@@ -122793,6 +123649,10 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     center2 = next;
     dirty = true;
     previous = null;
+    latestSnap = void 0;
+    currentLocQuery = "";
+    offscreenExpandedAll = false;
+    closePeek();
     root.hidden = true;
     el(".co-variables").replaceChildren();
     bridgeStamp = void 0;
@@ -122800,6 +123660,15 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     el("[data-debts]").hidden = true;
     el("[data-holds]").hidden = true;
     el("[data-pulses-pill]").hidden = true;
+    const offDetails = el("[data-offscreen]");
+    offDetails.hidden = true;
+    offDetails.open = false;
+    el("[data-offscreen-label]").textContent = "\u4E0D\u5728\u573A\u89D2\u8272\uFF080 \u4EBA\uFF09";
+    el(".co-offscreen-list").replaceChildren();
+    const locBtn = el("[data-loc-jump]");
+    locBtn.disabled = true;
+    locBtn.title = "\u5F53\u524D\u5C1A\u672A\u8BB0\u5F55\u573A\u666F\u5730\u70B9";
+    el("[data-location]").textContent = "\u6682\u672A\u5B9A\u4F4D";
     el(".co-dock-btn").title = "\u63A8\u8FDB\u5230\u4E0B\u4E00\u4EF6\u6709\u4E8B\u53D1\u751F";
     el(".co-pacing-sel").value = DEFAULT_NARRATIVE_PACING;
     for (const s of [".co-pulse-text", "[data-count]", ".co-cast", ".co-owner", ".co-money", "[data-debts-count]", ".co-debts", "[data-holds-count]", ".co-holds", ".co-bag", "[data-time]", "[data-date]", ".co-calls", ".co-phases", "[role=status]", "time"]) el(s).replaceChildren();

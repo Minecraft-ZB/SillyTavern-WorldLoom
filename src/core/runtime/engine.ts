@@ -325,6 +325,16 @@ function normalizeHardAnchorPolicy(v: unknown): HardAnchorPolicy {
   return typeof v === 'string' && HARD_ANCHOR_POLICIES.has(v) ? (v as HardAnchorPolicy) : 'causal';
 }
 
+/** Transient read-only summary of the latest turn's 角色盘算 (planMinds) for one entity (in-memory only, rollback-safe). */
+export interface TurnMindPlanNote {
+  entityId: Id;
+  wants: string;
+  move: string;
+  next?: string;
+  hiddenThoughts: string[];
+  shownCues: string[];
+}
+
 /** Enriched Living World view returned by `CanonEngine.livingWorldView()`. */
 export interface EngineLivingWorldView extends LivingWorldView {
   nsfwMode: boolean;
@@ -831,6 +841,8 @@ export class CanonEngine {
   private editingWorkshop=false;
   private livingWorldBusy = false;
   private turnLivingWorldRecall: { reduced: ReducedLivingWorld; access: PlayerAccess; prefs: LivingWorldPrefs | null; playerId: Id | null } | null = null;
+  private pendingTurnMindPlans: Map<Id, TurnMindPlanNote> | null = null;
+  private lastTurnMindPlans: { chatId: string; branchId: string; fingerprint: string; plans: Map<Id, TurnMindPlanNote> } | null = null;
   isBusy(): boolean { return !!this.opActive || this.editingWorkshop || this.livingWorldBusy; }
 
   /** Isolated replay. The shadow host cannot publish, access credentials or save a chat. */
@@ -1359,6 +1371,8 @@ export class CanonEngine {
   private async chatLoadedNow(): Promise<void> {
     const c = this.campaign();
     this.current = null;
+    this.pendingTurnMindPlans = null;
+    this.lastTurnMindPlans = null;
     // the dates shown are this chat's from here on (not the last chat's, also when this one has no game)
     WorldIndex.displayOrigin = c?.binding.originDate || null;
     this.copilotAbort?.abort();
@@ -2231,6 +2245,7 @@ export class CanonEngine {
   }
 
   private async planMinds(index: WorldIndex, retrieval: Retrieval, context: () => string, userEntry: SourceEntry, prevGm: SourceEntry | null, playerName: string, involved: Id[], signal: AbortSignal, operationId: string, offscreenAgendas?: readonly PersonalAgenda[]): Promise<string> {
+    this.pendingTurnMindPlans = null;
     const userText = this.ooc(userEntry.text).story;
     const named = new Set([...index.scanEntities(userText).map((m) => m.id), ...involved]);
     const people = selectMindPlanTargets(index, retrieval, named);
@@ -2282,7 +2297,30 @@ export class CanonEngine {
         player_message: userText,
         player_character: playerName,
       }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 6000 }), this.settings.taskTimeoutMs * 2, signal);
-      return mindsSection(index, people.map((p) => p.id), out);
+      const plannedIds = people.map((p) => p.id);
+      const mindMap = new Map<Id, TurnMindPlanNote>();
+      for (const m of out.minds || []) {
+        if (!plannedIds.includes(m.id)) continue;
+        const hiddenThoughts = (m.reads || [])
+          .filter((x) => x.surface === 'keep' && x.what?.trim())
+          .map((x) => x.what.trim());
+        const shownCues = (m.reads || [])
+          .filter((x) => (x.surface === 'show' || x.surface === 'say') && x.what?.trim())
+          .map((x) => x.what.trim());
+        const note: TurnMindPlanNote = {
+          entityId: m.id,
+          wants: (m.wants || '').trim(),
+          move: (m.move || '').trim(),
+          ...(m.next?.trim() ? { next: m.next.trim() } : {}),
+          hiddenThoughts,
+          shownCues,
+        };
+        if (note.wants || note.move || note.hiddenThoughts.length || note.shownCues.length) {
+          mindMap.set(m.id, note);
+        }
+      }
+      this.pendingTurnMindPlans = mindMap.size ? mindMap : null;
+      return mindsSection(index, plannedIds, out);
     } catch (e) {
       if (e instanceof EngineError && e.kind === 'cancelled') throw e;
       this.rejects.push(`mind: no character plans this turn (${(e as Error).message.slice(0, 160)})`);
@@ -4558,6 +4596,17 @@ export class CanonEngine {
     let r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log('warn', 'post-commit replay issue: ' + r.issue.reasons.join('; '));
     this.current = { replay: r, index: this.readIndex(pack, r.state) };
+    if (this.pendingTurnMindPlans?.size && !r.issue) {
+      this.lastTurnMindPlans = {
+        chatId: c.chatId,
+        branchId: c.branchId,
+        fingerprint: r.fingerprint,
+        plans: new Map(this.pendingTurnMindPlans),
+      };
+    } else if (this.lastTurnMindPlans && this.lastTurnMindPlans.fingerprint !== r.fingerprint) {
+      this.lastTurnMindPlans = null;
+    }
+    this.pendingTurnMindPlans = null;
     if (!r.issue) { this.pruneFocus(c, pack, r.state); this.prunePreferred(c, pack, r.state); }
     c.ledgerRecords = r.ledger;
     c.manifest = entries.map((e) => ({ messageId: e.messageId, variantId: e.variantId, contentHash: e.contentHash, role: e.role }));
@@ -4660,6 +4709,9 @@ export class CanonEngine {
             c.manualRecords = [...(c.manualRecords || []), ...addedManuals];
             r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
             this.current = { replay: r, index: this.readIndex(pack, r.state) };
+            if (this.lastTurnMindPlans && this.lastTurnMindPlans.chatId === c.chatId && this.lastTurnMindPlans.branchId === c.branchId) {
+              this.lastTurnMindPlans.fingerprint = r.fingerprint;
+            }
             c.ledgerRecords = r.ledger;
           }
         }
@@ -7641,6 +7693,28 @@ export class CanonEngine {
       : '';
     const idSig = `${this.playerProfile()?.rev ?? 0}:${c.playerIdentity?.sourceId ?? ''}`;
     return `${mode}:${nsfw ? 1 : 0}:${busy ? 1 : 0}:${c.revision}:${idSig}:${reduced.revision}:${sha256(prefsSig).slice(0, 12)}`;
+  }
+
+  /** Read-only current-turn 角色盘算 note for an entity (valid strictly while branch & transcript fingerprint match). */
+  mindPlanFor(entityId: Id): TurnMindPlanNote | null {
+    const c = this.campaign();
+    const cur = this.current;
+    const cache = this.lastTurnMindPlans;
+    if (!c || !cur || !cache) return null;
+    if (cache.chatId !== c.chatId || cache.branchId !== c.branchId || cache.fingerprint !== cur.replay.fingerprint) {
+      return null;
+    }
+    const idx = cur.index;
+    const direct = cache.plans.get(entityId);
+    if (direct) return { ...direct, hiddenThoughts: [...direct.hiddenThoughts], shownCues: [...direct.shownCues] };
+    const canon = playerIdentityId(idx, canonicalEntityId(idx, entityId));
+    const viaCanon = cache.plans.get(canon);
+    if (viaCanon) return { ...viaCanon, hiddenThoughts: [...viaCanon.hiddenThoughts], shownCues: [...viaCanon.shownCues] };
+    for (const peer of idx.sameMindPeers(canon)) {
+      const viaPeer = cache.plans.get(peer);
+      if (viaPeer) return { ...viaPeer, hiddenThoughts: [...viaPeer.hiddenThoughts], shownCues: [...viaPeer.shownCues] };
+    }
+    return null;
   }
 
   /** Blind-safe / spoiler-aware Living World view for UI drawers & Overview. */

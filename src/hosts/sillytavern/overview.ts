@@ -1,9 +1,17 @@
-import { DEFAULT_LIVING_WORLD_MODE, DEFAULT_NARRATIVE_PACING, normalizeLivingWorldMode, normalizePacing, playerIdentityId, playerIdentitySource, amountText, assetState, baseKey, debtParties, formatTick, visibleLedger, type CardBridge, type CanonEngine, type Hold, type Holding, type NarrativePacing } from '../../core';
+import { DEFAULT_LIVING_WORLD_MODE, DEFAULT_NARRATIVE_PACING, normalizeLivingWorldMode, normalizePacing, playerIdentitySource, amountText, assetState, debtParties, formatTick, visibleLedger, type CardBridge, type CanonEngine, type Hold, type Holding, type NarrativePacing } from '../../core';
 import type { MonitorCenter } from './monitor-ui';
 import { label, opName, outcome, stopped } from './monitor-model';
 import { symbol } from './symbol';
 import { choice, remember, floatingPosition } from './overview-position';
 import type { AssetReference } from './asset-reference';
+import {
+  OFFSCREEN_INITIAL_LIMIT,
+  buildCharacterPeekData,
+  buildOffscreenCast,
+  resolveCurrentLocation,
+  resolvePresentCast,
+  type CharacterPeekData,
+} from './overview-cast';
 
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 
@@ -22,20 +30,21 @@ export function carried(items:Holding[],player:string){
   }).sort((a,b)=>Number(!!b.slot)-Number(!!a.slot));
 }
 
-function snapshot(engine:CanonEngine,bridge?:CardBridge){
+function snapshot(engine:CanonEngine,bridge?:CardBridge,spoilers=false){
   const c=engine.campaign(),current=engine.current;
   if(!c||!current||current.replay.issue||current.replay.fingerprint!==c.transcriptFingerprint)return;
   const {index,replay}=current,clock=replay.state.clock;
   const profile=c.playerProfiles?.slice().sort((a,b)=>b.rev-a.rev)[0]?.profile;
   const player=profile?.playerId||index.playerId;
   // Only use the chosen interpretation of the latest reply, never people merely mentioned.
-  const gm=c.manifest.slice().reverse().find(m=>m.role==='gm');
-  const key=gm&&baseKey(gm);
-  const present=key?replay.applied.find(a=>a.key===key)?.interp.present:undefined;
-  const names=present&&[...new Set(present.map(id=>playerIdentityId(index,id)))].filter(id=>id!==player&&index.entityKind(id)==='person').map(id=>index.entityName(id));
+  const location=resolveCurrentLocation(c,replay,index);
+  const presentCast=resolvePresentCast(c,replay,index,player);
+  const names=presentCast?.map(p=>p.name);
   const now=engine.storyNow()??clock.lo;
+  const offscreen=buildOffscreenCast(engine,c,replay,index,presentCast,player,now,spoilers);
   const [date,time]=formatTick(now,c.binding.originDate).split(' ');
-  const assets=visibleLedger(assetState(c),bridge,player,playerIdentitySource(index));
+  const rawAssets=assetState(c);
+  const assets=visibleLedger(rawAssets,bridge,player,playerIdentitySource(index));
   const receipts=new Map<string,typeof assets.history>();
   const items=new Map(assets.items.map(x=>[x.id,x]));
   for(const r of assets.history)for(const id of r.refs){
@@ -99,10 +108,131 @@ function snapshot(engine:CanonEngine,bridge?:CardBridge){
   const nextRank=order&&prog&&prog.at<order.ids.length?prog.at+1:undefined;
   const nextId=nextRank?order!.ids[nextRank-1]:undefined;
   const nextTitle=nextId?c.originalLine?.find(r=>r.id===nextId)?.title:undefined;
-  return {date,time:(now===clock.lo&&clock.hi!==clock.lo?'约 ':'')+time,names,
+  return {date,time:(now===clock.lo&&clock.hi!==clock.lo?'约 ':'')+time,names,presentCast,location,offscreen,
     nextBeat:nextRank&&nextTitle?{rank:nextRank,total:order!.ids.length,title:nextTitle}:undefined,
-    player:player&&playerName,
+    player:player&&playerName,playerId:player,now,rawAssets,campaign:c,replay,index,
     bag,wallets:assets.accounts.filter(a=>a.owner===player),holds,debts,issues:assets.issues.length};
+}
+
+export function renderCharacterPeekHtml(
+  peek: CharacterPeekData,
+  opts: { spoilers: boolean; thoughtsRevealed: boolean },
+): string {
+  const wornRows = peek.wornAndEquipped.map((it) => `
+    <li class="co-peek-item">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc(it.name)}</span>
+        ${it.badge ? `<em class="co-peek-tag">${esc(it.badge)}</em>` : ''}
+        ${it.count > 1 ? `<b class="co-peek-qty">× ${it.count}</b>` : ''}
+      </div>
+      ${it.detail ? `<div class="co-peek-item-meta">${esc(it.detail)}</div>` : ''}
+    </li>`).join('');
+  const outfitRows = peek.outfitNotes.map((note) => `
+    <li class="co-peek-item co-peek-outfit-note">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc(note)}</span>
+        <em class="co-peek-tag">着装</em>
+      </div>
+    </li>`).join('');
+  const hasWorn = Boolean(wornRows || outfitRows);
+
+  const carriedRows = peek.carriedItems.map((it) => `
+    <li class="co-peek-item">
+      <div class="co-peek-item-top">
+        <span class="co-peek-item-name">${esc(it.name)}</span>
+        <b class="co-peek-qty">× ${it.count}</b>
+      </div>
+      ${it.detail ? `<div class="co-peek-item-meta">${esc(it.detail)}</div>` : ''}
+    </li>`).join('');
+  const walletRows = peek.wallets.map((w) => `
+    <div class="co-peek-wallet">
+      <span>${esc(w.name)}</span>
+      <strong>${esc(w.amount)}${w.currency ? ` <small>${esc(w.currency)}</small>` : ''}</strong>
+    </div>`).join('');
+  const hasCarried = Boolean(carriedRows || walletRows);
+
+  const rel = peek.relationToPlayer;
+  const relHtml = rel ? `
+    <div class="co-peek-rel">
+      ${rel.address.length ? `<div class="co-peek-kv"><span>对你的称呼</span><b>${esc(rel.address.join('、'))}</b></div>` : ''}
+      ${rel.bond ? `<div class="co-peek-kv"><span>关系定位</span><b>${esc(rel.bond)}</b></div>` : ''}
+      ${rel.sees ? `<p class="co-peek-prose">${esc(rel.sees)}</p>` : ''}
+      ${rel.together ? `<p class="co-peek-sub">${esc(rel.together)}</p>` : ''}
+    </div>` : '<div class="co-peek-empty">暂未记录对你的具体印象</div>';
+
+  const pub = peek.publicUpdate;
+  const pubHtml = pub ? `
+    <div class="co-peek-pub">
+      ${pub.publicSummary ? `<p class="co-peek-prose">${esc(pub.publicSummary)}</p>` : ''}
+      ${!pub.publicSummary && pub.recentScene ? `<p class="co-peek-sub">近期公开记录：${esc(pub.recentScene)}</p>` : ''}
+      ${opts.spoilers && pub.goal ? `<div class="co-peek-kv"><span>当前目标</span><b>${esc(pub.goal)}</b></div>` : ''}
+      ${opts.spoilers && pub.progress ? `<div class="co-peek-kv"><span>进展</span><b>${esc(pub.progress)}</b></div>` : ''}
+      ${opts.spoilers && pub.nextMove ? `<div class="co-peek-kv"><span>下一步</span><b>${esc(pub.nextMove)}</b></div>` : ''}
+    </div>` : '';
+
+  let thoughtsHtml = '<div class="co-peek-empty" data-peek-thoughts-empty>本轮暂无记录的心里话</div>';
+  if (peek.hasInnerThoughts && peek.innerThoughts) {
+    if (!opts.spoilers && !opts.thoughtsRevealed) {
+      thoughtsHtml = `
+        <button type="button" class="co-peek-reveal-btn" data-peek-reveal>
+          ${symbol('eye')}<span>点击偷看心里话（含内心盘算）</span>
+        </button>`;
+    } else {
+      const mp = peek.innerThoughts.mindPlan;
+      const pp = peek.innerThoughts.privatePlan;
+      thoughtsHtml = `
+        <div class="co-peek-thoughts-box" data-peek-thoughts-body>
+          <div class="co-peek-thoughts-head">
+            <span>内心盘算${opts.spoilers ? ' · 剧透直显' : ' · 已偷看'}</span>
+            ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>收起</button>' : ''}
+          </div>
+          ${mp ? `
+            ${mp.wants ? `<div class="co-peek-kv"><span>本轮想要</span><b>${esc(mp.wants)}</b></div>` : ''}
+            ${mp.hiddenThoughts.length ? `<ul class="co-peek-thought-list">${mp.hiddenThoughts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+            ${mp.move ? `<div class="co-peek-kv"><span>打算怎么应对</span><b>${esc(mp.move)}</b></div>` : ''}
+            ${mp.next ? `<div class="co-peek-kv"><span>后续念头</span><b>${esc(mp.next)}</b></div>` : ''}
+            ${mp.shownCues.length ? `<div class="co-peek-sub">外显细节：${esc(mp.shownCues.join('；'))}</div>` : ''}
+          ` : ''}
+          ${pp ? `<div class="co-peek-kv"><span>暗中盘算</span><b>${esc(pp)}</b></div>` : ''}
+        </div>`;
+    }
+  }
+
+  return `
+    <div class="co-peek-head">
+      <button type="button" class="co-peek-back" data-peek-close aria-label="返回本局速览" title="返回速览列表">${symbol('back')}<span>返回</span></button>
+      <div class="co-peek-title">
+        <strong data-peek-name>${esc(peek.name)}</strong>
+        <span class="co-peek-badge" data-present="${peek.present ? '1' : '0'}">${peek.present ? '在场' : '不在场'}</span>
+      </div>
+      <button type="button" class="co-peek-x" data-peek-close aria-label="关闭角色档案卡" title="关闭">${symbol('close')}</button>
+    </div>
+    <div class="co-peek-body">
+      <div class="co-peek-sec">
+        <div class="co-peek-sec-title">${symbol('pin')}位置与状态</div>
+        <div class="co-peek-card">
+          <div class="co-peek-kv"><span>当前位置</span><b data-peek-location>${esc(peek.locationLabel)}</b></div>
+          <div class="co-peek-kv"><span>当前状态</span><b data-peek-status>${esc(peek.statusSummary)}</b></div>
+        </div>
+      </div>
+      <div class="co-peek-sec">
+        <div class="co-peek-sec-title">${symbol('assets')}服装与随身物品</div>
+        <div class="co-peek-subhead">着装与装备</div>
+        ${hasWorn ? `<ul class="co-peek-list" data-peek-worn>${wornRows}${outfitRows}</ul>` : '<div class="co-peek-empty" data-peek-worn-empty>暂无记录</div>'}
+        <div class="co-peek-subhead">随身物品 / 持有货币</div>
+        ${hasCarried ? `${carriedRows ? `<ul class="co-peek-list" data-peek-carried>${carriedRows}</ul>` : ''}${walletRows ? `<div class="co-peek-wallets" data-peek-wallets>${walletRows}</div>` : ''}` : '<div class="co-peek-empty" data-peek-carried-empty>暂无记录</div>'}
+      </div>
+      <div class="co-peek-sec">
+        <div class="co-peek-sec-title">${symbol('people')}对你的看法与心里话</div>
+        ${relHtml}
+        ${pubHtml}
+        <div class="co-peek-subhead">心里话与暗中盘算</div>
+        ${thoughtsHtml}
+      </div>
+    </div>
+    <div class="co-peek-foot">
+      <button type="button" class="co-peek-worldline-btn" data-peek-worldline="${esc(peek.name)}">在世界线中查看完整档案 ↗</button>
+    </div>`;
 }
 
 function balance(cents:number){
@@ -132,8 +262,15 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       <button type="button" data-hide aria-label="收起本局速览" title="收成小窗">${symbol('minimize')}</button>
       <button type="button" data-off aria-label="关闭悬浮窗" title="完全隐藏，可从「世界织机」重新开启">${symbol('close')}</button></div>
     <div class="co-scroll">
-      <section class="co-clock" role="button" tabindex="0" data-clock-jump title="点击打开世界线"><div><span>${symbol('clock')}剧情时间</span><strong data-time></strong></div>
-        <div><b data-date></b><small data-local></small></div></section>
+      <section class="co-clock" role="button" tabindex="0" data-clock-jump title="点击打开世界线">
+        <div class="co-clock-top">
+          <div><span>${symbol('clock')}剧情时间</span><strong data-time></strong></div>
+          <div><b data-date></b><small data-local></small></div>
+        </div>
+        <div class="co-loc-row">
+          <button type="button" class="co-loc-btn" data-loc-jump title="当前尚未记录场景地点" disabled>${symbol('pin')}<span class="co-loc-label" data-location>暂未定位</span>${symbol('arrow')}</button>
+        </div>
+      </section>
       <div class="co-quick-bar">
         <button type="button" class="co-dock-btn" data-act="quick-dock" title="推进到下一件有事发生">⏩ 下一事件</button>
         <select class="co-pacing-sel" data-act="pacing-select" aria-label="叙事节奏" title="切换本局叙事节奏">
@@ -148,7 +285,8 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       <section><button type="button" class="co-link" data-monitor>${symbol('monitor')}模型请求<small>运行监控</small>${symbol('arrow')}</button>
         <div class="co-run"><div class="co-status"><b role="status"></b><time></time></div>
           <div class="co-phases"></div><div class="co-calls"></div></div></section>
-      <section><div class="co-label">${symbol('people')}在场角色<small data-count></small></div><div class="co-cast"></div></section>
+      <section class="co-cast-sec"><div class="co-label">${symbol('people')}在场角色<small data-count></small></div><div class="co-cast"></div>
+        <details class="co-offscreen" data-offscreen hidden><summary>${symbol('arrow')}<span data-offscreen-label>不在场角色（0 人）</span></summary><div class="co-offscreen-list"></div></details></section>
       <section data-card hidden><button type="button" class="co-link" data-bridge>${symbol('graph')}原卡状态<small></small>${symbol('arrow')}</button><div class="co-variables"></div></section>
       <section><button type="button" class="co-link" data-money>${symbol('wallet')}持有货币<small>账户</small>${symbol('arrow')}</button>
         <div class="co-money"></div></section>
@@ -158,7 +296,8 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
         <div class="co-holds"></div></section>
       <section><button type="button" class="co-link" data-assets>${symbol('assets')}玩家背包<small>本局资产</small>${symbol('arrow')}</button>
         <div class="co-owner"></div><div class="co-bag"></div></section>
-    </div>`;
+    </div>
+    <div class="co-peek" data-peek hidden role="region" aria-label="角色速览档案"></div>`;
   const el=(sel:string)=>root.querySelector<HTMLElement>(sel)!;
   document.body.append(root);
   const position=floatingPosition(root);
@@ -194,6 +333,59 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     tick();
   }
   let bridgeStamp:string|undefined;
+  let currentLocQuery='';
+  let peekEntityId:string|null=null;
+  let peekThoughtsRevealed=false;
+  let offscreenExpandedAll=false;
+  let savedScrollTop=0;
+  let latestSnap:ReturnType<typeof snapshot>|undefined;
+  function closePeek(restoreFocus=false){
+    if(!peekEntityId&&!root.dataset.peekOpen)return;
+    peekEntityId=null;peekThoughtsRevealed=false;
+    delete root.dataset.peekOpen;
+    root.removeAttribute?.('data-peek-open');
+    const peekEl=el('[data-peek]');
+    peekEl.hidden=true;
+    peekEl.replaceChildren();
+    el('.co-scroll').scrollTop=savedScrollTop;
+    if(restoreFocus)el('[data-hide]')?.focus?.({preventScroll:true});
+  }
+  function renderPeek(){
+    if(!peekEntityId||!latestSnap){closePeek();return;}
+    const spoilers=!!latestSnap.campaign.uiPreferences?.spoilers;
+    const present=Boolean(latestSnap.presentCast?.some(p=>p.id===peekEntityId));
+    const peek=buildCharacterPeekData({
+      engine,
+      campaign:latestSnap.campaign,
+      replay:latestSnap.replay,
+      index:latestSnap.index,
+      entityId:peekEntityId,
+      present,
+      currentLocation:latestSnap.location,
+      player:latestSnap.playerId,
+      nowTick:latestSnap.now,
+      spoilers,
+      assets:latestSnap.rawAssets,
+      agendas:latestSnap.offscreen.agendas,
+    });
+    const peekEl=el('[data-peek]');
+    const prevPeekScroll=peekEl.querySelector<HTMLElement>('.co-peek-body')?.scrollTop||0;
+    peekEl.innerHTML=renderCharacterPeekHtml(peek,{spoilers,thoughtsRevealed:peekThoughtsRevealed});
+    peekEl.hidden=false;
+    root.dataset.peekOpen='1';
+    root.setAttribute?.('data-peek-open','1');
+    const nextPeekBody=peekEl.querySelector<HTMLElement>('.co-peek-body');
+    if(nextPeekBody&&prevPeekScroll>0)nextPeekBody.scrollTop=prevPeekScroll;
+  }
+  function openPeek(entityId:string){
+    if(!entityId)return;
+    if(!peekEntityId)savedScrollTop=el('.co-scroll').scrollTop||0;
+    peekEntityId=entityId;
+    peekThoughtsRevealed=false;
+    if(!latestSnap){dirty=true;scene();}
+    renderPeek();
+    el('[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});
+  }
   function scene(){
     const current=engine.current,camp=engine.campaign(),rev=camp?.revision;
     const bridge=read?.();
@@ -207,10 +399,11 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     const lwNsfw=!!(engine.nsfwMode?.()??camp?.nsfwMode);
     const lwUnread=(()=>{try{return engine.livingWorldUnreadCount?.()??0;}catch{return 0;}})();
     const lwRev=(()=>{try{return engine.livingWorldRevision?.()??'';}catch{return '';}})();
-    const stamp=JSON.stringify([bridge?.stamp,camp?.assetJournal?.length,ref?.floor,ref?.swipe,ref?.limited,ref?.wallets,ref?.items,pacing,spoilers,nowTick,camp?.enabled,lwRev,lwUnread,lwNsfw,lwMode]);
+    const stamp=JSON.stringify([bridge?.stamp,camp?.assetJournal?.length,ref?.floor,ref?.swipe,ref?.limited,ref?.wallets,ref?.items,pacing,spoilers,nowTick,camp?.enabled,lwRev,lwUnread,lwNsfw,lwMode,camp?.livingWorld?.batches?.length,current?.replay.fingerprint,offscreenExpandedAll]);
     if(!dirty&&current===previous&&rev===revision&&bridgeStamp===stamp)return;
     bridgeStamp=stamp;
-    const data=snapshot(engine,bridge);
+    const data=snapshot(engine,bridge,spoilers);
+    latestSnap=data;
     const dockBtn=el('.co-dock-btn') as HTMLButtonElement;
     let dockTip='推进到下一件有事发生';
     try{
@@ -236,15 +429,36 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     previous=current;revision=rev;dirty=false;
     el('[data-date]').textContent=data?.date||'核对中';
     el('[data-time]').textContent=data?.time||'--:--';
+    const locBtn=el('[data-loc-jump]') as HTMLButtonElement;
+    const loc=data?.location;
+    currentLocQuery=loc?.located?loc.query:'';
+    el('[data-location]').textContent=loc?loc.label:'暂未定位';
+    locBtn.disabled=!loc?.located;
+    locBtn.title=loc?.located?`点击在世界线中筛选「${loc.label}」相关事件`:'当前尚未记录场景地点';
     const beatBox=el('[data-next-beat]');
     beatBox.hidden=!data?.nextBeat;
     if(data?.nextBeat){
       el('[data-beat-rank]').textContent='第 '+data.nextBeat.rank+' / '+data.nextBeat.total+' 幕';
       el('.co-beat-title').textContent=data.nextBeat.title;
     }
-    el('[data-count]').textContent=data?.names?'同行 '+data.names.length+' 人':'';
-    el('.co-cast').innerHTML=data?.names?.length?data.names.map(n=>'<button type="button" class="co-cast-chip" data-cast="'+esc(n)+'" title="点击在世界线中筛选该角色">'+esc(n)+'</button>').join(''):
-      data?.names?'当前只有玩家':'本轮尚未确认';
+    el('[data-count]').textContent=data?.presentCast?'同行 '+data.presentCast.length+' 人':'';
+    el('.co-cast').innerHTML=data?.presentCast?.length?data.presentCast.map(p=>'<button type="button" class="co-cast-chip" data-cast="'+esc(p.name)+'" data-cast-id="'+esc(p.id)+'" data-cast-present="1" title="点击查看 '+esc(p.name)+' 速览档案">'+esc(p.name)+'</button>').join(''):
+      data?.presentCast?'当前只有玩家':'本轮尚未确认';
+    const offDetails=el('[data-offscreen]') as HTMLDetailsElement;
+    const offTotal=data?.offscreen.total??0;
+    const offItems=data?.offscreen.items??[];
+    offDetails.hidden=offTotal===0;
+    el('[data-offscreen-label]').textContent=`不在场角色（${offTotal} 人）`;
+    if(offTotal>0){
+      const shown=offscreenExpandedAll?offItems:offItems.slice(0,OFFSCREEN_INITIAL_LIMIT);
+      const restInList=offItems.length-shown.length;
+      const rowsHtml=shown.map(p=>`<button type="button" class="co-off-row" data-cast="${esc(p.name)}" data-cast-id="${esc(p.id)}" data-cast-present="0" title="点击查看 ${esc(p.name)} 速览档案"><span class="co-off-name">${esc(p.name)}</span>${p.location?`<span class="co-off-loc">${esc(p.location)}</span>`:''}${p.status?`<span class="co-off-stat">${esc(p.status)}</span>`:''}</button>`).join('');
+      const moreBtn=restInList>0?`<button type="button" class="co-off-more" data-offscreen-more>展开其余 ${restInList} 人</button>`:'';
+      const worldBtn=(offTotal>shown.length||offscreenExpandedAll)?`<button type="button" class="co-off-more" data-offscreen-worldline>在世界线查看全部 ${offTotal} 位角色 ↗</button>`:'';
+      el('.co-offscreen-list').innerHTML=rowsHtml+(moreBtn||worldBtn?`<div class="co-off-actions">${moreBtn}${worldBtn}</div>`:'');
+    }else{
+      el('.co-offscreen-list').replaceChildren();
+    }
     // A display fallback per empty category. Never combine balances or
     // duplicate items already managed by the engine or the explicit bridge.
     const cardMoney=data?.player&&!bridge?.money&&!data.wallets.length&&ref?.wallets.length;
@@ -290,6 +504,9 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
         <summary>${symbol('arrow')}<span>${esc(x.name)}</span><b>${esc(x.tag)}</b></summary>
         <div>${esc(x.detail||'原卡未提供说明')}</div></details>`;
     }).join(''):data?.player?'暂无随身物品':'';
+    if(peekEntityId){
+      if(data)renderPeek();else closePeek();
+    }
   }
   function paint(){
     frame=0;
@@ -338,7 +555,10 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   el('[data-open]').onclick=open;
   el('[data-off]').onclick=()=>visible(false);
   root.onkeydown=e=>{
-    if(e.key==='Escape'&&root.dataset.mode!=='tab'){e.stopPropagation();minimize();}
+    if(e.key==='Escape'&&root.dataset.mode!=='tab'){
+      e.stopPropagation?.();
+      if(peekEntityId)closePeek(true);else minimize();
+    }
   };
   el('[data-assets]').onclick=()=>{if(center)assets();};
   el('[data-money]').onclick=()=>{if(center)assets({account:true});};
@@ -369,8 +589,18 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   el('[data-bridge]').onclick=()=>openBridge?.();
   el('[data-order]').onclick=()=>nav?.order?.();
   const clockBox=el('[data-clock-jump]');
-  clockBox.onclick=()=>nav?.graph?.();
-  clockBox.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();nav?.graph?.();}};
+  clockBox.onclick=e=>{
+    if((e.target as Element|null)?.closest?.('[data-loc-jump]'))return;
+    nav?.graph?.();
+  };
+  clockBox.onkeydown=e=>{
+    if(e.target!==clockBox)return;
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();nav?.graph?.();}
+  };
+  el('[data-loc-jump]').onclick=e=>{
+    e.stopPropagation?.();
+    if(currentLocQuery)nav?.graph?.({mode:'current',panel:'list',query:currentLocQuery});
+  };
   const dockBtn=el('.co-dock-btn') as HTMLButtonElement;
   dockBtn.onclick=()=>{if(engine.isBusy?.())return;nav?.leap?.();};
   el('[data-act="open-pulses"]').onclick=()=>nav?.graph?.({mode:'current',panel:'pulses'});
@@ -385,19 +615,45 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       .finally(()=>{pacingSel.disabled=!engine.campaign();});
   };
   el('.co-cast').onclick=e=>{
-    const chip=(e.target as Element).closest<HTMLElement>('[data-cast]');
-    if(chip?.dataset.cast)nav?.graph?.({panel:'list',query:chip.dataset.cast});
+    const chip=(e.target as Element).closest<HTMLElement>('[data-cast-id],[data-cast]');
+    const id=chip?.dataset.castId||chip?.dataset.cast;
+    if(id)openPeek(id);
+  };
+  el('.co-offscreen-list').onclick=e=>{
+    const target=e.target as Element;
+    if(target.closest<HTMLElement>('[data-offscreen-more]')){offscreenExpandedAll=true;dirty=true;scene();return;}
+    if(target.closest<HTMLElement>('[data-offscreen-worldline]')){nav?.graph?.({mode:'current',panel:'nature'});return;}
+    const row=target.closest<HTMLElement>('[data-cast-id],[data-cast]');
+    const id=row?.dataset.castId||row?.dataset.cast;
+    if(id)openPeek(id);
+  };
+  el('[data-peek]').onclick=e=>{
+    const target=e.target as Element;
+    if(target.closest<HTMLElement>('[data-peek-close]')){closePeek(true);return;}
+    if(target.closest<HTMLElement>('[data-peek-reveal]')){peekThoughtsRevealed=true;renderPeek();el('[data-peek] [data-peek-thoughts-body]')?.scrollIntoView?.({block:'nearest'});el('[data-peek] [data-peek-hide-thoughts],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
+    if(target.closest<HTMLElement>('[data-peek-hide-thoughts]')){peekThoughtsRevealed=false;renderPeek();el('[data-peek] [data-peek-reveal],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
+    const wl=target.closest<HTMLElement>('[data-peek-worldline]');
+    if(wl?.dataset.peekWorldline)nav?.graph?.({mode:'current',panel:'nature',query:wl.dataset.peekWorldline});
   };
   function update(next?:MonitorCenter){
     if(center===next){if(center)schedule();return;}
     off?.();stop();
-    center=next;dirty=true;previous=null;
+    center=next;dirty=true;previous=null;latestSnap=undefined;
+    currentLocQuery='';offscreenExpandedAll=false;
+    closePeek();
     root.hidden=true;
     el('.co-variables').replaceChildren();bridgeStamp=undefined;
     el('.co-scroll').scrollTop=0;
     el('[data-debts]').hidden=true;
     el('[data-holds]').hidden=true;
     el('[data-pulses-pill]').hidden=true;
+    const offDetails=el('[data-offscreen]') as HTMLDetailsElement;
+    offDetails.hidden=true;offDetails.open=false;
+    el('[data-offscreen-label]').textContent='不在场角色（0 人）';
+    el('.co-offscreen-list').replaceChildren();
+    const locBtn=el('[data-loc-jump]') as HTMLButtonElement;
+    locBtn.disabled=true;locBtn.title='当前尚未记录场景地点';
+    el('[data-location]').textContent='暂未定位';
     (el('.co-dock-btn') as HTMLButtonElement).title='推进到下一件有事发生';
     (el('.co-pacing-sel') as HTMLSelectElement).value=DEFAULT_NARRATIVE_PACING;
     for(const s of ['.co-pulse-text','[data-count]','.co-cast','.co-owner','.co-money','[data-debts-count]','.co-debts','[data-holds-count]','.co-holds','.co-bag','[data-time]','[data-date]','.co-calls','.co-phases','[role=status]','time'])el(s).replaceChildren();
