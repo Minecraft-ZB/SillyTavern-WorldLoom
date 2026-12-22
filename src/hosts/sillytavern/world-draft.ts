@@ -1,4 +1,5 @@
 import {newId,sha256,validatePackText,type CanonPack,type PackEvent,type PackWhen,type EventSummary,type PackEntity,type PackEdge} from '../../core';
+import type {NovelDossier} from './world-novel-deep';
 import type {TimeCheck} from './world-time';
 
 // Store the wire format. Runtime-normalized events contain derived fields that cannot be exported.
@@ -13,6 +14,8 @@ export interface Draft {
   proof:Record<string,{quote:string;offset:number;hash:string;creative:boolean;editorial?:string}>;
   // Author-only material. Never attach this map to World, Scene, source notes or chat metadata.
   checks?:Record<string,TimeCheck>;
+  // Author-only deep synthesis clue accumulator. Never exported directly into .canon.json.
+  dossier?:NovelDossier;
 }
 export function emptyWorld():Draft{
   const start={day:-1,minute:1439};
@@ -79,10 +82,25 @@ export function encodeWorld(d:Draft){
         });
       if(!p.identity_links.length)delete p.identity_links;
     }
+    const hasNonEmptyAspects=(a:PackEntity['aspects']):boolean=>Boolean(
+      a&&(a.nature?.length||a.mind||a.combat_style?.length||a.abilities?.length||a.setting?.length||a.fighting),
+    );
+    const predicateTypes=new Map(p.predicates.map(pr=>[pr.id,pr.value_type]));
+    const factEntityRefs=(p.initial_state?.facts||[]).flatMap(f=>{
+      const ids=[f.fact.entity_id];
+      const vt=predicateTypes.get(f.fact.predicate);
+      if(vt==='entity_ref'&&typeof f.fact.value==='string')ids.push(f.fact.value);
+      else if(vt==='entity_set'&&Array.isArray(f.fact.value))ids.push(...f.fact.value.filter((x):x is string=>typeof x==='string'));
+      return ids;
+    });
     const used=new Set([
       'world',
       ...p.events.flatMap(e=>[...e.entity_ids,...e.location_ids,...e.visibility.knower_ids]),
       ...(p.identity_links||[]).flatMap(l=>[...l.people,...l.knower_ids]),
+      ...(p.relations||[]).flatMap(r=>r.people),
+      ...factEntityRefs,
+      ...(p.combat?.nodes||[]).flatMap(n=>n.who||[]),
+      ...p.entities.filter(e=>e.kind==='organization'||hasNonEmptyAspects(e.aspects)).map(e=>e.id),
     ]);
     p.entities=p.entities.filter(e=>used.has(e.id));
     const refs=new Set([
@@ -90,13 +108,22 @@ export function encodeWorld(d:Draft){
       ...p.events.flatMap(e=>e.source_refs),
       ...p.edges.flatMap(e=>e.source_refs),
       ...(p.identity_links||[]).flatMap(l=>l.source_refs||[]),
+      ...(p.relations||[]).flatMap(r=>r.source_refs||[]),
+      ...(p.initial_state?.facts||[]).flatMap(f=>f.source_refs||[]),
+      ...(p.combat?.nodes||[]).flatMap(n=>n.source_refs||[]),
+      ...p.entities.flatMap(e=>[
+        ...(e.kind==='organization'||hasNonEmptyAspects(e.aspects)?e.source_refs:[]),
+        ...(e.aspects?.abilities||[]).flatMap(a=>a.source_refs||[]),
+      ]),
     ]);
     for(const entity of p.entities){
       entity.source_refs=entity.source_refs.filter(id=>refs.has(id));
       if(!entity.source_refs.length){
         const event=p.events.find(e=>[...e.entity_ids,...e.location_ids,...e.visibility.knower_ids].includes(entity.id));
         const link=p.identity_links?.find(l=>l.people.includes(entity.id)||l.knower_ids.includes(entity.id));
-        entity.source_refs=event?.source_refs||link?.source_refs||['author'];
+        const rel=p.relations?.find(r=>r.people.includes(entity.id));
+        const fact=p.initial_state?.facts.find(f=>f.fact.entity_id===entity.id);
+        entity.source_refs=event?.source_refs||link?.source_refs||rel?.source_refs||fact?.source_refs||['author'];
       }
     }
     p.sources=p.sources.filter(s=>refs.has(s.id));

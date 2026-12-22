@@ -1,4 +1,5 @@
 import {sha256} from '../../core';
+import {extractTextFromDocx} from './docx-reader';
 import {ctx} from './st';
 import {
   deleteUserFile,
@@ -29,6 +30,17 @@ function hasIndexedDb(): boolean {
 export async function readSource(file:File){
   if(file.size>32*1024*1024)throw Error('单份文件上限 32 MB，请拆分后导入。');
   const ext=file.name.split('.').at(-1)?.toLowerCase();
+  if(ext==='doc'){
+    throw Error('暂不支持旧版二进制 .doc 格式，请在 Word 或 WPS 中「另存为 .docx 或 .txt」后再导入。');
+  }
+  if(ext==='docx'){
+    const bytes=await file.arrayBuffer();
+    let timer;
+    try{
+      const timeout=new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('文件读取超时。请检查格式或转为 TXT。')),60000);});
+      return await Promise.race([extractTextFromDocx(bytes),timeout]);
+    }finally{clearTimeout(timer);}
+  }
   if(ext==='pdf'||ext==='epub'){
     const path='/scripts/utils.js';
     const u=await import(/* @vite-ignore */ path);
@@ -42,7 +54,7 @@ export async function readSource(file:File){
       return String(body);
     }finally{clearTimeout(timer);}
   }
-  if(!ext||!['txt','md','markdown','json'].includes(ext))throw Error('请使用 TXT、Markdown、EPUB、PDF 或历史包 JSON。');
+  if(!ext||!['txt','md','markdown','json'].includes(ext))throw Error('请使用 TXT、Markdown、DOCX、EPUB、PDF 或历史包 JSON。');
   const bytes=await file.arrayBuffer();
   try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
   catch{return new TextDecoder('gb18030',{fatal:true}).decode(bytes);}

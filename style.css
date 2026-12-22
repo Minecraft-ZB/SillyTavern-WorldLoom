@@ -1238,7 +1238,8 @@ details.canon-card[open] > summary.canon-card-title { margin-bottom:4px; }
 :is(#ce-studio,#ce-atlas) :is(.ws-input,.ws-edit,#ws-queue,details)>:not(:first-child){margin-top:12px}
 :is(#ce-studio,#ce-atlas) .ws-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 :is(#ce-studio,#ce-atlas) .ws-expand{display:flex;align-items:center;gap:8px}
-:is(#ce-studio,#ce-atlas) #ws-expand{width:18px;min-height:18px}
+:is(#ce-studio,#ce-atlas) :is(#ws-expand,#ws-deep){width:18px;min-height:18px;flex:none}
+:is(#ce-studio,#ce-atlas) .ws-dossier{display:grid;gap:8px;padding:10px;border:1px solid var(--ce-line);border-radius:9px;background:var(--ce-raised)}
 :is(#ce-studio,#ce-atlas) summary{display:list-item;font-size:13px;color:var(--ce-accent);padding:5px 0;cursor:pointer}
 :is(#ce-studio,#ce-atlas) :is(p,small,blockquote){color:var(--ce-muted);overflow-wrap:anywhere;white-space:pre-wrap}
 :is(#ce-studio,#ce-atlas) small{display:block;font-size:12px}

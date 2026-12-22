@@ -127,7 +127,7 @@ export { interpretationsFor, baseKey } from './runtime/replay';
 export { membershipView, visibleOrgMemberships, natureView, playerVisible, identityLinkVisible, identityLinksView, entityDirectory, type MembershipView, type VisibleOrgMembership, type NatureViewData, type IdentityLinkViewRow } from './runtime/views';
 
 // history packs and the world
-export { validatePackText, lintPack, normalizeName, GENERIC_ALIASES, type LoadedPack, type LintIssue, type PackValidationResult } from './domain/pack';
+export { validatePackText, lintPack, normalizeName, pairKey, GENERIC_ALIASES, type LoadedPack, type LintIssue, type PackValidationResult } from './domain/pack';
 export { packedEntityId, isGenericOrShortAlias, isUnsafePackAlias, SECRET_GUISE_RE, hasSecretGuiseCue, isAliasSecretGuised, LINKED_MIND_RE, hasLinkedMindCue, INDEPENDENT_MIND_RE, hasIndependentMindCue } from './domain/entity-id';
 export { identityLinkPairKey, resolveIdentityLinks, mindClusterOf, bodyClusterOf, sameBodyPeers, sameMindPeers, knowsIdentityLink, projectIdentityLinkChanges, type ResolvedIdentityLink, type IdentityLinkEntry } from './domain/identity-links';
 export { evaluateCausalErosion, effectiveClassification, effectivePendingHard, evaluateAllHardErosions, validateSemanticErosions, TERMINAL_UNAVAILABLE_RE, CONTROLLED_UNAVAILABLE_RE, type CausalErosionReport, type RawSemanticErosionInput } from './domain/causal-erosion';
@@ -264,7 +264,8 @@ export {
 export { formatTick, fromTick, parseTickLabel, parseDateLabel, parseOriginLabel } from './domain/time';
 export { newId, sha256, deepClone, EngineError, epistemicContextLabel, epistemicRecallTag, foldQuoteText, quoteIndexInText, type EpistemicMeta } from './domain/util';
 export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange, HardAnchorPolicy, ErosionTier, AnchorOverrideMode, SemanticErosionStatus, CausalErosionChange, OrgScaleTier, OrgGrowthSource, OrgGrowthMode, OrgGrowthChange, ScheduledDuty, ScheduledDutyEntry } from './domain/types';
-export type { CanonPack, PackEvent, PackEdge, PackEntity, PackWhen } from './domain/types';
+export { PERCEIVE_KINDS, ABILITY_PARTS, COMBAT_NODE_KINDS } from './domain/types';
+export type { CanonPack, PackEvent, PackEdge, PackEntity, PackWhen, PackPredicate, PackCombat, CombatNode, CombatNodeKind, CombatLink, CombatStyleVersion, NatureVersion, PerceiveKind, MindProfile, AbilityPart, Fact, FactValue } from './domain/types';
 export type { EventSummary } from './domain/summary';
 
 // the interface pieces any host can show: the timeline window, the inspector, the texts

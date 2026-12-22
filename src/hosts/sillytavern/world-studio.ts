@@ -6,13 +6,16 @@ import {openAtlas} from './atlas-ui';
 import {briefId} from './atlas-pack';
 import {symbol} from './symbol';
 import {listLibrary,loadFromLibrary,saveToLibrary} from './library';
+import {saveMotherPack} from './mother-pack-store';
 import {monitorCenter} from './checkpoint';
 import {clean} from './monitor-model';
+import {isUserFileStoreAvailable} from './user-file-store';
 import {modelChoices,openAI} from './workshop-model';
 import {emptyWorld,loadWorld,encodeWorld,connect,removeScene,blankScene,timing,timeText,sceneTime,sortedEvents,
   names,resolveNames,splitBook,type Draft,type Scene,type Passage} from './world-draft';
-import {runSelection} from './world-extract';
+import {runAutoExtraction} from './world-extract';
 import {account,readSource,draftFile,downloadPack,timeIndex} from './world-files';
+import {deepPackStats,dossierStats,hasUnsynthesizedDossier,synthesizeNovelDeepPack} from './world-novel-deep';
 import {checkLabel,hasEstimate,editedTime,upgradeDraft,timeReviewMessages,readTimeReview} from './world-time';
 
 const esc=(v:unknown)=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -66,8 +69,8 @@ const shell=()=>`<header><b>${symbol('graph')} 世界线工作台</b>
 <h3>导入素材</h3>
 <button class="ws-file" data-do="atlas">世界书解析<small>读取当前角色卡的世界书</small></button>
 <label>整理方式<select id="ws-method"><option value="read">提取原文事件</option><option value="write">按设想创作</option></select></label>
-<button class="ws-file" data-do="choose">＋ 选择书稿或小说<small>TXT · Markdown · EPUB · 文字 PDF</small></button>
-<input type="file" id="ws-file" accept=".txt,.md,.markdown,.epub,.pdf,.json" hidden>
+<button class="ws-file" data-do="choose">＋ 选择书稿或小说<small>TXT · Markdown · DOCX · EPUB · 文字 PDF</small></button>
+<input type="file" id="ws-file" accept=".txt,.md,.markdown,.docx,.epub,.pdf,.json" hidden>
 <textarea id="ws-text" rows="4" aria-label="文字素材" placeholder="粘贴原文，或切换到「按设想创作」后描述你想要的故事。"></textarea>
 <button data-do="paste">添加文字素材</button>
 <div id="ws-queue"></div>
@@ -98,16 +101,18 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
   const status=(message:string,bad=false)=>{
     const box=find('footer span');box.textContent=message;box.classList.toggle('ws-error',bad);
   };
-  let d=emptyWorld(),selected='',page=0,model='story',count=2,dirty=false,editing=false,adding=false;
+  let d=emptyWorld(),selected='',page=0,model='story',count=0,deep=true,dirty=false,editing=false,adding=false;
   let readings:ReturnType<typeof studioReadings>=[];
-  const limits=[1,2,4,8,16,32,64],prefs=panelStore('studio.'+(cardKey()||'unbound'));
+  const limits=[0,1,2,4,8,16,32,64],prefs=panelStore('studio.'+(cardKey()||'unbound'));
   const previous=prefs.read();
   if(modelId(previous?.model))model=previous.model;
   if(typeof previous?.count==='number'&&limits.includes(previous.count))count=previous.count;
+  if(typeof previous?.deep==='boolean')deep=previous.deep;
   if(previous?.method==='write')field('method').value='write';
   function rememberSettings(){
-    if(!prefs.write({model,count,method:value('method')}))status('设置仅本次生效，浏览器未能保存。',true);
+    if(!prefs.write({model,count,method:value('method'),deep}))status('设置仅本次生效，浏览器未能保存。',true);
   }
+  const draftLabel=()=>isUserFileStoreAvailable()?'账号草稿':'本机草稿';
   let busy=false,controller:AbortController|undefined;
   const live=()=>dialog.isConnected&&account()===owner&&host.chatId()===chat;
   function pane(n:number){
@@ -151,21 +156,34 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
   function change(){
     dirty=true;status('草稿已更改 · 尚未保存');
   }
+  function drawSummary(){
+    const summary=find('#ws-sandbox'),w=d.world;
+    const dp=deepPackStats(w);
+    if(dp.hasDeepContent){
+      summary.hidden=false;
+      summary.textContent='深度世界要素 · '+dp.people+' 个人物（含 '+dp.profiledPeople+' 份常态/心智）· '+dp.orgs+' 个组织 · '+dp.relations+' 组关系 · '+dp.combatNodes+' 条战斗/战略节点 · '+dp.hints+' 条世界法则';
+    }else if(w.sandbox){
+      summary.hidden=false;
+      summary.textContent='沙盒资料 · '+Math.max(0,w.entities.length-1)+' 个实体 · '+(w.relations?.length||0)+' 组关系 · '+w.sandbox.hints.length+' 条条件与设定';
+    }else{
+      summary.hidden=true;
+      summary.textContent='';
+    }
+  }
   function reset(next:Draft){
     d=next;editing=adding=dirty=false;
     selected=sortedEvents(d.world)[0]?.id||'';page=0;field('filter').value='all';
     field('title').value=d.world.title;field('origin').value=d.world.calendar.origin_label;field('version').value=d.world.pack_version;
     field('desc').value=d.world.description;field('find').value=field('text').value='';
     field('expand').parentElement!.hidden=d.fresh;field('expand').checked=!!d.expand;
-    const summary=find('#ws-sandbox'),w=d.world;
-    summary.hidden=!w.sandbox;
-    const count=w.sources.filter(briefId).length;
-    command('brief').hidden=find('#ws-filter option[value=brief]').hidden=!count;
-    command('brief').textContent='简略时间线 · '+count+' 条可补全';
+    const w=d.world;
+    const briefCount=w.sources.filter(briefId).length;
+    command('brief').hidden=find('#ws-filter option[value=brief]').hidden=!briefCount;
+    command('brief').textContent='简略时间线 · '+briefCount+' 条可补全';
     readings=studioReadings(w.sources);
     command('readings').hidden=find('#ws-filter option[value=readings]').hidden=!readings.length;
     command('readings').textContent='仅作资料 · '+readings.length+' 条可查看';
-    summary.textContent=w.sandbox?'沙盒资料 · '+(w.entities.length-1)+' 个实体 · '+(w.relations?.length||0)+' 组关系 · '+w.sandbox.hints.length+' 条条件与设定':'';
+    drawSummary();
     draw();pane(selected?1:0);status('编辑独立草稿 · 不改变当前聊天');
   }
   async function reopen(text:string){
@@ -222,18 +240,33 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
     `<div class="ws-empty">${symbol('graph')}<strong>${all.length?'没有符合条件的事件':'从第一个事件开始'}</strong>
     <p>${all.length?'换个搜索词或筛选条件。':'导入书稿交给 AI 整理，或亲手写下一个故事节点。'}</p>${!all.length?'<button data-do="add" class="ws-primary">手动创建事件</button>':''}</div>`;
   }
-  const batch=()=>d.passages.filter(p=>p.status==='ready').slice(0,count);
+  const batch=()=>{
+    const ready=d.passages.filter(p=>p.status==='ready');
+    return count===0?ready:ready.slice(0,count);
+  };
   function drawQueue(){
     const ps=d.passages;
-    if(!ps.length){queue.innerHTML='<small>先在本机分段。只有确认整理后才会把所选内容发给模型。</small>';return;}
+    const ds=dossierStats(d.dossier);
+    const dossierHtml=ds.total?`<div class="ws-dossier">
+      <small>深度设定线索 · ${ds.characters} 人物 · ${ds.orgs} 组织 · ${ds.relations} 关系 · ${ds.systems} 体系 · ${ds.rules} 法则 · ${ds.synthesizedAt?(hasUnsynthesizedDossier(d)?'有新增待合成':'已合成'):'尚未合成'}</small>
+      <button data-do="synthesize">深度合成母世界包要素</button>
+    </div>`:'';
+    if(!ps.length){
+      queue.innerHTML='<small>先在本机分段。只有确认整理后才会把所选内容发给模型。</small>'+dossierHtml;
+      return;
+    }
     const done=ps.filter(p=>p.status==='done').length,errors=ps.filter(p=>p.status==='failed');
     const n=batch().length;
+    const retryN=count===0?errors.length:Math.min(errors.length,count);
+    const countLabel=(x:number)=>x===0?'全本自动（剩余全部 · 每 8 段自动存盘）':x+' 段'+(x>8?' · 连续整理':'');
     queue.innerHTML=`<h3>分段进度 · ${done} / ${ps.length}</h3>
       <progress value="${done}" max="${ps.length}"></progress>
       <label>整理模型<select id="ws-model">${modelChoices().map(o=>option(o.id,o.label)).join('')}</select></label>
-      <label>本次请求上限<select id="ws-count">${limits.map(x=>option(String(x),x+' 段'+(x>8?' · 连续整理':''))).join('')}</select></label>
-      <button class="ws-primary" data-do="extract" ${n?'':'disabled'}>${n?'AI 整理接下来的 '+n+' 段':'没有待处理段落'}</button>
-      ${errors.length?`<button data-do="retry">重试失败段 · ${Math.min(errors.length,count)}</button>`:''}
+      <label>本次请求上限<select id="ws-count">${limits.map(x=>option(String(x),countLabel(x))).join('')}</select></label>
+      <label class="ws-expand"><input type="checkbox" id="ws-deep" ${deep?'checked':''}><span>深度母世界包模式（同步提取人物常态/思考方式、关系网、组织规模与战略/能力体系）</span></label>
+      <button class="ws-primary" data-do="extract" ${n?'':'disabled'}>${n?(count===0?'全本自动整理剩余 '+n+' 段':'AI 整理接下来的 '+n+' 段'):'没有待处理段落'}</button>
+      ${errors.length?`<button data-do="retry">重试失败段 · ${retryN}</button>`:''}
+      ${dossierHtml}
       <details><summary>查看各段与原文</summary><div class="ws-parts">${ps.map((p,i)=>`<button data-part="${i}">${i+1} · ${esc(p.chapter)} · ${state[p.status]} ${p.count!=null?p.count+' 项':''}</button>`).join('')}</div></details>`;
     selectModelId(find<HTMLSelectElement>('#ws-model'),model);field('count').value=String(count);
   }
@@ -377,10 +410,18 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
     const dest=modelChoices().find(x=>x.id===model);
     if(!dest)throw Error('请选择可用模型。');
     const chars=items.reduce((n,p)=>n+p.body.length,0);
+    const previewLines=items.length>18
+      ?[
+        ...items.slice(0,12).map(p=>(p.creative?'创作 · ':'提取 · ')+p.chapter),
+        '…… 省略中间 '+(items.length-15)+' 段 ……',
+        ...items.slice(-3).map(p=>(p.creative?'创作 · ':'提取 · ')+p.chapter),
+      ]
+      :items.map(p=>(p.creative?'创作 · ':'提取 · ')+p.chapter);
     ask('确认发送给模型',dest.label+' · '+items.length+' 段 · 原文 '+chars.toLocaleString()+' 字符\n'+
       '最多 '+items.length+' 次请求，同时最多 2 路。每段会附带基准日和最多 220 字的相邻上下文。按模型用量计费。'+
-      (items.length>8?'\n长篇连续整理，请保持页面打开。可随时停止，已发出的请求仍可能计费。':'')+'\n\n'+
-      items.map(p=>(p.creative?'创作 · ':'提取 · ')+p.chapter).join('\n')+
+      (items.length>8?'\n长篇全本自动整理：每完成 8 段自动存盘到当前账号，随时可点击「停止整理」暂停并在之后断点续跑。请保持页面打开，已发出的请求仍可能计费。':'')+
+      (deep?'\n已开启深度母世界包模式：随正文阅读同步提取人物常态/思考方式、关系网、组织规模与体系线索。'+(count===0?'全本整理完成后将自动合成深度母世界包要素并存盘。':''):'')+'\n\n'+
+      previewLines.join('\n')+
       '\n\n只发送以上素材用于整理。请先确认有权交给该模型处理。生成内容只进入待核对草稿。',['开始整理',()=>extract(items)]);
   }
   async function extract(items:Passage[]){
@@ -389,42 +430,120 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
     if(center?.current&&!center.current.entry.ended)throw Error('运行监控中仍有任务，请稍后重试。');
     const ac=controller=new AbortController(),camp=host.getCampaign();
     const rec=center?.begin({id:newId('studio'),op:'studio',started:Date.now(),messages:camp?.manifest.length??0,revision:camp?.revision??0,pack:camp?.packVersion??''});
-    let n=0,failed=0;
+    const isFullAuto=count===0,useDeep=deep;
+    let n=0,mutated=false,checkpointWarn='';
     const before=d.pending.length;
+    const formatProgress=(chapter:string)=>{
+      const ds=dossierStats(d.dossier);
+      return '整理中 · 已完成 '+n+' / '+items.length+' 段（累计 '+d.world.events.length+' 事件 · '+ds.characters+' 人物 · '+ds.orgs+' 组织 · '+ds.relations+' 关系 · '+ds.systems+' 体系线索）· '+chapter;
+    };
     status('检查模型连接…');lock();
     try{
       const send=await openAI(ac.signal,rec,{model,mode:'json'});
-      await runSelection(d,items,ac.signal,async messages=>{
+      const stats=await runAutoExtraction(d,items,ac.signal,async messages=>{
         if(!live()||host.getCampaign()!==camp){ac.abort();throw Error('聊天已切换');}
-        return send('studio_ai',messages,4608);
+        return send('studio_ai',messages,useDeep?6144:4608);
       },(p,s)=>{
         if(s!=='start'){
-          n++;dirty=true;
-          if(s==='error')failed++;
+          n++;dirty=true;mutated=true;
           rec?.add('studio_check',s==='ok'?'ok':'failed',s==='ok'?p.count+' 个事件':clean(p.error||'解析失败'));
-          const bar=find<HTMLProgressElement>('progress');
-          bar.value=d.passages.filter(x=>x.status==='done').length;
+          const bar=dialog.querySelector<HTMLProgressElement>('progress');
+          if(bar)bar.value=d.passages.filter(x=>x.status==='done').length;
           if(n%4===0)drawList();
         }
-        status('整理中 · 已完成 '+n+' / '+items.length+' 段 · '+p.chapter);
+        status(formatProgress(p.chapter));
+      },{
+        deep:useDeep,
+        checkpointEvery:8,
+        onCheckpoint:async()=>{
+          if(!live())return;
+          await draftFile(owner,'write',d);
+          dirty=false;
+        },
+        onCheckpointError:(err)=>{
+          checkpointWarn=clean(String((err as Error)?.message||err));
+        },
       });
-      const reason=items.find(p=>p.status==='failed')?.error;
-      rec?.finish({outcome:failed?'failed':'committed',where:failed?'studio_check':undefined,reason,notes:['只生成草稿，未改动聊天'],revision:camp?.revision??0});
-      status('处理结束 · '+(items.length-failed)+' 段成功，'+failed+' 段失败'+(reason?' · '+reason:' · 结果尚未保存'),!!failed);
+      if(stats.pausedReason==='consecutive_failures'){
+        rec?.finish({outcome:'failed',where:'studio_check',reason:'连续多段失败自动暂停',notes:['已完成进度已自动存盘'],revision:camp?.revision??0});
+        status('连续多段失败，已自动暂停并保存当前进度（已完成 '+stats.succeeded+' / '+stats.total+' 段）。检查模型连接或额度后可随时继续断点续跑。',true);
+      }else{
+        const allReadyDone=!d.passages.some(p=>p.status==='ready');
+        let synthesisNote='';
+        if(isFullAuto&&useDeep&&allReadyDone&&!ac.signal.aborted&&dossierStats(d.dossier).total>0){
+          try{
+            const syn=await synthesizeNovelDeepPack(d,ac.signal,async messages=>{
+              if(!live()||host.getCampaign()!==camp){ac.abort();throw Error('聊天已切换');}
+              return send('studio_ai',messages,6144);
+            },(stage,stepDone,stepTotal)=>{
+              status(stage+'（'+stepDone+' / '+stepTotal+'）…');
+            });
+            dirty=true;mutated=true;
+            synthesisNote=' · 已自动完成深度合成（'+syn.charactersUpdated+' 人物 / '+syn.orgsUpdated+' 组织 / '+syn.relationsWritten+' 关系'+(syn.combatEnabled?' / '+syn.combatNodesWritten+' 体系节点':'')+'）';
+          }catch(synErr){
+            if(ac.signal.aborted)throw synErr;
+            synthesisNote=' · 自动深度合成未完成（'+clean(String((synErr as Error)?.message||synErr))+'），可稍后手动点击「深度合成母世界包要素」重试';
+          }
+        }
+        const reason=items.find(p=>p.status==='failed')?.error;
+        rec?.finish({outcome:stats.failed?'failed':'committed',where:stats.failed?'studio_check':undefined,reason,notes:['只生成草稿，未改动聊天'],revision:camp?.revision??0});
+        status('处理结束 · '+stats.succeeded+' 段成功，'+stats.failed+' 段失败'+synthesisNote+(checkpointWarn?' · 存盘提醒：'+checkpointWarn:'')+(reason?' · '+reason:''),!!stats.failed);
+      }
     }catch(e){
       rec?.finish({outcome:ac.signal.aborted?'cancelled':'failed',where:'studio_ai',reason:clean((e as Error).message),notes:[],revision:camp?.revision??0});
-      if(ac.signal.aborted)status('已停止。已完成的段落保留在草稿中。');else throw e;
+      if(ac.signal.aborted)status('已停止。已完成的段落已保留并自动存盘。');else throw e;
     }finally{
+      if(mutated&&live()){
+        try{await draftFile(owner,'write',d);dirty=false;}
+        catch{/* keep dirty=true so the user can still save manually */}
+      }
       controller=undefined;
       if(live()){
         const first=d.pending[before];
         if(first)selected=first;
         field('filter').value='all';field('find').value='';page=0;
         if(first)page=Math.floor(sortedEvents(d.world).findIndex(e=>e.id===first)/80);
+        drawSummary();
         draw();
         if(first){pane(1);list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});}
       }
     }
+  }
+  function synthesize(){
+    checkEdit();
+    const ds=dossierStats(d.dossier);
+    if(!ds.total)throw Error('当前草稿尚未累计深度设定线索，请先勾选「深度母世界包模式」进行 AI 整理。');
+    const dest=modelChoices().find(x=>x.id===model);
+    if(!dest)throw Error('请选择可用模型。');
+    ask('深度合成母世界包要素',
+      dest.label+'\n\n将基于已累计的深度线索（'+ds.characters+' 人物 · '+ds.orgs+' 组织 · '+ds.relations+' 关系 · '+ds.systems+' 体系 · '+ds.rules+' 法则），按批次去重整合角色常态与思考方式、组织格局、关系网、战斗/战略体系及世界法则，并自动通过 Schema 2.0.0 校验后写入当前草稿。支持多次重复运行而不产生重复条目。',
+      ['开始深度合成',async()=>{
+        if(engine.isBusy()||engine.status.phase==='reconciling')throw Error('请等待当前回合结束。');
+        const center=monitorCenter(host),camp=host.getCampaign();
+        if(center?.current&&!center.current.entry.ended)throw Error('运行监控中仍有任务，请稍后重试。');
+        const ac=controller=new AbortController();
+        const rec=center?.begin({id:newId('studio'),op:'studio',started:Date.now(),messages:camp?.manifest.length??0,revision:camp?.revision??0,pack:camp?.packVersion??''});
+        status('正在准备深度合成…');lock();
+        try{
+          const send=await openAI(ac.signal,rec,{model,mode:'json'});
+          const syn=await synthesizeNovelDeepPack(d,ac.signal,async messages=>{
+            if(!live()||host.getCampaign()!==camp){ac.abort();throw Error('聊天已切换');}
+            return send('studio_ai',messages,6144);
+          },(stage,stepDone,stepTotal)=>{
+            status(stage+'（'+stepDone+' / '+stepTotal+'）…');
+          });
+          dirty=true;
+          try{await draftFile(owner,'write',d);dirty=false;}catch{/* non-fatal */}
+          rec?.finish({outcome:'committed',notes:['已完成小说深度母世界包要素合成'],revision:camp?.revision??0});
+          drawSummary();draw();
+          status('深度合成完成并已存盘 · '+syn.charactersUpdated+' 人物 · '+syn.orgsUpdated+' 组织 · '+syn.relationsWritten+' 关系'+(syn.combatEnabled?' · '+syn.combatNodesWritten+' 战斗/战略节点':' · 非战斗叙事模式')+(syn.hintsWritten?' · '+syn.hintsWritten+' 条世界法则':''));
+        }catch(e){
+          rec?.finish({outcome:ac.signal.aborted?'cancelled':'failed',where:'studio_ai',reason:clean((e as Error).message),notes:[],revision:camp?.revision??0});
+          if(ac.signal.aborted)status('已停止深度合成，草稿未改动。');else throw e;
+        }finally{
+          controller=undefined;
+        }
+      }]);
   }
   function audit(){
     checkEdit();
@@ -482,8 +601,11 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
       return;
     }
     const pack=result.loaded,w=pack.pack;
+    const dp=deepPackStats(d.world);
     const missing=w.events.filter(e=>!e.when.earliest).length,unfinished=d.passages.filter(p=>p.status!=='done').length;
     const info=[w.title+'  v'+w.pack_version,w.events.length+' 个事件 · '+w.entities.length+' 个实体 · '+w.edges.length+' 条联系',
+      dp.hasDeepContent?'深度世界要素 · '+dp.people+' 个人物（含 '+dp.profiledPeople+' 份常态/心智）· '+dp.orgs+' 个组织 · '+dp.relations+' 组关系 · '+dp.combatNodes+' 条战斗/战略节点 · '+dp.hints+' 条世界法则':'',
+      hasUnsynthesizedDossier(d)?'提示：草稿中有新累计的深度设定线索尚未合成。可返回点击「深度合成母世界包要素」进一步补全人物常态、组织与关系网，也可直接导出当前版本。':'',
       missing?missing+' 个时间待定的事件只作背景参考，不会按时间自动推进。':'',
       unfinished?unfinished+' 段尚未处理，导出只包含已整理的事件。':'',
       d.expand?'已允许向前或向后扩展原包时间。初始状态将沿用原包的事实，请核对前传是否适用。':'',
@@ -496,6 +618,23 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
         dialog.close();
         try{actions.preview(pack,()=>{if(live())dialog.showModal();else dialog.remove();});}
         catch(e){dialog.showModal();throw e;}
+      }],
+      ['存入母世界包库',async()=>{
+        const saved=await saveMotherPack(text,{title:w.title,sourceKind:'studio',owner});
+        if(!saved.ok){
+          ask('存入母世界包库失败',saved.errors.join('\n'));
+          status('存入母世界包库失败，请先修正校验问题。',true);
+          return;
+        }
+        const notice=await remember(text);
+        dirty=false;
+        actions.refresh();
+        if(!live())return;
+        const detail=saved.deduplicated
+          ?'当前账号的「母世界包库」中已有完全一致的历史包（已自动去重并同步元数据）。'
+          :'已存入当前账号的「母世界包库」（可单世界游玩，也可直接用于多世界合流）。';
+        ask('已存入母世界包库',detail+'\n\n标题：'+saved.meta.title+'\n事件：'+saved.meta.eventCount+' 个 · 实体：'+saved.meta.entityCount+' 个');
+        status((saved.deduplicated?'母世界包库已去重同步':'已存入母世界包库 · 可单世界开局或多世界合流')+notice);
       }],
       ['存入历史包库',async()=>{
         const checked=engine.previewPack(text);
@@ -532,16 +671,16 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
       ['确认这 '+ids.size+' 条',()=>{d.pending=d.pending.filter(id=>!ids.has(id));field('filter').value='all';change();draw();}]);
   }
   function library(){
-    const entries=listLibrary();
+    const entries=listLibrary(),label=draftLabel(),server=isUserFileStoreAvailable();
     ask('打开世界线','选择历史包创建独立草稿，编辑不会覆盖原文件。',...entries.map(x=>[x.title+' · '+x.version,()=>replace(async()=>{
       const text=await loadFromLibrary(x);
       if(live())await reopen(text);
-    })] as Choice),['选择历史包文件',()=>field('file').click()],['本机草稿',async()=>{
+    })] as Choice),['选择历史包文件',()=>field('file').click()],[label,async()=>{
       const draft=await draftFile(owner,'read');
-      if(!draft)throw Error('当前账户在这个浏览器还没有保存草稿。');
+      if(!draft)throw Error(server?'当前酒馆账号还没有保存草稿。':'当前账户在这个浏览器还没有保存草稿。');
       if(!live())return;
-      ask('本机草稿 · '+draft.world.title,draft.world.events.length+' 个事件，'+draft.passages.length+' 段素材。',
-        ['删除本机草稿',()=>ask('确认删除本机草稿','删除后无法恢复。不会删除历史包和当前编辑内容。',['确认删除',async()=>{await draftFile(owner,'delete');status('已删除本机草稿。');}])],
+      ask(label+' · '+draft.world.title,draft.world.events.length+' 个事件，'+draft.passages.length+' 段素材。',
+        ['删除'+label,()=>ask('确认删除'+label,'删除后无法恢复。不会删除历史包和当前编辑内容。',['确认删除',async()=>{await draftFile(owner,'delete');status('已删除'+label+'。');}])],
         ['继续编辑',()=>replace(()=>{
           const n=upgradeDraft(draft);
           reset(draft);
@@ -558,14 +697,20 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
     close:()=>replace(close),reset:()=>replace(()=>reset(emptyWorld())),load:library,
     save:()=>{
       checkEdit();
-      ask('保存本机草稿','在本浏览器保留一份草稿，包含导入的书稿、引文和处理进度。会替换当前账户的上一份本机草稿。不会上传到酒馆或写入对话。',['确认保存',async()=>{
-        await draftFile(owner,'write',d);dirty=false;status('草稿已保存在此浏览器 · 从「打开 → 本机草稿」恢复');
-      }]);
+      const label=draftLabel(),server=isUserFileStoreAvailable();
+      ask('保存'+label,
+        server
+          ?'将草稿保存到当前酒馆账号（user/files/），包含导入的书稿、引文、深度设定线索与处理进度，支持跨设备断点续跑。会替换当前账号的上一份草稿，不会写入对话。'
+          :'在本浏览器保留一份草稿，包含导入的书稿、引文和处理进度。会替换当前账户的上一份本机草稿。不会上传到酒馆或写入对话。',
+        ['确认保存',async()=>{
+          await draftFile(owner,'write',d);dirty=false;
+          status(server?'草稿已保存到当前账号 · 从「打开 → 账号草稿」跨设备恢复':'草稿已保存在此浏览器 · 从「打开 → 本机草稿」恢复');
+        }]);
     },
     choose:()=>field('file').click(),paste:()=>{addText(value('text'),'文字输入');field('text').value='';},
     add:()=>guard(()=>choose(selected,true)),apply,cancel:()=>{choose(selected);pane(1);status('已取消这次编辑');},
-    review:()=>{checkEdit();review();},publish,audit,
-    extract:()=>prepare(batch()),retry:()=>prepare(d.passages.filter(p=>p.status==='failed').slice(0,count)),
+    review:()=>{checkEdit();review();},publish,audit,synthesize,
+    extract:()=>prepare(batch()),retry:()=>{const f=d.passages.filter(p=>p.status==='failed');prepare(count===0?f:f.slice(0,count));},
     prev:()=>{page--;drawList();list.scrollTop=0;},next:()=>{page++;drawList();list.scrollTop=0;},
     delete:()=>ask('删除事件','「'+current()!.title+'」和它的连线将从草稿移除。',['确认删除',()=>{
       removeScene(d,selected);choose(sortedEvents(d.world)[0]?.id||'');change();pane(1);
@@ -622,6 +767,7 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
       case 'ws-desc':d.world.description=el.value.trim();change();break;
       case 'ws-version':d.world.pack_version=el.value.trim();change();break;
       case 'ws-expand':d.expand=el.checked;change();break;
+      case 'ws-deep':deep=el.checked;rememberSettings();break;
       case 'ws-method':rememberSettings();break;
       case 'ws-model':model=el.value;rememberSettings();break;
       case 'ws-count':count=Number(el.value);rememberSettings();drawQueue();break;
