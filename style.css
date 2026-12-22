@@ -18399,7 +18399,7 @@ dialog#ce-settings-panel[open] {
 #ce-overview .co-peek-thoughts-box {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 9px 10px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--ce-caution) 10%, var(--ce-control));
@@ -18414,6 +18414,49 @@ dialog#ce-settings-panel[open] {
   font-size: 11.5px;
   font-weight: 700;
   color: var(--ce-caution);
+}
+#ce-overview .co-peek-voice-layer,
+#ce-overview .co-peek-plan-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+#ce-overview .co-peek-plan-layer.has-divider {
+  padding-top: 7px;
+  border-top: 1px dashed color-mix(in srgb, var(--ce-caution) 36%, var(--ce-line));
+}
+#ce-overview .co-peek-layer-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ce-muted);
+}
+#ce-overview blockquote.co-peek-voice {
+  margin: 0;
+  padding: 7px 10px;
+  border-left: 3px solid var(--ce-caution);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--ce-card) 82%, var(--ce-caution) 8%);
+  color: var(--ce-ink);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#ce-overview blockquote.co-peek-voice.is-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+#ce-overview .co-peek-voice-line {
+  display: block;
+}
+#ce-overview .co-peek-kv.is-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
 }
 #ce-overview .co-peek-mini-btn {
   flex: none;

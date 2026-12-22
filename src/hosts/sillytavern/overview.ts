@@ -222,20 +222,41 @@ export function renderCharacterPeekHtml(
     } else {
       const mp = peek.innerThoughts.mindPlan;
       const pp = peek.innerThoughts.privatePlan;
-      thoughtsHtml = `
-        <div class="co-peek-thoughts-box" data-peek-thoughts-body>
-          <div class="co-peek-thoughts-head">
-            <span>内心盘算${opts.spoilers ? ' · 剧透直显' : ' · 已偷看'}</span>
-            ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>收起</button>' : ''}
-          </div>
+      const voiceText = mp?.innerVoice?.trim() || '';
+      const rawHidden = (mp?.hiddenThoughts || []).map((x) => x.trim()).filter(Boolean);
+      const fallbackHidden = !voiceText ? rawHidden : [];
+      const planHidden = voiceText ? rawHidden : [];
+      const hasVoiceLayer = Boolean(voiceText || fallbackHidden.length);
+      const hasPlanLayer = Boolean(
+        mp?.wants || mp?.move || mp?.next || planHidden.length || mp?.shownCues?.length || pp,
+      );
+      const voiceLayerHtml = hasVoiceLayer ? `
+        <div class="co-peek-voice-layer" data-peek-voice-layer>
+          <div class="co-peek-layer-title">${voiceText ? '心里话' : '内心念头'}</div>
+          ${voiceText
+            ? `<blockquote class="co-peek-voice" data-peek-inner-voice>${esc(voiceText)}</blockquote>`
+            : `<blockquote class="co-peek-voice is-fallback" data-peek-inner-voice>${fallbackHidden.map((x) => `<span class="co-peek-voice-line">${esc(x)}</span>`).join('')}</blockquote>`}
+        </div>` : '';
+      const planLayerHtml = hasPlanLayer ? `
+        <div class="co-peek-plan-layer${hasVoiceLayer ? ' has-divider' : ''}" data-peek-plan-layer>
+          <div class="co-peek-layer-title">内心盘算</div>
           ${mp ? `
             ${mp.wants ? `<div class="co-peek-kv"><span>本轮想要</span><b>${esc(mp.wants)}</b></div>` : ''}
-            ${mp.hiddenThoughts.length ? `<ul class="co-peek-thought-list">${mp.hiddenThoughts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+            ${planHidden.length ? `<div class="co-peek-kv is-stack"><span>暗中判断</span><ul class="co-peek-thought-list">${planHidden.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
             ${mp.move ? `<div class="co-peek-kv"><span>打算怎么应对</span><b>${esc(mp.move)}</b></div>` : ''}
             ${mp.next ? `<div class="co-peek-kv"><span>后续念头</span><b>${esc(mp.next)}</b></div>` : ''}
             ${mp.shownCues.length ? `<div class="co-peek-sub">外显细节：${esc(mp.shownCues.join('；'))}</div>` : ''}
           ` : ''}
           ${pp ? `<div class="co-peek-kv"><span>暗中盘算</span><b>${esc(pp)}</b></div>` : ''}
+        </div>` : '';
+      thoughtsHtml = `
+        <div class="co-peek-thoughts-box" data-peek-thoughts-body>
+          <div class="co-peek-thoughts-head">
+            <span>心里话与盘算${opts.spoilers ? ' · 剧透直显' : ' · 已偷看'}</span>
+            ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>收起</button>' : ''}
+          </div>
+          ${voiceLayerHtml}
+          ${planLayerHtml}
         </div>`;
     }
   }

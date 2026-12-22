@@ -647,14 +647,16 @@ function mindSection(index: WorldIndex, retrieval: Retrieval): string {
 
 /** At most this many people get their moves planned in one turn (角色盘算). */
 export const MIND_PLAN_MAX = 6;
-export interface MindOut { minds: { id: string; reads: { what: string; basis?: string; sure?: 'low' | 'mid' | 'high'; surface: 'say' | 'show' | 'keep'; purpose?: string }[]; wants: string; move: string; next?: string }[] }
+export interface MindOut { minds: { id: string; inner_voice?: string; reads: { what: string; basis?: string; sure?: 'low' | 'mid' | 'high'; surface: 'say' | 'show' | 'keep'; purpose?: string }[]; wants: string; move: string; next?: string }[] }
 const SURFACE: Record<'say' | 'show' | 'keep', string> = { say: 'says', show: 'shows', keep: 'keeps to themselves' };
 // User: in stories a character shows what they think or says it so the reader can follow — never saying anything is
 // hard to follow, saying everything is not clever. Each read says how it comes out this reply.
 const MINDS_HEAD = 'CHARACTER PLANS (角色盘算: worked out for this reply as these people would think it; private — never print it or narrate it as such). Write their words and actions from it. "says" comes out in their words — the conclusion, not the reasoning, unless they mean to show it — for the purpose given; "shows" comes out as something visible (an action, a look, a pause, a question only someone who has worked it out would ask), not as narrated thought; "keeps to themselves" does not come out in this reply, neither in their words nor in narration of their thoughts. A plan is their intention: what the player character does can still change how it goes.';
 /** The GM's CHARACTER PLANS section from the mind task's output ('' when it planned nobody it was asked about). */
 export function mindsSection(index: WorldIndex, ids: Id[], out: MindOut): string {
-  const lines = out.minds.filter((m) => ids.includes(m.id)).map((m) => {
+  const lines = out.minds
+    .filter((m) => ids.includes(m.id) && (m.wants.trim() || m.move.trim() || m.reads.length > 0 || !!m.next?.trim()))
+    .map((m) => {
     const reads = (['say', 'show', 'keep'] as const).map((k) => {
       const r = m.reads.filter((x) => x.surface === k);
       return r.length ? `${SURFACE[k]}: ${r.map((x) => `${x.what.trim()}${x.sure === 'low' ? ' (a guess)' : ''}${k === 'say' && x.purpose?.trim() ? ` — to ${x.purpose.trim()}` : ''}`).join('; ')}` : '';

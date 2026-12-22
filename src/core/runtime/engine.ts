@@ -2315,10 +2315,22 @@ export class CanonEngine {
     const lp = leapTo ? await this.stageLeap(index, userEntry!, leapTo, uInterp?.leapFinal ?? null, signal, 'reconcile', { leapKind: uInterp?.leapKind, travelerEntityIds: uInterp?.travelerEntityIds }) : null;
     const rIndex = lp ? lp.index : index;
     const retTemporalCtx = this.buildTemporalContext(rIndex, this.campaign()?.binding.originDate || null);
+    const priorSceneInterp = (() => {
+      const excluded = this.excludedEpochMessageIds();
+      const appliedByKey = new Map(r.applied.map((x) => [x.key, x.interp]));
+      for (let k = idx - 1; k >= 0; k--) {
+        if (entries[k].role !== 'gm' || excluded?.has(entries[k].messageId)) continue;
+        const hit = appliedByKey.get(baseKey(entries[k])) || interpretationsFor(this.campaign()!.interpretations, baseKey(entries[k]))[0];
+        if (!hit || hit.flashback) continue;
+        return this.sceneView(hit, rIndex) || hit;
+      }
+      return null;
+    })();
     const review = await this.reviewCandidate({
       retainedFloor:idx,text: entry.text, index: rIndex, userEntry, operationId: 'reconcile', signal, mode: 'retained', plan: null, forced: false,
       sceneSeeds: prevGm ? (interpretationsFor(this.campaign()!.interpretations, baseKey(prevGm))[0]?.sceneEntities || []) : [], reevalReasons,
       stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, leapTo, accept,
+      priorSceneInterp,
       travelerMemoryReview: retTemporalCtx.travelerMemoryReview,
       absenceFogReview: retTemporalCtx.absenceFogReview,
       allowBackwardClock: Boolean(rIndex.state.temporal?.activeExcursion),
@@ -2644,6 +2656,9 @@ export class CanonEngine {
         if (!resolvedId || seenResolved.has(resolvedId)) continue;
         seenResolved.add(resolvedId);
         normalizedMinds.push({ ...m, id: resolvedId });
+        const innerVoice = typeof m.inner_voice === 'string'
+          ? m.inner_voice.replace(/\s+/g, ' ').trim().slice(0, 400)
+          : '';
         const hiddenThoughts = (m.reads || [])
           .filter((x) => x.surface === 'keep' && x.what?.trim())
           .map((x) => x.what.trim());
@@ -2652,13 +2667,14 @@ export class CanonEngine {
           .map((x) => x.what.trim());
         const note: TurnMindPlanNote = {
           entityId: resolvedId,
+          ...(innerVoice ? { innerVoice } : {}),
           wants: (m.wants || '').trim(),
           move: (m.move || '').trim(),
           ...(m.next?.trim() ? { next: m.next.trim() } : {}),
           hiddenThoughts,
           shownCues,
         };
-        if (note.wants || note.move || note.hiddenThoughts.length || note.shownCues.length) {
+        if (note.innerVoice || note.wants || note.move || note.hiddenThoughts.length || note.shownCues.length) {
           mindMap.set(resolvedId, note);
         }
       }
@@ -3103,6 +3119,101 @@ export class CanonEngine {
   // ---------------------------------------------------------------------------------------------
   // Candidate review: whole-draft discovery -> fresh retrieval -> evaluator -> deterministic gate
 
+  /** M28.12c: Resolve the previous committed non-flashback GM scene (places & alive non-player present cast)
+   *  for `evaluate` object permanence so silent companions in an ongoing scene are never dropped. */
+  private resolvePriorSceneForReview(
+    index: WorldIndex,
+    tick: number,
+    opts: {
+      priorSceneInterp?: Interpretation | null;
+      retainedFloor?: number;
+      playerId?: Id | null;
+      flashback?: boolean;
+      leapTo?: number | null;
+    },
+  ): { places: string[]; placeIds: Id[]; present: { id: Id; name: string }[]; presentIds: Id[] } | null {
+    if (opts.flashback || opts.leapTo) return null;
+    let source: Interpretation | null = null;
+    if (opts.priorSceneInterp !== undefined) {
+      source = opts.priorSceneInterp && !opts.priorSceneInterp.flashback ? opts.priorSceneInterp : null;
+    } else {
+      const c = this.campaign();
+      const excluded = this.excludedEpochMessageIds();
+      const applied = this.current?.replay.applied;
+      if (applied?.length) {
+        for (let i = applied.length - 1; i >= 0; i--) {
+          const item = applied[i];
+          if (opts.retainedFloor != null && item.index >= opts.retainedFloor) continue;
+          if (item.interp.role !== 'gm' || item.interp.flashback) continue;
+          if (excluded?.has(item.interp.messageId)) continue;
+          source = this.sceneView(item.interp, index) || item.interp;
+          break;
+        }
+      } else if (c?.manifest?.length) {
+        const limit = opts.retainedFloor != null ? Math.min(opts.retainedFloor, c.manifest.length) : c.manifest.length;
+        for (let i = limit - 1; i >= 0; i--) {
+          const m = c.manifest[i];
+          if (m.role !== 'gm' || excluded?.has(m.messageId)) continue;
+          const hit = interpretationsFor(c.interpretations, baseKey(m))[0];
+          if (!hit || hit.flashback) continue;
+          source = this.sceneView(hit, index) || hit;
+          break;
+        }
+      }
+    }
+    if (!source) return null;
+
+    const playerIds = new Set<Id>();
+    const addPlayerId = (raw?: Id | null) => {
+      if (!raw) return;
+      playerIds.add(raw);
+      const canon = canonicalEntityId(index, raw);
+      if (canon) playerIds.add(canon);
+      const mapped = playerIdentityId(index, canon || raw);
+      if (mapped) playerIds.add(mapped);
+      for (const b of index.bodyClusterOf(mapped || canon || raw)) playerIds.add(b);
+    };
+    addPlayerId(opts.playerId);
+    addPlayerId(index.playerId);
+    addPlayerId(playerIdentitySource(index));
+
+    const placeIds: Id[] = [];
+    const places: string[] = [];
+    const seenPlaceIds = new Set<Id>();
+    const seenPlaceNames = new Set<string>();
+    for (const raw of source.places || []) {
+      const pid = canonicalEntityId(index, raw);
+      if (!pid || seenPlaceIds.has(pid) || !index.entityExists(pid)) continue;
+      seenPlaceIds.add(pid);
+      placeIds.push(pid);
+      const name = index.entityName(pid);
+      if (name && !seenPlaceNames.has(name)) {
+        seenPlaceNames.add(name);
+        places.push(name);
+      }
+    }
+
+    const presentIds: Id[] = [];
+    const present: { id: Id; name: string }[] = [];
+    const seenPerson = new Set<Id>();
+    for (const raw of source.present || []) {
+      const cid = playerIdentityId(index, canonicalEntityId(index, raw));
+      if (!cid || seenPerson.has(cid) || playerIds.has(cid)) continue;
+      if (!index.entityExists(cid) || index.entityKind(cid) !== 'person') continue;
+      const isDead = index.bodyClusterOf(cid).some((bodyId) => {
+        const alive = factAt(index.state, bodyId, 'alive', { tick });
+        return alive.known && alive.value === false;
+      });
+      if (isDead) continue;
+      seenPerson.add(cid);
+      presentIds.push(cid);
+      present.push({ id: cid, name: index.entityName(cid) });
+    }
+
+    if (!places.length && !present.length) return null;
+    return { places, placeIds, present, presentIds };
+  }
+
   async reviewCandidate(input: {
     retainedFloor?:number;
     orderStep?:OrderStep;
@@ -3122,6 +3233,10 @@ export class CanonEngine {
     chance?: GateInput['chanceCompanions'];
     /** A time leap reply: the time it leaps to. */
     leapTo?: number | null;
+    /** M28.12c: explicit flashback hint (suppresses prior_scene object permanence). */
+    flashback?: boolean;
+    /** M28.12c: previous committed non-flashback GM interpretation for object permanence in evaluate. */
+    priorSceneInterp?: Interpretation | null;
     /** 战斗分析: this turn's ruling (the reply is held to it), or that judging the fight failed. */
     ruling?: Ruling | null;
     combatFailed?: boolean;
@@ -3255,6 +3370,13 @@ export class CanonEngine {
     const origin = this.campaign()?.binding.originDate || parseOriginLabel(pack.pack.calendar.origin_label) || null;
     const anchor = calendarAnchor(tick, origin);
     const cardFloor = a.mode !== 'retained' && this.opActive?.op === 'normal' && !this.inOtherFrame() ? this.advancingDate(tick) : null;
+    const priorScene = this.resolvePriorSceneForReview(index, tick, {
+      priorSceneInterp: a.priorSceneInterp,
+      retainedFloor: a.retainedFloor,
+      playerId: prof?.profile.playerId || index.playerId || null,
+      flashback: a.flashback,
+      leapTo: a.leapTo,
+    });
     const evalInput = {
       mode: a.mode,
       candidate: a.text,
@@ -3265,6 +3387,7 @@ export class CanonEngine {
       ...(anchor ? { calendar_anchor: anchor } : {}),
       ...(a.mode !== 'retained' ? this.horaeTimeHint() : {}),
       ...(jumpTo !== null ? { player_time_jump: { to: formatTick(jumpTo, origin), ...fromTick(jumpTo) } } : {}),
+      ...(priorScene ? { prior_scene: { places: priorScene.places, present: priorScene.present } } : {}),
       retrieved_context: packet.text,
       claims: claims.map((c) => ({ id: c.id, quote: c.quote, kind: c.kind, assertion: c.assertion, expected: c.expected })),
       references: refs.map((r) => ({ id: r.id, quote: r.quote, kind: r.kind, assertion: r.assertion })),
@@ -3276,6 +3399,8 @@ export class CanonEngine {
         const seedIds = uniq([
           ...retrieval.entities.keys(),
           ...a.sceneSeeds,
+          ...(priorScene?.presentIds || []),
+          ...(priorScene?.placeIds || []),
           ...(prof ? [prof.profile.playerId] : []),
           ...(a.offered?.actors || []),
           ...fightNow(index.state).participants,
@@ -3795,6 +3920,16 @@ export class CanonEngine {
         })();
         const prevGm = previous && this.host.reviewText ? { ...previous, text: this.host.reviewText(previous.text) } : previous;
         const prevGmInterp = prevGm ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prevGm))[0], index) : null;
+        const priorSceneInterp = (() => {
+          if (prevGmInterp && !prevGmInterp.flashback) return prevGmInterp;
+          for (let k = entries.length - (continuing ? 2 : 1); k >= 0; k--) {
+            if (entries[k].role !== 'gm' || (excludedIds && excludedIds.has(entries[k].messageId))) continue;
+            const hit = interpretationsFor(c.interpretations, baseKey(entries[k]))[0];
+            if (!hit || hit.flashback) continue;
+            return this.sceneView(hit, index) || hit;
+          }
+          return null;
+        })();
         // NSFW 模式 (nsfw/index.ts, turned on by the player): the world does not reach out to the player in this reply —
         // no world reaction, required contact, grudge, danger, chance event or pack hook; what was due comes after
         const privateScene = !!c.nsfwMode && !leapTo;
@@ -4718,7 +4853,7 @@ export class CanonEngine {
           const actualTravelerMemoryReview = packet.includedTravelerMemory ? temporalCtx.travelerMemoryReview : undefined;
           const actualAbsenceFogReview = packet.includedAbsenceFog ? temporalCtx.absenceFogReview : undefined;
           const allowBackwardClock = Boolean(rIndex.state.temporal?.activeExcursion);
-          let review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
+          let review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, priorSceneInterp, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
           this.checkFences(fences, excludeLast);
           // Interval adjudication for the proposed advance. The review that sees the staged results may place the
           // reply's end later: then the events whose windows close in the extra time are settled too (live finding:
@@ -4745,7 +4880,7 @@ export class CanonEngine {
             log.stage = 'evaluate';
             const stagedIndex = this.readIndex(pack, this.overlay(rIndex.state, adj.records.filter((r) => r.storyTime.lo <= end.lo)));
             const stagedHard = new Map([...(lp?.stagedHard || []), ...adj.stagedHard]);
-            review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...(lp?.notes || []), ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
+            review = await this.reviewCandidate({ text: candidate, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== 'continue' ? userEntry : null, operationId, signal: abort.signal, mode: 'draft', plan, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...(lp?.notes || []), ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, priorSceneInterp, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...(lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {}) });
             const stagedTimeBound = review.gate.timeBound;
             // Gate HARD crossing with staged offscreen occurrences against the committed clock
             review.gate = runGate({
@@ -8245,8 +8380,12 @@ export class CanonEngine {
         const hydrated = new Map<Id, TurnMindPlanNote>();
         for (const p of persisted.plans) {
           if (p && typeof p.entityId === 'string' && p.entityId) {
+            const innerVoice = typeof p.innerVoice === 'string'
+              ? p.innerVoice.replace(/\s+/g, ' ').trim().slice(0, 400)
+              : '';
             hydrated.set(p.entityId, {
               entityId: p.entityId,
+              ...(innerVoice ? { innerVoice } : {}),
               wants: String(p.wants || ''),
               move: String(p.move || ''),
               ...(p.next ? { next: String(p.next) } : {}),

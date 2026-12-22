@@ -34,6 +34,7 @@ export interface IndirectPresence {
 /** Transient read-only summary of the latest turn's 角色盘算 (planMinds) for one entity (strictly fingerprint-scoped). */
 export interface TurnMindPlanNote {
   entityId: Id;
+  innerVoice?: string;
   wants: string;
   move: string;
   next?: string;

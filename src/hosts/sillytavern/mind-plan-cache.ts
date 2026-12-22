@@ -52,18 +52,24 @@ export function savePersistedMindPlans(
       chatId: String(snapshot.chatId),
       branchId: String(snapshot.branchId),
       fingerprint: String(snapshot.fingerprint),
-      plans: snapshot.plans.slice(0, MAX_STORED_PLANS).map((p) => ({
-        entityId: String(p.entityId),
-        wants: String(p.wants || '').slice(0, 400),
-        move: String(p.move || '').slice(0, 400),
-        ...(p.next ? { next: String(p.next).slice(0, 400) } : {}),
-        hiddenThoughts: Array.isArray(p.hiddenThoughts)
-          ? p.hiddenThoughts.slice(0, 8).map((x) => String(x || '').slice(0, 300)).filter(Boolean)
-          : [],
-        shownCues: Array.isArray(p.shownCues)
-          ? p.shownCues.slice(0, 8).map((x) => String(x || '').slice(0, 300)).filter(Boolean)
-          : [],
-      })),
+      plans: snapshot.plans.slice(0, MAX_STORED_PLANS).map((p) => {
+        const innerVoice = typeof p.innerVoice === 'string'
+          ? p.innerVoice.replace(/\s+/g, ' ').trim().slice(0, 400)
+          : '';
+        return {
+          entityId: String(p.entityId),
+          ...(innerVoice ? { innerVoice } : {}),
+          wants: String(p.wants || '').slice(0, 400),
+          move: String(p.move || '').slice(0, 400),
+          ...(p.next ? { next: String(p.next).slice(0, 400) } : {}),
+          hiddenThoughts: Array.isArray(p.hiddenThoughts)
+            ? p.hiddenThoughts.slice(0, 8).map((x) => String(x || '').slice(0, 300)).filter(Boolean)
+            : [],
+          shownCues: Array.isArray(p.shownCues)
+            ? p.shownCues.slice(0, 8).map((x) => String(x || '').slice(0, 300)).filter(Boolean)
+            : [],
+        };
+      }),
     };
     store.setItem(key, JSON.stringify(payload));
     return true;
@@ -99,14 +105,20 @@ export function loadPersistedMindPlans(
       fingerprint: parsed.fingerprint,
       plans: parsed.plans
         .filter((p) => p && typeof p.entityId === 'string' && p.entityId)
-        .map((p) => ({
-          entityId: p.entityId,
-          wants: String(p.wants || ''),
-          move: String(p.move || ''),
-          ...(p.next ? { next: String(p.next) } : {}),
-          hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
-          shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : [],
-        })),
+        .map((p) => {
+          const innerVoice = typeof p.innerVoice === 'string'
+            ? p.innerVoice.replace(/\s+/g, ' ').trim().slice(0, 400)
+            : '';
+          return {
+            entityId: p.entityId,
+            ...(innerVoice ? { innerVoice } : {}),
+            wants: String(p.wants || ''),
+            move: String(p.move || ''),
+            ...(p.next ? { next: String(p.next) } : {}),
+            hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
+            shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : [],
+          };
+        }),
     };
   } catch {
     return null;

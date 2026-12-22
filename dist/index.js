@@ -28302,7 +28302,7 @@ function validate100(data, { instancePath = "", parentData, parentDataProperty, 
 }
 validate100.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var mind = validate101;
-var schema145 = { "type": "object", "properties": { "minds": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 120 }, "reads": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "what": { "type": "string", "maxLength": 400 }, "basis": { "type": "string", "maxLength": 400 }, "sure": { "enum": ["low", "mid", "high"] }, "surface": { "enum": ["say", "show", "keep"] }, "purpose": { "type": "string", "maxLength": 300 } }, "required": ["what", "surface"], "additionalProperties": false } }, "wants": { "type": "string", "maxLength": 400 }, "move": { "type": "string", "maxLength": 800 }, "next": { "type": "string", "maxLength": 600 } }, "required": ["id", "reads", "wants", "move"], "additionalProperties": false } } }, "required": ["minds"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:mind", "title": "Canon Engine task output: mind" };
+var schema145 = { "type": "object", "properties": { "minds": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 120 }, "inner_voice": { "type": "string", "maxLength": 400 }, "reads": { "type": "array", "maxItems": 6, "items": { "type": "object", "properties": { "what": { "type": "string", "maxLength": 400 }, "basis": { "type": "string", "maxLength": 400 }, "sure": { "enum": ["low", "mid", "high"] }, "surface": { "enum": ["say", "show", "keep"] }, "purpose": { "type": "string", "maxLength": 300 } }, "required": ["what", "surface"], "additionalProperties": false } }, "wants": { "type": "string", "maxLength": 400 }, "move": { "type": "string", "maxLength": 800 }, "next": { "type": "string", "maxLength": 600 } }, "required": ["id", "reads", "wants", "move"], "additionalProperties": false } } }, "required": ["minds"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:mind", "title": "Canon Engine task output: mind" };
 function validate101(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
@@ -28388,7 +28388,7 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
               errors2++;
             }
             for (const key1 in data1) {
-              if (!(key1 === "id" || key1 === "reads" || key1 === "wants" || key1 === "move" || key1 === "next")) {
+              if (!(key1 === "id" || key1 === "inner_voice" || key1 === "reads" || key1 === "wants" || key1 === "move" || key1 === "next")) {
                 const err7 = { instancePath: instancePath + "/minds/" + i0, schemaPath: "#/properties/minds/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
                   vErrors = [err7];
@@ -28420,11 +28420,11 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                 errors2++;
               }
             }
-            if (data1.reads !== void 0) {
-              let data3 = data1.reads;
-              if (Array.isArray(data3)) {
-                if (data3.length > 6) {
-                  const err10 = { instancePath: instancePath + "/minds/" + i0 + "/reads", schemaPath: "#/properties/minds/items/properties/reads/maxItems", keyword: "maxItems", params: { limit: 6 }, message: "must NOT have more than 6 items" };
+            if (data1.inner_voice !== void 0) {
+              let data3 = data1.inner_voice;
+              if (typeof data3 === "string") {
+                if (func2(data3) > 400) {
+                  const err10 = { instancePath: instancePath + "/minds/" + i0 + "/inner_voice", schemaPath: "#/properties/minds/items/properties/inner_voice/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
                   if (vErrors === null) {
                     vErrors = [err10];
                   } else {
@@ -28432,53 +28432,53 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                   }
                   errors2++;
                 }
-                const len1 = data3.length;
+              } else {
+                const err11 = { instancePath: instancePath + "/minds/" + i0 + "/inner_voice", schemaPath: "#/properties/minds/items/properties/inner_voice/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err11];
+                } else {
+                  vErrors.push(err11);
+                }
+                errors2++;
+              }
+            }
+            if (data1.reads !== void 0) {
+              let data4 = data1.reads;
+              if (Array.isArray(data4)) {
+                if (data4.length > 6) {
+                  const err12 = { instancePath: instancePath + "/minds/" + i0 + "/reads", schemaPath: "#/properties/minds/items/properties/reads/maxItems", keyword: "maxItems", params: { limit: 6 }, message: "must NOT have more than 6 items" };
+                  if (vErrors === null) {
+                    vErrors = [err12];
+                  } else {
+                    vErrors.push(err12);
+                  }
+                  errors2++;
+                }
+                const len1 = data4.length;
                 for (let i1 = 0; i1 < len1; i1++) {
-                  let data4 = data3[i1];
-                  if (data4 && typeof data4 == "object" && !Array.isArray(data4)) {
-                    if (data4.what === void 0) {
-                      const err11 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1, schemaPath: "#/properties/minds/items/properties/reads/items/required", keyword: "required", params: { missingProperty: "what" }, message: "must have required property 'what'" };
+                  let data5 = data4[i1];
+                  if (data5 && typeof data5 == "object" && !Array.isArray(data5)) {
+                    if (data5.what === void 0) {
+                      const err13 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1, schemaPath: "#/properties/minds/items/properties/reads/items/required", keyword: "required", params: { missingProperty: "what" }, message: "must have required property 'what'" };
                       if (vErrors === null) {
-                        vErrors = [err11];
+                        vErrors = [err13];
                       } else {
-                        vErrors.push(err11);
+                        vErrors.push(err13);
                       }
                       errors2++;
                     }
-                    if (data4.surface === void 0) {
-                      const err12 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1, schemaPath: "#/properties/minds/items/properties/reads/items/required", keyword: "required", params: { missingProperty: "surface" }, message: "must have required property 'surface'" };
+                    if (data5.surface === void 0) {
+                      const err14 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1, schemaPath: "#/properties/minds/items/properties/reads/items/required", keyword: "required", params: { missingProperty: "surface" }, message: "must have required property 'surface'" };
                       if (vErrors === null) {
-                        vErrors = [err12];
+                        vErrors = [err14];
                       } else {
-                        vErrors.push(err12);
+                        vErrors.push(err14);
                       }
                       errors2++;
                     }
-                    for (const key2 in data4) {
+                    for (const key2 in data5) {
                       if (!(key2 === "what" || key2 === "basis" || key2 === "sure" || key2 === "surface" || key2 === "purpose")) {
-                        const err13 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1, schemaPath: "#/properties/minds/items/properties/reads/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
-                        if (vErrors === null) {
-                          vErrors = [err13];
-                        } else {
-                          vErrors.push(err13);
-                        }
-                        errors2++;
-                      }
-                    }
-                    if (data4.what !== void 0) {
-                      let data5 = data4.what;
-                      if (typeof data5 === "string") {
-                        if (func2(data5) > 400) {
-                          const err14 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/what", schemaPath: "#/properties/minds/items/properties/reads/items/properties/what/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
-                          if (vErrors === null) {
-                            vErrors = [err14];
-                          } else {
-                            vErrors.push(err14);
-                          }
-                          errors2++;
-                        }
-                      } else {
-                        const err15 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/what", schemaPath: "#/properties/minds/items/properties/reads/items/properties/what/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        const err15 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1, schemaPath: "#/properties/minds/items/properties/reads/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
                         if (vErrors === null) {
                           vErrors = [err15];
                         } else {
@@ -28487,11 +28487,11 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                         errors2++;
                       }
                     }
-                    if (data4.basis !== void 0) {
-                      let data6 = data4.basis;
+                    if (data5.what !== void 0) {
+                      let data6 = data5.what;
                       if (typeof data6 === "string") {
                         if (func2(data6) > 400) {
-                          const err16 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/basis", schemaPath: "#/properties/minds/items/properties/reads/items/properties/basis/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
+                          const err16 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/what", schemaPath: "#/properties/minds/items/properties/reads/items/properties/what/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
                           if (vErrors === null) {
                             vErrors = [err16];
                           } else {
@@ -28500,7 +28500,7 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                           errors2++;
                         }
                       } else {
-                        const err17 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/basis", schemaPath: "#/properties/minds/items/properties/reads/items/properties/basis/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        const err17 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/what", schemaPath: "#/properties/minds/items/properties/reads/items/properties/what/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                         if (vErrors === null) {
                           vErrors = [err17];
                         } else {
@@ -28509,22 +28509,20 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                         errors2++;
                       }
                     }
-                    if (data4.sure !== void 0) {
-                      let data7 = data4.sure;
-                      if (!(data7 === "low" || data7 === "mid" || data7 === "high")) {
-                        const err18 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/sure", schemaPath: "#/properties/minds/items/properties/reads/items/properties/sure/enum", keyword: "enum", params: { allowedValues: schema145.properties.minds.items.properties.reads.items.properties.sure.enum }, message: "must be equal to one of the allowed values" };
-                        if (vErrors === null) {
-                          vErrors = [err18];
-                        } else {
-                          vErrors.push(err18);
+                    if (data5.basis !== void 0) {
+                      let data7 = data5.basis;
+                      if (typeof data7 === "string") {
+                        if (func2(data7) > 400) {
+                          const err18 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/basis", schemaPath: "#/properties/minds/items/properties/reads/items/properties/basis/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
+                          if (vErrors === null) {
+                            vErrors = [err18];
+                          } else {
+                            vErrors.push(err18);
+                          }
+                          errors2++;
                         }
-                        errors2++;
-                      }
-                    }
-                    if (data4.surface !== void 0) {
-                      let data8 = data4.surface;
-                      if (!(data8 === "say" || data8 === "show" || data8 === "keep")) {
-                        const err19 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/surface", schemaPath: "#/properties/minds/items/properties/reads/items/properties/surface/enum", keyword: "enum", params: { allowedValues: schema145.properties.minds.items.properties.reads.items.properties.surface.enum }, message: "must be equal to one of the allowed values" };
+                      } else {
+                        const err19 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/basis", schemaPath: "#/properties/minds/items/properties/reads/items/properties/basis/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                         if (vErrors === null) {
                           vErrors = [err19];
                         } else {
@@ -28533,20 +28531,22 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                         errors2++;
                       }
                     }
-                    if (data4.purpose !== void 0) {
-                      let data9 = data4.purpose;
-                      if (typeof data9 === "string") {
-                        if (func2(data9) > 300) {
-                          const err20 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/purpose", schemaPath: "#/properties/minds/items/properties/reads/items/properties/purpose/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
-                          if (vErrors === null) {
-                            vErrors = [err20];
-                          } else {
-                            vErrors.push(err20);
-                          }
-                          errors2++;
+                    if (data5.sure !== void 0) {
+                      let data8 = data5.sure;
+                      if (!(data8 === "low" || data8 === "mid" || data8 === "high")) {
+                        const err20 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/sure", schemaPath: "#/properties/minds/items/properties/reads/items/properties/sure/enum", keyword: "enum", params: { allowedValues: schema145.properties.minds.items.properties.reads.items.properties.sure.enum }, message: "must be equal to one of the allowed values" };
+                        if (vErrors === null) {
+                          vErrors = [err20];
+                        } else {
+                          vErrors.push(err20);
                         }
-                      } else {
-                        const err21 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/purpose", schemaPath: "#/properties/minds/items/properties/reads/items/properties/purpose/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        errors2++;
+                      }
+                    }
+                    if (data5.surface !== void 0) {
+                      let data9 = data5.surface;
+                      if (!(data9 === "say" || data9 === "show" || data9 === "keep")) {
+                        const err21 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/surface", schemaPath: "#/properties/minds/items/properties/reads/items/properties/surface/enum", keyword: "enum", params: { allowedValues: schema145.properties.minds.items.properties.reads.items.properties.surface.enum }, message: "must be equal to one of the allowed values" };
                         if (vErrors === null) {
                           vErrors = [err21];
                         } else {
@@ -28555,40 +28555,40 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                         errors2++;
                       }
                     }
+                    if (data5.purpose !== void 0) {
+                      let data10 = data5.purpose;
+                      if (typeof data10 === "string") {
+                        if (func2(data10) > 300) {
+                          const err22 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/purpose", schemaPath: "#/properties/minds/items/properties/reads/items/properties/purpose/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                          if (vErrors === null) {
+                            vErrors = [err22];
+                          } else {
+                            vErrors.push(err22);
+                          }
+                          errors2++;
+                        }
+                      } else {
+                        const err23 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1 + "/purpose", schemaPath: "#/properties/minds/items/properties/reads/items/properties/purpose/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                        if (vErrors === null) {
+                          vErrors = [err23];
+                        } else {
+                          vErrors.push(err23);
+                        }
+                        errors2++;
+                      }
+                    }
                   } else {
-                    const err22 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1, schemaPath: "#/properties/minds/items/properties/reads/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                    const err24 = { instancePath: instancePath + "/minds/" + i0 + "/reads/" + i1, schemaPath: "#/properties/minds/items/properties/reads/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
                     if (vErrors === null) {
-                      vErrors = [err22];
+                      vErrors = [err24];
                     } else {
-                      vErrors.push(err22);
+                      vErrors.push(err24);
                     }
                     errors2++;
                   }
                 }
               } else {
-                const err23 = { instancePath: instancePath + "/minds/" + i0 + "/reads", schemaPath: "#/properties/minds/items/properties/reads/type", keyword: "type", params: { type: "array" }, message: "must be array" };
-                if (vErrors === null) {
-                  vErrors = [err23];
-                } else {
-                  vErrors.push(err23);
-                }
-                errors2++;
-              }
-            }
-            if (data1.wants !== void 0) {
-              let data10 = data1.wants;
-              if (typeof data10 === "string") {
-                if (func2(data10) > 400) {
-                  const err24 = { instancePath: instancePath + "/minds/" + i0 + "/wants", schemaPath: "#/properties/minds/items/properties/wants/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err24];
-                  } else {
-                    vErrors.push(err24);
-                  }
-                  errors2++;
-                }
-              } else {
-                const err25 = { instancePath: instancePath + "/minds/" + i0 + "/wants", schemaPath: "#/properties/minds/items/properties/wants/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err25 = { instancePath: instancePath + "/minds/" + i0 + "/reads", schemaPath: "#/properties/minds/items/properties/reads/type", keyword: "type", params: { type: "array" }, message: "must be array" };
                 if (vErrors === null) {
                   vErrors = [err25];
                 } else {
@@ -28597,11 +28597,11 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                 errors2++;
               }
             }
-            if (data1.move !== void 0) {
-              let data11 = data1.move;
+            if (data1.wants !== void 0) {
+              let data11 = data1.wants;
               if (typeof data11 === "string") {
-                if (func2(data11) > 800) {
-                  const err26 = { instancePath: instancePath + "/minds/" + i0 + "/move", schemaPath: "#/properties/minds/items/properties/move/maxLength", keyword: "maxLength", params: { limit: 800 }, message: "must NOT have more than 800 characters" };
+                if (func2(data11) > 400) {
+                  const err26 = { instancePath: instancePath + "/minds/" + i0 + "/wants", schemaPath: "#/properties/minds/items/properties/wants/maxLength", keyword: "maxLength", params: { limit: 400 }, message: "must NOT have more than 400 characters" };
                   if (vErrors === null) {
                     vErrors = [err26];
                   } else {
@@ -28610,7 +28610,7 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                   errors2++;
                 }
               } else {
-                const err27 = { instancePath: instancePath + "/minds/" + i0 + "/move", schemaPath: "#/properties/minds/items/properties/move/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err27 = { instancePath: instancePath + "/minds/" + i0 + "/wants", schemaPath: "#/properties/minds/items/properties/wants/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
                   vErrors = [err27];
                 } else {
@@ -28619,11 +28619,11 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                 errors2++;
               }
             }
-            if (data1.next !== void 0) {
-              let data12 = data1.next;
+            if (data1.move !== void 0) {
+              let data12 = data1.move;
               if (typeof data12 === "string") {
-                if (func2(data12) > 600) {
-                  const err28 = { instancePath: instancePath + "/minds/" + i0 + "/next", schemaPath: "#/properties/minds/items/properties/next/maxLength", keyword: "maxLength", params: { limit: 600 }, message: "must NOT have more than 600 characters" };
+                if (func2(data12) > 800) {
+                  const err28 = { instancePath: instancePath + "/minds/" + i0 + "/move", schemaPath: "#/properties/minds/items/properties/move/maxLength", keyword: "maxLength", params: { limit: 800 }, message: "must NOT have more than 800 characters" };
                   if (vErrors === null) {
                     vErrors = [err28];
                   } else {
@@ -28632,7 +28632,7 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                   errors2++;
                 }
               } else {
-                const err29 = { instancePath: instancePath + "/minds/" + i0 + "/next", schemaPath: "#/properties/minds/items/properties/next/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err29 = { instancePath: instancePath + "/minds/" + i0 + "/move", schemaPath: "#/properties/minds/items/properties/move/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
                   vErrors = [err29];
                 } else {
@@ -28641,32 +28641,54 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
                 errors2++;
               }
             }
+            if (data1.next !== void 0) {
+              let data13 = data1.next;
+              if (typeof data13 === "string") {
+                if (func2(data13) > 600) {
+                  const err30 = { instancePath: instancePath + "/minds/" + i0 + "/next", schemaPath: "#/properties/minds/items/properties/next/maxLength", keyword: "maxLength", params: { limit: 600 }, message: "must NOT have more than 600 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err30];
+                  } else {
+                    vErrors.push(err30);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err31 = { instancePath: instancePath + "/minds/" + i0 + "/next", schemaPath: "#/properties/minds/items/properties/next/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err31];
+                } else {
+                  vErrors.push(err31);
+                }
+                errors2++;
+              }
+            }
           } else {
-            const err30 = { instancePath: instancePath + "/minds/" + i0, schemaPath: "#/properties/minds/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            const err32 = { instancePath: instancePath + "/minds/" + i0, schemaPath: "#/properties/minds/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
             if (vErrors === null) {
-              vErrors = [err30];
+              vErrors = [err32];
             } else {
-              vErrors.push(err30);
+              vErrors.push(err32);
             }
             errors2++;
           }
         }
       } else {
-        const err31 = { instancePath: instancePath + "/minds", schemaPath: "#/properties/minds/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        const err33 = { instancePath: instancePath + "/minds", schemaPath: "#/properties/minds/type", keyword: "type", params: { type: "array" }, message: "must be array" };
         if (vErrors === null) {
-          vErrors = [err31];
+          vErrors = [err33];
         } else {
-          vErrors.push(err31);
+          vErrors.push(err33);
         }
         errors2++;
       }
     }
   } else {
-    const err32 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err34 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err32];
+      vErrors = [err34];
     } else {
-      vErrors.push(err32);
+      vErrors.push(err34);
     }
     errors2++;
   }
@@ -70081,6 +70103,10 @@ var mind_schema_default = {
             type: "string",
             maxLength: 120
           },
+          inner_voice: {
+            type: "string",
+            maxLength: 400
+          },
           reads: {
             type: "array",
             maxItems: 6,
@@ -71499,7 +71525,7 @@ TASK: Final review of a candidate GM reply (or of a retained transcript message 
 5. contacts: every place where the world reaches out to the PLAYER CHARACTER (player_entity) in this reply: an invitation, a request or commission, information brought to them on purpose, a probe or test, a hostile act aimed at them, a consequence of an event reaching them, an encounter with a purpose. Give a verbatim quote, actors (ids), kind, scope (scope_kind "event"/"arc" + an id from offered_contact or canon_events_now, "faction" + the organization's id, otherwise "storyline" + a short scope_label) and opportunity_id when it carries out offered_contact or one of required_contacts. A contact about the same matter as one in recent_contacts (a follow-up, a reminder, a consequence of it) is filed with it: scope_kind "contact" + that contact's id. A demand or request from someone present that asks the player character to do something beyond the conversation \u2014 come along or to an office, give a statement, sign something, hand something over, account for themselves, report somewhere later \u2014 is a contact (kind request, or probe when it questions them about something). Ordinary conversation with people already in the scene is not a contact, and neither is an everyday favor or worry between friends (asking to stay over, telling them to lock the window) unless it asks the player to take part in a story thing; nor is someone answering what the player character just asked or started (they called and are told where to come); no contact, empty list.
    engagement lists the player's decisions; each covers what its quoted words cover (a refusal of jobs covers being asked to do such jobs, by anyone \u2014 not someone's worry, grief or news, and not a thing the player took up themselves: "taken up by the player in play"). Only decisions marked BINDING are enforced: if the reply re-pushes or pulls the player toward a topic, side-line, event, arc or faction a BINDING decision covers \u2014 even via another NPC, messenger, note, message, rumor, friend's plea, or contrived threat across any channel \u2014 add a violation with code "engagement_pressure" (blocking) quoting it. A "wish" decision is the player's preference, not a rule for you: never report a violation for it (at most a non-blocking note). A question or request the player has answered (decisions "answered", "refused to answer", or any decision on that one request: "That request has its answer") is enforced too: asking them for that answer again \u2014 the same question reworded, pressed harder, or asked by someone on that person's behalf \u2014 is "engagement_pressure" (blocking); reacting to the answer or the refusal is not. Not a violation: the world going on around them, an everyday favour or remark that does not ask the player to go to, do or join the declined thing (passing on a message, "if you happen to see her"), even when it concerns people involved in it, ordinary greetings or unrelated interactions with an NPC connected to a bound topic (NEVER flag these as engagement_pressure), inevitable causal consequences with an actual cause in history (news that a friend died, a place they know destroyed, or an active threat already in motion \u2014 told to them even by people from the declined side), one natural in-character reaction of the person they just turned down (but a reaction that renews the demand in another form \u2014 a deadline or later appointment, a condition, a warning or veiled threat, "I'll be watching you", "this isn't over" \u2014 is asking again), or a topic the player explicitly reopened or chose to engage with themselves. offered_contact has already been checked against these decisions (cleared_by_engine): delivering it as given is not pressure; flag only what goes beyond it \u2014 asking the player to do or join the declined thing. Not using offered_contact is never a violation.
    relations: how this reply (or the player's message, player_action_scope) begins, changes or ends a relationship between two people who matter in the story \u2014 the player character (player_entity) and anyone else alike \u2014 compared with RELATIONSHIPS and the player's connections in PLAYER IN THIS WORLD (retrieved_context): a meeting that matters beyond the moment (an introduction with a reason to meet again), becoming friends, allies, rivals or enemies, falling in love, dating, a falling-out, a debt or favor owed, trust won or broken, a family tie revealed, a form of address taken up or given up (a nickname offered and then used, starting to call the other by the given name, a cold surname after a falling-out \u2014 a change of its own, even in a light exchange and when nothing else between them changes), a change in how one of them treats the other (also one the reply shows as already so where RELATIONSHIPS says otherwise: "\u59D0\u59D0\u7ED9\u5FA1\u5742\u4E70\u4E86\u51B0\u6DC7\u6DCB" from a sister RELATIONSHIPS calls distant), one of them dying (ended: true) or the tie broken off for good (ended: true). people: the two, each by registry id or new_entities ref (a person met in this reply who matters gets a new_entities entry). The change is merged into the relationship as RELATIONSHIPS has it: a part you give replaces that part, a part you leave out stays as it is \u2014 so give anew every part this change makes untrue (a falling-out: each side's regard, how they are together, and each form of address that no longer fits \u2014 a pet name dropped, a cold surname or an insult in its place; growing close: the new name they use), and for two with no line there, every side the reply shows. bond: what they are to each other now, one short phrase in the story's language, the whole of it, not only the change ("\u540C\u73ED\u540C\u5B66\uFF0C\u521A\u548C\u597D\u7684\u670B\u53CB"); "" when it does not change (only for two with a line in RELATIONSHIPS or the player's connections); never forms of address \u2014 they go in address. views: each side that changes \u2014 who (one of the two), sees (how they regard and treat the other now, one sentence; "" when unchanged); for the player character only what the player's message or the reply makes plain, never a feeling you assume for them. address: each form of address between the two that changes, as FORMS OF ADDRESS has them: a new form, one used otherwise now, or one no longer used \u2014 by: the one who uses it, to: the one called so (the other of the two); a form is the speaker's own: "\u7231\u4E3D\u4E1D starts calling \u7F8E\u7434 \u300C\u7535\u7535\u300D" is by \u7231\u4E3D\u4E1D to \u7F8E\u7434, also where \u7F8E\u7434 puts up with the name, objects to it or repeats it; term: the form itself as the text has it, nothing else; use: always (the only form by uses for to now), usually, sometimes (with when: in what situation) or dropped (no longer used); quote: verbatim, the words where by calls or names to so (or stops), with the term in it \u2014 from the reply, or for the player character from the player's message; [] when none changes; never the other's plain full name; a form only when the reply makes it how by addresses to from now on \u2014 someone starts calling them so, a nickname is given \u2014 not a form used once, and never a form that is another person's for that one (\u59D0\u59D0\u5927\u4EBA is \u767D\u4E95\u9ED1\u5B50's for \u5FA1\u5742\u7F8E\u7434: someone else using it is a mistake of the reply, not a change); the player character's forms only when the player's own message gives them \u2014 the player calling someone by a new name in their message ("\u5C0F\u9ED1\uFF0C\u65E9\uFF01") is one. together: how the two are when together now, when that changes ("" when unchanged). Not: small talk (a form of address someone takes up is not small talk), a passing stranger, a mood of the moment, what RELATIONSHIPS already says. quote: one exact, continuous excerpt copied from candidate or player_action_scope, including the words supporting the relationship. Before returning a row, verify that its quote occurs literally and that bond is nonempty for a pair with no established relationship. When the scene explicitly establishes an existing tie missing from RELATIONSHIPS, record that tie even if it began earlier. Never infer a relationship from two people just appearing together. Nothing changed: empty list.
-   present: the people physically with the player character where the reply ends \u2014 in the same physical place OR the same active combat/interaction zone where they can directly coordinate, call out, observe, flank, cover, or trade blows/fire with the player across the same physical area (e.g. a sniper covering from an adjacent rooftop, an ally blocking the alley exit, enemies fighting across the street fifty paces away); registry ids or new_entities refs. Exclude anyone only reached remotely (radio, earpiece, text chat, direct messages, letters, group channels, phone or video calls, telepathy, forum posts), as well as anyone only lurking/eavesdropping from cover outside direct interaction, approaching from outer streets, talked about, remembered, watched on a screen or elsewhere. Exclude the player character AND any same_body alter-ego the player is currently acting as (list a player same_body alter-ego in present ONLY if the reply erroneously shows them standing separately alongside the player at the same time). Never list an illusion, hologram, impostor or body-double as the real entity's ID in present or occurrence actors.
+   present: the people physically with the player character where the reply ends \u2014 in the same physical place OR the same active combat/interaction zone where they can directly coordinate, call out, observe, flank, cover, or trade blows/fire with the player across the same physical area (e.g. a sniper covering from an adjacent rooftop, an ally blocking the alley exit, enemies fighting across the street fifty paces away); registry ids or new_entities refs. Exclude anyone only reached remotely (radio, earpiece, text chat, direct messages, letters, group channels, phone or video calls, telepathy, forum posts), as well as anyone only lurking/eavesdropping from cover outside direct interaction, approaching from outer streets, talked about, remembered, watched on a screen or elsewhere. Exclude the player character AND any same_body alter-ego the player is currently acting as (list a player same_body alter-ego in present ONLY if the reply erroneously shows them standing separately alongside the player at the same time). Never list an illusion, hologram, impostor or body-double as the real entity's ID in present or occurrence actors. Object permanence (prior_scene): when prior_scene is provided and this reply continues in the same place without switching locations or jumping across time into a different setting, every character in prior_scene.present MUST remain in present even if they stay silent or have no dialogue or action written in this reply. Remove a character from prior_scene.present ONLY when the reply is a flashback, the scene switches to another place, jumps significantly in time into a new occasion, or the text explicitly depicts that character leaving, going elsewhere on a task, being taken away, or dying.
    indirect_present (optional, default []): people explicitly depicted in THIS reply's text as interacting indirectly with the player or scene without being in physical present \u2014 each {"id": <registry id or new_entities ref>, "mode": "comms"|"shadow"|"nearby"}: "comms" = live remote contact in this reply (radio, earpiece, phone, SMS, group channel, telepathy); "shadow" = explicitly depicted in this reply lurking, eavesdropping, tailing, watching from shadows/cover, or lying in ambush (if the text only gives a silhouette/epithet without revealing who they are, use that unnamed/alias new_entities ref \u2014 NEVER unmask a hidden real identity); "nearby" = explicitly depicted rushing in from outer streets or intervening from the perimeter just outside the immediate scene. Exclude anyone already in present, the player, people merely mentioned/remembered, and any offscreen background figure not explicitly shown in this reply's text.
    player_knowers: what people know about the PLAYER CHARACTER, compared with the "who knows" lines of PLAYER IN THIS WORLD: someone learns about the player more than they knew (also through their own power: reading the player character's mind or memories) \u2014 who they are or their role (level "identity"), a specific secret (level "secrets": about says which), only that their organization exists ("exists"); about: everything they know now. who: the person or group by name, existing_id their registry id or a new_entities ref when they have one, else null. Not: small talk, a passing stranger, a mood of the moment, what the lines already say. quote: verbatim from the reply or the player's message. Nothing changed: empty list.
 ${EVAL_COMBAT}
@@ -71615,8 +71641,9 @@ TASK: The game master is about to write the next reply of a story. For each pers
 - Knowledge: only what the context says they know, plus what they see and hear in this scene, plus what their own power reaches as their nature and POWERS THAT PERCEIVE allow. Nothing else \u2014 not the player character's secrets otherwise, nor what the context gives as known only to others. Weigh the source channel of each record: treat unverified posts or rumors as hearsay to doubt, check or exploit rather than eyewitness proof, never pierce an anonymous poster's real identity without in-story evidence, and remember remote correspondents are not physically in the room.
 - No story: never the original plot or events to come; never decide anything for the player character (their words, choices, feelings).
 - How each read comes out in this reply (surface). "say": they say it, because saying it does something for them \u2014 presses someone, tests them, shows they are a step ahead, gives an order, reassures; give that purpose. They say the conclusion, not the chain of reasoning, unless showing the chain is the point. "show": it comes out without words \u2014 an action, a look, a pause, a question that only makes sense if they have worked it out. "keep": it does not come out in this reply. Choose by their mind "in speech": a direct person says what they think; a schemer says little, shows some and keeps most. A reader must be able to follow a clever person, so at least one read of a habitual thinker comes out (say or show).
+- inner_voice: write 1\u20132 sentences in THIS character's OWN first-person voice (matching their personality, speech habits, current emotion, and real relationship with the player character) capturing the unspoken thought or mutter sitting in their head right now. Never write third-person tactical reports, formal plan summaries, or polite wrap-ups, and never repeat the report-like tone of wants/move. Write in the language of the context.
 - Brief: at most 5 reads per person; every field one or two sentences. Write in the language of the context.
-SHAPE: {"minds":[{"id":"","reads":[{"what":"","basis":"","sure":"","surface":"","purpose":""}],"wants":"","move":"","next":""}]}`,
+SHAPE: {"minds":[{"id":"","inner_voice":"","reads":[{"what":"","basis":"","sure":"","surface":"","purpose":""}],"wants":"","move":"","next":""}]}`,
   affiliations: `${COMMON}
 TASK: The player's Persona (persona) describes the player character at the start of a game. organizations lists every organization or group of this world the Persona names or may put them in (ref, name, aliases, what it is, its members as the world has them, and read: how an earlier reading took it, or null). For EACH one say how the Persona places the player character in it at the start of the game, from everything the Persona says \u2014 lines marked \u672C\u5C40\u8BBE\u5B9A or "world change" (this game's changes of the world) included: they state facts of this game as much as any other line.
 - status "member": they belong to it now. A rank, seat, number or title that makes them one of a group counts ("the eighth of the Seven Sages" is one of them, however many the world's own list has), and so does a post in it.
@@ -77834,7 +77861,7 @@ var MIND_PLAN_MAX = 6;
 var SURFACE = { say: "says", show: "shows", keep: "keeps to themselves" };
 var MINDS_HEAD = 'CHARACTER PLANS (\u89D2\u8272\u76D8\u7B97: worked out for this reply as these people would think it; private \u2014 never print it or narrate it as such). Write their words and actions from it. "says" comes out in their words \u2014 the conclusion, not the reasoning, unless they mean to show it \u2014 for the purpose given; "shows" comes out as something visible (an action, a look, a pause, a question only someone who has worked it out would ask), not as narrated thought; "keeps to themselves" does not come out in this reply, neither in their words nor in narration of their thoughts. A plan is their intention: what the player character does can still change how it goes.';
 function mindsSection(index, ids, out) {
-  const lines2 = out.minds.filter((m) => ids.includes(m.id)).map((m) => {
+  const lines2 = out.minds.filter((m) => ids.includes(m.id) && (m.wants.trim() || m.move.trim() || m.reads.length > 0 || !!m.next?.trim())).map((m) => {
     const reads = ["say", "show", "keep"].map((k) => {
       const r = m.reads.filter((x) => x.surface === k);
       return r.length ? `${SURFACE[k]}: ${r.map((x) => `${x.what.trim()}${x.sure === "low" ? " (a guess)" : ""}${k === "say" && x.purpose?.trim() ? ` \u2014 to ${x.purpose.trim()}` : ""}`).join("; ")}` : "";
@@ -92352,6 +92379,17 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const lp = leapTo ? await this.stageLeap(index, userEntry, leapTo, uInterp?.leapFinal ?? null, signal, "reconcile", { leapKind: uInterp?.leapKind, travelerEntityIds: uInterp?.travelerEntityIds }) : null;
     const rIndex = lp ? lp.index : index;
     const retTemporalCtx = this.buildTemporalContext(rIndex, this.campaign()?.binding.originDate || null);
+    const priorSceneInterp = (() => {
+      const excluded = this.excludedEpochMessageIds();
+      const appliedByKey = new Map(r.applied.map((x) => [x.key, x.interp]));
+      for (let k = idx - 1; k >= 0; k--) {
+        if (entries[k].role !== "gm" || excluded?.has(entries[k].messageId)) continue;
+        const hit2 = appliedByKey.get(baseKey(entries[k])) || interpretationsFor(this.campaign().interpretations, baseKey(entries[k]))[0];
+        if (!hit2 || hit2.flashback) continue;
+        return this.sceneView(hit2, rIndex) || hit2;
+      }
+      return null;
+    })();
     const review = await this.reviewCandidate({
       retainedFloor: idx,
       text: entry2.text,
@@ -92368,6 +92406,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       stagedHard: lp?.stagedHard,
       leapTo,
       accept,
+      priorSceneInterp,
       travelerMemoryReview: retTemporalCtx.travelerMemoryReview,
       absenceFogReview: retTemporalCtx.absenceFogReview,
       allowBackwardClock: Boolean(rIndex.state.temporal?.activeExcursion)
@@ -92693,17 +92732,19 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         if (!resolvedId || seenResolved.has(resolvedId)) continue;
         seenResolved.add(resolvedId);
         normalizedMinds.push({ ...m, id: resolvedId });
+        const innerVoice = typeof m.inner_voice === "string" ? m.inner_voice.replace(/\s+/g, " ").trim().slice(0, 400) : "";
         const hiddenThoughts = (m.reads || []).filter((x) => x.surface === "keep" && x.what?.trim()).map((x) => x.what.trim());
         const shownCues = (m.reads || []).filter((x) => (x.surface === "show" || x.surface === "say") && x.what?.trim()).map((x) => x.what.trim());
         const note2 = {
           entityId: resolvedId,
+          ...innerVoice ? { innerVoice } : {},
           wants: (m.wants || "").trim(),
           move: (m.move || "").trim(),
           ...m.next?.trim() ? { next: m.next.trim() } : {},
           hiddenThoughts,
           shownCues
         };
-        if (note2.wants || note2.move || note2.hiddenThoughts.length || note2.shownCues.length) {
+        if (note2.innerVoice || note2.wants || note2.move || note2.hiddenThoughts.length || note2.shownCues.length) {
           mindMap.set(resolvedId, note2);
         }
       }
@@ -93120,6 +93161,86 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
   }
   // ---------------------------------------------------------------------------------------------
   // Candidate review: whole-draft discovery -> fresh retrieval -> evaluator -> deterministic gate
+  /** M28.12c: Resolve the previous committed non-flashback GM scene (places & alive non-player present cast)
+   *  for `evaluate` object permanence so silent companions in an ongoing scene are never dropped. */
+  resolvePriorSceneForReview(index, tick2, opts) {
+    if (opts.flashback || opts.leapTo) return null;
+    let source = null;
+    if (opts.priorSceneInterp !== void 0) {
+      source = opts.priorSceneInterp && !opts.priorSceneInterp.flashback ? opts.priorSceneInterp : null;
+    } else {
+      const c = this.campaign();
+      const excluded = this.excludedEpochMessageIds();
+      const applied = this.current?.replay.applied;
+      if (applied?.length) {
+        for (let i = applied.length - 1; i >= 0; i--) {
+          const item3 = applied[i];
+          if (opts.retainedFloor != null && item3.index >= opts.retainedFloor) continue;
+          if (item3.interp.role !== "gm" || item3.interp.flashback) continue;
+          if (excluded?.has(item3.interp.messageId)) continue;
+          source = this.sceneView(item3.interp, index) || item3.interp;
+          break;
+        }
+      } else if (c?.manifest?.length) {
+        const limit2 = opts.retainedFloor != null ? Math.min(opts.retainedFloor, c.manifest.length) : c.manifest.length;
+        for (let i = limit2 - 1; i >= 0; i--) {
+          const m = c.manifest[i];
+          if (m.role !== "gm" || excluded?.has(m.messageId)) continue;
+          const hit2 = interpretationsFor(c.interpretations, baseKey(m))[0];
+          if (!hit2 || hit2.flashback) continue;
+          source = this.sceneView(hit2, index) || hit2;
+          break;
+        }
+      }
+    }
+    if (!source) return null;
+    const playerIds2 = /* @__PURE__ */ new Set();
+    const addPlayerId = (raw2) => {
+      if (!raw2) return;
+      playerIds2.add(raw2);
+      const canon = canonicalEntityId(index, raw2);
+      if (canon) playerIds2.add(canon);
+      const mapped = playerIdentityId(index, canon || raw2);
+      if (mapped) playerIds2.add(mapped);
+      for (const b of index.bodyClusterOf(mapped || canon || raw2)) playerIds2.add(b);
+    };
+    addPlayerId(opts.playerId);
+    addPlayerId(index.playerId);
+    addPlayerId(playerIdentitySource(index));
+    const placeIds = [];
+    const places = [];
+    const seenPlaceIds = /* @__PURE__ */ new Set();
+    const seenPlaceNames = /* @__PURE__ */ new Set();
+    for (const raw2 of source.places || []) {
+      const pid = canonicalEntityId(index, raw2);
+      if (!pid || seenPlaceIds.has(pid) || !index.entityExists(pid)) continue;
+      seenPlaceIds.add(pid);
+      placeIds.push(pid);
+      const name4 = index.entityName(pid);
+      if (name4 && !seenPlaceNames.has(name4)) {
+        seenPlaceNames.add(name4);
+        places.push(name4);
+      }
+    }
+    const presentIds = [];
+    const present = [];
+    const seenPerson = /* @__PURE__ */ new Set();
+    for (const raw2 of source.present || []) {
+      const cid = playerIdentityId(index, canonicalEntityId(index, raw2));
+      if (!cid || seenPerson.has(cid) || playerIds2.has(cid)) continue;
+      if (!index.entityExists(cid) || index.entityKind(cid) !== "person") continue;
+      const isDead = index.bodyClusterOf(cid).some((bodyId) => {
+        const alive = factAt(index.state, bodyId, "alive", { tick: tick2 });
+        return alive.known && alive.value === false;
+      });
+      if (isDead) continue;
+      seenPerson.add(cid);
+      presentIds.push(cid);
+      present.push({ id: cid, name: index.entityName(cid) });
+    }
+    if (!places.length && !present.length) return null;
+    return { places, placeIds, present, presentIds };
+  }
   async reviewCandidate(input2) {
     const a = { ...input2, text: this.host.reviewText?.(input2.text, input2.mode) ?? input2.text };
     const { index } = a;
@@ -93230,6 +93351,13 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const origin = this.campaign()?.binding.originDate || parseOriginLabel(pack2.pack.calendar.origin_label) || null;
     const anchor = calendarAnchor(tick2, origin);
     const cardFloor = a.mode !== "retained" && this.opActive?.op === "normal" && !this.inOtherFrame() ? this.advancingDate(tick2) : null;
+    const priorScene = this.resolvePriorSceneForReview(index, tick2, {
+      priorSceneInterp: a.priorSceneInterp,
+      retainedFloor: a.retainedFloor,
+      playerId: prof?.profile.playerId || index.playerId || null,
+      flashback: a.flashback,
+      leapTo: a.leapTo
+    });
     const evalInput = {
       mode: a.mode,
       candidate: a.text,
@@ -93240,6 +93368,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       ...anchor ? { calendar_anchor: anchor } : {},
       ...a.mode !== "retained" ? this.horaeTimeHint() : {},
       ...jumpTo !== null ? { player_time_jump: { to: formatTick(jumpTo, origin), ...fromTick(jumpTo) } } : {},
+      ...priorScene ? { prior_scene: { places: priorScene.places, present: priorScene.present } } : {},
       retrieved_context: packet.text,
       claims: claims.map((c2) => ({ id: c2.id, quote: c2.quote, kind: c2.kind, assertion: c2.assertion, expected: c2.expected })),
       references: refs.map((r) => ({ id: r.id, quote: r.quote, kind: r.kind, assertion: r.assertion })),
@@ -93254,6 +93383,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         const seedIds = uniq([
           ...retrieval.entities.keys(),
           ...a.sceneSeeds,
+          ...priorScene?.presentIds || [],
+          ...priorScene?.placeIds || [],
           ...prof ? [prof.profile.playerId] : [],
           ...a.offered?.actors || [],
           ...fightNow(index.state).participants,
@@ -93806,6 +93937,16 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         })();
         const prevGm = previous && this.host.reviewText ? { ...previous, text: this.host.reviewText(previous.text) } : previous;
         const prevGmInterp = prevGm ? this.sceneView(interpretationsFor(c.interpretations, baseKey(prevGm))[0], index) : null;
+        const priorSceneInterp = (() => {
+          if (prevGmInterp && !prevGmInterp.flashback) return prevGmInterp;
+          for (let k = entries.length - (continuing ? 2 : 1); k >= 0; k--) {
+            if (entries[k].role !== "gm" || excludedIds && excludedIds.has(entries[k].messageId)) continue;
+            const hit2 = interpretationsFor(c.interpretations, baseKey(entries[k]))[0];
+            if (!hit2 || hit2.flashback) continue;
+            return this.sceneView(hit2, index) || hit2;
+          }
+          return null;
+        })();
         const privateScene = !!c.nsfwMode && !leapTo;
         if (privateScene) this.debugLog("turn", "NSFW mode: the world does not reach out to the player in this reply");
         let integrationFailed = false;
@@ -94675,7 +94816,7 @@ ${coldLine}`;
           const actualTravelerMemoryReview = packet.includedTravelerMemory ? temporalCtx.travelerMemoryReview : void 0;
           const actualAbsenceFogReview = packet.includedAbsenceFog ? temporalCtx.absenceFogReview : void 0;
           const allowBackwardClock = Boolean(rIndex.state.temporal?.activeExcursion);
-          let review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
+          let review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: rIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: lp?.notes || [], stagedHard: lp?.stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, priorSceneInterp, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
           this.checkFences(fences, excludeLast);
           let adj = null;
           let adjTo = clock;
@@ -94707,7 +94848,7 @@ ${coldLine}`;
             log.stage = "evaluate";
             const stagedIndex = this.readIndex(pack2, this.overlay(rIndex.state, adj.records.filter((r) => r.storyTime.lo <= end.lo)));
             const stagedHard = new Map([...lp?.stagedHard || [], ...adj.stagedHard]);
-            review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...lp?.notes || [], ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
+            review = await this.reviewCandidate({ text: candidate2, verifiedAssets, orderSteps, sideSteps, index: stagedIndex, userEntry: lastIsUser || op !== "continue" ? userEntry : null, operationId, signal: abort.signal, mode: "draft", plan: plan3, forced: planInfo.forced, sceneSeeds, reevalReasons: null, stagedNotes: [...lp?.notes || [], ...adj.notes], stagedHard, fences, attempt, offered, required, jumpTo, chance, leapTo, priorSceneInterp, ruling, combatFailed, hostile, accept: !!turn?.accept, livingWorldBackground: turnLivingWorldBg, macroFactionReviewBrief: actualMacroBrief, travelerMemoryReview: actualTravelerMemoryReview, absenceFogReview: actualAbsenceFogReview, allowBackwardClock, ...lwIsMultiWorld && lwConv && turnWorldSchedule?.isMultiWorld ? { convergence: lwConv, worldSchedule: turnWorldSchedule } : {} });
             const stagedTimeBound = review.gate.timeBound;
             review.gate = runGate({
               orderStepIds: orderSteps.length ? orderSteps.map((s) => s.step_id) : void 0,
@@ -98070,8 +98211,10 @@ ${lines2.join("\n")}`;
         const hydrated = /* @__PURE__ */ new Map();
         for (const p of persisted.plans) {
           if (p && typeof p.entityId === "string" && p.entityId) {
+            const innerVoice = typeof p.innerVoice === "string" ? p.innerVoice.replace(/\s+/g, " ").trim().slice(0, 400) : "";
             hydrated.set(p.entityId, {
               entityId: p.entityId,
+              ...innerVoice ? { innerVoice } : {},
               wants: String(p.wants || ""),
               move: String(p.move || ""),
               ...p.next ? { next: String(p.next) } : {},
@@ -125690,20 +125833,39 @@ function renderCharacterPeekHtml(peek, opts) {
     } else {
       const mp = peek.innerThoughts.mindPlan;
       const pp = peek.innerThoughts.privatePlan;
-      thoughtsHtml = `
-        <div class="co-peek-thoughts-box" data-peek-thoughts-body>
-          <div class="co-peek-thoughts-head">
-            <span>\u5185\u5FC3\u76D8\u7B97${opts.spoilers ? " \xB7 \u5267\u900F\u76F4\u663E" : " \xB7 \u5DF2\u5077\u770B"}</span>
-            ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>\u6536\u8D77</button>' : ""}
-          </div>
+      const voiceText = mp?.innerVoice?.trim() || "";
+      const rawHidden = (mp?.hiddenThoughts || []).map((x) => x.trim()).filter(Boolean);
+      const fallbackHidden = !voiceText ? rawHidden : [];
+      const planHidden = voiceText ? rawHidden : [];
+      const hasVoiceLayer = Boolean(voiceText || fallbackHidden.length);
+      const hasPlanLayer = Boolean(
+        mp?.wants || mp?.move || mp?.next || planHidden.length || mp?.shownCues?.length || pp
+      );
+      const voiceLayerHtml = hasVoiceLayer ? `
+        <div class="co-peek-voice-layer" data-peek-voice-layer>
+          <div class="co-peek-layer-title">${voiceText ? "\u5FC3\u91CC\u8BDD" : "\u5185\u5FC3\u5FF5\u5934"}</div>
+          ${voiceText ? `<blockquote class="co-peek-voice" data-peek-inner-voice>${esc16(voiceText)}</blockquote>` : `<blockquote class="co-peek-voice is-fallback" data-peek-inner-voice>${fallbackHidden.map((x) => `<span class="co-peek-voice-line">${esc16(x)}</span>`).join("")}</blockquote>`}
+        </div>` : "";
+      const planLayerHtml = hasPlanLayer ? `
+        <div class="co-peek-plan-layer${hasVoiceLayer ? " has-divider" : ""}" data-peek-plan-layer>
+          <div class="co-peek-layer-title">\u5185\u5FC3\u76D8\u7B97</div>
           ${mp ? `
             ${mp.wants ? `<div class="co-peek-kv"><span>\u672C\u8F6E\u60F3\u8981</span><b>${esc16(mp.wants)}</b></div>` : ""}
-            ${mp.hiddenThoughts.length ? `<ul class="co-peek-thought-list">${mp.hiddenThoughts.map((x) => `<li>${esc16(x)}</li>`).join("")}</ul>` : ""}
+            ${planHidden.length ? `<div class="co-peek-kv is-stack"><span>\u6697\u4E2D\u5224\u65AD</span><ul class="co-peek-thought-list">${planHidden.map((x) => `<li>${esc16(x)}</li>`).join("")}</ul></div>` : ""}
             ${mp.move ? `<div class="co-peek-kv"><span>\u6253\u7B97\u600E\u4E48\u5E94\u5BF9</span><b>${esc16(mp.move)}</b></div>` : ""}
             ${mp.next ? `<div class="co-peek-kv"><span>\u540E\u7EED\u5FF5\u5934</span><b>${esc16(mp.next)}</b></div>` : ""}
             ${mp.shownCues.length ? `<div class="co-peek-sub">\u5916\u663E\u7EC6\u8282\uFF1A${esc16(mp.shownCues.join("\uFF1B"))}</div>` : ""}
           ` : ""}
           ${pp ? `<div class="co-peek-kv"><span>\u6697\u4E2D\u76D8\u7B97</span><b>${esc16(pp)}</b></div>` : ""}
+        </div>` : "";
+      thoughtsHtml = `
+        <div class="co-peek-thoughts-box" data-peek-thoughts-body>
+          <div class="co-peek-thoughts-head">
+            <span>\u5FC3\u91CC\u8BDD\u4E0E\u76D8\u7B97${opts.spoilers ? " \xB7 \u5267\u900F\u76F4\u663E" : " \xB7 \u5DF2\u5077\u770B"}</span>
+            ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>\u6536\u8D77</button>' : ""}
+          </div>
+          ${voiceLayerHtml}
+          ${planLayerHtml}
         </div>`;
     }
   }
@@ -159680,14 +159842,18 @@ function savePersistedMindPlans(snapshot3, owner, storage) {
       chatId: String(snapshot3.chatId),
       branchId: String(snapshot3.branchId),
       fingerprint: String(snapshot3.fingerprint),
-      plans: snapshot3.plans.slice(0, MAX_STORED_PLANS).map((p) => ({
-        entityId: String(p.entityId),
-        wants: String(p.wants || "").slice(0, 400),
-        move: String(p.move || "").slice(0, 400),
-        ...p.next ? { next: String(p.next).slice(0, 400) } : {},
-        hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.slice(0, 8).map((x) => String(x || "").slice(0, 300)).filter(Boolean) : [],
-        shownCues: Array.isArray(p.shownCues) ? p.shownCues.slice(0, 8).map((x) => String(x || "").slice(0, 300)).filter(Boolean) : []
-      }))
+      plans: snapshot3.plans.slice(0, MAX_STORED_PLANS).map((p) => {
+        const innerVoice = typeof p.innerVoice === "string" ? p.innerVoice.replace(/\s+/g, " ").trim().slice(0, 400) : "";
+        return {
+          entityId: String(p.entityId),
+          ...innerVoice ? { innerVoice } : {},
+          wants: String(p.wants || "").slice(0, 400),
+          move: String(p.move || "").slice(0, 400),
+          ...p.next ? { next: String(p.next).slice(0, 400) } : {},
+          hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.slice(0, 8).map((x) => String(x || "").slice(0, 300)).filter(Boolean) : [],
+          shownCues: Array.isArray(p.shownCues) ? p.shownCues.slice(0, 8).map((x) => String(x || "").slice(0, 300)).filter(Boolean) : []
+        };
+      })
     };
     store.setItem(key2, JSON.stringify(payload2));
     return true;
@@ -159710,14 +159876,18 @@ function loadPersistedMindPlans(owner, storage) {
       chatId: parsed.chatId,
       branchId: parsed.branchId,
       fingerprint: parsed.fingerprint,
-      plans: parsed.plans.filter((p) => p && typeof p.entityId === "string" && p.entityId).map((p) => ({
-        entityId: p.entityId,
-        wants: String(p.wants || ""),
-        move: String(p.move || ""),
-        ...p.next ? { next: String(p.next) } : {},
-        hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
-        shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : []
-      }))
+      plans: parsed.plans.filter((p) => p && typeof p.entityId === "string" && p.entityId).map((p) => {
+        const innerVoice = typeof p.innerVoice === "string" ? p.innerVoice.replace(/\s+/g, " ").trim().slice(0, 400) : "";
+        return {
+          entityId: p.entityId,
+          ...innerVoice ? { innerVoice } : {},
+          wants: String(p.wants || ""),
+          move: String(p.move || ""),
+          ...p.next ? { next: String(p.next) } : {},
+          hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
+          shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : []
+        };
+      })
     };
   } catch {
     return null;

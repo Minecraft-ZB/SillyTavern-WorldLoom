@@ -11,6 +11,10 @@
       "type": "string",
       "maxLength": 120
      },
+     "inner_voice": {
+      "type": "string",
+      "maxLength": 400
+     },
      "reads": {
       "type": "array",
       "maxItems": 6,
