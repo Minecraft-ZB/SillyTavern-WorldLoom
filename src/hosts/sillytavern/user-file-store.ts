@@ -158,10 +158,15 @@ export function isUserFileStoreAvailable(): boolean {
   if (customTransport !== undefined) {
     return customTransport !== null;
   }
-  if (typeof fetch !== 'function') return false;
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
   try {
     const c = ctx();
-    return Boolean(c && typeof c.getRequestHeaders === 'function');
+    return Boolean(
+      c
+      && typeof c.getRequestHeaders === 'function'
+      && c.extensionSettings
+      && typeof c.extensionSettings === 'object',
+    );
   } catch {
     return false;
   }

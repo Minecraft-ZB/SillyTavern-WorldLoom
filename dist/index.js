@@ -108222,7 +108222,165 @@ function saveHint(seen) {
   return "Press Retry; if it keeps failing, reload the page and send these details.";
 }
 
+// src/hosts/sillytavern/user-file-store.ts
+var SAFE_USER_FILENAME_RE = /^[a-zA-Z0-9._-]{1,120}$/;
+function assertSafeUserFileName(name4) {
+  if (typeof name4 !== "string") {
+    throw new Error("Invalid user filename: expected string");
+  }
+  const trimmed = name4.trim();
+  if (!trimmed || trimmed !== name4 || !SAFE_USER_FILENAME_RE.test(trimmed) || trimmed === "." || trimmed === ".." || trimmed.includes("..") || trimmed.startsWith(".") || trimmed.includes("/") || trimmed.includes("\\")) {
+    throw new Error(`Unsafe user filename rejected: ${JSON.stringify(name4)}`);
+  }
+  return trimmed;
+}
+function normalizeDeletableUserFileName(nameOrPath) {
+  if (typeof nameOrPath !== "string") {
+    throw new Error("Invalid user file path: expected string");
+  }
+  const stripped = nameOrPath.replace(/^\/?user\/files\//, "");
+  return assertSafeUserFileName(stripped);
+}
+function toBase64Utf8(text2) {
+  const bytes = new TextEncoder().encode(text2);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 32768) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  }
+  return btoa(bin);
+}
+function requestHeaders() {
+  try {
+    const h = ctx()?.getRequestHeaders?.();
+    return h && typeof h === "object" ? { ...h } : {};
+  } catch {
+    return {};
+  }
+}
+function jsonRequestHeaders() {
+  return { ...requestHeaders(), "Content-Type": "application/json" };
+}
+var defaultHostTransport = {
+  async readText(name4) {
+    const safeName = assertSafeUserFileName(name4);
+    const res = await fetch("/user/files/" + encodeURIComponent(safeName), {
+      method: "GET",
+      cache: "no-store",
+      headers: requestHeaders()
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw new Error(`Reading user file "${safeName}" failed (HTTP ${res.status})`);
+    }
+    return await res.text();
+  },
+  async writeText(name4, text2) {
+    const safeName = assertSafeUserFileName(name4);
+    const res = await fetch("/api/files/upload", {
+      method: "POST",
+      headers: jsonRequestHeaders(),
+      body: JSON.stringify({ name: safeName, data: toBase64Utf8(text2) })
+    });
+    if (!res.ok) {
+      let snippet = "";
+      try {
+        snippet = (await res.text()).slice(0, 160);
+      } catch {
+      }
+      throw new Error(
+        `Writing user file "${safeName}" failed (HTTP ${res.status})${snippet ? `: ${snippet}` : ""}`
+      );
+    }
+  },
+  async deleteFile(name4) {
+    const safeName = assertSafeUserFileName(name4);
+    const res = await fetch("/api/files/delete", {
+      method: "POST",
+      headers: jsonRequestHeaders(),
+      body: JSON.stringify({ path: "user/files/" + safeName })
+    });
+    if (res.status === 404) return;
+    if (!res.ok) {
+      throw new Error(`Deleting user file "${safeName}" failed (HTTP ${res.status})`);
+    }
+  }
+};
+var customTransport = void 0;
+var writeQueues = /* @__PURE__ */ new Map();
+var criticalLocks = /* @__PURE__ */ new Map();
+function enqueueOn(queues, key2, task) {
+  const prev = queues.get(key2) ?? Promise.resolve();
+  const run2 = prev.catch(() => void 0).then(task);
+  const settled = run2.then(() => void 0, () => void 0);
+  queues.set(key2, settled);
+  void settled.finally(() => {
+    if (queues.get(key2) === settled) {
+      queues.delete(key2);
+    }
+  });
+  return run2;
+}
+function isUserFileStoreAvailable() {
+  if (customTransport !== void 0) {
+    return customTransport !== null;
+  }
+  if (typeof window === "undefined" || typeof fetch !== "function") return false;
+  try {
+    const c = ctx();
+    return Boolean(
+      c && typeof c.getRequestHeaders === "function" && c.extensionSettings && typeof c.extensionSettings === "object"
+    );
+  } catch {
+    return false;
+  }
+}
+function activeTransport() {
+  if (!isUserFileStoreAvailable()) {
+    throw new Error("SillyTavern user file store is not available in this environment");
+  }
+  return customTransport ?? defaultHostTransport;
+}
+async function withUserFileLock(name4, fn) {
+  const safeName = assertSafeUserFileName(name4);
+  return enqueueOn(criticalLocks, safeName, fn);
+}
+async function readUserTextFile(name4) {
+  const safeName = assertSafeUserFileName(name4);
+  return await activeTransport().readText(safeName);
+}
+async function writeUserTextFile(name4, text2) {
+  const safeName = assertSafeUserFileName(name4);
+  if (typeof text2 !== "string") {
+    throw new Error("Invalid user file content: expected string");
+  }
+  return enqueueOn(writeQueues, safeName, () => activeTransport().writeText(safeName, text2));
+}
+async function readUserJsonFile(name4) {
+  const raw2 = await readUserTextFile(name4);
+  if (raw2 === null) return null;
+  try {
+    return JSON.parse(raw2);
+  } catch {
+    return null;
+  }
+}
+async function writeUserJsonFile(name4, value) {
+  const safeName = assertSafeUserFileName(name4);
+  const encoded = JSON.stringify(value);
+  return writeUserTextFile(safeName, encoded);
+}
+async function deleteUserFile(nameOrPath) {
+  const safeName = normalizeDeletableUserFileName(nameOrPath);
+  return enqueueOn(writeQueues, safeName, () => activeTransport().deleteFile(safeName));
+}
+
 // src/hosts/sillytavern/world-files.ts
+function worldStudioDraftFileName() {
+  return "canon-world-studio-draft-v1.json";
+}
+function hasIndexedDb() {
+  return typeof indexedDB !== "undefined" && typeof indexedDB.open === "function";
+}
 async function readSource(file) {
   if (file.size > 32 * 1024 * 1024) throw Error("\u5355\u4EFD\u6587\u4EF6\u4E0A\u9650 32 MB\uFF0C\u8BF7\u62C6\u5206\u540E\u5BFC\u5165\u3002");
   const ext = file.name.split(".").at(-1)?.toLowerCase();
@@ -108280,8 +108438,77 @@ function localRecord(owner, key2, action3, value) {
     };
   });
 }
-function draftFile(owner, action3, draft) {
-  return localRecord(owner, owner, action3, draft);
+async function draftFile(owner, action3, draft) {
+  if (!owner || owner !== account()) throw Error("\u65E0\u6CD5\u786E\u8BA4\u5F53\u524D\u9152\u9986\u8D26\u6237\uFF0C\u8BF7\u5BFC\u51FA\u5386\u53F2\u5305\u5230\u6587\u4EF6\u3002");
+  if (!isUserFileStoreAvailable()) {
+    return localRecord(owner, owner, action3, draft);
+  }
+  const fileName = worldStudioDraftFileName();
+  return withUserFileLock(fileName, async () => {
+    if (action3 === "read") {
+      try {
+        const raw2 = await readUserJsonFile(fileName);
+        if (raw2 === null) {
+          const legacy = hasIndexedDb() ? await localRecord(owner, owner, "read").catch(() => void 0) : void 0;
+          if (legacy) {
+            await writeUserJsonFile(fileName, { version: 1, owner, updatedAt: Date.now(), draft: legacy }).catch(() => void 0);
+          }
+          return legacy;
+        }
+        let found;
+        if (raw2 && typeof raw2 === "object" && "draft" in raw2) {
+          const env = raw2;
+          if (typeof env.owner === "string" && env.owner && env.owner !== owner) {
+            return void 0;
+          }
+          found = env.draft;
+        } else if (raw2 && typeof raw2 === "object") {
+          found = raw2;
+        }
+        if (found && hasIndexedDb()) {
+          await localRecord(owner, owner, "write", found).catch(() => void 0);
+        }
+        return found;
+      } catch {
+        return hasIndexedDb() ? localRecord(owner, owner, "read") : void 0;
+      }
+    }
+    if (action3 === "write") {
+      let serverOk = false;
+      let idbOk = false;
+      try {
+        await writeUserJsonFile(fileName, { version: 1, owner, updatedAt: Date.now(), draft });
+        serverOk = true;
+      } catch {
+        serverOk = false;
+      }
+      if (hasIndexedDb()) {
+        try {
+          await localRecord(owner, owner, "write", draft);
+          idbOk = true;
+        } catch {
+          idbOk = false;
+        }
+      }
+      if (!serverOk && !idbOk) {
+        throw Error("\u672A\u80FD\u4FDD\u5B58\u8349\u7A3F\uFF0C\u8BF7\u68C0\u67E5\u670D\u52A1\u5668\u8FDE\u63A5\u6216\u6D4F\u89C8\u5668\u5B58\u50A8\u7A7A\u95F4\u3002");
+      }
+      return void 0;
+    }
+    let serverErr = null;
+    try {
+      await deleteUserFile(fileName);
+    } catch (e) {
+      serverErr = e;
+    }
+    if (hasIndexedDb()) {
+      await localRecord(owner, owner, "delete").catch(() => void 0);
+    }
+    if (serverErr && !hasIndexedDb()) {
+      throw serverErr;
+    }
+    return void 0;
+  });
 }
 async function timeIndex(owner, text2, checks) {
   const key2 = "dates:" + owner + ":" + sha256(text2);
@@ -110353,156 +110580,6 @@ function clearEmbedApiKey(owner, storage) {
     store.removeItem(key2);
   } catch {
   }
-}
-
-// src/hosts/sillytavern/user-file-store.ts
-var SAFE_USER_FILENAME_RE = /^[a-zA-Z0-9._-]{1,120}$/;
-function assertSafeUserFileName(name4) {
-  if (typeof name4 !== "string") {
-    throw new Error("Invalid user filename: expected string");
-  }
-  const trimmed = name4.trim();
-  if (!trimmed || trimmed !== name4 || !SAFE_USER_FILENAME_RE.test(trimmed) || trimmed === "." || trimmed === ".." || trimmed.includes("..") || trimmed.startsWith(".") || trimmed.includes("/") || trimmed.includes("\\")) {
-    throw new Error(`Unsafe user filename rejected: ${JSON.stringify(name4)}`);
-  }
-  return trimmed;
-}
-function normalizeDeletableUserFileName(nameOrPath) {
-  if (typeof nameOrPath !== "string") {
-    throw new Error("Invalid user file path: expected string");
-  }
-  const stripped = nameOrPath.replace(/^\/?user\/files\//, "");
-  return assertSafeUserFileName(stripped);
-}
-function toBase64Utf8(text2) {
-  const bytes = new TextEncoder().encode(text2);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 32768) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  }
-  return btoa(bin);
-}
-function requestHeaders() {
-  try {
-    const h = ctx()?.getRequestHeaders?.();
-    return h && typeof h === "object" ? { ...h } : {};
-  } catch {
-    return {};
-  }
-}
-function jsonRequestHeaders() {
-  return { ...requestHeaders(), "Content-Type": "application/json" };
-}
-var defaultHostTransport = {
-  async readText(name4) {
-    const safeName = assertSafeUserFileName(name4);
-    const res = await fetch("/user/files/" + encodeURIComponent(safeName), {
-      method: "GET",
-      cache: "no-store",
-      headers: requestHeaders()
-    });
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      throw new Error(`Reading user file "${safeName}" failed (HTTP ${res.status})`);
-    }
-    return await res.text();
-  },
-  async writeText(name4, text2) {
-    const safeName = assertSafeUserFileName(name4);
-    const res = await fetch("/api/files/upload", {
-      method: "POST",
-      headers: jsonRequestHeaders(),
-      body: JSON.stringify({ name: safeName, data: toBase64Utf8(text2) })
-    });
-    if (!res.ok) {
-      let snippet = "";
-      try {
-        snippet = (await res.text()).slice(0, 160);
-      } catch {
-      }
-      throw new Error(
-        `Writing user file "${safeName}" failed (HTTP ${res.status})${snippet ? `: ${snippet}` : ""}`
-      );
-    }
-  },
-  async deleteFile(name4) {
-    const safeName = assertSafeUserFileName(name4);
-    const res = await fetch("/api/files/delete", {
-      method: "POST",
-      headers: jsonRequestHeaders(),
-      body: JSON.stringify({ path: "user/files/" + safeName })
-    });
-    if (res.status === 404) return;
-    if (!res.ok) {
-      throw new Error(`Deleting user file "${safeName}" failed (HTTP ${res.status})`);
-    }
-  }
-};
-var customTransport = void 0;
-var writeQueues = /* @__PURE__ */ new Map();
-var criticalLocks = /* @__PURE__ */ new Map();
-function enqueueOn(queues, key2, task) {
-  const prev = queues.get(key2) ?? Promise.resolve();
-  const run2 = prev.catch(() => void 0).then(task);
-  const settled = run2.then(() => void 0, () => void 0);
-  queues.set(key2, settled);
-  void settled.finally(() => {
-    if (queues.get(key2) === settled) {
-      queues.delete(key2);
-    }
-  });
-  return run2;
-}
-function isUserFileStoreAvailable() {
-  if (customTransport !== void 0) {
-    return customTransport !== null;
-  }
-  if (typeof fetch !== "function") return false;
-  try {
-    const c = ctx();
-    return Boolean(c && typeof c.getRequestHeaders === "function");
-  } catch {
-    return false;
-  }
-}
-function activeTransport() {
-  if (!isUserFileStoreAvailable()) {
-    throw new Error("SillyTavern user file store is not available in this environment");
-  }
-  return customTransport ?? defaultHostTransport;
-}
-async function withUserFileLock(name4, fn) {
-  const safeName = assertSafeUserFileName(name4);
-  return enqueueOn(criticalLocks, safeName, fn);
-}
-async function readUserTextFile(name4) {
-  const safeName = assertSafeUserFileName(name4);
-  return await activeTransport().readText(safeName);
-}
-async function writeUserTextFile(name4, text2) {
-  const safeName = assertSafeUserFileName(name4);
-  if (typeof text2 !== "string") {
-    throw new Error("Invalid user file content: expected string");
-  }
-  return enqueueOn(writeQueues, safeName, () => activeTransport().writeText(safeName, text2));
-}
-async function readUserJsonFile(name4) {
-  const raw2 = await readUserTextFile(name4);
-  if (raw2 === null) return null;
-  try {
-    return JSON.parse(raw2);
-  } catch {
-    return null;
-  }
-}
-async function writeUserJsonFile(name4, value) {
-  const safeName = assertSafeUserFileName(name4);
-  const encoded = JSON.stringify(value);
-  return writeUserTextFile(safeName, encoded);
-}
-async function deleteUserFile(nameOrPath) {
-  const safeName = normalizeDeletableUserFileName(nameOrPath);
-  return enqueueOn(writeQueues, safeName, () => activeTransport().deleteFile(safeName));
 }
 
 // src/hosts/sillytavern/vector-client.ts
@@ -114726,6 +114803,50 @@ font:14px/1.55 var(--ce-font);text-align:left;overflow:hidden;color-scheme:var(-
 `;
 
 // src/hosts/sillytavern/monitor-ui.ts
+var MONITOR_HISTORY_MAX = 20;
+function monitorHistoryFileName(scope2) {
+  return assertSafeUserFileName("canon-monitor-v2-" + sha256(String(scope2 ?? "")).slice(0, 12) + ".json");
+}
+function isValidEndedMonitorEntry(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return false;
+  const e = raw2;
+  return Number.isFinite(e.ended) && Number.isFinite(e.started) && typeof e.id === "string" && e.id.length > 0 && Array.isArray(e.notes) && Array.isArray(e.calls) && Array.isArray(e.steps) && e.steps.every(
+    (s) => s && typeof s.key === "string" && Object.hasOwn(states, s.state) && [s.at, s.attempt, s.budget].every((x) => x == null || Number.isFinite(x))
+  ) && e.calls.every(
+    (c) => c && typeof c.key === "string" && Number.isFinite(c.at) && (c.usd == null || Number.isFinite(c.usd))
+  );
+}
+function pickBetterMonitorEntry(cur, inc) {
+  if (!cur.ended && inc.ended) return cur;
+  if (cur.ended && !inc.ended) return inc;
+  const curEnd = cur.ended ?? cur.started;
+  const incEnd = inc.ended ?? inc.started;
+  if (incEnd !== curEnd) return incEnd > curEnd ? inc : cur;
+  if (inc.steps.length !== cur.steps.length) return inc.steps.length > cur.steps.length ? inc : cur;
+  if (inc.calls.length !== cur.calls.length) return inc.calls.length > cur.calls.length ? inc : cur;
+  return cur;
+}
+function sanitizeMonitorEntries(raw2, max = MONITOR_HISTORY_MAX) {
+  const list2 = Array.isArray(raw2) ? raw2 : raw2 && typeof raw2 === "object" && Array.isArray(raw2.entries) ? raw2.entries : [];
+  const byId = /* @__PURE__ */ new Map();
+  for (const item3 of list2) {
+    if (!isValidEndedMonitorEntry(item3)) continue;
+    const prev = byId.get(item3.id);
+    byId.set(item3.id, prev ? pickBetterMonitorEntry(prev, item3) : item3);
+  }
+  return [...byId.values()].slice(0, Math.max(1, Math.floor(max)));
+}
+function mergeMonitorEntries(primary, secondary, max = MONITOR_HISTORY_MAX) {
+  const byId = /* @__PURE__ */ new Map();
+  const absorb = (e) => {
+    if (!e || typeof e.id !== "string" || !e.id) return;
+    const prev = byId.get(e.id);
+    byId.set(e.id, prev ? pickBetterMonitorEntry(prev, e) : e);
+  };
+  for (const e of primary) absorb(e);
+  for (const e of secondary) absorb(e);
+  return [...byId.values()].sort((a, b) => Number(Boolean(a.ended)) - Number(Boolean(b.ended)) || b.started - a.started).slice(0, Math.max(1, Math.floor(max)));
+}
 var esc11 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var stamp2 = (ms) => new Date(ms).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 var memory = /^(db_|lane_|vector_|assets|reduce|review_reduce|delivery|protect|select|terms|retrieve|review_lookup|assemble|recall|skip)/;
@@ -114794,21 +114915,29 @@ var MonitorCenter = class {
     const order = this.prefs.read()?.order;
     if (order === "start" || order === "duration") this.order = order;
     this.storage = "canon-monitor.v2." + scope2;
+    this.serverFile = monitorHistoryFileName(scope2);
     try {
       const raw2 = JSON.parse(localStorage.getItem(this.storage) || "[]");
-      if (Array.isArray(raw2)) this.entries = raw2.filter((e) => e && Number.isFinite(e.ended) && Number.isFinite(e.started) && typeof e.id === "string" && Array.isArray(e.notes) && Array.isArray(e.calls) && Array.isArray(e.steps) && e.steps.every((s) => s && typeof s.key === "string" && Object.hasOwn(states, s.state) && [s.at, s.attempt, s.budget].every((x) => x == null || Number.isFinite(x))) && e.calls.every((c) => c && typeof c.key === "string" && Number.isFinite(c.at) && (c.usd == null || Number.isFinite(c.usd)))).slice(0, 20);
+      this.entries = sanitizeMonitorEntries(raw2, MONITOR_HISTORY_MAX);
     } catch {
       this.storageFailed = true;
     }
     this.unsubBackfill = subscribeBackfillProgress(() => {
       if (!this.getBackfill && this.manualBackfill === void 0) this.refresh();
     });
+    if (isUserFileStoreAvailable()) {
+      this.trackServerOp(this.hydrateFromServer());
+    }
   }
   status;
   getBackfill;
   entries = [];
   storage;
+  serverFile;
   storageFailed = false;
+  serverFailed = false;
+  migratedToServer = false;
+  pendingServerOps = /* @__PURE__ */ new Set();
   dialog;
   tab = 0;
   selected;
@@ -114825,6 +114954,83 @@ var MonitorCenter = class {
   unsubBackfill;
   current;
   onOpenPrompts;
+  trackServerOp(p) {
+    this.pendingServerOps.add(p);
+    void p.finally(() => {
+      this.pendingServerOps.delete(p);
+    });
+  }
+  /** Wait for any in-flight server hydration/sync operations to settle (used by deterministic tests). */
+  async flushServerSync() {
+    while (this.pendingServerOps.size > 0) {
+      await Promise.allSettled([...this.pendingServerOps]);
+    }
+  }
+  saveLocalCache() {
+    try {
+      localStorage.setItem(this.storage, JSON.stringify(this.entries.filter((e) => Number.isFinite(e.ended)).slice(0, MONITOR_HISTORY_MAX)));
+      this.storageFailed = false;
+    } catch {
+      this.storageFailed = true;
+    }
+  }
+  serverSynced() {
+    return isUserFileStoreAvailable() && !this.serverFailed;
+  }
+  async hydrateFromServer() {
+    if (!isUserFileStoreAvailable()) return;
+    const generation2 = this.epoch;
+    try {
+      const remote2 = await readUserJsonFile(this.serverFile);
+      if (generation2 !== this.epoch) return;
+      this.serverFailed = false;
+      if (remote2 === null) {
+        if (!this.migratedToServer) {
+          this.migratedToServer = true;
+          const localEnded = sanitizeMonitorEntries(this.entries, MONITOR_HISTORY_MAX);
+          if (localEnded.length > 0) {
+            await withUserFileLock(this.serverFile, async () => {
+              const again = await readUserJsonFile(this.serverFile);
+              const remoteEnded = again === null ? [] : sanitizeMonitorEntries(again, MONITOR_HISTORY_MAX);
+              const merged = mergeMonitorEntries(localEnded, remoteEnded, MONITOR_HISTORY_MAX).filter((e) => Number.isFinite(e.ended));
+              await writeUserJsonFile(this.serverFile, { version: 1, updatedAt: Date.now(), entries: merged });
+            });
+          }
+        }
+        return;
+      }
+      this.migratedToServer = true;
+      const remoteEntries = sanitizeMonitorEntries(remote2, MONITOR_HISTORY_MAX);
+      if (generation2 !== this.epoch) return;
+      this.entries = mergeMonitorEntries(this.entries, remoteEntries, MONITOR_HISTORY_MAX);
+      this.saveLocalCache();
+      this.refresh();
+    } catch {
+      this.serverFailed = true;
+    }
+  }
+  async syncToServer() {
+    if (!isUserFileStoreAvailable()) return;
+    const generation2 = this.epoch;
+    const localEnded = sanitizeMonitorEntries(this.entries, MONITOR_HISTORY_MAX);
+    try {
+      let mergedRemote = [];
+      await withUserFileLock(this.serverFile, async () => {
+        const remoteRaw = await readUserJsonFile(this.serverFile);
+        const remoteEntries = remoteRaw === null ? [] : sanitizeMonitorEntries(remoteRaw, MONITOR_HISTORY_MAX);
+        mergedRemote = mergeMonitorEntries(localEnded, remoteEntries, MONITOR_HISTORY_MAX).filter((e) => Number.isFinite(e.ended)).slice(0, MONITOR_HISTORY_MAX);
+        await writeUserJsonFile(this.serverFile, { version: 1, updatedAt: Date.now(), entries: mergedRemote });
+      });
+      this.serverFailed = false;
+      this.migratedToServer = true;
+      if (generation2 === this.epoch && mergedRemote.length) {
+        this.entries = mergeMonitorEntries(this.entries, mergedRemote, MONITOR_HISTORY_MAX);
+        this.saveLocalCache();
+      }
+    } catch {
+      this.serverFailed = true;
+    }
+  }
   get backfill() {
     if (this.getBackfill) return this.getBackfill();
     if (this.manualBackfill !== void 0) return this.manualBackfill;
@@ -114841,11 +115047,9 @@ var MonitorCenter = class {
     return buildMonitorViewModel(this.entry, this.backfill);
   }
   save() {
-    try {
-      localStorage.setItem(this.storage, JSON.stringify(this.entries.filter((e) => e.ended).slice(0, 20)));
-      this.storageFailed = false;
-    } catch {
-      this.storageFailed = true;
+    this.saveLocalCache();
+    if (isUserFileStoreAvailable()) {
+      this.trackServerOp(this.syncToServer());
     }
   }
   get latest() {
@@ -114978,7 +115182,7 @@ var MonitorCenter = class {
     d.setAttribute("aria-label", "\u8FD0\u884C\u76D1\u63A7\u4E2D\u5FC3");
     d.innerHTML = `<style>${style}</style>
       <header><div><div class="title">${symbol("monitor")}\u8FD0\u884C\u76D1\u63A7\u4E2D\u5FC3</div>
-        <div class="small">\u5F53\u524D\u68C0\u67E5\u70B9 \xB7 \u672C\u673A\u8BB0\u5F55</div></div>
+        <div class="small" data-monitor-scope>${this.serverSynced() ? "\u5F53\u524D\u68C0\u67E5\u70B9 \xB7 \u8D26\u53F7\u540C\u6B65" : "\u5F53\u524D\u68C0\u67E5\u70B9 \xB7 \u672C\u673A\u8BB0\u5F55"}</div></div>
         <div class="ce-ws-slot"></div>
         <button class="close" data-do="close" aria-label="\u5173\u95ED\u76D1\u63A7">${symbol("close")}</button></header>
       <div class="cm-backfill-slot" hidden></div>
@@ -115014,6 +115218,9 @@ var MonitorCenter = class {
     document.body.appendChild(d);
     this.render();
     d.showModal();
+    if (isUserFileStoreAvailable()) {
+      this.trackServerOp(this.hydrateFromServer());
+    }
     this.timer = setInterval(() => {
       if (!d.isConnected) {
         this.close();
@@ -115112,6 +115319,8 @@ var MonitorCenter = class {
   render() {
     const d = this.dialog;
     if (!d) return;
+    const scopeEl = d.querySelector("[data-monitor-scope]");
+    if (scopeEl) scopeEl.textContent = this.serverSynced() ? "\u5F53\u524D\u68C0\u67E5\u70B9 \xB7 \u8D26\u53F7\u540C\u6B65" : "\u5F53\u524D\u68C0\u67E5\u70B9 \xB7 \u672C\u673A\u8BB0\u5F55";
     this.renderBackfill(d);
     const e = this.entry;
     const body2 = d.querySelector(".body");
@@ -115138,7 +115347,8 @@ var MonitorCenter = class {
     const bar = d.querySelector(".bar");
     if (!e) {
       bar.innerHTML = '<div><div class="headline ok">\u7B49\u5F85\u7B2C\u4E00\u6761\u8BB0\u5F55</div><div class="small">' + esc11(this.status()) + "</div></div>";
-      body2.innerHTML = '<div class="box"><b>\u53D1\u6D88\u606F\u540E\uFF0C\u70B9\u8FD9\u91CC\u770B\u5B9E\u65F6\u8FDB\u5EA6</b>\n\u4ECE\u8BFB\u53D6\u8F93\u5165\u5230\u4FDD\u5B58\u56DE\u590D\uFF0C\u6BCF\u4E2A\u5B9E\u9645\u6267\u884C\u7684\u6B65\u9AA4\u90FD\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002\u4E5F\u53EF\u4EE5\u5148\u5728\u300C\u4E16\u754C\u7EC7\u673A \u2192 \u8BB0\u5FC6\u534F\u4F5C\u300D\u91CC\u70B9\u300C\u4EC5\u67E5\u6570\u636E\u5E93\u300D\uFF0C\u67E5\u770B\u4E00\u6B21\u4E0D\u8C03\u7528\u6A21\u578B\u7684\u68C0\u7D22\u3002</div><div class="small">\u76D1\u63A7\u4ECE\u672C\u7248\u542F\u7528\u540E\u5F00\u59CB\u8BB0\u5F55\u3002' + (this.storageFailed ? "\u6D4F\u89C8\u5668\u6682\u65F6\u65E0\u6CD5\u4FDD\u5B58\u5386\u53F2\u3002" : "\u672C\u6D4F\u89C8\u5668\u6700\u591A\u4FDD\u7559 20 \u6B21\u8BB0\u5F55\u3002") + "</div>";
+      const hint = this.serverSynced() ? "\u5F53\u524D\u8D26\u53F7\u6700\u591A\u4FDD\u7559\u6700\u8FD1 20 \u6B21\u64CD\u4F5C\uFF08\u652F\u6301\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002" : this.storageFailed ? "\u6D4F\u89C8\u5668\u6682\u65F6\u65E0\u6CD5\u4FDD\u5B58\u5386\u53F2\u3002" : "\u672C\u6D4F\u89C8\u5668\u6700\u591A\u4FDD\u7559 20 \u6B21\u8BB0\u5F55\u3002";
+      body2.innerHTML = '<div class="box"><b>\u53D1\u6D88\u606F\u540E\uFF0C\u70B9\u8FD9\u91CC\u770B\u5B9E\u65F6\u8FDB\u5EA6</b>\n\u4ECE\u8BFB\u53D6\u8F93\u5165\u5230\u4FDD\u5B58\u56DE\u590D\uFF0C\u6BCF\u4E2A\u5B9E\u9645\u6267\u884C\u7684\u6B65\u9AA4\u90FD\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\u3002\u4E5F\u53EF\u4EE5\u5148\u5728\u300C\u4E16\u754C\u7EC7\u673A \u2192 \u8BB0\u5FC6\u534F\u4F5C\u300D\u91CC\u70B9\u300C\u4EC5\u67E5\u6570\u636E\u5E93\u300D\uFF0C\u67E5\u770B\u4E00\u6B21\u4E0D\u8C03\u7528\u6A21\u578B\u7684\u68C0\u7D22\u3002</div><div class="small">\u76D1\u63A7\u4ECE\u672C\u7248\u542F\u7528\u540E\u5F00\u59CB\u8BB0\u5F55\u3002' + hint + "</div>";
       return;
     }
     const live = pending(e), primary = live.at(-1), issues = e.steps.filter(issue).length;
@@ -115156,7 +115366,8 @@ var MonitorCenter = class {
     }
     let html = "";
     if (this.tab === 3) {
-      html = '<div class="box small">' + (this.storageFailed ? "\u5F53\u524D\u6D4F\u89C8\u5668\u5B58\u50A8\u4E0D\u53EF\u7528\uFF0C\u53EA\u80FD\u67E5\u770B\u672C\u9875\u8BB0\u5F55\u3002" : "\u6B64\u6D4F\u89C8\u5668\u4FDD\u7559\u6700\u8FD1 20 \u6B21\u64CD\u4F5C\u3002\u5207\u6362\u8BB0\u5F55\u540E\uFF0C\u5E95\u90E8\u6309\u94AE\u5BFC\u51FA\u9009\u4E2D\u7684\u64CD\u4F5C\u3002") + "</div>";
+      const histHint = this.serverSynced() ? "\u5F53\u524D\u8D26\u53F7\u6700\u591A\u4FDD\u7559\u6700\u8FD1 20 \u6B21\u64CD\u4F5C\uFF08\u652F\u6301\u8DE8\u8BBE\u5907\u540C\u6B65\uFF09\u3002\u5207\u6362\u8BB0\u5F55\u540E\uFF0C\u5E95\u90E8\u6309\u94AE\u5BFC\u51FA\u9009\u4E2D\u7684\u64CD\u4F5C\u3002" : this.storageFailed ? "\u5F53\u524D\u6D4F\u89C8\u5668\u5B58\u50A8\u4E0D\u53EF\u7528\uFF0C\u53EA\u80FD\u67E5\u770B\u672C\u9875\u8BB0\u5F55\u3002" : "\u6B64\u6D4F\u89C8\u5668\u4FDD\u7559\u6700\u8FD1 20 \u6B21\u64CD\u4F5C\u3002\u5207\u6362\u8BB0\u5F55\u540E\uFF0C\u5E95\u90E8\u6309\u94AE\u5BFC\u51FA\u9009\u4E2D\u7684\u64CD\u4F5C\u3002";
+      html = '<div class="box small">' + histHint + "</div>";
       const history2 = this.entries.map((r, i) => this.historyFilter !== "\u5168\u90E8" && historyKind(r.op) !== this.historyFilter ? "" : `<button class="history" data-history="${i}" data-entry="${esc11(r.id)}">${r.id === this.entry?.id ? '<i aria-label="\u5F53\u524D\u8BB0\u5F55"></i>' : ""}<span><b>${esc11(opName(r.op))} \xB7 ${esc11(stamp2(r.started))}</b>
         <span class="small">${r.steps.length} \u6B65 \xB7 \u7248\u672C ${esc11(r.revision)} \xB7 ${duration((r.ended ?? Date.now()) - r.started)}</span></span>
         <span class="tone" style="color:${stopped(r) ? "var(--red)" : r.steps.some(issue) ? "var(--gold)" : "var(--mint)"}">${esc11(outcome(r))} \u203A</span></button>`).join("");
@@ -140846,9 +141057,33 @@ function checkAssetProposal(info, edits) {
 }
 
 // src/hosts/sillytavern/workshop-session.ts
+var UNDO_SNAPSHOT_MAX = 2;
+function workshopUndoFileName(scope2) {
+  return assertSafeUserFileName("canon-workshop-undo-" + sha256(String(scope2 ?? "")).slice(0, 12) + ".json");
+}
+function hasIndexedDb2() {
+  return typeof indexedDB !== "undefined" && typeof indexedDB.open === "function";
+}
+function sanitizeUndoRows(raw2) {
+  const list2 = Array.isArray(raw2) ? raw2 : raw2 && typeof raw2 === "object" && Array.isArray(raw2.rows) ? raw2.rows : [];
+  const out = [];
+  for (const item3 of list2) {
+    if (!item3 || typeof item3 !== "object") continue;
+    const r = item3;
+    if (typeof r.scope === "string" && typeof r.after === "string" && r.before && typeof r.before === "object" && Array.isArray(r.texts) && Array.isArray(r.edits) && Number.isFinite(r.at)) {
+      out.push(r);
+      if (out.length >= UNDO_SNAPSHOT_MAX) break;
+    }
+  }
+  return out;
+}
 function archive(scope2) {
-  const access = (write) => new Promise((resolve, reject) => {
+  const idbAccess = (write) => new Promise((resolve, reject) => {
     const err = () => reject(Error("\u6D4F\u89C8\u5668\u65E0\u6CD5\u4FDD\u5B58\u64A4\u9500\u5FEB\u7167\uFF0C\u5DF2\u6682\u505C\u5199\u5165\u3002\u8BF7\u68C0\u67E5\u7AD9\u70B9\u5B58\u50A8\u7A7A\u95F4\u3002"));
+    if (!hasIndexedDb2()) {
+      err();
+      return;
+    }
     const open = indexedDB.open("canon-workshop-v1", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("prior");
     open.onerror = err;
@@ -140873,9 +141108,57 @@ function archive(scope2) {
       }
     };
   });
-  return { load: () => access(), put: async (rows) => {
-    await access(rows);
-  } };
+  const fileName = workshopUndoFileName(scope2);
+  return {
+    load: async () => {
+      if (!isUserFileStoreAvailable()) return idbAccess();
+      try {
+        return await withUserFileLock(fileName, async () => {
+          const raw2 = await readUserJsonFile(fileName);
+          if (raw2 === null) {
+            const legacy = hasIndexedDb2() ? sanitizeUndoRows(await idbAccess().catch(() => [])) : [];
+            if (legacy.length > 0) {
+              await writeUserJsonFile(fileName, { version: 1, scope: scope2, updatedAt: Date.now(), rows: legacy }).catch(() => void 0);
+            }
+            return legacy;
+          }
+          const rows = sanitizeUndoRows(raw2);
+          if (hasIndexedDb2()) await idbAccess(rows).catch(() => void 0);
+          return rows;
+        });
+      } catch {
+        return hasIndexedDb2() ? idbAccess().catch(() => []) : [];
+      }
+    },
+    put: async (rows) => {
+      const capped = rows.slice(0, UNDO_SNAPSHOT_MAX);
+      if (!isUserFileStoreAvailable()) {
+        await idbAccess(capped);
+        return;
+      }
+      await withUserFileLock(fileName, async () => {
+        let serverOk = false;
+        let idbOk = false;
+        try {
+          await writeUserJsonFile(fileName, { version: 1, scope: scope2, updatedAt: Date.now(), rows: capped });
+          serverOk = true;
+        } catch {
+          serverOk = false;
+        }
+        if (hasIndexedDb2()) {
+          try {
+            await idbAccess(capped);
+            idbOk = true;
+          } catch {
+            idbOk = false;
+          }
+        }
+        if (!serverOk && !idbOk) {
+          throw Error("\u65E0\u6CD5\u4FDD\u5B58\u64A4\u9500\u5FEB\u7167\uFF0C\u5DF2\u6682\u505C\u5199\u5165\u3002\u8BF7\u68C0\u67E5\u670D\u52A1\u5668\u8FDE\u63A5\u6216\u7AD9\u70B9\u5B58\u50A8\u7A7A\u95F4\u3002");
+        }
+      });
+    }
+  };
 }
 function stamp4(c, entries) {
   const { saveToken, integrity, uiPreferences, ledgerRecords, integrationCache, ...source } = c;
@@ -141110,7 +141393,7 @@ var Session = class {
         if (!(await host2.verifySaved(before, this.entries)).ok) throw Error("\u670D\u52A1\u5668\u7248\u672C\u4E0E\u9884\u89C8\u4E0D\u4E00\u81F4\uFF0C\u672A\u5199\u5165\u3002\u8BF7\u91CD\u65B0\u6253\u5F00\u5F53\u524D\u804A\u5929\u540E\u518D\u6838\u5BF9\u3002");
         const rows = await this.store.load();
         await this.store.put([{ scope: this.scope, before: deepClone(source), after: expected, texts, edits: plan3.edits, at: Date.now() }, ...rows.slice(0, 1)]);
-        rec?.add("work_backup", "ok", "\u5DF2\u4FDD\u5B58\u672C\u5730\u64A4\u9500\u526F\u672C");
+        rec?.add("work_backup", "ok", isUserFileStoreAvailable() ? "\u5DF2\u4FDD\u5B58\u8D26\u53F7\u64A4\u9500\u526F\u672C" : "\u5DF2\u4FDD\u5B58\u672C\u5730\u64A4\u9500\u526F\u672C");
         signal.throwIfAborted();
         this.verify(true);
         if (source.saveToken !== before) throw Error("\u5B58\u6863\u5728\u51C6\u5907\u671F\u95F4\u53D1\u751F\u53D8\u5316");
@@ -142687,6 +142970,16 @@ function renderAssets(root, draft, view, undo, stage, ask, back, opts) {
 }
 
 // src/hosts/sillytavern/workshop-history.ts
+var NotebookConflictError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "NotebookConflictError";
+  }
+};
+var CONFLICT_MESSAGE = "\u6B64\u804A\u5929\u7684\u5DE5\u4F5C\u53F0\u5386\u53F2\u5DF2\u5728\u5176\u4ED6\u9875\u9762\u66F4\u65B0\u3002\u8BF7\u5148\u590D\u5236\u672C\u9875\u672A\u4FDD\u5B58\u7684\u5185\u5BB9\uFF0C\u518D\u91CD\u65B0\u6253\u5F00\u3002";
+function workshopThreadsFileName(scope2) {
+  return assertSafeUserFileName("canon-workshop-threads-" + sha256(String(scope2 ?? "")).slice(0, 12) + ".json");
+}
 function addThread(book) {
   const thread = { id: newId("thread"), updated: Date.now(), lines: [] };
   book.threads.unshift(thread);
@@ -142708,9 +143001,41 @@ function restorable(thread, id2, sheets) {
   const p = thread.pending;
   return !p || p.base === proposalBase(id2, sheets, p.edits);
 }
-function notebook(scope2, write) {
+function hasIndexedDb3() {
+  return typeof indexedDB !== "undefined" && typeof indexedDB.open === "function";
+}
+function sanitizeNotebook(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return null;
+  const candidate2 = "book" in raw2 ? raw2.book : raw2;
+  if (!candidate2 || typeof candidate2 !== "object") return null;
+  if (typeof candidate2.active !== "string" || typeof candidate2.serial !== "number" || !Number.isFinite(candidate2.serial) || !Array.isArray(candidate2.threads) || candidate2.threads.length === 0) {
+    return null;
+  }
+  const threads = [];
+  for (const t2 of candidate2.threads) {
+    if (!t2 || typeof t2 !== "object" || typeof t2.id !== "string" || !Array.isArray(t2.lines)) continue;
+    threads.push({
+      id: t2.id,
+      updated: typeof t2.updated === "number" && Number.isFinite(t2.updated) ? t2.updated : 0,
+      lines: t2.lines,
+      ...t2.pending ? { pending: t2.pending } : {}
+    });
+  }
+  if (!threads.length) return null;
+  const active3 = threads.some((t2) => t2.id === candidate2.active) ? candidate2.active : threads[0].id;
+  return { active: active3, serial: candidate2.serial, threads };
+}
+function hasNotebookContent(book) {
+  if (!book) return false;
+  if (book.serial > 0) return true;
+  return book.threads.some((t2) => (t2.lines?.length ?? 0) > 0 || Boolean(t2.pending));
+}
+function idbNotebook(scope2, write) {
   return new Promise((resolve, reject) => {
-    if (!scope2) throw Error("\u65E0\u6CD5\u8BC6\u522B\u5F53\u524D\u804A\u5929\uFF0C\u672A\u8BFB\u5199\u5386\u53F2\u3002");
+    if (!hasIndexedDb3()) {
+      reject(Error("\u6D4F\u89C8\u5668\u65E0\u6CD5\u4FDD\u5B58\u4F1A\u8BDD\u3002\u8BF7\u68C0\u67E5\u7AD9\u70B9\u5B58\u50A8\u7A7A\u95F4\u3002"));
+      return;
+    }
     let msg = "\u6D4F\u89C8\u5668\u65E0\u6CD5\u4FDD\u5B58\u4F1A\u8BDD\u3002\u8BF7\u68C0\u67E5\u7AD9\u70B9\u5B58\u50A8\u7A7A\u95F4\u3002";
     const fail2 = () => reject(Error(msg));
     const req = indexedDB.open("canon-workshop-threads", 1);
@@ -142746,7 +143071,7 @@ function notebook(scope2, write) {
             return;
           }
           if (saved.serial !== write.serial) {
-            msg = "\u6B64\u804A\u5929\u7684\u5DE5\u4F5C\u53F0\u5386\u53F2\u5DF2\u5728\u5176\u4ED6\u9875\u9762\u66F4\u65B0\u3002\u8BF7\u5148\u590D\u5236\u672C\u9875\u672A\u4FDD\u5B58\u7684\u5185\u5BB9\uFF0C\u518D\u91CD\u65B0\u6253\u5F00\u3002";
+            msg = CONFLICT_MESSAGE;
             tx.abort();
             return;
           }
@@ -142759,6 +143084,83 @@ function notebook(scope2, write) {
       }
     };
   });
+}
+function mirrorNotebookToIdb(scope2, book) {
+  if (!hasIndexedDb3()) return Promise.resolve();
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open("canon-workshop-threads", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("books");
+      req.onerror = () => resolve();
+      req.onblocked = () => resolve();
+      req.onsuccess = () => {
+        const db = req.result;
+        try {
+          const tx = db.transaction("books", "readwrite");
+          tx.objectStore("books").put(book, scope2);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onabort = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            resolve();
+          };
+        } catch {
+          try {
+            db.close();
+          } catch {
+          }
+          resolve();
+        }
+      };
+    } catch {
+      resolve();
+    }
+  });
+}
+async function notebook(scope2, write) {
+  if (!scope2) throw Error("\u65E0\u6CD5\u8BC6\u522B\u5F53\u524D\u804A\u5929\uFF0C\u672A\u8BFB\u5199\u5386\u53F2\u3002");
+  if (!isUserFileStoreAvailable()) {
+    return idbNotebook(scope2, write);
+  }
+  const fileName = workshopThreadsFileName(scope2);
+  try {
+    return await withUserFileLock(fileName, async () => {
+      const remoteRaw = await readUserJsonFile(fileName);
+      const remoteBook = remoteRaw !== null ? sanitizeNotebook(remoteRaw) : null;
+      let legacyBook = null;
+      if (remoteRaw === null && hasIndexedDb3()) {
+        const localOld = await idbNotebook(scope2).catch(() => null);
+        if (hasNotebookContent(localOld)) {
+          legacyBook = localOld;
+          if (!write) {
+            await writeUserJsonFile(fileName, { version: 1, scope: scope2, updatedAt: Date.now(), book: legacyBook }).catch(() => void 0);
+          }
+        }
+      }
+      const saved = remoteBook ?? legacyBook ?? emptyBook();
+      if (!write) {
+        await mirrorNotebookToIdb(scope2, saved);
+        return saved;
+      }
+      if (saved.serial !== write.serial) {
+        throw new NotebookConflictError(CONFLICT_MESSAGE);
+      }
+      const next = { ...write, serial: write.serial + 1 };
+      await writeUserJsonFile(fileName, { version: 1, scope: scope2, updatedAt: Date.now(), book: next });
+      await mirrorNotebookToIdb(scope2, next);
+      return next;
+    });
+  } catch (err) {
+    if (err instanceof NotebookConflictError) throw err;
+    if (hasIndexedDb3()) return idbNotebook(scope2, write);
+    throw err;
+  }
 }
 function remember2(thread, line2) {
   thread.updated = Date.now();
@@ -145819,8 +146221,9 @@ function openWorkshop(host2, engine2, global, startAssets = false, target, openG
     const sqlCard = pendingSqlPack || pendingSqlSaveText ? `<div class="tile"><b class="accent">SQL \u8D44\u6599\u5E93\u5FEB\u6377\u540C\u6B65</b><div class="row" style="margin-top:8px">${pendingSqlSaveText ? button2("sqlSave", "\u4FDD\u5B58\u5DF2\u786E\u8BA4\u8D44\u6599\u5230 SQL \u6570\u636E\u5E93", "go") : ""}${pendingSqlPack && opts?.onSyncPack ? button2("sqlApply", "\u5907\u4EFD\u5E76\u540C\u6B65 SQL \u8D44\u6599\u5E93\u5230\u672C\u5C40", "go") : ""}</div></div>` : "";
     const sqlDowngradeCard = pendingSqlDowngrade ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">\u68C0\u6D4B\u5230 PostgreSQL \u8D44\u6599\u5E93\u8986\u76D6\u964D\u7EA7\uFF0C\u9700\u8981\u4E8C\u6B21\u786E\u8BA4</b><div class="chattext">${esc25(pendingSqlDowngrade.message || "\u5F85\u4FDD\u5B58\u7684\u8D44\u6599\u5305\u5C11\u4E8E\u6216\u65E9\u4E8E PostgreSQL \u5F53\u524D\u7248\u672C\uFF0C\u670D\u52A1\u7AEF\u5DF2\u62E6\u622A\u9ED8\u8BA4\u8986\u76D6\u3002")}<br>\u5F53\u524D\u5E93\u4E2D\uFF1A${esc25(formatAtlasCounts(pendingSqlDowngrade.current))}<br>\u672C\u6B21\u5199\u5165\uFF1A${esc25(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button2("sqlForceSave", "\u786E\u8BA4\u5F3A\u5236\u8986\u76D6 SQL \u8D44\u6599\u5E93", "warm")}${button2("sqlCancelDowngrade", "\u53D6\u6D88\u8986\u76D6")}</div></div>` : "";
     const errCard = renderThreadErrorCard();
-    thread.innerHTML = `<div class="title">AI \u52A9\u624B <span class="quiet">\u5F53\u524D\u5BF9\u8BDD \xB7 \u672C\u673A\u5386\u53F2</span></div>` + sqlCard + sqlDowngradeCard + (lines2.length || errCard || sqlDowngradeCard ? "" : `<div class="tile"><b class="accent">\u60F3\u6838\u5BF9\u54EA\u6BB5\u5267\u60C5\uFF1F</b><div class="chattext">\u53EF\u4EE5\u76F4\u63A5\u63D0\u95EE\uFF0C\u4E5F\u53EF\u4EE5\u4ECE\u8D44\u6599\u5E93\u9009\u4E2D\u697C\u5C42\u3001\u4EBA\u7269\u6216\u4E8B\u4EF6\u3002\u6211\u4F1A\u5148\u67E5\u4F9D\u636E\uFF0C\u518D\u628A\u5EFA\u8BAE\u653E\u5230\u5F85\u786E\u8BA4\u533A\u3002</div>
-       <p class="quiet">\u6309\u9700\u53D1\u9001\u95EE\u9898\u548C\u8D44\u6599\u7247\u6BB5\uFF0C\u53EF\u80FD\u5305\u542B\u5267\u900F\u548C\u79C1\u5BC6\u8BB0\u5FC6\uFF0C\u6309\u5B9E\u9645\u8BF7\u6C42\u8BA1\u8D39\u3002\u95EE\u7B54\u548C\u63D0\u6848\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668\u3002\u5207\u6362\u6A21\u578B\u4F1A\u5E26\u4E0A\u6700\u8FD1\u95EE\u7B54\uFF0C\u53E6\u8D77\u8BDD\u9898\u53EF\u70B9\u300C\u65B0\u5EFA\u300D\u3002\u5199\u5165\u524D\u7531\u4F60\u786E\u8BA4\u3002</p>
+    const synced = isUserFileStoreAvailable();
+    thread.innerHTML = `<div class="title">AI \u52A9\u624B <span class="quiet">${synced ? "\u5F53\u524D\u5BF9\u8BDD \xB7 \u8D26\u53F7\u540C\u6B65" : "\u5F53\u524D\u5BF9\u8BDD \xB7 \u672C\u673A\u5386\u53F2"}</span></div>` + sqlCard + sqlDowngradeCard + (lines2.length || errCard || sqlDowngradeCard ? "" : `<div class="tile"><b class="accent">\u60F3\u6838\u5BF9\u54EA\u6BB5\u5267\u60C5\uFF1F</b><div class="chattext">\u53EF\u4EE5\u76F4\u63A5\u63D0\u95EE\uFF0C\u4E5F\u53EF\u4EE5\u4ECE\u8D44\u6599\u5E93\u9009\u4E2D\u697C\u5C42\u3001\u4EBA\u7269\u6216\u4E8B\u4EF6\u3002\u6211\u4F1A\u5148\u67E5\u4F9D\u636E\uFF0C\u518D\u628A\u5EFA\u8BAE\u653E\u5230\u5F85\u786E\u8BA4\u533A\u3002</div>
+       <p class="quiet">\u6309\u9700\u53D1\u9001\u95EE\u9898\u548C\u8D44\u6599\u7247\u6BB5\uFF0C\u53EF\u80FD\u5305\u542B\u5267\u900F\u548C\u79C1\u5BC6\u8BB0\u5FC6\uFF0C\u6309\u5B9E\u9645\u8BF7\u6C42\u8BA1\u8D39\u3002${synced ? "\u95EE\u7B54\u548C\u63D0\u6848\u540C\u6B65\u4FDD\u5B58\u5728\u5F53\u524D\u8D26\u53F7\u76EE\u5F55\u3002" : "\u95EE\u7B54\u548C\u63D0\u6848\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668\u3002"}\u5207\u6362\u6A21\u578B\u4F1A\u5E26\u4E0A\u6700\u8FD1\u95EE\u7B54\uFF0C\u53E6\u8D77\u8BDD\u9898\u53EF\u70B9\u300C\u65B0\u5EFA\u300D\u3002\u5199\u5165\u524D\u7531\u4F60\u786E\u8BA4\u3002</p>
        ${examples.map((s, i) => button2("example", s, "choice", String(i))).join("")}</div>`) + lines2.map((l) => `<div class="tile ${l.who === "\u4F60" ? "user" : ""}"><b class="accent">${esc25(l.who)}</b><div class="chattext">${esc25(l.body)}</div>
         ${l.status ? '<p class="quiet">' + esc25(l.status) + "</p>" : ""}
         ${l.sources?.length ? '<div class="quiet">\u672C\u6B21\u67E5\u9605</div><div class="row">' + l.sources.map(link).join("") + "</div>" : ""}</div>`).join("") + errCard;

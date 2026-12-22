@@ -8,14 +8,66 @@ import { clean, report, type Recording } from './monitor-model';
 import { library, applyDraft, localOptions, type Edit, type Draft, type PromptPatch } from './workshop-data';
 import { consult } from './workshop-ai';
 import {assetInquiry,checkAssetProposal,proposedReceipts} from './workshop-assets';
+import {
+  assertSafeUserFileName,
+  isUserFileStoreAvailable,
+  readUserJsonFile,
+  withUserFileLock,
+  writeUserJsonFile,
+} from './user-file-store';
 
 type World=NonNullable<CanonEngine['current']>;
 export type Preview={data:CampaignData;entries:SourceEntry[];world:World;summary:string;changes:string[];edits:Edit[];undo:boolean;promptPatch?:PromptPatch};
 type Saved={scope:string;before:CampaignData;after:string;texts:SourceEntry[];edits:Edit[];at:number};
 export interface Archive {load:()=>Promise<Saved[]>; put:(rows:Saved[])=>Promise<void>}
+
+interface ServerUndoFile {
+  version?: number;
+  scope?: string;
+  updatedAt?: number;
+  rows?: Saved[];
+}
+
+const UNDO_SNAPSHOT_MAX = 2;
+
+/** Deterministic single-segment server filename for a workshop undo snapshot scope under `user/files/`. */
+export function workshopUndoFileName(scope: string): string {
+  return assertSafeUserFileName('canon-workshop-undo-' + sha256(String(scope ?? '')).slice(0, 12) + '.json');
+}
+
+function hasIndexedDb(): boolean {
+  return typeof indexedDB !== 'undefined' && typeof indexedDB.open === 'function';
+}
+
+function sanitizeUndoRows(raw: unknown): Saved[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as ServerUndoFile).rows)
+      ? ((raw as ServerUndoFile).rows as unknown[])
+      : [];
+  const out: Saved[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Saved;
+    if (
+      typeof r.scope === 'string'
+      && typeof r.after === 'string'
+      && r.before && typeof r.before === 'object'
+      && Array.isArray(r.texts)
+      && Array.isArray(r.edits)
+      && Number.isFinite(r.at)
+    ) {
+      out.push(r);
+      if (out.length >= UNDO_SNAPSHOT_MAX) break;
+    }
+  }
+  return out;
+}
+
 export function archive(scope:string):Archive{
-  const access=(write?:Saved[])=>new Promise<Saved[]>((resolve,reject)=>{
+  const idbAccess=(write?:Saved[])=>new Promise<Saved[]>((resolve,reject)=>{
     const err=()=>reject(Error('浏览器无法保存撤销快照，已暂停写入。请检查站点存储空间。'));
+    if(!hasIndexedDb()){err();return;}
     const open=indexedDB.open('canon-workshop-v1',1);
     open.onupgradeneeded=()=>open.result.createObjectStore('prior');
     open.onerror=err;open.onblocked=err;
@@ -30,7 +82,53 @@ export function archive(scope:string):Archive{
       }catch{db.close();err();}
     };
   });
-  return {load:()=>access(),put:async rows=>{await access(rows);}};
+  const fileName=workshopUndoFileName(scope);
+  return {
+    load:async()=>{
+      if(!isUserFileStoreAvailable())return idbAccess();
+      try{
+        return await withUserFileLock(fileName,async()=>{
+          const raw=await readUserJsonFile<ServerUndoFile|Saved[]>(fileName);
+          if(raw===null){
+            const legacy=hasIndexedDb()?sanitizeUndoRows(await idbAccess().catch(()=>[])):[];
+            if(legacy.length>0){
+              await writeUserJsonFile(fileName,{version:1,scope,updatedAt:Date.now(),rows:legacy}).catch(()=>undefined);
+            }
+            return legacy;
+          }
+          const rows=sanitizeUndoRows(raw);
+          if(hasIndexedDb())await idbAccess(rows).catch(()=>undefined);
+          return rows;
+        });
+      }catch{
+        return hasIndexedDb()?idbAccess().catch(()=>[]):[];
+      }
+    },
+    put:async rows=>{
+      const capped=rows.slice(0,UNDO_SNAPSHOT_MAX);
+      if(!isUserFileStoreAvailable()){
+        await idbAccess(capped);
+        return;
+      }
+      await withUserFileLock(fileName,async()=>{
+        let serverOk=false;
+        let idbOk=false;
+        try{
+          await writeUserJsonFile(fileName,{version:1,scope,updatedAt:Date.now(),rows:capped});
+          serverOk=true;
+        }catch{serverOk=false;}
+        if(hasIndexedDb()){
+          try{
+            await idbAccess(capped);
+            idbOk=true;
+          }catch{idbOk=false;}
+        }
+        if(!serverOk&&!idbOk){
+          throw Error('无法保存撤销快照，已暂停写入。请检查服务器连接或站点存储空间。');
+        }
+      });
+    },
+  };
 }
 
 // Ignore rotating save tokens and presentation state. All edited source data and selected variants participate.
@@ -251,7 +349,7 @@ export class Session{
         if(!(await host.verifySaved(before,this.entries)).ok)throw Error('服务器版本与预览不一致，未写入。请重新打开当前聊天后再核对。');
         const rows=await this.store.load();
         await this.store.put([{scope:this.scope,before:deepClone(source),after:expected,texts,edits:plan.edits,at:Date.now()},...rows.slice(0,1)]);
-        rec?.add('work_backup','ok','已保存本地撤销副本');
+        rec?.add('work_backup','ok',isUserFileStoreAvailable()?'已保存账号撤销副本':'已保存本地撤销副本');
         signal.throwIfAborted();
         this.verify(true);
         if(source.saveToken!==before)throw Error('存档在准备期间发生变化');

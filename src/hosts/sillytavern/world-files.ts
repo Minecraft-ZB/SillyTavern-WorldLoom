@@ -1,7 +1,30 @@
 import {sha256} from '../../core';
 import {ctx} from './st';
+import {
+  deleteUserFile,
+  isUserFileStoreAvailable,
+  readUserJsonFile,
+  withUserFileLock,
+  writeUserJsonFile,
+} from './user-file-store';
 import type {Draft} from './world-draft';
 import type {TimeCheck} from './world-time';
+
+interface ServerWorldDraftFile {
+  version?: number;
+  owner?: string;
+  updatedAt?: number;
+  draft?: Draft;
+}
+
+/** Account-scoped server filename for unpublished World Studio drafts under `user/files/`. */
+export function worldStudioDraftFileName(): string {
+  return 'canon-world-studio-draft-v1.json';
+}
+
+function hasIndexedDb(): boolean {
+  return typeof indexedDB !== 'undefined' && typeof indexedDB.open === 'function';
+}
 
 export async function readSource(file:File){
   if(file.size>32*1024*1024)throw Error('单份文件上限 32 MB，请拆分后导入。');
@@ -47,8 +70,72 @@ export function localRecord<T>(owner:string,key:string,action:'read'|'write'|'de
     };
   });
 }
-export function draftFile(owner:string,action:'read'|'write'|'delete',draft?:Draft){
-  return localRecord<Draft>(owner,owner,action,draft);
+export async function draftFile(owner:string,action:'read'|'write'|'delete',draft?:Draft):Promise<Draft|undefined>{
+  if(!owner||owner!==account())throw Error('无法确认当前酒馆账户，请导出历史包到文件。');
+  if(!isUserFileStoreAvailable()){
+    return localRecord<Draft>(owner,owner,action,draft);
+  }
+  const fileName=worldStudioDraftFileName();
+  return withUserFileLock(fileName,async()=>{
+    if(action==='read'){
+      try{
+        const raw=await readUserJsonFile<ServerWorldDraftFile|Draft>(fileName);
+        if(raw===null){
+          const legacy=hasIndexedDb()?await localRecord<Draft>(owner,owner,'read').catch(()=>undefined):undefined;
+          if(legacy){
+            await writeUserJsonFile(fileName,{version:1,owner,updatedAt:Date.now(),draft:legacy}).catch(()=>undefined);
+          }
+          return legacy;
+        }
+        let found:Draft|undefined;
+        if(raw&&typeof raw==='object'&&'draft' in raw){
+          const env=raw as ServerWorldDraftFile;
+          if(typeof env.owner==='string'&&env.owner&&env.owner!==owner){
+            return undefined;
+          }
+          found=env.draft;
+        }else if(raw&&typeof raw==='object'){
+          found=raw as Draft;
+        }
+        if(found&&hasIndexedDb()){
+          await localRecord<Draft>(owner,owner,'write',found).catch(()=>undefined);
+        }
+        return found;
+      }catch{
+        return hasIndexedDb()?localRecord<Draft>(owner,owner,'read'):undefined;
+      }
+    }
+    if(action==='write'){
+      let serverOk=false;
+      let idbOk=false;
+      try{
+        await writeUserJsonFile(fileName,{version:1,owner,updatedAt:Date.now(),draft});
+        serverOk=true;
+      }catch{serverOk=false;}
+      if(hasIndexedDb()){
+        try{
+          await localRecord<Draft>(owner,owner,'write',draft);
+          idbOk=true;
+        }catch{idbOk=false;}
+      }
+      if(!serverOk&&!idbOk){
+        throw Error('未能保存草稿，请检查服务器连接或浏览器存储空间。');
+      }
+      return undefined;
+    }
+    // action === 'delete': delete server draft AND clear local IDB cache so stale local cache never resurrects it.
+    let serverErr:unknown=null;
+    try{
+      await deleteUserFile(fileName);
+    }catch(e){serverErr=e;}
+    if(hasIndexedDb()){
+      await localRecord<Draft>(owner,owner,'delete').catch(()=>undefined);
+    }
+    if(serverErr&&!hasIndexedDb()){
+      throw serverErr;
+    }
+    return undefined;
+  });
 }
 // A re-opened library pack or download recovers only this account's private flags.
 // Byte-for-byte keying prevents matching a different revision by id or title.

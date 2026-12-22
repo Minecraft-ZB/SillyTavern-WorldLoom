@@ -11,6 +11,7 @@ import {assetStyle} from './asset-style';
 import {renderAssets,type AssetView} from './asset-ui';
 import {assetWish,proposedReceipts} from './workshop-assets';
 import {addThread,currentThread,emptyBook,notebook,proposalBase,remember,restorable} from './workshop-history';
+import {isUserFileStoreAvailable} from './user-file-store';
 import {clean} from './monitor-model';
 import {modelChoices,preferences,type ModelChoice} from './workshop-model';
 import {storyForRetainedReview} from './story';
@@ -493,9 +494,10 @@ export function openWorkshop(host:StHost,engine:CanonEngine,global:()=>Partial<E
       ? `<div class="tile" data-sql-downgrade role="alert"><b class="accent">检测到 PostgreSQL 资料库覆盖降级，需要二次确认</b><div class="chattext">${esc(pendingSqlDowngrade.message||'待保存的资料包少于或早于 PostgreSQL 当前版本，服务端已拦截默认覆盖。')}<br>当前库中：${esc(formatAtlasCounts(pendingSqlDowngrade.current))}<br>本次写入：${esc(formatAtlasCounts(pendingSqlDowngrade.incoming))}</div><div class="row" style="margin-top:8px">${button('sqlForceSave','确认强制覆盖 SQL 资料库','warm')}${button('sqlCancelDowngrade','取消覆盖')}</div></div>`
       : '';
     const errCard=renderThreadErrorCard();
-    thread.innerHTML=`<div class="title">AI 助手 <span class="quiet">当前对话 · 本机历史</span></div>`+sqlCard+sqlDowngradeCard+
+    const synced=isUserFileStoreAvailable();
+    thread.innerHTML=`<div class="title">AI 助手 <span class="quiet">${synced?'当前对话 · 账号同步':'当前对话 · 本机历史'}</span></div>`+sqlCard+sqlDowngradeCard+
       (lines.length||errCard||sqlDowngradeCard?'':`<div class="tile"><b class="accent">想核对哪段剧情？</b><div class="chattext">可以直接提问，也可以从资料库选中楼层、人物或事件。我会先查依据，再把建议放到待确认区。</div>
-       <p class="quiet">按需发送问题和资料片段，可能包含剧透和私密记忆，按实际请求计费。问答和提案保存在此浏览器。切换模型会带上最近问答，另起话题可点「新建」。写入前由你确认。</p>
+       <p class="quiet">按需发送问题和资料片段，可能包含剧透和私密记忆，按实际请求计费。${synced?'问答和提案同步保存在当前账号目录。':'问答和提案保存在此浏览器。'}切换模型会带上最近问答，另起话题可点「新建」。写入前由你确认。</p>
        ${examples.map((s,i)=>button('example',s,'choice',String(i))).join('')}</div>`)+
       lines.map(l=>`<div class="tile ${l.who==='你'?'user':''}"><b class="accent">${esc(l.who)}</b><div class="chattext">${esc(l.body)}</div>
         ${l.status?'<p class="quiet">'+esc(l.status)+'</p>':''}

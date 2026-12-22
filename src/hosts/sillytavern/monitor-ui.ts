@@ -1,9 +1,103 @@
 import {panelStore} from './panel-preferences';
-import { subscribeBackfillProgress, type BackfillProgress, type MonitorStart } from '../../core';
+import { sha256, subscribeBackfillProgress, type BackfillProgress, type MonitorStart } from '../../core';
 import { Recording, progressRows, historyKind, generationStage, buildBackfillBanner, buildMonitorViewModel, liveBackfillProgress, type BackfillBannerView, type MonitorViewModel, type ProgressOrder, type Entry, type Step, label, states, report, duration, firstIssue, issue, reasonHelp, humanizeDetail, isTagOrThinkingIssue, describeCall, stopped, outcome, opName, amount, money, caption } from './monitor-model';
 import {symbol} from './symbol';
 import {mountWorkspaceNav} from './workspace-nav';
 import { style } from './monitor-style';
+import {
+  assertSafeUserFileName,
+  isUserFileStoreAvailable,
+  readUserJsonFile,
+  withUserFileLock,
+  writeUserJsonFile,
+} from './user-file-store';
+
+const MONITOR_HISTORY_MAX = 20;
+
+interface ServerMonitorHistoryFile {
+  version?: number;
+  updatedAt?: number;
+  entries?: unknown;
+}
+
+/** Deterministic single-segment server filename for a monitor scope under `user/files/`. */
+export function monitorHistoryFileName(scope: string): string {
+  return assertSafeUserFileName('canon-monitor-v2-' + sha256(String(scope ?? '')).slice(0, 12) + '.json');
+}
+
+function isValidEndedMonitorEntry(raw: unknown): raw is Entry {
+  if (!raw || typeof raw !== 'object') return false;
+  const e = raw as Entry;
+  return (
+    Number.isFinite(e.ended)
+    && Number.isFinite(e.started)
+    && typeof e.id === 'string'
+    && e.id.length > 0
+    && Array.isArray(e.notes)
+    && Array.isArray(e.calls)
+    && Array.isArray(e.steps)
+    && e.steps.every(
+      (s) =>
+        s
+        && typeof s.key === 'string'
+        && Object.hasOwn(states, s.state)
+        && [s.at, s.attempt, s.budget].every((x) => x == null || Number.isFinite(x)),
+    )
+    && e.calls.every(
+      (c) => c && typeof c.key === 'string' && Number.isFinite(c.at) && (c.usd == null || Number.isFinite(c.usd)),
+    )
+  );
+}
+
+function pickBetterMonitorEntry(cur: Entry, inc: Entry): Entry {
+  if (!cur.ended && inc.ended) return cur;
+  if (cur.ended && !inc.ended) return inc;
+  const curEnd = cur.ended ?? cur.started;
+  const incEnd = inc.ended ?? inc.started;
+  if (incEnd !== curEnd) return incEnd > curEnd ? inc : cur;
+  if (inc.steps.length !== cur.steps.length) return inc.steps.length > cur.steps.length ? inc : cur;
+  if (inc.calls.length !== cur.calls.length) return inc.calls.length > cur.calls.length ? inc : cur;
+  return cur;
+}
+
+/** Validate and bound persisted (ended) monitor diagnostic entries (max 20 by default). */
+export function sanitizeMonitorEntries(raw: unknown, max = MONITOR_HISTORY_MAX): Entry[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as ServerMonitorHistoryFile).entries)
+      ? ((raw as ServerMonitorHistoryFile).entries as unknown[])
+      : [];
+  const byId = new Map<string, Entry>();
+  for (const item of list) {
+    if (!isValidEndedMonitorEntry(item)) continue;
+    const prev = byId.get(item.id);
+    byId.set(item.id, prev ? pickBetterMonitorEntry(prev, item) : item);
+  }
+  return [...byId.values()].slice(0, Math.max(1, Math.floor(max)));
+}
+
+/**
+ * Deduplicate and merge two monitor entry lists by `entry.id`.
+ * Keeps in-progress entries first, then ended entries ordered by `started` descending (preserving
+ * primary order on equal timestamps), capped at `max` (default 20).
+ */
+export function mergeMonitorEntries(
+  primary: readonly Entry[],
+  secondary: readonly Entry[],
+  max = MONITOR_HISTORY_MAX,
+): Entry[] {
+  const byId = new Map<string, Entry>();
+  const absorb = (e: Entry) => {
+    if (!e || typeof e.id !== 'string' || !e.id) return;
+    const prev = byId.get(e.id);
+    byId.set(e.id, prev ? pickBetterMonitorEntry(prev, e) : e);
+  };
+  for (const e of primary) absorb(e);
+  for (const e of secondary) absorb(e);
+  return [...byId.values()]
+    .sort((a, b) => Number(Boolean(a.ended)) - Number(Boolean(b.ended)) || (b.started - a.started))
+    .slice(0, Math.max(1, Math.floor(max)));
+}
 
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const stamp=(ms:number)=>new Date(ms).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
@@ -50,7 +144,11 @@ function download(e:Entry){
 export class MonitorCenter {
   private entries:Entry[]=[];
   private storage:string;
+  private serverFile:string;
   private storageFailed=false;
+  private serverFailed=false;
+  private migratedToServer=false;
+  private pendingServerOps=new Set<Promise<void>>();
   private dialog?:HTMLDialogElement;
   private tab=0;
   private selected?:string;
@@ -71,16 +169,92 @@ export class MonitorCenter {
     const order=this.prefs.read()?.order;
     if(order==='start'||order==='duration')this.order=order;
     this.storage='canon-monitor.v2.'+scope;
+    this.serverFile=monitorHistoryFileName(scope);
     try{
       const raw=JSON.parse(localStorage.getItem(this.storage)||'[]');
-      if(Array.isArray(raw))this.entries=raw.filter((e:Entry)=>e&&Number.isFinite(e.ended)&&Number.isFinite(e.started)&&
-        typeof e.id==='string'&&Array.isArray(e.notes)&&Array.isArray(e.calls)&&Array.isArray(e.steps)&&
-        e.steps.every(s=>s&&typeof s.key==='string'&&Object.hasOwn(states,s.state)&&[s.at,s.attempt,s.budget].every(x=>x==null||Number.isFinite(x)))&&
-        e.calls.every(c=>c&&typeof c.key==='string'&&Number.isFinite(c.at)&&(c.usd==null||Number.isFinite(c.usd)))).slice(0,20);
+      this.entries=sanitizeMonitorEntries(raw,MONITOR_HISTORY_MAX);
     }catch{this.storageFailed=true;}
     this.unsubBackfill=subscribeBackfillProgress(()=>{
       if(!this.getBackfill&&this.manualBackfill===undefined)this.refresh();
     });
+    if(isUserFileStoreAvailable()){
+      this.trackServerOp(this.hydrateFromServer());
+    }
+  }
+  private trackServerOp(p:Promise<void>){
+    this.pendingServerOps.add(p);
+    void p.finally(()=>{this.pendingServerOps.delete(p);});
+  }
+  /** Wait for any in-flight server hydration/sync operations to settle (used by deterministic tests). */
+  async flushServerSync():Promise<void>{
+    while(this.pendingServerOps.size>0){
+      await Promise.allSettled([...this.pendingServerOps]);
+    }
+  }
+  private saveLocalCache(){
+    try{
+      localStorage.setItem(this.storage,JSON.stringify(this.entries.filter(e=>Number.isFinite(e.ended)).slice(0,MONITOR_HISTORY_MAX)));
+      this.storageFailed=false;
+    }catch{this.storageFailed=true;}
+  }
+  private serverSynced(){
+    return isUserFileStoreAvailable()&&!this.serverFailed;
+  }
+  async hydrateFromServer():Promise<void>{
+    if(!isUserFileStoreAvailable())return;
+    const generation=this.epoch;
+    try{
+      const remote=await readUserJsonFile<ServerMonitorHistoryFile|Entry[]>(this.serverFile);
+      if(generation!==this.epoch)return;
+      this.serverFailed=false;
+      if(remote===null){
+        if(!this.migratedToServer){
+          this.migratedToServer=true;
+          const localEnded=sanitizeMonitorEntries(this.entries,MONITOR_HISTORY_MAX);
+          if(localEnded.length>0){
+            await withUserFileLock(this.serverFile,async()=>{
+              const again=await readUserJsonFile<ServerMonitorHistoryFile|Entry[]>(this.serverFile);
+              const remoteEnded=again===null?[]:sanitizeMonitorEntries(again,MONITOR_HISTORY_MAX);
+              const merged=mergeMonitorEntries(localEnded,remoteEnded,MONITOR_HISTORY_MAX).filter(e=>Number.isFinite(e.ended));
+              await writeUserJsonFile(this.serverFile,{version:1,updatedAt:Date.now(),entries:merged});
+            });
+          }
+        }
+        return;
+      }
+      this.migratedToServer=true;
+      const remoteEntries=sanitizeMonitorEntries(remote,MONITOR_HISTORY_MAX);
+      if(generation!==this.epoch)return;
+      this.entries=mergeMonitorEntries(this.entries,remoteEntries,MONITOR_HISTORY_MAX);
+      this.saveLocalCache();
+      this.refresh();
+    }catch{
+      this.serverFailed=true;
+    }
+  }
+  private async syncToServer():Promise<void>{
+    if(!isUserFileStoreAvailable())return;
+    const generation=this.epoch;
+    const localEnded=sanitizeMonitorEntries(this.entries,MONITOR_HISTORY_MAX);
+    try{
+      let mergedRemote:Entry[]=[];
+      await withUserFileLock(this.serverFile,async()=>{
+        const remoteRaw=await readUserJsonFile<ServerMonitorHistoryFile|Entry[]>(this.serverFile);
+        const remoteEntries=remoteRaw===null?[]:sanitizeMonitorEntries(remoteRaw,MONITOR_HISTORY_MAX);
+        mergedRemote=mergeMonitorEntries(localEnded,remoteEntries,MONITOR_HISTORY_MAX)
+          .filter(e=>Number.isFinite(e.ended))
+          .slice(0,MONITOR_HISTORY_MAX);
+        await writeUserJsonFile(this.serverFile,{version:1,updatedAt:Date.now(),entries:mergedRemote});
+      });
+      this.serverFailed=false;
+      this.migratedToServer=true;
+      if(generation===this.epoch&&mergedRemote.length){
+        this.entries=mergeMonitorEntries(this.entries,mergedRemote,MONITOR_HISTORY_MAX);
+        this.saveLocalCache();
+      }
+    }catch{
+      this.serverFailed=true;
+    }
   }
   get backfill():BackfillProgress|undefined{
     if(this.getBackfill)return this.getBackfill();
@@ -98,8 +272,10 @@ export class MonitorCenter {
     return buildMonitorViewModel(this.entry,this.backfill);
   }
   private save(){
-    try{localStorage.setItem(this.storage,JSON.stringify(this.entries.filter(e=>e.ended).slice(0,20)));this.storageFailed=false;}
-    catch{this.storageFailed=true;}
+    this.saveLocalCache();
+    if(isUserFileStoreAvailable()){
+      this.trackServerOp(this.syncToServer());
+    }
   }
   get latest(){
     const first=this.entries[0];
@@ -206,7 +382,7 @@ export class MonitorCenter {
     d.id='ce-monitor';d.setAttribute('aria-label','运行监控中心');
     d.innerHTML=`<style>${style}</style>
       <header><div><div class="title">${symbol('monitor')}运行监控中心</div>
-        <div class="small">当前检查点 · 本机记录</div></div>
+        <div class="small" data-monitor-scope>${this.serverSynced()?'当前检查点 · 账号同步':'当前检查点 · 本机记录'}</div></div>
         <div class="ce-ws-slot"></div>
         <button class="close" data-do="close" aria-label="关闭监控">${symbol("close")}</button></header>
       <div class="cm-backfill-slot" hidden></div>
@@ -236,6 +412,9 @@ export class MonitorCenter {
     d.addEventListener('close',()=>{if(this.dialog===d)this.close();});
     document.body.appendChild(d);
     this.render();d.showModal();
+    if(isUserFileStoreAvailable()){
+      this.trackServerOp(this.hydrateFromServer());
+    }
     this.timer=setInterval(()=>{
       if(!d.isConnected){this.close();return;}
       d.querySelectorAll<HTMLElement>('[data-since]').forEach(n=>{n.textContent=duration(Date.now()-Number(n.dataset.since));});
@@ -287,6 +466,8 @@ export class MonitorCenter {
   private render(){
     const d=this.dialog;
     if(!d)return;
+    const scopeEl=d.querySelector<HTMLElement>('[data-monitor-scope]');
+    if(scopeEl)scopeEl.textContent=this.serverSynced()?'当前检查点 · 账号同步':'当前检查点 · 本机记录';
     this.renderBackfill(d);
     const e=this.entry;
     const body=d.querySelector<HTMLElement>('.body')!;
@@ -311,7 +492,10 @@ export class MonitorCenter {
     const bar=d.querySelector<HTMLElement>('.bar')!;
     if(!e){
       bar.innerHTML='<div><div class="headline ok">等待第一条记录</div><div class="small">'+esc(this.status())+'</div></div>';
-      body.innerHTML='<div class="box"><b>发消息后，点这里看实时进度</b>\n从读取输入到保存回复，每个实际执行的步骤都会显示在这里。也可以先在「世界织机 → 记忆协作」里点「仅查数据库」，查看一次不调用模型的检索。</div><div class="small">监控从本版启用后开始记录。'+(this.storageFailed?'浏览器暂时无法保存历史。':'本浏览器最多保留 20 次记录。')+'</div>';return;
+      const hint=this.serverSynced()
+        ?'当前账号最多保留最近 20 次操作（支持跨设备同步）。'
+        :(this.storageFailed?'浏览器暂时无法保存历史。':'本浏览器最多保留 20 次记录。');
+      body.innerHTML='<div class="box"><b>发消息后，点这里看实时进度</b>\n从读取输入到保存回复，每个实际执行的步骤都会显示在这里。也可以先在「世界织机 → 记忆协作」里点「仅查数据库」，查看一次不调用模型的检索。</div><div class="small">监控从本版启用后开始记录。'+hint+'</div>';return;
     }
     const live=pending(e),primary=live.at(-1),issues=e.steps.filter(issue).length;
     const state=stopped(e)?'failed':e.ended?e.steps.some(issue)?'fallback':'ok':'pending';
@@ -326,7 +510,10 @@ export class MonitorCenter {
     }
     let html='';
     if(this.tab===3){
-      html='<div class="box small">'+(this.storageFailed?'当前浏览器存储不可用，只能查看本页记录。':'此浏览器保留最近 20 次操作。切换记录后，底部按钮导出选中的操作。')+'</div>';
+      const histHint=this.serverSynced()
+        ?'当前账号最多保留最近 20 次操作（支持跨设备同步）。切换记录后，底部按钮导出选中的操作。'
+        :(this.storageFailed?'当前浏览器存储不可用，只能查看本页记录。':'此浏览器保留最近 20 次操作。切换记录后，底部按钮导出选中的操作。');
+      html='<div class="box small">'+histHint+'</div>';
       const history=this.entries.map((r,i)=>this.historyFilter!=='全部'&&historyKind(r.op)!==this.historyFilter?'':`<button class="history" data-history="${i}" data-entry="${esc(r.id)}">${r.id===this.entry?.id?'<i aria-label="当前记录"></i>':''}<span><b>${esc(opName(r.op))} · ${esc(stamp(r.started))}</b>
         <span class="small">${r.steps.length} 步 · 版本 ${esc(r.revision)} · ${duration((r.ended??Date.now())-r.started)}</span></span>
         <span class="tone" style="color:${stopped(r)?'var(--red)':r.steps.some(issue)?'var(--gold)':'var(--mint)'}">${esc(outcome(r))} ›</span></button>`).join('');
