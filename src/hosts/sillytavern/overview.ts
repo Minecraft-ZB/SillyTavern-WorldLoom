@@ -268,7 +268,6 @@ export function renderCharacterPeekHtml(
         <strong data-peek-name>${esc(peek.name)}</strong>
         <span class="co-peek-badge" data-present="${peek.present ? '1' : '0'}" data-presence="${esc(peek.presenceStatus)}">${esc(presenceBadgeText(peek.presenceStatus))}</span>
       </div>
-      <button type="button" class="co-peek-min" data-peek-minimize aria-label="收起为悬浮小窗" title="一键缩回侧边小窗">${symbol('close')}<span>收起</span></button>
     </div>
     <div class="co-peek-body">
       <div class="co-peek-sec">
@@ -715,7 +714,6 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   };
   el('[data-peek]').onclick=e=>{
     const target=e.target as Element;
-    if(target.closest<HTMLElement>('[data-peek-minimize]')){minimize();return;}
     if(target.closest<HTMLElement>('[data-peek-close]')){closePeek(true);return;}
     if(target.closest<HTMLElement>('[data-peek-reveal]')){peekThoughtsRevealed=true;renderPeek();el('[data-peek] [data-peek-thoughts-body]')?.scrollIntoView?.({block:'nearest'});el('[data-peek] [data-peek-hide-thoughts],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
     if(target.closest<HTMLElement>('[data-peek-hide-thoughts]')){peekThoughtsRevealed=false;renderPeek();el('[data-peek] [data-peek-reveal],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}

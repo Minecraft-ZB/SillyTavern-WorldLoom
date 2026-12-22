@@ -127138,7 +127138,6 @@ function renderCharacterPeekHtml(peek, opts) {
         <strong data-peek-name>${esc16(peek.name)}</strong>
         <span class="co-peek-badge" data-present="${peek.present ? "1" : "0"}" data-presence="${esc16(peek.presenceStatus)}">${esc16(presenceBadgeText(peek.presenceStatus))}</span>
       </div>
-      <button type="button" class="co-peek-min" data-peek-minimize aria-label="\u6536\u8D77\u4E3A\u60AC\u6D6E\u5C0F\u7A97" title="\u4E00\u952E\u7F29\u56DE\u4FA7\u8FB9\u5C0F\u7A97">${symbol("close")}<span>\u6536\u8D77</span></button>
     </div>
     <div class="co-peek-body">
       <div class="co-peek-sec">
@@ -127626,10 +127625,6 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
   };
   el("[data-peek]").onclick = (e) => {
     const target = e.target;
-    if (target.closest("[data-peek-minimize]")) {
-      minimize();
-      return;
-    }
     if (target.closest("[data-peek-close]")) {
       closePeek(true);
       return;

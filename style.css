@@ -18652,37 +18652,6 @@ dialog#ce-settings-panel[open] {
   min-height: 36px;
   padding: 0 11px 0 8px;
 }
-#ce-overview .co-peek-min {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 32px;
-  padding: 0 10px 0 8px;
-  gap: 4px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--ce-accent);
-  background: color-mix(in srgb, var(--ce-selected) 72%, var(--ce-card));
-  border: 1px solid color-mix(in srgb, var(--ce-accent) 40%, var(--ce-line));
-  cursor: pointer;
-  white-space: nowrap;
-}
-#ce-overview .co-peek-min .ce-symbol {
-  width: 14px;
-  height: 14px;
-}
-#ce-overview .co-peek-min:hover,
-#ce-overview .co-peek-min:focus-visible {
-  background: var(--ce-selected);
-  border-color: var(--ce-accent);
-  color: var(--ce-ink);
-}
-#ce-overview[data-mode=float] .co-peek-min {
-  min-height: 36px;
-  padding: 0 11px 0 8px;
-}
 #ce-overview .co-peek-tag.is-equip {
   background: color-mix(in srgb, var(--ce-accent) 14%, var(--ce-card));
   color: var(--ce-accent);

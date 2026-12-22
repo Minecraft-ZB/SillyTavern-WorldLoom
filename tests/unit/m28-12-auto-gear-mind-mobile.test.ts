@@ -602,7 +602,7 @@ describe('M28.12 per-turn auto-gear extraction, rollback & HUD merge', () => {
     expect(peekHtml).toContain('沾油渍的帆布背带裤');
     expect(peekHtml).toContain('铜制扳手');
     expect(peekHtml).toContain('怀表');
-    expect(peekHtml).toContain('data-peek-minimize');
+    expect(peekHtml).not.toContain('data-peek-minimize');
 
     // Turn 2: gear task fails completely -> turn STILL commits cleanly (non-fatal)!
     x.model.failTask.gear = 9;
@@ -1468,17 +1468,15 @@ describe('M28.12 mobile 12px touch drag threshold & peek one-tap minimize', () =
       expect(peekEl.textContent).toContain('扳手');
       expect(peekEl.textContent).toContain('零钱包');
 
-      // M28.13c: Peek header keeps left back button ([data-peek-close]), drops duplicate .co-peek-x, and uses × + 收起 on single right [data-peek-minimize]
+      // M28.13e: Opening character peek keeps ONLY the single top-bar [data-hide] (× 收起) in the whole HUD;
+      // .co-peek-head keeps left back button ([data-peek-close]) and has NO duplicate [data-peek-minimize] or .co-peek-x.
       expect(peekEl.querySelector('.co-peek-x')).toBeNull();
+      expect(peekEl.querySelector('[data-peek-minimize]')).toBeNull();
       expect(peekEl.querySelector('.co-peek-back[data-peek-close]')).toBeTruthy();
-      const peekMinBtn = peekEl.querySelector('[data-peek-minimize]')!;
-      expect(peekMinBtn).toBeTruthy();
-      expect(peekMinBtn.getAttribute('aria-label')).toBe('收起为悬浮小窗');
-      expect(peekMinBtn.querySelector('path')?.getAttribute('d')).toBe('M6 6l12 12M6 18 18 6');
-      expect(peekMinBtn.textContent).toContain('收起');
+      expect(root.querySelectorAll('[data-hide], [data-peek-minimize]')).toHaveLength(1);
 
-      // Click [data-peek-minimize] inside peek card -> shrinks directly to tab mode with root still visible!
-      peekMinBtn.dispatch('click');
+      // Clicking the sole top-bar [data-hide] while peek card is open shrinks directly to tab mode (root stays visible)!
+      hideBtn.dispatch('click');
       expect(root.dataset.mode).toBe('tab');
       expect(root.hidden).toBe(false);
 
