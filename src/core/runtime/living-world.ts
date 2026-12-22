@@ -19,6 +19,7 @@ import type { WorldIndex } from '../domain/world-query';
 import { areWorldsConnectedAt, isWorldPreMergeAt, type CrossWorldRipple } from '../domain/world-ripples';
 import { canonicalEntityId } from './canonical-entities';
 import { engagementView, isIn, orgsOf, playedProfile, playLinks, playerOrgs, scopeKey } from './integration';
+import { isGenericOrAnonymousPerson } from './person-filter';
 import { playerIdentityId, playerIdentitySource } from './player-identity';
 import type { ReplayResult } from './replay';
 import { unavailableStatusReason } from './story-edges';
@@ -49,6 +50,8 @@ export const PULSE_ACTIVE_MIN = 3;
 export const PULSE_ACTIVE_MAX = 5;
 /** Hard ceiling for active acquaintance personal agendas. */
 export const AGENDA_ACTIVE_MAX = 5;
+/** Soft retention ceiling for UI cast drawers (GM context remains bounded by AGENDA_ACTIVE_MAX). */
+export const AGENDA_RETAINED_MAX = 48;
 /** Hard ceiling for validated cross-world relations per Living World tick. */
 export const CROSS_RELATION_MAX = 2;
 /** Maximum future horizon (days) for scheduled public beats. */
@@ -179,6 +182,8 @@ export interface ReducedLivingWorld {
   archivedPulses: WorldPulse[];
   fogChronicle?: WorldPulse[];
   agendas: PersonalAgenda[];
+  /** Up to AGENDA_RETAINED_MAX active agendas retained for UI cast drawers (ordered newest-first). */
+  retainedAgendas?: PersonalAgenda[];
   lastTick: number | null;
   activeBatchIds: Set<string>;
   revision: string;
@@ -988,10 +993,11 @@ export function reduceLivingWorld(
   archivedPulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
   fogChronicle.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
 
-  const agendas = [...agendaMap.values()]
+  const retainedAgendas = [...agendaMap.values()]
     .filter((a) => a.active)
     .sort((a, b) => b.lastTick - a.lastTick || a.clusterKey.localeCompare(b.clusterKey))
-    .slice(0, AGENDA_ACTIVE_MAX);
+    .slice(0, AGENDA_RETAINED_MAX);
+  const agendas = retainedAgendas.slice(0, AGENDA_ACTIVE_MAX);
 
   const revision = shortHash(hashObject({
     batches: [...activeBatchIds],
@@ -1012,7 +1018,7 @@ export function reduceLivingWorld(
     } : null,
   }));
 
-  return { pulses, archivedPulses, fogChronicle, agendas, lastTick, activeBatchIds, revision };
+  return { pulses, archivedPulses, fogChronicle, agendas, retainedAgendas, lastTick, activeBatchIds, revision };
 }
 
 /** Unconditional branch pruning helper for `engine.ts` (`chatLoadedNow`). */
@@ -2760,6 +2766,8 @@ interface AcquaintanceCandidate {
   prevAgenda: PersonalAgenda | null;
 }
 
+const ACQUAINTANCE_MIND_READER = aspectReader(['mind'] as const);
+
 function collectKnownAcquaintances(
   index: WorldIndex,
   profile: PlayerProfile | null | undefined,
@@ -2778,7 +2786,7 @@ function collectKnownAcquaintances(
   const played = profile ? playedProfile(index, profile) : null;
 
   const prevAgendaByCluster = new Map<string, PersonalAgenda>();
-  for (const a of existingReduced?.agendas || []) {
+  for (const a of existingReduced?.retainedAgendas ?? existingReduced?.agendas ?? []) {
     prevAgendaByCluster.set(a.clusterKey, a);
   }
 
@@ -2800,6 +2808,8 @@ function collectKnownAcquaintances(
     const ck = mindClusterKey(index, id);
     const members = uniq(index.mindClusterOf(id).map((x) => mapEntityId(index, x)));
     if (members.some((m) => playerMindSet.has(m))) return;
+    const hasExplicitMind = members.some((m) => Boolean(ACQUAINTANCE_MIND_READER(index, m).mind));
+    if (!hasExplicitMind && isGenericOrAnonymousPerson(index, id)) return;
 
     const entry = candidatesByCluster.get(ck) || {
       members,

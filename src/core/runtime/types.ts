@@ -31,7 +31,7 @@ export interface IndirectPresence {
   mode: IndirectPresenceMode;
 }
 
-/** Transient read-only summary of the latest turn's 角色盘算 (planMinds) for one entity (strictly fingerprint-scoped). */
+/** Bounded summary of a character's inner voice & plan (persisted in Interpretation.mindPlans and lazily indexed by fingerprint). */
 export interface TurnMindPlanNote {
   entityId: Id;
   innerVoice?: string;
@@ -40,6 +40,12 @@ export interface TurnMindPlanNote {
   next?: string;
   hiddenThoughts: string[];
   shownCues: string[];
+  /** Story tick when this inner voice / plan was recorded (persisted in Interpretation.mindPlans). */
+  recordedTick?: number;
+  /** Message ID of the GM reply that recorded this note (populated during replay read, omitted on disk). */
+  recordedMessageId?: string;
+  /** True when recorded on the latest non-flashback GM reply; false for earlier retained turns (populated on read). */
+  isCurrentTurn?: boolean;
 }
 
 /** Lightweight 1-turn cache payload for persisting the latest turn's mind plans across browser refreshes. */
@@ -116,6 +122,8 @@ export interface Interpretation {
   /** GM reply: the plan it was written and settled under (the offscreen events of the time it crosses were decided
    *  with this plan's steps). Examined again, it is settled with the same plan, not the one in force by then. */
   planId?: string;
+  /** M28.13f: Bounded per-turn character inner voices & plans persisted with this GM reply (rolls back cleanly with replay). */
+  mindPlans?: TurnMindPlanNote[];
   /** Set when this message cannot follow its (new) prefix: an editorial conflict, not a diegetic event. */
   conflict?: { reason: string; quote?: string };
   /** Participation opportunities declined (event ids) - mirrored in records. */

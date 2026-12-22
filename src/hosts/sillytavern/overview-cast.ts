@@ -531,7 +531,7 @@ function collectReducedAgendas(
   if (!campaign.livingWorld?.batches?.length) return map;
   try {
     const reduced = reduceLivingWorld(campaign.livingWorld, campaign.manifest, replay, nowTick);
-    for (const a of reduced.agendas || []) {
+    for (const a of reduced.retainedAgendas ?? reduced.agendas ?? []) {
       if (!a || !a.active) continue;
       const cid = normalizePersonId(index, a.entityId);
       map.set(cid, a);

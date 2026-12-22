@@ -54,7 +54,10 @@ describe('M28.13 pure story-inner-voice protocol & extractor', () => {
     expect(note).toContain('米拉、沈明');
     expect(note).toContain('第一人称');
     expect(note).toContain('严禁把玩家角色写入');
-    expect(note).toContain('mie_reply');
+    expect(note).not.toContain('mie_reply');
+    expect(note).not.toContain('reply_output');
+    expect(note).not.toContain('story_scene');
+    expect(note).toContain('工具');
   });
 
   it('extracts and strips standard trailing block cleanly', () => {

@@ -1415,3 +1415,130 @@ export function unpackJsonTaskReply(
   }
   return firstNonNull;
 }
+
+const VOICE_PARAM_KEY_RE = /^(?:ce_inner_voice|inner_voice|inner_voices)$/i;
+
+function wrapAsVoiceTagIfNeeded(raw: unknown): string {
+  if (raw == null) return '';
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (/<ce_inner_voice\b/i.test(trimmed)) return trimmed;
+    return `<ce_inner_voice>\n${trimmed}\n</ce_inner_voice>`;
+  }
+  if (typeof raw === 'object') {
+    try {
+      return `<ce_inner_voice>\n${JSON.stringify(raw)}\n</ce_inner_voice>`;
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+/**
+ * M28.13f: Preset-agnostic, read-only dual-channel collector of raw `<ce_inner_voice>` candidates
+ * from an upstream completion payload (OpenAI Chat / Responses / Gemini / Claude).
+ * Never binds to any specific tool name or parameter name:
+ *   (a) Raw visible `content` (rescues tags written outside tool calls when a preset discards content);
+ *   (b) Every string parameter inside every tool call (rescues tags dropped by field-whitelisting formatters);
+ *   (c) Dedicated `ce_inner_voice` / `inner_voice` / `inner_voices` tool parameters or tool names,
+ *       normalized into `<ce_inner_voice>...</ce_inner_voice>` candidates.
+ */
+export function collectRawDraftVoiceCandidates(data: any): string[] {
+  if (data == null) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (s: string) => {
+    const clean = typeof s === 'string' ? s.trim() : '';
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+
+  // (a) Raw visible content outside tool calls
+  const rawVisible = extractVisibleText(data);
+  if (rawVisible && /<ce_inner_voice\b/i.test(rawVisible)) {
+    push(rawVisible);
+  }
+
+  // (b) & (c) All tool_calls / functionCall / tool_use arguments regardless of tool or field name
+  const calls = extractProtocolCalls(data);
+  const visited = new WeakSet<object>();
+
+  const scanValue = (val: unknown, depth: number, keyHint?: string) => {
+    if (val == null || depth > 4) return;
+    if (keyHint && VOICE_PARAM_KEY_RE.test(keyHint)) {
+      const wrapped = wrapAsVoiceTagIfNeeded(val);
+      if (wrapped) push(wrapped);
+      return;
+    }
+    if (typeof val === 'string') {
+      if (/<ce_inner_voice\b/i.test(val)) push(val);
+      return;
+    }
+    if (Array.isArray(val)) {
+      if (visited.has(val)) return;
+      visited.add(val);
+      for (const item of val) scanValue(item, depth + 1);
+      return;
+    }
+    if (isPlainObject(val)) {
+      if (visited.has(val)) return;
+      visited.add(val);
+      for (const [k, v] of Object.entries(val)) {
+        if (VOICE_PARAM_KEY_RE.test(k)) {
+          const parentIsVoiceEntry =
+            typeof v === 'string'
+            && !/<ce_inner_voice\b/i.test(v)
+            && (typeof val.name === 'string' || typeof val.character === 'string' || typeof val.who === 'string');
+          if (!parentIsVoiceEntry) {
+            const wrapped = wrapAsVoiceTagIfNeeded(v);
+            if (wrapped) push(wrapped);
+          }
+          continue;
+        }
+        // Skip thinking fields unless they explicitly contain <ce_inner_voice>
+        if (THINK_FIELDS.has(k.toLowerCase())) {
+          if (typeof v === 'string' && /<ce_inner_voice\b/i.test(v)) push(v);
+          continue;
+        }
+        scanValue(v, depth + 1, k);
+      }
+    }
+  };
+
+  for (const call of calls) {
+    const callNameIsVoice = VOICE_PARAM_KEY_RE.test(call.name.trim());
+    const raw = call.rawArguments;
+    let parsed: unknown = raw;
+    let structured = false;
+    if (typeof raw === 'string') {
+      try {
+        parsed = JSON.parse(raw);
+        structured = true;
+      } catch {
+        const recovered = recoverTruncatedStringFields(raw);
+        if (Object.keys(recovered).length > 0) {
+          parsed = recovered;
+          structured = true;
+        }
+      }
+    } else if (raw != null && typeof raw === 'object') {
+      structured = true;
+    }
+    if (callNameIsVoice) {
+      const wrapped = wrapAsVoiceTagIfNeeded(parsed);
+      if (wrapped) {
+        push(wrapped);
+        continue;
+      }
+    }
+    scanValue(parsed, 0);
+    if (!structured && typeof raw === 'string' && /<ce_inner_voice\b/i.test(raw)) {
+      push(raw);
+    }
+  }
+
+  return out;
+}

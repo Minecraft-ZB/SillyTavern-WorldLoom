@@ -71926,6 +71926,47 @@ function promptExample(p, k, v) {
   return analysisPrompt(p, k);
 }
 
+// src/core/runtime/person-filter.ts
+var GENERIC_ZH_MOB_RE = /(?:队员|成员|小队|分队|班组|暴徒|歹徒|混混|地痞|流氓|劫匪|强盗|海盗|盗贼|贼人|平民|流民|难民|市民|村民|镇民|居民|路人|过路人|行人|围观者|群众|众人|人群|民众|士兵|卫兵|守卫|门卫|保安|安保|警卫|护卫|侍卫|亲卫|哨兵|骑兵|步兵|炮兵|侦察兵|医疗兵|警员|警官|警察|巡警|军警|宪兵|民兵|义警|治安官|驻防军|守军|护卫队|巡逻队|警备队|武装分子|武装人员|佣兵|雇佣兵|杂兵|小兵|杂鱼|喽啰|打手|杀手|刺客|特工|探员|研究员|技术人员|工作人员|后勤人员|职员|店员|服务员|侍者|侍女|女仆|司机|船员|工人|农民|小贩|黑衣人|蒙面人|神秘人|陌生人|无名者|匿名者|匿名发帖人|匿名发帖者|匿名人士|匿名消息者|人影|身影|黑影|轮廓|女人|男人|女子|男子|女性|男性|少女|少年|女孩|男孩|小孩|孩子|儿童|老人|老者|老妇|大叔|大妈|老头|老婆婆)(?:们|队|群|组|众|之一|头目|队长|小兵|成员)?\s*(?:[甲乙丙丁戊己庚辛壬癸]|[0-9#]+|[一二三四五六七八九十]+号?)?$/;
+var GENERIC_ZH_PREFIX_RE = /^(?:匿名|未知|不明|无名|某位|某个|一名|一位|几个|一群|若干)/;
+var GENERIC_EN_MOB_RE = /\b(?:anonymous|unknown|unnamed|stranger|passerby|bystander|civilian|crowd|mob|thug|bandit|guard|soldier|trooper|officer|mercenary|minion|grunt|worker|clerk|waiter|maid|silhouette|figure|man|woman|girl|boy|child|person|member)s?(?:\s*(?:#\s*\d+|\d+|[a-z]))?$/i;
+var ANON_ID_RE = /^anon(?:ymous)?(?:[_.-]|$)/i;
+var TRAILING_BRACKET_MODIFIER_RE = /(?:\s*(?:（[^（）]{1,32}）|\([^()]{1,32}\)|【[^【】]{1,32}】|\[[^\[\]]{1,32}\]|「[^「」]{1,24}」))+$/;
+function stripTrailingBracketModifiers(name4) {
+  let cur = name4.trim();
+  for (let i = 0; i < 3; i++) {
+    const next = cur.replace(TRAILING_BRACKET_MODIFIER_RE, "").trim();
+    if (!next || next === cur) break;
+    cur = next;
+  }
+  return cur;
+}
+function isGenericOrAnonymousPerson(index, entityId) {
+  if (!entityId) return true;
+  if (ANON_ID_RE.test(entityId)) return true;
+  const rawName = String(index.entityName(entityId) || "").trim();
+  if (!rawName || /^[\d\s#._-]+$/.test(rawName)) return true;
+  const strippedName = stripTrailingBracketModifiers(rawName);
+  const candidates3 = strippedName && strippedName !== rawName ? [rawName, strippedName] : [rawName];
+  for (const name4 of candidates3) {
+    if (GENERIC_ZH_PREFIX_RE.test(name4)) return true;
+    if (GENERIC_ZH_MOB_RE.test(name4)) return true;
+    if (GENERIC_EN_MOB_RE.test(name4)) return true;
+  }
+  if (!index.pack.entities.has(entityId) && index.state.occurrences.size > 0) {
+    let anonHits = 0;
+    let openHits = 0;
+    for (const occ of index.state.occurrences.values()) {
+      const involved = occ.actors.includes(entityId) || occ.affected.includes(entityId);
+      if (!involved) continue;
+      if (occ.anonymous) anonHits++;
+      else openHits++;
+    }
+    if (anonHits > 0 && openHits === 0) return true;
+  }
+  return false;
+}
+
 // src/core/runtime/assets.ts
 var assetActions = {
   register: "\u767B\u8BB0\u7269\u54C1",
@@ -78349,6 +78390,7 @@ var DORMANT_CATCHUP_MAX = 2;
 var PULSE_ACTIVE_MIN = 3;
 var PULSE_ACTIVE_MAX = 5;
 var AGENDA_ACTIVE_MAX = 5;
+var AGENDA_RETAINED_MAX = 48;
 var CROSS_RELATION_MAX = 2;
 var PULSE_SCHEDULE_HORIZON_DAYS = 30;
 var READ_SETTING = aspectReader(["setting"]);
@@ -78889,7 +78931,8 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
   pulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
   archivedPulses.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
   fogChronicle.sort((a, b) => b.updatedTick - a.updatedTick || a.id.localeCompare(b.id));
-  const agendas = [...agendaMap.values()].filter((a) => a.active).sort((a, b) => b.lastTick - a.lastTick || a.clusterKey.localeCompare(b.clusterKey)).slice(0, AGENDA_ACTIVE_MAX);
+  const retainedAgendas = [...agendaMap.values()].filter((a) => a.active).sort((a, b) => b.lastTick - a.lastTick || a.clusterKey.localeCompare(b.clusterKey)).slice(0, AGENDA_RETAINED_MAX);
+  const agendas = retainedAgendas.slice(0, AGENDA_ACTIVE_MAX);
   const revision = shortHash(hashObject({
     batches: [...activeBatchIds],
     pulses: pulses.map((p) => p.sourceRippleId ? [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null, p.sourceRippleId] : [p.id, p.stage, p.updatedTick, !!p.discoveredByPlayer, p.publicOpen?.scheduledTick ?? null]),
@@ -78902,7 +78945,7 @@ function reduceLivingWorld(lw, manifest, replay2, nowTick) {
       d: [...lw.prefs.dismissedIds || []].sort()
     } : null
   }));
-  return { pulses, archivedPulses, fogChronicle, agendas, lastTick, activeBatchIds, revision };
+  return { pulses, archivedPulses, fogChronicle, agendas, retainedAgendas, lastTick, activeBatchIds, revision };
 }
 function pruneLivingWorldForBranch(lw, keptMessageIds) {
   if (!lw) return void 0;
@@ -80245,6 +80288,7 @@ function selectLivingWorldDockBeats(reduced, access, index, opts = {}) {
   beats.sort((a, b) => a.scheduledTick - b.scheduledTick || Number(!!b.followed) - Number(!!a.followed) || a.pulseId.localeCompare(b.pulseId));
   return beats;
 }
+var ACQUAINTANCE_MIND_READER = aspectReader(["mind"]);
 function collectKnownAcquaintances(index, profile3, existingReduced, opts) {
   const state3 = index.state;
   const tick2 = opts.tick ?? state3.clock.lo;
@@ -80254,7 +80298,7 @@ function collectKnownAcquaintances(index, profile3, existingReduced, opts) {
   const playerMindSet = new Set(playerMind);
   const played = profile3 ? playedProfile(index, profile3) : null;
   const prevAgendaByCluster = /* @__PURE__ */ new Map();
-  for (const a of existingReduced?.agendas || []) {
+  for (const a of existingReduced?.retainedAgendas ?? existingReduced?.agendas ?? []) {
     prevAgendaByCluster.set(a.clusterKey, a);
   }
   const candidatesByCluster = /* @__PURE__ */ new Map();
@@ -80266,6 +80310,8 @@ function collectKnownAcquaintances(index, profile3, existingReduced, opts) {
     const ck = mindClusterKey(index, id2);
     const members = uniq(index.mindClusterOf(id2).map((x) => mapEntityId(index, x)));
     if (members.some((m) => playerMindSet.has(m))) return;
+    const hasExplicitMind = members.some((m) => Boolean(ACQUAINTANCE_MIND_READER(index, m).mind));
+    if (!hasExplicitMind && isGenericOrAnonymousPerson(index, id2)) return;
     const entry2 = candidatesByCluster.get(ck) || {
       members,
       repScores: /* @__PURE__ */ new Map(),
@@ -85725,7 +85771,7 @@ function buildStoryInnerVoiceInstruction(targets = []) {
 - \u8FD1\u671F\u5728\u573A/\u76F8\u5173\u5177\u540D\u89D2\u8272\u53C2\u8003\uFF1A${names5.join("\u3001")}\uFF08\u4E0D\u9650\u4E8E\u6B64\uFF0C\u82E5\u672C\u8F6E\u6709\u5176\u4ED6\u65B0\u767B\u573A\u6216\u5B9E\u9645\u53C2\u4E0E\u4E92\u52A8\u7684\u5177\u540D\u89D2\u8272\u4E5F\u53EF\u4E00\u5E76\u5199\u5165\uFF09\u3002` : "\n- \u4EC5\u5199\u672C\u8F6E\u5728\u573A\u6216\u5B9E\u9645\u53C2\u4E0E\u4E92\u52A8\u7684\u5177\u540D\u975E\u73A9\u5BB6\u89D2\u8272\u3002";
   return [
     "[\u7CFB\u7EDF\u540E\u53F0\u91C7\u96C6\u9644\u6CE8 \xB7 \u7EDD\u4E0D\u6539\u53D8\u6B63\u6587\u6587\u98CE\u3001\u5B57\u6570\u4E0E\u53D9\u4E8B\u89C6\u89D2]",
-    "\u5728\u6574\u6761\u6B63\u6587\u5B8C\u5168\u5199\u5B8C\u540E\u7684\u6700\u672B\u5C3E\uFF08\u82E5\u4F60\u4F7F\u7528\u7ED3\u6784\u5316\u5DE5\u5177\u5982 mie_reply / reply_output \u8F93\u51FA\u6B63\u6587\uFF0C\u5219\u9644\u5728\u6700\u540E\u4E00\u4E2A\u8F93\u51FA\u5B57\u6BB5\u6216 story_scene \u672B\u5C3E\uFF09\uFF0C\u8FFD\u52A0\u4E00\u4E2A\u9690\u85CF XML \u5757\uFF0C\u4E25\u683C\u91C7\u7528\u4EE5\u4E0B JSON \u7ED3\u6784\uFF1A",
+    "\u5728\u6574\u6761\u6B63\u6587\u5B8C\u5168\u5199\u5B8C\u540E\u8FFD\u52A0\u4E00\u4E2A\u9690\u85CF XML \u5757\uFF08\u82E5\u5F53\u524D\u9884\u8BBE\u901A\u8FC7\u4EFB\u610F\u5DE5\u5177/\u51FD\u6570\u8C03\u7528\u8F93\u51FA\u56DE\u590D\uFF0C\u8BF7\u5C06 <ce_inner_voice>...</ce_inner_voice> \u9644\u5728\u627F\u8F7D\u6B63\u6587\u7684\u4E3B\u8981\u5B57\u7B26\u4E32\u53C2\u6570\u6700\u672B\u5C3E\uFF1B\u82E5\u4F7F\u7528\u666E\u901A\u6587\u672C\u56DE\u590D\uFF0C\u5219\u76F4\u63A5\u9644\u5728\u6B63\u6587\u6700\u672B\u5C3E\uFF09\uFF0C\u4E25\u683C\u91C7\u7528\u4EE5\u4E0B JSON \u7ED3\u6784\uFF1A",
     "<ce_inner_voice>",
     '{"voices":[{"name":"\u89D2\u8272\u540D","inner_voice":"\u7528\u8BE5\u89D2\u8272\u672C\u4EBA\u7684\u7B2C\u4E00\u4EBA\u79F0\u53E3\u543B\uFF0C\u51991\uFF5E2\u53E5\u6B64\u523B\u85CF\u5728\u5FC3\u5E95\u6CA1\u8BF4\u51FA\u53E3\u7684\u771F\u5B9E\u5FC3\u91CC\u8BDD","wants":"\u53EF\u9009\xB7\u4E00\u53E5\u7B80\u77ED\u5F53\u4E0B\u60F3\u6CD5/\u76EE\u6807","move":"\u53EF\u9009\xB7\u4E00\u53E5\u7B80\u77ED\u6253\u7B97"}]}',
     "</ce_inner_voice>",
@@ -85838,7 +85884,7 @@ function spliceRanges(source, ranges2) {
   if (touchedEnd) result = result.replace(/\s+$/, "");
   return result;
 }
-function extractStoryInnerVoices(rawText) {
+function extractStoryInnerVoices(rawText, opts) {
   if (!rawText || !/<ce_inner_voice\b/i.test(rawText)) {
     return { cleanedText: rawText, entries: [], foundTag: false };
   }
@@ -85870,7 +85916,7 @@ function extractStoryInnerVoices(rawText) {
       cleaned = cleaned.slice(0, unclosed.index).replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
     }
   }
-  if (!cleaned.trim()) {
+  if (!cleaned.trim() && !opts?.allowStandalone) {
     return { cleanedText: rawText, entries: [], foundTag: true, keptRawForSafety: true };
   }
   const mergedMap = /* @__PURE__ */ new Map();
@@ -91513,45 +91559,43 @@ var olderRelease = (a, b) => {
 };
 var READ_PEOPLE = aspectReader(["nature", "mind"]);
 var READ_PLAYER2 = aspectReader(["nature", "abilities", "setting"]);
-var GENERIC_ZH_MOB_RE = /(?:队员|成员|小队|分队|班组|暴徒|歹徒|混混|地痞|流氓|劫匪|强盗|海盗|盗贼|贼人|平民|流民|难民|市民|村民|镇民|居民|路人|过路人|行人|围观者|群众|众人|人群|民众|士兵|卫兵|守卫|门卫|保安|警卫|护卫|侍卫|亲卫|哨兵|骑兵|步兵|警员|警官|警察|巡警|治安官|佣兵|雇佣兵|武装分子|杂兵|小兵|杂鱼|喽啰|打手|杀手|刺客|特工|探员|研究员|技术人员|工作人员|职员|店员|服务员|侍者|侍女|女仆|司机|船员|工人|农民|小贩|黑衣人|蒙面人|神秘人|陌生人|无名者|匿名者|匿名发帖人|匿名发帖者|匿名人士|匿名消息者|人影|身影|黑影|轮廓|女人|男人|女子|男子|女性|男性|少女|少年|女孩|男孩|小孩|孩子|儿童|老人|老者|老妇|大叔|大妈|老头|老婆婆)(?:们|队|群|组|众|之一|头目|队长|小兵|成员)?\s*(?:[甲乙丙丁戊己庚辛壬癸]|[0-9#]+|[一二三四五六七八九十]+号?)?$/;
-var GENERIC_ZH_PREFIX_RE = /^(?:匿名|未知|不明|无名|某位|某个|一名|一位|几个|一群|若干)/;
-var GENERIC_EN_MOB_RE = /\b(?:anonymous|unknown|unnamed|stranger|passerby|bystander|civilian|crowd|mob|thug|bandit|guard|soldier|trooper|officer|mercenary|minion|grunt|worker|clerk|waiter|maid|silhouette|figure|man|woman|girl|boy|child|person|member)s?(?:\s*[#0-9a-z])?$/i;
-var ANON_ID_RE = /^anon(?:ymous)?(?:[_.-]|$)/i;
-var TRAILING_BRACKET_MODIFIER_RE = /(?:\s*(?:（[^（）]{1,32}）|\([^()]{1,32}\)|【[^【】]{1,32}】|\[[^\[\]]{1,32}\]|「[^「」]{1,24}」))+$/;
 var NEUTRAL_MIND_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
-function stripTrailingBracketModifiers(name4) {
-  let cur = name4.trim();
-  for (let i = 0; i < 3; i++) {
-    const next = cur.replace(TRAILING_BRACKET_MODIFIER_RE, "").trim();
-    if (!next || next === cur) break;
-    cur = next;
-  }
-  return cur;
+var MIND_PLAN_STORAGE_MAX = 16;
+var MIND_PLAN_TEXT_MAX = 400;
+var MIND_PLAN_LIST_MAX = 8;
+var MIND_PLAN_LIST_ITEM_MAX = 300;
+function sanitizeMindPlanText(v, maxLen) {
+  if (typeof v !== "string") return "";
+  return v.replace(/\s+/g, " ").trim().slice(0, maxLen);
 }
-function isGenericOrAnonymousPerson(index, entityId) {
-  if (!entityId) return true;
-  if (ANON_ID_RE.test(entityId)) return true;
-  const rawName = String(index.entityName(entityId) || "").trim();
-  if (!rawName || /^[\d\s#._-]+$/.test(rawName)) return true;
-  const strippedName = stripTrailingBracketModifiers(rawName);
-  const candidates3 = strippedName && strippedName !== rawName ? [rawName, strippedName] : [rawName];
-  for (const name4 of candidates3) {
-    if (GENERIC_ZH_PREFIX_RE.test(name4)) return true;
-    if (GENERIC_ZH_MOB_RE.test(name4)) return true;
-    if (GENERIC_EN_MOB_RE.test(name4)) return true;
-  }
-  if (!index.pack.entities.has(entityId) && index.state.occurrences.size > 0) {
-    let anonHits = 0;
-    let openHits = 0;
-    for (const occ of index.state.occurrences.values()) {
-      const involved = occ.actors.includes(entityId) || occ.affected.includes(entityId);
-      if (!involved) continue;
-      if (occ.anonymous) anonHits++;
-      else openHits++;
+function sanitizeTurnMindPlansForStorage(plans, recordedTick) {
+  if (!plans || plans.size === 0) return void 0;
+  const out = [];
+  for (const note2 of plans.values()) {
+    if (out.length >= MIND_PLAN_STORAGE_MAX) break;
+    if (!note2 || typeof note2.entityId !== "string" || !note2.entityId.trim()) continue;
+    const innerVoice = sanitizeMindPlanText(note2.innerVoice, MIND_PLAN_TEXT_MAX);
+    const wants = sanitizeMindPlanText(note2.wants, MIND_PLAN_TEXT_MAX);
+    const move = sanitizeMindPlanText(note2.move, MIND_PLAN_TEXT_MAX);
+    const next = sanitizeMindPlanText(note2.next, MIND_PLAN_TEXT_MAX);
+    const hiddenThoughts = Array.isArray(note2.hiddenThoughts) ? note2.hiddenThoughts.map((s) => sanitizeMindPlanText(s, MIND_PLAN_LIST_ITEM_MAX)).filter(Boolean).slice(0, MIND_PLAN_LIST_MAX) : [];
+    const shownCues = Array.isArray(note2.shownCues) ? note2.shownCues.map((s) => sanitizeMindPlanText(s, MIND_PLAN_LIST_ITEM_MAX)).filter(Boolean).slice(0, MIND_PLAN_LIST_MAX) : [];
+    if (!innerVoice && !wants && !move && !next && hiddenThoughts.length === 0 && shownCues.length === 0) {
+      continue;
     }
-    if (anonHits > 0 && openHits === 0) return true;
+    const tickVal = typeof recordedTick === "number" && Number.isFinite(recordedTick) ? recordedTick : typeof note2.recordedTick === "number" && Number.isFinite(note2.recordedTick) ? note2.recordedTick : void 0;
+    out.push({
+      entityId: note2.entityId.trim(),
+      ...innerVoice ? { innerVoice } : {},
+      wants,
+      move,
+      ...next ? { next } : {},
+      hiddenThoughts,
+      shownCues,
+      ...tickVal !== void 0 ? { recordedTick: tickVal } : {}
+    });
   }
-  return false;
+  return out.length ? out : void 0;
 }
 var FALLBACK_NAMED_MIND = { deliberation: "situational", sharpness: "sharp", approach: "" };
 function selectMindPlanTargets(index, retrieval, named2, presentIds) {
@@ -95914,6 +95958,7 @@ ${coldLine}`;
           }
         }
         packed("ok", "\u57FA\u7840\u8BB0\u5FC6\u5305 " + packet.text.length + " \u5B57\u7B26 \xB7 \u68C0\u7D22\u3001\u8D44\u4EA7\u53CA\u539F\u4F5C\u8865\u5145 " + recallNote.length + " \u5B57\u7B26");
+        this.pendingTurnMindPlans = null;
         const mindEnabled = this.settings.mindPlans !== false;
         const mindSource = normalizeMindSource(this.settings.mindSource);
         const storyMindActive = fresh2 && !leapTo && !continuing && mindEnabled && mindSource === "story";
@@ -95986,14 +96031,46 @@ ${coldLine}`;
         this.setStatus("generating", "Generating (private draft)\u2026");
         trace.prompts.push({ kind: "engine_context", text: engineContext });
         let extractedStoryVoices = [];
+        let storyVoiceSource = null;
         const stripStoryVoices = (raw2) => {
           if (!raw2) return raw2;
           const ceRes = extractStoryInnerVoices(raw2);
           if (ceRes.entries.length) {
             extractedStoryVoices = ceRes.entries;
-          } else if (reuseNativeMind) {
+            storyVoiceSource = "story";
+            return ceRes.cleanedText;
+          }
+          let rawCandidates = [];
+          try {
+            rawCandidates = this.host.model.lastDraftVoiceCandidates?.() || [];
+          } catch {
+            rawCandidates = [];
+          }
+          if (rawCandidates.length) {
+            const collected = [];
+            const seenNames = /* @__PURE__ */ new Set();
+            for (const cand of rawCandidates) {
+              if (!cand) continue;
+              const rawRes = extractStoryInnerVoices(cand, { allowStandalone: true });
+              for (const entry2 of rawRes.entries) {
+                const key2 = entry2.name.trim().toLowerCase();
+                if (!key2 || seenNames.has(key2)) continue;
+                seenNames.add(key2);
+                collected.push(entry2);
+              }
+            }
+            if (collected.length) {
+              extractedStoryVoices = collected;
+              storyVoiceSource = "raw_tool";
+              return ceRes.cleanedText;
+            }
+          }
+          if (reuseNativeMind) {
             const nativeEntries = extractNativeInnerVoicesFromDraft(ceRes.cleanedText, { customHints: nativeMindHints });
-            if (nativeEntries.length) extractedStoryVoices = nativeEntries;
+            if (nativeEntries.length) {
+              extractedStoryVoices = nativeEntries;
+              storyVoiceSource = "native";
+            }
           }
           return ceRes.cleanedText;
         };
@@ -96216,6 +96293,7 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
         }
         const gearIndex = this.readIndex(pack2, this.overlay(rIndex.state, interp.records));
         if (storyMindActive) {
+          const voiceDone = log.watch("story_inner_voice");
           const resolvedStoryPlans = extractedStoryVoices.length ? resolveStoryInnerVoicesToMindPlans(extractedStoryVoices, gearIndex, {
             playerId: prof?.profile.playerId || gearIndex.playerId || null,
             presentIds: interp.present,
@@ -96223,6 +96301,22 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
             sceneIds: interp.sceneEntities
           }) : null;
           this.pendingTurnMindPlans = resolvedStoryPlans && resolvedStoryPlans.size ? resolvedStoryPlans : null;
+          if (this.pendingTurnMindPlans?.size) {
+            const names5 = [...this.pendingTurnMindPlans.keys()].map((id2) => gearIndex.entityName(id2) || id2).slice(0, 6).join("\u3001");
+            const srcLabel = storyVoiceSource === "raw_tool" ? "\u4ECE\u539F\u59CB\u5DE5\u5177\u54CD\u5E94\u515C\u5E95\u547D\u4E2D" : storyVoiceSource === "native" ? "\u590D\u7528\u539F\u751F\u72B6\u6001\u680F\u547D\u4E2D" : "\u968F\u6B63\u6587\u547D\u4E2D";
+            voiceDone("ok", `${srcLabel} ${this.pendingTurnMindPlans.size} \u4F4D\uFF08${names5}\uFF09`);
+          } else {
+            voiceDone("skipped", "\u672C\u8F6E\u672A\u68C0\u6D4B\u5230\u5FC3\u91CC\u8BDD\u8F93\u51FA\uFF0C\u5DF2\u4FDD\u7559\u5404\u89D2\u8272\u65E9\u524D\u8BB0\u5F55");
+          }
+        }
+        if (this.pendingTurnMindPlans?.size && !interp.flashback) {
+          const persistedPlans = sanitizeTurnMindPlansForStorage(
+            this.pendingTurnMindPlans,
+            interp.sceneEnd?.lo ?? clock
+          );
+          if (persistedPlans?.length) {
+            interp.mindPlans = persistedPlans;
+          }
         }
         const gearRec = await this.extractGearUpdates({
           index: gearIndex,
@@ -96374,6 +96468,7 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
         diagnosis: c0.recoveryState.diagnostic?.operationId === operationId ? c0.recoveryState.diagnostic : void 0
       });
       if (this.settings.debug) this.debugLog("timing", this.lastTimings);
+      this.pendingTurnMindPlans = null;
       this.opActive = null;
       this.emit();
       if (committed && saved && this.host.onTurnCommitted && this.host.isWriter?.() !== false) {
@@ -96467,35 +96562,16 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
     let r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log("warn", "post-commit replay issue: " + r.issue.reasons.join("; "));
     this.current = { replay: r, index: this.readIndex(pack2, r.state) };
+    this.lastTurnMindPlans = null;
     if (this.pendingTurnMindPlans?.size && !r.issue) {
-      const plansMap = new Map(this.pendingTurnMindPlans);
-      this.lastTurnMindPlans = {
-        chatId: c.chatId,
-        branchId: c.branchId,
-        fingerprint: r.fingerprint,
-        plans: plansMap
-      };
+      const plansList = [...this.pendingTurnMindPlans.values()];
       try {
         this.host.saveMindPlans?.({
           chatId: c.chatId,
           branchId: c.branchId,
           fingerprint: r.fingerprint,
-          plans: [...plansMap.values()]
+          plans: plansList
         });
-      } catch {
-      }
-    } else if (this.lastTurnMindPlans && this.lastTurnMindPlans.fingerprint !== r.fingerprint) {
-      this.lastTurnMindPlans = null;
-      try {
-        this.host.saveMindPlans?.(null);
-      } catch {
-      }
-    } else if (!this.pendingTurnMindPlans?.size && !r.issue) {
-      try {
-        const cached = this.host.loadMindPlans?.();
-        if (cached && cached.chatId === c.chatId && cached.branchId === c.branchId && cached.fingerprint !== r.fingerprint) {
-          this.host.saveMindPlans?.(null);
-        }
       } catch {
       }
     }
@@ -96600,18 +96676,7 @@ ${a.candidate}`.trim();
             c.manualRecords = [...c.manualRecords || [], ...addedManuals];
             r = replay({ pack: pack2, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
             this.current = { replay: r, index: this.readIndex(pack2, r.state) };
-            if (this.lastTurnMindPlans && this.lastTurnMindPlans.chatId === c.chatId && this.lastTurnMindPlans.branchId === c.branchId) {
-              this.lastTurnMindPlans.fingerprint = r.fingerprint;
-              try {
-                this.host.saveMindPlans?.({
-                  chatId: c.chatId,
-                  branchId: c.branchId,
-                  fingerprint: r.fingerprint,
-                  plans: [...this.lastTurnMindPlans.plans.values()]
-                });
-              } catch {
-              }
-            }
+            this.lastTurnMindPlans = null;
             c.ledgerRecords = r.ledger;
           }
         }
@@ -97397,6 +97462,7 @@ ${lines2.join("\n")}`;
       await this.host.save();
       return cache?.opportunities.length ?? 0;
     } finally {
+      this.pendingTurnMindPlans = null;
       this.opActive = null;
       this.setStatus("idle", "");
     }
@@ -99413,44 +99479,106 @@ ${lines2.join("\n")}`;
     const idSig = `${this.playerProfile()?.rev ?? 0}:${c.playerIdentity?.sourceId ?? ""}`;
     return `${mode}:${nsfw ? 1 : 0}:${busy ? 1 : 0}:${c.revision}:${idSig}:${reduced.revision}:${sha256(prefsSig).slice(0, 12)}`;
   }
-  /** Read-only current-turn 角色盘算 note for an entity (valid strictly while chatId, branchId & transcript fingerprint match; lazily hydrates from host's lightweight 1-turn localStorage cache across refreshes). */
+  /** Read-only latest recorded 角色盘算 / 心里话 note for an entity across the active branch's replay history.
+   *  Scans `cur.replay.applied` forward (O(1) cached per `(chatId, branchId, fingerprint)`), retaining each named
+   *  character's most recent archived `interp.mindPlans` entry with `isCurrentTurn`, `recordedTick` & `recordedMessageId`.
+   *  Falls back read-only to legacy `host.loadMindPlans()` strictly when the latest non-flashback GM reply lacks
+   *  archived `interp.mindPlans` and `(chatId, branchId, fingerprint)` match. */
   mindPlanFor(entityId) {
     const c = this.campaign();
     const cur = this.current;
     if (!c || !cur) return null;
+    const idx = cur.index;
     let cache = this.lastTurnMindPlans;
     if (!cache || cache.chatId !== c.chatId || cache.branchId !== c.branchId || cache.fingerprint !== cur.replay.fingerprint) {
-      let persisted = null;
-      try {
-        persisted = this.host.loadMindPlans?.() ?? null;
-      } catch {
-        persisted = null;
+      const merged = /* @__PURE__ */ new Map();
+      const applied = cur.replay.applied || [];
+      let latestGmIdx = -1;
+      for (let i = applied.length - 1; i >= 0; i--) {
+        const it = applied[i]?.interp;
+        if (it && it.role === "gm" && !it.flashback) {
+          latestGmIdx = i;
+          break;
+        }
       }
-      if (persisted && persisted.chatId === c.chatId && persisted.branchId === c.branchId && persisted.fingerprint === cur.replay.fingerprint && Array.isArray(persisted.plans) && persisted.plans.length > 0) {
-        const hydrated = /* @__PURE__ */ new Map();
-        for (const p of persisted.plans) {
-          if (p && typeof p.entityId === "string" && p.entityId) {
-            const innerVoice = typeof p.innerVoice === "string" ? p.innerVoice.replace(/\s+/g, " ").trim().slice(0, 400) : "";
-            hydrated.set(p.entityId, {
-              entityId: p.entityId,
-              ...innerVoice ? { innerVoice } : {},
-              wants: String(p.wants || ""),
-              move: String(p.move || ""),
-              ...p.next ? { next: String(p.next) } : {},
-              hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
-              shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : []
-            });
+      const normalizeMindKey = (rawId) => playerIdentityId(idx, canonicalEntityId(idx, rawId));
+      const clearClusterKeys = (rawId, canonKey) => {
+        merged.delete(rawId);
+        merged.delete(canonKey);
+        for (const peer of idx.sameMindPeers(canonKey)) {
+          merged.delete(peer);
+          merged.delete(normalizeMindKey(peer));
+        }
+      };
+      for (let i = 0; i < applied.length; i++) {
+        const it = applied[i]?.interp;
+        if (!it || it.role !== "gm" || it.flashback) continue;
+        if (!Array.isArray(it.mindPlans) || it.mindPlans.length === 0) continue;
+        const isCurrent = i === latestGmIdx;
+        const fallbackTick = typeof it.sceneEnd?.lo === "number" && Number.isFinite(it.sceneEnd.lo) ? it.sceneEnd.lo : void 0;
+        for (const p of it.mindPlans) {
+          if (!p || typeof p.entityId !== "string" || !p.entityId.trim()) continue;
+          const rawId = p.entityId.trim();
+          const canonKey = normalizeMindKey(rawId);
+          clearClusterKeys(rawId, canonKey);
+          const innerVoice = sanitizeMindPlanText(p.innerVoice, MIND_PLAN_TEXT_MAX);
+          const wants = sanitizeMindPlanText(p.wants, MIND_PLAN_TEXT_MAX);
+          const move = sanitizeMindPlanText(p.move, MIND_PLAN_TEXT_MAX);
+          const next = sanitizeMindPlanText(p.next, MIND_PLAN_TEXT_MAX);
+          const hiddenThoughts = Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map((s) => sanitizeMindPlanText(s, MIND_PLAN_LIST_ITEM_MAX)).filter(Boolean).slice(0, MIND_PLAN_LIST_MAX) : [];
+          const shownCues = Array.isArray(p.shownCues) ? p.shownCues.map((s) => sanitizeMindPlanText(s, MIND_PLAN_LIST_ITEM_MAX)).filter(Boolean).slice(0, MIND_PLAN_LIST_MAX) : [];
+          const recordedTick = typeof p.recordedTick === "number" && Number.isFinite(p.recordedTick) ? p.recordedTick : fallbackTick;
+          merged.set(canonKey, {
+            entityId: rawId,
+            ...innerVoice ? { innerVoice } : {},
+            wants,
+            move,
+            ...next ? { next } : {},
+            hiddenThoughts,
+            shownCues,
+            ...recordedTick !== void 0 ? { recordedTick } : {},
+            ...it.messageId ? { recordedMessageId: it.messageId } : {},
+            isCurrentTurn: isCurrent
+          });
+        }
+      }
+      const latestGmHasArchived = latestGmIdx >= 0 && Array.isArray(applied[latestGmIdx]?.interp?.mindPlans) && applied[latestGmIdx].interp.mindPlans.length > 0;
+      if (!latestGmHasArchived) {
+        let persisted = null;
+        try {
+          persisted = this.host.loadMindPlans?.() ?? null;
+        } catch {
+          persisted = null;
+        }
+        if (persisted && persisted.chatId === c.chatId && persisted.branchId === c.branchId && persisted.fingerprint === cur.replay.fingerprint && Array.isArray(persisted.plans) && persisted.plans.length > 0) {
+          for (const p of persisted.plans) {
+            if (p && typeof p.entityId === "string" && p.entityId) {
+              const rawId = p.entityId;
+              const canonKey = normalizeMindKey(rawId);
+              clearClusterKeys(rawId, canonKey);
+              const innerVoice = typeof p.innerVoice === "string" ? p.innerVoice.replace(/\s+/g, " ").trim().slice(0, MIND_PLAN_TEXT_MAX) : "";
+              merged.set(canonKey, {
+                entityId: p.entityId,
+                ...innerVoice ? { innerVoice } : {},
+                wants: String(p.wants || ""),
+                move: String(p.move || ""),
+                ...p.next ? { next: String(p.next) } : {},
+                hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
+                shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : []
+              });
+            }
           }
         }
-        cache = hydrated.size ? { chatId: c.chatId, branchId: c.branchId, fingerprint: cur.replay.fingerprint, plans: hydrated } : null;
-        this.lastTurnMindPlans = cache;
-      } else {
-        if (cache) this.lastTurnMindPlans = null;
-        return null;
       }
+      cache = {
+        chatId: c.chatId,
+        branchId: c.branchId,
+        fingerprint: cur.replay.fingerprint,
+        plans: merged
+      };
+      this.lastTurnMindPlans = cache;
     }
-    if (!cache) return null;
-    const idx = cur.index;
+    if (!cache || cache.plans.size === 0) return null;
     const direct = cache.plans.get(entityId);
     if (direct) return { ...direct, hiddenThoughts: [...direct.hiddenThoughts], shownCues: [...direct.shownCues] };
     const canon = playerIdentityId(idx, canonicalEntityId(idx, entityId));
@@ -99459,6 +99587,8 @@ ${lines2.join("\n")}`;
     for (const peer of idx.sameMindPeers(canon)) {
       const viaPeer = cache.plans.get(peer);
       if (viaPeer) return { ...viaPeer, hiddenThoughts: [...viaPeer.hiddenThoughts], shownCues: [...viaPeer.shownCues] };
+      const viaPeerCanon = cache.plans.get(playerIdentityId(idx, canonicalEntityId(idx, peer)));
+      if (viaPeerCanon) return { ...viaPeerCanon, hiddenThoughts: [...viaPeerCanon.hiddenThoughts], shownCues: [...viaPeerCanon.shownCues] };
     }
     return null;
   }
@@ -99727,6 +99857,7 @@ ${lines2.join("\n")}`;
         return { ok: false, reason: err?.message || "failed" };
       } finally {
         this.livingWorldBusy = false;
+        this.pendingTurnMindPlans = null;
         this.opActive = null;
         if (!this.campaign() || (this.host.chatId() || "") === startChat) {
           const curC = this.campaign();
@@ -103699,7 +103830,8 @@ var labels2 = {
   verify_save: "\u9152\u9986\u5199\u5165\u4E0E\u8BFB\u56DE\u6821\u9A8C",
   vector_recall: "\u8BED\u4E49\u5411\u91CF\u53EC\u56DE",
   vector_index: "\u8BED\u4E49\u5411\u91CF\u7D22\u5F15",
-  gear: "\u66F4\u65B0\u88C5\u675F\u4E0E\u968F\u8EAB\u7269"
+  gear: "\u66F4\u65B0\u88C5\u675F\u4E0E\u968F\u8EAB\u7269",
+  story_inner_voice: "\u5FC3\u91CC\u8BDD\u91C7\u96C6"
 };
 function label3(k) {
   const text2 = t("step_" + k);
@@ -103736,7 +103868,7 @@ function historyKind(op) {
 function generationStage(e) {
   if (!e || e.ended || historyKind(e.op) !== "\u5267\u60C5") return;
   const key2 = e.steps.filter((s) => s.state === "pending").at(-1)?.key || e.steps.at(-1)?.key || "";
-  if (/^(db_sync|post_commit|world_update|save|publish|phase_commit|verify_save|gear)$/.test(key2)) return 4;
+  if (/^(db_sync|post_commit|world_update|save|publish|phase_commit|verify_save|gear|story_inner_voice)$/.test(key2)) return 4;
   if (/^(gate|evaluate|review_|phase_adjudicate|adjudicate)/.test(key2)) return 3;
   if (/^(draft|repair|delivery|reduce)$/.test(key2)) return 2;
   if (/^(phase_context|retrieve|assemble|recall|vector_recall|lane_|db_read|db_parents|terms|select|assets|card_bridge|protect|credential)/.test(key2)) return 1;
@@ -105500,6 +105632,114 @@ function unpackJsonTaskReply(data, opts) {
   }
   return firstNonNull;
 }
+var VOICE_PARAM_KEY_RE = /^(?:ce_inner_voice|inner_voice|inner_voices)$/i;
+function wrapAsVoiceTagIfNeeded(raw2) {
+  if (raw2 == null) return "";
+  if (typeof raw2 === "string") {
+    const trimmed = raw2.trim();
+    if (!trimmed) return "";
+    if (/<ce_inner_voice\b/i.test(trimmed)) return trimmed;
+    return `<ce_inner_voice>
+${trimmed}
+</ce_inner_voice>`;
+  }
+  if (typeof raw2 === "object") {
+    try {
+      return `<ce_inner_voice>
+${JSON.stringify(raw2)}
+</ce_inner_voice>`;
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+function collectRawDraftVoiceCandidates(data) {
+  if (data == null) return [];
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const push = (s) => {
+    const clean3 = typeof s === "string" ? s.trim() : "";
+    if (!clean3 || seen.has(clean3)) return;
+    seen.add(clean3);
+    out.push(clean3);
+  };
+  const rawVisible = extractVisibleText(data);
+  if (rawVisible && /<ce_inner_voice\b/i.test(rawVisible)) {
+    push(rawVisible);
+  }
+  const calls2 = extractProtocolCalls(data);
+  const visited = /* @__PURE__ */ new WeakSet();
+  const scanValue = (val, depth, keyHint) => {
+    if (val == null || depth > 4) return;
+    if (keyHint && VOICE_PARAM_KEY_RE.test(keyHint)) {
+      const wrapped = wrapAsVoiceTagIfNeeded(val);
+      if (wrapped) push(wrapped);
+      return;
+    }
+    if (typeof val === "string") {
+      if (/<ce_inner_voice\b/i.test(val)) push(val);
+      return;
+    }
+    if (Array.isArray(val)) {
+      if (visited.has(val)) return;
+      visited.add(val);
+      for (const item3 of val) scanValue(item3, depth + 1);
+      return;
+    }
+    if (isPlainObject(val)) {
+      if (visited.has(val)) return;
+      visited.add(val);
+      for (const [k, v] of Object.entries(val)) {
+        if (VOICE_PARAM_KEY_RE.test(k)) {
+          const parentIsVoiceEntry = typeof v === "string" && !/<ce_inner_voice\b/i.test(v) && (typeof val.name === "string" || typeof val.character === "string" || typeof val.who === "string");
+          if (!parentIsVoiceEntry) {
+            const wrapped = wrapAsVoiceTagIfNeeded(v);
+            if (wrapped) push(wrapped);
+          }
+          continue;
+        }
+        if (THINK_FIELDS.has(k.toLowerCase())) {
+          if (typeof v === "string" && /<ce_inner_voice\b/i.test(v)) push(v);
+          continue;
+        }
+        scanValue(v, depth + 1, k);
+      }
+    }
+  };
+  for (const call of calls2) {
+    const callNameIsVoice = VOICE_PARAM_KEY_RE.test(call.name.trim());
+    const raw2 = call.rawArguments;
+    let parsed = raw2;
+    let structured = false;
+    if (typeof raw2 === "string") {
+      try {
+        parsed = JSON.parse(raw2);
+        structured = true;
+      } catch {
+        const recovered = recoverTruncatedStringFields(raw2);
+        if (Object.keys(recovered).length > 0) {
+          parsed = recovered;
+          structured = true;
+        }
+      }
+    } else if (raw2 != null && typeof raw2 === "object") {
+      structured = true;
+    }
+    if (callNameIsVoice) {
+      const wrapped = wrapAsVoiceTagIfNeeded(parsed);
+      if (wrapped) {
+        push(wrapped);
+        continue;
+      }
+    }
+    scanValue(parsed, 0);
+    if (!structured && typeof raw2 === "string" && /<ce_inner_voice\b/i.test(raw2)) {
+      push(raw2);
+    }
+  }
+  return out;
+}
 
 // src/hosts/sillytavern/task-preset.ts
 var TASK_PRESET_GROUPS = [
@@ -106771,7 +107011,9 @@ var gen = {
   /** Reasoning of the most recent private draft. ST's quiet generation drops it, so it is captured here
    * and attached when that draft is published (the accepted draft is always the latest one). */
   lastDraftReasoning: "",
-  lastDraftInfo: null
+  lastDraftInfo: null,
+  /** Read-only raw voice candidates collected from the latest draft response (visible content + tool arguments). */
+  lastDraftVoiceCandidates: []
 };
 function attachmentIdentity(m) {
   const legacy = m?.extra ? Object.getOwnPropertyDescriptor(m.extra, "file") : void 0;
@@ -107469,6 +107711,9 @@ var StModel = class {
   lastDraftInfo() {
     return gen.lastDraftInfo;
   }
+  lastDraftVoiceCandidates() {
+    return [...gen.lastDraftVoiceCandidates];
+  }
   takeUsage() {
     const u = { ...usage, ...this.backupUses.length ? { backup: this.backupUses.splice(0) } : {} };
     usage.input = usage.output = usage.calls = usage.unreported = usage.storyInput = usage.storyOutput = usage.costUsd = usage.storyCostUsd = usage.costUnreported = usage.diem = 0;
@@ -107780,6 +108025,7 @@ var StModel = class {
       const rmod = await loadReasoningModule();
       gen.lastDraftReasoning = "";
       gen.lastDraftInfo = null;
+      gen.lastDraftVoiceCandidates = [];
       const capturedDraft = {};
       c.setExtensionPrompt(EXT_PROMPT_KEY, req.engineContext, mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
       c.setExtensionPrompt(EXT_LENGTH_KEY, req.lengthNote || "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
@@ -107856,6 +108102,7 @@ var StModel = class {
           throw new EngineError("capacity", "SillyTavern dropped the \u4E16\u754C\u7EC7\u673A context from the prompt because it did not fit the configured context size. Increase \u201CContext Size (tokens)\u201D in the API settings, or lower budgetChars in \u4E16\u754C\u7EC7\u673A advanced settings.");
         }
         const draftPayload = capturedDraft.payload ? await capturedDraft.payload : null;
+        gen.lastDraftVoiceCandidates = draftPayload ? collectRawDraftVoiceCandidates(draftPayload) : [];
         const hostReasoning = capturedDraft.hostReasoning ? (await capturedDraft.hostReasoning).trim() : "";
         const stripFn = (s) => {
           let cur = s;
@@ -126406,7 +126653,7 @@ function collectReducedAgendas(campaign, replay2, index, nowTick) {
   if (!campaign.livingWorld?.batches?.length) return map;
   try {
     const reduced = reduceLivingWorld(campaign.livingWorld, campaign.manifest, replay2, nowTick);
-    for (const a of reduced.agendas || []) {
+    for (const a of reduced.retainedAgendas ?? reduced.agendas ?? []) {
       if (!a || !a.active) continue;
       const cid = normalizePersonId(index, a.entityId);
       map.set(cid, a);
@@ -127085,7 +127332,7 @@ function renderCharacterPeekHtml(peek, opts) {
       ${opts.spoilers && pub.progress ? `<div class="co-peek-kv"><span>\u8FDB\u5C55</span><b>${esc16(pub.progress)}</b></div>` : ""}
       ${opts.spoilers && pub.nextMove ? `<div class="co-peek-kv"><span>\u4E0B\u4E00\u6B65</span><b>${esc16(pub.nextMove)}</b></div>` : ""}
     </div>` : "";
-  let thoughtsHtml = '<div class="co-peek-empty" data-peek-thoughts-empty>\u672C\u8F6E\u6682\u65E0\u8BB0\u5F55\u7684\u5FC3\u91CC\u8BDD</div>';
+  let thoughtsHtml = '<div class="co-peek-empty" data-peek-thoughts-empty>\u6682\u65E0\u8BB0\u5F55\u7684\u5FC3\u91CC\u8BDD</div>';
   if (peek.hasInnerThoughts && peek.innerThoughts) {
     if (!opts.spoilers && !opts.thoughtsRevealed) {
       thoughtsHtml = `
@@ -127095,6 +127342,7 @@ function renderCharacterPeekHtml(peek, opts) {
     } else {
       const mp = peek.innerThoughts.mindPlan;
       const pp = peek.innerThoughts.privatePlan;
+      const earlierLabel = mp && mp.isCurrentTurn === false && typeof mp.recordedTick === "number" ? `\u65E9\u524D\u8BB0\u5F55 \xB7 ${formatTick(mp.recordedTick, opts.originDate ?? null)}` : "";
       const voiceText = mp?.innerVoice?.trim() || "";
       const rawHidden = (mp?.hiddenThoughts || []).map((x) => x.trim()).filter(Boolean);
       const fallbackHidden = !voiceText ? rawHidden : [];
@@ -127123,7 +127371,7 @@ function renderCharacterPeekHtml(peek, opts) {
       thoughtsHtml = `
         <div class="co-peek-thoughts-box" data-peek-thoughts-body>
           <div class="co-peek-thoughts-head">
-            <span>\u5FC3\u91CC\u8BDD\u4E0E\u76D8\u7B97${opts.spoilers ? " \xB7 \u5267\u900F\u76F4\u663E" : " \xB7 \u5DF2\u5077\u770B"}</span>
+            <span class="co-peek-thoughts-title">\u5FC3\u91CC\u8BDD\u4E0E\u76D8\u7B97${opts.spoilers ? " \xB7 \u5267\u900F\u76F4\u663E" : " \xB7 \u5DF2\u5077\u770B"}${earlierLabel ? `<small class="co-peek-thoughts-time" data-peek-thoughts-time>${esc16(earlierLabel)}</small>` : ""}</span>
             ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>\u6536\u8D77</button>' : ""}
           </div>
           ${voiceLayerHtml}
@@ -127295,7 +127543,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     });
     const peekEl = el("[data-peek]");
     const prevPeekScroll = peekEl.querySelector(".co-peek-body")?.scrollTop || 0;
-    peekEl.innerHTML = renderCharacterPeekHtml(peek, { spoilers, thoughtsRevealed: peekThoughtsRevealed });
+    peekEl.innerHTML = renderCharacterPeekHtml(peek, { spoilers, thoughtsRevealed: peekThoughtsRevealed, originDate: latestSnap.campaign.binding?.originDate ?? null });
     peekEl.hidden = false;
     root.dataset.peekOpen = "1";
     root.setAttribute?.("data-peek-open", "1");

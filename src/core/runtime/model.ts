@@ -90,6 +90,8 @@ export interface ModelPort {
   generateDraft(req: DraftRequest): Promise<string>;
   /** Optional: provider stats of the most recent draft (finish reason, token use, output limit). */
   lastDraftInfo?(): DraftInfo | null;
+  /** M28.13f: Optional read-only raw response voice candidates captured from the latest draft payload (tool/content dual channel). */
+  lastDraftVoiceCandidates?(): string[];
   /** Optional: provider-reported token use of the engine's requests; take() returns and resets the tally. */
   takeUsage?(): TokenUsage;
 }

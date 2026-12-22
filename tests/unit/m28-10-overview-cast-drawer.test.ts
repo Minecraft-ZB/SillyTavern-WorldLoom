@@ -980,7 +980,7 @@ describe('M28.10: Character peek card projection', () => {
     expect(peekEmpty.hasInnerThoughts).toBe(false);
     const emptyHtml = renderCharacterPeekHtml(peekEmpty, { spoilers: false, thoughtsRevealed: false });
     expect(emptyHtml).toContain('暂无记录');
-    expect(emptyHtml).toContain('本轮暂无记录的心里话');
+    expect(emptyHtml).toContain('暂无记录的心里话');
     expect(emptyHtml).not.toContain('点击偷看心里话');
   });
 });
@@ -1075,7 +1075,7 @@ describe('M28.10: mountOverview interactive HUD, zero LLM calls, zero state muta
     expect(peekEl.querySelector('[data-peek-name]')!.textContent).toBe('周屿');
     expect(peekEl.innerHTML).toContain('不在场');
     expect(peekEl.innerHTML).toContain('西码头');
-    expect(peekEl.innerHTML).toContain('本轮暂无记录的心里话');
+    expect(peekEl.innerHTML).toContain('暂无记录的心里话');
     expect(peekEl.querySelector('[data-peek-reveal]')).toBeNull();
 
     // Closing peek via back button restores list view

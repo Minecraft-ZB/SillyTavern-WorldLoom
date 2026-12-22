@@ -144,7 +144,7 @@ function presenceBadgeText(status: CharacterPresenceStatus): string {
 
 export function renderCharacterPeekHtml(
   peek: CharacterPeekData,
-  opts: { spoilers: boolean; thoughtsRevealed: boolean },
+  opts: { spoilers: boolean; thoughtsRevealed: boolean; originDate?: { y: number; m: number; d: number } | null },
 ): string {
   const wornRows = peek.wornAndEquipped.map((it) => `
     <li class="co-peek-item">
@@ -212,7 +212,7 @@ export function renderCharacterPeekHtml(
       ${opts.spoilers && pub.nextMove ? `<div class="co-peek-kv"><span>下一步</span><b>${esc(pub.nextMove)}</b></div>` : ''}
     </div>` : '';
 
-  let thoughtsHtml = '<div class="co-peek-empty" data-peek-thoughts-empty>本轮暂无记录的心里话</div>';
+  let thoughtsHtml = '<div class="co-peek-empty" data-peek-thoughts-empty>暂无记录的心里话</div>';
   if (peek.hasInnerThoughts && peek.innerThoughts) {
     if (!opts.spoilers && !opts.thoughtsRevealed) {
       thoughtsHtml = `
@@ -222,6 +222,9 @@ export function renderCharacterPeekHtml(
     } else {
       const mp = peek.innerThoughts.mindPlan;
       const pp = peek.innerThoughts.privatePlan;
+      const earlierLabel = mp && mp.isCurrentTurn === false && typeof mp.recordedTick === 'number'
+        ? `早前记录 · ${formatTick(mp.recordedTick, opts.originDate ?? null)}`
+        : '';
       const voiceText = mp?.innerVoice?.trim() || '';
       const rawHidden = (mp?.hiddenThoughts || []).map((x) => x.trim()).filter(Boolean);
       const fallbackHidden = !voiceText ? rawHidden : [];
@@ -252,7 +255,7 @@ export function renderCharacterPeekHtml(
       thoughtsHtml = `
         <div class="co-peek-thoughts-box" data-peek-thoughts-body>
           <div class="co-peek-thoughts-head">
-            <span>心里话与盘算${opts.spoilers ? ' · 剧透直显' : ' · 已偷看'}</span>
+            <span class="co-peek-thoughts-title">心里话与盘算${opts.spoilers ? ' · 剧透直显' : ' · 已偷看'}${earlierLabel ? `<small class="co-peek-thoughts-time" data-peek-thoughts-time>${esc(earlierLabel)}</small>` : ''}</span>
             ${!opts.spoilers ? '<button type="button" class="co-peek-mini-btn" data-peek-hide-thoughts>收起</button>' : ''}
           </div>
           ${voiceLayerHtml}
@@ -434,7 +437,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     });
     const peekEl=el('[data-peek]');
     const prevPeekScroll=peekEl.querySelector<HTMLElement>('.co-peek-body')?.scrollTop||0;
-    peekEl.innerHTML=renderCharacterPeekHtml(peek,{spoilers,thoughtsRevealed:peekThoughtsRevealed});
+    peekEl.innerHTML=renderCharacterPeekHtml(peek,{spoilers,thoughtsRevealed:peekThoughtsRevealed,originDate:latestSnap.campaign.binding?.originDate??null});
     peekEl.hidden=false;
     root.dataset.peekOpen='1';
     root.setAttribute?.('data-peek-open','1');

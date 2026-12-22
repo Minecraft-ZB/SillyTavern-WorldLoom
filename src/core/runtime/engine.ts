@@ -12,6 +12,8 @@ import { getLang, type Lang } from '../ui/i18n';
 import { applyPrompt, analysisPrompt, narrativePrompt } from './prompt-policy';
 // Canon Engine controller: binding, reconciliation, one foreground operation (stage -> validate ->
 // commit), journal recovery, backup. Host-independent (see host.ts).
+import { isGenericOrAnonymousPerson, stripTrailingBracketModifiers } from './person-filter';
+export { isGenericOrAnonymousPerson } from './person-filter';
 import { identityCandidates, playerIdentityId, playerIdentitySource, projectPlayerIdentity } from './player-identity';
 import { canonicalEntityId, canonicalEntityMap, projectCanonicalEntities, resolveUpdatedPlayerIdentity, unprojectedState } from './canonical-entities';
 import { ledgerContext } from './card-bridge';
@@ -191,53 +193,61 @@ const READ_PEOPLE = aspectReader(['nature', 'mind'] as const);
 // what the 身份 page shows of the player character as a person of the world: 常态, abilities, links into the setting
 const READ_PLAYER = aspectReader(['nature', 'abilities', 'setting'] as const);
 
-/** Generic / unnamed / anonymous person name patterns filtered out of automatic fallback mind planning
- *  (explicitly authored `aspects.mind` always overrides this filter). Strictly genre-agnostic. */
-const GENERIC_ZH_MOB_RE = /(?:队员|成员|小队|分队|班组|暴徒|歹徒|混混|地痞|流氓|劫匪|强盗|海盗|盗贼|贼人|平民|流民|难民|市民|村民|镇民|居民|路人|过路人|行人|围观者|群众|众人|人群|民众|士兵|卫兵|守卫|门卫|保安|警卫|护卫|侍卫|亲卫|哨兵|骑兵|步兵|警员|警官|警察|巡警|治安官|佣兵|雇佣兵|武装分子|杂兵|小兵|杂鱼|喽啰|打手|杀手|刺客|特工|探员|研究员|技术人员|工作人员|职员|店员|服务员|侍者|侍女|女仆|司机|船员|工人|农民|小贩|黑衣人|蒙面人|神秘人|陌生人|无名者|匿名者|匿名发帖人|匿名发帖者|匿名人士|匿名消息者|人影|身影|黑影|轮廓|女人|男人|女子|男子|女性|男性|少女|少年|女孩|男孩|小孩|孩子|儿童|老人|老者|老妇|大叔|大妈|老头|老婆婆)(?:们|队|群|组|众|之一|头目|队长|小兵|成员)?\s*(?:[甲乙丙丁戊己庚辛壬癸]|[0-9#]+|[一二三四五六七八九十]+号?)?$/;
-const GENERIC_ZH_PREFIX_RE = /^(?:匿名|未知|不明|无名|某位|某个|一名|一位|几个|一群|若干)/;
-const GENERIC_EN_MOB_RE = /\b(?:anonymous|unknown|unnamed|stranger|passerby|bystander|civilian|crowd|mob|thug|bandit|guard|soldier|trooper|officer|mercenary|minion|grunt|worker|clerk|waiter|maid|silhouette|figure|man|woman|girl|boy|child|person|member)s?(?:\s*[#0-9a-z])?$/i;
-const ANON_ID_RE = /^anon(?:ymous)?(?:[_.-]|$)/i;
-const TRAILING_BRACKET_MODIFIER_RE = /(?:\s*(?:（[^（）]{1,32}）|\([^()]{1,32}\)|【[^【】]{1,32}】|\[[^\[\]]{1,32}\]|「[^「」]{1,24}」))+$/;
 const NEUTRAL_MIND_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
 
-function stripTrailingBracketModifiers(name: string): string {
-  let cur = name.trim();
-  for (let i = 0; i < 3; i++) {
-    const next = cur.replace(TRAILING_BRACKET_MODIFIER_RE, '').trim();
-    if (!next || next === cur) break;
-    cur = next;
-  }
-  return cur;
+const MIND_PLAN_STORAGE_MAX = 16;
+const MIND_PLAN_TEXT_MAX = 400;
+const MIND_PLAN_LIST_MAX = 8;
+const MIND_PLAN_LIST_ITEM_MAX = 300;
+
+function sanitizeMindPlanText(v: unknown, maxLen: number): string {
+  if (typeof v !== 'string') return '';
+  return v.replace(/\s+/g, ' ').trim().slice(0, maxLen);
 }
 
-/** Returns true when `entityId` looks like a generic mob, unnamed crowd/silhouette, or anonymous-only sender.
- *  Strips trailing bracket modifiers (e.g. `（持夹板）`, `(armed)`, `【值班】`) before matching generic labels.
- *  Only consulted when the character has NO explicit authored/inherited `aspects.mind`. */
-export function isGenericOrAnonymousPerson(index: WorldIndex, entityId: Id): boolean {
-  if (!entityId) return true;
-  if (ANON_ID_RE.test(entityId)) return true;
-  const rawName = String(index.entityName(entityId) || '').trim();
-  if (!rawName || /^[\d\s#._-]+$/.test(rawName)) return true;
-  const strippedName = stripTrailingBracketModifiers(rawName);
-  const candidates = strippedName && strippedName !== rawName ? [rawName, strippedName] : [rawName];
-  for (const name of candidates) {
-    if (GENERIC_ZH_PREFIX_RE.test(name)) return true;
-    if (GENERIC_ZH_MOB_RE.test(name)) return true;
-    if (GENERIC_EN_MOB_RE.test(name)) return true;
-  }
-  // Runtime-only entity appearing exclusively in anonymous occurrences (unmasked identity must not be probed)
-  if (!index.pack.entities.has(entityId) && index.state.occurrences.size > 0) {
-    let anonHits = 0;
-    let openHits = 0;
-    for (const occ of index.state.occurrences.values()) {
-      const involved = occ.actors.includes(entityId) || occ.affected.includes(entityId);
-      if (!involved) continue;
-      if (occ.anonymous) anonHits++;
-      else openHits++;
+function sanitizeTurnMindPlansForStorage(
+  plans: ReadonlyMap<Id, TurnMindPlanNote> | null | undefined,
+  recordedTick: number | undefined,
+): TurnMindPlanNote[] | undefined {
+  if (!plans || plans.size === 0) return undefined;
+  const out: TurnMindPlanNote[] = [];
+  for (const note of plans.values()) {
+    if (out.length >= MIND_PLAN_STORAGE_MAX) break;
+    if (!note || typeof note.entityId !== 'string' || !note.entityId.trim()) continue;
+    const innerVoice = sanitizeMindPlanText(note.innerVoice, MIND_PLAN_TEXT_MAX);
+    const wants = sanitizeMindPlanText(note.wants, MIND_PLAN_TEXT_MAX);
+    const move = sanitizeMindPlanText(note.move, MIND_PLAN_TEXT_MAX);
+    const next = sanitizeMindPlanText(note.next, MIND_PLAN_TEXT_MAX);
+    const hiddenThoughts = Array.isArray(note.hiddenThoughts)
+      ? note.hiddenThoughts
+          .map((s) => sanitizeMindPlanText(s, MIND_PLAN_LIST_ITEM_MAX))
+          .filter(Boolean)
+          .slice(0, MIND_PLAN_LIST_MAX)
+      : [];
+    const shownCues = Array.isArray(note.shownCues)
+      ? note.shownCues
+          .map((s) => sanitizeMindPlanText(s, MIND_PLAN_LIST_ITEM_MAX))
+          .filter(Boolean)
+          .slice(0, MIND_PLAN_LIST_MAX)
+      : [];
+    if (!innerVoice && !wants && !move && !next && hiddenThoughts.length === 0 && shownCues.length === 0) {
+      continue;
     }
-    if (anonHits > 0 && openHits === 0) return true;
+    const tickVal = typeof recordedTick === 'number' && Number.isFinite(recordedTick)
+      ? recordedTick
+      : (typeof note.recordedTick === 'number' && Number.isFinite(note.recordedTick) ? note.recordedTick : undefined);
+    out.push({
+      entityId: note.entityId.trim(),
+      ...(innerVoice ? { innerVoice } : {}),
+      wants,
+      move,
+      ...(next ? { next } : {}),
+      hiddenThoughts,
+      shownCues,
+      ...(tickVal !== undefined ? { recordedTick: tickVal } : {}),
+    });
   }
-  return false;
+  return out.length ? out : undefined;
 }
 
 const FALLBACK_NAMED_MIND: MindProfile = { deliberation: 'situational', sharpness: 'sharp', approach: '' };
@@ -4953,6 +4963,7 @@ export class CanonEngine {
         packed('ok','基础记忆包 '+packet.text.length+' 字符 · 检索、资产及原作补充 '+recallNote.length+' 字符');
         // 角色盘算: either a dedicated pre-reply `planMinds()` call ('separate', classic default) OR a zero-extra-call
         // hidden `<ce_inner_voice>` block appended by the main story model and stripped before review/publish ('story').
+        this.pendingTurnMindPlans = null;
         const mindEnabled = this.settings.mindPlans !== false;
         const mindSource = normalizeMindSource(this.settings.mindSource);
         const storyMindActive = fresh && !leapTo && !continuing && mindEnabled && mindSource === 'story';
@@ -5028,16 +5039,50 @@ export class CanonEngine {
         this.setStatus('generating', 'Generating (private draft)…');
         trace.prompts.push({ kind: 'engine_context', text: engineContext });
         let extractedStoryVoices: StoryInnerVoiceEntry[] = [];
+        let storyVoiceSource: 'story' | 'raw_tool' | 'native' | null = null;
         const stripStoryVoices = (raw: string): string => {
           if (!raw) return raw;
           // Always strip WorldLoom's own <ce_inner_voice> tag if present.
           const ceRes = extractStoryInnerVoices(raw);
           if (ceRes.entries.length) {
             extractedStoryVoices = ceRes.entries;
-          } else if (reuseNativeMind) {
+            storyVoiceSource = 'story';
+            return ceRes.cleanedText;
+          }
+          // M28.13f dual-channel read-only fallback: inspect raw tool-call/content candidates captured by host model
+          // (recovers <ce_inner_voice> written outside tool calls or dropped by field-whitelisting preset formatters).
+          let rawCandidates: string[] = [];
+          try {
+            rawCandidates = this.host.model.lastDraftVoiceCandidates?.() || [];
+          } catch {
+            rawCandidates = [];
+          }
+          if (rawCandidates.length) {
+            const collected: StoryInnerVoiceEntry[] = [];
+            const seenNames = new Set<string>();
+            for (const cand of rawCandidates) {
+              if (!cand) continue;
+              const rawRes = extractStoryInnerVoices(cand, { allowStandalone: true });
+              for (const entry of rawRes.entries) {
+                const key = entry.name.trim().toLowerCase();
+                if (!key || seenNames.has(key)) continue;
+                seenNames.add(key);
+                collected.push(entry);
+              }
+            }
+            if (collected.length) {
+              extractedStoryVoices = collected;
+              storyVoiceSource = 'raw_tool';
+              return ceRes.cleanedText;
+            }
+          }
+          if (reuseNativeMind) {
             // Strictly READ-ONLY fallback extraction from native card/preset markup (never mutates ceRes.cleanedText!).
             const nativeEntries = extractNativeInnerVoicesFromDraft(ceRes.cleanedText, { customHints: nativeMindHints });
-            if (nativeEntries.length) extractedStoryVoices = nativeEntries;
+            if (nativeEntries.length) {
+              extractedStoryVoices = nativeEntries;
+              storyVoiceSource = 'native';
+            }
           }
           return ceRes.cleanedText;
         };
@@ -5229,6 +5274,7 @@ export class CanonEngine {
         // M28.13: resolve extracted story-mode <ce_inner_voice> entries against the post-turn overlay index
         // (includes newly introduced runtime entities created in this turn) before committing.
         if (storyMindActive) {
+          const voiceDone = log.watch('story_inner_voice');
           const resolvedStoryPlans = extractedStoryVoices.length
             ? resolveStoryInnerVoicesToMindPlans(extractedStoryVoices, gearIndex, {
                 playerId: prof?.profile.playerId || gearIndex.playerId || null,
@@ -5238,6 +5284,31 @@ export class CanonEngine {
               })
             : null;
           this.pendingTurnMindPlans = resolvedStoryPlans && resolvedStoryPlans.size ? resolvedStoryPlans : null;
+          if (this.pendingTurnMindPlans?.size) {
+            const names = [...this.pendingTurnMindPlans.keys()]
+              .map((id) => gearIndex.entityName(id) || id)
+              .slice(0, 6)
+              .join('、');
+            const srcLabel = storyVoiceSource === 'raw_tool'
+              ? '从原始工具响应兜底命中'
+              : storyVoiceSource === 'native'
+                ? '复用原生状态栏命中'
+                : '随正文命中';
+            voiceDone('ok', `${srcLabel} ${this.pendingTurnMindPlans.size} 位（${names}）`);
+          } else {
+            voiceDone('skipped', '本轮未检测到心里话输出，已保留各角色早前记录');
+          }
+        }
+        // M28.13f: persist bounded mindPlans directly on the committed non-flashback GM Interpretation
+        // so inner voices survive page refreshes, multi-turn silences, and floor/branch rollbacks natively.
+        if (this.pendingTurnMindPlans?.size && !interp.flashback) {
+          const persistedPlans = sanitizeTurnMindPlansForStorage(
+            this.pendingTurnMindPlans,
+            interp.sceneEnd?.lo ?? clock,
+          );
+          if (persistedPlans?.length) {
+            interp.mindPlans = persistedPlans;
+          }
         }
         const gearRec = await this.extractGearUpdates({
           index: gearIndex,
@@ -5363,6 +5434,7 @@ export class CanonEngine {
       log.finish({outcome:trace.outcome,reason:trace.error,revision:c0.revision,notes:this.rejects.slice(),
         usage:this.lastTimings.tokens,diagnosis:c0.recoveryState.diagnostic?.operationId===operationId?c0.recoveryState.diagnostic:undefined});
       if (this.settings.debug) this.debugLog('timing', this.lastTimings);
+      this.pendingTurnMindPlans = null;
       this.opActive = null;
       this.emit();
       if (committed && saved && this.host.onTurnCommitted && this.host.isWriter?.() !== false) {
@@ -5462,32 +5534,19 @@ export class CanonEngine {
     let r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
     if (r.issue) this.host.log('warn', 'post-commit replay issue: ' + r.issue.reasons.join('; '));
     this.current = { replay: r, index: this.readIndex(pack, r.state) };
+    // M28.13f: reset in-memory lookup cache so mindPlanFor() rebuilds deterministically from cur.replay.applied
+    // (retaining all earlier characters' archived mindPlans). Never call saveMindPlans(null) to wipe older records.
+    this.lastTurnMindPlans = null;
     if (this.pendingTurnMindPlans?.size && !r.issue) {
-      const plansMap = new Map(this.pendingTurnMindPlans);
-      this.lastTurnMindPlans = {
-        chatId: c.chatId,
-        branchId: c.branchId,
-        fingerprint: r.fingerprint,
-        plans: plansMap,
-      };
+      const plansList = [...this.pendingTurnMindPlans.values()];
       try {
         this.host.saveMindPlans?.({
           chatId: c.chatId,
           branchId: c.branchId,
           fingerprint: r.fingerprint,
-          plans: [...plansMap.values()],
+          plans: plansList,
         });
       } catch { /* local cache failure must never disrupt commit */ }
-    } else if (this.lastTurnMindPlans && this.lastTurnMindPlans.fingerprint !== r.fingerprint) {
-      this.lastTurnMindPlans = null;
-      try { this.host.saveMindPlans?.(null); } catch { /* ignore */ }
-    } else if (!this.pendingTurnMindPlans?.size && !r.issue) {
-      try {
-        const cached = this.host.loadMindPlans?.();
-        if (cached && cached.chatId === c.chatId && cached.branchId === c.branchId && cached.fingerprint !== r.fingerprint) {
-          this.host.saveMindPlans?.(null);
-        }
-      } catch { /* ignore */ }
     }
     this.pendingTurnMindPlans = null;
     if (!r.issue) { this.pruneFocus(c, pack, r.state); this.prunePreferred(c, pack, r.state); }
@@ -5592,17 +5651,7 @@ export class CanonEngine {
             c.manualRecords = [...(c.manualRecords || []), ...addedManuals];
             r = replay({ pack, branchId: c.branchId, bootstrap: c.bootstrapRecords, manual: c.manualRecords, entries, store: c.interpretations, skipMessageIds: c.binding.takeoverBaselineIds });
             this.current = { replay: r, index: this.readIndex(pack, r.state) };
-            if (this.lastTurnMindPlans && this.lastTurnMindPlans.chatId === c.chatId && this.lastTurnMindPlans.branchId === c.branchId) {
-              this.lastTurnMindPlans.fingerprint = r.fingerprint;
-              try {
-                this.host.saveMindPlans?.({
-                  chatId: c.chatId,
-                  branchId: c.branchId,
-                  fingerprint: r.fingerprint,
-                  plans: [...this.lastTurnMindPlans.plans.values()],
-                });
-              } catch { /* ignore */ }
-            }
+            this.lastTurnMindPlans = null;
             c.ledgerRecords = r.ledger;
           }
         }
@@ -6337,6 +6386,7 @@ export class CanonEngine {
       await this.host.save();
       return cache?.opportunities.length ?? 0;
     } finally {
+      this.pendingTurnMindPlans = null;
       this.opActive = null;
       this.setStatus('idle', '');
     }
@@ -8586,11 +8636,16 @@ export class CanonEngine {
     return `${mode}:${nsfw ? 1 : 0}:${busy ? 1 : 0}:${c.revision}:${idSig}:${reduced.revision}:${sha256(prefsSig).slice(0, 12)}`;
   }
 
-  /** Read-only current-turn 角色盘算 note for an entity (valid strictly while chatId, branchId & transcript fingerprint match; lazily hydrates from host's lightweight 1-turn localStorage cache across refreshes). */
+  /** Read-only latest recorded 角色盘算 / 心里话 note for an entity across the active branch's replay history.
+   *  Scans `cur.replay.applied` forward (O(1) cached per `(chatId, branchId, fingerprint)`), retaining each named
+   *  character's most recent archived `interp.mindPlans` entry with `isCurrentTurn`, `recordedTick` & `recordedMessageId`.
+   *  Falls back read-only to legacy `host.loadMindPlans()` strictly when the latest non-flashback GM reply lacks
+   *  archived `interp.mindPlans` and `(chatId, branchId, fingerprint)` match. */
   mindPlanFor(entityId: Id): TurnMindPlanNote | null {
     const c = this.campaign();
     const cur = this.current;
     if (!c || !cur) return null;
+    const idx = cur.index;
     let cache = this.lastTurnMindPlans;
     if (
       !cache ||
@@ -8598,48 +8653,114 @@ export class CanonEngine {
       cache.branchId !== c.branchId ||
       cache.fingerprint !== cur.replay.fingerprint
     ) {
-      let persisted: PersistedTurnMindPlans | null = null;
-      try {
-        persisted = this.host.loadMindPlans?.() ?? null;
-      } catch {
-        persisted = null;
+      const merged = new Map<Id, TurnMindPlanNote>();
+      const applied = cur.replay.applied || [];
+      let latestGmIdx = -1;
+      for (let i = applied.length - 1; i >= 0; i--) {
+        const it = applied[i]?.interp;
+        if (it && it.role === 'gm' && !it.flashback) {
+          latestGmIdx = i;
+          break;
+        }
       }
-      if (
-        persisted &&
-        persisted.chatId === c.chatId &&
-        persisted.branchId === c.branchId &&
-        persisted.fingerprint === cur.replay.fingerprint &&
-        Array.isArray(persisted.plans) &&
-        persisted.plans.length > 0
-      ) {
-        const hydrated = new Map<Id, TurnMindPlanNote>();
-        for (const p of persisted.plans) {
-          if (p && typeof p.entityId === 'string' && p.entityId) {
-            const innerVoice = typeof p.innerVoice === 'string'
-              ? p.innerVoice.replace(/\s+/g, ' ').trim().slice(0, 400)
-              : '';
-            hydrated.set(p.entityId, {
-              entityId: p.entityId,
-              ...(innerVoice ? { innerVoice } : {}),
-              wants: String(p.wants || ''),
-              move: String(p.move || ''),
-              ...(p.next ? { next: String(p.next) } : {}),
-              hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
-              shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : [],
-            });
+      const normalizeMindKey = (rawId: Id): Id => playerIdentityId(idx, canonicalEntityId(idx, rawId));
+      const clearClusterKeys = (rawId: Id, canonKey: Id) => {
+        merged.delete(rawId);
+        merged.delete(canonKey);
+        for (const peer of idx.sameMindPeers(canonKey)) {
+          merged.delete(peer);
+          merged.delete(normalizeMindKey(peer));
+        }
+      };
+
+      for (let i = 0; i < applied.length; i++) {
+        const it = applied[i]?.interp;
+        if (!it || it.role !== 'gm' || it.flashback) continue;
+        if (!Array.isArray(it.mindPlans) || it.mindPlans.length === 0) continue;
+        const isCurrent = i === latestGmIdx;
+        const fallbackTick = typeof it.sceneEnd?.lo === 'number' && Number.isFinite(it.sceneEnd.lo) ? it.sceneEnd.lo : undefined;
+        for (const p of it.mindPlans) {
+          if (!p || typeof p.entityId !== 'string' || !p.entityId.trim()) continue;
+          const rawId = p.entityId.trim();
+          const canonKey = normalizeMindKey(rawId);
+          clearClusterKeys(rawId, canonKey);
+          const innerVoice = sanitizeMindPlanText(p.innerVoice, MIND_PLAN_TEXT_MAX);
+          const wants = sanitizeMindPlanText(p.wants, MIND_PLAN_TEXT_MAX);
+          const move = sanitizeMindPlanText(p.move, MIND_PLAN_TEXT_MAX);
+          const next = sanitizeMindPlanText(p.next, MIND_PLAN_TEXT_MAX);
+          const hiddenThoughts = Array.isArray(p.hiddenThoughts)
+            ? p.hiddenThoughts.map((s) => sanitizeMindPlanText(s, MIND_PLAN_LIST_ITEM_MAX)).filter(Boolean).slice(0, MIND_PLAN_LIST_MAX)
+            : [];
+          const shownCues = Array.isArray(p.shownCues)
+            ? p.shownCues.map((s) => sanitizeMindPlanText(s, MIND_PLAN_LIST_ITEM_MAX)).filter(Boolean).slice(0, MIND_PLAN_LIST_MAX)
+            : [];
+          const recordedTick = typeof p.recordedTick === 'number' && Number.isFinite(p.recordedTick) ? p.recordedTick : fallbackTick;
+          merged.set(canonKey, {
+            entityId: rawId,
+            ...(innerVoice ? { innerVoice } : {}),
+            wants,
+            move,
+            ...(next ? { next } : {}),
+            hiddenThoughts,
+            shownCues,
+            ...(recordedTick !== undefined ? { recordedTick } : {}),
+            ...(it.messageId ? { recordedMessageId: it.messageId } : {}),
+            isCurrentTurn: isCurrent,
+          });
+        }
+      }
+
+      // Legacy compatibility fallback: read-only hydration from single-turn localStorage strictly when the latest
+      // non-flashback GM reply has no archived `interp.mindPlans` and `(chatId, branchId, fingerprint)` match.
+      const latestGmHasArchived = latestGmIdx >= 0
+        && Array.isArray(applied[latestGmIdx]?.interp?.mindPlans)
+        && applied[latestGmIdx]!.interp.mindPlans!.length > 0;
+      if (!latestGmHasArchived) {
+        let persisted: PersistedTurnMindPlans | null = null;
+        try {
+          persisted = this.host.loadMindPlans?.() ?? null;
+        } catch {
+          persisted = null;
+        }
+        if (
+          persisted &&
+          persisted.chatId === c.chatId &&
+          persisted.branchId === c.branchId &&
+          persisted.fingerprint === cur.replay.fingerprint &&
+          Array.isArray(persisted.plans) &&
+          persisted.plans.length > 0
+        ) {
+          for (const p of persisted.plans) {
+            if (p && typeof p.entityId === 'string' && p.entityId) {
+              const rawId = p.entityId;
+              const canonKey = normalizeMindKey(rawId);
+              clearClusterKeys(rawId, canonKey);
+              const innerVoice = typeof p.innerVoice === 'string'
+                ? p.innerVoice.replace(/\s+/g, ' ').trim().slice(0, MIND_PLAN_TEXT_MAX)
+                : '';
+              merged.set(canonKey, {
+                entityId: p.entityId,
+                ...(innerVoice ? { innerVoice } : {}),
+                wants: String(p.wants || ''),
+                move: String(p.move || ''),
+                ...(p.next ? { next: String(p.next) } : {}),
+                hiddenThoughts: Array.isArray(p.hiddenThoughts) ? p.hiddenThoughts.map(String) : [],
+                shownCues: Array.isArray(p.shownCues) ? p.shownCues.map(String) : [],
+              });
+            }
           }
         }
-        cache = hydrated.size
-          ? { chatId: c.chatId, branchId: c.branchId, fingerprint: cur.replay.fingerprint, plans: hydrated }
-          : null;
-        this.lastTurnMindPlans = cache;
-      } else {
-        if (cache) this.lastTurnMindPlans = null;
-        return null;
       }
+
+      cache = {
+        chatId: c.chatId,
+        branchId: c.branchId,
+        fingerprint: cur.replay.fingerprint,
+        plans: merged,
+      };
+      this.lastTurnMindPlans = cache;
     }
-    if (!cache) return null;
-    const idx = cur.index;
+    if (!cache || cache.plans.size === 0) return null;
     const direct = cache.plans.get(entityId);
     if (direct) return { ...direct, hiddenThoughts: [...direct.hiddenThoughts], shownCues: [...direct.shownCues] };
     const canon = playerIdentityId(idx, canonicalEntityId(idx, entityId));
@@ -8648,6 +8769,8 @@ export class CanonEngine {
     for (const peer of idx.sameMindPeers(canon)) {
       const viaPeer = cache.plans.get(peer);
       if (viaPeer) return { ...viaPeer, hiddenThoughts: [...viaPeer.hiddenThoughts], shownCues: [...viaPeer.shownCues] };
+      const viaPeerCanon = cache.plans.get(playerIdentityId(idx, canonicalEntityId(idx, peer)));
+      if (viaPeerCanon) return { ...viaPeerCanon, hiddenThoughts: [...viaPeerCanon.hiddenThoughts], shownCues: [...viaPeerCanon.shownCues] };
     }
     return null;
   }
@@ -8938,7 +9061,8 @@ export class CanonEngine {
         return { ok: false, reason: err?.message || 'failed' };
       } finally {
         this.livingWorldBusy = false;
-        this.opActive = null;
+        this.pendingTurnMindPlans = null;
+      this.opActive = null;
         if (!this.campaign() || (this.host.chatId() || '') === startChat) {
           const curC = this.campaign();
           if (!curC || curC.recoveryState.status === 'ok') this.setStatus('idle', '');

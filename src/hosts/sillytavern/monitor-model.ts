@@ -94,6 +94,7 @@ const labels:Record<string,string>={
   gate:'检查正文与剧情规则',stream_retry:'流式请求回退',review_lookup:'复查事件与因果',reconcile_save:'保存整理后的消息',
   empty_retry:'空回复重试',backup:'切换备用连接',verify_save:'酒馆写入与读回校验',
   vector_recall:'语义向量召回',vector_index:'语义向量索引',gear:'更新装束与随身物',
+  story_inner_voice:'心里话采集',
 };
 export function label(k:string){const text=t('step_'+k);return labels[k]||(text==='step_'+k?k:text);}
 export const states:Record<State,string>={ok:'通过',retry:'重试',fixed:'已修正',failed:'失败',blocked:'未通过',pending:'进行中',skipped:'已跳过',fallback:'已回退',cancelled:'已中止'};
@@ -130,7 +131,7 @@ export function historyKind(op:string){
 export function generationStage(e?:Entry){
   if(!e||e.ended||historyKind(e.op)!=='剧情')return;
   const key=e.steps.filter(s=>s.state==='pending').at(-1)?.key||e.steps.at(-1)?.key||'';
-  if(/^(db_sync|post_commit|world_update|save|publish|phase_commit|verify_save|gear)$/.test(key))return 4;
+  if(/^(db_sync|post_commit|world_update|save|publish|phase_commit|verify_save|gear|story_inner_voice)$/.test(key))return 4;
   if(/^(gate|evaluate|review_|phase_adjudicate|adjudicate)/.test(key))return 3;
   if(/^(draft|repair|delivery|reduce)$/.test(key))return 2;
   if(/^(phase_context|retrieve|assemble|recall|vector_recall|lane_|db_read|db_parents|terms|select|assets|card_bridge|protect|credential)/.test(key))return 1;

@@ -12,6 +12,7 @@ import { HoraeAdapter } from './horae';
 import { narrativeIdentity, storyForRetainedReview, storyForReview } from './story';
 import { parseAffinity } from './affinity';
 import {
+  collectRawDraftVoiceCandidates,
   extractUsage,
   parseResponsePayload,
   sseToCompletion,
@@ -156,6 +157,8 @@ export const gen = {
    * and attached when that draft is published (the accepted draft is always the latest one). */
   lastDraftReasoning: '',
   lastDraftInfo: null as null | import('../../core').DraftInfo,
+  /** Read-only raw voice candidates collected from the latest draft response (visible content + tool arguments). */
+  lastDraftVoiceCandidates: [] as string[],
 };
 
 function attachmentIdentity(m: any): string {
@@ -803,6 +806,7 @@ export const looksRefused = (out: string) => !/[{[]/.test(out);
 export class StModel implements ModelPort {
   constructor() { tapUsage(); }
   lastDraftInfo() { return gen.lastDraftInfo; }
+  lastDraftVoiceCandidates() { return [...gen.lastDraftVoiceCandidates]; }
   takeUsage() { const u: import('../../core').TokenUsage = { ...usage, ...(this.backupUses.length ? { backup: this.backupUses.splice(0) } : {}) }; usage.input = usage.output = usage.calls = usage.unreported = usage.storyInput = usage.storyOutput = usage.costUsd = usage.storyCostUsd = usage.costUnreported = usage.diem = 0; usage.byTask = {}; return u; }
   private queue: Promise<unknown> = Promise.resolve();
   horaePresent = false;
@@ -1117,6 +1121,7 @@ export class StModel implements ModelPort {
       const rmod = await loadReasoningModule();
       gen.lastDraftReasoning = '';
       gen.lastDraftInfo = null;
+      gen.lastDraftVoiceCandidates = [];
       // Quiet generations return only the text. Read the API's reasoning & tool-call payload from our own draft
       // request's response (identified by the engine context in its body, excluding internal tasks), as ST does for normal replies.
       const capturedDraft: { payload?: Promise<unknown>; hostReasoning?: Promise<string> } = {};
@@ -1203,6 +1208,7 @@ export class StModel implements ModelPort {
         // Unpack draft across OpenAI / Responses / Gemini / Claude while preventing double-unpacking and
         // recovering tool-call stories even when content holds only <think>...</think>.
         const draftPayload = capturedDraft.payload ? await capturedDraft.payload : null;
+        gen.lastDraftVoiceCandidates = draftPayload ? collectRawDraftVoiceCandidates(draftPayload) : [];
         const hostReasoning = capturedDraft.hostReasoning ? (await capturedDraft.hostReasoning).trim() : '';
         const stripFn = (s: string): { text: string; reasoning: string } => {
           let cur = s;

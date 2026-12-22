@@ -54,6 +54,7 @@ export {
   PULSE_ACTIVE_MIN,
   PULSE_ACTIVE_MAX,
   AGENDA_ACTIVE_MAX,
+  AGENDA_RETAINED_MAX,
   PULSE_SCHEDULE_HORIZON_DAYS,
   emptyLivingWorldPrefs,
   emptyLivingWorldState,

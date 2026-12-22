@@ -79,7 +79,7 @@ export function buildStoryInnerVoiceInstruction(targets: ReadonlyArray<{ name: s
 
   return [
     '[系统后台采集附注 · 绝不改变正文文风、字数与叙事视角]',
-    '在整条正文完全写完后的最末尾（若你使用结构化工具如 mie_reply / reply_output 输出正文，则附在最后一个输出字段或 story_scene 末尾），追加一个隐藏 XML 块，严格采用以下 JSON 结构：',
+    '在整条正文完全写完后追加一个隐藏 XML 块（若当前预设通过任意工具/函数调用输出回复，请将 <ce_inner_voice>...</ce_inner_voice> 附在承载正文的主要字符串参数最末尾；若使用普通文本回复，则直接附在正文最末尾），严格采用以下 JSON 结构：',
     '<ce_inner_voice>',
     '{"voices":[{"name":"角色名","inner_voice":"用该角色本人的第一人称口吻，写1～2句此刻藏在心底没说出口的真实心里话","wants":"可选·一句简短当下想法/目标","move":"可选·一句简短打算"}]}',
     '</ce_inner_voice>',
@@ -222,7 +222,10 @@ function spliceRanges(source: string, ranges: ReadonlyArray<{ start: number; end
  * Safety invariant: if stripping would leave `cleanedText.trim()` empty (e.g. model accidentally
  * wrapped the whole reply inside `<ce_inner_voice>`), returns `rawText` unchanged with `entries: []`.
  */
-export function extractStoryInnerVoices(rawText: string): StoryInnerVoiceExtraction {
+export function extractStoryInnerVoices(
+  rawText: string,
+  opts?: { allowStandalone?: boolean },
+): StoryInnerVoiceExtraction {
   if (!rawText || !/<ce_inner_voice\b/i.test(rawText)) {
     return { cleanedText: rawText, entries: [], foundTag: false };
   }
@@ -263,8 +266,8 @@ export function extractStoryInnerVoices(rawText: string): StoryInnerVoiceExtract
     }
   }
 
-  // Safety guard: NEVER discard the story reply if stripping leaves nothing!
-  if (!cleaned.trim()) {
+  // Safety guard: NEVER discard the story reply if stripping leaves nothing (bypassed for read-only side channels)!
+  if (!cleaned.trim() && !opts?.allowStandalone) {
     return { cleanedText: rawText, entries: [], foundTag: true, keptRawForSafety: true };
   }
 
