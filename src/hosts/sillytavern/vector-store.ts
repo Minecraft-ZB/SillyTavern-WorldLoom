@@ -2,6 +2,7 @@ export const VECTOR_DB_NAME = 'canon-semantic-vectors-v1';
 export const VECTOR_STORE_NAME = 'vectors';
 export const DEFAULT_IDB_MAX_VECTORS = 8000;
 export const DEFAULT_MEM_LRU_MAX = 3500;
+export const MAX_SERVER_VECTOR_SNAPSHOT = 2500;
 
 const NORM_EPSILON = 1e-12;
 
@@ -19,6 +20,38 @@ export interface StoredVectorRecord {
   q: Int8Array;
   createdAt: number;
   lastUsedAt: number;
+}
+
+/** Compact JSON-safe serialized form for server `user/files/` vector snapshots (zero credentials). */
+export interface SerializedVectorRecord {
+  key: string;
+  space: string;
+  dim: number;
+  scale: number;
+  qb64: string;
+  createdAt: number;
+  lastUsedAt: number;
+}
+
+export function int8ToBase64(arr: Int8Array): string {
+  const u8 = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+  let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) {
+    bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+export function base64ToInt8(b64: string): Int8Array | null {
+  if (typeof b64 !== 'string' || !b64.trim()) return null;
+  try {
+    const bin = atob(b64.trim());
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Int8Array(u8.buffer);
+  } catch {
+    return null;
+  }
 }
 
 export interface VectorStoreOptions {
@@ -642,6 +675,210 @@ export class VectorStore {
     const db = await this.openDb();
     if (!db) return this.mem.size;
     return this.countIdb(db);
+  }
+
+  /**
+   * Export matching quantized vectors from memory + IndexedDB into compact JSON-safe snapshot records
+   * ordered by `lastUsedAt` descending (capped at `maxRecords`, default `MAX_SERVER_VECTOR_SNAPSHOT`).
+   */
+  async exportSnapshotRecords(opts: {
+    keys?: ReadonlySet<string>;
+    spaces?: ReadonlySet<string>;
+    endpointKey?: string;
+    model?: string;
+    maxRecords?: number;
+  } = {}): Promise<SerializedVectorRecord[]> {
+    const maxRecords = Math.max(
+      1,
+      Math.floor(opts.maxRecords ?? MAX_SERVER_VECTOR_SNAPSHOT),
+    );
+    const hasModelFilter =
+      typeof opts.endpointKey === 'string' && typeof opts.model === 'string';
+    const wantedModelSpace = hasModelFilter
+      ? modelSpaceKey(opts.endpointKey!, opts.model!)
+      : null;
+
+    const matches = (rec: StoredVectorRecord): boolean => {
+      if (opts.keys && !opts.keys.has(rec.key)) return false;
+      if (opts.spaces && !opts.spaces.has(rec.space)) return false;
+      if (wantedModelSpace !== null && modelSpaceFromRecordSpace(rec.space) !== wantedModelSpace) {
+        return false;
+      }
+      return true;
+    };
+
+    const byKey = new Map<string, StoredVectorRecord>();
+    const absorb = (rec: StoredVectorRecord) => {
+      if (!matches(rec)) return;
+      const prev = byKey.get(rec.key);
+      if (!prev || rec.lastUsedAt > prev.lastUsedAt) {
+        byKey.set(rec.key, rec);
+      }
+    };
+
+    for (const rec of this.mem.values()) {
+      absorb(rec);
+    }
+
+    const db = await this.openDb();
+    if (db) {
+      try {
+        const idbRecords = await new Promise<StoredVectorRecord[]>((resolve) => {
+          const out: StoredVectorRecord[] = [];
+          const tx = db.transaction(VECTOR_STORE_NAME, 'readonly');
+          const store = tx.objectStore(VECTOR_STORE_NAME);
+          const req = store.openCursor();
+          req.onsuccess = () => {
+            const cursor = req.result;
+            if (!cursor) return;
+            const rec = reviveRecord(cursor.value);
+            if (rec && matches(rec)) out.push(rec);
+            cursor.continue();
+          };
+          tx.oncomplete = () => resolve(out);
+          tx.onerror = () => resolve(out);
+          tx.onabort = () => resolve(out);
+        });
+        for (const rec of idbRecords) {
+          absorb(rec);
+        }
+      } catch {
+        /* export whatever is available in memory */
+      }
+    }
+
+    return [...byKey.values()]
+      .sort((a, b) => b.lastUsedAt - a.lastUsedAt || a.key.localeCompare(b.key))
+      .slice(0, maxRecords)
+      .map((rec) => ({
+        key: rec.key,
+        space: rec.space,
+        dim: rec.dim,
+        scale: rec.scale,
+        qb64: int8ToBase64(rec.q),
+        createdAt: rec.createdAt,
+        lastUsedAt: rec.lastUsedAt,
+      }));
+  }
+
+  /**
+   * Validate and batch-import compact snapshot records into memory + IndexedDB.
+   * Strictly skips any record whose `key` already exists locally; returns number of newly imported records.
+   */
+  async importSnapshotRecords(
+    records: readonly SerializedVectorRecord[],
+  ): Promise<number> {
+    if (!Array.isArray(records) || records.length === 0) return 0;
+
+    const candidates: StoredVectorRecord[] = [];
+    const seenIncoming = new Set<string>();
+    for (const raw of records) {
+      if (!raw || typeof raw !== 'object') continue;
+      if (typeof raw.key !== 'string' || !raw.key.trim()) continue;
+      if (typeof raw.space !== 'string' || !raw.space.trim()) continue;
+      if (typeof raw.dim !== 'number' || !Number.isInteger(raw.dim) || raw.dim <= 0) continue;
+      if (typeof raw.scale !== 'number' || !Number.isFinite(raw.scale) || raw.scale <= 0) continue;
+      if (typeof raw.qb64 !== 'string' || !raw.qb64.trim()) continue;
+      if (seenIncoming.has(raw.key) || this.mem.has(raw.key)) continue;
+
+      const q = base64ToInt8(raw.qb64);
+      if (!q || q.length !== raw.dim) continue;
+
+      const createdAt =
+        typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt)
+          ? raw.createdAt
+          : Date.now();
+      const lastUsedAt =
+        typeof raw.lastUsedAt === 'number' && Number.isFinite(raw.lastUsedAt)
+          ? raw.lastUsedAt
+          : createdAt;
+
+      seenIncoming.add(raw.key);
+      candidates.push({
+        key: raw.key,
+        space: raw.space,
+        dim: raw.dim,
+        scale: raw.scale,
+        q,
+        createdAt,
+        lastUsedAt,
+      });
+    }
+
+    if (candidates.length === 0) return 0;
+
+    const db = await this.openDb();
+    let toInsert = candidates;
+
+    if (db) {
+      try {
+        const existingInIdb = await new Promise<Set<string>>((resolve) => {
+          const found = new Set<string>();
+          const tx = db.transaction(VECTOR_STORE_NAME, 'readonly');
+          const store = tx.objectStore(VECTOR_STORE_NAME);
+          for (const rec of candidates) {
+            const req = store.getKey(rec.key);
+            req.onsuccess = () => {
+              if (req.result !== undefined) found.add(rec.key);
+            };
+          }
+          tx.oncomplete = () => resolve(found);
+          tx.onerror = () => resolve(found);
+          tx.onabort = () => resolve(found);
+        });
+        if (existingInIdb.size > 0) {
+          toInsert = candidates.filter((rec) => !existingInIdb.has(rec.key));
+        }
+      } catch {
+        /* proceed with candidates */
+      }
+    }
+
+    if (toInsert.length === 0) return 0;
+
+    for (const rec of toInsert) {
+      this.recordKnownDim(rec);
+      this.putMem(rec);
+    }
+
+    if (db) {
+      let quotaHit = false;
+      try {
+        await new Promise<void>((resolve) => {
+          const tx = db.transaction(VECTOR_STORE_NAME, 'readwrite');
+          const store = tx.objectStore(VECTOR_STORE_NAME);
+          for (const rec of toInsert) {
+            try {
+              const req = store.put(rec);
+              req.onerror = () => {
+                if (req.error?.name === 'QuotaExceededError') quotaHit = true;
+              };
+            } catch (err) {
+              if ((err as { name?: string })?.name === 'QuotaExceededError') {
+                quotaHit = true;
+              }
+            }
+          }
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => {
+            if (tx.error?.name === 'QuotaExceededError') quotaHit = true;
+            resolve();
+          };
+          tx.onabort = () => {
+            if (tx.error?.name === 'QuotaExceededError') quotaHit = true;
+            resolve();
+          };
+        });
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'QuotaExceededError') {
+          quotaHit = true;
+        }
+      }
+      this.writesSincePruneCheck += toInsert.length;
+      this.scheduleLazyPrune(quotaHit);
+    }
+
+    return toInsert.length;
   }
 }
 

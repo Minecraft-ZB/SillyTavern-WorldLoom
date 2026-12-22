@@ -7,6 +7,7 @@ import {
   isWorldPreMergeAt,
   normalizeLivingWorldMode,
   redactDiagnostic,
+  sha256,
   worldKeyOfId,
   type CanonEngine,
   type ConvergenceConfig,
@@ -18,6 +19,13 @@ import {
   type WorldPulse,
 } from '../../core';
 import type { LiveInput, SemanticRecallHint, SemanticRecallHints } from './live-recall';
+import {
+  deleteUserFile,
+  isUserFileStoreAvailable,
+  readUserJsonFile,
+  withUserFileLock,
+  writeUserJsonFile,
+} from './user-file-store';
 import {
   embedTexts,
   VectorClientError,
@@ -46,8 +54,10 @@ import {
   contentSpaceKey,
   cosineDotInt8,
   getSharedVectorStore,
+  MAX_SERVER_VECTOR_SNAPSHOT,
   normalizeQueryFloat32,
   vectorCacheKey,
+  type SerializedVectorRecord,
   type VectorStore,
 } from './vector-store';
 
@@ -200,6 +210,245 @@ export interface BackfillOptions {
 // Shared module-level in-flight hash deduplication between post-commit indexing and manual backfill.
 // Keyed strictly by `${textHash}|${endpointKey}|${model}` (via contentSpaceKey).
 const inflightHashes = new Set<string>();
+
+interface ServerVectorSnapshot {
+  version: 1;
+  updatedAt: number;
+  records: SerializedVectorRecord[];
+}
+
+// Per-VectorStore hydration state so a singleton store hydrates each server snapshot once per session,
+// while multi-device tests using distinct VectorStore instances hydrate cleanly from server truth.
+const hydratedByStore = new WeakMap<VectorStore, Set<string>>();
+const hydratingByStore = new WeakMap<VectorStore, Map<string, Promise<void>>>();
+const knownSnapshotFiles = new Set<string>();
+const pendingBackgroundSyncs = new Set<Promise<void>>();
+
+/**
+ * Deterministic, credential-free server snapshot filename scoped to `(chatId, branchId)` and `(endpointKey, model)`.
+ * Format: `canon-vec-v1-<scopeHash12>-<spaceHash12>.json`.
+ */
+export function vectorSnapshotFileName(
+  chatId: string,
+  branchId: string,
+  endpointKey: string,
+  model: string,
+): string {
+  const cleanChat = String(chatId ?? '').trim();
+  const cleanBranch = String(branchId ?? 'main').trim() || 'main';
+  const cleanEp = String(endpointKey ?? '').trim();
+  const cleanModel = String(model ?? '').trim();
+  const scopeHash12 = sha256(`${cleanChat}|${cleanBranch}`).slice(0, 12);
+  const spaceHash12 = sha256(`${cleanEp}|${cleanModel}`).slice(0, 12);
+  return `canon-vec-v1-${scopeHash12}-${spaceHash12}.json`;
+}
+
+function resolveCampaignScope(opts: {
+  engine?: VectorEngineLike;
+  host?: VectorHostLike;
+  chatId?: string;
+  branchId?: string;
+}): { chatId: string; branchId: string } {
+  const camp = opts.host?.getCampaign?.() ?? opts.engine?.campaign?.();
+  const chatId = String(opts.chatId ?? opts.host?.chatId?.() ?? camp?.chatId ?? '').trim();
+  const branchId = String(opts.branchId ?? camp?.branchId ?? 'main').trim() || 'main';
+  return { chatId, branchId };
+}
+
+function sanitizeSnapshotRecord(raw: unknown): SerializedVectorRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.key !== 'string' || !r.key.trim()) return null;
+  if (typeof r.space !== 'string' || !r.space.trim()) return null;
+  if (typeof r.dim !== 'number' || !Number.isInteger(r.dim) || r.dim <= 0) return null;
+  if (typeof r.scale !== 'number' || !Number.isFinite(r.scale) || r.scale <= 0) return null;
+  if (typeof r.qb64 !== 'string' || !r.qb64.trim()) return null;
+  const createdAt = typeof r.createdAt === 'number' && Number.isFinite(r.createdAt) ? r.createdAt : 0;
+  const lastUsedAt = typeof r.lastUsedAt === 'number' && Number.isFinite(r.lastUsedAt) ? r.lastUsedAt : createdAt;
+  return {
+    key: r.key,
+    space: r.space,
+    dim: r.dim,
+    scale: r.scale,
+    qb64: r.qb64,
+    createdAt,
+    lastUsedAt,
+  };
+}
+
+function trackBackgroundSync(promise: Promise<void>): void {
+  pendingBackgroundSyncs.add(promise);
+  void promise.finally(() => {
+    pendingBackgroundSyncs.delete(promise);
+  });
+}
+
+/** Await any background vector server migrations/syncs (useful for deterministic unit tests). */
+export async function flushPendingVectorSync(): Promise<void> {
+  while (pendingBackgroundSyncs.size > 0) {
+    await Promise.allSettled([...pendingBackgroundSyncs]);
+  }
+}
+
+/** Reset session snapshot tracking state (for unit tests). */
+export function resetVectorServerSyncForTests(): void {
+  knownSnapshotFiles.clear();
+}
+
+/**
+ * Merge and upload this campaign + model space's quantized vectors to `user/files/canon-vec-v1-...json`.
+ * Merges with any existing remote snapshot inside a per-file lock so concurrent devices never clobber
+ * each other's vectors. Strictly non-fatal and NEVER writes API keys, headers, or credentials.
+ */
+export async function syncCampaignVectorSnapshot(opts: {
+  chatId: string;
+  branchId: string;
+  endpointKey: string;
+  model: string;
+  store: VectorStore;
+  eligible?: readonly VectorEligibleItem[];
+}): Promise<number> {
+  if (!isUserFileStoreAvailable()) return 0;
+  const chatId = String(opts.chatId ?? '').trim();
+  const branchId = String(opts.branchId ?? 'main').trim() || 'main';
+  const epKey = String(opts.endpointKey ?? '').trim();
+  const model = String(opts.model ?? '').trim();
+  if (!chatId || !model) return 0;
+
+  const fileName = vectorSnapshotFileName(chatId, branchId, epKey, model);
+  knownSnapshotFiles.add(fileName);
+
+  const spaces = opts.eligible && opts.eligible.length > 0
+    ? new Set(opts.eligible.map((item) => contentSpaceKey(item.textHash, epKey, model)))
+    : undefined;
+
+  try {
+    return await withUserFileLock(fileName, async () => {
+      const localRecords = await opts.store.exportSnapshotRecords({
+        endpointKey: epKey,
+        model,
+        ...(spaces ? { spaces } : {}),
+        maxRecords: MAX_SERVER_VECTOR_SNAPSHOT,
+      });
+
+      const remote = await readUserJsonFile<ServerVectorSnapshot>(fileName);
+      const mergedByKey = new Map<string, SerializedVectorRecord>();
+
+      if (remote && Array.isArray(remote.records)) {
+        for (const item of remote.records) {
+          const clean = sanitizeSnapshotRecord(item);
+          if (clean) mergedByKey.set(clean.key, clean);
+        }
+      }
+      for (const item of localRecords) {
+        const clean = sanitizeSnapshotRecord(item);
+        if (!clean) continue;
+        const prev = mergedByKey.get(clean.key);
+        if (!prev || clean.lastUsedAt >= prev.lastUsedAt) {
+          mergedByKey.set(clean.key, clean);
+        }
+      }
+
+      if (mergedByKey.size === 0) return 0;
+
+      const records = [...mergedByKey.values()]
+        .sort((a, b) => b.lastUsedAt - a.lastUsedAt || a.key.localeCompare(b.key))
+        .slice(0, MAX_SERVER_VECTOR_SNAPSHOT);
+
+      const payload: ServerVectorSnapshot = {
+        version: 1,
+        updatedAt: Date.now(),
+        records,
+      };
+      await writeUserJsonFile(fileName, payload);
+      return records.length;
+    });
+  } catch {
+    // Non-fatal: local IndexedDB still holds the vectors.
+    return 0;
+  }
+}
+
+/**
+ * Hydrate a `VectorStore` once per session from the account's server snapshot `user/files/canon-vec-v1-...json`.
+ * If the server returns 404 while local IndexedDB already holds vectors for this campaign/model space,
+ * silently triggers a one-time background upload to migrate legacy browser caches to the server.
+ */
+export async function ensureCampaignVectorHydrated(opts: {
+  engine?: VectorEngineLike;
+  host?: VectorHostLike;
+  chatId?: string;
+  branchId?: string;
+  endpointKey: string;
+  model: string;
+  store: VectorStore;
+  eligible?: readonly VectorEligibleItem[];
+}): Promise<void> {
+  if (!isUserFileStoreAvailable()) return;
+  const { chatId, branchId } = resolveCampaignScope(opts);
+  const epKey = String(opts.endpointKey ?? '').trim();
+  const model = String(opts.model ?? '').trim();
+  if (!chatId || !model) return;
+
+  const fileName = vectorSnapshotFileName(chatId, branchId, epKey, model);
+  knownSnapshotFiles.add(fileName);
+
+  let hydratedSet = hydratedByStore.get(opts.store);
+  if (hydratedSet?.has(fileName)) return;
+
+  let inflightMap = hydratingByStore.get(opts.store);
+  if (!inflightMap) {
+    inflightMap = new Map();
+    hydratingByStore.set(opts.store, inflightMap);
+  }
+  const existing = inflightMap.get(fileName);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const remote = await readUserJsonFile<ServerVectorSnapshot>(fileName);
+      if (!hydratedSet) {
+        hydratedSet = new Set();
+        hydratedByStore.set(opts.store, hydratedSet);
+      }
+      if (remote && Array.isArray(remote.records)) {
+        await opts.store.importSnapshotRecords(remote.records);
+        hydratedSet.add(fileName);
+        return;
+      }
+
+      // Server returned 404 (or empty): mark hydrated and check if legacy local IndexedDB needs one-time migration.
+      hydratedSet.add(fileName);
+      const spaces = opts.eligible && opts.eligible.length > 0
+        ? new Set(opts.eligible.map((item) => contentSpaceKey(item.textHash, epKey, model)))
+        : undefined;
+      const localRecs = await opts.store.exportSnapshotRecords({
+        endpointKey: epKey,
+        model,
+        ...(spaces ? { spaces } : {}),
+        maxRecords: 1,
+      });
+      if (localRecs.length > 0) {
+        const bg = syncCampaignVectorSnapshot({
+          chatId,
+          branchId,
+          endpointKey: epKey,
+          model,
+          store: opts.store,
+          eligible: opts.eligible,
+        }).then(() => undefined, () => undefined);
+        trackBackgroundSync(bg);
+      }
+    } catch {
+      // Non-fatal: server offline or transient failure must never block or throw during chat/stats.
+    } finally {
+      inflightMap?.delete(fileName);
+    }
+  })();
+
+  inflightMap.set(fileName, task);
+  return task;
+}
 
 let lastTelemetry: VectorTelemetry | null = null;
 const telemetryListeners = new Set<(t: VectorTelemetry | null) => void>();
@@ -688,6 +937,16 @@ export async function querySemanticCandidates(
   const epKey = endpointKeyOf(cfg.baseUrl);
   const model = cfg.model.trim();
 
+  // M28.13g: one-time per-session server snapshot hydration (cross-device reuse + legacy IDB migration, non-fatal).
+  await ensureCampaignVectorHydrated({
+    engine: opts.engine,
+    host: opts.host,
+    endpointKey: epKey,
+    model,
+    store,
+    eligible: allEligible,
+  });
+
   try {
     // Step 4: embed query with hard timeout (default 8s); silent fail-open on ANY error.
     const embedRes = await embedTexts({
@@ -1086,6 +1345,22 @@ export async function indexNewTurnItems(
     const store = opts.store ?? getSharedVectorStore();
     const epKey = endpointKeyOf(cfg.baseUrl);
     const model = cfg.model.trim();
+    const allCampaignEligible = filterPreMergeVectorItems(
+      collectVectorEligibleItems(whitelistInput),
+      opts.engine,
+      opts.index,
+      whitelistInput,
+    );
+    await ensureCampaignVectorHydrated({
+      engine: opts.engine,
+      host: opts.host,
+      chatId: opts.chatId,
+      branchId: opts.branchId,
+      endpointKey: epKey,
+      model,
+      store,
+      eligible: allCampaignEligible,
+    });
     const preferredDim =
       resolveRequestDimensions(cfg) ?? store.getLastKnownDim(epKey, model);
 
@@ -1154,6 +1429,22 @@ export async function indexNewTurnItems(
       });
       if (stored) embedded++;
       else failed++;
+    }
+    if (embedded > 0 && isCommitFenceIntact(opts)) {
+      const scope = resolveCampaignScope({
+        engine: opts.engine,
+        host: opts.host,
+        chatId: opts.chatId,
+        branchId: opts.branchId,
+      });
+      await syncCampaignVectorSnapshot({
+        chatId: scope.chatId,
+        branchId: scope.branchId,
+        endpointKey: epKey,
+        model,
+        store,
+        eligible: allCampaignEligible,
+      });
     }
   } catch {
     // Silent fail-open: post-commit indexing must NEVER throw or spam console.
@@ -1235,8 +1526,8 @@ export async function inspectCampaignVectorStats(
   }
 
   const activeStore = store ?? getSharedVectorStore();
-  const storeCount = await activeStore.count();
   if (!index) {
+    const storeCount = await activeStore.count();
     return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount };
   }
 
@@ -1249,6 +1540,15 @@ export async function inspectCampaignVectorStats(
   );
   const epKey = endpointKeyOf(cfg.baseUrl);
   const model = cfg.model.trim();
+  await ensureCampaignVectorHydrated({
+    engine,
+    host: hostOpts?.host,
+    endpointKey: epKey,
+    model,
+    store: activeStore,
+    eligible,
+  });
+  const storeCount = await activeStore.count();
   const preferredDim =
     resolveRequestDimensions(cfg) ?? activeStore.getLastKnownDim(epKey, model);
 
@@ -1501,6 +1801,17 @@ export async function runCampaignBackfill(
       return { ...progress, running: false };
     }
 
+    await ensureCampaignVectorHydrated({
+      engine: opts.engine,
+      host: opts.host,
+      chatId: startChat,
+      branchId: startBranch,
+      endpointKey: epKey,
+      model,
+      store,
+      eligible,
+    });
+
     const preferredDim =
       resolveRequestDimensions(cfg) ?? store.getLastKnownDim(epKey, model);
 
@@ -1661,6 +1972,17 @@ export async function runCampaignBackfill(
         }
       }
     }
+
+    if (progress.embedded > 0 && isFenceIntact()) {
+      await syncCampaignVectorSnapshot({
+        chatId: startChat,
+        branchId: startBranch,
+        endpointKey: epKey,
+        model,
+        store,
+        eligible,
+      });
+    }
   } finally {
     opts.signal?.removeEventListener('abort', onCallerAbort);
     progress.running = false;
@@ -1681,6 +2003,9 @@ export async function clearVectorCache(
     engine?: VectorEngineLike;
     host?: VectorHostLike;
     hostBridge?: VectorHostBridge;
+    chatId?: string;
+    branchId?: string;
+    snapshotFileNames?: readonly string[];
   },
 ): Promise<void> {
   if (hostCleanup?.settings) {
@@ -1703,6 +2028,36 @@ export async function clearVectorCache(
   }
   const activeStore = store ?? getSharedVectorStore();
   await activeStore.clear();
+  hydratedByStore.delete(activeStore);
+  hydratingByStore.delete(activeStore);
+
+  if (isUserFileStoreAvailable()) {
+    const targets = new Set<string>(knownSnapshotFiles);
+    if (hostCleanup?.snapshotFileNames) {
+      for (const name of hostCleanup.snapshotFileNames) {
+        if (typeof name === 'string' && name.trim()) targets.add(name.trim());
+      }
+    }
+    if (hostCleanup?.settings) {
+      const cfg = normalizeVectorSettings(hostCleanup.settings);
+      const scope = resolveCampaignScope({
+        engine: hostCleanup.engine,
+        host: hostCleanup.host,
+        chatId: hostCleanup.chatId,
+        branchId: hostCleanup.branchId,
+      });
+      const epKey = endpointKeyOf(cfg.baseUrl);
+      const model = cfg.model.trim();
+      if (scope.chatId && model) {
+        targets.add(vectorSnapshotFileName(scope.chatId, scope.branchId, epKey, model));
+      }
+    }
+    for (const fileName of targets) {
+      await deleteUserFile(fileName).catch(() => undefined);
+    }
+    knownSnapshotFiles.clear();
+  }
+
   if (lastTelemetry !== null) {
     setLastTelemetry(null);
   }

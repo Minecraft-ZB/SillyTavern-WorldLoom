@@ -1,5 +1,8 @@
-// Global account-isolated Mother World Pack library stored in a dedicated IndexedDB database.
-// Never writes to localStorage (packs can be multi-MB) and never touches canon-world-studio-v1.
+// Global account-isolated Mother World Pack library:
+//   - Server-First truth: SillyTavern / Luker account `user/files/` (`canon-mother-index-v1.json` +
+//     per-pack `canon-mother-pack-<safeId>-<hash10>.json`), never writing pack bodies into `settings.json`.
+//   - Local IndexedDB (`canon-mother-packs-v1`): read-through acceleration cache + offline fallback,
+//     with automatic one-time idempotent legacy migration to server on first access.
 import {
   CONVERGENCE_WORLD_PREFIX_RE,
   DEFAULT_WORLD_COLORS,
@@ -12,10 +15,20 @@ import {
   type LoadedPack,
 } from '../../core';
 import { loadFromLibrary, type LibraryEntry } from './library';
+import {
+  deleteUserFile,
+  isUserFileStoreAvailable,
+  readUserJsonFile,
+  readUserTextFile,
+  withUserFileLock,
+  writeUserJsonFile,
+  writeUserTextFile,
+} from './user-file-store';
 import { account } from './world-files';
 
 export const MOTHER_PACK_DB_NAME = 'canon-mother-packs-v1';
 export const MOTHER_PACK_STORE_NAME = 'packs';
+export const MOTHER_INDEX_FILE = 'canon-mother-index-v1.json';
 
 const MOTHER_PACK_DB_VERSION = 1;
 const INDEX_BY_OWNER = 'byOwner';
@@ -76,9 +89,25 @@ interface StoredMotherPackRecord extends MotherWorldPackRecord {
   storageKey: string;
 }
 
+interface ServerMotherPackIndex {
+  version: 1;
+  updatedAt: number;
+  items: MotherWorldPackMeta[];
+}
+
 // In-memory fallback used in Node test environments or when IndexedDB is unavailable/blocked (e.g. private mode).
 const memoryFallback = new Map<string, StoredMotherPackRecord>();
 let failedIdbRef: IDBFactory | null = null;
+// One-time per-session legacy IndexedDB -> server migration tracking (keyed by owner).
+const migratedOwners = new Set<string>();
+const migratingByOwner = new Map<string, Promise<void>>();
+
+/** Deterministic, single-segment safe server filename for a mother pack body. */
+export function motherPackBodyFileName(id: string, hash: string): string {
+  const safeId = String(id || 'mp').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 48) || 'mp';
+  const hash10 = String(hash || '').replace(/[^a-zA-Z0-9]+/g, '').slice(0, 10) || '0000000000';
+  return `canon-mother-pack-${safeId}-${hash10}.json`;
+}
 
 function makeStorageKey(owner: string, id: string): string {
   return `${owner}:${id}`;
@@ -346,7 +375,7 @@ function normalizeStoredCoverageLabel(rec: Pick<MotherWorldPackMeta, 'coverageSt
   });
 }
 
-function toMeta(rec: StoredMotherPackRecord | MotherWorldPackRecord): MotherWorldPackMeta {
+function toMeta(rec: StoredMotherPackRecord | MotherWorldPackRecord | MotherWorldPackMeta): MotherWorldPackMeta {
   const isMerged = isMotherMetaMergedMultiWorld(rec);
   return {
     id: rec.id,
@@ -373,6 +402,44 @@ function toMeta(rec: StoredMotherPackRecord | MotherWorldPackRecord): MotherWorl
     savedAt: rec.savedAt,
     updatedAt: rec.updatedAt,
   };
+}
+
+function sanitizeServerMeta(raw: unknown, effectiveOwner: string): MotherWorldPackMeta | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r.id === 'string' ? r.id.trim() : '';
+  const hash = typeof r.hash === 'string' ? r.hash.trim() : '';
+  if (!id || !hash) return null;
+  const packId = typeof r.packId === 'string' ? r.packId : '';
+  const title = (typeof r.title === 'string' && r.title.trim()) ? r.title.trim() : (packId || '未命名世界');
+  const savedAt = typeof r.savedAt === 'number' && Number.isFinite(r.savedAt) ? r.savedAt : 0;
+  const updatedAt = typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : savedAt;
+  const candidate: MotherWorldPackMeta = {
+    id,
+    owner: effectiveOwner,
+    hash,
+    packId,
+    version: typeof r.version === 'string' ? r.version : '',
+    title,
+    language: typeof r.language === 'string' ? r.language : '',
+    size: typeof r.size === 'number' && Number.isFinite(r.size) ? r.size : 0,
+    entityCount: typeof r.entityCount === 'number' && Number.isFinite(r.entityCount) ? r.entityCount : 0,
+    eventCount: typeof r.eventCount === 'number' && Number.isFinite(r.eventCount) ? r.eventCount : 0,
+    coverageStart: typeof r.coverageStart === 'number' && Number.isFinite(r.coverageStart) ? r.coverageStart : 0,
+    coverageEnd: typeof r.coverageEnd === 'number' && Number.isFinite(r.coverageEnd) ? r.coverageEnd : 0,
+    coverageLabel: typeof r.coverageLabel === 'string' ? r.coverageLabel : '',
+    originLabel: typeof r.originLabel === 'string' ? r.originLabel : '',
+    colorHex: isValidColorHex(r.colorHex) ? r.colorHex.trim() : DEFAULT_WORLD_COLORS[0],
+    tags: sanitizeTags(r.tags),
+    sourceKind: sanitizeSourceKind(r.sourceKind),
+    ...(typeof r.splitKey === 'string' && r.splitKey.trim() ? { splitKey: r.splitKey.trim() } : {}),
+    ...(typeof r.splitSourceBook === 'string' && r.splitSourceBook.trim() ? { splitSourceBook: r.splitSourceBook.trim() } : {}),
+    ...(r.isMergedMultiWorld === true ? { isMergedMultiWorld: true } : {}),
+    ...(typeof r.worldCount === 'number' && r.worldCount >= 2 ? { worldCount: r.worldCount } : {}),
+    savedAt,
+    updatedAt,
+  };
+  return toMeta(candidate);
 }
 
 function toRecord(rec: StoredMotherPackRecord | MotherWorldPackRecord): MotherWorldPackRecord {
@@ -766,17 +833,15 @@ export function resolveMotherPackOwner(explicitOwner?: string): string {
   return 'local';
 }
 
-/** List all mother pack metadata for the resolved owner (never includes `packText`). */
-export async function listMotherPacks(owner?: string): Promise<MotherWorldPackMeta[]> {
-  const effectiveOwner = resolveMotherPackOwner(owner);
-  const metas = await withStore<MotherWorldPackMeta[]>(
+async function listLocalMotherRecords(effectiveOwner: string): Promise<StoredMotherPackRecord[]> {
+  return withStore<StoredMotherPackRecord[]>(
     'readonly',
     (store, done, fail) => {
-      const out: MotherWorldPackMeta[] = [];
+      const out: StoredMotherPackRecord[] = [];
       const req = store.indexNames.contains(INDEX_BY_OWNER)
         ? store.index(INDEX_BY_OWNER).openCursor(idbOnlyKey(effectiveOwner))
         : store.openCursor();
-      req.onerror = () => fail(req.error ?? new Error('Failed to list mother packs'));
+      req.onerror = () => fail(req.error ?? new Error('Failed to list local mother pack records'));
       req.onsuccess = () => {
         try {
           const cursor = req.result;
@@ -786,7 +851,7 @@ export async function listMotherPacks(owner?: string): Promise<MotherWorldPackMe
           }
           const rec = cursor.value as StoredMotherPackRecord | undefined;
           if (rec && rec.owner === effectiveOwner) {
-            out.push(toMeta(rec));
+            out.push(rec);
           }
           cursor.continue();
         } catch (err) {
@@ -795,20 +860,21 @@ export async function listMotherPacks(owner?: string): Promise<MotherWorldPackMe
       };
     },
     () => {
-      const out: MotherWorldPackMeta[] = [];
+      const out: StoredMotherPackRecord[] = [];
       for (const rec of memoryFallback.values()) {
-        if (rec.owner === effectiveOwner) out.push(toMeta(rec));
+        if (rec.owner === effectiveOwner) out.push(rec);
       }
       return out;
     },
   );
-  return sortMetas(metas);
 }
 
-/** Fetch a full mother pack record by ID, strictly isolated to the resolved owner. */
-export async function getMotherPack(id: string, owner?: string): Promise<MotherWorldPackRecord | null> {
-  if (typeof id !== 'string' || !id.trim()) return null;
-  const effectiveOwner = resolveMotherPackOwner(owner);
+async function listLocalMotherMetas(effectiveOwner: string): Promise<MotherWorldPackMeta[]> {
+  const recs = await listLocalMotherRecords(effectiveOwner);
+  return sortMetas(recs.map((r) => toMeta(r)));
+}
+
+async function getLocalMotherRecord(effectiveOwner: string, id: string): Promise<MotherWorldPackRecord | null> {
   const storageKey = makeStorageKey(effectiveOwner, id);
   return withStore<MotherWorldPackRecord | null>(
     'readonly',
@@ -836,10 +902,7 @@ export async function getMotherPack(id: string, owner?: string): Promise<MotherW
   );
 }
 
-/** Fetch a full mother pack record by semantic pack hash, strictly isolated to the resolved owner. */
-export async function getMotherPackByHash(hash: string, owner?: string): Promise<MotherWorldPackRecord | null> {
-  if (typeof hash !== 'string' || !hash.trim()) return null;
-  const effectiveOwner = resolveMotherPackOwner(owner);
+async function getLocalMotherRecordByHash(effectiveOwner: string, hash: string): Promise<MotherWorldPackRecord | null> {
   return withStore<MotherWorldPackRecord | null>(
     'readonly',
     (store, done, fail) => {
@@ -863,6 +926,252 @@ export async function getMotherPackByHash(hash: string, owner?: string): Promise
       return toRecord(rec);
     },
   );
+}
+
+async function putLocalMotherRecord(rec: StoredMotherPackRecord): Promise<void> {
+  await withStore<void>(
+    'readwrite',
+    (store, done, fail) => {
+      const req = store.put(rec);
+      req.onerror = () => fail(req.error ?? new Error('Failed to cache mother pack locally'));
+      req.onsuccess = () => done(undefined);
+    },
+    () => {
+      memoryFallback.set(rec.storageKey, rec);
+    },
+  );
+}
+
+async function deleteLocalMotherRecord(effectiveOwner: string, id: string): Promise<boolean> {
+  const storageKey = makeStorageKey(effectiveOwner, id);
+  return withStore<boolean>(
+    'readwrite',
+    (store, done, fail) => {
+      const getReq = store.get(storageKey);
+      getReq.onerror = () => fail(getReq.error ?? new Error('Failed to check mother pack before removal'));
+      getReq.onsuccess = () => {
+        try {
+          const existing = getReq.result as StoredMotherPackRecord | undefined;
+          if (!existing || existing.owner !== effectiveOwner || existing.id !== id) {
+            done(false);
+            return;
+          }
+          const delReq = store.delete(storageKey);
+          delReq.onerror = () => fail(delReq.error ?? new Error('Failed to delete mother pack'));
+          delReq.onsuccess = () => done(true);
+        } catch (err) {
+          fail(err);
+        }
+      };
+    },
+    () => {
+      const existing = memoryFallback.get(storageKey);
+      if (!existing || existing.owner !== effectiveOwner || existing.id !== id) return false;
+      return memoryFallback.delete(storageKey);
+    },
+  );
+}
+
+async function readServerMotherIndex(effectiveOwner: string): Promise<{ exists: boolean; items: MotherWorldPackMeta[] }> {
+  const raw = await readUserJsonFile<ServerMotherPackIndex>(MOTHER_INDEX_FILE);
+  if (!raw || !Array.isArray(raw.items)) {
+    return { exists: false, items: [] };
+  }
+  const byId = new Map<string, MotherWorldPackMeta>();
+  for (const item of raw.items) {
+    const clean = sanitizeServerMeta(item, effectiveOwner);
+    if (!clean) continue;
+    const prev = byId.get(clean.id);
+    if (!prev || clean.updatedAt >= prev.updatedAt) {
+      byId.set(clean.id, clean);
+    }
+  }
+  return { exists: true, items: sortMetas([...byId.values()]) };
+}
+
+async function writeServerMotherIndex(items: readonly MotherWorldPackMeta[]): Promise<void> {
+  const sanitized = sortMetas(items.map((item) => toMeta(item)));
+  const payload: ServerMotherPackIndex = {
+    version: 1,
+    updatedAt: Date.now(),
+    items: sanitized,
+  };
+  await writeUserJsonFile(MOTHER_INDEX_FILE, payload);
+}
+
+/**
+ * One-time per-session idempotent migration of legacy browser IndexedDB mother packs to server `user/files/`.
+ * Deduplicates strictly by `hash` and NEVER overwrites an existing server entry with the same hash.
+ */
+async function migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner: string): Promise<void> {
+  if (!isUserFileStoreAvailable() || migratedOwners.has(effectiveOwner)) return;
+  const inflight = migratingByOwner.get(effectiveOwner);
+  if (inflight) return inflight;
+
+  const task = withUserFileLock(MOTHER_INDEX_FILE, async () => {
+    if (migratedOwners.has(effectiveOwner)) return;
+    const localRecs = await listLocalMotherRecords(effectiveOwner).catch(() => [] as StoredMotherPackRecord[]);
+    if (!localRecs.length) {
+      migratedOwners.add(effectiveOwner);
+      return;
+    }
+    const serverIdx = await readServerMotherIndex(effectiveOwner);
+    const serverHashes = new Set<string>(serverIdx.items.map((m) => m.hash));
+    const serverIds = new Set<string>(serverIdx.items.map((m) => m.id));
+    const merged: MotherWorldPackMeta[] = [...serverIdx.items];
+    let added = 0;
+    let failedAny = false;
+
+    for (const rec of localRecs) {
+      if (!rec.hash || typeof rec.packText !== 'string' || !rec.packText.trim()) continue;
+      if (serverHashes.has(rec.hash)) continue;
+      let targetId = rec.id;
+      if (!targetId || serverIds.has(targetId)) {
+        targetId = newId('mp');
+        while (serverIds.has(targetId)) targetId = newId('mp');
+      }
+      try {
+        await writeUserTextFile(motherPackBodyFileName(targetId, rec.hash), rec.packText);
+        merged.push(toMeta({ ...rec, id: targetId, owner: effectiveOwner }));
+        serverHashes.add(rec.hash);
+        serverIds.add(targetId);
+        added++;
+      } catch {
+        failedAny = true;
+      }
+    }
+
+    if (added > 0) {
+      await writeServerMotherIndex(merged);
+    }
+    if (!failedAny) {
+      migratedOwners.add(effectiveOwner);
+    }
+  }).finally(() => {
+    migratingByOwner.delete(effectiveOwner);
+  });
+
+  migratingByOwner.set(effectiveOwner, task);
+  return task;
+}
+
+async function syncLocalCacheMetasFromServer(
+  effectiveOwner: string,
+  serverItems: readonly MotherWorldPackMeta[],
+): Promise<void> {
+  try {
+    const localRecs = await listLocalMotherRecords(effectiveOwner);
+    if (!localRecs.length) return;
+    const byId = new Map(serverItems.map((m) => [m.id, m]));
+    for (const local of localRecs) {
+      const serverMeta = byId.get(local.id);
+      if (serverMeta && serverMeta.hash === local.hash) {
+        if (
+          local.title !== serverMeta.title
+          || local.colorHex !== serverMeta.colorHex
+          || local.updatedAt !== serverMeta.updatedAt
+          || local.tags.join('\u0000') !== serverMeta.tags.join('\u0000')
+        ) {
+          await putLocalMotherRecord({
+            ...serverMeta,
+            packText: local.packText,
+            storageKey: makeStorageKey(effectiveOwner, serverMeta.id),
+          });
+        }
+      }
+    }
+  } catch {
+    /* local cache sync is strictly best-effort */
+  }
+}
+
+async function hydrateMotherRecordFromServerMeta(
+  effectiveOwner: string,
+  meta: MotherWorldPackMeta,
+): Promise<MotherWorldPackRecord | null> {
+  // Fast path: 0ms local IndexedDB cache hit when hash matches server truth.
+  const localById = await getLocalMotherRecord(effectiveOwner, meta.id).catch(() => null);
+  const localHit = (localById && localById.hash === meta.hash && localById.packText.trim())
+    ? localById
+    : await getLocalMotherRecordByHash(effectiveOwner, meta.hash).catch(() => null);
+  if (localHit && localHit.hash === meta.hash && localHit.packText.trim()) {
+    const merged: MotherWorldPackRecord = { ...meta, packText: localHit.packText };
+    if (
+      localHit.id !== meta.id
+      || localHit.title !== meta.title
+      || localHit.colorHex !== meta.colorHex
+      || localHit.updatedAt !== meta.updatedAt
+      || localHit.tags.join('\u0000') !== meta.tags.join('\u0000')
+    ) {
+      void putLocalMotherRecord({
+        ...merged,
+        storageKey: makeStorageKey(effectiveOwner, meta.id),
+      }).catch(() => undefined);
+    }
+    return merged;
+  }
+
+  // Cross-device / cleared-cache miss: fetch body from account server `user/files/` and backfill IDB cache.
+  const packText = await readUserTextFile(motherPackBodyFileName(meta.id, meta.hash));
+  if (!packText || !packText.trim()) return null;
+  const full: MotherWorldPackRecord = { ...meta, packText };
+  await putLocalMotherRecord({
+    ...full,
+    storageKey: makeStorageKey(effectiveOwner, meta.id),
+  }).catch(() => undefined);
+  return full;
+}
+
+/** List all mother pack metadata for the resolved owner (Server-First when available; never includes `packText`). */
+export async function listMotherPacks(owner?: string): Promise<MotherWorldPackMeta[]> {
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      const { items } = await readServerMotherIndex(effectiveOwner);
+      void syncLocalCacheMetasFromServer(effectiveOwner, items);
+      return sortMetas(items);
+    } catch {
+      // Server offline/unreachable -> gracefully degrade to local IndexedDB cache.
+    }
+  }
+  return listLocalMotherMetas(effectiveOwner);
+}
+
+/** Fetch a full mother pack record by ID, Server-First with local IndexedDB read-through cache. */
+export async function getMotherPack(id: string, owner?: string): Promise<MotherWorldPackRecord | null> {
+  if (typeof id !== 'string' || !id.trim()) return null;
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      const { items } = await readServerMotherIndex(effectiveOwner);
+      const meta = items.find((m) => m.id === id);
+      if (!meta) return null;
+      return await hydrateMotherRecordFromServerMeta(effectiveOwner, meta);
+    } catch {
+      // Fall back to local cache when server is temporarily unavailable.
+    }
+  }
+  return getLocalMotherRecord(effectiveOwner, id);
+}
+
+/** Fetch a full mother pack record by semantic pack hash, Server-First with local IndexedDB read-through cache. */
+export async function getMotherPackByHash(hash: string, owner?: string): Promise<MotherWorldPackRecord | null> {
+  if (typeof hash !== 'string' || !hash.trim()) return null;
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      const { items } = await readServerMotherIndex(effectiveOwner);
+      const meta = items.find((m) => m.hash === hash);
+      if (!meta) return null;
+      return await hydrateMotherRecordFromServerMeta(effectiveOwner, meta);
+    } catch {
+      // Fall back to local cache when server is temporarily unavailable.
+    }
+  }
+  return getLocalMotherRecordByHash(effectiveOwner, hash);
 }
 
 /** Validate and save a mother world pack into the owner's library (deduplicates by `loaded.hash`). */
@@ -900,7 +1209,7 @@ export async function saveMotherPack(
     : undefined;
   const overwriteBySplitKey = Boolean(explicitSplitKey) && opts?.onSplitConflict !== 'save_as';
 
-  const buildUpdated = (existing: StoredMotherPackRecord): StoredMotherPackRecord => {
+  const buildUpdated = (existing: MotherWorldPackMeta): StoredMotherPackRecord => {
     const nextSplitKey = explicitSplitKey ?? existing.splitKey;
     const nextSplitSourceBook = explicitSplitSourceBook ?? existing.splitSourceBook;
     return {
@@ -957,6 +1266,73 @@ export async function saveMotherPack(
     updatedAt: now,
     packText,
   });
+
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      const serverSaved = await withUserFileLock(MOTHER_INDEX_FILE, async () => {
+        const { items } = await readServerMotherIndex(effectiveOwner);
+        const existingByHash = items.find((m) => m.hash === loaded.hash) ?? null;
+        let nextRecord: StoredMotherPackRecord;
+        let deduplicated = false;
+        let overwritten = false;
+        let replacedOldMeta: MotherWorldPackMeta | null = null;
+
+        if (existingByHash) {
+          nextRecord = buildUpdated(existingByHash);
+          deduplicated = true;
+        } else if (overwriteBySplitKey && explicitSplitKey) {
+          let existingBySplit: MotherWorldPackMeta | null = null;
+          for (const item of items) {
+            if (item.splitKey === explicitSplitKey) {
+              if (!existingBySplit || item.updatedAt > existingBySplit.updatedAt) {
+                existingBySplit = item;
+              }
+            }
+          }
+          if (existingBySplit) {
+            nextRecord = buildUpdated(existingBySplit);
+            deduplicated = true;
+            overwritten = true;
+            replacedOldMeta = existingBySplit;
+          } else {
+            const usedIds = new Set(items.map((m) => m.id));
+            let id = newId('mp');
+            while (usedIds.has(id)) id = newId('mp');
+            nextRecord = buildCreated(id, items.length);
+          }
+        } else {
+          const usedIds = new Set(items.map((m) => m.id));
+          let id = newId('mp');
+          while (usedIds.has(id)) id = newId('mp');
+          nextRecord = buildCreated(id, items.length);
+        }
+
+        const nextMeta = toMeta(nextRecord);
+        // Upload pack body first so server index never references a missing body file.
+        await writeUserTextFile(motherPackBodyFileName(nextMeta.id, nextMeta.hash), packText);
+
+        const nextItems = items.some((m) => m.id === nextMeta.id)
+          ? items.map((m) => (m.id === nextMeta.id ? nextMeta : m))
+          : [...items, nextMeta];
+        await writeServerMotherIndex(nextItems);
+
+        // Best-effort cleanup of orphaned body file when split overwrite replaced an older hash.
+        if (overwritten && replacedOldMeta && replacedOldMeta.hash !== nextMeta.hash) {
+          void deleteUserFile(motherPackBodyFileName(replacedOldMeta.id, replacedOldMeta.hash)).catch(() => undefined);
+        }
+
+        // Write through to local IndexedDB acceleration cache.
+        await putLocalMotherRecord(nextRecord).catch(() => undefined);
+
+        return { meta: nextMeta, deduplicated, overwritten };
+      });
+      return { ok: true, meta: serverSaved.meta, deduplicated: serverSaved.deduplicated, overwritten: serverSaved.overwritten };
+    } catch {
+      // Server temporarily unreachable -> save locally and re-arm migration for next online access.
+      migratedOwners.delete(effectiveOwner);
+    }
+  }
 
   const saved = await withStore<{ meta: MotherWorldPackMeta; deduplicated: boolean; overwritten: boolean }>(
     'readwrite',
@@ -1071,7 +1447,7 @@ export async function updateMotherPackMeta(
   const effectiveOwner = resolveMotherPackOwner(owner);
   const storageKey = makeStorageKey(effectiveOwner, id);
 
-  const applyPatch = (existing: StoredMotherPackRecord): StoredMotherPackRecord => {
+  const applyPatchMeta = <T extends MotherWorldPackMeta>(existing: T): T => {
     const nextTitle = typeof patch?.title === 'string' && patch.title.trim() ? patch.title.trim() : existing.title;
     const nextColor = isValidColorHex(patch?.colorHex) ? patch.colorHex.trim() : existing.colorHex;
     const nextTags = patch?.tags !== undefined ? sanitizeTags(patch.tags) : [...existing.tags];
@@ -1083,6 +1459,31 @@ export async function updateMotherPackMeta(
       updatedAt: Math.max(Date.now(), existing.updatedAt),
     };
   };
+
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      return await withUserFileLock(MOTHER_INDEX_FILE, async () => {
+        const { items } = await readServerMotherIndex(effectiveOwner);
+        const existing = items.find((m) => m.id === id);
+        if (!existing) return null;
+        const updatedMeta = toMeta(applyPatchMeta(existing));
+        const nextItems = items.map((m) => (m.id === id ? updatedMeta : m));
+        await writeServerMotherIndex(nextItems);
+        const local = await getLocalMotherRecord(effectiveOwner, id).catch(() => null);
+        if (local && local.hash === updatedMeta.hash) {
+          await putLocalMotherRecord({
+            ...updatedMeta,
+            packText: local.packText,
+            storageKey,
+          }).catch(() => undefined);
+        }
+        return updatedMeta;
+      });
+    } catch {
+      // Fall back to local cache update if server is unavailable.
+    }
+  }
 
   return withStore<MotherWorldPackMeta | null>(
     'readwrite',
@@ -1096,7 +1497,7 @@ export async function updateMotherPackMeta(
             done(null);
             return;
           }
-          const updated = applyPatch(existing);
+          const updated = applyPatchMeta(existing);
           const putReq = store.put(updated);
           putReq.onerror = () => fail(putReq.error ?? new Error('Failed to persist mother pack metadata'));
           putReq.onsuccess = () => done(toMeta(updated));
@@ -1108,45 +1509,40 @@ export async function updateMotherPackMeta(
     () => {
       const existing = memoryFallback.get(storageKey);
       if (!existing || existing.owner !== effectiveOwner || existing.id !== id) return null;
-      const updated = applyPatch(existing);
+      const updated = applyPatchMeta(existing);
       memoryFallback.set(storageKey, updated);
       return toMeta(updated);
     },
   );
 }
 
-/** Remove a mother pack by ID, strictly isolated to the resolved owner. */
+/** Remove a mother pack by ID, strictly isolated to the resolved owner (Server-First when available). */
 export async function removeMotherPack(id: string, owner?: string): Promise<boolean> {
   if (typeof id !== 'string' || !id.trim()) return false;
   const effectiveOwner = resolveMotherPackOwner(owner);
-  const storageKey = makeStorageKey(effectiveOwner, id);
 
-  return withStore<boolean>(
-    'readwrite',
-    (store, done, fail) => {
-      const getReq = store.get(storageKey);
-      getReq.onerror = () => fail(getReq.error ?? new Error('Failed to check mother pack before removal'));
-      getReq.onsuccess = () => {
-        try {
-          const existing = getReq.result as StoredMotherPackRecord | undefined;
-          if (!existing || existing.owner !== effectiveOwner || existing.id !== id) {
-            done(false);
-            return;
-          }
-          const delReq = store.delete(storageKey);
-          delReq.onerror = () => fail(delReq.error ?? new Error('Failed to delete mother pack'));
-          delReq.onsuccess = () => done(true);
-        } catch (err) {
-          fail(err);
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      return await withUserFileLock(MOTHER_INDEX_FILE, async () => {
+        const { items } = await readServerMotherIndex(effectiveOwner);
+        const existing = items.find((m) => m.id === id);
+        if (!existing) {
+          await deleteLocalMotherRecord(effectiveOwner, id).catch(() => undefined);
+          return false;
         }
-      };
-    },
-    () => {
-      const existing = memoryFallback.get(storageKey);
-      if (!existing || existing.owner !== effectiveOwner || existing.id !== id) return false;
-      return memoryFallback.delete(storageKey);
-    },
-  );
+        const nextItems = items.filter((m) => m.id !== id);
+        await writeServerMotherIndex(nextItems);
+        await deleteUserFile(motherPackBodyFileName(existing.id, existing.hash)).catch(() => undefined);
+        await deleteLocalMotherRecord(effectiveOwner, id).catch(() => undefined);
+        return true;
+      });
+    } catch {
+      // Fall back to local deletion when server is unavailable.
+    }
+  }
+
+  return deleteLocalMotherRecord(effectiveOwner, id);
 }
 
 /** Import an existing SillyTavern pack-library entry into the global mother pack store. */
@@ -1202,8 +1598,10 @@ export function exportMotherPackFilename(
   return `${stem}.canon.json`;
 }
 
-/** Clear the in-memory fallback map and reset IndexedDB fallback state (for Node tests). */
+/** Clear the in-memory fallback map and reset IndexedDB / migration state (for Node tests). */
 export function clearMotherPackMemoryFallbackForTests(): void {
   memoryFallback.clear();
   failedIdbRef = null;
+  migratedOwners.clear();
+  migratingByOwner.clear();
 }

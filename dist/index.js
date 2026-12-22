@@ -110355,6 +110355,156 @@ function clearEmbedApiKey(owner, storage) {
   }
 }
 
+// src/hosts/sillytavern/user-file-store.ts
+var SAFE_USER_FILENAME_RE = /^[a-zA-Z0-9._-]{1,120}$/;
+function assertSafeUserFileName(name4) {
+  if (typeof name4 !== "string") {
+    throw new Error("Invalid user filename: expected string");
+  }
+  const trimmed = name4.trim();
+  if (!trimmed || trimmed !== name4 || !SAFE_USER_FILENAME_RE.test(trimmed) || trimmed === "." || trimmed === ".." || trimmed.includes("..") || trimmed.startsWith(".") || trimmed.includes("/") || trimmed.includes("\\")) {
+    throw new Error(`Unsafe user filename rejected: ${JSON.stringify(name4)}`);
+  }
+  return trimmed;
+}
+function normalizeDeletableUserFileName(nameOrPath) {
+  if (typeof nameOrPath !== "string") {
+    throw new Error("Invalid user file path: expected string");
+  }
+  const stripped = nameOrPath.replace(/^\/?user\/files\//, "");
+  return assertSafeUserFileName(stripped);
+}
+function toBase64Utf8(text2) {
+  const bytes = new TextEncoder().encode(text2);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 32768) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  }
+  return btoa(bin);
+}
+function requestHeaders() {
+  try {
+    const h = ctx()?.getRequestHeaders?.();
+    return h && typeof h === "object" ? { ...h } : {};
+  } catch {
+    return {};
+  }
+}
+function jsonRequestHeaders() {
+  return { ...requestHeaders(), "Content-Type": "application/json" };
+}
+var defaultHostTransport = {
+  async readText(name4) {
+    const safeName = assertSafeUserFileName(name4);
+    const res = await fetch("/user/files/" + encodeURIComponent(safeName), {
+      method: "GET",
+      cache: "no-store",
+      headers: requestHeaders()
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw new Error(`Reading user file "${safeName}" failed (HTTP ${res.status})`);
+    }
+    return await res.text();
+  },
+  async writeText(name4, text2) {
+    const safeName = assertSafeUserFileName(name4);
+    const res = await fetch("/api/files/upload", {
+      method: "POST",
+      headers: jsonRequestHeaders(),
+      body: JSON.stringify({ name: safeName, data: toBase64Utf8(text2) })
+    });
+    if (!res.ok) {
+      let snippet = "";
+      try {
+        snippet = (await res.text()).slice(0, 160);
+      } catch {
+      }
+      throw new Error(
+        `Writing user file "${safeName}" failed (HTTP ${res.status})${snippet ? `: ${snippet}` : ""}`
+      );
+    }
+  },
+  async deleteFile(name4) {
+    const safeName = assertSafeUserFileName(name4);
+    const res = await fetch("/api/files/delete", {
+      method: "POST",
+      headers: jsonRequestHeaders(),
+      body: JSON.stringify({ path: "user/files/" + safeName })
+    });
+    if (res.status === 404) return;
+    if (!res.ok) {
+      throw new Error(`Deleting user file "${safeName}" failed (HTTP ${res.status})`);
+    }
+  }
+};
+var customTransport = void 0;
+var writeQueues = /* @__PURE__ */ new Map();
+var criticalLocks = /* @__PURE__ */ new Map();
+function enqueueOn(queues, key2, task) {
+  const prev = queues.get(key2) ?? Promise.resolve();
+  const run2 = prev.catch(() => void 0).then(task);
+  const settled = run2.then(() => void 0, () => void 0);
+  queues.set(key2, settled);
+  void settled.finally(() => {
+    if (queues.get(key2) === settled) {
+      queues.delete(key2);
+    }
+  });
+  return run2;
+}
+function isUserFileStoreAvailable() {
+  if (customTransport !== void 0) {
+    return customTransport !== null;
+  }
+  if (typeof fetch !== "function") return false;
+  try {
+    const c = ctx();
+    return Boolean(c && typeof c.getRequestHeaders === "function");
+  } catch {
+    return false;
+  }
+}
+function activeTransport() {
+  if (!isUserFileStoreAvailable()) {
+    throw new Error("SillyTavern user file store is not available in this environment");
+  }
+  return customTransport ?? defaultHostTransport;
+}
+async function withUserFileLock(name4, fn) {
+  const safeName = assertSafeUserFileName(name4);
+  return enqueueOn(criticalLocks, safeName, fn);
+}
+async function readUserTextFile(name4) {
+  const safeName = assertSafeUserFileName(name4);
+  return await activeTransport().readText(safeName);
+}
+async function writeUserTextFile(name4, text2) {
+  const safeName = assertSafeUserFileName(name4);
+  if (typeof text2 !== "string") {
+    throw new Error("Invalid user file content: expected string");
+  }
+  return enqueueOn(writeQueues, safeName, () => activeTransport().writeText(safeName, text2));
+}
+async function readUserJsonFile(name4) {
+  const raw2 = await readUserTextFile(name4);
+  if (raw2 === null) return null;
+  try {
+    return JSON.parse(raw2);
+  } catch {
+    return null;
+  }
+}
+async function writeUserJsonFile(name4, value) {
+  const safeName = assertSafeUserFileName(name4);
+  const encoded = JSON.stringify(value);
+  return writeUserTextFile(safeName, encoded);
+}
+async function deleteUserFile(nameOrPath) {
+  const safeName = normalizeDeletableUserFileName(nameOrPath);
+  return enqueueOn(writeQueues, safeName, () => activeTransport().deleteFile(safeName));
+}
+
 // src/hosts/sillytavern/vector-client.ts
 var NORM_EPSILON = 1e-12;
 function sanitizeProviderText(raw2, apiKey) {
@@ -111014,7 +111164,27 @@ var VECTOR_DB_NAME = "canon-semantic-vectors-v1";
 var VECTOR_STORE_NAME = "vectors";
 var DEFAULT_IDB_MAX_VECTORS = 8e3;
 var DEFAULT_MEM_LRU_MAX = 3500;
+var MAX_SERVER_VECTOR_SNAPSHOT = 2500;
 var NORM_EPSILON2 = 1e-12;
+function int8ToBase64(arr) {
+  const u8 = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+  let bin = "";
+  for (let i = 0; i < u8.length; i += 32768) {
+    bin += String.fromCharCode(...u8.subarray(i, i + 32768));
+  }
+  return btoa(bin);
+}
+function base64ToInt8(b64) {
+  if (typeof b64 !== "string" || !b64.trim()) return null;
+  try {
+    const bin = atob(b64.trim());
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Int8Array(u8.buffer);
+  } catch {
+    return null;
+  }
+}
 function vectorCacheKey(textHash2, endpointKey, model, actualDim) {
   return `${textHash2}|${endpointKey}|${model}|${actualDim}`;
 }
@@ -111515,6 +111685,170 @@ var VectorStore = class {
     if (!db) return this.mem.size;
     return this.countIdb(db);
   }
+  /**
+   * Export matching quantized vectors from memory + IndexedDB into compact JSON-safe snapshot records
+   * ordered by `lastUsedAt` descending (capped at `maxRecords`, default `MAX_SERVER_VECTOR_SNAPSHOT`).
+   */
+  async exportSnapshotRecords(opts = {}) {
+    const maxRecords = Math.max(
+      1,
+      Math.floor(opts.maxRecords ?? MAX_SERVER_VECTOR_SNAPSHOT)
+    );
+    const hasModelFilter = typeof opts.endpointKey === "string" && typeof opts.model === "string";
+    const wantedModelSpace = hasModelFilter ? modelSpaceKey(opts.endpointKey, opts.model) : null;
+    const matches3 = (rec) => {
+      if (opts.keys && !opts.keys.has(rec.key)) return false;
+      if (opts.spaces && !opts.spaces.has(rec.space)) return false;
+      if (wantedModelSpace !== null && modelSpaceFromRecordSpace(rec.space) !== wantedModelSpace) {
+        return false;
+      }
+      return true;
+    };
+    const byKey = /* @__PURE__ */ new Map();
+    const absorb = (rec) => {
+      if (!matches3(rec)) return;
+      const prev = byKey.get(rec.key);
+      if (!prev || rec.lastUsedAt > prev.lastUsedAt) {
+        byKey.set(rec.key, rec);
+      }
+    };
+    for (const rec of this.mem.values()) {
+      absorb(rec);
+    }
+    const db = await this.openDb();
+    if (db) {
+      try {
+        const idbRecords = await new Promise((resolve) => {
+          const out = [];
+          const tx = db.transaction(VECTOR_STORE_NAME, "readonly");
+          const store = tx.objectStore(VECTOR_STORE_NAME);
+          const req = store.openCursor();
+          req.onsuccess = () => {
+            const cursor = req.result;
+            if (!cursor) return;
+            const rec = reviveRecord(cursor.value);
+            if (rec && matches3(rec)) out.push(rec);
+            cursor.continue();
+          };
+          tx.oncomplete = () => resolve(out);
+          tx.onerror = () => resolve(out);
+          tx.onabort = () => resolve(out);
+        });
+        for (const rec of idbRecords) {
+          absorb(rec);
+        }
+      } catch {
+      }
+    }
+    return [...byKey.values()].sort((a, b) => b.lastUsedAt - a.lastUsedAt || a.key.localeCompare(b.key)).slice(0, maxRecords).map((rec) => ({
+      key: rec.key,
+      space: rec.space,
+      dim: rec.dim,
+      scale: rec.scale,
+      qb64: int8ToBase64(rec.q),
+      createdAt: rec.createdAt,
+      lastUsedAt: rec.lastUsedAt
+    }));
+  }
+  /**
+   * Validate and batch-import compact snapshot records into memory + IndexedDB.
+   * Strictly skips any record whose `key` already exists locally; returns number of newly imported records.
+   */
+  async importSnapshotRecords(records) {
+    if (!Array.isArray(records) || records.length === 0) return 0;
+    const candidates3 = [];
+    const seenIncoming = /* @__PURE__ */ new Set();
+    for (const raw2 of records) {
+      if (!raw2 || typeof raw2 !== "object") continue;
+      if (typeof raw2.key !== "string" || !raw2.key.trim()) continue;
+      if (typeof raw2.space !== "string" || !raw2.space.trim()) continue;
+      if (typeof raw2.dim !== "number" || !Number.isInteger(raw2.dim) || raw2.dim <= 0) continue;
+      if (typeof raw2.scale !== "number" || !Number.isFinite(raw2.scale) || raw2.scale <= 0) continue;
+      if (typeof raw2.qb64 !== "string" || !raw2.qb64.trim()) continue;
+      if (seenIncoming.has(raw2.key) || this.mem.has(raw2.key)) continue;
+      const q = base64ToInt8(raw2.qb64);
+      if (!q || q.length !== raw2.dim) continue;
+      const createdAt = typeof raw2.createdAt === "number" && Number.isFinite(raw2.createdAt) ? raw2.createdAt : Date.now();
+      const lastUsedAt = typeof raw2.lastUsedAt === "number" && Number.isFinite(raw2.lastUsedAt) ? raw2.lastUsedAt : createdAt;
+      seenIncoming.add(raw2.key);
+      candidates3.push({
+        key: raw2.key,
+        space: raw2.space,
+        dim: raw2.dim,
+        scale: raw2.scale,
+        q,
+        createdAt,
+        lastUsedAt
+      });
+    }
+    if (candidates3.length === 0) return 0;
+    const db = await this.openDb();
+    let toInsert = candidates3;
+    if (db) {
+      try {
+        const existingInIdb = await new Promise((resolve) => {
+          const found = /* @__PURE__ */ new Set();
+          const tx = db.transaction(VECTOR_STORE_NAME, "readonly");
+          const store = tx.objectStore(VECTOR_STORE_NAME);
+          for (const rec of candidates3) {
+            const req = store.getKey(rec.key);
+            req.onsuccess = () => {
+              if (req.result !== void 0) found.add(rec.key);
+            };
+          }
+          tx.oncomplete = () => resolve(found);
+          tx.onerror = () => resolve(found);
+          tx.onabort = () => resolve(found);
+        });
+        if (existingInIdb.size > 0) {
+          toInsert = candidates3.filter((rec) => !existingInIdb.has(rec.key));
+        }
+      } catch {
+      }
+    }
+    if (toInsert.length === 0) return 0;
+    for (const rec of toInsert) {
+      this.recordKnownDim(rec);
+      this.putMem(rec);
+    }
+    if (db) {
+      let quotaHit = false;
+      try {
+        await new Promise((resolve) => {
+          const tx = db.transaction(VECTOR_STORE_NAME, "readwrite");
+          const store = tx.objectStore(VECTOR_STORE_NAME);
+          for (const rec of toInsert) {
+            try {
+              const req = store.put(rec);
+              req.onerror = () => {
+                if (req.error?.name === "QuotaExceededError") quotaHit = true;
+              };
+            } catch (err) {
+              if (err?.name === "QuotaExceededError") {
+                quotaHit = true;
+              }
+            }
+          }
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => {
+            if (tx.error?.name === "QuotaExceededError") quotaHit = true;
+            resolve();
+          };
+          tx.onabort = () => {
+            if (tx.error?.name === "QuotaExceededError") quotaHit = true;
+            resolve();
+          };
+        });
+      } catch (err) {
+        if (err?.name === "QuotaExceededError") {
+          quotaHit = true;
+        }
+      }
+      this.writesSincePruneCheck += toInsert.length;
+      this.scheduleLazyPrune(quotaHit);
+    }
+    return toInsert.length;
+  }
 };
 var sharedStore = null;
 function getSharedVectorStore() {
@@ -111534,6 +111868,155 @@ var QUERY_TIMEOUT_MS = 8e3;
 var POST_COMMIT_TIMEOUT_MS = 8e3;
 var BACKFILL_TIMEOUT_MS = 15e3;
 var inflightHashes = /* @__PURE__ */ new Set();
+var hydratedByStore = /* @__PURE__ */ new WeakMap();
+var hydratingByStore = /* @__PURE__ */ new WeakMap();
+var knownSnapshotFiles = /* @__PURE__ */ new Set();
+var pendingBackgroundSyncs = /* @__PURE__ */ new Set();
+function vectorSnapshotFileName(chatId, branchId, endpointKey, model) {
+  const cleanChat = String(chatId ?? "").trim();
+  const cleanBranch = String(branchId ?? "main").trim() || "main";
+  const cleanEp = String(endpointKey ?? "").trim();
+  const cleanModel = String(model ?? "").trim();
+  const scopeHash12 = sha256(`${cleanChat}|${cleanBranch}`).slice(0, 12);
+  const spaceHash12 = sha256(`${cleanEp}|${cleanModel}`).slice(0, 12);
+  return `canon-vec-v1-${scopeHash12}-${spaceHash12}.json`;
+}
+function resolveCampaignScope(opts) {
+  const camp = opts.host?.getCampaign?.() ?? opts.engine?.campaign?.();
+  const chatId = String(opts.chatId ?? opts.host?.chatId?.() ?? camp?.chatId ?? "").trim();
+  const branchId = String(opts.branchId ?? camp?.branchId ?? "main").trim() || "main";
+  return { chatId, branchId };
+}
+function sanitizeSnapshotRecord(raw2) {
+  if (!raw2 || typeof raw2 !== "object") return null;
+  const r = raw2;
+  if (typeof r.key !== "string" || !r.key.trim()) return null;
+  if (typeof r.space !== "string" || !r.space.trim()) return null;
+  if (typeof r.dim !== "number" || !Number.isInteger(r.dim) || r.dim <= 0) return null;
+  if (typeof r.scale !== "number" || !Number.isFinite(r.scale) || r.scale <= 0) return null;
+  if (typeof r.qb64 !== "string" || !r.qb64.trim()) return null;
+  const createdAt = typeof r.createdAt === "number" && Number.isFinite(r.createdAt) ? r.createdAt : 0;
+  const lastUsedAt = typeof r.lastUsedAt === "number" && Number.isFinite(r.lastUsedAt) ? r.lastUsedAt : createdAt;
+  return {
+    key: r.key,
+    space: r.space,
+    dim: r.dim,
+    scale: r.scale,
+    qb64: r.qb64,
+    createdAt,
+    lastUsedAt
+  };
+}
+function trackBackgroundSync(promise) {
+  pendingBackgroundSyncs.add(promise);
+  void promise.finally(() => {
+    pendingBackgroundSyncs.delete(promise);
+  });
+}
+async function syncCampaignVectorSnapshot(opts) {
+  if (!isUserFileStoreAvailable()) return 0;
+  const chatId = String(opts.chatId ?? "").trim();
+  const branchId = String(opts.branchId ?? "main").trim() || "main";
+  const epKey = String(opts.endpointKey ?? "").trim();
+  const model = String(opts.model ?? "").trim();
+  if (!chatId || !model) return 0;
+  const fileName = vectorSnapshotFileName(chatId, branchId, epKey, model);
+  knownSnapshotFiles.add(fileName);
+  const spaces = opts.eligible && opts.eligible.length > 0 ? new Set(opts.eligible.map((item3) => contentSpaceKey(item3.textHash, epKey, model))) : void 0;
+  try {
+    return await withUserFileLock(fileName, async () => {
+      const localRecords = await opts.store.exportSnapshotRecords({
+        endpointKey: epKey,
+        model,
+        ...spaces ? { spaces } : {},
+        maxRecords: MAX_SERVER_VECTOR_SNAPSHOT
+      });
+      const remote2 = await readUserJsonFile(fileName);
+      const mergedByKey = /* @__PURE__ */ new Map();
+      if (remote2 && Array.isArray(remote2.records)) {
+        for (const item3 of remote2.records) {
+          const clean3 = sanitizeSnapshotRecord(item3);
+          if (clean3) mergedByKey.set(clean3.key, clean3);
+        }
+      }
+      for (const item3 of localRecords) {
+        const clean3 = sanitizeSnapshotRecord(item3);
+        if (!clean3) continue;
+        const prev = mergedByKey.get(clean3.key);
+        if (!prev || clean3.lastUsedAt >= prev.lastUsedAt) {
+          mergedByKey.set(clean3.key, clean3);
+        }
+      }
+      if (mergedByKey.size === 0) return 0;
+      const records = [...mergedByKey.values()].sort((a, b) => b.lastUsedAt - a.lastUsedAt || a.key.localeCompare(b.key)).slice(0, MAX_SERVER_VECTOR_SNAPSHOT);
+      const payload2 = {
+        version: 1,
+        updatedAt: Date.now(),
+        records
+      };
+      await writeUserJsonFile(fileName, payload2);
+      return records.length;
+    });
+  } catch {
+    return 0;
+  }
+}
+async function ensureCampaignVectorHydrated(opts) {
+  if (!isUserFileStoreAvailable()) return;
+  const { chatId, branchId } = resolveCampaignScope(opts);
+  const epKey = String(opts.endpointKey ?? "").trim();
+  const model = String(opts.model ?? "").trim();
+  if (!chatId || !model) return;
+  const fileName = vectorSnapshotFileName(chatId, branchId, epKey, model);
+  knownSnapshotFiles.add(fileName);
+  let hydratedSet = hydratedByStore.get(opts.store);
+  if (hydratedSet?.has(fileName)) return;
+  let inflightMap = hydratingByStore.get(opts.store);
+  if (!inflightMap) {
+    inflightMap = /* @__PURE__ */ new Map();
+    hydratingByStore.set(opts.store, inflightMap);
+  }
+  const existing = inflightMap.get(fileName);
+  if (existing) return existing;
+  const task = (async () => {
+    try {
+      const remote2 = await readUserJsonFile(fileName);
+      if (!hydratedSet) {
+        hydratedSet = /* @__PURE__ */ new Set();
+        hydratedByStore.set(opts.store, hydratedSet);
+      }
+      if (remote2 && Array.isArray(remote2.records)) {
+        await opts.store.importSnapshotRecords(remote2.records);
+        hydratedSet.add(fileName);
+        return;
+      }
+      hydratedSet.add(fileName);
+      const spaces = opts.eligible && opts.eligible.length > 0 ? new Set(opts.eligible.map((item3) => contentSpaceKey(item3.textHash, epKey, model))) : void 0;
+      const localRecs = await opts.store.exportSnapshotRecords({
+        endpointKey: epKey,
+        model,
+        ...spaces ? { spaces } : {},
+        maxRecords: 1
+      });
+      if (localRecs.length > 0) {
+        const bg = syncCampaignVectorSnapshot({
+          chatId,
+          branchId,
+          endpointKey: epKey,
+          model,
+          store: opts.store,
+          eligible: opts.eligible
+        }).then(() => void 0, () => void 0);
+        trackBackgroundSync(bg);
+      }
+    } catch {
+    } finally {
+      inflightMap?.delete(fileName);
+    }
+  })();
+  inflightMap.set(fileName, task);
+  return task;
+}
 var lastTelemetry = null;
 var telemetryListeners = /* @__PURE__ */ new Set();
 var leaveListeners = /* @__PURE__ */ new Set();
@@ -111918,6 +112401,14 @@ async function querySemanticCandidates(opts) {
   const store = opts.store ?? getSharedVectorStore();
   const epKey = endpointKeyOf(cfg.baseUrl);
   const model = cfg.model.trim();
+  await ensureCampaignVectorHydrated({
+    engine: opts.engine,
+    host: opts.host,
+    endpointKey: epKey,
+    model,
+    store,
+    eligible: allEligible
+  });
   try {
     const embedRes = await embedTexts({
       settings: cfg,
@@ -112254,6 +112745,22 @@ async function indexNewTurnItems(opts) {
     const store = opts.store ?? getSharedVectorStore();
     const epKey = endpointKeyOf(cfg.baseUrl);
     const model = cfg.model.trim();
+    const allCampaignEligible = filterPreMergeVectorItems(
+      collectVectorEligibleItems(whitelistInput),
+      opts.engine,
+      opts.index,
+      whitelistInput
+    );
+    await ensureCampaignVectorHydrated({
+      engine: opts.engine,
+      host: opts.host,
+      chatId: opts.chatId,
+      branchId: opts.branchId,
+      endpointKey: epKey,
+      model,
+      store,
+      eligible: allCampaignEligible
+    });
     const preferredDim = resolveRequestDimensions(cfg) ?? store.getLastKnownDim(epKey, model);
     const toEmbed = [];
     for (const item3 of eligible2) {
@@ -112312,6 +112819,22 @@ async function indexNewTurnItems(opts) {
       });
       if (stored) embedded++;
       else failed++;
+    }
+    if (embedded > 0 && isCommitFenceIntact(opts)) {
+      const scope2 = resolveCampaignScope({
+        engine: opts.engine,
+        host: opts.host,
+        chatId: opts.chatId,
+        branchId: opts.branchId
+      });
+      await syncCampaignVectorSnapshot({
+        chatId: scope2.chatId,
+        branchId: scope2.branchId,
+        endpointKey: epKey,
+        model,
+        store,
+        eligible: allCampaignEligible
+      });
     }
   } catch {
     failed += Math.max(0, claimedSpaces.length - embedded - failed);
@@ -112380,9 +112903,9 @@ async function inspectCampaignVectorStats(engine2, settings, store, hostOpts) {
     }
   }
   const activeStore = store ?? getSharedVectorStore();
-  const storeCount = await activeStore.count();
   if (!index) {
-    return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount };
+    const storeCount2 = await activeStore.count();
+    return { totalEligible: 0, cachedCount: 0, pendingCount: 0, storeCount: storeCount2 };
   }
   const whitelistInput = buildVectorWhitelistInput(engine2, index);
   const eligible2 = filterPreMergeVectorItems(
@@ -112393,6 +112916,15 @@ async function inspectCampaignVectorStats(engine2, settings, store, hostOpts) {
   );
   const epKey = endpointKeyOf(cfg.baseUrl);
   const model = cfg.model.trim();
+  await ensureCampaignVectorHydrated({
+    engine: engine2,
+    host: hostOpts?.host,
+    endpointKey: epKey,
+    model,
+    store: activeStore,
+    eligible: eligible2
+  });
+  const storeCount = await activeStore.count();
   const preferredDim = resolveRequestDimensions(cfg) ?? activeStore.getLastKnownDim(epKey, model);
   let cachedCount = 0;
   for (const item3 of eligible2) {
@@ -112615,6 +113147,16 @@ async function runCampaignBackfill(opts) {
       }
       return { ...progress, running: false };
     }
+    await ensureCampaignVectorHydrated({
+      engine: opts.engine,
+      host: opts.host,
+      chatId: startChat,
+      branchId: startBranch,
+      endpointKey: epKey,
+      model,
+      store,
+      eligible: eligible2
+    });
     const preferredDim = resolveRequestDimensions(cfg) ?? store.getLastKnownDim(epKey, model);
     const seenSpaces = /* @__PURE__ */ new Set();
     const pending2 = [];
@@ -112758,6 +113300,16 @@ async function runCampaignBackfill(opts) {
         }
       }
     }
+    if (progress.embedded > 0 && isFenceIntact()) {
+      await syncCampaignVectorSnapshot({
+        chatId: startChat,
+        branchId: startBranch,
+        endpointKey: epKey,
+        model,
+        store,
+        eligible: eligible2
+      });
+    }
   } finally {
     opts.signal?.removeEventListener("abort", onCallerAbort);
     progress.running = false;
@@ -112790,6 +113342,34 @@ async function clearVectorCache(store, hostCleanup) {
   }
   const activeStore = store ?? getSharedVectorStore();
   await activeStore.clear();
+  hydratedByStore.delete(activeStore);
+  hydratingByStore.delete(activeStore);
+  if (isUserFileStoreAvailable()) {
+    const targets = new Set(knownSnapshotFiles);
+    if (hostCleanup?.snapshotFileNames) {
+      for (const name4 of hostCleanup.snapshotFileNames) {
+        if (typeof name4 === "string" && name4.trim()) targets.add(name4.trim());
+      }
+    }
+    if (hostCleanup?.settings) {
+      const cfg = normalizeVectorSettings(hostCleanup.settings);
+      const scope2 = resolveCampaignScope({
+        engine: hostCleanup.engine,
+        host: hostCleanup.host,
+        chatId: hostCleanup.chatId,
+        branchId: hostCleanup.branchId
+      });
+      const epKey = endpointKeyOf(cfg.baseUrl);
+      const model = cfg.model.trim();
+      if (scope2.chatId && model) {
+        targets.add(vectorSnapshotFileName(scope2.chatId, scope2.branchId, epKey, model));
+      }
+    }
+    for (const fileName of targets) {
+      await deleteUserFile(fileName).catch(() => void 0);
+    }
+    knownSnapshotFiles.clear();
+  }
   if (lastTelemetry !== null) {
     setLastTelemetry(null);
   }
@@ -131876,6 +132456,7 @@ function notifyDone(info, opts) {
 // src/hosts/sillytavern/mother-pack-store.ts
 var MOTHER_PACK_DB_NAME = "canon-mother-packs-v1";
 var MOTHER_PACK_STORE_NAME = "packs";
+var MOTHER_INDEX_FILE = "canon-mother-index-v1.json";
 var MOTHER_PACK_DB_VERSION = 1;
 var INDEX_BY_OWNER = "byOwner";
 var INDEX_BY_OWNER_HASH = "byOwnerHash";
@@ -131885,6 +132466,13 @@ var WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 var MAX_REPORTED_ERRORS = 20;
 var memoryFallback = /* @__PURE__ */ new Map();
 var failedIdbRef = null;
+var migratedOwners = /* @__PURE__ */ new Set();
+var migratingByOwner = /* @__PURE__ */ new Map();
+function motherPackBodyFileName(id2, hash) {
+  const safeId = String(id2 || "mp").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 48) || "mp";
+  const hash10 = String(hash || "").replace(/[^a-zA-Z0-9]+/g, "").slice(0, 10) || "0000000000";
+  return `canon-mother-pack-${safeId}-${hash10}.json`;
+}
 function makeStorageKey(owner, id2) {
   return `${owner}:${id2}`;
 }
@@ -132103,6 +132691,43 @@ function toMeta(rec) {
     savedAt: rec.savedAt,
     updatedAt: rec.updatedAt
   };
+}
+function sanitizeServerMeta(raw2, effectiveOwner) {
+  if (!raw2 || typeof raw2 !== "object") return null;
+  const r = raw2;
+  const id2 = typeof r.id === "string" ? r.id.trim() : "";
+  const hash = typeof r.hash === "string" ? r.hash.trim() : "";
+  if (!id2 || !hash) return null;
+  const packId = typeof r.packId === "string" ? r.packId : "";
+  const title3 = typeof r.title === "string" && r.title.trim() ? r.title.trim() : packId || "\u672A\u547D\u540D\u4E16\u754C";
+  const savedAt = typeof r.savedAt === "number" && Number.isFinite(r.savedAt) ? r.savedAt : 0;
+  const updatedAt = typeof r.updatedAt === "number" && Number.isFinite(r.updatedAt) ? r.updatedAt : savedAt;
+  const candidate2 = {
+    id: id2,
+    owner: effectiveOwner,
+    hash,
+    packId,
+    version: typeof r.version === "string" ? r.version : "",
+    title: title3,
+    language: typeof r.language === "string" ? r.language : "",
+    size: typeof r.size === "number" && Number.isFinite(r.size) ? r.size : 0,
+    entityCount: typeof r.entityCount === "number" && Number.isFinite(r.entityCount) ? r.entityCount : 0,
+    eventCount: typeof r.eventCount === "number" && Number.isFinite(r.eventCount) ? r.eventCount : 0,
+    coverageStart: typeof r.coverageStart === "number" && Number.isFinite(r.coverageStart) ? r.coverageStart : 0,
+    coverageEnd: typeof r.coverageEnd === "number" && Number.isFinite(r.coverageEnd) ? r.coverageEnd : 0,
+    coverageLabel: typeof r.coverageLabel === "string" ? r.coverageLabel : "",
+    originLabel: typeof r.originLabel === "string" ? r.originLabel : "",
+    colorHex: isValidColorHex(r.colorHex) ? r.colorHex.trim() : DEFAULT_WORLD_COLORS[0],
+    tags: sanitizeTags(r.tags),
+    sourceKind: sanitizeSourceKind(r.sourceKind),
+    ...typeof r.splitKey === "string" && r.splitKey.trim() ? { splitKey: r.splitKey.trim() } : {},
+    ...typeof r.splitSourceBook === "string" && r.splitSourceBook.trim() ? { splitSourceBook: r.splitSourceBook.trim() } : {},
+    ...r.isMergedMultiWorld === true ? { isMergedMultiWorld: true } : {},
+    ...typeof r.worldCount === "number" && r.worldCount >= 2 ? { worldCount: r.worldCount } : {},
+    savedAt,
+    updatedAt
+  };
+  return toMeta(candidate2);
 }
 function toRecord(rec) {
   return {
@@ -132423,14 +133048,13 @@ function resolveMotherPackOwner(explicitOwner) {
   }
   return "local";
 }
-async function listMotherPacks(owner) {
-  const effectiveOwner = resolveMotherPackOwner(owner);
-  const metas = await withStore(
+async function listLocalMotherRecords(effectiveOwner) {
+  return withStore(
     "readonly",
     (store, done, fail2) => {
       const out = [];
       const req = store.indexNames.contains(INDEX_BY_OWNER) ? store.index(INDEX_BY_OWNER).openCursor(idbOnlyKey(effectiveOwner)) : store.openCursor();
-      req.onerror = () => fail2(req.error ?? new Error("Failed to list mother packs"));
+      req.onerror = () => fail2(req.error ?? new Error("Failed to list local mother pack records"));
       req.onsuccess = () => {
         try {
           const cursor = req.result;
@@ -132440,7 +133064,7 @@ async function listMotherPacks(owner) {
           }
           const rec = cursor.value;
           if (rec && rec.owner === effectiveOwner) {
-            out.push(toMeta(rec));
+            out.push(rec);
           }
           cursor.continue();
         } catch (err) {
@@ -132451,16 +133075,17 @@ async function listMotherPacks(owner) {
     () => {
       const out = [];
       for (const rec of memoryFallback.values()) {
-        if (rec.owner === effectiveOwner) out.push(toMeta(rec));
+        if (rec.owner === effectiveOwner) out.push(rec);
       }
       return out;
     }
   );
-  return sortMetas(metas);
 }
-async function getMotherPack(id2, owner) {
-  if (typeof id2 !== "string" || !id2.trim()) return null;
-  const effectiveOwner = resolveMotherPackOwner(owner);
+async function listLocalMotherMetas(effectiveOwner) {
+  const recs = await listLocalMotherRecords(effectiveOwner);
+  return sortMetas(recs.map((r) => toMeta(r)));
+}
+async function getLocalMotherRecord(effectiveOwner, id2) {
   const storageKey = makeStorageKey(effectiveOwner, id2);
   return withStore(
     "readonly",
@@ -132486,6 +133111,215 @@ async function getMotherPack(id2, owner) {
       return toRecord(rec);
     }
   );
+}
+async function getLocalMotherRecordByHash(effectiveOwner, hash) {
+  return withStore(
+    "readonly",
+    (store, done, fail2) => {
+      findByOwnerHashInStore(
+        store,
+        effectiveOwner,
+        hash,
+        (rec) => {
+          if (!rec || rec.owner !== effectiveOwner || rec.hash !== hash) {
+            done(null);
+            return;
+          }
+          done(toRecord(rec));
+        },
+        fail2
+      );
+    },
+    () => {
+      const rec = findByOwnerHashInMemory(effectiveOwner, hash);
+      if (!rec || rec.owner !== effectiveOwner || rec.hash !== hash) return null;
+      return toRecord(rec);
+    }
+  );
+}
+async function putLocalMotherRecord(rec) {
+  await withStore(
+    "readwrite",
+    (store, done, fail2) => {
+      const req = store.put(rec);
+      req.onerror = () => fail2(req.error ?? new Error("Failed to cache mother pack locally"));
+      req.onsuccess = () => done(void 0);
+    },
+    () => {
+      memoryFallback.set(rec.storageKey, rec);
+    }
+  );
+}
+async function deleteLocalMotherRecord(effectiveOwner, id2) {
+  const storageKey = makeStorageKey(effectiveOwner, id2);
+  return withStore(
+    "readwrite",
+    (store, done, fail2) => {
+      const getReq = store.get(storageKey);
+      getReq.onerror = () => fail2(getReq.error ?? new Error("Failed to check mother pack before removal"));
+      getReq.onsuccess = () => {
+        try {
+          const existing = getReq.result;
+          if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) {
+            done(false);
+            return;
+          }
+          const delReq = store.delete(storageKey);
+          delReq.onerror = () => fail2(delReq.error ?? new Error("Failed to delete mother pack"));
+          delReq.onsuccess = () => done(true);
+        } catch (err) {
+          fail2(err);
+        }
+      };
+    },
+    () => {
+      const existing = memoryFallback.get(storageKey);
+      if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) return false;
+      return memoryFallback.delete(storageKey);
+    }
+  );
+}
+async function readServerMotherIndex(effectiveOwner) {
+  const raw2 = await readUserJsonFile(MOTHER_INDEX_FILE);
+  if (!raw2 || !Array.isArray(raw2.items)) {
+    return { exists: false, items: [] };
+  }
+  const byId = /* @__PURE__ */ new Map();
+  for (const item3 of raw2.items) {
+    const clean3 = sanitizeServerMeta(item3, effectiveOwner);
+    if (!clean3) continue;
+    const prev = byId.get(clean3.id);
+    if (!prev || clean3.updatedAt >= prev.updatedAt) {
+      byId.set(clean3.id, clean3);
+    }
+  }
+  return { exists: true, items: sortMetas([...byId.values()]) };
+}
+async function writeServerMotherIndex(items3) {
+  const sanitized = sortMetas(items3.map((item3) => toMeta(item3)));
+  const payload2 = {
+    version: 1,
+    updatedAt: Date.now(),
+    items: sanitized
+  };
+  await writeUserJsonFile(MOTHER_INDEX_FILE, payload2);
+}
+async function migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner) {
+  if (!isUserFileStoreAvailable() || migratedOwners.has(effectiveOwner)) return;
+  const inflight2 = migratingByOwner.get(effectiveOwner);
+  if (inflight2) return inflight2;
+  const task = withUserFileLock(MOTHER_INDEX_FILE, async () => {
+    if (migratedOwners.has(effectiveOwner)) return;
+    const localRecs = await listLocalMotherRecords(effectiveOwner).catch(() => []);
+    if (!localRecs.length) {
+      migratedOwners.add(effectiveOwner);
+      return;
+    }
+    const serverIdx = await readServerMotherIndex(effectiveOwner);
+    const serverHashes = new Set(serverIdx.items.map((m) => m.hash));
+    const serverIds = new Set(serverIdx.items.map((m) => m.id));
+    const merged = [...serverIdx.items];
+    let added = 0;
+    let failedAny = false;
+    for (const rec of localRecs) {
+      if (!rec.hash || typeof rec.packText !== "string" || !rec.packText.trim()) continue;
+      if (serverHashes.has(rec.hash)) continue;
+      let targetId = rec.id;
+      if (!targetId || serverIds.has(targetId)) {
+        targetId = newId("mp");
+        while (serverIds.has(targetId)) targetId = newId("mp");
+      }
+      try {
+        await writeUserTextFile(motherPackBodyFileName(targetId, rec.hash), rec.packText);
+        merged.push(toMeta({ ...rec, id: targetId, owner: effectiveOwner }));
+        serverHashes.add(rec.hash);
+        serverIds.add(targetId);
+        added++;
+      } catch {
+        failedAny = true;
+      }
+    }
+    if (added > 0) {
+      await writeServerMotherIndex(merged);
+    }
+    if (!failedAny) {
+      migratedOwners.add(effectiveOwner);
+    }
+  }).finally(() => {
+    migratingByOwner.delete(effectiveOwner);
+  });
+  migratingByOwner.set(effectiveOwner, task);
+  return task;
+}
+async function syncLocalCacheMetasFromServer(effectiveOwner, serverItems) {
+  try {
+    const localRecs = await listLocalMotherRecords(effectiveOwner);
+    if (!localRecs.length) return;
+    const byId = new Map(serverItems.map((m) => [m.id, m]));
+    for (const local of localRecs) {
+      const serverMeta = byId.get(local.id);
+      if (serverMeta && serverMeta.hash === local.hash) {
+        if (local.title !== serverMeta.title || local.colorHex !== serverMeta.colorHex || local.updatedAt !== serverMeta.updatedAt || local.tags.join("\0") !== serverMeta.tags.join("\0")) {
+          await putLocalMotherRecord({
+            ...serverMeta,
+            packText: local.packText,
+            storageKey: makeStorageKey(effectiveOwner, serverMeta.id)
+          });
+        }
+      }
+    }
+  } catch {
+  }
+}
+async function hydrateMotherRecordFromServerMeta(effectiveOwner, meta) {
+  const localById = await getLocalMotherRecord(effectiveOwner, meta.id).catch(() => null);
+  const localHit = localById && localById.hash === meta.hash && localById.packText.trim() ? localById : await getLocalMotherRecordByHash(effectiveOwner, meta.hash).catch(() => null);
+  if (localHit && localHit.hash === meta.hash && localHit.packText.trim()) {
+    const merged = { ...meta, packText: localHit.packText };
+    if (localHit.id !== meta.id || localHit.title !== meta.title || localHit.colorHex !== meta.colorHex || localHit.updatedAt !== meta.updatedAt || localHit.tags.join("\0") !== meta.tags.join("\0")) {
+      void putLocalMotherRecord({
+        ...merged,
+        storageKey: makeStorageKey(effectiveOwner, meta.id)
+      }).catch(() => void 0);
+    }
+    return merged;
+  }
+  const packText = await readUserTextFile(motherPackBodyFileName(meta.id, meta.hash));
+  if (!packText || !packText.trim()) return null;
+  const full = { ...meta, packText };
+  await putLocalMotherRecord({
+    ...full,
+    storageKey: makeStorageKey(effectiveOwner, meta.id)
+  }).catch(() => void 0);
+  return full;
+}
+async function listMotherPacks(owner) {
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      const { items: items3 } = await readServerMotherIndex(effectiveOwner);
+      void syncLocalCacheMetasFromServer(effectiveOwner, items3);
+      return sortMetas(items3);
+    } catch {
+    }
+  }
+  return listLocalMotherMetas(effectiveOwner);
+}
+async function getMotherPack(id2, owner) {
+  if (typeof id2 !== "string" || !id2.trim()) return null;
+  const effectiveOwner = resolveMotherPackOwner(owner);
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      const { items: items3 } = await readServerMotherIndex(effectiveOwner);
+      const meta = items3.find((m) => m.id === id2);
+      if (!meta) return null;
+      return await hydrateMotherRecordFromServerMeta(effectiveOwner, meta);
+    } catch {
+    }
+  }
+  return getLocalMotherRecord(effectiveOwner, id2);
 }
 async function saveMotherPack(packText, opts) {
   if (typeof packText !== "string" || !packText.trim()) {
@@ -132569,6 +133403,60 @@ async function saveMotherPack(packText, opts) {
     updatedAt: now,
     packText
   });
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      const serverSaved = await withUserFileLock(MOTHER_INDEX_FILE, async () => {
+        const { items: items3 } = await readServerMotherIndex(effectiveOwner);
+        const existingByHash = items3.find((m) => m.hash === loaded.hash) ?? null;
+        let nextRecord;
+        let deduplicated = false;
+        let overwritten = false;
+        let replacedOldMeta = null;
+        if (existingByHash) {
+          nextRecord = buildUpdated(existingByHash);
+          deduplicated = true;
+        } else if (overwriteBySplitKey && explicitSplitKey) {
+          let existingBySplit = null;
+          for (const item3 of items3) {
+            if (item3.splitKey === explicitSplitKey) {
+              if (!existingBySplit || item3.updatedAt > existingBySplit.updatedAt) {
+                existingBySplit = item3;
+              }
+            }
+          }
+          if (existingBySplit) {
+            nextRecord = buildUpdated(existingBySplit);
+            deduplicated = true;
+            overwritten = true;
+            replacedOldMeta = existingBySplit;
+          } else {
+            const usedIds = new Set(items3.map((m) => m.id));
+            let id2 = newId("mp");
+            while (usedIds.has(id2)) id2 = newId("mp");
+            nextRecord = buildCreated(id2, items3.length);
+          }
+        } else {
+          const usedIds = new Set(items3.map((m) => m.id));
+          let id2 = newId("mp");
+          while (usedIds.has(id2)) id2 = newId("mp");
+          nextRecord = buildCreated(id2, items3.length);
+        }
+        const nextMeta = toMeta(nextRecord);
+        await writeUserTextFile(motherPackBodyFileName(nextMeta.id, nextMeta.hash), packText);
+        const nextItems = items3.some((m) => m.id === nextMeta.id) ? items3.map((m) => m.id === nextMeta.id ? nextMeta : m) : [...items3, nextMeta];
+        await writeServerMotherIndex(nextItems);
+        if (overwritten && replacedOldMeta && replacedOldMeta.hash !== nextMeta.hash) {
+          void deleteUserFile(motherPackBodyFileName(replacedOldMeta.id, replacedOldMeta.hash)).catch(() => void 0);
+        }
+        await putLocalMotherRecord(nextRecord).catch(() => void 0);
+        return { meta: nextMeta, deduplicated, overwritten };
+      });
+      return { ok: true, meta: serverSaved.meta, deduplicated: serverSaved.deduplicated, overwritten: serverSaved.overwritten };
+    } catch {
+      migratedOwners.delete(effectiveOwner);
+    }
+  }
   const saved = await withStore(
     "readwrite",
     (store, done, fail2) => {
@@ -132668,7 +133556,7 @@ async function updateMotherPackMeta(id2, patch, owner) {
   if (typeof id2 !== "string" || !id2.trim()) return null;
   const effectiveOwner = resolveMotherPackOwner(owner);
   const storageKey = makeStorageKey(effectiveOwner, id2);
-  const applyPatch = (existing) => {
+  const applyPatchMeta = (existing) => {
     const nextTitle = typeof patch?.title === "string" && patch.title.trim() ? patch.title.trim() : existing.title;
     const nextColor = isValidColorHex(patch?.colorHex) ? patch.colorHex.trim() : existing.colorHex;
     const nextTags = patch?.tags !== void 0 ? sanitizeTags(patch.tags) : [...existing.tags];
@@ -132680,6 +133568,29 @@ async function updateMotherPackMeta(id2, patch, owner) {
       updatedAt: Math.max(Date.now(), existing.updatedAt)
     };
   };
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      return await withUserFileLock(MOTHER_INDEX_FILE, async () => {
+        const { items: items3 } = await readServerMotherIndex(effectiveOwner);
+        const existing = items3.find((m) => m.id === id2);
+        if (!existing) return null;
+        const updatedMeta = toMeta(applyPatchMeta(existing));
+        const nextItems = items3.map((m) => m.id === id2 ? updatedMeta : m);
+        await writeServerMotherIndex(nextItems);
+        const local = await getLocalMotherRecord(effectiveOwner, id2).catch(() => null);
+        if (local && local.hash === updatedMeta.hash) {
+          await putLocalMotherRecord({
+            ...updatedMeta,
+            packText: local.packText,
+            storageKey
+          }).catch(() => void 0);
+        }
+        return updatedMeta;
+      });
+    } catch {
+    }
+  }
   return withStore(
     "readwrite",
     (store, done, fail2) => {
@@ -132692,7 +133603,7 @@ async function updateMotherPackMeta(id2, patch, owner) {
             done(null);
             return;
           }
-          const updated = applyPatch(existing);
+          const updated = applyPatchMeta(existing);
           const putReq = store.put(updated);
           putReq.onerror = () => fail2(putReq.error ?? new Error("Failed to persist mother pack metadata"));
           putReq.onsuccess = () => done(toMeta(updated));
@@ -132704,7 +133615,7 @@ async function updateMotherPackMeta(id2, patch, owner) {
     () => {
       const existing = memoryFallback.get(storageKey);
       if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) return null;
-      const updated = applyPatch(existing);
+      const updated = applyPatchMeta(existing);
       memoryFallback.set(storageKey, updated);
       return toMeta(updated);
     }
@@ -132713,33 +133624,26 @@ async function updateMotherPackMeta(id2, patch, owner) {
 async function removeMotherPack(id2, owner) {
   if (typeof id2 !== "string" || !id2.trim()) return false;
   const effectiveOwner = resolveMotherPackOwner(owner);
-  const storageKey = makeStorageKey(effectiveOwner, id2);
-  return withStore(
-    "readwrite",
-    (store, done, fail2) => {
-      const getReq = store.get(storageKey);
-      getReq.onerror = () => fail2(getReq.error ?? new Error("Failed to check mother pack before removal"));
-      getReq.onsuccess = () => {
-        try {
-          const existing = getReq.result;
-          if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) {
-            done(false);
-            return;
-          }
-          const delReq = store.delete(storageKey);
-          delReq.onerror = () => fail2(delReq.error ?? new Error("Failed to delete mother pack"));
-          delReq.onsuccess = () => done(true);
-        } catch (err) {
-          fail2(err);
+  if (isUserFileStoreAvailable()) {
+    try {
+      await migrateLegacyLocalMotherPacksIfNeeded(effectiveOwner);
+      return await withUserFileLock(MOTHER_INDEX_FILE, async () => {
+        const { items: items3 } = await readServerMotherIndex(effectiveOwner);
+        const existing = items3.find((m) => m.id === id2);
+        if (!existing) {
+          await deleteLocalMotherRecord(effectiveOwner, id2).catch(() => void 0);
+          return false;
         }
-      };
-    },
-    () => {
-      const existing = memoryFallback.get(storageKey);
-      if (!existing || existing.owner !== effectiveOwner || existing.id !== id2) return false;
-      return memoryFallback.delete(storageKey);
+        const nextItems = items3.filter((m) => m.id !== id2);
+        await writeServerMotherIndex(nextItems);
+        await deleteUserFile(motherPackBodyFileName(existing.id, existing.hash)).catch(() => void 0);
+        await deleteLocalMotherRecord(effectiveOwner, id2).catch(() => void 0);
+        return true;
+      });
+    } catch {
     }
-  );
+  }
+  return deleteLocalMotherRecord(effectiveOwner, id2);
 }
 async function importFromStLibrary(entry2, opts) {
   if (!entry2 || typeof entry2.file !== "string" || !entry2.file.trim()) {
@@ -138310,7 +139214,7 @@ async function openVectorRecallDialog(deps) {
   let draft = normalizeVectorSettings(
     deps.settings()?.vectorRecall ?? DEFAULT_VECTOR_RECALL_SETTINGS
   );
-  let activeTransport = resolveEffectiveTransport(draft, hostBridge.available);
+  let activeTransport2 = resolveEffectiveTransport(draft, hostBridge.available);
   let activePreset = getVectorPreset(draft.presetId);
   let hostProfiles = hostBridge.available ? hostBridge.listEmbeddingProfiles() : [];
   const presetOptionsHtml = VECTOR_PRESETS.map(
@@ -138319,7 +139223,7 @@ async function openVectorRecallDialog(deps) {
   const allowDimsInit = supportsPresetDimensions(activePreset);
   const dimsInitVal = allowDimsInit && draft.dimensions != null ? String(draft.dimensions) : "";
   const initialLocalKey = readEmbedApiKey();
-  const isHostMode = hostBridge.available && activeTransport === "host_profile";
+  const isHostMode = hostBridge.available && activeTransport2 === "host_profile";
   const dialog = document.createElement("dialog");
   dialog.id = DIALOG_ID;
   dialog.setAttribute("aria-label", "\u8BED\u4E49\u5411\u91CF\u8F85\u52A9\u53EC\u56DE");
@@ -138351,7 +139255,7 @@ async function openVectorRecallDialog(deps) {
             <input type="radio" name="vr-transport" value="direct"${!isHostMode ? " checked" : ""}>
             <span>
               <b>\u6D4F\u89C8\u5668\u76F4\u8FDE\u6A21\u5F0F\uFF08\u517C\u5BB9\u65E7\u7248\u9152\u9986 / \u672C\u5730 Ollama\uFF09</b>
-              <small>\u7531\u6D4F\u89C8\u5668\u76F4\u8FDE /v1/embeddings \u5E76\u5C06\u91CF\u5316\u5411\u91CF\u7F13\u5B58\u5728\u5F53\u524D\u6D4F\u89C8\u5668 IndexedDB\u3002</small>
+              <small>\u7531\u6D4F\u89C8\u5668\u76F4\u8FDE /v1/embeddings\uFF1B\u91CF\u5316\u5411\u91CF\u81EA\u52A8\u540C\u6B65\u81F3\u9152\u9986\u8D26\u53F7\u670D\u52A1\u7AEF\u76EE\u5F55\uFF08user/files/\uFF09\uFF0C\u672C\u673A\u6D4F\u89C8\u5668 IndexedDB \u4EC5\u4F5C\u52A0\u901F\u7F13\u5B58\uFF0C\u6362\u8BBE\u5907\u4E0D\u91CD\u590D\u8BA1\u8D39\u3002</small>
             </span>
           </label>
         </div>
@@ -138601,7 +139505,7 @@ async function openVectorRecallDialog(deps) {
     }
   };
   const applyTransportView = () => {
-    const hostOn = hostBridge.available && activeTransport === "host_profile";
+    const hostOn = hostBridge.available && activeTransport2 === "host_profile";
     setHidden(hostCard, !hostOn);
     setHidden(directWrap, hostOn);
     cacheTitleEl.textContent = hostOn ? "\u672C\u5C40\u8BED\u4E49\u7D22\u5F15\u4E0E\u9152\u9986\u670D\u52A1\u7AEF\u7F13\u5B58" : "\u672C\u5C40\u8BED\u4E49\u7D22\u5F15\u4E0E\u672C\u5730\u7F13\u5B58";
@@ -138637,7 +139541,7 @@ async function openVectorRecallDialog(deps) {
     modelSwitchNote.textContent = `\u672C\u5730\u7F13\u5B58\u6309\u300C\u6587\u672C\u54C8\u5E0C + \u63A5\u53E3 + \u6A21\u578B + \u5B9E\u6D4B\u7EF4\u5EA6\u300D\u5185\u5BB9\u5BFB\u5740\uFF0C\u5207\u6362\u6A21\u578B\u6216\u7EF4\u5EA6\u81EA\u52A8\u9694\u79BB\u3001\u4E0D\u4F1A\u6C61\u67D3\u65E7\u5411\u91CF\u3002\u6821\u51C6\u9608\u503C\uFF1A${threshold.toFixed(2)} \xB7 ${prefixNote} \xB7 ${dimNote}\u3002`;
   };
   const syncActionButtons = () => {
-    const hostOn = hostBridge.available && activeTransport === "host_profile";
+    const hostOn = hostBridge.available && activeTransport2 === "host_profile";
     const hostReady = !hostOn || Boolean(draft.hostEmbedProfileId && hostBridge.getEmbeddingProfileById(draft.hostEmbedProfileId));
     const canBackfill = hasActiveBoundCampaign() && hostReady && lastStats.pendingCount > 0 && !backfillRunning && !clearing;
     setDisabled(backfillBtn, !canBackfill);
@@ -138649,7 +139553,7 @@ async function openVectorRecallDialog(deps) {
   };
   const renderStats = (stats) => {
     lastStats = stats;
-    const hostOn = hostBridge.available && activeTransport === "host_profile";
+    const hostOn = hostBridge.available && activeTransport2 === "host_profile";
     if (hasActiveBoundCampaign()) {
       statsEl.textContent = `\u5F53\u524D\u5C40\u53EF\u7D22\u5F15 ${stats.totalEligible} \u6761 \xB7 \u5DF2\u7F13\u5B58 ${stats.cachedCount} \u6761 \xB7 \u5F85\u8865\u5EFA ${stats.pendingCount} \u6761`;
     } else {
@@ -138809,9 +139713,9 @@ async function openVectorRecallDialog(deps) {
       hostTestBtn.textContent = "\u6D4B\u8BD5\u8FDE\u901A";
       testResultEl.innerHTML = "";
       hostTestResultEl.innerHTML = "";
-      activeTransport = radio.value === "host_profile" ? "host_profile" : "direct";
-      draft.transport = activeTransport;
-      if (activeTransport === "host_profile" && !draft.hostEmbedProfileId && hostProfiles.length) {
+      activeTransport2 = radio.value === "host_profile" ? "host_profile" : "direct";
+      draft.transport = activeTransport2;
+      if (activeTransport2 === "host_profile" && !draft.hostEmbedProfileId && hostProfiles.length) {
         const sf = hostProfiles.find((p) => p.source === "siliconflow") || hostProfiles[0];
         if (sf) {
           draft.hostEmbedProfileId = sf.id;
@@ -139053,7 +139957,7 @@ async function openVectorRecallDialog(deps) {
           draft.transport = "host_profile";
           draft.hostEmbedProfileId = saved.profile.id;
           draft.model = saved.profile.model || rawModel;
-          activeTransport = "host_profile";
+          activeTransport2 = "host_profile";
           hostSfKeyInput.value = "";
           if (saved.clearedLocalKey) {
             apiKeyInput.value = "";
@@ -139133,7 +140037,7 @@ async function openVectorRecallDialog(deps) {
     if (act === "backfill") {
       if (backfillRunning || clearing) return;
       if (!hasActiveBoundCampaign() || lastStats.pendingCount <= 0) return;
-      const hostOn = hostBridge.available && activeTransport === "host_profile";
+      const hostOn = hostBridge.available && activeTransport2 === "host_profile";
       if (!hostOn && !validateAllFields()) return;
       persistNonSecretConfig();
       const apiKey = hostOn ? "" : apiKeyInput.value.trim();
@@ -139236,7 +140140,7 @@ async function openVectorRecallDialog(deps) {
     const probed = await loadVectorHostBridge(deps.hostBridge);
     if (!disposed && dialog.isConnected && probed.available) {
       hostBridge = probed;
-      activeTransport = resolveEffectiveTransport(draft, hostBridge.available);
+      activeTransport2 = resolveEffectiveTransport(draft, hostBridge.available);
       setHidden(transportCard, false);
       renderHostProfileSelect();
       applyTransportView();

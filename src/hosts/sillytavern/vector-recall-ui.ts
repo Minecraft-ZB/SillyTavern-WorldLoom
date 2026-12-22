@@ -325,7 +325,7 @@ export async function openVectorRecallDialog(deps: VectorRecallDialogDeps): Prom
             <input type="radio" name="vr-transport" value="direct"${!isHostMode ? ' checked' : ''}>
             <span>
               <b>浏览器直连模式（兼容旧版酒馆 / 本地 Ollama）</b>
-              <small>由浏览器直连 /v1/embeddings 并将量化向量缓存在当前浏览器 IndexedDB。</small>
+              <small>由浏览器直连 /v1/embeddings；量化向量自动同步至酒馆账号服务端目录（user/files/），本机浏览器 IndexedDB 仅作加速缓存，换设备不重复计费。</small>
             </span>
           </label>
         </div>
