@@ -8,6 +8,7 @@ import {
   PERCEIVE_KINDS,
   cleanAddress,
   isGenericOrShortAlias,
+  isTransient,
   isUnsafePackAlias,
   normalizeName,
   pairKey,
@@ -297,6 +298,10 @@ export interface DeepPackStats {
 
 export type SynthesisAsk = (messages: Array<{ role: string; content: string }>) => Promise<string>;
 export type SynthesisProgress = (stage: string, done: number, total: number) => void;
+export interface SynthesizeNovelOptions {
+  maxRetries?: number;
+  retryDelayMs?: (attempt: number) => number;
+}
 
 export const DEEP_EXTRACT_PROMPT_ADDON =
   '\n另外，在同一个 JSON 对象中可附带可选字段 "dossier"，同步记录本段正文中实际出现且有原文依据的世界设定线索（本段没有的类别可省略或留空数组，严禁编造或跨段脑补）：' +
@@ -1799,6 +1804,38 @@ function chunkArray<T>(items: readonly T[], size: number): T[][] {
   return out;
 }
 
+const SYNTHESIS_RETRYABLE_RE =
+  /(?:^|\b)(?:429|50[0234]|52\d)(?:\b|$)|rate\s*limit|too many requests|timeout|timed\s*out|超时|network|fetch\s*failed|econnreset|socket|模型未返回有效的\s*JSON\s*对象|unexpected end of json|unterminated string|json/i;
+
+function isSynthesisAbort(err: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted) return true;
+  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
+}
+
+function isRetryableSynthesisError(err: unknown, signal: AbortSignal): boolean {
+  if (isSynthesisAbort(err, signal)) return false;
+  if (err instanceof SyntaxError) return true;
+  const msg = String((err as Error)?.message ?? err ?? '');
+  if (isTransient(msg)) return true;
+  return SYNTHESIS_RETRYABLE_RE.test(msg);
+}
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  if (ms <= 0) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
  * Full-book Stage B orchestrator: batches dossier synthesis by mention count, then atomically sanitizes & commits.
  */
@@ -1807,6 +1844,7 @@ export async function synthesizeNovelDeepPack(
   signal: AbortSignal,
   ask: SynthesisAsk,
   onProgress?: SynthesisProgress,
+  options?: SynthesizeNovelOptions,
 ): Promise<NovelSynthesisResult> {
   signal.throwIfAborted();
   const dossier = d.dossier;
@@ -1817,6 +1855,27 @@ export async function synthesizeNovelDeepPack(
   if (stats.total === 0) {
     throw new Error('当前草稿尚无可用的深度设定线索。');
   }
+
+  const maxRetries = Math.max(0, Math.floor(options?.maxRetries ?? 2));
+  const retryDelayMs = options?.retryDelayMs ?? ((attempt: number) => (attempt === 1 ? 1500 : 4000));
+
+  const askJsonWithRetry = async (
+    messages: Array<{ role: string; content: string }>,
+  ): Promise<Record<string, unknown>> => {
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      try {
+        const raw = await ask(messages);
+        signal.throwIfAborted();
+        return parseJsonObject(raw);
+      } catch (err) {
+        if (attempt >= maxRetries || !isRetryableSynthesisError(err, signal)) {
+          throw err;
+        }
+        await sleepAbortable(retryDelayMs(attempt + 1), signal);
+      }
+    }
+  };
 
   const chars = Object.values(dossier.characters)
     .sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name))
@@ -1854,9 +1913,7 @@ export async function synthesizeNovelDeepPack(
   for (const batch of charBatches) {
     signal.throwIfAborted();
     onProgress?.('正在合成人物常态与思考方式', doneSteps, Math.max(1, totalSteps));
-    const raw = await ask(characterSynthesisMessages(batch, worldTitle, hasCombatCues));
-    signal.throwIfAborted();
-    const parsed = parseJsonObject(raw);
+    const parsed = await askJsonWithRetry(characterSynthesisMessages(batch, worldTitle, hasCombatCues));
     if (Array.isArray(parsed.characters)) {
       payload.characters!.push(...(parsed.characters as RawCharacterSynthesis[]));
     }
@@ -1877,9 +1934,7 @@ export async function synthesizeNovelDeepPack(
   for (const batch of orgBatches) {
     signal.throwIfAborted();
     onProgress?.('正在合成组织势力与格局', doneSteps, Math.max(1, totalSteps));
-    const raw = await ask(orgSynthesisMessages(batch, knownPeople, worldTitle, hasCombatCues));
-    signal.throwIfAborted();
-    const parsed = parseJsonObject(raw);
+    const parsed = await askJsonWithRetry(orgSynthesisMessages(batch, knownPeople, worldTitle, hasCombatCues));
     if (Array.isArray(parsed.orgs)) {
       payload.orgs!.push(...(parsed.orgs as RawOrgSynthesis[]));
     }
@@ -1891,9 +1946,7 @@ export async function synthesizeNovelDeepPack(
   for (const batch of relBatches) {
     signal.throwIfAborted();
     onProgress?.('正在合成人际关系网与称谓', doneSteps, Math.max(1, totalSteps));
-    const raw = await ask(relationSynthesisMessages(batch, worldTitle));
-    signal.throwIfAborted();
-    const parsed = parseJsonObject(raw);
+    const parsed = await askJsonWithRetry(relationSynthesisMessages(batch, worldTitle));
     if (Array.isArray(parsed.relations)) {
       payload.relations!.push(...(parsed.relations as RawRelationSynthesis[]));
     }
@@ -1911,9 +1964,7 @@ export async function synthesizeNovelDeepPack(
     const orgSummaries = orgs
       .filter((o) => o.doctrines.length)
       .map((o) => ({ name: o.name, doctrines: o.doctrines }));
-    const raw = await ask(combatSynthesisMessages(systems, charSummaries, orgSummaries, worldTitle));
-    signal.throwIfAborted();
-    const parsed = parseJsonObject(raw);
+    const parsed = await askJsonWithRetry(combatSynthesisMessages(systems, charSummaries, orgSummaries, worldTitle));
     payload.combat = parsed as unknown as RawCombatSynthesis;
     doneSteps++;
     onProgress?.('正在合成战斗与能力体系', doneSteps, Math.max(1, totalSteps));

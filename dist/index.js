@@ -105532,6 +105532,7 @@ var AtlasRun = class {
 
 // src/hosts/sillytavern/docx-reader.ts
 var MAX_DOCX_XML_BYTES = 64 * 1024 * 1024;
+var MAX_DOCX_STYLES_BYTES = 4 * 1024 * 1024;
 var OLE2_MAGIC = [208, 207, 17, 224, 161, 177, 26, 225];
 var SIG_EOCD = 101010256;
 var SIG_CD_FILE = 33639248;
@@ -105562,7 +105563,7 @@ function findEocdOffset(bytes, dv) {
   }
   return fallback2;
 }
-function findDocumentXmlEntry(bytes, dv, eocdOffset) {
+function findDocxEntries(bytes, dv, eocdOffset) {
   const entryCount = dv.getUint16(eocdOffset + 10, true);
   const cdSize = dv.getUint32(eocdOffset + 12, true);
   const cdOffset = dv.getUint32(eocdOffset + 16, true);
@@ -105573,6 +105574,8 @@ function findDocumentXmlEntry(bytes, dv, eocdOffset) {
   const nameDecoder = new TextDecoder("utf-8");
   let pos = cdOffset;
   let parsed = 0;
+  let documentEntry = null;
+  let stylesEntry = null;
   while (pos + 46 <= cdEnd && parsed < entryCount) {
     if (dv.getUint32(pos, true) !== SIG_CD_FILE) {
       throw new Error(ERR_INVALID_DOCX);
@@ -105590,8 +105593,16 @@ function findDocumentXmlEntry(bytes, dv, eocdOffset) {
     }
     const rawName = nameDecoder.decode(bytes.subarray(pos + 46, pos + 46 + fileNameLen));
     const normalized = rawName.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
-    if (normalized === "word/document.xml") {
-      return {
+    if (normalized === "word/document.xml" && !documentEntry) {
+      documentEntry = {
+        name: normalized,
+        compressionMethod,
+        compressedSize,
+        uncompressedSize,
+        localHeaderOffset
+      };
+    } else if (normalized === "word/styles.xml" && !stylesEntry) {
+      stylesEntry = {
         name: normalized,
         compressionMethod,
         compressedSize,
@@ -105599,10 +105610,11 @@ function findDocumentXmlEntry(bytes, dv, eocdOffset) {
         localHeaderOffset
       };
     }
+    if (documentEntry && stylesEntry) break;
     pos = recordEnd;
     parsed++;
   }
-  return null;
+  return { documentEntry, stylesEntry };
 }
 function sliceCompressedPayload(bytes, dv, entry2) {
   const lfh = entry2.localHeaderOffset;
@@ -105680,28 +105692,75 @@ async function inflateRawBounded(payload2, maxBytes2) {
   }
   return out;
 }
+var NAMED_XML_ENTITIES = {
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  amp: "&"
+};
 function decodeXmlEntities(raw2) {
-  return raw2.replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
-    const cp = Number.parseInt(hex, 16);
-    if (!Number.isInteger(cp) || cp < 0 || cp > 1114111 || cp >= 55296 && cp <= 57343) return "";
-    return String.fromCodePoint(cp);
-  }).replace(/&#(\d+);/g, (_m, dec) => {
-    const cp = Number.parseInt(dec, 10);
-    if (!Number.isInteger(cp) || cp < 0 || cp > 1114111 || cp >= 55296 && cp <= 57343) return "";
-    return String.fromCodePoint(cp);
-  }).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  return raw2.replace(
+    /&(?:#x([0-9a-fA-F]+)|#(\d+)|(lt|gt|quot|apos|amp));/g,
+    (match, hex, dec, named2) => {
+      if (named2) return NAMED_XML_ENTITIES[named2] ?? match;
+      const cp = hex ? Number.parseInt(hex, 16) : Number.parseInt(dec, 10);
+      if (!Number.isInteger(cp) || cp < 0 || cp > 1114111 || cp >= 55296 && cp <= 57343) return "";
+      return String.fromCodePoint(cp);
+    }
+  );
 }
-function detectHeadingLevel(paragraphXml) {
+function matchHeadingName(rawName) {
+  const val = rawName.trim();
+  if (!val) return 0;
+  if (/^title$/i.test(val) || val === "\u6807\u9898") return 1;
+  const enHeading = /^heading\s*([1-6])$/i.exec(val);
+  if (enHeading) return Math.min(5, Math.max(1, Number(enHeading[1])));
+  const zhHeading = /^标题\s*([1-6])$/.exec(val);
+  if (zhHeading) return Math.min(5, Math.max(1, Number(zhHeading[1])));
+  return 0;
+}
+function parseStyleHeadingMap(stylesXml) {
+  const map = /* @__PURE__ */ new Map();
+  const styleRe = /<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/gi;
+  let match;
+  while ((match = styleRe.exec(stylesXml)) !== null) {
+    const attrs = match[1] || "";
+    const body2 = match[2] || "";
+    const idMatch = /\bw:styleId\s*=\s*["']([^"']+)["']/i.exec(attrs);
+    if (!idMatch) continue;
+    const styleId = decodeXmlEntities(idMatch[1]).trim();
+    if (!styleId) continue;
+    let level = 0;
+    const nameMatch = /<w:name\b[^>]*\bw:val\s*=\s*["']([^"']+)["']/i.exec(body2);
+    if (nameMatch) {
+      level = matchHeadingName(decodeXmlEntities(nameMatch[1]));
+    }
+    if (!level) {
+      const outlineMatch = /<w:outlineLvl\b[^>]*\bw:val\s*=\s*["'](\d+)["']/i.exec(body2);
+      if (outlineMatch) {
+        const lvl = Number(outlineMatch[1]);
+        if (Number.isInteger(lvl) && lvl >= 0 && lvl <= 4) {
+          level = Math.min(5, lvl + 1);
+        }
+      }
+    }
+    if (level > 0) {
+      map.set(styleId, level);
+    }
+  }
+  return map;
+}
+function detectHeadingLevel(paragraphXml, styleHeadingMap) {
   const pPrMatch = /<w:pPr(?:\s[^>]*)?>([\s\S]*?)<\/w:pPr>/i.exec(paragraphXml);
   const scope2 = pPrMatch ? pPrMatch[1] : paragraphXml;
   const styleMatch = /<w:pStyle\b[^>]*\bw:val\s*=\s*["']([^"']+)["']/i.exec(scope2);
   if (styleMatch) {
-    const val = styleMatch[1].trim();
-    if (/^title$/i.test(val) || val === "\u6807\u9898") return 1;
-    const enHeading = /^heading\s*([1-6])$/i.exec(val);
-    if (enHeading) return Math.min(5, Math.max(1, Number(enHeading[1])));
-    const zhHeading = /^标题\s*([1-6])$/.exec(val);
-    if (zhHeading) return Math.min(5, Math.max(1, Number(zhHeading[1])));
+    const val = decodeXmlEntities(styleMatch[1]).trim();
+    const mapped = styleHeadingMap?.get(val);
+    if (mapped && mapped > 0) return mapped;
+    const direct = matchHeadingName(val);
+    if (direct > 0) return direct;
   }
   const outlineMatch = /<w:outlineLvl\b[^>]*\bw:val\s*=\s*["'](\d+)["']/i.exec(scope2);
   if (outlineMatch) {
@@ -105712,7 +105771,7 @@ function detectHeadingLevel(paragraphXml) {
   }
   return 0;
 }
-function extractWordprocessingMlText(xml) {
+function extractWordprocessingMlText(xml, styleHeadingMap) {
   const cleaned = xml.replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/gi, "").replace(/<w:delText\b[^>]*>[\s\S]*?<\/w:delText>/gi, "").replace(/<w:instrText\b[^>]*>[\s\S]*?<\/w:instrText>/gi, "");
   const lines2 = [];
   const paraRe = /<w:p(?:\s[^>]*)?\/>|<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/gi;
@@ -105735,7 +105794,7 @@ function extractWordprocessingMlText(xml) {
     }
     const normalized = buf.replace(/\r\n?/g, "\n");
     if (!normalized.trim()) continue;
-    const headingLevel = detectHeadingLevel(inner);
+    const headingLevel = detectHeadingLevel(inner, styleHeadingMap);
     if (headingLevel > 0 && !/^\s*#/.test(normalized)) {
       lines2.push(`${"#".repeat(headingLevel)} ${normalized.trim()}`);
     } else {
@@ -105743,6 +105802,22 @@ function extractWordprocessingMlText(xml) {
     }
   }
   return lines2.join("\n");
+}
+async function readZipEntryBytes(bytes, dv, entry2, maxBytes2) {
+  if (entry2.uncompressedSize > maxBytes2) {
+    throw new Error(ERR_ZIP_BOMB);
+  }
+  const compressed = sliceCompressedPayload(bytes, dv, entry2);
+  if (entry2.compressionMethod === 0) {
+    if (compressed.byteLength > maxBytes2) {
+      throw new Error(ERR_ZIP_BOMB);
+    }
+    return compressed;
+  }
+  if (entry2.compressionMethod === 8) {
+    return inflateRawBounded(compressed, maxBytes2);
+  }
+  throw new Error(`\u6682\u4E0D\u652F\u6301\u6B64 .docx \u538B\u7F29\u65B9\u5F0F\uFF08method=${entry2.compressionMethod}\uFF09\uFF0C\u8BF7\u5728 Word \u6216 WPS \u4E2D\u91CD\u65B0\u300C\u53E6\u5B58\u4E3A .docx\u300D\u540E\u518D\u5BFC\u5165\u3002`);
 }
 async function extractTextFromDocx(input2) {
   const bytes = input2 instanceof Uint8Array ? new Uint8Array(input2.buffer, input2.byteOffset, input2.byteLength) : new Uint8Array(input2);
@@ -105757,27 +105832,23 @@ async function extractTextFromDocx(input2) {
   if (eocdOffset < 0) {
     throw new Error(ERR_INVALID_DOCX);
   }
-  const entry2 = findDocumentXmlEntry(bytes, dv, eocdOffset);
-  if (!entry2) {
+  const { documentEntry, stylesEntry } = findDocxEntries(bytes, dv, eocdOffset);
+  if (!documentEntry) {
     throw new Error(ERR_MISSING_DOCUMENT_XML);
   }
-  if (entry2.uncompressedSize > MAX_DOCX_XML_BYTES) {
-    throw new Error(ERR_ZIP_BOMB);
-  }
-  const compressed = sliceCompressedPayload(bytes, dv, entry2);
-  let xmlBytes;
-  if (entry2.compressionMethod === 0) {
-    if (compressed.byteLength > MAX_DOCX_XML_BYTES) {
-      throw new Error(ERR_ZIP_BOMB);
+  const xmlBytes = await readZipEntryBytes(bytes, dv, documentEntry, MAX_DOCX_XML_BYTES);
+  let styleHeadingMap;
+  if (stylesEntry && stylesEntry.uncompressedSize <= MAX_DOCX_STYLES_BYTES) {
+    try {
+      const stylesBytes = await readZipEntryBytes(bytes, dv, stylesEntry, MAX_DOCX_STYLES_BYTES);
+      const stylesXml = new TextDecoder("utf-8").decode(stylesBytes);
+      const parsedMap = parseStyleHeadingMap(stylesXml);
+      if (parsedMap.size > 0) styleHeadingMap = parsedMap;
+    } catch {
     }
-    xmlBytes = compressed;
-  } else if (entry2.compressionMethod === 8) {
-    xmlBytes = await inflateRawBounded(compressed, MAX_DOCX_XML_BYTES);
-  } else {
-    throw new Error(`\u6682\u4E0D\u652F\u6301\u6B64 .docx \u538B\u7F29\u65B9\u5F0F\uFF08method=${entry2.compressionMethod}\uFF09\uFF0C\u8BF7\u5728 Word \u6216 WPS \u4E2D\u91CD\u65B0\u300C\u53E6\u5B58\u4E3A .docx\u300D\u540E\u518D\u5BFC\u5165\u3002`);
   }
   const xml = new TextDecoder("utf-8").decode(xmlBytes);
-  const text2 = extractWordprocessingMlText(xml);
+  const text2 = extractWordprocessingMlText(xml, styleHeadingMap);
   if (!text2.trim()) {
     throw new Error(ERR_EMPTY_DOCX);
   }
@@ -160522,7 +160593,34 @@ function chunkArray(items3, size2) {
   }
   return out;
 }
-async function synthesizeNovelDeepPack(d, signal, ask, onProgress) {
+var SYNTHESIS_RETRYABLE_RE = /(?:^|\b)(?:429|50[0234]|52\d)(?:\b|$)|rate\s*limit|too many requests|timeout|timed\s*out|超时|network|fetch\s*failed|econnreset|socket|模型未返回有效的\s*JSON\s*对象|unexpected end of json|unterminated string|json/i;
+function isSynthesisAbort(err, signal) {
+  if (signal.aborted) return true;
+  return Boolean(err && typeof err === "object" && err.name === "AbortError");
+}
+function isRetryableSynthesisError(err, signal) {
+  if (isSynthesisAbort(err, signal)) return false;
+  if (err instanceof SyntaxError) return true;
+  const msg = String(err?.message ?? err ?? "");
+  if (isTransient(msg)) return true;
+  return SYNTHESIS_RETRYABLE_RE.test(msg);
+}
+function sleepAbortable(ms, signal) {
+  signal.throwIfAborted();
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+async function synthesizeNovelDeepPack(d, signal, ask, onProgress, options2) {
   signal.throwIfAborted();
   const dossier = d.dossier;
   if (!dossier) {
@@ -160532,6 +160630,23 @@ async function synthesizeNovelDeepPack(d, signal, ask, onProgress) {
   if (stats.total === 0) {
     throw new Error("\u5F53\u524D\u8349\u7A3F\u5C1A\u65E0\u53EF\u7528\u7684\u6DF1\u5EA6\u8BBE\u5B9A\u7EBF\u7D22\u3002");
   }
+  const maxRetries = Math.max(0, Math.floor(options2?.maxRetries ?? 2));
+  const retryDelayMs = options2?.retryDelayMs ?? ((attempt) => attempt === 1 ? 1500 : 4e3);
+  const askJsonWithRetry = async (messages3) => {
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      try {
+        const raw2 = await ask(messages3);
+        signal.throwIfAborted();
+        return parseJsonObject2(raw2);
+      } catch (err) {
+        if (attempt >= maxRetries || !isRetryableSynthesisError(err, signal)) {
+          throw err;
+        }
+        await sleepAbortable(retryDelayMs(attempt + 1), signal);
+      }
+    }
+  };
   const chars = Object.values(dossier.characters).sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name)).slice(0, 60);
   const orgs = Object.values(dossier.orgs).sort((a, b) => b.mentions - a.mentions || a.name.localeCompare(b.name)).slice(0, 40);
   const rels = Object.values(dossier.relations).sort((a, b) => b.mentions - a.mentions || a.a.localeCompare(b.a)).slice(0, 60);
@@ -160553,9 +160668,7 @@ async function synthesizeNovelDeepPack(d, signal, ask, onProgress) {
   for (const batch of charBatches) {
     signal.throwIfAborted();
     onProgress?.("\u6B63\u5728\u5408\u6210\u4EBA\u7269\u5E38\u6001\u4E0E\u601D\u8003\u65B9\u5F0F", doneSteps, Math.max(1, totalSteps));
-    const raw2 = await ask(characterSynthesisMessages(batch, worldTitle, hasCombatCues));
-    signal.throwIfAborted();
-    const parsed = parseJsonObject2(raw2);
+    const parsed = await askJsonWithRetry(characterSynthesisMessages(batch, worldTitle, hasCombatCues));
     if (Array.isArray(parsed.characters)) {
       payload2.characters.push(...parsed.characters);
     }
@@ -160572,9 +160685,7 @@ async function synthesizeNovelDeepPack(d, signal, ask, onProgress) {
   for (const batch of orgBatches) {
     signal.throwIfAborted();
     onProgress?.("\u6B63\u5728\u5408\u6210\u7EC4\u7EC7\u52BF\u529B\u4E0E\u683C\u5C40", doneSteps, Math.max(1, totalSteps));
-    const raw2 = await ask(orgSynthesisMessages(batch, knownPeople, worldTitle, hasCombatCues));
-    signal.throwIfAborted();
-    const parsed = parseJsonObject2(raw2);
+    const parsed = await askJsonWithRetry(orgSynthesisMessages(batch, knownPeople, worldTitle, hasCombatCues));
     if (Array.isArray(parsed.orgs)) {
       payload2.orgs.push(...parsed.orgs);
     }
@@ -160584,9 +160695,7 @@ async function synthesizeNovelDeepPack(d, signal, ask, onProgress) {
   for (const batch of relBatches) {
     signal.throwIfAborted();
     onProgress?.("\u6B63\u5728\u5408\u6210\u4EBA\u9645\u5173\u7CFB\u7F51\u4E0E\u79F0\u8C13", doneSteps, Math.max(1, totalSteps));
-    const raw2 = await ask(relationSynthesisMessages(batch, worldTitle));
-    signal.throwIfAborted();
-    const parsed = parseJsonObject2(raw2);
+    const parsed = await askJsonWithRetry(relationSynthesisMessages(batch, worldTitle));
     if (Array.isArray(parsed.relations)) {
       payload2.relations.push(...parsed.relations);
     }
@@ -160598,9 +160707,7 @@ async function synthesizeNovelDeepPack(d, signal, ask, onProgress) {
     onProgress?.("\u6B63\u5728\u5408\u6210\u6218\u6597\u4E0E\u80FD\u529B\u4F53\u7CFB", doneSteps, Math.max(1, totalSteps));
     const charSummaries = chars.filter((c) => c.abilities.length || c.combatCues.length).map((c) => ({ name: c.name, abilities: c.abilities, combatCues: c.combatCues }));
     const orgSummaries = orgs.filter((o) => o.doctrines.length).map((o) => ({ name: o.name, doctrines: o.doctrines }));
-    const raw2 = await ask(combatSynthesisMessages(systems, charSummaries, orgSummaries, worldTitle));
-    signal.throwIfAborted();
-    const parsed = parseJsonObject2(raw2);
+    const parsed = await askJsonWithRetry(combatSynthesisMessages(systems, charSummaries, orgSummaries, worldTitle));
     payload2.combat = parsed;
     doneSteps++;
     onProgress?.("\u6B63\u5728\u5408\u6210\u6218\u6597\u4E0E\u80FD\u529B\u4F53\u7CFB", doneSteps, Math.max(1, totalSteps));
@@ -160723,7 +160830,7 @@ function isRetryableExtractError(err, signal) {
   if (isTransient(msg)) return true;
   return RETRYABLE_MSG_RE.test(msg);
 }
-function sleepAbortable(ms, signal) {
+function sleepAbortable2(ms, signal) {
   signal.throwIfAborted();
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -160782,7 +160889,7 @@ async function runAutoExtraction(d, items3, signal, ask, progress, options2) {
         if (attempt >= maxRetries || !isRetryableExtractError(err, signal)) {
           throw err;
         }
-        await sleepAbortable(retryDelayMs(attempt + 1), signal);
+        await sleepAbortable2(retryDelayMs(attempt + 1), signal);
       }
     }
   };
@@ -160920,10 +161027,12 @@ function openWorldStudio(host2, engine2, actions, initial) {
   const previous = prefs.read();
   if (modelId(previous?.model)) model = previous.model;
   if (typeof previous?.count === "number" && limits2.includes(previous.count)) count2 = previous.count;
-  if (typeof previous?.deep === "boolean") deep = previous.deep;
+  if (previous?.mode === "events") deep = false;
+  else if (previous?.mode === "deep") deep = true;
+  else if (typeof previous?.deep === "boolean") deep = previous.deep;
   if (previous?.method === "write") field3("method").value = "write";
   function rememberSettings() {
-    if (!prefs.write({ model, count: count2, method: value("method"), deep })) status2("\u8BBE\u7F6E\u4EC5\u672C\u6B21\u751F\u6548\uFF0C\u6D4F\u89C8\u5668\u672A\u80FD\u4FDD\u5B58\u3002", true);
+    if (!prefs.write({ model, count: count2, method: value("method"), mode: deep ? "deep" : "events" }, true)) status2("\u8BBE\u7F6E\u4EC5\u672C\u6B21\u751F\u6548\uFF0C\u6D4F\u89C8\u5668\u672A\u80FD\u4FDD\u5B58\u3002", true);
   }
   const draftLabel = () => isUserFileStoreAvailable() ? "\u8D26\u53F7\u8349\u7A3F" : "\u672C\u673A\u8349\u7A3F";
   let busy = false, controller;

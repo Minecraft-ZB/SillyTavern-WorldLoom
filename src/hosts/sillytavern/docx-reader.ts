@@ -4,6 +4,7 @@
 // and converts WordprocessingML paragraphs/headings into plain text with Markdown heading prefixes for splitBook().
 
 export const MAX_DOCX_XML_BYTES = 64 * 1024 * 1024;
+const MAX_DOCX_STYLES_BYTES = 4 * 1024 * 1024;
 
 const OLE2_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1] as const;
 const SIG_EOCD = 0x06054b50;
@@ -47,7 +48,11 @@ function findEocdOffset(bytes: Uint8Array, dv: DataView): number {
   return fallback;
 }
 
-function findDocumentXmlEntry(bytes: Uint8Array, dv: DataView, eocdOffset: number): CentralDirEntry | null {
+function findDocxEntries(
+  bytes: Uint8Array,
+  dv: DataView,
+  eocdOffset: number,
+): { documentEntry: CentralDirEntry | null; stylesEntry: CentralDirEntry | null } {
   const entryCount = dv.getUint16(eocdOffset + 10, true);
   const cdSize = dv.getUint32(eocdOffset + 12, true);
   const cdOffset = dv.getUint32(eocdOffset + 16, true);
@@ -58,6 +63,8 @@ function findDocumentXmlEntry(bytes: Uint8Array, dv: DataView, eocdOffset: numbe
   const nameDecoder = new TextDecoder('utf-8');
   let pos = cdOffset;
   let parsed = 0;
+  let documentEntry: CentralDirEntry | null = null;
+  let stylesEntry: CentralDirEntry | null = null;
   while (pos + 46 <= cdEnd && parsed < entryCount) {
     if (dv.getUint32(pos, true) !== SIG_CD_FILE) {
       throw new Error(ERR_INVALID_DOCX);
@@ -75,8 +82,16 @@ function findDocumentXmlEntry(bytes: Uint8Array, dv: DataView, eocdOffset: numbe
     }
     const rawName = nameDecoder.decode(bytes.subarray(pos + 46, pos + 46 + fileNameLen));
     const normalized = rawName.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
-    if (normalized === 'word/document.xml') {
-      return {
+    if (normalized === 'word/document.xml' && !documentEntry) {
+      documentEntry = {
+        name: normalized,
+        compressionMethod,
+        compressedSize,
+        uncompressedSize,
+        localHeaderOffset,
+      };
+    } else if (normalized === 'word/styles.xml' && !stylesEntry) {
+      stylesEntry = {
         name: normalized,
         compressionMethod,
         compressedSize,
@@ -84,10 +99,11 @@ function findDocumentXmlEntry(bytes: Uint8Array, dv: DataView, eocdOffset: numbe
         localHeaderOffset,
       };
     }
+    if (documentEntry && stylesEntry) break;
     pos = recordEnd;
     parsed++;
   }
-  return null;
+  return { documentEntry, stylesEntry };
 }
 
 function sliceCompressedPayload(bytes: Uint8Array, dv: DataView, entry: CentralDirEntry): Uint8Array {
@@ -168,36 +184,79 @@ async function inflateRawBounded(payload: Uint8Array, maxBytes: number): Promise
   return out;
 }
 
+const NAMED_XML_ENTITIES: Record<string, string> = {
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  amp: '&',
+};
+
 function decodeXmlEntities(raw: string): string {
-  return raw
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => {
-      const cp = Number.parseInt(hex, 16);
+  return raw.replace(
+    /&(?:#x([0-9a-fA-F]+)|#(\d+)|(lt|gt|quot|apos|amp));/g,
+    (match, hex?: string, dec?: string, named?: string) => {
+      if (named) return NAMED_XML_ENTITIES[named] ?? match;
+      const cp = hex ? Number.parseInt(hex, 16) : Number.parseInt(dec!, 10);
       if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '';
       return String.fromCodePoint(cp);
-    })
-    .replace(/&#(\d+);/g, (_m, dec: string) => {
-      const cp = Number.parseInt(dec, 10);
-      if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '';
-      return String.fromCodePoint(cp);
-    })
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
+    },
+  );
 }
 
-function detectHeadingLevel(paragraphXml: string): number {
+function matchHeadingName(rawName: string): number {
+  const val = rawName.trim();
+  if (!val) return 0;
+  if (/^title$/i.test(val) || val === '标题') return 1;
+  const enHeading = /^heading\s*([1-6])$/i.exec(val);
+  if (enHeading) return Math.min(5, Math.max(1, Number(enHeading[1])));
+  const zhHeading = /^标题\s*([1-6])$/.exec(val);
+  if (zhHeading) return Math.min(5, Math.max(1, Number(zhHeading[1])));
+  return 0;
+}
+
+function parseStyleHeadingMap(stylesXml: string): Map<string, number> {
+  const map = new Map<string, number>();
+  const styleRe = /<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = styleRe.exec(stylesXml)) !== null) {
+    const attrs = match[1] || '';
+    const body = match[2] || '';
+    const idMatch = /\bw:styleId\s*=\s*["']([^"']+)["']/i.exec(attrs);
+    if (!idMatch) continue;
+    const styleId = decodeXmlEntities(idMatch[1]).trim();
+    if (!styleId) continue;
+    let level = 0;
+    const nameMatch = /<w:name\b[^>]*\bw:val\s*=\s*["']([^"']+)["']/i.exec(body);
+    if (nameMatch) {
+      level = matchHeadingName(decodeXmlEntities(nameMatch[1]));
+    }
+    if (!level) {
+      const outlineMatch = /<w:outlineLvl\b[^>]*\bw:val\s*=\s*["'](\d+)["']/i.exec(body);
+      if (outlineMatch) {
+        const lvl = Number(outlineMatch[1]);
+        if (Number.isInteger(lvl) && lvl >= 0 && lvl <= 4) {
+          level = Math.min(5, lvl + 1);
+        }
+      }
+    }
+    if (level > 0) {
+      map.set(styleId, level);
+    }
+  }
+  return map;
+}
+
+function detectHeadingLevel(paragraphXml: string, styleHeadingMap?: ReadonlyMap<string, number>): number {
   const pPrMatch = /<w:pPr(?:\s[^>]*)?>([\s\S]*?)<\/w:pPr>/i.exec(paragraphXml);
   const scope = pPrMatch ? pPrMatch[1] : paragraphXml;
   const styleMatch = /<w:pStyle\b[^>]*\bw:val\s*=\s*["']([^"']+)["']/i.exec(scope);
   if (styleMatch) {
-    const val = styleMatch[1].trim();
-    if (/^title$/i.test(val) || val === '标题') return 1;
-    const enHeading = /^heading\s*([1-6])$/i.exec(val);
-    if (enHeading) return Math.min(5, Math.max(1, Number(enHeading[1])));
-    const zhHeading = /^标题\s*([1-6])$/.exec(val);
-    if (zhHeading) return Math.min(5, Math.max(1, Number(zhHeading[1])));
+    const val = decodeXmlEntities(styleMatch[1]).trim();
+    const mapped = styleHeadingMap?.get(val);
+    if (mapped && mapped > 0) return mapped;
+    const direct = matchHeadingName(val);
+    if (direct > 0) return direct;
   }
   const outlineMatch = /<w:outlineLvl\b[^>]*\bw:val\s*=\s*["'](\d+)["']/i.exec(scope);
   if (outlineMatch) {
@@ -209,7 +268,7 @@ function detectHeadingLevel(paragraphXml: string): number {
   return 0;
 }
 
-function extractWordprocessingMlText(xml: string): string {
+function extractWordprocessingMlText(xml: string, styleHeadingMap?: ReadonlyMap<string, number>): string {
   const cleaned = xml
     .replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/gi, '')
     .replace(/<w:delText\b[^>]*>[\s\S]*?<\/w:delText>/gi, '')
@@ -237,7 +296,7 @@ function extractWordprocessingMlText(xml: string): string {
     }
     const normalized = buf.replace(/\r\n?/g, '\n');
     if (!normalized.trim()) continue;
-    const headingLevel = detectHeadingLevel(inner);
+    const headingLevel = detectHeadingLevel(inner, styleHeadingMap);
     if (headingLevel > 0 && !/^\s*#/.test(normalized)) {
       lines.push(`${'#'.repeat(headingLevel)} ${normalized.trim()}`);
     } else {
@@ -245,6 +304,28 @@ function extractWordprocessingMlText(xml: string): string {
     }
   }
   return lines.join('\n');
+}
+
+async function readZipEntryBytes(
+  bytes: Uint8Array,
+  dv: DataView,
+  entry: CentralDirEntry,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  if (entry.uncompressedSize > maxBytes) {
+    throw new Error(ERR_ZIP_BOMB);
+  }
+  const compressed = sliceCompressedPayload(bytes, dv, entry);
+  if (entry.compressionMethod === 0) {
+    if (compressed.byteLength > maxBytes) {
+      throw new Error(ERR_ZIP_BOMB);
+    }
+    return compressed;
+  }
+  if (entry.compressionMethod === 8) {
+    return inflateRawBounded(compressed, maxBytes);
+  }
+  throw new Error(`暂不支持此 .docx 压缩方式（method=${entry.compressionMethod}），请在 Word 或 WPS 中重新「另存为 .docx」后再导入。`);
 }
 
 export async function extractTextFromDocx(input: ArrayBuffer | Uint8Array): Promise<string> {
@@ -265,30 +346,27 @@ export async function extractTextFromDocx(input: ArrayBuffer | Uint8Array): Prom
     throw new Error(ERR_INVALID_DOCX);
   }
 
-  const entry = findDocumentXmlEntry(bytes, dv, eocdOffset);
-  if (!entry) {
+  const { documentEntry, stylesEntry } = findDocxEntries(bytes, dv, eocdOffset);
+  if (!documentEntry) {
     throw new Error(ERR_MISSING_DOCUMENT_XML);
   }
 
-  if (entry.uncompressedSize > MAX_DOCX_XML_BYTES) {
-    throw new Error(ERR_ZIP_BOMB);
-  }
+  const xmlBytes = await readZipEntryBytes(bytes, dv, documentEntry, MAX_DOCX_XML_BYTES);
 
-  const compressed = sliceCompressedPayload(bytes, dv, entry);
-  let xmlBytes: Uint8Array;
-  if (entry.compressionMethod === 0) {
-    if (compressed.byteLength > MAX_DOCX_XML_BYTES) {
-      throw new Error(ERR_ZIP_BOMB);
+  let styleHeadingMap: Map<string, number> | undefined;
+  if (stylesEntry && stylesEntry.uncompressedSize <= MAX_DOCX_STYLES_BYTES) {
+    try {
+      const stylesBytes = await readZipEntryBytes(bytes, dv, stylesEntry, MAX_DOCX_STYLES_BYTES);
+      const stylesXml = new TextDecoder('utf-8').decode(stylesBytes);
+      const parsedMap = parseStyleHeadingMap(stylesXml);
+      if (parsedMap.size > 0) styleHeadingMap = parsedMap;
+    } catch {
+      // Optional styles.xml parsing must never fail main document extraction.
     }
-    xmlBytes = compressed;
-  } else if (entry.compressionMethod === 8) {
-    xmlBytes = await inflateRawBounded(compressed, MAX_DOCX_XML_BYTES);
-  } else {
-    throw new Error(`暂不支持此 .docx 压缩方式（method=${entry.compressionMethod}），请在 Word 或 WPS 中重新「另存为 .docx」后再导入。`);
   }
 
   const xml = new TextDecoder('utf-8').decode(xmlBytes);
-  const text = extractWordprocessingMlText(xml);
+  const text = extractWordprocessingMlText(xml, styleHeadingMap);
   if (!text.trim()) {
     throw new Error(ERR_EMPTY_DOCX);
   }

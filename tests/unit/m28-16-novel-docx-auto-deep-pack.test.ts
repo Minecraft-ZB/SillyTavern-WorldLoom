@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { validatePackText } from '../../src/core';
 import { MAX_DOCX_XML_BYTES, extractTextFromDocx } from '../../src/hosts/sillytavern/docx-reader';
@@ -295,6 +297,61 @@ describe('M28.16 Part 1 — zero-dependency native .docx reader', () => {
     ]);
     expect(streamBomb.byteLength).toBeLessThan(256 * 1024);
     await expect(extractTextFromDocx(streamBomb)).rejects.toThrow('64 MB');
+  });
+
+  it('maps Chinese Word numeric/custom styleIds via word/styles.xml (heading name & outlineLvl) for splitBook()', async () => {
+    const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:style w:type="paragraph" w:styleId="1">
+    <w:name w:val="heading 1"/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="a3">
+    <w:name w:val="自定义小节"/>
+    <w:pPr><w:outlineLvl w:val="1"/></w:pPr>
+  </w:style>
+</w:styles>`;
+    const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p>
+      <w:pPr><w:pStyle w:val="1"/></w:pPr>
+      <w:r><w:t>第一卷 霜港黎明</w:t></w:r>
+    </w:p>
+    <w:p><w:r><w:t>海雾散去后，钟楼敲响了七下。</w:t></w:r></w:p>
+    <w:p>
+      <w:pPr><w:pStyle w:val="a3"/></w:pPr>
+      <w:r><w:t>密室会谈</w:t></w:r>
+    </w:p>
+    <w:p><w:r><w:t>林岚摊开星图，指出潮汐异常的坐标。</w:t></w:r></w:p>
+  </w:body>
+</w:document>`;
+    const zip = await buildZipBuffer([
+      { name: 'word/styles.xml', data: new TextEncoder().encode(stylesXml), method: 8 },
+      { name: 'word/document.xml', data: new TextEncoder().encode(docXml), method: 8, dataDescriptor: true },
+    ]);
+
+    const extracted = await extractTextFromDocx(zip);
+    expect(extracted).toContain('# 第一卷 霜港黎明');
+    expect(extracted).toContain('## 密室会谈');
+    const passages = splitBook(extracted, 'cn-word.docx');
+    expect(passages.length).toBe(2);
+    expect(passages[0].chapter).toContain('# 第一卷 霜港黎明');
+    expect(passages[1].chapter).toContain('## 密室会谈');
+  });
+
+  it('performs single-pass XML entity decoding so nested numeric entities like &#38;lt; never double-decode', async () => {
+    const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:r><w:t>字面保留 &#38;lt;tag&#38;gt; 与 &#x26;quot; 以及正常 &lt;实义&gt;。</w:t></w:r></w:p>
+  </w:body>
+</w:document>`;
+    const zip = await buildZipBuffer([
+      { name: 'word/document.xml', data: new TextEncoder().encode(docXml), method: 0 },
+    ]);
+
+    const extracted = await extractTextFromDocx(zip);
+    expect(extracted).toBe('字面保留 &lt;tag&gt; 与 &quot; 以及正常 <实义>。');
   });
 });
 
@@ -1072,5 +1129,130 @@ describe('M28.16 Part 3 — two-stage deep mother world pack synthesis, validati
       }),
     ).toThrow('未通过历史包校验');
     expect(JSON.stringify(invalidDraft)).toBe(snapshotBefore);
+  });
+
+  it('retries transient 429 and truncated-JSON errors during Stage B synthesizeNovelDeepPack', async () => {
+    const d = emptyWorld();
+    d.world.title = '重试测试世界';
+    d.passages = splitBook(
+      '# 第一章 试炼\n第0天上午，林岚在钟楼催动星轨偏移拦截暗箭。',
+      'retry-novel.txt',
+    );
+    appendReply(
+      d,
+      d.passages[0],
+      makeNovelPassageReply(0, '钟楼试炼', '催动星轨偏移拦截暗箭', ['林岚'], {
+        characters: [
+          {
+            name: '林岚',
+            personality: ['冷静'],
+            habits: ['常带罗盘'],
+            mindCues: ['谋定后动'],
+            abilities: ['星轨偏移'],
+            combatCues: ['以防御偏转为主'],
+          },
+        ],
+        systems: [
+          {
+            name: '星纹共鸣术',
+            kind: 'concept',
+            gist: '借星辰引力驱动符文',
+            detail: '铭刻回路后可偏转攻击。',
+          },
+        ],
+      }),
+      { deep: true },
+    );
+
+    let charAttempts = 0;
+    let combatAttempts = 0;
+    const res = await synthesizeNovelDeepPack(
+      d,
+      new AbortController().signal,
+      async (messages) => {
+        const sys = messages[0].content;
+        if (sys.includes('角色档案')) {
+          charAttempts++;
+          if (charAttempts === 1) throw new Error('HTTP 429 Too Many Requests');
+          return JSON.stringify({
+            characters: [
+              {
+                name: '林岚',
+                static_description: '冷静沉稳的调查员。',
+                nature: { habits: '常带罗盘', uses: '星纹侦察', others: '从容寡言', limits: '过度催动耗神' },
+                mind: { deliberation: 'habitual', sharpness: 'sharp', approach: '谋定后动' },
+                combat_style: { start: '后发制人', force: '以制服为主', response: '偏转来袭', limit: '护住同伴', stop: '解除威胁即收手' },
+                abilities: [
+                  {
+                    name: '星轨偏移',
+                    gist: '偏转来袭攻击',
+                    text: '以微引力弧面偏折投射物。',
+                    parts: [{ part: 'effect', text: '偏转物理与术式轨迹' }],
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        combatAttempts++;
+        if (combatAttempts === 1) return '{"has_combat":true,"nodes":[{"name":"截断';
+        return JSON.stringify({
+          has_combat: true,
+          basis: '现实物理叠加星纹共鸣术式。',
+          nodes: [
+            {
+              kind: 'concept',
+              name: '星纹共鸣术',
+              gist: '借星辰引力驱动符文',
+              text: '铭刻星纹回路以操控局部引力与术式。',
+            },
+          ],
+          links: [],
+          entity_links: [{ entity: '林岚', node: '星纹共鸣术', label: '星纹使' }],
+        });
+      },
+      undefined,
+      { maxRetries: 2, retryDelayMs: () => 0 },
+    );
+
+    expect(charAttempts).toBe(2);
+    expect(combatAttempts).toBe(2);
+    expect(res.charactersUpdated).toBe(1);
+    expect(res.combatEnabled).toBe(true);
+    const checked = validatePackText(encodeWorld(d));
+    expect(checked.ok).toBe(true);
+    expect(checked.errors).toEqual([]);
+  });
+
+  it('Shift Left gate: every panelStore key written by world-studio.ts matches server/canon-memory/sync.mjs allowlist and uses replace=true', () => {
+    const repoRoot = resolve(process.cwd());
+    const syncSource = readFileSync(resolve(repoRoot, 'server/canon-memory/sync.mjs'), 'utf8');
+    const allowedMatch = /const\s+allowed\s*=\s*\/([^/\n]+)\//.exec(syncSource);
+    expect(allowedMatch).not.toBeNull();
+    const allowedRe = new RegExp(allowedMatch![1]);
+
+    const studioSource = readFileSync(resolve(repoRoot, 'src/hosts/sillytavern/world-studio.ts'), 'utf8');
+    const writeCalls = [...studioSource.matchAll(/prefs\.write\(\s*\{([^}]+)\}\s*(?:,\s*([^)]+))?\)/g)];
+    expect(writeCalls.length).toBeGreaterThan(0);
+
+    const writtenKeys: string[] = [];
+    for (const call of writeCalls) {
+      const objLiteral = call[1];
+      const replaceArg = (call[2] || '').trim();
+      expect(replaceArg).toBe('true');
+
+      for (const prop of objLiteral.split(',')) {
+        const trimmed = prop.trim();
+        if (!trimmed) continue;
+        const keyMatch = /^['"]?([A-Za-z0-9_-]+)['"]?(?:\s*:|$)/.exec(trimmed);
+        expect(keyMatch).not.toBeNull();
+        const key = keyMatch![1];
+        writtenKeys.push(key);
+        expect(allowedRe.test(key)).toBe(true);
+      }
+    }
+
+    expect(writtenKeys).toEqual(expect.arrayContaining(['model', 'count', 'method', 'mode']));
+    expect(writtenKeys).not.toContain('deep');
   });
 });

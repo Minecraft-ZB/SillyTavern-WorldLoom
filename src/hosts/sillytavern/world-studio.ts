@@ -107,10 +107,12 @@ export function openWorldStudio(host:StHost,engine:CanonEngine,actions:Actions,i
   const previous=prefs.read();
   if(modelId(previous?.model))model=previous.model;
   if(typeof previous?.count==='number'&&limits.includes(previous.count))count=previous.count;
-  if(typeof previous?.deep==='boolean')deep=previous.deep;
+  if(previous?.mode==='events')deep=false;
+  else if(previous?.mode==='deep')deep=true;
+  else if(typeof previous?.deep==='boolean')deep=previous.deep;
   if(previous?.method==='write')field('method').value='write';
   function rememberSettings(){
-    if(!prefs.write({model,count,method:value('method'),deep}))status('设置仅本次生效，浏览器未能保存。',true);
+    if(!prefs.write({model,count,method:value('method'),mode:deep?'deep':'events'},true))status('设置仅本次生效，浏览器未能保存。',true);
   }
   const draftLabel=()=>isUserFileStoreAvailable()?'账号草稿':'本机草稿';
   let busy=false,controller:AbortController|undefined;
