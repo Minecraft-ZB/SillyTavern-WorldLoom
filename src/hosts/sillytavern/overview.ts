@@ -268,8 +268,7 @@ export function renderCharacterPeekHtml(
         <strong data-peek-name>${esc(peek.name)}</strong>
         <span class="co-peek-badge" data-present="${peek.present ? '1' : '0'}" data-presence="${esc(peek.presenceStatus)}">${esc(presenceBadgeText(peek.presenceStatus))}</span>
       </div>
-      <button type="button" class="co-peek-min" data-peek-minimize aria-label="收起速览浮窗" title="一键缩回速览小窗">${symbol('minimize')}<span>收起</span></button>
-      <button type="button" class="co-peek-x" data-peek-close aria-label="关闭角色档案卡" title="关闭">${symbol('close')}</button>
+      <button type="button" class="co-peek-min" data-peek-minimize aria-label="收起为悬浮小窗" title="一键缩回侧边小窗">${symbol('close')}<span>收起</span></button>
     </div>
     <div class="co-peek-body">
       <div class="co-peek-sec">
@@ -323,8 +322,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     <button type="button" class="co-tab" data-open aria-label="展开本局速览" title="点击展开，拖动可移动">${symbol('overview')}速览</button>
     <div class="co-head"><b title="拖动标题栏移动">${symbol('grip')}本局速览</b>
       <button type="button" data-reset aria-label="复位悬浮窗" title="恢复默认位置">${symbol('refresh')}</button>
-      <button type="button" data-hide aria-label="收起本局速览" title="收成小窗">${symbol('minimize')}<span class="co-hide-lbl">收起</span></button>
-      <button type="button" data-off aria-label="关闭悬浮窗" title="完全隐藏，可从「世界织机」重新开启">${symbol('close')}</button></div>
+      <button type="button" data-hide aria-label="收起为悬浮小窗" title="收成侧边小窗（如需彻底关闭，请从「世界织机」菜单切换悬浮窗开关）">${symbol('close')}<span class="co-hide-lbl">收起</span></button></div>
     <div class="co-scroll">
       <section class="co-clock" role="button" tabindex="0" data-clock-jump title="点击打开世界线">
         <div class="co-clock-top">
@@ -642,7 +640,6 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   el('[data-hide]').onclick=minimize;
   el('[data-reset]').onclick=()=>position.reset();
   el('[data-open]').onclick=open;
-  el('[data-off]').onclick=()=>visible(false);
   root.onkeydown=e=>{
     if(e.key==='Escape'&&root.dataset.mode!=='tab'){
       e.stopPropagation?.();

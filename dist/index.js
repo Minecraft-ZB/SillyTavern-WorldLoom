@@ -127102,8 +127102,7 @@ function renderCharacterPeekHtml(peek, opts) {
         <strong data-peek-name>${esc16(peek.name)}</strong>
         <span class="co-peek-badge" data-present="${peek.present ? "1" : "0"}" data-presence="${esc16(peek.presenceStatus)}">${esc16(presenceBadgeText(peek.presenceStatus))}</span>
       </div>
-      <button type="button" class="co-peek-min" data-peek-minimize aria-label="\u6536\u8D77\u901F\u89C8\u6D6E\u7A97" title="\u4E00\u952E\u7F29\u56DE\u901F\u89C8\u5C0F\u7A97">${symbol("minimize")}<span>\u6536\u8D77</span></button>
-      <button type="button" class="co-peek-x" data-peek-close aria-label="\u5173\u95ED\u89D2\u8272\u6863\u6848\u5361" title="\u5173\u95ED">${symbol("close")}</button>
+      <button type="button" class="co-peek-min" data-peek-minimize aria-label="\u6536\u8D77\u4E3A\u60AC\u6D6E\u5C0F\u7A97" title="\u4E00\u952E\u7F29\u56DE\u4FA7\u8FB9\u5C0F\u7A97">${symbol("close")}<span>\u6536\u8D77</span></button>
     </div>
     <div class="co-peek-body">
       <div class="co-peek-sec">
@@ -127145,8 +127144,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     <button type="button" class="co-tab" data-open aria-label="\u5C55\u5F00\u672C\u5C40\u901F\u89C8" title="\u70B9\u51FB\u5C55\u5F00\uFF0C\u62D6\u52A8\u53EF\u79FB\u52A8">${symbol("overview")}\u901F\u89C8</button>
     <div class="co-head"><b title="\u62D6\u52A8\u6807\u9898\u680F\u79FB\u52A8">${symbol("grip")}\u672C\u5C40\u901F\u89C8</b>
       <button type="button" data-reset aria-label="\u590D\u4F4D\u60AC\u6D6E\u7A97" title="\u6062\u590D\u9ED8\u8BA4\u4F4D\u7F6E">${symbol("refresh")}</button>
-      <button type="button" data-hide aria-label="\u6536\u8D77\u672C\u5C40\u901F\u89C8" title="\u6536\u6210\u5C0F\u7A97">${symbol("minimize")}<span class="co-hide-lbl">\u6536\u8D77</span></button>
-      <button type="button" data-off aria-label="\u5173\u95ED\u60AC\u6D6E\u7A97" title="\u5B8C\u5168\u9690\u85CF\uFF0C\u53EF\u4ECE\u300C\u4E16\u754C\u7EC7\u673A\u300D\u91CD\u65B0\u5F00\u542F">${symbol("close")}</button></div>
+      <button type="button" data-hide aria-label="\u6536\u8D77\u4E3A\u60AC\u6D6E\u5C0F\u7A97" title="\u6536\u6210\u4FA7\u8FB9\u5C0F\u7A97\uFF08\u5982\u9700\u5F7B\u5E95\u5173\u95ED\uFF0C\u8BF7\u4ECE\u300C\u4E16\u754C\u7EC7\u673A\u300D\u83DC\u5355\u5207\u6362\u60AC\u6D6E\u7A97\u5F00\u5173\uFF09">${symbol("close")}<span class="co-hide-lbl">\u6536\u8D77</span></button></div>
     <div class="co-scroll">
       <section class="co-clock" role="button" tabindex="0" data-clock-jump title="\u70B9\u51FB\u6253\u5F00\u4E16\u754C\u7EBF">
         <div class="co-clock-top">
@@ -127487,7 +127485,6 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
   el("[data-hide]").onclick = minimize;
   el("[data-reset]").onclick = () => position.reset();
   el("[data-open]").onclick = open;
-  el("[data-off]").onclick = () => visible(false);
   root.onkeydown = (e) => {
     if (e.key === "Escape" && root.dataset.mode !== "tab") {
       e.stopPropagation?.();

@@ -1434,7 +1434,21 @@ describe('M28.12 mobile 12px touch drag threshold & peek one-tap minimize', () =
 
       const root = dom.body.querySelector('#ce-overview')!;
       expect(root.dataset.mode).toBe('float');
+      // M28.13c: [data-off] is removed to prevent accidental full dismissal; [data-hide] carries × icon + 收起 and shrinks to tab
+      expect(root.querySelector('[data-off]')).toBeNull();
+      const hideBtn = root.querySelector('[data-hide]')!;
+      expect(hideBtn).toBeTruthy();
+      expect(hideBtn.getAttribute('aria-label')).toBe('收起为悬浮小窗');
+      expect(hideBtn.querySelector('path')?.getAttribute('d')).toBe('M6 6l12 12M6 18 18 6');
       expect(root.querySelector('[data-hide] .co-hide-lbl')?.textContent).toBe('收起');
+
+      // Clicking merged [data-hide] shrinks to draggable tab while keeping root visible (hidden === false)
+      hideBtn.dispatch('click');
+      expect(root.dataset.mode).toBe('tab');
+      expect(root.hidden).toBe(false);
+      root.querySelector('.co-tab')!.dispatch('click');
+      dom.flushRaf();
+      expect(root.dataset.mode).toBe('float');
 
       // Player Bag shows 当前装束与装备 even though assetJournal has 0 items!
       const playerGearBox = root.querySelector('[data-player-gear]')!;
@@ -1454,17 +1468,38 @@ describe('M28.12 mobile 12px touch drag threshold & peek one-tap minimize', () =
       expect(peekEl.textContent).toContain('扳手');
       expect(peekEl.textContent).toContain('零钱包');
 
-      // Click [data-peek-minimize] inside peek card -> shrinks directly to tab mode!
+      // M28.13c: Peek header keeps left back button ([data-peek-close]), drops duplicate .co-peek-x, and uses × + 收起 on single right [data-peek-minimize]
+      expect(peekEl.querySelector('.co-peek-x')).toBeNull();
+      expect(peekEl.querySelector('.co-peek-back[data-peek-close]')).toBeTruthy();
       const peekMinBtn = peekEl.querySelector('[data-peek-minimize]')!;
       expect(peekMinBtn).toBeTruthy();
+      expect(peekMinBtn.getAttribute('aria-label')).toBe('收起为悬浮小窗');
+      expect(peekMinBtn.querySelector('path')?.getAttribute('d')).toBe('M6 6l12 12M6 18 18 6');
+      expect(peekMinBtn.textContent).toContain('收起');
+
+      // Click [data-peek-minimize] inside peek card -> shrinks directly to tab mode with root still visible!
       peekMinBtn.dispatch('click');
       expect(root.dataset.mode).toBe('tab');
+      expect(root.hidden).toBe(false);
 
       // Tapping .co-tab resumes cleanly back to float mode with the peek card preserved!
       root.querySelector('.co-tab')!.dispatch('click');
       dom.flushRaf();
       expect(root.dataset.mode).toBe('float');
       expect(root.dataset.peekOpen).toBe('1');
+
+      // Left [data-peek-close] still returns cleanly to the overview list
+      peekEl.querySelector('.co-peek-back[data-peek-close]')!.dispatch('click');
+      expect(root.dataset.peekOpen).toBeUndefined();
+
+      // hud.toggle() still fully disables and re-enables the floating HUD from WorldLoom's menu switch
+      expect(hud.enabled).toBe(true);
+      hud.toggle();
+      expect(hud.enabled).toBe(false);
+      expect(root.hidden).toBe(true);
+      hud.toggle();
+      expect(hud.enabled).toBe(true);
+      expect(root.hidden).toBe(false);
 
       hud.destroy();
     } finally {

@@ -1036,11 +1036,10 @@ details.canon-card[open] > summary.canon-card-title { margin-bottom:4px; }
 #ce-overview .co-head,#ce-overview .co-label,#ce-overview .co-link,#ce-overview .co-head b,#ce-overview .co-clock,#ce-overview .co-clock span,#ce-overview .co-status, #ce-overview .co-bag summary{
   display:flex;align-items:center;gap:8px
 }
-#ce-overview .co-head{gap:0;flex:none;justify-content:space-between;padding:5px 6px 5px 9px;border-bottom:1px solid var(--ce-line);font-size:16px}
-#ce-overview .co-head b{flex:1;gap:4px;min-height:42px;white-space:nowrap}
+#ce-overview .co-head{gap:4px;flex:none;justify-content:space-between;padding:5px 8px 5px 9px;border-bottom:1px solid var(--ce-line);font-size:16px}
+#ce-overview .co-head b{flex:1;min-width:0;gap:4px;min-height:42px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ce-overview .co-head b .ce-symbol{stroke-width:3.5}
 #ce-overview .co-head button{width:42px}
-#ce-overview [data-off]:hover .ce-symbol{color:var(--ce-bad)}
 #ce-overview .co-head .ce-symbol{width:20px;height:20px}
 #ce-overview .co-scroll{overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ce-border) transparent}
 #ce-overview section{margin:0;padding:7px 16px 15px}
@@ -18178,19 +18177,6 @@ dialog#ce-settings-panel[open] {
   color: var(--ce-muted);
   border-color: var(--ce-line);
 }
-#ce-overview .co-peek-x {
-  flex: none;
-  width: 32px;
-  min-height: 32px;
-  padding: 0;
-  color: var(--ce-muted);
-  cursor: pointer;
-}
-#ce-overview .co-peek-x .ce-symbol {
-  width: 16px;
-  height: 16px;
-  color: inherit;
-}
 #ce-overview .co-peek-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -18628,14 +18614,16 @@ dialog#ce-settings-panel[open] {
   cursor: pointer;
 }
 
-/* === M28.12 Auto Outfit/Gear Summary + Mobile One-Tap Minimize Polish === */
-#ce-overview .co-hide-lbl {
-  display: none;
-}
-#ce-overview[data-mode=float] .co-head [data-hide] {
+/* === M28.12 / M28.13c Auto Outfit/Gear Summary + Unified Minimize Button Polish === */
+#ce-overview .co-head [data-hide] {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: auto;
-  min-width: 44px;
-  padding: 0 11px 0 8px;
+  min-width: 42px;
+  min-height: 32px;
+  padding: 0 10px 0 8px;
   gap: 4px;
   border-radius: 999px;
   font-size: 12.5px;
@@ -18644,24 +18632,33 @@ dialog#ce-settings-panel[open] {
   background: color-mix(in srgb, var(--ce-selected) 75%, var(--ce-card));
   border: 1px solid color-mix(in srgb, var(--ce-accent) 42%, var(--ce-line));
 }
-#ce-overview[data-mode=float] .co-head [data-hide] .co-hide-lbl {
+#ce-overview .co-hide-lbl {
   display: inline;
   white-space: nowrap;
 }
-#ce-overview[data-mode=float] .co-head [data-hide] .ce-symbol {
+#ce-overview .co-head [data-hide] .ce-symbol {
   width: 15px;
   height: 15px;
 }
-#ce-overview[data-mode=float] .co-head [data-hide]:hover,
-#ce-overview[data-mode=float] .co-head [data-hide]:focus-visible {
+#ce-overview .co-head [data-hide]:hover,
+#ce-overview .co-head [data-hide]:focus-visible {
   background: var(--ce-selected);
   border-color: var(--ce-accent);
   color: var(--ce-ink);
 }
+#ce-overview[data-mode=float] .co-head [data-hide] {
+  width: auto;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 11px 0 8px;
+}
 #ce-overview .co-peek-min {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 32px;
-  padding: 0 9px 0 7px;
+  padding: 0 10px 0 8px;
   gap: 4px;
   border-radius: 999px;
   font-size: 12px;
