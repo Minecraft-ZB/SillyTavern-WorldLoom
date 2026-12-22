@@ -107776,7 +107776,7 @@ var StModel = class {
       const token = newId("draft");
       gen.draft = { token, preview: (messages3) => {
         if (!req.signal?.aborted) observePrompt(req.instruction ? "repair" : "story", messages3);
-      }, excludeLastAssistant: req.excludeLastAssistant, captured: null, before: null, injectedRemoved: 0 };
+      }, excludeLastAssistant: req.excludeLastAssistant, captured: null, capturedHasCanon: false, before: null, beforeChatRef: null, injectedRemoved: 0 };
       const rmod = await loadReasoningModule();
       gen.lastDraftReasoning = "";
       gen.lastDraftInfo = null;
@@ -107904,9 +107904,36 @@ ${unpackedReasoning}`;
     });
   }
 };
+function messageContentText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (typeof part === "string") return part;
+      if (part && typeof part === "object") {
+        const p = part;
+        if (typeof p.text === "string") return p.text;
+        if (typeof p.content === "string") return p.content;
+      }
+      return "";
+    }).join("\n");
+  }
+  return "";
+}
+function isCanonDraftMessages(chat) {
+  let hasCanonContext = false;
+  for (const m of chat) {
+    const text2 = messageContentText(m?.content);
+    if (!text2) continue;
+    if (text2.includes("[CANON_ENGINE_TASK:")) return false;
+    if (text2.includes("[CANON ENGINE CONTEXT")) hasCanonContext = true;
+  }
+  return hasCanonContext;
+}
 function promptReadyFirst(eventData) {
-  if (eventData?.dryRun) return;
-  if (gen.draft && Array.isArray(eventData?.chat)) gen.draft.before = new Set(eventData.chat);
+  if (eventData?.dryRun || !gen.draft || !Array.isArray(eventData?.chat)) return;
+  if (gen.draft.capturedHasCanon && !isCanonDraftMessages(eventData.chat)) return;
+  gen.draft.before = new Set(eventData.chat);
+  gen.draft.beforeChatRef = eventData.chat;
 }
 function promptReadyLast(eventData) {
   if (eventData?.dryRun || !Array.isArray(eventData?.chat)) return;
@@ -107915,7 +107942,10 @@ function promptReadyLast(eventData) {
     return;
   }
   if (gen.draft) {
-    if (HoraeAdapter.excluded && gen.draft.before) {
+    const hasCanon = isCanonDraftMessages(eventData.chat);
+    if (gen.draft.capturedHasCanon && !hasCanon) return;
+    const beforeMatchesThisChat = !!gen.draft.before && gen.draft.beforeChatRef === eventData.chat;
+    if (HoraeAdapter.excluded && gen.draft.before && (hasCanon || !gen.draft.capturedHasCanon && beforeMatchesThisChat)) {
       const before = gen.draft.before;
       for (let i = eventData.chat.length - 1; i >= 0; i--) {
         const m = eventData.chat[i];
@@ -107925,9 +107955,15 @@ function promptReadyLast(eventData) {
         }
       }
     }
-    gen.draft.captured = eventData.chat.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : JSON.stringify(m.content) }));
-    gen.draft.preview?.(gen.draft.captured);
-    gen.checkRecall?.(gen.draft.captured);
+    const serialized = eventData.chat.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : JSON.stringify(m.content) }));
+    if (hasCanon) {
+      gen.draft.captured = serialized;
+      gen.draft.capturedHasCanon = true;
+      gen.draft.preview?.(serialized);
+      gen.checkRecall?.(serialized);
+    } else if (!gen.draft.capturedHasCanon) {
+      gen.draft.captured = serialized;
+    }
   }
 }
 function saveHint(seen) {

@@ -149,7 +149,7 @@ export const gen = {
   observeRetry: undefined as undefined | ((task:string,backup:boolean,detail:string)=>void),
   observeCall: undefined as undefined | ((key:string,model?:string)=>((usage:import('./monitor-model').Usage)=>void)|undefined),
   checkRecall: undefined as undefined | ((messages: {content: unknown}[]) => void),
-  draft: null as null | { preview?: (messages:any[])=>void; token: string; excludeLastAssistant: boolean; captured: any[] | null; before: Set<any> | null; injectedRemoved: number },
+  draft: null as null | { preview?: (messages:any[])=>void; token: string; excludeLastAssistant: boolean; captured: any[] | null; capturedHasCanon: boolean; before: Set<any> | null; beforeChatRef: any[] | null; injectedRemoved: number },
   raw: null as null | { token: string; messages: ChatMsg[] },
   lastDraftPrompt: null as null | any[],
   /** Reasoning of the most recent private draft. ST's quiet generation drops it, so it is captured here
@@ -1113,7 +1113,7 @@ export class StModel implements ModelPort {
       const c = ctx();
       const mod = await loadStModule();
       const token = newId('draft');
-      gen.draft = { token, preview:messages=>{if(!req.signal?.aborted)observePrompt(req.instruction?'repair':'story',messages);}, excludeLastAssistant: req.excludeLastAssistant, captured: null, before: null, injectedRemoved: 0 };
+      gen.draft = { token, preview:messages=>{if(!req.signal?.aborted)observePrompt(req.instruction?'repair':'story',messages);}, excludeLastAssistant: req.excludeLastAssistant, captured: null, capturedHasCanon: false, before: null, beforeChatRef: null, injectedRemoved: 0 };
       const rmod = await loadReasoningModule();
       gen.lastDraftReasoning = '';
       gen.lastDraftInfo = null;
@@ -1253,9 +1253,44 @@ export class StModel implements ModelPort {
 // -------------------------------------------------------------------------------------------------
 // Prompt hooks (registered once): first + last CHAT_COMPLETION_PROMPT_READY listeners.
 
+function messageContentText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object') {
+          const p = part as Record<string, unknown>;
+          if (typeof p.text === 'string') return p.text;
+          if (typeof p.content === 'string') return p.content;
+        }
+        return '';
+      })
+      .join('\n');
+  }
+  return '';
+}
+
+/** M28.13d: True iff `chat` belongs to our main story draft (contains `[CANON ENGINE CONTEXT`
+ *  and excludes internal `[CANON_ENGINE_TASK:` prompts). Supports string and array-part content. */
+export function isCanonDraftMessages(chat: readonly any[]): boolean {
+  let hasCanonContext = false;
+  for (const m of chat) {
+    const text = messageContentText(m?.content);
+    if (!text) continue;
+    if (text.includes('[CANON_ENGINE_TASK:')) return false;
+    if (text.includes('[CANON ENGINE CONTEXT')) hasCanonContext = true;
+  }
+  return hasCanonContext;
+}
+
 export function promptReadyFirst(eventData: any) {
-  if (eventData?.dryRun) return;
-  if (gen.draft && Array.isArray(eventData?.chat)) gen.draft.before = new Set(eventData.chat);
+  if (eventData?.dryRun || !gen.draft || !Array.isArray(eventData?.chat)) return;
+  // Once the real story draft has been captured, never let concurrent third-party requests
+  // (e.g. image/translation plugins calling generateRaw) overwrite our `before` snapshot.
+  if (gen.draft.capturedHasCanon && !isCanonDraftMessages(eventData.chat)) return;
+  gen.draft.before = new Set(eventData.chat);
+  gen.draft.beforeChatRef = eventData.chat;
 }
 
 export function promptReadyLast(eventData: any) {
@@ -1266,7 +1301,14 @@ export function promptReadyLast(eventData: any) {
     return;
   }
   if (gen.draft) {
-    if (HoraeAdapter.excluded && gen.draft.before) {
+    const hasCanon = isCanonDraftMessages(eventData.chat);
+    // Rule 1: Protect an already-captured Canon draft from concurrent third-party generateRaw requests.
+    if (gen.draft.capturedHasCanon && !hasCanon) return;
+
+    // Rule 2: Only run Horae stale-injection pruning when this event belongs to our draft (`hasCanon`)
+    // or matches the exact chat array snapshotted by promptReadyFirst before any real draft arrived.
+    const beforeMatchesThisChat = !!gen.draft.before && gen.draft.beforeChatRef === eventData.chat;
+    if (HoraeAdapter.excluded && gen.draft.before && (hasCanon || (!gen.draft.capturedHasCanon && beforeMatchesThisChat))) {
       // Stale Horae memory after edits: drop messages other extensions injected at prompt-ready time.
       // Retained as a diff because Horae has no guaranteed marker across vector recall / custom templates (locked by I04).
       const before = gen.draft.before;
@@ -1278,9 +1320,18 @@ export function promptReadyLast(eventData: any) {
         }
       }
     }
-    gen.draft.captured = eventData.chat.map((m: any) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }));
-    gen.draft.preview?.(gen.draft.captured!);
-    gen.checkRecall?.(gen.draft.captured!);
+
+    const serialized = eventData.chat.map((m: any) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }));
+    // Rule 3: Lock onto the real Canon draft when hasCanon is true; otherwise record tentatively so
+    // genuine Context-Size truncation (where ST drops [CANON ENGINE CONTEXT]) is still caught.
+    if (hasCanon) {
+      gen.draft.captured = serialized;
+      gen.draft.capturedHasCanon = true;
+      gen.draft.preview?.(serialized);
+      gen.checkRecall?.(serialized);
+    } else if (!gen.draft.capturedHasCanon) {
+      gen.draft.captured = serialized;
+    }
   }
 }
 
