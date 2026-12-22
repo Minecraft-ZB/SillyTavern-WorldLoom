@@ -40756,7 +40756,7 @@ Affects later reads only: in a started chat, use "Update this game's identity" o
   niSecret: { zh: "\u79D8\u5BC6", en: "secret" },
   niDefenses: { zh: "\u9632\u62A4\uFF08Persona \u5199\u7684\u3001\u80FD\u6321\u4F4F\u522B\u4EBA\u80FD\u529B\u7684\u4E1C\u897F\uFF09", en: "Shields (what the Persona says protects you from others' powers)" },
   mindPlans: { zh: "\u89D2\u8272\u76D8\u7B97", en: "Character plans" },
-  mindPlansTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u6BCF\u56DE\u5408\u5199\u6B63\u6587\u4E4B\u524D\uFF0C\u5148\u66FF\u5728\u573A\u6216\u88AB\u4F60\u70B9\u540D\u7684\u5177\u540D\u4EBA\u7269\uFF08\u4F18\u5148\u5386\u53F2\u5305\u5DF2\u8BBE\u300C\u601D\u8003\u65B9\u5F0F\u300D\u7684\u89D2\u8272\uFF0C\u81EA\u7531\u63A2\u7D22\u5C40\u6216\u8FD0\u884C\u65F6\u65B0\u767B\u573A\u5177\u540D\u89D2\u8272\u4E5F\u4F1A\u81EA\u52A8\u515C\u5E95\u5F00\u542F\uFF0C\u81EA\u52A8\u8FC7\u6EE4\u6CDB\u6307\u6742\u5175\uFF0C\u6700\u591A 3 \u4E2A\uFF09\u5355\u72EC\u60F3\u4E00\u904D\uFF1A\u4ED6\u4EEC\u4ECE\u773C\u4E0B\u770B\u51FA\u4E86\u4EC0\u4E48\u3001\u8FD9\u4E00\u573A\u8981\u4EC0\u4E48\u3001\u6253\u7B97\u600E\u4E48\u505A\u3001\u4EC0\u4E48\u8BF4\u51FA\u6765\u3001\u4EC0\u4E48\u53EA\u9732\u51FA\u4E00\u70B9\u3001\u4EC0\u4E48\u85CF\u7740\u3002GM \u7167\u8FD9\u4E2A\u5199\u4ED6\u4EEC\u7684\u8A00\u884C\u3002\u6BCF\u56DE\u5408\u591A\u4E00\u6B21\u8C03\u7528\uFF08\u6709\u7B26\u5408\u6761\u4EF6\u7684\u89D2\u8272\u65F6\uFF09\u3002", en: "When ticked (default), before each reply named people in the scene or addressed by the player (preferring pack-authored minds and automatically falling back for free-exploration/runtime named characters while filtering generic mobs, at most 3) get a call of their own: what they make of the moment, what they want, their move, what they say, show or keep to themselves." },
+  mindPlansTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u6BCF\u56DE\u5408\u5199\u6B63\u6587\u4E4B\u524D\uFF0C\u5148\u66FF\u5728\u573A\u6216\u88AB\u4F60\u70B9\u540D\u7684\u5177\u540D\u4EBA\u7269\uFF08\u4F18\u5148\u5386\u53F2\u5305\u5DF2\u8BBE\u300C\u601D\u8003\u65B9\u5F0F\u300D\u7684\u89D2\u8272\uFF0C\u81EA\u7531\u63A2\u7D22\u5C40\u6216\u8FD0\u884C\u65F6\u65B0\u767B\u573A\u5177\u540D\u89D2\u8272\u4E5F\u4F1A\u81EA\u52A8\u515C\u5E95\u5F00\u542F\uFF0C\u81EA\u52A8\u8FC7\u6EE4\u6CDB\u6307\u6742\u5175\uFF0C\u6700\u591A 6 \u4E2A\uFF09\u5355\u72EC\u60F3\u4E00\u904D\uFF1A\u4ED6\u4EEC\u4ECE\u773C\u4E0B\u770B\u51FA\u4E86\u4EC0\u4E48\u3001\u8FD9\u4E00\u573A\u8981\u4EC0\u4E48\u3001\u6253\u7B97\u600E\u4E48\u505A\u3001\u4EC0\u4E48\u8BF4\u51FA\u6765\u3001\u4EC0\u4E48\u53EA\u9732\u51FA\u4E00\u70B9\u3001\u4EC0\u4E48\u85CF\u7740\u3002GM \u7167\u8FD9\u4E2A\u5199\u4ED6\u4EEC\u7684\u8A00\u884C\u3002\u6BCF\u56DE\u5408\u591A\u4E00\u6B21\u8C03\u7528\uFF08\u6709\u7B26\u5408\u6761\u4EF6\u7684\u89D2\u8272\u65F6\uFF09\u3002", en: "When ticked (default), before each reply named people in the scene or addressed by the player (preferring pack-authored minds and automatically falling back for free-exploration/runtime named characters while filtering generic mobs, at most 6) get a call of their own: what they make of the moment, what they want, their move, what they say, show or keep to themselves." },
   mindProfile: { zh: "\u89D2\u8272\u76D8\u7B97\u4E13\u7528\u8FDE\u63A5", en: "Model for character plans" },
   mindProfileTip: { zh: "\u89D2\u8272\u76D8\u7B97\u7528\u54EA\u4E2A\u8FDE\u63A5\u914D\u7F6E\u3002\u9ED8\u8BA4\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5\u3002\u60F3\u8BA9\u76D8\u7B97\u66F4\u806A\u660E\u6216\u907F\u514D\u8BEF\u62D2\uFF0C\u53EF\u4EE5\u5355\u72EC\u9009\u4E00\u4E2A\u8FDE\u63A5\u914D\u7F6E\uFF1B\u5B83\u4F1A\u6CBF\u7528\u8BE5\u914D\u7F6E\u81EA\u5E26\u7684\u9152\u9986\u9884\u8BBE\u53C2\u6570\u3002", en: "Which connection profile character plans use. Defaults to the main analysis connection. Pick a dedicated profile to make plans sharper or reduce refusals; it applies that profile's preset parameters." },
   mindProfileShort: { zh: "\u9ED8\u8BA4\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5", en: "Default: follow main analysis connection" },
@@ -77830,7 +77830,7 @@ function mindSection(index, retrieval) {
     return `- ${index.entityName(id2)} [${id2}]: ${parts2.join(" | ")}`;
   }).join("\n");
 }
-var MIND_PLAN_MAX = 3;
+var MIND_PLAN_MAX = 6;
 var SURFACE = { say: "says", show: "shows", keep: "keeps to themselves" };
 var MINDS_HEAD = 'CHARACTER PLANS (\u89D2\u8272\u76D8\u7B97: worked out for this reply as these people would think it; private \u2014 never print it or narrate it as such). Write their words and actions from it. "says" comes out in their words \u2014 the conclusion, not the reasoning, unless they mean to show it \u2014 for the purpose given; "shows" comes out as something visible (an action, a look, a pause, a question only someone who has worked it out would ask), not as narrated thought; "keeps to themselves" does not come out in this reply, neither in their words nor in narration of their thoughts. A plan is their intention: what the player character does can still change how it goes.';
 function mindsSection(index, ids, out) {
@@ -90471,14 +90471,29 @@ var GENERIC_ZH_MOB_RE = /(?:队员|成员|小队|分队|班组|暴徒|歹徒|混
 var GENERIC_ZH_PREFIX_RE = /^(?:匿名|未知|不明|无名|某位|某个|一名|一位|几个|一群|若干)/;
 var GENERIC_EN_MOB_RE = /\b(?:anonymous|unknown|unnamed|stranger|passerby|bystander|civilian|crowd|mob|thug|bandit|guard|soldier|trooper|officer|mercenary|minion|grunt|worker|clerk|waiter|maid|silhouette|figure|man|woman|girl|boy|child|person|member)s?(?:\s*[#0-9a-z])?$/i;
 var ANON_ID_RE = /^anon(?:ymous)?(?:[_.-]|$)/i;
+var TRAILING_BRACKET_MODIFIER_RE = /(?:\s*(?:（[^（）]{1,32}）|\([^()]{1,32}\)|【[^【】]{1,32}】|\[[^\[\]]{1,32}\]|「[^「」]{1,24}」))+$/;
+var NEUTRAL_MIND_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
+function stripTrailingBracketModifiers(name4) {
+  let cur = name4.trim();
+  for (let i = 0; i < 3; i++) {
+    const next = cur.replace(TRAILING_BRACKET_MODIFIER_RE, "").trim();
+    if (!next || next === cur) break;
+    cur = next;
+  }
+  return cur;
+}
 function isGenericOrAnonymousPerson(index, entityId) {
   if (!entityId) return true;
   if (ANON_ID_RE.test(entityId)) return true;
   const rawName = String(index.entityName(entityId) || "").trim();
   if (!rawName || /^[\d\s#._-]+$/.test(rawName)) return true;
-  if (GENERIC_ZH_PREFIX_RE.test(rawName)) return true;
-  if (GENERIC_ZH_MOB_RE.test(rawName)) return true;
-  if (GENERIC_EN_MOB_RE.test(rawName)) return true;
+  const strippedName = stripTrailingBracketModifiers(rawName);
+  const candidates3 = strippedName && strippedName !== rawName ? [rawName, strippedName] : [rawName];
+  for (const name4 of candidates3) {
+    if (GENERIC_ZH_PREFIX_RE.test(name4)) return true;
+    if (GENERIC_ZH_MOB_RE.test(name4)) return true;
+    if (GENERIC_EN_MOB_RE.test(name4)) return true;
+  }
   if (!index.pack.entities.has(entityId) && index.state.occurrences.size > 0) {
     let anonHits = 0;
     let openHits = 0;
@@ -90493,14 +90508,67 @@ function isGenericOrAnonymousPerson(index, entityId) {
   return false;
 }
 var FALLBACK_NAMED_MIND = { deliberation: "situational", sharpness: "sharp", approach: "" };
-function selectMindPlanTargets(index, retrieval, named2) {
+function selectMindPlanTargets(index, retrieval, named2, presentIds) {
+  const normId2 = (raw2) => {
+    try {
+      return playerIdentityId(index, canonicalEntityId(index, raw2));
+    } catch {
+      return raw2;
+    }
+  };
+  const presentSet = /* @__PURE__ */ new Set();
+  if (presentIds && presentIds.size > 0) {
+    for (const pid of presentIds) {
+      if (!pid) continue;
+      presentSet.add(pid);
+      presentSet.add(normId2(pid));
+    }
+  }
+  const hasExplicitPresent = presentSet.size > 0;
+  const namedSet = /* @__PURE__ */ new Set();
+  for (const nid of named2) {
+    if (!nid) continue;
+    namedSet.add(nid);
+    namedSet.add(normId2(nid));
+  }
+  const isPresent = (id2) => presentSet.has(id2) || presentSet.has(normId2(id2));
+  const isNamed = (id2) => namedSet.has(id2) || namedSet.has(normId2(id2));
   const inScene = (id2) => !!retrieval.entities.get(id2)?.has("scene");
   const activeCandidates = uniq([
-    ...[...retrieval.entities.entries()].filter(([id2, tags]) => (tags.has("scene") || named2.has(id2)) && index.entityKind(id2) === "person").map(([id2]) => id2),
+    ...[...presentSet].filter((id2) => index.entityExists(id2) && index.entityKind(id2) === "person"),
+    ...[...retrieval.entities.entries()].filter(([id2, tags]) => (tags.has("scene") || isNamed(id2)) && index.entityKind(id2) === "person").map(([id2]) => id2),
     ...[...named2].filter((id2) => index.entityExists(id2) && index.entityKind(id2) === "person")
   ]);
   const delibRank = (m) => m?.deliberation === "habitual" ? 2 : m?.deliberation === "situational" ? 1 : 0;
   const playerCluster = new Set(index.playerId ? index.mindClusterOf(index.playerId) : []);
+  const relatedToPlayer = /* @__PURE__ */ new Set();
+  if (index.playerId && typeof index.relationsOf === "function") {
+    try {
+      for (const { other, rel } of index.relationsOf(index.playerId) || []) {
+        if (!other || rel?.ended) continue;
+        const bond = String(rel?.bond || "").trim();
+        const hasBond = Boolean(bond && !NEUTRAL_MIND_BOND_RE.test(bond));
+        const hasView = (rel?.views || []).some((v) => Boolean(v?.sees?.trim()));
+        if (!hasBond && !hasView) continue;
+        relatedToPlayer.add(other);
+        relatedToPlayer.add(normId2(other));
+        for (const cm of index.mindClusterOf(other)) relatedToPlayer.add(cm);
+      }
+    } catch {
+    }
+  }
+  const appearanceCount = /* @__PURE__ */ new Map();
+  for (const occ of index.state.occurrences.values()) {
+    if (!occ) continue;
+    const seenInOcc = /* @__PURE__ */ new Set();
+    for (const raw2 of [...occ.actors || [], ...occ.affected || []]) {
+      if (!raw2) continue;
+      const cid = normId2(raw2);
+      if (seenInOcc.has(cid)) continue;
+      seenInOcc.add(cid);
+      appearanceCount.set(cid, (appearanceCount.get(cid) || 0) + 1);
+    }
+  }
   const clusters = /* @__PURE__ */ new Map();
   for (const id2 of activeCandidates) {
     const cluster = index.mindClusterOf(id2);
@@ -90513,35 +90581,109 @@ function selectMindPlanTargets(index, retrieval, named2) {
   const selected = [];
   for (const { members, active: active3 } of clusters.values()) {
     const repScore = (id2) => {
-      const sc = inScene(id2) ? 1 : 0;
-      const nm = named2.has(id2) ? 1 : 0;
+      const pr = hasExplicitPresent ? isPresent(id2) ? 1 : 0 : inScene(id2) ? 1 : 0;
+      const nm = isNamed(id2) ? 1 : 0;
       const mr = delibRank(READ_PEOPLE(index, id2).mind);
       const nonGeneric = isGenericOrAnonymousPerson(index, id2) ? 0 : 4;
-      return (sc && nm ? 30 : sc ? 20 : nm ? 10 : 0) + mr + nonGeneric;
+      return (pr && nm ? 40 : pr ? 28 : nm ? 16 : inScene(id2) ? 8 : 0) + mr + nonGeneric;
     };
-    const repId = [...active3].sort((a, b) => repScore(b) - repScore(a) || a.localeCompare(b))[0];
+    const repId = [...active3].sort(
+      (a, b) => repScore(b) - repScore(a) || index.entityName(a).localeCompare(index.entityName(b), "zh-Hans-CN")
+    )[0];
     if (!repId) continue;
     let mind2 = READ_PEOPLE(index, repId).mind;
     if (!mind2) {
-      const donors = members.map((m) => ({ m, mind: READ_PEOPLE(index, m).mind })).filter((x) => !!x.mind).sort((a, b) => delibRank(b.mind) - delibRank(a.mind) || a.m.localeCompare(b.m));
+      const donors = members.map((m) => ({ m, mind: READ_PEOPLE(index, m).mind })).filter((x) => !!x.mind).sort((a, b) => delibRank(b.mind) - delibRank(a.mind) || index.entityName(a.m).localeCompare(index.entityName(b.m), "zh-Hans-CN"));
       mind2 = donors[0]?.mind;
     }
+    const presentHit = hasExplicitPresent && (active3.some(isPresent) || members.some(isPresent));
+    const namedHit = active3.some(isNamed) || members.some(isNamed);
+    const sceneHit = active3.some(inScene);
+    const activeHere = hasExplicitPresent ? presentHit || namedHit : sceneHit || namedHit;
     let authored = true;
     if (mind2) {
       if (mind2.deliberation === "rarely") continue;
     } else {
       if (isGenericOrAnonymousPerson(index, repId)) continue;
-      if (!inScene(repId) && !active3.some((id2) => named2.has(id2))) continue;
+      if (!activeHere) continue;
       mind2 = { ...FALLBACK_NAMED_MIND };
       authored = false;
     }
-    const namedHit = active3.some((id2) => named2.has(id2));
-    selected.push({ id: repId, mind: mind2, cluster: members, authored, namedHit });
+    const hasPlayerRel = members.some((m) => relatedToPlayer.has(m) || relatedToPlayer.has(normId2(m)));
+    let appearances = 0;
+    const counted2 = /* @__PURE__ */ new Set();
+    for (const m of members) {
+      const cm = normId2(m);
+      if (counted2.has(cm)) continue;
+      counted2.add(cm);
+      appearances += appearanceCount.get(cm) || 0;
+    }
+    selected.push({
+      id: repId,
+      name: index.entityName(repId),
+      mind: mind2,
+      cluster: members,
+      activeHere,
+      authored,
+      namedHit,
+      hasPlayerRel,
+      appearances
+    });
   }
-  const priorityTier = (x) => (x.authored ? 2 : 0) + (x.namedHit ? 1 : 0);
   return selected.sort(
-    (a, b) => priorityTier(b) - priorityTier(a) || Number(b.mind.deliberation === "habitual") - Number(a.mind.deliberation === "habitual") || a.id.localeCompare(b.id)
+    (a, b) => Number(b.activeHere) - Number(a.activeHere) || Number(b.authored) - Number(a.authored) || Number(b.namedHit) - Number(a.namedHit) || Number(b.hasPlayerRel) - Number(a.hasPlayerRel) || b.appearances - a.appearances || Number(b.mind.deliberation === "habitual") - Number(a.mind.deliberation === "habitual") || a.name.localeCompare(b.name, "zh-Hans-CN")
   ).slice(0, MIND_PLAN_MAX).map(({ id: id2, mind: mind2, cluster }) => ({ id: id2, mind: mind2, cluster }));
+}
+function resolvePlannedMindId(rawId, plannedIds, index) {
+  const trimmed = String(rawId || "").trim();
+  if (!trimmed || !plannedIds.length) return null;
+  if (plannedIds.includes(trimmed)) return trimmed;
+  const bracketId = /\[([^\]]+)\]\s*$/.exec(trimmed)?.[1]?.trim();
+  if (bracketId && plannedIds.includes(bracketId)) return bracketId;
+  const normOf = (x) => {
+    try {
+      return playerIdentityId(index, canonicalEntityId(index, x));
+    } catch {
+      return x;
+    }
+  };
+  const canon = normOf(bracketId || trimmed);
+  for (const pid of plannedIds) {
+    if (normOf(pid) === canon) return pid;
+    const cluster = index.mindClusterOf(pid);
+    if (cluster.includes(trimmed) || cluster.includes(canon) || bracketId && cluster.includes(bracketId)) {
+      return pid;
+    }
+  }
+  const needle = stripTrailingBracketModifiers(trimmed.replace(/\s*\[[^\]]+\]\s*$/, "")).toLowerCase();
+  if (!needle) return null;
+  const nameMatches = [];
+  for (const pid of plannedIds) {
+    const names5 = /* @__PURE__ */ new Set();
+    const addLabel = (s) => {
+      if (typeof s !== "string") return;
+      const t2 = s.trim().toLowerCase();
+      if (t2) names5.add(t2);
+      const stripped = stripTrailingBracketModifiers(s).toLowerCase();
+      if (stripped) names5.add(stripped);
+    };
+    addLabel(index.entityName(pid));
+    for (const cm of index.mindClusterOf(pid)) {
+      addLabel(index.entityName(cm));
+      const pe = index.pack.entities.get(cm);
+      if (pe) {
+        addLabel(pe.name);
+        for (const a of pe.aliases || []) addLabel(a);
+      }
+      const re = index.state.runtimeEntities.get(cm);
+      if (re) {
+        addLabel(re.name);
+        for (const a of re.aliases || []) addLabel(a);
+      }
+    }
+    if (names5.has(needle)) nameMatches.push(pid);
+  }
+  return nameMatches.length === 1 ? nameMatches[0] : null;
 }
 function cleanGearString(raw2, maxLen = 360) {
   return String(raw2 ?? "").replace(/\s+/g, " ").trim().slice(0, maxLen);
@@ -92479,11 +92621,11 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       policy: this.hardAnchorPolicy()
     });
   }
-  async planMinds(index, retrieval, context2, userEntry, prevGm, playerName, involved, signal, operationId, offscreenAgendas) {
+  async planMinds(index, retrieval, context2, userEntry, prevGm, playerName, involved, signal, operationId, offscreenAgendas, presentIds) {
     this.pendingTurnMindPlans = null;
     const userText = this.ooc(userEntry.text).story;
     const named2 = /* @__PURE__ */ new Set([...index.scanEntities(userText).map((m) => m.id), ...involved]);
-    const people = selectMindPlanTargets(index, retrieval, named2);
+    const people = selectMindPlanTargets(index, retrieval, named2, presentIds);
     if (!people.length) return "";
     const allLinks = index.identityLinksNow();
     const inScene = (id2) => !!retrieval.entities.get(id2)?.has("scene");
@@ -92544,12 +92686,17 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       }, { signal, operationId, log: (l) => this.debugLog("task", l), maxTokens: 6e3 }), this.settings.taskTimeoutMs * 2, signal);
       const plannedIds = people.map((p) => p.id);
       const mindMap = /* @__PURE__ */ new Map();
+      const normalizedMinds = [];
+      const seenResolved = /* @__PURE__ */ new Set();
       for (const m of out.minds || []) {
-        if (!plannedIds.includes(m.id)) continue;
+        const resolvedId = resolvePlannedMindId(m.id, plannedIds, index);
+        if (!resolvedId || seenResolved.has(resolvedId)) continue;
+        seenResolved.add(resolvedId);
+        normalizedMinds.push({ ...m, id: resolvedId });
         const hiddenThoughts = (m.reads || []).filter((x) => x.surface === "keep" && x.what?.trim()).map((x) => x.what.trim());
         const shownCues = (m.reads || []).filter((x) => (x.surface === "show" || x.surface === "say") && x.what?.trim()).map((x) => x.what.trim());
         const note2 = {
-          entityId: m.id,
+          entityId: resolvedId,
           wants: (m.wants || "").trim(),
           move: (m.move || "").trim(),
           ...m.next?.trim() ? { next: m.next.trim() } : {},
@@ -92557,11 +92704,11 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           shownCues
         };
         if (note2.wants || note2.move || note2.hiddenThoughts.length || note2.shownCues.length) {
-          mindMap.set(m.id, note2);
+          mindMap.set(resolvedId, note2);
         }
       }
       this.pendingTurnMindPlans = mindMap.size ? mindMap : null;
-      return mindsSection(index, plannedIds, out);
+      return mindsSection(index, plannedIds, { minds: normalizedMinds });
     } catch (e) {
       if (e instanceof EngineError && e.kind === "cancelled") throw e;
       this.rejects.push(`mind: no character plans this turn (${e.message.slice(0, 160)})`);
@@ -94484,7 +94631,13 @@ ${coldLine}`;
             ...plan4?.excerpts?.size ? { historyPlan: { ...plan4, report: () => {
             } } } : {}
           }).text : packet.text;
-          const minds = await this.planMinds(rIndex, retrieval, mindText, userEntry, prevGm, prof?.profile.personaName || "", involved, abort.signal, operationId, lwAllowed ? turnLwReduced.agendas : void 0);
+          const mindPresentIds = new Set(
+            [
+              ...prevGmInterp?.present || [],
+              ...(prevGmInterp?.indirectPresent || []).map((x) => x.id)
+            ].map((id2) => playerIdentityId(rIndex, canonicalEntityId(rIndex, id2))).filter(Boolean)
+          );
+          const minds = await this.planMinds(rIndex, retrieval, mindText, userEntry, prevGm, prof?.profile.personaName || "", involved, abort.signal, operationId, lwAllowed ? turnLwReduced.agendas : void 0, mindPresentIds.size ? mindPresentIds : void 0);
           this.checkFences(fences, excludeLast);
           if (minds) {
             packetArgs.minds = minds;
@@ -104569,6 +104722,10 @@ var TOOL_SUBMIT_NAMES = {
   mind: "submit_mind_plans"
 };
 var TOOL_GUIDANCE_MARKER = "[TOOL SUBMISSION]";
+var OBJECT_OBJECT_CORRUPT_RE = /(?:\[object Object\]){1,}/;
+function isObjectObjectCorrupted(text2) {
+  return typeof text2 === "string" && OBJECT_OBJECT_CORRUPT_RE.test(text2);
+}
 var TOOL_UNSUPPORTED_PARAM_RE = /\b(?:tools?|tool_choice|function_call(?:ing)?|functions|function_calling_plain_text)\b/i;
 var TOOL_UNSUPPORTED_REASON_RE = /unsupported|disabled|not\s+(?:support|allow|enable|available|implement)|does\s+not\s+support|unrecognized|unknown\s+(?:field|param|parameter|property|argument)|invalid\s+(?:param|parameter|field|argument|tool)|cannot\s+use|disallowed|extra\s+inputs?\s+are\s+not\s+permitted|\b(?:400|422)\b/i;
 function isPlainObject2(v) {
@@ -104577,47 +104734,24 @@ function isPlainObject2(v) {
 function isToolSubmitTask(task) {
   return task === "gear" || task === "mind";
 }
+var SINGLE_CONTENT_TOOL_PARAMETERS = {
+  type: "object",
+  properties: {
+    content: {
+      type: "string",
+      description: "\u4E25\u683C\u7B26\u5408 SHAPE \u8981\u6C42\u7684\u5355\u4E2A\u5B8C\u6574 JSON \u5BF9\u8C61\u5B57\u7B26\u4E32\uFF08\u7EAF JSON \u6587\u672C\uFF0C\u4E0D\u8981\u5957 markdown \u4EE3\u7801\u5757\uFF09"
+    }
+  },
+  required: ["content"]
+};
 function buildTaskSubmitTool(task) {
   if (task === "gear") {
     return {
       type: "function",
       function: {
         name: TOOL_SUBMIT_NAMES.gear,
-        description: "Submit the structured outfit, worn/held equipment, and carried-item updates observed in this turn.",
-        parameters: {
-          type: "object",
-          properties: {
-            updates: {
-              type: "array",
-              description: "Characters from targets with explicit outfit, equipment, or carried-item facts/changes in this turn. Use [] when nothing changed.",
-              items: {
-                type: "object",
-                properties: {
-                  entity_id: {
-                    type: "string",
-                    description: "Exact entity_id from input targets."
-                  },
-                  outfit: {
-                    type: "string",
-                    description: "Concise summary of current clothing/attire/condition when explicitly stated or changed. Omit if unchanged."
-                  },
-                  equipment: {
-                    type: "array",
-                    items: { type: "string" },
-                    description: "Current worn armor/gear or held weapons/tools when explicitly stated or changed. Omit if unchanged."
-                  },
-                  carried: {
-                    type: "array",
-                    items: { type: "string" },
-                    description: "Notable pocket/bag carried items when explicitly stated or changed. Omit if unchanged."
-                  }
-                },
-                required: ["entity_id"]
-              }
-            }
-          },
-          required: ["updates"]
-        }
+        description: "Submit the structured outfit, worn/held equipment, and carried-item JSON object string observed in this turn via the single `content` parameter.",
+        parameters: SINGLE_CONTENT_TOOL_PARAMETERS
       }
     };
   }
@@ -104625,41 +104759,8 @@ function buildTaskSubmitTool(task) {
     type: "function",
     function: {
       name: TOOL_SUBMIT_NAMES.mind,
-      description: "Submit the structured character mind plans (reads, wants, move, optional next) for this turn.",
-      parameters: {
-        type: "object",
-        properties: {
-          minds: {
-            type: "array",
-            description: "Mind plans for the characters listed in input people.",
-            items: {
-              type: "object",
-              properties: {
-                id: { type: "string", description: "Exact entity id from input people." },
-                reads: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    properties: {
-                      what: { type: "string" },
-                      basis: { type: "string" },
-                      sure: { type: "string", enum: ["low", "mid", "high"] },
-                      surface: { type: "string", enum: ["say", "show", "keep"] },
-                      purpose: { type: "string" }
-                    },
-                    required: ["what", "surface"]
-                  }
-                },
-                wants: { type: "string" },
-                move: { type: "string" },
-                next: { type: "string" }
-              },
-              required: ["id", "reads", "wants", "move"]
-            }
-          }
-        },
-        required: ["minds"]
-      }
+      description: "Submit the structured character mind plans JSON object string for this turn via the single `content` parameter.",
+      parameters: SINGLE_CONTENT_TOOL_PARAMETERS
     }
   };
 }
@@ -104678,7 +104779,7 @@ function applyTaskToolGuidance(task, messages3) {
   if (!cloned.length) return cloned;
   const toolName = TOOL_SUBMIT_NAMES[task];
   const note2 = `
-${TOOL_GUIDANCE_MARKER} Prefer calling the "${toolName}" tool once to submit the structured JSON result matching SHAPE above. Only if tool calling is unavailable, output that exact single JSON object directly.`;
+${TOOL_GUIDANCE_MARKER} Prefer calling the "${toolName}" tool once and pass the complete single JSON object string (strictly matching SHAPE, raw JSON text with no markdown code fences) as its sole "content" parameter. Only if tool calling is unavailable, output that exact single JSON object directly.`;
   const idx = cloned[0].role === "system" ? 0 : cloned.length - 1;
   if (!cloned[idx].content.includes(TOOL_GUIDANCE_MARKER)) {
     cloned[idx].content += note2;
@@ -104699,23 +104800,41 @@ function profileSupportsNativeTools(context2, profileId) {
     context2?.mainApi === "openai" && context2?.generateTaskSenders?.sendOpenAIRequest
   );
 }
+function unwrapContentString(raw2) {
+  let clean3 = stripInlineThinking(raw2).text.trim();
+  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(clean3);
+  if (fence) clean3 = fence[1].trim();
+  return clean3;
+}
 function serializeToolArgs(rawArgs) {
   if (rawArgs == null) return null;
+  let parsed = rawArgs;
   if (typeof rawArgs === "string") {
     const trimmed = rawArgs.trim();
     if (!trimmed) return null;
     try {
-      const parsed = JSON.parse(trimmed);
-      if (isPlainObject2(parsed)) return JSON.stringify(parsed);
-      if (Array.isArray(parsed)) return JSON.stringify(parsed);
+      parsed = JSON.parse(trimmed);
     } catch {
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed;
       return null;
     }
-    return null;
   }
-  if (isPlainObject2(rawArgs) || Array.isArray(rawArgs)) {
-    return JSON.stringify(rawArgs);
+  if (isPlainObject2(parsed)) {
+    if (typeof parsed.content === "string") {
+      const inner = unwrapContentString(parsed.content);
+      if (inner) return inner;
+    }
+    if (isPlainObject2(parsed.content) && Object.keys(parsed).length === 1) {
+      return JSON.stringify(parsed.content);
+    }
+    return JSON.stringify(parsed);
+  }
+  if (Array.isArray(parsed)) {
+    return JSON.stringify(parsed);
+  }
+  if (typeof parsed === "string") {
+    const inner = unwrapContentString(parsed);
+    return inner || null;
   }
   return null;
 }
@@ -106114,9 +106233,19 @@ var StModel = class {
                 throw new Error(payloadErr);
               }
               const unpacked = unpackTaskToolResponse(rawRes, task);
-              if (unpacked.text) return unpacked.text;
+              if (unpacked.text) {
+                if (!signal?.aborted && isObjectObjectCorrupted(unpacked.text)) {
+                  return await sendPlainProfile();
+                }
+                return unpacked.text;
+              }
               const recovered = await recoverFromCaptured();
-              if (recovered !== null) return recovered;
+              if (recovered !== null) {
+                if (!signal?.aborted && isObjectObjectCorrupted(recovered)) {
+                  return await sendPlainProfile();
+                }
+                return recovered;
+              }
               throw new Error("No message generated");
             } catch (toolErr) {
               if (!signal?.aborted && isToolParamUnsupportedError(toolErr)) {
@@ -106156,10 +106285,16 @@ var StModel = class {
             }
           } else {
             const unpacked = unpackTaskToolResponse(rawRes, task);
-            if (unpacked.text) return unpacked.text;
-            const recovered = await recoverFromCaptured();
-            if (recovered !== null) return recovered;
-            throw new Error("No message generated");
+            if (unpacked.text) {
+              if (!signal?.aborted && isObjectObjectCorrupted(unpacked.text)) {
+              } else {
+                return unpacked.text;
+              }
+            } else {
+              const recovered = await recoverFromCaptured();
+              if (recovered !== null && !isObjectObjectCorrupted(recovered)) return recovered;
+              if (recovered === null) throw new Error("No message generated");
+            }
           }
         } catch (toolErr) {
           if (signal?.aborted || !isToolParamUnsupportedError(toolErr)) {

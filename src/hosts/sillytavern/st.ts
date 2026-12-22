@@ -26,6 +26,7 @@ import {
   buildTaskSubmitTool,
   buildTaskToolOverrides,
   extractProviderErrorMessage,
+  isObjectObjectCorrupted,
   isToolParamUnsupportedError,
   isToolSubmitTask,
   profileSupportsNativeTools,
@@ -929,9 +930,19 @@ export class StModel implements ModelPort {
                 throw new Error(payloadErr);
               }
               const unpacked = unpackTaskToolResponse(rawRes, task);
-              if (unpacked.text) return unpacked.text;
+              if (unpacked.text) {
+                if (!signal?.aborted && isObjectObjectCorrupted(unpacked.text)) {
+                  return await sendPlainProfile();
+                }
+                return unpacked.text;
+              }
               const recovered = await recoverFromCaptured();
-              if (recovered !== null) return recovered;
+              if (recovered !== null) {
+                if (!signal?.aborted && isObjectObjectCorrupted(recovered)) {
+                  return await sendPlainProfile();
+                }
+                return recovered;
+              }
               throw new Error('No message generated');
             } catch (toolErr) {
               if (!signal?.aborted && isToolParamUnsupportedError(toolErr)) {
@@ -973,10 +984,17 @@ export class StModel implements ModelPort {
             }
           } else {
             const unpacked = unpackTaskToolResponse(rawRes, task);
-            if (unpacked.text) return unpacked.text;
-            const recovered = await recoverFromCaptured();
-            if (recovered !== null) return recovered;
-            throw new Error('No message generated');
+            if (unpacked.text) {
+              if (!signal?.aborted && isObjectObjectCorrupted(unpacked.text)) {
+                // Third-party toolCallFormatter corrupted nested args: seamlessly retry plain JSON via generateRaw below
+              } else {
+                return unpacked.text;
+              }
+            } else {
+              const recovered = await recoverFromCaptured();
+              if (recovered !== null && !isObjectObjectCorrupted(recovered)) return recovered;
+              if (recovered === null) throw new Error('No message generated');
+            }
           }
         } catch (toolErr) {
           if (signal?.aborted || !isToolParamUnsupportedError(toolErr)) {

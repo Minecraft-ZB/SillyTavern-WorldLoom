@@ -37,6 +37,13 @@ export interface UnpackedTaskToolResponse {
 
 const TOOL_GUIDANCE_MARKER = '[TOOL SUBMISSION]';
 
+/** Detects third-party tool-call formatters (e.g. SPreset / image proxy) corrupting nested arrays into "[object Object]". */
+export const OBJECT_OBJECT_CORRUPT_RE = /(?:\[object Object\]){1,}/;
+
+export function isObjectObjectCorrupted(text: string): boolean {
+  return typeof text === 'string' && OBJECT_OBJECT_CORRUPT_RE.test(text);
+}
+
 const TOOL_UNSUPPORTED_PARAM_RE =
   /\b(?:tools?|tool_choice|function_call(?:ing)?|functions|function_calling_plain_text)\b/i;
 const TOOL_UNSUPPORTED_REASON_RE =
@@ -50,8 +57,20 @@ export function isToolSubmitTask(task: TaskName | undefined | null): task is Too
   return task === 'gear' || task === 'mind';
 }
 
+const SINGLE_CONTENT_TOOL_PARAMETERS: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    content: {
+      type: 'string',
+      description: '严格符合 SHAPE 要求的单个完整 JSON 对象字符串（纯 JSON 文本，不要套 markdown 代码块）',
+    },
+  },
+  required: ['content'],
+};
+
 /** Build the single-use structured submission tool definition for `gear` or `mind`.
- *  Uses universally compatible JSON Schema types across OpenAI, Anthropic, and Gemini. */
+ *  Uses a single `{ content: string }` parameter so global ST toolCallFormatter scripts (SPreset / proxy)
+ *  pass the JSON string through untouched instead of coercing nested arrays into "[object Object]". */
 export function buildTaskSubmitTool(task: ToolSubmitTask): TaskSubmitToolDef {
   if (task === 'gear') {
     return {
@@ -59,45 +78,8 @@ export function buildTaskSubmitTool(task: ToolSubmitTask): TaskSubmitToolDef {
       function: {
         name: TOOL_SUBMIT_NAMES.gear,
         description:
-          'Submit the structured outfit, worn/held equipment, and carried-item updates observed in this turn.',
-        parameters: {
-          type: 'object',
-          properties: {
-            updates: {
-              type: 'array',
-              description:
-                'Characters from targets with explicit outfit, equipment, or carried-item facts/changes in this turn. Use [] when nothing changed.',
-              items: {
-                type: 'object',
-                properties: {
-                  entity_id: {
-                    type: 'string',
-                    description: 'Exact entity_id from input targets.',
-                  },
-                  outfit: {
-                    type: 'string',
-                    description:
-                      'Concise summary of current clothing/attire/condition when explicitly stated or changed. Omit if unchanged.',
-                  },
-                  equipment: {
-                    type: 'array',
-                    items: { type: 'string' },
-                    description:
-                      'Current worn armor/gear or held weapons/tools when explicitly stated or changed. Omit if unchanged.',
-                  },
-                  carried: {
-                    type: 'array',
-                    items: { type: 'string' },
-                    description:
-                      'Notable pocket/bag carried items when explicitly stated or changed. Omit if unchanged.',
-                  },
-                },
-                required: ['entity_id'],
-              },
-            },
-          },
-          required: ['updates'],
-        },
+          'Submit the structured outfit, worn/held equipment, and carried-item JSON object string observed in this turn via the single `content` parameter.',
+        parameters: SINGLE_CONTENT_TOOL_PARAMETERS,
       },
     };
   }
@@ -107,41 +89,8 @@ export function buildTaskSubmitTool(task: ToolSubmitTask): TaskSubmitToolDef {
     function: {
       name: TOOL_SUBMIT_NAMES.mind,
       description:
-        'Submit the structured character mind plans (reads, wants, move, optional next) for this turn.',
-      parameters: {
-        type: 'object',
-        properties: {
-          minds: {
-            type: 'array',
-            description: 'Mind plans for the characters listed in input people.',
-            items: {
-              type: 'object',
-              properties: {
-                id: { type: 'string', description: 'Exact entity id from input people.' },
-                reads: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      what: { type: 'string' },
-                      basis: { type: 'string' },
-                      sure: { type: 'string', enum: ['low', 'mid', 'high'] },
-                      surface: { type: 'string', enum: ['say', 'show', 'keep'] },
-                      purpose: { type: 'string' },
-                    },
-                    required: ['what', 'surface'],
-                  },
-                },
-                wants: { type: 'string' },
-                move: { type: 'string' },
-                next: { type: 'string' },
-              },
-              required: ['id', 'reads', 'wants', 'move'],
-            },
-          },
-        },
-        required: ['minds'],
-      },
+        'Submit the structured character mind plans JSON object string for this turn via the single `content` parameter.',
+      parameters: SINGLE_CONTENT_TOOL_PARAMETERS,
     },
   };
 }
@@ -169,7 +118,7 @@ export function applyTaskToolGuidance(
   const cloned = messages.map((m) => ({ ...m }));
   if (!cloned.length) return cloned;
   const toolName = TOOL_SUBMIT_NAMES[task];
-  const note = `\n${TOOL_GUIDANCE_MARKER} Prefer calling the "${toolName}" tool once to submit the structured JSON result matching SHAPE above. Only if tool calling is unavailable, output that exact single JSON object directly.`;
+  const note = `\n${TOOL_GUIDANCE_MARKER} Prefer calling the "${toolName}" tool once and pass the complete single JSON object string (strictly matching SHAPE, raw JSON text with no markdown code fences) as its sole "content" parameter. Only if tool calling is unavailable, output that exact single JSON object directly.`;
   const idx = cloned[0].role === 'system' ? 0 : cloned.length - 1;
   if (!cloned[idx].content.includes(TOOL_GUIDANCE_MARKER)) {
     cloned[idx].content += note;
@@ -193,23 +142,44 @@ export function profileSupportsNativeTools(context: any, profileId: string): boo
   );
 }
 
+function unwrapContentString(raw: string): string {
+  let clean = stripInlineThinking(raw).text.trim();
+  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(clean);
+  if (fence) clean = fence[1].trim();
+  return clean;
+}
+
 function serializeToolArgs(rawArgs: unknown): string | null {
   if (rawArgs == null) return null;
+  let parsed: unknown = rawArgs;
   if (typeof rawArgs === 'string') {
     const trimmed = rawArgs.trim();
     if (!trimmed) return null;
     try {
-      const parsed = JSON.parse(trimmed);
-      if (isPlainObject(parsed)) return JSON.stringify(parsed);
-      if (Array.isArray(parsed)) return JSON.stringify(parsed);
+      parsed = JSON.parse(trimmed);
     } catch {
       if (trimmed.startsWith('{') || trimmed.startsWith('[')) return trimmed;
       return null;
     }
-    return null;
   }
-  if (isPlainObject(rawArgs) || Array.isArray(rawArgs)) {
-    return JSON.stringify(rawArgs);
+  if (isPlainObject(parsed)) {
+    // Priority 1: Single-field `{ content: "<json string>" }` protocol (compatible with SPreset / proxy formatters)
+    if (typeof parsed.content === 'string') {
+      const inner = unwrapContentString(parsed.content);
+      if (inner) return inner;
+    }
+    if (isPlainObject(parsed.content) && Object.keys(parsed).length === 1) {
+      return JSON.stringify(parsed.content);
+    }
+    // Priority 2: Direct structured payload backwards compatibility (`{ updates: [...] }` / `{ minds: [...] }`)
+    return JSON.stringify(parsed);
+  }
+  if (Array.isArray(parsed)) {
+    return JSON.stringify(parsed);
+  }
+  if (typeof parsed === 'string') {
+    const inner = unwrapContentString(parsed);
+    return inner || null;
   }
   return null;
 }

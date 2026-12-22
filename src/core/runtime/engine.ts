@@ -185,17 +185,34 @@ const GENERIC_ZH_MOB_RE = /(?:队员|成员|小队|分队|班组|暴徒|歹徒|�
 const GENERIC_ZH_PREFIX_RE = /^(?:匿名|未知|不明|无名|某位|某个|一名|一位|几个|一群|若干)/;
 const GENERIC_EN_MOB_RE = /\b(?:anonymous|unknown|unnamed|stranger|passerby|bystander|civilian|crowd|mob|thug|bandit|guard|soldier|trooper|officer|mercenary|minion|grunt|worker|clerk|waiter|maid|silhouette|figure|man|woman|girl|boy|child|person|member)s?(?:\s*[#0-9a-z])?$/i;
 const ANON_ID_RE = /^anon(?:ymous)?(?:[_.-]|$)/i;
+const TRAILING_BRACKET_MODIFIER_RE = /(?:\s*(?:（[^（）]{1,32}）|\([^()]{1,32}\)|【[^【】]{1,32}】|\[[^\[\]]{1,32}\]|「[^「」]{1,24}」))+$/;
+const NEUTRAL_MIND_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
+
+function stripTrailingBracketModifiers(name: string): string {
+  let cur = name.trim();
+  for (let i = 0; i < 3; i++) {
+    const next = cur.replace(TRAILING_BRACKET_MODIFIER_RE, '').trim();
+    if (!next || next === cur) break;
+    cur = next;
+  }
+  return cur;
+}
 
 /** Returns true when `entityId` looks like a generic mob, unnamed crowd/silhouette, or anonymous-only sender.
+ *  Strips trailing bracket modifiers (e.g. `（持夹板）`, `(armed)`, `【值班】`) before matching generic labels.
  *  Only consulted when the character has NO explicit authored/inherited `aspects.mind`. */
 export function isGenericOrAnonymousPerson(index: WorldIndex, entityId: Id): boolean {
   if (!entityId) return true;
   if (ANON_ID_RE.test(entityId)) return true;
   const rawName = String(index.entityName(entityId) || '').trim();
   if (!rawName || /^[\d\s#._-]+$/.test(rawName)) return true;
-  if (GENERIC_ZH_PREFIX_RE.test(rawName)) return true;
-  if (GENERIC_ZH_MOB_RE.test(rawName)) return true;
-  if (GENERIC_EN_MOB_RE.test(rawName)) return true;
+  const strippedName = stripTrailingBracketModifiers(rawName);
+  const candidates = strippedName && strippedName !== rawName ? [rawName, strippedName] : [rawName];
+  for (const name of candidates) {
+    if (GENERIC_ZH_PREFIX_RE.test(name)) return true;
+    if (GENERIC_ZH_MOB_RE.test(name)) return true;
+    if (GENERIC_EN_MOB_RE.test(name)) return true;
+  }
   // Runtime-only entity appearing exclusively in anonymous occurrences (unmasked identity must not be probed)
   if (!index.pack.entities.has(entityId) && index.state.occurrences.size > 0) {
     let anonHits = 0;
@@ -215,21 +232,76 @@ const FALLBACK_NAMED_MIND: MindProfile = { deliberation: 'situational', sharpnes
 
 /** Group mind-planning candidates by mind-cluster BEFORE slicing to MIND_PLAN_MAX (1 slot per cluster, skip player cluster,
  *  pick best active representative, inherit MindProfile across the cluster when the representative lacks one, and
- *  automatically construct a fallback MindProfile for named in-scene/addressed characters in free-exploration or runtime play). */
+ *  automatically construct a fallback MindProfile for named in-scene/addressed characters in free-exploration or runtime play).
+ *  Ranking order: present/named active > authored aspects.mind > player-named this turn > non-neutral player relation >
+ *  historical appearance count > habitual deliberation > readable entityName (never random hex IDs). */
 export function selectMindPlanTargets(
   index: WorldIndex,
   retrieval: Retrieval,
   named: ReadonlySet<Id>,
+  presentIds?: ReadonlySet<Id>,
 ): { id: Id; mind: MindProfile; cluster: Id[] }[] {
+  const normId = (raw: Id): Id => {
+    try { return playerIdentityId(index, canonicalEntityId(index, raw)); } catch { return raw; }
+  };
+  const presentSet = new Set<Id>();
+  if (presentIds && presentIds.size > 0) {
+    for (const pid of presentIds) {
+      if (!pid) continue;
+      presentSet.add(pid);
+      presentSet.add(normId(pid));
+    }
+  }
+  const hasExplicitPresent = presentSet.size > 0;
+  const namedSet = new Set<Id>();
+  for (const nid of named) {
+    if (!nid) continue;
+    namedSet.add(nid);
+    namedSet.add(normId(nid));
+  }
+  const isPresent = (id: Id) => presentSet.has(id) || presentSet.has(normId(id));
+  const isNamed = (id: Id) => namedSet.has(id) || namedSet.has(normId(id));
   const inScene = (id: Id) => !!retrieval.entities.get(id)?.has('scene');
   const activeCandidates = uniq([
+    ...[...presentSet].filter((id) => index.entityExists(id) && index.entityKind(id) === 'person'),
     ...[...retrieval.entities.entries()]
-      .filter(([id, tags]) => (tags.has('scene') || named.has(id)) && index.entityKind(id) === 'person')
+      .filter(([id, tags]) => (tags.has('scene') || isNamed(id)) && index.entityKind(id) === 'person')
       .map(([id]) => id),
     ...[...named].filter((id) => index.entityExists(id) && index.entityKind(id) === 'person'),
   ]);
   const delibRank = (m: MindProfile | null | undefined) => (m?.deliberation === 'habitual' ? 2 : m?.deliberation === 'situational' ? 1 : 0);
   const playerCluster = new Set<Id>(index.playerId ? index.mindClusterOf(index.playerId) : []);
+
+  // Precompute non-neutral player relations for ranking priority
+  const relatedToPlayer = new Set<Id>();
+  if (index.playerId && typeof index.relationsOf === 'function') {
+    try {
+      for (const { other, rel } of index.relationsOf(index.playerId) || []) {
+        if (!other || rel?.ended) continue;
+        const bond = String(rel?.bond || '').trim();
+        const hasBond = Boolean(bond && !NEUTRAL_MIND_BOND_RE.test(bond));
+        const hasView = (rel?.views || []).some((v) => Boolean(v?.sees?.trim()));
+        if (!hasBond && !hasView) continue;
+        relatedToPlayer.add(other);
+        relatedToPlayer.add(normId(other));
+        for (const cm of index.mindClusterOf(other)) relatedToPlayer.add(cm);
+      }
+    } catch { /* ignore */ }
+  }
+
+  // Precompute visible historical appearance counts (O(occurrences))
+  const appearanceCount = new Map<Id, number>();
+  for (const occ of index.state.occurrences.values()) {
+    if (!occ) continue;
+    const seenInOcc = new Set<Id>();
+    for (const raw of [...(occ.actors || []), ...(occ.affected || [])]) {
+      if (!raw) continue;
+      const cid = normId(raw);
+      if (seenInOcc.has(cid)) continue;
+      seenInOcc.add(cid);
+      appearanceCount.set(cid, (appearanceCount.get(cid) || 0) + 1);
+    }
+  }
 
   const clusters = new Map<string, { members: Id[]; active: Id[] }>();
   for (const id of activeCandidates) {
@@ -241,50 +313,142 @@ export function selectMindPlanTargets(
     clusters.set(key, entry);
   }
 
-  const selected: { id: Id; mind: MindProfile; cluster: Id[]; authored: boolean; namedHit: boolean }[] = [];
+  const selected: {
+    id: Id;
+    name: string;
+    mind: MindProfile;
+    cluster: Id[];
+    activeHere: boolean;
+    authored: boolean;
+    namedHit: boolean;
+    hasPlayerRel: boolean;
+    appearances: number;
+  }[] = [];
+
   for (const { members, active } of clusters.values()) {
     const repScore = (id: Id) => {
-      const sc = inScene(id) ? 1 : 0;
-      const nm = named.has(id) ? 1 : 0;
+      const pr = hasExplicitPresent ? (isPresent(id) ? 1 : 0) : (inScene(id) ? 1 : 0);
+      const nm = isNamed(id) ? 1 : 0;
       const mr = delibRank(READ_PEOPLE(index, id).mind);
       const nonGeneric = isGenericOrAnonymousPerson(index, id) ? 0 : 4;
-      return (sc && nm ? 30 : sc ? 20 : nm ? 10 : 0) + mr + nonGeneric;
+      return (pr && nm ? 40 : pr ? 28 : nm ? 16 : inScene(id) ? 8 : 0) + mr + nonGeneric;
     };
-    const repId = [...active].sort((a, b) => repScore(b) - repScore(a) || a.localeCompare(b))[0];
+    const repId = [...active].sort(
+      (a, b) => repScore(b) - repScore(a) || index.entityName(a).localeCompare(index.entityName(b), 'zh-Hans-CN'),
+    )[0];
     if (!repId) continue;
     let mind = READ_PEOPLE(index, repId).mind;
     if (!mind) {
       const donors = members
         .map((m) => ({ m, mind: READ_PEOPLE(index, m).mind }))
         .filter((x): x is { m: Id; mind: MindProfile } => !!x.mind)
-        .sort((a, b) => delibRank(b.mind) - delibRank(a.mind) || a.m.localeCompare(b.m));
+        .sort((a, b) => delibRank(b.mind) - delibRank(a.mind) || index.entityName(a.m).localeCompare(index.entityName(b.m), 'zh-Hans-CN'));
       mind = donors[0]?.mind;
     }
+    const presentHit = hasExplicitPresent && (active.some(isPresent) || members.some(isPresent));
+    const namedHit = active.some(isNamed) || members.some(isNamed);
+    const sceneHit = active.some(inScene);
+    const activeHere = hasExplicitPresent ? (presentHit || namedHit) : (sceneHit || namedHit);
+
     let authored = true;
     if (mind) {
       if (mind.deliberation === 'rarely') continue;
     } else {
-      // M28.12: free-exploration & runtime named cast fallback (filter generic mobs & anonymous entities)
+      // M28.12 / M28.12b: free-exploration & runtime named cast fallback
+      // Strictly exclude generic/bracketed mobs, anonymous entities, and offscreen background figures not in presentIds/named.
       if (isGenericOrAnonymousPerson(index, repId)) continue;
-      if (!inScene(repId) && !active.some((id) => named.has(id))) continue;
+      if (!activeHere) continue;
       mind = { ...FALLBACK_NAMED_MIND };
       authored = false;
     }
-    const namedHit = active.some((id) => named.has(id));
-    selected.push({ id: repId, mind, cluster: members, authored, namedHit });
+    const hasPlayerRel = members.some((m) => relatedToPlayer.has(m) || relatedToPlayer.has(normId(m)));
+    let appearances = 0;
+    const counted = new Set<Id>();
+    for (const m of members) {
+      const cm = normId(m);
+      if (counted.has(cm)) continue;
+      counted.add(cm);
+      appearances += appearanceCount.get(cm) || 0;
+    }
+    selected.push({
+      id: repId,
+      name: index.entityName(repId),
+      mind,
+      cluster: members,
+      activeHere,
+      authored,
+      namedHit,
+      hasPlayerRel,
+      appearances,
+    });
   }
-
-  const priorityTier = (x: { authored: boolean; namedHit: boolean }) =>
-    (x.authored ? 2 : 0) + (x.namedHit ? 1 : 0);
 
   return selected
     .sort((a, b) =>
-      priorityTier(b) - priorityTier(a)
+      Number(b.activeHere) - Number(a.activeHere)
+      || Number(b.authored) - Number(a.authored)
+      || Number(b.namedHit) - Number(a.namedHit)
+      || Number(b.hasPlayerRel) - Number(a.hasPlayerRel)
+      || (b.appearances - a.appearances)
       || Number(b.mind.deliberation === 'habitual') - Number(a.mind.deliberation === 'habitual')
-      || a.id.localeCompare(b.id),
+      || a.name.localeCompare(b.name, 'zh-Hans-CN'),
     )
     .slice(0, MIND_PLAN_MAX)
     .map(({ id, mind, cluster }) => ({ id, mind, cluster }));
+}
+
+/** Tolerantly resolve a model-returned mind plan `id` against `plannedIds` (exact id -> canonical/cluster id ->
+ *  bracketed id -> unique entityName/alias match), preventing valid thoughts from being silently dropped when
+ *  a model writes a character's name or alias instead of the raw hex ID. */
+export function resolvePlannedMindId(
+  rawId: string,
+  plannedIds: readonly Id[],
+  index: WorldIndex,
+): Id | null {
+  const trimmed = String(rawId || '').trim();
+  if (!trimmed || !plannedIds.length) return null;
+  if (plannedIds.includes(trimmed)) return trimmed;
+
+  // Handle "Name [id]" format models occasionally echo from prompt context
+  const bracketId = /\[([^\]]+)\]\s*$/.exec(trimmed)?.[1]?.trim();
+  if (bracketId && plannedIds.includes(bracketId)) return bracketId;
+
+  const normOf = (x: Id) => {
+    try { return playerIdentityId(index, canonicalEntityId(index, x)); } catch { return x; }
+  };
+  const canon = normOf(bracketId || trimmed);
+  for (const pid of plannedIds) {
+    if (normOf(pid) === canon) return pid;
+    const cluster = index.mindClusterOf(pid);
+    if (cluster.includes(trimmed) || cluster.includes(canon) || (bracketId && cluster.includes(bracketId))) {
+      return pid;
+    }
+  }
+
+  // Match by entityName or pack/runtime alias (case-insensitive, stripped of trailing bracket hints)
+  const needle = stripTrailingBracketModifiers(trimmed.replace(/\s*\[[^\]]+\]\s*$/, '')).toLowerCase();
+  if (!needle) return null;
+  const nameMatches: Id[] = [];
+  for (const pid of plannedIds) {
+    const names = new Set<string>();
+    const addLabel = (s: unknown) => {
+      if (typeof s !== 'string') return;
+      const t = s.trim().toLowerCase();
+      if (t) names.add(t);
+      const stripped = stripTrailingBracketModifiers(s).toLowerCase();
+      if (stripped) names.add(stripped);
+    };
+    addLabel(index.entityName(pid));
+    for (const cm of index.mindClusterOf(pid)) {
+      addLabel(index.entityName(cm));
+      const pe = index.pack.entities.get(cm);
+      if (pe) { addLabel(pe.name); for (const a of pe.aliases || []) addLabel(a); }
+      const re = index.state.runtimeEntities.get(cm);
+      if (re) { addLabel(re.name); for (const a of re.aliases || []) addLabel(a); }
+    }
+    if (names.has(needle)) nameMatches.push(pid);
+  }
+  return nameMatches.length === 1 ? nameMatches[0] : null;
 }
 
 export interface GearUpdateItem {
@@ -2408,11 +2572,11 @@ export class CanonEngine {
     });
   }
 
-  private async planMinds(index: WorldIndex, retrieval: Retrieval, context: () => string, userEntry: SourceEntry, prevGm: SourceEntry | null, playerName: string, involved: Id[], signal: AbortSignal, operationId: string, offscreenAgendas?: readonly PersonalAgenda[]): Promise<string> {
+  private async planMinds(index: WorldIndex, retrieval: Retrieval, context: () => string, userEntry: SourceEntry, prevGm: SourceEntry | null, playerName: string, involved: Id[], signal: AbortSignal, operationId: string, offscreenAgendas?: readonly PersonalAgenda[], presentIds?: ReadonlySet<Id>): Promise<string> {
     this.pendingTurnMindPlans = null;
     const userText = this.ooc(userEntry.text).story;
     const named = new Set([...index.scanEntities(userText).map((m) => m.id), ...involved]);
-    const people = selectMindPlanTargets(index, retrieval, named);
+    const people = selectMindPlanTargets(index, retrieval, named, presentIds);
     if (!people.length) return '';
     const allLinks = index.identityLinksNow();
     const inScene = (id: Id) => !!retrieval.entities.get(id)?.has('scene');
@@ -2473,8 +2637,13 @@ export class CanonEngine {
       }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 6000 }), this.settings.taskTimeoutMs * 2, signal);
       const plannedIds = people.map((p) => p.id);
       const mindMap = new Map<Id, TurnMindPlanNote>();
+      const normalizedMinds: MindOut['minds'] = [];
+      const seenResolved = new Set<Id>();
       for (const m of out.minds || []) {
-        if (!plannedIds.includes(m.id)) continue;
+        const resolvedId = resolvePlannedMindId(m.id, plannedIds, index);
+        if (!resolvedId || seenResolved.has(resolvedId)) continue;
+        seenResolved.add(resolvedId);
+        normalizedMinds.push({ ...m, id: resolvedId });
         const hiddenThoughts = (m.reads || [])
           .filter((x) => x.surface === 'keep' && x.what?.trim())
           .map((x) => x.what.trim());
@@ -2482,7 +2651,7 @@ export class CanonEngine {
           .filter((x) => (x.surface === 'show' || x.surface === 'say') && x.what?.trim())
           .map((x) => x.what.trim());
         const note: TurnMindPlanNote = {
-          entityId: m.id,
+          entityId: resolvedId,
           wants: (m.wants || '').trim(),
           move: (m.move || '').trim(),
           ...(m.next?.trim() ? { next: m.next.trim() } : {}),
@@ -2490,11 +2659,11 @@ export class CanonEngine {
           shownCues,
         };
         if (note.wants || note.move || note.hiddenThoughts.length || note.shownCues.length) {
-          mindMap.set(m.id, note);
+          mindMap.set(resolvedId, note);
         }
       }
       this.pendingTurnMindPlans = mindMap.size ? mindMap : null;
-      return mindsSection(index, plannedIds, out);
+      return mindsSection(index, plannedIds, { minds: normalizedMinds });
     } catch (e) {
       if (e instanceof EngineError && e.kind === 'cancelled') throw e;
       this.rejects.push(`mind: no character plans this turn (${(e as Error).message.slice(0, 160)})`);
@@ -4499,7 +4668,15 @@ export class CanonEngine {
                 ...(plan?.excerpts?.size ? { historyPlan: { ...plan, report: () => {} } } : {}),
               }).text
             : packet.text;
-          const minds = await this.planMinds(rIndex, retrieval, mindText, userEntry!, prevGm, prof?.profile.personaName || '', involved, abort.signal, operationId, lwAllowed ? turnLwReduced.agendas : undefined);
+          const mindPresentIds = new Set<Id>(
+            [
+              ...(prevGmInterp?.present || []),
+              ...(prevGmInterp?.indirectPresent || []).map((x) => x.id),
+            ]
+              .map((id) => playerIdentityId(rIndex, canonicalEntityId(rIndex, id)))
+              .filter(Boolean),
+          );
+          const minds = await this.planMinds(rIndex, retrieval, mindText, userEntry!, prevGm, prof?.profile.personaName || '', involved, abort.signal, operationId, lwAllowed ? turnLwReduced.agendas : undefined, mindPresentIds.size ? mindPresentIds : undefined);
           this.checkFences(fences, excludeLast);
           if (minds) { packetArgs.minds = minds; packet = buildPacket(packetArgs); }
         }

@@ -646,7 +646,7 @@ function mindSection(index: WorldIndex, retrieval: Retrieval): string {
 }
 
 /** At most this many people get their moves planned in one turn (角色盘算). */
-export const MIND_PLAN_MAX = 3;
+export const MIND_PLAN_MAX = 6;
 export interface MindOut { minds: { id: string; reads: { what: string; basis?: string; sure?: 'low' | 'mid' | 'high'; surface: 'say' | 'show' | 'keep'; purpose?: string }[]; wants: string; move: string; next?: string }[] }
 const SURFACE: Record<'say' | 'show' | 'keep', string> = { say: 'says', show: 'shows', keep: 'keeps to themselves' };
 // User: in stories a character shows what they think or says it so the reader can follow — never saying anything is

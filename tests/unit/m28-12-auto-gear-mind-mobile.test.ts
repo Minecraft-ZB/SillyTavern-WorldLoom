@@ -10,9 +10,11 @@ import {
 import {
   buildGearFactDeltas,
   isGenericOrAnonymousPerson,
+  resolvePlannedMindId,
   selectMindPlanTargets,
   type CurrentGearSnapshot,
 } from '../../src/core/runtime/engine';
+import { MIND_PLAN_MAX } from '../../src/core/runtime/context';
 import { replay } from '../../src/core/runtime/replay';
 import { PROMPTS } from '../../src/core/runtime/prompts';
 import {
@@ -21,6 +23,7 @@ import {
   buildTaskSubmitTool,
   buildTaskToolOverrides,
   extractProviderErrorMessage,
+  isObjectObjectCorrupted,
   isToolParamUnsupportedError,
   isToolSubmitTask,
   profileSupportsNativeTools,
@@ -89,13 +92,18 @@ describe('M28.12 task-tool-channel.ts multi-protocol unpacking & security bounda
     expect(gearTool.type).toBe('function');
     expect(gearTool.function.name).toBe(TOOL_SUBMIT_NAMES.gear);
     expect(gearTool.function.name).toBe('submit_gear_updates');
-    expect((gearTool.function.parameters as any).required).toEqual(['updates']);
+    // M28.12b: strictly single string `content` parameter for SPreset / proxy compatibility
+    expect(Object.keys((gearTool.function.parameters as any).properties)).toEqual(['content']);
+    expect((gearTool.function.parameters as any).properties.content.type).toBe('string');
+    expect((gearTool.function.parameters as any).required).toEqual(['content']);
 
     const mindTool = buildTaskSubmitTool('mind');
     expect(mindTool.type).toBe('function');
     expect(mindTool.function.name).toBe(TOOL_SUBMIT_NAMES.mind);
     expect(mindTool.function.name).toBe('submit_mind_plans');
-    expect((mindTool.function.parameters as any).required).toEqual(['minds']);
+    expect(Object.keys((mindTool.function.parameters as any).properties)).toEqual(['content']);
+    expect((mindTool.function.parameters as any).properties.content.type).toBe('string');
+    expect((mindTool.function.parameters as any).required).toEqual(['content']);
 
     const overrides = buildTaskToolOverrides('gear', { temperature: 0.2, extraBody: 'reasoning_effort: off' });
     expect((overrides.tools as any[]).length).toBe(1);
@@ -106,9 +114,76 @@ describe('M28.12 task-tool-channel.ts multi-protocol unpacking & security bounda
 
     const guided = applyTaskToolGuidance('gear', makeTaskMsgs('gear'));
     expect(guided[0].content).toContain('submit_gear_updates');
+    expect(guided[0].content).toContain('"content"');
     // Idempotent: second application does not duplicate marker
     const guidedTwice = applyTaskToolGuidance('gear', guided);
     expect(guidedTwice[0].content).toBe(guided[0].content);
+  });
+
+  it('supports single-field { content: string } protocol and SPreset toolCallFormatter passthrough cleanly', () => {
+    const innerJson = JSON.stringify({
+      updates: [{ entity_id: 'player', outfit: '深灰防雨风衣', equipment: ['战术短刀'], carried: ['通行证'] }],
+    });
+
+    // 1. Direct single-field `{ content: "<json string>" }` in OpenAI tool_calls
+    const singleFieldTool = {
+      choices: [{
+        message: {
+          content: '',
+          tool_calls: [{
+            id: 'call_sf_1',
+            type: 'function',
+            function: {
+              name: 'submit_gear_updates',
+              arguments: JSON.stringify({ content: innerJson }),
+            },
+          }],
+        },
+      }],
+    };
+    const rSingle = unpackTaskToolResponse(singleFieldTool, 'gear');
+    expect(rSingle.source).toBe('openai_tool_calls');
+    expect(JSON.parse(rSingle.text).updates[0].outfit).toBe('深灰防雨风衣');
+
+    // 2. Simulate SPreset OutputPreprocessing.toolCallFormatter consuming tool_calls:
+    //    `if (typeof args.content === 'string' && Object.keys(args).length === 1) return args.content;`
+    const simulateSPresetFormatter = (toolCallArgsJson: string) => {
+      const args = JSON.parse(toolCallArgsJson);
+      if (typeof args.content === 'string' && Object.keys(args).length === 1) {
+        return { choices: [{ message: { content: args.content } }] };
+      }
+      return {
+        choices: [{
+          message: {
+            content: Object.values(args).map((v) => String(v)).join(','),
+          },
+        }],
+      };
+    };
+    const afterSPreset = simulateSPresetFormatter(JSON.stringify({ content: innerJson }));
+    const rSPreset = unpackTaskToolResponse(afterSPreset, 'gear');
+    expect(rSPreset.source).toBe('plain_text');
+    expect(isObjectObjectCorrupted(rSPreset.text)).toBe(false);
+    expect(JSON.parse(rSPreset.text).updates[0].equipment).toEqual(['战术短刀']);
+
+    // 3. Verify fenced JSON inside `content` is unwrapped cleanly too
+    const fencedTool = {
+      content: [{
+        type: 'tool_use',
+        id: 'tu_sf',
+        name: 'submit_mind_plans',
+        input: {
+          content: '```json\n{"minds":[{"id":"npc_1","reads":[{"what":"观察细节","surface":"keep"}],"wants":"试探","move":"保持沉默"}]}\n```',
+        },
+      }],
+    };
+    const rFenced = unpackTaskToolResponse(fencedTool, 'mind');
+    expect(rFenced.source).toBe('anthropic_tool_use');
+    expect(JSON.parse(rFenced.text).minds[0].wants).toBe('试探');
+
+    // 4. Verify [object Object] corruption detector
+    expect(isObjectObjectCorrupted('[object Object],[object Object]')).toBe(true);
+    expect(isObjectObjectCorrupted('{"updates":[]}')).toBe(false);
   });
 
   it('unpacks OpenAI tool_calls, Anthropic tool_use, Gemini functionCall, <tool_call> tag, and plain JSON fallback in priority order', () => {
@@ -382,6 +457,37 @@ describe('M28.12 StModel gear/mind routing, gear preset group isolation, downgra
     expect(sent.map((x) => x.id)).toEqual(['refuse-prof', 'backup-prof']);
     expect(sent[1].extra).toBe('disable_thinking: true');
   });
+
+  it('auto-falls back to sendPlainProfile when third-party toolCallFormatter pollutes response with [object Object]', async () => {
+    const sent: Array<{ id: string; hasTools: boolean; extractData: boolean }> = [];
+    (globalThis as any).SillyTavern = {
+      getContext: () => ({
+        ConnectionManagerRequestService: {
+          getProfile: (id: string) => ({ id, name: id, mode: 'cc' }),
+          sendRequest: async (id: string, _msgs: any[], _budget: number, opts: any, overrides: any) => {
+            const hasTools = Array.isArray(overrides?.tools) && overrides.tools.length > 0;
+            sent.push({ id, hasTools, extractData: Boolean(opts?.extractData) });
+            if (hasTools) {
+              // Simulated broken third-party proxy / SPreset mangling tool output into "[object Object]"
+              return { choices: [{ message: { content: '[object Object],[object Object],[object Object]' } }] };
+            }
+            return { content: '{"updates":[{"entity_id":"player","outfit":"纯JSON兜底恢复成功"}]}' };
+          },
+        },
+      }),
+    };
+
+    const model = new StModel();
+    model.taskProfileId = () => 'corrupt-proxy-prof';
+    model.taskToolSubmit = () => true;
+
+    const out = await model.runTask('gear', makeTaskMsgs('gear'), { maxTokens: 1000 });
+    expect(JSON.parse(out).updates[0].outfit).toBe('纯JSON兜底恢复成功');
+    expect(sent).toEqual([
+      { id: 'corrupt-proxy-prof', hasTools: true, extractData: false },
+      { id: 'corrupt-proxy-prof', hasTools: false, extractData: true },
+    ]);
+  });
 });
 
 // ============================================================================
@@ -644,7 +750,8 @@ describe('M28.12 selectMindPlanTargets() free-exploration & runtime fallback wit
       'anon_poster_1', 'rt_anon_occ',
     ];
     const targets = selectMindPlanTargets(index, emptyRetrieval(allInScene), new Set(['rt_chen', 'rt_mob_1']));
-    expect(targets.map((t) => t.id)).toEqual(['rt_chen', 'rt_exusiai', 'rt_nearl']);
+    // Named character first, then remaining tie-broken by readable zh-Hans-CN entityName (never random hex IDs)
+    expect(targets.map((t) => t.id)).toEqual(['rt_chen', 'rt_nearl', 'rt_exusiai']);
     for (const t of targets) {
       expect(t.mind.deliberation).toBe('situational');
       expect(t.mind.sharpness).toBe('sharp');
@@ -666,13 +773,14 @@ describe('M28.12 selectMindPlanTargets() free-exploration & runtime fallback wit
     const state = reduce(loaded, []);
     const index = new WorldIndex(loaded, state);
 
-    // 1. Authored+named and authored+inScene beat fallback+named, capped at MIND_PLAN_MAX=3
+    // 1. Authored+named > authored+inScene > fallback+named > fallback+inScene (MIND_PLAN_MAX is now 6)
+    expect(MIND_PLAN_MAX).toBe(6);
     const t1 = selectMindPlanTargets(
       index,
       emptyRetrieval(['auth_named', 'auth_scene', 'auth_rarely', 'fb_named', 'fb_scene']),
       new Set(['auth_named', 'fb_named', 'auth_rarely']),
     );
-    expect(t1.map((t) => t.id)).toEqual(['auth_named', 'auth_scene', 'fb_named']);
+    expect(t1.map((t) => t.id)).toEqual(['auth_named', 'auth_scene', 'fb_named', 'fb_scene']);
 
     // 2. Explicit aspects.mind overrides generic-mob name filter (守卫甲 is kept because aspects.mind is authored)
     const t2 = selectMindPlanTargets(
@@ -681,6 +789,188 @@ describe('M28.12 selectMindPlanTargets() free-exploration & runtime fallback wit
       new Set(['auth_mob_override']),
     );
     expect(t2.map((t) => t.id)).toEqual(['auth_mob_override']);
+  });
+
+  it('M28.12b: strips trailing bracket modifiers for mob filtering, selects all 6 present core characters over offscreen background NPCs & random hex IDs, and tolerantly resolves name/alias IDs', async () => {
+    const freePack: CanonPack = JSON.parse(chatOnlyWorld());
+    const loaded = load(freePack);
+    const seedRec: LedgerRecord = {
+      recordId: 'rec_m2812b_seed',
+      sequence: 1,
+      branchId: 'b1',
+      commitId: 'c1',
+      kind: 'persona_seed',
+      storyTime: { lo: 480, hi: 480, precision: 'minute' },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: 'public', knower_ids: [] },
+      summary: 'M28.12b ensemble scene',
+      evidenceKind: 'direct',
+      runtimeEntities: [
+        { id: 'rt.player.doc.999', name: '博士', aliases: [], kind: 'person', description: '指挥官' },
+        // Deliberately assign lexicographically LATE random hex IDs to core cast and EARLY IDs to mobs/offscreen
+        { id: 'rt_ffff_amiya', name: '阿米娅', aliases: ['小兔子'], kind: 'person', description: '罗德岛公开领袖' },
+        { id: 'rt_eeee_frostnova', name: '霜星', aliases: ['叶莲娜'], kind: 'person', description: '雪怪小队领袖' },
+        { id: 'rt_dddd_exusiai', name: '能天使', aliases: ['苹果派'], kind: 'person', description: '企鹅物流信使' },
+        { id: 'rt_cccc_texas', name: '德克萨斯', aliases: [], kind: 'person', description: '企鹅物流驾驶员' },
+        { id: 'rt_bbbb_nearl', name: '临光（耀骑士）', aliases: ['耀骑士'], kind: 'person', description: '前卡西米尔骑士' },
+        { id: 'rt_aaaa_ace', name: 'Ace', aliases: [], kind: 'person', description: '精英干员' },
+        // Offscreen background figure pulled into retrieval.entities as 'scene' (NOT in presentIds, NOT named)
+        { id: 'rt_0001_wei', name: '魏彦吾', aliases: [], kind: 'person', description: '龙门总督，未在现场' },
+        // Bracketed generic mobs with early hex IDs
+        { id: 'rt_0002_cop', name: '近卫局警员（持夹板）', aliases: [], kind: 'person', description: '现场记录的警员' },
+        { id: 'rt_0003_mob', name: '整合运动暴徒(重装)', aliases: [], kind: 'person', description: '重装暴徒' },
+        { id: 'rt_0004_guard', name: '武装守卫【值班】[重伤]', aliases: [], kind: 'person', description: '值班守卫' },
+        { id: 'rt_0005_en_mob', name: 'Patrol Guard (armed)', aliases: [], kind: 'person', description: 'armed guard' },
+      ],
+      relations: [
+        {
+          people: ['rt.player.doc.999', 'rt_ffff_amiya'],
+          bond: '并肩作战的信赖伙伴',
+          views: [{ who: 'rt_ffff_amiya', sees: '十分关心博士的安危' }],
+          quote: '博士，请多保重。',
+          source: 'play',
+        },
+        {
+          people: ['rt.player.doc.999', 'rt_eeee_frostnova'],
+          bond: '惺惺相惜的宿敌与盟友',
+          views: [{ who: 'rt_eeee_frostnova', sees: '暗中审视博士的抉择' }],
+          quote: '你的选择决定明天。',
+          source: 'play',
+        },
+      ],
+      occurrences: [
+        {
+          occurrenceId: 'occ_1',
+          title: '切尔诺伯格撤离',
+          account: '阿米娅、临光与能天使协同撤离',
+          outcome: [],
+          refPhrases: [],
+          time: { lo: 470, hi: 470, precision: 'minute' },
+          origin: 'gm',
+          actors: ['rt_ffff_amiya', 'rt_bbbb_nearl', 'rt_dddd_exusiai'],
+          affected: [],
+          locations: [],
+          causes: [],
+          visibility: { mode: 'public', knower_ids: [] },
+        },
+        {
+          occurrenceId: 'occ_2',
+          title: '龙门街头护送',
+          account: '阿米娅与能天使再次同行',
+          outcome: [],
+          refPhrases: [],
+          time: { lo: 475, hi: 475, precision: 'minute' },
+          origin: 'gm',
+          actors: ['rt_ffff_amiya', 'rt_dddd_exusiai'],
+          affected: [],
+          locations: [],
+          causes: [],
+          visibility: { mode: 'public', knower_ids: [] },
+        },
+      ],
+    };
+    const state = reduce(loaded, [seedRec]);
+    const index = new WorldIndex(loaded, state);
+
+    // 1. Bracketed mobs MUST be filtered; bracketed named characters MUST be kept
+    expect(isGenericOrAnonymousPerson(index, 'rt_0002_cop')).toBe(true);
+    expect(isGenericOrAnonymousPerson(index, 'rt_0003_mob')).toBe(true);
+    expect(isGenericOrAnonymousPerson(index, 'rt_0004_guard')).toBe(true);
+    expect(isGenericOrAnonymousPerson(index, 'rt_0005_en_mob')).toBe(true);
+    expect(isGenericOrAnonymousPerson(index, 'rt_bbbb_nearl')).toBe(false);
+    expect(isGenericOrAnonymousPerson(index, 'rt_ffff_amiya')).toBe(false);
+
+    // 2. All 6 physically present core characters are selected; offscreen 魏彦吾 and bracketed mobs are excluded!
+    const presentIds = new Set([
+      'rt_ffff_amiya',
+      'rt_eeee_frostnova',
+      'rt_dddd_exusiai',
+      'rt_cccc_texas',
+      'rt_bbbb_nearl',
+      'rt_aaaa_ace',
+      'rt_0002_cop', // even if physically present, generic mob is filtered out
+    ]);
+    const retrieval = emptyRetrieval([
+      'rt.player.doc.999',
+      'rt_0001_wei', // offscreen background entity pulled into retrieval as 'scene'
+      'rt_0002_cop',
+      'rt_0003_mob',
+      'rt_ffff_amiya',
+      'rt_eeee_frostnova',
+      'rt_dddd_exusiai',
+      'rt_cccc_texas',
+      'rt_bbbb_nearl',
+      'rt_aaaa_ace',
+    ]);
+    const targets = selectMindPlanTargets(index, retrieval, new Set(), presentIds);
+    expect(targets).toHaveLength(6);
+    const targetIds = targets.map((t) => t.id);
+    // All 6 core present characters included, zero mobs, zero offscreen 魏彦吾
+    expect(new Set(targetIds)).toEqual(new Set([
+      'rt_ffff_amiya',
+      'rt_eeee_frostnova',
+      'rt_dddd_exusiai',
+      'rt_cccc_texas',
+      'rt_bbbb_nearl',
+      'rt_aaaa_ace',
+    ]));
+    expect(targetIds).not.toContain('rt_0001_wei');
+    expect(targetIds).not.toContain('rt_0002_cop');
+    // Player-related characters (阿米娅 with 2 appearances, 霜星 with 0) rank ahead of unrelated characters,
+    // and among unrelated characters higher appearances (能天使 2 > 临光 1 > Ace/德克萨斯 0) win over random hex IDs!
+    expect(targetIds[0]).toBe('rt_ffff_amiya');
+    expect(targetIds[1]).toBe('rt_eeee_frostnova');
+    expect(targetIds[2]).toBe('rt_dddd_exusiai');
+    expect(targetIds[3]).toBe('rt_bbbb_nearl');
+
+    // 3. Tolerant ID resolution inside planMinds: matches exact ID, entity name, alias, and "Name [id]" format
+    expect(resolvePlannedMindId('rt_ffff_amiya', targetIds, index)).toBe('rt_ffff_amiya');
+    expect(resolvePlannedMindId('阿米娅', targetIds, index)).toBe('rt_ffff_amiya');
+    expect(resolvePlannedMindId('叶莲娜', targetIds, index)).toBe('rt_eeee_frostnova');
+    expect(resolvePlannedMindId('耀骑士', targetIds, index)).toBe('rt_bbbb_nearl');
+    expect(resolvePlannedMindId('临光', targetIds, index)).toBe('rt_bbbb_nearl');
+    expect(resolvePlannedMindId('能天使 [rt_dddd_exusiai]', targetIds, index)).toBe('rt_dddd_exusiai');
+    expect(resolvePlannedMindId('魏彦吾', targetIds, index)).toBeNull();
+
+    // 4. End-to-end engine turn verifies planMinds accepts character name in `out.minds[].id` without silently dropping it
+    const x = makeEngine();
+    await x.engine.bind(chatOnlyWorld(), { startTick: tick(0, 8, 0), mode: 'new' });
+    await x.engine.reconcile('init');
+    // Inject a runtime named character via turn 1 evaluate, then verify turn 2 planMinds matches by name
+    x.model.on('evaluate', null, {
+      new_entities: [{ ref: 'n1', name: '能天使', kind: 'person', description: '企鹅物流信使', quote: '能天使' }],
+      present: ['n1'],
+      scene_entities: ['n1'],
+    }, true);
+    x.host.addUser('我看见能天使从屋顶翻下来。');
+    x.model.draft('能天使朝你挥了挥手，笑着打招呼。[P1]');
+    expect(await x.engine.runOperation('normal'), x.engine.status.message).toBe(true);
+
+    const exusiaiId = [...x.engine.current!.replay.state.runtimeEntities.values()].find((e) => e.name === '能天使')!.id;
+    expect(exusiaiId).toBeTruthy();
+
+    // Turn 2: model returns Chinese name "能天使" instead of hex ID `exusiaiId` in mind output!
+    x.model.on('mind', null, {
+      minds: [{
+        id: '能天使',
+        reads: [{ what: '注意到屋顶动静不对劲', surface: 'keep' }],
+        wants: '护送玩家离开危险街区',
+        move: '先开玩笑稳住气氛再指路',
+      }],
+    });
+    x.host.addUser('能天使，这边有情况吗？');
+    x.model.draft('能天使吹了声口哨，顺手把枪背好。[P2]');
+    expect(await x.engine.runOperation('normal'), x.engine.status.message).toBe(true);
+
+    const savedNote = x.engine.mindPlanFor(exusiaiId);
+    expect(savedNote).toBeTruthy();
+    expect(savedNote!.wants).toBe('护送玩家离开危险街区');
+    expect(savedNote!.hiddenThoughts).toEqual(['注意到屋顶动静不对劲']);
+    const draftCtx = String(x.model.tasks('draft').at(-1)!.input.engineContext);
+    expect(draftCtx).toContain('CHARACTER PLANS');
+    expect(draftCtx).toContain('护送玩家离开危险街区');
   });
 });
 
