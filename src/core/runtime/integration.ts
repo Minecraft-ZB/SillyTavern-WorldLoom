@@ -11,7 +11,7 @@ import type { LoadedPack } from '../domain/pack';
 import type { ContactEntry, EngagementEntry, RelationEntry, TieEntry, WorldState } from '../domain/reducer';
 import { pairKey } from '../domain/pack';
 import { cleanViews } from '../domain/address';
-import { evalCondition, factAt, triLabel } from '../domain/reducer';
+import { evalCondition, factAt, resolveSchedulesAt, triLabel } from '../domain/reducer';
 import { agoLabel, formatTick, toTick } from '../domain/time';
 import { foldQuoteText, hashObject, newId, sha256, uniq } from '../domain/util';
 import { PLAYER_PREFIX, WorldIndex } from '../domain/world-query';
@@ -1687,9 +1687,49 @@ export function selectOpportunity(cache: IntegrationCache | null, index: WorldIn
   return ok[0] || null;
 }
 
+/** Compact clock-settled schedule summary attached to the `integrate` task when non-empty (0 extra calls). */
+export function schedulesForIntegrate(
+  index: WorldIndex,
+  tick: number,
+  origin: { y: number; m: number; d: number } | null = null,
+): {
+  active: { actors: string[]; task: string; place: string | null; ends: string | null; after: string | null }[];
+  recently_ended: { actors: string[]; task: string; place: string | null; ended_at: string; after: string | null }[];
+  upcoming: { actors: string[]; task: string; place: string | null; starts: string; ends: string | null }[];
+} | null {
+  const res = resolveSchedulesAt(index.state, tick);
+  if (!res.active.length && !res.recentlyEnded.length && !res.upcoming.length) return null;
+  const actorNames = (ids: readonly Id[]) =>
+    ids.map((id) => (index.entityExists(id) ? `${index.entityName(id)} [${id}]` : id));
+  const placeName = (p: string | null) => (p ? (index.entityExists(p) ? index.entityName(p) : p) : null);
+  return {
+    active: res.active.map((s) => ({
+      actors: actorNames(s.actors),
+      task: s.task,
+      place: placeName(s.place),
+      ends: s.ends !== null ? formatTick(s.ends, origin) : null,
+      after: s.after,
+    })),
+    recently_ended: res.recentlyEnded.map((s) => ({
+      actors: actorNames(s.actors),
+      task: s.task,
+      place: placeName(s.place),
+      ended_at: formatTick(s.ends!, origin),
+      after: s.after,
+    })),
+    upcoming: res.upcoming.map((s) => ({
+      actors: actorNames(s.actors),
+      task: s.task,
+      place: placeName(s.place),
+      starts: formatTick(s.starts, origin),
+      ends: s.ends !== null ? formatTick(s.ends, origin) : null,
+    })),
+  };
+}
+
 /** What the analysis depends on: the profile, the player's decisions and contacts, the candidate events and their
- *  state, the 关注 list, a time jump, the player's lasting state, and actual history linking the player to the
- *  candidates' people. Ordinary turns with none of these changing reuse the cached result. */
+ *  state, the 关注 list, a time jump, the player's lasting state, actual history linking the player to the
+ *  candidates' people, and clock-settled schedule phases. Ordinary turns with none of these changing reuse the cached result. */
 export function integrationKey(index: WorldIndex, profile: PlayerProfile, candidates: Candidate[], focus: Id[], jumpTo: number | null, quiet = false): string {
   const people = new Set(candidates.flatMap((c) => c.event.entity_ids));
   const mine = new Set(playerIds(profile));
@@ -1697,12 +1737,20 @@ export function integrationKey(index: WorldIndex, profile: PlayerProfile, candid
     const all = [...o.actors, ...o.affected, ...o.locations];
     return all.some((x) => mine.has(x)) && (all.some((x) => people.has(x)) || o.packEventId);
   }).map((o) => o.occurrenceId).sort();
+  const schTick = jumpTo ?? index.state.clock.lo;
+  const sch = resolveSchedulesAt(index.state, schTick);
+  const schSig = [
+    ...sch.active.map((s) => `${s.scheduleId}:active`),
+    ...sch.recentlyEnded.map((s) => `${s.scheduleId}:ended`),
+    ...sch.upcoming.map((s) => `${s.scheduleId}:upcoming`),
+  ].sort();
   return hashObject({
     v: 1, p: profile.personaHash, ids: [...mine], t: index.state.ties.map((x) => x.recordId), r: index.state.relations.filter((x) => x.people.some((q) => mine.has(q))).map((x) => x.recordId),
     c: candidates.map((c) => `${c.event.id}:${c.status}:${index.inProgressBeats(c.event.id).length}`),
     e: index.state.engagements.map((e) => e.recordId), k: index.state.contacts.map((c) => c.recordId),
     f: [...focus].sort(), j: jumpTo ?? null, o: linkOccs, ...(quiet ? { q: Math.floor(index.state.clock.lo / 1440) } : {}),
     s: playerIds(profile).map((id) => factAt(index.state, id, 'exists', { tick: Number.MAX_SAFE_INTEGER }).value ?? null),
+    ...(schSig.length ? { sch: schSig } : {}),
   });
 }
 

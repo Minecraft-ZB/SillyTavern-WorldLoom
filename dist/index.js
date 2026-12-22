@@ -16256,7 +16256,7 @@ function validate92(data, { instancePath = "", parentData, parentDataProperty, r
 }
 validate92.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var evaluate = validate93;
-var schema137 = { "type": "object", "properties": { "decision": { "enum": ["retain", "repair", "conflict"] }, "scene_end": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "flashback": { "type": "boolean" }, "time_evidence": { "type": "array", "maxItems": 40, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "kind": { "enum": ["now", "elapsed", "mentioned"] }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false } }, "required": ["lo", "hi"], "additionalProperties": false }] }, "minutes": { "oneOf": [{ "type": "null" }, { "type": "number", "minimum": 0 }] } }, "required": ["quote", "kind"], "additionalProperties": false } }, "claim_checks": { "type": "array", "items": { "type": "object", "properties": { "claim_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "verdict": { "enum": ["consistent", "contradiction", "unsupported", "belief_ok", "new_detail", "not_applicable", "prior_timeline_memory"] }, "record_ids": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "note": { "type": "string" } }, "required": ["claim_id", "verdict"], "additionalProperties": false }, "maxItems": 400 }, "transitions": { "type": "array", "items": { "type": "object", "properties": { "op": { "enum": ["set", "unset", "add", "remove"] }, "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "occurrence_ref": { "type": ["string", "null"] }, "until": { "description": 'how long the new value holds: "lasting", {"minutes": n} or {"event": id} (read by code; a missing or unreadable one is asked again)' } }, "required": ["op", "entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "occurrences": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "title": { "type": "string" }, "account": { "type": "string" }, "actors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "locations": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "causes": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "quote": { "type": "string" }, "pack_event_id": { "type": ["string", "null"] }, "disposition": { "enum": ["occurred", "diverged", "ongoing", null] }, "ref_phrases": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "continues": { "type": ["string", "null"], "maxLength": 200 }, "backstory": { "type": "boolean" }, "visibility": { "oneOf": [{ "enum": ["public", "restricted", "secret"] }, { "type": "null" }] }, "knowers": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "channel": { "oneOf": [{ "enum": ["in_person", "direct_message", "group_channel", "public_media"] }, { "type": "null" }] }, "channel_note": { "type": ["string", "null"], "maxLength": 48 }, "anonymous": { "type": ["boolean", "null"] }, "unverified": { "type": ["boolean", "null"] }, "origin": { "enum": ["player", "gm", "intervention"] } }, "required": ["ref", "title", "account", "actors", "quote"], "additionalProperties": false }, "maxItems": 200 }, "state_claims": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["entity_id", "predicate", "value", "quote"], "additionalProperties": false }, "maxItems": 200 }, "player_actions": { "type": "array", "items": { "type": "object", "properties": { "quote": { "type": "string" }, "authorized_by_quote": { "type": ["string", "null"] }, "category": { "type": ["string", "null"], "enum": ["dialogue", "reactions", "actions", "trivial", "movement", "items", "skills", "combat", "decisions", "secrets", "intervention", null] } }, "required": ["quote", "authorized_by_quote"], "additionalProperties": false }, "maxItems": 200 }, "step_enactments": { "type": "array", "items": { "type": "object", "properties": { "step_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "occurrence_ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "quote": { "type": "string" } }, "required": ["step_id", "occurrence_ref", "quote"], "additionalProperties": false }, "maxItems": 200 }, "new_entities": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "name": { "type": "string" }, "kind": { "enum": ["person", "organization", "place", "object", "world", "other"] }, "description": { "type": "string" }, "quote": { "type": "string" }, "same_as": { "anyOf": [{ "type": "null" }, { "type": "string" }] } }, "required": ["ref", "name", "kind", "description", "quote"], "additionalProperties": false }, "maxItems": 200 }, "violations": { "type": "array", "items": { "type": "object", "properties": { "code": { "type": "string" }, "quote": { "type": "string" }, "detail": { "type": "string" }, "blocking": { "type": "boolean" } }, "required": ["code", "detail"], "additionalProperties": false }, "maxItems": 200 }, "hard_checks": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["fulfilled", "not_due", "missing", "contradicted"] }, "occurrence_ref": { "type": ["string", "null"] }, "quote": { "type": ["string", "null"] } }, "required": ["event_id", "status"], "additionalProperties": false }, "maxItems": 200 }, "scene_entities": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scene_frame": { "type": ["string", "null"], "maxLength": 200 }, "summary": { "type": "string" }, "contacts": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 600 }, "actors": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 }, "kind": { "enum": ["invitation", "request", "information", "probe", "hostile", "consequence", "encounter"] }, "scope_kind": { "enum": ["event", "arc", "faction", "contact", "storyline"] }, "scope_ref": { "type": "string", "maxLength": 200 }, "scope_label": { "type": "string", "maxLength": 300 }, "opportunity_id": { "type": ["string", "null"], "maxLength": 200 } }, "required": ["quote", "kind", "scope_kind", "scope_ref"], "additionalProperties": false } }, "relations": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "bond": { "type": "string", "maxLength": 400 }, "views": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "sees": { "type": "string", "maxLength": 400 } }, "required": ["who", "sees"], "additionalProperties": false } }, "address": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "by": { "type": "string", "maxLength": 200 }, "to": { "type": "string", "maxLength": 200 }, "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes", "dropped"] }, "when": { "type": "string", "maxLength": 200 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["by", "to", "term", "use", "quote"], "additionalProperties": false } }, "together": { "type": "string", "maxLength": 400 }, "ended": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["people", "bond", "quote"], "additionalProperties": false } }, "present": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 200 } }, "indirect_present": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 200 }, "mode": { "enum": ["comms", "shadow", "nearby"] } }, "required": ["id", "mode"], "additionalProperties": false } }, "player_knowers": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "level": { "enum": ["exists", "identity", "secrets"] }, "about": { "type": "string", "maxLength": 400 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["who", "level", "quote"], "additionalProperties": false } }, "scene_groups": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 20 }, "statuses": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 120 }, "text": { "type": "string", "maxLength": 120 }, "count": { "anyOf": [{ "type": "number" }, { "type": "null" }] }, "until": { "anyOf": [{ "const": "lasting" }, { "type": "object", "properties": { "minutes": { "type": "number" } }, "required": ["minutes"], "additionalProperties": false }, { "type": "object", "properties": { "event": { "type": "string" } }, "required": ["event"], "additionalProperties": false }, { "type": "null" }] }, "removed": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["who", "text", "quote"], "additionalProperties": false } }, "fight": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "starts": { "type": "boolean" }, "participants": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 120 } }, "resolved_unruled": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["starts", "resolved_unruled"], "additionalProperties": false }] }, "ruling_conflicts": { "type": "array", "maxItems": 10, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "why": { "type": "string", "maxLength": 300 } }, "required": ["quote", "why"], "additionalProperties": false } }, "grudges": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "target": { "type": ["string", "null"], "maxLength": 200 }, "why": { "type": "string" }, "quote": { "type": "string" }, "comes": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["who", "why", "quote"], "additionalProperties": false } }, "grudges_ended": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "quote": { "type": "string" } }, "required": ["who", "quote"], "additionalProperties": false } }, "player_places": { "type": "array", "maxItems": 6, "items": { "type": "string" } }, "attackers": { "type": "array", "maxItems": 12, "items": { "type": "string" } }, "identity_links": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "action": { "enum": ["reveal", "create"] }, "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "link_mode": { "oneOf": [{ "enum": ["same_body", "linked_mind"] }, { "type": "null" }] }, "secrecy": { "oneOf": [{ "enum": ["secret", "restricted", "public"] }, { "type": "null" }] }, "knowers": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 } }, "note": { "type": ["string", "null"], "maxLength": 200 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["action", "people", "quote"], "additionalProperties": false } } }, "required": ["decision", "scene_end", "claim_checks", "transitions", "occurrences", "state_claims", "player_actions", "violations", "hard_checks"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:evaluate", "title": "Canon Engine task output: evaluate" };
+var schema137 = { "type": "object", "properties": { "decision": { "enum": ["retain", "repair", "conflict"] }, "scene_end": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "flashback": { "type": "boolean" }, "time_evidence": { "type": "array", "maxItems": 40, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "kind": { "enum": ["now", "elapsed", "mentioned"] }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false } }, "required": ["lo", "hi"], "additionalProperties": false }] }, "minutes": { "oneOf": [{ "type": "null" }, { "type": "number", "minimum": 0 }] } }, "required": ["quote", "kind"], "additionalProperties": false } }, "claim_checks": { "type": "array", "items": { "type": "object", "properties": { "claim_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "verdict": { "enum": ["consistent", "contradiction", "unsupported", "belief_ok", "new_detail", "not_applicable", "prior_timeline_memory"] }, "record_ids": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "note": { "type": "string" } }, "required": ["claim_id", "verdict"], "additionalProperties": false }, "maxItems": 400 }, "transitions": { "type": "array", "items": { "type": "object", "properties": { "op": { "enum": ["set", "unset", "add", "remove"] }, "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "occurrence_ref": { "type": ["string", "null"] }, "until": { "description": 'how long the new value holds: "lasting", {"minutes": n} or {"event": id} (read by code; a missing or unreadable one is asked again)' } }, "required": ["op", "entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "occurrences": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "title": { "type": "string" }, "account": { "type": "string" }, "actors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "locations": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "causes": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "quote": { "type": "string" }, "pack_event_id": { "type": ["string", "null"] }, "disposition": { "enum": ["occurred", "diverged", "ongoing", null] }, "ref_phrases": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "continues": { "type": ["string", "null"], "maxLength": 200 }, "backstory": { "type": "boolean" }, "visibility": { "oneOf": [{ "enum": ["public", "restricted", "secret"] }, { "type": "null" }] }, "knowers": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "channel": { "oneOf": [{ "enum": ["in_person", "direct_message", "group_channel", "public_media"] }, { "type": "null" }] }, "channel_note": { "type": ["string", "null"], "maxLength": 48 }, "anonymous": { "type": ["boolean", "null"] }, "unverified": { "type": ["boolean", "null"] }, "origin": { "enum": ["player", "gm", "intervention"] } }, "required": ["ref", "title", "account", "actors", "quote"], "additionalProperties": false }, "maxItems": 200 }, "state_claims": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["entity_id", "predicate", "value", "quote"], "additionalProperties": false }, "maxItems": 200 }, "player_actions": { "type": "array", "items": { "type": "object", "properties": { "quote": { "type": "string" }, "authorized_by_quote": { "type": ["string", "null"] }, "category": { "type": ["string", "null"], "enum": ["dialogue", "reactions", "actions", "trivial", "movement", "items", "skills", "combat", "decisions", "secrets", "intervention", null] } }, "required": ["quote", "authorized_by_quote"], "additionalProperties": false }, "maxItems": 200 }, "step_enactments": { "type": "array", "items": { "type": "object", "properties": { "step_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "occurrence_ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "quote": { "type": "string" } }, "required": ["step_id", "occurrence_ref", "quote"], "additionalProperties": false }, "maxItems": 200 }, "new_entities": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "name": { "type": "string" }, "kind": { "enum": ["person", "organization", "place", "object", "world", "other"] }, "description": { "type": "string" }, "quote": { "type": "string" }, "same_as": { "anyOf": [{ "type": "null" }, { "type": "string" }] } }, "required": ["ref", "name", "kind", "description", "quote"], "additionalProperties": false }, "maxItems": 200 }, "violations": { "type": "array", "items": { "type": "object", "properties": { "code": { "type": "string" }, "quote": { "type": "string" }, "detail": { "type": "string" }, "blocking": { "type": "boolean" } }, "required": ["code", "detail"], "additionalProperties": false }, "maxItems": 200 }, "hard_checks": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["fulfilled", "not_due", "missing", "contradicted"] }, "occurrence_ref": { "type": ["string", "null"] }, "quote": { "type": ["string", "null"] } }, "required": ["event_id", "status"], "additionalProperties": false }, "maxItems": 200 }, "scene_entities": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scene_frame": { "type": ["string", "null"], "maxLength": 200 }, "summary": { "type": "string" }, "contacts": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 600 }, "actors": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 }, "kind": { "enum": ["invitation", "request", "information", "probe", "hostile", "consequence", "encounter"] }, "scope_kind": { "enum": ["event", "arc", "faction", "contact", "storyline"] }, "scope_ref": { "type": "string", "maxLength": 200 }, "scope_label": { "type": "string", "maxLength": 300 }, "opportunity_id": { "type": ["string", "null"], "maxLength": 200 } }, "required": ["quote", "kind", "scope_kind", "scope_ref"], "additionalProperties": false } }, "relations": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "bond": { "type": "string", "maxLength": 400 }, "views": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "sees": { "type": "string", "maxLength": 400 } }, "required": ["who", "sees"], "additionalProperties": false } }, "address": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "by": { "type": "string", "maxLength": 200 }, "to": { "type": "string", "maxLength": 200 }, "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes", "dropped"] }, "when": { "type": "string", "maxLength": 200 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["by", "to", "term", "use", "quote"], "additionalProperties": false } }, "together": { "type": "string", "maxLength": 400 }, "ended": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["people", "bond", "quote"], "additionalProperties": false } }, "present": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 200 } }, "indirect_present": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 200 }, "mode": { "enum": ["comms", "shadow", "nearby"] } }, "required": ["id", "mode"], "additionalProperties": false } }, "player_knowers": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "level": { "enum": ["exists", "identity", "secrets"] }, "about": { "type": "string", "maxLength": 400 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["who", "level", "quote"], "additionalProperties": false } }, "scene_groups": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 20 }, "statuses": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 120 }, "text": { "type": "string", "maxLength": 120 }, "count": { "anyOf": [{ "type": "number" }, { "type": "null" }] }, "until": { "anyOf": [{ "const": "lasting" }, { "type": "object", "properties": { "minutes": { "type": "number" } }, "required": ["minutes"], "additionalProperties": false }, { "type": "object", "properties": { "event": { "type": "string" } }, "required": ["event"], "additionalProperties": false }, { "type": "null" }] }, "removed": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["who", "text", "quote"], "additionalProperties": false } }, "fight": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "starts": { "type": "boolean" }, "participants": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 120 } }, "resolved_unruled": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["starts", "resolved_unruled"], "additionalProperties": false }] }, "ruling_conflicts": { "type": "array", "maxItems": 10, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "why": { "type": "string", "maxLength": 300 } }, "required": ["quote", "why"], "additionalProperties": false } }, "grudges": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "target": { "type": ["string", "null"], "maxLength": 200 }, "why": { "type": "string" }, "quote": { "type": "string" }, "comes": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["who", "why", "quote"], "additionalProperties": false } }, "grudges_ended": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "quote": { "type": "string" } }, "required": ["who", "quote"], "additionalProperties": false } }, "player_places": { "type": "array", "maxItems": 6, "items": { "type": "string" } }, "attackers": { "type": "array", "maxItems": 12, "items": { "type": "string" } }, "identity_links": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "action": { "enum": ["reveal", "create"] }, "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "link_mode": { "oneOf": [{ "enum": ["same_body", "linked_mind"] }, { "type": "null" }] }, "secrecy": { "oneOf": [{ "enum": ["secret", "restricted", "public"] }, { "type": "null" }] }, "knowers": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 } }, "note": { "type": ["string", "null"], "maxLength": 200 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["action", "people", "quote"], "additionalProperties": false } }, "schedules": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "action": { "enum": ["set", "end"] }, "actors": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "task": { "type": "string", "maxLength": 160 }, "place": { "type": ["string", "null"], "maxLength": 160 }, "starts": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "ends": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "after": { "type": ["string", "null"], "maxLength": 160 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["action", "actors", "task", "quote"], "additionalProperties": false } } }, "required": ["decision", "scene_end", "claim_checks", "transitions", "occurrences", "state_claims", "player_actions", "violations", "hard_checks"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:evaluate", "title": "Canon Engine task output: evaluate" };
 function validate93(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
@@ -22101,12 +22101,493 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
         errors2++;
       }
     }
+    if (data.schedules !== void 0) {
+      let data211 = data.schedules;
+      if (Array.isArray(data211)) {
+        if (data211.length > 12) {
+          const err502 = { instancePath: instancePath + "/schedules", schemaPath: "#/properties/schedules/maxItems", keyword: "maxItems", params: { limit: 12 }, message: "must NOT have more than 12 items" };
+          if (vErrors === null) {
+            vErrors = [err502];
+          } else {
+            vErrors.push(err502);
+          }
+          errors2++;
+        }
+        const len40 = data211.length;
+        for (let i40 = 0; i40 < len40; i40++) {
+          let data212 = data211[i40];
+          if (data212 && typeof data212 == "object" && !Array.isArray(data212)) {
+            if (data212.action === void 0) {
+              const err503 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/required", keyword: "required", params: { missingProperty: "action" }, message: "must have required property 'action'" };
+              if (vErrors === null) {
+                vErrors = [err503];
+              } else {
+                vErrors.push(err503);
+              }
+              errors2++;
+            }
+            if (data212.actors === void 0) {
+              const err504 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/required", keyword: "required", params: { missingProperty: "actors" }, message: "must have required property 'actors'" };
+              if (vErrors === null) {
+                vErrors = [err504];
+              } else {
+                vErrors.push(err504);
+              }
+              errors2++;
+            }
+            if (data212.task === void 0) {
+              const err505 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/required", keyword: "required", params: { missingProperty: "task" }, message: "must have required property 'task'" };
+              if (vErrors === null) {
+                vErrors = [err505];
+              } else {
+                vErrors.push(err505);
+              }
+              errors2++;
+            }
+            if (data212.quote === void 0) {
+              const err506 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/required", keyword: "required", params: { missingProperty: "quote" }, message: "must have required property 'quote'" };
+              if (vErrors === null) {
+                vErrors = [err506];
+              } else {
+                vErrors.push(err506);
+              }
+              errors2++;
+            }
+            for (const key36 in data212) {
+              if (!(key36 === "action" || key36 === "actors" || key36 === "task" || key36 === "place" || key36 === "starts" || key36 === "ends" || key36 === "after" || key36 === "quote")) {
+                const err507 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key36 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                  vErrors = [err507];
+                } else {
+                  vErrors.push(err507);
+                }
+                errors2++;
+              }
+            }
+            if (data212.action !== void 0) {
+              let data213 = data212.action;
+              if (!(data213 === "set" || data213 === "end")) {
+                const err508 = { instancePath: instancePath + "/schedules/" + i40 + "/action", schemaPath: "#/properties/schedules/items/properties/action/enum", keyword: "enum", params: { allowedValues: schema137.properties.schedules.items.properties.action.enum }, message: "must be equal to one of the allowed values" };
+                if (vErrors === null) {
+                  vErrors = [err508];
+                } else {
+                  vErrors.push(err508);
+                }
+                errors2++;
+              }
+            }
+            if (data212.actors !== void 0) {
+              let data214 = data212.actors;
+              if (Array.isArray(data214)) {
+                if (data214.length > 12) {
+                  const err509 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/maxItems", keyword: "maxItems", params: { limit: 12 }, message: "must NOT have more than 12 items" };
+                  if (vErrors === null) {
+                    vErrors = [err509];
+                  } else {
+                    vErrors.push(err509);
+                  }
+                  errors2++;
+                }
+                if (data214.length < 1) {
+                  const err510 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                  if (vErrors === null) {
+                    vErrors = [err510];
+                  } else {
+                    vErrors.push(err510);
+                  }
+                  errors2++;
+                }
+                const len41 = data214.length;
+                for (let i41 = 0; i41 < len41; i41++) {
+                  let data215 = data214[i41];
+                  if (typeof data215 === "string") {
+                    if (func2(data215) > 200) {
+                      const err511 = { instancePath: instancePath + "/schedules/" + i40 + "/actors/" + i41, schemaPath: "#/properties/schedules/items/properties/actors/items/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err511];
+                      } else {
+                        vErrors.push(err511);
+                      }
+                      errors2++;
+                    }
+                  } else {
+                    const err512 = { instancePath: instancePath + "/schedules/" + i40 + "/actors/" + i41, schemaPath: "#/properties/schedules/items/properties/actors/items/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err512];
+                    } else {
+                      vErrors.push(err512);
+                    }
+                    errors2++;
+                  }
+                }
+              } else {
+                const err513 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                  vErrors = [err513];
+                } else {
+                  vErrors.push(err513);
+                }
+                errors2++;
+              }
+            }
+            if (data212.task !== void 0) {
+              let data216 = data212.task;
+              if (typeof data216 === "string") {
+                if (func2(data216) > 160) {
+                  const err514 = { instancePath: instancePath + "/schedules/" + i40 + "/task", schemaPath: "#/properties/schedules/items/properties/task/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err514];
+                  } else {
+                    vErrors.push(err514);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err515 = { instancePath: instancePath + "/schedules/" + i40 + "/task", schemaPath: "#/properties/schedules/items/properties/task/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err515];
+                } else {
+                  vErrors.push(err515);
+                }
+                errors2++;
+              }
+            }
+            if (data212.place !== void 0) {
+              let data217 = data212.place;
+              if (typeof data217 !== "string" && data217 !== null) {
+                const err516 = { instancePath: instancePath + "/schedules/" + i40 + "/place", schemaPath: "#/properties/schedules/items/properties/place/type", keyword: "type", params: { type: schema137.properties.schedules.items.properties.place.type }, message: "must be string,null" };
+                if (vErrors === null) {
+                  vErrors = [err516];
+                } else {
+                  vErrors.push(err516);
+                }
+                errors2++;
+              }
+              if (typeof data217 === "string") {
+                if (func2(data217) > 160) {
+                  const err517 = { instancePath: instancePath + "/schedules/" + i40 + "/place", schemaPath: "#/properties/schedules/items/properties/place/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err517];
+                  } else {
+                    vErrors.push(err517);
+                  }
+                  errors2++;
+                }
+              }
+            }
+            if (data212.starts !== void 0) {
+              let data218 = data212.starts;
+              const _errs529 = errors2;
+              let valid137 = false;
+              const _errs530 = errors2;
+              if (data218 !== null) {
+                const err518 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err518];
+                } else {
+                  vErrors.push(err518);
+                }
+                errors2++;
+              }
+              var _valid16 = _errs530 === errors2;
+              valid137 = valid137 || _valid16;
+              const _errs532 = errors2;
+              if (data218 && typeof data218 == "object" && !Array.isArray(data218)) {
+                if (data218.day === void 0) {
+                  const err519 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/required", keyword: "required", params: { missingProperty: "day" }, message: "must have required property 'day'" };
+                  if (vErrors === null) {
+                    vErrors = [err519];
+                  } else {
+                    vErrors.push(err519);
+                  }
+                  errors2++;
+                }
+                if (data218.minute === void 0) {
+                  const err520 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/required", keyword: "required", params: { missingProperty: "minute" }, message: "must have required property 'minute'" };
+                  if (vErrors === null) {
+                    vErrors = [err520];
+                  } else {
+                    vErrors.push(err520);
+                  }
+                  errors2++;
+                }
+                for (const key37 in data218) {
+                  if (!(key37 === "day" || key37 === "minute")) {
+                    const err521 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key37 }, message: "must NOT have additional properties" };
+                    if (vErrors === null) {
+                      vErrors = [err521];
+                    } else {
+                      vErrors.push(err521);
+                    }
+                    errors2++;
+                  }
+                }
+                if (data218.day !== void 0) {
+                  let data219 = data218.day;
+                  if (!(typeof data219 == "number" && (!(data219 % 1) && !isNaN(data219)))) {
+                    const err522 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/day", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/day/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err522];
+                    } else {
+                      vErrors.push(err522);
+                    }
+                    errors2++;
+                  }
+                }
+                if (data218.minute !== void 0) {
+                  let data220 = data218.minute;
+                  if (!(typeof data220 == "number" && (!(data220 % 1) && !isNaN(data220)))) {
+                    const err523 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err523];
+                    } else {
+                      vErrors.push(err523);
+                    }
+                    errors2++;
+                  }
+                  if (typeof data220 == "number") {
+                    if (data220 > 1439 || isNaN(data220)) {
+                      const err524 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1439 }, message: "must be <= 1439" };
+                      if (vErrors === null) {
+                        vErrors = [err524];
+                      } else {
+                        vErrors.push(err524);
+                      }
+                      errors2++;
+                    }
+                    if (data220 < 0 || isNaN(data220)) {
+                      const err525 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+                      if (vErrors === null) {
+                        vErrors = [err525];
+                      } else {
+                        vErrors.push(err525);
+                      }
+                      errors2++;
+                    }
+                  }
+                }
+              } else {
+                const err526 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                if (vErrors === null) {
+                  vErrors = [err526];
+                } else {
+                  vErrors.push(err526);
+                }
+                errors2++;
+              }
+              var _valid16 = _errs532 === errors2;
+              valid137 = valid137 || _valid16;
+              if (!valid137) {
+                const err527 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
+                if (vErrors === null) {
+                  vErrors = [err527];
+                } else {
+                  vErrors.push(err527);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs529;
+                if (vErrors !== null) {
+                  if (_errs529) {
+                    vErrors.length = _errs529;
+                  } else {
+                    vErrors = null;
+                  }
+                }
+              }
+            }
+            if (data212.ends !== void 0) {
+              let data221 = data212.ends;
+              const _errs540 = errors2;
+              let valid139 = false;
+              const _errs541 = errors2;
+              if (data221 !== null) {
+                const err528 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err528];
+                } else {
+                  vErrors.push(err528);
+                }
+                errors2++;
+              }
+              var _valid17 = _errs541 === errors2;
+              valid139 = valid139 || _valid17;
+              const _errs543 = errors2;
+              if (data221 && typeof data221 == "object" && !Array.isArray(data221)) {
+                if (data221.day === void 0) {
+                  const err529 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/required", keyword: "required", params: { missingProperty: "day" }, message: "must have required property 'day'" };
+                  if (vErrors === null) {
+                    vErrors = [err529];
+                  } else {
+                    vErrors.push(err529);
+                  }
+                  errors2++;
+                }
+                if (data221.minute === void 0) {
+                  const err530 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/required", keyword: "required", params: { missingProperty: "minute" }, message: "must have required property 'minute'" };
+                  if (vErrors === null) {
+                    vErrors = [err530];
+                  } else {
+                    vErrors.push(err530);
+                  }
+                  errors2++;
+                }
+                for (const key38 in data221) {
+                  if (!(key38 === "day" || key38 === "minute")) {
+                    const err531 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key38 }, message: "must NOT have additional properties" };
+                    if (vErrors === null) {
+                      vErrors = [err531];
+                    } else {
+                      vErrors.push(err531);
+                    }
+                    errors2++;
+                  }
+                }
+                if (data221.day !== void 0) {
+                  let data222 = data221.day;
+                  if (!(typeof data222 == "number" && (!(data222 % 1) && !isNaN(data222)))) {
+                    const err532 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/day", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/day/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err532];
+                    } else {
+                      vErrors.push(err532);
+                    }
+                    errors2++;
+                  }
+                }
+                if (data221.minute !== void 0) {
+                  let data223 = data221.minute;
+                  if (!(typeof data223 == "number" && (!(data223 % 1) && !isNaN(data223)))) {
+                    const err533 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err533];
+                    } else {
+                      vErrors.push(err533);
+                    }
+                    errors2++;
+                  }
+                  if (typeof data223 == "number") {
+                    if (data223 > 1439 || isNaN(data223)) {
+                      const err534 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1439 }, message: "must be <= 1439" };
+                      if (vErrors === null) {
+                        vErrors = [err534];
+                      } else {
+                        vErrors.push(err534);
+                      }
+                      errors2++;
+                    }
+                    if (data223 < 0 || isNaN(data223)) {
+                      const err535 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+                      if (vErrors === null) {
+                        vErrors = [err535];
+                      } else {
+                        vErrors.push(err535);
+                      }
+                      errors2++;
+                    }
+                  }
+                }
+              } else {
+                const err536 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                if (vErrors === null) {
+                  vErrors = [err536];
+                } else {
+                  vErrors.push(err536);
+                }
+                errors2++;
+              }
+              var _valid17 = _errs543 === errors2;
+              valid139 = valid139 || _valid17;
+              if (!valid139) {
+                const err537 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
+                if (vErrors === null) {
+                  vErrors = [err537];
+                } else {
+                  vErrors.push(err537);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs540;
+                if (vErrors !== null) {
+                  if (_errs540) {
+                    vErrors.length = _errs540;
+                  } else {
+                    vErrors = null;
+                  }
+                }
+              }
+            }
+            if (data212.after !== void 0) {
+              let data224 = data212.after;
+              if (typeof data224 !== "string" && data224 !== null) {
+                const err538 = { instancePath: instancePath + "/schedules/" + i40 + "/after", schemaPath: "#/properties/schedules/items/properties/after/type", keyword: "type", params: { type: schema137.properties.schedules.items.properties.after.type }, message: "must be string,null" };
+                if (vErrors === null) {
+                  vErrors = [err538];
+                } else {
+                  vErrors.push(err538);
+                }
+                errors2++;
+              }
+              if (typeof data224 === "string") {
+                if (func2(data224) > 160) {
+                  const err539 = { instancePath: instancePath + "/schedules/" + i40 + "/after", schemaPath: "#/properties/schedules/items/properties/after/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err539];
+                  } else {
+                    vErrors.push(err539);
+                  }
+                  errors2++;
+                }
+              }
+            }
+            if (data212.quote !== void 0) {
+              let data225 = data212.quote;
+              if (typeof data225 === "string") {
+                if (func2(data225) > 300) {
+                  const err540 = { instancePath: instancePath + "/schedules/" + i40 + "/quote", schemaPath: "#/properties/schedules/items/properties/quote/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err540];
+                  } else {
+                    vErrors.push(err540);
+                  }
+                  errors2++;
+                }
+              } else {
+                const err541 = { instancePath: instancePath + "/schedules/" + i40 + "/quote", schemaPath: "#/properties/schedules/items/properties/quote/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err541];
+                } else {
+                  vErrors.push(err541);
+                }
+                errors2++;
+              }
+            }
+          } else {
+            const err542 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            if (vErrors === null) {
+              vErrors = [err542];
+            } else {
+              vErrors.push(err542);
+            }
+            errors2++;
+          }
+        }
+      } else {
+        const err543 = { instancePath: instancePath + "/schedules", schemaPath: "#/properties/schedules/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        if (vErrors === null) {
+          vErrors = [err543];
+        } else {
+          vErrors.push(err543);
+        }
+        errors2++;
+      }
+    }
   } else {
-    const err502 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err544 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err502];
+      vErrors = [err544];
     } else {
-      vErrors.push(err502);
+      vErrors.push(err544);
     }
     errors2++;
   }
@@ -37394,6 +37875,7 @@ function emptyState(pack2) {
     hostility: emptyHostilityState(),
     runtimeEntities: /* @__PURE__ */ new Map(),
     names: [],
+    schedules: [],
     enactedSteps: /* @__PURE__ */ new Map(),
     clock: { lo: pack2.coverage.start, hi: pack2.coverage.start, precision: "minute" },
     sceneFrame: null,
@@ -37468,6 +37950,7 @@ function applyRecordCoreFields(state3, rec) {
     if (re && re.name !== r.name) state3.runtimeEntities.set(r.id, { ...re, name: r.name, aliases: [.../* @__PURE__ */ new Set([...re.aliases || [], re.name])].filter((x) => x !== r.name) });
   }
   applyNames(state3.names, rec, tick2);
+  if (rec.schedules?.length) applySchedules(state3, rec.schedules, rec, tick2);
   for (const s of rec.enactedStepIds || []) if (!state3.enactedSteps.has(s)) state3.enactedSteps.set(s, rec.recordId);
   if (rec.kind === "scene_frame" && rec.frameId) state3.sceneFrame = { frameId: rec.frameId, since: tick2, recordId: rec.recordId };
 }
@@ -37715,6 +38198,12 @@ function pruneWorldStateToTarget(state3, targetTick, anchorSeq, currentResetRec,
   state3.hostility.grudges = state3.hostility.grudges.filter((g) => !isAfter(g.tick, g.seq, g.recordId));
   state3.hostility.dangers = state3.hostility.dangers.filter((d) => !isAfter(d.tick, d.seq, d.recordId));
   state3.names = state3.names.filter((n) => !isAfter(n.tick, n.seq, n.recordId));
+  if (state3.schedules.length) {
+    state3.schedules = [];
+    for (const r of survivingPrefix) {
+      if (r.schedules?.length) applySchedules(state3, r.schedules, r, r.storyTime.lo);
+    }
+  }
   const prunedSteps = /* @__PURE__ */ new Set();
   for (const [stepId, recId] of [...state3.enactedSteps.entries()]) {
     if (isAfter(void 0, void 0, recId)) {
@@ -38051,6 +38540,7 @@ function cloneWorldState(s) {
     },
     runtimeEntities,
     names: s.names.map((n) => ({ ...n })),
+    schedules: s.schedules.map((sc) => ({ ...sc, actors: [...sc.actors] })),
     enactedSteps: new Map(s.enactedSteps),
     clock: { ...s.clock },
     sceneFrame: s.sceneFrame ? { ...s.sceneFrame } : null,
@@ -38211,6 +38701,7 @@ function reduce(pack2, records) {
   return s;
 }
 var HOLDER = "holder";
+var LOCATION = "location";
 function transitionOver(state3, t2, tick2) {
   if (t2.end !== void 0 && tick2 >= t2.end) return true;
   const d = t2.untilEvent ? state3.dispositions.get(t2.untilEvent) : void 0;
@@ -38219,8 +38710,36 @@ function transitionOver(state3, t2, tick2) {
 function factAt(state3, entity, predicate, cp) {
   const list2 = state3.facts.get(factKey(entity, predicate)) || [];
   const now = cp ? cp.tick : state3.clock.lo;
-  let cur;
   const uncertain2 = [];
+  if (predicate === LOCATION) {
+    let latest2;
+    for (const t2 of list2) {
+      if (cp) {
+        if (cp.seq !== void 0 && t2.seq > cp.seq) continue;
+        if (t2.tick > cp.tick) continue;
+        if (t2.tickHi > cp.tick && t2.tick < cp.tick) uncertain2.push(t2);
+      }
+      latest2 = t2;
+    }
+    if (!latest2 || latest2.op === "unset") return { known: false, uncertain: uncertain2, supportRecordId: latest2?.recordId };
+    if (transitionOver(state3, latest2, now)) {
+      const endedAt = latest2.end !== void 0 ? latest2.end : latest2.untilEvent ? state3.dispositions.get(latest2.untilEvent)?.tick ?? now : now;
+      return {
+        known: false,
+        uncertain: uncertain2,
+        supportRecordId: latest2.recordId,
+        expiredLocation: {
+          value: latest2.value,
+          validFrom: latest2.tick,
+          endedAt,
+          recordId: latest2.recordId
+        }
+      };
+    }
+    const endsAt2 = latest2.end !== void 0 ? latest2.end : void 0;
+    return { known: true, value: latest2.value, validFrom: latest2.tick, supportRecordId: latest2.recordId, uncertain: uncertain2, ...endsAt2 !== void 0 ? { endsAt: endsAt2 } : {} };
+  }
+  let cur;
   for (const t2 of list2) {
     if (cp) {
       if (cp.seq !== void 0 && t2.seq > cp.seq) continue;
@@ -38233,6 +38752,145 @@ function factAt(state3, entity, predicate, cp) {
   if (!cur || cur.op === "unset") return { known: false, uncertain: uncertain2, supportRecordId: cur?.recordId };
   const endsAt = cur.end !== void 0 ? cur.end : void 0;
   return { known: true, value: cur.value, validFrom: cur.tick, supportRecordId: cur.recordId, uncertain: uncertain2, ...endsAt !== void 0 ? { endsAt } : {} };
+}
+function normScheduleText(s) {
+  return String(s || "").normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+}
+function scheduleTokens(s) {
+  const clean3 = String(s || "").normalize("NFKC").toLowerCase();
+  const out = /* @__PURE__ */ new Set();
+  for (const w of clean3.match(/[a-z0-9]{2,}/g) || []) out.add(w);
+  const cjkRuns = clean3.match(/[\u3400-\u9fff\u3040-\u30ff]+/g) || [];
+  for (const run2 of cjkRuns) {
+    if (run2.length === 1) out.add(run2);
+    for (let i = 0; i + 1 < run2.length; i++) out.add(run2.slice(i, i + 2));
+  }
+  return out;
+}
+function taskOverlapScore(a, b) {
+  const na = normScheduleText(a);
+  const nb = normScheduleText(b);
+  if (!na || !nb) return 0;
+  if (na === nb) return 200;
+  if (Math.min(na.length, nb.length) >= 3 && (na.includes(nb) || nb.includes(na))) return 150;
+  const ta = scheduleTokens(a);
+  const tb = scheduleTokens(b);
+  if (!ta.size || !tb.size) return 0;
+  let overlap2 = 0;
+  for (const tok of ta) if (tb.has(tok)) overlap2++;
+  if (overlap2 === 0) return 0;
+  const ratio = overlap2 / Math.min(ta.size, tb.size);
+  if (overlap2 >= 2 && ratio >= 0.5) return 100 + overlap2;
+  if (overlap2 >= 2 || ratio >= 0.25) return overlap2;
+  return 0;
+}
+function tasksSimilar(a, b) {
+  return taskOverlapScore(a, b) >= 100;
+}
+function scheduleRangesOverlap(aStart, aEnd, bStart, bEnd) {
+  const ae = aEnd ?? Infinity;
+  const be = bEnd ?? Infinity;
+  if (aEnd !== null && aStart === aEnd) return bStart <= aStart && aStart < be;
+  if (bEnd !== null && bStart === bEnd) return aStart <= bStart && bStart < ae;
+  return aStart < be && bStart < ae;
+}
+function applySchedules(state3, entries, rec, tick2) {
+  for (let i = 0; i < entries.length; i++) {
+    const entry2 = entries[i];
+    if (!entry2 || entry2.action !== "set" && entry2.action !== "end") continue;
+    const actors = uniq((entry2.actors || []).map((a) => String(a || "").trim()).filter(Boolean));
+    if (!actors.length) continue;
+    const task = String(entry2.task || "").trim().slice(0, 160);
+    const place = entry2.place ? String(entry2.place).trim().slice(0, 160) || null : null;
+    if (entry2.action === "set") {
+      if (!task) continue;
+      const starts = typeof entry2.starts === "number" && Number.isFinite(entry2.starts) ? entry2.starts : tick2;
+      const ends2 = typeof entry2.ends === "number" && Number.isFinite(entry2.ends) && entry2.ends >= starts ? entry2.ends : null;
+      for (const existing of state3.schedules) {
+        if (existing.status !== "active") continue;
+        const actorOverlap = existing.actors.some((a) => actors.includes(a));
+        if (!actorOverlap) continue;
+        const sameTask = tasksSimilar(existing.task, task);
+        const sameSoloActorOverlap = actors.length === 1 && existing.actors.length === 1 && existing.actors[0] === actors[0] && scheduleRangesOverlap(existing.starts, existing.ends, starts, ends2);
+        if (sameTask || sameSoloActorOverlap) {
+          existing.status = "ended";
+          existing.endedAt = tick2;
+        }
+      }
+      state3.schedules.push({
+        scheduleId: `${rec.recordId}:sch:${i}`,
+        recordId: rec.recordId,
+        actors,
+        task,
+        place,
+        starts,
+        ends: ends2,
+        after: entry2.after ? String(entry2.after).trim().slice(0, 160) || null : null,
+        quote: String(entry2.quote || "").trim().slice(0, 300),
+        createdTick: tick2,
+        status: "active"
+      });
+    } else {
+      const matching = state3.schedules.filter(
+        (s) => s.status === "active" && s.actors.some((a) => actors.includes(a))
+      );
+      if (!matching.length) continue;
+      if (matching.length === 1) {
+        matching[0].status = "ended";
+        matching[0].endedAt = tick2;
+        continue;
+      }
+      const scored = matching.map((s) => {
+        const tScore = task ? taskOverlapScore(s.task, task) : 0;
+        const pScore = place && s.place && normScheduleText(s.place) === normScheduleText(place) ? 4 : 0;
+        return { s, score: tScore + pScore };
+      }).filter((x) => x.score > 0);
+      if (scored.length) {
+        const best = Math.max(...scored.map((x) => x.score));
+        for (const x of scored) {
+          if (x.score === best || x.score >= 100) {
+            x.s.status = "ended";
+            x.s.endedAt = tick2;
+          }
+        }
+      } else {
+        for (const actor of actors) {
+          const actorActive = matching.filter((s) => s.status === "active" && s.actors.includes(actor));
+          if (actorActive.length === 1) {
+            actorActive[0].status = "ended";
+            actorActive[0].endedAt = tick2;
+          } else {
+            const runningNow = actorActive.filter((s) => s.starts <= tick2 && (s.ends === null || tick2 < s.ends));
+            if (runningNow.length === 1) {
+              runningNow[0].status = "ended";
+              runningNow[0].endedAt = tick2;
+            }
+          }
+        }
+      }
+    }
+  }
+}
+var DEFAULT_UPCOMING_SCHEDULE_WINDOW_MIN = 12 * 60;
+var DEFAULT_RECENT_ENDED_SCHEDULE_WINDOW_MIN = 18 * 60;
+function resolveSchedulesAt(state3, tick2, opts) {
+  const upcomingWindowMin = opts?.upcomingWindowMin ?? DEFAULT_UPCOMING_SCHEDULE_WINDOW_MIN;
+  const recentEndedWindowMin = opts?.recentEndedWindowMin ?? DEFAULT_RECENT_ENDED_SCHEDULE_WINDOW_MIN;
+  const active3 = [];
+  const upcoming = [];
+  const recentlyEnded = [];
+  for (const s of state3.schedules || []) {
+    if (s.status === "ended") continue;
+    if (s.createdTick > tick2) continue;
+    if (s.starts <= tick2 && (s.ends === null || tick2 < s.ends)) {
+      active3.push(s);
+    } else if (s.starts > tick2 && s.starts <= tick2 + upcomingWindowMin) {
+      upcoming.push(s);
+    } else if (s.ends !== null && tick2 >= s.ends && tick2 - s.ends <= recentEndedWindowMin) {
+      recentlyEnded.push(s);
+    }
+  }
+  return { active: active3, upcoming, recentlyEnded };
 }
 function factHistory(state3, entity, predicate) {
   return [...state3.facts.get(factKey(entity, predicate)) || []];
@@ -39463,7 +40121,21 @@ function stateHash(s) {
       ])
     } : {},
     // M28 temporal state: only hashed when non-empty (zero stateHash drift on non-time-travel / legacy saves)
-    ...ttSig ? { tt: ttSig } : {}
+    ...ttSig ? { tt: ttSig } : {},
+    // M28.13i schedules: only hashed when non-empty (zero stateHash drift on saves without schedules)
+    ...s.schedules.length ? {
+      sch: s.schedules.map((sc) => [
+        sc.scheduleId,
+        sc.status,
+        sc.endedAt ?? null,
+        sc.starts,
+        sc.ends ?? null,
+        sc.actors,
+        sc.task,
+        sc.place ?? "",
+        sc.after ?? ""
+      ])
+    } : {}
   });
 }
 function entryIdentity(e) {
@@ -39493,6 +40165,9 @@ function interpretationEntities(i) {
     for (const og of r.orgGrowth || []) {
       s.add(og.orgId);
       for (const t2 of og.territoryIds || []) s.add(t2);
+    }
+    for (const sc of r.schedules || []) {
+      for (const a of sc.actors || []) s.add(a);
     }
   }
   return s;
@@ -45429,6 +46104,35 @@ function selectOpportunity(cache, index, tick2, busy, preferred = /* @__PURE__ *
   ok.sort((a, b) => pref(b) - pref(a) || Number(b.focus) - Number(a.focus) || Number(!!b.sideJob) - Number(!!a.sideJob) || Number(b.directImpact) - Number(a.directImpact) || a.priority - b.priority || (a.earliest ?? tick2) - (b.earliest ?? tick2));
   return ok[0] || null;
 }
+function schedulesForIntegrate(index, tick2, origin = null) {
+  const res = resolveSchedulesAt(index.state, tick2);
+  if (!res.active.length && !res.recentlyEnded.length && !res.upcoming.length) return null;
+  const actorNames = (ids) => ids.map((id2) => index.entityExists(id2) ? `${index.entityName(id2)} [${id2}]` : id2);
+  const placeName = (p) => p ? index.entityExists(p) ? index.entityName(p) : p : null;
+  return {
+    active: res.active.map((s) => ({
+      actors: actorNames(s.actors),
+      task: s.task,
+      place: placeName(s.place),
+      ends: s.ends !== null ? formatTick(s.ends, origin) : null,
+      after: s.after
+    })),
+    recently_ended: res.recentlyEnded.map((s) => ({
+      actors: actorNames(s.actors),
+      task: s.task,
+      place: placeName(s.place),
+      ended_at: formatTick(s.ends, origin),
+      after: s.after
+    })),
+    upcoming: res.upcoming.map((s) => ({
+      actors: actorNames(s.actors),
+      task: s.task,
+      place: placeName(s.place),
+      starts: formatTick(s.starts, origin),
+      ends: s.ends !== null ? formatTick(s.ends, origin) : null
+    }))
+  };
+}
 function integrationKey(index, profile3, candidates3, focus2, jumpTo, quiet = false) {
   const people = new Set(candidates3.flatMap((c) => c.event.entity_ids));
   const mine = new Set(playerIds(profile3));
@@ -45436,6 +46140,13 @@ function integrationKey(index, profile3, candidates3, focus2, jumpTo, quiet = fa
     const all = [...o.actors, ...o.affected, ...o.locations];
     return all.some((x) => mine.has(x)) && (all.some((x) => people.has(x)) || o.packEventId);
   }).map((o) => o.occurrenceId).sort();
+  const schTick = jumpTo ?? index.state.clock.lo;
+  const sch = resolveSchedulesAt(index.state, schTick);
+  const schSig = [
+    ...sch.active.map((s) => `${s.scheduleId}:active`),
+    ...sch.recentlyEnded.map((s) => `${s.scheduleId}:ended`),
+    ...sch.upcoming.map((s) => `${s.scheduleId}:upcoming`)
+  ].sort();
   return hashObject({
     v: 1,
     p: profile3.personaHash,
@@ -45449,7 +46160,8 @@ function integrationKey(index, profile3, candidates3, focus2, jumpTo, quiet = fa
     j: jumpTo ?? null,
     o: linkOccs,
     ...quiet ? { q: Math.floor(index.state.clock.lo / 1440) } : {},
-    s: playerIds(profile3).map((id2) => factAt(index.state, id2, "exists", { tick: Number.MAX_SAFE_INTEGER }).value ?? null)
+    s: playerIds(profile3).map((id2) => factAt(index.state, id2, "exists", { tick: Number.MAX_SAFE_INTEGER }).value ?? null),
+    ...schSig.length ? { sch: schSig } : {}
   });
 }
 var READ_PLAYER = aspectReader(["abilities"]);
@@ -68526,6 +69238,109 @@ var evaluate_schema_default = {
         ],
         additionalProperties: false
       }
+    },
+    schedules: {
+      type: "array",
+      maxItems: 12,
+      items: {
+        type: "object",
+        properties: {
+          action: {
+            enum: [
+              "set",
+              "end"
+            ]
+          },
+          actors: {
+            type: "array",
+            minItems: 1,
+            maxItems: 12,
+            items: {
+              type: "string",
+              maxLength: 200
+            }
+          },
+          task: {
+            type: "string",
+            maxLength: 160
+          },
+          place: {
+            type: [
+              "string",
+              "null"
+            ],
+            maxLength: 160
+          },
+          starts: {
+            anyOf: [
+              {
+                type: "null"
+              },
+              {
+                type: "object",
+                properties: {
+                  day: {
+                    type: "integer"
+                  },
+                  minute: {
+                    type: "integer",
+                    minimum: 0,
+                    maximum: 1439
+                  }
+                },
+                required: [
+                  "day",
+                  "minute"
+                ],
+                additionalProperties: false
+              }
+            ]
+          },
+          ends: {
+            anyOf: [
+              {
+                type: "null"
+              },
+              {
+                type: "object",
+                properties: {
+                  day: {
+                    type: "integer"
+                  },
+                  minute: {
+                    type: "integer",
+                    minimum: 0,
+                    maximum: 1439
+                  }
+                },
+                required: [
+                  "day",
+                  "minute"
+                ],
+                additionalProperties: false
+              }
+            ]
+          },
+          after: {
+            type: [
+              "string",
+              "null"
+            ],
+            maxLength: 160
+          },
+          quote: {
+            type: "string",
+            maxLength: 300
+          }
+        },
+        required: [
+          "action",
+          "actors",
+          "task",
+          "quote"
+        ],
+        additionalProperties: false
+      }
     }
   },
   required: [
@@ -71482,7 +72297,7 @@ var gear_schema_default = {
 };
 
 // src/core/runtime/prompts.ts
-var UNTIL_RULE = `"until" says how long the new value holds \u2014 "lasting": until a later change of it, however long (a death, a new home or post, joining or leaving, a lasting injury or disability, imprisonment, a new identity, something learned, a place destroyed); {"minutes": n}: over by itself after about n minutes, whatever happens (knocked out ~30, a short stay at a place or a scene's situation ~60\u2013180, exhaustion a few hours, a hospital stay or a healing injury some days: hours and days in minutes); {"event": "<id>"}: over when that canon event is over (only an id from the input). A state of the moment is never "lasting". Who holds an object ("holder") is always "lasting": it changes only when the object changes hands. Where someone is: "lasting" only for where they live, work or are based; a place they went to (an outing, a shop, a park, someone else's home, a trip, a hospital stay) holds the minutes until they would leave it.`;
+var UNTIL_RULE = `"until" says how long the new value holds \u2014 "lasting": until a later change of it, however long (a death, a new home or post, joining or leaving, a lasting injury or disability, imprisonment, a new identity, something learned, a place destroyed); {"minutes": n}: over by itself after about n minutes, whatever happens (knocked out ~30, a short stay at a place or a scene's situation ~60\u2013180, exhaustion a few hours, a hospital stay or a healing injury some days: hours and days in minutes); {"event": "<id>"}: over when that canon event is over (only an id from the input). A state of the moment is never "lasting". Who holds an object ("holder") is always "lasting": it changes only when the object changes hands. Where someone is: "lasting" only for where they live, work or are based; a place they went to (an outing, a shop, a park, someone else's home, a trip, a hospital stay) holds the minutes until they would leave it. Temporary off-base duties, night watches, patrols or visits MUST also set "location" with until: {"minutes": n} for their expected duration (e.g. a night watch until dawn ~480\u2013540 minutes) \u2014 never mark them "lasting" or leave the movement unrecorded.`;
 var GM_INTEGRATION_RULES = `[Canon Engine \u2014 scoped timeline integration. Active only while Canon Engine is enabled for this chat.]
 You remain an external, non-diegetic GM. Canon Engine supplies explicit persisted context in separate categories: ACTUAL FACTS, ACTUAL HISTORY, CANON REFERENCE, FUTURE OBLIGATIONS and PROPOSED ACTIONS. Only actual facts and validated story events are accomplished history. Original canon can be displaced by actual play; future plans are intentions, not accomplished events. This context replaces any older instruction that historical events come from World Info.
 HARD obligations retain the exact required event content, outcome and authored time bounds. Do not cancel, downgrade, postpone, weaken or escape them through an alternate-world declaration. Their route may change. Use the provided validated next steps and any explicitly authorized extraordinary intervention. Preserve the actual record of previous actions: restoration or time intervention is a new event, not erasure of what happened.
@@ -71543,9 +72358,10 @@ TASK: Final review of a candidate GM reply (or of a retained transcript message 
 ${EVAL_COMBAT}
 ${EVAL_HOSTILITY}
    identity_links: identity-link reveals or newly established links in this reply (or player_action_scope) \u2014 ONLY with direct narrative or player evidence, NEVER from unverified rumors, forum speculation or an NPC's unconfirmed bluff. action: "reveal" (an existing link in IDENTITY LINKS & SECRECY becomes known to new person(s) or becomes public) or "create" (a genuinely new same_body alter-ego/disguise identity or linked_mind shared-mind body established by narration or player input); people: [id1, id2] (two distinct person ids or new_entities refs); link_mode: "same_body" | "linked_mind" (or null on reveal); secrecy: "secret" | "restricted" | "public" | null; knowers: external person ids who learn the link (exclude the linked identities themselves; [] if public or secret); note: optional short note or null; quote: verbatim evidence. [] when none.
+   schedules (optional, default []): ONLY record time-bounded daily arrangements, guard/watch/patrol/stakeout shifts, shift reliefs or scheduled appointments explicitly established or ended in the reply or player_action_scope (e.g. "\u503C\u5B88\u5230\u5929\u4EAE", "\u5B88\u5230\u6E05\u6668\u6362\u9632", "\u660E\u65E9\u4E5D\u70B9\u63A2\u89C6\u5341\u4E94\u5206\u949F"); ignore ordinary conversation without a concrete schedule. action: "set" (establish/update) or "end" (explicitly relieved, completed or cancelled in text); actors: non-empty list of registry ids or new_entities refs; task: concise task description (<=160 chars); place: place id/name or null; starts/ends: {"day":int,"minute":0..1439} or null \u2014 convert natural clock phrases into ends (e.g. "\u5230\u5929\u4EAE / \u6E05\u6668\u6362\u9632" \u2248 06:30 -> minute 390, "\u5230\u5929\u9ED1" \u2248 18:30 -> minute 1110, "\u5341\u4E94\u5206\u949F" -> starts + 15); after: natural follow-up stated in text once the shift/appointment ends (e.g. "\u6E05\u6668\u6362\u9632\u540E\u64A4\u56DE\u672C\u8230\u4F11\u6574") or null; quote: verbatim excerpt from the reply or player_action_scope. Return [] when none.
 6. violations: ONLY problems that require rewriting the reply \u2014 player-character acts the player did not write whose category is in player_voice.player_only (the controller checks player_actions; what player_voice.gm_may_write allows is wanted, never a violation; an act carrying out what the player wrote \u2014 with its means, incantation or exact words \u2014 is never a violation), contradictions, recollections whose claim check is unsupported (a notable past; small compatible backstory is never a violation), leaking secret knowledge to characters who cannot know it, a non-knower acting on, confronting or exposing an unrevealed identity link from IDENTITY LINKS & SECRECY without learning it in play (code "identity_leak", blocking), two same_body identities depicted physically present together at the same moment without an explicit guise-switch/unmasking or illusion/impostor framing (code "same_body_conflict", blocking), narration that reveals, quotes or paraphrases player_ooc_instructions or shows the player character weighing or planning them ("she thought: if he comes, I will...") \u2014 code "ooc_leak", Canon Engine internal labels/JSON leaking into prose (e.g. "[CANON ENGINE", "ACTUAL HISTORY", "CANON SCHEDULE", "MIND PLAN", or raw internal analysis JSON; NEVER flag a character card's or preset's own XML display, status, scene, choice or draft wrapper tags or HTML comments as an engine label leak), skipping a due obligation, time moving backwards. Not violations: a reply that follows fight_ruling where it differs from the player's message (the ruling decided it: its player_words_that_do_not_happen do not happen, whatever the message says), story time moving forward within the scene, director_pacing-appropriate progression (under director_pacing "episodic" or "chapter", consequence-free routine inertia and anchored montage transitions that respect HARD/grudge deadlines and leave substantive decisions, notable items, secrets, abilities, combat and intervention to the player), NPCs present or acting on their own, plausible new scene details, the natural completion of an action the player authorized, a plan step whose window the player's time skip passed narrated as having happened off-screen (record it as an occurrence at its own time, with a step_enactment). Style/address nitpicks (wrong_address, character_caricature) are non-blocking polish notes (use blocking=false), while genuine recognition breaches (strangers knowing secret or unearned player fame, or a listed recognition_groups member plainly ignoring known public standing) remain worth reporting (blocking=true). Set blocking=true for a problem that must be fixed; if you consider something minor or acceptable, leave it out (or set blocking=false).
 decision: retain (compatible as written), repair (must be revised), conflict (mode=retained only: the message cannot follow the new prefix and no separate credible cause is described in it). mode=retained and the message is not story text at all (out-of-character instructions, a setup or system note, rules or a menu \u2014 often the card's opening message telling the GM how to start): decision retain with no occurrences, transitions, state_claims or violations; it establishes nothing.
-SHAPE: {"decision":"retain","scene_end":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0},"precision":"minute"},"flashback":false,"time_evidence":[{"quote":"","kind":"now","at":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0}},"minutes":null}],"claim_checks":[{"claim_id":"c1","verdict":"consistent","record_ids":[],"note":""}],"transitions":[{"op":"set","entity_id":"","predicate":"","value":true,"until":"lasting","quote":"","occurrence_ref":null}],"occurrences":[{"ref":"o1","title":"","account":"","actors":[],"affected":[],"locations":[],"time":null,"causes":[],"quote":"","pack_event_id":null,"disposition":null,"ref_phrases":[],"continues":null,"backstory":false,"visibility":"public","knowers":[],"channel":"in_person","channel_note":null,"anonymous":false,"unverified":false,"origin":"gm"}],"state_claims":[{"entity_id":"","predicate":"","value":true,"quote":""}],"player_actions":[{"quote":"","authorized_by_quote":null,"category":"dialogue"}],"step_enactments":[{"step_id":"s1","occurrence_ref":"o1","quote":""}],"new_entities":[{"ref":"n1","name":"","kind":"person","description":"","quote":"","same_as":null}],"violations":[{"code":"","quote":"","detail":"","blocking":true}],"hard_checks":[{"event_id":"","status":"not_due","occurrence_ref":null,"quote":null}],"scene_entities":[],"summary":"","contacts":[{"quote":"","actors":[],"kind":"invitation","scope_kind":"event","scope_ref":"","scope_label":"","opportunity_id":null}],"relations":[{"people":["",""],"bond":"","views":[{"who":"","sees":""}],"address":[{"by":"","to":"","term":"","use":"usually","when":"","quote":""}],"together":"","ended":false,"quote":""}],"present":[],"indirect_present":[],"player_knowers":[{"who":"","existing_id":null,"level":"identity","about":"","quote":""}],"statuses":[{"who":"","text":"","count":null,"until":"lasting","removed":false,"quote":""}],"fight":null,"ruling_conflicts":[{"quote":"","why":""}],"grudges":[{"who":"","target":null,"why":"","quote":"","comes":null}],"grudges_ended":[{"who":"","quote":""}],"player_places":[],"attackers":[],"identity_links":[{"action":"reveal","people":["",""],"link_mode":null,"secrecy":null,"knowers":[],"note":null,"quote":""}]}`,
+SHAPE: {"decision":"retain","scene_end":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0},"precision":"minute"},"flashback":false,"time_evidence":[{"quote":"","kind":"now","at":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0}},"minutes":null}],"claim_checks":[{"claim_id":"c1","verdict":"consistent","record_ids":[],"note":""}],"transitions":[{"op":"set","entity_id":"","predicate":"","value":true,"until":"lasting","quote":"","occurrence_ref":null}],"occurrences":[{"ref":"o1","title":"","account":"","actors":[],"affected":[],"locations":[],"time":null,"causes":[],"quote":"","pack_event_id":null,"disposition":null,"ref_phrases":[],"continues":null,"backstory":false,"visibility":"public","knowers":[],"channel":"in_person","channel_note":null,"anonymous":false,"unverified":false,"origin":"gm"}],"state_claims":[{"entity_id":"","predicate":"","value":true,"quote":""}],"player_actions":[{"quote":"","authorized_by_quote":null,"category":"dialogue"}],"step_enactments":[{"step_id":"s1","occurrence_ref":"o1","quote":""}],"new_entities":[{"ref":"n1","name":"","kind":"person","description":"","quote":"","same_as":null}],"violations":[{"code":"","quote":"","detail":"","blocking":true}],"hard_checks":[{"event_id":"","status":"not_due","occurrence_ref":null,"quote":null}],"scene_entities":[],"summary":"","contacts":[{"quote":"","actors":[],"kind":"invitation","scope_kind":"event","scope_ref":"","scope_label":"","opportunity_id":null}],"relations":[{"people":["",""],"bond":"","views":[{"who":"","sees":""}],"address":[{"by":"","to":"","term":"","use":"usually","when":"","quote":""}],"together":"","ended":false,"quote":""}],"present":[],"indirect_present":[],"player_knowers":[{"who":"","existing_id":null,"level":"identity","about":"","quote":""}],"statuses":[{"who":"","text":"","count":null,"until":"lasting","removed":false,"quote":""}],"fight":null,"ruling_conflicts":[{"quote":"","why":""}],"grudges":[{"who":"","target":null,"why":"","quote":"","comes":null}],"grudges_ended":[{"who":"","quote":""}],"player_places":[],"attackers":[],"identity_links":[{"action":"reveal|create","people":["",""],"link_mode":null,"secrecy":null,"knowers":[],"note":null,"quote":""}],"schedules":[]}`,
   adjudicate: `${COMMON}
 TASK: Offscreen adjudication for a story-time advance. For each candidate canonical event in the interval decide what ACTUALLY happens given actual state (not the original summary): occurred (original result), diverged (event happens but with a different actual result), omitted (does not happen; FREE/SOFT only, with reason), postponed (SOFT only, still within its bounds). HARD events MUST occur within their bounds with every required outcome, even if extraordinary means are needed (extraordinary=true only when authorized_forced=true). When the actual state blocks the original route, the account must name the concrete cause (who, by what means). upstream_happened_differently lists prerequisite events that happened differently in this playthrough: decide from what actually happened whether the candidate still comes about, in what form, or not at all (its original summary may assume things that are no longer true, e.g. someone not knowing something). recent_actual_play_with_these_characters, when given, is what actually happened in play with this event's people: the original summary assumes the original situation (who knows what, who is where), so decide from actual play whether it happens as written, happens differently (diverged, with the actual result), or not at all. Offscreen means not shown in the player's story, not that it cannot happen: "omitted" needs actual play that rules it out \u2014 a participant shown elsewhere or busy during the event's window, or a lasting change (dead, injured, captured, gone) \u2014 cite those occurrence ids (the [ids] in recent_actual_play) in causes. Where someone was hours earlier, or their not appearing in the player's scene, rules nothing out. Give actors, causes (actual occurrence ids), typed effects, a concise account of what occurred and why. A plan step reference alone is not evidence of success.
 Effects: op set/unset for a single value; an entity-set fact (an organization's members) changes by op "add" (value: the ids that join) or "remove" (the ids that leave), never as the whole list; a leader handed over is "remove" of the old one and "add" of the new one. EVERY effect with op "set" MUST give "until" \u2014 never leave it out: ${UNTIL_RULE} An effect that is one of original_effects takes its until.
@@ -71600,6 +72416,7 @@ Favor involvement: prefer the development that gives the player a part to play; 
 - HARD events happen regardless; the player may or may not be part of them.
 - required: true when the player's own position binds them to the matter so that it certainly reaches them before it begins, wherever they are \u2014 an event their own organization takes part in (candidate player_org), a duty of their role (their post, their team, their family's emergency), a threat aimed at them; give required_basis (which part of who they are makes it theirs). A candidate with player_org always gets a required contact from that organization through its usual channel (its people in the event, its leader, its handler). Never for something the player declined; never for a small job.
 - grudges: people who hold a grudge against the player character (why). Canon Engine brings each of them itself when their time comes: never propose their revenge or attack; other contacts from them are fine.
+- schedules (when given): strictly respect active and recently_ended scheduled duties/appointments. Any duty listed in recently_ended is ALREADY OVER / RELIEVED \u2014 never depict that character as still stuck on the ended shift; any character listed in active offscreen duty cannot teleport to an unrelated location without relief or movement evidence.
 - quiet_day, when true: no canon event happens at all today, and it is daytime (the matter must be over by 20:00 today). Then your opportunities MUST include one small matter for the player, with side_job=true, whatever the current scene (the GM brings it in only at a natural pause, possibly later today; this is the one exception to proposing nothing). It comes out of the player's own life as player.roles gives it: one of their roles, a kind of matter that role brings them, from the kind of person who brings it, suited to how they handle things; it never asks for a kind of task in player.not_suited or beyond their capabilities \u2014 an ordinary person gets an ordinary matter (a classmate, a neighbour, a shop, a family member), someone with dangerous work gets that work. Without player.roles, judge from the player summary, affiliations and places. It is brought by someone who plausibly would: a person in player.relationships or player.knowers, someone from a group they belong to through its usual channel (naming no superior the profile does not give), or a new minor person from their everyday surroundings (give their name or a short description in actors and put them in establishes). It is small and self-contained and changes no history: its targets and places are minor or newly introduced (put them in establishes); it never involves a canonical event (target_event_id null), never harms, kills or changes the status of a named canon character or place, and touches nothing the canon events depend on. Existing characters take part only as fits their current state and whereabouts. The player decides whether to take it. recent_jobs lists small matters already brought to the player: a new one differs from them \u2014 another of the player's roles when they have several, or within the same role another person, place, stake and complication (if the last was a lost item to find, not another lost item) \u2014 never a kind of matter the player would not get, just to be different. Make it specific, not generic: who exactly (a named or clearly described minor person or group with something that sets them apart), where exactly, why it needs doing now and why this player, what exactly is asked, and one detail or complication that makes it worth playing (the target is not what it seems, a rival wants the same thing, it touches someone the player knows); put the new people and places in establishes. The contact text itself states these specifics in one or two sentences \u2014 no alternatives ("in person or by phone"), no placeholders ("explains the situation"). Never generic ("someone needs a hand with something").
 Proposing nothing is right when the scene should stay quiet (a date, a fight in progress, daily life with nothing reaching them).
 SHAPE: {"assessments":[{"target":"","classification":"opportunity","reason":""}],"opportunities":[{"ref":"o1","target_event_id":null,"scope_kind":"event","scope_ref":"","scope_label":"","kind":"invitation","direct_impact":false,"actors":[],"motivation":"","knowledge":"","contact":"","establishes":[],"earliest":null,"latest":null,"priority":2,"basis_refs":[],"side_job":false,"required":false,"required_basis":""}]}`,
@@ -78065,6 +78882,69 @@ var ACQUAINTANCE_AGENDAS_HEAD = "ACQUAINTANCE OFFSCREEN CONTINUITY (recent offsc
 var LIVING_WORLD_REVIEW_HEAD = "BACKGROUND ALREADY INJECTED INTO THIS TURN (DO NOT FLAG AS UNSUPPORTED \u2014 read-only summary of visible world rumors and scene-NPC offscreen continuity already provided to the GM; organic mentions of these items are grounded, not unsupported):";
 var MACRO_FACTION_HEAD = "## FACTION OVERVIEW (READ-ONLY MACRO CONTEXT)";
 var MACRO_FACTION_REVIEW_HEAD = "## FACTION OVERVIEW GIVEN TO GM (READ-ONLY BACKGROUND \u2014 DO NOT FLAG AS UNSUPPORTED)";
+var SCHEDULES_HEAD = "SCHEDULED DUTIES & APPOINTMENTS (clock-settled; duties marked ENDED BY CLOCK are ALREADY OVER / RELIEVED \u2014 never depict those characters as still stuck on the ended shift or repeat stale duty status):";
+function schedulesSection(index, checkpointTick, origin, timeJumpTo) {
+  const resolved = resolveSchedulesAt(index.state, checkpointTick);
+  const hasJump = typeof timeJumpTo === "number" && Number.isFinite(timeJumpTo) && timeJumpTo > checkpointTick;
+  const jumpResolved = hasJump ? resolveSchedulesAt(index.state, timeJumpTo) : null;
+  const hasAny = resolved.active.length > 0 || resolved.recentlyEnded.length > 0 || resolved.upcoming.length > 0 || jumpResolved !== null && (jumpResolved.active.length > 0 || jumpResolved.recentlyEnded.length > 0);
+  if (!hasAny) return "";
+  const actorText = (ids) => ids.map((id2) => index.entityExists(id2) ? `${index.entityName(id2)} [${id2}]` : id2).join(", ");
+  const placeText = (p) => p ? index.entityExists(p) ? `${index.entityName(p)} [${p}]` : p : "";
+  const lines2 = [];
+  const activeShown = /* @__PURE__ */ new Set();
+  const endedShown = /* @__PURE__ */ new Set();
+  if (resolved.active.length) {
+    lines2.push("ACTIVE:");
+    for (const s of resolved.active) {
+      activeShown.add(s.scheduleId);
+      const pl = placeText(s.place);
+      const willEndInJump = hasJump && s.ends !== null && s.ends > checkpointTick && s.ends <= timeJumpTo;
+      if (willEndInJump) {
+        endedShown.add(s.scheduleId);
+        lines2.push(
+          `- ${actorText(s.actors)}: ${cleanInline2(s.task)}${pl ? ` @ ${pl}` : ""} \u2014 WILL END / BE RELIEVED DURING THIS TIME JUMP at ~${formatTick(s.ends, origin)} (before ${formatTick(timeJumpTo, origin)}; treat as ALREADY OVER / RELIEVED by jump end${s.after ? `; planned after: ${cleanInline2(s.after)}` : ""})`
+        );
+      } else {
+        const endPart = s.ends !== null ? ` (until ~${formatTick(s.ends, origin)}${s.after ? `; after: ${cleanInline2(s.after)}` : ""})` : s.after ? ` (after: ${cleanInline2(s.after)})` : "";
+        lines2.push(`- ${actorText(s.actors)}: ${cleanInline2(s.task)}${pl ? ` @ ${pl}` : ""}${endPart}`);
+      }
+    }
+  }
+  const endedItems = [
+    ...resolved.recentlyEnded,
+    ...jumpResolved ? jumpResolved.recentlyEnded.filter((s) => !endedShown.has(s.scheduleId) && !resolved.recentlyEnded.some((r) => r.scheduleId === s.scheduleId)) : []
+  ];
+  if (endedItems.length) {
+    lines2.push("ENDED BY CLOCK (ALREADY RELIEVED/OVER):");
+    for (const s of endedItems) {
+      endedShown.add(s.scheduleId);
+      const pl = placeText(s.place);
+      const endedDuringJump = s.ends !== null && s.ends > checkpointTick;
+      const timing2 = endedDuringJump ? `ends during this time jump at ~${formatTick(s.ends, origin)}` : `ended at ~${formatTick(s.ends, origin)}`;
+      lines2.push(
+        `- ${actorText(s.actors)}: "${cleanInline2(s.task)}"${pl ? ` @ ${pl}` : ""} \u2014 ${timing2}${s.after ? ` (planned after: ${cleanInline2(s.after)})` : ""} \u2014 ALREADY RELIEVED/OVER; do not depict them still stuck on this shift.`
+      );
+    }
+  }
+  const upcomingItems = [
+    ...resolved.upcoming.filter((s) => !endedShown.has(s.scheduleId)),
+    ...jumpResolved ? jumpResolved.active.filter((s) => !activeShown.has(s.scheduleId) && !endedShown.has(s.scheduleId) && !resolved.upcoming.some((u) => u.scheduleId === s.scheduleId)) : []
+  ];
+  if (upcomingItems.length) {
+    lines2.push("UPCOMING:");
+    for (const s of upcomingItems) {
+      const pl = placeText(s.place);
+      const endPart = s.ends !== null ? ` \u2013 ${formatTick(s.ends, origin)}` : "";
+      const jumpNote = hasJump && s.starts <= timeJumpTo ? " (begins during this time jump)" : "";
+      lines2.push(
+        `- ${actorText(s.actors)}: ${cleanInline2(s.task)}${pl ? ` @ ${pl}` : ""} at ${formatTick(s.starts, origin)}${endPart}${jumpNote}${s.after ? ` (after: ${cleanInline2(s.after)})` : ""}`
+      );
+    }
+  }
+  return lines2.length ? `${SCHEDULES_HEAD}
+${lines2.join("\n")}` : "";
+}
 function clampMacroBrief(raw2, maxChars = MACRO_FACTION_BRIEF_MAX) {
   const s = raw2.trim();
   if (s.length <= maxChars) return s;
@@ -78187,6 +79067,8 @@ function buildPacket(inp, compact = false) {
   if (bare.length) states2.push(`- no established facts: ${bare.map((v) => `${v.name} [${v.entityId}]`).join(", ")}`);
   required.push(`ENTITY / SCENE STATE at checkpoint ${cpLabel} (applies to every depicted entity, including incidental route stops; no other supported change through ${cpLabel}; a property not listed for an entity is UNKNOWN \u2014 not established, do not assume normality):
 ` + (states2.length ? states2.join("\n") : "- (no referenced entities)"));
+  const schedulesBlock = schedulesSection(index, checkpointTick, inp.origin, inp.timeJumpTo);
+  if (schedulesBlock) required.push(schedulesBlock);
   if (inp.minds && !inp.review) required.push(inp.minds);
   if (inp.combat) required.push(inp.combat);
   if (inp.states) required.push(inp.states);
@@ -84099,6 +84981,70 @@ function runGate(g) {
       });
     }
   }
+  const parseScheduleTick = (t2) => {
+    if (!t2 || typeof t2 !== "object") return null;
+    const obj = t2;
+    if (typeof obj.day !== "number" || !Number.isInteger(obj.day)) return null;
+    if (typeof obj.minute !== "number" || !Number.isInteger(obj.minute) || obj.minute < 0 || obj.minute > 1439) return null;
+    return toTick({ day: obj.day, minute: obj.minute });
+  };
+  const validSchedules = [];
+  for (const sc of ev.schedules || []) {
+    if (!sc || sc.action !== "set" && sc.action !== "end") continue;
+    const task = String(sc.task || "").trim().slice(0, 160);
+    if (sc.action === "set" && !task) continue;
+    if (!evidence3(sc.quote)) {
+      warnings.push(`schedule "${task || String(sc.quote || "").slice(0, 40)}" ignored: evidence not found in text`);
+      continue;
+    }
+    const actors = uniq(
+      (sc.actors || []).map((x) => resolveId(String(x || "").trim())).filter((x) => !!x && entityKnown(x))
+    );
+    if (!actors.length) {
+      warnings.push(`schedule "${task || String(sc.quote || "").slice(0, 40)}" ignored: no resolved actor`);
+      continue;
+    }
+    const rawPlace = typeof sc.place === "string" ? sc.place.trim() : "";
+    let place = null;
+    if (rawPlace) {
+      const placeId = resolveId(rawPlace);
+      const isPlaceEnt = !!placeId && entityKnown(placeId) && (index.entityExists(placeId) ? index.entityKind(placeId) === "place" : runtimeEntities.some((r) => r.id === placeId && r.kind === "place"));
+      place = isPlaceEnt ? placeId : rawPlace.slice(0, 160);
+    }
+    const starts = parseScheduleTick(sc.starts);
+    let ends2 = parseScheduleTick(sc.ends);
+    if (starts !== null && ends2 !== null && ends2 < starts) {
+      warnings.push(`schedule "${task}": ends (${formatTick(ends2)}) is earlier than starts (${formatTick(starts)}); dropped invalid ends`);
+      ends2 = null;
+    }
+    const after = typeof sc.after === "string" && sc.after.trim() ? sc.after.trim().slice(0, 160) : null;
+    validSchedules.push({
+      action: sc.action,
+      actors,
+      task,
+      ...place !== null ? { place } : {},
+      ...starts !== null ? { starts } : {},
+      ...ends2 !== null ? { ends: ends2 } : {},
+      ...after !== null ? { after } : {},
+      quote: String(sc.quote).trim().slice(0, 300)
+    });
+  }
+  if (validSchedules.length && !flashback) {
+    const labelOf2 = (id2) => index.entityExists(id2) ? index.entityName(id2) : runtimeEntities.find((r) => r.id === id2)?.name || id2;
+    const summaryItems = validSchedules.map((s) => `${s.action === "end" ? "END " : ""}${s.actors.map(labelOf2).join("/")}: ${s.task}`).join("; ");
+    records.push({
+      recordId: newId("rec"),
+      kind: "world_event",
+      storyTime: { ...sceneEnd },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: "public", knower_ids: [] },
+      summary: `Scheduled duties: ${summaryItems}`.slice(0, 300),
+      evidenceKind: "direct",
+      schedules: validSchedules
+    });
+  }
   if (g.mode === "draft" && !g.leap) {
     const made = records.filter((r) => r.contact).map((r) => r.contact);
     const inEvent = new Set(ev.occurrences.filter((o) => o.pack_event_id).map((o) => o.pack_event_id));
@@ -87894,6 +88840,28 @@ function factAtSlice(ctx2, entity, predicate) {
       endsAt: f.endsAt,
       supportRecordId: f.supportRecordId,
       uncertain: f.uncertain.length > 0
+    };
+  }
+  if (predicate === LOCATION) {
+    let latest2;
+    let uncertain3 = false;
+    for (const t2 of list2) {
+      if (!seqAllowed(ctx2, t2.seq)) continue;
+      if (t2.tick > ctx2.tick) continue;
+      if (!recordAllowed(ctx2, t2.recordId)) continue;
+      if (t2.tickHi > ctx2.tick && t2.tick < ctx2.tick) uncertain3 = true;
+      latest2 = t2;
+    }
+    if (!latest2 || latest2.op === "unset" || transitionOverAt(ctx2, latest2)) {
+      return { known: false, supportRecordId: latest2?.recordId, uncertain: uncertain3 };
+    }
+    return {
+      known: true,
+      value: latest2.value,
+      validFrom: latest2.tick,
+      ...latest2.end !== void 0 ? { endsAt: latest2.end } : {},
+      supportRecordId: latest2.recordId,
+      uncertain: uncertain3
     };
   }
   let cur;
@@ -94511,6 +95479,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       origin: this.campaign()?.binding.originDate || null,
       sceneLabel: "",
       hasOriginalLine: !!this.campaign()?.originalLine?.length,
+      timeJumpTo: a.jumpTo ?? void 0,
       playerScope: a.userEntry ? [this.ooc(a.userEntry.text).story] : [],
       plan: a.plan,
       forced: a.forced,
@@ -97526,6 +98495,12 @@ ${lines2.join("\n")}`;
     const kept = force ? (c.integrationCache?.opportunities || []).filter((o) => (aboutUnderWay(o, index, underWay) || pref.has(`${o.scopeKind}:${o.scopeRef}`)) && !index.state.contacts.some((x) => x.opportunityId === o.id) && !(o.latest !== null && o.latest < tick2) && !(o.targetEventId && index.state.dispositions.has(o.targetEventId)) && !eng.blockedBy({ eventId: o.targetEventId, scopeKind: o.scopeKind, scopeRef: o.scopeRef, actors: o.actors }, tick2)) : [];
     const keptScopes = new Set(kept.map((o) => `${o.scopeKind}:${o.scopeRef}`));
     const recentJobs = index.state.contacts.filter((k) => k.sideJob).slice(-8).map((k) => `${k.actors.map((a) => index.entityName(a)).join(", ") || k.scopeLabel}: ${k.job || k.quote}`.slice(0, 300));
+    const schTick = jumpTo ?? tick2;
+    const schSummary = schedulesForIntegrate(index, schTick, c.binding.originDate || null);
+    const schActors = schSummary ? (() => {
+      const r = resolveSchedulesAt(index.state, schTick);
+      return [...r.active, ...r.recentlyEnded, ...r.upcoming].flatMap((s) => s.actors);
+    })() : [];
     const out = await this.withTimeout(callStructured(this.host.model, "integrate", PROMPTS.integrate, {
       now: { label: formatTick(tick2, c.binding.originDate || null), ...fromTick(tick2) },
       ...jumpTo !== null ? { time_jump_to: formatTick(jumpTo) } : {},
@@ -97539,9 +98514,10 @@ ${lines2.join("\n")}`;
       ...c.preferredScopes?.length ? { preferred: c.preferredScopes } : {},
       ...c.avoidedScopes?.length ? { avoided: c.avoidedScopes } : {},
       ...grudgesNow(index.state).length ? { grudges: grudgesForReview(index) } : {},
+      ...schSummary ? { schedules: schSummary } : {},
       ...quiet ? { quiet_day: true, ...recentJobs.length ? { recent_jobs: recentJobs } : {} } : {},
       ...kept.length ? { already_kept: kept.map((o) => ({ scope: `${o.scopeKind}:${o.scopeRef}`, about: o.scopeLabel, contact: o.contact })) } : {},
-      registry: this.registry(index, `${userEntry?.text || ""} ${candidates3.map((x) => x.event.title).join(" ")}`, [...withIds, ...playedProfile(index, profile3).relationships.map((r) => r.entityId).filter(Boolean), ...playLinks(index, profile3, 16), ...grudgesNow(index.state).map((g) => g.holder)], { notes: true })
+      registry: this.registry(index, `${userEntry?.text || ""} ${candidates3.map((x) => x.event.title).join(" ")}`, [...withIds, ...playedProfile(index, profile3).relationships.map((r) => r.entityId).filter(Boolean), ...playLinks(index, profile3, 16), ...grudgesNow(index.state).map((g) => g.holder), ...schActors], { notes: true })
     }, { signal, operationId, log: (l) => this.debugLog("task", l), maxTokens: 8e3 }), this.settings.taskTimeoutMs * 4, signal);
     const checked = checkOpportunities(out, index, profile3, candidates3, tick2, quiet);
     const dropped = [...checked.dropped, ...checked.valid.filter((o) => keptScopes.has(`${o.scopeKind}:${o.scopeRef}`)).map((o) => ({ id: o.id, reason: `${o.scopeLabel} is kept as it was` }))];
@@ -127151,6 +128127,7 @@ var OUTFIT_FACT_PREDICATE_RE = /^(?:outfit|clothing|clothes|attire|wear|wearing|
 var EQUIPMENT_FACT_PREDICATE_RE = /^(?:equipment|equip|gear|weapon|weapons|armor|armour|equipped|装备|武器|佩饰|武装|手持装备)$/i;
 var CARRIED_FACT_PREDICATE_RE = /^(?:carried|carry|carrying|belongings|pocket|pockets|pouch|inventory|随身|随身物|随身物品|携带|携带物|背包)$/i;
 var STATUS_FACT_PREDICATE_RE = /^(?:status|condition|state|health|injury|mood|状态|伤势|处境|状况|健康|情绪|心境)$/i;
+var LOCATION_FACT_PREDICATE_RE = /^(?:location|place|whereabouts|地点|位置|所在)$/i;
 var NEUTRAL_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
 function formatMoney(cents) {
   const [units, fraction] = amountText(cents).split(".");
@@ -127485,6 +128462,75 @@ function readEntitySnapshotSafe(engine2, entityId, nowTick, spoilers) {
     return null;
   }
 }
+function currentLocationFactAt(replayState, entityId, nowTick) {
+  if (!replayState?.facts || typeof replayState.facts.get !== "function") return null;
+  try {
+    return factAt(replayState, entityId, LOCATION, { tick: nowTick });
+  } catch {
+    return null;
+  }
+}
+function resolveVisibleSchedules(replayState, index, nowTick, spoilers, player) {
+  if (!replayState || !Array.isArray(replayState.schedules) || !replayState.schedules.length) {
+    return { active: [], upcoming: [], recentlyEnded: [] };
+  }
+  const raw2 = resolveSchedulesAt(replayState, nowTick);
+  if (spoilers) return raw2;
+  const visible = (s) => {
+    if (!s.recordId) return true;
+    const rec = replayState.recordById?.get?.(s.recordId);
+    return !rec || playerVisible(index, rec.visibility, player);
+  };
+  return {
+    active: raw2.active.filter(visible),
+    upcoming: raw2.upcoming.filter(visible),
+    recentlyEnded: raw2.recentlyEnded.filter(visible)
+  };
+}
+function entityScheduleSummary(resolved, index, entityId) {
+  const matches3 = (s) => s.actors.some((a) => a === entityId || normalizePersonId(index, a) === entityId);
+  const activeMatches = resolved.active.filter(matches3);
+  const endedMatches = resolved.recentlyEnded.filter(matches3);
+  const active3 = activeMatches.length ? activeMatches.sort((a, b) => b.starts - a.starts || b.createdTick - a.createdTick)[0] : null;
+  const recentlyEnded = endedMatches.length ? endedMatches.sort((a, b) => (b.ends ?? 0) - (a.ends ?? 0) || b.createdTick - a.createdTick)[0] : null;
+  return { active: active3, recentlyEnded };
+}
+function hasNewerActivityAfter(replay2, index, entityId, sinceTick, nowTick, spoilers, player, present) {
+  if (present) return true;
+  const replayState = replay2?.state;
+  const locFa = currentLocationFactAt(replayState, entityId, nowTick);
+  if (locFa?.known && typeof locFa.validFrom === "number" && locFa.validFrom >= sinceTick) {
+    if (spoilers || !locFa.supportRecordId) return true;
+    const rec = replayState.recordById?.get?.(locFa.supportRecordId);
+    if (!rec || playerVisible(index, rec.visibility, player)) return true;
+  }
+  const applied = replay2?.applied || [];
+  for (let i = applied.length - 1; i >= 0; i--) {
+    const interp = applied[i]?.interp;
+    if (!interp || interp.flashback) continue;
+    const endTick = typeof interp.sceneEnd?.lo === "number" ? interp.sceneEnd.lo : -Infinity;
+    if (endTick < sinceTick) continue;
+    if (!spoilers && endTick > nowTick) continue;
+    if ((interp.present || []).some((raw2) => raw2 === entityId || normalizePersonId(index, raw2) === entityId)) {
+      return true;
+    }
+  }
+  const occs = replayState?.occurrences?.values?.() ?? [];
+  for (const o of occs) {
+    if (!o) continue;
+    const oTick = typeof o.time?.lo === "number" ? o.time.lo : -Infinity;
+    if (oTick <= sinceTick) continue;
+    if (!spoilers) {
+      if (oTick > nowTick) continue;
+      if (!playerVisible(index, o.visibility, player)) continue;
+      const rec = replayState.recordById?.get?.(o.recordId);
+      if (rec && !playerVisible(index, rec.visibility, player)) continue;
+    }
+    const ids = !spoilers && o.anonymous ? o.affected || [] : [...o.actors || [], ...o.affected || []];
+    if (ids.some((raw2) => raw2 === entityId || normalizePersonId(index, raw2) === entityId)) return true;
+  }
+  return false;
+}
 function latestVisibleFact(replayState, index, entityId, predicates, nowTick, spoilers, player) {
   const factsMap = replayState?.facts;
   if (!factsMap || typeof factsMap.entries !== "function") return "";
@@ -127495,18 +128541,28 @@ function latestVisibleFact(replayState, index, entityId, predicates, nowTick, sp
     if (!k.startsWith(prefix3) || !Array.isArray(list2) || !list2.length) continue;
     const pred = k.slice(prefix3.length);
     if (!predicates.test(pred)) continue;
+    const isLocationPred = pred === LOCATION || LOCATION_FACT_PREDICATE_RE.test(pred);
     for (let i = list2.length - 1; i >= 0; i--) {
       const f = list2[i];
-      if (!f || f.op === "unset") break;
-      if (typeof f.validFrom === "number" && f.validFrom > nowTick && !spoilers) continue;
-      if (typeof f.endsAt === "number" && f.endsAt <= nowTick) continue;
+      if (!f) continue;
+      const tStart = typeof f.tick === "number" ? f.tick : f.validFrom;
+      if (typeof tStart === "number" && tStart > nowTick && !spoilers) continue;
       if (!spoilers && f.recordId) {
         const rec = replayState.recordById?.get?.(f.recordId);
         if (rec && !playerVisible(index, rec.visibility, player)) continue;
       }
+      if (f.op === "unset") break;
+      const tEnd = typeof f.end === "number" ? f.end : f.endsAt;
+      const untilEvDisp = f.untilEvent ? replayState.dispositions?.get?.(f.untilEvent) : void 0;
+      const overByEvent = Boolean(untilEvDisp && untilEvDisp.tick <= nowTick && untilEvDisp.tick >= (typeof tStart === "number" ? tStart : 0));
+      const expired = typeof tEnd === "number" && tEnd <= nowTick || overByEvent;
+      if (expired) {
+        if (isLocationPred) break;
+        continue;
+      }
       const txt = formatFactValue2(f.value);
-      if (txt && (typeof f.validFrom === "number" ? f.validFrom : 0) >= bestTick) {
-        bestTick = typeof f.validFrom === "number" ? f.validFrom : 0;
+      if (txt && (typeof tStart === "number" ? tStart : 0) >= bestTick) {
+        bestTick = typeof tStart === "number" ? tStart : 0;
         bestVal = txt;
       }
       break;
@@ -127514,37 +128570,54 @@ function latestVisibleFact(replayState, index, entityId, predicates, nowTick, sp
   }
   return bestVal;
 }
-function extractCompactStatus(snap, replayState, index, entityId, agenda, nowTick, spoilers, player) {
+function extractCompactStatus(snap, replayState, index, entityId, agenda, nowTick, spoilers, player, scheduleCtx, maxLen = 18) {
+  if (snap?.alive === false) return "\u5DF2\u6545";
+  if (scheduleCtx?.active?.task?.trim()) {
+    return compactText(scheduleCtx.active.task, Math.max(maxLen, 24));
+  }
+  if (scheduleCtx?.recentlyEnded && !scheduleCtx.hasNewerAfterEnded) {
+    const detail = (scheduleCtx.recentlyEnded.after || scheduleCtx.recentlyEnded.task || "").trim();
+    return detail ? `\u5DF2\u5230\u70B9\u7ED3\u675F\uFF1A${compactText(detail, Math.max(maxLen + 10, 28))}` : "\u5DF2\u5230\u70B9\u7ED3\u675F";
+  }
   if (snap) {
-    if (snap.alive === false) return "\u5DF2\u6545";
-    if (snap.status && snap.status.trim()) return compactText(snap.status, 18);
+    if (snap.status && snap.status.trim()) return compactText(snap.status, maxLen);
     const combatStatus = snap.combat?.statuses?.[0]?.text;
-    if (combatStatus && combatStatus.trim()) return compactText(combatStatus, 18);
+    if (combatStatus && combatStatus.trim()) return compactText(combatStatus, maxLen);
     const condFact = snap.facts?.find((f) => STATUS_FACT_PREDICATE_RE.test(f.predicate));
     const condTxt = condFact ? formatFactValue2(condFact.value) : "";
-    if (condTxt) return compactText(condTxt, 18);
+    if (condTxt) return compactText(condTxt, maxLen);
   }
   const fallbackFact = latestVisibleFact(replayState, index, entityId, STATUS_FACT_PREDICATE_RE, nowTick, spoilers, player);
-  if (fallbackFact) return compactText(fallbackFact, 18);
+  if (fallbackFact) return compactText(fallbackFact, maxLen);
   if (agenda) {
     const fogBlocked = Boolean(agenda.fogVeiled && !agenda.discoveredByPlayer && !spoilers);
     if (!fogBlocked) {
-      if (agenda.publicSummary?.trim()) return compactText(agenda.publicSummary, 18);
-      if (spoilers && agenda.goal?.trim()) return compactText(agenda.goal, 18);
+      if (agenda.publicSummary?.trim()) return compactText(agenda.publicSummary, maxLen);
+      if (spoilers && agenda.goal?.trim()) return compactText(agenda.goal, maxLen);
     }
   }
   return "";
 }
-function extractCompactLocation(snap, replayState, index, entityId, agenda, nowTick, spoilers, player) {
+function extractCompactLocation(snap, replayState, index, entityId, agenda, nowTick, spoilers, player, scheduleCtx) {
+  const locFa = currentLocationFactAt(replayState, entityId, nowTick);
+  const activePlace = scheduleCtx?.active?.place ? safeEntityName(index, scheduleCtx.active.place) : "";
+  if (activePlace && (!locFa?.known || (locFa.validFrom ?? -Infinity) < scheduleCtx.active.starts)) {
+    return compactText(activePlace, 20);
+  }
   if (snap?.locationName?.trim()) return compactText(snap.locationName, 20);
-  const locFact = latestVisibleFact(replayState, index, entityId, /^(?:location|place|whereabouts|地点|位置|所在)$/i, nowTick, spoilers, player);
+  const locFact = latestVisibleFact(replayState, index, entityId, LOCATION_FACT_PREDICATE_RE, nowTick, spoilers, player);
   if (locFact) {
     const resolved = safeEntityName(index, locFact);
     return compactText(resolved || locFact, 20);
   }
+  if (activePlace) return compactText(activePlace, 20);
   if (agenda?.locationId) {
     const fogBlocked = Boolean(agenda.fogVeiled && !agenda.discoveredByPlayer && !spoilers);
-    if (!fogBlocked && (spoilers || Boolean(agenda.publicSummary?.trim()))) {
+    const staleAfterExpiredLoc = Boolean(locFa?.expiredLocation && (agenda.lastTick ?? -Infinity) <= locFa.expiredLocation.endedAt);
+    const staleAfterEndedShift = Boolean(
+      scheduleCtx?.recentlyEnded && !scheduleCtx.hasNewerAfterEnded && scheduleCtx.recentlyEnded.ends !== null && (agenda.lastTick ?? -Infinity) <= scheduleCtx.recentlyEnded.ends
+    );
+    if (!fogBlocked && !staleAfterExpiredLoc && !staleAfterEndedShift && (spoilers || Boolean(agenda.publicSummary?.trim()))) {
       return compactText(safeEntityName(index, agenda.locationId), 20);
     }
   }
@@ -127645,6 +128718,14 @@ function buildOffscreenCast(engine2, campaign, replay2, index, presentCast, play
       touch(k, { hasAgenda: true, tick: a.lastTick });
     }
   }
+  const resolvedSchedules = resolveVisibleSchedules(replay2?.state, index, nowTick, spoilers, player);
+  for (const s of [...resolvedSchedules.active, ...resolvedSchedules.recentlyEnded]) {
+    for (const rawId of s.actors) {
+      const cid = normalizePersonId(index, rawId);
+      if (!spoilers && dir && !dir.allowed(cid)) continue;
+      touch(cid, { appearances: 1, tick: Math.max(s.createdTick, s.starts) });
+    }
+  }
   const ranked2 = [...candidates3.entries()].map(([id2, meta]) => {
     const recencyBoost = meta.lastFloor >= 0 ? Math.min(40, (meta.lastFloor + 1) * 2) : 0;
     const relBoost = meta.hasRelation ? 35 : 0;
@@ -127658,8 +128739,14 @@ function buildOffscreenCast(engine2, campaign, replay2, index, presentCast, play
   const items3 = capped.map(({ id: id2, meta, score }) => {
     const agenda = findAgendaFor(agendas, index, id2);
     const snap = readEntitySnapshotSafe(engine2, id2, nowTick, spoilers);
-    const location2 = extractCompactLocation(snap, replay2?.state, index, id2, agenda, nowTick, spoilers, player);
-    const status2 = extractCompactStatus(snap, replay2?.state, index, id2, agenda, nowTick, spoilers, player);
+    const sch = entityScheduleSummary(resolvedSchedules, index, id2);
+    const scheduleCtx = {
+      active: sch.active,
+      recentlyEnded: sch.recentlyEnded,
+      hasNewerAfterEnded: sch.recentlyEnded?.ends != null ? hasNewerActivityAfter(replay2, index, id2, sch.recentlyEnded.ends, nowTick, spoilers, player, false) : false
+    };
+    const location2 = extractCompactLocation(snap, replay2?.state, index, id2, agenda, nowTick, spoilers, player, scheduleCtx);
+    const status2 = extractCompactStatus(snap, replay2?.state, index, id2, agenda, nowTick, spoilers, player, scheduleCtx);
     return {
       id: id2,
       name: safeEntityName(index, id2),
@@ -127690,9 +128777,16 @@ function buildCharacterPeekData(opts) {
   const agendas = opts.agendas ?? collectReducedAgendas(campaign, replay2, index, nowTick);
   const agenda = findAgendaFor(agendas, index, entityId);
   const snap = readEntitySnapshotSafe(engine2, entityId, nowTick, spoilers);
-  const ownLoc = extractCompactLocation(snap, replay2?.state, index, entityId, agenda, nowTick, spoilers, player);
+  const resolvedSchedules = resolveVisibleSchedules(replay2?.state, index, nowTick, spoilers, player);
+  const sch = entityScheduleSummary(resolvedSchedules, index, entityId);
+  const scheduleCtx = {
+    active: sch.active,
+    recentlyEnded: sch.recentlyEnded,
+    hasNewerAfterEnded: sch.recentlyEnded?.ends != null ? hasNewerActivityAfter(replay2, index, entityId, sch.recentlyEnded.ends, nowTick, spoilers, player, present) : false
+  };
+  const ownLoc = extractCompactLocation(snap, replay2?.state, index, entityId, agenda, nowTick, spoilers, player, scheduleCtx);
   const locationLabel = present && currentLocation.located ? currentLocation.label : ownLoc || "\u6682\u672A\u5B9A\u4F4D";
-  const statusSummary = extractCompactStatus(snap, replay2?.state, index, entityId, agenda, nowTick, spoilers, player) || "\u6682\u65E0\u5F02\u5E38\u72B6\u6001\u8BB0\u5F55";
+  const statusSummary = extractCompactStatus(snap, replay2?.state, index, entityId, agenda, nowTick, spoilers, player, scheduleCtx, 36) || "\u6682\u65E0\u5F02\u5E38\u72B6\u6001\u8BB0\u5F55";
   const fullAssets = opts.assets ?? assetState(campaign);
   const byId = new Map(fullAssets.items.map((x) => [x.id, x]));
   const held = fullAssets.items.filter((x) => x.kind !== "property" && holdingMatchesEntity(index, x.holder, entityId));

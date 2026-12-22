@@ -11,7 +11,7 @@ import { WorldIndex, type HistoryRecordView, type EntityStateView, type CanonSta
 import { eventTimeText, formatStoryTime, formatTick, startsText, toTick } from '../domain/time';
 import { causeOf, pendingHard, upcomingRoute } from '../domain/schedule';
 import { summaryLines } from '../domain/summary';
-import { evalCondition, factAt, triLabel } from '../domain/reducer';
+import { evalCondition, factAt, resolveSchedulesAt, triLabel } from '../domain/reducer';
 import { statusesOf } from '../combat';
 import { EngineError, epistemicContextLabel, sceneRoot, sha256 } from '../domain/util';
 import { decisionsSection, sharedDecisionRules } from './integration';
@@ -818,6 +818,91 @@ const ACQUAINTANCE_AGENDAS_HEAD = 'ACQUAINTANCE OFFSCREEN CONTINUITY (recent off
 const LIVING_WORLD_REVIEW_HEAD = 'BACKGROUND ALREADY INJECTED INTO THIS TURN (DO NOT FLAG AS UNSUPPORTED — read-only summary of visible world rumors and scene-NPC offscreen continuity already provided to the GM; organic mentions of these items are grounded, not unsupported):';
 const MACRO_FACTION_HEAD = '## FACTION OVERVIEW (READ-ONLY MACRO CONTEXT)';
 const MACRO_FACTION_REVIEW_HEAD = '## FACTION OVERVIEW GIVEN TO GM (READ-ONLY BACKGROUND — DO NOT FLAG AS UNSUPPORTED)';
+const SCHEDULES_HEAD = 'SCHEDULED DUTIES & APPOINTMENTS (clock-settled; duties marked ENDED BY CLOCK are ALREADY OVER / RELIEVED — never depict those characters as still stuck on the ended shift or repeat stale duty status):';
+
+/** Pure clock-settled schedule summary for GM and reviewer contexts (returns '' = 0 tokens when empty). */
+export function schedulesSection(
+  index: WorldIndex,
+  checkpointTick: number,
+  origin: PacketInput['origin'],
+  timeJumpTo?: number | null,
+): string {
+  const resolved = resolveSchedulesAt(index.state, checkpointTick);
+  const hasJump = typeof timeJumpTo === 'number' && Number.isFinite(timeJumpTo) && timeJumpTo > checkpointTick;
+  const jumpResolved = hasJump ? resolveSchedulesAt(index.state, timeJumpTo!) : null;
+  const hasAny =
+    resolved.active.length > 0
+    || resolved.recentlyEnded.length > 0
+    || resolved.upcoming.length > 0
+    || (jumpResolved !== null && (jumpResolved.active.length > 0 || jumpResolved.recentlyEnded.length > 0));
+  if (!hasAny) return '';
+
+  const actorText = (ids: readonly Id[]) =>
+    ids.map((id) => (index.entityExists(id) ? `${index.entityName(id)} [${id}]` : id)).join(', ');
+  const placeText = (p: string | null) =>
+    (p ? (index.entityExists(p) ? `${index.entityName(p)} [${p}]` : p) : '');
+
+  const lines: string[] = [];
+  const activeShown = new Set<string>();
+  const endedShown = new Set<string>();
+
+  if (resolved.active.length) {
+    lines.push('ACTIVE:');
+    for (const s of resolved.active) {
+      activeShown.add(s.scheduleId);
+      const pl = placeText(s.place);
+      const willEndInJump = hasJump && s.ends !== null && s.ends > checkpointTick && s.ends <= timeJumpTo!;
+      if (willEndInJump) {
+        endedShown.add(s.scheduleId);
+        lines.push(
+          `- ${actorText(s.actors)}: ${cleanInline(s.task)}${pl ? ` @ ${pl}` : ''} — WILL END / BE RELIEVED DURING THIS TIME JUMP at ~${formatTick(s.ends!, origin)} (before ${formatTick(timeJumpTo!, origin)}; treat as ALREADY OVER / RELIEVED by jump end${s.after ? `; planned after: ${cleanInline(s.after)}` : ''})`,
+        );
+      } else {
+        const endPart = s.ends !== null
+          ? ` (until ~${formatTick(s.ends, origin)}${s.after ? `; after: ${cleanInline(s.after)}` : ''})`
+          : (s.after ? ` (after: ${cleanInline(s.after)})` : '');
+        lines.push(`- ${actorText(s.actors)}: ${cleanInline(s.task)}${pl ? ` @ ${pl}` : ''}${endPart}`);
+      }
+    }
+  }
+
+  const endedItems = [
+    ...resolved.recentlyEnded,
+    ...(jumpResolved ? jumpResolved.recentlyEnded.filter((s) => !endedShown.has(s.scheduleId) && !resolved.recentlyEnded.some((r) => r.scheduleId === s.scheduleId)) : []),
+  ];
+  if (endedItems.length) {
+    lines.push('ENDED BY CLOCK (ALREADY RELIEVED/OVER):');
+    for (const s of endedItems) {
+      endedShown.add(s.scheduleId);
+      const pl = placeText(s.place);
+      const endedDuringJump = s.ends !== null && s.ends > checkpointTick;
+      const timing = endedDuringJump
+        ? `ends during this time jump at ~${formatTick(s.ends!, origin)}`
+        : `ended at ~${formatTick(s.ends!, origin)}`;
+      lines.push(
+        `- ${actorText(s.actors)}: "${cleanInline(s.task)}"${pl ? ` @ ${pl}` : ''} — ${timing}${s.after ? ` (planned after: ${cleanInline(s.after)})` : ''} — ALREADY RELIEVED/OVER; do not depict them still stuck on this shift.`,
+      );
+    }
+  }
+
+  const upcomingItems = [
+    ...resolved.upcoming.filter((s) => !endedShown.has(s.scheduleId)),
+    ...(jumpResolved ? jumpResolved.active.filter((s) => !activeShown.has(s.scheduleId) && !endedShown.has(s.scheduleId) && !resolved.upcoming.some((u) => u.scheduleId === s.scheduleId)) : []),
+  ];
+  if (upcomingItems.length) {
+    lines.push('UPCOMING:');
+    for (const s of upcomingItems) {
+      const pl = placeText(s.place);
+      const endPart = s.ends !== null ? ` – ${formatTick(s.ends, origin)}` : '';
+      const jumpNote = hasJump && s.starts <= timeJumpTo! ? ' (begins during this time jump)' : '';
+      lines.push(
+        `- ${actorText(s.actors)}: ${cleanInline(s.task)}${pl ? ` @ ${pl}` : ''} at ${formatTick(s.starts, origin)}${endPart}${jumpNote}${s.after ? ` (after: ${cleanInline(s.after)})` : ''}`,
+      );
+    }
+  }
+
+  return lines.length ? `${SCHEDULES_HEAD}\n${lines.join('\n')}` : '';
+}
 
 function clampMacroBrief(raw: string, maxChars = MACRO_FACTION_BRIEF_MAX): string {
   const s = raw.trim();
@@ -954,6 +1039,8 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   const states = views.filter((v) => !bare.includes(v)).map((v) => stateLine(v, compact, listed));
   if (bare.length) states.push(`- no established facts: ${bare.map((v) => `${v.name} [${v.entityId}]`).join(', ')}`);
   required.push(`ENTITY / SCENE STATE at checkpoint ${cpLabel} (applies to every depicted entity, including incidental route stops; no other supported change through ${cpLabel}; a property not listed for an entity is UNKNOWN — not established, do not assume normality):\n` + (states.length ? states.join('\n') : '- (no referenced entities)'));
+  const schedulesBlock = schedulesSection(index, checkpointTick, inp.origin, inp.timeJumpTo);
+  if (schedulesBlock) required.push(schedulesBlock);
   if (inp.minds && !inp.review) required.push(inp.minds);
   if (inp.combat) required.push(inp.combat);
   if (inp.states) required.push(inp.states);

@@ -530,6 +530,36 @@ export interface LedgerRecord {
   temporal?: import('./time-travel').TemporalRecordPayload;
   /** M28 absence-jump fog interval `[fromTick, toTick]` when this record belongs to a skipped future-jump gap. */
   fogInterval?: [number, number];
+  /** M28.13i: Lightweight scheduled duties / watches / appointments (set or ended), replayed deterministically. */
+  schedules?: ScheduledDutyEntry[];
+}
+
+/** Lightweight scheduled duty / watch / appointment recorded in the replayable ledger. */
+export interface ScheduledDutyEntry {
+  action: 'set' | 'end';
+  actors: Id[];
+  task: string;
+  place?: string | null;
+  starts?: number | null;
+  ends?: number | null;
+  after?: string | null;
+  quote: string;
+}
+
+/** Reduced state of a scheduled duty / appointment inside WorldState.schedules. */
+export interface ScheduledDuty {
+  scheduleId: string;
+  recordId: string;
+  actors: Id[];
+  task: string;
+  place: string | null;
+  starts: number;
+  ends: number | null;
+  after: string | null;
+  quote: string;
+  createdTick: number;
+  status: 'active' | 'ended';
+  endedAt?: number;
 }
 
 /** 称呼: whom some words of the story mean — a description (「金发混混」, "the woman with the hook") or another name —

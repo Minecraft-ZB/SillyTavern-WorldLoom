@@ -9,19 +9,25 @@ import {
   baseKey,
   canonicalEntityId,
   entityDirectory,
+  factAt,
+  LOCATION,
   mindClusterKey,
   playerIdentityId,
   playerIdentitySource,
   playerVisible,
   reduceLivingWorld,
+  resolveSchedulesAt,
   type Assets,
   type CampaignData,
   type CanonEngine,
   type EntitySnapshot,
+  type FactAt,
   type Holding,
   type IndirectPresence,
   type IndirectPresenceMode,
   type PersonalAgenda,
+  type ResolvedSchedules,
+  type ScheduledDuty,
   type TurnMindPlanNote,
 } from '../../core';
 
@@ -34,6 +40,7 @@ const OUTFIT_FACT_PREDICATE_RE = /^(?:outfit|clothing|clothes|attire|wear|wearin
 const EQUIPMENT_FACT_PREDICATE_RE = /^(?:equipment|equip|gear|weapon|weapons|armor|armour|equipped|装备|武器|佩饰|武装|手持装备)$/i;
 const CARRIED_FACT_PREDICATE_RE = /^(?:carried|carry|carrying|belongings|pocket|pockets|pouch|inventory|随身|随身物|随身物品|携带|携带物|背包)$/i;
 const STATUS_FACT_PREDICATE_RE = /^(?:status|condition|state|health|injury|mood|状态|伤势|处境|状况|健康|情绪|心境)$/i;
+const LOCATION_FACT_PREDICATE_RE = /^(?:location|place|whereabouts|地点|位置|所在)$/i;
 const NEUTRAL_BOND_RE = /^(?:路人|陌生人?|未相识|不认识|无|未知|暂无|普通|无关系|无交集|未认识|none|unknown|strangers?|n\/?a|[-—?？]+)$/i;
 
 export interface OverviewLocation {
@@ -581,6 +588,109 @@ function readEntitySnapshotSafe(
   }
 }
 
+interface EntityScheduleContext {
+  active: ScheduledDuty | null;
+  recentlyEnded: ScheduledDuty | null;
+  hasNewerAfterEnded: boolean;
+}
+
+function currentLocationFactAt(replayState: any, entityId: string, nowTick: number): FactAt | null {
+  if (!replayState?.facts || typeof replayState.facts.get !== 'function') return null;
+  try {
+    return factAt(replayState, entityId, LOCATION, { tick: nowTick });
+  } catch {
+    return null;
+  }
+}
+
+function resolveVisibleSchedules(
+  replayState: any,
+  index: any,
+  nowTick: number,
+  spoilers: boolean,
+  player: string | null | undefined,
+): ResolvedSchedules {
+  if (!replayState || !Array.isArray(replayState.schedules) || !replayState.schedules.length) {
+    return { active: [], upcoming: [], recentlyEnded: [] };
+  }
+  const raw = resolveSchedulesAt(replayState, nowTick);
+  if (spoilers) return raw;
+  const visible = (s: ScheduledDuty): boolean => {
+    if (!s.recordId) return true;
+    const rec = replayState.recordById?.get?.(s.recordId);
+    return !rec || playerVisible(index, rec.visibility, player);
+  };
+  return {
+    active: raw.active.filter(visible),
+    upcoming: raw.upcoming.filter(visible),
+    recentlyEnded: raw.recentlyEnded.filter(visible),
+  };
+}
+
+function entityScheduleSummary(
+  resolved: ResolvedSchedules,
+  index: any,
+  entityId: string,
+): { active: ScheduledDuty | null; recentlyEnded: ScheduledDuty | null } {
+  const matches = (s: ScheduledDuty) =>
+    s.actors.some((a) => a === entityId || normalizePersonId(index, a) === entityId);
+  const activeMatches = resolved.active.filter(matches);
+  const endedMatches = resolved.recentlyEnded.filter(matches);
+  const active = activeMatches.length
+    ? activeMatches.sort((a, b) => b.starts - a.starts || b.createdTick - a.createdTick)[0]
+    : null;
+  const recentlyEnded = endedMatches.length
+    ? endedMatches.sort((a, b) => (b.ends ?? 0) - (a.ends ?? 0) || b.createdTick - a.createdTick)[0]
+    : null;
+  return { active, recentlyEnded };
+}
+
+function hasNewerActivityAfter(
+  replay: any,
+  index: any,
+  entityId: string,
+  sinceTick: number,
+  nowTick: number,
+  spoilers: boolean,
+  player: string | null | undefined,
+  present: boolean,
+): boolean {
+  if (present) return true;
+  const replayState = replay?.state;
+  const locFa = currentLocationFactAt(replayState, entityId, nowTick);
+  if (locFa?.known && typeof locFa.validFrom === 'number' && locFa.validFrom >= sinceTick) {
+    if (spoilers || !locFa.supportRecordId) return true;
+    const rec = replayState.recordById?.get?.(locFa.supportRecordId);
+    if (!rec || playerVisible(index, rec.visibility, player)) return true;
+  }
+  const applied = replay?.applied || [];
+  for (let i = applied.length - 1; i >= 0; i--) {
+    const interp = applied[i]?.interp;
+    if (!interp || interp.flashback) continue;
+    const endTick = typeof interp.sceneEnd?.lo === 'number' ? interp.sceneEnd.lo : -Infinity;
+    if (endTick < sinceTick) continue;
+    if (!spoilers && endTick > nowTick) continue;
+    if ((interp.present || []).some((raw: string) => raw === entityId || normalizePersonId(index, raw) === entityId)) {
+      return true;
+    }
+  }
+  const occs: Iterable<any> = replayState?.occurrences?.values?.() ?? [];
+  for (const o of occs) {
+    if (!o) continue;
+    const oTick = typeof o.time?.lo === 'number' ? o.time.lo : -Infinity;
+    if (oTick <= sinceTick) continue;
+    if (!spoilers) {
+      if (oTick > nowTick) continue;
+      if (!playerVisible(index, o.visibility, player)) continue;
+      const rec = replayState.recordById?.get?.(o.recordId);
+      if (rec && !playerVisible(index, rec.visibility, player)) continue;
+    }
+    const ids = !spoilers && o.anonymous ? (o.affected || []) : [...(o.actors || []), ...(o.affected || [])];
+    if (ids.some((raw: string) => raw === entityId || normalizePersonId(index, raw) === entityId)) return true;
+  }
+  return false;
+}
+
 function latestVisibleFact(
   replayState: any,
   index: any,
@@ -599,18 +709,29 @@ function latestVisibleFact(
     if (!k.startsWith(prefix) || !Array.isArray(list) || !list.length) continue;
     const pred = k.slice(prefix.length);
     if (!predicates.test(pred)) continue;
+    const isLocationPred = pred === LOCATION || LOCATION_FACT_PREDICATE_RE.test(pred);
     for (let i = list.length - 1; i >= 0; i--) {
       const f = list[i];
-      if (!f || f.op === 'unset') break;
-      if (typeof f.validFrom === 'number' && f.validFrom > nowTick && !spoilers) continue;
-      if (typeof f.endsAt === 'number' && f.endsAt <= nowTick) continue;
+      if (!f) continue;
+      const tStart = typeof f.tick === 'number' ? f.tick : f.validFrom;
+      if (typeof tStart === 'number' && tStart > nowTick && !spoilers) continue;
       if (!spoilers && f.recordId) {
         const rec = replayState.recordById?.get?.(f.recordId);
         if (rec && !playerVisible(index, rec.visibility, player)) continue;
       }
+      if (f.op === 'unset') break;
+      const tEnd = typeof f.end === 'number' ? f.end : f.endsAt;
+      const untilEvDisp = f.untilEvent ? replayState.dispositions?.get?.(f.untilEvent) : undefined;
+      const overByEvent = Boolean(untilEvDisp && untilEvDisp.tick <= nowTick && untilEvDisp.tick >= (typeof tStart === 'number' ? tStart : 0));
+      const expired = (typeof tEnd === 'number' && tEnd <= nowTick) || overByEvent;
+      if (expired) {
+        // M28.13i: an expired location transition proves the character left earlier places — never snap back to an older room.
+        if (isLocationPred) break;
+        continue;
+      }
       const txt = formatFactValue(f.value);
-      if (txt && (typeof f.validFrom === 'number' ? f.validFrom : 0) >= bestTick) {
-        bestTick = typeof f.validFrom === 'number' ? f.validFrom : 0;
+      if (txt && (typeof tStart === 'number' ? tStart : 0) >= bestTick) {
+        bestTick = typeof tStart === 'number' ? tStart : 0;
         bestVal = txt;
       }
       break;
@@ -628,23 +749,32 @@ function extractCompactStatus(
   nowTick: number,
   spoilers: boolean,
   player: string | null | undefined,
+  scheduleCtx?: EntityScheduleContext,
+  maxLen = 18,
 ): string {
+  if (snap?.alive === false) return '已故';
+  if (scheduleCtx?.active?.task?.trim()) {
+    return compactText(scheduleCtx.active.task, Math.max(maxLen, 24));
+  }
+  if (scheduleCtx?.recentlyEnded && !scheduleCtx.hasNewerAfterEnded) {
+    const detail = (scheduleCtx.recentlyEnded.after || scheduleCtx.recentlyEnded.task || '').trim();
+    return detail ? `已到点结束：${compactText(detail, Math.max(maxLen + 10, 28))}` : '已到点结束';
+  }
   if (snap) {
-    if (snap.alive === false) return '已故';
-    if (snap.status && snap.status.trim()) return compactText(snap.status, 18);
+    if (snap.status && snap.status.trim()) return compactText(snap.status, maxLen);
     const combatStatus = snap.combat?.statuses?.[0]?.text;
-    if (combatStatus && combatStatus.trim()) return compactText(combatStatus, 18);
+    if (combatStatus && combatStatus.trim()) return compactText(combatStatus, maxLen);
     const condFact = snap.facts?.find((f) => STATUS_FACT_PREDICATE_RE.test(f.predicate));
     const condTxt = condFact ? formatFactValue(condFact.value) : '';
-    if (condTxt) return compactText(condTxt, 18);
+    if (condTxt) return compactText(condTxt, maxLen);
   }
   const fallbackFact = latestVisibleFact(replayState, index, entityId, STATUS_FACT_PREDICATE_RE, nowTick, spoilers, player);
-  if (fallbackFact) return compactText(fallbackFact, 18);
+  if (fallbackFact) return compactText(fallbackFact, maxLen);
   if (agenda) {
     const fogBlocked = Boolean(agenda.fogVeiled && !agenda.discoveredByPlayer && !spoilers);
     if (!fogBlocked) {
-      if (agenda.publicSummary?.trim()) return compactText(agenda.publicSummary, 18);
-      if (spoilers && agenda.goal?.trim()) return compactText(agenda.goal, 18);
+      if (agenda.publicSummary?.trim()) return compactText(agenda.publicSummary, maxLen);
+      if (spoilers && agenda.goal?.trim()) return compactText(agenda.goal, maxLen);
     }
   }
   return '';
@@ -659,17 +789,31 @@ function extractCompactLocation(
   nowTick: number,
   spoilers: boolean,
   player: string | null | undefined,
+  scheduleCtx?: EntityScheduleContext,
 ): string {
+  const locFa = currentLocationFactAt(replayState, entityId, nowTick);
+  const activePlace = scheduleCtx?.active?.place ? safeEntityName(index, scheduleCtx.active.place) : '';
+  if (activePlace && (!locFa?.known || (locFa.validFrom ?? -Infinity) < scheduleCtx!.active!.starts)) {
+    return compactText(activePlace, 20);
+  }
   if (snap?.locationName?.trim()) return compactText(snap.locationName, 20);
-  const locFact = latestVisibleFact(replayState, index, entityId, /^(?:location|place|whereabouts|地点|位置|所在)$/i, nowTick, spoilers, player);
+  const locFact = latestVisibleFact(replayState, index, entityId, LOCATION_FACT_PREDICATE_RE, nowTick, spoilers, player);
   if (locFact) {
     const resolved = safeEntityName(index, locFact);
     return compactText(resolved || locFact, 20);
   }
+  if (activePlace) return compactText(activePlace, 20);
   if (agenda?.locationId) {
     const fogBlocked = Boolean(agenda.fogVeiled && !agenda.discoveredByPlayer && !spoilers);
+    const staleAfterExpiredLoc = Boolean(locFa?.expiredLocation && (agenda.lastTick ?? -Infinity) <= locFa.expiredLocation.endedAt);
+    const staleAfterEndedShift = Boolean(
+      scheduleCtx?.recentlyEnded
+      && !scheduleCtx.hasNewerAfterEnded
+      && scheduleCtx.recentlyEnded.ends !== null
+      && (agenda.lastTick ?? -Infinity) <= scheduleCtx.recentlyEnded.ends,
+    );
     // In blind play only reveal agenda.locationId when publicSummary exists or spoilers is on.
-    if (!fogBlocked && (spoilers || Boolean(agenda.publicSummary?.trim()))) {
+    if (!fogBlocked && !staleAfterExpiredLoc && !staleAfterEndedShift && (spoilers || Boolean(agenda.publicSummary?.trim()))) {
       return compactText(safeEntityName(index, agenda.locationId), 20);
     }
   }
@@ -800,6 +944,16 @@ export function buildOffscreenCast(
     }
   }
 
+  // 6) M28.13i clock-settled scheduled duties (active & recentlyEnded, blind-safe)
+  const resolvedSchedules = resolveVisibleSchedules(replay?.state, index, nowTick, spoilers, player);
+  for (const s of [...resolvedSchedules.active, ...resolvedSchedules.recentlyEnded]) {
+    for (const rawId of s.actors) {
+      const cid = normalizePersonId(index, rawId);
+      if (!spoilers && dir && !dir.allowed(cid)) continue;
+      touch(cid, { appearances: 1, tick: Math.max(s.createdTick, s.starts) });
+    }
+  }
+
   // Rank candidates by recency + relation importance + activity
   const ranked = [...candidates.entries()].map(([id, meta]) => {
     const recencyBoost = meta.lastFloor >= 0 ? Math.min(40, (meta.lastFloor + 1) * 2) : 0;
@@ -819,8 +973,16 @@ export function buildOffscreenCast(
   const items: OverviewOffscreenPerson[] = capped.map(({ id, meta, score }) => {
     const agenda = findAgendaFor(agendas, index, id);
     const snap = readEntitySnapshotSafe(engine, id, nowTick, spoilers);
-    const location = extractCompactLocation(snap, replay?.state, index, id, agenda, nowTick, spoilers, player);
-    const status = extractCompactStatus(snap, replay?.state, index, id, agenda, nowTick, spoilers, player);
+    const sch = entityScheduleSummary(resolvedSchedules, index, id);
+    const scheduleCtx: EntityScheduleContext = {
+      active: sch.active,
+      recentlyEnded: sch.recentlyEnded,
+      hasNewerAfterEnded: sch.recentlyEnded?.ends != null
+        ? hasNewerActivityAfter(replay, index, id, sch.recentlyEnded.ends, nowTick, spoilers, player, false)
+        : false,
+    };
+    const location = extractCompactLocation(snap, replay?.state, index, id, agenda, nowTick, spoilers, player, scheduleCtx);
+    const status = extractCompactStatus(snap, replay?.state, index, id, agenda, nowTick, spoilers, player, scheduleCtx);
     return {
       id,
       name: safeEntityName(index, id),
@@ -871,12 +1033,22 @@ export function buildCharacterPeekData(opts: {
   const agenda = findAgendaFor(agendas, index, entityId);
   const snap = readEntitySnapshotSafe(engine, entityId, nowTick, spoilers);
 
-  // 1) Location & status (M28.11 fix: physically present cast ALWAYS prefers current scene location over stale old location facts)
-  const ownLoc = extractCompactLocation(snap, replay?.state, index, entityId, agenda, nowTick, spoilers, player);
+  // 1) Location & status (M28.11 fix: physically present cast ALWAYS prefers current scene location over stale old location facts;
+  //    M28.13i fix: expired location never snaps back to an older room, and clock-settled schedules update offscreen location/status)
+  const resolvedSchedules = resolveVisibleSchedules(replay?.state, index, nowTick, spoilers, player);
+  const sch = entityScheduleSummary(resolvedSchedules, index, entityId);
+  const scheduleCtx: EntityScheduleContext = {
+    active: sch.active,
+    recentlyEnded: sch.recentlyEnded,
+    hasNewerAfterEnded: sch.recentlyEnded?.ends != null
+      ? hasNewerActivityAfter(replay, index, entityId, sch.recentlyEnded.ends, nowTick, spoilers, player, present)
+      : false,
+  };
+  const ownLoc = extractCompactLocation(snap, replay?.state, index, entityId, agenda, nowTick, spoilers, player, scheduleCtx);
   const locationLabel = (present && currentLocation.located)
     ? currentLocation.label
     : (ownLoc || '暂未定位');
-  const statusSummary = extractCompactStatus(snap, replay?.state, index, entityId, agenda, nowTick, spoilers, player) || '暂无异常状态记录';
+  const statusSummary = extractCompactStatus(snap, replay?.state, index, entityId, agenda, nowTick, spoilers, player, scheduleCtx, 36) || '暂无异常状态记录';
 
   // 2) Clothing / equipment + carried items + wallets from assetState(campaign)
   const fullAssets = opts.assets ?? assetState(campaign);

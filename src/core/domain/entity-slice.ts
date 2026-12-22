@@ -20,7 +20,7 @@ import type {
 import type { LoadedPack } from './pack';
 import { normalizeName, pairKey } from './pack';
 import type { Checkpoint, Disposition, OccurrenceEntry, Transition, WorldState } from './reducer';
-import { activeTimelineRecords, applyRecord, emptyState, factAt, factKey } from './reducer';
+import { activeTimelineRecords, applyRecord, emptyState, factAt, factKey, LOCATION } from './reducer';
 import { aspectWritten, holdsNow, versionNow, type Ability, type AspectsNow } from './aspects';
 import { NAMED_KINDS, namesAt, type NameNow } from './names';
 import { mergeRelation, PLAYER_PREFIX, type RelationBody, type RelationNow } from './world-query';
@@ -657,6 +657,29 @@ function factAtSlice(
       endsAt: f.endsAt,
       supportRecordId: f.supportRecordId,
       uncertain: f.uncertain.length > 0,
+    };
+  }
+
+  if (predicate === LOCATION) {
+    let latest: Transition | undefined;
+    let uncertain = false;
+    for (const t of list) {
+      if (!seqAllowed(ctx, t.seq)) continue;
+      if (t.tick > ctx.tick) continue;
+      if (!recordAllowed(ctx, t.recordId)) continue;
+      if (t.tickHi > ctx.tick && t.tick < ctx.tick) uncertain = true;
+      latest = t;
+    }
+    if (!latest || latest.op === 'unset' || transitionOverAt(ctx, latest)) {
+      return { known: false, supportRecordId: latest?.recordId, uncertain };
+    }
+    return {
+      known: true,
+      value: latest.value,
+      validFrom: latest.tick,
+      ...(latest.end !== undefined ? { endsAt: latest.end } : {}),
+      supportRecordId: latest.recordId,
+      uncertain,
     };
   }
 

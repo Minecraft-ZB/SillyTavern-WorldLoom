@@ -38,7 +38,7 @@ import { aspectReader } from '../domain/aspects';
 import { agoLabel, eventTimeText, formatTick, formatStoryTime, fromTick, occurrenceTime, parseDateLabel, parseOriginLabel, toTick } from '../domain/time';
 import { EngineError, hashObject, newId, quickHash, quoteInText, sceneRoot, sha256, uniq, deepClone } from '../domain/util';
 import type { WorldState } from '../domain/reducer';
-import { applyRecord, emptyState, evalCondition, factAt, reduce as reduceRecords, triLabel } from '../domain/reducer';
+import { applyRecord, emptyState, evalCondition, factAt, reduce as reduceRecords, resolveSchedulesAt, triLabel } from '../domain/reducer';
 import type { HostPort } from './host';
 import { checkProposal, copilotSystem, correctionRecord, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, type CopilotOut, type CorrectionLine } from '../copilot';
 import { callStructured, taskDefaults, taskMessages, type ChatMsg, type TaskName } from './model';
@@ -61,7 +61,7 @@ import { assessImpact, diagnoseForced, eventBlindSpotText, impactCandidates, pla
 import type { ManualRecord, PackRef } from './types';
 import type { Banner, Binding, CampaignData, OriginalOrder, CoverageManifest, Fences, IntegrationCache, Interpretation, Opportunity, OpType, PersistedTurnMindPlans, PlanRevision, PlayerProfile, ProfileRevision, RecordDraft, RecoveryErrorKind, SourceEntry, TakeoverScope, TurnMindPlanNote } from './types';
 import { answeredBy, contactDecision, playLinks, playedProfile, playerOrgs, nameIn, isIn, companionEvents, companionDue, companionSection, dueRequired, liveSuggestions, requiredSection, withRequired, foreknowKey, groupNames, recognitionGroups, presentGroups, recognitionSection, aboutUnderWay, underWayEvents, quietDay, jobLapsed, opportunityBy, buildProfile, applyPersonaAbilities, personaSettingMenu, type PersonaAbilitiesOut, candidateInput, checkOpportunities, decisionsSection, engagementRecord, engagementView, integrationCandidates, isBinding, resolveTopicKey, scopeKey, integrationKey, personaHash, memberships, playerContext, samePersona, playerContextHash, presenceSection, profileAt, seedRecord, selectOpportunity, unanswered, worldReactionSection, type BindingReason, type IntegrateOut, type ProfileOut, type TopicBlockView, type TopicStatus } from './integration';
-import { sharedDecisionRules } from './integration';
+import { sharedDecisionRules, schedulesForIntegrate } from './integration';
 import { DEFAULT_PLAYER_VOICE, playerVoice, voiceAllows, voiceInput, voiceTurnNote, type PlayerVoice } from './voice';
 import { DEFAULT_NARRATIVE_PACING, normalizePacing, pacingTurnNote, untimedAdvanceMax, voiceAllowsForPacing, type NarrativePacing } from './pacing';
 import {
@@ -3509,6 +3509,7 @@ export class CanonEngine {
     const packet = buildPacket({
       historyPlan, decisionLines:decisions, verifiedAssets:a.verifiedAssets,
       pack, index, retrieval, checkpointTick: cpTick, origin: this.campaign()?.binding.originDate || null, sceneLabel: '', hasOriginalLine: !!this.campaign()?.originalLine?.length,
+      timeJumpTo: a.jumpTo ?? undefined,
       playerScope: a.userEntry ? [this.ooc(a.userEntry.text).story] : [], plan: a.plan, forced: a.forced, stagedNotes: a.stagedNotes, opportunities: [], budgetChars: this.settings.budgetChars * 2, review: true,
       horizon: this.settings.horizonMinutes,
       // the reviewer needs the player's presence and decisions as required context (review mode drops optional parts)
@@ -6455,6 +6456,14 @@ export class CanonEngine {
     const keptScopes = new Set(kept.map((o) => `${o.scopeKind}:${o.scopeRef}`));
     // the small matters the player was actually brought (records: they follow edits, swipes and deletes), so the next one differs
     const recentJobs = index.state.contacts.filter((k) => k.sideJob).slice(-8).map((k) => `${k.actors.map((a) => index.entityName(a)).join(', ') || k.scopeLabel}: ${k.job || k.quote}`.slice(0, 300));
+    const schTick = jumpTo ?? tick;
+    const schSummary = schedulesForIntegrate(index, schTick, c.binding.originDate || null);
+    const schActors = schSummary
+      ? (() => {
+          const r = resolveSchedulesAt(index.state, schTick);
+          return [...r.active, ...r.recentlyEnded, ...r.upcoming].flatMap((s) => s.actors);
+        })()
+      : [];
     const out = await this.withTimeout(callStructured<IntegrateOut>(this.host.model, 'integrate', PROMPTS.integrate, {
       now: { label: formatTick(tick, c.binding.originDate || null), ...fromTick(tick) },
       ...(jumpTo !== null ? { time_jump_to: formatTick(jumpTo) } : {}),
@@ -6468,9 +6477,10 @@ export class CanonEngine {
       ...(c.preferredScopes?.length ? { preferred: c.preferredScopes } : {}),
       ...(c.avoidedScopes?.length ? { avoided: c.avoidedScopes } : {}),
       ...(grudgesNow(index.state).length ? { grudges: grudgesForReview(index) } : {}),
+      ...(schSummary ? { schedules: schSummary } : {}),
       ...(quiet ? { quiet_day: true, ...(recentJobs.length ? { recent_jobs: recentJobs } : {}) } : {}),
       ...(kept.length ? { already_kept: kept.map((o) => ({ scope: `${o.scopeKind}:${o.scopeRef}`, about: o.scopeLabel, contact: o.contact })) } : {}),
-      registry: this.registry(index, `${userEntry?.text || ''} ${candidates.map((x) => x.event.title).join(' ')}`, [...withIds, ...playedProfile(index, profile).relationships.map((r) => r.entityId).filter(Boolean) as Id[], ...playLinks(index, profile, 16), ...grudgesNow(index.state).map((g) => g.holder)], { notes: true }),
+      registry: this.registry(index, `${userEntry?.text || ''} ${candidates.map((x) => x.event.title).join(' ')}`, [...withIds, ...playedProfile(index, profile).relationships.map((r) => r.entityId).filter(Boolean) as Id[], ...playLinks(index, profile, 16), ...grudgesNow(index.state).map((g) => g.holder), ...schActors], { notes: true }),
     }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 8000 }), this.settings.taskTimeoutMs * 4, signal);
     const checked = checkOpportunities(out, index, profile, candidates, tick, quiet);
     const dropped = [...checked.dropped, ...checked.valid.filter((o) => keptScopes.has(`${o.scopeKind}:${o.scopeRef}`)).map((o) => ({ id: o.id, reason: `${o.scopeLabel} is kept as it was` }))];

@@ -1,6 +1,6 @@
 // Pure history replay: baseline + ordered validated ledger records -> world state.
 // Occurrences are kept separate from fluent state; a later reversal never erases an occurrence.
-import type { AnchorOverrideMode, CausalErosionChange, Condition, ContactInfo, EngagementInfo, OrgGrowthChange, OrgGrowthMode, OrgGrowthSource, OrgScaleTier, RelationChange, TieInfo, FactDelta, FactValue, Id, LedgerRecord, Occurrence, RuntimeEntity, StoryTime, Tri } from './types';
+import type { AnchorOverrideMode, CausalErosionChange, Condition, ContactInfo, EngagementInfo, OrgGrowthChange, OrgGrowthMode, OrgGrowthSource, OrgScaleTier, RelationChange, ScheduledDuty, ScheduledDutyEntry, TieInfo, FactDelta, FactValue, Id, LedgerRecord, Occurrence, RuntimeEntity, StoryTime, Tri } from './types';
 import { applyCombat, emptyCombatState, type CombatState } from '../combat/state';
 import { applyHostility, emptyHostilityState, type HostilityState } from '../hostility/state';
 import { UNKNOWN } from './types';
@@ -124,6 +124,8 @@ export interface WorldState {
   runtimeEntities: Map<Id, RuntimeEntity & { recordId: string }>;
   /** 称呼: whom words of the story were found to mean, in record order (names.ts; WorldIndex.whoIs reads them). */
   names: NameEntry[];
+  /** M28.13i: Lightweight time-bounded scheduled duties / watches / appointments (clock-settled, 0 extra LLM calls). */
+  schedules: ScheduledDuty[];
   enactedSteps: Map<string, string>;
   clock: StoryTime;
   /** The time frame the scene is in (scene_frame records; null: the main frame, never changed). */
@@ -162,6 +164,7 @@ export function emptyState(pack: LoadedPack): WorldState {
     hostility: emptyHostilityState(),
     runtimeEntities: new Map(),
     names: [],
+    schedules: [],
     enactedSteps: new Map(),
     clock: { lo: pack.coverage.start, hi: pack.coverage.start, precision: 'minute' },
     sceneFrame: null,
@@ -247,6 +250,7 @@ function applyRecordCoreFields(state: WorldState, rec: LedgerRecord): void {
     if (re && re.name !== r.name) state.runtimeEntities.set(r.id, { ...re, name: r.name, aliases: [...new Set([...(re.aliases || []), re.name])].filter((x) => x !== r.name) });
   }
   applyNames(state.names, rec, tick);
+  if (rec.schedules?.length) applySchedules(state, rec.schedules, rec, tick);
   for (const s of rec.enactedStepIds || []) if (!state.enactedSteps.has(s)) state.enactedSteps.set(s, rec.recordId);
   if (rec.kind === 'scene_frame' && rec.frameId) state.sceneFrame = { frameId: rec.frameId, since: tick, recordId: rec.recordId };
 }
@@ -564,6 +568,14 @@ function pruneWorldStateToTarget(
 
   // 14. names
   state.names = state.names.filter((n) => !isAfter(n.tick, n.seq, n.recordId));
+
+  // 14b. schedules (lossless rebuild from surviving prefix so pruned 'end' records restore earlier active duties)
+  if (state.schedules.length) {
+    state.schedules = [];
+    for (const r of survivingPrefix) {
+      if (r.schedules?.length) applySchedules(state, r.schedules, r, r.storyTime.lo);
+    }
+  }
 
   // 15. enactedSteps
   const prunedSteps = new Set<string>();
@@ -958,6 +970,7 @@ export function cloneWorldState(s: WorldState): WorldState {
     },
     runtimeEntities,
     names: s.names.map((n) => ({ ...n })),
+    schedules: s.schedules.map((sc) => ({ ...sc, actors: [...sc.actors] })),
     enactedSteps: new Map(s.enactedSteps),
     clock: { ...s.clock },
     sceneFrame: s.sceneFrame ? { ...s.sceneFrame } : null,
@@ -1151,10 +1164,14 @@ export interface FactAt {
   supportRecordId?: string;
   /** Transitions whose uncertain time overlaps the checkpoint (reported, never silently resolved). */
   uncertain: Transition[];
+  /** For `location`: set when the latest location transition expired instead of snapping back to an older location. */
+  expiredLocation?: { value: FactValue; validFrom: number; endedAt: number; recordId: string };
 }
 
 /** Who holds an object (a pack's and a game's objects alike). */
 export const HOLDER = 'holder';
+/** Where an entity is located. When a timed stay ends, location never snaps back to an earlier historical location. */
+export const LOCATION = 'location';
 
 /** Value of a fact at a checkpoint (tick, optional sequence bound). */
 /** Whether a transition is over at a time: its end has come, or the event it lasted until is settled by then. */
@@ -1165,12 +1182,43 @@ export function transitionOver(state: WorldState, t: Transition, tick: number): 
 }
 
 /** Value of a fact at a checkpoint (tick, optional sequence bound; none: the current clock). A change that held only
- *  for a while is over at its end: the fact is then what the last change still holding made it. */
+ *  for a while is over at its end: for non-location predicates the fact falls back to the last change still holding;
+ *  for `location`, an expired latest transition proves the entity left any older place and never snaps back to it. */
 export function factAt(state: WorldState, entity: Id, predicate: Id, cp?: Checkpoint): FactAt {
   const list = state.facts.get(factKey(entity, predicate)) || [];
   const now = cp ? cp.tick : state.clock.lo;
-  let cur: Transition | undefined;
   const uncertain: Transition[] = [];
+  if (predicate === LOCATION) {
+    let latest: Transition | undefined;
+    for (const t of list) {
+      if (cp) {
+        if (cp.seq !== undefined && t.seq > cp.seq) continue;
+        if (t.tick > cp.tick) continue;
+        if (t.tickHi > cp.tick && t.tick < cp.tick) uncertain.push(t);
+      }
+      latest = t;
+    }
+    if (!latest || latest.op === 'unset') return { known: false, uncertain, supportRecordId: latest?.recordId };
+    if (transitionOver(state, latest, now)) {
+      const endedAt = latest.end !== undefined
+        ? latest.end
+        : (latest.untilEvent ? state.dispositions.get(latest.untilEvent)?.tick ?? now : now);
+      return {
+        known: false,
+        uncertain,
+        supportRecordId: latest.recordId,
+        expiredLocation: {
+          value: latest.value!,
+          validFrom: latest.tick,
+          endedAt,
+          recordId: latest.recordId,
+        },
+      };
+    }
+    const endsAt = latest.end !== undefined ? latest.end : undefined;
+    return { known: true, value: latest.value, validFrom: latest.tick, supportRecordId: latest.recordId, uncertain, ...(endsAt !== undefined ? { endsAt } : {}) };
+  }
+  let cur: Transition | undefined;
   for (const t of list) {
     if (cp) {
       if (cp.seq !== undefined && t.seq > cp.seq) continue;
@@ -1183,6 +1231,178 @@ export function factAt(state: WorldState, entity: Id, predicate: Id, cp?: Checkp
   if (!cur || cur.op === 'unset') return { known: false, uncertain, supportRecordId: cur?.recordId };
   const endsAt = cur.end !== undefined ? cur.end : undefined;
   return { known: true, value: cur.value, validFrom: cur.tick, supportRecordId: cur.recordId, uncertain, ...(endsAt !== undefined ? { endsAt } : {}) };
+}
+
+// ---- M28.13i Lightweight Scheduled Duties / Appointments ---------------------------------------
+
+function normScheduleText(s: string): string {
+  return String(s || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+function scheduleTokens(s: string): Set<string> {
+  const clean = String(s || '').normalize('NFKC').toLowerCase();
+  const out = new Set<string>();
+  for (const w of clean.match(/[a-z0-9]{2,}/g) || []) out.add(w);
+  const cjkRuns = clean.match(/[\u3400-\u9fff\u3040-\u30ff]+/g) || [];
+  for (const run of cjkRuns) {
+    if (run.length === 1) out.add(run);
+    for (let i = 0; i + 1 < run.length; i++) out.add(run.slice(i, i + 2));
+  }
+  return out;
+}
+
+function taskOverlapScore(a: string, b: string): number {
+  const na = normScheduleText(a);
+  const nb = normScheduleText(b);
+  if (!na || !nb) return 0;
+  if (na === nb) return 200;
+  if (Math.min(na.length, nb.length) >= 3 && (na.includes(nb) || nb.includes(na))) return 150;
+  const ta = scheduleTokens(a);
+  const tb = scheduleTokens(b);
+  if (!ta.size || !tb.size) return 0;
+  let overlap = 0;
+  for (const tok of ta) if (tb.has(tok)) overlap++;
+  if (overlap === 0) return 0;
+  const ratio = overlap / Math.min(ta.size, tb.size);
+  if (overlap >= 2 && ratio >= 0.5) return 100 + overlap;
+  if (overlap >= 2 || ratio >= 0.25) return overlap;
+  return 0;
+}
+
+function tasksSimilar(a: string, b: string): boolean {
+  return taskOverlapScore(a, b) >= 100;
+}
+
+function scheduleRangesOverlap(aStart: number, aEnd: number | null, bStart: number, bEnd: number | null): boolean {
+  const ae = aEnd ?? Infinity;
+  const be = bEnd ?? Infinity;
+  if (aEnd !== null && aStart === aEnd) return bStart <= aStart && aStart < be;
+  if (bEnd !== null && bStart === bEnd) return aStart <= bStart && bStart < ae;
+  return aStart < be && bStart < ae;
+}
+
+function applySchedules(
+  state: WorldState,
+  entries: readonly ScheduledDutyEntry[],
+  rec: LedgerRecord,
+  tick: number,
+): void {
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!entry || (entry.action !== 'set' && entry.action !== 'end')) continue;
+    const actors = uniq((entry.actors || []).map((a) => String(a || '').trim()).filter(Boolean));
+    if (!actors.length) continue;
+    const task = String(entry.task || '').trim().slice(0, 160);
+    const place = entry.place ? String(entry.place).trim().slice(0, 160) || null : null;
+    if (entry.action === 'set') {
+      if (!task) continue;
+      const starts = typeof entry.starts === 'number' && Number.isFinite(entry.starts) ? entry.starts : tick;
+      const ends = typeof entry.ends === 'number' && Number.isFinite(entry.ends) && entry.ends >= starts
+        ? entry.ends
+        : null;
+      for (const existing of state.schedules) {
+        if (existing.status !== 'active') continue;
+        const actorOverlap = existing.actors.some((a) => actors.includes(a));
+        if (!actorOverlap) continue;
+        const sameTask = tasksSimilar(existing.task, task);
+        const sameSoloActorOverlap = actors.length === 1
+          && existing.actors.length === 1
+          && existing.actors[0] === actors[0]
+          && scheduleRangesOverlap(existing.starts, existing.ends, starts, ends);
+        if (sameTask || sameSoloActorOverlap) {
+          existing.status = 'ended';
+          existing.endedAt = tick;
+        }
+      }
+      state.schedules.push({
+        scheduleId: `${rec.recordId}:sch:${i}`,
+        recordId: rec.recordId,
+        actors,
+        task,
+        place,
+        starts,
+        ends,
+        after: entry.after ? String(entry.after).trim().slice(0, 160) || null : null,
+        quote: String(entry.quote || '').trim().slice(0, 300),
+        createdTick: tick,
+        status: 'active',
+      });
+    } else {
+      const matching = state.schedules.filter(
+        (s) => s.status === 'active' && s.actors.some((a) => actors.includes(a)),
+      );
+      if (!matching.length) continue;
+      if (matching.length === 1) {
+        matching[0].status = 'ended';
+        matching[0].endedAt = tick;
+        continue;
+      }
+      const scored = matching
+        .map((s) => {
+          const tScore = task ? taskOverlapScore(s.task, task) : 0;
+          const pScore = place && s.place && normScheduleText(s.place) === normScheduleText(place) ? 4 : 0;
+          return { s, score: tScore + pScore };
+        })
+        .filter((x) => x.score > 0);
+      if (scored.length) {
+        const best = Math.max(...scored.map((x) => x.score));
+        for (const x of scored) {
+          if (x.score === best || x.score >= 100) {
+            x.s.status = 'ended';
+            x.s.endedAt = tick;
+          }
+        }
+      } else {
+        for (const actor of actors) {
+          const actorActive = matching.filter((s) => s.status === 'active' && s.actors.includes(actor));
+          if (actorActive.length === 1) {
+            actorActive[0].status = 'ended';
+            actorActive[0].endedAt = tick;
+          } else {
+            const runningNow = actorActive.filter((s) => s.starts <= tick && (s.ends === null || tick < s.ends));
+            if (runningNow.length === 1) {
+              runningNow[0].status = 'ended';
+              runningNow[0].endedAt = tick;
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+export interface ResolvedSchedules {
+  active: ScheduledDuty[];
+  upcoming: ScheduledDuty[];
+  recentlyEnded: ScheduledDuty[];
+}
+
+export const DEFAULT_UPCOMING_SCHEDULE_WINDOW_MIN = 12 * 60;
+export const DEFAULT_RECENT_ENDED_SCHEDULE_WINDOW_MIN = 18 * 60;
+
+/** Clock-settle lightweight scheduled duties at `tick` (0 extra LLM calls, 100% deterministic). */
+export function resolveSchedulesAt(
+  state: WorldState,
+  tick: number,
+  opts?: { upcomingWindowMin?: number; recentEndedWindowMin?: number },
+): ResolvedSchedules {
+  const upcomingWindowMin = opts?.upcomingWindowMin ?? DEFAULT_UPCOMING_SCHEDULE_WINDOW_MIN;
+  const recentEndedWindowMin = opts?.recentEndedWindowMin ?? DEFAULT_RECENT_ENDED_SCHEDULE_WINDOW_MIN;
+  const active: ScheduledDuty[] = [];
+  const upcoming: ScheduledDuty[] = [];
+  const recentlyEnded: ScheduledDuty[] = [];
+  for (const s of state.schedules || []) {
+    if (s.status === 'ended') continue;
+    if (s.createdTick > tick) continue;
+    if (s.starts <= tick && (s.ends === null || tick < s.ends)) {
+      active.push(s);
+    } else if (s.starts > tick && s.starts <= tick + upcomingWindowMin) {
+      upcoming.push(s);
+    } else if (s.ends !== null && tick >= s.ends && tick - s.ends <= recentEndedWindowMin) {
+      recentlyEnded.push(s);
+    }
+  }
+  return { active, upcoming, recentlyEnded };
 }
 
 export function currentFacts(state: WorldState, cp?: Checkpoint): Map<string, FactAt> {

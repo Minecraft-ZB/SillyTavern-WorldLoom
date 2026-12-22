@@ -111,6 +111,20 @@ export function stateHash(s: WorldState): string {
     } : {}),
     // M28 temporal state: only hashed when non-empty (zero stateHash drift on non-time-travel / legacy saves)
     ...(ttSig ? { tt: ttSig } : {}),
+    // M28.13i schedules: only hashed when non-empty (zero stateHash drift on saves without schedules)
+    ...(s.schedules.length ? {
+      sch: s.schedules.map((sc) => [
+        sc.scheduleId,
+        sc.status,
+        sc.endedAt ?? null,
+        sc.starts,
+        sc.ends ?? null,
+        sc.actors,
+        sc.task,
+        sc.place ?? '',
+        sc.after ?? '',
+      ]),
+    } : {}),
   });
 }
 
@@ -155,6 +169,9 @@ export function interpretationEntities(i: Interpretation): Set<string> {
     for (const og of r.orgGrowth || []) {
       s.add(og.orgId);
       for (const t of og.territoryIds || []) s.add(t);
+    }
+    for (const sc of r.schedules || []) {
+      for (const a of sc.actors || []) s.add(a);
     }
   }
   return s;

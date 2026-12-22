@@ -102,8 +102,8 @@ export {
   type RawLivingWorldCrossRelation,
   type ValidatedCrossWorldRelation,
 } from './runtime/living-world';
-export { WORLD_RUMORS_MAX, ACQUAINTANCE_AGENDAS_MAX, MACRO_FACTION_BRIEF_MAX, MACRO_FACTION_BRIEF_MULTIWORLD_MAX, type WorldRumorNote, type AcquaintanceAgendaNote, type LivingWorldReviewBg } from './runtime/context';
-export { isStrongDismissal, type TopicBlockView, type BindingReason } from './runtime/integration';
+export { WORLD_RUMORS_MAX, ACQUAINTANCE_AGENDAS_MAX, MACRO_FACTION_BRIEF_MAX, MACRO_FACTION_BRIEF_MULTIWORLD_MAX, schedulesSection, type WorldRumorNote, type AcquaintanceAgendaNote, type LivingWorldReviewBg } from './runtime/context';
+export { isStrongDismissal, schedulesForIntegrate, type TopicBlockView, type BindingReason } from './runtime/integration';
 export { storyOnly } from './runtime/ooc';
 export { parseLeap, parseLeapTime, formatLeapTag, suggestNextDock, MIN_DOCK_GAP_MIN, type LeapMode, type DockOption, type DockOptionKind, type NextDockResult } from './runtime/leap';
 export { interpretationsFor, baseKey } from './runtime/replay';
@@ -116,7 +116,7 @@ export { identityLinkPairKey, resolveIdentityLinks, mindClusterOf, bodyClusterOf
 export { evaluateCausalErosion, effectiveClassification, effectivePendingHard, evaluateAllHardErosions, validateSemanticErosions, TERMINAL_UNAVAILABLE_RE, CONTROLLED_UNAVAILABLE_RE, type CausalErosionReport, type RawSemanticErosionInput } from './domain/causal-erosion';
 export { cleanAddress, mergeAddress, ADDRESS_USES } from './domain/address';
 export { buildBootstrap } from './domain/schedule';
-export { reduce, activeTimelineRecords, cloneWorldState, mergePreservedTemporalIntoBase, type WorldState, type OrgGrowthEntry } from './domain/reducer';
+export { reduce, activeTimelineRecords, cloneWorldState, mergePreservedTemporalIntoBase, LOCATION, factAt, resolveSchedulesAt, type FactAt, type ResolvedSchedules, type WorldState, type OrgGrowthEntry } from './domain/reducer';
 export {
   emptyTemporalState,
   cloneTemporalState,
@@ -246,7 +246,7 @@ export {
 } from './runtime/world-scheduler';
 export { formatTick, fromTick, parseTickLabel, parseDateLabel, parseOriginLabel } from './domain/time';
 export { newId, sha256, deepClone, EngineError, epistemicContextLabel, epistemicRecallTag, foldQuoteText, quoteIndexInText, type EpistemicMeta } from './domain/util';
-export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange, HardAnchorPolicy, ErosionTier, AnchorOverrideMode, SemanticErosionStatus, CausalErosionChange, OrgScaleTier, OrgGrowthSource, OrgGrowthMode, OrgGrowthChange } from './domain/types';
+export type { LedgerRecord, OccurrenceChannel, AddressForm, AddressUse, RelationView, RelationStage, PackRelation, IdentityLinkMode, IdentityLinkSecrecy, PackIdentityLink, IdentityLinkChange, HardAnchorPolicy, ErosionTier, AnchorOverrideMode, SemanticErosionStatus, CausalErosionChange, OrgScaleTier, OrgGrowthSource, OrgGrowthMode, OrgGrowthChange, ScheduledDuty, ScheduledDutyEntry } from './domain/types';
 export type { CanonPack, PackEvent, PackEdge, PackEntity, PackWhen } from './domain/types';
 export type { EventSummary } from './domain/summary';
 

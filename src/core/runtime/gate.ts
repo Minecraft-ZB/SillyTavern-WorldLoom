@@ -1,7 +1,7 @@
 // Deterministic gate over evaluator output: evidence, references, time, Hard invariants,
 // player agency, plan transitions, state contradictions, containment and coverage.
 // The evaluator's own verdicts never bypass these checks.
-import type { ContactInfo, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, NameBinding, Occurrence, OccurrenceChannel, RuntimeEntity, ScopeKind, SourceRef, StoryTime, Until } from '../domain/types';
+import type { ContactInfo, FactDelta, FactValue, HardAnchorPolicy, Id, IdentityLinkChange, IdentityLinkMode, IdentityLinkSecrecy, NameBinding, Occurrence, OccurrenceChannel, RuntimeEntity, ScheduledDutyEntry, ScopeKind, SourceRef, StoryTime, Until } from '../domain/types';
 import { effectiveClassification } from '../domain/causal-erosion';
 import { bodyClusterOf, identityLinkPairKey, mindClusterOf, resolveIdentityLinks, sameBodyPeers, type ResolvedIdentityLink } from '../domain/identity-links';
 import { NAMED_KINDS, bindingFrom, describes } from '../domain/names';
@@ -72,6 +72,17 @@ export interface EvalOutput extends CombatEvalOut, HostilityEvalOut {
     secrecy?: IdentityLinkSecrecy | null;
     knowers?: string[];
     note?: string | null;
+    quote: string;
+  }[];
+  /** M28.13i: Lightweight time-bounded scheduled duties / watches / appointments established or ended in this reply. */
+  schedules?: {
+    action: 'set' | 'end';
+    actors: string[];
+    task: string;
+    place?: string | null;
+    starts?: { day: number; minute: number } | null;
+    ends?: { day: number; minute: number } | null;
+    after?: string | null;
     quote: string;
   }[];
 }
@@ -1172,6 +1183,79 @@ export function runGate(g: GateInput): GateResult {
         tie: { who: id, name: label, level: t.level || 'identity', about, quote: t.quote.slice(0, 300), source: 'play' },
       });
     }
+  }
+  // ---- M28.13i: lightweight scheduled duties / watches / appointments --------------------------
+  const parseScheduleTick = (t: unknown): number | null => {
+    if (!t || typeof t !== 'object') return null;
+    const obj = t as { day?: unknown; minute?: unknown };
+    if (typeof obj.day !== 'number' || !Number.isInteger(obj.day)) return null;
+    if (typeof obj.minute !== 'number' || !Number.isInteger(obj.minute) || obj.minute < 0 || obj.minute > 1439) return null;
+    return toTick({ day: obj.day, minute: obj.minute });
+  };
+  const validSchedules: ScheduledDutyEntry[] = [];
+  for (const sc of ev.schedules || []) {
+    if (!sc || (sc.action !== 'set' && sc.action !== 'end')) continue;
+    const task = String(sc.task || '').trim().slice(0, 160);
+    if (sc.action === 'set' && !task) continue;
+    if (!evidence(sc.quote)) {
+      warnings.push(`schedule "${task || String(sc.quote || '').slice(0, 40)}" ignored: evidence not found in text`);
+      continue;
+    }
+    const actors = uniq(
+      (sc.actors || [])
+        .map((x) => resolveId(String(x || '').trim()))
+        .filter((x): x is Id => !!x && entityKnown(x)),
+    );
+    if (!actors.length) {
+      warnings.push(`schedule "${task || String(sc.quote || '').slice(0, 40)}" ignored: no resolved actor`);
+      continue;
+    }
+    const rawPlace = typeof sc.place === 'string' ? sc.place.trim() : '';
+    let place: string | null = null;
+    if (rawPlace) {
+      const placeId = resolveId(rawPlace);
+      const isPlaceEnt = !!placeId && entityKnown(placeId) && (
+        index.entityExists(placeId)
+          ? index.entityKind(placeId) === 'place'
+          : runtimeEntities.some((r) => r.id === placeId && r.kind === 'place')
+      );
+      place = isPlaceEnt ? placeId : rawPlace.slice(0, 160);
+    }
+    const starts = parseScheduleTick(sc.starts);
+    let ends = parseScheduleTick(sc.ends);
+    if (starts !== null && ends !== null && ends < starts) {
+      warnings.push(`schedule "${task}": ends (${formatTick(ends)}) is earlier than starts (${formatTick(starts)}); dropped invalid ends`);
+      ends = null;
+    }
+    const after = typeof sc.after === 'string' && sc.after.trim() ? sc.after.trim().slice(0, 160) : null;
+    validSchedules.push({
+      action: sc.action,
+      actors,
+      task,
+      ...(place !== null ? { place } : {}),
+      ...(starts !== null ? { starts } : {}),
+      ...(ends !== null ? { ends } : {}),
+      ...(after !== null ? { after } : {}),
+      quote: String(sc.quote).trim().slice(0, 300),
+    });
+  }
+  if (validSchedules.length && !flashback) {
+    const labelOf = (id: Id) => (index.entityExists(id) ? index.entityName(id) : runtimeEntities.find((r) => r.id === id)?.name || id);
+    const summaryItems = validSchedules
+      .map((s) => `${s.action === 'end' ? 'END ' : ''}${s.actors.map(labelOf).join('/')}: ${s.task}`)
+      .join('; ');
+    records.push({
+      recordId: newId('rec'),
+      kind: 'world_event',
+      storyTime: { ...sceneEnd },
+      sourceRefs: [],
+      factsSetOrUnset: [],
+      eventOccurrenceIds: [],
+      visibility: { mode: 'public', knower_ids: [] },
+      summary: `Scheduled duties: ${summaryItems}`.slice(0, 300),
+      evidenceKind: 'direct',
+      schedules: validSchedules,
+    });
   }
   // a required contact the reply leaves out (it may also show the player already in the event itself)
   if (g.mode === 'draft' && !g.leap) {
