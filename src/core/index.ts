@@ -37,7 +37,24 @@ export { classifyStory, storyLabels, sameWorld, type StoryKind, type StoryClass,
 export type { OverviewEdit, OverviewEditPreview } from './runtime/overview-edit';
 export type { AlignmentMark, AlignmentChange } from './runtime/alignment-marks';
 export type { OverviewData } from './ui/overview-model';
-export { ENGINE_RELEASE, type OriginalOrder, type OriginalEvent, type StoryEdgeRelation, type StoryEdge, type SideLineCategory, type SideLineStatus, type SideLineObjective, type SideLineIntersection, type SideLine, type CampaignData, type Interpretation, type IndirectPresence, type IndirectPresenceMode, type OpType, type PersistedTurnMindPlans, type SourceEntry, type TurnMindPlanNote } from './runtime/types';
+export { ENGINE_RELEASE, type OriginalOrder, type OriginalEvent, type StoryEdgeRelation, type StoryEdge, type SideLineCategory, type SideLineStatus, type SideLineObjective, type SideLineIntersection, type SideLine, type CampaignData, type Interpretation, type IndirectPresence, type IndirectPresenceMode, type OpType, type PersistedTurnMindPlans, type SourceEntry, type TurnMindPlanNote, type WorldVariantRoute } from './runtime/types';
+export {
+  isNonVariantLoreEntry,
+  parseLoreVariantTitle,
+  detectLoreVariantGroups,
+  selectLoreVariantForState,
+  trimFutureSpoilerLines,
+  isLoreVariantGroupTriggered,
+  type LoreVariantSourceEntry,
+  type LoreVariantGroupKind,
+  type LoreVariantPreferenceKind,
+  type ParsedLoreVariantTitle,
+  type LoreVariantMeta,
+  type LoreVariantGroup,
+  type LoreVariantSelectContext,
+  type LoreVariantSelectionResult,
+  type TrimFutureSpoilerResult,
+} from './runtime/lore-variant-router';
 export { diagnosticReport } from './ui/diagnostic-report';
 export {redactDiagnostic, type MonitorStart, type MonitorSink, type MonitorResult, type MonitorFinish} from './runtime/diagnostics';
 export type { LoreEntry } from './runtime/lore';

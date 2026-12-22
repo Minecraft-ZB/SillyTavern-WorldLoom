@@ -399,6 +399,22 @@ export interface CampaignData {
   worldBaseline?: import('./world-baseline').WorldbookBaseline;
   /** M26 Multi-world convergence topology metadata (omitted on single-world campaigns). */
   convergence?: import('../domain/world-convergence').ConvergenceConfig;
+  /** M28.15: Per-chat memory-only worldbook temporal variant routes (persisted per chat/branch, 0 disk lorebook edits). */
+  worldVariantRoutes?: Record<string, WorldVariantRoute>;
+}
+
+/** M28.15: One per-chat worldbook temporal variant routing decision. */
+export interface WorldVariantRoute {
+  groupKey: string;
+  characterName: string;
+  book: string;
+  selectedUid: string | number;
+  selectedLabel: string;
+  mode: 'auto' | 'manual';
+  reason: string;
+  updatedAt: number;
+  currentYear?: number | null;
+  trimSpoilers?: boolean;
 }
 
 export type TieBasis = 'persona_stated' | 'implied' | 'play' | 'ui';

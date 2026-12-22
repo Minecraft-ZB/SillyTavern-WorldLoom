@@ -13,7 +13,17 @@ import { WriterLock } from '../browser/lock';
 import { CHAT_PROFILE, mountUi, refreshUi, renderMessageDecorations, reportError, t, leaveGuide, suggestGuide, stopSuggestion } from './ui';
 import { notifyDone, primeNotifications } from './notify';
 import { listLibrary, loadFromLibrary, libraryMemoStore, libraryPackStore } from './library';
-import { applyLoreScan } from './lorescan';
+import { applyLoreScan, applyLoreVariantScan } from './lorescan';
+import {
+  buildLedgerVariantContext,
+  buildRecentTriggerText,
+  cacheLoreVariantGroups,
+  clearLoreVariantCache,
+  computeCurrentStoryYear,
+  getLoreVariantGroupsForChat as getLoreVariantGroupsForHost,
+  scheduleQuietRouteSave,
+  setLoreVariantSelection as setLoreVariantSelectionOnHost,
+} from './lore-variant-host';
 import { warnIfMain } from './channel';
 import { installCheckpoint, isCollabRecallActive, leaveCheckpoint, matches, monitorCenter, prepareCheckpoint, runCollabRecall, sourceMoved, discoverMemory, memoryBinding, liveBuild, checkpointScope, loadLocalBinding } from './checkpoint';
 import { normalizeVectorSettings, readEmbedApiKey } from './vector-config';
@@ -427,14 +437,37 @@ async function init() {
     const wiUrl = '/scripts/world-info.js';
     import(/* @vite-ignore */ wiUrl).then((wi: any) => { if (wi?.newWorldInfoEntryTemplate) template = { ...wi.newWorldInfoEntryTemplate, selective: false }; }).catch(() => undefined);
     es.on(et.WORLDINFO_ENTRIES_LOADED, (lists: Record<string, any[]>) => {
-      const scan = engine?.loreScan();
-      if (!engine || !scan) return;
-      engine.loreApplied = { ...applyLoreScan(lists, scan, template), at: Date.now() };
+      if (!engine || !host) return;
+      const scan = engine.loreScan();
+      if (scan) {
+        engine.loreApplied = { ...applyLoreScan(lists, scan, template), at: Date.now() };
+      }
+      const camp = engine.campaign();
+      if (!camp?.enabled) return;
+      const routingEnabled = engine.settings.loreVariantRouting !== false;
+      const chatId = host.chatId();
+      const protectedOverrideKeys = scan ? new Set<string>(scan.overrides.keys()) : undefined;
+      applyLoreVariantScan(lists, {
+        enabled: routingEnabled,
+        routes: camp.worldVariantRoutes,
+        currentYear: computeCurrentStoryYear(camp, engine),
+        triggerText: buildRecentTriggerText(host),
+        ledgerContextText: buildLedgerVariantContext(engine),
+        spoilers: Boolean(camp.uiPreferences?.spoilers),
+        protectedOverrideKeys,
+        onGroupsDetected: (groups) => cacheLoreVariantGroups(chatId, groups),
+        onRouteResolved: (route) => {
+          camp.worldVariantRoutes ??= {};
+          camp.worldVariantRoutes[route.groupKey] = route;
+          scheduleQuietRouteSave(host);
+        },
+      });
     });
   }
   let loading=0;
   const loadChat=async () => {
     const ticket=++loading;
+    clearLoreVariantCache();
     leaveGuide();
     swipeHandoff=undefined;
     lastGenStart=null;
@@ -461,6 +494,9 @@ async function init() {
     if(ticket!==loading)return;
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine.campaign()?.branchId ?? null);
     if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
+    if (host && engine.campaign()?.enabled) {
+      void getLoreVariantGroupsForHost(host).catch(() => undefined);
+    }
     refreshUi();
     suggestGuide();
   };
@@ -510,5 +546,13 @@ async function init() {
     reportError('initialize', e);
   }
 })();
+
+export function getLoreVariantGroupsForChat() {
+  return getLoreVariantGroupsForHost(host);
+}
+
+export function setLoreVariantSelection(groupKey: string, selection: string | number | 'auto') {
+  return setLoreVariantSelectionOnHost(engine, host, groupKey, selection, () => refreshUi());
+}
 
 export { NS };

@@ -29,7 +29,7 @@ export interface WorldOverride {
   /** A pack entity's name in this game, when its name itself states what a change makes untrue ("七名超能力者");
    *  the original name stays an alias. */
   name?: string;
-  action: 'replace' | 'disable';
+  action: 'replace' | 'disable' | 'enable';
   content: string;
   /** The text it was written from (a changed original is not overridden until checked again). */
   original: string; originalHash: string;

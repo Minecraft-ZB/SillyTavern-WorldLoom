@@ -92834,10 +92834,10 @@ function resolveStoryInnerVoicesToMindPlans(entries, index, opts = {}) {
         return normId2(cand);
       }
     }
-    const cleanText = trimmed.replace(/\s*\[[^\]]+\]\s*$/, "").trim();
+    const cleanText2 = trimmed.replace(/\s*\[[^\]]+\]\s*$/, "").trim();
     const needles = uniq([
-      cleanText.toLowerCase(),
-      stripTrailingBracketModifiers(cleanText).toLowerCase()
+      cleanText2.toLowerCase(),
+      stripTrailingBracketModifiers(cleanText2).toLowerCase()
     ].filter(Boolean));
     const exactMatches = [];
     for (const [pid, labelSet] of labelsByPerson.entries()) {
@@ -92845,7 +92845,7 @@ function resolveStoryInnerVoicesToMindPlans(entries, index, opts = {}) {
     }
     const pickedExact = pickBest(exactMatches);
     if (pickedExact) return pickedExact;
-    for (const q of uniq([cleanText, stripTrailingBracketModifiers(cleanText)].filter(Boolean))) {
+    for (const q of uniq([cleanText2, stripTrailingBracketModifiers(cleanText2)].filter(Boolean))) {
       const whoHits = index.whoIs(q).filter((id2) => index.entityExists(id2) && index.entityKind(id2) === "person");
       const pickedWho = pickBest(whoHits);
       if (pickedWho) return pickedWho;
@@ -93110,7 +93110,8 @@ var DEFAULT_SETTINGS = {
   livingWorldMode: DEFAULT_LIVING_WORLD_MODE,
   factionBriefContext: true,
   hardAnchorPolicy: "causal",
-  gearSyncEnabled: true
+  gearSyncEnabled: true,
+  loreVariantRouting: true
 };
 var CORE_PREDICATES = [
   { id: "alive", description: "Whether a character is alive.", value_type: "boolean" },
@@ -94794,7 +94795,8 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     for (const e of raw2) {
       const o = scan?.overrides.get(`${e.book}|${e.uid}`);
       if (o?.action === "disable") continue;
-      out.push(o?.action === "replace" ? { ...e, content: o.content } : e);
+      if (o?.action === "enable") out.push({ ...e, disabled: false, ...o.content ? { content: o.content } : {} });
+      else out.push(o?.action === "replace" ? { ...e, content: o.content } : e);
     }
     for (const a of scan?.additions || []) out.push({ book: "canon-engine", uid: a.id, title: a.title, keys: a.keys, secondary: [], secondaryLogic: null, constant: false, disabled: false, caseSensitive: null, wholeWords: null, content: a.content });
     return out;
@@ -103035,6 +103037,849 @@ function whatHappens(ev, language) {
   return s.length > 420 ? s.slice(0, 419) + "\u2026" : s;
 }
 
+// src/core/runtime/lore-variant-router.ts
+var EMBEDDED_BOOK_NAME = "\u3014\u5361\u5185\u4E16\u754C\u4E66\u3015";
+function normKey(s) {
+  return String(s ?? "").normalize("NFKC").trim().toLowerCase();
+}
+function cleanText(s) {
+  return String(s ?? "").normalize("NFKC").trim();
+}
+function uniqStrings(xs) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw2 of xs) {
+    const t2 = cleanText(raw2);
+    const k = normKey(t2);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(t2);
+  }
+  return out;
+}
+function normalizeSourceKeys(entry2) {
+  const raw2 = Array.isArray(entry2.keys) ? entry2.keys : Array.isArray(entry2.key) ? entry2.key : [];
+  const out = [];
+  for (const item3 of raw2) {
+    const s = cleanText(item3);
+    if (!s) continue;
+    if (/^\/.+\/[a-z]*$/s.test(s)) {
+      out.push(s);
+    } else if (s.includes(",") || s.includes("\uFF0C")) {
+      for (const part of s.split(/[,，]+/)) {
+        const p = part.trim();
+        if (p) out.push(p);
+      }
+    } else {
+      out.push(s);
+    }
+  }
+  return uniqStrings(out);
+}
+function entryTitle(entry2) {
+  return cleanText(entry2.title ?? entry2.comment ?? "");
+}
+function entryBook(entry2) {
+  return cleanText(entry2.book ?? entry2.world ?? "");
+}
+function entryContent(entry2) {
+  return String(entry2.content ?? "");
+}
+function entryDisabled(entry2) {
+  if (typeof entry2.disabled === "boolean") return entry2.disabled;
+  return Boolean(entry2.disable);
+}
+function isEmbeddedEntry(entry2) {
+  const book = entryBook(entry2);
+  return Boolean(entry2.embedded || entry2.role === "\u5185\u5D4C" || book === EMBEDDED_BOOK_NAME);
+}
+var MUTUAL_EXCLUSION_RE = /选一开|选一启|选一用|二选一|三选一|多选一|任选其一|互斥|只开一个|只能开一|choose\s+one|pick\s+one|select\s+one|mutually\s+exclusive/i;
+var NON_VARIANT_TITLE_RE = /\[(?:规则|系统|文风|状态栏|前端|指令|提示词|工具|设定集|衣柜|变量|mvu|模板|框架|导演|预设|格式|写作|功能|说明|教程|作者|日志|备忘|总结|摘要|rule|rules|system|style|status|ui|frontend|prompt|tool|wardrobe|var|vars|variable|variables|ooc|cot|thinking|director|guide|note|notes|template)\]|【(?:规则|系统|文风|状态栏|前端|指令|提示词|工具|设定集|衣柜|变量|mvu|模板|框架|导演|预设|格式|写作|功能|说明|教程|作者|日志|备忘|总结|摘要)】|(?:的)?衣柜|换装(?:系统|表|列表)?|状态栏|提示词|规则说明|文风(?:要求|约束|规范|指令)?|系统(?:规则|指令|设定|提示)|导演(?:指令|规则)?|变量(?:更新|模板|规则|表|说明)|思维链|system\s*prompt|status\s*bar|wardrobe|output\s*format|writing\s*style|(?<![a-z])(?:mvu|ooc|cot)(?![a-z])/i;
+var NON_VARIANT_CONTENT_RE = /<script\b|<style\b|<iframe\b|\{\{\s*(?:setvar|getvar|setglobalvar|getglobalvar|addvar|incvar|decvar)\b|<UpdateVariable\b|<JSONPatch\b|MVU\s*(?:变量|更新|schema|patch)/i;
+function isNonVariantLoreEntry(entry2) {
+  const title3 = entryTitle(entry2);
+  const keys4 = normalizeSourceKeys(entry2);
+  const content = entryContent(entry2);
+  if (!title3 && !keys4.length) return true;
+  if (NON_VARIANT_TITLE_RE.test(title3)) return true;
+  if (NON_VARIANT_CONTENT_RE.test(content)) return true;
+  if (entry2.constant === true && !MUTUAL_EXCLUSION_RE.test(title3)) return true;
+  return false;
+}
+var LEADING_CATEGORY_RE = /^(?:(?:\[[^\]]{1,24}\]|【[^】]{1,24}】|<(?:角色|人物|character)>)\s*[:：\-—]?\s*|(?:角色|人物|联动角色|干员|npc|character|char)\s*[:：]\s*)/i;
+var STAGE_YOUTH_RE = /幼年|童年|幼龙|幼狼|幼态|少年|少女|早年|早期|前传|儿时|孩提|child(?:hood)?|young|kid|prequel|youth/i;
+var STAGE_EARLY_RE = /初期|前期|斗士|雪原|巴别塔|昔日|旧日|初遇|入队前|战前|早中期|early|pre[-_\s]|before|former/i;
+var STAGE_BASE_RE = /本格|常态|原版|默认|常规|主线|普通|standard|base|normal|main|default|original/i;
+var STAGE_LATE_RE = /异格|二异|三异|后期|终章|终曲|战后|成年|新整合运动|领袖|远路|又一年|成熟|黑蛇|魔王|觉醒|alter|(?<![a-z])sp(?![a-z])|future|timeskip|post[-_\s]|late|final|adult/i;
+var PREF_GENDER_RE = /^(?:男|女|男性|女性|男博|女博|男主|女主|双性|无性|male|female|boy|girl|m|f)(?:版|性|向)?$/i;
+var PREF_DETAIL_RE = /^(?:简略|精简|简洁|简版|详细|完整|详版|扩写|极简|轻量化?|lite|light|brief|short|compact|full|detailed|extended|verbose)(?:本格|版|模式)?$/i;
+var PREF_AU_RE = /联动|平行|架空|皮肤|换装|种族|(?<![a-z])au(?![a-z])|collab|skin|costume|if线|外传au|番外au/i;
+var VARIANT_SUFFIX_CUE_RE = /(?:\d{3,4}\s*年|幼年|童年|少年|少女|早年|早期|初期|前期|斗士|雪原|巴别塔|本格|常态|原版|异格|后期|终章|战后|成年|简略|详细|联动|男|女|young|early|base|standard|alter|late|future|adult|male|female|lite|full|au|sp)/i;
+function splitPeerTokens(raw2) {
+  return uniqStrings(
+    raw2.replace(/^(?:与|和|同|跟|with|vs\.?|versus|or)\s*/i, "").replace(/\s*(?:等|之间|当中|之中)?$/i, "").split(/[、，,\/／|｜+&]+|\s+(?:and|or|vs\.?)\s+/i).map((s) => s.trim()).filter((s) => s.length >= 1 && !MUTUAL_EXCLUSION_RE.test(s))
+  );
+}
+function parseBracketMetadata(bracketRaw, baseName) {
+  const raw2 = cleanText(bracketRaw);
+  if (!raw2) return { variantLabel: "", hasMutualExclusion: false, referencedPeers: [] };
+  const hasMutualExclusion = MUTUAL_EXCLUSION_RE.test(raw2);
+  if (!hasMutualExclusion) {
+    const firstSeg = raw2.split(/[,，;；/／|｜]/)[0]?.trim() || raw2;
+    return { variantLabel: firstSeg, hasMutualExclusion: false, referencedPeers: [] };
+  }
+  const zhClause = /(?:^|[,，;；/／|｜\s]+)((?:与|和|同|跟)[^,，;；]*?(?:选一开|选一启|选一用|二选一|三选一|多选一|任选其一|互斥|只开一个|只能开一)[^,，;；]*)/i.exec(raw2);
+  if (zhClause) {
+    const before = raw2.slice(0, zhClause.index).replace(/[,，;；/／|｜\s]+$/, "").trim();
+    const clauseText = zhClause[1];
+    const peersInner = clauseText.replace(/^(?:与|和|同|跟)\s*/, "").replace(/(?:选一开|选一启|选一用|二选一|三选一|多选一|任选其一|互斥|只开一个|只能开一).*$/i, "").trim();
+    const referencedPeers = splitPeerTokens(peersInner);
+    const labelHead2 = before ? before.split(/[,，;；/／|｜]/)[0].trim() : "";
+    return {
+      variantLabel: labelHead2 || baseName,
+      hasMutualExclusion: true,
+      referencedPeers
+    };
+  }
+  const enClause = /(?:^|[,;\/\s]+)((?:choose\s+one|pick\s+one|select\s+one|mutually\s+exclusive)\s*(?:with|vs\.?|from|between)?\s*[^,;]*)/i.exec(raw2);
+  if (enClause) {
+    const before = raw2.slice(0, enClause.index).replace(/[,;\/\s]+$/, "").trim();
+    const peersInner = enClause[1].replace(/^(?:choose\s+one|pick\s+one|select\s+one|mutually\s+exclusive)\s*(?:with|vs\.?|from|between)?\s*/i, "").trim();
+    const referencedPeers = splitPeerTokens(peersInner);
+    const labelHead2 = before ? before.split(/[,;]/)[0].trim() : "";
+    return {
+      variantLabel: labelHead2 || baseName,
+      hasMutualExclusion: true,
+      referencedPeers
+    };
+  }
+  const cleaned = raw2.replace(MUTUAL_EXCLUSION_RE, "").replace(/^[,，;；\s]+|[,，;；\s]+$/g, "");
+  const segs = cleaned.split(/[,，;；]/).map((s) => s.trim()).filter(Boolean);
+  const labelHead = segs[0] || baseName;
+  const peers2 = segs.length > 1 ? splitPeerTokens(segs.slice(1).join("\u3001")) : [];
+  return { variantLabel: labelHead, hasMutualExclusion: true, referencedPeers: peers2 };
+}
+function parseLoreVariantTitle(rawTitle) {
+  const original = cleanText(rawTitle);
+  let rest = original;
+  const prefixes = [];
+  for (let i = 0; i < 3; i++) {
+    const m = LEADING_CATEGORY_RE.exec(rest);
+    if (!m) break;
+    prefixes.push(m[0].trim());
+    rest = rest.slice(m[0].length).trim();
+  }
+  const categoryPrefix = prefixes.join(" ");
+  const parenMatch = /^(.+?)\s*[（(]([^()（）]+)[)）]\s*$/.exec(rest);
+  if (parenMatch) {
+    const baseName = parenMatch[1].trim();
+    const bracketRaw = parenMatch[2].trim();
+    const parsedBracket = parseBracketMetadata(bracketRaw, baseName);
+    return {
+      rawTitle: original,
+      categoryPrefix,
+      baseName,
+      variantLabel: parsedBracket.variantLabel,
+      hasMutualExclusion: parsedBracket.hasMutualExclusion,
+      referencedPeers: parsedBracket.referencedPeers,
+      bracketRaw
+    };
+  }
+  const sqMatch = /^(.+?)\s*[\[【]([^\[\]【】]+)[\]】]\s*$/.exec(rest);
+  if (sqMatch) {
+    const baseName = sqMatch[1].trim();
+    const bracketRaw = sqMatch[2].trim();
+    const parsedBracket = parseBracketMetadata(bracketRaw, baseName);
+    return {
+      rawTitle: original,
+      categoryPrefix,
+      baseName,
+      variantLabel: parsedBracket.variantLabel,
+      hasMutualExclusion: parsedBracket.hasMutualExclusion,
+      referencedPeers: parsedBracket.referencedPeers,
+      bracketRaw
+    };
+  }
+  const dashMatch = /^(.+?)\s+[-—–]\s+(.+)$/.exec(rest);
+  if (dashMatch && (MUTUAL_EXCLUSION_RE.test(dashMatch[2]) || VARIANT_SUFFIX_CUE_RE.test(dashMatch[2]))) {
+    const baseName = dashMatch[1].trim();
+    const bracketRaw = dashMatch[2].trim();
+    const parsedBracket = parseBracketMetadata(bracketRaw, baseName);
+    return {
+      rawTitle: original,
+      categoryPrefix,
+      baseName,
+      variantLabel: parsedBracket.variantLabel,
+      hasMutualExclusion: parsedBracket.hasMutualExclusion,
+      referencedPeers: parsedBracket.referencedPeers,
+      bracketRaw
+    };
+  }
+  return {
+    rawTitle: original,
+    categoryPrefix,
+    baseName: rest,
+    variantLabel: "",
+    hasMutualExclusion: MUTUAL_EXCLUSION_RE.test(rest),
+    referencedPeers: [],
+    bracketRaw: ""
+  };
+}
+var DURATION_PREFIX_RE = /(?:长达|距今|已有|约|近|超过|整整|过了|历时|经过|相隔|相距)\s*$/;
+var DURATION_SUFFIX_RE = /^\s*(?:历史|之久|寿命|老店|岁月|时光|以来|以后都|之前都|龄|岁)/;
+function extractYearsFromText(text2, allowLooseThreeDigit) {
+  const s = cleanText(text2);
+  if (!s) return [];
+  const years = /* @__PURE__ */ new Set();
+  const zhRe = /(?<!\d)(\d{3,4})\s*年/g;
+  let m;
+  while ((m = zhRe.exec(s)) !== null) {
+    const y = Number(m[1]);
+    if (y < 100 || y > 3999) continue;
+    const before = s.slice(Math.max(0, m.index - 8), m.index);
+    const after = s.slice(m.index + m[0].length, m.index + m[0].length + 8);
+    if (DURATION_PREFIX_RE.test(before) || DURATION_SUFFIX_RE.test(after)) continue;
+    if (y < 1e3 && !allowLooseThreeDigit && !/(?:公元|历|年表|纪元|时间|时期|于|在|\n|^|[【\[（(])\s*$/.test(before)) {
+      continue;
+    }
+    years.add(y);
+  }
+  const isoRe = /(?<!\d)(1\d{3}|2\d{3})-(?:0[1-9]|1[0-2])(?:-|\b)/g;
+  while ((m = isoRe.exec(s)) !== null) {
+    years.add(Number(m[1]));
+  }
+  const enRe = /\b(?:year|yr\.?|ad|ce)\s*(\d{2,4})\b/gi;
+  while ((m = enRe.exec(s)) !== null) {
+    const y = Number(m[1]);
+    if (y >= 100 && y <= 3999) years.add(y);
+  }
+  if (allowLooseThreeDigit) {
+    const bare4 = /(?<!\d)(1\d{3}|2\d{3})(?!\d)/g;
+    while ((m = bare4.exec(s)) !== null) {
+      years.add(Number(m[1]));
+    }
+  }
+  return [...years].sort((a, b) => a - b);
+}
+function extractHeaderAnchorYear(content) {
+  const head = content.slice(0, 420);
+  const lines2 = head.split(/\r?\n/).slice(0, 8);
+  for (const line2 of lines2) {
+    if (!/(?:时间|时期|年份|纪年|当前时间|当前年份|时代|时间线|背景|era|year|timeline|period|date)\s*[:：=]/i.test(line2)) {
+      continue;
+    }
+    const ys = extractYearsFromText(line2, true);
+    if (ys.length) return ys[ys.length - 1];
+  }
+  return null;
+}
+function computeStageRank(label4, title3) {
+  const probe = label4 || title3;
+  if (STAGE_YOUTH_RE.test(probe)) return 10;
+  if (STAGE_EARLY_RE.test(probe)) return 20;
+  if (STAGE_LATE_RE.test(probe)) return 40;
+  if (STAGE_BASE_RE.test(probe)) return 30;
+  if (title3 && title3 !== probe) {
+    if (STAGE_YOUTH_RE.test(title3)) return 10;
+    if (STAGE_EARLY_RE.test(title3)) return 20;
+    if (STAGE_LATE_RE.test(title3)) return 40;
+  }
+  return 30;
+}
+function classifyPreferenceKind(label4) {
+  const clean3 = cleanText(label4);
+  if (!clean3) return null;
+  if (PREF_GENDER_RE.test(clean3)) return "gender";
+  if (PREF_DETAIL_RE.test(clean3)) return "detail";
+  if (PREF_AU_RE.test(clean3)) return "au";
+  return null;
+}
+var GENERIC_LABEL_TOKENS = /* @__PURE__ */ new Set([
+  "\u672C\u683C",
+  "\u5E38\u6001",
+  "\u539F\u7248",
+  "\u9ED8\u8BA4",
+  "\u5E38\u89C4",
+  "\u4E3B\u7EBF",
+  "\u666E\u901A",
+  "\u5F02\u683C",
+  "\u4E8C\u5F02",
+  "\u65E9\u671F",
+  "\u540E\u671F",
+  "\u521D\u671F",
+  "\u524D\u671F",
+  "\u5E7C\u5E74",
+  "\u7AE5\u5E74",
+  "\u6210\u5E74",
+  "\u7B80\u7565",
+  "\u8BE6\u7EC6",
+  "\u6807\u51C6",
+  "standard",
+  "base",
+  "normal",
+  "main",
+  "default",
+  "alter",
+  "early",
+  "late",
+  "young",
+  "adult",
+  "lite",
+  "full"
+]);
+function extractLabelTokens(label4, baseName) {
+  const rawParts = [label4, baseName].filter(Boolean).flatMap((s) => s.split(/[\s·・,，/／|｜\-—_]+/)).map((s) => s.trim()).filter((s) => s.length >= 2 && !GENERIC_LABEL_TOKENS.has(normKey(s)) && !/^\d{3,4}年?$/.test(s));
+  return uniqStrings(rawParts);
+}
+var IRREVERSIBLE_MARKERS = [
+  {
+    id: "arm_lost",
+    positiveRe: /断臂|断手|失去(?:了)?(?:左|右)?臂|右臂(?:完全)?(?:消失|断|残缺|缺失)|左臂(?:完全)?(?:消失|断|残缺|缺失)|独臂|lost\s+(?:his|her|their)\s+(?:left\s+|right\s+)?arm|amputat/i,
+    negatedRe: /未断臂|没有断臂|没断臂|双臂完好|手臂完好|右臂完好|左臂完好|痊愈|完全康复|完好无损|both\s+arms\s+intact/i
+  },
+  {
+    id: "blinded",
+    positiveRe: /双目失明|已失明|彻底失明|瞎了一只眼|permanently\s+blind/i,
+    negatedRe: /视力完好|未失明|双目完好|双眼完好/i
+  },
+  {
+    id: "deceased",
+    positiveRe: /已故|已经阵亡|已经战死|早已死去|身亡后|deceased|already\s+dead/i,
+    negatedRe: /仍健在|活着|存活|幸存|救活|未死|生还|still\s+alive|survived/i
+  }
+];
+function detectIrreversibleMarkers(content) {
+  const sample = content.slice(0, 2e3);
+  const out = [];
+  for (const def of IRREVERSIBLE_MARKERS) {
+    if (def.positiveRe.test(sample) && !def.negatedRe.test(sample)) {
+      out.push(def.id);
+    }
+  }
+  return out;
+}
+function buildVariantMeta(entry2) {
+  const title3 = entryTitle(entry2);
+  const book = entryBook(entry2);
+  const keys4 = normalizeSourceKeys(entry2);
+  const content = entryContent(entry2);
+  const parsed = parseLoreVariantTitle(title3);
+  const selfTitleForYear = `${parsed.baseName} ${parsed.variantLabel}`.trim();
+  const titleYears = extractYearsFromText(selfTitleForYear, true);
+  const headerYear = titleYears.length ? null : extractHeaderAnchorYear(content);
+  const bodyYears = extractYearsFromText(content.slice(0, 1500), false);
+  const anchorYear = titleYears.length ? titleYears[titleYears.length - 1] : headerYear;
+  const mentionedYears = [.../* @__PURE__ */ new Set([...titleYears, ...headerYear !== null ? [headerYear] : [], ...bodyYears])].sort((a, b) => a - b);
+  const maxMentionedYear = mentionedYears.length ? mentionedYears[mentionedYears.length - 1] : null;
+  const stageRank = computeStageRank(parsed.variantLabel, selfTitleForYear);
+  const preferenceKind = classifyPreferenceKind(parsed.variantLabel);
+  const labelTokens = extractLabelTokens(parsed.variantLabel, parsed.baseName);
+  const irreversibleMarkers = detectIrreversibleMarkers(content);
+  return {
+    uid: entry2.uid,
+    book,
+    title: title3,
+    keys: keys4,
+    content,
+    diskDisabled: entryDisabled(entry2),
+    constant: Boolean(entry2.constant),
+    parsed,
+    anchorYear,
+    mentionedYears,
+    maxMentionedYear,
+    stageRank,
+    preferenceKind,
+    labelTokens,
+    irreversibleMarkers
+  };
+}
+function hasExplicitVariantCue(m) {
+  if (m.parsed.hasMutualExclusion) return true;
+  if (m.anchorYear !== null) return true;
+  if (m.stageRank !== 30) return true;
+  if (m.preferenceKind !== null) return true;
+  if (m.parsed.variantLabel && (STAGE_BASE_RE.test(m.parsed.variantLabel) || VARIANT_SUFFIX_CUE_RE.test(m.parsed.variantLabel))) {
+    return true;
+  }
+  return false;
+}
+function primaryTokensOf(m) {
+  const out = [];
+  const firstKey = m.keys.find((k) => !/^\/.+\/[a-z]*$/s.test(k));
+  if (firstKey) out.push(normKey(firstKey));
+  if (m.parsed.baseName) out.push(normKey(m.parsed.baseName));
+  return [...new Set(out.filter((x) => x.length >= 1))];
+}
+function exactKeySetOf(m) {
+  const set = /* @__PURE__ */ new Set();
+  for (const k of m.keys) {
+    if (/^\/.+\/[a-z]*$/s.test(k)) continue;
+    const nk = normKey(k);
+    if (nk) set.add(nk);
+  }
+  const nb = normKey(m.parsed.baseName);
+  if (nb) set.add(nb);
+  return set;
+}
+function peerReferencesMatch(peers2, target) {
+  if (!peers2.length) return false;
+  const labelNorm = normKey(target.parsed.variantLabel);
+  const baseNorm = normKey(target.parsed.baseName);
+  const anchorStr = target.anchorYear !== null ? `${target.anchorYear}\u5E74` : "";
+  for (const peer of peers2) {
+    const np = normKey(peer);
+    if (!np) continue;
+    if (labelNorm && np === labelNorm) return true;
+    if (baseNorm && np === baseNorm) return true;
+    if (anchorStr && (np === anchorStr || np === String(target.anchorYear))) return true;
+  }
+  return false;
+}
+function classifyGroupKind(variants) {
+  const anchorYears = new Set(variants.map((v) => v.anchorYear).filter((y) => y !== null));
+  if (anchorYears.size >= 2) return "temporal";
+  const maxYears = variants.map((v) => v.maxMentionedYear).filter((y) => y !== null);
+  if (maxYears.length >= 2) {
+    const span = Math.max(...maxYears) - Math.min(...maxYears);
+    if (span >= 2) return "temporal";
+  }
+  const prefCount = variants.filter((v) => v.preferenceKind !== null).length;
+  const nonPrefTemporalStages = new Set(
+    variants.filter((v) => v.preferenceKind === null).map((v) => v.stageRank)
+  );
+  const allStages = new Set(variants.map((v) => v.stageRank));
+  if (prefCount >= 1 && allStages.size <= 1 && (prefCount >= 2 || variants.every((v) => v.preferenceKind !== null || STAGE_BASE_RE.test(v.parsed.variantLabel || "")))) {
+    return "preference";
+  }
+  if (prefCount === variants.length && nonPrefTemporalStages.size === 0) {
+    return "preference";
+  }
+  return "temporal";
+}
+function pickCanonicalCharacterName(variants) {
+  const baseNames = [...new Set(variants.map((v) => normKey(v.parsed.baseName)).filter(Boolean))];
+  if (baseNames.length === 1) {
+    return variants[0].parsed.baseName || variants[0].title;
+  }
+  const baseMarked = variants.filter((v) => v.parsed.baseName && STAGE_BASE_RE.test(v.parsed.variantLabel));
+  if (baseMarked.length) {
+    baseMarked.sort((a, b) => a.parsed.baseName.length - b.parsed.baseName.length || a.parsed.baseName.localeCompare(b.parsed.baseName, "zh-Hans-CN"));
+    return baseMarked[0].parsed.baseName;
+  }
+  const refScore = (v) => {
+    const nb = normKey(v.parsed.baseName);
+    if (!nb) return -1;
+    let sc = 0;
+    for (const other of variants) {
+      if (other === v) continue;
+      if (exactKeySetOf(other).has(nb)) sc += 2;
+      if (other.parsed.referencedPeers.some((p) => normKey(p) === nb)) sc += 3;
+    }
+    return sc;
+  };
+  const sorted = [...variants].filter((v) => v.parsed.baseName).sort(
+    (a, b) => refScore(b) - refScore(a) || a.parsed.baseName.length - b.parsed.baseName.length || a.parsed.baseName.localeCompare(b.parsed.baseName, "zh-Hans-CN")
+  );
+  return sorted[0]?.parsed.baseName || variants[0].title;
+}
+function detectLoreVariantGroups(entries) {
+  const byBook = /* @__PURE__ */ new Map();
+  for (const e of entries) {
+    if (!e || e.uid === void 0 || e.uid === null) continue;
+    if (isEmbeddedEntry(e)) continue;
+    const book = entryBook(e);
+    if (!book) continue;
+    let arr = byBook.get(book);
+    if (!arr) {
+      arr = [];
+      byBook.set(book, arr);
+    }
+    arr.push(e);
+  }
+  const groups3 = [];
+  for (const [book, rawBookEntries] of byBook.entries()) {
+    const keyDf = /* @__PURE__ */ new Map();
+    for (const raw2 of rawBookEntries) {
+      const ks = new Set(normalizeSourceKeys(raw2).map(normKey).filter(Boolean));
+      for (const k of ks) keyDf.set(k, (keyDf.get(k) || 0) + 1);
+    }
+    const candidates3 = [];
+    for (const raw2 of rawBookEntries) {
+      if (isNonVariantLoreEntry(raw2)) continue;
+      candidates3.push(buildVariantMeta(raw2));
+    }
+    if (candidates3.length < 2) continue;
+    const parent = candidates3.map((_, i) => i);
+    const find = (i) => {
+      let r = i;
+      while (parent[r] !== r) r = parent[r];
+      let cur = i;
+      while (cur !== r) {
+        const next = parent[cur];
+        parent[cur] = r;
+        cur = next;
+      }
+      return r;
+    };
+    const union2 = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+    };
+    const byBase = /* @__PURE__ */ new Map();
+    for (let i = 0; i < candidates3.length; i++) {
+      const nb = normKey(candidates3[i].parsed.baseName);
+      if (!nb) continue;
+      let arr = byBase.get(nb);
+      if (!arr) {
+        arr = [];
+        byBase.set(nb, arr);
+      }
+      arr.push(i);
+    }
+    for (const idxs of byBase.values()) {
+      if (idxs.length < 2) continue;
+      const distinctLabels = new Set(idxs.map((i) => normKey(candidates3[i].parsed.variantLabel)).filter(Boolean));
+      const hasCue = idxs.some((i) => hasExplicitVariantCue(candidates3[i])) || distinctLabels.size >= 2;
+      if (!hasCue) continue;
+      for (let k = 1; k < idxs.length; k++) union2(idxs[0], idxs[k]);
+    }
+    const primaryList = candidates3.map(primaryTokensOf);
+    const keySets = candidates3.map(exactKeySetOf);
+    const exclIdxs = [];
+    for (let i = 0; i < candidates3.length; i++) {
+      if (candidates3[i].parsed.hasMutualExclusion) exclIdxs.push(i);
+    }
+    for (let ai = 0; ai < exclIdxs.length; ai++) {
+      const i = exclIdxs[ai];
+      for (let bi = ai + 1; bi < exclIdxs.length; bi++) {
+        const j = exclIdxs[bi];
+        if (find(i) === find(j)) continue;
+        const keyAligned = primaryList[i].some((tok) => keySets[j].has(tok)) || primaryList[j].some((tok) => keySets[i].has(tok));
+        if (!keyAligned) continue;
+        const peerAligned = peerReferencesMatch(candidates3[i].parsed.referencedPeers, candidates3[j]) || peerReferencesMatch(candidates3[j].parsed.referencedPeers, candidates3[i]);
+        if (!peerAligned) continue;
+        union2(i, j);
+      }
+    }
+    const components = /* @__PURE__ */ new Map();
+    for (let i = 0; i < candidates3.length; i++) {
+      const root = find(i);
+      let arr = components.get(root);
+      if (!arr) {
+        arr = [];
+        components.set(root, arr);
+      }
+      arr.push(candidates3[i]);
+    }
+    const usedGroupKeys = /* @__PURE__ */ new Set();
+    for (const members of components.values()) {
+      if (members.length < 2) continue;
+      members.sort(
+        (a, b) => (a.anchorYear ?? 99999) - (b.anchorYear ?? 99999) || a.stageRank - b.stageRank || String(a.uid).localeCompare(String(b.uid), void 0, { numeric: true })
+      );
+      const characterName = pickCanonicalCharacterName(members);
+      const baseGroupKey = `${book}::${normKey(characterName)}`;
+      let groupKey2 = baseGroupKey;
+      if (usedGroupKeys.has(groupKey2)) {
+        groupKey2 = `${baseGroupKey}::${String(members[0].uid)}`;
+      }
+      usedGroupKeys.add(groupKey2);
+      const groupKind = classifyGroupKind(members);
+      const diskDefault = members.find((m) => !m.diskDisabled) ?? null;
+      const identityNames = uniqStrings(
+        members.flatMap((m) => [m.parsed.baseName, m.keys.find((k) => !/^\/.+\/[a-z]*$/s.test(k)) || ""]).filter(Boolean)
+      ).map(normKey);
+      const maxDf = Math.max(members.length + 2, 6);
+      const triggerRaw = [];
+      for (const m of members) {
+        if (m.parsed.baseName) triggerRaw.push(m.parsed.baseName);
+        const firstKey = m.keys.find((k) => !/^\/.+\/[a-z]*$/s.test(k));
+        if (firstKey) triggerRaw.push(firstKey);
+        for (const k of m.keys) {
+          if (/^\/.+\/[a-z]*$/s.test(k)) continue;
+          const nk = normKey(k);
+          if (nk.length >= 2 && (keyDf.get(nk) || 0) <= maxDf) {
+            triggerRaw.push(k);
+          }
+        }
+      }
+      const triggerKeys = uniqStrings(triggerRaw);
+      groups3.push({
+        groupKey: groupKey2,
+        book,
+        characterName,
+        groupKind,
+        localRouteSupported: true,
+        triggerKeys,
+        identityNames: [...new Set(identityNames)],
+        diskDefaultUid: diskDefault ? diskDefault.uid : null,
+        variants: members
+      });
+    }
+  }
+  groups3.sort((a, b) => a.book.localeCompare(b.book, "zh-Hans-CN") || a.characterName.localeCompare(b.characterName, "zh-Hans-CN"));
+  return groups3;
+}
+var NEGATION_CUES_RE = /清除|抹除|抹去|摆脱|驱逐|驱散|消散|消失|解除|脱离|离开|解散|终结|结束|击败|消灭|不再|并非|没有|未曾|已无|尚未|还未|cured|purged|freed|removed|ended|dissolved|no\s+longer|without|never/i;
+var CHILDHOOD_LEDGER_RE = /幼年|童年|儿时|年幼|小时候|孩提|childhood|young\s+child|as\s+a\s+kid/i;
+function matchLedgerToken(ledger, token) {
+  if (!ledger || !token) return "none";
+  const lowLedger = ledger.normalize("NFKC").toLowerCase();
+  const lowTok = normKey(token);
+  if (lowTok.length < 2) return "none";
+  let idx = lowLedger.indexOf(lowTok);
+  if (idx < 0) return "none";
+  let sawPositive = false;
+  while (idx >= 0) {
+    const winStart = Math.max(0, idx - 18);
+    const winEnd = Math.min(lowLedger.length, idx + lowTok.length + 18);
+    const windowText = lowLedger.slice(winStart, winEnd);
+    if (NEGATION_CUES_RE.test(windowText)) return "negated";
+    sawPositive = true;
+    idx = lowLedger.indexOf(lowTok, idx + lowTok.length);
+  }
+  return sawPositive ? "positive" : "none";
+}
+function variantDisplayLabel(v) {
+  return v.parsed.variantLabel || v.parsed.baseName || v.title;
+}
+function selectLoreVariantForState(group, ctx2 = {}) {
+  const now = ctx2.now ?? Date.now();
+  const spoilers = Boolean(ctx2.spoilers);
+  const curYear = typeof ctx2.currentYear === "number" && Number.isFinite(ctx2.currentYear) ? Math.floor(ctx2.currentYear) : null;
+  const ledger = cleanText(ctx2.ledgerContextText || "");
+  const diskDefault = group.variants.find((v) => !v.diskDisabled) ?? null;
+  if (ctx2.existingRoute?.mode === "manual") {
+    const locked2 = group.variants.find((v) => String(v.uid) === String(ctx2.existingRoute.selectedUid));
+    if (locked2) {
+      return {
+        selected: locked2,
+        mode: "manual",
+        changedFromDisk: !diskDefault || String(locked2.uid) !== String(diskDefault.uid),
+        reason: ctx2.existingRoute.reason || "\u5DF2\u5728\u672C\u5C40\u624B\u52A8\u9501\u5B9A\u6B64\u5F62\u6001",
+        trimSpoilers: !spoilers,
+        route: ctx2.existingRoute
+      };
+    }
+  }
+  if (group.groupKind === "preference") {
+    return {
+      selected: diskDefault,
+      mode: "disk",
+      changedFromDisk: false,
+      reason: diskDefault ? "\u504F\u597D\u4E92\u9009\u7EC4\uFF0C\u4FDD\u7559\u539F\u4E66\u9ED8\u8BA4\u9009\u62E9\uFF08\u53EF\u5728\u89D2\u8272\u6D6E\u7A97\u624B\u52A8\u5207\u6362\uFF09" : "\u504F\u597D\u4E92\u9009\u7EC4\uFF0C\u539F\u4E66\u9ED8\u8BA4\u5168\u5173\u95ED\uFF0C\u4E0D\u81EA\u52A8\u5F00\u542F",
+      trimSpoilers: false,
+      route: null
+    };
+  }
+  const groupHasAnyFutureSibling = curYear !== null && group.variants.some((v) => (v.maxMentionedYear ?? -Infinity) > curYear);
+  const groupHasCleanSibling = curYear !== null && group.variants.some((v) => v.maxMentionedYear === null || v.maxMentionedYear <= curYear);
+  const markerPresence = /* @__PURE__ */ new Map();
+  for (const v of group.variants) {
+    for (const mk of v.irreversibleMarkers) markerPresence.set(mk, (markerPresence.get(mk) || 0) + 1);
+  }
+  const scored = group.variants.map((v) => {
+    let score = 0;
+    let futureSpoiler = false;
+    let counterEvidenced = false;
+    const positiveNotes = [];
+    if (curYear !== null) {
+      if (v.anchorYear !== null) {
+        if (v.anchorYear > curYear) {
+          score -= 45 + Math.min(20, (v.anchorYear - curYear) * 2);
+          futureSpoiler = true;
+        } else {
+          score += 28 - Math.min(18, (curYear - v.anchorYear) * 2);
+          positiveNotes.push(`\u951A\u5B9A ${v.anchorYear} \u5E74\u5339\u914D\u672C\u5C40 ${curYear} \u5E74`);
+        }
+      }
+      if (v.maxMentionedYear !== null && v.maxMentionedYear > curYear) {
+        const allFuture = v.mentionedYears.length > 0 && v.mentionedYears.every((y) => y > curYear);
+        const severeLate = v.irreversibleMarkers.length > 0;
+        score -= allFuture || severeLate ? 32 : 22;
+        futureSpoiler = true;
+      } else if (v.mentionedYears.some((y) => y <= curYear)) {
+        score += 14;
+        if (!positiveNotes.length) positiveNotes.push(`\u65F6\u95F4\u7EBF\u672A\u8D85\u524D\u4E8E ${curYear} \u5E74`);
+      }
+      if (groupHasAnyFutureSibling && groupHasCleanSibling && !futureSpoiler && v.stageRank === 20) {
+        score += 8;
+        if (!positiveNotes.length) positiveNotes.push(`\u7B26\u5408\u672C\u5C40 ${curYear} \u5E74\u65E9\u671F\u9636\u6BB5`);
+      }
+    }
+    if (ledger) {
+      for (const tok of v.labelTokens) {
+        if (normKey(tok) === normKey(group.characterName)) continue;
+        const hit2 = matchLedgerToken(ledger, tok);
+        if (hit2 === "negated") {
+          score -= 35;
+          counterEvidenced = true;
+        } else if (hit2 === "positive") {
+          score += 18;
+          positiveNotes.push(`\u8D26\u672C\u547D\u4E2D\u300C${tok}\u300D`);
+        }
+      }
+      for (const mk of v.irreversibleMarkers) {
+        if ((markerPresence.get(mk) || 0) >= group.variants.length) continue;
+        const def = IRREVERSIBLE_MARKERS.find((d) => d.id === mk);
+        if (!def) continue;
+        if (def.negatedRe.test(ledger)) {
+          score -= 24;
+          counterEvidenced = true;
+        } else if (def.positiveRe.test(ledger)) {
+          score += 20;
+          positiveNotes.push("\u4E0E\u8D26\u672C\u72B6\u6001\u4E00\u81F4");
+        } else if (futureSpoiler) {
+          score -= 14;
+        }
+      }
+    } else if (futureSpoiler && v.irreversibleMarkers.length > 0) {
+      score -= 10;
+    }
+    if (v.stageRank === 10 && v.anchorYear !== curYear && !CHILDHOOD_LEDGER_RE.test(ledger)) {
+      score -= 12;
+    }
+    return { v, score, futureSpoiler, counterEvidenced, positiveNotes };
+  });
+  scored.sort(
+    (a, b) => b.score - a.score || Number(a.futureSpoiler) - Number(b.futureSpoiler) || Number(!b.v.diskDisabled) - Number(!a.v.diskDisabled) || a.v.stageRank - b.v.stageRank
+  );
+  const best = scored[0];
+  const diskScored = diskDefault ? scored.find((s) => String(s.v.uid) === String(diskDefault.uid)) ?? null : null;
+  let chosen = best;
+  let changedFromDisk = false;
+  let reason = "";
+  if (diskScored) {
+    const diskConflicted = diskScored.futureSpoiler || diskScored.counterEvidenced || diskScored.score <= -15;
+    const clearWinner = String(best.v.uid) !== String(diskScored.v.uid) && (diskConflicted || best.score - diskScored.score >= 14);
+    if (clearWinner) {
+      chosen = best;
+      changedFromDisk = true;
+      const diskLbl = variantDisplayLabel(diskScored.v);
+      const bestLbl = variantDisplayLabel(best.v);
+      if (curYear !== null && diskScored.futureSpoiler) {
+        reason = `\u6309\u672C\u5C40 ${curYear} \u5E74\u81EA\u52A8\u9009\u7528\u300C${bestLbl}\u300D\uFF0C\u907F\u5F00\u542B\u540E\u671F\u5267\u900F\u7684\u300C${diskLbl}\u300D`;
+      } else if (diskScored.counterEvidenced) {
+        reason = `\u6309\u672C\u5C40\u8D26\u672C\u4E8B\u5B9E\u81EA\u52A8\u9009\u7528\u300C${bestLbl}\u300D\uFF0C\u907F\u5F00\u4E0E\u73B0\u51B5\u51B2\u7A81\u7684\u300C${diskLbl}\u300D`;
+      } else {
+        reason = `\u6309\u672C\u5C40\u8FDB\u5EA6\u81EA\u52A8\u9009\u7528\u66F4\u8D34\u5408\u7684\u300C${bestLbl}\u300D\uFF08${best.positiveNotes[0] || "\u65F6\u5E8F\u5339\u914D"}\uFF09`;
+      }
+    } else {
+      chosen = diskScored;
+      changedFromDisk = false;
+      reason = curYear !== null ? `\u539F\u4E66\u9ED8\u8BA4\u300C${variantDisplayLabel(diskScored.v)}\u300D\u4E0E\u672C\u5C40 ${curYear} \u5E74\u76F8\u5BB9\uFF0C\u4FDD\u6301\u539F\u4E66\u9ED8\u8BA4` : `\u539F\u4E66\u9ED8\u8BA4\u300C${variantDisplayLabel(diskScored.v)}\u300D\u65E0\u660E\u663E\u4E32\u671F\u51B2\u7A81\uFF0C\u4FDD\u6301\u539F\u4E66\u9ED8\u8BA4`;
+    }
+  } else {
+    if (best.score >= 10 && !best.futureSpoiler && !best.counterEvidenced) {
+      chosen = best;
+      changedFromDisk = true;
+      reason = curYear !== null ? `\u6309\u672C\u5C40 ${curYear} \u5E74\u81EA\u52A8\u542F\u7528\u300C${variantDisplayLabel(best.v)}\u300D` : `\u6309\u672C\u5C40\u8D26\u672C\u81EA\u52A8\u542F\u7528\u300C${variantDisplayLabel(best.v)}\u300D`;
+    } else {
+      return {
+        selected: null,
+        mode: "disk",
+        changedFromDisk: false,
+        reason: "\u539F\u4E66\u9ED8\u8BA4\u5168\u5173\u95ED\u4E14\u7F3A\u5C11\u660E\u786E\u65F6\u671F\u4F9D\u636E\uFF0C\u6682\u4E0D\u81EA\u52A8\u542F\u7528",
+        trimSpoilers: false,
+        route: null
+      };
+    }
+  }
+  const route = {
+    groupKey: group.groupKey,
+    characterName: group.characterName,
+    book: group.book,
+    selectedUid: chosen.v.uid,
+    selectedLabel: variantDisplayLabel(chosen.v),
+    mode: "auto",
+    reason,
+    updatedAt: now,
+    currentYear: curYear,
+    trimSpoilers: !spoilers
+  };
+  return {
+    selected: chosen.v,
+    mode: "auto",
+    changedFromDisk,
+    reason,
+    trimSpoilers: !spoilers,
+    route
+  };
+}
+var FUTURE_LINE_ZH_RE = /^(\s*)(?:[-*•·]\s*|\d+[.、)]\s*)?(?:【|\[|\(|（)?(\d{4})\s*年(?:\s*[\d一二三四五六七八九十]+[月日])?(?:】|\]|\)|）)?(?:\s*[:：\-—·，,]|$|\s)/;
+var FUTURE_LINE_EN_RE = /^(\s*)(?:[-*•·]\s*)?(?:\[|\()?(?:Year\s+)?(\d{4})(?:\]|\))?\s*[:\-—]/i;
+function trimFutureSpoilerLines(content, currentYear, opts) {
+  const raw2 = String(content ?? "");
+  if (!raw2.trim() || opts?.spoilers === true) {
+    return { content: raw2, trimmed: false, removedLines: 0 };
+  }
+  if (typeof currentYear !== "number" || !Number.isFinite(currentYear)) {
+    return { content: raw2, trimmed: false, removedLines: 0 };
+  }
+  const yearNow = Math.floor(currentYear);
+  if (yearNow < 1e3 || yearNow > 2999) {
+    return { content: raw2, trimmed: false, removedLines: 0 };
+  }
+  const lines2 = raw2.split(/\r?\n/);
+  const kept = [];
+  let removedLines = 0;
+  let skippingIndent = null;
+  for (const line2 of lines2) {
+    const trimmedLine = line2.trim();
+    if (skippingIndent !== null) {
+      if (!trimmedLine) {
+        skippingIndent = null;
+        kept.push(line2);
+        continue;
+      }
+      const curIndent = (/^\s*/.exec(line2)?.[0] || "").length;
+      if (curIndent > skippingIndent) {
+        removedLines++;
+        continue;
+      }
+      skippingIndent = null;
+    }
+    const match = FUTURE_LINE_ZH_RE.exec(line2) || FUTURE_LINE_EN_RE.exec(line2);
+    if (match) {
+      const lineYear = Number(match[2]);
+      if (lineYear > yearNow && lineYear - yearNow <= 50) {
+        removedLines++;
+        skippingIndent = (match[1] || "").length;
+        continue;
+      }
+    }
+    kept.push(line2);
+  }
+  if (removedLines === 0) {
+    return { content: raw2, trimmed: false, removedLines: 0 };
+  }
+  const next = kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const origLen = raw2.trim().length;
+  const removedChars = origLen - next.length;
+  if (!next || removedChars > origLen * 0.5) {
+    return { content: raw2, trimmed: false, removedLines: 0 };
+  }
+  return { content: next, trimmed: true, removedLines };
+}
+function isLoreVariantGroupTriggered(group, triggerText) {
+  const text2 = cleanText(triggerText);
+  if (!text2) return false;
+  const lowText = text2.toLowerCase();
+  for (const rawKey of group.triggerKeys) {
+    const k = normKey(rawKey);
+    if (!k) continue;
+    if (/^[a-z0-9\s'’-]+$/i.test(k)) {
+      if (k.length < 2) continue;
+      const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i").test(lowText)) return true;
+    } else if (lowText.includes(k)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // src/core/ui/diagnostic-report.ts
 var name3 = (key2, code) => {
   const label4 = t(key2 + code);
@@ -110208,6 +111053,7 @@ function accountSettings(es) {
   saved.mindNativeHints = normalizeMindNativeHints(saved.mindNativeHints);
   saved.livingMode = normalizeLivingMode(saved.livingMode);
   saved.autoHideKeepFloors = normalizeAutoHideKeepFloors(saved.autoHideKeepFloors);
+  saved.loreVariantRouting = saved.loreVariantRouting !== false;
   return saved;
 }
 function migrateSettings(s) {
@@ -124562,9 +125408,9 @@ var LORE_CATEGORY_LABELS = {
   in_pack: "\u5DF2\u5165\u8D44\u6599\u5E93\u8BBE\u5B9A\uFF08\u6309\u9700\u53EF\u5C4F\u853D\uFF09",
   setting: "\u5E38\u89C4\u8BBE\u5B9A/\u80CC\u666F\u8D44\u6599"
 };
-var EMBEDDED_BOOK_NAME = "\u3014\u5361\u5185\u4E16\u754C\u4E66\u3015";
+var EMBEDDED_BOOK_NAME2 = "\u3014\u5361\u5185\u4E16\u754C\u4E66\u3015";
 function supportsLocalMute(item3) {
-  return !(item3.embedded || item3.role === "\u5185\u5D4C" || item3.book === EMBEDDED_BOOK_NAME);
+  return !(item3.embedded || item3.role === "\u5185\u5D4C" || item3.book === EMBEDDED_BOOK_NAME2);
 }
 function computeSourceBookTogglePlan(rows, draftMuted, editableBooks) {
   const byBook = /* @__PURE__ */ new Map();
@@ -126992,6 +127838,202 @@ function openPrompts(host2, engine2, settings) {
   d.showModal();
 }
 
+// src/hosts/sillytavern/lore-variant-host.ts
+var groupsByChat = /* @__PURE__ */ new Map();
+var warmingByChat = /* @__PURE__ */ new Map();
+var quietSaveTimer = null;
+function chatScopeKey(host2, chatId) {
+  const id2 = (chatId ?? host2?.chatId?.() ?? "").trim();
+  return id2 || "__active__";
+}
+function cacheLoreVariantGroups(chatId, groups3) {
+  const key2 = (chatId || "").trim() || "__active__";
+  groupsByChat.set(key2, groups3);
+}
+function peekCachedLoreVariantGroups(chatId) {
+  const key2 = (chatId || "").trim() || "__active__";
+  return groupsByChat.get(key2) ?? [];
+}
+function clearLoreVariantCache(chatId) {
+  if (quietSaveTimer) {
+    clearTimeout(quietSaveTimer);
+    quietSaveTimer = null;
+  }
+  if (chatId) {
+    const key2 = chatId.trim();
+    if (key2) {
+      groupsByChat.delete(key2);
+      warmingByChat.delete(key2);
+    }
+    return;
+  }
+  groupsByChat.clear();
+  warmingByChat.clear();
+}
+async function getLoreVariantGroupsForChat(host2, chatId) {
+  if (!host2) return [];
+  const key2 = chatScopeKey(host2, chatId);
+  const cached = groupsByChat.get(key2);
+  if (cached) return cached;
+  const inflight2 = warmingByChat.get(key2);
+  if (inflight2) return inflight2;
+  const task = (async () => {
+    try {
+      const entries = await host2.lore.entries();
+      const detected = detectLoreVariantGroups(entries);
+      groupsByChat.set(key2, detected);
+      return detected;
+    } catch {
+      return [];
+    } finally {
+      warmingByChat.delete(key2);
+    }
+  })();
+  warmingByChat.set(key2, task);
+  return task;
+}
+function computeCurrentStoryYear(campaign, engine2) {
+  if (!campaign) return null;
+  const rawNow = typeof engine2?.storyNow === "function" ? engine2.storyNow() : engine2?.current?.replay?.state?.clock?.lo ?? null;
+  const nowTick = typeof rawNow === "number" && Number.isFinite(rawNow) ? rawNow : campaign.binding?.startTick ?? 0;
+  const origin = campaign.binding?.originDate;
+  if (origin && Number.isFinite(origin.y) && Number.isFinite(origin.m) && Number.isFinite(origin.d)) {
+    const days = Math.floor(nowTick / 1440);
+    const dt = /* @__PURE__ */ new Date(0);
+    dt.setUTCFullYear(origin.y, origin.m - 1, origin.d + days);
+    const y = dt.getUTCFullYear();
+    if (Number.isFinite(y) && y > 0) return y;
+  }
+  const label4 = `${formatTick(nowTick, origin || null)} ${campaign.binding?.startLabel || ""}`;
+  const m = /(?<!\d)(1\d{3}|2\d{3})(?:\s*年|-(?:0[1-9]|1[0-2]))/.exec(label4);
+  if (m) return Number(m[1]);
+  return null;
+}
+function buildLedgerVariantContext(engine2) {
+  const state3 = engine2?.current?.replay?.state;
+  const idx = engine2?.current?.index;
+  if (!state3) return "";
+  const parts2 = [];
+  let chars = 0;
+  const push = (s) => {
+    const clean3 = s.replace(/\s+/g, " ").trim();
+    if (!clean3 || chars >= 3600) return;
+    const take = clean3.slice(0, Math.max(0, 3600 - chars));
+    parts2.push(take);
+    chars += take.length + 1;
+  };
+  const occs = [...state3.occurrences.values()].sort((a, b) => (b.time?.lo ?? 0) - (a.time?.lo ?? 0) || (b.seq ?? 0) - (a.seq ?? 0)).slice(0, 24);
+  for (const o of occs) {
+    push(`${o.title} ${o.account}`);
+  }
+  for (const [k, list2] of state3.facts.entries()) {
+    if (!list2.length || chars >= 3600) break;
+    const sep = k.indexOf("|");
+    const entId = k.slice(0, sep);
+    const pred = k.slice(sep + 1);
+    if (!/^(?:status|condition|injury|health|location|alive|title|role|affiliation)$/i.test(pred)) continue;
+    const last2 = list2[list2.length - 1];
+    if (!last2 || last2.op === "unset") continue;
+    const name4 = idx ? idx.entityName(entId) : entId;
+    push(`${name4} ${pred}: ${Array.isArray(last2.value) ? last2.value.join(",") : String(last2.value ?? "")}`);
+  }
+  for (const r of state3.relations.slice(-12)) {
+    if (chars >= 3600) break;
+    const pNames = r.people.map((id2) => idx ? idx.entityName(id2) : id2).join("\u4E0E");
+    push(`${pNames} ${r.bond || ""} ${r.quote || ""}`);
+  }
+  return parts2.join("\n");
+}
+function buildRecentTriggerText(host2) {
+  const chunks = [];
+  try {
+    const entries = host2?.readTranscript?.() || [];
+    const recent = entries.filter((e) => e.role !== "system").slice(-6);
+    for (const e of recent) {
+      if (e.text) chunks.push(e.text.slice(-1600));
+    }
+  } catch {
+  }
+  try {
+    const c = ctx();
+    const ta = typeof document !== "undefined" ? document.querySelector("#send_textarea") : null;
+    if (ta?.value?.trim()) chunks.push(ta.value.trim().slice(-800));
+    if (typeof c?.chat?.at === "function") {
+      const lastMes = c.chat.at(-1)?.mes;
+      if (typeof lastMes === "string" && lastMes && !chunks.some((x) => x.includes(lastMes.slice(0, 80)))) {
+        chunks.push(lastMes.slice(-1200));
+      }
+    }
+  } catch {
+  }
+  return chunks.join("\n");
+}
+function scheduleQuietRouteSave(host2) {
+  if (!host2) return;
+  if (quietSaveTimer) clearTimeout(quietSaveTimer);
+  quietSaveTimer = setTimeout(() => {
+    quietSaveTimer = null;
+    void host2.save().catch((e) => console.warn("[CanonEngine] lore variant route save failed", e));
+  }, 450);
+}
+async function setLoreVariantSelection(engine2, host2, groupKey2, selection, onUpdated) {
+  const campaign = engine2?.campaign();
+  if (!engine2 || !host2 || !campaign) return { ok: false };
+  const groups3 = await getLoreVariantGroupsForChat(host2);
+  const group = groups3.find((g) => g.groupKey === groupKey2);
+  if (!group) return { ok: false };
+  const currentYear = computeCurrentStoryYear(campaign, engine2);
+  const ledgerContextText = buildLedgerVariantContext(engine2);
+  const spoilers = Boolean(campaign.uiPreferences?.spoilers);
+  const routes = campaign.worldVariantRoutes ??= {};
+  if (selection === "auto") {
+    if (group.groupKind === "preference") {
+      delete routes[groupKey2];
+      await host2.save();
+      onUpdated?.();
+      return { ok: true, mode: "disk", reason: "\u5DF2\u6062\u590D\u539F\u4E66\u9ED8\u8BA4\u9009\u62E9" };
+    }
+    const res = selectLoreVariantForState(group, {
+      currentYear,
+      ledgerContextText,
+      existingRoute: null,
+      spoilers
+    });
+    if (res.route) {
+      routes[groupKey2] = res.route;
+    } else {
+      delete routes[groupKey2];
+    }
+    await host2.save();
+    onUpdated?.();
+    return {
+      ok: true,
+      label: res.route?.selectedLabel,
+      mode: res.route ? "auto" : "disk",
+      reason: res.reason
+    };
+  }
+  const chosen = group.variants.find((v) => String(v.uid) === String(selection));
+  if (!chosen) return { ok: false };
+  const label4 = chosen.parsed.variantLabel || chosen.parsed.baseName || chosen.title;
+  const route = {
+    groupKey: group.groupKey,
+    characterName: group.characterName,
+    book: group.book,
+    selectedUid: chosen.uid,
+    selectedLabel: label4,
+    mode: "manual",
+    reason: `\u5DF2\u5728\u672C\u5C40\u624B\u52A8\u9501\u5B9A\u300C${label4}\u300D\uFF08\u4EC5\u672C\u5C40\u5185\u5B58\u751F\u6548\uFF0C\u4E0D\u6539\u52A8\u539F\u4E16\u754C\u4E66\uFF09`,
+    updatedAt: Date.now(),
+    currentYear,
+    trimSpoilers: !spoilers
+  };
+  routes[groupKey2] = route;
+  await host2.save();
+  onUpdated?.();
+  return { ok: true, label: label4, mode: "manual", reason: route.reason };
+}
+
 // src/hosts/sillytavern/checkup-ui.ts
 var esc15 = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 function collectCheckupItems(input2) {
@@ -128769,6 +129811,52 @@ function holdingMatchesEntity(index, holderId, targetId) {
   if (holderId === targetId) return true;
   return normalizePersonId(index, holderId) === targetId;
 }
+function matchLoreVariantForCharacter(groups3, campaign, index, entityId, name4) {
+  if (!groups3?.length) return null;
+  const normName = (s) => String(s ?? "").normalize("NFKC").replace(/[（(][^()（）]*[)）]\s*$/, "").trim().toLowerCase();
+  const charNames = /* @__PURE__ */ new Set();
+  const addName = (raw2) => {
+    const n = normName(raw2);
+    if (n.length >= 1) charNames.add(n);
+  };
+  addName(name4);
+  if (typeof index?.allNames === "function") {
+    try {
+      for (const a of index.allNames(entityId) || []) addName(a);
+    } catch {
+    }
+  }
+  if (!charNames.size) return null;
+  const matched = groups3.filter(
+    (g) => g.localRouteSupported && g.variants.length >= 2 && g.identityNames.some((n) => charNames.has(n))
+  );
+  if (!matched.length) return null;
+  const exactChar = normName(name4);
+  matched.sort(
+    (a, b) => Number(normName(b.characterName) === exactChar) - Number(normName(a.characterName) === exactChar) || Number(b.groupKind === "temporal") - Number(a.groupKind === "temporal") || b.variants.length - a.variants.length
+  );
+  const group = matched[0];
+  const savedRoute = campaign.worldVariantRoutes?.[group.groupKey] ?? null;
+  const routeValid = savedRoute && group.variants.some((v) => String(v.uid) === String(savedRoute.selectedUid));
+  const mode = routeValid ? savedRoute.mode : "disk";
+  const selectedUid = routeValid ? savedRoute.selectedUid : group.diskDefaultUid;
+  const reason = routeValid ? savedRoute.reason : group.groupKind === "preference" ? "\u5F53\u524D\u6CBF\u7528\u539F\u4E66\u9ED8\u8BA4\uFF08\u53EF\u5728\u6B64\u4E00\u952E\u5207\u6362\uFF0C\u4EC5\u672C\u5C40\u751F\u6548\uFF0C\u4E0D\u6539\u539F\u4E16\u754C\u4E66\uFF09" : "\u5C1A\u672A\u81EA\u52A8\u8DEF\u7531\uFF0C\u5F53\u524D\u6CBF\u7528\u539F\u4E66\u9ED8\u8BA4\uFF08\u53EF\u5728\u6B64\u4E00\u952E\u624B\u52A8\u9501\u5B9A\uFF09";
+  return {
+    groupKey: group.groupKey,
+    book: group.book,
+    characterName: group.characterName,
+    groupKind: group.groupKind,
+    mode,
+    reason,
+    options: group.variants.map((v) => ({
+      uid: v.uid,
+      label: v.parsed.variantLabel || v.parsed.baseName || v.title,
+      title: v.title,
+      diskDefault: !v.diskDisabled,
+      selected: selectedUid !== null && String(v.uid) === String(selectedUid)
+    }))
+  };
+}
 function buildCharacterPeekData(opts) {
   const { engine: engine2, campaign, replay: replay2, index, present, currentLocation, player, nowTick, spoilers } = opts;
   const presenceStatus = opts.presenceStatus ?? (present ? "present" : "offscreen");
@@ -128906,6 +129994,7 @@ function buildCharacterPeekData(opts) {
   const mindPlan = typeof engine2.mindPlanFor === "function" ? engine2.mindPlanFor(entityId) : null;
   const hasInnerThoughts = Boolean(privatePlan || mindPlan);
   const innerThoughts = hasInnerThoughts ? { privatePlan, mindPlan } : null;
+  const loreVariant = matchLoreVariantForCharacter(opts.loreVariantGroups, campaign, index, entityId, name4);
   return {
     entityId,
     name: name4,
@@ -128913,6 +130002,7 @@ function buildCharacterPeekData(opts) {
     presenceStatus,
     locationLabel,
     statusSummary,
+    loreVariant,
     wornAndEquipped,
     outfitNotes,
     equipmentNotes,
@@ -129264,6 +130354,27 @@ function renderCharacterPeekHtml(peek, opts) {
         </div>`;
     }
   }
+  let loreVariantHtml = "";
+  if (peek.loreVariant && peek.loreVariant.options.length >= 2) {
+    const lv = peek.loreVariant;
+    const modeLabel = lv.mode === "manual" ? "\u672C\u5C40\u9501\u5B9A" : lv.mode === "auto" ? "\u81EA\u52A8\u5339\u914D" : "\u539F\u4E66\u9ED8\u8BA4";
+    const btns = lv.options.map(
+      (opt2) => `<button type="button" class="co-peek-variant-btn" data-peek-variant-group="${esc16(lv.groupKey)}" data-peek-variant-uid="${esc16(String(opt2.uid))}" aria-pressed="${opt2.selected ? "true" : "false"}" title="${esc16(opt2.title)}"><span>${esc16(opt2.label)}</span>${opt2.diskDefault ? '<small class="co-peek-variant-disk">\u9ED8\u8BA4</small>' : ""}</button>`
+    ).join("");
+    const autoBtn = lv.mode === "manual" && lv.groupKind === "temporal" ? `<button type="button" class="co-peek-mini-btn co-peek-variant-auto" data-peek-variant-auto="${esc16(lv.groupKey)}" title="\u53D6\u6D88\u624B\u52A8\u9501\u5B9A\uFF0C\u6062\u590D\u6309\u672C\u5C40\u65F6\u95F4\u4E0E\u8D26\u672C\u81EA\u52A8\u9009\u578B">\u6062\u590D\u81EA\u52A8</button>` : "";
+    loreVariantHtml = `
+      <div class="co-peek-sec co-peek-variant-sec" data-peek-lore-variant="${esc16(lv.groupKey)}">
+        <div class="co-peek-sec-title co-peek-variant-head">
+          <span>${symbol("graph")}\u4E16\u754C\u4E66\u5F62\u6001\uFF08\u4EC5\u672C\u5C40\u751F\u6548\uFF09</span>
+          <span class="co-peek-variant-badge" data-variant-mode="${esc16(lv.mode)}">${esc16(modeLabel)}</span>
+        </div>
+        <div class="co-peek-card co-peek-variant-card">
+          <div class="co-peek-variant-reason" data-peek-variant-reason>${esc16(lv.reason)}</div>
+          <div class="co-peek-variant-pills" role="group" aria-label="${esc16(lv.characterName)}\u4E16\u754C\u4E66\u5F62\u6001\u5207\u6362">${btns}</div>
+          ${autoBtn ? `<div class="co-peek-variant-foot"><span class="co-peek-variant-book" title="${esc16(lv.book)}">${esc16(lv.book)}</span>${autoBtn}</div>` : `<div class="co-peek-variant-foot"><span class="co-peek-variant-book" title="${esc16(lv.book)}">${esc16(lv.book)}</span></div>`}
+        </div>
+      </div>`;
+  }
   return `
     <div class="co-peek-head">
       <button type="button" class="co-peek-back" data-peek-close aria-label="\u8FD4\u56DE\u672C\u5C40\u901F\u89C8" title="\u8FD4\u56DE\u901F\u89C8\u5217\u8868">${symbol("back")}<span>\u8FD4\u56DE</span></button>
@@ -129280,6 +130391,7 @@ function renderCharacterPeekHtml(peek, opts) {
           <div class="co-peek-kv"><span>\u5F53\u524D\u72B6\u6001</span><b data-peek-status>${esc16(peek.statusSummary)}</b></div>
         </div>
       </div>
+      ${loreVariantHtml}
       <div class="co-peek-sec">
         <div class="co-peek-sec-title">${symbol("assets")}\u670D\u88C5\u4E0E\u968F\u8EAB\u7269\u54C1</div>
         <div class="co-peek-subhead">\u7740\u88C5\u4E0E\u88C5\u5907</div>
@@ -129402,6 +130514,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     el(".co-scroll").scrollTop = savedScrollTop;
     if (restoreFocus) el("[data-hide]")?.focus?.({ preventScroll: true });
   }
+  let peekWarmAttempted = false;
   function renderPeek() {
     if (!peekEntityId || !latestSnap) {
       closePeek();
@@ -129411,6 +130524,13 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     const present = Boolean(latestSnap.presentCast?.some((p) => p.id === peekEntityId));
     const indirectHit = latestSnap.indirectCast?.find((p) => p.id === peekEntityId);
     const presenceStatus = present ? "present" : indirectHit ? indirectHit.mode : "offscreen";
+    const variantGroups = nav?.getLoreVariantGroups?.();
+    if ((!variantGroups || !variantGroups.length) && !peekWarmAttempted && nav?.warmLoreVariantGroups) {
+      peekWarmAttempted = true;
+      void nav.warmLoreVariantGroups().then((gs) => {
+        if (gs.length && peekEntityId) renderPeek();
+      }).catch(() => void 0);
+    }
     const peek = buildCharacterPeekData({
       engine: engine2,
       campaign: latestSnap.campaign,
@@ -129424,7 +130544,8 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       nowTick: latestSnap.now,
       spoilers,
       assets: latestSnap.rawAssets,
-      agendas: latestSnap.offscreen.agendas
+      agendas: latestSnap.offscreen.agendas,
+      loreVariantGroups: variantGroups
     });
     const peekEl = el("[data-peek]");
     const prevPeekScroll = peekEl.querySelector(".co-peek-body")?.scrollTop || 0;
@@ -129762,6 +130883,25 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       closePeek(true);
       return;
     }
+    const varBtn = target.closest("[data-peek-variant-uid]");
+    if (varBtn?.dataset.peekVariantGroup && varBtn.dataset.peekVariantUid !== void 0 && nav?.onSelectLoreVariant) {
+      const groupKey2 = varBtn.dataset.peekVariantGroup;
+      const uid = varBtn.dataset.peekVariantUid;
+      varBtn.disabled = true;
+      void Promise.resolve(nav.onSelectLoreVariant(groupKey2, uid)).finally(() => {
+        if (peekEntityId) renderPeek();
+      });
+      return;
+    }
+    const autoBtn = target.closest("[data-peek-variant-auto]");
+    if (autoBtn?.dataset.peekVariantAuto && nav?.onSelectLoreVariant) {
+      const groupKey2 = autoBtn.dataset.peekVariantAuto;
+      autoBtn.disabled = true;
+      void Promise.resolve(nav.onSelectLoreVariant(groupKey2, "auto")).finally(() => {
+        if (peekEntityId) renderPeek();
+      });
+      return;
+    }
     if (target.closest("[data-peek-reveal]")) {
       peekThoughtsRevealed = true;
       renderPeek();
@@ -129789,6 +130929,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     dirty = true;
     previous = null;
     latestSnap = void 0;
+    peekWarmAttempted = false;
     currentLocQuery = "";
     offscreenExpandedAll = false;
     closePeek();
@@ -150878,20 +152019,20 @@ function groupWorldbookEntries(entries, opts) {
       if (assigned[i]) continue;
       const raw2 = extractor(normTitles[i]);
       if (!raw2) continue;
-      const normKey = normalizeGroupKeyPart(raw2);
-      if (!normKey) continue;
-      const existing = buckets.get(normKey);
+      const normKey2 = normalizeGroupKeyPart(raw2);
+      if (!normKey2) continue;
+      const existing = buckets.get(normKey2);
       if (existing) {
         existing.indices.push(i);
       } else {
-        buckets.set(normKey, { label: raw2, indices: [i] });
+        buckets.set(normKey2, { label: raw2, indices: [i] });
       }
     }
-    for (const [normKey, bucket] of buckets) {
+    for (const [normKey2, bucket] of buckets) {
       if (bucket.indices.length < minCount) continue;
       for (const idx of bucket.indices) assigned[idx] = 1;
       meaningfulGroups.push({
-        key: `${source}:${normKey}`,
+        key: `${source}:${normKey2}`,
         label: bucket.label,
         source,
         memberIndices: bucket.indices,
@@ -159391,6 +160532,18 @@ function mountUi(engine2, host2, settings, lock2, moduleUrl) {
         refreshUi();
         const hub = document.querySelector("#ce-hub");
         if (hub?.open) renderHubContent(hub);
+      },
+      getLoreVariantGroups: () => peekCachedLoreVariantGroups(H2.chatId()),
+      warmLoreVariantGroups: () => getLoreVariantGroupsForChat(H2),
+      onSelectLoreVariant: async (groupKey2, selection) => {
+        try {
+          const res = await setLoreVariantSelection(E, H2, groupKey2, selection, () => refreshUi());
+          if (res.ok) {
+            toast("info", res.mode === "manual" && res.label ? `\u5DF2\u5728\u672C\u5C40\u9501\u5B9A\u4E16\u754C\u4E66\u5F62\u6001\uFF1A${res.label}\uFF08\u4E0D\u6539\u52A8\u539F\u4E16\u754C\u4E66\uFF09` : res.reason || "\u5DF2\u6062\u590D\u4E16\u754C\u4E66\u5F62\u6001\u81EA\u52A8\u8DEF\u7531");
+          }
+        } catch (err) {
+          reportError("lore-variant", err);
+        }
       }
     }
   ) : void 0;
@@ -161305,7 +162458,12 @@ function renderSettingsBodyHtml() {
     "",
     `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc30(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
     esc30(anchorPolicyDesc(defAnchorPolicy))
-  ) + livingModeFieldHtml(defLivingMode, settingsEn, false) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindSourceField(s) + mindField() : "") + check2("gearSyncEnabled", s.gearSyncEnabled !== false, t("gearSyncEnabled"), "gearSyncEnabledTip") + (s.gearSyncEnabled !== false ? gearField() : "") + check2("taskToolSubmit", s.taskToolSubmit !== false, t("taskToolSubmit"), "taskToolSubmitTip") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(
+  ) + livingModeFieldHtml(defLivingMode, settingsEn, false) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2(
+    "loreVariantRouting",
+    s.loreVariantRouting !== false,
+    settingsEn ? "Worldbook temporal variant auto-routing (chat-only)" : "\u4E16\u754C\u4E66\u65F6\u7A7A\u5F62\u6001\u81EA\u52A8\u8DEF\u7531\uFF08\u4EC5\u672C\u5C40\u751F\u6548\uFF09",
+    ""
+  ) + `<div class="canon-hint">${esc30(settingsEn ? "Automatically groups multi-era / mutually-exclusive character entries and selects the right era in memory without modifying disk lorebook files; you can also switch manually in Character Peek." : "\u81EA\u52A8\u8BC6\u522B\u591A\u65F6\u671F/\u9009\u4E00\u5F00\u89D2\u8272\u6761\u76EE\u5E76\u6309\u672C\u5C40\u65F6\u95F4\u5339\u914D\uFF0C\u4E0D\u6539\u52A8\u539F\u4E16\u754C\u4E66\u6587\u4EF6\uFF1B\u4E5F\u53EF\u5728\u89D2\u8272\u6D6E\u7A97\u624B\u52A8\u5207\u6362\u3002")}</div>` + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindSourceField(s) + mindField() : "") + check2("gearSyncEnabled", s.gearSyncEnabled !== false, t("gearSyncEnabled"), "gearSyncEnabledTip") + (s.gearSyncEnabled !== false ? gearField() : "") + check2("taskToolSubmit", s.taskToolSubmit !== false, t("taskToolSubmit"), "taskToolSubmitTip") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(
     settingsEn ? "Recent original floors kept visible after auto-hide" : "\u81EA\u52A8\u9690\u85CF\u65E7\u697C\u540E\u4FDD\u7559\u7684\u6700\u8FD1\u539F\u6587\u697C\u5C42\u6570",
     "",
     `<input type="number" class="text_pole canon-small" data-set="autoHideKeepFloors" min="0" step="1" value="${normalizeAutoHideKeepFloors(s.autoHideKeepFloors)}" aria-label="${settingsEn ? "Recent original floors kept visible after auto-hide" : "\u81EA\u52A8\u9690\u85CF\u65E7\u697C\u540E\u4FDD\u7559\u7684\u6700\u8FD1\u539F\u6587\u697C\u5C42\u6570"}">`,
@@ -163686,8 +164844,14 @@ function applyLoreScan(lists, scan, template2) {
         stale4.push(o.title);
         continue;
       }
-      if (o.action === "disable") e.disable = true;
-      else e.content = o.content;
+      if (o.action === "disable") {
+        e.disable = true;
+      } else if (o.action === "enable") {
+        e.disable = false;
+        if (o.content) e.content = o.content;
+      } else {
+        e.content = o.content;
+      }
       applied++;
     }
   }
@@ -163695,6 +164859,119 @@ function applyLoreScan(lists, scan, template2) {
     scan.additions.forEach((a, i) => lists.chatLore.push({ ...template2, uid: 99e4 + i, world: "Canon Engine \u672C\u5C40\u8BBE\u5B9A", key: [...a.keys], keysecondary: [], comment: a.title, content: a.content, disable: false, constant: !a.keys.length && !!a.edited && a.reason === "\u5DE5\u4F5C\u53F0\u786E\u8BA4", selective: false }));
   }
   return { applied, stale: [...new Set(stale4)] };
+}
+function applyLoreVariantScan(lists, opts) {
+  const rawArrays = [lists?.globalLore, lists?.characterLore, lists?.chatLore, lists?.personaLore].filter(Array.isArray);
+  const sourceEntries = [];
+  const rawByKey = /* @__PURE__ */ new Map();
+  for (const arr of rawArrays) {
+    for (const e of arr) {
+      if (!e || e.uid === void 0 || e.uid === null) continue;
+      const book = String(e.world ?? e.book ?? "").trim();
+      if (!book) continue;
+      sourceEntries.push({
+        book,
+        uid: e.uid,
+        title: String(e.comment ?? e.title ?? ""),
+        keys: Array.isArray(e.key) ? e.key.map(String) : Array.isArray(e.keys) ? e.keys.map(String) : [],
+        content: String(e.content ?? ""),
+        disabled: Boolean(e.disable ?? e.disabled),
+        constant: Boolean(e.constant),
+        embedded: Boolean(e.embedded)
+      });
+      const k = `${book}|${e.uid}`;
+      let bucket = rawByKey.get(k);
+      if (!bucket) {
+        bucket = [];
+        rawByKey.set(k, bucket);
+      }
+      bucket.push(e);
+    }
+  }
+  const groups3 = detectLoreVariantGroups(sourceEntries);
+  opts.onGroupsDetected?.(groups3);
+  if (!opts.enabled || !groups3.length) {
+    return { appliedGroups: 0, newlyResolved: [], trimmedCount: 0, groups: groups3 };
+  }
+  const curYear = typeof opts.currentYear === "number" && Number.isFinite(opts.currentYear) ? Math.floor(opts.currentYear) : null;
+  const triggerText = String(opts.triggerText || "");
+  const ledgerText = String(opts.ledgerContextText || "");
+  const spoilers = Boolean(opts.spoilers);
+  const protectedKeys = opts.protectedOverrideKeys;
+  const routes = opts.routes || {};
+  const now = opts.now ?? Date.now();
+  let appliedGroups = 0;
+  let trimmedCount = 0;
+  const newlyResolved = [];
+  for (const group of groups3) {
+    if (!group.localRouteSupported) continue;
+    const existing = routes[group.groupKey] ?? null;
+    let activeRoute = null;
+    if (existing) {
+      const stillExists = group.variants.some((v) => String(v.uid) === String(existing.selectedUid));
+      if (existing.mode === "manual" && stillExists) {
+        activeRoute = existing;
+      } else if (existing.mode === "auto" && stillExists && (existing.currentYear ?? null) === curYear) {
+        activeRoute = existing;
+      } else if (group.groupKind === "temporal") {
+        const res = selectLoreVariantForState(group, {
+          currentYear: curYear,
+          ledgerContextText: ledgerText,
+          existingRoute: null,
+          spoilers,
+          now
+        });
+        if (res.route) {
+          activeRoute = res.route;
+          const changed2 = String(res.route.selectedUid) !== String(existing.selectedUid) || (res.route.currentYear ?? null) !== (existing.currentYear ?? null) || res.route.reason !== existing.reason;
+          if (changed2) {
+            newlyResolved.push(res.route);
+            opts.onRouteResolved?.(res.route);
+          }
+        }
+      }
+    } else if (group.groupKind === "temporal") {
+      if (!isLoreVariantGroupTriggered(group, triggerText)) continue;
+      const res = selectLoreVariantForState(group, {
+        currentYear: curYear,
+        ledgerContextText: ledgerText,
+        existingRoute: null,
+        spoilers,
+        now
+      });
+      if (res.route) {
+        activeRoute = res.route;
+        newlyResolved.push(res.route);
+        opts.onRouteResolved?.(res.route);
+      }
+    }
+    if (!activeRoute) continue;
+    let touched = false;
+    for (const v of group.variants) {
+      const k = `${v.book}|${v.uid}`;
+      if (protectedKeys?.has(k)) continue;
+      const targets = rawByKey.get(k);
+      if (!targets?.length) continue;
+      const isSelected = String(v.uid) === String(activeRoute.selectedUid);
+      for (const raw2 of targets) {
+        if (isSelected) {
+          raw2.disable = false;
+          if (!spoilers && curYear !== null && activeRoute.trimSpoilers !== false) {
+            const trimmed = trimFutureSpoilerLines(String(raw2.content || ""), curYear, { spoilers });
+            if (trimmed.trimmed) {
+              raw2.content = trimmed.content;
+              trimmedCount++;
+            }
+          }
+        } else {
+          raw2.disable = true;
+        }
+        touched = true;
+      }
+    }
+    if (touched) appliedGroups++;
+  }
+  return { appliedGroups, newlyResolved, trimmedCount, groups: groups3 };
 }
 
 // src/hosts/sillytavern/channel.ts
@@ -164250,14 +165527,37 @@ async function init() {
       if (wi?.newWorldInfoEntryTemplate) template2 = { ...wi.newWorldInfoEntryTemplate, selective: false };
     }).catch(() => void 0);
     es.on(et.WORLDINFO_ENTRIES_LOADED, (lists) => {
-      const scan = engine?.loreScan();
-      if (!engine || !scan) return;
-      engine.loreApplied = { ...applyLoreScan(lists, scan, template2), at: Date.now() };
+      if (!engine || !host) return;
+      const scan = engine.loreScan();
+      if (scan) {
+        engine.loreApplied = { ...applyLoreScan(lists, scan, template2), at: Date.now() };
+      }
+      const camp = engine.campaign();
+      if (!camp?.enabled) return;
+      const routingEnabled = engine.settings.loreVariantRouting !== false;
+      const chatId = host.chatId();
+      const protectedOverrideKeys = scan ? new Set(scan.overrides.keys()) : void 0;
+      applyLoreVariantScan(lists, {
+        enabled: routingEnabled,
+        routes: camp.worldVariantRoutes,
+        currentYear: computeCurrentStoryYear(camp, engine),
+        triggerText: buildRecentTriggerText(host),
+        ledgerContextText: buildLedgerVariantContext(engine),
+        spoilers: Boolean(camp.uiPreferences?.spoilers),
+        protectedOverrideKeys,
+        onGroupsDetected: (groups3) => cacheLoreVariantGroups(chatId, groups3),
+        onRouteResolved: (route) => {
+          camp.worldVariantRoutes ??= {};
+          camp.worldVariantRoutes[route.groupKey] = route;
+          scheduleQuietRouteSave(host);
+        }
+      });
     });
   }
   let loading = 0;
   const loadChat = async () => {
     const ticket = ++loading;
+    clearLoreVariantCache();
     leaveGuide();
     swipeHandoff = void 0;
     lastGenStart = null;
@@ -164288,6 +165588,9 @@ async function init() {
     if (ticket !== loading) return;
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine.campaign()?.branchId ?? null);
     if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
+    if (host && engine.campaign()?.enabled) {
+      void getLoreVariantGroupsForChat(host).catch(() => void 0);
+    }
     refreshUi();
     suggestGuide();
   };
@@ -164338,10 +165641,18 @@ async function init() {
     reportError("initialize", e);
   }
 })();
+function getLoreVariantGroupsForChat2() {
+  return getLoreVariantGroupsForChat(host);
+}
+function setLoreVariantSelection2(groupKey2, selection) {
+  return setLoreVariantSelection(engine, host, groupKey2, selection, () => refreshUi());
+}
 export {
   NS,
   closeChatDialogs,
   getEngine,
   getLock2 as getLock,
-  globalSettings
+  getLoreVariantGroupsForChat2 as getLoreVariantGroupsForChat,
+  globalSettings,
+  setLoreVariantSelection2 as setLoreVariantSelection
 };

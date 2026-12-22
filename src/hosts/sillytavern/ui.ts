@@ -3,7 +3,8 @@ import {reviewChannel,reviewModels} from './alignment-channel';
 import {reviewBooks} from './alignment-books';
 import { openPrompts, activePrompts } from './prompt-ui';
 import { savePage, scopeKeys } from './prompt-book';
-import { loadMountedLoreEntries, openLoreManager } from './lore-manager';
+import { openLoreManager, loadMountedLoreEntries } from './lore-manager';
+import { getLoreVariantGroupsForChat, peekCachedLoreVariantGroups, setLoreVariantSelection } from './lore-variant-host';
 import { openCheckup, leaveCheckup } from './checkup-ui';
 import {mountOverview} from './overview';
 import {readAssetReference} from './asset-reference';
@@ -687,6 +688,18 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
       order:()=>openOriginalOrder(E,q=>graphPanel?.openAt({mode:'pack',panel:'overview',query:q})),
       leap:()=>openLeapDialog(),
       onPacingChange:()=>{refreshUi();const hub=document.querySelector<HTMLDialogElement>('#ce-hub');if(hub?.open)renderHubContent(hub);},
+      getLoreVariantGroups:()=>peekCachedLoreVariantGroups(H.chatId()),
+      warmLoreVariantGroups:()=>getLoreVariantGroupsForChat(H),
+      onSelectLoreVariant:async (groupKey,selection)=>{
+        try{
+          const res=await setLoreVariantSelection(E,H,groupKey,selection,()=>refreshUi());
+          if(res.ok){
+            toast('info',res.mode==='manual'&&res.label?`已在本局锁定世界书形态：${res.label}（不改动原世界书）`:res.reason||'已恢复世界书形态自动路由');
+          }
+        }catch(err){
+          reportError('lore-variant',err);
+        }
+      },
     }):undefined;
   inspector = createInspector({
     engine: () => E, settings: () => getSettings(), saveSettings: () => ctx().saveSettingsDebounced?.(), refreshUi, toast, tip,
@@ -2665,6 +2678,15 @@ export function renderSettingsBodyHtml(): string {
     ) +
     livingModeFieldHtml(defLivingMode, settingsEn, false) +
     check('factionBriefContext', s.factionBriefContext !== false, esc(t('settings.factionBriefContext')), 'settings.factionBriefContextHint') +
+    check(
+      'loreVariantRouting',
+      s.loreVariantRouting !== false,
+      settingsEn ? 'Worldbook temporal variant auto-routing (chat-only)' : '世界书时空形态自动路由（仅本局生效）',
+      '',
+    ) +
+    `<div class="canon-hint">${esc(settingsEn
+      ? 'Automatically groups multi-era / mutually-exclusive character entries and selects the right era in memory without modifying disk lorebook files; you can also switch manually in Character Peek.'
+      : '自动识别多时期/选一开角色条目并按本局时间匹配，不改动原世界书文件；也可在角色浮窗手动切换。')}</div>` +
     check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindSourceField(s) + mindField() : '') +
     check('gearSyncEnabled', s.gearSyncEnabled !== false, t('gearSyncEnabled'), 'gearSyncEnabledTip') + (s.gearSyncEnabled !== false ? gearField() : '') +
     check('taskToolSubmit', s.taskToolSubmit !== false, t('taskToolSubmit'), 'taskToolSubmitTip') +

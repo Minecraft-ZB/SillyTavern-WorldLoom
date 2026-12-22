@@ -77,6 +77,7 @@ export function accountSettings(es:{canonEngine?:Partial<StSettings>}):StSetting
   saved.mindNativeHints = normalizeMindNativeHints(saved.mindNativeHints);
   saved.livingMode = normalizeLivingMode(saved.livingMode);
   saved.autoHideKeepFloors = normalizeAutoHideKeepFloors(saved.autoHideKeepFloors);
+  saved.loreVariantRouting = saved.loreVariantRouting !== false;
   return saved as StSettings;
 }
 

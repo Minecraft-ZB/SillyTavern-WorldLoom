@@ -25,6 +25,8 @@ import {
   type Holding,
   type IndirectPresence,
   type IndirectPresenceMode,
+  type LoreVariantGroup,
+  type LoreVariantGroupKind,
   type PersonalAgenda,
   type ResolvedSchedules,
   type ScheduledDuty,
@@ -109,6 +111,24 @@ export interface CharacterPeekInnerThoughts {
   mindPlan: TurnMindPlanNote | null;
 }
 
+export interface CharacterPeekLoreVariantOption {
+  uid: string | number;
+  label: string;
+  title: string;
+  diskDefault: boolean;
+  selected: boolean;
+}
+
+export interface CharacterPeekLoreVariant {
+  groupKey: string;
+  book: string;
+  characterName: string;
+  groupKind: LoreVariantGroupKind;
+  mode: 'auto' | 'manual' | 'disk';
+  reason: string;
+  options: CharacterPeekLoreVariantOption[];
+}
+
 export interface CharacterPeekData {
   entityId: string;
   name: string;
@@ -116,6 +136,7 @@ export interface CharacterPeekData {
   presenceStatus: CharacterPresenceStatus;
   locationLabel: string;
   statusSummary: string;
+  loreVariant?: CharacterPeekLoreVariant | null;
   wornAndEquipped: CharacterPeekItem[];
   outfitNotes: string[];
   equipmentNotes: string[];
@@ -1009,6 +1030,75 @@ function holdingMatchesEntity(index: any, holderId: string | undefined, targetId
   return normalizePersonId(index, holderId) === targetId;
 }
 
+function matchLoreVariantForCharacter(
+  groups: readonly LoreVariantGroup[] | undefined,
+  campaign: CampaignData,
+  index: any,
+  entityId: string,
+  name: string,
+): CharacterPeekLoreVariant | null {
+  if (!groups?.length) return null;
+  const normName = (s: unknown) =>
+    String(s ?? '')
+      .normalize('NFKC')
+      .replace(/[（(][^()（）]*[)）]\s*$/, '')
+      .trim()
+      .toLowerCase();
+
+  const charNames = new Set<string>();
+  const addName = (raw: unknown) => {
+    const n = normName(raw);
+    if (n.length >= 1) charNames.add(n);
+  };
+  addName(name);
+  if (typeof index?.allNames === 'function') {
+    try {
+      for (const a of index.allNames(entityId) || []) addName(a);
+    } catch { /* ignore */ }
+  }
+  if (!charNames.size) return null;
+
+  const matched = groups.filter(
+    (g) => g.localRouteSupported && g.variants.length >= 2 && g.identityNames.some((n) => charNames.has(n)),
+  );
+  if (!matched.length) return null;
+
+  const exactChar = normName(name);
+  matched.sort(
+    (a, b) =>
+      Number(normName(b.characterName) === exactChar) - Number(normName(a.characterName) === exactChar)
+      || Number(b.groupKind === 'temporal') - Number(a.groupKind === 'temporal')
+      || b.variants.length - a.variants.length,
+  );
+  const group = matched[0];
+  const savedRoute = campaign.worldVariantRoutes?.[group.groupKey] ?? null;
+  const routeValid = savedRoute && group.variants.some((v) => String(v.uid) === String(savedRoute.selectedUid));
+
+  const mode: 'auto' | 'manual' | 'disk' = routeValid ? savedRoute!.mode : 'disk';
+  const selectedUid = routeValid ? savedRoute!.selectedUid : group.diskDefaultUid;
+  const reason = routeValid
+    ? savedRoute!.reason
+    : (group.groupKind === 'preference'
+        ? '当前沿用原书默认（可在此一键切换，仅本局生效，不改原世界书）'
+        : '尚未自动路由，当前沿用原书默认（可在此一键手动锁定）');
+
+  return {
+    groupKey: group.groupKey,
+    book: group.book,
+    characterName: group.characterName,
+    groupKind: group.groupKind,
+    mode,
+    reason,
+    options: group.variants.map((v) => ({
+      uid: v.uid,
+      label: v.parsed.variantLabel || v.parsed.baseName || v.title,
+      title: v.title,
+      diskDefault: !v.diskDisabled,
+      selected: selectedUid !== null && String(v.uid) === String(selectedUid),
+    })),
+  };
+}
+
 /** Build the complete read-only Character Peek Card payload (0 extra LLM calls). */
 export function buildCharacterPeekData(opts: {
   engine: Pick<CanonEngine, 'entitySnapshotAt' | 'mindPlanFor'>;
@@ -1024,6 +1114,7 @@ export function buildCharacterPeekData(opts: {
   spoilers: boolean;
   assets?: Assets;
   agendas?: Map<string, PersonalAgenda>;
+  loreVariantGroups?: readonly LoreVariantGroup[];
 }): CharacterPeekData {
   const { engine, campaign, replay, index, present, currentLocation, player, nowTick, spoilers } = opts;
   const presenceStatus: CharacterPresenceStatus = opts.presenceStatus ?? (present ? 'present' : 'offscreen');
@@ -1192,6 +1283,9 @@ export function buildCharacterPeekData(opts: {
     ? { privatePlan, mindPlan }
     : null;
 
+  // 6) M28.15: Worldbook temporal / mutual-exclusion variant selector (0-cost in-memory match)
+  const loreVariant = matchLoreVariantForCharacter(opts.loreVariantGroups, campaign, index, entityId, name);
+
   return {
     entityId,
     name,
@@ -1199,6 +1293,7 @@ export function buildCharacterPeekData(opts: {
     presenceStatus,
     locationLabel,
     statusSummary,
+    loreVariant,
     wornAndEquipped,
     outfitNotes,
     equipmentNotes,

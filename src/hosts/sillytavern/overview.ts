@@ -1,4 +1,4 @@
-import { DEFAULT_LIVING_WORLD_MODE, DEFAULT_NARRATIVE_PACING, normalizeLivingWorldMode, normalizePacing, playerIdentitySource, amountText, assetState, debtParties, formatTick, visibleLedger, type CardBridge, type CanonEngine, type Hold, type Holding, type NarrativePacing } from '../../core';
+import { DEFAULT_LIVING_WORLD_MODE, DEFAULT_NARRATIVE_PACING, normalizeLivingWorldMode, normalizePacing, playerIdentitySource, amountText, assetState, debtParties, formatTick, visibleLedger, type CardBridge, type CanonEngine, type Hold, type Holding, type LoreVariantGroup, type NarrativePacing } from '../../core';
 import type { MonitorCenter } from './monitor-ui';
 import { label, opName, outcome, stopped } from './monitor-model';
 import { symbol } from './symbol';
@@ -264,6 +264,34 @@ export function renderCharacterPeekHtml(
     }
   }
 
+  let loreVariantHtml = '';
+  if (peek.loreVariant && peek.loreVariant.options.length >= 2) {
+    const lv = peek.loreVariant;
+    const modeLabel = lv.mode === 'manual' ? '本局锁定' : lv.mode === 'auto' ? '自动匹配' : '原书默认';
+    const btns = lv.options
+      .map(
+        (opt) =>
+          `<button type="button" class="co-peek-variant-btn" data-peek-variant-group="${esc(lv.groupKey)}" data-peek-variant-uid="${esc(String(opt.uid))}" aria-pressed="${opt.selected ? 'true' : 'false'}" title="${esc(opt.title)}"><span>${esc(opt.label)}</span>${opt.diskDefault ? '<small class="co-peek-variant-disk">默认</small>' : ''}</button>`,
+      )
+      .join('');
+    const autoBtn =
+      lv.mode === 'manual' && lv.groupKind === 'temporal'
+        ? `<button type="button" class="co-peek-mini-btn co-peek-variant-auto" data-peek-variant-auto="${esc(lv.groupKey)}" title="取消手动锁定，恢复按本局时间与账本自动选型">恢复自动</button>`
+        : '';
+    loreVariantHtml = `
+      <div class="co-peek-sec co-peek-variant-sec" data-peek-lore-variant="${esc(lv.groupKey)}">
+        <div class="co-peek-sec-title co-peek-variant-head">
+          <span>${symbol('graph')}世界书形态（仅本局生效）</span>
+          <span class="co-peek-variant-badge" data-variant-mode="${esc(lv.mode)}">${esc(modeLabel)}</span>
+        </div>
+        <div class="co-peek-card co-peek-variant-card">
+          <div class="co-peek-variant-reason" data-peek-variant-reason>${esc(lv.reason)}</div>
+          <div class="co-peek-variant-pills" role="group" aria-label="${esc(lv.characterName)}世界书形态切换">${btns}</div>
+          ${autoBtn ? `<div class="co-peek-variant-foot"><span class="co-peek-variant-book" title="${esc(lv.book)}">${esc(lv.book)}</span>${autoBtn}</div>` : `<div class="co-peek-variant-foot"><span class="co-peek-variant-book" title="${esc(lv.book)}">${esc(lv.book)}</span></div>`}
+        </div>
+      </div>`;
+  }
+
   return `
     <div class="co-peek-head">
       <button type="button" class="co-peek-back" data-peek-close aria-label="返回本局速览" title="返回速览列表">${symbol('back')}<span>返回</span></button>
@@ -280,6 +308,7 @@ export function renderCharacterPeekHtml(
           <div class="co-peek-kv"><span>当前状态</span><b data-peek-status>${esc(peek.statusSummary)}</b></div>
         </div>
       </div>
+      ${loreVariantHtml}
       <div class="co-peek-sec">
         <div class="co-peek-sec-title">${symbol('assets')}服装与随身物品</div>
         <div class="co-peek-subhead">着装与装备</div>
@@ -311,6 +340,9 @@ export type OverviewNav = {
   order?: () => void;
   leap?: () => void;
   onPacingChange?: (pacing: NarrativePacing) => void;
+  getLoreVariantGroups?: () => readonly LoreVariantGroup[];
+  warmLoreVariantGroups?: () => Promise<readonly LoreVariantGroup[]>;
+  onSelectLoreVariant?: (groupKey: string, selection: string | 'auto') => Promise<void> | void;
 };
 
 export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTarget)=>void,read?:()=>CardBridge|undefined,openBridge?:()=>void,
@@ -414,12 +446,18 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     el('.co-scroll').scrollTop=savedScrollTop;
     if(restoreFocus)el('[data-hide]')?.focus?.({preventScroll:true});
   }
+  let peekWarmAttempted = false;
   function renderPeek(){
     if(!peekEntityId||!latestSnap){closePeek();return;}
     const spoilers=!!latestSnap.campaign.uiPreferences?.spoilers;
     const present=Boolean(latestSnap.presentCast?.some(p=>p.id===peekEntityId));
     const indirectHit=latestSnap.indirectCast?.find(p=>p.id===peekEntityId);
     const presenceStatus:CharacterPresenceStatus=present?'present':indirectHit?indirectHit.mode:'offscreen';
+    const variantGroups=nav?.getLoreVariantGroups?.();
+    if((!variantGroups||!variantGroups.length)&&!peekWarmAttempted&&nav?.warmLoreVariantGroups){
+      peekWarmAttempted=true;
+      void nav.warmLoreVariantGroups().then(gs=>{if(gs.length&&peekEntityId)renderPeek();}).catch(()=>undefined);
+    }
     const peek=buildCharacterPeekData({
       engine,
       campaign:latestSnap.campaign,
@@ -434,6 +472,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
       spoilers,
       assets:latestSnap.rawAssets,
       agendas:latestSnap.offscreen.agendas,
+      loreVariantGroups:variantGroups,
     });
     const peekEl=el('[data-peek]');
     const prevPeekScroll=peekEl.querySelector<HTMLElement>('.co-peek-body')?.scrollTop||0;
@@ -718,6 +757,25 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   el('[data-peek]').onclick=e=>{
     const target=e.target as Element;
     if(target.closest<HTMLElement>('[data-peek-close]')){closePeek(true);return;}
+    const varBtn=target.closest<HTMLButtonElement>('[data-peek-variant-uid]');
+    if(varBtn?.dataset.peekVariantGroup&&varBtn.dataset.peekVariantUid!==undefined&&nav?.onSelectLoreVariant){
+      const groupKey=varBtn.dataset.peekVariantGroup;
+      const uid=varBtn.dataset.peekVariantUid;
+      varBtn.disabled=true;
+      void Promise.resolve(nav.onSelectLoreVariant(groupKey,uid)).finally(()=>{
+        if(peekEntityId)renderPeek();
+      });
+      return;
+    }
+    const autoBtn=target.closest<HTMLButtonElement>('[data-peek-variant-auto]');
+    if(autoBtn?.dataset.peekVariantAuto&&nav?.onSelectLoreVariant){
+      const groupKey=autoBtn.dataset.peekVariantAuto;
+      autoBtn.disabled=true;
+      void Promise.resolve(nav.onSelectLoreVariant(groupKey,'auto')).finally(()=>{
+        if(peekEntityId)renderPeek();
+      });
+      return;
+    }
     if(target.closest<HTMLElement>('[data-peek-reveal]')){peekThoughtsRevealed=true;renderPeek();el('[data-peek] [data-peek-thoughts-body]')?.scrollIntoView?.({block:'nearest'});el('[data-peek] [data-peek-hide-thoughts],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
     if(target.closest<HTMLElement>('[data-peek-hide-thoughts]')){peekThoughtsRevealed=false;renderPeek();el('[data-peek] [data-peek-reveal],[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});return;}
     const wl=target.closest<HTMLElement>('[data-peek-worldline]');
@@ -726,7 +784,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   function update(next?:MonitorCenter){
     if(center===next){if(center)schedule();return;}
     off?.();stop();
-    center=next;dirty=true;previous=null;latestSnap=undefined;
+    center=next;dirty=true;previous=null;latestSnap=undefined;peekWarmAttempted=false;
     currentLocQuery='';offscreenExpandedAll=false;
     closePeek();
     root.hidden=true;

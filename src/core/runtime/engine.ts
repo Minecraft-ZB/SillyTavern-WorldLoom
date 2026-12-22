@@ -798,6 +798,8 @@ export interface EngineSettings {
   hardAnchorPolicy?: HardAnchorPolicy;
   /** M28.12: auto-track player & active cast outfit/equipment/carried facts at turn commit (default true; non-fatal). */
   gearSyncEnabled?: boolean;
+  /** M28.15: auto-route multi-era / mutually-exclusive lorebook character variants in memory per chat (default true; zero disk writes). */
+  loreVariantRouting?: boolean;
 }
 
 export interface CausalBackfillBatch {
@@ -1074,6 +1076,7 @@ export const DEFAULT_SETTINGS: Required<EngineSettings> = {
   factionBriefContext: true,
   hardAnchorPolicy: 'causal',
   gearSyncEnabled: true,
+  loreVariantRouting: true,
 };
 
 /** Standard state predicates overlaid in memory for eventless/original-line packs without altering packHash. */
@@ -2733,7 +2736,8 @@ export class CanonEngine {
     for (const e of raw) {
       const o = scan?.overrides.get(`${e.book}|${e.uid}`);
       if (o?.action === 'disable') continue;
-      out.push(o?.action === 'replace' ? { ...e, content: o.content } : e);
+      if (o?.action === 'enable') out.push({ ...e, disabled: false, ...(o.content ? { content: o.content } : {}) });
+      else out.push(o?.action === 'replace' ? { ...e, content: o.content } : e);
     }
     for (const a of scan?.additions || []) out.push({ book: 'canon-engine', uid: a.id, title: a.title, keys: a.keys, secondary: [], secondaryLogic: null, constant: false, disabled: false, caseSensitive: null, wholeWords: null, content: a.content });
     return out;
