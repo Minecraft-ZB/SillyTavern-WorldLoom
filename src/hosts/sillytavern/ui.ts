@@ -11,10 +11,10 @@ import { openPlayerIdentity } from './player-identity-ui';
 import { openOriginalOrder } from './original-order-ui';
 import {openCardBridge} from './card-ui';
 import {createGuide,chatSize,guideKey} from './guide';
-import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
+import {frame,mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 // Small persistent UI: status pill near the composer, settings drawer, binding wizard,
 // on-demand inspector (spoilers behind a toggle), per-variant banners and conflict markers.
-import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, normalizeMindSource, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, currentBackfillProgress, subscribeBackfillProgress, type AnchorOverrideMode, type BackfillProgress, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
+import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, normalizeMindNativeHints, normalizeMindSource, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, currentBackfillProgress, subscribeBackfillProgress, type AnchorOverrideMode, type BackfillProgress, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
 import { ctx, NS, gen, isGenuineSystem, clearLivingPrompt } from './st';
@@ -639,6 +639,9 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
   host.cardBridge=entries=>{
     const c=ctx(),profiles=settings().cardBridges;
     return profiles&&readCard(c,profiles[mappingKey(c)],entries);
+  };
+  host.nativeMvuState=entries=>{
+    try{return frame(ctx(),entries).mvu;}catch{return undefined;}
   };
   host.guardCardText=(before,after)=>guardCardText(settings().cardBridges?.[mappingKey(ctx())],before,after);
   const s = getSettings();
@@ -2962,12 +2965,25 @@ function mindSourceField(s: StSettings): string {
     `<option value="story" ${mode === 'story' ? 'selected' : ''}>${esc(t('mindSourceStory'))}</option>`,
   ];
   const shortHint = mode === 'story' ? t('mindSourceStoryShort') : t('mindSourceSeparateShort');
+  const reuseOn = (s as any).mindReuseNative !== false;
+  const nativeHints = normalizeMindNativeHints((s as any).mindNativeHints);
+  const nativeBlock = mode === 'story'
+    ? check('mindReuseNative', reuseOn, t('mindReuseNative'), 'mindReuseNativeTip')
+      + `<div class="canon-hint">${esc(t('mindReuseNativeShort'))}</div>`
+      + (reuseOn
+        ? field(
+            t('mindNativeHints'),
+            'mindNativeHintsTip',
+            `<input type="text" class="text_pole" data-set="mindNativeHints" maxlength="200" value="${esc(nativeHints)}" placeholder="${esc(t('mindNativeHintsPlaceholder'))}">`,
+          )
+        : '')
+    : '';
   return field(
     t('mindSource'),
     'mindSourceTip',
     `<select class="text_pole" data-set="mindSource" aria-label="${esc(t('mindSource'))}">${opts.join('')}</select>`,
     shortHint,
-  );
+  ) + nativeBlock;
 }
 
 /** Connection for 角色盘算 ('' = the analysis connection). */
@@ -3204,12 +3220,15 @@ async function onSettingsChange(ev: Event) {
         ? normalizeHardAnchorPolicy(tgt.value)
         : key === 'mindSource'
           ? normalizeMindSource(tgt.value)
-          : key === 'livingMode'
-            ? normalizeLivingMode(tgt.value)
-            : key === 'autoHideKeepFloors'
-              ? normalizeAutoHideKeepFloors(tgt.value)
-              : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
+          : key === 'mindNativeHints'
+            ? normalizeMindNativeHints(tgt.value)
+            : key === 'livingMode'
+              ? normalizeLivingMode(tgt.value)
+              : key === 'autoHideKeepFloors'
+                ? normalizeAutoHideKeepFloors(tgt.value)
+                : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
   if (key === 'autoHideKeepFloors') tgt.value = String(s.autoHideKeepFloors);
+  if (key === 'mindNativeHints') tgt.value = String(s.mindNativeHints);
   if (key === 'livingMode' && s.livingMode !== 'natural') void clearLivingPrompt();
   if (key === 'uiLang') setLang(tgt.value === 'en' ? 'en' : 'zh');
   if (key === 'notifyDone' && tgt.checked) primeNotifications(); // the click is the user gesture permission prompts want

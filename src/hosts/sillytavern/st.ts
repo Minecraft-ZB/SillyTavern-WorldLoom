@@ -202,6 +202,7 @@ export class StHost implements HostPort {
   promptPolicy?: HostPort['promptPolicy'];
   cardBridge?: HostPort['cardBridge'];
   cardDate?: HostPort['cardDate'];
+  nativeMvuState?: HostPort['nativeMvuState'];
   guardCardText?:(before:string,after:string)=>void;
   inheritPrompts?: HostPort['inheritPrompts'];
   recallForTurn?: HostPort['recallForTurn'];

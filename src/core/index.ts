@@ -6,12 +6,21 @@
 export { CanonEngine, DEFAULT_SETTINGS, LOCAL_LORE_MUTE_REASON, labelForError, formatUsd, currentBackfillProgress, subscribeBackfillProgress, computeBackfillProgress, formatBackfillProgressBase, taskStatusLabel, type BackfillProgress, type StatusInfo, type EngineSettings, type EngineLivingWorldView, type CopilotProposal, type CopilotView, type CausalBackfillBatch, type CausalBackfillPreview, type CausalBackfillResult, type TemporalMilestoneOption, type TemporalCandidateTraveler, type TemporalSummaryView } from './runtime/engine';
 export {
   DEFAULT_MIND_SOURCE,
+  DEFAULT_MIND_REUSE_NATIVE,
+  MIND_NATIVE_HINTS_MAX_LEN,
   normalizeMindSource,
+  normalizeMindNativeHints,
   buildStoryInnerVoiceInstruction,
   extractStoryInnerVoices,
+  parseNativeInnerVoiceHints,
+  extractNativeInnerVoicesFromDraft,
+  extractNativeInnerVoicesFromMvuState,
+  detectNativeInnerVoiceSupport,
   type MindSourceMode,
   type StoryInnerVoiceEntry,
   type StoryInnerVoiceExtraction,
+  type NativeInnerVoiceSource,
+  type NativeInnerVoiceDetection,
 } from './runtime/story-inner-voice';
 export { COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH } from './copilot';
 export type { HostPort, PanelRelation, Persona, PublishRequest, LorePort, SceneTrackerPort, SceneTrackerStatus } from './runtime/host';

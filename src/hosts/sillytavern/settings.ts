@@ -1,5 +1,5 @@
 // The extension's settings: the engine's own and the host's (stored together in SillyTavern's extension settings).
-import { DEFAULT_SETTINGS, normalizeMindSource, type EngineSettings } from '../../core';
+import { DEFAULT_SETTINGS, normalizeMindNativeHints, normalizeMindSource, type EngineSettings } from '../../core';
 import { normalizeTaskPrePrompt, type TaskPrePromptSettings } from './task-preset';
 import { LIVING_MODE_DEFAULT, normalizeLivingMode, type LivingMode } from './living-impulse';
 import { DEFAULT_AUTO_HIDE_KEEP_FLOORS, normalizeAutoHideKeepFloors } from './auto-hide';
@@ -73,6 +73,8 @@ export function accountSettings(es:{canonEngine?:Partial<StSettings>}):StSetting
     else saved.taskPrePrompt = normalizeTaskPrePrompt(saved.taskPrePrompt);
   }
   saved.mindSource = normalizeMindSource(saved.mindSource);
+  saved.mindReuseNative = saved.mindReuseNative !== false;
+  saved.mindNativeHints = normalizeMindNativeHints(saved.mindNativeHints);
   saved.livingMode = normalizeLivingMode(saved.livingMode);
   saved.autoHideKeepFloors = normalizeAutoHideKeepFloors(saved.autoHideKeepFloors);
   return saved as StSettings;

@@ -75,6 +75,8 @@ export interface HostPort {
   saveMindPlans?(snapshot: import('./types').PersistedTurnMindPlans | null): void;
   /** Read lightweight local-only 1-turn cache for latest turn's planMinds notes (validated strictly against chatId/branchId/fingerprint). */
   loadMindPlans?(): import('./types').PersistedTurnMindPlans | null;
+  /** M28.13b: Optional read-only snapshot of the active card's MVU `stat_data` object (never mutated). */
+  nativeMvuState?(entries?: SourceEntry[]): unknown;
   /** The conversation's id; null when none is open. */
   chatId(): string | null;
   /** A conversation with several characters at once (not supported: the engine stays off there). */

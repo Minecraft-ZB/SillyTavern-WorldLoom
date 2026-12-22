@@ -63,9 +63,13 @@ import { sharedDecisionRules } from './integration';
 import { DEFAULT_PLAYER_VOICE, playerVoice, voiceAllows, voiceInput, voiceTurnNote, type PlayerVoice } from './voice';
 import { DEFAULT_NARRATIVE_PACING, normalizePacing, pacingTurnNote, untimedAdvanceMax, voiceAllowsForPacing, type NarrativePacing } from './pacing';
 import {
+  DEFAULT_MIND_REUSE_NATIVE,
   DEFAULT_MIND_SOURCE,
   buildStoryInnerVoiceInstruction,
+  detectNativeInnerVoiceSupport,
+  extractNativeInnerVoicesFromDraft,
   extractStoryInnerVoices,
+  normalizeMindNativeHints,
   normalizeMindSource,
   type MindSourceMode,
   type StoryInnerVoiceEntry,
@@ -759,6 +763,10 @@ export interface EngineSettings {
   mindPlans: boolean;
   /** M28.13: How inner voices & character plans are generated ('separate' dedicated mind call vs 'story' hidden tag in main GM reply). */
   mindSource: MindSourceMode;
+  /** M28.13b: When mindSource === 'story', auto-detect and reuse native card/preset inner voices without injecting <ce_inner_voice>. */
+  mindReuseNative: boolean;
+  /** M28.13b: Optional comma/space-separated custom XML tag or variable field names for native inner-voice detection (max 200 chars). */
+  mindNativeHints: string;
   /** Marks out-of-character parts of the player's message ("(OOC: if A, then B)"); '' = no OOC parsing. */
   oocKeyword: string;
   /** 战斗分析: how far from the fighters the combat graph is walked (links), up to which distance a node is given
@@ -1043,6 +1051,8 @@ export const DEFAULT_SETTINGS: Required<EngineSettings> = {
   secretsReadable: true,
   mindPlans: true,
   mindSource: DEFAULT_MIND_SOURCE,
+  mindReuseNative: DEFAULT_MIND_REUSE_NATIVE,
+  mindNativeHints: '',
   oocKeyword: 'OOC',
   combatMaxDepth: 3,
   combatFullDepth: 2,
@@ -4946,24 +4956,43 @@ export class CanonEngine {
         const mindEnabled = this.settings.mindPlans !== false;
         const mindSource = normalizeMindSource(this.settings.mindSource);
         const storyMindActive = fresh && !leapTo && !continuing && mindEnabled && mindSource === 'story';
+        const reuseNativeMind = this.settings.mindReuseNative !== false;
+        const nativeMindHints = normalizeMindNativeHints(this.settings.mindNativeHints);
         let innerVoiceNote = '';
         if (storyMindActive) {
           this.pendingTurnMindPlans = null;
-          const userText = userEntry ? this.ooc(userEntry.text).story : '';
-          const involved = uniq([...(userInterp?.sceneEntities || []), ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates![0])]);
-          const named = new Set([...rIndex.scanEntities(userText).map((m) => m.id), ...involved]);
-          const mindPresentIds = new Set<Id>(
-            [
-              ...(prevGmInterp?.present || []),
-              ...(prevGmInterp?.indirectPresent || []).map((x) => x.id),
-            ]
-              .map((id) => playerIdentityId(rIndex, canonicalEntityId(rIndex, id)))
-              .filter(Boolean),
-          );
-          const targets = selectMindPlanTargets(rIndex, retrieval, named, mindPresentIds.size ? mindPresentIds : undefined)
-            .map((p) => ({ name: rIndex.entityName(p.id) }))
-            .filter((t) => !!t.name);
-          innerVoiceNote = buildStoryInnerVoiceInstruction(targets);
+          let nativeDetected = false;
+          if (reuseNativeMind) {
+            const recentGmTexts: string[] = [];
+            for (let k = entries.length - (continuing ? 2 : 1); k >= 0 && recentGmTexts.length < 2; k--) {
+              if (entries[k].role !== 'gm' || (excludedIds && excludedIds.has(entries[k].messageId))) continue;
+              if (entries[k].text) recentGmTexts.push(entries[k].text);
+            }
+            let mvuStatData: unknown = undefined;
+            try { mvuStatData = this.host.nativeMvuState?.(entries); } catch { mvuStatData = undefined; }
+            nativeDetected = detectNativeInnerVoiceSupport({
+              recentGmTexts,
+              mvuStatData,
+              customHints: nativeMindHints,
+            }).detected;
+          }
+          if (!nativeDetected) {
+            const userText = userEntry ? this.ooc(userEntry.text).story : '';
+            const involved = uniq([...(userInterp?.sceneEntities || []), ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates![0])]);
+            const named = new Set([...rIndex.scanEntities(userText).map((m) => m.id), ...involved]);
+            const mindPresentIds = new Set<Id>(
+              [
+                ...(prevGmInterp?.present || []),
+                ...(prevGmInterp?.indirectPresent || []).map((x) => x.id),
+              ]
+                .map((id) => playerIdentityId(rIndex, canonicalEntityId(rIndex, id)))
+                .filter(Boolean),
+            );
+            const targets = selectMindPlanTargets(rIndex, retrieval, named, mindPresentIds.size ? mindPresentIds : undefined)
+              .map((p) => ({ name: rIndex.entityName(p.id) }))
+              .filter((t) => !!t.name);
+            innerVoiceNote = buildStoryInnerVoiceInstruction(targets);
+          }
         } else if (fresh && !leapTo && !continuing && !ruling && mindEnabled && mindSource === 'separate') {
           // who the player's message involves: named in it, referred to (one candidate), or in the scene it sets
           const involved = uniq([...(userInterp?.sceneEntities || []), ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates![0])]);
@@ -5001,9 +5030,16 @@ export class CanonEngine {
         let extractedStoryVoices: StoryInnerVoiceEntry[] = [];
         const stripStoryVoices = (raw: string): string => {
           if (!raw) return raw;
-          const res = extractStoryInnerVoices(raw);
-          if (res.entries.length) extractedStoryVoices = res.entries;
-          return res.cleanedText;
+          // Always strip WorldLoom's own <ce_inner_voice> tag if present.
+          const ceRes = extractStoryInnerVoices(raw);
+          if (ceRes.entries.length) {
+            extractedStoryVoices = ceRes.entries;
+          } else if (reuseNativeMind) {
+            // Strictly READ-ONLY fallback extraction from native card/preset markup (never mutates ceRes.cleanedText!).
+            const nativeEntries = extractNativeInnerVoicesFromDraft(ceRes.cleanedText, { customHints: nativeMindHints });
+            if (nativeEntries.length) extractedStoryVoices = nativeEntries;
+          }
+          return ceRes.cleanedText;
         };
         const firstDraft = () => this.timeStep('draft', this.withTimeout(this.host.model.generateDraft({ engineContext, requiredEvidence:recallNote, loreNames, lengthNote: continuing ? '' : this.lengthNote(!!leapTo), ...(innerVoiceNote ? { innerVoiceNote } : {}), instruction: continuing ? applyPrompt(this.host.promptPolicy?.(),'repair',CONTINUE_INSTRUCTION) : '', excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
         let draft = await firstDraft();

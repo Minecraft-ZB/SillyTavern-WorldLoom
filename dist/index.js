@@ -40785,6 +40785,12 @@ Affects later reads only: in a started chat, use "Update this game's identity" o
   mindSourceStory: { zh: "\u968F\u4E3B AI \u6B63\u6587\u4E00\u8D77\u8F93\u51FA\uFF080 \u989D\u5916\u8BF7\u6C42 \xB7 \u8D34\u5408\u6B63\u6587\u6587\u7B14\uFF09", en: "With main story reply (0 extra calls \xB7 matches story voice)" },
   mindSourceSeparateShort: { zh: "\u6B63\u6587\u524D\u5148\u72EC\u7ACB\u8C03\u7528\u4E00\u6B21\u89D2\u8272\u76D8\u7B97\uFF0C\u7ED3\u679C\u540C\u65F6\u6307\u5BFC\u6B63\u6587\u8868\u6F14\u5E76\u5199\u5165\u89D2\u8272\u901F\u67E5\u5361\u3002", en: "Runs one separate planning call before drafting to guide both the reply and the character peek card." },
   mindSourceStoryShort: { zh: "\u5F53\u524D\u7531\u4E3B\u6A21\u578B\u968F\u6B63\u6587\u9644\u5E26\u751F\u6210\uFF0C\u4E0D\u989D\u5916\u53D1\u8D77\u89D2\u8272\u76D8\u7B97 API \u8BF7\u6C42\uFF1B\u5207\u56DE\u72EC\u7ACB\u6A21\u5F0F\u5373\u53EF\u590D\u7528\u4E13\u7528\u8FDE\u63A5\u3002", en: "Currently generated alongside the main reply with 0 extra API calls; switch back to Separate mode to reuse the dedicated connection." },
+  mindReuseNative: { zh: "\u4F18\u5148\u590D\u7528\u539F\u5361/\u9884\u8BBE\u81EA\u5E26\u5FC3\u91CC\u8BDD", en: "Reuse native card/preset inner voices first" },
+  mindReuseNativeTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u5728\u300C\u968F\u4E3B AI \u6B63\u6587\u4E00\u8D77\u8F93\u51FA\u300D\u6A21\u5F0F\u4E0B\u4F1A\u81EA\u52A8\u4FA6\u6D4B\u539F\u5361 MVU \u53D8\u91CF\uFF08\u5982\u300C\u5185\u5FC3\u60F3\u6CD5\u300D\uFF09\u6216\u9884\u8BBE\u81EA\u5E26\u5FC3\u7406\u6807\u7B7E\uFF1B\u8BC6\u522B\u5230\u540E\u672C\u8F6E\u4E0D\u518D\u8FFD\u52A0 <ce_inner_voice> \u6307\u4EE4\uFF0C\u7701\u53BB\u91CD\u590D\u8F93\u51FA\u4E14\u4E25\u683C\u53EA\u8BFB\u4E0D\u7834\u574F\u539F\u5361\u72B6\u6001\u680F\u3002", en: "When enabled (default), story mode automatically detects native card MVU fields (e.g. \u5185\u5FC3\u60F3\u6CD5) or preset thought tags and skips injecting <ce_inner_voice> to avoid duplicate output while keeping native card markup 100% read-only." },
+  mindReuseNativeShort: { zh: "\u81EA\u52A8\u8BC6\u522B\u539F\u5361 MVU \u53D8\u91CF\uFF08\u5982 \u5185\u5FC3\u60F3\u6CD5\uFF09\u6216\u9884\u8BBE\u81EA\u5E26\u5FC3\u7406\u6807\u7B7E\uFF1B\u8BC6\u522B\u5230\u540E\u4E0D\u518D\u8FFD\u52A0 <ce_inner_voice>\uFF0C\u7701\u53BB\u91CD\u590D\u8F93\u51FA\u4E14\u4E0D\u7834\u574F\u539F\u5361\u72B6\u6001\u680F", en: "Auto-detects native MVU fields or preset thought tags; skips <ce_inner_voice> when found without modifying card markup." },
+  mindNativeHints: { zh: "\u81EA\u5B9A\u4E49\u5FC3\u91CC\u8BDD\u6807\u7B7E / \u5B57\u6BB5\u540D\uFF08\u53EF\u9009\uFF09", en: "Custom inner-voice tag / field names (optional)" },
+  mindNativeHintsTip: { zh: "\u7528\u4E8E\u8BC6\u522B\u51B7\u95E8\u547D\u540D\u7684\u89D2\u8272\u5361\u6216\u9884\u8BBE\u5FC3\u91CC\u8BDD\u6807\u7B7E/\u53D8\u91CF\u5B57\u6BB5\u540D\uFF0C\u652F\u6301\u4E2D\u82F1\u6587\u9017\u53F7\u3001\u987F\u53F7\u3001\u5206\u53F7\u6216\u7A7A\u683C\u5206\u9694\uFF08\u6700\u591A 12 \u9879\uFF0C\u81EA\u52A8\u5254\u9664 think\u3001story_scene \u7B49\u4FDD\u7559\u540D\uFF09\u3002\u7559\u7A7A\u5219\u81EA\u52A8\u8BC6\u522B\u5E38\u89C1\u547D\u540D\u3002", en: "Optional extra XML tag or variable field names for cards/presets with uncommon naming (comma, semicolon, or space separated, max 12; reserved names like think/story_scene are ignored). Leave blank for built-in names." },
+  mindNativeHintsPlaceholder: { zh: "\u5982\uFF1Amind_box, \u6F5C\u53F0\u8BCD, \u5185\u5FC3OS\uFF08\u7559\u7A7A\u81EA\u52A8\u8BC6\u522B\u5E38\u89C1\u547D\u540D\uFF09", en: "e.g. mind_box, subtext, inner_os (leave blank for defaults)" },
   mindProfile: { zh: "\u89D2\u8272\u76D8\u7B97\u4E13\u7528\u8FDE\u63A5", en: "Model for character plans" },
   mindProfileTip: { zh: "\u89D2\u8272\u76D8\u7B97\u7528\u54EA\u4E2A\u8FDE\u63A5\u914D\u7F6E\u3002\u9ED8\u8BA4\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5\u3002\u60F3\u8BA9\u76D8\u7B97\u66F4\u806A\u660E\u6216\u907F\u514D\u8BEF\u62D2\uFF0C\u53EF\u4EE5\u5355\u72EC\u9009\u4E00\u4E2A\u8FDE\u63A5\u914D\u7F6E\uFF1B\u5B83\u4F1A\u6CBF\u7528\u8BE5\u914D\u7F6E\u81EA\u5E26\u7684\u9152\u9986\u9884\u8BBE\u53C2\u6570\u3002", en: "Which connection profile character plans use. Defaults to the main analysis connection. Pick a dedicated profile to make plans sharper or reduce refusals; it applies that profile's preset parameters." },
   mindProfileShort: { zh: "\u9ED8\u8BA4\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5", en: "Default: follow main analysis connection" },
@@ -85686,8 +85692,13 @@ async function assessImpact(port, input2, signal, operationId, log) {
 
 // src/core/runtime/story-inner-voice.ts
 var DEFAULT_MIND_SOURCE = "separate";
+var DEFAULT_MIND_REUSE_NATIVE = true;
+var MIND_NATIVE_HINTS_MAX_LEN = 200;
 function normalizeMindSource(v) {
   return v === "story" ? "story" : "separate";
+}
+function normalizeMindNativeHints(v) {
+  return typeof v === "string" ? v.trim().slice(0, MIND_NATIVE_HINTS_MAX_LEN) : "";
 }
 var MAX_STORY_INNER_VOICES = 6;
 var MAX_FIELD_LEN = 400;
@@ -85884,6 +85895,806 @@ function extractStoryInnerVoices(rawText) {
     entries: [...mergedMap.values()],
     foundTag
   };
+}
+var MAX_NATIVE_HINTS = 12;
+var SAFE_XML_TAG_RE = /^[\p{L}_][\p{L}\d_-]{0,39}$/u;
+var RESERVED_NATIVE_HINT_NAMES = /* @__PURE__ */ new Set([
+  "think",
+  "thinking",
+  "analysis",
+  "reasoning",
+  "thought_process",
+  "story_driver",
+  "combat_driver",
+  "story_scene",
+  "selection",
+  "script",
+  "style",
+  "iframe",
+  "object",
+  "embed",
+  "ce_inner_voice",
+  "updatevariable",
+  "jsonpatch",
+  "statusplaceholder",
+  "html",
+  "head",
+  "body",
+  "div",
+  "span",
+  "p",
+  "a",
+  "img",
+  "svg"
+]);
+var BUILTIN_VOICE_FIELD_NAMES = [
+  "\u5185\u5FC3\u60F3\u6CD5",
+  "\u5FC3\u91CC\u8BDD",
+  "\u5185\u5FC3\u72EC\u767D",
+  "\u5185\u5FC3OS",
+  "\u5FC3\u7406\u6D3B\u52A8",
+  "\u5FC3\u58F0",
+  "\u771F\u5B9E\u60F3\u6CD5",
+  "\u5185\u5FC3\u6D3B\u52A8",
+  "\u6F5C\u53F0\u8BCD",
+  "\u6697\u60F3",
+  "\u5185\u5FC3\u5410\u69FD",
+  "\u5FC3\u5E95\u8BDD",
+  "inner_voice",
+  "innerVoice",
+  "inner_thought",
+  "inner_thoughts",
+  "inner_monologue",
+  "internal_thoughts",
+  "thoughts",
+  "thought",
+  "monologue",
+  "mind_voice"
+];
+var BUILTIN_CHAR_CONTAINERS = /* @__PURE__ */ new Set([
+  "\u89D2\u8272",
+  "\u4EBA\u7269",
+  "\u89D2\u8272\u5217\u8868",
+  "\u4EBA\u7269\u5217\u8868",
+  "\u540C\u884C\u89D2\u8272",
+  "\u5728\u573A\u89D2\u8272",
+  "\u653B\u7565\u89D2\u8272",
+  "\u4F19\u4F34",
+  "\u89D2\u8272\u72B6\u6001",
+  "\u4EBA\u7269\u72B6\u6001",
+  "npc",
+  "npcs",
+  "character",
+  "characters",
+  "cast",
+  "companions",
+  "people"
+]);
+var BUILTIN_SUB_CONTAINERS = /* @__PURE__ */ new Set([
+  "\u72B6\u6001",
+  "\u5F53\u524D\u72B6\u6001",
+  "\u5FC3\u7406",
+  "\u5185\u5FC3",
+  "\u60F3\u6CD5",
+  "\u4FE1\u606F",
+  "\u8BE6\u60C5",
+  "state",
+  "status",
+  "mind",
+  "mental",
+  "psychology",
+  "info",
+  "detail",
+  "details"
+]);
+var BUILTIN_STANDALONE_TAGS = [
+  "inner_thought",
+  "inner_thoughts",
+  "inner_voice",
+  "mind",
+  "thoughts",
+  "\u5FC3\u91CC\u8BDD",
+  "\u5185\u5FC3\u72EC\u767D",
+  "\u5185\u5FC3\u60F3\u6CD5",
+  "\u5FC3\u7406\u6D3B\u52A8"
+];
+var BUILTIN_STATUS_TAGS = [
+  "status",
+  "\u89D2\u8272\u72B6\u6001",
+  "\u4EBA\u7269\u72B6\u6001"
+];
+var RESERVED_NON_CHAR_KEYS = /* @__PURE__ */ new Set([
+  "\u4E16\u754C",
+  "\u4E16\u754C\u4FE1\u606F",
+  "\u4E16\u754C\u72B6\u6001",
+  "\u5F53\u524D\u65F6\u95F4",
+  "\u65F6\u95F4",
+  "\u65E5\u671F",
+  "\u5730\u70B9",
+  "\u5F53\u524D\u5730\u70B9",
+  "\u4F4D\u7F6E",
+  "\u573A\u666F",
+  "\u7CFB\u7EDF",
+  "\u4EFB\u52A1",
+  "\u5267\u60C5",
+  "\u5168\u5C40",
+  "\u6458\u8981",
+  "\u603B\u7ED3",
+  "\u73A9\u5BB6",
+  "\u4E3B\u89D2",
+  "\u6211",
+  "\u4F60",
+  "\u72B6\u6001",
+  "\u72B6\u6001\u680F",
+  "\u4FE1\u606F",
+  "\u8BBE\u7F6E",
+  "\u5907\u6CE8",
+  "\u8BF4\u660E",
+  "\u5386\u53F2",
+  "\u8BB0\u5F55",
+  "\u4E8B\u4EF6",
+  "\u5173\u7CFB",
+  "\u7269\u54C1",
+  "\u80CC\u5305",
+  "\u88C5\u5907",
+  "\u670D\u88C5",
+  "world",
+  "time",
+  "date",
+  "location",
+  "place",
+  "scene",
+  "system",
+  "quest",
+  "quests",
+  "story",
+  "global",
+  "summary",
+  "player",
+  "protagonist",
+  "user",
+  "mc",
+  "you",
+  "me",
+  "status",
+  "state",
+  "info",
+  "meta",
+  "notes",
+  "note",
+  "history",
+  "events",
+  "items",
+  "inventory",
+  "voices",
+  "minds",
+  "name",
+  "id",
+  "inner_voice",
+  "innervoice",
+  "wants",
+  "move"
+]);
+var STATUS_ATTR_KEYS = /* @__PURE__ */ new Set([
+  "\u5FC3\u60C5",
+  "\u60C5\u7EEA",
+  "\u5FC3\u5883",
+  "\u597D\u611F",
+  "\u597D\u611F\u5EA6",
+  "\u4FE1\u4EFB",
+  "\u4FE1\u4EFB\u5EA6",
+  "\u4EB2\u5BC6",
+  "\u4EB2\u5BC6\u5EA6",
+  "\u4F53\u529B",
+  "\u751F\u547D",
+  "\u751F\u547D\u503C",
+  "\u8840\u91CF",
+  "\u9B54\u529B",
+  "\u7CBE\u529B",
+  "\u7406\u667A",
+  "\u4F24\u52BF",
+  "\u5065\u5EB7",
+  "\u8863\u7740",
+  "\u7740\u88C5",
+  "\u670D\u9970",
+  "\u7A7F\u642D",
+  "\u88C5\u626E",
+  "\u5916\u8C8C",
+  "\u5916\u89C2",
+  "\u6B66\u5668",
+  "\u4F69\u9970",
+  "\u624B\u6301",
+  "\u643A\u5E26",
+  "\u968F\u8EAB",
+  "\u968F\u8EAB\u7269",
+  "\u8EAB\u4EFD",
+  "\u804C\u4E1A",
+  "\u79F0\u53F7",
+  "\u5934\u8854",
+  "\u9635\u8425",
+  "\u52BF\u529B",
+  "\u7EC4\u7EC7",
+  "\u5E74\u9F84",
+  "\u6027\u522B",
+  "\u79CD\u65CF",
+  "\u76EE\u6807",
+  "\u5F53\u524D\u76EE\u6807",
+  "\u76EE\u7684",
+  "\u8BA1\u5212",
+  "\u884C\u52A8",
+  "\u5F53\u524D\u884C\u52A8",
+  "\u52A8\u4F5C",
+  "\u59FF\u6001",
+  "\u8868\u60C5",
+  "\u795E\u6001",
+  "\u6240\u5728",
+  "\u6240\u5728\u4F4D\u7F6E",
+  "\u5F53\u524D\u4F4D\u7F6E",
+  "\u5728\u573A",
+  "\u72B6\u6001\u6982\u8FF0",
+  "\u6982\u51B5",
+  "\u8BC4\u4EF7",
+  "\u5370\u8C61",
+  "\u6001\u5EA6",
+  "\u79F0\u547C",
+  "\u5BF9\u4F60\u7684\u770B\u6CD5",
+  "mood",
+  "emotion",
+  "feelings",
+  "affinity",
+  "favor",
+  "trust",
+  "intimacy",
+  "hp",
+  "mp",
+  "sp",
+  "stamina",
+  "health",
+  "outfit",
+  "clothing",
+  "attire",
+  "appearance",
+  "weapon",
+  "weapons",
+  "equipment",
+  "gear",
+  "carried",
+  "role",
+  "title",
+  "faction",
+  "age",
+  "gender",
+  "goal",
+  "objective",
+  "action",
+  "pose",
+  "expression",
+  "position",
+  "attitude",
+  "impression",
+  "bond",
+  "relation",
+  "relationship"
+]);
+var EMPTY_VOICE_PLACEHOLDER_RE = /^(?:无|暂无|无变化|没有|空|未知|略|none|null|n\/?a|empty|[-—–_~?？.。…]+)$/i;
+function escapeRegExp2(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function normalizeFieldKey(s) {
+  return s.trim().toLowerCase();
+}
+function isReservedNonCharKey(raw2) {
+  const clean3 = raw2.trim();
+  if (!clean3) return true;
+  if (clean3.startsWith("_") || clean3.startsWith("$")) return true;
+  const low = clean3.toLowerCase();
+  if (RESERVED_NON_CHAR_KEYS.has(low) || BUILTIN_CHAR_CONTAINERS.has(low)) return true;
+  return false;
+}
+function unwrapMvuString(v) {
+  if (typeof v === "string") {
+    const clean3 = cleanField(v, MAX_FIELD_LEN);
+    return clean3 && !EMPTY_VOICE_PLACEHOLDER_RE.test(clean3) ? clean3 : "";
+  }
+  if (Array.isArray(v) && v.length >= 1 && v.length <= 3 && typeof v[0] === "string") {
+    const clean3 = cleanField(v[0], MAX_FIELD_LEN);
+    return clean3 && !EMPTY_VOICE_PLACEHOLDER_RE.test(clean3) ? clean3 : "";
+  }
+  return "";
+}
+function unwrapMvuObject(v) {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    return v;
+  }
+  if (Array.isArray(v) && v.length >= 1 && v.length <= 3 && v[0] && typeof v[0] === "object" && !Array.isArray(v[0])) {
+    return v[0];
+  }
+  return null;
+}
+function parseNativeInnerVoiceHints(raw2) {
+  if (typeof raw2 !== "string" || !raw2.trim()) return [];
+  const parts2 = raw2.slice(0, MIND_NATIVE_HINTS_MAX_LEN).split(/[,，、;；\s]+/).map((p) => p.replace(/^[</]+|[>/]+$/g, "").trim()).filter(Boolean);
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const part of parts2) {
+    if (part.length > 40) continue;
+    const low = part.toLowerCase();
+    if (RESERVED_NATIVE_HINT_NAMES.has(low) || seen.has(low)) continue;
+    seen.add(low);
+    out.push(part);
+    if (out.length >= MAX_NATIVE_HINTS) break;
+  }
+  return out;
+}
+function buildFieldNameSet(customHints) {
+  const custom = parseNativeInnerVoiceHints(customHints);
+  const list2 = [];
+  const set = /* @__PURE__ */ new Set();
+  for (const name4 of [...BUILTIN_VOICE_FIELD_NAMES, ...custom]) {
+    const low = normalizeFieldKey(name4);
+    if (!low || set.has(low)) continue;
+    set.add(low);
+    list2.push(name4);
+  }
+  return { set, list: list2 };
+}
+function mergeVoiceEntry(map, entry2) {
+  const name4 = cleanField(entry2.name, 80);
+  const innerVoice = cleanField(entry2.innerVoice, MAX_FIELD_LEN);
+  const wants = cleanField(entry2.wants, MAX_FIELD_LEN);
+  const move = cleanField(entry2.move, MAX_FIELD_LEN);
+  if (!name4 || isReservedNonCharKey(name4)) return;
+  if (!innerVoice && !wants && !move) return;
+  if (innerVoice && EMPTY_VOICE_PLACEHOLDER_RE.test(innerVoice) && !wants && !move) return;
+  const key2 = name4.toLowerCase();
+  const prev = map.get(key2);
+  if (prev) {
+    map.set(key2, {
+      name: prev.name,
+      innerVoice: innerVoice || prev.innerVoice,
+      wants: wants || prev.wants,
+      move: move || prev.move
+    });
+  } else if (map.size < MAX_STORY_INNER_VOICES) {
+    map.set(key2, { name: name4, innerVoice, wants, move });
+  }
+}
+function resolveCharFromPathSegments(rawSegments, fieldSet) {
+  const segs = rawSegments.map((s) => s.trim()).filter(Boolean);
+  if (!segs.length) return null;
+  let effective = segs;
+  if (effective.length >= 3 && effective[effective.length - 1] === "0" && fieldSet.has(normalizeFieldKey(effective[effective.length - 2]))) {
+    effective = effective.slice(0, -1);
+  }
+  const lastLow = normalizeFieldKey(effective[effective.length - 1]);
+  if (fieldSet.has(lastLow) && effective.length >= 2) {
+    for (let i = 0; i < effective.length - 2; i++) {
+      if (BUILTIN_CHAR_CONTAINERS.has(normalizeFieldKey(effective[i]))) {
+        const cand = effective[i + 1];
+        if (cand && !isReservedNonCharKey(cand) && !fieldSet.has(normalizeFieldKey(cand))) {
+          return { charName: cand };
+        }
+      }
+    }
+    if (effective.length === 2) {
+      const cand = effective[0];
+      if (!isReservedNonCharKey(cand) && !BUILTIN_SUB_CONTAINERS.has(normalizeFieldKey(cand))) {
+        return { charName: cand };
+      }
+    }
+    if (effective.length === 3 && BUILTIN_SUB_CONTAINERS.has(normalizeFieldKey(effective[1]))) {
+      const cand = effective[0];
+      if (!isReservedNonCharKey(cand)) return { charName: cand };
+    }
+    return null;
+  }
+  if (effective.length >= 2 && BUILTIN_CHAR_CONTAINERS.has(normalizeFieldKey(effective[effective.length - 2]))) {
+    const cand = effective[effective.length - 1];
+    if (cand && !isReservedNonCharKey(cand)) {
+      return { charName: cand, isWholeCharObject: true };
+    }
+  }
+  return null;
+}
+function findVoiceInCharObject(obj, fieldSet) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (k.startsWith("_") || k.startsWith("$")) continue;
+    if (fieldSet.has(normalizeFieldKey(k))) {
+      const text2 = unwrapMvuString(v);
+      if (text2) return text2;
+    }
+  }
+  for (const [k, v] of Object.entries(obj)) {
+    if (k.startsWith("_") || k.startsWith("$")) continue;
+    if (BUILTIN_SUB_CONTAINERS.has(normalizeFieldKey(k))) {
+      const sub = unwrapMvuObject(v);
+      if (!sub) continue;
+      for (const [sk, sv] of Object.entries(sub)) {
+        if (sk.startsWith("_") || sk.startsWith("$")) continue;
+        if (fieldSet.has(normalizeFieldKey(sk))) {
+          const text2 = unwrapMvuString(sv);
+          if (text2) return text2;
+        }
+      }
+    }
+  }
+  return "";
+}
+function splitLegacyMvuPath(rawPath) {
+  const segs = [];
+  const tokenRe = /\[\s*['"]([^'"]+)['"]\s*\]|([^.[\]]+)/g;
+  let m;
+  while ((m = tokenRe.exec(rawPath)) !== null) {
+    const seg = (m[1] ?? m[2] ?? "").trim();
+    if (seg) segs.push(seg);
+  }
+  return segs;
+}
+function unescapeJsString(raw2) {
+  return raw2.replace(/\\(["'\\nrt])/g, (_all, ch) => {
+    if (ch === "n") return "\n";
+    if (ch === "r") return "\r";
+    if (ch === "t") return "	";
+    return ch;
+  });
+}
+function extractFromJsonPatchBlocks(rawText, fieldSet) {
+  const map = /* @__PURE__ */ new Map();
+  const parsePatchArray = (payload2) => {
+    let body2 = payload2.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "").trim();
+    const fence = /^```(?:json|jsonc|txt)?\s*([\s\S]*?)\s*```$/i.exec(body2);
+    if (fence) body2 = fence[1].trim();
+    let parsed = tryJsonParse(body2);
+    if (parsed === void 0) {
+      const arrStart = body2.indexOf("[");
+      const arrEnd = body2.lastIndexOf("]");
+      if (arrStart >= 0 && arrEnd > arrStart) {
+        parsed = tryJsonParse(body2.slice(arrStart, arrEnd + 1));
+      }
+    }
+    if (!Array.isArray(parsed)) return;
+    for (const op of parsed) {
+      if (!op || typeof op !== "object" || Array.isArray(op)) continue;
+      const rec = op;
+      const kind = typeof rec.op === "string" ? rec.op.trim().toLowerCase() : "";
+      if (kind !== "replace" && kind !== "add") continue;
+      if (typeof rec.path !== "string" || !rec.path.trim()) continue;
+      const segs = rec.path.replace(/^\/+/, "").split("/").map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
+      const resolved = resolveCharFromPathSegments(segs, fieldSet);
+      if (!resolved) continue;
+      if (resolved.isWholeCharObject) {
+        const obj = unwrapMvuObject(rec.value);
+        if (!obj) continue;
+        const voice = findVoiceInCharObject(obj, fieldSet);
+        if (voice) mergeVoiceEntry(map, { name: resolved.charName, innerVoice: voice, wants: "", move: "" });
+      } else {
+        const voice = unwrapMvuString(rec.value);
+        if (voice) mergeVoiceEntry(map, { name: resolved.charName, innerVoice: voice, wants: "", move: "" });
+      }
+    }
+  };
+  const jsonPatchRe = /<JSONPatch(?:\s[^>]*)?>([\s\S]*?)<\/JSONPatch\s*>/gi;
+  let m;
+  let sawJsonPatchTag = false;
+  while ((m = jsonPatchRe.exec(rawText)) !== null) {
+    sawJsonPatchTag = true;
+    parsePatchArray(m[1]);
+  }
+  const updateVarRe = /<UpdateVariable(?:\s[^>]*)?>([\s\S]*?)<\/UpdateVariable\s*>/gi;
+  const legacyScanTargets = [];
+  while ((m = updateVarRe.exec(rawText)) !== null) {
+    const inner = m[1];
+    if (!sawJsonPatchTag && /^\s*(?:```(?:json)?\s*)?\[/i.test(inner)) {
+      parsePatchArray(inner);
+    }
+    legacyScanTargets.push(inner);
+  }
+  if (!legacyScanTargets.length && rawText.includes("_.set(")) {
+    legacyScanTargets.push(rawText);
+  }
+  const legacySetRe = /_\.set\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(?:(\[\s*)?(['"])((?:\\.|(?!\4)[^\\])*)\4)/g;
+  for (const chunk of legacyScanTargets) {
+    legacySetRe.lastIndex = 0;
+    let sm;
+    while ((sm = legacySetRe.exec(chunk)) !== null) {
+      const pathStr = unescapeJsString(sm[2]);
+      const valStr = unescapeJsString(sm[5]);
+      const segs = splitLegacyMvuPath(pathStr);
+      const resolved = resolveCharFromPathSegments(segs, fieldSet);
+      if (!resolved || resolved.isWholeCharObject) continue;
+      const voice = unwrapMvuString(valStr);
+      if (voice) mergeVoiceEntry(map, { name: resolved.charName, innerVoice: voice, wants: "", move: "" });
+    }
+  }
+  return [...map.values()];
+}
+function cleanSpeakerHeading(raw2) {
+  return raw2.replace(/^\s*(?:[-*•·>+#]+\s*)*/, "").replace(/^\*\*|\*\*$/g, "").replace(/^[【\[（(《「『]\s*|\s*[】\]）)》」』]$/g, "").replace(/\s*[（(][^)）]{1,16}[)）]\s*$/, "").replace(/[:：]\s*$/, "").trim();
+}
+function isPlausibleCharName(name4) {
+  if (!name4 || name4.length > 24) return false;
+  if (isReservedNonCharKey(name4)) return false;
+  if (/[。！？!?\n\r]/.test(name4)) return false;
+  return true;
+}
+function extractFromStandaloneThoughtTags(rawText, fieldSet, customHints) {
+  const custom = parseNativeInnerVoiceHints(customHints);
+  const tagNames = [];
+  const seenTag = /* @__PURE__ */ new Set();
+  for (const t2 of [...BUILTIN_STANDALONE_TAGS, ...custom]) {
+    const low = t2.toLowerCase();
+    if (seenTag.has(low) || RESERVED_NATIVE_HINT_NAMES.has(low)) continue;
+    if (!SAFE_XML_TAG_RE.test(t2)) continue;
+    seenTag.add(low);
+    tagNames.push(t2);
+  }
+  if (!tagNames.length) return [];
+  const masked = rawText.replace(/<ce_inner_voice(?:\s[^>]*)?>[\s\S]*?<\/ce_inner_voice\s*>/gi, "").replace(/<UpdateVariable(?:\s[^>]*)?>[\s\S]*?<\/UpdateVariable\s*>/gi, "").replace(/<JSONPatch(?:\s[^>]*)?>[\s\S]*?<\/JSONPatch\s*>/gi, "");
+  const map = /* @__PURE__ */ new Map();
+  const tagAlt = tagNames.map(escapeRegExp2).join("|");
+  const tagRe = new RegExp(`<(${tagAlt})(?:\\s[^<>]*)?>([\\s\\S]*?)<\\/\\1\\s*>`, "gi");
+  let m;
+  while ((m = tagRe.exec(masked)) !== null) {
+    const body2 = String(m[2] || "").replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "").trim();
+    if (!body2) continue;
+    const jsonEntries = parseVoiceBlockPayload(body2);
+    if (jsonEntries.length) {
+      for (const e of jsonEntries) mergeVoiceEntry(map, e);
+      continue;
+    }
+    const fence = /^```(?:json|jsonc|txt)?\s*([\s\S]*?)\s*```$/i.exec(body2);
+    const parsedObj = tryJsonParse(fence ? fence[1] : body2);
+    if (parsedObj && typeof parsedObj === "object" && !Array.isArray(parsedObj)) {
+      let addedFromMap = false;
+      for (const [k, v] of Object.entries(parsedObj)) {
+        const charName = cleanSpeakerHeading(k);
+        if (!isPlausibleCharName(charName)) continue;
+        const direct = unwrapMvuString(v);
+        if (direct) {
+          mergeVoiceEntry(map, { name: charName, innerVoice: direct, wants: "", move: "" });
+          addedFromMap = true;
+          continue;
+        }
+        const subObj = unwrapMvuObject(v);
+        if (subObj) {
+          const innerVoice = findVoiceInCharObject(subObj, fieldSet);
+          const wants = unwrapMvuString(subObj.wants ?? subObj.want);
+          const move = unwrapMvuString(subObj.move ?? subObj.plan);
+          if (innerVoice || wants || move) {
+            mergeVoiceEntry(map, { name: charName, innerVoice, wants, move });
+            addedFromMap = true;
+          }
+        }
+      }
+      if (addedFromMap) continue;
+    }
+    const lines2 = body2.split(/\r?\n/);
+    let currentChar = "";
+    for (const rawLine of lines2) {
+      const line2 = rawLine.trim();
+      if (!line2) continue;
+      const bracketMatch = /^(?:[-*•·]\s*)?[【\[]([^】\]]{1,24})[】\]]\s*(.*)$/.exec(line2);
+      if (bracketMatch) {
+        const speaker = cleanSpeakerHeading(bracketMatch[1]);
+        const rest = bracketMatch[2].replace(/^[:：]\s*/, "").trim();
+        if (isPlausibleCharName(speaker)) {
+          currentChar = speaker;
+          if (rest) {
+            const strippedField = rest.replace(/^[^:：]{1,12}[:：]\s*/, (prefix3) => {
+              const lbl = prefix3.replace(/[:：]\s*$/, "").trim();
+              return fieldSet.has(normalizeFieldKey(lbl)) ? "" : prefix3;
+            });
+            const voice = unwrapMvuString(strippedField);
+            if (voice) mergeVoiceEntry(map, { name: speaker, innerVoice: voice, wants: "", move: "" });
+          }
+        } else {
+          currentChar = "";
+        }
+        continue;
+      }
+      const colonMatch = /^(?:[-*•·]\s*)?(?:\*\*)?([^:：\n]{1,24})(?:\*\*)?\s*[:：]\s*(.*)$/.exec(line2);
+      if (colonMatch) {
+        const rawKey = cleanSpeakerHeading(colonMatch[1]);
+        const rest = colonMatch[2].trim();
+        if (fieldSet.has(normalizeFieldKey(rawKey))) {
+          if (currentChar && rest) {
+            const voice = unwrapMvuString(rest);
+            if (voice) mergeVoiceEntry(map, { name: currentChar, innerVoice: voice, wants: "", move: "" });
+          }
+          continue;
+        }
+        if (isPlausibleCharName(rawKey)) {
+          currentChar = rawKey;
+          if (rest) {
+            const voice = unwrapMvuString(rest);
+            if (voice) mergeVoiceEntry(map, { name: rawKey, innerVoice: voice, wants: "", move: "" });
+          }
+          continue;
+        }
+      }
+      if (currentChar) {
+        const voice = unwrapMvuString(line2.replace(/^[-*•·]\s*/, ""));
+        if (voice) mergeVoiceEntry(map, { name: currentChar, innerVoice: voice, wants: "", move: "" });
+      }
+    }
+  }
+  return [...map.values()];
+}
+function extractFromStatusBlocks(rawText, fieldInfo, customHints) {
+  const custom = parseNativeInnerVoiceHints(customHints);
+  const statusTags = [...BUILTIN_STATUS_TAGS];
+  const seenTag = new Set(statusTags.map((s) => s.toLowerCase()));
+  for (const h of custom) {
+    const low = h.toLowerCase();
+    if (!seenTag.has(low) && !RESERVED_NATIVE_HINT_NAMES.has(low) && SAFE_XML_TAG_RE.test(h)) {
+      seenTag.add(low);
+      statusTags.push(h);
+    }
+  }
+  const tagAlt = statusTags.map(escapeRegExp2).join("|");
+  const statusRe = new RegExp(`<(${tagAlt})(?:\\s[^<>]*)?>([\\s\\S]*?)<\\/\\1\\s*>`, "gi");
+  const fieldAlt = fieldInfo.list.slice().sort((a, b) => b.length - a.length).map(escapeRegExp2).join("|");
+  if (!fieldAlt) return [];
+  const explicitFieldLineRe = new RegExp(`^(?:[-*\u2022\xB7]\\s*)?(?:\\*\\*)?(?:${fieldAlt})(?:\\*\\*)?\\s*[:\uFF1A]\\s*(.+)$`, "i");
+  const inlineBracketFieldRe = new RegExp(
+    `^(?:[-*\u2022\xB7]\\s*)?[\u3010\\[]([^\u3011\\]]{1,24})[\u3011\\]]\\s*(?:[|\uFF5C\xB7\u2014\\-/;\uFF1B,\uFF0C]\\s*)?(?:\\*\\*)?(?:${fieldAlt})(?:\\*\\*)?\\s*[:\uFF1A]\\s*(.+)$`,
+    "i"
+  );
+  const inlineSepFieldRe = new RegExp(
+    `^(?:[-*\u2022\xB7]\\s*)?(?:\\*\\*)?([^|\uFF5C:\uFF1A\\n]{1,24})(?:\\*\\*)?\\s*(?:[|\uFF5C\xB7\u2014\\-/;\uFF1B,\uFF0C]|[:\uFF1A][^|\uFF5C\\n]*[|\uFF5C\xB7\u2014\\-/;\uFF1B,\uFF0C])\\s*(?:\\*\\*)?(?:${fieldAlt})(?:\\*\\*)?\\s*[:\uFF1A]\\s*(.+)$`,
+    "i"
+  );
+  const inlineDirectFieldRe = new RegExp(
+    `^(?:[-*\u2022\xB7]\\s*)?(?:\\*\\*)?([^:\uFF1A\\n]{1,24})(?:\\*\\*)?\\s*[:\uFF1A]\\s*(?:\\*\\*)?(?:${fieldAlt})(?:\\*\\*)?\\s*[:\uFF1A]\\s*(.+)$`,
+    "i"
+  );
+  const map = /* @__PURE__ */ new Map();
+  let m;
+  while ((m = statusRe.exec(rawText)) !== null) {
+    const body2 = String(m[2] || "").replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "");
+    const lines2 = body2.split(/\r?\n/);
+    let currentChar = "";
+    for (const rawLine of lines2) {
+      const line2 = rawLine.trim();
+      if (!line2) continue;
+      const bm = inlineBracketFieldRe.exec(line2);
+      if (bm) {
+        const speaker = cleanSpeakerHeading(bm[1]);
+        const voice = unwrapMvuString(bm[2]);
+        if (isPlausibleCharName(speaker) && voice) {
+          currentChar = speaker;
+          mergeVoiceEntry(map, { name: speaker, innerVoice: voice, wants: "", move: "" });
+        }
+        continue;
+      }
+      const sm = inlineSepFieldRe.exec(line2);
+      if (sm) {
+        const speaker = cleanSpeakerHeading(sm[1]);
+        const voice = unwrapMvuString(sm[2]);
+        if (isPlausibleCharName(speaker) && voice) {
+          currentChar = speaker;
+          mergeVoiceEntry(map, { name: speaker, innerVoice: voice, wants: "", move: "" });
+        }
+        continue;
+      }
+      const dm = inlineDirectFieldRe.exec(line2);
+      if (dm) {
+        const speaker = cleanSpeakerHeading(dm[1]);
+        const voice = unwrapMvuString(dm[2]);
+        if (isPlausibleCharName(speaker) && voice) {
+          currentChar = speaker;
+          mergeVoiceEntry(map, { name: speaker, innerVoice: voice, wants: "", move: "" });
+        }
+        continue;
+      }
+      const fm = explicitFieldLineRe.exec(line2);
+      if (fm) {
+        if (currentChar) {
+          const voice = unwrapMvuString(fm[1]);
+          if (voice) mergeVoiceEntry(map, { name: currentChar, innerVoice: voice, wants: "", move: "" });
+        }
+        continue;
+      }
+      const bracketHead = /^(?:[-*•·#]+\s*)?[【\[]([^】\]]{1,24})[】\]]\s*$/.exec(line2);
+      if (bracketHead) {
+        const speaker = cleanSpeakerHeading(bracketHead[1]);
+        currentChar = isPlausibleCharName(speaker) ? speaker : "";
+        continue;
+      }
+      const mdHead = /^(?:#{1,4}\s+|\*\*|\-\s+\*\*)([^*\n:：]{1,24})(?:\*\*)?\s*[:：]?\s*$/.exec(line2);
+      if (mdHead) {
+        const speaker = cleanSpeakerHeading(mdHead[1]);
+        currentChar = isPlausibleCharName(speaker) ? speaker : "";
+        continue;
+      }
+      const bareCharColon = /^([-*•·]\s*)?([^:：\n]{1,24})\s*[:：]\s*(.*)$/.exec(line2);
+      if (bareCharColon) {
+        const hasBullet = Boolean(bareCharColon[1]);
+        const speaker = cleanSpeakerHeading(bareCharColon[2]);
+        const rest = bareCharColon[3].trim();
+        if (isPlausibleCharName(speaker) && !STATUS_ATTR_KEYS.has(speaker.toLowerCase()) && (!rest || hasBullet)) {
+          currentChar = speaker;
+        }
+      }
+    }
+  }
+  return [...map.values()];
+}
+function extractNativeInnerVoicesDetailed(rawText, opts) {
+  if (!rawText || typeof rawText !== "string") return { entries: [] };
+  const fieldInfo = buildFieldNameSet(opts?.customHints);
+  const patchEntries = extractFromJsonPatchBlocks(rawText, fieldInfo.set);
+  if (patchEntries.length) return { entries: patchEntries, source: "jsonpatch" };
+  const xmlEntries = extractFromStandaloneThoughtTags(rawText, fieldInfo.set, opts?.customHints);
+  if (xmlEntries.length) return { entries: xmlEntries, source: "xml_tag" };
+  const statusEntries = extractFromStatusBlocks(rawText, fieldInfo, opts?.customHints);
+  if (statusEntries.length) return { entries: statusEntries, source: "status_field" };
+  return { entries: [] };
+}
+function extractNativeInnerVoicesFromDraft(rawText, opts) {
+  return extractNativeInnerVoicesDetailed(rawText, opts).entries;
+}
+function extractNativeInnerVoicesFromMvuState(mvuStatData, opts) {
+  const root = unwrapMvuObject(mvuStatData);
+  if (!root) return [];
+  const fieldInfo = buildFieldNameSet(opts?.customHints);
+  const map = /* @__PURE__ */ new Map();
+  const visited = /* @__PURE__ */ new WeakSet();
+  const scanCharacterContainer = (container) => {
+    for (const [charKey, rawVal] of Object.entries(container)) {
+      if (map.size >= MAX_STORY_INNER_VOICES) break;
+      if (isReservedNonCharKey(charKey)) continue;
+      const charObj = unwrapMvuObject(rawVal);
+      if (!charObj) continue;
+      const voice = findVoiceInCharObject(charObj, fieldInfo.set);
+      if (voice) {
+        mergeVoiceEntry(map, { name: charKey, innerVoice: voice, wants: "", move: "" });
+      }
+    }
+  };
+  const walk2 = (node, depth) => {
+    if (depth > 6 || map.size >= MAX_STORY_INNER_VOICES || visited.has(node)) return;
+    visited.add(node);
+    for (const [k, rawVal] of Object.entries(node)) {
+      if (map.size >= MAX_STORY_INNER_VOICES) break;
+      if (k.startsWith("_") || k.startsWith("$")) continue;
+      const child = unwrapMvuObject(rawVal);
+      if (!child) continue;
+      if (BUILTIN_CHAR_CONTAINERS.has(normalizeFieldKey(k))) {
+        scanCharacterContainer(child);
+      } else if (depth < 6) {
+        walk2(child, depth + 1);
+      }
+    }
+  };
+  walk2(root, 0);
+  if (!map.size) {
+    for (const [k, rawVal] of Object.entries(root)) {
+      if (map.size >= MAX_STORY_INNER_VOICES) break;
+      if (isReservedNonCharKey(k)) continue;
+      const obj = unwrapMvuObject(rawVal);
+      if (!obj) continue;
+      const voice = findVoiceInCharObject(obj, fieldInfo.set);
+      if (voice) mergeVoiceEntry(map, { name: k, innerVoice: voice, wants: "", move: "" });
+    }
+  }
+  return [...map.values()];
+}
+function detectNativeInnerVoiceSupport(input2) {
+  const texts = (input2.recentGmTexts || []).filter((t2) => typeof t2 === "string" && t2.trim().length > 0);
+  for (const text2 of texts.slice(0, 2)) {
+    const hit2 = extractNativeInnerVoicesDetailed(text2, { customHints: input2.customHints });
+    if (hit2.entries.length > 0 && hit2.source) {
+      return { detected: true, source: hit2.source, sampleCount: hit2.entries.length };
+    }
+  }
+  if (input2.mvuStatData !== void 0 && input2.mvuStatData !== null) {
+    const statEntries = extractNativeInnerVoicesFromMvuState(input2.mvuStatData, { customHints: input2.customHints });
+    if (statEntries.length > 0) {
+      return { detected: true, source: "mvu_stat", sampleCount: statEntries.length };
+    }
+  }
+  return { detected: false, sampleCount: 0 };
 }
 
 // src/core/runtime/world-baseline.ts
@@ -91275,6 +92086,8 @@ var DEFAULT_SETTINGS = {
   secretsReadable: true,
   mindPlans: true,
   mindSource: DEFAULT_MIND_SOURCE,
+  mindReuseNative: DEFAULT_MIND_REUSE_NATIVE,
+  mindNativeHints: "",
   oocKeyword: "OOC",
   combatMaxDepth: 3,
   combatFullDepth: 2,
@@ -95104,20 +95917,43 @@ ${coldLine}`;
         const mindEnabled = this.settings.mindPlans !== false;
         const mindSource = normalizeMindSource(this.settings.mindSource);
         const storyMindActive = fresh2 && !leapTo && !continuing && mindEnabled && mindSource === "story";
+        const reuseNativeMind = this.settings.mindReuseNative !== false;
+        const nativeMindHints = normalizeMindNativeHints(this.settings.mindNativeHints);
         let innerVoiceNote = "";
         if (storyMindActive) {
           this.pendingTurnMindPlans = null;
-          const userText = userEntry ? this.ooc(userEntry.text).story : "";
-          const involved = uniq([...userInterp?.sceneEntities || [], ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates[0])]);
-          const named2 = /* @__PURE__ */ new Set([...rIndex.scanEntities(userText).map((m) => m.id), ...involved]);
-          const mindPresentIds = new Set(
-            [
-              ...prevGmInterp?.present || [],
-              ...(prevGmInterp?.indirectPresent || []).map((x) => x.id)
-            ].map((id2) => playerIdentityId(rIndex, canonicalEntityId(rIndex, id2))).filter(Boolean)
-          );
-          const targets = selectMindPlanTargets(rIndex, retrieval, named2, mindPresentIds.size ? mindPresentIds : void 0).map((p) => ({ name: rIndex.entityName(p.id) })).filter((t2) => !!t2.name);
-          innerVoiceNote = buildStoryInnerVoiceInstruction(targets);
+          let nativeDetected = false;
+          if (reuseNativeMind) {
+            const recentGmTexts = [];
+            for (let k = entries.length - (continuing ? 2 : 1); k >= 0 && recentGmTexts.length < 2; k--) {
+              if (entries[k].role !== "gm" || excludedIds && excludedIds.has(entries[k].messageId)) continue;
+              if (entries[k].text) recentGmTexts.push(entries[k].text);
+            }
+            let mvuStatData = void 0;
+            try {
+              mvuStatData = this.host.nativeMvuState?.(entries);
+            } catch {
+              mvuStatData = void 0;
+            }
+            nativeDetected = detectNativeInnerVoiceSupport({
+              recentGmTexts,
+              mvuStatData,
+              customHints: nativeMindHints
+            }).detected;
+          }
+          if (!nativeDetected) {
+            const userText = userEntry ? this.ooc(userEntry.text).story : "";
+            const involved = uniq([...userInterp?.sceneEntities || [], ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates[0])]);
+            const named2 = /* @__PURE__ */ new Set([...rIndex.scanEntities(userText).map((m) => m.id), ...involved]);
+            const mindPresentIds = new Set(
+              [
+                ...prevGmInterp?.present || [],
+                ...(prevGmInterp?.indirectPresent || []).map((x) => x.id)
+              ].map((id2) => playerIdentityId(rIndex, canonicalEntityId(rIndex, id2))).filter(Boolean)
+            );
+            const targets = selectMindPlanTargets(rIndex, retrieval, named2, mindPresentIds.size ? mindPresentIds : void 0).map((p) => ({ name: rIndex.entityName(p.id) })).filter((t2) => !!t2.name);
+            innerVoiceNote = buildStoryInnerVoiceInstruction(targets);
+          }
         } else if (fresh2 && !leapTo && !continuing && !ruling && mindEnabled && mindSource === "separate") {
           const involved = uniq([...userInterp?.sceneEntities || [], ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates[0])]);
           const plan4 = this.host.historyPlan?.(operationId);
@@ -95152,9 +95988,14 @@ ${coldLine}`;
         let extractedStoryVoices = [];
         const stripStoryVoices = (raw2) => {
           if (!raw2) return raw2;
-          const res = extractStoryInnerVoices(raw2);
-          if (res.entries.length) extractedStoryVoices = res.entries;
-          return res.cleanedText;
+          const ceRes = extractStoryInnerVoices(raw2);
+          if (ceRes.entries.length) {
+            extractedStoryVoices = ceRes.entries;
+          } else if (reuseNativeMind) {
+            const nativeEntries = extractNativeInnerVoicesFromDraft(ceRes.cleanedText, { customHints: nativeMindHints });
+            if (nativeEntries.length) extractedStoryVoices = nativeEntries;
+          }
+          return ceRes.cleanedText;
         };
         const firstDraft = () => this.timeStep("draft", this.withTimeout(this.host.model.generateDraft({ engineContext, requiredEvidence: recallNote, loreNames, lengthNote: continuing ? "" : this.lengthNote(!!leapTo), ...innerVoiceNote ? { innerVoiceNote } : {}, instruction: continuing ? applyPrompt(this.host.promptPolicy?.(), "repair", CONTINUE_INSTRUCTION) : "", excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
         let draft = await firstDraft();
@@ -105648,7 +106489,7 @@ var STRONG_CONFRONTATION_RE = new RegExp(
   ].join("|"),
   "i"
 );
-function escapeRegExp2(s) {
+function escapeRegExp3(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 function normalizeLivingMode(v) {
@@ -105660,7 +106501,7 @@ function hasExplicitOocDirective(text2, oocKeyword) {
   if (DEFAULT_OOC_WRAPPER_RE.test(raw2)) return true;
   const kw = String(oocKeyword || "").trim();
   if (kw && kw.toLowerCase() !== "ooc") {
-    const escaped = escapeRegExp2(kw);
+    const escaped = escapeRegExp3(kw);
     const customRe = new RegExp(`[\uFF08(\\[\u3010]\\s*${escaped}\\s*[:\uFF1A]|(?:^|\\n)\\s*(?:\\/\\/\\s*)?${escaped}\\s*[:\uFF1A]`, "i");
     if (customRe.test(raw2)) return true;
   }
@@ -105964,6 +106805,7 @@ var StHost = class {
   promptPolicy;
   cardBridge;
   cardDate;
+  nativeMvuState;
   guardCardText;
   inheritPrompts;
   recallForTurn;
@@ -107876,6 +108718,8 @@ function accountSettings(es) {
     else saved.taskPrePrompt = normalizeTaskPrePrompt(saved.taskPrePrompt);
   }
   saved.mindSource = normalizeMindSource(saved.mindSource);
+  saved.mindReuseNative = saved.mindReuseNative !== false;
+  saved.mindNativeHints = normalizeMindNativeHints(saved.mindNativeHints);
   saved.livingMode = normalizeLivingMode(saved.livingMode);
   saved.autoHideKeepFloors = normalizeAutoHideKeepFloors(saved.autoHideKeepFloors);
   return saved;
@@ -141986,7 +142830,7 @@ function distinctiveTokens(texts) {
   }
   return out;
 }
-function escapeRegExp3(s) {
+function escapeRegExp4(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 var DIRECT_ALIAS_CUE = "(?:\u539F\u540D|\u672C\u540D|\u771F\u540D|\u5168\u540D|\u5168\u79F0|\u4EE3\u53F7|\u7B80\u79F0|\u53C8\u79F0|\u4EA6\u79F0|\u522B\u540D|\u5916\u53F7|\u7EF0\u53F7|\u6635\u79F0|\u4EBA\u79F0|\u4FD7\u79F0|\u5316\u540D|\u5B9E\u540D|real\\s+name|true\\s+name|full\\s+name|codename|code\\s+name|alias|a\\.k\\.a\\.|aka|known\\s+as|nicknamed)";
@@ -142069,7 +142913,7 @@ function buildPreSplitDoc(raw2) {
   };
 }
 function getEscapedName(p) {
-  return p.escapedName ??= escapeRegExp3(p.name);
+  return p.escapedName ??= escapeRegExp4(p.name);
 }
 function getParenRe(p) {
   return p.parenRe ??= new RegExp(`(${getEscapedName(p)})\\s*[\uFF08(]\\s*([^\uFF09)]{1,40})\\s*[\uFF09)]`, "ig");
@@ -142166,7 +143010,7 @@ function findSubjectBioAliasQuotePrepared(subject, alias) {
   }
   return void 0;
 }
-function matchStrictBridge(sent, aName, bName, escA = escapeRegExp3(aName), escB = escapeRegExp3(bName)) {
+function matchStrictBridge(sent, aName, bName, escA = escapeRegExp4(aName), escB = escapeRegExp4(bName)) {
   const re = new RegExp(`(${escA})([\\s,\uFF0C\u3001\u7684\uFF08(]{0,4})(${DIRECT_ALIAS_CUE})[\u662F\u4E3A:\uFF1A\\s\u300C\u300E\u201C"'\uFF08(]{0,6}(${escB})`, "ig");
   let m;
   while ((m = re.exec(sent)) !== null) {
@@ -155800,6 +156644,13 @@ function mountUi(engine2, host2, settings, lock2, moduleUrl) {
     const c = ctx(), profiles = settings().cardBridges;
     return profiles && readCard(c, profiles[mappingKey(c)], entries);
   };
+  host2.nativeMvuState = (entries) => {
+    try {
+      return frame(ctx(), entries).mvu;
+    } catch {
+      return void 0;
+    }
+  };
   host2.guardCardText = (before, after) => guardCardText(settings().cardBridges?.[mappingKey(ctx())], before, after);
   const s = getSettings();
   setLang(s.uiLang === "en" ? "en" : "zh");
@@ -158028,12 +158879,19 @@ function mindSourceField(s) {
     `<option value="story" ${mode === "story" ? "selected" : ""}>${esc30(t("mindSourceStory"))}</option>`
   ];
   const shortHint = mode === "story" ? t("mindSourceStoryShort") : t("mindSourceSeparateShort");
+  const reuseOn = s.mindReuseNative !== false;
+  const nativeHints = normalizeMindNativeHints(s.mindNativeHints);
+  const nativeBlock = mode === "story" ? check2("mindReuseNative", reuseOn, t("mindReuseNative"), "mindReuseNativeTip") + `<div class="canon-hint">${esc30(t("mindReuseNativeShort"))}</div>` + (reuseOn ? field2(
+    t("mindNativeHints"),
+    "mindNativeHintsTip",
+    `<input type="text" class="text_pole" data-set="mindNativeHints" maxlength="200" value="${esc30(nativeHints)}" placeholder="${esc30(t("mindNativeHintsPlaceholder"))}">`
+  ) : "") : "";
   return field2(
     t("mindSource"),
     "mindSourceTip",
     `<select class="text_pole" data-set="mindSource" aria-label="${esc30(t("mindSource"))}">${opts.join("")}</select>`,
     shortHint
-  );
+  ) + nativeBlock;
 }
 function mindField() {
   const cur = String(getSettings().mindProfileId || "");
@@ -158330,8 +159188,9 @@ async function onSettingsChange(ev) {
     refreshUi();
     return;
   }
-  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : key2 === "mindSource" ? normalizeMindSource(tgt.value) : key2 === "livingMode" ? normalizeLivingMode(tgt.value) : key2 === "autoHideKeepFloors" ? normalizeAutoHideKeepFloors(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
+  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : key2 === "mindSource" ? normalizeMindSource(tgt.value) : key2 === "mindNativeHints" ? normalizeMindNativeHints(tgt.value) : key2 === "livingMode" ? normalizeLivingMode(tgt.value) : key2 === "autoHideKeepFloors" ? normalizeAutoHideKeepFloors(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
   if (key2 === "autoHideKeepFloors") tgt.value = String(s.autoHideKeepFloors);
+  if (key2 === "mindNativeHints") tgt.value = String(s.mindNativeHints);
   if (key2 === "livingMode" && s.livingMode !== "natural") void clearLivingPrompt();
   if (key2 === "uiLang") setLang(tgt.value === "en" ? "en" : "zh");
   if (key2 === "notifyDone" && tgt.checked) primeNotifications();
