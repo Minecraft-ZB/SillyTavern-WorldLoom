@@ -47,6 +47,8 @@ export interface DraftRequest {
   instruction: string;
   /** Reply-length instruction, placed after the latest message (the last thing before the reply). */
   lengthNote?: string;
+  /** M28.13: Optional unscanned instruction asking the main story model to append hidden <ce_inner_voice> JSON. */
+  innerVoiceNote?: string;
   /** Names of this turn's relevant entities (scene, references, planned actors). The host exposes only
    *  these to its keyword lore scan; the engine context itself is never scanned. */
   loreNames?: string[];

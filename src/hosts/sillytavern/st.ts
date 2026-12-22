@@ -50,6 +50,8 @@ const EXT_PROMPT_KEY = 'canon_engine_context';
 const EXT_LENGTH_KEY = 'canon_engine_length';
 // Sorts before EXT_LENGTH_KEY (ST orders injections by key), so the length note stays last at depth 0.
 const EXT_INSTRUCTION_KEY = 'canon_engine_instruction';
+// Unscanned depth-0 instruction for M28.13 story-mode hidden <ce_inner_voice> capture (always cleared in finally).
+export const EXT_INNER_VOICE_KEY = 'canon_engine_inner_voice';
 // The only Canon Engine injection that ST scans for World Info keys: a short list of this turn's relevant names.
 const EXT_LORE_KEY = 'canon_engine_lore';
 
@@ -1124,6 +1126,8 @@ export class StModel implements ModelPort {
       // quiet prompt for World Info keys, and a repair's facts list names every pack entity (live finding:
       // a 1373-entry lorebook added ~50k tokens to one repair).
       c.setExtensionPrompt(EXT_INSTRUCTION_KEY, req.instruction || '', mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
+      // M28.13: Unscanned depth-0 instruction for story-mode <ce_inner_voice> capture (never triggers World Info scan).
+      c.setExtensionPrompt(EXT_INNER_VOICE_KEY, req.innerVoiceNote || '', mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
       // Lore for the characters the engine brings into play (e.g. a planned pursuer nobody named in the
       // last messages) comes from the user's lorebooks through this scanned line.
       const lore = (req.loreNames || []).length ? `[Canon Engine: relevant to this turn: ${req.loreNames!.join(', ')}]` : '';
@@ -1233,6 +1237,7 @@ export class StModel implements ModelPort {
         c.setExtensionPrompt(EXT_PROMPT_KEY, '', mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_LENGTH_KEY, '', mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_INSTRUCTION_KEY, '', mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
+        c.setExtensionPrompt(EXT_INNER_VOICE_KEY, '', mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_LORE_KEY, '', mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_LIVING_KEY, '', mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
         if (gen.draft?.token === token) {

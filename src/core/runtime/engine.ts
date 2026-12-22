@@ -63,6 +63,14 @@ import { sharedDecisionRules } from './integration';
 import { DEFAULT_PLAYER_VOICE, playerVoice, voiceAllows, voiceInput, voiceTurnNote, type PlayerVoice } from './voice';
 import { DEFAULT_NARRATIVE_PACING, normalizePacing, pacingTurnNote, untimedAdvanceMax, voiceAllowsForPacing, type NarrativePacing } from './pacing';
 import {
+  DEFAULT_MIND_SOURCE,
+  buildStoryInnerVoiceInstruction,
+  extractStoryInnerVoices,
+  normalizeMindSource,
+  type MindSourceMode,
+  type StoryInnerVoiceEntry,
+} from './story-inner-voice';
+import {
   AGENDA_ACTIVE_MAX,
   DEFAULT_LIVING_WORLD_MODE,
   DORMANT_CATCHUP_MAX,
@@ -451,6 +459,151 @@ export function resolvePlannedMindId(
   return nameMatches.length === 1 ? nameMatches[0] : null;
 }
 
+/** M28.13: Map story-mode `<ce_inner_voice>` entries onto canonical non-player person entity IDs
+ *  using the post-turn overlay index (so newly introduced runtime characters are resolved too).
+ *  Strictly excludes the player (and same_body alter-egos) as well as generic/anonymous mobs
+ *  unless they have explicit authored `aspects.mind`. */
+export function resolveStoryInnerVoicesToMindPlans(
+  entries: readonly StoryInnerVoiceEntry[],
+  index: WorldIndex,
+  opts: {
+    playerId?: Id | null;
+    presentIds?: readonly Id[];
+    indirectIds?: readonly Id[];
+    sceneIds?: readonly Id[];
+  } = {},
+): Map<Id, TurnMindPlanNote> {
+  const out = new Map<Id, TurnMindPlanNote>();
+  if (!entries.length) return out;
+
+  const normId = (raw: Id): Id => {
+    try { return playerIdentityId(index, canonicalEntityId(index, raw)); } catch { return raw; }
+  };
+
+  const playerIds = new Set<Id>();
+  const addPlayer = (raw?: Id | null) => {
+    if (!raw) return;
+    playerIds.add(raw);
+    const canon = canonicalEntityId(index, raw);
+    if (canon) playerIds.add(canon);
+    const mapped = normId(raw);
+    if (mapped) playerIds.add(mapped);
+    for (const b of index.bodyClusterOf(mapped || canon || raw)) playerIds.add(b);
+  };
+  addPlayer(opts.playerId);
+  addPlayer(index.playerId);
+  addPlayer(playerIdentitySource(index));
+
+  const activeSet = new Set<Id>();
+  for (const raw of [...(opts.presentIds || []), ...(opts.indirectIds || [])]) {
+    if (!raw) continue;
+    const cid = normId(raw);
+    if (cid) activeSet.add(cid);
+  }
+  const sceneSet = new Set<Id>();
+  for (const raw of opts.sceneIds || []) {
+    if (!raw) continue;
+    const cid = normId(raw);
+    if (cid) sceneSet.add(cid);
+  }
+
+  const allPersonIds = new Set<Id>();
+  for (const e of index.pack.entities.values()) {
+    if (e.kind === 'person') allPersonIds.add(normId(e.id));
+  }
+  for (const e of index.state.runtimeEntities.values()) {
+    if (e.kind === 'person') allPersonIds.add(normId(e.id));
+  }
+  for (const id of activeSet) if (index.entityExists(id) && index.entityKind(id) === 'person') allPersonIds.add(id);
+  for (const id of sceneSet) if (index.entityExists(id) && index.entityKind(id) === 'person') allPersonIds.add(id);
+
+  const labelsByPerson = new Map<Id, Set<string>>();
+  for (const pid of allPersonIds) {
+    const names = new Set<string>();
+    const addLabel = (s: unknown) => {
+      if (typeof s !== 'string') return;
+      const t = s.trim().toLowerCase();
+      if (t) names.add(t);
+      const stripped = stripTrailingBracketModifiers(s).toLowerCase();
+      if (stripped) names.add(stripped);
+    };
+    addLabel(pid);
+    addLabel(index.entityName(pid));
+    for (const cm of index.mindClusterOf(pid)) {
+      addLabel(cm);
+      addLabel(index.entityName(cm));
+      const pe = index.pack.entities.get(cm);
+      if (pe) { addLabel(pe.name); for (const a of pe.aliases || []) addLabel(a); }
+      const re = index.state.runtimeEntities.get(cm);
+      if (re) { addLabel(re.name); for (const a of re.aliases || []) addLabel(a); }
+    }
+    labelsByPerson.set(pid, names);
+  }
+
+  const pickBest = (candidates: Id[]): Id | null => {
+    const uniqCands = uniq(candidates.map(normId)).filter((id) => index.entityExists(id) && index.entityKind(id) === 'person');
+    if (!uniqCands.length) return null;
+    if (uniqCands.length === 1) return uniqCands[0];
+    const inActive = uniqCands.filter((id) => activeSet.has(id));
+    if (inActive.length === 1) return inActive[0];
+    const inScene = uniqCands.filter((id) => sceneSet.has(id));
+    if (inScene.length === 1) return inScene[0];
+    return null;
+  };
+
+  const resolveOne = (rawName: string): Id | null => {
+    const trimmed = String(rawName || '').trim();
+    if (!trimmed) return null;
+    const bracketId = /\[([^\]]+)\]\s*$/.exec(trimmed)?.[1]?.trim();
+    for (const cand of [bracketId, trimmed]) {
+      if (cand && index.entityExists(cand) && index.entityKind(cand) === 'person') {
+        return normId(cand);
+      }
+    }
+    const cleanText = trimmed.replace(/\s*\[[^\]]+\]\s*$/, '').trim();
+    const needles = uniq([
+      cleanText.toLowerCase(),
+      stripTrailingBracketModifiers(cleanText).toLowerCase(),
+    ].filter(Boolean));
+    const exactMatches: Id[] = [];
+    for (const [pid, labelSet] of labelsByPerson.entries()) {
+      if (needles.some((n) => labelSet.has(n))) exactMatches.push(pid);
+    }
+    const pickedExact = pickBest(exactMatches);
+    if (pickedExact) return pickedExact;
+    for (const q of uniq([cleanText, stripTrailingBracketModifiers(cleanText)].filter(Boolean))) {
+      const whoHits = index.whoIs(q).filter((id) => index.entityExists(id) && index.entityKind(id) === 'person');
+      const pickedWho = pickBest(whoHits);
+      if (pickedWho) return pickedWho;
+    }
+    return null;
+  };
+
+  const seenClusters = new Set<string>();
+  for (const entry of entries) {
+    if (out.size >= MIND_PLAN_MAX) break;
+    const cid = resolveOne(entry.name);
+    if (!cid || playerIds.has(cid)) continue;
+    const hasAuthoredMind = !!READ_PEOPLE(index, cid).mind;
+    if (!hasAuthoredMind && isGenericOrAnonymousPerson(index, cid)) continue;
+    const cKey = mindClusterKey(index, cid);
+    if (seenClusters.has(cKey)) continue;
+    seenClusters.add(cKey);
+    const note: TurnMindPlanNote = {
+      entityId: cid,
+      ...(entry.innerVoice ? { innerVoice: entry.innerVoice } : {}),
+      wants: entry.wants || '',
+      move: entry.move || '',
+      hiddenThoughts: [],
+      shownCues: [],
+    };
+    if (note.innerVoice || note.wants || note.move) {
+      out.set(cid, note);
+    }
+  }
+  return out;
+}
+
 export interface GearUpdateItem {
   entity_id: Id;
   outfit?: string | null;
@@ -604,6 +757,8 @@ export interface EngineSettings {
   /** 角色盘算: before each reply, the people in the scene who think before they act get their moves planned in a
    *  call of their own (their 思考方式 from the pack). */
   mindPlans: boolean;
+  /** M28.13: How inner voices & character plans are generated ('separate' dedicated mind call vs 'story' hidden tag in main GM reply). */
+  mindSource: MindSourceMode;
   /** Marks out-of-character parts of the player's message ("(OOC: if A, then B)"); '' = no OOC parsing. */
   oocKeyword: string;
   /** 战斗分析: how far from the fighters the combat graph is walked (links), up to which distance a node is given
@@ -887,6 +1042,7 @@ export const DEFAULT_SETTINGS: Required<EngineSettings> = {
   playerVoice: { ...DEFAULT_PLAYER_VOICE },
   secretsReadable: true,
   mindPlans: true,
+  mindSource: DEFAULT_MIND_SOURCE,
   oocKeyword: 'OOC',
   combatMaxDepth: 3,
   combatFullDepth: 2,
@@ -4785,10 +4941,30 @@ export class CanonEngine {
           }catch{log.watch('skip')('skipped','本局变化依据暂时不可用，沿用当前记录。');}
         }
         packed('ok','基础记忆包 '+packet.text.length+' 字符 · 检索、资产及原作补充 '+recallNote.length+' 字符');
-        // 角色盘算: the people here who think before they act get this reply's moves worked out first (in a judged
-        // fight the ruling has the fighters' moves). M28 OOC firewall: when state.temporal exists (or travelerMemory /
-        // absenceFog is present), ALWAYS rebuild with `forNpcMindPlan: true` so native NPC planning never sees them.
-        if (fresh && !leapTo && !continuing && !ruling && this.settings.mindPlans !== false) {
+        // 角色盘算: either a dedicated pre-reply `planMinds()` call ('separate', classic default) OR a zero-extra-call
+        // hidden `<ce_inner_voice>` block appended by the main story model and stripped before review/publish ('story').
+        const mindEnabled = this.settings.mindPlans !== false;
+        const mindSource = normalizeMindSource(this.settings.mindSource);
+        const storyMindActive = fresh && !leapTo && !continuing && mindEnabled && mindSource === 'story';
+        let innerVoiceNote = '';
+        if (storyMindActive) {
+          this.pendingTurnMindPlans = null;
+          const userText = userEntry ? this.ooc(userEntry.text).story : '';
+          const involved = uniq([...(userInterp?.sceneEntities || []), ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates![0])]);
+          const named = new Set([...rIndex.scanEntities(userText).map((m) => m.id), ...involved]);
+          const mindPresentIds = new Set<Id>(
+            [
+              ...(prevGmInterp?.present || []),
+              ...(prevGmInterp?.indirectPresent || []).map((x) => x.id),
+            ]
+              .map((id) => playerIdentityId(rIndex, canonicalEntityId(rIndex, id)))
+              .filter(Boolean),
+          );
+          const targets = selectMindPlanTargets(rIndex, retrieval, named, mindPresentIds.size ? mindPresentIds : undefined)
+            .map((p) => ({ name: rIndex.entityName(p.id) }))
+            .filter((t) => !!t.name);
+          innerVoiceNote = buildStoryInnerVoiceInstruction(targets);
+        } else if (fresh && !leapTo && !continuing && !ruling && mindEnabled && mindSource === 'separate') {
           // who the player's message involves: named in it, referred to (one candidate), or in the scene it sets
           const involved = uniq([...(userInterp?.sceneEntities || []), ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates![0])]);
           const plan=this.host.historyPlan?.(operationId);
@@ -4822,15 +4998,24 @@ export class CanonEngine {
         log.stage = 'draft';
         this.setStatus('generating', 'Generating (private draft)…');
         trace.prompts.push({ kind: 'engine_context', text: engineContext });
-        const firstDraft = () => this.timeStep('draft', this.withTimeout(this.host.model.generateDraft({ engineContext, requiredEvidence:recallNote, loreNames, lengthNote: continuing ? '' : this.lengthNote(!!leapTo), instruction: continuing ? applyPrompt(this.host.promptPolicy?.(),'repair',CONTINUE_INSTRUCTION) : '', excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
+        let extractedStoryVoices: StoryInnerVoiceEntry[] = [];
+        const stripStoryVoices = (raw: string): string => {
+          if (!raw) return raw;
+          const res = extractStoryInnerVoices(raw);
+          if (res.entries.length) extractedStoryVoices = res.entries;
+          return res.cleanedText;
+        };
+        const firstDraft = () => this.timeStep('draft', this.withTimeout(this.host.model.generateDraft({ engineContext, requiredEvidence:recallNote, loreNames, lengthNote: continuing ? '' : this.lengthNote(!!leapTo), ...(innerVoiceNote ? { innerVoiceNote } : {}), instruction: continuing ? applyPrompt(this.host.promptPolicy?.(),'repair',CONTINUE_INSTRUCTION) : '', excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
         let draft = await firstDraft();
         this.checkFences(fences, excludeLast);
+        if (storyMindActive) draft = stripStoryVoices(draft);
         // An empty draft is usually a one-off (live: DeepSeek returned ~3.9k output tokens and no text): ask once more.
         if (!continuing && !draft.trim()) {
           const info = this.host.model.lastDraftInfo?.() || null;
           this.rejects.push(`draft: empty reply resent once${info ? ` (finish ${info.finish ?? '?'}, ${info.outputTokens ?? '?'} output tokens, ${info.reasoningTokens ?? 0} reasoning)` : ''}`);
           draft = await firstDraft();
           this.checkFences(fences, excludeLast);
+          if (storyMindActive) draft = stripStoryVoices(draft);
         }
         let candidate = continuing ? joinContinuation(continuedEntry!.text, draft) : draft;
         if (!continuing && !draft.trim()) {
@@ -4953,8 +5138,9 @@ export class CanonEngine {
           const repairCtx = this.gmContext(packet.text, userEntry?.text, !!leapTo) + recallNote;
           trace.prompts.push({ kind: hardStuck ? 'repair_hard_last_resort' : `repair_${attempt + 1}`, text: repairCtx });
           const repairInstruction = applyPrompt(this.host.promptPolicy?.(),'repair',hardStuck ? HARD_LAST_RESORT_INSTRUCTION(violations.slice(0, 8), hardReqs, facts.slice(0, 6000), route) : REPAIR_INSTRUCTION(violations.slice(0, 8), facts.slice(0, 6000)));
-          draft = await this.timeStep('repair', this.withTimeout(this.host.model.generateDraft({ engineContext: repairCtx, requiredEvidence:recallNote, loreNames: uniq([...loreNames, ...this.loreNames(index, retrieval, plan)]).slice(0, 16), lengthNote: continuing ? '' : this.lengthNote(!!leapTo), instruction: (continuing ? CONTINUE_INSTRUCTION + '\n' : '') + repairInstruction + (continuing ? `\nExisting part of the reply (keep it unchanged; output only the continuation):\n${continuedEntry!.text}` : ''), excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
+          draft = await this.timeStep('repair', this.withTimeout(this.host.model.generateDraft({ engineContext: repairCtx, requiredEvidence:recallNote, loreNames: uniq([...loreNames, ...this.loreNames(index, retrieval, plan)]).slice(0, 16), lengthNote: continuing ? '' : this.lengthNote(!!leapTo), ...(innerVoiceNote ? { innerVoiceNote } : {}), instruction: (continuing ? CONTINUE_INSTRUCTION + '\n' : '') + repairInstruction + (continuing ? `\nExisting part of the reply (keep it unchanged; output only the continuation):\n${continuedEntry!.text}` : ''), excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
           this.checkFences(fences, excludeLast);
+          if (storyMindActive) draft = stripStoryVoices(draft);
           candidate = continuing ? joinContinuation(continuedEntry!.text, draft) : draft;
         }
         if (!accepted) {
@@ -5004,6 +5190,19 @@ export class CanonEngine {
         }
         // M28.12: non-fatal automatic outfit/equipment/carried tracking (standard lasting turn facts; 0 touches to assets.ts)
         const gearIndex = this.readIndex(pack, this.overlay(rIndex.state, interp.records));
+        // M28.13: resolve extracted story-mode <ce_inner_voice> entries against the post-turn overlay index
+        // (includes newly introduced runtime entities created in this turn) before committing.
+        if (storyMindActive) {
+          const resolvedStoryPlans = extractedStoryVoices.length
+            ? resolveStoryInnerVoicesToMindPlans(extractedStoryVoices, gearIndex, {
+                playerId: prof?.profile.playerId || gearIndex.playerId || null,
+                presentIds: interp.present,
+                indirectIds: (interp.indirectPresent || []).map((x) => x.id),
+                sceneIds: interp.sceneEntities,
+              })
+            : null;
+          this.pendingTurnMindPlans = resolvedStoryPlans && resolvedStoryPlans.size ? resolvedStoryPlans : null;
+        }
         const gearRec = await this.extractGearUpdates({
           index: gearIndex,
           interp,

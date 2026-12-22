@@ -40779,6 +40779,12 @@ Affects later reads only: in a started chat, use "Update this game's identity" o
   niDefenses: { zh: "\u9632\u62A4\uFF08Persona \u5199\u7684\u3001\u80FD\u6321\u4F4F\u522B\u4EBA\u80FD\u529B\u7684\u4E1C\u897F\uFF09", en: "Shields (what the Persona says protects you from others' powers)" },
   mindPlans: { zh: "\u89D2\u8272\u76D8\u7B97", en: "Character plans" },
   mindPlansTip: { zh: "\u52FE\u9009\u65F6\uFF08\u9ED8\u8BA4\uFF09\uFF0C\u6BCF\u56DE\u5408\u5199\u6B63\u6587\u4E4B\u524D\uFF0C\u5148\u66FF\u5728\u573A\u6216\u88AB\u4F60\u70B9\u540D\u7684\u5177\u540D\u4EBA\u7269\uFF08\u4F18\u5148\u5386\u53F2\u5305\u5DF2\u8BBE\u300C\u601D\u8003\u65B9\u5F0F\u300D\u7684\u89D2\u8272\uFF0C\u81EA\u7531\u63A2\u7D22\u5C40\u6216\u8FD0\u884C\u65F6\u65B0\u767B\u573A\u5177\u540D\u89D2\u8272\u4E5F\u4F1A\u81EA\u52A8\u515C\u5E95\u5F00\u542F\uFF0C\u81EA\u52A8\u8FC7\u6EE4\u6CDB\u6307\u6742\u5175\uFF0C\u6700\u591A 6 \u4E2A\uFF09\u5355\u72EC\u60F3\u4E00\u904D\uFF1A\u4ED6\u4EEC\u4ECE\u773C\u4E0B\u770B\u51FA\u4E86\u4EC0\u4E48\u3001\u8FD9\u4E00\u573A\u8981\u4EC0\u4E48\u3001\u6253\u7B97\u600E\u4E48\u505A\u3001\u4EC0\u4E48\u8BF4\u51FA\u6765\u3001\u4EC0\u4E48\u53EA\u9732\u51FA\u4E00\u70B9\u3001\u4EC0\u4E48\u85CF\u7740\u3002GM \u7167\u8FD9\u4E2A\u5199\u4ED6\u4EEC\u7684\u8A00\u884C\u3002\u6BCF\u56DE\u5408\u591A\u4E00\u6B21\u8C03\u7528\uFF08\u6709\u7B26\u5408\u6761\u4EF6\u7684\u89D2\u8272\u65F6\uFF09\u3002", en: "When ticked (default), before each reply named people in the scene or addressed by the player (preferring pack-authored minds and automatically falling back for free-exploration/runtime named characters while filtering generic mobs, at most 6) get a call of their own: what they make of the moment, what they want, their move, what they say, show or keep to themselves." },
+  mindSource: { zh: "\u5FC3\u91CC\u8BDD\u4E0E\u76D8\u7B97\u751F\u6210\u65B9\u5F0F", en: "Inner voice & character plans mode" },
+  mindSourceTip: { zh: "\u9009\u62E9\u89D2\u8272\u5FC3\u91CC\u8BDD\u4E0E\u5185\u5FC3\u76D8\u7B97\u7684\u751F\u6210\u65B9\u5F0F\u3002\u300C\u72EC\u7ACB\u8F85\u52A9\u6A21\u578B\u300D\u5728\u5199\u6B63\u6587\u524D\u5148\u505A\u4E00\u6B21\u72EC\u7ACB\u89D2\u8272\u76D8\u7B97\u5E76\u6307\u5BFC\u6B63\u6587\uFF1B\u300C\u968F\u4E3B AI \u6B63\u6587\u4E00\u8D77\u8F93\u51FA\u300D\u76F4\u63A5\u8BA9\u4E3B\u6A21\u578B\u5728\u56DE\u590D\u672B\u5C3E\u9644\u5E26\u9690\u85CF\u5757\uFF080 \u989D\u5916 API \u8BF7\u6C42\u3001\u8D34\u5408\u6B63\u6587\u6587\u7B14\uFF09\uFF0C\u7CFB\u7EDF\u5165\u5E93\u4E0E\u53D1\u5230\u804A\u5929\u6846\u524D\u4F1A\u81EA\u52A8\u65E0\u75D5\u5265\u79BB\u3002", en: 'Choose how character inner voices and plans are generated. "Separate helper model" runs a dedicated pre-reply call; "With main story reply" asks the main story model to append a hidden tag (0 extra API calls, stripped seamlessly before review and publishing).' },
+  mindSourceSeparate: { zh: "\u72EC\u7ACB\u8F85\u52A9\u6A21\u578B\uFF08\u539F\u6A21\u5F0F \xB7 \u6B63\u6587\u524D\u5148\u505A\u89D2\u8272\u76D8\u7B97\uFF09", en: "Separate helper model (classic \xB7 plans before reply)" },
+  mindSourceStory: { zh: "\u968F\u4E3B AI \u6B63\u6587\u4E00\u8D77\u8F93\u51FA\uFF080 \u989D\u5916\u8BF7\u6C42 \xB7 \u8D34\u5408\u6B63\u6587\u6587\u7B14\uFF09", en: "With main story reply (0 extra calls \xB7 matches story voice)" },
+  mindSourceSeparateShort: { zh: "\u6B63\u6587\u524D\u5148\u72EC\u7ACB\u8C03\u7528\u4E00\u6B21\u89D2\u8272\u76D8\u7B97\uFF0C\u7ED3\u679C\u540C\u65F6\u6307\u5BFC\u6B63\u6587\u8868\u6F14\u5E76\u5199\u5165\u89D2\u8272\u901F\u67E5\u5361\u3002", en: "Runs one separate planning call before drafting to guide both the reply and the character peek card." },
+  mindSourceStoryShort: { zh: "\u5F53\u524D\u7531\u4E3B\u6A21\u578B\u968F\u6B63\u6587\u9644\u5E26\u751F\u6210\uFF0C\u4E0D\u989D\u5916\u53D1\u8D77\u89D2\u8272\u76D8\u7B97 API \u8BF7\u6C42\uFF1B\u5207\u56DE\u72EC\u7ACB\u6A21\u5F0F\u5373\u53EF\u590D\u7528\u4E13\u7528\u8FDE\u63A5\u3002", en: "Currently generated alongside the main reply with 0 extra API calls; switch back to Separate mode to reuse the dedicated connection." },
   mindProfile: { zh: "\u89D2\u8272\u76D8\u7B97\u4E13\u7528\u8FDE\u63A5", en: "Model for character plans" },
   mindProfileTip: { zh: "\u89D2\u8272\u76D8\u7B97\u7528\u54EA\u4E2A\u8FDE\u63A5\u914D\u7F6E\u3002\u9ED8\u8BA4\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5\u3002\u60F3\u8BA9\u76D8\u7B97\u66F4\u806A\u660E\u6216\u907F\u514D\u8BEF\u62D2\uFF0C\u53EF\u4EE5\u5355\u72EC\u9009\u4E00\u4E2A\u8FDE\u63A5\u914D\u7F6E\uFF1B\u5B83\u4F1A\u6CBF\u7528\u8BE5\u914D\u7F6E\u81EA\u5E26\u7684\u9152\u9986\u9884\u8BBE\u53C2\u6570\u3002", en: "Which connection profile character plans use. Defaults to the main analysis connection. Pick a dedicated profile to make plans sharper or reduce refusals; it applies that profile's preset parameters." },
   mindProfileShort: { zh: "\u9ED8\u8BA4\u8DDF\u968F\u4E3B\u5206\u6790\u8FDE\u63A5", en: "Default: follow main analysis connection" },
@@ -85678,6 +85684,208 @@ async function assessImpact(port, input2, signal, operationId, log) {
   return callStructured(port, "impact", PROMPTS.impact, input2, { signal, operationId, log });
 }
 
+// src/core/runtime/story-inner-voice.ts
+var DEFAULT_MIND_SOURCE = "separate";
+function normalizeMindSource(v) {
+  return v === "story" ? "story" : "separate";
+}
+var MAX_STORY_INNER_VOICES = 6;
+var MAX_FIELD_LEN = 400;
+var FENCED_INNER_VOICE_RE = /```(?:xml|json|html|txt)?[ \t]*\r?\n?[ \t]*<ce_inner_voice(?:\s[^>]*)?>([\s\S]*?)<\/ce_inner_voice\s*>[ \t]*\r?\n?[ \t]*```/gi;
+var INNER_VOICE_TAG_RE = /<ce_inner_voice(?:\s[^>]*)?>([\s\S]*?)<\/ce_inner_voice\s*>/gi;
+var UNCLOSED_TRAILING_TAG_RE = /<ce_inner_voice(?:\s[^>]*)?>[\s\S]*$/i;
+function cleanField(v, maxLen = MAX_FIELD_LEN) {
+  if (typeof v !== "string") return "";
+  return v.replace(/\s+/g, " ").trim().slice(0, maxLen);
+}
+function buildStoryInnerVoiceInstruction(targets = []) {
+  const names5 = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const t2 of targets) {
+    const clean3 = cleanField(t2?.name, 80);
+    if (!clean3) continue;
+    const key2 = clean3.toLowerCase();
+    if (seen.has(key2)) continue;
+    seen.add(key2);
+    names5.push(clean3);
+    if (names5.length >= MAX_STORY_INNER_VOICES) break;
+  }
+  const targetHint = names5.length ? `
+- \u8FD1\u671F\u5728\u573A/\u76F8\u5173\u5177\u540D\u89D2\u8272\u53C2\u8003\uFF1A${names5.join("\u3001")}\uFF08\u4E0D\u9650\u4E8E\u6B64\uFF0C\u82E5\u672C\u8F6E\u6709\u5176\u4ED6\u65B0\u767B\u573A\u6216\u5B9E\u9645\u53C2\u4E0E\u4E92\u52A8\u7684\u5177\u540D\u89D2\u8272\u4E5F\u53EF\u4E00\u5E76\u5199\u5165\uFF09\u3002` : "\n- \u4EC5\u5199\u672C\u8F6E\u5728\u573A\u6216\u5B9E\u9645\u53C2\u4E0E\u4E92\u52A8\u7684\u5177\u540D\u975E\u73A9\u5BB6\u89D2\u8272\u3002";
+  return [
+    "[\u7CFB\u7EDF\u540E\u53F0\u91C7\u96C6\u9644\u6CE8 \xB7 \u7EDD\u4E0D\u6539\u53D8\u6B63\u6587\u6587\u98CE\u3001\u5B57\u6570\u4E0E\u53D9\u4E8B\u89C6\u89D2]",
+    "\u5728\u6574\u6761\u6B63\u6587\u5B8C\u5168\u5199\u5B8C\u540E\u7684\u6700\u672B\u5C3E\uFF08\u82E5\u4F60\u4F7F\u7528\u7ED3\u6784\u5316\u5DE5\u5177\u5982 mie_reply / reply_output \u8F93\u51FA\u6B63\u6587\uFF0C\u5219\u9644\u5728\u6700\u540E\u4E00\u4E2A\u8F93\u51FA\u5B57\u6BB5\u6216 story_scene \u672B\u5C3E\uFF09\uFF0C\u8FFD\u52A0\u4E00\u4E2A\u9690\u85CF XML \u5757\uFF0C\u4E25\u683C\u91C7\u7528\u4EE5\u4E0B JSON \u7ED3\u6784\uFF1A",
+    "<ce_inner_voice>",
+    '{"voices":[{"name":"\u89D2\u8272\u540D","inner_voice":"\u7528\u8BE5\u89D2\u8272\u672C\u4EBA\u7684\u7B2C\u4E00\u4EBA\u79F0\u53E3\u543B\uFF0C\u51991\uFF5E2\u53E5\u6B64\u523B\u85CF\u5728\u5FC3\u5E95\u6CA1\u8BF4\u51FA\u53E3\u7684\u771F\u5B9E\u5FC3\u91CC\u8BDD","wants":"\u53EF\u9009\xB7\u4E00\u53E5\u7B80\u77ED\u5F53\u4E0B\u60F3\u6CD5/\u76EE\u6807","move":"\u53EF\u9009\xB7\u4E00\u53E5\u7B80\u77ED\u6253\u7B97"}]}',
+    "</ce_inner_voice>",
+    "\u89C4\u5219\uFF1A",
+    `- \u53EA\u5199\u672C\u8F6E\u5728\u573A\u6216\u5B9E\u9645\u53C2\u4E0E\u4E92\u52A8\u7684\u5177\u540D\u975E\u73A9\u5BB6\u89D2\u8272\uFF0C\u6700\u591A ${MAX_STORY_INNER_VOICES} \u4F4D\uFF1B\u82E5\u672C\u8F6E\u65E0\u5177\u540D\u975E\u73A9\u5BB6\u89D2\u8272\u53EF\u7701\u7565\u6B64\u5757\u3002${targetHint}`,
+    "- \u4E25\u7981\u628A\u73A9\u5BB6\u89D2\u8272\u5199\u5165 voices\uFF0C\u4E25\u7981\u628A\u65E0\u540D\u8DEF\u4EBA\u3001\u6CDB\u6307\u6742\u5175\u6216\u533F\u540D\u9ED1\u5F71\u5199\u5165 voices\u3002",
+    "- inner_voice \u5FC5\u987B\u7528\u8BE5\u89D2\u8272\u672C\u4EBA\u7684\u7B2C\u4E00\u4EBA\u79F0\u771F\u5B9E\u53E3\u543B\u4E0E\u5F53\u4E0B\u60C5\u7EEA\uFF081\uFF5E2 \u53E5\uFF09\uFF0C\u4E0D\u8981\u5199\u6210\u7B2C\u4E09\u4EBA\u79F0\u516C\u6587\u603B\u7ED3\u6216\u6218\u62A5\u3002",
+    "- <ce_inner_voice>...</ce_inner_voice> \u4EC5\u4F9B\u7CFB\u7EDF\u540E\u53F0\u91C7\u96C6\u540E\u81EA\u52A8\u9690\u85CF\uFF0C\u7EDD\u4E0D\u8981\u5728\u6B63\u6587\u4E2D\u63D0\u53CA\u6216\u89E3\u91CA\u8BE5\u6807\u7B7E\u3002"
+  ].join("\n");
+}
+function tryJsonParse(raw2) {
+  const text2 = raw2.trim();
+  if (!text2) return void 0;
+  try {
+    return JSON.parse(text2);
+  } catch {
+    try {
+      return JSON.parse(text2.replace(/,\s*([}\]])/g, "$1"));
+    } catch {
+      return void 0;
+    }
+  }
+}
+function parseVoiceBlockPayload(rawInner) {
+  let body2 = String(rawInner || "").replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "").trim();
+  if (!body2) return [];
+  const fence = /^```(?:json|jsonc|txt)?\s*([\s\S]*?)\s*```$/i.exec(body2);
+  if (fence) body2 = fence[1].trim();
+  let parsed = tryJsonParse(body2);
+  if (parsed === void 0) {
+    const objStart = body2.indexOf("{");
+    const objEnd = body2.lastIndexOf("}");
+    const arrStart = body2.indexOf("[");
+    const arrEnd = body2.lastIndexOf("]");
+    if (objStart >= 0 && objEnd > objStart && (arrStart < 0 || objStart < arrStart)) {
+      parsed = tryJsonParse(body2.slice(objStart, objEnd + 1));
+    } else if (arrStart >= 0 && arrEnd > arrStart) {
+      parsed = tryJsonParse(body2.slice(arrStart, arrEnd + 1));
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return [];
+  let items3 = [];
+  if (Array.isArray(parsed)) {
+    items3 = parsed;
+  } else {
+    const rec = parsed;
+    if (Array.isArray(rec.voices)) items3 = rec.voices;
+    else if (Array.isArray(rec.minds)) items3 = rec.minds;
+    else if (typeof rec.name === "string" || typeof rec.character === "string" || typeof rec.who === "string") {
+      items3 = [rec];
+    }
+  }
+  const out = [];
+  for (const item3 of items3) {
+    if (!item3 || typeof item3 !== "object" || Array.isArray(item3)) continue;
+    const rec = item3;
+    const name4 = cleanField(rec.name ?? rec.character ?? rec.who ?? rec.id, 120);
+    if (!name4) continue;
+    const innerVoice = cleanField(rec.inner_voice ?? rec.innerVoice ?? rec.voice ?? rec.thought, MAX_FIELD_LEN);
+    const wants = cleanField(rec.wants ?? rec.want, MAX_FIELD_LEN);
+    const move = cleanField(rec.move ?? rec.plan, MAX_FIELD_LEN);
+    if (!innerVoice && !wants && !move) continue;
+    out.push({ name: name4, innerVoice, wants, move });
+  }
+  return out;
+}
+function spliceRanges(source, ranges2) {
+  if (!ranges2.length) return source;
+  const sorted = [...ranges2].sort((a, b) => a.start - b.start);
+  const merged = [];
+  for (const r of sorted) {
+    const prev = merged[merged.length - 1];
+    if (prev && r.start <= prev.end) {
+      prev.end = Math.max(prev.end, r.end);
+    } else {
+      merged.push({ ...r });
+    }
+  }
+  let result = "";
+  let cursor = 0;
+  for (const r of merged) {
+    let start2 = r.start;
+    let end = r.end;
+    let lineStart = start2;
+    while (lineStart > cursor && (source[lineStart - 1] === " " || source[lineStart - 1] === "	")) {
+      lineStart--;
+    }
+    const atLineStart = lineStart === 0 || source[lineStart - 1] === "\n" || source[lineStart - 1] === "\r";
+    let lineEnd = end;
+    while (lineEnd < source.length && (source[lineEnd] === " " || source[lineEnd] === "	")) {
+      lineEnd++;
+    }
+    const hasTrailingCrlf = source[lineEnd] === "\r" && source[lineEnd + 1] === "\n";
+    const hasTrailingLf = source[lineEnd] === "\n";
+    const atLineEnd = lineEnd === source.length || hasTrailingCrlf || hasTrailingLf;
+    if (atLineStart && atLineEnd) {
+      start2 = lineStart;
+      if (hasTrailingCrlf) end = lineEnd + 2;
+      else if (hasTrailingLf) end = lineEnd + 1;
+      else end = lineEnd;
+    }
+    result += source.slice(cursor, start2);
+    cursor = end;
+  }
+  result += source.slice(cursor);
+  const startedAtTop = merged[0].start === 0 || /^[\s\r\n]*$/.test(source.slice(0, merged[0].start));
+  const touchedEnd = merged[merged.length - 1].end === source.length || /^[\s\r\n]*$/.test(source.slice(merged[merged.length - 1].end));
+  result = result.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n");
+  if (startedAtTop) result = result.replace(/^\n+/, "");
+  if (touchedEnd) result = result.replace(/\s+$/, "");
+  return result;
+}
+function extractStoryInnerVoices(rawText) {
+  if (!rawText || !/<ce_inner_voice\b/i.test(rawText)) {
+    return { cleanedText: rawText, entries: [], foundTag: false };
+  }
+  const ranges2 = [];
+  const rawPayloads = [];
+  FENCED_INNER_VOICE_RE.lastIndex = 0;
+  let m;
+  while ((m = FENCED_INNER_VOICE_RE.exec(rawText)) !== null) {
+    ranges2.push({ start: m.index, end: m.index + m[0].length });
+    rawPayloads.push(m[1]);
+  }
+  INNER_VOICE_TAG_RE.lastIndex = 0;
+  while ((m = INNER_VOICE_TAG_RE.exec(rawText)) !== null) {
+    const start2 = m.index;
+    const end = start2 + m[0].length;
+    const alreadyCovered = ranges2.some((r) => start2 >= r.start && end <= r.end);
+    if (!alreadyCovered) {
+      ranges2.push({ start: start2, end });
+      rawPayloads.push(m[1]);
+    }
+  }
+  let cleaned = spliceRanges(rawText, ranges2);
+  const unclosed = UNCLOSED_TRAILING_TAG_RE.exec(cleaned);
+  let foundTag = ranges2.length > 0;
+  if (unclosed) {
+    foundTag = true;
+    const tail = unclosed[0];
+    if (!/<\/[a-z_][\w-]*\s*>/i.test(tail.slice(tail.indexOf(">") + 1))) {
+      cleaned = cleaned.slice(0, unclosed.index).replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
+    }
+  }
+  if (!cleaned.trim()) {
+    return { cleanedText: rawText, entries: [], foundTag: true, keptRawForSafety: true };
+  }
+  const mergedMap = /* @__PURE__ */ new Map();
+  for (const payload2 of rawPayloads) {
+    for (const item3 of parseVoiceBlockPayload(payload2)) {
+      const key2 = item3.name.toLowerCase();
+      const prev = mergedMap.get(key2);
+      if (prev) {
+        mergedMap.set(key2, {
+          name: prev.name,
+          innerVoice: item3.innerVoice || prev.innerVoice,
+          wants: item3.wants || prev.wants,
+          move: item3.move || prev.move
+        });
+      } else if (mergedMap.size < MAX_STORY_INNER_VOICES) {
+        mergedMap.set(key2, item3);
+      }
+    }
+  }
+  return {
+    cleanedText: cleaned,
+    entries: [...mergedMap.values()],
+    foundTag
+  };
+}
+
 // src/core/runtime/world-baseline.ts
 var MAX_BASELINE_TITLE_LEN = 80;
 var MAX_BASELINE_ENTRIES = 4e3;
@@ -90712,6 +90920,139 @@ function resolvePlannedMindId(rawId, plannedIds, index) {
   }
   return nameMatches.length === 1 ? nameMatches[0] : null;
 }
+function resolveStoryInnerVoicesToMindPlans(entries, index, opts = {}) {
+  const out = /* @__PURE__ */ new Map();
+  if (!entries.length) return out;
+  const normId2 = (raw2) => {
+    try {
+      return playerIdentityId(index, canonicalEntityId(index, raw2));
+    } catch {
+      return raw2;
+    }
+  };
+  const playerIds2 = /* @__PURE__ */ new Set();
+  const addPlayer = (raw2) => {
+    if (!raw2) return;
+    playerIds2.add(raw2);
+    const canon = canonicalEntityId(index, raw2);
+    if (canon) playerIds2.add(canon);
+    const mapped = normId2(raw2);
+    if (mapped) playerIds2.add(mapped);
+    for (const b of index.bodyClusterOf(mapped || canon || raw2)) playerIds2.add(b);
+  };
+  addPlayer(opts.playerId);
+  addPlayer(index.playerId);
+  addPlayer(playerIdentitySource(index));
+  const activeSet = /* @__PURE__ */ new Set();
+  for (const raw2 of [...opts.presentIds || [], ...opts.indirectIds || []]) {
+    if (!raw2) continue;
+    const cid = normId2(raw2);
+    if (cid) activeSet.add(cid);
+  }
+  const sceneSet = /* @__PURE__ */ new Set();
+  for (const raw2 of opts.sceneIds || []) {
+    if (!raw2) continue;
+    const cid = normId2(raw2);
+    if (cid) sceneSet.add(cid);
+  }
+  const allPersonIds = /* @__PURE__ */ new Set();
+  for (const e of index.pack.entities.values()) {
+    if (e.kind === "person") allPersonIds.add(normId2(e.id));
+  }
+  for (const e of index.state.runtimeEntities.values()) {
+    if (e.kind === "person") allPersonIds.add(normId2(e.id));
+  }
+  for (const id2 of activeSet) if (index.entityExists(id2) && index.entityKind(id2) === "person") allPersonIds.add(id2);
+  for (const id2 of sceneSet) if (index.entityExists(id2) && index.entityKind(id2) === "person") allPersonIds.add(id2);
+  const labelsByPerson = /* @__PURE__ */ new Map();
+  for (const pid of allPersonIds) {
+    const names5 = /* @__PURE__ */ new Set();
+    const addLabel = (s) => {
+      if (typeof s !== "string") return;
+      const t2 = s.trim().toLowerCase();
+      if (t2) names5.add(t2);
+      const stripped = stripTrailingBracketModifiers(s).toLowerCase();
+      if (stripped) names5.add(stripped);
+    };
+    addLabel(pid);
+    addLabel(index.entityName(pid));
+    for (const cm of index.mindClusterOf(pid)) {
+      addLabel(cm);
+      addLabel(index.entityName(cm));
+      const pe = index.pack.entities.get(cm);
+      if (pe) {
+        addLabel(pe.name);
+        for (const a of pe.aliases || []) addLabel(a);
+      }
+      const re = index.state.runtimeEntities.get(cm);
+      if (re) {
+        addLabel(re.name);
+        for (const a of re.aliases || []) addLabel(a);
+      }
+    }
+    labelsByPerson.set(pid, names5);
+  }
+  const pickBest = (candidates3) => {
+    const uniqCands = uniq(candidates3.map(normId2)).filter((id2) => index.entityExists(id2) && index.entityKind(id2) === "person");
+    if (!uniqCands.length) return null;
+    if (uniqCands.length === 1) return uniqCands[0];
+    const inActive = uniqCands.filter((id2) => activeSet.has(id2));
+    if (inActive.length === 1) return inActive[0];
+    const inScene = uniqCands.filter((id2) => sceneSet.has(id2));
+    if (inScene.length === 1) return inScene[0];
+    return null;
+  };
+  const resolveOne = (rawName) => {
+    const trimmed = String(rawName || "").trim();
+    if (!trimmed) return null;
+    const bracketId = /\[([^\]]+)\]\s*$/.exec(trimmed)?.[1]?.trim();
+    for (const cand of [bracketId, trimmed]) {
+      if (cand && index.entityExists(cand) && index.entityKind(cand) === "person") {
+        return normId2(cand);
+      }
+    }
+    const cleanText = trimmed.replace(/\s*\[[^\]]+\]\s*$/, "").trim();
+    const needles = uniq([
+      cleanText.toLowerCase(),
+      stripTrailingBracketModifiers(cleanText).toLowerCase()
+    ].filter(Boolean));
+    const exactMatches = [];
+    for (const [pid, labelSet] of labelsByPerson.entries()) {
+      if (needles.some((n) => labelSet.has(n))) exactMatches.push(pid);
+    }
+    const pickedExact = pickBest(exactMatches);
+    if (pickedExact) return pickedExact;
+    for (const q of uniq([cleanText, stripTrailingBracketModifiers(cleanText)].filter(Boolean))) {
+      const whoHits = index.whoIs(q).filter((id2) => index.entityExists(id2) && index.entityKind(id2) === "person");
+      const pickedWho = pickBest(whoHits);
+      if (pickedWho) return pickedWho;
+    }
+    return null;
+  };
+  const seenClusters = /* @__PURE__ */ new Set();
+  for (const entry2 of entries) {
+    if (out.size >= MIND_PLAN_MAX) break;
+    const cid = resolveOne(entry2.name);
+    if (!cid || playerIds2.has(cid)) continue;
+    const hasAuthoredMind = !!READ_PEOPLE(index, cid).mind;
+    if (!hasAuthoredMind && isGenericOrAnonymousPerson(index, cid)) continue;
+    const cKey = mindClusterKey(index, cid);
+    if (seenClusters.has(cKey)) continue;
+    seenClusters.add(cKey);
+    const note2 = {
+      entityId: cid,
+      ...entry2.innerVoice ? { innerVoice: entry2.innerVoice } : {},
+      wants: entry2.wants || "",
+      move: entry2.move || "",
+      hiddenThoughts: [],
+      shownCues: []
+    };
+    if (note2.innerVoice || note2.wants || note2.move) {
+      out.set(cid, note2);
+    }
+  }
+  return out;
+}
 function cleanGearString(raw2, maxLen = 360) {
   return String(raw2 ?? "").replace(/\s+/g, " ").trim().slice(0, maxLen);
 }
@@ -90933,6 +91274,7 @@ var DEFAULT_SETTINGS = {
   playerVoice: { ...DEFAULT_PLAYER_VOICE },
   secretsReadable: true,
   mindPlans: true,
+  mindSource: DEFAULT_MIND_SOURCE,
   oocKeyword: "OOC",
   combatMaxDepth: 3,
   combatFullDepth: 2,
@@ -94759,7 +95101,24 @@ ${coldLine}`;
           }
         }
         packed("ok", "\u57FA\u7840\u8BB0\u5FC6\u5305 " + packet.text.length + " \u5B57\u7B26 \xB7 \u68C0\u7D22\u3001\u8D44\u4EA7\u53CA\u539F\u4F5C\u8865\u5145 " + recallNote.length + " \u5B57\u7B26");
-        if (fresh2 && !leapTo && !continuing && !ruling && this.settings.mindPlans !== false) {
+        const mindEnabled = this.settings.mindPlans !== false;
+        const mindSource = normalizeMindSource(this.settings.mindSource);
+        const storyMindActive = fresh2 && !leapTo && !continuing && mindEnabled && mindSource === "story";
+        let innerVoiceNote = "";
+        if (storyMindActive) {
+          this.pendingTurnMindPlans = null;
+          const userText = userEntry ? this.ooc(userEntry.text).story : "";
+          const involved = uniq([...userInterp?.sceneEntities || [], ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates[0])]);
+          const named2 = /* @__PURE__ */ new Set([...rIndex.scanEntities(userText).map((m) => m.id), ...involved]);
+          const mindPresentIds = new Set(
+            [
+              ...prevGmInterp?.present || [],
+              ...(prevGmInterp?.indirectPresent || []).map((x) => x.id)
+            ].map((id2) => playerIdentityId(rIndex, canonicalEntityId(rIndex, id2))).filter(Boolean)
+          );
+          const targets = selectMindPlanTargets(rIndex, retrieval, named2, mindPresentIds.size ? mindPresentIds : void 0).map((p) => ({ name: rIndex.entityName(p.id) })).filter((t2) => !!t2.name);
+          innerVoiceNote = buildStoryInnerVoiceInstruction(targets);
+        } else if (fresh2 && !leapTo && !continuing && !ruling && mindEnabled && mindSource === "separate") {
           const involved = uniq([...userInterp?.sceneEntities || [], ...userRefs.filter((r) => r.candidates?.length === 1).map((r) => r.candidates[0])]);
           const plan4 = this.host.historyPlan?.(operationId);
           const isolateTemporal = Boolean(rIndex.state.temporal || packetArgs.travelerMemory || packetArgs.absenceFog);
@@ -94790,14 +95149,23 @@ ${coldLine}`;
         log.stage = "draft";
         this.setStatus("generating", "Generating (private draft)\u2026");
         trace.prompts.push({ kind: "engine_context", text: engineContext });
-        const firstDraft = () => this.timeStep("draft", this.withTimeout(this.host.model.generateDraft({ engineContext, requiredEvidence: recallNote, loreNames, lengthNote: continuing ? "" : this.lengthNote(!!leapTo), instruction: continuing ? applyPrompt(this.host.promptPolicy?.(), "repair", CONTINUE_INSTRUCTION) : "", excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
+        let extractedStoryVoices = [];
+        const stripStoryVoices = (raw2) => {
+          if (!raw2) return raw2;
+          const res = extractStoryInnerVoices(raw2);
+          if (res.entries.length) extractedStoryVoices = res.entries;
+          return res.cleanedText;
+        };
+        const firstDraft = () => this.timeStep("draft", this.withTimeout(this.host.model.generateDraft({ engineContext, requiredEvidence: recallNote, loreNames, lengthNote: continuing ? "" : this.lengthNote(!!leapTo), ...innerVoiceNote ? { innerVoiceNote } : {}, instruction: continuing ? applyPrompt(this.host.promptPolicy?.(), "repair", CONTINUE_INSTRUCTION) : "", excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
         let draft = await firstDraft();
         this.checkFences(fences, excludeLast);
+        if (storyMindActive) draft = stripStoryVoices(draft);
         if (!continuing && !draft.trim()) {
           const info2 = this.host.model.lastDraftInfo?.() || null;
           this.rejects.push(`draft: empty reply resent once${info2 ? ` (finish ${info2.finish ?? "?"}, ${info2.outputTokens ?? "?"} output tokens, ${info2.reasoningTokens ?? 0} reasoning)` : ""}`);
           draft = await firstDraft();
           this.checkFences(fences, excludeLast);
+          if (storyMindActive) draft = stripStoryVoices(draft);
         }
         let candidate2 = continuing ? joinContinuation(continuedEntry.text, draft) : draft;
         if (!continuing && !draft.trim()) {
@@ -94954,10 +95322,11 @@ Why the drafts were rejected: ${violations.slice(0, 4).join(" | ")}`;
           const repairCtx = this.gmContext(packet.text, userEntry?.text, !!leapTo) + recallNote;
           trace.prompts.push({ kind: hardStuck ? "repair_hard_last_resort" : `repair_${attempt + 1}`, text: repairCtx });
           const repairInstruction = applyPrompt(this.host.promptPolicy?.(), "repair", hardStuck ? HARD_LAST_RESORT_INSTRUCTION(violations.slice(0, 8), hardReqs, facts.slice(0, 6e3), route) : REPAIR_INSTRUCTION(violations.slice(0, 8), facts.slice(0, 6e3)));
-          draft = await this.timeStep("repair", this.withTimeout(this.host.model.generateDraft({ engineContext: repairCtx, requiredEvidence: recallNote, loreNames: uniq([...loreNames, ...this.loreNames(index, retrieval, plan3)]).slice(0, 16), lengthNote: continuing ? "" : this.lengthNote(!!leapTo), instruction: (continuing ? CONTINUE_INSTRUCTION + "\n" : "") + repairInstruction + (continuing ? `
+          draft = await this.timeStep("repair", this.withTimeout(this.host.model.generateDraft({ engineContext: repairCtx, requiredEvidence: recallNote, loreNames: uniq([...loreNames, ...this.loreNames(index, retrieval, plan3)]).slice(0, 16), lengthNote: continuing ? "" : this.lengthNote(!!leapTo), ...innerVoiceNote ? { innerVoiceNote } : {}, instruction: (continuing ? CONTINUE_INSTRUCTION + "\n" : "") + repairInstruction + (continuing ? `
 Existing part of the reply (keep it unchanged; output only the continuation):
 ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.signal }), this.settings.draftTimeoutMs, abort.signal, this.draftTimeoutMessage()));
           this.checkFences(fences, excludeLast);
+          if (storyMindActive) draft = stripStoryVoices(draft);
           candidate2 = continuing ? joinContinuation(continuedEntry.text, draft) : draft;
         }
         if (!accepted) {
@@ -95005,6 +95374,15 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
           recordPanelRelations(rIndex, interp, prof.profile.playerId, this.host.panelRelations(candidate2, true));
         }
         const gearIndex = this.readIndex(pack2, this.overlay(rIndex.state, interp.records));
+        if (storyMindActive) {
+          const resolvedStoryPlans = extractedStoryVoices.length ? resolveStoryInnerVoicesToMindPlans(extractedStoryVoices, gearIndex, {
+            playerId: prof?.profile.playerId || gearIndex.playerId || null,
+            presentIds: interp.present,
+            indirectIds: (interp.indirectPresent || []).map((x) => x.id),
+            sceneIds: interp.sceneEntities
+          }) : null;
+          this.pendingTurnMindPlans = resolvedStoryPlans && resolvedStoryPlans.size ? resolvedStoryPlans : null;
+        }
         const gearRec = await this.extractGearUpdates({
           index: gearIndex,
           interp,
@@ -105473,6 +105851,7 @@ var NS = "canonEngine";
 var EXT_PROMPT_KEY = "canon_engine_context";
 var EXT_LENGTH_KEY = "canon_engine_length";
 var EXT_INSTRUCTION_KEY = "canon_engine_instruction";
+var EXT_INNER_VOICE_KEY = "canon_engine_inner_voice";
 var EXT_LORE_KEY = "canon_engine_lore";
 var stModule = null;
 async function loadStModule() {
@@ -106563,6 +106942,7 @@ var StModel = class {
       c.setExtensionPrompt(EXT_PROMPT_KEY, req.engineContext, mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
       c.setExtensionPrompt(EXT_LENGTH_KEY, req.lengthNote || "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
       c.setExtensionPrompt(EXT_INSTRUCTION_KEY, req.instruction || "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
+      c.setExtensionPrompt(EXT_INNER_VOICE_KEY, req.innerVoiceNote || "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
       const lore = (req.loreNames || []).length ? `[Canon Engine: relevant to this turn: ${req.loreNames.join(", ")}]` : "";
       c.setExtensionPrompt(EXT_LORE_KEY, lore, mod.extension_prompt_types.IN_CHAT, 1, true, mod.extension_prompt_roles.SYSTEM);
       const livingMode = normalizeLivingMode(this.livingMode());
@@ -106671,6 +107051,7 @@ ${unpackedReasoning}`;
         c.setExtensionPrompt(EXT_PROMPT_KEY, "", mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_LENGTH_KEY, "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_INSTRUCTION_KEY, "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
+        c.setExtensionPrompt(EXT_INNER_VOICE_KEY, "", mod.extension_prompt_types.IN_CHAT, 0, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_LORE_KEY, "", mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
         c.setExtensionPrompt(EXT_LIVING_KEY, "", mod.extension_prompt_types.IN_CHAT, 1, false, mod.extension_prompt_roles.SYSTEM);
         if (gen.draft?.token === token) {
@@ -107494,6 +107875,7 @@ function accountSettings(es) {
     if (saved.taskPrePrompt == null) delete saved.taskPrePrompt;
     else saved.taskPrePrompt = normalizeTaskPrePrompt(saved.taskPrePrompt);
   }
+  saved.mindSource = normalizeMindSource(saved.mindSource);
   saved.livingMode = normalizeLivingMode(saved.livingMode);
   saved.autoHideKeepFloors = normalizeAutoHideKeepFloors(saved.autoHideKeepFloors);
   return saved;
@@ -157395,7 +157777,7 @@ function renderSettingsBodyHtml() {
     "",
     `<select class="text_pole" data-set="hardAnchorPolicy" aria-label="${esc30(defAnchorLabel)}">${anchorPolicyOptionsHtml(defAnchorPolicy)}</select>`,
     esc30(anchorPolicyDesc(defAnchorPolicy))
-  ) + livingModeFieldHtml(defLivingMode, settingsEn, false) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindField() : "") + check2("gearSyncEnabled", s.gearSyncEnabled !== false, t("gearSyncEnabled"), "gearSyncEnabledTip") + (s.gearSyncEnabled !== false ? gearField() : "") + check2("taskToolSubmit", s.taskToolSubmit !== false, t("taskToolSubmit"), "taskToolSubmitTip") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(
+  ) + livingModeFieldHtml(defLivingMode, settingsEn, false) + check2("factionBriefContext", s.factionBriefContext !== false, esc30(t("settings.factionBriefContext")), "settings.factionBriefContextHint") + check2("mindPlans", s.mindPlans !== false, t("mindPlans"), "mindPlansTip") + (s.mindPlans !== false ? mindSourceField(s) + mindField() : "") + check2("gearSyncEnabled", s.gearSyncEnabled !== false, t("gearSyncEnabled"), "gearSyncEnabledTip") + (s.gearSyncEnabled !== false ? gearField() : "") + check2("taskToolSubmit", s.taskToolSubmit !== false, t("taskToolSubmit"), "taskToolSubmitTip") + field2(t("replyLength"), "replyLengthTip", `<input type="text" class="text_pole" data-set="replyLength" value="${esc30(String(s.replyLength || ""))}" placeholder="${esc30(t("replyLengthPlaceholder"))}">`, t("replyLengthShort")) + field2(
     settingsEn ? "Recent original floors kept visible after auto-hide" : "\u81EA\u52A8\u9690\u85CF\u65E7\u697C\u540E\u4FDD\u7559\u7684\u6700\u8FD1\u539F\u6587\u697C\u5C42\u6570",
     "",
     `<input type="number" class="text_pole canon-small" data-set="autoHideKeepFloors" min="0" step="1" value="${normalizeAutoHideKeepFloors(s.autoHideKeepFloors)}" aria-label="${settingsEn ? "Recent original floors kept visible after auto-hide" : "\u81EA\u52A8\u9690\u85CF\u65E7\u697C\u540E\u4FDD\u7559\u7684\u6700\u8FD1\u539F\u6587\u697C\u5C42\u6570"}">`,
@@ -157638,6 +158020,20 @@ function profileField(current) {
     <select class="text_pole" data-set="taskProfileId">${opts}</select>${hint}</div>
     ${profileUsed ? field2(t("taskExtraBody"), "taskExtraBodyTip", `<textarea class="text_pole canon-extra" rows="1" data-set="taskExtraBody" placeholder="venice_parameters: {disable_thinking: true}">${esc30(extra)}</textarea>`, t("taskExtraBodyShort")) : ""}
     ${current ? backupField(profiles, current) : ""}`;
+}
+function mindSourceField(s) {
+  const mode = normalizeMindSource(s.mindSource);
+  const opts = [
+    `<option value="separate" ${mode === "separate" ? "selected" : ""}>${esc30(t("mindSourceSeparate"))}</option>`,
+    `<option value="story" ${mode === "story" ? "selected" : ""}>${esc30(t("mindSourceStory"))}</option>`
+  ];
+  const shortHint = mode === "story" ? t("mindSourceStoryShort") : t("mindSourceSeparateShort");
+  return field2(
+    t("mindSource"),
+    "mindSourceTip",
+    `<select class="text_pole" data-set="mindSource" aria-label="${esc30(t("mindSource"))}">${opts.join("")}</select>`,
+    shortHint
+  );
 }
 function mindField() {
   const cur = String(getSettings().mindProfileId || "");
@@ -157934,7 +158330,7 @@ async function onSettingsChange(ev) {
     refreshUi();
     return;
   }
-  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : key2 === "livingMode" ? normalizeLivingMode(tgt.value) : key2 === "autoHideKeepFloors" ? normalizeAutoHideKeepFloors(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
+  s[key2] = key2 === "narrativePacing" ? normalizePacing(tgt.value) : key2 === "livingWorldMode" ? normalizeLivingWorldMode(tgt.value) : key2 === "hardAnchorPolicy" ? normalizeHardAnchorPolicy2(tgt.value) : key2 === "mindSource" ? normalizeMindSource(tgt.value) : key2 === "livingMode" ? normalizeLivingMode(tgt.value) : key2 === "autoHideKeepFloors" ? normalizeAutoHideKeepFloors(tgt.value) : tgt.type === "checkbox" ? tgt.checked : tgt.tagName === "SELECT" || tgt.tagName === "TEXTAREA" || tgt.type === "text" ? tgt.value : Number(tgt.value);
   if (key2 === "autoHideKeepFloors") tgt.value = String(s.autoHideKeepFloors);
   if (key2 === "livingMode" && s.livingMode !== "natural") void clearLivingPrompt();
   if (key2 === "uiLang") setLang(tgt.value === "en" ? "en" : "zh");

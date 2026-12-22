@@ -14,7 +14,7 @@ import {createGuide,chatSize,guideKey} from './guide';
 import {mappedClock,mappingKey,readCard,guardCardText} from './card-map';
 // Small persistent UI: status pill near the composer, settings drawer, binding wizard,
 // on-demand inspector (spoilers behind a toggle), per-variant banners and conflict markers.
-import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, currentBackfillProgress, subscribeBackfillProgress, type AnchorOverrideMode, type BackfillProgress, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
+import { VOICE_KINDS, playerVoice, labelForError, formatUsd, interpretationsFor, baseKey, parseTickLabel, parseDateLabel, parseOriginLabel, formatTick, parseLeapTime, formatLeapTag, temporalStateSignature, DEFAULT_NARRATIVE_PACING, NARRATIVE_PACINGS, normalizePacing, DEFAULT_LIVING_WORLD_MODE, LIVING_WORLD_MODES, normalizeLivingWorldMode, normalizeMindSource, promoteTopLayer, demoteTopLayer, t, setLang, getLang, COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH, GraphPanel, packGraph, currentGraph, createInspector, validatePackText, buildWorldbookBaseline, detectMultiWorldCardHint, sanitizeWorldbookBaseline, currentBackfillProgress, subscribeBackfillProgress, type AnchorOverrideMode, type BackfillProgress, type CanonEngine, type CausalBackfillPreview, type ConvergenceConfig, type EngineSettings, type HardAnchorPolicy, type LeapMode, type LivingWorldMode, type LoadedPack, type NarrativePacing, type NextDockResult, type Spacetime3DMountApi, type TemporalSummaryView, type WorldbookBaseline, timelineData } from '../../core';
 import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
 import { ctx, NS, gen, isGenuineSystem, clearLivingPrompt } from './st';
@@ -2662,7 +2662,7 @@ export function renderSettingsBodyHtml(): string {
     ) +
     livingModeFieldHtml(defLivingMode, settingsEn, false) +
     check('factionBriefContext', s.factionBriefContext !== false, esc(t('settings.factionBriefContext')), 'settings.factionBriefContextHint') +
-    check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindField() : '') +
+    check('mindPlans', (s as any).mindPlans !== false, t('mindPlans'), 'mindPlansTip') + ((s as any).mindPlans !== false ? mindSourceField(s) + mindField() : '') +
     check('gearSyncEnabled', s.gearSyncEnabled !== false, t('gearSyncEnabled'), 'gearSyncEnabledTip') + (s.gearSyncEnabled !== false ? gearField() : '') +
     check('taskToolSubmit', s.taskToolSubmit !== false, t('taskToolSubmit'), 'taskToolSubmitTip') +
     field(t('replyLength'), 'replyLengthTip', `<input type="text" class="text_pole" data-set="replyLength" value="${esc(String(s.replyLength || ''))}" placeholder="${esc(t('replyLengthPlaceholder'))}">`, t('replyLengthShort')) +
@@ -2954,6 +2954,22 @@ function profileField(current: string): string {
     ${current ? backupField(profiles, current) : ''}`;
 }
 
+/** Generation mode for inner voices & character plans ('separate' helper API vs 'story' hidden tag). */
+function mindSourceField(s: StSettings): string {
+  const mode = normalizeMindSource((s as any).mindSource);
+  const opts = [
+    `<option value="separate" ${mode === 'separate' ? 'selected' : ''}>${esc(t('mindSourceSeparate'))}</option>`,
+    `<option value="story" ${mode === 'story' ? 'selected' : ''}>${esc(t('mindSourceStory'))}</option>`,
+  ];
+  const shortHint = mode === 'story' ? t('mindSourceStoryShort') : t('mindSourceSeparateShort');
+  return field(
+    t('mindSource'),
+    'mindSourceTip',
+    `<select class="text_pole" data-set="mindSource" aria-label="${esc(t('mindSource'))}">${opts.join('')}</select>`,
+    shortHint,
+  );
+}
+
 /** Connection for 角色盘算 ('' = the analysis connection). */
 function mindField(): string {
   const cur = String((getSettings() as any).mindProfileId || '');
@@ -3186,11 +3202,13 @@ async function onSettingsChange(ev: Event) {
       ? normalizeLivingWorldMode(tgt.value)
       : key === 'hardAnchorPolicy'
         ? normalizeHardAnchorPolicy(tgt.value)
-        : key === 'livingMode'
-          ? normalizeLivingMode(tgt.value)
-          : key === 'autoHideKeepFloors'
-            ? normalizeAutoHideKeepFloors(tgt.value)
-            : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
+        : key === 'mindSource'
+          ? normalizeMindSource(tgt.value)
+          : key === 'livingMode'
+            ? normalizeLivingMode(tgt.value)
+            : key === 'autoHideKeepFloors'
+              ? normalizeAutoHideKeepFloors(tgt.value)
+              : tgt.type === 'checkbox' ? tgt.checked : tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.type === 'text' ? tgt.value : Number(tgt.value);
   if (key === 'autoHideKeepFloors') tgt.value = String(s.autoHideKeepFloors);
   if (key === 'livingMode' && s.livingMode !== 'natural') void clearLivingPrompt();
   if (key === 'uiLang') setLang(tgt.value === 'en' ? 'en' : 'zh');
