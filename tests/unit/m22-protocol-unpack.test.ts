@@ -772,4 +772,98 @@ describe('m22 protocol-unpack: unpackJsonTaskReply', () => {
       choices: [{ message: { tool_calls: [{ id: 'c7', type: 'function', function: { name: 'emit', arguments: '[{"id":1}]' } }] } }],
     })).toBe('[{"id":1}]');
   });
+
+  it('deduplicates cross-protocol views inside host compat superset payloads (Gemini/Responses/Claude + choices) and supports vanilla ST responseContent.parts', () => {
+    const story = '<miemie_output>\n<story_scene>霜星在简易床边坐下。</story_scene>\n</miemie_output>';
+
+    // 1. Luker Gemini non-streaming compat superset: choices[0].message.tool_calls + candidates[0].content.parts[].functionCall + responseContent.parts
+    const geminiCompat = {
+      candidates: [{
+        content: {
+          role: 'model',
+          parts: [{ functionCall: { name: 'submit_miemie_output', args: { content: story } }, thoughtSignature: 'sig_1' }],
+        },
+        finishReason: 'STOP',
+      }],
+      responseContent: {
+        role: 'model',
+        parts: [{ functionCall: { name: 'submit_miemie_output', args: { content: story } } }],
+      },
+      object: 'chat.completion',
+      choices: [{
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{
+            id: 'gemini_call_0',
+            type: 'function',
+            function: { name: 'submit_miemie_output', arguments: JSON.stringify({ content: story }) },
+          }],
+        },
+        finish_reason: 'tool_calls',
+      }],
+    };
+    expect(extractProtocolCalls(geminiCompat)).toHaveLength(1);
+    expect(toolCallReply(geminiCompat)).toEqual({ text: story, reasoning: '' });
+    expect(unpackDraftReply(geminiCompat, '')).toEqual({ text: story, reasoning: '', fromTool: true });
+
+    // 2. Luker OpenAI Responses compat superset: choices[0].message.tool_calls + output[].function_call
+    const responsesCompat = {
+      output: [{ type: 'function_call', call_id: 'call_r1', name: 'submit_miemie_output', arguments: JSON.stringify({ content: story }) }],
+      choices: [{
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ id: 'call_r1', type: 'function', function: { name: 'submit_miemie_output', arguments: JSON.stringify({ content: story }) } }],
+        },
+        finish_reason: 'tool_calls',
+      }],
+    };
+    expect(extractProtocolCalls(responsesCompat)).toHaveLength(1);
+    expect(unpackDraftReply(responsesCompat, '')).toEqual({ text: story, reasoning: '', fromTool: true });
+
+    // 3. Luker Claude compat superset: choices[0].message.tool_calls + content[].tool_use
+    const claudeCompat = {
+      content: [{ type: 'tool_use', id: 'tu_1', name: 'submit_miemie_output', input: { content: story } }],
+      stop_reason: 'tool_use',
+      choices: [{
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ id: 'tu_1', type: 'function', function: { name: 'submit_miemie_output', arguments: JSON.stringify({ content: story }) } }],
+        },
+        finish_reason: 'tool_calls',
+      }],
+    };
+    expect(extractProtocolCalls(claudeCompat)).toHaveLength(1);
+    expect(unpackDraftReply(claudeCompat, '')).toEqual({ text: story, reasoning: '', fromTool: true });
+
+    // 4. Vanilla SillyTavern non-streaming Gemini: choices[0].message.content="" + responseContent.parts[].functionCall (no candidates / no tool_calls)
+    const vanillaStGemini = {
+      choices: [{ message: { content: '' } }],
+      responseContent: {
+        role: 'model',
+        parts: [{ functionCall: { name: 'submit_miemie_output', args: { content: story } } }],
+      },
+    };
+    expect(extractProtocolCalls(vanillaStGemini)).toHaveLength(1);
+    expect(unpackDraftReply(vanillaStGemini, '')).toEqual({ text: story, reasoning: '', fromTool: true });
+
+    // 5. Multiple distinct calls within ONE single protocol view are still preserved
+    const multiInSameProtocol = {
+      choices: [{
+        message: {
+          content: '',
+          tool_calls: [
+            { id: 'c1', type: 'function', function: { name: 'part_a', arguments: JSON.stringify({ story_scene: '第一段' }) } },
+            { id: 'c2', type: 'function', function: { name: 'part_b', arguments: JSON.stringify({ status: '第二段' }) } },
+          ],
+        },
+      }],
+    };
+    expect(extractProtocolCalls(multiInSameProtocol)).toHaveLength(2);
+  });
 });

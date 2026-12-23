@@ -1057,29 +1057,35 @@ export function extractProtocolCalls(dataOrMessage: any): NormalizedToolCall[] {
   }
 
   // 3. OpenAI Responses output[].function_call
-  const respOutput = Array.isArray(dataOrMessage.output)
-    ? dataOrMessage.output
-    : Array.isArray(dataOrMessage.response?.output)
-      ? dataOrMessage.response.output
-      : null;
-  if (respOutput) {
-    for (const item of respOutput) {
-      if (isPlainObject(item) && item.type === 'function_call') {
-        push(item.call_id ?? item.id, item.name, item.arguments);
+  if (!out.length) {
+    const respOutput = Array.isArray(dataOrMessage.output)
+      ? dataOrMessage.output
+      : Array.isArray(dataOrMessage.response?.output)
+        ? dataOrMessage.response.output
+        : null;
+    if (respOutput) {
+      for (const item of respOutput) {
+        if (isPlainObject(item) && item.type === 'function_call') {
+          push(item.call_id ?? item.id, item.name, item.arguments);
+        }
       }
     }
   }
 
-  // 4. Google Gemini candidates[0].content.parts[].functionCall (or direct parts[])
-  const parts = Array.isArray(dataOrMessage.candidates?.[0]?.content?.parts)
-    ? dataOrMessage.candidates[0].content.parts
-    : Array.isArray(dataOrMessage.parts)
-      ? dataOrMessage.parts
-      : null;
-  if (parts) {
-    for (const part of parts) {
-      if (isPlainObject(part) && isPlainObject(part.functionCall)) {
-        push(part.functionCall.id, part.functionCall.name, part.functionCall.args);
+  // 4. Google Gemini candidates[0].content.parts[].functionCall, vanilla ST responseContent.parts[], or direct parts[]
+  if (!out.length) {
+    const parts = Array.isArray(dataOrMessage.candidates?.[0]?.content?.parts)
+      ? dataOrMessage.candidates[0].content.parts
+      : Array.isArray(dataOrMessage.responseContent?.parts)
+        ? dataOrMessage.responseContent.parts
+        : Array.isArray(dataOrMessage.parts)
+          ? dataOrMessage.parts
+          : null;
+    if (parts) {
+      for (const part of parts) {
+        if (isPlainObject(part) && isPlainObject(part.functionCall)) {
+          push(part.functionCall.id, part.functionCall.name, part.functionCall.args);
+        }
       }
     }
   }

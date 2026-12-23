@@ -107491,19 +107491,23 @@ function extractProtocolCalls(dataOrMessage) {
       push(void 0, legacyFc.name, legacyFc.arguments);
     }
   }
-  const respOutput = Array.isArray(dataOrMessage.output) ? dataOrMessage.output : Array.isArray(dataOrMessage.response?.output) ? dataOrMessage.response.output : null;
-  if (respOutput) {
-    for (const item3 of respOutput) {
-      if (isPlainObject(item3) && item3.type === "function_call") {
-        push(item3.call_id ?? item3.id, item3.name, item3.arguments);
+  if (!out.length) {
+    const respOutput = Array.isArray(dataOrMessage.output) ? dataOrMessage.output : Array.isArray(dataOrMessage.response?.output) ? dataOrMessage.response.output : null;
+    if (respOutput) {
+      for (const item3 of respOutput) {
+        if (isPlainObject(item3) && item3.type === "function_call") {
+          push(item3.call_id ?? item3.id, item3.name, item3.arguments);
+        }
       }
     }
   }
-  const parts2 = Array.isArray(dataOrMessage.candidates?.[0]?.content?.parts) ? dataOrMessage.candidates[0].content.parts : Array.isArray(dataOrMessage.parts) ? dataOrMessage.parts : null;
-  if (parts2) {
-    for (const part of parts2) {
-      if (isPlainObject(part) && isPlainObject(part.functionCall)) {
-        push(part.functionCall.id, part.functionCall.name, part.functionCall.args);
+  if (!out.length) {
+    const parts2 = Array.isArray(dataOrMessage.candidates?.[0]?.content?.parts) ? dataOrMessage.candidates[0].content.parts : Array.isArray(dataOrMessage.responseContent?.parts) ? dataOrMessage.responseContent.parts : Array.isArray(dataOrMessage.parts) ? dataOrMessage.parts : null;
+    if (parts2) {
+      for (const part of parts2) {
+        if (isPlainObject(part) && isPlainObject(part.functionCall)) {
+          push(part.functionCall.id, part.functionCall.name, part.functionCall.args);
+        }
       }
     }
   }
