@@ -58,7 +58,7 @@
 .canon-status[data-phase=disabled] .canon-dot{background:var(--ce-muted)}
 .canon-status:is([data-phase=error],[data-phase=conflict]) .canon-dot{background:var(--ce-bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--ce-bad) 20%,transparent)}
 .canon-status:is([data-phase=reconciling],[data-phase=planning],[data-phase=generating],[data-phase=validating],[data-phase=committing]) .canon-dot{background:var(--ce-accent);animation:canon-pulse 1.4s infinite}
-@keyframes canon-pulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--ce-accent) 24%,transparent)}}
+@keyframes canon-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.42;transform:scale(.86)}}
 #canon-engine-status .canon-msg{flex:1 1 6em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ce-muted)}
 #canon-engine-status .canon-msg:has([data-stage]:not(:empty)) span+span{display:none}
 #canon-engine-status [data-stage]{color:var(--ce-accent)}
@@ -18840,4 +18840,30 @@ dialog#ce-settings-panel[open] {
   background: color-mix(in srgb, var(--ce-ok) 65%, var(--ce-card));
   color: var(--ce-good);
   border-color: color-mix(in srgb, var(--ce-good) 34%, var(--ce-line));
+}
+
+/* M28.14: Mobile performance, battery & thermal relief */
+#canon-engine-status, #ce-overview {
+  contain: layout style;
+}
+@media (pointer: coarse), (max-width: 768px) {
+  .canon-modal-backdrop,
+  .canon-inspector,
+  .ci-big,
+  :is(#ce-recall,#ce-prompts,#ce-studio,#ce-atlas,#ce-bridge,#ce-guide,#ce-hub,#ce-player-identity,#ce-lore-manager,#ce-checkup,dialog.ce-confirm-dialog)::backdrop,
+  #ce-world-profiles::backdrop,
+  #ce-vector-recall::backdrop,
+  #ce-settings-panel::backdrop,
+  #ce-task-preset::backdrop,
+  #ce-nle-aligner::backdrop,
+  #ce-atlas-split::backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  #ce-overview {
+    box-shadow: 0 4px 14px var(--ce-shadow);
+  }
+  #canon-engine-status .canon-dot {
+    animation-duration: 2.4s;
+  }
 }

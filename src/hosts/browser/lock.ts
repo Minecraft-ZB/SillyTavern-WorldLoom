@@ -42,6 +42,12 @@ export class WriterLock {
       locks.request(PREFIX + this.sessionId, { ifAvailable: true }, (lock) => {
         if (epoch !== this.epoch) { answered(); return undefined; } // for a campaign left meanwhile: given back at once
         this.held = !!lock;
+        if (this.held) {
+          this.owner = true;
+          // Web Lock is atomically held by the browser until release/tab close:
+          // stop the 2s localStorage heartbeat to eliminate idle wakeups and disk writes.
+          if (this.timer) { clearInterval(this.timer); this.timer = null; }
+        }
         answered();
         return lock ? new Promise<void>((release) => { this.letGo = release; }) : undefined;
       }).catch(() => { if (epoch === this.epoch) this.held = null; answered(); });
@@ -50,12 +56,20 @@ export class WriterLock {
     return asking;
   }
 
-  private beat() {
+  private beat(fromTimer = false) {
     if (!this.sessionId) return;
-    if (this.held !== true) void this.ask();
+    if (this.held === true) {
+      this.owner = true;
+      if (this.timer) { clearInterval(this.timer); this.timer = null; }
+      return;
+    }
+    if (fromTimer && typeof document !== 'undefined' && document.hidden && this.held === false) {
+      return;
+    }
+    void this.ask();
     if (this.held === false) { this.owner = false; return; }
     const cur = this.read();
-    if (!cur || cur.id === this.instanceId || this.held === true || Date.now() - cur.ts > STALE_MS) {
+    if (!cur || cur.id === this.instanceId || Date.now() - cur.ts > STALE_MS) {
       try { localStorage.setItem(PREFIX + this.sessionId, JSON.stringify({ id: this.instanceId, ts: Date.now() })); } catch { /* storage unavailable: assume owner */ }
       this.owner = true;
     } else {
@@ -68,8 +82,10 @@ export class WriterLock {
     this.release();
     this.sessionId = sessionId;
     if (!sessionId) { this.owner = true; return; }
-    this.beat();
-    this.timer = setInterval(() => this.beat(), 2000);
+    this.beat(false);
+    if (this.held !== true) {
+      this.timer = setInterval(() => this.beat(true), 2000);
+    }
   }
 
   /** setCampaign, and the answer once it is known (the Web Lock's where there is one). */

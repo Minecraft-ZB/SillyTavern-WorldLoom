@@ -354,6 +354,27 @@ export function syncAutoHideDomOnly(): void {
   let c: any;
   try { c = ctx(); } catch { return; }
   const chat: any[] = Array.isArray(c?.chat) ? c.chat : [];
+  if (!chat.length) return;
+  if (typeof document.querySelectorAll === 'function') {
+    const nodes = document.querySelectorAll<HTMLElement>('#chat > .mes[mesid], #chat .mes[mesid]');
+    const seen = new Set<HTMLElement>();
+    for (const el of Array.from(nodes)) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      const raw = el.getAttribute?.('mesid');
+      if (raw == null || raw === '') continue;
+      const idx = Number(raw);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= chat.length) continue;
+      const m = chat[idx];
+      if (!m || isGenuineSystem(m) || !m.extra?.[NS]?.autoHidden) continue;
+      const expected = Boolean(m.is_system) ? 'true' : 'false';
+      if (el.getAttribute?.('is_system') !== expected) {
+        el.setAttribute('is_system', expected);
+      }
+    }
+    return;
+  }
+  // Minimal stub-DOM fallback when `querySelectorAll` is absent.
   for (let i = 0; i < chat.length; i++) {
     const m = chat[i];
     if (!m || isGenuineSystem(m)) continue;

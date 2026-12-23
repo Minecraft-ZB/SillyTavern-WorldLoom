@@ -73,7 +73,8 @@ export function mountSpacetime3D(
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,
   });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  const isCoarsePointer = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  renderer.setPixelRatio(Math.min(isCoarsePointer ? 1.5 : 2, window.devicePixelRatio || 1));
   renderer.setSize(width, height, false);
   renderer.domElement.className = 'st3d-gl-canvas';
   renderer.domElement.tabIndex = 0;
@@ -395,17 +396,15 @@ export function mountSpacetime3D(
       objects.applyVisualState(state, curAxialBlend, rippleTimeSec);
       dirty = true;
     }
-    objects.updateFlow(elapsedSec, curAxialBlend, rippleTimeSec);
-    if (temporalAnimating || force || dirty || camMoved) {
+    const shouldRender = force || dirty || camMoved || state.playing || ripplesAnimating || temporalAnimating;
+    if (shouldRender) {
+      objects.updateFlow(elapsedSec, curAxialBlend, rippleTimeSec);
       objects.updateTemporalFlow(
         fixedRippleTimeSec !== undefined ? fixedRippleTimeSec : elapsedSec,
         curAxialBlend,
         state,
         fixedRippleTimeSec !== undefined,
       );
-    }
-
-    if (force || dirty || camMoved || state.playing || ripplesAnimating || temporalAnimating || (renderCount % 2 === 0)) {
       const t0 = performance.now();
       renderer.render(scene, camera);
       hud.render(camera, model, objects, state, curAxialBlend);
@@ -417,15 +416,41 @@ export function mountSpacetime3D(
     }
   };
 
+  const stopLoop = () => {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
   const loop = (nowTs: number) => {
-    if (destroyed) return;
+    if (destroyed || (typeof document !== 'undefined' && document.hidden)) {
+      rafId = 0;
+      return;
+    }
     renderFrame(nowTs, false);
     rafId = window.requestAnimationFrame(loop);
   };
+  const startLoop = () => {
+    if (destroyed || rafId || (typeof document !== 'undefined' && document.hidden)) return;
+    lastTickTs = performance.now();
+    rafId = window.requestAnimationFrame(loop);
+  };
+  const onVisibilityChange = () => {
+    if (destroyed) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      stopLoop();
+    } else {
+      dirty = true;
+      startLoop();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
 
   // Paint initial frame synchronously with a crisp deterministic ripple phase so first frame is never blank
   renderFrame(performance.now(), true, ST3D_DETERMINISTIC_RIPPLE_TIME);
-  rafId = window.requestAnimationFrame(loop);
+  startLoop();
 
   return {
     updateModel(nextModel: SpacetimeSceneModel): void {
@@ -548,9 +573,9 @@ export function mountSpacetime3D(
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
+      stopLoop();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
       }
       if (ro) {
         ro.disconnect();

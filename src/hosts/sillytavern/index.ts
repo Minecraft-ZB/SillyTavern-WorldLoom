@@ -465,8 +465,18 @@ async function init() {
     });
   }
   let loading=0;
+  let decorationTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleDecorations = () => {
+    if (decorationTimer) clearTimeout(decorationTimer);
+    decorationTimer = setTimeout(() => {
+      decorationTimer = null;
+      renderMessageDecorations();
+      syncAutoHideDomOnly();
+    }, 60);
+  };
   const loadChat=async () => {
     const ticket=++loading;
+    if (decorationTimer) { clearTimeout(decorationTimer); decorationTimer = null; }
     clearLoreVariantCache();
     leaveGuide();
     swipeHandoff=undefined;
@@ -514,7 +524,7 @@ async function init() {
     });
   }
   for (const ev of [et.CHARACTER_MESSAGE_RENDERED, et.USER_MESSAGE_RENDERED, et.MORE_MESSAGES_LOADED, et.MESSAGE_SWIPED]) {
-    if (ev) es.on(ev, () => setTimeout(() => { renderMessageDecorations(); syncAutoHideDomOnly(); }, 50));
+    if (ev) es.on(ev, scheduleDecorations);
   }
   subscribeBackfillProgress((bp) => {
     if (!host) return;

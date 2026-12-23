@@ -417,8 +417,13 @@ export class MonitorCenter {
     }
     this.timer=setInterval(()=>{
       if(!d.isConnected){this.close();return;}
-      d.querySelectorAll<HTMLElement>('[data-since]').forEach(n=>{n.textContent=duration(Date.now()-Number(n.dataset.since));});
-    },250);
+      if(typeof document!=='undefined'&&document.hidden)return;
+      if(!this.backfill&&(!this.latest||this.latest.ended))return;
+      d.querySelectorAll<HTMLElement>('[data-since]').forEach(n=>{
+        const next=duration(Date.now()-Number(n.dataset.since));
+        if(n.textContent!==next)n.textContent=next;
+      });
+    },1000);
   }
   private async click(b:HTMLButtonElement){
     const act=b.dataset.do;

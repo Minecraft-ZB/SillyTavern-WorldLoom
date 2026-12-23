@@ -32,15 +32,38 @@ export function floatingPosition(root:HTMLElement){
     }catch{/* ignore unavailable storage or malformed values */}
   }
   let drag:{id:number;start:Point;origin:Point;mode:string;moved:boolean;threshold:number}|undefined;
+  let dragBound=false;
+  let fitFrame=0;
   let swallow=false;
   let swallowTimer:ReturnType<typeof setTimeout>|undefined;
   let left=0,top=0,dx=0,dy=0;
+  let metricsVpW=-1,metricsVpH=-1;
+  let cachedInsets={top:8,bottom:8,left:8,right:8,topBar:42};
+  function setStyle(prop:'left'|'top'|'width'|'maxWidth'|'maxHeight',val:string){
+    if(root.style[prop]!==val)root.style[prop]=val;
+  }
   function place(x:number,y:number){
-    root.style.left=left+limit(x,dx)+'px';
-    root.style.top=top+limit(y,dy)+'px';
+    setStyle('left',left+limit(x,dx)+'px');
+    setStyle('top',top+limit(y,dy)+'px');
+  }
+  function bindDragListeners(){
+    if(dragBound)return;
+    dragBound=true;
+    window.addEventListener('pointermove',move,true);
+    window.addEventListener('pointerup',finish,true);
+    window.addEventListener('pointercancel',finish,true);
+    window.addEventListener('blur',end);
+  }
+  function unbindDragListeners(){
+    if(!dragBound)return;
+    dragBound=false;
+    window.removeEventListener('pointermove',move,true);
+    window.removeEventListener('pointerup',finish,true);
+    window.removeEventListener('pointercancel',finish,true);
+    window.removeEventListener('blur',end);
   }
   function end(){
-    if(!drag)return;
+    if(!drag){unbindDragListeners();return;}
     if(drag.moved){
       swallow=true;
       if(swallowTimer)clearTimeout(swallowTimer);
@@ -51,37 +74,55 @@ export function floatingPosition(root:HTMLElement){
     if(root.hasPointerCapture?.(drag.id))root.releasePointerCapture?.(drag.id);
     drag=undefined;
     delete root.dataset.dragging;
+    unbindDragListeners();
   }
   function fit(){
     if(root.hidden){end();return;}
     const mode=root.dataset.mode!;
     if(drag&&drag.mode!==mode)end();
-    const css=getComputedStyle(root);
-    const inset=(side:string)=>Math.max(8,parseFloat(css.getPropertyValue('--co-safe-'+side))||0);
+    if(drag?.moved)return;
     const vpWidth=vp?.width??document.documentElement.clientWidth;
     const vpHeight=vp?.height??innerHeight;
-    const topBar=Math.max(0,parseFloat(css.getPropertyValue('--topBarBlockSize'))||42);
+    if(vpWidth!==metricsVpW||vpHeight!==metricsVpH){
+      metricsVpW=vpWidth;metricsVpH=vpHeight;
+      const css=getComputedStyle(root);
+      const readInset=(side:string)=>Math.max(8,parseFloat(css.getPropertyValue('--co-safe-'+side))||0);
+      cachedInsets={
+        top:readInset('top'),
+        bottom:readInset('bottom'),
+        left:readInset('left'),
+        right:readInset('right'),
+        topBar:Math.max(0,parseFloat(css.getPropertyValue('--topBarBlockSize'))||42),
+      };
+    }
+    const {topBar}=cachedInsets;
     const narrow=vpWidth<1024;
     const sendFormH=narrow&&mode==='tab'?(document.getElementById('send_form')?.getBoundingClientRect?.().height||0):0;
-    const safeTop=mode==='tab'&&narrow?Math.max(inset('top'),topBar+8):inset('top');
+    const safeTop=mode==='tab'&&narrow?Math.max(cachedInsets.top,topBar+8):cachedInsets.top;
     const safeBottom=mode==='tab'&&narrow
-      ?Math.max(inset('bottom'),sendFormH>0?Math.min(Math.ceil(sendFormH)+12,Math.floor(vpHeight*0.35)):12)
-      :inset('bottom');
-    left=(vp?.offsetLeft??0)+inset('left');
+      ?Math.max(cachedInsets.bottom,sendFormH>0?Math.min(Math.ceil(sendFormH)+12,Math.floor(vpHeight*0.35)):12)
+      :cachedInsets.bottom;
+    left=(vp?.offsetLeft??0)+cachedInsets.left;
     top=(vp?.offsetTop??0)+safeTop;
-    const w=Math.max(1,vpWidth-inset('left')-inset('right'));
+    const w=Math.max(1,vpWidth-cachedInsets.left-cachedInsets.right);
     const h=Math.max(56,vpHeight-safeTop-safeBottom);
     const first=mode==='dock'?Math.max(0,topBar+8):0;
     const maxHeight=mode==='float'?Math.min(h,Math.max(190,h*.78)):Math.min(h,Math.max(140,h-first-12));
-    root.style.maxHeight=maxHeight+'px';
-    root.style.maxWidth=w+'px';
-    root.style.width=(mode==='tab'?48:mode==='float'?Math.min(350,Math.max(230,w-24)):Math.min(332,Math.max(258,Number(root.dataset.room))))+'px';
+    setStyle('maxHeight',maxHeight+'px');
+    setStyle('maxWidth',w+'px');
+    setStyle('width',(mode==='tab'?48:mode==='float'?Math.min(350,Math.max(230,w-24)):Math.min(332,Math.max(258,Number(root.dataset.room))))+'px');
     const r=root.getBoundingClientRect();
     dx=Math.max(0,w-r.width);dy=Math.max(0,h-r.height);
     const p=positions.get(mode);
     if(p)place(p.x*dx,p.y*dy);
     else if(mode==='float')place(dx/2,dy*.36);
     else place(dx-(mode==='tab'?0:8),mode==='tab'?dy*.36:first);
+  }
+  function scheduleFit(){
+    if(drag?.moved)return;
+    if(typeof requestAnimationFrame!=='function'){fit();return;}
+    if(fitFrame)return;
+    fitFrame=requestAnimationFrame(()=>{fitFrame=0;fit();});
   }
   root.addEventListener('pointerdown',e=>{
     if(drag||!e.isPrimary||e.button!==0)return;
@@ -91,6 +132,7 @@ export function floatingPosition(root:HTMLElement){
     if(!target.closest('.co-tab')&&(!target.closest('.co-head')||target.closest('button')))return;
     const r=root.getBoundingClientRect();
     drag={id:e.pointerId,start:{x:e.clientX,y:e.clientY},origin:{x:r.left-left,y:r.top-top},mode:root.dataset.mode!,moved:false,threshold:dragThresholdForPointer(e.pointerType)};
+    bindDragListeners();
     // Keep the original button as the click target until movement crosses the threshold.
   });
   function move(e:PointerEvent){
@@ -111,22 +153,21 @@ export function floatingPosition(root:HTMLElement){
     if(swallow&&e.detail){e.preventDefault();e.stopImmediatePropagation();swallow=false;if(swallowTimer){clearTimeout(swallowTimer);swallowTimer=undefined;}}
   },true);
   root.addEventListener('lostpointercapture',e=>{if(e.target===root)finish(e);});
-  window.addEventListener('pointermove',move,true);
-  window.addEventListener('pointerup',finish,true);
-  window.addEventListener('pointercancel',finish,true);
-  window.addEventListener('blur',end);
-  vp?.addEventListener('resize',fit);
-  vp?.addEventListener('scroll',fit);
-  const size=new ResizeObserver(fit);
+  vp?.addEventListener('resize',scheduleFit,{passive:true});
+  vp?.addEventListener('scroll',scheduleFit,{passive:true});
+  const size=new ResizeObserver(scheduleFit);
   size.observe(root);
   return {fit,reset(){
     end();positions.clear();
     for(const name of ['dock','float','tab'])try{localStorage.removeItem(prefix+'pos.'+name);}catch{/* optional */}
     fit();
   },destroy(){
-    end();if(swallowTimer){clearTimeout(swallowTimer);swallowTimer=undefined;}size.disconnect();
-    vp?.removeEventListener('resize',fit);vp?.removeEventListener('scroll',fit);
-    window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finish,true);
-    window.removeEventListener('pointercancel',finish,true);window.removeEventListener('blur',end);
+    end();
+    if(fitFrame&&typeof cancelAnimationFrame==='function'){cancelAnimationFrame(fitFrame);}
+    fitFrame=0;
+    if(swallowTimer){clearTimeout(swallowTimer);swallowTimer=undefined;}
+    size.disconnect();
+    vp?.removeEventListener('resize',scheduleFit);vp?.removeEventListener('scroll',scheduleFit);
+    unbindDragListeners();
   }};
 }

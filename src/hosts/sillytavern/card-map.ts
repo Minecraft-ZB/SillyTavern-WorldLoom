@@ -91,6 +91,25 @@ export function guardCardText(p:Profile|undefined,before:string,after:string){
   if(blocks(before)!==blocks(after))throw Error('本批改动涉及原卡维护的状态栏或变量更新指令。请保留这些区块，只修改正文。');
 }
 
+// 1-slot memoization of pure text regex scans in `frame(c)` (keyed by string reference; zero leak risk).
+let cachedFrameText:string|null=null;
+let cachedFrameScan:{tags:readonly string[];hasPatch:boolean;hasPlaceholder:boolean}|null=null;
+function scanFrameText(text:string){
+  if(cachedFrameText===text&&cachedFrameScan)return cachedFrameScan;
+  const tags=new Set<string>(['status']);
+  for(const m of text.matchAll(/<([\p{L}_][\p{L}\d_-]{0,39})(?:\s[^<>]*)?>/gu)){
+    if(tags.size>=16)break;
+    if(/status|stats|panel|状态|属性|角色信息|人物信息|仪表盘/i.test(m[1])&&validTag(m[1]))tags.add(m[1].toLowerCase());
+  }
+  cachedFrameText=text;
+  cachedFrameScan={
+    tags:[...tags],
+    hasPatch:/<\s*(?:updatevariable|jsonpatch)\b/i.test(text),
+    hasPlaceholder:/<\s*statusplaceholder\b/i.test(text),
+  };
+  return cachedFrameScan;
+}
+
 // The installed Tavern Helper 4.12.2 reads message.variables[swipe_id ?? 0].
 // Never ask for "latest", select another swipe or walk backwards for a missing key.
 export function frame(c:any,entries?:Pick<SourceEntry,'index'>[]){
@@ -103,19 +122,15 @@ export function frame(c:any,entries?:Pick<SourceEntry,'index'>[]){
   const data=get(v,String(swipe))??(swipe===0&&!(m?.swipes?.length>1)&&get(v,'stat_data')?v:undefined);
   const mvu=get(data,'stat_data');
   const text=ready&&typeof m?.mes==='string'?m.mes:'';
-  const tags=new Set<string>(['status']);
-  for(const m of text.matchAll(/<([\p{L}_][\p{L}\d_-]{0,39})(?:\s[^<>]*)?>/gu)){
-    if(tags.size>=16)break;
-    if(/status|stats|panel|状态|属性|角色信息|人物信息|仪表盘/i.test(m[1])&&validTag(m[1]))tags.add(m[1].toLowerCase());
-  }
+  const scanned=scanFrameText(text);
   const panels=new Map<string,any>();
   function panel(tag:string){
     if(!validTag(tag))return;
     if(!panels.has(tag))panels.set(tag,parsePanel(text,tag));
     return panels.get(tag);
   }
-  return {floor,swipe,ready,hasPatch:/<\s*(?:updatevariable|jsonpatch)\b/i.test(text),
-    hasPlaceholder:/<\s*statusplaceholder\b/i.test(text),tags:[...tags],data,mvu,panel};
+  return {floor,swipe,ready,hasPatch:scanned.hasPatch,
+    hasPlaceholder:scanned.hasPlaceholder,tags:[...scanned.tags],data,mvu,panel};
 }
 type Frame=ReturnType<typeof frame>;
 

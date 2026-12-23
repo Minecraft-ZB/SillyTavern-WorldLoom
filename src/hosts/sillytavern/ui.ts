@@ -630,8 +630,56 @@ export function confirmDialog(message: string, title = '请确认'): Promise<boo
 }
 
 let hostModuleUrl = '';
+let settingsDrawerDirty = false;
+let lastDrawerCacheKey = '';
+let lastPanelBodyHtml = '';
+let lastStatusKey = '';
+let lastStatusEl: HTMLElement | null = null;
+let graphPendingRefresh = false;
+
+function isSettingsDrawerCollapsed(drawerBody: HTMLElement): boolean {
+  // Stub DOMs (e.g. Node/Vitest MiniEl) have no `offsetParent` property and no real layout engine.
+  if ('offsetParent' in drawerBody && (drawerBody as { offsetParent?: unknown }).offsetParent !== undefined) {
+    if (drawerBody.offsetParent === null) return true;
+  }
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    try {
+      const content = drawerBody.closest?.('.inline-drawer-content') as HTMLElement | null;
+      const target = content || drawerBody;
+      if (target && typeof target.tagName === 'string') {
+        const disp = window.getComputedStyle(target)?.display;
+        if (disp === 'none') return true;
+      }
+    } catch { /* ignore in stub DOM */ }
+  }
+  return false;
+}
+
+function syncGraphPanelIfChanged(includeHeavyState: boolean) {
+  if (!graphPanel || !E) return;
+  const c = E.campaign();
+  const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })();
+  const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })();
+  if (!includeHeavyState) {
+    // Panel is closed: skip expensive graphSource/crossWorldRipples/temporalStateSignature recomputation,
+    // while still recording lightweight scalar signature (refreshIfChanged returns immediately when closed).
+    graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}||${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}`);
+    return;
+  }
+  const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })();
+  const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ''}:${(() => { try { return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0; } catch { return 0; } })()}` : '';
+  const tempRev = (() => { try { return temporalStateSignature(E.temporalState?.()); } catch { return ''; } })();
+  graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}${tempRev ? `|${tempRev}` : ''}`);
+}
+
 export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getSettings, lock: typeof getLock, moduleUrl?: string) {
   E = engine; H = host; getSettings = settings; getLock = lock;
+  settingsDrawerDirty = false;
+  lastDrawerCacheKey = '';
+  lastPanelBodyHtml = '';
+  lastStatusKey = '';
+  lastStatusEl = null;
+  graphPendingRefresh = false;
   if (moduleUrl) hostModuleUrl = moduleUrl;
   ensureFeedbackStyle();
   installHostThemeSync();
@@ -791,7 +839,14 @@ function mountTopButton() {
     resumeStudio = undefined;
     if (back) queueMicrotask(() => { if (graphPanel?.isOpen()) graphPanel.toggle(false); back(); });
   };
-  graphPanel.onToggle = (open) => { if (open) syncHostTheme(); else renderInspector(); };
+  graphPanel.onToggle = (open) => {
+    if (open) {
+      syncHostTheme();
+      graphPendingRefresh = false;
+    } else {
+      renderInspector();
+    }
+  };
   graphPanel.onJumpFloor = (floor) => {
     graphPanel?.toggle(false);
     const target = document.querySelector<HTMLElement>(`#chat .mes[mesid="${floor}"]`);
@@ -1312,6 +1367,7 @@ function applyNsfwMode(next: boolean, btn?: HTMLButtonElement | null) {
 
 export function openGraph(opts?: Parameters<GraphPanel['openAt']>[0]) {
   syncHostTheme();
+  graphPendingRefresh = false;
   if (opts) graphPanel?.openAt(opts);
   else graphPanel?.toggle(true);
 }
@@ -2374,12 +2430,18 @@ function renderStatus() {
     const st = E.status;
     const needsAttention = E.isBusy() || !!st.canCancel || st.phase === 'reconciling' || st.phase === 'error' || st.errorKind === 'pending_backfill' || !!document.getElementById('ce-binding');
     const showBar = !!guideKey(H) && (!!getSettings?.()?.showBarWhenUnbound || needsAttention);
+    const nextHtml = launch + '<small class="ce-welcome">世界书解析 · 本局未启用</small>';
+    const statusKey = `nocamp|${showBar ? 1 : 0}|${nextHtml}`;
     el.hidden = !showBar;
     el.classList.toggle('ce-bar-hidden', !showBar);
     el.style.display = showBar ? '' : 'none';
     el.dataset.phase = 'disabled';
     delete el.dataset.errorKind;
-    el.innerHTML = launch + '<small class="ce-welcome">世界书解析 · 本局未启用</small>';
+    if (el !== lastStatusEl || statusKey !== lastStatusKey) {
+      el.innerHTML = nextHtml;
+      lastStatusEl = el;
+      lastStatusKey = statusKey;
+    }
     return;
   }
   const st = E.status;
@@ -2505,7 +2567,7 @@ function renderStatus() {
   const nsfwPill = nsfwOn
     ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn ? 'Click to turn off NSFW Quiet Mode' : '点击关闭 NSFW 免打扰'}">${isEn ? 'NSFW Quiet ×' : 'NSFW 免打扰 ×'}</button>`
     : '';
-  el.innerHTML = `${launch}<div class="canon-line">
+  const nextHtml = `${launch}<div class="canon-line">
     <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc(phaseLabel)}</span></span>
     ${quickPills}${nsfwPill}
     <span class="canon-msg" role="status" title="${esc(msg)}"><span data-stage>${esc(monitor?.liveLabel()||'')}</span><span>${esc(msg)}</span></span>
@@ -2518,7 +2580,15 @@ function renderStatus() {
     </div>
     ${monitor?'<div class="canon-track" aria-label="本轮生成阶段">'+monitor.stages()+'</div>':''}
     `;
-  if(focus)el.querySelector<HTMLElement>('[data-act="'+focus+'"]')?.focus({preventScroll:true});
+  const phaseAttr = el.dataset.phase || '';
+  const errAttr = el.dataset.errorKind || '';
+  const statusKey = `${showBar ? 1 : 0}|${phaseAttr}|${errAttr}|${nextHtml}`;
+  if (el !== lastStatusEl || statusKey !== lastStatusKey) {
+    el.innerHTML = nextHtml;
+    lastStatusEl = el;
+    lastStatusKey = statusKey;
+    if(focus)el.querySelector<HTMLElement>('[data-act="'+focus+'"]')?.focus({preventScroll:true});
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2532,6 +2602,18 @@ function mountSettings() {
     <div class="inline-drawer-content"><div class="canon-settings-body"></div></div></div>`;
   root.appendChild(wrap);
   installTips();
+  const drawerToggle = wrap.querySelector('.inline-drawer-toggle');
+  drawerToggle?.addEventListener('click', () => {
+    if (!settingsDrawerDirty) return;
+    queueMicrotask(() => {
+      if (settingsDrawerDirty) renderSettings();
+    });
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (settingsDrawerDirty) renderSettings();
+      });
+    }
+  });
   wrap.addEventListener('click', onSettingsClick);
   wrap.addEventListener('change', onSettingsChange);
   // The file input lives outside the re-rendered drawer body: the drawer is redrawn while the
@@ -2827,7 +2909,7 @@ export function openSettingsPanel(): HTMLDialogElement | null {
   }
   const wsSlot = dlg.querySelector<HTMLElement>('.sp-ws-slot');
   if (wsSlot) mountWorkspaceNav(wsSlot, 'settings');
-  renderSettings();
+  renderSettings(true);
   if (!dlg.open) {
     if (typeof dlg.showModal === 'function') {
       try { dlg.showModal(); } catch { dlg.setAttribute('open', ''); }
@@ -2879,40 +2961,60 @@ function renderDrawerQuickHtml(): string {
   </div>`;
 }
 
-function renderSettings() {
+function renderSettings(forcePanel = false) {
   const drawerBody = document.querySelector('#canon-engine-settings .canon-settings-body') as HTMLElement | null;
   const panelDlg = document.getElementById('ce-settings-panel') as HTMLDialogElement | null;
   const panelBody = panelDlg?.querySelector<HTMLElement>('.sp-body') ?? null;
   if (!drawerBody && !panelBody) return;
+
+  const needDrawer = Boolean(drawerBody) && !isSettingsDrawerCollapsed(drawerBody!);
+  const panelOpen = Boolean(panelDlg && (panelDlg.open || panelDlg.getAttribute?.('open') !== null));
+  const needPanel = Boolean(panelDlg && panelBody) && (forcePanel || panelOpen);
+
+  if (!needDrawer && drawerBody) {
+    settingsDrawerDirty = true;
+  }
+  if (!needDrawer && !needPanel) return;
 
   const s = getSettings();
   const profileOk = !!s.taskProfileId;
   const isEn = getLang() === 'en';
   const bodyHtml = renderSettingsBodyHtml();
 
-  if (drawerBody) {
+  if (needDrawer && drawerBody) {
     const foldOpen = !!drawerBody.querySelector('details.canon-drawer-full[open]');
-    const innerPrev = drawerBody.querySelector<HTMLElement>('.canon-drawer-full-inner');
-    const innerState = captureDetailsState(innerPrev);
-    const foldSummary = isEn
-      ? 'Expand all settings here (synced with Workspace Settings)'
-      : '在此展开全部设置（与工作台「设置」同步）';
-    drawerBody.innerHTML = `${renderDrawerQuickHtml()}<details class="canon-card canon-drawer-full"${foldOpen ? ' open' : ''}><summary class="canon-card-title canon-drawer-full-sum">${esc(foldSummary)}</summary><div class="canon-drawer-full-inner"></div></details>`;
-    const innerNext = drawerBody.querySelector<HTMLElement>('.canon-drawer-full-inner');
-    if (innerNext) {
-      innerNext.innerHTML = bodyHtml;
-      applyDetailsState(innerNext, innerState, profileOk, false);
+    const quickHtml = renderDrawerQuickHtml();
+    const drawerCacheKey = `${isEn ? 'en' : 'zh'}|${foldOpen ? 1 : 0}|${quickHtml}\n${bodyHtml}`;
+    const hasInner = Boolean(drawerBody.querySelector('.canon-drawer-full-inner'));
+    if (settingsDrawerDirty || !hasInner || drawerCacheKey !== lastDrawerCacheKey) {
+      const innerPrev = drawerBody.querySelector<HTMLElement>('.canon-drawer-full-inner');
+      const innerState = captureDetailsState(innerPrev);
+      const foldSummary = isEn
+        ? 'Expand all settings here (synced with Workspace Settings)'
+        : '在此展开全部设置（与工作台「设置」同步）';
+      drawerBody.innerHTML = `${quickHtml}<details class="canon-card canon-drawer-full"${foldOpen ? ' open' : ''}><summary class="canon-card-title canon-drawer-full-sum">${esc(foldSummary)}</summary><div class="canon-drawer-full-inner"></div></details>`;
+      const innerNext = drawerBody.querySelector<HTMLElement>('.canon-drawer-full-inner');
+      if (innerNext) {
+        innerNext.innerHTML = bodyHtml;
+        applyDetailsState(innerNext, innerState, profileOk, false);
+      }
+      lastDrawerCacheKey = drawerCacheKey;
     }
+    settingsDrawerDirty = false;
   }
 
-  if (panelDlg && panelBody) {
+  if (needPanel && panelDlg && panelBody) {
     const titleText = isEn ? 'WorldLoom · Settings' : '世界织机 · 设置';
     panelDlg.setAttribute('aria-label', titleText);
     const titleSpan = panelDlg.querySelector<HTMLElement>('.sp-title span');
-    if (titleSpan) titleSpan.textContent = titleText;
-    const panelState = captureDetailsState(panelBody);
-    panelBody.innerHTML = bodyHtml;
-    applyDetailsState(panelBody, panelState, profileOk, true);
+    if (titleSpan && titleSpan.textContent !== titleText) titleSpan.textContent = titleText;
+    const hasPanelContent = panelBody.children.length > 0;
+    if (forcePanel || !hasPanelContent || bodyHtml !== lastPanelBodyHtml) {
+      const panelState = captureDetailsState(panelBody);
+      panelBody.innerHTML = bodyHtml;
+      applyDetailsState(panelBody, panelState, profileOk, true);
+      lastPanelBodyHtml = bodyHtml;
+    }
     const wsSlot = panelDlg.querySelector<HTMLElement>('.sp-ws-slot');
     if (wsSlot) mountWorkspaceNav(wsSlot, 'settings');
   }
@@ -3066,7 +3168,7 @@ function installTips() {
     tipEl!.style.top = `${Math.max(8, top)}px`;
     promoteTopLayer(tipEl, { reappendFallback: true });
   };
-  const hide = () => { tipFor = null; demoteTopLayer(tipEl); tipEl!.style.display = 'none'; };
+  const hide = () => { if (!tipFor) return; tipFor = null; demoteTopLayer(tipEl); tipEl!.style.display = 'none'; };
   const icon = (ev: Event) => (ev.target as HTMLElement | null)?.closest?.('.canon-info') as HTMLElement | null;
   document.addEventListener('mouseover', (ev) => { const el = icon(ev); if (el) show(el); });
   document.addEventListener('mouseout', (ev) => { if (icon(ev) && tipFor && !tipFor.contains(document.activeElement)) hide(); });
@@ -3077,7 +3179,7 @@ function installTips() {
     if (el) { ev.preventDefault(); ev.stopPropagation(); if (tipFor === el && tipEl!.style.display === 'block') hide(); else show(el); }
     else if (tipFor) hide();
   }, true);
-  window.addEventListener('scroll', hide, true);
+  window.addEventListener('scroll', hide, { capture: true, passive: true });
 }
 
 let fileMode: 'enable' | 'import' | 'update' = 'enable';
@@ -4677,15 +4779,54 @@ function renderInspector() { inspector?.render(); }
 // ---------------------------------------------------------------------------------------------
 /** Banners/conflict markers keyed to the message variant's accepted commit (plugin UI, not prose). */
 export function renderMessageDecorations() {
-  document.querySelectorAll('.canon-banner, .canon-conflict').forEach((n) => n.remove());
+  const clearOld = () => {
+    if (document.querySelector('.canon-banner, .canon-conflict')) {
+      document.querySelectorAll('.canon-banner, .canon-conflict').forEach((n) => n.remove());
+    }
+  };
   const camp = E?.campaign();
-  if (!camp || !camp.enabled) return;
-  const chat: any[] = ctx().chat || [];
+  if (!camp || !camp.enabled) {
+    clearOld();
+    return;
+  }
+  const hasConflict = camp.recoveryState.status === 'conflict';
+  let hasBanner = false;
+  const interps = camp.interpretations;
+  if (interps && typeof interps === 'object') {
+    for (const item of Object.values(interps)) {
+      if (item && (item as { banner?: unknown }).banner) {
+        hasBanner = true;
+        break;
+      }
+    }
+  }
+  if (!hasConflict && !hasBanner) {
+    clearOld();
+    return;
+  }
+
+  clearOld();
+  let mesNodes = document.querySelectorAll<HTMLElement>('#chat > .mes[mesid]');
+  if (!mesNodes.length) {
+    mesNodes = document.querySelectorAll<HTMLElement>('#chat .mes[mesid]');
+  }
+  if (!mesNodes.length) return;
+  const mountedBlocks = new Map<number, HTMLElement>();
+  for (const node of Array.from(mesNodes)) {
+    const raw = node.getAttribute?.('mesid');
+    if (raw == null || raw === '') continue;
+    const idx = Number(raw);
+    if (!Number.isInteger(idx) || idx < 0) continue;
+    const block = node.querySelector<HTMLElement>('.mes_block');
+    if (block) mountedBlocks.set(idx, block);
+  }
+  if (!mountedBlocks.size) return;
+
   const entries = H.readTranscript();
   for (const e of entries) {
-    const el = document.querySelector(`#chat .mes[mesid="${e.index}"] .mes_block`);
+    const el = mountedBlocks.get(e.index);
     if (!el) continue;
-    if (e.role === 'gm') {
+    if (hasBanner && e.role === 'gm') {
       const interp = interpretationsFor(camp.interpretations as any, baseKey(e)).find((x) => x.banner);
       if (interp?.banner) {
         const b = document.createElement('div');
@@ -4694,14 +4835,13 @@ export function renderMessageDecorations() {
         el.appendChild(b);
       }
     }
-    if (camp.recoveryState.status === 'conflict' && camp.recoveryState.messageId === e.messageId) {
+    if (hasConflict && camp.recoveryState.messageId === e.messageId) {
       const b = document.createElement('div');
       b.className = 'canon-conflict';
       b.textContent = t('conflictMarker');
       el.appendChild(b);
     }
   }
-  void chat;
 }
 
 function gotoConflict() {
@@ -5049,7 +5189,15 @@ export function refreshUi() {
   // a proposal that waits for the player is put in front of them
   if (E.copilot.phase === 'pending' && !copilotOpen() && copilotShown !== E.copilot.proposal?.id) { copilotShown = E.copilot.proposal?.id || ''; showCopilot(); }
   renderCopilot();
-  if (graphPanel) { const c = E.campaign(); const st = (() => { try { return E.graphSource()?.state; } catch { return null; } })(); const lwRev = (() => { try { return E.livingWorldRevision?.() ?? ''; } catch { return ''; } })(); const anchorPol = (() => { try { return E.hardAnchorPolicy?.() ?? ''; } catch { return ''; } })(); const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ''}:${(() => { try { return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0; } catch { return 0; } })()}` : ''; const tempRev = (() => { try { return temporalStateSignature(E.temporalState?.()); } catch { return ''; } })(); graphPanel.refreshIfChanged(`${c?.chatId || ''}|${c?.branchId || ''}|${c?.transcriptFingerprint || ''}|${getSettings().affinityTags || ''}|${c?.packHash || ''}|${st?.lastSeq ?? ''}|${E.storyNow() ?? ''}|${c?.playerIdentity?.sourceId||''}|${c?.originalVersion??c?.originalLine?.length??0}|${c?.alignmentVersion??0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ''}${tempRev ? `|${tempRev}` : ''}`); }
+  if (graphPanel) {
+    if (graphPanel.isOpen()) {
+      graphPendingRefresh = false;
+      syncGraphPanelIfChanged(true);
+    } else {
+      graphPendingRefresh = true;
+      syncGraphPanelIfChanged(false);
+    }
+  }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);
     for (const n of E.notices.slice(-fresh)) {

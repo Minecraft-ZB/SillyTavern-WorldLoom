@@ -398,7 +398,12 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   document.body.append(root);
   const position=floatingPosition(root);
   let center:MonitorCenter|undefined,off:(()=>void)|undefined;
-  let enabled=choice('visible',false),wide=false,frame=0,timer:number|undefined;
+  let enabled=choice('visible',false),wide=false,frame=0,layoutFrame=0;
+  let timer:ReturnType<typeof setInterval>|undefined;
+  let minuteTimer:ReturnType<typeof setTimeout>|undefined;
+  let postSceneTimer:ReturnType<typeof setTimeout>|undefined;
+  let wasLiveRun=false;
+  let lastLayoutWinW=-1,lastLayoutWinH=-1,lastAnchorW=-1;
   let previous:typeof engine.current,revision:number|undefined,dirty=true;
   const folded={dock:choice('collapsed',false),float:choice('compact',true)};
   function fold(value:boolean){
@@ -407,15 +412,67 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   }
   function tick(){
     const e=center?.latest;
-    if(e){
+    const nextTime=e?(()=>{
       const sec=Math.max(0,Math.floor(((e.ended??Date.now())-e.started)/1000));
-      el('time').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
-    }else el('time').textContent='';
+      return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+    })():'';
+    const timeEl=el('time');
+    if(timeEl.textContent!==nextTime)timeEl.textContent=nextTime;
     const local='本地 '+new Date().toTimeString().slice(0,5);
-    if(el('[data-local]').textContent!==local)el('[data-local]').textContent=local;
+    const localEl=el('[data-local]');
+    if(localEl.textContent!==local)localEl.textContent=local;
+  }
+  function clearClockTimers(){
+    if(timer!==undefined){clearInterval(timer);timer=undefined;}
+    if(minuteTimer!==undefined){clearTimeout(minuteTimer);minuteTimer=undefined;}
+  }
+  function clearPostSceneTimer(){
+    if(postSceneTimer!==undefined){clearTimeout(postSceneTimer);postSceneTimer=undefined;}
+  }
+  function schedulePostSceneCheck(){
+    if(!read&&!reference)return;
+    clearPostSceneTimer();
+    postSceneTimer=setTimeout(()=>{
+      postSceneTimer=undefined;
+      if(!center||root.hidden||root.dataset.mode==='tab'||document.hidden)return;
+      scene(true);
+    },1500);
+  }
+  function scheduleMinuteTick(){
+    if(minuteTimer!==undefined){clearTimeout(minuteTimer);minuteTimer=undefined;}
+    if(!center||root.hidden||root.dataset.mode==='tab'||document.hidden)return;
+    const wait=Math.max(1000,60000-(Date.now()%60000)+50);
+    minuteTimer=setTimeout(()=>{
+      minuteTimer=undefined;
+      if(!center||root.hidden||root.dataset.mode==='tab'||document.hidden)return;
+      tick();
+      if(!center.latest||center.latest.ended)scheduleMinuteTick();
+    },wait);
+  }
+  function syncClockTimers(){
+    if(!center||root.hidden||root.dataset.mode==='tab'||document.hidden){
+      clearClockTimers();
+      return;
+    }
+    const running=Boolean(center.latest&&!center.latest.ended);
+    if(running){
+      if(minuteTimer!==undefined){clearTimeout(minuteTimer);minuteTimer=undefined;}
+      if(timer===undefined){
+        timer=setInterval(()=>{
+          if(!center||root.hidden||root.dataset.mode==='tab'||document.hidden){clearClockTimers();return;}
+          tick();
+          if(!center.latest||center.latest.ended)syncClockTimers();
+        },1000);
+      }
+    }else{
+      if(timer!==undefined){clearInterval(timer);timer=undefined;}
+      if(minuteTimer===undefined)scheduleMinuteTick();
+    }
   }
   function progress(m:MonitorCenter){
-    const e=m.latest,run=el('.co-run'),live=e&&!e.ended;
+    const e=m.latest,run=el('.co-run'),live=Boolean(e&&!e.ended);
+    const finishedTurn=wasLiveRun&&!live;
+    wasLiveRun=live;
     run.dataset.state=!e?'idle':live?'busy':stopped(e)?'failed':m.needsAttention?'issue':'done';
     const title=!e?'等待本局请求':live?m.liveLabel()||opName(e.op):opName(e.op)+' · '+outcome(e);
     if(el('[role=status]').textContent!==title)el('[role=status]').textContent=title;
@@ -425,8 +482,12 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     const rows=[...new Set(pending.map(c=>label(c.key)))];
     const info=calls.length?(pending.length?pending.length+' 路进行中 · ':'')+'已发出 '+calls.length+' 次请求':
       live?'暂未发出请求':'本次未记录模型请求';
-    el('.co-calls').textContent=!e?'':info+(rows.length?'\n'+rows.join('、'):'');
+    const callsText=!e?'':info+(rows.length?'\n'+rows.join('、'):'');
+    const callsEl=el('.co-calls');
+    if(callsEl.textContent!==callsText)callsEl.textContent=callsText;
     tick();
+    syncClockTimers();
+    if(finishedTurn)schedulePostSceneCheck();
   }
   let bridgeStamp:string|undefined;
   let currentLocQuery='';
@@ -492,11 +553,11 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     renderPeek();
     el('[data-peek] [data-peek-close]')?.focus?.({preventScroll:true});
   }
-  function scene(){
+  function scene(fromPostCheck=false){
     const current=engine.current,camp=engine.campaign(),rev=camp?.revision;
     const bridge=read?.();
-    // Re-check the selected reply even when the engine has not advanced. Card
-    // scripts can finish writing their per-reply variables after our render.
+    // Re-check the selected reply when a turn advances or completes. Card
+    // scripts can finish writing their per-reply variables shortly after render.
     const ref=current&&(!bridge?.money||!bridge?.items)?reference?.():undefined;
     const pacing=normalizePacing(engine.pacing?.()??DEFAULT_NARRATIVE_PACING);
     const spoilers=!!camp?.uiPreferences?.spoilers;
@@ -507,6 +568,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     const lwRev=(()=>{try{return engine.livingWorldRevision?.()??'';}catch{return '';}})();
     const stamp=JSON.stringify([bridge?.stamp,camp?.assetJournal?.length,ref?.floor,ref?.swipe,ref?.limited,ref?.wallets,ref?.items,pacing,spoilers,nowTick,camp?.enabled,lwRev,lwUnread,lwNsfw,lwMode,camp?.livingWorld?.batches?.length,current?.replay.fingerprint,offscreenExpandedAll]);
     if(!dirty&&current===previous&&rev===revision&&bridgeStamp===stamp)return;
+    const advancedTurn=previous!==null&&current!==previous;
     bridgeStamp=stamp;
     const data=snapshot(engine,bridge,spoilers);
     latestSnap=data;
@@ -634,22 +696,28 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     if(peekEntityId){
       if(data)renderPeek();else closePeek();
     }
+    if(advancedTurn&&!fromPostCheck)schedulePostSceneCheck();
   }
   function paint(){
     frame=0;
-    if(!center||root.hidden||root.dataset.mode==='tab'||document.hidden)return;
+    if(!center||root.hidden||root.dataset.mode==='tab'||document.hidden){clearClockTimers();return;}
     progress(center);
     scene();
-    timer??=window.setInterval(()=>{tick();if(!document.hidden&&center&&root.dataset.mode!=='tab')scene();},1000);
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(paint);}
   function stop(){
     if(frame)cancelAnimationFrame(frame);
-    frame=0;clearInterval(timer);timer=undefined;
+    frame=0;
+    clearClockTimers();
+    clearPostSceneTimer();
   }
   const anchor=document.getElementById('sheld')||document.getElementById('canon-engine-status');
   function layout(){
-    const right=Math.max(anchor?.getBoundingClientRect().right??innerWidth,document.getElementById('send_form')?.getBoundingClientRect().right??0);
+    const anchorRect=anchor?.getBoundingClientRect();
+    lastLayoutWinW=innerWidth;
+    lastLayoutWinH=innerHeight;
+    if(anchorRect&&Number.isFinite(anchorRect.width))lastAnchorW=Math.round(anchorRect.width);
+    const right=Math.max(anchorRect?.right??innerWidth,document.getElementById('send_form')?.getBoundingClientRect().right??0);
     const room=Math.floor(document.documentElement.clientWidth-right-32);
     wide=innerWidth>=1024&&innerHeight>=540&&room>=258;
     const size=wide?'dock':'float';
@@ -658,6 +726,11 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     root.hidden=!center||!enabled;
     position.fit();
     if(!root.hidden&&!folded[size]&&!document.hidden)schedule();else stop();
+  }
+  function scheduleLayout(){
+    if(typeof requestAnimationFrame!=='function'){layout();return;}
+    if(layoutFrame)return;
+    layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;layout();});
   }
   function visible(value:boolean){
     enabled=value;remember('visible',value);
@@ -784,7 +857,7 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
   function update(next?:MonitorCenter){
     if(center===next){if(center)schedule();return;}
     off?.();stop();
-    center=next;dirty=true;previous=null;latestSnap=undefined;peekWarmAttempted=false;
+    center=next;wasLiveRun=false;dirty=true;previous=null;latestSnap=undefined;peekWarmAttempted=false;
     currentLocQuery='';offscreenExpandedAll=false;
     closePeek();
     root.hidden=true;
@@ -808,16 +881,26 @@ export function mountOverview(engine:CanonEngine,assets:(target?:OverviewAssetTa
     off=center?.observe(disconnected=>disconnected?update(undefined):schedule());
     layout();
   }
-  const resize=new ResizeObserver(layout);
+  const resize=new ResizeObserver((entries)=>{
+    const winW=innerWidth,winH=innerHeight;
+    const entryW=entries?.[0]?.contentRect?.width;
+    const nextAnchorW=typeof entryW==='number'&&Number.isFinite(entryW)?Math.round(entryW):-1;
+    // Narrow mobile viewports are always non-dock; ignore pure #sheld streaming height growth.
+    if(winW<1024&&winW===lastLayoutWinW&&winH===lastLayoutWinH)return;
+    if(winW===lastLayoutWinW&&winH===lastLayoutWinH&&nextAnchorW>=0&&nextAnchorW===lastAnchorW)return;
+    if(nextAnchorW>=0)lastAnchorW=nextAnchorW;
+    scheduleLayout();
+  });
   // Moving a floating chat changes its position without changing its width.
-  const moved=new MutationObserver(layout);
+  const moved=new MutationObserver(scheduleLayout);
   if(anchor?.id==='sheld')moved.observe(anchor,{attributes:true,attributeFilter:['style','class']});
   if(anchor)resize.observe(anchor);
-  window.addEventListener('resize',layout);
-  document.addEventListener('visibilitychange',layout);
+  window.addEventListener('resize',scheduleLayout);
+  document.addEventListener('visibilitychange',scheduleLayout);
   return {open,update,get enabled(){return enabled;},toggle:()=>enabled?visible(false):open(),destroy(){
+    if(layoutFrame){cancelAnimationFrame(layoutFrame);layoutFrame=0;}
     update(undefined);resize.disconnect();moved.disconnect();position.destroy();root.remove();
-    window.removeEventListener('resize',layout);
-    document.removeEventListener('visibilitychange',layout);
+    window.removeEventListener('resize',scheduleLayout);
+    document.removeEventListener('visibilitychange',scheduleLayout);
   }};
 }

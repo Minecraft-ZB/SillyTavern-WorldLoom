@@ -111309,6 +111309,26 @@ function syncAutoHideDomOnly() {
     return;
   }
   const chat = Array.isArray(c?.chat) ? c.chat : [];
+  if (!chat.length) return;
+  if (typeof document.querySelectorAll === "function") {
+    const nodes = document.querySelectorAll("#chat > .mes[mesid], #chat .mes[mesid]");
+    const seen = /* @__PURE__ */ new Set();
+    for (const el of Array.from(nodes)) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      const raw2 = el.getAttribute?.("mesid");
+      if (raw2 == null || raw2 === "") continue;
+      const idx = Number(raw2);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= chat.length) continue;
+      const m = chat[idx];
+      if (!m || isGenuineSystem(m) || !m.extra?.[NS]?.autoHidden) continue;
+      const expected = Boolean(m.is_system) ? "true" : "false";
+      if (el.getAttribute?.("is_system") !== expected) {
+        el.setAttribute("is_system", expected);
+      }
+    }
+    return;
+  }
   for (let i = 0; i < chat.length; i++) {
     const m = chat[i];
     if (!m || isGenuineSystem(m)) continue;
@@ -112347,6 +112367,13 @@ var WriterLock = class {
           return void 0;
         }
         this.held = !!lock2;
+        if (this.held) {
+          this.owner = true;
+          if (this.timer) {
+            clearInterval(this.timer);
+            this.timer = null;
+          }
+        }
         answered();
         return lock2 ? new Promise((release) => {
           this.letGo = release;
@@ -112361,15 +112388,26 @@ var WriterLock = class {
     this.asking = asking;
     return asking;
   }
-  beat() {
+  beat(fromTimer = false) {
     if (!this.sessionId) return;
-    if (this.held !== true) void this.ask();
+    if (this.held === true) {
+      this.owner = true;
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      return;
+    }
+    if (fromTimer && typeof document !== "undefined" && document.hidden && this.held === false) {
+      return;
+    }
+    void this.ask();
     if (this.held === false) {
       this.owner = false;
       return;
     }
     const cur = this.read();
-    if (!cur || cur.id === this.instanceId || this.held === true || Date.now() - cur.ts > STALE_MS) {
+    if (!cur || cur.id === this.instanceId || Date.now() - cur.ts > STALE_MS) {
       try {
         localStorage.setItem(PREFIX + this.sessionId, JSON.stringify({ id: this.instanceId, ts: Date.now() }));
       } catch {
@@ -112387,8 +112425,10 @@ var WriterLock = class {
       this.owner = true;
       return;
     }
-    this.beat();
-    this.timer = setInterval(() => this.beat(), 2e3);
+    this.beat(false);
+    if (this.held !== true) {
+      this.timer = setInterval(() => this.beat(true), 2e3);
+    }
   }
   /** setCampaign, and the answer once it is known (the Web Lock's where there is one). */
   async acquire(sessionId) {
@@ -117388,10 +117428,13 @@ var MonitorCenter = class {
         this.close();
         return;
       }
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (!this.backfill && (!this.latest || this.latest.ended)) return;
       d.querySelectorAll("[data-since]").forEach((n) => {
-        n.textContent = duration(Date.now() - Number(n.dataset.since));
+        const next = duration(Date.now() - Number(n.dataset.since));
+        if (n.textContent !== next) n.textContent = next;
       });
-    }, 250);
+    }, 1e3);
   }
   async click(b) {
     const act = b.dataset.do;
@@ -118959,6 +119002,23 @@ function guardCardText(p, before, after) {
   const blocks = (s) => JSON.stringify(s.match(re) || []);
   if (blocks(before) !== blocks(after)) throw Error("\u672C\u6279\u6539\u52A8\u6D89\u53CA\u539F\u5361\u7EF4\u62A4\u7684\u72B6\u6001\u680F\u6216\u53D8\u91CF\u66F4\u65B0\u6307\u4EE4\u3002\u8BF7\u4FDD\u7559\u8FD9\u4E9B\u533A\u5757\uFF0C\u53EA\u4FEE\u6539\u6B63\u6587\u3002");
 }
+var cachedFrameText = null;
+var cachedFrameScan = null;
+function scanFrameText(text2) {
+  if (cachedFrameText === text2 && cachedFrameScan) return cachedFrameScan;
+  const tags = /* @__PURE__ */ new Set(["status"]);
+  for (const m of text2.matchAll(/<([\p{L}_][\p{L}\d_-]{0,39})(?:\s[^<>]*)?>/gu)) {
+    if (tags.size >= 16) break;
+    if (/status|stats|panel|状态|属性|角色信息|人物信息|仪表盘/i.test(m[1]) && validTag(m[1])) tags.add(m[1].toLowerCase());
+  }
+  cachedFrameText = text2;
+  cachedFrameScan = {
+    tags: [...tags],
+    hasPatch: /<\s*(?:updatevariable|jsonpatch)\b/i.test(text2),
+    hasPlaceholder: /<\s*statusplaceholder\b/i.test(text2)
+  };
+  return cachedFrameScan;
+}
 function frame(c, entries) {
   const chat = c.chat || [];
   let floor = entries ? entries.at(-1)?.index ?? -1 : chat.length - 1;
@@ -118969,11 +119029,7 @@ function frame(c, entries) {
   const data = get(v, String(swipe)) ?? (swipe === 0 && !(m?.swipes?.length > 1) && get(v, "stat_data") ? v : void 0);
   const mvu = get(data, "stat_data");
   const text2 = ready && typeof m?.mes === "string" ? m.mes : "";
-  const tags = /* @__PURE__ */ new Set(["status"]);
-  for (const m2 of text2.matchAll(/<([\p{L}_][\p{L}\d_-]{0,39})(?:\s[^<>]*)?>/gu)) {
-    if (tags.size >= 16) break;
-    if (/status|stats|panel|状态|属性|角色信息|人物信息|仪表盘/i.test(m2[1]) && validTag(m2[1])) tags.add(m2[1].toLowerCase());
-  }
+  const scanned = scanFrameText(text2);
   const panels = /* @__PURE__ */ new Map();
   function panel2(tag3) {
     if (!validTag(tag3)) return;
@@ -118984,9 +119040,9 @@ function frame(c, entries) {
     floor,
     swipe,
     ready,
-    hasPatch: /<\s*(?:updatevariable|jsonpatch)\b/i.test(text2),
-    hasPlaceholder: /<\s*statusplaceholder\b/i.test(text2),
-    tags: [...tags],
+    hasPatch: scanned.hasPatch,
+    hasPlaceholder: scanned.hasPlaceholder,
+    tags: [...scanned.tags],
     data,
     mvu,
     panel: panel2
@@ -129369,15 +129425,41 @@ function floatingPosition(root) {
     }
   }
   let drag;
+  let dragBound = false;
+  let fitFrame = 0;
   let swallow = false;
   let swallowTimer;
   let left = 0, top = 0, dx = 0, dy = 0;
+  let metricsVpW = -1, metricsVpH = -1;
+  let cachedInsets = { top: 8, bottom: 8, left: 8, right: 8, topBar: 42 };
+  function setStyle(prop, val) {
+    if (root.style[prop] !== val) root.style[prop] = val;
+  }
   function place(x, y) {
-    root.style.left = left + limit(x, dx) + "px";
-    root.style.top = top + limit(y, dy) + "px";
+    setStyle("left", left + limit(x, dx) + "px");
+    setStyle("top", top + limit(y, dy) + "px");
+  }
+  function bindDragListeners() {
+    if (dragBound) return;
+    dragBound = true;
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", finish, true);
+    window.addEventListener("pointercancel", finish, true);
+    window.addEventListener("blur", end);
+  }
+  function unbindDragListeners() {
+    if (!dragBound) return;
+    dragBound = false;
+    window.removeEventListener("pointermove", move, true);
+    window.removeEventListener("pointerup", finish, true);
+    window.removeEventListener("pointercancel", finish, true);
+    window.removeEventListener("blur", end);
   }
   function end() {
-    if (!drag) return;
+    if (!drag) {
+      unbindDragListeners();
+      return;
+    }
     if (drag.moved) {
       swallow = true;
       if (swallowTimer) clearTimeout(swallowTimer);
@@ -129394,6 +129476,7 @@ function floatingPosition(root) {
     if (root.hasPointerCapture?.(drag.id)) root.releasePointerCapture?.(drag.id);
     drag = void 0;
     delete root.dataset.dragging;
+    unbindDragListeners();
   }
   function fit() {
     if (root.hidden) {
@@ -129402,24 +129485,36 @@ function floatingPosition(root) {
     }
     const mode = root.dataset.mode;
     if (drag && drag.mode !== mode) end();
-    const css = getComputedStyle(root);
-    const inset = (side2) => Math.max(8, parseFloat(css.getPropertyValue("--co-safe-" + side2)) || 0);
+    if (drag?.moved) return;
     const vpWidth = vp?.width ?? document.documentElement.clientWidth;
     const vpHeight = vp?.height ?? innerHeight;
-    const topBar = Math.max(0, parseFloat(css.getPropertyValue("--topBarBlockSize")) || 42);
+    if (vpWidth !== metricsVpW || vpHeight !== metricsVpH) {
+      metricsVpW = vpWidth;
+      metricsVpH = vpHeight;
+      const css = getComputedStyle(root);
+      const readInset = (side2) => Math.max(8, parseFloat(css.getPropertyValue("--co-safe-" + side2)) || 0);
+      cachedInsets = {
+        top: readInset("top"),
+        bottom: readInset("bottom"),
+        left: readInset("left"),
+        right: readInset("right"),
+        topBar: Math.max(0, parseFloat(css.getPropertyValue("--topBarBlockSize")) || 42)
+      };
+    }
+    const { topBar } = cachedInsets;
     const narrow = vpWidth < 1024;
     const sendFormH = narrow && mode === "tab" ? document.getElementById("send_form")?.getBoundingClientRect?.().height || 0 : 0;
-    const safeTop = mode === "tab" && narrow ? Math.max(inset("top"), topBar + 8) : inset("top");
-    const safeBottom = mode === "tab" && narrow ? Math.max(inset("bottom"), sendFormH > 0 ? Math.min(Math.ceil(sendFormH) + 12, Math.floor(vpHeight * 0.35)) : 12) : inset("bottom");
-    left = (vp?.offsetLeft ?? 0) + inset("left");
+    const safeTop = mode === "tab" && narrow ? Math.max(cachedInsets.top, topBar + 8) : cachedInsets.top;
+    const safeBottom = mode === "tab" && narrow ? Math.max(cachedInsets.bottom, sendFormH > 0 ? Math.min(Math.ceil(sendFormH) + 12, Math.floor(vpHeight * 0.35)) : 12) : cachedInsets.bottom;
+    left = (vp?.offsetLeft ?? 0) + cachedInsets.left;
     top = (vp?.offsetTop ?? 0) + safeTop;
-    const w = Math.max(1, vpWidth - inset("left") - inset("right"));
+    const w = Math.max(1, vpWidth - cachedInsets.left - cachedInsets.right);
     const h = Math.max(56, vpHeight - safeTop - safeBottom);
     const first = mode === "dock" ? Math.max(0, topBar + 8) : 0;
     const maxHeight = mode === "float" ? Math.min(h, Math.max(190, h * 0.78)) : Math.min(h, Math.max(140, h - first - 12));
-    root.style.maxHeight = maxHeight + "px";
-    root.style.maxWidth = w + "px";
-    root.style.width = (mode === "tab" ? 48 : mode === "float" ? Math.min(350, Math.max(230, w - 24)) : Math.min(332, Math.max(258, Number(root.dataset.room)))) + "px";
+    setStyle("maxHeight", maxHeight + "px");
+    setStyle("maxWidth", w + "px");
+    setStyle("width", (mode === "tab" ? 48 : mode === "float" ? Math.min(350, Math.max(230, w - 24)) : Math.min(332, Math.max(258, Number(root.dataset.room)))) + "px");
     const r = root.getBoundingClientRect();
     dx = Math.max(0, w - r.width);
     dy = Math.max(0, h - r.height);
@@ -129427,6 +129522,18 @@ function floatingPosition(root) {
     if (p) place(p.x * dx, p.y * dy);
     else if (mode === "float") place(dx / 2, dy * 0.36);
     else place(dx - (mode === "tab" ? 0 : 8), mode === "tab" ? dy * 0.36 : first);
+  }
+  function scheduleFit() {
+    if (drag?.moved) return;
+    if (typeof requestAnimationFrame !== "function") {
+      fit();
+      return;
+    }
+    if (fitFrame) return;
+    fitFrame = requestAnimationFrame(() => {
+      fitFrame = 0;
+      fit();
+    });
   }
   root.addEventListener("pointerdown", (e) => {
     if (drag || !e.isPrimary || e.button !== 0) return;
@@ -129439,6 +129546,7 @@ function floatingPosition(root) {
     if (!target.closest(".co-tab") && (!target.closest(".co-head") || target.closest("button"))) return;
     const r = root.getBoundingClientRect();
     drag = { id: e.pointerId, start: { x: e.clientX, y: e.clientY }, origin: { x: r.left - left, y: r.top - top }, mode: root.dataset.mode, moved: false, threshold: dragThresholdForPointer(e.pointerType) };
+    bindDragListeners();
   });
   function move(e) {
     if (!drag || e.pointerId !== drag.id) return;
@@ -129470,13 +129578,9 @@ function floatingPosition(root) {
   root.addEventListener("lostpointercapture", (e) => {
     if (e.target === root) finish(e);
   });
-  window.addEventListener("pointermove", move, true);
-  window.addEventListener("pointerup", finish, true);
-  window.addEventListener("pointercancel", finish, true);
-  window.addEventListener("blur", end);
-  vp?.addEventListener("resize", fit);
-  vp?.addEventListener("scroll", fit);
-  const size2 = new ResizeObserver(fit);
+  vp?.addEventListener("resize", scheduleFit, { passive: true });
+  vp?.addEventListener("scroll", scheduleFit, { passive: true });
+  const size2 = new ResizeObserver(scheduleFit);
   size2.observe(root);
   return { fit, reset() {
     end();
@@ -129488,17 +129592,18 @@ function floatingPosition(root) {
     fit();
   }, destroy() {
     end();
+    if (fitFrame && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(fitFrame);
+    }
+    fitFrame = 0;
     if (swallowTimer) {
       clearTimeout(swallowTimer);
       swallowTimer = void 0;
     }
     size2.disconnect();
-    vp?.removeEventListener("resize", fit);
-    vp?.removeEventListener("scroll", fit);
-    window.removeEventListener("pointermove", move, true);
-    window.removeEventListener("pointerup", finish, true);
-    window.removeEventListener("pointercancel", finish, true);
-    window.removeEventListener("blur", end);
+    vp?.removeEventListener("resize", scheduleFit);
+    vp?.removeEventListener("scroll", scheduleFit);
+    unbindDragListeners();
   } };
 }
 
@@ -130806,7 +130911,12 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
   document.body.append(root);
   const position = floatingPosition(root);
   let center2, off;
-  let enabled2 = choice2("visible", false), wide = false, frame2 = 0, timer;
+  let enabled2 = choice2("visible", false), wide = false, frame2 = 0, layoutFrame = 0;
+  let timer;
+  let minuteTimer;
+  let postSceneTimer;
+  let wasLiveRun = false;
+  let lastLayoutWinW = -1, lastLayoutWinH = -1, lastAnchorW = -1;
   let previous, revision, dirty = true;
   const folded = { dock: choice2("collapsed", false), float: choice2("compact", true) };
   function fold4(value) {
@@ -130815,15 +130925,88 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
   }
   function tick2() {
     const e = center2?.latest;
-    if (e) {
+    const nextTime = e ? (() => {
       const sec3 = Math.max(0, Math.floor(((e.ended ?? Date.now()) - e.started) / 1e3));
-      el("time").textContent = Math.floor(sec3 / 60) + ":" + String(sec3 % 60).padStart(2, "0");
-    } else el("time").textContent = "";
+      return Math.floor(sec3 / 60) + ":" + String(sec3 % 60).padStart(2, "0");
+    })() : "";
+    const timeEl = el("time");
+    if (timeEl.textContent !== nextTime) timeEl.textContent = nextTime;
     const local = "\u672C\u5730 " + (/* @__PURE__ */ new Date()).toTimeString().slice(0, 5);
-    if (el("[data-local]").textContent !== local) el("[data-local]").textContent = local;
+    const localEl = el("[data-local]");
+    if (localEl.textContent !== local) localEl.textContent = local;
+  }
+  function clearClockTimers() {
+    if (timer !== void 0) {
+      clearInterval(timer);
+      timer = void 0;
+    }
+    if (minuteTimer !== void 0) {
+      clearTimeout(minuteTimer);
+      minuteTimer = void 0;
+    }
+  }
+  function clearPostSceneTimer() {
+    if (postSceneTimer !== void 0) {
+      clearTimeout(postSceneTimer);
+      postSceneTimer = void 0;
+    }
+  }
+  function schedulePostSceneCheck() {
+    if (!read2 && !reference) return;
+    clearPostSceneTimer();
+    postSceneTimer = setTimeout(() => {
+      postSceneTimer = void 0;
+      if (!center2 || root.hidden || root.dataset.mode === "tab" || document.hidden) return;
+      scene(true);
+    }, 1500);
+  }
+  function scheduleMinuteTick() {
+    if (minuteTimer !== void 0) {
+      clearTimeout(minuteTimer);
+      minuteTimer = void 0;
+    }
+    if (!center2 || root.hidden || root.dataset.mode === "tab" || document.hidden) return;
+    const wait = Math.max(1e3, 6e4 - Date.now() % 6e4 + 50);
+    minuteTimer = setTimeout(() => {
+      minuteTimer = void 0;
+      if (!center2 || root.hidden || root.dataset.mode === "tab" || document.hidden) return;
+      tick2();
+      if (!center2.latest || center2.latest.ended) scheduleMinuteTick();
+    }, wait);
+  }
+  function syncClockTimers() {
+    if (!center2 || root.hidden || root.dataset.mode === "tab" || document.hidden) {
+      clearClockTimers();
+      return;
+    }
+    const running2 = Boolean(center2.latest && !center2.latest.ended);
+    if (running2) {
+      if (minuteTimer !== void 0) {
+        clearTimeout(minuteTimer);
+        minuteTimer = void 0;
+      }
+      if (timer === void 0) {
+        timer = setInterval(() => {
+          if (!center2 || root.hidden || root.dataset.mode === "tab" || document.hidden) {
+            clearClockTimers();
+            return;
+          }
+          tick2();
+          if (!center2.latest || center2.latest.ended) syncClockTimers();
+        }, 1e3);
+      }
+    } else {
+      if (timer !== void 0) {
+        clearInterval(timer);
+        timer = void 0;
+      }
+      if (minuteTimer === void 0) scheduleMinuteTick();
+    }
   }
   function progress(m) {
-    const e = m.latest, run2 = el(".co-run"), live = e && !e.ended;
+    const e = m.latest, run2 = el(".co-run"), live = Boolean(e && !e.ended);
+    const finishedTurn = wasLiveRun && !live;
+    wasLiveRun = live;
     run2.dataset.state = !e ? "idle" : live ? "busy" : stopped(e) ? "failed" : m.needsAttention ? "issue" : "done";
     const title3 = !e ? "\u7B49\u5F85\u672C\u5C40\u8BF7\u6C42" : live ? m.liveLabel() || opName(e.op) : opName(e.op) + " \xB7 " + outcome(e);
     if (el("[role=status]").textContent !== title3) el("[role=status]").textContent = title3;
@@ -130832,8 +131015,12 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     const calls2 = e?.calls ?? [], pending2 = live ? calls2.filter((c) => c.ms == null) : [];
     const rows = [...new Set(pending2.map((c) => label3(c.key)))];
     const info = calls2.length ? (pending2.length ? pending2.length + " \u8DEF\u8FDB\u884C\u4E2D \xB7 " : "") + "\u5DF2\u53D1\u51FA " + calls2.length + " \u6B21\u8BF7\u6C42" : live ? "\u6682\u672A\u53D1\u51FA\u8BF7\u6C42" : "\u672C\u6B21\u672A\u8BB0\u5F55\u6A21\u578B\u8BF7\u6C42";
-    el(".co-calls").textContent = !e ? "" : info + (rows.length ? "\n" + rows.join("\u3001") : "");
+    const callsText = !e ? "" : info + (rows.length ? "\n" + rows.join("\u3001") : "");
+    const callsEl = el(".co-calls");
+    if (callsEl.textContent !== callsText) callsEl.textContent = callsText;
     tick2();
+    syncClockTimers();
+    if (finishedTurn) schedulePostSceneCheck();
   }
   let bridgeStamp;
   let currentLocQuery = "";
@@ -130908,7 +131095,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     renderPeek();
     el("[data-peek] [data-peek-close]")?.focus?.({ preventScroll: true });
   }
-  function scene() {
+  function scene(fromPostCheck = false) {
     const current = engine2.current, camp = engine2.campaign(), rev = camp?.revision;
     const bridge = read2?.();
     const ref = current && (!bridge?.money || !bridge?.items) ? reference?.() : void 0;
@@ -130933,6 +131120,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     })();
     const stamp5 = JSON.stringify([bridge?.stamp, camp?.assetJournal?.length, ref?.floor, ref?.swipe, ref?.limited, ref?.wallets, ref?.items, pacing, spoilers, nowTick, camp?.enabled, lwRev, lwUnread, lwNsfw, lwMode, camp?.livingWorld?.batches?.length, current?.replay.fingerprint, offscreenExpandedAll]);
     if (!dirty && current === previous && rev === revision && bridgeStamp === stamp5) return;
+    const advancedTurn = previous !== null && current !== previous;
     bridgeStamp = stamp5;
     const data = snapshot2(engine2, bridge, spoilers);
     latestSnap = data;
@@ -131056,16 +131244,16 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
       if (data) renderPeek();
       else closePeek();
     }
+    if (advancedTurn && !fromPostCheck) schedulePostSceneCheck();
   }
   function paint2() {
     frame2 = 0;
-    if (!center2 || root.hidden || root.dataset.mode === "tab" || document.hidden) return;
+    if (!center2 || root.hidden || root.dataset.mode === "tab" || document.hidden) {
+      clearClockTimers();
+      return;
+    }
     progress(center2);
     scene();
-    timer ??= window.setInterval(() => {
-      tick2();
-      if (!document.hidden && center2 && root.dataset.mode !== "tab") scene();
-    }, 1e3);
   }
   function schedule() {
     if (!frame2) frame2 = requestAnimationFrame(paint2);
@@ -131073,12 +131261,16 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
   function stop() {
     if (frame2) cancelAnimationFrame(frame2);
     frame2 = 0;
-    clearInterval(timer);
-    timer = void 0;
+    clearClockTimers();
+    clearPostSceneTimer();
   }
   const anchor = document.getElementById("sheld") || document.getElementById("canon-engine-status");
   function layout3() {
-    const right = Math.max(anchor?.getBoundingClientRect().right ?? innerWidth, document.getElementById("send_form")?.getBoundingClientRect().right ?? 0);
+    const anchorRect = anchor?.getBoundingClientRect();
+    lastLayoutWinW = innerWidth;
+    lastLayoutWinH = innerHeight;
+    if (anchorRect && Number.isFinite(anchorRect.width)) lastAnchorW = Math.round(anchorRect.width);
+    const right = Math.max(anchorRect?.right ?? innerWidth, document.getElementById("send_form")?.getBoundingClientRect().right ?? 0);
     const room = Math.floor(document.documentElement.clientWidth - right - 32);
     wide = innerWidth >= 1024 && innerHeight >= 540 && room >= 258;
     const size2 = wide ? "dock" : "float";
@@ -131088,6 +131280,17 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     position.fit();
     if (!root.hidden && !folded[size2] && !document.hidden) schedule();
     else stop();
+  }
+  function scheduleLayout() {
+    if (typeof requestAnimationFrame !== "function") {
+      layout3();
+      return;
+    }
+    if (layoutFrame) return;
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = 0;
+      layout3();
+    });
   }
   function visible(value) {
     enabled2 = value;
@@ -131266,6 +131469,7 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     off?.();
     stop();
     center2 = next;
+    wasLiveRun = false;
     dirty = true;
     previous = null;
     latestSnap = void 0;
@@ -131297,22 +131501,34 @@ function mountOverview2(engine2, assets, read2, openBridge, reference, nav) {
     off = center2?.observe((disconnected) => disconnected ? update(void 0) : schedule());
     layout3();
   }
-  const resize = new ResizeObserver(layout3);
-  const moved = new MutationObserver(layout3);
+  const resize = new ResizeObserver((entries) => {
+    const winW = innerWidth, winH = innerHeight;
+    const entryW = entries?.[0]?.contentRect?.width;
+    const nextAnchorW = typeof entryW === "number" && Number.isFinite(entryW) ? Math.round(entryW) : -1;
+    if (winW < 1024 && winW === lastLayoutWinW && winH === lastLayoutWinH) return;
+    if (winW === lastLayoutWinW && winH === lastLayoutWinH && nextAnchorW >= 0 && nextAnchorW === lastAnchorW) return;
+    if (nextAnchorW >= 0) lastAnchorW = nextAnchorW;
+    scheduleLayout();
+  });
+  const moved = new MutationObserver(scheduleLayout);
   if (anchor?.id === "sheld") moved.observe(anchor, { attributes: true, attributeFilter: ["style", "class"] });
   if (anchor) resize.observe(anchor);
-  window.addEventListener("resize", layout3);
-  document.addEventListener("visibilitychange", layout3);
+  window.addEventListener("resize", scheduleLayout);
+  document.addEventListener("visibilitychange", scheduleLayout);
   return { open, update, get enabled() {
     return enabled2;
   }, toggle: () => enabled2 ? visible(false) : open(), destroy() {
+    if (layoutFrame) {
+      cancelAnimationFrame(layoutFrame);
+      layoutFrame = 0;
+    }
     update(void 0);
     resize.disconnect();
     moved.disconnect();
     position.destroy();
     root.remove();
-    window.removeEventListener("resize", layout3);
-    document.removeEventListener("visibilitychange", layout3);
+    window.removeEventListener("resize", scheduleLayout);
+    document.removeEventListener("visibilitychange", scheduleLayout);
   } };
 }
 
@@ -162466,11 +162682,84 @@ function confirmDialog(message, title3 = "\u8BF7\u786E\u8BA4") {
   });
 }
 var hostModuleUrl = "";
+var settingsDrawerDirty = false;
+var lastDrawerCacheKey = "";
+var lastPanelBodyHtml = "";
+var lastStatusKey = "";
+var lastStatusEl = null;
+var graphPendingRefresh = false;
+function isSettingsDrawerCollapsed(drawerBody) {
+  if ("offsetParent" in drawerBody && drawerBody.offsetParent !== void 0) {
+    if (drawerBody.offsetParent === null) return true;
+  }
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    try {
+      const content = drawerBody.closest?.(".inline-drawer-content");
+      const target = content || drawerBody;
+      if (target && typeof target.tagName === "string") {
+        const disp = window.getComputedStyle(target)?.display;
+        if (disp === "none") return true;
+      }
+    } catch {
+    }
+  }
+  return false;
+}
+function syncGraphPanelIfChanged(includeHeavyState) {
+  if (!graphPanel || !E) return;
+  const c = E.campaign();
+  const lwRev = (() => {
+    try {
+      return E.livingWorldRevision?.() ?? "";
+    } catch {
+      return "";
+    }
+  })();
+  const anchorPol = (() => {
+    try {
+      return E.hardAnchorPolicy?.() ?? "";
+    } catch {
+      return "";
+    }
+  })();
+  if (!includeHeavyState) {
+    graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}||${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}`);
+    return;
+  }
+  const st = (() => {
+    try {
+      return E.graphSource()?.state;
+    } catch {
+      return null;
+    }
+  })();
+  const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ""}:${(() => {
+    try {
+      return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0;
+    } catch {
+      return 0;
+    }
+  })()}` : "";
+  const tempRev = (() => {
+    try {
+      return temporalStateSignature(E.temporalState?.());
+    } catch {
+      return "";
+    }
+  })();
+  graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ""}${tempRev ? `|${tempRev}` : ""}`);
+}
 function mountUi(engine2, host2, settings, lock2, moduleUrl) {
   E = engine2;
   H2 = host2;
   getSettings = settings;
   getLock = lock2;
+  settingsDrawerDirty = false;
+  lastDrawerCacheKey = "";
+  lastPanelBodyHtml = "";
+  lastStatusKey = "";
+  lastStatusEl = null;
+  graphPendingRefresh = false;
   if (moduleUrl) hostModuleUrl = moduleUrl;
   ensureFeedbackStyle();
   installHostThemeSync();
@@ -162711,8 +163000,12 @@ function mountTopButton() {
     });
   };
   graphPanel.onToggle = (open) => {
-    if (open) syncHostTheme();
-    else renderInspector();
+    if (open) {
+      syncHostTheme();
+      graphPendingRefresh = false;
+    } else {
+      renderInspector();
+    }
   };
   graphPanel.onJumpFloor = (floor) => {
     graphPanel?.toggle(false);
@@ -163245,6 +163538,7 @@ function applyNsfwMode(next, btn7) {
 }
 function openGraph(opts) {
   syncHostTheme();
+  graphPendingRefresh = false;
   if (opts) graphPanel?.openAt(opts);
   else graphPanel?.toggle(true);
 }
@@ -164218,12 +164512,18 @@ function renderStatus() {
     const st2 = E.status;
     const needsAttention2 = E.isBusy() || !!st2.canCancel || st2.phase === "reconciling" || st2.phase === "error" || st2.errorKind === "pending_backfill" || !!document.getElementById("ce-binding");
     const showBar2 = !!guideKey(H2) && (!!getSettings?.()?.showBarWhenUnbound || needsAttention2);
+    const nextHtml2 = launch + '<small class="ce-welcome">\u4E16\u754C\u4E66\u89E3\u6790 \xB7 \u672C\u5C40\u672A\u542F\u7528</small>';
+    const statusKey2 = `nocamp|${showBar2 ? 1 : 0}|${nextHtml2}`;
     el.hidden = !showBar2;
     el.classList.toggle("ce-bar-hidden", !showBar2);
     el.style.display = showBar2 ? "" : "none";
     el.dataset.phase = "disabled";
     delete el.dataset.errorKind;
-    el.innerHTML = launch + '<small class="ce-welcome">\u4E16\u754C\u4E66\u89E3\u6790 \xB7 \u672C\u5C40\u672A\u542F\u7528</small>';
+    if (el !== lastStatusEl || statusKey2 !== lastStatusKey) {
+      el.innerHTML = nextHtml2;
+      lastStatusEl = el;
+      lastStatusKey = statusKey2;
+    }
     return;
   }
   const st = E.status;
@@ -164327,7 +164627,7 @@ function renderStatus() {
   const phaseLabel = conflict ? t("phase_conflict") : pendingBackfill ? pausedGuardLabel : t("phase_" + phase);
   const nsfwOn = !!(camp.enabled && (E.nsfwMode?.() ?? camp.nsfwMode));
   const nsfwPill = nsfwOn ? `<button type="button" class="ce-nsfw-pill" data-act="nsfw-off" title="${isEn3 ? "Click to turn off NSFW Quiet Mode" : "\u70B9\u51FB\u5173\u95ED NSFW \u514D\u6253\u6270"}">${isEn3 ? "NSFW Quiet \xD7" : "NSFW \u514D\u6253\u6270 \xD7"}</button>` : "";
-  el.innerHTML = `${launch}<div class="canon-line">
+  const nextHtml = `${launch}<div class="canon-line">
     <span class="canon-flag"><span class="canon-dot"></span><span class="canon-phase">${esc30(phaseLabel)}</span></span>
     ${quickPills}${nsfwPill}
     <span class="canon-msg" role="status" title="${esc30(msg)}"><span data-stage>${esc30(monitor?.liveLabel() || "")}</span><span>${esc30(msg)}</span></span>
@@ -164340,7 +164640,15 @@ function renderStatus() {
     </div>
     ${monitor ? '<div class="canon-track" aria-label="\u672C\u8F6E\u751F\u6210\u9636\u6BB5">' + monitor.stages() + "</div>" : ""}
     `;
-  if (focus2) el.querySelector('[data-act="' + focus2 + '"]')?.focus({ preventScroll: true });
+  const phaseAttr = el.dataset.phase || "";
+  const errAttr = el.dataset.errorKind || "";
+  const statusKey = `${showBar ? 1 : 0}|${phaseAttr}|${errAttr}|${nextHtml}`;
+  if (el !== lastStatusEl || statusKey !== lastStatusKey) {
+    el.innerHTML = nextHtml;
+    lastStatusEl = el;
+    lastStatusKey = statusKey;
+    if (focus2) el.querySelector('[data-act="' + focus2 + '"]')?.focus({ preventScroll: true });
+  }
 }
 function mountSettings() {
   const root = document.getElementById("extensions_settings2") || document.getElementById("extensions_settings");
@@ -164352,6 +164660,18 @@ function mountSettings() {
     <div class="inline-drawer-content"><div class="canon-settings-body"></div></div></div>`;
   root.appendChild(wrap);
   installTips();
+  const drawerToggle = wrap.querySelector(".inline-drawer-toggle");
+  drawerToggle?.addEventListener("click", () => {
+    if (!settingsDrawerDirty) return;
+    queueMicrotask(() => {
+      if (settingsDrawerDirty) renderSettings();
+    });
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        if (settingsDrawerDirty) renderSettings();
+      });
+    }
+  });
   wrap.addEventListener("click", onSettingsClick);
   wrap.addEventListener("change", onSettingsChange);
   if (!document.getElementById("canon-engine-file")) {
@@ -164605,7 +164925,7 @@ function openSettingsPanel() {
   }
   const wsSlot = dlg.querySelector(".sp-ws-slot");
   if (wsSlot) mountWorkspaceNav(wsSlot, "settings");
-  renderSettings();
+  renderSettings(true);
   if (!dlg.open) {
     if (typeof dlg.showModal === "function") {
       try {
@@ -164646,35 +164966,54 @@ function renderDrawerQuickHtml() {
     ${barTip ? `<small class="canon-hint canon-drawer-bar-tip">${esc30(barTip)}</small>` : ""}
   </div>`;
 }
-function renderSettings() {
+function renderSettings(forcePanel = false) {
   const drawerBody = document.querySelector("#canon-engine-settings .canon-settings-body");
   const panelDlg = document.getElementById("ce-settings-panel");
   const panelBody = panelDlg?.querySelector(".sp-body") ?? null;
   if (!drawerBody && !panelBody) return;
+  const needDrawer = Boolean(drawerBody) && !isSettingsDrawerCollapsed(drawerBody);
+  const panelOpen = Boolean(panelDlg && (panelDlg.open || panelDlg.getAttribute?.("open") !== null));
+  const needPanel = Boolean(panelDlg && panelBody) && (forcePanel || panelOpen);
+  if (!needDrawer && drawerBody) {
+    settingsDrawerDirty = true;
+  }
+  if (!needDrawer && !needPanel) return;
   const s = getSettings();
   const profileOk = !!s.taskProfileId;
   const isEn3 = getLang() === "en";
   const bodyHtml = renderSettingsBodyHtml();
-  if (drawerBody) {
+  if (needDrawer && drawerBody) {
     const foldOpen = !!drawerBody.querySelector("details.canon-drawer-full[open]");
-    const innerPrev = drawerBody.querySelector(".canon-drawer-full-inner");
-    const innerState = captureDetailsState(innerPrev);
-    const foldSummary = isEn3 ? "Expand all settings here (synced with Workspace Settings)" : "\u5728\u6B64\u5C55\u5F00\u5168\u90E8\u8BBE\u7F6E\uFF08\u4E0E\u5DE5\u4F5C\u53F0\u300C\u8BBE\u7F6E\u300D\u540C\u6B65\uFF09";
-    drawerBody.innerHTML = `${renderDrawerQuickHtml()}<details class="canon-card canon-drawer-full"${foldOpen ? " open" : ""}><summary class="canon-card-title canon-drawer-full-sum">${esc30(foldSummary)}</summary><div class="canon-drawer-full-inner"></div></details>`;
-    const innerNext = drawerBody.querySelector(".canon-drawer-full-inner");
-    if (innerNext) {
-      innerNext.innerHTML = bodyHtml;
-      applyDetailsState(innerNext, innerState, profileOk, false);
+    const quickHtml = renderDrawerQuickHtml();
+    const drawerCacheKey = `${isEn3 ? "en" : "zh"}|${foldOpen ? 1 : 0}|${quickHtml}
+${bodyHtml}`;
+    const hasInner = Boolean(drawerBody.querySelector(".canon-drawer-full-inner"));
+    if (settingsDrawerDirty || !hasInner || drawerCacheKey !== lastDrawerCacheKey) {
+      const innerPrev = drawerBody.querySelector(".canon-drawer-full-inner");
+      const innerState = captureDetailsState(innerPrev);
+      const foldSummary = isEn3 ? "Expand all settings here (synced with Workspace Settings)" : "\u5728\u6B64\u5C55\u5F00\u5168\u90E8\u8BBE\u7F6E\uFF08\u4E0E\u5DE5\u4F5C\u53F0\u300C\u8BBE\u7F6E\u300D\u540C\u6B65\uFF09";
+      drawerBody.innerHTML = `${quickHtml}<details class="canon-card canon-drawer-full"${foldOpen ? " open" : ""}><summary class="canon-card-title canon-drawer-full-sum">${esc30(foldSummary)}</summary><div class="canon-drawer-full-inner"></div></details>`;
+      const innerNext = drawerBody.querySelector(".canon-drawer-full-inner");
+      if (innerNext) {
+        innerNext.innerHTML = bodyHtml;
+        applyDetailsState(innerNext, innerState, profileOk, false);
+      }
+      lastDrawerCacheKey = drawerCacheKey;
     }
+    settingsDrawerDirty = false;
   }
-  if (panelDlg && panelBody) {
+  if (needPanel && panelDlg && panelBody) {
     const titleText = isEn3 ? "WorldLoom \xB7 Settings" : "\u4E16\u754C\u7EC7\u673A \xB7 \u8BBE\u7F6E";
     panelDlg.setAttribute("aria-label", titleText);
     const titleSpan = panelDlg.querySelector(".sp-title span");
-    if (titleSpan) titleSpan.textContent = titleText;
-    const panelState = captureDetailsState(panelBody);
-    panelBody.innerHTML = bodyHtml;
-    applyDetailsState(panelBody, panelState, profileOk, true);
+    if (titleSpan && titleSpan.textContent !== titleText) titleSpan.textContent = titleText;
+    const hasPanelContent = panelBody.children.length > 0;
+    if (forcePanel || !hasPanelContent || bodyHtml !== lastPanelBodyHtml) {
+      const panelState = captureDetailsState(panelBody);
+      panelBody.innerHTML = bodyHtml;
+      applyDetailsState(panelBody, panelState, profileOk, true);
+      lastPanelBodyHtml = bodyHtml;
+    }
     const wsSlot = panelDlg.querySelector(".sp-ws-slot");
     if (wsSlot) mountWorkspaceNav(wsSlot, "settings");
   }
@@ -164801,6 +165140,7 @@ function installTips() {
     promoteTopLayer(tipEl, { reappendFallback: true });
   };
   const hide = () => {
+    if (!tipFor) return;
     tipFor = null;
     demoteTopLayer(tipEl);
     tipEl.style.display = "none";
@@ -164829,7 +165169,7 @@ function installTips() {
       else show3(el);
     } else if (tipFor) hide();
   }, true);
-  window.addEventListener("scroll", hide, true);
+  window.addEventListener("scroll", hide, { capture: true, passive: true });
 }
 var fileMode = "enable";
 async function onSettingsClick(ev) {
@@ -166402,15 +166742,52 @@ function renderInspector() {
   inspector?.render();
 }
 function renderMessageDecorations() {
-  document.querySelectorAll(".canon-banner, .canon-conflict").forEach((n) => n.remove());
+  const clearOld = () => {
+    if (document.querySelector(".canon-banner, .canon-conflict")) {
+      document.querySelectorAll(".canon-banner, .canon-conflict").forEach((n) => n.remove());
+    }
+  };
   const camp = E?.campaign();
-  if (!camp || !camp.enabled) return;
-  const chat = ctx().chat || [];
+  if (!camp || !camp.enabled) {
+    clearOld();
+    return;
+  }
+  const hasConflict = camp.recoveryState.status === "conflict";
+  let hasBanner = false;
+  const interps = camp.interpretations;
+  if (interps && typeof interps === "object") {
+    for (const item3 of Object.values(interps)) {
+      if (item3 && item3.banner) {
+        hasBanner = true;
+        break;
+      }
+    }
+  }
+  if (!hasConflict && !hasBanner) {
+    clearOld();
+    return;
+  }
+  clearOld();
+  let mesNodes = document.querySelectorAll("#chat > .mes[mesid]");
+  if (!mesNodes.length) {
+    mesNodes = document.querySelectorAll("#chat .mes[mesid]");
+  }
+  if (!mesNodes.length) return;
+  const mountedBlocks = /* @__PURE__ */ new Map();
+  for (const node of Array.from(mesNodes)) {
+    const raw2 = node.getAttribute?.("mesid");
+    if (raw2 == null || raw2 === "") continue;
+    const idx = Number(raw2);
+    if (!Number.isInteger(idx) || idx < 0) continue;
+    const block = node.querySelector(".mes_block");
+    if (block) mountedBlocks.set(idx, block);
+  }
+  if (!mountedBlocks.size) return;
   const entries = H2.readTranscript();
   for (const e of entries) {
-    const el = document.querySelector(`#chat .mes[mesid="${e.index}"] .mes_block`);
+    const el = mountedBlocks.get(e.index);
     if (!el) continue;
-    if (e.role === "gm") {
+    if (hasBanner && e.role === "gm") {
       const interp = interpretationsFor(camp.interpretations, baseKey(e)).find((x) => x.banner);
       if (interp?.banner) {
         const b = document.createElement("div");
@@ -166419,14 +166796,13 @@ function renderMessageDecorations() {
         el.appendChild(b);
       }
     }
-    if (camp.recoveryState.status === "conflict" && camp.recoveryState.messageId === e.messageId) {
+    if (hasConflict && camp.recoveryState.messageId === e.messageId) {
       const b = document.createElement("div");
       b.className = "canon-conflict";
       b.textContent = t("conflictMarker");
       el.appendChild(b);
     }
   }
-  void chat;
 }
 function gotoConflict() {
   const camp = E.campaign();
@@ -166800,43 +167176,13 @@ function refreshUi() {
   }
   renderCopilot();
   if (graphPanel) {
-    const c = E.campaign();
-    const st = (() => {
-      try {
-        return E.graphSource()?.state;
-      } catch {
-        return null;
-      }
-    })();
-    const lwRev = (() => {
-      try {
-        return E.livingWorldRevision?.() ?? "";
-      } catch {
-        return "";
-      }
-    })();
-    const anchorPol = (() => {
-      try {
-        return E.hardAnchorPolicy?.() ?? "";
-      } catch {
-        return "";
-      }
-    })();
-    const convRev = c?.convergence ? `${c.convergence.worlds.length}:${c.convergence.links.length}:${c.convergence.wovenAtTick ?? ""}:${(() => {
-      try {
-        return E.crossWorldRipples?.({ includePendingInFlight: Boolean(c.uiPreferences?.spoilers) })?.length ?? 0;
-      } catch {
-        return 0;
-      }
-    })()}` : "";
-    const tempRev = (() => {
-      try {
-        return temporalStateSignature(E.temporalState?.());
-      } catch {
-        return "";
-      }
-    })();
-    graphPanel.refreshIfChanged(`${c?.chatId || ""}|${c?.branchId || ""}|${c?.transcriptFingerprint || ""}|${getSettings().affinityTags || ""}|${c?.packHash || ""}|${st?.lastSeq ?? ""}|${E.storyNow() ?? ""}|${c?.playerIdentity?.sourceId || ""}|${c?.originalVersion ?? c?.originalLine?.length ?? 0}|${c?.alignmentVersion ?? 0}|${c?.uiPreferences.spoilers ? 1 : 0}|${lwRev}|${anchorPol}${convRev ? `|${convRev}` : ""}${tempRev ? `|${tempRev}` : ""}`);
+    if (graphPanel.isOpen()) {
+      graphPendingRefresh = false;
+      syncGraphPanelIfChanged(true);
+    } else {
+      graphPendingRefresh = true;
+      syncGraphPanelIfChanged(false);
+    }
   }
   if (E.noticeSeq > lastNoticeCount) {
     const fresh2 = Math.min(E.noticeSeq - lastNoticeCount, E.notices.length);
@@ -167576,8 +167922,21 @@ async function init() {
     });
   }
   let loading = 0;
+  let decorationTimer = null;
+  const scheduleDecorations = () => {
+    if (decorationTimer) clearTimeout(decorationTimer);
+    decorationTimer = setTimeout(() => {
+      decorationTimer = null;
+      renderMessageDecorations();
+      syncAutoHideDomOnly();
+    }, 60);
+  };
   const loadChat = async () => {
     const ticket = ++loading;
+    if (decorationTimer) {
+      clearTimeout(decorationTimer);
+      decorationTimer = null;
+    }
     clearLoreVariantCache();
     leaveGuide();
     swipeHandoff = void 0;
@@ -167628,10 +167987,7 @@ async function init() {
     });
   }
   for (const ev of [et.CHARACTER_MESSAGE_RENDERED, et.USER_MESSAGE_RENDERED, et.MORE_MESSAGES_LOADED, et.MESSAGE_SWIPED]) {
-    if (ev) es.on(ev, () => setTimeout(() => {
-      renderMessageDecorations();
-      syncAutoHideDomOnly();
-    }, 50));
+    if (ev) es.on(ev, scheduleDecorations);
   }
   subscribeBackfillProgress((bp) => {
     if (!host) return;
