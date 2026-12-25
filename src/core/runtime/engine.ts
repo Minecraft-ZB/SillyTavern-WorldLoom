@@ -1378,11 +1378,18 @@ export class CanonEngine {
   }
 
   campaign(): CampaignData | null {
+    if (this.pendingUnbindVerification) {
+      const cid = this.host.chatId?.();
+      if (cid && this.pendingUnbindVerification.chatId === cid) {
+        return this.pendingUnbindVerification.quarantinedCampaign;
+      }
+    }
     const c = this.host.getCampaign();
     return c && c.storageVersion ? c : null;
   }
 
   isActive(): boolean {
+    if (this.hasPendingUnbindVerification()) return false;
     const c = this.campaign();
     return !!c && c.enabled && !this.host.isGroup();
   }
@@ -1961,6 +1968,7 @@ export class CanonEngine {
     chatId: string;
     pinnedTarget: PinnedSaveTarget;
     priorCampaign: CampaignData;
+    quarantinedCampaign: CampaignData;
     rollbackFloors?: () => void;
     onReleaseLock?: () => void;
     reason: string;
@@ -1979,8 +1987,9 @@ export class CanonEngine {
 
   /** True when an unbind write was dispatched on the active chat with an unconfirmed read-back (blocks ordinary writes until verified read-only). */
   hasPendingUnbindVerification(): boolean {
-    const cid = this.host.chatId();
-    return Boolean(cid && this.pendingUnbindVerification && this.pendingUnbindVerification.chatId === cid);
+    if (!this.pendingUnbindVerification) return false;
+    const cid = this.host.chatId?.();
+    return Boolean(cid && this.pendingUnbindVerification.chatId === cid);
   }
 
   private assertNoPendingUnbindLock(): void {
@@ -2642,11 +2651,13 @@ export class CanonEngine {
               reason: reasonZh,
               at: this.host.now(),
             };
-            this.host.setCampaign(quarantined);
+            // Keep `host.setCampaign(null)` so even a background host `saveChatDebounced()` can NEVER write `canonEngine` back to an already-unbound file!
+            this.host.setCampaign(null);
             this.pendingUnbindVerification = {
               chatId: fence.chatId!,
               pinnedTarget: fence.pinnedTarget,
               priorCampaign: deepClone(priorSnapshot),
+              quarantinedCampaign: quarantined,
               rollbackFloors: floorPrep.rollbackFloors,
               onReleaseLock: opts?.onReleaseLock,
               reason: reasonZh,

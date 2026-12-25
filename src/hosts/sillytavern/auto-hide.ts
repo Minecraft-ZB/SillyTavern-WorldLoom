@@ -280,19 +280,13 @@ export async function syncAutoHide(opts: {
     return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
   }
 
-  // Stamp/clear our ownership marker before native range helper or direct mutation.
+  // Stamp ownership marker on floors being hidden before native range helper or direct mutation.
   for (const idx of plan.toHide) {
     const m = chat[idx];
     if (!m) continue;
     if (!m.extra || typeof m.extra !== 'object') m.extra = {};
     if (!m.extra[NS] || typeof m.extra[NS] !== 'object') m.extra[NS] = {};
     m.extra[NS].autoHidden = true;
-  }
-  for (const idx of plan.toUnhide) {
-    const m = chat[idx];
-    if (m?.extra?.[NS] && typeof m.extra[NS] === 'object') {
-      delete m.extra[NS].autoHidden;
-    }
   }
 
   let usedNative = false;
@@ -316,7 +310,7 @@ export async function syncAutoHide(opts: {
     return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
   }
 
-  // Direct fallback (and defensive post-check so DOM & chat array are guaranteed consistent).
+  // Direct fallback (and defensive post-check BEFORE deleting `autoHidden` so `isGenuineSystem` still sees `autoHidden === true` on user/non-swipe floors!).
   for (const idx of plan.toHide) {
     const m = chat[idx];
     if (m && !isGenuineSystem(m)) m.is_system = true;
@@ -325,6 +319,9 @@ export async function syncAutoHide(opts: {
   for (const idx of plan.toUnhide) {
     const m = chat[idx];
     if (m && !isGenuineSystem(m)) m.is_system = false;
+    if (m?.extra?.[NS] && typeof m.extra[NS] === 'object') {
+      delete m.extra[NS].autoHidden;
+    }
     syncMesDomFlag(idx, false);
   }
 

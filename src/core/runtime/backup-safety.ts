@@ -341,9 +341,9 @@ export function describePackLoadOutcome(
   outcome: PackLoadOutcome,
   c: Pick<CampaignData, 'packRef' | 'packSnapshot' | 'packVersion' | 'packHash'>,
 ): PackStatusPresentation {
-  const title = c.packRef?.title || c.packRef?.packId || c.packSnapshot?.title || '?';
-  const what = `${title} v${c.packVersion}, hash ${c.packHash.slice(0, 12)}`;
-  const fileNote = c.packRef?.file ? ` (${c.packRef.file})` : '';
+  const title = c?.packRef?.title || c?.packRef?.packId || c?.packSnapshot?.title || '?';
+  const what = `${title} v${c?.packVersion || '?'}, hash ${String(c?.packHash || '?').slice(0, 12)}`;
+  const fileNote = c?.packRef?.file ? ` (${c.packRef.file})` : '';
   switch (outcome.status) {
     case 'network_offline':
       return {

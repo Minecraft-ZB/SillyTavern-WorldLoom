@@ -33,6 +33,15 @@ import {
   triggerBrowserDownload60s,
   type SaveSafetyUiDeps,
 } from './save-safety-ui';
+import { chatOnlyWorld } from './world-draft';
+import {
+  closeUnifiedConsole,
+  initUnifiedConsole,
+  openUnifiedConsole,
+  refreshUnifiedConsoleIfOpen,
+  type UnifiedConsoleTab,
+} from './console-ui';
+export { openUnifiedConsole, closeUnifiedConsole, type UnifiedConsoleTab };
 import { detectBindClock, resolveBindClockDefaults, type DetectedBindClock } from './bind-clock';
 import { HoraeAdapter } from './horae';
 import type { StSettings } from './settings';
@@ -769,6 +778,159 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
     openPlayerIdentity: () => { try { openPlayerIdentity(E); } catch (err) { reportError('player-identity', err); } },
     headerAddon: (slot) => mountWorkspaceNav(slot, 'inspector'),
   });
+  initUnifiedConsole({
+    engine: () => E,
+    host: () => H,
+    getSettings: () => getSettings(),
+    saveHostSettings: () => ctx().saveSettingsDebounced?.(),
+    applyLocalSettings: () => applyLocal(E, H, getSettings()),
+    syncHostTheme,
+    isWriter: () => hostIsWriter(),
+    isGroupChat: () => isMultiCardGroupChat(),
+    isNoCharacterChatOpen: () => isNoCharacterChatOpen(),
+    characterDisplayName: () => {
+      const c = ctx();
+      const ch = c?.characters?.[c?.characterId];
+      return String(ch?.name || c?.name2 || H.chatId() || '当前角色卡');
+    },
+    activeWorldProfileSummary: () => {
+      const base = baseCardKey();
+      if (!base) return { hasCard: false, name: '默认档案', isCustom: false, count: 0 };
+      const reg = getCardProfileRegistry(base, getSettings().worldProfiles);
+      const pid = activeWorldProfileId();
+      const lbl = formatProfileLabel(base, pid, getSettings().worldProfiles);
+      return {
+        hasCard: true,
+        name: lbl?.name || '默认档案',
+        isCustom: pid !== DEFAULT_WORLD_PROFILE_ID,
+        count: reg.profiles.length,
+      };
+    },
+    listPackLibrary: () => listLibrary(),
+    profileSelectOptions: (selectedId: string) => {
+      const p = profileOptions(selectedId);
+      const validIds = new Set<string>([CHAT_PROFILE, ...p.profiles.map((x) => x.id)]);
+      return { html: p.opts, validIds };
+    },
+    overviewEnabled: () => Boolean(overview?.enabled),
+    toggleOverview: () => { overview?.toggle(); },
+    livingWorldUnreadCount: () => livingWorldUnreadCount(),
+    topicBlockCount: () => topicBlockCount(),
+    monitorNeedsAttention: () => Boolean(monitorCenter(H)?.needsAttention),
+    toast: (lvl, msg) => toast(lvl, msg),
+    reportError: (act, err) => reportError(act, err),
+    refreshAllUi: () => refreshUi(),
+    openGraph: (panel) => {
+      if (panel) openGraph({ mode: 'current', panel });
+      else openGraph();
+    },
+    openInspector: (decisionsTab) => {
+      if (decisionsTab) openInspectorTab('decisions');
+      else toggleInspector(true);
+    },
+    openAssets: () => openWorkshop(H, E, getSettings, true, undefined, () => openGraph(), workshopOpts()),
+    openAiWorkshop: () => openWorkshop(H, E, getSettings, false, undefined, () => openGraph(), workshopOpts()),
+    openLeap: (tab) => openLeapDialog({ initialTab: tab }),
+    openOriginalOrder: () => {
+      try {
+        openOriginalOrder(E, (q) => graphPanel?.openAt({ mode: 'pack', panel: 'overview', query: q }));
+      } catch (err) {
+        reportError('original-order', err);
+      }
+    },
+    openPlayerIdentity: () => {
+      try { openPlayerIdentity(E); } catch (err) { reportError('player-identity', err); }
+    },
+    openAtlas: () => openAtlasPanel(),
+    openStudio: () => studio(),
+    openConvergence: () => openConvergencePanel(),
+    openLoreManager: () => openLorePanel(),
+    openCardBridge: () => openCardBridge(H, E, getSettings, refreshUi),
+    openWorldProfiles: () => { void openWorldProfilesDialog().catch((err) => reportError('world-profiles', err)); },
+    openChatOnlyBind: () => {
+      if (!H.chatId()) { toast('error', t('noChat')); return; }
+      if (H.isGroup()) { toast('error', t('groupUnsupported')); return; }
+      openBindWizard(chatOnlyWorld());
+    },
+    openGuide: () => { guide?.open(); },
+    openCheckup: () => openCheckupPanel(),
+    openMonitor: () => openMonitorPanel(),
+    openDiagnosticReport: () => {
+      const rs = E.campaign()?.recoveryState;
+      const st = E.status;
+      const current = rs && rs.status !== 'ok' && (!st.errorKind || !rs.errorKind || st.errorKind === rs.errorKind);
+      showFailureReport(diagnosticReport(current ? rs : { status: 'error', reason: st.message, errorKind: st.errorKind }), true);
+    },
+    openMemoryRecall: () => showRecall(H, E),
+    openVectorRecall: () => openVectorPanel(),
+    openTaskPreset: () => openTaskPresetPanel(),
+    openPromptsCenter: () => openPrompts(H, E, getSettings),
+    openLegacyFullSettings: () => { openSettingsPanel(); },
+    triggerFilePicker: (mode) => { triggerPinnedCanonFilePicker(mode); },
+    runLibraryPackAction: async (index, mode) => {
+      const e = listLibrary()[index];
+      if (!e) return;
+      if (mode === 'lib-del') {
+        if (!await confirmDialog(`${t('libDelete')}: ${e.title} v${e.version}?${E.campaign()?.packHash === e.hash ? '\n\n' + t('libDeleteInUse') : '\n\n' + t('libDeleteOther')}`, t('libDelete'))) return;
+        await removeFromLibrary(e);
+        refreshUi();
+        return;
+      }
+      if (mode === 'lib-view') {
+        const rawText = await loadFromLibrary(e);
+        const r = validatePackText(rawText);
+        if (!r.ok || !r.loaded) {
+          toast('error', `${t('validation')}: ${t('failed')}`);
+          return;
+        }
+        packPreview = { label: `${e.title} v${e.version}`, pack: r.loaded, origin: parseOriginLabel(r.loaded.pack.calendar.origin_label), text: rawText };
+        openGraph();
+        return;
+      }
+      if (!H.chatId()) { toast('error', t('noChat')); return; }
+      if (H.isGroup()) { toast('error', t('groupUnsupported')); return; }
+      if (mode === 'lib-update' && !hostIsWriter()) {
+        toast('error', '当前标签页处于只读状态，请切回主标签页更新资料包。');
+        return;
+      }
+      const libIntent = captureUiActionIntent(mode);
+      const text = await loadFromLibrary(e);
+      const check = validateUiActionIntent(libIntent, { requireWriter: mode === 'lib-update' });
+      if (!check.ok) {
+        toast('warning', check.reasonZh || '读取资料库期间目标聊天已变化，已取消操作。');
+        return;
+      }
+      if (mode === 'lib-enable') openBindWizard(text);
+      else await updateOrRelink(text, undefined, libIntent);
+    },
+    runPauseResume: async () => { await openPauseResumeFlow(safetyDeps()); },
+    openBackupExport: () => { openVerifiedBackupExportModal(safetyDeps()); },
+    openUnsavedEmergency: () => {
+      openUnsavedEmergencyModal(safetyDeps(), {
+        allowSafeRefresh: E.campaign()?.recoveryState?.status === 'unsaved' || !hostIsWriter(),
+      });
+    },
+    openRescueWizard: () => { openRescueRecoveryWizard(safetyDeps()); },
+    openRollbackModal: () => { openRollbackUpgradeModal(safetyDeps()); },
+    runRecheckPack: async () => {
+      const out = await E.recheckPackStatus();
+      toast(out.status === 'ok' ? 'info' : 'warning', out.status === 'ok' ? '资料包已重新连接并校验通过。' : `资料包状态：${out.status}`);
+    },
+    runManualRebuild: async () => {
+      await E.reconcile('manual_rebuild');
+      scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors);
+      toast('info', '已完成聊天核对与记录重建。');
+    },
+    runRetryTurn: async () => {
+      await E.retry();
+      scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors);
+    },
+    runAdoptTakeover: async (scope) => {
+      await E.adoptTakeoverScope(scope, 20);
+    },
+    runGotoConflict: () => { gotoConflict(); },
+    runUnifiedUnbind: async () => { await runUnifiedUnbindFlow(safetyDeps()); },
+  });
   refreshUi();
 }
 
@@ -1288,7 +1450,12 @@ function activateWandMenuItem(): void {
     toast('info', getLang() === 'en'
       ? 'Please open a single character card chat first.'
       : '请先打开一张单人角色卡的对话');
-    openSettingsPanel();
+    if (getSettings()?.preferUnifiedConsole) openUnifiedConsole('play');
+    else openSettingsPanel();
+    return;
+  }
+  if (getSettings()?.preferUnifiedConsole) {
+    openUnifiedConsole();
     return;
   }
   if (!document.getElementById('ce-hub')) mountStatus();
@@ -1604,8 +1771,9 @@ function renderHubContent(dialog: HTMLDialogElement){
         </div>
       </section>`
     : '';
+  const uconSwitchBar = `<div class="ch-ucon-banner"><button type="button" class="ch-ucon-open-btn" data-act="open-unified-console">🧭 打开新版四分区主控台（本局 / 世界资料 / 运行与排错 / 设置）</button></div>`;
   dialog.innerHTML=`<header><b>世界织机</b><span>${camp?.enabled?'已启用 · 本局':'未启用'}</span><button type="button" data-act="close" aria-label="关闭">${symbol('close')}</button></header>
-    ${pendingBackfillBanner}${profileHint}${nsfwBar}${anchorPolicyBar}${pacingBar}${pulseHint}${topicHint}
+    ${uconSwitchBar}${pendingBackfillBanner}${profileHint}${nsfwBar}${anchorPolicyBar}${pacingBar}${pulseHint}${topicHint}
     ${camp?.enabled
       ? `<div class="ch-main">${playButtons}</div><h4>世界书与资料准备</h4><div>${setupButtons}</div><h4>偏好与悬浮工具</h4><div>${prefsButtons}</div>`
       : `<div class="ch-main">${setupButtons}</div>${camp?`<h4>当前本局</h4><div>${playButtons}</div>`:''}<h4>偏好与悬浮工具</h4><div>${prefsButtons}</div>`}`;
@@ -1616,6 +1784,10 @@ function showHub(){
   syncHostTheme();
   const folded=document.getElementById('ce-atlas-resume');
   if(folded){folded.click();return;}
+  if(getSettings()?.preferUnifiedConsole){
+    openUnifiedConsole();
+    return;
+  }
   const dialog=document.querySelector<HTMLDialogElement>('#ce-hub')!;
   if(dialog.open)return;
   renderHubContent(dialog);
@@ -1685,6 +1857,7 @@ function mountStatus() {
     if (!b) return;
     const act = b.dataset.act;
     if(act==='hub'){showHub();return;}
+    if(act==='open-unified-console'){if(hub.open)hub.close();openUnifiedConsole();return;}
     if(act==='toggle-nsfw'){applyNsfwMode(!E.nsfwMode?.(),b as HTMLButtonElement);return;}
     if(act==='nsfw-off'){applyNsfwMode(false,b as HTMLButtonElement);return;}
     if(hub.open)hub.close();
@@ -2994,7 +3167,8 @@ function renderDrawerQuickHtml(): string {
       ${profileBadge}
     </div>
     <div class="canon-btns canon-drawer-actions">
-      <button type="button" class="menu_button canon-btn canon-btn-primary" data-act="open-settings-panel">${esc(isEn ? 'Open Settings Center (Wide)' : '打开设置中心（宽屏版）')}</button>
+      <button type="button" class="menu_button canon-btn canon-btn-primary" data-act="open-unified-console">${esc(isEn ? 'Open Unified Console (4-Zone)' : '🧭 打开新版主控台（四分区）')}</button>
+      <button type="button" class="menu_button canon-btn" data-act="open-settings-panel">${esc(isEn ? 'Open Settings Center (Wide)' : '打开设置中心（宽屏版）')}</button>
       <button type="button" class="menu_button canon-btn" data-act="open-workspace">${esc(isEn ? 'Worldline Workspace' : '世界线工作台')}</button>
     </div>
     ${livingModeFieldHtml(livingMode, isEn, true)}
@@ -3348,6 +3522,7 @@ async function onSettingsClick(ev: Event) {
   const file = document.getElementById('canon-engine-file') as HTMLInputElement;
   const libEntry = (): LibraryEntry | undefined => listLibrary()[Number(b.dataset.i)];
   try {
+    if (act === 'open-unified-console') { closeSettingsPanel(); openUnifiedConsole(); return; }
     if (act === 'open-settings-panel') { openSettingsPanel(); return; }
     if (act === 'open-workspace') {
       if (isMultiCardGroupChat()) { toast('info', t('groupUnsupported')); return; }
@@ -5493,6 +5668,7 @@ export function refreshUi() {
   mountWandMenuItem();
   const hub = document.querySelector<HTMLDialogElement>('#ce-hub');
   if (hub?.open) renderHubContent(hub);
+  refreshUnifiedConsoleIfOpen();
   renderSettings();
   renderInspector();
   refreshWorkspaceNavs();

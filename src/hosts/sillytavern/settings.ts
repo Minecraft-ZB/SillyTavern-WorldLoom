@@ -53,12 +53,14 @@ export interface StSettings extends EngineSettings {
   livingMode?: LivingMode;
   /** Number of recent archived original floors kept visible when native auto-hide runs (default 6, >= 0, no upper cap). */
   autoHideKeepFloors?: number;
+  /** Preview toggle: when true, top status launcher & bottom-left wand menu open `#ce-unified-console` directly. */
+  preferUnifiedConsole?: boolean;
 }
 
 export const ST_DEFAULTS: StSettings = {
   ...DEFAULT_SETTINGS, recordPanelTies:true, inspectorOpen: false, ignorePersonaSections: false, notifyDone: true, notifySound: true, taskTemperature: 0.2,
   taskProfileId: '', taskExtraBody: '', taskBackupProfileId: '', taskBackupExtraBody: '', ignoreFirstMessage: false, mindProfileId: '', gearProfileId: '', gearExtraBody: '', taskToolSubmit: true, copilotProfileId: '',
-  showBarWhenUnbound: false, livingMode: LIVING_MODE_DEFAULT, autoHideKeepFloors: DEFAULT_AUTO_HIDE_KEEP_FLOORS,
+  showBarWhenUnbound: false, livingMode: LIVING_MODE_DEFAULT, autoHideKeepFloors: DEFAULT_AUTO_HIDE_KEEP_FLOORS, preferUnifiedConsole: false,
 };
 
 /** Keep the host-owned object stable even when validation calls getSettings() during a save. */

@@ -36,6 +36,7 @@ import { leaveCheckup } from './checkup-ui';
 import { leaveLoreManager } from './lore-manager';
 import { leaveTaskPreset } from './task-preset-ui';
 import { normalizeTaskPrePrompt } from './task-preset';
+import { closeUnifiedConsole } from './console-ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -79,6 +80,7 @@ export function getLock(): WriterLock | null { return lock; }
 
 /** Close and remove all chat-scoped modal dialogs and transient state on chat switch. */
 export function closeChatDialogs() {
+  closeUnifiedConsole();
   document.querySelector<HTMLDialogElement>('#ce-hub')?.close();
   document.getElementById('ce-prompts')?.remove();
   document.querySelector<HTMLDialogElement>('#ce-bridge')?.close();
