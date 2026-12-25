@@ -33,6 +33,36 @@ export class WebHost implements HostPort {
   readTranscript(): SourceEntry[] {
     return (this.game?.chat || []).map((m, index) => ({ index, messageId: m.mid, variantId: m.vid, contentHash: hashOf(m.role, m.text), role: m.role, name: m.role === 'user' ? this.game!.persona.name : 'GM', text: m.text }));
   }
+  peekTranscript(): SourceEntry[] {
+    const seen = new Set<string>();
+    return (this.game?.chat || []).map((m, index) => {
+      const missing = !m.mid;
+      const dup = !missing && seen.has(m.mid);
+      if (!missing && !dup) seen.add(m.mid);
+      const ephemeral = missing || dup;
+      return {
+        index,
+        messageId: ephemeral ? `__peek_${dup ? 'dup' : 'missing'}_${index}` : m.mid,
+        variantId: ephemeral ? (m.role === 'gm' ? `__peek_var_${index}` : 'v0') : (m.vid || 'v0'),
+        contentHash: hashOf(m.role, m.text),
+        role: m.role,
+        name: m.role === 'user' ? this.game!.persona.name : 'GM',
+        text: m.text,
+        ...(ephemeral ? { ephemeralId: true } : {}),
+        ...(dup ? { duplicateId: true } : {}),
+      };
+    });
+  }
+  captureTarget() {
+    return {
+      chatId: this.chatId(),
+      fileName: this.game?.id ?? '',
+      integrity: this.integrity(),
+    };
+  }
+  matchesTarget(target: { chatId: string | null; fileName?: string }): boolean {
+    return this.chatId() === target.chatId && (target.fileName === undefined || (this.game?.id ?? '') === target.fileName);
+  }
   hashAssistant(text: string): string { return hashOf('gm', text); }
   getCampaign(): CampaignData | null { return (this.game?.campaign as CampaignData) ?? null; }
   setCampaign(data: CampaignData | null): void {

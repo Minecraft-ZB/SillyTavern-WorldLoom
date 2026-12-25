@@ -88,8 +88,17 @@ async function makePage(browser, { width, height, theme }) {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
+  let persistedChatPayload = [{ chat_metadata: {} }];
   await page.route('**/*', (route) => {
     const url = route.request().url();
+    if (url.includes('/api/chats/save')) {
+      const parsed = JSON.parse(route.request().postData() || '{}');
+      persistedChatPayload = parsed.chat || persistedChatPayload;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: 'ok' }) });
+    }
+    if (url.includes('/api/chats/get')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(persistedChatPayload) });
+    }
     if (url.endsWith('.js')) {
       return route.fulfill({ contentType: 'text/javascript', body: 'export {}' });
     }
@@ -281,23 +290,30 @@ async function seedM17Runtime(page) {
       chat: [
         { name: 'Narrator', is_user: false, mes: '<content>清晨九点半，雾港码头潮声渐起，远处的钟楼传来微弱回响。</content>', extra: {} },
       ],
-      characters: [{ name: '白帆港', avatar: 'Harbor.png', data: { extensions: { world: '白帆世界书' } } }],
+      characters: [{ name: '白帆港', avatar: 'Harbor.png', chat: 'm17-chat.jsonl', data: { extensions: { world: '白帆世界书' } } }],
       characterId: 0,
       mainApi: 'openai',
       getCurrentChatId: () => 'm17-chat',
       getChatCompletionModel: () => '离线测试模型',
       getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
       saveSettingsDebounced: () => { window.savedSettingsCount++; },
+      saveChat: async () => {
+        await window.fetch('/api/chats/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ch_name: '白帆港',
+            file_name: 'm17-chat',
+            avatar_url: 'Harbor.png',
+            chat: [{ chat_metadata: structuredClone(context.chatMetadata) }, ...structuredClone(context.chat)],
+          }),
+        });
+      },
       ConnectionManagerRequestService: { getSupportedProfiles: () => [] },
     });
     window.SillyTavern = { getContext: () => context };
-    window.fetch = async () => { throw new Error('Unexpected network request in offline M17 E2E'); };
 
     const host = (window.host = new M17Harness.StHost({}));
-    host.save = async () => {
-      const c = host.getCampaign();
-      if (c) c.saveToken = 'sv-m17-' + Date.now();
-    };
     host.lore.entries = async () => [];
 
     const engine = (window.engine = new M17Harness.CanonEngine(host));
@@ -633,7 +649,7 @@ try {
     // Clicking 'chapter' updates .is-on + live preview + engine.pacing()
     const previewBefore = await pc.locator('pre').innerText();
     await pc.locator('.cp-pacing-card[data-pacing="chapter"]').click();
-    await page.waitForFunction(() => window.engine.pacing() === 'chapter');
+    await page.waitForFunction(() => window.engine.pacing() === 'chapter' && !document.querySelector('#ce-prompts .cp-pacing-card')?.disabled);
     assert.equal(await pc.locator('.cp-pacing-card[data-pacing="chapter"]').getAttribute('aria-checked'), 'true');
     assert.equal(await pc.locator('.cp-pacing-card[data-pacing="chapter"]').evaluate((el) => el.classList.contains('is-on')), true);
     const previewAfter = await pc.locator('pre').innerText();
@@ -656,7 +672,7 @@ try {
 
     // Click 'slow' inside Hub -> updates in-place without closing Hub
     await hub.locator('.ch-pacing-btn[data-pacing="slow"]').click();
-    await page.waitForFunction(() => window.engine.pacing() === 'slow');
+    await page.waitForFunction(() => window.engine.pacing() === 'slow' && document.querySelector('#ce-hub .ch-pacing-btn[data-pacing="slow"]')?.getAttribute('aria-pressed') === 'true');
     assert.equal(await hub.isVisible(), true, `${vp.key}: Hub closed unexpectedly on pacing switch`);
     assert.equal(await hub.locator('.ch-pacing-btn[data-pacing="slow"]').getAttribute('aria-pressed'), 'true');
 
@@ -712,7 +728,7 @@ try {
 
     // Changing campaign pacing updates engine.pacing()
     await campSel.selectOption('slow');
-    await page.waitForFunction(() => window.engine.pacing() === 'slow');
+    await page.waitForFunction(() => window.engine.pacing() === 'slow' && !document.querySelector('#canon-engine-settings [data-campaign-pacing]')?.disabled);
     await defSel.scrollIntoViewIfNeeded();
     await shot(
       `${vp.key}-06-settings-pacing`,

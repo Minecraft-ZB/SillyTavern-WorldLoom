@@ -7,7 +7,34 @@ import { hasPromptEvidence } from './prompt-evidence';
 //   through ST's own saveReply.
 // - isolation: internal structured tasks use generateRaw; prompt hooks of other extensions are
 //   neutralized by restoring the exact task messages at CHAT_COMPLETION_PROMPT_READY.
-import { TASK_TAG, isTransient, newId, sha256, deepClone, EngineError, type HostPort, type Persona, type PublishRequest, type LoreEntry, type CampaignData, type Interpretation, type OpType, type SourceEntry, type ChatMsg, type DraftRequest, type ModelPort, type TaskName } from '../../core';
+import {
+  TASK_TAG,
+  canonicalCampaignSaveDigest,
+  isTransient,
+  newId,
+  sha256,
+  deepClone,
+  EngineError,
+  type ExpectedRawChatFloor,
+  type HostPort,
+  type Persona,
+  type PublishRequest,
+  type LoreEntry,
+  type CampaignData,
+  type Interpretation,
+  type OpType,
+  type SourceEntry,
+  type ChatMsg,
+  type DraftRequest,
+  type ModelPort,
+  type TaskName,
+  type IndependentChatCopyRequest,
+  type IndependentChatCopyResult,
+  type PersistenceOutcomeKind,
+  type PinnedSaveTarget,
+  type SaveExpectation,
+  type SaveVerifiedResult,
+} from '../../core';
 import { HoraeAdapter } from './horae';
 import { narrativeIdentity, storyForRetainedReview, storyForReview } from './story';
 import { parseAffinity } from './affinity';
@@ -179,8 +206,8 @@ export function isGenuineSystem(m: any): boolean {
   const x = m.extra || {};
   if (x.type || x.tool_invocations || x.isSmallSys) return true;
   if (m.name === 'SillyTavern System') return true;
-  // a message Canon Engine already registered as a GM reply stays one when hidden
-  if (x[NS]?.mid) return false;
+  // a message Canon Engine already registered or auto-hid as a story floor stays one when hidden
+  if (x[NS]?.mid || x[NS]?.autoHidden) return false;
   return !x.api && !x.model && !Array.isArray(m.swipes);
 }
 
@@ -188,17 +215,67 @@ export function contentHashOf(role: string, name: string, text: string, attach: 
   return sha256(`${role}\u0000${name}\u0000${text}\u0000${attach}`);
 }
 
+interface CachedMsgHash {
+  role: string;
+  name: string;
+  text: string;
+  attach: string;
+  body: string;
+  keyHash: string;
+  rawHash?: string;
+}
+
+const msgHashMemo = new WeakMap<object, CachedMsgHash>();
+
 // Old manifests were hashed with illustration text. Preserve their exact
 // identity for the same swipe; only a byte-identical legacy record can seed it.
-export function transcriptHash(role:string,name:string,text:string,attach:string,id:any,expected?:string){
-  if(role!=='gm')return contentHashOf(role,name,text,attach);
-  const body=narrativeIdentity(text);
-  const key=contentHashOf(role,name,body,attach);
-  if(expected&&body!==text&&expected===contentHashOf(role,name,text,attach)&&expected!==key){
-    id.displayBase={key,legacy:expected,vid:id.vid};
+// When `opts.readOnly` is true (L1 preview / selectedReply), compute the exact same hash WITHOUT mutating `id.displayBase`.
+export function transcriptHash(
+  role: string,
+  name: string,
+  text: string,
+  attach: string,
+  id: any,
+  expected?: string,
+  opts?: { readOnly?: boolean; msgRef?: object },
+) {
+  const ref = opts?.msgRef;
+  let cached = ref ? msgHashMemo.get(ref) : undefined;
+  if (!cached || cached.role !== role || cached.name !== name || cached.text !== text || cached.attach !== attach) {
+    const body = role === 'gm' ? narrativeIdentity(text) : text;
+    const keyHash = contentHashOf(role, name, body, attach);
+    cached = { role, name, text, attach, body, keyHash };
+    if (ref) msgHashMemo.set(ref, cached);
   }
-  const old=id.displayBase;
-  return old?.key===key&&old.vid===id.vid&&expected&&old.legacy===expected?old.legacy:key;
+  if (role !== 'gm') return cached.keyHash;
+  const { body, keyHash: key } = cached;
+  if (expected && body !== text && expected !== key) {
+    const rawHash = cached.rawHash ?? (cached.rawHash = contentHashOf(role, name, text, attach));
+    if (expected === rawHash) {
+      if (!opts?.readOnly && id && typeof id === 'object') {
+        id.displayBase = { key, legacy: expected, vid: id.vid };
+      }
+      return expected;
+    }
+  }
+  const old = id?.displayBase;
+  return old?.key === key && old.vid === id?.vid && expected && old.legacy === expected ? old.legacy : key;
+}
+
+export class PersistenceVerificationError extends Error {
+  readonly kind = 'persistence_failure' as const;
+  readonly outcome: PersistenceOutcomeKind;
+  readonly attempts: number;
+  readonly targetChatId: string | null;
+  readonly saveToken?: string;
+  constructor(message: string, info: { outcome: PersistenceOutcomeKind; attempts: number; targetChatId: string | null; saveToken?: string }) {
+    super(message);
+    this.name = 'PersistenceVerificationError';
+    this.outcome = info.outcome;
+    this.attempts = info.attempts;
+    this.targetChatId = info.targetChatId;
+    this.saveToken = info.saveToken;
+  }
 }
 
 export class StHost implements HostPort {
@@ -233,7 +310,7 @@ export class StHost implements HostPort {
     const m=ctx().chat?.[index], id=m?.extra?.[NS];
     if (!id || id.mid!==applied.messageId || (id.vid || 'v0')!==applied.variantId || m.is_user || isGenuineSystem(m)) return null;
     const text=String(m.mes ?? '');
-    return transcriptHash('gm',String(m.name || ''),text,attachmentIdentity(m),id,applied.contentHash)===applied.contentHash ? text : null;
+    return transcriptHash('gm',String(m.name || ''),text,attachmentIdentity(m),id,applied.contentHash,{readOnly:true,msgRef:m})===applied.contentHash ? text : null;
   }
   sceneTracker: HoraeAdapter | null;
   /** Set when SillyTavern hands its World Info scan to extensions (本局设定 then rewrites the scan itself). */
@@ -262,6 +339,51 @@ export class StHost implements HostPort {
   }
   isGroup(): boolean { return !!ctx().groupId; }
   integrity(): string | null { return ctx().chatMetadata?.integrity || null; }
+
+  /** Pure read-only transcript snapshot (M30.1a L1): NEVER creates or mutates `m.extra`, `m.swipe_info`, or `id.displayBase`. */
+  peekTranscript(): SourceEntry[] {
+    const c = ctx();
+    const chat: any[] = c?.chat || [];
+    const out: SourceEntry[] = [];
+    const saved = this.getCampaign();
+    const previous = new Map(saved?.manifest?.map((m) => [m.messageId, m]));
+    const seen = new Set<string>();
+    const skipGreeting = !!c?.extensionSettings?.[NS]?.ignoreFirstMessage;
+    chat.forEach((m, index) => {
+      if (!m) return;
+      const kind: SourceEntry['role'] = isGenuineSystem(m) ? 'system' : m.is_user ? 'user' : 'gm';
+      const role: SourceEntry['role'] = skipGreeting && index === 0 && kind === 'gm' ? 'system' : kind;
+      const rawExtra = m.extra && typeof m.extra === 'object' ? m.extra : undefined;
+      const rawId = rawExtra && rawExtra[NS] && typeof rawExtra[NS] === 'object' ? rawExtra[NS] : undefined;
+      const hasMid = typeof rawId?.mid === 'string' && rawId.mid.length > 0;
+      const isDup = hasMid && seen.has(rawId.mid);
+      if (hasMid && !isDup) seen.add(rawId.mid);
+      const ephemeral = !hasMid || isDup;
+      const mid = ephemeral ? `__peek_${isDup ? 'dup' : 'missing'}_${index}` : String(rawId.mid);
+      const vid = ephemeral ? (kind === 'gm' ? `__peek_var_${index}` : 'v0') : String(rawId.vid || 'v0');
+      const text = String(m.mes ?? '');
+      const old = !ephemeral ? previous.get(mid) : undefined;
+      let expected = !ephemeral && old?.variantId === vid ? old?.contentHash : undefined;
+      if (!ephemeral && !expected && role === 'gm' && saved?.interpretations && (rawId?.displayBase || /<bbi_image\b/i.test(text))) {
+        const raw = contentHashOf(role, String(m.name || ''), text, attachmentIdentity(m));
+        const prefix = mid + ':' + vid + ':';
+        if (saved.interpretations[prefix + raw]?.length) expected = raw;
+        else if (rawId?.displayBase && saved.interpretations[prefix + rawId.displayBase.legacy]?.length) expected = rawId.displayBase.legacy;
+      }
+      out.push({
+        index,
+        messageId: mid,
+        variantId: vid,
+        contentHash: transcriptHash(role, String(m.name || ''), text, attachmentIdentity(m), rawId, expected, { readOnly: true, msgRef: m }),
+        role,
+        name: String(m.name || ''),
+        text,
+        ...(ephemeral ? { ephemeralId: true } : {}),
+        ...(isDup ? { duplicateId: true } : {}),
+      });
+    });
+    return out;
+  }
 
   /** Stable ids live in message.extra.canonEngine (per swipe via swipe_info[i].extra). */
   readTranscript(): SourceEntry[] {
@@ -328,107 +450,773 @@ export class StHost implements HostPort {
     if (data) md[NS] = data; else delete md[NS];
   }
 
+  /** Synchronously capture the active character + chat file identity BEFORE any async boundary or queue entry. */
+  captureTarget(): PinnedSaveTarget {
+    const c = ctx();
+    const ch = c?.characters?.[c?.characterId];
+    const rawChatFile = String(ch?.chat || this.chatId() || '').replace(/\.jsonl$/i, '');
+    return {
+      chatId: this.chatId(),
+      characterId: c?.characterId ?? null,
+      chName: String(ch?.name || c?.name2 || ''),
+      avatar: String(ch?.avatar || ''),
+      fileName: rawChatFile,
+      integrity: this.integrity(),
+      chatArrayRef: c?.chat,
+      chatMetadataRef: c?.chatMetadata,
+    };
+  }
+
+  /** Verify the host is still positioned on the exact pinned character & chat file. */
+  matchesTarget(target: PinnedSaveTarget): boolean {
+    if (this.isGroup()) return false;
+    if (!target.chatId || this.chatId() !== target.chatId) return false;
+    const c = ctx();
+    if (target.characterId !== undefined && (c?.characterId ?? null) !== target.characterId) return false;
+    const ch = c?.characters?.[c?.characterId];
+    if (target.avatar && ch && String(ch.avatar || '') !== target.avatar) return false;
+    if (target.fileName && ch?.chat && String(ch.chat).replace(/\.jsonl$/i, '') !== target.fileName) return false;
+    if (target.integrity && this.integrity() && this.integrity() !== target.integrity) return false;
+    return true;
+  }
+
   /**
    * Durable save. Uses ST's own serialized save path (saveChatConditional, which coordinates with
    * ST's and other extensions' saves - concurrent direct saves fail on Windows with EPERM during
-   * the atomic rename) and then VERIFIES the result by reading the chat file back, because that
-   * path swallows errors. Throws when the save cannot be verified.
+   * the atomic rename) and then VERIFIES the result by reading the pinned chat file back, because
+   * that path swallows errors. Throws when the save cannot be verified.
    */
   async save(): Promise<void> {
-    const run = async () => {
-      if (this.isGroup()) throw new Error('group chats are not supported');
+    const pinned = this.captureTarget();
+    const campAtQueue = this.getCampaign();
+    await this.saveVerified({
+      mode: campAtQueue ? 'campaign' : 'unbind',
+      pinnedTarget: pinned,
+      ...(campAtQueue
+        ? {
+            expectedCampaign: {
+              sessionId: campAtQueue.sessionId,
+              branchId: campAtQueue.branchId,
+              enabled: campAtQueue.enabled,
+              packHash: campAtQueue.packHash,
+              packVersion: campAtQueue.packVersion,
+            },
+          }
+        : {}),
+    });
+  }
+
+  async saveVerified(expectation: SaveExpectation): Promise<SaveVerifiedResult> {
+    // Capture pinned target synchronously BEFORE entering `this.saving` queue!
+    const pinned = expectation.pinnedTarget ?? this.captureTarget();
+    const isUnbind = expectation.mode === 'unbind';
+    const campAtCall = isUnbind ? null : this.getCampaign();
+    const run = async (): Promise<SaveVerifiedResult> => {
+      if (this.isGroup()) {
+        throw new PersistenceVerificationError('group chats are not supported', {
+          outcome: 'not_sent',
+          attempts: 0,
+          targetChatId: pinned.chatId,
+        });
+      }
+      if (!pinned.chatId) {
+        throw new PersistenceVerificationError('no active chat target to save', {
+          outcome: 'not_sent',
+          attempts: 0,
+          targetChatId: null,
+        });
+      }
+      if (!this.isWriter()) {
+        throw new PersistenceVerificationError('当前标签页没有写入权限（另一标签页正在占用本局存档），已停止写入以防覆盖。', {
+          outcome: 'not_sent',
+          attempts: 0,
+          targetChatId: pinned.chatId,
+        });
+      }
+      if (!this.matchesTarget(pinned)) {
+        throw new PersistenceVerificationError('保存排队期间已切换对话或角色卡，已取消写入以防串档。', {
+          outcome: 'not_sent',
+          attempts: 0,
+          targetChatId: pinned.chatId,
+        });
+      }
       const c = ctx();
-      const camp = this.getCampaign();
-      const token = newId('sv');
-      if (camp) camp.saveToken = token;
+      if (typeof c?.saveChat !== 'function') {
+        throw new PersistenceVerificationError('host saveChat API is unavailable', {
+          outcome: 'not_sent',
+          attempts: 0,
+          targetChatId: pinned.chatId,
+        });
+      }
+      if (!isUnbind && (!campAtCall || this.getCampaign() !== campAtCall)) {
+        throw new PersistenceVerificationError('保存前存档对象已变化，已停止写入以防覆盖新状态。', {
+          outcome: 'not_sent',
+          attempts: 0,
+          targetChatId: pinned.chatId,
+        });
+      }
+      if (isUnbind && this.getCampaign() !== null) {
+        throw new PersistenceVerificationError('解绑保存前检测到存档被重新写入，已中止旧解绑请求。', {
+          outcome: 'not_sent',
+          attempts: 0,
+          targetChatId: pinned.chatId,
+        });
+      }
+      const priorSaveToken = campAtCall?.saveToken ?? null;
+      const priorTokens = new Set<string>();
+      if (priorSaveToken) priorTokens.add(priorSaveToken);
+      const token = isUnbind ? undefined : newId('sv');
+      if (campAtCall && token) {
+        campAtCall.saveToken = token;
+        priorTokens.add(token);
+      }
+      const fullExpectation: SaveExpectation = {
+        ...expectation,
+        ...(campAtCall && !isUnbind
+          ? {
+              expectedCampaignDigest:
+                expectation.expectedCampaignDigest ?? canonicalCampaignSaveDigest(campAtCall),
+            }
+          : {}),
+      };
+      const assertStillOnTarget = () => {
+        if (!this.isWriter()) {
+          throw new PersistenceVerificationError('保存重试期间失去写入锁，已停止继续写入。', {
+            outcome: lastOutcome,
+            attempts: dispatchedSaves,
+            targetChatId: pinned.chatId,
+            saveToken: token,
+          });
+        }
+        if (
+          !this.matchesTarget(pinned)
+          || (!isUnbind && this.getCampaign() !== campAtCall)
+          || (isUnbind && this.getCampaign() !== null)
+        ) {
+          throw new PersistenceVerificationError('保存时已切换对话或存档状态变化，停止重试。', {
+            outcome: lastOutcome,
+            attempts: dispatchedSaves,
+            targetChatId: pinned.chatId,
+            saveToken: token,
+          });
+        }
+      };
+
       const seen: string[] = [];
-      // A slow server (e.g. Docker on a NAS) or another extension's save can keep ST busy; ST then
-      // silently skips our save. Retry with growing back-off (~10 s total) before reporting.
+      let lastOutcome: PersistenceOutcomeKind = 'not_sent';
+      let writeDispatched = false;
+      let dispatchedSaves = 0;
+      let initialRejectedServerToken: string | null | undefined = undefined;
       const delays = [500, 1000, 2000, 3000, 4000];
+
       for (let attempt = 1; attempt <= delays.length + 1; attempt++) {
-        if(camp&&this.getCampaign()!==camp)throw Error('保存时已切换对话，停止重试');
-        const observed=this.observeSave?.(attempt);
-        const req = await this.watchSaveRequest(() => c.saveChat());
-        if (!camp) {observed?.('skipped');return;}
-        const v = await this.verifySaved(token);
-        if (v.ok) {observed?.('ok','读回结果与当前存档一致');return;}
-        observed?.(attempt>delays.length?'failed':'retry',req+' · '+v.detail+(attempt<=delays.length?' · '+delays[attempt - 1]+' ms 后再试':''));
-        seen.push(`attempt ${attempt}: ${req}; read-back: ${v.detail}`);
+        assertStillOnTarget();
+
+        // Once ANY write has been dispatched (`sent_ok` or `network_error`), NEVER blindly re-POST `saveChat()`
+        // while server state is unknown or foreign! Probe read-back first:
+        if (writeDispatched) {
+          const preProbe = await this.verifySavedOnTarget(pinned, token, fullExpectation);
+          // Re-verify target, campaign ref & writer lock IMMEDIATELY after awaiting `preProbe` (Fixes 04)!
+          assertStillOnTarget();
+          if (preProbe.ok) {
+            return {
+              ok: true,
+              outcome: 'verified_ok',
+              saveToken: token,
+              attempts: dispatchedSaves,
+              detail: '读回结果与当前存档一致',
+              targetChatId: pinned.chatId,
+            };
+          }
+          if (!isUnbind && preProbe.foreignSaveToken && !priorTokens.has(preProbe.foreignSaveToken)) {
+            throw new PersistenceVerificationError(
+              `检测到另一端在保存期间写入了更新或不同的存档版本（server token ${preProbe.foreignSaveToken.slice(0, 10)}），已停止自动覆盖。`,
+              {
+                outcome: 'readback_mismatch',
+                attempts: dispatchedSaves,
+                targetChatId: pinned.chatId,
+                saveToken: token,
+              },
+            );
+          }
+          if (preProbe.readbackTransportFailed) {
+            // Server state is STILL unknown: keep probing read-back ONLY, NEVER blind-write a duplicate `saveChat()`!
+            lastOutcome = 'dispatched_unknown';
+            const observedProbe = this.observeSave?.(attempt);
+            observedProbe?.(
+              attempt > delays.length ? 'failed' : 'retry',
+              `read-back probe only (0 duplicate writes): ${preProbe.detail}` + (attempt <= delays.length ? ` · ${delays[attempt - 1]} ms 后再查证` : ''),
+            );
+            seen.push(`attempt ${attempt} [dispatched_unknown]: read-back probe failed (${preProbe.detail})`);
+            if (attempt > delays.length) break;
+            await new Promise((r) => setTimeout(r, delays[attempt - 1]));
+            continue;
+          }
+          // Read-back succeeded at transport level, yet did NOT match our expected write:
+          // Only re-dispatch `saveChat()` if we positively see our OWN pre-write `priorSaveToken` still on disk
+          // after an earlier `network_error` (proving our first write never landed and no foreign write occurred)!
+          const safeToRedispatchUnlandedWrite =
+            !isUnbind
+            && priorSaveToken !== null
+            && preProbe.foreignSaveToken === priorSaveToken;
+          if (!safeToRedispatchUnlandedWrite) {
+            lastOutcome = 'readback_mismatch';
+            seen.push(`attempt ${attempt} [readback_mismatch]: read-back probe mismatch (${preProbe.detail})`);
+            break;
+          }
+        }
+
+        // Re-verify target, epoch & writer lock immediately before `c.saveChat()`!
+        assertStillOnTarget();
+        const observed = this.observeSave?.(attempt);
+        const req = await this.watchSaveRequestDetailed(() => c.saveChat());
+        if (req.kind !== 'not_sent') {
+          dispatchedSaves++;
+        }
+        if (req.kind === 'sent_ok' || req.kind === 'network_error') {
+          writeDispatched = true;
+        }
+        if (
+          isUnbind
+          && !fullExpectation.requireFullReadback
+          && !fullExpectation.expectedUnhiddenIndices?.length
+          && fullExpectation.expectedTotalMessages === undefined
+        ) {
+          // Legacy direct `host.setCampaign(null); await host.save()` call outside `engine.unbindCampaign`:
+          if (req.kind === 'sent_ok' || req.kind === 'not_sent') {
+            observed?.(req.kind === 'sent_ok' ? 'ok' : 'skipped');
+            return {
+              ok: true,
+              outcome: req.kind === 'sent_ok' ? 'verified_ok' : 'not_sent',
+              attempts: dispatchedSaves,
+              detail: req.summary,
+              targetChatId: pinned.chatId,
+            };
+          }
+        }
+        const v = await this.verifySavedOnTarget(pinned, token, fullExpectation);
+        if (v.ok && req.kind !== 'not_sent' && req.kind !== 'http_error') {
+          observed?.('ok', '读回结果与当前存档一致');
+          return {
+            ok: true,
+            outcome: 'verified_ok',
+            saveToken: token,
+            attempts: dispatchedSaves,
+            detail: '读回结果与当前存档一致',
+            targetChatId: pinned.chatId,
+          };
+        }
+        // Determine exact 5-state classification for this attempt
+        if (req.kind === 'not_sent') {
+          lastOutcome = 'not_sent';
+        } else if (req.kind === 'http_error') {
+          lastOutcome = 'failed';
+        } else if (req.kind === 'network_error' || v.readbackTransportFailed) {
+          lastOutcome = 'dispatched_unknown';
+        } else {
+          lastOutcome = 'readback_mismatch';
+        }
+
+        observed?.(
+          attempt > delays.length ? 'failed' : 'retry',
+          req.summary + ' · ' + v.detail + (attempt <= delays.length ? ' · ' + delays[attempt - 1] + ' ms 后再试' : ''),
+        );
+        seen.push(`attempt ${attempt} [${lastOutcome}]: ${req.summary}; read-back: ${v.detail}`);
         console.warn('[CanonEngine] save not verified', seen[seen.length - 1]);
+
+        // Abort IMMEDIATELY on Attempt 1 if:
+        // - `req.kind === 'sent_ok'` and read-back succeeded at HTTP level yet mismatched (includes 03a foreign token & 07 missing field), OR
+        // - server already holds a strictly newer campaign revision than ours (`foreignRevision > campAtCall.revision`), OR
+        // - server's `foreignSaveToken` rotated during retries while our save was rejected!
+        if (req.kind === 'sent_ok' && !v.ok && !v.readbackTransportFailed) {
+          lastOutcome = 'readback_mismatch';
+          break;
+        }
+        if (
+          !isUnbind
+          && typeof v.foreignRevision === 'number'
+          && typeof campAtCall?.revision === 'number'
+          && v.foreignRevision > campAtCall.revision
+        ) {
+          lastOutcome = 'readback_mismatch';
+          break;
+        }
+        if (initialRejectedServerToken === undefined) {
+          initialRejectedServerToken = v.foreignSaveToken ?? null;
+        } else if (
+          !isUnbind
+          && v.foreignSaveToken
+          && !priorTokens.has(v.foreignSaveToken)
+          && v.foreignSaveToken !== initialRejectedServerToken
+        ) {
+          lastOutcome = 'readback_mismatch';
+          break;
+        }
         if (attempt > delays.length) break;
         await new Promise((r) => setTimeout(r, delays[attempt - 1]));
       }
-      throw new Error(`the chat file could not be saved (server did not persist the engine state). ${saveHint(seen)} Details (${seen.length} attempts): ${[...new Set(seen.map((x) => x.replace(/^attempt \d+: /, '')))].join(' | ')}`);
+
+      throw new PersistenceVerificationError(
+        `the chat file could not be saved (server did not persist the engine state; outcome=${lastOutcome}). ${saveHint(seen)} Details (${seen.length} attempts): ${[...new Set(seen.map((x) => x.replace(/^attempt \d+ \[[^\]]+\]: /, '')))].join(' | ')}`,
+        {
+          outcome: lastOutcome,
+          attempts: dispatchedSaves || seen.length,
+          targetChatId: pinned.chatId,
+          saveToken: token,
+        },
+      );
     };
     const p = this.saving.then(run, run);
-    this.saving = p.catch(() => undefined);
+    this.saving = p.then(() => undefined, () => undefined);
     return p;
   }
 
-  /** Runs ST's save while recording what happened to its /api/chats/save request (ST swallows errors). */
-  private async watchSaveRequest(run: () => Promise<unknown>): Promise<string> {
-    let info = 'SillyTavern sent no save request (save skipped: another save still running, or no chat file)';
+  /** Runs ST's save while recording structured dispatch telemetry for `/api/chats/save` (ST swallows errors). */
+  private async watchSaveRequestDetailed(run: () => Promise<unknown>): Promise<{
+    kind: 'not_sent' | 'sent_ok' | 'http_error' | 'network_error';
+    summary: string;
+    httpStatus?: number;
+  }> {
+    let kind: 'not_sent' | 'sent_ok' | 'http_error' | 'network_error' = 'not_sent';
+    let summary = 'SillyTavern sent no save request (save skipped: another save still running, or no chat file)';
+    let httpStatus: number | undefined;
     let pending: Promise<void> | undefined;
     let seq = 0;
     const stop = observeFetch((url, init, r, err) => {
       if (!/\/api\/chats\/save/.test(url)) return;
       const id = ++seq;
       if (err !== undefined) {
-        info = `save request failed: ${(err as Error)?.message ?? String(err)}`;
+        kind = 'network_error';
+        summary = `save request failed: ${(err as Error)?.message ?? String(err)}`;
         return;
       }
       if (!r) return;
+      httpStatus = r.status;
       const size = typeof init?.body === 'string' ? init.body.length : (init?.body as Blob | undefined)?.size ?? 0;
       const head = `save request HTTP ${r.status}${r.statusText ? ' ' + r.statusText : ''} (${Math.round(size / 1024)} KB${(init?.headers as any)?.['Content-Encoding'] ? ', compressed' : ''})`;
-      info = head;
+      summary = head;
+      kind = r.ok ? 'sent_ok' : 'http_error';
       if (!r.ok) {
         const clone = r.clone();
         pending = clone.text().then((txt) => {
           if (id !== seq) return;
           const body = txt.slice(0, 160);
-          if (body) info = `${head}: ${body}`;
+          if (body) summary = `${head}: ${body}`;
         }, () => { /* ignore */ });
       }
     });
-    try { await run(); } finally { stop(); }
+    try {
+      await run();
+    } catch (err) {
+      if (kind === 'not_sent') {
+        kind = 'network_error';
+        summary = `save request failed: ${(err as Error)?.message ?? String(err)}`;
+      }
+    } finally {
+      stop();
+    }
     await pending;
-    return info;
+    return { kind, summary, httpStatus };
   }
 
-  async verifySaved(token: string, expected?:SourceEntry[]): Promise<{ ok: boolean; detail: string }> {
+  async verifySaved(token: string, expected?: SourceEntry[]): Promise<{ ok: boolean; detail: string }> {
+    const pinned = this.captureTarget();
+    const res = await this.verifySavedOnTarget(pinned, token, {
+      mode: 'campaign',
+      pinnedTarget: pinned,
+      expectedFloors: expected,
+      requireFullReadback: Boolean(expected),
+    });
+    return { ok: res.ok, detail: res.detail };
+  }
+
+  private async verifySavedOnTarget(
+    pinned: PinnedSaveTarget,
+    token: string | undefined,
+    expectation: SaveExpectation,
+  ): Promise<{
+    ok: boolean;
+    detail: string;
+    readbackTransportFailed?: boolean;
+    foreignSaveToken?: string;
+    foreignRevision?: number;
+  }> {
     const c = ctx();
-    const ch = c.characters?.[c.characterId];
-    if (!ch) return { ok: false, detail: 'no current character' };
-    const fileName = String(ch.chat || '').replace(/\.jsonl$/i, '');
-    if (!expected && this.verifyToken && fileName) {
-      const character = String(ch.avatar || '').replace(/\.[^.]+$/, '') || String(ch.name || '');
+    const ch = (pinned.characterId !== undefined && c?.characters?.[pinned.characterId as number]) || c?.characters?.[c?.characterId];
+    const chName = pinned.chName || String(ch?.name || '');
+    const avatar = pinned.avatar || String(ch?.avatar || '');
+    const fileName = (pinned.fileName || String(ch?.chat || '')).replace(/\.jsonl$/i, '');
+    if (!chName && !avatar) return { ok: false, detail: 'no pinned target character' };
+    if (!fileName) return { ok: false, detail: 'no pinned target chat file' };
+
+    const isUnbind = expectation.mode === 'unbind';
+    const canUseFastVerify =
+      !isUnbind
+      && !expectation.requireFullReadback
+      && !expectation.expectedFloors
+      && !expectation.expectedUnhiddenIndices?.length
+      && !expectation.expectedPreservedHiddenIndices?.length
+      && expectation.expectedTotalMessages === undefined
+      && Boolean(token)
+      && Boolean(this.verifyToken);
+
+    if (canUseFastVerify && token) {
+      const character = avatar.replace(/\.[^.]+$/, '') || chName;
       if (character) {
         try {
-          const fast = await this.verifyToken(character, `${fileName}.jsonl`, token);
+          const fast = await this.verifyToken!(character, `${fileName}.jsonl`, token);
           if (fast) return fast;
-        } catch { /* fall back to full read-back */ }
+        } catch { /* fall back to full `/api/chats/get` read-back */ }
       }
     }
+
     try {
-      const resp = await fetch('/api/chats/get', { method: 'POST', headers: c.getRequestHeaders(), cache: 'no-cache', body: JSON.stringify({ ch_name: ch.name, file_name: fileName, avatar_url: ch.avatar }) });
-      if (!resp.ok) return { ok: false, detail: `HTTP ${resp.status} reading chat "${ch.chat}"` };
+      const resp = await fetch('/api/chats/get', {
+        method: 'POST',
+        headers: c?.getRequestHeaders?.() || { 'Content-Type': 'application/json' },
+        cache: 'no-cache',
+        body: JSON.stringify({ ch_name: chName, file_name: fileName, avatar_url: avatar }),
+      });
+      if (!resp.ok) {
+        return {
+          ok: false,
+          detail: `HTTP ${resp.status} reading chat "${fileName}"`,
+          readbackTransportFailed: true,
+        };
+      }
       const data = await resp.json();
-      if (!Array.isArray(data) || !data.length) return { ok: false, detail: `chat "${ch.chat}" not found on the server` };
-      const saved = data[0]?.chat_metadata?.[NS];
-      if (!saved) return { ok: false, detail: `chat "${ch.chat}" has no engine data` };
-      if(expected&&(data.length!==expected.length+1||expected.some(m=>{
-        const row=data[m.index+1],id=row?.extra?.[NS];
-        return row?.mes!==m.text||id?.mid!==m.messageId||(id?.vid||'v0')!==m.variantId;
-      })))return {ok:false,detail:'聊天楼层、正文或版本与预期不一致'};
-      return saved.saveToken === token ? { ok: true, detail: 'ok' } : { ok: false, detail: 'older engine data on the server' };
+      if (!Array.isArray(data) || data.length === 0 || !data[0] || typeof data[0] !== 'object') {
+        return { ok: false, detail: `chat "${fileName}" returned empty or invalid payload` };
+      }
+      // Guard against server returning a completely different chat header if integrity was pinned
+      const readHeader = data[0] as Record<string, any>;
+      if (!('chat_metadata' in readHeader) && !('user_name' in readHeader) && !('character_name' in readHeader)) {
+        return { ok: false, detail: `chat "${fileName}" missing valid SillyTavern chat header` };
+      }
+      if (pinned.integrity && readHeader.chat_metadata?.integrity && readHeader.chat_metadata.integrity !== pinned.integrity) {
+        return { ok: false, detail: `read-back chat integrity mismatch for "${fileName}"` };
+      }
+      if (expectation.expectedTotalMessages !== undefined && data.length !== expectation.expectedTotalMessages + 1) {
+        return {
+          ok: false,
+          detail: `read-back message count mismatch (expected ${expectation.expectedTotalMessages}, got ${data.length - 1})`,
+        };
+      }
+      if (expectation.expectedUnhiddenIndices?.length) {
+        for (const idx of expectation.expectedUnhiddenIndices) {
+          const row = data[idx + 1];
+          if (!row || row.is_system === true || row.extra?.[NS]?.autoHidden) {
+            return { ok: false, detail: `floor #${idx} auto-hide state was not restored on disk` };
+          }
+        }
+      }
+      if (expectation.expectedPreservedHiddenIndices?.length) {
+        for (const idx of expectation.expectedPreservedHiddenIndices) {
+          const row = data[idx + 1];
+          if (!row || row.is_system !== true) {
+            return { ok: false, detail: `floor #${idx} system/user-hidden state was unexpectedly altered` };
+          }
+        }
+      }
+
+      const saved = readHeader.chat_metadata?.[NS];
+      if (isUnbind) {
+        if (saved !== undefined && saved !== null) {
+          return { ok: false, detail: `chat "${fileName}" still contains canonEngine metadata on disk` };
+        }
+        return { ok: true, detail: 'ok' };
+      }
+
+      if (!saved) return { ok: false, detail: `chat "${fileName}" has no engine data` };
+      if (saved.chatId && String(saved.chatId).replace(/\.jsonl$/i, '') !== fileName) {
+        return {
+          ok: false,
+          detail: `read-back returned engine metadata for a different chat ("${saved.chatId}" vs "${fileName}")`,
+          foreignSaveToken: typeof saved.saveToken === 'string' ? saved.saveToken : undefined,
+        };
+      }
+      if (expectation.expectedRawFloors) {
+        const rawExpected = expectation.expectedRawFloors;
+        if (
+          data.length !== rawExpected.length + 1
+          || rawExpected.some((f) => {
+            const row = data[f.index + 1];
+            const id = row?.extra?.[NS];
+            return (
+              !row
+              || String(row.mes ?? '') !== f.mes
+              || Boolean(row.is_user) !== f.isUser
+              || Boolean(row.is_system) !== f.isSystem
+              || (id?.mid ?? undefined) !== f.mid
+              || (id?.vid ?? undefined) !== f.vid
+            );
+          })
+        ) {
+          return {
+            ok: false,
+            detail: '独立副本逐楼编号、候选、正文或顺序与来源快照不一致',
+            foreignSaveToken: typeof saved.saveToken === 'string' ? saved.saveToken : undefined,
+          };
+        }
+      }
+      if (expectation.expectedFloors) {
+        const expected = expectation.expectedFloors;
+        if (
+          data.length !== expected.length + 1
+          || expected.some((m) => {
+            const row = data[m.index + 1];
+            const id = row?.extra?.[NS];
+            return row?.mes !== m.text || id?.mid !== m.messageId || (id?.vid || 'v0') !== m.variantId;
+          })
+        ) {
+          return { ok: false, detail: '聊天楼层、正文或版本与预期不一致' };
+        }
+      }
+      if (expectation.expectedCampaign) {
+        const ec = expectation.expectedCampaign;
+        if (
+          saved.sessionId !== ec.sessionId
+          || saved.branchId !== ec.branchId
+          || Boolean(saved.enabled) !== Boolean(ec.enabled)
+          || saved.packHash !== ec.packHash
+          || saved.packVersion !== ec.packVersion
+          || (ec.revision !== undefined && saved.revision !== ec.revision)
+        ) {
+          return {
+            ok: false,
+            detail: 'read-back campaign identity/state does not match expected mutation',
+            foreignSaveToken: typeof saved.saveToken === 'string' ? saved.saveToken : undefined,
+            foreignRevision: typeof saved.revision === 'number' ? saved.revision : undefined,
+          };
+        }
+      }
+      if (token && saved.saveToken !== token) {
+        return {
+          ok: false,
+          detail: 'older or foreign engine data on the server',
+          foreignSaveToken: typeof saved.saveToken === 'string' ? saved.saveToken : undefined,
+          foreignRevision: typeof saved.revision === 'number' ? saved.revision : undefined,
+        };
+      }
+      if (expectation.expectedCampaignDigest) {
+        const actualDigest = canonicalCampaignSaveDigest(saved);
+        if (actualDigest !== expectation.expectedCampaignDigest) {
+          return {
+            ok: false,
+            detail: 'read-back campaign persisted fields do not match expected mutation payload',
+            foreignSaveToken: typeof saved.saveToken === 'string' ? saved.saveToken : undefined,
+          };
+        }
+      }
+      return { ok: true, detail: 'ok' };
     } catch (e) {
-      return { ok: false, detail: `read-back failed: ${(e as Error).message}` };
+      return {
+        ok: false,
+        detail: `read-back failed: ${(e as Error).message}`,
+        readbackTransportFailed: true,
+      };
+    }
+  }
+
+  /** Read-only server check (`0` writes) used to verify whether an unknown-outcome unbind actually persisted on disk. */
+  async probeServerBindingState(target?: PinnedSaveTarget): Promise<{
+    status: 'unbound' | 'bound' | 'unknown';
+    sessionId?: string;
+    detail: string;
+  }> {
+    const pinned = target ?? this.captureTarget();
+    const c = ctx();
+    const ch = (pinned.characterId !== undefined && c?.characters?.[pinned.characterId as number]) || c?.characters?.[c?.characterId];
+    const chName = pinned.chName || String(ch?.name || '');
+    const avatar = pinned.avatar || String(ch?.avatar || '');
+    const fileName = (pinned.fileName || String(ch?.chat || '')).replace(/\.jsonl$/i, '');
+    if ((!chName && !avatar) || !fileName) {
+      return { status: 'unknown', detail: 'no pinned target character or chat file' };
+    }
+    try {
+      const resp = await fetch('/api/chats/get', {
+        method: 'POST',
+        headers: c?.getRequestHeaders?.() || { 'Content-Type': 'application/json' },
+        cache: 'no-cache',
+        body: JSON.stringify({ ch_name: chName, file_name: fileName, avatar_url: avatar }),
+      });
+      if (!resp.ok) {
+        return { status: 'unknown', detail: `HTTP ${resp.status} reading chat "${fileName}"` };
+      }
+      const data = await resp.json();
+      if (!Array.isArray(data) || data.length === 0 || !data[0] || typeof data[0] !== 'object') {
+        return { status: 'unknown', detail: `chat "${fileName}" returned empty or invalid payload` };
+      }
+      const saved = (data[0] as Record<string, any>).chat_metadata?.[NS];
+      if (saved === undefined || saved === null) {
+        return { status: 'unbound', detail: `chat "${fileName}" has no canonEngine metadata on server` };
+      }
+      return {
+        status: 'bound',
+        sessionId: typeof saved.sessionId === 'string' ? saved.sessionId : undefined,
+        detail: `chat "${fileName}" still has canonEngine session ${String(saved.sessionId || '')}`,
+      };
+    } catch (e) {
+      return { status: 'unknown', detail: `read-only probe failed: ${(e as Error).message}` };
+    }
+  }
+
+  /**
+   * Persist an independent copy of a campaign + current chat snapshot into a brand-new SillyTavern `.jsonl`
+   * file WITHOUT sending any `/api/chats/save` request for the currently open chat, then verify by independent
+   * `/api/chats/get` read-back before returning (and optionally switching to it).
+   */
+  async createIndependentChatCopy(req: IndependentChatCopyRequest): Promise<IndependentChatCopyResult> {
+    const pinned = req.pinnedSourceTarget ?? this.captureTarget();
+    if (this.isGroup() || !pinned.chatId || !this.isWriter() || !this.matchesTarget(pinned)) {
+      return { ok: false, detail: '当前聊天状态或写入权限已变化，或不支持群聊，已取消创建独立副本。' };
+    }
+    const c = ctx();
+    const ch = (pinned.characterId !== undefined && c?.characters?.[pinned.characterId as number]) || c?.characters?.[c?.characterId];
+    const chName = pinned.chName || String(ch?.name || '');
+    const avatar = pinned.avatar || String(ch?.avatar || '');
+    if (!avatar || !chName) {
+      return { ok: false, detail: '未找到有效的单人角色卡，无法创建独立聊天副本。' };
+    }
+    // Pin source chat floors & metadata SYNCHRONOUSLY BEFORE the first `await` so a mid-flight chat switch
+    // (`C -> B`) can NEVER mix Chat B's messages into a `C - WL Copy` file!
+    const clonedMessages: any[] = deepClone(Array.isArray(c?.chat) ? c.chat : []);
+    const expectedRawFloors: ExpectedRawChatFloor[] = clonedMessages.map((m, idx) => ({
+      index: idx,
+      mes: String(m?.mes ?? ''),
+      isUser: Boolean(m?.is_user),
+      isSystem: Boolean(m?.is_system),
+      mid: m?.extra?.[NS]?.mid,
+      vid: m?.extra?.[NS]?.vid,
+    }));
+    const sourceMetadataSnap: Record<string, unknown> = deepClone(c?.chatMetadata || {});
+    const reqHeaders = { ...(c?.getRequestHeaders?.() || {}), 'Content-Type': 'application/json' };
+    const baseName = (pinned.fileName || String(ch?.chat || 'chat')).replace(/\.jsonl$/i, '').replace(/\s*-\s*WL Copy #\d+$/i, '');
+
+    const existingNames = new Set<string>();
+    try {
+      const listResp = await fetch('/api/characters/chats', {
+        method: 'POST',
+        headers: reqHeaders,
+        body: JSON.stringify({ avatar_url: avatar, simple: true }),
+      });
+      if (listResp.ok) {
+        const listData = await listResp.json();
+        for (const item of Object.values<any>(listData || {})) {
+          const fn = String(item?.file_name || '').replace(/\.jsonl$/i, '');
+          if (fn) existingNames.add(fn);
+        }
+      }
+    } catch {
+      /* fallback timestamp suffix avoids collisions even if listing fails */
+    }
+    // Re-check target & writer lock AFTER awaiting chat list and BEFORE sending `/api/chats/save`!
+    if (!this.isWriter() || !this.matchesTarget(pinned)) {
+      return { ok: false, detail: '读取聊天列表期间已切换对话或失去写入锁，已自动取消创建独立副本（未写入任何文件）。' };
+    }
+
+    existingNames.add(pinned.fileName || '');
+    let copyIndex = 1;
+    let newChatName = `${baseName} - ${req.suggestedSuffix || 'WL Copy'} #${copyIndex}`;
+    while (existingNames.has(newChatName) && copyIndex < 999) {
+      copyIndex++;
+      newChatName = `${baseName} - ${req.suggestedSuffix || 'WL Copy'} #${copyIndex}`;
+    }
+    if (existingNames.has(newChatName)) {
+      newChatName = `${baseName} - WL Copy ${Date.now()}`;
+    }
+
+    const freshIntegrity = typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : newId('int');
+    const saveToken = newId('sv');
+    const forkedCamp = deepClone(req.campaign);
+    forkedCamp.chatId = newChatName;
+    forkedCamp.integrity = freshIntegrity;
+    forkedCamp.saveToken = saveToken;
+    const expectedForkDigest = canonicalCampaignSaveDigest(forkedCamp);
+
+    const cleanMetadata: Record<string, unknown> = { ...sourceMetadataSnap };
+    delete cleanMetadata.main_chat;
+    cleanMetadata.integrity = freshIntegrity;
+    cleanMetadata[NS] = forkedCamp;
+
+    const header = {
+      chat_metadata: cleanMetadata,
+      user_name: 'unused',
+      character_name: 'unused',
+    };
+
+    try {
+      const saveResp = await fetch('/api/chats/save', {
+        method: 'POST',
+        cache: 'no-cache',
+        headers: reqHeaders,
+        body: JSON.stringify({
+          ch_name: chName,
+          file_name: newChatName,
+          chat: [header, ...clonedMessages],
+          avatar_url: avatar,
+          force: false,
+        }),
+      });
+      if (!saveResp.ok) {
+        return { ok: false, detail: `创建独立副本保存失败（HTTP ${saveResp.status}）。现有两份存档均未受影响。` };
+      }
+      const verifyTarget: PinnedSaveTarget = {
+        chatId: newChatName,
+        characterId: pinned.characterId,
+        chName,
+        avatar,
+        fileName: newChatName,
+        integrity: freshIntegrity,
+      };
+      const check = await this.verifySavedOnTarget(verifyTarget, saveToken, {
+        mode: 'campaign',
+        pinnedTarget: verifyTarget,
+        requireFullReadback: true,
+        expectedTotalMessages: clonedMessages.length,
+        expectedRawFloors,
+        expectedCampaignDigest: expectedForkDigest,
+        expectedCampaign: {
+          sessionId: forkedCamp.sessionId,
+          branchId: forkedCamp.branchId,
+          enabled: forkedCamp.enabled,
+          packHash: forkedCamp.packHash,
+          packVersion: forkedCamp.packVersion,
+          revision: forkedCamp.revision,
+        },
+      });
+      if (!check.ok) {
+        return { ok: false, detail: `独立副本创建后读回校验未通过（${check.detail}），原当前存档未受影响。` };
+      }
+      // Only auto-open the new copy if the user is STILL on the pinned source chat!
+      if (req.switchToCopy && this.isWriter() && this.matchesTarget(pinned)) {
+        await this.openChat(newChatName);
+      }
+      return { ok: true, newChatId: newChatName, detail: 'ok' };
+    } catch (e) {
+      return { ok: false, detail: `创建独立副本异常：${(e as Error).message}` };
+    }
+  }
+
+  async openChat(chatName: string): Promise<void> {
+    try {
+      const c = ctx();
+      const mod: any = await loadStModule();
+      if (typeof mod?.openCharacterChat === 'function') {
+        await mod.openCharacterChat(chatName);
+      } else if (typeof c?.openCharacterChat === 'function') {
+        await c.openCharacterChat(chatName);
+      }
+    } catch {
+      /* copy is already verified on disk even if UI auto-open is deferred */
     }
   }
 
   workshopHash(e:SourceEntry,text:string){
     const m=ctx().chat[e.index];
-    return transcriptHash(e.role,e.name,text,attachmentIdentity(m),m.extra?.[NS]||{},e.contentHash);
+    return transcriptHash(e.role,e.name,text,attachmentIdentity(m),m.extra?.[NS]||{},e.contentHash,{readOnly:true});
   }
 
   async publish(req: PublishRequest, _interp: Interpretation): Promise<void> {

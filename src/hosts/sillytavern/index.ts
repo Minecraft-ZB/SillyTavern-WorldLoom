@@ -21,6 +21,7 @@ import {
   clearLoreVariantCache,
   computeCurrentStoryYear,
   getLoreVariantGroupsForChat as getLoreVariantGroupsForHost,
+  hasSemanticRouteChange,
   scheduleQuietRouteSave,
   setLoreVariantSelection as setLoreVariantSelectionOnHost,
 } from './lore-variant-host';
@@ -119,6 +120,19 @@ export function closeChatDialogs() {
   const sp = document.querySelector<HTMLDialogElement>('#ce-settings-panel');
   sp?.close?.();
   sp?.remove();
+  for (const modalId of [
+    'ce-resume-preview',
+    'ce-unsaved-emergency',
+    'ce-export-backup',
+    'ce-rescue-wizard',
+    'ce-import-emergency-view',
+    'ce-import-rejected',
+    'ce-import-preview',
+    'ce-rollback-upgrade',
+    'ce-update-pack',
+  ]) {
+    document.getElementById(modalId)?.remove();
+  }
 }
 
 function scheduleReconcile(reason: string) {
@@ -457,9 +471,12 @@ async function init() {
         protectedOverrideKeys,
         onGroupsDetected: (groups) => cacheLoreVariantGroups(chatId, groups),
         onRouteResolved: (route) => {
+          if (!host?.isWriter()) return;
+          const prev = camp.worldVariantRoutes?.[route.groupKey];
+          if (!hasSemanticRouteChange(prev, route)) return;
           camp.worldVariantRoutes ??= {};
           camp.worldVariantRoutes[route.groupKey] = route;
-          scheduleQuietRouteSave(host);
+          scheduleQuietRouteSave(host, engine);
         },
       });
     });

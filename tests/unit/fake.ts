@@ -1,8 +1,19 @@
 // In-memory host + scripted model for deterministic engine tests (no ST, no network).
-import type { HostPort, SceneTrackerPort, PublishRequest } from '../../src/core/runtime/host';
+import type {
+  HostPort,
+  IndependentChatCopyRequest,
+  IndependentChatCopyResult,
+  PinnedSaveTarget,
+  PublishRequest,
+  SaveExpectation,
+  SaveVerifiedResult,
+  SceneTrackerPort,
+} from '../../src/core/runtime/host';
+import { PersistenceVerificationError } from '../../src/hosts/sillytavern/st';
 import type { CampaignData, Interpretation, OpType, SourceEntry } from '../../src/core/runtime/types';
 import type { ChatMsg, DraftRequest, ModelPort, TaskName } from '../../src/core/runtime/model';
 import { CanonEngine, type EngineSettings } from '../../src/core/runtime/engine';
+import { canonicalCampaignSaveDigest } from '../../src/core/runtime/backup-safety';
 import { newId, sha256, deepClone } from '../../src/core/domain/util';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -18,16 +29,37 @@ function logPrompt(task: string, payload: unknown) {
   appendFileSync(join(dir, basename(st.testPath || 'unknown') + '.jsonl'), JSON.stringify({ test: st.currentTestName, task, payload }) + '\n');
 }
 
-export interface FakeMsg { role: 'user' | 'gm' | 'system'; text: string; mid: string; vid: string; swipes?: { text: string; vid: string }[]; swipeId?: number }
+export interface FakeMsg {
+  role: 'user' | 'gm' | 'system';
+  text: string;
+  mid: string;
+  vid: string;
+  swipes?: { text: string; vid: string }[];
+  swipeId?: number;
+  /** When true, simulates an unstamped raw ST message whose `extra.canonEngine` has no `mid`/`vid` yet. */
+  unstamped?: boolean;
+}
 
 export class FakeHost implements HostPort {
   chat: FakeMsg[] = [];
   campaignData: CampaignData | null = null;
   chatIdValue = 'chat-1';
+  characterIdValue = '0';
+  avatarValue = 'hero.png';
   integrityValue = 'int-1';
   group = false;
   saves = 0;
+  setCampaignCalls = 0;
+  transcriptStampMutations = 0;
   failNextSaves = 0;
+  /** Optional M30.1a fault-injection hook for `saveVerified`. */
+  saveVerifiedFault:
+    | null
+    | 'not_sent'
+    | 'failed'
+    | 'dispatched_unknown'
+    | 'readback_mismatch'
+    | 'wrong_chat_readback' = null;
   saveDelay: (() => Promise<void>) | null = null;
   publishHook: (() => Promise<void>) | null = null;
   sceneTracker: SceneTrackerPort | null = null;
@@ -36,8 +68,10 @@ export class FakeHost implements HostPort {
   memo?: HostPort['memo'];
   model: ScriptedModel;
   logs: string[] = [];
-  /** Durable copy (what a reload would see). */
+  /** Durable copy (what a reload would see) for the current chat, plus multi-chat disk table for cross-chat Q tests. */
   persisted: { chat: FakeMsg[]; campaign: CampaignData | null } = { chat: [], campaign: null };
+  diskByChat = new Map<string, { chat: FakeMsg[]; campaign: CampaignData | null; integrity: string; group: boolean }>();
+  allowIndependentCopy = true;
 
   constructor(model?: ScriptedModel) {
     this.model = model || new ScriptedModel();
@@ -48,17 +82,272 @@ export class FakeHost implements HostPort {
   chatId() { return this.chatIdValue; }
   isGroup() { return this.group; }
   integrity() { return this.integrityValue; }
+  private hashCache = new WeakMap<FakeMsg, { role: string; text: string; hash: string }>();
+  private cachedMsgHash(m: FakeMsg): string {
+    const hit = this.hashCache.get(m);
+    if (hit && hit.role === m.role && hit.text === m.text) return hit.hash;
+    const hash = sha256(`${m.role}\u0000${m.text}`);
+    this.hashCache.set(m, { role: m.role, text: m.text, hash });
+    return hash;
+  }
   readTranscript(): SourceEntry[] {
-    return this.chat.map((m, index) => ({ index, messageId: m.mid, variantId: m.vid, contentHash: sha256(`${m.role}\u0000${m.text}`), role: m.role, name: m.role, text: m.text }));
+    const seen = new Set<string>();
+    return this.chat.map((m, index) => {
+      if (m.unstamped || !m.mid || seen.has(m.mid)) {
+        m.mid = newId('msg');
+        m.vid = m.vid || newId('var');
+        m.unstamped = false;
+        this.transcriptStampMutations++;
+      }
+      seen.add(m.mid);
+      return {
+        index,
+        messageId: m.mid,
+        variantId: m.vid,
+        contentHash: this.cachedMsgHash(m),
+        role: m.role,
+        name: m.role,
+        text: m.text,
+      };
+    });
+  }
+  peekTranscript(): SourceEntry[] {
+    let hasUnstampedOrDup = false;
+    const checkSeen = new Set<string>();
+    for (const m of this.chat) {
+      if (m.unstamped || !m.mid || checkSeen.has(m.mid)) {
+        hasUnstampedOrDup = true;
+        break;
+      }
+      checkSeen.add(m.mid);
+    }
+    if (!hasUnstampedOrDup) return this.readTranscript();
+    const seen = new Set<string>();
+    return this.chat.map((m, index) => {
+      const missing = Boolean(m.unstamped || !m.mid);
+      const duplicate = !missing && seen.has(m.mid);
+      if (!missing && !duplicate) seen.add(m.mid);
+      const ephemeral = missing || duplicate;
+      return {
+        index,
+        messageId: ephemeral ? `__ephemeral_mid_${index}` : m.mid,
+        variantId: ephemeral || !m.vid ? `__ephemeral_vid_${index}` : m.vid,
+        contentHash: this.cachedMsgHash(m),
+        role: m.role,
+        name: m.role,
+        text: m.text,
+        ...(ephemeral ? { ephemeralId: true } : {}),
+        ...(duplicate ? { duplicateId: true } : {}),
+      };
+    });
+  }
+  captureTarget(): PinnedSaveTarget {
+    return {
+      chatId: this.group ? null : this.chatIdValue,
+      characterId: this.group ? null : this.characterIdValue,
+      avatar: this.group ? undefined : this.avatarValue,
+      integrity: this.integrityValue,
+      fileName: this.group ? undefined : this.chatIdValue,
+    };
+  }
+  matchesTarget(target: PinnedSaveTarget): boolean {
+    if ((this.group ? null : this.chatIdValue) !== target.chatId) return false;
+    if ((this.group ? null : this.characterIdValue) !== (target.characterId ?? null)) return false;
+    if ((this.group ? undefined : this.avatarValue) !== target.avatar) return false;
+    return true;
   }
   hashAssistant(text: string) { return sha256(`gm\u0000${text}`); }
   getCampaign() { return this.campaignData; }
-  setCampaign(d: CampaignData | null) { this.campaignData = d; }
+  setCampaign(d: CampaignData | null) {
+    this.setCampaignCalls++;
+    this.campaignData = d;
+  }
   async save() {
     if (this.saveDelay) await this.saveDelay();
     if (this.failNextSaves > 0) { this.failNextSaves--; throw new Error('simulated save failure'); }
     this.saves++;
+    const snap = { chat: deepClone(this.chat), campaign: deepClone(this.campaignData) };
+    this.persisted = snap;
+    this.diskByChat.set(this.chatIdValue, {
+      chat: deepClone(snap.chat),
+      campaign: deepClone(snap.campaign),
+      integrity: this.integrityValue,
+      group: this.group,
+    });
+  }
+  async saveVerified(expectation: SaveExpectation): Promise<SaveVerifiedResult> {
+    const pinned = expectation.pinnedTarget ?? this.captureTarget();
+    if (!this.isWriter()) {
+      throw new PersistenceVerificationError('tab lost writer lock before save', {
+        outcome: 'not_sent',
+        attempts: 0,
+        targetChatId: pinned.chatId,
+      });
+    }
+    if (!pinned.chatId || this.group || !this.matchesTarget(pinned)) {
+      throw new PersistenceVerificationError('target chat changed before save dispatch', {
+        outcome: 'not_sent',
+        attempts: 0,
+        targetChatId: pinned.chatId,
+      });
+    }
+    if (this.saveDelay) await this.saveDelay();
+    if (!this.isWriter() || !this.matchesTarget(pinned)) {
+      throw new PersistenceVerificationError('target chat or lock changed while save was queued', {
+        outcome: 'not_sent',
+        attempts: 0,
+        targetChatId: pinned.chatId,
+      });
+    }
+    const fault = this.saveVerifiedFault;
+    this.saveVerifiedFault = null;
+    if (fault === 'not_sent') {
+      throw new PersistenceVerificationError('simulated skipped saveChat (0 requests dispatched)', {
+        outcome: 'not_sent',
+        attempts: 1,
+        targetChatId: pinned.chatId,
+      });
+    }
+    if (fault === 'failed' || this.failNextSaves > 0) {
+      if (this.failNextSaves > 0) this.failNextSaves--;
+      throw new PersistenceVerificationError('simulated save failure', {
+        outcome: 'failed',
+        attempts: 1,
+        targetChatId: pinned.chatId,
+      });
+    }
+    if (fault === 'dispatched_unknown') {
+      // Simulate write reaching disk while the read-back response was lost!
+      this.saves++;
+      const snap = { chat: deepClone(this.chat), campaign: deepClone(this.campaignData) };
+      this.persisted = snap;
+      this.diskByChat.set(pinned.chatId, {
+        chat: deepClone(snap.chat),
+        campaign: deepClone(snap.campaign),
+        integrity: this.integrityValue,
+        group: this.group,
+      });
+      throw new PersistenceVerificationError('save dispatched to server, but read-back timed out (outcome unknown)', {
+        outcome: 'dispatched_unknown',
+        attempts: 1,
+        targetChatId: pinned.chatId,
+      });
+    }
+    if (fault === 'readback_mismatch' || fault === 'wrong_chat_readback') {
+      throw new PersistenceVerificationError(
+        fault === 'wrong_chat_readback' ? 'read-back returned a different chat file' : 'read-back returned stale campaign revision',
+        { outcome: 'readback_mismatch', attempts: 1, targetChatId: pinned.chatId },
+      );
+    }
+    await this.save();
+    const disk = this.diskByChat.get(pinned.chatId);
+    if (expectation.mode === 'unbind') {
+      if (disk?.campaign !== null) {
+        throw new PersistenceVerificationError('unbind read-back still has canonEngine metadata', {
+          outcome: 'readback_mismatch',
+          attempts: 1,
+          targetChatId: pinned.chatId,
+        });
+      }
+    } else if (expectation.expectedCampaign) {
+      const got = disk?.campaign;
+      const exp = expectation.expectedCampaign;
+      if (
+        !got
+        || (exp.sessionId !== undefined && got.sessionId !== exp.sessionId)
+        || (exp.branchId !== undefined && got.branchId !== exp.branchId)
+        || (exp.enabled !== undefined && got.enabled !== exp.enabled)
+        || (exp.packHash !== undefined && got.packHash !== exp.packHash)
+        || (exp.packVersion !== undefined && got.packVersion !== exp.packVersion)
+        || (exp.revision !== undefined && got.revision !== exp.revision)
+      ) {
+        throw new PersistenceVerificationError('read-back campaign fields did not match expected write', {
+          outcome: 'readback_mismatch',
+          attempts: 1,
+          targetChatId: pinned.chatId,
+        });
+      }
+    }
+    if (expectation.mode !== 'unbind' && expectation.expectedCampaignDigest) {
+      const got = disk?.campaign;
+      if (!got || canonicalCampaignSaveDigest(got) !== expectation.expectedCampaignDigest) {
+        throw new PersistenceVerificationError('read-back campaign digest did not match expected write', {
+          outcome: 'readback_mismatch',
+          attempts: 1,
+          targetChatId: pinned.chatId,
+        });
+      }
+    }
+    return {
+      ok: true,
+      outcome: 'verified_ok',
+      attempts: 1,
+      detail: 'verified',
+      targetChatId: pinned.chatId,
+    };
+  }
+  async probeServerBindingState(target?: PinnedSaveTarget): Promise<{
+    status: 'unbound' | 'bound' | 'unknown';
+    sessionId?: string;
+    detail: string;
+  }> {
+    const cid = target?.chatId ?? this.chatIdValue;
+    if (!cid) return { status: 'unknown', detail: 'no chat id' };
+    const disk = this.diskByChat.get(cid);
+    if (!disk || !disk.campaign) return { status: 'unbound', detail: 'unbound on disk' };
+    return { status: 'bound', sessionId: disk.campaign.sessionId, detail: `bound to ${disk.campaign.sessionId}` };
+  }
+  async createIndependentChatCopy(req: IndependentChatCopyRequest): Promise<IndependentChatCopyResult> {
+    if (!this.allowIndependentCopy) {
+      return { ok: false, detail: 'simulated host without independent chat copy API' };
+    }
+    const pinned = req.pinnedSourceTarget ?? this.captureTarget();
+    if (!this.isWriter() || !pinned.chatId || !this.matchesTarget(pinned)) {
+      return { ok: false, detail: 'target changed or writer lock lost before creating independent copy' };
+    }
+    const sourceChat = deepClone(this.chat);
+    const newChatId = `${req.suggestedSuffix || 'fork'}-${this.diskByChat.size + 1}`;
+    const clonedCamp = deepClone(req.campaign);
+    clonedCamp.chatId = newChatId;
+    clonedCamp.integrity = `int-${newChatId}`;
+    this.diskByChat.set(newChatId, {
+      chat: sourceChat,
+      campaign: clonedCamp,
+      integrity: clonedCamp.integrity,
+      group: false,
+    });
+    if (req.switchToCopy && this.isWriter() && this.matchesTarget(pinned)) {
+      this.switchChat(newChatId);
+    }
+    return { ok: true, newChatId, detail: 'created independent copy' };
+  }
+  async openChat(nextChatId: string): Promise<void> {
+    this.switchChat(nextChatId);
+  }
+  /** Switch active chat in multi-chat tests without touching the previous chat's persisted disk state. */
+  switchChat(nextChatId: string, initIfNew?: { chat?: FakeMsg[]; campaign?: CampaignData | null; integrity?: string; group?: boolean }) {
+    const existing = this.diskByChat.get(nextChatId);
+    if (existing) {
+      this.chatIdValue = nextChatId;
+      this.chat = deepClone(existing.chat);
+      this.campaignData = deepClone(existing.campaign);
+      this.integrityValue = existing.integrity;
+      this.group = existing.group;
+      this.persisted = { chat: deepClone(existing.chat), campaign: deepClone(existing.campaign) };
+      return;
+    }
+    this.chatIdValue = nextChatId;
+    this.chat = initIfNew?.chat ? deepClone(initIfNew.chat) : [{ role: 'gm', text: `Greeting in ${nextChatId}`, mid: newId('msg'), vid: newId('var') }];
+    this.campaignData = initIfNew?.campaign ? deepClone(initIfNew.campaign) : null;
+    this.integrityValue = initIfNew?.integrity ?? `int-${nextChatId}`;
+    this.group = Boolean(initIfNew?.group);
     this.persisted = { chat: deepClone(this.chat), campaign: deepClone(this.campaignData) };
+    this.diskByChat.set(nextChatId, {
+      chat: deepClone(this.chat),
+      campaign: deepClone(this.campaignData),
+      integrity: this.integrityValue,
+      group: this.group,
+    });
   }
   async publish(req: PublishRequest, _i: Interpretation) {
     if (this.publishHook) await this.publishHook();
@@ -95,7 +384,19 @@ export class FakeHost implements HostPort {
   edit(index: number, text: string) { this.chat[index].text = text; }
   remove(index: number) { this.chat.splice(index, 1); }
   selectSwipe(index: number, swipe: number) { const m = this.chat[index]; const s = m.swipes![swipe]; m.text = s.text; m.vid = s.vid; m.swipeId = swipe; }
-  reload() { this.chat = deepClone(this.persisted.chat); this.campaignData = deepClone(this.persisted.campaign); }
+  reload() {
+    const disk = this.diskByChat.get(this.chatIdValue);
+    if (disk) {
+      this.chat = deepClone(disk.chat);
+      this.campaignData = deepClone(disk.campaign);
+      this.integrityValue = disk.integrity;
+      this.group = disk.group;
+      this.persisted = { chat: deepClone(disk.chat), campaign: deepClone(disk.campaign) };
+    } else {
+      this.chat = deepClone(this.persisted.chat);
+      this.campaignData = deepClone(this.persisted.campaign);
+    }
+  }
 }
 
 export type TaskHandler = (input: any) => any;

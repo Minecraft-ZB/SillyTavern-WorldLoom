@@ -115,8 +115,17 @@ async function makePage(browser, { width, height, theme }) {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
+  let persistedChatPayload = [{ chat_metadata: {} }];
   await page.route('**/*', (route) => {
     const url = route.request().url();
+    if (url.includes('/api/chats/save')) {
+      const parsed = JSON.parse(route.request().postData() || '{}');
+      persistedChatPayload = parsed.chat || persistedChatPayload;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: 'ok' }) });
+    }
+    if (url.includes('/api/chats/get')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(persistedChatPayload) });
+    }
     if (url.endsWith('.js')) {
       return route.fulfill({ contentType: 'text/javascript', body: 'export {}' });
     }
@@ -317,23 +326,30 @@ async function seedM18Runtime(page) {
       chat: [
         { name: 'Narrator', is_user: false, mes: '<content>清晨九点半，雾港码头潮声渐起，远处的钟楼传来微弱回响。</content>', extra: {} },
       ],
-      characters: [{ name: '白帆港', avatar: 'Harbor.png', data: { extensions: { world: '白帆世界书' } } }],
+      characters: [{ name: '白帆港', avatar: 'Harbor.png', chat: 'm18-chat.jsonl', data: { extensions: { world: '白帆世界书' } } }],
       characterId: 0,
       mainApi: 'openai',
       getCurrentChatId: () => 'm18-chat',
       getChatCompletionModel: () => '离线测试模型',
       getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
       saveSettingsDebounced: () => { window.savedSettingsCount++; },
+      saveChat: async () => {
+        await window.fetch('/api/chats/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ch_name: '白帆港',
+            file_name: 'm18-chat',
+            avatar_url: 'Harbor.png',
+            chat: [{ chat_metadata: structuredClone(context.chatMetadata) }, ...structuredClone(context.chat)],
+          }),
+        });
+      },
       ConnectionManagerRequestService: { getSupportedProfiles: () => [] },
     });
     window.SillyTavern = { getContext: () => context };
-    window.fetch = async () => { throw new Error('Unexpected network request in offline M18 E2E'); };
 
     const host = (window.host = new M18Harness.StHost({}));
-    host.save = async () => {
-      const c = host.getCampaign();
-      if (c) c.saveToken = 'sv-m18-' + Date.now();
-    };
     host.lore.entries = async () => [];
     // Deterministic offline model mock for explicit 「立即演化一拍」 tests (0 paid calls)
     host.model = {
@@ -1147,6 +1163,7 @@ try {
     const callsBeforeUi = await page.evaluate(() => window.modelCallCount);
     const watchBtn = graph.locator('.cg-pulse-card[data-pulse-id="pulse_public_auction"] [data-act="pulse-watch"]');
     await watchBtn.click();
+    await page.waitForFunction(() => document.querySelector('#canon-graph-panel .cg-pulse-card[data-pulse-id="pulse_public_auction"] [data-act="pulse-watch"]')?.getAttribute('aria-pressed') === 'true');
     assert.equal(await watchBtn.getAttribute('aria-pressed'), 'true', `${vp.key}: watch toggle did not set aria-pressed=true`);
     assert.equal(await graph.locator('.cg-pulse-card[data-pulse-id="pulse_public_auction"]').evaluate((el) => el.classList.contains('is-followed')), true);
     assert.equal(await page.evaluate(() => window.modelCallCount), callsBeforeUi, `${vp.key}: watch toggle fired model call!`);
@@ -1231,7 +1248,7 @@ try {
     // =========================================================================
     const callsBeforeModes = await page.evaluate(() => window.modelCallCount);
     await graph.locator('.cg-pulses-mode-btn[data-lw-mode="manual"]').click();
-    await page.waitForFunction(() => window.engine.livingWorldMode() === 'manual');
+    await page.waitForFunction(() => window.engine.livingWorldMode() === 'manual' && document.querySelector('#canon-graph-panel .cg-pulses-mode-btn[data-lw-mode="manual"]')?.getAttribute('aria-pressed') === 'true');
     assert.equal(await graph.locator('.cg-pulses-mode-btn[data-lw-mode="manual"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.evaluate(() => window.modelCallCount), callsBeforeModes, `${vp.key}: mode switch fired model call`);
 
@@ -1352,7 +1369,7 @@ try {
     await graph.locator('.cg-pulses-mode-btn[data-lw-mode="auto"]').click();
     await graph.locator('.cg-pulses-readall[data-act="pulse-read-all"]').waitFor({ state: 'visible' });
     await graph.locator('.cg-pulses-readall[data-act="pulse-read-all"]').click();
-    await page.waitForFunction(() => window.engine.livingWorldUnreadCount() === 0);
+    await page.waitForFunction(() => window.engine.livingWorldUnreadCount() === 0 && document.querySelector('#canon-graph-panel .cg-pulses-btn .cg-tab-dot')?.hidden === true);
     assert.equal(await graph.locator('.cg-pulses-btn .cg-tab-dot').evaluate((el) => el.hidden), true, `${vp.key}: 0 unread did not hide .cg-tab-dot`);
     assert.equal(await ov.locator('.co-pulse-wrap').evaluate((el) => el.hidden && el.getBoundingClientRect().height === 0), true, `${vp.key}: 0 unread did not hide Overview pill`);
 
@@ -1382,7 +1399,7 @@ try {
     assert.equal(await page.evaluate(() => window.engine.livingWorldMode()), 'auto', `${vp.key}: changing default livingWorldMode mutated active campaign!`);
 
     await campLwSel.selectOption('off');
-    await page.waitForFunction(() => window.engine.livingWorldMode() === 'off');
+    await page.waitForFunction(() => window.engine.livingWorldMode() === 'off' && !document.querySelector('#canon-engine-settings [data-campaign-living-world]')?.disabled);
     assert.equal(await page.evaluate(() => window.settings().livingWorldMode), 'manual', `${vp.key}: changing campaign livingWorldMode mutated global default!`);
     assert.equal(await page.evaluate(() => window.modelCallCount), callsBeforeSettings, `${vp.key}: settings selects fired model call!`);
     await assertClean('#canon-engine-settings', `${vp.key}:settings-living-world`);

@@ -152,6 +152,8 @@ export interface ReplayInput {
   manual?: ManualRecord[];
   /** Stable messageIds of pre-takeover baseline messages skipped during replay. */
   skipMessageIds?: ReadonlySet<string> | readonly string[];
+  /** M30.1a L1 true read-only preview mode: never mutates stored Interpretation objects (e.g. basisScope). */
+  readOnly?: boolean;
 }
 
 export function interpretationEntities(i: Interpretation): Set<string> {
@@ -324,19 +326,39 @@ export function replay(input: ReplayInput): ReplayResult {
   const manual = input.manual || [];
 
   // Only capture per-message prefix snapshots when a timeline_reset / loop_reset record exists (zero cloning overhead otherwise).
-  let hasTemporalReset =
-    bootstrap.some(isTemporalResetDraft)
-    || manual.some((m) => isTemporalResetDraft(m.record));
-  if (!hasTemporalReset) {
-    for (const e of entries) {
-      if (e.role === 'system' || (skippedIds && skippedIds.has(e.messageId))) continue;
-      const cands = interpretationsFor(store, baseKey(e));
-      if (cands.some((c) => c.records.some(isTemporalResetDraft))) {
-        hasTemporalReset = true;
-        break;
+  // Furthermore, collect explicit anchorMessageIds so a 500+ floor save only clones WorldState at actual reset anchor floors.
+  let hasTemporalReset = false;
+  let hasUnanchoredReset = false;
+  let sawExplicitSaveAnchor = false;
+  const neededAnchorMsgIds = new Set<string>();
+  const scanTemporalDraft = (r: Pick<RecordDraft, 'kind' | 'temporal'>) => {
+    const tp = r.temporal;
+    if (tp?.kind === 'save_anchor') {
+      if (tp.anchorMessageId !== undefined) sawExplicitSaveAnchor = true;
+      if (typeof tp.anchorMessageId === 'string' && tp.anchorMessageId.length > 0) {
+        neededAnchorMsgIds.add(tp.anchorMessageId);
       }
     }
+    if (isTemporalResetDraft(r)) {
+      hasTemporalReset = true;
+      const explicitAnchor = (tp as { anchorMessageId?: string | null } | undefined)?.anchorMessageId;
+      if (typeof explicitAnchor === 'string' && explicitAnchor.length > 0) {
+        neededAnchorMsgIds.add(explicitAnchor);
+      } else if (explicitAnchor === undefined) {
+        hasUnanchoredReset = true;
+      }
+    }
+  };
+  for (const b of bootstrap) scanTemporalDraft(b);
+  for (const m of manual) scanTemporalDraft(m.record);
+  for (const e of entries) {
+    if (e.role === 'system' || (skippedIds && skippedIds.has(e.messageId))) continue;
+    const cands = interpretationsFor(store, baseKey(e));
+    for (const c of cands) {
+      for (const r of c.records) scanTemporalDraft(r);
+    }
   }
+  const cloneAllPrefixes = hasTemporalReset && hasUnanchoredReset && !sawExplicitSaveAnchor;
 
   let state = emptyState(pack);
   let seq = 0;
@@ -476,7 +498,9 @@ export function replay(input: ReplayInput): ReplayResult {
         msgEndMeta[i] = { tick: state.clock.lo, seq };
       }
       if (prefixStateByMsgId && prefixMsgIndexById) {
-        prefixStateByMsgId.set(e.messageId, cloneWorldState(state));
+        if (cloneAllPrefixes || neededAnchorMsgIds.has(e.messageId)) {
+          prefixStateByMsgId.set(e.messageId, cloneWorldState(state));
+        }
         prefixMsgIndexById.set(e.messageId, i);
       }
       seenById.set(e.messageId, e);
@@ -509,15 +533,17 @@ export function replay(input: ReplayInput): ReplayResult {
       commitRecord(rec, i, false);
     }
     // written without a scope (an older version, an import): nothing is known of what it was examined with; from
-    // now on it is this
-    if (chosen.role === 'gm' && !chosen.basisScope) chosen.basisScope = scopeOf(state, chosen);
+    // now on it is this (skipped in L1 readOnly preview so stored interpretations remain untouched)
+    if (!input.readOnly && chosen.role === 'gm' && !chosen.basisScope) chosen.basisScope = scopeOf(state, chosen);
     for (const x of interpretationEntities(chosen)) state.told.set(x, quickHash((state.told.get(x) || '') + '\n' + e.contentHash));
     applied.push({ index: i, key, interp: chosen });
     if (msgEndMeta) msgEndMeta[i] = { tick: state.clock.lo, seq };
     const manualTransit = applyManual((m) => matchesManualAnchor(m, e), i, e);
     prevHadTemporalTransit = manualTransit;
     if (prefixStateByMsgId && prefixMsgIndexById) {
-      prefixStateByMsgId.set(e.messageId, cloneWorldState(state));
+      if (cloneAllPrefixes || neededAnchorMsgIds.has(e.messageId)) {
+        prefixStateByMsgId.set(e.messageId, cloneWorldState(state));
+      }
       prefixMsgIndexById.set(e.messageId, i);
       if (msgEndMeta && !manualTransit) msgEndMeta[i] = { tick: state.clock.lo, seq };
     }

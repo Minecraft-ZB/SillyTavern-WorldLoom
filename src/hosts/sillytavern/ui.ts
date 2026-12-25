@@ -20,7 +20,19 @@ import type { StHost } from './st';
 import { diagnosticReport } from '../../core';
 import { ctx, NS, gen, isGenuineSystem, clearLivingPrompt } from './st';
 import { normalizeLivingMode, type LivingMode } from './living-impulse';
-import { normalizeAutoHideKeepFloors, restoreAutoHideOnUnbind, scheduleAutoHideSync } from './auto-hide';
+import { normalizeAutoHideKeepFloors, scheduleAutoHideSync } from './auto-hide';
+import {
+  exportLocalFileHonest,
+  openPauseResumeFlow,
+  openRescueRecoveryWizard,
+  openRollbackUpgradeModal,
+  openSmartImportFileModal,
+  openUnsavedEmergencyModal,
+  openVerifiedBackupExportModal,
+  runUnifiedUnbindFlow,
+  triggerBrowserDownload60s,
+  type SaveSafetyUiDeps,
+} from './save-safety-ui';
 import { detectBindClock, resolveBindClockDefaults, type DetectedBindClock } from './bind-clock';
 import { HoraeAdapter } from './horae';
 import type { StSettings } from './settings';
@@ -632,6 +644,7 @@ export function confirmDialog(message: string, title = '请确认'): Promise<boo
 let hostModuleUrl = '';
 let settingsDrawerDirty = false;
 let lastDrawerCacheKey = '';
+let lastDrawerScopeKey = '';
 let lastPanelBodyHtml = '';
 let lastStatusKey = '';
 let lastStatusEl: HTMLElement | null = null;
@@ -676,6 +689,7 @@ export function mountUi(engine: CanonEngine, host: StHost, settings: typeof getS
   E = engine; H = host; getSettings = settings; getLock = lock;
   settingsDrawerDirty = false;
   lastDrawerCacheKey = '';
+  lastDrawerScopeKey = '';
   lastPanelBodyHtml = '';
   lastStatusKey = '';
   lastStatusEl = null;
@@ -1095,13 +1109,8 @@ function openConvergencePanel(opts?: { initialTab?: 'library' | 'forge'; presetH
           : '当前对话已启用世界织机，如需添加世界请使用「中途并入当前局」。');
         return;
       }
-      void (async () => {
-        const p = E.previewPack(packText);
-        if (p.ok && p.summary) {
-          try { await saveToLibrary(packText, p.summary); } catch { /* best-effort library cache */ }
-        }
-        openBindWizard(packText, { convergence });
-      })();
+      // L1 True Read-Only Preview: never upload/mutate library before the user confirms binding in the wizard.
+      openBindWizard(packText, { convergence });
     },
     onOpenGraph3D: () => {
       if (!E?.campaign?.()?.enabled) return;
@@ -1109,21 +1118,10 @@ function openConvergencePanel(opts?: { initialTab?: 'library' | 'forge'; presetH
       openGraph({ mode: 'current', panel: 'map', spacetime3d: true });
     },
     onImportBackup: () => {
-      if (!H.chatId()) { toast('error', t('noChat')); return; }
-      if (H.isGroup()) { toast('error', t('groupUnsupported')); return; }
-      const fi = document.getElementById('canon-engine-file') as HTMLInputElement | null;
-      if (!fi) return;
-      fileMode = 'import';
-      fi.value = '';
-      fi.click();
+      triggerPinnedCanonFilePicker('import');
     },
     onUnbindCampaign: async () => {
-      if (!E.campaign()) return;
-      if (!await confirmDialog(t('unbind') + '?', t('unbind'))) return;
-      H.setCampaign(null);
-      await H.save();
-      graphPanel?.refresh?.();
-      refreshUi();
+      await runUnifiedUnbindFlow(safetyDeps());
     },
     toast: (kind, msg) => toast(kind === 'success' ? 'info' : kind, msg),
   });
@@ -1389,6 +1387,7 @@ function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
       :'请先打开一张单人角色卡的对话，再进行世界书解析');
     return;
   }
+  const atlasIntent = captureUiActionIntent('update');
   syncHostTheme();
   void openAtlas(
     H,
@@ -1396,7 +1395,7 @@ function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
     studio,
     undefined,
     undefined,
-    (text,meta)=>void updateOrRelink(text,meta),
+    (text,meta)=>void runPinnedUpdateOrRelink(atlasIntent,text,meta),
     {
       ...openOpts,
       onProfilesChanged:()=>{
@@ -1415,13 +1414,14 @@ function openAtlasPanel(openOpts?: Parameters<typeof openAtlas>[6]){
 }
 
 function openCheckupPanel(){
+  const checkupIntent = captureUiActionIntent('update');
   syncHostTheme();
   void openCheckup(H,E,{
     settings:getSettings,
     saveSettings:()=>ctx().saveSettingsDebounced?.(),
     openBridge:()=>openCardBridge(H,E,getSettings,refreshUi),
     openLoreManager:()=>openLorePanel(),
-    onSyncPack:(text,meta)=>void updateOrRelink(text,meta),
+    onSyncPack:(text,meta)=>void runPinnedUpdateOrRelink(checkupIntent,text,meta),
     onChanged:refreshUi,
     openAtlasIncremental:opts=>openAtlasPanel({initialView:opts?.initialView,autoIncremental:opts?.autoIncremental}),
     openProfiles:()=>void openWorldProfilesDialog().catch(e=>reportError('world-profiles',e)),
@@ -1473,10 +1473,11 @@ function openTaskPresetPanel(){
   });
 }
 function workshopOpts(){
+  const wsIntent = captureUiActionIntent('update');
   return {
     openCheckup:openCheckupPanel,
     openLore:openLorePanel,
-    onSyncPack:(text:string)=>void updateOrRelink(text),
+    onSyncPack:(text:string)=>void runPinnedUpdateOrRelink(wsIntent,text),
     applyPromptPatch:(patch:{mode?:'legacy'|'guided'|'character';scene?:string;status?:string;exclude?:string})=>{
       const c=ctx(),card=c.characters?.[c.characterId],camp=H.getCampaign();
       const keys=scopeKeys(H.isGroup()?'':card?.avatar||'',H.isGroup()?null:camp);
@@ -1728,6 +1729,16 @@ function mountStatus() {
       showFailureReport(rs?.status === 'conflict' ? conflictReport(rs) : E.settings.debug && E.lastReport ? E.lastReport : rs?.details);
     }
     if (act === 'copilot') showCopilot();
+    if (act === 'emergency-export') {
+      openUnsavedEmergencyModal(safetyDeps(), {
+        allowSafeRefresh: E.campaign()?.recoveryState?.status === 'unsaved' || !hostIsWriter(),
+      });
+    }
+    if (act === 'recheck-pack') {
+      void E.recheckPackStatus().then((out) => {
+        toast(out.status === 'ok' ? 'info' : 'warning', out.status === 'ok' ? '资料包已重新连接并校验通过。' : `资料包状态：${out.status}`);
+      }).catch((e) => reportError('recheck-pack', e)).finally(refreshUi);
+    }
     if (act === 'goto') gotoConflict();
     if (act === 'branch') void branchFromConflict();
     if (act === 'leap') openLeapDialog();
@@ -2542,14 +2553,19 @@ function renderStatus() {
       }
     }
   }
+  const isUnsaved = camp.recoveryState?.status === 'unsaved';
+  const emergencyAction = (!busy && (isUnsaved || !lockOk))
+    ? `<button type="button" class="canon-btn" data-act="emergency-export" title="默认仅在本机复制或导出待抢救正文，切勿使用酒馆原生保存检查点覆盖">${isEn ? 'Rescue Unsaved Text' : '抢救未保存正文'}</button>`
+    : '';
   const actions=`${busy && st.canCancel!==false?act('close',t('cancel'),'','cancel'):''}
+    ${emergencyAction}
     ${!busy && pendingBackfill
       ? `<button type="button" class="canon-btn ce-backfill-latest" data-act="adopt-latest"${lockOk ? '' : ' disabled'}>${isEn ? 'Start from latest (0 calls)' : '从最新起跑（0 调用）'}</button>
         <button type="button" class="canon-btn ce-backfill-recent" data-act="adopt-recent"${lockOk ? '' : ' disabled'}>${isEn ? 'Backfill last 20 only' : '仅补最近 20 楼'}</button>
         <button type="button" class="canon-btn ce-backfill-retry" data-act="retry"${lockOk ? '' : ' disabled'}>${isEn ? 'Continue full backfill' : '继续补全旧楼层'}</button>
         <button type="button" class="canon-btn" data-act="diagnostic" title="${esc(t('diagnostic'))}">${t('reportOpen')}</button>`
       : !busy && (err || conflict)
-        ? `<button type="button" class="canon-btn" data-act="retry">${t('retry')}</button>
+        ? `${lockOk && !isUnsaved ? `<button type="button" class="canon-btn" data-act="retry">${t('retry')}</button>` : ''}
           <button type="button" class="canon-btn" data-act="diagnostic" title="${esc(t('diagnostic'))}">${t('reportOpen')}</button>`
         : ''}
     ${monitor?`<button class="canon-btn" data-act="monitor-copy" style="display:${monitor.needsAttention?'inline-flex':'none'}">复制诊断</button>`:''}`;
@@ -2575,7 +2591,7 @@ function renderStatus() {
     ${timing && tm ? `<details class="canon-stats" ${el.querySelector('.canon-stats[open]') ? 'open' : ''}><summary title="${t('wlDuration')}">${t('lastTurn')} ${dur(tm.totalMs)}${rp?.finish === 'length' ? ' · ' + t('cutOff') : ''}</summary>${timing}</details>` : ''}
     ${actions}
       ${!busy && ((err && camp.recoveryState.details) || (conflict && camp.recoveryState.reason) || (E.settings.debug && E.lastReport)) ? `<button class="menu_button canon-btn" data-act="details">${t('details')}</button>` : ''}
-      ${conflict ? `<button class="menu_button canon-btn" data-act="goto">${t('editIt')}</button><button class="menu_button canon-btn" data-act="branch">${t('branchRegen')}</button>` : ''}
+      ${conflict ? `<button class="menu_button canon-btn" data-act="goto">${t('editIt')}</button>${lockOk && !isUnsaved ? `<button class="menu_button canon-btn" data-act="branch">${t('branchRegen')}</button>` : ''}` : ''}
       ${E.copilot.phase !== 'idle' || (!busy && E.stuck()) ? `<button class="menu_button canon-btn${E.copilot.phase === 'pending' ? ' canon-cp-wait' : ''}" data-act="copilot" title="${esc(t('cpTip'))}">${t(E.copilot.phase === 'pending' ? 'cpPendingBtn' : 'cpBtn')}</button>` : ''}
     </div>
     ${monitor?'<div class="canon-track" aria-label="本轮生成阶段">'+monitor.stages()+'</div>':''}
@@ -2603,17 +2619,19 @@ function mountSettings() {
   root.appendChild(wrap);
   installTips();
   const drawerToggle = wrap.querySelector('.inline-drawer-toggle');
-  drawerToggle?.addEventListener('click', () => {
+  const flushDirtyDrawer = () => {
     if (!settingsDrawerDirty) return;
     queueMicrotask(() => {
-      if (settingsDrawerDirty) renderSettings();
+      if (settingsDrawerDirty) renderSettings(false, true);
     });
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
-        if (settingsDrawerDirty) renderSettings();
+        if (settingsDrawerDirty) renderSettings(false, true);
       });
     }
-  });
+  };
+  drawerToggle?.addEventListener('click', flushDirtyDrawer);
+  document.querySelector('#extensions-settings-button .drawer-toggle')?.addEventListener('click', flushDirtyDrawer);
   wrap.addEventListener('click', onSettingsClick);
   wrap.addEventListener('change', onSettingsChange);
   // The file input lives outside the re-rendered drawer body: the drawer is redrawn while the
@@ -2684,23 +2702,43 @@ export function renderSettingsBodyHtml(): string {
     chat.push(`<div class="canon-lib"><div class="canon-lib-head">${t('library')} ${tip('libraryTip')}</div>${lib.length ? libRows('enable') : `<div class="canon-hint">${t('libEmpty')}</div>`}</div>`);
     chat.push(`<div class="canon-btns"><button class="menu_button" data-act="enable" ${profileOk ? '' : 'disabled'}>${t('enable')}</button></div>`);
   } else {
-    chat.push(`<div class="canon-pack"><b>${esc(E.packInfo()?.title || '')}</b> <span>v${esc(camp.packVersion)}</span>${camp.enabled ? '' : ` <span class="canon-tag">${t('phase_disabled')}</span>`}</div>`);
+    const isEn = getLang() === 'en';
+    const lockOk = hostIsWriter();
+    const isUnsaved = camp.recoveryState?.status === 'unsaved';
+    const packStatus = E.packLoadStatus?.() ?? null;
+    const packPres = E.packLoadPresentation?.() ?? null;
+    const packTransient = Boolean(E.packTransientError?.());
+    const packAnomaly = Boolean(E.packContentAnomaly?.());
+    const rollbackInfo = E.checkUpgradeRollback?.() ?? { available: false };
+    chat.push(`<div class="canon-pack"><b>${esc(E.packInfo?.()?.title || '')}</b> <span>v${esc(camp.packVersion)}</span>${camp.enabled ? '' : ` <span class="canon-tag">${t('phase_disabled')}</span>`}</div>`);
+    if (!lockOk) {
+      chat.push(`<div class="canon-note warn" data-readonly-guard="1">${t('notWriter')}<div class="canon-btns"><button type="button" class="menu_button" data-act="emergency-export">抢救未保存内容（默认仅本机）</button></div></div>`);
+    }
+    if (isUnsaved) {
+      chat.push(`<div class="canon-note err" data-unsaved-guard="1"><b>检测到尚未确认落盘的内容：</b>请先在下方复制或导出本机应急副本，<b>切勿点击酒馆原生「保存检查点」</b>以免覆盖另一端新进度。<div class="canon-btns"><button type="button" class="menu_button" data-act="emergency-export">抢救未保存内容（默认仅本机）</button></div></div>`);
+    }
     if (!profileOk) chat.push(`<div class="canon-note warn">${t('needProfileTurns')}</div>`);
-    if (E.packMissing()) chat.push(`<div class="canon-note err">${t('packMissing')}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t('packRelink')}</button></div>`);
-    else if (E.packOutdated()) chat.push(`<div class="canon-note err">${t('packOutdated')}</div><div class="canon-btns"><button class="menu_button" data-act="update">${t('updatePack')}</button></div>`);
+    if (E.packMissing?.()) {
+      chat.push(`<div class="canon-note err" data-pack-status="file_not_found">${t('packMissing')}</div><div class="canon-btns"><button class="menu_button" data-act="update"${lockOk ? '' : ' disabled'}>${t('packRelink')}</button><button type="button" class="menu_button" data-act="rescue-wizard"${lockOk ? '' : ' disabled'}>抢救与恢复向导</button></div>`);
+    } else if (E.packOutdated?.() || packAnomaly) {
+      const anomalyMsg = E.packOutdated?.() ? t('packOutdated') : esc(isEn ? (packPres?.messageEn || 'Pack file corrupted or hash mismatch') : (packPres?.messageZh || '资料包文件已损坏或内容指纹不匹配'));
+      chat.push(`<div class="canon-note err" data-pack-status="${esc(packStatus || 'schema_outdated')}">${anomalyMsg}</div><div class="canon-btns"><button class="menu_button" data-act="update"${lockOk ? '' : ' disabled'}>${t('updatePack')}</button><button type="button" class="menu_button" data-act="rescue-wizard"${lockOk ? '' : ' disabled'}>抢救与恢复向导</button></div>`);
+    } else if (packTransient) {
+      const transMsg = isEn ? (packPres?.messageEn || 'Pack temporarily unavailable') : (packPres?.messageZh || '资料包暂时无法读取（原索引已保留，请勿换包或解绑）');
+      chat.push(`<div class="canon-note warn" data-pack-status="${esc(packStatus || 'transient')}">${esc(transMsg)}</div><div class="canon-btns"><button type="button" class="menu_button" data-act="recheck-pack">重新检查资料包</button><button type="button" class="menu_button" data-act="emergency-export">导出本机应急副本</button><button type="button" class="menu_button" data-act="diagnostic">${t('reportOpen')}</button></div>`);
+    }
     const curPacing = currentPacing();
     const curLwMode = currentLivingWorldMode();
-    const isEn = getLang() === 'en';
     chat.push(field(
       isEn ? 'Current chat narrative pacing' : '当前局叙事节奏',
       '',
-      `<select class="text_pole" data-campaign-pacing aria-label="${isEn ? 'Current chat narrative pacing' : '当前局叙事节奏'}">${pacingOptionsHtml(curPacing, isEn)}</select>`,
+      `<select class="text_pole" data-campaign-pacing aria-label="${isEn ? 'Current chat narrative pacing' : '当前局叙事节奏'}"${lockOk ? '' : ' disabled'}>${pacingOptionsHtml(curPacing, isEn)}</select>`,
       esc(isEn ? PACING_META[curPacing].descEn : PACING_META[curPacing].descZh),
     ));
     chat.push(field(
       isEn ? 'Current chat Living World' : '当前局活世界演化',
       '',
-      `<select class="text_pole" data-campaign-living-world aria-label="${isEn ? 'Current chat Living World' : '当前局活世界演化'}">${livingWorldOptionsHtml(curLwMode, isEn)}</select>`,
+      `<select class="text_pole" data-campaign-living-world aria-label="${isEn ? 'Current chat Living World' : '当前局活世界演化'}"${lockOk ? '' : ' disabled'}>${livingWorldOptionsHtml(curLwMode, isEn)}</select>`,
       esc(isEn ? LIVING_WORLD_META[curLwMode].descEn : LIVING_WORLD_META[curLwMode].descZh),
     ));
     const curAnchorPolicy = currentHardAnchorPolicy();
@@ -2708,15 +2746,18 @@ export function renderSettingsBodyHtml(): string {
     chat.push(field(
       campAnchorLabel,
       '',
-      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc(campAnchorLabel)}">${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
+      `<select class="text_pole" data-campaign-anchor-policy aria-label="${esc(campAnchorLabel)}"${lockOk ? '' : ' disabled'}>${anchorPolicyOptionsHtml(curAnchorPolicy)}</select>`,
       esc(anchorPolicyDesc(curAnchorPolicy)),
     ));
-    const btn = (act: string, label: string, tipKey: string, cls = '') => `<button class="menu_button ${cls}" data-act="${act}" title="${esc(t(tipKey))}">${label}</button>`;
+    const btn = (act: string, label: string, tipKey: string, cls = '', disabled = false) =>
+      `<button class="menu_button ${cls}" data-act="${act}" title="${esc(t(tipKey))}"${disabled ? ' disabled' : ''}>${label}</button>`;
+    const rebuildBlocked = !lockOk || !camp.enabled || isUnsaved || packTransient || Boolean(E.packMissing?.()) || Boolean(E.packOutdated?.()) || packAnomaly;
     chat.push(`<div class="canon-btns">
       ${btn('graph', t('wlTitle'), 'graphCurrentNote')}${btn('inspect', t('inspect'), 'inspectTip')}</div>
-      <div class="canon-btns">${btn('retry', t('retry'), 'retryTip')}${btn('rebuild', t('rebuild'), 'rebuildTip')}</div>
-      <div class="canon-btns">${btn('export', t('exportBackup'), 'exportTip')}${btn('import', t('importBackup'), 'importTip')}${btn('update', t('updatePack'), 'updateTip')}</div>
-      <div class="canon-btns">${btn('toggle', camp.enabled ? t('disable') : t('reenable'), 'toggleTip')}${btn('unbind', t('unbindShort'), 'unbindTip', 'canon-danger')}</div>`);
+      <div class="canon-btns">${btn('retry', t('retry'), 'retryTip', '', !lockOk || !camp.enabled || isUnsaved)}${btn('rebuild', t('rebuild'), 'rebuildTip', '', rebuildBlocked)}</div>
+      <div class="canon-btns">${btn('export', t('exportBackup'), 'exportTip')}${btn('import', t('importBackup'), 'importTip', '', !lockOk)}${btn('update', t('updatePack'), 'updateTip', '', !lockOk || packTransient)}</div>
+      <div class="canon-btns"><button type="button" class="menu_button" data-act="emergency-export" title="复制待抢救正文或导出默认仅留本机的未保存内容应急副本">未保存应急副本</button><button type="button" class="menu_button" data-act="rescue-wizard"${lockOk && !packTransient ? '' : ' disabled'} title="找回同包、改用替代包或转为纯聊天档">抢救/转换向导</button>${rollbackInfo.available ? `<button type="button" class="menu_button" data-act="rollback-upgrade"${lockOk ? '' : ' disabled'} title="回退到上次资料包升级或抢救前的快照">回退上次升级/抢救</button>` : ''}</div>
+      <div class="canon-btns">${btn('toggle', camp.enabled ? t('disable') : t('reenable'), 'toggleTip', '', !lockOk)}${btn('unbind', t('unbindShort'), 'unbindTip', 'canon-danger', !lockOk || packTransient)}</div>`);
     if (lib.length) chat.push(`<details class="canon-lib"><summary>${t('library')} (${lib.length}) ${tip('libraryTip')}</summary>${libRows('update')}</details>`);
   }
   out.push(card(t('secChat'), 'secChatTip', chat.join('')));
@@ -2961,13 +3002,24 @@ function renderDrawerQuickHtml(): string {
   </div>`;
 }
 
-function renderSettings(forcePanel = false) {
+function renderSettings(forcePanel = false, forceDrawer = false) {
   const drawerBody = document.querySelector('#canon-engine-settings .canon-settings-body') as HTMLElement | null;
   const panelDlg = document.getElementById('ce-settings-panel') as HTMLDialogElement | null;
   const panelBody = panelDlg?.querySelector<HTMLElement>('.sp-body') ?? null;
   if (!drawerBody && !panelBody) return;
 
-  const needDrawer = Boolean(drawerBody) && !isSettingsDrawerCollapsed(drawerBody!);
+  const curCamp = E.campaign?.() ?? null;
+  const drawerScopeKey = `${H.chatId?.() || ''}|${curCamp?.sessionId || ''}|${curCamp?.branchId || ''}|${curCamp ? (curCamp.enabled ? '1' : '0') : 'none'}`;
+  const drawerScopeChanged = drawerScopeKey !== lastDrawerScopeKey;
+  const drawerNeedsAnomalySync = Boolean(
+    E.packMissing?.()
+    || E.packOutdated?.()
+    || E.packTransientError?.()
+    || E.packContentAnomaly?.()
+    || curCamp?.recoveryState?.status === 'unsaved'
+  );
+  const drawerUninitialized = Boolean(drawerBody && !drawerBody.querySelector('.canon-drawer-full-inner'));
+  const needDrawer = Boolean(drawerBody) && (forceDrawer || !isSettingsDrawerCollapsed(drawerBody!) || drawerUninitialized || drawerScopeChanged || drawerNeedsAnomalySync);
   const panelOpen = Boolean(panelDlg && (panelDlg.open || panelDlg.getAttribute?.('open') !== null));
   const needPanel = Boolean(panelDlg && panelBody) && (forcePanel || panelOpen);
 
@@ -3000,6 +3052,7 @@ function renderSettings(forcePanel = false) {
       }
       lastDrawerCacheKey = drawerCacheKey;
     }
+    lastDrawerScopeKey = drawerScopeKey;
     settingsDrawerDirty = false;
   }
 
@@ -3182,7 +3235,104 @@ function installTips() {
   window.addEventListener('scroll', hide, { capture: true, passive: true });
 }
 
-let fileMode: 'enable' | 'import' | 'update' = 'enable';
+type CanonFilePickerMode = 'enable' | 'import' | 'update';
+
+interface PinnedUiActionIntent {
+  seq: number;
+  mode: CanonFilePickerMode | 'lib-enable' | 'lib-update';
+  chatId: string | null;
+  pinnedTarget: ReturnType<StHost['captureTarget']>;
+  navEpoch: number;
+  bindingEpoch: number;
+  campaignRef: ReturnType<CanonEngine['campaign']>;
+  sessionId: string | null;
+  branchId: string | null;
+}
+
+let uiActionIntentSeq = 0;
+let activeFilePickerIntent: PinnedUiActionIntent | null = null;
+let filePickerReadInFlight = false;
+
+function captureUiActionIntent(mode: PinnedUiActionIntent['mode']): PinnedUiActionIntent {
+  const camp = E?.campaign?.() ?? null;
+  return {
+    seq: ++uiActionIntentSeq,
+    mode,
+    chatId: H.chatId(),
+    pinnedTarget: H.captureTarget(),
+    navEpoch: E?.getNavigationEpoch?.() ?? 0,
+    bindingEpoch: E?.getBindingEpoch?.() ?? 0,
+    campaignRef: camp,
+    sessionId: camp?.sessionId ?? null,
+    branchId: camp?.branchId ?? null,
+  };
+}
+
+function validateUiActionIntent(
+  intent: PinnedUiActionIntent | null,
+  opts?: { requireWriter?: boolean },
+): { ok: boolean; reasonZh?: string } {
+  if (!intent || !intent.chatId) {
+    return { ok: false, reasonZh: '未找到有效的目标聊天上下文，请重新点击操作按钮。' };
+  }
+  if (H.isGroup() || H.chatId() !== intent.chatId || !H.matchesTarget(intent.pinnedTarget)) {
+    return { ok: false, reasonZh: '文件读取或等待期间已切换聊天或角色卡，已自动取消旧操作以防串档。' };
+  }
+  if ((E.getNavigationEpoch?.() ?? 0) !== intent.navEpoch) {
+    return { ok: false, reasonZh: '等待期间发生过切换对话（含切走再切回），旧操作已作废，请重新选择文件。' };
+  }
+  if ((E.getBindingEpoch?.() ?? 0) !== intent.bindingEpoch) {
+    return { ok: false, reasonZh: '等待期间当前聊天的绑定状态已变更（如解绑或重新绑定），旧操作已自动取消。' };
+  }
+  const curCamp = E.campaign();
+  if (
+    curCamp !== intent.campaignRef
+    || (curCamp?.sessionId ?? null) !== intent.sessionId
+    || (curCamp?.branchId ?? null) !== intent.branchId
+  ) {
+    return { ok: false, reasonZh: '等待期间当前存档对象或分支已变化，旧操作已自动中止。' };
+  }
+  if (E.hasPendingUnbindVerification?.()) {
+    return { ok: false, reasonZh: '当前聊天存在尚未核实的解绑结果，请先点击「核实解绑状态」确认后再操作。' };
+  }
+  if (opts?.requireWriter && !hostIsWriter()) {
+    return { ok: false, reasonZh: '当前标签页已失去写入权限（只读状态），已阻止自动修改本局存档。' };
+  }
+  return { ok: true };
+}
+
+export function triggerPinnedCanonFilePicker(mode: CanonFilePickerMode): boolean {
+  if (!H.chatId()) { toast('error', t('noChat')); return false; }
+  if (H.isGroup()) { toast('error', t('groupUnsupported')); return false; }
+  if (E.hasPendingUnbindVerification?.()) {
+    toast('warning', '上一次解绑结果尚未确认，请先点击「核实解绑状态」或刷新页面后再执行其他写入操作。');
+    return false;
+  }
+  if (mode === 'update' && !hostIsWriter()) {
+    toast('error', '当前标签页处于只读状态（另一标签页正在占用本局），请切回主标签页更新资料包。');
+    return false;
+  }
+  if (filePickerReadInFlight) {
+    toast('warning', '上一份文件仍在读取中，请稍候完成后再操作。');
+    return false;
+  }
+  const fi = document.getElementById('canon-engine-file') as HTMLInputElement | null;
+  if (!fi) return false;
+  activeFilePickerIntent = captureUiActionIntent(mode);
+  fi.value = '';
+  fi.click();
+  return true;
+}
+
+async function runPinnedUpdateOrRelink(intent: PinnedUiActionIntent, text: string, meta?: PackUpdateMeta) {
+  const check = validateUiActionIntent(intent, { requireWriter: true });
+  if (!check.ok) {
+    toast('warning', check.reasonZh || '目标聊天已变化，已取消旧资料包更新操作。');
+    return;
+  }
+  await updateOrRelink(text, meta, intent);
+}
+
 async function onSettingsClick(ev: Event) {
   const jumpBtn = (ev.target as HTMLElement).closest('[data-jump]') as HTMLElement | null;
   if (jumpBtn) {
@@ -3221,17 +3371,28 @@ async function onSettingsClick(ev: Event) {
     if (act === 'copyValue') { if (await copyText(b.dataset.value || '')) b.textContent = t('copied'); return; }
     if (act === 'copilot-open') { showCopilot(); return; }
     if (act === 'enable' || act === 'import' || act === 'update') {
-      if (!H.chatId()) { toast('error', t('noChat')); return; }
-      if (H.isGroup()) { toast('error', t('groupUnsupported')); return; }
-      fileMode = act as typeof fileMode;
-      file.value = '';
-      file.click();
+      void file;
+      triggerPinnedCanonFilePicker(act as CanonFilePickerMode);
+      return;
     } else if (act === 'lib-enable' || act === 'lib-update') {
       const e = libEntry(); if (!e) return;
       if (!H.chatId()) { toast('error', t('noChat')); return; }
       if (H.isGroup()) { toast('error', t('groupUnsupported')); return; }
+      if (act === 'lib-update' && !hostIsWriter()) {
+        toast('error', '当前标签页处于只读状态，请切回主标签页更新资料包。');
+        return;
+      }
+      const libIntent = captureUiActionIntent(act);
       const text = await loadFromLibrary(e);
-      if (act === 'lib-enable') openBindWizard(text); else await updateOrRelink(text);
+      const check = validateUiActionIntent(libIntent, { requireWriter: act === 'lib-update' });
+      if (!check.ok) {
+        toast('warning', check.reasonZh || '读取资料库期间目标聊天已变化，已取消操作。');
+        return;
+      }
+      if (act === 'lib-enable') openBindWizard(text); else await updateOrRelink(text, undefined, libIntent);
+    } else if (act === 'verify-pending-unbind') {
+      await runUnifiedUnbindFlow(safetyDeps(), { skipConfirm: true });
+      return;
     } else if (act === 'lib-view') {
       const e = libEntry(); if (!e) return;
       const rawText = await loadFromLibrary(e);
@@ -3255,19 +3416,34 @@ async function onSettingsClick(ev: Event) {
     else if (act === 'rebuild') { await E.reconcile('manual_rebuild'); scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors); toast('info', 'OK'); }
     else if (act === 'retry') { await E.retry(); scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors); }
     else if (act === 'export') {
-      if (!await confirmDialog(t('backupWarning'), '导出备份')) return;
-      download(`canon-backup-${(H.chatId() || 'chat').replace(/[^\w.-]+/g, '_')}.json`, E.exportBackup());
+      openVerifiedBackupExportModal(safetyDeps());
+      return;
+    } else if (act === 'emergency-export') {
+      openUnsavedEmergencyModal(safetyDeps(), {
+        allowSafeRefresh: E.campaign()?.recoveryState?.status === 'unsaved' || !hostIsWriter(),
+      });
+      return;
+    } else if (act === 'rescue-wizard') {
+      openRescueRecoveryWizard(safetyDeps());
+      return;
+    } else if (act === 'rollback-upgrade') {
+      openRollbackUpgradeModal(safetyDeps());
+      return;
+    } else if (act === 'recheck-pack') {
+      const out = await E.recheckPackStatus();
+      toast(out.status === 'ok' ? 'info' : 'warning', out.status === 'ok' ? '资料包已重新连接并校验通过。' : `资料包状态：${out.status}`);
+    } else if (act === 'diagnostic') {
+      const rs = E.campaign()?.recoveryState;
+      const st = E.status;
+      const current = rs && rs.status !== 'ok' && (!st.errorKind || !rs.errorKind || st.errorKind === rs.errorKind);
+      showFailureReport(diagnosticReport(current ? rs : { status: 'error', reason: st.message, errorKind: st.errorKind }), true);
+      return;
     } else if (act === 'toggle') {
-      const c = E.campaign();
-      if (c) {
-        await E.setEnabled(!c.enabled);
-        if (E.campaign()?.enabled) scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors);
-      }
+      await openPauseResumeFlow(safetyDeps());
+      return;
     } else if (act === 'unbind') {
-      if (!await confirmDialog(t('unbind') + '?', t('unbind'))) return;
-      restoreAutoHideOnUnbind({ campaign: E.campaign(), save: false });
-      H.setCampaign(null);
-      await H.save();
+      await runUnifiedUnbindFlow(safetyDeps());
+      return;
     }
   } catch (e) {
     reportError('settings', e);
@@ -3369,24 +3545,40 @@ async function onSettingsChange(ev: Event) {
 
 async function onFileChosen(fi: HTMLInputElement) {
   const f = fi.files?.[0];
+  fi.value = '';
   if (!f) return;
+  // Consume the pinned intent atomically BEFORE `await f.text()` so double-clicks / queued `change` events cannot race!
+  const intent = activeFilePickerIntent;
+  activeFilePickerIntent = null;
+  if (!intent || filePickerReadInFlight) {
+    toast('warning', '未匹配到有效的文件选择上下文或上一份文件正在处理中，请重新点击对应按钮选择文件。');
+    return;
+  }
+  const preCheck = validateUiActionIntent(intent, { requireWriter: intent.mode === 'update' });
+  if (!preCheck.ok) {
+    toast('warning', preCheck.reasonZh || '目标聊天已变化，已取消文件读取。');
+    return;
+  }
+  filePickerReadInFlight = true;
   try {
     const text = await f.text();
-    if (fileMode === 'import') {
-      const r = await E.importBackup(text);
-      toast('info', `${r.matchedMessages}/${r.total}`);
+    const postCheck = validateUiActionIntent(intent, { requireWriter: intent.mode === 'update' });
+    if (!postCheck.ok) {
+      toast('warning', postCheck.reasonZh || '读取文件期间聊天或存档状态已变化，已自动取消操作。');
+      return;
+    }
+    if (intent.mode === 'import') {
+      // L1 True Read-Only 6-Item Preview & Format Recognition (0 writes, 0 uploads, 0 model calls on preview!)
+      openSmartImportFileModal(safetyDeps(), text);
+    } else if (intent.mode === 'enable') {
+      openBindWizard(text);
     } else {
-      // Keep valid packs in the library so later chats can pick them without re-uploading.
-      const p = E.previewPack(text);
-      if (p.ok && p.summary) {
-        try { await saveToLibrary(text, p.summary); } catch (e) { toast('warning', (e as Error).message); }
-      }
-      if (fileMode === 'enable') openBindWizard(text); else await updateOrRelink(text);
+      await updateOrRelink(text, undefined, intent);
     }
   } catch (e) {
     reportError('pack', e);
   } finally {
-    fi.value = '';
+    filePickerReadInFlight = false;
     refreshUi();
   }
 }
@@ -3625,7 +3817,7 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
       if (out.length > 0) return out;
     } catch { /* fall back to host transcript */ }
     try {
-      const tx = H.readTranscript?.();
+      const tx = H.peekTranscript ? H.peekTranscript() : H.readTranscript?.();
       if (Array.isArray(tx) && tx.length > 0) {
         return tx.filter((e) => e && e.role !== 'system').map((e) => ({ text: String(e.text ?? ''), role: e.role }));
       }
@@ -4101,7 +4293,14 @@ export function openBindWizard(text: string, bindOpts?: { convergence?: Converge
         <div class="canon-row">${E.playerIdentityView()?.candidates.some(p=>p.matched)?'<button class="menu_button canon-identify">核对与玩家同名的人物</button>':''}<button class="menu_button" data-close>${t('keep')}</button><button class="menu_button canon-follow">保留并继续教程</button><button class="menu_button canon-undo">${t('undoBind')}</button></div>`;
       el.querySelector('.canon-identify')?.addEventListener('click',()=>{if(E.campaign()===camp)openPlayerIdentity(E);});
       el.querySelector('.canon-follow')!.addEventListener('click',()=>{el.remove();guide?.open(4);});
-      el.querySelector('.canon-undo')!.addEventListener('click', async () => { restoreAutoHideOnUnbind({ campaign: E.campaign(), save: false }); H.setCampaign(null); await H.save(); el.remove(); refreshUi(); });
+      el.querySelector('.canon-undo')!.addEventListener('click', async () => {
+        try {
+          const ok = await runUnifiedUnbindFlow(safetyDeps(), { skipConfirm: true });
+          if (ok) el.remove();
+        } catch (err) {
+          reportError('unbind', err);
+        }
+      });
     } catch (e) {
       stopBackfillTracking();
       bindingInFlight = false;
@@ -4142,9 +4341,15 @@ function toEnginePackUpdateOpts(meta?: PackUpdateMeta): { worldProfileId?: strin
   return Object.keys(out).length ? out : undefined;
 }
 
-/** 更新历史包 with the chat's own pack (same hash) while it is missing from the library reconnects it; anything else
- *  is a pack update. */
-async function updateOrRelink(text: string, meta?: PackUpdateMeta) {
+/** 更新历史包 with the chat's own pack (same hash) while it is missing or damaged reconnects it with 0 model calls;
+ *  anything else opens the read-only update preview (or blocks safely during transient network/auth errors). */
+async function updateOrRelink(text: string, meta?: PackUpdateMeta, callerIntent?: PinnedUiActionIntent) {
+  const pinnedIntent = callerIntent ?? captureUiActionIntent('update');
+  const intentCheck = validateUiActionIntent(pinnedIntent, { requireWriter: true });
+  if (!intentCheck.ok) {
+    toast('warning', intentCheck.reasonZh || '目标聊天或写入锁已变化，已阻止资料包更新。');
+    return;
+  }
   const c = E.campaign();
   const p = E.previewPack(text);
   if (c && p.ok && p.summary?.hash === c.packHash) {
@@ -4163,7 +4368,7 @@ async function updateOrRelink(text: string, meta?: PackUpdateMeta) {
       }
       return updated;
     };
-    if (E.packMissing()) {
+    if (E.packMissing() || E.packContentAnomaly?.() || E.packTransientError?.()) {
       await E.relinkPack(text);
       const updated = await syncMeta();
       toast('info', t('packRelinked'));
@@ -4175,31 +4380,118 @@ async function updateOrRelink(text: string, meta?: PackUpdateMeta) {
     }
     return;
   }
+  if (E.packTransientError?.()) {
+    toast('warning', '当前资料包处于网络或登录临时故障状态，原索引已保留，请先恢复连接并点「重新检查资料包」，无需替换其他资料包。');
+    return;
+  }
   if (E.packMissing()) { toast('error', t('packMissingOther')); return; }
-  openUpdateWizard(text, meta);
+  openUpdateWizard(text, meta, pinnedIntent);
 }
 
-function openUpdateWizard(text: string, meta?: PackUpdateMeta) {
-  const d = E.diffPack(text);
-  if (!d.ok) { modal(`<div class="canon-note err">${d.errors.map((e) => esc(e.message)).join('<br>')}</div><button class="menu_button" data-close>${t('close')}</button>`); return; }
+function openUpdateWizard(text: string, meta?: PackUpdateMeta, callerIntent?: PinnedUiActionIntent) {
+  const modalIntent = callerIntent ?? captureUiActionIntent('update');
+  const intendedChat = modalIntent.chatId;
+  const initialCamp = modalIntent.campaignRef;
+  const preview = E.previewPackUpdateReadOnly(text);
+  const d = preview.diff;
+  if (!d.ok) {
+    const errModal = modal(`<div class="canon-note err">${d.errors.map((e) => esc(e.message)).join('<br>')}</div><button class="menu_button" data-close>${t('close')}</button>`);
+    errModal.id = 'ce-update-pack';
+    return;
+  }
   const entityLine = d.entityDelta
     ? `<div>实体：${d.entityDelta.before} → ${d.entityDelta.after}（+${d.entityDelta.added} / -${d.entityDelta.removed}）</div>`
     : '';
   const relationLine = d.relationDelta
     ? `<div>关系：${d.relationDelta.before} → ${d.relationDelta.after}</div>`
     : '';
-  const el = modal(`<h3>${t('updatePack')}</h3><div class="canon-note">${t('updatePreview')}</div>
-    <div class="canon-note">未变楼层 0 费用命中缓存；仅当改版推翻了已发生楼层引用的事实时可能触发局部定向复核。</div>
-    ${entityLine}${relationLine}
+  const impactLine = `<div>楼层影响（只读预检 · 0 自动模型调用）：可直接复用 <b>${preview.reusableStoryFloors}</b> 楼 · 需后续核对差异 <b>${preview.pendingStoryFloors}</b> 楼</div>`;
+  const el = modal(`<div class="canon-modal-head"><h3>${t('updatePack')}</h3><button type="button" class="canon-modal-x" data-modal-x aria-label="关闭">✕</button></div>
+    <div class="canon-note">${t('updatePreview')}</div>
+    <div class="canon-note">本次更新确认本身 <b>0 自动模型调用</b>（同时自动保留可一键回退的升级前快照）；未变楼层 0 费用命中缓存，存在差异的楼层将留作待处理项供你决定。</div>
+    ${impactLine}${entityLine}${relationLine}
     <div>changed: ${esc(d.changed.join(', ') || '—')}</div><div>deleted: ${esc(d.deleted.join(', ') || '—')}</div><div>added: ${esc(d.added.join(', ') || '—')}</div>
     <div><b>${getLang() === 'en' ? 'HARD contract changes:' : '必达主线节点（HARD）变更：'}</b> ${esc(d.hardChanged.join(', ') || '—')}</div>
-    <div class="canon-row"><button class="menu_button canon-exp">${t('exportBackup')}</button><button class="menu_button canon-apply" disabled>${t('applyUpdate')}</button><button class="menu_button" data-close>${t('close')}</button></div>`);
-  el.querySelector('.canon-exp')!.addEventListener('click', () => {
-    download(`canon-backup-before-update-${Date.now()}.json`, E.exportBackup());
-    (el.querySelector('.canon-apply') as HTMLButtonElement).disabled = false;
+    <div data-upd-exp-status style="margin-top:8px;"></div>
+    <label class="checkbox_label" data-upd-dl-ack-wrap hidden style="display:flex;gap:6px;margin-top:6px;">
+      <input type="checkbox" data-upd-dl-ack>
+      <span>我已确认升级前备份文件下载完成并妥善保存（解锁下方应用按钮）</span>
+    </label>
+    <div data-upd-apply-status style="margin-top:8px;"></div>
+    <div class="canon-row" style="margin-top:10px;">
+      <button type="button" class="menu_button canon-exp">${t('exportBackup')}</button>
+      <button type="button" class="menu_button canon-apply" disabled>${t('applyUpdate')}</button>
+      <button type="button" class="menu_button" data-close>${t('close')}</button>
+    </div>`);
+  el.id = 'ce-update-pack';
+
+  const applyBtn = el.querySelector<HTMLButtonElement>('.canon-apply')!;
+  const expStatusEl = el.querySelector<HTMLElement>('[data-upd-exp-status]')!;
+  const ackWrap = el.querySelector<HTMLElement>('[data-upd-dl-ack-wrap]')!;
+  const ackCb = el.querySelector<HTMLInputElement>('[data-upd-dl-ack]')!;
+  const applyStatusEl = el.querySelector<HTMLElement>('[data-upd-apply-status]')!;
+
+  ackCb.addEventListener('change', () => {
+    const chk = validateUiActionIntent(modalIntent, { requireWriter: true });
+    if (!chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
+      ackCb.checked = false;
+      applyBtn.disabled = true;
+      expStatusEl.innerHTML = `<div class="canon-note err">${esc(chk.reasonZh || '当前聊天或存档已切换，请重新打开更新预览。')}</div>`;
+      return;
+    }
+    applyBtn.disabled = !ackCb.checked;
   });
-  el.querySelector('.canon-apply')!.addEventListener('click', async () => {
-    try { await E.applyPackUpdate(text, toEnginePackUpdateOpts(meta)); el.remove(); } catch (e) { reportError('pack', e); }
+
+  el.querySelector('.canon-exp')!.addEventListener('click', async () => {
+    const chk = validateUiActionIntent(modalIntent, { requireWriter: true });
+    if (!chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
+      expStatusEl.innerHTML = `<div class="canon-note err">${esc(chk.reasonZh || '当前聊天或存档已变化，已中止备份导出。')}</div>`;
+      return;
+    }
+    try {
+      const bundle = E.exportBackupBundle();
+      const res = await exportLocalFileHonest(`canon-backup-before-update-${Date.now()}.json`, bundle.json);
+      if (res.status === 'verified_written') {
+        ackWrap.hidden = true;
+        applyBtn.disabled = false;
+        expStatusEl.innerHTML = `<div class="canon-note">${esc(res.messageZh)} 已解锁「${esc(t('applyUpdate'))}」。</div>`;
+      } else if (res.status === 'triggered_unverified') {
+        ackCb.checked = false;
+        ackWrap.hidden = false;
+        applyBtn.disabled = true;
+        expStatusEl.innerHTML = `<div class="canon-note warn">${esc(res.messageZh)}</div>`;
+      } else {
+        ackCb.checked = false;
+        ackWrap.hidden = true;
+        applyBtn.disabled = true;
+        expStatusEl.innerHTML = `<div class="canon-note err">${esc(res.messageZh)}</div>`;
+      }
+    } catch (err) {
+      applyBtn.disabled = true;
+      expStatusEl.innerHTML = `<div class="canon-note err">${esc((err as Error)?.message || String(err))}</div>`;
+    }
+  });
+
+  applyBtn.addEventListener('click', async () => {
+    if (applyBtn.disabled) return;
+    const chk = validateUiActionIntent(modalIntent, { requireWriter: true });
+    if (!chk.ok || H.chatId() !== intendedChat || E.campaign() !== initialCamp) {
+      applyStatusEl.innerHTML = `<div class="canon-note err">${esc(chk.reasonZh || '等待期间聊天或存档已变化，已安全中止更新。')}</div>`;
+      return;
+    }
+    applyBtn.disabled = true;
+    try {
+      await E.applyPackUpdate(text, {
+        ...(toEnginePackUpdateOpts(meta) || {}),
+        expectedPreviewFingerprint: preview.previewFingerprint,
+      });
+      el.remove();
+      toast('info', '资料包已更新并完成服务器读回确认（已保留可一键回退的升级前快照）。');
+    } catch (e) {
+      applyBtn.disabled = false;
+      applyStatusEl.innerHTML = `<div class="canon-note err">${esc((e as Error)?.message || String(e))}</div>`;
+      reportError('pack', e);
+    }
     refreshUi();
   });
 }
@@ -4822,7 +5114,7 @@ export function renderMessageDecorations() {
   }
   if (!mountedBlocks.size) return;
 
-  const entries = H.readTranscript();
+  const entries = H.peekTranscript ? H.peekTranscript() : H.readTranscript();
   for (const e of entries) {
     const el = mountedBlocks.get(e.index);
     if (!el) continue;
@@ -4919,13 +5211,32 @@ function toast(level: 'info' | 'error' | 'warning', msg: string, report?: () => 
   else console.log('[CanonEngine]', msg);
 }
 
+function hostIsWriter(): boolean {
+  return getLock?.()?.isOwner?.() ?? (typeof H?.isWriter === 'function' ? H.isWriter() : true);
+}
+
+function safetyDeps(): SaveSafetyUiDeps {
+  return {
+    engine: E,
+    host: H,
+    isWriter: () => hostIsWriter(),
+    releaseLock: () => { getLock?.()?.setCampaign?.(null); },
+    acquireLockForSession: (sessionId: string) => { getLock?.()?.setCampaign?.(sessionId); },
+    modal,
+    confirmDialog,
+    copyText,
+    toast,
+    reportError,
+    refreshUi: () => {
+      graphPanel?.refresh?.();
+      refreshUi();
+    },
+    syncAutoHideNow: () => scheduleAutoHideSync(H, E, () => getSettings().autoHideKeepFloors, { immediate: true }),
+  };
+}
+
 function download(name: string, text: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: name.endsWith('.txt') ? 'text/plain;charset=utf-8' : 'application/json' }));
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  triggerBrowserDownload60s(name, text);
 }
 
 /** Copy text. navigator.clipboard only exists on https/localhost; a Tavern on plain http over the LAN

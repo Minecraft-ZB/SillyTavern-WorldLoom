@@ -23,7 +23,71 @@ export {
   type NativeInnerVoiceDetection,
 } from './runtime/story-inner-voice';
 export { COPILOT_GUIDE_EN, COPILOT_GUIDE_ZH } from './copilot';
-export type { HostPort, PanelRelation, Persona, PublishRequest, LorePort, SceneTrackerPort, SceneTrackerStatus } from './runtime/host';
+export type {
+  HostPort,
+  PanelRelation,
+  Persona,
+  PublishRequest,
+  LorePort,
+  SceneTrackerPort,
+  SceneTrackerStatus,
+  PackLoadStatus,
+  PackLoadOutcome,
+  PersistenceOutcomeKind,
+  PinnedSaveTarget,
+  ExpectedRawChatFloor,
+  SaveExpectation,
+  SaveVerifiedResult,
+  IndependentChatCopyRequest,
+  IndependentChatCopyResult,
+} from './runtime/host';
+export {
+  BACKUP_SCOPE_NOTICE_ZH,
+  BACKUP_SCOPE_NOTICE_EN,
+  canonicalCampaignSaveDigest,
+  isTransientPackLoadStatus,
+  looksLikeHtmlLoginOrGateway,
+  classifyPackFetchException,
+  classifyHttpPackPayload,
+  classifyLoadedPackText,
+  aggregatePackProbeOutcomes,
+  describePackLoadOutcome,
+  recognizeCanonFile,
+  validateBackupForReimport,
+  buildExportBackupBundle,
+  computeUnsavedContentFingerprint,
+  buildUnsavedEmergencyCopy,
+  classifyTranscriptDivergence,
+  computeImportPreviewFingerprint,
+  buildImportBackupPreview,
+  mintIndependentForkCampaign,
+  applyPortableSettingsFromBackup,
+  buildPauseResumePreview,
+  previewRescuePackMapping,
+  buildChatOnlyWorldPack,
+  applyRescueCampaignTransform,
+  captureCampaignRollbackPoint,
+  verifyCampaignRollbackPoint,
+  type PackStatusPresentation,
+  type CanonFileFormatKind,
+  type TranscriptManifestItem,
+  type MissingPackMeta,
+  type CanonFullBackupPayload,
+  type CanonRescueBackupPayload,
+  type EmergencyPrivacyOptions,
+  type EmergencySavedMessage,
+  type CanonUnsavedEmergencyPayload,
+  type RecognizedCanonFile,
+  type BuildExportBackupOutcome,
+  type RawChatFloorForEmergency,
+  type FloorDivergenceKind,
+  type ImportModeChoice,
+  type ImportBackupPreview,
+  type PauseResumePreview,
+  type RescueIdCollisionItem,
+  type RescuePackMappingPreview,
+  type RollbackCheckResult,
+} from './runtime/backup-safety';
 export { TASK_TAG, isTransient, type ChatMsg, type DraftRequest, type ModelPort, type TaskName, type TokenUsage, type DraftInfo } from './runtime/model';
 export * from './runtime/assets';
 export { playerIdentityId, playerIdentitySource } from './runtime/player-identity';
@@ -37,7 +101,7 @@ export { classifyStory, storyLabels, sameWorld, type StoryKind, type StoryClass,
 export type { OverviewEdit, OverviewEditPreview } from './runtime/overview-edit';
 export type { AlignmentMark, AlignmentChange } from './runtime/alignment-marks';
 export type { OverviewData } from './ui/overview-model';
-export { ENGINE_RELEASE, type OriginalOrder, type OriginalEvent, type StoryEdgeRelation, type StoryEdge, type SideLineCategory, type SideLineStatus, type SideLineObjective, type SideLineIntersection, type SideLine, type CampaignData, type Interpretation, type IndirectPresence, type IndirectPresenceMode, type OpType, type PersistedTurnMindPlans, type SourceEntry, type TurnMindPlanNote, type WorldVariantRoute } from './runtime/types';
+export { ENGINE_RELEASE, type ArchivedRescueBundle, type CampaignRollbackPoint, type OriginalOrder, type OriginalEvent, type StoryEdgeRelation, type StoryEdge, type SideLineCategory, type SideLineStatus, type SideLineObjective, type SideLineIntersection, type SideLine, type CampaignData, type Interpretation, type IndirectPresence, type IndirectPresenceMode, type OpType, type PersistedTurnMindPlans, type SourceEntry, type TurnMindPlanNote, type WorldVariantRoute } from './runtime/types';
 export {
   isNonVariantLoreEntry,
   parseLoreVariantTitle,

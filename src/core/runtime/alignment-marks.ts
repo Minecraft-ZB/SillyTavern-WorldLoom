@@ -147,10 +147,12 @@ export function reviewSnapshot(engine:CanonEngine,data:OverviewData){
     view.stamp!==stamp(engine,c)||view.lanes!==JSON.stringify(data.lanes)) throw Error(stale);
   const live=endpoints(engine,c,view.lanes);
   if(!live)throw Error(stale);
-  const entries=host.readTranscript();
+  const readEntries=()=>host.peekTranscript?host.peekTranscript():host.readTranscript();
+  const entries=readEntries();
   const check=()=>{
+    const curEntries=readEntries();
     if(active(engine)!==c||view.stamp!==stamp(engine,c)||view.current!==engine.current||
-      earliestChange(c.manifest,host.readTranscript())!==-1)throw Error(stale);
+      curEntries.some(e=>e.ephemeralId)||earliestChange(c.manifest,curEntries)!==-1)throw Error(stale);
     if(host.isWriter&&!host.isWriter())throw Error('请在管理本局的页面核对。');
     if(c.pendingTransaction||c.recoveryState.status==='unsaved'||engine.status.phase==='reconciling'||engine.isBusy())
       throw Error('请等待本轮结束并保存后再核对。');
@@ -182,7 +184,8 @@ export async function writeAlignmentMark(engine:CanonEngine,mark:AlignmentChange
   if(host.isWriter && !host.isWriter()) throw Error('本页只读，请在管理本局的页面修改。');
   if(c.pendingTransaction || c.recoveryState.status==='unsaved' || engine.status.phase==='reconciling')
     throw Error('请等待本局处理和保存完毕。');
-  if(earliestChange(c.manifest,host.readTranscript())!==-1) throw Error(stale);
+  const curEntries = host.peekTranscript ? host.peekTranscript() : host.readTranscript();
+  if(curEntries.some(e=>e.ephemeralId) || earliestChange(c.manifest,curEntries)!==-1) throw Error(stale);
   const live=endpoints(engine,c,view.lanes);
   const {playId,kind}=mark, playStamp=live?.play(playId);
   if(!live || !playStamp) throw Error('本局剧情已变化或不可见，请重新选择。');

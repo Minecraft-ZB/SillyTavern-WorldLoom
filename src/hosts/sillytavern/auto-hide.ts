@@ -126,7 +126,7 @@ export function computeAutoHidePlan(
     const wasAutoHidden = Boolean(m?.extra?.[NS]?.autoHidden);
     if (isArchived && i <= hiddenThrough && i !== latestUserIndex) {
       if (!m.is_system) toHide.push(i);
-    } else if (isArchived || wasAutoHidden) {
+    } else if (wasAutoHidden) {
       if (m.is_system === true) toUnhide.push(i);
     }
   }
@@ -142,19 +142,20 @@ export function computeAutoHidePlan(
   };
 }
 
-/** Compute indices of non-system story messages hidden by WorldLoom that should be restored on unbind. */
+/** Compute indices of non-system story messages provably hidden by WorldLoom (`autoHidden === true`)
+ *  that should be restored on unbind. Never guesses or touches genuine system messages or messages
+ *  hidden manually by the player or another extension. */
 export function computeUnbindRestoreIndices(
   chat: readonly any[],
-  campaign?: CampaignData | null,
+  _campaign?: CampaignData | null,
 ): number[] {
   if (!Array.isArray(chat) || chat.length === 0) return [];
-  const { archivedIndices } = collectArchivedIndices(chat, campaign);
   const out: number[] = [];
   for (let i = 0; i < chat.length; i++) {
     const m = chat[i];
     if (!m || m.is_system !== true || isGenuineSystem(m)) continue;
-    const wasAutoHidden = Boolean(m?.extra?.[NS]?.autoHidden);
-    if (wasAutoHidden || archivedIndices.has(i)) {
+    const wasAutoHidden = m?.extra?.[NS]?.autoHidden === true;
+    if (wasAutoHidden) {
       out.push(i);
     }
   }
@@ -229,7 +230,7 @@ export interface AutoHideSyncResult {
 
 /** Apply native `is_system` changes + DOM `.mes[mesid]` sync + non-blocking debounced chat save. */
 export async function syncAutoHide(opts: {
-  host: Pick<StHost, 'chatId' | 'isGroup' | 'getCampaign'>;
+  host: Pick<StHost, 'chatId' | 'isGroup' | 'getCampaign'> & { isWriter?: () => boolean };
   engine?: Pick<CanonEngine, 'campaign' | 'isBusy'> | null;
   keepVisibleCount: unknown;
   /** Skip calling ST's chat save (e.g., caller will immediately perform an atomic save). */
@@ -240,7 +241,11 @@ export async function syncAutoHide(opts: {
   const emptyPlan = computeAutoHidePlan([], null, opts.keepVisibleCount);
   let c: any;
   try { c = ctx(); } catch { return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan }; }
-  if (!opts.host.chatId() || opts.host.isGroup()) {
+  const pinnedChatId = opts.host.chatId();
+  if (!pinnedChatId || opts.host.isGroup()) {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
+  }
+  if (opts.host.isWriter && !opts.host.isWriter()) {
     return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
   }
   if (!opts.allowWhileBusy && opts.engine?.isBusy?.()) {
@@ -248,6 +253,9 @@ export async function syncAutoHide(opts: {
   }
   const chat: any[] = Array.isArray(c?.chat) ? c.chat : [];
   const camp = opts.engine?.campaign?.() ?? opts.host.getCampaign();
+  if (camp?.recoveryState?.status === 'unsaved') {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
+  }
   const plan = computeAutoHidePlan(chat, camp, opts.keepVisibleCount);
   if (!plan.active) {
     return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan };
@@ -256,6 +264,20 @@ export async function syncAutoHide(opts: {
   // Always keep existing rendered DOM attributes in sync for messages already matching state.
   if (plan.toHide.length === 0 && plan.toUnhide.length === 0) {
     return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan };
+  }
+
+  // Resolve native helper BEFORE mutating `chat` so an async chat switch during dynamic import cannot pollute chat B.
+  const hideRange = await resolveNativeHideRange();
+  try { c = ctx(); } catch { return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan }; }
+  const liveCamp = opts.engine?.campaign?.() ?? opts.host.getCampaign();
+  if (
+    opts.host.chatId() !== pinnedChatId
+    || opts.host.isGroup()
+    || (opts.host.isWriter && !opts.host.isWriter())
+    || c?.chat !== chat
+    || liveCamp !== camp
+  ) {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
   }
 
   // Stamp/clear our ownership marker before native range helper or direct mutation.
@@ -273,20 +295,25 @@ export async function syncAutoHide(opts: {
     }
   }
 
-  const hideRange = await resolveNativeHideRange();
   let usedNative = false;
   if (hideRange && !opts.skipSave) {
     try {
       for (const [start, end] of groupContiguousRanges(plan.toHide)) {
+        if (opts.host.chatId() !== pinnedChatId || ctx()?.chat !== chat) break;
         await hideRange(start, end, false);
       }
       for (const [start, end] of groupContiguousRanges(plan.toUnhide)) {
+        if (opts.host.chatId() !== pinnedChatId || ctx()?.chat !== chat) break;
         await hideRange(start, end, true);
       }
       usedNative = true;
     } catch {
       usedNative = false;
     }
+  }
+
+  if (opts.host.chatId() !== pinnedChatId || ctx()?.chat !== chat) {
+    return { changed: false, hiddenCount: 0, unhiddenCount: 0, plan: emptyPlan };
   }
 
   // Direct fallback (and defensive post-check so DOM & chat array are guaranteed consistent).
@@ -301,7 +328,7 @@ export async function syncAutoHide(opts: {
     syncMesDomFlag(idx, false);
   }
 
-  if (!opts.skipSave && !usedNative) {
+  if (!opts.skipSave && !usedNative && opts.host.chatId() === pinnedChatId && (!opts.host.isWriter || opts.host.isWriter())) {
     try {
       if (typeof c?.saveChatDebounced === 'function') {
         c.saveChatDebounced();
@@ -316,6 +343,64 @@ export async function syncAutoHide(opts: {
     hiddenCount: plan.toHide.length,
     unhiddenCount: plan.toUnhide.length,
     plan,
+  };
+}
+
+export interface UnbindFloorRestorePlan {
+  restoredIndices: number[];
+  preservedHiddenIndices: number[];
+  totalMessages: number;
+  rollbackFloors: () => void;
+}
+
+/**
+ * Prepare atomic floor unhide for `engine.unbindCampaign`:
+ * - Restores ONLY floors provably hidden by WorldLoom (`m.extra?.[NS]?.autoHidden === true`).
+ * - Records all other hidden floors (`preservedHiddenIndices`: genuine system messages + player/extension-hidden floors)
+ *   so `StHost.saveVerified` can verify on disk that they remained hidden and undamaged.
+ * - Provides `rollbackFloors()` in case disk save or read-back verification fails.
+ */
+export function prepareAutoHideRestoreForUnbind(campaign?: CampaignData | null): UnbindFloorRestorePlan {
+  let c: any;
+  try { c = ctx(); } catch {
+    return { restoredIndices: [], preservedHiddenIndices: [], totalMessages: 0, rollbackFloors: () => {} };
+  }
+  const chat: any[] = Array.isArray(c?.chat) ? c.chat : [];
+  const restoredIndices = computeUnbindRestoreIndices(chat, campaign);
+  const restoredSet = new Set<number>(restoredIndices);
+  const preservedHiddenIndices: number[] = [];
+  for (let i = 0; i < chat.length; i++) {
+    const m = chat[i];
+    if (!m) continue;
+    if (m.is_system === true && !restoredSet.has(i)) {
+      preservedHiddenIndices.push(i);
+    }
+  }
+  for (const idx of restoredIndices) {
+    const m = chat[idx];
+    if (!m || isGenuineSystem(m)) continue;
+    m.is_system = false;
+    if (m.extra?.[NS] && typeof m.extra[NS] === 'object') {
+      delete m.extra[NS].autoHidden;
+    }
+    syncMesDomFlag(idx, false);
+  }
+  const rollbackFloors = () => {
+    for (const idx of restoredIndices) {
+      const m = chat[idx];
+      if (!m || isGenuineSystem(m)) continue;
+      m.is_system = true;
+      if (!m.extra || typeof m.extra !== 'object') m.extra = {};
+      if (!m.extra[NS] || typeof m.extra[NS] !== 'object') m.extra[NS] = {};
+      m.extra[NS].autoHidden = true;
+      syncMesDomFlag(idx, true);
+    }
+  };
+  return {
+    restoredIndices,
+    preservedHiddenIndices,
+    totalMessages: chat.length,
+    rollbackFloors,
   };
 }
 
@@ -387,10 +472,12 @@ export function syncAutoHideDomOnly(): void {
 // Coalesced non-blocking scheduler so burst events (reconcile + onChange + render) never race.
 let syncInFlight = false;
 let syncPendingArgs: {
-  host: Pick<StHost, 'chatId' | 'isGroup' | 'getCampaign'>;
+  host: Pick<StHost, 'chatId' | 'isGroup' | 'getCampaign'> & { isWriter?: () => boolean };
   engine?: Pick<CanonEngine, 'campaign' | 'isBusy'> | null;
   getKeepCount: () => unknown;
   allowWhileBusy?: boolean;
+  pinnedChatId: string | null;
+  pinnedSessionId: string | null;
 } | null = null;
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -398,6 +485,15 @@ async function drainAutoHideQueue(): Promise<void> {
   if (syncInFlight || !syncPendingArgs) return;
   const args = syncPendingArgs;
   syncPendingArgs = null;
+  if (!args.pinnedChatId || args.host.chatId() !== args.pinnedChatId) {
+    if (syncPendingArgs) void drainAutoHideQueue();
+    return;
+  }
+  const curSession = (args.engine?.campaign?.() ?? args.host.getCampaign())?.sessionId ?? null;
+  if (curSession !== args.pinnedSessionId) {
+    if (syncPendingArgs) void drainAutoHideQueue();
+    return;
+  }
   syncInFlight = true;
   try {
     await syncAutoHide({
@@ -416,12 +512,14 @@ async function drainAutoHideQueue(): Promise<void> {
 
 /** Schedule a coalesced, non-blocking auto-hide reconciliation pass. */
 export function scheduleAutoHideSync(
-  host: Pick<StHost, 'chatId' | 'isGroup' | 'getCampaign'>,
+  host: Pick<StHost, 'chatId' | 'isGroup' | 'getCampaign'> & { isWriter?: () => boolean },
   engine: Pick<CanonEngine, 'campaign' | 'isBusy'> | null | undefined,
   getKeepCount: () => unknown,
   opts?: { immediate?: boolean; allowWhileBusy?: boolean },
 ): void {
-  syncPendingArgs = { host, engine, getKeepCount, allowWhileBusy: opts?.allowWhileBusy };
+  const pinnedChatId = host.chatId();
+  const pinnedSessionId = (engine?.campaign?.() ?? host.getCampaign())?.sessionId ?? null;
+  syncPendingArgs = { host, engine, getKeepCount, allowWhileBusy: opts?.allowWhileBusy, pinnedChatId, pinnedSessionId };
   if (opts?.immediate) {
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     void drainAutoHideQueue();

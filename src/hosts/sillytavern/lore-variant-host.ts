@@ -163,10 +163,10 @@ export function buildLedgerVariantContext(engine: Pick<CanonEngine, 'current'> |
 }
 
 /** Collect recent non-system chat text (plus pending draft input if present) for lazy variant triggering. */
-export function buildRecentTriggerText(host: Pick<StHost, 'readTranscript'> | null | undefined): string {
+export function buildRecentTriggerText(host: Pick<StHost, 'readTranscript' | 'peekTranscript'> | null | undefined): string {
   const chunks: string[] = [];
   try {
-    const entries = host?.readTranscript?.() || [];
+    const entries = (host?.peekTranscript ? host.peekTranscript() : host?.readTranscript?.()) || [];
     const recent = entries.filter((e) => e.role !== 'system').slice(-6);
     for (const e of recent) {
       if (e.text) chunks.push(e.text.slice(-1600));
@@ -186,12 +186,34 @@ export function buildRecentTriggerText(host: Pick<StHost, 'readTranscript'> | nu
   return chunks.join('\n');
 }
 
-/** Debounced non-blocking persistence for lazily discovered auto routes (never blocks generation). */
-export function scheduleQuietRouteSave(host: Pick<StHost, 'save'> | null | undefined): void {
+export function hasSemanticRouteChange(prev: WorldVariantRoute | undefined, next: WorldVariantRoute): boolean {
+  if (!prev) return true;
+  return String(prev.selectedUid) !== String(next.selectedUid)
+    || prev.selectedLabel !== next.selectedLabel
+    || prev.mode !== next.mode
+    || (prev.currentYear ?? null) !== (next.currentYear ?? null)
+    || Boolean(prev.trimSpoilers) !== Boolean(next.trimSpoilers);
+}
+
+/** Debounced non-blocking persistence for lazily discovered auto routes (never blocks generation, strictly target-pinned & writer-checked). */
+export function scheduleQuietRouteSave(
+  host: Pick<StHost, 'save' | 'isWriter' | 'captureTarget' | 'matchesTarget' | 'getCampaign' | 'chatId'> | null | undefined,
+  engine?: Pick<CanonEngine, 'isBusy' | 'campaign'> | null,
+): void {
   if (!host) return;
+  if (typeof host.isWriter === 'function' && !host.isWriter()) return;
+  const pinned = typeof host.captureTarget === 'function' ? host.captureTarget() : { chatId: host.chatId?.() ?? null };
+  const expectedCamp = engine?.campaign?.() ?? host.getCampaign?.() ?? null;
+  if (!expectedCamp) return;
   if (quietSaveTimer) clearTimeout(quietSaveTimer);
   quietSaveTimer = setTimeout(() => {
     quietSaveTimer = null;
+    if (typeof host.isWriter === 'function' && !host.isWriter()) return;
+    if (engine?.isBusy?.()) return;
+    if (typeof host.matchesTarget === 'function' && !host.matchesTarget(pinned)) return;
+    if (pinned.chatId && host.chatId?.() !== pinned.chatId) return;
+    const curCamp = engine?.campaign?.() ?? host.getCampaign?.() ?? null;
+    if (curCamp !== expectedCamp) return;
     void host.save().catch((e) => console.warn('[CanonEngine] lore variant route save failed', e));
   }, 450);
 }
@@ -199,7 +221,7 @@ export function scheduleQuietRouteSave(host: Pick<StHost, 'save'> | null | undef
 /**
  * Host action for Character Peek: manually lock a specific variant UID for the current chat
  * (`mode: 'manual'`), or restore automatic routing (`selection === 'auto'`), persisting strictly
- * into `CampaignData.worldVariantRoutes` via `host.save()` (zero disk lorebook writes).
+ * into `CampaignData.worldVariantRoutes` via target-pinned `host.save()` (zero disk lorebook writes).
  */
 export async function setLoreVariantSelection(
   engine: CanonEngine | null | undefined,
@@ -210,20 +232,55 @@ export async function setLoreVariantSelection(
 ): Promise<{ ok: boolean; label?: string; mode?: 'auto' | 'manual' | 'disk'; reason?: string }> {
   const campaign = engine?.campaign();
   if (!engine || !host || !campaign) return { ok: false };
+  if (typeof host.isWriter === 'function' && !host.isWriter()) {
+    return { ok: false, reason: '当前标签页处于只读状态（另一标签页正在占用本局），请切回主标签页修改。' };
+  }
+  if (engine.isBusy?.()) {
+    return { ok: false, reason: '本局正在生成或处理中，请稍后再试。' };
+  }
+  const pinned = typeof host.captureTarget === 'function' ? host.captureTarget() : { chatId: host.chatId() };
 
   const groups = await getLoreVariantGroupsForChat(host);
+  if (
+    (typeof host.isWriter === 'function' && !host.isWriter())
+    || engine.isBusy?.()
+    || engine.campaign() !== campaign
+    || (typeof host.matchesTarget === 'function' ? !host.matchesTarget(pinned) : host.chatId() !== pinned.chatId)
+  ) {
+    return { ok: false, reason: '等待期间聊天、存档或写入权限已变化，已取消本次变更。' };
+  }
   const group = groups.find((g) => g.groupKey === groupKey);
   if (!group) return { ok: false };
 
   const currentYear = computeCurrentStoryYear(campaign, engine);
   const ledgerContextText = buildLedgerVariantContext(engine);
   const spoilers = Boolean(campaign.uiPreferences?.spoilers);
+  const prevRoutesHadObj = campaign.worldVariantRoutes !== undefined;
   const routes = (campaign.worldVariantRoutes ??= {});
+  const prevEntry = routes[groupKey];
+
+  const rollback = () => {
+    if (!prevRoutesHadObj && Object.keys(routes).length <= 1 && prevEntry === undefined) {
+      delete campaign.worldVariantRoutes;
+    } else if (prevEntry !== undefined) {
+      routes[groupKey] = prevEntry;
+    } else {
+      delete routes[groupKey];
+    }
+  };
 
   if (selection === 'auto') {
     if (group.groupKind === 'preference') {
+      if (prevEntry === undefined) {
+        return { ok: true, mode: 'disk', reason: '已恢复原书默认选择' };
+      }
       delete routes[groupKey];
-      await host.save();
+      try {
+        await host.save();
+      } catch (e) {
+        rollback();
+        throw e;
+      }
       onUpdated?.();
       return { ok: true, mode: 'disk', reason: '已恢复原书默认选择' };
     }
@@ -234,11 +291,22 @@ export async function setLoreVariantSelection(
       spoilers,
     });
     if (res.route) {
+      if (!hasSemanticRouteChange(prevEntry, res.route)) {
+        return { ok: true, label: res.route.selectedLabel, mode: 'auto', reason: res.reason };
+      }
       routes[groupKey] = res.route;
     } else {
+      if (prevEntry === undefined) {
+        return { ok: true, mode: 'disk', reason: res.reason };
+      }
       delete routes[groupKey];
     }
-    await host.save();
+    try {
+      await host.save();
+    } catch (e) {
+      rollback();
+      throw e;
+    }
     onUpdated?.();
     return {
       ok: true,
@@ -264,8 +332,16 @@ export async function setLoreVariantSelection(
     currentYear,
     trimSpoilers: !spoilers,
   };
+  if (!hasSemanticRouteChange(prevEntry, route)) {
+    return { ok: true, label, mode: 'manual', reason: route.reason };
+  }
   routes[groupKey] = route;
-  await host.save();
+  try {
+    await host.save();
+  } catch (e) {
+    rollback();
+    throw e;
+  }
   onUpdated?.();
   return { ok: true, label, mode: 'manual', reason: route.reason };
 }

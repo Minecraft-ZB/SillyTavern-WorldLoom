@@ -16,6 +16,10 @@ export interface SourceEntry {
   role: 'user' | 'gm' | 'system';
   name: string;
   text: string;
+  /** True when peekTranscript synthesized a temporary ID in memory without mutating the chat message. */
+  ephemeralId?: boolean;
+  /** True when peekTranscript detected a duplicate messageId on a later floor without mutating the chat message. */
+  duplicateId?: boolean;
 }
 
 export interface Intent { quote: string; summary: string }
@@ -401,6 +405,40 @@ export interface CampaignData {
   convergence?: import('../domain/world-convergence').ConvergenceConfig;
   /** M28.15: Per-chat memory-only worldbook temporal variant routes (persisted per chat/branch, 0 disk lorebook edits). */
   worldVariantRoutes?: Record<string, WorldVariantRoute>;
+  /** M30.1a: Read-only archive of unmapped or ambiguous records preserved during rescue / pack replacement. */
+  archivedRescueRecords?: ArchivedRescueBundle[];
+  /** M30.1a: Verifiable pre-upgrade / pre-rescue rollback point (checked for new story progress before rollback). */
+  upgradeRollback?: CampaignRollbackPoint;
+}
+
+/** M30.1a: Read-only historical archive preserved when a rescue or replacement pack cannot map old pack IDs 1:1. */
+export interface ArchivedRescueBundle {
+  archivedAt: number;
+  fromPackId: string;
+  fromPackTitle: string;
+  fromPackVersion: string;
+  fromPackHash: string;
+  reason: 'replacement_pack_collision' | 'replacement_pack_unmapped' | 'chat_only_conversion';
+  unmappedEntities: { id: Id; name?: string; kind?: string; note: string }[];
+  unmappedEvents: { id: Id; title?: string; disposition?: string; note: string }[];
+  archivedRecordsCount: number;
+  archivedInterpretationsCount: number;
+  rawSummary: string[];
+}
+
+/** M30.1a: Local-first verifiable rollback snapshot captured immediately before pack upgrade or rescue conversion. */
+export interface CampaignRollbackPoint {
+  id: string;
+  createdAt: number;
+  reason: 'pack_update' | 'rescue_recovery';
+  fromPackHash: string;
+  fromPackVersion: string;
+  atRevision: number;
+  atAcceptedHead: string | null;
+  atTranscriptFingerprint: string;
+  atStoryMessageCount: number;
+  snapshotChecksum: string;
+  campaignJson: string;
 }
 
 /** M28.15: One per-chat worldbook temporal variant routing decision. */

@@ -52,6 +52,105 @@ export interface LorePort {
 
 export interface PanelRelation { name:string; affinity:number; trust:number; bond:string; quote:string }
 
+export type PackLoadStatus =
+  | 'ok'
+  | 'network_offline'
+  | 'request_timeout'
+  | 'auth_expired'
+  | 'server_unavailable'
+  | 'not_loaded_yet'
+  | 'file_not_found'
+  | 'file_corrupted'
+  | 'hash_mismatch'
+  | 'schema_outdated'
+  | 'unknown_load_error';
+
+export interface PackLoadOutcome {
+  status: PackLoadStatus;
+  text: string | null;
+  file?: string;
+  httpStatus?: number;
+  detail?: string;
+  checkedSources?: string[];
+  /** True when the failure may recover on retry/re-login and must NEVER evict library entries or suggest pack replacement. */
+  transient: boolean;
+}
+
+export type PersistenceOutcomeKind =
+  | 'not_sent'
+  | 'failed'
+  | 'dispatched_unknown'
+  | 'readback_mismatch'
+  | 'verified_ok';
+
+export interface PinnedSaveTarget {
+  chatId: string | null;
+  characterId?: number | string | null;
+  chName?: string;
+  avatar?: string;
+  fileName?: string;
+  integrity?: string | null;
+  chatArrayRef?: unknown;
+  chatMetadataRef?: unknown;
+}
+
+export interface ExpectedRawChatFloor {
+  index: number;
+  mes: string;
+  isUser: boolean;
+  isSystem: boolean;
+  mid?: string;
+  vid?: string;
+}
+
+export interface SaveExpectation {
+  mode: 'campaign' | 'unbind';
+  pinnedTarget?: PinnedSaveTarget;
+  /** Require full chat file read-back (never shortcut through 1-line token check). */
+  requireFullReadback?: boolean;
+  expectedCampaign?: {
+    sessionId: string;
+    branchId: string;
+    enabled: boolean;
+    packHash: string;
+    packVersion: string;
+    revision?: number;
+  };
+  /** Deterministic canonical digest of all persisted `CampaignData` business fields (excluding volatile `saveToken`). */
+  expectedCampaignDigest?: string;
+  expectedFloors?: SourceEntry[];
+  /** Raw floor-by-floor verification (`index`, `mes`, `isUser`, `isSystem`, `mid`, `vid`) for cloned/forked chat files. */
+  expectedRawFloors?: ExpectedRawChatFloor[];
+  /** Indices (0-based in chat messages) that must be unhidden (`is_system === false` and no `autoHidden`) on disk. */
+  expectedUnhiddenIndices?: number[];
+  /** Indices (0-based in chat messages) that must remain hidden (`is_system === true`) on disk (system / user-hidden). */
+  expectedPreservedHiddenIndices?: number[];
+  expectedTotalMessages?: number;
+}
+
+export interface SaveVerifiedResult {
+  ok: boolean;
+  outcome: PersistenceOutcomeKind;
+  saveToken?: string;
+  attempts: number;
+  detail: string;
+  targetChatId: string | null;
+}
+
+export interface IndependentChatCopyRequest {
+  pinnedSourceTarget?: PinnedSaveTarget;
+  suggestedSuffix?: string;
+  campaign: CampaignData;
+  /** When true, open the newly created independent chat after verifying its disk read-back. */
+  switchToCopy?: boolean;
+}
+
+export interface IndependentChatCopyResult {
+  ok: boolean;
+  newChatId?: string;
+  detail: string;
+}
+
 export interface HostPort {
   monitor?(event:import('./diagnostics').MonitorStart):import('./diagnostics').MonitorSink|undefined;
   historyPlan?(operationId:string):import('./context').HistoryPlan | undefined;
@@ -86,6 +185,8 @@ export interface HostPort {
   integrity(): string | null;
   /** Current selected transcript with stable identities (assigns missing ids in memory). */
   readTranscript(): SourceEntry[];
+  /** Pure read-only transcript snapshot: NEVER mutates message extras, swipe_info, or displayBase. */
+  peekTranscript?(): SourceEntry[];
   /** Narrative for analysis of a GM reply. Publication, continuation and message identity use the full text. */
   cardDate?(floor?:number):string|undefined;
   reviewText?(text: string, mode?: 'draft' | 'retained'): string;
@@ -100,6 +201,20 @@ export interface HostPort {
   setCampaign(data: CampaignData | null): void;
   /** Persist chat + metadata; must throw on failure. */
   save(): Promise<void>;
+  /** Capture a synchronous target handle before the first await of a scoped write operation. */
+  captureTarget?(): PinnedSaveTarget;
+  /** Check whether the host is still positioned on the exact pinned target chat/character. */
+  matchesTarget?(target: PinnedSaveTarget): boolean;
+  /** Target-pinned save with structured 5-state outcome and independent post-save read-back verification. */
+  saveVerified?(expectation: SaveExpectation): Promise<SaveVerifiedResult>;
+  /** Optional host capability to persist a brand-new independent chat file without writing to the current chat. */
+  createIndependentChatCopy?(req: IndependentChatCopyRequest): Promise<IndependentChatCopyResult>;
+  /** Read-only server check (`0` writes) used after an unknown-outcome unbind/save to inspect actual persisted state. */
+  probeServerBindingState?(target?: PinnedSaveTarget): Promise<{
+    status: 'unbound' | 'bound' | 'unknown';
+    sessionId?: string;
+    detail: string;
+  }>;
   /** Publish an accepted reply through the host's own reply lifecycle (a new reply, an alternative to the last one
    *  — SillyTavern: a swipe — or a continuation); returns after the host's own events ran. */
   publish(req: PublishRequest, interp: Interpretation): Promise<void>;
@@ -123,6 +238,8 @@ export interface HostPort {
   packStore?: {
     save(text: string, meta: { title: string; packId: string; version: string; hash: string }): Promise<{ file: string }>;
     load(ref: { hash: string; file?: string }): Promise<string | null>;
+    /** Structured 10-state read-only pack probe/load that never evicts entries on transient errors. */
+    inspect?(ref: { hash: string; file?: string }): Promise<PackLoadOutcome>;
   };
   /** Where each pack's memo is kept (runtime/memo.ts: model answers a later game may take again). Without it every
    *  game asks again. */
@@ -131,6 +248,8 @@ export interface HostPort {
   cardBridge?: (entries?:SourceEntry[]) => import('./card-bridge').CardBridge|undefined;
   /** Retain the account's prompt choices on a new branch, before its first replay. */
   inheritPrompts?: (source: CampaignData, chatId: string, branchId: string) => void;
+  /** Optional host navigation helper to switch to a newly created independent chat file AFTER engine mutexes are released. */
+  openChat?: (chatId: string) => Promise<void>;
   model: ModelPort;
   /** Wall clock for diagnostics only. Never story time. */
   now(): number;

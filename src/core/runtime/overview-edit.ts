@@ -173,6 +173,7 @@ export function verifyOverviewEdit(engine:CanonEngine, preview:OverviewEditPrevi
   if(JSON.stringify(fresh)!==JSON.stringify(preview)) throw Error('预览已被修改，请重新核对。');
   if(!fresh.changes.length) throw Error('没有需要保存的修改。');
   if(engine.host.isWriter && !engine.host.isWriter()) throw Error('本页只读，请在管理本局的页面编辑。');
-  if(earliestChange(original.campaign.manifest,engine.host.readTranscript())!==-1) throw Error(stale);
+  const peeked = engine.host.peekTranscript ? engine.host.peekTranscript() : engine.host.readTranscript();
+  if(peeked.some(e=>e.ephemeralId) || earliestChange(original.campaign.manifest,peeked)!==-1) throw Error(stale);
   return {campaign:original.campaign,rows:fresh.rows,order:fresh.order};
 }

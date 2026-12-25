@@ -189,7 +189,7 @@ function triggerDownload(filename: string, content: string): void {
       // ignore revoke errors in shims
     }
     a.remove();
-  }, 1000);
+  }, 60_000);
 }
 
 function tickToCalendarDateParts(tick: number, origin: OriginDate): { y: number; m: number; d: number; hh: number; mm: number; day: number } {

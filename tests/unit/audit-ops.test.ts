@@ -206,7 +206,11 @@ describe('audit: changes from outside a turn', () => {
     expect(x.engine.isBusy()).toBe(false);
   });
 
-  it('S3b: a pack update waits for the rebuild that is running, which is cancelled, and no rebuild runs across it', async () => {
+  // M30.1a approved migration (v3.1 §13.2 row 4):
+  // applyPackUpdate still cancels and waits for the in-flight rebuild without overlapping it,
+  // AND persists the pack update with ZERO silent model calls — reporting the edited floor (#2)
+  // as pending review instead of silently charging an automatic `evaluate` call.
+  it('S3b: a pack update waits for the rebuild that is running, which is cancelled, and no rebuild or silent model call runs across it', async () => {
     const x = await setup();
     expect(await turn(x, 'I look around.', 'Gulls circle the harbor. [K3]', { scene_end: at(1, 9, 40) })).toBe(true);
     x.host.edit(x.host.chat.length - 1, 'Gulls circle the quiet harbor, and Mira waves. [K3]'); // the reply is examined again
@@ -223,9 +227,11 @@ describe('audit: changes from outside a turn', () => {
     gate.resolve();
     await upd; await running.catch(() => undefined);
     expect(order).toEqual(['rebuild ended', 'pack updated']);
+    expect(asked).toBe(1); // 0 silent evaluate calls triggered by applyPackUpdate
     expect(x.engine.campaign()!.packVersion.startsWith('9.')).toBe(true);
-    expect(x.engine.current!.replay.issue).toBeFalsy();
-    expect(x.engine.campaign()!.recoveryState.status).toBe('ok');
+    expect(x.host.persisted.campaign?.packVersion.startsWith('9.')).toBe(true);
+    expect(x.engine.current!.replay.issue).toMatchObject({ index: 2, status: 'missing' });
+    expect(x.engine.campaign()!.recoveryState.errorKind).toBe('pending_backfill');
   });
 
   it('S3c: the same changes are refused while a reply is being made', async () => {
