@@ -1,9 +1,9 @@
 # 世界织机（World Loom）专题附录 A：高阶时空流管与多世界编织分步详解
 
-> **📌 适用版本与安装分支必读提示**
-> - **本手册适用版本**：**世界织机（World Loom）`2.2.0` 新版 UI 预览版**（采用 **`本局 / 世界资料 / 运行与排错 / 设置`** 四分区主控台；手册已正式定稿发布，插件新版 UI 当前仍位于预览分支 **`preview/m30-ui`**，尚未合入默认正式版）。
-> - **如果你使用的是默认安装的 `2.1.0` 正式版**（安装时分支留空拉取的 `main` 分支传统菜单界面）：请改看 **[2.1.0 正式版操作手册（GitHub main）](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/main/docs/USER_GUIDE_ZH.md)** 或 **[Google Docs 2.1.0 正式版分区](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0)**。
-> - **如果你想体验本手册对应的新版四分区界面**：请在酒馆「安装扩展程序」的 **「分支或标签名（选填）」** 栏明确填写 **`preview/m30-ui`**，安装后刷新浏览器页面。
+> **2.2.0 正式版 · [手册目录](README.md)**
+> 安装时分支留空。进入单人聊天，点「魔法棒 → 世界织机 → 打开新版四分区主控台」。
+> 已有进度时请暂避「从最新起跑」，以免历史状态倒退。建档和重载也可能自动调用分析模型。请先查阅[已知问题](../../CHANGELOG.md#known-220)。
+> 仍在使用 2.1.0 的玩家请看[旧版手册](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/v2.1.0/docs/USER_GUIDE_ZH.md)。
 
 > **系列手册导航**  
 > [第一篇：3 分钟上手与日常操作](01_USER_GUIDE_ZH.md) ｜ [第二篇：进阶功能与按需配置](02_ADVANCED_SETUP_ZH.md) ｜ [第三篇：世界织机是怎么工作的](03_HOW_IT_WORKS_ZH.md) ｜ [第四篇：常见问题与故障急救](04_TROUBLESHOOTING_ZH.md) ｜ **专题附录 A：高阶时空与多世界详解（本篇）**

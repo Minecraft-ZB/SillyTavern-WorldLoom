@@ -4,7 +4,7 @@
 
 # 世界织机（WorldLoom）
 
-**SillyTavern 扩展 · 2.2.0**
+**SillyTavern 扩展 · 2.2.0 正式版**
 
 ![Version](https://img.shields.io/static/v1?label=Version&message=2.2.0&color=4f46e5&style=flat-square)
 ![Platform](https://img.shields.io/static/v1?label=Platform&message=Windows%20SillyTavern%20%C2%B7%20Luker&color=0ea5e9&style=flat-square)
@@ -16,23 +16,20 @@
 > [!IMPORTANT]
 > **当前阶段主力支持 Windows 原版 SillyTavern 与 Luker 端**：全部纯前端核心功能（世界线、关系网、势力格局、活世界风闻、资产账本、异步语义向量召回、网页端世界书解析、全协议工具调用解包等）**即装即用，无需搭建服务器或数据库**；如需跨设备同步与海量长局全文检索，可选配 **PostgreSQL（简称 PG）** 后端增强（详见 [跨平台服务端与数据库部署指南](docs/SERVER_SETUP.md)）。
 
+## 打开四分区主控台
+
+安装时将「分支或标签名」留空，即可获取 `main` 上的 2.2.0。进入单人聊天，点 **魔法棒 → 世界织机 → 打开新版四分区主控台**。原快捷菜单和已保存的入口偏好不变。想下次直接打开四分区，可在主控台的「设置」底部开启直达选项。
+
 > [!WARNING]
-> **版本与分支提示（`2.2.0` 新版 UI 预览版 vs `2.1.0` 正式版）**：
-> - 当前所在分支为 **`preview/m30-ui`（世界织机 `2.2.0` 新版四分区 UI 预览版）**，采用 **`本局 / 世界资料 / 运行与排错 / 设置`** 四分区主控台；新版配套图文手册已正式定稿发布，插件新版 UI 本身仍属预览分支，尚未合并为默认正式版。
-> - **想体验新版四分区界面**：在酒馆「扩展 → 安装扩展程序」粘贴仓库地址时，请在 **「分支或标签名（选填）」** 框明确填写 **`preview/m30-ui`**，安装后刷新页面。
-> - **想使用默认 `2.1.0` 正式版**：安装时分支留空（拉取默认 `main` 分支），并请阅读 **[2.1.0 正式版操作手册（main 分支）](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/main/docs/USER_GUIDE_ZH.md)** 或 **[Google Docs 2.1.0 正式版分区](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0)**。
+> **老存档请先备份。以下两个已知问题仍存在于 2.2.0。**
+> - **已有剧情进度时，请暂避「从最新起跑」。** 它可能连已记录的消息一起跳过，导致故事时间倒退、事件不再计入当前状态。聊天原文仍在，重新加载也可能无法恢复进度。建议先导出插件备份并另存聊天记录。
+> - **「0 解析费」只指免去世界书解析。** 建档时读取开场白，或重新载入时遇到少量未处理消息，可能自动调用分析模型并产生费用。详情见[已知问题和操作建议](CHANGELOG.md#known-220)。
 
 > [!TIP]
-> **《世界织机 World Loom 2.2.0 新版 UI 预览版配套图文操作手册与说明文档》（零基础双端一步一图）**：
-> - 🧭 **[GitHub 新版图文手册总入口（docs/preview-2.2.0/README.md）](docs/preview-2.2.0/README.md)**（版本核对、阅读路线与全套篇章索引）
-> - 🌟 **[Google Docs 在线宽屏读图版（2.2.0 新版 UI 预览版专区）](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt)**（在线无分页宽屏阅读，左侧原生子标签页秒切全套五篇；同一文档亦保留 [2.1.0 正式版手册入口](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0)）
-> - 📦 **[离线交互式图文手册 ZIP 下载（WorldLoom-2.2.0-Preview-Manual-ZH.zip）](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/raw/preview/m30-ui/docs/preview-2.2.0/WorldLoom-2.2.0-Preview-Manual-ZH.zip)**（下载完整解压后双击 `index.html` 即可使用全文搜索、桌面/手机截图一键切换与高清放大）
-> - **[第一篇：3 分钟上手与日常操作](docs/preview-2.2.0/01_USER_GUIDE_ZH.md)**（4 步最短开玩路线、`preview/m30-ui` 分支安装、魔法棒进四分区主控台、双端导览与暂停/备份/导入/解绑）
-> - **[第二篇：进阶功能与按需配置](docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md)**（11 项可选功能的八问详解、运行前提与已知限制、费用边界与配错恢复）
-> - **[第三篇：世界织机是怎么工作的](docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md)**（用《旧港潮汐钟楼》同一故事讲透幕后记账、盲玩防剧透、四件套区别与费用红绿灯）
-> - **[第四篇：常见问题与故障急救](docs/preview-2.2.0/04_TROUBLESHOOTING_ZH.md)**（19 项高频故障六段式急救单、保档四不原则与四类备份/应急文件对照表）
-> - **[专题附录 A：高阶时空流管与多世界编织分步详解](docs/preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md)**（3D 时空流管、母世界合成、双轨对轨台、一本多界 0 费拆轨与时间跳跃/死亡回归）
-> - 📘 **[正在用默认 2.1.0 正式版？点此查看 2.1.0 正式版操作手册](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/main/docs/USER_GUIDE_ZH.md)**
+> **[2.2.0 四分区图文手册](docs/preview-2.2.0/README.md)**
+> - [第一次安装与开局](docs/preview-2.2.0/01_USER_GUIDE_ZH.md) · [进阶设置](docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md) · [工作原理](docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md) · [故障急救](docs/preview-2.2.0/04_TROUBLESHOOTING_ZH.md) · [时空与多世界](docs/preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md)
+> - [Google Docs 宽屏读图](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt) 和 [离线图册 ZIP](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/raw/f6247ac4e644caace0834f216bb7c74c7fc0bfbc/docs/preview-2.2.0/WorldLoom-2.2.0-Preview-Manual-ZH.zip) 保留预览期截图。安装、存档与费用说明请以本页和上方 GitHub 手册为准。
+> - 仍在使用旧版的玩家可查阅 [2.1.0 归档手册](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/v2.1.0/docs/USER_GUIDE_ZH.md)。
 
 ## 核心亮点速览
 
@@ -122,17 +119,16 @@
 
 ### 第 1 步：在酒馆安装扩展
 
-打开 SillyTavern / Luker 的 **「扩展 → 安装扩展程序」**，粘贴下方仓库地址，并根据你想使用的版本填写分支，安装后刷新页面：
+打开 SillyTavern / Luker 的 **扩展 → 安装扩展程序**，粘贴仓库地址，**分支留空**。安装完成后刷新网页。
 
 ```text
 https://github.com/Minecraft-ZB/SillyTavern-WorldLoom
 ```
 
-- **体验 `2.2.0` 新版四分区 UI 预览版（本分支）**：在 **「分支或标签名（选填）」** 输入框明确填写 **`preview/m30-ui`**，安装完成后刷新浏览器页面（图文步骤详见 [第一篇：3 分钟上手与日常操作](docs/preview-2.2.0/01_USER_GUIDE_ZH.md)）。
-- **安装 `2.1.0` 默认正式版**：将「分支或标签名」留空（默认拉取 `main` 分支传统菜单界面，配套教程见 [2.1.0 正式版手册](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/main/docs/USER_GUIDE_ZH.md)）。
-
-- **已订阅本仓库的用户**：直接在扩展管理里点击「检查更新」即可，请勿重复安装两份，也不要删除本机绑定文件 `dist/checkpoint.local.json`。
-- **手动覆盖升级至 `v2.2.0` 必看**：若你是手动下载/复制构建产物覆盖扩展目录，**务必一并带上独立懒加载文件 `dist/spacetime-3d.mjs`**（连同 `dist/index.js`、`dist/canon-core.mjs`、`dist/canon-lint.mjs`、`style.css`、`manifest.json`）。不开 `3D 时空` 视图时该文件完全不加载、酒馆首屏 **0 KB 负担**；若漏拷它，仅在打开 `3D 时空` 时会自动回退到 2D 关系网。本次升级零服务端规则改动，已装 PG 后端的用户**无需重打 `--server`、无需重启容器**。
+- **首次安装**请看[图文步骤](docs/preview-2.2.0/01_USER_GUIDE_ZH.md)。`main` 已包含四分区界面。
+- **已安装预览版**的玩家可继续使用现有入口。`preview/m30-ui` 是独立分支，后续更新请注意分支区别。
+- **已从 `main` 安装**的玩家请先导出插件备份并另存聊天记录，再到扩展管理里检查更新。请勿重复安装或删除本机绑定文件 `dist/checkpoint.local.json`。
+- **手动更新**时请保留本地配置，并一并复制 `manifest.json`、`style.css`、`dist/index.js` 和 `dist/spacetime-3d.mjs`。最后一项供 3D 时空视图按需加载。
 - **从 TaihouKai 原版或手工目录迁移**：先备份聊天存档与历史包，将旧扩展目录移到加载范围外再用上方地址安装，避免两版同时生效。
 
 ### 第 2 步：在单张角色卡聊天启用本局
@@ -205,15 +201,15 @@ npm run build
 
 | 文档 | 内容说明 |
 | --- | --- |
-| **[docs/preview-2.2.0/README.md](docs/preview-2.2.0/README.md)** | **2.2.0 新版 UI 预览版配套图文手册总入口**：适用版本说明、三大阅读方式与全套五篇索引 |
-| **[Google Docs 在线宽屏读图版（2.2.0 预览版专区）](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt)** | **推荐在线读图版（2.2.0 预览版）**：无分页宽屏排版，左侧子标签页直达四篇主手册与专题附录 A |
-| **[WorldLoom-2.2.0-Preview-Manual-ZH.zip](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/raw/preview/m30-ui/docs/preview-2.2.0/WorldLoom-2.2.0-Preview-Manual-ZH.zip)** | **完整离线交互式图文阅读包**：下载完整解压后直接打开 `index.html`，支持关键词搜索、桌面/手机截图一键切换与放大 |
-| [docs/preview-2.2.0/01_USER_GUIDE_ZH.md](docs/preview-2.2.0/01_USER_GUIDE_ZH.md) | **第一篇 · 3 分钟上手与日常操作（2.2.0 预览版）**：4 步最短开玩路线、预览分支安装、双端四分区导览、暂停/备份/导入/解绑 |
-| [docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md](docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md) | **第二篇 · 进阶功能与按需配置（2.2.0 预览版）**：11 项进阶功能八问详解、运行前提与限制说明、费用边界与恢复方法 |
-| [docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md](docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md) | **第三篇 · 世界织机是怎么工作的（2.2.0 预览版）**：《旧港潮汐钟楼》故事贯穿图解、四件套区别与费用红绿灯 |
-| [docs/preview-2.2.0/04_TROUBLESHOOTING_ZH.md](docs/preview-2.2.0/04_TROUBLESHOOTING_ZH.md) | **第四篇 · 常见问题与故障急救（2.2.0 预览版）**：19 项故障六段式急救单、保档四不原则与四类备份/抢救文件对照表 |
-| [docs/preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md](docs/preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md) | **专题附录 A · 高阶时空流管与多世界编织详解（2.2.0 预览版）**：3D 时空流管、母世界合成、PR 对轨、一本多界拆轨与时间跳跃/死亡回归 |
-| [2.1.0 正式版操作手册（GitHub main 分支）](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/main/docs/USER_GUIDE_ZH.md) ／ [Google Docs 2.1.0 正式版](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.0) | **默认 `main` 分支 `2.1.0` 正式版玩家专用教程**：传统菜单界面完整操作说明 |
+| [2.2.0 四分区手册](docs/preview-2.2.0/README.md) | 版本选择、已知问题与五篇图文教程 |
+| [Google Docs](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt) | 预览期宽屏图册，适合电脑读图。安装与存档提示以上方正式版说明为准 |
+| [离线图册 ZIP](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/raw/f6247ac4e644caace0834f216bb7c74c7fc0bfbc/docs/preview-2.2.0/WorldLoom-2.2.0-Preview-Manual-ZH.zip) | 预览期离线图册，完整解压后打开 `index.html`，可切换双端截图和放大 |
+| [docs/preview-2.2.0/01_USER_GUIDE_ZH.md](docs/preview-2.2.0/01_USER_GUIDE_ZH.md) | **第一篇 · 3 分钟上手与日常操作**：4 步最短开玩路线、正式版安装、双端四分区导览、暂停/备份/导入/解绑 |
+| [docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md](docs/preview-2.2.0/02_ADVANCED_SETUP_ZH.md) | **第二篇 · 进阶功能与按需配置**：11 项进阶功能八问详解、运行前提与限制说明、费用边界与恢复方法 |
+| [docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md](docs/preview-2.2.0/03_HOW_IT_WORKS_ZH.md) | **第三篇 · 世界织机是怎么工作的**：《旧港潮汐钟楼》故事贯穿图解、四件套区别与费用红绿灯 |
+| [docs/preview-2.2.0/04_TROUBLESHOOTING_ZH.md](docs/preview-2.2.0/04_TROUBLESHOOTING_ZH.md) | **第四篇 · 常见问题与故障急救**：19 项故障六段式急救单、保档四不原则与四类备份/抢救文件对照表 |
+| [docs/preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md](docs/preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md) | **专题附录 A · 高阶时空流管与多世界编织详解**：3D 时空流管、母世界合成、PR 对轨、一本多界拆轨与时间跳跃/死亡回归 |
+| [2.1.0 归档手册](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/v2.1.0/docs/USER_GUIDE_ZH.md) | 旧版传统菜单使用说明 |
 | [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) | 跨平台服务端插件与 PostgreSQL 部署、环境变量、升级与排障全指南 |
 | [docs/v2/TRIAL.md](docs/v2/TRIAL.md) | 历史阶段功能参考（v2.0+ 新手请优先阅读上方新指南） |
 | [docs/WORLDLINE_UI.md](docs/WORLDLINE_UI.md) | 早期世界线界面说明归档（v2.0+ 新手请优先阅读上方新指南） |

@@ -1,9 +1,8 @@
 # 世界织机（WorldLoom）使用手册 · 篇三：高阶时空与多世界指南
 
 > [!IMPORTANT]
-> **版本导航提示（你当前位于 `preview/m30-ui` 预览分支的旧版归档路径）**：
-> - 如果你安装的是 **`2.2.0` 新版四分区 UI 预览版（分支 `preview/m30-ui`）**，请点击阅读全新定稿的 **[2.2.0 预览版配套手册 · 专题附录 A：高阶时空流管与多世界编织分步详解](preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md)**（总目录：[preview-2.2.0/README.md](preview-2.2.0/README.md)）。
-> - 如果你安装的是默认 **`2.1.0` 正式版（默认分支 `main`）**，请阅读 **[main 分支 2.1.0 正式版手册](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/main/docs/SPACETIME_AND_MULTIWORLD_ZH.md)**。
+> 本文保留旧菜单的操作示例。使用 **2.2.0 四分区** 请看[对应图文教程](preview-2.2.0/Appendix_A_SPACETIME_AND_MULTIWORLD_ZH.md)和[已知问题](../CHANGELOG.md#known-220)。
+> 使用 2.1.0 的玩家请查看[旧版归档](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/blob/v2.1.0/docs/USER_GUIDE_ZH.md)。
 
 适用版本：v2.2.0+ · 面向想玩转 3D 时空、多世界交叉合成、时间穿越与统一设置中心的进阶玩家
 
