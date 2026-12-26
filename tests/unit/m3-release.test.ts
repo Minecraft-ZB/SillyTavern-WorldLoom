@@ -15,7 +15,7 @@ describe('2.x release metadata, docs, attribution, hygiene, and CI', () => {
     expect(lock.version).toBe(ENGINE_RELEASE);
     expect(lock.packages?.['']?.version).toBe(ENGINE_RELEASE);
     expect(manifest.version).toBe(ENGINE_RELEASE);
-    expect(ENGINE_RELEASE).toBe('2.2.1');
+    expect(ENGINE_RELEASE).toBe('2.2.2');
   });
 
   it('preserves TaihouKai attribution without falsely stating the upstream stopped maintenance', () => {

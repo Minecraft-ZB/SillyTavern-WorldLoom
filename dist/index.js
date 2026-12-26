@@ -44400,7 +44400,7 @@ function projectPlayerIdentity(index, c) {
 
 // src/core/runtime/types.ts
 var STORAGE_VERSION = 1;
-var ENGINE_RELEASE = "2.2.1";
+var ENGINE_RELEASE = "2.2.2";
 
 // src/core/runtime/lore.ts
 var norm = (s) => s.normalize("NFKC").trim().toLowerCase();
@@ -100406,7 +100406,11 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
         saved = done.saved;
         committedPlayerId = prof?.profile.playerId || this.current?.index.playerId || void 0;
         if (!done.saved) {
-          const msg = `The reply is in the chat, but saving it failed (${c.recoveryState.reason || "unknown error"}). Use Retry to save again.`;
+          const detail = c.recoveryState.reason || "unknown error";
+          const msg = this.tr(
+            `\u56DE\u590D\u5DF2\u751F\u6210\uFF0C\u5C1A\u672A\u786E\u8BA4\u4FDD\u5B58\u3002\u8BF7\u52FF\u91CD\u53D1\u6216\u5220\u9664\u697C\u5C42\u3002\u53EF\u70B9\u300C\u91CD\u8BD5\u300D\u53EA\u4FDD\u5B58\u672C\u6B21\u56DE\u590D\u3002\u539F\u56E0\uFF1A${detail}`,
+            `Reply generated. Saving could not be confirmed (${detail}). Do not resend or delete it. Retry saves without generating again.`
+          );
           trace.error = msg;
           log.stopAt("committing", "persistence_failure", new Error(msg), "save");
           this.setStatus("error", msg, { errorKind: "persistence_failure", canRetry: true });
@@ -100570,6 +100574,10 @@ ${continuedEntry.text}` : ""), excludeLastAssistant: excludeLast, signal: abort.
       failure = e;
     } finally {
       this.publishing = false;
+    }
+    if (this.campaign() !== c || this.host.chatId() !== a.fences.chatId) {
+      published?.("failed", "\u53D1\u5E03\u671F\u95F4\u804A\u5929\u5DF2\u53D8\u66F4\uFF0C\u4FDD\u7559\u539F\u5BF9\u8BDD\u7684\u6062\u590D\u8BB0\u5F55\u3002");
+      throw new EngineError("stale_response", "Chat changed while publishing the accepted reply.");
     }
     c.pendingTransaction = null;
     if (!this.applyLanded(c, a.interp, a.commitId)) {
@@ -110106,6 +110114,42 @@ var HoraeAdapter = class _HoraeAdapter {
   }
 };
 
+// src/hosts/sillytavern/chat-write.ts
+function chatWritePath(url, init2, target) {
+  if (init2?.method && init2.method.toUpperCase() !== "POST") return;
+  const origin = globalThis.location?.origin || "http://localhost";
+  let parsed;
+  try {
+    parsed = new URL(url, origin);
+  } catch {
+    return;
+  }
+  if (parsed.origin !== origin) return;
+  const path2 = parsed.pathname.replace(/\/$/, "");
+  if (!["/api/chats/save", "/api/chats/patch", "/api/chats/meta/patch"].includes(path2)) return;
+  if (typeof init2?.body === "string" && init2.body.trimStart().startsWith("{")) {
+    let body2;
+    try {
+      body2 = JSON.parse(init2.body);
+    } catch {
+      return;
+    }
+    if (body2.file_name && target.fileName && String(body2.file_name).replace(/\.jsonl$/i, "") !== target.fileName) return;
+    if (body2.avatar_url && target.avatar && body2.avatar_url !== target.avatar) return;
+    if (!body2.avatar_url && body2.ch_name && target.chName && body2.ch_name !== target.chName) return;
+    if (path2 !== "/api/chats/save" && !body2.file_name) return;
+  } else if (path2 !== "/api/chats/save") return;
+  return path2;
+}
+async function acknowledgedIntegrity(response) {
+  if (!response.ok) return;
+  try {
+    const body2 = await response.clone().json();
+    if (body2?.ok === true && typeof body2.integrity === "string") return body2.integrity.trim() || void 0;
+  } catch {
+  }
+}
+
 // src/hosts/sillytavern/affinity.ts
 var row = /^\s*([^<>｜|\r\n]{1,70}?)\s*(?:💞|❤️?|💕)?\s*好感(?:度)?\s*[:：]\s*([+-]?\d{1,6}(?:\.\d{1,3})?)\s*[｜|]\s*(?:🤝)?\s*信任(?:度)?\s*[:：]\s*([+-]?\d{1,6}(?:\.\d{1,3})?)\s*[｜|]\s*(?:🔗)?\s*关系\s*[:：]\s*([^<>｜|\r\n]{1,80})\s*$/u;
 var reserved = /^(?:story_scene|locator|bbi_image|combat_driver|story_driver|memory_log|wlog|status|selection|options|think|thinking|analysis|reasoning|script|style)$/i;
@@ -113035,6 +113079,7 @@ var StHost = class {
   memo;
   model;
   saving = Promise.resolve();
+  pendingSaves = /* @__PURE__ */ new Set();
   pendingStamp = null;
   writerCheck = null;
   isWriter() {
@@ -113220,6 +113265,8 @@ var StHost = class {
     const pinned = expectation.pinnedTarget ?? this.captureTarget();
     const isUnbind = expectation.mode === "unbind";
     const campAtCall = isUnbind ? null : this.getCampaign();
+    const queued = { target: pinned, campaign: campAtCall };
+    this.pendingSaves.add(queued);
     const run2 = async () => {
       if (this.isGroup()) {
         throw new PersistenceVerificationError("group chats are not supported", {
@@ -113285,6 +113332,16 @@ var StHost = class {
           expectedCampaignDigest: expectation.expectedCampaignDigest ?? canonicalCampaignSaveDigest(campAtCall)
         } : {}
       };
+      let readTarget = pinned;
+      const confirm = () => {
+        if (readTarget === pinned) return;
+        const previous = pinned.integrity;
+        pinned.integrity = readTarget.integrity;
+        if (!campAtCall || !pinned.chatArrayRef || !pinned.chatMetadataRef) return;
+        for (const { target, campaign } of this.pendingSaves) {
+          if (campaign === campAtCall && target.chatId === pinned.chatId && target.fileName === pinned.fileName && target.characterId === pinned.characterId && target.avatar === pinned.avatar && target.chatArrayRef === pinned.chatArrayRef && target.chatMetadataRef === pinned.chatMetadataRef && target.integrity === previous) target.integrity = readTarget.integrity;
+        }
+      };
       const assertStillOnTarget = () => {
         if (!this.isWriter()) {
           throw new PersistenceVerificationError("\u4FDD\u5B58\u91CD\u8BD5\u671F\u95F4\u5931\u53BB\u5199\u5165\u9501\uFF0C\u5DF2\u505C\u6B62\u7EE7\u7EED\u5199\u5165\u3002", {
@@ -113294,7 +113351,7 @@ var StHost = class {
             saveToken: token
           });
         }
-        if (!this.matchesTarget(pinned) || !isUnbind && this.getCampaign() !== campAtCall || isUnbind && this.getCampaign() !== null) {
+        if (!this.matchesTarget(readTarget) || readTarget !== pinned && (pinned.chatArrayRef !== void 0 && ctx().chat !== pinned.chatArrayRef || pinned.chatMetadataRef !== void 0 && ctx().chatMetadata !== pinned.chatMetadataRef || this.integrity() !== readTarget.integrity) || !isUnbind && this.getCampaign() !== campAtCall || isUnbind && this.getCampaign() !== null) {
           throw new PersistenceVerificationError("\u4FDD\u5B58\u65F6\u5DF2\u5207\u6362\u5BF9\u8BDD\u6216\u5B58\u6863\u72B6\u6001\u53D8\u5316\uFF0C\u505C\u6B62\u91CD\u8BD5\u3002", {
             outcome: lastOutcome,
             attempts: dispatchedSaves,
@@ -113312,9 +113369,10 @@ var StHost = class {
       for (let attempt = 1; attempt <= delays.length + 1; attempt++) {
         assertStillOnTarget();
         if (writeDispatched) {
-          const preProbe = await this.verifySavedOnTarget(pinned, token, fullExpectation);
+          const preProbe = await this.verifySavedOnTarget(readTarget, token, fullExpectation, readTarget !== pinned);
           assertStillOnTarget();
           if (preProbe.ok) {
+            confirm();
             return {
               ok: true,
               outcome: "verified_ok",
@@ -113356,27 +113414,35 @@ var StHost = class {
         }
         assertStillOnTarget();
         const observed = this.observeSave?.(attempt);
-        const req = await this.watchSaveRequestDetailed(() => c.saveChat());
+        const req = await this.watchSaveRequestDetailed(pinned, () => c.saveChat());
         if (req.kind !== "not_sent") {
           dispatchedSaves++;
         }
         if (req.kind === "sent_ok" || req.kind === "network_error") {
           writeDispatched = true;
         }
-        if (isUnbind && !fullExpectation.requireFullReadback && !fullExpectation.expectedUnhiddenIndices?.length && fullExpectation.expectedTotalMessages === void 0) {
-          if (req.kind === "sent_ok" || req.kind === "not_sent") {
-            observed?.(req.kind === "sent_ok" ? "ok" : "skipped");
-            return {
-              ok: true,
-              outcome: req.kind === "sent_ok" ? "verified_ok" : "not_sent",
-              attempts: dispatchedSaves,
-              detail: req.summary,
-              targetChatId: pinned.chatId
-            };
-          }
+        lastOutcome = writeDispatched ? "dispatched_unknown" : req.kind === "http_error" ? "failed" : "not_sent";
+        if (req.kind === "sent_ok" && req.integrity && req.integrity !== pinned.integrity) {
+          readTarget = { ...pinned, integrity: req.integrity };
         }
-        const v = await this.verifySavedOnTarget(pinned, token, fullExpectation);
+        assertStillOnTarget();
+        if (req.invalidAck || req.httpStatus === 409 || req.httpStatus === 412) {
+          lastOutcome = "readback_mismatch";
+          observed?.("failed", req.summary);
+          seen.push(req.summary);
+          break;
+        }
+        const v = await this.verifySavedOnTarget(readTarget, token, fullExpectation, readTarget !== pinned);
+        assertStillOnTarget();
+        if (v.ok && req.kind === "not_sent" && token) {
+          lastOutcome = "dispatched_unknown";
+          const detail = "\u5DF2\u8BFB\u56DE\u672C\u6B21\u5B58\u6863\uFF0C\u4F46\u672A\u89C2\u5BDF\u5230\u5BF9\u5E94\u7684\u4FDD\u5B58\u8BF7\u6C42\uFF0C\u5DF2\u505C\u6B62\u91CD\u590D\u63D0\u4EA4\u3002";
+          observed?.("failed", detail);
+          seen.push(detail);
+          break;
+        }
         if (v.ok && req.kind !== "not_sent" && req.kind !== "http_error") {
+          confirm();
           observed?.("ok", "\u8BFB\u56DE\u7ED3\u679C\u4E0E\u5F53\u524D\u5B58\u6863\u4E00\u81F4");
           return {
             ok: true,
@@ -113429,20 +113495,26 @@ var StHost = class {
         }
       );
     };
-    const p = this.saving.then(run2, run2);
+    const p = this.saving.then(run2, run2).finally(() => this.pendingSaves.delete(queued));
     this.saving = p.then(() => void 0, () => void 0);
     return p;
   }
   /** Runs ST's save while recording structured dispatch telemetry for `/api/chats/save` (ST swallows errors). */
-  async watchSaveRequestDetailed(run2) {
+  async watchSaveRequestDetailed(target, run2) {
+    let integrity;
+    let invalidAck = false;
     let kind = "not_sent";
     let summary = "SillyTavern sent no save request (save skipped: another save still running, or no chat file)";
     let httpStatus;
     let pending2;
     let seq = 0;
     const stop = observeFetch((url, init2, r, err) => {
-      if (!/\/api\/chats\/save/.test(url)) return;
+      const path2 = chatWritePath(url, init2, target);
+      if (!path2) return;
       const id2 = ++seq;
+      integrity = void 0;
+      invalidAck = false;
+      httpStatus = void 0;
       if (err !== void 0) {
         kind = "network_error";
         summary = `save request failed: ${err?.message ?? String(err)}`;
@@ -113454,7 +113526,14 @@ var StHost = class {
       const head = `save request HTTP ${r.status}${r.statusText ? " " + r.statusText : ""} (${Math.round(size2 / 1024)} KB${init2?.headers?.["Content-Encoding"] ? ", compressed" : ""})`;
       summary = head;
       kind = r.ok ? "sent_ok" : "http_error";
-      if (!r.ok) {
+      if (r.ok) {
+        pending2 = acknowledgedIntegrity(r).then((ack) => {
+          if (id2 !== seq) return;
+          integrity = ack;
+          invalidAck = path2 !== "/api/chats/save" && !ack;
+          if (invalidAck) summary = "\u589E\u91CF\u4FDD\u5B58\u56DE\u6267\u7F3A\u5C11\u6709\u6548\u7248\u672C\uFF0C\u5DF2\u505C\u6B62\u5199\u5165\u3002";
+        });
+      } else {
         const clone = r.clone();
         pending2 = clone.text().then((txt) => {
           if (id2 !== seq) return;
@@ -113475,7 +113554,7 @@ var StHost = class {
       stop();
     }
     await pending2;
-    return { kind, summary, httpStatus };
+    return { kind, summary, httpStatus, integrity, invalidAck };
   }
   async verifySaved(token, expected) {
     const pinned = this.captureTarget();
@@ -113487,7 +113566,7 @@ var StHost = class {
     });
     return { ok: res.ok, detail: res.detail };
   }
-  async verifySavedOnTarget(pinned, token, expectation) {
+  async verifySavedOnTarget(pinned, token, expectation, requireIntegrity = false) {
     const c = ctx();
     const ch = pinned.characterId !== void 0 && c?.characters?.[pinned.characterId] || c?.characters?.[c?.characterId];
     const chName = pinned.chName || String(ch?.name || "");
@@ -113529,7 +113608,7 @@ var StHost = class {
       if (!("chat_metadata" in readHeader) && !("user_name" in readHeader) && !("character_name" in readHeader)) {
         return { ok: false, detail: `chat "${fileName}" missing valid SillyTavern chat header` };
       }
-      if (pinned.integrity && readHeader.chat_metadata?.integrity && readHeader.chat_metadata.integrity !== pinned.integrity) {
+      if (pinned.integrity && (requireIntegrity || readHeader.chat_metadata?.integrity) && readHeader.chat_metadata?.integrity !== pinned.integrity) {
         return { ok: false, detail: `read-back chat integrity mismatch for "${fileName}"` };
       }
       if (expectation.expectedTotalMessages !== void 0 && data.length !== expectation.expectedTotalMessages + 1) {
@@ -113759,13 +113838,14 @@ var StHost = class {
       if (!saveResp.ok) {
         return { ok: false, detail: `\u521B\u5EFA\u72EC\u7ACB\u526F\u672C\u4FDD\u5B58\u5931\u8D25\uFF08HTTP ${saveResp.status}\uFF09\u3002\u73B0\u6709\u4E24\u4EFD\u5B58\u6863\u5747\u672A\u53D7\u5F71\u54CD\u3002` };
       }
+      const copyIntegrity = await acknowledgedIntegrity(saveResp);
       const verifyTarget = {
         chatId: newChatName,
         characterId: pinned.characterId,
         chName,
         avatar,
         fileName: newChatName,
-        integrity: freshIntegrity
+        integrity: copyIntegrity ?? freshIntegrity
       };
       const check3 = await this.verifySavedOnTarget(verifyTarget, saveToken, {
         mode: "campaign",
@@ -113782,7 +113862,7 @@ var StHost = class {
           packVersion: forkedCamp.packVersion,
           revision: forkedCamp.revision
         }
-      });
+      }, Boolean(copyIntegrity));
       if (!check3.ok) {
         return { ok: false, detail: `\u72EC\u7ACB\u526F\u672C\u521B\u5EFA\u540E\u8BFB\u56DE\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${check3.detail}\uFF09\uFF0C\u539F\u5F53\u524D\u5B58\u6863\u672A\u53D7\u5F71\u54CD\u3002` };
       }
@@ -113813,7 +113893,14 @@ var StHost = class {
   async publish(req, _interp) {
     const c = ctx();
     const chat = c.chat;
-    this.pendingStamp = { messageId: req.messageId, variantId: req.variantId, commitId: req.commitId };
+    const campaign = this.getCampaign();
+    const chatId = this.chatId();
+    const current = () => this.isWriter() && !this.isGroup() && chatId === this.chatId() && ctx().chat === chat && this.getCampaign() === campaign;
+    const check3 = () => {
+      if (!current()) throw new EngineError("stale_response", "\u53D1\u5E03\u671F\u95F4\u804A\u5929\u6216\u5199\u5165\u6743\u9650\u5DF2\u53D8\u5316\uFF0C\u5DF2\u505C\u6B62\u5199\u5165\u3002");
+    };
+    check3();
+    this.pendingStamp = { messageId: req.messageId, variantId: req.variantId, commitId: req.commitId, current };
     const reasoning = gen.lastDraftReasoning;
     gen.lastDraftReasoning = "";
     try {
@@ -113826,8 +113913,10 @@ var StHost = class {
           last2.swipe_id = 0;
         }
         await this.settleSwipe();
+        const mod = await loadStModule().catch(() => null);
+        check3();
         try {
-          (await loadStModule()).syncMesToSwipe?.(chat.length - 1);
+          mod?.syncMesToSwipe?.(chat.length - 1);
         } catch {
         }
         last2.swipe_id = last2.swipes.length;
@@ -113837,6 +113926,7 @@ var StHost = class {
       } else {
         await c.saveReply({ type: "normal", getMessage: req.text, reasoning });
       }
+      check3();
       const m = chat[chat.length - 1];
       if (m && !m.is_user) {
         m.extra = m.extra || {};
@@ -113863,7 +113953,7 @@ var StHost = class {
   }
   /** MESSAGE_RECEIVED (first listener): stamp identity before render/other extensions run. */
   stampReceived(messageId) {
-    if (!this.pendingStamp) return;
+    if (!this.pendingStamp?.current()) return;
     const m = ctx().chat?.[messageId];
     if (!m || m.is_user) return;
     m.extra = m.extra || {};
@@ -116705,6 +116795,57 @@ function estimate(text2) {
   for (const ch of text2) if (ch.charCodeAt(0) < 128) plain++;
   else wide++;
   return Math.ceil(plain / 4 + wide * 0.85);
+}
+
+// src/hosts/sillytavern/reply-view.ts
+var repaired = /* @__PURE__ */ new WeakMap();
+function isBlank(body2) {
+  return !body2.hidden && getComputedStyle(body2).display !== "none" && !body2.textContent?.trim() && !body2.querySelector(":not(br, p)");
+}
+function restoreReplyView(host2) {
+  try {
+    const c = ctx();
+    const chat = c.chat;
+    const camp = host2.getCampaign();
+    const index = chat?.length - 1;
+    if (!camp?.enabled || host2.isGroup() || camp.chatId !== host2.chatId() || !Number.isInteger(index) || index < 0 || camp.manifest?.length !== chat.length) return;
+    const row2 = chat[index];
+    const entry2 = camp.manifest[index];
+    const stamp5 = row2?.extra?.[NS];
+    if (!stamp5?.commitId || stamp5.commitId !== camp.acceptedHead || entry2?.role !== "gm" || row2.is_user || row2.is_system || stamp5.autoHidden || row2.extra.display_text != null || !row2.mes?.trim() || row2.swipes?.length && row2.swipes[row2.swipe_id ?? 0] !== row2.mes) return;
+    const root = document.getElementById("chat");
+    if (!root || root.querySelector(".edit_textarea, #curEditTextarea")) return;
+    const selector = '.mes[mesid="' + index + '"]';
+    let node = root.querySelector(selector);
+    const body2 = node?.querySelector(".mes_text");
+    if (node && (node.hidden || node.getAttribute("is_system") === "true" || !body2 || !isBlank(body2))) return;
+    if (host2.selectedReply(index, entry2) !== row2.mes) return;
+    if (!node) {
+      const latest2 = root.querySelector(".mes.last_mes");
+      if (index < 1 || latest2?.getAttribute("mesid") !== String(index - 1) || typeof c.addOneMessage !== "function") return;
+      c.addOneMessage(row2, { forceId: index, scroll: false });
+      node = root.querySelector(selector);
+    } else if (body2 && typeof c.updateMessageBlock === "function") {
+      const key2 = JSON.stringify([stamp5.mid, stamp5.vid, stamp5.commitId, entry2.contentHash]);
+      if (repaired.get(body2) === key2) return;
+      repaired.set(body2, key2);
+      c.updateMessageBlock(index, row2);
+    }
+    const empty3 = node?.querySelector(".mes_text");
+    if (!empty3 || !isBlank(empty3) || !node || node.hidden || node.getAttribute("is_system") === "true" || host2.getCampaign() !== camp || ctx().chat?.[index] !== row2 || row2.is_system) return;
+    const fallback2 = document.createElement("details");
+    const caption2 = document.createElement("summary");
+    caption2.textContent = "\u6B63\u6587\u663E\u793A\u4E3A\u7A7A\uFF0C\u70B9\u6B64\u67E5\u770B\u5DF2\u751F\u6210\u7684\u6587\u5B57";
+    const text2 = document.createElement("div");
+    text2.style.whiteSpace = "pre-wrap";
+    fallback2.addEventListener("toggle", () => {
+      text2.textContent = fallback2.open && host2.getCampaign() === camp && ctx().chat?.[index] === row2 && !row2.is_system && !row2.is_user && !row2.extra?.[NS]?.autoHidden && row2.extra?.display_text == null && host2.selectedReply(index, entry2) === row2.mes ? host2.reviewText(row2.mes, "retained") : "";
+    });
+    fallback2.append(caption2, text2);
+    empty3.appendChild(fallback2);
+  } catch (e) {
+    console.warn("[CanonEngine] unable to restore the last reply view", e?.name);
+  }
 }
 
 // src/hosts/sillytavern/api.ts
@@ -175157,6 +175298,7 @@ async function interceptor(chat, _contextSize, abort, type) {
       activeLivingRerollSalt = nextLivingRerollSalt(chatId || "", livingTurn.floor, op, prior);
       engine.runOperation(op, prior).then((ok) => announceDone(ok)).catch((e) => reportError("interceptor", e)).finally(() => {
         activeLivingRerollSalt = 0;
+        if (host && host.getCampaign() === campaign && host.chatId() === chatId) restoreReplyView(host);
         try {
           ctx().activateSendButtons?.();
         } catch {
@@ -175440,6 +175582,7 @@ async function init() {
       decorationTimer = null;
       renderMessageDecorations();
       syncAutoHideDomOnly();
+      if (host && !engine?.isBusy()) restoreReplyView(host);
     }, 60);
   };
   const loadChat = async () => {
@@ -175477,6 +175620,7 @@ async function init() {
       console.warn("[CanonEngine] chat load reconcile failed", e);
     }
     if (ticket !== loading) return;
+    if (host) restoreReplyView(host);
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine.campaign()?.branchId ?? null);
     if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
     if (host && engine.campaign()?.enabled) {

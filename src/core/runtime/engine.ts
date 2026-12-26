@@ -6337,8 +6337,12 @@ export class CanonEngine {
         saved = done.saved;
         committedPlayerId = prof?.profile.playerId || this.current?.index.playerId || undefined;
         if (!done.saved) {
-          // never reported as a success: the reply is there, but a reload would not have it (Retry saves again)
-          const msg = `The reply is in the chat, but saving it failed (${c.recoveryState.reason || 'unknown error'}). Use Retry to save again.`;
+          // A failed acknowledgement cannot tell us whether a write reached the server.
+          const detail = c.recoveryState.reason || 'unknown error';
+          const msg = this.tr(
+            `回复已生成，尚未确认保存。请勿重发或删除楼层。可点「重试」只保存本次回复。原因：${detail}`,
+            `Reply generated. Saving could not be confirmed (${detail}). Do not resend or delete it. Retry saves without generating again.`,
+          );
           trace.error = msg;
           log.stopAt('committing', 'persistence_failure', new Error(msg), 'save');
           this.setStatus('error', msg, { errorKind: 'persistence_failure', canRetry: true });
@@ -6487,6 +6491,10 @@ export class CanonEngine {
       failure = e as Error;
     } finally {
       this.publishing = false;
+    }
+    if (this.campaign() !== c || this.host.chatId() !== a.fences.chatId) {
+      published?.('failed', '发布期间聊天已变更，保留原对话的恢复记录。');
+      throw new EngineError('stale_response', 'Chat changed while publishing the accepted reply.');
     }
     c.pendingTransaction = null;
     if (!this.applyLanded(c, a.interp, a.commitId)) {

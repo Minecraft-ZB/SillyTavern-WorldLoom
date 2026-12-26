@@ -4,6 +4,7 @@ import { inheritCopy, rememberCopy, type NativeCopy, type PromptBook } from './p
 // Canon Engine — SillyTavern extension entry point.
 import { CanonEngine, ENGINE_RELEASE, deepClone, storyOnly, subscribeBackfillProgress, type HostPort, type OpType } from '../../core';
 import { accountSettings, type StSettings } from './settings';
+import { restoreReplyView } from './reply-view';
 import { scheduleAutoHideSync, syncAutoHideDomOnly } from './auto-hide';
 import { StHost, StModel, clearLivingPrompt, ctx, gen, promptReadyFirst, promptReadyLast, loadStModule, NS, writeLivingPromptSync } from './st';
 import { extractLatestTurnTexts, getLastLivingImpulseDebug, normalizeLivingMode, sampleLivingImpulse } from './living-impulse';
@@ -241,6 +242,7 @@ async function interceptor(chat: any[], _contextSize: number, abort: (immediate:
       activeLivingRerollSalt = nextLivingRerollSalt(chatId || '', livingTurn.floor, op, prior);
       engine!.runOperation(op, prior).then((ok) => announceDone(ok)).catch(e => reportError('interceptor', e)).finally(() => {
         activeLivingRerollSalt = 0;
+        if (host && host.getCampaign() === campaign && host.chatId() === chatId) restoreReplyView(host);
         try { ctx().activateSendButtons?.(); } catch { /* ignore */ }
         if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
         refreshUi();
@@ -491,6 +493,7 @@ async function init() {
       decorationTimer = null;
       renderMessageDecorations();
       syncAutoHideDomOnly();
+      if (host && !engine?.isBusy()) restoreReplyView(host);
     }, 60);
   };
   const loadChat=async () => {
@@ -521,6 +524,7 @@ async function init() {
     if(ticket!==loading)return;
     try { await engine.onChatLoaded(); } catch (e) { console.warn('[CanonEngine] chat load reconcile failed', e); }
     if(ticket!==loading)return;
+    if (host) restoreReplyView(host);
     abortBackfillIfFenceChanged(host?.chatId() ?? null, engine.campaign()?.branchId ?? null);
     if (host) scheduleAutoHideSync(host, engine, () => globalSettings().autoHideKeepFloors);
     if (host && engine.campaign()?.enabled) {

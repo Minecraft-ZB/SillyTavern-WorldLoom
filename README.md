@@ -4,9 +4,9 @@
 
 # 世界织机（WorldLoom）
 
-**SillyTavern 扩展 · 2.2.1 正式版**
+**SillyTavern 扩展 · 2.2.2 正式版**
 
-![Version](https://img.shields.io/static/v1?label=Version&message=2.2.1&color=4f46e5&style=flat-square)
+![Version](https://img.shields.io/static/v1?label=Version&message=2.2.2&color=4f46e5&style=flat-square)
 ![Platform](https://img.shields.io/static/v1?label=Platform&message=Windows%20SillyTavern%20%C2%B7%20Luker&color=0ea5e9&style=flat-square)
 ![Mode](https://img.shields.io/static/v1?label=Mode&message=%E7%BA%AF%E5%89%8D%E7%AB%AF%E5%8D%B3%E8%A3%85%E5%8D%B3%E7%94%A8%20%C2%B7%20%E5%8F%AF%E9%80%89%20PostgreSQL%20%E5%A2%9E%E5%BC%BA&color=10b981&style=flat-square)
 ![Zero-Cost Local](https://img.shields.io/static/v1?label=Zero-Cost%20Local&message=GraphRAG%20%26%20%E6%97%B6%E9%97%B4%E7%BA%BF&color=f59e0b&style=flat-square)
@@ -16,14 +16,14 @@
 > [!IMPORTANT]
 > **当前阶段主力支持 Windows 原版 SillyTavern 与 Luker 端**：全部纯前端核心功能（世界线、关系网、势力格局、活世界风闻、资产账本、异步语义向量召回、网页端世界书解析、全协议工具调用解包等）**即装即用，无需搭建服务器或数据库**；如需跨设备同步与海量长局全文检索，可选配 **PostgreSQL（简称 PG）** 后端增强（详见 [跨平台服务端与数据库部署指南](docs/SERVER_SETUP.md)）。
 
-**[2.2.1 长局修复](CHANGELOG.md#longplay-221)**　减少重复派活、过期状态回弹和人物漏记。沿用 2.2.0 的四分区界面和图文手册，已有聊天无需重新建档。
+**[2.2.2 Luker 保存与正文显示修复](CHANGELOG.md#luker-222)**　修复保存成功后仍提示“已切换对话”的问题。上一条回复如果已生成，请先备份聊天和插件存档，更新后刷新并打开原聊天，别重复发送。已有聊天无需重新绑定。
 
 ## 打开四分区主控台
 
-安装时将「分支或标签名」留空，即可获取 `main` 上的 2.2.1。进入单人聊天，点 **魔法棒 → 世界织机 → 打开新版四分区主控台**。原快捷菜单和已保存的入口偏好不变。想下次直接打开四分区，可在主控台的「设置」底部开启直达选项。
+安装时将「分支或标签名」留空，即可获取 `main` 上的 2.2.2。进入单人聊天，点 **魔法棒 → 世界织机 → 打开新版四分区主控台**。原快捷菜单和已保存的入口偏好不变。想下次直接打开四分区，可在主控台的「设置」底部开启直达选项。
 
 > [!WARNING]
-> **老存档请先备份。以下两个已知问题在 2.2.1 中仍需留意。**
+> **老存档请先备份。以下两个已知问题在 2.2.2 中仍需留意。**
 > - **已有剧情进度时，请暂避「从最新起跑」。** 它可能连已记录的消息一起跳过，导致故事时间倒退、事件不再计入当前状态。聊天原文仍在，重新加载也可能无法恢复进度。建议先导出插件备份并另存聊天记录。
 > - **「0 解析费」只指免去世界书解析。** 建档时读取开场白，或重新载入时遇到少量未处理消息，可能自动调用分析模型并产生费用。详情见[已知问题和操作建议](CHANGELOG.md#known-220)。
 
@@ -215,7 +215,7 @@ npm run build
 | [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) | 跨平台服务端插件与 PostgreSQL 部署、环境变量、升级与排障全指南 |
 | [docs/v2/TRIAL.md](docs/v2/TRIAL.md) | 历史阶段功能参考（v2.0+ 新手请优先阅读上方新指南） |
 | [docs/WORLDLINE_UI.md](docs/WORLDLINE_UI.md) | 早期世界线界面说明归档（v2.0+ 新手请优先阅读上方新指南） |
-| [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志（当前版本 `2.2.1`） |
+| [CHANGELOG.md](CHANGELOG.md) | 完整版本更新日志（当前版本 `2.2.2`） |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | 原版 SillyTavern 与 Luker 兼容边界及全套自动化验证记录 |
 | [NEXT.md](NEXT.md) | 工程里程碑总览与下一阶段交接说明 |
 | [UPSTREAM.md](UPSTREAM.md) | 上游原版引擎基础架构与英文说明 |

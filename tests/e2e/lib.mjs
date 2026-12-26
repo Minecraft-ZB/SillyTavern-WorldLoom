@@ -53,7 +53,7 @@ export async function openST(page) {
   await connect(page);
 }
 
-export async function connect(page) {
+export async function connect(page, serverMockUrl = MOCK_URL) {
   await page.evaluate(async (mockUrl) => {
     const $ = window.jQuery;
     // the analysis connection must be chosen before enabling; the tests use the chat's own (mock) connection
@@ -65,7 +65,7 @@ export async function connect(page) {
     await new Promise((r) => setTimeout(r, 200));
     $('#custom_api_url_text').val(mockUrl + '/v1').trigger('input').trigger('change');
     $('#custom_model_id').val('mock-main').trigger('input').trigger('change');
-  }, MOCK_URL);
+  }, serverMockUrl);
   for (let k = 0; k < 4; k++) {
     const st = await page.evaluate(() => SillyTavern.getContext().onlineStatus);
     if (st && st !== 'no_connection') return st;

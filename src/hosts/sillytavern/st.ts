@@ -36,6 +36,7 @@ import {
   type SaveVerifiedResult,
 } from '../../core';
 import { HoraeAdapter } from './horae';
+import { acknowledgedIntegrity, chatWritePath } from './chat-write';
 import { narrativeIdentity, storyForRetainedReview, storyForReview } from './story';
 import { parseAffinity } from './affinity';
 import {
@@ -322,7 +323,8 @@ export class StHost implements HostPort {
   memo?: HostPort['memo'];
   model: ModelPort;
   private saving: Promise<void> = Promise.resolve();
-  pendingStamp: null | { messageId: string; variantId: string; commitId: string } = null;
+  private readonly pendingSaves = new Set<{ target: PinnedSaveTarget; campaign: CampaignData | null }>();
+  pendingStamp: null | { messageId: string; variantId: string; commitId: string; current: () => boolean } = null;
   writerCheck: (() => boolean) | null = null;
 
   isWriter(): boolean { return this.writerCheck ? this.writerCheck() : true; }
@@ -511,6 +513,8 @@ export class StHost implements HostPort {
     const pinned = expectation.pinnedTarget ?? this.captureTarget();
     const isUnbind = expectation.mode === 'unbind';
     const campAtCall = isUnbind ? null : this.getCampaign();
+    const queued = { target: pinned, campaign: campAtCall };
+    this.pendingSaves.add(queued);
     const run = async (): Promise<SaveVerifiedResult> => {
       if (this.isGroup()) {
         throw new PersistenceVerificationError('group chats are not supported', {
@@ -579,6 +583,22 @@ export class StHost implements HostPort {
             }
           : {}),
       };
+      // Keep the caller's original fence intact until both host and read-back confirm this write.
+      let readTarget = pinned;
+      const confirm = () => {
+        if (readTarget === pinned) return;
+        const previous = pinned.integrity;
+        pinned.integrity = readTarget.integrity;
+        // Only advance saves already waiting on this exact live binding and this revision.
+        // A later request with a stale preview or a reopened file must still fail.
+        if (!campAtCall || !pinned.chatArrayRef || !pinned.chatMetadataRef) return;
+        for (const { target, campaign } of this.pendingSaves) {
+          if (campaign === campAtCall && target.chatId === pinned.chatId && target.fileName === pinned.fileName
+            && target.characterId === pinned.characterId && target.avatar === pinned.avatar
+            && target.chatArrayRef === pinned.chatArrayRef && target.chatMetadataRef === pinned.chatMetadataRef
+            && target.integrity === previous) target.integrity = readTarget.integrity;
+        }
+      };
       const assertStillOnTarget = () => {
         if (!this.isWriter()) {
           throw new PersistenceVerificationError('保存重试期间失去写入锁，已停止继续写入。', {
@@ -589,7 +609,12 @@ export class StHost implements HostPort {
           });
         }
         if (
-          !this.matchesTarget(pinned)
+          !this.matchesTarget(readTarget)
+          || (readTarget !== pinned && (
+            (pinned.chatArrayRef !== undefined && ctx().chat !== pinned.chatArrayRef)
+            || (pinned.chatMetadataRef !== undefined && ctx().chatMetadata !== pinned.chatMetadataRef)
+            || this.integrity() !== readTarget.integrity
+          ))
           || (!isUnbind && this.getCampaign() !== campAtCall)
           || (isUnbind && this.getCampaign() !== null)
         ) {
@@ -615,10 +640,11 @@ export class StHost implements HostPort {
         // Once ANY write has been dispatched (`sent_ok` or `network_error`), NEVER blindly re-POST `saveChat()`
         // while server state is unknown or foreign! Probe read-back first:
         if (writeDispatched) {
-          const preProbe = await this.verifySavedOnTarget(pinned, token, fullExpectation);
+          const preProbe = await this.verifySavedOnTarget(readTarget, token, fullExpectation, readTarget !== pinned);
           // Re-verify target, campaign ref & writer lock IMMEDIATELY after awaiting `preProbe` (Fixes 04)!
           assertStillOnTarget();
           if (preProbe.ok) {
+            confirm();
             return {
               ok: true,
               outcome: 'verified_ok',
@@ -669,33 +695,38 @@ export class StHost implements HostPort {
         // Re-verify target, epoch & writer lock immediately before `c.saveChat()`!
         assertStillOnTarget();
         const observed = this.observeSave?.(attempt);
-        const req = await this.watchSaveRequestDetailed(() => c.saveChat());
+        const req = await this.watchSaveRequestDetailed(pinned, () => c.saveChat());
         if (req.kind !== 'not_sent') {
           dispatchedSaves++;
         }
         if (req.kind === 'sent_ok' || req.kind === 'network_error') {
           writeDispatched = true;
         }
-        if (
-          isUnbind
-          && !fullExpectation.requireFullReadback
-          && !fullExpectation.expectedUnhiddenIndices?.length
-          && fullExpectation.expectedTotalMessages === undefined
-        ) {
-          // Legacy direct `host.setCampaign(null); await host.save()` call outside `engine.unbindCampaign`:
-          if (req.kind === 'sent_ok' || req.kind === 'not_sent') {
-            observed?.(req.kind === 'sent_ok' ? 'ok' : 'skipped');
-            return {
-              ok: true,
-              outcome: req.kind === 'sent_ok' ? 'verified_ok' : 'not_sent',
-              attempts: dispatchedSaves,
-              detail: req.summary,
-              targetChatId: pinned.chatId,
-            };
-          }
+        lastOutcome = writeDispatched ? 'dispatched_unknown' : req.kind === 'http_error' ? 'failed' : 'not_sent';
+        // Luker rotates chat_metadata.integrity even for a metadata-only patch. An unrelated
+        // change, a switch or loss of the writer lock must never be mistaken for that rotation.
+        if (req.kind === 'sent_ok' && req.integrity && req.integrity !== pinned.integrity) {
+          readTarget = { ...pinned, integrity: req.integrity };
         }
-        const v = await this.verifySavedOnTarget(pinned, token, fullExpectation);
+        assertStillOnTarget();
+        if (req.invalidAck || req.httpStatus === 409 || req.httpStatus === 412) {
+          lastOutcome = 'readback_mismatch';
+          observed?.('failed', req.summary);
+          seen.push(req.summary);
+          break;
+        }
+        const v = await this.verifySavedOnTarget(readTarget, token, fullExpectation, readTarget !== pinned);
+        assertStillOnTarget();
+        if (v.ok && req.kind === 'not_sent' && token) {
+          // A wrapper may have hidden the request. Do not re-post a token already found on disk.
+          lastOutcome = 'dispatched_unknown';
+          const detail = '已读回本次存档，但未观察到对应的保存请求，已停止重复提交。';
+          observed?.('failed', detail);
+          seen.push(detail);
+          break;
+        }
         if (v.ok && req.kind !== 'not_sent' && req.kind !== 'http_error') {
+          confirm();
           observed?.('ok', '读回结果与当前存档一致');
           return {
             ok: true,
@@ -766,25 +797,33 @@ export class StHost implements HostPort {
         },
       );
     };
-    const p = this.saving.then(run, run);
+    const p = this.saving.then(run, run).finally(() => this.pendingSaves.delete(queued));
     this.saving = p.then(() => undefined, () => undefined);
     return p;
   }
 
   /** Runs ST's save while recording structured dispatch telemetry for `/api/chats/save` (ST swallows errors). */
-  private async watchSaveRequestDetailed(run: () => Promise<unknown>): Promise<{
+  private async watchSaveRequestDetailed(target: PinnedSaveTarget, run: () => Promise<unknown>): Promise<{
     kind: 'not_sent' | 'sent_ok' | 'http_error' | 'network_error';
     summary: string;
     httpStatus?: number;
+    integrity?: string;
+    invalidAck?: boolean;
   }> {
+    let integrity: string | undefined;
+    let invalidAck = false;
     let kind: 'not_sent' | 'sent_ok' | 'http_error' | 'network_error' = 'not_sent';
     let summary = 'SillyTavern sent no save request (save skipped: another save still running, or no chat file)';
     let httpStatus: number | undefined;
     let pending: Promise<void> | undefined;
     let seq = 0;
     const stop = observeFetch((url, init, r, err) => {
-      if (!/\/api\/chats\/save/.test(url)) return;
+      const path = chatWritePath(url, init, target);
+      if (!path) return;
       const id = ++seq;
+      integrity = undefined;
+      invalidAck = false;
+      httpStatus = undefined;
       if (err !== undefined) {
         kind = 'network_error';
         summary = `save request failed: ${(err as Error)?.message ?? String(err)}`;
@@ -796,7 +835,14 @@ export class StHost implements HostPort {
       const head = `save request HTTP ${r.status}${r.statusText ? ' ' + r.statusText : ''} (${Math.round(size / 1024)} KB${(init?.headers as any)?.['Content-Encoding'] ? ', compressed' : ''})`;
       summary = head;
       kind = r.ok ? 'sent_ok' : 'http_error';
-      if (!r.ok) {
+      if (r.ok) {
+        pending = acknowledgedIntegrity(r).then((ack) => {
+          if (id !== seq) return;
+          integrity = ack;
+          invalidAck = path !== '/api/chats/save' && !ack;
+          if (invalidAck) summary = '增量保存回执缺少有效版本，已停止写入。';
+        });
+      } else {
         const clone = r.clone();
         pending = clone.text().then((txt) => {
           if (id !== seq) return;
@@ -816,7 +862,7 @@ export class StHost implements HostPort {
       stop();
     }
     await pending;
-    return { kind, summary, httpStatus };
+    return { kind, summary, httpStatus, integrity, invalidAck };
   }
 
   async verifySaved(token: string, expected?: SourceEntry[]): Promise<{ ok: boolean; detail: string }> {
@@ -834,6 +880,7 @@ export class StHost implements HostPort {
     pinned: PinnedSaveTarget,
     token: string | undefined,
     expectation: SaveExpectation,
+    requireIntegrity = false,
   ): Promise<{
     ok: boolean;
     detail: string;
@@ -893,7 +940,7 @@ export class StHost implements HostPort {
       if (!('chat_metadata' in readHeader) && !('user_name' in readHeader) && !('character_name' in readHeader)) {
         return { ok: false, detail: `chat "${fileName}" missing valid SillyTavern chat header` };
       }
-      if (pinned.integrity && readHeader.chat_metadata?.integrity && readHeader.chat_metadata.integrity !== pinned.integrity) {
+      if (pinned.integrity && (requireIntegrity || readHeader.chat_metadata?.integrity) && readHeader.chat_metadata?.integrity !== pinned.integrity) {
         return { ok: false, detail: `read-back chat integrity mismatch for "${fileName}"` };
       }
       if (expectation.expectedTotalMessages !== undefined && data.length !== expectation.expectedTotalMessages + 1) {
@@ -1163,13 +1210,14 @@ export class StHost implements HostPort {
       if (!saveResp.ok) {
         return { ok: false, detail: `创建独立副本保存失败（HTTP ${saveResp.status}）。现有两份存档均未受影响。` };
       }
+      const copyIntegrity = await acknowledgedIntegrity(saveResp);
       const verifyTarget: PinnedSaveTarget = {
         chatId: newChatName,
         characterId: pinned.characterId,
         chName,
         avatar,
         fileName: newChatName,
-        integrity: freshIntegrity,
+        integrity: copyIntegrity ?? freshIntegrity,
       };
       const check = await this.verifySavedOnTarget(verifyTarget, saveToken, {
         mode: 'campaign',
@@ -1186,7 +1234,7 @@ export class StHost implements HostPort {
           packVersion: forkedCamp.packVersion,
           revision: forkedCamp.revision,
         },
-      });
+      }, Boolean(copyIntegrity));
       if (!check.ok) {
         return { ok: false, detail: `独立副本创建后读回校验未通过（${check.detail}），原当前存档未受影响。` };
       }
@@ -1222,7 +1270,15 @@ export class StHost implements HostPort {
   async publish(req: PublishRequest, _interp: Interpretation): Promise<void> {
     const c = ctx();
     const chat: any[] = c.chat;
-    this.pendingStamp = { messageId: req.messageId, variantId: req.variantId, commitId: req.commitId };
+    const campaign = this.getCampaign();
+    const chatId = this.chatId();
+    const current = () => this.isWriter() && !this.isGroup() && chatId === this.chatId()
+      && ctx().chat === chat && this.getCampaign() === campaign;
+    const check = () => {
+      if (!current()) throw new EngineError('stale_response', '发布期间聊天或写入权限已变化，已停止写入。');
+    };
+    check();
+    this.pendingStamp = { messageId: req.messageId, variantId: req.variantId, commitId: req.commitId, current };
     const reasoning = gen.lastDraftReasoning;
     gen.lastDraftReasoning = '';
     try {
@@ -1233,7 +1289,9 @@ export class StHost implements HostPort {
         if (!last || last.is_user || last.is_system) throw new Error('the swiped reply is no longer the last message');
         if (!Array.isArray(last.swipes)) { last.swipes = [last.mes]; last.swipe_info = [{ send_date: last.send_date, gen_started: last.gen_started, gen_finished: last.gen_finished, extra: structuredClone(last.extra || {}) }]; last.swipe_id = 0; }
         await this.settleSwipe();
-        try { (await loadStModule() as any).syncMesToSwipe?.(chat.length - 1); } catch { /* optional */ }
+        const mod = await loadStModule().catch(() => null);
+        check();
+        try { (mod as any)?.syncMesToSwipe?.(chat.length - 1); } catch { /* optional */ }
         last.swipe_id = last.swipes.length;
         await c.saveReply({ type: 'swipe', getMessage: req.text, reasoning });
       } else if (req.op === 'continue') {
@@ -1241,6 +1299,7 @@ export class StHost implements HostPort {
       } else {
         await c.saveReply({ type: 'normal', getMessage: req.text, reasoning });
       }
+      check();
       // Ensure the stamp landed (MESSAGE_RECEIVED hook) even if another listener replaced extra.
       const m = chat[chat.length - 1];
       if (m && !m.is_user) {
@@ -1267,7 +1326,7 @@ export class StHost implements HostPort {
 
   /** MESSAGE_RECEIVED (first listener): stamp identity before render/other extensions run. */
   stampReceived(messageId: number) {
-    if (!this.pendingStamp) return;
+    if (!this.pendingStamp?.current()) return;
     const m = ctx().chat?.[messageId];
     if (!m || m.is_user) return;
     m.extra = m.extra || {};
