@@ -1,5 +1,7 @@
 # 世界织机 World Loom · M30 新版四分区主控台实机图文预览
 
+> **📖 玩家正式配套图文手册已发布**：如果你是普通玩家，请直接前往完整定稿的 **[《世界织机 World Loom 2.2.0 新版 UI 预览版配套图文操作手册与说明文档》（../preview-2.2.0/README.md）](../preview-2.2.0/README.md)**（或访问 **[Google Docs 在线宽屏版](https://docs.google.com/document/d/1tKyZK8B_l2OwQ8UVG3NlbA4nbtfscHRLdHysfI_XTTs/edit?tab=t.6wc778ikv7dt)** ／ **[下载离线交互阅读包 ZIP](https://github.com/Minecraft-ZB/SillyTavern-WorldLoom/raw/preview/m30-ui/docs/preview-2.2.0/WorldLoom-2.2.0-Preview-Manual-ZH.zip)**）。下方页面为开发阶段的界面巡览归档。
+
 > **预览分支定位说明**：本页面位于独立预览分支 `preview/m30-ui`，用于在合入正式发布分支前直观展示正式扩展内的**四分区新版主控台（`#ce-unified-console`）**及 **M30.1a 存档安全保护闭环**的实机运行效果，方便核对布局与提前编写图文操作手册。  
 > **注意**：GitHub 页面仅用于在线看图与下载预览分支源码，不能直接在 GitHub 网页内运行酒馆扩展；如需亲手点击体验真实交互，请使用下方「本地一键隔离试用」（在独立端口运行虚拟角色与零费用本地假模型，绝不触碰日常酒馆与真实存档）。
 
