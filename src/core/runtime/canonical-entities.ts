@@ -5,7 +5,7 @@ import { packedEntityId } from '../domain/entity-id';
 import { mindClusterOf, projectIdentityLinkChanges, resolveIdentityLinks } from '../domain/identity-links';
 import { projectOrgGrowthMap } from '../domain/org-growth';
 import { normalizeName, type LoadedPack } from '../domain/pack';
-import { factKey, splitKey, type Transition, type WorldState } from '../domain/reducer';
+import { factKey, projectSchedules, splitKey, type Transition, type WorldState } from '../domain/reducer';
 import type { AddressChange, FactDelta, FactValue, Id, RelationViewChange } from '../domain/types';
 import { PLAYER_PREFIX, WorldIndex } from '../domain/world-query';
 import type { CampaignData } from './types';
@@ -423,6 +423,7 @@ export function projectCanonicalEntities(index: WorldIndex, opts: CanonicalProje
 
   return new CanonicalIndex(base, remap, {
     ...state,
+    schedules: projectSchedules(state, mapId),
     facts,
     idleChanges,
     occurrences,

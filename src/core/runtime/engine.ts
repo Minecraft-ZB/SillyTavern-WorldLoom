@@ -38,6 +38,7 @@ import { aspectReader } from '../domain/aspects';
 import { agoLabel, eventTimeText, formatTick, formatStoryTime, fromTick, occurrenceTime, parseDateLabel, parseOriginLabel, toTick } from '../domain/time';
 import { EngineError, hashObject, newId, quickHash, quoteInText, sceneRoot, sha256, uniq, deepClone } from '../domain/util';
 import type { WorldState } from '../domain/reducer';
+import { clothingOnly } from '../domain/scene-state';
 import { applyRecord, emptyState, evalCondition, factAt, reduce as reduceRecords, resolveSchedulesAt, triLabel } from '../domain/reducer';
 import type { HostPort, PackLoadOutcome, PackLoadStatus, PersistenceOutcomeKind, PinnedSaveTarget, SaveExpectation } from './host';
 import {
@@ -90,7 +91,7 @@ import { baseKey, draftToRecord, earliestChange, fingerprintPrefix, interpretati
 import { buildPacket, DELIBERATION_TEXT, MACRO_FACTION_BRIEF_MULTIWORLD_MAX, MIND_FIELDS, MIND_PLAN_MAX, mindsSection, relationSectionPairKeys, relationSectionPeople, retrieve, sceneFrameOf, type AcquaintanceAgendaNote, type ClaimInput, type LivingWorldReviewBg, type MindOut, type RefInput, type Retrieval, type WorldRumorNote } from './context';
 import { buildFactionOverview, buildMacroFactionBrief, type FactionOverview } from './community-graph';
 import { MAIN_FRAME, conversionText, frameName, localTime } from '../domain/frames';
-import { matchScope, namingRecord, runGate, toStoryTime, type EvalOutput, type GateInput, type GateResult } from './gate';
+import { castReferences, expandCastReferences, matchScope, namingRecord, runGate, toStoryTime, type EvalOutput, type GateInput, type GateResult } from './gate';
 import { checkTimeEvidence, evidenceLine, settleSceneEnd } from './scenetime';
 import { adjudicateInterval, concludeFromPlay, rejudgeWithAfterStory } from './adjudicator';
 import { settleRelations } from './relate';
@@ -141,6 +142,7 @@ import {
   selectDormantCatchupTargets,
   selectLivingWorldDockBeats,
   selectSceneAgendasForContext,
+  unsupportedDuty,
   selectVisibleRumorsForContext,
   shouldTriggerLivingWorldTick,
   type ContextSceneAgenda,
@@ -738,11 +740,11 @@ export function buildGearFactDeltas(
     if (item.outfit !== undefined && item.outfit !== null) {
       const key = `${entityId}|outfit`;
       if (!seenEntityPred.has(key)) {
-        seenEntityPred.add(key);
-        const nextOutfit = cleanGearString(item.outfit, 360);
-        if (!nextOutfit) {
+        const nextOutfit = clothingOnly(cleanGearString(item.outfit, 360));
+        if (nextOutfit !== null) seenEntityPred.add(key);
+        if (nextOutfit === '') {
           if (prev.outfit) deltas.push({ op: 'unset', entity_id: entityId, predicate: 'outfit' });
-        } else if (nextOutfit !== prev.outfit) {
+        } else if (nextOutfit !== null && nextOutfit !== prev.outfit) {
           deltas.push({ op: 'set', entity_id: entityId, predicate: 'outfit', value: nextOutfit, until: 'lasting' });
         }
       }
@@ -3740,7 +3742,7 @@ export class CanonEngine {
     const inScene = (id: Id) => !!retrieval.entities.get(id)?.has('scene');
     const agendaByCluster = new Map<string, { goal: string; progress: string; nextMove: string; privatePlan: string }>();
     for (const a of offscreenAgendas || []) {
-      if (!a.active) continue;
+      if (!a.active || unsupportedDuty(index, a.entityId, a.goal, index.state.clock.lo)) continue;
       const ck = a.clusterKey || mindClusterKey(index, a.entityId);
       if (!agendaByCluster.has(ck)) {
         agendaByCluster.set(ck, { goal: a.goal, progress: a.progress, nextMove: a.nextMove, privatePlan: a.privatePlan });
@@ -4457,7 +4459,7 @@ export class CanonEngine {
     }
     // Fresh lookup over the complete active ledger (not the generator's context subset).
     const retrieval = retrieve(index, {
-      refs, claims, sceneEntityIds: a.sceneSeeds, causalSeedEntityIds: [], freeText: [a.text], checkpointTick: cpTick,
+      refs, claims, sceneEntityIds: a.sceneSeeds, presentIds: a.flashback || a.leapTo ? [] : a.priorSceneInterp?.present ?? [], causalSeedEntityIds: [], freeText: [a.text], checkpointTick: cpTick,
     });
     const historyPlan=this.host.historyPlan?.(a.operationId);
     const reviewConv = a.convergence !== undefined
@@ -4524,7 +4526,11 @@ export class CanonEngine {
       flashback: a.flashback,
       leapTo: a.leapTo,
     });
+    const castRefs = castReferences(index, [
+      ...(priorScene?.presentIds || []), ...a.sceneSeeds, ...retrieval.entities.keys(),
+    ]);
     const evalInput = {
+      ...(castRefs.length ? { cast_refs: castRefs } : {}),
       mode: a.mode,
       candidate: a.text,
       player_action_scope: a.userEntry ? this.ooc(a.userEntry.text).story : '',
@@ -4577,6 +4583,7 @@ export class CanonEngine {
       { signal: a.signal, operationId: a.operationId, log: (l) => this.debugLog('task', l), maxTokens: outputBudget(a.text) }), this.settings.taskTimeoutMs * 4, a.signal);
     // how long each fact the reply sets holds: a result of a canon event it shows that is that event's own effect holds
     // as the pack says (nothing asked); the rest as the analysis gave it, else asked of it again (src/core/runtime/ends.ts)
+    expandCastReferences(evaluation, castRefs);
     for (const t of evaluation.transitions) {
       const pe = t.op === 'set' && t.occurrence_ref ? pack.events.get(evaluation.occurrences.find((o) => o.ref === t.occurrence_ref)?.pack_event_id || '') : undefined;
       const own = pe?.canonical_effects.find((e) => e.op === 'set' && e.fact.entity_id === t.entity_id && e.fact.predicate === t.predicate && valuesEqual(e.fact.value, t.value as never));
@@ -5110,7 +5117,7 @@ export class CanonEngine {
         const busy = [...index.state.occurrences.values()].some((o) => o.inProgressOf && !index.state.dispositions.has(o.inProgressOf));
         // after a time jump the scene happens where the jump lands (live: news possible from 08:00 was never offered
         // on the turn that slept until 08:00, measured from 23:15)
-        const offered: Opportunity | null = prof && !leapTo && !privateScene ? selectOpportunity(integ, index, jumpTo ?? clock, busy, new Set(c.preferredScopes || []), new Set(c.avoidedScopes || [])) : null;
+        const offered: Opportunity | null = prof && !leapTo && !privateScene ? selectOpportunity(integ, index, jumpTo ?? clock, busy, new Set(c.preferredScopes || []), new Set(c.avoidedScopes || []), this.settings.quietDayJobs) : null;
         // what the player's own position binds them to reaches them in this reply, busy or not
         const required: Opportunity[] = prof && !leapTo && !privateScene ? dueRequired(integ, index, clock, jumpTo, new Set(c.avoidedScopes || [])) : [];
 
@@ -5124,6 +5131,7 @@ export class CanonEngine {
           refs: lastIsUser || op !== 'normal' ? userRefs : [],
           claims: [],
           sceneEntityIds: uniq([...(prevGmInterp?.sceneEntities || []), ...horaeSceneIds]),
+          presentIds: leapTo || jumpTo !== null ? [] : prevGmInterp?.present ?? [],
           causalSeedEntityIds: userInterp?.sceneEntities || [],
           freeText: [userEntry?.text || '', prevGm ? prevGm.text.slice(-600) : ''],
           checkpointTick: cp,
@@ -5266,6 +5274,7 @@ export class CanonEngine {
               );
               this.checkFences(fences, excludeLast);
               const filtered = filterLivingWorldOutput(raw, rIndex, pack, rIndex.state, stepTick, stepReduced, {
+                agendaCandidates: acquaintances.map(a => a.repId),
                 sideLines: c.sideLines,
                 avoidedScopes: c.avoidedScopes,
                 presentIds: lwPresentIds,
@@ -5391,6 +5400,7 @@ export class CanonEngine {
               );
               this.checkFences(fences, excludeLast);
               const filtered = filterLivingWorldOutput(raw, rIndex, pack, rIndex.state, lwTargetTick, baseLwReduced, {
+                agendaCandidates: acquaintances.map(a => a.repId),
                 sideLines: c.sideLines,
                 avoidedScopes: c.avoidedScopes,
                 presentIds: lwPresentIds,
@@ -5521,6 +5531,7 @@ export class CanonEngine {
               );
               this.checkFences(fences, excludeLast);
               const filtered = filterLivingWorldOutput(raw, rIndex, pack, rIndex.state, lwTargetTick, midLwReduced, {
+                agendaCandidates: uncachedTargets.map(x => x.target.repId),
                 sideLines: c.sideLines,
                 avoidedScopes: c.avoidedScopes,
                 presentIds: lwPresentIds,
@@ -7451,7 +7462,7 @@ export class CanonEngine {
     // not made, not past, its event not settled, not refused since) and asks only for the other matters.
     const underWay = underWayEvents(index.state);
     const pref = new Set(c.preferredScopes || []);
-    const kept = force ? (c.integrationCache?.opportunities || []).filter((o) => (aboutUnderWay(o, index, underWay) || pref.has(`${o.scopeKind}:${o.scopeRef}`))
+    const kept = force ? (c.integrationCache?.opportunities || []).filter((o) => (!o.sideJob || quiet) && (aboutUnderWay(o, index, underWay) || pref.has(`${o.scopeKind}:${o.scopeRef}`))
       && !index.state.contacts.some((x) => x.opportunityId === o.id) && !(o.latest !== null && o.latest < tick)
       && !(o.targetEventId && index.state.dispositions.has(o.targetEventId)) && !eng.blockedBy({ eventId: o.targetEventId, scopeKind: o.scopeKind, scopeRef: o.scopeRef, actors: o.actors }, tick)) : [];
     const keptScopes = new Set(kept.map((o) => `${o.scopeKind}:${o.scopeRef}`));
@@ -7479,7 +7490,8 @@ export class CanonEngine {
       ...(c.avoidedScopes?.length ? { avoided: c.avoidedScopes } : {}),
       ...(grudgesNow(index.state).length ? { grudges: grudgesForReview(index) } : {}),
       ...(schSummary ? { schedules: schSummary } : {}),
-      ...(quiet ? { quiet_day: true, ...(recentJobs.length ? { recent_jobs: recentJobs } : {}) } : {}),
+      ...(quiet ? { quiet_day: true } : {}),
+      ...(recentJobs.length ? { recent_jobs: recentJobs } : {}),
       ...(kept.length ? { already_kept: kept.map((o) => ({ scope: `${o.scopeKind}:${o.scopeRef}`, about: o.scopeLabel, contact: o.contact })) } : {}),
       registry: this.registry(index, `${userEntry?.text || ''} ${candidates.map((x) => x.event.title).join(' ')}`, [...withIds, ...playedProfile(index, profile).relationships.map((r) => r.entityId).filter(Boolean) as Id[], ...playLinks(index, profile, 16), ...grudgesNow(index.state).map((g) => g.holder), ...schActors], { notes: true }),
     }, { signal, operationId, log: (l) => this.debugLog('task', l), maxTokens: 8000 }), this.settings.taskTimeoutMs * 4, signal);
@@ -10242,6 +10254,10 @@ export class CanonEngine {
       active_acquaintances: acquaintances.map((a) => ({
         rep_id: a.repId,
         name: a.name,
+        recent_actions: index.occurrencesForEntity(a.repId).map(id => index.state.occurrences.get(id))
+          .filter(o => o && o.actors.includes(a.repId) && o.time.lo <= targetTick && !o.anonymous && !o.unverified
+            && o.visibility.mode === 'public' && (o.origin === 'player' || o.origin === 'gm'))
+          .sort((a,b) => b!.seq - a!.seq).slice(0, 2).map(o => o!.title.slice(0, 80)),
         other_identities: a.otherIdentities,
         relation: a.relation,
         absent_hours: a.absentMinutes != null ? Math.round((a.absentMinutes / 60) * 10) / 10 : null,
@@ -10795,6 +10811,7 @@ export class CanonEngine {
           return { ok: false, reason: 'stale' };
         }
         const filtered = filterLivingWorldOutput(raw, index, pack, index.state, targetTick, existingReduced, {
+          agendaCandidates: acquaintances.map(a => a.repId),
           sideLines: c.sideLines,
           avoidedScopes: c.avoidedScopes,
           presentIds,
@@ -11337,7 +11354,7 @@ export class CanonEngine {
         };
       }),
       unanswered: unanswered(s, s.clock.lo).map((k) => k.recordId),
-      suggestions: spoilers || this.settings.debug ? liveSuggestions(c.integrationCache || null, idx, s.clock.lo, new Set(c.preferredScopes || [])).map((o) => ({ id: o.id, scope: `${o.scopeKind}:${o.scopeRef}`, current: o.current, preferred: (c.preferredScopes || []).includes(`${o.scopeKind}:${o.scopeRef}`), avoided: (c.avoidedScopes || []).includes(`${o.scopeKind}:${o.scopeRef}`), about: o.scopeLabel, kind: o.kind, by: opportunityBy(idx, o), contact: o.contact, direct: o.directImpact, sideJob: !!o.sideJob })) : null,
+      suggestions: spoilers || this.settings.debug ? liveSuggestions(c.integrationCache || null, idx, s.clock.lo, new Set(c.preferredScopes || []), this.settings.quietDayJobs).map((o) => ({ id: o.id, scope: `${o.scopeKind}:${o.scopeRef}`, current: o.current, preferred: (c.preferredScopes || []).includes(`${o.scopeKind}:${o.scopeRef}`), avoided: (c.avoidedScopes || []).includes(`${o.scopeKind}:${o.scopeRef}`), about: o.scopeLabel, kind: o.kind, by: opportunityBy(idx, o), contact: o.contact, direct: o.directImpact, sideJob: !!o.sideJob })) : null,
       dropped: this.settings.debug ? c.integrationCache?.dropped || [] : null,
     };
   }

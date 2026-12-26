@@ -8,7 +8,7 @@ import { NAMED_KINDS, bindingFrom, describes } from '../domain/names';
 import type { LoadedPack } from '../domain/pack';
 import { claimComparable, claimMatches, valuesEqual, coerceClaimValue } from '../domain/pack';
 import { cleanForms, cleanViews } from '../domain/address';
-import { HOLDER, factAt } from '../domain/reducer';
+import { HOLDER, factAt, matchDuty } from '../domain/reducer';
 /** A holder recorded longer ago than this (story minutes) yields to what a reply takes for granted. */
 const STALE_HOLDER_MINUTES = 1440;
 import { applyChange, deltaMeets, deltaText, outcomeDelta, withPackEnd } from '../domain/delta';
@@ -76,6 +76,7 @@ export interface EvalOutput extends CombatEvalOut, HostilityEvalOut {
   }[];
   /** M28.13i: Lightweight time-bounded scheduled duties / watches / appointments established or ended in this reply. */
   schedules?: {
+    schedule_id?: string | null;
     action: 'set' | 'end';
     actors: string[];
     task: string;
@@ -262,6 +263,34 @@ export function namingRecord(names: readonly NameBinding[], st: StoryTime, src: 
     summary: `Names: ${one.map((n) => `「${n.words}」 = ${name(n.id)}`).join('; ').slice(0, 300)}`, evidenceKind: 'direct', names: one };
 }
 
+// Only expand aliases issued for this request, never guess a long id from a near match.
+// Free text, quotes, secrets, and new-entity ref strings are not globally rewritten.
+export function castReferences(index: WorldIndex, seeds: Iterable<Id>) {
+  const refs = new Map<string, Id>();
+  for (const id of new Set(seeds)) {
+    if (!/^person_[0-9a-f]{24}$/i.test(id) || index.entityKind(id) !== 'person') continue;
+    const ref = '@p' + id.slice(7, 15);
+    if (refs.has(ref) || index.entityExists(ref)) refs.set(ref, '');
+    else refs.set(ref, id);
+  }
+  return [...refs].filter(([, id]) => id).slice(0, 32).map(([ref, id]) => ({ ref, id, name: index.entityName(id) }));
+}
+
+export function expandCastReferences(ev: EvalOutput, refs: ReturnType<typeof castReferences>) {
+  if (!refs.length) return;
+  const ids = new Map(refs.map(r => [r.ref, r.id]));
+  for (const entity of ev.new_entities || []) ids.delete(entity.ref);
+  const expand = (x: string) => ids.get(x.trim()) ?? x;
+  for (const list of [ev.present, ev.scene_entities]) {
+    if (list) list.forEach((x, i) => { list[i] = expand(x); });
+  }
+  for (const o of ev.occurrences) {
+    o.actors = o.actors.map(expand);
+    if (o.affected) o.affected = o.affected.map(expand);
+    if (o.knowers) o.knowers = o.knowers.map(expand);
+  }
+}
+
 export function runGate(g: GateInput): GateResult {
   const { pack, index, text, evaluation: ev } = g;
   const violations: string[] = [];
@@ -340,6 +369,22 @@ export function runGate(g: GateInput): GateResult {
     if (refToId.has(x)) return refToId.get(x)!;
     if (runtimeEntities.some((r) => r.id === x)) return x;
     return index.whoOne(x, { text, extra: names, readIds: true, at });
+  };
+  const missed = new Map<string, Set<string>>();
+  const refs = (values: string[] | undefined, field: string, accept?: (id: Id) => boolean): Id[] => {
+    const found: Id[] = [];
+    for (const raw of values || []) {
+      const ref = String(raw || '').trim();
+      if (!ref) continue;
+      const id = resolveId(ref);
+      if (id && (!accept || accept(id))) found.push(id);
+      else {
+        const fields = missed.get(ref) || new Set<string>();
+        fields.add(field);
+        missed.set(ref, fields);
+      }
+    }
+    return uniq(found);
   };
   const entityKnown = (id: Id) => index.entityExists(id) || runtimeEntities.some((r) => r.id === id);
 
@@ -503,8 +548,8 @@ export function runGate(g: GateInput): GateResult {
       transitionsByRef.delete(o.ref);
       continue;
     }
-    const actors = uniq(o.actors.map(resolveId).filter(Boolean) as Id[]);
-    const affected = uniq((o.affected || []).map(resolveId).filter(Boolean) as Id[]);
+    const actors = refs(o.actors, '事件参与者');
+    const affected = refs(o.affected, '受影响者');
     const locations = uniq((o.locations || []).map(resolveId).filter(Boolean) as Id[]);
     const causes = (o.causes || []).filter((c) => index.state.occurrences.has(c) || occByRef.has(c));
     const channel = cleanChannel(o.channel);
@@ -539,16 +584,16 @@ export function runGate(g: GateInput): GateResult {
     const origin: Occurrence['origin'] = o.origin === 'player' ? 'player' : o.origin === 'intervention' ? 'intervention' : 'gm';
     let visMode: Occurrence['visibility']['mode'] = o.visibility === 'secret' || o.visibility === 'restricted' || o.visibility === 'public' ? o.visibility : 'public';
     if ((channel === 'direct_message' || channel === 'group_channel') && visMode === 'public') visMode = 'restricted';
-    let knowerIds = uniq((o.knowers || []).map(resolveId).filter(Boolean) as Id[]);
+    let knowerIds = refs(o.knowers, '知情者');
     if (visMode === 'restricted') {
-      if (!knowerIds.length) {
+      if (!knowerIds.length && !o.knowers?.length) {
         knowerIds = anonymous
           ? uniq([...affected.filter(isPerson), ...(g.playerId && (origin === 'player' || actors.includes(g.playerId) || affected.includes(g.playerId)) ? [g.playerId] : [])])
           : uniq([...actors.filter(isPerson), ...affected.filter(isPerson), ...(g.playerId && origin === 'player' ? [g.playerId] : [])]);
       } else if (channel === 'direct_message' && g.playerId && (origin === 'player' || actors.includes(g.playerId) || affected.includes(g.playerId)) && !knowerIds.includes(g.playerId)) {
         knowerIds = uniq([...knowerIds, g.playerId]);
       }
-    } else if (visMode === 'secret' && !knowerIds.length) {
+    } else if (visMode === 'secret' && !knowerIds.length && !o.knowers?.length) {
       knowerIds = uniq([...actors.filter(isPerson), ...(g.playerId && origin === 'player' ? [g.playerId] : [])]);
     }
     const occ: Occurrence = {
@@ -1201,11 +1246,7 @@ export function runGate(g: GateInput): GateResult {
       warnings.push(`schedule "${task || String(sc.quote || '').slice(0, 40)}" ignored: evidence not found in text`);
       continue;
     }
-    const actors = uniq(
-      (sc.actors || [])
-        .map((x) => resolveId(String(x || '').trim()))
-        .filter((x): x is Id => !!x && entityKnown(x)),
-    );
+    const actors = refs(sc.actors, '安排涉及的人物', entityKnown);
     if (!actors.length) {
       warnings.push(`schedule "${task || String(sc.quote || '').slice(0, 40)}" ignored: no resolved actor`);
       continue;
@@ -1228,8 +1269,18 @@ export function runGate(g: GateInput): GateResult {
       ends = null;
     }
     const after = typeof sc.after === 'string' && sc.after.trim() ? sc.after.trim().slice(0, 160) : null;
+    let scheduleId: string | undefined;
+    if (sc.action === 'end') {
+      const match = matchDuty(index.state.schedules, actors, task, place, sceneEnd.lo, sc.schedule_id?.trim() || undefined);
+      if (!match) {
+        warnings.push('未能确定要结束哪项安排，已保留原安排。请核对人物和任务名称「' + (task || '未命名安排') + '」');
+        continue;
+      }
+      scheduleId = match.scheduleId;
+    }
     validSchedules.push({
       action: sc.action,
+      ...(scheduleId ? { scheduleId } : {}),
       actors,
       task,
       ...(place !== null ? { place } : {}),
@@ -1267,10 +1318,10 @@ export function runGate(g: GateInput): GateResult {
       (windowClosing || g.chanceBlocking !== false ? violations : warnings).push(`The world must reach the player character in this reply about "${o.scopeLabel}" (${o.requiredBasis || o.motivation}), but the reply does not show it: ${opportunityBy(index, o).join(', ')} reach them — ${o.contact} Wherever they are and whatever they are doing: after what the player does in this reply, or interrupting it when the matter begins first. Leave their answer to the player.`);
     }
   }
-  const sceneEntities = uniq((ev.scene_entities || []).map(resolveId).filter(Boolean) as Id[]);
+  const sceneEntities = refs(ev.scene_entities, '场景');
   const entityLabel = (id: Id) => (index.entityExists(id) ? index.entityName(id) : runtimeEntities.find((r) => r.id === id)?.name || id);
   const isPersonId = (x: Id) => (index.entityExists(x) ? index.entityKind(x) === 'person' : runtimeEntities.some((r) => r.id === x && r.kind === 'person'));
-  const rawPresent = uniq((ev.present || []).map((x) => resolveId(String(x || '').trim())).filter((x): x is Id => !!x && isPersonId(x)));
+  const rawPresent = refs(ev.present, '在场人物', isPersonId);
   // Strip remote-only entities from reply-end physical `present` (only appearing in remote channel occurrences in this reply).
   const nonBackstoryOccs = acceptedOccs.filter(({ raw, occ }) => !raw.backstory && !occ.undated);
   const inPersonActors = new Set<Id>(nonBackstoryOccs.filter(({ occ }) => !occ.unverified && (!occ.channel || occ.channel === 'in_person')).flatMap(({ occ }) => occ.actors));
@@ -1306,7 +1357,7 @@ export function runGate(g: GateInput): GateResult {
     for (const item of ev.indirect_present || []) {
       const mode = item?.mode;
       if (mode !== 'comms' && mode !== 'shadow' && mode !== 'nearby') continue;
-      const rid = resolveId(String(item.id || '').trim());
+      const [rid] = refs([item.id], '间接在场', isPersonId);
       if (rid) addIndirect(rid, mode);
     }
     for (const rid of strippedRemoteIds) {
@@ -1611,6 +1662,9 @@ export function runGate(g: GateInput): GateResult {
     });
   }
   const held = uniq(violations);
+  // Put these before verbose review diagnostics (only the first 20 are retained).
+  if (missed.size) warnings.unshift(...[...missed].slice(0, 8).map(([ref, fields]) =>
+    '未能确认人物或条目「' + ref.slice(0, 64) + '」，已略过该引用，请核对' + [...fields].join('、')));
   return { violations: g.accept ? [] : held, ...(g.accept ? { waived: [...held, ...coverageGaps.map((x) => `Coverage gap: ${x}`)] } : {}), warnings, records, stateClaims: g.accept ? [] : stateClaims, playerActions, sceneEnd, flashback, sceneEntities, present, indirectPresent, places, sceneFrame: sceneFrame && sceneFrame !== frameNow ? sceneFrame : null, enactedSteps, hardFulfilled, coverage, coverageGaps: g.accept ? [] : coverageGaps, runtimeEntities };
 }
 

@@ -7,15 +7,15 @@ import { ENGINE_RELEASE } from '../../src/core/runtime/types';
 const read = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8');
 
 describe('2.x release metadata, docs, attribution, hygiene, and CI', () => {
-  it('keeps package.json, package-lock.json, manifest.json, and ENGINE_RELEASE aligned at 2.2.0', () => {
+  it('keeps package.json, package-lock.json, manifest.json, and ENGINE_RELEASE aligned', () => {
     const pkg = JSON.parse(read('package.json'));
     const lock = JSON.parse(read('package-lock.json'));
     const manifest = JSON.parse(read('manifest.json'));
-    expect(pkg.version).toBe('2.2.0');
-    expect(lock.version).toBe('2.2.0');
-    expect(lock.packages?.['']?.version).toBe('2.2.0');
-    expect(manifest.version).toBe('2.2.0');
-    expect(ENGINE_RELEASE).toBe('2.2.0');
+    expect(pkg.version).toBe(ENGINE_RELEASE);
+    expect(lock.version).toBe(ENGINE_RELEASE);
+    expect(lock.packages?.['']?.version).toBe(ENGINE_RELEASE);
+    expect(manifest.version).toBe(ENGINE_RELEASE);
+    expect(ENGINE_RELEASE).toBe('2.2.1');
   });
 
   it('preserves TaihouKai attribution without falsely stating the upstream stopped maintenance', () => {

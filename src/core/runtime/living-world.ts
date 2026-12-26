@@ -417,6 +417,8 @@ export interface LivingWorldAcquaintance {
 }
 
 export interface FilterLivingWorldOpts {
+  /** Same representative ids that the model received for this batch. */
+  agendaCandidates?: readonly Id[];
   sideLines?: readonly SideLine[];
   avoidedScopes?: readonly string[];
   presentIds?: readonly Id[];
@@ -1614,6 +1616,30 @@ function buildHardGuard(pack: LoadedPack, state: WorldState, policy: HardAnchorP
 // -------------------------------------------------------------------------------------------------
 // 6-Gate Deterministic Post-LLM Filter (`filterLivingWorldOutput`)
 
+// Only apply this guard to a stated duty toward a known organization.
+// Mere visits, encounters or mentions are not evidence of membership.
+export function unsupportedDuty(index: WorldIndex, actor: Id, goal: string, tick: number): boolean {
+  if (!/(?:照看|负责|统筹|安排|指挥|带领|管理|轮值|值班|排班|oversee|manage|lead the|on duty)/i.test(goal)) return false;
+  const groups = index.scanEntities(goal).filter(m => m.phrase.length >= 3 && index.entityKind(m.id) === 'organization');
+  if (!groups.length) return false;
+  const orgs = new Set(orgsOf(index, actor, tick));
+  const role = normalizeName(index.entityNote(actor));
+  for (const group of groups) {
+    const name = normalizeName(group.phrase);
+    if (orgs.has(group.id) || role.includes(name)) continue;
+    const assigned = index.state.schedules.some(s => s.actors.includes(actor) && s.status === 'active'
+      && s.starts <= tick && (s.ends === null || tick < s.ends) && normalizeName(s.task).includes(name));
+    if (assigned) continue;
+    const supported = index.occurrencesForEntity(actor).some(id => {
+      const o = index.state.occurrences.get(id);
+      return o && o.actors.includes(actor) && !o.unverified && !o.anonymous && o.time.lo <= tick
+        && ([...o.actors, ...o.affected].includes(group.id) || normalizeName(o.title + o.account).includes(name));
+    });
+    if (!supported) return true;
+  }
+  return false;
+}
+
 export function filterLivingWorldOutput(
   raw: RawLivingWorldOutput,
   index: WorldIndex,
@@ -2190,6 +2216,7 @@ export function filterLivingWorldOutput(
 
   // ---- Track 2: Personal Agendas ----
   const seenClusters = new Set<string>();
+  const candidates = opts.agendaCandidates && new Set(opts.agendaCandidates.map(id => mapEntityId(index, id)));
   const agendaCap = opts.mode === 'catchup' ? DORMANT_CATCHUP_MAX : AGENDA_ACTIVE_MAX;
   let emittedAgendas = 0;
 
@@ -2235,6 +2262,14 @@ export function filterLivingWorldOutput(
     let publicSummary: string | null = publicSummaryClean || null;
     const privatePlan = sanitizeText(ra.private_plan, 160);
 
+    if (candidates && !candidates.has(entityId)) {
+      dropped.push(`agenda:${entityId}:not_in_request`);
+      continue;
+    }
+    if (unsupportedDuty(index, entityId, goal, targetTick)) {
+      dropped.push(`agenda:${entityId}:unsupported_duty`);
+      continue;
+    }
     if (!goal || !progress || !nextMove || !expectedBeat) {
       dropped.push(`agenda:${entityId}:invalid_fields`);
       continue;
@@ -2496,6 +2531,7 @@ export function projectLivingWorldView(
   const agendas: LivingWorldAgendaView[] = [];
   for (const a of reduced.agendas) {
     if (!opts.spoilers && a.fogVeiled && !a.discoveredByPlayer) continue;
+    if (!opts.spoilers && unsupportedDuty(index, a.entityId, a.goal, index.state.clock.lo)) continue;
     const entityName = index.entityExists(a.entityId) ? index.entityName(a.entityId) : a.entityId;
     const safePublicSummary = a.publicSummary && !leaksSecretIdentity(a.publicSummary, index, null)
       ? a.publicSummary
@@ -2675,6 +2711,7 @@ export function selectSceneAgendasForContext(
     if (!inSceneId && !mentionedId) continue;
     if (playerMindSet.has(mapEntityId(index, a.entityId))) continue;
     if (entityUnavailableReason(index, index.state, a.entityId, tick)) continue;
+    if (unsupportedDuty(index, a.entityId, a.goal, tick)) continue;
     if (isTopicBlocked(a.goal, `${a.progress} ${a.nextMove} ${a.expectedBeat} ${a.publicSummary || ''} ${a.privatePlan}`, [a.entityId], [])) {
       continue;
     }
@@ -2867,7 +2904,8 @@ function collectKnownAcquaintances(
   const out: AcquaintanceCandidate[] = [];
   for (const [ck, info] of candidatesByCluster) {
     const repId = [...info.repScores.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || info.members[0];
-    const prevAgenda = prevAgendaByCluster.get(ck) || null;
+    const prev = prevAgendaByCluster.get(ck);
+    const prevAgenda = prev && !unsupportedDuty(index, repId, prev.goal, tick) ? prev : null;
     const occSeen = lastSeenByCluster.get(ck);
     let lastSeenTick: number | null = occSeen ?? null;
     if (prevAgenda && (lastSeenTick === null || prevAgenda.lastTick > lastSeenTick)) {

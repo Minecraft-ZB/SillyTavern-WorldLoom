@@ -7,6 +7,7 @@
 // - Pure domain layer: imports only domain/*, ../combat/state, and ../hostility/state.
 // - Never reads `.aspects` directly; reads aspects exclusively via aspectWritten + versionNow/holdsNow.
 // - Zero side effects, zero mutation of pack or state.
+import { clothingValue, sceneSuperseded } from './scene-state';
 import type {
   CombatSource,
   FactDelta,
@@ -693,12 +694,13 @@ function factAtSlice(
     if (transitionOverAt(ctx, t)) continue;
     cur = t;
   }
-  if (!cur || cur.op === 'unset') {
+  const value = clothingValue(predicate, cur?.value);
+  if (!cur || cur.op === 'unset' || value === undefined || sceneSuperseded(ctx.state, entity, predicate, cur.value, cur, reducerCp, id => recordAllowed(ctx, id))) {
     return { known: false, supportRecordId: cur?.recordId, uncertain };
   }
   return {
     known: true,
-    value: cur.value,
+    value,
     validFrom: cur.tick,
     ...(cur.end !== undefined ? { endsAt: cur.end } : {}),
     supportRecordId: cur.recordId,
@@ -782,6 +784,7 @@ function combatStatusesAt(ctx: SliceContext, entityId: Id): StatusNow[] {
 
   const out: StatusNow[] = [];
   for (const s of by.values()) {
+    if (sceneSuperseded(ctx.state, entityId, 'combat', s.text, s, { tick: ctx.tick, seq: ctx.seq }, id => recordAllowed(ctx, id))) continue;
     const u = s.until;
     if (u && u !== 'lasting' && 'minutes' in u) {
       const end = s.tick + Math.max(1, Math.round(u.minutes));

@@ -536,6 +536,8 @@ export interface LedgerRecord {
 
 /** Lightweight scheduled duty / watch / appointment recorded in the replayable ledger. */
 export interface ScheduledDutyEntry {
+  /** An explicit end can only close this existing duty. Older records use descriptive matching. */
+  scheduleId?: string;
   action: 'set' | 'end';
   actors: Id[];
   task: string;

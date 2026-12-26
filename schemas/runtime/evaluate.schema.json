@@ -1318,6 +1318,10 @@
               "end"
             ]
           },
+          "schedule_id": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
           "actors": {
             "type": "array",
             "minItems": 1,

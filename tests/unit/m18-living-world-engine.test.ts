@@ -685,6 +685,15 @@ describe('M18 Wave 2 — Dormant Lazy Catch-Up, 0-Cost UI Actions, GM/Review/Min
     await engine.bind(text, { startTick: tick(1, 8, 0), mode: 'new' });
     await engine.reconcile('init');
 
+    // This fixture exercises a real acquaintance. A pack entry alone must
+    // not authorize an arbitrary offscreen agenda.
+    model.on('profile', null, {
+      player: { name: 'Traveler', aliases: [], summary: 'cartographer', public_identity: 'Traveler' },
+      affiliations: [], places: [], resources: [], goals: [], knowers: [], uncertain: [],
+      relationships: [{ existing_id: 'schemer', name: '顾慎', relation: 'old friend', basis: 'persona_stated' }],
+    });
+    await engine.updateIdentity();
+
     model.on('living_world', null, () =>
       sampleTickOutput({
         pulseId: 'pulse_dock_pub',
@@ -701,6 +710,7 @@ describe('M18 Wave 2 — Dormant Lazy Catch-Up, 0-Cost UI Actions, GM/Review/Min
 
     // Seed living world state via manual evolve, then follow the public pulse
     expect((await engine.evolveLivingWorld()).ok).toBe(true);
+    expect(model.tasks('living_world').at(-1)!.input.active_acquaintances).toContainEqual(expect.objectContaining({ rep_id: 'schemer' }));
     await engine.toggleWatchPulse('pulse_dock_pub');
 
     // Blind nextDock(false): shows readable followed public beat AND strictly hides silent plot!

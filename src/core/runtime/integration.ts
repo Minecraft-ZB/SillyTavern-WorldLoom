@@ -454,12 +454,21 @@ export const LATELY_DAYS = 30;
  *  without them is not (live: ITEM's year-old kidnapping of a member, given as a new member's history, came back as
  *  "she has been missing since this morning"); that is `lately`. */
 export function playerHistory(index: WorldIndex, profile: PlayerProfile, tick: number, withIds: Id[] = [], limit = 30): { id: string; time: string; title: string; account: string; actors: string[] }[] {
-  const occs = index.occurrencesForEntity(profile.playerId).map((id) => index.state.occurrences.get(id)!).filter(Boolean).sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq);
-  // the ones with the given people are always kept; the rest are the most recent
+  const cap = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+  if (!cap) return [];
   const withSet = new Set(withIds);
-  const keyed = occs.filter((o) => [...o.actors, ...o.affected].some((x) => withSet.has(x)));
-  const rest = occs.filter((o) => !keyed.includes(o)).slice(-Math.max(0, limit - keyed.length));
-  return [...keyed, ...rest].sort((a, b) => a.time.lo - b.time.lo).map((o) => ({ id: o.occurrenceId, time: when(o.time.lo, tick), title: o.title, account: o.account.length > 240 ? o.account.slice(0, 237) + '…' : o.account, actors: o.actors.map((a) => index.entityName(a)) }));
+  const occs = [...new Set(index.occurrencesForEntity(profile.playerId))]
+    .map(id => index.state.occurrences.get(id)!).filter(Boolean)
+    .sort((a, b) => b.time.lo - a.time.lo || b.seq - a.seq);
+  // Give relevant events first choice of a fixed budget, not an exemption from it.
+  const keyed: typeof occs = [], rest: typeof occs = [];
+  for (const o of occs) {
+    if (o.actors.some(id => withSet.has(id)) || o.affected.some(id => withSet.has(id))) keyed.push(o);
+    else if (rest.length < cap) rest.push(o);
+    if (keyed.length === cap) break;
+  }
+  rest.length = Math.min(rest.length, cap - keyed.length);
+  return [...keyed, ...rest].sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq).map((o) => ({ id: o.occurrenceId, time: when(o.time.lo, tick), title: o.title, account: o.account.length > 240 ? o.account.slice(0, 237) + '…' : o.account, actors: o.actors.map((a) => index.entityName(a)) }));
 }
 
 /** What the player's organizations and places went through lately without the player (the last LATELY_DAYS, the
@@ -1330,13 +1339,22 @@ export function unanswered(state: WorldState, tick: number): ContactEntry[] {
 /** The player character's entity (buildProfile names it rt.player.…). */
 export const isPlayerId = (id: Id) => id.startsWith(PLAYER_PREFIX);
 
-/** The decision in force on the matter of a contact: one on any contact about the same thing, or a later one on the
- *  thing itself (the newest). */
+// Side jobs share broad labels (e.g. daily life in a faction). Accepting a
+// second request does not accept, complete or renew the first request.
+function answersContact(state: WorldState, c: ContactEntry, e: EngagementEntry): boolean {
+  if (e.scopeKind !== 'contact') {
+    return e.seq > c.seq && (c.sideJob
+      ? e.topicKey === 'topic:job:' + topicSlug(c.job || c.quote)
+      : e.scopeKind === c.scopeKind && e.scopeRef === c.scopeRef);
+  }
+  if (e.scopeRef === c.recordId) return true;
+  if (c.sideJob) return false;
+  const other = state.contacts.find(x => x.recordId === e.scopeRef);
+  return !!other && !other.sideJob && other.scopeKind === c.scopeKind && other.scopeRef === c.scopeRef;
+}
+
 export function contactDecision(state: WorldState, c: ContactEntry): EngagementEntry | null {
-  const k = scopeKey(c.scopeKind, c.scopeRef);
-  // answering any contact about the same thing answers it (live: calling back after a message, then told where to come)
-  const sameThing = (id: string) => { const x = state.contacts.find((y) => y.recordId === id); return !!x && scopeKey(x.scopeKind, x.scopeRef) === k; };
-  const ds = state.engagements.filter((e) => e.stance !== 'limited' && (e.scopeKind === 'contact' ? sameThing(e.scopeRef) : e.seq > c.seq && scopeKey(e.scopeKind, e.scopeRef) === k));
+  const ds = state.engagements.filter(e => e.stance !== 'limited' && answersContact(state, c, e));
   return ds.length ? ds.reduce((a, b) => (b.seq > a.seq ? b : a)) : null;
 }
 
@@ -1441,11 +1459,47 @@ export interface IntegrateOut {
  *  23:50 for the remaining ten minutes is no job). */
 export const JOB_FROM = 6 * 60, JOB_UNTIL = 18 * 60, JOB_DONE_BY = 20 * 60;
 
+// Count delivered errands in story time, never drafts or discarded alternatives.
+function jobDelivered(st: WorldState, tick: number): boolean {
+  const start = Math.floor(tick / 1440) * 1440;
+  return st.contacts.some(c => c.sideJob && c.tick >= start && c.tick <= tick);
+}
+
+// Exact job ids catch verbatim repeats. For reworded requests require the
+// same owner, scope and concrete work, and allow newly evidenced follow-ups.
+function jobHistory(st: WorldState, o: Pick<Opportunity, 'actors' | 'contact' | 'scopeKind' | 'scopeRef' | 'basisRefs'>, tick: number): { blocked: boolean; renewedBy?: Id } {
+  const tokens = topicTokens(o.contact);
+  let renewedBy: Id | undefined;
+  for (const c of st.contacts) {
+    if (!c.sideJob || c.tick > tick || c.scopeKind !== o.scopeKind || c.scopeRef !== o.scopeRef
+      || !o.actors.some(a => c.actors.includes(a))) continue;
+    const done = contactDecision(st, c);
+    if (done?.stance !== 'done' || done.tick > tick) continue;
+    const old = topicTokens(c.job || c.quote);
+    const common = tokenOverlapCount(old, tokens);
+    if (foldNormCompact(o.contact) !== foldNormCompact(c.job || c.quote)
+      && (common < 3 || common * 2 < (old.size + tokens.size) * 0.75)) continue;
+    const fresh = o.basisRefs.find(id => {
+      const event = st.occurrences.get(id);
+      return event && event.seq > done.seq && event.time.lo <= tick && !event.unverified
+        && event.actors.some(a => c.actors.includes(a) && o.actors.includes(a))
+        && tokenOverlapCount(tokens, topicTokens(event.title + ' ' + event.account)) >= 2;
+    });
+    if (!fresh) return { blocked: true };
+    renewedBy = fresh;
+  }
+  return { blocked: false, renewedBy };
+}
+
+function jobAllowed(o: Opportunity, st: WorldState, tick: number, enabled: boolean): boolean {
+  return !o.sideJob || (enabled && !jobDelivered(st, tick) && !jobHistory(st, o, tick).blocked);
+}
+
 /** A free day, strictly: no canon event touches the story day at all (none under way, none whose window overlaps
  *  any part of 00:00–23:59, whether it starts, ends or runs through it), and it is between JOB_FROM and JOB_UNTIL. */
 export function quietDay(index: WorldIndex, tick: number): boolean {
   const st = index.state;
-  if (underWayEvents(st).size) return false;
+  if (jobDelivered(st, tick) || underWayEvents(st).size) return false;
   const dayStart = Math.floor(tick / 1440) * 1440, dayEnd = dayStart + 1439;
   if (tick - dayStart < JOB_FROM || tick - dayStart >= JOB_UNTIL) return false;
   // any canon event of the day counts, also one already over or settled (live: a game started at 17:00 on a day
@@ -1457,9 +1511,8 @@ export function quietDay(index: WorldIndex, tick: number): boolean {
  *  declined). It is over: not unanswered, not followed up, not offered again. */
 export function jobLapsed(state: WorldState, c: ContactEntry, tick: number): boolean {
   if (!c.sideJob || c.expires == null || tick < c.expires) return false;
-  const k = scopeKey(c.scopeKind, c.scopeRef);
-  const sameThing = (id: string) => { const x = state.contacts.find((y) => y.recordId === id); return !!x && scopeKey(x.scopeKind, x.scopeRef) === k; };
-  const took = state.engagements.some((e) => ['accepted', 'joined', 'limited', 'done'].includes(e.stance) && e.tick < c.expires! && (e.scopeKind === 'contact' ? sameThing(e.scopeRef) : e.seq > c.seq && scopeKey(e.scopeKind, e.scopeRef) === k));
+  const took = state.engagements.some(e => ['accepted', 'joined', 'limited', 'done'].includes(e.stance)
+    && e.tick < c.expires! && answersContact(state, c, e));
   return !took;
 }
 
@@ -1474,8 +1527,13 @@ export function checkOpportunities(out: IntegrateOut, index: WorldIndex, profile
   const valid: Opportunity[] = [];
   const dropped: { id: string; reason: string }[] = [];
   const pending = unanswered(st, tick);
+  const allowJob = quiet && !jobDelivered(st, tick);
   for (const o of out.opportunities || []) {
     const ref = o.ref || '?';
+    if (o.side_job && (!allowJob || o.target_event_id)) {
+      dropped.push({ id: ref, reason: 'optional job not allowed in this turn' });
+      continue;
+    }
     const named = uniq((o.actors || []).map((a) => index.whoOne(a)).filter(Boolean) as Id[]).filter((a) => a !== profile.playerId);
     // nobody dead acts (checked against the facts, not left to the model)
     const actors = named.filter((a) => { const f = factAt(st, a, 'alive', { tick }); return !(f.known && f.value === false); });
@@ -1520,6 +1578,11 @@ export function checkOpportunities(out: IntegrateOut, index: WorldIndex, profile
     };
     if (!targetEventId && basisRefs.length && basisRefs.every(old)) { dropped.push({ id: ref, reason: 'it rests only on history long over that the player had no part in' }); continue; }
     const isJob = quiet && !!o.side_job && !targetEventId;
+    const priorJob = isJob && jobHistory(st, { actors, contact: o.contact || '', scopeKind, scopeRef, basisRefs }, tick);
+    if (priorJob && priorJob.blocked) {
+      dropped.push({ id: ref, reason: 'completed job without new evidence' });
+      continue;
+    }
     const blocked = eng.blockedBy({ eventId: targetEventId, scopeKind, scopeRef, scopeLabel: label, actors, sideJob: isJob, job: o.contact }, tick);
     if (blocked) {
       // only harm that already has an actual cause in history gets past a refusal
@@ -1529,13 +1592,14 @@ export function checkOpportunities(out: IntegrateOut, index: WorldIndex, profile
     // a small job is its own piece of work: what is asked is part of its identity (otherwise every later request from
     // the same people would count as already made)
     if (!actors.length && !isJob) { dropped.push({ id: ref, reason: 'no known actor' }); continue; }
-    const id = 'opp_' + sha256(`${scopeKind}|${scopeRef}|${kind}|${[...actors].sort().join(',')}${isJob ? `|${o.contact || ''}` : ''}`).slice(0, 10);
-    if (st.contacts.some((x) => x.opportunityId === id)) { dropped.push({ id: ref, reason: 'already made' }); continue; }
+    const renewal = priorJob && priorJob.renewedBy ? '|' + priorJob.renewedBy : '';
+    const id = 'opp_' + sha256(`${scopeKind}|${scopeRef}|${kind}|${[...actors].sort().join(',')}${isJob ? `|${o.contact || ''}` : ''}${renewal}`).slice(0, 10);
+    if (valid.some(v => v.id === id) || st.contacts.some((x) => x.opportunityId === id)) { dropped.push({ id: ref, reason: 'already made' }); continue; }
     if (!['hostile', 'consequence'].includes(kind) && pending.some((p) => p.scopeKind === scopeKind && p.scopeRef === scopeRef)) { dropped.push({ id: ref, reason: 'an earlier contact about the same thing is unanswered' }); continue; }
     // live: all four suggestions were about the event under way, as if the player were locked into it until it ends
     if (valid.filter((v) => v.scopeKind === scopeKind && v.scopeRef === scopeRef).length >= MAX_PER_SCOPE) { dropped.push({ id: ref, reason: `more than ${MAX_PER_SCOPE} about ${label}` }); continue; }
     valid.push({
-      id, scopeKind, scopeRef, scopeLabel: label, targetEventId, kind, directImpact: direct, actors,
+      id, scopeKind, scopeRef, scopeLabel: label, targetEventId, kind, directImpact: !isJob && direct, actors,
       motivation: (o.motivation || '').slice(0, 800), knowledge: (o.knowledge || '').slice(0, 800), contact: (o.contact || '').slice(0, 800), establishes: (o.establishes || []).slice(0, 8),
       earliest, latest, priority: Math.min(3, Math.max(1, Math.round(o.priority || 2))), focus: !!c?.focus, basisRefs,
       // a side job is only for a quiet day and never about a canonical event
@@ -1594,13 +1658,14 @@ export function withRequired(valid: Opportunity[], index: WorldIndex, profile: P
  *  its time not passed, its event not settled; about the event the player is in only when it reaches them directly
  *  (or they marked it 优先) — the others are never offered while it runs. Live: the list of contacts not yet made
  *  showed the one the GM had just written, until the next analysis. */
-export function liveSuggestions(cache: IntegrationCache | null, index: WorldIndex, tick: number, preferred: Set<string> = new Set()): (Opportunity & { current: boolean })[] {
+export function liveSuggestions(cache: IntegrationCache | null, index: WorldIndex, tick: number, preferred: Set<string> = new Set(), jobsEnabled = true): (Opportunity & { current: boolean })[] {
   if (!cache) return [];
   const st = index.state;
   const since = st.contacts.filter((x) => x.tick >= cache.tick);
   const underWay = underWayEvents(st);
   const out: (Opportunity & { current: boolean })[] = [];
   for (const o of cache.opportunities) {
+    if (!jobAllowed(o, st, tick, jobsEnabled)) continue;
     if (st.contacts.some((x) => x.opportunityId === o.id) || reached(st, o, since)) continue;
     if (o.latest !== null && o.latest < tick) continue;
     if (o.targetEventId && st.dispositions.has(o.targetEventId)) continue;
@@ -1664,12 +1729,12 @@ export function aboutUnderWay(o: Pick<Opportunity, 'targetEventId' | 'scopeKind'
   return false;
 }
 
-export function selectOpportunity(cache: IntegrationCache | null, index: WorldIndex, tick: number, busy: boolean, preferred: Set<string> = new Set(), avoided: Set<string> = new Set()): Opportunity | null {
+export function selectOpportunity(cache: IntegrationCache | null, index: WorldIndex, tick: number, busy: boolean, preferred: Set<string> = new Set(), avoided: Set<string> = new Set(), jobsEnabled = true): Opportunity | null {
   if (!cache) return null;
   const eng = engagementView(index.state, index.pack);
   const pending = unanswered(index.state, tick);
   const ok = cache.opportunities.filter((o) => {
-    if (o.required) return false;
+    if (o.required || !jobAllowed(o, index.state, tick, jobsEnabled)) return false;
     // a matter the player marked 避免 is not brought to them, except harm that already has an actual cause
     if (avoided.has(`${o.scopeKind}:${o.scopeRef}`) && !(o.directImpact && (o.kind === 'hostile' || o.kind === 'consequence') && o.basisRefs.some((b) => index.state.occurrences.has(b)))) return false;
     if (o.latest !== null && o.latest < tick) return false;
@@ -1683,7 +1748,14 @@ export function selectOpportunity(cache: IntegrationCache | null, index: WorldIn
     return true;
   });
   const pref = (o: Opportunity) => Number(preferred.has(`${o.scopeKind}:${o.scopeRef}`));
-  ok.sort((a, b) => pref(b) - pref(a) || Number(b.focus) - Number(a.focus) || Number(!!b.sideJob) - Number(!!a.sideJob) || Number(b.directImpact) - Number(a.directImpact) || a.priority - b.priority || (a.earliest ?? tick) - (b.earliest ?? tick));
+  const promised = (o: Opportunity) => {
+    if (o.sideJob) return 0;
+    const decision = eng.scopes.get(scopeKey(o.scopeKind, o.scopeRef))?.current;
+    return Number(decision?.stance === 'accepted' || decision?.stance === 'joined');
+  };
+  ok.sort((a, b) => pref(b) - pref(a) || Number(b.focus) - Number(a.focus)
+    || Number(!b.sideJob && b.directImpact) - Number(!a.sideJob && a.directImpact) || promised(b) - promised(a)
+    || Number(!!b.sideJob) - Number(!!a.sideJob) || a.priority - b.priority || (a.earliest ?? tick) - (b.earliest ?? tick));
   return ok[0] || null;
 }
 

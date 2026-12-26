@@ -16256,7 +16256,7 @@ function validate92(data, { instancePath = "", parentData, parentDataProperty, r
 }
 validate92.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var evaluate = validate93;
-var schema137 = { "type": "object", "properties": { "decision": { "enum": ["retain", "repair", "conflict"] }, "scene_end": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "flashback": { "type": "boolean" }, "time_evidence": { "type": "array", "maxItems": 40, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "kind": { "enum": ["now", "elapsed", "mentioned"] }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false } }, "required": ["lo", "hi"], "additionalProperties": false }] }, "minutes": { "oneOf": [{ "type": "null" }, { "type": "number", "minimum": 0 }] } }, "required": ["quote", "kind"], "additionalProperties": false } }, "claim_checks": { "type": "array", "items": { "type": "object", "properties": { "claim_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "verdict": { "enum": ["consistent", "contradiction", "unsupported", "belief_ok", "new_detail", "not_applicable", "prior_timeline_memory"] }, "record_ids": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "note": { "type": "string" } }, "required": ["claim_id", "verdict"], "additionalProperties": false }, "maxItems": 400 }, "transitions": { "type": "array", "items": { "type": "object", "properties": { "op": { "enum": ["set", "unset", "add", "remove"] }, "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "occurrence_ref": { "type": ["string", "null"] }, "until": { "description": 'how long the new value holds: "lasting", {"minutes": n} or {"event": id} (read by code; a missing or unreadable one is asked again)' } }, "required": ["op", "entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "occurrences": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "title": { "type": "string" }, "account": { "type": "string" }, "actors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "locations": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "causes": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "quote": { "type": "string" }, "pack_event_id": { "type": ["string", "null"] }, "disposition": { "enum": ["occurred", "diverged", "ongoing", null] }, "ref_phrases": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "continues": { "type": ["string", "null"], "maxLength": 200 }, "backstory": { "type": "boolean" }, "visibility": { "oneOf": [{ "enum": ["public", "restricted", "secret"] }, { "type": "null" }] }, "knowers": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "channel": { "oneOf": [{ "enum": ["in_person", "direct_message", "group_channel", "public_media"] }, { "type": "null" }] }, "channel_note": { "type": ["string", "null"], "maxLength": 48 }, "anonymous": { "type": ["boolean", "null"] }, "unverified": { "type": ["boolean", "null"] }, "origin": { "enum": ["player", "gm", "intervention"] } }, "required": ["ref", "title", "account", "actors", "quote"], "additionalProperties": false }, "maxItems": 200 }, "state_claims": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["entity_id", "predicate", "value", "quote"], "additionalProperties": false }, "maxItems": 200 }, "player_actions": { "type": "array", "items": { "type": "object", "properties": { "quote": { "type": "string" }, "authorized_by_quote": { "type": ["string", "null"] }, "category": { "type": ["string", "null"], "enum": ["dialogue", "reactions", "actions", "trivial", "movement", "items", "skills", "combat", "decisions", "secrets", "intervention", null] } }, "required": ["quote", "authorized_by_quote"], "additionalProperties": false }, "maxItems": 200 }, "step_enactments": { "type": "array", "items": { "type": "object", "properties": { "step_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "occurrence_ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "quote": { "type": "string" } }, "required": ["step_id", "occurrence_ref", "quote"], "additionalProperties": false }, "maxItems": 200 }, "new_entities": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "name": { "type": "string" }, "kind": { "enum": ["person", "organization", "place", "object", "world", "other"] }, "description": { "type": "string" }, "quote": { "type": "string" }, "same_as": { "anyOf": [{ "type": "null" }, { "type": "string" }] } }, "required": ["ref", "name", "kind", "description", "quote"], "additionalProperties": false }, "maxItems": 200 }, "violations": { "type": "array", "items": { "type": "object", "properties": { "code": { "type": "string" }, "quote": { "type": "string" }, "detail": { "type": "string" }, "blocking": { "type": "boolean" } }, "required": ["code", "detail"], "additionalProperties": false }, "maxItems": 200 }, "hard_checks": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["fulfilled", "not_due", "missing", "contradicted"] }, "occurrence_ref": { "type": ["string", "null"] }, "quote": { "type": ["string", "null"] } }, "required": ["event_id", "status"], "additionalProperties": false }, "maxItems": 200 }, "scene_entities": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scene_frame": { "type": ["string", "null"], "maxLength": 200 }, "summary": { "type": "string" }, "contacts": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 600 }, "actors": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 }, "kind": { "enum": ["invitation", "request", "information", "probe", "hostile", "consequence", "encounter"] }, "scope_kind": { "enum": ["event", "arc", "faction", "contact", "storyline"] }, "scope_ref": { "type": "string", "maxLength": 200 }, "scope_label": { "type": "string", "maxLength": 300 }, "opportunity_id": { "type": ["string", "null"], "maxLength": 200 } }, "required": ["quote", "kind", "scope_kind", "scope_ref"], "additionalProperties": false } }, "relations": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "bond": { "type": "string", "maxLength": 400 }, "views": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "sees": { "type": "string", "maxLength": 400 } }, "required": ["who", "sees"], "additionalProperties": false } }, "address": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "by": { "type": "string", "maxLength": 200 }, "to": { "type": "string", "maxLength": 200 }, "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes", "dropped"] }, "when": { "type": "string", "maxLength": 200 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["by", "to", "term", "use", "quote"], "additionalProperties": false } }, "together": { "type": "string", "maxLength": 400 }, "ended": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["people", "bond", "quote"], "additionalProperties": false } }, "present": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 200 } }, "indirect_present": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 200 }, "mode": { "enum": ["comms", "shadow", "nearby"] } }, "required": ["id", "mode"], "additionalProperties": false } }, "player_knowers": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "level": { "enum": ["exists", "identity", "secrets"] }, "about": { "type": "string", "maxLength": 400 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["who", "level", "quote"], "additionalProperties": false } }, "scene_groups": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 20 }, "statuses": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 120 }, "text": { "type": "string", "maxLength": 120 }, "count": { "anyOf": [{ "type": "number" }, { "type": "null" }] }, "until": { "anyOf": [{ "const": "lasting" }, { "type": "object", "properties": { "minutes": { "type": "number" } }, "required": ["minutes"], "additionalProperties": false }, { "type": "object", "properties": { "event": { "type": "string" } }, "required": ["event"], "additionalProperties": false }, { "type": "null" }] }, "removed": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["who", "text", "quote"], "additionalProperties": false } }, "fight": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "starts": { "type": "boolean" }, "participants": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 120 } }, "resolved_unruled": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["starts", "resolved_unruled"], "additionalProperties": false }] }, "ruling_conflicts": { "type": "array", "maxItems": 10, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "why": { "type": "string", "maxLength": 300 } }, "required": ["quote", "why"], "additionalProperties": false } }, "grudges": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "target": { "type": ["string", "null"], "maxLength": 200 }, "why": { "type": "string" }, "quote": { "type": "string" }, "comes": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["who", "why", "quote"], "additionalProperties": false } }, "grudges_ended": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "quote": { "type": "string" } }, "required": ["who", "quote"], "additionalProperties": false } }, "player_places": { "type": "array", "maxItems": 6, "items": { "type": "string" } }, "attackers": { "type": "array", "maxItems": 12, "items": { "type": "string" } }, "identity_links": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "action": { "enum": ["reveal", "create"] }, "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "link_mode": { "oneOf": [{ "enum": ["same_body", "linked_mind"] }, { "type": "null" }] }, "secrecy": { "oneOf": [{ "enum": ["secret", "restricted", "public"] }, { "type": "null" }] }, "knowers": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 } }, "note": { "type": ["string", "null"], "maxLength": 200 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["action", "people", "quote"], "additionalProperties": false } }, "schedules": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "action": { "enum": ["set", "end"] }, "actors": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "task": { "type": "string", "maxLength": 160 }, "place": { "type": ["string", "null"], "maxLength": 160 }, "starts": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "ends": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "after": { "type": ["string", "null"], "maxLength": 160 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["action", "actors", "task", "quote"], "additionalProperties": false } } }, "required": ["decision", "scene_end", "claim_checks", "transitions", "occurrences", "state_claims", "player_actions", "violations", "hard_checks"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:evaluate", "title": "Canon Engine task output: evaluate" };
+var schema137 = { "type": "object", "properties": { "decision": { "enum": ["retain", "repair", "conflict"] }, "scene_end": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "flashback": { "type": "boolean" }, "time_evidence": { "type": "array", "maxItems": 40, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "kind": { "enum": ["now", "elapsed", "mentioned"] }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false } }, "required": ["lo", "hi"], "additionalProperties": false }] }, "minutes": { "oneOf": [{ "type": "null" }, { "type": "number", "minimum": 0 }] } }, "required": ["quote", "kind"], "additionalProperties": false } }, "claim_checks": { "type": "array", "items": { "type": "object", "properties": { "claim_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "verdict": { "enum": ["consistent", "contradiction", "unsupported", "belief_ok", "new_detail", "not_applicable", "prior_timeline_memory"] }, "record_ids": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "note": { "type": "string" } }, "required": ["claim_id", "verdict"], "additionalProperties": false }, "maxItems": 400 }, "transitions": { "type": "array", "items": { "type": "object", "properties": { "op": { "enum": ["set", "unset", "add", "remove"] }, "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "occurrence_ref": { "type": ["string", "null"] }, "until": { "description": 'how long the new value holds: "lasting", {"minutes": n} or {"event": id} (read by code; a missing or unreadable one is asked again)' } }, "required": ["op", "entity_id", "predicate"], "additionalProperties": false }, "maxItems": 200 }, "occurrences": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "title": { "type": "string" }, "account": { "type": "string" }, "actors": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "affected": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "locations": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "time": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "lo": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "hi": { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }, "precision": { "enum": ["minute", "day", "range", "approx"] } }, "required": ["lo", "hi", "precision"], "additionalProperties": false }] }, "causes": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "quote": { "type": "string" }, "pack_event_id": { "type": ["string", "null"] }, "disposition": { "enum": ["occurred", "diverged", "ongoing", null] }, "ref_phrases": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "continues": { "type": ["string", "null"], "maxLength": 200 }, "backstory": { "type": "boolean" }, "visibility": { "oneOf": [{ "enum": ["public", "restricted", "secret"] }, { "type": "null" }] }, "knowers": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "channel": { "oneOf": [{ "enum": ["in_person", "direct_message", "group_channel", "public_media"] }, { "type": "null" }] }, "channel_note": { "type": ["string", "null"], "maxLength": 48 }, "anonymous": { "type": ["boolean", "null"] }, "unverified": { "type": ["boolean", "null"] }, "origin": { "enum": ["player", "gm", "intervention"] } }, "required": ["ref", "title", "account", "actors", "quote"], "additionalProperties": false }, "maxItems": 200 }, "state_claims": { "type": "array", "items": { "type": "object", "properties": { "entity_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "predicate": { "type": "string", "minLength": 1, "maxLength": 200 }, "value": { "oneOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }, { "type": "array", "items": { "type": "string" } }] }, "quote": { "type": "string" }, "at": { "oneOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["entity_id", "predicate", "value", "quote"], "additionalProperties": false }, "maxItems": 200 }, "player_actions": { "type": "array", "items": { "type": "object", "properties": { "quote": { "type": "string" }, "authorized_by_quote": { "type": ["string", "null"] }, "category": { "type": ["string", "null"], "enum": ["dialogue", "reactions", "actions", "trivial", "movement", "items", "skills", "combat", "decisions", "secrets", "intervention", null] } }, "required": ["quote", "authorized_by_quote"], "additionalProperties": false }, "maxItems": 200 }, "step_enactments": { "type": "array", "items": { "type": "object", "properties": { "step_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "occurrence_ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "quote": { "type": "string" } }, "required": ["step_id", "occurrence_ref", "quote"], "additionalProperties": false }, "maxItems": 200 }, "new_entities": { "type": "array", "items": { "type": "object", "properties": { "ref": { "type": "string", "minLength": 1, "maxLength": 200 }, "name": { "type": "string" }, "kind": { "enum": ["person", "organization", "place", "object", "world", "other"] }, "description": { "type": "string" }, "quote": { "type": "string" }, "same_as": { "anyOf": [{ "type": "null" }, { "type": "string" }] } }, "required": ["ref", "name", "kind", "description", "quote"], "additionalProperties": false }, "maxItems": 200 }, "violations": { "type": "array", "items": { "type": "object", "properties": { "code": { "type": "string" }, "quote": { "type": "string" }, "detail": { "type": "string" }, "blocking": { "type": "boolean" } }, "required": ["code", "detail"], "additionalProperties": false }, "maxItems": 200 }, "hard_checks": { "type": "array", "items": { "type": "object", "properties": { "event_id": { "type": "string", "minLength": 1, "maxLength": 200 }, "status": { "enum": ["fulfilled", "not_due", "missing", "contradicted"] }, "occurrence_ref": { "type": ["string", "null"] }, "quote": { "type": ["string", "null"] } }, "required": ["event_id", "status"], "additionalProperties": false }, "maxItems": 200 }, "scene_entities": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }, "scene_frame": { "type": ["string", "null"], "maxLength": 200 }, "summary": { "type": "string" }, "contacts": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 600 }, "actors": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "maxItems": 40 }, "kind": { "enum": ["invitation", "request", "information", "probe", "hostile", "consequence", "encounter"] }, "scope_kind": { "enum": ["event", "arc", "faction", "contact", "storyline"] }, "scope_ref": { "type": "string", "maxLength": 200 }, "scope_label": { "type": "string", "maxLength": 300 }, "opportunity_id": { "type": ["string", "null"], "maxLength": 200 } }, "required": ["quote", "kind", "scope_kind", "scope_ref"], "additionalProperties": false } }, "relations": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "bond": { "type": "string", "maxLength": 400 }, "views": { "type": "array", "maxItems": 2, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "sees": { "type": "string", "maxLength": 400 } }, "required": ["who", "sees"], "additionalProperties": false } }, "address": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "by": { "type": "string", "maxLength": 200 }, "to": { "type": "string", "maxLength": 200 }, "term": { "type": "string", "maxLength": 60 }, "use": { "enum": ["always", "usually", "sometimes", "dropped"] }, "when": { "type": "string", "maxLength": 200 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["by", "to", "term", "use", "quote"], "additionalProperties": false } }, "together": { "type": "string", "maxLength": 400 }, "ended": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["people", "bond", "quote"], "additionalProperties": false } }, "present": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 200 } }, "indirect_present": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 200 }, "mode": { "enum": ["comms", "shadow", "nearby"] } }, "required": ["id", "mode"], "additionalProperties": false } }, "player_knowers": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 200 }, "existing_id": { "type": ["string", "null"], "maxLength": 200 }, "level": { "enum": ["exists", "identity", "secrets"] }, "about": { "type": "string", "maxLength": 400 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["who", "level", "quote"], "additionalProperties": false } }, "scene_groups": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 20 }, "statuses": { "type": "array", "maxItems": 30, "items": { "type": "object", "properties": { "who": { "type": "string", "maxLength": 120 }, "text": { "type": "string", "maxLength": 120 }, "count": { "anyOf": [{ "type": "number" }, { "type": "null" }] }, "until": { "anyOf": [{ "const": "lasting" }, { "type": "object", "properties": { "minutes": { "type": "number" } }, "required": ["minutes"], "additionalProperties": false }, { "type": "object", "properties": { "event": { "type": "string" } }, "required": ["event"], "additionalProperties": false }, { "type": "null" }] }, "removed": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["who", "text", "quote"], "additionalProperties": false } }, "fight": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "starts": { "type": "boolean" }, "participants": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 120 } }, "resolved_unruled": { "type": "boolean" }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["starts", "resolved_unruled"], "additionalProperties": false }] }, "ruling_conflicts": { "type": "array", "maxItems": 10, "items": { "type": "object", "properties": { "quote": { "type": "string", "maxLength": 300 }, "why": { "type": "string", "maxLength": 300 } }, "required": ["quote", "why"], "additionalProperties": false } }, "grudges": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "target": { "type": ["string", "null"], "maxLength": 200 }, "why": { "type": "string" }, "quote": { "type": "string" }, "comes": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] } }, "required": ["who", "why", "quote"], "additionalProperties": false } }, "grudges_ended": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "who": { "type": "string" }, "quote": { "type": "string" } }, "required": ["who", "quote"], "additionalProperties": false } }, "player_places": { "type": "array", "maxItems": 6, "items": { "type": "string" } }, "attackers": { "type": "array", "maxItems": 12, "items": { "type": "string" } }, "identity_links": { "type": "array", "maxItems": 8, "items": { "type": "object", "properties": { "action": { "enum": ["reveal", "create"] }, "people": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "minItems": 2, "maxItems": 2 }, "link_mode": { "oneOf": [{ "enum": ["same_body", "linked_mind"] }, { "type": "null" }] }, "secrecy": { "oneOf": [{ "enum": ["secret", "restricted", "public"] }, { "type": "null" }] }, "knowers": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 200 } }, "note": { "type": ["string", "null"], "maxLength": 200 }, "quote": { "type": "string", "maxLength": 600 } }, "required": ["action", "people", "quote"], "additionalProperties": false } }, "schedules": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "action": { "enum": ["set", "end"] }, "schedule_id": { "type": ["string", "null"], "maxLength": 200 }, "actors": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "task": { "type": "string", "maxLength": 160 }, "place": { "type": ["string", "null"], "maxLength": 160 }, "starts": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "ends": { "anyOf": [{ "type": "null" }, { "type": "object", "properties": { "day": { "type": "integer" }, "minute": { "type": "integer", "minimum": 0, "maximum": 1439 } }, "required": ["day", "minute"], "additionalProperties": false }] }, "after": { "type": ["string", "null"], "maxLength": 160 }, "quote": { "type": "string", "maxLength": 300 } }, "required": ["action", "actors", "task", "quote"], "additionalProperties": false } } }, "required": ["decision", "scene_end", "claim_checks", "transitions", "occurrences", "state_claims", "player_actions", "violations", "hard_checks"], "additionalProperties": false, "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "urn:canon-engine:task:evaluate", "title": "Canon Engine task output: evaluate" };
 function validate93(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   ;
   let vErrors = null;
@@ -22154,7 +22154,7 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
               errors2++;
             }
             for (const key36 in data212) {
-              if (!(key36 === "action" || key36 === "actors" || key36 === "task" || key36 === "place" || key36 === "starts" || key36 === "ends" || key36 === "after" || key36 === "quote")) {
+              if (!func1.call(schema137.properties.schedules.items.properties, key36)) {
                 const err507 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key36 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
                   vErrors = [err507];
@@ -22176,20 +22176,20 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                 errors2++;
               }
             }
-            if (data212.actors !== void 0) {
-              let data214 = data212.actors;
-              if (Array.isArray(data214)) {
-                if (data214.length > 12) {
-                  const err509 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/maxItems", keyword: "maxItems", params: { limit: 12 }, message: "must NOT have more than 12 items" };
-                  if (vErrors === null) {
-                    vErrors = [err509];
-                  } else {
-                    vErrors.push(err509);
-                  }
-                  errors2++;
+            if (data212.schedule_id !== void 0) {
+              let data214 = data212.schedule_id;
+              if (typeof data214 !== "string" && data214 !== null) {
+                const err509 = { instancePath: instancePath + "/schedules/" + i40 + "/schedule_id", schemaPath: "#/properties/schedules/items/properties/schedule_id/type", keyword: "type", params: { type: schema137.properties.schedules.items.properties.schedule_id.type }, message: "must be string,null" };
+                if (vErrors === null) {
+                  vErrors = [err509];
+                } else {
+                  vErrors.push(err509);
                 }
-                if (data214.length < 1) {
-                  const err510 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                errors2++;
+              }
+              if (typeof data214 === "string") {
+                if (func2(data214) > 200) {
+                  const err510 = { instancePath: instancePath + "/schedules/" + i40 + "/schedule_id", schemaPath: "#/properties/schedules/items/properties/schedule_id/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
                   if (vErrors === null) {
                     vErrors = [err510];
                   } else {
@@ -22197,53 +22197,54 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                   }
                   errors2++;
                 }
-                const len41 = data214.length;
+              }
+            }
+            if (data212.actors !== void 0) {
+              let data215 = data212.actors;
+              if (Array.isArray(data215)) {
+                if (data215.length > 12) {
+                  const err511 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/maxItems", keyword: "maxItems", params: { limit: 12 }, message: "must NOT have more than 12 items" };
+                  if (vErrors === null) {
+                    vErrors = [err511];
+                  } else {
+                    vErrors.push(err511);
+                  }
+                  errors2++;
+                }
+                if (data215.length < 1) {
+                  const err512 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+                  if (vErrors === null) {
+                    vErrors = [err512];
+                  } else {
+                    vErrors.push(err512);
+                  }
+                  errors2++;
+                }
+                const len41 = data215.length;
                 for (let i41 = 0; i41 < len41; i41++) {
-                  let data215 = data214[i41];
-                  if (typeof data215 === "string") {
-                    if (func2(data215) > 200) {
-                      const err511 = { instancePath: instancePath + "/schedules/" + i40 + "/actors/" + i41, schemaPath: "#/properties/schedules/items/properties/actors/items/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                  let data216 = data215[i41];
+                  if (typeof data216 === "string") {
+                    if (func2(data216) > 200) {
+                      const err513 = { instancePath: instancePath + "/schedules/" + i40 + "/actors/" + i41, schemaPath: "#/properties/schedules/items/properties/actors/items/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
                       if (vErrors === null) {
-                        vErrors = [err511];
+                        vErrors = [err513];
                       } else {
-                        vErrors.push(err511);
+                        vErrors.push(err513);
                       }
                       errors2++;
                     }
                   } else {
-                    const err512 = { instancePath: instancePath + "/schedules/" + i40 + "/actors/" + i41, schemaPath: "#/properties/schedules/items/properties/actors/items/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    const err514 = { instancePath: instancePath + "/schedules/" + i40 + "/actors/" + i41, schemaPath: "#/properties/schedules/items/properties/actors/items/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                     if (vErrors === null) {
-                      vErrors = [err512];
+                      vErrors = [err514];
                     } else {
-                      vErrors.push(err512);
+                      vErrors.push(err514);
                     }
                     errors2++;
                   }
                 }
               } else {
-                const err513 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/type", keyword: "type", params: { type: "array" }, message: "must be array" };
-                if (vErrors === null) {
-                  vErrors = [err513];
-                } else {
-                  vErrors.push(err513);
-                }
-                errors2++;
-              }
-            }
-            if (data212.task !== void 0) {
-              let data216 = data212.task;
-              if (typeof data216 === "string") {
-                if (func2(data216) > 160) {
-                  const err514 = { instancePath: instancePath + "/schedules/" + i40 + "/task", schemaPath: "#/properties/schedules/items/properties/task/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err514];
-                  } else {
-                    vErrors.push(err514);
-                  }
-                  errors2++;
-                }
-              } else {
-                const err515 = { instancePath: instancePath + "/schedules/" + i40 + "/task", schemaPath: "#/properties/schedules/items/properties/task/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err515 = { instancePath: instancePath + "/schedules/" + i40 + "/actors", schemaPath: "#/properties/schedules/items/properties/actors/type", keyword: "type", params: { type: "array" }, message: "must be array" };
                 if (vErrors === null) {
                   vErrors = [err515];
                 } else {
@@ -22252,36 +22253,32 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                 errors2++;
               }
             }
-            if (data212.place !== void 0) {
-              let data217 = data212.place;
-              if (typeof data217 !== "string" && data217 !== null) {
-                const err516 = { instancePath: instancePath + "/schedules/" + i40 + "/place", schemaPath: "#/properties/schedules/items/properties/place/type", keyword: "type", params: { type: schema137.properties.schedules.items.properties.place.type }, message: "must be string,null" };
-                if (vErrors === null) {
-                  vErrors = [err516];
-                } else {
-                  vErrors.push(err516);
-                }
-                errors2++;
-              }
+            if (data212.task !== void 0) {
+              let data217 = data212.task;
               if (typeof data217 === "string") {
                 if (func2(data217) > 160) {
-                  const err517 = { instancePath: instancePath + "/schedules/" + i40 + "/place", schemaPath: "#/properties/schedules/items/properties/place/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  const err516 = { instancePath: instancePath + "/schedules/" + i40 + "/task", schemaPath: "#/properties/schedules/items/properties/task/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
                   if (vErrors === null) {
-                    vErrors = [err517];
+                    vErrors = [err516];
                   } else {
-                    vErrors.push(err517);
+                    vErrors.push(err516);
                   }
                   errors2++;
                 }
+              } else {
+                const err517 = { instancePath: instancePath + "/schedules/" + i40 + "/task", schemaPath: "#/properties/schedules/items/properties/task/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err517];
+                } else {
+                  vErrors.push(err517);
+                }
+                errors2++;
               }
             }
-            if (data212.starts !== void 0) {
-              let data218 = data212.starts;
-              const _errs529 = errors2;
-              let valid137 = false;
-              const _errs530 = errors2;
-              if (data218 !== null) {
-                const err518 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+            if (data212.place !== void 0) {
+              let data218 = data212.place;
+              if (typeof data218 !== "string" && data218 !== null) {
+                const err518 = { instancePath: instancePath + "/schedules/" + i40 + "/place", schemaPath: "#/properties/schedules/items/properties/place/type", keyword: "type", params: { type: schema137.properties.schedules.items.properties.place.type }, message: "must be string,null" };
                 if (vErrors === null) {
                   vErrors = [err518];
                 } else {
@@ -22289,12 +22286,9 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                 }
                 errors2++;
               }
-              var _valid16 = _errs530 === errors2;
-              valid137 = valid137 || _valid16;
-              const _errs532 = errors2;
-              if (data218 && typeof data218 == "object" && !Array.isArray(data218)) {
-                if (data218.day === void 0) {
-                  const err519 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/required", keyword: "required", params: { missingProperty: "day" }, message: "must have required property 'day'" };
+              if (typeof data218 === "string") {
+                if (func2(data218) > 160) {
+                  const err519 = { instancePath: instancePath + "/schedules/" + i40 + "/place", schemaPath: "#/properties/schedules/items/properties/place/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
                   if (vErrors === null) {
                     vErrors = [err519];
                   } else {
@@ -22302,42 +22296,47 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                   }
                   errors2++;
                 }
-                if (data218.minute === void 0) {
-                  const err520 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/required", keyword: "required", params: { missingProperty: "minute" }, message: "must have required property 'minute'" };
+              }
+            }
+            if (data212.starts !== void 0) {
+              let data219 = data212.starts;
+              const _errs531 = errors2;
+              let valid137 = false;
+              const _errs532 = errors2;
+              if (data219 !== null) {
+                const err520 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err520];
+                } else {
+                  vErrors.push(err520);
+                }
+                errors2++;
+              }
+              var _valid16 = _errs532 === errors2;
+              valid137 = valid137 || _valid16;
+              const _errs534 = errors2;
+              if (data219 && typeof data219 == "object" && !Array.isArray(data219)) {
+                if (data219.day === void 0) {
+                  const err521 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/required", keyword: "required", params: { missingProperty: "day" }, message: "must have required property 'day'" };
                   if (vErrors === null) {
-                    vErrors = [err520];
+                    vErrors = [err521];
                   } else {
-                    vErrors.push(err520);
+                    vErrors.push(err521);
                   }
                   errors2++;
                 }
-                for (const key37 in data218) {
+                if (data219.minute === void 0) {
+                  const err522 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/required", keyword: "required", params: { missingProperty: "minute" }, message: "must have required property 'minute'" };
+                  if (vErrors === null) {
+                    vErrors = [err522];
+                  } else {
+                    vErrors.push(err522);
+                  }
+                  errors2++;
+                }
+                for (const key37 in data219) {
                   if (!(key37 === "day" || key37 === "minute")) {
-                    const err521 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key37 }, message: "must NOT have additional properties" };
-                    if (vErrors === null) {
-                      vErrors = [err521];
-                    } else {
-                      vErrors.push(err521);
-                    }
-                    errors2++;
-                  }
-                }
-                if (data218.day !== void 0) {
-                  let data219 = data218.day;
-                  if (!(typeof data219 == "number" && (!(data219 % 1) && !isNaN(data219)))) {
-                    const err522 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/day", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/day/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
-                    if (vErrors === null) {
-                      vErrors = [err522];
-                    } else {
-                      vErrors.push(err522);
-                    }
-                    errors2++;
-                  }
-                }
-                if (data218.minute !== void 0) {
-                  let data220 = data218.minute;
-                  if (!(typeof data220 == "number" && (!(data220 % 1) && !isNaN(data220)))) {
-                    const err523 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    const err523 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key37 }, message: "must NOT have additional properties" };
                     if (vErrors === null) {
                       vErrors = [err523];
                     } else {
@@ -22345,64 +22344,53 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                     }
                     errors2++;
                   }
-                  if (typeof data220 == "number") {
-                    if (data220 > 1439 || isNaN(data220)) {
-                      const err524 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1439 }, message: "must be <= 1439" };
+                }
+                if (data219.day !== void 0) {
+                  let data220 = data219.day;
+                  if (!(typeof data220 == "number" && (!(data220 % 1) && !isNaN(data220)))) {
+                    const err524 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/day", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/day/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err524];
+                    } else {
+                      vErrors.push(err524);
+                    }
+                    errors2++;
+                  }
+                }
+                if (data219.minute !== void 0) {
+                  let data221 = data219.minute;
+                  if (!(typeof data221 == "number" && (!(data221 % 1) && !isNaN(data221)))) {
+                    const err525 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err525];
+                    } else {
+                      vErrors.push(err525);
+                    }
+                    errors2++;
+                  }
+                  if (typeof data221 == "number") {
+                    if (data221 > 1439 || isNaN(data221)) {
+                      const err526 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1439 }, message: "must be <= 1439" };
                       if (vErrors === null) {
-                        vErrors = [err524];
+                        vErrors = [err526];
                       } else {
-                        vErrors.push(err524);
+                        vErrors.push(err526);
                       }
                       errors2++;
                     }
-                    if (data220 < 0 || isNaN(data220)) {
-                      const err525 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+                    if (data221 < 0 || isNaN(data221)) {
+                      const err527 = { instancePath: instancePath + "/schedules/" + i40 + "/starts/minute", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/properties/minute/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
                       if (vErrors === null) {
-                        vErrors = [err525];
+                        vErrors = [err527];
                       } else {
-                        vErrors.push(err525);
+                        vErrors.push(err527);
                       }
                       errors2++;
                     }
                   }
                 }
               } else {
-                const err526 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/type", keyword: "type", params: { type: "object" }, message: "must be object" };
-                if (vErrors === null) {
-                  vErrors = [err526];
-                } else {
-                  vErrors.push(err526);
-                }
-                errors2++;
-              }
-              var _valid16 = _errs532 === errors2;
-              valid137 = valid137 || _valid16;
-              if (!valid137) {
-                const err527 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
-                if (vErrors === null) {
-                  vErrors = [err527];
-                } else {
-                  vErrors.push(err527);
-                }
-                errors2++;
-              } else {
-                errors2 = _errs529;
-                if (vErrors !== null) {
-                  if (_errs529) {
-                    vErrors.length = _errs529;
-                  } else {
-                    vErrors = null;
-                  }
-                }
-              }
-            }
-            if (data212.ends !== void 0) {
-              let data221 = data212.ends;
-              const _errs540 = errors2;
-              let valid139 = false;
-              const _errs541 = errors2;
-              if (data221 !== null) {
-                const err528 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                const err528 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf/1/type", keyword: "type", params: { type: "object" }, message: "must be object" };
                 if (vErrors === null) {
                   vErrors = [err528];
                 } else {
@@ -22410,55 +22398,66 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                 }
                 errors2++;
               }
-              var _valid17 = _errs541 === errors2;
-              valid139 = valid139 || _valid17;
+              var _valid16 = _errs534 === errors2;
+              valid137 = valid137 || _valid16;
+              if (!valid137) {
+                const err529 = { instancePath: instancePath + "/schedules/" + i40 + "/starts", schemaPath: "#/properties/schedules/items/properties/starts/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
+                if (vErrors === null) {
+                  vErrors = [err529];
+                } else {
+                  vErrors.push(err529);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs531;
+                if (vErrors !== null) {
+                  if (_errs531) {
+                    vErrors.length = _errs531;
+                  } else {
+                    vErrors = null;
+                  }
+                }
+              }
+            }
+            if (data212.ends !== void 0) {
+              let data222 = data212.ends;
+              const _errs542 = errors2;
+              let valid139 = false;
               const _errs543 = errors2;
-              if (data221 && typeof data221 == "object" && !Array.isArray(data221)) {
-                if (data221.day === void 0) {
-                  const err529 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/required", keyword: "required", params: { missingProperty: "day" }, message: "must have required property 'day'" };
+              if (data222 !== null) {
+                const err530 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/0/type", keyword: "type", params: { type: "null" }, message: "must be null" };
+                if (vErrors === null) {
+                  vErrors = [err530];
+                } else {
+                  vErrors.push(err530);
+                }
+                errors2++;
+              }
+              var _valid17 = _errs543 === errors2;
+              valid139 = valid139 || _valid17;
+              const _errs545 = errors2;
+              if (data222 && typeof data222 == "object" && !Array.isArray(data222)) {
+                if (data222.day === void 0) {
+                  const err531 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/required", keyword: "required", params: { missingProperty: "day" }, message: "must have required property 'day'" };
                   if (vErrors === null) {
-                    vErrors = [err529];
+                    vErrors = [err531];
                   } else {
-                    vErrors.push(err529);
+                    vErrors.push(err531);
                   }
                   errors2++;
                 }
-                if (data221.minute === void 0) {
-                  const err530 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/required", keyword: "required", params: { missingProperty: "minute" }, message: "must have required property 'minute'" };
+                if (data222.minute === void 0) {
+                  const err532 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/required", keyword: "required", params: { missingProperty: "minute" }, message: "must have required property 'minute'" };
                   if (vErrors === null) {
-                    vErrors = [err530];
+                    vErrors = [err532];
                   } else {
-                    vErrors.push(err530);
+                    vErrors.push(err532);
                   }
                   errors2++;
                 }
-                for (const key38 in data221) {
+                for (const key38 in data222) {
                   if (!(key38 === "day" || key38 === "minute")) {
-                    const err531 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key38 }, message: "must NOT have additional properties" };
-                    if (vErrors === null) {
-                      vErrors = [err531];
-                    } else {
-                      vErrors.push(err531);
-                    }
-                    errors2++;
-                  }
-                }
-                if (data221.day !== void 0) {
-                  let data222 = data221.day;
-                  if (!(typeof data222 == "number" && (!(data222 % 1) && !isNaN(data222)))) {
-                    const err532 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/day", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/day/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
-                    if (vErrors === null) {
-                      vErrors = [err532];
-                    } else {
-                      vErrors.push(err532);
-                    }
-                    errors2++;
-                  }
-                }
-                if (data221.minute !== void 0) {
-                  let data223 = data221.minute;
-                  if (!(typeof data223 == "number" && (!(data223 % 1) && !isNaN(data223)))) {
-                    const err533 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    const err533 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key38 }, message: "must NOT have additional properties" };
                     if (vErrors === null) {
                       vErrors = [err533];
                     } else {
@@ -22466,61 +22465,53 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                     }
                     errors2++;
                   }
-                  if (typeof data223 == "number") {
-                    if (data223 > 1439 || isNaN(data223)) {
-                      const err534 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1439 }, message: "must be <= 1439" };
+                }
+                if (data222.day !== void 0) {
+                  let data223 = data222.day;
+                  if (!(typeof data223 == "number" && (!(data223 % 1) && !isNaN(data223)))) {
+                    const err534 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/day", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/day/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err534];
+                    } else {
+                      vErrors.push(err534);
+                    }
+                    errors2++;
+                  }
+                }
+                if (data222.minute !== void 0) {
+                  let data224 = data222.minute;
+                  if (!(typeof data224 == "number" && (!(data224 % 1) && !isNaN(data224)))) {
+                    const err535 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err535];
+                    } else {
+                      vErrors.push(err535);
+                    }
+                    errors2++;
+                  }
+                  if (typeof data224 == "number") {
+                    if (data224 > 1439 || isNaN(data224)) {
+                      const err536 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1439 }, message: "must be <= 1439" };
                       if (vErrors === null) {
-                        vErrors = [err534];
+                        vErrors = [err536];
                       } else {
-                        vErrors.push(err534);
+                        vErrors.push(err536);
                       }
                       errors2++;
                     }
-                    if (data223 < 0 || isNaN(data223)) {
-                      const err535 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+                    if (data224 < 0 || isNaN(data224)) {
+                      const err537 = { instancePath: instancePath + "/schedules/" + i40 + "/ends/minute", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/properties/minute/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
                       if (vErrors === null) {
-                        vErrors = [err535];
+                        vErrors = [err537];
                       } else {
-                        vErrors.push(err535);
+                        vErrors.push(err537);
                       }
                       errors2++;
                     }
                   }
                 }
               } else {
-                const err536 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/type", keyword: "type", params: { type: "object" }, message: "must be object" };
-                if (vErrors === null) {
-                  vErrors = [err536];
-                } else {
-                  vErrors.push(err536);
-                }
-                errors2++;
-              }
-              var _valid17 = _errs543 === errors2;
-              valid139 = valid139 || _valid17;
-              if (!valid139) {
-                const err537 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
-                if (vErrors === null) {
-                  vErrors = [err537];
-                } else {
-                  vErrors.push(err537);
-                }
-                errors2++;
-              } else {
-                errors2 = _errs540;
-                if (vErrors !== null) {
-                  if (_errs540) {
-                    vErrors.length = _errs540;
-                  } else {
-                    vErrors = null;
-                  }
-                }
-              }
-            }
-            if (data212.after !== void 0) {
-              let data224 = data212.after;
-              if (typeof data224 !== "string" && data224 !== null) {
-                const err538 = { instancePath: instancePath + "/schedules/" + i40 + "/after", schemaPath: "#/properties/schedules/items/properties/after/type", keyword: "type", params: { type: schema137.properties.schedules.items.properties.after.type }, message: "must be string,null" };
+                const err538 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf/1/type", keyword: "type", params: { type: "object" }, message: "must be object" };
                 if (vErrors === null) {
                   vErrors = [err538];
                 } else {
@@ -22528,66 +22519,98 @@ function validate93(data, { instancePath = "", parentData, parentDataProperty, r
                 }
                 errors2++;
               }
-              if (typeof data224 === "string") {
-                if (func2(data224) > 160) {
-                  const err539 = { instancePath: instancePath + "/schedules/" + i40 + "/after", schemaPath: "#/properties/schedules/items/properties/after/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err539];
+              var _valid17 = _errs545 === errors2;
+              valid139 = valid139 || _valid17;
+              if (!valid139) {
+                const err539 = { instancePath: instancePath + "/schedules/" + i40 + "/ends", schemaPath: "#/properties/schedules/items/properties/ends/anyOf", keyword: "anyOf", params: {}, message: "must match a schema in anyOf" };
+                if (vErrors === null) {
+                  vErrors = [err539];
+                } else {
+                  vErrors.push(err539);
+                }
+                errors2++;
+              } else {
+                errors2 = _errs542;
+                if (vErrors !== null) {
+                  if (_errs542) {
+                    vErrors.length = _errs542;
                   } else {
-                    vErrors.push(err539);
+                    vErrors = null;
+                  }
+                }
+              }
+            }
+            if (data212.after !== void 0) {
+              let data225 = data212.after;
+              if (typeof data225 !== "string" && data225 !== null) {
+                const err540 = { instancePath: instancePath + "/schedules/" + i40 + "/after", schemaPath: "#/properties/schedules/items/properties/after/type", keyword: "type", params: { type: schema137.properties.schedules.items.properties.after.type }, message: "must be string,null" };
+                if (vErrors === null) {
+                  vErrors = [err540];
+                } else {
+                  vErrors.push(err540);
+                }
+                errors2++;
+              }
+              if (typeof data225 === "string") {
+                if (func2(data225) > 160) {
+                  const err541 = { instancePath: instancePath + "/schedules/" + i40 + "/after", schemaPath: "#/properties/schedules/items/properties/after/maxLength", keyword: "maxLength", params: { limit: 160 }, message: "must NOT have more than 160 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err541];
+                  } else {
+                    vErrors.push(err541);
                   }
                   errors2++;
                 }
               }
             }
             if (data212.quote !== void 0) {
-              let data225 = data212.quote;
-              if (typeof data225 === "string") {
-                if (func2(data225) > 300) {
-                  const err540 = { instancePath: instancePath + "/schedules/" + i40 + "/quote", schemaPath: "#/properties/schedules/items/properties/quote/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+              let data226 = data212.quote;
+              if (typeof data226 === "string") {
+                if (func2(data226) > 300) {
+                  const err542 = { instancePath: instancePath + "/schedules/" + i40 + "/quote", schemaPath: "#/properties/schedules/items/properties/quote/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
                   if (vErrors === null) {
-                    vErrors = [err540];
+                    vErrors = [err542];
                   } else {
-                    vErrors.push(err540);
+                    vErrors.push(err542);
                   }
                   errors2++;
                 }
               } else {
-                const err541 = { instancePath: instancePath + "/schedules/" + i40 + "/quote", schemaPath: "#/properties/schedules/items/properties/quote/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err543 = { instancePath: instancePath + "/schedules/" + i40 + "/quote", schemaPath: "#/properties/schedules/items/properties/quote/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
-                  vErrors = [err541];
+                  vErrors = [err543];
                 } else {
-                  vErrors.push(err541);
+                  vErrors.push(err543);
                 }
                 errors2++;
               }
             }
           } else {
-            const err542 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            const err544 = { instancePath: instancePath + "/schedules/" + i40, schemaPath: "#/properties/schedules/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
             if (vErrors === null) {
-              vErrors = [err542];
+              vErrors = [err544];
             } else {
-              vErrors.push(err542);
+              vErrors.push(err544);
             }
             errors2++;
           }
         }
       } else {
-        const err543 = { instancePath: instancePath + "/schedules", schemaPath: "#/properties/schedules/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        const err545 = { instancePath: instancePath + "/schedules", schemaPath: "#/properties/schedules/type", keyword: "type", params: { type: "array" }, message: "must be array" };
         if (vErrors === null) {
-          vErrors = [err543];
+          vErrors = [err545];
         } else {
-          vErrors.push(err543);
+          vErrors.push(err545);
         }
         errors2++;
       }
     }
   } else {
-    const err544 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err546 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err544];
+      vErrors = [err546];
     } else {
-      vErrors.push(err544);
+      vErrors.push(err546);
     }
     errors2++;
   }
@@ -35802,6 +35825,58 @@ function claimComparable(pack2, predicate, value) {
   return Array.isArray(p.allowed_values) && p.allowed_values.length > 0 && p.allowed_values.includes(value);
 }
 
+// src/core/domain/scene-state.ts
+var posture = /侧卧|仰卧|俯卧|坐在|躺在|站在|跪在|靠在|倚在|蜷缩|盖着|盖上|毛毯拉到|卧在|靠着床|靠床|倚着床|坐着|站着|躺着|\b(?:sitting|standing|lying|kneeling|leaning)\b/i;
+var sceneDetail = /来到|移至|走到|走出|离开了|前往|盖在|盖毯|盖被|披着毛毯|盖着被子|入睡|熟睡|\b(?:under a blanket|asleep|walked to)\b/i;
+var momentary = /正在|此时|眼下|刚刚|一时|暂时|睡着|入睡|打盹|站起身|拥抱着|已被.{1,12}(?:抱起|抱住|压住|进入|搀扶)|\b(?:currently|temporarily|just now|asleep)\b/i;
+var garment = /衣|衫|裙|裤|靴|袜|鞋|袍|兜帽|制服|外套|甲胄|夹克|披风|斗篷|护甲|长袍|睡袍|\b(?:shirt|coat|jacket|skirt|dress|uniform|jeans|trousers|boots|armor|armour)\b/i;
+var stripped = /全身赤裸|一丝不挂|衣物.{0,5}(?:全部|全都)脱|脱光|未着寸缕|\b(?:fully undressed|completely naked|unclothed)\b/i;
+var upperGarment = /上衣|衬衫|军服|制服|外套|夹克|长袍|连衣裙|卫衣|毛衣|睡袍|\b(?:shirt|coat|jacket|dress|uniform)\b/i;
+var unfastened = /衣衫不整|上身裸露|肩带滑落|搭扣解开|\b(?:shirtless|partially undressed)\b/i;
+var restrained = /反绑|被绑|被缚|铐住|捆住|束缚带|\b(?:tied up|handcuffed|bound wrists)\b/i;
+var released = /松绑|解开.{0,8}(?:束缚|绑|绳|手铐)|(?:束缚|绑绳|绳索|手铐).{0,6}(?:解开|解除|取下|松开)|\b(?:untied|unbound|unshackled)\b/i;
+var lastingInjury = /骨折|慢性|重伤|术后|骨裂|永久|终身|疗程|康复期|\b(?:fracture|broken|chronic|permanent|recovering from)\b/i;
+var negated = /(?:尚未|没有|不能|无法|未曾|还没|并未|仍未|未能|不曾|没有被|没被|未被|未).{0,5}(?:松绑|解开|解除|取下|脱下|穿好|换好|脱光)|\bnot (?:yet )?(?:untied|unbound|unshackled|fully dressed|unclothed)\b/i;
+var dressed = /衣着整齐|穿戴整齐|穿好衣|换好衣|\bfully dressed\b/i;
+function clothingOnly(input2) {
+  const scene = (s) => posture.test(s) || sceneDetail.test(s);
+  if (!scene(input2)) return input2;
+  const pieces = input2.replace(/[（(]([^（）()]+)[）)]/gu, (all, part) => {
+    if (!scene(part)) return all;
+    return /脱下|取下|脱掉/.test(part) ? "\uFF08\u5DF2\u8131\u4E0B\uFF09" : "";
+  }).split(/[，,；;。]/u);
+  const result = pieces.filter((s) => !scene(s) && !!s.trim()).join("\uFF0C").trim();
+  return result && garment.test(result) ? result : null;
+}
+function clothingValue(predicate, value) {
+  return predicate === "outfit" && typeof value === "string" ? clothingOnly(value) ?? void 0 : value;
+}
+function sceneSuperseded(state3, entity, field3, value, source, cp, visible) {
+  if (typeof value !== "string" || !["outfit", "condition", "status", "combat"].includes(field3)) return false;
+  const wasBound = restrained.test(value) && !released.test(value);
+  const wasOpen = stripped.test(value) || unfastened.test(value);
+  const wasDressed = field3 === "outfit" || dressed.test(value);
+  const wasPose = field3 !== "outfit" && !lastingInjury.test(value) && (posture.test(value) || momentary.test(value));
+  if (!wasBound && !wasOpen && !wasDressed && !wasPose) return false;
+  for (const other of ["status", "condition", "outfit"]) {
+    const changes = state3.facts.get(entity + "|" + other);
+    if (!changes) continue;
+    for (let i = changes.length - 1; i >= 0; --i) {
+      const next = changes[i];
+      if (next.tick < source.tick || next.tick === source.tick && next.seq <= source.seq) break;
+      if (next.tick > cp.tick || cp.seq !== void 0 && next.seq > cp.seq || visible && !visible(next.recordId)) continue;
+      if (next.op !== "set" || typeof next.value !== "string") continue;
+      const text2 = next.value;
+      if (negated.test(text2)) continue;
+      if (wasBound && released.test(text2)) return true;
+      if (wasOpen && (dressed.test(text2) || other === "outfit" && upperGarment.test(text2) && !/脱下|脱掉/.test(text2) && !unfastened.test(text2) && !stripped.test(text2))) return true;
+      if (wasDressed && stripped.test(text2)) return true;
+      if (wasPose && (other === field3 || posture.test(text2) || momentary.test(text2))) return true;
+    }
+  }
+  return false;
+}
+
 // src/core/domain/schedule.ts
 function crossedCandidates(pack2, state3, fromExclusive, toInclusive) {
   const out = [];
@@ -36466,6 +36541,7 @@ function statusesOf(state3, entity, tick2 = state3.clock.lo) {
   }
   const out = [];
   for (const s of by.values()) {
+    if (sceneSuperseded(state3, entity, "combat", s.text, s, { tick: tick2 })) continue;
     const u = s.until;
     if (u && u !== "lasting" && "minutes" in u) {
       const end = s.tick + Math.max(1, Math.round(u.minutes));
@@ -38744,9 +38820,12 @@ function factAt(state3, entity, predicate, cp) {
     if (transitionOver(state3, t2, now)) continue;
     cur = t2;
   }
-  if (!cur || cur.op === "unset") return { known: false, uncertain: uncertain2, supportRecordId: cur?.recordId };
+  const value = clothingValue(predicate, cur?.value);
+  if (!cur || cur.op === "unset" || value === void 0 || sceneSuperseded(state3, entity, predicate, cur.value, cur, cp ?? { tick: now })) {
+    return { known: false, uncertain: uncertain2, supportRecordId: cur?.recordId };
+  }
   const endsAt = cur.end !== void 0 ? cur.end : void 0;
-  return { known: true, value: cur.value, validFrom: cur.tick, supportRecordId: cur.recordId, uncertain: uncertain2, ...endsAt !== void 0 ? { endsAt } : {} };
+  return { known: true, value, validFrom: cur.tick, supportRecordId: cur.recordId, uncertain: uncertain2, ...endsAt !== void 0 ? { endsAt } : {} };
 }
 function normScheduleText(s) {
   return String(s || "").normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
@@ -38789,6 +38868,41 @@ function scheduleRangesOverlap(aStart, aEnd, bStart, bEnd) {
   if (bEnd !== null && bStart === bEnd) return aStart <= bStart && bStart < ae;
   return aStart < be && bStart < ae;
 }
+function matchDuty(duties, actors, task, place, tick2, scheduleId) {
+  if (!task && !scheduleId) return void 0;
+  let best, score = -1;
+  for (const d of duties) {
+    if (scheduleId && scheduleId !== d.scheduleId) continue;
+    if (d.status !== "active" || d.starts > tick2 || d.ends !== null && d.ends < tick2) continue;
+    if (!d.actors.some((a) => actors.includes(a))) continue;
+    if (place && d.place && normScheduleText(place) !== normScheduleText(d.place)) continue;
+    const overlap2 = task ? Math.max(
+      taskOverlapScore(d.task, task),
+      taskOverlapScore(d.task, task.replace(/(?:提前)?(?:换班|交接)?(?:已)?结束$/u, ""))
+    ) : 0;
+    if (task && overlap2 < 100) continue;
+    const rank = overlap2 + Number(!!place && !!d.place);
+    if (rank > score) {
+      best = d;
+      score = rank;
+    } else if (rank === score) best = void 0;
+  }
+  return best;
+}
+function projectSchedules(state3, mapId) {
+  if (!state3.schedules.length) return state3.schedules;
+  const view = { schedules: [] };
+  for (const rec of activeTimelineRecords(state3.records)) {
+    if (!rec.schedules?.length) continue;
+    const entries = rec.schedules.map((entry2) => ({
+      ...entry2,
+      actors: entry2.actors.map(mapId),
+      place: entry2.place ? mapId(entry2.place) : entry2.place
+    }));
+    applySchedules(view, entries, rec, rec.storyTime.lo);
+  }
+  return view.schedules;
+}
 function applySchedules(state3, entries, rec, tick2) {
   for (let i = 0; i < entries.length; i++) {
     const entry2 = entries[i];
@@ -38826,42 +38940,10 @@ function applySchedules(state3, entries, rec, tick2) {
         status: "active"
       });
     } else {
-      const matching = state3.schedules.filter(
-        (s) => s.status === "active" && s.actors.some((a) => actors.includes(a))
-      );
-      if (!matching.length) continue;
-      if (matching.length === 1) {
-        matching[0].status = "ended";
-        matching[0].endedAt = tick2;
-        continue;
-      }
-      const scored = matching.map((s) => {
-        const tScore = task ? taskOverlapScore(s.task, task) : 0;
-        const pScore = place && s.place && normScheduleText(s.place) === normScheduleText(place) ? 4 : 0;
-        return { s, score: tScore + pScore };
-      }).filter((x) => x.score > 0);
-      if (scored.length) {
-        const best = Math.max(...scored.map((x) => x.score));
-        for (const x of scored) {
-          if (x.score === best || x.score >= 100) {
-            x.s.status = "ended";
-            x.s.endedAt = tick2;
-          }
-        }
-      } else {
-        for (const actor of actors) {
-          const actorActive = matching.filter((s) => s.status === "active" && s.actors.includes(actor));
-          if (actorActive.length === 1) {
-            actorActive[0].status = "ended";
-            actorActive[0].endedAt = tick2;
-          } else {
-            const runningNow = actorActive.filter((s) => s.starts <= tick2 && (s.ends === null || tick2 < s.ends));
-            if (runningNow.length === 1) {
-              runningNow[0].status = "ended";
-              runningNow[0].endedAt = tick2;
-            }
-          }
-        }
+      const duty = matchDuty(state3.schedules, actors, task, place, tick2, entry2.scheduleId);
+      if (duty) {
+        duty.status = "ended";
+        duty.endedAt = tick2;
       }
     }
   }
@@ -38994,29 +39076,29 @@ function analyzePreconditions(cond) {
   if (!cond) {
     return { positiveFactSubjects, expectsTerminal, expectsControlled, conjunctiveOccurred, disjunctiveOccurredGroups };
   }
-  const walk2 = (c, negated, conjunctive) => {
+  const walk2 = (c, negated2, conjunctive) => {
     if ("all" in c) {
-      for (const child of c.all) walk2(child, negated, conjunctive);
+      for (const child of c.all) walk2(child, negated2, conjunctive);
       return;
     }
     if ("any" in c) {
-      if (!negated && conjunctive && c.any.length === 1) {
+      if (!negated2 && conjunctive && c.any.length === 1) {
         walk2(c.any[0], false, true);
         return;
       }
-      if (!negated && conjunctive && c.any.length > 1 && c.any.every((x) => "occurred" in x)) {
+      if (!negated2 && conjunctive && c.any.length > 1 && c.any.every((x) => "occurred" in x)) {
         disjunctiveOccurredGroups.push(c.any.map((x) => x.occurred));
       }
-      for (const child of c.any) walk2(child, negated, false);
+      for (const child of c.any) walk2(child, negated2, false);
       return;
     }
     if ("not" in c) {
-      walk2(c.not, !negated, false);
+      walk2(c.not, !negated2, false);
       return;
     }
     if ("fact" in c) {
       const { entity_id: eid, predicate, value } = c.fact;
-      if (!negated) {
+      if (!negated2) {
         if ((predicate === "alive" || predicate === "exists") && value === false) {
           expectsTerminal.add(eid);
         } else if ((predicate === "status" || predicate === "condition") && typeof value === "string") {
@@ -39035,7 +39117,7 @@ function analyzePreconditions(cond) {
       return;
     }
     if ("occurred" in c) {
-      if (!negated && conjunctive) {
+      if (!negated2 && conjunctive) {
         conjunctiveOccurred.add(c.occurred);
       }
     }
@@ -44149,6 +44231,7 @@ function projectCanonicalEntities(index, opts = {}) {
   const orgGrowth = projectOrgGrowthMap(state3.orgGrowth, mapId);
   return new CanonicalIndex(base2, remap, {
     ...state3,
+    schedules: projectSchedules(state3, mapId),
     facts,
     idleChanges,
     occurrences,
@@ -44317,7 +44400,7 @@ function projectPlayerIdentity(index, c) {
 
 // src/core/runtime/types.ts
 var STORAGE_VERSION = 1;
-var ENGINE_RELEASE = "2.2.0";
+var ENGINE_RELEASE = "2.2.1";
 
 // src/core/runtime/lore.ts
 var norm = (s) => s.normalize("NFKC").trim().toLowerCase();
@@ -45018,11 +45101,18 @@ function when(t2, now) {
 }
 var LATELY_DAYS = 30;
 function playerHistory(index, profile3, tick2, withIds = [], limit2 = 30) {
-  const occs = index.occurrencesForEntity(profile3.playerId).map((id2) => index.state.occurrences.get(id2)).filter(Boolean).sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq);
+  const cap3 = Number.isFinite(limit2) ? Math.max(0, Math.floor(limit2)) : 0;
+  if (!cap3) return [];
   const withSet = new Set(withIds);
-  const keyed = occs.filter((o) => [...o.actors, ...o.affected].some((x) => withSet.has(x)));
-  const rest = occs.filter((o) => !keyed.includes(o)).slice(-Math.max(0, limit2 - keyed.length));
-  return [...keyed, ...rest].sort((a, b) => a.time.lo - b.time.lo).map((o) => ({ id: o.occurrenceId, time: when(o.time.lo, tick2), title: o.title, account: o.account.length > 240 ? o.account.slice(0, 237) + "\u2026" : o.account, actors: o.actors.map((a) => index.entityName(a)) }));
+  const occs = [...new Set(index.occurrencesForEntity(profile3.playerId))].map((id2) => index.state.occurrences.get(id2)).filter(Boolean).sort((a, b) => b.time.lo - a.time.lo || b.seq - a.seq);
+  const keyed = [], rest = [];
+  for (const o of occs) {
+    if (o.actors.some((id2) => withSet.has(id2)) || o.affected.some((id2) => withSet.has(id2))) keyed.push(o);
+    else if (rest.length < cap3) rest.push(o);
+    if (keyed.length === cap3) break;
+  }
+  rest.length = Math.min(rest.length, cap3 - keyed.length);
+  return [...keyed, ...rest].sort((a, b) => a.time.lo - b.time.lo || a.seq - b.seq).map((o) => ({ id: o.occurrenceId, time: when(o.time.lo, tick2), title: o.title, account: o.account.length > 240 ? o.account.slice(0, 237) + "\u2026" : o.account, actors: o.actors.map((a) => index.entityName(a)) }));
 }
 function lately(index, profile3, tick2, perEntity = 6) {
   const from = tick2 - LATELY_DAYS * 1440;
@@ -45183,8 +45273,8 @@ function foldNormCompact(s) {
 }
 function topicSlug(raw2) {
   const base2 = foldQuoteText(raw2).replace(/[\p{P}\p{S}]+/gu, " ").replace(/\s+/g, " ").trim();
-  const stripped = base2.replace(TOPIC_FILLER_ZH_RE, " ").replace(TOPIC_FILLER_EN_RE, " ").replace(/\s+/g, " ").trim();
-  const chosen = stripped.replace(/\s+/g, "").length >= 2 ? stripped : base2;
+  const stripped2 = base2.replace(TOPIC_FILLER_ZH_RE, " ").replace(TOPIC_FILLER_EN_RE, " ").replace(/\s+/g, " ").trim();
+  const chosen = stripped2.replace(/\s+/g, "").length >= 2 ? stripped2 : base2;
   const s = chosen.replace(/[^a-z0-9\u3400-\u9fff\u3040-\u30ff]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
   return s || slug(raw2);
 }
@@ -45753,13 +45843,17 @@ function unanswered(state3, tick2) {
   return out;
 }
 var isPlayerId = (id2) => id2.startsWith(PLAYER_PREFIX);
+function answersContact(state3, c, e) {
+  if (e.scopeKind !== "contact") {
+    return e.seq > c.seq && (c.sideJob ? e.topicKey === "topic:job:" + topicSlug(c.job || c.quote) : e.scopeKind === c.scopeKind && e.scopeRef === c.scopeRef);
+  }
+  if (e.scopeRef === c.recordId) return true;
+  if (c.sideJob) return false;
+  const other = state3.contacts.find((x) => x.recordId === e.scopeRef);
+  return !!other && !other.sideJob && other.scopeKind === c.scopeKind && other.scopeRef === c.scopeRef;
+}
 function contactDecision(state3, c) {
-  const k = scopeKey(c.scopeKind, c.scopeRef);
-  const sameThing = (id2) => {
-    const x = state3.contacts.find((y) => y.recordId === id2);
-    return !!x && scopeKey(x.scopeKind, x.scopeRef) === k;
-  };
-  const ds = state3.engagements.filter((e) => e.stance !== "limited" && (e.scopeKind === "contact" ? sameThing(e.scopeRef) : e.seq > c.seq && scopeKey(e.scopeKind, e.scopeRef) === k));
+  const ds = state3.engagements.filter((e) => e.stance !== "limited" && answersContact(state3, c, e));
   return ds.length ? ds.reduce((a, b) => b.seq > a.seq ? b : a) : null;
 }
 function answeredBy(state3, c) {
@@ -45830,21 +45924,42 @@ function candidateInput(index, c, tick2, blocked2, profile3 = null, policy = "ca
 var JOB_FROM = 6 * 60;
 var JOB_UNTIL = 18 * 60;
 var JOB_DONE_BY = 20 * 60;
+function jobDelivered(st, tick2) {
+  const start2 = Math.floor(tick2 / 1440) * 1440;
+  return st.contacts.some((c) => c.sideJob && c.tick >= start2 && c.tick <= tick2);
+}
+function jobHistory(st, o, tick2) {
+  const tokens4 = topicTokens(o.contact);
+  let renewedBy;
+  for (const c of st.contacts) {
+    if (!c.sideJob || c.tick > tick2 || c.scopeKind !== o.scopeKind || c.scopeRef !== o.scopeRef || !o.actors.some((a) => c.actors.includes(a))) continue;
+    const done = contactDecision(st, c);
+    if (done?.stance !== "done" || done.tick > tick2) continue;
+    const old = topicTokens(c.job || c.quote);
+    const common = tokenOverlapCount(old, tokens4);
+    if (foldNormCompact(o.contact) !== foldNormCompact(c.job || c.quote) && (common < 3 || common * 2 < (old.size + tokens4.size) * 0.75)) continue;
+    const fresh2 = o.basisRefs.find((id2) => {
+      const event = st.occurrences.get(id2);
+      return event && event.seq > done.seq && event.time.lo <= tick2 && !event.unverified && event.actors.some((a) => c.actors.includes(a) && o.actors.includes(a)) && tokenOverlapCount(tokens4, topicTokens(event.title + " " + event.account)) >= 2;
+    });
+    if (!fresh2) return { blocked: true };
+    renewedBy = fresh2;
+  }
+  return { blocked: false, renewedBy };
+}
+function jobAllowed(o, st, tick2, enabled2) {
+  return !o.sideJob || enabled2 && !jobDelivered(st, tick2) && !jobHistory(st, o, tick2).blocked;
+}
 function quietDay(index, tick2) {
   const st = index.state;
-  if (underWayEvents(st).size) return false;
+  if (jobDelivered(st, tick2) || underWayEvents(st).size) return false;
   const dayStart = Math.floor(tick2 / 1440) * 1440, dayEnd = dayStart + 1439;
   if (tick2 - dayStart < JOB_FROM || tick2 - dayStart >= JOB_UNTIL) return false;
   return !index.pack.timeIndex.some((t2) => t2.lo <= dayEnd && t2.hi >= dayStart);
 }
 function jobLapsed(state3, c, tick2) {
   if (!c.sideJob || c.expires == null || tick2 < c.expires) return false;
-  const k = scopeKey(c.scopeKind, c.scopeRef);
-  const sameThing = (id2) => {
-    const x = state3.contacts.find((y) => y.recordId === id2);
-    return !!x && scopeKey(x.scopeKind, x.scopeRef) === k;
-  };
-  const took = state3.engagements.some((e) => ["accepted", "joined", "limited", "done"].includes(e.stance) && e.tick < c.expires && (e.scopeKind === "contact" ? sameThing(e.scopeRef) : e.seq > c.seq && scopeKey(e.scopeKind, e.scopeRef) === k));
+  const took = state3.engagements.some((e) => ["accepted", "joined", "limited", "done"].includes(e.stance) && e.tick < c.expires && answersContact(state3, c, e));
   return !took;
 }
 function checkOpportunities(out, index, profile3, candidates3, tick2, quiet = false) {
@@ -45855,8 +45970,13 @@ function checkOpportunities(out, index, profile3, candidates3, tick2, quiet = fa
   const valid = [];
   const dropped = [];
   const pending2 = unanswered(st, tick2);
+  const allowJob = quiet && !jobDelivered(st, tick2);
   for (const o of out.opportunities || []) {
     const ref = o.ref || "?";
+    if (o.side_job && (!allowJob || o.target_event_id)) {
+      dropped.push({ id: ref, reason: "optional job not allowed in this turn" });
+      continue;
+    }
     const named2 = uniq((o.actors || []).map((a) => index.whoOne(a)).filter(Boolean)).filter((a) => a !== profile3.playerId);
     const actors = named2.filter((a) => {
       const f = factAt(st, a, "alive", { tick: tick2 });
@@ -45948,6 +46068,11 @@ function checkOpportunities(out, index, profile3, candidates3, tick2, quiet = fa
       continue;
     }
     const isJob = quiet && !!o.side_job && !targetEventId;
+    const priorJob = isJob && jobHistory(st, { actors, contact: o.contact || "", scopeKind, scopeRef, basisRefs }, tick2);
+    if (priorJob && priorJob.blocked) {
+      dropped.push({ id: ref, reason: "completed job without new evidence" });
+      continue;
+    }
     const blocked2 = eng.blockedBy({ eventId: targetEventId, scopeKind, scopeRef, scopeLabel: label4, actors, sideJob: isJob, job: o.contact }, tick2);
     if (blocked2) {
       const actualCause = basisRefs.some((b) => {
@@ -45963,8 +46088,9 @@ function checkOpportunities(out, index, profile3, candidates3, tick2, quiet = fa
       dropped.push({ id: ref, reason: "no known actor" });
       continue;
     }
-    const id2 = "opp_" + sha256(`${scopeKind}|${scopeRef}|${kind}|${[...actors].sort().join(",")}${isJob ? `|${o.contact || ""}` : ""}`).slice(0, 10);
-    if (st.contacts.some((x) => x.opportunityId === id2)) {
+    const renewal = priorJob && priorJob.renewedBy ? "|" + priorJob.renewedBy : "";
+    const id2 = "opp_" + sha256(`${scopeKind}|${scopeRef}|${kind}|${[...actors].sort().join(",")}${isJob ? `|${o.contact || ""}` : ""}${renewal}`).slice(0, 10);
+    if (valid.some((v) => v.id === id2) || st.contacts.some((x) => x.opportunityId === id2)) {
       dropped.push({ id: ref, reason: "already made" });
       continue;
     }
@@ -45983,7 +46109,7 @@ function checkOpportunities(out, index, profile3, candidates3, tick2, quiet = fa
       scopeLabel: label4,
       targetEventId,
       kind,
-      directImpact: direct,
+      directImpact: !isJob && direct,
       actors,
       motivation: (o.motivation || "").slice(0, 800),
       knowledge: (o.knowledge || "").slice(0, 800),
@@ -46052,13 +46178,14 @@ function withRequired(valid, index, profile3, candidates3, tick2) {
   }
   return out;
 }
-function liveSuggestions(cache, index, tick2, preferred = /* @__PURE__ */ new Set()) {
+function liveSuggestions(cache, index, tick2, preferred = /* @__PURE__ */ new Set(), jobsEnabled = true) {
   if (!cache) return [];
   const st = index.state;
   const since = st.contacts.filter((x) => x.tick >= cache.tick);
   const underWay = underWayEvents(st);
   const out = [];
   for (const o of cache.opportunities) {
+    if (!jobAllowed(o, st, tick2, jobsEnabled)) continue;
     if (st.contacts.some((x) => x.opportunityId === o.id) || reached(st, o, since)) continue;
     if (o.latest !== null && o.latest < tick2) continue;
     if (o.targetEventId && st.dispositions.has(o.targetEventId)) continue;
@@ -46105,12 +46232,12 @@ function aboutUnderWay(o, index, underWay) {
   if (o.scopeKind === "arc") return [...underWay].some((id2) => index.pack.events.get(id2)?.arc_id === o.scopeRef);
   return false;
 }
-function selectOpportunity(cache, index, tick2, busy, preferred = /* @__PURE__ */ new Set(), avoided = /* @__PURE__ */ new Set()) {
+function selectOpportunity(cache, index, tick2, busy, preferred = /* @__PURE__ */ new Set(), avoided = /* @__PURE__ */ new Set(), jobsEnabled = true) {
   if (!cache) return null;
   const eng = engagementView(index.state, index.pack);
   const pending2 = unanswered(index.state, tick2);
   const ok = cache.opportunities.filter((o) => {
-    if (o.required) return false;
+    if (o.required || !jobAllowed(o, index.state, tick2, jobsEnabled)) return false;
     if (avoided.has(`${o.scopeKind}:${o.scopeRef}`) && !(o.directImpact && (o.kind === "hostile" || o.kind === "consequence") && o.basisRefs.some((b) => index.state.occurrences.has(b)))) return false;
     if (o.latest !== null && o.latest < tick2) return false;
     if (o.earliest !== null && o.earliest > tick2 + OFFER_SOON_MINUTES) return false;
@@ -46122,7 +46249,12 @@ function selectOpportunity(cache, index, tick2, busy, preferred = /* @__PURE__ *
     return true;
   });
   const pref = (o) => Number(preferred.has(`${o.scopeKind}:${o.scopeRef}`));
-  ok.sort((a, b) => pref(b) - pref(a) || Number(b.focus) - Number(a.focus) || Number(!!b.sideJob) - Number(!!a.sideJob) || Number(b.directImpact) - Number(a.directImpact) || a.priority - b.priority || (a.earliest ?? tick2) - (b.earliest ?? tick2));
+  const promised = (o) => {
+    if (o.sideJob) return 0;
+    const decision = eng.scopes.get(scopeKey(o.scopeKind, o.scopeRef))?.current;
+    return Number(decision?.stance === "accepted" || decision?.stance === "joined");
+  };
+  ok.sort((a, b) => pref(b) - pref(a) || Number(b.focus) - Number(a.focus) || Number(!b.sideJob && b.directImpact) - Number(!a.sideJob && a.directImpact) || promised(b) - promised(a) || Number(!!b.sideJob) - Number(!!a.sideJob) || a.priority - b.priority || (a.earliest ?? tick2) - (b.earliest ?? tick2));
   return ok[0] || null;
 }
 function schedulesForIntegrate(index, tick2, origin = null) {
@@ -69275,6 +69407,10 @@ var evaluate_schema_default = {
               "end"
             ]
           },
+          schedule_id: {
+            type: ["string", "null"],
+            maxLength: 200
+          },
           actors: {
             type: "array",
             minItems: 1,
@@ -72376,13 +72512,14 @@ TASK: Final review of a candidate GM reply (or of a retained transcript message 
 5. contacts: every place where the world reaches out to the PLAYER CHARACTER (player_entity) in this reply: an invitation, a request or commission, information brought to them on purpose, a probe or test, a hostile act aimed at them, a consequence of an event reaching them, an encounter with a purpose. Give a verbatim quote, actors (ids), kind, scope (scope_kind "event"/"arc" + an id from offered_contact or canon_events_now, "faction" + the organization's id, otherwise "storyline" + a short scope_label) and opportunity_id when it carries out offered_contact or one of required_contacts. A contact about the same matter as one in recent_contacts (a follow-up, a reminder, a consequence of it) is filed with it: scope_kind "contact" + that contact's id. A demand or request from someone present that asks the player character to do something beyond the conversation \u2014 come along or to an office, give a statement, sign something, hand something over, account for themselves, report somewhere later \u2014 is a contact (kind request, or probe when it questions them about something). Ordinary conversation with people already in the scene is not a contact, and neither is an everyday favor or worry between friends (asking to stay over, telling them to lock the window) unless it asks the player to take part in a story thing; nor is someone answering what the player character just asked or started (they called and are told where to come); no contact, empty list.
    engagement lists the player's decisions; each covers what its quoted words cover (a refusal of jobs covers being asked to do such jobs, by anyone \u2014 not someone's worry, grief or news, and not a thing the player took up themselves: "taken up by the player in play"). Only decisions marked BINDING are enforced: if the reply re-pushes or pulls the player toward a topic, side-line, event, arc or faction a BINDING decision covers \u2014 even via another NPC, messenger, note, message, rumor, friend's plea, or contrived threat across any channel \u2014 add a violation with code "engagement_pressure" (blocking) quoting it. A "wish" decision is the player's preference, not a rule for you: never report a violation for it (at most a non-blocking note). A question or request the player has answered (decisions "answered", "refused to answer", or any decision on that one request: "That request has its answer") is enforced too: asking them for that answer again \u2014 the same question reworded, pressed harder, or asked by someone on that person's behalf \u2014 is "engagement_pressure" (blocking); reacting to the answer or the refusal is not. Not a violation: the world going on around them, an everyday favour or remark that does not ask the player to go to, do or join the declined thing (passing on a message, "if you happen to see her"), even when it concerns people involved in it, ordinary greetings or unrelated interactions with an NPC connected to a bound topic (NEVER flag these as engagement_pressure), inevitable causal consequences with an actual cause in history (news that a friend died, a place they know destroyed, or an active threat already in motion \u2014 told to them even by people from the declined side), one natural in-character reaction of the person they just turned down (but a reaction that renews the demand in another form \u2014 a deadline or later appointment, a condition, a warning or veiled threat, "I'll be watching you", "this isn't over" \u2014 is asking again), or a topic the player explicitly reopened or chose to engage with themselves. offered_contact has already been checked against these decisions (cleared_by_engine): delivering it as given is not pressure; flag only what goes beyond it \u2014 asking the player to do or join the declined thing. Not using offered_contact is never a violation.
    relations: how this reply (or the player's message, player_action_scope) begins, changes or ends a relationship between two people who matter in the story \u2014 the player character (player_entity) and anyone else alike \u2014 compared with RELATIONSHIPS and the player's connections in PLAYER IN THIS WORLD (retrieved_context): a meeting that matters beyond the moment (an introduction with a reason to meet again), becoming friends, allies, rivals or enemies, falling in love, dating, a falling-out, a debt or favor owed, trust won or broken, a family tie revealed, a form of address taken up or given up (a nickname offered and then used, starting to call the other by the given name, a cold surname after a falling-out \u2014 a change of its own, even in a light exchange and when nothing else between them changes), a change in how one of them treats the other (also one the reply shows as already so where RELATIONSHIPS says otherwise: "\u59D0\u59D0\u7ED9\u5FA1\u5742\u4E70\u4E86\u51B0\u6DC7\u6DCB" from a sister RELATIONSHIPS calls distant), one of them dying (ended: true) or the tie broken off for good (ended: true). people: the two, each by registry id or new_entities ref (a person met in this reply who matters gets a new_entities entry). The change is merged into the relationship as RELATIONSHIPS has it: a part you give replaces that part, a part you leave out stays as it is \u2014 so give anew every part this change makes untrue (a falling-out: each side's regard, how they are together, and each form of address that no longer fits \u2014 a pet name dropped, a cold surname or an insult in its place; growing close: the new name they use), and for two with no line there, every side the reply shows. bond: what they are to each other now, one short phrase in the story's language, the whole of it, not only the change ("\u540C\u73ED\u540C\u5B66\uFF0C\u521A\u548C\u597D\u7684\u670B\u53CB"); "" when it does not change (only for two with a line in RELATIONSHIPS or the player's connections); never forms of address \u2014 they go in address. views: each side that changes \u2014 who (one of the two), sees (how they regard and treat the other now, one sentence; "" when unchanged); for the player character only what the player's message or the reply makes plain, never a feeling you assume for them. address: each form of address between the two that changes, as FORMS OF ADDRESS has them: a new form, one used otherwise now, or one no longer used \u2014 by: the one who uses it, to: the one called so (the other of the two); a form is the speaker's own: "\u7231\u4E3D\u4E1D starts calling \u7F8E\u7434 \u300C\u7535\u7535\u300D" is by \u7231\u4E3D\u4E1D to \u7F8E\u7434, also where \u7F8E\u7434 puts up with the name, objects to it or repeats it; term: the form itself as the text has it, nothing else; use: always (the only form by uses for to now), usually, sometimes (with when: in what situation) or dropped (no longer used); quote: verbatim, the words where by calls or names to so (or stops), with the term in it \u2014 from the reply, or for the player character from the player's message; [] when none changes; never the other's plain full name; a form only when the reply makes it how by addresses to from now on \u2014 someone starts calling them so, a nickname is given \u2014 not a form used once, and never a form that is another person's for that one (\u59D0\u59D0\u5927\u4EBA is \u767D\u4E95\u9ED1\u5B50's for \u5FA1\u5742\u7F8E\u7434: someone else using it is a mistake of the reply, not a change); the player character's forms only when the player's own message gives them \u2014 the player calling someone by a new name in their message ("\u5C0F\u9ED1\uFF0C\u65E9\uFF01") is one. together: how the two are when together now, when that changes ("" when unchanged). Not: small talk (a form of address someone takes up is not small talk), a passing stranger, a mood of the moment, what RELATIONSHIPS already says. quote: one exact, continuous excerpt copied from candidate or player_action_scope, including the words supporting the relationship. Before returning a row, verify that its quote occurs literally and that bond is nonempty for a pair with no established relationship. When the scene explicitly establishes an existing tie missing from RELATIONSHIPS, record that tie even if it began earlier. Never infer a relationship from two people just appearing together. Nothing changed: empty list.
+   When cast_refs is provided, prefer its exact short ref for listed people in present, scene_entities and occurrence actors/affected/knowers ONLY. Use their full ids elsewhere. Decide presence, participation and knowledge independently. Do not omit a silent companion who is still there or infer knowledge from mere proximity.
    present: the people physically with the player character where the reply ends \u2014 in the same physical place OR the same active combat/interaction zone where they can directly coordinate, call out, observe, flank, cover, or trade blows/fire with the player across the same physical area (e.g. a sniper covering from an adjacent rooftop, an ally blocking the alley exit, enemies fighting across the street fifty paces away); registry ids or new_entities refs. Exclude anyone only reached remotely (radio, earpiece, text chat, direct messages, letters, group channels, phone or video calls, telepathy, forum posts), as well as anyone only lurking/eavesdropping from cover outside direct interaction, approaching from outer streets, talked about, remembered, watched on a screen or elsewhere. Exclude the player character AND any same_body alter-ego the player is currently acting as (list a player same_body alter-ego in present ONLY if the reply erroneously shows them standing separately alongside the player at the same time). Never list an illusion, hologram, impostor or body-double as the real entity's ID in present or occurrence actors. Object permanence (prior_scene): when prior_scene is provided and this reply continues in the same place without switching locations or jumping across time into a different setting, every character in prior_scene.present MUST remain in present even if they stay silent or have no dialogue or action written in this reply. Remove a character from prior_scene.present ONLY when the reply is a flashback, the scene switches to another place, jumps significantly in time into a new occasion, or the text explicitly depicts that character leaving, going elsewhere on a task, being taken away, or dying.
    indirect_present (optional, default []): people explicitly depicted in THIS reply's text as interacting indirectly with the player or scene without being in physical present \u2014 each {"id": <registry id or new_entities ref>, "mode": "comms"|"shadow"|"nearby"}: "comms" = live remote contact in this reply (radio, earpiece, phone, SMS, group channel, telepathy); "shadow" = explicitly depicted in this reply lurking, eavesdropping, tailing, watching from shadows/cover, or lying in ambush (if the text only gives a silhouette/epithet without revealing who they are, use that unnamed/alias new_entities ref \u2014 NEVER unmask a hidden real identity); "nearby" = explicitly depicted rushing in from outer streets or intervening from the perimeter just outside the immediate scene. Exclude anyone already in present, the player, people merely mentioned/remembered, and any offscreen background figure not explicitly shown in this reply's text.
    player_knowers: what people know about the PLAYER CHARACTER, compared with the "who knows" lines of PLAYER IN THIS WORLD: someone learns about the player more than they knew (also through their own power: reading the player character's mind or memories) \u2014 who they are or their role (level "identity"), a specific secret (level "secrets": about says which), only that their organization exists ("exists"); about: everything they know now. who: the person or group by name, existing_id their registry id or a new_entities ref when they have one, else null. Not: small talk, a passing stranger, a mood of the moment, what the lines already say. quote: verbatim from the reply or the player's message. Nothing changed: empty list.
 ${EVAL_COMBAT}
 ${EVAL_HOSTILITY}
    identity_links: identity-link reveals or newly established links in this reply (or player_action_scope) \u2014 ONLY with direct narrative or player evidence, NEVER from unverified rumors, forum speculation or an NPC's unconfirmed bluff. action: "reveal" (an existing link in IDENTITY LINKS & SECRECY becomes known to new person(s) or becomes public) or "create" (a genuinely new same_body alter-ego/disguise identity or linked_mind shared-mind body established by narration or player input); people: [id1, id2] (two distinct person ids or new_entities refs); link_mode: "same_body" | "linked_mind" (or null on reveal); secrecy: "secret" | "restricted" | "public" | null; knowers: external person ids who learn the link (exclude the linked identities themselves; [] if public or secret); note: optional short note or null; quote: verbatim evidence. [] when none.
-   schedules (optional, default []): ONLY record time-bounded daily arrangements, guard/watch/patrol/stakeout shifts, shift reliefs or scheduled appointments explicitly established or ended in the reply or player_action_scope (e.g. "\u503C\u5B88\u5230\u5929\u4EAE", "\u5B88\u5230\u6E05\u6668\u6362\u9632", "\u660E\u65E9\u4E5D\u70B9\u63A2\u89C6\u5341\u4E94\u5206\u949F"); ignore ordinary conversation without a concrete schedule. action: "set" (establish/update) or "end" (explicitly relieved, completed or cancelled in text); actors: non-empty list of registry ids or new_entities refs; task: concise task description (<=160 chars); place: place id/name or null; starts/ends: {"day":int,"minute":0..1439} or null \u2014 convert natural clock phrases into ends (e.g. "\u5230\u5929\u4EAE / \u6E05\u6668\u6362\u9632" \u2248 06:30 -> minute 390, "\u5230\u5929\u9ED1" \u2248 18:30 -> minute 1110, "\u5341\u4E94\u5206\u949F" -> starts + 15); after: natural follow-up stated in text once the shift/appointment ends (e.g. "\u6E05\u6668\u6362\u9632\u540E\u64A4\u56DE\u672C\u8230\u4F11\u6574") or null; quote: verbatim excerpt from the reply or player_action_scope. Return [] when none.
+   schedules (optional, default []): ONLY record time-bounded daily arrangements, guard/watch/patrol/stakeout shifts, shift reliefs or scheduled appointments explicitly established or ended in the reply or player_action_scope (e.g. "\u503C\u5B88\u5230\u5929\u4EAE", "\u5B88\u5230\u6E05\u6668\u6362\u9632", "\u660E\u65E9\u4E5D\u70B9\u63A2\u89C6\u5341\u4E94\u5206\u949F"); ignore ordinary conversation without a concrete schedule. action: "set" (establish/update) or "end" (explicitly relieved, completed or cancelled in text); actors: non-empty list of registry ids or new_entities refs; task: concise task description (<=160 chars), reusing the original task name on completion. For end, copy schedule_id from the matching active duty when given. Never invent an id. Record an end when the text explicitly finishes a scheduled examination or shift, never just because time passed; place: place id/name or null; starts/ends: {"day":int,"minute":0..1439} or null \u2014 convert natural clock phrases into ends (e.g. "\u5230\u5929\u4EAE / \u6E05\u6668\u6362\u9632" \u2248 06:30 -> minute 390, "\u5230\u5929\u9ED1" \u2248 18:30 -> minute 1110, "\u5341\u4E94\u5206\u949F" -> starts + 15); after: natural follow-up stated in text once the shift/appointment ends (e.g. "\u6E05\u6668\u6362\u9632\u540E\u64A4\u56DE\u672C\u8230\u4F11\u6574") or null; quote: verbatim excerpt from the reply or player_action_scope. Return [] when none.
 6. violations: ONLY problems that require rewriting the reply \u2014 player-character acts the player did not write whose category is in player_voice.player_only (the controller checks player_actions; what player_voice.gm_may_write allows is wanted, never a violation; an act carrying out what the player wrote \u2014 with its means, incantation or exact words \u2014 is never a violation), contradictions, recollections whose claim check is unsupported (a notable past; small compatible backstory is never a violation), leaking secret knowledge to characters who cannot know it, a non-knower acting on, confronting or exposing an unrevealed identity link from IDENTITY LINKS & SECRECY without learning it in play (code "identity_leak", blocking), two same_body identities depicted physically present together at the same moment without an explicit guise-switch/unmasking or illusion/impostor framing (code "same_body_conflict", blocking), narration that reveals, quotes or paraphrases player_ooc_instructions or shows the player character weighing or planning them ("she thought: if he comes, I will...") \u2014 code "ooc_leak", Canon Engine internal labels/JSON leaking into prose (e.g. "[CANON ENGINE", "ACTUAL HISTORY", "CANON SCHEDULE", "MIND PLAN", or raw internal analysis JSON; NEVER flag a character card's or preset's own XML display, status, scene, choice or draft wrapper tags or HTML comments as an engine label leak), skipping a due obligation, time moving backwards. Not violations: a reply that follows fight_ruling where it differs from the player's message (the ruling decided it: its player_words_that_do_not_happen do not happen, whatever the message says), story time moving forward within the scene, director_pacing-appropriate progression (under director_pacing "episodic" or "chapter", consequence-free routine inertia and anchored montage transitions that respect HARD/grudge deadlines and leave substantive decisions, notable items, secrets, abilities, combat and intervention to the player), NPCs present or acting on their own, plausible new scene details, the natural completion of an action the player authorized, a plan step whose window the player's time skip passed narrated as having happened off-screen (record it as an occurrence at its own time, with a step_enactment). Style/address nitpicks (wrong_address, character_caricature) are non-blocking polish notes (use blocking=false), while genuine recognition breaches (strangers knowing secret or unearned player fame, or a listed recognition_groups member plainly ignoring known public standing) remain worth reporting (blocking=true). Set blocking=true for a problem that must be fixed; if you consider something minor or acceptable, leave it out (or set blocking=false).
 decision: retain (compatible as written), repair (must be revised), conflict (mode=retained only: the message cannot follow the new prefix and no separate credible cause is described in it). mode=retained and the message is not story text at all (out-of-character instructions, a setup or system note, rules or a menu \u2014 often the card's opening message telling the GM how to start): decision retain with no occurrences, transitions, state_claims or violations; it establishes nothing.
 SHAPE: {"decision":"retain","scene_end":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0},"precision":"minute"},"flashback":false,"time_evidence":[{"quote":"","kind":"now","at":{"lo":{"day":0,"minute":0},"hi":{"day":0,"minute":0}},"minutes":null}],"claim_checks":[{"claim_id":"c1","verdict":"consistent","record_ids":[],"note":""}],"transitions":[{"op":"set","entity_id":"","predicate":"","value":true,"until":"lasting","quote":"","occurrence_ref":null}],"occurrences":[{"ref":"o1","title":"","account":"","actors":[],"affected":[],"locations":[],"time":null,"causes":[],"quote":"","pack_event_id":null,"disposition":null,"ref_phrases":[],"continues":null,"backstory":false,"visibility":"public","knowers":[],"channel":"in_person","channel_note":null,"anonymous":false,"unverified":false,"origin":"gm"}],"state_claims":[{"entity_id":"","predicate":"","value":true,"quote":""}],"player_actions":[{"quote":"","authorized_by_quote":null,"category":"dialogue"}],"step_enactments":[{"step_id":"s1","occurrence_ref":"o1","quote":""}],"new_entities":[{"ref":"n1","name":"","kind":"person","description":"","quote":"","same_as":null}],"violations":[{"code":"","quote":"","detail":"","blocking":true}],"hard_checks":[{"event_id":"","status":"not_due","occurrence_ref":null,"quote":null}],"scene_entities":[],"summary":"","contacts":[{"quote":"","actors":[],"kind":"invitation","scope_kind":"event","scope_ref":"","scope_label":"","opportunity_id":null}],"relations":[{"people":["",""],"bond":"","views":[{"who":"","sees":""}],"address":[{"by":"","to":"","term":"","use":"usually","when":"","quote":""}],"together":"","ended":false,"quote":""}],"present":[],"indirect_present":[],"player_knowers":[{"who":"","existing_id":null,"level":"identity","about":"","quote":""}],"statuses":[{"who":"","text":"","count":null,"until":"lasting","removed":false,"quote":""}],"fight":null,"ruling_conflicts":[{"quote":"","why":""}],"grudges":[{"who":"","target":null,"why":"","quote":"","comes":null}],"grudges_ended":[{"who":"","quote":""}],"player_places":[],"attackers":[],"identity_links":[{"action":"reveal|create","people":["",""],"link_mode":null,"secrecy":null,"knowers":[],"note":null,"quote":""}],"schedules":[]}`,
@@ -72441,7 +72578,7 @@ Favor involvement: prefer the development that gives the player a part to play; 
 - required: true when the player's own position binds them to the matter so that it certainly reaches them before it begins, wherever they are \u2014 an event their own organization takes part in (candidate player_org), a duty of their role (their post, their team, their family's emergency), a threat aimed at them; give required_basis (which part of who they are makes it theirs). A candidate with player_org always gets a required contact from that organization through its usual channel (its people in the event, its leader, its handler). Never for something the player declined; never for a small job.
 - grudges: people who hold a grudge against the player character (why). Canon Engine brings each of them itself when their time comes: never propose their revenge or attack; other contacts from them are fine.
 - schedules (when given): strictly respect active and recently_ended scheduled duties/appointments. Any duty listed in recently_ended is ALREADY OVER / RELIEVED \u2014 never depict that character as still stuck on the ended shift; any character listed in active offscreen duty cannot teleport to an unrelated location without relief or movement evidence.
-- quiet_day, when true: no canon event happens at all today, and it is daytime (the matter must be over by 20:00 today). Then your opportunities MUST include one small matter for the player, with side_job=true, whatever the current scene (the GM brings it in only at a natural pause, possibly later today; this is the one exception to proposing nothing). It comes out of the player's own life as player.roles gives it: one of their roles, a kind of matter that role brings them, from the kind of person who brings it, suited to how they handle things; it never asks for a kind of task in player.not_suited or beyond their capabilities \u2014 an ordinary person gets an ordinary matter (a classmate, a neighbour, a shop, a family member), someone with dangerous work gets that work. Without player.roles, judge from the player summary, affiliations and places. It is brought by someone who plausibly would: a person in player.relationships or player.knowers, someone from a group they belong to through its usual channel (naming no superior the profile does not give), or a new minor person from their everyday surroundings (give their name or a short description in actors and put them in establishes). It is small and self-contained and changes no history: its targets and places are minor or newly introduced (put them in establishes); it never involves a canonical event (target_event_id null), never harms, kills or changes the status of a named canon character or place, and touches nothing the canon events depend on. Existing characters take part only as fits their current state and whereabouts. The player decides whether to take it. recent_jobs lists small matters already brought to the player: a new one differs from them \u2014 another of the player's roles when they have several, or within the same role another person, place, stake and complication (if the last was a lost item to find, not another lost item) \u2014 never a kind of matter the player would not get, just to be different. Make it specific, not generic: who exactly (a named or clearly described minor person or group with something that sets them apart), where exactly, why it needs doing now and why this player, what exactly is asked, and one detail or complication that makes it worth playing (the target is not what it seems, a rival wants the same thing, it touches someone the player knows); put the new people and places in establishes. The contact text itself states these specifics in one or two sentences \u2014 no alternatives ("in person or by phone"), no placeholders ("explains the situation"). Never generic ("someone needs a hand with something").
+- quiet_day, when true: no canon event happens at all today, and it is daytime (the matter must be over by 20:00 today). You may propose one optional small matter with side_job=true only if it is new, grounded and does not displace an agreed follow-up. Otherwise omit it. Never rephrase a completed job as a new request. Without quiet_day never offer an errand, even as an ordinary contact. It comes out of the player's own life as player.roles gives it: one of their roles, a kind of matter that role brings them, from the kind of person who brings it, suited to how they handle things; it never asks for a kind of task in player.not_suited or beyond their capabilities \u2014 an ordinary person gets an ordinary matter (a classmate, a neighbour, a shop, a family member), someone with dangerous work gets that work. Without player.roles, judge from the player summary, affiliations and places. It is brought by someone who plausibly would: a person in player.relationships or player.knowers, someone from a group they belong to through its usual channel (naming no superior the profile does not give), or a new minor person from their everyday surroundings (give their name or a short description in actors and put them in establishes). It is small and self-contained and changes no history: its targets and places are minor or newly introduced (put them in establishes); it never involves a canonical event (target_event_id null), never harms, kills or changes the status of a named canon character or place, and touches nothing the canon events depend on. Existing characters take part only as fits their current state and whereabouts. The player decides whether to take it. recent_jobs lists small matters already brought to the player: a new one differs from them \u2014 another of the player's roles when they have several, or within the same role another person, place, stake and complication (if the last was a lost item to find, not another lost item) \u2014 never a kind of matter the player would not get, just to be different. Make it specific, not generic: who exactly (a named or clearly described minor person or group with something that sets them apart), where exactly, why it needs doing now and why this player, what exactly is asked, and one detail or complication that makes it worth playing (the target is not what it seems, a rival wants the same thing, it touches someone the player knows); put the new people and places in establishes. The contact text itself states these specifics in one or two sentences \u2014 no alternatives ("in person or by phone"), no placeholders ("explains the situation"). Never generic ("someone needs a hand with something").
 Proposing nothing is right when the scene should stay quiet (a date, a fight in progress, daily life with nothing reaching them).
 SHAPE: {"assessments":[{"target":"","classification":"opportunity","reason":""}],"opportunities":[{"ref":"o1","target_event_id":null,"scope_kind":"event","scope_ref":"","scope_label":"","kind":"invitation","direct_impact":false,"actors":[],"motivation":"","knowledge":"","contact":"","establishes":[],"earliest":null,"latest":null,"priority":2,"basis_refs":[],"side_job":false,"required":false,"required_basis":""}]}`,
   digest: `${COMMON}
@@ -72552,7 +72689,7 @@ HARD PROHIBITIONS:
 - Unavailable actors: NEVER use any entity in unavailable_entities (dead or unavailable) as an active actor in pulses or agendas; use only valid registry ids from input.
 - Blocked topics & avoided scopes: NEVER spawn, advance or push any pulse or agenda touching blocked_topics or avoidedScopes; if an existing active_pulses entry collides with one, set op="expire" and stage="archived".
 - Identity continuity & secrecy: respect identity_secrecy_guard and other_identities \u2014 enforce mindClusterOf single-brain continuity (at most ONE agenda per mind cluster using rep_id, unified across all its identities) and same_body single-location consistency (never place two same_body guises concurrently as separate actors in a pulse, and never set an agenda location_id conflicting with a currently scene-present same_body peer). Never co-mention both sides of a non-public identity_secrecy_guard link or blow cover in public_open (or in circle_scoped unless knowers hold the link).
-- Track 2 agendas: update only listed active_acquaintances (never the player character). Keep public_summary strictly to what an acquaintance or ordinary observer could reasonably know or hear (set public_summary to null when their activity is covert or unknown), and keep hidden aims/covert steps strictly inside private_plan. location_id is a valid registry place id or null.
+- Track 2 agendas: update only listed active_acquaintances (never the player character). Use the exact rep_id. Each person has their own recent_actions. Never transfer duties between people or treat a previous agenda alone as proof of a role. Skip an unsupported assignment. Keep public_summary strictly to what an acquaintance or ordinary observer could reasonably know or hear (set public_summary to null when their activity is covert or unknown), and keep hidden aims/covert steps strictly inside private_plan. location_id is a valid registry place id or null.
 CROSS-WORLD RIPPLES (only when cross_world_ripples is present in input):
 - Derive at most 1\u20132 neighbor-world pulses triggered by arrived entries in cross_world_ripples, setting "source_ripple_id" to that ripple's exact id (null or omitted for ordinary pulses). Strictly obey each ripple's max_visibility: when max_visibility="circle", "public_open" MUST be null (and when "secret", both circle_scoped and public_open MUST be null).
 - Optionally emit up to 2 grounded cross-world NPC ties in "cross_relations" (distinct living non-player person ids from two connected worlds, citing the arrived "source_ripple_id", concise "relation" and optional "view_a"/"view_b", respecting identity_secrecy_guard and blocked_topics); omit or return [] when cross_world_ripples is absent. NEVER mention pre-merge worlds or fabricate entity ids outside registry.
@@ -72564,7 +72701,7 @@ Rules:
 - Use ONLY exact "entity_id" values from "targets". NEVER invent entity IDs or update offscreen/unlisted characters.
 - STRICT EVIDENCE & BLIND-PLAY: extract ONLY attire, armor, weapons, gear, or carried items explicitly stated or clearly changed in the provided text (e.g., changing clothes, battle damage/torn outfit, equipping/unequipping/disarming, picking up, handing over, consuming, or initializing from explicit scene description / status bar / player_persona when current_gear is empty). NEVER guess or fabricate clothing, weapons, or belongings for anyone whose gear is not mentioned.
 - Fields per updated entity:
-  - "outfit": concise string summary of current clothing/attire/condition (including visible wear or battle damage) in the story's language; omit or null if unchanged/unmentioned; "" ONLY if explicitly stripped/unclothed.
+  - "outfit": concise string summary of clothing only (including visible wear or battle damage). Exclude posture, activity, location, bedding and temporary physical states. Reconcile explicit changes against current_gear even if the act of changing was not narrated. Write in the story's language; omit or null if unchanged/unmentioned; "" ONLY if explicitly stripped/unclothed.
   - "equipment": array of concise item strings for currently worn gear/armor/accessories or held weapons/tools (full updated list for that character); omit or null if unchanged/unmentioned; [] ONLY if explicitly disarmed/removed all listed equipment.
   - "carried": array of concise item strings for notable carried/pocket/bag personal items (full updated list for that character); omit or null if unchanged/unmentioned; [] ONLY if explicitly emptied/lost all listed carried items.
 - Omit entities with no new or changed gear. Return {"updates":[]} when nothing is established or changed.
@@ -75909,6 +76046,25 @@ function buildHardGuard(pack2, state3, policy = "causal") {
     return null;
   };
 }
+function unsupportedDuty(index, actor, goal, tick2) {
+  if (!/(?:照看|负责|统筹|安排|指挥|带领|管理|轮值|值班|排班|oversee|manage|lead the|on duty)/i.test(goal)) return false;
+  const groups3 = index.scanEntities(goal).filter((m) => m.phrase.length >= 3 && index.entityKind(m.id) === "organization");
+  if (!groups3.length) return false;
+  const orgs = new Set(orgsOf(index, actor, tick2));
+  const role2 = normalizeName(index.entityNote(actor));
+  for (const group of groups3) {
+    const name4 = normalizeName(group.phrase);
+    if (orgs.has(group.id) || role2.includes(name4)) continue;
+    const assigned = index.state.schedules.some((s) => s.actors.includes(actor) && s.status === "active" && s.starts <= tick2 && (s.ends === null || tick2 < s.ends) && normalizeName(s.task).includes(name4));
+    if (assigned) continue;
+    const supported = index.occurrencesForEntity(actor).some((id2) => {
+      const o = index.state.occurrences.get(id2);
+      return o && o.actors.includes(actor) && !o.unverified && !o.anonymous && o.time.lo <= tick2 && ([...o.actors, ...o.affected].includes(group.id) || normalizeName(o.title + o.account).includes(name4));
+    });
+    if (!supported) return true;
+  }
+  return false;
+}
 function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existingReduced, opts) {
   const ops = [];
   const dropped = [];
@@ -76386,6 +76542,7 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
     }
   }
   const seenClusters = /* @__PURE__ */ new Set();
+  const candidates3 = opts.agendaCandidates && new Set(opts.agendaCandidates.map((id2) => mapEntityId(index, id2)));
   const agendaCap = opts.mode === "catchup" ? DORMANT_CATCHUP_MAX : AGENDA_ACTIVE_MAX;
   let emittedAgendas = 0;
   for (const ra of raw2.agendas || []) {
@@ -76423,6 +76580,14 @@ function filterLivingWorldOutput(raw2, index, pack2, state3, targetTick, existin
     const publicSummaryClean = ra.public_summary == null ? "" : sanitizeText(ra.public_summary, 140);
     let publicSummary = publicSummaryClean || null;
     const privatePlan = sanitizeText(ra.private_plan, 160);
+    if (candidates3 && !candidates3.has(entityId)) {
+      dropped.push(`agenda:${entityId}:not_in_request`);
+      continue;
+    }
+    if (unsupportedDuty(index, entityId, goal, targetTick)) {
+      dropped.push(`agenda:${entityId}:unsupported_duty`);
+      continue;
+    }
     if (!goal || !progress || !nextMove || !expectedBeat) {
       dropped.push(`agenda:${entityId}:invalid_fields`);
       continue;
@@ -76630,6 +76795,7 @@ function projectLivingWorldView(reduced, access, index, opts) {
   const agendas = [];
   for (const a of reduced.agendas) {
     if (!opts.spoilers && a.fogVeiled && !a.discoveredByPlayer) continue;
+    if (!opts.spoilers && unsupportedDuty(index, a.entityId, a.goal, index.state.clock.lo)) continue;
     const entityName = index.entityExists(a.entityId) ? index.entityName(a.entityId) : a.entityId;
     const safePublicSummary = a.publicSummary && !leaksSecretIdentity(a.publicSummary, index, null) ? a.publicSummary : null;
     if (!opts.spoilers) {
@@ -76756,6 +76922,7 @@ function selectSceneAgendasForContext(reduced, index, opts) {
     if (!inSceneId && !mentionedId) continue;
     if (playerMindSet.has(mapEntityId(index, a.entityId))) continue;
     if (entityUnavailableReason(index, index.state, a.entityId, tick2)) continue;
+    if (unsupportedDuty(index, a.entityId, a.goal, tick2)) continue;
     if (isTopicBlocked(a.goal, `${a.progress} ${a.nextMove} ${a.expectedBeat} ${a.publicSummary || ""} ${a.privatePlan}`, [a.entityId], [])) {
       continue;
     }
@@ -76885,7 +77052,8 @@ function collectKnownAcquaintances(index, profile3, existingReduced, opts) {
   const out = [];
   for (const [ck, info] of candidatesByCluster) {
     const repId = [...info.repScores.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || info.members[0];
-    const prevAgenda = prevAgendaByCluster.get(ck) || null;
+    const prev = prevAgendaByCluster.get(ck);
+    const prevAgenda = prev && !unsupportedDuty(index, repId, prev.goal, tick2) ? prev : null;
     const occSeen = lastSeenByCluster.get(ck);
     let lastSeenTick = occSeen ?? null;
     if (prevAgenda && (lastSeenTick === null || prevAgenda.lastTick > lastSeenTick)) {
@@ -76994,10 +77162,10 @@ function isFogStopTerm(term) {
 function extractFogEntitySlotTerms(rawId) {
   const raw2 = String(rawId || "").trim();
   if (!raw2) return [];
-  let stripped = raw2.replace(/^w_[a-z0-9]{2,12}__/i, "").replace(/^rt\.(?:player|npc|entity|org|place)\./i, "");
-  if (/^rt\./i.test(raw2) && /^[a-f0-9-]{8,}$/i.test(stripped)) return [];
-  stripped = stripped.replace(/^(?:ent|evt|org|loc|plc|npc|char|place)[_-]+/i, "");
-  const norm3 = stripped.normalize("NFKC").toLowerCase().trim();
+  let stripped2 = raw2.replace(/^w_[a-z0-9]{2,12}__/i, "").replace(/^rt\.(?:player|npc|entity|org|place)\./i, "");
+  if (/^rt\./i.test(raw2) && /^[a-f0-9-]{8,}$/i.test(stripped2)) return [];
+  stripped2 = stripped2.replace(/^(?:ent|evt|org|loc|plc|npc|char|place)[_-]+/i, "");
+  const norm3 = stripped2.normalize("NFKC").toLowerCase().trim();
   if (!norm3 || norm3.length < 2) return [];
   if (/^[0-9]+$/.test(norm3) || /^[a-f0-9-]{8,}$/.test(norm3) && /\d/.test(norm3) && /[a-f]/.test(norm3)) {
     return [];
@@ -82684,6 +82852,37 @@ function add(m, k, t2) {
   m.get(k).add(t2);
 }
 var CAUSE_DEPTH = 2;
+function sharedHistory(index, spec2) {
+  const faces = new Set((spec2.presentIds || []).filter((id2) => id2 !== index.playerId && index.entityKind(id2) === "person"));
+  if (faces.size < 2 || faces.size > 8) return [];
+  const hits = [];
+  const pool = new Set([...faces].flatMap((id2) => index.occurrencesForEntity(id2)));
+  for (const id2 of pool) {
+    const o = index.state.occurrences.get(id2);
+    if (!o || o.time.hi > spec2.checkpointTick || o.anonymous || o.unverified || o.undated || o.channel && o.channel !== "in_person" || o.origin !== "player" && o.origin !== "gm") continue;
+    if (new Set(o.actors.filter((id3) => faces.has(id3))).size < 2) continue;
+    if (o.visibility.mode !== "public") {
+      const known2 = new Set(o.visibility.knower_ids);
+      if (o.visibility.mode !== "restricted" || !index.playerId || !known2.has(index.playerId) || [...faces].some((id3) => !known2.has(id3))) continue;
+    }
+    hits.push({
+      id: o.occurrenceId,
+      tick: o.time.lo,
+      seq: o.seq,
+      causes: o.causes,
+      meeting: /相见|重逢|会面|初次见面|和解|相认|重聚|告别|reuni(?:on|ted)|reconcil|first met/i.test(o.title),
+      promise: /约定|承诺|答应|托付|约好|许诺|promis|agreed/i.test(o.title + " " + o.account)
+    });
+  }
+  hits.sort((a, b) => b.tick - a.tick || b.seq - a.seq);
+  const meeting = hits.find((x) => x.meeting);
+  const follow = meeting && hits.slice().reverse().find((x) => x.tick >= meeting.tick && x.causes.includes(meeting.id));
+  const selected = /* @__PURE__ */ new Set();
+  for (const h of [hits[0], hits.find((x) => x.promise), meeting, follow]) {
+    if (h) selected.add(h.id);
+  }
+  return [...selected];
+}
 function retrieve(index, spec2) {
   const occurrences = /* @__PURE__ */ new Map();
   const entities = /* @__PURE__ */ new Map();
@@ -82767,7 +82966,17 @@ function retrieve(index, spec2) {
     for (const ph of c.entityPhrases) for (const id2 of index.whoIs(ph, { text: `${c.quote} ${spec2.freeText.join(" ")}` })) pullEntity(id2, "scene", c.quote);
     if (c.expected && index.entityExists(c.expected.entity_id)) pullEntity(c.expected.entity_id, "scene", c.quote);
   }
-  return { entries, occurrences, entities, canonEvents, claims: spec2.claims, ambiguous };
+  const sharedOnly = new Set(sharedHistory(index, spec2).filter((id2) => !occurrences.has(id2)));
+  for (const id2 of sharedOnly) add(occurrences, id2, "scene");
+  return {
+    entries,
+    occurrences,
+    entities,
+    canonEvents,
+    claims: spec2.claims,
+    ambiguous,
+    ...sharedOnly.size ? { sharedOnly } : {}
+  };
 }
 var clip3 = (s) => s.length > 160 ? s.slice(0, 157) + "\u2026" : s;
 var START_SOON_MINUTES = 120;
@@ -83063,6 +83272,11 @@ function framesSection(pack2, state3, tick2, origin, eventIds) {
 The scene is ${here}. In a frame, clocks, calendars and dates the characters see show its local time. Going to or leaving a frame (time travel, crossing to another world) takes the main-clock time the story shows; the main clock never jumps to the local date.`;
 }
 var protectedEvent = /承诺|答应|约定|发誓|誓言|保证|禁止|绝不|务必|必须|拒绝|不能|不可|底线|永远|救命|救了|救出|营救|死亡|牺牲|受伤|失忆|遗忘|秘密|身份|泄露|真相|隐瞒|暴露|债|欠|期限|限时|截止|明天|将要|任务|委托|契约|关系改变|告白|交往|分手|背叛|线索|证据|密码|暗号|promise|vow|rescue|secret|deadline|never|forbid|death|must|betray/i;
+function packetHistory(inp, id2) {
+  const h = inp.index.historyView(id2, inp.origin);
+  if (!inp.retrieval.sharedOnly?.has(id2)) return h;
+  return { ...h, account: clip3(h.account), causes: [], consequences: [], laterChanges: [], evidence: [] };
+}
 function projectHistory(inp, groups3, hist) {
   const plan3 = inp.historyPlan;
   const pinned = /* @__PURE__ */ new Set([...plan3.keep, ...inp.retrieval.entries.flatMap((e) => e.resolved.occurrenceIds)]);
@@ -83084,7 +83298,7 @@ function projectHistory(inp, groups3, hist) {
       previousTime2 = "";
       return hist[i];
     }
-    const h = inp.index.historyView(id2, inp.origin);
+    const h = packetHistory(inp, id2);
     const excerpt2 = plan3.excerpts?.get(id2);
     const share = e.visibility.mode === "public" && excerpt2 && delivered.has(excerpt2.line) && excerpt2.line.startsWith(excerpt2.tag) && excerpt2.line.endsWith(" \xB7 " + h.title + " \u2014 " + h.account);
     const summarize = !share && !pinned.has(id2) && e.visibility.mode === "public" && !e.anonymous && !e.unverified && (!e.channel || e.channel === "in_person") && !e.packEventId && !e.linkedFrom?.length && !e.inProgressOf && !e.afterOf && inp.checkpointTick - e.time.hi >= 120 && !protectedEvent.test([h.title, h.account, ...h.evidence.map((x) => x.quote), ...e.refPhrases].join(" "));
@@ -83170,7 +83384,7 @@ var LIVING_WORLD_REVIEW_HEAD = "BACKGROUND ALREADY INJECTED INTO THIS TURN (DO N
 var MACRO_FACTION_HEAD = "## FACTION OVERVIEW (READ-ONLY MACRO CONTEXT)";
 var MACRO_FACTION_REVIEW_HEAD = "## FACTION OVERVIEW GIVEN TO GM (READ-ONLY BACKGROUND \u2014 DO NOT FLAG AS UNSUPPORTED)";
 var SCHEDULES_HEAD = "SCHEDULED DUTIES & APPOINTMENTS (clock-settled; duties marked ENDED BY CLOCK are ALREADY OVER / RELIEVED \u2014 never depict those characters as still stuck on the ended shift or repeat stale duty status):";
-function schedulesSection(index, checkpointTick, origin, timeJumpTo) {
+function schedulesSection(index, checkpointTick, origin, timeJumpTo, review = false) {
   const resolved = resolveSchedulesAt(index.state, checkpointTick);
   const hasJump = typeof timeJumpTo === "number" && Number.isFinite(timeJumpTo) && timeJumpTo > checkpointTick;
   const jumpResolved = hasJump ? resolveSchedulesAt(index.state, timeJumpTo) : null;
@@ -83193,8 +83407,9 @@ function schedulesSection(index, checkpointTick, origin, timeJumpTo) {
           `- ${actorText(s.actors)}: ${cleanInline2(s.task)}${pl ? ` @ ${pl}` : ""} \u2014 WILL END / BE RELIEVED DURING THIS TIME JUMP at ~${formatTick(s.ends, origin)} (before ${formatTick(timeJumpTo, origin)}; treat as ALREADY OVER / RELIEVED by jump end${s.after ? `; planned after: ${cleanInline2(s.after)}` : ""})`
         );
       } else {
+        const reference = review ? " [schedule_id=" + s.scheduleId + "]" : "";
         const endPart = s.ends !== null ? ` (until ~${formatTick(s.ends, origin)}${s.after ? `; after: ${cleanInline2(s.after)}` : ""})` : s.after ? ` (after: ${cleanInline2(s.after)})` : "";
-        lines2.push(`- ${actorText(s.actors)}: ${cleanInline2(s.task)}${pl ? ` @ ${pl}` : ""}${endPart}`);
+        lines2.push(`- ${actorText(s.actors)}: ${cleanInline2(s.task)}${pl ? ` @ ${pl}` : ""}${endPart}${reference}`);
       }
     }
   }
@@ -83316,14 +83531,14 @@ function buildPacket(inp, compact = false) {
     }
     return false;
   };
-  const occIds = [...retrieval.occurrences.keys()].filter((id2) => index.state.occurrences.has(id2) && !isOccVeiledInFog(id2));
+  const occIds = [...retrieval.occurrences.keys()].filter((id2) => index.state.occurrences.has(id2) && !isOccVeiledInFog(id2) && !((compact || inp.forNpcMindPlan) && retrieval.sharedOnly?.has(id2)));
   occIds.sort((a, b) => index.state.occurrences.get(a).time.lo - index.state.occurrences.get(b).time.lo);
   const groups3 = /* @__PURE__ */ new Map();
   for (const id2 of occIds) {
     const root = sceneRoot(index.state.occurrences, id2);
     groups3.set(root, [...groups3.get(root) || [], id2]);
   }
-  const hist = [...groups3.values()].map((ids) => ids.length === 1 ? histLine(index.historyView(ids[0], inp.origin), retrieval.occurrences.get(ids[0]), compact) : sceneHistLine(ids.map((id2) => index.historyView(id2, inp.origin)), ids.map((id2) => retrieval.occurrences.get(id2)), compact));
+  const hist = [...groups3.values()].map((ids) => ids.length === 1 ? histLine(packetHistory(inp, ids[0]), retrieval.occurrences.get(ids[0]), compact) : sceneHistLine(ids.map((id2) => packetHistory(inp, id2)), ids.map((id2) => retrieval.occurrences.get(id2)), compact));
   const projected = inp.historyPlan && !compact ? projectHistory(inp, groups3, hist) : void 0;
   const historySection = "ACTUAL HISTORY (retrieved because causally relevant OR mentioned; actually happened in this branch):\n" + (hist.length ? (projected?.lines ?? hist).join("\n") : "- (no matching actual occurrences)");
   required.push(`[CANON ENGINE CONTEXT \u2014 persisted engine data for this request. Categories are distinct; do not print them.]`);
@@ -83354,7 +83569,7 @@ function buildPacket(inp, compact = false) {
   if (bare.length) states2.push(`- no established facts: ${bare.map((v) => `${v.name} [${v.entityId}]`).join(", ")}`);
   required.push(`ENTITY / SCENE STATE at checkpoint ${cpLabel} (applies to every depicted entity, including incidental route stops; no other supported change through ${cpLabel}; a property not listed for an entity is UNKNOWN \u2014 not established, do not assume normality):
 ` + (states2.length ? states2.join("\n") : "- (no referenced entities)"));
-  const schedulesBlock = schedulesSection(index, checkpointTick, inp.origin, inp.timeJumpTo);
+  const schedulesBlock = schedulesSection(index, checkpointTick, inp.origin, inp.timeJumpTo, inp.review);
   if (schedulesBlock) required.push(schedulesBlock);
   if (inp.minds && !inp.review) required.push(inp.minds);
   if (inp.combat) required.push(inp.combat);
@@ -86052,6 +86267,32 @@ function namingRecord(names5, st, src, name4, kind) {
     names: one
   };
 }
+function castReferences(index, seeds) {
+  const refs = /* @__PURE__ */ new Map();
+  for (const id2 of new Set(seeds)) {
+    if (!/^person_[0-9a-f]{24}$/i.test(id2) || index.entityKind(id2) !== "person") continue;
+    const ref = "@p" + id2.slice(7, 15);
+    if (refs.has(ref) || index.entityExists(ref)) refs.set(ref, "");
+    else refs.set(ref, id2);
+  }
+  return [...refs].filter(([, id2]) => id2).slice(0, 32).map(([ref, id2]) => ({ ref, id: id2, name: index.entityName(id2) }));
+}
+function expandCastReferences(ev, refs) {
+  if (!refs.length) return;
+  const ids = new Map(refs.map((r) => [r.ref, r.id]));
+  for (const entity of ev.new_entities || []) ids.delete(entity.ref);
+  const expand = (x) => ids.get(x.trim()) ?? x;
+  for (const list2 of [ev.present, ev.scene_entities]) {
+    if (list2) list2.forEach((x, i) => {
+      list2[i] = expand(x);
+    });
+  }
+  for (const o of ev.occurrences) {
+    o.actors = o.actors.map(expand);
+    if (o.affected) o.affected = o.affected.map(expand);
+    if (o.knowers) o.knowers = o.knowers.map(expand);
+  }
+}
 function runGate(g) {
   const { pack: pack2, index, text: text2, evaluation: ev } = g;
   const violations = [];
@@ -86116,6 +86357,22 @@ function runGate(g) {
     if (refToId.has(x)) return refToId.get(x);
     if (runtimeEntities.some((r) => r.id === x)) return x;
     return index.whoOne(x, { text: text2, extra: names5, readIds: true, at });
+  };
+  const missed = /* @__PURE__ */ new Map();
+  const refs = (values, field3, accept) => {
+    const found = [];
+    for (const raw2 of values || []) {
+      const ref = String(raw2 || "").trim();
+      if (!ref) continue;
+      const id2 = resolveId(ref);
+      if (id2 && (!accept || accept(id2))) found.push(id2);
+      else {
+        const fields2 = missed.get(ref) || /* @__PURE__ */ new Set();
+        fields2.add(field3);
+        missed.set(ref, fields2);
+      }
+    }
+    return uniq(found);
   };
   const entityKnown = (id2) => index.entityExists(id2) || runtimeEntities.some((r) => r.id === id2);
   const checkDelta = (d, where) => {
@@ -86279,8 +86536,8 @@ function runGate(g) {
       transitionsByRef.delete(o.ref);
       continue;
     }
-    const actors = uniq(o.actors.map(resolveId).filter(Boolean));
-    const affected = uniq((o.affected || []).map(resolveId).filter(Boolean));
+    const actors = refs(o.actors, "\u4E8B\u4EF6\u53C2\u4E0E\u8005");
+    const affected = refs(o.affected, "\u53D7\u5F71\u54CD\u8005");
     const locations = uniq((o.locations || []).map(resolveId).filter(Boolean));
     const causes = (o.causes || []).filter((c) => index.state.occurrences.has(c) || occByRef.has(c));
     const channel = cleanChannel(o.channel);
@@ -86310,14 +86567,14 @@ function runGate(g) {
     const origin = o.origin === "player" ? "player" : o.origin === "intervention" ? "intervention" : "gm";
     let visMode = o.visibility === "secret" || o.visibility === "restricted" || o.visibility === "public" ? o.visibility : "public";
     if ((channel === "direct_message" || channel === "group_channel") && visMode === "public") visMode = "restricted";
-    let knowerIds = uniq((o.knowers || []).map(resolveId).filter(Boolean));
+    let knowerIds = refs(o.knowers, "\u77E5\u60C5\u8005");
     if (visMode === "restricted") {
-      if (!knowerIds.length) {
+      if (!knowerIds.length && !o.knowers?.length) {
         knowerIds = anonymous ? uniq([...affected.filter(isPerson), ...g.playerId && (origin === "player" || actors.includes(g.playerId) || affected.includes(g.playerId)) ? [g.playerId] : []]) : uniq([...actors.filter(isPerson), ...affected.filter(isPerson), ...g.playerId && origin === "player" ? [g.playerId] : []]);
       } else if (channel === "direct_message" && g.playerId && (origin === "player" || actors.includes(g.playerId) || affected.includes(g.playerId)) && !knowerIds.includes(g.playerId)) {
         knowerIds = uniq([...knowerIds, g.playerId]);
       }
-    } else if (visMode === "secret" && !knowerIds.length) {
+    } else if (visMode === "secret" && !knowerIds.length && !o.knowers?.length) {
       knowerIds = uniq([...actors.filter(isPerson), ...g.playerId && origin === "player" ? [g.playerId] : []]);
     }
     const occ = {
@@ -87001,9 +87258,7 @@ function runGate(g) {
       warnings.push(`schedule "${task || String(sc.quote || "").slice(0, 40)}" ignored: evidence not found in text`);
       continue;
     }
-    const actors = uniq(
-      (sc.actors || []).map((x) => resolveId(String(x || "").trim())).filter((x) => !!x && entityKnown(x))
-    );
+    const actors = refs(sc.actors, "\u5B89\u6392\u6D89\u53CA\u7684\u4EBA\u7269", entityKnown);
     if (!actors.length) {
       warnings.push(`schedule "${task || String(sc.quote || "").slice(0, 40)}" ignored: no resolved actor`);
       continue;
@@ -87022,8 +87277,18 @@ function runGate(g) {
       ends2 = null;
     }
     const after = typeof sc.after === "string" && sc.after.trim() ? sc.after.trim().slice(0, 160) : null;
+    let scheduleId;
+    if (sc.action === "end") {
+      const match = matchDuty(index.state.schedules, actors, task, place, sceneEnd.lo, sc.schedule_id?.trim() || void 0);
+      if (!match) {
+        warnings.push("\u672A\u80FD\u786E\u5B9A\u8981\u7ED3\u675F\u54EA\u9879\u5B89\u6392\uFF0C\u5DF2\u4FDD\u7559\u539F\u5B89\u6392\u3002\u8BF7\u6838\u5BF9\u4EBA\u7269\u548C\u4EFB\u52A1\u540D\u79F0\u300C" + (task || "\u672A\u547D\u540D\u5B89\u6392") + "\u300D");
+        continue;
+      }
+      scheduleId = match.scheduleId;
+    }
     validSchedules.push({
       action: sc.action,
+      ...scheduleId ? { scheduleId } : {},
       actors,
       task,
       ...place !== null ? { place } : {},
@@ -87058,10 +87323,10 @@ function runGate(g) {
       (windowClosing || g.chanceBlocking !== false ? violations : warnings).push(`The world must reach the player character in this reply about "${o.scopeLabel}" (${o.requiredBasis || o.motivation}), but the reply does not show it: ${opportunityBy(index, o).join(", ")} reach them \u2014 ${o.contact} Wherever they are and whatever they are doing: after what the player does in this reply, or interrupting it when the matter begins first. Leave their answer to the player.`);
     }
   }
-  const sceneEntities = uniq((ev.scene_entities || []).map(resolveId).filter(Boolean));
+  const sceneEntities = refs(ev.scene_entities, "\u573A\u666F");
   const entityLabel = (id2) => index.entityExists(id2) ? index.entityName(id2) : runtimeEntities.find((r) => r.id === id2)?.name || id2;
   const isPersonId = (x) => index.entityExists(x) ? index.entityKind(x) === "person" : runtimeEntities.some((r) => r.id === x && r.kind === "person");
-  const rawPresent = uniq((ev.present || []).map((x) => resolveId(String(x || "").trim())).filter((x) => !!x && isPersonId(x)));
+  const rawPresent = refs(ev.present, "\u5728\u573A\u4EBA\u7269", isPersonId);
   const nonBackstoryOccs = acceptedOccs.filter(({ raw: raw2, occ }) => !raw2.backstory && !occ.undated);
   const inPersonActors = new Set(nonBackstoryOccs.filter(({ occ }) => !occ.unverified && (!occ.channel || occ.channel === "in_person")).flatMap(({ occ }) => occ.actors));
   const remoteOnlyCandidates = new Set(nonBackstoryOccs.filter(({ occ }) => occ.channel === "direct_message" || occ.channel === "group_channel" || occ.channel === "public_media").flatMap(({ occ }) => [...occ.actors, ...occ.affected]));
@@ -87093,7 +87358,7 @@ function runGate(g) {
     for (const item3 of ev.indirect_present || []) {
       const mode = item3?.mode;
       if (mode !== "comms" && mode !== "shadow" && mode !== "nearby") continue;
-      const rid = resolveId(String(item3.id || "").trim());
+      const [rid] = refs([item3.id], "\u95F4\u63A5\u5728\u573A", isPersonId);
       if (rid) addIndirect(rid, mode);
     }
     for (const rid of strippedRemoteIds) {
@@ -87397,6 +87662,7 @@ function runGate(g) {
     });
   }
   const held = uniq(violations);
+  if (missed.size) warnings.unshift(...[...missed].slice(0, 8).map(([ref, fields2]) => "\u672A\u80FD\u786E\u8BA4\u4EBA\u7269\u6216\u6761\u76EE\u300C" + ref.slice(0, 64) + "\u300D\uFF0C\u5DF2\u7565\u8FC7\u8BE5\u5F15\u7528\uFF0C\u8BF7\u6838\u5BF9" + [...fields2].join("\u3001")));
   return { violations: g.accept ? [] : held, ...g.accept ? { waived: [...held, ...coverageGaps.map((x) => `Coverage gap: ${x}`)] } : {}, warnings, records, stateClaims: g.accept ? [] : stateClaims, playerActions, sceneEnd, flashback, sceneEntities, present, indirectPresent, places, sceneFrame: sceneFrame && sceneFrame !== frameNow ? sceneFrame : null, enactedSteps, hardFulfilled, coverage, coverageGaps: g.accept ? [] : coverageGaps, runtimeEntities };
 }
 function frameRef(pack2, ref) {
@@ -90878,12 +91144,13 @@ function factAtSlice(ctx2, entity, predicate) {
     if (transitionOverAt(ctx2, t2)) continue;
     cur = t2;
   }
-  if (!cur || cur.op === "unset") {
+  const value = clothingValue(predicate, cur?.value);
+  if (!cur || cur.op === "unset" || value === void 0 || sceneSuperseded(ctx2.state, entity, predicate, cur.value, cur, reducerCp, (id2) => recordAllowed(ctx2, id2))) {
     return { known: false, supportRecordId: cur?.recordId, uncertain: uncertain2 };
   }
   return {
     known: true,
-    value: cur.value,
+    value,
     validFrom: cur.tick,
     ...cur.end !== void 0 ? { endsAt: cur.end } : {},
     supportRecordId: cur.recordId,
@@ -90947,6 +91214,7 @@ function combatStatusesAt(ctx2, entityId) {
   );
   const out = [];
   for (const s of by.values()) {
+    if (sceneSuperseded(ctx2.state, entityId, "combat", s.text, s, { tick: ctx2.tick, seq: ctx2.seq }, (id2) => recordAllowed(ctx2, id2))) continue;
     const u = s.until;
     if (u && u !== "lasting" && "minutes" in u) {
       const end = s.tick + Math.max(1, Math.round(u.minutes));
@@ -94726,8 +94994,8 @@ function resolvePlannedMindId(rawId, plannedIds, index) {
       if (typeof s !== "string") return;
       const t2 = s.trim().toLowerCase();
       if (t2) names5.add(t2);
-      const stripped = stripTrailingBracketModifiers(s).toLowerCase();
-      if (stripped) names5.add(stripped);
+      const stripped2 = stripTrailingBracketModifiers(s).toLowerCase();
+      if (stripped2) names5.add(stripped2);
     };
     addLabel(index.entityName(pid));
     for (const cm of index.mindClusterOf(pid)) {
@@ -94798,8 +95066,8 @@ function resolveStoryInnerVoicesToMindPlans(entries, index, opts = {}) {
       if (typeof s !== "string") return;
       const t2 = s.trim().toLowerCase();
       if (t2) names5.add(t2);
-      const stripped = stripTrailingBracketModifiers(s).toLowerCase();
-      if (stripped) names5.add(stripped);
+      const stripped2 = stripTrailingBracketModifiers(s).toLowerCase();
+      if (stripped2) names5.add(stripped2);
     };
     addLabel(pid);
     addLabel(index.entityName(pid));
@@ -94932,11 +95200,11 @@ function buildGearFactDeltas(updates, allowedTargetIds, currentByEntity, resolve
     if (item3.outfit !== void 0 && item3.outfit !== null) {
       const key2 = `${entityId}|outfit`;
       if (!seenEntityPred.has(key2)) {
-        seenEntityPred.add(key2);
-        const nextOutfit = cleanGearString(item3.outfit, 360);
-        if (!nextOutfit) {
+        const nextOutfit = clothingOnly(cleanGearString(item3.outfit, 360));
+        if (nextOutfit !== null) seenEntityPred.add(key2);
+        if (nextOutfit === "") {
           if (prev.outfit) deltas.push({ op: "unset", entity_id: entityId, predicate: "outfit" });
-        } else if (nextOutfit !== prev.outfit) {
+        } else if (nextOutfit !== null && nextOutfit !== prev.outfit) {
           deltas.push({ op: "set", entity_id: entityId, predicate: "outfit", value: nextOutfit, until: "lasting" });
         }
       }
@@ -97624,7 +97892,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
     const inScene = (id2) => !!retrieval.entities.get(id2)?.has("scene");
     const agendaByCluster = /* @__PURE__ */ new Map();
     for (const a of offscreenAgendas || []) {
-      if (!a.active) continue;
+      if (!a.active || unsupportedDuty(index, a.entityId, a.goal, index.state.clock.lo)) continue;
       const ck = a.clusterKey || mindClusterKey(index, a.entityId);
       if (!agendaByCluster.has(ck)) {
         agendaByCluster.set(ck, { goal: a.goal, progress: a.progress, nextMove: a.nextMove, privatePlan: a.privatePlan });
@@ -98240,6 +98508,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       refs,
       claims,
       sceneEntityIds: a.sceneSeeds,
+      presentIds: a.flashback || a.leapTo ? [] : a.priorSceneInterp?.present ?? [],
       causalSeedEntityIds: [],
       freeText: [a.text],
       checkpointTick: cpTick
@@ -98313,7 +98582,13 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       flashback: a.flashback,
       leapTo: a.leapTo
     });
+    const castRefs = castReferences(index, [
+      ...priorScene?.presentIds || [],
+      ...a.sceneSeeds,
+      ...retrieval.entities.keys()
+    ]);
     const evalInput = {
+      ...castRefs.length ? { cast_refs: castRefs } : {},
       mode: a.mode,
       candidate: a.text,
       player_action_scope: a.userEntry ? this.ooc(a.userEntry.text).story : "",
@@ -98372,6 +98647,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
       evalInput,
       { signal: a.signal, operationId: a.operationId, log: (l) => this.debugLog("task", l), maxTokens: outputBudget(a.text) }
     ), this.settings.taskTimeoutMs * 4, a.signal);
+    expandCastReferences(evaluation, castRefs);
     for (const t2 of evaluation.transitions) {
       const pe = t2.op === "set" && t2.occurrence_ref ? pack2.events.get(evaluation.occurrences.find((o) => o.ref === t2.occurrence_ref)?.pack_event_id || "") : void 0;
       const own2 = pe?.canonical_effects.find((e) => e.op === "set" && e.fact.entity_id === t2.entity_id && e.fact.predicate === t2.predicate && valuesEqual(e.fact.value, t2.value));
@@ -98928,7 +99204,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
         const cp = leapTo ?? ctxClock;
         const eng = engagementView(index.state, pack2, { sideLines: c.sideLines });
         const busy = [...index.state.occurrences.values()].some((o) => o.inProgressOf && !index.state.dispositions.has(o.inProgressOf));
-        const offered = prof && !leapTo && !privateScene ? selectOpportunity(integ, index, jumpTo ?? clock, busy, new Set(c.preferredScopes || []), new Set(c.avoidedScopes || [])) : null;
+        const offered = prof && !leapTo && !privateScene ? selectOpportunity(integ, index, jumpTo ?? clock, busy, new Set(c.preferredScopes || []), new Set(c.avoidedScopes || []), this.settings.quietDayJobs) : null;
         const required = prof && !leapTo && !privateScene ? dueRequired(integ, index, clock, jumpTo, new Set(c.avoidedScopes || [])) : [];
         const retrieved = log.watch("retrieve");
         const horaeScene = this.trackerInActiveEpoch() ? this.host.sceneTracker?.status().scene : null;
@@ -98939,6 +99215,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
           refs: lastIsUser || op !== "normal" ? userRefs : [],
           claims: [],
           sceneEntityIds: uniq([...prevGmInterp?.sceneEntities || [], ...horaeSceneIds]),
+          presentIds: leapTo || jumpTo !== null ? [] : prevGmInterp?.present ?? [],
           causalSeedEntityIds: userInterp?.sceneEntities || [],
           freeText: [userEntry?.text || "", prevGm ? prevGm.text.slice(-600) : ""],
           checkpointTick: cp
@@ -99056,6 +99333,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               );
               this.checkFences(fences, excludeLast);
               const filtered = filterLivingWorldOutput(raw2, rIndex, pack2, rIndex.state, stepTick, stepReduced, {
+                agendaCandidates: acquaintances.map((a) => a.repId),
                 sideLines: c.sideLines,
                 avoidedScopes: c.avoidedScopes,
                 presentIds: lwPresentIds,
@@ -99177,6 +99455,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               );
               this.checkFences(fences, excludeLast);
               const filtered = filterLivingWorldOutput(raw2, rIndex, pack2, rIndex.state, lwTargetTick, baseLwReduced, {
+                agendaCandidates: acquaintances.map((a) => a.repId),
                 sideLines: c.sideLines,
                 avoidedScopes: c.avoidedScopes,
                 presentIds: lwPresentIds,
@@ -99293,6 +99572,7 @@ ${EXTRACT_GROUPS_NOTE}` : analysisPrompt(this.host.promptPolicy?.(), "extract_us
               );
               this.checkFences(fences, excludeLast);
               const filtered = filterLivingWorldOutput(raw2, rIndex, pack2, rIndex.state, lwTargetTick, midLwReduced, {
+                agendaCandidates: uncachedTargets.map((x) => x.target.repId),
                 sideLines: c.sideLines,
                 avoidedScopes: c.avoidedScopes,
                 presentIds: lwPresentIds,
@@ -101302,7 +101582,7 @@ ${lines2.join("\n")}`;
     const withIds = uniq(candidates3.flatMap((x) => x.event.entity_ids));
     const underWay = underWayEvents(index.state);
     const pref = new Set(c.preferredScopes || []);
-    const kept = force ? (c.integrationCache?.opportunities || []).filter((o) => (aboutUnderWay(o, index, underWay) || pref.has(`${o.scopeKind}:${o.scopeRef}`)) && !index.state.contacts.some((x) => x.opportunityId === o.id) && !(o.latest !== null && o.latest < tick2) && !(o.targetEventId && index.state.dispositions.has(o.targetEventId)) && !eng.blockedBy({ eventId: o.targetEventId, scopeKind: o.scopeKind, scopeRef: o.scopeRef, actors: o.actors }, tick2)) : [];
+    const kept = force ? (c.integrationCache?.opportunities || []).filter((o) => (!o.sideJob || quiet) && (aboutUnderWay(o, index, underWay) || pref.has(`${o.scopeKind}:${o.scopeRef}`)) && !index.state.contacts.some((x) => x.opportunityId === o.id) && !(o.latest !== null && o.latest < tick2) && !(o.targetEventId && index.state.dispositions.has(o.targetEventId)) && !eng.blockedBy({ eventId: o.targetEventId, scopeKind: o.scopeKind, scopeRef: o.scopeRef, actors: o.actors }, tick2)) : [];
     const keptScopes = new Set(kept.map((o) => `${o.scopeKind}:${o.scopeRef}`));
     const recentJobs = index.state.contacts.filter((k) => k.sideJob).slice(-8).map((k) => `${k.actors.map((a) => index.entityName(a)).join(", ") || k.scopeLabel}: ${k.job || k.quote}`.slice(0, 300));
     const schTick = jumpTo ?? tick2;
@@ -101325,7 +101605,8 @@ ${lines2.join("\n")}`;
       ...c.avoidedScopes?.length ? { avoided: c.avoidedScopes } : {},
       ...grudgesNow(index.state).length ? { grudges: grudgesForReview(index) } : {},
       ...schSummary ? { schedules: schSummary } : {},
-      ...quiet ? { quiet_day: true, ...recentJobs.length ? { recent_jobs: recentJobs } : {} } : {},
+      ...quiet ? { quiet_day: true } : {},
+      ...recentJobs.length ? { recent_jobs: recentJobs } : {},
       ...kept.length ? { already_kept: kept.map((o) => ({ scope: `${o.scopeKind}:${o.scopeRef}`, about: o.scopeLabel, contact: o.contact })) } : {},
       registry: this.registry(index, `${userEntry?.text || ""} ${candidates3.map((x) => x.event.title).join(" ")}`, [...withIds, ...playedProfile(index, profile3).relationships.map((r) => r.entityId).filter(Boolean), ...playLinks(index, profile3, 16), ...grudgesNow(index.state).map((g) => g.holder), ...schActors], { notes: true })
     }, { signal, operationId, log: (l) => this.debugLog("task", l), maxTokens: 8e3 }), this.settings.taskTimeoutMs * 4, signal);
@@ -103763,6 +104044,7 @@ ${lines2.join("\n")}`;
       active_acquaintances: acquaintances.map((a) => ({
         rep_id: a.repId,
         name: a.name,
+        recent_actions: index.occurrencesForEntity(a.repId).map((id2) => index.state.occurrences.get(id2)).filter((o) => o && o.actors.includes(a.repId) && o.time.lo <= targetTick && !o.anonymous && !o.unverified && o.visibility.mode === "public" && (o.origin === "player" || o.origin === "gm")).sort((a2, b) => b.seq - a2.seq).slice(0, 2).map((o) => o.title.slice(0, 80)),
         other_identities: a.otherIdentities,
         relation: a.relation,
         absent_hours: a.absentMinutes != null ? Math.round(a.absentMinutes / 60 * 10) / 10 : null,
@@ -104249,6 +104531,7 @@ ${lines2.join("\n")}`;
           return { ok: false, reason: "stale" };
         }
         const filtered = filterLivingWorldOutput(raw2, index, pack2, index.state, targetTick, existingReduced, {
+          agendaCandidates: acquaintances.map((a) => a.repId),
           sideLines: c.sideLines,
           avoidedScopes: c.avoidedScopes,
           presentIds,
@@ -104768,7 +105051,7 @@ ${lines2.join("\n")}`;
         };
       }),
       unanswered: unanswered(s, s.clock.lo).map((k) => k.recordId),
-      suggestions: spoilers || this.settings.debug ? liveSuggestions(c.integrationCache || null, idx, s.clock.lo, new Set(c.preferredScopes || [])).map((o) => ({ id: o.id, scope: `${o.scopeKind}:${o.scopeRef}`, current: o.current, preferred: (c.preferredScopes || []).includes(`${o.scopeKind}:${o.scopeRef}`), avoided: (c.avoidedScopes || []).includes(`${o.scopeKind}:${o.scopeRef}`), about: o.scopeLabel, kind: o.kind, by: opportunityBy(idx, o), contact: o.contact, direct: o.directImpact, sideJob: !!o.sideJob })) : null,
+      suggestions: spoilers || this.settings.debug ? liveSuggestions(c.integrationCache || null, idx, s.clock.lo, new Set(c.preferredScopes || []), this.settings.quietDayJobs).map((o) => ({ id: o.id, scope: `${o.scopeKind}:${o.scopeRef}`, current: o.current, preferred: (c.preferredScopes || []).includes(`${o.scopeKind}:${o.scopeRef}`), avoided: (c.avoidedScopes || []).includes(`${o.scopeKind}:${o.scopeRef}`), about: o.scopeLabel, kind: o.kind, by: opportunityBy(idx, o), contact: o.contact, direct: o.directImpact, sideJob: !!o.sideJob })) : null,
       dropped: this.settings.debug ? c.integrationCache?.dropped || [] : null
     };
   }
@@ -111014,18 +111297,18 @@ var LEADING_UNCLOSED_THINK_RE = /^\s*<(think|thought|thinking)\b[^>]*>([\s\S]*)$
 function stripInlineThinking(text2) {
   if (typeof text2 !== "string" || !text2) return { text: "", reasoning: "" };
   const reasons = [];
-  let stripped = text2.replace(PAIRED_THINK_RE, (_m, _tag, inner) => {
+  let stripped2 = text2.replace(PAIRED_THINK_RE, (_m, _tag, inner) => {
     const t2 = inner.trim();
     if (t2) reasons.push(t2);
     return "";
   });
-  const unclosed = LEADING_UNCLOSED_THINK_RE.exec(stripped);
+  const unclosed = LEADING_UNCLOSED_THINK_RE.exec(stripped2);
   if (unclosed) {
     const t2 = unclosed[2].trim();
     if (t2) reasons.push(t2);
-    stripped = "";
+    stripped2 = "";
   }
-  return { text: stripped.trim(), reasoning: reasons.join("\n\n") };
+  return { text: stripped2.trim(), reasoning: reasons.join("\n\n") };
 }
 function unescapeJsonFragment(s) {
   try {
@@ -114353,10 +114636,10 @@ var StModel = class {
           let cur = s;
           let stReason = "";
           if (typeof rmod.removeReasoningFromString === "function") {
-            const stripped = String(rmod.removeReasoningFromString(cur) ?? "");
-            if (stripped !== cur) {
+            const stripped2 = String(rmod.removeReasoningFromString(cur) ?? "");
+            if (stripped2 !== cur) {
               stReason = String(rmod.parseReasoningFromString?.(cur)?.reasoning || "").trim();
-              cur = stripped;
+              cur = stripped2;
             }
           }
           const inline = stripInlineThinking(cur);
@@ -114483,8 +114766,8 @@ function normalizeDeletableUserFileName(nameOrPath) {
   if (typeof nameOrPath !== "string") {
     throw new Error("Invalid user file path: expected string");
   }
-  const stripped = nameOrPath.replace(/^\/?user\/files\//, "");
-  return assertSafeUserFileName(stripped);
+  const stripped2 = nameOrPath.replace(/^\/?user\/files\//, "");
+  return assertSafeUserFileName(stripped2);
 }
 function toBase64Utf8(text2) {
   const bytes = new TextEncoder().encode(text2);
@@ -122974,9 +123257,9 @@ var naturalExpr = (expr, g) => "manual" in g && !/<%|\{%|\{\{|\b(?:stat_data|get
 function runPreprocess(title3, content, legacy, options2) {
   if (!content) return skip("empty");
   if (sensitive.test(content + " " + title3) || logic.test(title3)) return skip("unsafe", "\u542B\u654F\u611F\u5B57\u4E32\u6216\u52A8\u6001\u6807\u9898");
-  let stripped = content.replace(tag2, "\n").replace(/<!--[\s\S]*?-->/g, "\n");
-  if (!legacy) stripped = stripped.replace(templateComment, "\n");
-  const clean3 = stripped.trim();
+  let stripped2 = content.replace(tag2, "\n").replace(/<!--[\s\S]*?-->/g, "\n");
+  if (!legacy) stripped2 = stripped2.replace(templateComment, "\n");
+  const clean3 = stripped2.trim();
   if (!clean3) return skip("mechanism");
   const mechanic = /initvar|mvu[_ -]?(?:update|plot|init)|变量更新|变量列表|变量初始化|变量结构|变量格式|状态栏|行动选项|输出格式|提示词|系统指令|排版规则/i.test(title3);
   const bio = /角色档案|人物设定|人物档案|角色设定|character[_ :]|<npc_|人物简介/i.test(title3 + " " + clean3.slice(0, 300));
@@ -124115,12 +124398,12 @@ function tryParseYaml(text2, budget) {
   const lines2 = [];
   for (const raw2 of rawLines) {
     const expanded = raw2.replace(/^\t+/, (t2) => "  ".repeat(t2.length));
-    const stripped = stripYamlComment(expanded);
-    const trimmed = stripped.trim();
+    const stripped2 = stripYamlComment(expanded);
+    const trimmed = stripped2.trim();
     if (!trimmed) continue;
     if (trimmed === "---") continue;
     if (trimmed === "...") break;
-    const indent = stripped.length - stripped.trimStart().length;
+    const indent = stripped2.length - stripped2.trimStart().length;
     lines2.push({ indent, text: trimmed, raw: expanded });
   }
   if (!lines2.length) return null;
@@ -131893,8 +132176,8 @@ function validatePromptAlias(value, otherValue, affinity = "", label4 = "\u6807\
   const v = String(value ?? "").trim();
   if (!v) return "";
   if (/[<>]/.test(v)) {
-    const stripped = v.replace(/[<>/\s]+/g, "") || "content";
-    return `${label4}\u4E0D\u8981\u5E26\u5C16\u62EC\u53F7\uFF0C\u8BF7\u76F4\u63A5\u586B\u6807\u7B7E\u540D\uFF08\u4F8B\u5982\u586B ${stripped} \u800C\u4E0D\u662F ${v}\uFF09\u3002`;
+    const stripped2 = v.replace(/[<>/\s]+/g, "") || "content";
+    return `${label4}\u4E0D\u8981\u5E26\u5C16\u62EC\u53F7\uFF0C\u8BF7\u76F4\u63A5\u586B\u6807\u7B7E\u540D\uFF08\u4F8B\u5982\u586B ${stripped2} \u800C\u4E0D\u662F ${v}\uFF09\u3002`;
   }
   if (/\s/.test(v)) return `${label4}\u53EA\u80FD\u586B\u5355\u4E2A\u77ED\u6807\u7B7E\u540D\uFF0C\u4E0D\u80FD\u5305\u542B\u7A7A\u683C\u3002`;
   if (RESERVED_TAG.test(v)) return `\u300C${v}\u300D\u5C5E\u4E8E\u7CFB\u7EDF\u5185\u7F6E\u6216\u601D\u8003\u4FDD\u7559\u6807\u7B7E\uFF0C\u4E0D\u80FD\u7528\u4F5C${label4}\uFF0C\u8BF7\u6362\u4E00\u4E2A\u540D\u79F0\u3002`;
@@ -131912,8 +132195,8 @@ function validatePromptExclude(raw2, affinity = "", sceneVal = "", statusVal = "
   if (!parsed.invalid.length) return "";
   const first = parsed.invalid[0];
   if (/[<>]/.test(first)) {
-    const stripped = first.replace(/[<>/\s]+/g, "") || "silu";
-    return `\u4E0D\u8981\u5E26\u5C16\u62EC\u53F7\uFF0C\u8BF7\u76F4\u63A5\u586B\u6807\u7B7E\u540D\uFF08\u4F8B\u5982\u628A ${first} \u6539\u4E3A ${stripped}\uFF09\u3002`;
+    const stripped2 = first.replace(/[<>/\s]+/g, "") || "silu";
+    return `\u4E0D\u8981\u5E26\u5C16\u62EC\u53F7\uFF0C\u8BF7\u76F4\u63A5\u586B\u6807\u7B7E\u540D\uFF08\u4F8B\u5982\u628A ${first} \u6539\u4E3A ${stripped2}\uFF09\u3002`;
   }
   const lower = first.toLowerCase();
   if (RESERVED_TAG.test(first) || panelTags(affinity).includes(lower) || lower === safe4.scene || lower === safe4.status) {
@@ -154394,10 +154677,10 @@ function findDuplicatePersonCandidates(units, cache, config) {
   for (let i = 0; i < allProfiles.length; i++) {
     const p = allProfiles[i];
     if (isUnsafePackAlias(p.name)) continue;
-    const stripped = stripTitle(p.name);
-    const hasTitle = stripped !== p.name;
+    const stripped2 = stripTitle(p.name);
+    const hasTitle = stripped2 !== p.name;
     const normHasCjk = CJK_CHAR_RE.test(p.norm);
-    const normStripped = hasTitle ? normOf(stripped) : p.norm;
+    const normStripped = hasTitle ? normOf(stripped2) : p.norm;
     const normStrippedHasCjk = hasTitle ? CJK_CHAR_RE.test(normStripped) : normHasCjk;
     safeProfiles.push({
       prof: p,
@@ -154405,7 +154688,7 @@ function findDuplicatePersonCandidates(units, cache, config) {
       nameFolded: foldCaseForRegex(p.name),
       norm: p.norm,
       normHasCjk,
-      stripped,
+      stripped: stripped2,
       hasTitle,
       normStripped,
       normStrippedHasCjk,
@@ -159910,15 +160193,15 @@ function groupEntriesForMultiWorldSplit(entries, opts) {
     const sysSingleIgnore = [];
     for (const idx of sysIconIndices) {
       const raw2 = String(logicalEntries[idx].title || "").trim();
-      const stripped = cleanTitleForAxis(raw2);
-      const lead = extractLeadingWorldTag(stripped);
+      const stripped2 = cleanTitleForAxis(raw2);
+      const lead = extractLeadingWorldTag(stripped2);
       if (lead) {
         const k = lead.normKey;
         const cur = sysPrefixBuckets.get(k);
         if (cur) cur.indices.push(idx);
         else sysPrefixBuckets.set(k, { label: `\u2699\uFE0F ${lead.label}`, indices: [idx] });
       } else {
-        if (logicalEntries[idx].isDataOnly || isIgnoreGroupLabel(raw2) || isIgnoreGroupLabel(stripped)) sysSingleIgnore.push(idx);
+        if (logicalEntries[idx].isDataOnly || isIgnoreGroupLabel(raw2) || isIgnoreGroupLabel(stripped2)) sysSingleIgnore.push(idx);
         else sysSingleShared.push(idx);
       }
     }

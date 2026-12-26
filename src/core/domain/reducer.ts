@@ -27,6 +27,7 @@ import {
   type TrialStubArchive,
 } from './time-travel';
 import { uniq } from './util';
+import { clothingValue, sceneSuperseded } from './scene-state';
 
 export interface Transition {
   tick: number;
@@ -1228,9 +1229,12 @@ export function factAt(state: WorldState, entity: Id, predicate: Id, cp?: Checkp
     if (transitionOver(state, t, now)) continue;
     cur = t;
   }
-  if (!cur || cur.op === 'unset') return { known: false, uncertain, supportRecordId: cur?.recordId };
+  const value = clothingValue(predicate, cur?.value);
+  if (!cur || cur.op === 'unset' || value === undefined || sceneSuperseded(state, entity, predicate, cur.value, cur, cp ?? { tick: now })) {
+    return { known: false, uncertain, supportRecordId: cur?.recordId };
+  }
   const endsAt = cur.end !== undefined ? cur.end : undefined;
-  return { known: true, value: cur.value, validFrom: cur.tick, supportRecordId: cur.recordId, uncertain, ...(endsAt !== undefined ? { endsAt } : {}) };
+  return { known: true, value, validFrom: cur.tick, supportRecordId: cur.recordId, uncertain, ...(endsAt !== undefined ? { endsAt } : {}) };
 }
 
 // ---- M28.13i Lightweight Scheduled Duties / Appointments ---------------------------------------
@@ -1281,8 +1285,46 @@ function scheduleRangesOverlap(aStart: number, aEnd: number | null, bStart: numb
   return aStart < be && bStart < ae;
 }
 
+// Resolve one duty only. A name or place on its own is never proof that
+// an explicitly different task ended. Preserve ties for a later correction.
+export function matchDuty(
+  duties: readonly ScheduledDuty[], actors: readonly Id[], task: string, place: string | null, tick: number,
+  scheduleId?: string,
+): ScheduledDuty | undefined {
+  if (!task && !scheduleId) return undefined;
+  let best: ScheduledDuty | undefined, score = -1;
+  for (const d of duties) {
+    if (scheduleId && scheduleId !== d.scheduleId) continue;
+    if (d.status !== 'active' || d.starts > tick || (d.ends !== null && d.ends < tick)) continue;
+    if (!d.actors.some(a => actors.includes(a))) continue;
+    if (place && d.place && normScheduleText(place) !== normScheduleText(d.place)) continue;
+    const overlap = task ? Math.max(taskOverlapScore(d.task, task),
+      taskOverlapScore(d.task, task.replace(/(?:提前)?(?:换班|交接)?(?:已)?结束$/u, ''))) : 0;
+    if (task && overlap < 100) continue;
+    const rank = overlap + Number(!!place && !!d.place);
+    if (rank > score) { best = d; score = rank; }
+    else if (rank === score) best = undefined;
+  }
+  return best;
+}
+
+// Canonicalization happens at the read boundary. Reconcile both sides of a
+// duty there, including a historical end that used the new pack's id.
+export function projectSchedules(state: WorldState, mapId: (id: Id) => Id): ScheduledDuty[] {
+  if (!state.schedules.length) return state.schedules;
+  const view: Pick<WorldState, 'schedules'> = { schedules: [] };
+  for (const rec of activeTimelineRecords(state.records)) {
+    if (!rec.schedules?.length) continue;
+    const entries = rec.schedules.map(entry => ({
+      ...entry, actors: entry.actors.map(mapId), place: entry.place ? mapId(entry.place) : entry.place,
+    }));
+    applySchedules(view, entries, rec, rec.storyTime.lo);
+  }
+  return view.schedules;
+}
+
 function applySchedules(
-  state: WorldState,
+  state: Pick<WorldState, 'schedules'>,
   entries: readonly ScheduledDutyEntry[],
   rec: LedgerRecord,
   tick: number,
@@ -1328,44 +1370,10 @@ function applySchedules(
         status: 'active',
       });
     } else {
-      const matching = state.schedules.filter(
-        (s) => s.status === 'active' && s.actors.some((a) => actors.includes(a)),
-      );
-      if (!matching.length) continue;
-      if (matching.length === 1) {
-        matching[0].status = 'ended';
-        matching[0].endedAt = tick;
-        continue;
-      }
-      const scored = matching
-        .map((s) => {
-          const tScore = task ? taskOverlapScore(s.task, task) : 0;
-          const pScore = place && s.place && normScheduleText(s.place) === normScheduleText(place) ? 4 : 0;
-          return { s, score: tScore + pScore };
-        })
-        .filter((x) => x.score > 0);
-      if (scored.length) {
-        const best = Math.max(...scored.map((x) => x.score));
-        for (const x of scored) {
-          if (x.score === best || x.score >= 100) {
-            x.s.status = 'ended';
-            x.s.endedAt = tick;
-          }
-        }
-      } else {
-        for (const actor of actors) {
-          const actorActive = matching.filter((s) => s.status === 'active' && s.actors.includes(actor));
-          if (actorActive.length === 1) {
-            actorActive[0].status = 'ended';
-            actorActive[0].endedAt = tick;
-          } else {
-            const runningNow = actorActive.filter((s) => s.starts <= tick && (s.ends === null || tick < s.ends));
-            if (runningNow.length === 1) {
-              runningNow[0].status = 'ended';
-              runningNow[0].endedAt = tick;
-            }
-          }
-        }
+      const duty = matchDuty(state.schedules, actors, task, place, tick, entry.scheduleId);
+      if (duty) {
+        duty.status = 'ended';
+        duty.endedAt = tick;
       }
     }
   }

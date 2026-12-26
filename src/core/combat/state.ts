@@ -4,6 +4,7 @@ import type { AbilityPart, CombatLinkChange, CombatNode, CombatSource, CombatSty
 import type { LoadedPack } from '../domain/pack';
 import type { WorldState } from '../domain/reducer';
 import { factAt } from '../domain/reducer';
+import { sceneSuperseded } from '../domain/scene-state';
 import { eventsOfNow } from '../domain/schedule';
 import { eventTime, normalizeName } from '../domain/pack';
 import { aspectReader, runtimeAbilities } from '../domain/aspects';
@@ -167,6 +168,7 @@ export function statusesOf(state: WorldState, entity: Id, tick = state.clock.lo)
   }
   const out: StatusNow[] = [];
   for (const s of by.values()) {
+    if (sceneSuperseded(state, entity, 'combat', s.text, s, { tick })) continue;
     const u = s.until;
     if (u && u !== 'lasting' && 'minutes' in u) { const end = s.tick + Math.max(1, Math.round(u.minutes)); if (tick >= end) continue; out.push({ ...s, endsAt: end }); continue; }
     if (u && u !== 'lasting' && 'event' in u) { const d = state.dispositions.get(u.event); if (d && d.tick >= s.tick && d.tick <= tick) continue; }

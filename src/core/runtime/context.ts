@@ -58,12 +58,16 @@ export interface RetrievalSpec {
   refs: RefInput[];
   claims: ClaimInput[];
   sceneEntityIds: Id[];
+  /** Confirmed people on site; sceneEntityIds can also include remote or mentioned names. */
+  presentIds?: readonly Id[];
   causalSeedEntityIds: Id[];
   freeText: string[];
   checkpointTick: number;
 }
 
 export interface Retrieval {
+  /** Only the newly added shared memories, never existing causal evidence. */
+  sharedOnly?: ReadonlySet<Id>;
   entries: CoverageEntry[];
   occurrences: Map<string, Set<'causal' | 'mentioned' | 'scene'>>;
   entities: Map<Id, Set<'causal' | 'mentioned' | 'scene'>>;
@@ -80,6 +84,40 @@ function add<K>(m: Map<K, Set<'causal' | 'mentioned' | 'scene'>>, k: K, t: 'caus
 /** How many steps of causes are followed back from a retrieved record (one more for an event the text names).
  *  The whole chain back to the start of play grew with every turn; the nearest causes carry the "why". */
 const CAUSE_DEPTH = 2;
+
+// A bounded supplement for the people actually together. Don't expand a
+// relationship into an assertion, or turn a private memory into public lore.
+function sharedHistory(index: WorldIndex, spec: RetrievalSpec): Id[] {
+  const faces = new Set((spec.presentIds || []).filter(id => id !== index.playerId && index.entityKind(id) === 'person'));
+  if (faces.size < 2 || faces.size > 8) return [];
+  const hits = [];
+  const pool = new Set([...faces].flatMap(id => index.occurrencesForEntity(id)));
+  for (const id of pool) {
+    const o = index.state.occurrences.get(id);
+    if (!o || o.time.hi > spec.checkpointTick || o.anonymous || o.unverified || o.undated
+      || (o.channel && o.channel !== 'in_person') || (o.origin !== 'player' && o.origin !== 'gm')) continue;
+    // Affected people may have been absent. Require actual participation.
+    if (new Set(o.actors.filter(id => faces.has(id))).size < 2) continue;
+    if (o.visibility.mode !== 'public') {
+      const known = new Set(o.visibility.knower_ids);
+      if (o.visibility.mode !== 'restricted' || !index.playerId || !known.has(index.playerId)
+        || [...faces].some(id => !known.has(id))) continue;
+    }
+    hits.push({ id: o.occurrenceId, tick: o.time.lo, seq: o.seq, causes: o.causes,
+      meeting: /相见|重逢|会面|初次见面|和解|相认|重聚|告别|reuni(?:on|ted)|reconcil|first met/i.test(o.title),
+      promise: /约定|承诺|答应|托付|约好|许诺|promis|agreed/i.test(o.title + ' ' + o.account) });
+  }
+  hits.sort((a, b) => b.tick - a.tick || b.seq - a.seq);
+  const meeting = hits.find(x => x.meeting);
+  // Pick the immediate result from the same vetted set. Never walk an
+  // unfiltered cause chain into an earlier private conversation.
+  const follow = meeting && hits.slice().reverse().find(x => x.tick >= meeting.tick && x.causes.includes(meeting.id));
+  const selected = new Set<Id>();
+  for (const h of [hits[0], hits.find(x => x.promise), meeting, follow]) {
+    if (h) selected.add(h.id);
+  }
+  return [...selected];
+}
 
 export function retrieve(index: WorldIndex, spec: RetrievalSpec): Retrieval {
   const occurrences: Retrieval['occurrences'] = new Map();
@@ -168,7 +206,10 @@ export function retrieve(index: WorldIndex, spec: RetrievalSpec): Retrieval {
     for (const ph of c.entityPhrases) for (const id of index.whoIs(ph, { text: `${c.quote} ${spec.freeText.join(' ')}` })) pullEntity(id, 'scene', c.quote);
     if (c.expected && index.entityExists(c.expected.entity_id)) pullEntity(c.expected.entity_id, 'scene', c.quote);
   }
-  return { entries, occurrences, entities, canonEvents, claims: spec.claims, ambiguous };
+  const sharedOnly = new Set(sharedHistory(index, spec).filter(id => !occurrences.has(id)));
+  for (const id of sharedOnly) add(occurrences, id, 'scene');
+  return { entries, occurrences, entities, canonEvents, claims: spec.claims, ambiguous,
+    ...(sharedOnly.size ? { sharedOnly } : {}) };
 }
 
 /** A verified, operation-scoped set of records available for re-lookup. */
@@ -710,6 +751,14 @@ export function framesSection(pack: LoadedPack, state: WorldState, tick: number,
 // Project only the model's copy. The rule engine, gates, repair facts and ledger
 // continue to see the full record. Never shorten an unverified or grouped scene.
 const protectedEvent = /承诺|答应|约定|发誓|誓言|保证|禁止|绝不|务必|必须|拒绝|不能|不可|底线|永远|救命|救了|救出|营救|死亡|牺牲|受伤|失忆|遗忘|秘密|身份|泄露|真相|隐瞒|暴露|债|欠|期限|限时|截止|明天|将要|任务|委托|契约|关系改变|告白|交往|分手|背叛|线索|证据|密码|暗号|promise|vow|rescue|secret|deadline|never|forbid|death|must|betray/i;
+// historyView normally expands cause titles, later changes and quotes from the
+// source record. Those can name an earlier conversation with a smaller audience.
+function packetHistory(inp: PacketInput, id: Id): HistoryRecordView {
+  const h = inp.index.historyView(id, inp.origin)!;
+  if (!inp.retrieval.sharedOnly?.has(id)) return h;
+  return { ...h, account: clip(h.account), causes: [], consequences: [], laterChanges: [], evidence: [] };
+}
+
 function projectHistory(inp:PacketInput, groups:Map<string,string[]>, hist:string[]) {
   const plan=inp.historyPlan!;
   const pinned=new Set([...plan.keep,...inp.retrieval.entries.flatMap(e=>e.resolved.occurrenceIds)]);
@@ -729,7 +778,7 @@ function projectHistory(inp:PacketInput, groups:Map<string,string[]>, hist:strin
     if(!plan.indexed.has(id)||e.visibility.mode==='secret'||!['player','gm'].includes(e.origin)){
       previousTime='';return hist[i];
     }
-    const h=inp.index.historyView(id,inp.origin)!;
+    const h=packetHistory(inp, id);
     const excerpt=plan.excerpts?.get(id);
     const share=e.visibility.mode==='public' && excerpt && delivered.has(excerpt.line) &&
       excerpt.line.startsWith(excerpt.tag) && excerpt.line.endsWith(' · '+h.title+' — '+h.account);
@@ -826,6 +875,7 @@ export function schedulesSection(
   checkpointTick: number,
   origin: PacketInput['origin'],
   timeJumpTo?: number | null,
+  review = false,
 ): string {
   const resolved = resolveSchedulesAt(index.state, checkpointTick);
   const hasJump = typeof timeJumpTo === 'number' && Number.isFinite(timeJumpTo) && timeJumpTo > checkpointTick;
@@ -858,10 +908,11 @@ export function schedulesSection(
           `- ${actorText(s.actors)}: ${cleanInline(s.task)}${pl ? ` @ ${pl}` : ''} — WILL END / BE RELIEVED DURING THIS TIME JUMP at ~${formatTick(s.ends!, origin)} (before ${formatTick(timeJumpTo!, origin)}; treat as ALREADY OVER / RELIEVED by jump end${s.after ? `; planned after: ${cleanInline(s.after)}` : ''})`,
         );
       } else {
+        const reference = review ? ' [schedule_id=' + s.scheduleId + ']' : '';
         const endPart = s.ends !== null
           ? ` (until ~${formatTick(s.ends, origin)}${s.after ? `; after: ${cleanInline(s.after)}` : ''})`
           : (s.after ? ` (after: ${cleanInline(s.after)})` : '');
-        lines.push(`- ${actorText(s.actors)}: ${cleanInline(s.task)}${pl ? ` @ ${pl}` : ''}${endPart}`);
+        lines.push(`- ${actorText(s.actors)}: ${cleanInline(s.task)}${pl ? ` @ ${pl}` : ''}${endPart}${reference}`);
       }
     }
   }
@@ -993,13 +1044,16 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   };
   // Prepare history projection up front so quasi-static decisions (deduped if projected) can sit
   // in the stable prefix ahead of turn-varying sections for higher upstream KV / Prompt Cache hits.
-  const occIds = [...retrieval.occurrences.keys()].filter((id) => index.state.occurrences.has(id) && !isOccVeiledInFog(id));
+  // Auxiliary recall must not displace mandatory context in the compact retry
+  // or pass private player memories to another character's planning call.
+  const occIds = [...retrieval.occurrences.keys()].filter((id) => index.state.occurrences.has(id)
+    && !isOccVeiledInFog(id) && !((compact || inp.forNpcMindPlan) && retrieval.sharedOnly?.has(id)));
   occIds.sort((a, b) => index.state.occurrences.get(a)!.time.lo - index.state.occurrences.get(b)!.time.lo);
   const groups = new Map<string, string[]>();
   for (const id of occIds) { const root = sceneRoot(index.state.occurrences, id); groups.set(root, [...(groups.get(root) || []), id]); }
   const hist = [...groups.values()].map((ids) => ids.length === 1
-    ? histLine(index.historyView(ids[0], inp.origin)!, retrieval.occurrences.get(ids[0]), compact)
-    : sceneHistLine(ids.map((id) => index.historyView(id, inp.origin)!), ids.map((id) => retrieval.occurrences.get(id)), compact));
+    ? histLine(packetHistory(inp, ids[0]), retrieval.occurrences.get(ids[0]), compact)
+    : sceneHistLine(ids.map((id) => packetHistory(inp, id)), ids.map((id) => retrieval.occurrences.get(id)), compact));
   const projected=inp.historyPlan && !compact ? projectHistory(inp,groups,hist) : undefined;
   const historySection='ACTUAL HISTORY (retrieved because causally relevant OR mentioned; actually happened in this branch):\n' + (hist.length ? (projected?.lines??hist).join('\n') : '- (no matching actual occurrences)');
 
@@ -1039,7 +1093,7 @@ export function buildPacket(inp: PacketInput, compact = false): Packet {
   const states = views.filter((v) => !bare.includes(v)).map((v) => stateLine(v, compact, listed));
   if (bare.length) states.push(`- no established facts: ${bare.map((v) => `${v.name} [${v.entityId}]`).join(', ')}`);
   required.push(`ENTITY / SCENE STATE at checkpoint ${cpLabel} (applies to every depicted entity, including incidental route stops; no other supported change through ${cpLabel}; a property not listed for an entity is UNKNOWN — not established, do not assume normality):\n` + (states.length ? states.join('\n') : '- (no referenced entities)'));
-  const schedulesBlock = schedulesSection(index, checkpointTick, inp.origin, inp.timeJumpTo);
+  const schedulesBlock = schedulesSection(index, checkpointTick, inp.origin, inp.timeJumpTo, inp.review);
   if (schedulesBlock) required.push(schedulesBlock);
   if (inp.minds && !inp.review) required.push(inp.minds);
   if (inp.combat) required.push(inp.combat);
